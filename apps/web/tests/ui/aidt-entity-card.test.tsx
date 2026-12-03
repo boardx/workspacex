@@ -13,7 +13,7 @@ function Fixture({ showA = true }: { showA?: boolean }) {
   );
   return <I18nProvider initialLocale="zh-CN"><React.StrictMode>
     <AidtEntityCardDirectory draft={draft}><AidtCardFilters /><ul>
-      {showA && <AidtEntityCard entityId="a"><h2>卡片 A</h2></AidtEntityCard>}
+      {showA && <AidtEntityCard entityId="a" title="卡片 A"><h2>卡片 A</h2></AidtEntityCard>}
       <AidtEntityCard entityId="b"><h2>卡片 B</h2></AidtEntityCard>
     </ul></AidtEntityCardDirectory>
   </React.StrictMode></I18nProvider>;
@@ -21,12 +21,12 @@ function Fixture({ showA = true }: { showA?: boolean }) {
 
 it("excludes archived-only tags and reports a searchable empty result that can be cleared", async () => {
   render(<Fixture />);
-  await screen.findByRole("region", { name: "筛选卡片标签" });
+  await screen.findByRole("region", { name: "筛选卡片" });
   expect(screen.queryByTestId("aidt-card-tag-归档专用")).not.toBeInTheDocument();
-  fireEvent.change(screen.getByRole("textbox", { name: "搜索卡片标签" }), { target: { value: "不存在的标签" } });
+  fireEvent.change(screen.getByRole("textbox", { name: "搜索卡片名称或标签" }), { target: { value: "不存在的标签" } });
   expect(screen.queryByRole("heading", { name: "卡片 A" })).not.toBeInTheDocument();
   expect(screen.queryByRole("heading", { name: "卡片 B" })).not.toBeInTheDocument();
-  expect(screen.getByTestId("aidt-card-filter-empty")).toHaveTextContent("没有匹配标签的卡片");
+  expect(screen.getByTestId("aidt-card-filter-empty")).toHaveTextContent("没有匹配的卡片");
   fireEvent.click(screen.getByRole("button", { name: "清除筛选" }));
   expect(screen.getByRole("heading", { name: "卡片 A" })).toBeVisible();
   expect(screen.getByRole("heading", { name: "卡片 B" })).toBeVisible();
@@ -35,7 +35,7 @@ it("excludes archived-only tags and reports a searchable empty result that can b
 
 it("keeps filtering case-insensitive and removes an archived active selection in StrictMode", async () => {
   const view = render(<Fixture />);
-  fireEvent.change(screen.getByRole("textbox", { name: "搜索卡片标签" }), { target: { value: "ai" } });
+  fireEvent.change(screen.getByRole("textbox", { name: "搜索卡片名称或标签" }), { target: { value: "ai" } });
   expect(screen.getByRole("heading", { name: "卡片 A" })).toBeVisible();
   expect(screen.queryByRole("heading", { name: "卡片 B" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "清除筛选" }));
@@ -44,4 +44,14 @@ it("keeps filtering case-insensitive and removes an archived active selection in
   await waitFor(() => expect(screen.getByRole("heading", { name: "卡片 B" })).toBeVisible());
   expect(screen.queryByTestId("aidt-card-tag-AI")).not.toBeInTheDocument();
   expect(screen.queryByTestId("aidt-card-tag-归档专用")).not.toBeInTheDocument();
+});
+
+it("finds a card by its displayed title and restores focus when clearing the query", () => {
+  render(<Fixture />);
+  const input = screen.getByRole("textbox", { name: "搜索卡片名称或标签" });
+  fireEvent.change(input, { target: { value: "卡片 A" } });
+  expect(screen.getByText("匹配 1 / 2 张卡片")).toBeVisible();
+  expect(screen.queryByRole("heading", { name: "卡片 B" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "清除筛选" }));
+  expect(input).toHaveFocus();
 });
