@@ -104,3 +104,29 @@ it.each(['failure','unauthorized'] as const)('#6456 old restore %s cannot settle
  await act(async()=>{finishB({runId:'new-run',status:'succeeded',error:null});});
  expect(outcomes).toEqual([{kind:'settled',view:{runId:'new-run',status:'succeeded',error:null}}]);
 });
+
+it("keeps the original run through an offline outage longer than the retry budget", async () => {
+  const network = vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
+  try {
+    getAgentRun.mockResolvedValue(running);
+    const settled = vi.fn();
+    const { result, rerender } = renderHook(() => useCopilotKitV2RunRestore("run-1", "bearer", settled));
+    await flush(0);
+    network.mockReturnValue(false);
+    getAgentRun.mockRejectedValue(new TypeError("Failed to fetch"));
+    connection.state = "failed";
+    rerender();
+    await flush(240_000);
+    expect(settled).not.toHaveBeenCalled();
+    expect(result.current.runId).toBe("run-1");
+
+    network.mockReturnValue(true);
+    const succeeded = { runId: "run-1", status: "succeeded" };
+    getAgentRun.mockResolvedValue(succeeded);
+    await flush(5000);
+    expect(getAgentRun.mock.lastCall?.slice(0, 2)).toEqual(["run-1", "bearer"]);
+    expect(settled.mock.calls).toEqual([[{ kind: "settled", view: succeeded }]]);
+  } finally {
+    network.mockRestore();
+  }
+});

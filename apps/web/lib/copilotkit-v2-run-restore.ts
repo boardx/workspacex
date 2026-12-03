@@ -126,6 +126,9 @@ export function useCopilotKitV2RunRestore(
 
   const finish = React.useCallback((outcome: RunRestoreOutcome) => {
     if (ownerRef.current !== owner || settledRef.current) return;
+    // A browser outage says nothing about the server-side run. Keep its owner
+    // attached so the authoritative reader can reconcile it after connectivity returns.
+    if (outcome.kind === "gave-up" && outcome.reason !== "auth-expired" && !navigator.onLine) return;
     settledRef.current = true;
     setIsRestoring(false);
     onSettledRef.current(outcome);
@@ -224,6 +227,10 @@ export function useCopilotKitV2RunRestore(
       while (!cancelled && !settledRef.current && Date.now() - startedAt < RESTORE_POLL_MAX_MS) {
         await new Promise((resolve) => setTimeout(resolve, RESTORE_POLL_INTERVAL_MS));
         if (cancelled || ownerRef.current !== owner || settledRef.current) return;
+        if (!navigator.onLine) {
+          startedAt = Date.now();
+          continue;
+        }
         try {
           const view: AgentRunView = await getAgentRun(pendingRunId, sessionTokenRef.current);
           if (cancelled || ownerRef.current !== owner || settledRef.current) return;
