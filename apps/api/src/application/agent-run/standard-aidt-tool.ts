@@ -10,9 +10,9 @@ export const STANDARD_AIDT_SERVICE=Symbol("StandardAidtService");
 export const AIDT_NATIVE_AGENT_AUTHORITY=Symbol("AidtNativeAgentAuthority");
 export interface AidtNativeAgentAuthority {accepts(orgId:OrgId,agentId:string,agentVersionId?:string):Promise<boolean>;}
 export interface AidtNativeRunInput {
- user_id:string;project_id:string;thread_id:string;message_id:string;message:string;selector:unknown;agent_id:string;agent_version_id:string;
+ shared_audio?:boolean;user_id:string;project_id:string;thread_id:string;message_id:string;message:string;selector:unknown;agent_id:string;agent_version_id:string;
 }
-export interface AidtNativeRunInputRepository {read(orgId:OrgId,runId:string):Promise<AidtNativeRunInput|undefined>;}
+export interface AidtNativeRunInputRepository {read(orgId:OrgId,runId:string,attachmentId?:string):Promise<AidtNativeRunInput|undefined>;}
 export class StandardAidtService {
  constructor(private inputs:AidtNativeRunInputRepository,private stages:AidtStagesService,private agents:AidtNativeAgentAuthority){}
  async transition(orgId:OrgId,runId:string,args:z.infer<typeof AidtTransitionInput>){

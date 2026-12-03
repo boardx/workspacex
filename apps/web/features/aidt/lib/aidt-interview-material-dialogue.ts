@@ -55,6 +55,7 @@ export function interviewPhotoCommand(text: string) {
 
 export function interviewDirectCommand(text: string) {
   const value = text.trim().replace(/[。！!]+$/u, "");
+  if (["开始录音", "开始录音并转写", "停止录音", "保存录音"].includes(value)) return "recording";
   if (interviewPhotoCommand(value)) return "photoChoice";
   if (/^(?:请|直接)?确认(?:这张|本次|这份)?(?:人物)?发现卡$/u.test(value)) return "confirmFinding";
   if (/^(?:请|帮我)?(?:用(?:本次|这次)?访谈(?:的)?录音)?(?:整理|生成)(?:一张|这张)?发现卡$/u.test(value)) return "prepareFinding";

@@ -56,8 +56,9 @@ export type AidtInterviewRecorderActions = {
   save: () => Promise<void>;
 };
 
-export function AidtInterviewRecorder({ projectId, participantCode, sessionToken, disabled, asrAllowed, onAttached, actionsRef, observation = false }: {
+export function AidtInterviewRecorder({ projectId, participantCode, sessionToken, disabled, asrAllowed, onAttached, actionsRef, conversationOnly = false, observation = false }: {
   observation?: boolean;
+  conversationOnly?: boolean;
   actionsRef?: React.Ref<AidtInterviewRecorderActions>;
   projectId: string;
   participantCode: string;
@@ -235,7 +236,7 @@ export function AidtInterviewRecorder({ projectId, participantCode, sessionToken
       {phase === "recording" && <span role="timer" aria-label="已录制时长" className="text-13 tabular-nums">{timestamp(recordedSeconds * 1000)}</span>}
     </div>
     {asrAllowed && !actionsRef && <label className="flex items-center gap-2 text-12"><input type="checkbox" checked={asrSelected} disabled={disabled || phase !== "idle" || !!preview} onChange={event => setAsrSelected(event.currentTarget.checked)} />本次录音同时请求实时转写</label>}
-    <div className="flex flex-wrap gap-2">
+    {!conversationOnly && <div className="flex flex-wrap gap-2">
       {!preview && <Button type="button" size="sm"
         disabled={disabled && phase === "idle"}
         aria-disabled={phase === "starting" || phase === "stopping"}
@@ -244,7 +245,7 @@ export function AidtInterviewRecorder({ projectId, participantCode, sessionToken
       </Button>}
       {preview && <Button type="button" size="sm" disabled={disabled || phase !== "idle"} onClick={() => void save()}>{preview.receipt ? "重试录音回读" : "保存本次录音原件"}</Button>}
       {preview && <Button type="button" size="sm" variant="ghost" disabled={phase !== "idle"} onClick={() => { clear(); setPreview(null); setMessage(""); }}>舍弃本页录音</Button>}
-    </div>
+    </div>}
     {phase === "starting" && <p role="status" className="text-12">正在请求麦克风…</p>}
     {phase === "recording" && <p role="status" className="text-12">正在录音 · {participantCode}</p>}
     {asrSelected && (phase === "recording" || phase === "stopping") && <div className="space-y-2 rounded-md bg-muted p-3">

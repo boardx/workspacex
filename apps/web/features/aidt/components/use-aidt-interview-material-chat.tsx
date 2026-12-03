@@ -34,7 +34,7 @@ const blankExcerpt = (sourceKey: string) => ({ sourceKey, locator: "", text: "",
 const fileTypes = { notes: ".txt,.md,.csv,.pdf,.docx", photos: ".png,.jpg,.jpeg,.webp,.gif", audio: ".wav,.mp3" };
 const stale = "研究记录已变化或材料暂未保存。请核对最新记录后重试。";
 
-export function useAidtInterviewMaterialChat(options?: AidtInterviewMaterialChatOptions, sharedRestrictions?: { current: number }) {
+export function useAidtInterviewMaterialChat(options?: AidtInterviewMaterialChatOptions, sharedRestrictions?: { current: number }, conversationOnly = false) {
   const state = options && interviewMaterialState(options.draft, options.entityId, options.projectId);
   const scope = JSON.stringify([options?.projectId, options?.entityId, options?.sessionToken, options?.readOnly]);
   const active = React.useRef<AbortController | null>(null);
@@ -64,12 +64,12 @@ export function useAidtInterviewMaterialChat(options?: AidtInterviewMaterialChat
   React.useEffect(() => () => { uploading.current?.abort(); }, [scope, consent?.observedAt, state?.interview.guideConfirmed]);
   const prompt = state && !options?.readOnly ? nextMaterialPrompt(state) : null;
 
-  async function save(change: Change) {
+  async function save(change: Change, optionsForChange?: { independentOfTranscript: true }) {
     const live = latest.current;
     if (live.scope !== scope || !live.options || live.options.readOnly || !options || !state) throw new Error(stale);
     const ok = await live.options.saveDraft(old => {
       const current = interviewMaterialState(old, options.entityId, options.projectId);
-      return current && same(state.interview.consent, current.interview.consent) && same(state.transcript, current.transcript)
+      return current && same(state.interview.consent, current.interview.consent) && (optionsForChange?.independentOfTranscript || same(state.transcript, current.transcript))
         ? change(old, current) : old;
     });
     if (!ok) throw new Error(stale);
@@ -158,7 +158,7 @@ export function useAidtInterviewMaterialChat(options?: AidtInterviewMaterialChat
         return writeAidtInterviewFinding(old, current.interview, {
           photoAttachment: { threadId, attachmentId: photo.attachmentId, name: photo.name },
         });
-      });
+      }, { independentOfTranscript: true });
     });
     setFeedback("现场照片已关联到这张发现卡。");
     return true;
@@ -271,15 +271,15 @@ export function useAidtInterviewMaterialChat(options?: AidtInterviewMaterialChat
   const allowed = Object.entries(fileTypes).filter(([key]) => consent?.[key as keyof typeof fileTypes]).map(([, value]) => value).join(",");
   const report = (cause: unknown) => { if (latest.current.scope === scope) setError(cause instanceof Error ? cause.message : "材料保存失败，请重试。"); };
   const composerTools = options && state && !options.readOnly && state.interview.guideConfirmed ? <div className="flex min-w-0 flex-wrap items-center gap-1">
-    <Button type="button" size="xs" variant="ghost" onClick={() => setShowConsent(value => !value)}>授权范围</Button>
+    {!conversationOnly && <><Button type="button" size="xs" variant="ghost" onClick={() => setShowConsent(value => !value)}>授权范围</Button>
     {allowed && <><input aria-label={"附上" + activity + "原件"} type="file" ref={fileInput} className="sr-only" tabIndex={-1} accept={allowed} disabled={busy}
       onChange={event => {
         const file = event.currentTarget.files?.[0];
         event.currentTarget.value = "";
         if (file) void execute(signal => upload(file, signal)).catch(report);
       }} />
-      <Button type="button" size="xs" variant="ghost" disabled={busy} onClick={() => fileInput.current?.click()}><Paperclip aria-hidden className="size-4" />附上原件</Button></>}
-    {consent?.audio && consent.capture && <AidtInterviewRecorder observation={observation} actionsRef={recorder} key={scope + consent.observedAt} participantCode={state.interview.code}
+      <Button type="button" size="xs" variant="ghost" disabled={busy} onClick={() => fileInput.current?.click()}><Paperclip aria-hidden className="size-4" />附上原件</Button></>}</>}
+    {consent?.audio && consent.capture && <AidtInterviewRecorder conversationOnly={conversationOnly} observation={observation} actionsRef={recorder} key={scope + consent.observedAt} participantCode={state.interview.code}
       projectId={options.projectId} sessionToken={options.sessionToken} disabled={busy} asrAllowed={!!consent.asr}
       onAttached={recording => execute(() => attach(recording.source, recording))} />}
   </div> : null;

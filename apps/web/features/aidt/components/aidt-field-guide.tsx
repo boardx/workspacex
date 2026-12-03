@@ -61,7 +61,7 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
   const scope = React.useMemo(() => ({ projectId, stageId, entityId, sessionToken }), [projectId, stageId, entityId, sessionToken]);
   const preflight = React.useContext(AidtMaterialPreflight);
   const conversationOnly = stageId === 2 && !!preflight;
-  const materials = useAidtInterviewMaterialChat(interviewMaterials, preflight?.restrictions);
+  const materials = useAidtInterviewMaterialChat(interviewMaterials, preflight?.restrictions, conversationOnly);
   const [state, setState] = React.useState<AidtGuideState>();
   const stepAgent = React.useContext(AidtStepAgentContext);
   const selection = useOptionalCopilotKitV2AgentSelection();
@@ -255,6 +255,7 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
   directCommand.current = async text => {
     const command = interviewDirectCommand(text);
     if (!command || waitingForStepAgent) return false;
+    if (command === "recording") return materialAction.current(text);
     if (command === "selectSource" || command === "photoChoice") {
       if (await materialAction.current(text)) return true;
       if (command !== "photoChoice" || !/^跳过[。！!]?$/u.test(text.trim())) return false;
@@ -340,7 +341,7 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
       {!round && !outlinePending && !artifactConfirmed && !state.proposal && !materialPrompt && <p>{state.waitingFor || state.currentField?.prompt}</p>}
       {state.confirmed.interviewQuestions && stageId === 2 && <details data-testid="aidt-approved-outline"><summary>已确认的{materials.observation ? "观察计划" : "访谈提纲"}</summary>
         <AidtInterviewQuestionList adopted={state.confirmed.interviewQuestions} observation={materials.observation} /></details>}
-      {materials.transcript}{!conversationOnly && materials.composerTools}
+      {materials.transcript}{materials.composerTools}
       {stageId === 2 && canGenerate && !round && <p>发现卡已准备好。回复「核对发现卡」查看摘要。</p>}
       {needsTestMaterials && !readOnly && <Button size="sm" disabled={disabled} onClick={() => void act("materials")}>确认测试材料</Button>}
       {needsVerification && !readOnly && <Button size="sm" disabled={disabled} onClick={() => void act("verification")}>确认验证问题</Button>}

@@ -13,11 +13,11 @@ import type { AidtNativeAgentAuthority, AidtNativeRunInputRepository } from "./s
 
 export type AudioInput = z.infer<typeof NativeInputManifest>[number];
 export class AidtInterviewAudio {
-  constructor(private inputs: AidtNativeRunInputRepository & { hasSharedAudio(org:AudioContext["orgId"], runId:string, attachmentId:string):Promise<boolean> }, private agents: AidtNativeAgentAuthority,
+  constructor(private inputs: AidtNativeRunInputRepository, private agents: AidtNativeAgentAuthority,
     private stages: AidtStagesService) {}
 
   async prepare(context: AudioContext, source: AudioInput) {
-    const run = await this.inputs.read(context.orgId, context.parentRunId);
+    const run = await this.inputs.read(context.orgId, context.parentRunId, source.attachmentId);
     if (!run) return;
     const selector = AidtContextSelector.safeParse(run.selector);
     if (!selector.success || selector.data.purpose !== "stage" || selector.data.stageId !== 2
@@ -26,8 +26,8 @@ export class AidtInterviewAudio {
     const actor = { orgId: context.orgId, userId: run.user_id, projectId: run.project_id };
     if (!id || selector.data.projectId !== actor.projectId || aidtEntityThreadId(actor, 2, id, "stage") !== run.thread_id
       || !await this.agents.accepts(actor.orgId, run.agent_id, run.agent_version_id)) throw new Error("AIDT_NATIVE_SCOPE_DENIED");
-    const read = async () => {
-      if (!await this.inputs.hasSharedAudio(context.orgId, context.parentRunId, source.attachmentId))
+    const read = async (facts: typeof run | undefined) => {
+      if (!facts?.shared_audio || facts.message_id !== run.message_id || facts.thread_id !== run.thread_id || facts.user_id !== actor.userId)
         throw new Error("AIDT_AUDIO_SOURCE_DENIED");
       const stage = (await this.stages.get(actor, 2)).stage;
       const fields = stage?.content.draft.fields;
@@ -37,13 +37,13 @@ export class AidtInterviewAudio {
         throw new Error("AIDT_AUDIO_CONSENT_REQUIRED");
       return stage;
     };
-    const initial = await read();
+    const initial = await read(run);
     const key = aidtInterviewMaterialKey(id, "chat-" + source.attachmentId);
     const prior = initial.content.draft.fields["interviewTranscript:" + id];
     return async (receipt: z.infer<typeof AudioTranscribed>) => {
       const full = receipt.segments.map(segment => segment.text).filter(Boolean).join("\n");
       if (!full.trim()) throw new Error("AIDT_AUDIO_NO_RECOGNIZED_SPEECH");
-      const stage = await read();
+      const stage = await read(await this.inputs.read(context.orgId, context.parentRunId, source.attachmentId));
       const draft = stage.content.draft;
       if (readAidtInterviewTranscript(draft.fields, id)?.nativeAudio?.transcriptHash === receipt.sha256 && readAidtInterviewTranscript(draft.fields,id)?.sourceKey === key) return;
       if (draft.fields["interviewTranscript:" + id] !== prior) throw new Error("AIDT_AUDIO_SOURCE_CHANGED");

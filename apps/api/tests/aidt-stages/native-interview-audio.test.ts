@@ -20,10 +20,10 @@ function fixture() {
   const record = { version:1, id, code:"U01", topicRevision:1, topic:"通行", goal:"了解通行", original:"以前怎么走？", adopted:"以前怎么走？", guideConfirmed:true, consent };
   const draft = { fields:{["interviewRecord:"+id]: JSON.stringify(record)}, ideas:[], selectedIdeaId:"" };
   const stage = { stageId:2,projectId:"project",revision:1, sourceStageRevisions:[], content:{schemaVersion:1, draft} } as unknown as SharedStageValue;
-  const run = { user_id:actor.userId, project_id:actor.projectId, thread_id:aidtEntityThreadId(actor,2,id,"stage"), message_id:"m", message:"请转写", agent_id:"agent", agent_version_id:"1",
+  const run = { shared_audio:true, user_id:actor.userId, project_id:actor.projectId, thread_id:aidtEntityThreadId(actor,2,id,"stage"), message_id:"m", message:"请转写", agent_id:"agent", agent_version_id:"1",
     selector:{schemaVersion:1, purpose:"stage", stageId:2, entityId:id, projectId:actor.projectId, stageRevisions:[]} };
   const stages = { get: vi.fn(async () => ({stage})), save: vi.fn<AidtStagesService["save"]>() };
-  const bridge = new AidtInterviewAudio({ read: async () => run, hasSharedAudio:async()=>true }, { accepts:async()=>true }, stages as unknown as AidtStagesService);
+  const bridge = new AidtInterviewAudio({ read: async () => run }, { accepts:async()=>true }, stages as unknown as AidtStagesService);
   return { bridge, stages, record, stage, ctx, source, id };
 }
 describe("native interview recording attachment", () => {
