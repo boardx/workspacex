@@ -18,6 +18,10 @@ export function ResearchChaptersWorkspace({ runtime, disabled, onSave, onNext, o
   const { t } = useI18n();
   const [chapters, setChapters] = React.useState(runtime.outline);
   const [selectedId, setSelectedId] = React.useState(runtime.outline.find((chapter) => chapter.enabled)?.id);
+  const focusId = React.useRef<string | null>(null);
+  function focusNewTitle(input: HTMLInputElement | null, id: string) {
+    if (input && focusId.current === id) { focusId.current = null; input.focus(); input.select(); }
+  }
   const previous = React.useRef(runtime.outline);
   React.useEffect(() => {
     if (JSON.stringify(previous.current) !== JSON.stringify(runtime.outline)) {
@@ -53,22 +57,29 @@ export function ResearchChaptersWorkspace({ runtime, disabled, onSave, onNext, o
           {chapter.subsections?.length ? <ol className="ml-4 mt-1 list-none space-y-1 text-sm text-muted-foreground">{chapter.subsections.map((sub, subIndex) => <li key={sub.id}>{position + 1}.{subIndex + 1} <span>{researchPlanTitle(sub.title)}</span></li>)}</ol> : null}
         </li>)}</ol>
         <Button variant="outline" disabled={disabled || chapters.length >= 30} onClick={() => {
-          const id = crypto.randomUUID(); setChapters((items) => [...items, { id, title: t("research.chapters.newTitle"), enabled: true, order: items.length, questions: researchQuestionsForTitle("新章节") }]); setSelectedId(id);
+          const id = crypto.randomUUID(); focusId.current = id; setChapters((items) => [...items, { id, title: t("research.chapters.newTitle"), enabled: true, order: items.length, questions: researchQuestionsForTitle("新章节") }]); setSelectedId(id);
         }}><Plus className="mr-2 size-4" />{t("research.chapters.add")}</Button>
       </nav>
       {selected && <article className="space-y-4" data-testid="research-selected-chapter">
         <div className="flex items-center justify-between gap-3"><h3 className="font-semibold">{t("research.chapters.number", { number: index + 1 })}</h3><div className="flex gap-1">
           <Button size="icon" variant="ghost" aria-label={t("research.chapters.up")} disabled={disabled || index <= 0} onClick={() => move(-1)}><ArrowUp className="size-4" /></Button>
           <Button size="icon" variant="ghost" aria-label={t("research.chapters.down")} disabled={disabled || index >= enabled.length - 1} onClick={() => move(1)}><ArrowDown className="size-4" /></Button>
-          <Button size="icon" variant="ghost" aria-label={t("research.chapters.delete")} disabled={disabled || enabled.length <= 1} onClick={() => setChapters((items) => items.filter((item) => item.id !== selected.id).map((item, order) => ({ ...item, order })))}><Trash2 className="size-4" /></Button>
+          <Button size="icon" variant="ghost" aria-label={t("research.chapters.delete")} disabled={disabled || enabled.length <= 1} onClick={() => {
+            const adjacent = enabled[index + 1] ?? enabled[index - 1];
+            if (adjacent) setSelectedId(adjacent.id);
+            setChapters((items) => items.filter((item) => item.id !== selected.id).map((item, order) => ({ ...item, order })));
+          }}><Trash2 className="size-4" /></Button>
         </div></div>
-        <label className="block space-y-2 text-sm font-medium">{t("research.chapters.title")}<Input aria-label={t("research.chapters.title")} value={selected.title} maxLength={200} disabled={disabled} onChange={(event) => patch({ title: event.target.value })} /></label>
+        <label className="block space-y-2 text-sm font-medium">{t("research.chapters.title")}<Input ref={input => focusNewTitle(input, selected.id)} aria-label={t("research.chapters.title")} value={selected.title} maxLength={200} disabled={disabled} onChange={(event) => patch({ title: event.target.value })} /></label>
         <ol className="list-none space-y-3">{selected.subsections?.map((sub, subIndex) => <li key={sub.id} className="flex items-center gap-2">
           <span className="shrink-0 text-sm text-muted-foreground">{index + 1}.{subIndex + 1}</span>
-          <Input aria-label={t("research.chapters.subsection", { number: `${index + 1}.${subIndex + 1}` })} value={sub.title} maxLength={200} disabled={disabled} onChange={(event) => patch({ subsections: selected.subsections!.map((item) => item.id === sub.id ? { ...item, title: event.target.value } : item) })} />
+          <Input ref={input => focusNewTitle(input, sub.id)} aria-label={t("research.chapters.subsection", { number: `${index + 1}.${subIndex + 1}` })} value={sub.title} maxLength={200} disabled={disabled} onChange={(event) => patch({ subsections: selected.subsections!.map((item) => item.id === sub.id ? { ...item, title: event.target.value } : item) })} />
           <Button size="icon" variant="ghost" aria-label={t("research.chapters.deleteSubsection", { number: `${index + 1}.${subIndex + 1}` })} disabled={disabled} onClick={() => { const remaining = selected.subsections!.filter((item) => item.id !== sub.id); patch({ subsections: remaining.length ? remaining : undefined }); }}><Trash2 className="size-4" /></Button>
         </li>)}</ol>
-        <Button variant="outline" disabled={disabled || (selected.subsections?.length ?? 0) >= 8} onClick={() => patch({ subsections: [...(selected.subsections ?? []), { id: crypto.randomUUID(), title: t("research.chapters.newSubsectionTitle"), questions: researchQuestionsForTitle("新小章节") }] })}><Plus className="mr-2 size-4" />{t("research.chapters.addSubsection")}</Button>
+        <Button variant="outline" disabled={disabled || (selected.subsections?.length ?? 0) >= 8} onClick={() => {
+          const id = crypto.randomUUID(); focusId.current = id;
+          patch({ subsections: [...(selected.subsections ?? []), { id, title: t("research.chapters.newSubsectionTitle"), questions: researchQuestionsForTitle("新小章节") }] });
+        }}><Plus className="mr-2 size-4" />{t("research.chapters.addSubsection")}</Button>
       </article>}
     </div>
     <WorkflowActionBar placement="footer">{onBack && <WorkflowActionButton variant="outline" disabled={disabled || changed} onClick={onBack}>{t("research.previous")}</WorkflowActionButton>}{changed && <WorkflowActionButton variant="primary" disabled={disabled || !valid} onClick={() => onSave(prepareResearchOutline(chapters, runtime.outline))}>{t("research.chapters.save")}</WorkflowActionButton>}{onNext && <WorkflowActionButton variant="primary" disabled={disabled || changed} onClick={onNext}>{t("research.chapters.next")}</WorkflowActionButton>}</WorkflowActionBar>
