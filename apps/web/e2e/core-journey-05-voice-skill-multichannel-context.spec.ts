@@ -110,9 +110,9 @@ test("旅程⑤：转写内录音落库并挂入项目 → 项目线程里挂 sk
   await expect(transcript).toHaveText(
     new RegExp(`${escapeRegExp(FULLSTACK_E2E.asrTranscriptPrefix)}\\s+[1-9]\\d*`),
   );
+  expect(new URL(page.url()).searchParams.get("session")).toBe(recSessionId);
   // 刷新后仍在（写进库，不是写进 React state）。
   await page.reload();
-  await page.getByTestId(`rec-history-open-${recSessionId}`).click();
   await expect(page.getByTestId("rec-live-content")).toContainText(FULLSTACK_E2E.asrTranscriptPrefix, {
     timeout: 30_000,
   });
