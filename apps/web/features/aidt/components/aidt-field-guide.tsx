@@ -129,6 +129,12 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
 
   const materialAction = React.useRef(materials.handleMessage);
   materialAction.current = materials.handleMessage;
+  const outlineHintId = React.useId();
+  const editOutlineButton = React.useRef<HTMLButtonElement>(null);
+  const closeOutlineEditor = () => {
+    setOutlineEdit(null);
+    requestAnimationFrame(() => editOutlineButton.current?.focus());
+  };
   const [outlineEdit, setOutlineEdit] = React.useState<{ revision: number; value: string } | null>(null);
   const [discoveryPrompt, setDiscoveryPrompt] = React.useState("");
   const directCommand = React.useRef<(text: string) => Promise<boolean>>();
@@ -375,18 +381,22 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
       </section>}
       {outlinePending && !materials.observation && !readOnly && !round && !waitingForStepAgent && <div className="space-y-2">
         {state.proposal?.fieldId === "interviewQuestions" && outlineEdit?.revision === state.revision
-          ? <><label className="block">编辑访谈提纲<textarea className="block w-full rounded-lg border p-2" rows={7} maxLength={1000}
+          ? <><label className="block">编辑访谈提纲<textarea autoFocus disabled={disabled} aria-describedby={outlineHintId} aria-invalid={!outlineEdit.value.trim()}
+              onKeyDown={event => { if (event.key === "Escape" && !disabled) { event.preventDefault(); event.stopPropagation(); closeOutlineEditor(); } }}
+              className="block w-full rounded-lg border p-2" rows={7} maxLength={1000}
               value={outlineEdit.value} onChange={event => setOutlineEdit({ revision: state.revision, value: event.target.value })} /></label>
+              <p id={outlineHintId} className="text-12 text-muted-foreground">{outlineEdit.value.trim() ? "每行填写一个问题。" : "请至少填写一个问题。"} {outlineEdit.value.length} / 1000 字</p>
               <Button size="sm" disabled={disabled || !outlineEdit.value.trim()} onClick={() => {
                 if (operation.current) return;
                 void saveDirectField({ action: "propose", fieldId: "interviewQuestions", expectedRevision: state.revision,
-                  operationId: crypto.randomUUID(), value: outlineEdit.value.trim() }).then(() => setOutlineEdit(null)).catch(cause => setError(guideError(cause, "提纲修改未保存。")));
-              }}>保存修改并核对</Button></>
+                  operationId: crypto.randomUUID(), value: outlineEdit.value.trim() }).then(closeOutlineEditor).catch(cause => setError(guideError(cause, "提纲修改未保存。")));
+              }}>{busy ? "正在保存…" : "保存修改并核对"}</Button>
+              <Button type="button" size="sm" variant="ghost" disabled={disabled} onClick={closeOutlineEditor}>取消编辑</Button></>
           : <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" disabled={disabled} onClick={() => {
               const text = state.proposal ? "确认访谈提纲" : "帮我拟几个";
               void directCommand.current?.(text).catch(cause => setError(guideError(cause, "提纲操作未完成，请重试。")));
             }}>{state.proposal ? "确认访谈提纲" : "用问题模板拟提纲"}</Button>
-            {state.proposal && <Button size="sm" variant="ghost" disabled={disabled} onClick={() => {
+            {state.proposal && <Button ref={editOutlineButton} size="sm" variant="ghost" disabled={disabled} onClick={() => {
               setOutlineEdit({ revision: state.revision, value: state.proposal!.value });
             }}>编辑问题</Button>}</div>}
       </div>}
