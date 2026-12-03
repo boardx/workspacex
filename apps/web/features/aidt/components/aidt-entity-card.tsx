@@ -43,10 +43,10 @@ type CardTags = {
 };
 const CardTagsContext = React.createContext<CardTags | null>(null);
 
-export const AidtNewEntityCardButton = React.forwardRef<HTMLButtonElement, Pick<React.ComponentProps<typeof Button>, "disabled" | "onClick" | "aria-expanded" | "aria-controls">>(
-  function AidtNewEntityCardButton(props, ref) {
+export const AidtNewEntityCardButton = React.forwardRef<HTMLButtonElement, Pick<React.ComponentProps<typeof Button>, "disabled" | "onClick" | "aria-expanded" | "aria-controls" | "children">>(
+  function AidtNewEntityCardButton({ children = "新建卡片", ...props }, ref) {
     return <Button ref={ref} type="button" variant="primary" {...props} data-testid="aidt-new-entity-card">
-      <Plus className="size-4" aria-hidden />新建卡片
+      <Plus className="size-4" aria-hidden />{children}
     </Button>;
   },
 );
