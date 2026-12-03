@@ -41,13 +41,28 @@ export function useAidtCardTimer({ projectId, stageId, entityId, sessionToken }:
       }
     }
     void poll();
-    const ticker = setInterval(() => setTick(performance.now()), 250);
     return () => {
       controller.abort();
       clearTimeout(timeout);
-      clearInterval(ticker);
     };
   }, [path, sessionToken]);
+
+  // Only a running countdown needs visual ticks. Paused and unstarted timers
+  // still receive shared updates through the normal server poll.
+  useEffect(() => {
+    const end = sample?.value.timer?.endsAtMs;
+    if (end == null || !sample) return;
+    const deadline = sample.received + end - sample.value.nowMs;
+    let timeout: ReturnType<typeof setTimeout>;
+    function update() {
+      const now = performance.now();
+      setTick(now);
+      const remainingMs = deadline - now;
+      if (remainingMs > 0) timeout = setTimeout(update, remainingMs % 1000 || 1000);
+    }
+    update();
+    return () => clearTimeout(timeout);
+  }, [sample]);
 
   async function send(command: AidtTimerAction) {
     requestVersion.current++;
@@ -77,10 +92,11 @@ export function useAidtCardTimer({ projectId, stageId, entityId, sessionToken }:
 }
 
 export function AidtCardTimer(props: Props) {
-  const { timer, seconds, time, busy, error, ready, canControl, send } = useAidtCardTimer(props);
+  const { timer, seconds, time, busy, error, readFailed, ready, canControl, send } = useAidtCardTimer(props);
   const [minutes, setMinutes] = useState("5");
   const [open, setOpen] = useState(false);
   const panelId = useId();
+  const toggle = useRef<HTMLButtonElement>(null);
   if (!ready) return null;
   const durationMs = Number(minutes) * 60_000;
 
@@ -98,8 +114,8 @@ export function AidtCardTimer(props: Props) {
         setOpen(false);
       }
     }}>
-    <Button type="button" size="md" variant="ghost"
-      className={`h-7 text-12 md:h-9 md:text-13 ${open ? "w-full justify-between rounded-t-2xl px-4 text-card-foreground" : "rounded-2xl px-3 text-card-foreground"}`}
+    <Button ref={toggle} type="button" size="md" variant="ghost"
+      className={`h-10 text-12 md:text-13 ${open ? "w-full justify-between rounded-t-2xl px-4 text-card-foreground" : "rounded-2xl px-3 text-card-foreground"}`}
       aria-label={open ? "收起小组计时器" : undefined}
       aria-expanded={open} aria-controls={open ? panelId : undefined} onClick={() => setOpen(!open)}>
       <span className="flex items-center gap-2">
@@ -129,15 +145,16 @@ export function AidtCardTimer(props: Props) {
         event.preventDefault();
         if (canStart && !busy) void send({ action: "start", durationMs });
       }}>
-        <div className="grid grid-cols-3 gap-2" aria-label="常用时长">
+        <div className="grid grid-cols-3 gap-2" role="group" aria-label="常用时长">
           {[5, 10, 15].map(preset => <Button key={preset} type="button" size="sm" aria-pressed={Number(minutes) === preset}
             variant={Number(minutes) === preset ? "secondary" : "outline"} onClick={() => setMinutes(String(preset))}>
             {preset} 分钟
           </Button>)}
         </div>
+        <p id={panelId + "-duration"} className="text-12 text-muted-foreground">{canStart ? "可设为 1 至 1440 分钟。" : "请输入 1 至 1440 之间的整数。"}</p>
         <div className="flex items-center gap-2">
           <label className="flex min-w-0 flex-1 items-center gap-2 text-12 text-muted-foreground">
-            <input type="number" min={1} max={1440} value={minutes} aria-label="自定义分钟数"
+            <input type="number" inputMode="numeric" step={1} aria-invalid={!canStart} aria-describedby={panelId + "-duration"} min={1} max={1440} value={minutes} aria-label="自定义分钟数"
               onChange={event => setMinutes(event.target.value)}
               className="h-9 min-w-0 flex-1 rounded-control border border-border bg-background px-2 text-13 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
             分钟
@@ -146,9 +163,9 @@ export function AidtCardTimer(props: Props) {
         </div>
       </form>)}
       {canControl && timer && <div className="flex justify-center border-t border-border-subtle pt-1">
-        <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void send({ action: "close" }).then(closed => { if (closed) setOpen(false); })}>结束小组计时</Button>
+        <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void send({ action: "close" }).then(closed => { if (closed) { setOpen(false); toggle.current?.focus(); } })}>结束小组计时</Button>
       </div>}
-      {!canControl && <p className="text-12 text-muted-foreground">当前只能查看计时。</p>}
+      {!canControl && <p className="text-12 text-muted-foreground">{readFailed ? "同步失败，正在重新连接计时器…" : "当前只能查看计时。"}</p>}
       {error && <p role="alert" className="text-12 text-destructive">{error}</p>}
     </div>}
   </div>;
