@@ -28,6 +28,7 @@ export function QuickDigitalInterview({
   const [question, setQuestion] = React.useState("");
   const [error, setError] = React.useState("");
   const [busy, setBusy] = React.useState(false);
+  const [loadAttempt, setLoadAttempt] = React.useState(0);
   const [startRequestId] = React.useState(() => crypto.randomUUID());
 
   React.useEffect(() => {
@@ -45,7 +46,7 @@ export function QuickDigitalInterview({
       (cause) => active && setError(errorReason(cause)),
     );
     return () => { active = false; };
-  }, [expertId, interviewId, push, startRequestId]);
+  }, [expertId, interviewId, push, startRequestId, loadAttempt]);
 
   async function send() {
     if (!quick || !question.trim() || busy) return;
@@ -78,7 +79,16 @@ export function QuickDigitalInterview({
     }
   }
 
-  if (error && !quick) return <PageState text={t("itv.quick.loadFailed", { detail: error })} />;
+  if (error && !quick) return (
+    <main data-testid="itv-quick-state" className="flex flex-1 flex-col items-center justify-center gap-4 p-10 text-sm">
+      <p role="alert">{t("itv.quick.loadFailed", { detail: error })}</p>
+      <button type="button" className="rounded-control border px-4 py-2" onClick={() => {
+        setError("");
+        setLoadAttempt(value => value + 1);
+      }}>{t("itv.retry")}</button>
+      <Link href="/itv?tab=experts" className="text-primary underline">{t("itv.experts.back")}</Link>
+    </main>
+  );
   if (!quick) return <PageState text={t("itv.quick.loading")} />;
   const mockExpert = findMockDigitalExpert(quick.expert.expertId);
 
