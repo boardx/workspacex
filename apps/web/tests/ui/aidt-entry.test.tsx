@@ -50,6 +50,22 @@ it.each([
   expect(picker.getByRole("link", { name: "交通设计" })).toHaveAttribute("href", href);
   expect(picker.getByRole("link", { name: "食堂设计" })).toBeVisible();
 });
+it("finds a group by member in the destination picker and restores the complete list", async () => {
+  api.groups.mockResolvedValue([
+    { project: special, members: [{ userId: "u1", displayName: "学生甲" }] },
+    { project: { ...special, id: "p2" }, members: [{ userId: "u2", displayName: "学生乙" }] },
+  ]);
+  render(<AidtHome />);
+  await screen.findByTestId("aidt-project-p2");
+  fireEvent.click(screen.getByRole("button", { name: "选择小组" }));
+  const picker = within(screen.getByRole("dialog"));
+  const search = picker.getByRole("searchbox", { name: "查找目标小组" });
+  fireEvent.change(search, { target: { value: "学生乙" } });
+  expect(picker.getByRole("link")).toHaveAttribute("href", "/aidt/p2");
+  fireEvent.click(picker.getByRole("button", { name: "清除搜索" }));
+  expect(search).toHaveFocus();
+  expect(picker.getAllByRole("link")).toHaveLength(2);
+});
 it("shows list failure rather than pretending there are no AIDT projects", async () => {
   api.groups.mockRejectedValue(new Error("offline")); render(<AidtHome />);
   expect(await screen.findByTestId("aidt-home-error")).toBeVisible();

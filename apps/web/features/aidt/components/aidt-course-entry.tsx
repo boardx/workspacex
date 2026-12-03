@@ -1,4 +1,5 @@
 "use client";
+import { matchesAidtGroup } from "../lib/aidt-group-search";
 import * as React from "react";
 import { project as projectContract } from "@repo/contracts";
 import Link from "next/link";
@@ -11,7 +12,7 @@ export function AidtCourseEntry({ groups, courseTags }: { groups: readonly AidtC
   const [query, setQuery] = React.useState("");
   const visible = groups.filter(({ project, members }) => {
     const labels = projectContract.readAidtCourseTags(project.tags);
-    if (![project.name, ...labels, ...members.map(m => m.displayName)].some(value => value?.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))) return false;
+    if (!matchesAidtGroup({ project, members }, query)) return false;
     return !filter || (filter === "untagged" ? labels.length === 0 : labels.includes(filter.slice(4)));
   });
   return <section className="space-y-4">
