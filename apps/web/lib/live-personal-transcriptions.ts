@@ -84,11 +84,12 @@ function parseDetail(raw: unknown): PersonalTranscriptionDetail {
 export async function listPersonalTranscriptions(
   input: ListPersonalTranscriptionsInput = {},
   sessionToken?: string | null,
+  signal?: AbortSignal,
 ) {
   const raw = await apiRequest<unknown>(operations.listPersonalTranscriptions.path, {
     method: operations.listPersonalTranscriptions.method,
     query: input,
-    sessionToken,
+    sessionToken, signal,
   });
   const page = z.object({ items: z.array(z.unknown()), nextCursor: z.string().nullable() }).strict().parse(raw);
   return { ...page, items: page.items.map(parseSummary) };

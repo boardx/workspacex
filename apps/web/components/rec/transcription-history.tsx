@@ -115,13 +115,14 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
 
   React.useEffect(() => {
     let active = true;
+    const controller = new AbortController();
     setLoading(true);
     setLoadError(null);
     const input = {
       ...(query.trim() ? { query: query.trim() } : {}),
       ...(activeTag === undefined ? {} : { tag: activeTag }),
     };
-    void loadAllPersonalTranscriptions(input, sessionToken)
+    void loadAllPersonalTranscriptions(input, sessionToken, controller.signal)
       .then((result) => {
         if (!active) return;
         setItems(result.items.map(toHistoryItem));
@@ -135,6 +136,7 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
       });
     return () => {
       active = false;
+      controller.abort();
     };
   }, [activeTag, listRevision, query, sessionToken]);
 
@@ -576,15 +578,22 @@ function toHistoryItem(item: PersonalTranscriptionSummary): TranscriptionHistory
 
 async function loadAllPersonalTranscriptions(
   input: { readonly query?: string; readonly tag?: string },
-  sessionToken?: string | null,
+  sessionToken: string | null,
+  signal: AbortSignal,
 ): Promise<{ items: PersonalTranscriptionSummary[] }> {
   const items: PersonalTranscriptionSummary[] = [];
+  const seen = new Set<string>();
   let cursor: string | undefined;
   do {
     const page = await listPersonalTranscriptions(
       cursor === undefined ? input : { ...input, cursor },
-      sessionToken,
+      sessionToken, signal,
     );
+    signal.throwIfAborted();
+    if (page.nextCursor !== null) {
+      if (seen.has(page.nextCursor)) throw new Error("TRANSCRIPTION_CURSOR_REPEATED");
+      seen.add(page.nextCursor);
+    }
     items.push(...page.items);
     cursor = page.nextCursor ?? undefined;
   } while (cursor !== undefined);
