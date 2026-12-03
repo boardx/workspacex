@@ -7,6 +7,8 @@ import { useLocalMicrophoneCheck } from "./use-local-microphone-check";
 export function LocalMicrophoneCheck({ deviceId, onClose }: { deviceId: string | null; onClose: () => void }) {
   const { t } = useI18n();
   const check = useLocalMicrophoneCheck(deviceId);
+  const headingRef = React.useRef<HTMLHeadingElement>(null);
+  React.useEffect(() => { headingRef.current?.focus(); }, []);
   const audioRef = React.useRef<HTMLAudioElement>(null);
   React.useEffect(() => {
     const audio = audioRef.current;
@@ -18,7 +20,7 @@ export function LocalMicrophoneCheck({ deviceId, onClose }: { deviceId: string |
     : check.state === "idle" ? null : t(`rec.micCheck.${check.state}`);
   return <section aria-label={t("rec.micCheck.title")} className="rounded-card border border-border bg-card p-4" data-testid="rec-local-check">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className="text-16 font-semibold">{t("rec.micCheck.title")}</h2>
+      <h2 ref={headingRef} tabIndex={-1} className="text-16 font-semibold">{t("rec.micCheck.title")}</h2>
       <Button type="button" size="sm" variant="ghost" onClick={() => { void check.clear(); onClose(); }}>{t("rec.micCheck.close")}</Button>
     </div>
     <p className="mt-2 text-12 text-muted-foreground">{t("rec.micCheck.privacy")}</p>

@@ -65,6 +65,14 @@ export function RealtimeTranscriptionWorkspace({
   const recording = reconnecting || streamState === "recording" || streamState === "stopping" || session.status === "recording";
   const busy = streamState === "connecting" || streamState === "stopping";
   const [checkingMic, setCheckingMic] = React.useState(false);
+  const micCheckOpener = React.useRef<HTMLButtonElement>(null);
+  const restoreMicFocus = React.useRef(false);
+  React.useEffect(() => {
+    if (!checkingMic && restoreMicFocus.current) {
+      restoreMicFocus.current = false;
+      micCheckOpener.current?.focus();
+    }
+  }, [checkingMic]);
   React.useEffect(() => { if (recording || busy) setCheckingMic(false); }, [recording, busy]);
   const selectedDevice = devices.find((device) => device.deviceId === selectedDeviceId);
   const inputDeviceName = selectedDeviceId === null
@@ -207,7 +215,7 @@ export function RealtimeTranscriptionWorkspace({
             <MicDevicePicker devices={devices} selectedDeviceId={selectedDeviceId}
               disabled={recording || busy} onSelect={onSelectDevice} testIdPrefix="rec" side="down" />
             <p data-testid="rec-input-device-name" className="w-full break-words text-12 text-muted-foreground">{t("rec.micCheck.device", { name: inputDeviceName })}</p>
-            <Button type="button" size="sm" variant="outline" disabled={recording || busy || checkingMic} onClick={() => setCheckingMic(true)}>{t("rec.micCheck.open")}</Button>
+            <Button ref={micCheckOpener} type="button" size="sm" variant="outline" disabled={recording || busy || checkingMic} onClick={() => setCheckingMic(true)}>{t("rec.micCheck.open")}</Button>
             <div className="flex items-end gap-0.5" role="meter" aria-label={t("rec.workspace.level")}
               aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(inputLevel * 100)}
               data-testid="rec-live-input-level">
@@ -239,7 +247,7 @@ export function RealtimeTranscriptionWorkspace({
           </div>
         </header>
 
-        {checkingMic && !recording && !busy && <LocalMicrophoneCheck key={session.sessionId} deviceId={selectedDeviceId} onClose={() => setCheckingMic(false)} />}
+        {checkingMic && !recording && !busy && <LocalMicrophoneCheck key={session.sessionId} deviceId={selectedDeviceId} onClose={() => { restoreMicFocus.current = true; setCheckingMic(false); }} />}
 
         {editing && !canStop && <p id="rec-edit-capture-hint" className="text-12 text-muted-foreground">{t("rec.workspace.editCaptureHint")}</p>}
         {returnBlocked && <p id="rec-return-hint" className="text-12 text-muted-foreground">{returnHint}</p>}
