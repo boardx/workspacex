@@ -13,3 +13,9 @@ describe("shared research citation grammar", () => {
     expect(C.mapGuidedResearchCitations("`[[S1]]`\n```text\n[[S2]]\n```\n[[S3]]", (id) => `[[source:${id}]]`, () => "BAD")).toBe("`[[S1]]`\n```text\n[[S2]]\n```\n[[source:S3]]");
   });
 });
+
+it("derives report contents from rendered headings and ignores fenced examples", async () => {
+  const { reportSectionHeadings } = await import("../src/research-report-document");
+  const text = ["# Topic", "~~~md", "## Example", "~~~", "## *A* heading", "Final", "-----"].join("\n");
+  expect(reportSectionHeadings(text).map(item => item.title)).toEqual(["Topic", "A heading", "Final"]);
+});
