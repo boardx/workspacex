@@ -19,6 +19,7 @@ import httpx
 from jsonschema import Draft7Validator, FormatChecker
 
 from .standard_subtask_tools import spawn_async_task_tool
+from .harness import build_interrupt_on
 from .native_graph import create_native_graph
 from .native_session_binding_guard import NativeSessionBindingGuard
 from .native_artifact_publish import artifact_publish_tool
@@ -171,6 +172,10 @@ async def native_graph_context(config):
         interactions=build_tools(model, interactions_only=True)
         # These tools describe a human decision; even an older binding cannot skip its form.
         interrupt_on={**resolved['interruptOn'], **{tool.name:True for tool in interactions}}
+        # Tool admission is separate from confirming a new task's first plan.
+        # Retain explicit mandatory review and never admit a missing tool.
+        if interrupt_on.get("write_todos") is False:
+            interrupt_on["write_todos"] = build_interrupt_on()["write_todos"]
         candidates=native_candidate_tools(model, interactions, resolved.get('mcpSnapshot'))
         if 'wx_aidt_transition' in interrupt_on: candidates=[*candidates,*standard_aidt_tools()]
         tools=[tool for tool in candidates if tool.name in interrupt_on]

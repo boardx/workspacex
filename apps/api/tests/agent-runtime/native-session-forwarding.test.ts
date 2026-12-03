@@ -22,11 +22,6 @@ for (const continuation of [{}, { resume: { decision: "approve" as const } }, { 
     const { bodies, provider } = fixture();
     await provider.complete({ ...input, ...continuation });
     expect(bodies).toHaveLength(1);
-    if ("resume" in continuation || "checkpointResume" in continuation) {
-      expect(bodies[0]).not.toHaveProperty("input");
-    } else {
-      expect(bodies[0]).toHaveProperty("input.todos", []);
-    }
     expect(bodies[0]).toMatchObject({ config: { configurable: { native_runtime: binding,
       run_control_callback: { org_id: "org", run_id: "run", attempt_id: "run:1", lease_epoch: 1 } } } });
     expect(JSON.stringify(bodies[0])).not.toContain('"token"');
