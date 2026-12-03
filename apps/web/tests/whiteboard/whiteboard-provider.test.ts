@@ -460,6 +460,18 @@ it('permission rejection stops retry and clears visible document', () => {
   expect(state?.phase).toBe('blocked'); expect(doc.getMap('objects').size).toBe(0);
   vi.advanceTimersByTime(60000); expect(Socket.sockets).toHaveLength(1); provider.close(); doc.destroy();
 });
+it('drops out-of-range cursor presence while continuing the owner sync session', () => {
+  const doc = createWhiteboardDocument(), server = createWhiteboardDocument();
+  const provider = new WhiteboardProvider(doc, 'board-1', () => {}), socket = Socket.sockets[0]!;
+  try {
+    socket.message({ type: 'sync', epoch: 1, seq: 0, update: bytesToBase64(Y.encodeStateAsUpdate(server)), role: 'owner', archived: false });
+    provider.awareness({ x: 1000001, y: 0 }, []);
+    expect(socket.sent).toHaveLength(0);
+    provider.awareness({ x: 1, y: 0 }, []);
+    expect(messages(socket)).toMatchObject([{ type: 'awareness', cursor: { x: 1, y: 0 } }]);
+  } finally { provider.close(); doc.destroy(); server.destroy(); }
+});
+
 it('sends the idle cursor immediately and coalesces the rate-limited trailing cursor', () => {
   const clock = vi.spyOn(performance, 'now').mockImplementation(() => Date.now());
   const doc = createWhiteboardDocument(), server = createWhiteboardDocument();

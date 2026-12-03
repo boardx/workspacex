@@ -43,6 +43,7 @@ export function LiveBoard({ boardId, onSelectionChange }: { boardId: string; onS
   const [selectedIds,setSelectedIds]=useState<string[]>([]),[aiUndo,setAIUndo]=useState<BoardAIUndoTarget|null>(null);
   const [board, setBoard] = useState<Board | null>(null), [doc, setDoc] = useState<Y.Doc | null>(null);
   const [state, setState] = useState(initial), [failed, setFailed] = useState(false);
+  const [connectionAttempt, setConnectionAttempt] = useState(0);
   useBrowserTitle(failed || state.phase === "blocked" ? null : board?.name);
   const [proposal,setProposal]=useState<WhiteboardAIProposal|null>(null),[proposalBusy,setProposalBusy]=useState(false),[presentation,setPresentation]=useState<WhiteboardPresentationState|null>(null),[roomActorId,setRoomActorId]=useState<string|null>(null),[roomReconnectToken,setRoomReconnectToken]=useState<string|null>(null);
   const presentationRef=useRef<WhiteboardPresentationState|null>(null),dispatchTail=useRef(Promise.resolve()),viewportTimer=useRef<ReturnType<typeof setTimeout>|null>(null),pendingViewport=useRef<{x:number;y:number;zoom:number}|null>(null);
@@ -70,7 +71,7 @@ export function LiveBoard({ boardId, onSelectionChange }: { boardId: string; onS
       providerRef.current = provider;
     }).catch(() => { if (active) setFailed(true); });
     return () => { active = false; provider?.close(); if(providerRef.current===provider)providerRef.current=null; document.destroy(); };
-  }, [boardId]);
+  }, [boardId, connectionAttempt]);
   const back = () => router.push('/studio/board');
   const status = state.phase === 'connecting' ? '正在连接' : state.phase === 'offline' ? `连接中断 · 第 ${state.retryAttempt} 次重连 · ${state.pending} 项修改待确认` : state.pending ? `${state.pending} 项修改等待服务器确认` : `已同步${state.lastAckSequence === null ? '' : ` · 序列 ${state.lastAckSequence}`}`;
   // Commit the input guard before the presentation readiness attributes become observable.
@@ -81,7 +82,7 @@ export function LiveBoard({ boardId, onSelectionChange }: { boardId: string; onS
   const observeViewport=useCallback((viewport:{x:number;y:number;zoom:number})=>{if(presentationRef.current?.presenterId!==actorId)return;pendingViewport.current=viewport;if(viewportTimer.current)return;viewportTimer.current=setTimeout(()=>{viewportTimer.current=null;const next=pendingViewport.current;pendingViewport.current=null;if(next)dispatchPresentation({type:'viewport',viewport:next});},100);},[actorId,dispatchPresentation]);
   useEffect(()=>()=>{if(viewportTimer.current)clearTimeout(viewportTimer.current);},[]);
   const applyProposal=async()=>{if(!proposal)return;setProposalBusy(true);try{const receipt=await confirmAIProposal(proposal,crypto.randomUUID()),undo=recordBoardUndoReceipt(proposal,receipt);setOrganizeFitRequest({id:crypto.randomUUID(),proposal});setAIUndo(undo);setProposal(null);setProposalError('');}catch(error){setProposalError(error instanceof Error&&error.message==='BOARD_OPERATION_CONFLICT'?'白板已变化，未应用 AI 修改，请重新生成。':'AI 修改尚未确认，请重试。');}finally{setProposalBusy(false);}};const rejectProposal=async()=>{if(!proposal)return;setProposalBusy(true);try{await cancelAIProposal(proposal);setProposal(null);setProposalError('');}catch{setProposalError('取消尚未确认，请重试。');}finally{setProposalBusy(false);}};
-  if (failed || state.phase === 'blocked') return <section data-testid="denied" className="p-6"><h1 className="text-20 font-semibold">{english ? "Board unavailable" : "无法继续访问白板"}</h1><p className="my-3 text-14">{english ? "Your access, session, or sync state changed. Return to the board list and reopen the board. Unconfirmed changes may not have been saved." : "权限、会话或同步状态已改变。请返回列表确认后重新打开。未确认的修改不能视为已保存。"}</p><Button onClick={back}>{english ? "Back to boards" : "返回白板列表"}</Button></section>;
+  if (failed || state.phase === 'blocked') return <section data-testid="denied" className="p-6"><h1 className="text-20 font-semibold">{english ? "Board unavailable" : "无法继续访问白板"}</h1><p className="my-3 text-14">{english ? "Your access, session, or sync state changed. Reopen the board to check your current access. Unconfirmed changes may not have been saved." : "权限、会话或同步状态已改变。请重新打开白板以确认当前权限。未确认的修改不能视为已保存。"}</p><Button onClick={() => setConnectionAttempt(attempt => attempt + 1)}>{english ? "Reopen board" : "重新打开白板"}</Button> <Button variant="outline" onClick={back}>{english ? "Back to boards" : "返回白板列表"}</Button></section>;
   if (!doc || !board) return <p data-testid="loading" role="status" className="p-6">{english ? "Loading board…" : "正在读取白板…"}</p>;
   const syncPhase=state.phase!=='online'?state.phase:state.pending?'pending':'synced';
   const syncDetails=`未确认修改会加密保存在此浏览器，并在刷新、关闭或重连后按原操作 ID 重放。在线成员 ${state.peers.length}${state.duplicateAcks?` · 已忽略 ${state.duplicateAcks} 个重复确认`:''}`;

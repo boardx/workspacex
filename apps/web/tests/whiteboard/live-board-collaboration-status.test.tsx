@@ -63,6 +63,20 @@ it("a failed initial HTTP503 read cannot show a saved cloud or start a writable 
   expect(screen.queryByTestId("board-sync-status")).toBeNull();
 });
 
+it("rechecks access after a blocked session before letting the owner edit again", async () => {
+  render(<LiveBoard boardId="00000000-0000-4000-8000-000000000007" />);
+  await screen.findByTestId("editor-status");
+  act(() => harness.state?.({ ...online, phase: "blocked", reason: "PROTOCOL_ERROR" }));
+  vi.mocked(getBoard).mockRejectedValueOnce(new Error("http_403"));
+  fireEvent.click(screen.getByRole("button", { name: "重新打开白板" }));
+  await screen.findByTestId("denied");
+  expect(screen.queryByTestId("editor-status")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "重新打开白板" }));
+  await screen.findByTestId("editor-status");
+  act(() => harness.state?.(online));
+  expect(screen.getByTestId("editor-status")).toHaveAttribute("data-comments-readonly", "false");
+});
+
 afterEach(cleanup);
 const pollingState={boardId:'00000000-0000-4000-8000-000000000007',roomId:'default',revision:3,presenterId:'presenter',followers:['owner-1'],viewport:{x:300,y:200,zoom:2},updatedAt:'2026-10-03T00:00:00.000Z'};
 it('does not overlap presentation reads and aborts the owned read on unmount',async()=>{
