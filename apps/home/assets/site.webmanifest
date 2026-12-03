@@ -1,7 +1,7 @@
 {
-  "name": "WorkspaceX — The Open Operating Workspace for Human + AI",
+  "name": "WorkspaceX — An AI workspace for learning, teaching, and teamwork",
   "short_name": "WorkspaceX",
-  "description": "WorkspaceX is the operating layer that connects context, agents, action, evidence and memory — so intent becomes work, and work leaves proof.",
+  "description": "Explore ideas, create together, and share what you make using AI chat, whiteboards, and project materials.",
   "lang": "en",
   "start_url": "/",
   "display": "standalone",

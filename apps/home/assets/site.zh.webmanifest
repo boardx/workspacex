@@ -1,7 +1,7 @@
 {
-  "name": "WorkspaceX — 面向人与 AI 的开放协作运行空间",
+  "name": "WorkspaceX — 用于学习、教学与团队协作的 AI 空间",
   "short_name": "WorkspaceX",
-  "description": "WorkspaceX 是把上下文、智能体、行动、证据与记忆连成一条链的运行层——让意图变成工作，让工作留下证据。",
+  "description": "用 AI 对话、白板和项目资料，与同学、老师或团队一起探索、创作和分享。",
   "lang": "zh-Hans",
   "start_url": "/zh/",
   "display": "standalone",

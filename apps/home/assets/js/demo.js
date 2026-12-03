@@ -772,7 +772,7 @@ export const UI = {
     putBackDone: 'Put back — by you. The reviewer’s objection stays beside it, so anyone who relies on this line sees both.',
     copy: 'Copy as a note', copied: 'Copied — paste it into your meeting notes.', copyHere: 'Your browser would not copy it. Select the text below:',
     noteFoot: 'Sample material from the WorkspaceX scripted demo.', noteOut: 'Withdrawn', noteBack: 'Put back by me, over the reviewer’s objection',
-    next: 'That was sample material, replayed. Your own documents live where you choose — in the cloud, on your own servers, or fully local.', cta: 'Start free', other: 'Try another scenario',
+    next: 'That was sample material, replayed. Your own documents live where you choose — in the cloud, on your own servers, or fully local.', cta: 'Open WorkspaceX', other: 'Try another scenario',
   },
   zh: {
     tabs: '场景', situation: '你的处境', research: '研究怎么说', gloss: '译文：', page: (n) => `第 ${n} 页`, task: '任务', sources: '来源', run: '开始运行智能体', rerun: '再运行一次',
@@ -786,7 +786,7 @@ export const UI = {
     putBackDone: '已由你恢复。审核员的反对意见会一直附在这条旁边，之后照着做的人都看得到。',
     copy: '复制为一段纪要', copied: '已复制——直接粘贴到会议纪要里。', copyHere: '浏览器没能直接复制，请手动选中下面的文字：',
     noteFoot: '以上为 WorkspaceX 脚本演示中的样例材料。', noteOut: '已撤回', noteBack: '由我恢复，审核员有异议',
-    next: '刚才是样例材料的回放。你的文件放在哪里由你决定：云端、自己的机房，或完全在本机。', cta: '免费开始', other: '换一个场景试试',
+    next: '刚才是样例材料的回放。你的文件放在哪里由你决定：云端、自己的机房，或完全在本机。', cta: '打开 WorkspaceX', other: '换一个场景试试',
   },
 };
 

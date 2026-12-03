@@ -37,9 +37,21 @@ try {
   assert.equal(await page.locator('.print-toc').isVisible(), true);
   await page.pdf({ path: join(output, 'manual.pdf'), format: 'A4', preferCSSPageSize: true, printBackground: true });
   await page.emulateMedia({ media: 'screen' });
-  for (const route of ['/', '/zh/']) {
+  for (const [route, manual, heading, education, teamwork] of [
+    ['/', '/manual/#english-start', 'Turn ideas into outcomes with AI', 'Explore education', 'Explore teamwork'],
+    ['/zh/', '/manual/', '和 AI 一起，把想法变成成果', '教育场景', '团队协作'],
+  ]) {
     await page.goto(base + route);
-    assert.equal(await page.locator('a[href="/manual/"]').count(), 1);
+    assert.equal(await page.locator('.hero h1').textContent().then((text) => text.replaceAll('\u200b', '')), heading);
+    for (const [label, panel] of [[education, 'panel-edu'], [teamwork, 'panel-ops']]) {
+      const link = page.locator(`.hero__scenarios a[href="#${panel}"]`);
+      assert.equal((await link.textContent()).replaceAll('\u200b', ''), label);
+      await link.click();
+      await page.locator(`#${panel}`).waitFor({ state: 'visible' });
+    }
+    await page.locator(`a[href="${manual}"]`).click();
+    assert.equal(new URL(page.url()).hash, new URL(manual, base).hash);
+    assert.ok(await page.locator('#english-start[lang="en"]').isVisible());
   }
   const noJs = await browser.newContext({ javaScriptEnabled: false });
   const fallback = await noJs.newPage();

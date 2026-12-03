@@ -108,7 +108,7 @@ export function LoginForm({ state, next }: { state: UiState; next?: string }) {
         ) : (
           <div className="flex flex-col gap-3">
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="login-reset-email">{t("ui.workEmail")}</Label>
+              <Label htmlFor="login-reset-email">{t("ui.accountEmail")}</Label>
               <Input
                 id="login-reset-email"
                 type="email"
@@ -158,7 +158,7 @@ export function LoginForm({ state, next }: { state: UiState; next?: string }) {
   const form = (
     <div className="flex flex-col gap-5" data-testid="login-form">
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="login-email">{t("ui.workEmail")}</Label>
+        <Label htmlFor="login-email">{t("ui.accountEmail")}</Label>
         <Input
           id="login-email"
           type="email"
@@ -184,7 +184,7 @@ export function LoginForm({ state, next }: { state: UiState; next?: string }) {
           <Input
             id="login-password"
             type={showPwd ? "text" : "password"}
-            placeholder={t("ui.atLeastCharacters")}
+            placeholder={t("ui.enterPassword")}
             value={password}
             onChange={(e) => setPassword(e.currentTarget.value)}
             className="pr-10"

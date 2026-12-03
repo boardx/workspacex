@@ -59,10 +59,10 @@ const PAGES = [
     depth: 1,
     weight: { changefreq: 'weekly', priority: '1.0' },
     zh: {
-      title: 'WorkspaceX — 面向人与 AI 的开放协作运行空间',
-      description: 'WorkspaceX 是把上下文、智能体、行动、证据与记忆连成一条链的运行层——让意图变成工作，让工作留下证据。',
-      ogTitle: 'WorkspaceX — 面向人与 AI 的开放协作运行空间',
-      ogDescription: '不是另一个协作工具，而是人与 AI 真正一起把工作完成的运行层：共享上下文、可验证的行动、属于组织的记忆。',
+      title: 'WorkspaceX — 用于学习、教学与团队协作的 AI 空间',
+      description: '用 AI 对话、白板和项目资料，与同学、老师或团队一起探索、创作和分享。',
+      ogTitle: 'WorkspaceX — 用于学习、教学与团队协作的 AI 空间',
+      ogDescription: '用 AI 对话、白板和项目资料，与同学、老师或团队一起探索、创作和分享。',
       ogImageAlt: 'WorkspaceX——面向人与 AI 的开放协作运行空间。',
     },
   },
@@ -190,6 +190,7 @@ function build(page) {
         both were shipping. The language switch is exempt by definition: it is
         the one control that must point at the other language. */
   const LINK_MAP = new Map(PAGES.map((pg) => [pg.enPath, pg.path]));
+  LINK_MAP.set('/manual/#english-start', '/manual/');
   out = out.replace(/<a\b[^>]*>/g, (tag) => {
     if (tag.includes('langswitch__btn')) return tag;
     return tag.replace(/href="(\/[^"]*)"/, (whole, href) =>

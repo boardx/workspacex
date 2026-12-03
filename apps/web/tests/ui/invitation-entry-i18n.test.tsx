@@ -28,7 +28,7 @@ for (const kind of ["single", "shared"] as const) {
   it(`${kind}: preserves original credentials, claims and stored invalid-link failure across locale changes`, async () => {
     state.request.mockRejectedValueOnce(new ApiError(400, "INVITE_NOT_FOUND", {}));
     show(kind);
-    expect(screen.getByRole("heading", { name: kind === "single" ? "Activate organization invitation" : "Join organization" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: kind === "single" ? "Accept your organization invitation" : "Join organization" })).toBeTruthy();
     const prefix = fill(kind);
     locale("zh-CN");
     expect((screen.getByTestId(`${prefix}-name`) as HTMLInputElement).value).toBe("原文 Alice");

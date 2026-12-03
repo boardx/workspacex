@@ -34,7 +34,7 @@ describe("registration verification queue", () => {
     // 就是开放注册，bootstrap 分支的覆盖在 bootstrap-first-admin.test.tsx。
     fireEvent.change(screen.getByLabelText("组织名称"), { target: { value: "Example Org" } });
     fireEvent.change(screen.getByLabelText("你的姓名"), { target: { value: "Lin" } });
-    fireEvent.change(screen.getByLabelText("工作邮箱"), { target: { value: "lin@example.test" } });
+    fireEvent.change(screen.getByLabelText("邮箱"), { target: { value: "lin@example.test" } });
     fireEvent.change(screen.getByLabelText("密码（至少 12 位）"), { target: { value: "correct-horse-battery-staple" } });
   }
 

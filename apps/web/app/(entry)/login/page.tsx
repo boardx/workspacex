@@ -23,7 +23,7 @@ export default function LoginPage({
       <AuthShell
         testId="login-main"
         title={<I18nText message="ui.signInToWorkspacex" />}
-        description={<I18nText message="ui.enterYourStrategicWorkspace" />}
+        description={<I18nText message="ui.useYourAccountEmail" />}
         aside={
           // 仅显式 state 预览链接显示调试工具；正常登录不混入开发控件。
           process.env.NODE_ENV === "production" || searchParams.state === undefined ? null : (
