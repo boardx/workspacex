@@ -42,6 +42,14 @@ import type { MessageKey } from "@/lib/i18n/messages";
 
 type ActiveTag = string | undefined;
 
+function replaceTranscriptionLocation(sessionId: string | null) {
+  const url = new URL(window.location.href);
+  url.searchParams.delete("create");
+  if (sessionId) url.searchParams.set("session", sessionId);
+  else url.searchParams.delete("session");
+  window.history.replaceState(window.history.state, "", url);
+}
+
 /**
  * 项目中枢 B2-S2 的三个可选入参：
  * - `projectId`：从项目「研究洞察 › 录音转写」带 `?projectId=` 进来；新建成功后 `linkProjectResource`
@@ -165,6 +173,7 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
       }
     }
     setNotice({ key: "rec.notice.created", name: draft.name });
+    replaceTranscriptionLocation(summary.sessionId);
     setActiveSession({ ...summary, content: "" });
     await refreshTags().catch(() => setOperationError("TRANSCRIPTION_TAGS_FAILED"));
   }
@@ -202,6 +211,7 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
     try {
       const detail = await readPersonalTranscription(item.id, sessionToken, request.signal);
       if (request.signal.aborted) return;
+      replaceTranscriptionLocation(detail.sessionId);
       setActiveSession(detail);
     } catch (error) {
       if (!request.signal.aborted) setOperationError(error instanceof Error ? error.message : "TRANSCRIPTION_READ_FAILED");
@@ -390,14 +400,13 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
 
   // `?session=<id>` 直达：只在挂载时读一次；读不到就留在列表并如实报错。
   React.useEffect(() => {
-    if (!initialSessionId) return;
+    if (!initialSessionId || !sessionToken) return;
     let active = true;
     readPersonalTranscription(initialSessionId, sessionToken)
       .then((detail) => { if (active) setActiveSession(detail); })
       .catch(() => { if (active) setOperationError("TRANSCRIPTION_READ_FAILED"); });
     return () => { active = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- 只按 URL 进入时的 id 读一次
-  }, [initialSessionId]);
+  }, [initialSessionId, sessionToken]);
 
   useBrowserTitle(activeSession?.name || t("rec.tabTitle"));
 
@@ -425,6 +434,7 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
         setStreamState("idle");
         setStreamError(null);
         setConnectionNotice(null);
+        replaceTranscriptionLocation(null);
         setActiveSession(null);
       }} />;
   }
@@ -451,7 +461,10 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
         />
       </div>
 
-      <CreateTranscriptionDialog openerRef={createOpener} open={createOpen} onOpenChange={setCreateOpen} onCreate={createTranscription} knownTags={new Map(tags.map((t) => [t, 0] as const))} />
+      <CreateTranscriptionDialog openerRef={createOpener} open={createOpen} onOpenChange={(open) => {
+        setCreateOpen(open);
+        if (!open && new URLSearchParams(window.location.search).has("create")) replaceTranscriptionLocation(null);
+      }} onCreate={createTranscription} knownTags={new Map(tags.map((t) => [t, 0] as const))} />
       {editItem && <EditTranscriptionDialog open initialName={editItem.title} initialTags={editItem.tags}
         onOpenChange={(open) => { if (!open) setEditItem(null); }}
         onSave={(draft) => saveMetadata(editItem, draft)} />}

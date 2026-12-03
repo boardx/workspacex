@@ -104,3 +104,20 @@ it("marks the save action busy and blocks duplicates until its save finishes", a
   finish(true);
   await waitFor(() => expect(action).not.toHaveAttribute("aria-busy"));
 });
+
+it("keeps typing spaces and composing Enter, then returns focus on commit", () => {
+  render(<GuidedResearchPlanEditor value={runtimeFixture("outline").outline} disabled={false} onSave={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: /编辑计划 1/ }));
+  const editor = screen.getByRole("textbox", { name: "计划 1" });
+  fireEvent.change(editor, { target: { value: "energy " } });
+  expect(editor).toHaveValue("energy ");
+  fireEvent.keyDown(editor, { key: "Enter", isComposing: true, keyCode: 229 });
+  expect(editor).toHaveFocus();
+  fireEvent.change(editor, { target: { value: "" } });
+  fireEvent.keyDown(editor, { key: "Enter" });
+  expect(editor).toHaveFocus();
+  expect(screen.getByRole("alert")).toHaveTextContent("请填写计划标题");
+  fireEvent.change(editor, { target: { value: "energy storage" } });
+  fireEvent.keyDown(editor, { key: "Enter" });
+  expect(screen.getByRole("button", { name: /编辑计划 1：energy storage/ })).toHaveFocus();
+});
