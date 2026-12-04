@@ -35,7 +35,7 @@ class DependencyCache(unittest.TestCase):
         # Fail when a future Dockerfile adds an unhashed dependency input.
         stage = None
         fixed = {'package.json', 'package-lock.json', 'scripts/materialize-office-config.py',
-                 'security/generate-seccomp.py'}
+                 'security/generate-seccomp.py', 'scripts/build-report-font.py'}
         for line in (ROOT / 'apps/skill-sandbox/Dockerfile').read_text().splitlines():
             if match := re.match(r'FROM .* AS (\S+)', line):
                 stage = match[1]
@@ -76,11 +76,11 @@ class DependencyCache(unittest.TestCase):
             args += ['--build-arg', 'PYPI_INDEX_URL=https://mirror.example/simple/']
             self.assertNotEqual(m.sandbox_dependency_cache_key(context, args), key)
 
-    def build_args(self, exists=False, probe_error=None):
+    def build_args(self, exists=False, probe_error=None, role="sandbox"):
         m = module()
         source, digest = 'b' * 40, 'sha256:' + 'a' * 64
         env = {'USE_ACR_VPC': '1', 'GITHUB_RUN_ID': '123', 'GITHUB_RUN_ATTEMPT': '1',
-               'NODE_IMAGE': 'node@' + digest, 'PYTHON_IMAGE': 'python@' + digest}
+               'PGVECTOR_IMAGE': 'pgvector@' + digest, 'NODE_IMAGE': 'node@' + digest, 'PYTHON_IMAGE': 'python@' + digest}
 
         def probe(args, **kwargs):
             if args[:4] == ['docker', 'buildx', 'imagetools', 'inspect']:
@@ -89,12 +89,12 @@ class DependencyCache(unittest.TestCase):
             return subprocess.CompletedProcess(args, 1, '', 'manifest unknown')
 
         with patch.dict(os.environ, env, clear=True), \
-             patch.object(m, 'run', side_effect=[source, digest]), \
+             patch.object(m, 'run', side_effect=[source, '{}', digest] if role == 'postgres' and not exists else [source, digest]), \
              patch.object(m.subprocess, 'run', side_effect=probe), \
              patch.object(m, 'run_release_stage') as stage, \
              patch.object(m, 'verify_publication'):
             stage.side_effect = ['', f'123-1: digest: {digest} size: 123\n']
-            m.build('sandbox', 'example-registry.cn-shanghai.cr.aliyuncs.com/team',
+            m.build(role, 'example-registry.cn-shanghai.cr.aliyuncs.com/team',
                     '123-1', 'result.json', source)
         return stage.call_args_list[0].args[2]
 
@@ -111,6 +111,15 @@ class DependencyCache(unittest.TestCase):
         cold, warm = self.build_args(), self.build_args(exists=True)
         reference = cold[cold.index('--cache-to') + 1].split('ref=')[1]
         self.assertIn('type=registry,ref=' + reference, warm)
+        self.assertNotIn('--cache-to', warm)
+
+    def test_postgres_fresh_builder_reuses_dependency_manifest(self):
+        cold = self.build_args(role='postgres')
+        warm = self.build_args(role='postgres', exists=True)
+        ref = cold[cold.index('--cache-to') + 1].split('ref=')[1]
+        self.assertRegex(ref, r'/postgres-age:deps-linux-amd64-v1-[a-f0-9]{64}$')
+        self.assertEqual(warm.count('--cache-from'), 1)
+        self.assertIn('type=registry,ref=' + ref, warm)
         self.assertNotIn('--cache-to', warm)
 
     def test_authentication_error_is_not_treated_as_an_absent_cache(self):

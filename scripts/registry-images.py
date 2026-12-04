@@ -403,6 +403,9 @@ def sandbox_dependency_cache_key(context, args):
     context=Path(context)
     paths=[context/name for name in ('Dockerfile','.dockerignore','Dockerfile.dockerignore','package.json','package-lock.json',
            'scripts/materialize-office-config.py','security/generate-seccomp.py')]
+    font_builder = context / 'scripts/build-report-font.py'
+    if font_builder.exists():
+        paths.append(font_builder)
     paths+=sorted(path for path in (context/'analysis').rglob('*') if path.is_file())
     values=[args[i+1] for i,value in enumerate(args) if value=='--build-arg'
             and not args[i+1].startswith('SOURCE_REVISION=')]
@@ -423,17 +426,30 @@ def sandbox_dependency_cache_key(context, args):
     return digest.hexdigest()
 
 
-def sandbox_registry_cache_args(prefix, repository, context, args):
-    reference=prefix+'/'+repository+':deps-linux-amd64-v1-'+sandbox_dependency_cache_key(context,args)
+def postgres_dependency_cache_key(context, args):
+    # The AGE build has no COPY inputs: the Dockerfile pins AGE, and the
+    # producer supplies the pgvector digest and dependency mirrors.
+    pins = [args[i+1] for i, arg in enumerate(args) if arg == '--build-arg'
+            and not args[i+1].startswith('SOURCE_REVISION=')]
+    inputs = [sorted(pins), os.environ.get('BUILDKIT_IMAGE', '')]
+    digest = hashlib.sha256(json.dumps(inputs).encode())
+    digest.update((Path(context) / 'Dockerfile').read_bytes())
+    return digest.hexdigest()
+
+
+def registry_dependency_cache_args(role, prefix, repository, context, args):
+    key = (sandbox_dependency_cache_key if role == 'sandbox' else postgres_dependency_cache_key)(context, args)
+    reference=prefix+'/'+repository+':deps-linux-amd64-v1-'+key
     probe=subprocess.run(['docker','buildx','imagetools','inspect','--raw',reference],
                          capture_output=True,text=True,timeout=60)
     exists=probe.returncode==0
     need(exists or re.search(r'manifest unknown|no such manifest|MANIFEST_UNKNOWN|: not found\s*$',probe.stderr,re.I),
          'DEPENDENCY_CACHE_UNVERIFIED')
     # Read the old cache during migration, but never try overwriting its locked tag.
-    result=['--cache-from','type=registry,ref='+reference,
-            '--cache-from','type=registry,ref='+prefix+'/'+repository+':buildkit-cache-linux-amd64']
-    print('IMAGE_RELEASE_CACHE service=sandbox status='+('hit' if exists else 'seed')+' ref='+reference,flush=True)
+    result=['--cache-from','type=registry,ref='+reference]
+    if role == 'sandbox':
+        result+=['--cache-from','type=registry,ref='+prefix+'/'+repository+':buildkit-cache-linux-amd64']
+    print('IMAGE_RELEASE_CACHE service='+role+' status='+('hit' if exists else 'seed')+' ref='+reference,flush=True)
     if not exists:
         # Two first writers can race on the same immutable key. The registry keeps
         # the first complete manifest; a duplicate cache export must not fail an
@@ -489,8 +505,8 @@ def build(role, prefix, tag, output, source):
     if cn and role=='agent' and cache_repository:
         need(re.fullmatch(r'[a-z0-9]+(?:[._-][a-z0-9]+)*',cache_repository),'INVALID_AGENT_CACHE_REPOSITORY')
         cache_ref=prefix+'/'+cache_repository+':buildkit-linux-amd64'
-    elif use_vpc and role=='sandbox':
-        args+=sandbox_registry_cache_args(prefix,repository,context,args)
+    elif use_vpc and role in ('sandbox', 'postgres'):
+        args+=registry_dependency_cache_args(role,prefix,repository,context,args)
         cache_ref=None
     else:
         cache_ref=None
@@ -515,6 +531,9 @@ def build(role, prefix, tag, output, source):
         build_timeout = 5400 if prewarm else 2400
         deadline=time.monotonic()+build_timeout+720
         run_release_stage(role,'build',args+['--progress=plain',context],build_timeout)
+        if role == 'postgres' and '--cache-to' in args:
+            dependency_ref = args[args.index('--cache-to') + 1].split('ref=')[-1]
+            run(['docker', 'buildx', 'imagetools', 'inspect', '--raw', dependency_ref], timeout=60)
         config_digest=run(['docker','image','inspect','--format','{{.Id}}',reference],timeout=30).strip()
         need(re.fullmatch(r'sha256:[a-f0-9]{64}',config_digest),'IMAGE_ID')
         remaining=int(deadline-time.monotonic())

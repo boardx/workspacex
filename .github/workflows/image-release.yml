@@ -122,7 +122,7 @@ jobs:
           PYTHON_IMAGE: ${{ steps.plan.outputs.python_image }}
           UV_IMAGE: ${{ steps.plan.outputs.uv_image }}
           PGVECTOR_IMAGE: ${{ steps.plan.outputs.pgvector_image }}
-          MIRROR_BUILDKIT: ${{ contains(fromJSON(steps.plan.outputs.services), 'sandbox') || (contains(fromJSON(steps.plan.outputs.services), 'agent') && vars.WSX_CN_AGENT_CACHE_REPOSITORY != '') }}
+          MIRROR_BUILDKIT: ${{ contains(fromJSON(steps.plan.outputs.services), 'sandbox') || contains(fromJSON(steps.plan.outputs.services), 'postgres') || (contains(fromJSON(steps.plan.outputs.services), 'agent') && vars.WSX_CN_AGENT_CACHE_REPOSITORY != '') }}
           BUILDKIT_REPOSITORY: ${{ steps.plan.outputs.buildkit_repository }}
           ACR_USERNAME: ${{ secrets.WSX_ACR_USERNAME }}
           ACR_PASSWORD: ${{ secrets.WSX_ACR_PASSWORD }}
@@ -183,7 +183,7 @@ jobs:
           NEXT_PUBLIC_ENABLE_AIDT: ${{ matrix.service == 'web' && needs.plan.outputs.aidt_web_enabled || '0' }}
           NEXT_PUBLIC_ENABLE_PROJECT_MEMBER_CHAT: ${{ matrix.service == 'web' && needs.plan.outputs.aidt_web_enabled || '0' }}
         run: |
-          if [[ "$SERVICE" == sandbox || ( "$SERVICE" == agent && -n "$WSX_CN_AGENT_CACHE_REPOSITORY" ) ]]; then
+          if [[ "$SERVICE" == sandbox || "$SERVICE" == postgres || ( "$SERVICE" == agent && -n "$WSX_CN_AGENT_CACHE_REPOSITORY" ) ]]; then
             builder_registry="${REGISTRY%%.*}-vpc.${REGISTRY#*.}"
             [[ "$BUILDKIT_REPOSITORY" =~ ^[a-z0-9][a-z0-9_-]*$ &&
                "${BUILDKIT_IMAGE%@*}" == "$builder_registry/${REGISTRY_PREFIX#*/}/$BUILDKIT_REPOSITORY" &&
