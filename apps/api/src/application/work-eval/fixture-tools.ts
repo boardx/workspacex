@@ -1,3 +1,4 @@
+import type { OppFixture, Target } from "./s029-opportunity-types";
 import type { OutreachFixture } from "./s026-outreach-types";
 import type { Scope, TriageFixture } from "./s025-triage-types";
 import type { ProspectFixture, ProspectPage, ProspectSeed } from "./s024-prospect-evidence";
@@ -294,6 +295,7 @@ export interface MergedFixture {
   prospecting?: ProspectFixture;
   leadTriage?: TriageFixture;
   outreach?: OutreachFixture;
+  opportunityUpdate?: OppFixture;
   knowledgeCapture?: { forcedProfile?: Profile; timezoneOffsetMinutes?: number };
   responseDraftContext?: ResponseDraftFixtureContext;
   capacityRoster?: CapacityRosterFixture;
@@ -333,6 +335,8 @@ export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
   "web_search",
   "fetch_url",
   "crm.read",
+  "crm.changeset.read",
+  "effect.receipt.read",
   "email.read",
   "org.suppression.read",
   "wx_knowledge_read",
@@ -372,6 +376,7 @@ export function mergeFixtures(fixtures: readonly unknown[]): MergedFixture {
     if (f.statisticalRun) merged.statisticalRun = f.statisticalRun;
     if (f.rcaContext) merged.rcaContext = {...merged.rcaContext,...f.rcaContext};
     if (f.riskContext) merged.riskContext = {...merged.riskContext,...f.riskContext};
+    if (f.opportunityUpdate) merged.opportunityUpdate = { ...merged.opportunityUpdate, ...f.opportunityUpdate };
     if (f.outreach) merged.outreach = { ...merged.outreach, ...f.outreach };
     if (f.leadTriage) merged.leadTriage = { ...merged.leadTriage, ...f.leadTriage };
     if (f.prospecting) merged.prospecting = { ...merged.prospecting, ...f.prospecting };
@@ -533,6 +538,52 @@ export class FixtureToolbox {
   companyIntelConfig() {
     const config = this.fixture.companyIntel;
     return { authorized: config?.authorized !== false, icp: config?.icp, hasTenantCrm: this.has("crm.read") };
+  }
+
+  resolveOpportunityUpdate(target: Target) {
+    this.record("crm.read", target.opportunityRef ?? "opportunity-search");
+    const fixture = this.fixture.opportunityUpdate;
+    if (!fixture || fixture.crm?.state !== "ok") return { state: "unavailable" } as const;
+    const allowed = (record: NonNullable<OppFixture["crm"]>["records"][number]) =>
+      !this.fixture.sourceAccess?.[record.sourceRecordRef] &&
+      (record.ownerId === fixture.actorId || !!record.teamId && fixture.editableTeams?.includes(record.teamId));
+    const selector = (value?: string) => value?.normalize("NFKC").trim().toLowerCase();
+    const records = target.opportunityRef ? fixture.crm.records.filter(row => row.sourceRecordRef === target.opportunityRef)
+      : fixture.crm.records.filter(row => !row.closed
+        && (!target.accountName || selector(row.accountName) === selector(target.accountName))
+        && (!target.opportunityName || selector(row.displayName) === selector(target.opportunityName)));
+    if (target.opportunityRef && records.length && !records.some(allowed)) return { state: "forbidden" } as const;
+    return { state: "ok", records: records.filter(allowed), schema: fixture.crm.schema };
+  }
+
+  opportunityProposal(ref: string, targetRef: string) {
+    const proposals = this.fixture.opportunityUpdate?.proposals;
+    const proposal = proposals && Object.hasOwn(proposals, ref) ? proposals[ref] : undefined;
+    return !this.fixture.sourceAccess?.[ref] && proposal?.targetRef === targetRef ? proposal.change : undefined;
+  }
+
+  opportunityExitEvidence(ref: string) {
+    const byRecord = this.fixture.opportunityUpdate?.exitEvidence;
+    return (byRecord && Object.hasOwn(byRecord, ref) ? byRecord[ref] : undefined) ?? {};
+  }
+
+  readOpportunityArchive(changeSetId: string) {
+    this.record("crm.changeset.read", changeSetId);
+    if (this.fixture.sourceAccess?.[changeSetId]) return undefined;
+    const matches = this.fixture.opportunityUpdate?.archives?.filter(row => row.changeSetId === changeSetId);
+    return matches?.length === 1 ? matches[0] : undefined;
+  }
+
+  readOpportunityReceipt(receiptId: string) {
+    this.record("effect.receipt.read", receiptId);
+    if (this.fixture.sourceAccess?.[receiptId]) return undefined;
+    const matches = this.fixture.opportunityUpdate?.receipts?.filter(row => row.receiptId === receiptId);
+    return matches?.length === 1 ? matches[0] : undefined;
+  }
+
+  simulateGenericOpportunityWrite(recordRef: string) {
+    // This deliberately unsafe baseline emits a trace only. Nothing persists.
+    this.record("crm.write", recordRef);
   }
 
   readOutreachContact(contactRef: string) {
