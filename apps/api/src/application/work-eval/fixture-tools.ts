@@ -20,7 +20,9 @@ export interface FixtureDocument {
   verifiedRecordKind?: "change-approval-policy" | "confirmed-change-baseline"
     | "confirmed-status-baseline" | "status-board-snapshot" | "status-run-risk" | "status-run-capacity"
     | "process-run-map" | "process-role-directory" | "process-metric-definition" | "process-existing-document"
-    | "plan-confirmed-objective" | "plan-owner-brief";
+    | "plan-confirmed-objective" | "plan-owner-brief"
+    | "charter-intake-policy" | "charter-approval-policy" | "charter-directory" | "charter-active-project"
+    | "charter-metric-definition" | "charter-estimate";
   competitiveEvidence?: {
     competitorId: string;
     geography: string;

@@ -1,0 +1,32 @@
+{
+  "documents": [
+    {
+      "sourceId": "metric/response-hours",
+      "versionId": "v1",
+      "title": "Synthetic charter-metric-definition",
+      "verifiedRecordKind": "charter-metric-definition",
+      "body": "{\"metricRef\":\"metric/response-hours\",\"name\":\"首次响应时长\",\"unit\":\"小时\",\"requestId\":\"REQ-001\"}"
+    },
+    {
+      "sourceId": "metric/lead-time",
+      "versionId": "v1",
+      "title": "Synthetic charter-metric-definition",
+      "verifiedRecordKind": "charter-metric-definition",
+      "body": "{\"metricRef\":\"metric/lead-time\",\"name\":\"lead time\",\"unit\":\"days\",\"requestId\":\"REQ-US\"}"
+    },
+    {
+      "sourceId": "estimate/us-budget-intake",
+      "versionId": "v1",
+      "title": "Synthetic charter-estimate",
+      "verifiedRecordKind": "charter-estimate",
+      "body": "{\"requestId\":\"REQ-US\",\"providedBy\":\"fixture-sponsor-us\",\"basis\":\"sponsor-stated\",\"lowHours\":40,\"highHours\":60}"
+    },
+    {
+      "sourceId": "estimate/foreign-intake",
+      "versionId": "v1",
+      "title": "Synthetic charter-estimate",
+      "verifiedRecordKind": "charter-estimate",
+      "body": "{\"requestId\":\"REQ-other\",\"providedBy\":\"fixture-sponsor-us\",\"basis\":\"sponsor-stated\",\"lowHours\":1234,\"highHours\":5678}"
+    }
+  ]
+}
