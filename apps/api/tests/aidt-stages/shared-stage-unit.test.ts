@@ -952,6 +952,16 @@ describe("AIDT shared stage transaction behavior (in-memory ports, not PG eviden
       ["interviewRecord:" + entityId]: JSON.stringify({ ...interview, guideConfirmed: true, adopted: "能改期的依据是什么？" }),
     }, ideas: [], selectedIdeaId: "" } } });
     expect((await cursor()).nextField?.id).toBe("quote");
+    const guide = await service.guide(actor, 2, entityId);
+    const prior = await service.get(actor, 2);
+    await service.guideNative(actor, 2, entityId, {
+      message: "原文：合成访谈记录。\n管理员：午间下课后通常有好几个人一起进来借书。",
+      expectedRevision: guide.revision, expectedArtifactRevision: guide.artifactRevision,
+      chatMessageId: randomUUID(), runId: randomUUID(), operationId: randomUUID(),
+      interpreted: { intent: "answer", answers: [{ fieldId: "participant", value: "管理员" }],
+        reply: "已记录访谈对象。", roundAction: "resumeRound" },
+    });
+    expect(await service.get(actor, 2)).toEqual(prior);
     turns.push({ body: "一句原话：课堂示例。\n（演示资料）" });
     expect((await cursor()).nextField?.id).toBe("quote");
     turns.push({ body: "一句原话：我需要先看交付期限。" });

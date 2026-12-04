@@ -359,3 +359,9 @@ export function aidtInterviewDirectory(draft: AidtUiStageDraft) {
 export function countAidtInterviewRecords(draft: AidtUiStageDraft) {
   return readAidtInterviews(draft.fields).length;
 }
+
+
+/** A pasted source belongs to the interview material flow, including speaker labels in its body. */
+export function pastedAidtInterviewOriginal(message: string): string | undefined {
+  return /^(?:原文|访谈笔记|访谈记录|观察笔记)[：:]([\s\S]*)$/u.exec(message.trim())?.[1]?.trim();
+}
