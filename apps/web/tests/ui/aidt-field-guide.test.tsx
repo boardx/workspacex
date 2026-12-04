@@ -3,6 +3,7 @@ import { expect, it, vi } from "vitest";
 import { AIDT_GUIDE_FIELDS, type AidtGuideStage, type AidtGuideState } from "@repo/contracts/aidt-workshop/guide";
 import { CopilotKitV2AgentSelectionProvider } from "@/lib/copilotkit-v2-agent-selection";
 import { ChatHostTextActionContext } from "@/components/chat/chat-host-panel";
+import { AidtGuideTurn } from "@/features/aidt/components/aidt-guide-turn";
 import { AidtFieldGuide } from "@/features/aidt/components/aidt-field-guide";
 import { StageDraft } from "@repo/contracts/aidt-stages";
 import type { HostSendInput } from "@/lib/chat/host-run-context";
@@ -292,4 +293,20 @@ it("limits the verification question to the length accepted by the proposal comm
   render(flow.draw(0));
   fireEvent.click(await screen.findByRole("button", { name: "填写这一项" }));
   expect(screen.getByLabelText("小组回答")).toHaveAttribute("maxlength", "2000");
+});
+
+it("recovers an unsent answer only for the same draft and clears it on cancellation", () => {
+  const turn = (key: string) => <AidtGuideTurn field={AIDT_GUIDE_FIELDS[1][0]} draftKey={key}
+    readOnly={false} disabled={false} submit={vi.fn()} />;
+  const first = render(turn("group-a"));
+  fireEvent.click(screen.getByText("填写这一项"));
+  fireEvent.change(screen.getByLabelText("小组回答"), {target: {value: "课间借书"}});
+  first.unmount();
+  const other = render(turn("group-b"));
+  expect(screen.queryByLabelText("小组回答")).toBeNull();
+  other.unmount();
+  render(turn("group-a"));
+  expect(screen.getByLabelText("小组回答")).toHaveValue("课间借书");
+  fireEvent.click(screen.getByText("取消"));
+  expect(sessionStorage.getItem("group-a")).toBeNull();
 });
