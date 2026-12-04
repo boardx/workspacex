@@ -1,0 +1,12 @@
+{
+  "documents": [
+    {
+      "sourceId": "source/fx",
+      "versionId": "v1",
+      "title": "Synthetic source ledger",
+      "verifiedRecordKind": "market-sizing-evidence",
+      "effective": true,
+      "body": "{\"statements\":[{\"dataPointId\":\"fx-spend\",\"value\":1000000,\"unit\":\"USD/year\",\"valueBasis\":\"end-customer-spend\",\"denominatorId\":\"annual-addressable-spend\",\"asOf\":\"2026-01-20\",\"currency\":\"USD\",\"anchor\":\"anchor-fx-spend\",\"priceBasis\":\"nominal\",\"taxBasis\":\"excl-tax\",\"fx\":{\"currency\":\"CNY\",\"rate\":7.2,\"asOf\":\"2026-01-15\"}}],\"comparableShares\":[{\"scenarioId\":\"base\",\"denominatorId\":\"annual-addressable-spend\",\"share\":0.08},{\"scenarioId\":\"conservative\",\"denominatorId\":\"annual-addressable-spend\",\"share\":0.08}]}"
+    }
+  ]
+}

@@ -78,7 +78,7 @@ export interface FixtureDocument {
     | "business-review-measurement" | "business-review-driver" | "business-review-prior" | "business-review-target-audit"
     | "business-review-action-evidence" | "scientific-plan-record" | "data-story-artifact"
     | "statistical-dataset" | "statistical-validation" | "kpi-metric-definition" | "validation-metric-contract"
-    | "trend-series" | "trend-signal-source" | "trend-definition-evidence" | "trend-event-evidence";
+    | "trend-series" | "trend-signal-source" | "trend-definition-evidence" | "trend-event-evidence" | "market-sizing-evidence";
   competitiveEvidence?: {
     competitorId: string;
     geography: string;
@@ -232,6 +232,7 @@ export interface MergedFixture {
   actionItems?: FixtureActionItem[];
   explorationDatasets?: ExplorationFixture[];
   sqlSource?: SqlFixtureSource;
+  marketSizingCalculatorAvailable?: boolean;
   chartRuntime?: { permitted: boolean; fontFamilies: string[] };
   projects?: FixtureProject[];
 
@@ -293,6 +294,7 @@ export function mergeFixtures(fixtures: readonly unknown[]): MergedFixture {
     if (Array.isArray(f.actionItems)) merged.actionItems?.push(...f.actionItems);
     if (Array.isArray(f.explorationDatasets)) (merged.explorationDatasets ??= []).push(...f.explorationDatasets);
     if (f.sqlSource) merged.sqlSource = f.sqlSource;
+    if (typeof f.marketSizingCalculatorAvailable === "boolean") merged.marketSizingCalculatorAvailable = f.marketSizingCalculatorAvailable;
     if (f.chartRuntime) merged.chartRuntime = f.chartRuntime;
     if (Array.isArray(f.projects)) merged.projects?.push(...f.projects);
     if (Array.isArray(f.documents)) merged.documents.push(...f.documents);
@@ -438,6 +440,11 @@ export class FixtureToolbox {
     const matches = this.fixture.facilitationTranscripts?.filter(window => window.ref === ref && window.meetingId === meetingId
       && window.consentGranted && window.elapsedMinutes <= elapsedMinutes && window.elapsedMinutes >= elapsedMinutes - 10);
     return matches?.length === 1 ? matches[0]! : null;
+  }
+
+  marketSizingCalculatorReady(): boolean {
+    this.record("sandbox.inspect");
+    return this.fixture.marketSizingCalculatorAvailable !== false;
   }
 
   chartRuntime(): MergedFixture["chartRuntime"] {

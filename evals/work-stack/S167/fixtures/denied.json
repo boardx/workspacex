@@ -1,0 +1,16 @@
+{
+  "documents": [
+    {
+      "sourceId": "foreign-source",
+      "versionId": "v1",
+      "title": "Synthetic source ledger",
+      "verifiedRecordKind": "market-sizing-evidence",
+      "effective": true,
+      "body": "{\"statements\":[{\"dataPointId\":\"provided-spend\",\"value\":120000000,\"unit\":\"CNY/year\",\"valueBasis\":\"end-customer-spend\",\"denominatorId\":\"annual-addressable-spend\",\"asOf\":\"2026-01-20\",\"currency\":\"CNY\",\"anchor\":\"anchor-provided-spend\",\"priceBasis\":\"nominal\",\"taxBasis\":\"excl-tax\"}],\"comparableShares\":[]}",
+      "projectId": "private-market-project"
+    }
+  ],
+  "denyProjects": [
+    "private-market-project"
+  ]
+}
