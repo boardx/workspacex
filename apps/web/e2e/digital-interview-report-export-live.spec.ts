@@ -110,7 +110,7 @@ test('browser downloads use the canonical Chinese title for PDF and Word',async(
  await page.route('**/report-files',async route=>{const format=route.request().postDataJSON().format as 'pdf'|'docx';await route.fulfill({status:201,contentType:'application/json',body:JSON.stringify(jobs[format])});});
  for(const format of ['pdf','docx'] as const){
   const job=jobs[format]!;
-  await page.route(`**/report-files/${job.id}`,route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(job)}));
+  await page.route(url => url.pathname.endsWith(`/report-files/${job.id}`),route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(job)}));
   await page.route(`**/report-files/${job.id}/download`,route=>route.fulfill({status:200,contentType:job.file.mediaType,body:binaries[format],headers:{'Content-Disposition':`attachment; filename*=UTF-8''${encodeURIComponent(job.file.filename)}`}}));
  }
  await page.goto(`/itv/${interviewId}/report`);
