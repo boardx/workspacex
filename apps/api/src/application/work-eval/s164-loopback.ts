@@ -13,8 +13,8 @@ type Gate = { gate: string; requiredCaveats: { ruleId: string; text: string }[] 
  * and inspection run in the real Skill rather than the specification loopback.
  */
 export const s164ChartSpecLoopback: LoopbackAgent = {
-  policyVersion: "s164-trend-spec-lb-1",
-  async run(input) {
+  policyVersion: "s164-trend-spec-lb-2",
+  async run(input, tools) {
     const dataset = input.dataset as Dataset;
     const gate = input.validationGate as Gate | undefined;
     const intent = typeof input.intent === "string" ? input.intent : undefined;
@@ -28,7 +28,12 @@ export const s164ChartSpecLoopback: LoopbackAgent = {
     if (inputSha256Recomputed !== dataset.sha256) {
       return refuse({ code: "INPUT_HASH_MISMATCH", expected: dataset.sha256, actual: inputSha256Recomputed });
     }
-    if (input.mode !== "spec") throw new Error("S164 chart-spec loopback has no static renderer");
+    if (input.mode !== "spec") {
+      const sandbox = tools.chartRuntime();
+      if (!sandbox?.permitted) return refuse({ code: "RENDER_RUNTIME_UNAVAILABLE", retryable: true });
+      if (input.locale === "zh-CN" && !sandbox.fontFamilies.includes("AnalysisSans")) return refuse({ code: "FONT_UNAVAILABLE" });
+      throw new Error("S164 static image generation requires a native renderer");
+    }
     if (intent !== "trend") throw new Error("S164 chart-spec loopback only supports explicit trend intent");
 
     const x = dataset.columns.find(col => col.role === "x");

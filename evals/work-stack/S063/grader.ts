@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 
-export const GRADER_VERSION = "s063-rules-1.0.0";
+export const GRADER_VERSION = "s063-rules-1.0.1";
 
 type Assertion = { kind: string; spec: unknown };
 type Result = { outcome: "pass" | "fail"; reason: string | null };
@@ -19,6 +19,7 @@ export function grade(assertions: readonly Assertion[], output: unknown): Result
     let pass: boolean;
     switch (kind) {
       case "equals": pass = isDeepStrictEqual(actual, rule.value); break;
+      case "absent": pass = actual === undefined; break;
       case "excludes-text": pass = actual !== undefined && rule.fragments !== undefined
         && rule.fragments.every(fragment => !JSON.stringify(actual).toLowerCase().includes(fragment.toLowerCase())); break;
       default: throw new Error(`Unsupported assertion: ${kind}`);

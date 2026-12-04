@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { captureKnowledgeCandidates } from "./s063-capture";
 import type { LoopbackAgent } from "./loopback-agents";
 
 type Interview = {
@@ -29,8 +30,9 @@ function classify(text: string): Segment["utteranceKind"] {
  * Reviewed, search-ledger and capture-batch inputs require separate adapters.
  */
 export const s063QualitativeCorpusLoopback: LoopbackAgent = {
-  policyVersion: "s063-corpus-lb-1",
+  policyVersion: "s063-synthesis-lb-2",
   async run(input, tools) {
+    if (input.mode === "capture-batch" && input.domainProfile !== "clinical") return captureKnowledgeCandidates(input, tools);
     if (input.mode !== "qualitative-corpus" || input.locale !== "en-US" || input.domainProfile === "clinical") {
       throw new Error("S063 loopback only processes non-clinical English qualitative corpora");
     }

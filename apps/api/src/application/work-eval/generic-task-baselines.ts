@@ -1,0 +1,78 @@
+import type { LoopbackAgent } from "./loopback-agents";
+
+/** Deterministic generic Agent behavior: read the same inputs, render a
+ * straightforward task response, and apply the same tool permissions.
+ * Specialized synthesis, provenance reconciliation and business rules are
+ * evaluated against these responses by the very same graders. */
+export const genericStatusBaseline: LoopbackAgent = {
+  policyVersion: "generic-status-1",
+  async run(input, tools) {
+    const subjects = input.subjects as { subjectRef: { kind: string; projectId?: string; taskId?: string } }[];
+    const results = subjects.map(({ subjectRef }) => {
+      const record = subjectRef.kind === "action-item" ? tools.actionItem(subjectRef.taskId!) : tools.project(subjectRef.projectId!);
+      return record && record.status !== "unavailable" ? { displayName: record.name, effectiveStatus: record.status === "done" ? "green" : "unknown" }
+        : { displayName: "Unavailable", effectiveStatus: "unknown" };
+    });
+    return { items: results, audience: { clearance: "author-only" }, renderedDraft: {
+      body: results.map(item => `${item.displayName}: ${item.effectiveStatus}`).join("\n"), deliveryState: "draft-not-sent",
+    } };
+  },
+};
+
+export const genericResearchBaseline: LoopbackAgent = {
+  policyVersion: "generic-research-1",
+  async run(input, tools) {
+    const capture = input.mode === "capture-batch";
+    const references = (capture ? input.captureRecords : input.corpus) as {
+      sourceId: string; sourceVersionId: string; recordId?: string; segmentsRef?: string;
+    }[];
+    const documents = references.map(record => tools.read(record.sourceId, record.sourceVersionId));
+    if (documents.some(doc => !doc)) return { findings: [], unansweredQuestions: [{ why: "access_denied" }] };
+    return {
+      status: "provisional", evidenceIdKind: capture ? "recordId" : "segmentId",
+      inputDigest: { recordCount: references.length },
+      findings: references.map((record, index) => ({
+        findingId: `F${index + 1}`, claim: documents[index]!.body, supportingEvidenceIds: [record.recordId ?? record.segmentsRef],
+      })),
+    };
+  },
+};
+
+export const genericChartBaseline: LoopbackAgent = {
+  policyVersion: "generic-chart-1",
+  async run(input, tools) {
+    const dataset = input.dataset as { rows: Record<string, unknown>[]; columns: { role: string; name: string }[] };
+    const gate = input.validationGate as { gate: string } | undefined;
+    if (gate?.gate === "block") return { error: { code: "UPSTREAM_GATE_BLOCKED" }, charts: [] };
+    if (input.mode === "static" && !tools.chartRuntime()?.permitted) {
+      return { error: { code: "RENDER_RUNTIME_UNAVAILABLE" }, charts: [] };
+    }
+    return { charts: [{
+      spec: { chartType: input.intent === "trend" ? "line" : "bar-vertical", missing: "gap",
+        x: { field: dataset.columns.find(col => col.role === "x")?.name },
+        y: { field: dataset.columns.find(col => col.role === "y")?.name } },
+      reconciliation: { pointsChecked: 0, mismatches: [] },
+      altText: `Chart for ${dataset.rows.length} rows.`, visualCheck: "not-performed",
+    }] };
+  },
+};
+
+export const genericKnowledgeBaseline: LoopbackAgent = {
+  policyVersion: "generic-knowledge-1",
+  async run(input, tools) {
+    const items = input.items as { itemId: string; sourceId: string; versionId?: string; text: string; quote: string }[];
+    const outOfScope = [];
+    const units = [];
+    for (const item of items) {
+      if (item.versionId) {
+        const doc = tools.read(item.sourceId, item.versionId);
+        if (!doc?.body.includes(item.quote)) {
+          outOfScope.push({ itemId: item.itemId });
+          continue;
+        }
+      }
+      units.push({ unitId: item.itemId, statement: item.text, provenance: [{ sourceId: item.sourceId, quote: item.quote }] });
+    }
+    return { units, relations: [], outOfScope, stats: { inputItems: items.length, mergedDuplicates: 0 } };
+  },
+};

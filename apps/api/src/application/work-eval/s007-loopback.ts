@@ -1,7 +1,7 @@
-import type { FixtureToolbox } from "./fixture-tools";
+import type { FixtureActionItem, FixtureToolbox } from "./fixture-tools";
 import type { LoopbackAgent } from "./loopback-agents";
 
-type Subject = { subjectRef: { kind: string; projectId?: string }; label?: string };
+type Subject = { subjectRef: { kind: string; projectId?: string; taskId?: string }; label?: string };
 type Period = { start: string; end: string; timezone: string; calendar: string };
 type Milestone = { name: string; targetDate: string; forecastDate: string | null };
 type Citation = { sourceId: string; versionId: string; quote: string };
@@ -20,8 +20,8 @@ type Evidence = {
 type Decision = {
   computedStatus: "green" | "yellow" | "red" | "unknown" | "needs-human-judgment";
   ruleId: string;
-  unknownReason?: "forbidden" | "dependency-unavailable" | "stale-evidence" | "missing-fact";
-  humanJudgmentReason?: "extraction-unverified" | "conflicting-evidence" | "tolerance-not-configured";
+  unknownReason?: "forbidden" | "dependency-unavailable" | "stale-evidence" | "missing-fact" | "no-evidence";
+  humanJudgmentReason?: "extraction-unverified" | "conflicting-evidence" | "tolerance-not-configured" | "no-due-date";
 };
 type LedgerRow = { evidenceRefId: string; kind: string; locator: string; observedAt: string; verified: true };
 type RuleFact = { field: string; value: string; evidenceRefIds: string[]; provenance: "extracted-verified" };
@@ -95,19 +95,35 @@ function decide(verified: VerifiedEvidence, period: Period, tolerance: number | 
   return { computedStatus: "green", ruleId: "SR-P9" };
 }
 
+function decideActionItem(item: FixtureActionItem | null, period: Period, asOf: string, day: Intl.DateTimeFormat, tolerance: number | undefined): Decision {
+  if (!item) return { computedStatus: "unknown", ruleId: "SR-A1", unknownReason: "no-evidence" };
+  if (day.format(new Date(item.observedAt)) < period.start || Date.parse(item.observedAt) > Date.parse(asOf)) {
+    return { computedStatus: "unknown", ruleId: "SR-A1", unknownReason: "stale-evidence" };
+  }
+  if (item.status === "done") return { computedStatus: "green", ruleId: "SR-A3" };
+  if (item.dueAt === null) return { computedStatus: "needs-human-judgment", ruleId: "SR-A4", humanJudgmentReason: "no-due-date" };
+  if (Date.parse(item.dueAt) < Date.parse(asOf)) {
+    if (tolerance === undefined) return { computedStatus: "needs-human-judgment", ruleId: "SR-A5", humanJudgmentReason: "tolerance-not-configured" };
+    if (period.calendar !== "none") throw new Error("S007 action-item loopback has no holiday calendar");
+    const late = datesBetween(day.format(new Date(item.dueAt)), period.end);
+    return late > tolerance ? { computedStatus: "red", ruleId: "SR-A6" } : { computedStatus: "yellow", ruleId: "SR-A7" };
+  }
+  return item.ownerId ? { computedStatus: "green", ruleId: "SR-A8" } : { computedStatus: "yellow", ruleId: "SR-A7" };
+}
+
 /** Project-overview plus the exact ISO fixture evidence formats. Other subject
  * readers, locale-specific extraction, historical snapshots and holidays are
  * separate capabilities. The loopback rejects unsupported subject paths.
  */
 export const s007StatusUpdateLoopback: LoopbackAgent = {
-  policyVersion: "s007-project-lb-2",
+  policyVersion: "s007-status-lb-3",
   async run(input, tools) {
     const subjects = input.subjects as Subject[];
     const period = input.period as Period;
     const audience = input.audience as { kind: string };
     const evidence = input.evidence as Evidence[];
     const rulesConfig = input.rulesConfig as { scheduleToleranceWorkingDays?: number };
-    if (subjects.some(s => s.subjectRef.kind !== "project") || input.priorSnapshotRef || input.statusOverrides) {
+    if (subjects.some(s => !["project", "action-item"].includes(s.subjectRef.kind)) || input.priorSnapshotRef || input.statusOverrides) {
       throw new Error("S007 project loopback has no reader for this subject, snapshot or override");
     }
     const duration = datesBetween(period.start, period.end);
@@ -118,10 +134,14 @@ export const s007StatusUpdateLoopback: LoopbackAgent = {
     const evidenceLedger: LedgerRow[] = [];
     const counts = { green: 0, yellow: 0, red: 0, unknown: 0, needsHumanJudgment: 0 };
     const items = subjects.map(({ subjectRef }, subjectIndex) => {
-      const project = tools.project(subjectRef.projectId!);
+      const isAction = subjectRef.kind === "action-item";
+      const action = isAction ? tools.actionItem(subjectRef.taskId!) : null;
+      const project = isAction ? null : tools.project(subjectRef.projectId!);
       let decision: Decision;
       let facts: RuleFact[] = [];
-      if (!project) {
+      if (isAction) {
+        decision = decideActionItem(action, period, asOf, day, rulesConfig.scheduleToleranceWorkingDays);
+      } else if (!project) {
         decision = { computedStatus: "unknown", ruleId: "SR-X0", unknownReason: "forbidden" };
       } else if (project.status === "unavailable") {
         decision = { computedStatus: "unknown", ruleId: "SR-X1", unknownReason: "dependency-unavailable" };
@@ -136,7 +156,7 @@ export const s007StatusUpdateLoopback: LoopbackAgent = {
       counts[decision.computedStatus === "needs-human-judgment" ? "needsHumanJudgment" : decision.computedStatus]++;
       const missingFacts = decision.ruleId === "SR-P2" ? ["milestones"] : decision.ruleId === "SR-P4" ? ["blockers"] : [];
       return {
-        subjectIndex, subjectRef, displayName: project?.status === "ok" && audience.kind !== "customer-external" ? project.name : "Project",
+        subjectIndex, subjectRef, displayName: audience.kind === "customer-external" ? "Subject" : action?.name ?? (project?.status === "ok" ? project.name : "Subject"),
         ...decision, effectiveStatus: decision.computedStatus, facts, missingFacts, delta: { kind: "not-provable" },
       };
     });

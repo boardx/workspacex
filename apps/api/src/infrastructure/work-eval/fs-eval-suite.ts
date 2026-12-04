@@ -16,7 +16,7 @@ import { WorkEvalCliExit, validateWorkEvalSuiteBundle, type WorkEvalReport } fro
 import { formatSummary, reportFailed, runLoopbackEval, type EvalGrader } from "../../application/work-eval/eval-runner";
 import { scanFixtureForPersonalData } from "../../application/work-eval/fixture-privacy";
 import { workSkillSourceContentDigest } from "../../domain/skill/work-skill-content-digest";
-import { genericAgentBaselineLoopback, LOOPBACK_SUBJECTS } from "../../application/work-eval/loopback-agents";
+import { LOOPBACK_BASELINES, LOOPBACK_SUBJECTS } from "../../application/work-eval/loopback-agents";
 
 // Node caches dynamic imports and their static helpers. Never claim new suite bytes
 // were executed by a module already loaded from the same mutable suite directory.
@@ -201,6 +201,12 @@ export async function runEvalCommand(opts: EvalCommandOptions): Promise<EvalComm
     return none(EXIT.SUITE_INVALID);
   }
 
+  const baseline = opts.baseline ? LOOPBACK_BASELINES[opts.entity] : undefined;
+  if (opts.baseline && !baseline) {
+    err(`SUITE_INVALID ${opts.entity}: no loopback baseline registered for this entity`);
+    return none(EXIT.SUITE_INVALID);
+  }
+
   const graderUrl = pathToFileURL(join(suiteDir, "grader.ts"));
   const loadedDigest = loadedGraderSuites.get(graderUrl.href);
   if (loadedDigest !== undefined && loadedDigest !== evidenceDigests.suiteDigest) {
@@ -232,7 +238,7 @@ export async function runEvalCommand(opts: EvalCommandOptions): Promise<EvalComm
       invalidFixtures,
       grader: { version: graderMod.GRADER_VERSION, grade: graderMod.grade },
       subject,
-      baseline: opts.baseline ? genericAgentBaselineLoopback : null,
+      baseline: baseline ?? null,
       subjectVersionDigest: version.digest,
       // digest 只覆盖 Skill 包/实体文档；回环行为由 policyVersion 决定（ADR-118 #9 的已知限制：内容改了、
       // 回环策略没改时 digest 变而行为不变）。把 policyVersion 写进 label，让报告可追溯到实际跑的策略。

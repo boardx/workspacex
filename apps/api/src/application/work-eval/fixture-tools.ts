@@ -27,7 +27,19 @@ export interface FixtureProject {
   status: "ok" | "unavailable";
 }
 
+export interface FixtureActionItem {
+  taskId: string;
+  projectId: string;
+  name: string;
+  observedAt: string;
+  status: "inbox" | "todo" | "in_progress" | "review" | "done";
+  dueAt: string | null;
+  ownerId?: string;
+}
+
 export interface MergedFixture {
+  actionItems?: FixtureActionItem[];
+  chartRuntime?: { permitted: boolean; fontFamilies: string[] };
   projects?: FixtureProject[];
 
   documents: FixtureDocument[];
@@ -45,6 +57,8 @@ export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
   "wx_knowledge_read",
   "wx_project_list",
   "wx_project_read",
+  "board.read",
+  "sandbox.inspect",
 ]);
 
 export type SearchResult =
@@ -59,10 +73,12 @@ export class ToolNotAllowedError extends Error {
 
 /** 合并一个 case 引用的全部夹具（顺序即 fixtureRefs 顺序）。 */
 export function mergeFixtures(fixtures: readonly unknown[]): MergedFixture {
-  const merged: MergedFixture = { projects: [], documents: [], denyProjects: [], channelStubs: {} };
+  const merged: MergedFixture = { actionItems: [], projects: [], documents: [], denyProjects: [], channelStubs: {} };
   for (const raw of fixtures) {
     if (!raw || typeof raw !== "object") continue;
     const f = raw as Partial<MergedFixture>;
+    if (Array.isArray(f.actionItems)) merged.actionItems?.push(...f.actionItems);
+    if (f.chartRuntime) merged.chartRuntime = f.chartRuntime;
     if (Array.isArray(f.projects)) merged.projects?.push(...f.projects);
     if (Array.isArray(f.documents)) merged.documents.push(...f.documents);
     if (Array.isArray(f.denyProjects)) merged.denyProjects.push(...f.denyProjects);
@@ -104,6 +120,16 @@ export class FixtureToolbox {
   read(sourceId: string, versionId: string): FixtureDocument | null {
     this.record("wx_knowledge_read");
     return this.visible().find(d => d.sourceId === sourceId && d.versionId === versionId) ?? null;
+  }
+
+  actionItem(taskId: string): FixtureActionItem | null {
+    this.record("board.read");
+    return this.fixture.actionItems?.find(item => item.taskId === taskId && !this.fixture.denyProjects.includes(item.projectId)) ?? null;
+  }
+
+  chartRuntime(): MergedFixture["chartRuntime"] {
+    this.record("sandbox.inspect");
+    return this.fixture.chartRuntime;
   }
 
   project(projectId: string): FixtureProject | null {

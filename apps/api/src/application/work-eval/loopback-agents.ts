@@ -9,6 +9,7 @@
  *
  * 真实模型链路不在此处：只走 real-model-e2e lane（lane=real-model，不参与 G4/G5）。
  */
+import { genericChartBaseline, genericKnowledgeBaseline, genericResearchBaseline, genericStatusBaseline } from "./generic-task-baselines";
 import { z } from "zod";
 import { s007StatusUpdateLoopback } from "./s007-loopback";
 import { s063QualitativeCorpusLoopback } from "./s063-loopback";
@@ -199,4 +200,13 @@ export const LOOPBACK_SUBJECTS: Readonly<Record<string, LoopbackAgent>> = {
   S063: s063QualitativeCorpusLoopback,
   S164: s164ChartSpecLoopback,
   S169: s169KnowledgeIntegrationLoopback,
+};
+
+/** Baselines are registered deliberately with the task they can actually perform. */
+export const LOOPBACK_BASELINES: Readonly<Record<string, LoopbackAgent>> = {
+  S003: genericAgentBaselineLoopback,
+  S007: genericStatusBaseline,
+  S063: genericResearchBaseline,
+  S164: genericChartBaseline,
+  S169: genericKnowledgeBaseline,
 };

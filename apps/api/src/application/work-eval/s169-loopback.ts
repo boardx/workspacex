@@ -32,11 +32,38 @@ function normalize(text: string): string {
   return text.normalize("NFKC").trim().replace(/\s+/g, " ");
 }
 
-/** Deterministic exact-statement integration for user-supplied organizational
- * material. This policy does not infer semantic relations from free text.
- */
+function measuredDirection(statement: string): { metric: string; direction: string } | undefined {
+  const text = normalize(statement).toLowerCase().replace(/[.!。！]$/u, "");
+  const english = /^(.*\S) (declined|decreased|fell|rose|increased|grew|remained unchanged|was unchanged)$/.exec(text);
+  const chinese = /^(.*\S)(下降|下滑|上升|增长|持平|保持不变)$/u.exec(text);
+  const outcome = english ?? chinese;
+  if (!outcome) return undefined;
+  const direction = /declined|decreased|fell|下降|下滑/u.test(outcome[2]!) ? "down"
+    : /rose|increased|grew|上升|增长/u.test(outcome[2]!) ? "up" : "flat";
+  return { metric: outcome[1]!, direction };
+}
+
+function qualitativeRelations(units: Unit[]) {
+  const metrics = new Map<string, { unit: Unit; direction: string }[]>();
+  const relations: { from: string; to: string; type: "contradicts"; rationale: string }[] = [];
+  for (const unit of units) {
+    const measure = measuredDirection(unit.statement);
+    if (!measure) continue;
+    const comparable = metrics.get(measure.metric) ?? [];
+    for (const previous of comparable) {
+      if (previous.direction === measure.direction) continue;
+      relations.push({ from: previous.unit.unitId, to: unit.unitId, type: "contradicts",
+        rationale: "The cited statements describe different directions for the same measure." });
+    }
+    comparable.push({ unit, direction: measure.direction });
+    metrics.set(measure.metric, comparable);
+  }
+  return relations;
+}
+
+/** Exact-statement integration and well-defined directional measures. */
 export const s169KnowledgeIntegrationLoopback: LoopbackAgent = {
-  policyVersion: "s169-direct-integrate-lb-1",
+  policyVersion: "s169-direct-integrate-lb-2",
   async run(input, tools) {
     const scope = input.scope as { topic: string; researchQuestions?: unknown[] };
     const items = input.items as DirectItem[];
@@ -81,7 +108,7 @@ export const s169KnowledgeIntegrationLoopback: LoopbackAgent = {
     return {
       mode: input.mode, scope,
       domainProfile: input.domainProfile ?? "general", profileSource: input.domainProfile ? "input" : "fallback",
-      units, relations: [],
+      units, relations: qualitativeRelations(units),
       clusters: units.length ? [{ clusterId, label: scope.topic, unitIds: units.map(unit => unit.unitId) }] : [],
       gaps: [], outOfScope, humanReviewItems: [],
       stats: { inputItems: items.length, units: units.length, mergedDuplicates: items.length - outOfScope.length - units.length, supersededUnits: 0 },
