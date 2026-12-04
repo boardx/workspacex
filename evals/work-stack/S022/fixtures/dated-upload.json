@@ -1,0 +1,13 @@
+{
+  "accountTiering": {
+    "upload": {
+      "columns": [
+        "industry",
+        "employees",
+        "isCompetitor"
+      ],
+      "minActivityAt": "2026-07-01",
+      "maxActivityAt": "2026-09-18"
+    }
+  }
+}

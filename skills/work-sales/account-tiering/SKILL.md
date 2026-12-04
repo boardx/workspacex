@@ -58,24 +58,6 @@ metadata:
           required:
             - kind
           additionalProperties: false
-          allOf:
-            - if:
-                properties:
-                  kind:
-                    const: account-refs
-              then:
-                required:
-                  - accountRefs
-                properties:
-                  accountRefs:
-                    minItems: 1
-            - if:
-                properties:
-                  kind:
-                    const: saved-view
-              then:
-                required:
-                  - savedViewRef
         leadCompanyKeys:
           type: array
           items:
@@ -270,13 +252,6 @@ metadata:
                   - op
                   - value
                 additionalProperties: false
-          required:
-            - icpVersion
-            - industries
-            - sizeBasis
-            - sizeRange
-            - targetTitles
-            - hardDisqualifiers
           additionalProperties: false
         weights:
           type: object
@@ -394,34 +369,31 @@ metadata:
         - mode
         - asOf
         - scope
-        - icpDefinition
       additionalProperties: false
-      allOf:
-        - if:
-            properties:
-              mode:
-                const: account-check
-          then:
-            required:
-              - leadCompanyKeys
-            properties:
-              leadCompanyKeys:
-                minItems: 1
-              accounts:
-                items:
-                  properties:
-                    sourceAccountRef:
-                      not:
-                        pattern: '^(?:ci|lead):'
-                    ownerId:
-                      minLength: 1
-          else:
-            not:
-              required:
-                - leadCompanyKeys
     outputSchema:
       type: object
       properties:
+        error:
+          type: object
+          properties:
+            code:
+              enum:
+                - TIERING_INPUT_INVALID
+                - TIERING_ICP_UNDEFINED
+                - TIERING_FIELD_UNMAPPED
+                - TIERING_SCOPE_FORBIDDEN
+                - TIERING_EMPTY_SCOPE
+                - TIERING_SOURCE_UNAVAILABLE
+            detail:
+              type: string
+            missingFields:
+              type: array
+              items:
+                type: string
+          required:
+            - code
+            - detail
+          additionalProperties: false
         mode:
           enum:
             - book-tiering
@@ -805,18 +777,25 @@ metadata:
               - code
               - detail
             additionalProperties: false
-      required:
-        - mode
-        - asOf
-        - asOfSource
-        - icpVersion
-        - parameters
-        - scopeVerified
-        - accounts
-        - coverageGaps
-        - summary
-        - injectionFlags
-        - warnings
+      oneOf:
+        - required:
+            - mode
+            - asOf
+            - asOfSource
+            - icpVersion
+            - parameters
+            - scopeVerified
+            - accounts
+            - coverageGaps
+            - summary
+            - injectionFlags
+            - warnings
+          not:
+            required:
+              - error
+        - required:
+            - error
+          maxProperties: 1
       additionalProperties: false
       if:
         properties:

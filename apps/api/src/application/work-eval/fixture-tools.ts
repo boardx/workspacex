@@ -1,3 +1,4 @@
+import type { Snapshot as TieringSnapshot, TieringFixture } from "./s022-tiering-types";
 import type { CompanyIntelFixture, CompanyPage, CompanyRelationship } from "./s021-company-evidence";
 import type { Report } from "./s020-briefing-types";
 import type { DecisionArtifact, DecisionBriefFixture } from "./s012-fixture";
@@ -281,6 +282,7 @@ export interface ResponseDraftFixtureContext {
 export interface MergedFixture {
   decisionBrief?: DecisionBriefFixture;
   companyIntel?: CompanyIntelFixture;
+  accountTiering?: TieringFixture;
   knowledgeCapture?: { forcedProfile?: Profile; timezoneOffsetMinutes?: number };
   responseDraftContext?: ResponseDraftFixtureContext;
   capacityRoster?: CapacityRosterFixture;
@@ -357,6 +359,7 @@ export function mergeFixtures(fixtures: readonly unknown[]): MergedFixture {
     if (f.statisticalRun) merged.statisticalRun = f.statisticalRun;
     if (f.rcaContext) merged.rcaContext = {...merged.rcaContext,...f.rcaContext};
     if (f.riskContext) merged.riskContext = {...merged.riskContext,...f.riskContext};
+    if (f.accountTiering) merged.accountTiering = { ...merged.accountTiering, ...f.accountTiering };
     if (f.companyIntel) merged.companyIntel = { ...merged.companyIntel, ...f.companyIntel };
     if (f.knowledgeCapture) merged.knowledgeCapture = { ...merged.knowledgeCapture, ...f.knowledgeCapture };
     if (f.decisionBrief) merged.decisionBrief = { ...merged.decisionBrief, ...f.decisionBrief };
@@ -455,6 +458,21 @@ export class FixtureToolbox {
   decisionSandboxReady(): boolean {
     this.record("sandbox.inspect");
     return this.fixture.decisionBrief?.sandboxAvailable === true;
+  }
+
+  tieringContext() {
+    const { accounts: _privateBook, ...context } = this.fixture.accountTiering ?? {};
+    return context;
+  }
+
+  readTieringAccounts(selector: (account: TieringSnapshot) => boolean) {
+    this.record("crm.read");
+    const context = this.fixture.accountTiering;
+    const configured = context?.connectorState ?? "unavailable";
+    const allowed = context?.allowedAccountRefs;
+    const state = configured === "ok" && !context?.actorId && !allowed ? "denied" : configured;
+    return { state, accounts: state === "ok" ? (context?.accounts ?? []).filter(account =>
+      (!allowed || allowed.includes(account.sourceAccountRef)) && selector(account)) : [] };
   }
 
   companyIntelConfig() {
