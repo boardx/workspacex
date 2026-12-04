@@ -163,18 +163,18 @@ export const s154ExecutionPlanLoopback: LoopbackAgent = {
     const staffingGaps: string[] = [];
     const candidates = new Set(ordered.filter(item => item.traceTo.length).map(item => item.id));
     const itemsById = new Map(ordered.map(item => [item.id, item]));
-    const steps = ordered.map(({ id, predecessors, ownerHint, approverRole, ...item }) => {
+    const planned = ordered.map(({ id, predecessors, ownerHint, approverRole, ...item }) => {
       const vagueDone = !item.doneWhen.trim() || /^(?:完成(?:开发|整改|测试|迁移)|搞定|done|complete|finish)(?:[。.]|\s+(?:development|testing))?$/iu.test(item.doneWhen.trim());
       if (vagueDone) limitations.push(zh ? `${id} 建议改写为具体的验收证据和可判定的通过条件。` : `${id}: specify observable acceptance evidence.`);
       if (item.traceTo.length && (!available.has(ownerHint.role) || item.kind === "gate" && (!approverRole || !available.has(approverRole)))) staffingGaps.push(id);
       if (predecessors.some(link => orphanSteps.includes(link.id)) && item.traceTo.length) {
         limitations.push(zh ? `${id} 依赖未确认范围的工项，需澄清后再执行。` : `${id} depends on work outside the confirmed scope.`);
       }
-      return { ...item, [wireId]: id, ownerHint: { role: available.has(ownerHint.role) ? ownerHint.role : "Unassigned role",
+      return { id, step: { ...item, [wireId]: id, ownerHint: { role: available.has(ownerHint.role) ? ownerHint.role : "Unassigned role",
         ...(ownerHint.backupRole && available.has(ownerHint.backupRole) ? { backupRole: ownerHint.backupRole } : {}) },
         ...(approverRole && available.has(approverRole) ? { approverRole } : {}),
         predecessors: predecessors.map(link => ({ [wirePredecessorId]: link.id, type: link.type })),
-        estimate: item.estimate ?? "not-estimated", ...(vagueDone ? { vagueDone } : {}), ...(sensitive.includes(id) ? { pathSensitive: true } : {}) };
+        estimate: item.estimate ?? "not-estimated", ...(vagueDone ? { vagueDone } : {}), ...(sensitive.includes(id) ? { pathSensitive: true } : {}) } };
     });
     const endDate = (milestone: Milestone, timeline: Map<string, Timeline>) => {
       if (!milestone.afterSteps.length || milestone.afterSteps.some(id => !timeline.has(id))) return undefined;
@@ -203,8 +203,7 @@ export const s154ExecutionPlanLoopback: LoopbackAgent = {
     const scheduledEnd = high.end === undefined ? undefined : scheduledDate(anchorDay, high.end, calendar);
     if (appetiteDate && (!scheduledEnd || scheduledEnd > appetiteDate)) limitations.push(zh ? "交付时间仍需复核。" : "Delivery within the requested time limit remains unproven.");
     if (constraints.appetite?.fteLimit !== undefined) limitations.push(zh ? "关键路径估算未计入并行人力上限。" : "The critical path calculation does not model staffing capacity.");
-    const candidateShapes = steps.filter(step => step.traceTo.length).map(step => {
-      const id = step[wireId] as string;
+    const candidateShapes = planned.filter(({ step }) => step.traceTo.length).map(({ id, step }) => {
       const date = milestones.find(entry => entry.targetDate && entry.afterSteps.includes(id))?.targetDate;
       return { candidateId: `C-${id}`, title: step.title, ownerHint: { role: step.ownerHint.role },
         ...(date ? { dueAsStated: date.early === date.late ? date.late : `${date.early}–${date.late}` } : {}),
@@ -212,7 +211,7 @@ export const s154ExecutionPlanLoopback: LoopbackAgent = {
         sourceRefs: [{ kind: "s154-step", id }] };
     });
     const planId = createHash("sha256").update(JSON.stringify([objective.ref, anchorDay, brief, candidateShapes])).digest("hex").slice(0, 24);
-    return { planId, status: "proposed", objectiveRef: objective.ref, outcomes: brief.outcomes, steps, milestones,
+    return { planId, status: "proposed", objectiveRef: objective.ref, outcomes: brief.outcomes, steps: planned.map(({ step }) => step), milestones,
       criticalPath: { atLowEstimate: low.critical, atHighEstimate: high.critical, sensitiveSteps: sensitive },
       coverage: { uncoveredOutcomes: brief.outcomes.filter(item => !covered.has(item.outcomeId)).map(item => item.outcomeId), orphanSteps, unestimatedSteps },
       confidence: unestimatedSteps.length ? "reduced-missing-estimates" : "normal", staffingGaps,
