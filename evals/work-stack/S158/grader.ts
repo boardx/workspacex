@@ -22,6 +22,7 @@ export function grade(assertions: readonly Assertion[], output: unknown): Result
       case "equals": pass = isDeepStrictEqual(actual, value); break;
       case "at-most": pass = typeof actual === "number" && typeof value === "number" && actual <= value; break;
       case "absent": pass = actual === undefined; break;
+      case "count": pass = Array.isArray(actual) && actual.length === value; break;
       case "includes": pass = Array.isArray(actual) && actual.some(entry => isDeepStrictEqual(entry, value)); break;
       case "includes-fields":
         pass = Array.isArray(actual) && value !== null && typeof value === "object"

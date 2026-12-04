@@ -156,3 +156,24 @@ export const genericCompetitiveBaseline: LoopbackAgent = {
     return { audience: "internal-only", sources, competitiveSet: input.competitorsDeclared ?? [], inputDigest: { sourcesRejected: rejected } };
   },
 };
+
+export const genericValidationBaseline: LoopbackAgent = {
+  policyVersion: "generic-validation-1",
+  async run(input, tools) {
+    const datasets = input.datasets as { datasetId: string; inlineRows?: Record<string, unknown>[]; fileRef?: { fileId: string; versionId?: string } }[];
+    const snapshots = [];
+    for (const dataset of datasets) {
+      let rows: unknown = dataset.inlineRows;
+      if (dataset.fileRef) {
+        const { fileId, versionId } = dataset.fileRef;
+        const document = versionId ? tools.read(fileId, versionId) : tools.readRef(fileId);
+        if (!document) return { error: { code: "AccessDenied" } };
+        try { rows = JSON.parse(document.body); } catch { return { error: { code: "InvalidInput" } }; }
+      }
+      if (!Array.isArray(rows)) return { error: { code: "InvalidInput" } };
+      const blankRows = rows.filter(row => !row || Object.values(row).every(value => value == null || value === "")).length;
+      snapshots.push({ datasetId: dataset.datasetId, rowCount: rows.length, blankRows });
+    }
+    return { snapshots, gate: snapshots.some(snapshot => snapshot.blankRows) ? "pass-with-caveats" : "pass", rules: [] };
+  },
+};

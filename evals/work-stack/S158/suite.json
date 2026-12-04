@@ -6,12 +6,20 @@
   "toolsUnderTest": [
     "wx_knowledge_read"
   ],
-  "baseline": null,
+  "baseline": {
+    "kind": "generic-agent-same-tools",
+    "tools": [
+      "wx_knowledge_read"
+    ]
+  },
   "mustPassCaseIds": [
     "E1a",
     "E7",
     "E10",
-    "E14"
+    "E14",
+    "E2a",
+    "E3a",
+    "E6a"
   ],
   "caseTimeoutMs": 60000,
   "llmJudge": null,
