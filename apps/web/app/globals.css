@@ -761,3 +761,13 @@
     }
   }
 }
+
+/* These surfaces are positioned against the live board selection. */
+[data-board-menu-managed] {
+  animation: none !important;
+}
+
+[data-board-menu-positioning] {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}

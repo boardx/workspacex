@@ -20,6 +20,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useI18n } from "@/lib/i18n/provider";
+import { BoardMenuPlacementContext, useBoardMenuAvoidance, useBoardMenuRef } from "./use-board-menu-avoidance";
 import { projectBoardToolbarGeometry, useBoardToolbarPosition } from "./use-board-toolbar-position";
 import {useBoardChromeInsets} from "./use-board-chrome-insets";
 import {boardCanvasStatusLayout} from "./board-canvas-status-layout";
@@ -917,8 +918,13 @@ export function CollaborativeThinkingEditor({ artifactFocus, organizeFitRequest,
     height: Math.max(...selectionBounds.map(bounds => bounds.bottom)) - Math.min(...selectionBounds.map(bounds => bounds.top)),
   } : undefined;
   const selectionScreenBounds = selectionGeometry && projectBoardToolbarGeometry(selectionGeometry, viewport);
+  const registerBoardMenu = useBoardMenuAvoidance(chromeHost, selectionGeometry && {
+    left: selectionGeometry.x, top: selectionGeometry.y,
+    right: selectionGeometry.x + selectionGeometry.width, bottom: selectionGeometry.y + selectionGeometry.height,
+  }, viewport, chromeInsets, setViewport);
   const connectorControlLayoutKey = selectedConnector ? JSON.stringify([viewport.panX, viewport.panY, viewport.zoom, connectorGesture.path ?? selectedConnectorPath, connectorGesture.relationship ?? connectorRelationship]) : undefined;
   const selectionToolbarPosition = useBoardToolbarPosition(selectionGeometry,viewport,connectorControlLayoutKey);
+  const selectionLayoutRef = useBoardMenuRef(selectionToolbarPosition.ref as React.RefObject<HTMLDivElement>, registerBoardMenu);
   const selectedObjectBounds = selectedObject ? canonicalSceneBounds(chromeObjects.find(object => object.id === selectedObject.id)?.geometry ?? selectedObject.geometry) : undefined;
   const contentToolbarPosition = useBoardToolbarPosition(selectedObjectBounds ? {
     x: selectedObjectBounds.left, y: selectedObjectBounds.top, width: selectedObjectBounds.width, height: selectedObjectBounds.height,
@@ -1000,7 +1006,7 @@ export function CollaborativeThinkingEditor({ artifactFocus, organizeFitRequest,
   const cancelPlacementForHeaderCommand = (target: EventTarget) => {
     if (placementCreationActive && target instanceof Element && target.closest('[data-board-chrome="header"] button:enabled')) setCreationTool(null);
   };
-  return <section ref={chromeHost} tabIndex={-1} data-testid="collaborative-editor" className="relative h-full min-h-0 w-full overflow-clip bg-background text-foreground" onPaste={handlePaste} onDragOver={(event) => { if ([...event.dataTransfer.items].some((item) => item.kind === "file")) event.preventDefault(); }} onDrop={handleFileDrop}
+  return <BoardMenuPlacementContext.Provider value={registerBoardMenu}><section ref={chromeHost} tabIndex={-1} data-testid="collaborative-editor" className="relative h-full min-h-0 w-full overflow-clip bg-background text-foreground" onPaste={handlePaste} onDragOver={(event) => { if ([...event.dataTransfer.items].some((item) => item.kind === "file")) event.preventDefault(); }} onDrop={handleFileDrop}
     onPointerMoveCapture={overlayNavigation.events.onPointerMoveCapture}
     onPointerUpCapture={overlayNavigation.events.onPointerUpCapture}
     onPointerCancelCapture={overlayNavigation.events.onPointerCancelCapture}
@@ -1089,7 +1095,7 @@ export function CollaborativeThinkingEditor({ artifactFocus, organizeFitRequest,
     <BoardMindmapControls objects={model.objects} selectedId={selected.length===1?selected[0]!:null} position={centerPoint(viewport)} disabled={mutationBlocked || !serverRevision} busy={mindmap.busy} onAction={mindmap.run}/>
     <BoardViewportControls key={boardId} shortcutScope={chromeHost} camera={viewport} onRestoreCamera={camera=>handleViewportChange({...viewport,...camera,fitMode:"none"},"pan")} minimap={<BoardMinimap objects={chromeObjects} viewport={viewport} frame={frame.size} onViewportChange={next=>handleViewportChange(next,"pan")}/>} editing={Boolean(editing)} zoom={viewport.zoom} hasSelection={selected.length>0} onZoom={zoom=>handleViewportChange({...viewport,zoom:clampBoardZoom(zoom)},"wheel")} onFitBoard={()=>setViewport(current=>({...current,fitMode:"board",fitRequest:current.fitRequest+1}))} onFitSelection={()=>setViewport(current=>({...current,fitMode:"selection",fitRequest:current.fitRequest+1}))}/>
 
-    {!creationOverlayActive&&selected.length >= 2 ? <div role="toolbar" aria-label="多选布局" data-testid="board-selection-layout-toolbar" data-board-selection-toolbar ref={selectionToolbarPosition.ref as React.RefObject<HTMLDivElement>} style={selectionToolbarPosition.style} className="absolute z-30 flex max-w-[calc(100vw-2rem)] flex-wrap items-center justify-center gap-1 rounded-2xl border border-border bg-card/95 p-1 shadow-lg backdrop-blur">
+    {!creationOverlayActive&&selected.length >= 2 ? <div role="toolbar" aria-label="多选布局" data-testid="board-selection-layout-toolbar" data-board-selection-toolbar ref={selectionLayoutRef} style={selectionToolbarPosition.style} className="absolute z-30 flex max-w-[calc(100vw-2rem)] flex-wrap items-center justify-center gap-1 rounded-2xl border border-border bg-card/95 p-1 shadow-lg backdrop-blur">
       <BoardMultiSelectionQuickActions itemCount={selectedLayoutObjects.length} layoutDisabled={selectionLayoutDisabled}
         groupDisabled={groupSelectionDisabled} onAlignLeft={() => arrangeSelection("align-left")}
         onDistribute={() => arrangeSelection("distribute-horizontal")} onEqualSize={() => arrangeSelection("equal-size")} onGroup={groupSelection} />
@@ -1118,5 +1124,5 @@ export function CollaborativeThinkingEditor({ artifactFocus, organizeFitRequest,
     <BoardImageUploadDialog key={imageDialog ? `image-${imageDialog.targetId ?? "new"}` : "image-closed"} open={imageDialog !== null && !mutationBlocked} replacing={Boolean(imageDialog?.targetId)} busy={imageUpload.busy} error={imageUpload.error} items={imageUpload.items} onFiles={(files) => importImages(files, centerPoint(viewport))} onClose={() => { imageUpload.cancel(); setImageDialog(null); }} onCloseAutoFocus={event => restoreBoardDialogOrigin(event, imageDialog?.origin)} onFile={(file) => importImage(file, centerPoint(viewport), imageDialog?.targetId)} onUrl={(source) => void imageUpload.upload({ source, point: centerPoint(viewport), targetId: imageDialog?.targetId, targetState: imageDialog?.targetId ? JSON.stringify(readObjects(doc).find(object => object.id === imageDialog.targetId)) : undefined })} onRetry={imageUpload.retry} />
     {viewingSticky ? <aside aria-label="便利贴全文" className="absolute inset-x-4 bottom-28 top-16 z-50 ml-auto flex max-w-md flex-col gap-2 rounded-lg border border-border bg-card p-3 shadow-lg"><div className="flex items-center justify-between"><span className="text-13 font-semibold">便利贴全文</span><div className="flex gap-1"><Button size="icon" variant="ghost" aria-label="复制便利贴全文" title="复制便利贴全文" onClick={()=>void navigator.clipboard.writeText(viewingSticky.text).catch(()=>setNotice("复制失败，请选择全文后复制。"))}><Copy className="h-4 w-4" /></Button><Button size="icon" variant="ghost" aria-label="关闭全文" title="关闭全文" onClick={()=>setViewingStickyId(null)}><X className="h-4 w-4" /></Button></div></div><Textarea data-testid="board-sticky-full-text" aria-label="便利贴完整文字" readOnly value={viewingSticky.text} className="min-h-0 flex-1 resize-none overflow-y-auto" /></aside> : null}
     <Dialog open={panelDelete !== null} onOpenChange={(open) => { if (!open) setPanelDelete(null); }}><DialogContent closeTestId="board-panel-delete-close"><DialogTitle>删除区域</DialogTitle><DialogDescription>选择如何处理区域里的对象。保留内容会把直接子对象移回上一级；级联删除会删除所有嵌套内容和关联连接线。</DialogDescription><div className="grid gap-2"><Button data-testid="board-panel-delete-preserve" onClick={() => { if (panelDelete && executeSpatial({ type: "delete-panel", id: panelDelete, children: "preserve" })) { setSelected([]); setPanelDelete(null); } }}>删除区域，保留内容</Button><Button variant="primary" data-testid="board-panel-delete-cascade" onClick={() => { if (panelDelete && executeSpatial({ type: "delete-panel", id: panelDelete, children: "cascade" })) { setSelected([]); setPanelDelete(null); } }}>删除区域及所有内容</Button></div></DialogContent></Dialog>
-  </section>;
+  </section></BoardMenuPlacementContext.Provider>;
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { useBoardMenuRef } from "./use-board-menu-avoidance";
 import { useI18n } from "@/lib/i18n/provider";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { navigateCreationGroup } from "./board-creation-group-navigation";
@@ -97,6 +98,7 @@ export function BoardBottomDock({ editing=false,connectorEnabled=false,stickyCol
   useEffect(() => { const closeOutside = (event: PointerEvent) => { if (!portalEvents.current.has(event) && !dockRef.current?.contains(event.target as Node)) setOpenPicker(null); }; window.addEventListener("pointerdown", closeOutside); return () => window.removeEventListener("pointerdown", closeOutside); }, []);
   const [openPicker, setOpenPicker] = useState<NonNullable<BoardCreationTool>["kind"] | null>(null);
   const pickerRef = useRef<HTMLDivElement>(null);
+  const menuRef = useBoardMenuRef(pickerRef);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const focusPicker = useRef(false);
   const togglePicker = (event: React.MouseEvent<HTMLButtonElement>, kind: NonNullable<BoardCreationTool>["kind"]) => {
@@ -182,7 +184,7 @@ export function BoardBottomDock({ editing=false,connectorEnabled=false,stickyCol
       }}
       aria-label="白板工具" style={{left:BOARD_CHROME_SPACING.edge,right:BOARD_CHROME_SPACING.edge,bottom:BOARD_CHROME_SPACING.dockBottom,maxWidth:`calc(100vw - ${BOARD_CHROME_SPACING.edge*2}px)`}} className={cn("absolute bottom-5 inset-x-4 z-30 mx-auto w-max max-w-[calc(100vw-2rem)]",editing&&"max-sm:hidden")}>
       {pickerOpen && (stickyOpen || textOpen || shapeOpen || contentOpen || connectorOpen) && (
-        <div ref={pickerRef} data-testid="board-tool-picker" data-board-chrome="tool-picker" data-picker-anchor={pickerKind} style={{ position: "fixed", bottom: pickerPosition.bottom, left: pickerPosition.left, width: pickerPosition.width, maxHeight: Math.min(320, pickerPosition.maxHeight) }} className="flex min-w-0 flex-wrap items-center justify-center gap-2 overflow-auto rounded-lg border border-border-subtle bg-card p-2 shadow-lg transition-none motion-safe:animate-in motion-safe:fade-in motion-safe:duration-fast motion-safe:ease-base">
+        <div ref={menuRef} data-testid="board-tool-picker" data-board-chrome="tool-picker" data-picker-anchor={pickerKind} style={{ position: "fixed", bottom: pickerPosition.bottom, left: pickerPosition.left, width: pickerPosition.width, maxHeight: Math.min(320, pickerPosition.maxHeight) }} className="flex min-w-0 flex-wrap items-center justify-center gap-2 overflow-auto rounded-lg border border-border-subtle bg-card p-2 shadow-lg transition-none motion-safe:animate-in motion-safe:fade-in motion-safe:duration-fast motion-safe:ease-base">
           {stickyOpen ? <BoardStickyPicker color={stickyColor} variant={creationTool.variant} readOnly={readOnly} onColorChange={value=>onStickyColorChange?.(value)} onVariantChange={variant=>onCreationToolChange({kind:"sticky",variant})} onBulk={onBulkSticky}/> : textOpen ? TEXT_PRESETS.map(({ preset, label }) => (
             <button
               key={preset}
