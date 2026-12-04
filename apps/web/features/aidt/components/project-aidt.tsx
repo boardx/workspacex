@@ -528,7 +528,7 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
     };
     return <section className="flex min-h-0 flex-1 flex-col overflow-auto bg-card" data-testid="aidt-step-entity-directory">
       <header className={workshopStyles["stage-header"]}>
-        <Link href={aidtHref(projectId)} className="inline-flex items-center gap-2 rounded-control px-2 py-1 text-13 text-muted-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"><ArrowLeft aria-hidden size={16} />返回工作坊总览</Link>
+        <Link href={aidtHref(projectId)} className="inline-flex min-h-11 items-center gap-2 rounded-control px-2 py-1 text-13 text-muted-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"><ArrowLeft aria-hidden size={16} />返回工作坊总览</Link>
         <h1 className="border-l border-border pl-3 text-16 font-semibold">{hasSummary ? "第 07 步 · 生成项目报告" : `第 ${String(step.id).padStart(2, "0")} 步 · ${step.title}`}</h1>
         {!hasSummary && advance}
         <WorkshopShareStep key={directoryHref} href={directoryHref} />
@@ -715,16 +715,16 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
       entityId={activeEntityId} sessionToken={checkpointScope.sessionToken} />}
     <div className={problemStep || activeEntityId ? "flex min-h-0 flex-1 flex-col" : "flex min-h-0 flex-1 flex-col xl:flex-row xl:gap-3 xl:p-3"}>
       <div className={problemStep || activeEntityId ? workshopStyles["stage-header"] : "shrink-0 px-3 xl:w-44 xl:px-0"}>
-        <Link href={activeEntityId ? directoryHref : aidtHref(projectId)} className="inline-flex shrink-0 items-center gap-2 rounded-control px-2 py-1 text-12 text-muted-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><ArrowLeft aria-hidden className="h-3.5 w-3.5" />{activeInterview ? "返回访谈列表" : activeEntityId ? problemStep ? "返回问题列表" : "返回产物列表" : "项目总览"}</Link>
+        <Link href={activeEntityId ? directoryHref : aidtHref(projectId)} className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-control px-2 py-1 text-13 text-muted-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><ArrowLeft aria-hidden className="h-3.5 w-3.5" />{activeInterview ? "返回访谈列表" : activeEntityId ? problemStep ? "返回问题列表" : "返回产物列表" : "项目总览"}</Link>
         {problemStep || activeEntityId ? <div className="min-w-0 border-l border-border-subtle pl-3">
-          <p className="truncate text-14 font-semibold">{reportMode ? "第 07 步 · 生成项目报告" : `第 ${String(step.id).padStart(2, "0")} 步 · ${step.title}`}</p>
+          <p className="break-words text-14 font-semibold">{reportMode ? "第 07 步 · 生成项目报告" : `第 ${String(step.id).padStart(2, "0")} 步 · ${step.title}`}</p>
         </div>
           : <AidtStageNavigation stageNumber={step.id} href={id => aidtHref(projectId, id) + (search.get("history") === "1" ? "&history=1" : "")} reportHref={reportHref} reportActive={tool === "report" || reportMode} completed={completedStages} />}
         {activeEntityId && artifactConfirmed && currentStage && <>
           {guide && reportMode && reportHistoryScope && <AidtReportVersions scope={reportHistoryScope} confirmedRevision={shared.report.confirmedAtRevision ?? undefined} reportEntityId={reportEntityId} />}
           {advance}
         </>}
-        {activeEntityId && <Link href={aidtHref(projectId)} className="ml-auto shrink-0 text-12 text-muted-foreground transition-colors hover:text-foreground hover:underline">工作坊总览</Link>}
+
         {activeEntityId && <div ref={setThreadShareTarget} className="ml-2 flex shrink-0 items-center" />}
       </div>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">

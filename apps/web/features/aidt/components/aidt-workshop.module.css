@@ -87,8 +87,8 @@
 }
 
 .tile-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 2px; }
-.tile-title { margin: 0; font-size: 18px; font-weight: 700; }
-.tile-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; padding-top: 4px; }
+.tile-title { overflow-wrap: anywhere; margin: 0; font-size: 18px; font-weight: 700; }
+.tile-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; padding-top: 4px; }
 .tile-arrow { display: flex; justify-content: flex-end; align-items: center; color: #66645f; }
 .groups { padding-block: 0 48px; }
 :global(.dark) :is(.eyebrow, .hero p, .tile-summary, .tile-top, .tile-arrow, .tile-status) { color: hsl(var(--muted-foreground)); }
@@ -136,13 +136,13 @@
 .facilitator p { margin: 8px 14px; }
 .voice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 14px; background: #262324; color: white; }
 .voice strong { margin-right: auto; }
-.voice button { min-height: 40px; display: inline-flex; align-items: center; gap: 5px; padding: 5px 8px; border: 1px solid #777; border-radius: 6px; }
+.voice button { min-height: 44px; display: inline-flex; align-items: center; gap: 5px; padding: 5px 8px; border: 1px solid #777; border-radius: 6px; }
 .navigation { margin-left: auto; display: flex; flex-wrap: wrap; gap: 4px; font-size: 13px; }
-.navigation :is(a, button) { padding: 6px 10px; border: 1px solid hsl(var(--border)); border-radius: 8px; }
+.navigation :is(a, button) { display: inline-flex; align-items: center; min-height: 44px; padding: 6px 10px; border: 1px solid hsl(var(--border)); border-radius: 8px; }
 .navigation a[aria-current=page] { background: #202020; color: white; }
-.continue { display: inline-flex; align-items: center; border-radius: 9px; padding: 8px 14px; background: #ab3038; color: white; }
+.continue { display: inline-flex; min-height: 44px; align-items: center; border-radius: 9px; padding: 8px 14px; background: #ab3038; color: white; }
 .facilitator details { padding: 0 14px 8px; }
-.facilitator summary { cursor: pointer; }
+.facilitator summary { cursor: pointer; padding-block: 8px; }
 
 .hero > div { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 
