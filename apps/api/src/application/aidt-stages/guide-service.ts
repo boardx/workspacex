@@ -235,7 +235,12 @@ export async function useAidtGuide(tx: StageTransaction, disclose: <T>(r: Guarde
       // grounded answers on their normal validation path when only the control is wrong.
       const groundedAnswers = interpreted.answers.length > 0
         && interpreted.answers.every(answer => native.message.includes(answer.value));
-      if (!groundedAnswers || interpreted.suggestions?.length) throw new AidtStageError("AIDT_STAGE_INVALID");
+      // Some providers attach resumeRound to a request for an explanation.
+      // During collection there is no round to resume. Keep the clarification
+      // and discard the redundant control, without confirming any material.
+      const clarificationDuringCollection = action === "resumeRound" && !record.round
+        && interpreted.intent === "clarify" && interpreted.answers.length === 0;
+      if ((!groundedAnswers && !clarificationDuringCollection) || interpreted.suggestions?.length) throw new AidtStageError("AIDT_STAGE_INVALID");
       action = undefined;
     }
     // Some native replies place hypotheses in answers. An explicit inference

@@ -217,6 +217,24 @@ describe("AIDT shared stage transaction behavior (in-memory ports, not PG eviden
     await expect(service.guide(actor, 1, undefined, post("过期请求", 0))).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_REVISION_CONFLICT" });
     expect(complete).toHaveBeenCalledTimes(3);
   });
+  it("answers a field explanation when the provider redundantly requests resume during collection", async () => {
+    const { service, repo } = fixture();
+    const id = randomUUID(), first = input();
+    first.content.draft.fields = { ["problemEntity:" + id]: JSON.stringify({ id, title: "午间借书", archived: false }) };
+    await service.saveWorkshopStage(actor, first);
+    const native = new AidtStagesService(repo, () => true, vi.fn());
+    const before = await native.guide(actor, 1, id);
+    const after = await native.guideNative(actor, 1, id, {
+      message: "请解释「选题理由」需要怎样的材料，并给一个讨论提示。由我们自己回答。",
+      expectedRevision: before.revision, expectedArtifactRevision: before.artifactRevision,
+      interpreted: { intent: "clarify", answers: [], reply: "可以讨论这个问题对课间借书有什么影响。", roundAction: "resumeRound" },
+      chatMessageId: randomUUID(), runId: randomUUID(), operationId: randomUUID(),
+    });
+    expect(after.round).toBeUndefined();
+    expect(after.confirmed).toEqual(before.confirmed);
+    expect(after.artifactRevision).toBe(before.artifactRevision);
+    expect(after.revision).toBeGreaterThan(before.revision);
+  });
   it("commits a native turn once, preserves actual facts, and keeps inferred or absent research out of the native artifact", async () => {
     const { service, repo, records } = fixture();
     const id = randomUUID(), first = input();

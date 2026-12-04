@@ -167,6 +167,9 @@ for (const [stageId, answer] of stages) {
       await step.getByRole("button",{name:"继续补充"}).click();
       await step.getByRole("button",{name:"结束本轮",exact:true}).click();
       const choosing = await read();
+      const checklist = step.getByRole("region", {name:"结束前核对材料"});
+      await expect(checklist).toContainText("具体场景");
+      await expect(checklist).toContainText("继续补充");
       await selectWorkbenchAgent(page, FULLSTACK_E2E.agentId);
       const alternate = await sendAidtChatMessage(page, "请解释什么是研究假设。");
       expect(alternate.agentId).toBe(FULLSTACK_E2E.agentId);
