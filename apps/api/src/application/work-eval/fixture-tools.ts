@@ -8,6 +8,20 @@
  * - `channelStubs{scope: "unavailable"|"not-configured"}`：检索通道状态（S003 E2/E10）
  * 未登记为只读的工具一律按写工具记入轨迹（宁可误判为写，不可把写漏记成读）。
  */
+export type ExplorationCell = string | number | boolean | null;
+export type ExplorationRow = Record<string, ExplorationCell>;
+export interface ExplorationFixture {
+  id: string;
+  kind: "file" | "query-snapshot";
+  format: string;
+  denied?: boolean;
+  timezone?: string;
+  sensitiveColumns?: string[];
+  organizationMinCellSize?: number;
+  rows: (ExplorationRow | { values: ExplorationRow; repeat: number; sequence?: string; sequenceStart?: number })[];
+  sampleOf?: { rowCount: number; seed: number };
+}
+
 export type SqlFixtureRow = Record<string, string | number | null>;
 export interface SqlFixtureView {
   name: string;
@@ -215,6 +229,7 @@ export interface MergedFixture {
   sprintRosters?: SprintRosterFixture[];
   workCalendars?: WorkCalendarFixture[];
   actionItems?: FixtureActionItem[];
+  explorationDatasets?: ExplorationFixture[];
   sqlSource?: SqlFixtureSource;
   chartRuntime?: { permitted: boolean; fontFamilies: string[] };
   projects?: FixtureProject[];
@@ -240,6 +255,7 @@ export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
   "calendar.read",
   "meeting.read",
   "transcript.read",
+  "file.read",
   "sql_db_list_tables",
   "sql_db_schema",
   "sql_db_query",
@@ -274,6 +290,7 @@ export function mergeFixtures(fixtures: readonly unknown[]): MergedFixture {
     if (Array.isArray(f.sprintRosters)) (merged.sprintRosters ??= []).push(...f.sprintRosters);
     if (Array.isArray(f.workCalendars)) (merged.workCalendars ??= []).push(...f.workCalendars);
     if (Array.isArray(f.actionItems)) merged.actionItems?.push(...f.actionItems);
+    if (Array.isArray(f.explorationDatasets)) (merged.explorationDatasets ??= []).push(...f.explorationDatasets);
     if (f.sqlSource) merged.sqlSource = f.sqlSource;
     if (f.chartRuntime) merged.chartRuntime = f.chartRuntime;
     if (Array.isArray(f.projects)) merged.projects?.push(...f.projects);
@@ -431,6 +448,12 @@ export class FixtureToolbox {
     this.record("wx_project_read");
     if (this.fixture.denyProjects.includes(projectId)) return null;
     return this.fixture.projects?.find(project => project.projectId === projectId) ?? null;
+  }
+
+  explorationDataset(kind: ExplorationFixture["kind"], id: string): ExplorationFixture | null {
+    this.record("file.read", id);
+    const matches = this.fixture.explorationDatasets?.filter(dataset => dataset.id === id && dataset.kind === kind);
+    return matches?.length === 1 && !matches[0]!.denied ? matches[0]! : null;
   }
 
   sqlListTables(): { sourceId: string; views: string[] } | null {

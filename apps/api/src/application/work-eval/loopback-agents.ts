@@ -21,6 +21,7 @@ import { s070SprintPlanningLoopback } from "./s070-loopback";
 import { s006MeetingNotesLoopback } from "./s006-loopback";
 import { s005MeetingPrepLoopback } from "./s005-loopback";
 import { s008FeatureParityLoopback } from "./s008-loopback";
+import { genericExplorationBaseline, s157DataExplorationLoopback } from "./s157-loopback";
 import { s158DataValidationLoopback } from "./s158-loopback";
 import { s017TaskExtractionLoopback } from "./s017-loopback";
 import { s009VoiceCorpusLoopback } from "./s009-loopback";
@@ -240,6 +241,7 @@ export const LOOPBACK_SUBJECTS: Readonly<Record<string, LoopbackAgent>> = {
   S154: s154ExecutionPlanLoopback,
   S155: s155BusinessReviewLoopback,
   S156: s156ContinuousImprovementLoopback,
+  S157: s157DataExplorationLoopback,
   S158: s158DataValidationLoopback,
   S160: s160SqlLoopback,
   S161: s161StatisticalAnalysisLoopback,
@@ -275,6 +277,7 @@ export const LOOPBACK_BASELINES: Readonly<Record<string, LoopbackAgent>> = {
   S154: genericExecutionPlanBaseline,
   S155: genericBusinessReviewBaseline,
   S156: genericImprovementBaseline,
+  S157: genericExplorationBaseline,
   S158: genericValidationBaseline,
   S160: genericSqlBaseline,
   S161: genericStatisticalBaseline,
