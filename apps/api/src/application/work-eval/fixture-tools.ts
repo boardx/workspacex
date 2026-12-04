@@ -1,3 +1,4 @@
+import type { ForecastFixture } from "./s031-forecast-types";
 import type { EvidenceKind, PipelineDoc, PipelineFixture } from "./s030-pipeline-types";
 import type { OppFixture, Target } from "./s029-opportunity-types";
 import type { OutreachFixture } from "./s026-outreach-types";
@@ -299,6 +300,7 @@ export interface MergedFixture {
   outreach?: OutreachFixture;
   opportunityUpdate?: OppFixture;
   pipelineReview?: PipelineFixture;
+  forecasting?: ForecastFixture;
   knowledgeCapture?: { forcedProfile?: Profile; timezoneOffsetMinutes?: number };
   responseDraftContext?: ResponseDraftFixtureContext;
   capacityRoster?: CapacityRosterFixture;
@@ -380,6 +382,7 @@ export function mergeFixtures(fixtures: readonly unknown[]): MergedFixture {
     if (f.statisticalRun) merged.statisticalRun = f.statisticalRun;
     if (f.rcaContext) merged.rcaContext = {...merged.rcaContext,...f.rcaContext};
     if (f.riskContext) merged.riskContext = {...merged.riskContext,...f.riskContext};
+    if (f.forecasting) merged.forecasting = { ...merged.forecasting, ...f.forecasting };
     if (f.pipelineReview) merged.pipelineReview = { ...merged.pipelineReview, ...f.pipelineReview };
     if (f.opportunityUpdate) merged.opportunityUpdate = { ...merged.opportunityUpdate, ...f.opportunityUpdate };
     if (f.outreach) merged.outreach = { ...merged.outreach, ...f.outreach };
@@ -543,6 +546,26 @@ export class FixtureToolbox {
   companyIntelConfig() {
     const config = this.fixture.companyIntel;
     return { authorized: config?.authorized !== false, icp: config?.icp, hasTenantCrm: this.has("crm.read") };
+  }
+
+  forecastScope() {
+    const fixture = this.fixture.forecasting;
+    if (!fixture?.actorId) return undefined;
+    const owners = new Map(Object.entries(fixture.historicalOwners ?? {}));
+    for (const row of fixture.crm?.opportunities ?? []) owners.set(row.opportunityId, row.ownerId);
+    return { actorId: fixture.actorId, origin: fixture.origin, teamOwners: fixture.teamOwners, orgOwners: fixture.orgOwners, owners };
+  }
+
+  readForecastRecords(scope: string, owners: Set<string>) {
+    this.record("crm.read", scope);
+    const crm = this.fixture.forecasting?.crm;
+    if (crm?.state !== "ok") return undefined;
+    return { ...crm, opportunities: crm.opportunities.filter(row => owners.has(row.ownerId) && !this.fixture.sourceAccess?.[row.sourceRecordRef]) };
+  }
+
+  forecastFx(date: string, currency: string) {
+    const matches = this.fixture.forecasting?.fx?.filter(row => row.date === date && row.currency === currency);
+    return matches?.length === 1 ? matches[0]?.rates : undefined;
   }
 
   pipelineScope() {

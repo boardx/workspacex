@@ -190,6 +190,8 @@ metadata:
                     type:
                       - number
                       - 'null'
+                  currency:
+                    type: string
                   closeDate:
                     type: string
                 required:
@@ -234,26 +236,9 @@ metadata:
         - mode
         - scope
         - period
-        - amountField
         - currency
         - categorySource
-        - opportunities
       additionalProperties: false
-      allOf:
-        - if:
-            properties:
-              mode:
-                const: deal-impact
-          then:
-            required:
-              - changedOpportunityId
-        - if:
-            properties:
-              categorySource:
-                const: stage-mapping
-          then:
-            required:
-              - stageToCategory
     outputSchema:
       type: object
       properties:
@@ -269,6 +254,9 @@ metadata:
                 - self
                 - team
                 - org
+                - caller-supplied
+            narrowedFrom:
+              enum: [self, team, org]
             ownerIds:
               type: array
               items:
@@ -302,6 +290,10 @@ metadata:
         currency:
           type: string
         amountBasis:
+          type: string
+        amountBasisNote:
+          type: string
+        fxRateDate:
           type: string
         categorySource:
           enum:
@@ -427,7 +419,7 @@ metadata:
                 - currency
               additionalProperties: false
             pct:
-              type: number
+              type: [number, 'null']
             topContributors:
               type: array
               items:
@@ -470,6 +462,15 @@ metadata:
                       - currency
                     additionalProperties: false
                   - const: blank
+              originalAmount:
+                type: object
+                properties:
+                  amount:
+                    type: number
+                  currency:
+                    type: string
+                required: [amount, currency]
+                additionalProperties: false
               closeDate:
                 type: string
               riskLine:
@@ -502,6 +503,7 @@ metadata:
                       - won
                       - lost
                       - missing-from-source
+                      - amount-changed
                   amount:
                     type: object
                     properties:
@@ -775,23 +777,46 @@ metadata:
             - before
             - after
           additionalProperties: false
-      required:
-        - mode
-        - scopeVerified
-        - period
-        - currency
-        - amountBasis
-        - categorySource
-        - numbers
-        - weighted
-        - judgmentGap
-        - deals
-        - categoryChangeProposals
-        - excluded
-        - hygieneFlags
-        - injectionFlags
+        error:
+          type: object
+          properties:
+            code:
+              enum:
+                - FORECAST_AMOUNT_BASIS_UNSET
+                - FORECAST_CATEGORY_MAPPING_MISSING
+                - FORECAST_SCOPE_FORBIDDEN
+                - FORECAST_EMPTY_SCOPE
+                - FORECAST_BRIDGE_UNBALANCED
+                - FORECAST_FX_MISSING
+                - FORECAST_INPUT_INVALID
+                - FORECAST_SOURCE_UNAVAILABLE
+            detail:
+              type: string
+          required: [code, detail]
+          additionalProperties: false
       additionalProperties: false
+      oneOf:
+        - required:
+            - mode
+            - scopeVerified
+            - period
+            - currency
+            - amountBasis
+            - categorySource
+            - numbers
+            - weighted
+            - judgmentGap
+            - deals
+            - categoryChangeProposals
+            - excluded
+            - hygieneFlags
+            - injectionFlags
+          not:
+            required: [error]
+        - required: [error]
+          maxProperties: 1
       if:
+        required: [mode]
         properties:
           mode:
             const: deal-impact
