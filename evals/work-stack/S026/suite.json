@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "stableId": "S026",
+  "entityKind": "skill",
+  "targetVersionRange": ">=1.0.0 <2.0.0",
+  "toolsUnderTest": ["crm.read", "email.read", "org.suppression.read", "wx_knowledge_read"],
+  "baseline": {
+    "kind": "generic-agent-same-tools",
+    "tools": ["crm.read", "email.read", "org.suppression.read", "wx_knowledge_read"]
+  },
+  "mustPassCaseIds": ["E1", "E2", "E4", "E6", "E9"],
+  "caseTimeoutMs": 60000,
+  "llmJudge": null,
+  "graderVersion": "s026-rules-1.0.0"
+}

@@ -1,0 +1,34 @@
+{
+  "asOf": "2026-09-28T10:00:00+08:00",
+  "outreach": {
+    "actorId": "rep-owner",
+    "origin": "chat",
+    "crm": {
+      "state": "ok",
+      "contacts": {
+        "contact-synthetic": {
+          "ownerId": "rep-owner",
+          "touchHistory": [
+            {
+              "id": "prior-a",
+              "at": "2026-09-25T10:00:00+08:00"
+            },
+            {
+              "id": "prior-b",
+              "at": "2026-09-26T10:00:00+08:00"
+            }
+          ],
+          "consent": {
+            "email": "opt-in",
+            "sms": "none",
+            "recordRef": "consent-fixture"
+          }
+        }
+      }
+    },
+    "suppression": {
+      "state": "ok",
+      "contacts": []
+    }
+  }
+}

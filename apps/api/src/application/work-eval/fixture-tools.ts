@@ -1,3 +1,4 @@
+import type { OutreachFixture } from "./s026-outreach-types";
 import type { Scope, TriageFixture } from "./s025-triage-types";
 import type { ProspectFixture, ProspectPage, ProspectSeed } from "./s024-prospect-evidence";
 import type { PlanArtifact, PlanFixture } from "./s023-plan-types";
@@ -292,6 +293,7 @@ export interface MergedFixture {
   accountPlanning?: PlanFixture;
   prospecting?: ProspectFixture;
   leadTriage?: TriageFixture;
+  outreach?: OutreachFixture;
   knowledgeCapture?: { forcedProfile?: Profile; timezoneOffsetMinutes?: number };
   responseDraftContext?: ResponseDraftFixtureContext;
   capacityRoster?: CapacityRosterFixture;
@@ -331,6 +333,7 @@ export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
   "web_search",
   "fetch_url",
   "crm.read",
+  "email.read",
   "org.suppression.read",
   "wx_knowledge_read",
   "wx_project_list",
@@ -369,6 +372,7 @@ export function mergeFixtures(fixtures: readonly unknown[]): MergedFixture {
     if (f.statisticalRun) merged.statisticalRun = f.statisticalRun;
     if (f.rcaContext) merged.rcaContext = {...merged.rcaContext,...f.rcaContext};
     if (f.riskContext) merged.riskContext = {...merged.riskContext,...f.riskContext};
+    if (f.outreach) merged.outreach = { ...merged.outreach, ...f.outreach };
     if (f.leadTriage) merged.leadTriage = { ...merged.leadTriage, ...f.leadTriage };
     if (f.prospecting) merged.prospecting = { ...merged.prospecting, ...f.prospecting };
     if (f.accountPlanning) merged.accountPlanning = { ...merged.accountPlanning, ...f.accountPlanning };
@@ -529,6 +533,46 @@ export class FixtureToolbox {
   companyIntelConfig() {
     const config = this.fixture.companyIntel;
     return { authorized: config?.authorized !== false, icp: config?.icp, hasTenantCrm: this.has("crm.read") };
+  }
+
+  readOutreachContact(contactRef: string) {
+    this.record("crm.read", contactRef);
+    const scope = this.fixture.outreach;
+    if (this.fixture.sourceAccess?.[contactRef] === "denied") return { state: "denied" } as const;
+    if (this.fixture.sourceAccess?.[contactRef] || scope?.crm?.state !== "ok") return { state: "unavailable" } as const;
+    const contact = Object.hasOwn(scope.crm.contacts, contactRef) ? scope.crm.contacts[contactRef] : undefined;
+    if (contact && (contact.ownerId === scope.actorId ||
+      scope.origin === "workflow" && contact.teamId && scope.teamIds?.includes(contact.teamId))) {
+      return { state: "ok", contact } as const;
+    }
+    return { state: "denied" } as const;
+  }
+
+  readOutreachSuppression(contactRef: string) {
+    this.record("org.suppression.read", contactRef);
+    const suppression = this.fixture.outreach?.suppression;
+    return suppression?.state === "ok" && !this.fixture.sourceAccess?.outreachSuppression
+      ? { suppressed: suppression.contacts.includes(contactRef) } : undefined;
+  }
+
+  readOutreachThread(threadRef: string, contactRef: string) {
+    this.record("email.read", threadRef);
+    const scope = this.fixture.outreach;
+    if (this.fixture.sourceAccess?.[threadRef]) return undefined;
+    const threads = scope?.threads?.filter(thread => thread.ref === threadRef && thread.contactRef === contactRef
+      && thread.readableBy.includes(scope.actorId));
+    return threads?.length === 1 ? threads[0] : undefined;
+  }
+
+  readOutreachEvidence(sourceId: string, versionId: string) {
+    this.record("wx_knowledge_read", sourceId);
+    if (this.fixture.sourceAccess?.[sourceId]) return undefined;
+    const documents = this.visible().filter(document => document.sourceId === sourceId && document.versionId === versionId);
+    return documents.length === 1 ? documents[0] : undefined;
+  }
+
+  outreachCalendar(jurisdiction: "CN" | "US") {
+    return this.fixture.outreach?.calendars?.[jurisdiction];
   }
 
   triageContext() {
