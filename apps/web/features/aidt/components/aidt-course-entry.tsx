@@ -2,7 +2,7 @@
 import { matchesAidtGroup } from "../lib/aidt-group-search";
 import * as React from "react";
 import { project as projectContract } from "@repo/contracts";
-import Link from "next/link";
+
 import type { AidtCourseGroup } from "../lib/aidt-course-context";
 import { aidtHref } from "../lib/project-aidt";
 
@@ -31,11 +31,11 @@ export function AidtCourseEntry({ groups, courseTags }: { groups: readonly AidtC
       ? `显示 ${visible.length} 个小组`
       : search ? `没有找到与“${query.trim()}”匹配的小组。` : "此课程下暂无小组。"}</p>
     <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-label="我加入的学习小组" data-testid="aidt-course-group-list">
-    {visible.map(({ project, members }) => <li key={project.id} className="min-w-0"><Link href={aidtHref(project.id)} data-testid={`aidt-project-${project.id}`} className="flex h-full min-h-44 flex-col gap-4 rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm transition-all hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+    {visible.map(({ project, members }) => <li key={project.id} className="min-w-0"><a href={aidtHref(project.id)} data-testid={`aidt-project-${project.id}`} className="flex h-full min-h-44 flex-col gap-4 rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm transition-all hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
       <h3 className="break-words text-20 font-semibold tracking-tight">{project.name}</h3>
       {projectContract.readAidtCourseTags(project.tags).map(label => <span key={label} className="max-w-full self-start break-words rounded-full bg-muted px-2 py-1 text-12">{label}</span>)}
       <p className="break-words text-12 text-muted-foreground" data-testid={`aidt-group-members-${project.id}`}>成员 · {members.map(member => member.displayName).join("、")}</p>
       <p className="mt-auto flex items-center justify-between text-13 text-muted-foreground">{project.readOnlyReason === "org-disabled" ? "组织已停用 · 只读" : project.status === "archived" || project.readOnlyReason === "archived" ? "已归档 · 只读" : "进入小组"}<span aria-hidden>↗</span></p>
-    </Link></li>)}
+    </a></li>)}
   </ul></section>;
 }
