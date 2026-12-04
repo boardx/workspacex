@@ -109,12 +109,12 @@ export function AidtHome() {
             <p role="status" className="text-13 text-muted-foreground">{visibleGroups.length ? `可选择 ${visibleGroups.length} / ${current.projects.length} 个小组` : "没有匹配的小组，请调整搜索内容。"}</p>
             {groupQuery && <Button variant="ghost" size="sm" onClick={() => { setGroupQuery(""); groupSearch.current?.focus(); }}>清除搜索</Button>}
             <ul aria-label="可进入的小组" className="space-y-2">{visibleGroups.map(({ project: item, members }) => <li key={item.id}>
-            <Link className="flex items-center justify-between rounded-control border border-border px-4 py-3 transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+            <a className="flex items-center justify-between rounded-control border border-border px-4 py-3 transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
               href={destinationHref(item.id, destination ?? "overview")}>
               <span className="min-w-0 break-words"><strong className="block">{item.name}</strong>
                 <span className="block text-12 text-muted-foreground">{[...project.readAidtCourseTags(item.tags), members.map(m => m.displayName).filter(Boolean).join("、")].filter(Boolean).join(" · ")}</span>
                 {(item.status === "archived" || item.readOnlyReason) && <span className="text-12 text-muted-foreground">只读</span>}
-              </span><ArrowRight className="shrink-0" aria-hidden size={16} /></Link>
+              </span><ArrowRight className="shrink-0" aria-hidden size={16} /></a>
           </li>)}</ul></> : <p>还没有可进入的小组空间。</p>}
         {canCreate && <Button variant="outline" onClick={() => { select(null); setCreationScope(key); }}>新建小组空间</Button>}
       </DialogContent>
