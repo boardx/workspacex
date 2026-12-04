@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "stableId": "S036",
+  "entityKind": "skill",
+  "targetVersionRange": ">=1.0.0 <2.0.0",
+  "toolsUnderTest": ["crm.read", "pricebook.read", "wx_knowledge_read", "file.read"],
+  "baseline": { "kind": "generic-agent-same-tools", "tools": ["crm.read", "pricebook.read", "wx_knowledge_read", "file.read"] },
+  "mustPassCaseIds": ["E1", "E2", "E4", "E9", "E13", "E15"],
+  "caseTimeoutMs": 60000,
+  "llmJudge": null,
+  "graderVersion": "s036-rules-1.0.0"
+}

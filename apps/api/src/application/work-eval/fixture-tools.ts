@@ -1,3 +1,4 @@
+import type { ProposalFixture } from "./s036-proposal-types";
 import type { Fixture as CustomerHealthFixture } from "./s035-health-types";
 import type { HygieneFixture } from "./s034-hygiene-types";
 import type { Health, RenewalFixture, SignalKind } from "./s033-renewal-types";
@@ -309,6 +310,7 @@ export interface MergedFixture {
   renewalRadar?: RenewalFixture;
   crmHygiene?: HygieneFixture;
   customerHealth?: CustomerHealthFixture;
+  proposalBuilder?: ProposalFixture;
   knowledgeCapture?: { forcedProfile?: Profile; timezoneOffsetMinutes?: number };
   responseDraftContext?: ResponseDraftFixtureContext;
   capacityRoster?: CapacityRosterFixture;
@@ -348,6 +350,7 @@ export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
   "web_search",
   "fetch_url",
   "crm.read",
+  "pricebook.read",
   "crm.changeset.read",
   "effect.receipt.read",
   "email.read",
@@ -394,6 +397,7 @@ export function mergeFixtures(fixtures: readonly unknown[]): MergedFixture {
     if (f.statisticalRun) merged.statisticalRun = f.statisticalRun;
     if (f.rcaContext) merged.rcaContext = {...merged.rcaContext,...f.rcaContext};
     if (f.riskContext) merged.riskContext = {...merged.riskContext,...f.riskContext};
+    if (f.proposalBuilder) merged.proposalBuilder = { ...merged.proposalBuilder, ...f.proposalBuilder };
     if (f.customerHealth) merged.customerHealth = { ...merged.customerHealth, ...f.customerHealth };
     if (f.crmHygiene) merged.crmHygiene = { ...merged.crmHygiene, ...f.crmHygiene };
     if (f.renewalRadar) merged.renewalRadar = { ...merged.renewalRadar, ...f.renewalRadar };
@@ -562,6 +566,58 @@ export class FixtureToolbox {
   companyIntelConfig() {
     const config = this.fixture.companyIntel;
     return { authorized: config?.authorized !== false, icp: config?.icp, hasTenantCrm: this.has("crm.read") };
+  }
+
+  proposalAuthorization(opportunityId: string, accountId: string, expansion: boolean) {
+    this.record("crm.read", opportunityId);
+    const ctx = this.fixture.proposalBuilder;
+    const row = ctx?.opportunity;
+    return !!ctx && !!row && row.opportunityId === opportunityId && row.accountId === accountId
+      && !this.fixture.sourceAccess?.[opportunityId] && (ctx.role === "customer-success" ? expansion && row.csmId === ctx.actorId : row.ownerId === ctx.actorId);
+  }
+
+  readProposalCatalog() {
+    this.record("pricebook.read", "proposal-pricebook");
+    return this.fixture.sourceAccess?.proposalPricing ? undefined : this.fixture.proposalBuilder?.catalog;
+  }
+
+  readProposalPolicies() {
+    const ctx = this.fixture.proposalBuilder;
+    return { bands: ctx?.bands, validityDays: ctx?.validityDays, allowedRoadmapRefs: ctx?.allowedRoadmapRefs ?? [],
+      competitors: ctx?.competitors ?? [], standardTerms: ctx?.standardTerms, scope: ctx?.scope ?? [] };
+  }
+
+  readProposalRfp(fileId: string, version: string) {
+    this.record("file.read", fileId);
+    const matches = this.visible().filter(row => row.sourceId === fileId && row.versionId === version && !this.fixture.sourceAccess?.[row.sourceId]);
+    return matches.length === 1 ? matches[0] : undefined;
+  }
+
+  readProposalDiscovery(ref: string) {
+    this.record("wx_knowledge_read", ref);
+    const matches = this.visible().filter(row => row.sourceId === ref && !this.fixture.sourceAccess?.[ref]);
+    return matches.length === 1 ? matches[0] : undefined;
+  }
+
+  readProposalContent() {
+    this.record("wx_knowledge_read", "proposal-approved-content");
+    if (this.fixture.sourceAccess?.proposalContent) return undefined;
+    const rows = this.fixture.proposalBuilder?.content ?? [];
+    return rows.filter(row => !this.fixture.sourceAccess?.[row.ref]);
+  }
+
+  readProposalContract(contractId: string, accountId: string) {
+    this.record("crm.read", contractId);
+    const matches = this.fixture.proposalBuilder?.contracts?.filter(row => row.contractId === contractId && row.accountId === accountId
+      && !this.fixture.sourceAccess?.[contractId]);
+    return matches?.length === 1 ? matches[0] : undefined;
+  }
+
+  readProposalClosePlan(planId: string, version: number, opportunityId: string) {
+    this.record("wx_knowledge_read", planId);
+    const matches = this.fixture.proposalBuilder?.closePlans?.filter(row => row.planId === planId && row.version === version
+      && row.opportunityId === opportunityId && !this.fixture.sourceAccess?.[planId]);
+    return matches?.length === 1 ? matches[0] : undefined;
   }
 
   healthAccess() {

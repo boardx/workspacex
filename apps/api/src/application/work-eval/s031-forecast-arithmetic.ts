@@ -19,6 +19,20 @@ export function roundRate(minor: bigint, rate: number) {
   return (product * 2n + denominator) / (denominator * 2n);
 }
 
+export function withinDiscount(list: number, net: number, ceiling: number) {
+  const regular = fraction(list);
+  const proposed = fraction(net);
+  const cap = fraction(ceiling);
+  return proposed.numerator * regular.denominator * cap.denominator
+    >= regular.numerator * proposed.denominator * (cap.denominator - cap.numerator);
+}
+
+export function removeIncludedTax(gross: bigint, taxRate: number) {
+  const { numerator, denominator } = fraction(taxRate);
+  const base = denominator + numerator;
+  return (2n * gross * denominator + base) / (2n * base);
+}
+
 export function currencyArithmetic(currency: string) {
   const fractionDigits = new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
   const units = 10 ** fractionDigits;
@@ -28,6 +42,13 @@ export function currencyArithmetic(currency: string) {
       const fx = fraction(rate);
       const denominator = source.denominator * fx.denominator;
       const product = source.numerator * fx.numerator * BigInt(units);
+      return (product * 2n + denominator) / (denominator * 2n);
+    },
+    extended(unitPrice: number, quantity: number, termMonths: number, cycleMonths: number) {
+      const price = fraction(unitPrice);
+      const unitsOrdered = fraction(quantity);
+      const denominator = price.denominator * unitsOrdered.denominator * BigInt(cycleMonths);
+      const product = price.numerator * unitsOrdered.numerator * BigInt(termMonths) * BigInt(units);
       return (product * 2n + denominator) / (denominator * 2n);
     },
     money(amount: bigint) {
