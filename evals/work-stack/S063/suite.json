@@ -10,7 +10,9 @@
   "mustPassCaseIds": [
     "E9",
     "E5",
-    "P1"
+    "P1",
+    "P2",
+    "E11"
   ],
   "caseTimeoutMs": 60000,
   "llmJudge": null,

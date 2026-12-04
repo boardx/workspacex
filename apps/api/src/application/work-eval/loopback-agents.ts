@@ -11,6 +11,7 @@
  */
 import { z } from "zod";
 import { s007StatusUpdateLoopback } from "./s007-loopback";
+import { s063QualitativeCorpusLoopback } from "./s063-loopback";
 import { s164ChartSpecLoopback } from "./s164-loopback";
 import { s169KnowledgeIntegrationLoopback } from "./s169-loopback";
 import { S003InputSchema, S003OutputSchema } from "./s003-contract";
@@ -195,6 +196,7 @@ export const genericAgentBaselineLoopback: LoopbackAgent = {
 export const LOOPBACK_SUBJECTS: Readonly<Record<string, LoopbackAgent>> = {
   S003: s003EnterpriseSearchLoopback,
   S007: s007StatusUpdateLoopback,
+  S063: s063QualitativeCorpusLoopback,
   S164: s164ChartSpecLoopback,
   S169: s169KnowledgeIntegrationLoopback,
 };
