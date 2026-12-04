@@ -93,10 +93,15 @@ export function useBoardMenuAvoidance(
       if (!node.isConnected || node.getAttribute("data-state") === "closed") continue;
       let bounds = node.getBoundingClientRect();
       if (bounds.width < 2 || bounds.height < 2) continue;
-      if (!menu.reserved && !overlaps(bounds, screen)) continue;
       const base = { left: bounds.left - menu.x, top: bounds.top - menu.y,
         right: bounds.right - menu.x, bottom: bounds.bottom - menu.y };
       if (!menu.reserved) {
+        if (!overlaps(base, screen)) {
+          shift(node, menu, 0, 0);
+          continue;
+        }
+        if (!overlaps(bounds, screen) && bounds.left >= visible.left && bounds.right <= visible.right &&
+          bounds.top >= visible.top && bounds.bottom <= visible.bottom) continue;
         const chrome = obstacles.filter(obstacle => obstacle !== node && !node.contains(obstacle))
           .map(obstacle => obstacle.getBoundingClientRect()).filter(rect => rect.width && rect.height);
         const free = boardAnchoredMenuPosition(base, screen, visible,
