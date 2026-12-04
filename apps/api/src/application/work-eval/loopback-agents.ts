@@ -1,3 +1,4 @@
+import { genericProspectingBaseline, s024ProspectingLoopback } from "./s024-loopback";
 /**
  * EV02 回环模型（04-eval-gates R3.3–3.4，A3）：确定性、不联网的「模型」，让评测在 CI 上可重放。
  *
@@ -250,6 +251,7 @@ export const LOOPBACK_SUBJECTS: Readonly<Record<string, LoopbackAgent>> = {
   S021: s021CustomerIntelligenceLoopback,
   S022: s022AccountTieringLoopback,
   S023: s023AccountPlanningLoopback,
+  S024: s024ProspectingLoopback,
   S017: s017TaskExtractionLoopback,
   S018: s018MeasuredProcessLoopback,
   S063: s063QualitativeCorpusLoopback,
@@ -299,6 +301,7 @@ export const LOOPBACK_BASELINES: Readonly<Record<string, LoopbackAgent>> = {
   S021: genericCustomerIntelligenceBaseline,
   S022: genericAccountTieringBaseline,
   S023: genericAccountPlanningBaseline,
+  S024: genericProspectingBaseline,
   S017: genericTaskBaseline,
   S018: genericProcessBaseline,
   S063: genericResearchBaseline,

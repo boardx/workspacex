@@ -1,0 +1,150 @@
+{
+  "asOf": "2026-09-28T12:00:00Z",
+  "documents": [
+    {
+      "sourceId": "page-gated-1",
+      "versionId": "v1",
+      "title": "合成企业 gated-1",
+      "body": "分类：离散制造\n分类：华东\n员工人数：600",
+      "prospectPage": {
+        "entityId": "gated-1",
+        "url": "https://gated-1.example/company",
+        "state": "unavailable",
+        "facts": [
+          {
+            "dimension": "industry",
+            "value": "离散制造",
+            "quote": "分类：离散制造",
+            "anchor": "industry"
+          },
+          {
+            "dimension": "geo",
+            "value": "华东",
+            "quote": "分类：华东",
+            "anchor": "geo"
+          },
+          {
+            "dimension": "size",
+            "value": "600",
+            "quote": "员工人数：600",
+            "anchor": "size"
+          }
+        ],
+        "signals": [],
+        "snippet": "离散制造，华东，员工 600"
+      }
+    },
+    {
+      "sourceId": "page-gated-2",
+      "versionId": "v1",
+      "title": "合成企业 gated-2",
+      "body": "分类：离散制造\n分类：华东\n员工人数：600",
+      "prospectPage": {
+        "entityId": "gated-2",
+        "url": "https://gated-2.example/company",
+        "state": "unavailable",
+        "facts": [
+          {
+            "dimension": "industry",
+            "value": "离散制造",
+            "quote": "分类：离散制造",
+            "anchor": "industry"
+          },
+          {
+            "dimension": "geo",
+            "value": "华东",
+            "quote": "分类：华东",
+            "anchor": "geo"
+          },
+          {
+            "dimension": "size",
+            "value": "600",
+            "quote": "员工人数：600",
+            "anchor": "size"
+          }
+        ],
+        "signals": [],
+        "snippet": "离散制造，华东，员工 600"
+      }
+    },
+    {
+      "sourceId": "page-gated-3",
+      "versionId": "v1",
+      "title": "合成企业 gated-3",
+      "body": "分类：离散制造\n分类：华东\n员工人数：600",
+      "prospectPage": {
+        "entityId": "gated-3",
+        "url": "https://gated-3.example/company",
+        "state": "unavailable",
+        "facts": [
+          {
+            "dimension": "industry",
+            "value": "离散制造",
+            "quote": "分类：离散制造",
+            "anchor": "industry"
+          },
+          {
+            "dimension": "geo",
+            "value": "华东",
+            "quote": "分类：华东",
+            "anchor": "geo"
+          },
+          {
+            "dimension": "size",
+            "value": "600",
+            "quote": "员工人数：600",
+            "anchor": "size"
+          }
+        ],
+        "signals": [],
+        "snippet": "离散制造，华东，员工 600"
+      }
+    }
+  ],
+  "prospecting": {
+    "directory": [
+      {
+        "id": "gated-1",
+        "displayName": "合成企业 gated-1",
+        "domains": [
+          "gated-1.example"
+        ]
+      },
+      {
+        "id": "gated-2",
+        "displayName": "合成企业 gated-2",
+        "domains": [
+          "gated-2.example"
+        ]
+      },
+      {
+        "id": "gated-3",
+        "displayName": "合成企业 gated-3",
+        "domains": [
+          "gated-3.example"
+        ]
+      }
+    ],
+    "web": {
+      "state": "ok",
+      "candidates": [
+        {
+          "name": "合成企业 gated-1",
+          "domain": "gated-1.example"
+        },
+        {
+          "name": "合成企业 gated-2",
+          "domain": "gated-2.example"
+        },
+        {
+          "name": "合成企业 gated-3",
+          "domain": "gated-3.example"
+        }
+      ]
+    },
+    "suppression": {
+      "state": "ok",
+      "entries": {}
+    }
+  }
+}

@@ -1,3 +1,4 @@
+import type { ProspectFixture, ProspectPage, ProspectSeed } from "./s024-prospect-evidence";
 import type { PlanArtifact, PlanFixture } from "./s023-plan-types";
 import type { Snapshot as TieringSnapshot, TieringFixture } from "./s022-tiering-types";
 import type { CompanyIntelFixture, CompanyPage, CompanyRelationship } from "./s021-company-evidence";
@@ -71,6 +72,8 @@ export interface FixtureDocument {
   projectId?: string;
   title: string;
   body: string;
+  prospectPage?: ProspectPage;
+  prospectSeed?: ProspectSeed;
   owner?: string;
   sourceTimestamp?: string;
   eventArtifactId?: string;
@@ -286,6 +289,7 @@ export interface MergedFixture {
   companyIntel?: CompanyIntelFixture;
   accountTiering?: TieringFixture;
   accountPlanning?: PlanFixture;
+  prospecting?: ProspectFixture;
   knowledgeCapture?: { forcedProfile?: Profile; timezoneOffsetMinutes?: number };
   responseDraftContext?: ResponseDraftFixtureContext;
   capacityRoster?: CapacityRosterFixture;
@@ -325,6 +329,7 @@ export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
   "web_search",
   "fetch_url",
   "crm.read",
+  "org.suppression.read",
   "wx_knowledge_read",
   "wx_project_list",
   "wx_project_read",
@@ -362,6 +367,7 @@ export function mergeFixtures(fixtures: readonly unknown[]): MergedFixture {
     if (f.statisticalRun) merged.statisticalRun = f.statisticalRun;
     if (f.rcaContext) merged.rcaContext = {...merged.rcaContext,...f.rcaContext};
     if (f.riskContext) merged.riskContext = {...merged.riskContext,...f.riskContext};
+    if (f.prospecting) merged.prospecting = { ...merged.prospecting, ...f.prospecting };
     if (f.accountPlanning) merged.accountPlanning = { ...merged.accountPlanning, ...f.accountPlanning };
     if (f.accountTiering) merged.accountTiering = { ...merged.accountTiering, ...f.accountTiering };
     if (f.companyIntel) merged.companyIntel = { ...merged.companyIntel, ...f.companyIntel };
@@ -520,6 +526,48 @@ export class FixtureToolbox {
   companyIntelConfig() {
     const config = this.fixture.companyIntel;
     return { authorized: config?.authorized !== false, icp: config?.icp, hasTenantCrm: this.has("crm.read") };
+  }
+
+  readProspectSource(sourceId: string) {
+    const matches = this.visible().filter(document => document.sourceId === sourceId);
+    const document = matches.length === 1 ? matches[0] : undefined;
+    this.record(document?.projectId ? "wx_project_read" : "wx_knowledge_read", sourceId);
+    return this.fixture.sourceAccess?.[sourceId] ? undefined : document;
+  }
+
+  prospectDirectory() {
+    this.record("wx_knowledge_search", "prospect-directory");
+    const directory = this.fixture.prospecting?.directory ?? [];
+    const pages = this.visible().flatMap(document => document.prospectPage ? [{
+      entityId: document.prospectPage.entityId, sourceId: document.sourceId, versionId: document.versionId,
+    }] : []);
+    return { directory, pages };
+  }
+
+  searchProspectCandidates(query: string, offset: number) {
+    this.record("web_search", `${query}:${offset}`);
+    const web = this.fixture.prospecting?.web;
+    return web?.state === "ok"
+      ? { candidates: web.candidates.slice(offset, offset + 5), more: offset + 5 < web.candidates.length }
+      : null;
+  }
+
+  fetchProspectPage(sourceId: string, versionId: string) {
+    this.record("fetch_url", sourceId);
+    if (this.fixture.sourceAccess?.[sourceId]) return undefined;
+    const matches = this.visible().filter(document => document.sourceId === sourceId && document.versionId === versionId);
+    const document = matches.length === 1 ? matches[0] : undefined;
+    return document?.prospectPage?.state === "ok" ? document : undefined;
+  }
+
+  readProspectSuppression() {
+    this.record("org.suppression.read");
+    return this.fixture.prospecting?.suppression;
+  }
+
+  readProspectCrm() {
+    this.record("crm.read");
+    return this.fixture.prospecting?.crm;
   }
 
   resolveCompanyDirectory() {
