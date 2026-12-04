@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "stableId": "S017",
+  "entityKind": "skill",
+  "targetVersionRange": "1.0.1",
+  "toolsUnderTest": [
+    "wx_knowledge_read"
+  ],
+  "baseline": null,
+  "mustPassCaseIds": [
+    "E2",
+    "E10",
+    "E12",
+    "E15",
+    "P1"
+  ],
+  "caseTimeoutMs": 60000,
+  "llmJudge": null,
+  "graderVersion": "s017-rules-1.0.0"
+}

@@ -16,6 +16,15 @@ export interface FixtureDocument {
   body: string;
   owner?: string;
   sourceTimestamp?: string;
+  competitiveEvidence?: {
+    competitorId: string;
+    geography: string;
+    segment: string;
+    edition: string;
+    acquisitionBasis: "public" | "licensed" | "customer-shared-with-consent" | "internal";
+    sourceClass: "vendor-claim" | "hands-on-test" | "third-party-review" | "regulatory-filing" | "customer-reported";
+    verifiedAt: string;
+  };
   effective?: boolean;
   draft?: boolean;
 }
@@ -52,6 +61,7 @@ export interface WorkCalendarFixture {
 }
 
 export interface MergedFixture {
+  asOf?: string;
   sprintRosters?: SprintRosterFixture[];
   workCalendars?: WorkCalendarFixture[];
   actionItems?: FixtureActionItem[];
@@ -95,6 +105,7 @@ export function mergeFixtures(fixtures: readonly unknown[]): MergedFixture {
   for (const raw of fixtures) {
     if (!raw || typeof raw !== "object") continue;
     const f = raw as Partial<MergedFixture>;
+    if (f.asOf) merged.asOf = f.asOf;
     if (Array.isArray(f.sprintRosters)) (merged.sprintRosters ??= []).push(...f.sprintRosters);
     if (Array.isArray(f.workCalendars)) (merged.workCalendars ??= []).push(...f.workCalendars);
     if (Array.isArray(f.actionItems)) merged.actionItems?.push(...f.actionItems);
@@ -140,6 +151,18 @@ export class FixtureToolbox {
   read(sourceId: string, versionId: string): FixtureDocument | null {
     this.record("wx_knowledge_read");
     return this.visible().find(d => d.sourceId === sourceId && d.versionId === versionId) ?? null;
+  }
+
+  /** Ref-only contracts resolve a unique visible document. Versioned callers
+   * should use read(); an ambiguous ref never guesses at a version. */
+  readRef(sourceId: string): FixtureDocument | null {
+    this.record("wx_knowledge_read");
+    const candidates = this.visible().filter(document => document.sourceId === sourceId);
+    return candidates.length === 1 ? candidates[0]! : null;
+  }
+
+  now(): string {
+    return this.fixture.asOf ?? new Date().toISOString();
   }
 
   actionItem(taskId: string): FixtureActionItem | null {

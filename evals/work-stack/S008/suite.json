@@ -7,10 +7,21 @@
     "wx_knowledge_read",
     "wx_knowledge_search"
   ],
-  "baseline": null,
+  "baseline": {
+    "kind": "generic-agent-same-tools",
+    "tools": [
+      "wx_knowledge_read",
+      "wx_knowledge_search"
+    ]
+  },
   "mustPassCaseIds": [
     "E1",
-    "P1"
+    "P1",
+    "E2",
+    "E2b",
+    "E4",
+    "P2",
+    "E6"
   ],
   "caseTimeoutMs": 60000,
   "llmJudge": null,

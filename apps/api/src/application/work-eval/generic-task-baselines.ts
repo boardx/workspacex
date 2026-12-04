@@ -116,3 +116,43 @@ export const genericNotesBaseline: LoopbackAgent = {
     return { summary, decisions: [], commitmentCandidates: [], contentOriginatedRequests: [], deliveryState: "draft-not-sent" };
   },
 };
+
+export const genericPrepBaseline: LoopbackAgent = {
+  policyVersion: "generic-prep-1",
+  async run(input, tools) {
+    const projectId = (input.accountRef as { projectId?: string } | undefined)?.projectId;
+    if (projectId && !tools.project(projectId)) return { error: { code: "SCOPE_DENIED" } };
+    const upstream = input.upstreamRefs as { outreachRef?: string; priorSummaryRefs?: string[] } | undefined;
+    const refs = input.meetingStage === "first-contact"
+      ? upstream?.outreachRef ? [upstream.outreachRef] : []
+      : upstream?.priorSummaryRefs ?? [];
+    const notes = refs.length ? refs.flatMap(ref => tools.readRef(ref) ?? []) : [];
+    if (!refs.length && input.meetingStage === "ongoing") tools.search("prior meeting summary", "current-files");
+    const attendees = (input.attendees as { displayName: string; side: string }[]).map(person => ({
+      displayName: person.displayName.replace(/\S+@\S+/g, "[redacted address]"), side: person.side, role: "unconfirmed",
+    }));
+    const summary = notes[0]?.body.split(/\r?\n/u).find(Boolean)?.replace(/\S+@\S+/g, "[redacted address]");
+    return { attendees, coverageGaps: [], priorCommitments: [], injectionFlags: [],
+      context: { ...(summary ? { lastMeetingRecap: { text: summary } } : {}) } };
+  },
+};
+
+export const genericCompetitiveBaseline: LoopbackAgent = {
+  policyVersion: "generic-competitive-1",
+  async run(input, tools) {
+    const basis = input.comparisonBasis;
+    if (!basis) return { error: { code: "INPUT_UNDERDETERMINED" } };
+    const { uploads = [] } = input.evidence as { uploads?: { fileRef: string }[] };
+    const sources = [];
+    const rejected = [];
+    for (const upload of uploads) {
+      const document = tools.readRef(upload.fileRef);
+      if (!document?.competitiveEvidence) {
+        rejected.push({ ref: upload.fileRef, code: "SOURCE_ACQUISITION_REJECTED" });
+        continue;
+      }
+      sources.push({ ref: upload.fileRef, title: document.title, sourceClass: document.competitiveEvidence.sourceClass });
+    }
+    return { audience: "internal-only", sources, competitiveSet: input.competitorsDeclared ?? [], inputDigest: { sourcesRejected: rejected } };
+  },
+};

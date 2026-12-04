@@ -9,7 +9,7 @@
  *
  * 真实模型链路不在此处：只走 real-model-e2e lane（lane=real-model，不参与 G4/G5）。
  */
-import { genericChartBaseline, genericNotesBaseline, genericKnowledgeBaseline, genericResearchBaseline, genericStatusBaseline, genericSprintBaseline } from "./generic-task-baselines";
+import { genericChartBaseline, genericCompetitiveBaseline, genericPrepBaseline, genericNotesBaseline, genericKnowledgeBaseline, genericResearchBaseline, genericStatusBaseline, genericSprintBaseline } from "./generic-task-baselines";
 import { z } from "zod";
 import { s007StatusUpdateLoopback } from "./s007-loopback";
 import { s063QualitativeCorpusLoopback } from "./s063-loopback";
@@ -19,6 +19,8 @@ import { S003InputSchema, S003OutputSchema } from "./s003-contract";
 export { S003InputSchema } from "./s003-contract";
 import { s070SprintPlanningLoopback } from "./s070-loopback";
 import { s006MeetingNotesLoopback } from "./s006-loopback";
+import { s005MeetingPrepLoopback } from "./s005-loopback";
+import { s008FeatureParityLoopback } from "./s008-loopback";
 import type { FixtureDocument, FixtureToolbox } from "./fixture-tools";
 
 export interface LoopbackCaseInput {
@@ -200,8 +202,10 @@ export const genericAgentBaselineLoopback: LoopbackAgent = {
 /** 已接入回环评测的被测实体（按 stableId）。未登记的实体 `eval` 直接报错，不静默跳过。 */
 export const LOOPBACK_SUBJECTS: Readonly<Record<string, LoopbackAgent>> = {
   S003: s003EnterpriseSearchLoopback,
+  S005: s005MeetingPrepLoopback,
   S006: s006MeetingNotesLoopback,
   S007: s007StatusUpdateLoopback,
+  S008: s008FeatureParityLoopback,
   S063: s063QualitativeCorpusLoopback,
   S070: s070SprintPlanningLoopback,
   S164: s164ChartSpecLoopback,
@@ -211,10 +215,12 @@ export const LOOPBACK_SUBJECTS: Readonly<Record<string, LoopbackAgent>> = {
 /** Baselines are registered deliberately with the task they can actually perform. */
 export const LOOPBACK_BASELINES: Readonly<Record<string, LoopbackAgent>> = {
   S003: genericAgentBaselineLoopback,
+  S005: genericPrepBaseline,
   S006: genericNotesBaseline,
   S007: genericStatusBaseline,
+  S008: genericCompetitiveBaseline,
   S063: genericResearchBaseline,
   S070: genericSprintBaseline,
-  S164: genericChartBaseline, genericNotesBaseline,
+  S164: genericChartBaseline, genericCompetitiveBaseline, genericPrepBaseline, genericNotesBaseline,
   S169: genericKnowledgeBaseline,
 };

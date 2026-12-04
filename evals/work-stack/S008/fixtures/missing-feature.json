@@ -5,11 +5,16 @@
       "versionId": "v1",
       "title": "Fixture Rival feature catalog",
       "body": "This public edition supports keyboard shortcuts and CSV exports.",
-      "sourceTimestamp": "2026-12-01T00:00:00Z"
+      "sourceTimestamp": "2026-12-01T00:00:00Z",
+      "competitiveEvidence": {
+        "competitorId": "fixture-rival",
+        "geography": "US",
+        "segment": "small teams",
+        "edition": "public",
+        "acquisitionBasis": "public",
+        "sourceClass": "vendor-claim",
+        "verifiedAt": "2026-12-01T00:00:00Z"
+      }
     }
-  ],
-  "productCoordinates": {
-    "fixture-setup": "Fixture Setup",
-    "fixture-rival": "Fixture Rival"
-  }
+  ]
 }

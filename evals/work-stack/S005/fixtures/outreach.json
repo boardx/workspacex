@@ -1,0 +1,10 @@
+{
+  "documents": [
+    {
+      "sourceId": "fixture-outreach",
+      "versionId": "v1",
+      "title": "Synthetic source",
+      "body": "A workspace administrator asked to review setup options."
+    }
+  ]
+}
