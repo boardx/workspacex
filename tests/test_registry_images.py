@@ -57,7 +57,9 @@ class Producer(unittest.TestCase):
             ('api', '1', 'devapp', 'https://deb.debian.org'),
             ('web', '1', 'devapp', 'https://deb.debian.org'),
             ('agent', '1', 'devapp', 'https://deb.debian.org'),
-            ('postgres', '1', 'devapp', 'https://deb.debian.org'),
+            ('postgres', '1', 'devapp', 'https://mirrors.aliyun.com'),
+            ('postgres', '0', 'cn', 'https://mirrors.aliyun.com'),
+            ('postgres', '0', 'devapp', 'https://deb.debian.org'),
         )
         for role, vpc, target, mirror in cases:
             with self.subTest(role=role, vpc=vpc, target=target):
