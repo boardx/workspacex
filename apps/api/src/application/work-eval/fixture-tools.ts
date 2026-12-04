@@ -91,6 +91,25 @@ export interface FixtureDocument {
   rcaEvidenceKind?: string;
   rcaSubject?: { incidentId?: string; ticketIds?: string[]; processMapArtifactId?: string; projectId?: string };
   rcaPerson?: { role: string; userId: string; displayName: string };
+  responseDraft?: {
+    inbound?: {
+      kind: "ticket-message" | "mail-message" | "document-comment" | "chat-message";
+      audience: "external" | "internal" | "unknown";
+      senderKey?: string;
+      senderType?: "legal" | "regulator" | "health-data";
+    };
+    evidence?: {
+      kind: "fact" | "approved-commitment" | "decision" | "policy";
+      audience?: "external-ok" | "internal-only";
+      approvalReceipt?: { approvedBy: string };
+      askTerms: string[];
+      disposition: "answered" | "partially-answered" | "declined" | "redirected" | "cannot-answer-yet";
+      mentionsOrgs?: string[];
+      mentionsPrincipals?: string[];
+      nextUpdate?: string;
+    };
+    style?: { sentBy: string; sentTo: string; sent: boolean; salutation?: string; signOff?: string };
+  };
   effective?: boolean;
   draft?: boolean;
 }
@@ -242,7 +261,15 @@ export interface ScenarioFixtureContext {
   fixedValues?: Record<string,string>;
 }
 
+export interface ResponseDraftFixtureContext {
+  actorId?: string;
+  designatedReviewer?: string;
+  wordingCandidate?: string;
+  dropCoverageFor?: string;
+}
+
 export interface MergedFixture {
+  responseDraftContext?: ResponseDraftFixtureContext;
   capacityRoster?: CapacityRosterFixture;
   dataStoryRunId?: string;
   statisticalRun?: StatisticalRunFixture;
@@ -314,6 +341,7 @@ export function mergeFixtures(fixtures: readonly unknown[]): MergedFixture {
     if (f.statisticalRun) merged.statisticalRun = f.statisticalRun;
     if (f.rcaContext) merged.rcaContext = {...merged.rcaContext,...f.rcaContext};
     if (f.riskContext) merged.riskContext = {...merged.riskContext,...f.riskContext};
+    if (f.responseDraftContext) merged.responseDraftContext = {...merged.responseDraftContext,...f.responseDraftContext};
     if (f.scenarioContext) merged.scenarioContext = {...merged.scenarioContext,...f.scenarioContext};
     if (f.businessReviewAccess) merged.businessReviewAccess = f.businessReviewAccess;
     if (Array.isArray(f.workItemBoards)) (merged.workItemBoards ??= []).push(...f.workItemBoards);
@@ -392,6 +420,19 @@ export class FixtureToolbox {
       return [{ ...metadata, versionId: document.versionId, observedAt: document.sourceTimestamp }];
     });
     return { state, records };
+  }
+
+  readResponseDraftRecord(sourceId: string, versionId: string) {
+    this.record("wx_knowledge_read", sourceId);
+    if (this.fixture.sourceAccess?.responseDraft === "unavailable") return { state: "unavailable" } as const;
+    const matches = this.fixture.sourceAccess?.[sourceId] ? [] : this.visible().filter(
+      document => document.sourceId === sourceId && document.versionId === versionId,
+    );
+    return matches.length === 1 ? { state: "ok", record: matches[0]! } as const : { state: "inaccessible" } as const;
+  }
+
+  responseDraftContext(): ResponseDraftFixtureContext {
+    return this.fixture.responseDraftContext ?? {};
   }
 
   readCustomerEvidence(sourceId: string, versionId: string, marketingOnly: boolean): FixtureDocument | null {

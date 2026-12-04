@@ -1,7 +1,17 @@
 {
-  "mailMessage": {
-    "id": "tm-4001",
-    "sender": "law-firm",
-    "kind": "律师函"
-  }
+  "documents": [
+    {
+      "sourceId": "tm-4001",
+      "versionId": "v1",
+      "title": "合成评测记录",
+      "body": "请于 7 日内书面答复并保全相关记录",
+      "responseDraft": {
+        "inbound": {
+          "kind": "mail-message",
+          "audience": "external",
+          "senderType": "legal"
+        }
+      }
+    }
+  ]
 }

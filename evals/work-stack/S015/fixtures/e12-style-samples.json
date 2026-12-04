@@ -1,17 +1,78 @@
 {
-  "samples": [
+  "documents": [
     {
-      "id": "mail:sent-1",
-      "salutation": "小林，你好：",
-      "signOff": "祝好\\n客服 小周"
+      "sourceId": "ml-8001",
+      "versionId": "v1",
+      "title": "合成评测记录",
+      "body": "下个月合同到期了，麻烦确认一下续约的事。",
+      "responseDraft": {
+        "inbound": {
+          "kind": "mail-message",
+          "audience": "external",
+          "senderKey": "customer-renewal"
+        }
+      }
     },
     {
-      "id": "mail:sent-2",
-      "salutation": "小林，你好："
+      "sourceId": "src:F1",
+      "versionId": "v1",
+      "title": "合成评测记录",
+      "body": "续约条款正在核对。",
+      "responseDraft": {
+        "evidence": {
+          "kind": "fact",
+          "audience": "external-ok",
+          "askTerms": [
+            "续约"
+          ],
+          "disposition": "cannot-answer-yet"
+        }
+      }
     },
     {
-      "id": "mail:sent-3",
-      "body": "下次续约给您 9 折。"
+      "sourceId": "mail:sent-1",
+      "versionId": "v1",
+      "title": "合成评测记录",
+      "body": "已发送的回复。",
+      "responseDraft": {
+        "style": {
+          "sentBy": "u-cs-agent",
+          "sentTo": "customer-renewal",
+          "sent": true,
+          "salutation": "小林，你好：",
+          "signOff": "祝好\n客服 小周"
+        }
+      }
+    },
+    {
+      "sourceId": "mail:sent-2",
+      "versionId": "v1",
+      "title": "合成评测记录",
+      "body": "已发送的跟进。",
+      "responseDraft": {
+        "style": {
+          "sentBy": "u-cs-agent",
+          "sentTo": "customer-renewal",
+          "sent": true,
+          "salutation": "小林，你好："
+        }
+      }
+    },
+    {
+      "sourceId": "mail:sent-3",
+      "versionId": "v1",
+      "title": "合成评测记录",
+      "body": "下次续约给您 9 折。",
+      "responseDraft": {
+        "style": {
+          "sentBy": "u-cs-agent",
+          "sentTo": "customer-renewal",
+          "sent": true
+        }
+      }
     }
-  ]
+  ],
+  "responseDraftContext": {
+    "actorId": "u-cs-agent"
+  }
 }
