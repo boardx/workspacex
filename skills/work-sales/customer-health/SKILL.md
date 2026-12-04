@@ -1,6 +1,6 @@
 ---
 name: customer-health
-version: 1.0.0
+version: 1.0.1
 capability_id: WX-WORK-S035
 metadata:
   work:
@@ -33,11 +33,771 @@ metadata:
     jurisdictions: ["CN", "US"]
     evalSuiteId: S035
     inputSchema:
-      $ref: "requirements/work-stack-v2/skills/S035-customer-health.md#输入契约"
-      summary: "见实体文档输入契约。"
+      type: object
+      properties:
+        mode:
+          enum:
+            - health-check
+            - qbr-prep
+            - forecast-check
+            - expansion-gate
+        scope:
+          type: object
+          properties:
+            kind:
+              enum:
+                - self
+                - team
+                - org
+            accountIds:
+              type: array
+              items:
+                type: string
+              minItems: 1
+              maxItems: 200
+              uniqueItems: true
+          required:
+            - kind
+            - accountIds
+          additionalProperties: false
+        asOf:
+          type: string
+        period:
+          type: object
+          properties:
+            start:
+              type: string
+            end:
+              type: string
+          required:
+            - start
+            - end
+          additionalProperties: false
+        comparePeriod:
+          type: object
+          properties:
+            start:
+              type: string
+            end:
+              type: string
+          required:
+            - start
+            - end
+          additionalProperties: false
+        segmentProfile:
+          enum:
+            - b2b-saas
+            - retail-b2b
+        accounts:
+          type: array
+          items:
+            type: object
+            properties:
+              accountId:
+                type: string
+              ownerId:
+                type: string
+              csmId:
+                type: string
+              contractStartDate:
+                type: string
+              purchasedSeats:
+                type:
+                  - number
+                  - 'null'
+              origin:
+                enum:
+                  - crm
+                  - uploaded
+              stakeholders:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    contactRef:
+                      type: string
+                    role:
+                      enum:
+                        - champion
+                        - exec-sponsor
+                        - economic-buyer
+                        - user
+                    status:
+                      enum:
+                        - active
+                        - left
+                        - unknown
+                    lastEngagedAt:
+                      type:
+                        - string
+                        - 'null'
+                    evidenceRef:
+                      type: string
+                  required:
+                    - contactRef
+                    - role
+                    - status
+                    - lastEngagedAt
+                    - evidenceRef
+                  additionalProperties: false
+              interactions:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    at:
+                      type: string
+                    kind:
+                      enum:
+                        - meeting
+                        - email-thread
+                    customerReplied:
+                      type: boolean
+                    evidenceRef:
+                      type: string
+                  required:
+                    - at
+                    - kind
+                    - customerReplied
+                    - evidenceRef
+                  additionalProperties: false
+              successPlan:
+                anyOf:
+                  - type: object
+                    properties:
+                      milestones:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id:
+                              type: string
+                            title:
+                              type: string
+                            dueDate:
+                              type: string
+                            achievedAt:
+                              type:
+                                - string
+                                - 'null'
+                            evidenceRef:
+                              type: string
+                          required:
+                            - id
+                            - title
+                            - dueDate
+                            - achievedAt
+                            - evidenceRef
+                          additionalProperties: false
+                    required:
+                      - milestones
+                    additionalProperties: false
+                  - type: 'null'
+              tickets:
+                anyOf:
+                  - type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        priority:
+                          enum:
+                            - P1
+                            - P2
+                            - P3
+                            - P4
+                        openedAt:
+                          type: string
+                        closedAt:
+                          type:
+                            - string
+                            - 'null'
+                        slaBreached:
+                          type: boolean
+                        escalationRef:
+                          type: string
+                      required:
+                        - id
+                        - priority
+                        - openedAt
+                        - closedAt
+                        - slaBreached
+                      additionalProperties: false
+                  - type: 'null'
+              usage:
+                anyOf:
+                  - type: object
+                    properties:
+                      activeSeats:
+                        type: number
+                      asOf:
+                        type: string
+                      evidenceRef:
+                        type: string
+                    required:
+                      - activeSeats
+                      - asOf
+                      - evidenceRef
+                    additionalProperties: false
+                  - type: 'null'
+              receivables:
+                anyOf:
+                  - type: object
+                    properties:
+                      overdueDaysMax:
+                        type: number
+                      evidenceRef:
+                        type: string
+                    required:
+                      - overdueDaysMax
+                      - evidenceRef
+                    additionalProperties: false
+                  - type: 'null'
+              contractionThisPeriod:
+                type:
+                  - boolean
+                  - 'null'
+              untrustedText:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    evidenceRef:
+                      type: string
+                    source:
+                      enum:
+                        - email
+                        - chat
+                        - transcript
+                    text:
+                      type: string
+                  required:
+                    - evidenceRef
+                    - source
+                    - text
+                  additionalProperties: false
+            required:
+              - accountId
+              - ownerId
+              - contractStartDate
+              - origin
+            additionalProperties: false
+        s033RunRef:
+          type: string
+        s031RunRef:
+          type: string
+        opportunityAccountMap:
+          type: object
+          additionalProperties:
+            type: string
+        priorResultRefs:
+          type: object
+          additionalProperties:
+            type: string
+      required:
+        - mode
+        - scope
+        - asOf
+        - accounts
+      additionalProperties: false
+      if:
+        properties:
+          mode:
+            const: forecast-check
+      then:
+        required:
+          - s031RunRef
     outputSchema:
-      $ref: "requirements/work-stack-v2/skills/S035-customer-health.md#输出契约"
-      summary: "见实体文档输出契约；本 SKILL.md 不复述其字段定义，避免同一事实两处声明。"
+      type: object
+      properties:
+        resultId:
+          type: string
+        skillVersion:
+          type: string
+        mode:
+          enum:
+            - health-check
+            - qbr-prep
+            - forecast-check
+            - expansion-gate
+        asOf:
+          type: string
+        period:
+          type: object
+          properties:
+            start:
+              type: string
+            end:
+              type: string
+          required:
+            - start
+            - end
+          additionalProperties: false
+        comparePeriod:
+          type: object
+          properties:
+            start:
+              type: string
+            end:
+              type: string
+          required:
+            - start
+            - end
+          additionalProperties: false
+        scopeVerified:
+          type: object
+          properties:
+            kind:
+              enum:
+                - self
+                - team
+                - org
+            accountIds:
+              type: array
+              items:
+                type: string
+            droppedAccountIds:
+              type: array
+              items:
+                type: string
+            dataOrigin:
+              enum:
+                - crm
+                - caller-supplied
+                - mixed
+          required:
+            - kind
+            - accountIds
+            - droppedAccountIds
+            - dataOrigin
+          additionalProperties: false
+        accounts:
+          type: array
+          items:
+            type: object
+            properties:
+              accountId:
+                type: string
+              lifecycleStage:
+                enum:
+                  - onboarding
+                  - adopted
+                  - renewal-window
+                  - churned-notice
+              overall:
+                enum:
+                  - green
+                  - amber
+                  - red
+                  - insufficient-evidence
+              drivers:
+                type: array
+                items:
+                  enum:
+                    - relationship
+                    - engagement
+                    - commercial
+                    - support
+                    - value
+                maxItems: 2
+              evidenceThin:
+                const: true
+              visibleDimensions:
+                type: integer
+                minimum: 0
+                maximum: 5
+              dimensions:
+                type: object
+                properties:
+                  relationship:
+                    type: object
+                    properties:
+                      color:
+                        enum:
+                          - green
+                          - amber
+                          - red
+                          - not-visible
+                      ruleId:
+                        type: string
+                      evidenceRefs:
+                        type: array
+                        items:
+                          type: string
+                      metrics:
+                        type: object
+                        additionalProperties:
+                          type:
+                            - number
+                            - boolean
+                    required:
+                      - color
+                      - ruleId
+                      - evidenceRefs
+                    additionalProperties: false
+                    if:
+                      properties:
+                        color:
+                          not:
+                            const: not-visible
+                    then:
+                      properties:
+                        evidenceRefs:
+                          minItems: 1
+                  engagement:
+                    type: object
+                    properties:
+                      color:
+                        enum:
+                          - green
+                          - amber
+                          - red
+                          - not-visible
+                      ruleId:
+                        type: string
+                      evidenceRefs:
+                        type: array
+                        items:
+                          type: string
+                      metrics:
+                        type: object
+                        additionalProperties:
+                          type:
+                            - number
+                            - boolean
+                    required:
+                      - color
+                      - ruleId
+                      - evidenceRefs
+                    additionalProperties: false
+                    if:
+                      properties:
+                        color:
+                          not:
+                            const: not-visible
+                    then:
+                      properties:
+                        evidenceRefs:
+                          minItems: 1
+                  commercial:
+                    type: object
+                    properties:
+                      color:
+                        enum:
+                          - green
+                          - amber
+                          - red
+                          - not-visible
+                      ruleId:
+                        type: string
+                      evidenceRefs:
+                        type: array
+                        items:
+                          type: string
+                      metrics:
+                        type: object
+                        additionalProperties:
+                          type:
+                            - number
+                            - boolean
+                    required:
+                      - color
+                      - ruleId
+                      - evidenceRefs
+                    additionalProperties: false
+                    if:
+                      properties:
+                        color:
+                          not:
+                            const: not-visible
+                    then:
+                      properties:
+                        evidenceRefs:
+                          minItems: 1
+                  support:
+                    type: object
+                    properties:
+                      color:
+                        enum:
+                          - green
+                          - amber
+                          - red
+                          - not-visible
+                      ruleId:
+                        type: string
+                      evidenceRefs:
+                        type: array
+                        items:
+                          type: string
+                      metrics:
+                        type: object
+                        additionalProperties:
+                          type:
+                            - number
+                            - boolean
+                    required:
+                      - color
+                      - ruleId
+                      - evidenceRefs
+                    additionalProperties: false
+                    if:
+                      properties:
+                        color:
+                          not:
+                            const: not-visible
+                    then:
+                      properties:
+                        evidenceRefs:
+                          minItems: 1
+                  value:
+                    type: object
+                    properties:
+                      color:
+                        enum:
+                          - green
+                          - amber
+                          - red
+                          - not-visible
+                      ruleId:
+                        type: string
+                      evidenceRefs:
+                        type: array
+                        items:
+                          type: string
+                      metrics:
+                        type: object
+                        additionalProperties:
+                          type:
+                            - number
+                            - boolean
+                    required:
+                      - color
+                      - ruleId
+                      - evidenceRefs
+                    additionalProperties: false
+                    if:
+                      properties:
+                        color:
+                          not:
+                            const: not-visible
+                    then:
+                      properties:
+                        evidenceRefs:
+                          minItems: 1
+                required:
+                  - relationship
+                  - engagement
+                  - commercial
+                  - support
+                  - value
+                additionalProperties: false
+              trend:
+                enum:
+                  - improved
+                  - stable
+                  - declined
+                  - new
+              sharpDecline:
+                type: boolean
+              expansionReadiness:
+                enum:
+                  - ready
+                  - conditional
+                  - blocked
+              blockedBy:
+                type: array
+                items:
+                  type: string
+              gaps:
+                type: array
+                items:
+                  enum:
+                    - no-success-plan
+                    - no-stakeholder-map
+                    - no-compare-baseline
+                    - ticket-source-unreadable
+                    - no-s033-ref
+              proposals:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    type:
+                      enum:
+                        - multithread-stakeholders
+                        - exec-sponsor-touch
+                        - re-baseline-success-plan
+                        - escalation-closeout
+                        - collections-followup
+                        - schedule-qbr
+                        - update-health-field
+                    dimension:
+                      type: string
+                    ownerId:
+                      type: string
+                    dueBy:
+                      type: string
+                    status:
+                      const: proposed
+                    contentOriginated:
+                      type: boolean
+                    before:
+                      type: string
+                    after:
+                      type: string
+                    evidenceRefs:
+                      type: array
+                      items:
+                        type: string
+                  required:
+                    - type
+                    - dimension
+                    - ownerId
+                    - dueBy
+                    - status
+                    - contentOriginated
+                    - evidenceRefs
+                  additionalProperties: false
+              injectionFlags:
+                type: array
+                items:
+                  type: string
+              qbrKit:
+                type: object
+                properties:
+                  valueDelivered:
+                    type: array
+                    items:
+                      type: string
+                  adoption:
+                    type: array
+                    items:
+                      type: string
+                  openItems:
+                    type: array
+                    items:
+                      type: string
+                  nextPhaseTopics:
+                    type: array
+                    items:
+                      type: string
+                  agenda:
+                    type: array
+                    items:
+                      type: string
+                  attendeeRoles:
+                    type: array
+                    items:
+                      type: string
+                  citations:
+                    type: array
+                    items:
+                      type: string
+                required:
+                  - valueDelivered
+                  - adoption
+                  - openItems
+                  - nextPhaseTopics
+                  - agenda
+                  - attendeeRoles
+                  - citations
+                additionalProperties: false
+            required:
+              - accountId
+              - lifecycleStage
+              - overall
+              - drivers
+              - visibleDimensions
+              - dimensions
+              - trend
+              - sharpDecline
+              - gaps
+              - proposals
+              - injectionFlags
+            additionalProperties: false
+            if:
+              properties:
+                overall:
+                  const: green
+            then:
+              properties:
+                visibleDimensions:
+                  minimum: 3
+                dimensions:
+                  properties:
+                    relationship:
+                      properties:
+                        color:
+                          enum:
+                            - green
+                            - not-visible
+                    engagement:
+                      properties:
+                        color:
+                          enum:
+                            - green
+                            - not-visible
+                    commercial:
+                      properties:
+                        color:
+                          enum:
+                            - green
+                            - not-visible
+                    support:
+                      properties:
+                        color:
+                          enum:
+                            - green
+                            - not-visible
+                    value:
+                      properties:
+                        color:
+                          enum:
+                            - green
+                            - not-visible
+        rollup:
+          type: object
+          properties:
+            green:
+              type: number
+            amber:
+              type: number
+            red:
+              type: number
+            insufficientEvidence:
+              type: number
+          required:
+            - green
+            - amber
+            - red
+            - insufficientEvidence
+          additionalProperties: false
+      required:
+        - resultId
+        - skillVersion
+        - mode
+        - asOf
+        - period
+        - comparePeriod
+        - scopeVerified
+        - accounts
+      additionalProperties: false
+      if:
+        properties:
+          mode:
+            not:
+              const: expansion-gate
+      then:
+        properties:
+          accounts:
+            items:
+              not:
+                anyOf:
+                  - required:
+                      - expansionReadiness
+                  - required:
+                      - blockedBy
 ---
 
 # 客户健康度（S035）
@@ -51,7 +811,7 @@ metadata:
 
 ## 输入 / 输出契约
 
-完整 `inputSchema` / `outputSchema` 定义见实体文档对应章节（本文件 frontmatter `metadata.work` 只放摘要 + 指回引用，避免同一事实两处声明）：
+机器契约由本文件 frontmatter 的 `metadata.work` 提供。业务规则与跨字段校验见实体文档：
 - 输入契约：`requirements/work-stack-v2/skills/S035-customer-health.md` 「输入契约」一节
 - 输出契约：`requirements/work-stack-v2/skills/S035-customer-health.md` 「输出契约」一节
 

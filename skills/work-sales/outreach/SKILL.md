@@ -1,6 +1,6 @@
 ---
 name: outreach
-version: 1.0.0
+version: 1.0.1
 capability_id: WX-WORK-S026
 metadata:
   work:
@@ -30,11 +30,489 @@ metadata:
     jurisdictions: ["CN", "US"]
     evalSuiteId: S026
     inputSchema:
-      $ref: "requirements/work-stack-v2/skills/S026-outreach.md#输入契约"
-      summary: "见实体文档输入契约。"
+      type: object
+      properties:
+        mode:
+          enum:
+            - sequence
+            - single
+            - re-engage
+        intent:
+          enum:
+            - cold
+            - warm-followup
+            - re-engage
+            - referral
+            - event-followup
+        recipient:
+          type: object
+          properties:
+            contactRef:
+              type: string
+              not:
+                anyOf:
+                  - pattern: ^\s*[^\s@]+@[^\s@]+\.[^\s@]+\s*$
+                  - pattern: ^\s*\+?(?:[0-9][(). -]*){7,15}\s*$
+            prospectId:
+              type: string
+            roleHint:
+              type: object
+              properties:
+                function:
+                  type: string
+                seniority:
+                  type: string
+              required:
+                - function
+                - seniority
+              additionalProperties: false
+          required:
+            - contactRef
+          additionalProperties: false
+        jurisdiction:
+          enum:
+            - CN
+            - US
+        locale:
+          enum:
+            - zh-CN
+            - en-US
+        allowedChannels:
+          type: array
+          items:
+            enum:
+              - email
+              - sms
+              - linkedin-message
+              - wechat-work
+          minItems: 1
+          maxItems: 4
+        sequenceLength:
+          type: integer
+          minimum: 1
+          maximum: 4
+        signals:
+          type: array
+          items:
+            type: object
+            properties:
+              text:
+                type: string
+              observedAt:
+                type: string
+              stale:
+                type: boolean
+              ref:
+                type: object
+                properties:
+                  sourceId:
+                    type: string
+                  versionId:
+                    type: string
+                  citationAnchor:
+                    type: string
+                  accessibleAt:
+                    type: string
+                required:
+                  - sourceId
+                  - versionId
+                  - citationAnchor
+                  - accessibleAt
+                additionalProperties: false
+            required:
+              - text
+              - observedAt
+              - stale
+              - ref
+            additionalProperties: false
+          maxItems: 10
+        threadRefs:
+          type: array
+          items:
+            type: string
+          maxItems: 5
+        referrerRef:
+          type: string
+        suppressionStatus:
+          enum:
+            - checked
+            - unchecked
+        consent:
+          type: object
+          properties:
+            email:
+              enum:
+                - opt-in
+                - none
+                - unknown
+            sms:
+              enum:
+                - express-written
+                - opt-in
+                - none
+                - unknown
+            recordRef:
+              type: string
+          additionalProperties: false
+        orgContext:
+          type: object
+          properties:
+            valueProp:
+              type: string
+            proofPoints:
+              type: array
+              items:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  text:
+                    type: string
+                  approvedRef:
+                    type: string
+                required:
+                  - id
+                  - text
+                  - approvedRef
+                additionalProperties: false
+            competitorNames:
+              type: array
+              items:
+                type: string
+            postalAddress:
+              type: string
+            senderName:
+              type: string
+            mergeFields:
+              type: array
+              items:
+                type: string
+            frequencyCap:
+              type: object
+              properties:
+                per7d:
+                  type: number
+                per30d:
+                  type: number
+              required:
+                - per7d
+                - per30d
+              additionalProperties: false
+            voiceSampleRefs:
+              type: array
+              items:
+                type: string
+          required:
+            - valueProp
+            - senderName
+          additionalProperties: false
+        asOf:
+          type: string
+      required:
+        - mode
+        - intent
+        - recipient
+        - jurisdiction
+        - locale
+        - allowedChannels
+        - suppressionStatus
+        - orgContext
+      additionalProperties: false
+      allOf:
+        - if:
+            properties:
+              mode:
+                const: single
+          then:
+            properties:
+              sequenceLength:
+                const: 1
+        - if:
+            properties:
+              mode:
+                const: sequence
+          then:
+            properties:
+              recipient:
+                required:
+                  - prospectId
+        - if:
+            properties:
+              intent:
+                const: referral
+          then:
+            required:
+              - referrerRef
+          else:
+            not:
+              required:
+                - referrerRef
     outputSchema:
-      $ref: "requirements/work-stack-v2/skills/S026-outreach.md#输出契约"
-      summary: "见实体文档输出契约；本 SKILL.md 不复述其字段定义，避免同一事实两处声明。"
+      type: object
+      properties:
+        planId:
+          type: string
+          pattern: ^op_[0-9a-f]{16}$
+        contactRef:
+          type: string
+          not:
+            anyOf:
+              - pattern: ^\s*[^\s@]+@[^\s@]+\.[^\s@]+\s*$
+              - pattern: ^\s*\+?(?:[0-9][(). -]*){7,15}\s*$
+        prospectId:
+          type: string
+        intentRequested:
+          enum:
+            - cold
+            - warm-followup
+            - re-engage
+            - referral
+            - event-followup
+        intentAdjusted:
+          type: object
+          properties:
+            to:
+              enum:
+                - cold
+                - warm-followup
+                - re-engage
+                - referral
+                - event-followup
+            reason:
+              enum:
+                - prior-thread-found
+                - no-prior-thread
+          required:
+            - to
+            - reason
+          additionalProperties: false
+        lastExchange:
+          type: object
+          properties:
+            threadRef:
+              type: string
+            at:
+              type: string
+            topic:
+              type: string
+            direction:
+              enum:
+                - inbound
+                - outbound
+          required:
+            - threadRef
+            - at
+            - topic
+            - direction
+          additionalProperties: false
+        hook:
+          type: object
+          properties:
+            basis:
+              enum:
+                - signal
+                - role-only
+            text:
+              type: string
+            ref:
+              type: object
+              properties:
+                sourceId:
+                  type: string
+                versionId:
+                  type: string
+                citationAnchor:
+                  type: string
+                accessibleAt:
+                  type: string
+              required:
+                - sourceId
+                - versionId
+                - citationAnchor
+                - accessibleAt
+              additionalProperties: false
+          required:
+            - basis
+            - text
+          additionalProperties: false
+          if:
+            properties:
+              basis:
+                const: signal
+          then:
+            required:
+              - ref
+        steps:
+          type: array
+          items:
+            type: object
+            properties:
+              index:
+                type: number
+              channel:
+                enum:
+                  - email
+                  - sms
+                  - linkedin-message
+                  - wechat-work
+              offsetBusinessDays:
+                type: number
+              subject:
+                type: string
+              body:
+                type: string
+              cta:
+                type: string
+              complianceElements:
+                type: array
+                items:
+                  enum:
+                    - unsubscribe
+                    - postal-address
+                    - sender-identity
+                    - breakup-notice
+              verdict:
+                enum:
+                  - sendable
+                  - sendable-after-review
+                  - blocked
+              blockReasons:
+                type: array
+                items:
+                  enum:
+                    - SUPPRESSION_UNCHECKED
+                    - SUPPRESSED
+                    - RECIPIENT_DECLINED
+                    - NO_CONSENT
+                    - FREQUENCY_CAP
+                    - CHANNEL_NOT_ALLOWED
+              reviewReasons:
+                type: array
+                items:
+                  enum:
+                    - missing-postal-address
+                    - cn-email-consent-unconfirmed
+                    - unresolved-merge-field
+                    - frequency-unchecked
+                    - hook-role-only
+              ruleHits:
+                type: array
+                items:
+                  type: string
+            required:
+              - index
+              - channel
+              - offsetBusinessDays
+              - body
+              - cta
+              - complianceElements
+              - verdict
+              - blockReasons
+              - reviewReasons
+              - ruleHits
+            additionalProperties: false
+            allOf:
+              - if:
+                  properties:
+                    verdict:
+                      const: blocked
+                then:
+                  properties:
+                    blockReasons:
+                      minItems: 1
+                else:
+                  properties:
+                    blockReasons:
+                      maxItems: 0
+              - if:
+                  properties:
+                    verdict:
+                      const: sendable
+                then:
+                  properties:
+                    reviewReasons:
+                      maxItems: 0
+              - if:
+                  properties:
+                    channel:
+                      not:
+                        const: email
+                then:
+                  not:
+                    required:
+                      - subject
+          minItems: 1
+          maxItems: 4
+        frequencyStatus:
+          enum:
+            - checked
+            - unchecked
+        suppressionVerified:
+          enum:
+            - server-checked
+            - caller-declared
+            - unchecked
+        injectionFlags:
+          type: array
+          items:
+            type: object
+            properties:
+              ref:
+                type: string
+              note:
+                type: string
+            required:
+              - ref
+              - note
+            additionalProperties: false
+        suggestedActivityLog:
+          type: object
+          properties:
+            type:
+              const: outbound-draft
+            summary:
+              type: string
+          required:
+            - type
+            - summary
+          additionalProperties: false
+      required:
+        - planId
+        - contactRef
+        - intentRequested
+        - hook
+        - steps
+        - frequencyStatus
+        - suppressionVerified
+        - injectionFlags
+        - suggestedActivityLog
+      additionalProperties: false
+      allOf:
+        - if:
+            properties:
+              suppressionVerified:
+                not:
+                  const: server-checked
+          then:
+            properties:
+              steps:
+                items:
+                  properties:
+                    verdict:
+                      not:
+                        const: sendable
+        - if:
+            not:
+              required:
+                - lastExchange
+          then:
+            properties:
+              steps:
+                items:
+                  properties:
+                    subject:
+                      not:
+                        pattern: "^(?:[Rr][Ee]:|\u56DE\u590D[\uFF1A:])"
 ---
 
 # 外联文案起草（S026）
@@ -48,7 +526,7 @@ metadata:
 
 ## 输入 / 输出契约
 
-完整 `inputSchema` / `outputSchema` 定义见实体文档对应章节（本文件 frontmatter `metadata.work` 只放摘要 + 指回引用，避免同一事实两处声明）：
+机器契约由本文件 frontmatter 的 `metadata.work` 提供。业务规则与跨字段校验见实体文档：
 - 输入契约：`requirements/work-stack-v2/skills/S026-outreach.md` 「输入契约」一节
 - 输出契约：`requirements/work-stack-v2/skills/S026-outreach.md` 「输出契约」一节
 
