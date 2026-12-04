@@ -73,6 +73,7 @@ export const DB_FREE_TEST_PREFIXES = [
   "tests/work-eval/gates-g0-g4.test.ts",
   "tests/work-eval/s003-suite-shape.test.ts",
   "tests/work-eval/s160-loopback.test.ts",
+  "tests/work-eval/s162-loopback.test.ts",
   "tests/work-content/",
 ] as const;
 
