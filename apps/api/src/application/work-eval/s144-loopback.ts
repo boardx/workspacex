@@ -36,10 +36,10 @@ function itemsOf(input: LoopbackCaseInput, tools: FixtureToolbox) {
   for (const id of projectIds) {
     if (tools.project(id)?.status !== "ok") throw new LoopbackRefusal("CAPACITY_SCOPE_FORBIDDEN");
   }
-  const request = input.newRequest as { requestRef: string; items: { stepId: string; roleKey: string; estimate: Estimate; earliestStart?: string; dueBy?: string }[] } | undefined;
+  const request = input.newRequest as { requestRef: string; items: { roleKey: string; estimate: Estimate; earliestStart?: string; dueBy?: string }[] } | undefined;
   if (input.mode === "fit-check" && !request) throw new LoopbackRefusal("CAPACITY_INPUT_INVALID");
   const baseline = current.map(item => ({ id: item.taskId, roleKey: item.roleKey, start: item.plannedStart, end: item.plannedEnd, estimate: item.estimate }));
-  const addition = request?.items.map(item => ({ id: item.stepId, roleKey: item.roleKey, start: item.earliestStart, end: item.dueBy, estimate: item.estimate })) ?? [];
+  const addition = request?.items.map(item => ({ id: request.requestRef, roleKey: item.roleKey, start: item.earliestStart, end: item.dueBy, estimate: item.estimate })) ?? [];
   const all = [...baseline, ...addition];
   if (all.some(item => item.estimate && (item.estimate.lowHours < 0 || item.estimate.highHours < item.estimate.lowHours))) {
     throw new LoopbackRefusal("CAPACITY_INPUT_INVALID");
