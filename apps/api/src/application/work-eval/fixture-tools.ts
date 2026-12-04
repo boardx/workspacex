@@ -1,3 +1,4 @@
+import type { PlanArtifact, PlanFixture } from "./s023-plan-types";
 import type { Snapshot as TieringSnapshot, TieringFixture } from "./s022-tiering-types";
 import type { CompanyIntelFixture, CompanyPage, CompanyRelationship } from "./s021-company-evidence";
 import type { Report } from "./s020-briefing-types";
@@ -101,6 +102,7 @@ export interface FixtureDocument {
   briefingReport?: Report;
   companyPage?: CompanyPage;
   companyRelationship?: CompanyRelationship;
+  accountPlanArtifact?: PlanArtifact;
   capture?: CaptureMetadata;
   responseDraft?: {
     inbound?: {
@@ -283,6 +285,7 @@ export interface MergedFixture {
   decisionBrief?: DecisionBriefFixture;
   companyIntel?: CompanyIntelFixture;
   accountTiering?: TieringFixture;
+  accountPlanning?: PlanFixture;
   knowledgeCapture?: { forcedProfile?: Profile; timezoneOffsetMinutes?: number };
   responseDraftContext?: ResponseDraftFixtureContext;
   capacityRoster?: CapacityRosterFixture;
@@ -359,6 +362,7 @@ export function mergeFixtures(fixtures: readonly unknown[]): MergedFixture {
     if (f.statisticalRun) merged.statisticalRun = f.statisticalRun;
     if (f.rcaContext) merged.rcaContext = {...merged.rcaContext,...f.rcaContext};
     if (f.riskContext) merged.riskContext = {...merged.riskContext,...f.riskContext};
+    if (f.accountPlanning) merged.accountPlanning = { ...merged.accountPlanning, ...f.accountPlanning };
     if (f.accountTiering) merged.accountTiering = { ...merged.accountTiering, ...f.accountTiering };
     if (f.companyIntel) merged.companyIntel = { ...merged.companyIntel, ...f.companyIntel };
     if (f.knowledgeCapture) merged.knowledgeCapture = { ...merged.knowledgeCapture, ...f.knowledgeCapture };
@@ -458,6 +462,44 @@ export class FixtureToolbox {
   decisionSandboxReady(): boolean {
     this.record("sandbox.inspect");
     return this.fixture.decisionBrief?.sandboxAvailable === true;
+  }
+
+  authorizeAccountPlan(accountId: string, declaredRun: string | undefined, withChildren: boolean) {
+    const c = this.fixture.accountPlanning;
+    if (!c?.tenantId || !c.actorId || declaredRun && declaredRun !== c.runId) return null;
+    const accounts = (c.accounts ?? []).filter(account => account.tenantId === c.tenantId);
+    const role = (account: (typeof accounts)[number]) => c.runId
+      ? c.workflowAccountIds?.includes(account.id) ? "workflow-grant" as const : undefined
+      : account.ownerId === c.actorId ? "owner" as const
+      : account.teamId && c.managerTeams?.includes(account.teamId) ? "team-manager" as const : undefined;
+    const root = accounts.find(account => account.id === accountId);
+    if (!root) return null;
+    const readerRole = role(root);
+    if (!readerRole) return null;
+    const children = withChildren ? accounts.filter(account => account.parentId === accountId && account.id !== accountId) : [];
+    return { tenantId: c.tenantId, actorId: c.actorId, runId: c.runId, readerRole,
+      ownerId: root.ownerId, rootUnit: root.rootUnit, catalog: root.catalog ?? [],
+      allowedAccounts: [accountId, ...children.filter(child => role(child)).map(child => child.id)],
+      droppedChildAccountIds: children.filter(child => !role(child)).map(child => child.id), draftFault: c.draftFault };
+  }
+
+  readAccountPlanCrm(tenantId: string, allowed: ReadonlySet<string>) {
+    this.record("crm.read");
+    const c = this.fixture.accountPlanning;
+    const state = c?.crmState ?? "not-configured";
+    return { state, accounts: state === "ok" ? (c?.accounts ?? []).filter(account => account.tenantId === tenantId && allowed.has(account.id)) : [] };
+  }
+
+  readAccountPlanArtifact(ref: string, scope: { tenantId: string; accountIds: ReadonlySet<string>; runId?: string }, version?: string) {
+    this.record("wx_knowledge_read", ref);
+    const rows = this.fixture.documents.filter(document => document.sourceId === ref && (!version || document.versionId === version));
+    if (!rows.length) return { state: "missing" } as const;
+    const available = this.visible();
+    const exact = rows.length === 1 ? rows[0] : undefined;
+    const record = exact?.accountPlanArtifact;
+    if (!exact || !available.includes(exact) || this.fixture.sourceAccess?.[ref] || !record || record.tenantId !== scope.tenantId
+      || !scope.accountIds.has(record.accountId) || scope.runId && record.runId !== scope.runId) return { state: "forbidden" } as const;
+    return { state: "ok", artifact: record } as const;
   }
 
   tieringContext() {

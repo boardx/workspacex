@@ -1,0 +1,57 @@
+{
+  "documents": [
+    {
+      "sourceId": "meeting",
+      "versionId": "v1",
+      "title": "合成账户计划输入",
+      "body": "合成授权记录",
+      "accountPlanArtifact": {
+        "accountId": "acc-main",
+        "tenantId": "tenant-sales",
+        "payload": {
+          "kind": "meeting",
+          "need": {
+            "buyingUnit": "Finance",
+            "product": "B",
+            "evidenceRefs": [
+              "seller-demand"
+            ]
+          },
+          "evidence": [
+            {
+              "evidenceRef": "seller-demand",
+              "kind": "transcript",
+              "quote": "可以再卖 B 产品。",
+              "occurredAt": "2026-08-29",
+              "speakerRole": "seller",
+              "direction": "outbound",
+              "buyingUnit": "Finance"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "accountPlanning": {
+    "tenantId": "tenant-sales",
+    "actorId": "u-owner",
+    "crmState": "ok",
+    "accounts": [
+      {
+        "id": "acc-main",
+        "tenantId": "tenant-sales",
+        "ownerId": "u-owner",
+        "teamId": "t-sales",
+        "rootUnit": "总部",
+        "catalog": [
+          {
+            "product": "A",
+            "goalTerms": [
+              "报销"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

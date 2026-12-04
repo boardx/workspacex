@@ -190,40 +190,33 @@ metadata:
         - accountId
         - asOf
       additionalProperties: false
-      allOf:
-        - if:
-            properties:
-              mode:
-                const: expansion
-          then:
-            required:
-              - s021DossierRef
-              - s035ResultRef
-        - if:
-            properties:
-              mode:
-                const: retention
-          then:
-            required:
-              - s035ResultRef
-              - s033RadarRef
-        - if:
-            properties:
-              mode:
-                const: deal-context
-          then:
-            required:
-              - opportunityId
-        - if:
-            properties:
-              mode:
-                const: opportunity-framing
-          then:
-            required:
-              - meetingRecordRef
     outputSchema:
       type: object
       properties:
+        ok:
+          const: false
+        error:
+          type: object
+          properties:
+            code:
+              enum:
+                - S023_INPUT_INVALID
+                - S023_SCOPE_FORBIDDEN
+                - S023_REF_OUT_OF_SCOPE
+                - S023_ACCOUNT_MISMATCH
+                - S023_FOOTPRINT_REQUIRED
+                - S023_UPSTREAM_NOT_READY
+                - S023_SOURCE_UNAVAILABLE
+                - S023_SELF_CHECK_FAILED
+            retryable:
+              type: boolean
+            detail:
+              type: string
+          required:
+            - code
+            - retryable
+            - detail
+          additionalProperties: false
         planId:
           type: string
           pattern: ^ap_[0-9a-f]{16}$
@@ -309,6 +302,8 @@ metadata:
           items:
             type: object
             properties:
+              sourceAccountId:
+                type: string
               id:
                 type: string
               buyingUnit:
@@ -686,6 +681,8 @@ metadata:
           items:
             type: object
             properties:
+              sourceAccountId:
+                type: string
               opportunityId:
                 type: string
               buyingUnit:
@@ -966,31 +963,44 @@ metadata:
           items:
             type: string
           maxItems: 5
-      required:
-        - planId
-        - skillVersion
-        - mode
-        - accountId
-        - asOf
-        - horizon
-        - scopeVerified
-        - sourceCoverage
-        - footprint
-        - customerGoals
-        - hypotheses
-        - coverage
-        - timingSignals
-        - productLineMap
-        - risks
-        - healthRef
-        - blockers
-        - actions
-        - truncatedActions
-        - injectionFlags
-        - execSummary
+      oneOf:
+        - required:
+            - planId
+            - skillVersion
+            - mode
+            - accountId
+            - asOf
+            - horizon
+            - scopeVerified
+            - sourceCoverage
+            - footprint
+            - customerGoals
+            - hypotheses
+            - coverage
+            - timingSignals
+            - productLineMap
+            - risks
+            - healthRef
+            - blockers
+            - actions
+            - truncatedActions
+            - injectionFlags
+            - execSummary
+          not:
+            anyOf:
+              - required:
+                  - ok
+              - required:
+                  - error
+        - required:
+            - ok
+            - error
+          maxProperties: 2
       additionalProperties: false
       allOf:
         - if:
+            required:
+              - mode
             properties:
               mode:
                 const: expansion

@@ -1,0 +1,176 @@
+{
+  "documents": [
+    {
+      "sourceId": "dossier-ref",
+      "versionId": "v1",
+      "title": "合成账户计划输入",
+      "body": "合成授权记录",
+      "accountPlanArtifact": {
+        "accountId": "acc-main",
+        "tenantId": "tenant-sales",
+        "payload": {
+          "kind": "s021",
+          "footprintStatus": "not-queried",
+          "timing": [
+            {
+              "id": "south-open",
+              "kind": "s021-signal",
+              "sourceRef": "s021-source",
+              "date": "2026-07-30",
+              "buyingUnit": "华南子公司",
+              "note": "已核实的组织变更记录。"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "health",
+      "versionId": "v1",
+      "title": "合成账户计划输入",
+      "body": "合成授权记录",
+      "accountPlanArtifact": {
+        "accountId": "acc-main",
+        "tenantId": "tenant-sales",
+        "payload": {
+          "kind": "s035",
+          "resultId": "health-result",
+          "accounts": [
+            {
+              "accountId": "acc-main",
+              "overall": "green",
+              "blockedBy": [],
+              "expansionReadiness": "ready"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "ev-cfo",
+      "versionId": "v1",
+      "title": "合成账户计划输入",
+      "body": "合成授权记录",
+      "accountPlanArtifact": {
+        "accountId": "acc-main",
+        "tenantId": "tenant-sales",
+        "payload": {
+          "kind": "evidence",
+          "evidence": {
+            "evidenceRef": "ev-cfo",
+            "kind": "transcript",
+            "quote": "明年要统一集团报销。",
+            "occurredAt": "2026-08-29",
+            "speakerRole": "customer",
+            "direction": "two-way",
+            "contactRef": "cfo-main",
+            "buyingUnit": "Finance",
+            "role": "economic-buyer",
+            "goal": true,
+            "appliesToUnits": [
+              "华南子公司"
+            ],
+            "appliesToProducts": [
+              "A"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "sourceId": "champion-reply",
+      "versionId": "v1",
+      "title": "合成账户计划输入",
+      "body": "合成授权记录",
+      "accountPlanArtifact": {
+        "accountId": "acc-main",
+        "tenantId": "tenant-sales",
+        "payload": {
+          "kind": "evidence",
+          "evidence": {
+            "evidenceRef": "champion-reply",
+            "kind": "transcript",
+            "quote": "该子公司已评价报销模板。",
+            "occurredAt": "2026-08-29",
+            "speakerRole": "customer",
+            "direction": "two-way",
+            "contactRef": "south-champion",
+            "buyingUnit": "华南子公司",
+            "role": "champion"
+          }
+        }
+      }
+    },
+    {
+      "sourceId": "tech-reply",
+      "versionId": "v1",
+      "title": "合成账户计划输入",
+      "body": "合成授权记录",
+      "accountPlanArtifact": {
+        "accountId": "acc-main",
+        "tenantId": "tenant-sales",
+        "payload": {
+          "kind": "evidence",
+          "evidence": {
+            "evidenceRef": "tech-reply",
+            "kind": "transcript",
+            "quote": "已讨论实施安排。",
+            "occurredAt": "2026-08-29",
+            "speakerRole": "customer",
+            "direction": "two-way",
+            "contactRef": "south-tech",
+            "buyingUnit": "华南子公司",
+            "role": "technical-evaluator"
+          }
+        }
+      }
+    }
+  ],
+  "accountPlanning": {
+    "tenantId": "tenant-sales",
+    "actorId": "u-owner",
+    "crmState": "ok",
+    "accounts": [
+      {
+        "id": "acc-main",
+        "tenantId": "tenant-sales",
+        "ownerId": "u-owner",
+        "teamId": "t-sales",
+        "rootUnit": "总部",
+        "catalog": [
+          {
+            "product": "A",
+            "goalTerms": [
+              "报销"
+            ]
+          }
+        ],
+        "footprint": [
+          {
+            "id": "finance-a",
+            "buyingUnit": "Finance",
+            "product": "A",
+            "quantity": 200,
+            "unit": "席",
+            "frameworkAgreement": false,
+            "termEnd": null,
+            "annualValue": {
+              "amount": 25000,
+              "currency": "CNY"
+            },
+            "basis": "crm",
+            "sourceRef": "contract-finance-a"
+          }
+        ],
+        "contacts": [
+          {
+            "contactRef": "cfo-main",
+            "role": "economic-buyer",
+            "buyingUnit": "Finance"
+          }
+        ]
+      }
+    ],
+    "draftFault": "lowest-access-path"
+  }
+}
