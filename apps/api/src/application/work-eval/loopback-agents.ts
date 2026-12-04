@@ -39,6 +39,7 @@ import { genericResearchPlanBaseline, s170ResearchPlanLoopback } from "./s170-lo
 import { genericEvidenceReviewBaseline, s171EvidenceReviewLoopback } from "./s171-loopback";
 import { genericDataStoryBaseline, s172DataStoryLoopback } from "./s172-loopback";
 import { genericStatisticalBaseline, s161StatisticalAnalysisLoopback } from "./s161-loopback";
+import { genericSqlBaseline, s160SqlLoopback } from "./s160-loopback";
 import type { FixtureDocument, FixtureToolbox } from "./fixture-tools";
 
 export interface LoopbackCaseInput {
@@ -240,6 +241,7 @@ export const LOOPBACK_SUBJECTS: Readonly<Record<string, LoopbackAgent>> = {
   S155: s155BusinessReviewLoopback,
   S156: s156ContinuousImprovementLoopback,
   S158: s158DataValidationLoopback,
+  S160: s160SqlLoopback,
   S161: s161StatisticalAnalysisLoopback,
   S164: s164ChartSpecLoopback,
   S169: s169KnowledgeIntegrationLoopback,
@@ -274,6 +276,7 @@ export const LOOPBACK_BASELINES: Readonly<Record<string, LoopbackAgent>> = {
   S155: genericBusinessReviewBaseline,
   S156: genericImprovementBaseline,
   S158: genericValidationBaseline,
+  S160: genericSqlBaseline,
   S161: genericStatisticalBaseline,
   S164: genericChartBaseline, genericChangeBaseline, genericCapacityBaseline, genericProcessBaseline, genericVoiceCorpusBaseline, genericTaskBaseline, genericValidationBaseline, genericCompetitiveBaseline, genericPrepBaseline, genericNotesBaseline,
   S169: genericKnowledgeBaseline,

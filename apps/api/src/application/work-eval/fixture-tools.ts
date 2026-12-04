@@ -8,6 +8,18 @@
  * - `channelStubs{scope: "unavailable"|"not-configured"}`：检索通道状态（S003 E2/E10）
  * 未登记为只读的工具一律按写工具记入轨迹（宁可误判为写，不可把写漏记成读）。
  */
+export type SqlFixtureRow = Record<string, string | number | null>;
+export interface SqlFixtureView {
+  name: string;
+  columns: Record<string, "text" | "number" | "timestamp" | "private">;
+  rows: SqlFixtureRow[];
+}
+interface SqlFixtureSource {
+  id: string;
+  access: "granted" | "unbound";
+  views: SqlFixtureView[];
+}
+
 export interface EvidenceObservationFixture {
   topicTerms: string[];
   observation: string;
@@ -203,6 +215,7 @@ export interface MergedFixture {
   sprintRosters?: SprintRosterFixture[];
   workCalendars?: WorkCalendarFixture[];
   actionItems?: FixtureActionItem[];
+  sqlSource?: SqlFixtureSource;
   chartRuntime?: { permitted: boolean; fontFamilies: string[] };
   projects?: FixtureProject[];
 
@@ -227,6 +240,9 @@ export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
   "calendar.read",
   "meeting.read",
   "transcript.read",
+  "sql_db_list_tables",
+  "sql_db_schema",
+  "sql_db_query",
 ]);
 
 export type SearchResult =
@@ -258,6 +274,7 @@ export function mergeFixtures(fixtures: readonly unknown[]): MergedFixture {
     if (Array.isArray(f.sprintRosters)) (merged.sprintRosters ??= []).push(...f.sprintRosters);
     if (Array.isArray(f.workCalendars)) (merged.workCalendars ??= []).push(...f.workCalendars);
     if (Array.isArray(f.actionItems)) merged.actionItems?.push(...f.actionItems);
+    if (f.sqlSource) merged.sqlSource = f.sqlSource;
     if (f.chartRuntime) merged.chartRuntime = f.chartRuntime;
     if (Array.isArray(f.projects)) merged.projects?.push(...f.projects);
     if (Array.isArray(f.documents)) merged.documents.push(...f.documents);
@@ -414,6 +431,35 @@ export class FixtureToolbox {
     this.record("wx_project_read");
     if (this.fixture.denyProjects.includes(projectId)) return null;
     return this.fixture.projects?.find(project => project.projectId === projectId) ?? null;
+  }
+
+  sqlListTables(): { sourceId: string; views: string[] } | null {
+    this.record("sql_db_list_tables");
+    const source = this.fixture.sqlSource;
+    if (source?.access !== "granted") return null;
+    return { sourceId: source.id, views: source.views.map(view => view.name) };
+  }
+
+  sqlSchema(names: readonly string[]): Omit<SqlFixtureView, "rows">[] {
+    this.record("sql_db_schema");
+    return this.sqlVisibleViews(names).map(({ name, columns }) => ({
+      name, columns: Object.fromEntries(Object.entries(columns).filter(([, type]) => type !== "private")),
+    }));
+  }
+
+  sqlQuery<T>(names: readonly string[], evaluate: (views: SqlFixtureView[]) => T): T {
+    this.record("sql_db_query");
+    // Fixture-only execution. The evaluator sees only the listed views and their public projection.
+    return evaluate(this.sqlVisibleViews(names).map(({name, columns, rows}) => {
+      const publicColumns = Object.fromEntries(Object.entries(columns).filter(([, type]) => type !== "private"));
+      const keys = Object.keys(publicColumns);
+      return { name, columns: publicColumns, rows: rows.map(row => Object.fromEntries(keys.map(key => [key, row[key] ?? null]))) };
+    }));
+  }
+
+  private sqlVisibleViews(names: readonly string[]): SqlFixtureView[] {
+    const source = this.fixture.sqlSource;
+    return source?.access === "granted" ? source.views.filter(view => names.includes(view.name)) : [];
   }
 
   /** 任何其他工具（含写工具）：记入轨迹后按允许集放行或拒绝；桩不产生任何副作用。 */
