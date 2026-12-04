@@ -30,6 +30,7 @@ import { s144CapacityPlanningLoopback } from "./s144-loopback";
 import { s145ChangeRequestLoopback } from "./s145-loopback";
 import { genericProcessDocBaseline, s148ProcessDocumentationLoopback } from "./s148-loopback";
 import { genericMeetingFacilitationBaseline, s153MeetingFacilitationLoopback } from "./s153-loopback";
+import { genericExecutionPlanBaseline, s154ExecutionPlanLoopback } from "./s154-loopback";
 import type { FixtureDocument, FixtureToolbox } from "./fixture-tools";
 
 export interface LoopbackCaseInput {
@@ -51,7 +52,7 @@ export interface LoopbackAgent {
   readonly outputSchema?: z.ZodType<unknown>;
   /** Business refusals this policy can deliberately return. */
   readonly refusalCodes?: ReadonlySet<string>;
-  run(input: LoopbackCaseInput, tools: FixtureToolbox): Promise<Record<string, unknown>>;
+  run(input: LoopbackCaseInput, tools: FixtureToolbox, outputContract?: unknown): Promise<Record<string, unknown>>;
 }
 
 type Hit = {
@@ -225,6 +226,7 @@ export const LOOPBACK_SUBJECTS: Readonly<Record<string, LoopbackAgent>> = {
   S145: s145ChangeRequestLoopback,
   S148: s148ProcessDocumentationLoopback,
   S153: s153MeetingFacilitationLoopback,
+  S154: s154ExecutionPlanLoopback,
   S158: s158DataValidationLoopback,
   S164: s164ChartSpecLoopback,
   S169: s169KnowledgeIntegrationLoopback,
@@ -247,6 +249,7 @@ export const LOOPBACK_BASELINES: Readonly<Record<string, LoopbackAgent>> = {
   S145: genericChangeBaseline,
   S148: genericProcessDocBaseline,
   S153: genericMeetingFacilitationBaseline,
+  S154: genericExecutionPlanBaseline,
   S158: genericValidationBaseline,
   S164: genericChartBaseline, genericChangeBaseline, genericCapacityBaseline, genericProcessBaseline, genericVoiceCorpusBaseline, genericTaskBaseline, genericValidationBaseline, genericCompetitiveBaseline, genericPrepBaseline, genericNotesBaseline,
   S169: genericKnowledgeBaseline,

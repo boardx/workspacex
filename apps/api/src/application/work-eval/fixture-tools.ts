@@ -19,7 +19,8 @@ export interface FixtureDocument {
   eventArtifactId?: string;
   verifiedRecordKind?: "change-approval-policy" | "confirmed-change-baseline"
     | "confirmed-status-baseline" | "status-board-snapshot" | "status-run-risk" | "status-run-capacity"
-    | "process-run-map" | "process-role-directory" | "process-metric-definition" | "process-existing-document";
+    | "process-run-map" | "process-role-directory" | "process-metric-definition" | "process-existing-document"
+    | "plan-confirmed-objective" | "plan-owner-brief";
   competitiveEvidence?: {
     competitorId: string;
     geography: string;

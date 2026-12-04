@@ -111,7 +111,7 @@ async function runCase(c: WorkEvalCase, input: EvalRunInput, agent: LoopbackAgen
         });
         let output: Record<string, unknown>;
         try {
-          output = await agent.run(c.input as LoopbackCaseInput, toolbox);
+          output = await agent.run(c.input as LoopbackCaseInput, toolbox, input.manifestOutput?.schema);
         } catch (error) {
           if (!(error instanceof LoopbackRefusal) || !agent.refusalCodes?.has(error.code)) throw error;
           if (!assertedCodes.includes(error.code)) {
