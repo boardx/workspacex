@@ -266,6 +266,18 @@ it.each(["virtual","synthetic-file-asr","gap"] as const)("confirms human-authore
     expect((await f.stages.guide(f.owner,6,id)).proposal?.value).toBe(gap);
     await f.stages.guide(f.actor,6,id,{operationId:randomUUID(),expectedRevision:proposed.revision,action:"confirm",fieldId:"evidenceGap"});
     expect((await approve(f,6,id,"improvement","补做放学时段的实地测试")).phase).toBe("ready");
+    if (basis === "gap") {
+      const ready = await f.stages.guide(f.actor, 6, id);
+      const choosing = await f.stages.guide(f.actor, 6, id, { action: "requestEnd", expectedRevision: ready.revision,
+        expectedArtifactRevision: ready.artifactRevision, operationId: randomUUID() });
+      const resumed = await f.stages.guide(f.actor, 6, id, { action: "resumeRound", expectedRevision: choosing.revision,
+        expectedArtifactRevision: choosing.artifactRevision, operationId: randomUUID() });
+      expect(resumed.currentField?.id).toBe("understandingChangeStatus");
+      expect((await f.stages.guide(f.actor, 6, id)).currentField).toEqual(resumed.currentField);
+      expect((await approve(f, 6, id, "understandingChangeStatus", "insufficient")).currentField?.id).toBe("returnStep");
+      await approve(f, 6, id, "returnStep", "undecided");
+      expect((await approve(f, 6, id, "returnReason", "等待现场测试")).phase).toBe("ready");
+    }
     row = (await f.stages.get(f.actor,6)).stage!;
     const saved = JSON.parse(row.content.draft.fields[key]!);
     expect(saved).toMatchObject({evidenceGap:gap,said:"",did:"",understandingChange:"insufficient"});
