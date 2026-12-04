@@ -80,8 +80,45 @@ export interface CapacityRosterFixture {
   teams: { teamId: string; projectId?: string; managerId: string; people: { personRef: string; roleKey: string }[] }[];
 }
 
+export type MeetingCueKind = "timebox-reached" | "off-topic-parked" | "decision-needs-approver" | "close-out-prompt";
+export type MeetingCueScope = "timebox" | "parking-lot" | "close-out";
+
+export interface FacilitationMeetingFixture {
+  meetingId: string;
+  projectId?: string;
+  organizer: string;
+  startsAt: string;
+  durationMinutes: number;
+  grants?: { grantedBy: string; grantedAt: string; scope: MeetingCueScope[]; revokedAt?: string }[];
+  agendaSentAt?: string;
+  preReadSentAt?: Record<string, string>;
+  calendarConflicts?: { principalRef: string; conflict: boolean; consentGranted: boolean }[];
+  live?: {
+    elapsedMinutes: number;
+    currentItemId: string;
+    currentItemStartedAt: number;
+    speakerActive: boolean;
+    presentPrincipals?: string[];
+    cueHistory: { kind: MeetingCueKind; itemId?: string; at: number; anchor?: string }[];
+  }[];
+}
+
+export interface FacilitationTranscriptFixture {
+  ref: string;
+  meetingId: string;
+  consentGranted: boolean;
+  anchor: string;
+  elapsedMinutes: number;
+  text: string;
+  /** Explicit host classification from the meeting service, independent of the text. */
+  offTopic?: boolean;
+  topicSummary?: string;
+}
+
 export interface MergedFixture {
   capacityRoster?: CapacityRosterFixture;
+  facilitationMeetings?: FacilitationMeetingFixture[];
+  facilitationTranscripts?: FacilitationTranscriptFixture[];
   interviewMetadata?: CustomerEvidenceFixture[];
   sourceAccess?: Record<string, "denied" | "unavailable">;
   asOf?: string;
@@ -110,6 +147,8 @@ export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
   "sandbox.inspect",
   "team.roster.read",
   "calendar.read",
+  "meeting.read",
+  "transcript.read",
 ]);
 
 export type SearchResult =
@@ -130,6 +169,8 @@ export function mergeFixtures(fixtures: readonly unknown[]): MergedFixture {
     const f = raw as Partial<MergedFixture>;
     if (f.asOf) merged.asOf = f.asOf;
     if (f.capacityRoster) merged.capacityRoster = f.capacityRoster;
+    if (Array.isArray(f.facilitationMeetings)) (merged.facilitationMeetings ??= []).push(...f.facilitationMeetings);
+    if (Array.isArray(f.facilitationTranscripts)) (merged.facilitationTranscripts ??= []).push(...f.facilitationTranscripts);
     if (Array.isArray(f.interviewMetadata)) (merged.interviewMetadata ??= []).push(...f.interviewMetadata);
     if (f.sourceAccess) Object.assign(merged.sourceAccess ??= {}, f.sourceAccess);
     if (Array.isArray(f.sprintRosters)) (merged.sprintRosters ??= []).push(...f.sprintRosters);
@@ -242,6 +283,20 @@ export class FixtureToolbox {
     this.record("calendar.read");
     return this.fixture.workCalendars?.find(calendar => calendar.ref === ref
       && (!calendar.projectId || !this.fixture.denyProjects.includes(calendar.projectId))) ?? null;
+  }
+
+  facilitationMeeting(meetingId: string): FacilitationMeetingFixture | null {
+    this.record("meeting.read", meetingId);
+    const matches = this.fixture.facilitationMeetings?.filter(meeting => meeting.meetingId === meetingId
+      && (!meeting.projectId || !this.fixture.denyProjects.includes(meeting.projectId)));
+    return matches?.length === 1 ? matches[0]! : null;
+  }
+
+  facilitationTranscript(meetingId: string, ref: string, elapsedMinutes: number): FacilitationTranscriptFixture | null {
+    this.record("transcript.read", ref);
+    const matches = this.fixture.facilitationTranscripts?.filter(window => window.ref === ref && window.meetingId === meetingId
+      && window.consentGranted && window.elapsedMinutes <= elapsedMinutes && window.elapsedMinutes >= elapsedMinutes - 10);
+    return matches?.length === 1 ? matches[0]! : null;
   }
 
   chartRuntime(): MergedFixture["chartRuntime"] {
