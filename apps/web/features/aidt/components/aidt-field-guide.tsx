@@ -10,6 +10,7 @@ import { AidtMaterialPreflight, AidtMaterialTurnContext, AidtNativeTurnContext, 
 import { AIDT_GUIDE_FIELDS, aidtObservationGuideField, aidtGuideDisplayValue, type AidtGuideCommand, type AidtGuideState } from "@repo/contracts/aidt-workshop/guide";
 import { useOptionalCopilotKitV2AgentSelection } from "@/lib/copilotkit-v2-agent-selection";
 import { ReadonlyChatMessages } from "@/components/chat/shared-chat-messages";
+import { useOptionalSession } from "@/components/session/session-provider";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api-client";
 import { requestAidtGuide, type AidtGuideScope } from "../lib/live-aidt-guide";
@@ -60,6 +61,7 @@ function GuideArchive({ exchanges }: { exchanges: NonNullable<AidtGuideState["ex
 function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, artifactRevision, artifactConfirmed,
   entityTitle, expectedOutput, interviewMaterials, onGenerate, onArtifactChanged, onProgressChanged,
   verificationConfirmed, onConfirmVerification, workshopHref, testMaterialsConfirmed, onConfirmTestMaterials }: Props) {
+  const actor = useOptionalSession()?.session;
   const scope = React.useMemo(() => ({ projectId, stageId, entityId, sessionToken }), [projectId, stageId, entityId, sessionToken]);
   const preflight = React.useContext(AidtMaterialPreflight);
   const conversationOnly = stageId === 2 && !!preflight;
@@ -359,6 +361,7 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
       {!!state.exchanges?.length && !reading && <GuideArchive exchanges={state.exchanges} />}
       {discoveryPrompt && !outlinePending && !artifactConfirmed && <p role="status">{discoveryPrompt}</p>}
       {showTurn && turnField && <AidtGuideTurn key={JSON.stringify([turnField.id, state.revision])} field={turnField}
+        draftKey={actor?.userId && actor.currentOrgId ? JSON.stringify(["aidt-answer", actor.currentOrgId, actor.userId, projectId, stageId, entityId, turnField.id, state.revision]) : undefined}
         proposal={state.proposal?.value} suggestedValue={state.suggestedValue} readOnly={readOnly} disabled={disabled}
         ask={!waitingForStepAgent && host?.available && !host.occupied && host.projectId === projectId ? async () => {
           if (operation.current || disabled) return;
@@ -376,6 +379,7 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
           try {
             await saveDirectField(action === "confirm" ? { ...base, action } : { ...base, action, value });
             if (action === "confirm") onArtifactChanged();
+            return true;
           } catch (cause) { setError(guideError(cause, "本轮回答未保存，请核对后重试。")); }
         }} />}
       {outlinePending && (!conversationOnly || !!state.proposal || !!round || materials.observation) && <section aria-label={"核对" + outlineName} className="space-y-2">
