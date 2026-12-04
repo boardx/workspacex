@@ -9,7 +9,7 @@
  *
  * 真实模型链路不在此处：只走 real-model-e2e lane（lane=real-model，不参与 G4/G5）。
  */
-import { genericChartBaseline, genericProcessBaseline, genericVoiceCorpusBaseline, genericTaskBaseline, genericValidationBaseline, genericCompetitiveBaseline, genericPrepBaseline, genericNotesBaseline, genericKnowledgeBaseline, genericResearchBaseline, genericStatusBaseline, genericSprintBaseline } from "./generic-task-baselines";
+import { genericChartBaseline, genericChangeBaseline, genericCapacityBaseline, genericProcessBaseline, genericVoiceCorpusBaseline, genericTaskBaseline, genericValidationBaseline, genericCompetitiveBaseline, genericPrepBaseline, genericNotesBaseline, genericKnowledgeBaseline, genericResearchBaseline, genericStatusBaseline, genericSprintBaseline } from "./generic-task-baselines";
 import { z } from "zod";
 import { s007StatusUpdateLoopback } from "./s007-loopback";
 import { s063QualitativeCorpusLoopback } from "./s063-loopback";
@@ -25,6 +25,8 @@ import { s158DataValidationLoopback } from "./s158-loopback";
 import { s017TaskExtractionLoopback } from "./s017-loopback";
 import { s009VoiceCorpusLoopback } from "./s009-loopback";
 import { s018MeasuredProcessLoopback } from "./s018-loopback";
+import { s144CapacityPlanningLoopback } from "./s144-loopback";
+import { s145ChangeRequestLoopback } from "./s145-loopback";
 import type { FixtureDocument, FixtureToolbox } from "./fixture-tools";
 
 export interface LoopbackCaseInput {
@@ -215,6 +217,8 @@ export const LOOPBACK_SUBJECTS: Readonly<Record<string, LoopbackAgent>> = {
   S018: s018MeasuredProcessLoopback,
   S063: s063QualitativeCorpusLoopback,
   S070: s070SprintPlanningLoopback,
+  S144: s144CapacityPlanningLoopback,
+  S145: s145ChangeRequestLoopback,
   S158: s158DataValidationLoopback,
   S164: s164ChartSpecLoopback,
   S169: s169KnowledgeIntegrationLoopback,
@@ -232,7 +236,9 @@ export const LOOPBACK_BASELINES: Readonly<Record<string, LoopbackAgent>> = {
   S018: genericProcessBaseline,
   S063: genericResearchBaseline,
   S070: genericSprintBaseline,
+  S144: genericCapacityBaseline,
+  S145: genericChangeBaseline,
   S158: genericValidationBaseline,
-  S164: genericChartBaseline, genericProcessBaseline, genericVoiceCorpusBaseline, genericTaskBaseline, genericValidationBaseline, genericCompetitiveBaseline, genericPrepBaseline, genericNotesBaseline,
+  S164: genericChartBaseline, genericChangeBaseline, genericCapacityBaseline, genericProcessBaseline, genericVoiceCorpusBaseline, genericTaskBaseline, genericValidationBaseline, genericCompetitiveBaseline, genericPrepBaseline, genericNotesBaseline,
   S169: genericKnowledgeBaseline,
 };

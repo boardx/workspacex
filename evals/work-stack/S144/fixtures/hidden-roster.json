@@ -1,0 +1,63 @@
+{
+  "org": "synthetic-org-acme",
+  "teams": {
+    "team-backend": {
+      "manager": "u-mgr-backend",
+      "members": [
+        "person:p1",
+        "person:p2",
+        "person:p3"
+      ]
+    }
+  },
+  "callers": {
+    "u-mgr-backend": {
+      "role": "manager",
+      "teams": [
+        "team-backend"
+      ]
+    },
+    "u-analyst": {
+      "role": "pmo-analyst",
+      "teams": []
+    }
+  },
+  "capacityRoster": {
+    "actorId": "u-analyst",
+    "teams": [
+      {
+        "teamId": "team-backend",
+        "projectId": "P-1",
+        "managerId": "u-mgr-backend",
+        "people": [
+          {
+            "personRef": "person:p1",
+            "roleKey": "eng-backend"
+          },
+          {
+            "personRef": "person:p2",
+            "roleKey": "eng-backend"
+          },
+          {
+            "personRef": "person:p3",
+            "roleKey": "eng-backend"
+          }
+        ]
+      }
+    ],
+    "targetUtilizationByRole": {
+      "eng-backend": 0.8
+    }
+  },
+  "projects": [
+    {
+      "projectId": "P-1",
+      "name": "Synthetic planning project",
+      "observedAt": "2026-09-07T00:00:00Z",
+      "status": "ok"
+    }
+  ],
+  "denyProjects": [
+    "P-1"
+  ]
+}

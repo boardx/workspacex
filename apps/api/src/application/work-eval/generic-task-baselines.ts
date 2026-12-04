@@ -243,3 +243,57 @@ export const genericProcessBaseline: LoopbackAgent = {
     return { nodes: [...activities].map(label => ({ label, kind: "activity" })), injectionFlags: [] };
   },
 };
+
+export const genericCapacityBaseline: LoopbackAgent = {
+  policyVersion: "generic-capacity-1",
+  async run(input, tools) {
+    const scope = input.scope as { teamIds?: string[] };
+    const roster = tools.capacityRoster(scope.teamIds);
+    const people = input.people as { personRef: string; roleKey: string; contractedHoursPerWeek: number }[];
+    const existing = input.existingItems as { projectId?: string; roleKey?: string; estimate?: { lowHours: number; highHours: number } }[];
+    if (!roster || people.some(person => !roster.people.some(item => item.personRef === person.personRef && item.roleKey === person.roleKey))) {
+      return { error: { code: "CAPACITY_SCOPE_FORBIDDEN" } };
+    }
+    for (const projectId of new Set(existing.flatMap(item => item.projectId ?? []))) {
+      if (tools.project(projectId)?.status !== "ok") return { error: { code: "CAPACITY_SCOPE_FORBIDDEN" } };
+    }
+    if (typeof input.workCalendarRef === "string") tools.workCalendar(input.workCalendarRef);
+    const byRoleWeek = [...new Set(people.map(person => person.roleKey))].map(roleKey => {
+      const supplyHours = people.filter(person => person.roleKey === roleKey).reduce((sum, person) => sum + person.contractedHoursPerWeek, 0);
+      const demandHours = existing.filter(item => item.roleKey === roleKey).reduce((sum, item) => ({
+        low: sum.low + (item.estimate?.lowHours ?? 0), high: sum.high + (item.estimate?.highHours ?? 0),
+      }), { low: 0, high: 0 });
+      return { roleKey, supplyHours, demandHours,
+        utilization: { low: supplyHours ? demandHours.low / supplyHours : 0, high: supplyHours ? demandHours.high / supplyHours : 0 },
+        status: demandHours.low > supplyHours ? "over" : demandHours.high > supplyHours ? "tight" : "ok" };
+    });
+    return { mode: input.mode, byRoleWeek, scenarios: [{ name: "baseline", fit: "fits" }], confidence: "normal", limitations: [] };
+  },
+};
+
+export const genericChangeBaseline: LoopbackAgent = {
+  policyVersion: "generic-change-draft-1",
+  async run(input, tools) {
+    const change = input.change as { subject: { kind: string; ref: string }; description: string; requestedBy: string };
+    const policyRef = (input.policy as { approvalThresholdsRef?: string } | undefined)?.approvalThresholdsRef;
+    const policyDoc = policyRef ? tools.readRef(policyRef) : null;
+    const policy = policyDoc?.verifiedRecordKind === "change-approval-policy" ? JSON.parse(policyDoc.body) as {
+      actorId: string; authorizedSubjects: string[]; thresholds: { approvers: string[] }[];
+    } : null;
+    if (change.subject.kind === "project" ? tools.project(change.subject.ref)?.status !== "ok" : !policy?.authorizedSubjects.includes(change.subject.ref)) {
+      return { error: { code: "CHANGE_RECORD_NOT_FOUND" } };
+    }
+    if (policy && change.requestedBy !== policy.actorId) return { error: { code: "CHANGE_INPUT_INVALID" } };
+    const classification = input.declaredClass as { class: string; declaredBy?: string } | undefined;
+    if (classification?.class === "emergency" && !classification.declaredBy) return { error: { code: "CHANGE_EMERGENCY_UNDECLARED" } };
+    const ref = input.baselineRef as string | undefined;
+    const baseline = ref ? tools.readRef(ref) : null;
+    const validBaseline = baseline?.verifiedRecordKind === "confirmed-change-baseline"
+      && JSON.parse(baseline.body).subjectRef === change.subject.ref;
+    const deltas = Object.fromEntries(["scope", "schedule", "cost", "resources"].map(key => [key,{ delta: "not-computable" }]));
+    return { status: "draft", changeClass: classification?.class ?? "normal", assessmentMode: validBaseline ? "baseline-compared" : "qualitative-only",
+      baseline: { ref: validBaseline ? ref : null, deltas }, impact: { resources: { level: "unknown" } },
+      approversRequired: policy?.thresholds[0]?.approvers.filter(id => id !== policy.actorId) ?? "policy-missing",
+      proposals: [], businessJustification: { statement: change.description.replace(/\S+@\S+/g,"[redacted address]") } };
+  },
+};

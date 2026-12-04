@@ -17,6 +17,7 @@ export interface FixtureDocument {
   owner?: string;
   sourceTimestamp?: string;
   eventArtifactId?: string;
+  verifiedRecordKind?: "change-approval-policy" | "confirmed-change-baseline";
   competitiveEvidence?: {
     competitorId: string;
     geography: string;
@@ -71,7 +72,14 @@ export interface CustomerEvidenceFixture {
   usageBasis: "research-consented" | "marketing-permitted" | "internal-only" | "unknown";
 }
 
+export interface CapacityRosterFixture {
+  actorId: string;
+  targetUtilizationByRole?: Record<string, number>;
+  teams: { teamId: string; projectId?: string; managerId: string; people: { personRef: string; roleKey: string }[] }[];
+}
+
 export interface MergedFixture {
+  capacityRoster?: CapacityRosterFixture;
   interviewMetadata?: CustomerEvidenceFixture[];
   sourceAccess?: Record<string, "denied" | "unavailable">;
   asOf?: string;
@@ -119,6 +127,7 @@ export function mergeFixtures(fixtures: readonly unknown[]): MergedFixture {
     if (!raw || typeof raw !== "object") continue;
     const f = raw as Partial<MergedFixture>;
     if (f.asOf) merged.asOf = f.asOf;
+    if (f.capacityRoster) merged.capacityRoster = f.capacityRoster;
     if (Array.isArray(f.interviewMetadata)) (merged.interviewMetadata ??= []).push(...f.interviewMetadata);
     if (f.sourceAccess) Object.assign(merged.sourceAccess ??= {}, f.sourceAccess);
     if (Array.isArray(f.sprintRosters)) (merged.sprintRosters ??= []).push(...f.sprintRosters);
@@ -208,6 +217,17 @@ export class FixtureToolbox {
   actionItem(taskId: string): FixtureActionItem | null {
     this.record("board.read");
     return this.fixture.actionItems?.find(item => item.taskId === taskId && !this.fixture.denyProjects.includes(item.projectId)) ?? null;
+  }
+
+  capacityRoster(teamIds?: readonly string[]) {
+    this.record("team.roster.read");
+    const roster = this.fixture.capacityRoster;
+    if (!roster) return null;
+    const teams = roster.teams.filter(team => (!team.projectId || !this.fixture.denyProjects.includes(team.projectId))
+      && (!teamIds?.length || teamIds.includes(team.teamId)));
+    if (!teams.length || teamIds?.some(id => !teams.some(team => team.teamId === id))) return null;
+    return { people: teams.flatMap(team => team.people), canInspectIndividual: teams.every(team => team.managerId === roster.actorId),
+      targetUtilizationByRole: roster.targetUtilizationByRole ?? {} };
   }
 
   sprintRoster(teamId: string): SprintRosterFixture | null {

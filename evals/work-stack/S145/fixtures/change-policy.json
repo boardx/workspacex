@@ -23,5 +23,14 @@
       "templateId": "TPL-CFG-ROTATE",
       "matchCriteria": "密钥轮换"
     }
+  ],
+  "documents": [
+    {
+      "sourceId": "fixtures/change-policy.json#thresholds",
+      "versionId": "v1",
+      "title": "Verified change review policy",
+      "verifiedRecordKind": "change-approval-policy",
+      "body": "{\"org\": \"synthetic-org-acme\", \"thresholds\": [{\"maxDeltaDays\": 14, \"maxCostCny\": 100000, \"approvers\": [\"u-head1\"]}, {\"maxDeltaDays\": null, \"maxCostCny\": null, \"approvers\": [\"u-pm1\", \"u-vp1\"]}], \"escalateOnIrreversible\": \"VP\", \"preApprovedTemplates\": [{\"templateId\": \"TPL-CFG-ROTATE\", \"matchCriteria\": \"密钥轮换\"}], \"actorId\": \"u-pm1\", \"authorizedDeclarers\": [\"u-pmo-lead\", \"u-pm1\"], \"authorizedSubjects\": [\"cfg/payments\"], \"retrospectiveDays\": 5}"
+    }
   ]
 }
