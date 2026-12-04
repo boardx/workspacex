@@ -33,6 +33,7 @@ it("E13 hands an eligible S024 prospect to S021 using its company identifier", a
   fixture.companyIntel!.entities!.find(row => row.id === "hy-bj")!.legalName = target.displayName;
   const s021Tools = new FixtureToolbox(fixture, ["web_search", "fetch_url", "wx_knowledge_search", "wx_knowledge_read"]);
   const dossier = await s021CustomerIntelligenceLoopback.run({
+    question: "核对候选公司的身份和公开证据。",
     subject: { name: target.displayName, domain: target.primaryDomain }, mode: "prospect", asOf: "2026-09-28",
   }, s021Tools);
   expect(dossier).toMatchObject({ resolvedEntity: { resolutionBasis: "domain" } });
