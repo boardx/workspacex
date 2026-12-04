@@ -10,7 +10,7 @@ import { generateReportFile, getReportFileJob, downloadReportFile, type ReportFi
 const MAX_STATUS_POLLS = 150;
 function rememberedJobKey(sourceKey: string, format: string) { return `report-file-job:${sourceKey}:${format}`; }
 const labels: Record<ReportFileFormat, string> = { pdf: 'PDF', docx: 'Word' };
-type State = { restored?: boolean; restoreId?: string; job?: ReportFileJobState; pending?: boolean; error?: MessageKey; notice?: MessageKey };
+type State = { restored?: boolean; restoreId?: string; requestId?: string; job?: ReportFileJobState; pending?: boolean; error?: MessageKey; notice?: MessageKey };
 async function restoreJob(id: string, format: ReportFileFormat, sourceKey: string, signal: AbortSignal): Promise<State> {
   try {
     const job = await getReportFileJob(id, signal, { observeOnly: true });
@@ -67,13 +67,18 @@ export function ReportFileActions({ source, disabled = false, existingPdfId }: {
     const activeControllers = controllers.current;
     lifecycle.generation++;
     activeControllers.forEach(controller => controller.abort()); activeControllers.clear(); setStates({});
-    // Only cache an opaque ID. Every restored status read rechecks server actor/source authority.
+    // A request marker survives a lost POST response. Once acknowledged, replace it with the job ID.
     const generation = lifecycle.generation;
     for (const format of Object.keys(labels) as ReportFileFormat[]) {
       let id: string | null = null;
       try { id = window.sessionStorage.getItem(rememberedJobKey(sourceKey, format)); } catch { /* Storage is optional. */ }
       if (format === 'pdf' && existingPdfId) id = existingPdfId;
       if (!id) continue;
+      if (id.startsWith('request:')) {
+        const requestId = id.slice('request:'.length);
+        setStates(prev => ({ ...prev, [format]: { requestId, notice: 'reportFiles.requestUnconfirmed' } }));
+        continue;
+      }
       const restoreId = id;
       const controller = new AbortController(); activeControllers.set(format, controller);
       setStates(prev => ({ ...prev, [format]: { restoreId, pending: true } }));
@@ -99,14 +104,21 @@ export function ReportFileActions({ source, disabled = false, existingPdfId }: {
     } };
     update({ ...states[format], pending: true, error: undefined });
     let job = states[format]?.job;
+    let requestId: string | undefined;
     try {
       const restoreId = states[format]?.restoreId;
       if (restoreId) { update(await restoreJob(restoreId, format, sourceKey, controller.signal)); return; }
       const existing = job;
       if (existing?.status === 'succeeded') { await downloadReportFile(existing, controller.signal); update({ job: existing }); return; }
-      job = existing && (existing.status === "queued" || existing.status === "running")
-        ? await getReportFileJob(existing.id, controller.signal)
-        : await generateReportFile(source, format, crypto.randomUUID(), controller.signal);
+      if (existing && (existing.status === 'queued' || existing.status === 'running')) {
+        job = await getReportFileJob(existing.id, controller.signal);
+      } else {
+        job = undefined;
+        requestId = states[format]?.requestId ?? crypto.randomUUID();
+        try { window.sessionStorage.setItem(rememberedJobKey(sourceKey, format), `request:${requestId}`); } catch { /* Storage is optional. */ }
+        job = await generateReportFile(source, format, requestId, controller.signal);
+        requestId = undefined;
+      }
       let polls = 0;
       while (current() && (job.status === 'queued' || job.status === 'running')) {
         if (job.execution?.status === "awaiting_tool_permission" || polls++ >= MAX_STATUS_POLLS) {
@@ -118,6 +130,17 @@ export function ReportFileActions({ source, disabled = false, existingPdfId }: {
       if (job.status === 'failed') update({ job, error: job.errorCode === 'REPORT_CHANGED' ? 'reportFiles.changed' : 'reportFiles.failed' });
       else { update({ job, pending: true }); await downloadReportFile(job, controller.signal); update({ job }); }
     } catch (error) {
+      if (!current()) return;
+      if (requestId) {
+        const rejected = error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 408;
+        if (!rejected) {
+          update({ requestId, notice: 'reportFiles.requestUnconfirmed' });
+          return;
+        }
+        try { window.sessionStorage.removeItem(rememberedJobKey(sourceKey, format)); } catch { /* Storage is optional. */ }
+        update({ error: error.reasonCode === 'REPORT_CHANGED' ? 'reportFiles.changed' : 'reportFiles.unavailable' });
+        return;
+      }
       // A failed read cannot turn the last known live job into a failed conversion.
       // Keep its identity so the next click reads the same job, never resubmits it.
       if (current() && job && (job.status === 'queued' || job.status === 'running')
@@ -135,7 +158,7 @@ export function ReportFileActions({ source, disabled = false, existingPdfId }: {
       const state = states[format];
       return <WorkflowActionButton key={format} className="w-full min-w-0 px-1" variant="outline" loading={state?.pending} disabled={disabled || state?.pending} onClick={() => void act(format)}>
 
-        {t(state?.restoreId ? 'reportFiles.progress' : state?.pending ? state.job?.status === 'succeeded' ? 'reportFiles.downloading' : 'reportFiles.generating' : state?.job?.status === 'succeeded' ? 'reportFiles.download' : state?.job && (state.job.status === 'queued' || state.job.status === 'running') ? 'reportFiles.progress' : state?.error ? 'reportFiles.regenerate' : 'reportFiles.generate', { format: labels[format] })}
+        {t(state?.restoreId ? 'reportFiles.progress' : state?.pending ? state.job?.status === 'succeeded' ? 'reportFiles.downloading' : 'reportFiles.generating' : state?.requestId ? 'reportFiles.confirmRequest' : state?.job?.status === 'succeeded' ? 'reportFiles.download' : state?.job && (state.job.status === 'queued' || state.job.status === 'running') ? 'reportFiles.progress' : state?.error ? 'reportFiles.regenerate' : 'reportFiles.generate', { format: labels[format] })}
       </WorkflowActionButton>;
     })}</div>
     {Object.entries(states).filter(([, state]) => state.job?.execution?.status === 'awaiting_tool_permission').map(([format, state]) => <p role="status" key={format} className="text-12 text-muted-foreground">{t("reportFiles.permission", { format: labels[format as ReportFileFormat] })}<a className="underline" href={`/chat/${encodeURIComponent(state.job!.execution!.threadId)}`} target="_blank" rel="noopener noreferrer">{t("reportFiles.continue")}</a></p>)}

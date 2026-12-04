@@ -270,7 +270,8 @@ it('queues durable file work and authorizes observation and download independent
     findByRequest: async (_actor, id) => record?.requestId === id ? record : null,
     findReusable: async () => null,
     insert: async item => { record = item; return true; },
-    bytes: async () => bytes,
+    bytes: vi.fn<BackgroundReportStore['bytes']>(async (_actor, _id, range) =>
+      range ? bytes.subarray(range.start, range.end + 1) : bytes),
   };
   const f = fixture(background);
   const queued = await f.service.start(f.actor, f.request);
@@ -286,7 +287,18 @@ it('queues durable file work and authorizes observation and download independent
   } } };
   expect((await f.service.download(f.actor, queued.id)).bytes).toEqual(bytes);
   await expect(f.service.download({ ...f.actor, userId: 'another-user' }, queued.id)).rejects.toMatchObject({ code: 'REPORT_NOT_FOUND' });
-  f.setSnapshot({ bindingKey: 'changed' });
+  const range = { start: 1, end: 4 };
+  const partial = await f.service.download(f.actor, queued.id, () => range);
+  expect(partial.bytes).toEqual(bytes.subarray(1, 5));
+  expect(partial.file.sha256).toBe(hash(bytes.toString()));
+  expect(background.bytes).toHaveBeenLastCalledWith(f.actor, queued.id, { ...range, sizeBytes: bytes.length });
+  vi.mocked(background.bytes).mockResolvedValueOnce(Buffer.from('x'));
+  await expect(f.service.download(f.actor, queued.id, () => range)).rejects.toMatchObject({ code: 'STORAGE_UNAVAILABLE' });
+  vi.mocked(background.bytes).mockImplementationOnce(async () => {
+    f.setSnapshot({ bindingKey: 'changed' });
+    return bytes.subarray(1, 5);
+  });
+  await expect(f.service.download(f.actor, queued.id, () => range)).rejects.toMatchObject({ code: 'REPORT_CHANGED' });
   await expect(f.service.status(f.actor, queued.id)).rejects.toMatchObject({ code: 'REPORT_CHANGED' });
   await expect(f.service.download(f.actor, queued.id)).rejects.toMatchObject({ code: 'REPORT_CHANGED' });
 });
@@ -306,4 +318,15 @@ it('observes unstarted historical requests without creating a chat during replay
   await f.service.tick(f.actor, 'legacy');
   expect(f.runtime.accept).not.toHaveBeenCalled();
   expect(background.insert).not.toHaveBeenCalled();
+});
+
+it('validates the full historical attachment even when only a range is requested', async () => {
+  const f = fixture();
+  const job = await f.service.start(f.actor, f.request);
+  const selectRange = () => ({ start: 0, end: 3 });
+  const partial = await f.service.download(f.actor, job.id, selectRange);
+  expect(Buffer.from(partial.bytes).toString()).toBe('%PDF');
+  const corrupt = Buffer.from('%PDF-real-runtime-resulX');
+  f.runtime.download.mockResolvedValue({ filename: 'report.pdf', mime: 'application/pdf', bytes: corrupt });
+  await expect(f.service.download(f.actor, job.id, selectRange)).rejects.toMatchObject({ code: 'STORAGE_UNAVAILABLE' });
 });
