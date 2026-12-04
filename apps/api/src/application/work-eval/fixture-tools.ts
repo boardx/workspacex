@@ -1,3 +1,4 @@
+import type { Report } from "./s020-briefing-types";
 import type { DecisionArtifact, DecisionBriefFixture } from "./s012-fixture";
 import { patientCaseBody, type CaptureMetadata, type Profile } from "./s016-capture-policy";
 
@@ -95,6 +96,7 @@ export interface FixtureDocument {
   rcaSubject?: { incidentId?: string; ticketIds?: string[]; processMapArtifactId?: string; projectId?: string };
   rcaPerson?: { role: string; userId: string; displayName: string };
   decisionArtifact?: DecisionArtifact;
+  briefingReport?: Report;
   capture?: CaptureMetadata;
   responseDraft?: {
     inbound?: {
@@ -445,6 +447,16 @@ export class FixtureToolbox {
   decisionSandboxReady(): boolean {
     this.record("sandbox.inspect");
     return this.fixture.decisionBrief?.sandboxAvailable === true;
+  }
+
+  readBriefingReport(sourceId: string) {
+    this.record("wx_knowledge_read", sourceId);
+    const sourceState = this.fixture.sourceAccess?.[sourceId];
+    if (sourceState === "unavailable" || this.fixture.sourceAccess?.briefingReports === "unavailable") return { state: "unavailable" } as const;
+    if (sourceState === "denied") return { state: "forbidden" } as const;
+    const rows = this.visible().filter(document => document.sourceId === sourceId && !!document.briefingReport && !document.draft);
+    const report = rows.length === 1 ? rows[0]?.briefingReport : undefined;
+    return report ? { state: "ok", report } as const : { state: "forbidden" } as const;
   }
 
   knowledgeCaptureContext() {

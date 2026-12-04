@@ -1,0 +1,49 @@
+{
+  "documents": [
+    {
+      "sourceId": "e17-s171-report",
+      "versionId": "v1",
+      "title": "合成上游报告",
+      "body": "合成摘要",
+      "briefingReport": {
+        "kind": "s171-report",
+        "items": [
+          {
+            "kind": "audited-claim",
+            "claimId": "A",
+            "text": "华东渠道毛利率 Q3 环比降 4.1pct",
+            "allowedAssertion": "state",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "A-cluster-0",
+              "A-cluster-1"
+            ]
+          },
+          {
+            "kind": "audited-claim",
+            "claimId": "B",
+            "text": "华东渠道返利预算接近预设上限",
+            "allowedAssertion": "likely",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "B-cluster-0",
+              "B-cluster-1"
+            ]
+          },
+          {
+            "kind": "audited-claim",
+            "claimId": "P",
+            "text": "全部门店毛利下降",
+            "allowedAssertion": "likely",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "P-cluster-0",
+              "P-cluster-1"
+            ],
+            "partialSupportedVersion": "部分门店毛利下降"
+          }
+        ]
+      }
+    }
+  ]
+}
