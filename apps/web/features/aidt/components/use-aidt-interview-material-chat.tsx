@@ -342,5 +342,5 @@ export function useAidtInterviewMaterialChat(options?: AidtInterviewMaterialChat
     {busy && <p role="status">正在保存{activity}材料…</p>}
     {error && <p role="alert">{error}</p>}
   </section> : null;
-  return { handleMessage, attachChatDocument, attachChatPhoto, transcript, composerTools, busy, prompt, observation, consentVersion: consent?.observedAt, restrictions };
+  return { handleMessage, attachChatDocument, attachChatPhoto, transcript, composerTools, busy, prompt, observation, hasTranscriptExcerpt: !!state?.transcript?.text.trim(), consentVersion: consent?.observedAt, restrictions };
 }
