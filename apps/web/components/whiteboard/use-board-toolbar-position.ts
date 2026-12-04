@@ -11,18 +11,25 @@ const HEADER = 72;
 const DOCK = 112;
 const GAP = 12;
 
+export function projectBoardToolbarGeometry(geometry: Geometry, viewport: BoardViewport): Rect {
+  return {
+    x: geometry.x * viewport.zoom + viewport.panX,
+    y: geometry.y * viewport.zoom + viewport.panY,
+    width: geometry.width * viewport.zoom,
+    height: geometry.height * viewport.zoom,
+  };
+}
+
 const overlapArea = (a: Rect, b: Rect) => Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
 
 /** Geometry, obstacles and returned style all use the toolbar's offset-parent coordinates. */
-export function boardToolbarPosition(geometry: Geometry, viewport: BoardViewport, windowSize: Size, toolbarSize: Size, chrome: readonly Rect[] = [], submenuHeight = 0): CSSProperties {
+export function boardToolbarPosition(geometry: Geometry, viewport: BoardViewport, windowSize: Size, toolbarSize: Size, chrome: readonly Rect[] = []): CSSProperties {
   const maxWidth = Math.max(1, windowSize.width - EDGE * 2);
   const width = Math.min(toolbarSize.width, maxWidth);
   const height = Math.min(toolbarSize.height, Math.max(1, windowSize.height - EDGE * 2));
-  const ordinaryMinTop = Math.min(HEADER, Math.max(EDGE, windowSize.height - height - EDGE));
-  const submenuBudget = Math.max(0, windowSize.height - DOCK - height - HEADER - GAP);
-  const minTop = submenuHeight > 0 ? ordinaryMinTop + GAP + Math.min(submenuHeight, submenuBudget) : ordinaryMinTop;
+  const minTop = Math.min(HEADER, Math.max(EDGE, windowSize.height - height - EDGE));
   const maxTop = Math.max(minTop, windowSize.height - DOCK - height);
-  const object = { x: geometry.x * viewport.zoom + viewport.panX, y: geometry.y * viewport.zoom + viewport.panY, width: geometry.width * viewport.zoom, height: geometry.height * viewport.zoom };
+  const object = projectBoardToolbarGeometry(geometry, viewport);
   const centered = object.x + (object.width - width) / 2;
   const clamp = (x: number, y: number): Rect => ({ x: Math.max(EDGE, Math.min(windowSize.width - width - EDGE, x)), y: Math.max(minTop, Math.min(maxTop, y)), width, height });
   const preferred = clamp(centered, object.y - height - GAP >= minTop ? object.y - height - GAP : object.y + object.height + GAP);
@@ -49,24 +56,6 @@ export function useBoardToolbarPosition(geometry: Geometry | undefined, viewport
   });
   const lastMeasurement = useRef(measurement);
   const { windowSize, toolbarSize, chrome } = measurement;
-  const [submenuHeight, setSubmenuHeight] = useState(0);
-  const submenuOwner = useRef<HTMLElement|null>(null);
-  useLayoutEffect(() => {
-    const reserve = (event: Event) => {
-      const detail = (event as CustomEvent<{trigger?: unknown;height?: unknown}>).detail;
-      if (!(detail?.trigger instanceof HTMLElement) || typeof detail.height !== "number" || !Number.isFinite(detail.height)) return;
-      if (detail.height <= 0) {
-        if (submenuOwner.current !== detail.trigger) return;
-        submenuOwner.current = null;
-        setSubmenuHeight(0);
-      } else if (ref.current?.contains(detail.trigger)) {
-        submenuOwner.current = detail.trigger;
-        setSubmenuHeight(detail.height);
-      }
-    };
-    window.addEventListener("board-inspector-space", reserve);
-    return () => window.removeEventListener("board-inspector-space", reserve);
-  }, []);
   useLayoutEffect(() => {
     const update = () => {
       const parent = ref.current?.offsetParent ?? ref.current?.closest('[data-testid="collaborative-editor"]');
@@ -107,5 +96,5 @@ export function useBoardToolbarPosition(geometry: Geometry | undefined, viewport
     // The ref can move to a newly keyed object toolbar while hasGeometry stays
     // true. Rebind after commit so its real dimensions replace the prior node's.
   });
-  return { ref, style: geometry ? boardToolbarPosition(geometry, viewport, windowSize, toolbarSize, chrome, submenuHeight) : undefined };
+  return { ref, style: geometry ? boardToolbarPosition(geometry, viewport, windowSize, toolbarSize, chrome) : undefined };
 }

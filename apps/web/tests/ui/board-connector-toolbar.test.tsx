@@ -1,4 +1,4 @@
-import {cleanup,fireEvent,render,screen} from '@testing-library/react';
+import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import type {ConnectorRelationship} from '@repo/whiteboard-core';
 import {WHITEBOARD_CONNECTOR_LIMITS} from '@repo/contracts/whiteboard-document';
@@ -19,13 +19,13 @@ it.each([{top:90,side:'below'},{top:220.5,side:'above'}] as const)('keeps a trig
  if(side==='above')expect(dialog).toHaveStyle({transform:'translateY(-100%)'});else expect(dialog.style.transform).toBe('');
  expect(availableHeight).toBeGreaterThan(80);expect(dialog).toBeVisible();expect(dialog.className).toContain('overflow-y-auto');
 });
-it('clamps the inspector within the viewport and follows trigger movement without changing content',()=>{
+it('clamps the inspector within the viewport and follows trigger movement without changing content',async()=>{
  const{change}=mount();const trigger=screen.getByTestId('board-connector-width-open');
  let left=1400,top=500;const measure=vi.spyOn(trigger,'getBoundingClientRect').mockImplementation(()=>({left,top,right:left+44,bottom:top+44,width:44,height:44,x:left,y:top,toJSON:()=>({})}));
  fireEvent.click(trigger);const panel=screen.getByRole('dialog');
  expect(panel).toHaveStyle({left:`${Math.max(16,window.innerWidth-336)}px`,top:'492px',maxHeight:'420px'});
  left=100;top=400;fireEvent(window,new Event('resize'));
- expect(panel).toHaveStyle({left:'100px',top:'392px',maxHeight:'320px'});expect(change).not.toHaveBeenCalled();measure.mockRestore();
+ await waitFor(()=>expect(panel).toHaveStyle({left:'100px',top:'392px',maxHeight:'320px'}));expect(change).not.toHaveBeenCalled();measure.mockRestore();
 });
 const relationship:ConnectorRelationship={from:'a',to:'b',fromAnchor:'right',toAnchor:'left',type:'straight',startStyle:'none',endStyle:'arrow',lineStyle:'solid',label:'before',semanticRelation:''};
 const mount=(disabled=false)=>{const change=vi.fn(),color=vi.fn();render(<BoardConnectorToolbar relationship={relationship} color="#123456" disabled={disabled} onRelationshipChange={change} onColorChange={color}/>);return{change,color};};
