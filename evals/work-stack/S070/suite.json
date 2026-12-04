@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "stableId": "S070",
+  "entityKind": "skill",
+  "targetVersionRange": "1.0.1",
+  "toolsUnderTest": [],
+  "baseline": null,
+  "mustPassCaseIds": [
+    "E3",
+    "E5",
+    "E8"
+  ],
+  "caseTimeoutMs": 60000,
+  "llmJudge": null,
+  "graderVersion": "s070-rules-1.0.0"
+}

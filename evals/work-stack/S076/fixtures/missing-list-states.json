@@ -1,0 +1,27 @@
+{
+  "designSnapshots": [
+    {
+      "projectId": "fixture-booking",
+      "versionId": "v1",
+      "frames": [
+        "Orders"
+      ],
+      "screens": [
+        {
+          "nodes": [
+            {
+              "nodeId": "list#orders",
+              "type": "list",
+              "requirementIds": [
+                "REQ-1"
+              ],
+              "states": [
+                "populated"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
