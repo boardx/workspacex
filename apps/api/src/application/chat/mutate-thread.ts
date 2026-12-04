@@ -191,7 +191,7 @@ async function createThread(
   // 项目分支（下面 `if (projectId !== null)` 之后）**一个字没动**。
   if (projectId === null) return createPersonalThread(deps, input);
 
-  const title = normalizeTitle(input.title);
+  const title = input.title === null ? DEFAULT_PERSONAL_THREAD_TITLE : normalizeTitle(input.title);
 
   // 观察者恒无写权。**接口拒绝**，不只是按钮不渲染（R7 / 服务端判权）——
   // 而且拒绝也留痕（V8），否则反复试探是零成本的。
@@ -212,9 +212,7 @@ async function createThread(
     // 非工作坊容器没有分组：请求体里的 groupId 不采信（同个人线程的处置）。
     groupId: workshop ? input.groupId : null,
     title,
-    // 项目线程的标题是用户在创建时**必填**的（`normalizeTitle` 拒绝空标题）——
-    // 它从第一刻起就归用户，自动命名不该有机会碰它。
-    titleSource: "user",
+    titleSource: input.title === null ? "default" : "user",
     // 五值封闭由数据库 CHECK 兜（迁移 0021 的 `chat_threads_visibility_scope`）——
     // 这里不再抄一份枚举：抄一份就是第二处声明。
     // 非工作坊容器只有「仅自己 / 项目内共享」两档（`nonWorkshopChatScope`，缺省 = 项目内共享）。

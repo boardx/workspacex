@@ -324,11 +324,8 @@ export async function acceptHumanMessage(
  * 幂等命中在上面 `if (existing)` 处就 return 了，走不到这里。即便走到，
  * `autoTitleThread` 的 `auto_title_stage < $stage` 也会命中 0 行。
  *
- * ## 项目线程为什么天然不受影响
- *
- * 项目线程的标题由用户在创建时必填（`normalizeTitle` 拒绝空标题），建表时就带着
- * `title_source = 'user'`（`mutate-thread.ts` 的 `createThread`），于是这条 UPDATE 对
- * 它们恒为 no-op。这不是加了 `if`，是条件本身就排除了它们。
+ * 一键创建的项目线程和个人线程都可自动起名。显式命名的线程带
+ * `title_source = 'user'`，不会被自动摘要改写。
  *
  * ## 2026-08-27 更新：先试模型，失败落回截断
  *

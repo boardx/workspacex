@@ -10,7 +10,7 @@ describe("workbench project scope", () => {
   });
   it("creates private project threads and uses the project list with cancellation", () => {
     createWorkbenchThread("p", "token");
-    expect(createThread).toHaveBeenCalledWith({ projectId: "p", groupId: null, title: "新对话", visibilityScope: "private" }, "token");
+    expect(createThread).toHaveBeenCalledWith({ projectId: "p", groupId: null, title: null, visibilityScope: "private" }, "token");
     createWorkbenchThread(null, "token");
     expect(createPersonalThread).toHaveBeenCalledWith(null, "token");
     const signal = new AbortController().signal;

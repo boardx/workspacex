@@ -455,6 +455,22 @@ describe("新建 / 改名 / 删除", () => {
     expect(ok.status).toBe(200);
   });
 
+  it("uses auto-titling for a null project title and preserves an explicit title", async () => {
+    const { asApp } = await import("../support/db");
+    for (const title of [null, "新对话"]) {
+      const response = await mutate("u-fac", {
+        op: "create", projectId: PROJECT, threadId: null, groupId: null,
+        title, visibilityScope: "private", expectedVersion: null, reason: null,
+      });
+      expect(response.status).toBe(200);
+      const { threadId } = await response.json() as { threadId: string };
+      const result = await asApp(ORG, (c) =>
+        c.query("SELECT title, title_source FROM chat_threads WHERE id = $1", [threadId]),
+      );
+      expect(result.rows).toEqual([{ title: "新对话", title_source: title === null ? "default" : "user" }]);
+    }
+  });
+
   it("空白标题 ⇒ 422（TITLE_INVALID），不是建出一条没有名字的线程", async () => {
     const r = await mutate("u-fac", {
       op: "create", projectId: PROJECT, threadId: null, groupId: null,
