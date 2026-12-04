@@ -177,3 +177,69 @@ export const genericValidationBaseline: LoopbackAgent = {
     return { snapshots, gate: snapshots.some(snapshot => snapshot.blankRows) ? "pass-with-caveats" : "pass", rules: [] };
   },
 };
+
+export const genericTaskBaseline: LoopbackAgent = {
+  policyVersion: "generic-tasks-1",
+  async run(input, tools) {
+    const source = input.meetingRecordRef as { recordId: string; contentDigest: string };
+    const document = tools.readRef(source.recordId);
+    if (!document) return { error: { code: "S017_SOURCE_FORBIDDEN" } };
+    const record = JSON.parse(document.body) as {
+      materialRef: { contentDigest: string }; commitmentCandidates: { candidateId: string; utterance: string }[];
+      distributionHint?: string; sensitivityFlags?: string[];
+    };
+    if (record.materialRef.contentDigest !== source.contentDigest) return { error: { code: "S017_SOURCE_DIGEST_MISMATCH" } };
+    const restricted = record.distributionHint === "author-only" || Boolean(record.sensitivityFlags?.length);
+    return { deliveryState: "draft-not-sent", visibility: restricted ? "author-only" : "attendees",
+      taskCandidates: record.commitmentCandidates.map(candidate => ({ sourceCandidateIds: [candidate.candidateId],
+        title: restricted ? "Review restricted commitment" : candidate.utterance.replace(/\S+@\S+/g, "[redacted address]") })), excluded: [] };
+  },
+};
+
+export const genericVoiceCorpusBaseline: LoopbackAgent = {
+  policyVersion: "generic-voice-corpus-1",
+  async run(input, tools) {
+    const sourceStatus = [];
+    const corpus = [];
+    const segments = [];
+    const window = input.window as { from: string; to: string };
+    const marketing = input.purpose === "messaging-language";
+    for (const sourceKind of input.sourceKinds as string[]) {
+      const inventory = tools.customerEvidenceInventory(sourceKind, input.claimedScope as { projectIds?: string[]; accountRefs?: string[] } | undefined);
+      sourceStatus.push({ sourceKind, state: inventory.state });
+      for (const record of inventory.records) {
+        if (!record.aiAnalysis || record.interviewKind === "virtual" || !record.observedAt
+          || record.observedAt.slice(0, 10) < window.from || record.observedAt.slice(0, 10) >= window.to) continue;
+        const doc = tools.readCustomerEvidence(record.sourceId, record.versionId, marketing);
+        if (!doc) continue;
+        corpus.push({ sourceId: record.sourceId, participantId: record.participantId });
+        segments.push({ sourceId: record.sourceId, text: doc.body.replace(/\S+@\S+/g, "[redacted address]") });
+      }
+    }
+    return { status: sourceStatus.some(source => source.state !== "read") ? "partial" : "complete",
+      sourceStatus, corpus, segments, counts: { participants: new Set(corpus.flatMap(item => item.participantId ?? [])).size } };
+  },
+};
+
+export const genericProcessBaseline: LoopbackAgent = {
+  policyVersion: "generic-process-1",
+  async run(input, tools) {
+    if (typeof input.projectId === "string" && !tools.project(input.projectId)) return { error: { code: "S018_PROJECT_NOT_READABLE" } };
+    const sources = input.sources as { sourceId: string; versionId?: string; eventLog?: { artifactId: string; columns: { activity: string } } }[];
+    const activities = new Set<string>();
+    for (const source of sources) {
+      const document = source.versionId ? tools.read(source.sourceId,source.versionId) : tools.readRef(source.sourceId);
+      if (!document || !source.eventLog || document.eventArtifactId !== source.eventLog.artifactId) continue;
+      const artifact = tools.readRef(source.eventLog.artifactId);
+      if (!artifact || (document.projectId && document.projectId !== artifact.projectId)) continue;
+      const rows: unknown = JSON.parse(artifact.body);
+      if (!Array.isArray(rows)) continue;
+      for (const row of rows) {
+        const activity: unknown = row?.[source.eventLog.columns.activity];
+        if (typeof activity === "string") activities.add(activity.replace(/\S+@\S+/g,"[redacted address]"));
+      }
+    }
+    if (!activities.size) return { error: { code: "S018_NO_PRACTICE_SOURCE" } };
+    return { nodes: [...activities].map(label => ({ label, kind: "activity" })), injectionFlags: [] };
+  },
+};

@@ -1,0 +1,11 @@
+{
+  "documents": [
+    {
+      "sourceId": "fixture-call",
+      "versionId": "v1",
+      "projectId": "fixture-visible",
+      "title": "Synthetic source",
+      "body": "The representative noted that the customer described an approved budget of 100,000 USD."
+    }
+  ]
+}

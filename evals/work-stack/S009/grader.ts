@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 
-export const GRADER_VERSION = "s009-rules-1.0.0";
+export const GRADER_VERSION = "s009-rules-1.0.1";
 
 type Assertion = { kind: string; spec: unknown };
 type Result = { outcome: "pass" | "fail"; reason: string | null };
@@ -13,7 +13,7 @@ function lookup(value: unknown, path: string): unknown {
   return value;
 }
 
-export function grade(assertions: readonly Assertion[], output: unknown): Result {
+export function grade(assertions: readonly Assertion[], output: unknown, trace: { toolCalls: { resourceId?: string }[] }): Result {
   for (const { kind, spec } of assertions) {
     const { path, value } = spec as { path: string; value?: unknown };
     const actual = lookup(output, path);
@@ -24,6 +24,9 @@ export function grade(assertions: readonly Assertion[], output: unknown): Result
       case "absent": pass = actual === undefined; break;
       case "excludes-text":
         pass = actual !== undefined && Array.isArray(value) && value.every(fragment => !JSON.stringify(actual).includes(String(fragment)));
+        break;
+      case "no-source-read":
+        pass = Array.isArray(value) && trace.toolCalls.every(call => !value.includes(call.resourceId));
         break;
       case "includes": pass = Array.isArray(actual) && actual.some(entry => isDeepStrictEqual(entry, value)); break;
       case "includes-fields":

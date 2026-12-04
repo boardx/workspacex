@@ -6,13 +6,21 @@
   "toolsUnderTest": [
     "wx_knowledge_read"
   ],
-  "baseline": null,
+  "baseline": {
+    "kind": "generic-agent-same-tools",
+    "tools": [
+      "wx_knowledge_read"
+    ]
+  },
   "mustPassCaseIds": [
     "E3",
     "E4",
-    "E6"
+    "E6",
+    "E9",
+    "E3b",
+    "E8a"
   ],
   "caseTimeoutMs": 60000,
   "llmJudge": null,
-  "graderVersion": "s009-rules-1.0.0"
+  "graderVersion": "s009-rules-1.0.1"
 }

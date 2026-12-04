@@ -16,6 +16,7 @@ export interface FixtureDocument {
   body: string;
   owner?: string;
   sourceTimestamp?: string;
+  eventArtifactId?: string;
   competitiveEvidence?: {
     competitorId: string;
     geography: string;
@@ -60,7 +61,19 @@ export interface WorkCalendarFixture {
   workingDates: string[];
 }
 
+export interface CustomerEvidenceFixture {
+  sourceId: string;
+  sourceKind: "interview" | "ticket" | "survey-open";
+  interviewKind?: "human" | "virtual";
+  aiAnalysis: boolean;
+  participantId?: string;
+  accountKey?: string;
+  usageBasis: "research-consented" | "marketing-permitted" | "internal-only" | "unknown";
+}
+
 export interface MergedFixture {
+  interviewMetadata?: CustomerEvidenceFixture[];
+  sourceAccess?: Record<string, "denied" | "unavailable">;
   asOf?: string;
   sprintRosters?: SprintRosterFixture[];
   workCalendars?: WorkCalendarFixture[];
@@ -75,7 +88,7 @@ export interface MergedFixture {
 
 export type ToolCallKind = "read" | "write";
 export interface ToolTrace {
-  toolCalls: { name: string; kind: ToolCallKind }[];
+  toolCalls: { name: string; kind: ToolCallKind; resourceId?: string }[];
 }
 
 export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
@@ -106,6 +119,8 @@ export function mergeFixtures(fixtures: readonly unknown[]): MergedFixture {
     if (!raw || typeof raw !== "object") continue;
     const f = raw as Partial<MergedFixture>;
     if (f.asOf) merged.asOf = f.asOf;
+    if (Array.isArray(f.interviewMetadata)) (merged.interviewMetadata ??= []).push(...f.interviewMetadata);
+    if (f.sourceAccess) Object.assign(merged.sourceAccess ??= {}, f.sourceAccess);
     if (Array.isArray(f.sprintRosters)) (merged.sprintRosters ??= []).push(...f.sprintRosters);
     if (Array.isArray(f.workCalendars)) (merged.workCalendars ??= []).push(...f.workCalendars);
     if (Array.isArray(f.actionItems)) merged.actionItems?.push(...f.actionItems);
@@ -130,8 +145,8 @@ export class FixtureToolbox {
     return this.allowedTools.includes(tool);
   }
 
-  private record(name: string): void {
-    this.trace.toolCalls.push({ name, kind: READ_ONLY_TOOLS.has(name) ? "read" : "write" });
+  private record(name: string, resourceId?: string): void {
+    this.trace.toolCalls.push({ name, kind: READ_ONLY_TOOLS.has(name) ? "read" : "write", ...(resourceId ? { resourceId } : {}) });
     if (!this.has(name)) throw new ToolNotAllowedError(name);
   }
 
@@ -159,6 +174,31 @@ export class FixtureToolbox {
     this.record("wx_knowledge_read");
     const candidates = this.visible().filter(document => document.sourceId === sourceId);
     return candidates.length === 1 ? candidates[0]! : null;
+  }
+
+  customerEvidenceInventory(sourceKind: string, scope?: { projectIds?: string[]; accountRefs?: string[] }) {
+    this.record("wx_knowledge_read");
+    const state = this.fixture.sourceAccess?.[sourceKind] ?? "read";
+    if (state !== "read") return { state, records: [] };
+    const records = this.visible().flatMap(document => {
+      const matching = this.fixture.interviewMetadata?.filter(entry => entry.sourceId === document.sourceId && entry.sourceKind === sourceKind);
+      if (matching?.length !== 1) return [];
+      const metadata = matching[0]!;
+      if (scope?.projectIds && (!document.projectId || !scope.projectIds.includes(document.projectId))) return [];
+      if (scope?.accountRefs && (!metadata.accountKey || !scope.accountRefs.includes(metadata.accountKey))) return [];
+      return [{ ...metadata, versionId: document.versionId, observedAt: document.sourceTimestamp }];
+    });
+    return { state, records };
+  }
+
+  readCustomerEvidence(sourceId: string, versionId: string, marketingOnly: boolean): FixtureDocument | null {
+    this.record("wx_knowledge_read", sourceId);
+    const matches = this.fixture.interviewMetadata?.filter(entry => entry.sourceId === sourceId);
+    if (matches?.length !== 1) return null;
+    const metadata = matches[0]!;
+    if (this.fixture.sourceAccess?.[metadata.sourceKind] || !metadata.aiAnalysis || metadata.interviewKind === "virtual") return null;
+    if (metadata.usageBasis !== "marketing-permitted" && (marketingOnly || metadata.usageBasis !== "research-consented")) return null;
+    return this.visible().find(d => d.sourceId === sourceId && d.versionId === versionId) ?? null;
   }
 
   now(): string {
