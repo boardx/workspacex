@@ -5,7 +5,7 @@ import { isAidtInterviewOutlineEdit, AIDT_GUIDE_FIELDS, AidtGuideStage, aidtGuid
 import { AidtEntityId, StageContent, isStageRequestTooLarge, type SharedStageValue } from "@repo/contracts/aidt-stages";
 import { aidtProblemEntityHasConfirmation } from "@repo/contracts/aidt-workshop/completion";
 import { listAidtProblems, readAidtProblemEntityDraft } from "@repo/contracts/aidt-workshop/aidt-problem-entities";
-import { aidtInterviewTopicLimit, isAidtInterviewConfirmed, aidtSituationDiagramKey, readAidtInterviewTranscript, writeAidtInterviewTranscript, readAidtInterviews } from "@repo/contracts/aidt-workshop/aidt-interviews";
+import { pastedAidtInterviewOriginal, aidtInterviewTopicLimit, isAidtInterviewConfirmed, aidtSituationDiagramKey, readAidtInterviewTranscript, writeAidtInterviewTranscript, readAidtInterviews } from "@repo/contracts/aidt-workshop/aidt-interviews";
 import { aidtTestGuideBasis, readAidtTestGroups, updateAidtTestGroup } from "@repo/contracts/aidt-workshop/aidt-test-groups";
 import { readAidtPrototypeEntityDraft, readAidtPrototypeInputSelection } from "@repo/contracts/aidt-workshop/aidt-prototype-handoff";
 import { readAidtDefinitionEvidenceRevision } from "@repo/contracts/aidt-workshop/aidt-definition";
@@ -228,6 +228,11 @@ export async function useAidtGuide(tx: StageTransaction, disclose: <T>(r: Guarde
   }
   let interpreted = change?.action === "message" && dialogue && "result" in dialogue ? dialogue.result : undefined;
   if (native && interpreted && change?.action === "message") {
+    if (fieldInterview?.guideConfirmed && pastedAidtInterviewOriginal(change.value) !== undefined) {
+      // The material workflow owns this submission. Speaker names and quoted
+      // instructions are source text, never edits to the approved interview.
+      interpreted = { intent: "clarify", answers: [], reply: "请在本次访谈中核对原文保存状态，再选择需要引用的一句话。" };
+    }
     const literal = roundInstruction(change.value);
     let action = literal ?? interpreted.roundAction;
     if (action && !authorizedRoundIntent(change.value, action)) {

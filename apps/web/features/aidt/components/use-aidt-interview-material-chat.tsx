@@ -5,7 +5,7 @@ import { AidtNativeTranscript } from "./aidt-native-transcript";
 import { AidtSituationDiagram } from "./aidt-situation-diagram";
 import { readAidtSituationDiagram, setAidtSituationDiagram } from "@repo/contracts/aidt-workshop/aidt-situation-diagram";
 import { apiRequest } from "@/lib/api-client";
-import { AIDT_INTERVIEW_DOCUMENT_PATH, type NativeInterviewDocumentRead } from "@repo/contracts/aidt-workshop/aidt-interviews";
+import { AIDT_INTERVIEW_DOCUMENT_PATH, pastedAidtInterviewOriginal, type NativeInterviewDocumentRead } from "@repo/contracts/aidt-workshop/aidt-interviews";
 import { loadAidtImageAttachments } from "../lib/aidt-image-attachments";
 import { isAidtInterviewOutlineEdit } from "@repo/contracts/aidt-workshop/guide";
 import { Paperclip } from "lucide-react";
@@ -222,11 +222,11 @@ export function useAidtInterviewMaterialChat(options?: AidtInterviewMaterialChat
       setShowConsent(false);
       return true;
     }
-    const original = /^(?:原文|访谈笔记|访谈记录|观察笔记)[：:]([\s\S]*)$/u.exec(message);
-    if (original) {
-      if (!original[1]?.trim()) throw new Error("请在「原文：」后粘贴真实" + activity + "记录。");
+    const original = pastedAidtInterviewOriginal(message);
+    if (original !== undefined) {
+      if (!original) throw new Error("请在「原文：」后粘贴真实" + activity + "记录。");
       if (!consent?.notes) throw new Error("请先核对共享文字记录的授权。");
-      const notes = original[1]!.trim();
+      const notes = original;
       await execute(signal => upload(new File([notes], state.interview.code + "-" + activity + "记录.txt", { type: "text/plain" }), signal, observation ? undefined : notes));
       return true;
     }
@@ -297,7 +297,8 @@ export function useAidtInterviewMaterialChat(options?: AidtInterviewMaterialChat
   const composerTools = options && state && !options.readOnly && state.interview.guideConfirmed ? <div className="flex min-w-0 flex-wrap items-center gap-1">
     {conversationOnly && !observation && !state.transcript && !(consent?.audio && consent.capture && consent.asr) &&
       <Button type="button" size="xs" disabled={busy} onClick={() => void handleMessage("开始录音并转写").catch(report)}>开始访谈录音</Button>}
-    {!conversationOnly && <><Button type="button" size="xs" variant="ghost" onClick={() => setShowConsent(value => !value)}>授权范围</Button>
+    <Button type="button" size="xs" variant="ghost" aria-expanded={showConsent} onClick={() => setShowConsent(value => !value)}>授权范围</Button>
+    {!conversationOnly && <>
     {allowed && <><input aria-label={"附上" + activity + "原件"} type="file" ref={fileInput} className="sr-only" tabIndex={-1} accept={allowed} disabled={busy}
       onChange={event => {
         const file = event.currentTarget.files?.[0];
