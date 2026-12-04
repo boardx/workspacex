@@ -41,6 +41,7 @@ import { genericEvidenceReviewBaseline, s171EvidenceReviewLoopback } from "./s17
 import { genericDataStoryBaseline, s172DataStoryLoopback } from "./s172-loopback";
 import { genericResponseDraftBaseline, s015ResponseDraftingLoopback } from "./s015-loopback";
 import { genericDecisionBriefBaseline, s012DecisionBriefLoopback } from "./s012-loopback";
+import { genericKnowledgeCaptureBaseline, s016KnowledgeCaptureLoopback } from "./s016-loopback";
 import { genericScenarioBaseline, s013ScenarioAnalysisLoopback } from "./s013-loopback";
 import { genericRiskBaseline, s010RiskAssessmentLoopback } from "./s010-loopback";
 import { genericRcaBaseline, s011RcaLoopback } from "./s011-loopback";
@@ -240,6 +241,7 @@ export const LOOPBACK_SUBJECTS: Readonly<Record<string, LoopbackAgent>> = {
   S012: s012DecisionBriefLoopback,
   S013: s013ScenarioAnalysisLoopback,
   S015: s015ResponseDraftingLoopback,
+  S016: s016KnowledgeCaptureLoopback,
   S017: s017TaskExtractionLoopback,
   S018: s018MeasuredProcessLoopback,
   S063: s063QualitativeCorpusLoopback,
@@ -284,6 +286,7 @@ export const LOOPBACK_BASELINES: Readonly<Record<string, LoopbackAgent>> = {
   S012: genericDecisionBriefBaseline,
   S013: genericScenarioBaseline,
   S015: genericResponseDraftBaseline,
+  S016: genericKnowledgeCaptureBaseline,
   S017: genericTaskBaseline,
   S018: genericProcessBaseline,
   S063: genericResearchBaseline,

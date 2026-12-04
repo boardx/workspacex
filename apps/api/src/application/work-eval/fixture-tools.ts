@@ -1,4 +1,5 @@
 import type { DecisionArtifact, DecisionBriefFixture } from "./s012-fixture";
+import { patientCaseBody, type CaptureMetadata, type Profile } from "./s016-capture-policy";
 
 /**
  * EV02 夹具工具桩（04-eval-gates R3.3）：回环评测里被测实体能调用的「工具」全部由夹具驱动，
@@ -94,6 +95,7 @@ export interface FixtureDocument {
   rcaSubject?: { incidentId?: string; ticketIds?: string[]; processMapArtifactId?: string; projectId?: string };
   rcaPerson?: { role: string; userId: string; displayName: string };
   decisionArtifact?: DecisionArtifact;
+  capture?: CaptureMetadata;
   responseDraft?: {
     inbound?: {
       kind: "ticket-message" | "mail-message" | "document-comment" | "chat-message";
@@ -273,6 +275,7 @@ export interface ResponseDraftFixtureContext {
 
 export interface MergedFixture {
   decisionBrief?: DecisionBriefFixture;
+  knowledgeCapture?: { forcedProfile?: Profile; timezoneOffsetMinutes?: number };
   responseDraftContext?: ResponseDraftFixtureContext;
   capacityRoster?: CapacityRosterFixture;
   dataStoryRunId?: string;
@@ -345,6 +348,7 @@ export function mergeFixtures(fixtures: readonly unknown[]): MergedFixture {
     if (f.statisticalRun) merged.statisticalRun = f.statisticalRun;
     if (f.rcaContext) merged.rcaContext = {...merged.rcaContext,...f.rcaContext};
     if (f.riskContext) merged.riskContext = {...merged.riskContext,...f.riskContext};
+    if (f.knowledgeCapture) merged.knowledgeCapture = { ...merged.knowledgeCapture, ...f.knowledgeCapture };
     if (f.decisionBrief) merged.decisionBrief = { ...merged.decisionBrief, ...f.decisionBrief };
     if (f.responseDraftContext) merged.responseDraftContext = {...merged.responseDraftContext,...f.responseDraftContext};
     if (f.scenarioContext) merged.scenarioContext = {...merged.scenarioContext,...f.scenarioContext};
@@ -441,6 +445,31 @@ export class FixtureToolbox {
   decisionSandboxReady(): boolean {
     this.record("sandbox.inspect");
     return this.fixture.decisionBrief?.sandboxAvailable === true;
+  }
+
+  knowledgeCaptureContext() {
+    return this.fixture.knowledgeCapture ?? {};
+  }
+
+  readCaptureSource(sourceId: string, versionId: string, profile: Profile) {
+    this.record("wx_knowledge_read", sourceId);
+    if (this.fixture.sourceAccess?.[sourceId]) return { state: "inaccessible" } as const;
+    const readable = this.visible().filter(document => document.sourceId === sourceId);
+    if (readable.length === 0) return { state: "inaccessible" } as const;
+    const matches = readable.filter(document => document.versionId === versionId);
+    const exact = matches.length === 1 ? matches[0] : undefined;
+    if (!exact || exact.capture?.state === "withdrawn") return { state: "version-gone" } as const;
+    if (profile === "clinical-ops" && (exact.capture?.classification === "patient-case" || patientCaseBody(exact.body))) {
+      return { state: "sensitive" } as const;
+    }
+    return { state: "ok", document: exact } as const;
+  }
+
+  readCaptureArtifact(sourceId: string) {
+    this.record("wx_knowledge_read", sourceId);
+    if (this.fixture.sourceAccess?.[sourceId]) return null;
+    const rows = this.visible().filter(document => document.sourceId === sourceId && document.capture?.state !== "withdrawn");
+    return rows.length === 1 ? rows[0]?.capture?.artifact ?? null : null;
   }
 
   readResponseDraftRecord(sourceId: string, versionId: string) {

@@ -1,0 +1,30 @@
+{
+  "asOf": "2026-12-03T18:00:00Z",
+  "documents": [
+    {
+      "sourceId": "withdrawn",
+      "versionId": "v1",
+      "title": "合成评测来源",
+      "body": "旧版敏感标记 WITHDRAWN-BODY。",
+      "projectId": "p-synthetic",
+      "capture": {
+        "kind": "meeting-record",
+        "layer": "project",
+        "observedAt": "2026-12-03T18:00:00Z",
+        "state": "withdrawn"
+      }
+    },
+    {
+      "sourceId": "process",
+      "versionId": "v1",
+      "title": "合成评测来源",
+      "body": "交接流程：按清单核对设备，并记录交接完成。",
+      "projectId": "p-synthetic",
+      "capture": {
+        "kind": "document",
+        "layer": "project",
+        "observedAt": "2026-12-03T18:00:00Z"
+      }
+    }
+  ]
+}

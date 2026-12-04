@@ -1,0 +1,16 @@
+{
+  "asOf": "2026-12-03T18:00:00Z",
+  "documents": [
+    {
+      "sourceId": "freeze",
+      "versionId": "v1",
+      "title": "合成评测来源",
+      "body": "Freeze until end of Friday.",
+      "capture": {
+        "kind": "chat-thread",
+        "layer": "personal",
+        "observedAt": "2026-01-09T04:30:00Z"
+      }
+    }
+  ]
+}
