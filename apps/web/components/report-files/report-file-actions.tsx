@@ -8,6 +8,21 @@ import { ApiError } from '@/lib/api-client';
 import { WorkflowActionButton } from '@/components/research-studio/research-workflow-actions';
 import { generateReportFile, getReportFileJob, downloadReportFile, type ReportFileSource, type ReportFileFormat, type ReportFileJobState } from '@/lib/report-files-api';
 const MAX_STATUS_POLLS = 150;
+const SUBMIT_TIMEOUT_MS = 25_000;
+
+async function submitReport(source: ReportFileSource, format: ReportFileFormat, requestId: string, signal: AbortSignal) {
+  const submission = new AbortController();
+  const cancel = () => submission.abort(signal.reason);
+  signal.addEventListener('abort', cancel, { once: true });
+  if (signal.aborted) cancel();
+  const timeout = setTimeout(() => submission.abort(new DOMException('Report submission timed out', 'TimeoutError')), SUBMIT_TIMEOUT_MS);
+  try {
+    return await generateReportFile(source, format, requestId, submission.signal);
+  } finally {
+    clearTimeout(timeout);
+    signal.removeEventListener('abort', cancel);
+  }
+}
 function rememberedJobKey(sourceKey: string, format: string) { return `report-file-job:${sourceKey}:${format}`; }
 const labels: Record<ReportFileFormat, string> = { pdf: 'PDF', docx: 'Word' };
 type State = { restored?: boolean; restoreId?: string; requestId?: string; job?: ReportFileJobState; pending?: boolean; error?: MessageKey; notice?: MessageKey };
@@ -116,7 +131,7 @@ export function ReportFileActions({ source, disabled = false, existingPdfId }: {
         job = undefined;
         requestId = states[format]?.requestId ?? crypto.randomUUID();
         try { window.sessionStorage.setItem(rememberedJobKey(sourceKey, format), `request:${requestId}`); } catch { /* Storage is optional. */ }
-        job = await generateReportFile(source, format, requestId, controller.signal);
+        job = await submitReport(source, format, requestId, controller.signal);
         requestId = undefined;
       }
       let polls = 0;

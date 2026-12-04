@@ -15,14 +15,71 @@ export async function getReportFileJob(id: string, signal?: AbortSignal, options
 }
 const DOWNLOAD_CHUNK_BYTES = 1024 * 1024;
 const MIN_CHUNK_BYTES = 16 * 1024;
+const DOWNLOAD_IDLE_MS = 20_000;
+const TRANSIENT_DOWNLOAD_STATUSES = new Set([408, 500, 502, 503, 504, 520, 521, 522, 523, 524]);
 type FinishedJob = Extract<ReportFileJobState, { status: 'succeeded' }>;
+
+async function readReportRange(job: FinishedJob, bytes: Uint8Array, start: number, end: number, signal?: AbortSignal) {
+  const total = bytes.length, ranged = start > 0 || end < total - 1;
+  const etag = '"' + job.file.sha256 + '"';
+  const token = getStoredSessionToken();
+  if (!token) throw new Error('REPORT_NOT_FOUND');
+  signal?.throwIfAborted();
+  const request = new AbortController();
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+  const stop = () => {
+    request.abort();
+    void reader?.cancel().catch(() => {});
+  };
+  let idle = setTimeout(stop, DOWNLOAD_IDLE_MS);
+  signal?.addEventListener('abort', stop, { once: true });
+  let position = start;
+  try {
+    let response: Response;
+    try {
+      response = await fetch(apiUrl(`/report-files/${encodeURIComponent(job.id)}/download`), {
+        credentials: 'include', signal: request.signal,
+        headers: { Authorization: `Bearer ${token}`, ...(ranged ? { Range: `bytes=${start}-${end}`, 'If-Range': etag } : {}) },
+      });
+    } catch { return { position, complete: false }; }
+    if (TRANSIENT_DOWNLOAD_STATUSES.has(response.status)) return { position, complete: false };
+    if ((response.status !== 200 && response.status !== 206) ||
+        response.headers.get('Content-Type')?.split(';')[0] !== REPORT_FILE_FORMATS[job.format].mediaType) throw new Error('REPORT_UNAVAILABLE');
+    const partial = response.status === 206;
+    const receivedTag = response.headers.get('ETag');
+    if ((partial || receivedTag !== null) && receivedTag !== etag) throw new Error('REPORT_CHANGED');
+    if (partial && (!ranged || response.headers.get('Content-Range') !== `bytes ${start}-${end}/${total}`)) throw new Error('REPORT_CHANGED');
+
+    // A proxy can ignore Range and start a 200 response at byte zero.
+    position = partial ? start : 0;
+    const limit = partial ? end + 1 : total;
+    reader = response.body?.getReader();
+    while (reader && !request.signal.aborted) {
+      let frame: ReadableStreamReadResult<Uint8Array>;
+      try { frame = await reader.read(); }
+      catch { break; }
+      if (frame.done) break;
+      if (!frame.value.byteLength) continue;
+      if (position + frame.value.byteLength > limit) throw new Error('INVALID_FILE');
+      bytes.set(frame.value, position);
+      position += frame.value.byteLength;
+      clearTimeout(idle);
+      idle = setTimeout(stop, DOWNLOAD_IDLE_MS);
+    }
+    return { position, complete: position === limit };
+  } finally {
+    clearTimeout(idle);
+    signal?.removeEventListener('abort', stop);
+    request.abort();
+    reader?.releaseLock();
+  }
+}
 
 /** Keep each successfully read byte, including the prefix of an interrupted
  * stream. The published file digest is checked before the Blob is exposed. */
 async function readReportBytes(job: FinishedJob, signal?: AbortSignal) {
   const total = job.file.sizeBytes;
   const bytes = new Uint8Array(total);
-  const etag = '"' + job.file.sha256 + '"';
   let offset = 0, chunkSize = DOWNLOAD_CHUNK_BYTES, failures = 0, completeRanges = 0;
   while (offset < total) {
     signal?.throwIfAborted();
@@ -32,56 +89,17 @@ async function readReportBytes(job: FinishedJob, signal?: AbortSignal) {
     }
     const start = offset;
     const end = Math.min(start + chunkSize, total) - 1;
-    const ranged = start > 0 || end < total - 1;
-    const token = getStoredSessionToken();
-    if (!token) throw new Error('REPORT_NOT_FOUND');
-    let response: Response | undefined;
-    try {
-      response = await fetch(apiUrl(`/report-files/${encodeURIComponent(job.id)}/download`), {
-        credentials: 'include', signal,
-        headers: { Authorization: `Bearer ${token}`, ...(ranged ? { Range: `bytes=${start}-${end}`, 'If-Range': etag } : {}) },
-      });
-    } catch { signal?.throwIfAborted(); }
-    if (response && ![502, 503, 504].includes(response.status)) {
-      if ((response.status !== 200 && response.status !== 206) ||
-          response.headers.get('Content-Type')?.split(';')[0] !== REPORT_FILE_FORMATS[job.format].mediaType) throw new Error('REPORT_UNAVAILABLE');
-      const partial = response.status === 206;
-      const receivedTag = response.headers.get('ETag');
-      if ((partial || receivedTag !== null) && receivedTag !== etag) throw new Error('REPORT_CHANGED');
-      if (partial && (!ranged || response.headers.get('Content-Range') !== `bytes ${start}-${end}/${total}`)) throw new Error('REPORT_CHANGED');
-
-      // A proxy can ignore Range and start a 200 response at byte zero.
-      let position = partial ? start : 0;
-      const limit = partial ? end + 1 : total;
-      const reader = response.body?.getReader();
-      if (reader) {
-        try {
-          while (true) {
-            let frame: ReadableStreamReadResult<Uint8Array>;
-            try { frame = await reader.read(); }
-            catch { signal?.throwIfAborted(); break; }
-            if (frame.done) break;
-            if (position + frame.value.byteLength > limit) {
-              await reader.cancel();
-              throw new Error('INVALID_FILE');
-            }
-            bytes.set(frame.value, position);
-            position += frame.value.byteLength;
-          }
-        } finally { reader.releaseLock(); }
+    const part = await readReportRange(job, bytes, start, end, signal);
+    signal?.throwIfAborted();
+    offset = Math.max(offset, part.position);
+    if (part.complete) {
+      failures = 0;
+      // Probe for a recovered connection after consecutive complete ranges.
+      if (++completeRanges >= 3) {
+        chunkSize = Math.min(DOWNLOAD_CHUNK_BYTES, chunkSize * 2);
+        completeRanges = 0;
       }
-      offset = Math.max(offset, position);
-      if (position === limit) {
-        failures = 0;
-        // Probe for a recovered connection after consecutive complete ranges.
-        if (++completeRanges >= 3) {
-          chunkSize = Math.min(DOWNLOAD_CHUNK_BYTES, chunkSize * 2);
-          completeRanges = 0;
-        }
-        continue;
-      }
-    } else {
-      await response?.body?.cancel();
+      continue;
     }
     completeRanges = 0;
     const received = offset - start;

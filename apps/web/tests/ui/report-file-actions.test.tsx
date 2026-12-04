@@ -321,3 +321,30 @@ it('preserves the Word request ID when the page closes before the POST returns',
   const [first, replay] = vi.mocked(generateReportFile).mock.calls;
   expect(replay![2]).toBe(first![2]);
 });
+
+it('stops a hanging Word submission after 25s and recovers using its original request ID', async () => {
+  vi.useFakeTimers();
+  const view = render(<ReportFileActions source={source} />);
+  try {
+    vi.mocked(generateReportFile)
+      .mockImplementationOnce((_source, _format, _id, signal) => new Promise((_resolve, reject) => {
+        signal!.addEventListener('abort', () => reject(signal!.reason), { once: true });
+      }))
+      .mockResolvedValueOnce({ ...success, format: 'docx' });
+    fireEvent.click(screen.getByRole('button', { name: '生成 Word' }));
+    const [initial] = vi.mocked(generateReportFile).mock.calls;
+    await act(async () => { await vi.advanceTimersByTimeAsync(24_999); });
+    expect(initial![3]!.aborted).toBe(false);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(initial![3]!.aborted).toBe(true);
+    expect(screen.getByRole('status')).toHaveTextContent('暂未收到服务器确认');
+    expect(generateReportFile).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: '确认 Word 任务' }));
+    await act(async () => {});
+    expect(screen.getByRole('button', { name: '下载 Word' })).toBeEnabled();
+    expect(vi.mocked(generateReportFile).mock.calls[1]![2]).toBe(initial![2]);
+  } finally {
+    view.unmount();
+    vi.useRealTimers();
+  }
+});

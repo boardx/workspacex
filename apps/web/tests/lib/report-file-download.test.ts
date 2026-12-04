@@ -86,3 +86,66 @@ it('observes the saved job and rejects changed source versions before publishing
   expect(apiRequest).toHaveBeenCalledWith('/report-files/saved-job?observeOnly=true', { signal: undefined });
   expect(click).not.toHaveBeenCalled();
 });
+
+it('resets the idle deadline on data and resumes exactly after the last frame of a stalled response', async () => {
+  vi.useFakeTimers();
+  try {
+    const cancelled = vi.fn();
+    let stream!: ReadableStreamDefaultController<Uint8Array>;
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(new Response(new ReadableStream({ start(controller) { stream = controller; }, cancel: cancelled }), {
+        status: 206, headers: { ETag: '"' + sha256 + '"', 'Content-Range': `bytes 0-${chunk - 1}/${original.length}`, 'Content-Type': 'application/pdf' },
+      }))
+      .mockImplementation(async () => new Response(new Uint8Array(original), { headers: { 'Content-Type': 'application/pdf' } }));
+    vi.stubGlobal('fetch', fetcher);
+    const result = downloadReportFile(job);
+    await vi.advanceTimersByTimeAsync(15_000);
+    stream.enqueue(original.subarray(0, 28_200));
+    await vi.advanceTimersByTimeAsync(19_999);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(cancelled).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    await result;
+    expect(cancelled).toHaveBeenCalledOnce();
+    expect(new Headers(fetcher.mock.calls[1]![1].headers).get('Range')).toBe('bytes=28200-50759');
+    expect(click).toHaveBeenCalledOnce();
+  } finally { vi.useRealTimers(); }
+});
+
+it('bounds a connection that never receives response headers to three idle windows', async () => {
+  vi.useFakeTimers();
+  try {
+    const fetcher = vi.fn((_url: unknown, { signal }: RequestInit) => new Promise<Response>((_resolve, reject) =>
+      signal!.addEventListener('abort', () => reject(signal!.reason), { once: true })));
+    vi.stubGlobal('fetch', fetcher);
+    const checked = expect(downloadReportFile(job)).rejects.toThrow('REPORT_UNAVAILABLE');
+    await vi.advanceTimersByTimeAsync(61_000);
+    await checked;
+    expect(fetcher).toHaveBeenCalledTimes(3);
+    expect(click).not.toHaveBeenCalled();
+  } finally { vi.useRealTimers(); }
+});
+
+it.each([408, 520, 521, 522, 523, 524])('recovers from transient gateway HTTP %i', async status => {
+  vi.useFakeTimers();
+  try {
+    const fetcher = vi.fn().mockResolvedValueOnce(new Response(null, { status })).mockImplementation(
+      async () => new Response(new Uint8Array(original), { headers: { 'Content-Type': 'application/pdf' } }));
+    vi.stubGlobal('fetch', fetcher);
+    const result = downloadReportFile(job);
+    await vi.advanceTimersByTimeAsync(250);
+    await result;
+    expect(fetcher).toHaveBeenCalledTimes(2); expect(click).toHaveBeenCalledOnce();
+  } finally { vi.useRealTimers(); }
+});
+
+it('propagates user cancellation while stalled without retrying the download', async () => {
+  const controller = new AbortController();
+  const fetcher = vi.fn(async () => new Response(new ReadableStream({ start() {} }), { headers: { 'Content-Type': 'application/pdf' } }));
+  vi.stubGlobal('fetch', fetcher);
+  const result = downloadReportFile(job, controller.signal);
+  await Promise.resolve();
+  controller.abort();
+  await expect(result).rejects.toMatchObject({ name: 'AbortError' });
+  expect(fetcher).toHaveBeenCalledOnce(); expect(click).not.toHaveBeenCalled();
+});
