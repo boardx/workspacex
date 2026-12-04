@@ -1,6 +1,6 @@
 ---
 name: decision-brief
-version: 1.0.0
+version: 1.0.1
 capability_id: WX-WORK-S012
 metadata:
   work:
@@ -35,11 +35,827 @@ metadata:
     jurisdictions: ["CN", "US"]
     evalSuiteId: S012
     inputSchema:
-      $ref: "requirements/work-stack-v2/skills/S012-decision-brief.md#输入契约"
-      summary: "输入不变量（在 zod `superRefine` 里实现，违反即返回对应 typed error）："
+      type: object
+      properties:
+        mode:
+          type: string
+          enum:
+            - evidence-backed
+            - framing-first
+            - handoff
+        request:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        options:
+          type: array
+          items:
+            type: object
+            properties:
+              optionId:
+                type: string
+                minLength: 1
+                maxLength: 40
+              title:
+                type: string
+                minLength: 1
+                maxLength: 80
+              description:
+                type: string
+                maxLength: 600
+              isBaseline:
+                type: boolean
+                default: false
+            required:
+              - optionId
+              - title
+            additionalProperties: false
+          maxItems: 8
+          default: []
+        criteria:
+          type: array
+          items:
+            type: object
+            properties:
+              criterionId:
+                type: string
+              label:
+                type: string
+                maxLength: 60
+              direction:
+                type: string
+                enum:
+                  - higher-better
+                  - lower-better
+              measure:
+                type: string
+                maxLength: 200
+              weight:
+                type: number
+                minimum: 0
+                maximum: 1
+            required:
+              - criterionId
+              - label
+              - direction
+            additionalProperties: false
+          maxItems: 6
+          default: []
+        weightsSource:
+          type: string
+          enum:
+            - decision-owner
+            - caller-stated
+            - none
+          default: none
+        hardConstraints:
+          type: array
+          items:
+            type: object
+            properties:
+              constraintId:
+                type: string
+              text:
+                type: string
+                maxLength: 200
+              source:
+                type: string
+                enum:
+                  - input
+                  - regulation
+              regulationRef:
+                type: string
+              requirementRef:
+                type: string
+            required:
+              - constraintId
+              - text
+              - source
+            additionalProperties: false
+            if:
+              properties:
+                source:
+                  const: regulation
+            then:
+              required:
+                - regulationRef
+              properties:
+                regulationRef:
+                  minLength: 1
+          default: []
+        evidenceReviewReportId:
+          type: string
+        researchSynthesisId:
+          type: string
+        riskAssessmentId:
+          type: string
+        revisionOf:
+          type: string
+        selectedOptionId:
+          type: string
+        decisionDeadline:
+          type: string
+          format: date
+        projectId:
+          type: string
+        jurisdictions:
+          type: array
+          items:
+            type: string
+            enum:
+              - CN
+              - US
+          minItems: 1
+          default:
+            - CN
+        locale:
+          type: string
+          enum:
+            - zh-CN
+            - en-US
+          default: zh-CN
+        briefProfile:
+          type: string
+          enum:
+            - executive
+            - decision-science
+            - process-change
+            - requirements
+        claimedDecisionOwnerUserId:
+          type: string
+        claimedAudienceUserIds:
+          type: array
+          items:
+            type: string
+          maxItems: 50
+        claimedGovernanceBody:
+          type: string
+          enum:
+            - individual
+            - committee
+            - board
+            - party-committee-collective
+      required:
+        - mode
+        - request
+      additionalProperties: false
+      allOf:
+        - if:
+            properties:
+              mode:
+                const: evidence-backed
+          then:
+            required:
+              - evidenceReviewReportId
+              - researchSynthesisId
+        - if:
+            properties:
+              mode:
+                const: framing-first
+          then:
+            not:
+              required:
+                - evidenceReviewReportId
+        - if:
+            properties:
+              mode:
+                const: handoff
+          then:
+            required:
+              - revisionOf
+              - selectedOptionId
     outputSchema:
-      $ref: "requirements/work-stack-v2/skills/S012-decision-brief.md#输出契约"
-      summary: "「需要补框架」不是错误，而是 `status: needs-framing` 的正常产出（§5 欠定表）。"
+      anyOf:
+        - type: object
+          properties:
+            briefId:
+              type: string
+            mode:
+              enum:
+                - evidence-backed
+                - framing-first
+            status:
+              enum:
+                - ready
+                - provisional-pending-risk
+                - needs-framing
+            briefProfile:
+              enum:
+                - executive
+                - decision-science
+                - process-change
+                - requirements
+            profileSource:
+              enum:
+                - input
+                - digital-human-default
+                - fallback
+            revisionOf:
+              type: string
+            decisionQuestion:
+              type: string
+              maxLength: 200
+            decisionScope:
+              type: object
+              properties:
+                includes:
+                  type: string
+                excludes:
+                  type: string
+              required:
+                - includes
+                - excludes
+              additionalProperties: false
+            decisionDeadline:
+              type:
+                - string
+                - 'null'
+            costOfDelay:
+              type: string
+              minLength: 1
+            reversibility:
+              type: object
+              properties:
+                level:
+                  enum:
+                    - reversible
+                    - costly-to-reverse
+                    - irreversible
+                reason:
+                  type: string
+              required:
+                - level
+                - reason
+              additionalProperties: false
+            governanceBody:
+              enum:
+                - individual
+                - committee
+                - board
+                - party-committee-collective
+            governanceSource:
+              enum:
+                - org-policy
+                - caller-claimed-unverified
+                - default-individual
+            framingGaps:
+              type: array
+              items:
+                enum:
+                  - options
+                  - criteria
+                  - weights
+                  - deadline
+            hardConstraints:
+              type: array
+              items:
+                type: object
+                properties:
+                  constraintId:
+                    type: string
+                  text:
+                    type: string
+                  source:
+                    enum:
+                      - input
+                      - org-policy
+                      - regulation
+                  regulationRef:
+                    type: string
+                  requirementRef:
+                    type: string
+                required:
+                  - constraintId
+                  - text
+                  - source
+                additionalProperties: false
+            demotedConstraints:
+              type: array
+              items:
+                type: object
+                properties:
+                  constraintId:
+                    type: string
+                  asCriterionId:
+                    type: string
+                  reason:
+                    const: no-requirement-ref
+                required:
+                  - constraintId
+                  - asCriterionId
+                  - reason
+                additionalProperties: false
+            criteria:
+              type: array
+              items:
+                type: object
+                properties:
+                  criterionId:
+                    type: string
+                  label:
+                    type: string
+                  direction:
+                    enum:
+                      - higher-better
+                      - lower-better
+                  measure:
+                    type: string
+                  weight:
+                    type: number
+                required:
+                  - criterionId
+                  - label
+                  - direction
+                additionalProperties: false
+            weightsSource:
+              enum:
+                - decision-owner
+                - caller-stated
+                - none
+            options:
+              type: array
+              items:
+                type: object
+                properties:
+                  optionId:
+                    type: string
+                  title:
+                    type: string
+                  isBaseline:
+                    type: boolean
+                  origin:
+                    enum:
+                      - input
+                      - skill-proposed
+                  baselineCost:
+                    type: string
+                  constraintCheck:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        constraintId:
+                          type: string
+                        satisfied:
+                          enum:
+                            - true
+                            - unknown
+                      required:
+                        - constraintId
+                        - satisfied
+                      additionalProperties: false
+                  cells:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        criterionId:
+                          type: string
+                        rating:
+                          enum:
+                            - better
+                            - same
+                            - worse
+                            - unknown
+                        basis:
+                          anyOf:
+                            - type: object
+                              properties:
+                                kind:
+                                  const: claim
+                                claimId:
+                                  type: string
+                                certainty:
+                                  enum:
+                                    - high
+                                    - moderate
+                                    - low
+                                    - very-low
+                                allowedAssertion:
+                                  enum:
+                                    - state
+                                    - likely
+                                    - preliminary
+                                    - hypothesis-only
+                              required:
+                                - kind
+                                - claimId
+                                - certainty
+                                - allowedAssertion
+                              additionalProperties: false
+                            - type: object
+                              properties:
+                                kind:
+                                  const: finding
+                                findingId:
+                                  type: string
+                                confidence:
+                                  enum:
+                                    - high
+                                    - medium
+                                    - low
+                              required:
+                                - kind
+                                - findingId
+                                - confidence
+                              additionalProperties: false
+                            - type: object
+                              properties:
+                                kind:
+                                  const: assumption
+                                assumptionId:
+                                  type: string
+                              required:
+                                - kind
+                                - assumptionId
+                              additionalProperties: false
+                            - type: object
+                              properties:
+                                kind:
+                                  const: unknown
+                              required:
+                                - kind
+                              additionalProperties: false
+                            - type: object
+                              properties:
+                                kind:
+                                  const: withheld
+                                reason:
+                                  const: unauthorized
+                              required:
+                                - kind
+                                - reason
+                              additionalProperties: false
+                        note:
+                          type: string
+                      required:
+                        - criterionId
+                        - rating
+                        - basis
+                        - note
+                      additionalProperties: false
+                  reviewTrigger:
+                    type: object
+                    properties:
+                      metric:
+                        type: string
+                      threshold:
+                        type: string
+                      checkBy:
+                        type: string
+                    required:
+                      - metric
+                      - threshold
+                      - checkBy
+                    additionalProperties: false
+                  killCriteria:
+                    type: string
+                required:
+                  - optionId
+                  - title
+                  - isBaseline
+                  - origin
+                  - constraintCheck
+                  - cells
+                  - reviewTrigger
+                additionalProperties: false
+            screenedOut:
+              type: array
+              items:
+                type: object
+                properties:
+                  optionId:
+                    type: string
+                  title:
+                    type: string
+                  reason:
+                    enum:
+                      - violates-constraint
+                      - dominated
+                      - not-exclusive-merged
+                  detail:
+                    type: string
+                required:
+                  - optionId
+                  - title
+                  - reason
+                  - detail
+                additionalProperties: false
+            comparison:
+              type: object
+              properties:
+                result:
+                  enum:
+                    - dominance
+                    - weighted-leader
+                    - trade-off
+                dominance:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      dominant:
+                        type: string
+                      dominated:
+                        type: string
+                    required:
+                      - dominant
+                      - dominated
+                    additionalProperties: false
+                sensitivity:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      criterionId:
+                        type: string
+                      flipPoint:
+                        type:
+                          - number
+                          - 'null'
+                      fragile:
+                        type: boolean
+                    required:
+                      - criterionId
+                      - flipPoint
+                      - fragile
+                    additionalProperties: false
+                sensitivityComputed:
+                  type: boolean
+                tradeOffStatement:
+                  type: string
+              required:
+                - result
+                - dominance
+                - sensitivityComputed
+              additionalProperties: false
+            assumptions:
+              type: array
+              items:
+                type: object
+                properties:
+                  assumptionId:
+                    type: string
+                  text:
+                    type: string
+                  loadBearing:
+                    type: boolean
+                  ifFalse:
+                    type: string
+                  howToTest:
+                    type: string
+                  testCostOrTime:
+                    type: string
+                  worthWaiting:
+                    type:
+                      - boolean
+                      - 'null'
+                required:
+                  - assumptionId
+                  - text
+                  - loadBearing
+                  - worthWaiting
+                additionalProperties: false
+            recommendation:
+              type: object
+              properties:
+                kind:
+                  enum:
+                    - recommend
+                    - recommend-conditional
+                    - defer-for-information
+                    - no-recommendation
+                optionId:
+                  type:
+                    - string
+                    - 'null'
+                condition:
+                  type: string
+                ceilingApplied:
+                  type: object
+                  properties:
+                    minLoadBearingCertainty:
+                      enum:
+                        - high
+                        - moderate
+                        - low
+                        - very-low
+                        - insufficient
+                        - assumption-only
+                        - unknown-present
+                    reversibility:
+                      type: string
+                    maxAllowedKind:
+                      type: string
+                  required:
+                    - minLoadBearingCertainty
+                    - reversibility
+                    - maxAllowedKind
+                  additionalProperties: false
+                rationale:
+                  type: string
+              required:
+                - kind
+                - optionId
+                - ceilingApplied
+                - rationale
+              additionalProperties: false
+            strongestCaseAgainst:
+              anyOf:
+                - type: object
+                  properties:
+                    optionId:
+                      type: string
+                    argument:
+                      type: string
+                  required:
+                    - optionId
+                    - argument
+                  additionalProperties: false
+                - type: 'null'
+            riskHandoff:
+              type: object
+              properties:
+                riskAssessmentId:
+                  type:
+                    - string
+                    - 'null'
+                pending:
+                  type: boolean
+              required:
+                - riskAssessmentId
+                - pending
+              additionalProperties: false
+            decisionRequest:
+              type: object
+              properties:
+                ask:
+                  type: string
+                decisionOwner:
+                  type:
+                    - string
+                    - 'null'
+                ownerNeeded:
+                  type: boolean
+                authorityNotes:
+                  type: array
+                  items:
+                    type: string
+                decisionStatus:
+                  const: awaiting-decision
+              required:
+                - ask
+                - decisionOwner
+                - ownerNeeded
+                - authorityNotes
+                - decisionStatus
+              additionalProperties: false
+            optionCardProjection:
+              type: array
+              items:
+                type: object
+                properties:
+                  optionId:
+                    type: string
+                  title:
+                    type: string
+                  effort:
+                    enum:
+                      - "\u4F4E"
+                      - "\u4E2D"
+                      - "\u9AD8"
+                  timeToValue:
+                    type: string
+                  expectedReturn:
+                    type: string
+                required:
+                  - optionId
+                  - title
+                  - effort
+                  - timeToValue
+                  - expectedReturn
+                additionalProperties: false
+            omittedBasis:
+              type: array
+              items:
+                type: object
+                properties:
+                  optionId:
+                    type: string
+                  criterionId:
+                    type: string
+                  reason:
+                    enum:
+                      - unauthorized
+                      - expired
+                      - withdrawn
+                      - insufficient-certainty
+                      - citation-reverify-failed
+                required:
+                  - optionId
+                  - criterionId
+                  - reason
+                additionalProperties: false
+            audienceDigest:
+              type: string
+            limitations:
+              type: array
+              items:
+                type: string
+          required:
+            - briefId
+            - mode
+            - status
+            - briefProfile
+            - profileSource
+            - decisionQuestion
+            - decisionScope
+            - decisionDeadline
+            - costOfDelay
+            - reversibility
+            - governanceBody
+            - governanceSource
+            - framingGaps
+            - hardConstraints
+            - demotedConstraints
+            - criteria
+            - weightsSource
+            - options
+            - screenedOut
+            - comparison
+            - assumptions
+            - recommendation
+            - strongestCaseAgainst
+            - riskHandoff
+            - decisionRequest
+            - optionCardProjection
+            - omittedBasis
+            - audienceDigest
+            - limitations
+          additionalProperties: false
+          if:
+            properties:
+              status:
+                const: needs-framing
+          then:
+            properties:
+              framingGaps:
+                minItems: 1
+        - type: object
+          properties:
+            briefId:
+              type: string
+            selectedOptionId:
+              type: string
+            selectedBy:
+              const: choose_execution_option
+            interruptRequestId:
+              type: string
+            reviewTrigger:
+              type: object
+              properties:
+                metric:
+                  type: string
+                threshold:
+                  type: string
+                checkBy:
+                  type: string
+              required:
+                - metric
+                - threshold
+                - checkBy
+              additionalProperties: false
+            killCriteria:
+              type:
+                - string
+                - 'null'
+            carriedAssumptions:
+              type: array
+              items:
+                type: object
+                properties:
+                  assumptionId:
+                    type: string
+                  text:
+                    type: string
+                  howToTest:
+                    type: string
+                required:
+                  - assumptionId
+                  - text
+                additionalProperties: false
+            recommendationWasFollowed:
+              type: boolean
+          required:
+            - briefId
+            - selectedOptionId
+            - selectedBy
+            - interruptRequestId
+            - reviewTrigger
+            - killCriteria
+            - carriedAssumptions
+            - recommendationWasFollowed
+          additionalProperties: false
 ---
 
 # 决策简报（S012）
@@ -53,7 +869,7 @@ S012 回答的问题是：「谁要在什么时候、在哪几个互斥方案之
 
 ## 输入 / 输出契约
 
-完整 `inputSchema` / `outputSchema` 定义见实体文档对应章节（本文件 frontmatter `metadata.work` 只放摘要 + 指回引用，避免同一事实两处声明）：
+机器契约由本文件 frontmatter 的 `metadata.work` 提供。业务规则与跨字段校验见实体文档：
 - 输入契约：`requirements/work-stack-v2/skills/S012-decision-brief.md` 「输入契约」一节
 - 输出契约：`requirements/work-stack-v2/skills/S012-decision-brief.md` 「输出契约」一节
 

@@ -1,6 +1,6 @@
 ---
 name: sql-query
-version: 1.0.0
+version: 1.0.1
 capability_id: WX-WORK-S160
 metadata:
   work:
@@ -27,11 +27,471 @@ metadata:
     jurisdictions: ["CN", "US"]
     evalSuiteId: S160
     inputSchema:
-      $ref: "requirements/work-stack-v2/skills/S160-sql-query.md#输入契约"
-      summary: "不变量："
+      type: object
+      properties:
+        mode:
+          enum:
+            - answer
+            - reconcile
+        question:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        spec:
+          type: object
+          properties:
+            grain:
+              type: array
+              items:
+                type: string
+              minItems: 1
+              maxItems: 6
+            measures:
+              type: array
+              items:
+                type: object
+                properties:
+                  name:
+                    type: string
+                  aggregate:
+                    enum:
+                      - count
+                      - count_distinct
+                      - sum
+                      - avg
+                      - ratio
+                      - min
+                      - max
+                  numerator:
+                    type: string
+                  denominator:
+                    type: string
+                required:
+                  - name
+                  - aggregate
+                additionalProperties: false
+                if:
+                  properties:
+                    aggregate:
+                      const: ratio
+                then:
+                  required:
+                    - numerator
+                    - denominator
+            filters:
+              type: array
+              items:
+                type: object
+                properties:
+                  field:
+                    type: string
+                  op:
+                    enum:
+                      - '='
+                      - '!='
+                      - in
+                      - '>='
+                      - <
+                  value:
+                    anyOf:
+                      - type: string
+                      - type: array
+                        items:
+                          type: string
+                required:
+                  - field
+                  - op
+                  - value
+                additionalProperties: false
+            timeWindow:
+              type: object
+              properties:
+                field:
+                  type: string
+                from:
+                  type: string
+                to:
+                  type: string
+                timezone:
+                  type: string
+              required:
+                - field
+                - from
+                - to
+                - timezone
+              additionalProperties: false
+            expectedMaxRows:
+              type: integer
+              minimum: 1
+              maximum: 100000
+          required:
+            - grain
+            - measures
+          additionalProperties: false
+        reconcile:
+          type: object
+          properties:
+            leftView:
+              type: string
+            rightView:
+              type: string
+            key:
+              type: array
+              items:
+                type: string
+            compare:
+              type: array
+              items:
+                type: string
+          required:
+            - leftView
+            - rightView
+            - key
+            - compare
+          additionalProperties: false
+        weekStart:
+          enum:
+            - monday
+            - sunday
+      required:
+        - mode
+        - question
+      additionalProperties: false
+      if:
+        properties:
+          mode:
+            const: reconcile
+      then:
+        required:
+          - reconcile
+      else:
+        not:
+          required:
+            - reconcile
     outputSchema:
-      $ref: "requirements/work-stack-v2/skills/S160-sql-query.md#输出契约"
-      summary: "不变量："
+      type: object
+      properties:
+        status:
+          enum:
+            - answered
+            - needs_clarification
+            - refused
+        spec:
+          type: object
+          properties:
+            grain:
+              type: array
+              items:
+                type: string
+              minItems: 1
+              maxItems: 6
+            measures:
+              type: array
+              items:
+                type: object
+                properties:
+                  name:
+                    type: string
+                  aggregate:
+                    enum:
+                      - count
+                      - count_distinct
+                      - sum
+                      - avg
+                      - ratio
+                      - min
+                      - max
+                  numerator:
+                    type: string
+                  denominator:
+                    type: string
+                required:
+                  - name
+                  - aggregate
+                additionalProperties: false
+                if:
+                  properties:
+                    aggregate:
+                      const: ratio
+                then:
+                  required:
+                    - numerator
+                    - denominator
+            filters:
+              type: array
+              items:
+                type: object
+                properties:
+                  field:
+                    type: string
+                  op:
+                    enum:
+                      - '='
+                      - '!='
+                      - in
+                      - '>='
+                      - <
+                  value:
+                    anyOf:
+                      - type: string
+                      - type: array
+                        items:
+                          type: string
+                required:
+                  - field
+                  - op
+                  - value
+                additionalProperties: false
+            timeWindow:
+              type: object
+              properties:
+                field:
+                  type: string
+                from:
+                  type: string
+                to:
+                  type: string
+                timezone:
+                  type: string
+              required:
+                - field
+                - from
+                - to
+                - timezone
+              additionalProperties: false
+            expectedMaxRows:
+              type: integer
+              minimum: 1
+              maximum: 100000
+          required:
+            - grain
+            - measures
+          additionalProperties: false
+        sql:
+          type: string
+          maxLength: 16384
+        sqlSha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        dataSourceId:
+          type: string
+        schemaSnapshot:
+          type: array
+          items:
+            type: object
+            properties:
+              view:
+                type: string
+              columns:
+                type: array
+                items:
+                  type: string
+            required:
+              - view
+              - columns
+            additionalProperties: false
+        result:
+          type: object
+          properties:
+            columns:
+              type: array
+              items:
+                type: string
+            rows:
+              type: array
+              items:
+                type: object
+                additionalProperties: {}
+              maxItems: 100
+            rowCount:
+              type: integer
+              minimum: 0
+              maximum: 100
+            truncated:
+              const: false
+          required:
+            - columns
+            - rows
+            - rowCount
+            - truncated
+          additionalProperties: false
+        probeFindings:
+          type: array
+          items:
+            type: object
+            properties:
+              kind:
+                enum:
+                  - join_fanout
+                  - zero_denominator
+                  - null_in_grain
+                  - window_edge
+              detail:
+                type: string
+              affectedGroups:
+                type: number
+            required:
+              - kind
+              - detail
+              - affectedGroups
+            additionalProperties: false
+        assumptions:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              text:
+                type: string
+              alternative:
+                type: string
+            required:
+              - id
+              - text
+            additionalProperties: false
+        clarifications:
+          type: array
+          items:
+            type: string
+        error:
+          anyOf:
+            - type: object
+              properties:
+                code:
+                  const: SPEC_AMBIGUOUS
+                missing:
+                  type: array
+                  items:
+                    enum:
+                      - grain
+                      - measures
+                      - timeWindow
+                      - timezone
+                      - denominator
+              required:
+                - code
+                - missing
+              additionalProperties: false
+            - type: object
+              properties:
+                code:
+                  const: COLUMN_NOT_IN_SCHEMA
+                column:
+                  type: string
+              required:
+                - code
+                - column
+              additionalProperties: false
+            - type: object
+              properties:
+                code:
+                  const: RESULT_TRUNCATED
+                expectedMaxRows:
+                  type: number
+              required:
+                - code
+                - expectedMaxRows
+              additionalProperties: false
+            - type: object
+              properties:
+                code:
+                  const: STATEMENT_NOT_SUPPORTED
+              required:
+                - code
+              additionalProperties: false
+            - type: object
+              properties:
+                code:
+                  const: SOURCE_REFUSED
+                retryable:
+                  const: false
+              required:
+                - code
+                - retryable
+              additionalProperties: false
+            - type: object
+              properties:
+                code:
+                  const: BUSY
+                retryable:
+                  const: true
+              required:
+                - code
+                - retryable
+              additionalProperties: false
+            - type: object
+              properties:
+                code:
+                  const: UPSTREAM_REVIEW_REQUIRED
+                retryable:
+                  const: false
+              required:
+                - code
+                - retryable
+              additionalProperties: false
+            - type: object
+              properties:
+                code:
+                  const: PERMISSION_DENIED
+                retryable:
+                  const: false
+              required:
+                - code
+                - retryable
+              additionalProperties: false
+            - type: object
+              properties:
+                code:
+                  const: INPUT_INVALID
+                issues:
+                  type: array
+                  items:
+                    type: string
+              required:
+                - code
+                - issues
+              additionalProperties: false
+        toolCalls:
+          type: integer
+          minimum: 0
+          maximum: 4
+      required:
+        - status
+        - spec
+        - sql
+        - sqlSha256
+        - dataSourceId
+        - schemaSnapshot
+        - probeFindings
+        - assumptions
+        - toolCalls
+      additionalProperties: false
+      allOf:
+        - if:
+            properties:
+              status:
+                const: answered
+          then:
+            required:
+              - result
+            not:
+              required:
+                - error
+          else:
+            not:
+              required:
+                - result
+        - if:
+            properties:
+              status:
+                const: needs_clarification
+          then:
+            required:
+              - clarifications
+            properties:
+              clarifications:
+                minItems: 1
 ---
 
 # SQL 查询（S160）
@@ -45,7 +505,7 @@ metadata:
 
 ## 输入 / 输出契约
 
-完整 `inputSchema` / `outputSchema` 定义见实体文档对应章节（本文件 frontmatter `metadata.work` 只放摘要 + 指回引用，避免同一事实两处声明）：
+机器契约由本文件 frontmatter 的 `metadata.work` 提供。业务规则与跨字段校验见实体文档：
 - 输入契约：`requirements/work-stack-v2/skills/S160-sql-query.md` 「输入契约」一节
 - 输出契约：`requirements/work-stack-v2/skills/S160-sql-query.md` 「输出契约」一节
 

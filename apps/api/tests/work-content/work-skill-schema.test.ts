@@ -43,11 +43,12 @@ const packet = {
 };
 
 function compileContract(stableId: string) {
-  const pack = ["S005", "S021", "S022", "S023", "S024", "S025", "S026", "S029", "S030", "S031", "S032", "S033", "S034", "S035", "S036"].includes(stableId)
+  const pack = ["S005", "S021", "S022", "S023", "S024", "S025", "S026", "S028", "S029", "S030", "S031", "S032", "S033", "S034", "S035", "S036"].includes(stableId)
     ? buildWorkSalesPack()
-    : ["S010", "S016", "S020", "S167", "S168", "S171", "S172"].includes(stableId) ? buildWorkResearchPack() : buildWorkProductPack().pack;
+    : ["S010", "S012", "S016", "S020", "S158", "S160", "S167", "S168", "S171", "S172"].includes(stableId) ? buildWorkResearchPack() : buildWorkProductPack().pack;
   const skill = pack.skills.find(({ name }) => name === stableId);
-  expect(skill?.semanticVersion).toBe(stableId === "S064" ? "1.1.1" : "1.0.1");
+  const versions: Record<string, string> = { S006: "2.0.0", S064: "1.1.1" };
+  expect(skill?.semanticVersion).toBe(versions[stableId] ?? "1.0.1");
   const schema = WorkSkillManifest.parse(skill?.manifest.work);
   return {
     input: newWorkSkillSchemaValidator().compile(schema.inputSchema),
@@ -1415,5 +1416,252 @@ describe("S069 roadmap planning candidate", () => {
     expect(output(health)).toBe(true);
     expect(output({ ...health, status: "approved" })).toBe(false);
     expect(output({ ...health, planId: "plan-1" })).toBe(false);
+  });
+});
+
+describe("S006 meeting summary candidate", () => {
+  const request = { material: { kind: "notes", fileId: "notes-1", fileVersionId: "v1" }, locale: "en-US" };
+  const decision = {
+    decisionId: "D1", statement: "Keep the existing setup flow.", decisionState: "recorded-in-notes",
+    decidedBy: { ref: "unknown", speakerResolved: false },
+    evidence: [{ kind: "notes-line", id: "line-1", quote: "Keep the existing setup flow." }],
+  };
+  const report = {
+    recordId: "record-1", materialRef: { ...request.material, contentDigest: "digest-1" },
+    metadata: { title: "Setup review", heldAt: "unknown", durationMin: "unknown", organizer: "unknown", attendees: [],
+      agendaSource: "none", meetingType: "unknown" },
+    coverage: { totalSegments: 1, citableSegments: 1, excludedSegments: [], unassignedSpeakerChannels: [] },
+    summary: [], topics: [], decisions: [decision], commitmentCandidates: [], unresolvedItems: [],
+    contentOriginatedRequests: [], sensitivityFlags: [], distributionHint: "attendees", deliveryState: "draft-not-sent",
+  };
+  it("requires a frozen reference rather than inserted transcript content", () => {
+    const { input } = compileContract("S006");
+    expect(input(request)).toBe(true);
+    expect(input({ ...request, material: { ...request.material, fileVersionId: undefined } })).toBe(false);
+    expect(input({ ...request, maxDurationMin: 121 })).toBe(false);
+  });
+  it("separates a note from confirmation and restricts sensitive distribution", () => {
+    const { output } = compileContract("S006");
+    expect(output(report)).toBe(true);
+    expect(output({ ...report, decisions: [{ ...decision, decisionState: "confirmed" }] })).toBe(false);
+    expect(output({ ...report, decisions: [{ ...decision, decidedBy: { ref: { id: "user-1" }, speakerResolved: false } }] })).toBe(false);
+    expect(output({ ...report, sensitivityFlags: ["external-attendees"] })).toBe(false);
+  });
+});
+
+describe("S017 task extraction candidate", () => {
+  const request = { mode: "meeting-commitments", meetingRecordRef: { recordId: "record-1", contentDigest: "digest-1" },
+    upstreamSchemaVersion: "S006@2", locale: "en-US" };
+  const candidate = {
+    taskCandidateId: "T1", taskKind: "own-commitment", title: "Write setup note", deliverable: null,
+    doneCriterion: null, vagueness: ["no-object", "no-done-signal"], beneficiary: null,
+    commitmentStrength: "tentative", precondition: null, decisionGate: "awaiting-decision", relatedDecisionId: null,
+    reviveWhen: null, requiresConfirmation: true, ownerHint: { side: "us" }, ownerHintBasis: null,
+    ownerMissingReason: "speaker-unresolved", speakerChannelId: "channel-1", dueAsStated: null,
+    dueExpression: { kind: "none" }, dueConflict: null, sourceCandidateIds: ["C1"], splitIndex: null,
+    possibleSameDeliverableAs: [], evidence: [{ kind: "segment", id: "segment-1" }],
+  };
+  const report = {
+    setId: "set-1", mode: request.mode, sourceRef: { kind: "s006-meeting-record", id: "record-1", contentDigest: "digest-1" },
+    locale: "en-US", visibility: "author-only", taskCandidates: [candidate], excluded: [], noTaskReasons: [],
+    coverage: { sourceCandidates: 1, emitted: 1, excluded: 0, split: 0, merged: 0 }, warnings: [], deliveryState: "draft-not-sent",
+  };
+  it("accepts the locked source and rejects the other mode's version or reference", () => {
+    const { input } = compileContract("S017");
+    expect(input(request)).toBe(true);
+    expect(input({ ...request, upstreamSchemaVersion: "S006@1" })).toBe(false);
+    expect(input({ ...request, synthesisRef: { synthesisId: "s1", contentDigest: "digest" } })).toBe(false);
+  });
+  it("requires confirmation and preserves the absence of a due date", () => {
+    const { output } = compileContract("S017");
+    expect(output(report)).toBe(true);
+    expect(output({ ...report, taskCandidates: [{ ...candidate, requiresConfirmation: false }] })).toBe(false);
+    expect(output({ ...report, taskCandidates: [{ ...candidate, dueExpression: { kind: "business-day-offset", n: 2 } }] })).toBe(false);
+  });
+});
+
+describe("S028 sales call summary candidate", () => {
+  const material = { kind: "notes", fileId: "notes-1", fileVersionId: "v1" };
+  const request = { material, locale: "en-US" };
+  const report = {
+    recordId: "record-1", materialRef: { ...material, contentDigest: "digest-1" },
+    account: { accountId: "unverified", opportunityId: "unverified", basis: "caller-declared" },
+    callType: "unknown", participants: [], coverage: { totalSegments: 1, citableSegments: 1, excludedSegments: [] },
+    coverageGaps: [{ kind: "no-brief", reason: "not-supplied" }], discoveredNeeds: [],
+    qualification: { framework: "none", dimensions: [] }, objections: [], competitorsMentioned: [],
+    commitments: { us: [], them: [] }, nextStep: { kind: "none", evidence: [] }, briefComparison: "no-brief",
+    crmChangeProposals: [], followUpDraft: null, internalSummary: { tldr: [], risks: [] }, contentOriginatedRequests: [],
+    complianceFlags: [], deliveryState: "draft-not-sent",
+  };
+  it("requires related references to belong to a declared workflow and account scope", () => {
+    const { input } = compileContract("S028");
+    expect(input(request)).toBe(true);
+    expect(input({ ...request, meetingPrepBriefRef: "brief-1" })).toBe(false);
+    expect(input({ ...request, claimedOpportunityId: "opportunity-1" })).toBe(false);
+  });
+  it("requires an explicit reason for a missing brief and does not report confirmed evidence from notes", () => {
+    const { output } = compileContract("S028");
+    expect(output(report)).toBe(true);
+    expect(output({ ...report, coverageGaps: [] })).toBe(false);
+    expect(output({ ...report, qualification: { framework: "BANT", dimensions: [{ key: "budget", strength: "evidenced", evidence: [] }] } })).toBe(false);
+    expect(output({ ...report, deliveryState: "sent" })).toBe(false);
+  });
+});
+
+describe("S008 competitive analysis candidate", () => {
+  const request = { mode: "landscape", subject: { ourProductId: "p1", decisionContext: "strategy" }, evidence: {}, locale: "en-US" };
+  const report = {
+    analysisId: "analysis-1", mode: request.mode, status: "provisional", subject: request.subject,
+    comparisonBasis: { geography: "US", segment: "small teams", edition: "public", asOf: "2026-12-05" },
+    competitiveSet: [{ competitorId: "p1", name: "Setup tool", tier: "self", inclusionBasis: "self", inclusionEvidenceIds: [] }],
+    sources: [], capabilities: [], matrix: [], positioning: [], implications: [], unknowns: [], offScopeObservations: [],
+    inputDigest: { sourcesOffered: 0, sourcesRejected: [] }, audience: "internal-only",
+  };
+  it("requires the appropriate mode evidence and validates an inline search ledger", () => {
+    const { input } = compileContract("S008");
+    expect(input(request)).toBe(true);
+    expect(input({ ...request, mode: "win-loss" })).toBe(false);
+    expect(input({ ...request, evidence: { searchLedger: {} } })).toBe(false);
+  });
+  it("preserves internal-only audience and requires evidence for a positive comparison cell", () => {
+    const { output } = compileContract("S008");
+    expect(output(report)).toBe(true);
+    expect(output({ ...report, audience: "external" })).toBe(false);
+    expect(output({ ...report, matrix: [{
+      competitorId: "p1", featureId: "f1", status: "yes", evidenceIds: [], strongestSourceClass: null,
+      observedAt: null, stale: false, geography: "US", note: "No verified source.",
+    }] })).toBe(false);
+  });
+});
+
+describe("S012 decision brief candidate", () => {
+  const request = { mode: "framing-first", request: "Choose how to summarize the setup problem.", decisionDeadline: "2028-02-29" };
+  const report = {
+    briefId: "brief-1", selectedOptionId: "option-1", selectedBy: "choose_execution_option",
+    interruptRequestId: "approval-1", reviewTrigger: { metric: "setup completion", threshold: "target", checkBy: "2028-03-30" },
+    killCriteria: null, carriedAssumptions: [], recommendationWasFollowed: false,
+  };
+  it("validates real calendar dates and requires reviewed evidence for evidence-backed mode", () => {
+    const { input } = compileContract("S012");
+    expect(input(request)).toBe(true);
+    expect(input({ ...request, decisionDeadline: "2027-02-29" })).toBe(false);
+    expect(input({ ...request, mode: "evidence-backed" })).toBe(false);
+    expect(input({ ...request, evidenceReviewReportId: "audit-1" })).toBe(false);
+  });
+  it("requires a human selection receipt before acceptance of an execution handoff", () => {
+    const { output } = compileContract("S012");
+    expect(output(report)).toBe(true);
+    expect(output({ ...report, selectedBy: "model" })).toBe(false);
+    expect(output({ ...report, interruptRequestId: undefined })).toBe(false);
+  });
+});
+
+describe("S158 data validation candidate", () => {
+  const request = { datasets: [{ datasetId: "example", inlineRows: [{ value: 1 }] }] };
+  const rule = {
+    ruleId: "rule-1", layer: "schema", severity: "blocker", severitySource: "default", status: "fail", failureCount: 1,
+    failures: [{ datasetId: "example", rowKey: "row-1", observed: "absent", expected: "number" }],
+  };
+  const report = {
+    profile: "analytical", profileSource: "fallback", snapshots: [], rules: [rule], recomputations: [],
+    reconciliations: [], gate: "block", requiredCaveats: [], blockingRuleIds: ["rule-1"], ruleSetDigest: "a".repeat(64),
+  };
+  it("uses exactly one data source per dataset", () => {
+    const { input } = compileContract("S158");
+    expect(input(request)).toBe(true);
+    expect(input({ datasets: [{ datasetId: "example" }] })).toBe(false);
+    expect(input({ datasets: [{ ...request.datasets[0], fileRef: { fileId: "file-1" } }] })).toBe(false);
+  });
+  it("fails closed on blocking rules and never presents cleaned rows", () => {
+    const { output } = compileContract("S158");
+    expect(output(report)).toBe(true);
+    expect(output({ ...report, gate: "pass", blockingRuleIds: [] })).toBe(false);
+    expect(output({ ...report, rules: [{ ...rule, failureCount: 0 }] })).toBe(false);
+    expect(output({ ...report, cleanedRows: [] })).toBe(false);
+  });
+});
+
+describe("S157 data exploration candidate", () => {
+  const datasetRef = { kind: "file", fileId: "dataset-1" };
+  const request = { mode: "profile", datasets: [{ datasetRef }] };
+  const column = {
+    name: "private-label", role: "identifier", roleEvidence: "Imported key", nullRate: 0, distinctCount: "<10",
+    cardinalityRatio: 1, topValues: [], sensitive: true, basis: "full",
+  };
+  const dataset = {
+    datasetRef, manifest: { format: "csv", rowCount: 4, columnCount: 1 }, sampling: { basis: "full" },
+    grain: { hypothesis: ["key"], status: "verified" }, columns: [column],
+  };
+  const report = {
+    mode: request.mode, domainProfile: "general", profileSource: "fallback", datasets: [dataset], traps: [],
+    candidateFindings: [], searchSpace: { slicesExamined: 0, metricsExamined: 0, timeWindowsExamined: 0 },
+    answerability: "answerable", answerabilityReasons: [], handoff: {}, suppressedCells: 1, injectionFlags: [],
+    execution: { codeSha256: "code", startedAt: "2026-12-05T00:00:00Z", finishedAt: "2026-12-05T00:01:00Z" },
+  };
+  it("requires a question or experiment plan in their respective modes", () => {
+    const { input } = compileContract("S157");
+    expect(input(request)).toBe(true);
+    expect(input({ ...request, mode: "question-scan" })).toBe(false);
+    expect(input({ ...request, mode: "experiment-precheck" })).toBe(false);
+  });
+  it("keeps sensitive values out and an unverified grain from a clean handoff", () => {
+    const { output } = compileContract("S157");
+    expect(output(report)).toBe(true);
+    expect(output({ ...report, datasets: [{ ...dataset, columns: [{ ...column, topValues: [{ value: "value", count: 1 }] }] }] })).toBe(false);
+    expect(output({ ...report, datasets: [{ ...dataset, grain: { ...dataset.grain, status: "unverified" } }] })).toBe(false);
+  });
+});
+
+describe("S160 SQL query candidate", () => {
+  const spec = { grain: ["channel"], measures: [{ name: "count", aggregate: "count" }] };
+  const request = { mode: "answer", question: "Count setup requests by channel.", spec };
+  const report = {
+    status: "answered", spec, sql: "SELECT COUNT(*) FROM setup_requests", sqlSha256: "a".repeat(64), dataSourceId: "authorized-source",
+    schemaSnapshot: [], result: { columns: ["count"], rows: [{ count: 1 }], rowCount: 1, truncated: false },
+    probeFindings: [], assumptions: [], toolCalls: 3,
+  };
+  it("accepts a query spec and refuses caller-supplied datasource or an incomplete ratio", () => {
+    const { input } = compileContract("S160");
+    expect(input(request)).toBe(true);
+    expect(input({ ...request, dataSourceId: "caller-source" })).toBe(false);
+    expect(input({ ...request, spec: { ...spec, measures: [{ name: "share", aggregate: "ratio" }] } })).toBe(false);
+  });
+  it("rejects a truncated answer, omitted result and excess calls", () => {
+    const { output } = compileContract("S160");
+    expect(output(report)).toBe(true);
+    expect(output({ ...report, result: { ...report.result, truncated: true } })).toBe(false);
+    expect(output({ ...report, result: undefined })).toBe(false);
+    expect(output({ ...report, toolCalls: 5 })).toBe(false);
+  });
+});
+
+describe("S161 statistical analysis candidate", () => {
+  const hypothesis = {
+    hypothesisId: "h1", origin: "ad-hoc", estimand: "association", metric: { column: "setup", unit: "count" },
+    analysisUnit: "workspace", direction: "two-sided", alpha: 0.05, practicalThreshold: 0, family: "primary",
+  };
+  const request = { mode: "ad-hoc", dataset: { inlineRows: [{ setup: 1 }] }, hypotheses: [hypothesis] };
+  const result = {
+    hypothesisId: "h1", method: "not-run", n: {}, estimate: null, ciLow: null, ciHigh: null, ciLevel: 0.95,
+    statistic: null, pRaw: null, pAdjusted: null, correction: "none", correctionBudget: 1,
+    significantAfterCorrection: null, practicalReading: null, assumptionChecks: [], flags: [],
+    caveats: [], allowedAssertion: "do-not-report", notRunReason: "insufficient-n", codeSha256: "code",
+  };
+  const report = {
+    reportId: "report-1", mode: "ad-hoc", domainProfile: "general", inputSnapshotSha256: "digest", specDigest: "spec",
+    seed: 1, runtime: { python: "3", numpy: "2", pandas: "2", scipy: null, statsmodels: null },
+    results: [result], verdict: "valid-with-caveats",
+  };
+  it("requires validation and an experiment design in experiment mode", () => {
+    const { input } = compileContract("S161");
+    expect(input(request)).toBe(true);
+    expect(input({ ...request, mode: "experiment" })).toBe(false);
+    expect(input({ ...request, hypotheses: [{ ...hypothesis, origin: "exploratory" }] })).toBe(false);
+  });
+  it("records why a result did not run and disallows an established claim in the ad hoc mode", () => {
+    const { output } = compileContract("S161");
+    expect(output(report)).toBe(true);
+    expect(output({ ...report, results: [{ ...result, notRunReason: undefined }] })).toBe(false);
+    expect(output({ ...report, results: [{ ...result, allowedAssertion: "establishes" }] })).toBe(false);
   });
 });
