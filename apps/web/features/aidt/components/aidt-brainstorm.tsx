@@ -234,7 +234,7 @@ export function AidtBrainstormConversation({ projectId, session, sessionToken, d
   const savedIds = saved?.selectedIds ?? [];
   const [picked, setPicked] = React.useState<string[] | null>(null);
   const [reviewed, setReviewed] = React.useState<string[] | null>(null);
-  const [guideBlocker, setGuideBlocker] = React.useState<string | null>(null);
+  const [guideBlocker, setGuideBlocker] = React.useState<{ entityId: string; message: string } | null>(null);
   const [classificationEdit, setClassificationEdit] = React.useState<{ base: string; fields: Record<string, string> } | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [failed, setFailed] = React.useState(false);
@@ -323,7 +323,7 @@ export function AidtBrainstormConversation({ projectId, session, sessionToken, d
       if (sessionToken) {
         const guide = await requestAidtGuide({ projectId, stageId: 4, entityId: session.id, sessionToken }, new AbortController().signal);
         if (guide.phase !== "ready" || guide.waitingFor) {
-          setGuideBlocker(guide.waitingFor || guide.currentField?.prompt || "请先在卡片引导中核对本轮讨论内容。");
+          setGuideBlocker({ entityId: session.id, message: guide.waitingFor || guide.currentField?.prompt || "请先在卡片引导中核对本轮讨论内容。" });
           return;
         }
       }
@@ -332,7 +332,21 @@ export function AidtBrainstormConversation({ projectId, session, sessionToken, d
       if (ok && accepted) {
         setReviewed(null);
         onConfirmed?.();
-      } else setFailed(true);
+      } else {
+        if (!ok && sessionToken) {
+          const sheets = await Promise.all(reviewedIds.map(async entityId => ({
+            entityId, guide: await requestAidtGuide({ projectId, stageId: 4, entityId, sessionToken }, new AbortController().signal),
+          })));
+          const pending = sheets.find(({ guide }) => guide.revision > 0 && (guide.phase !== "ready" || guide.waitingFor));
+          if (pending) {
+            const title = ideas.find(idea => idea.id === pending.entityId)?.title ?? "入选点子";
+            const task = pending.guide.waitingFor || pending.guide.currentField?.prompt || "请核对描述单中的讨论内容。";
+            setGuideBlocker({ entityId: pending.entityId, message: `「${title}」的描述单尚未完成。${task}` });
+            return;
+          }
+        }
+        setFailed(true);
+      }
     } catch { setFailed(true); }
     finally { setBusy(false); }
   }
@@ -404,8 +418,8 @@ export function AidtBrainstormConversation({ projectId, session, sessionToken, d
       <p role="status">{completed ? "本阶段已确认完成。" : guided ? `已审阅 ${reviewedIds.length} / 1 份入选点子描述单。` : `已审阅 ${reviewedIds.length} 份描述单；至少需要三份，且入选点子须包含在其中。`}</p>
       {!readOnly && !archived && (!guided || canComplete || completed) && <AidtConfirmAction size="sm" disabled={busy || running || completed} blocker={!canComplete ? (!unchanged ? "请先确认入选点子。" : savedIds.some(id => !reviewedIds.includes(id)) || reviewedIds.length < minimumSheets ? "请审阅至少三份描述单，并包含所有已入选点子。" : "请完成并确认点子分类，确保本轮产物已保存。") : null} onConfirm={() => void complete()}>确认完成本阶段</AidtConfirmAction>}
     </section>}
-    {guideBlocker && <div role="alert" className="space-y-2 text-13"><p>{guideBlocker}</p>
-      <Link className="text-primary underline" href={`/aidt/${encodeURIComponent(projectId)}?${new URLSearchParams({ step: "4", entity: session.id })}`}>返回卡片引导</Link>
+    {guideBlocker && <div role="alert" className="space-y-2 text-13"><p>{guideBlocker.message}</p>
+      <Link className="text-primary underline" href={`/aidt/${encodeURIComponent(projectId)}?${new URLSearchParams({ step: "4", entity: guideBlocker.entityId })}`}>{guideBlocker.entityId === session.id ? "返回卡片引导" : "补充这份描述单"}</Link>
     </div>}
     {busy && <p role="status">正在保存…</p>}
     {failed && <p role="alert">保存未完成。当前草稿仍保留；请核对版本冲突或记录容量（字段总数与单字段长度不放宽）。{addAidtBrainstormCandidates(draft, session.id, proposals) !== draft &&
