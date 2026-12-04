@@ -36,7 +36,7 @@ export interface RunSide {
 
 export interface EvalGrader {
   version: string;
-  grade(assertions: readonly { kind: string; spec?: unknown }[], output: never, trace: ToolTrace):
+  grade(assertions: readonly { kind: string; spec?: unknown }[], output: never, trace: ToolTrace, context?: { repoRoot: string }):
     | { outcome: "pass" | "fail"; reason: string | null }
     | Promise<{ outcome: "pass" | "fail"; reason: string | null }>;
 }

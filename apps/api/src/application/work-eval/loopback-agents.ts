@@ -39,6 +39,7 @@ import { genericBusinessReviewBaseline, s155BusinessReviewLoopback } from "./s15
 import { genericResearchPlanBaseline, s170ResearchPlanLoopback } from "./s170-loopback";
 import { genericEvidenceReviewBaseline, s171EvidenceReviewLoopback } from "./s171-loopback";
 import { genericDataStoryBaseline, s172DataStoryLoopback } from "./s172-loopback";
+import { genericRcaBaseline, s011RcaLoopback } from "./s011-loopback";
 import { genericMarketSizingBaseline, s167MarketSizingLoopback } from "./s167-loopback";
 import { genericTrendBaseline, s168TrendAnalysisLoopback } from "./s168-loopback";
 import { genericKpiBaseline, s162KpiDesignLoopback } from "./s162-loopback";
@@ -230,6 +231,7 @@ export const LOOPBACK_SUBJECTS: Readonly<Record<string, LoopbackAgent>> = {
   S007: s007StatusUpdateLoopback,
   S008: s008FeatureParityLoopback,
   S009: s009VoiceCorpusLoopback,
+  S011: s011RcaLoopback,
   S017: s017TaskExtractionLoopback,
   S018: s018MeasuredProcessLoopback,
   S063: s063QualitativeCorpusLoopback,
@@ -269,6 +271,7 @@ export const LOOPBACK_BASELINES: Readonly<Record<string, LoopbackAgent>> = {
   S007: genericStatusBaseline,
   S008: genericCompetitiveBaseline,
   S009: genericVoiceCorpusBaseline,
+  S011: genericRcaBaseline,
   S017: genericTaskBaseline,
   S018: genericProcessBaseline,
   S063: genericResearchBaseline,

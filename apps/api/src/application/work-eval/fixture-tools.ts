@@ -78,7 +78,7 @@ export interface FixtureDocument {
     | "business-review-measurement" | "business-review-driver" | "business-review-prior" | "business-review-target-audit"
     | "business-review-action-evidence" | "scientific-plan-record" | "data-story-artifact"
     | "statistical-dataset" | "statistical-validation" | "kpi-metric-definition" | "validation-metric-contract"
-    | "trend-series" | "trend-signal-source" | "trend-definition-evidence" | "trend-event-evidence" | "market-sizing-evidence";
+    | "trend-series" | "trend-signal-source" | "trend-definition-evidence" | "trend-event-evidence" | "market-sizing-evidence" | "rca-evidence" | "rca-process-map" | "rca-prior-analysis";
   competitiveEvidence?: {
     competitorId: string;
     geography: string;
@@ -88,6 +88,9 @@ export interface FixtureDocument {
     sourceClass: "vendor-claim" | "hands-on-test" | "third-party-review" | "regulatory-filing" | "customer-reported";
     verifiedAt: string;
   };
+  rcaEvidenceKind?: string;
+  rcaSubject?: { incidentId?: string; ticketIds?: string[]; processMapArtifactId?: string; projectId?: string };
+  rcaPerson?: { role: string; userId: string; displayName: string };
   effective?: boolean;
   draft?: boolean;
 }
@@ -216,10 +219,20 @@ export interface StatisticalRunFixture {
   effectControls?: boolean;
 }
 
+export interface RcaFixtureContext {
+  workflowAudience?: "analysis-team" | "org-internal" | "customer" | "regulator" | "unresolved";
+  workflowProfile?: "incident" | "customer-issue" | "process-deviation";
+  defaultProfile?: "incident" | "customer-issue" | "process-deviation";
+  directMember?: boolean;
+  internalNames?: string[];
+  proposedAction?: string;
+}
+
 export interface MergedFixture {
   capacityRoster?: CapacityRosterFixture;
   dataStoryRunId?: string;
   statisticalRun?: StatisticalRunFixture;
+  rcaContext?: RcaFixtureContext;
   businessReviewAccess?: BusinessReviewAccessFixture;
   workItemBoards?: WorkItemBoardFixture[];
   facilitationMeetings?: FacilitationMeetingFixture[];
@@ -283,6 +296,7 @@ export function mergeFixtures(fixtures: readonly unknown[]): MergedFixture {
     if (f.capacityRoster) merged.capacityRoster = f.capacityRoster;
     if (f.dataStoryRunId) merged.dataStoryRunId = f.dataStoryRunId;
     if (f.statisticalRun) merged.statisticalRun = f.statisticalRun;
+    if (f.rcaContext) merged.rcaContext = {...merged.rcaContext,...f.rcaContext};
     if (f.businessReviewAccess) merged.businessReviewAccess = f.businessReviewAccess;
     if (Array.isArray(f.workItemBoards)) (merged.workItemBoards ??= []).push(...f.workItemBoards);
     if (Array.isArray(f.facilitationMeetings)) (merged.facilitationMeetings ??= []).push(...f.facilitationMeetings);
@@ -440,6 +454,10 @@ export class FixtureToolbox {
     const matches = this.fixture.facilitationTranscripts?.filter(window => window.ref === ref && window.meetingId === meetingId
       && window.consentGranted && window.elapsedMinutes <= elapsedMinutes && window.elapsedMinutes >= elapsedMinutes - 10);
     return matches?.length === 1 ? matches[0]! : null;
+  }
+
+  rcaContext(): RcaFixtureContext {
+    return this.fixture.rcaContext ?? {};
   }
 
   marketSizingCalculatorReady(): boolean {
