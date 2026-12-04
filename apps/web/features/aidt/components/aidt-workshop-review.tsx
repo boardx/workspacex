@@ -78,6 +78,14 @@ export function WorkshopReview({ projectId, stages, completed, reportConfirmed, 
     {!error && reportReady && report?.confirmedAtRevision && <article className="space-y-2 rounded-xl border border-border p-4">
       <p className="text-12 text-muted-foreground">第 07 步 · 已确认 · V{report.confirmedAtRevision}</p>
       <h2 className="text-16 font-semibold">项目报告</h2>
+      {report.sourceStageRevisions.length > 0 && <details className="text-13">
+        <summary className="cursor-pointer font-medium">核对报告引用的步骤版本</summary>
+        <ol className="mt-2 grid gap-2 sm:grid-cols-2">
+          {report.sourceStageRevisions.map(source => <li key={source.stageId} className="flex justify-between gap-2 rounded-md bg-muted px-3 py-2">
+            <span>第 {source.stageId} 步 · {AIDT_STEPS.find(step => step.id === source.stageId)?.title}</span><strong>V{source.revision}</strong>
+          </li>)}
+        </ol>
+      </details>}
       <Link className="text-14 underline underline-offset-2" href={aidtReportChatHref(projectId, { tool: "report", entityId: "group-report" })}>阅读小组报告</Link>
     </article>}
   </section>;
