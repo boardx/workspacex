@@ -50,7 +50,7 @@ export interface FixtureDocument {
     | "charter-metric-definition" | "charter-estimate"
     | "improvement-s011" | "improvement-s018" | "improvement-ledger" | "improvement-metric-series"
     | "business-review-measurement" | "business-review-driver" | "business-review-prior" | "business-review-target-audit"
-    | "business-review-action-evidence" | "scientific-plan-record";
+    | "business-review-action-evidence" | "scientific-plan-record" | "data-story-artifact";
   competitiveEvidence?: {
     competitorId: string;
     geography: string;
@@ -179,6 +179,7 @@ export interface BusinessReviewAccessFixture {
 
 export interface MergedFixture {
   capacityRoster?: CapacityRosterFixture;
+  dataStoryRunId?: string;
   businessReviewAccess?: BusinessReviewAccessFixture;
   workItemBoards?: WorkItemBoardFixture[];
   facilitationMeetings?: FacilitationMeetingFixture[];
@@ -233,6 +234,7 @@ export function mergeFixtures(fixtures: readonly unknown[]): MergedFixture {
     const f = raw as Partial<MergedFixture>;
     if (f.asOf) merged.asOf = f.asOf;
     if (f.capacityRoster) merged.capacityRoster = f.capacityRoster;
+    if (f.dataStoryRunId) merged.dataStoryRunId = f.dataStoryRunId;
     if (f.businessReviewAccess) merged.businessReviewAccess = f.businessReviewAccess;
     if (Array.isArray(f.workItemBoards)) (merged.workItemBoards ??= []).push(...f.workItemBoards);
     if (Array.isArray(f.facilitationMeetings)) (merged.facilitationMeetings ??= []).push(...f.facilitationMeetings);
@@ -349,6 +351,10 @@ export class FixtureToolbox {
     this.record("calendar.read");
     return this.fixture.workCalendars?.find(calendar => calendar.ref === ref
       && (!calendar.projectId || !this.fixture.denyProjects.includes(calendar.projectId))) ?? null;
+  }
+
+  dataStoryRunId(): string | undefined {
+    return this.fixture.dataStoryRunId;
   }
 
   businessReviewAccess(): BusinessReviewAccessFixture {
