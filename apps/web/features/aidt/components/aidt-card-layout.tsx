@@ -4,10 +4,11 @@ import * as React from "react";
 import { Button } from "@/components/ui/button";
 import type { AidtGuideStage } from "@repo/contracts/aidt-workshop/guide";
 
+import { aidtOutputNames } from "../lib/aidt-output-names";
 import { InterviewOutputContext, type InterviewOutputHandlers } from "../lib/aidt-interview-output-command";
 
-export function AidtCardLayout({ stage, title, artifact, children }: {
-  stage: AidtGuideStage; title: string; artifact: React.ReactNode; children: React.ReactNode;
+export function AidtCardLayout({ stage, title, expectedOutput, artifact, children }: {
+  stage: AidtGuideStage; title: string; expectedOutput?: string; artifact: React.ReactNode; children: React.ReactNode;
 }) {
   const [showArtifact, setShowArtifact] = React.useState(false);
   const handlers = React.useMemo<InterviewOutputHandlers>(() => new Map(), [stage]);
@@ -19,7 +20,7 @@ export function AidtCardLayout({ stage, title, artifact, children }: {
         onClick={() => setShowArtifact(open => !open)}>{showArtifact ? "返回对话" : "查看" + title}</Button>
     </div>}
     <div className={`min-h-0 min-w-0 flex-1 flex-col ${mobileOutput ? "hidden md:flex" : "flex"}`}>{children}</div>
-    {!artifact && <aside aria-label={title} className="hidden border-l border-border-subtle bg-card p-5 md:block md:w-2/5"><h2 className="border-b border-border pb-3 font-semibold">{title}</h2><p className="mt-6 text-14 text-muted-foreground">完成左侧任务后，在这里查看本步产物。</p></aside>}
+    {!artifact && <aside aria-label={title} className="hidden border-l border-border-subtle bg-card p-5 md:block md:w-2/5 md:max-w-lg md:shrink-0"><h2 className="border-b border-border pb-3 font-semibold">{title}</h2><p className="mt-6 text-14 text-muted-foreground">完成讨论并确认后，可在这里查看{expectedOutput ?? aidtOutputNames[stage]}。</p></aside>}
     {artifact && <aside id={panelId} aria-label={title} data-aidt-artifact-stage={stage} data-testid={stage === 2 ? "aidt-interview-artifacts" : "aidt-card-artifacts"}
       className={`min-h-0 overflow-y-auto bg-card md:block md:w-2/5 md:max-w-lg md:shrink-0 md:border-l md:border-border-subtle ${showArtifact ? "flex-1 md:flex-none" : "hidden"}`}>
       <div className="p-4">{artifact}</div>
