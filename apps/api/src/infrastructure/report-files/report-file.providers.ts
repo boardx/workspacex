@@ -13,6 +13,9 @@ import { INTERVIEW_REPORT_FILE_SOURCE, InterviewReportFileSource, type Interview
 import { ResearchReportFileSource } from '../../application/research/research-report-file-source';
 import { REPORT_FILE_SOURCE_RESOLVERS, type ReportFileSourceResolver } from '../../application/report-files/ports';
 import { REPORT_FILE_SERVICE, ReportFileService } from '../../application/report-files/service';
+import { PgBackgroundReportStore } from './background-store';
+import { BackgroundReportWorker } from './background-worker';
+import { renderReportFile } from './render-report-file';
 import { PgReportFileJobStore } from './pg-job-store';
 import { ChatReportFileRuntime } from './chat-report-file-runtime';
 import { ReportGeneratedFileValidator } from './file-validator';
@@ -26,6 +29,8 @@ import { THREAD_TITLE_MODEL_CONFIG, type ThreadTitleModelConfig } from '../../ap
 import { LOGGER_PORT, structuredErrorLog, type LoggerPort } from '../../application/ports/logger.port';
 import { randomUUID } from 'node:crypto';
 export const reportFileProviders: Provider[] = [
+  { provide: PgBackgroundReportStore, useFactory: (db: DatabasePort) => new PgBackgroundReportStore(db), inject: [DATABASE_PORT] },
+  { provide: BackgroundReportWorker, useFactory: (store: PgBackgroundReportStore) => new BackgroundReportWorker(store, renderReportFile), inject: [PgBackgroundReportStore] },
   { provide: INTERVIEW_REPORT_FILE_SOURCE,
     useFactory: (repo: InterviewReportFileSourceDeps['repo'], scope: InterviewReportFileSourceDeps['scope'], decisions: DecisionIdFactory, reader: InterviewReportFileSourceDeps['reader']) => new InterviewReportFileSource({ repo, scope, decisions, reader }),
     inject: [DIGITAL_INTERVIEW_REPOSITORY, INTERVIEW_SCOPE_REPOSITORY, DECISION_ID_FACTORY, INTERVIEW_MARKDOWN_READER] },
@@ -36,9 +41,9 @@ export const reportFileProviders: Provider[] = [
     useFactory: (db: DatabasePort, runs: AgentRunStore, model: ModelCallPort, executor: AgentRunExecutorPort, objects: ObjectStore, sources: ReportFileSourceResolver[],
       repo: IdentityRepository, ids: DecisionIdFactory, chat: ChatRepository, commands: ChatMessageCommandRepository, publishedAgents: PublishedAgentReader,
       threadMounts: ThreadMountedSkillReader, enabledSkills: EnabledSkillVersionReader, agents: DefaultAgentResolver, attachments: AttachmentCommandRepository,
-      provenance: ProvenanceWriter, artifactIds: IdFactory, clock: Clock, titleModel: ThreadTitleModelConfig, logger: LoggerPort) => {
+      provenance: ProvenanceWriter, artifactIds: IdFactory, clock: Clock, titleModel: ThreadTitleModelConfig, logger: LoggerPort, background: PgBackgroundReportStore) => {
       const visibility = { repo, ids, chat };
-      return new ReportFileService({ store: new PgReportFileJobStore(db), sources, validator: new ReportGeneratedFileValidator(),
+      return new ReportFileService({ background, store: new PgReportFileJobStore(db), sources, validator: new ReportGeneratedFileValidator(),
         runtime: new ChatReportFileRuntime({ db, runs, executor, agents,
           messages: { ...visibility, commands, publishedAgents, threadMounts, enabledSkills, model, titleModel, log: structuredErrorLog(logger, randomUUID) },
           threads: { ...visibility, provenance, artifactIds },
@@ -48,5 +53,5 @@ export const reportFileProviders: Provider[] = [
     }, inject: [DATABASE_PORT, AGENT_RUN_STORE, MODEL_CALL_PORT, AGENT_RUN_EXECUTOR, OBJECT_STORE, REPORT_FILE_SOURCE_RESOLVERS,
       IDENTITY_REPOSITORY, DECISION_ID_FACTORY, CHAT_REPOSITORY, CHAT_MESSAGE_COMMAND_REPOSITORY, PUBLISHED_AGENT_READER,
       THREAD_MOUNTED_SKILL_READER, ENABLED_SKILL_VERSION_READER, DEFAULT_AGENT_RESOLVER, CHAT_ATTACHMENT_COMMAND_REPOSITORY,
-      PROVENANCE_WRITER, ID_FACTORY, CLOCK, THREAD_TITLE_MODEL_CONFIG, LOGGER_PORT] },
+      PROVENANCE_WRITER, ID_FACTORY, CLOCK, THREAD_TITLE_MODEL_CONFIG, LOGGER_PORT, PgBackgroundReportStore] },
 ];

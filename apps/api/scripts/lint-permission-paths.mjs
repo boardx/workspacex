@@ -45,6 +45,7 @@ import { STANDARD_TOOL_RUN_PATH, checkStandardToolRun } from "./lib/standard-too
 import { AIDT_NATIVE_AGENT_PATH, checkAidtNativeAgent } from "./lib/aidt-native-agent-boundary.mjs";
 import { AIDT_NATIVE_RUN_INPUT_PATH, checkAidtNativeRunInput } from "./lib/aidt-native-run-input-boundary.mjs";
 import { AIDT_CHAT_PRIVACY_PATH, checkAidtChatPrivacy } from "./lib/aidt-chat-privacy-boundary.mjs";
+import { backgroundStorePath, checkBackgroundReportBoundary } from "./lib/background-report-boundary.mjs";
 import { STANDARD_SCHEDULE_PATH, checkStandardSchedule } from "./lib/standard-schedule-boundary.mjs";
 import { ENTERPRISE_FINANCIAL_PATHS, checkEnterpriseFinancialBoundary } from "./lib/enterprise-financial-boundary.mjs";
 import { COMMERCIAL_CAPACITY_PATH, checkCommercialCapacity } from "./lib/commercial-capacity-boundary.mjs";
@@ -739,6 +740,12 @@ for (const root of ROOTS) {
       for (const evidence of ["scripts/tests/commercial-capacity-boundary.test.mjs", "tests/org-capacity/commercial-capacity-pg.test.ts", "tests/org-capacity/commercial-capacity-http.test.ts"]) {
         if (!existsSync(join(API, evidence))) errors.push(`capacity boundary evidence missing: ${evidence}`);
       }
+      for (const error of errors) { console.error(`✗ ${rel}: ${error}`); fail++; }
+      continue;
+    }
+    if (rel === backgroundStorePath) {
+      const errors = checkBackgroundReportBoundary(body);
+      if (!existsSync(join(API, "scripts/tests/background-report-boundary.test.mjs"))) errors.push("report worker authorization counterexamples missing");
       for (const error of errors) { console.error(`✗ ${rel}: ${error}`); fail++; }
       continue;
     }

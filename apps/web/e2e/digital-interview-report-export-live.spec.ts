@@ -4,7 +4,7 @@ import { interviewMarkdown } from "@repo/contracts";
 import { FULLSTACK_E2E } from "./fullstack-smoke-fixture";
 
 /** Real login, Next proxy, interview API and PostgreSQL; no response interception. */
-test("Skill file controls use the current saved canonical source and reject an outdated request", async ({ page }) => {
+test("PDF and Word downloads use the saved report without creating chats and reject stale versions", async ({ page }) => {
   test.setTimeout(120_000);
   await page.goto("/login");
   await page.getByTestId("login-email").fill(FULLSTACK_E2E.email);
@@ -46,8 +46,6 @@ test("Skill file controls use the current saved canonical source and reject an o
   await expect(page.getByTestId("itv-source-report-markdown")).toContainText(currentBody);
   await expect(page.locator("#itv-source-report-print")).not.toContainText(oldBody);
 
-  // This standard lane proves real login/API/DB source and stale-request guards.
-  // Actual registered Skill execution and PDF/Word files are verified in the native lane.
   for (const label of ["PDF", "Word"]) await expect(page.getByRole("button", { name: `生成 ${label}` })).toBeEnabled();
   await expect(page.getByRole("button", { name: "生成 PPT" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "下载 PPT" })).toHaveCount(0);
@@ -59,6 +57,29 @@ test("Skill file controls use the current saved canonical source and reject an o
   expect(metadata).toMatchObject({ kind: "interview", id: interviewId, reportVersion: report.version, reportHash: report.contentHash });
   expect(metadata.notices.join(" ")).toContain("未批准");
   expect(metadata.notices.join(" ")).toContain("模拟");
+  const listChatIds = async () => {
+    const response = await page.request.get("/__fullstack_api/chat/threads", {
+      headers, params: { limit: 300, includeArchived: true },
+    });
+    expect(response.ok()).toBe(true);
+    const listing: { groups: { cards: { id: string }[] }[] } = await response.json();
+    return listing.groups.flatMap(group => group.cards.map(card => card.id)).sort();
+  };
+  const threadsBefore = await listChatIds();
+  for (const [format, label] of [["pdf", "PDF"], ["docx", "Word"]] as const) {
+    const [download] = await Promise.all([
+      page.waitForEvent("download", { timeout: 60_000 }),
+      page.getByRole("button", { name: `生成 ${label}` }).click(),
+    ]);
+    expect(download.suggestedFilename()).toMatch(new RegExp(`\\.${format}$`));
+    expect(await download.failure()).toBeNull();
+    await expect(page).toHaveURL(new RegExp(`/itv/${interviewId}/report$`));
+  }
+  await page.reload();
+  for (const label of ["PDF", "Word"]) {
+    await expect(page.getByRole("button", { name: `下载 ${label}` })).toBeEnabled();
+  }
+  expect(await listChatIds()).toEqual(threadsBefore);
   const oldMarkdown = `# 采购决策报告\n\n## 核心发现\n${oldBody}`;
   const stale = await page.request.post("/__fullstack_api/report-files", { headers, data: {
     source: { kind: "interview", id: interviewId, reportVersion: report.version - 1, reportHash: createHash("sha256").update(oldMarkdown).digest("hex") },

@@ -1,0 +1,14 @@
+NotoSans-Regular.ttf and NotoSansSymbols2-Regular.ttf are unmodified Noto
+fonts from Debian fonts-noto-core 20201225-1, copyright 2010, 2012-2020
+Google Inc. and 2015-2020 Google LLC. Distributed under the included OFL 1.1.
+
+ReportCjkSupplement.ttf is derived from Noto Sans CJK SC, copyright
+2014-2021 Adobe (Reserved Font Name "Source"), under the same OFL 1.1.
+Its pinned upstream source and SHA256 are recorded in
+apps/skill-sandbox/analysis/AnalysisSans.NOTICE. It contains the Unicode
+coverage of that source outside the existing AnalysisSans.ttf subset.
+
+ReportEmoji.ttf uses the static 400-weight monochrome outlines of Noto Emoji
+from google/fonts (ofl/notoemoji/NotoEmoji[wght].ttf, original SHA256
+de6c18832938afc99caf132b39d6a30a19bac7f2e812e28db2535b4608d27551).
+Copyright 2013 Google LLC, under the same OFL 1.1.

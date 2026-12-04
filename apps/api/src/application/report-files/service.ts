@@ -6,6 +6,7 @@ import { ReportFileJob, ReportFileRequest, REPORT_FILE_FORMATS, type ReportFileE
 import type { z } from 'zod';
 import { ReportFileSourceError, type ReportFileActor, type ReportFileSourceResolver, type ReportFileSourceSnapshot } from './ports';
 import type { FileJob, FileRequest, ReportFileJobStore, ReportFileChatRuntime, ReportFileValidator, StoredReportFileJob } from './job-ports';
+import type { BackgroundReportStore, BackgroundReportRecord } from './background-ports';
 export const REPORT_FILE_SERVICE = Symbol('ReportFileService');
 export class ReportFileError extends Error {
   constructor(readonly code: z.infer<typeof ReportFileErrorCode>) { super(code); }
@@ -19,6 +20,7 @@ function automaticPdfRequestId(actor: ReportFileActor, snapshot: ReportFileSourc
   return [hash.slice(0, 8), hash.slice(8, 12), '8' + hash.slice(13, 16), '8' + hash.slice(17, 20), hash.slice(20, 32)].join('-');
 }
 export interface ReportFileServiceDeps {
+  readonly background?: BackgroundReportStore;
   readonly store: ReportFileJobStore;
   readonly runtime: ReportFileChatRuntime;
   readonly validator: ReportFileValidator;
@@ -38,6 +40,12 @@ export class ReportFileService {
   }
   async existingPdfId(actor: ReportFileActor, snapshot: ReportFileSourceSnapshot) {
     const { kind, id, reportVersion, reportHash, bindingKey } = snapshot;
+    const background = this.deps.background;
+    if (background) {
+      const key = { actor, source: { kind, id, reportVersion, reportHash }, format: 'pdf' as const, bindingKey, renderHash: reportRenderHash(snapshot) };
+      const found = await background.findReusable(key) ?? await background.findByRequest(actor, automaticPdfRequestId(actor, snapshot));
+      if (found) return found.job.id;
+    }
     const job = await this.deps.store.findReusable({ actor, source: { kind, id, reportVersion, reportHash },
       format: 'pdf', bindingKey, renderHash: reportRenderHash(snapshot) });
     if (job) return job.job.id;
@@ -55,6 +63,17 @@ export class ReportFileService {
     const request = ReportFileRequest.parse(raw);
     const snapshot = await this.source(actor, request.source);
     this.matchRequest(snapshot, request.source);
+    if (this.deps.background) {
+      const legacy = await this.deps.store.findByRequest(actor, request.requestId);
+      if (legacy) {
+        if (legacy.job.format !== request.format || legacy.job.source.id !== request.source.id ||
+            legacy.job.source.kind !== request.source.kind || legacy.job.source.reportVersion !== request.source.reportVersion ||
+            legacy.job.source.reportHash !== request.source.reportHash || legacy.bindingKey !== snapshot.bindingKey ||
+            legacy.renderHash !== reportRenderHash(snapshot)) throw new ReportFileError('IDEMPOTENCY_CONFLICT');
+        return this.status(actor, legacy.job.id, { observeOnly: true });
+      }
+      return this.enqueue(this.deps.background, actor, request, snapshot);
+    }
     const previous = await this.deps.store.findByRequest(actor, request.requestId);
     if (previous) {
       if (previous.job.format !== request.format || JSON.stringify(previous.job.source) !== JSON.stringify(request.source) || previous.bindingKey !== snapshot.bindingKey || previous.renderHash !== reportRenderHash(snapshot)) throw new ReportFileError('IDEMPOTENCY_CONFLICT');
@@ -80,15 +99,50 @@ export class ReportFileService {
     await this.tick(actor, record.job.id);
     return this.status(actor, record.job.id);
   }
+  private async enqueue(store: BackgroundReportStore, actor: ReportFileActor, request: FileRequest, snapshot: ReportFileSourceSnapshot): Promise<FileJob> {
+    const { source, format, requestId } = request;
+    const renderHash = reportRenderHash(snapshot);
+    const key = { actor, source, format, bindingKey: snapshot.bindingKey, renderHash };
+    const record: BackgroundReportRecord = { actor, snapshot, requestId, bindingKey: snapshot.bindingKey, renderHash,
+      downloadFilename: reportDownloadFilename(snapshot.title, format),
+      job: { id: (this.deps.newId ?? randomUUID)(), source, format, status: 'queued', createdAt: (this.deps.now ?? (() => new Date().toISOString()))() } };
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const previous = await store.findByRequest(actor, requestId);
+      if (previous) {
+        if (previous.job.format !== format || previous.bindingKey !== key.bindingKey || previous.renderHash !== renderHash ||
+            previous.job.source.kind !== source.kind || previous.job.source.id !== source.id ||
+            previous.job.source.reportVersion !== source.reportVersion || previous.job.source.reportHash !== source.reportHash) throw new ReportFileError('IDEMPOTENCY_CONFLICT');
+        return ReportFileJob.parse(previous.job);
+      }
+      const reusable = await store.findReusable(key);
+      if (reusable) return ReportFileJob.parse(reusable.job);
+      if (attempt === 0 && await store.insert(record)) return record.job;
+    }
+    throw new ReportFileError('IDEMPOTENCY_CONFLICT');
+  }
+  private async backgroundRecord(actor: ReportFileActor, id: string) {
+    const record = await this.deps.background?.get(actor, id);
+    if (record) {
+      if (record.actor.userId !== actor.userId || record.actor.orgId !== actor.orgId) throw new ReportFileError('REPORT_NOT_FOUND');
+      this.matchRecord(await this.source(actor, record.job.source), record);
+    }
+    return record;
+  }
   async status(actor: ReportFileActor, id: string, options: { observeOnly?: boolean } = {}): Promise<FileJob> {
+    const background = await this.backgroundRecord(actor, id);
+    if (background) return ReportFileJob.parse(background.job);
     let record = await this.readCurrent(actor, id);
-    if (!options.observeOnly && !record.runId && record.job.status !== 'failed') {
+    if (this.deps.background && !record.runId && (record.job.status === 'queued' || record.job.status === 'running')) {
+      const { id: jobId, source, format, createdAt } = record.job;
+      return ReportFileJob.parse({ id: jobId, source, format, createdAt, status: 'failed', errorCode: 'GENERATION_FAILED' });
+    }
+    if (!this.deps.background && !options.observeOnly && !record.runId && record.job.status !== 'failed') {
       await this.tick(actor, id);
       record = await this.readCurrent(actor, id);
     }
     if (!record.runId || record.job.status === 'failed' && record.job.errorCode !== 'GENERATION_FAILED' || record.job.status === 'succeeded') return ReportFileJob.parse(record.job);
     const legacyFailure = record.job.status === 'failed';
-    const result = await this.deps.runtime.read(record, options);
+    const result = await this.deps.runtime.read(record, this.deps.background ? { observeOnly: true } : options);
     // Historical generic failures may recover guidance, never resume or resurrect execution.
     if (legacyFailure && (result.status !== 'failed' || !reportCreditFailure(actor, result.errorCode, result.creditFailure))) return ReportFileJob.parse(record.job);
     record = { ...record, job: ReportFileJob.parse({ ...record.job, ...(result.execution ? { execution: result.execution } : {}) }) };
@@ -115,6 +169,15 @@ export class ReportFileService {
     return ReportFileJob.parse((await this.readCurrent(actor, id)).job);
   }
   async download(actor: ReportFileActor, id: string) {
+    const background = await this.backgroundRecord(actor, id);
+    if (background) {
+      if (background.job.status !== 'succeeded') throw new ReportFileError('REPORT_UNAVAILABLE');
+      const file = background.job.file;
+      const bytes = await this.deps.background!.bytes(actor, id);
+      if (!bytes || bytes.byteLength !== file.sizeBytes || sha(bytes) !== file.sha256) throw new ReportFileError('STORAGE_UNAVAILABLE');
+      if (!await this.backgroundRecord(actor, id)) throw new ReportFileError('REPORT_NOT_FOUND');
+      return { bytes, file };
+    }
     const record = await this.readCurrent(actor, id);
     if (record.job.status !== 'succeeded' || !record.attachmentId) throw new ReportFileError('REPORT_UNAVAILABLE');
     let content;
@@ -151,12 +214,13 @@ export class ReportFileService {
   private matchRequest(snapshot: ReportFileSourceSnapshot, source: FileRequest['source']) {
     if (source.reportVersion !== snapshot.reportVersion || source.reportHash !== snapshot.reportHash) throw new ReportFileError('REPORT_CHANGED');
   }
-  private matchRecord(snapshot: ReportFileSourceSnapshot, record: StoredReportFileJob) {
+  private matchRecord(snapshot: ReportFileSourceSnapshot, record: Pick<StoredReportFileJob, "job" | "bindingKey" | "renderHash">) {
     this.matchRequest(snapshot, record.job.source);
     if (snapshot.bindingKey !== record.bindingKey || reportRenderHash(snapshot) !== record.renderHash) throw new ReportFileError('REPORT_CHANGED');
   }
   /** Initialization lease protects only the linkage; it never executes or meters a model. */
   async tick(actor: ReportFileActor, id: string) {
+    if (this.deps.background) return;
     const current = await this.readCurrent(actor, id);
     if (current.runId || current.job.status === 'failed' || current.job.status === 'succeeded') return;
     const claim = await this.deps.store.claim(actor, id);

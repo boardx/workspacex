@@ -36,14 +36,17 @@ export const ReportFileJob = z.discriminatedUnion('status', [
   base.extend({ status: z.literal('queued') }).strict(),
   base.extend({ status: z.literal('running') }).strict(),
   base.extend({ status: z.literal('failed'), errorCode: ReportFileErrorCode, creditFailure: CreditRequiredBody.optional() }).strict(),
-  base.extend({ status: z.literal('succeeded'), skill: ReportFileSkillPin, file: ReportGeneratedFile }).strict(),
+  base.extend({ status: z.literal('succeeded'), skill: ReportFileSkillPin.optional(), renderer: z.literal('background').optional(), file: ReportGeneratedFile }).strict(),
 ]).superRefine((job, ctx) => {
   if (job.status === 'failed' && job.creditFailure && job.errorCode !== 'CREDIT_REQUIRED') {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Credit guidance requires an authoritative Credit refusal' });
   }
   if (job.status !== 'succeeded') return;
+  if (job.renderer === 'background' ? Boolean(job.skill || job.execution) : !job.skill) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'File must identify its renderer' });
+  }
   const expected = REPORT_FILE_FORMATS[job.format];
-  if (job.file.mediaType !== expected.mediaType || !job.file.filename.endsWith(expected.extension) || job.skill.stableName !== expected.skillStableName) {
+  if (job.file.mediaType !== expected.mediaType || !job.file.filename.endsWith(expected.extension) || (job.skill && job.skill.stableName !== expected.skillStableName)) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'File representation must match the executed product Skill' });
   }
 });

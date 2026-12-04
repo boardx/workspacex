@@ -1,3 +1,4 @@
+import { pdfPresentationText } from './pdf-presentation-text';
 import { docxParagraphText } from './docx-paragraph-text';
 import { reportFileContentRequirements } from '@repo/contracts/report-file-content';
 import { inspectDocx, unzip } from '@repo/skill-sandbox/ooxml';
@@ -52,7 +53,7 @@ export function validateReportContent(format: FileRequest['format'], extracted: 
   // Monochrome PDF fonts preserve the pictograph but omit its presentation selector
   // in ToUnicode. Keep the base symbol, punctuation, and URL targets significant.
   const normalizeVisible = (value: string) => normalizeReportText(format === 'pdf'
-    ? value.replace(/(\p{Extended_Pictographic})[\uFE0E\uFE0F]/gu, '$1')
+    ? pdfPresentationText(value)
     : value);
   const text = normalizeVisible(extracted);
   const canonical = normalizeVisible(required.visibleText);

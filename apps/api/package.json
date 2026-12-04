@@ -103,6 +103,8 @@
     "test:pdf-perf-measure": "vitest run --config vitest.pdf-perf-measure.config.ts"
   },
   "dependencies": {
+    "@pdf-lib/fontkit": "^1.1.1",
+    "remark-gfm": "^4",
     "@ag-ui/core": "0.0.57",
     "@alicloud/credentials": "2.4.7",
     "@firecrawl/anydoc": "0.1.8",
@@ -153,6 +155,7 @@
     "jsdom": "30.0.1"
   },
   "devDependencies": {
+    "@types/mdast": "^4.0.4",
     "@repo/dev-mode-accounts": "workspace:*",
     "@repo/local-asr-gateway": "workspace:*",
     "@types/ali-oss": "6.23.3",
