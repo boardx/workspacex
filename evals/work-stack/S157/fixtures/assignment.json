@@ -34,6 +34,33 @@
           "sequenceStart": 20961
         }
       ]
+    },
+    {
+      "id": "exposure",
+      "kind": "file",
+      "format": "csv",
+      "rows": [
+        {
+          "values": {
+            "exposed": true
+          },
+          "repeat": 16000,
+          "sequence": "unit_key",
+          "sequenceStart": 1
+        },
+        {
+          "unit_key": null,
+          "exposed": true
+        },
+        {
+          "unit_key": 1,
+          "exposed": true
+        },
+        {
+          "unit_key": 40001,
+          "exposed": true
+        }
+      ]
     }
   ]
 }

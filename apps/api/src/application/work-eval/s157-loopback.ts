@@ -100,7 +100,7 @@ function experimentReport(spec:Experiment, assignment:ExplorationRow[], exposure
   }
   if (!units.size) return refusal("EXPERIMENT_SPEC_INVALID");
   const data = [...units.values()];
-  const knownExposure = new Set(exposure?.map(row => row[spec.unitKey]).filter(value => units.has(value)) ?? []);
+  const knownExposure = new Set(exposure?.map(row => row[spec.unitKey]).filter(value => isPresent(value) && units.has(value)) ?? []);
   let withheldArms = 0;
   const allocation = design.flatMap(([arm,designed]) => {
     const count = data.filter(row => row[spec.armColumn] === arm).length;
