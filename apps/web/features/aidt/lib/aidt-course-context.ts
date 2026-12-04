@@ -11,7 +11,7 @@ export type AidtCourseGroup = Readonly<{ project: NativeProject; members: readon
 export type AidtCourseActor = Readonly<{ orgId: string; userId: string; sessionToken: string; signal?: AbortSignal }>;
 
 /** Full native project list plus authorized rosters, in bounded batches; homepage previews are truncated. */
-export async function loadAidtCourseGroups(input: AidtCourseActor): Promise<readonly AidtCourseGroup[]> {
+export async function loadAidtCourseGroups(input: AidtCourseActor, onBatch?: (groups: readonly AidtCourseGroup[]) => void): Promise<readonly AidtCourseGroup[]> {
   const current = () => {
     if (!isAidtModuleEnabled() || input.signal?.aborted) throw new Error("AIDT_GROUP_CONTEXT_CHANGED");
     if (!input.orgId || !input.userId || !input.sessionToken) throw new Error("AIDT_GROUP_IDENTITY_REQUIRED");
@@ -39,6 +39,7 @@ export async function loadAidtCourseGroups(input: AidtCourseActor): Promise<read
     }));
     current();
     for (const group of batch) if (group) groups.push(group);
+    if (groups.length && offset + 4 < candidates.length) onBatch?.([...groups]);
   }
   return groups;
 }

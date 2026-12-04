@@ -36,7 +36,7 @@ export function AidtHome() {
   const lifecycle = React.useRef({ identity, generation: 0 });
   if (lifecycle.current.identity !== identity) lifecycle.current = { identity, generation: lifecycle.current.generation + 1 };
   const key = JSON.stringify([identity, lifecycle.current.generation]);
-  const [load, setLoad] = React.useState<{ key: string; projects: readonly AidtCourseGroup[] | null; error: boolean } | null>(null);
+  const [load, setLoad] = React.useState<{ key: string; projects: readonly AidtCourseGroup[] | null; error: boolean; partial?: boolean } | null>(null);
   const [revision, setRevision] = React.useState(0);
   const [creationScope, setCreationScope] = React.useState<string | null>(null);
   const [selection, select] = React.useState<{ scope: string; destination: Destination } | null>(null);
@@ -55,7 +55,9 @@ export function AidtHome() {
     let active = true;
     const cancellation = new AbortController();
     setLoad(null);
-    void loadAidtCourseGroups({ orgId, userId, sessionToken: bearer, signal: cancellation.signal }).then((projects) => {
+    void loadAidtCourseGroups({ orgId, userId, sessionToken: bearer, signal: cancellation.signal }, projects => {
+      if (active && !cancellation.signal.aborted) setLoad({ key, projects, error: false, partial: true });
+    }).then((projects) => {
       if (active && !cancellation.signal.aborted) setLoad({ key, projects, error: false });
     })
       .catch(() => { if (active) setLoad({ key, projects: null, error: true }); });
@@ -82,7 +84,7 @@ export function AidtHome() {
       </nav>
     </header>
     <div className={`${styles.groups} space-y-6`} id="aidt-groups">
-      <header className={styles["lobby-hero"]}><p className={styles.eyebrow}>AIDT · 七步工作坊</p><h1>小组与项目工作台</h1>{current?.projects && <span className={styles["group-count"]}><strong>{current.projects.length}</strong>可进入的小组</span>}<p>选择学习小组，继续本组的设计任务、查看成果或整理项目报告。</p></header>
+      <header className={styles["lobby-hero"]}><p className={styles.eyebrow}>AIDT · 七步工作坊</p><h1>小组与项目工作台</h1>{current?.projects && <span className={styles["group-count"]}><strong>{current.projects.length}</strong>{current.partial ? "个小组已就绪，继续加载中…" : "可进入的小组"}</span>}<p>选择学习小组，继续本组的设计任务、查看成果或整理项目报告。</p></header>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-24 font-semibold tracking-tight">已有小组与项目</h2>
         {canCreate && <Button variant="primary" onClick={() => setCreationScope(key)} data-testid="aidt-new">新建小组空间</Button>}
