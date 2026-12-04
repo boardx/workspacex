@@ -25,7 +25,7 @@ export interface FixtureDocument {
     | "charter-metric-definition" | "charter-estimate"
     | "improvement-s011" | "improvement-s018" | "improvement-ledger" | "improvement-metric-series"
     | "business-review-measurement" | "business-review-driver" | "business-review-prior" | "business-review-target-audit"
-    | "business-review-action-evidence";
+    | "business-review-action-evidence" | "scientific-plan-record";
   competitiveEvidence?: {
     competitorId: string;
     geography: string;
