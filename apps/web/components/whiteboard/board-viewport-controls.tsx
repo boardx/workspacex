@@ -1,5 +1,6 @@
 "use client";
 
+import { useBoardMenuRef } from "./use-board-menu-avoidance";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { CornerUpLeft, Map, Maximize2, Minus, Plus, Scan, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -52,6 +53,7 @@ export function BoardViewportControls({
   const [mapOpen, setMapOpen] = useState(false);
   const [zoomOpen, setZoomOpen] = useState(false);
   const [zoomContent, setZoomContent] = useState<HTMLDivElement | null>(null);
+  const zoomMenuRef = useBoardMenuRef<HTMLDivElement>(setZoomContent);
   const [zoomDirection, setZoomDirection] = useState<BoardSubmenuDirection>("above");
 
   useLayoutEffect(() => {
@@ -185,7 +187,7 @@ export function BoardViewportControls({
               <BoardSubmenuChevron open={zoomOpen} direction={zoomDirection} testId="board-zoom-submenu-chevron" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent ref={setZoomContent} data-testid="board-zoom-content" align="end" side="top">
+          <DropdownMenuContent ref={zoomMenuRef} data-testid="board-zoom-content" align="end" side="top">
             <DropdownMenuItem data-testid="board-zoom-in" disabled={!canZoomIn} onSelect={() => adjustZoom(ZOOM_STEP)}>
               <Plus aria-hidden="true" className={ICON_GLYPH} />{zoomInLabel}
             </DropdownMenuItem>

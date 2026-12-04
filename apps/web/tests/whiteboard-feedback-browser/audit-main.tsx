@@ -6,7 +6,7 @@ import {BoardOrganizeControls} from '../../components/whiteboard/board-organize-
 import '../../app/globals.css';
 const boardId='22222222-2222-4222-8222-222222222222';
 const params=new URLSearchParams(location.search),kind=params.get('kind')??'sticky',edge=params.get('edge')??'center';
-const width=180,height=140,x=edge==='left'?20:edge==='right'?innerWidth-width-20:(innerWidth-width)/2,y=edge==='left'?115:edge==='right'?innerHeight-height-190:(innerHeight-height)/2;
+const width=edge==='fill'?innerWidth*1.7:180,height=edge==='fill'?innerHeight*1.5:140,x=edge==='left'?20:edge==='right'?innerWidth-width-20:(innerWidth-width)/2,y=edge==='left'?115:edge==='right'?innerHeight-height-190:(innerHeight-height)/2;
 const geometry={x,y,width,height,rotation:0};const doc=createWhiteboardDocument();
 const make=(id:string,objectKind:WhiteboardObject['kind'],g=geometry):WhiteboardObject=>({id,schemaVersion:1,kind:objectKind,text:id,geometry:g,style:{fill:'#FFE99A',stroke:'#18181B'},parentId:null,orderKey:id});
 const content=(value:CanonicalContentObject)=>createContentObjectEnvelope({boardId,clientId:'audit',gestureId:'seed',id:'target',geometry,content:value}).commands;

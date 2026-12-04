@@ -1,5 +1,6 @@
 "use client";
 
+import { useBoardMenuRef } from "./use-board-menu-avoidance";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Eraser, Highlighter, MousePointer2, Paintbrush, Palette, PenTool, Pencil, X } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -44,6 +45,7 @@ export function BoardDrawToolPanel({ choice, appearance, readOnly, onChoiceChang
     onChoiceChange(next);
   };
   const panelRef = useRef<HTMLElement>(null);
+  const menuRef = useBoardMenuRef(panelRef);
   const [anchor, setAnchor] = useState<{ left: number; top: number; maxHeight: number } | null>(null);
   useLayoutEffect(() => {
     const trigger = document.querySelector<HTMLElement>('[data-testid="board-add-draw"]');
@@ -69,7 +71,7 @@ export function BoardDrawToolPanel({ choice, appearance, readOnly, onChoiceChang
     window.addEventListener("scroll", update, true);
     return () => { observer?.disconnect(); window.removeEventListener("resize", update); window.removeEventListener("scroll", update, true); };
   }, [choice]);
-  return <section ref={panelRef} style={anchor ? { ...anchor, overflowY: "auto" } : undefined} data-testid="board-draw-tool-panel" data-board-chrome="draw-panel" aria-label="Draw tools" className={cn("z-40 w-[min(28rem,calc(100vw-2rem))] rounded-2xl border border-border bg-card px-3 py-3 shadow-lg", anchor ? "fixed" : "absolute bottom-24 left-1/2 -translate-x-1/2 max-sm:bottom-20")}>
+  return <section ref={menuRef} style={anchor ? { ...anchor, overflowY: "auto" } : undefined} data-testid="board-draw-tool-panel" data-board-chrome="draw-panel" aria-label="Draw tools" className={cn("z-40 w-[min(28rem,calc(100vw-2rem))] rounded-2xl border border-border bg-card px-3 py-3 shadow-lg", anchor ? "fixed" : "absolute bottom-24 left-1/2 -translate-x-1/2 max-sm:bottom-20")}>
     <div className="flex flex-nowrap items-center gap-0.5 overflow-x-auto border-b border-border/60 pb-2">
       {tools.map(({id,label,icon:Icon})=><button key={id} type="button" aria-label={label} title={label} data-testid={`board-draw-${id}`} aria-pressed={choice===id} disabled={readOnly} onClick={()=>selectInstrument(id)} className={cn("grid h-11 min-w-11 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:bg-disabled disabled:text-disabled-foreground",choice===id&&"bg-accent text-foreground ring-1 ring-border")}><Icon className="h-5 w-5"/></button>)}
       <button type="button" data-testid="board-draw-select" onClick={onSelect} aria-label="Select" title="Select" className="ml-auto grid h-10 min-w-10 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"><MousePointer2 className="h-4 w-4"/></button>

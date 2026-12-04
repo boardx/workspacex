@@ -106,5 +106,61 @@ for(const scene of scenes){
  await run(`${scene.name}-chrome-actions`,async()=>{await fresh(scene);const b=page.getByRole('button',{name:'更多白板操作',exact:true});await b.click();const panel=page.getByTestId('board-tool-popover');await panel.waitFor();await settled(panel);const p=await rect(panel),t=await rect(b);boundary(p,scene);await headerProximity(p,t,scene);const screenshot=await capture(`${scene.name}-chrome-actions`);await panel.press('Escape');await panel.waitFor({state:'hidden'});return{panel:p,mother:t,screenshot};});
  for(const [id,panelId,name]of [['board-add-image','board-image-upload-dialog','image-upload'],['board-share-open','board-share-dialog','share']])await run(`${scene.name}-modal-${name}`,async()=>{await fresh(scene);const b=page.getByTestId(id);assert(await b.isVisible(),name+' must be reachable at '+scene.width);await b.scrollIntoViewIfNeeded();await b.click();const dialog=page.getByTestId(panelId);await dialog.waitFor();await settled(dialog);const p=await rect(dialog);boundary(p,scene);const screenshot=await capture(`${scene.name}-modal-${name}`);await dialog.press('Escape');await dialog.waitFor({state:'hidden'});return{modal:true,panel:p,screenshot,reachable:true};});
 }
+for(const [width,height] of [[390,650],[1440,900]]){
+ const oversized=[
+   ['sticky style','board-sticky-style-open','board-tool-popover'],
+   ['sticky text','board-sticky-text-open','board-tool-popover'],
+   ['object actions','board-inspector-actions','board-tool-popover'],
+   ['title','board-title-menu',null],
+   ['zoom','board-zoom-menu','board-zoom-content'],
+   ['help','board-help-open','board-tool-popover'],
+   ['mindmap','board-mindmap-menu','board-tool-popover'],
+   ['creation','board-add-sticky','board-tool-picker'],
+   ['draw','board-add-draw','board-draw-tool-panel'],
+   ['right click',null,'board-tool-popover'],
+   ['multi-selection layout','board-inspector-layout','board-tool-popover'],
+ ];
+ for(const [name,button,panelId] of oversized){
+  await run(`oversized-${width}-${name}`,async()=>{
+   await page.setViewportSize({width,height});
+   const kind=name==='multi-selection layout'?'multi':'sticky';
+   await page.goto(`http://127.0.0.1:33755/audit.html?kind=${kind}&edge=fill`);
+   await select(kind);
+   const original=await snapshot();
+   assert(original.some(object=>object.geometry.width>width && object.geometry.height>height),
+     'The selected object must initially fill the canvas');
+   if(button)await page.getByTestId(button).click();
+   else await page.getByTestId('board-a11y-object-target').press('Shift+F10');
+   const panel=panelId?page.getByTestId(panelId).filter({visible:true}):page.getByRole('menu');
+   await panel.waitFor();
+   assert(await panel.getAttribute('data-board-menu-managed')!==null,'The menu must use the shared positioning');
+   const retainsSelection=name!=='creation'&&name!=='draw';
+   await expectSafeMenus(retainsSelection);
+   if(name==='sticky style'&&width===390){
+    await page.setViewportSize({width:320,height:490});
+    await expectSafeMenus(retainsSelection);
+   }
+   assert.deepEqual(await snapshot(),original,'Making space for menus must not change board content');
+   return {panel:await rect(panel)};
+  });
+ }
+}
+async function expectSafeMenus(retainsSelection){
+ await page.waitForFunction(retainsSelection=>{
+  const selection=document.querySelector('[data-board-selection-bounds]')?.getBoundingClientRect();
+  if(!selection)return !retainsSelection;
+  const canvas=document.querySelector('[data-testid="board-live-surface"]')?.getBoundingClientRect();
+  if(!canvas||Math.min(selection.right,canvas.right)-Math.max(selection.left,canvas.left)<1||
+   Math.min(selection.bottom,canvas.bottom)-Math.max(selection.top,canvas.top)<1)return false;
+  return Array.from(document.querySelectorAll('[data-board-menu-managed]')).every(node=>{
+   if(node.getAttribute('data-state')==='closed')return true;
+   const r=node.getBoundingClientRect();
+   if(r.width<1||r.height<1)return true;
+   return !node.hasAttribute('data-board-menu-positioning') &&
+    (Math.min(r.right,selection.right)-Math.max(r.left,selection.left)<=1 ||
+     Math.min(r.bottom,selection.bottom)-Math.max(r.top,selection.top)<=1);
+  });
+ },retainsSelection);
+}
 await run('source-freeze',async()=>{assert.deepEqual(hashes(),manifest);return{files:manifest.length};});await run('no-page-errors',async()=>{assert.equal(errors.length,0,JSON.stringify(errors));return{errors};});fs.writeFileSync(path.join(out,'source-manifest.json'),JSON.stringify(manifest,null,2));const report={scope:'Production menu components with canonical in-memory Yjs. Comments/AI actor lists mocked; no API durability/auth/model proof.',scenes,results,unreachable:[{name:'Frame creation',reason:'No product dock button invokes panel creation'},{name:'Minimap menu',reason:'Overview icon is fit-board action, not a menu'}],ok:results.every(r=>r.ok)};fs.writeFileSync(path.join(out,'report.json'),JSON.stringify(report,null,2));await browser.close();console.log(JSON.stringify({ok:report.ok,total:results.length,failed:results.filter(r=>!r.ok).map(r=>({name:r.name,error:r.error})),out},null,2));process.exitCode=report.ok?0:1;
 })().catch(e=>{console.error(e);process.exitCode=1;});

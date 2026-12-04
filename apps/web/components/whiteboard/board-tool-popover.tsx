@@ -1,5 +1,6 @@
 "use client";
 
+import { useBoardMenuRef } from "./use-board-menu-avoidance";
 import * as Dialog from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, cloneElement, isValidElement } from "react";
@@ -43,6 +44,7 @@ export function BoardToolPopover({ label, children, trigger, open, onOpenChange,
   const [localOpen, setLocalOpen] = useState(false);
   const isOpen = open ?? localOpen;
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useBoardMenuRef<HTMLDivElement>();
   const [content, setContent] = useState<HTMLDivElement | null>(null);
   const [anchor, setAnchor] = useState<MenuAnchor>({ left: 16, top: 80, maxHeight: 0, side: "above" });
   const update = useCallback(() => {
@@ -148,7 +150,7 @@ export function BoardToolPopover({ label, children, trigger, open, onOpenChange,
   const actualTrigger = isValidElement<{children?: ReactNode;className?: string}>(trigger) ? cloneElement(trigger, {className:cn(trigger.props.className,"relative")}, <>{trigger.props.children}{cue}</>) : trigger;
   return <Dialog.Root modal={false} open={isOpen} onOpenChange={updateOpen}>
     <Dialog.Trigger ref={triggerRef} asChild>{actualTrigger ?? <Button data-testid={`board-inspector-${({ "更多操作": "actions", "布局": "layout", "外观": "appearance", "便利贴样式": "sticky", "文字样式": "text", "标签与链接": "metadata" } as Record<string, string>)[label] ?? "open"}`} variant="ghost" className="relative min-h-11 shrink-0 px-3">{label}{cue}</Button>}</Dialog.Trigger>
-    <Dialog.Portal><Dialog.Content data-testid="board-tool-popover" data-board-popover-preferred-placement={placement} data-board-popover-placement={anchor.side} style={{
+    <Dialog.Portal><Dialog.Content ref={menuRef} data-testid="board-tool-popover" data-board-popover-preferred-placement={placement} data-board-popover-placement={anchor.side} style={{
       left: anchor.left,
       top: anchor.top,
       transform: anchor.side === "above" ? "translateY(-100%)" : undefined,
