@@ -43,7 +43,7 @@ const packet = {
 };
 
 function compileContract(stableId: string) {
-  const pack = ["S005", "S022", "S025", "S026", "S029", "S030", "S032", "S034", "S035"].includes(stableId)
+  const pack = ["S005", "S021", "S022", "S023", "S024", "S025", "S026", "S029", "S030", "S031", "S032", "S033", "S034", "S035", "S036"].includes(stableId)
     ? buildWorkSalesPack()
     : ["S016", "S167", "S168"].includes(stableId) ? buildWorkResearchPack() : buildWorkProductPack().pack;
   const skill = pack.skills.find(({ name }) => name === stableId);
@@ -845,5 +845,203 @@ describe("S035 customer health candidate", () => {
     expect(output(report)).toBe(true);
     expect(output({ ...report, accounts: [{ ...account, overall: "green" }] })).toBe(false);
     expect(output({ ...report, accounts: [{ ...account, dimensions: { ...account.dimensions, support: { ...unseen, color: "green" } } }] })).toBe(false);
+  });
+});
+
+describe("S023 account planning candidate", () => {
+  const request = { mode: "plan", accountId: "account-1", asOf: "2026-12-01" };
+  const report = {
+    planId: "ap_0123456789abcdef", skillVersion: "1.0.1", ...request,
+    horizon: { kind: "quarter", start: request.asOf, end: "2027-03-01" },
+    scopeVerified: { basis: "server-verified", readerRole: "owner", droppedChildAccountIds: [] },
+    sourceCoverage: [], footprint: [], customerGoals: [], hypotheses: [], coverage: [],
+    timingSignals: [], productLineMap: [], risks: [], healthRef: "not-provided",
+    blockers: [], actions: [], truncatedActions: 0, injectionFlags: [], execSummary: [],
+  };
+
+  it("requires authoritative references in expansion and deal-context modes", () => {
+    const { input } = compileContract("S023");
+    expect(input(request)).toBe(true);
+    expect(input({ ...request, mode: "deal-context" })).toBe(false);
+    expect(input({ ...request, mode: "expansion", s021DossierRef: "dossier-1" })).toBe(false);
+    expect(input({ ...request, tunables: { maxActions: 21 } })).toBe(false);
+  });
+
+  it("separates unstated goals and blocked expansion from executable outreach", () => {
+    const { output } = compileContract("S023");
+    expect(output(report)).toBe(true);
+    expect(output({ ...report, customerGoals: [{ id: "g1", text: "Expand", statedBy: "customer-person", evidenceRefs: [], stale: false }] })).toBe(false);
+    const blocked = {
+      ...report, mode: "expansion",
+      expansionGate: { s035ResultId: "health-1", readiness: "blocked", blockedBy: ["support"] },
+      blockers: [{ id: "b1", source: "s035", dimension: "support", s035ResultId: "health-1" }],
+    };
+    expect(output({
+      ...blocked, actions: [{ id: "a1", type: "handoff-to-s036", ownerId: "owner-1", dueBy: request.asOf,
+        linkedTo: ["b1"], status: "proposed", contentOriginated: false }],
+    })).toBe(false);
+  });
+});
+
+describe("S036 proposal builder candidate", () => {
+  const request = {
+    mode: "new-deal", opportunityId: "opportunity-1", accountId: "account-1", locale: "en-US", jurisdiction: "US",
+    procurementContext: "commercial", requirementsSource: [{ kind: "caller-stated", text: "Support workspace roles." }],
+    requestedLines: [{ sku: "sku-1", quantity: 1, termMonths: 12 }], currency: "USD",
+  };
+  const priceLine = {
+    priceLineId: "price-1", sku: "sku-1", quantity: 1, unit: "seat", listUnitPrice: 100, netUnitPrice: 100,
+    discountPct: 0, termMonths: 12, lineTotal: 100, approvalTier: "none",
+  };
+  const report = {
+    proposalId: "p1", version: 1, mode: request.mode, inputsDigest: "a".repeat(64),
+    priceBookVersion: "book-1", discountPolicyVersion: "discounts-1", requirements: [], disqualificationRisks: [],
+    scope: { inScope: [{ item: "Workspace seat", reqIds: [], priceLineIds: ["price-1"] }], unmappedScope: [], outOfScope: [], customerDependencies: [] },
+    claims: [], blockedClaims: [], pricing: {
+      currency: request.currency, taxBasis: "ex-tax", lines: [priceLine], subtotalExTax: 100, taxAmount: 0,
+      total: 100, billingFrequency: "annual", paymentTermsDays: 30, requiredApprovalTier: "none",
+    }, nonStandardTerms: [], validUntil: "2027-01-01", contentOriginatedRequests: [],
+    views: { internalView: "all", customerView: { requirementIds: [], claimIds: [], priceLineIds: ["price-1"], includeTerms: true } },
+    readiness: "ready-for-review", blockers: [], deliveryState: "draft-not-sent",
+  };
+
+  it("requires positive quantities, bounded terms and an existing contract for expansion", () => {
+    const { input } = compileContract("S036");
+    expect(input(request)).toBe(true);
+    expect(input({ ...request, mode: "expansion" })).toBe(false);
+    expect(input({ ...request, requestedLines: [{ ...request.requestedLines[0], termMonths: 61 }] })).toBe(false);
+  });
+  it("requires pricing review and restricts unverifiable claims to placeholders", () => {
+    const { output } = compileContract("S036");
+    expect(output(report)).toBe(true);
+    expect(output({ ...report, priceBookVersion: "caller-supplied" })).toBe(false);
+    expect(output({ ...report, pricing: { ...report.pricing, requiredApprovalTier: "out-of-policy" } })).toBe(false);
+    expect(output({ ...report, claims: [{ claimId: "claim-1", text: "Unverified value", sourceKind: "caller-provided",
+      sourceRef: null, visibility: "customer" }] })).toBe(false);
+  });
+});
+
+describe("S021 customer intelligence candidate", () => {
+  const request = { mode: "prospect", subject: { domain: "workspace.example" } };
+  const report = {
+    dossierId: "ci_0123456789abcdef", mode: request.mode, asOf: "2026-12-05T09:00:00Z",
+    resolvedEntity: { legalName: "Workspace Example", aliases: [], resolutionBasis: "domain", scope: "subject-only" },
+    internalRelationship: { knowledgeRecords: { status: "blocked" }, crmOwner: { status: "not-queried" },
+      openOpportunities: { status: "not-queried" } },
+    facts: [], signals: [], inferences: [], fitEvidence: [], relevanceHooks: [], conflicts: [], coverage: [], injectionFlags: [],
+  };
+  it("requires a valid company identifier", () => {
+    const { input } = compileContract("S021");
+    expect(input(request)).toBe(true);
+    expect(input({ ...request, subject: {} })).toBe(false);
+    expect(input({ ...request, subject: { domain: "https://workspace.example/path" } })).toBe(false);
+  });
+  it("requires full text for facts and limits disclosure when lookups are blocked", () => {
+    const { output } = compileContract("S021");
+    expect(output(report)).toBe(true);
+    expect(output({ ...report, facts: [{
+      factId: "F1", dimension: "business", statement: "Provides workspace services.", sources: [{
+        kind: "public-web", readLevel: "snippet-only", independenceGroup: "website", retrievedAt: report.asOf,
+      }],
+    }] })).toBe(false);
+    expect(output({ ...report, internalRelationship: { ...report.internalRelationship,
+      crmOwner: { status: "blocked", ownerUserId: "owner-1" } } })).toBe(false);
+  });
+});
+
+describe("S024 prospecting candidate", () => {
+  const criteria = [
+    { id: "C1", dimension: "industry", predicate: "Workspace services", origin: "stated", required: true },
+    { id: "C2", dimension: "geo", predicate: "US", origin: "stated", required: false },
+  ];
+  const request = { mode: "net-new", purpose: "outreach", icp: { criteria }, jurisdiction: "US", locale: "en-US" };
+  const prospect = {
+    prospectId: "pr_0123456789abcdef", entity: { displayName: "Workspace Example" }, resolution: "resolved",
+    criteriaMatch: [{ criterionId: "C1", verdict: "unknown" }, { criterionId: "C2", verdict: "unknown" }], signals: [],
+    personaSlots: [{ function: "Workspace operations", seniority: "Lead", why: "Owns setup", anchoredTo: "C1" }],
+    existingRelationship: "unchecked", handoffReadiness: "blocked", rank: 1,
+  };
+  const report = {
+    listId: "list-1", mode: request.mode, purpose: request.purpose, jurisdiction: "US",
+    asOf: "2026-12-05T09:00:00Z", generatedAt: "2026-12-05T10:00:00Z", icpEcho: request.icp,
+    suppressionStatus: "unchecked", prospects: [prospect], excluded: [], unresolved: [], coverageGaps: [], injectionFlags: [],
+  };
+  it("requires a usable set of filters and a source for written intake", () => {
+    const { input } = compileContract("S024");
+    expect(input(request)).toBe(true);
+    expect(input({ ...request, icp: { criteria: criteria.slice(0, 1) } })).toBe(false);
+    expect(input({ ...request, mode: "intake" })).toBe(false);
+  });
+  it("blocks unchecked outreach and accounts for each intake row", () => {
+    const { output } = compileContract("S024");
+    expect(output(report)).toBe(true);
+    expect(output({ ...report, prospects: [{ ...prospect, handoffReadiness: "ready" }] })).toBe(false);
+    expect(output({ ...report, mode: "intake" })).toBe(false);
+    expect(output({ ...report, mode: "intake", prospects: [{ ...prospect, sourceRowRefs: [1] }] })).toBe(true);
+  });
+});
+
+describe("S031 forecasting candidate", () => {
+  const request = {
+    mode: "rollup", scope: { kind: "self" }, period: { fiscalYear: 2026, start: "2026-10-01", end: "2027-01-01" },
+    amountField: "amount", currency: "CNY", categorySource: "native-field", opportunities: [],
+  };
+  const zero = { amount: 0, currency: "CNY" };
+  const report = {
+    mode: request.mode, scopeVerified: { kind: "self", ownerIds: [] }, period: request.period, currency: "CNY",
+    amountBasis: "amount", categorySource: request.categorySource,
+    numbers: { closedWon: zero, commit: zero, bestCase: zero, pipeline: zero,
+      counts: { closedWon: 0, commit: 0, bestCase: 0, pipeline: 0 } },
+    weighted: { expected: zero, excludedForInsufficientHistory: zero, stagesWithoutRate: [] },
+    judgmentGap: { amount: zero, pct: 0, topContributors: [] }, deals: [],
+    categoryChangeProposals: [], excluded: [], hygieneFlags: [], injectionFlags: [],
+  };
+  it("requires the changed deal and stage mapping only in their corresponding modes", () => {
+    const { input } = compileContract("S031");
+    expect(input(request)).toBe(true);
+    expect(input({ ...request, mode: "deal-impact" })).toBe(false);
+    expect(input({ ...request, categorySource: "stage-mapping" })).toBe(false);
+    expect(input({ ...request, history: { stageWinRates: [{ stage: "start", winRate: 1.2, sampleSize: 3, windowPeriods: 1 }] } })).toBe(false);
+  });
+  it("rejects an unbalanced bridge and accepts no submission receipt", () => {
+    const { output } = compileContract("S031");
+    expect(output(report)).toBe(true);
+    expect(output({ ...report, delta: { priorSnapshotId: "s1", changes: [],
+      bridge: { priorCommit: zero, netChange: zero, currentCommit: zero, balanced: false } } })).toBe(false);
+    expect(output({ ...report, submittedAt: "2026-12-05T09:00:00Z" })).toBe(false);
+  });
+});
+
+describe("S033 renewal radar candidate", () => {
+  const request = {
+    mode: "radar", scope: { kind: "self" }, asOf: "2026-12-01",
+    renewalSourceMapping: { dateField: "contract.endDate", amountBasis: "ARR" }, contracts: [],
+  };
+  const renewal = {
+    contractId: "c1", accountId: "account-1", ownerId: "owner-1", sourceRecordRef: "crm-1", endDate: "2027-01-15",
+    noticeDeadline: null, actionBy: "2026-11-15", actionByBasis: "fallback-90d", daysToActionBy: -16,
+    amount: "blank", autoRenew: "unknown", verdict: "insufficient-evidence", verdictTriggers: [],
+    signals: [{ kind: "open-escalation", state: "notVisible" }], renewalOpportunityId: null,
+  };
+  const blank = { count: 0, amount: { amount: 0, currency: "CNY" } };
+  const report = {
+    mode: request.mode, asOf: request.asOf, windowResolved: { start: request.asOf, end: "2027-04-01", basis: "days" },
+    scopeVerified: { kind: "self", ownerIds: ["owner-1"], dataOrigin: "crm" }, renewals: [renewal],
+    tiers: { atRisk: blank, needsAttention: blank, onTrack: blank, insufficientEvidence: { ...blank, count: 1 } },
+    grrFloorScenario: { renewableArr: blank.amount, atRiskArr: blank.amount, grrFloor: 0, label: "scenario-not-forecast" },
+    hygiene: [], proposals: [], injectionFlags: [],
+  };
+  it("requires the source forecast or an exact account scope in scoped modes", () => {
+    const { input } = compileContract("S033");
+    expect(input(request)).toBe(true);
+    expect(input({ ...request, mode: "forecast-overlay" })).toBe(false);
+    expect(input({ ...request, mode: "account-brief", scope: { ...request.scope, accountIds: ["a", "b"] } })).toBe(false);
+  });
+  it("does not interpret invisible signals as a clean renewal", () => {
+    const { output } = compileContract("S033");
+    expect(output(report)).toBe(true);
+    expect(output({ ...report, renewals: [{ ...renewal, verdict: "on-track" }] })).toBe(false);
+    expect(output({ ...report, renewals: [{ ...renewal, verdict: "at-risk" }] })).toBe(false);
+    expect(output({ ...report, grrFloorScenario: { ...report.grrFloorScenario, grrFloor: 1.1 } })).toBe(false);
   });
 });

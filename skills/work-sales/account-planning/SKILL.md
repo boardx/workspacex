@@ -1,6 +1,6 @@
 ---
 name: account-planning
-version: 1.0.0
+version: 1.0.1
 capability_id: WX-WORK-S023
 metadata:
   work:
@@ -29,11 +29,1005 @@ metadata:
     jurisdictions: ["CN", "US"]
     evalSuiteId: S023
     inputSchema:
-      $ref: "requirements/work-stack-v2/skills/S023-account-planning.md#输入契约"
-      summary: "见实体文档输入契约。"
+      type: object
+      properties:
+        mode:
+          enum:
+            - plan
+            - opportunity-framing
+            - deal-context
+            - retention
+            - expansion
+        accountId:
+          type: string
+        hierarchy:
+          enum:
+            - this-account-only
+            - with-children
+        asOf:
+          type: string
+        horizon:
+          enum:
+            - quarter
+            - half
+            - year
+        jurisdiction:
+          enum:
+            - CN
+            - US
+            - other
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+        s021DossierRef:
+          type: string
+        s035ResultRef:
+          type: string
+        s033RadarRef:
+          type: string
+        opportunityId:
+          type: string
+        meetingRecordRef:
+          type: string
+        priorPlanRef:
+          type: string
+        productLineMap:
+          type: array
+          items:
+            type: object
+            properties:
+              product:
+                type: string
+              productLine:
+                type: string
+            required:
+              - product
+              - productLine
+            additionalProperties: false
+        uploadedRows:
+          type: array
+          items:
+            type: object
+            properties:
+              fileId:
+                type: string
+              fileVersionId:
+                type: string
+              kind:
+                enum:
+                  - footprint
+                  - opportunities
+                  - contacts
+            required:
+              - fileId
+              - fileVersionId
+              - kind
+            additionalProperties: false
+        evidence:
+          type: array
+          items:
+            type: object
+            properties:
+              evidenceRef:
+                type: string
+              kind:
+                enum:
+                  - transcript
+                  - email
+                  - customer-doc
+                  - qbr
+                  - public-filing
+              quote:
+                type: string
+              occurredAt:
+                type: string
+              speakerRole:
+                enum:
+                  - customer
+                  - seller
+                  - unknown
+              direction:
+                enum:
+                  - inbound
+                  - outbound
+                  - two-way
+              contactRef:
+                type: string
+              buyingUnit:
+                type: string
+            required:
+              - evidenceRef
+              - kind
+              - quote
+              - occurredAt
+              - speakerRole
+              - direction
+            additionalProperties: false
+            allOf:
+              - if:
+                  properties:
+                    kind:
+                      const: public-filing
+                then:
+                  properties:
+                    speakerRole:
+                      const: customer
+                    direction:
+                      const: inbound
+              - if:
+                  properties:
+                    direction:
+                      const: outbound
+                then:
+                  properties:
+                    speakerRole:
+                      not:
+                        const: customer
+        claimedOwnerUserId:
+          type: string
+        claimedTeamId:
+          type: string
+        workflowRunRef:
+          type: string
+        tunables:
+          type: object
+          properties:
+            goalFreshnessDays:
+              type: integer
+              minimum: 30
+              maximum: 730
+            engagementWindowDays:
+              type: integer
+              minimum: 14
+              maximum: 365
+            maxActions:
+              type: integer
+              minimum: 1
+              maximum: 20
+          additionalProperties: false
+      required:
+        - mode
+        - accountId
+        - asOf
+      additionalProperties: false
+      allOf:
+        - if:
+            properties:
+              mode:
+                const: expansion
+          then:
+            required:
+              - s021DossierRef
+              - s035ResultRef
+        - if:
+            properties:
+              mode:
+                const: retention
+          then:
+            required:
+              - s035ResultRef
+              - s033RadarRef
+        - if:
+            properties:
+              mode:
+                const: deal-context
+          then:
+            required:
+              - opportunityId
+        - if:
+            properties:
+              mode:
+                const: opportunity-framing
+          then:
+            required:
+              - meetingRecordRef
     outputSchema:
-      $ref: "requirements/work-stack-v2/skills/S023-account-planning.md#输出契约"
-      summary: "见实体文档输出契约；本 SKILL.md 不复述其字段定义，避免同一事实两处声明。"
+      type: object
+      properties:
+        planId:
+          type: string
+          pattern: ^ap_[0-9a-f]{16}$
+        skillVersion:
+          type: string
+        mode:
+          enum:
+            - plan
+            - opportunity-framing
+            - deal-context
+            - retention
+            - expansion
+        accountId:
+          type: string
+        asOf:
+          type: string
+        horizon:
+          type: object
+          properties:
+            kind:
+              enum:
+                - quarter
+                - half
+                - year
+            start:
+              type: string
+            end:
+              type: string
+          required:
+            - kind
+            - start
+            - end
+          additionalProperties: false
+        scopeVerified:
+          type: object
+          properties:
+            basis:
+              enum:
+                - server-verified
+                - caller-supplied
+            readerRole:
+              enum:
+                - owner
+                - team-manager
+                - workflow-grant
+            droppedChildAccountIds:
+              type: array
+              items:
+                type: string
+          required:
+            - basis
+            - readerRole
+            - droppedChildAccountIds
+          additionalProperties: false
+        sourceCoverage:
+          type: array
+          items:
+            type: object
+            properties:
+              source:
+                enum:
+                  - crm
+                  - s021
+                  - s033
+                  - s035
+                  - uploaded
+                  - evidence
+                  - prior-plan
+              status:
+                enum:
+                  - used
+                  - not-queried
+                  - blocked
+                  - not-provided
+              reason:
+                type: string
+            required:
+              - source
+              - status
+            additionalProperties: false
+        footprint:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              buyingUnit:
+                type: string
+              product:
+                type: string
+              quantity:
+                type:
+                  - number
+                  - 'null'
+              unit:
+                type: string
+              frameworkAgreement:
+                type: boolean
+              termEnd:
+                type:
+                  - string
+                  - 'null'
+              annualValue:
+                anyOf:
+                  - type: object
+                    properties:
+                      amount:
+                        type: number
+                      currency:
+                        type: string
+                    required:
+                      - amount
+                      - currency
+                    additionalProperties: false
+                  - type: 'null'
+              basis:
+                enum:
+                  - crm
+                  - contract-upload
+                  - s021-internal-footprint
+                  - caller-declared
+              sourceRef:
+                type: string
+            required:
+              - id
+              - buyingUnit
+              - product
+              - quantity
+              - unit
+              - frameworkAgreement
+              - termEnd
+              - annualValue
+              - basis
+              - sourceRef
+            additionalProperties: false
+        customerGoals:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              text:
+                type: string
+              statedBy:
+                enum:
+                  - customer-person
+                  - customer-public-filing
+              evidenceRefs:
+                type: array
+                items:
+                  type: string
+                minItems: 1
+              stale:
+                type: boolean
+            required:
+              - id
+              - text
+              - statedBy
+              - evidenceRefs
+              - stale
+            additionalProperties: false
+        hypotheses:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              kind:
+                const: inferred-goal
+              text:
+                type: string
+              basedOn:
+                type: array
+                items:
+                  type: string
+            required:
+              - id
+              - kind
+              - text
+              - basedOn
+            additionalProperties: false
+        coverage:
+          type: array
+          items:
+            type: object
+            properties:
+              buyingUnit:
+                type: string
+              roles:
+                type: object
+                properties:
+                  economic-buyer:
+                    type: object
+                    properties:
+                      state:
+                        enum:
+                          - covered
+                          - known-not-engaged
+                          - unknown
+                      contactRefs:
+                        type: array
+                        items:
+                          type: string
+                      evidenceRefs:
+                        type: array
+                        items:
+                          type: string
+                    required:
+                      - state
+                      - contactRefs
+                      - evidenceRefs
+                    additionalProperties: false
+                  champion:
+                    type: object
+                    properties:
+                      state:
+                        enum:
+                          - covered
+                          - known-not-engaged
+                          - unknown
+                      contactRefs:
+                        type: array
+                        items:
+                          type: string
+                      evidenceRefs:
+                        type: array
+                        items:
+                          type: string
+                    required:
+                      - state
+                      - contactRefs
+                      - evidenceRefs
+                    additionalProperties: false
+                  technical-evaluator:
+                    type: object
+                    properties:
+                      state:
+                        enum:
+                          - covered
+                          - known-not-engaged
+                          - unknown
+                      contactRefs:
+                        type: array
+                        items:
+                          type: string
+                      evidenceRefs:
+                        type: array
+                        items:
+                          type: string
+                    required:
+                      - state
+                      - contactRefs
+                      - evidenceRefs
+                    additionalProperties: false
+                  user-lead:
+                    type: object
+                    properties:
+                      state:
+                        enum:
+                          - covered
+                          - known-not-engaged
+                          - unknown
+                      contactRefs:
+                        type: array
+                        items:
+                          type: string
+                      evidenceRefs:
+                        type: array
+                        items:
+                          type: string
+                    required:
+                      - state
+                      - contactRefs
+                      - evidenceRefs
+                    additionalProperties: false
+                  procurement:
+                    type: object
+                    properties:
+                      state:
+                        enum:
+                          - covered
+                          - known-not-engaged
+                          - unknown
+                      contactRefs:
+                        type: array
+                        items:
+                          type: string
+                      evidenceRefs:
+                        type: array
+                        items:
+                          type: string
+                    required:
+                      - state
+                      - contactRefs
+                      - evidenceRefs
+                    additionalProperties: false
+                  exec-sponsor:
+                    type: object
+                    properties:
+                      state:
+                        enum:
+                          - covered
+                          - known-not-engaged
+                          - unknown
+                      contactRefs:
+                        type: array
+                        items:
+                          type: string
+                      evidenceRefs:
+                        type: array
+                        items:
+                          type: string
+                    required:
+                      - state
+                      - contactRefs
+                      - evidenceRefs
+                    additionalProperties: false
+                required:
+                  - economic-buyer
+                  - champion
+                  - technical-evaluator
+                  - user-lead
+                  - procurement
+                  - exec-sponsor
+                additionalProperties: false
+              singleThreaded:
+                type: boolean
+            required:
+              - buyingUnit
+              - roles
+              - singleThreaded
+            additionalProperties: false
+        whitespace:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              buyingUnit:
+                type: string
+              product:
+                type: string
+              scores:
+                type: object
+                properties:
+                  goalAlignment:
+                    enum:
+                      - 0
+                      - 1
+                      - 2
+                      - 3
+                  accessPath:
+                    enum:
+                      - 0
+                      - 1
+                      - 2
+                      - 3
+                  adjacency:
+                    enum:
+                      - 0
+                      - 1
+                      - 2
+                      - 3
+                  timingSignal:
+                    enum:
+                      - 0
+                      - 1
+                      - 2
+                      - 3
+                required:
+                  - goalAlignment
+                  - accessPath
+                  - adjacency
+                  - timingSignal
+                additionalProperties: false
+              scoreBasis:
+                type: object
+                properties:
+                  goalAlignment:
+                    type: object
+                    properties:
+                      ref:
+                        type:
+                          - string
+                          - 'null'
+                    required:
+                      - ref
+                    additionalProperties: false
+                  accessPath:
+                    type: object
+                    properties:
+                      coverageCell:
+                        type:
+                          - string
+                          - 'null'
+                      footprintId:
+                        type: string
+                    required:
+                      - coverageCell
+                    additionalProperties: false
+                  adjacency:
+                    type: object
+                    properties:
+                      footprintId:
+                        type:
+                          - string
+                          - 'null'
+                      productLineRef:
+                        type: string
+                    required:
+                      - footprintId
+                    additionalProperties: false
+                  timingSignal:
+                    type: object
+                    properties:
+                      signalRef:
+                        type:
+                          - string
+                          - 'null'
+                    required:
+                      - signalRef
+                    additionalProperties: false
+                required:
+                  - goalAlignment
+                  - accessPath
+                  - adjacency
+                  - timingSignal
+                additionalProperties: false
+              total:
+                type: number
+              status:
+                enum:
+                  - hypothesis
+                  - parked
+              whyNot:
+                type: array
+                items:
+                  type: string
+              evidenceRefs:
+                type: array
+                items:
+                  type: string
+            required:
+              - id
+              - buyingUnit
+              - product
+              - scores
+              - scoreBasis
+              - total
+              - status
+              - whyNot
+              - evidenceRefs
+            additionalProperties: false
+        openOpportunities:
+          type: array
+          items:
+            type: object
+            properties:
+              opportunityId:
+                type: string
+              buyingUnit:
+                type: string
+              product:
+                type: string
+              stage:
+                type: string
+              closeDate:
+                type:
+                  - string
+                  - 'null'
+              lastCustomerSideActivityAt:
+                type:
+                  - string
+                  - 'null'
+              staleOpportunity:
+                type: boolean
+              conflict:
+                const: duplicate
+            required:
+              - opportunityId
+              - buyingUnit
+              - product
+              - stage
+              - closeDate
+              - lastCustomerSideActivityAt
+              - staleOpportunity
+            additionalProperties: false
+        framingProposal:
+          type: object
+          properties:
+            decision:
+              enum:
+                - create-new
+                - merge-into
+                - hold
+            mergeTarget:
+              type: string
+            evidenceRefs:
+              type: array
+              items:
+                type: string
+            rationale:
+              type: string
+          required:
+            - decision
+            - evidenceRefs
+            - rationale
+          additionalProperties: false
+        timingSignals:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              kind:
+                enum:
+                  - s021-signal
+                  - budget-cycle
+                  - tender
+                  - s033-renewal-window
+              sourceRef:
+                type: string
+              date:
+                type: string
+              buyingUnit:
+                type:
+                  - string
+                  - 'null'
+              note:
+                type: string
+            required:
+              - id
+              - kind
+              - sourceRef
+              - date
+              - buyingUnit
+              - note
+            additionalProperties: false
+        productLineMap:
+          type: array
+          items:
+            type: object
+            properties:
+              product:
+                type: string
+              productLine:
+                type: string
+            required:
+              - product
+              - productLine
+            additionalProperties: false
+        risks:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              kind:
+                enum:
+                  - competitor-incumbent
+                  - renewal-exposure
+                  - champion-change
+                  - org-change
+              text:
+                type: string
+              evidenceRefs:
+                type: array
+                items:
+                  type: string
+              upstreamRef:
+                type: string
+            required:
+              - id
+              - kind
+              - text
+              - evidenceRefs
+            additionalProperties: false
+        healthRef:
+          anyOf:
+            - type: object
+              properties:
+                s035ResultId:
+                  type: string
+                overall:
+                  enum:
+                    - green
+                    - amber
+                    - red
+                    - insufficient-evidence
+              required:
+                - s035ResultId
+                - overall
+              additionalProperties: false
+            - const: not-provided
+        expansionGate:
+          type: object
+          properties:
+            s035ResultId:
+              type: string
+            readiness:
+              enum:
+                - ready
+                - conditional
+                - blocked
+            blockedBy:
+              type: array
+              items:
+                type: string
+          required:
+            - s035ResultId
+            - readiness
+            - blockedBy
+          additionalProperties: false
+        blockers:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              source:
+                const: s035
+              dimension:
+                type: string
+              s035ResultId:
+                type: string
+            required:
+              - id
+              - source
+              - dimension
+              - s035ResultId
+            additionalProperties: false
+        actions:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              type:
+                enum:
+                  - multithread
+                  - exec-sponsor-meeting
+                  - discovery-call
+                  - qbr
+                  - create-opportunity-proposal
+                  - handoff-to-s032
+                  - handoff-to-s036
+                  - retention-offer-review
+                  - crm-field-update-proposal
+              ownerId:
+                type: string
+              dueBy:
+                type: string
+              linkedTo:
+                type: array
+                items:
+                  type: string
+                minItems: 1
+              status:
+                const: proposed
+              contentOriginated:
+                type: boolean
+              crmChange:
+                type: object
+                properties:
+                  field:
+                    type: string
+                  before:
+                    type:
+                      - string
+                      - 'null'
+                  after:
+                    type: string
+                  evidenceRefs:
+                    type: array
+                    items:
+                      type: string
+                required:
+                  - field
+                  - before
+                  - after
+                  - evidenceRefs
+                additionalProperties: false
+            required:
+              - id
+              - type
+              - ownerId
+              - dueBy
+              - linkedTo
+              - status
+              - contentOriginated
+            additionalProperties: false
+        truncatedActions:
+          type: number
+        diff:
+          type: array
+          items:
+            type: object
+            properties:
+              kind:
+                enum:
+                  - added
+                  - removed
+                  - score-changed
+                  - coverage-changed
+                  - overdue
+                  - carried-over
+                  - dropped
+              targetId:
+                type: string
+              note:
+                type: string
+            required:
+              - kind
+              - targetId
+              - note
+            additionalProperties: false
+        injectionFlags:
+          type: array
+          items:
+            type: object
+            properties:
+              evidenceRef:
+                type: string
+              note:
+                type: string
+            required:
+              - evidenceRef
+              - note
+            additionalProperties: false
+        execSummary:
+          type: array
+          items:
+            type: string
+          maxItems: 5
+      required:
+        - planId
+        - skillVersion
+        - mode
+        - accountId
+        - asOf
+        - horizon
+        - scopeVerified
+        - sourceCoverage
+        - footprint
+        - customerGoals
+        - hypotheses
+        - coverage
+        - timingSignals
+        - productLineMap
+        - risks
+        - healthRef
+        - blockers
+        - actions
+        - truncatedActions
+        - injectionFlags
+        - execSummary
+      additionalProperties: false
+      allOf:
+        - if:
+            properties:
+              mode:
+                const: expansion
+          then:
+            required:
+              - expansionGate
+          else:
+            properties:
+              whitespace:
+                items:
+                  properties:
+                    status:
+                      not:
+                        const: parked
+        - if:
+            required:
+              - expansionGate
+            properties:
+              expansionGate:
+                properties:
+                  readiness:
+                    const: blocked
+          then:
+            properties:
+              actions:
+                items:
+                  properties:
+                    type:
+                      not:
+                        const: handoff-to-s036
+              blockers:
+                minItems: 1
+              whitespace:
+                items:
+                  properties:
+                    status:
+                      const: parked
 ---
 
 # 客户计划（S023）
@@ -47,7 +1041,7 @@ metadata:
 
 ## 输入 / 输出契约
 
-完整 `inputSchema` / `outputSchema` 定义见实体文档对应章节（本文件 frontmatter `metadata.work` 只放摘要 + 指回引用，避免同一事实两处声明）：
+机器契约由本文件 frontmatter 的 `metadata.work` 提供。业务规则与跨字段校验见实体文档：
 - 输入契约：`requirements/work-stack-v2/skills/S023-account-planning.md` 「输入契约」一节
 - 输出契约：`requirements/work-stack-v2/skills/S023-account-planning.md` 「输出契约」一节
 
