@@ -43,6 +43,12 @@ importers:
 
   apps/api:
     dependencies:
+      '@pdf-lib/fontkit':
+        specifier: ^1.1.1
+        version: 1.1.1
+      remark-gfm:
+        specifier: ^4
+        version: 4.0.1
       '@ag-ui/core':
         specifier: 0.0.57
         version: 0.0.57
@@ -188,6 +194,9 @@ importers:
         specifier: 3.24.6
         version: 3.24.6(zod@3.25.76)
     devDependencies:
+      '@types/mdast':
+        specifier: ^4.0.4
+        version: 4.0.4
       '@repo/dev-mode-accounts':
         specifier: workspace:*
         version: link:../../packages/dev-mode-accounts

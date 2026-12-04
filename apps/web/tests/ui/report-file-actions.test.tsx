@@ -255,3 +255,19 @@ it("retries restoration of an existing PDF after a transient outage without subm
   expect(await screen.findByRole("button", { name: "下载 PDF" })).toBeEnabled();
   expect(generateReportFile).not.toHaveBeenCalled();
 });
+
+it('observes a restored Word export until it is ready without submitting again', async () => {
+  const key = JSON.stringify([source.kind, source.id, source.reportVersion, source.reportHash]);
+  window.sessionStorage.setItem(`report-file-job:${key}:docx`, success.id);
+  const running = { id: success.id, source, format: 'docx' as const, createdAt: success.createdAt, status: 'running' as const };
+  vi.mocked(getReportFileJob).mockResolvedValueOnce(running).mockResolvedValueOnce({ ...success, format: 'docx' });
+  vi.useFakeTimers();
+  const view = render(<ReportFileActions source={source} />);
+  try {
+    await act(async () => {});
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+    expect(screen.getByRole('button', { name: '下载 Word' })).toBeEnabled();
+    expect(generateReportFile).not.toHaveBeenCalled();
+    expect(downloadReportFile).not.toHaveBeenCalled();
+  } finally { view.unmount(); vi.useRealTimers(); }
+});

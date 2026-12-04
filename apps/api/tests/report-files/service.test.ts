@@ -4,7 +4,8 @@ import { ReportFileService } from '../../src/application/report-files/service';
 import { toOrgId } from '../../src/domain/org-id';
 import type { StoredReportFileJob } from '../../src/application/report-files/job-ports';
 const hash = (text: string) => createHash('sha256').update(text).digest('hex');
-function fixture() {
+import type { BackgroundReportStore, BackgroundReportRecord } from '../../src/application/report-files/background-ports';
+function fixture(background?: BackgroundReportStore) {
   const actor = { orgId: toOrgId('org-1'), userId: 'user-1' };
   let snapshot = { kind: 'interview' as const, id: 'report-1', title: '报告', reportVersion: 1,
     markdown: '# 报告\n正文', reportHash: hash('# 报告\n正文'), bindingKey: 'revision-1/document-1/1', projectId: null as string | null, notices: [] as string[] };
@@ -28,7 +29,7 @@ function fixture() {
     download: vi.fn(async () => ({ filename: 'report.pdf', mime: 'application/pdf', bytes })),
   };
   let nextId=0;
-  const service = new ReportFileService({ store, runtime,
+  const service = new ReportFileService({ background, store, runtime,
     validator: { validate: vi.fn(async () => undefined) }, sources: [{ kind: 'interview', read: async () => snapshot }, { kind: 'research', read: async () => ({ ...snapshot, kind: 'research' }) }],
     newId: () => `job-${++nextId}`, now: () => '2026-10-13T00:00:00Z' });
   const request = { source: { kind: 'interview' as const, id: snapshot.id, reportVersion: snapshot.reportVersion, reportHash: snapshot.reportHash }, format: 'pdf' as const, requestId: '2cd11bc4-bc03-4c39-ad14-c290a6074d9a' };
@@ -258,4 +259,51 @@ it('prepares only the committed research PDF and reuses it when the user returns
   expect(await service.existingPdfId(actor, snapshot)).toBe(job?.id);
   await service.prepareResearchPdf(actor, id, reportVersion);
   expect(runtime.accept).toHaveBeenCalledTimes(1);
+});
+
+
+it('queues durable file work and authorizes observation and download independently of chat', async () => {
+  let record: BackgroundReportRecord | null = null;
+  const bytes = Buffer.from('background file');
+  const background: BackgroundReportStore = {
+    get: async (_actor, id) => record?.job.id === id ? record : null,
+    findByRequest: async (_actor, id) => record?.requestId === id ? record : null,
+    findReusable: async () => null,
+    insert: async item => { record = item; return true; },
+    bytes: async () => bytes,
+  };
+  const f = fixture(background);
+  const queued = await f.service.start(f.actor, f.request);
+  expect(queued.status).toBe('queued');
+  expect(await f.service.start(f.actor, f.request)).toEqual(queued);
+  expect(await f.service.status(f.actor, queued.id)).toEqual(queued);
+  expect(f.runtime.pin).not.toHaveBeenCalled();
+  expect(f.runtime.accept).not.toHaveBeenCalled();
+  const stored = await background.get(f.actor, queued.id);
+  if (!stored) throw new Error('missing queued record');
+  record = { ...stored, job: { ...queued, status: 'succeeded', renderer: 'background', file: {
+    filename: 'report.pdf', mediaType: 'application/pdf', sizeBytes: bytes.length, sha256: hash(bytes.toString()),
+  } } };
+  expect((await f.service.download(f.actor, queued.id)).bytes).toEqual(bytes);
+  await expect(f.service.download({ ...f.actor, userId: 'another-user' }, queued.id)).rejects.toMatchObject({ code: 'REPORT_NOT_FOUND' });
+  f.setSnapshot({ bindingKey: 'changed' });
+  await expect(f.service.status(f.actor, queued.id)).rejects.toMatchObject({ code: 'REPORT_CHANGED' });
+  await expect(f.service.download(f.actor, queued.id)).rejects.toMatchObject({ code: 'REPORT_CHANGED' });
+});
+
+
+it('observes unstarted historical requests without creating a chat during replay or polling', async () => {
+  const background: BackgroundReportStore = { get: async () => null, findByRequest: async () => null,
+    findReusable: async () => null, insert: vi.fn(), bytes: async () => null };
+  const f = fixture(background);
+  const saved = await f.service.source(f.actor, f.request.source);
+  const { reportRenderHash } = await import('../../src/application/report-files/service');
+  f.records.set('legacy', { actor: f.actor, requestId: f.request.requestId, bindingKey: saved.bindingKey, renderHash: reportRenderHash(saved),
+    skill: { stableName: 'pdf-create', versionId: 'historic', digest: hash('old') },
+    job: { id: 'legacy', source: f.request.source, format: 'pdf', createdAt: '2026-10-13T00:00:00Z', status: 'queued' } });
+  expect((await f.service.start(f.actor, f.request)).id).toBe('legacy');
+  expect(await f.service.status(f.actor, 'legacy')).toMatchObject({ id: 'legacy', status: 'failed', errorCode: 'GENERATION_FAILED' });
+  await f.service.tick(f.actor, 'legacy');
+  expect(f.runtime.accept).not.toHaveBeenCalled();
+  expect(background.insert).not.toHaveBeenCalled();
 });

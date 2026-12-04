@@ -10,14 +10,14 @@ import { generateReportFile, getReportFileJob, downloadReportFile, type ReportFi
 const MAX_STATUS_POLLS = 150;
 function rememberedJobKey(sourceKey: string, format: string) { return `report-file-job:${sourceKey}:${format}`; }
 const labels: Record<ReportFileFormat, string> = { pdf: 'PDF', docx: 'Word' };
-type State = { restoreId?: string; job?: ReportFileJobState; pending?: boolean; error?: MessageKey; notice?: MessageKey };
+type State = { restored?: boolean; restoreId?: string; job?: ReportFileJobState; pending?: boolean; error?: MessageKey; notice?: MessageKey };
 async function restoreJob(id: string, format: ReportFileFormat, sourceKey: string, signal: AbortSignal): Promise<State> {
   try {
     const job = await getReportFileJob(id, signal, { observeOnly: true });
     const key = JSON.stringify([job.source.kind, job.source.id, job.source.reportVersion, job.source.reportHash]);
     if (key !== sourceKey || job.format !== format) return {};
     if (job.status === 'failed') return { job, error: job.errorCode === 'REPORT_CHANGED' ? 'reportFiles.changed' : 'reportFiles.failed' };
-    return { job };
+    return { job, restored: true };
   } catch (error) {
     if (error instanceof TypeError || error instanceof ApiError && error.status >= 500) {
       return { restoreId: id, notice: 'reportFiles.progressUnavailable' };
@@ -33,7 +33,28 @@ function delay(signal: AbortSignal) {
     if (signal.aborted) abort();
   });
 }
-/** Shared report controls. The server owns canonical content, Skill execution and file access. */
+function useRestoredJob(format: ReportFileFormat, state: State | undefined, disabled: boolean,
+  setStates: React.Dispatch<React.SetStateAction<Partial<Record<ReportFileFormat, State>>>>) {
+  const job = state?.job;
+  const id = !disabled && state?.restored && !state.pending &&
+    (job?.status === 'queued' || job?.status === 'running') ? job.id : undefined;
+  useEffect(() => {
+    if (!id) return;
+    const controller = new AbortController();
+    void (async () => {
+      for (let attempt = 0; attempt < MAX_STATUS_POLLS; attempt++) {
+        await delay(controller.signal);
+        const job = await getReportFileJob(id, controller.signal, { observeOnly: true });
+        if (controller.signal.aborted) return;
+        setStates(prev => prev[format]?.job?.id === job.id && !prev[format]?.pending
+          ? { ...prev, [format]: { job, restored: true, error: job.status === 'failed' ? 'reportFiles.failed' : undefined } } : prev);
+        if (job.status !== 'queued' && job.status !== 'running') return;
+      }
+    })().catch(() => { /* The progress button remains available after a transient read failure. */ });
+    return () => controller.abort();
+  }, [id, format, setStates]);
+}
+/** Shared report controls. The server owns canonical content, background conversion and file access. */
 export function ReportFileActions({ source, disabled = false, existingPdfId }: { source: ReportFileSource; existingPdfId?: string; disabled?: boolean }) {
   const { t } = useI18n();
   const [states, setStates] = useState<Partial<Record<ReportFileFormat, State>>>({});
@@ -65,24 +86,8 @@ export function ReportFileActions({ source, disabled = false, existingPdfId }: {
     }
     return () => { lifecycle.generation++; activeControllers.forEach(controller => controller.abort()); activeControllers.clear(); };
   }, [sourceKey, disabled, existingPdfId]);
-  const pdf = states.pdf;
-  const pollPdf = !disabled && !pdf?.pending && pdf?.job?.id === existingPdfId &&
-    (pdf?.job?.status === 'queued' || pdf?.job?.status === 'running');
-  useEffect(() => {
-    if (!pollPdf || !existingPdfId) return;
-    const controller = new AbortController();
-    void (async () => {
-      for (let attempt = 0; attempt < MAX_STATUS_POLLS; attempt++) {
-        await delay(controller.signal);
-        const job = await getReportFileJob(existingPdfId, controller.signal, { observeOnly: true });
-        if (controller.signal.aborted) return;
-        setStates(prev => prev.pdf?.job?.id === job.id && !prev.pdf.pending
-          ? { ...prev, pdf: { job, error: job.status === 'failed' ? 'reportFiles.failed' : undefined } } : prev);
-        if (job.status !== 'queued' && job.status !== 'running') return;
-      }
-    })().catch(() => { /* The progress button remains available after a transient read failure. */ });
-    return () => controller.abort();
-  }, [pollPdf, existingPdfId, sourceKey]);
+  useRestoredJob("pdf", states.pdf, disabled, setStates);
+  useRestoredJob("docx", states.docx, disabled, setStates);
   async function act(format: ReportFileFormat) {
     if (controllers.current.has(format)) return;
     const generation = epoch.current.generation;
