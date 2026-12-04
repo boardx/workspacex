@@ -737,7 +737,7 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
         {syntheticInterview && activeInterview && canWrite && <AidtInterviewSaveState key={interviewScope} controller={shared} editPending={interviewEditScope === interviewScope} signature={aidtSharedDraftSignature(currentUi.drafts[2]!)} />}
         <div className="flex min-h-0 flex-1 overflow-hidden">
           <AidtAssistantPanel open fullPage flush={Boolean(activeEntityId)} onClose={() => undefined}>
-            <AidtCardLayout key={threadResolutionScope} stage={guideStageId ?? step.id} title={step.id === 2 ? "访谈产物" : "本步产物"} artifact={confirmedOutput}>
+            <AidtCardLayout key={threadResolutionScope} stage={guideStageId ?? step.id} title={step.id === 2 ? "访谈产物" : "本步产物"} expectedOutput={expectedOutput} artifact={confirmedOutput}>
               <WorkshopFacilitator stage={reportMode ? 7 : step.id} />
               {showLeftTools && <div className={leftToolActive ? "flex h-full flex-col overflow-y-auto" : "shrink-0"}>
                 {leftToolActive && <Link href={href("chat")} className="border-b border-border-subtle px-4 py-2 text-12">返回对话</Link>}

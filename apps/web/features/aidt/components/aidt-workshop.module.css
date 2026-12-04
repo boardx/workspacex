@@ -75,7 +75,7 @@
   font: inherit;
 }
 
-.tile[aria-disabled="true"] { opacity: .5; }
+.tile[aria-disabled="true"] { color: hsl(var(--muted-foreground)); background: hsl(var(--muted) / .45); }
 .tile:is(a, button):hover {
   border-color: #a8a7a3;
   box-shadow: 0 7px 20px #0000000e;
@@ -138,7 +138,7 @@
 .voice strong { margin-right: auto; }
 .voice button { min-height: 40px; display: inline-flex; align-items: center; gap: 5px; padding: 5px 8px; border: 1px solid #777; border-radius: 6px; }
 .navigation { margin-left: auto; display: flex; flex-wrap: wrap; gap: 4px; font-size: 13px; }
-.navigation a { padding: 6px 10px; border: 1px solid hsl(var(--border)); border-radius: 8px; }
+.navigation :is(a, button) { padding: 6px 10px; border: 1px solid hsl(var(--border)); border-radius: 8px; }
 .navigation a[aria-current=page] { background: #202020; color: white; }
 .continue { display: inline-flex; align-items: center; border-radius: 9px; padding: 8px 14px; background: #ab3038; color: white; }
 .facilitator details { padding: 0 14px 8px; }
@@ -149,4 +149,33 @@
 @media (max-width: 600px) {
   .rail { flex-wrap: wrap; padding: 8px; gap: 4px; }
   .rail li { flex: 0 1 auto; }
+}
+
+.lobby-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 24px;
+  padding: clamp(18px, 3vw, 32px);
+  border: 1px solid hsl(var(--border));
+  border-radius: 18px;
+  background: linear-gradient(110deg, hsl(var(--card)), hsl(var(--muted) / .55));
+}
+.lobby-hero > :not(.group-count) { grid-column: 1; justify-self: start; }
+.group-count {
+  grid-column: 2;
+  grid-row: 1 / 4;
+  align-self: center;
+  padding: 12px 18px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 12px;
+  text-align: center;
+  background: hsl(var(--card));
+  color: hsl(var(--muted-foreground));
+}
+.group-count strong { display: block; font-size: 24px; color: hsl(var(--background-foreground)); }
+.navigation :is(a,button):focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
+@media (max-width: 600px) {
+  .lobby-hero { grid-template-columns: 1fr; }
+  .group-count { grid-area: auto; justify-self: start; padding: 0; border: 0; background: transparent; }
+  .group-count strong { display: inline; margin-inline-end: 6px; font-size: inherit; }
 }

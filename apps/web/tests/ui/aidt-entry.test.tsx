@@ -45,7 +45,7 @@ it.each([
   await screen.findByTestId("aidt-project-p2");
   expect(screen.getAllByTestId(/^aidt-step-[1-7]$/)).toHaveLength(7);
   expect(screen.queryByText(/^已完成|^待确认$/)).toBeNull();
-  fireEvent.click(entry === "review" ? screen.getByRole("button", { name: "回顾成果" }) : screen.getByTestId(entry));
+  fireEvent.click(entry === "review" ? screen.getByRole("button", { name: "成果回顾" }) : screen.getByTestId(entry));
   const picker = within(screen.getByRole("dialog", { name: "选择小组" }));
   expect(picker.getByRole("link", { name: "交通设计" })).toHaveAttribute("href", href);
   expect(picker.getByRole("link", { name: "食堂设计" })).toBeVisible();
@@ -57,7 +57,7 @@ it("finds a group by member in the destination picker and restores the complete 
   ]);
   render(<AidtHome />);
   await screen.findByTestId("aidt-project-p2");
-  fireEvent.click(screen.getByRole("button", { name: "选择小组" }));
+  fireEvent.click(screen.getByRole("button", { name: "项目总览" }));
   const picker = within(screen.getByRole("dialog"));
   const search = picker.getByRole("searchbox", { name: "查找目标小组" });
   fireEvent.change(search, { target: { value: "学生乙" } });

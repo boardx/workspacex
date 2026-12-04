@@ -37,7 +37,7 @@ type Props = AidtGuideScope & {
   onProgressChanged?: () => void;
 };
 
-const outputNames = { 1: "问题方向卡", 2: "发现卡", 3: "定义卡", 4: "点子描述单", 5: "原型展示板", 6: "测试迭代记录", 7: "小组研究报告" } as const;
+import { aidtOutputNames } from "../lib/aidt-output-names";
 
 export function AidtFieldGuide(props: Props) {
   const { projectId, stageId, entityId, sessionToken } = props;
@@ -190,7 +190,7 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
   }, [materialRun, readMaterial, reading, artifactRevision, state?.artifactRevision, state?.currentField?.id, state?.round?.phase, materials.consentVersion]);
 
   const step = AIDT_STEPS.find(item => item.id === stageId);
-  const output = expectedOutput || outputNames[stageId];
+  const output = expectedOutput || aidtOutputNames[stageId];
   const round = state?.round;
   const fields = AIDT_GUIDE_FIELDS[stageId].map(field => materials.observation ? aidtObservationGuideField(field) : field);
   const label = (id: string) => fields.find(field => field.id === id)?.label || id;

@@ -75,10 +75,14 @@ export function AidtHome() {
       </Link>
       <span className="border-l border-border-subtle pl-3 text-14 font-semibold sm:pl-5">AIDT</span>
       <Image src="/aidt/design-thinking-school.png" width={760} height={250} alt="中国传媒大学设计思维学院" className="h-auto w-24 sm:w-28" priority />
-      <Button className="ml-auto" size="sm" variant="outline" onClick={event => choose("overview", event.currentTarget)}>选择小组</Button>
+      <nav aria-label="工作坊导航" className={styles.navigation}>
+        <a href="#aidt-groups" aria-current="page">小组大厅</a>
+        <button type="button" onClick={event => choose("overview", event.currentTarget)}>项目总览</button>
+        <button type="button" onClick={event => choose("review", event.currentTarget)}>成果回顾</button>
+      </nav>
     </header>
     <div className={`${styles.groups} space-y-6`} id="aidt-groups">
-      <header className={styles["lobby-hero"]}><p className={styles.eyebrow}>AIDT · 七步工作坊</p><h1>小组与项目工作台</h1><p>选择学习小组，继续本组的设计任务、查看成果或整理项目报告。</p></header>
+      <header className={styles["lobby-hero"]}><p className={styles.eyebrow}>AIDT · 七步工作坊</p><h1>小组与项目工作台</h1>{current?.projects && <span className={styles["group-count"]}><strong>{current.projects.length}</strong>可进入的小组</span>}<p>选择学习小组，继续本组的设计任务、查看成果或整理项目报告。</p></header>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-24 font-semibold tracking-tight">已有小组与项目</h2>
         {canCreate && <Button variant="primary" onClick={() => setCreationScope(key)} data-testid="aidt-new">新建小组空间</Button>}
