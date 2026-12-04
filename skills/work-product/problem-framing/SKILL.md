@@ -1,6 +1,6 @@
 ---
 name: problem-framing
-version: 1.1.0
+version: 1.1.1
 capability_id: WX-WORK-S064
 metadata:
   work:
@@ -29,11 +29,331 @@ metadata:
     jurisdictions: ["CN", "US"]
     evalSuiteId: S064
     inputSchema:
-      $ref: "requirements/work-stack-v2/skills/S064-problem-framing.md#输入契约"
-      summary: "完整输入契约见实体文档对应章节；本 frontmatter 不复述（同一事实不得声明在两处）。"
+      type: object
+      properties:
+        rawInput:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        locale:
+          enum:
+            - zh-CN
+            - en-US
+        synthesisRefs:
+          type: array
+          items:
+            type: object
+            properties:
+              skill:
+                const: S063
+              synthesisId:
+                type: string
+            additionalProperties: false
+            required:
+              - skill
+              - synthesisId
+          maxItems: 5
+        metricContext:
+          type: object
+          properties:
+            name:
+              type: string
+            direction:
+              enum:
+                - down
+                - up
+                - flat
+            window:
+              type: string
+            source:
+              type: string
+          additionalProperties: false
+          required:
+            - name
+            - direction
+            - window
+        chosenProblemIndex:
+          type: integer
+          minimum: 0
+        previousFrameId:
+          type: string
+        constraints:
+          type: array
+          items:
+            type: object
+            properties:
+              text:
+                type: string
+              kind:
+                enum:
+                  - hard
+                  - soft
+            additionalProperties: false
+            required:
+              - text
+              - kind
+          maxItems: 20
+        market:
+          enum:
+            - CN
+            - US
+            - global
+      additionalProperties: false
+      required:
+        - rawInput
+        - locale
+      dependencies:
+        chosenProblemIndex:
+          - previousFrameId
     outputSchema:
-      $ref: "requirements/work-stack-v2/skills/S064-problem-framing.md#输出契约"
-      summary: "完整输出契约见实体文档对应章节。"
+      type: object
+      properties:
+        frameId:
+          type: string
+        version:
+          type: integer
+          minimum: 1
+        status:
+          enum:
+            - draft
+            - needs-choice
+            - too-broad
+            - solution-in-disguise
+        locale:
+          enum:
+            - zh-CN
+            - en-US
+        intake:
+          type: object
+          properties:
+            kind:
+              enum:
+                - feature-request
+                - complaint
+                - metric-signal
+                - synthesis
+                - vague-idea
+          additionalProperties: false
+          required:
+            - kind
+        strippedSolution:
+          type: object
+          properties:
+            original:
+              type: string
+            impliedProblems:
+              type: array
+              items:
+                type: string
+          additionalProperties: false
+          required:
+            - original
+            - impliedProblems
+        actor:
+          type: object
+          properties:
+            role:
+              type: string
+            situation:
+              type: string
+            scale:
+              type: string
+          additionalProperties: false
+          required:
+            - role
+            - situation
+        struggle:
+          type: array
+          items:
+            type: object
+            properties:
+              text:
+                type: string
+              grounding:
+                oneOf:
+                  - type: object
+                    properties:
+                      kind:
+                        const: evidence
+                      findingIds:
+                        type: array
+                        items:
+                          type: string
+                        minItems: 1
+                      ceiling:
+                        enum:
+                          - state
+                          - likely
+                          - preliminary
+                          - hypothesis-only
+                    additionalProperties: false
+                    required:
+                      - kind
+                      - findingIds
+                      - ceiling
+                  - type: object
+                    properties:
+                      kind:
+                        const: assumption
+                    additionalProperties: false
+                    required:
+                      - kind
+            additionalProperties: false
+            required:
+              - text
+              - grounding
+          minItems: 1
+        costOfInaction:
+          type: object
+          properties:
+            user:
+              type: string
+            business:
+              type: string
+            trust:
+              type: string
+          additionalProperties: false
+          required:
+            - user
+            - business
+            - trust
+        inScope:
+          type: array
+          items:
+            type: string
+          minItems: 1
+        outOfScope:
+          type: array
+          items:
+            type: object
+            properties:
+              text:
+                type: string
+              reason:
+                type: string
+            additionalProperties: false
+            required:
+              - text
+              - reason
+          minItems: 2
+        outcomeSignals:
+          type: array
+          items:
+            type: string
+          minItems: 1
+          maxItems: 3
+        falsifiers:
+          type: array
+          items:
+            type: string
+        parentProblem:
+          type: string
+        alternativeFrames:
+          type: array
+          items:
+            type: object
+            properties:
+              text:
+                type: string
+              discriminatingQuestion:
+                type: string
+            additionalProperties: false
+            required:
+              - text
+              - discriminatingQuestion
+        statement:
+          type: string
+        openQuestions:
+          type: array
+          items:
+            type: object
+            properties:
+              text:
+                type: string
+              suggestTo:
+                enum:
+                  - S062
+                  - S009
+            additionalProperties: false
+            required:
+              - text
+              - suggestTo
+        handoff:
+          type: object
+          properties:
+            S065:
+              type: object
+              properties:
+                rootProblem:
+                  type: string
+              additionalProperties: false
+              required:
+                - rootProblem
+            S066:
+              type: object
+              properties:
+                problemStatement:
+                  type: string
+              additionalProperties: false
+              required:
+                - problemStatement
+            S067:
+              type: object
+              properties:
+                problemSection:
+                  type: string
+              additionalProperties: false
+              required:
+                - problemSection
+          additionalProperties: false
+      additionalProperties: false
+      required:
+        - frameId
+        - version
+        - status
+        - locale
+        - intake
+        - actor
+        - struggle
+        - costOfInaction
+        - inScope
+        - outOfScope
+        - outcomeSignals
+        - falsifiers
+        - alternativeFrames
+        - statement
+        - openQuestions
+        - handoff
+      allOf:
+        - if:
+            properties:
+              intake:
+                properties:
+                  kind:
+                    const: feature-request
+          then:
+            required:
+              - strippedSolution
+        - if:
+            properties:
+              status:
+                const: draft
+          then:
+            properties:
+              falsifiers:
+                minItems: 1
+              alternativeFrames:
+                minItems: 1
+        - if:
+            properties:
+              status:
+                enum:
+                  - needs-choice
+                  - solution-in-disguise
+          then:
+            properties:
+              handoff:
+                maxProperties: 0
 ---
 
 # 问题框定（S064）
@@ -47,7 +367,7 @@ metadata:
 
 ## 输入 / 输出契约
 
-完整 `inputSchema` / `outputSchema` 定义见实体文档对应章节（本文件 frontmatter `metadata.work` 只放摘要 + 指回引用，避免同一事实两处声明）：
+机器契约由本文件 frontmatter 的 `metadata.work` 提供。业务规则与跨字段校验见实体文档：
 - 输入契约：`requirements/work-stack-v2/skills/S064-problem-framing.md` 「输入契约」一节
 - 输出契约：`requirements/work-stack-v2/skills/S064-problem-framing.md` 「输出契约」一节
 

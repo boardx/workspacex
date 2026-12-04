@@ -1,6 +1,6 @@
 ---
 name: product-launch
-version: 1.0.0
+version: 1.0.1
 capability_id: WX-WORK-S073
 metadata:
   work:
@@ -34,11 +34,464 @@ metadata:
     jurisdictions: ["CN", "US"]
     evalSuiteId: S073
     inputSchema:
-      $ref: "requirements/work-stack-v2/skills/S073-product-launch.md#输入契约"
-      summary: "完整输入契约见实体文档对应章节；本 frontmatter 不复述（同一事实不得声明在两处）。"
+      type: object
+      properties:
+        launchName:
+          type: string
+          minLength: 1
+          maxLength: 80
+        changeRefs:
+          type: array
+          items:
+            type: object
+            properties:
+              refId:
+                type: string
+              kind:
+                enum:
+                  - prd
+                  - issue
+                  - pr
+                  - release-note
+                  - design
+              version:
+                type: string
+            required:
+              - refId
+              - kind
+              - version
+            additionalProperties: false
+          minItems: 1
+        targetDate:
+          type: string
+          pattern: ^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$
+        audience:
+          type: object
+          properties:
+            segments:
+              type: array
+              items:
+                type: string
+            estUserSharePct:
+              type: number
+              minimum: 0
+              maximum: 100
+          required:
+            - segments
+            - estUserSharePct
+          additionalProperties: false
+        pricingChange:
+          type: boolean
+        breaking:
+          type: boolean
+        regulatedData:
+          type: array
+          items:
+            enum:
+              - personal-info
+              - minor
+              - health
+              - payment
+              - none
+        jurisdictions:
+          type: array
+          items:
+            enum:
+              - CN
+              - US
+              - other
+          minItems: 1
+        evidence:
+          type: array
+          items:
+            type: object
+            properties:
+              evidenceId:
+                type: string
+              gateId:
+                $ref: '#/definitions/gateId'
+              ref:
+                type: string
+              capturedAt:
+                type: string
+            required:
+              - evidenceId
+              - gateId
+              - ref
+              - capturedAt
+            additionalProperties: false
+        positioningRef:
+          type: string
+        locale:
+          enum:
+            - zh-CN
+            - en-US
+      required:
+        - launchName
+        - changeRefs
+        - targetDate
+        - audience
+        - pricingChange
+        - breaking
+        - regulatedData
+        - jurisdictions
+        - evidence
+        - locale
+      additionalProperties: false
+      definitions:
+        gateId:
+          enum:
+            - G-STAKEHOLDER
+            - G-POSITIONING
+            - G-DOCS
+            - G-SUPPORT
+            - G-ROLLBACK
+            - G-METRICS
+            - G-PRICING-LEGAL
+            - G-CN-ICP
+            - G-CN-ALGO-FILING
+            - G-CN-PIPL
+            - G-US-CLAIMS
+            - G-US-ACCESSIBILITY
+            - G-US-PRIVACY
     outputSchema:
-      $ref: "requirements/work-stack-v2/skills/S073-product-launch.md#输出契约"
-      summary: "完整输出契约见实体文档对应章节。"
+      type: object
+      properties:
+        packetId:
+          type: string
+        launchName:
+          type: string
+        inputDigest:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        tier:
+          enum:
+            - 1
+            - 2
+            - 3
+            - 4
+        tierTrace:
+          type: object
+          properties:
+            reach:
+              enum:
+                - 0
+                - 1
+                - 2
+                - 3
+            monetization:
+              enum:
+                - 0
+                - 1
+                - 2
+                - 3
+            migration:
+              enum:
+                - 0
+                - 1
+                - 2
+                - 3
+            regulatory:
+              enum:
+                - 0
+                - 1
+                - 2
+                - 3
+            total:
+              type: number
+          required:
+            - reach
+            - monetization
+            - migration
+            - regulatory
+            - total
+          additionalProperties: false
+        changes:
+          type: array
+          items:
+            type: object
+            properties:
+              changeId:
+                type: string
+              refId:
+                type: string
+              userFacing:
+                type: boolean
+              breaking:
+                type: boolean
+              inScope:
+                type: boolean
+            required:
+              - changeId
+              - refId
+              - userFacing
+              - breaking
+              - inScope
+            additionalProperties: false
+        gates:
+          type: array
+          items:
+            type: object
+            properties:
+              gateId:
+                $ref: '#/definitions/gateId'
+              required:
+                type: boolean
+              status:
+                enum:
+                  - pass
+                  - blocked
+                  - n/a
+              evidenceIds:
+                type: array
+                items:
+                  type: string
+              missing:
+                type: string
+              blocksChangeIds:
+                type: array
+                items:
+                  type: string
+            required:
+              - gateId
+              - required
+              - status
+              - evidenceIds
+            additionalProperties: false
+        readiness:
+          enum:
+            - go
+            - go-with-cut
+            - decision-required
+            - no-go
+        dateOptions:
+          type: array
+          items:
+            type: object
+            properties:
+              option:
+                enum:
+                  - cut-scope
+                  - downgrade-tier
+                  - slip-date
+              rank:
+                type: number
+              cost:
+                type: string
+              newDate:
+                type: string
+                pattern: ^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$
+            required:
+              - option
+              - rank
+              - cost
+            additionalProperties: false
+        rollout:
+          type: array
+          items:
+            type: object
+            properties:
+              stage:
+                enum:
+                  - internal
+                  - allowlist
+                  - percent
+                  - ga
+              percent:
+                type: number
+                minimum: 0
+                maximum: 100
+              entryCriteria:
+                type: array
+                items:
+                  type: string
+              observeHours:
+                type: number
+              guardrails:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    metric:
+                      type: string
+                    threshold:
+                      type: string
+                  required:
+                    - metric
+                    - threshold
+                  additionalProperties: false
+              rollbackTrigger:
+                type: string
+            required:
+              - stage
+              - entryCriteria
+              - observeHours
+              - guardrails
+              - rollbackTrigger
+            additionalProperties: false
+        commsMatrix:
+          type: array
+          items:
+            type: object
+            properties:
+              audience:
+                enum:
+                  - internal
+                  - sales
+                  - support
+                  - existing-users
+                  - prospects
+                  - partners
+                  - regulator
+              offsetDays:
+                type: number
+              mustKnow:
+                type: array
+                items:
+                  type: string
+                  maxLength: 120
+              handoffSkill:
+                enum:
+                  - S037
+                  - S041
+                  - S042
+                  - S054
+                  - human
+            required:
+              - audience
+              - offsetDays
+              - mustKnow
+              - handoffSkill
+            additionalProperties: false
+        readouts:
+          type: array
+          items:
+            type: object
+            properties:
+              day:
+                enum:
+                  - 1
+                  - 7
+                  - 30
+              metric:
+                type: string
+              definition:
+                type: string
+              baselineRef:
+                type:
+                  - string
+                  - 'null'
+              failThreshold:
+                type: string
+            required:
+              - day
+              - metric
+              - definition
+              - baselineRef
+              - failThreshold
+            additionalProperties: false
+        stallLayer:
+          enum:
+            - positioning
+            - experience
+            - alignment
+        humanDecisionRequired:
+          type: boolean
+      required:
+        - packetId
+        - launchName
+        - inputDigest
+        - tier
+        - tierTrace
+        - changes
+        - gates
+        - readiness
+        - rollout
+        - commsMatrix
+        - readouts
+        - humanDecisionRequired
+      additionalProperties: false
+      definitions:
+        gateId:
+          enum:
+            - G-STAKEHOLDER
+            - G-POSITIONING
+            - G-DOCS
+            - G-SUPPORT
+            - G-ROLLBACK
+            - G-METRICS
+            - G-PRICING-LEGAL
+            - G-CN-ICP
+            - G-CN-ALGO-FILING
+            - G-CN-PIPL
+            - G-US-CLAIMS
+            - G-US-ACCESSIBILITY
+            - G-US-PRIVACY
+      allOf:
+        - if:
+            properties:
+              readiness:
+                const: decision-required
+          then:
+            required:
+              - dateOptions
+            properties:
+              humanDecisionRequired:
+                const: true
+          else:
+            not:
+              required:
+                - dateOptions
+            properties:
+              humanDecisionRequired:
+                const: false
+        - if:
+            properties:
+              readiness:
+                const: go
+          then:
+            properties:
+              gates:
+                not:
+                  contains:
+                    allOf:
+                      - required:
+                          - required
+                        properties:
+                          required:
+                            const: true
+                      - properties:
+                          status:
+                            not:
+                              const: pass
+          else:
+            properties:
+              gates:
+                contains:
+                  allOf:
+                    - required:
+                        - required
+                      properties:
+                        required:
+                          const: true
+                    - properties:
+                        status:
+                          not:
+                            const: pass
+        - if:
+            properties:
+              tier:
+                enum:
+                  - 1
+                  - 2
+          then:
+            properties:
+              rollout:
+                minItems: 2
+                items:
+                  properties:
+                    rollbackTrigger:
+                      minLength: 1
 ---
 
 # 产品发布（S073）
@@ -52,7 +505,7 @@ metadata:
 
 ## 输入 / 输出契约
 
-完整 `inputSchema` / `outputSchema` 定义见实体文档对应章节（本文件 frontmatter `metadata.work` 只放摘要 + 指回引用，避免同一事实两处声明）：
+机器契约由本文件 frontmatter 的 `metadata.work` 提供。业务规则与跨字段校验见实体文档：
 - 输入契约：`requirements/work-stack-v2/skills/S073-product-launch.md` 「输入契约」一节
 - 输出契约：`requirements/work-stack-v2/skills/S073-product-launch.md` 「输出契约」一节
 
