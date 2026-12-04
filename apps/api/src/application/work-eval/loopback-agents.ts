@@ -32,6 +32,7 @@ import { genericProcessDocBaseline, s148ProcessDocumentationLoopback } from "./s
 import { genericMeetingFacilitationBaseline, s153MeetingFacilitationLoopback } from "./s153-loopback";
 import { genericExecutionPlanBaseline, s154ExecutionPlanLoopback } from "./s154-loopback";
 import { genericProjectCharterBaseline, s141ProjectCharterLoopback } from "./s141-loopback";
+import { genericWorkItemBaseline, s142WorkItemLoopback } from "./s142-loopback";
 import type { FixtureDocument, FixtureToolbox } from "./fixture-tools";
 
 export interface LoopbackCaseInput {
@@ -223,6 +224,7 @@ export const LOOPBACK_SUBJECTS: Readonly<Record<string, LoopbackAgent>> = {
   S063: s063QualitativeCorpusLoopback,
   S070: s070SprintPlanningLoopback,
   S141: s141ProjectCharterLoopback,
+  S142: s142WorkItemLoopback,
   S143: s143StatusReportingLoopback,
   S144: s144CapacityPlanningLoopback,
   S145: s145ChangeRequestLoopback,
@@ -247,6 +249,7 @@ export const LOOPBACK_BASELINES: Readonly<Record<string, LoopbackAgent>> = {
   S063: genericResearchBaseline,
   S070: genericSprintBaseline,
   S141: genericProjectCharterBaseline,
+  S142: genericWorkItemBaseline,
   S143: genericStatusReportBaseline,
   S144: genericCapacityBaseline,
   S145: genericChangeBaseline,

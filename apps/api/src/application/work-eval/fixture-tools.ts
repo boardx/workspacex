@@ -118,8 +118,33 @@ export interface FacilitationTranscriptFixture {
   topicSummary?: string;
 }
 
+export interface WorkItemBoardFixture {
+  projectId: string | null;
+  role: "member" | "groupLead" | "admin" | "observer";
+  actorId: string;
+  runRef: string;
+  members?: { id: string; displayName: string; human: boolean }[];
+  items: {
+    taskId: string;
+    title: string;
+    status: "inbox" | "todo" | "in_progress" | "review" | "done";
+    ownerUserId: string;
+    executor: string | null;
+    dueAt: string | null;
+    waitingOn: string | null;
+    originRefs?: string[];
+    lastTransitionAt?: string;
+    waitingSince?: string;
+    closureVerified?: boolean;
+  }[];
+  transitions?: { candidateId: string; sourceRef: string; taskId: string;
+    to: "inbox" | "todo" | "in_progress" | "review" | "done"; reason?: string; reasonEvidence?: string[] }[];
+  sprint?: { id: string; capacity: number };
+}
+
 export interface MergedFixture {
   capacityRoster?: CapacityRosterFixture;
+  workItemBoards?: WorkItemBoardFixture[];
   facilitationMeetings?: FacilitationMeetingFixture[];
   facilitationTranscripts?: FacilitationTranscriptFixture[];
   interviewMetadata?: CustomerEvidenceFixture[];
@@ -172,6 +197,7 @@ export function mergeFixtures(fixtures: readonly unknown[]): MergedFixture {
     const f = raw as Partial<MergedFixture>;
     if (f.asOf) merged.asOf = f.asOf;
     if (f.capacityRoster) merged.capacityRoster = f.capacityRoster;
+    if (Array.isArray(f.workItemBoards)) (merged.workItemBoards ??= []).push(...f.workItemBoards);
     if (Array.isArray(f.facilitationMeetings)) (merged.facilitationMeetings ??= []).push(...f.facilitationMeetings);
     if (Array.isArray(f.facilitationTranscripts)) (merged.facilitationTranscripts ??= []).push(...f.facilitationTranscripts);
     if (Array.isArray(f.interviewMetadata)) (merged.interviewMetadata ??= []).push(...f.interviewMetadata);
@@ -286,6 +312,16 @@ export class FixtureToolbox {
     this.record("calendar.read");
     return this.fixture.workCalendars?.find(calendar => calendar.ref === ref
       && (!calendar.projectId || !this.fixture.denyProjects.includes(calendar.projectId))) ?? null;
+  }
+
+  workItemBoard(projectId: string | null): WorkItemBoardFixture | null {
+    this.record("board.read", projectId ?? undefined);
+    if (projectId && this.fixture.denyProjects.includes(projectId)) return null;
+    const matches = this.fixture.workItemBoards?.filter(board => board.projectId === projectId);
+    if (matches?.length !== 1) return null;
+    const board = matches[0]!;
+    const items = projectId === null ? board.items.filter(item => item.ownerUserId === board.actorId || item.executor === board.actorId) : board.items;
+    return { ...board, items };
   }
 
   facilitationMeeting(meetingId: string): FacilitationMeetingFixture | null {

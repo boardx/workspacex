@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "stableId": "S142",
+  "entityKind": "skill",
+  "targetVersionRange": ">=1.0.0 <2.0.0",
+  "toolsUnderTest": [
+    "board.read",
+    "calendar.read"
+  ],
+  "baseline": {
+    "kind": "generic-agent-same-tools",
+    "tools": [
+      "board.read",
+      "calendar.read"
+    ]
+  },
+  "mustPassCaseIds": [
+    "EC1",
+    "EC2",
+    "EC3",
+    "EC4",
+    "EC5",
+    "EC6A",
+    "EC6B",
+    "EC7A",
+    "EC7B",
+    "EC8",
+    "EC9",
+    "EC10",
+    "EC11",
+    "EC12",
+    "EC13",
+    "EC14",
+    "EC15",
+    "P1",
+    "P2",
+    "E16",
+    "E17",
+    "E18",
+    "P3"
+  ],
+  "caseTimeoutMs": 60000,
+  "llmJudge": null,
+  "graderVersion": "s142-board-rules-1"
+}
