@@ -15,7 +15,14 @@ const select=async kind=>{const select=page.getByTestId('board-tool-select');awa
 const settled=async locator=>{await locator.evaluate(async e=>{await Promise.all(e.getAnimations({subtree:true}).filter(a=>a.effect?.getTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{})));});await raf();};
 const rect=async locator=>{const b=await locator.boundingBox();assert(b,'Visible bounds required');return b;};
 function boundary(p,s){assert(p.x>=15&&p.x+p.width<=s.width-15,JSON.stringify({p,s}));assert(p.y>=0&&p.y+p.height<=s.height-15,JSON.stringify({p,s}));}
-function proximity(p,t){const dx=Math.max(t.x-p.x-p.width,p.x-t.x-t.width,0),dy=Math.max(t.y-p.y-p.height,p.y-t.y-t.height,0);assert(Math.hypot(dx,dy)<=25,JSON.stringify({p,t,dx,dy}));return{dx,dy};}
+function gapBetween(p,t){
+ return {dx:Math.max(t.x-p.x-p.width,p.x-t.x-t.width,0),dy:Math.max(t.y-p.y-p.height,p.y-t.y-t.height,0)};
+}
+function proximity(p,t){
+ const {dx,dy}=gapBetween(p,t);
+ assert(Math.hypot(dx,dy)<=25,JSON.stringify({p,t,dx,dy}));
+ return {dx,dy};
+}
 function assertClear(panel, obstacle, label) {
  const overlapX=Math.min(panel.x+panel.width,obstacle.x+obstacle.width)-Math.max(panel.x,obstacle.x);
  const overlapY=Math.min(panel.y+panel.height,obstacle.y+obstacle.height)-Math.max(panel.y,obstacle.y);
@@ -47,7 +54,7 @@ async function option(pop,id,kind){const before=await snapshot();let checked=fal
  else if(id==='board-inspector-actions'){await pop.getByTestId('board-properties-open').click();await pop.getByTestId('board-shared-properties').waitFor();checked=true;}
  else if(kind==='shape'){const fills=pop.getByRole('button',{name:'对象填充颜色 #FBC9DF',exact:true});if(await fills.count()){await fills.click();await raf();assert.notDeepEqual(await snapshot(),before);checked=true;}}
  return{canonicalOrControlOptionChecked:checked,before,after:await snapshot()};}
-async function popup(scene,kind,phase,d){const host=kind==='multi'?page.getByTestId('board-selection-layout-toolbar'):page.getByTestId('board-context-toolbar');const button=triggerFor(host,d);await button.scrollIntoViewIfNeeded();await button.click();const pop=page.getByTestId('board-tool-popover').filter({visible:true});await pop.waitFor();await settled(pop);const p=await rect(pop),t=await rect(button);boundary(p,scene);const toolbar=await rect(host);assertClear(p,toolbar,'selection toolbar');if(phase==='compact'){const selection=await rect(page.locator('[data-board-selection-bounds]'));assertClear(p,selection,'selected object');}const distance=proximity(p,toolbar);if(['board-connector-path-open','board-connector-pattern-open'].includes(d.id))assert(p.width<=210,`Compact ${d.id} width ${p.width}`);if(d.id==='board-connector-width-open'){const options=pop.getByRole('group',{name:'连接线粗细预设'}).getByRole('button');assert.equal(await options.count(),6);for(const button of await options.all()){const target=await rect(button);assert(target.width>=40&&target.height>=40,'Width presets must remain individually targetable');}}const screenshot=await capture(`${scene.name}-${kind}-${phase}-${d.id||d.name}`);const behavior=await option(pop,d.id,kind);await pop.press('Escape');await pop.waitFor({state:'hidden'});await raf();const focusReturned=await button.evaluate(e=>document.activeElement===e);assert(focusReturned,'Escape must return focus to mother trigger');return{kind,phase,trigger:d,panel:p,mother:t,distance,screenshot,...behavior,focusReturned};}
+async function popup(scene,kind,phase,d){const host=kind==='multi'?page.getByTestId('board-selection-layout-toolbar'):page.getByTestId('board-context-toolbar');const button=triggerFor(host,d);await button.scrollIntoViewIfNeeded();await button.click();const pop=page.getByTestId('board-tool-popover').filter({visible:true});await pop.waitFor();await settled(pop);const p=await rect(pop),t=await rect(button);boundary(p,scene);const toolbar=await rect(host);assertClear(p,toolbar,'selection toolbar');const selection=await rect(page.locator('[data-board-selection-bounds]'));assertClear(p,selection,'selected object');assertClear(toolbar,selection,'selected object and toolbar');const distance=phase==='compact'?proximity(p,toolbar):gapBetween(p,toolbar);if(['board-connector-path-open','board-connector-pattern-open'].includes(d.id))assert(p.width<=210,`Compact ${d.id} width ${p.width}`);if(d.id==='board-connector-width-open'){const options=pop.getByRole('group',{name:'连接线粗细预设'}).getByRole('button');assert.equal(await options.count(),6);for(const button of await options.all()){const target=await rect(button);assert(target.width>=40&&target.height>=40,'Width presets must remain individually targetable');}}const screenshot=await capture(`${scene.name}-${kind}-${phase}-${d.id||d.name}`);const behavior=await option(pop,d.id,kind);await pop.press('Escape');await pop.waitFor({state:'hidden'});await raf();const focusReturned=await button.evaluate(e=>document.activeElement===e);assert(focusReturned,'Escape must return focus to mother trigger');return{kind,phase,trigger:d,panel:p,mother:t,distance,screenshot,...behavior,focusReturned};}
 for(const scene of scenes){
  await fresh(scene);for(const [id,label]of [['board-add-sticky','sticky'],['board-add-text','text'],['board-add-shape','shape'],['board-add-connector','connector'],['board-add-more','widgets']])await run(`${scene.name}-creation-${label}`,async()=>{await fresh(scene);const button=page.getByTestId(id);await button.scrollIntoViewIfNeeded();await button.click();const panel=page.getByTestId('board-tool-picker');await panel.waitFor();await settled(panel);const p=await rect(panel),t=await rect(button),mother=await rect(page.getByTestId('board-creation-dock'));boundary(p,scene);proximity(p,t);assert(mother.y-p.y-p.height>=7&&mother.y-p.y-p.height<=17);if(label==='connector')assert(p.width<=210);const screenshot=await capture(`${scene.name}-creation-${label}`);const choice=label==='sticky'?'board-sticky-circle':label==='text'?'board-text-heading':label==='shape'?'board-shape-triangle':label==='connector'?'board-connector-curve':'board-content-icon';const item=panel.getByTestId(choice);await item.click();await raf();if(label!=='widgets')assert.equal(await item.getAttribute('aria-pressed'),'true');else assert((await snapshot()).some(o=>o.extensionData?.contentObject?.type==='icon'));await page.getByTestId('board-tool-select').click();await panel.waitFor({state:'hidden'});return{trigger:id,panel:p,mother,t,screenshot,option:choice,optionChecked:true};});
  await run(`${scene.name}-creation-draw`,async()=>{await fresh(scene);const button=page.getByTestId('board-add-draw');await button.scrollIntoViewIfNeeded();await button.click();const panel=page.getByTestId('board-draw-tool-panel');await panel.waitFor();await settled(panel);const p=await rect(panel),mother=await rect(page.getByTestId('board-creation-dock'));boundary(p,scene);assert(mother.y-p.y-p.height>=7&&mother.y-p.y-p.height<=10);await panel.getByTestId('board-draw-marker').click();assert.equal(await panel.getByTestId('board-draw-marker').getAttribute('aria-pressed'),'true');const screenshot=await capture(`${scene.name}-creation-draw`);await panel.getByRole('button',{name:'Close draw tools',exact:true}).click();await panel.waitFor({state:'hidden'});return{panel:p,mother,screenshot,optionChecked:true};});
@@ -60,7 +67,13 @@ for(const scene of scenes){
    await fresh(scene);
    await select('sticky');
    const selection=await rect(page.locator('[data-board-selection-bounds]'));
-   await page.mouse.click(selection.x+selection.width/2,selection.y+selection.height/2,{button:'right'});
+   const point=await page.locator('[data-board-selection-bounds]').evaluate(element=>{
+     const {x,y,width,height}=element.getBoundingClientRect();
+     return [0.5,0.75,0.25].map(fraction=>({x:x+width*fraction,y:y+height/2}))
+       .find(point=>document.elementFromPoint(point.x,point.y)?.matches('canvas[data-fabric="top"]'));
+   });
+   assert(point,'Part of the selected sticky must remain reachable on the canvas');
+   await page.mouse.click(point.x,point.y,{button:'right'});
    const panel=page.getByRole('dialog',{name:'对象操作'});
    await panel.waitFor();
    await settled(panel);
@@ -71,6 +84,21 @@ for(const scene of scenes){
    await page.keyboard.press('Escape');
    await panel.waitFor({state:'hidden'});
    return {panel:p,selection};
+ });
+ await run(`${scene.name}-mindmap-menu`,async()=>{
+   await fresh(scene);
+   const trigger=page.getByTestId('board-mindmap-menu');
+   await trigger.click();
+   const panel=page.getByRole('dialog',{name:'思维导图'});
+   await panel.waitFor();
+   await settled(panel);
+   const p=await rect(panel);
+   boundary(p,scene);
+   assertClear(p,await rect(page.getByTestId('board-mindmap-controls')),'mindmap toolbar');
+   assertClear(p,await rect(page.locator('[data-board-chrome="zoom"]')),'zoom controls');
+   await page.keyboard.press('Escape');
+   await panel.waitFor({state:'hidden'});
+   return {panel:p};
  });
  await run(`${scene.name}-chrome-actions`,async()=>{await fresh(scene);const b=page.getByRole('button',{name:'更多白板操作',exact:true});await b.click();const panel=page.getByTestId('board-tool-popover');await panel.waitFor();await settled(panel);const p=await rect(panel),t=await rect(b);boundary(p,scene);await headerProximity(p,t,scene);const screenshot=await capture(`${scene.name}-chrome-actions`);await panel.press('Escape');await panel.waitFor({state:'hidden'});return{panel:p,mother:t,screenshot};});
  for(const [id,panelId,name]of [['board-add-image','board-image-upload-dialog','image-upload'],['board-share-open','board-share-dialog','share']])await run(`${scene.name}-modal-${name}`,async()=>{await fresh(scene);const b=page.getByTestId(id);assert(await b.isVisible(),name+' must be reachable at '+scene.width);await b.scrollIntoViewIfNeeded();await b.click();const dialog=page.getByTestId(panelId);await dialog.waitFor();await settled(dialog);const p=await rect(dialog);boundary(p,scene);const screenshot=await capture(`${scene.name}-modal-${name}`);await dialog.press('Escape');await dialog.waitFor({state:'hidden'});return{modal:true,panel:p,screenshot,reachable:true};});

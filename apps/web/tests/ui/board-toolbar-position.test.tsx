@@ -53,6 +53,17 @@ it.each([{ width: 1440, height: 900 }, { width: 1280, height: 720 }, { width: 10
   for (const obstacle of [...controls, geometry]) expect(intersects(rect, obstacle)).toBe(false);
 });
 
+it("fits an expanded inspector above a bottom-edge note without burying it", () => {
+  const selection = { x: 190, y: 514, width: 180, height: 140 };
+  const style = boardToolbarPosition(selection, { zoom: 1, panX: 0, panY: 0, fitRequest: 0 },
+    { width: 390, height: 844 }, { width: 320, height: 440, expandedHeight: 440 },
+    [{ x: 16, y: 80, width: 358, height: 54 }]);
+  expect(Number(style.maxHeight)).toBeLessThan(440);
+  expect(Number(style.maxHeight)).toBeGreaterThan(160);
+  expect(Number(style.top)).toBeGreaterThanOrEqual(134);
+  expect(Number(style.top) + Number(style.maxHeight)).toBeLessThan(selection.y);
+});
+
 it("keeps the selection toolbar still when opening or switching submenus", () => {
   function Toolbar() {
     const position = useBoardToolbarPosition({ x: 100, y: 0, width: 80, height: 20 },

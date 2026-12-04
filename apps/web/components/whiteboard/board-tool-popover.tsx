@@ -59,7 +59,7 @@ export function BoardToolPopover({ label, children, trigger, open, onOpenChange,
         previous.left === next.left && previous.top === next.top && previous.maxHeight === next.maxHeight &&
         previous.side === next.side && previous.width === next.width ? previous : next);
       const editor = trigger.closest('[data-testid="collaborative-editor"]');
-      const toolbar = trigger.closest(`${BOARD_TOOLBAR}, [data-board-chrome="header"]`);
+      const toolbar = trigger.closest(`${BOARD_TOOLBAR}, [data-board-chrome]`);
       const context = trigger.hasAttribute("data-board-context-anchor");
       const editorBounds = editor?.getBoundingClientRect();
       if (editor && editorBounds?.width && editorBounds.height && (toolbar || context)) {
@@ -71,8 +71,7 @@ export function BoardToolPopover({ label, children, trigger, open, onOpenChange,
           .filter(element => element !== toolbar)
           .map(element => element.getBoundingClientRect())
           .filter(rect => rect.width > 0 && rect.height > 0);
-        const selection = (context || toolbar?.matches(BOARD_TOOLBAR))
-          ? editor.querySelector(BOARD_SELECTION)?.getBoundingClientRect() : undefined;
+        const selection = editor.querySelector(BOARD_SELECTION)?.getBoundingClientRect();
         const position = boardAnchoredMenuPosition(bounds, toolbar?.getBoundingClientRect() ?? bounds, viewport,
           { width, height: (contentHeight || 320) + border }, placement, chrome, selection);
         if (position) {
