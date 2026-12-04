@@ -45,7 +45,7 @@ const packet = {
 function compileContract(stableId: string) {
   const pack = ["S005", "S021", "S022", "S023", "S024", "S025", "S026", "S028", "S029", "S030", "S031", "S032", "S033", "S034", "S035", "S036"].includes(stableId)
     ? buildWorkSalesPack()
-    : ["S010", "S012", "S016", "S020", "S158", "S160", "S167", "S168", "S171", "S172"].includes(stableId) ? buildWorkResearchPack() : buildWorkProductPack().pack;
+    : ["S010", "S012", "S016", "S020", "S158", "S160", "S164", "S167", "S168", "S169", "S170", "S171", "S172"].includes(stableId) ? buildWorkResearchPack() : buildWorkProductPack().pack;
   const skill = pack.skills.find(({ name }) => name === stableId);
   const versions: Record<string, string> = { S006: "2.0.0", S064: "1.1.1" };
   expect(skill?.semanticVersion).toBe(versions[stableId] ?? "1.0.1");
@@ -1663,5 +1663,149 @@ describe("S161 statistical analysis candidate", () => {
     expect(output(report)).toBe(true);
     expect(output({ ...report, results: [{ ...result, notRunReason: undefined }] })).toBe(false);
     expect(output({ ...report, results: [{ ...result, allowedAssertion: "establishes" }] })).toBe(false);
+  });
+});
+
+describe("S007 status update candidate", () => {
+  it("validates the report period and subjects and permits only an unsent draft", () => {
+    const { input, output } = compileContract("S007");
+    const subjectRef = { kind: "project", projectId: "p1" };
+    const period = { start: "2026-12-01", end: "2026-12-07", timezone: "Asia/Shanghai", calendar: "none" };
+    const request = { updateKind: "subject-status", subjects: [{ subjectRef }], period, audience: { kind: "team" },
+      rulesConfig: {}, evidence: [] };
+    expect(input(request)).toBe(true);
+    expect(input({ ...request, period: { ...period, end: "2026-12-40" } })).toBe(false);
+    const report = {
+      schemaVersion: "s007.v1", updateKind: request.updateKind, period, asOf: "2026-12-07T00:00:00Z",
+      audience: { kind: "team", clearance: "author-only", clearanceBasis: "no-recipient-check-available" },
+      items: [{ subjectIndex: 0, subjectRef, displayName: "Search", computedStatus: "unknown",
+        effectiveStatus: "unknown", ruleId: "SR-X2", unknownReason: "no-evidence", facts: [],
+        missingFacts: [], delta: { kind: "not-provable" } }],
+      progress: [], plans: [], problems: [], proposals: [], asks: [], evidenceLedger: [], redactions: [],
+      sensitivityFlags: [], counts: { green: 0, yellow: 0, red: 0, unknown: 1, needsHumanJudgment: 0 },
+      renderedDraft: { format: "markdown", body: "Search status is unknown.", deliveryState: "draft-not-sent" },
+    };
+    expect(output(report)).toBe(true);
+    expect(output({ ...report, renderedDraft: { ...report.renderedDraft, deliveryState: "sent" } })).toBe(false);
+  });
+});
+
+describe("S063 research synthesis candidate", () => {
+  it("requires the mode's evidence source and keeps qualitative findings provisional", () => {
+    const { input, output } = compileContract("S063");
+    const questions = [{ questionId: "q1", text: "Where do users lose context?" }];
+    const request = { mode: "qualitative-corpus", locale: "en-US", questions,
+      corpus: [{ sourceId: "s1", sourceVersionId: "v1", kind: "interview", segmentsRef: "seg-ref" }] };
+    expect(input(request)).toBe(true);
+    expect(input({ ...request, mode: "reviewed-evidence" })).toBe(false);
+    const report = { synthesisId: "r1", mode: request.mode, domainProfile: "general", locale: "en-US",
+      status: "provisional", evidenceIdKind: "segmentId",
+      inputDigest: { evidenceCount: 1, discarded: { irrelevant: 0, mentionsOnly: 0, omitted: 0 }, distinctIndependentRoots: 1 },
+      findings: [], unansweredQuestions: [{ questionId: "q1", why: "insufficient" }],
+      offQuestionObservations: [], limitations: ["Only one source"] };
+    expect(output(report)).toBe(true);
+    expect(output({ ...report, status: "final" })).toBe(false);
+    expect(output({ ...report, evidenceIdKind: "recordId" })).toBe(false);
+  });
+});
+
+describe("S071 experiment design candidate", () => {
+  it("requires a guardrail margin and time-slice allocation with washout for switchbacks", () => {
+    const { input, output } = compileContract("S071");
+    const primary = { metricId: "rate", column: "success", kind: "proportion", baseline: 0.5,
+      unit: "fraction", practicalThreshold: 0.05, direction: "increase" };
+    const units = { randomizationUnit: "time-slice", analysisUnit: "time-slice", exposureTrigger: "Search viewed" };
+    const arms = [{ armId: "A", isControl: true, weight: 0.5 }, { armId: "B", isControl: false, weight: 0.5 }];
+    const dataBinding = { unitKey: "slice", armColumn: "arm" };
+    const request = {
+      mode: "switchback", units, arms, dataBinding, change: { summary: "Search", changeRisk: "reversible-low",
+        touchesPricing: false, isEstablishedPractice: false },
+      interference: { sharedSupply: true, socialOrCollab: false, sharedInstructor: false, carryoverWashoutMinutes: 15 },
+      schedule: { plannedStartAt: "2026-12-07T00:00:00Z" },
+      metrics: { primary, guardrails: [{ ...primary, metricId: "errors", nonInferiorityMargin: 0.02 }] },
+      traffic: { eligibleUnitsPerDay: 24, trafficFraction: 1, maxDurationDays: 28 },
+    };
+    expect(input(request)).toBe(true);
+    expect(input({ ...request, units: { ...units, randomizationUnit: "user" } })).toBe(false);
+    expect(input({ ...request, metrics: { primary, guardrails: [{ ...primary, metricId: "errors" }] } })).toBe(false);
+    const digest = "a".repeat(64);
+    const report = {
+      designId: "d1", designVersion: 1, designDigest: digest, hypothesesDigest: digest, status: "not-run",
+      worthRunning: { verdict: "ship-without-test", reasons: ["Low risk"] },
+      units: { ...units, design: "switchback", carryoverWashoutMinutes: 15 }, arms, hypotheses: [],
+      multiplicity: { secondary: "none-no-secondary" },
+      sampleSize: { perArm: { A: 100, B: 100 }, total: 200, mdeAbsolute: 0.05, mdeRelative: 0.1, analysisPopulation: "triggered",
+        dilutionFactor: 1, inputsUsed: { baseline: 0.5, baselineSource: "caller-declared", alpha: 0.05, power: 0.8 } },
+      duration: { days: 14, wholeWeeks: 2 }, stopping: { kind: "fixed-horizon" }, harmStops: [],
+      assignment: { method: "hash-bucket", salt: "stable", buckets: 10000, seed: 1 },
+      decisionRules: [], twymanThreshold: 0.1,
+      precheckContract: { ...dataBinding, designedAllocation: { A: 0.5, B: 0.5 }, startAt: "2026-12-07T00:00:00Z",
+        endAt: "2026-12-21T00:00:00Z", blindedMetrics: [] },
+      analysisContract: { hypotheses: [], experimentDesign: { preregistrationDigest: digest, allocation: { A: 0.5, B: 0.5 },
+        primaryMetricId: "rate", guardrailMetricIds: ["errors"] } }, rewrites: [], complianceFlags: [],
+      amendments: [], computeReceipt: { script: "design-calc.mjs", scriptVersion: "v1", inputDigest: digest },
+    };
+    expect(output(report)).toBe(true);
+    expect(output({ ...report, designDigest: "draft" })).toBe(false);
+  });
+});
+
+describe("S164 data visualization candidate", () => {
+  it("requires the board gate, limits spec mode to dashboards, and types refusal", () => {
+    const { input, output } = compileContract("S164");
+    const sha256 = "a".repeat(64);
+    const request = { question: "How did weekly search volume change?", intent: "trend",
+      dataset: { datasetId: "d1", sha256, columns: [{ name: "week", role: "x", kind: "category" }], rows: [{ week: "48" }] },
+      audience: "dashboard", mode: "spec", locale: "en-US" };
+    expect(input(request)).toBe(true);
+    expect(input({ ...request, audience: "board", mode: "static" })).toBe(false);
+    expect(input({ ...request, audience: "weekly-review" })).toBe(false);
+    const result = { status: "refused", intentResolved: "trend", intentInferred: false, inputSha256Recomputed: sha256,
+      charts: [], error: { code: "UPSTREAM_GATE_BLOCKED", blockingRuleIds: ["missing-weeks"] },
+      runtime: { engine: "spec-only", fontFamily: "", libVersions: {} } };
+    expect(output(result)).toBe(true);
+    expect(output({ ...result, error: undefined })).toBe(false);
+  });
+});
+
+describe("S169 knowledge synthesis candidate", () => {
+  it("preserves the review boundary and requires provenance for integrated propositions", () => {
+    const { input, output } = compileContract("S169");
+    const item = { itemId: "i1", origin: "direct", text: "Search shares a sidebar", quote: "Search shares a sidebar", sourceId: "s1" };
+    const scope = { topic: "Search interface" };
+    const request = { mode: "integrate-findings", scope, items: [item], locale: "en-US" };
+    expect(input(request)).toBe(true);
+    expect(input({ ...request, mode: "structure-evidence" })).toBe(false);
+    const unit = { unitId: "ks_1", kind: "proposition", canonicalName: "Search sidebar", aliases: [], statement: item.text,
+      provenance: [{ itemId: "i1", sourceId: "s1", quote: item.quote, provenanceClusterId: "p1" }],
+      reconciliation: "novel", clusterId: "c1" };
+    const result = { mode: request.mode, scope, domainProfile: "general", profileSource: "fallback",
+      units: [unit], relations: [], clusters: [{ clusterId: "c1", label: "Search", unitIds: ["ks_1"] }],
+      gaps: [], outOfScope: [], humanReviewItems: [], stats: { inputItems: 1, units: 1, mergedDuplicates: 0, supersededUnits: 0 } };
+    expect(output(result)).toBe(true);
+    expect(output({ ...result, units: [{ ...unit, provenance: [] }] })).toBe(false);
+    expect(output({ ...result, units: [{ ...unit, confidence: "high" }] })).toBe(false);
+  });
+});
+
+describe("S170 scientific research planning candidate", () => {
+  it("requires a prior plan for amendments and a measurable estimand for causal questions", () => {
+    const { input, output } = compileContract("S170");
+    const request = { mode: "plan", question: "Which teams use the internal help center?" };
+    expect(input(request)).toBe(true);
+    expect(input({ ...request, orgId: "caller-selected" })).toBe(false);
+    expect(input({ ...request, mode: "amend" })).toBe(false);
+    const question = { questionId: "Q1", text: request.question, claimType: "descriptive", hypotheses: [],
+      minimumEvidenceDesign: { design: "system-record", acceptableSubstitutes: [] }, answerCriteria: "Usage by team",
+      falsificationCriteria: "Prior usage attribution cannot be traced to a team.",
+      retrievalDirectives: { scopeHint: ["organization"], queries: ["Help center trends"], sourceTypesWanted: ["usage-record"], jurisdiction: "other" },
+      dependsOn: [], priority: "core" };
+    const plan = { planId: "p1", planVersion: 1, frozenAt: "2026-12-07T00:00:00Z", planningRegime: "organizational",
+      regimeSource: "fallback", jurisdiction: "other", decisionContext: null,
+      framing: { framework: "org-frame", slots: {}, openSlots: [], finerFlags: [] },
+      planItems: [question], criticalAssumptions: [], scopeNotes: [], dataSensitivity: "none", deviations: [] };
+    expect(output(plan)).toBe(true);
+    expect(output({ ...plan, planItems: [{ ...question, claimType: "causal" }] })).toBe(false);
+    expect(input({ ...request, mode: "amend", priorPlan: plan, amendRequest: { reason: "Broaden scope", triggeredBy: "scope-change" } })).toBe(true);
   });
 });
