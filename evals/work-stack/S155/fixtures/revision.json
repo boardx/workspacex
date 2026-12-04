@@ -1,0 +1,18 @@
+{
+  "documents": [
+    {
+      "sourceId": "evidence/conversion-target/actual",
+      "versionId": "v1",
+      "title": "Synthetic business-review-measurement",
+      "verifiedRecordKind": "business-review-measurement",
+      "body": "{\"commitmentId\":\"conversion-target\",\"basis\":\"actual\",\"value\":105,\"definitionVersion\":\"v3\",\"window\":{\"start\":\"2026-07-01\",\"end\":\"2026-08-01\"},\"producedBy\":\"fixture-metrics\",\"evidenceRefId\":\"evidence/conversion-target/actual\"}"
+    },
+    {
+      "sourceId": "evidence/target-revision",
+      "versionId": "v1",
+      "title": "Synthetic business-review-target-audit",
+      "verifiedRecordKind": "business-review-target-audit",
+      "body": "{\"value\":100,\"revisedAt\":\"2026-07-17T00:00:00Z\",\"revisedBy\":\"fixture-target-owner\",\"evidenceRefId\":\"evidence/target-revision\",\"commitmentId\":\"conversion-target\"}"
+    }
+  ]
+}

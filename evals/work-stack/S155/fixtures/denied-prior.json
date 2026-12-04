@@ -1,0 +1,15 @@
+{
+  "documents": [
+    {
+      "sourceId": "review/prior",
+      "versionId": "v1",
+      "title": "Synthetic business-review-prior",
+      "verifiedRecordKind": "business-review-prior",
+      "body": "{\"actions\":[{\"actionId\":\"A1\",\"expectedMetricRef\":\"metric/conversion\",\"expectedDirection\":\"increase\",\"completionRef\":\"actions/work-closed\"}],\"deviations\":[{\"commitmentId\":\"conversion\",\"basis\":\"prior-period\",\"history\":[{\"direction\":\"within-band\",\"significant\":false}]}]}",
+      "projectId": "fixture-denied-project"
+    }
+  ],
+  "denyProjects": [
+    "fixture-denied-project"
+  ]
+}

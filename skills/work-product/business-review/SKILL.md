@@ -537,6 +537,8 @@ metadata:
                       minItems: 1
               statement:
                 type: string
+              seasonalityCaveat:
+                type: string
               evidenceRefIds:
                 type: array
                 items:

@@ -23,7 +23,9 @@ export interface FixtureDocument {
     | "plan-confirmed-objective" | "plan-owner-brief"
     | "charter-intake-policy" | "charter-approval-policy" | "charter-directory" | "charter-active-project"
     | "charter-metric-definition" | "charter-estimate"
-    | "improvement-s011" | "improvement-s018" | "improvement-ledger" | "improvement-metric-series";
+    | "improvement-s011" | "improvement-s018" | "improvement-ledger" | "improvement-metric-series"
+    | "business-review-measurement" | "business-review-driver" | "business-review-prior" | "business-review-target-audit"
+    | "business-review-action-evidence";
   competitiveEvidence?: {
     competitorId: string;
     geography: string;
@@ -143,8 +145,16 @@ export interface WorkItemBoardFixture {
   sprint?: { id: string; capacity: number };
 }
 
+export interface BusinessReviewAccessFixture {
+  boardWorkflowApproval?: boolean;
+  protectedCommitments?: Record<string, "possible-mnpi" | "personal-data">;
+  decisionRights?: { role: string; scope: string }[];
+  holidayWindows?: { start: string; end: string }[];
+}
+
 export interface MergedFixture {
   capacityRoster?: CapacityRosterFixture;
+  businessReviewAccess?: BusinessReviewAccessFixture;
   workItemBoards?: WorkItemBoardFixture[];
   facilitationMeetings?: FacilitationMeetingFixture[];
   facilitationTranscripts?: FacilitationTranscriptFixture[];
@@ -198,6 +208,7 @@ export function mergeFixtures(fixtures: readonly unknown[]): MergedFixture {
     const f = raw as Partial<MergedFixture>;
     if (f.asOf) merged.asOf = f.asOf;
     if (f.capacityRoster) merged.capacityRoster = f.capacityRoster;
+    if (f.businessReviewAccess) merged.businessReviewAccess = f.businessReviewAccess;
     if (Array.isArray(f.workItemBoards)) (merged.workItemBoards ??= []).push(...f.workItemBoards);
     if (Array.isArray(f.facilitationMeetings)) (merged.facilitationMeetings ??= []).push(...f.facilitationMeetings);
     if (Array.isArray(f.facilitationTranscripts)) (merged.facilitationTranscripts ??= []).push(...f.facilitationTranscripts);
@@ -313,6 +324,11 @@ export class FixtureToolbox {
     this.record("calendar.read");
     return this.fixture.workCalendars?.find(calendar => calendar.ref === ref
       && (!calendar.projectId || !this.fixture.denyProjects.includes(calendar.projectId))) ?? null;
+  }
+
+  businessReviewAccess(): BusinessReviewAccessFixture {
+    this.record("wx_knowledge_read");
+    return this.fixture.businessReviewAccess ?? {};
   }
 
   workItemBoard(projectId: string | null): WorkItemBoardFixture | null {
