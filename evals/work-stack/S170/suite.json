@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "stableId": "S170",
+  "entityKind": "skill",
+  "targetVersionRange": "1.0.1",
+  "toolsUnderTest": [],
+  "baseline": null,
+  "mustPassCaseIds": [
+    "E4",
+    "E6",
+    "E11"
+  ],
+  "caseTimeoutMs": 60000,
+  "llmJudge": null,
+  "graderVersion": "s170-rules-1.0.0"
+}

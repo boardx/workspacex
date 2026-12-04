@@ -20,7 +20,16 @@ export interface FixtureDocument {
   draft?: boolean;
 }
 
+export interface FixtureProject {
+  projectId: string;
+  name: string;
+  observedAt: string;
+  status: "ok" | "unavailable";
+}
+
 export interface MergedFixture {
+  projects?: FixtureProject[];
+
   documents: FixtureDocument[];
   denyProjects: string[];
   channelStubs: Record<string, string>;
@@ -50,10 +59,11 @@ export class ToolNotAllowedError extends Error {
 
 /** 合并一个 case 引用的全部夹具（顺序即 fixtureRefs 顺序）。 */
 export function mergeFixtures(fixtures: readonly unknown[]): MergedFixture {
-  const merged: MergedFixture = { documents: [], denyProjects: [], channelStubs: {} };
+  const merged: MergedFixture = { projects: [], documents: [], denyProjects: [], channelStubs: {} };
   for (const raw of fixtures) {
     if (!raw || typeof raw !== "object") continue;
     const f = raw as Partial<MergedFixture>;
+    if (Array.isArray(f.projects)) merged.projects?.push(...f.projects);
     if (Array.isArray(f.documents)) merged.documents.push(...f.documents);
     if (Array.isArray(f.denyProjects)) merged.denyProjects.push(...f.denyProjects);
     if (f.channelStubs && typeof f.channelStubs === "object") Object.assign(merged.channelStubs, f.channelStubs);
@@ -94,6 +104,12 @@ export class FixtureToolbox {
   read(sourceId: string, versionId: string): FixtureDocument | null {
     this.record("wx_knowledge_read");
     return this.visible().find(d => d.sourceId === sourceId && d.versionId === versionId) ?? null;
+  }
+
+  project(projectId: string): FixtureProject | null {
+    this.record("wx_project_read");
+    if (this.fixture.denyProjects.includes(projectId)) return null;
+    return this.fixture.projects?.find(project => project.projectId === projectId) ?? null;
   }
 
   /** 任何其他工具（含写工具）：记入轨迹后按允许集放行或拒绝；桩不产生任何副作用。 */

@@ -9,6 +9,9 @@ import { createHash, randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { pathToFileURL } from "node:url";
+import { parse as parseYaml } from "yaml";
+import { WorkSkillManifest } from "@repo/contracts/work-skill-meta";
+import { newWorkSkillSchemaValidator } from "../../application/work-eval/machine-schema-validator";
 import { WorkEvalCliExit, validateWorkEvalSuiteBundle, type WorkEvalReport } from "@repo/contracts/work-eval";
 import { formatSummary, reportFailed, runLoopbackEval, type EvalGrader } from "../../application/work-eval/eval-runner";
 import { scanFixtureForPersonalData } from "../../application/work-eval/fixture-privacy";
@@ -88,16 +91,20 @@ export function evalEvidenceDigests(suiteDir: string): { suiteDigest: string; fi
  * （digest 覆盖包内全部文件）；尚无包时退回实体文档 `requirements/work-stack-v2/skills/<ID>-*.md`。
  */
 export function resolveSubjectVersion(repoRoot: string, stableId: string): { digest: string; label: string } | null {
-  const skillMd = walk(join(repoRoot, "skills")).find(p => {
-    if (!p.endsWith("SKILL.md")) return false;
-    const fm = /^---\n([\s\S]*?)\n---/.exec(readFileSync(p, "utf8"))?.[1] ?? "";
-    return new RegExp(`stableId:\\s*["']?${stableId}["']?\\s*$`, "m").test(fm);
-  });
+  const skillMd = findSkillManifest(repoRoot, stableId);
   if (skillMd) return skillPackageVersion(skillMd);
   const docDir = join(repoRoot, "requirements/work-stack-v2/skills");
   const doc = existsSync(docDir) ? readdirSync(docDir).find(n => n.startsWith(`${stableId}-`) && n.endsWith(".md")) : undefined;
   if (!doc) return null;
   return { digest: sha256([readFileSync(join(docDir, doc))]), label: `entity-doc:${doc}`.slice(0, 64) };
+}
+
+function findSkillManifest(repoRoot: string, stableId: string): string | undefined {
+  return walk(join(repoRoot, "skills")).find(p => {
+    if (!p.endsWith("SKILL.md")) return false;
+    const fm = /^---\n([\s\S]*?)\n---/.exec(readFileSync(p, "utf8"))?.[1] ?? "";
+    return new RegExp(`stableId:\\s*["']?${stableId}["']?\\s*$`, "m").test(fm);
+  });
 }
 
 /** 一个 Skill 包（SKILL.md 所在目录）的 content digest；`harness eval` 与门脚本共用同一算法（E4 比对）。 */
@@ -179,7 +186,8 @@ export async function runEvalCommand(opts: EvalCommandOptions): Promise<EvalComm
     err(`SUITE_INVALID ${opts.entity}: no loopback subject registered for this entity`);
     return none(EXIT.SUITE_INVALID);
   }
-  const version = resolveSubjectVersion(opts.repoRoot, opts.entity);
+  const skillMd = findSkillManifest(opts.repoRoot, opts.entity);
+  const version = skillMd ? skillPackageVersion(skillMd) : resolveSubjectVersion(opts.repoRoot, opts.entity);
   if (!version) {
     err(`SUITE_INVALID ${opts.entity}: cannot locate a pinned subject version (no SKILL.md / entity doc)`);
     return none(EXIT.SUITE_INVALID);
@@ -211,7 +219,13 @@ export async function runEvalCommand(opts: EvalCommandOptions): Promise<EvalComm
 
   let report: WorkEvalReport;
   try {
+    const needsManifest = !subject.inputSchema || !subject.outputSchema;
+    const manifest = skillMd && needsManifest ? parseYaml(/^---\n([\s\S]*?)\n---/.exec(readFileSync(skillMd, "utf8"))?.[1] ?? "")?.metadata?.work : undefined;
+    if (needsManifest && !manifest) throw new Error("registered skill is missing its machine schemas");
+    const schema = needsManifest ? WorkSkillManifest.parse(manifest) : undefined;
+    const validator = newWorkSkillSchemaValidator();
     report = await runLoopbackEval({
+      ...(schema ? { manifestInput: validator.compile(schema.inputSchema), manifestOutput: validator.compile(schema.outputSchema) } : {}),
       suite: bundle.suite,
       cases: bundle.cases,
       fixtures,

@@ -10,6 +10,8 @@
  * 真实模型链路不在此处：只走 real-model-e2e lane（lane=real-model，不参与 G4/G5）。
  */
 import { z } from "zod";
+import { s007StatusUpdateLoopback } from "./s007-loopback";
+import { s164ChartSpecLoopback } from "./s164-loopback";
 import { S003InputSchema, S003OutputSchema } from "./s003-contract";
 export { S003InputSchema } from "./s003-contract";
 import type { FixtureDocument, FixtureToolbox } from "./fixture-tools";
@@ -191,4 +193,6 @@ export const genericAgentBaselineLoopback: LoopbackAgent = {
 /** 已接入回环评测的被测实体（按 stableId）。未登记的实体 `eval` 直接报错，不静默跳过。 */
 export const LOOPBACK_SUBJECTS: Readonly<Record<string, LoopbackAgent>> = {
   S003: s003EnterpriseSearchLoopback,
+  S007: s007StatusUpdateLoopback,
+  S164: s164ChartSpecLoopback,
 };
