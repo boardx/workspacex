@@ -33,6 +33,7 @@ export function AidtIdeaConversation({ projectId, entityId, draft, savedDraft, r
   const [chosen, setChosen] = React.useState<string[] | null>(null);
   const text = proposal?.description ?? stored?.description ?? item?.description ?? "";
   const base = JSON.stringify([entityId, proposal?.messageId ?? stored?.messageId, text]);
+  const guidanceId = React.useId();
   const description = edited?.base === base ? edited.value : text;
   React.useEffect(() => {
     if (readOnly || loading || running || !proposal || (stored?.messageId === proposal.messageId && stored.description === proposal.description)) return;
@@ -40,6 +41,7 @@ export function AidtIdeaConversation({ projectId, entityId, draft, savedDraft, r
     onProposalReady?.();
   }, [entityId, loading, running, readOnly, onProposalReady, proposal, stored?.messageId, stored?.description, update]);
 
+  const validDescription = canConfirmAidtIdeaText(description);
   if (readOnly || !item || loading) return null;
   const active = activeAidtIdeaDraft(draft);
   const allConfirmed = allAidtIdeasConfirmed(draft);
@@ -55,15 +57,16 @@ export function AidtIdeaConversation({ projectId, entityId, draft, savedDraft, r
     {handoff && !readAidtIdeaHmwSource(draft, entityId) && <AidtIdeaHmw context={handoff} draft={draft} readOnly={false} update={update} />}
     {!running && (!saved || revising) && <>
       <label className="block space-y-1 text-13">点子描述草稿
-        <Textarea value={description} maxLength={2000} rows={3} onChange={event => setEdited({ base, value: event.currentTarget.value })} placeholder="两三句说明你想做什么、怎样帮助用户" />
+        <Textarea aria-describedby={validDescription ? undefined : guidanceId} value={description} maxLength={2000} rows={3} onChange={event => setEdited({ base, value: event.currentTarget.value })} placeholder="两三句说明你想做什么、怎样帮助用户" />
       </label>
+      {!validDescription && <p id={guidanceId} className="text-13 text-muted-foreground">请写两到三句话：先说明点子怎么用，再说明它怎样帮助用户。每句用句号、问号或感叹号结束。</p>}
       <details><summary className="cursor-pointer text-13">添加描述单配图</summary>
         <AidtResearchMaterialControl projectId={projectId} imagesOnly label="点子配图" value={parseAidtResearchMaterial(draft.fields[imageKey])}
           selectionScope={entityId} onChange={reference => update(old => invalidateAidtIdeaSheets({ ...old,
             fields: { ...old.fields, [imageKey]: reference ? JSON.stringify(reference) : "" },
           }))} />
       </details>
-      <Button type="button" variant="primary" disabled={!canConfirmAidtIdeaText(description)} onClick={() => {
+      <Button type="button" variant="primary" disabled={!validDescription} onClick={() => {
         update(old => confirmAidtIdeaFromChat(old, entityId, description));
         setRevising(false);
         requestSave();
