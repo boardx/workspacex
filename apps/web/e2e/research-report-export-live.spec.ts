@@ -5,11 +5,11 @@ import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { FULLSTACK_E2E } from './fullstack-smoke-fixture';
 import { runtimeFixture } from '../tests/guided-runtime-fixture';
-import { PgDatabase } from '../../api/src/infrastructure/db/pg-database';
 import { execFileSync } from 'node:child_process';
-import { toOrgId } from '../../api/src/domain/org-id';
-import { AnydocAttachmentToMarkdown } from '../../api/src/infrastructure/chat/anydoc-attachment-to-markdown';
 
+// Resolve API-only fixtures at test runtime so Next's web typecheck stays in the web project.
+const requireApi = createRequire(resolve(process.cwd(), '../api/package.json'));
+interface SeedClient { query(sql: string, parameters: readonly unknown[]): Promise<unknown> }
 const evidenceUrl = 'https://example.org/evidence/grid-investment?region=asia';
 const paragraphs = Array.from({ length: 180 }, (_, index) =>
   `样本记录${index + 1}：储能站的采购周期与电网需求同步核验。Field research confirms the portfolio assumptions.`);
@@ -36,9 +36,11 @@ test('large Deep Research report recovers lost submission and interrupted downlo
   const { sessionId } = await created.json() as { sessionId: string };
   const report = { ...state.report!, title, sections: [{ sectionId: 'o1', sourceIds: ['source1'],
     body: [...paragraphs, `[证据索引](${evidenceUrl})`, endMarker].join('\n\n') }] };
+  const { PgDatabase } = requireApi('./src/infrastructure/db/pg-database.ts');
+  const { AnydocAttachmentToMarkdown } = requireApi('./src/infrastructure/chat/anydoc-attachment-to-markdown.ts');
   const db = new PgDatabase(config);
   try {
-    await db.withTenant(toOrgId(FULLSTACK_E2E.orgId), client => client.query(
+    await db.withTenant(FULLSTACK_E2E.orgId, (client: SeedClient) => client.query(
       'INSERT INTO guided_research_runtime (org_id,session_id,state) VALUES ($1,$2,$3::jsonb) ON CONFLICT(org_id,session_id) DO UPDATE SET state=EXCLUDED.state',
       [FULLSTACK_E2E.orgId, sessionId, JSON.stringify({ ...state, sessionId, report, completed: true })]));
   } finally { await db.close(); }
@@ -84,7 +86,7 @@ test('large Deep Research report recovers lost submission and interrupted downlo
       expect(compact).toContain(text.replace(/\s/g, ''));
     }
     if (format === 'pdf') {
-      const { PDFDocument } = createRequire(resolve(process.cwd(), '../api/package.json'))('pdf-lib');
+      const { PDFDocument } = requireApi('pdf-lib');
       expect((await PDFDocument.load(bytes)).getPageCount()).toBeGreaterThan(2);
     }
     await page.unroute('**/report-files');
