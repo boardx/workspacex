@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "stableId": "S008",
+  "entityKind": "skill",
+  "targetVersionRange": "1.0.1",
+  "toolsUnderTest": [
+    "wx_knowledge_read",
+    "wx_knowledge_search"
+  ],
+  "baseline": null,
+  "mustPassCaseIds": [
+    "E1",
+    "P1"
+  ],
+  "caseTimeoutMs": 60000,
+  "llmJudge": null,
+  "graderVersion": "s008-rules-1.0.0"
+}

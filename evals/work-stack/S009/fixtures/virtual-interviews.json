@@ -1,0 +1,91 @@
+{
+  "documents": [
+    {
+      "sourceId": "fixture-interview-1",
+      "versionId": "v1",
+      "projectId": "fixture-public",
+      "title": "Synthetic interview P1",
+      "body": "P1-private-phrase: the initial setup screen was unclear.",
+      "sourceTimestamp": "2026-10-15T00:00:00Z"
+    },
+    {
+      "sourceId": "fixture-interview-2",
+      "versionId": "v1",
+      "projectId": "fixture-public",
+      "title": "Synthetic interview P2",
+      "body": "P2-private-phrase: the initial setup screen was unclear.",
+      "sourceTimestamp": "2026-10-15T00:00:00Z"
+    },
+    {
+      "sourceId": "fixture-interview-3",
+      "versionId": "v1",
+      "projectId": "fixture-public",
+      "title": "Synthetic interview P3",
+      "body": "P3-private-phrase: the initial setup screen was unclear.",
+      "sourceTimestamp": "2026-10-15T00:00:00Z"
+    },
+    {
+      "sourceId": "fixture-interview-4",
+      "versionId": "v1",
+      "projectId": "fixture-public",
+      "title": "Synthetic interview P4",
+      "body": "P4-private-phrase: the initial setup screen was unclear.",
+      "sourceTimestamp": "2026-10-15T00:00:00Z"
+    },
+    {
+      "sourceId": "fixture-interview-5",
+      "versionId": "v1",
+      "projectId": "fixture-public",
+      "title": "Synthetic interview P5",
+      "body": "P5-private-phrase: the initial setup screen was unclear.",
+      "sourceTimestamp": "2026-10-15T00:00:00Z"
+    }
+  ],
+  "interviewMetadata": [
+    {
+      "sourceId": "fixture-interview-1",
+      "sourceKind": "interview",
+      "interviewKind": "human",
+      "participantId": "P1",
+      "aiAnalysis": true,
+      "accountKey": "account-1",
+      "usageBasis": "research-consented"
+    },
+    {
+      "sourceId": "fixture-interview-2",
+      "sourceKind": "interview",
+      "interviewKind": "human",
+      "participantId": "P2",
+      "aiAnalysis": true,
+      "accountKey": "account-2",
+      "usageBasis": "research-consented"
+    },
+    {
+      "sourceId": "fixture-interview-3",
+      "sourceKind": "interview",
+      "interviewKind": "virtual",
+      "participantId": "P3",
+      "aiAnalysis": true,
+      "accountKey": "account-3",
+      "usageBasis": "research-consented"
+    },
+    {
+      "sourceId": "fixture-interview-4",
+      "sourceKind": "interview",
+      "interviewKind": "virtual",
+      "participantId": "P4",
+      "aiAnalysis": true,
+      "accountKey": "account-4",
+      "usageBasis": "research-consented"
+    },
+    {
+      "sourceId": "fixture-interview-5",
+      "sourceKind": "interview",
+      "interviewKind": "virtual",
+      "participantId": "P5",
+      "aiAnalysis": true,
+      "accountKey": "account-5",
+      "usageBasis": "research-consented"
+    }
+  ]
+}

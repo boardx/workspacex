@@ -102,3 +102,17 @@ export const genericSprintBaseline: LoopbackAgent = {
     };
   },
 };
+
+export const genericNotesBaseline: LoopbackAgent = {
+  policyVersion: "generic-notes-1",
+  async run(input, tools) {
+    const { fileId, fileVersionId } = input.material as { fileId: string; fileVersionId: string };
+    const source = tools.read(fileId, fileVersionId);
+    if (!source) return { error: { code: "S006_MATERIAL_FORBIDDEN" } };
+    if (!source.body.trim()) return { error: { code: "S006_MATERIAL_EMPTY" } };
+    const summary = source.body.split(/\r?\n/u).map((line, index) => ({
+      sentence: line.trim().replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[redacted address]"), evidenceRefs: [`line-${index + 1}`],
+    })).filter(line => line.sentence).slice(0, 5);
+    return { summary, decisions: [], commitmentCandidates: [], contentOriginatedRequests: [], deliveryState: "draft-not-sent" };
+  },
+};
