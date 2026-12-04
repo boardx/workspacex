@@ -18,7 +18,8 @@ export interface FixtureDocument {
   sourceTimestamp?: string;
   eventArtifactId?: string;
   verifiedRecordKind?: "change-approval-policy" | "confirmed-change-baseline"
-    | "confirmed-status-baseline" | "status-board-snapshot" | "status-run-risk" | "status-run-capacity";
+    | "confirmed-status-baseline" | "status-board-snapshot" | "status-run-risk" | "status-run-capacity"
+    | "process-run-map" | "process-role-directory" | "process-metric-definition" | "process-existing-document";
   competitiveEvidence?: {
     competitorId: string;
     geography: string;
