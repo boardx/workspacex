@@ -1,3 +1,4 @@
+import type { DiscoveryArtifact } from "./s061-types";
 import type { ProposalFixture } from "./s036-proposal-types";
 import type { Fixture as CustomerHealthFixture } from "./s035-health-types";
 import type { HygieneFixture } from "./s034-hygiene-types";
@@ -77,6 +78,7 @@ export interface EvidenceReviewFixture {
 }
 
 export interface FixtureDocument {
+  discoveryArtifact?: DiscoveryArtifact;
   sourceId: string;
   versionId: string;
   projectId?: string;
@@ -353,6 +355,7 @@ export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
   "pricebook.read",
   "crm.changeset.read",
   "effect.receipt.read",
+  "skill-artifact.read",
   "email.read",
   "mail.search",
   "chat.search",
@@ -591,6 +594,16 @@ export class FixtureToolbox {
     this.record("file.read", fileId);
     const matches = this.visible().filter(row => row.sourceId === fileId && row.versionId === version && !this.fixture.sourceAccess?.[row.sourceId]);
     return matches.length === 1 ? matches[0] : undefined;
+  }
+
+  readDiscoveryArtifacts(ref: string, tool: "wx_knowledge_read" | "skill-artifact.read" | "effect.receipt.read") {
+    this.record(tool, ref);
+    const found = this.fixture.documents.filter(row => row.sourceId === ref && row.discoveryArtifact);
+    const visible = this.visible().filter(row => row.sourceId === ref && !this.fixture.sourceAccess?.[ref]);
+    return {
+      forbidden: found.length > 0 && found.every(row => !visible.includes(row)),
+      artifacts: visible.flatMap(row => row.discoveryArtifact ? [row.discoveryArtifact] : []),
+    };
   }
 
   readProposalDiscovery(ref: string) {
