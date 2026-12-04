@@ -409,7 +409,11 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
       {needsTestMaterials && !readOnly && <Button size="sm" disabled={disabled} onClick={() => void act("materials")}>确认测试材料</Button>}
       {needsVerification && !readOnly && <Button size="sm" disabled={disabled} onClick={() => void act("verification")}>确认验证问题</Button>}
       {verificationConfirmed && workshopHref && <Link className="text-primary underline" href={workshopHref}>继续制作原型</Link>}
-      {!outlinePending && round?.phase === "choosing" && <p>要先让 AI 推理补充剩余信息，还是使用当前材料直接结束？</p>}
+      {!outlinePending && round?.phase === "choosing" && <section aria-label="结束前核对材料" className="space-y-1">
+        {round.missing.length > 0 && <p>生成{output}还需补充：{round.missing.map(label).join("、")}。</p>}
+        {round.blockers.map(reason => <p key={reason}>{reason}</p>)}
+        <p>{round.missing.length || round.blockers.length ? "选「继续补充」可回到当前任务；直接结束会保存本轮摘要。" : "材料已齐，可以直接结束并核对本轮摘要。"}</p>
+      </section>}
       {round && round.phase !== "choosing" && <section aria-label="本轮摘要" className="space-y-2">
         <h3 className="font-medium">{round.phase === "closed" ? "本轮已结束" : "核对本轮摘要"}</h3>
         <p className="text-muted-foreground">{round.mode === "infer" ? "已选择让 AI 推理补充。" : "已选择使用当前材料直接结束。"}</p>
@@ -420,7 +424,7 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
       </section>}
       {stageId === 2 && round && !artifactConfirmed && <p>{round.phase === "choosing" ? "回复「直接结束」查看现有材料，或说「帮我推理补充」。" : round.phase === "review" ? "回复「确认发现卡」保存本轮摘要，或说「继续补充」返回修改。" : "已保存本轮摘要。回复「继续补充」可回到访谈。"}</p>}
       {!readOnly && !conversationOnly && !outlinePending && <div className="flex flex-wrap gap-2">
-        {!round && <Button size="sm" disabled={disabled} onClick={() => void act("requestEnd")}>结束本轮</Button>}
+        {!round && <Button size="sm" disabled={disabled} onClick={() => void act(canGenerate ? "endDirect" : "requestEnd")}>结束本轮</Button>}
         {round?.phase === "choosing" && waitingForStepAgent && (stepAgent && selection
           ? <Button size="sm" disabled={disabled} onClick={() => selection.setSelectedAgentId(stepAgent)}>切回本步骤 Agent 以推理补充</Button>
           : <p role="status">推理补充需要本步骤的 Agent，当前可直接结束。</p>)}
