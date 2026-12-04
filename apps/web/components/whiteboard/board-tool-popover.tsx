@@ -3,7 +3,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, cloneElement, isValidElement } from "react";
-import { scheduleBoardMenuPosition } from "./board-menu-position";
+import { BOARD_POPOVER_WIDTH, boardAnchoredMenuPosition, scheduleBoardMenuPosition } from "./board-menu-position";
 import { BoardSubmenuChevron } from "./board-submenu-chevron";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -31,6 +31,12 @@ function navigatePresetGroup(event: ReactKeyboardEvent<HTMLDivElement>) {
   options[next]?.focus();
 }
 
+const BOARD_TOOLBAR = "[data-board-selection-toolbar]";
+const BOARD_SELECTION = "[data-board-selection-bounds]";
+const BOARD_OBSTACLES = `[data-board-chrome], ${BOARD_TOOLBAR}, [data-handle-kind]`;
+
+type MenuAnchor = { left: number; top: number; maxHeight: number; side: "above" | "below" | "left" | "right"; width?: number };
+
 /** Non-modal inspector: explicit entry, Escape/outside dismissal and focus return. */
 export function BoardToolPopover({ label, children, trigger, open, onOpenChange, placement = "right", compact = false, hideTitle = false, onEscapeKeyDown, onCloseAutoFocus }: { label: string; children: ReactNode; trigger?: ReactNode; open?: boolean; onOpenChange?: (open: boolean) => void; placement?: "left" | "right" | "above"; compact?: boolean; hideTitle?: boolean; onEscapeKeyDown?: (event: KeyboardEvent) => void; onCloseAutoFocus?: (event: Event) => void }) {
   const id = useId();
@@ -38,18 +44,41 @@ export function BoardToolPopover({ label, children, trigger, open, onOpenChange,
   const isOpen = open ?? localOpen;
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [content, setContent] = useState<HTMLDivElement | null>(null);
-  const reservedHeight = useRef<number | null>(null);
-  const [anchor,setAnchor] = useState({left:16,top:80,maxHeight:0,side:'above' as 'above'|'below'|'left'|'right'});
+  const [anchor, setAnchor] = useState<MenuAnchor>({ left: 16, top: 80, maxHeight: 0, side: "above" });
   const update = useCallback(() => {
       if (!isOpen || !content) return;
       const trigger = triggerRef.current;
       if (!trigger) return;
       const bounds = trigger.getBoundingClientRect();
       const margin = 16, gap = 8;
-      const width = Math.min(compact ? 208 : 320, window.innerWidth - margin * 2);
+      const width = Math.min(compact ? 208 : BOARD_POPOVER_WIDTH, window.innerWidth - margin * 2);
       const contentHeight = content.scrollHeight;
       const surface = content.parentElement;
       const border = surface ? Math.max(0, surface.offsetHeight - surface.clientHeight) : 0;
+      const setPosition = (next: MenuAnchor) => setAnchor(previous =>
+        previous.left === next.left && previous.top === next.top && previous.maxHeight === next.maxHeight &&
+        previous.side === next.side && previous.width === next.width ? previous : next);
+      const editor = trigger.closest('[data-testid="collaborative-editor"]');
+      const toolbar = trigger.closest(`${BOARD_TOOLBAR}, [data-board-chrome]`);
+      const context = trigger.hasAttribute("data-board-context-anchor");
+      const editorBounds = editor?.getBoundingClientRect();
+      if (editor && editorBounds?.width && editorBounds.height && (toolbar || context)) {
+        const viewport = {
+          left: Math.max(0, editorBounds.left), right: Math.min(window.innerWidth, editorBounds.right),
+          top: Math.max(0, editorBounds.top), bottom: Math.min(window.innerHeight, editorBounds.bottom),
+        };
+        const chrome = Array.from(editor.querySelectorAll(BOARD_OBSTACLES))
+          .filter(element => element !== toolbar)
+          .map(element => element.getBoundingClientRect())
+          .filter(rect => rect.width > 0 && rect.height > 0);
+        const selection = editor.querySelector(BOARD_SELECTION)?.getBoundingClientRect();
+        const position = boardAnchoredMenuPosition(bounds, toolbar?.getBoundingClientRect() ?? bounds, viewport,
+          { width, height: (contentHeight || 320) + border }, placement, chrome, selection);
+        if (position) {
+          setPosition(position);
+          return;
+        }
+      }
       const height = Math.min((contentHeight || 320) + border, window.innerHeight - 96);
       const above = Math.max(0, bounds.top - gap - 72);
       const below = Math.max(0, window.innerHeight - bounds.bottom - gap - margin);
@@ -68,11 +97,7 @@ export function BoardToolPopover({ label, children, trigger, open, onOpenChange,
         maxHeight: side === 'above' ? above : side === 'below' ? below : window.innerHeight - 88,
         side,
       };
-      if (placement === "above" && reservedHeight.current !== contentHeight) {
-        reservedHeight.current = contentHeight;
-        window.dispatchEvent(new CustomEvent("board-inspector-space", { detail: { trigger, height: contentHeight } }));
-      }
-      setAnchor(previous => previous.left === next.left && previous.top === next.top && previous.maxHeight === next.maxHeight && previous.side === next.side ? previous : next);
+      setPosition(next);
   }, [isOpen, placement, compact, content]);
   useLayoutEffect(update, [update]);
   const positioned = isOpen && anchor.maxHeight >= 2;
@@ -100,6 +125,11 @@ export function BoardToolPopover({ label, children, trigger, open, onOpenChange,
       sizes?.observe(node);
       layout.observe(node, { attributes: true, attributeFilter: ["class", "style", "hidden"], childList: true });
     }
+    const editor = trigger.closest('[data-testid="collaborative-editor"]');
+    editor?.querySelectorAll(`${BOARD_SELECTION}, ${BOARD_OBSTACLES}`).forEach(element => {
+      sizes?.observe(element);
+      layout.observe(element, { attributes: true, attributeFilter: ["style", "hidden"] });
+    });
     window.addEventListener("resize", scheduler.request);
     window.addEventListener("scroll", scheduler.request, true);
     return () => {
@@ -108,12 +138,8 @@ export function BoardToolPopover({ label, children, trigger, open, onOpenChange,
       scheduler.cancel();
       window.removeEventListener("resize", scheduler.request);
       window.removeEventListener("scroll", scheduler.request, true);
-      if (placement === "above" && reservedHeight.current !== null) {
-        reservedHeight.current = null;
-        window.dispatchEvent(new CustomEvent("board-inspector-space", { detail: { trigger, height: 0 } }));
-      }
     };
-  }, [isOpen, placement, content, update]);
+  }, [isOpen, content, update]);
   const updateOpen = (next: boolean) => { setLocalOpen(next); onOpenChange?.(next); if (next) window.dispatchEvent(new CustomEvent("board-inspector-open", { detail: id })); };
   useEffect(() => { const closeOthers = (event: Event) => { if (isOpen && (event as CustomEvent<string>).detail !== id) { setLocalOpen(false); onOpenChange?.(false); } }; window.addEventListener("board-inspector-open", closeOthers); return () => window.removeEventListener("board-inspector-open", closeOthers); }, [id, isOpen, onOpenChange]);
   const cue = <BoardSubmenuChevron open={isOpen} direction={isOpen && anchor.maxHeight > 0 ? anchor.side : placement} className="absolute right-0 top-1/2 -translate-y-1/2" />;
@@ -127,13 +153,13 @@ export function BoardToolPopover({ label, children, trigger, open, onOpenChange,
       top: anchor.top,
       transform: anchor.side === "above" ? "translateY(-100%)" : undefined,
       maxHeight: anchor.maxHeight,
-      width: compact ? 208 : undefined,
+      width: anchor.width ?? (compact ? 208 : undefined),
       visibility: anchor.maxHeight < 2 ? "hidden" : undefined,
       pointerEvents: anchor.maxHeight < 2 ? "none" : undefined,
     }} aria-describedby={undefined} onCloseAutoFocus={onCloseAutoFocus} onKeyDown={navigatePresetGroup} onEscapeKeyDown={event => {
       if (event.isComposing || event.keyCode === 229) event.preventDefault();
       onEscapeKeyDown?.(event);
-    }} className={`fixed z-50 max-h-[calc(100dvh-12rem)] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto [&_button]:min-h-11 [&_button]:min-w-11 [&_input]:min-h-11 [&_select]:min-h-11 rounded-2xl border border-border bg-card text-foreground shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-safe:animate-in motion-safe:fade-in`}>
+    }} className={`fixed z-50 max-h-[calc(100dvh-12rem)] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto [&_button]:min-h-11 [&_button]:min-w-11 [&_input]:min-h-11 [&_select]:min-h-11 rounded-2xl border border-border bg-card text-foreground shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-ring`}>
       <div ref={setContent} className={cn("grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2", compact ? "gap-y-1 p-2" : "gap-y-4 p-4")}>
         <Dialog.Title className={hideTitle ? "sr-only" : cn("col-start-1 row-start-1 font-medium", compact ? "text-12" : "text-14")}>{label}</Dialog.Title>
         <div className="col-span-2 col-start-1 row-start-2 min-w-0">{children}</div>

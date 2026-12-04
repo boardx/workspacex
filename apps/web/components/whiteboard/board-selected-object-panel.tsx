@@ -114,7 +114,9 @@ export function BoardSelectedObjectPanel({ title, typeLabel, object, readOnly, o
   const maxHeight = Math.min(HEIGHT_MAX, Math.max(1, Math.round(bounds.height * 0.8)));
   const minHeight = Math.min(HEIGHT_MIN, maxHeight);
   const fittedWidth = Math.min(width, maxWidth);
-  const fittedHeight = Math.min(height, maxHeight);
+  const requestedHeight = Math.min(height, maxHeight);
+  const fittedHeight = typeof floatingStyle?.maxHeight === "number"
+    ? Math.min(requestedHeight, floatingStyle.maxHeight) : requestedHeight;
   const responsiveFloatingStyle = expanded && floatingStyle ? {
     ...floatingStyle,
     left: typeof floatingStyle.left === "number" ? Math.max(16, Math.min(bounds.width - fittedWidth - 16, floatingStyle.left)) : floatingStyle.left,
@@ -151,7 +153,7 @@ export function BoardSelectedObjectPanel({ title, typeLabel, object, readOnly, o
     onGeometryChange(next);
   };
 
-  return <aside ref={panelRef} data-testid="board-context-toolbar" data-board-selected-object-panel="true" data-expanded={expanded} aria-label={`${typeLabel}${expanded ? "属性" : "快捷工具"}`} className={cn(expanded ? "absolute z-40 flex h-[min(var(--board-inspector-height),var(--board-inspector-max-height))] max-h-[var(--board-inspector-max-height)] w-[min(var(--board-inspector-width),var(--board-inspector-max-width))] flex-col overflow-clip rounded-xl border border-border/80 bg-card shadow-lg max-sm:w-[min(var(--board-inspector-width),var(--board-inspector-max-width))]" : "absolute z-40 w-fit max-w-[min(27rem,calc(100vw-2rem))] overflow-hidden rounded-xl border border-border/80 bg-card px-1 shadow-lg",className)} style={expanded ? { ...responsiveFloatingStyle, "--board-inspector-width": `${fittedWidth}px`, "--board-inspector-height": `${fittedHeight}px`, "--board-inspector-max-width": `${maxWidth}px`, "--board-inspector-max-height": `${maxHeight}px` } as CSSProperties : responsiveFloatingStyle}>
+  return <aside ref={panelRef} data-testid="board-context-toolbar" data-board-selection-toolbar data-board-selected-object-panel="true" data-expanded={expanded} aria-label={`${typeLabel}${expanded ? "属性" : "快捷工具"}`} className={cn(expanded ? "absolute z-40 flex h-[min(var(--board-inspector-height),var(--board-inspector-max-height))] max-h-[var(--board-inspector-max-height)] w-[min(var(--board-inspector-width),var(--board-inspector-max-width))] flex-col overflow-clip rounded-xl border border-border/80 bg-card shadow-lg max-sm:w-[min(var(--board-inspector-width),var(--board-inspector-max-width))]" : "absolute z-40 w-fit max-w-[min(27rem,calc(100vw-2rem))] overflow-hidden rounded-xl border border-border/80 bg-card px-1 shadow-lg",className)} style={expanded ? { ...responsiveFloatingStyle, "--board-inspector-width": `${fittedWidth}px`, "--board-inspector-height": `${requestedHeight}px`, "--board-inspector-max-width": `${maxWidth}px`, "--board-inspector-max-height": `${maxHeight}px` } as CSSProperties : responsiveFloatingStyle}>
     {!expanded ? <div className="flex min-h-[44px] max-w-full items-center gap-0.5 overflow-hidden">
       <div className="min-w-0 flex-1 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">{compactActions ?? <span className="px-2 text-12 font-medium">{title || "未命名对象"}</span>}</div>
       {collapsedControls ? <><Button type="button" variant="ghost" size="icon" className="min-h-11 min-w-11" ref={expandControl} data-testid="board-inspector-expand" aria-label={`编辑${typeLabel}属性`} title="打开详细属性" aria-expanded={false} onClick={() => toggleExpanded(true)}><SlidersHorizontal className="h-4 w-4" /></Button>
