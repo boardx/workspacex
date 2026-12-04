@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Volume2, Square } from "lucide-react";
 import { WORKSHOP_TILES } from "./aidt-workshop-overview";
 import styles from "./aidt-workshop.module.css";
@@ -17,6 +17,9 @@ const fieldActivities = [
 
 export function WorkshopFacilitator({ stage }: { stage: number }) {
   const step = WORKSHOP_TILES[stage - 1]!;
+  const panelId = useId();
+  const [collapsedStage, setCollapsedStage] = useState<number | null>(null);
+  const expanded = collapsedStage !== stage;
   const task = step.task;
   const activity = fieldActivities[stage - 1];
   const [enabled, setEnabled] = useState(false);
@@ -58,7 +61,8 @@ export function WorkshopFacilitator({ stage }: { stage: number }) {
       {enabled && playing && <button type="button" onClick={() => {
         window.speechSynthesis.cancel(); setPlaying(false); setStatus("本次播报已停止。");
       }}>停止本次播报</button>}
-      {enabled && <button type="button" onClick={() => toggle(false)}><Square size={13}/>关闭语音引导</button>}</div>
-    <p><strong>本步目标</strong>　{step.summary}</p><p><strong>现场任务</strong>　{activity}</p><details><summary>操作说明</summary><p>{task}</p></details><details><summary>预期产出</summary><p>{step.outcome}</p></details>
+      {enabled && <button type="button" onClick={() => toggle(false)}><Square size={13}/>关闭语音引导</button>}
+      <button type="button" aria-controls={panelId} aria-expanded={expanded} onClick={() => setCollapsedStage(expanded ? stage : null)}>{expanded ? "收起任务说明" : "展开任务说明"}</button></div>
+    <div id={panelId} hidden={!expanded}><p><strong>本步目标</strong>　{step.summary}</p><p><strong>现场任务</strong>　{activity}</p><details><summary>操作说明</summary><p>{task}</p></details><details><summary>预期产出</summary><p>{step.outcome}</p></details></div>
   </section>;
 }

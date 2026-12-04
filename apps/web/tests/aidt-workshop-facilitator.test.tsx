@@ -12,6 +12,10 @@ it("opens with readable tasks and speaks each new step after opt-in", () => {
   const view = render(<WorkshopFacilitator stage={1} />);
   try {
     expect(view.getByText("现场任务")).toBeTruthy();
+    fireEvent.click(view.getByRole("button", { name: "收起任务说明" }));
+    expect(view.getByText("现场任务")).not.toBeVisible();
+    fireEvent.click(view.getByRole("button", { name: "展开任务说明" }));
+    expect(view.getByText("现场任务")).toBeVisible();
     expect(speak).not.toHaveBeenCalled();
     fireEvent.click(view.getByText("开启语音引导"));
     for (let stage = 1; stage <= 7; stage++) {
