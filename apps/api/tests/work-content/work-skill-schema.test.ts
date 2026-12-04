@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { WorkSkillManifest } from "@repo/contracts/work-skill-meta";
+import { buildWorkResearchPack } from "../../scripts/build-work-research-skill-pack";
 import { buildWorkProductPack } from "../../scripts/build-work-product-skill-pack";
 import { newWorkSkillSchemaValidator } from "../../src/application/work-eval/machine-schema-validator";
 
@@ -41,7 +42,8 @@ const packet = {
 };
 
 function compileContract(stableId: string) {
-  const skill = buildWorkProductPack().pack.skills.find(({ name }) => name === stableId);
+  const pack = ["S016", "S167", "S168"].includes(stableId) ? buildWorkResearchPack() : buildWorkProductPack().pack;
+  const skill = pack.skills.find(({ name }) => name === stableId);
   expect(skill?.semanticVersion).toBe(stableId === "S064" ? "1.1.1" : "1.0.1");
   const schema = WorkSkillManifest.parse(skill?.manifest.work);
   return {
@@ -332,5 +334,179 @@ describe("S065 opportunity mapping candidate", () => {
         evidenceStrength: "high", severity: "medium", breadth: { level: "low", concentrated: false }, outcomeLink: "direct",
       } }],
     })).toBe(false);
+  });
+});
+
+describe("S072 metrics review candidate", () => {
+  const current = { start: "2026-11-01", end: "2026-12-01" };
+  const metric = { metricId: "activation", aggregation: "ratio", series: [{ periodStart: current.start, value: 0.2 }] };
+  const request = { mode: "periodic", window: { current, grain: "month" }, metrics: [metric], locale: "en-US" };
+  const verdict = {
+    metricId: metric.metricId, definition: { ref: null, version: null, source: "none" }, verdict: "untrusted",
+    reasons: ["no-definition"], current: 0.2, comparisonWoW: null, comparisonYoY: null, target: null,
+    movement: "not-evaluated", explanation: { kind: "not-needed" }, confidence: "low", dataSource: "caller-declared",
+  };
+  const report = {
+    reportId: "report-1", reportVersion: 1, reportDigest: "a".repeat(64), mode: "periodic",
+    window: { ...request.window, comparison: { start: "2026-10-01", end: "2026-11-01" } },
+    headline: [], verdicts: [verdict], openQuestions: [], recommendedChecks: [],
+    computeReceipt: { script: "noise-band.mjs", scriptVersion: "1", inputDigest: "b".repeat(64) },
+  };
+  it("enforces one source per metric and a review subject for outcome mode", () => {
+    const { input } = compileContract("S072");
+    expect(input(request)).toBe(true);
+    expect(input({ ...request, metrics: [{ ...metric, dataSourceRef: { kind: "report", id: "r1" } }] })).toBe(false);
+    expect(input({ ...request, metrics: [{ ...metric, series: undefined }] })).toBe(false);
+    expect(input({ ...request, mode: "outcome-review" })).toBe(false);
+  });
+
+  it("rejects high confidence and evaluated movement for an untrusted caller reading", () => {
+    const { output } = compileContract("S072");
+    expect(output(report)).toBe(true);
+    expect(output({ ...report, verdicts: [{ ...verdict, confidence: "high" }] })).toBe(false);
+    expect(output({ ...report, verdicts: [{ ...verdict, movement: "up" }] })).toBe(false);
+  });
+});
+
+describe("S167 market sizing candidate", () => {
+  const marketDefinition = {
+    buyer: "Workspace admins", offering: "Workspace subscription", geography: "US", jurisdiction: "US",
+    currency: "USD", baseYear: 2026, priceBasis: "nominal", taxBasis: "excl-tax",
+    unit: "annual spend", denominatorId: "buyers",
+  };
+  const scenario = {
+    scenarioId: "low", label: "Low", serviceableFraction: 0.5, obtainableShare: 0.1,
+    horizonYears: 2, constraints: [],
+  };
+  const request = {
+    marketKind: "product-or-service", marketDefinition, dataPoints: [{
+      dataPointId: "source-1", value: 100, unit: marketDefinition.unit, currency: marketDefinition.currency,
+      denominatorId: marketDefinition.denominatorId, valueBasis: "end-customer-spend", asOf: "2026-10-01",
+    }],
+    topDown: { components: [{ componentId: "c1", coverageKey: "buyers", dataPointIds: ["source-1"] }] },
+    scenarios: [scenario, { ...scenario, scenarioId: "high" }],
+  };
+  const model = {
+    marketDefinition, reconciliation: { status: "single-method", tolerancePct: 20, scopeDifferences: [] },
+    scenarios: [{ scenarioId: "low", tamBasis: "top-down", sam: 50, som: 5, horizonYears: 2, notARevenueForecast: true }],
+    sensitivity: [], assumptions: [], staleDataPoints: [],
+    calculatorRun: { runId: "run-1", engineVersion: "1", inputHash: "a".repeat(64) },
+    verdict: "directional", caveats: ["Only one sizing method was used."],
+  };
+
+  it("requires a sizing path and bounded scenario shares", () => {
+    const { input } = compileContract("S167");
+    expect(input(request)).toBe(true);
+    expect(input({ ...request, topDown: undefined })).toBe(false);
+    expect(input({ ...request, scenarios: [scenario] })).toBe(false);
+    expect(input({ ...request, scenarios: [scenario, { ...scenario, obtainableShare: 1.1 }] })).toBe(false);
+  });
+
+  it("requires caveats and rejects a decision-grade single-method verdict", () => {
+    const { output } = compileContract("S167");
+    expect(output(model)).toBe(true);
+    expect(output({ ...model, verdict: "decision-grade" })).toBe(false);
+    expect(output({ ...model, caveats: [] })).toBe(false);
+    expect(output({ ...model, reconciliation: { ...model.reconciliation, status: "unreconciled" } })).toBe(false);
+  });
+});
+
+describe("S018 process mapping candidate", () => {
+  const processName = "Resolve a workspace request";
+  const source = { sourceId: "s1", kind: "ticket-export", excerpt: "The request was reviewed and resolved." };
+  const request = { processName, sources: [source] };
+  const node = {
+    nodeId: "start", laneId: "support", kind: "start", label: "Read the request", basis: ["reported"],
+    evidenceRefs: [{ sourceId: "s1" }],
+  };
+  const report = {
+    mapId: "m1", processName, aliases: [], lens: "standard",
+    boundary: {
+      trigger: { text: "Request arrives", evidenceRefs: [{ sourceId: "s1" }] },
+      endStates: [{ endId: "done", text: "Request resolved", outcome: "success", evidenceRefs: [{ sourceId: "s1" }] }],
+      suppliers: [], inputs: [], outputs: [], customers: [],
+    },
+    lanes: [{ laneId: "support", label: "Support", kind: "role" }],
+    nodes: [node, { ...node, nodeId: "done", kind: "end", label: "Resolve the request" }],
+    edges: [{ edgeId: "edge", from: "start", to: "done", kind: "sequence" }],
+    divergences: [], metrics: { handoffCount: 0, reworkEdgeCount: 0, laneCount: 1 }, unmappedClaims: [],
+    adjacentProcesses: [], openQuestions: [], sourceWarnings: [], injectionFlags: [],
+    rendered: { mermaid: "flowchart TD\nsubgraph support\nstart --> done\nend" }, status: "validated",
+  };
+  it("requires practice evidence and rejects event logs attached to policy sources", () => {
+    const { input } = compileContract("S018");
+    expect(input(request)).toBe(true);
+    expect(input({ ...request, sources: [{ ...source, kind: "policy-doc" }] })).toBe(false);
+    expect(input({ ...request, sources: [source, {
+      ...source, sourceId: "policy", kind: "policy-doc",
+      eventLog: { artifactId: "a1", columns: { caseId: "case", activity: "task", timestamp: "at" }, timezone: "Asia/Shanghai" },
+    }] })).toBe(false);
+  });
+  it("rejects missing node evidence and unsupported diagram formats", () => {
+    const { output } = compileContract("S018");
+    expect(output(report)).toBe(true);
+    expect(output({ ...report, nodes: [{ ...node, evidenceRefs: [] }, report.nodes[1]] })).toBe(false);
+    expect(output({ ...report, rendered: { mermaid: "sequenceDiagram" } })).toBe(false);
+  });
+});
+
+describe("S168 trend analysis candidate", () => {
+  const signals = { items: [{ itemId: "item-1", sourceId: "source-1", occurredAt: "2026-11-01", matched: true }], periodGrain: "M" };
+  const request = { mode: "signal-series", question: "How often does setup come up?", signals };
+  const series = {
+    seriesId: "signal", observations: { count: 1, missingRate: 0, from: "2026-11-01", to: "2026-11-01" },
+    calendarAdjustments: [], definitionBreaks: [], seasonalMethod: "none",
+    trendTest: { notRun: "insufficient-length" }, changePoints: [],
+    persistence: "indeterminate", allowedAssertion: "omit", reasons: ["No population denominator."],
+  };
+  const report = {
+    question: request.question, mode: request.mode, domainProfile: "general", profileSource: "fallback",
+    series: [series], signalNormalization: { normalized: false, denominatorSource: "missing" },
+    handoffToVisualization: [], warnings: [],
+  };
+  it("requires the selected input mode and a supported testing threshold", () => {
+    const { input } = compileContract("S168");
+    expect(input(request)).toBe(true);
+    expect(input({ ...request, alpha: 0.2 })).toBe(false);
+    expect(input({ ...request, mode: "metric-series" })).toBe(false);
+    expect(input({ ...request, series: [] })).toBe(false);
+  });
+  it("rejects unsupported persistence labels when the signal lacks a denominator", () => {
+    const { output } = compileContract("S168");
+    expect(output(report)).toBe(true);
+    expect(output({ ...report, series: [{ ...series, persistence: "emerging" }] })).toBe(false);
+    expect(output({ ...report, series: [{ ...series, observations: { ...series.observations, missingRate: 1.1 } }] })).toBe(false);
+  });
+});
+
+describe("S016 knowledge capture candidate", () => {
+  const source = { sourceId: "doc-1", sourceVersionId: "v1", sourceKind: "document", observedAt: "2026-11-02T09:00:00Z" };
+  const request = { captureContext: "ad-hoc", sources: [source], locale: "en-US" };
+  const record = {
+    recordId: "record-1", sourceId: source.sourceId, sourceVersionId: source.sourceVersionId,
+    observedAt: source.observedAt, entityRefs: [], statement: "The workspace has one owner.", captureKind: "fact",
+    evidence: [{ quote: "One workspace owner is required.", anchor: "paragraph-1", stance: "supporting" }],
+    validFrom: source.observedAt, reviewTriggers: [], proposedLayer: "personal", intent: "new", writePath: "memory-card:remember",
+  };
+  const report = {
+    proposalId: "p1", captureContext: request.captureContext, maxLayer: "personal", records: [record],
+    dropped: [], gaps: [], blockers: [], generatedAt: source.observedAt,
+  };
+
+  it("requires the source or upstream evidence for context-specific capture", () => {
+    const { input } = compileContract("S016");
+    expect(input(request)).toBe(true);
+    expect(input({ ...request, captureContext: "onboarding" })).toBe(false);
+    expect(input({ ...request, captureContext: "onboarding", upstream: { onboardingQaRef: "qa-1" } })).toBe(true);
+    expect(input({ ...request, captureContext: "postmortem" })).toBe(false);
+  });
+
+  it("rejects unsupported facts and write paths for non-writeable items", () => {
+    const { output } = compileContract("S016");
+    expect(output(report)).toBe(true);
+    expect(output({ ...report, records: [{ ...record, evidence: [{ ...record.evidence[0], stance: "contradicting" }] }] })).toBe(false);
+    expect(output({ ...report, records: [{ ...record, captureKind: "open-question" }] })).toBe(false);
+    expect(output({ ...report, records: [{ ...record, captureKind: "open-question", writePath: undefined }] })).toBe(true);
+    expect(output({ ...report, records: [{ ...record, proposedLayer: "org", writePath: "promote:org" }] })).toBe(false);
   });
 });
