@@ -4,6 +4,7 @@ import JSZip from 'jszip';
 import { PDFDocument, type PDFFont } from 'pdf-lib';
 import type { FileRequest } from '../../application/report-files/job-ports';
 import type { ReportFileSourceSnapshot } from '../../application/report-files/ports';
+import { pdfPresentationText } from './pdf-presentation-text';
 import { reportDocument, type ReportBlock } from './report-document';
 
 const faces = [
@@ -28,9 +29,13 @@ async function loadFace(path: string) {
 async function renderPdf(blocks: ReportBlock[]) {
   const pdf = await PDFDocument.create({ updateMetadata: false });
   pdf.registerFontkit(fontkit);
+  const layout = blocks.map(block => ({
+    ...block,
+    text: pdfPresentationText(block.text).replace(/\r\n?/g, '\n').replaceAll('\t', '    '),
+  }));
   const characters = new Set<number>();
-  for (const block of blocks) {
-    for (const char of block.text.replace(/[\t\r\n\uFE0E\uFE0F]/g, ' ')) characters.add(char.codePointAt(0)!);
+  for (const block of layout) {
+    for (const char of block.text) if (char !== '\n') characters.add(char.codePointAt(0)!);
   }
   const fonts = new Map<number, PDFFont>();
   for (const [index, path] of faces.entries()) {
@@ -45,7 +50,7 @@ async function renderPdf(blocks: ReportBlock[]) {
   }
   let page = pdf.addPage([595, 842]);
   let y = 786;
-  for (const block of blocks) {
+  for (const block of layout) {
     const size = block.heading === 1 ? 23 : block.heading ? 16 : 11;
     const left = 48 + Math.min(block.indent ?? 0, 6) * 14;
     let x = left;
@@ -61,8 +66,7 @@ async function renderPdf(blocks: ReportBlock[]) {
       x = left;
       runStart = left;
     }
-    const body = block.text.replace(/(\p{Extended_Pictographic})[\uFE0E\uFE0F]/gu, '$1').replace(/\r\n?/g, '\n').replaceAll('\t', '    ');
-    for (const char of body) {
+    for (const char of block.text) {
       if (char === '\n') { nextLine(); continue; }
       const next = fonts.get(char.codePointAt(0)!);
       if (!next) throw new Error('Unsupported report glyph U+' + char.codePointAt(0)!.toString(16));
