@@ -59,8 +59,8 @@ export function WorkshopReview({ projectId, stages, completed, reportConfirmed, 
   const report = savedGroupReport(stages[6]);
   const reportReady = completed?.size === AIDT_STEPS.length && (reportConfirmed ?? Boolean(report?.confirmedAtRevision));
   const next = AIDT_STEPS.find(step => !completed?.has(step.id));
-  return <section className="mx-auto w-full max-w-5xl flex-1 space-y-5 overflow-y-auto px-6 py-8" data-testid="aidt-workshop-review">
-    <Link href={aidtHref(projectId)} className="inline-flex items-center gap-2 text-13"><ArrowLeft aria-hidden size={16} />返回工作坊总览</Link>
+  return <section className="mx-auto min-h-0 min-w-0 w-full max-w-5xl flex-1 space-y-5 overflow-y-auto break-words px-4 py-4 sm:px-6 sm:py-8" data-testid="aidt-workshop-review">
+    <Link href={aidtHref(projectId)} className="inline-flex min-h-11 items-center gap-2 rounded-control px-2 text-13 hover:bg-muted focus-visible:ring-2"><ArrowLeft aria-hidden size={16} />返回工作坊总览</Link>
     <header className="space-y-2 border-b border-border pb-6"><p className="text-13 text-muted-foreground">{completed && !error ? `已确认 ${completed.size} / 6 步` : "小组成果"}</p><h1 className="text-3xl font-semibold">成果回顾</h1><p className="mt-1 text-14 text-muted-foreground">查看本轮已确认的成果与来源。</p></header>
     {error ? <div role="alert"><p>{error}</p><Button variant="outline" onClick={retry}>重新读取成果</Button></div>
       : !completed ? <p role="status">正在核对完成状态…</p> : completed.size === 0 ? <div className="space-y-3"><p>确认步骤成果后，就能在这里回顾。</p><Button asChild variant="primary"><Link href={aidtHref(projectId, 1)}>开始第 01 步</Link></Button></div>
@@ -86,7 +86,7 @@ export function WorkshopReview({ projectId, stages, completed, reportConfirmed, 
           </li>)}
         </ol>
       </details>}
-      <Link className="text-14 underline underline-offset-2" href={aidtReportChatHref(projectId, { tool: "report", entityId: "group-report" })}>阅读小组报告</Link>
+      <Link className="inline-flex min-h-11 items-center rounded-control px-3 text-14 font-medium underline underline-offset-2 hover:bg-muted focus-visible:ring-2" href={aidtReportChatHref(projectId, { tool: "report", entityId: "group-report" })}>阅读小组报告</Link>
     </article>}
   </section>;
 }

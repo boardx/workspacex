@@ -14,15 +14,15 @@ export function AidtCardLayout({ stage, title, expectedOutput, artifact, childre
   const handlers = React.useMemo<InterviewOutputHandlers>(() => new Map(), [stage]);
   const panelId = React.useId();
   const mobileOutput = Boolean(artifact) && showArtifact;
-  return <InterviewOutputContext.Provider value={stage === 2 ? handlers : null}><div className="flex h-full min-h-0 flex-col md:flex-row">
+  return <InterviewOutputContext.Provider value={stage === 2 ? handlers : null}><div className="flex h-full min-h-0 min-w-0 flex-col md:flex-row">
     {artifact && <div className="flex shrink-0 justify-end border-b border-border-subtle px-3 md:hidden">
-      <Button size="sm" variant="ghost" aria-expanded={showArtifact} aria-controls={panelId}
+      <Button className="min-h-11" size="sm" variant="outline" aria-expanded={showArtifact} aria-controls={panelId}
         onClick={() => setShowArtifact(open => !open)}>{showArtifact ? "返回对话" : "查看" + title}</Button>
     </div>}
     <div className={`min-h-0 min-w-0 flex-1 flex-col ${mobileOutput ? "hidden md:flex" : "flex"}`}>{children}</div>
-    {!artifact && <aside aria-label={title} className="hidden border-l border-border-subtle bg-card p-5 md:block md:w-2/5 md:max-w-lg md:shrink-0"><h2 className="border-b border-border pb-3 font-semibold">{title}</h2><p className="mt-6 text-14 text-muted-foreground">完成讨论并确认后，可在这里查看{expectedOutput ?? aidtOutputNames[stage]}。</p></aside>}
+    {!artifact && <aside aria-label={title} className="hidden border-l border-border-subtle bg-muted/30 p-4 lg:block lg:w-64 lg:shrink-0"><h2 className="border-b border-border pb-3 font-semibold">{title}</h2><p className="mt-6 text-14 text-muted-foreground">完成讨论并确认后，可在这里查看{expectedOutput ?? aidtOutputNames[stage]}。</p></aside>}
     {artifact && <aside id={panelId} aria-label={title} data-aidt-artifact-stage={stage} data-testid={stage === 2 ? "aidt-interview-artifacts" : "aidt-card-artifacts"}
-      className={`min-h-0 overflow-y-auto bg-card md:block md:w-2/5 md:max-w-lg md:shrink-0 md:border-l md:border-border-subtle ${showArtifact ? "flex-1 md:flex-none" : "hidden"}`}>
+      className={`min-h-0 min-w-0 overflow-auto break-words bg-card md:block md:w-2/5 md:max-w-lg md:shrink-0 md:border-l md:border-border-subtle ${showArtifact ? "flex-1 md:flex-none" : "hidden"}`}>
       <div className="p-4">{artifact}</div>
     </aside>}
   </div></InterviewOutputContext.Provider>;
