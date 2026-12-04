@@ -344,7 +344,8 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
   const materialPrompt = conversationOnly && !!state?.confirmed.interviewQuestions && !!materials.prompt;
   const outlineName = materials.observation ? "观察计划" : "访谈提纲";
   const turnField = state?.currentField;
-  const showTurn = !!turnField && !outlinePending && !artifactConfirmed && !round && !state?.waitingFor && !materialPrompt;
+  const showTurn = !!turnField && !outlinePending && !artifactConfirmed && !round && !state?.waitingFor
+    && (!materialPrompt || (turnField.id === "quote" && materials.hasTranscriptExcerpt));
   return <section data-testid="aidt-field-guide" aria-label="步骤进度" className="space-y-3 px-3 py-3 text-14">
     {!conversationOnly && <header>
       <h2 className="text-16 font-semibold">{entityTitle || step?.title || "总结归档"}</h2>

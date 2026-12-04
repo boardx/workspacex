@@ -72,6 +72,9 @@ for (const source of ["粘贴原文", "上传文档"] as const) test(`an intervi
     await enter("这是本次访谈的笔记。");
   }
   await expect(guide).toContainText("跳过照片");
+  // A verified quote can be reviewed even while the optional photo choice is pending.
+  await expect(guide.getByRole("region", { name: "本轮任务" })).toContainText("受访者原话");
+  await expect(guide.getByRole("button", { name: "填写这一项" })).toBeEnabled();
   await enter("生成情境示意图");
   await expect.poll(async () => readAidtInterviewTranscript((await read()).content.draft.fields, id)).toMatchObject(source === "粘贴原文"
     ? { pasted: true, checked: false, locator: "粘贴原文开头", text: note }
