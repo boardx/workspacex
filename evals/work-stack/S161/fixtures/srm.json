@@ -1,0 +1,27 @@
+{
+  "documents": [
+    {
+      "sourceId": "fixture/data",
+      "versionId": "v1",
+      "title": "Synthetic statistical-dataset",
+      "verifiedRecordKind": "statistical-dataset",
+      "body": "{\"entries\":[{\"count\":500,\"row\":{\"arm\":\"control\",\"metric\":1}},{\"count\":20460,\"row\":{\"arm\":\"control\",\"metric\":0}},{\"count\":600,\"row\":{\"arm\":\"treatment\",\"metric\":1}},{\"count\":18440,\"row\":{\"arm\":\"treatment\",\"metric\":0}}]}"
+    },
+    {
+      "sourceId": "fixture/validate",
+      "versionId": "v1",
+      "title": "Synthetic statistical-validation",
+      "verifiedRecordKind": "statistical-validation",
+      "body": "{\"gate\":\"pass\",\"requiredCaveats\":[],\"ruleSetDigest\":\"fixture-rule-digest\",\"snapshotSha256\":\"d28aaa4a43966273dbb180433948de889d858f21da70577b35a38b251986b308\"}"
+    }
+  ],
+  "statisticalRun": {
+    "allocation": {
+      "control": 0.5,
+      "treatment": 0.5
+    },
+    "preregistrationDigest": "e5562f52ea278c5a8c0375de0b9569e88ce389f2fc77bbd9b1e20f25d38f716c",
+    "primaryMetricId": "conversion",
+    "guardrailMetricIds": []
+  }
+}
