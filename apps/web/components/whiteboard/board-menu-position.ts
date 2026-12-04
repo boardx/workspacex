@@ -23,6 +23,7 @@ type Candidate = {
   parentDistance: number;
 };
 
+export const BOARD_POPOVER_WIDTH = 320;
 const PANEL_GAP = 8;
 const PANEL_MARGIN = 16;
 const MIN_SCROLLABLE_HEIGHT = 80;

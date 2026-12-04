@@ -1,7 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
-import { boardAnchoredMenuPosition } from "./board-menu-position";
+import { BOARD_POPOVER_WIDTH, boardAnchoredMenuPosition } from "./board-menu-position";
 import type { BoardViewport } from "./fabric/board-fabric-object";
 
 type Geometry = { x: number; y: number; width: number; height: number };
@@ -12,6 +12,8 @@ const EDGE = 16;
 const HEADER = 72;
 const DOCK = 112;
 const GAP = 12;
+const INSPECTOR_MENU_SPACE = 112;
+const MIN_INSPECTOR_HEIGHT = 160;
 
 export function projectBoardToolbarGeometry(geometry: Geometry, viewport: BoardViewport): Rect {
   return {
@@ -50,17 +52,22 @@ export function boardToolbarPosition(geometry: Geometry, viewport: BoardViewport
   const score = (rect: Rect) => ({ chrome: chrome.reduce((sum, obstacle) => sum + overlapArea(rect, obstacle), 0), object: overlapArea(rect, object), distance: Math.hypot(rect.x - preferred.x, rect.y - preferred.y) });
   candidates.sort((a, b) => { const sa = score(a), sb = score(b); return sa.chrome - sb.chrome || sa.object - sb.object || sa.distance - sb.distance; });
   const position = candidates[0]!;
-  if (toolbarSize.expandedHeight && overlapArea(position, object) > 0) {
+  const submenuSpace = width + BOARD_POPOVER_WIDTH + GAP > maxWidth ? INSPECTOR_MENU_SPACE : 0;
+  if (toolbarSize.expandedHeight && (submenuSpace > 0 || overlapArea(position, object) > 0)) {
     const selection = edges(object);
     const available = boardAnchoredMenuPosition(selection, selection, {
       left: 0, right: windowSize.width, top: minTop - EDGE, bottom: windowSize.height - DOCK + EDGE,
     }, { width, height }, "above", chrome.map(edges));
-    if (available && available.height >= Math.min(160, height)) {
+    if (available && available.height >= Math.min(MIN_INSPECTOR_HEIGHT, height)) {
+      // Leave room for a scrollable submenu on the same side of the object
+      // when the viewport cannot fit the inspector and a submenu side by side.
+      const fittedHeight = Math.min(available.height,
+        Math.max(MIN_INSPECTOR_HEIGHT, available.maxHeight - submenuSpace));
       return {
         left: available.left,
-        top: available.side === "above" ? available.top - available.height : available.top,
+        top: available.side === "above" ? available.top - fittedHeight : available.top,
         maxWidth,
-        maxHeight: available.height,
+        maxHeight: fittedHeight,
       };
     }
   }
