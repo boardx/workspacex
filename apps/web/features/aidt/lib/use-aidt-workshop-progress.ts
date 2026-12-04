@@ -55,6 +55,11 @@ export function useAidtWorkshopProgress(projectId: string, token: string | undef
 
   const scoped = read?.scope === scope && read.token === token ? read : null;
   const current = ready && scoped?.revisions === revisions && scoped.guideRefreshKey === guideRefreshKey ? scoped : null;
+  // Adopt the new route only after its full revision vector has been verified.
+  React.useEffect(() => {
+    if (current?.phase !== "ready" || current.prerequisiteCount === prerequisiteCount) return;
+    setRead(previous => previous === current ? { ...current, prerequisiteCount } : previous);
+  }, [current, prerequisiteCount]);
   const previousHeads = scoped?.revisions.split(",");
   const currentHeads = revisions.split(",");
   const relevant = previousHeads?.slice(0, prerequisiteCount).join(",") === currentHeads.slice(0, prerequisiteCount).join(",");
