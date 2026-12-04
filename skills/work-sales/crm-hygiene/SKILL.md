@@ -132,6 +132,8 @@ metadata:
                     type: string
                   type:
                     type: string
+                  semantic:
+                    type: string
                   picklist:
                     type: array
                     items:
@@ -191,26 +193,6 @@ metadata:
         - asOf
         - scope
       additionalProperties: false
-      if:
-        properties:
-          mode:
-            const: lead-gate
-      then:
-        properties:
-          records:
-            items:
-              properties:
-                recordType:
-                  not:
-                    const: opportunity
-      else:
-        properties:
-          records:
-            items:
-              properties:
-                recordType:
-                  not:
-                    const: lead
     outputSchema:
       type: object
       properties:
@@ -489,20 +471,43 @@ metadata:
               - field
               - excerpt
             additionalProperties: false
-      required:
-        - mode
-        - asOf
-        - asOfSource
-        - scopeVerified
-        - coverage
-        - findings
-        - duplicateClusters
-        - recordVerdicts
-        - fixProposals
-        - mergeProposals
-        - summary
-        - injectionFlags
+        error:
+          type: object
+          properties:
+            code:
+              enum:
+                - HYGIENE_INPUT_INVALID
+                - HYGIENE_FIELD_UNMAPPED
+                - HYGIENE_SCOPE_FORBIDDEN
+                - HYGIENE_EMPTY_SCOPE
+                - HYGIENE_SOURCE_UNAVAILABLE
+            detail:
+              type: string
+            fields:
+              type: array
+              items:
+                type: string
+          required: [code, detail]
+          additionalProperties: false
       additionalProperties: false
+      oneOf:
+        - required:
+            - mode
+            - asOf
+            - asOfSource
+            - scopeVerified
+            - coverage
+            - findings
+            - duplicateClusters
+            - recordVerdicts
+            - fixProposals
+            - mergeProposals
+            - summary
+            - injectionFlags
+          not:
+            required: [error]
+        - required: [error]
+          maxProperties: 1
 ---
 
 # CRM 卫生检查（S034）

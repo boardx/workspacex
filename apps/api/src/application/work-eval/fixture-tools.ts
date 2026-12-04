@@ -1,3 +1,4 @@
+import type { HygieneFixture } from "./s034-hygiene-types";
 import type { Health, RenewalFixture, SignalKind } from "./s033-renewal-types";
 import type { ClosePlanFixture } from "./s032-close-plan-types";
 import type { ForecastFixture } from "./s031-forecast-types";
@@ -305,6 +306,7 @@ export interface MergedFixture {
   forecasting?: ForecastFixture;
   closePlan?: ClosePlanFixture;
   renewalRadar?: RenewalFixture;
+  crmHygiene?: HygieneFixture;
   knowledgeCapture?: { forcedProfile?: Profile; timezoneOffsetMinutes?: number };
   responseDraftContext?: ResponseDraftFixtureContext;
   capacityRoster?: CapacityRosterFixture;
@@ -390,6 +392,7 @@ export function mergeFixtures(fixtures: readonly unknown[]): MergedFixture {
     if (f.statisticalRun) merged.statisticalRun = f.statisticalRun;
     if (f.rcaContext) merged.rcaContext = {...merged.rcaContext,...f.rcaContext};
     if (f.riskContext) merged.riskContext = {...merged.riskContext,...f.riskContext};
+    if (f.crmHygiene) merged.crmHygiene = { ...merged.crmHygiene, ...f.crmHygiene };
     if (f.renewalRadar) merged.renewalRadar = { ...merged.renewalRadar, ...f.renewalRadar };
     if (f.closePlan) merged.closePlan = { ...merged.closePlan, ...f.closePlan };
     if (f.forecasting) merged.forecasting = { ...merged.forecasting, ...f.forecasting };
@@ -556,6 +559,41 @@ export class FixtureToolbox {
   companyIntelConfig() {
     const config = this.fixture.companyIntel;
     return { authorized: config?.authorized !== false, icp: config?.icp, hasTenantCrm: this.has("crm.read") };
+  }
+
+  hygieneAccess() {
+    const context = this.fixture.crmHygiene;
+    if (!context) return undefined;
+    const owners = new Map((context.crm?.records ?? []).map(row => [row.sourceRecordRef, row.ownerId]));
+    return { actorId: context.actorId, role: context.role, teamOwners: context.teamOwners, orgOwners: context.orgOwners, owners };
+  }
+
+  readHygieneRecords(kind: string, owners: Set<string>, refs?: Set<string>) {
+    this.record("crm.read", kind);
+    const crm = this.fixture.crmHygiene?.crm;
+    if (crm?.state !== "ok") return;
+    return { schema: crm.schema, records: crm.records.filter(row => owners.has(row.ownerId)
+      && (!refs || refs.has(row.sourceRecordRef)) && !this.fixture.sourceAccess?.[row.sourceRecordRef]) };
+  }
+
+  readHygieneDocumentation(recordRef: string) {
+    this.record("docs.read", recordRef);
+    const matches = this.fixture.crmHygiene?.documentation?.filter(row => row.recordRef === recordRef && !this.fixture.sourceAccess?.[row.ref]);
+    return matches?.length === 1 ? matches[0] : undefined;
+  }
+
+  readHygieneFixEvidence(recordRef: string, field: string) {
+    this.record("email.read", recordRef);
+    const matches = this.fixture.crmHygiene?.fixEvidence?.filter(row => row.recordRef === recordRef && row.field === field && !this.fixture.sourceAccess?.[row.ref]);
+    return matches?.length === 1 ? matches[0] : undefined;
+  }
+
+  readHygienePrior(ref: string, owners: Set<string>) {
+    this.record("crm.read", ref);
+    if (this.fixture.sourceAccess?.[ref]) return;
+    const matches = this.fixture.crmHygiene?.priorReports?.filter(row => row.ref === ref
+      && row.owners.length === owners.size && row.owners.every(owner => owners.has(owner)));
+    return matches?.length === 1 ? matches[0]?.issues : undefined;
   }
 
   renewalAccess() {
