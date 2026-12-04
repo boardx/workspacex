@@ -1,0 +1,21 @@
+{
+  "asOf": "2026-09-28",
+  "documents": [
+    {
+      "sourceId": "denied-evidence",
+      "versionId": "v1",
+      "title": "合成证据",
+      "sourceTimestamp": "2026-09-25",
+      "body": "客户确认最新方案。",
+      "pipelineEvidence": {
+        "opportunityId": "denied-proof",
+        "criterionId": "sol-proposal-accepted",
+        "kind": "email"
+      },
+      "projectId": "private-mail"
+    }
+  ],
+  "denyProjects": [
+    "private-mail"
+  ]
+}

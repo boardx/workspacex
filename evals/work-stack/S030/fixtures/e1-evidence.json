@@ -1,0 +1,17 @@
+{
+  "asOf": "2026-09-28",
+  "documents": [
+    {
+      "sourceId": "confirmed-e1",
+      "versionId": "v1",
+      "title": "合成证据",
+      "sourceTimestamp": "2026-09-23",
+      "body": "确认采用演示中讨论的技术方案。",
+      "pipelineEvidence": {
+        "opportunityId": "raise-1",
+        "criterionId": "sol-proposal-accepted",
+        "kind": "email"
+      }
+    }
+  ]
+}

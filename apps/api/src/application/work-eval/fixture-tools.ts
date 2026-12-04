@@ -1,3 +1,4 @@
+import type { EvidenceKind, PipelineDoc, PipelineFixture } from "./s030-pipeline-types";
 import type { OppFixture, Target } from "./s029-opportunity-types";
 import type { OutreachFixture } from "./s026-outreach-types";
 import type { Scope, TriageFixture } from "./s025-triage-types";
@@ -76,6 +77,7 @@ export interface FixtureDocument {
   title: string;
   body: string;
   prospectPage?: ProspectPage;
+  pipelineEvidence?: PipelineDoc;
   prospectSeed?: ProspectSeed;
   owner?: string;
   sourceTimestamp?: string;
@@ -296,6 +298,7 @@ export interface MergedFixture {
   leadTriage?: TriageFixture;
   outreach?: OutreachFixture;
   opportunityUpdate?: OppFixture;
+  pipelineReview?: PipelineFixture;
   knowledgeCapture?: { forcedProfile?: Profile; timezoneOffsetMinutes?: number };
   responseDraftContext?: ResponseDraftFixtureContext;
   capacityRoster?: CapacityRosterFixture;
@@ -338,6 +341,7 @@ export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
   "crm.changeset.read",
   "effect.receipt.read",
   "email.read",
+  "docs.read",
   "org.suppression.read",
   "wx_knowledge_read",
   "wx_project_list",
@@ -376,6 +380,7 @@ export function mergeFixtures(fixtures: readonly unknown[]): MergedFixture {
     if (f.statisticalRun) merged.statisticalRun = f.statisticalRun;
     if (f.rcaContext) merged.rcaContext = {...merged.rcaContext,...f.rcaContext};
     if (f.riskContext) merged.riskContext = {...merged.riskContext,...f.riskContext};
+    if (f.pipelineReview) merged.pipelineReview = { ...merged.pipelineReview, ...f.pipelineReview };
     if (f.opportunityUpdate) merged.opportunityUpdate = { ...merged.opportunityUpdate, ...f.opportunityUpdate };
     if (f.outreach) merged.outreach = { ...merged.outreach, ...f.outreach };
     if (f.leadTriage) merged.leadTriage = { ...merged.leadTriage, ...f.leadTriage };
@@ -538,6 +543,34 @@ export class FixtureToolbox {
   companyIntelConfig() {
     const config = this.fixture.companyIntel;
     return { authorized: config?.authorized !== false, icp: config?.icp, hasTenantCrm: this.has("crm.read") };
+  }
+
+  pipelineScope() {
+    const scope = this.fixture.pipelineReview;
+    if (!scope) return undefined;
+    const owners = new Map(Object.entries(scope.historicalOwners ?? {}));
+    for (const row of scope.crm?.opportunities ?? []) owners.set(row.opportunityId, row.ownerId);
+    return { actorId: scope.actorId, origin: scope.origin, teamOwners: scope.teamOwners, orgOwners: scope.orgOwners, owners };
+  }
+
+  readPipelineRecords(scopeId: string, owners?: Set<string>, recordIds?: Set<string>) {
+    this.record("crm.read", scopeId);
+    const crm = this.fixture.pipelineReview?.crm;
+    if (crm?.state !== "ok") return undefined;
+    return { stageModel: crm.stageModel, opportunities: crm.opportunities.filter(row => !this.fixture.sourceAccess?.[row.sourceRecordRef]
+      && (!owners || owners.has(row.ownerId)) && (!recordIds || recordIds.has(row.opportunityId) || recordIds.has(row.sourceRecordRef))) };
+  }
+
+  readPipelineEvidence(sourceId: string, opportunityId: string, criterionId: string, kind?: Exclude<EvidenceKind, "field">) {
+    const toolFor = { document: "docs.read", email: "email.read", "meeting-note": "meeting.read" } as const;
+    if (this.fixture.sourceAccess?.[sourceId]) return undefined;
+    const records = this.visible().filter(row => row.sourceId === sourceId && row.pipelineEvidence?.opportunityId === opportunityId
+      && row.pipelineEvidence.criterionId === criterionId && (!kind || row.pipelineEvidence.kind === kind));
+    const document = records.length === 1 ? records[0] : undefined;
+    const tool = kind ? toolFor[kind] : document?.pipelineEvidence && toolFor[document.pipelineEvidence.kind];
+    if (!tool || !this.has(tool)) return undefined;
+    this.record(tool, sourceId);
+    return document;
   }
 
   resolveOpportunityUpdate(target: Target) {

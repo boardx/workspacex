@@ -348,6 +348,8 @@ metadata:
                   - 'null'
               closedAt:
                 type: string
+              currency:
+                type: string
             required:
               - opportunityId
               - stageHistory
@@ -452,20 +454,8 @@ metadata:
       required:
         - mode
         - asOf
-        - window
         - scope
       additionalProperties: false
-      if:
-        properties:
-          mode:
-            const: forecast-challenge
-      then:
-        required:
-          - forecastDraft
-      else:
-        not:
-          required:
-            - forecastDraft
     outputSchema:
       type: object
       properties:
@@ -576,6 +566,21 @@ metadata:
                       - stage-entry
                       - created-date
                       - mixed-split
+                  byBasis:
+                    type: object
+                    properties:
+                      stage-entry: &agePercentiles
+                        type: object
+                        properties:
+                          p50:
+                            type: [number, 'null']
+                          p90:
+                            type: [number, 'null']
+                        required: [p50, p90]
+                        additionalProperties: false
+                      created-date: *agePercentiles
+                    required: [stage-entry, created-date]
+                    additionalProperties: false
                 required:
                   - p50
                   - p90
@@ -773,6 +778,8 @@ metadata:
                 type: array
                 items:
                   type: string
+              lastActivityAt:
+                type: string
               hygieneVerdict:
                 type: object
                 properties:
@@ -838,7 +845,7 @@ metadata:
                   count:
                     type: number
                   amount:
-                    type: object
+                    type: [object, 'null']
                     properties:
                       amount:
                         type: number
@@ -999,20 +1006,46 @@ metadata:
               - field
               - excerpt
             additionalProperties: false
-      required:
-        - mode
-        - asOf
-        - asOfSource
-        - window
-        - scopeVerified
-        - dataSources
-        - stageFlow
-        - deals
-        - focusList
-        - changeProposals
-        - injectionFlags
+        error:
+          type: object
+          properties:
+            code:
+              enum:
+                - PIPELINE_INPUT_INVALID
+                - PIPELINE_STAGE_ORDER_UNKNOWN
+                - PIPELINE_SCOPE_FORBIDDEN
+                - PIPELINE_EMPTY_SCOPE
+                - PIPELINE_SOURCE_UNAVAILABLE
+                - PIPELINE_FORECAST_DRAFT_MISSING
+                - PIPELINE_FX_MISSING
+            detail:
+              type: string
+            fields:
+              type: array
+              items:
+                type: string
+          required: [code, detail]
+          additionalProperties: false
       additionalProperties: false
+      oneOf:
+        - required:
+            - mode
+            - asOf
+            - asOfSource
+            - window
+            - scopeVerified
+            - dataSources
+            - stageFlow
+            - deals
+            - focusList
+            - changeProposals
+            - injectionFlags
+          not:
+            required: [error]
+        - required: [error]
+          maxProperties: 1
       if:
+        required: [mode]
         properties:
           mode:
             const: forecast-challenge
