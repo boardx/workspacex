@@ -3,7 +3,7 @@ export type Direction = "two-sided" | "less" | "greater";
 export type Computed = { estimate: number; ciLow: number; ciHigh: number; statistic: number; pRaw: number };
 export type Pair = { x: number; y: number; count: number };
 
-function normalTail(z: number): number {
+export function normalTail(z: number): number {
   if (z === 0) return 0.5;
   const x = Math.abs(z);
   const t = 1 / (1 + 0.2316419 * x);

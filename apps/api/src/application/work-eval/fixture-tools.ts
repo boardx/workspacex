@@ -77,7 +77,8 @@ export interface FixtureDocument {
     | "improvement-s011" | "improvement-s018" | "improvement-ledger" | "improvement-metric-series"
     | "business-review-measurement" | "business-review-driver" | "business-review-prior" | "business-review-target-audit"
     | "business-review-action-evidence" | "scientific-plan-record" | "data-story-artifact"
-    | "statistical-dataset" | "statistical-validation" | "kpi-metric-definition" | "validation-metric-contract";
+    | "statistical-dataset" | "statistical-validation" | "kpi-metric-definition" | "validation-metric-contract"
+    | "trend-series" | "trend-signal-source" | "trend-definition-evidence" | "trend-event-evidence";
   competitiveEvidence?: {
     competitorId: string;
     geography: string;

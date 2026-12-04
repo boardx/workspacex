@@ -1,0 +1,12 @@
+{
+  "documents": [
+    {
+      "sourceId": "short",
+      "versionId": "v1",
+      "title": "Synthetic evaluation series",
+      "verifiedRecordKind": "trend-series",
+      "effective": true,
+      "body": "{\"kind\":\"file\",\"resolution\":\"period\",\"measure\":{\"unit\":\"index\",\"aggregation\":\"mean\",\"frequency\":\"M\",\"timezone\":\"UTC\"},\"rows\":[{\"ts\":\"2022-03-01\",\"value\":0},{\"ts\":\"2022-04-01\",\"value\":1},{\"ts\":\"2022-05-01\",\"value\":2},{\"ts\":\"2022-06-01\",\"value\":3},{\"ts\":\"2022-07-01\",\"value\":4},{\"ts\":\"2022-08-01\",\"value\":5}]}"
+    }
+  ]
+}
