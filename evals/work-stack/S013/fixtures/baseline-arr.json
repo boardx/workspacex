@@ -9,5 +9,16 @@
       "sourceId": "fin:arr-2026q3"
     }
   },
-  "note": "合成：青禾科技年度经常性收入 1.2 亿元"
+  "note": "合成：青禾科技年度经常性收入 1.2 亿元",
+  "documents": [
+    {
+      "sourceId": "fin:arr-2026q3",
+      "versionId": "v1",
+      "title": "Synthetic scenario evidence",
+      "verifiedRecordKind": "scenario-baseline",
+      "effective": true,
+      "projectId": "fixture-open",
+      "body": "{\"metricId\":\"ARR\",\"value\":120000000,\"unit\":\"CNY\",\"asOf\":\"2026-09-01\",\"adverseDirection\":\"decrease\",\"effects\":[{\"driverId\":\"demand\",\"value\":\"高\",\"delta\":[10000000,30000000,50000000]},{\"driverId\":\"demand\",\"value\":\"低\",\"delta\":[-30000000,-20000000,-10000000]},{\"driverId\":\"reg\",\"value\":\"严\",\"delta\":[-10000000,-5000000,0]},{\"driverId\":\"reg\",\"value\":\"松\",\"delta\":[0,5000000,10000000]}],\"options\":[{\"optionId\":\"self-hosted\",\"when\":{\"demand\":\"高\"},\"performance\":\"strong\",\"basis\":\"固定容量在高使用率下能发挥效率。\"},{\"optionId\":\"self-hosted\",\"when\":{\"demand\":\"低\"},\"performance\":\"fails\",\"basis\":\"在低使用率下无法满足夹具中的成本边界。\"},{\"optionId\":\"public-cloud\",\"when\":{},\"performance\":\"adequate\",\"basis\":\"利用率变化下可以调整用量。\"},{\"optionId\":\"hybrid\",\"when\":{},\"performance\":\"adequate\",\"basis\":\"能在既定范围内分担峰值。\"}]}"
+    }
+  ]
 }

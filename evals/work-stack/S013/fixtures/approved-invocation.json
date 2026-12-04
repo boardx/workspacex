@@ -1,0 +1,12 @@
+{
+  "scenarioContext": {
+    "invocation": {
+      "agentVersionId": "fixture-s013-agent-v1",
+      "userId": "fixture-scenario-actor",
+      "skillVersionId": "fixture-s013-pinned-v1",
+      "mounted": true,
+      "pinned": true
+    },
+    "profile": "decision"
+  }
+}

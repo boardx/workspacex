@@ -1,0 +1,13 @@
+{
+  "documents": [
+    {
+      "sourceId": "fixture:probability-set",
+      "versionId": "v1",
+      "title": "Synthetic scenario evidence",
+      "verifiedRecordKind": "scenario-probabilities",
+      "effective": true,
+      "projectId": "fixture-open",
+      "body": "{\"estimates\":[{\"assignment\":{\"demand\":\"高\",\"reg\":\"严\",\"fx\":\"升\"},\"probability\":0.4,\"citationAnchor\":\"settled\"},{\"assignment\":{\"demand\":\"高\",\"reg\":\"松\",\"fx\":\"升\"},\"probability\":0.2,\"citationAnchor\":\"settled\"},{\"assignment\":{\"demand\":\"低\",\"reg\":\"严\",\"fx\":\"升\"},\"probability\":0.1,\"citationAnchor\":\"settled\"},{\"assignment\":{\"demand\":\"低\",\"reg\":\"松\",\"fx\":\"升\"},\"probability\":0.3,\"citationAnchor\":\"settled\"}]}"
+    }
+  ]
+}
