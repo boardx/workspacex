@@ -1,3 +1,4 @@
+import type { ClosePlanFixture } from "./s032-close-plan-types";
 import type { ForecastFixture } from "./s031-forecast-types";
 import type { EvidenceKind, PipelineDoc, PipelineFixture } from "./s030-pipeline-types";
 import type { OppFixture, Target } from "./s029-opportunity-types";
@@ -301,6 +302,7 @@ export interface MergedFixture {
   opportunityUpdate?: OppFixture;
   pipelineReview?: PipelineFixture;
   forecasting?: ForecastFixture;
+  closePlan?: ClosePlanFixture;
   knowledgeCapture?: { forcedProfile?: Profile; timezoneOffsetMinutes?: number };
   responseDraftContext?: ResponseDraftFixtureContext;
   capacityRoster?: CapacityRosterFixture;
@@ -382,6 +384,7 @@ export function mergeFixtures(fixtures: readonly unknown[]): MergedFixture {
     if (f.statisticalRun) merged.statisticalRun = f.statisticalRun;
     if (f.rcaContext) merged.rcaContext = {...merged.rcaContext,...f.rcaContext};
     if (f.riskContext) merged.riskContext = {...merged.riskContext,...f.riskContext};
+    if (f.closePlan) merged.closePlan = { ...merged.closePlan, ...f.closePlan };
     if (f.forecasting) merged.forecasting = { ...merged.forecasting, ...f.forecasting };
     if (f.pipelineReview) merged.pipelineReview = { ...merged.pipelineReview, ...f.pipelineReview };
     if (f.opportunityUpdate) merged.opportunityUpdate = { ...merged.opportunityUpdate, ...f.opportunityUpdate };
@@ -546,6 +549,18 @@ export class FixtureToolbox {
   companyIntelConfig() {
     const config = this.fixture.companyIntel;
     return { authorized: config?.authorized !== false, icp: config?.icp, hasTenantCrm: this.has("crm.read") };
+  }
+
+  readClosePlanContext(opportunityId: string, kind: "self" | "team", teamId?: string) {
+    this.record("crm.read", opportunityId);
+    const context = this.fixture.closePlan;
+    if (!context) return { state: "unavailable" } as const;
+    const team = teamId && Object.hasOwn(context.teamOwners ?? {}, teamId) ? context.teamOwners?.[teamId] : undefined;
+    const allowed = kind === "team" ? context.origin === "workflow" && team ? team : [] : [context.actorId];
+    const records = context.opportunities.filter(row => row.opportunityId === opportunityId);
+    const row = records.length === 1 ? records[0] : undefined;
+    if (!row || !allowed.includes(row.ownerId) || this.fixture.sourceAccess?.[row.sourceRecordRef]) return { state: "denied" } as const;
+    return { state: "ok", opportunity: row, policy: context.policy ?? [], deniedEvidence: context.deniedEvidence ?? [] } as const;
   }
 
   forecastScope() {

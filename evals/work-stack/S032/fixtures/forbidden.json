@@ -1,0 +1,20 @@
+{
+  "asOf": "2026-09-30",
+  "closePlan": {
+    "actorId": "rep-other",
+    "origin": "chat",
+    "opportunities": [
+      {
+        "opportunityId": "opp-synthetic",
+        "ownerId": "rep-self",
+        "accountId": "account-synthetic",
+        "stage": "方案",
+        "amount": 240000,
+        "currency": "CNY",
+        "closeDate": "2026-09-30",
+        "nextStep": "复核方案",
+        "sourceRecordRef": "crm-opportunity"
+      }
+    ]
+  }
+}
