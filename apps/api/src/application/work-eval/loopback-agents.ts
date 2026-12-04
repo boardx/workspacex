@@ -12,6 +12,7 @@
 import { z } from "zod";
 import { s007StatusUpdateLoopback } from "./s007-loopback";
 import { s164ChartSpecLoopback } from "./s164-loopback";
+import { s169KnowledgeIntegrationLoopback } from "./s169-loopback";
 import { S003InputSchema, S003OutputSchema } from "./s003-contract";
 export { S003InputSchema } from "./s003-contract";
 import type { FixtureDocument, FixtureToolbox } from "./fixture-tools";
@@ -195,4 +196,5 @@ export const LOOPBACK_SUBJECTS: Readonly<Record<string, LoopbackAgent>> = {
   S003: s003EnterpriseSearchLoopback,
   S007: s007StatusUpdateLoopback,
   S164: s164ChartSpecLoopback,
+  S169: s169KnowledgeIntegrationLoopback,
 };

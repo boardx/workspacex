@@ -1,0 +1,14 @@
+{
+  "documents": [
+    {
+      "projectId": "fixture-denied",
+      "sourceId": "fixture-chat",
+      "versionId": "v1",
+      "title": "Synthetic material",
+      "body": "Search will use an HTTP API."
+    }
+  ],
+  "denyProjects": [
+    "fixture-denied"
+  ]
+}
