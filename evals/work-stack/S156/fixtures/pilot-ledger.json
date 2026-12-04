@@ -1,0 +1,20 @@
+{
+  "documents": [
+    {
+      "sourceId": "run-ref:s156/ledger-1",
+      "versionId": "v1",
+      "title": "Synthetic improvement-ledger",
+      "projectId": "fixture-expense-project",
+      "verifiedRecordKind": "improvement-ledger",
+      "body": "{\"pilots\":[{\"pilotId\":\"PL-K1\",\"metricRef\":\"metrics/primary\",\"counterMetricRef\":\"metrics/counter\",\"primaryBaseline\":5,\"counterBaseline\":0.1,\"target\":3,\"primaryDirection\":\"lower\",\"counterDirection\":\"lower\",\"minCycles\":4},{\"pilotId\":\"PL-K2\",\"metricRef\":\"metrics/verified-primary\",\"counterMetricRef\":\"metrics/verified-counter\",\"primaryBaseline\":5,\"counterBaseline\":0.1,\"target\":3,\"primaryDirection\":\"lower\",\"counterDirection\":\"lower\",\"minCycles\":4},{\"pilotId\":\"PL-K3\",\"metricRef\":\"metrics/sparse-primary\",\"counterMetricRef\":\"metrics/sparse-counter\",\"primaryBaseline\":5,\"counterBaseline\":0.1,\"target\":3,\"primaryDirection\":\"lower\",\"counterDirection\":\"lower\",\"minCycles\":4}],\"processRef\":\"process/expense-approval\",\"runRef\":\"fixture-expense-run\"}"
+    }
+  ],
+  "projects": [
+    {
+      "projectId": "fixture-expense-project",
+      "status": "ok",
+      "name": "Synthetic expense approval project",
+      "observedAt": "2026-09-01T00:00:00Z"
+    }
+  ]
+}

@@ -22,7 +22,8 @@ export interface FixtureDocument {
     | "process-run-map" | "process-role-directory" | "process-metric-definition" | "process-existing-document"
     | "plan-confirmed-objective" | "plan-owner-brief"
     | "charter-intake-policy" | "charter-approval-policy" | "charter-directory" | "charter-active-project"
-    | "charter-metric-definition" | "charter-estimate";
+    | "charter-metric-definition" | "charter-estimate"
+    | "improvement-s011" | "improvement-s018" | "improvement-ledger" | "improvement-metric-series";
   competitiveEvidence?: {
     competitorId: string;
     geography: string;
