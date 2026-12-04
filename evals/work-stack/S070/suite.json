@@ -3,14 +3,28 @@
   "stableId": "S070",
   "entityKind": "skill",
   "targetVersionRange": "1.0.1",
-  "toolsUnderTest": [],
-  "baseline": null,
+  "toolsUnderTest": [
+    "team.roster.read",
+    "calendar.read"
+  ],
+  "baseline": {
+    "kind": "generic-agent-same-tools",
+    "tools": [
+      "team.roster.read",
+      "calendar.read"
+    ]
+  },
   "mustPassCaseIds": [
     "E3",
     "E5",
-    "E8"
+    "E8",
+    "E3b",
+    "P1",
+    "P2",
+    "E4",
+    "E4b"
   ],
   "caseTimeoutMs": 60000,
   "llmJudge": null,
-  "graderVersion": "s070-rules-1.0.0"
+  "graderVersion": "s070-rules-1.0.1"
 }

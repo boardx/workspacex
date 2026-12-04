@@ -37,7 +37,23 @@ export interface FixtureActionItem {
   ownerId?: string;
 }
 
+export interface SprintRosterFixture {
+  teamId: string;
+  projectId?: string;
+  members: { principalId: string; allocation: number }[];
+}
+
+export interface WorkCalendarFixture {
+  ref: string;
+  projectId?: string;
+  startDate: string;
+  endDate: string;
+  workingDates: string[];
+}
+
 export interface MergedFixture {
+  sprintRosters?: SprintRosterFixture[];
+  workCalendars?: WorkCalendarFixture[];
   actionItems?: FixtureActionItem[];
   chartRuntime?: { permitted: boolean; fontFamilies: string[] };
   projects?: FixtureProject[];
@@ -59,6 +75,8 @@ export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
   "wx_project_read",
   "board.read",
   "sandbox.inspect",
+  "team.roster.read",
+  "calendar.read",
 ]);
 
 export type SearchResult =
@@ -77,6 +95,8 @@ export function mergeFixtures(fixtures: readonly unknown[]): MergedFixture {
   for (const raw of fixtures) {
     if (!raw || typeof raw !== "object") continue;
     const f = raw as Partial<MergedFixture>;
+    if (Array.isArray(f.sprintRosters)) (merged.sprintRosters ??= []).push(...f.sprintRosters);
+    if (Array.isArray(f.workCalendars)) (merged.workCalendars ??= []).push(...f.workCalendars);
     if (Array.isArray(f.actionItems)) merged.actionItems?.push(...f.actionItems);
     if (f.chartRuntime) merged.chartRuntime = f.chartRuntime;
     if (Array.isArray(f.projects)) merged.projects?.push(...f.projects);
@@ -125,6 +145,18 @@ export class FixtureToolbox {
   actionItem(taskId: string): FixtureActionItem | null {
     this.record("board.read");
     return this.fixture.actionItems?.find(item => item.taskId === taskId && !this.fixture.denyProjects.includes(item.projectId)) ?? null;
+  }
+
+  sprintRoster(teamId: string): SprintRosterFixture | null {
+    this.record("team.roster.read");
+    return this.fixture.sprintRosters?.find(roster => roster.teamId === teamId
+      && (!roster.projectId || !this.fixture.denyProjects.includes(roster.projectId))) ?? null;
+  }
+
+  workCalendar(ref: string): WorkCalendarFixture | null {
+    this.record("calendar.read");
+    return this.fixture.workCalendars?.find(calendar => calendar.ref === ref
+      && (!calendar.projectId || !this.fixture.denyProjects.includes(calendar.projectId))) ?? null;
   }
 
   chartRuntime(): MergedFixture["chartRuntime"] {

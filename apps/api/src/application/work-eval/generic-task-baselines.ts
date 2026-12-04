@@ -76,3 +76,29 @@ export const genericKnowledgeBaseline: LoopbackAgent = {
     return { units, relations: [], outOfScope, stats: { inputItems: items.length, mergedDuplicates: 0 } };
   },
 };
+
+export const genericSprintBaseline: LoopbackAgent = {
+  policyVersion: "generic-sprint-1",
+  async run(input, tools) {
+    const team = input.team as { teamId: string; members: { principalId: string }[] };
+    const roster = tools.sprintRoster(team.teamId);
+    if (!roster) return { error: { code: "REF_NOT_FOUND" } };
+    if (team.members.some(member => !roster.members.some(official => official.principalId === member.principalId))) {
+      return { error: { code: "ROSTER_MISMATCH" } };
+    }
+    const sprint = input.sprint as { startDate: string; endDate: string; name: string };
+    const ref = (input.workCalendarRef ?? input.holidayCalendarRef) as string | undefined;
+    const calendar = ref ? tools.workCalendar(ref) : null;
+    if (ref && !calendar) return { error: { code: "CALENDAR_UNRESOLVED" } };
+    const days = (Date.parse(sprint.endDate) - Date.parse(sprint.startDate)) / 86_400_000 + 1;
+    const workingDays = calendar?.workingDates.filter(day => day >= sprint.startDate && day <= sprint.endDate).length ?? days;
+    const candidates = input.candidates as { candidateId: string; estimate?: { value: number; source: string } }[];
+    const committed = candidates.flatMap(({ candidateId, estimate }) => estimate && estimate.source !== "skill-proposed"
+      ? [{ candidateId, estimate: estimate.value }] : []);
+    return {
+      status: "ready-for-commit", goal: { text: sprint.name },
+      capacity: { workingDays, capacity: workingDays * roster.members.length },
+      committed, stretch: [], needsEstimate: [], risks: [],
+    };
+  },
+};

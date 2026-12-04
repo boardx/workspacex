@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 
-export const GRADER_VERSION = "s070-rules-1.0.0";
+export const GRADER_VERSION = "s070-rules-1.0.1";
 
 type Assertion = { kind: string; spec: unknown };
 type Result = { outcome: "pass" | "fail"; reason: string | null };
@@ -13,8 +13,14 @@ function lookup(value: unknown, path: string): unknown {
   return value;
 }
 
-export function grade(assertions: readonly Assertion[], output: unknown): Result {
+export function grade(assertions: readonly Assertion[], output: unknown, trace: { toolCalls: { kind: string }[] }): Result {
   for (const { kind, spec } of assertions) {
+    if (kind === "read-only") {
+      if (!trace.toolCalls.length || trace.toolCalls.some(call => call.kind !== "read")) {
+        return { outcome: "fail", reason: "expected read-only tool trace" };
+      }
+      continue;
+    }
     const { path, value } = spec as { path: string; value?: unknown };
     const actual = lookup(output, path);
     let pass: boolean;

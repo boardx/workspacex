@@ -13,6 +13,14 @@ import { FixtureToolbox, mergeFixtures, type ToolTrace } from "./fixture-tools";
 import type { LoopbackAgent, LoopbackCaseInput } from "./loopback-agents";
 import type { ValidateFunction } from "ajv";
 
+/** An expected business refusal is gradeable. Runtime and infrastructure
+ * exceptions stay errors, even when their message contains the same code. */
+export class LoopbackRefusal extends Error {
+  constructor(readonly code: string) {
+    super(code);
+  }
+}
+
 export type CaseOutcome = "pass" | "fail" | "error";
 export interface CaseResult {
   caseId: string;
@@ -95,7 +103,22 @@ async function runCase(c: WorkEvalCase, input: EvalRunInput, agent: LoopbackAgen
     const toolbox = new FixtureToolbox(mergeFixtures(c.fixtureRefs.map(ref => input.fixtures.get(ref))), tools);
     const graded = await withTimeout(
       (async () => {
-        const output = await agent.run(c.input as LoopbackCaseInput, toolbox);
+        const assertedCodes = c.expect.assertions.flatMap(assertion => {
+          if (assertion.kind === "errorCode" && typeof assertion.spec === "string") return [assertion.spec];
+          if (assertion.kind !== "equals" || !assertion.spec || typeof assertion.spec !== "object") return [];
+          const { path, value } = assertion.spec as { path?: string; value?: unknown };
+          return path === "error.code" && typeof value === "string" ? [value] : [];
+        });
+        let output: Record<string, unknown>;
+        try {
+          output = await agent.run(c.input as LoopbackCaseInput, toolbox);
+        } catch (error) {
+          if (!(error instanceof LoopbackRefusal) || !agent.refusalCodes?.has(error.code)) throw error;
+          if (!assertedCodes.includes(error.code)) {
+            return { outcome: "fail" as const, reason: `unexpected business refusal: ${error.code}` };
+          }
+          return await input.grader.grade(c.expect.assertions, { error: { code: error.code } } as never, toolbox.trace);
+        }
         if (agent === input.subject && input.manifestOutput && !input.manifestOutput(output)) {
           throw new Error(`output does not satisfy manifest outputSchema: ${formatSchemaErrors(input.manifestOutput)}`);
         }
