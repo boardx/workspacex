@@ -7,13 +7,24 @@
     "wx_project_read",
     "wx_knowledge_read"
   ],
-  "baseline": null,
+  "baseline": {
+    "kind": "generic-agent-same-tools",
+    "tools": [
+      "wx_project_read",
+      "wx_knowledge_read"
+    ]
+  },
   "mustPassCaseIds": [
     "E2",
+    "E3",
+    "E6",
     "E8",
-    "E10"
+    "E10",
+    "P1",
+    "P2",
+    "P6"
   ],
   "caseTimeoutMs": 60000,
   "llmJudge": null,
-  "graderVersion": "s010-rules-1.0.0"
+  "graderVersion": "s010-rules-1.0.1"
 }

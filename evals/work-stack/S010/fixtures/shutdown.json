@@ -1,0 +1,11 @@
+{
+  "documents": [
+    {
+      "sourceId": "fixture-shutdown",
+      "versionId": "v1",
+      "projectId": "fixture-visible",
+      "title": "Synthetic source",
+      "body": "核心供应商 A 停产，预计影响交付。"
+    }
+  ]
+}

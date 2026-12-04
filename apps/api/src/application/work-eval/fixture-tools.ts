@@ -78,7 +78,7 @@ export interface FixtureDocument {
     | "business-review-measurement" | "business-review-driver" | "business-review-prior" | "business-review-target-audit"
     | "business-review-action-evidence" | "scientific-plan-record" | "data-story-artifact"
     | "statistical-dataset" | "statistical-validation" | "kpi-metric-definition" | "validation-metric-contract"
-    | "trend-series" | "trend-signal-source" | "trend-definition-evidence" | "trend-event-evidence" | "market-sizing-evidence" | "rca-evidence" | "rca-process-map" | "rca-prior-analysis";
+    | "trend-series" | "trend-signal-source" | "trend-definition-evidence" | "trend-event-evidence" | "market-sizing-evidence" | "rca-evidence" | "rca-process-map" | "rca-prior-analysis" | "risk-assessment-subject" | "risk-assessment-register";
   competitiveEvidence?: {
     competitorId: string;
     geography: string;
@@ -228,11 +228,18 @@ export interface RcaFixtureContext {
   proposedAction?: string;
 }
 
+export interface RiskFixtureContext {
+  policy?: { lowBelow: number; highAbove: number; authority: Record<"low"|"medium"|"high"|"critical",string> };
+  projectMembers?: Record<string,string[]>;
+  sourceIdsByEvidenceId?: Record<string,string[]>;
+}
+
 export interface MergedFixture {
   capacityRoster?: CapacityRosterFixture;
   dataStoryRunId?: string;
   statisticalRun?: StatisticalRunFixture;
   rcaContext?: RcaFixtureContext;
+  riskContext?: RiskFixtureContext;
   businessReviewAccess?: BusinessReviewAccessFixture;
   workItemBoards?: WorkItemBoardFixture[];
   facilitationMeetings?: FacilitationMeetingFixture[];
@@ -297,6 +304,7 @@ export function mergeFixtures(fixtures: readonly unknown[]): MergedFixture {
     if (f.dataStoryRunId) merged.dataStoryRunId = f.dataStoryRunId;
     if (f.statisticalRun) merged.statisticalRun = f.statisticalRun;
     if (f.rcaContext) merged.rcaContext = {...merged.rcaContext,...f.rcaContext};
+    if (f.riskContext) merged.riskContext = {...merged.riskContext,...f.riskContext};
     if (f.businessReviewAccess) merged.businessReviewAccess = f.businessReviewAccess;
     if (Array.isArray(f.workItemBoards)) (merged.workItemBoards ??= []).push(...f.workItemBoards);
     if (Array.isArray(f.facilitationMeetings)) (merged.facilitationMeetings ??= []).push(...f.facilitationMeetings);
@@ -454,6 +462,10 @@ export class FixtureToolbox {
     const matches = this.fixture.facilitationTranscripts?.filter(window => window.ref === ref && window.meetingId === meetingId
       && window.consentGranted && window.elapsedMinutes <= elapsedMinutes && window.elapsedMinutes >= elapsedMinutes - 10);
     return matches?.length === 1 ? matches[0]! : null;
+  }
+
+  riskContext(): RiskFixtureContext {
+    return this.fixture.riskContext ?? {};
   }
 
   rcaContext(): RcaFixtureContext {
