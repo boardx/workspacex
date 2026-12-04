@@ -9,6 +9,7 @@ const rules = {
     ['actor.orgId', /^SELECT record FROM background_report_exports WHERE org_id=\$1 AND actor_user_id=\$2 AND \$\{column\}=\$3 \$\{reusable\}$/, '[actor.orgId,actor.userId,value]'],
   ],
   bytes: [
+    ['actor.orgId', /^SELECT substring\(contents FROM \$4::int FOR \$5::int\) AS contents FROM background_report_exports WHERE org_id=\$1 AND actor_user_id=\$2 AND id=\$3 AND record #>> '\{job,status\}'='succeeded' AND octet_length\(contents\)=\$6$/, '[actor.orgId,actor.userId,id,range.start+1,range.end-range.start+1,range.sizeBytes]'],
     ['actor.orgId', /^SELECT contents FROM background_report_exports WHERE org_id=\$1 AND actor_user_id=\$2 AND id=\$3 AND record #>> '\{job,status\}'='succeeded'$/, '[actor.orgId,actor.userId,id]'],
   ],
   insert: [

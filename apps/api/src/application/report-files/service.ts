@@ -6,7 +6,7 @@ import { ReportFileJob, ReportFileRequest, REPORT_FILE_FORMATS, type ReportFileE
 import type { z } from 'zod';
 import { ReportFileSourceError, type ReportFileActor, type ReportFileSourceResolver, type ReportFileSourceSnapshot } from './ports';
 import type { FileJob, FileRequest, ReportFileJobStore, ReportFileChatRuntime, ReportFileValidator, StoredReportFileJob } from './job-ports';
-import type { BackgroundReportStore, BackgroundReportRecord } from './background-ports';
+import type { BackgroundReportStore, BackgroundReportRecord, ReportFileByteRange } from './background-ports';
 export const REPORT_FILE_SERVICE = Symbol('ReportFileService');
 export class ReportFileError extends Error {
   constructor(readonly code: z.infer<typeof ReportFileErrorCode>) { super(code); }
@@ -168,18 +168,26 @@ export class ReportFileService {
     }
     return ReportFileJob.parse((await this.readCurrent(actor, id)).job);
   }
-  async download(actor: ReportFileActor, id: string) {
+  async download(actor: ReportFileActor, id: string, selectRange?: (sizeBytes: number, sha256: string) => ReportFileByteRange | undefined) {
     const background = await this.backgroundRecord(actor, id);
     if (background) {
       if (background.job.status !== 'succeeded') throw new ReportFileError('REPORT_UNAVAILABLE');
       const file = background.job.file;
-      const bytes = await this.deps.background!.bytes(actor, id);
-      if (!bytes || bytes.byteLength !== file.sizeBytes || sha(bytes) !== file.sha256) throw new ReportFileError('STORAGE_UNAVAILABLE');
-      if (!await this.backgroundRecord(actor, id)) throw new ReportFileError('REPORT_NOT_FOUND');
-      return { bytes, file };
+      const range = selectRange?.(file.sizeBytes, file.sha256);
+      const bytes = await this.deps.background!.bytes(actor, id, range && { ...range, sizeBytes: file.sizeBytes });
+      const expectedLength = range ? range.end - range.start + 1 : file.sizeBytes;
+      if (!bytes || bytes.byteLength !== expectedLength || (expectedLength === file.sizeBytes && sha(bytes) !== file.sha256)) {
+        throw new ReportFileError('STORAGE_UNAVAILABLE');
+      }
+      const current = await this.backgroundRecord(actor, id);
+      if (!current) throw new ReportFileError('REPORT_NOT_FOUND');
+      if (current.job.status !== 'succeeded' || current.job.file.sha256 !== file.sha256) throw new ReportFileError('REPORT_CHANGED');
+      return { bytes, file, range };
     }
     const record = await this.readCurrent(actor, id);
     if (record.job.status !== 'succeeded' || !record.attachmentId) throw new ReportFileError('REPORT_UNAVAILABLE');
+    const file = record.job.file;
+    const range = selectRange?.(file.sizeBytes, file.sha256);
     let content;
     try { content = await this.deps.runtime.download(record); }
     catch(error) {
@@ -189,13 +197,12 @@ export class ReportFileService {
       }
       throw error;
     }
-    const file = record.job.file;
     if (content.filename !== file.filename || content.mime !== file.mediaType || content.bytes.byteLength !== file.sizeBytes || sha(content.bytes) !== file.sha256) {
       await this.readCurrent(actor,id); await this.deps.store.invalidateFile(record);
       throw new ReportFileError('STORAGE_UNAVAILABLE');
     }
     await this.readCurrent(actor, id);
-    return { bytes: content.bytes, file };
+    return { bytes: range ? content.bytes.subarray(range.start, range.end + 1) : content.bytes, file, range };
   }
   private async readCurrent(actor: ReportFileActor, id: string) {
     const record = await this.deps.store.get(actor, id);

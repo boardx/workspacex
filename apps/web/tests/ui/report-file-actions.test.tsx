@@ -271,3 +271,80 @@ it('observes a restored Word export until it is ready without submitting again',
     expect(downloadReportFile).not.toHaveBeenCalled();
   } finally { view.unmount(); vi.useRealTimers(); }
 });
+
+it.each([false, true])('reconciles a lost Word POST with the original request ID (remount=%s)', async remount => {
+  const word = { ...success, format: 'docx' as const };
+  vi.mocked(generateReportFile).mockRejectedValueOnce(new TypeError('connection reset after commit')).mockResolvedValueOnce(word);
+  const view = render(<ReportFileActions source={source} />);
+  fireEvent.click(screen.getByRole('button', { name: '生成 Word' }));
+  await screen.findByRole('button', { name: '确认 Word 任务' });
+  if (remount) { view.unmount(); render(<ReportFileActions source={source} />); }
+  expect(screen.getByRole('status')).toHaveTextContent('暂未收到服务器确认');
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(generateReportFile).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole('button', { name: '确认 Word 任务' }));
+  await screen.findByRole('button', { name: '下载 Word' });
+  const calls = vi.mocked(generateReportFile).mock.calls;
+  expect(calls).toHaveLength(2);
+  expect(calls[1]![2]).toBe(calls[0]![2]);
+  expect(downloadReportFile).toHaveBeenCalledTimes(1);
+});
+
+it('can start a fresh Word request after reconciliation confirms a terminal failure', async () => {
+  vi.mocked(generateReportFile).mockRejectedValueOnce(new TypeError('network'))
+    .mockResolvedValueOnce({ id: success.id, source, format: 'docx', createdAt: success.createdAt, status: 'failed', errorCode: 'GENERATION_FAILED' })
+    .mockResolvedValueOnce({ ...success, format: 'docx' });
+  render(<ReportFileActions source={source} />);
+  fireEvent.click(screen.getByRole('button', { name: '生成 Word' }));
+  fireEvent.click(await screen.findByRole('button', { name: '确认 Word 任务' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('文件生成失败');
+  fireEvent.click(screen.getByRole('button', { name: '重新生成 Word' }));
+  await screen.findByRole('button', { name: '下载 Word' });
+  const ids = vi.mocked(generateReportFile).mock.calls.map(call => call[2]);
+  expect(ids[0]).toBe(ids[1]);
+  expect(ids[2]).not.toBe(ids[0]);
+});
+
+it('preserves the Word request ID when the page closes before the POST returns', async () => {
+  let acknowledge!: () => void;
+  const word = { ...success, format: 'docx' as const };
+  vi.mocked(generateReportFile).mockImplementationOnce(() => new Promise(resolve => { acknowledge = () => resolve(word); }))
+    .mockResolvedValueOnce(word);
+  const view = render(<ReportFileActions source={source} />);
+  fireEvent.click(screen.getByRole('button', { name: '生成 Word' }));
+  view.unmount();
+  render(<ReportFileActions source={source} />);
+  await act(async () => acknowledge());
+  expect(downloadReportFile).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: '确认 Word 任务' }));
+  await screen.findByRole('button', { name: '下载 Word' });
+  const [first, replay] = vi.mocked(generateReportFile).mock.calls;
+  expect(replay![2]).toBe(first![2]);
+});
+
+it('stops a hanging Word submission after 25s and recovers using its original request ID', async () => {
+  vi.useFakeTimers();
+  const view = render(<ReportFileActions source={source} />);
+  try {
+    vi.mocked(generateReportFile)
+      .mockImplementationOnce((_source, _format, _id, signal) => new Promise((_resolve, reject) => {
+        signal!.addEventListener('abort', () => reject(signal!.reason), { once: true });
+      }))
+      .mockResolvedValueOnce({ ...success, format: 'docx' });
+    fireEvent.click(screen.getByRole('button', { name: '生成 Word' }));
+    const [initial] = vi.mocked(generateReportFile).mock.calls;
+    await act(async () => { await vi.advanceTimersByTimeAsync(24_999); });
+    expect(initial![3]!.aborted).toBe(false);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(initial![3]!.aborted).toBe(true);
+    expect(screen.getByRole('status')).toHaveTextContent('暂未收到服务器确认');
+    expect(generateReportFile).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: '确认 Word 任务' }));
+    await act(async () => {});
+    expect(screen.getByRole('button', { name: '下载 Word' })).toBeEnabled();
+    expect(vi.mocked(generateReportFile).mock.calls[1]![2]).toBe(initial![2]);
+  } finally {
+    view.unmount();
+    vi.useRealTimers();
+  }
+});

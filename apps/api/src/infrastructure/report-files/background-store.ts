@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { DatabasePort } from '../../application/ports/database.port';
 import type { ReportFileActor } from '../../application/report-files/ports';
 import type { FileJob, ReportFileReuseKey } from '../../application/report-files/job-ports';
-import type { BackgroundReportRecord, BackgroundReportStore } from '../../application/report-files/background-ports';
+import type { BackgroundReportRecord, BackgroundReportStore, ReportFileByteRange } from '../../application/report-files/background-ports';
 import type { OrgId } from '../../domain/org-id';
 
 function reuseDigest(key: ReportFileReuseKey): string {
@@ -58,8 +58,16 @@ export class PgBackgroundReportStore implements BackgroundReportStore {
     return inserted;
   }
 
-  async bytes(actor: ReportFileActor, id: string): Promise<Uint8Array | null> {
+  async bytes(actor: ReportFileActor, id: string, range?: ReportFileByteRange & { sizeBytes: number }): Promise<Uint8Array | null> {
     return this.db.withTenant(actor.orgId, async session => {
+      if (range) {
+        const slice = await session.query<{contents: Buffer}>(
+          `SELECT substring(contents FROM $4::int FOR $5::int) AS contents FROM background_report_exports
+           WHERE org_id=$1 AND actor_user_id=$2 AND id=$3 AND record #>> '{job,status}'='succeeded'
+             AND octet_length(contents)=$6`,
+          [actor.orgId, actor.userId, id, range.start + 1, range.end - range.start + 1, range.sizeBytes]);
+        return slice.rows[0]?.contents ?? null;
+      }
       const result = await session.query<{contents: Buffer}>(
         "SELECT contents FROM background_report_exports WHERE org_id=$1 AND actor_user_id=$2 AND id=$3 AND record #>> '{job,status}'='succeeded'",
         [actor.orgId, actor.userId, id]);
