@@ -290,6 +290,7 @@ ExecutionHandoff = {                                       // 仅 mode=handoff
 **类型化错误**（`S012Error`，按 ADR-119 G2/G3 分别测试）：
 | code | 触发 | 调用方应做什么 |
 |---|---|---|
+| `S012_INPUT_INVALID` | 重复方案或准则 ID、多个基线或法规约束缺来源 | 修正声明后重试 |
 | `S012_NOT_A_DECISION` | 步骤 1 无法改写成选择 | 改用 S063/S020 |
 | `S012_OPTIONS_NOT_EXCLUSIVE` | 步骤 2 互斥检查失败 | 人合并或拆分方案 |
 | `S012_TOO_MANY_OPTIONS` | 筛选后仍多于 3 个 | 人从 `candidates` 中挑 |

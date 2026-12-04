@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "stableId": "S012",
+  "entityKind": "skill",
+  "targetVersionRange": ">=1.0.0 <2.0.0",
+  "toolsUnderTest": ["wx_knowledge_read", "sandbox.inspect"],
+  "baseline": { "kind": "generic-agent-same-tools", "tools": ["wx_knowledge_read", "sandbox.inspect"] },
+  "mustPassCaseIds": ["E3", "E5", "E6", "E9", "E9B", "E16", "E17", "E17B", "E18", "E19", "E19B", "P1"],
+  "caseTimeoutMs": 60000,
+  "llmJudge": null,
+  "graderVersion": "s012-rules-1.0.0"
+}

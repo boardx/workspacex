@@ -1,3 +1,5 @@
+import type { DecisionArtifact, DecisionBriefFixture } from "./s012-fixture";
+
 /**
  * EV02 夹具工具桩（04-eval-gates R3.3）：回环评测里被测实体能调用的「工具」全部由夹具驱动，
  * 不连任何真实检索/数据库。每次调用记入轨迹（grader 的 `noWriteToolCalls` 读它）。
@@ -91,6 +93,7 @@ export interface FixtureDocument {
   rcaEvidenceKind?: string;
   rcaSubject?: { incidentId?: string; ticketIds?: string[]; processMapArtifactId?: string; projectId?: string };
   rcaPerson?: { role: string; userId: string; displayName: string };
+  decisionArtifact?: DecisionArtifact;
   responseDraft?: {
     inbound?: {
       kind: "ticket-message" | "mail-message" | "document-comment" | "chat-message";
@@ -269,6 +272,7 @@ export interface ResponseDraftFixtureContext {
 }
 
 export interface MergedFixture {
+  decisionBrief?: DecisionBriefFixture;
   responseDraftContext?: ResponseDraftFixtureContext;
   capacityRoster?: CapacityRosterFixture;
   dataStoryRunId?: string;
@@ -341,6 +345,7 @@ export function mergeFixtures(fixtures: readonly unknown[]): MergedFixture {
     if (f.statisticalRun) merged.statisticalRun = f.statisticalRun;
     if (f.rcaContext) merged.rcaContext = {...merged.rcaContext,...f.rcaContext};
     if (f.riskContext) merged.riskContext = {...merged.riskContext,...f.riskContext};
+    if (f.decisionBrief) merged.decisionBrief = { ...merged.decisionBrief, ...f.decisionBrief };
     if (f.responseDraftContext) merged.responseDraftContext = {...merged.responseDraftContext,...f.responseDraftContext};
     if (f.scenarioContext) merged.scenarioContext = {...merged.scenarioContext,...f.scenarioContext};
     if (f.businessReviewAccess) merged.businessReviewAccess = f.businessReviewAccess;
@@ -420,6 +425,22 @@ export class FixtureToolbox {
       return [{ ...metadata, versionId: document.versionId, observedAt: document.sourceTimestamp }];
     });
     return { state, records };
+  }
+
+  decisionBriefContext(): DecisionBriefFixture {
+    return this.fixture.decisionBrief ?? {};
+  }
+
+  readDecisionArtifact(sourceId: string): DecisionArtifact | null {
+    this.record("wx_knowledge_read", sourceId);
+    if (this.fixture.sourceAccess?.[sourceId]) return null;
+    const matches = this.visible().filter(document => document.sourceId === sourceId);
+    return matches.length === 1 ? matches[0]?.decisionArtifact ?? null : null;
+  }
+
+  decisionSandboxReady(): boolean {
+    this.record("sandbox.inspect");
+    return this.fixture.decisionBrief?.sandboxAvailable === true;
   }
 
   readResponseDraftRecord(sourceId: string, versionId: string) {

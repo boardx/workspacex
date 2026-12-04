@@ -1,0 +1,21 @@
+{
+  "decisionBrief": {
+    "assumptions": [
+      {
+        "assumptionId": "pilot",
+        "text": "试点转化率至少 3%。",
+        "loadBearing": true,
+        "optionId": "A",
+        "ifFalse": "base",
+        "howToTest": "运行七天的试点",
+        "testDays": 7,
+        "testCost": 20000
+      }
+    ],
+    "costOfDelay": {
+      "detail": "延迟十天无显著损失",
+      "maxWaitDays": 10,
+      "maxTestCost": 20000
+    }
+  }
+}
