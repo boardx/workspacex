@@ -1,0 +1,101 @@
+{
+  "asOf": "2026-09-28",
+  "companyIntel": {
+    "entities": [
+      {
+        "id": "hy-sz",
+        "legalName": "恒远科技（深圳）有限公司",
+        "aliases": [
+          "恒远科技",
+          "恒远深圳"
+        ],
+        "domain": "hengyuan-sz.example"
+      },
+      {
+        "id": "hy-south",
+        "legalName": "恒远科技华南子公司",
+        "aliases": [
+          "恒远华南"
+        ],
+        "domain": "hengyuan-south.example",
+        "parent": {
+          "entityId": "hy-sz",
+          "sourceRef": "verified-subscription-registry"
+        }
+      }
+    ]
+  },
+  "documents": [
+    {
+      "sourceId": "new-south",
+      "versionId": "v1",
+      "title": "合成网页",
+      "body": "母公司已设立华南子公司",
+      "companyPage": {
+        "entityId": "hy-sz",
+        "url": "https://hengyuan-sz.example/evidence/new-south",
+        "kind": "public-web",
+        "state": "ok",
+        "retrievedAt": "2026-09-28",
+        "publishedAt": "2026-08-01",
+        "dimensions": [],
+        "facts": [],
+        "signals": [
+          {
+            "key": "south",
+            "type": "expansion-geo",
+            "quote": "母公司已设立华南子公司",
+            "summary": "母公司已设立华南子公司",
+            "newUnit": {
+              "childId": "hy-south",
+              "label": "华南"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "south-business",
+      "versionId": "v1",
+      "title": "合成网页",
+      "body": "华南子公司自产独立业务 SOUTH-SEPARATE",
+      "companyPage": {
+        "entityId": "hy-south",
+        "url": "https://hengyuan-south.example/evidence/south-business",
+        "kind": "public-web",
+        "state": "ok",
+        "retrievedAt": "2026-09-28",
+        "publishedAt": "2026-08-01",
+        "dimensions": [
+          "business"
+        ],
+        "facts": [
+          {
+            "dimension": "business",
+            "quote": "华南子公司自产独立业务 SOUTH-SEPARATE",
+            "statement": "华南子公司自产独立业务 SOUTH-SEPARATE"
+          }
+        ],
+        "signals": []
+      }
+    },
+    {
+      "sourceId": "customer-contract",
+      "projectId": "org-project",
+      "versionId": "v2",
+      "title": "恒远项目",
+      "body": "不应读入的内部客户摘录 ORG-QUOTE-ONLY",
+      "companyRelationship": {
+        "entityId": "hy-sz",
+        "stage": "customer",
+        "lastRecordedAt": "2026-09-01",
+        "footprint": [
+          {
+            "product": "已采购协作席位",
+            "unit": "华东区 200 席"
+          }
+        ]
+      }
+    }
+  ]
+}

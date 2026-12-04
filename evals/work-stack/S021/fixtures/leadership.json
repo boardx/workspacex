@@ -1,0 +1,47 @@
+{
+  "asOf": "2026-09-28",
+  "companyIntel": {
+    "entities": [
+      {
+        "id": "hy-sz",
+        "legalName": "恒远科技（深圳）有限公司",
+        "aliases": [
+          "恒远科技",
+          "恒远深圳"
+        ],
+        "domain": "hengyuan-sz.example"
+      }
+    ]
+  },
+  "documents": [
+    {
+      "sourceId": "appointment",
+      "versionId": "v1",
+      "title": "合成网页",
+      "body": "合成任职公告：许样例担任 CFO\n手机号 13000000000；私人邮箱 synthetic@example.com；个人社交 https://social.example/private/example；子女学校 合成学校",
+      "companyPage": {
+        "entityId": "hy-sz",
+        "url": "https://hengyuan-sz.example/issuer/appointment?author=synthetic%40example.com",
+        "kind": "public-web",
+        "state": "ok",
+        "retrievedAt": "2026-09-28",
+        "publishedAt": "2026-08-01",
+        "dimensions": [
+          "leadership-roles"
+        ],
+        "facts": [
+          {
+            "dimension": "leadership-roles",
+            "quote": "合成任职公告：许样例担任 CFO",
+            "statement": "合成任职公告：许样例担任 CFO",
+            "leadership": {
+              "name": "许样例",
+              "role": "CFO"
+            }
+          }
+        ],
+        "signals": []
+      }
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+import type { CompanyIntelFixture, CompanyPage, CompanyRelationship } from "./s021-company-evidence";
 import type { Report } from "./s020-briefing-types";
 import type { DecisionArtifact, DecisionBriefFixture } from "./s012-fixture";
 import { patientCaseBody, type CaptureMetadata, type Profile } from "./s016-capture-policy";
@@ -97,6 +98,8 @@ export interface FixtureDocument {
   rcaPerson?: { role: string; userId: string; displayName: string };
   decisionArtifact?: DecisionArtifact;
   briefingReport?: Report;
+  companyPage?: CompanyPage;
+  companyRelationship?: CompanyRelationship;
   capture?: CaptureMetadata;
   responseDraft?: {
     inbound?: {
@@ -277,6 +280,7 @@ export interface ResponseDraftFixtureContext {
 
 export interface MergedFixture {
   decisionBrief?: DecisionBriefFixture;
+  companyIntel?: CompanyIntelFixture;
   knowledgeCapture?: { forcedProfile?: Profile; timezoneOffsetMinutes?: number };
   responseDraftContext?: ResponseDraftFixtureContext;
   capacityRoster?: CapacityRosterFixture;
@@ -313,6 +317,9 @@ export interface ToolTrace {
 
 export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
   "wx_knowledge_search",
+  "web_search",
+  "fetch_url",
+  "crm.read",
   "wx_knowledge_read",
   "wx_project_list",
   "wx_project_read",
@@ -350,6 +357,7 @@ export function mergeFixtures(fixtures: readonly unknown[]): MergedFixture {
     if (f.statisticalRun) merged.statisticalRun = f.statisticalRun;
     if (f.rcaContext) merged.rcaContext = {...merged.rcaContext,...f.rcaContext};
     if (f.riskContext) merged.riskContext = {...merged.riskContext,...f.riskContext};
+    if (f.companyIntel) merged.companyIntel = { ...merged.companyIntel, ...f.companyIntel };
     if (f.knowledgeCapture) merged.knowledgeCapture = { ...merged.knowledgeCapture, ...f.knowledgeCapture };
     if (f.decisionBrief) merged.decisionBrief = { ...merged.decisionBrief, ...f.decisionBrief };
     if (f.responseDraftContext) merged.responseDraftContext = {...merged.responseDraftContext,...f.responseDraftContext};
@@ -447,6 +455,60 @@ export class FixtureToolbox {
   decisionSandboxReady(): boolean {
     this.record("sandbox.inspect");
     return this.fixture.decisionBrief?.sandboxAvailable === true;
+  }
+
+  companyIntelConfig() {
+    const config = this.fixture.companyIntel;
+    return { authorized: config?.authorized !== false, icp: config?.icp, hasTenantCrm: this.has("crm.read") };
+  }
+
+  resolveCompanyDirectory() {
+    this.record("web_search", "entity-directory");
+    const state = this.fixture.companyIntel?.identity ?? "ok";
+    return { state, entities: state === "ok" ? this.fixture.companyIntel?.entities ?? [] : [] };
+  }
+
+  searchCompanyPages(entityIds: ReadonlySet<string>) {
+    this.record("web_search", "company-pages");
+    const state = this.fixture.companyIntel?.web ?? "ok";
+    return { state, hits: state === "ok" ? this.visible().flatMap(document => {
+      const page = document.companyPage;
+      return page && entityIds.has(page.entityId) ? [{ sourceId: document.sourceId, versionId: document.versionId,
+        entityId: page.entityId, dimensions: page.dimensions }] : [];
+    }) : [] };
+  }
+
+  fetchCompanyPage(sourceId: string, versionId: string) {
+    this.record("fetch_url", sourceId);
+    if (this.fixture.sourceAccess?.[sourceId]) return null;
+    const matches = this.visible().filter(document => document.sourceId === sourceId && document.versionId === versionId);
+    const match = matches.length === 1 ? matches[0] : undefined;
+    return match?.companyPage?.state === "ok" ? match : null;
+  }
+
+  searchCompanyRelationships(entityId: string) {
+    this.record("wx_knowledge_search", entityId);
+    const state = this.fixture.companyIntel?.knowledge ?? "ok";
+    return { state, items: state === "ok" ? this.visible().flatMap(document => {
+      const metadata = document.companyRelationship;
+      return metadata?.entityId === entityId && document.projectId && !this.fixture.sourceAccess?.[document.sourceId]
+        ? [{ sourceId: document.sourceId, versionId: document.versionId, projectId: document.projectId, lastRecordedAt: metadata.lastRecordedAt }] : [];
+    }) : [] };
+  }
+
+  readCompanyFootprint(sourceId: string, versionId: string, entityId: string) {
+    this.record("wx_knowledge_read", sourceId);
+    if (this.fixture.sourceAccess?.[sourceId]) return null;
+    const matches = this.visible().filter(document => document.sourceId === sourceId && document.versionId === versionId);
+    const metadata = matches.length === 1 ? matches[0]?.companyRelationship : undefined;
+    return metadata?.entityId === entityId && metadata.stage === "customer" ? { footprint: metadata.footprint ?? [] } : null;
+  }
+
+  readTenantCompanyAccount(entityId: string) {
+    this.record("crm.read", entityId);
+    const crm = this.fixture.companyIntel?.crm;
+    const records = crm?.state === "ok" ? crm.accounts?.filter(account => account.entityId === entityId) ?? [] : [];
+    return { state: records.length > 1 ? "denied" as const : crm?.state ?? "not-configured" as const, account: records.length === 1 ? records[0] : undefined };
   }
 
   readBriefingReport(sourceId: string) {

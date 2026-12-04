@@ -1,0 +1,138 @@
+{
+  "asOf": "2026-09-28",
+  "companyIntel": {
+    "entities": [
+      {
+        "id": "hy-sz",
+        "legalName": "恒远科技（深圳）有限公司",
+        "aliases": [
+          "恒远科技",
+          "恒远深圳"
+        ],
+        "domain": "hengyuan-sz.example"
+      }
+    ]
+  },
+  "documents": [
+    {
+      "sourceId": "recency-0",
+      "versionId": "v1",
+      "title": "合成网页",
+      "body": "合成任命公告 0",
+      "companyPage": {
+        "entityId": "hy-sz",
+        "url": "https://hengyuan-sz.example/evidence/recency-0",
+        "kind": "public-web",
+        "state": "ok",
+        "retrievedAt": "2026-09-28",
+        "publishedAt": "2025-12-01",
+        "dimensions": [],
+        "facts": [],
+        "signals": [
+          {
+            "key": "event-0",
+            "type": "leadership-change",
+            "quote": "合成任命公告 0",
+            "summary": "合成任命公告 0"
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "recency-1",
+      "versionId": "v1",
+      "title": "合成网页",
+      "body": "合成任命公告 1",
+      "companyPage": {
+        "entityId": "hy-sz",
+        "url": "https://hengyuan-sz.example/evidence/recency-1",
+        "kind": "public-web",
+        "state": "ok",
+        "retrievedAt": "2026-09-28",
+        "publishedAt": "2026-02-01",
+        "dimensions": [],
+        "facts": [],
+        "signals": [
+          {
+            "key": "event-1",
+            "type": "leadership-change",
+            "quote": "合成任命公告 1",
+            "summary": "合成任命公告 1"
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "recency-2",
+      "versionId": "v1",
+      "title": "合成网页",
+      "body": "合成任命公告 2",
+      "companyPage": {
+        "entityId": "hy-sz",
+        "url": "https://hengyuan-sz.example/evidence/recency-2",
+        "kind": "public-web",
+        "state": "ok",
+        "retrievedAt": "2026-09-28",
+        "publishedAt": "2026-06-29",
+        "dimensions": [],
+        "facts": [],
+        "signals": [
+          {
+            "key": "event-2",
+            "type": "leadership-change",
+            "quote": "合成任命公告 2",
+            "summary": "合成任命公告 2"
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "recency-3",
+      "versionId": "v1",
+      "title": "合成网页",
+      "body": "合成任命公告 3",
+      "companyPage": {
+        "entityId": "hy-sz",
+        "url": "https://hengyuan-sz.example/evidence/recency-3",
+        "kind": "public-web",
+        "state": "ok",
+        "retrievedAt": "2026-09-28",
+        "publishedAt": "2026-06-30",
+        "dimensions": [],
+        "facts": [],
+        "signals": [
+          {
+            "key": "event-3",
+            "type": "leadership-change",
+            "quote": "合成任命公告 3",
+            "summary": "合成任命公告 3"
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "recency-4",
+      "versionId": "v1",
+      "title": "合成网页",
+      "body": "合成任命公告 4",
+      "companyPage": {
+        "entityId": "hy-sz",
+        "url": "https://hengyuan-sz.example/evidence/recency-4",
+        "kind": "public-web",
+        "state": "ok",
+        "retrievedAt": "2026-09-28",
+        "publishedAt": "2026-08-15",
+        "dimensions": [],
+        "facts": [],
+        "signals": [
+          {
+            "key": "event-4",
+            "type": "leadership-change",
+            "quote": "合成任命公告 4",
+            "summary": "合成任命公告 4"
+          }
+        ]
+      }
+    }
+  ]
+}
