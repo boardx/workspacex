@@ -19,10 +19,12 @@ export function useAidtWorkshopProgress(projectId: string, token: string | undef
   reportGuideWrite?: { before: number; after: number } | null) {
   const revisions = [1, 2, 3, 4, 5, 6].map(id => stages[id]?.revision ?? 0).join(",");
   const [read, setRead] = React.useState<ProgressRead | null>(null);
+  const routePrerequisites = React.useRef(prerequisiteCount);
+  routePrerequisites.current = prerequisiteCount;
   React.useEffect(() => {
     if (!ready || !token) return;
     const controller = new AbortController();
-    const snapshot = { scope, revisions, token, guideRefreshKey, prerequisiteCount };
+    const snapshot = { scope, revisions, token, guideRefreshKey, prerequisiteCount: routePrerequisites.current };
     async function load() {
       try {
         const { items, reportUnlocked, reportConfirmed } = await listAidtStages(projectId, token!, controller.signal);
@@ -49,7 +51,7 @@ export function useAidtWorkshopProgress(projectId: string, token: string | undef
     }
     void load();
     return () => controller.abort();
-  }, [scope, projectId, ready, revisions, token, guideRefreshKey, prerequisiteCount]);
+  }, [scope, projectId, ready, revisions, token, guideRefreshKey]);
 
   const scoped = read?.scope === scope && read.token === token ? read : null;
   const current = ready && scoped?.revisions === revisions && scoped.guideRefreshKey === guideRefreshKey ? scoped : null;

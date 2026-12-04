@@ -391,13 +391,15 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
   if (shared.available && prerequisiteCount > 0 && workflow.phase !== "legacy" && (interviewCard || search.get("history") !== "1") && !savedLegacyReport) {
     const allowed = workflow.route && (isWorkshopReport ? workflow.route.reportUnlocked : workflow.route.unlocked.has(step.id));
     const missing = workflow.route && AIDT_STEPS.find(({ id }) => id <= prerequisiteCount && !workflow.route?.completed.has(id));
-    if (!allowed) return <section className="mx-auto w-full max-w-4xl space-y-3 p-6" data-testid="aidt-stage-access">
-      <Link href={aidtHref(projectId)} className="text-13 underline">返回工作坊总览</Link>
-      <h1 className="text-20 font-semibold">{isWorkshopReport ? "生成项目报告" : step.title}</h1>
+    if (!allowed) return <section className="flex min-h-0 flex-1 flex-col overflow-auto bg-card" data-testid="aidt-stage-access">
+      <header className={workshopStyles["stage-header"]}><Link href={aidtHref(projectId)} className="inline-flex min-h-11 items-center gap-2 rounded-control px-2 text-13 transition-colors hover:bg-muted"><ArrowLeft aria-hidden size={16} />返回工作坊总览</Link>
+      <h1 className="border-l border-border pl-3 text-16 font-semibold">第 {String(isWorkshopReport ? 7 : step.id).padStart(2, "0")} 步 · {isWorkshopReport ? "生成项目报告" : step.title}</h1></header>
+      <div className={workshopStyles["stage-work"]}>
       {missing ? <><p>请先确认第 {missing.id} 步「{missing.title}」的成果。</p>
         <Button asChild><Link href={aidtHref(projectId, missing.id)}>前往第 {missing.id} 步</Link></Button></>
         : progressError ? <><p role="alert">{progressErrorText}</p><Button onClick={shared.reload}>重新读取成果</Button></>
-        : <p role="status">正在核对前序步骤的确认状态…</p>}
+        : <div role="status" className="space-y-4"><p>正在核对前序步骤的确认状态…</p><div aria-hidden="true" className="grid gap-3 sm:grid-cols-2">{[1, 2].map(id => <div key={id} className="h-28 rounded-xl border border-border bg-muted/50 motion-safe:animate-pulse" />)}</div></div>}
+      </div>
     </section>;
   }
   function resourceHref(kind: ProjectResourceKind, id: string) {
