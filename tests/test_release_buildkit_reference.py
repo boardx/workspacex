@@ -1,4 +1,5 @@
 """Execute the release shell's builder reference boundary without Docker/network."""
+import itertools
 import json
 import os
 from pathlib import Path
@@ -22,7 +23,7 @@ class ReleaseBuildkitReference(unittest.TestCase):
                  (expected.replace('@' + digest, ':latest'), 'skill-sandbox', False),
                  (expected, '../skill-sandbox', False),
                  (expected, '', False))
-        for image, repository, allowed in cases:
+        for service, (image, repository, allowed) in itertools.product(('sandbox', 'postgres'), cases):
             with self.subTest(image=image, repository=repository), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 producer = root / 'producer.py'
@@ -33,7 +34,7 @@ class ReleaseBuildkitReference(unittest.TestCase):
                 docker.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$TRACE_DOCKER"\n')
                 docker.chmod(0o700)
                 env = {'PATH': str(root) + os.pathsep + os.environ.get('PATH', ''),
-                       'SERVICE': 'sandbox', 'WSX_CN_AGENT_CACHE_REPOSITORY': '',
+                       'SERVICE': service, 'WSX_CN_AGENT_CACHE_REPOSITORY': '',
                        'GITHUB_RUN_ID': '123', 'GITHUB_RUN_ATTEMPT': '1',
                        'RELEASE_SCRIPT': str(producer), 'SOURCE_REVISION': 'b' * 40,
                        'REGISTRY': 'test-registry.cn-shanghai.cr.aliyuncs.com',
@@ -44,10 +45,10 @@ class ReleaseBuildkitReference(unittest.TestCase):
                 result = subprocess.run(['bash', '-e', '-c', script], env=env, capture_output=True, text=True, timeout=10)
                 if allowed:
                     self.assertEqual(result.returncode, 0, result.stderr)
-                    self.assertEqual(json.loads((root / 'producer.json').read_text())['builder'], 'wsx-sandbox-123-1')
+                    self.assertEqual(json.loads((root / 'producer.json').read_text())['builder'], f'wsx-{service}-123-1')
                     self.assertEqual((root / 'docker.txt').read_text().splitlines(),
-                                     ['buildx create --name wsx-sandbox-123-1 --driver docker-container --driver-opt image=' + expected,
-                                      'buildx rm wsx-sandbox-123-1'])
+                                     [f'buildx create --name wsx-{service}-123-1 --driver docker-container --driver-opt image=' + expected,
+                                      f'buildx rm wsx-{service}-123-1'])
                 else:
                     self.assertNotEqual(result.returncode, 0)
                     self.assertFalse((root / 'producer.json').exists())
