@@ -3,22 +3,23 @@ import { canonicalJson } from "../../domain/context-pack/pack-hash";
 import { LoopbackRefusal } from "./eval-runner";
 import type { LoopbackAgent } from "./loopback-agents";
 import { z } from "zod";
+import { validateFigures, validateReconciliations, type DerivedFigure, type MetricReference, type ReconciliationPair } from "./s158-calculations";
 
 type Row = Record<string, unknown>;
 type Severity = "blocker" | "major" | "minor";
 type Column = { name: string; type: string; required?: boolean; enum?: string[]; min?: number; max?: number; pattern?: string };
 type DatasetInput = { datasetId: string; inlineRows?: Row[]; fileRef?: { fileId: string; versionId?: string; sheet?: string; jsonPath?: string };
-  primaryKey?: string[]; columns?: Column[] };
+  primaryKey?: string[]; columns?: Column[]; grain?: string; timeColumn?: string; timezone?: string };
 type Dataset = DatasetInput & { rows: Row[] };
-type Rule = { ruleId: string; layer: "schema" | "relational" | "profile"; severity: Severity; severitySource: "default" | "override";
-  status: "pass" | "fail" | "unverifiable"; unverifiableReason?: "missing-primary-key" | "missing-contract";
-  family?: "join-explosion"; failureCount: number; failures: { datasetId: string; rowKey: string; column?: string; observed: string; expected: string }[];
-  suggestedRemediation?: { action: "ask-owner" | "dedupe-by-key" | "re-query-at-grain"; target: string; rationale: string } };
+type Rule = { ruleId: string; layer: "schema" | "relational" | "profile" | "derivation" | "reconciliation"; severity: Severity; severitySource: "default" | "override";
+  status: "pass" | "fail" | "unverifiable"; unverifiableReason?: "missing-primary-key" | "missing-contract" | "capability-denied";
+  family?: "join-explosion" | "denominator-shift" | "average-of-averages" | "partial-period" | "timezone"; failureCount: number; failures: { datasetId: string; rowKey: string; column?: string; observed: string; expected: string }[];
+  suggestedRemediation?: { action: "ask-owner" | "dedupe-by-key" | "re-query-at-grain" | "remap-account"; target: string; rationale: string } };
 type Join = { left: string; right: string; on: string[]; declaredCardinality: "1:1" | "N:1" };
 type ForeignKey = { from: { datasetId: string; columns: string[] }; to: { datasetId: string; columns: string[] }; minHitRate?: number };
 
-const refusalCodes = new Set(["AccessDenied", "InvalidInput"]);
-const policyVersion = "s158-schema-relational-lb-1";
+const refusalCodes = new Set(["AccessDenied", "InvalidInput", "OutputInvariantViolation"]);
+const policyVersion = "s158-validated-calculations-lb-2";
 const sha = (value: unknown) => createHash("sha256").update(canonicalJson(value)).digest("hex");
 const nullish = (value: unknown) => value === undefined || value === null || value === "";
 const key = (row: Row, columns: string[]) => JSON.stringify(columns.map(column => row[column]));
@@ -54,21 +55,39 @@ function snapshot(dataset: Dataset) {
   };
 }
 
+export function assertS158Gate(report:{gate:string;blockingRuleIds:string[]}, rules:Pick<Rule,"ruleId"|"severity"|"status">[]) {
+  const blockingIds = rules.filter(rule => rule.severity === "blocker" && rule.status !== "pass").map(rule => rule.ruleId);
+  if ((report.gate === "block") !== (blockingIds.length > 0) ||
+    new Set(blockingIds).size !== blockingIds.length ||
+    JSON.stringify([...report.blockingRuleIds].sort()) !== JSON.stringify(blockingIds.sort())) {
+    throw new LoopbackRefusal("OutputInvariantViolation");
+  }
+}
+
 export const s158DataValidationLoopback: LoopbackAgent = {
   policyVersion,
   refusalCodes,
   async run(input, tools) {
     const profile = (input.profile as string | undefined) ?? "analytical";
-    const unsupportedOperations = [input.derivedFigures, input.reconciliationPairs, input.metricContracts]
-      .some(operation => Array.isArray(operation) && operation.length > 0);
-    if (!["analytical", "web-analytics", "metric-monitoring"].includes(profile) || unsupportedOperations) {
-      throw new Error("S158 row-validation loopback has no adapter for this profile, derivation or reconciliation");
+    if (!["analytical", "web-analytics", "metric-monitoring", "finance-ledger"].includes(profile)) {
+      throw new Error("S158 loopback has no adapter for this validation profile");
     }
+    const figures = (input.derivedFigures as DerivedFigure[] | undefined) ?? [];
+    const metricRefs = (input.metricContracts as MetricReference[] | undefined) ?? [];
+    const pairs = (input.reconciliationPairs as ReconciliationPair[] | undefined) ?? [];
+    const tolerance = (input.tolerance as {absolute?:number;relative?:number} | undefined) ?? {};
+    if (Object.values(tolerance).some(value => !Number.isFinite(value) || value < 0)) {
+      throw new LoopbackRefusal("InvalidInput");
+    }
+    const recomputeTolerance = profile === "finance-ledger"
+      ? {absolute:tolerance.absolute ?? .005,relative:0} : tolerance;
     const overrides = (input.severityOverrides as Record<string, Severity> | undefined) ?? {};
     const maxSamples = (input.maxFailureSamples as number | undefined) ?? 50;
     const datasets = new Map<string, Dataset>();
     for (const dataset of input.datasets as DatasetInput[]) {
-      if (datasets.has(dataset.datasetId)) throw new LoopbackRefusal("InvalidInput");
+      if (datasets.has(dataset.datasetId) || !!dataset.fileRef === Array.isArray(dataset.inlineRows)) {
+        throw new LoopbackRefusal("InvalidInput");
+      }
       let rows: unknown = dataset.inlineRows;
       if (dataset.fileRef) {
         const file = dataset.fileRef;
@@ -83,19 +102,22 @@ export const s158DataValidationLoopback: LoopbackAgent = {
       datasets.set(dataset.datasetId, { ...dataset, rows: rows as Row[] });
     }
     const rules: Rule[] = [];
-    function recordRule(id: string, layer: Rule["layer"], severity: Severity, dataset: Dataset, failures: number[],
+    function recordRule(id: string, layer: Rule["layer"], severity: Severity, dataset: Dataset | undefined, failures: number[],
       detail: { column?: string; expected: string; action: NonNullable<Rule["suggestedRemediation"]>["action"] },
       unverifiableReason?: Rule["unverifiableReason"], family?: Rule["family"]) {
-      const resolvedSeverity = overrides[id] ?? severity;
+      const hardBlocker = id.startsWith("bridge-unbalanced:");
+      const override = hardBlocker ? undefined : overrides[id];
+      const resolvedSeverity = override ?? severity;
+      if (failures.length && !dataset) throw new LoopbackRefusal("OutputInvariantViolation");
       rules.push({
-        ruleId: id, layer, severity: resolvedSeverity, severitySource: overrides[id] ? "override" : "default",
+        ruleId: id, layer, severity: resolvedSeverity, severitySource: override ? "override" : "default",
         status: unverifiableReason ? "unverifiable" : failures.length ? "fail" : "pass", failureCount: failures.length,
         failures: failures.slice(0, maxSamples).map(index => ({
-          datasetId: dataset.datasetId, rowKey: String(index + 1), ...(detail.column ? { column: detail.column } : {}),
+          datasetId: dataset!.datasetId, rowKey: String(index + 1), ...(detail.column ? { column: detail.column } : {}),
           observed: "value outside the declared contract", expected: detail.expected,
         })),
         ...(unverifiableReason ? { unverifiableReason } : {}), ...(family ? { family } : {}),
-        ...(failures.length || unverifiableReason ? { suggestedRemediation: { action: detail.action, target: dataset.datasetId, rationale: detail.expected } } : {}),
+        ...(failures.length || unverifiableReason ? { suggestedRemediation: { action: detail.action, target: dataset?.datasetId ?? id, rationale: detail.expected } } : {}),
       });
     }
     for (const dataset of datasets.values()) {
@@ -154,16 +176,36 @@ export const s158DataValidationLoopback: LoopbackAgent = {
       recordRule(`fk.hit-rate:${from.datasetId}*${to.datasetId}`, "relational", "major", from,
         rate < (fk.minHitRate ?? 1) ? orphanIndexes : [], { expected: "Foreign key hit rate meets the minimum.", action: "ask-owner" });
     }
+    const calculated = validateFigures(figures, metricRefs, datasets, tools, recomputeTolerance);
+    for (const {rule} of calculated.results) {
+      recordRule(rule.ruleId, "derivation", rule.unverifiableReason || rule.family === "average-of-averages" ? "blocker" : "major",
+        rule.datasetId ? datasets.get(rule.datasetId) : undefined, rule.indexes ?? [],
+        {expected:rule.expected,action:"re-query-at-grain"}, rule.unverifiableReason, rule.family);
+    }
+    const bridges = validateReconciliations(pairs, datasets);
+    for (const {checks} of bridges) for (const rule of checks) {
+      recordRule(rule.ruleId, "reconciliation", rule.ruleId.startsWith("bridge-unbalanced:") ? "blocker" : "major",
+        rule.datasetId ? datasets.get(rule.datasetId) : undefined, rule.indexes ?? [],
+        {expected:rule.expected,action:"remap-account"},rule.unverifiableReason);
+    }
+    if (profile === "finance-ledger" && !pairs.length && !figures.length) {
+      recordRule("finance.contract", "profile", "blocker", undefined, [],
+        {expected:"A reconciliation or independent finance metric contract is required for this profile.",action:"ask-owner"}, "missing-contract");
+    }
     const unresolved = rules.filter(rule => rule.status !== "pass");
     const blockingRuleIds = unresolved.filter(rule => rule.severity === "blocker").map(rule => rule.ruleId);
     const major = unresolved.filter(rule => rule.severity === "major");
     const gate = blockingRuleIds.length ? "block" : major.length ? "pass-with-caveats" : "pass";
+    assertS158Gate({ gate, blockingRuleIds }, rules);
     return {
       profile, profileSource: input.profile ? "input" : "fallback", snapshots: [...datasets.values()].map(snapshot), rules,
-      recomputations: [], reconciliations: [], gate, blockingRuleIds,
+      recomputations: calculated.results.map(entry => entry.recomputation),
+      reconciliations: bridges.flatMap(entry => entry.reconciliation ? [entry.reconciliation] : []), gate, blockingRuleIds,
       requiredCaveats: gate === "pass-with-caveats" ? major.map(rule => ({ ruleId: rule.ruleId, text: rule.suggestedRemediation!.rationale })) : [],
-      ruleSetDigest: sha([policyVersion, profile, [...datasets.values()].map(({ datasetId, primaryKey, columns }) => ({ datasetId, primaryKey, columns })),
-        input.joins ?? [], input.foreignKeys ?? [], Object.entries(overrides).sort()]),
+      ruleSetDigest: sha([policyVersion, profile, [...datasets.values()].map(({datasetId,primaryKey,columns,grain,timeColumn,timezone}) =>
+        ({datasetId,primaryKey,columns,grain,timeColumn,timezone})), input.joins ?? [], input.foreignKeys ?? [],
+        figures.map(({ figureId, unit, definition }) => ({figureId,unit,definition})), calculated.planDigests, pairs, recomputeTolerance,
+        Object.entries(overrides).sort()]),
     };
   },
 };
