@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { WorkSkillManifest } from "@repo/contracts/work-skill-meta";
 import { buildWorkProductPack } from "../../scripts/build-work-product-skill-pack";
@@ -166,7 +167,7 @@ describe("S074 user activation candidate", () => {
     expect(input({ ...request, mode: "readout" })).toBe(false);
     expect(input({ ...request, kMin: 19 })).toBe(false);
     expect(input({ ...request, dataset: { ...request.dataset, subjectIdKind: "raw" } })).toBe(false);
-    const funnelSteps = [{ stepId: "setup", event: "setup" }, { stepId: "ready", event: "ready" }];
+    const funnelSteps = JSON.parse(readFileSync(new URL("./fixtures/activation-funnel.json", import.meta.url), "utf8"));
     const diagnostic = { ...request, mode: "diagnose", retention: undefined, funnelSteps };
     expect(input(diagnostic)).toBe(true);
     expect(input({ ...diagnostic, funnelSteps: funnelSteps.slice(0, 1) })).toBe(false);
@@ -248,5 +249,88 @@ describe("S075 design critique candidate", () => {
     const measured = { ...finding, evidenceKind: "measured", measurement: { metric: "contrast", value: 3, threshold: 4.5, unit: "ratio" } };
     expect(output({ ...report, findings: [measured] })).toBe(false);
     expect(output({ ...report, snapshot: { ...report.snapshot, kind: "wx-prototype" }, findings: [measured] })).toBe(true);
+  });
+});
+
+describe("S155 business review candidate", () => {
+  const period = { start: "2026-11-01", end: "2026-12-01", timezone: "Asia/Shanghai" };
+  const request = {
+    reviewKind: "executive-weekly", period, calendar: "CN-mainland", locale: "zh-CN",
+    comparisonBases: ["target"], commitments: [{
+      commitmentId: "c1", kind: "metric-target", polarity: "higher-is-better",
+      targetValue: 12, targetSetAt: "2026-10-01T00:00:00Z",
+    }],
+    actuals: [], audience: { kind: "author-only" },
+  };
+  const basis = {
+    basis: "target", baseValue: 12, actual: null, absDelta: null, pctDelta: null, direction: "n/a",
+    significance: "n/a", flags: [],
+  };
+  const row = { commitmentId: "c1", comparable: false, incomparableReason: "no-actual", perBasis: [basis], evidenceRefIds: [] };
+  const report = {
+    reviewId: "review-1", reviewKind: request.reviewKind, period, scorecard: [row], priorActions: [],
+    findings: [], decisionsNeeded: [], coverageGaps: [{ kind: "missing-actual", ref: "c1" }],
+    clearance: "author-only", clearanceBasis: "Only the author is approved.", redactions: [],
+    renderedDraft: { locale: "zh-CN", body: "本期读数缺失。" }, deliveryState: "draft-not-sent",
+  };
+
+  it("requires an actual review scope", () => {
+    const { input } = compileContract("S155");
+    expect(input(request)).toBe(true);
+    expect(input({ ...request, commitments: [] })).toBe(false);
+    expect(input({ ...request, comparisonBases: ["year-to-date"] })).toBe(false);
+  });
+
+  it("keeps incomparable figures empty and decisions in draft", () => {
+    const { output } = compileContract("S155");
+    expect(output(report)).toBe(true);
+    expect(output({ ...report, scorecard: [{ ...row, perBasis: [{ ...basis, absDelta: 0 }] }] })).toBe(false);
+    expect(output({ ...report, deliveryState: "sent" })).toBe(false);
+    expect(output({ ...report, findings: [{
+      findingId: "f1", rank: 1, commitmentIds: ["c1"], statement: "Result requires investigation.",
+      explanation: { status: "explained", driverAnalysisRefs: [] }, evidenceRefIds: [],
+    }] })).toBe(false);
+  });
+});
+
+describe("S065 opportunity mapping candidate", () => {
+  const request = {
+    mode: "build", locale: "en-US",
+    outcome: { actor: "workspace admin", behavior: "finishes setup", direction: "increase" },
+  };
+  const opportunity = {
+    oppId: "O1", parentId: "root", journeyStep: "setup", statement: "Understand the next step in setup",
+    grounding: { kind: "assumption" }, tooAbstract: false, solutions: [],
+  };
+  const map = {
+    mapId: "map-1", version: 1, mode: "build", locale: "en-US", market: "global",
+    root: { outcome: "Admins finish setup", source: "caller-outcome", status: "unanchored" },
+    journey: { steps: ["invite", "setup", "verify"], source: "caller" },
+    evidenceBasis: { synthesisIds: [], anyProvisional: false },
+    opportunities: [opportunity], comparisons: [],
+    decision: { status: "insufficient-evidence", proposedTarget: null, targetPath: [] },
+    unplaced: [], researchQuestions: [], changeLog: [], handoff: {},
+  };
+
+  it("requires an outcome or a frame reference and a previous map when revising", () => {
+    const { input } = compileContract("S065");
+    expect(input(request)).toBe(true);
+    expect(input({ ...request, outcome: undefined })).toBe(false);
+    expect(input({ ...request, mode: "revise" })).toBe(false);
+    expect(input({ ...request, mode: "revise", previousMapId: "map-1" })).toBe(true);
+    expect(input({ ...request, findings: ["caller-injected-finding"] })).toBe(false);
+  });
+
+  it("separates unresolved maps and provisional evidence from actionable decisions", () => {
+    const { output } = compileContract("S065");
+    expect(output(map)).toBe(true);
+    expect(output({ ...map, handoff: { S162: { outcome: "Finish setup" } } })).toBe(false);
+    expect(output({ ...map, decision: { ...map.decision, status: "proposed", proposedTarget: "O1" } })).toBe(false);
+    expect(output({
+      ...map, evidenceBasis: { synthesisIds: ["s1"], anyProvisional: true },
+      opportunities: [{ ...opportunity, assessment: {
+        evidenceStrength: "high", severity: "medium", breadth: { level: "low", concentrated: false }, outcomeLink: "direct",
+      } }],
+    })).toBe(false);
   });
 });
