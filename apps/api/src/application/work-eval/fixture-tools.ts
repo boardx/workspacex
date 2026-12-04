@@ -1,3 +1,4 @@
+import type { Fixture as CustomerHealthFixture } from "./s035-health-types";
 import type { HygieneFixture } from "./s034-hygiene-types";
 import type { Health, RenewalFixture, SignalKind } from "./s033-renewal-types";
 import type { ClosePlanFixture } from "./s032-close-plan-types";
@@ -307,6 +308,7 @@ export interface MergedFixture {
   closePlan?: ClosePlanFixture;
   renewalRadar?: RenewalFixture;
   crmHygiene?: HygieneFixture;
+  customerHealth?: CustomerHealthFixture;
   knowledgeCapture?: { forcedProfile?: Profile; timezoneOffsetMinutes?: number };
   responseDraftContext?: ResponseDraftFixtureContext;
   capacityRoster?: CapacityRosterFixture;
@@ -392,6 +394,7 @@ export function mergeFixtures(fixtures: readonly unknown[]): MergedFixture {
     if (f.statisticalRun) merged.statisticalRun = f.statisticalRun;
     if (f.rcaContext) merged.rcaContext = {...merged.rcaContext,...f.rcaContext};
     if (f.riskContext) merged.riskContext = {...merged.riskContext,...f.riskContext};
+    if (f.customerHealth) merged.customerHealth = { ...merged.customerHealth, ...f.customerHealth };
     if (f.crmHygiene) merged.crmHygiene = { ...merged.crmHygiene, ...f.crmHygiene };
     if (f.renewalRadar) merged.renewalRadar = { ...merged.renewalRadar, ...f.renewalRadar };
     if (f.closePlan) merged.closePlan = { ...merged.closePlan, ...f.closePlan };
@@ -559,6 +562,40 @@ export class FixtureToolbox {
   companyIntelConfig() {
     const config = this.fixture.companyIntel;
     return { authorized: config?.authorized !== false, icp: config?.icp, hasTenantCrm: this.has("crm.read") };
+  }
+
+  healthAccess() {
+    const fixture = this.fixture.customerHealth;
+    if (!fixture) return undefined;
+    const { accounts, forecasts: _forecasts, renewals: _renewals, priors: _priors, ...access } = fixture;
+    return { ...access, ownership: new Map((accounts ?? []).map(row => [row.accountId, row.ownerId])) };
+  }
+
+  readHealthAccount(id: string) {
+    this.record("crm.read", id);
+    const records = this.fixture.customerHealth?.accounts?.filter(row => row.accountId === id && !this.fixture.sourceAccess?.[id]);
+    return records?.length === 1 ? records[0] : undefined;
+  }
+
+  readHealthRenewals(ref: string) {
+    const ctx = this.fixture.customerHealth;
+    const found = ctx?.workflowId && !this.fixture.sourceAccess?.[ref]
+      ? ctx.renewals?.filter(row => row.ref === ref && row.workflowId === ctx.workflowId) : undefined;
+    return found?.length === 1 ? found[0]?.rows : undefined;
+  }
+
+  readHealthForecast(ref: string) {
+    const ctx = this.fixture.customerHealth;
+    const found = ctx?.workflowId && !this.fixture.sourceAccess?.[ref]
+      ? ctx.forecasts?.filter(row => row.ref === ref && row.workflowId === ctx.workflowId) : undefined;
+    return found?.length === 1 ? found[0] : undefined;
+  }
+
+  readHealthPrior(ref: string, accountId: string) {
+    const ctx = this.fixture.customerHealth;
+    const found = ctx?.orgId && !this.fixture.sourceAccess?.[ref]
+      ? ctx.priors?.filter(row => row.ref === ref && row.accountId === accountId && row.orgId === ctx.orgId) : undefined;
+    return found?.length === 1 ? found[0] : undefined;
   }
 
   hygieneAccess() {

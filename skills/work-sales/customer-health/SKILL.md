@@ -110,7 +110,7 @@ metadata:
                   - crm
                   - uploaded
               stakeholders:
-                type: array
+                type: [array, 'null']
                 items:
                   type: object
                   properties:
@@ -141,7 +141,7 @@ metadata:
                     - evidenceRef
                   additionalProperties: false
               interactions:
-                type: array
+                type: [array, 'null']
                 items:
                   type: object
                   properties:
@@ -161,6 +161,28 @@ metadata:
                     - customerReplied
                     - evidenceRef
                   additionalProperties: false
+              interactionCoverage:
+                type: object
+                properties:
+                  comparable:
+                    type: boolean
+                  evidenceRef:
+                    type: string
+                required: [comparable, evidenceRef]
+                additionalProperties: false
+              channelPlan:
+                type: [object, 'null']
+                properties:
+                  actualOrders:
+                    type: number
+                  plannedOrders:
+                    type: number
+                  sellThrough:
+                    type: number
+                  evidenceRef:
+                    type: string
+                required: [evidenceRef]
+                additionalProperties: false
               successPlan:
                 anyOf:
                   - type: object
@@ -301,13 +323,6 @@ metadata:
         - asOf
         - accounts
       additionalProperties: false
-      if:
-        properties:
-          mode:
-            const: forecast-check
-      then:
-        required:
-          - s031RunRef
     outputSchema:
       type: object
       properties:
@@ -618,6 +633,8 @@ metadata:
                     - no-compare-baseline
                     - ticket-source-unreadable
                     - no-s033-ref
+                    - no-channel-plan
+                    - account-data-invalid
               proposals:
                 type: array
                 items:
@@ -773,16 +790,38 @@ metadata:
             - red
             - insufficientEvidence
           additionalProperties: false
-      required:
-        - resultId
-        - skillVersion
-        - mode
-        - asOf
-        - period
-        - comparePeriod
-        - scopeVerified
-        - accounts
+        error:
+          type: object
+          properties:
+            code:
+              enum:
+                - HEALTH_SCOPE_FORBIDDEN
+                - HEALTH_EMPTY_SCOPE
+                - HEALTH_PERIOD_INVALID
+                - HEALTH_RUN_REF_INVALID
+                - HEALTH_FORECAST_SCOPE_MISMATCH
+                - HEALTH_FORECAST_ACCOUNT_UNRESOLVED
+                - HEALTH_SKILL_NOT_INVOKABLE
+                - HEALTH_TOO_MANY_ACCOUNTS
+            detail:
+              type: string
+          required: [code, detail]
+          additionalProperties: false
       additionalProperties: false
+      oneOf:
+        - required:
+            - resultId
+            - skillVersion
+            - mode
+            - asOf
+            - period
+            - comparePeriod
+            - scopeVerified
+            - accounts
+          not:
+            required: [error]
+        - required: [error]
+          maxProperties: 1
       if:
         properties:
           mode:

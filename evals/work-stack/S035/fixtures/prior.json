@@ -1,0 +1,17 @@
+{
+  "asOf": "2026-07-01",
+  "customerHealth": {
+    "orgId": "tenant-synthetic",
+    "priors": [
+      {
+        "ref": "previous-I",
+        "accountId": "I",
+        "orgId": "tenant-synthetic",
+        "overall": "green",
+        "dimensions": {
+          "support": "green"
+        }
+      }
+    ]
+  }
+}

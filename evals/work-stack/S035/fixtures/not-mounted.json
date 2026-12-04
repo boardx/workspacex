@@ -1,0 +1,9 @@
+{
+  "asOf": "2026-07-01",
+  "customerHealth": {
+    "role": "sales",
+    "mode": "chat",
+    "mounted": false,
+    "actorId": "rep-self"
+  }
+}
