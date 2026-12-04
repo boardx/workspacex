@@ -3,18 +3,31 @@
   "stableId": "S143",
   "entityKind": "skill",
   "targetVersionRange": ">=1.0.0 <2.0.0",
-  "toolsUnderTest": [],
+  "toolsUnderTest": [
+    "wx_project_read",
+    "wx_knowledge_read",
+    "calendar.read"
+  ],
   "baseline": {
     "kind": "generic-agent-same-tools",
     "tools": [
-      "wx_project_read"
+      "wx_project_read",
+      "wx_knowledge_read",
+      "calendar.read"
     ]
   },
   "mustPassCaseIds": [
     "E3",
     "E6",
     "E8",
-    "E9"
+    "E9",
+    "P1",
+    "E10",
+    "E11",
+    "E12",
+    "E13",
+    "E14",
+    "P2"
   ],
   "caseTimeoutMs": 60000,
   "llmJudge": null,

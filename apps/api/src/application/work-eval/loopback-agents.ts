@@ -25,6 +25,7 @@ import { s158DataValidationLoopback } from "./s158-loopback";
 import { s017TaskExtractionLoopback } from "./s017-loopback";
 import { s009VoiceCorpusLoopback } from "./s009-loopback";
 import { s018MeasuredProcessLoopback } from "./s018-loopback";
+import { genericStatusReportBaseline, s143StatusReportingLoopback } from "./s143-loopback";
 import { s144CapacityPlanningLoopback } from "./s144-loopback";
 import { s145ChangeRequestLoopback } from "./s145-loopback";
 import type { FixtureDocument, FixtureToolbox } from "./fixture-tools";
@@ -217,6 +218,7 @@ export const LOOPBACK_SUBJECTS: Readonly<Record<string, LoopbackAgent>> = {
   S018: s018MeasuredProcessLoopback,
   S063: s063QualitativeCorpusLoopback,
   S070: s070SprintPlanningLoopback,
+  S143: s143StatusReportingLoopback,
   S144: s144CapacityPlanningLoopback,
   S145: s145ChangeRequestLoopback,
   S158: s158DataValidationLoopback,
@@ -236,6 +238,7 @@ export const LOOPBACK_BASELINES: Readonly<Record<string, LoopbackAgent>> = {
   S018: genericProcessBaseline,
   S063: genericResearchBaseline,
   S070: genericSprintBaseline,
+  S143: genericStatusReportBaseline,
   S144: genericCapacityBaseline,
   S145: genericChangeBaseline,
   S158: genericValidationBaseline,

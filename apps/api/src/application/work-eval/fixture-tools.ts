@@ -17,7 +17,8 @@ export interface FixtureDocument {
   owner?: string;
   sourceTimestamp?: string;
   eventArtifactId?: string;
-  verifiedRecordKind?: "change-approval-policy" | "confirmed-change-baseline";
+  verifiedRecordKind?: "change-approval-policy" | "confirmed-change-baseline"
+    | "confirmed-status-baseline" | "status-board-snapshot" | "status-run-risk" | "status-run-capacity";
   competitiveEvidence?: {
     competitorId: string;
     geography: string;
