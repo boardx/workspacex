@@ -1,6 +1,6 @@
 ---
 name: executive-briefing
-version: 1.0.0
+version: 1.0.1
 capability_id: WX-WORK-S020
 metadata:
   work:
@@ -28,11 +28,1031 @@ metadata:
     jurisdictions: ["CN", "US"]
     evalSuiteId: S020
     inputSchema:
-      $ref: "requirements/work-stack-v2/skills/S020-executive-briefing.md#输入契约"
-      summary: "见实体文档输入契约。"
+      type: object
+      properties:
+        mode:
+          type: string
+          enum:
+            - workflow-stage
+            - direct-chat
+        sourceReportRefs:
+          type: array
+          items:
+            type: object
+            properties:
+              kind:
+                type: string
+                enum:
+                  - s171-report
+                  - s010-risks
+                  - s007-status
+                  - s085-variance
+              ref:
+                type: string
+            required:
+              - kind
+              - ref
+            additionalProperties: false
+          default: []
+        items:
+          type: array
+          items:
+            anyOf:
+              - type: object
+                properties:
+                  kind:
+                    type: string
+                    const: audited-claim
+                  claimId:
+                    type: string
+                  text:
+                    type: string
+                    maxLength: 400
+                  allowedAssertion:
+                    type: string
+                    enum:
+                      - state
+                      - likely
+                      - preliminary
+                      - hypothesis-only
+                      - omit
+                  independentSupportCount:
+                    type: integer
+                    minimum: 0
+                  supportClusterIds:
+                    type: array
+                    items:
+                      type: string
+                  overclaimAllowed:
+                    type: string
+                    enum:
+                      - state
+                      - likely
+                      - preliminary
+                      - hypothesis-only
+                      - omit
+                  partialSupportedVersion:
+                    type: string
+                  sensitivity:
+                    type: string
+                    enum:
+                      - normal
+                      - internal-only
+                    default: normal
+                required:
+                  - kind
+                  - claimId
+                  - text
+                  - allowedAssertion
+                  - independentSupportCount
+                  - supportClusterIds
+                additionalProperties: false
+              - type: object
+                properties:
+                  kind:
+                    type: string
+                    const: metric
+                  metricId:
+                    type: string
+                  label:
+                    type: string
+                    maxLength: 80
+                  value:
+                    type: string
+                  unit:
+                    type: string
+                  period:
+                    type: string
+                  basis:
+                    type: string
+                    enum:
+                      - system-of-record
+                      - reconciled
+                      - estimate
+                      - forecast
+                  definitionRef:
+                    type: string
+                  comparison:
+                    type: object
+                    properties:
+                      against:
+                        type: string
+                        enum:
+                          - prior-period
+                          - budget
+                          - target
+                          - prior-year
+                      value:
+                        type: string
+                      delta:
+                        type: string
+                    required:
+                      - against
+                      - value
+                      - delta
+                    additionalProperties: false
+                  sourceRef:
+                    type: string
+                  sensitivity:
+                    type: string
+                    enum:
+                      - normal
+                      - internal-only
+                      - insider
+                    default: normal
+                required:
+                  - kind
+                  - metricId
+                  - label
+                  - value
+                  - unit
+                  - period
+                  - basis
+                  - sourceRef
+                additionalProperties: false
+              - type: object
+                properties:
+                  kind:
+                    type: string
+                    const: status-item
+                  itemId:
+                    type: string
+                  text:
+                    type: string
+                    maxLength: 300
+                  effectiveStatus:
+                    type: string
+                    enum:
+                      - green
+                      - yellow
+                      - red
+                      - unknown
+                      - needs-human-judgment
+                  ruleId:
+                    type: string
+                    minLength: 1
+                  overrideReason:
+                    type: string
+                  evidenceRefIds:
+                    type: array
+                    items:
+                      type: string
+                    default: []
+                required:
+                  - kind
+                  - itemId
+                  - text
+                  - effectiveStatus
+                  - ruleId
+                additionalProperties: false
+              - type: object
+                properties:
+                  kind:
+                    type: string
+                    const: risk
+                  riskId:
+                    type: string
+                  claimId:
+                    type:
+                      - string
+                      - 'null'
+                  description:
+                    type: string
+                    maxLength: 240
+                  likelihood:
+                    type: string
+                    enum:
+                      - low
+                      - medium
+                      - high
+                  severity:
+                    type: string
+                    enum:
+                      - low
+                      - medium
+                      - high
+                  whatWouldChangeIt:
+                    type: string
+                    maxLength: 200
+                required:
+                  - kind
+                  - riskId
+                  - claimId
+                  - description
+                  - likelihood
+                  - severity
+                  - whatWouldChangeIt
+                additionalProperties: false
+              - type: object
+                properties:
+                  kind:
+                    type: string
+                    const: unknown
+                  itemId:
+                    type: string
+                  why:
+                    type: string
+                    enum:
+                      - no_source
+                      - access_denied
+                      - retrieval_unavailable
+                      - conflicting
+                      - out_of_window
+                      - hypothesis_only
+                required:
+                  - kind
+                  - itemId
+                  - why
+                additionalProperties: false
+          minItems: 1
+          maxItems: 120
+        conflicts:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                minLength: 1
+              claimIds:
+                type: array
+                items:
+                  type: string
+                  minLength: 1
+                minItems: 2
+              sourceIds:
+                type: array
+                items:
+                  type: string
+                  minLength: 1
+                minItems: 2
+              severity:
+                type: string
+                enum:
+                  - moderate
+                  - severe
+              status:
+                type: string
+                enum:
+                  - open
+                  - resolved
+              resolution:
+                anyOf:
+                  - type: string
+                    minLength: 1
+                    maxLength: 2000
+                  - type: 'null'
+              resolutionAction:
+                anyOf:
+                  - type: string
+                    enum:
+                      - retain_uncertainty
+                      - prefer_source
+                  - type: 'null'
+              resolvedSourceId:
+                anyOf:
+                  - type: string
+                    minLength: 1
+                  - type: 'null'
+            required:
+              - id
+              - claimIds
+              - sourceIds
+              - severity
+              - status
+              - resolution
+            additionalProperties: false
+          default: []
+        conflictSides:
+          type: array
+          items:
+            type: object
+            properties:
+              conflictId:
+                type: string
+              claimId:
+                type: string
+              sourceId:
+                type: string
+              sourceVersion:
+                anyOf:
+                  - type: string
+                    maxLength: 40
+                  - type: 'null'
+              asOf:
+                anyOf:
+                  - type: string
+                    maxLength: 40
+                  - type: 'null'
+            required:
+              - conflictId
+              - claimId
+              - sourceId
+              - sourceVersion
+              - asOf
+            additionalProperties: false
+          default: []
+        requiredCaveats:
+          type: array
+          items:
+            type: string
+          default: []
+        question:
+          type: string
+          maxLength: 1200
+        decisionContext:
+          type: string
+          maxLength: 600
+        priorExpectation:
+          type: string
+          maxLength: 300
+        audience:
+          type: object
+          properties:
+            tier:
+              type: string
+              enum:
+                - self
+                - team
+                - exec
+                - board
+                - regulator
+                - external_partner
+            readerRole:
+              type: string
+              maxLength: 80
+            locale:
+              type: string
+              enum:
+                - zh-CN
+                - en-US
+            jurisdiction:
+              type: string
+              enum:
+                - CN
+                - US
+                - multi
+              default: multi
+          required:
+            - tier
+            - locale
+          additionalProperties: false
+        lengthBudget:
+          type: object
+          properties:
+            bodyMax:
+              type: integer
+              exclusiveMinimum: 0
+            bodyUnit:
+              type: string
+              enum:
+                - cjk-chars
+                - words
+            blufMaxChars:
+              type: integer
+              maximum: 320
+          required:
+            - bodyMax
+            - bodyUnit
+            - blufMaxChars
+          additionalProperties: false
+        requireIndependentSupport:
+          type: boolean
+        legalHold:
+          type: object
+          properties:
+            matterId:
+              type: string
+          required:
+            - matterId
+          additionalProperties: false
+      required:
+        - mode
+        - items
+        - question
+        - audience
+        - lengthBudget
+        - requireIndependentSupport
+      additionalProperties: false
+      allOf:
+        - if:
+            properties:
+              audience:
+                properties:
+                  locale:
+                    const: zh-CN
+          then:
+            properties:
+              lengthBudget:
+                properties:
+                  bodyUnit:
+                    const: cjk-chars
+        - if:
+            properties:
+              audience:
+                properties:
+                  locale:
+                    const: en-US
+          then:
+            properties:
+              lengthBudget:
+                properties:
+                  bodyUnit:
+                    const: words
     outputSchema:
-      $ref: "requirements/work-stack-v2/skills/S020-executive-briefing.md#输出契约"
-      summary: "W001 只接收 `draftKind=\"brief\"`（W001 以 workflow-stage 调用，`preliminary-draft` 对 W001 不可达），映射为自己的 `Brief`（§6，已 PASS）：`bluf.refIds→claimIds`、`keyPoints(refId→claimId)`、`conflicts[].conflict`、`caveats`、`unknowns`、`notDecided` 直接对应；`risks` 不是一一对应——S020 只给 `{riskId, text}`；`riskId` 只存在于 S010 登记表，W001 §6 `Ris"
+      anyOf:
+        - type: object
+          properties:
+            ok:
+              type: boolean
+              const: true
+            draftKind:
+              type: string
+              const: brief
+            blufKind:
+              type: string
+              enum:
+                - decision-relevant
+                - situational
+            bluf:
+              type: object
+              properties:
+                text:
+                  type: string
+                refIds:
+                  type: array
+                  items:
+                    type: string
+                  minItems: 1
+                refKind:
+                  type: string
+                  enum:
+                    - audited-claim
+                    - metric
+                    - status-item
+                assertion:
+                  type: string
+                  enum:
+                    - state
+                    - likely
+                supportClusterIds:
+                  type: array
+                  items:
+                    type: string
+              required:
+                - text
+                - refIds
+                - refKind
+                - assertion
+                - supportClusterIds
+              additionalProperties: false
+            keyPoints:
+              type: array
+              items:
+                type: object
+                properties:
+                  text:
+                    type: string
+                    maxLength: 240
+                  refId:
+                    type: string
+                  refKind:
+                    type: string
+                    enum:
+                      - audited-claim
+                      - metric
+                      - status-item
+                  assertion:
+                    type: string
+                    enum:
+                      - state
+                      - likely
+                      - preliminary
+                  comparisonShown:
+                    type: boolean
+                  usedPartialVersion:
+                    type: boolean
+                required:
+                  - text
+                  - refId
+                  - refKind
+                  - assertion
+                  - comparisonShown
+                  - usedPartialVersion
+                additionalProperties: false
+                if:
+                  properties:
+                    refKind:
+                      const: metric
+                then:
+                  properties:
+                    comparisonShown:
+                      const: true
+              minItems: 3
+              maxItems: 5
+            readerQuestion:
+              type: string
+              maxLength: 200
+            conflicts:
+              type: array
+              items:
+                type: object
+                properties:
+                  conflict:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                        minLength: 1
+                      claimIds:
+                        type: array
+                        items:
+                          type: string
+                          minLength: 1
+                        minItems: 2
+                      sourceIds:
+                        type: array
+                        items:
+                          type: string
+                          minLength: 1
+                        minItems: 2
+                      severity:
+                        type: string
+                        enum:
+                          - moderate
+                          - severe
+                      status:
+                        type: string
+                        enum:
+                          - open
+                          - resolved
+                      resolution:
+                        anyOf:
+                          - type: string
+                            minLength: 1
+                            maxLength: 2000
+                          - type: 'null'
+                      resolutionAction:
+                        anyOf:
+                          - type: string
+                            enum:
+                              - retain_uncertainty
+                              - prefer_source
+                          - type: 'null'
+                      resolvedSourceId:
+                        anyOf:
+                          - type: string
+                            minLength: 1
+                          - type: 'null'
+                    required:
+                      - id
+                      - claimIds
+                      - sourceIds
+                      - severity
+                      - status
+                      - resolution
+                    additionalProperties: false
+                  sides:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        claimId:
+                          type: string
+                        sourceId:
+                          type: string
+                        sourceVersion:
+                          type:
+                            - string
+                            - 'null'
+                        asOf:
+                          type:
+                            - string
+                            - 'null'
+                      required:
+                        - claimId
+                        - sourceId
+                        - sourceVersion
+                        - asOf
+                      additionalProperties: false
+                    minItems: 2
+                  displayText:
+                    type: string
+                    maxLength: 240
+                required:
+                  - conflict
+                  - sides
+                  - displayText
+                additionalProperties: false
+            caveats:
+              type: array
+              items:
+                type: string
+            unknowns:
+              type: array
+              items:
+                type: object
+                properties:
+                  itemId:
+                    type: string
+                  why:
+                    type: string
+                  displayText:
+                    type: string
+                required:
+                  - itemId
+                  - why
+                  - displayText
+                additionalProperties: false
+            risks:
+              type: array
+              items:
+                type: object
+                properties:
+                  riskId:
+                    type: string
+                  text:
+                    type: string
+                    maxLength: 240
+                required:
+                  - riskId
+                  - text
+                additionalProperties: false
+              maxItems: 5
+            notDecided:
+              type: string
+              minLength: 1
+              maxLength: 200
+            omittedForAudience:
+              type: array
+              items:
+                type: object
+                properties:
+                  refId:
+                    type: string
+                  reason:
+                    type: string
+                    enum:
+                      - internal-only
+                      - insider
+                      - below-regulator-threshold
+                required:
+                  - refId
+                  - reason
+                additionalProperties: false
+            distributionFlags:
+              type: array
+              items:
+                type: string
+                enum:
+                  - contains-insider
+                  - privileged-draft
+                  - contains-estimates
+            sentenceMap:
+              type: array
+              items:
+                type: object
+                properties:
+                  sentenceIndex:
+                    type: integer
+                  section:
+                    type: string
+                  refIds:
+                    type: array
+                    items:
+                      type: string
+                required:
+                  - sentenceIndex
+                  - section
+                  - refIds
+                additionalProperties: false
+            stats:
+              type: object
+              properties:
+                bodyLength:
+                  type: integer
+                bodyUnit:
+                  type: string
+                  enum:
+                    - cjk-chars
+                    - words
+                blufChars:
+                  type: integer
+                itemsIn:
+                  type: integer
+                itemsUsed:
+                  type: integer
+              required:
+                - bodyLength
+                - bodyUnit
+                - blufChars
+                - itemsIn
+                - itemsUsed
+              additionalProperties: false
+          required:
+            - ok
+            - draftKind
+            - blufKind
+            - bluf
+            - keyPoints
+            - readerQuestion
+            - conflicts
+            - caveats
+            - unknowns
+            - risks
+            - notDecided
+            - omittedForAudience
+            - distributionFlags
+            - sentenceMap
+            - stats
+          additionalProperties: false
+        - type: object
+          properties:
+            ok:
+              type: boolean
+              const: true
+            draftKind:
+              type: string
+              const: preliminary-draft
+            bluf:
+              type: 'null'
+            provisionalLead:
+              type: object
+              properties:
+                text:
+                  type: string
+                  maxLength: 320
+                refId:
+                  type: string
+                assertion:
+                  type: string
+                  const: preliminary
+              required:
+                - text
+                - refId
+                - assertion
+              additionalProperties: false
+            draftNotice:
+              type: string
+              minLength: 1
+            keyPoints:
+              type: array
+              items:
+                type: object
+                properties:
+                  text:
+                    type: string
+                    maxLength: 240
+                  refId:
+                    type: string
+                  refKind:
+                    type: string
+                    enum:
+                      - audited-claim
+                      - metric
+                      - status-item
+                  assertion:
+                    type: string
+                    const: preliminary
+                  comparisonShown:
+                    type: boolean
+                  usedPartialVersion:
+                    type: boolean
+                required:
+                  - text
+                  - refId
+                  - refKind
+                  - assertion
+                  - comparisonShown
+                  - usedPartialVersion
+                additionalProperties: false
+                if:
+                  properties:
+                    refKind:
+                      const: metric
+                then:
+                  properties:
+                    comparisonShown:
+                      const: true
+              minItems: 1
+              maxItems: 5
+            readerQuestion:
+              type: string
+              maxLength: 200
+            conflicts:
+              type: array
+              items:
+                type: object
+                properties:
+                  conflict:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                        minLength: 1
+                      claimIds:
+                        type: array
+                        items:
+                          type: string
+                          minLength: 1
+                        minItems: 2
+                      sourceIds:
+                        type: array
+                        items:
+                          type: string
+                          minLength: 1
+                        minItems: 2
+                      severity:
+                        type: string
+                        enum:
+                          - moderate
+                          - severe
+                      status:
+                        type: string
+                        enum:
+                          - open
+                          - resolved
+                      resolution:
+                        anyOf:
+                          - type: string
+                            minLength: 1
+                            maxLength: 2000
+                          - type: 'null'
+                      resolutionAction:
+                        anyOf:
+                          - type: string
+                            enum:
+                              - retain_uncertainty
+                              - prefer_source
+                          - type: 'null'
+                      resolvedSourceId:
+                        anyOf:
+                          - type: string
+                            minLength: 1
+                          - type: 'null'
+                    required:
+                      - id
+                      - claimIds
+                      - sourceIds
+                      - severity
+                      - status
+                      - resolution
+                    additionalProperties: false
+                  sides:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        claimId:
+                          type: string
+                        sourceId:
+                          type: string
+                        sourceVersion:
+                          type:
+                            - string
+                            - 'null'
+                        asOf:
+                          type:
+                            - string
+                            - 'null'
+                      required:
+                        - claimId
+                        - sourceId
+                        - sourceVersion
+                        - asOf
+                      additionalProperties: false
+                    minItems: 2
+                  displayText:
+                    type: string
+                    maxLength: 240
+                required:
+                  - conflict
+                  - sides
+                  - displayText
+                additionalProperties: false
+            caveats:
+              type: array
+              items:
+                type: string
+            unknowns:
+              type: array
+              items:
+                type: object
+                properties:
+                  itemId:
+                    type: string
+                  why:
+                    type: string
+                  displayText:
+                    type: string
+                required:
+                  - itemId
+                  - why
+                  - displayText
+                additionalProperties: false
+            risks:
+              type: array
+              items:
+                type: object
+                properties:
+                  riskId:
+                    type: string
+                  text:
+                    type: string
+                    maxLength: 240
+                required:
+                  - riskId
+                  - text
+                additionalProperties: false
+              maxItems: 5
+            notDecided:
+              type: string
+              minLength: 1
+              maxLength: 200
+            omittedForAudience:
+              type: array
+              items:
+                type: object
+                properties:
+                  refId:
+                    type: string
+                  reason:
+                    type: string
+                    enum:
+                      - internal-only
+                      - insider
+                      - below-regulator-threshold
+                required:
+                  - refId
+                  - reason
+                additionalProperties: false
+            distributionFlags:
+              type: array
+              items:
+                type: string
+                enum:
+                  - contains-insider
+                  - privileged-draft
+                  - contains-estimates
+            sentenceMap:
+              type: array
+              items:
+                type: object
+                properties:
+                  sentenceIndex:
+                    type: integer
+                  section:
+                    type: string
+                  refIds:
+                    type: array
+                    items:
+                      type: string
+                required:
+                  - sentenceIndex
+                  - section
+                  - refIds
+                additionalProperties: false
+            stats:
+              type: object
+              properties:
+                bodyLength:
+                  type: integer
+                bodyUnit:
+                  type: string
+                  enum:
+                    - cjk-chars
+                    - words
+                blufChars:
+                  type: integer
+                itemsIn:
+                  type: integer
+                itemsUsed:
+                  type: integer
+              required:
+                - bodyLength
+                - bodyUnit
+                - blufChars
+                - itemsIn
+                - itemsUsed
+              additionalProperties: false
+          required:
+            - ok
+            - draftKind
+            - bluf
+            - provisionalLead
+            - draftNotice
+            - keyPoints
+            - readerQuestion
+            - conflicts
+            - caveats
+            - unknowns
+            - risks
+            - notDecided
+            - omittedForAudience
+            - distributionFlags
+            - sentenceMap
+            - stats
+          additionalProperties: false
 ---
 
 # 高管简报（S020）
@@ -46,7 +1066,7 @@ S020 只做一件事：把已经判定过可说到什么程度的材料（S171 �
 
 ## 输入 / 输出契约
 
-完整 `inputSchema` / `outputSchema` 定义见实体文档对应章节（本文件 frontmatter `metadata.work` 只放摘要 + 指回引用，避免同一事实两处声明）：
+机器契约由本文件 frontmatter 的 `metadata.work` 提供。业务规则与跨字段校验见实体文档：
 - 输入契约：`requirements/work-stack-v2/skills/S020-executive-briefing.md` 「输入契约」一节
 - 输出契约：`requirements/work-stack-v2/skills/S020-executive-briefing.md` 「输出契约」一节
 

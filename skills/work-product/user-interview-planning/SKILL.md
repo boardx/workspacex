@@ -1,6 +1,6 @@
 ---
 name: user-interview-planning
-version: 1.0.0
+version: 1.0.1
 capability_id: WX-WORK-S062
 metadata:
   work:
@@ -30,11 +30,667 @@ metadata:
     jurisdictions: ["CN", "US"]
     evalSuiteId: S062
     inputSchema:
-      $ref: "requirements/work-stack-v2/skills/S062-user-interview-planning.md#输入契约"
-      summary: "完整输入契约见实体文档对应章节；本 frontmatter 不复述（同一事实不得声明在两处）。"
+      type: object
+      properties:
+        mode:
+          enum:
+            - discovery
+            - evaluative
+            - learning-needs
+        decision:
+          type: string
+        context:
+          type: object
+          properties:
+            who:
+              type: string
+            situation:
+              type: string
+          required:
+            - who
+            - situation
+          additionalProperties: false
+        hypotheses:
+          type: array
+          items:
+            type: object
+            properties:
+              hypothesisId:
+                type: string
+              text:
+                type: string
+            required:
+              - hypothesisId
+              - text
+            additionalProperties: false
+        priorEvidence:
+          type: array
+          items:
+            type: object
+            properties:
+              evidenceRef:
+                type: string
+              summary:
+                type: string
+            required:
+              - evidenceRef
+              - summary
+            additionalProperties: false
+        concept:
+          type: object
+          properties:
+            conceptRef:
+              type: string
+            description:
+              type: string
+          required:
+            - conceptRef
+            - description
+          additionalProperties: false
+        targetPopulation:
+          type: string
+        constraints:
+          type: object
+          properties:
+            plannedMinutes:
+              type: integer
+              minimum: 15
+              maximum: 120
+            maxSessions:
+              type: integer
+              minimum: 1
+              maximum: 60
+            channels:
+              type: array
+              items:
+                enum:
+                  - existing-customers
+                  - csm-referral
+                  - in-product-intercept
+                  - panel-vendor
+                  - own-students
+                  - school-partner
+                  - internal-staff
+                  - public-post
+            modality:
+              type: array
+              items:
+                enum:
+                  - remote-video
+                  - remote-audio
+                  - in-person
+            incentive:
+              type: object
+              properties:
+                kind:
+                  enum:
+                    - cash
+                    - gift-card
+                    - service-credit
+                    - course-credit
+                    - none
+                note:
+                  type: string
+              required:
+                - kind
+              additionalProperties: false
+            languages:
+              type: array
+              items:
+                enum:
+                  - zh-CN
+                  - en-US
+            jurisdiction:
+              enum:
+                - CN
+                - US
+                - CN+US
+          required:
+            - plannedMinutes
+            - maxSessions
+            - channels
+            - modality
+            - languages
+            - jurisdiction
+          additionalProperties: false
+        domainProfile:
+          enum:
+            - product
+            - learning
+        existingInterviewId:
+          type: string
+        locale:
+          enum:
+            - zh-CN
+            - en-US
+      required:
+        - mode
+        - context
+        - targetPopulation
+        - constraints
+        - locale
+      additionalProperties: false
+      allOf:
+        - if:
+            properties:
+              mode:
+                const: evaluative
+          then:
+            required:
+              - concept
+        - if:
+            properties:
+              constraints:
+                properties:
+                  channels:
+                    contains:
+                      enum:
+                        - own-students
+                        - school-partner
+          then:
+            required:
+              - domainProfile
+            properties:
+              domainProfile:
+                const: learning
+        - if:
+            properties:
+              constraints:
+                properties:
+                  jurisdiction:
+                    enum:
+                      - CN
+                      - CN+US
+          then:
+            properties:
+              constraints:
+                properties:
+                  languages:
+                    contains:
+                      const: zh-CN
+        - if:
+            properties:
+              constraints:
+                properties:
+                  jurisdiction:
+                    enum:
+                      - US
+                      - CN+US
+          then:
+            properties:
+              constraints:
+                properties:
+                  languages:
+                    contains:
+                      const: en-US
     outputSchema:
-      $ref: "requirements/work-stack-v2/skills/S062-user-interview-planning.md#输出契约"
-      summary: "完整输出契约见实体文档对应章节。"
+      type: object
+      properties:
+        planId:
+          type: string
+        mode:
+          enum:
+            - discovery
+            - evaluative
+            - learning-needs
+        domainProfile:
+          enum:
+            - product
+            - learning
+        locale:
+          enum:
+            - zh-CN
+            - en-US
+        status:
+          enum:
+            - ready-for-review
+            - blocked
+            - needs-clarification
+        evidenceMode:
+          const: participant
+        decision:
+          type: string
+        clarificationsNeeded:
+          type: array
+          items:
+            type: object
+            properties:
+              field:
+                enum:
+                  - decision
+                  - targetPopulation
+                  - concept
+                  - constraints
+              why:
+                type: string
+            required:
+              - field
+              - why
+            additionalProperties: false
+        researchQuestions:
+          type: array
+          items:
+            type: object
+            properties:
+              questionId:
+                type: string
+              text:
+                type: string
+              priorEvidence:
+                anyOf:
+                  - type: array
+                    items:
+                      type: string
+                  - const: none
+              gap:
+                type: string
+              falsifiableBy:
+                type: string
+            required:
+              - questionId
+              - text
+              - priorEvidence
+              - gap
+              - falsifiableBy
+            additionalProperties: false
+          maxItems: 5
+        droppedRqs:
+          type: array
+          items:
+            type: object
+            properties:
+              text:
+                type: string
+              reason:
+                enum:
+                  - already-answered
+                  - out-of-scope
+            required:
+              - text
+              - reason
+            additionalProperties: false
+        notAnswerableByInterview:
+          type: array
+          items:
+            type: object
+            properties:
+              text:
+                type: string
+              suggestedMethod:
+                enum:
+                  - survey
+                  - usage-analytics
+                  - a-b-test
+                  - usability-test
+            required:
+              - text
+              - suggestedMethod
+            additionalProperties: false
+        strata:
+          type: array
+          items:
+            type: object
+            properties:
+              stratumId:
+                type: string
+              label:
+                type: string
+              criterion:
+                type: string
+              rqIds:
+                type: array
+                items:
+                  type: string
+              isNonCompleterStratum:
+                type: boolean
+              plannedPerStratum:
+                type: integer
+                minimum: 3
+              generalizationEligible:
+                type: boolean
+            required:
+              - stratumId
+              - label
+              - criterion
+              - rqIds
+              - isNonCompleterStratum
+              - plannedPerStratum
+              - generalizationEligible
+            additionalProperties: false
+        screener:
+          type: array
+          items:
+            type: object
+            properties:
+              screenerId:
+                type: string
+              text:
+                type: string
+              qualifyIf:
+                type: string
+              disqualifyIf:
+                type:
+                  - string
+                  - 'null'
+              rqIds:
+                type: array
+                items:
+                  type: string
+            required:
+              - screenerId
+              - text
+              - qualifyIf
+              - disqualifyIf
+              - rqIds
+            additionalProperties: false
+        recruitmentBias:
+          type: array
+          items:
+            type: object
+            properties:
+              channel:
+                type: string
+              risk:
+                type: string
+              mitigation:
+                type: string
+            required:
+              - channel
+              - risk
+              - mitigation
+            additionalProperties: false
+        sampleRationale:
+          type: string
+        stoppingRule:
+          type: object
+          properties:
+            noNewCodeConsecutiveSessions:
+              const: 2
+            maxSessions:
+              type: number
+          required:
+            - noNewCodeConsecutiveSessions
+            - maxSessions
+          additionalProperties: false
+        consentPlan:
+          type: array
+          items:
+            type: object
+            properties:
+              item:
+                enum:
+                  - record
+                  - transcript
+                  - ai_analysis
+                  - attribution
+              whyNeeded:
+                type: string
+              ifDeclined:
+                type: string
+            required:
+              - item
+              - whyNeeded
+              - ifDeclined
+            additionalProperties: false
+          minItems: 4
+          maxItems: 4
+          allOf:
+            - contains:
+                properties:
+                  item:
+                    const: record
+            - contains:
+                properties:
+                  item:
+                    const: transcript
+            - contains:
+                properties:
+                  item:
+                    const: ai_analysis
+            - contains:
+                properties:
+                  item:
+                    const: attribution
+        sensitiveQuestions:
+          type: array
+          items:
+            type: object
+            properties:
+              questionRef:
+                type: string
+              necessity:
+                type: string
+              necessityRqIds:
+                type: array
+                items:
+                  type: string
+              skippable:
+                const: true
+              alternativeWording:
+                type: string
+            required:
+              - questionRef
+              - necessity
+              - necessityRqIds
+              - skippable
+              - alternativeWording
+            additionalProperties: false
+        removedSensitiveQuestions:
+          type: array
+          items:
+            type: object
+            properties:
+              text:
+                type: string
+              reason:
+                type: string
+            required:
+              - text
+              - reason
+            additionalProperties: false
+        guide:
+          type: array
+          items:
+            type: object
+            properties:
+              sectionId:
+                type: string
+              section:
+                enum:
+                  - warmup
+                  - core
+                  - counterexample
+                  - closing
+              objective:
+                type: string
+              minutes:
+                type: number
+              order:
+                type: number
+              items:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    itemId:
+                      type: string
+                    kind:
+                      enum:
+                        - question
+                        - probe
+                        - script
+                    text:
+                      type: string
+                    rqIds:
+                      type: array
+                      items:
+                        type: string
+                    parentItemId:
+                      type: string
+                  required:
+                    - itemId
+                    - kind
+                    - text
+                    - rqIds
+                  additionalProperties: false
+                  allOf:
+                    - if:
+                        properties:
+                          kind:
+                            not:
+                              const: script
+                      then:
+                        properties:
+                          rqIds:
+                            minItems: 1
+                    - if:
+                        properties:
+                          kind:
+                            const: probe
+                      then:
+                        required:
+                          - parentItemId
+            required:
+              - sectionId
+              - section
+              - objective
+              - minutes
+              - order
+              - items
+            additionalProperties: false
+        qualityFindings:
+          type: array
+          items:
+            type: object
+            properties:
+              code:
+                enum:
+                  - LEADING_WORDING
+                  - DOUBLE_BARRELLED
+                  - YES_NO_ONLY
+                  - MISSING_EXPERIENCE_ANCHOR
+                  - MISSING_COUNTEREXAMPLE
+                  - DUPLICATE_INTENT
+                  - GOAL_NOT_COVERED
+                  - HYPOTHETICAL_PURCHASE
+                  - SOLUTION_PITCH
+                  - HYPOTHESIS_LEAK
+                  - SURVIVOR_ONLY_SAMPLE
+                  - SENSITIVE_WITHOUT_NECESSITY
+                  - CONSENT_AS_EXCLUSION
+                  - UNMAPPED_ITEM
+                  - OVER_TIME
+              severity:
+                enum:
+                  - warning
+                  - blocking
+              itemId:
+                type:
+                  - string
+                  - 'null'
+              rqIds:
+                type: array
+                items:
+                  type: string
+              message:
+                type: string
+            required:
+              - code
+              - severity
+              - itemId
+              - rqIds
+              - message
+            additionalProperties: false
+        schedule:
+          type: array
+          items:
+            type: object
+            properties:
+              step:
+                enum:
+                  - pilot
+                  - recruit
+                  - sessions
+                  - synthesis-handoff
+              relativeWeek:
+                type: number
+              owner:
+                type: 'null'
+            required:
+              - step
+              - relativeWeek
+              - owner
+            additionalProperties: false
+        pilotExcludedFromCorpus:
+          const: true
+        limitations:
+          type: array
+          items:
+            type: string
+      required:
+        - planId
+        - mode
+        - domainProfile
+        - locale
+        - status
+        - evidenceMode
+        - decision
+        - clarificationsNeeded
+        - researchQuestions
+        - droppedRqs
+        - notAnswerableByInterview
+        - strata
+        - screener
+        - recruitmentBias
+        - sampleRationale
+        - stoppingRule
+        - consentPlan
+        - sensitiveQuestions
+        - removedSensitiveQuestions
+        - guide
+        - qualityFindings
+        - schedule
+        - pilotExcludedFromCorpus
+        - limitations
+      additionalProperties: false
+      allOf:
+        - if:
+            properties:
+              status:
+                const: needs-clarification
+          then:
+            properties:
+              clarificationsNeeded:
+                minItems: 1
+              guide:
+                maxItems: 0
+              screener:
+                maxItems: 0
+          else:
+            properties:
+              clarificationsNeeded:
+                maxItems: 0
+              researchQuestions:
+                minItems: 1
+        - if:
+            properties:
+              status:
+                const: blocked
+          then:
+            properties:
+              qualityFindings:
+                contains:
+                  properties:
+                    severity:
+                      const: blocking
+          else:
+            properties:
+              qualityFindings:
+                not:
+                  contains:
+                    properties:
+                      severity:
+                        const: blocking
 ---
 
 # 用户访谈规划（S062）
@@ -48,7 +704,7 @@ metadata:
 
 ## 输入 / 输出契约
 
-完整 `inputSchema` / `outputSchema` 定义见实体文档对应章节（本文件 frontmatter `metadata.work` 只放摘要 + 指回引用，避免同一事实两处声明）：
+机器契约由本文件 frontmatter 的 `metadata.work` 提供。业务规则与跨字段校验见实体文档：
 - 输入契约：`requirements/work-stack-v2/skills/S062-user-interview-planning.md` 「输入契约」一节
 - 输出契约：`requirements/work-stack-v2/skills/S062-user-interview-planning.md` 「输出契约」一节
 

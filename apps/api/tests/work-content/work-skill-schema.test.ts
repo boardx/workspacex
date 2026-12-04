@@ -45,7 +45,7 @@ const packet = {
 function compileContract(stableId: string) {
   const pack = ["S005", "S021", "S022", "S023", "S024", "S025", "S026", "S029", "S030", "S031", "S032", "S033", "S034", "S035", "S036"].includes(stableId)
     ? buildWorkSalesPack()
-    : ["S016", "S167", "S168"].includes(stableId) ? buildWorkResearchPack() : buildWorkProductPack().pack;
+    : ["S010", "S016", "S020", "S167", "S168", "S171", "S172"].includes(stableId) ? buildWorkResearchPack() : buildWorkProductPack().pack;
   const skill = pack.skills.find(({ name }) => name === stableId);
   expect(skill?.semanticVersion).toBe(stableId === "S064" ? "1.1.1" : "1.0.1");
   const schema = WorkSkillManifest.parse(skill?.manifest.work);
@@ -1043,5 +1043,377 @@ describe("S033 renewal radar candidate", () => {
     expect(output({ ...report, renewals: [{ ...renewal, verdict: "on-track" }] })).toBe(false);
     expect(output({ ...report, renewals: [{ ...renewal, verdict: "at-risk" }] })).toBe(false);
     expect(output({ ...report, grrFloorScenario: { ...report.grrFloorScenario, grrFloor: 1.1 } })).toBe(false);
+  });
+});
+
+const evidenceReview = {
+  mode: "claim-audit", evidenceRegime: "general", regimeSource: "fallback", claims: [], conflicts: [], coverage: [],
+  unverifiedAssertions: [], injectionFlags: [], verdict: "needs-more-evidence", requiredCaveats: [],
+};
+
+describe("S171 evidence review candidate", () => {
+  const request = { mode: "claim-audit", claims: [{ claimId: "c1", text: "The project launched." }], evidence: [] };
+  const claim = {
+    claimId: "c1", text: "The project launched.", claimType: "descriptive",
+    links: [{ evidenceId: "e1", relation: "partial", quote: "Setup started.", sourceTier: "E-B", independenceClusterId: "source-1" }],
+    independentSupportCount: 0, startingCertainty: "low", downgrades: [], upgrades: [],
+    causalCapApplied: false, certainty: "very-low", allowedAssertion: "preliminary",
+  };
+  it("requires claims for draft auditing", () => {
+    const { input } = compileContract("S171");
+    expect(input(request)).toBe(true);
+    expect(input({ ...request, claims: undefined })).toBe(false);
+  });
+  it("requires a weakened formulation for partial evidence and caveats for a conditional verdict", () => {
+    const { output } = compileContract("S171");
+    expect(output(evidenceReview)).toBe(true);
+    expect(output({ ...evidenceReview, claims: [claim] })).toBe(false);
+    expect(output({ ...evidenceReview, claims: [{ ...claim, links: [{
+      ...claim.links[0], partialSupportedVersion: "Setup started.",
+    }] }] })).toBe(true);
+    expect(output({ ...evidenceReview, verdict: "ready-with-caveats" })).toBe(false);
+  });
+});
+
+describe("S010 risk assessment candidate", () => {
+  const request = { subjectKind: "findings", subjectRef: { projectId: "project-1" }, horizon: "2026-Q4",
+    evidenceReviewReport: evidenceReview };
+  const risk = {
+    riskId: "R1", commonCauseClusterId: "root-1", cause: "Setup is late", event: "A checkpoint slips", consequence: "Delivery moves",
+    category: "operational", likelihood: "medium", likelihoodBasis: { kind: "judgment", claimIds: [] },
+    epistemic: false, severity: "low", severityByDimension: { schedule: "low" }, severityAnchoring: "qualitative",
+    level: "low", treatment: "reduce", treatmentDetail: "Collect a status update.", triggers: [],
+    owner: null, ownerNeeded: true, acceptanceAuthority: "Project owner", status: "proposed",
+    whatWouldChangeIt: "A delivery update", derivedFromSourceIds: [],
+  };
+  const report = {
+    assessmentId: "ra-1", subjectKind: "findings", horizon: "2026-Q4", appetiteSource: "platform-default",
+    audienceTierEcho: null, risks: [risk], truncated: null, warnings: [],
+  };
+  it("uses the same strict S171 report inside the shared S010 input", () => {
+    const { input } = compileContract("S010");
+    const research = buildWorkResearchPack();
+    const riskContract = WorkSkillManifest.parse(research.skills.find(({ name }) => name === "S010")?.manifest.work);
+    const evidenceContract = WorkSkillManifest.parse(research.skills.find(({ name }) => name === "S171")?.manifest.work);
+    expect(riskContract.inputSchema.properties).toMatchObject({ evidenceReviewReport: evidenceContract.outputSchema });
+    expect(input(request)).toBe(true);
+    expect(input({ ...request, evidenceReviewReport: {} })).toBe(false);
+    expect(input({ ...request, subjectRef: {} })).toBe(false);
+    expect(input({ ...request, subjectKind: "options", options: [] })).toBe(false);
+  });
+  it("keeps risk decisions proposed and excludes unsupported high-likelihood judgments", () => {
+    const { output } = compileContract("S010");
+    expect(output(report)).toBe(true);
+    expect(output({ ...report, risks: [{ ...risk, status: "accepted" }] })).toBe(false);
+    expect(output({ ...report, risks: [{ ...risk, likelihood: "high" }] })).toBe(false);
+    expect(output({ ...report, risks: [{ ...risk, level: "high" }] })).toBe(false);
+  });
+});
+
+describe("S020 executive briefing candidate", () => {
+  const request = {
+    mode: "direct-chat", items: [{
+      kind: "status-item", itemId: "u1", text: "Setup is in progress.", effectiveStatus: "green",
+      ruleId: "status-rule-1", evidenceRefIds: ["record-1"],
+    }],
+    question: "What is the current status?", audience: { tier: "team", locale: "en-US" },
+    lengthBudget: { bodyMax: 100, bodyUnit: "words", blufMaxChars: 160 }, requireIndependentSupport: false,
+  };
+  const report = {
+    ok: true, draftKind: "preliminary-draft", bluf: null,
+    provisionalLead: { text: "Progress is preliminary.", refId: "u1", assertion: "preliminary" },
+    draftNotice: "Preliminary draft", keyPoints: [{
+      text: "The source has not been verified.", refId: "u1", refKind: "status-item",
+      assertion: "preliminary", comparisonShown: false, usedPartialVersion: false,
+    }],
+    readerQuestion: request.question, conflicts: [], caveats: [], unknowns: [], risks: [],
+    notDecided: "The delivery date is open.", omittedForAudience: [], distributionFlags: [], sentenceMap: [],
+    stats: { bodyLength: 5, bodyUnit: "words", blufChars: 0, itemsIn: 1, itemsUsed: 1 },
+  };
+  it("enforces the language unit and the maximum excerpt length", () => {
+    const { input } = compileContract("S020");
+    expect(input(request)).toBe(true);
+    expect(input({ ...request, lengthBudget: { ...request.lengthBudget, bodyUnit: "cjk-chars" } })).toBe(false);
+    expect(input({ ...request, question: "a".repeat(1201) })).toBe(false);
+  });
+  it("requires a preliminary assertion for a direct draft and comparison for metrics", () => {
+    const { output } = compileContract("S020");
+    expect(output(report)).toBe(true);
+    expect(output({ ...report, provisionalLead: { ...report.provisionalLead, assertion: "state" } })).toBe(false);
+    expect(output({ ...report, keyPoints: [{ ...report.keyPoints[0], refKind: "metric" }] })).toBe(false);
+  });
+});
+
+describe("S061 product discovery candidate", () => {
+  const request = { mode: "plan", intent: "Understand where new administrators stop during setup.", market: "US", locale: "en-US" };
+  const readout = {
+    planId: "plan-1", planVersion: 1, synthesisId: "synthesis-1", synthesisStatus: "provisional",
+    verdicts: [], limitations: [], discoveryState: "continue-provisional", stateRule: 3, nextEvidenceRequests: [], unplannedSignals: [],
+  };
+  it("bounds assumptions and requires a defined plan and synthesis when updating", () => {
+    const { input } = compileContract("S061");
+    expect(input(request)).toBe(true);
+    expect(input({ ...request, intent: "" })).toBe(false);
+    expect(input({ ...request, maxTestsPerPlan: 6 })).toBe(false);
+    expect(input({ mode: "update", locale: "en-US", planRef: { planId: "plan-1", planVersion: 1 } })).toBe(false);
+  });
+  it("keeps provisional research out of an unconditional continue decision", () => {
+    const { output } = compileContract("S061");
+    expect(output(readout)).toBe(true);
+    expect(output({ ...readout, discoveryState: "continue" })).toBe(false);
+    expect(output({ ...readout, opportunitySize: 10 })).toBe(false);
+  });
+});
+
+describe("S062 user interview planning candidate", () => {
+  const request = {
+    mode: "discovery", context: { who: "New admins", situation: "First setup" }, targetPopulation: "New workspace admins",
+    constraints: { plannedMinutes: 30, maxSessions: 6, channels: ["existing-customers"], modality: ["remote-video"],
+      languages: ["en-US"], jurisdiction: "US" }, locale: "en-US",
+  };
+  const consentPlan = ["record", "transcript", "ai_analysis", "attribution"].map(item =>
+    ({ item, whyNeeded: "Separate permission for this activity.", ifDeclined: "Continue without this activity." }));
+  const plan = {
+    planId: "plan-1", mode: "discovery", domainProfile: "product", locale: "en-US", status: "needs-clarification",
+    evidenceMode: "participant", decision: "", clarificationsNeeded: [{ field: "decision", why: "The decision is underspecified." }],
+    researchQuestions: [], droppedRqs: [], notAnswerableByInterview: [], strata: [], screener: [], recruitmentBias: [],
+    sampleRationale: "", stoppingRule: { noNewCodeConsecutiveSessions: 2, maxSessions: 6 }, consentPlan,
+    sensitiveQuestions: [], removedSensitiveQuestions: [], guide: [], qualityFindings: [], schedule: [],
+    pilotExcludedFromCorpus: true, limitations: [],
+  };
+  it("accepts an unresolved decision but rejects personal contact inputs and inconsistent localization", () => {
+    const { input } = compileContract("S062");
+    expect(input(request)).toBe(true);
+    expect(input({ ...request, participants: [] })).toBe(false);
+    expect(input({ ...request, constraints: { ...request.constraints, jurisdiction: "CN" } })).toBe(false);
+    expect(input({ ...request, mode: "evaluative" })).toBe(false);
+  });
+  it("requires distinct consent items and keeps a plan with an unresolved decision from ready status", () => {
+    const { output } = compileContract("S062");
+    expect(output(plan)).toBe(true);
+    expect(output({ ...plan, status: "ready-for-review" })).toBe(false);
+    expect(output({ ...plan, consentPlan: [consentPlan[0], consentPlan[0], consentPlan[2], consentPlan[3]] })).toBe(false);
+  });
+});
+
+describe("S067 PRD writing candidate", () => {
+  const prdRef = { documentId: "doc-1", versionId: "version-1" };
+  const request = { mode: "readiness", prdRef, locale: "en-US" };
+  const report = { readinessId: "readiness-1", prdRef, status: "ready", blockers: [] };
+  it("requires versioned references and prevents drafting payloads in readiness mode", () => {
+    const { input } = compileContract("S067");
+    expect(input(request)).toBe(true);
+    expect(input({ ...request, prdRef: { documentId: "doc-1" } })).toBe(false);
+    expect(input({ ...request, changeRequest: "Update an acceptance rule." })).toBe(false);
+    expect(input({ mode: "draft", locale: "en-US" })).toBe(false);
+  });
+  it("allows readiness results only with their corresponding blockers and no approval fields", () => {
+    const { output } = compileContract("S067");
+    expect(output(report)).toBe(true);
+    expect(output({ ...report, blockers: [{ kind: "blocking-question", ref: "q1" }] })).toBe(false);
+    expect(output({ ...report, status: "approved" })).toBe(false);
+  });
+});
+
+describe("S162 KPI design candidate", () => {
+  const request = { mode: "design-new", scope: "team", objective: "Improve setup completion.", reviewCadence: "monthly" };
+  const node = {
+    kpiId: "k1", name: "Setup completion", intent: "Track completed setup.", level: "L0", role: "target",
+    direction: "up", timing: "lagging", controllableBy: [], owner: null,
+    target: { value: null, unit: "share", basis: "unknown" },
+  };
+  const report = {
+    mode: request.mode, domainPack: "generic", domainPackSource: "fallback", decisionQuestion: request.objective,
+    nodes: [node], edges: [], decompositionChecks: [],
+    definitionRequests: [{ kpiId: "k1", intent: "Track setup completion", grain: "workspace", ambiguities: [] }],
+    existingMetricVerdicts: [], measurementPlan: [{ kpiId: "k1", action: "establish-baseline" }], openQuestions: [],
+  };
+  it("requires metrics for a review and caps the number of designed KPIs", () => {
+    const { input } = compileContract("S162");
+    expect(input(request)).toBe(true);
+    expect(input({ ...request, mode: "review-existing" })).toBe(false);
+    expect(input({ ...request, constraints: { maxKpis: 26 } })).toBe(false);
+  });
+  it("requires a primary target and safeguards a declared numerical target", () => {
+    const { output } = compileContract("S162");
+    expect(output(report)).toBe(true);
+    expect(output({ ...report, nodes: [] })).toBe(false);
+    expect(output({ ...report, nodes: [{ ...node, target: { ...node.target, value: 0.8, basis: "commitment" } }] })).toBe(false);
+    expect(output({ ...report, nodes: [{ ...node, target: { ...node.target, value: 0.8 } }] })).toBe(false);
+  });
+});
+
+describe("S172 data storytelling candidate", () => {
+  const request = {
+    mode: "ad-hoc", upstreamRefs: {}, question: "What is known about setup?",
+    audience: { level: "manager", numeracy: "low", timeBudget: "60s" }, locale: "en-US", format: "narrative-md",
+  };
+  const report = {
+    storyId: "story-1", mode: request.mode, locale: request.locale, domainProfile: "general", format: request.format,
+    upstreamDigest: { S161: null, S164: null, S158: null, S171: null, S063: null },
+    governingMessage: { text: "No conclusion is supported.", messageKind: "no-conclusion", anchorRefs: ["gap-1"], assertionStrength: "hypothesis" },
+    scqa: { situation: "The setup changed.", complication: "Evidence is missing.", question: "What changed?", answer: "Unknown." },
+    beats: [], caveatsBlock: [], priorBeliefResponses: [], openQuestionsForDecisionOwner: [],
+    omittedResults: [], claimsLedger: [], rendered: "No conclusion is supported.",
+  };
+  it("requires reviewed workflow references for external and analytical audiences", () => {
+    const { input } = compileContract("S172");
+    expect(input(request)).toBe(true);
+    expect(input({ ...request, audience: { ...request.audience, level: "external" } })).toBe(false);
+    expect(input({ ...request, mode: "analysis-readout", runId: "run-1" })).toBe(false);
+  });
+  it("rejects an unsupported conclusion and an upgraded evidence assertion", () => {
+    const { output } = compileContract("S172");
+    expect(output(report)).toBe(true);
+    expect(output({ ...report, governingMessage: { ...report.governingMessage, messageKind: "finding" } })).toBe(false);
+    expect(output({ ...report, beats: [{
+      beatId: "B1", headline: "Setup changed.", body: "Evidence is preliminary.",
+      anchor: { kind: "S171-claim", id: "c1" }, numbers: [], upstreamAllowed: "preliminary",
+      assertionStrength: "definitive", causalLanguage: false, optional: false,
+    }] })).toBe(false);
+  });
+});
+
+describe("S142 work item management candidate", () => {
+  const asOf = "2026-12-05T09:00:00Z";
+  const candidate = { candidateId: "c1", title: "Document setup", ownerHint: null, sourceRefs: [{ kind: "chat-turn", id: "turn-1" }] };
+  const request = {
+    mode: "direct", projectId: "project-1", candidates: [candidate], existingItems: [],
+    anchorAt: asOf, asOf, timeZone: "Asia/Shanghai", locale: "en-US",
+  };
+  const created = {
+    kind: "create", candidateId: "c1", proposalId: "proposal-1", fields: {
+      title: candidate.title, ownerUserId: "user-1", executor: null, dueAt: null, riskLevel: null, waitingOn: null, status: "todo",
+    }, dueDerivation: { stated: null, kind: "none" }, originRefs: ["turn-1"], executableVia: "POST /tasks",
+  };
+  const report = {
+    changeSetId: "changeset-1", mode: request.mode, projectId: request.projectId, proposals: [created],
+    dependencyProposals: [], needsOwner: [], needsTitle: [], findings: [], unwiredFields: [], openQuestions: [],
+    warnings: [], effectState: "proposed-not-applied",
+  };
+  it("requires sourced candidates for materialization and a member set for hygiene review", () => {
+    const { input } = compileContract("S142");
+    expect(input(request)).toBe(true);
+    expect(input({ ...request, candidates: [{ ...candidate, sourceRefs: [] }] })).toBe(false);
+    expect(input({ ...request, mode: "hygiene-review" })).toBe(false);
+  });
+  it("keeps changes proposed and rejects agent owners and inbox creation", () => {
+    const { output } = compileContract("S142");
+    expect(output(report)).toBe(true);
+    expect(output({ ...report, effectState: "applied" })).toBe(false);
+    expect(output({ ...report, proposals: [{ ...created, fields: { ...created.fields, ownerUserId: "agent:test" } }] })).toBe(false);
+    expect(output({ ...report, proposals: [{ ...created, fields: { ...created.fields, status: "inbox" } }] })).toBe(false);
+  });
+});
+
+describe("S070 sprint planning candidate", () => {
+  const request = {
+    mode: "plan", locale: "en-US", market: "US",
+    sprint: { name: "Setup sprint", startDate: "2026-12-07", endDate: "2026-12-18", timeZone: "America/New_York" },
+    team: { teamId: "team-1", members: [{ principalId: "user-1", allocation: 1 }], hoursPerDay: 8, ceremonyHours: 2 },
+    estimation: { unit: "points", scale: "fibonacci" },
+    candidates: [{ candidateId: "c1", title: "Finish setup", origin: "manual", estimate: { value: 2, source: "team" } }],
+  };
+  const report = {
+    planId: "plan-1", mode: "plan", sprint: request.sprint, entry: { mode: "unverified-backlog" }, status: "ready-for-commit",
+    capacity: { unit: "points", basis: "cold-start", workingDays: 10, calendarRef: null, people: [], totalPersonDays: 8, capacity: 5, loadCeiling: 0.6 },
+    goal: { text: "Finish setup", requirementIds: [], anchors: [], status: "ok" },
+    committed: [{ candidateId: "c1", estimate: 2, estimateSource: "team", s068Tier: "none", reason: "should" }],
+    stretch: [], excluded: [], mustNotFit: [], needsEstimate: [], tooLarge: [],
+    load: { committed: 2, stretch: 0, committedRatio: 0.4 }, risks: [], assumptions: [], handoff: {},
+  };
+  it("requires a calendar for CN planning and refuses unreasoned carryover", () => {
+    const { input } = compileContract("S070");
+    expect(input(request)).toBe(true);
+    expect(input({ ...request, market: "CN" })).toBe(false);
+    expect(input({ ...request, candidates: [{ ...request.candidates[0], origin: "carryover" }] })).toBe(false);
+  });
+  it("refuses a Skill-estimated commitment and a ready result with unmet estimates", () => {
+    const { output } = compileContract("S070");
+    expect(output(report)).toBe(true);
+    expect(output({ ...report, committed: [{ ...report.committed[0], estimateSource: "skill-proposed" }] })).toBe(false);
+    expect(output({ ...report, needsEstimate: ["c2"] })).toBe(false);
+    expect(output({ ...report, load: { ...report.load, committedRatio: 0.9 } })).toBe(false);
+  });
+});
+
+describe("S076 design handoff candidate", () => {
+  const prdRef = { documentId: "doc-1", versionId: "version-1" };
+  const request = {
+    designProjectId: "design-1", prototypeVersionId: "prototype-1", prdRef,
+    prdRequirements: [{ requirementId: "REQ-1", text: "Show current setup status." }],
+    targetPlatforms: ["web-desktop"], locales: ["en-US"],
+  };
+  const report = {
+    designProjectId: "design-1", prototypeVersionId: "prototype-1", designFingerprint: "a".repeat(64), prdRef,
+    tokens: { theme: "light", accent: "neutral", brand: null, font: "sans", radius: "default", density: "default" },
+    screens: [{ screenIndex: 0, frame: "Status", nodes: [{ nodeId: "status", type: "text", requirementIds: ["REQ-1"], states: [] }] }],
+    navigation: [], rawValues: [], acceptanceCriteria: [], uncoveredRequirements: [], untracedElements: [],
+    workItemDrafts: [], blockers: [], gaps: [], readiness: "ready", gapsAcceptedBy: null, injectionFlags: [],
+  };
+  it("requires a pinned prototype and disallows client-supplied run identity", () => {
+    const { input } = compileContract("S076");
+    expect(input(request)).toBe(true);
+    expect(input({ ...request, prototypeVersionId: undefined })).toBe(false);
+    expect(input({ ...request, orgId: "caller-claimed-org" })).toBe(false);
+  });
+  it("rejects unsupported design tokens, blockers hidden behind ready status, and caller acceptance", () => {
+    const { output } = compileContract("S076");
+    expect(output(report)).toBe(true);
+    expect(output({ ...report, tokens: { ...report.tokens, radius: "unknown" } })).toBe(false);
+    expect(output({ ...report, blockers: [{ kind: "SCREEN_NOT_DRAWN", ref: "screen-1", detail: "Screen missing." }] })).toBe(false);
+    expect(output({ ...report, gapsAcceptedBy: "user-1" })).toBe(false);
+  });
+});
+
+describe("S068 prioritization candidate", () => {
+  const candidate = { candidateId: "c1", kind: "requirement", title: "Show the current setup step." };
+  const request = { mode: "direct", candidates: [candidate, { ...candidate, candidateId: "c2" }], locale: "en-US" };
+  const report = {
+    proposalId: "proposal-1", version: 1, status: "proposed", mode: "rerank", locale: "en-US",
+    framework: { used: "ICE" }, pinned: [], unestimated: ["c1", "c2"], bands: [],
+    portfolio: { share: { incremental: "0/2", "big-bet": "0/2", "table-stakes": "0/2", unclassified: "2/2" } },
+    changes: [{ candidateId: "c1", fromBand: 2, toBand: 1, changeCause: "new-evidence:review-1" }], handoff: {},
+  };
+  it("rejects unsupported effort sources and requires new information for reranking", () => {
+    const { input } = compileContract("S068");
+    expect(input(request)).toBe(true);
+    expect(input({ ...request, mode: "rerank" })).toBe(false);
+    expect(input({ ...request, candidates: [{ ...candidate, factors: { effort: { value: 1, source: { kind: "assumed" } } } },
+      request.candidates[1]] })).toBe(false);
+  });
+  it("requires a documented reason for the change and keeps decisions proposed", () => {
+    const { output } = compileContract("S068");
+    expect(output(report)).toBe(true);
+    expect(output({ ...report, changes: [{ ...report.changes[0], changeCause: "looks nicer" }] })).toBe(false);
+    expect(output({ ...report, status: "approved" })).toBe(false);
+  });
+});
+
+describe("S069 roadmap planning candidate", () => {
+  const request = {
+    purpose: "plan", mode: "create", productScopeId: "product-1", calendar: "US-federal", locale: "en-US",
+    outcomes: [{ outcomeId: "o1", statement: "Improve setup.", metricRef: "setup" }],
+    initiatives: [{ initiativeId: "i1", title: "Clarify setup status", kind: "incremental", bucket: "feature",
+      estimate: { personWeeks: 2, confidence: "medium" } }],
+    rankingRef: { skill: "S068", rankingId: "ranking-1" }, capacity: { teams: [{ teamId: "team-1", headcount: 2 }] },
+  };
+  const ledger = {
+    netCapacityPersonWeeks: 5, plannedWorkRatio: 0.65, buckets: { feature: 3, health: 1, buffer: 1 },
+    nowLoad: 1.2, mix: { bet: 0, incremental: 1, foundation: 0 },
+  };
+  const health = { capacityLedger: ledger, churnNow: null, whiplashFlag: false,
+    healthObservations: [{ code: "OVERLOAD", detail: "The current plan is over capacity." }] };
+  it("requires an upstream ranking for a plan and an exact prior version for revision", () => {
+    const { input } = compileContract("S069");
+    expect(input(request)).toBe(true);
+    expect(input({ ...request, rankingRef: undefined })).toBe(false);
+    expect(input({ ...request, mode: "revise" })).toBe(false);
+  });
+  it("allows an overload to be recorded in the health projection and rejects plan-only fields there", () => {
+    const { output } = compileContract("S069");
+    expect(output(health)).toBe(true);
+    expect(output({ ...health, status: "approved" })).toBe(false);
+    expect(output({ ...health, planId: "plan-1" })).toBe(false);
   });
 });
