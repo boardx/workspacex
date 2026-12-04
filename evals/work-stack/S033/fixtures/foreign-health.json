@@ -1,0 +1,15 @@
+{
+  "asOf": "2026-06-01",
+  "renewalRadar": {
+    "workflowRunId": "flow-current",
+    "health": [
+      {
+        "accountId": "acct-F",
+        "color": "green",
+        "s035RunRef": "fake-run",
+        "workflowRunId": "flow-other",
+        "observedAt": "2026-06-01"
+      }
+    ]
+  }
+}

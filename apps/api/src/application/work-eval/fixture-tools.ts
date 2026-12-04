@@ -1,3 +1,4 @@
+import type { Health, RenewalFixture, SignalKind } from "./s033-renewal-types";
 import type { ClosePlanFixture } from "./s032-close-plan-types";
 import type { ForecastFixture } from "./s031-forecast-types";
 import type { EvidenceKind, PipelineDoc, PipelineFixture } from "./s030-pipeline-types";
@@ -303,6 +304,7 @@ export interface MergedFixture {
   pipelineReview?: PipelineFixture;
   forecasting?: ForecastFixture;
   closePlan?: ClosePlanFixture;
+  renewalRadar?: RenewalFixture;
   knowledgeCapture?: { forcedProfile?: Profile; timezoneOffsetMinutes?: number };
   responseDraftContext?: ResponseDraftFixtureContext;
   capacityRoster?: CapacityRosterFixture;
@@ -345,6 +347,10 @@ export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
   "crm.changeset.read",
   "effect.receipt.read",
   "email.read",
+  "mail.search",
+  "chat.search",
+  "tracker.read",
+  "product.usage.read",
   "docs.read",
   "org.suppression.read",
   "wx_knowledge_read",
@@ -384,6 +390,7 @@ export function mergeFixtures(fixtures: readonly unknown[]): MergedFixture {
     if (f.statisticalRun) merged.statisticalRun = f.statisticalRun;
     if (f.rcaContext) merged.rcaContext = {...merged.rcaContext,...f.rcaContext};
     if (f.riskContext) merged.riskContext = {...merged.riskContext,...f.riskContext};
+    if (f.renewalRadar) merged.renewalRadar = { ...merged.renewalRadar, ...f.renewalRadar };
     if (f.closePlan) merged.closePlan = { ...merged.closePlan, ...f.closePlan };
     if (f.forecasting) merged.forecasting = { ...merged.forecasting, ...f.forecasting };
     if (f.pipelineReview) merged.pipelineReview = { ...merged.pipelineReview, ...f.pipelineReview };
@@ -549,6 +556,50 @@ export class FixtureToolbox {
   companyIntelConfig() {
     const config = this.fixture.companyIntel;
     return { authorized: config?.authorized !== false, icp: config?.icp, hasTenantCrm: this.has("crm.read") };
+  }
+
+  renewalAccess() {
+    const fixture = this.fixture.renewalRadar;
+    return { actorId: fixture?.actorId, role: fixture?.role, teamOwners: fixture?.teamOwners, orgOwners: fixture?.orgOwners,
+      assignedAccounts: fixture?.assignedAccounts, mapping: fixture?.mapping };
+  }
+
+  readRenewalContracts(scope: string, owners?: Set<string>, accounts?: Set<string>) {
+    this.record("crm.read", scope);
+    return (this.fixture.renewalRadar?.records ?? []).filter(row => (!owners || owners.has(row.ownerId))
+      && (!accounts || accounts.has(row.accountId)) && !this.fixture.sourceAccess?.[row.sourceRecordRef]);
+  }
+
+  readRenewalLink(id: string, contractId: string, accountId: string) {
+    this.record("crm.read", id);
+    const matches = this.fixture.renewalRadar?.links?.filter(row => row.opportunityId === id && row.contractId === contractId && row.accountId === accountId);
+    return matches?.length === 1 && !this.fixture.sourceAccess?.[matches[0]!.sourceRecordRef] ? matches[0] : undefined;
+  }
+
+  readRenewalSignal(contractId: string, accountId: string, kind: SignalKind) {
+    const matches = this.fixture.renewalRadar?.observations?.filter(row => row.contractId === contractId && row.accountId === accountId && row.kind === kind);
+    const observed = matches?.length === 1 ? matches[0] : undefined;
+    if (!observed || !this.has(observed.channel)) return undefined;
+    this.record(observed.channel, observed.evidenceRef);
+    return this.fixture.sourceAccess?.[observed.evidenceRef] ? undefined : observed;
+  }
+
+  readRenewalHealth(claim: Health) {
+    const ctx = this.fixture.renewalRadar;
+    const matches = ctx?.workflowRunId ? ctx.health?.filter(row => row.workflowRunId === ctx.workflowRunId
+      && row.accountId === claim.accountId && row.s035RunRef === claim.s035RunRef && row.color === claim.color) : undefined;
+    return matches?.length === 1 && !this.fixture.sourceAccess?.[claim.s035RunRef] ? matches[0] : undefined;
+  }
+
+  readRenewalForecast(ref: string) {
+    const ctx = this.fixture.renewalRadar;
+    const matches = ctx?.workflowRunId ? ctx.forecasts?.filter(row => row.workflowRunId === ctx.workflowRunId && row.s031RunRef === ref) : undefined;
+    return matches?.length === 1 && !this.fixture.sourceAccess?.[ref] ? matches[0] : undefined;
+  }
+
+  renewalFx(date: string, currency: string) {
+    const matches = this.fixture.renewalRadar?.fx?.filter(row => row.date === date && row.currency === currency);
+    return matches?.length === 1 ? matches[0]?.rates : undefined;
   }
 
   readClosePlanContext(opportunityId: string, kind: "self" | "team", teamId?: string) {

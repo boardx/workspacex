@@ -1,0 +1,18 @@
+{
+  "asOf": "2026-06-01",
+  "renewalRadar": {
+    "actorId": "rep-self",
+    "role": "sales",
+    "observations": [
+      {
+        "contractId": "I",
+        "kind": "renewal-reminder-not-sent",
+        "evidenceRef": "ACT-9",
+        "observedAt": "2026-06-01",
+        "accountId": "acct-I",
+        "channel": "crm.read",
+        "state": "present"
+      }
+    ]
+  }
+}
