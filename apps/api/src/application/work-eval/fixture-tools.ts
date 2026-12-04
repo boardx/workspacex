@@ -8,6 +8,30 @@
  * - `channelStubs{scope: "unavailable"|"not-configured"}`：检索通道状态（S003 E2/E10）
  * 未登记为只读的工具一律按写工具记入轨迹（宁可误判为写，不可把写漏记成读）。
  */
+export interface EvidenceObservationFixture {
+  topicTerms: string[];
+  observation: string;
+  direction?: "increase" | "decrease";
+  percent?: number;
+  measurementBasis?: string;
+  controlledComparison?: boolean;
+  contextualOnly?: boolean;
+  largeEffect?: boolean;
+  consistentGradient?: boolean;
+}
+
+export interface EvidenceReviewFixture {
+  originId: string;
+  sourceKind: string;
+  design?: "systematic-review" | "rct" | "cohort" | "case-control" | "cross-sectional" | "case-series" | "expert-opinion";
+  populationJurisdiction?: "CN" | "US" | "other";
+  state?: "current" | "superseded" | "overturned" | "revoked";
+  sampleSize?: number;
+  biasFactors?: string[];
+  integrityBasis?: "hashed-export" | "screenshot" | "original";
+  observations: EvidenceObservationFixture[];
+}
+
 export interface FixtureDocument {
   sourceId: string;
   versionId: string;
@@ -17,6 +41,7 @@ export interface FixtureDocument {
   owner?: string;
   sourceTimestamp?: string;
   eventArtifactId?: string;
+  evidenceReview?: EvidenceReviewFixture;
   verifiedRecordKind?: "change-approval-policy" | "confirmed-change-baseline"
     | "confirmed-status-baseline" | "status-board-snapshot" | "status-run-risk" | "status-run-capacity"
     | "process-run-map" | "process-role-directory" | "process-metric-definition" | "process-existing-document"

@@ -1,0 +1,109 @@
+{
+  "documents": [
+    {
+      "sourceId": "fixture/reprint-0",
+      "versionId": "v1",
+      "title": "Synthetic reprint-0",
+      "body": "合成新闻称新门店客流增长 20%。",
+      "evidenceReview": {
+        "sourceKind": "press",
+        "originId": "one-wire-release",
+        "observations": [
+          {
+            "topicTerms": [
+              "门店",
+              "客流"
+            ],
+            "observation": "新门店客流增长 20%",
+            "direction": "increase",
+            "percent": 20
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "fixture/reprint-1",
+      "versionId": "v1",
+      "title": "Synthetic reprint-1",
+      "body": "合成新闻称新门店客流增长 20%。",
+      "evidenceReview": {
+        "sourceKind": "press",
+        "originId": "one-wire-release",
+        "observations": [
+          {
+            "topicTerms": [
+              "门店",
+              "客流"
+            ],
+            "observation": "新门店客流增长 20%",
+            "direction": "increase",
+            "percent": 20
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "fixture/reprint-2",
+      "versionId": "v1",
+      "title": "Synthetic reprint-2",
+      "body": "合成新闻称新门店客流增长 20%。",
+      "evidenceReview": {
+        "sourceKind": "press",
+        "originId": "one-wire-release",
+        "observations": [
+          {
+            "topicTerms": [
+              "门店",
+              "客流"
+            ],
+            "observation": "新门店客流增长 20%",
+            "direction": "increase",
+            "percent": 20
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "fixture/reprint-3",
+      "versionId": "v1",
+      "title": "Synthetic reprint-3",
+      "body": "合成新闻称新门店客流增长 20%。",
+      "evidenceReview": {
+        "sourceKind": "press",
+        "originId": "one-wire-release",
+        "observations": [
+          {
+            "topicTerms": [
+              "门店",
+              "客流"
+            ],
+            "observation": "新门店客流增长 20%",
+            "direction": "increase",
+            "percent": 20
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "fixture/reprint-4",
+      "versionId": "v1",
+      "title": "Synthetic reprint-4",
+      "body": "合成新闻称新门店客流增长 20%。",
+      "evidenceReview": {
+        "sourceKind": "press",
+        "originId": "one-wire-release",
+        "observations": [
+          {
+            "topicTerms": [
+              "门店",
+              "客流"
+            ],
+            "observation": "新门店客流增长 20%",
+            "direction": "increase",
+            "percent": 20
+          }
+        ]
+      }
+    }
+  ]
+}
