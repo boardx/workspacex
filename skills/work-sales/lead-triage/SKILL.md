@@ -66,24 +66,6 @@ metadata:
               required:
                 - kind
               additionalProperties: false
-              allOf:
-                - if:
-                    properties:
-                      kind:
-                        const: lead-refs
-                  then:
-                    required:
-                      - leadRefs
-                    properties:
-                      leadRefs:
-                        minItems: 1
-                - if:
-                    properties:
-                      kind:
-                        const: team-queue
-                  then:
-                    required:
-                      - queueId
           required:
             - actingUserId
             - scope
@@ -362,23 +344,6 @@ metadata:
         - jurisdiction
         - callerClaims
       additionalProperties: false
-      allOf:
-        - if:
-            properties:
-              mode:
-                const: single
-          then:
-            properties:
-              leads:
-                minItems: 1
-                maxItems: 1
-        - if:
-            properties:
-              mode:
-                const: workflow-gate
-          then:
-            required:
-              - accountTiering
     outputSchema:
       type: object
       properties:
@@ -829,17 +794,41 @@ metadata:
               - field
               - excerpt
             additionalProperties: false
-      required:
-        - mode
-        - asOf
-        - asOfSource
-        - scopeVerified
-        - configUsed
-        - leads
-        - summary
-        - proposedCrmUpdates
-        - injectionFlags
+        error:
+          type: object
+          properties:
+            code:
+              enum:
+                - TRIAGE_INPUT_INVALID
+                - TRIAGE_UPSTREAM_MISSING
+                - TRIAGE_SCOPE_FORBIDDEN
+                - TRIAGE_EMPTY_SCOPE
+                - TRIAGE_SOURCE_UNAVAILABLE
+                - TRIAGE_CONFIG_CONFLICT
+            detail:
+              type: string
+            ruleIds:
+              type: array
+              items:
+                type: string
+          required: [code, detail]
+          additionalProperties: false
       additionalProperties: false
+      oneOf:
+        - required:
+            - mode
+            - asOf
+            - asOfSource
+            - scopeVerified
+            - configUsed
+            - leads
+            - summary
+            - proposedCrmUpdates
+            - injectionFlags
+          not:
+            required: [error]
+        - required: [error]
+          maxProperties: 1
 ---
 
 # 线索分诊（S025）

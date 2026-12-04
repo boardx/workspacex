@@ -1,3 +1,4 @@
+import type { Scope, TriageFixture } from "./s025-triage-types";
 import type { ProspectFixture, ProspectPage, ProspectSeed } from "./s024-prospect-evidence";
 import type { PlanArtifact, PlanFixture } from "./s023-plan-types";
 import type { Snapshot as TieringSnapshot, TieringFixture } from "./s022-tiering-types";
@@ -290,6 +291,7 @@ export interface MergedFixture {
   accountTiering?: TieringFixture;
   accountPlanning?: PlanFixture;
   prospecting?: ProspectFixture;
+  leadTriage?: TriageFixture;
   knowledgeCapture?: { forcedProfile?: Profile; timezoneOffsetMinutes?: number };
   responseDraftContext?: ResponseDraftFixtureContext;
   capacityRoster?: CapacityRosterFixture;
@@ -367,6 +369,7 @@ export function mergeFixtures(fixtures: readonly unknown[]): MergedFixture {
     if (f.statisticalRun) merged.statisticalRun = f.statisticalRun;
     if (f.rcaContext) merged.rcaContext = {...merged.rcaContext,...f.rcaContext};
     if (f.riskContext) merged.riskContext = {...merged.riskContext,...f.riskContext};
+    if (f.leadTriage) merged.leadTriage = { ...merged.leadTriage, ...f.leadTriage };
     if (f.prospecting) merged.prospecting = { ...merged.prospecting, ...f.prospecting };
     if (f.accountPlanning) merged.accountPlanning = { ...merged.accountPlanning, ...f.accountPlanning };
     if (f.accountTiering) merged.accountTiering = { ...merged.accountTiering, ...f.accountTiering };
@@ -526,6 +529,30 @@ export class FixtureToolbox {
   companyIntelConfig() {
     const config = this.fixture.companyIntel;
     return { authorized: config?.authorized !== false, icp: config?.icp, hasTenantCrm: this.has("crm.read") };
+  }
+
+  triageContext() {
+    const ctx = this.fixture.leadTriage;
+    return { actorId: ctx?.actorId, teamQueues: ctx?.teamQueues ?? [], calendars: ctx?.calendars };
+  }
+
+  readTriageLeads(actorId: string, scope: Scope) {
+    this.record("crm.read", scope.queueId ?? scope.kind);
+    const ctx = this.fixture.leadTriage;
+    if (ctx?.actorId !== actorId || ctx.crm?.state !== "ok") return undefined;
+    const leads = ctx.crm.leads.filter(row => scope.kind === "team-queue"
+      ? ctx.teamQueues?.includes(scope.queueId ?? "") && row.queueId === scope.queueId
+      : row.ownerId === actorId && (scope.kind === "self" || scope.leadRefs?.includes(row.leadRef)));
+    return { leads, facts: ctx.crm.facts };
+  }
+
+  readTriageTiering(resultRef: string) {
+    return this.fixture.sourceAccess?.[resultRef] ? undefined : this.fixture.leadTriage?.tiering?.[resultRef];
+  }
+
+  readTriageIntel(ref: string, leadRef: string) {
+    const evidence = this.fixture.leadTriage?.intel?.[ref];
+    return !this.fixture.sourceAccess?.[ref] && evidence?.leadRef === leadRef ? evidence.signals : [];
   }
 
   readProspectSource(sourceId: string) {
