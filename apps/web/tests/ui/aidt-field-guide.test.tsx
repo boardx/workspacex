@@ -49,13 +49,12 @@ it.each([1, 2, 3, 4, 5, 6, 7] as const)("step %i presents a direct review withou
   render(flow.draw(0));
   expect(screen.queryByRole("textbox")).toBeNull();
   fireEvent.click(await screen.findByRole("button", { name: "结束本轮" }));
-  fireEvent.click(await screen.findByRole("button", { name: "直接结束" }));
   expect(flow.sendText).not.toHaveBeenCalled();
   const confirm = await screen.findByTestId("aidt-guide-confirm");
   expect(flow.generate).not.toHaveBeenCalled();
   fireEvent.click(confirm);
   await waitFor(() => expect(flow.generate).toHaveBeenCalledTimes(1));
-  expect(request.mock.calls.flatMap(call => call[2] ? [call[2].action] : [])).toEqual(["requestEnd", "endDirect", "confirmRound"]);
+  expect(request.mock.calls.flatMap(call => call[2] ? [call[2].action] : [])).toEqual(["endDirect", "confirmRound"]);
   expect(flow.generate.mock.calls[0]?.[0].round.phase).toBe("closed");
 });
 
@@ -266,7 +265,10 @@ it.each([1, 2, 3, 4, 5, 6, 7] as const)("step %i lets the group revise a proposa
 it("asks the active step coach about the current field without confirming a group answer", async () => {
   const flow = session(1, true);
   render(flow.draw(0));
-  fireEvent.click(await screen.findByRole("button", {name:"请引导师解释"}));
+  fireEvent.click(await screen.findByRole("button", {name:"填写这一项"}));
+  fireEvent.change(screen.getByLabelText("小组回答"), {target: {value: "尚在讨论的想法"}});
+  fireEvent.click(screen.getByRole("button", {name:"请引导师解释"}));
+  expect(screen.getByLabelText("小组回答")).toHaveValue("尚在讨论的想法");
   expect(flow.sendText).toHaveBeenCalledWith(expect.stringContaining(flow.initialState.currentField!.label));
   expect(request.mock.calls.map(call => call[2]).filter(Boolean)).toEqual([]);
 });
