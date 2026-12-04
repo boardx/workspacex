@@ -1,3 +1,4 @@
+export { orderWhiteboardStack } from './stacking-order';
 export { createWhiteboardDocument, cloneDocument, readObjects, readStoredObject, validateDocument, executeCommands, copyObjects } from './document';
 export { BoardCommandPort, WhiteboardCommandOrigin, type BoardCommandAccepted, type BoardCommandEnvelope } from './command-port';
 export { WhiteboardUndo } from './undo';

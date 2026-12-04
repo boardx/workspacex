@@ -42,6 +42,13 @@ if (kind === 'editing-link' || kind === 'editing-layout') {
       } },
     ];
 }
+if (kind === 'stacking-overlap') {
+  const items: WhiteboardObject[] = [
+    { ...make('a-blue', 'sticky', { ...geometry, x: x + 64 }), text: '', style: { fill: '#96C5FF' }, orderKey: 'z' },
+    { ...make('z-yellow', 'sticky'), text: '', style: { fill: '#FFE99A' }, orderKey: 'a' },
+  ];
+  commands = items.map(object => ({ type: 'create', object }));
+}
 if (kind === 'arrange-layer' || kind === 'arrange-ungroup') {
   const itemWidth = Math.min(150, Math.floor(innerWidth * .27));
   const itemGeometry = { ...geometry, width: itemWidth, height: 90 };

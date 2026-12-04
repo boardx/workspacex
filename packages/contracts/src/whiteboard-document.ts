@@ -1,6 +1,8 @@
 import { z } from 'zod';
 
 /** Content contract only. Actor identity, ACL and durable sequence belong to the host. */
+export const WHITEBOARD_LAYER_LIMIT = 1_000_000;
+const WhiteboardLayer = z.number().int().min(-WHITEBOARD_LAYER_LIMIT).max(WHITEBOARD_LAYER_LIMIT);
 export const WHITEBOARD_LIMITS = { objects: 10000, tombstones: 10000, text: 20000, batch: 1000, layoutSelection: 500, extensionBytes: 16384 } as const;
 const BINARY_KEY = /(base64|binary|bytes?|blob|payload|buffers?|chunks?|fragments?)/i;
 const OPAQUE_KEY = /opaque/i;
@@ -131,7 +133,7 @@ export const WhiteboardObject = z.object({
   kind: z.enum(['sticky', 'text', 'rectangle', 'ellipse', 'frame', 'group', 'connector', 'image', 'drawing', 'extension']),
   geometry: WhiteboardGeometry, text: z.string().max(WHITEBOARD_LIMITS.text), style: WhiteboardStyle,
   parentId: WhiteboardObjectId.nullable().default(null), orderKey: z.string().max(128).default(''),
-  locked: z.boolean().optional(), hidden: z.boolean().optional(), zIndex: z.number().int().min(-1000000).max(1000000).optional(),
+  locked: z.boolean().optional(), hidden: z.boolean().optional(), zIndex: WhiteboardLayer.optional(),
   connector: WhiteboardConnector.optional(),
   restoredFrom: WhiteboardObjectId.optional(),
   extensionData: WhiteboardExtensionData.optional(),
@@ -162,7 +164,7 @@ export const WhiteboardCommand = z.union([
     if (keyed === replacement || (keyed && (command.key === undefined || command.value === undefined))) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Extension command must update one key or replace the full extension object' });
   }),
   z.object({ type: z.literal('parent'), id: WhiteboardObjectId, parentId: WhiteboardObjectId.nullable(), orderKey: z.string().max(128) }).strict(),
-  z.object({ type: z.literal('state'), id: WhiteboardObjectId, locked: z.boolean().optional(), hidden: z.boolean().optional(), zIndex: z.number().int().min(-1000000).max(1000000).optional() }).strict(),
+  z.object({ type: z.literal('state'), id: WhiteboardObjectId, locked: z.boolean().optional(), hidden: z.boolean().optional(), zIndex: WhiteboardLayer.optional() }).strict(),
   z.object({ type: z.literal('connector'), id: WhiteboardObjectId, connector: WhiteboardConnector }).strict(),
   z.object({ type: z.literal('delete'), id: WhiteboardObjectId }).strict(),
   /** Restore the same logical object identity from its durable tombstone. */
