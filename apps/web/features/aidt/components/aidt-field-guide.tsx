@@ -1,6 +1,7 @@
 "use client";
 
 import { DirectOutputContext } from "./aidt-card-layout";
+import { GuideSnapshotContext, rememberGuide } from "../lib/aidt-guide-cache";
 import * as React from "react";
 import Link from "next/link";
 import { ChatHostTextActionContext } from "@/components/chat/chat-host-panel";
@@ -67,7 +68,12 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
   const preflight = React.useContext(AidtMaterialPreflight);
   const conversationOnly = stageId === 2 && !!preflight;
   const materials = useAidtInterviewMaterialChat(interviewMaterials, preflight?.restrictions, conversationOnly);
-  const [state, setState] = React.useState<AidtGuideState>();
+  const snapshots = React.useContext(GuideSnapshotContext);
+  const snapshotKey = JSON.stringify([stageId, entityId, readOnly]);
+  const [state, setState] = React.useState<AidtGuideState | undefined>(() => {
+    const entry = snapshots?.get(snapshotKey);
+    return entry && entry.until > Date.now() && (artifactRevision === undefined || entry.state.artifactRevision === artifactRevision) ? entry.state : undefined;
+  });
   const stepAgent = React.useContext(AidtStepAgentContext);
   const selection = useOptionalCopilotKitV2AgentSelection();
   const waitingForStepAgent = stepAgent === null || (!!stepAgent && selection?.selectedAgentId !== stepAgent);
@@ -113,6 +119,7 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
       if (controller.signal.aborted) return;
       const previous = observed.current;
       observed.current = { turn, head: next.artifactRevision };
+      rememberGuide(snapshots, snapshotKey, next);
       setState(next);
       setReadMaterial(completedMaterial);
       setError("");
@@ -125,10 +132,10 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
         callbacks.current.onArtifactChanged();
       } else if (settled) callbacks.current.onProgressChanged?.();
     }).catch(cause => {
-      if (!controller.signal.aborted) { setState(undefined); setError(guideError(cause, "暂时无法读取本轮进度。")); }
+      if (!controller.signal.aborted) { snapshots?.delete(snapshotKey); setState(undefined); setError(guideError(cause, "暂时无法读取本轮进度。")); }
     }).finally(() => { if (!controller.signal.aborted) setReading(false); });
     return () => controller.abort();
-  }, [scope, turn, refresh, artifactRevision, completedMaterial]);
+  }, [scope, turn, refresh, artifactRevision, completedMaterial, snapshots, snapshotKey]);
 
   const materialAction = React.useRef(materials.handleMessage);
   materialAction.current = materials.handleMessage;
@@ -247,6 +254,7 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
           // authorized read can populate the legacy archive.
           if (state.exchanges?.length || next.exchanges?.length) reload();
           next = { ...next, exchanges: undefined };
+          rememberGuide(snapshots, snapshotKey, next);
           setState(next);
           pendingCommand.current = undefined;
         }
@@ -274,7 +282,7 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
     setBusy(true);
     try {
       const next = await requestAidtGuide(scope, controller.signal, command);
-      if (!controller.signal.aborted) setState(next);
+      if (!controller.signal.aborted) { rememberGuide(snapshots, snapshotKey, next); setState(next); }
     } catch (cause) {
       if (!controller.signal.aborted && cause instanceof ApiError && cause.status === 409) reload();
       throw cause;
