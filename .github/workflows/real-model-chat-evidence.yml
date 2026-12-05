@@ -160,11 +160,16 @@ jobs:
 
           api_image_repository = 'workspacex-cn-prod-registry.cn-shanghai.cr.aliyuncs.com/workspacex-prod/api'
           docker = ["/usr/bin/docker", "--host", "unix:///var/run/docker.sock"]
-          listing = read_only([*docker, "ps", "-a", "--format", "{{.ID}}\t{{.Image}}"])
-          entries = [line.split("\t", 1) for line in (listing or "").splitlines()]
-          containers = [entry[0] for entry in entries if len(entry) == 2
-                        and re.fullmatch(r"[a-f0-9]{12,64}", entry[0])
-                        and entry[1].startswith((api_image_repository + "@", api_image_repository + ":"))]
+          listing = read_only([*docker, "ps", "-a", "--format", "{{.ID}}\t{{.Image}}\t{{.Names}}"])
+          entries = [line.split("\t", 2) for line in (listing or "").splitlines()]
+          containers = []
+          for entry in entries:
+              if len(entry) != 3 or not re.fullmatch(r"[a-f0-9]{12,64}", entry[0]):
+                  continue
+              identifier, image, name = entry
+              if (image.startswith((api_image_repository + "@", api_image_repository + ":"))
+                  or re.fullmatch(r"(?:workspacex(?:-devapp)?|wsx-devapp|devapp)[-_]api(?:[-_]\d+)?", name)):
+                  containers.append(identifier)
           print(json.dumps({"docker_inventory_readable": listing is not None,
                             "containers_visible": len(entries), "api_containers": len(containers)}))
           for start, end, ids in windows:
