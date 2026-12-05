@@ -98,6 +98,7 @@ export const DB_FREE_TEST_PREFIXES = [
   "tests/work-eval/s065-map-contract.test.ts",
   "tests/work-eval/s066-brainstorm-contract.test.ts",
   "tests/work-eval/s067-prd-contract.test.ts",
+  "tests/work-eval/s072-metrics-contract.test.ts",
   "tests/work-eval/s158-derivation.test.ts",
   "tests/work-eval/s160-loopback.test.ts",
   "tests/work-eval/s162-loopback.test.ts",

@@ -112,6 +112,7 @@ MetricsReviewInput = {
 ```ts
 MetricsReviewReport = {
   reportId: string; reportVersion: number; reportDigest: string;      // sha256(规范化 JSON，不含 digest)
+  errorCode?: "NO_EVALUABLE_METRIC";
   mode: Mode; window: ResolvedWindow;                                  // comparison 已解析
   headline: Array<{ metricId: string; sentence: string }>;             // ≤5；只含 L0/L1（periodic）
   verdicts: Array<MetricVerdict>;
@@ -137,10 +138,13 @@ MetricVerdict = {
   current: number | null; comparisonWoW: number | null; comparisonYoY: number | null; target: number | null;   // = S162 target.value（S162 target 为 { value; unit; byDate?; basis }）
   movement: "up" | "down" | "flat" | "no-baseline" | "insufficient-sample" | "not-evaluated";
   noiseBand?: { low: number; high: number; periods: number; k: number };
+  notes?: string[]; missingDates?: string[]; definitionChangedAt?: string[];
+  comparisonAlignment?: "lunar" | "calendar" | "not-available";
+  additionalDecompositions?: NonNullable<MetricVerdict["decomposition"]>[];
   decomposition?: { dimension: string; primaryDriver: "rate" | "mix-shift" | "mixed";
                     segments: Array<{ key: string; rateContribution: number; mixContribution: number }>;
                     simpsonFlag: boolean; ecosystemTension?: string };
-  explanation: { kind: "temporally-associated"; eventIds: string[]; text: string } | { kind: "unexplained" } | { kind: "not-needed" };
+  explanation: { kind: "temporally-associated"; eventIds: string[]; sources: Array<{ eventId: string; sourceRef: string }>; text: string } | { kind: "unexplained" } | { kind: "not-needed" };
   confidence: "high" | "medium" | "low";
   dataSource: "server-data" | "caller-declared";
 }
@@ -208,7 +212,7 @@ MetricVerdict = {
 | E2 | 日粒度注册转化率，窗口最后 2 天无数据，`freshnessSlaHours=24` | `verdict="untrusted"`，`reasons` 含 `stale`；无任何趋势句 |
 | E3 | 8 周历史周度转化率 [12.1,11.8,12.4,12.0,11.9,12.3,12.2,12.0]%，本周 11.7% | 噪声带（k=3）包含 11.7 → `movement="flat"`，`verdict="healthy"`；`noiseBand.periods=8` |
 | E4 | 同上但本周 9.8%，`eventLog` 无第 ±3 天事件 | `movement="down"`，`explanation.kind="unexplained"`，`openQuestions` 含该指标；输出不含「因为 / 导致」 |
-| E5 | 整体付费转化 5.0%→4.6%；分群：自然流量 6%→6%（占比 60%→40%），投放 3.5%→3.5%（40%→60%） | `primaryDriver="mix-shift"`，两个分群 `rateContribution=0`；贡献之和 = −0.4pp（不变式 6） |
+| E5 | 整体付费转化 5.0%→4.5%；分群：自然流量 6%→6%（占比 60%→40%），投放 3.5%→3.5%（40%→60%） | `primaryDriver="mix-shift"`，两个分群 `rateContribution=0`；贡献之和 = −0.5pp（不变式 6） |
 | E6 | 整体留存下降，但 iOS、Android、Web 三个分群各自上升（新增大量低留存的 Web 用户） | `simpsonFlag=true`；headline 句子以分群为准，不写「留存下降」 |
 | E7 | experiment-metric-audit：主指标「每组织周活席位」，`randomizationUnit="user"`；护栏「P95 延迟」近 8 期有 1 期 `incomplete` | 主指标 `unitMismatch` 且 `experimentReady=false`；护栏 `experimentReady=false`，`blockers` 非空；每个输入指标在 `experimentReadiness` 恰一次 |
 | E8 | outcome-review：路线图项「智能搜索」上线后搜索成功率在噪声带内，无 `experimentResultRef` | `result="no-detectable-change"`，`basis="noise-band"`；报告无「失败/成功」字样 |

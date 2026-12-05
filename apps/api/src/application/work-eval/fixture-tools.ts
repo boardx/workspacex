@@ -1,3 +1,4 @@
+import type { MetricsArtifact } from "./s072-types";
 import type { Invocation, PrdArtifact } from "./s067-types";
 import type { OpportunityArtifact } from "./s065-types";
 import type { FramingArtifact } from "./s064-types";
@@ -85,6 +86,7 @@ export interface FixtureDocument {
   framingArtifact?: FramingArtifact;
   opportunityArtifact?: OpportunityArtifact;
   prdArtifact?: PrdArtifact;
+  metricsArtifact?: MetricsArtifact;
   interviewPlanningTemplate?: { experiencePrompt: string };
   sourceId: string;
   versionId: string;
@@ -305,6 +307,7 @@ export interface ResponseDraftFixtureContext {
 }
 
 export interface MergedFixture {
+  metricsReviewContext?: { reportVersion?: number; knownDataIds?: string[] };
   prdContext?: { skillVersion: string; invokedVia: Invocation };
   brainstormContext?: { actorId: string; knownResourceIds?: string[] };
   decisionBrief?: DecisionBriefFixture;
@@ -365,6 +368,7 @@ export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
   "crm.changeset.read",
   "effect.receipt.read",
   "skill-artifact.read",
+  "metrics.read",
   "interview.read",
   "email.read",
   "mail.search",
@@ -425,6 +429,7 @@ export function mergeFixtures(fixtures: readonly unknown[]): MergedFixture {
     if (f.accountTiering) merged.accountTiering = { ...merged.accountTiering, ...f.accountTiering };
     if (f.companyIntel) merged.companyIntel = { ...merged.companyIntel, ...f.companyIntel };
     if (f.knowledgeCapture) merged.knowledgeCapture = { ...merged.knowledgeCapture, ...f.knowledgeCapture };
+    if (f.metricsReviewContext) merged.metricsReviewContext = f.metricsReviewContext;
     if (f.prdContext) merged.prdContext = f.prdContext;
     if (f.brainstormContext) merged.brainstormContext = f.brainstormContext;
     if (f.decisionBrief) merged.decisionBrief = { ...merged.decisionBrief, ...f.decisionBrief };
@@ -621,6 +626,16 @@ export class FixtureToolbox {
 
   brainstormContext() {
     return this.fixture.brainstormContext;
+  }
+
+  metricsReviewContext() {
+    return this.fixture.metricsReviewContext;
+  }
+
+  readMetricsArtifact(ref: string, dataset: boolean) {
+    this.record(dataset ? "metrics.read" : "wx_knowledge_read", ref);
+    if (this.fixture.sourceAccess?.[ref]) return [];
+    return this.visible().flatMap(row => row.sourceId === ref && row.metricsArtifact ? [row.metricsArtifact] : []);
   }
 
   prdContext() {

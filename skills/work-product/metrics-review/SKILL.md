@@ -315,429 +315,470 @@ metadata:
                     - experimentRole
                     - randomizationUnit
     outputSchema:
-      type: object
-      properties:
-        reportId:
-          type: string
-        reportVersion:
-          type: number
-        reportDigest:
-          type: string
-          pattern: ^[0-9a-f]{64}$
-        mode:
-          enum:
-            - periodic
-            - experiment-metric-audit
-            - outcome-review
-        window:
-          type: object
+      anyOf:
+        - type: object
           properties:
-            current:
-              type: object
-              properties:
-                start:
-                  type: string
-                end:
-                  type: string
-              required:
-                - start
-                - end
-              additionalProperties: false
-            comparison:
-              type: object
-              properties:
-                start:
-                  type: string
-                end:
-                  type: string
-              required:
-                - start
-                - end
-              additionalProperties: false
-            grain:
+            errorCode:
+              const: NO_EVALUABLE_METRIC
+            reportId:
+              type: string
+            reportVersion:
+              type: number
+            reportDigest:
+              type: string
+              pattern: ^[0-9a-f]{64}$
+            mode:
               enum:
-                - day
-                - week
-                - month
-          required:
-            - current
-            - comparison
-            - grain
-          additionalProperties: false
-        headline:
-          type: array
-          items:
-            type: object
-            properties:
-              metricId:
-                type: string
-              sentence:
-                type: string
-            required:
-              - metricId
-              - sentence
-            additionalProperties: false
-          maxItems: 5
-        verdicts:
-          type: array
-          items:
-            type: object
-            properties:
-              metricId:
-                type: string
-              level:
-                enum:
-                  - L0
-                  - L1
-                  - L2
-              definition:
+                - periodic
+                - experiment-metric-audit
+                - outcome-review
+            window:
+              type: object
+              properties:
+                current:
+                  type: object
+                  properties:
+                    start:
+                      type: string
+                    end:
+                      type: string
+                  required:
+                    - start
+                    - end
+                  additionalProperties: false
+                comparison:
+                  type: object
+                  properties:
+                    start:
+                      type: string
+                    end:
+                      type: string
+                  required:
+                    - start
+                    - end
+                  additionalProperties: false
+                grain:
+                  enum:
+                    - day
+                    - week
+                    - month
+              required:
+                - current
+                - comparison
+                - grain
+              additionalProperties: false
+            headline:
+              type: array
+              items:
                 type: object
                 properties:
-                  ref:
-                    type:
-                      - string
-                      - 'null'
-                  version:
+                  metricId:
+                    type: string
+                  sentence:
+                    type: string
+                required:
+                  - metricId
+                  - sentence
+                additionalProperties: false
+              maxItems: 5
+            verdicts:
+              type: array
+              items:
+                type: object
+                properties:
+                  metricId:
+                    type: string
+                  level:
+                    enum:
+                      - L0
+                      - L1
+                      - L2
+                  definition:
+                    type: object
+                    properties:
+                      ref:
+                        type:
+                          - string
+                          - 'null'
+                      version:
+                        type:
+                          - number
+                          - 'null'
+                      source:
+                        enum:
+                          - S166
+                          - S074
+                          - caller-declared
+                          - none
+                    required:
+                      - ref
+                      - version
+                      - source
+                    additionalProperties: false
+                  verdict:
+                    enum:
+                      - healthy
+                      - watch
+                      - concern
+                      - incomparable
+                      - untrusted
+                  reasons:
+                    type: array
+                    items:
+                      enum:
+                        - no-definition
+                        - definition-changed
+                        - stale
+                        - incomplete
+                        - out-of-band-bad
+                        - out-of-band-good
+                        - wow-yoy-conflict
+                        - below-threshold
+                        - simpson
+                        - vanity-risk
+                  current:
                     type:
                       - number
                       - 'null'
-                  source:
-                    enum:
-                      - S166
-                      - S074
-                      - caller-declared
-                      - none
-                required:
-                  - ref
-                  - version
-                  - source
-                additionalProperties: false
-              verdict:
-                enum:
-                  - healthy
-                  - watch
-                  - concern
-                  - incomparable
-                  - untrusted
-              reasons:
-                type: array
-                items:
-                  enum:
-                    - no-definition
-                    - definition-changed
-                    - stale
-                    - incomplete
-                    - out-of-band-bad
-                    - out-of-band-good
-                    - wow-yoy-conflict
-                    - below-threshold
-                    - simpson
-                    - vanity-risk
-              current:
-                type:
-                  - number
-                  - 'null'
-              comparisonWoW:
-                type:
-                  - number
-                  - 'null'
-              comparisonYoY:
-                type:
-                  - number
-                  - 'null'
-              target:
-                type:
-                  - number
-                  - 'null'
-              movement:
-                enum:
-                  - up
-                  - down
-                  - flat
-                  - no-baseline
-                  - insufficient-sample
-                  - not-evaluated
-              noiseBand:
-                type: object
-                properties:
-                  low:
-                    type: number
-                  high:
-                    type: number
-                  periods:
-                    type: number
-                  k:
-                    type: number
-                required:
-                  - low
-                  - high
-                  - periods
-                  - k
-                additionalProperties: false
-              decomposition:
-                type: object
-                properties:
-                  dimension:
-                    type: string
-                  primaryDriver:
-                    enum:
-                      - rate
-                      - mix-shift
-                      - mixed
-                  segments:
+                  comparisonWoW:
+                    type:
+                      - number
+                      - 'null'
+                  comparisonYoY:
+                    type:
+                      - number
+                      - 'null'
+                  target:
+                    type:
+                      - number
+                      - 'null'
+                  notes:
                     type: array
-                    items:
-                      type: object
-                      properties:
-                        key:
-                          type: string
-                        rateContribution:
-                          type: number
-                        mixContribution:
-                          type: number
-                      required:
-                        - key
-                        - rateContribution
-                        - mixContribution
-                      additionalProperties: false
-                  simpsonFlag:
-                    type: boolean
-                  ecosystemTension:
-                    type: string
-                required:
-                  - dimension
-                  - primaryDriver
-                  - segments
-                  - simpsonFlag
-                additionalProperties: false
-              explanation:
-                anyOf:
-                  - type: object
+                    items: {type: string}
+                  missingDates:
+                    type: array
+                    items: {type: string}
+                  definitionChangedAt:
+                    type: array
+                    items: {type: string}
+                  comparisonAlignment:
+                    enum: [lunar, calendar, not-available]
+                  movement:
+                    enum:
+                      - up
+                      - down
+                      - flat
+                      - no-baseline
+                      - insufficient-sample
+                      - not-evaluated
+                  noiseBand:
+                    type: object
                     properties:
-                      kind:
-                        const: temporally-associated
-                      eventIds:
+                      low:
+                        type: number
+                      high:
+                        type: number
+                      periods:
+                        type: number
+                      k:
+                        type: number
+                    required:
+                      - low
+                      - high
+                      - periods
+                      - k
+                    additionalProperties: false
+                  decomposition: &decompositionSchema
+                    type: object
+                    properties:
+                      dimension:
+                        type: string
+                      primaryDriver:
+                        enum:
+                          - rate
+                          - mix-shift
+                          - mixed
+                      segments:
                         type: array
                         items:
-                          type: string
-                      text:
+                          type: object
+                          properties:
+                            key:
+                              type: string
+                            rateContribution:
+                              type: number
+                            mixContribution:
+                              type: number
+                          required:
+                            - key
+                            - rateContribution
+                            - mixContribution
+                          additionalProperties: false
+                      simpsonFlag:
+                        type: boolean
+                      ecosystemTension:
                         type: string
                     required:
-                      - kind
-                      - eventIds
-                      - text
+                      - dimension
+                      - primaryDriver
+                      - segments
+                      - simpsonFlag
                     additionalProperties: false
-                  - type: object
-                    properties:
-                      kind:
-                        const: unexplained
-                    required:
-                      - kind
-                    additionalProperties: false
-                  - type: object
-                    properties:
-                      kind:
-                        const: not-needed
-                    required:
-                      - kind
-                    additionalProperties: false
-              confidence:
-                enum:
-                  - high
-                  - medium
-                  - low
-              dataSource:
-                enum:
-                  - server-data
-                  - caller-declared
-            required:
-              - metricId
-              - definition
-              - verdict
-              - reasons
-              - current
-              - comparisonWoW
-              - comparisonYoY
-              - target
-              - movement
-              - explanation
-              - confidence
-              - dataSource
-            additionalProperties: false
-            allOf:
-              - if:
-                  properties:
-                    verdict:
-                      enum:
-                        - untrusted
-                        - incomparable
-                then:
-                  properties:
-                    movement:
-                      const: not-evaluated
-                    explanation:
+                  additionalDecompositions:
+                    type: array
+                    maxItems: 2
+                    items: *decompositionSchema
+                  explanation:
+                    anyOf:
+                      - type: object
+                        properties:
+                          kind:
+                            const: temporally-associated
+                          eventIds:
+                            type: array
+                            items:
+                              type: string
+                          sources:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                eventId: {type: string}
+                                sourceRef: {type: string}
+                              required: [eventId, sourceRef]
+                              additionalProperties: false
+                          text:
+                            type: string
+                        required:
+                          - kind
+                          - eventIds
+                          - sources
+                          - text
+                        additionalProperties: false
+                      - type: object
+                        properties:
+                          kind:
+                            const: unexplained
+                        required:
+                          - kind
+                        additionalProperties: false
+                      - type: object
+                        properties:
+                          kind:
+                            const: not-needed
+                        required:
+                          - kind
+                        additionalProperties: false
+                  confidence:
+                    enum:
+                      - high
+                      - medium
+                      - low
+                  dataSource:
+                    enum:
+                      - server-data
+                      - caller-declared
+                required:
+                  - metricId
+                  - definition
+                  - verdict
+                  - reasons
+                  - current
+                  - comparisonWoW
+                  - comparisonYoY
+                  - target
+                  - movement
+                  - explanation
+                  - confidence
+                  - dataSource
+                additionalProperties: false
+                allOf:
+                  - if:
                       properties:
-                        kind:
-                          const: not-needed
-              - if:
-                  anyOf:
-                    - properties:
-                        dataSource:
-                          const: caller-declared
-                    - properties:
-                        definition:
+                        verdict:
+                          enum:
+                            - untrusted
+                            - incomparable
+                    then:
+                      properties:
+                        movement:
+                          const: not-evaluated
+                        explanation:
                           properties:
-                            source:
-                              enum:
-                                - caller-declared
-                                - none
-                then:
-                  properties:
-                    confidence:
-                      const: low
-        outcomeReviews:
-          type: array
-          items:
-            type: object
-            properties:
-              itemId:
-                type: string
-              metricId:
-                type: string
-              result:
-                enum:
-                  - moved-as-expected
-                  - no-detectable-change
-                  - moved-opposite
-                  - not-measurable
-              basis:
-                enum:
-                  - noise-band
-                  - experiment-result
-              experimentResultRef:
-                type: string
-            required:
-              - itemId
-              - metricId
-              - result
-              - basis
-            additionalProperties: false
-        experimentReadiness:
-          type: array
-          items:
-            type: object
-            properties:
-              metricId:
-                type: string
-              role:
-                enum:
-                  - primary
-                  - guardrail
-              experimentReady:
-                type: boolean
-              baseline:
-                type:
-                  - number
-                  - 'null'
-              sd:
-                type: number
-              baselineSource:
-                enum:
-                  - server-data
-                  - caller-declared
-              unitMismatch:
+                            kind:
+                              const: not-needed
+                  - if:
+                      anyOf:
+                        - properties:
+                            dataSource:
+                              const: caller-declared
+                        - properties:
+                            definition:
+                              properties:
+                                source:
+                                  enum:
+                                    - caller-declared
+                                    - none
+                    then:
+                      properties:
+                        confidence:
+                          const: low
+            outcomeReviews:
+              type: array
+              items:
                 type: object
                 properties:
-                  metricUnit:
+                  itemId:
                     type: string
-                  randomizationUnit:
+                  metricId:
+                    type: string
+                  result:
+                    enum:
+                      - moved-as-expected
+                      - no-detectable-change
+                      - moved-opposite
+                      - not-measurable
+                  basis:
+                    enum:
+                      - noise-band
+                      - experiment-result
+                  experimentResultRef:
                     type: string
                 required:
-                  - metricUnit
-                  - randomizationUnit
+                  - itemId
+                  - metricId
+                  - result
+                  - basis
                 additionalProperties: false
-              blockers:
-                type: array
-                items:
-                  type: string
-            required:
-              - metricId
-              - role
-              - experimentReady
-              - baseline
-              - baselineSource
-              - blockers
-            additionalProperties: false
-            if:
-              required:
-                - unitMismatch
-            then:
+            experimentReadiness:
+              type: array
+              items:
+                type: object
+                properties:
+                  metricId:
+                    type: string
+                  role:
+                    enum:
+                      - primary
+                      - guardrail
+                  experimentReady:
+                    type: boolean
+                  baseline:
+                    type:
+                      - number
+                      - 'null'
+                  sd:
+                    type: number
+                  baselineSource:
+                    enum:
+                      - server-data
+                      - caller-declared
+                  unitMismatch:
+                    type: object
+                    properties:
+                      metricUnit:
+                        type: string
+                      randomizationUnit:
+                        type: string
+                    required:
+                      - metricUnit
+                      - randomizationUnit
+                    additionalProperties: false
+                  blockers:
+                    type: array
+                    items:
+                      type: string
+                required:
+                  - metricId
+                  - role
+                  - experimentReady
+                  - baseline
+                  - baselineSource
+                  - blockers
+                additionalProperties: false
+                if:
+                  required:
+                    - unitMismatch
+                then:
+                  properties:
+                    experimentReady:
+                      const: false
+            openQuestions:
+              type: array
+              items:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  metricId:
+                    type: string
+                  question:
+                    type: string
+                required:
+                  - id
+                  - metricId
+                  - question
+                additionalProperties: false
+            recommendedChecks:
+              type: array
+              items:
+                type: object
+                properties:
+                  metricId:
+                    type: string
+                  action:
+                    enum:
+                      - investigate-segment
+                      - verify-instrumentation
+                      - request-definition-fix
+                      - run-experiment
+                      - escalate-to-owner
+                  detail:
+                    type: string
+                required:
+                  - metricId
+                  - action
+                  - detail
+                additionalProperties: false
+            computeReceipt:
+              type: object
               properties:
-                experimentReady:
-                  const: false
-        openQuestions:
-          type: array
-          items:
-            type: object
-            properties:
-              id:
-                type: string
-              metricId:
-                type: string
-              question:
-                type: string
-            required:
-              - id
-              - metricId
-              - question
-            additionalProperties: false
-        recommendedChecks:
-          type: array
-          items:
-            type: object
-            properties:
-              metricId:
-                type: string
-              action:
-                enum:
-                  - investigate-segment
-                  - verify-instrumentation
-                  - request-definition-fix
-                  - run-experiment
-                  - escalate-to-owner
-              detail:
-                type: string
-            required:
-              - metricId
-              - action
-              - detail
-            additionalProperties: false
-        computeReceipt:
-          type: object
-          properties:
-            script:
-              const: noise-band.mjs
-            scriptVersion:
-              type: string
-            inputDigest:
-              type: string
+                script:
+                  const: noise-band.mjs
+                scriptVersion:
+                  type: string
+                inputDigest:
+                  type: string
+              required:
+                - script
+                - scriptVersion
+                - inputDigest
+              additionalProperties: false
           required:
-            - script
-            - scriptVersion
-            - inputDigest
+            - reportId
+            - reportVersion
+            - reportDigest
+            - mode
+            - window
+            - headline
+            - verdicts
+            - openQuestions
+            - recommendedChecks
+            - computeReceipt
           additionalProperties: false
-      required:
-        - reportId
-        - reportVersion
-        - reportDigest
-        - mode
-        - window
-        - headline
-        - verdicts
-        - openQuestions
-        - recommendedChecks
-        - computeReceipt
-      additionalProperties: false
+        - type: object
+          properties:
+            error:
+              type: object
+              properties:
+                code:
+                  enum: [INPUT_INVALID, REF_NOT_FOUND, DATA_ACCESS_DENIED, OUTPUT_INVARIANT_VIOLATION]
+                path:
+                  type: string
+              required: [code]
+              additionalProperties: false
+          required: [error]
+          additionalProperties: false
 ---
 
 # 指标复盘（S072）
