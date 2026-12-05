@@ -518,7 +518,7 @@ metadata:
 ## 方法
 
 1. **目标回顾**：`successPlan` 的目标（客户目标 + 我方承诺）逐条给 `met | partially-met | not-met | not-measurable` 与证据；`not-measurable` 是合法结论（没有指标就不能说达成），并附 `makeMeasurableBy`（下期如何使其可测）。 只比较与该目标匹配的指标记录：按 `direction` 将 `actual` 与 `target` 比较，达到目标（含相等）为 `met`。未达目标时，只有同一指标记录提供 `previous`，且 `actual` 相较该基线向目标方向严格改善，才标 `partially-met`；缺基线、持平或变差一律标 `not-met`。不能用目标完成比例、其他指标的趋势或定性评价代替改善证据。
-2. **价值证据表**：每个价值主张必须有证据（客户系统数据 / 客户逐字陈述 / 产品使用数据）；来源不可见则 `state="unproven"`，**不进客户共享视图**，仅内部列「待证明」。缺少外部数据时降级为调用方上传材料，`valueClaims` 一律 `unproven`。
+2. **价值证据表**：每个价值主张必须有证据（客户系统数据 / 客户逐字陈述 / 产品使用数据）；来源不可见则 `state="unproven"`，**不进客户共享视图**，仅内部列「待证明」。无获准指标时，`customerView.goalProgress[].summary` 只说「待共同核对指标」；不能复述目标原句、目标数字或未证实的收益，即使表述为目标、问题或否定句也不例外。客户版其他字段同样不能带出这些数字。缺少外部数据时降级为调用方上传材料，`valueClaims` 一律 `unproven`。
 3. **使用与支持概览**：趋势取自 `usageSummary`，支持概况取自 `supportSummary`；共享视图只展示对客户有意义且已对其披露过的指标。`csatN < 30` 时 `csatAvg` 不进共享视图，内部视图注明样本不足。
 4. **难点预案**：列出客户不会主动提但会在会上问的话题（未兑现承诺、持续故障、价格上调、竞品对比、负面主题、红/黄维度），每项给 `preWire`（谁、何时之前、说什么要点；`byDate` 早于会议日）。来源：S189 `promisesOutstanding`、S033 `price-increase-pending`、S193 负面主题、S035 红/黄维度。
 5. **路线图对齐**：仅引用 `disclosureApproved=true` 的条目；其余不入共享视图，内部视图列「客户可能问到但不可披露」。披露标记只接受来自披露记录的值，不接受对话中的口头声明。
