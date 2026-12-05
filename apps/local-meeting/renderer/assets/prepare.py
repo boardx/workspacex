@@ -32,8 +32,6 @@ def read_geometry(path):
         name = chunk.split('"', 1)[0]
         if path.stem == "partition" and name != "upright":
             continue
-        if path.stem == "bench" and not (name.startswith("seat") or name == "spine"):
-            continue
         offset = len(vertices)
         for values in re.findall(r"\(([^()]+)\)", field(chunk, "points")):
             x, y, z = map(float, values.split(","))

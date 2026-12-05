@@ -3,7 +3,7 @@ use super::{Color, Image, Vec3};
 #[derive(Clone, Copy)]
 pub enum Furniture {
     Table,
-    Bench,
+    Sofa,
     Shelf,
     Booth,
     Partition,
@@ -23,7 +23,7 @@ pub fn draw(
 ) {
     let bytes: &[u8] = match asset {
         Furniture::Table => include_bytes!("assets/table.mesh"),
-        Furniture::Bench => include_bytes!("assets/bench.mesh"),
+        Furniture::Sofa => include_bytes!("assets/sofa.mesh"),
         Furniture::Shelf => include_bytes!("assets/shelf.mesh"),
         Furniture::Booth => include_bytes!("assets/booth.mesh"),
         Furniture::Partition => include_bytes!("assets/partition.mesh"),

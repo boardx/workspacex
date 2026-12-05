@@ -44,7 +44,7 @@ Rust 进程接收 WebCodecs 编码的 Opus 包，在同房的 WebSocket 上转�
 - Circle Table，ViktorKom
 - Booth，PabloMarquez
 - Wood Library，ludovicocolucci
-- Bancas，Ask_Artist
+- Sofa，delinx
 - QSEG Office Partition，exhibitbook
 
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
