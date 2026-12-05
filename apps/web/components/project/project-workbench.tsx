@@ -39,6 +39,8 @@ import { TabResearch } from "./tab-research";
 import { TabPrep } from "./tab-prep";
 import { TabSettings } from "./tab-settings";
 import { TabGeneralOverview } from "./tab-general-overview";
+import { ProjectGrowthWorkbench } from "./growth/project-growth-workbench";
+import { growthView } from "./growth/growth-worksheet";
 import { ProjectContent } from "./project-content";
 import { TabBrain } from "./tab-brain";
 
@@ -741,6 +743,17 @@ function renderTab(
           liveOverview={liveOverview}
           liveOverviewLoading={liveOverviewLoading}
           liveOverviewError={liveOverviewError}
+        />
+      );
+    case "growth":
+      return (
+        <ProjectGrowthWorkbench
+          key={projectId}
+          projectId={projectId}
+          tabHref={tabHref}
+          {...growthView(sub)}
+          readOnly={orgDisabled || (liveOverview?.status ?? liveProject?.status) !== "active"}
+          hasResults={(liveOverview?.backflow.length ?? 0) > 0}
         />
       );
     case "content": return <ProjectContent projectId={projectId} canWrite={ROLE_CAN_WRITE[view] && !orgDisabled} sub={sub} />;

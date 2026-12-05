@@ -139,3 +139,34 @@ test("project overview explicitly injected read failures project owned fallbacks
     expect(observed.calls).toEqual([]); expect(await member.evaluate((current, previous) => current === previous, node)).toBe(true); observed.stop();
   } finally { await page.unroute(match); }
 });
+
+test("growth workbench shares a linked board in the project and hands off an unsent AI draft", async ({ page }) => {
+  const project = await create(page, "growth");
+  const created = await boardApi(page.request, project.token, "POST", W.operations.createBoard.path,
+    W.CreateBoard.parse({ requestId: randomUUID(), name: "Growth working board" }));
+  expect(created.status()).toBe(201);
+  const board = W.Board.parse(await created.json());
+  const link = C.operations.linkProjectResource;
+  const linked = await boardApi(page.request, project.token, "POST", link.path.replace(":projectId", project.id),
+    link.in.parse({ projectId: project.id, kind: "whiteboard", resourceId: board.id }));
+  expect(linked.ok()).toBe(true);
+  link.out.parse(await linked.json());
+
+  await readRealOverview(page, project.id);
+  await page.getByTestId("project-tab-growth").click();
+  await expect(page.getByTestId("growth-current-question")).toContainText("Why would a customer choose us?");
+  await page.getByTestId("growth-mode-facilitate").click();
+  await page.getByTestId("growth-step-loop").click();
+  await expect(page.getByTestId("growth-facilitator-note")).toContainText("delivery capability");
+  await page.getByTestId("growth-primary-action").click();
+  await expect(page.getByTestId("growth-embedded-board")).toContainText(board.name);
+  await expect(page.getByTestId("board-editor-region")).toBeVisible();
+  expect(new URL(page.url()).searchParams.get("sub")).toBe(`facilitate:loop:${board.id}`);
+  await page.reload();
+  await expect(page.getByTestId("growth-embedded-board")).toContainText(board.name);
+  await expect(page.getByTestId("board-editor-region")).toBeVisible();
+  await page.getByTestId("growth-ai-chat").click();
+  await expect(page.getByTestId("copilotkit-v2-input")).toHaveValue(/What makes the next round of growth easier\?/);
+  expect(new URL(page.url()).searchParams.get("projectId")).toBe(project.id);
+  expect(new URL(page.url()).pathname).toBe("/chat");
+});
