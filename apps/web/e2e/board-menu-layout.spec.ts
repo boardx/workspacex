@@ -103,6 +103,26 @@ for(const viewport of viewports){
     const picker=page.getByTestId(kind==='draw'?'board-draw-tool-panel':'board-tool-picker');
     await expect(picker).toBeVisible();
     expect(await visibleMenuText(picker)).toEqual([]);
+    if(kind==='draw'){
+     const colors=picker.getByTestId('board-draw-color-list');
+     const swatches=colors.getByRole('button');
+     const first=swatches.first();
+     const last=swatches.last();
+     for(const swatch of [last,first]){
+      await swatch.click();
+      await expect(swatch).toHaveAttribute('aria-pressed','true');
+      const clearance=await swatch.evaluate(node=>{
+       const list=node.closest('[data-testid="board-draw-color-list"]')!;
+       const box=node.getBoundingClientRect(), clip=list.getBoundingClientRect();
+       return Math.min(box.left-clip.left,clip.right-box.right,box.top-clip.top,clip.bottom-box.bottom);
+      });
+      // 2px ring + 2px offset, with at least 4px breathing room inside the scroll area.
+      expect(clearance).toBeGreaterThanOrEqual(8);
+     }
+     const rightInset=await colors.getByTestId('board-draw-color-custom').evaluate(node=>
+      node.closest('[data-testid="board-draw-color-list"]')!.getBoundingClientRect().right-node.getBoundingClientRect().right);
+     expect(rightInset).toBeGreaterThanOrEqual(8);
+    }
     await checkAllCues(page);await page.mouse.move(4,120);
     await page.screenshot({path:info.outputPath(`dock-${kind}-${viewport.width}.png`),animations:'disabled'});
     await page.keyboard.press('Escape');await expect(button).toHaveAttribute('aria-expanded','false');
