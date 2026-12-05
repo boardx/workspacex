@@ -67,9 +67,7 @@ export function BoardViewportControls({
     // Radix owns collision placement. Retain the last side so the closed cue stays stable.
     const update = () => {
       const side = zoomContent.getAttribute("data-side");
-      if (side === "top") setZoomDirection("above");
-      else if (side === "bottom") setZoomDirection("below");
-      else if (side === "left" || side === "right") setZoomDirection(side);
+      if (side) setZoomDirection(side === "bottom" ? "below" : "above");
     };
     update();
     const observer = new MutationObserver(update);

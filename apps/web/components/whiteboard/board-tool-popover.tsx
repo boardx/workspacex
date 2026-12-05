@@ -144,7 +144,8 @@ export function BoardToolPopover({ label, children, trigger, open, onOpenChange,
   }, [isOpen, content, update]);
   const updateOpen = (next: boolean) => { setLocalOpen(next); onOpenChange?.(next); if (next) window.dispatchEvent(new CustomEvent("board-inspector-open", { detail: id })); };
   useEffect(() => { const closeOthers = (event: Event) => { if (isOpen && (event as CustomEvent<string>).detail !== id) { setLocalOpen(false); onOpenChange?.(false); } }; window.addEventListener("board-inspector-open", closeOthers); return () => window.removeEventListener("board-inspector-open", closeOthers); }, [id, isOpen, onOpenChange]);
-  const cue = <BoardSubmenuChevron open={isOpen} direction={isOpen && anchor.maxHeight > 0 ? anchor.side : placement} className="absolute right-0 top-1/2 -translate-y-1/2" />;
+  const cueDirection = isOpen && anchor.maxHeight > 0 && anchor.side === "below" ? "below" : "above";
+  const cue = <BoardSubmenuChevron open={isOpen} direction={cueDirection} className="absolute right-0 top-1/2 -translate-y-1/2" />;
   // Keep the main icon centered at its original size. The cue occupies the
   // button's right edge instead of becoming another flex-layout child.
   const actualTrigger = isValidElement<{children?: ReactNode;className?: string}>(trigger) ? cloneElement(trigger, {className:cn(trigger.props.className,"relative")}, <>{trigger.props.children}{cue}</>) : trigger;
