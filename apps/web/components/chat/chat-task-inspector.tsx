@@ -1,6 +1,7 @@
 "use client";
 import { renderChatPhase } from "@/lib/chat-runtime-display";
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { useI18n } from "@/lib/i18n/provider";
 import type { chatInspectorZhCN } from "@/lib/i18n/namespaces/chat-inspector";
 import type { ChatHostPanel } from "./chat-host-panel";
@@ -103,6 +104,7 @@ export interface ChatTaskInspectorProps {
   readonly hostPanel?: ChatHostPanel;
   readonly sessionOverview?: boolean;
   readonly overlayOverview?: boolean;
+  readonly overviewTriggerTarget?: HTMLElement | null;
   readonly onDesktopOverviewOpenChange?: (open: boolean) => void;
   readonly citedMessages?: readonly {
     id: string;
@@ -494,6 +496,18 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
     onDesktopOverviewOpenChange?.(overlay && !collapsed);
   }, [collapsed, onDesktopOverviewOpenChange, overlay]);
 
+  const headerTrigger = overlay ? props.overviewTriggerTarget : null;
+  const overviewToggle = (
+          <button type="button" aria-label={t(collapsed ? "chatInspector.expand" : "chatInspector.collapse")}
+            data-testid={collapsed ? "chat-task-workbench-inspector-expand" : "chat-task-workbench-inspector-collapse"}
+            aria-expanded={!collapsed} onClick={() => {
+              if (collapsed) { setOverview(true); setOverride("expanded"); }
+              else closeInspector();
+            }} className="flex h-8 w-8 items-center justify-center rounded-control text-muted-foreground transition-colors duration-fast hover:bg-muted">
+            {collapsed ? <PanelRightOpen aria-hidden className="h-4 w-4" /> : <PanelRightClose aria-hidden className="h-4 w-4" />}
+          </button>
+  );
+
   const inspector = (
     <aside
       ref={inspectorRef}
@@ -535,14 +549,7 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
           {!collapsed && (showOverview
             ? <h2 className="text-13 font-semibold">{t("chatInspector.overview")}</h2>
             : <button type="button" className="text-13 text-muted-foreground transition-colors duration-fast hover:text-card-foreground" onClick={() => setOverview(true)}>‹ {t("chatInspector.overview")}</button>)}
-          <button type="button" aria-label={t(collapsed ? "chatInspector.expand" : "chatInspector.collapse")}
-            data-testid={collapsed ? "chat-task-workbench-inspector-expand" : "chat-task-workbench-inspector-collapse"}
-            aria-expanded={!collapsed} onClick={() => {
-              if (collapsed) { setOverview(true); setOverride("expanded"); }
-              else closeInspector();
-            }} className="rounded-control p-1 text-muted-foreground transition-colors duration-fast hover:bg-muted">
-            {collapsed ? <PanelRightOpen aria-hidden className="h-4 w-4" /> : <PanelRightClose aria-hidden className="h-4 w-4" />}
-          </button>
+          {headerTrigger ? null : overviewToggle}
         </div>
       ) : <div
         role="tablist"
@@ -828,7 +835,7 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
       {inspector}
     </div>
   </>;
-  if (!mobile) return inspector;
+  if (!mobile) return headerTrigger ? <>{createPortal(overviewToggle, headerTrigger)}{!collapsed && inspector}</> : inspector;
   // Host workspaces share the Inspector content without a document-level Escape
   // interceptor: the independent member-chat plugin must keep its own keyboard focus.
   if (hostPanel) return <>

@@ -1199,6 +1199,7 @@ export function CopilotKitV2Shell({
   const layoutRef = React.useRef<HTMLDivElement>(null);
   const [sessionWidth, setSessionWidth] = React.useState(25);
   const splitLayout = !singleConversation && !hostPanel;
+  const [overviewTriggerTarget, setOverviewTriggerTarget] = React.useState<HTMLSpanElement | null>(null);
   const [overviewOpen, setOverviewOpen] = React.useState(false);
   const reserveOverviewSpace = splitLayout && showTaskInspector && overviewOpen;
   const threadShareButton = selectedThreadId && bearer && threadDetail?.thread.id === selectedThreadId && threadDetail.thread.createdBy === session?.userId && <ChatShareButton key={JSON.stringify([selectedThreadId, bearer, currentOrgId])} threadId={selectedThreadId} bearer={bearer} />;
@@ -1393,6 +1394,7 @@ export function CopilotKitV2Shell({
           >
             {conversationTitle}
           </span>
+          <div className="flex shrink-0 items-center gap-2">
           <span
             className="flex shrink-0 items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-10 text-muted-foreground"
             data-testid="copilotkit-v2-thread-topbar-visibility"
@@ -1401,6 +1403,8 @@ export function CopilotKitV2Shell({
             {projectId ? t("chatEntry.projectVisibility") : t("chatEntry.privateVisibility")}
           </span>
           {threadShareButton}
+          {splitLayout && showTaskInspector && <span className="hidden items-center md:flex" ref={setOverviewTriggerTarget} />}
+          </div>
         </div> : threadShareTarget && threadShareButton ? createPortal(threadShareButton, threadShareTarget) : null}
         {/*
           ⚠ 2026-09-03 起 `key` 用的是 `panelMountKey`（组件内部状态，见顶部头注），
@@ -1481,6 +1485,7 @@ export function CopilotKitV2Shell({
       {showTaskInspector && <ChatTaskInspector
         sessionOverview
         overlayOverview={splitLayout}
+        overviewTriggerTarget={overviewTriggerTarget}
         onDesktopOverviewOpenChange={setOverviewOpen}
         citedMessages={threadDetail?.messages}
         hostPanel={hostPanel}
