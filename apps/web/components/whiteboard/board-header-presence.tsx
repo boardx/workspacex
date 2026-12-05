@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Users } from "lucide-react";
+import { Check, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { WhiteboardConnectionState } from "@/lib/whiteboard-provider";
 import { BoardToolPopover } from "./board-tool-popover";
@@ -48,7 +48,7 @@ export function BoardHeaderPresence({ compact, peers, currentActorId, followingA
     trigger={<Button data-testid="board-presence-open" type="button" variant="ghost"
       className="min-h-11 min-w-11 gap-1 rounded-xl px-1.5 tabular-nums"
       title={onlineLabel} aria-label={onlineLabel}>
-      <Users aria-hidden className="size-4 shrink-0" />
+      <UserRound aria-hidden className="size-4 shrink-0" />
       <span>{members.length}</span>
     </Button>}>
     <section aria-label="在线成员">
