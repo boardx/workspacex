@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "stableId": "S010",
   "entityKind": "skill",
-  "targetVersionRange": "1.0.2",
+  "targetVersionRange": "1.0.3",
   "toolsUnderTest": [
     "wx_project_read",
     "wx_knowledge_read"
