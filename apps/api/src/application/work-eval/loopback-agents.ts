@@ -1,3 +1,4 @@
+import { genericTechnicalDocBaseline, s179TechnicalDocLoopback } from "./s179-loopback";
 import { genericBusinessModelBaseline, s199BusinessModelLoopback } from "./s199-loopback";
 import { genericOkrAlignmentBaseline, s198OkrAlignmentLoopback } from "./s198-loopback";
 import { genericDecisionLoggingBaseline, s197DecisionLoggingLoopback } from "./s197-loopback";
@@ -343,6 +344,7 @@ export const LOOPBACK_SUBJECTS: Readonly<Record<string, LoopbackAgent>> = {
   S171: s171EvidenceReviewLoopback,
   S172: s172DataStoryLoopback,
   S177: s177IncidentResponseLoopback,
+  S179: s179TechnicalDocLoopback,
   S187: s187SupportTriageLoopback,
   S188: s188SupportReplyLoopback,
   S189: s189CustomerEscalationLoopback,
@@ -363,6 +365,7 @@ export const LOOPBACK_BASELINES: Readonly<Record<string, LoopbackAgent>> = {
   S170: genericResearchPlanBaseline,
   S171: genericEvidenceReviewBaseline,
   S177: genericIncidentResponseBaseline,
+  S179: genericTechnicalDocBaseline,
   S187: genericSupportTriageBaseline,
   S188: genericSupportReplyBaseline,
   S189: genericEscalationBaseline,
