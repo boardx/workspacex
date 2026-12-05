@@ -2,6 +2,7 @@ import { TASK_WORKBENCH_TEMPLATES } from "../../chat-task-templates";
 export const chatEntryZhCN = {
   "chatEntry.backToConversation": "返回当前对话",
   "chatEntry.conversationList": "对话列表",
+  "chatEntry.resizeConversationList": "调整会话列表宽度",
   "chatEntry.projectHint": "本项目的对话，按对话权限可见",
   "chatEntry.personalHint": "不挂靠任何项目，仅自己可见",
   "chatEntry.search": "搜索对话",
@@ -72,6 +73,7 @@ export const chatEntryZhCN = {
 export const chatEntryEn: Record<keyof typeof chatEntryZhCN, string> = {
   "chatEntry.backToConversation": "Back to conversation",
   "chatEntry.conversationList": "Conversations",
+  "chatEntry.resizeConversationList": "Resize conversation list",
   "chatEntry.projectHint": "Conversations in this project are visible according to conversation permissions.",
   "chatEntry.personalHint": "Not linked to a project. Visible only to you.",
   "chatEntry.search": "Search conversations",

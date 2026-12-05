@@ -96,3 +96,15 @@ it("StrictMode \u4e0b\u91cd\u8dd1 effect\uff0c\u5bbd\u5ea6\u4ecd\u7136\u662f\u5b
   expand();
   expect(aside().style.width).toBe("420px");
 });
+
+it("uses an out-of-flow overlay when closed, expanded and inspecting content", () => {
+  render(<ChatTaskInspector {...props({ sessionOverview: true, overlayOverview: true })} />);
+  expect(aside()).toHaveClass("absolute");
+  expand();
+  expect(aside()).toHaveClass("absolute");
+  expect(screen.getByTestId("chat-session-overview")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: /来源/ }));
+  expect(aside()).toHaveClass("absolute");
+  expect(aside().style.width).toBe("");
+  expect(screen.queryByTestId("chat-task-workbench-inspector-resize")).toBeNull();
+});

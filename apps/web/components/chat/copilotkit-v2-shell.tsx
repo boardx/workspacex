@@ -23,6 +23,7 @@ import { cn } from "@/lib/utils";
 import { useSession } from "@/components/session/session-provider";
 import { ProjectChatContextBar } from "@/components/chat/project-chat-context-bar";
 import { ChatArtifactPreviewDialog } from "@/components/chat/chat-artifact-preview-dialog";
+import { PanelResizeHandle } from "@/components/shell/panel-resize-handle";
 import { ChatTaskInspector } from "@/components/chat/chat-task-inspector";
 import type { PlanTodo } from "@/components/chat/agent-plan-panel";
 import { Input } from "@/components/ui/input";
@@ -1195,9 +1196,13 @@ export function CopilotKitV2Shell({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [singleConversation]);
 
+  const layoutRef = React.useRef<HTMLDivElement>(null);
+  const [sessionWidth, setSessionWidth] = React.useState(25);
+  const splitLayout = !singleConversation && !hostPanel;
   const threadShareButton = selectedThreadId && bearer && threadDetail?.thread.id === selectedThreadId && threadDetail.thread.createdBy === session?.userId && <ChatShareButton key={JSON.stringify([selectedThreadId, bearer, currentOrgId])} threadId={selectedThreadId} bearer={bearer} />;
   return (
-    <div className="flex h-full min-h-0 w-full min-w-0 flex-col md:flex-row">
+    <div ref={layoutRef}
+      className={cn("relative flex h-full min-h-0 w-full min-w-0 flex-col md:flex-row", splitLayout && showTaskInspector && "md:pr-[15%]")}>
       {!singleConversation && <><div className="flex items-center gap-2 border-b border-border px-3 py-2 md:hidden">
         <Button
           size="xs"
@@ -1211,9 +1216,11 @@ export function CopilotKitV2Shell({
       </div>
       <aside
         className={cn(
-          "w-full shrink-0 flex-col gap-2 border-r border-border py-2 md:flex md:w-64",
+          "relative w-full min-w-0 shrink-0 flex-col gap-2 border-r border-border py-2 md:flex",
+          splitLayout ? "md:w-[var(--chat-session-width)]" : "md:w-64",
           mobileListOpen ? "flex" : "hidden",
         )}
+        style={splitLayout ? { "--chat-session-width": `${sessionWidth / (showTaskInspector ? 0.85 : 1)}%` } as React.CSSProperties : undefined}
         data-testid="copilotkit-v2-thread-sidebar"
       >
         {/* 2026-09-03 人类直接指令（对照设计参照图）——这个位置从
@@ -1223,6 +1230,15 @@ export function CopilotKitV2Shell({
             仍用 `ThreadListHeader`，不跟着这里改——那是另一个决定，本次没有被
             要求覆盖它们。 */}
         <SidebarBrandHeader />
+        {splitLayout && <PanelResizeHandle
+          edge="right"
+          width={sessionWidth}
+          percentage={{ min: 10, max: 25, reset: 25, containerWidth: () => layoutRef.current?.clientWidth ?? 0 }}
+          onWidthChange={setSessionWidth}
+          label={t("chatEntry.resizeConversationList")}
+          className="hidden md:block"
+          testId="chat-session-resize"
+        />}
         {/* 2026-09-08 人类直接指令：任务提醒改成全局通知中心（服务端 `/notifications`）。
             issue #3246（2026-09-10 人类原话「这个 notification icon 放在左边的 navbar 吧」）
             起，铃铛不在这里了——它挂在全局图标导航栏底部（`components/shell/rail-notifications.tsx`）。
@@ -1462,6 +1478,7 @@ export function CopilotKitV2Shell({
           的 `onOpen`，不在这一层重新实现点击逻辑。 */}
       {showTaskInspector && <ChatTaskInspector
         sessionOverview
+        overlayOverview={splitLayout}
         citedMessages={threadDetail?.messages}
         hostPanel={hostPanel}
         onRunStarted={handleExternalRunStarted}
