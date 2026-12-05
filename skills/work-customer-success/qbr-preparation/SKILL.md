@@ -1,6 +1,6 @@
 ---
 name: qbr-preparation
-version: 1.0.0
+version: 1.0.1
 capability_id: WX-WORK-S191
 description: 为某客户的季度业务回顾准备两份互不串的材料：含难点与真实判断的内部准备视图，和只含可对客户说且有证据内容的共享视图（白名单字段）。引用而不重算 S035/S033/S193，商业提案只移交。
 metadata:

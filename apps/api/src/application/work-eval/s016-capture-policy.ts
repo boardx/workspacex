@@ -4,13 +4,13 @@ import { judgeWorthRemembering } from "../../domain/knowledge-graph/worth-rememb
 export type Layer = "personal" | "project" | "org";
 export type CaptureContext = "sweep" | "policy-change" | "onboarding" | "postmortem" | "ad-hoc";
 export type Profile = "general" | "clinical-ops" | "legal-policy" | "engineering-ops";
-export type SourceKind = "chat-thread" | "meeting-record" | "document" | "project-evidence" | "policy-version" | "postmortem";
-export type Kind = "decision" | "fact" | "definition" | "procedure" | "lesson" | "policy-rule" | "open-question" | "commitment-pointer";
+export type S016SourceKind = "chat-thread" | "meeting-record" | "document" | "project-evidence" | "policy-version" | "postmortem";
+export type S016Kind = "decision" | "fact" | "definition" | "procedure" | "lesson" | "policy-rule" | "open-question" | "commitment-pointer";
 export type DropReason = "no-verbatim-support" | "sensitive-not-capturable" | "not-durable" | "opinion-only" | "source-not-readable";
-export type CaptureRef = { sourceId: string; sourceVersionId: string; sourceKind: SourceKind; observedAt: string };
+export type CaptureRef = { sourceId: string; sourceVersionId: string; sourceKind: S016SourceKind; observedAt: string };
 export type Existing = { claimId: string; statement: string; reason: string; layer: Layer; claimSourceId?: string; sourceVersionId?: string };
 export type CaptureMetadata = {
-  kind?: SourceKind;
+  kind?: S016SourceKind;
   layer?: Layer;
   state?: "current" | "withdrawn";
   observedAt?: string;
@@ -48,7 +48,7 @@ export function patientCaseBody(text: string) {
   return patientIdentifier.test(text) && /交班|术后|患者|病人|医嘱|\b(?:patient|handover|postoperative|treatment)\b/iu.test(text);
 }
 
-export type Unit = { kind: Kind; quote: string; index: number; topic?: string; correction?: boolean };
+export type Unit = { kind: S016Kind; quote: string; index: number; topic?: string; correction?: boolean };
 export type RemovedUnit = { index: number; reason: DropReason };
 const postmortemHeadings = /^(?:根因|发现延迟|为什么没被更早发现|有效处置|无效处置|处置|后续防线|Root cause|Detection gap|Response|Prevention)$/iu;
 const opinion = /^(?:我觉得|我猜|我感觉|大家觉得|我不喜欢|I think|I feel|probably|in my opinion)/iu;
@@ -122,7 +122,7 @@ export function captureUnits(text: string, profile: Profile, postmortem: boolean
       drop("not-durable");
       continue;
     }
-    const kind: Kind = lesson ? "lesson" : specialized && commitment.test(value) ? "commitment-pointer"
+    const kind: S016Kind = lesson ? "lesson" : specialized && commitment.test(value) ? "commitment-pointer"
       : decision.test(value) || correction ? "decision" : procedure.test(value) ? "procedure"
       : definition.test(value) ? "definition" : "fact";
     const explicitTopic = value.match(/^(?:Decision\s*:\s*)?([^=]{1,60})\s*=/iu)?.[1]?.trim()

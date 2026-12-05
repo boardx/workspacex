@@ -1,7 +1,7 @@
 import type { interview } from "@repo/contracts";
 import type { z } from "zod";
 
-export type Locale = "zh-CN" | "en-US";
+export type S062Locale = "zh-CN" | "en-US";
 export type Mode = "discovery" | "evaluative" | "learning-needs";
 export type Profile = "product" | "learning";
 export type Input = {
@@ -18,12 +18,12 @@ export type Input = {
     channels: string[];
     modality: string[];
     incentive?: { kind: string; note?: string };
-    languages: Locale[];
+    languages: S062Locale[];
     jurisdiction: "CN" | "US" | "CN+US";
   };
   domainProfile?: Profile;
   existingInterviewId?: string;
-  locale: Locale;
+  locale: S062Locale;
 };
 export type ResearchQuestion = {
   questionId: string;

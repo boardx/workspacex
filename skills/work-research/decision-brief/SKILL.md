@@ -1,6 +1,6 @@
 ---
 name: decision-brief
-version: 1.0.1
+version: 1.0.2
 capability_id: WX-WORK-S012
 metadata:
   work:

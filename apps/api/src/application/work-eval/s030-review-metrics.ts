@@ -1,6 +1,6 @@
 import { utcTime } from "./s168-calendar";
 import { daysBetween, inWindow, tenderException } from "./s030-review-policy";
-import type { AgingBasis, Closed, Money, Opportunity, ReviewInput, ReviewedDeal, SnapshotRow, Stage, Window } from "./s030-pipeline-types";
+import type { AgingBasis, Closed, Money, Opportunity, ReviewInput, ReviewedDeal, SnapshotRow, Stage, S030Window } from "./s030-pipeline-types";
 
 function percentile(values: number[], q: number) {
   if (!values.length) return null;
@@ -14,7 +14,7 @@ const average = (values: number[]) => values.length ? values.reduce((sum, value)
 const ordered = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
 
 export function stageFlow(stages: Stage[], records: Opportunity[], reviewed: ReviewedDeal[], prior: Map<string, SnapshotRow>,
-  input: ReviewInput, window: Window) {
+  input: ReviewInput, window: S030Window) {
   const entrances = new Map<string, Set<string>>();
   const departures = new Map<string, Set<string>>();
   function count(table: Map<string, Set<string>>, stage: string, id: string) {
@@ -105,7 +105,7 @@ export function conversion(stages: Stage[], records: Opportunity[], closed: Clos
   } };
 }
 
-export function stageMoves(records: Opportunity[], prior: Map<string, SnapshotRow>, closedHistory: Closed[], window: Window) {
+export function stageMoves(records: Opportunity[], prior: Map<string, SnapshotRow>, closedHistory: Closed[], window: S030Window) {
   const currently = new Map(records.map(row => [row.opportunityId, row]));
   const documented = new Map(closedHistory.filter(row => inWindow(row.closedAt, window)).map(row => [row.opportunityId, row.outcome]));
   const matrix = new Map<string, { from: string; to: string; count: number; amount: Money | null }>();

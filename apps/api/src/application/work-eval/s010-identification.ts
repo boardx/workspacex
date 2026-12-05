@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { band, category, dimensions, type Band, type Dimensions } from "./s010-policy";
 
-export type Kind="findings"|"options"|"plan"|"document"|"deal"|"forecast"|"investment"|"vendor";
+export type S010Kind="findings"|"options"|"plan"|"document"|"deal"|"forecast"|"investment"|"vendor";
 export type Materiality={metric:string;amount:number;currency:"CNY"|"USD"};
 export type Claim={claimId:string;text:string;certainty:"high"|"moderate"|"low"|"very-low"|"insufficient";
   links:{evidenceId:string;relation:string}[];independentSupportCount:number;evidenceNeededToUpgrade?:string};
@@ -58,7 +58,7 @@ export function deriveClaims(claims:Claim[],jurisdictions:("CN"|"US")[],material
     return [{...signal,claim}];
   });
 }
-export function identifyDocument(kind:Kind,text:string,jurisdictions:("CN"|"US")[]):Cause[] {
+export function identifyDocument(kind:S010Kind,text:string,jurisdictions:("CN"|"US")[]):Cause[] {
   const data=clean(text);
   const signals:Cause[]=[];
   const include=(pattern:RegExp,signal:Cause)=>{if (pattern.test(data)) signals.push(signal);};

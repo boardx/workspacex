@@ -1,11 +1,11 @@
 export type Situation = "how-to" | "known-issue-update" | "outage-notice" | "bad-news" | "feature-decline" | "billing" | "post-escalation-progress" | "security-notice";
-export type Locale = "zh-CN" | "en-US";
+export type S188Locale = "zh-CN" | "en-US";
 export type Channel = "email" | "chat" | "in-app" | "phone-note";
 type FactSource = "resolution-record" | "kb" | "engineering-confirmed";
 type DecisionKind = "refund" | "credit" | "exception" | "workaround";
 export type Input = {
   mode: "reply" | "revise"; inbound: { messageId: string; channel: Channel; receivedAt: string; text: string };
-  situationHint?: Situation; triageRef?: string; locale: Locale; recipientKind: "external-customer" | "internal-colleague";
+  situationHint?: Situation; triageRef?: string; locale: S188Locale; recipientKind: "external-customer" | "internal-colleague";
   resolutionFacts?: { factId: string; statement: string; source: FactSource; sourceRecordRef: string }[];
   approvedDecisions?: { decisionId: string; kind: DecisionKind; approvedBy: string; sourceRecordRef: string }[];
   kbRefs?: { articleId: string; title: string; visibility: "public" | "internal" }[];
@@ -13,7 +13,7 @@ export type Input = {
   toneProfile?: "neutral" | "empathetic" | "firm-but-warm";
   previousDraft?: { draftId: string; editNotes: string };
 };
-type Localized = Partial<Record<Locale, string>>;
+type Localized = Partial<Record<S188Locale, string>>;
 export type Wording = { terms: string[]; topic: string; internalText?: Localized; externalText?: Localized };
 export type ReplyArtifact =
   | { kind: "reply-inbound"; messageId: string; customerRef: string; channel: Channel; receivedAt: string; text: string;

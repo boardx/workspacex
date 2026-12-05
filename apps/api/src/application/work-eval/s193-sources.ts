@@ -1,7 +1,7 @@
 import type { FixtureToolbox } from "./fixture-tools";
 import { error, instant, isoDay, validRef } from "./source-values";
 import { pii } from "./s193-themes";
-import type { Evidence, Input, SourceKind, VocArtifact } from "./s193-types";
+import type { Evidence, Input, S193SourceKind, VocArtifact } from "./s193-types";
 
 const dayMs = 86_400_000;
 const sources = { email: "mail.search", "call-transcript": "transcript.read", "meeting-note": "wx_knowledge_read",
@@ -87,7 +87,7 @@ export function resolveVoc(input: Input, tools: FixtureToolbox) {
   }
   if (input.mode === "account" && !counted.length) return error("VOC_NO_CUSTOMER_VERBATIM");
 
-  const currentChannels = new Set<SourceKind>(counted.map(segment => segment.data.sourceKind));
+  const currentChannels = new Set<S193SourceKind>(counted.map(segment => segment.data.sourceKind));
   const last = read(input.previousWindowRef);
   const previous = last?.kind === "voc-previous" && last.actorId === ctx.actorId && last.mode === input.mode && last.segment === key
     && (!!last.explicitAccountIds === !!requested) && same(last.explicitAccountIds ?? [], requested ?? [])

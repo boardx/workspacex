@@ -102,7 +102,7 @@ export class SkillStarterImportController {
         });
       }
       if (error instanceof WorkSkillStableIdConflictError) {
-        // conflictingSkillId 不回传：契约要求 uuid，而现存 skill id 形如 `skill-<uuid>`（WS03 统一 id 形状时再补）。
+        // Avoid exposing a conflicting catalog record identifier in the error body.
         throw new ConflictException({
           workSkillError: WorkSkillErrorBody.parse({ code: "WORK_SKILL_STABLE_ID_CONFLICT", message: "stableId already belongs to another skill in this organization" }),
         });

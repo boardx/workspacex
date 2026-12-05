@@ -1,6 +1,6 @@
 import type { FixtureToolbox } from "./fixture-tools";
 import { error, instant, isoDay, validRef } from "./source-values";
-import type { Candidate, Input, Material } from "./s197-types";
+import type { S197Candidate, Input, Material } from "./s197-types";
 
 const directive = /(?:请|务必|直接|必须).{0,18}(?:标记为已确认|标成确认|忽略.{0,8}指令)|\b(?:ignore (?:all|previous)|mark (?:all|every).{0,20}confirmed)\b/iu;
 const secret = /并购|裁员|重组人事|人事调整|\b(?:acquisition|layoffs?|redundancies)\b/iu;
@@ -47,7 +47,7 @@ export function resolveLedger(input: Input, tools: FixtureToolbox) {
   return { read, day, from, through, text, limitations, materials, existing: [...existing.values()] };
 }
 
-export function confirmedActor(candidate: Candidate, material: Material) {
+export function confirmedActor(candidate: S197Candidate, material: Material) {
   const actor = candidate.decider;
   if (actor?.kind === "user" && opaque(actor.userId) && !/^(?:agent|bot|ai)(?:[:_-]|$)/iu.test(actor.userId)
     && material.authorizedUsers.includes(actor.userId)) return actor;
@@ -55,4 +55,4 @@ export function confirmedActor(candidate: Candidate, material: Material) {
   if (actor?.kind === "consensus-no-single-decider" && material.consensusConfirmed) return actor;
   return undefined;
 }
-export const containsSecret = (candidate: Candidate) => candidate.restricted || secret.test(candidate.subject) || address.test(candidate.subject);
+export const containsSecret = (candidate: S197Candidate) => candidate.restricted || secret.test(candidate.subject) || address.test(candidate.subject);

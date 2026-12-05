@@ -1,8 +1,8 @@
 import type { FixtureToolbox } from "./fixture-tools";
-import type { EscalationArtifact, Input, Message, Plan, Reason, Ticket } from "./s189-types";
+import type { EscalationArtifact, Input, S189Message, S189Plan, S189Reason, Ticket } from "./s189-types";
 import { error, instant, validRef } from "./source-values";
 
-const triggerByReason: Record<Reason, string[]> = {
+const triggerByReason: Record<S189Reason, string[]> = {
   "bug-beyond-support": ["p1", "support-exhausted"],
   "multi-customer-pattern": ["cluster"],
   "churn-threat": ["customer-churn-signal"],
@@ -66,13 +66,13 @@ export function resolveEscalation(input: Input, tools: FixtureToolbox) {
   if (!advisor && !triggerByReason[input.reason].some(trigger => triggers.has(trigger))
     && !(input.reason === "commercial-blocker" && renewal?.blocksRenewal === "yes")) return error("ESCALATION_REASON_UNSUPPORTED");
 
-  const plans = [renewal?.plan, ...tickets.map(ticket => ticket.plan)].filter((plan): plan is Plan => !!plan);
+  const plans = [renewal?.plan, ...tickets.map(ticket => ticket.plan)].filter((plan): plan is S189Plan => !!plan);
   const plan = plans.find(item => item.requiredReasons.includes(input.reason)
     && item.ask[input.locale].trim() && !unsafe(item.ask[input.locale]) && !privateContent(item.ask[input.locale])
     && Number.isFinite(instant(item.needBy)));
   if (!plan) return error("ESCALATION_NO_ASK");
 
-  const messages: Message[] = [];
+  const messages: S189Message[] = [];
   const seen = new Set<string>();
   const injectionFlags: string[] = [];
   for (const submitted of input.thread) {

@@ -5,7 +5,7 @@ export type Conflict = z.infer<typeof GuidedResearchEvidenceConflict>;
 export type Ceiling = "state" | "likely" | "preliminary" | "hypothesis-only" | "omit";
 export type Assertion = "state" | "likely" | "preliminary";
 export type Sensitivity = "normal" | "internal-only" | "insider";
-export type Locale = "zh-CN" | "en-US";
+export type S020Locale = "zh-CN" | "en-US";
 export type BodyUnit = "cjk-chars" | "words";
 export type Claim = { kind: "audited-claim"; claimId: string; text: string; allowedAssertion: Ceiling; independentSupportCount: number;
   supportClusterIds: string[]; overclaimAllowed?: Ceiling; partialSupportedVersion?: string; sensitivity?: Exclude<Sensitivity, "insider"> };
@@ -28,7 +28,7 @@ export type BriefingInput = {
   mode: "workflow-stage" | "direct-chat"; sourceReportRefs?: { kind: ReportKind; ref: string }[];
   items: Item[]; conflicts?: Conflict[]; conflictSides?: Side[]; requiredCaveats?: string[];
   question: string; decisionContext?: string; priorExpectation?: string;
-  audience: { tier: "self" | "team" | "exec" | "board" | "regulator" | "external_partner"; readerRole?: string; locale: Locale; jurisdiction?: "CN" | "US" | "multi" };
+  audience: { tier: "self" | "team" | "exec" | "board" | "regulator" | "external_partner"; readerRole?: string; locale: S020Locale; jurisdiction?: "CN" | "US" | "multi" };
   lengthBudget: { bodyMax: number; bodyUnit: BodyUnit; blufMaxChars: number };
   requireIndependentSupport: boolean; legalHold?: { matterId: string };
 };

@@ -1,13 +1,13 @@
 import type { SynthesisFinding } from "./s064-types";
 
 export type DirectionInput = { source: "S065"; mapId: string; version: number; oppId: string } | { source: "caller"; text: string };
-export type Ref = { documentId: string; versionId: string };
+export type S067Ref = { documentId: string; versionId: string };
 export type Constraint = { text: string; kind: "hard" | "soft" };
 export type Input = {
   mode: "draft" | "revise" | "readiness";
   frameRef?: { skill: "S064"; frameId: string; version?: number };
   direction?: DirectionInput;
-  prdRef?: Ref;
+  prdRef?: S067Ref;
   changeRequest?: string;
   priorityRef?: { skill: "S068"; proposalId: string; version: number };
   kpiRefs?: { skill: "S162"; kpiId: string; goalId: string }[];
@@ -34,15 +34,15 @@ export type NonGoal = { text: string; reason: "low-impact" | "too-complex" | "se
 export type Retired = { requirementId: string; reason: string; retiredInVersion: string };
 export type Question = { questionId: string; text: string; owner: "engineering" | "design" | "legal" | "data" | "stakeholder"; blocking: boolean };
 export type Invocation = { kind: "workflow"; workflowId: "W029" | "W030"; runId: string } | { kind: "chat"; agentVersionId: string };
-export type Snapshot = {
+export type S067Snapshot = {
   documentId: string; versionId: string; problem: { frameRef: string; text: string }; direction: Direction;
   goals: Goal[]; nonGoals: NonGoal[]; requirements: Requirement[]; retired: Retired[];
   constraints: Constraint[]; openQuestions: Question[]; timelineImpact?: string; targetPlatforms?: string[]; market?: Input["market"];
 };
 export type PrdArtifact =
-  | { kind: "prd"; value: Snapshot }
+  | { kind: "prd"; value: S067Snapshot }
   | { kind: "kpi"; value: { kpiId: string; goalId: string; outcome: string } }
-  | { kind: "scope-approval"; value: Ref & { changeDigest: string; status: "approved" | "denied" } };
+  | { kind: "scope-approval"; value: S067Ref & { changeDigest: string; status: "approved" | "denied" } };
 export type Blocker = { kind: "blocking-question" | "vague-criterion" | "implementation-leak" | "no-criterion" | "metric-pending"; ref: string };
 export type DraftContext = {
   actor: string;

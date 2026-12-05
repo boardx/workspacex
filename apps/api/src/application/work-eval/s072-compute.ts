@@ -1,5 +1,5 @@
 import { noiseBand } from "./s072/noise-band.mjs";
-import type { Decomposition, Grain, Metric, Movement, Params, Point, Range, Window } from "./s072-types";
+import type { Decomposition, Grain, Metric, Movement, Params, Point, Range, S072Window } from "./s072-types";
 
 const day = 86_400_000;
 export const dateOnly = (value: string) => new Date(value).toISOString().slice(0, 10);
@@ -27,7 +27,7 @@ export function periodCount(range: Range, grain: Grain) {
 }
 const inRange = (value: string, range: Range) => range.start <= value && value < range.end;
 
-export function resolveWindow(window: Omit<Window, "comparison"> & { comparison?: Range }, asOf: string): Window | undefined {
+export function resolveWindow(window: Omit<S072Window, "comparison"> & { comparison?: Range }, asOf: string): S072Window | undefined {
   const range = window.current;
   if (!validDate(range.start) || !validDate(range.end) || range.start >= range.end || range.end > asOf) return;
   const width = periodCount(range, window.grain);
@@ -141,7 +141,7 @@ export function movementAgainstBand(value: number | null, values: number[], k: n
   return { movement, noiseBand: band };
 }
 
-export function segmentDecomposition(points: Point[], dimension: string, window: Window, minDenominator: number,
+export function segmentDecomposition(points: Point[], dimension: string, window: S072Window, minDenominator: number,
   current: number, previous: number): Decomposition | undefined {
   const collect = (range: Range) => {
     const groups = new Map<string, Point[]>();

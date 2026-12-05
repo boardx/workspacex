@@ -1,13 +1,13 @@
 import type { FixtureToolbox } from "./fixture-tools";
 import type { LoopbackAgent } from "./loopback-agents";
 import { confirmedActor, containsSecret, opaque, resolveLedger, safeLabel } from "./s197-sources";
-import type { Candidate, Entry, Input, ReviewTrigger } from "./s197-types";
+import type { S197Candidate, Entry, Input, ReviewTrigger } from "./s197-types";
 import { isoDay } from "./source-values";
 
-const keyOf = (item: Pick<Candidate, "scope" | "topic">) => JSON.stringify([item.scope, item.topic]);
-const keyForChoice = (item: Pick<Candidate, "scope" | "topic" | "choice">) => JSON.stringify([item.scope, item.topic, item.choice]);
+const keyOf = (item: Pick<S197Candidate, "scope" | "topic">) => JSON.stringify([item.scope, item.topic]);
+const keyForChoice = (item: Pick<S197Candidate, "scope" | "topic" | "choice">) => JSON.stringify([item.scope, item.topic, item.choice]);
 const deferred = ["proposed", "conditional", "deferred"] as const;
-const tentative = (value: Candidate["state"]): value is typeof deferred[number] => deferred.some(state => state === value);
+const tentative = (value: S197Candidate["state"]): value is typeof deferred[number] => deferred.some(state => state === value);
 const triggerValid = (trigger: ReviewTrigger | undefined) => trigger && (trigger.kind === "date" ? Number.isFinite(isoDay(trigger.value)) : opaque(trigger.value));
 
 function run(input: Input, tools: FixtureToolbox, full: boolean) {

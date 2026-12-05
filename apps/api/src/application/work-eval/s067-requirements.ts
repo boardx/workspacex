@@ -1,7 +1,7 @@
 import { safeText } from "./s064-context";
 import { assertionCeilings } from "./s064-types";
 import { canonical, relevant } from "./s065-policy";
-import type { Criterion, DraftContext, Requirement, Rationale, Snapshot } from "./s067-types";
+import type { Criterion, DraftContext, Requirement, Rationale, S067Snapshot } from "./s067-types";
 
 const vagueZh = /快速|及时|友好|直观|合理|大量|尽量/u;
 const vagueEn = /\b(?:fast|quick|user-friendly|intuitive|seamless|reasonable|many)\b/iu;
@@ -110,7 +110,7 @@ export function designRequirement(intent: string, id: string, context: DraftCont
   return { row, timePending: behavior.timePending };
 }
 
-export const maxRequirement = (draft: Pick<Snapshot, "requirements" | "retired">) =>
+export const maxRequirement = (draft: Pick<S067Snapshot, "requirements" | "retired">) =>
   Math.max(0, ...[...draft.requirements, ...draft.retired].map(row => Number(/^REQ-(\d+)$/u.exec(row.requirementId)?.[1] ?? 0)));
 export const nextAcceptance = (row: Requirement) =>
   Math.max(0, ...row.acceptance.map(item => Number(/\.AC(\d+)$/u.exec(item.criterionId)?.[1] ?? 0))) + 1;

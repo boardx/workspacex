@@ -1,3 +1,4 @@
+import type { TechnicalDocContext, TechnicalSource } from "./s179-types";
 import type { ExecutiveArtifact } from "./executive-artifacts";
 import type { SupportArtifact } from "./support-artifacts";
 import type { IncidentArtifact, IncidentContext } from "./s177-types";
@@ -26,7 +27,7 @@ import type { OutreachFixture } from "./s026-outreach-types";
 import type { Scope, TriageFixture } from "./s025-triage-types";
 import type { ProspectFixture, ProspectPage, ProspectSeed } from "./s024-prospect-evidence";
 import type { PlanArtifact, PlanFixture } from "./s023-plan-types";
-import type { Snapshot as TieringSnapshot, TieringFixture } from "./s022-tiering-types";
+import type { S022Snapshot as TieringSnapshot, TieringFixture } from "./s022-tiering-types";
 import type { CompanyIntelFixture, CompanyPage, CompanyRelationship } from "./s021-company-evidence";
 import type { Report } from "./s020-briefing-types";
 import type { DecisionArtifact, DecisionBriefFixture } from "./s012-fixture";
@@ -110,6 +111,7 @@ export interface FixtureDocument {
   incidentArtifact?: IncidentArtifact;
   supportArtifact?: SupportArtifact;
   executiveArtifact?: ExecutiveArtifact;
+  technicalSource?: TechnicalSource;
   executiveReaders?: string[];
   interviewPlanningTemplate?: { experiencePrompt: string };
   sourceId: string;
@@ -338,6 +340,7 @@ export interface MergedFixture {
   salesCallContext?: SalesCallContext;
   incidentContext?: IncidentContext;
   executiveContext?: { actorId: string; projectId: string };
+  technicalDocContext?: TechnicalDocContext;
   supportContext?: { projectId: string; runId: string; orgId?: string; actorId?: string; contractAccountIds?: string[] };
   metricsReviewContext?: { reportVersion?: number; knownDataIds?: string[] };
   prdContext?: { skillVersion: string; invokedVia: Invocation };
@@ -467,6 +470,7 @@ export function mergeFixtures(fixtures: readonly unknown[]): MergedFixture {
     if (f.companyIntel) merged.companyIntel = { ...merged.companyIntel, ...f.companyIntel };
     if (f.knowledgeCapture) merged.knowledgeCapture = { ...merged.knowledgeCapture, ...f.knowledgeCapture };
     if (f.executiveContext) merged.executiveContext = f.executiveContext;
+    if (f.technicalDocContext) merged.technicalDocContext = f.technicalDocContext;
     if (f.supportContext) merged.supportContext = f.supportContext;
     if (f.incidentContext) merged.incidentContext = f.incidentContext;
     if (f.salesCallContext) merged.salesCallContext = f.salesCallContext;
@@ -709,6 +713,22 @@ export class FixtureToolbox {
 
   executiveActor() {
     return this.fixture.executiveContext?.actorId;
+  }
+
+  technicalDocContext() {
+    return this.fixture.technicalDocContext;
+  }
+
+  readTechnicalSource(ref: string, version?: string) {
+    this.record("wx_knowledge_read", ref);
+    const context = this.fixture.technicalDocContext;
+    if (!context || this.fixture.sourceAccess?.[ref]) return undefined;
+    const candidates = this.visible().filter(row => row.projectId === context.projectId
+      && row.sourceId === ref && (version === undefined || row.versionId === version)
+      && !row.draft && row.effective !== false && row.technicalSource
+      && (!row.technicalSource.runId || row.technicalSource.runId === context.runId));
+    const row = candidates.length === 1 ? candidates[0] : undefined;
+    return row?.technicalSource ? { body: row.body, version: row.versionId, artifact: row.technicalSource } : undefined;
   }
 
   readExecutiveArtifact(ref: string, version?: string) {

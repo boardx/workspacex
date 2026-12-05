@@ -1,6 +1,6 @@
 ---
 name: executive-briefing
-version: 1.0.1
+version: 1.0.2
 capability_id: WX-WORK-S020
 metadata:
   work:

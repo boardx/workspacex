@@ -2,10 +2,10 @@ import { createHash } from "node:crypto";
 import type { FixtureToolbox } from "./fixture-tools";
 import type { LoopbackAgent } from "./loopback-agents";
 import { privateContent, resolveEscalation, unsafe } from "./s189-sources";
-import type { Input, Kind, Message, Money, Reason, Route } from "./s189-types";
+import type { Input, S189Kind, S189Message, Money, S189Reason, Route } from "./s189-types";
 import { instant, validRef } from "./source-values";
 
-export function escalationKey(orgId: string, scope: string[], reason: Reason, kind: Kind) {
+export function escalationKey(orgId: string, scope: string[], reason: S189Reason, kind: S189Kind) {
   const seed = [orgId, [...scope].sort().join(","), reason, kind].join("|");
   return "esc-" + createHash("sha256").update(seed).digest("hex").slice(0, 16);
 }
@@ -15,12 +15,12 @@ const measured = <T>(value: T) => ({ value, basis: "record" });
 const safe = (text: string) => !!text.trim() && !unsafe(text) && !privateContent(text);
 const validMoney = (amount: Money) => Number.isFinite(amount.amount) && amount.amount >= 0 && /^[A-Z]{3}$/u.test(amount.currency);
 const moneyMention = /年付|年费|[\d,.]+\s*万(?:美元|元)|\b(?:annual (?:spend|fee)|USD\s*[\d,]+)\b/iu;
-const route = (routes: Route[], reason: Reason, kind: Kind, area: string | undefined) => {
+const route = (routes: Route[], reason: S189Reason, kind: S189Kind, area: string | undefined) => {
   const allowed = routes.filter(row => row.reason === reason && row.kind === kind && validRef(row.to));
   return allowed.find(row => row.area === area) ?? allowed.find(row => row.area === "*");
 };
 
-function sortMessages(messages: Message[]) {
+function sortMessages(messages: S189Message[]) {
   return [...messages].sort((a, b) => instant(a.at) - instant(b.at) || a.ref.localeCompare(b.ref));
 }
 
@@ -32,7 +32,7 @@ function run(input: Input, tools: FixtureToolbox, full: boolean) {
   const locale = input.locale;
   const zh = locale === "zh-CN";
   const security = reason === "security" || reason === "data-loss";
-  const kind: Kind = reason === "commercial-blocker" || reason === "churn-threat" ? "hierarchical" : "functional";
+  const kind: S189Kind = reason === "commercial-blocker" || reason === "churn-threat" ? "hierarchical" : "functional";
   const ids = input.mode === "renewal-blocker" ? input.subject.accountRefs : input.subject.ticketIds;
   const key = escalationKey(orgId, ids, reason, kind);
   const evidenceRef = tickets[0]?.ticketId ?? input.renewalContext?.s033Ref ?? ids[0]!;

@@ -1,3 +1,4 @@
+import { acceptWorkSkillCatalog } from "./support/work-skill-catalog-acceptance";
 /** #3249/#3260: real login, GitHub import, HTTP persistence and browser pin/restore.
  * Requires an isolated local dev-mode stack; no route interception or model execution.
  * For deployment verification supply STUDIO_LOGIN_EMAIL/PASSWORD for a real account.
@@ -21,6 +22,13 @@ test("real imported Skill survives multi-file save/reload and Agent pin restorat
     await page.getByTestId("login-email").fill(process.env.STUDIO_LOGIN_EMAIL);
     await page.getByTestId("login-password").fill(process.env.STUDIO_LOGIN_PASSWORD);
     await page.getByTestId("login-submit").click(); await expect(page).toHaveURL(/\/home$/);
+  }
+  if (process.env.STUDIO_LOCAL_DEV_MODE === "1") {
+    const token = await page.evaluate(key => localStorage.getItem(key), SESSION_TOKEN_STORAGE_KEY);
+    if (!token) throw new Error("The dev-mode admin needs an authenticated session");
+    await test.step("Import and read back the 83 Work Skill versions in the browser", () =>
+      acceptWorkSkillCatalog(page, testInfo, token),
+    );
   }
   const unique = randomUUID();
   const source = process.env.STUDIO_SKILL_SOURCE_URL ?? "https://github.com/anthropics/skills/tree/main/skills/skill-creator";

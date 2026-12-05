@@ -10,7 +10,7 @@ export type Input = {
   claimedAccountId?: string; claimedOpportunityId?: string; callTypeHint?: Exclude<CallType, "unknown">;
   qualificationFramework?: Framework; briefAbsenceReason?: Exclude<Absence, "not-supplied">; maxDurationMin?: number;
 };
-export type Segment = Pick<TranscribedSegment, "status" | "lowConfidence"> & {
+export type S028Segment = Pick<TranscribedSegment, "status" | "lowConfidence"> & {
   id: string; text: string; channel: string; endMs?: number; companySelfIdentified?: boolean;
   speaker?: { id: string; kind: "tenant-member" | "external-contact" };
 };
@@ -25,7 +25,7 @@ export type Opportunity = { accountId: string; opportunityId?: string; listed?: 
   stageGate?: { requiredDimensions: string[]; nextStage: string };
 };
 export type SalesCallArtifact =
-  | { kind: "recording-session" | "attachment-transcript"; segments: Segment[]; durationMin?: number; consent?: "satisfied" | "denied" | "unverified" }
+  | { kind: "recording-session" | "attachment-transcript"; segments: S028Segment[]; durationMin?: number; consent?: "satisfied" | "denied" | "unverified" }
   | { kind: "brief"; brief: PrepBrief }
   | { kind: "crm"; opportunity: Opportunity };
 export type SalesCallContext = { workflowRunRef?: string; framework?: Framework };

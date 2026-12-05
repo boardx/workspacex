@@ -1,6 +1,6 @@
 import { LoopbackRefusal } from "./eval-runner";
 
-export type Kind = "product-or-service"|"real-estate-submarket"|"energy-commodity-or-service";
+export type S167Kind = "product-or-service"|"real-estate-submarket"|"energy-commodity-or-service";
 export type Basis = "end-customer-spend"|"vendor-revenue"|"channel-revenue"|"stock"|"flow"|"count"|"price"|"ratio";
 export type Definition = {
   buyer:string;offering:string;geography:string;jurisdiction:string;currency:string;baseYear:number;
@@ -10,7 +10,7 @@ export type Datum = {dataPointId:string;value:number;unit:string;currency?:strin
   asOf:string;sourceId?:string;citationAnchor?:string;fxRate?:number;fxAsOf?:string};
 export type Component = {componentId:string;coverageKey:string;dataPointIds:string[]};
 export type Driver = {driverId:string;role:"count"|"addressable"|"quantity"|"price";dataPointId?:string;assumption?:{value:number;rationale:string}};
-export type Segment = {segmentId:string;coverageKey:string;drivers:Driver[]};
+export type S167Segment = {segmentId:string;coverageKey:string;drivers:Driver[]};
 export type EvidencePoint = {datum:Datum;value:number;eligibility?:"market"|"residual";trusted:boolean;priceBasis?:Definition["priceBasis"]};
 export type ResolvedDriver = {id:string;value:number;role:Driver["role"];kind:"source"|"assumption";unit?:string;basis?:Basis;rationale?:string};
 export type CalculatedSegment = {id:string;value:number;drivers:ResolvedDriver[]};
@@ -59,7 +59,7 @@ function pricedEnergy(rows:EvidencePoint[], definition:Definition) {
   return safe(volume.value*price.value);
 }
 
-export function calculateTop(components:Component[], points:Map<string,EvidencePoint>, kind:Kind, definition:Definition) {
+export function calculateTop(components:Component[], points:Map<string,EvidencePoint>, kind:S167Kind, definition:Definition) {
   checkCoverage(components);
   const amountInputs=new Set<string>();
   const allMoney=new Set<Basis>();
@@ -99,7 +99,7 @@ export function calculateTop(components:Component[], points:Map<string,EvidenceP
   return {value:safe(result.filter(entry=>!entry.residual).reduce((sum,entry)=>sum+entry.value,0)),components:result};
 }
 
-function checkDriverUnits(drivers:ResolvedDriver[], kind:Kind, currency:string) {
+function checkDriverUnits(drivers:ResolvedDriver[], kind:S167Kind, currency:string) {
   const count=drivers.find(entry=>entry.role==="count");
   const price=drivers.find(entry=>entry.role==="price");
   const quantity=drivers.find(entry=>entry.role==="quantity");
@@ -134,7 +134,7 @@ function checkDriverUnits(drivers:ResolvedDriver[], kind:Kind, currency:string) 
   }
 }
 
-export function calculateBottom(segments:Segment[], points:Map<string,EvidencePoint>, kind:Kind, definition:Definition) {
+export function calculateBottom(segments:S167Segment[], points:Map<string,EvidencePoint>, kind:S167Kind, definition:Definition) {
   checkCoverage(segments);
   const ids=new Set<string>();
   const populations=new Set<string>();

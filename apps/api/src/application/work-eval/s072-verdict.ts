@@ -1,6 +1,6 @@
 import { comparableWindow, elapsedDays, historicalValues, movementAgainstBand, periodCount, segmentDecomposition, shiftPeriod, summarize, validDate } from "./s072-compute";
 import { reference } from "./s072-sources";
-import type { Check, Explanation, Input, Params, Point, Qualified, Range, Reason, Verdict, VerdictKind, Window } from "./s072-types";
+import type { Check, Explanation, Input, Params, Point, Qualified, Range, S072Reason, Verdict, VerdictKind, S072Window } from "./s072-types";
 
 const changedWithin = (at: string, range: Range) => range.start <= at && at < range.end;
 const isChange = (movement: Verdict["movement"]) => movement === "up" || movement === "down";
@@ -18,7 +18,7 @@ function matchesEventScope(scope: Record<string, string> | undefined, metricId: 
   if (driver && (scope[driver.dimension] === undefined || scope[driver.dimension] !== driver.key)) return false;
   return !keys.length || points.some(row => keys.every(key => row.segment?.[key] === scope[key]));
 }
-function explain(input: Input, window: Window, value: Verdict, params: Params, points: Point[]) {
+function explain(input: Input, window: S072Window, value: Verdict, params: Params, points: Point[]) {
   if (!isChange(value.movement)) return { explanation: { kind: "not-needed" } as Explanation, unsourced: false };
   const zh = input.locale === "zh-CN";
   const segments = value.decomposition?.segments;
@@ -35,7 +35,7 @@ function explain(input: Input, window: Window, value: Verdict, params: Params, p
   return { explanation, unsourced };
 }
 
-export function evaluateMetric(qualified: Qualified, input: Input, window: Window, params: Params, specialized: boolean) {
+export function evaluateMetric(qualified: Qualified, input: Input, window: S072Window, params: Params, specialized: boolean) {
   const { metric, definition, kpi, points, dataSource, accessError } = qualified;
   const zh = input.locale === "zh-CN";
   const trust: Verdict = { metricId: metric.metricId, ...(kpi ? { level: kpi.level } : {}),
@@ -100,7 +100,7 @@ export function evaluateMetric(qualified: Qualified, input: Input, window: Windo
   const decomposition = metric.aggregation === "ratio" && isChange(movement.movement) && now.value !== null && oldValue !== null
     ? dimensions.flatMap(dimension => segmentDecomposition(points, dimension, window, groupMinimum, now.value!, oldValue!) ?? []) : [];
   const notes: string[] = [];
-  const reasons: Reason[] = [];
+  const reasons: S072Reason[] = [];
   let verdict: VerdictKind = movement.movement === "flat" ? "healthy" : "watch";
   const value = now.value;
   const { target, thresholds, direction } = kpi ?? {};

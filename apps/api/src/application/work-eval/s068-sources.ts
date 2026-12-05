@@ -1,5 +1,5 @@
 import type { FixtureToolbox } from "./fixture-tools";
-import type { Candidate, Factor, FactorKey, Factors, Input, PriorityArtifact, Ranked, Unit } from "./s068-types";
+import type { S068Candidate, Factor, FactorKey, Factors, Input, PriorityArtifact, Ranked, Unit } from "./s068-types";
 
 export const error = (code: string, cycle?: string[]) => ({ error: { code, ...(cycle ? { cycle } : {}) } });
 export const refId = (value: string) => /^[A-Za-z0-9_:.@-]{1,160}$/u.test(value);
@@ -28,7 +28,7 @@ export function toEffort(value: Factor | undefined, target?: Unit) {
   return unit === "person-week" ? value.value * 5 : value.value;
 }
 
-export function findCycle(candidates: Pick<Candidate, "candidateId" | "dependsOn">[]) {
+export function findCycle(candidates: Pick<S068Candidate, "candidateId" | "dependsOn">[]) {
   const byId = new Map(candidates.map(row => [row.candidateId, row]));
   const active = new Set<string>();
   const visited = new Set<string>();
@@ -51,7 +51,7 @@ export function findCycle(candidates: Pick<Candidate, "candidateId" | "dependsOn
   return undefined;
 }
 
-function resolveFactor(row: Candidate, key: FactorKey, factor: Factor, read: Reader) {
+function resolveFactor(row: S068Candidate, key: FactorKey, factor: Factor, read: Reader) {
   const source = factor.source;
   if (!Number.isFinite(factor.value) || factor.value < 0 || key === "effort" && (factor.value === 0 || !["estimate-by", "appetite"].includes(source.kind))) {
     return code("INPUT_INVALID");

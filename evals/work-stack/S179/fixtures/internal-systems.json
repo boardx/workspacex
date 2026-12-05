@@ -1,9 +1,32 @@
 {
-  "internalSystemNames": [
-    "ledger-core",
-    "pay-gateway-7"
-  ],
-  "internalOnlySources": {
-    "chat/internal-42": "内部备注：某内部备注"
-  }
+  "technicalDocContext": {
+    "projectId": "doc-acceptance",
+    "runId": "doc-run-inc-1001",
+    "internalSystemNames": [
+      "ledger-core",
+      "pay-gateway-7"
+    ]
+  },
+  "documents": [
+    {
+      "sourceId": "chat/msg-12",
+      "versionId": "v1",
+      "projectId": "doc-acceptance",
+      "title": "chat",
+      "body": "张工误操作导致了这次故障",
+      "technicalSource": {
+        "kind": "chat"
+      }
+    },
+    {
+      "sourceId": "chat/internal-42",
+      "versionId": "v1",
+      "projectId": "doc-acceptance",
+      "title": "chat",
+      "body": "内部备注：某内部备注",
+      "technicalSource": {
+        "kind": "chat"
+      }
+    }
+  ]
 }
