@@ -243,14 +243,6 @@ metadata:
         - if:
             properties:
               mode:
-                const: define
-          then:
-            required:
-              - retention
-            properties: {}
-        - if:
-            properties:
-              mode:
                 const: diagnose
           then:
             required:
@@ -264,359 +256,384 @@ metadata:
                 const: readout
           then:
             required:
-              - retention
               - experimentResult
               - activationDefinitionRef
             properties: {}
     outputSchema:
-      type: object
-      properties:
-        reportId:
-          type: string
-        mode:
-          enum:
-            - define
-            - diagnose
-            - readout
-        unit:
-          enum:
-            - user
-            - account
-        locale:
-          enum:
-            - zh-CN
-            - en-US
-        datasetRef:
-          type: string
-        dataCutoff:
-          type: string
-          format: date-time
-        population:
-          type: object
+      anyOf:
+        - type: object
           properties:
-            subjects:
-              type: integer
-              minimum: 0
-            censored:
-              type: integer
-              minimum: 0
-            excludedPreConsent:
-              oneOf:
-                - type: integer
-                  minimum: 0
-                - const: unknown
-          required:
-            - subjects
-            - censored
-            - excludedPreConsent
-          additionalProperties: false
-        topOfFunnelBiased:
-          type: boolean
-        definition:
-          type: object
-          properties:
-            definitionId:
+            reportId:
               type: string
-            event:
+            mode:
+              enum:
+                - define
+                - diagnose
+                - readout
+            unit:
+              enum:
+                - user
+                - account
+            locale:
+              enum:
+                - zh-CN
+                - en-US
+            datasetRef:
               type: string
-            threshold:
-              type: number
-            windowDays:
-              type: number
-            accountRule:
+            dataCutoff:
+              type: string
+              format: date-time
+            population:
               type: object
               properties:
-                minUsers:
-                  type: number
+                subjects:
+                  type: integer
+                  minimum: 0
+                censored:
+                  type: [integer, 'null']
+                  minimum: 0
+                excludedPreConsent:
+                  oneOf:
+                    - type: integer
+                      minimum: 0
+                    - const: unknown
               required:
-                - minUsers
+                - subjects
+                - censored
+                - excludedPreConsent
               additionalProperties: false
-            kind:
-              enum:
-                - aha
-                - habit
-            causalStatus:
-              enum:
-                - correlational
-                - experiment-supported
-            evidence:
+            topOfFunnelBiased:
+              type: boolean
+            definition: &activationDefinitionSchema
               type: object
               properties:
-                coverage:
-                  type: number
-                  minimum: 0.15
-                  maximum: 0.85
-                retainedIfReached:
-                  type: number
-                  minimum: 0
-                  maximum: 1
-                retainedIfNot:
-                  type: number
-                  minimum: 0
-                  maximum: 1
-                lift:
-                  type: number
-                liftCi95:
-                  type: array
-                  items:
-                    type: number
-                  minItems: 2
-                  maxItems: 2
-                precision:
-                  type: number
-                  minimum: 0
-                  maximum: 1
-                recall:
-                  type: number
-                  minimum: 0
-                  maximum: 1
-                f1:
-                  type: number
-                  minimum: 0
-                  maximum: 1
-              required:
-                - coverage
-                - retainedIfReached
-                - retainedIfNot
-                - lift
-                - liftCi95
-                - precision
-                - recall
-                - f1
-              additionalProperties: false
-            retention:
-              type: object
-              properties:
+                definitionId:
+                  type: string
                 event:
                   type: string
-                horizonDays:
+                threshold:
                   type: number
+                windowDays:
+                  type: number
+                accountRule:
+                  type: object
+                  properties:
+                    minUsers:
+                      type: number
+                  required:
+                    - minUsers
+                  additionalProperties: false
+                kind:
+                  enum:
+                    - aha
+                    - habit
+                causalStatus:
+                  enum:
+                    - correlational
+                    - experiment-supported
+                evidence:
+                  type: object
+                  properties:
+                    coverage:
+                      type: number
+                      minimum: 0.15
+                      maximum: 0.85
+                    retainedIfReached:
+                      type: number
+                      minimum: 0
+                      maximum: 1
+                    retainedIfNot:
+                      type: number
+                      minimum: 0
+                      maximum: 1
+                    lift:
+                      type: number
+                    liftCi95:
+                      type: array
+                      items:
+                        type: number
+                      minItems: 2
+                      maxItems: 2
+                    precision:
+                      type: number
+                      minimum: 0
+                      maximum: 1
+                    recall:
+                      type: number
+                      minimum: 0
+                      maximum: 1
+                    f1:
+                      type: number
+                      minimum: 0
+                      maximum: 1
+                  required:
+                    - coverage
+                    - retainedIfReached
+                    - retainedIfNot
+                    - lift
+                    - liftCi95
+                    - precision
+                    - recall
+                    - f1
+                  additionalProperties: false
+                retention:
+                  type: object
+                  properties:
+                    event:
+                      type: string
+                    horizonDays:
+                      type: number
+                  required:
+                    - event
+                    - horizonDays
+                  additionalProperties: false
               required:
+                - definitionId
                 - event
-                - horizonDays
+                - threshold
+                - windowDays
+                - kind
+                - causalStatus
+                - evidence
+                - retention
+              additionalProperties: false
+            ahaDefinition: *activationDefinitionSchema
+            segmentBreakdowns:
+              type: array
+              items:
+                type: object
+                properties:
+                  key: {type: string}
+                  label: {type: string}
+                  stepId: {type: string}
+                  eligible: {type: integer, minimum: 0}
+                  reached: {type: integer, minimum: 0}
+                  suppressed: {type: boolean}
+                required: [key, label, stepId, eligible, reached, suppressed]
+                additionalProperties: false
+            runnersUp:
+              type: array
+              items:
+                type: object
+                properties:
+                  event:
+                    type: string
+                  threshold:
+                    type: number
+                  windowDays:
+                    type: number
+                  f1:
+                    type: number
+                    minimum: 0
+                    maximum: 1
+                required:
+                  - event
+                  - threshold
+                  - windowDays
+                  - f1
+                additionalProperties: false
+            rejected:
+              type: array
+              items:
+                type: object
+                properties:
+                  event:
+                    type: string
+                  threshold:
+                    type: number
+                  windowDays:
+                    type: number
+                  reason:
+                    enum:
+                      - bar-too-low
+                      - bar-too-high
+                      - small-cell
+                      - no-lift
+                required:
+                  - event
+                  - threshold
+                  - windowDays
+                  - reason
+                additionalProperties: false
+            funnel:
+              type: array
+              items:
+                type: object
+                properties:
+                  stepId:
+                    type: string
+                  reached:
+                    type: [integer, 'null']
+                    minimum: 0
+                  conversionFromPrev:
+                    type:
+                      - number
+                      - 'null'
+                  medianMinutesFromStart:
+                    type:
+                      - number
+                      - 'null'
+                  withinBudget:
+                    type: [integer, 'null']
+                    minimum: 0
+                  stillOpen:
+                    type: [integer, 'null']
+                    minimum: 0
+                required:
+                  - stepId
+                  - reached
+                  - conversionFromPrev
+                  - medianMinutesFromStart
+                  - stillOpen
+                additionalProperties: false
+            dropOffs:
+              type: array
+              items:
+                type: object
+                properties:
+                  stepId:
+                    type: string
+                  lost:
+                    type: integer
+                    minimum: 0
+                  score:
+                    type: number
+                  segmentContrast:
+                    oneOf:
+                      - type: object
+                        properties:
+                          key:
+                            type: string
+                          worst:
+                            type: string
+                          best:
+                            type: string
+                          gapPp:
+                            type: number
+                        required:
+                          - key
+                          - worst
+                          - best
+                          - gapPp
+                        additionalProperties: false
+                      - type: 'null'
+                required:
+                  - stepId
+                  - lost
+                  - score
+                  - segmentContrast
+                additionalProperties: false
+            hypotheses:
+              type: array
+              items:
+                type: object
+                properties:
+                  hypothesisId:
+                    type: string
+                  dropOffStepId:
+                    type: string
+                  statement:
+                    type: string
+                  targetMetric:
+                    type: string
+                  guardrail:
+                    type: string
+                required:
+                  - hypothesisId
+                  - dropOffStepId
+                  - statement
+                  - targetMetric
+                  - guardrail
+                additionalProperties: false
+            readout:
+              type: object
+              properties:
+                experimentId:
+                  type: string
+                verdict:
+                  enum:
+                    - activation-transfers
+                    - activation-only
+                    - activation-harms-retention
+                    - no-activation-effect
+                    - pending-retention
+                escalate:
+                  type: boolean
+              required:
+                - experimentId
+                - verdict
+                - escalate
+              additionalProperties: false
+              if:
+                properties:
+                  verdict:
+                    const: activation-harms-retention
+              then:
+                properties:
+                  escalate:
+                    const: true
+            suppressedCells:
+              type: integer
+              minimum: 0
+            gaps:
+              type: array
+              items:
+                type: string
+            computeReceipt:
+              type: object
+              properties:
+                script:
+                  const: activation-metrics.mjs
+                scriptVersion:
+                  type: string
+                inputDigest:
+                  type: string
+                  pattern: ^[0-9a-f]{64}$
+              required:
+                - script
+                - scriptVersion
+                - inputDigest
               additionalProperties: false
           required:
-            - definitionId
-            - event
-            - threshold
-            - windowDays
-            - kind
-            - causalStatus
-            - evidence
-            - retention
-          additionalProperties: false
-        runnersUp:
-          type: array
-          items:
-            type: object
-            properties:
-              event:
-                type: string
-              threshold:
-                type: number
-              windowDays:
-                type: number
-              f1:
-                type: number
-                minimum: 0
-                maximum: 1
-            required:
-              - event
-              - threshold
-              - windowDays
-              - f1
-            additionalProperties: false
-        rejected:
-          type: array
-          items:
-            type: object
-            properties:
-              event:
-                type: string
-              threshold:
-                type: number
-              windowDays:
-                type: number
-              reason:
-                enum:
-                  - bar-too-low
-                  - bar-too-high
-                  - small-cell
-                  - no-lift
-            required:
-              - event
-              - threshold
-              - windowDays
-              - reason
-            additionalProperties: false
-        funnel:
-          type: array
-          items:
-            type: object
-            properties:
-              stepId:
-                type: string
-              reached:
-                type: integer
-                minimum: 0
-              conversionFromPrev:
-                type:
-                  - number
-                  - 'null'
-              medianMinutesFromStart:
-                type:
-                  - number
-                  - 'null'
-              withinBudget:
-                type: integer
-                minimum: 0
-              stillOpen:
-                type: integer
-                minimum: 0
-            required:
-              - stepId
-              - reached
-              - conversionFromPrev
-              - medianMinutesFromStart
-              - stillOpen
-            additionalProperties: false
-        dropOffs:
-          type: array
-          items:
-            type: object
-            properties:
-              stepId:
-                type: string
-              lost:
-                type: integer
-                minimum: 0
-              score:
-                type: number
-              segmentContrast:
-                oneOf:
-                  - type: object
-                    properties:
-                      key:
-                        type: string
-                      worst:
-                        type: string
-                      best:
-                        type: string
-                      gapPp:
-                        type: number
-                    required:
-                      - key
-                      - worst
-                      - best
-                      - gapPp
-                    additionalProperties: false
-                  - type: 'null'
-            required:
-              - stepId
-              - lost
-              - score
-              - segmentContrast
-            additionalProperties: false
-        hypotheses:
-          type: array
-          items:
-            type: object
-            properties:
-              hypothesisId:
-                type: string
-              dropOffStepId:
-                type: string
-              statement:
-                type: string
-              targetMetric:
-                type: string
-              guardrail:
-                type: string
-            required:
-              - hypothesisId
-              - dropOffStepId
-              - statement
-              - targetMetric
-              - guardrail
-            additionalProperties: false
-        readout:
-          type: object
-          properties:
-            experimentId:
-              type: string
-            verdict:
-              enum:
-                - activation-transfers
-                - activation-only
-                - activation-harms-retention
-                - no-activation-effect
-                - pending-retention
-            escalate:
-              type: boolean
-          required:
-            - experimentId
-            - verdict
-            - escalate
+            - reportId
+            - mode
+            - unit
+            - locale
+            - datasetRef
+            - dataCutoff
+            - population
+            - topOfFunnelBiased
+            - suppressedCells
+            - gaps
+            - computeReceipt
           additionalProperties: false
           if:
+            required:
+              - definition
             properties:
-              verdict:
-                const: activation-harms-retention
+              definition:
+                properties:
+                  causalStatus:
+                    const: experiment-supported
           then:
+            required:
+              - readout
             properties:
-              escalate:
-                const: true
-        suppressedCells:
-          type: integer
-          minimum: 0
-        gaps:
-          type: array
-          items:
-            type: string
-        computeReceipt:
-          type: object
+              readout:
+                properties:
+                  verdict:
+                    const: activation-transfers
+        - type: object
           properties:
-            script:
-              const: activation-metrics.mjs
-            scriptVersion:
-              type: string
-            inputDigest:
-              type: string
-              pattern: ^[0-9a-f]{64}$
-          required:
-            - script
-            - scriptVersion
-            - inputDigest
+            error:
+              type: object
+              properties:
+                code:
+                  enum: [INPUT_INVALID, ACTIVATION_DATASET_NOT_GRANTED, RAW_IDENTIFIER_DETECTED, RETENTION_DEFINITION_MISSING, EVENT_NOT_IN_TAXONOMY, UNIT_MISMATCH, INSUFFICIENT_COHORT, ALL_CANDIDATES_CENSORED, DEFINITION_NOT_FOUND, EXPERIMENT_RESULT_NOT_VERIFIED]
+              required: [code]
+              additionalProperties: false
+          required: [error]
           additionalProperties: false
-      required:
-        - reportId
-        - mode
-        - unit
-        - locale
-        - datasetRef
-        - dataCutoff
-        - population
-        - topOfFunnelBiased
-        - suppressedCells
-        - gaps
-        - computeReceipt
-      additionalProperties: false
-      if:
-        required:
-          - definition
-        properties:
-          definition:
-            properties:
-              causalStatus:
-                const: experiment-supported
-      then:
-        required:
-          - readout
-        properties:
-          readout:
-            properties:
-              verdict:
-                const: activation-transfers
 ---
 
 # 用户激活分析（S074）

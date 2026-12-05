@@ -1,3 +1,4 @@
+import type { ActivationArtifact } from "./s074-types";
 import type { MetricsArtifact } from "./s072-types";
 import type { Invocation, PrdArtifact } from "./s067-types";
 import type { OpportunityArtifact } from "./s065-types";
@@ -87,6 +88,7 @@ export interface FixtureDocument {
   opportunityArtifact?: OpportunityArtifact;
   prdArtifact?: PrdArtifact;
   metricsArtifact?: MetricsArtifact;
+  activationArtifact?: ActivationArtifact;
   interviewPlanningTemplate?: { experiencePrompt: string };
   sourceId: string;
   versionId: string;
@@ -369,6 +371,7 @@ export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
   "effect.receipt.read",
   "skill-artifact.read",
   "metrics.read",
+  "analytics.read",
   "interview.read",
   "email.read",
   "mail.search",
@@ -626,6 +629,12 @@ export class FixtureToolbox {
 
   brainstormContext() {
     return this.fixture.brainstormContext;
+  }
+
+  readActivationArtifacts(ref: string) {
+    this.record("analytics.read", ref);
+    if (this.fixture.sourceAccess?.[ref]) return [];
+    return this.visible().flatMap(row => row.sourceId === ref && row.activationArtifact ? [row.activationArtifact] : []);
   }
 
   metricsReviewContext() {
