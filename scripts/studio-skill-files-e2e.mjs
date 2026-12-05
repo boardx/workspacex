@@ -54,6 +54,7 @@ try {
   // Exactly one owned compose project; outer isolation wrapper releases its services.
   await run('docker',['compose','-f','apps/api/docker-compose.dev.yml','-p',env.COMPOSE_PROJECT_NAME,'up','-d','--wait','postgres','redis','minio'],'infra');
   await run('pnpm',['exec','tsx','scripts/studio-skill-files-init-db.mts'],'migrate');
+  await run('pnpm',['--filter','@repo/api','exec','vitest','run','tests/skill/work-skills-tenant-import.test.ts'],'work-skill-tenant-import');
   await run('pnpm',['--filter','@repo/api','exec','tsx','scripts/seed-dev-mode-accounts.ts'],'seed');
   const api=await processCommand('pnpm',['--filter','@repo/api','start'],'api',root,{...apiEnvironment,PORT:env.WORKSPACEX_API_PORT});
   const apiOrigin=`http://127.0.0.1:${env.WORKSPACEX_API_PORT}`;
