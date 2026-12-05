@@ -132,21 +132,21 @@ export function useBoardConnectorGesture(props: Props) {
     const start = snap?.point ?? point;
     beginCreation({ ...(snap ? { from: snap.objectId } : { fromPoint: start }), toPoint: start, fromAnchor: snap?.anchor ?? "right", toAnchor: "left", type, startStyle: "none", endStyle: "arrow", lineStyle: "solid", label: "", semanticRelation: "" }, event);
   };
-  const hasMoved = (gesture: Gesture, point: ConnectorScenePoint) => {
+  const hasMoved = (gesture: Gesture, point: ConnectorScenePoint, snapped = false) => {
     if (gesture.moved) return true;
     const distance = Math.hypot(point.x - gesture.initial.x, point.y - gesture.initial.y);
-    // A route handle previews even fine adjustments; release must save them too.
-    return gesture.kind === "route" ? distance > 0 : distance * latest.current.viewport.zoom >= 3;
+    // Fine route adjustments and endpoint snaps can already be visible below 3 px.
+    return gesture.kind === "route" || snapped ? distance > 0 : distance * latest.current.viewport.zoom >= 3;
   };
   const onPointerMove = (event: ConnectorOverlayPointerEvent) => {
     const gesture = activeRef.current, point = scenePoint(event);
     if (!gesture || (!gesture.nodes && event.pointerId !== gesture.pointerId) || !point) return;
     event.preventDefault(); event.stopPropagation();
     if (!legal(gesture)) { cancel(); return; }
-    const moved = hasMoved(gesture, point);
-    const next = { ...gesture, current: gesture.nodes && gesture.nodes.length >= WHITEBOARD_CONNECTOR_LIMITS.freeWaypointsMax + 2 ? gesture.nodes[gesture.nodes.length-1]! : point, moved, bypass: event.metaKey || event.ctrlKey, previewRevision: gesture.previewRevision + 1 };
+    const next = { ...gesture, current: gesture.nodes && gesture.nodes.length >= WHITEBOARD_CONNECTOR_LIMITS.freeWaypointsMax + 2 ? gesture.nodes[gesture.nodes.length-1]! : point, bypass: event.metaKey || event.ctrlKey, previewRevision: gesture.previewRevision + 1 };
     next.heldSnapTargetId = project(next).snap?.objectId;
     next.heldSnapTarget = latest.current.objects.find(object => object.id === next.heldSnapTargetId);
+    next.moved = hasMoved(gesture, point, !next.creating && Boolean(next.heldSnapTarget));
     activeRef.current = next; setActive(next);
   };
   const finishFree = () => {

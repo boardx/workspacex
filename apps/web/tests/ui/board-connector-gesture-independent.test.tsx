@@ -250,3 +250,21 @@ it("saves a fine route adjustment that was already previewed", () => {
     test.destroy();
   }
 });
+
+it("saves a snap reached with a fine endpoint movement", () => {
+  const test = setup({ free: true });
+  try {
+    const edge = readObjects(test.doc).find(object => object.id === "edge")!;
+    executeCommands(test.doc, [{ type: "connector", id: edge.id, connector: { ...edge.connector!, toPoint: { x: 499, y: 20 } } }], "fixture");
+    test.rerender({ ...test.props, objects: readObjects(test.doc) });
+    act(() => test.result.current.onPointerDown("to", null, test.event(499, 20)));
+    act(() => test.result.current.onPointerMove(test.event(500.5, 20)));
+    expect(test.result.current.snapCandidate?.id).toBe("c");
+    expect(test.batches()).toBe(0);
+    act(() => test.result.current.onPointerUp(test.event(500.5, 20)));
+    expect(test.batches()).toBe(1);
+    expect(readObjects(test.doc).find(object => object.id === "edge")!.connector?.to).toBe("c");
+  } finally {
+    test.destroy();
+  }
+});
