@@ -10,6 +10,7 @@ COPY --chown=node:node packages ./packages
 COPY --chown=node:node shared ./shared
 COPY --chown=node:node skills/localizations ./skills/localizations
 COPY --chown=node:node skills/starter-packs ./skills/starter-packs
+COPY --chown=node:node skills/work-customer-success/customer-escalation/scripts ./skills/work-customer-success/customer-escalation/scripts
 COPY --chown=node:node skills/work-resolution/response-drafting/references/commitment-lexicon.json ./skills/work-resolution/response-drafting/references/commitment-lexicon.json
 COPY --chown=node:node skills/work-research/executive-briefing/references/briefing-lexicon.json ./skills/work-research/executive-briefing/references/briefing-lexicon.json
 # Official role workflow references are resolved from these canonical runtime assets.
