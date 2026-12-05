@@ -4,6 +4,7 @@ import { AIDT_GUIDE_FIELDS, type AidtGuideStage, type AidtGuideState } from "@re
 import { CopilotKitV2AgentSelectionProvider } from "@/lib/copilotkit-v2-agent-selection";
 import { ChatHostTextActionContext } from "@/components/chat/chat-host-panel";
 import { AidtGuideTurn } from "@/features/aidt/components/aidt-guide-turn";
+import { AidtCardLayout } from "@/features/aidt/components/aidt-card-layout";
 import { AidtFieldGuide } from "@/features/aidt/components/aidt-field-guide";
 import { StageDraft } from "@repo/contracts/aidt-stages";
 import type { HostSendInput } from "@/lib/chat/host-run-context";
@@ -309,4 +310,17 @@ it("recovers an unsent answer only for the same draft and clears it on cancellat
   expect(screen.getByLabelText("小组回答")).toHaveValue("课间借书");
   fireEvent.click(screen.getByText("取消"));
   expect(sessionStorage.getItem("group-a")).toBeNull();
+});
+
+it("renders the partial direction card in the output panel after direct closure and after reopening", async () => {
+  const flow = session(1, true);
+  const draw = () => render(<AidtCardLayout stage={1} title="本步产物" artifact={null}>{flow.draw(0)}</AidtCardLayout>);
+  const view = draw();
+  fireEvent.click(await screen.findByRole("button", { name: "结束本轮" }));
+  fireEvent.click(await screen.findByRole("button", { name: "直接结束" }));
+  fireEvent.click(await screen.findByTestId("aidt-guide-confirm"));
+  expect(await screen.findByTestId("aidt-card-artifacts")).toHaveTextContent("待补充");
+  view.unmount();
+  draw();
+  expect(await screen.findByTestId("aidt-card-artifacts")).toHaveTextContent("问题方向卡");
 });
