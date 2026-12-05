@@ -338,7 +338,7 @@ function PlatformCatalogScope({
             onChange={(e) => setSearch(e.target.value)}
             className="w-56"
           />
-          <Button type="submit" variant="outline" disabled={orgBusy}>
+          <Button type="submit" variant="primary" disabled={orgBusy}>
             {t("aiCatalog.search")}
           </Button>
           {organizations.nextCursor ? (
@@ -497,7 +497,7 @@ function PlatformCatalogScope({
               >
                 {t("aiCatalog.cancel")}
               </Button>
-              <Button disabled={busy} onClick={() => void changeState(disableEntry, "disable")}>
+              <Button variant="primary" disabled={busy} onClick={() => void changeState(disableEntry, "disable")}>
                 {t("aiCatalog.confirmDisable")}
               </Button>
             </>

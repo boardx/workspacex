@@ -167,3 +167,9 @@
     animation: none !important;
   }
 }
+
+/* Enabled confirmation actions share the same contrast across themes. */
+:is([data-confirm-action], [data-wsx-button="default"]):not(:disabled):not([aria-disabled="true"]) {
+  background-color: #000;
+  color: #fff;
+}

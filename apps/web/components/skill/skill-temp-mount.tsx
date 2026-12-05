@@ -111,7 +111,7 @@ export function SkillTempMount({ state, view }: { state: UiState; view: SkillVie
               <span className="text-11 font-medium">会后复盘 · 临时挂载</span>
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-warning/30 bg-warning/5 px-2 py-1.5">
                 <span className="text-10">旅程图生成 v2 <Badge tone="warning" className="ml-1">临时加载</Badge></span>
-                <Button size="xs" variant="outline" data-testid="skill-chat-promote-to-blueprint">提交回蓝本</Button>
+                <Button size="xs" variant="primary" data-testid="skill-chat-promote-to-blueprint">提交回蓝本</Button>
               </div>
               <p className="text-9 text-muted-foreground">
                 「提交回蓝本」的复盘流程归属与审批人待确认；组长能否自行加减是否需引导师逐场开关待确认。

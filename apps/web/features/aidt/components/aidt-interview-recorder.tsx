@@ -243,7 +243,7 @@ export function AidtInterviewRecorder({ projectId, participantCode, sessionToken
         onClick={() => { if (phase === "recording") void stop(); else if (phase === "idle") void start(actionsRef ? asrAllowed : asrSelected); }}>
         {phase === "recording" || phase === "stopping" ? "停止录音" : "开始录音"}
       </Button>}
-      {preview && <Button type="button" size="sm" disabled={disabled || phase !== "idle"} onClick={() => void save()}>{preview.receipt ? "重试录音回读" : "保存本次录音原件"}</Button>}
+      {preview && <Button variant="primary" type="button" size="sm" disabled={disabled || phase !== "idle"} onClick={() => void save()}>{preview.receipt ? "重试录音回读" : "保存本次录音原件"}</Button>}
       {preview && <Button type="button" size="sm" variant="ghost" disabled={phase !== "idle"} onClick={() => { clear(); setPreview(null); setMessage(""); }}>舍弃本页录音</Button>}
     </div>}
     {phase === "starting" && <p role="status" className="text-12">正在请求麦克风…</p>}

@@ -394,13 +394,13 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
               className="block w-full rounded-lg border p-2" rows={7} maxLength={1000}
               value={outlineEdit.value} onChange={event => setOutlineEdit({ revision: state.revision, value: event.target.value })} /></label>
               <p id={outlineHintId} className="text-12 text-muted-foreground">{outlineEdit.value.trim() ? "每行填写一个问题。" : "请至少填写一个问题。"} {outlineEdit.value.length} / 1000 字</p>
-              <Button size="sm" disabled={disabled || !outlineEdit.value.trim()} onClick={() => {
+              <Button variant="primary" size="sm" disabled={disabled || !outlineEdit.value.trim()} onClick={() => {
                 if (operation.current) return;
                 void saveDirectField({ action: "propose", fieldId: "interviewQuestions", expectedRevision: state.revision,
                   operationId: crypto.randomUUID(), value: outlineEdit.value.trim() }).then(closeOutlineEditor).catch(cause => setError(guideError(cause, "提纲修改未保存。")));
               }}>{busy ? "正在保存…" : "保存修改并核对"}</Button>
               <Button type="button" size="sm" variant="ghost" disabled={disabled} onClick={closeOutlineEditor}>取消编辑</Button></>
-          : <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" disabled={disabled} onClick={() => {
+          : <div className="flex flex-wrap gap-2"><Button size="sm" variant="primary" disabled={disabled} onClick={() => {
               const text = state.proposal ? "确认访谈提纲" : "帮我拟几个";
               void directCommand.current?.(text).catch(cause => setError(guideError(cause, "提纲操作未完成，请重试。")));
             }}>{state.proposal ? "确认访谈提纲" : "用问题模板拟提纲"}</Button>
@@ -414,8 +414,8 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
       {materials.transcript}{materials.composerTools}
       {!round && !!Object.keys(state.confirmed).length && !artifactConfirmed && <details className="text-13"><summary className="cursor-pointer">已核对的材料（{Object.keys(state.confirmed).length}）</summary><dl className="mt-2 space-y-2">{Object.entries(state.confirmed).map(([id, value]) => <div key={id}><dt className="font-medium">{label(id)}</dt><dd className="whitespace-pre-wrap break-words">{aidtGuideDisplayValue(id, value)}</dd></div>)}</dl></details>}
       {stageId === 2 && canGenerate && !round && <p>发现卡已准备好。回复「核对发现卡」查看摘要。</p>}
-      {needsTestMaterials && !readOnly && <Button size="sm" disabled={disabled} onClick={() => void act("materials")}>确认测试材料</Button>}
-      {needsVerification && !readOnly && <Button size="sm" disabled={disabled} onClick={() => void act("verification")}>确认验证问题</Button>}
+      {needsTestMaterials && !readOnly && <Button variant="primary" size="sm" disabled={disabled} onClick={() => void act("materials")}>确认测试材料</Button>}
+      {needsVerification && !readOnly && <Button variant="primary" size="sm" disabled={disabled} onClick={() => void act("verification")}>确认验证问题</Button>}
       {verificationConfirmed && workshopHref && <Link className="text-primary underline" href={workshopHref}>继续制作原型</Link>}
       {!outlinePending && round?.phase === "choosing" && <section aria-label="结束前核对材料" className="space-y-1">
         {round.missing.length > 0 && <p>生成{output}还需补充：{round.missing.map(label).join("、")}。</p>}

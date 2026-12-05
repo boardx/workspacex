@@ -109,7 +109,7 @@ export function MemberCreditQuotaPanel({orgId}:{orgId:string}){
   {batchOpen&&<AdminModal title={t('adminMemberQuotas.batchTitle')} testid="member-credit-batch-modal" onClose={()=>{if(!saving)setBatchOpen(false);}} footer={<>
    <Button size="sm" variant="ghost" disabled={saving} onClick={()=>setBatchOpen(false)}>{t('adminCommon.cancel')}</Button>
    {previewLimit!==null&&<Button size="sm" variant="outline" disabled={saving} onClick={()=>setPreviewLimit(null)}>{t('adminMemberQuotas.batchBack')}</Button>}
-   <Button size="sm" disabled={saving||(previewLimit!==null&&(!updates.length||invalidException))} onClick={()=>void saveBatch()}>{t(previewLimit===null?'adminMemberQuotas.batchPreview':'adminCommon.save')}</Button>
+   <Button variant="primary" size="sm" disabled={saving||(previewLimit!==null&&(!updates.length||invalidException))} onClick={()=>void saveBatch()}>{t(previewLimit===null?'adminMemberQuotas.batchPreview':'adminCommon.save')}</Button>
   </>}>
    {previewLimit===null?<Field id="batch-credit-limit" label={t('adminMemberQuotas.creditLabel')} value={draft} inputMode="numeric" onChange={e=>setDraft(e.target.value)}/>:<>
     <p>{t('adminMemberQuotas.batchSummary',{total:data.members.length,updated:updates.length,amount:fmt(previewLimit)})}</p>
@@ -125,7 +125,7 @@ export function MemberCreditQuotaPanel({orgId}:{orgId:string}){
    {(invalid||invalidException)&&<p role="alert" className="text-destructive">{t('adminMemberQuotas.invalid')}</p>}
    {error!=null&&<p role="alert" className="text-destructive">{quotaError(error)}</p>}
   </AdminModal>}
-  {editing&&<AdminModal title={t('adminMemberQuotas.adjustTitle',{name:editing.displayName})} testid="member-credit-quota-modal" onClose={()=>{if(!saving)setEditing(null);}} footer={<><Button size="sm" variant="ghost" disabled={saving} onClick={()=>setEditing(null)}>{t('adminCommon.cancel')}</Button><Button size="sm" disabled={saving} onClick={()=>void save()} data-testid="member-credit-save">{t('adminCommon.save')}</Button></>}>
+  {editing&&<AdminModal title={t('adminMemberQuotas.adjustTitle',{name:editing.displayName})} testid="member-credit-quota-modal" onClose={()=>{if(!saving)setEditing(null);}} footer={<><Button size="sm" variant="ghost" disabled={saving} onClick={()=>setEditing(null)}>{t('adminCommon.cancel')}</Button><Button variant="primary" size="sm" disabled={saving} onClick={()=>void save()} data-testid="member-credit-save">{t('adminCommon.save')}</Button></>}>
    <Field id="member-credit-limit" label={t('adminMemberQuotas.creditLabel')} value={draft} inputMode="numeric" onChange={e=>setDraft(e.target.value)} data-testid="member-credit-limit"/>
    {invalid&&<p role="alert" className="text-12 text-destructive">{t('adminMemberQuotas.invalid')}</p>}
    {error!=null&&<p role="alert" className="text-12 text-destructive">{quotaError(error)}</p>}

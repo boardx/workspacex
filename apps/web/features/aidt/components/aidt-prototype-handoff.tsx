@@ -136,7 +136,7 @@ function AidtPrototypeConfirmation({ workflow, projectId, designId, draft, readO
   return <section className="space-y-2 text-12" data-testid="aidt-prototype-confirmation">
     {generationError || readOnly ? <Button variant="outline" disabled>打开原生 Design Workbench</Button> : <Button asChild variant="outline"><Link href={aidtPrototypeEntityHref(projectId, designId, "design", undefined, returnContext)}>打开原生 Design Workbench</Link></Button>}
     {generationError && <p role="status">{generationError}</p>}
-    {!readOnly && <Button type="button" disabled={(confirmed && selected) || !isAidtPrototypeTextConfirmed(draft) || !selection?.brainstormId || !confirmAidtPrototypeHandoff(draft)} onClick={onConfirm}>确认所选原型</Button>}
+    {!readOnly && <Button variant="primary" type="button" disabled={(confirmed && selected) || !isAidtPrototypeTextConfirmed(draft) || !selection?.brainstormId || !confirmAidtPrototypeHandoff(draft)} onClick={onConfirm}>确认所选原型</Button>}
     {readAidtPrototypeReference(draft) && !aidtPrototypeOutputMatchesText(draft, designId, readAidtPrototypeReference(draft)!.versionId)
       && <p role="status">当前原型版本尚未关联本轮已确认的文字设计，暂不能作为新的交接版本。</p>}
     {confirmed && <p role="status">{ready ? `原型已确认 · 第 5 步 V${saved.revision} · 待测试` : selected ? "原型已在本页确认。请保存到小组后再交接。" : "候选已有确认记录。选择后确认，作为本轮测试原型。"}</p>}
@@ -417,7 +417,7 @@ export function AidtPrototypeConversation({ messages, loading, running, requestS
               withPrototypeDiscussion(current, readAidtSavedPrototypeDiscussion(current) ?? {}, { [field.id]: value })));
           }} />
         </label>)}
-        <Button size="sm" variant="outline" onClick={requestSave}>保存验证问题与制作说明</Button>
+        <Button size="sm" variant="primary" onClick={requestSave}>保存验证问题与制作说明</Button>
       </fieldset>
     </details>}
     <div id={versionId}>

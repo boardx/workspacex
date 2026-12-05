@@ -124,7 +124,7 @@ export function RosterPanel({
                 </option>
               ))}
             </select>
-            <Button size="xs" type="submit" data-testid="chat-roster-add-submit" disabled={pending || draft === ""}>
+            <Button variant="primary" size="xs" type="submit" data-testid="chat-roster-add-submit" disabled={pending || draft === ""}>
               {t(pending ? "chatRoster.pending" : "chatRoster.add")}
             </Button>
           </div>

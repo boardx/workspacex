@@ -192,7 +192,7 @@ export function SurveyTemplateActions({
           {t("survey.templates.use", { label })}
         </Button>}
         <Button
-          variant={saveOnly ? "primary" : "outline"}
+          variant="primary"
           className={saveOnly ? "w-full justify-start" : undefined}
           disabled={disabled}
           onClick={() => open("save")}

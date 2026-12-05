@@ -121,7 +121,7 @@ export function AiCatalogDefinitionForm({
         />
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={busy}>
+        <Button variant="primary" type="submit" disabled={busy}>
           {t("aiCatalog.save")}
         </Button>
         <Button

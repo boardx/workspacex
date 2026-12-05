@@ -635,7 +635,7 @@ export function SurveyQuestionEditor({
                     >
                       {t("survey.design.cancelType")}
                     </Button>
-                    <Button
+                    <Button variant="primary"
                       type="button"
                       onClick={() => changeType(pendingType)}
                     >

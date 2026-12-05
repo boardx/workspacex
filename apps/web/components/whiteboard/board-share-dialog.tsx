@@ -202,7 +202,7 @@ function MemberAccess({ boardId, orgId, ownerId }: {
               {Object.entries(roleLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </label>
-          <Button type="submit" disabled={!userId || saving}>{saving ? '正在保存…' : '保存权限'}</Button>
+          <Button variant="primary" type="submit" disabled={!userId || saving}>{saving ? '正在保存…' : '保存权限'}</Button>
         </form>
       ) : <p className="text-13 text-muted-foreground">暂无可分享的组织成员。请先邀请对方加入组织。</p>)}
       {notice && <p role="status">{notice}</p>}

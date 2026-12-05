@@ -120,7 +120,7 @@ export function WorkflowStartForm(props: {
           </div>
         );
       })}
-      <button type="submit" disabled={props.busy} data-testid="workflow-run-form-submit">
+      <button data-confirm-action="" type="submit" disabled={props.busy} data-testid="workflow-run-form-submit">
         开始运行
       </button>
       <button type="button" disabled={props.busy} data-testid="workflow-run-form-cancel" onClick={props.onCancel}>

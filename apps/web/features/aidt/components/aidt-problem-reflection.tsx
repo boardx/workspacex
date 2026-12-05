@@ -61,7 +61,7 @@ export function AidtProblemReflection({ draft, onChange, readOnly = false }: {
         onChange={(event) => edit({ sourceUncertainty: event.currentTarget.value })} />
     </label>
     <div className="flex flex-wrap items-center gap-3">
-      <Button type="button" variant="outline" size="sm" disabled={readOnly || !ready || confirmed} aria-describedby={statusId}
+      <Button type="button" variant="primary" size="sm" disabled={readOnly || !ready || confirmed} aria-describedby={statusId}
         data-testid="aidt-problem-reflection-confirm" onClick={() => {
           if (!readOnly && ready && !confirmed) onChange({ ...draft, fields: { ...fields, problemReflectionConfirmed: "true" } });
         }}>确认本组的理由与来源</Button>

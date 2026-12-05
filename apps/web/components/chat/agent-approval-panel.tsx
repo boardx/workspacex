@@ -182,7 +182,7 @@ export function AgentApprovalPanel({
         )}
         {editing && (
           <>
-            <Button
+            <Button variant="primary"
               size="sm"
               disabled={inFlight !== null || !parsedDraft.ok}
               onClick={() => void decideEdit()}

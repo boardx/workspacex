@@ -154,7 +154,7 @@ export function AiPolicyPanel({orgId}:{orgId:string}){
    <p>后备顺序（主模型不重复调用）：{fallback.length?fallback.join(" → "):"无后备，不自动降级"}</p>
    {field("ai-max-attempts","一次调用最多尝试次数（含主模型，1–5）",attempts,setAttempts)}
    {field("ai-policy-reason","变更理由（写入审计）",reason,setReason)}
-   <Button disabled={busy||!parsed.success||!reason.trim()} onClick={()=>void save()}>{busy?"保存中…":"保存额度配置"}</Button>
+   <Button variant="primary" disabled={busy||!parsed.success||!reason.trim()} onClick={()=>void save()}>{busy?"保存中…":"保存额度配置"}</Button>
    {!parsed.success&&<p className="text-13 text-muted-foreground">请填写完整窗口、费用、模型价格和上限；后备次数不能超过已授权候选。</p>}
    <ul>{state.changes.map(change=><li key={change.version} className="text-13">版本 {change.version} · {change.actorId} · {change.reason}</li>)}</ul>
   </>}

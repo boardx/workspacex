@@ -215,7 +215,7 @@ export function SkillUrlImportPanel({ onImported }: { onImported(): Promise<bool
                 onChange={(e) => changeField(setName, e.target.value)}
               />
               <div className="flex items-center gap-2">
-                <Button
+                <Button variant="primary"
                   size="sm"
                   data-testid="skill-url-import-confirm"
                   disabled={!canSubmit}

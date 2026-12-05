@@ -631,7 +631,7 @@ export function TemplateEditorPanel({
             </button>
           ))}
           {editable && (
-            <Button size="sm" variant="outline" disabled={!dirty || saving || displayName.trim().length === 0} onClick={() => void save()} data-testid="tpladmin-editor-save">
+            <Button size="sm" variant="primary" disabled={!dirty || saving || displayName.trim().length === 0} onClick={() => void save()} data-testid="tpladmin-editor-save">
               {saving ? "正在保存…" : dirty ? "保存改动" : "已保存"}
             </Button>
           )}

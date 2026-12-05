@@ -604,7 +604,7 @@ function DefinitionDetail({
             />
           </label>
           <div className="flex flex-wrap items-center gap-2">
-            <Button
+            <Button variant="primary"
               size="xs"
               disabled={busy || !dirty || roleLabel.trim() === ""}
               onClick={() =>

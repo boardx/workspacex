@@ -56,7 +56,7 @@ export function CreateOrganizationDialog({ open, onOpenChange, create, onSelect 
         {error && <p id="organization-create-error" role="alert" className="text-13 text-destructive">{error}</p>}
         <div className="flex justify-end gap-2">
           <Button type="button" variant="outline" disabled={busy} onClick={() => close(false)}>取消</Button>
-          <Button type="submit" disabled={busy} data-testid="create-organization-submit">{busy ? "创建中…" : error && request.current ? "重试" : "创建组织"}</Button>
+          <Button variant="primary" type="submit" disabled={busy} data-testid="create-organization-submit">{busy ? "创建中…" : error && request.current ? "重试" : "创建组织"}</Button>
         </div>
       </form>}
     </DialogContent>

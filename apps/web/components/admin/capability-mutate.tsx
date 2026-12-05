@@ -374,7 +374,7 @@ export function CapabilityEditForm({
             <Button size="xs" variant="ghost" disabled={busy} onClick={onClose}>
               取消
             </Button>
-            <Button size="xs" disabled={busy} onClick={() => void save()} data-testid={`${id}-save`}>
+            <Button variant="primary" size="xs" disabled={busy} onClick={() => void save()} data-testid={`${id}-save`}>
               {busy ? "保存中…" : "保存"}
             </Button>
           </div>
@@ -450,7 +450,7 @@ export function CapabilityEditForm({
         <Button size="sm" variant="ghost" disabled={busy} onClick={onClose}>
           取消
         </Button>
-        <Button size="sm" disabled={busy} onClick={() => void save()} data-testid={`${id}-save`}>
+        <Button variant="primary" size="sm" disabled={busy} onClick={() => void save()} data-testid={`${id}-save`}>
           {busy ? "保存中…" : "保存"}
         </Button>
       </div>
@@ -523,7 +523,7 @@ export function CapabilityDisableDialog({
           <Button size="sm" variant="ghost" disabled={busy} onClick={onClose}>
             取消
           </Button>
-          <Button
+          <Button variant="primary"
             size="sm"
             disabled={busy}
             onClick={() => void confirm()}

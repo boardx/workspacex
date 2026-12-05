@@ -132,7 +132,7 @@ export function PlatformModelTestbench() {
     <div data-testid="model-testbench-grid" className="grid min-w-0 gap-6 lg:grid-cols-2 [&_button]:break-words">
       <section data-testid="model-testbench-prepare" aria-label={t("modelTestbench.prepare")} className="min-w-0 space-y-4 rounded-lg border p-4">
         <h2 className="text-16 font-semibold">{t("modelTestbench.chooseHeading")}</h2>
-        <form className="flex min-w-0 gap-2 [&>input]:min-w-0 [&>button]:shrink-0" onSubmit={event => { event.preventDefault(); if (!locked) void loadOrganizations(); }}><Input aria-label={t("modelTestbench.searchAria")} value={search} placeholder={t("modelTestbench.searchPlaceholder")} disabled={locked} onChange={event => setSearch(event.target.value)} /><Button type="submit" variant="outline" disabled={locked || loadingOrgs}>{t("modelTestbench.search")}</Button></form>
+        <form className="flex min-w-0 gap-2 [&>input]:min-w-0 [&>button]:shrink-0" onSubmit={event => { event.preventDefault(); if (!locked) void loadOrganizations(); }}><Input aria-label={t("modelTestbench.searchAria")} value={search} placeholder={t("modelTestbench.searchPlaceholder")} disabled={locked} onChange={event => setSearch(event.target.value)} /><Button type="submit" variant="primary" disabled={locked || loadingOrgs}>{t("modelTestbench.search")}</Button></form>
         {loadingOrgs && <p data-testid="loading" role="status">{t("modelTestbench.loadingOrganizations")}</p>}
         {orgs && <><Select aria-label={t("modelTestbench.organizationAria")} placeholder={t("modelTestbench.organizationPlaceholder")} value={orgId} disabled={locked || attempt.current !== null} onValueChange={setOrgId} options={orgs.organizations.map(org => ({ value: org.orgId, label: org.name }))} className="h-auto min-h-8 min-w-0 max-w-full whitespace-normal text-left [&>span]:break-words" />
           {orgs.organizations.length === 0 && <p data-testid="empty">{t("modelTestbench.noOrganizations")}</p>}<Button variant="outline" disabled={locked || !orgs.nextCursor} onClick={() => void loadOrganizations(orgs.nextCursor ?? undefined)}>{t("modelTestbench.nextOrganizations")}</Button></>}
@@ -140,7 +140,7 @@ export function PlatformModelTestbench() {
           <label htmlFor="test-recovery-id" className="text-14 font-medium">{t("modelTestbench.recoveryId")}</label>
           <Input id="test-recovery-id" value={recoveryId} disabled={busy || attempt.current !== null} onChange={event => setRecoveryId(event.target.value)} placeholder={t("modelTestbench.recoveryPlaceholder")} />
           <p className="text-12 text-muted-foreground">{t("modelTestbench.recoveryHint")}</p>
-          <Button type="submit" variant="outline" disabled={!orgId || !recoveryId.trim() || busy || attempt.current !== null}>{t("modelTestbench.recover")}</Button>
+          <Button type="submit" variant="primary" disabled={!orgId || !recoveryId.trim() || busy || attempt.current !== null}>{t("modelTestbench.recover")}</Button>
         </form>
         <p className="text-12 text-muted-foreground">{t("modelTestbench.attribution")}</p>
         {orgId && candidates === null && !error && <p data-testid="loading" role="status">{t("modelTestbench.loadingCandidates")}</p>}

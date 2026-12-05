@@ -23,7 +23,7 @@ export function AidtIterationPrototype({ projectId, draft, onChange, readOnly = 
       [AIDT_ITERATION_FEEDBACK_FIELD, "本次修改依据的反馈或未解问题引用", "记录具体材料/对象代号/时间点，或明确仍是待验证的猜测；不把参考图片当研究证据。"],
       [AIDT_ITERATION_REASON_FIELD, "相对旧版改了什么，为什么？", "由学生说明修改与所列反馈的关系；不要因生成了新版就宣称问题已解决。"],
     ] as const).map(([field, label, placeholder]) => <label className="block" key={field}>{label}<Textarea className="mt-1" aria-label={label} value={draft.fields[field] ?? ""} maxLength={2000} disabled={readOnly} rows={2} placeholder={placeholder} onChange={event => change(updateAidtIterationBasis(draft, field, event.currentTarget.value))} /></label>)}
-    <Button type="button" size="sm" variant="outline" disabled={readOnly || missing.length > 0 || related} onClick={() => {
+    <Button type="button" size="sm" variant="primary" disabled={readOnly || missing.length > 0 || related} onClick={() => {
       if (readOnly) return;
       const result = confirmAidtIterationPrototypeRelation(draft);
       if (result.ok) change(result.draft); else setError(result.reason);

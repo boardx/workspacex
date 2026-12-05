@@ -224,7 +224,7 @@ export function JoinTab() {
             </div>
             <Label htmlFor="portal-join-resp">一句话职责</Label>
             <Input id="portal-join-resp" placeholder="如：负责 Studio 域的分派与首轮 review" value={resp} onChange={(e) => setResp(e.target.value)} />
-            <Button data-testid="submit-application" disabled={!module} onClick={submitApplication}>
+            <Button variant="default" data-testid="submit-application" disabled={!module} onClick={submitApplication}>
               提交申请（生成预填 issue 跳 GitHub）
             </Button>
             <p className="text-11 text-muted-foreground" data-testid="submit-disabled-reason">

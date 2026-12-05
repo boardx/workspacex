@@ -41,7 +41,7 @@ export function GuidedResearchIntentPlan({ initialIntent, initialPolicy, revisio
       </fieldset>
       {invalidTimeframe && <p role="alert" className="text-sm text-destructive md:col-span-2">时间范围必须是有效日期，且起点不能晚于终点。</p>}
       <div data-testid="research-plan-editor" className="rounded-md border p-3 text-sm text-muted-foreground md:col-span-2">计划确认后生成版本 {revision + 1}；后续调整会保留旧版本。</div>
-      <Button className="md:col-span-2" disabled={disabled || !decision.trim() || successCriteria.length === 0 || invalidPolicy || invalidTimeframe} onClick={() => onConfirm({
+      <Button variant="primary" className="md:col-span-2" disabled={disabled || !decision.trim() || successCriteria.length === 0 || invalidPolicy || invalidTimeframe} onClick={() => onConfirm({
         expectedRevision: revision,
         intent: { decision: decision.trim(), audience: audience.trim(), timeframe: { ...(timeFrom.trim() ? { from: timeFrom.trim() } : {}), ...(timeTo.trim() ? { to: timeTo.trim() } : {}) }, deliverable: deliverable.trim(), successCriteria },
         sourcePolicy: { mode, domains: domainList, internalSourceIds: initialPolicy?.internalSourceIds ?? [], revision: (initialPolicy?.revision ?? 0) + 1 },

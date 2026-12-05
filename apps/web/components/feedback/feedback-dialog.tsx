@@ -1053,7 +1053,7 @@ export function FeedbackDialog({
                     `createFeedbackDraft.in.detail` 无 `.min(1)`），但一个什么都没写的草稿没有意义，
                     这里仍要求正文非空——「先占个位」由用户写第一句来占。 */}
                 <Button
-                  variant="outline"
+                  variant="primary"
                   size="sm"
                   disabled={!canSubmit || draftBusy}
                   onClick={() => void saveDraft()}

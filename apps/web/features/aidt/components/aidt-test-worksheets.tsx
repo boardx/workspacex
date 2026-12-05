@@ -109,7 +109,7 @@ function MaterialsEditor({ projectId, group, savedDraft, goal, readOnly, saveDra
       <summary className="cursor-pointer text-13 font-medium">{record ? "修订测试材料" : "准备测试材料"}</summary>
       <div className="mt-2 space-y-2">{planFields.map(([key, label]) => <label key={key} className="block space-y-1 text-12">{label}
         <Textarea maxLength={600} disabled={busy || (key === "goal" && Boolean(goal))} value={values[key]} onChange={event => change({ ...values, [key]: event.currentTarget.value })} /></label>)}
-        <Button size="sm" disabled={busy || !planFields.every(([key]) => values[key].trim())} onClick={() => void save()}>确认并保存测试材料</Button></div>
+        <Button variant="primary" size="sm" disabled={busy || !planFields.every(([key]) => values[key].trim())} onClick={() => void save()}>确认并保存测试材料</Button></div>
     </details>}
     {error && <p role="alert" className="text-12">{error}</p>}
   </section>;

@@ -45,11 +45,11 @@ export function AidtGuideTurn({ draftKey, field, proposal, suggestedValue, ask, 
       </select> : <textarea autoFocus rows={3} maxLength={maxLength} disabled={disabled}
         value={text} onChange={event => change(event.target.value)} className="mt-1 block w-full rounded-lg border border-border bg-background p-2" />}</label>
       {!field.choices && <p className="text-12 text-muted-foreground">已填写 {text.length} / {maxLength} 字</p>}
-      <Button size="sm" type="submit" disabled={disabled || !valid}>提交核对</Button>
+      <Button variant="primary" size="sm" type="submit" disabled={disabled || !valid}>提交核对</Button>
       {coachButton}
       <Button size="sm" type="button" variant="ghost" disabled={disabled} onClick={() => { remember(null); setEditing(false); }}>取消</Button>
     </form> : <div className="flex flex-wrap gap-2">
-      {proposal && <Button size="sm" disabled={disabled} onClick={() => void submit("confirm", proposal)}>确认这一项</Button>}
+      {proposal && <Button variant="primary" size="sm" disabled={disabled} onClick={() => void submit("confirm", proposal)}>确认这一项</Button>}
       <Button size="sm" variant="outline" disabled={disabled} onClick={() => { setText(proposal ?? suggestedValue ?? ""); setEditing(true); }}>{proposal ? "修改回答" : "填写这一项"}</Button>
       {coachButton}
     </div>)}

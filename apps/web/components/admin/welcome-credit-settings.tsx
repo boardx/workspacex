@@ -65,7 +65,7 @@ export function WelcomeCreditSettings({ market }: { market: "cn" | "us" }) {
             <Input name="days" type="number" step={1} min={1} max={3650}
               required defaultValue={data.policy.validityDays} disabled={!data.writable || busy} />
           </label>
-          <Button type="submit" variant="outline" disabled={!data.writable || busy}>{zh ? "保存规则" : "Save policy"}</Button>
+          <Button type="submit" variant="primary" disabled={!data.writable || busy}>{zh ? "保存规则" : "Save policy"}</Button>
         </form>
       ) : !message && <p role="status">{zh ? "正在读取规则…" : "Loading policy…"}</p>}
       {message && (

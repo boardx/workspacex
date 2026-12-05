@@ -82,7 +82,7 @@ export function NominationCard({
       </ul>
       <div className="mt-2 flex items-center justify-end gap-2">
         <span className="text-10 text-muted-foreground">{t("chatKnowledge.promotion.confirms")}</span>
-        <Button
+        <Button variant="primary"
           size="xs"
           disabled={selected.length === 0 || busy}
           data-testid="kg-nomination-promote"

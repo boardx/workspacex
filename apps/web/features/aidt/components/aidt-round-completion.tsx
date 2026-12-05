@@ -43,7 +43,7 @@ export function AidtRoundCompletion({ projectId, step, draft, controller: c, rea
     {filesRequired && !complete && <label className="flex items-start gap-2 text-12"><input type="checkbox" checked={filesChecked} disabled={readOnly || c.write.phase === "saving"} onChange={event => { setFileReview({ payload, checked: event.currentTarget.checked }); if (!event.currentTarget.checked && confirmed) onConfirm(""); }} />{step.id === 4 ? "我已核对至少三份不同点子的PDF，并能查看入选点子的描述单" : "我已打开并核对实际用于测试的原型版本"}（学生核对）</label>}
     {hash?.payload === payload && hash.failed && <p role="alert" className="text-12">暂时无法核对本轮内容。<Button variant="ghost" size="sm" onClick={() => setRetry(value => value + 1)}>重试核对</Button></p>}
     {attempted && !complete && blocker && <p role="alert" className="text-12 font-medium">{blocker}</p>}
-    {complete ? nextHref && <Button asChild size="sm" variant="primary"><Link href={nextHref}>{step.id === 6 ? "整理小组报告" : `继续第${step.id + 1}步`}</Link></Button> : <Button size="sm" disabled={readOnly || c.write.phase === "saving" || (!record && !missing && filesChecked)} onClick={() => {
+    {complete ? nextHref && <Button asChild size="sm" variant="primary"><Link href={nextHref}>{step.id === 6 ? "整理小组报告" : `继续第${step.id + 1}步`}</Link></Button> : <Button variant="primary" size="sm" disabled={readOnly || c.write.phase === "saving" || (!record && !missing && filesChecked)} onClick={() => {
       setAttempted(Boolean(blocker));
       if (readOnly || blocker || !record) return;
       if (confirmed) void c.saveCurrent();

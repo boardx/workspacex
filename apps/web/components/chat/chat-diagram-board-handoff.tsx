@@ -96,7 +96,7 @@ export function ChatDiagramBoardHandoff({ model, artifactId, sourceRevision, org
       <div className="flex justify-end gap-2">
         {notice&&!busy?<Button type="button" variant="outline" onClick={()=>{if(boardId)setReload(value=>value+1);else void begin();}}>刷新位置预览</Button>:null}
         <Button type="button" variant="outline" disabled={busy} onClick={close}>取消</Button>
-        <Button data-testid="chat-board-handoff-confirm" disabled={busy||loading||!editable||!layoutResult.layout} onClick={()=>void submit()}>{busy?'插入中…':'确认插入'}</Button>
+        <Button variant="primary" data-testid="chat-board-handoff-confirm" disabled={busy||loading||!editable||!layoutResult.layout} onClick={()=>void submit()}>{busy?'插入中…':'确认插入'}</Button>
       </div>
     </DialogContent></Dialog>
     {!open&&notice?<span role="status">{notice}</span>:null}

@@ -89,7 +89,7 @@ export function InsightsReport({ state, view }: { state: UiState; view: Intervie
                       })}
                     </div>
                     {canWrite && !ins.confirmed && (
-                      <Button size="xs" variant="ai" onClick={() => {}} data-testid={`itv-review-confirm-${ins.id}`} className="self-start">
+                      <Button size="xs" variant="primary" onClick={() => {}} data-testid={`itv-review-confirm-${ins.id}`} className="self-start">
                         确认入洞察库
                       </Button>
                     )}

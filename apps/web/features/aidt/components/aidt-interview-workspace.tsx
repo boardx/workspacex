@@ -253,7 +253,7 @@ function InterviewDetail({ interview, draft, update, projectId, readOnly, onBack
     <InterviewSection compact={compact} title={observation ? "观察设置与研究问题" : "访谈设置与研究问题"}>
     <div className="flex items-end gap-2">
       <InterviewField label={observation ? "观察记录代号" : "受访者代号"} value={newCode} maxLength={32} disabled={readOnly} onChange={setNewCode} />
-      <Button type="button" size="sm" variant="outline" disabled={readOnly || !newCode.trim() || newCode.trim() === code} onClick={() => {
+      <Button type="button" size="sm" variant="primary" disabled={readOnly || !newCode.trim() || newCode.trim() === code} onClick={() => {
         if (readAidtInterviews(draft.fields).some(item => item.id !== id && item.code.normalize("NFKC").toLowerCase() === newCode.trim().normalize("NFKC").toLowerCase())) {
           setStatus(observation ? "该代号已存在，请打开原研究记录。" : "该受访者代号已存在，补访请打开原访谈卡。");
         } else {
@@ -283,7 +283,7 @@ function InterviewDetail({ interview, draft, update, projectId, readOnly, onBack
         setStatus(result === "accepted" ? "原稿已带入输入框，请检查后发送。" : result === "occupied" ? "有未发送的聊天草稿，请先处理。" : "本步聊天尚未就绪。");
       }}>向引导师核对原稿</Button>}
       <InterviewField label={observation ? "学生采纳的观察关注点" : "学生采纳清单"} value={interview.adopted} maxLength={1000} disabled={readOnly} rows={3} onChange={adopted => record({ adopted, guideConfirmed: false })} />
-      <Button type="button" size="sm" disabled={readOnly || interview.guideConfirmed || !interview.original.trim() || !interview.adopted.trim()} onClick={() => record({ guideConfirmed: true })}>{interview.guideConfirmed ? observation ? "已核对观察计划" : "已核对清单" : observation ? "确认观察关注点" : "确认此人的问题清单"}</Button>
+      <Button variant="primary" type="button" size="sm" disabled={readOnly || interview.guideConfirmed || !interview.original.trim() || !interview.adopted.trim()} onClick={() => record({ guideConfirmed: true })}>{interview.guideConfirmed ? observation ? "已核对观察计划" : "已核对清单" : observation ? "确认观察关注点" : "确认此人的问题清单"}</Button>
       {!compact && <AidtInterviewGuideExport kind={observation ? "observation" : "interview"} scopeKey={id} guide={interview.original} adoptedGuide={interview.guideConfirmed ? interview.adopted : ""} metadata={[code, topicText].filter(Boolean).join("\n")} />}
     </section>
     </InterviewSection>
@@ -396,7 +396,7 @@ function InterviewDetail({ interview, draft, update, projectId, readOnly, onBack
     }
     {!readOnly && !compact && surface === "legacy" && <div className="space-y-2 border-t border-border pt-3">{archiving ? <>
       <p className="text-12">归档后从待交接列表移除，历史版本和原件可按权限回查。</p>
-      <Button type="button" size="xs" variant="outline" onClick={() => { update(old => archiveAidtInterview(old, id)); onBack?.(); setArchiving(false); }}>确认归档</Button>
+      <Button type="button" size="xs" variant="primary" onClick={() => { update(old => archiveAidtInterview(old, id)); onBack?.(); setArchiving(false); }}>确认归档</Button>
       <Button type="button" size="xs" variant="ghost" onClick={() => setArchiving(false)}>取消</Button>
     </> : <Button type="button" size="xs" variant="ghost" onClick={() => setArchiving(true)}>{observation ? "归档此观察" : "归档此访谈"}</Button>}</div>}
     {status && <p role="status" className="text-12">{status}</p>}

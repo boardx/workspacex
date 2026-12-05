@@ -130,7 +130,7 @@ export function AidtPrototypeImage({ projectId, designId, textConfirmation, mate
     <label className="block text-12">上传图片
       <input aria-label="上传原型图片" type="file" accept="image/png,image/jpeg,image/webp,image/gif" disabled={busy} className="mt-1 block w-full" onChange={event => setFile(event.currentTarget.files?.[0])} />
     </label>
-    <Button type="button" size="sm" variant="outline" disabled={busy || !file || !raster.test(file.type)} onClick={() => {
+    <Button type="button" size="sm" variant="primary" disabled={busy || !file || !raster.test(file.type)} onClick={() => {
       if (file) void create(file.name, async () => file);
     }}>保存上传图片方案</Button>
     {threadId && generated.length > 0 && <ul className="space-y-1">{generated.map(image =>

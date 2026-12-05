@@ -178,7 +178,7 @@ export function ConflictPromptCard({
             />
           </label>
           <div className="flex items-center gap-1.5">
-            <Button
+            <Button variant="primary"
               size="xs"
               data-testid="kg-conflict-both-save"
               disabled={!bothReady || busy}

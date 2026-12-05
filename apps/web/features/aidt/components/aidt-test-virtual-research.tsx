@@ -222,7 +222,7 @@ function AidtSelectSimulationEvidence({ markdown, report, onBind }: {
     <label>依据分类 <select value={category} onChange={event => setCategory(event.target.value === "need" ? "need" : "function")}>
       <option value="function">功能反馈</option><option value="need">用户需求</option>
     </select></label>
-    <Button type="button" size="sm" disabled={!canBind}
+    <Button variant="primary" type="button" size="sm" disabled={!canBind}
       onClick={() => onBind({ ...range, quote, category, anchor: `aidt-selected-${range.start}-${range.end}` })}>保存依据并绑定报告</Button>
   </details></>;
 }

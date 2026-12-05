@@ -155,7 +155,7 @@ export function AidtInterviewDiscoveryCandidates({ projectId, interview, draft, 
       <p className="text-12 text-muted-foreground">此处编辑仅保存在当前页面，尚未改变小组发现卡。原话、具体情况与来源保留；确认发现卡仍需按原流程核对。</p>
       {!saveDraft && <p role="status" className="text-12">当前保存通道尚未就绪，文字保留。</p>}
       {(local.request.source !== source || local.request.scope !== scope) && <p role="status" className="text-12">当前来源已改变，本地表达保留，暂不写入小组。</p>}
-      <div className="flex gap-2"><Button type="button" size="sm" disabled={!saveDraft || saving || running || action?.running || !local.headline.trim() || local.request.source !== source || local.request.scope !== scope} onClick={() => void saveLocal()}>{saving ? "保存中…" : "保存发现草稿"}</Button><Button type="button" size="sm" variant="ghost" disabled={saving} onClick={() => setLocal(null)}>保留原卡片，放弃此草稿</Button></div>
+      <div className="flex gap-2"><Button variant="primary" type="button" size="sm" disabled={!saveDraft || saving || running || action?.running || !local.headline.trim() || local.request.source !== source || local.request.scope !== scope} onClick={() => void saveLocal()}>{saving ? "保存中…" : "保存发现草稿"}</Button><Button type="button" size="sm" variant="ghost" disabled={saving} onClick={() => setLocal(null)}>保留原卡片，放弃此草稿</Button></div>
     </section>}
   </section>;
 }

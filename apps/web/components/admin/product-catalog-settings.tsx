@@ -140,7 +140,7 @@ export function ProductCatalogSettings({ kind, market }: { kind: Product["kind"]
             </label>
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" disabled={busy} onClick={() => setEditing(undefined)}>{zh ? "取消" : "Cancel"}</Button>
-              <Button type="submit" disabled={busy}>{zh ? "保存并生效" : "Save and apply"}</Button>
+              <Button variant="primary" type="submit" disabled={busy}>{zh ? "保存并生效" : "Save and apply"}</Button>
             </div>
             {message && <p role="status">{message}</p>}
           </form>

@@ -175,7 +175,7 @@ export function QuestionMaterial({
             >
               {t("survey.design.clearSignature")}
             </Button>
-            <Button
+            <Button variant="primary"
               type="button"
               disabled={!upload || busy || !!value.length}
               onClick={saveSignature}

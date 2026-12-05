@@ -55,7 +55,7 @@ export function ConsumptionSettingsPanel({ market }: { market?: "cn" | "us" } = 
    <p className="text-13 text-muted-foreground">
     {isChinese ? "当前生效倍率" : "Effective multiplier"} · {effectiveRate / 10000}×
    </p>
-   <Button type="submit" variant="outline" disabled={busy}>{isChinese ? "保存倍率" : "Save multiplier"}</Button>
+   <Button type="submit" variant="primary" disabled={busy}>{isChinese ? "保存倍率" : "Save multiplier"}</Button>
   </form>
  )}{message&&<p role="status" className="text-13">{t(message)}</p>}{enabled===null&&message&&<Button variant="outline" onClick={retry}>{t("platformOps.consumption.retry")}</Button>}{enabled!==null&&<NativeCreditTariffsPanel/>}</section>;
 }

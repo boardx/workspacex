@@ -46,7 +46,7 @@ export function AidtIdeaHandoff({ context, draft, projectId, reviewedSheetIds, r
   return <section aria-label="描述单及原型交接" className="space-y-3 rounded-lg border border-border p-3 text-13">
     <h4 className="font-semibold">描述单及原型交接</h4>
     <p>先确认分类，逐份审阅至少三个点子的描述单。交接使用已关联到项目的原始图片。</p>
-    {!confirmedSheets && !readOnly && <Button size="sm" variant="outline"
+    {!confirmedSheets && !readOnly && <Button size="sm" variant="primary"
       disabled={!canConfirmAidtIdeaSheets(draft, reviewedSheetIds, projectId)}
       onClick={() => update(old => ({ ...old, fields: { ...old.fields, ideaSheetIds: JSON.stringify(reviewedSheetIds), ideaHandoffIds: "" } }))}>
       确认本轮描述单

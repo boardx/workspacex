@@ -88,7 +88,7 @@ export function PlatformLegacySkillActions({
           {t("aiCatalog.scan")}
         </Button>
         <Button
-          variant="outline"
+          variant="primary"
           disabled={busy || !versionState}
           onClick={() => void act("submit")}
         >

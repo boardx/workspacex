@@ -511,7 +511,7 @@ export function SurveyQuestionRenderer({
             </li>
           ))}
         </ol>
-        <Button type="button" variant="outline" onClick={() => onChange(ids)}>
+        <Button type="button" variant="primary" onClick={() => onChange(ids)}>
           {t("survey.design.confirmOrder")}
         </Button>
         {!Array.isArray(value) && <p className="text-12">{t("survey.design.orderUnconfirmed")}</p>}

@@ -771,3 +771,9 @@
   opacity: 0 !important;
   pointer-events: none !important;
 }
+
+/* Enabled confirmation actions share the same contrast across themes. */
+:is([data-confirm-action], [data-wsx-button="primary"]):not(:disabled):not([aria-disabled="true"]) {
+  background-color: #000;
+  color: #fff;
+}

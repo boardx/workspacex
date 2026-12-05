@@ -168,7 +168,7 @@ export default function ProjectLivePage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
-              <Button data-testid="live-login-submit" type="submit" disabled={loginBusy}>
+              <Button variant="primary" data-testid="live-login-submit" type="submit" disabled={loginBusy}>
                 {loginBusy ? "登录中…" : "登录"}
               </Button>
               {loginError !== null ? (
@@ -229,7 +229,7 @@ export default function ProjectLivePage() {
                   value={newKind}
                   onValueChange={(k) => setNewKind(k as (typeof PROJECT_KIND_OPTIONS)[number])}
                 />
-                <Button data-testid="live-create-submit" type="submit" disabled={createBusy || orgId === ""}>
+                <Button variant="primary" data-testid="live-create-submit" type="submit" disabled={createBusy || orgId === ""}>
                   {createBusy ? "创建中…" : "创建"}
                 </Button>
                 {createError !== null ? (
