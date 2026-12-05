@@ -158,6 +158,25 @@ test('native mindmap continues from focused titles while saving', async ({ page,
   const id = await createAcceptanceBoard(request, token, title);
   const snapshot = () => canonicalBoardSnapshot(request, token, id);
   const synced = () => expectBoardSynced(page, 60_000);
+  let holdTitleUpdate = false;
+  let titleAckSequence: number | undefined;
+  const heldFrames: Array<() => void> = [];
+  const releaseTitleUpdate = () => {
+    holdTitleUpdate = false;
+    for (const forward of heldFrames.splice(0)) forward();
+  };
+  await page.routeWebSocket(url => url.pathname === `/whiteboards/${id}/sync`, socket => {
+    const server = socket.connectToServer();
+    socket.onMessage(message => server.send(message));
+    server.onMessage(message => {
+      const frame = JSON.parse(String(message)) as { type: string; seq?: number };
+      if (holdTitleUpdate && frame.type === 'ack') titleAckSequence = frame.seq;
+      const forward = () => socket.send(message);
+      if (holdTitleUpdate && (heldFrames.length || (frame.type === 'update' &&
+        titleAckSequence !== undefined && (frame.seq ?? 0) >= titleAckSequence))) heldFrames.push(forward);
+      else forward();
+    });
+  });
   try {
     await page.goto('/studio/board/' + id);
     await synced();
@@ -169,8 +188,7 @@ test('native mindmap continues from focused titles while saving', async ({ page,
     await expect(textbox).toBeFocused({ timeout: 30000 });
     await expect(toolbar).toBeVisible();
     await synced();
-    const before = await snapshot();
-    expect(before.objects).toHaveLength(1);
+    expect((await snapshot()).objects).toHaveLength(1);
     const dock = page.getByTestId('board-tool-select').locator('..');
     const color = await dock.evaluate(element => getComputedStyle(element).backgroundColor);
     let unblock!: () => void;
@@ -184,10 +202,18 @@ test('native mindmap continues from focused titles while saving', async ({ page,
       await route.continue();
     });
     try {
+      holdTitleUpdate = true;
+      await textbox.fill('已编辑的中心主题');
       await page.keyboard.press('Tab');
       await expect(textbox).toBeFocused();
       await expect(toolbar).toBeVisible();
       await expect(page.getByTestId('board-mindmap-quick-child')).toBeEnabled();
+      await expect.poll(() => heldFrames.length).toBeGreaterThan(0);
+      await expect(page.getByTestId('board-sync-status')).toHaveAttribute('data-sync-phase', 'pending');
+      const before = await snapshot();
+      expect(before.objects.map(object => object.text)).toEqual(['已编辑的中心主题']);
+      expect(attempted).toBe(0);
+      releaseTitleUpdate();
       await expect.poll(() => attempted).toBe(1);
       await expect(dock).toHaveCSS('background-color', color);
       await textbox.fill('即时创建的子主题');
@@ -207,9 +233,10 @@ test('native mindmap continues from focused titles while saving', async ({ page,
       expect(attempted).toBe(1);
       expect(await snapshot()).toEqual(before);
     } finally {
+      releaseTitleUpdate();
       unblock();
     }
-    await expect.poll(async () => (await snapshot()).objects.filter(object => object.kind === 'sticky').map(object => object.text).sort()).toEqual(['中心主题', '即时创建的同级主题', '即时创建的子主题', '连续创建的下一级'].sort());
+    await expect.poll(async () => (await snapshot()).objects.filter(object => object.kind === 'sticky').map(object => object.text).sort()).toEqual(['已编辑的中心主题', '即时创建的同级主题', '即时创建的子主题', '连续创建的下一级'].sort());
     await synced();
     await page.reload();
     await synced();
@@ -217,8 +244,8 @@ test('native mindmap continues from focused titles while saving', async ({ page,
     expect(saved.objects).toHaveLength(7);
     const ids = new Map(saved.objects.filter(object => object.kind === 'sticky').map(object => [object.text, object.id]));
     expect(saved.objects.flatMap(object => object.connector ? [[object.connector.from, object.connector.to]] : [])).toEqual(expect.arrayContaining([
-      [ids.get('中心主题'), ids.get('即时创建的子主题')],
-      [ids.get('中心主题'), ids.get('即时创建的同级主题')],
+      [ids.get('已编辑的中心主题'), ids.get('即时创建的子主题')],
+      [ids.get('已编辑的中心主题'), ids.get('即时创建的同级主题')],
       [ids.get('即时创建的同级主题'), ids.get('连续创建的下一级')],
     ]));
     await info.attach('runtime-source', { body: JSON.stringify(await verifyRuntimeIdentity(request, source, await chunks())), contentType: 'application/json' });

@@ -31,8 +31,8 @@ function projectTopics(objects: readonly WhiteboardObject[], topics: readonly Pe
   return projected;
 }
 
-export function useBoardMindmap(input: { boardId: string; doc: Y.Doc; readOnly: boolean; role: 'owner'|'editor'|'commenter'|'viewer'; revision: Revision|null; canQueueWhileSyncing?: boolean; onSelection: (ids: string[]) => void; onNotice: (message: string) => void; objects?: readonly WhiteboardObject[]; onCreatedTopic?: (id: string, imported: boolean, localObject?: WhiteboardObject) => void; onTopicTitles?: (titles: PendingMindmapTitle[]) => boolean; onTopicDrafts?: (drafts: string[]) => void }) {
-  const { boardId, doc, onSelection, onNotice, revision: appliedRevision, canQueueWhileSyncing, readOnly, role, objects, onCreatedTopic, onTopicTitles, onTopicDrafts } = input;
+export function useBoardMindmap(input: { boardId: string; doc: Y.Doc; readOnly: boolean; role: 'owner'|'editor'|'commenter'|'viewer'; revision: Revision|null; readCommandRevision?: () => Revision | null; canQueueWhileSyncing?: boolean; onSelection: (ids: string[]) => void; onNotice: (message: string) => void; objects?: readonly WhiteboardObject[]; onCreatedTopic?: (id: string, imported: boolean, localObject?: WhiteboardObject) => void; onTopicTitles?: (titles: PendingMindmapTitle[]) => boolean; onTopicDrafts?: (drafts: string[]) => void }) {
+  const { boardId, doc, onSelection, onNotice, revision: appliedRevision, readCommandRevision, canQueueWhileSyncing, readOnly, role, objects, onCreatedTopic, onTopicTitles, onTopicDrafts } = input;
   const session = useOptionalSession();
   const [busy, setBusy] = useState(false), [pendingRevision, setPendingRevision] = useState(0);
   const busyRef = useRef(false), scope = useRef(0);
@@ -111,8 +111,9 @@ export function useBoardMindmap(input: { boardId: string; doc: Y.Doc; readOnly: 
     return()=>clearTimeout(timer);
   },[busy,pendingRevision,appliedRevision,onNotice,discardTopics]);
   const runServer = useCallback(async (action: MindmapAction, localTopic?: PendingTopic) => {
-    if (busyRef.current || readOnly || !session?.session || !revisionRef.current) return false;
-    const revision = { ...revisionRef.current }, currentScope = scope.current;
+    const revision = readCommandRevision ? readCommandRevision() : revisionRef.current;
+    if (busyRef.current || readOnly || !session?.session || !revision) return false;
+    const currentScope = scope.current;
     busyRef.current=true; setBusy(true); onNotice('正在保存思维导图…');
     if (localTopic && 'text' in action) localTopic.submittedText = action.text;
     try {
@@ -137,7 +138,7 @@ export function useBoardMindmap(input: { boardId: string; doc: Y.Doc; readOnly: 
       if(scope.current===currentScope){queuedHistory.current=null;busyRef.current=false;setBusy(false);discardTopics();onNotice(error instanceof Error && (error.message.includes('CONFLICT') || error.message.includes('STALE'))?'思维导图未保存：其他成员已修改白板，请核对后重试。':`思维导图未保存：${error instanceof Error?error.message:'操作失败'}`);}
       return false;
     }
-  }, [boardId, complete, discardTopics, doc, readOnly, role, onNotice, session]);
+  }, [boardId, complete, discardTopics, doc, readCommandRevision, readOnly, role, onNotice, session]);
   useEffect(() => {
     const next = queue.current[0];
     if (next && !busyRef.current && appliedRevision) void runServer(next.action, next);
