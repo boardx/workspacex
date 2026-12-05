@@ -10,14 +10,14 @@ import { cn } from "@/lib/utils";
 // Object fill and text controls share the canonical board palette.
 export const BOARD_APPEARANCE_COLORS = BOARD_INK_COLORS;
 
-export function BoardColorSwatches({ label, value, disabled, onChange, testId, colors = BOARD_APPEARANCE_COLORS }: { label: string; value: string; disabled?: boolean; onChange: (value: string) => void; testId?: string; colors?: readonly string[] }) {
-  const selectedValue = value.toUpperCase();
-  const customSelected = !colors.some(color => color.toUpperCase() === selectedValue);
+export function BoardColorSwatches({ label, value, disabled, onChange, testId, colors = BOARD_APPEARANCE_COLORS }: { label: string; value: string | undefined; disabled?: boolean; onChange: (value: string) => void; testId?: string; colors?: readonly string[] }) {
+  const selectedValue = value?.toUpperCase();
+  const customSelected = selectedValue !== undefined && !colors.some(color => color.toUpperCase() === selectedValue);
   return <div role="group" aria-label={label} data-testid={testId} className="flex flex-wrap items-center gap-1">
     {colors.map((color) => {
       const selected = selectedValue === color.toUpperCase();
       return <Button key={color} type="button" size="icon" variant="ghost" disabled={disabled} title={`${label} ${color}`} aria-label={`${label} ${color}`} aria-pressed={selected} onClick={() => onChange(color)} className="h-9 w-9 rounded-lg">
-        <span className={cn("relative grid h-6 w-6 place-items-center rounded-full border border-border shadow-sm", selected && "ring-2 ring-ring ring-offset-2 ring-offset-card")} style={{ backgroundColor: color }}>
+        <span className={cn("relative grid h-6 w-6 place-items-center rounded-md border border-border shadow-sm", selected && "ring-2 ring-foreground/50 ring-offset-2 ring-offset-card")} style={{ backgroundColor: color }}>
           {selected && <Check aria-hidden="true" className="h-3 w-3" style={{ color: readableTextOn(color) === "light" ? "#fff" : "#000" }} />}
         </span>
       </Button>;
@@ -27,9 +27,8 @@ export function BoardColorSwatches({ label, value, disabled, onChange, testId, c
       <span aria-hidden="true" className="grid h-6 w-6 shrink-0 place-items-center rounded-full border border-border bg-muted text-muted-foreground" style={customSelected ? { backgroundColor: value } : undefined}>
         {!customSelected && <Palette className="h-4 w-4" />}
       </span>
-      <input type="color" aria-label={`${label}自定义`} disabled={disabled} value={value} onChange={(event) => onChange(event.target.value.toUpperCase())} className="absolute inset-0 h-full w-full !min-h-0 !min-w-0 !border-0 !p-0 !m-0 cursor-pointer opacity-0 disabled:cursor-not-allowed" />
+      <input type="color" aria-label={`${label}自定义`} disabled={disabled} value={value && /^#[0-9a-f]{6}$/i.test(value) ? value : "#000000"} onChange={(event) => onChange(event.target.value.toUpperCase())} className="absolute inset-0 h-full w-full !min-h-0 !min-w-0 !border-0 !p-0 !m-0 cursor-pointer opacity-0 disabled:cursor-not-allowed" />
     </label>
-    {customSelected && <span aria-hidden="true" className="shrink-0 px-1 text-11 font-medium tabular-nums">{selectedValue}</span>}
   </div>;
 }
 
