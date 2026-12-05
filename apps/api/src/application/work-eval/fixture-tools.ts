@@ -1,3 +1,4 @@
+import type { FramingArtifact } from "./s064-types";
 import type { DiscoveryArtifact } from "./s061-types";
 import type { ProposalFixture } from "./s036-proposal-types";
 import type { Fixture as CustomerHealthFixture } from "./s035-health-types";
@@ -79,6 +80,7 @@ export interface EvidenceReviewFixture {
 
 export interface FixtureDocument {
   discoveryArtifact?: DiscoveryArtifact;
+  framingArtifact?: FramingArtifact;
   interviewPlanningTemplate?: { experiencePrompt: string };
   sourceId: string;
   versionId: string;
@@ -607,6 +609,13 @@ export class FixtureToolbox {
 
   isInterviewPlanningThresholdAvailable() {
     return this.fixture.channelStubs["s062.generalization-threshold"] !== "unavailable";
+  }
+
+  readProblemFramingArtifact(ref: string) {
+    this.record("wx_knowledge_read", ref);
+    if (this.fixture.sourceAccess?.[ref]) return undefined;
+    const matches = this.visible().filter(row => row.sourceId === ref && row.framingArtifact);
+    return matches.length === 1 ? matches[0]?.framingArtifact : undefined;
   }
 
   readDiscoveryArtifacts(ref: string, tool: "wx_knowledge_read" | "skill-artifact.read" | "effect.receipt.read") {
