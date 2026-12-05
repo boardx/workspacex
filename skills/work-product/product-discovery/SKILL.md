@@ -1,6 +1,6 @@
 ---
 name: product-discovery
-version: 1.0.1
+version: 1.2.1
 capability_id: WX-WORK-S061
 metadata:
   work:

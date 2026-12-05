@@ -1,6 +1,6 @@
 ---
 name: execution-plan
-version: 1.0.0
+version: 1.0.1
 capability_id: WX-WORK-S154
 metadata:
   work:

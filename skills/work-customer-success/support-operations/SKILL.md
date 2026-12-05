@@ -1,6 +1,6 @@
 ---
 name: support-operations
-version: 1.0.0
+version: 1.0.1
 capability_id: WX-WORK-S194
 description: 复盘支持队列的运转：积压账龄、按规则口径的 SLA 达成（分母排除未到期）、首响与解决时长分位数、重开率、CSAT（样本够才出均值）、来量-处理量-人手对账，并区分信号与噪声。口径由调用方传入，默认聚合到队列层，不评价个人。
 metadata:

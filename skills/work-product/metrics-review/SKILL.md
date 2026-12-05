@@ -1,6 +1,6 @@
 ---
 name: metrics-review
-version: 1.0.1
+version: 1.0.2
 capability_id: WX-WORK-S072
 metadata:
   work:

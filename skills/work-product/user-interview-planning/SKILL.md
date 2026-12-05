@@ -1,6 +1,6 @@
 ---
 name: user-interview-planning
-version: 1.0.1
+version: 1.2.1
 capability_id: WX-WORK-S062
 metadata:
   work:

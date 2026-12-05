@@ -1,6 +1,6 @@
 ---
 name: customer-escalation
-version: 1.0.0
+version: 1.0.1
 capability_id: WX-WORK-S189
 description: 把已超出一线支持能力的客户问题打包成升级简报：理由、影响（带来源）、升级目标、已尝试、复现步骤、客户沟通台账，以及必须明确的诉求与截止。功能升级与层级升级分开成稿；只出提议，不执行升级。
 metadata:

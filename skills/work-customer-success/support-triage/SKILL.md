@@ -1,6 +1,6 @@
 ---
 name: support-triage
-version: 1.0.0
+version: 1.0.1
 capability_id: WX-WORK-S187
 description: 对一张客户工单或消息做分诊：按根因导向归类、用影响×紧急度规则算优先级、提议重复/已知问题、路由与 SLA 到期时刻，并标出升级候选。只读，只出提议。
 metadata:

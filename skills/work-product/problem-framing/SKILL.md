@@ -1,6 +1,6 @@
 ---
 name: problem-framing
-version: 1.1.1
+version: 1.2.1
 capability_id: WX-WORK-S064
 metadata:
   work:

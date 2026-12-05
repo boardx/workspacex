@@ -1,6 +1,6 @@
 ---
 name: prd-spec-writing
-version: 1.0.1
+version: 1.0.2
 capability_id: WX-WORK-S067
 metadata:
   work:

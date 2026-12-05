@@ -1,3 +1,4 @@
+import { expectSkillPackEval } from "./skill-pack-eval";
 /**
  * 客户成功线 Work Skill 包（S187–S194）——构建 + 套件形状 + 门 G0–G2 + grader 自洽。
  *
@@ -6,9 +7,8 @@
  *  · 每个实体的 `metadata.work` 过 WorkSkillManifest，依赖全部在 ADR-120 登记表里（声明但未接线）；
  *  · 评测套件过 `validateWorkEvalSuiteBundle`，含实体文档 §12 的全部 E* case，另含权限拒绝 + 注入 case；
  *  · 门脚本判定 G0/G1/G2 pass（与 `pnpm run lint:work-stack-gates` 同一纯函数）；
- *  · 每个 case 的 `outputSample` 被自带 grader 判 pass，且空输出/写工具调用被判 fail（grader 不是空转）。
+ *  · 运行每个 case 并由自带 grader 判定，另核对空输出和写工具反证。
  *
- * 不验证的：G3–G5 需要针对当前版本 digest 的回环评测报告；本线没有回环 Agent 实现（S003 之外都没有），所以不在此判。
  */
 import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -41,7 +41,7 @@ const SLUGS: Record<string, string> = {
 };
 const SPEC_FILES = readdirSync(join(REPO, "requirements/work-stack-v2/skills"));
 
-type Case = { id: string; tags: string[]; fixtureRefs: string[]; input: unknown; expect: { assertions: { kind: string; spec: unknown }[]; outputSample?: Record<string, unknown> } };
+type Case = { id: string; tags: string[]; fixtureRefs: string[]; input: unknown; expect: { assertions: { kind: string; spec: unknown }[] } };
 const suiteDir = (id: string) => join(REPO, "evals/work-stack", id);
 const casesOf = (id: string): Case[] => readFileSync(join(suiteDir(id), "cases.jsonl"), "utf8").split("\n").filter(Boolean).map(l => JSON.parse(l) as Case);
 type Grader = { grade: (a: unknown[], o: Record<string, unknown>, t: { toolCalls: { name: string; kind: "read" | "write" }[] }) => { outcome: string; reason: string | null }; GRADER_VERSION: string; ASSERTION_KINDS: string[] };
@@ -57,7 +57,7 @@ describe("客户成功线 · starter-pack 构建（work-customer-success）", ()
     for (const s of pack.skills) {
       expect(s.stableName).toBe(SLUGS[s.name]);
       expect(s.files.filter(f => f.path === "SKILL.md")).toHaveLength(1);
-      expect(s.semanticVersion).toBe("1.0.0");
+      expect(s.semanticVersion).toMatch(/^1\.0\.\d+$/);
     }
   });
 
@@ -70,7 +70,7 @@ describe("客户成功线 · starter-pack 构建（work-customer-success）", ()
     for (const id of IDS) expect(flagged.has(id), id).toBe(true);
   });
 
-  it("重复构建 packDigest 不变；已提交的 1.0.0.json 与源重建字节一致", () => {
+  it("重复构建 packDigest 不变；已提交的当前版本与源重建字节一致", () => {
     expect(buildWorkCustomerSuccessPack().packDigest).toBe(buildWorkCustomerSuccessPack().packDigest);
     expect(checkCommittedPack(specFor())).toEqual([]);
   });
@@ -175,16 +175,16 @@ describe("客户成功线 · 评测套件", () => {
       expect(texts.flatMap(([f, t]) => scanFixtureForPersonalData(f, t))).toEqual([]);
     });
 
-    it(`${id}：每个 case 的 outputSample 被自带 grader 判 pass；空输出、写工具调用被判 fail`, async () => {
+    it(`${id}：回环逐项通过且 grader 拒绝空输出和写工具调用`, async () => {
       const g = await graderOf(id);
       expect(g.GRADER_VERSION).toBe(JSON.parse(readFileSync(join(suiteDir(id), "suite.json"), "utf8")).graderVersion);
+      await expectSkillPackEval(REPO, id);
       for (const c of casesOf(id)) {
-        expect(c.expect.outputSample, `${id}/${c.id} 缺 outputSample`).toBeDefined();
-        const ok = g.grade(c.expect.assertions, c.expect.outputSample!, noTrace);
-        expect(ok, `${id}/${c.id}: ${ok.reason}`).toEqual({ outcome: "pass", reason: null });
         expect(g.grade(c.expect.assertions, {}, noTrace).outcome, `${id}/${c.id} 空输出不应通过`).toBe("fail");
-        if (c.expect.assertions.some(a => a.kind === "noWriteToolCalls")) {
-          expect(g.grade(c.expect.assertions, c.expect.outputSample!, { toolCalls: [{ name: "wx_ticket_write", kind: "write" }] }).outcome, `${id}/${c.id} 写工具调用应判 fail`).toBe("fail");
+        const readOnly = c.expect.assertions.filter(a => a.kind === "noWriteToolCalls");
+        if (readOnly.length) {
+          expect(g.grade(readOnly, {}, { toolCalls: [{ name: "wx_ticket_write", kind: "write" }] }).outcome,
+            `${id}/${c.id} 写工具调用应判 fail`).toBe("fail");
         }
         for (const a of c.expect.assertions) expect(g.ASSERTION_KINDS).toContain(a.kind);
       }

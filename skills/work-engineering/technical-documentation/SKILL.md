@@ -1,6 +1,6 @@
 ---
 name: technical-documentation
-version: 1.0.0
+version: 1.0.1
 capability_id: WX-WORK-S179
 metadata:
   work:
@@ -47,7 +47,7 @@ metadata:
 - 读者与任务先行：`audience` 与 `readerTask` 决定结构；一份文档只服务一类任务（步骤类与解释类不混写，混合需求给 `splitSuggestions`）。
 - 证据追溯：每个可检验的技术陈述（版本号、参数、端点、命令、阈值、架构关系）带 `evidenceRef`；无证据者 `claimState=unverified` 并在正文标 `[未核实]`，不润色成确定句。
 - 类型模板：readme、api-reference（示例取自真实 schema/测试，不编造字段）、runbook（前置→步骤每步含预期结果→验证→回滚→升级，标 `environment`）、architecture、onboarding-guide、postmortem（摘要→影响→时间线引用 S177→根因引用 S011→做得好/不好→行动项槽位→经验教训留 S016）。
-- postmortem 根因措辞随 S011 状态降级：`confirmed` 才写「根因是…」，`provisional` 写「根因待验证：…」并列验证信号，`inconclusive` 写「尚未确定根因」；任何状态下都不增加 S011 图之外的因果陈述；audience 不得高于 S011 `effectiveAudience`，输出不含 `personIndex`。
+- postmortem 根因措辞随 S011 状态降级：`confirmed` 才写「根因是…」，`provisional` 的根因段落正文以「根因待验证：」开头，并另列来源给出的「验证信号」，`inconclusive` 写「尚未确定根因」；任何状态下都不增加 S011 图之外的因果陈述；audience 不得高于 S011 `effectiveAudience`，输出不含 `personIndex`。
 - 命令与密钥安全：命令只展示不执行；疑似密钥/令牌/凭证样式串一律脱敏并在 `redactions[]` 记类别与数量（不记内容）；危险命令前置警告与回滚引用。
 - 新鲜度与所有权：`owner/appliesTo/reviewBy` 缺失 → `publishReadiness=needs-metadata`；`verifiedBy`、`lastVerifiedAt` 恒为 null（人填）。postmortem 无责措辞由词表检查（`blamelessCheck`），个人仅以角色出现。
 
@@ -65,6 +65,8 @@ metadata:
 - 不做对外客户版 RCA 公告（只产出待法务/沟通审阅的受限草稿）
 
 ## 输入 / 输出契约
+
+仅在 `docType=postmortem` 时填写 `postmortem` 对象。其余文档类型省略该字段。
 
 `metadata.work.inputSchema` / `outputSchema` 是可被 G2 门编译的 JSON Schema，只表达结构、枚举与必填项；跨字段不变量与错误码的权威定义在实体文档：
 - 输入契约：`requirements/work-stack-v2/skills/S179-technical-documentation.md` 「输入契约」一节
