@@ -8,7 +8,7 @@ import { deleteOwnedConnectorFixture } from './support/connector-acceptance-fixt
 test.describe.configure({ timeout: 180_000 });
 async function pixels(page: Page, id: string) {
   const image = page.getByTestId(`board-thumbnail-${id}`).locator('img');
-  await expect(image).toBeVisible();
+  await expect(image).toBeVisible({ timeout: 20_000 });
   await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.complete && element.naturalWidth > 0)).toBe(true);
   return image.evaluate((element: HTMLImageElement) => {
     const canvas = document.createElement('canvas'); canvas.width = element.naturalWidth; canvas.height = element.naturalHeight;
@@ -26,7 +26,7 @@ async function pixels(page: Page, id: string) {
   });
 }
 
-test('Board library generates canonical thumbnails, updates after ACK, reloads and rejects unauthorized cached pixels', async ({ page, request, browser }, info) => {
+test('Board library loads generated thumbnails, updates after ACK, and rejects unauthorized cached pixels', async ({ page, request, browser }, info) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   let logins = 0;
   page.on('request', req => { if (req.method() === 'POST' && /\/auth\/login(?:\?|$)/.test(req.url())) logins++; });
@@ -35,9 +35,12 @@ test('Board library generates canonical thumbnails, updates after ACK, reloads a
   const empty = await createAcceptanceBoard(request, token, emptyName), failures: unknown[] = [];
   const scrollFixtures: Array<[string, string]> = [];
   const personalized = page.getByTestId(`board-thumbnail-${populated}`);
-  let headReads = 0, snapshotSockets = 0;
+  let headReads = 0, snapshotSockets = 0, thumbnailReads = 0;
   page.on('request', req => {
-    if (req.method() === 'GET' && new URL(req.url()).pathname.endsWith(`/v1/whiteboards/${populated}/head`)) headReads++;
+    if (req.method() !== 'GET') return;
+    const path = new URL(req.url()).pathname;
+    if (path.endsWith(`/v1/whiteboards/${populated}/head`)) headReads++;
+    if (path.endsWith(`/whiteboards/${populated}/thumbnail`)) thumbnailReads++;
   });
   page.on('websocket', socket => {
     if (new URL(socket.url()).pathname.endsWith(`/whiteboards/${populated}/sync`)) snapshotSockets++;
@@ -67,6 +70,7 @@ test('Board library generates canonical thumbnails, updates after ACK, reloads a
     const initialRevision = await boardHead(request, token, populated);
     await boardApi(request, token, 'PATCH', `/whiteboards/${populated}`, { name });
     await page.goto('/studio/board');
+    headReads = 0; snapshotSockets = 0;
     const first = await pixels(page, populated);
     expect(first.width).toBe(640); expect(first.height).toBe(360);
     expect(first.left).toBeGreaterThan(0); expect(first.right).toBeLessThan(first.width - 1); expect(first.top).toBeGreaterThan(0); expect(first.bottom).toBeLessThan(first.height - 1);
@@ -74,14 +78,15 @@ test('Board library generates canonical thumbnails, updates after ACK, reloads a
     await expect(page.getByTestId(`board-thumbnail-empty-${empty}`)).toHaveText('空白白板');
     await page.screenshot({ path: info.outputPath('thumbnail-real-library.png') });
 
-    const beforeScroll = { headReads, snapshotSockets, source: await personalized.locator('img').getAttribute('src') };
-    expect(beforeScroll.headReads).toBeGreaterThan(0);
-    expect(beforeScroll.snapshotSockets).toBeGreaterThan(0);
+    const beforeScroll = { headReads, snapshotSockets, thumbnailReads, source: await personalized.locator('img').getAttribute('src') };
+    expect(beforeScroll.headReads).toBe(0);
+    expect(beforeScroll.snapshotSockets).toBe(0);
+    expect(beforeScroll.thumbnailReads).toBeGreaterThan(0);
     await page.getByTestId(`board-card-${scrollFixtures[0]![0]}`).scrollIntoViewIfNeeded();
     await expect(personalized.locator('img')).toHaveCount(0);
     await personalized.scrollIntoViewIfNeeded();
     await expect(personalized.locator('img')).toHaveAttribute('src', beforeScroll.source!);
-    expect({ headReads, snapshotSockets }).toEqual({ headReads: beforeScroll.headReads, snapshotSockets: beforeScroll.snapshotSockets });
+    expect({ headReads, snapshotSockets, thumbnailReads }).toEqual({ headReads: 0, snapshotSockets: 0, thumbnailReads: beforeScroll.thumbnailReads });
 
     const dialog = page.getByTestId('board-cover-dialog');
     const openCover = async () => {
@@ -114,6 +119,9 @@ test('Board library generates canonical thumbnails, updates after ACK, reloads a
     expect((await reset.json()).coverRegion ?? null).toBeNull();
     await expect(dialog).toBeHidden();
     expect((await pixels(page, populated)).digestBytes).toEqual(first.digestBytes);
+    const autoThumbnail = await page.request.get(`${apiOrigin()}/whiteboards/${populated}/thumbnail`, { headers: { authorization: `Bearer ${token}` } });
+    const savedEtag = autoThumbnail.headers().etag;
+    expect(savedEtag).toBeTruthy();
     await openBoard(page, populated, 4);
     await page.getByTestId('board-tool-select').click();
     await page.getByTestId('board-zoom-fit-board').click();
@@ -125,6 +133,10 @@ test('Board library generates canonical thumbnails, updates after ACK, reloads a
     await expect(page.getByTestId('board-a11y-mirror').locator('li[data-object-id]')).toHaveCount(4);
     await expectBoardSynced(page, 30_000);
     const editedRevision = await boardHead(request, token, populated); expect(editedRevision.seq).toBeGreaterThan(initialRevision.seq);
+    await expect.poll(async () => {
+      const response = await page.request.get(`${apiOrigin()}/whiteboards/${populated}/thumbnail`, { headers: { authorization: `Bearer ${token}` } });
+      return response.status() === 200 && response.headers().etag !== savedEtag;
+    }, { timeout: 20_000 }).toBe(true);
     await page.goto('/studio/board'); const edited = await pixels(page, populated);
     expect(edited.digestBytes).not.toEqual(first.digestBytes); expect(edited.magenta).toBeGreaterThan(20);
     await page.reload(); const reloaded = await pixels(page, populated); expect(reloaded.digestBytes).toEqual(edited.digestBytes);
@@ -143,8 +155,11 @@ test('Board library generates canonical thumbnails, updates after ACK, reloads a
       });
       expect([403, 404]).toContain(deniedCover.status());
       await boardApi(request, token, 'DELETE', `/whiteboards/${populated}/members/${F.adminUserId}`);
-      const denied = await request.get(`${apiOrigin()}/v1/whiteboards/${populated}/head`, { headers: { authorization: `Bearer ${viewerToken}` } });
-      expect([403, 404]).toContain(denied.status());
+      const denied = await request.get(`${apiOrigin()}/whiteboards/${populated}/thumbnail`, {
+        headers: { authorization: `Bearer ${viewerToken}`, 'if-none-match': '*' },
+      });
+      expect(denied.status()).toBe(404);
+      expect(denied.headers()['content-type']).not.toContain('image/png');
       const previousBlob=await viewerPage.getByTestId(`board-thumbnail-${populated}`).locator('img').getAttribute('src');
       expect(previousBlob).toMatch(/^blob:/);
       // Use a real list action: headless bringToFront does not reliably emit window focus.

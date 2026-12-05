@@ -8,7 +8,7 @@ import { useRouter } from 'next/navigation';
 import { Archive, Grid2X2, List, Plus, Search, Tag, X } from 'lucide-react';
 import { whiteboard as C } from '@repo/contracts';
 import { BoardCardAction, BoardCardMenu } from './board-card-menu';
-import { BoardCoverDialog } from './board-cover-dialog';
+import dynamic from 'next/dynamic';
 import { BoardCreateDialog } from './board-create-dialog';
 import { TagFilterBar } from '@/components/ui/tag-filter-bar';
 import { BoardTagManager } from './board-tag-manager';
@@ -20,6 +20,8 @@ import * as api from '@/lib/live-whiteboard';
 import { BoardThumbnail, BoardThumbnailQueue } from './board-thumbnail';
 import { useOptionalSession } from '@/components/session/session-provider';
 import { RESERVED_STATE_TESTID } from '@/lib/ui-state';
+
+const BoardCoverDialog = dynamic(() => import('./board-cover-dialog').then(module => module.BoardCoverDialog), { ssr: false });
 
 type Failure = { kind: 'denied' | 'dep-failed' | 'invalid'; message: string };
 type BoardDialog = { action: Exclude<BoardCardAction, 'tags' | 'archive' | 'restore' | 'cover'>; board: api.Board } | null;
@@ -39,7 +41,7 @@ export function WhiteboardLibrary() {
   const router = useRouter();
   const session = useOptionalSession()?.session;
   const currentOrgId = session?.currentOrgId, userId = session?.userId;
-  const thumbnailQueue = useMemo(() => currentOrgId && userId ? new BoardThumbnailQueue(JSON.stringify([currentOrgId, userId]), userId) : null, [currentOrgId, userId]);
+  const thumbnailQueue = useMemo(() => currentOrgId && userId ? new BoardThumbnailQueue() : null, [currentOrgId, userId]);
   const [items, setItems] = useState<api.Board[]>([]), [tags, setTags] = useState<api.BoardTag[]>([]);
   const [query, setQuery] = useState(''), [debouncedQuery, setDebouncedQuery] = useState(''), [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [untagged, setUntagged] = useState(false);
