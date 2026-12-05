@@ -42,6 +42,8 @@ try {
     if (await fetch(url + "/health").then((r) => r.ok).catch(() => false)) break;
     await delay(50);
   }
+  const rendererSize = (await (await fetch(url + "/space.wasm")).arrayBuffer()).byteLength;
+  assert.ok(rendererSize < 100_000, `3D renderer with furniture is ${rendererSize} bytes`);
   browser = await chromium.launch({
     executablePath: process.env.WSX_CHROMIUM_PATH || undefined,
     args: ["--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", `--use-file-for-fake-audio-capture=${wav}`],
@@ -188,7 +190,7 @@ try {
     await cameraPage.close();
   }
   const output = {
-    participants: 10, poseFrames, seconds: (end - start) / 1000,
+    participants: 10, rendererSize, poseFrames, seconds: (end - start) / 1000,
     audioInPackets: after.audioInPackets - initial.audioInPackets,
     audioOutPackets: after.audioOutPackets - initial.audioOutPackets,
     audioInBytes: after.audioInBytes - initial.audioInBytes,

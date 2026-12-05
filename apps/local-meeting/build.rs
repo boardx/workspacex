@@ -11,6 +11,8 @@ fn main() {
             "-O",
             "-C",
             "panic=abort",
+            "-C",
+            "strip=symbols",
             "renderer/lib.rs",
             "-o",
         ])
