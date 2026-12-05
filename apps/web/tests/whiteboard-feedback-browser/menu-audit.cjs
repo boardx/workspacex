@@ -57,7 +57,12 @@ async function option(pop,id,kind){const before=await snapshot();let checked=fal
  else if(id==='board-inspector-actions'){await pop.getByTestId('board-properties-open').click();await pop.getByTestId('board-shared-properties').waitFor();checked=true;}
  else if(kind==='shape'){const fills=pop.getByRole('button',{name:'对象填充颜色 #FBC9DF',exact:true});if(await fills.count()){await fills.click();await raf();assert.notDeepEqual(await snapshot(),before);checked=true;}}
  return{canonicalOrControlOptionChecked:checked,before,after:await snapshot()};}
-async function popup(scene,kind,phase,d){const host=kind==='multi'?page.getByTestId('board-selection-layout-toolbar'):page.getByTestId('board-context-toolbar');const button=triggerFor(host,d);await button.scrollIntoViewIfNeeded();await button.click();const pop=page.getByTestId('board-tool-popover').filter({visible:true});await pop.waitFor();assertClear(await rect(pop),await rect(host),'selection toolbar on open');await settled(pop);const p=await rect(pop),t=await rect(button);boundary(p,scene);const toolbar=await rect(host);assertClear(p,toolbar,'selection toolbar');const selection=await rect(page.locator('[data-board-selection-bounds]'));assertClear(p,selection,'selected object');assertClear(toolbar,selection,'selected object and toolbar');const distance=phase==='compact'&&kind!=='multi'?proximity(p,toolbar):gapBetween(p,toolbar);if(['board-connector-path-open','board-connector-pattern-open'].includes(d.id))assert(p.width<=210,`Compact ${d.id} width ${p.width}`);if(d.id==='board-connector-width-open'){const options=pop.getByRole('group',{name:'连接线粗细预设'}).getByRole('button');assert.equal(await options.count(),6);for(const button of await options.all()){const target=await rect(button);assert(target.width>=40&&target.height>=40,'Width presets must remain individually targetable');}}const screenshot=await capture(`${scene.name}-${kind}-${phase}-${d.id||d.name}`);const behavior=await option(pop,d.id,kind);await pop.press('Escape');await pop.waitFor({state:'hidden'});await raf();const focusReturned=await button.evaluate(e=>document.activeElement===e);assert(focusReturned,'Escape must return focus to mother trigger');return{kind,phase,trigger:d,panel:p,mother:t,distance,screenshot,...behavior,focusReturned};}
+async function popup(scene,kind,phase,d){const host=kind==='multi'?page.getByTestId('board-selection-layout-toolbar'):page.getByTestId('board-context-toolbar');const button=triggerFor(host,d);await button.scrollIntoViewIfNeeded();await button.click();const pop=page.getByTestId('board-tool-popover').filter({visible:true});await pop.waitFor();assertClear(await rect(pop),await rect(host),'selection toolbar on open');await settled(pop);const p=await rect(pop),t=await rect(button);boundary(p,scene);const toolbar=await rect(host);assertClear(p,toolbar,'selection toolbar');const selection=await rect(page.locator('[data-board-selection-bounds]'));assertClear(p,selection,'selected object');assertClear(toolbar,selection,'selected object and toolbar');const distance=gapBetween(p,toolbar);
+ if(phase==='compact'&&kind!=='multi'&&Math.hypot(distance.dx,distance.dy)>25){
+  assert(scene.width<600,'Keep compact menus near the toolbar on desktop');
+  assert(await pop.evaluate(node=>node.scrollHeight-node.clientHeight<=1),
+   'A compact menu farther from the toolbar must display its full content');
+ }if(['board-connector-path-open','board-connector-pattern-open'].includes(d.id))assert(p.width<=210,`Compact ${d.id} width ${p.width}`);if(d.id==='board-connector-width-open'){const options=pop.getByRole('group',{name:'连接线粗细预设'}).getByRole('button');assert.equal(await options.count(),6);for(const button of await options.all()){const target=await rect(button);assert(target.width>=40&&target.height>=40,'Width presets must remain individually targetable');}}const screenshot=await capture(`${scene.name}-${kind}-${phase}-${d.id||d.name}`);const behavior=await option(pop,d.id,kind);await pop.press('Escape');await pop.waitFor({state:'hidden'});await raf();const focusReturned=await button.evaluate(e=>document.activeElement===e);assert(focusReturned,'Escape must return focus to mother trigger');return{kind,phase,trigger:d,panel:p,mother:t,distance,screenshot,...behavior,focusReturned};}
 for(const scene of scenes){
  await fresh(scene);for(const [id,label]of [['board-add-sticky','sticky'],['board-add-text','text'],['board-add-shape','shape'],['board-add-connector','connector'],['board-add-more','widgets']])await run(`${scene.name}-creation-${label}`,async()=>{await fresh(scene);const button=page.getByTestId(id);await button.scrollIntoViewIfNeeded();await button.click();const panel=page.getByTestId('board-tool-picker');await panel.waitFor();await settled(panel);const p=await rect(panel),t=await rect(button),mother=await rect(page.getByTestId('board-creation-dock'));boundary(p,scene);proximity(p,t);assert(mother.y-p.y-p.height>=7&&mother.y-p.y-p.height<=17);if(label==='connector')assert(p.width<=210);const screenshot=await capture(`${scene.name}-creation-${label}`);const choice=label==='sticky'?'board-sticky-circle':label==='text'?'board-text-heading':label==='shape'?'board-shape-triangle':label==='connector'?'board-connector-curve':'board-content-icon';const item=panel.getByTestId(choice);await item.click();await raf();if(label!=='widgets')assert.equal(await item.getAttribute('aria-pressed'),'true');else assert((await snapshot()).some(o=>o.extensionData?.contentObject?.type==='icon'));await page.getByTestId('board-tool-select').click();await panel.waitFor({state:'hidden'});return{trigger:id,panel:p,mother,t,screenshot,option:choice,optionChecked:true};});
  await run(`${scene.name}-creation-draw`,async()=>{await fresh(scene);const button=page.getByTestId('board-add-draw');await button.scrollIntoViewIfNeeded();await button.click();const panel=page.getByTestId('board-draw-tool-panel');await panel.waitFor();await settled(panel);const p=await rect(panel),mother=await rect(page.getByTestId('board-creation-dock'));boundary(p,scene);assert(mother.y-p.y-p.height>=7&&mother.y-p.y-p.height<=10);await panel.getByTestId('board-draw-marker').click();assert.equal(await panel.getByTestId('board-draw-marker').getAttribute('aria-pressed'),'true');const screenshot=await capture(`${scene.name}-creation-draw`);await panel.getByRole('button',{name:'Close draw tools',exact:true}).click();await panel.waitFor({state:'hidden'});return{panel:p,mother,screenshot,optionChecked:true};});
@@ -161,6 +166,32 @@ async function expectSafeMenus(retainsSelection){
      Math.min(r.bottom,selection.bottom)-Math.max(r.top,selection.top)<=1);
   });
  },retainsSelection);
+}
+for (const width of [1280, 390]) {
+ await run(`sticky-style-full-content-${width}`, async () => {
+  await fresh({width,height:800,edge:'short-gap'}, 'sticky');
+  await select('sticky');
+  await page.getByTestId('board-sticky-style-open').click();
+  const menu=page.getByRole('dialog',{name:'便利贴样式',exact:true});
+  await menu.waitFor();
+  await settled(menu);
+  const bounds=await rect(menu);
+  assertClear(bounds,await rect(page.locator('[data-board-selection-bounds]')),'selected sticky');
+  assertClear(bounds,await rect(page.getByTestId('board-context-toolbar')),'selection toolbar');
+  const overflow=await menu.evaluate(node=>node.scrollHeight-node.clientHeight);
+  assert(overflow<=1,`Sticky style menu clipped by ${overflow}px at width ${width}`);
+  const shapes=menu.getByRole('group',{name:'便利贴形状'}).getByRole('button');
+  assert.equal(await shapes.count(),3);
+  for(const shape of await shapes.all()) {
+   const option=await rect(shape);
+   assert(option.y>=bounds.y && option.y+option.height<=bounds.y+bounds.height,'Shape option is outside the menu');
+  }
+  await menu.getByTestId('context-sticky-circle').click();
+  await raf();
+  const [sticky]=await snapshot();
+  assert.equal(sticky?.extensionData?.thinkingInput?.sticky?.variant,'circle');
+  return {bounds,overflow,shapeOptions:3};
+ });
 }
 await run('source-freeze',async()=>{assert.deepEqual(hashes(),manifest);return{files:manifest.length};});await run('no-page-errors',async()=>{assert.equal(errors.length,0,JSON.stringify(errors));return{errors};});fs.writeFileSync(path.join(out,'source-manifest.json'),JSON.stringify(manifest,null,2));const report={scope:'Production menu components with canonical in-memory Yjs. Comments/AI actor lists mocked; no API durability/auth/model proof.',scenes,results,unreachable:[{name:'Frame creation',reason:'No product dock button invokes panel creation'},{name:'Minimap menu',reason:'Overview icon is fit-board action, not a menu'}],ok:results.every(r=>r.ok)};fs.writeFileSync(path.join(out,'report.json'),JSON.stringify(report,null,2));await browser.close();console.log(JSON.stringify({ok:report.ok,total:results.length,failed:results.filter(r=>!r.ok).map(r=>({name:r.name,error:r.error})),out},null,2));process.exitCode=report.ok?0:1;
 })().catch(e=>{console.error(e);process.exitCode=1;});

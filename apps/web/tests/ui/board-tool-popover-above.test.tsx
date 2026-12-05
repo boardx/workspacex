@@ -2,9 +2,23 @@ import {renderToString} from 'react-dom/server';
 import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {afterEach,expect,it,vi} from 'vitest';
 import {BoardToolPopover} from '@/components/whiteboard/board-tool-popover';
-import {scheduleBoardMenuPosition} from '@/components/whiteboard/board-menu-position';
+import {boardAnchoredMenuPosition,scheduleBoardMenuPosition} from '@/components/whiteboard/board-menu-position';
 
 afterEach(()=>{cleanup();vi.restoreAllMocks();});
+
+it("shows all sticky style options when the adjacent slot is too short", () => {
+  const toolbar = { left: 16, right: 428, top: 238, bottom: 284 };
+  const trigger = { left: 23, right: 67, top: 239, bottom: 283 };
+  const selection = { left: 50, right: 230, top: 296, bottom: 476 };
+  const chrome = [
+    { left: 0, right: 1280, top: 0, bottom: 64 },
+    { left: 16, right: 116, top: 80, bottom: 134 },
+  ];
+  const menu = boardAnchoredMenuPosition(trigger, toolbar, { left: 0, top: 0, right: 1280, bottom: 800 },
+    { width: 320, height: 242 }, "right", chrome, selection, { preferFullHeight: true });
+  expect(menu?.height).toBe(242);
+  expect(menu?.side).not.toBe("above");
+});
 
 it('flips below a header-adjacent trigger when above has no space',()=>{
  render(<BoardToolPopover label="连接标签" placement="above" trigger={<button data-testid="trigger">Open</button>}>Content</BoardToolPopover>);
