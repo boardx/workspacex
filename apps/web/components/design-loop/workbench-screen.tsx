@@ -88,7 +88,7 @@ function openLocal3D(name: string) {
     name,
     from: window.location.pathname === "/platform-admin/design-workbench" ? "admin" : "studio",
   });
-  window.location.assign(`/design-3d/index.html#${params.toString()}`);
+  window.location.assign(`/studio/design-workbench/local-3d#${params.toString()}`);
 }
 
 export function DesignWorkbenchHome({
