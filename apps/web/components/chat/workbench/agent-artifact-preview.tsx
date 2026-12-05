@@ -37,6 +37,7 @@ export function AgentArtifactPreview({ artifact, selected, sessionToken }: {
   const [expanded, setExpanded] = React.useState(false);
   const [retry, setRetry] = React.useState(0);
   const compareAbort = React.useRef<AbortController | null>(null);
+  const dialogTitle = React.useRef<HTMLHeadingElement>(null);
 
   React.useEffect(() => {
     const abort = new AbortController();
@@ -94,7 +95,10 @@ export function AgentArtifactPreview({ artifact, selected, sessionToken }: {
     }
   }
 
-  const retryPreview = () => setRetry((count) => count + 1);
+  const retryPreview = () => {
+    setPreview({ status: "loading" });
+    setRetry((count) => count + 1);
+  };
   if (preview.status !== "ready") {
     return preview.status === "loading"
       ? <p role="status" className="text-13 text-muted-foreground">{t("artifactVersions.loadingVersion")}</p>
@@ -161,9 +165,14 @@ export function AgentArtifactPreview({ artifact, selected, sessionToken }: {
       {preview.textFailed && <Button variant="ghost" size="sm" onClick={retryPreview}>{t("artifactVersions.retryPreview")}</Button>}
       {!expanded && <>{content}{previewLimit}</>}
     </div>
-    {canEnlarge && <DialogContent className="max-h-[92dvh] max-w-5xl gap-3 p-4" closeTestId="artifact-version-enlarge-close">
+    {canEnlarge && <DialogContent className="max-h-[92dvh] max-w-5xl gap-3 p-4" closeTestId="artifact-version-enlarge-close"
+      onOpenAutoFocus={(event) => {
+        event.preventDefault();
+        dialogTitle.current?.focus();
+      }}
+    >
       <div className="min-w-0 pr-10">
-        <DialogTitle className="truncate" title={name}>{name}</DialogTitle>
+        <DialogTitle ref={dialogTitle} tabIndex={-1} className="truncate" title={name}>{name}</DialogTitle>
         <DialogDescription>{t("artifactVersions.version", { version })}</DialogDescription>
       </div>
       <div className="min-h-0 min-w-0 space-y-2 overflow-y-auto">{content}{previewLimit}</div>

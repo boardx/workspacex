@@ -252,7 +252,8 @@ test("chat panel geometry stays stable as the user resizes, collapses and opens 
   await expect(largePreview.getByText(/^(版本 1|Version 1)$/)).toBeVisible();
   expect((await largePreview.locator("iframe").boundingBox())!.height).toBeGreaterThan(400);
   await page.screenshot({ path: testInfo.outputPath("chat-enlarged-pdf.png") });
-  await page.getByTestId("artifact-version-enlarge-close").click();
+  await page.keyboard.press("Escape");
+  await expect(largePreview).toBeHidden();
   await expect(enlarge).toBeFocused();
   await page.getByTestId("chat-task-workbench-inspector-collapse").click();
   await expect(inspector).toBeHidden();

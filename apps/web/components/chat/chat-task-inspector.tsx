@@ -513,7 +513,14 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
     <aside
       ref={inspectorRef}
       {...dragHandlers}
-      onKeyDown={event => { if ((hostPanel || docked) && event.key === "Escape" && !event.defaultPrevented && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) { event.preventDefault(); closeInspector(); } }}
+      onKeyDown={(event) => {
+        if (!hostPanel && !docked) return;
+        if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+        // Portalled menus and enlarged previews handle their own Escape key.
+        if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return;
+        event.preventDefault();
+        closeInspector();
+      }}
       style={sizable ? { width: `${String(width)}px` } : undefined}
       className={cn(
         "relative flex min-h-0 min-w-0 shrink-0 flex-col border-l border-border-subtle bg-panel-alt",
