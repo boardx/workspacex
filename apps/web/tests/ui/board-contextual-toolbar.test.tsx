@@ -150,6 +150,9 @@ it("groups the selected widget's frequent actions separately from detailed prope
   expect(screen.getByTestId("board-widget-quick-format")).toBeVisible();
   expect(screen.getByTestId("board-sticky-style-open")).toHaveClass("h-11","w-11");
   expect(screen.getByTestId("board-sticky-text-open")).toHaveClass("h-11","w-11");
+  for (const id of ["board-sticky-style-open", "board-sticky-text-open", "board-inspector-actions"]) {
+    expect(screen.getByTestId(id).querySelector(".submenu")).toHaveClass("lucide-chevron-up");
+  }
   expect(screen.getByTestId("board-inspector-actions")).toHaveClass("min-h-11","min-w-11");
   expect(screen.getByTestId("board-inspector-expand")).toBeVisible();
   expect(screen.getByTestId("board-inspector-close")).toBeVisible();

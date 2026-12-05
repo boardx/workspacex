@@ -141,7 +141,9 @@ it('uses standard palette swatches that update the line and endpoint previews',(
  view.rerender(<BoardConnectorToolbar {...props} color={color}/>);
  expect(screen.getByTestId('board-connector-path-open').querySelector('[data-connector-path]')).toHaveAttribute('stroke',color);
  expect(screen.getByTestId('board-connector-path-open').querySelector('marker')).toHaveAttribute('fill',color);
- for(const icon of screen.getByRole('toolbar').querySelectorAll('.lucide-chevron-right'))expect(icon).toHaveClass('right-0.5','top-1/2');
+ const cues = screen.getByRole('toolbar').querySelectorAll('svg.submenu');
+ expect(cues).toHaveLength(6);
+ for (const cue of cues) expect(cue).toHaveClass('lucide-chevron-up', 'right-0', 'top-1/2');
 });
 
 it.each([

@@ -171,11 +171,18 @@ for (const width of [1280, 390]) {
  await run(`sticky-style-full-content-${width}`, async () => {
   await fresh({width,height:800,edge:'short-gap'}, 'sticky');
   await select('sticky');
-  await page.getByTestId('board-sticky-style-open').click();
+  const trigger=page.getByTestId('board-sticky-style-open');
+  for (const id of ['board-sticky-style-open','board-sticky-text-open','board-inspector-actions']) {
+   assert.equal(await page.getByTestId(id).locator('svg.submenu').getAttribute('data-direction'),'above');
+  }
+  await trigger.click();
   const menu=page.getByRole('dialog',{name:'便利贴样式',exact:true});
   await menu.waitFor();
   await settled(menu);
   const bounds=await rect(menu);
+  const side=await menu.getAttribute('data-board-popover-placement');
+  const cueClass=side==='below'?'lucide-chevron-down':'lucide-chevron-up';
+  assert.equal(await trigger.locator(`svg.submenu.${cueClass}`).count(),1);
   assertClear(bounds,await rect(page.locator('[data-board-selection-bounds]')),'selected sticky');
   assertClear(bounds,await rect(page.getByTestId('board-context-toolbar')),'selection toolbar');
   const overflow=await menu.evaluate(node=>node.scrollHeight-node.clientHeight);
@@ -190,7 +197,7 @@ for (const width of [1280, 390]) {
   await raf();
   const [sticky]=await snapshot();
   assert.equal(sticky?.extensionData?.thinkingInput?.sticky?.variant,'circle');
-  return {bounds,overflow,shapeOptions:3};
+  return {bounds,overflow,shapeOptions:3,side,cueClass};
  });
 }
 await run('source-freeze',async()=>{assert.deepEqual(hashes(),manifest);return{files:manifest.length};});await run('no-page-errors',async()=>{assert.equal(errors.length,0,JSON.stringify(errors));return{errors};});fs.writeFileSync(path.join(out,'source-manifest.json'),JSON.stringify(manifest,null,2));const report={scope:'Production menu components with canonical in-memory Yjs. Comments/AI actor lists mocked; no API durability/auth/model proof.',scenes,results,unreachable:[{name:'Frame creation',reason:'No product dock button invokes panel creation'},{name:'Minimap menu',reason:'Overview icon is fit-board action, not a menu'}],ok:results.every(r=>r.ok)};fs.writeFileSync(path.join(out,'report.json'),JSON.stringify(report,null,2));await browser.close();console.log(JSON.stringify({ok:report.ok,total:results.length,failed:results.filter(r=>!r.ok).map(r=>({name:r.name,error:r.error})),out},null,2));process.exitCode=report.ok?0:1;
