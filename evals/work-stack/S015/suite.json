@@ -20,5 +20,5 @@
   ],
   "caseTimeoutMs": 60000,
   "llmJudge": null,
-  "graderVersion": "s015-rules-1.1.0"
+  "graderVersion": "s015-rules-1.2.0"
 }
