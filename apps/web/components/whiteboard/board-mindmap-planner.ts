@@ -1,19 +1,21 @@
 import { canonicalSceneBounds, createStickyBatchEnvelope, type WhiteboardCommand, type WhiteboardObject } from '@repo/whiteboard-core';
 import { computeMindmapLayout, readMindmapMetadata, readMindmapTree, type MindmapTree } from '@repo/whiteboard-core';
 import type { DiagramModel } from '@repo/fabric-markdown/model';
+import { MINDMAP_TOPIC_SIZE } from './board-mindmap-appearance';
 
 export type MindmapAction =
   | { action: 'create-root'; id: string; text: string; position: { x: number; y: number } }
   | { action: 'add-child' | 'add-sibling'; nodeId: string; id: string; edgeId: string; text: string }
   | { action: 'reparent'; nodeId: string; newParentId: string }
   | { action: 'set-collapsed'; nodeId: string; collapsed: boolean }
-  | { action: 'layout'; treeId: string }
+  | { action: 'layout'; treeId: string; selectedId?: string }
   | { action: 'delete-subtree'; nodeId: string }
   | { action: 'import-mermaid'; model: DiagramModel; ids: Record<string, string>; edgeIds: Record<string, string>; position: { x: number; y: number } };
 export interface MindmapPlan { action: MindmapAction['action']; treeId: string; commands: WhiteboardCommand[]; selectedId: string | null }
 const metadata = (treeId: string, collapsed = false) => ({ version: 1 as const, role: 'node' as const, treeId, collapsed });
-function sticky(id: string, treeId: string, text: string, position: { x: number; y: number }, inherited?: WhiteboardObject): WhiteboardObject {
-  const envelope = createStickyBatchEnvelope({ boardId: 'mindmap-planner', clientId: 'mindmap-planner', gestureId: 'mindmap-planner', sizing: 'fixed', color: { custom: inherited?.style.fill ?? '#FFE99A' }, items: [{ id, text, geometry: { x: position.x, y: position.y, width: inherited?.geometry.width ?? 180, height: inherited?.geometry.height ?? 180, rotation: 0 }, extensionData: { mindmap: metadata(treeId) } }] });
+function sticky(id: string, treeId: string, text: string, position: { x: number; y: number }, parentId?: string): WhiteboardObject {
+  const size = parentId === undefined ? MINDMAP_TOPIC_SIZE.root : parentId === treeId ? MINDMAP_TOPIC_SIZE.branch : MINDMAP_TOPIC_SIZE.topic;
+  const envelope = createStickyBatchEnvelope({ boardId: 'mindmap-planner', clientId: 'mindmap-planner', gestureId: 'mindmap-planner', sizing: 'fixed', variant: 'rectangle', items: [{ id, text, geometry: { x: position.x, y: position.y, ...size, rotation: 0 }, extensionData: { mindmap: metadata(treeId) } }] });
   const command = envelope.commands[0]!;
   if (command.type !== 'create') throw new Error('MINDMAP_CREATE_INVALID');
   return command.object;
@@ -33,12 +35,12 @@ export function planBoardMindmap(objects: readonly WhiteboardObject[], input: Mi
     treeId = input.id; selectedId = input.id; create(sticky(input.id, treeId, input.text, input.position));
   } else if (input.action === 'import-mermaid') {
     if (input.model.kind !== 'mindmap' || !input.model.nodes.length || input.model.nodes.length > 60) throw new Error('MINDMAP_IMPORT_INVALID');
-    const incomingIds = new Set(input.model.edges.map(item => item.target));
-    const roots = input.model.nodes.filter(item => !incomingIds.has(item.id));
+    const parents = new Map(input.model.edges.map(item => [item.target, item.source]));
+    const roots = input.model.nodes.filter(item => !parents.has(item.id));
     if (roots.length !== 1) throw new Error('MINDMAP_IMPORT_ROOT');
     treeId = input.ids[roots[0]!.id]!; selectedId = treeId;
     if (!treeId) throw new Error('MINDMAP_IMPORT_ID');
-    for (const item of input.model.nodes) { const id = input.ids[item.id]; if (!id) throw new Error('MINDMAP_IMPORT_ID'); create(sticky(id, treeId, item.label, input.position)); }
+    for (const item of input.model.nodes) { const id = input.ids[item.id]; if (!id) throw new Error('MINDMAP_IMPORT_ID'); create(sticky(id, treeId, item.label, input.position, input.ids[parents.get(item.id) ?? ''])); }
     input.model.edges.forEach((item, index) => { const id = input.edgeIds[item.id], from = input.ids[item.source], to = input.ids[item.target]; if (!id || !from || !to) throw new Error('MINDMAP_IMPORT_ID'); create(edge(id, treeId, from, to, index.toString().padStart(8, '0'))); });
   } else {
     const requested = input.action === 'layout' ? input.treeId : input.nodeId;
@@ -46,6 +48,7 @@ export function planBoardMindmap(objects: readonly WhiteboardObject[], input: Mi
     if (!object || meta?.role !== 'node') throw new Error('MINDMAP_NODE_REQUIRED');
     treeId = meta.treeId; selectedId = object.id;
     const tree = readMindmapTree([...byId.values()], treeId);
+    if (input.action === 'layout' && input.selectedId && tree.nodes.has(input.selectedId)) selectedId = input.selectedId;
     if ([...tree.nodes.values(), ...tree.edges.values()].some(item => item.locked)) throw new Error('MINDMAP_LOCKED');
     if (input.action === 'add-child' || input.action === 'add-sibling') {
       const parentId = input.action === 'add-child' ? object.id : tree.incoming.get(object.id)?.connector?.from;
@@ -56,7 +59,7 @@ export function planBoardMindmap(objects: readonly WhiteboardObject[], input: Mi
       const children = [...(tree.children.get(parentId) ?? [])];
       const index = input.action === 'add-sibling' ? children.indexOf(object.id) + 1 : children.length;
       children.splice(index, 0, input.id);
-      create(sticky(input.id, treeId, input.text, parent.geometry, parent));
+      create(sticky(input.id, treeId, input.text, parent.geometry, parent.id));
       create(edge(input.edgeId, treeId, parentId, input.id, index.toString().padStart(8, '0')));
       // Dedicated sibling keys are rebalanced in this same atomic operation.
       children.forEach((id, order) => {
