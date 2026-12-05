@@ -49,7 +49,7 @@ import { ChatHostToolPermission } from "@/components/chat/chat-host-tool-permiss
 import type { CopilotKitV2PanelViewProps } from "./copilotkit-v2-panel-body";
 
 /** Presentation only. The stable controller owns every session, hook and callback. */
-export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { conversationControls?: React.ReactNode }): JSX.Element {
+export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { conversationControls?: React.ReactNode; onLeaveUnavailableThread?: (() => void) | undefined }): JSX.Element {
   const {
     EMPTY_INPUT_REASON,
     RECORDING_SEND_REASON,
@@ -137,6 +137,11 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { conv
           <h2 className="text-16 font-semibold">{t("chatComposer.unavailableTitle")}</h2>
           <p className="text-13 text-muted-foreground">{t("chatComposer.unavailableDescription")}</p>
           <Link href={projectId ? `/chat?projectId=${encodeURIComponent(projectId)}` : "/chat"}
+            onClick={(event) => {
+              if (!props.onLeaveUnavailableThread || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              event.preventDefault();
+              props.onLeaveUnavailableThread();
+            }}
             className="rounded-control border border-border-subtle px-3 py-2 text-13 transition-colors duration-fast hover:bg-muted">
             {t("chatComposer.backToChat")}
           </Link>
