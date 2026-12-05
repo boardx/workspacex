@@ -1,11 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { inspectRemoteImageUrl, verifyBoardImageBytes, type VerifiedBoardImage } from "./board-content-adapter";
+import { boardImageFileMime, boardImageFileName, inspectRemoteImageUrl, verifyBoardImageBytes, type VerifiedBoardImage } from "./board-content-adapter";
 
 export type BoardImageRequest = { source: File | string; point: { x: number; y: number }; targetId?: string; targetState?: string };
 export function boardImageErrorMessage(error: unknown): string {
   const code = error instanceof Error ? error.message : "IMAGE_DECODE_FAILED";
+  if (code === "IMAGE_FETCH_TIMEOUT") return "读取图片地址超时。请检查网络后重试。";
+  if (code === "IMAGE_DECODE_TIMEOUT") return "图片解码超时。请重试或选择更小的图片。";
+  if (code === "IMAGE_ASSET_TIMEOUT") return "保存图片超时。请检查网络后重试。";
+  if (code === "IMAGE_ASSET_RATE_LIMITED") return "图片请求过于频繁，请稍后重试。";
+  if (code === "IMAGE_ASSET_INTEGRITY") return "图片校验失败，请重新选择文件或重试。";
   if (code === "IMAGE_ACCESS_DENIED") return "无法保存图片：白板访问权限已改变。";
   if (code === "IMAGE_TOO_LARGE") return "图片超过 25MB，未添加。";
   if (code === "IMAGE_MAGIC_INVALID") return "图片内容与声明格式不一致，未添加。";
@@ -47,12 +52,17 @@ export function useBoardImageUpload({ blocked, scope, commit, onSuccess }: {
         item.status = "uploading"; item.error = null; publish();
         const request = item.request;
         try {
-          const remote = typeof request.source === "string";
-          if (!remote && !/^image\/(png|jpeg|webp|gif|svg\+xml)$/.test((request.source as File).type)) throw new Error("IMAGE_FORMAT_INVALID");
-          const image = remote ? await inspectRemoteImageUrl(request.source as string, (...args) => globalThis.fetch(...args), controller.signal) : await verifyBoardImageBytes(request.source as File, (request.source as File).type, undefined, controller.signal);
+          const source = request.source;
+          let image: VerifiedBoardImage;
+          if (typeof source === "string") {
+            image = await inspectRemoteImageUrl(source, (...args) => globalThis.fetch(...args), controller.signal);
+          } else {
+            const mime = boardImageFileMime(source);
+            if (!mime) throw new Error("IMAGE_FORMAT_INVALID");
+            image = await verifyBoardImageBytes(source, mime, undefined, controller.signal);
+          }
           if (!valid()) break;
-          const name = remote ? new URL((image as VerifiedBoardImage & { url: string }).url).pathname.split("/").pop() || "remote-image" : (request.source as File).name;
-          const accepted = await current.current.commit(image, name, request, controller.signal);
+          const accepted = await current.current.commit(image, boardImageFileName(source, image.mimeType), request, controller.signal);
           if (!valid()) break;
           if (!accepted) throw new Error("IMAGE_COMMIT_REJECTED");
           item.status = "succeeded";
@@ -80,7 +90,7 @@ export function useBoardImageUpload({ blocked, scope, commit, onSuccess }: {
     // A replacement always targets one image. Do not replace it repeatedly from a multi-file drop.
     const selected = requests.some(request => request.targetId) ? requests.slice(0, 1) : requests;
     const seen = new Set<File | string>();
-    batch.current = selected.filter(request => { if (seen.has(request.source)) return false; seen.add(request.source); return true; }).map(request => ({ id: ++nextId.current, name: typeof request.source === "string" ? request.source : request.source.name, status: "queued" as const, error: null, request: { ...request, point: { ...request.point } } }));
+    batch.current = selected.filter(request => { if (seen.has(request.source)) return false; seen.add(request.source); return true; }).map(request => ({ id: ++nextId.current, name: boardImageFileName(request.source), status: "queued" as const, error: null, request: { ...request, point: { ...request.point } } }));
     publish(); await run(batch.current);
   }, [publish, run]);
   const upload = useCallback((request: BoardImageRequest) => uploadBatch([request]), [uploadBatch]);
