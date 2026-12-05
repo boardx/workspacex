@@ -30,7 +30,7 @@ export function NativeChatComposer({EMPTY_INPUT_REASON, actingAgentId, agent, ag
 return (<div
           className={cn(
             chatComposerSurface,
-            "flex flex-col transition-colors duration-fast",
+            "flex flex-col shadow-md transition-colors duration-fast",
             // 2026-09-08 人类反馈（真栈截图）「选中的时候，不要有新的边框出来，就保持就可以了」——
             // 去掉 `focus-within:border-primary/60`：聚焦前后外框颜色一致，光标本身就是焦点提示。
             archived && "bg-disabled",

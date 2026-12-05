@@ -1461,6 +1461,8 @@ export function CopilotKitV2Shell({
           的只读预览弹窗；`ChatTaskInspector` 内部把它原样转给 `ChatArtifactsPanel`
           的 `onOpen`，不在这一层重新实现点击逻辑。 */}
       {showTaskInspector && <ChatTaskInspector
+        sessionOverview
+        citedMessages={threadDetail?.messages}
         hostPanel={hostPanel}
         onRunStarted={handleExternalRunStarted}
         projectId={projectId}

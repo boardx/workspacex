@@ -188,13 +188,14 @@ export function RunTracePanel({ runId, events, running = false, expanded: contro
    * 所以本行不再自己重复一句「正在执行」——那正是人类实测里「工具调用的 2 个消息重复了」
    * 的那两句。`active` 期间恒定不变的事实（历时 / 计数 / 有没有失败过）留在后半段。
    */
+  const compact = finishedOk && !active && !failed;
   const head = active ? null : failed ? `${label} · ${t("chatTrace.hasFailures")}` : label;
   // 「技能活动」只数技能脚本执行；为 0 时对用户没有信息量（人类反馈 2026-09-17），不显示。
   const tail = `${active && failed ? `${t("chatTrace.hasFailures")} · ` : ""}${t("chatTrace.timing", { elapsed, count: tools })}${skills > 0 ? t("chatTrace.skillCount", { count: skills }) : ""}`;
   if (showFailureControls && storageKey && (controlledHidden ?? (hiddenKey === storageKey))) return <div data-testid="run-trace-hidden" className="my-1 flex items-center gap-2 text-11 text-muted-foreground">
     <span>{t("chatTrace.hiddenFailure")}</span><button type="button" className="underline" onClick={() => hideFailure(false)}>{t("chatTrace.restoreFailure")}</button>
   </div>;
-  return <section data-testid="run-trace-panel" data-run-id={runId} className="my-3 min-w-0 rounded-card bg-card px-1 py-1 text-13 text-muted-foreground shadow-sm">
+  return <section data-testid="run-trace-panel" data-run-id={runId} className={`my-3 min-w-0 text-13 text-muted-foreground ${compact ? "border-b border-border-subtle" : "rounded-card bg-card px-1 py-1 shadow-sm"}`}>
     <button type="button" aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded(!expanded)}
       data-testid="run-trace-toggle" className="flex w-full max-w-full items-center gap-2 rounded-control px-2 py-1.5 text-left transition-colors duration-fast hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
       {/* issue #3320 的活性动画就是这一枚：`active` 期间恒在、恒动（`animate-butterfly-fly`），
@@ -205,7 +206,7 @@ export function RunTracePanel({ runId, events, running = false, expanded: contro
           自己合成一个不带间距的行内组（分隔符前的空格用 \u00A0，免得被行盒首尾空白折掉）。 */}
       <span className="flex min-w-0 items-center">
         <RunTraceLiveStrip entries={entries} active={active} />
-        <span className="min-w-0">{head === null ? ` · ${tail}` : `${head} · ${tail}`}</span>
+        <span className="min-w-0">{compact && !expanded ? t("chatTrace.durationOnly", { elapsed }) : head === null ? ` · ${tail}` : `${head} · ${tail}`}</span>
       </span>
       <ChevronRight aria-hidden className={`ml-auto h-3.5 w-3.5 shrink-0 transition-transform duration-fast ${expanded ? "rotate-90" : ""}`} />
     </button>
@@ -218,12 +219,8 @@ export function RunTracePanel({ runId, events, running = false, expanded: contro
       改默认展开值的那一版被 `fullstack-smoke` 按设计拦下来了）。展开与否一个字没改；
       这块只在「还活着 + 这一轮还没有任何正文 + 已经 ≥2 个动作」时出现，正文一来就消失。
     */}
-    {/* 2026-09-24（E3）—— 计划**画在折叠区外面**，默认就看得见。
-        评测第 ② 项实测 0.3：write_todos 发了三步计划，界面上默认看不到、展开右栏
-        也看不到——v2 这条链的计划面板吃的是 AG-UI STATE_SNAPSHOT / 计划账本，
-        deep-agent provider 两样都不走。而那份计划其实就在这次工具调用的 args 里，
-        已经在浏览器手上了。用「既有的」AgentPlanPanel 渲染，不另画一套。 */}
-    {showPlanHere && shownTodos !== null && (!showFailureControls || expanded) ? (
+    {/* Live plans stay visible during execution; settled plans follow the disclosure. */}
+    {showPlanHere && shownTodos !== null && ((active && !showFailureControls) || expanded) ? (
       <div className="mb-1.5" data-testid="run-trace-plan">
         <AgentPlanPanel steps={[]} stateSnapshotTodos={shownTodos}
           renderStepDetail={(todo) => <PlanStepActionList todo={todo} actions={stepActions.get(todo.content.trim()) ?? []} openWhenActive={false} />} />
@@ -362,6 +359,6 @@ export function RunTracePanel({ runId, events, running = false, expanded: contro
       挂载条件并没有放宽：仍然要求这一轮真的调用过 `spawn_async_task`（`hasSubtasks`），
       且 `SubtaskRunLivePanel` 自己在后端查不到子任务行时返回 null。
     */}
-    {hasSubtasks && (!showFailureControls || expanded) ? <SubtaskRunLivePanel parentRunId={runId} /> : null}
+    {hasSubtasks && ((active && !showFailureControls) || expanded) ? <SubtaskRunLivePanel parentRunId={runId} /> : null}
   </section>;
 }
