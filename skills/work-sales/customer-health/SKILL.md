@@ -1,6 +1,6 @@
 ---
 name: customer-health
-version: 1.0.2
+version: 1.0.3
 capability_id: WX-WORK-S035
 metadata:
   work:
@@ -847,6 +847,12 @@ metadata:
 ## 这个 Skill 解决什么问题
 
 五维度（Relationship/Engagement trend/Commercial/Support/Value delivery）确定性合成健康分，只在可读来源里计入信号，否则标 not visible；总评指出驱动维度。
+
+## 可见维度与总评核对
+
+固定输出关系、参与度、商业、支持与价值兑现五个维度。每个可见维度须引用实际可读取的证据，缺失或不可读时标为 `not-visible`。在 `gaps` 逐项说明缺口，例如缺关系图、成功计划、工单来源或 S033 续约引用。单一来源中的互动记录只能证明参与度维度可见，不能替代其他维度的证据。
+
+把已核实的 `dimensions` 和 `lifecycleStage` 交给只读脚本 `node scripts/compose-health.mjs < health-input.json`。采用脚本生成的 `overall`、`drivers`、`visibleDimensions` 和适用的 `evidenceThin`。总评顺序为已确认流失通知、有证据的红色、少于三个可见维度、黄色、绿色。缺少证据时保留 `insufficient-evidence`，驱动为空，该账户不进入续约健康颜色投影。扩张就绪字段只出现在契约指定的适用模式。每条 `proposal` 必须关联本报告中已有证据引用的维度，并保持 `proposed` 状态；没有合适证据时输出空建议数组。
 
 ## 输入 / 输出契约
 
