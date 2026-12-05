@@ -122,3 +122,21 @@ it("uses an out-of-flow overlay when closed, expanded and inspecting content", (
   fireEvent.click(screen.getByTestId("chat-task-workbench-inspector-collapse"));
   expect(onDesktopOverviewOpenChange).toHaveBeenLastCalledWith(false);
 });
+
+it("keeps the drawer toggle inside the header action group in both states", () => {
+  const actions = document.createElement("div");
+  document.body.append(actions);
+  try {
+    render(<ChatTaskInspector {...props({
+      sessionOverview: true, overlayOverview: true, overviewTriggerTarget: actions,
+    })} />);
+    const toggle = screen.getByTestId("chat-task-workbench-inspector-expand");
+    expect(toggle.parentElement).toBe(actions);
+    fireEvent.click(toggle);
+    expect(screen.getByTestId("chat-task-workbench-inspector-collapse")).toBe(toggle);
+    expect(toggle.parentElement).toBe(actions);
+    expect(screen.getByTestId("chat-session-overview")).toBeVisible();
+  } finally {
+    actions.remove();
+  }
+});
