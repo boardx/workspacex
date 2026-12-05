@@ -1,3 +1,4 @@
+import type { RoadmapArtifact } from "./s069-types";
 import type { PriorityArtifact } from "./s068-types";
 import type { HandoffArtifact } from "./s076-types";
 import type { CritiqueArtifact } from "./s075-types";
@@ -95,6 +96,7 @@ export interface FixtureDocument {
   critiqueArtifact?: CritiqueArtifact;
   handoffArtifact?: HandoffArtifact;
   priorityArtifact?: PriorityArtifact;
+  roadmapArtifact?: RoadmapArtifact;
   interviewPlanningTemplate?: { experiencePrompt: string };
   sourceId: string;
   versionId: string;
@@ -316,6 +318,7 @@ export interface ResponseDraftFixtureContext {
 
 export interface MergedFixture {
   critiqueContext?: { role: string };
+  roadmapContext?: { humanPrincipalId?: string };
   metricsReviewContext?: { reportVersion?: number; knownDataIds?: string[] };
   prdContext?: { skillVersion: string; invokedVia: Invocation };
   brainstormContext?: { actorId: string; knownResourceIds?: string[] };
@@ -440,6 +443,7 @@ export function mergeFixtures(fixtures: readonly unknown[]): MergedFixture {
     if (f.accountTiering) merged.accountTiering = { ...merged.accountTiering, ...f.accountTiering };
     if (f.companyIntel) merged.companyIntel = { ...merged.companyIntel, ...f.companyIntel };
     if (f.knowledgeCapture) merged.knowledgeCapture = { ...merged.knowledgeCapture, ...f.knowledgeCapture };
+    if (f.roadmapContext) merged.roadmapContext = f.roadmapContext;
     if (f.critiqueContext) merged.critiqueContext = f.critiqueContext;
     if (f.metricsReviewContext) merged.metricsReviewContext = f.metricsReviewContext;
     if (f.prdContext) merged.prdContext = f.prdContext;
@@ -642,6 +646,18 @@ export class FixtureToolbox {
 
   critiqueContext() {
     return this.fixture.critiqueContext;
+  }
+
+  roadmapContext() {
+    return this.fixture.roadmapContext;
+  }
+
+  readRoadmapArtifact(ref: string, version?: number) {
+    this.record("wx_knowledge_read", ref);
+    if (this.fixture.sourceAccess?.[ref]) return undefined;
+    const matches = this.visible().filter(row => row.sourceId === ref && row.roadmapArtifact
+      && (version === undefined || row.versionId === String(version)));
+    return matches.length === 1 ? matches[0]?.roadmapArtifact : undefined;
   }
 
   readPriorityArtifact(ref: string, tool: "metrics.read" | "wx_knowledge_read") {

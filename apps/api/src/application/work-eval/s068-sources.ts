@@ -28,7 +28,7 @@ export function toEffort(value: Factor | undefined, target?: Unit) {
   return unit === "person-week" ? value.value * 5 : value.value;
 }
 
-export function findCycle(candidates: Candidate[]) {
+export function findCycle(candidates: Pick<Candidate, "candidateId" | "dependsOn">[]) {
   const byId = new Map(candidates.map(row => [row.candidateId, row]));
   const active = new Set<string>();
   const visited = new Set<string>();

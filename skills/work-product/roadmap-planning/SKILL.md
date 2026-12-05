@@ -8,7 +8,8 @@ metadata:
     domain: "Product"
     riskClass: low
     dependencies:
-      required: []
+      required:
+        - calendar.read
       optional:
         - knowledge.read
         - sandbox.exec
@@ -279,21 +280,6 @@ metadata:
         - capacity
         - locale
       additionalProperties: false
-      allOf:
-        - if:
-            properties:
-              mode:
-                const: revise
-          then:
-            required:
-              - previousPlanRef
-        - if:
-            properties:
-              purpose:
-                const: plan
-          then:
-            required:
-              - rankingRef
     outputSchema:
       anyOf:
         - type: object
@@ -352,6 +338,10 @@ metadata:
             capacityLedger:
               type: object
               properties:
+                source:
+                  const: caller-declared
+                workingDays:
+                  type: integer
                 netCapacityPersonWeeks:
                   type: number
                 plannedWorkRatio:
@@ -689,6 +679,9 @@ metadata:
                   - audience
                   - itemIds
                 additionalProperties: false
+            inputDigest:
+              type: string
+              pattern: ^[a-f0-9]{64}$
             status:
               const: draft
           required:
@@ -714,6 +707,10 @@ metadata:
             capacityLedger:
               type: object
               properties:
+                source:
+                  const: caller-declared
+                workingDays:
+                  type: integer
                 netCapacityPersonWeeks:
                   type: number
                 plannedWorkRatio:
@@ -787,6 +784,26 @@ metadata:
             - whiplashFlag
             - healthObservations
           additionalProperties: false
+        - type: object
+          properties:
+            error:
+              type: object
+              properties:
+                code:
+                  enum: [INPUT_INVALID, PREVIOUS_PLAN_REQUIRED, PREVIOUS_PLAN_NOT_FOUND, RANKING_MISSING, RANKING_NOT_FOUND, DEPENDENCY_CYCLE, HORIZON_CONFIG_INVALID, CAPACITY_INVALID, CALENDAR_UNRESOLVED, INVARIANT_VIOLATION]
+                cycle:
+                  type: array
+                  items:
+                    type: string
+                  minItems: 1
+                invariant:
+                  type: integer
+                hint:
+                  type: string
+              required: [code]
+              additionalProperties: false
+          required: [error]
+          additionalProperties: false
 ---
 
 # 路线图规划（S069）
@@ -806,6 +823,6 @@ Now/Next/Later 三段置信度、五类依赖分类与容量扣减；超容量�
 
 ## 依赖（能力分类，ADR-120）
 
-- required：无
+- required：calendar.read
 - optional：knowledge.read, sandbox.exec
 - 完整依赖与授权边界见实体文档对应章节。
