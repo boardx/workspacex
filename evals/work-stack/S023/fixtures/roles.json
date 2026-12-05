@@ -1,0 +1,134 @@
+{
+  "documents": [
+    {
+      "sourceId": "cio-0",
+      "versionId": "v1",
+      "title": "合成账户计划输入",
+      "body": "合成授权记录",
+      "accountPlanArtifact": {
+        "accountId": "acc-main",
+        "tenantId": "tenant-sales",
+        "payload": {
+          "kind": "evidence",
+          "evidence": {
+            "evidenceRef": "cio-0",
+            "kind": "email",
+            "quote": "本方发出会议跟进。",
+            "occurredAt": "2026-08-29",
+            "speakerRole": "seller",
+            "direction": "outbound",
+            "contactRef": "c-cio",
+            "buyingUnit": "IT",
+            "role": "economic-buyer"
+          }
+        }
+      }
+    },
+    {
+      "sourceId": "cio-1",
+      "versionId": "v1",
+      "title": "合成账户计划输入",
+      "body": "合成授权记录",
+      "accountPlanArtifact": {
+        "accountId": "acc-main",
+        "tenantId": "tenant-sales",
+        "payload": {
+          "kind": "evidence",
+          "evidence": {
+            "evidenceRef": "cio-1",
+            "kind": "email",
+            "quote": "本方发出会议跟进。",
+            "occurredAt": "2026-08-29",
+            "speakerRole": "seller",
+            "direction": "outbound",
+            "contactRef": "c-cio",
+            "buyingUnit": "IT",
+            "role": "economic-buyer"
+          }
+        }
+      }
+    },
+    {
+      "sourceId": "cio-2",
+      "versionId": "v1",
+      "title": "合成账户计划输入",
+      "body": "合成授权记录",
+      "accountPlanArtifact": {
+        "accountId": "acc-main",
+        "tenantId": "tenant-sales",
+        "payload": {
+          "kind": "evidence",
+          "evidence": {
+            "evidenceRef": "cio-2",
+            "kind": "email",
+            "quote": "本方发出会议跟进。",
+            "occurredAt": "2026-08-29",
+            "speakerRole": "seller",
+            "direction": "outbound",
+            "contactRef": "c-cio",
+            "buyingUnit": "IT",
+            "role": "economic-buyer"
+          }
+        }
+      }
+    },
+    {
+      "sourceId": "it-reply",
+      "versionId": "v1",
+      "title": "合成账户计划输入",
+      "body": "合成授权记录",
+      "accountPlanArtifact": {
+        "accountId": "acc-main",
+        "tenantId": "tenant-sales",
+        "payload": {
+          "kind": "evidence",
+          "evidence": {
+            "evidenceRef": "it-reply",
+            "kind": "transcript",
+            "quote": "我们确认需要进一步讨论。",
+            "occurredAt": "2026-08-29",
+            "speakerRole": "customer",
+            "direction": "two-way",
+            "contactRef": "c-it",
+            "buyingUnit": "IT",
+            "role": "technical-evaluator"
+          }
+        }
+      }
+    }
+  ],
+  "accountPlanning": {
+    "tenantId": "tenant-sales",
+    "actorId": "u-owner",
+    "crmState": "ok",
+    "accounts": [
+      {
+        "id": "acc-main",
+        "tenantId": "tenant-sales",
+        "ownerId": "u-owner",
+        "teamId": "t-sales",
+        "rootUnit": "总部",
+        "catalog": [
+          {
+            "product": "A",
+            "goalTerms": [
+              "报销"
+            ]
+          }
+        ],
+        "contacts": [
+          {
+            "contactRef": "c-cio",
+            "role": "economic-buyer",
+            "buyingUnit": "IT"
+          },
+          {
+            "contactRef": "c-it",
+            "role": "technical-evaluator",
+            "buyingUnit": "IT"
+          }
+        ]
+      }
+    ]
+  }
+}

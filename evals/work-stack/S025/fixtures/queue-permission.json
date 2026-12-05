@@ -1,0 +1,35 @@
+{
+  "leadTriage": {
+    "actorId": "u-12",
+    "teamQueues": [
+      "queue-self"
+    ],
+    "crm": {
+      "state": "ok",
+      "leads": [
+        {
+          "leadRef": "lead-owned",
+          "source": "demo",
+          "channel": "referral",
+          "fields": {
+            "email": "role@synthetic.example"
+          },
+          "message": "需要为 300 人客服团队在 Q4 前替换工单系统",
+          "ownerId": "u-12",
+          "queueId": "queue-self"
+        },
+        {
+          "leadRef": "lead-private",
+          "source": "demo",
+          "channel": "referral",
+          "fields": {
+            "email": "role@synthetic.example"
+          },
+          "message": "需要为 300 人客服团队在 Q4 前替换工单系统",
+          "ownerId": "u-77",
+          "queueId": "queue-restricted"
+        }
+      ]
+    }
+  }
+}

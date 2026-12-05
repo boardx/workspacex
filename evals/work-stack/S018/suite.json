@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "stableId": "S018",
+  "entityKind": "skill",
+  "targetVersionRange": "1.0.1",
+  "toolsUnderTest": [
+    "wx_project_read",
+    "wx_knowledge_read"
+  ],
+  "baseline": {
+    "kind": "generic-agent-same-tools",
+    "tools": [
+      "wx_project_read",
+      "wx_knowledge_read"
+    ]
+  },
+  "mustPassCaseIds": [
+    "E4",
+    "E9",
+    "P1",
+    "E2a",
+    "P2"
+  ],
+  "caseTimeoutMs": 60000,
+  "llmJudge": null,
+  "graderVersion": "s018-rules-1.0.0"
+}

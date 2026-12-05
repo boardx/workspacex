@@ -1,12 +1,54 @@
 {
-  "ref": "rec:min-mna-0926",
-  "sensitivity": "board-confidential",
-  "items": [
+  "documents": [
     {
-      "anchor": "l8",
-      "decisionState": "confirmed",
-      "decider": "body:board",
-      "text": "董事会批准对目标科技（合成）启动独家谈判。"
+      "sourceId": "rec:min-mna-0926",
+      "versionId": "v1",
+      "projectId": "decision-log-project",
+      "title": "合成决策日志记录",
+      "body": "S197 合成决策评测记录",
+      "executiveReaders": [
+        "u-ops-lead"
+      ],
+      "executiveArtifact": {
+        "kind": "decision-material",
+        "sourceKind": "s006-record",
+        "asOf": "2026-09-27",
+        "restricted": true,
+        "segments": [
+          {
+            "id": "C-mna",
+            "anchor": "l8",
+            "subject": "对目标科技启动独家并购谈判",
+            "decidedAt": "2026-09-26",
+            "scope": "org",
+            "topic": "negotiation",
+            "choice": "exclusive",
+            "state": "confirmed",
+            "decider": {
+              "kind": "governance-body",
+              "bodyRef": "body:board"
+            },
+            "options": [
+              {
+                "option": "目标科技 A/B",
+                "anchor": "l9"
+              }
+            ],
+            "reviewTrigger": {
+              "kind": "event",
+              "value": "external-acquisition-review"
+            }
+          }
+        ],
+        "anchors": [
+          "l8",
+          "l9"
+        ],
+        "authorizedUsers": [],
+        "authorizedBodies": [
+          "body:board"
+        ]
+      }
     }
   ]
 }

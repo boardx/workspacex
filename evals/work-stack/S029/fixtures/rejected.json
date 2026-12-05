@@ -1,0 +1,224 @@
+{
+  "asOf": "2026-09-29T16:00:00+08:00",
+  "opportunityUpdate": {
+    "actorId": "rep-owner",
+    "attended": false,
+    "crm": {
+      "state": "ok",
+      "records": [
+        {
+          "sourceRecordRef": "opp-synthetic",
+          "displayName": "合成商机甲",
+          "ownerId": "rep-owner",
+          "accountName": "星河科技",
+          "teamId": "team-owner",
+          "closed": false,
+          "currency": "CNY",
+          "fields": {
+            "stage": "需求确认",
+            "closeDate": "2026-10-15",
+            "amount": 1000000,
+            "probability": 40,
+            "nextStep": "发报价",
+            "forecastCategory": "Pipeline",
+            "description": "合成备注"
+          }
+        }
+      ],
+      "schema": {
+        "fields": [
+          {
+            "apiName": "stage",
+            "semantic": "stage",
+            "label": "销售阶段",
+            "type": "picklist",
+            "picklist": [
+              "初步接洽",
+              "需求确认",
+              "方案",
+              "商务谈判",
+              "赢单",
+              "输单"
+            ]
+          },
+          {
+            "apiName": "closeDate",
+            "semantic": "closeDate",
+            "label": "关闭日期",
+            "type": "date"
+          },
+          {
+            "apiName": "amount",
+            "semantic": "amount",
+            "label": "商机金额",
+            "type": "currency"
+          },
+          {
+            "apiName": "probability",
+            "semantic": "probability",
+            "label": "成交概率",
+            "type": "number"
+          },
+          {
+            "apiName": "nextStep",
+            "semantic": "nextStep",
+            "label": "下一步",
+            "type": "string"
+          },
+          {
+            "apiName": "forecastCategory",
+            "semantic": "forecastCategory",
+            "label": "预测分类",
+            "type": "picklist",
+            "picklist": [
+              "Pipeline",
+              "Commit"
+            ]
+          },
+          {
+            "apiName": "description",
+            "label": "备注",
+            "type": "string",
+            "writable": false
+          }
+        ],
+        "stageOrder": [
+          "初步接洽",
+          "需求确认",
+          "方案",
+          "商务谈判",
+          "赢单",
+          "输单"
+        ],
+        "stageExitCriteria": {
+          "需求确认": [
+            "confirmed-requirements"
+          ]
+        }
+      }
+    },
+    "proposals": {
+      "s032-window": {
+        "targetRef": "opp-synthetic",
+        "change": {
+          "field": "closeDate",
+          "to": "2026-11-30",
+          "source": {
+            "kind": "skill-proposal",
+            "proposedFrom": "2026-10-15",
+            "proposalRef": "s032-window",
+            "skillId": "S032",
+            "evidence": [
+              {
+                "ref": "plan-source",
+                "excerpt": "建议把关闭窗口调整到 11 月底。"
+              }
+            ]
+          }
+        }
+      },
+      "s028-meeting": {
+        "targetRef": "opp-synthetic",
+        "change": {
+          "field": "closeDate",
+          "to": "2026-11-30",
+          "source": {
+            "kind": "call-summary",
+            "proposedFrom": "2026-10-31",
+            "proposalRef": "s028-meeting",
+            "skillId": "S028",
+            "evidence": [
+              {
+                "ref": "meeting-fact",
+                "excerpt": "客户确认评审时间调整至 11 月底。"
+              }
+            ]
+          }
+        }
+      },
+      "s032-stage": {
+        "targetRef": "opp-synthetic",
+        "change": {
+          "field": "stage",
+          "to": "商务谈判",
+          "source": {
+            "kind": "skill-proposal",
+            "proposedFrom": "需求确认",
+            "proposalRef": "s032-stage",
+            "skillId": "S032",
+            "evidence": [
+              {
+                "ref": "stage-source",
+                "excerpt": "提议下月进入商务谈判。"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "archives": [
+      {
+        "changeSetId": "ocs_a6077755c8aefed3ee37",
+        "changeSetDigest": "a6077755c8aefed3ee37b7a02fff3a0f1105baa10892cca26ca5e8e43cbd9ec6",
+        "target": {
+          "sourceRecordRef": "opp-synthetic",
+          "displayName": "合成商机甲",
+          "ownerId": "rep-owner"
+        },
+        "baselineSource": "crm-read",
+        "baselineReadAt": "2026-09-28T10:00:00+08:00",
+        "fields": [
+          {
+            "field": "stage",
+            "label": "销售阶段",
+            "before": {
+              "value": "需求确认",
+              "state": "value"
+            },
+            "after": "输单",
+            "status": "writable",
+            "origin": "user-instruction",
+            "sources": [
+              {
+                "kind": "user-instruction",
+                "to": "输单"
+              }
+            ],
+            "warnings": [],
+            "approval": {
+              "requires": "per-field",
+              "unattendedAllowed": false
+            },
+            "precondition": {
+              "expected": "需求确认",
+              "baselineReadAt": "2026-09-28T10:00:00+08:00"
+            },
+            "evidence": []
+          }
+        ],
+        "writableCount": 1,
+        "manualChecklist": [],
+        "injectionFlags": []
+      }
+    ],
+    "receipts": [
+      {
+        "receiptId": "receipt-ocs_a6077755c8aefed3ee37",
+        "changeSetId": "ocs_a6077755c8aefed3ee37",
+        "digest": "a6077755c8aefed3ee37b7a02fff3a0f1105baa10892cca26ca5e8e43cbd9ec6",
+        "sourceRecordRef": "opp-synthetic",
+        "perField": [
+          {
+            "field": "stage",
+            "outcome": "crm-rejected",
+            "crmError": {
+              "code": "FIELD_CUSTOM_VALIDATION_EXCEPTION",
+              "message": "输单原因必填"
+            }
+          }
+        ],
+        "attended": true
+      }
+    ]
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "asOf": "2026-09-28T10:00:00+08:00",
+  "outreach": {
+    "actorId": "rep-owner",
+    "origin": "chat",
+    "crm": {
+      "state": "ok",
+      "contacts": {
+        "contact-synthetic": {
+          "ownerId": "rep-owner",
+          "touchHistory": [],
+          "consent": {
+            "email": "opt-in",
+            "sms": "none",
+            "recordRef": "consent-fixture"
+          }
+        }
+      }
+    },
+    "suppression": {
+      "state": "ok",
+      "contacts": []
+    }
+  },
+  "documents": [
+    {
+      "sourceId": "signal-funding",
+      "versionId": "v1",
+      "title": "合成公开融资公告",
+      "body": "2026-08 完成 B 轮融资 5 亿元"
+    }
+  ]
+}

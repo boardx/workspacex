@@ -17,5 +17,23 @@
       ],
       "plannedEffortPersonDays": 180
     }
-  }
+  },
+  "documents": [
+    {
+      "sourceId": "fixtures/baselines.json#P-SUPPLIER-2@v3",
+      "versionId": "v3",
+      "projectId": "P-SUPPLIER-2",
+      "title": "Pinned project baseline",
+      "verifiedRecordKind": "confirmed-change-baseline",
+      "body": "{\"confirmedBy\": \"u-pmo-lead\", \"milestones\": [{\"milestoneId\": \"M2\", \"date\": \"2026-05-01\"}], \"modules\": [\"对账\", \"开票\", \"门户登录\", \"通知\"], \"plannedEffortPersonDays\": 180, \"subjectRef\": \"P-SUPPLIER-2\"}"
+    }
+  ],
+  "projects": [
+    {
+      "projectId": "P-SUPPLIER-2",
+      "name": "Synthetic supplier portal",
+      "observedAt": "2026-09-02T03:00:00Z",
+      "status": "ok"
+    }
+  ]
 }

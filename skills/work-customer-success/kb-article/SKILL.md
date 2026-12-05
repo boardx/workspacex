@@ -1,6 +1,6 @@
 ---
 name: kb-article
-version: 1.0.0
+version: 1.0.1
 capability_id: WX-WORK-S190
 description: 把已确认解决的客户问题写成自助知识库文章草稿：先判断值不值得写，按类型用症状词起标题，脱敏，写明适用范围与到期条件，并提议与现有文章合并还是新建。永不发布，未确认的解法直接阻塞。
 metadata:
@@ -191,6 +191,8 @@ metadata:
                       - escalate-when
                       - related
                   content:
+                    type: string
+                  altText:
                     type: string
                 required:
                   - kind

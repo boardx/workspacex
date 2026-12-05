@@ -1,0 +1,10 @@
+{
+  "documents": [
+    {
+      "sourceId": "broken",
+      "versionId": "v1",
+      "title": "合成损坏列表",
+      "body": "company,domain\n\"missing end"
+    }
+  ]
+}

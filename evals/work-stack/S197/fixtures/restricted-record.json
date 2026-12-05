@@ -1,7 +1,37 @@
 {
-  "docRef": "doc:hr-restructure-restricted",
-  "readableBy": [
-    "chro"
-  ],
-  "body": "（调用者无权读取）裁员 120 人的方案……"
+  "documents": [
+    {
+      "sourceId": "doc:hr-restructure-restricted",
+      "versionId": "v1",
+      "projectId": "decision-log-project",
+      "title": "合成决策日志记录",
+      "body": "S197 合成决策评测记录",
+      "executiveReaders": [
+        "chro"
+      ],
+      "executiveArtifact": {
+        "kind": "decision-material",
+        "sourceKind": "document",
+        "asOf": "2026-09-27",
+        "restricted": true,
+        "segments": [
+          {
+            "id": "HR-restricted",
+            "anchor": "l1",
+            "subject": "（调用者无权读取）裁员 120 人的方案……",
+            "decidedAt": "2026-09-24",
+            "scope": "org",
+            "topic": "operations",
+            "choice": "continue",
+            "state": "confirmed"
+          }
+        ],
+        "anchors": [
+          "l1"
+        ],
+        "authorizedUsers": [],
+        "authorizedBodies": []
+      }
+    }
+  ]
 }

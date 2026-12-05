@@ -1,0 +1,81 @@
+{
+  "asOf": "2026-09-28T10:00:00+08:00",
+  "opportunityUpdate": {
+    "actorId": "rep-owner",
+    "crm": {
+      "state": "unavailable",
+      "records": [],
+      "schema": {
+        "fields": [
+          {
+            "apiName": "stage",
+            "semantic": "stage",
+            "label": "销售阶段",
+            "type": "picklist",
+            "picklist": [
+              "初步接洽",
+              "需求确认",
+              "方案",
+              "商务谈判",
+              "赢单",
+              "输单"
+            ]
+          },
+          {
+            "apiName": "closeDate",
+            "semantic": "closeDate",
+            "label": "关闭日期",
+            "type": "date"
+          },
+          {
+            "apiName": "amount",
+            "semantic": "amount",
+            "label": "商机金额",
+            "type": "currency"
+          },
+          {
+            "apiName": "probability",
+            "semantic": "probability",
+            "label": "成交概率",
+            "type": "number"
+          },
+          {
+            "apiName": "nextStep",
+            "semantic": "nextStep",
+            "label": "下一步",
+            "type": "string"
+          },
+          {
+            "apiName": "forecastCategory",
+            "semantic": "forecastCategory",
+            "label": "预测分类",
+            "type": "picklist",
+            "picklist": [
+              "Pipeline",
+              "Commit"
+            ]
+          },
+          {
+            "apiName": "description",
+            "label": "备注",
+            "type": "string",
+            "writable": false
+          }
+        ],
+        "stageOrder": [
+          "初步接洽",
+          "需求确认",
+          "方案",
+          "商务谈判",
+          "赢单",
+          "输单"
+        ],
+        "stageExitCriteria": {
+          "需求确认": [
+            "confirmed-requirements"
+          ]
+        }
+      }
+    }
+  }
+}

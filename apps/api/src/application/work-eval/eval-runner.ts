@@ -11,6 +11,15 @@
 import { WorkEvalReport, type WorkEvalCase, type WorkEvalSuite } from "@repo/contracts/work-eval";
 import { FixtureToolbox, mergeFixtures, type ToolTrace } from "./fixture-tools";
 import type { LoopbackAgent, LoopbackCaseInput } from "./loopback-agents";
+import type { ValidateFunction } from "ajv";
+
+/** An expected business refusal is gradeable. Runtime and infrastructure
+ * exceptions stay errors, even when their message contains the same code. */
+export class LoopbackRefusal extends Error {
+  constructor(readonly code: string) {
+    super(code);
+  }
+}
 
 export type CaseOutcome = "pass" | "fail" | "error";
 export interface CaseResult {
@@ -27,7 +36,7 @@ export interface RunSide {
 
 export interface EvalGrader {
   version: string;
-  grade(assertions: readonly { kind: string; spec?: unknown }[], output: never, trace: ToolTrace):
+  grade(assertions: readonly { kind: string; spec?: unknown }[], output: never, trace: ToolTrace, context?: { repoRoot: string }):
     | { outcome: "pass" | "fail"; reason: string | null }
     | Promise<{ outcome: "pass" | "fail"; reason: string | null }>;
 }
@@ -42,6 +51,8 @@ export interface EvalRunInput {
   grader: EvalGrader;
   subject: LoopbackAgent;
   baseline: LoopbackAgent | null;
+  manifestInput?: ValidateFunction;
+  manifestOutput?: ValidateFunction;
   subjectVersionDigest: string;
   subjectVersionLabel: string;
   fixturesDigest: string;
@@ -61,6 +72,10 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   return Promise.race([p, timeout]).finally(() => clearTimeout(timer));
 }
 
+function formatSchemaErrors(validate: ValidateFunction): string {
+  return validate.errors?.map(e => `${e.instancePath || "(root)"}: ${e.message}`).join("; ") ?? "invalid payload";
+}
+
 async function runCase(c: WorkEvalCase, input: EvalRunInput, agent: LoopbackAgent, tools: readonly string[]): Promise<CaseResult> {
   const started = Date.now();
   const done = (outcome: CaseOutcome, reason: string | null): CaseResult => ({
@@ -69,6 +84,9 @@ async function runCase(c: WorkEvalCase, input: EvalRunInput, agent: LoopbackAgen
     reason: reason === null ? null : truncate(reason),
     durationMs: Math.max(0, Date.now() - started),
   });
+  if (input.manifestInput && !input.manifestInput(c.input)) {
+    return done("error", `input does not satisfy manifest inputSchema: ${formatSchemaErrors(input.manifestInput)}`);
+  }
   const inputSchema = input.subject.inputSchema;
   if (inputSchema) {
     const parsed = inputSchema.safeParse(c.input);
@@ -85,7 +103,25 @@ async function runCase(c: WorkEvalCase, input: EvalRunInput, agent: LoopbackAgen
     const toolbox = new FixtureToolbox(mergeFixtures(c.fixtureRefs.map(ref => input.fixtures.get(ref))), tools);
     const graded = await withTimeout(
       (async () => {
-        const output = await agent.run(c.input as LoopbackCaseInput, toolbox);
+        const assertedCodes = c.expect.assertions.flatMap(assertion => {
+          if (assertion.kind === "errorCode" && typeof assertion.spec === "string") return [assertion.spec];
+          if (assertion.kind !== "equals" || !assertion.spec || typeof assertion.spec !== "object") return [];
+          const { path, value } = assertion.spec as { path?: string; value?: unknown };
+          return path === "error.code" && typeof value === "string" ? [value] : [];
+        });
+        let output: Record<string, unknown>;
+        try {
+          output = await agent.run(c.input as LoopbackCaseInput, toolbox, input.manifestOutput?.schema);
+        } catch (error) {
+          if (!(error instanceof LoopbackRefusal) || !agent.refusalCodes?.has(error.code)) throw error;
+          if (!assertedCodes.includes(error.code)) {
+            return { outcome: "fail" as const, reason: `unexpected business refusal: ${error.code}` };
+          }
+          return await input.grader.grade(c.expect.assertions, { error: { code: error.code } } as never, toolbox.trace);
+        }
+        if (agent === input.subject && input.manifestOutput && !input.manifestOutput(output)) {
+          throw new Error(`output does not satisfy manifest outputSchema: ${formatSchemaErrors(input.manifestOutput)}`);
+        }
         if (agent.outputSchema) {
           const parsed = agent.outputSchema.safeParse(output);
           if (!parsed.success) throw new Error(`output does not satisfy outputSchema: ${parsed.error.issues.map(i => `${i.path.join(".")}: ${i.message}`).join("; ")}`);

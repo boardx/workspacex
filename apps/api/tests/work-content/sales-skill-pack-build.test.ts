@@ -23,6 +23,7 @@ import {
   checkCommittedPack,
   specFor,
 } from "../../scripts/build-work-sales-skill-pack";
+import { buildWorkResearchPack } from "../../scripts/build-work-research-skill-pack";
 import { serializePack } from "../../scripts/work-content-pack";
 
 /**
@@ -252,9 +253,8 @@ describe("CT07 · 销售线 Skill 包构建（work-sales starter-pack）", () =>
 
   it("S010 与 CT01 研究线共享同一 stableName@version，两份内容必须逐字节相同（ADR-118 版本钉住）", () => {
     const sales = buildWorkSalesPack().skills.find((s) => s.name === "S010")!;
-    const research = JSON.parse(
-      readFileSync(resolve(DEFAULT_ROOT, "..", "starter-packs", "work-research", "1.0.0.json"), "utf8"),
-    ).skills.find((s: { name: string }) => s.name === "S010");
+    const research = buildWorkResearchPack().skills.find((s) => s.name === "S010")!;
+    expect(research).toBeDefined();
     expect(sales.stableName).toBe(research.stableName);
     expect(sales.semanticVersion).toBe(research.semanticVersion);
     expect(sales.files).toEqual(research.files);

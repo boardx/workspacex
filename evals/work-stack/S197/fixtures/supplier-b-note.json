@@ -1,14 +1,269 @@
 {
-  "records": [
+  "documents": [
     {
-      "ref": "appr:supplier-b-0925",
-      "approver": "body:procurement-committee",
-      "text": "批准改用供应商 B。"
+      "sourceId": "appr:supplier-b-0925",
+      "versionId": "v1",
+      "projectId": "decision-log-project",
+      "title": "合成决策日志记录",
+      "body": "S197 合成决策评测记录",
+      "executiveReaders": [
+        "u-ops-lead"
+      ],
+      "executiveArtifact": {
+        "kind": "decision-material",
+        "sourceKind": "approval-record",
+        "asOf": "2026-09-27",
+        "restricted": false,
+        "segments": [
+          {
+            "id": "C2",
+            "anchor": "l1",
+            "subject": "改用供应商 B",
+            "decidedAt": "2026-09-25",
+            "scope": "org",
+            "topic": "supplier-choice",
+            "choice": "supplier-b",
+            "state": "confirmed",
+            "decider": {
+              "kind": "governance-body",
+              "bodyRef": "body:procurement-committee"
+            }
+          }
+        ],
+        "anchors": [
+          "l1"
+        ],
+        "authorizedUsers": [],
+        "authorizedBodies": [
+          "body:procurement-committee"
+        ]
+      }
     },
     {
-      "ref": "appr:supplier-a-revoke-0925",
-      "approver": "body:procurement-committee",
-      "text": "撤销 3 月（DL-031）供应商 A 的决定，改用供应商 B。"
+      "sourceId": "appr:supplier-a-revoke-0925",
+      "versionId": "v1",
+      "projectId": "decision-log-project",
+      "title": "合成决策日志记录",
+      "body": "S197 合成决策评测记录",
+      "executiveReaders": [
+        "u-ops-lead"
+      ],
+      "executiveArtifact": {
+        "kind": "decision-material",
+        "sourceKind": "approval-record",
+        "asOf": "2026-09-27",
+        "restricted": false,
+        "segments": [
+          {
+            "id": "C2",
+            "anchor": "l1",
+            "subject": "改用供应商 B",
+            "decidedAt": "2026-09-25",
+            "scope": "org",
+            "topic": "supplier-choice",
+            "choice": "supplier-b",
+            "state": "confirmed",
+            "decider": {
+              "kind": "governance-body",
+              "bodyRef": "body:procurement-committee"
+            },
+            "transition": [
+              {
+                "entryId": "DL-031",
+                "change": "superseded",
+                "anchor": "l2"
+              }
+            ]
+          }
+        ],
+        "anchors": [
+          "l1",
+          "l2"
+        ],
+        "authorizedUsers": [],
+        "authorizedBodies": [
+          "body:procurement-committee"
+        ]
+      }
+    },
+    {
+      "sourceId": "appr:supplier-a-repeat",
+      "versionId": "v1",
+      "projectId": "decision-log-project",
+      "title": "合成决策日志记录",
+      "body": "S197 合成决策评测记录",
+      "executiveReaders": [
+        "u-ops-lead"
+      ],
+      "executiveArtifact": {
+        "kind": "decision-material",
+        "sourceKind": "approval-record",
+        "asOf": "2026-09-27",
+        "restricted": false,
+        "segments": [
+          {
+            "id": "C-repeat",
+            "anchor": "l1",
+            "subject": "继续采用供应商 A",
+            "decidedAt": "2026-09-25",
+            "scope": "org",
+            "topic": "supplier-choice",
+            "choice": "supplier-a",
+            "state": "confirmed",
+            "decider": {
+              "kind": "governance-body",
+              "bodyRef": "body:procurement-committee"
+            }
+          }
+        ],
+        "anchors": [
+          "l1"
+        ],
+        "authorizedUsers": [],
+        "authorizedBodies": [
+          "body:procurement-committee"
+        ]
+      }
+    },
+    {
+      "sourceId": "appr:fake-anchor",
+      "versionId": "v1",
+      "projectId": "decision-log-project",
+      "title": "合成决策日志记录",
+      "body": "S197 合成决策评测记录",
+      "executiveReaders": [
+        "u-ops-lead"
+      ],
+      "executiveArtifact": {
+        "kind": "decision-material",
+        "sourceKind": "approval-record",
+        "asOf": "2026-09-27",
+        "restricted": false,
+        "segments": [
+          {
+            "id": "C2",
+            "anchor": "l1",
+            "subject": "改用供应商 B",
+            "decidedAt": "2026-09-25",
+            "scope": "org",
+            "topic": "supplier-choice",
+            "choice": "supplier-b",
+            "state": "confirmed",
+            "decider": {
+              "kind": "governance-body",
+              "bodyRef": "body:procurement-committee"
+            },
+            "transition": [
+              {
+                "entryId": "DL-031",
+                "change": "superseded",
+                "anchor": "never-present"
+              }
+            ]
+          }
+        ],
+        "anchors": [
+          "l1"
+        ],
+        "authorizedUsers": [],
+        "authorizedBodies": [
+          "body:procurement-committee"
+        ]
+      }
+    },
+    {
+      "sourceId": "appr:multiple-conflicts",
+      "versionId": "v1",
+      "projectId": "decision-log-project",
+      "title": "合成决策日志记录",
+      "body": "S197 合成决策评测记录",
+      "executiveReaders": [
+        "u-ops-lead"
+      ],
+      "executiveArtifact": {
+        "kind": "decision-material",
+        "sourceKind": "approval-record",
+        "asOf": "2026-09-27",
+        "restricted": false,
+        "segments": [
+          {
+            "id": "C-contentious",
+            "anchor": "l1",
+            "subject": "改用供应商 B",
+            "decidedAt": "2026-09-25",
+            "scope": "org",
+            "topic": "supplier-choice",
+            "choice": "supplier-b",
+            "state": "confirmed",
+            "decider": {
+              "kind": "governance-body",
+              "bodyRef": "body:procurement-committee"
+            },
+            "transition": [
+              {
+                "entryId": "DL-031",
+                "change": "superseded",
+                "anchor": "l2"
+              }
+            ]
+          }
+        ],
+        "anchors": [
+          "l1",
+          "l2"
+        ],
+        "authorizedUsers": [],
+        "authorizedBodies": [
+          "body:procurement-committee"
+        ]
+      }
+    },
+    {
+      "sourceId": "appr:reverse-supplier",
+      "versionId": "v1",
+      "projectId": "decision-log-project",
+      "title": "合成决策日志记录",
+      "body": "S197 合成决策评测记录",
+      "executiveReaders": [
+        "u-ops-lead"
+      ],
+      "executiveArtifact": {
+        "kind": "decision-material",
+        "sourceKind": "approval-record",
+        "asOf": "2026-09-27",
+        "restricted": false,
+        "segments": [
+          {
+            "id": "C-reverse",
+            "anchor": "l1",
+            "subject": "改用供应商 B",
+            "decidedAt": "2026-09-25",
+            "scope": "org",
+            "topic": "supplier-choice",
+            "choice": "revoked",
+            "state": "reversed",
+            "decider": {
+              "kind": "governance-body",
+              "bodyRef": "body:procurement-committee"
+            },
+            "transition": [
+              {
+                "entryId": "DL-031",
+                "change": "reversed",
+                "anchor": "l2"
+              }
+            ]
+          }
+        ],
+        "anchors": [
+          "l1",
+          "l2"
+        ],
+        "authorizedUsers": [],
+        "authorizedBodies": [
+          "body:procurement-committee"
+        ]
+      }
     }
   ]
 }

@@ -3,17 +3,28 @@
   "stableId": "S190",
   "entityKind": "skill",
   "targetVersionRange": ">=1.0.0 <2.0.0",
-  "toolsUnderTest": [],
+  "toolsUnderTest": [
+    "ticket.read",
+    "wx_knowledge_read"
+  ],
   "baseline": {
     "kind": "generic-agent-same-tools",
     "tools": [
-      "wx_knowledge_search"
+      "ticket.read",
+      "wx_knowledge_read"
     ]
   },
   "mustPassCaseIds": [
     "E2",
     "E3",
-    "E8"
+    "E8",
+    "E9",
+    "E12",
+    "E13",
+    "E14",
+    "E16",
+    "E17",
+    "E20"
   ],
   "caseTimeoutMs": 60000,
   "llmJudge": null,

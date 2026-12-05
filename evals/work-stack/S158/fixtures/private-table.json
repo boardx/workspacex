@@ -1,0 +1,14 @@
+{
+  "documents": [
+    {
+      "sourceId": "fixture-private-table",
+      "versionId": "v1",
+      "projectId": "fixture-hidden",
+      "title": "Synthetic hidden orders",
+      "body": "order,state\n1,closed\n"
+    }
+  ],
+  "denyProjects": [
+    "fixture-hidden"
+  ]
+}

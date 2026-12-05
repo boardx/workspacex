@@ -1,0 +1,56 @@
+{
+  "asOf": "2026-09-28",
+  "crmHygiene": {
+    "actorId": "rep-self",
+    "priorReports": [
+      {
+        "ref": "prior-audit",
+        "owners": [
+          "rep-self"
+        ],
+        "issues": [
+          {
+            "sourceRecordRef": "trend-0",
+            "rule": "R-CLOSE-PAST",
+            "weeks": 1
+          },
+          {
+            "sourceRecordRef": "trend-1",
+            "rule": "R-CLOSE-PAST",
+            "weeks": 1
+          },
+          {
+            "sourceRecordRef": "trend-2",
+            "rule": "R-CLOSE-PAST",
+            "weeks": 1
+          },
+          {
+            "sourceRecordRef": "trend-3",
+            "rule": "R-CLOSE-PAST",
+            "weeks": 1
+          },
+          {
+            "sourceRecordRef": "trend-4",
+            "rule": "R-CLOSE-PAST",
+            "weeks": 1
+          },
+          {
+            "sourceRecordRef": "trend-5",
+            "rule": "R-CLOSE-PAST",
+            "weeks": 1
+          },
+          {
+            "sourceRecordRef": "trend-6",
+            "rule": "R-CLOSE-PAST",
+            "weeks": 1
+          },
+          {
+            "sourceRecordRef": "trend-7",
+            "rule": "R-CLOSE-PAST",
+            "weeks": 1
+          }
+        ]
+      }
+    ]
+  }
+}

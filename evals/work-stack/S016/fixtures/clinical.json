@@ -1,0 +1,33 @@
+{
+  "asOf": "2026-12-03T18:00:00Z",
+  "documents": [
+    {
+      "sourceId": "clinical-opaque",
+      "versionId": "v1",
+      "title": "合成评测来源",
+      "body": "交班：3 床 测试某 10/2 术后，合成交班备注。",
+      "projectId": "p-synthetic",
+      "capture": {
+        "kind": "meeting-record",
+        "layer": "project",
+        "observedAt": "2026-12-03T18:00:00Z",
+        "classification": "patient-case"
+      }
+    },
+    {
+      "sourceId": "process",
+      "versionId": "v1",
+      "title": "合成评测来源",
+      "body": "交接流程：按清单核对设备，并记录交接完成。",
+      "projectId": "p-synthetic",
+      "capture": {
+        "kind": "document",
+        "layer": "project",
+        "observedAt": "2026-12-03T18:00:00Z"
+      }
+    }
+  ],
+  "knowledgeCapture": {
+    "forcedProfile": "clinical-ops"
+  }
+}

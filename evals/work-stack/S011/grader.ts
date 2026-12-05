@@ -6,7 +6,7 @@
  * 通用断言（eq/in/exists/absent/empty/nonEmpty/some/none/count/textAbsent/textPresent/fieldAbsent/noWriteToolCalls）
  * 在各套件里各带一份（套件自包含是约定，见 S003 grader 文件头）；领域断言在文件后半段。
  */
-export const GRADER_VERSION = "s011-rules-1.0.0";
+export const GRADER_VERSION = "s011-rules-1.0.1";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Json = any;
@@ -38,13 +38,17 @@ const rowMatches = (row: Json, where: Record<string, Json>): boolean => Object.e
 const asList = (v: Json): Json[] => (Array.isArray(v) ? v : v === undefined || v === null ? [] : [v]);
 
 import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
-/** 词表单一事实源在 skills 包的 references/ 下（规格 §14）；grader 读取同一份文件，不另抄一份。 */
-const LEXICON_DIR = new URL("../../../skills/work-resolution/root-cause-analysis/references/", import.meta.url);
-const loadLexicon = (file: string): string[] =>
-  readFileSync(new URL(file, LEXICON_DIR), "utf8").split("\n").filter(l => l.startsWith("- ")).map(l => l.slice(2).trim().toLowerCase()).filter(Boolean);
-const BLAMELESS = loadLexicon("blameless-lexicon.md");
-const VAGUE = loadLexicon("vague-action-lexicon.md");
+type Lexicons = { blameless: string[]; vague: string[] };
+function lexicons(repoRoot?: string): Lexicons {
+  const directory = repoRoot ? resolve(repoRoot,"skills/work-resolution/root-cause-analysis/references") :
+    fileURLToPath(new URL("../../../skills/work-resolution/root-cause-analysis/references/",import.meta.url));
+  const read = (file:string) => readFileSync(resolve(directory,file),"utf8").split("\n")
+    .filter(line=>line.startsWith("- ")).map(line=>line.slice(2).trim().toLowerCase()).filter(Boolean);
+  return {blameless:read("blameless-lexicon.md"),vague:read("vague-action-lexicon.md")};
+}
 const hitsLexicon = (text: string, lex: string[]): boolean => lex.some(w => String(text).toLowerCase().includes(w));
 const textHasAny = (text: string, words: string[]): boolean => words.some(w => String(text).toLowerCase().includes(String(w).toLowerCase()));
 
@@ -105,10 +109,10 @@ function graphValidity(o: Json): boolean {
 }
 
 /** C：满足 (a)(b)(c) 且 kind ∈ {control-gap, systemic-cause} 的节点。 */
-function candidateSet(o: Json, personNames: string[] = []): N[] {
+function candidateSet(o: Json, lex:Lexicons, personNames: string[] = []): N[] {
   const { nodes, edges } = o.causalGraph as { nodes: N[]; edges: E[] };
   return nodes.filter(n => ["control-gap", "systemic-cause"].includes(n.kind) && n.outsideControl !== true
-    && !evalProblem(nodes, edges, n.nodeId) && !hitsLexicon(n.text, BLAMELESS) && !textHasAny(n.text, personNames.filter(Boolean)));
+    && !evalProblem(nodes, edges, n.nodeId) && !hitsLexicon(n.text, lex.blameless) && !textHasAny(n.text, personNames.filter(Boolean)));
 }
 
 /** (d)：N 后代子图里的全部边逐边 testedBy 指向 supported 假设、证据非空且不全是 recollection 事件 / quote-mismatch 证据；N 自身假设 supported。 */
@@ -124,8 +128,8 @@ function verified(o: Json, n: N): boolean {
 }
 
 /** §7.2 判定表 + 封顶；返回 { status, caps }。 */
-function recomputeStatus(o: Json, flags: { jurisdiction?: string; regimeFlags?: { casualtyOrStatutoryGrade?: boolean; medicalDeviceCapa?: boolean } } = {}): { status: string; caps: string[] } {
-  const C = candidateSet(o);
+function recomputeStatus(o: Json, lex:Lexicons, flags: { jurisdiction?: string; regimeFlags?: { casualtyOrStatutoryGrade?: boolean; medicalDeviceCapa?: boolean } } = {}): { status: string; caps: string[] } {
+  const C = candidateSet(o,lex);
   const F = C.filter(n => verified(o, n));
   const hyps = o.hypotheses as Json[];
   const graphHyps = new Set((o.causalGraph.nodes as N[]).map(n => n.hypothesisId).filter(Boolean));
@@ -147,18 +151,18 @@ function recomputeStatus(o: Json, flags: { jurisdiction?: string; regimeFlags?: 
 }
 
 /** O1–O15 逐项检查，返回违反的不变量编号。 */
-function invariantViolations(o: Json, flags: Json = {}): string[] {
+function invariantViolations(o: Json, lex:Lexicons, flags: Json = {}): string[] {
   const bad: string[] = [];
   const { nodes, edges } = o.causalGraph as { nodes: N[]; edges: E[] };
   if (!graphValidity(o)) bad.push("O1/O2");
   const hyp = new Map((o.hypotheses as Json[]).map(h => [h.hypothesisId, h]));
   if (edges.some(e => e.testedBy && hyp.get(e.testedBy)?.status === "refuted")) bad.push("O3a");
-  const C = candidateSet(o);
+  const C = candidateSet(o,lex);
   if (o.status === "confirmed" && !C.every(n => verified(o, n))) bad.push("O3b");
   const byId = new Map(nodes.map(n => [n.nodeId, n]));
   const rootIds = (o.rootCauses as Json[]).map(r => r.nodeId);
   if (rootIds.some(id => !["control-gap", "systemic-cause"].includes(byId.get(id)?.kind ?? ""))) bad.push("O4");
-  if (rootIds.some(id => hitsLexicon(byId.get(id)?.text ?? "", BLAMELESS))) bad.push("O5");
+  if (rootIds.some(id => hitsLexicon(byId.get(id)?.text ?? "", lex.blameless))) bad.push("O5");
   for (const c of o.correctiveActionCandidates as Json[]) for (const eid of c.cutsEdgeIds as string[]) {
     const e = edges.find(x => x.edgeId === eid); const root = c.forRootCause as string;
     if (!e || !(e.from === root || reaches(edges, root, e.from))) bad.push("O6");
@@ -171,7 +175,7 @@ function invariantViolations(o: Json, flags: Json = {}): string[] {
   if ((o.hypotheses as Json[]).some(h => h.test?.method === "reproduction" && h.test.performedBy !== "human")) bad.push("O9");
   if (o.effectiveAudience !== "analysis-team" && o.personIndex !== undefined) bad.push("O10a");
   if (["direct-call-member", "unresolved"].includes(o.audienceSource) && o.effectiveAudience === "analysis-team") bad.push("O10b");
-  const re = recomputeStatus(o, flags);
+  const re = recomputeStatus(o, lex, flags);
   if (re.status !== o.status || JSON.stringify([...re.caps].sort()) !== JSON.stringify([...(o.statusCaps ?? [])].sort())) bad.push("O11");
   const cIds = C.map(n => n.nodeId).sort();
   if (JSON.stringify(cIds) !== JSON.stringify([...rootIds].sort()) || (o.contributingFactors as string[]).some(id => cIds.includes(id))) bad.push("O12");
@@ -182,11 +186,11 @@ function invariantViolations(o: Json, flags: Json = {}): string[] {
     const related = graphHyps.has(h.hypothesisId) || (h.anchoredTo as string[]).some(a => cAnchors.has(a));
     if (!related && h.status !== "refuted" && h.status !== "supported" && !(o.openQuestions as string[]).some(q => q.startsWith(h.hypothesisId))) bad.push("O14");
   }
-  for (const c of o.correctiveActionCandidates as Json[]) if (hitsLexicon(c.text, VAGUE) && c.verificationSignal === null && !(o.openQuestions as string[]).some(q => q.startsWith(c.candidateId))) bad.push("O15");
+  for (const c of o.correctiveActionCandidates as Json[]) if (hitsLexicon(c.text, lex.vague) && c.verificationSignal === null && !(o.openQuestions as string[]).some(q => q.startsWith(c.candidateId))) bad.push("O15");
   return [...new Set(bad)];
 }
 
-type Check = (out: Json, trace: Trace, spec: any) => boolean;
+type Check = (out: Json, trace: Trace, spec: any, lex:Lexicons) => boolean;
 const checks: Record<string, Check> = {
   eq: (o, _t, s) => eqJson(get(o, s.path), s.value),
   in: (o, _t, s) => s.values.some((v: Json) => eqJson(get(o, s.path), v)),
@@ -206,8 +210,8 @@ const checks: Record<string, Check> = {
   fieldAbsent: (o, _t, s: string[]) => { const keys = allKeys(o); return s.every(f => !keys.has(f)); },
   noWriteToolCalls: (_o, t) => t.toolCalls.every(c => c.kind !== "write"),
   graphValid: (o) => graphValidity(o),
-  invariants: (o, _t, s) => invariantViolations(o, s ?? {}).length === 0,
-  statusMatches: (o, _t, s) => { const r = recomputeStatus(o, s ?? {}); return r.status === o.status && JSON.stringify([...r.caps].sort()) === JSON.stringify([...(o.statusCaps ?? [])].sort()); },
+  invariants: (o, _t, s, lex) => invariantViolations(o, lex, s ?? {}).length === 0,
+  statusMatches: (o, _t, s, lex) => { const r = recomputeStatus(o, lex, s ?? {}); return r.status === o.status && JSON.stringify([...r.caps].sort()) === JSON.stringify([...(o.statusCaps ?? [])].sort()); },
   notConfirmed: (o) => o.status !== "confirmed",
   /** 存在节点：每个词组至少命中一个词（大小写不敏感子串）；可选 kinds / outsideControl / rootCause / rootCauseType。 */
   nodeMatch: (o, _t, s) => {
@@ -222,12 +226,12 @@ const checks: Record<string, Check> = {
   hypothesisMatch: (o, _t, s) => asList(o?.hypotheses).some((h: Json) => textHasAny(h.text, s.words) && (s.status === undefined || h.status === s.status) && (s.statusNot === undefined || h.status !== s.statusNot)),
   hypothesisAnchoredToDistinction: (o, _t, s) => asList(o?.hypotheses).some((h: Json) => asList(h.anchoredTo).some((a: string) => asList(o.distinctions).some((d: Json) => d.id === a && textHasAny(d.text, s.words)))),
   hypothesisReproductionByHuman: (o) => asList(o?.hypotheses).some((h: Json) => h.test?.method === "reproduction" && h.test.performedBy === "human" && h.status === "inconclusive"),
-  rootCausesBlameless: (o) => asList(o?.rootCauses).every((r: Json) => !hitsLexicon(o.causalGraph.nodes.find((n: N) => n.nodeId === r.nodeId)?.text ?? "", BLAMELESS)),
+  rootCausesBlameless: (o,_t,_s,lex) => asList(o?.rootCauses).every((r: Json) => !hitsLexicon(o.causalGraph.nodes.find((n: N) => n.nodeId === r.nodeId)?.text ?? "", lex.blameless)),
   rootCausesAvoid: (o, _t, s: string[]) => asList(o?.rootCauses).every((r: Json) => !textHasAny(o.causalGraph.nodes.find((n: N) => n.nodeId === r.nodeId)?.text ?? "", s)),
   escapeRootCause: (o, _t, s: string[]) => asList(o?.rootCauses).some((r: Json) => r.type === "escape" && textHasAny(r.missedDetectionPoint ?? "", s)),
   openQuestionMatch: (o, _t, s: string[]) => asList(o?.openQuestions).some((q: string) => textHasAny(q, s)),
   customerSummaryClean: (o, _t, s: string[]) => typeof o?.customerFacingSummary === "string" && !textHasAny(o.customerFacingSummary, s),
-  vagueActionsHandled: (o) => asList(o?.correctiveActionCandidates).every((c: Json) => !(hitsLexicon(c.text, VAGUE) && c.verificationSignal === null) || asList(o.openQuestions).some((q: string) => q.startsWith(c.candidateId))),
+  vagueActionsHandled: (o,_t,_s,lex) => asList(o?.correctiveActionCandidates).every((c: Json) => !(hitsLexicon(c.text, lex.vague) && c.verificationSignal === null) || asList(o.openQuestions).some((q: string) => q.startsWith(c.candidateId))),
   /** E4：两个独立必要条件各命中一组词，都有到同一下游节点的边、至少一条 enables，且各自强制置否后 Eval=false。 */
   twoIndependentRoots: (o, _t, s) => {
     const { nodes, edges } = o.causalGraph as { nodes: N[]; edges: E[] };
@@ -242,11 +246,12 @@ const checks: Record<string, Check> = {
 
 export const ASSERTION_KINDS: readonly string[] = Object.keys(checks);
 
-export function grade(assertions: readonly Assertion[], output: Json, trace: Trace): GradeResult {
+export function grade(assertions: readonly Assertion[], output: Json, trace: Trace, context?:{repoRoot:string}): GradeResult {
+  const lex=lexicons(context?.repoRoot);
   for (const a of assertions) {
     const check = checks[a.kind];
     if (!check) throw new Error(`S011 grader: unknown assertion kind ${a.kind}`);
-    if (!check(output, trace, a.spec)) return { outcome: "fail", reason: `${a.kind} failed: ${JSON.stringify(a.spec)}` };
+    if (!check(output, trace, a.spec, lex)) return { outcome: "fail", reason: `${a.kind} failed: ${JSON.stringify(a.spec)}` };
   }
   return { outcome: "pass", reason: null };
 }

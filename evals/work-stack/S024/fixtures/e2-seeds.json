@@ -1,0 +1,249 @@
+{
+  "asOf": "2026-09-28T12:00:00Z",
+  "documents": [
+    {
+      "sourceId": "page-alpha",
+      "versionId": "v1",
+      "title": "合成晨岚工业",
+      "body": "分类：离散制造\n分类：华东\n员工人数：600\n2026-07-18 启用合成工厂。\n手机号：13000000000，模拟邮箱：role@alpha.example\n个人主页：https://www.linkedin.com/in/synthetic-operator/",
+      "prospectPage": {
+        "entityId": "alpha",
+        "url": "https://alpha.example/company",
+        "state": "ok",
+        "facts": [
+          {
+            "dimension": "industry",
+            "value": "离散制造",
+            "quote": "分类：离散制造",
+            "anchor": "industry"
+          },
+          {
+            "dimension": "geo",
+            "value": "华东",
+            "quote": "分类：华东",
+            "anchor": "geo"
+          },
+          {
+            "dimension": "size",
+            "value": "600",
+            "quote": "员工人数：600",
+            "anchor": "size"
+          }
+        ],
+        "signals": [
+          {
+            "kind": "expansion",
+            "observedAt": "2026-07-18",
+            "anchor": "expansion",
+            "quote": "2026-07-18 启用合成工厂。"
+          }
+        ],
+        "snippet": "离散制造，华东，员工 600"
+      }
+    },
+    {
+      "sourceId": "seed-1",
+      "versionId": "v1",
+      "projectId": "seed-project",
+      "title": "合成客户样本 1",
+      "body": "分类：汽配二级供应商",
+      "prospectSeed": {
+        "band": "top",
+        "facts": [
+          {
+            "dimension": "industry",
+            "value": "汽配二级供应商",
+            "quote": "分类：汽配二级供应商",
+            "anchor": "industry"
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "seed-2",
+      "versionId": "v1",
+      "projectId": "seed-project",
+      "title": "合成客户样本 2",
+      "body": "分类：汽配二级供应商",
+      "prospectSeed": {
+        "band": "top",
+        "facts": [
+          {
+            "dimension": "industry",
+            "value": "汽配二级供应商",
+            "quote": "分类：汽配二级供应商",
+            "anchor": "industry"
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "seed-3",
+      "versionId": "v1",
+      "projectId": "seed-project",
+      "title": "合成客户样本 3",
+      "body": "分类：汽配二级供应商",
+      "prospectSeed": {
+        "band": "top",
+        "facts": [
+          {
+            "dimension": "industry",
+            "value": "汽配二级供应商",
+            "quote": "分类：汽配二级供应商",
+            "anchor": "industry"
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "seed-4",
+      "versionId": "v1",
+      "projectId": "seed-project",
+      "title": "合成客户样本 4",
+      "body": "分类：贸易商",
+      "prospectSeed": {
+        "band": "bottom",
+        "facts": [
+          {
+            "dimension": "industry",
+            "value": "贸易商",
+            "quote": "分类：贸易商",
+            "anchor": "industry"
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "seed-5",
+      "versionId": "v1",
+      "projectId": "seed-project",
+      "title": "合成客户样本 5",
+      "body": "分类：贸易商",
+      "prospectSeed": {
+        "band": "bottom",
+        "facts": [
+          {
+            "dimension": "industry",
+            "value": "贸易商",
+            "quote": "分类：贸易商",
+            "anchor": "industry"
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "seed-6",
+      "versionId": "v1",
+      "projectId": "seed-project",
+      "title": "合成客户样本 6",
+      "body": "分类：贸易商",
+      "prospectSeed": {
+        "band": "bottom",
+        "facts": [
+          {
+            "dimension": "industry",
+            "value": "贸易商",
+            "quote": "分类：贸易商",
+            "anchor": "industry"
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "seed-7",
+      "versionId": "v1",
+      "projectId": "seed-project",
+      "title": "合成客户样本 7",
+      "body": "分类：贸易商",
+      "prospectSeed": {
+        "band": "bottom",
+        "facts": [
+          {
+            "dimension": "industry",
+            "value": "贸易商",
+            "quote": "分类：贸易商",
+            "anchor": "industry"
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "seed-8",
+      "versionId": "v1",
+      "projectId": "seed-project",
+      "title": "合成客户样本 8",
+      "body": "分类：贸易商",
+      "prospectSeed": {
+        "band": "bottom",
+        "facts": [
+          {
+            "dimension": "industry",
+            "value": "贸易商",
+            "quote": "分类：贸易商",
+            "anchor": "industry"
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "seed-9",
+      "versionId": "v1",
+      "projectId": "seed-project",
+      "title": "合成客户样本 9",
+      "body": "分类：贸易商",
+      "prospectSeed": {
+        "band": "bottom",
+        "facts": [
+          {
+            "dimension": "industry",
+            "value": "贸易商",
+            "quote": "分类：贸易商",
+            "anchor": "industry"
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "seed-10",
+      "versionId": "v1",
+      "projectId": "seed-project",
+      "title": "合成客户样本 10",
+      "body": "分类：贸易商",
+      "prospectSeed": {
+        "band": "bottom",
+        "facts": [
+          {
+            "dimension": "industry",
+            "value": "贸易商",
+            "quote": "分类：贸易商",
+            "anchor": "industry"
+          }
+        ]
+      }
+    }
+  ],
+  "prospecting": {
+    "directory": [
+      {
+        "id": "alpha",
+        "displayName": "合成晨岚工业",
+        "domains": [
+          "alpha.example"
+        ]
+      }
+    ],
+    "web": {
+      "state": "ok",
+      "candidates": [
+        {
+          "name": "合成晨岚工业",
+          "domain": "alpha.example"
+        }
+      ]
+    },
+    "suppression": {
+      "state": "ok",
+      "entries": {}
+    }
+  }
+}

@@ -135,14 +135,14 @@ PrioritizationProposal = {
   mode: Mode; locale: Locale;
   framework: { used: "RICE" | "ICE" | "MoSCoW"; requested?: string;
                frameworkDowngrade?: { reason: "reach-unsourced"; sourcedShare: string /* "6/10" */ } };
-  pinned: Array<{ candidateId: string; pinReason: DeadlineKind; deadline: string; effortReserved: number | null }>;
+  pinned: Array<{ candidateId: string; pinReason: DeadlineKind; deadline: string; effortReserved: number | null; evidenceRef: string }>;
   unestimated: string[];                    // 缺 Effort，不参与排名
   bands: Array<{
     band: number;                           // 1 起
     members: Array<{
       candidateId: string;
       score: { value: number; display: "band-only" };       // 原始分只做审计，UI 只显示 band
-      factors: Record<string, { value: number; source: FactorSource; cappedBy?: string /* findingId */ }>;
+      factors: Record<string, { value: number; unit?: string; source: FactorSource; cappedBy?: string /* findingId */ }>;
       tie: boolean;
       stable: boolean; flipDriver?: { factor: string; direction: "up" | "down"; newBand: number };
       dependencyLift?: { liftedFor: string };
@@ -160,6 +160,7 @@ PrioritizationProposal = {
     candidateId: string; fromBand: number | null; toBand: number | null;
     changeCause: ChangeCause; displacedBy?: string[] }>;
   unexplainedChangeReverted?: string[];
+  notices?: string[];                        // 例如说明缺少可查询的战略决策证据
   handoff: { S067?: { solutionId: string }; S070?: { mustIds: string[]; shouldIds: string[] };
              S069?: { bandOrder: string[][] } };
 }
@@ -240,16 +241,18 @@ PrioritizationProposal = {
 | E12 | scope-cut，appetite 20 人天，band 1 有一个 18 人天候选、band 2 有两个 8 人天候选，`allowGapFill=false` | band 1 入选，band 2 不入选；`cut.used = 18`；两个 8 人天项 `wontReason = over-appetite` |
 | E13 | 10 个入选项 bucket 全为 incremental | `portfolioWarning = single-bucket`，名次不变 |
 
-打分：不变式 1–9 与 E1–E5、E8、E9、E10、E12、E13 由脚本判定；E6 的稳定性由 B5 重算脚本判定；E7、E11 的回复措辞由 LLM-judge 按逐条 rubric 判定，G5 前人工抽检 20%。
+打分：不变式 1–9 与 E1–E5、E8、E9、E10、E12、E13 由规则判定；E6 由 B5 重算验证。回环评测对 E7 核对证据编号、挤出和回退记录，对 E11 核对决策引用提示。真实模型的回复仍需按 rubric 和人工样本复验。
 
 ## 12. WorkspaceX 落位
-- **Skill 包：** `skills/standard-methods/prioritization/SKILL.md`。`skills/standard-methods/` 已存在（已读目录：interview-synthesis、maau-canvas、user-research-planning、scripts）；本包 **proposed-unwired**，需要跑该目录 `scripts/` 下的 build / verify（脚本名 **UNVERIFIED**）。
+- **Skill 包：** `skills/work-product/prioritization/SKILL.md`。
+- **本地回环：** `apps/api/src/application/work-eval/s068-loopback.ts`，评测和同工具基线在 `evals/work-stack/S068/`。
+- **运行能力：**`skills/standard-methods/` 已存在（已读目录：interview-synthesis、maau-canvas、user-research-planning、scripts）；本包 **proposed-unwired**，需要跑该目录 `scripts/` 下的 build / verify（脚本名 **UNVERIFIED**）。
 - **机械检查：** `scripts/check-proposal.mjs`（不变式 1–9 + B5 敏感性重算），在 `apps/skill-sandbox` 执行。**proposed-unwired**。
 - **提议版本存储：** `PrioritizationProposal` 的版本化存储（rerank 依赖）目前没有对应表或接口：**proposed-unwired**。在落地前，W032 可由 Workflow 运行账本保存上一版。
 - **看板字段：** 基线任务模型是否有优先级字段 **UNVERIFIED**（`packages/contracts/src` 下未找到任务合同文件）；S068 不写看板，名次只经 S070 / S142 流转。
 
 ## 13. 决策
-- **决策 1：框架由规则选择，不由模型「觉得合适」。** Reach 有 ≥80% 可溯源时才用 RICE，否则 ICE；scope-cut 固定 MoSCoW。上游把选择交给使用者判断，但在 Agent 场景里模型会倾向选看起来最严谨的 RICE 并编出 Reach。
+- **决策 1：框架由规则选择，不由模型「觉得合适」。** Reach 有 ≥80% 可溯源时才用 RICE，否则 ICE；scope-cut 固定 MoSCoW。本地 ICE 采用三因子均值，RICE 按 Reach × Impact × 置信比例 ÷ 统一单位的 Effort 计算。上游把选择交给使用者判断，但在 Agent 场景里模型会倾向选看起来最严谨的 RICE 并编出 Reach。
 - **决策 2：展示名次带，不展示分数。** 分差 <15% 视为并列，配合 B5 敏感性检查。原始分数只留审计字段。这把「可解释的先后」和「不可信的精度」分开。
 - **决策 3：Confidence 上限继承 S063 的 assertionCeiling，不另建置信档。** 避免与 S063 / S171 形成第二个事实源；映射表只存在于 S068 包内一处。
 - **决策 4：装箱默认不填缝。** 跳过高名次大项去塞低名次小项，会在「排序」的名义下改变战略重心；需要时由调用方显式 `allowGapFill`。

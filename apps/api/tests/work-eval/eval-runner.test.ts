@@ -289,3 +289,26 @@ export async function grade(...a: Parameters<typeof gradeNow>) { await new Promi
     expect(bad.stderr).toContain("SUITE_INVALID suite.json");
   }, 60_000);
 });
+
+describe("manifest-validated loopback business refusals", () => {
+  const run = (change?: (cases: string) => string) => {
+    const root = mkdtempSync(join(tmpdir(), "ev02-refusal-"));
+    tmpRoots.push(root);
+    cpSync(join(repoRoot, "evals/work-stack/S070"), join(root, "S070"), { recursive: true, filter: src => !src.includes("/reports") });
+    const file = join(root, "S070/cases.jsonl");
+    if (change) writeFileSync(file, change(readFileSync(file, "utf8")));
+    return runEvalCommand({ repoRoot, entity: "S070", evalsRoot: root, cases: ["P1"], ...quiet });
+  };
+
+  it("grades an allowlisted refusal with its asserted code and no success payload", async () => {
+    const result = await run();
+    expect(result.report?.subject.results[0]).toMatchObject({ caseId: "P1", outcome: "pass" });
+  });
+
+  it("fails an unexpected refusal even when a generic absence assertion would pass", async () => {
+    const result = await run(cases => cases.replace('"value": "REF_NOT_FOUND"', '"value": "ROSTER_MISMATCH"'));
+    expect(result.report?.subject.results[0]).toMatchObject({
+      caseId: "P1", outcome: "fail", reason: "unexpected business refusal: REF_NOT_FOUND",
+    });
+  });
+});

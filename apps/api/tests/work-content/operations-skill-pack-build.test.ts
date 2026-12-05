@@ -1,3 +1,4 @@
+import { expectSkillPackEval } from "./skill-pack-eval";
 /**
  * operations-skill-pack-build.test.ts —— Work Stack v2 第二阶段运营/工程线 Skill 包
  * （S141/S143/S144/S145/S148/S153/S154/S156/S177 → `work-operations`；S179 → `work-engineering`）。
@@ -6,7 +7,7 @@
  * 篡改 / 缺失 / 多出 ⇒ 构建退出非 0 并指名文件；待评审实体只能经显式 `pendingReviewIds` 入包；
  * 导入端的 metadata.work / 能力分类校验通过；EV03 门 G0–G2 对这 10 个实体全部通过；
  * 每个评测套件覆盖实体文档 §12 的全部 case id、含权限拒绝与注入 case，且 grader 对各 case 的
- * outputSample 判 pass、对空输出不空转。
+ * 运行回环样本断言、对空输出不空转。
  *
  * 不连接数据库——纯文件系统 / 纯函数验证（同 CT01/CT04/CT07）。G3/G4 需要回环评测报告
  * （loopback subject 尚未为这些实体实现），这里只断言它们不因「能力分类未登记 / 套件缺注入或拒绝用例」而红。
@@ -200,17 +201,13 @@ describe("评测套件：覆盖实体文档 §12、grader 对样例判 pass 且�
       for (const c of cases) for (const f of c.fixtureRefs) expect(existsSync(join(dir, "fixtures", f)), f).toBe(true);
     });
 
-    it(`${id}: grader 对每个 case 的 outputSample（或错误码）判 pass；对空输出不空转`, async () => {
+    it(`${id}: 回环逐项通过且 grader 对空输出不空转`, async () => {
       const dir = resolve(REPO, "evals/work-stack", id);
       const grader = (await import(join(dir, "grader.ts"))) as { grade: (a: unknown[], o: unknown) => { outcome: string; reason: string | null } };
-      const cases = readFileSync(join(dir, "cases.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l) as { id: string; expect: { assertions: { kind: string; spec: unknown }[]; outputSample?: unknown } });
+      const cases = readFileSync(join(dir, "cases.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l) as { id: string; expect: { assertions: { kind: string; spec: unknown }[] } });
+      await expectSkillPackEval(REPO, id);
       let failsOnEmpty = 0;
       for (const c of cases) {
-        const code = c.expect.assertions.find((a) => a.kind === "errorCode")?.spec;
-        const output = c.expect.outputSample ?? (code ? { error: { code } } : undefined);
-        expect(output, `${id} ${c.id} 需要 outputSample 或 errorCode 断言`).toBeDefined();
-        const r = grader.grade(c.expect.assertions, output);
-        expect(r.outcome, `${id} ${c.id}: ${r.reason}`).toBe("pass");
         if (grader.grade(c.expect.assertions, {}).outcome === "fail") failsOnEmpty += 1;
       }
       // 至少大多数 case 的断言对空输出不成立（断言不是空壳）。

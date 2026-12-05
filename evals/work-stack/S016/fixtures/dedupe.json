@@ -1,0 +1,52 @@
+{
+  "asOf": "2026-12-03T18:00:00Z",
+  "documents": [
+    {
+      "sourceId": "project-lex",
+      "versionId": "v1",
+      "title": "合成评测来源",
+      "body": "Definition: Recall means read the existing knowledge ledger.\nDefinition: Recall means read the existing knowledge ledger.\n压测确认排队时延为 40ms。",
+      "projectId": "p-synthetic",
+      "capture": {
+        "kind": "document",
+        "layer": "project",
+        "observedAt": "2026-12-03T18:00:00Z",
+        "entities": [
+          {
+            "name": "Recall",
+            "id": "term:recall-a"
+          },
+          {
+            "name": "Recall",
+            "id": "term:recall-b"
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "dedupe-ledger",
+      "versionId": "v1",
+      "title": "合成评测来源",
+      "body": "合成上游记录",
+      "projectId": "p-synthetic",
+      "capture": {
+        "kind": "document",
+        "layer": "project",
+        "observedAt": "2026-12-03T18:00:00Z",
+        "artifact": {
+          "kind": "dedupe-ledger",
+          "entries": [
+            {
+              "sourceId": "project-lex",
+              "claimId": "existing-recall",
+              "statement": "Definition: Recall means read the existing knowledge ledger.",
+              "layer": "project",
+              "reason": "同一项术语定义",
+              "sourceVersionId": "g7"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

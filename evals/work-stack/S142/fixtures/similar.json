@@ -1,0 +1,49 @@
+{
+  "workItemBoards": [
+    {
+      "projectId": "P-fixture",
+      "role": "member",
+      "actorId": "u1",
+      "runRef": "run1",
+      "items": [
+        {
+          "taskId": "T-quote",
+          "title": "更新报价单 v2",
+          "status": "todo",
+          "ownerUserId": "u3",
+          "executor": null,
+          "dueAt": null,
+          "waitingOn": null,
+          "originRefs": []
+        }
+      ],
+      "members": [
+        {
+          "id": "u1",
+          "displayName": "主持人甲",
+          "human": true
+        },
+        {
+          "id": "u2",
+          "displayName": "研发成员乙",
+          "human": true
+        },
+        {
+          "id": "u3",
+          "displayName": "研发成员丙",
+          "human": true
+        },
+        {
+          "id": "u5",
+          "displayName": "成员丁",
+          "human": true
+        },
+        {
+          "id": "agent:scout",
+          "displayName": "Agent Scout",
+          "human": false
+        }
+      ]
+    }
+  ]
+}

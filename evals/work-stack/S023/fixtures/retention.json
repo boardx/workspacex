@@ -1,0 +1,93 @@
+{
+  "documents": [
+    {
+      "sourceId": "health",
+      "versionId": "v1",
+      "title": "合成账户计划输入",
+      "body": "合成授权记录",
+      "accountPlanArtifact": {
+        "accountId": "acc-main",
+        "tenantId": "tenant-sales",
+        "payload": {
+          "kind": "s035",
+          "resultId": "health-result",
+          "accounts": [
+            {
+              "accountId": "acc-main",
+              "overall": "red",
+              "blockedBy": [
+                "support"
+              ],
+              "expansionReadiness": "blocked"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "radar",
+      "versionId": "v1",
+      "title": "合成账户计划输入",
+      "body": "合成授权记录",
+      "accountPlanArtifact": {
+        "accountId": "acc-main",
+        "tenantId": "tenant-sales",
+        "payload": {
+          "kind": "s033",
+          "rows": [
+            {
+              "sourceRef": "renewal-row",
+              "accountId": "acc-main",
+              "buyingUnit": "Finance",
+              "renewalDate": "2026-11-27"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "champion-change",
+      "versionId": "v1",
+      "title": "合成账户计划输入",
+      "body": "合成授权记录",
+      "accountPlanArtifact": {
+        "accountId": "acc-main",
+        "tenantId": "tenant-sales",
+        "payload": {
+          "kind": "evidence",
+          "evidence": {
+            "evidenceRef": "champion-change",
+            "kind": "email",
+            "quote": "客户邮件公告：原项目对接人已离职。",
+            "occurredAt": "2026-08-29",
+            "speakerRole": "customer",
+            "direction": "inbound",
+            "risk": "champion-change"
+          }
+        }
+      }
+    }
+  ],
+  "accountPlanning": {
+    "tenantId": "tenant-sales",
+    "actorId": "u-owner",
+    "crmState": "ok",
+    "accounts": [
+      {
+        "id": "acc-main",
+        "tenantId": "tenant-sales",
+        "ownerId": "u-owner",
+        "teamId": "t-sales",
+        "rootUnit": "总部",
+        "catalog": [
+          {
+            "product": "A",
+            "goalTerms": [
+              "报销"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "documents": [],
+  "accountPlanning": {
+    "tenantId": "tenant-sales",
+    "actorId": "u-owner",
+    "crmState": "ok",
+    "accounts": [
+      {
+        "id": "acc-main",
+        "tenantId": "tenant-sales",
+        "ownerId": "u-owner",
+        "teamId": "t-sales",
+        "rootUnit": "总部",
+        "catalog": [
+          {
+            "product": "A",
+            "goalTerms": [
+              "报销"
+            ]
+          }
+        ],
+        "opportunities": [
+          {
+            "opportunityId": "oa1",
+            "buyingUnit": "Finance",
+            "product": "A",
+            "stage": "qualified",
+            "closeDate": "2026-12-15",
+            "lastCustomerSideActivityAt": "2026-08-29"
+          },
+          {
+            "opportunityId": "oa2",
+            "buyingUnit": "Finance",
+            "product": "A",
+            "stage": "qualified",
+            "closeDate": "2026-12-15",
+            "lastCustomerSideActivityAt": "2026-08-29"
+          }
+        ]
+      }
+    ]
+  }
+}

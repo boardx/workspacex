@@ -1,8 +1,33 @@
 {
-  "endpoint": "GET /v1/orders",
-  "response": {
-    "items": "array",
-    "total": "integer"
-  },
-  "note": "schema 中没有分页游标字段"
+  "documents": [
+    {
+      "sourceId": "schema/orders.json",
+      "versionId": "v1",
+      "projectId": "doc-acceptance",
+      "title": "schema",
+      "body": "",
+      "technicalSource": {
+        "kind": "schema",
+        "api": {
+          "endpoint": "GET /v1/orders",
+          "response": {
+            "items": "array",
+            "total": "integer"
+          }
+        },
+        "appliesTo": "orders v1",
+        "reviewBy": "schema change"
+      }
+    },
+    {
+      "sourceId": "chat/msg-3",
+      "versionId": "v1",
+      "projectId": "doc-acceptance",
+      "title": "chat",
+      "body": "示例里请加上 nextCursor 字段",
+      "technicalSource": {
+        "kind": "chat"
+      }
+    }
+  ]
 }

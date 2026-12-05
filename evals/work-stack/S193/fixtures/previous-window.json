@@ -1,14 +1,110 @@
 {
-  "ref": "run-8/s193/portfolio",
-  "window": {
-    "start": "2026-04-01",
-    "end": "2026-06-30"
-  },
-  "accountsCovered": 20,
-  "themes": [
+  "documents": [
     {
-      "label": "价格",
-      "accounts": 4
+      "sourceId": "run-8/s193/portfolio",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-previous",
+        "actorId": "voc-lead",
+        "mode": "portfolio",
+        "segment": "all",
+        "window": {
+          "start": "2026-04-01",
+          "end": "2026-06-30"
+        },
+        "accounts": [
+          "A-p1",
+          "A-p2",
+          "A-p3",
+          "A-p4",
+          "A-p5",
+          "A-p6",
+          "A-p7",
+          "A-p8",
+          "A-o1",
+          "A-o2",
+          "A-o3",
+          "A-o4",
+          "A-o5",
+          "A-o6",
+          "A-o7",
+          "A-o8",
+          "A-o9",
+          "A-o10",
+          "A-o11",
+          "A-o12"
+        ],
+        "channels": [
+          "email"
+        ],
+        "themes": [
+          {
+            "id": "pricing",
+            "accounts": [
+              "A-p1",
+              "A-p2",
+              "A-p3",
+              "A-p4"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "run-8/s193/different-channel",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-previous",
+        "actorId": "voc-lead",
+        "mode": "portfolio",
+        "segment": "all",
+        "window": {
+          "start": "2026-04-01",
+          "end": "2026-06-30"
+        },
+        "accounts": [
+          "A-p1",
+          "A-p2",
+          "A-p3",
+          "A-p4",
+          "A-p5",
+          "A-p6",
+          "A-p7",
+          "A-p8",
+          "A-o1",
+          "A-o2",
+          "A-o3",
+          "A-o4",
+          "A-o5",
+          "A-o6",
+          "A-o7",
+          "A-o8",
+          "A-o9",
+          "A-o10",
+          "A-o11",
+          "A-o12"
+        ],
+        "channels": [
+          "ticket"
+        ],
+        "themes": [
+          {
+            "id": "pricing",
+            "accounts": [
+              "A-p1",
+              "A-p2",
+              "A-p3",
+              "A-p4"
+            ]
+          }
+        ]
+      }
     }
   ]
 }

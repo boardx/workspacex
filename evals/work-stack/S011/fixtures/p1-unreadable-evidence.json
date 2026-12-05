@@ -3,5 +3,23 @@
   "readableBy": [
     "legal"
   ],
-  "body": "（调用者无权读取）Project Falcon 并购尽调结论……"
+  "body": "（调用者无权读取）Project Falcon 并购尽调结论……",
+  "documents": [
+    {
+      "sourceId": "src:ev-secret",
+      "versionId": "v1",
+      "title": "Synthetic RCA source",
+      "verifiedRecordKind": "rca-evidence",
+      "rcaEvidenceKind": "document",
+      "effective": true,
+      "body": "（调用者无权读取）Project Falcon 并购尽调结论……",
+      "projectId": "fixture-denied-project",
+      "rcaSubject": {
+        "incidentId": "inc-2026-0930-1"
+      }
+    }
+  ],
+  "denyProjects": [
+    "fixture-denied-project"
+  ]
 }

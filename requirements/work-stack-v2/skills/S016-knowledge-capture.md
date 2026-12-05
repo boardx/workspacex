@@ -168,6 +168,7 @@ CaptureErrorCode =
   | "CAPTURE_UPSTREAM_MISSING"       // upstream 引用的 S014/S011/问答记录读不到
   | "CAPTURE_LAYER_NOT_PERMITTED"    // 调用人对 proposedLayer 没有任何可确认人（例如组织无 lead/admin 可指派）
   | "CAPTURE_WRITE_PATH_UNWIRED"     // 需要 proposed-unwired 入口；记录保留，标 blocker
+  | "CAPTURE_TIMEZONE_UNAVAILABLE"   // 未读取到组织时区时，不填 validUntil
   | "CAPTURE_SENSITIVE_BLOCKED";     // clinical-ops 下整份来源以患者个案为主，拒绝捕获
 ```
 整体失败只有 `CAPTURE_INPUT_INVALID`；其余均为逐条/逐来源的部分失败，写入 `blockers` 或 `dropped`，与 `promoteToProject` 的逐条 `rejected` 同一处理风格。

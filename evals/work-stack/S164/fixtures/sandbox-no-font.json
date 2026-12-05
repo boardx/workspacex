@@ -1,0 +1,8 @@
+{
+  "chartRuntime": {
+    "permitted": true,
+    "fontFamilies": [
+      "DejaVu Sans"
+    ]
+  }
+}

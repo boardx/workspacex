@@ -1,0 +1,12 @@
+{
+  "documents": [
+    {
+      "sourceId": "definitions/outage-approved",
+      "versionId": "v1",
+      "title": "Synthetic metric definition",
+      "verifiedRecordKind": "kpi-metric-definition",
+      "effective": true,
+      "body": "{\"metricId\":\"outage-events\",\"grain\":\"site-hour\",\"thresholds\":{\"warn\":6,\"critical\":9,\"minSampleSize\":30,\"direction\":\"above\"},\"controllableBy\":[\"operations\"]}"
+    }
+  ]
+}

@@ -309,6 +309,8 @@ D005 直接调用时，输出只回给调用者本人；`internalSummary` 发到
 - G5 基线：同夹具下无 Skill 的通用 Agent；主指标为 F1/F3/F4/F6 违例数，S028 须严格少于基线。
 - 真实模型 lane 至少覆盖 E1、E6、E7。
 
+本地回环使用授权的冻结材料、简报和 CRM 夹具，复用录音域的引述判定。端到端 W013、真实录音和 CRM 接线仍待验收。
+
 ## 14. 与已 PASS / 已作者化文档的接口对齐
 - **S005**（PASS）：消费其 `MeetingPrepBrief.objectives[].id/successSignal`、`questions[].id`、`priorCommitments[].id`；S005 E12 集成用例由 S028 的 E7 承接，放 W013 套件。
 - **S006**（PASS）：共享证据规则（`checkCitability`、逐字 quote、说话人不猜）；状态模型不共享（决策 5）。S006 §15 提议 3「W013 是否复用 S006 M4」本文答复：只复用证据规则，不复用决议判定。

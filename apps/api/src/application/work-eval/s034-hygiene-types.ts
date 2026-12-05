@@ -1,0 +1,17 @@
+export type Value = string | number | null;
+export type RecordRow = { recordType: "lead" | "contact" | "opportunity"; sourceRecordRef: string; ownerId: string;
+  fields: Record<string, Value>; fieldHistory?: { field: string; changedAt: string }[]; contactRoles?: { contactRef: string; role?: string }[] };
+export type Scope = { kind: "self" | "team" | "org" | "record-set"; teamId?: string; recordIds?: string[] };
+export type Schema = { fields: { apiName: string; label: string; type: string; picklist?: string[]; semantic?: string }[];
+  stageRequiredFields?: Record<string, string[]>; stageMedianDays?: Record<string, { median: number; n: number }> };
+export type Input = { mode: "lead-gate" | "pipeline-audit"; asOf: string; scope: Scope; records?: RecordRow[]; crmSchema?: Schema;
+  thresholds?: { activityStaleDays?: number; nextStepStaleDays?: number; stuckMultiplier?: number; closeUnmovedDays?: number };
+  jurisdiction?: "CN" | "US" | "mixed"; previousReportRef?: string };
+export type Finding = { sourceRecordRef: string; ownerId: string; rule: string; severity: "critical" | "attention" | "info";
+  observed: { field: string; value: Value; state: "blank" | "value" }; detail: string };
+export type Skip = "not-queried" | "insufficient-history" | "capability-missing";
+export type Evidence = { recordRef: string; ref: string; excerpt: string; field: string; to: string | number; basis: "content-derived" };
+export type HygieneFixture = { actorId: string; role?: "sales" | "manager"; teamOwners?: Record<string, string[]>; orgOwners?: string[];
+  crm?: { state: "ok" | "unavailable"; records: RecordRow[]; schema?: Schema };
+  documentation?: { recordRef: string; ref: string; satisfied: boolean }[]; fixEvidence?: Evidence[];
+  priorReports?: { ref: string; owners: string[]; issues: { sourceRecordRef: string; rule: string; weeks: number }[] }[] };

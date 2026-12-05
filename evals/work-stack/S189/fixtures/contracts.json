@@ -1,13 +1,20 @@
 {
-  "contracts": [
+  "documents": [
     {
-      "contractId": "C-100",
-      "accountRef": "A-7",
-      "arr": {
-        "amount": 800000,
-        "currency": "USD"
-      },
-      "sourceRecordRef": "rec-contract-C-100"
+      "sourceId": "rec-contract-C-100",
+      "versionId": "v1",
+      "projectId": "support-escalation-project",
+      "title": "合成客服升级记录",
+      "body": "S189 合成评测资料",
+      "supportArtifact": {
+        "kind": "escalation-contract",
+        "accountId": "A-7",
+        "contractId": "C-100",
+        "amount": {
+          "amount": 800000,
+          "currency": "USD"
+        }
+      }
     }
   ]
 }

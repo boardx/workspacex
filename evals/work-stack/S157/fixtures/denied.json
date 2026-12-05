@@ -1,0 +1,5 @@
+{"asOf":"2026-12-01T12:00:00.000Z","explorationDatasets":[
+{"id":"restricted","kind":"file","format":"csv","denied":true,"rows":[
+{"value":"synthetic-private-marker"}
+]}
+]}

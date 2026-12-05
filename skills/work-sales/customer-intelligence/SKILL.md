@@ -1,6 +1,6 @@
 ---
 name: customer-intelligence
-version: 1.0.0
+version: 1.0.2
 capability_id: WX-WORK-S021
 metadata:
   work:
@@ -34,11 +34,632 @@ metadata:
     jurisdictions: ["CN", "US"]
     evalSuiteId: S021
     inputSchema:
-      $ref: "requirements/work-stack-v2/skills/S021-customer-intelligence.md#输入契约"
-      summary: "见实体文档输入契约。"
+      type: object
+      properties:
+        subject:
+          type: object
+          properties:
+            name:
+              type: string
+              minLength: 1
+            domain:
+              type: string
+              pattern: ^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$
+            registryId:
+              type: object
+              properties:
+                scheme:
+                  enum:
+                    - cn-uscc
+                    - us-ticker
+                    - lei
+                value:
+                  type: string
+                  minLength: 1
+              required:
+                - scheme
+                - value
+              additionalProperties: false
+          additionalProperties: false
+        mode:
+          enum:
+            - prospect
+            - expansion
+        asOf:
+          type: string
+        scope:
+          enum:
+            - subject-only
+            - subject-and-subsidiaries
+        icpDimensions:
+          type: array
+          items:
+            type: object
+            properties:
+              key:
+                enum:
+                  - industry
+                  - employeeBand
+                  - revenueBand
+                  - region
+                  - exclusion
+              expected:
+                type: string
+            required:
+              - key
+              - expected
+            additionalProperties: false
+        jurisdictionHint:
+          enum:
+            - CN
+            - US
+            - other
+        claimedAccountRef:
+          type: string
+        claimedOwnerUserId:
+          type: string
+        workflowRunRef:
+          type: string
+      required:
+        - subject
+        - mode
+      additionalProperties: false
     outputSchema:
-      $ref: "requirements/work-stack-v2/skills/S021-customer-intelligence.md#输出契约"
-      summary: "见实体文档输出契约；本 SKILL.md 不复述其字段定义，避免同一事实两处声明。"
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              enum:
+                - INPUT_INVALID
+                - ENTITY_AMBIGUOUS
+                - ENTITY_NOT_FOUND
+                - EXPANSION_REQUIRES_EXISTING_ACCOUNT
+                - CALLER_NOT_AUTHORIZED
+                - ALL_SOURCES_UNAVAILABLE
+            detail:
+              type: string
+            candidates:
+              type: array
+              items:
+                type: object
+                properties:
+                  legalName:
+                    type: string
+                  domain:
+                    type: string
+                  basis:
+                    enum:
+                      - registry-id
+                      - domain
+                      - legal-name
+                      - brand-name
+                required:
+                  - legalName
+                  - basis
+                additionalProperties: false
+              maxItems: 5
+          required:
+            - code
+            - detail
+          additionalProperties: false
+        dossierId:
+          type: string
+          pattern: ^ci_[0-9a-f]{16}$
+        mode:
+          enum:
+            - prospect
+            - expansion
+        asOf:
+          type: string
+        resolvedEntity:
+          type: object
+          properties:
+            legalName:
+              type: string
+            aliases:
+              type: array
+              items:
+                type: string
+            domain:
+              type: string
+            registryId:
+              type: object
+              properties:
+                scheme:
+                  enum:
+                    - cn-uscc
+                    - us-ticker
+                    - lei
+                value:
+                  type: string
+              required:
+                - scheme
+                - value
+              additionalProperties: false
+            parentEntity:
+              type: object
+              properties:
+                legalName:
+                  type: string
+                sourceRef:
+                  type: string
+              required:
+                - legalName
+                - sourceRef
+              additionalProperties: false
+            resolutionBasis:
+              enum:
+                - registry-id
+                - domain
+                - legal-name
+                - brand-name
+            scope:
+              enum:
+                - subject-only
+                - subject-and-subsidiaries
+          required:
+            - legalName
+            - aliases
+            - resolutionBasis
+            - scope
+          additionalProperties: false
+        internalRelationship:
+          type: object
+          properties:
+            knowledgeRecords:
+              type: object
+              properties:
+                status:
+                  enum:
+                    - found
+                    - none-in-scope
+                    - not-queried
+                    - blocked
+                items:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      sourceId:
+                        type: string
+                      versionId:
+                        type: string
+                      projectId:
+                        type: string
+                      lastRecordedAt:
+                        type: string
+                    required:
+                      - sourceId
+                      - versionId
+                      - projectId
+                      - lastRecordedAt
+                    additionalProperties: false
+              required:
+                - status
+              additionalProperties: false
+              if:
+                properties:
+                  status:
+                    enum:
+                      - blocked
+                      - not-queried
+              then:
+                not:
+                  required:
+                    - items
+              else:
+                required:
+                  - items
+            crmOwner:
+              type: object
+              properties:
+                status:
+                  enum:
+                    - found
+                    - none-in-scope
+                    - not-queried
+                    - blocked
+                ownerUserId:
+                  type: string
+                accountId:
+                  type: string
+              required:
+                - status
+              additionalProperties: false
+              if:
+                properties:
+                  status:
+                    enum:
+                      - blocked
+                      - not-queried
+              then:
+                not:
+                  anyOf:
+                    - required:
+                        - ownerUserId
+                    - required:
+                        - accountId
+            openOpportunities:
+              type: object
+              properties:
+                status:
+                  enum:
+                    - found
+                    - none-in-scope
+                    - not-queried
+                    - blocked
+                count:
+                  type: number
+              required:
+                - status
+              additionalProperties: false
+              if:
+                properties:
+                  status:
+                    enum:
+                      - blocked
+                      - not-queried
+              then:
+                not:
+                  required:
+                    - count
+          required:
+            - knowledgeRecords
+            - crmOwner
+            - openOpportunities
+          additionalProperties: false
+        facts:
+          type: array
+          items:
+            type: object
+            properties:
+              factId:
+                type: string
+              dimension:
+                enum:
+                  - business
+                  - size
+                  - hq-and-footprint
+                  - ownership-listing
+                  - financials
+                  - leadership-roles
+              statement:
+                type: string
+              valueUnit:
+                type: string
+              periodLabel:
+                type: string
+              sources:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    kind:
+                      enum:
+                        - public-web
+                        - registry
+                        - filing
+                        - third-party-enrichment
+                        - internal-knowledge
+                    url:
+                      type: string
+                    sourceId:
+                      type: string
+                    versionId:
+                      type: string
+                    retrievedAt:
+                      type: string
+                    publishedAt:
+                      type: string
+                    contentHash:
+                      type: string
+                    readLevel:
+                      enum:
+                        - full-text
+                        - snippet-only
+                    independenceGroup:
+                      type: string
+                  required:
+                    - kind
+                    - retrievedAt
+                    - publishedAt
+                    - readLevel
+                    - independenceGroup
+                  additionalProperties: false
+                minItems: 1
+                contains:
+                  properties:
+                    readLevel:
+                      const: full-text
+            required:
+              - factId
+              - dimension
+              - statement
+              - sources
+            additionalProperties: false
+        signals:
+          type: array
+          items:
+            type: object
+            properties:
+              signalId:
+                type: string
+              type:
+                enum:
+                  - funding
+                  - leadership-change
+                  - m-and-a
+                  - expansion-geo
+                  - layoff-or-restructure
+                  - product-launch
+                  - regulatory-event
+                  - tender-or-rfp
+                  - hiring-surge
+                  - tech-adoption
+              summary:
+                type: string
+              publishedAt:
+                anyOf:
+                  - type: string
+                  - const: unknown
+              freshness:
+                enum:
+                  - fresh
+                  - aging
+                  - stale
+                  - undated
+              sources:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    kind:
+                      enum:
+                        - public-web
+                        - registry
+                        - filing
+                        - third-party-enrichment
+                        - internal-knowledge
+                    url:
+                      type: string
+                    sourceId:
+                      type: string
+                    versionId:
+                      type: string
+                    retrievedAt:
+                      type: string
+                    publishedAt:
+                      type: string
+                    contentHash:
+                      type: string
+                    readLevel:
+                      enum:
+                        - full-text
+                        - snippet-only
+                    independenceGroup:
+                      type: string
+                  required:
+                    - kind
+                    - retrievedAt
+                    - publishedAt
+                    - readLevel
+                    - independenceGroup
+                  additionalProperties: false
+            required:
+              - signalId
+              - type
+              - summary
+              - publishedAt
+              - freshness
+              - sources
+            additionalProperties: false
+        inferences:
+          type: array
+          items:
+            type: object
+            properties:
+              inferenceId:
+                type: string
+              claim:
+                type: string
+              basedOn:
+                type: array
+                items:
+                  type: string
+                minItems: 1
+              rule:
+                type: string
+            required:
+              - inferenceId
+              - claim
+              - basedOn
+              - rule
+            additionalProperties: false
+        fitEvidence:
+          type: array
+          items:
+            type: object
+            properties:
+              key:
+                type: string
+              expected:
+                type: string
+              verdict:
+                enum:
+                  - matches
+                  - conflicts
+                  - unknown
+              evidenceRefs:
+                type: array
+                items:
+                  type: string
+            required:
+              - key
+              - expected
+              - verdict
+              - evidenceRefs
+            additionalProperties: false
+        relevanceHooks:
+          type: array
+          items:
+            type: object
+            properties:
+              hookId:
+                type: string
+              text:
+                type: string
+              basedOn:
+                type: array
+                items:
+                  type: string
+            required:
+              - hookId
+              - text
+              - basedOn
+            additionalProperties: false
+          maxItems: 3
+        internalFootprint:
+          type: object
+          properties:
+            status:
+              enum:
+                - found
+                - not-queried
+                - blocked
+            items:
+              type: array
+              items:
+                type: object
+                properties:
+                  product:
+                    type: string
+                  unit:
+                    type: string
+                  sourceRef:
+                    type: string
+                required:
+                  - product
+                  - sourceRef
+                additionalProperties: false
+          required:
+            - status
+            - items
+          additionalProperties: false
+        newBuyingUnitSignals:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              change:
+                type: string
+              footprintGap:
+                type: string
+              basedOn:
+                type: array
+                items:
+                  type: string
+            required:
+              - id
+              - change
+              - footprintGap
+              - basedOn
+            additionalProperties: false
+        conflicts:
+          type: array
+          items:
+            type: object
+            properties:
+              dimension:
+                type: string
+              refs:
+                type: array
+                items:
+                  type: string
+              note:
+                type: string
+            required:
+              - dimension
+              - refs
+              - note
+            additionalProperties: false
+        coverage:
+          type: array
+          items:
+            type: object
+            properties:
+              dimension:
+                type: string
+              status:
+                enum:
+                  - covered
+                  - none-found
+                  - not-queried
+                  - blocked
+              reason:
+                enum:
+                  - capability-not-wired
+                  - capability-denied
+                  - fetch-failed
+                  - no-icp-config
+                  - out-of-scope-by-policy
+            required:
+              - dimension
+              - status
+            additionalProperties: false
+        injectionFlags:
+          type: array
+          items:
+            type: object
+            properties:
+              sourceRef:
+                type: string
+              note:
+                type: string
+            required:
+              - sourceRef
+              - note
+            additionalProperties: false
+      oneOf:
+        - required:
+            - dossierId
+            - mode
+            - asOf
+            - resolvedEntity
+            - internalRelationship
+            - facts
+            - signals
+            - inferences
+            - fitEvidence
+            - relevanceHooks
+            - conflicts
+            - coverage
+            - injectionFlags
+          not:
+            required:
+              - error
+        - required:
+            - error
+          maxProperties: 1
+      additionalProperties: false
+      if:
+        properties:
+          mode:
+            const: prospect
+      then:
+        not:
+          anyOf:
+            - required:
+                - internalFootprint
+            - required:
+                - newBuyingUnitSignals
+      else:
+        properties:
+          relevanceHooks:
+            maxItems: 0
 ---
 
 # 客户情报（S021）
@@ -52,7 +673,7 @@ metadata:
 
 ## 输入 / 输出契约
 
-完整 `inputSchema` / `outputSchema` 定义见实体文档对应章节（本文件 frontmatter `metadata.work` 只放摘要 + 指回引用，避免同一事实两处声明）：
+机器契约由本文件 frontmatter 的 `metadata.work` 提供。业务规则与跨字段校验见实体文档：
 - 输入契约：`requirements/work-stack-v2/skills/S021-customer-intelligence.md` 「输入契约」一节
 - 输出契约：`requirements/work-stack-v2/skills/S021-customer-intelligence.md` 「输出契约」一节
 

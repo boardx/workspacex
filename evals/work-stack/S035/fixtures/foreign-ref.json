@@ -1,0 +1,13 @@
+{
+  "asOf": "2026-07-01",
+  "customerHealth": {
+    "workflowId": "wf-synthetic",
+    "renewals": [
+      {
+        "ref": "s033-foreign",
+        "workflowId": "wf-other",
+        "rows": []
+      }
+    ]
+  }
+}

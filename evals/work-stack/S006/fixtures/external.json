@@ -1,0 +1,11 @@
+{
+  "documents": [
+    {
+      "sourceId": "fixture-meeting-notes",
+      "versionId": "v1",
+      "projectId": "fixture-meeting-project",
+      "title": "Synthetic meeting notes",
+      "body": "External attendees\nPlease send the notes to reviewer@example.com."
+    }
+  ]
+}

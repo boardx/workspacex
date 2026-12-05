@@ -1,6 +1,6 @@
 ---
 name: trend-analysis
-version: 1.0.0
+version: 1.0.1
 capability_id: WX-WORK-S168
 metadata:
   work:
@@ -30,11 +30,567 @@ metadata:
     jurisdictions: ["CN", "US"]
     evalSuiteId: S168
     inputSchema:
-      $ref: "requirements/work-stack-v2/skills/S168-trend-analysis.md#输入契约"
-      summary: "不变式（服务端 zod 校验）："
+      type: object
+      properties:
+        mode:
+          enum:
+            - metric-series
+            - signal-series
+        question:
+          type: string
+          maxLength: 500
+        series:
+          type: array
+          items:
+            type: object
+            properties:
+              seriesId:
+                type: string
+              label:
+                type: string
+              source:
+                type: object
+                properties:
+                  kind:
+                    enum:
+                      - file
+                      - snapshot
+                  fileId:
+                    type: string
+                  snapshotId:
+                    type: string
+                  column:
+                    type: string
+                  timeColumn:
+                    type: string
+                required:
+                  - kind
+                  - column
+                  - timeColumn
+                additionalProperties: false
+              measure:
+                type: object
+                properties:
+                  unit:
+                    type: string
+                  aggregation:
+                    enum:
+                      - sum
+                      - mean
+                      - last
+                      - rate
+                  frequency:
+                    enum:
+                      - D
+                      - W
+                      - M
+                      - Q
+                      - Y
+                  timezone:
+                    type: string
+                required:
+                  - unit
+                  - aggregation
+                  - frequency
+                  - timezone
+                additionalProperties: false
+              groupKey:
+                type: string
+            required:
+              - seriesId
+              - label
+              - source
+              - measure
+            additionalProperties: false
+          minItems: 1
+          maxItems: 50
+        signals:
+          type: object
+          properties:
+            items:
+              type: array
+              items:
+                type: object
+                properties:
+                  itemId:
+                    type: string
+                  sourceId:
+                    type: string
+                  occurredAt:
+                    type: string
+                  matched:
+                    type: boolean
+                required:
+                  - itemId
+                  - sourceId
+                  - occurredAt
+                  - matched
+                additionalProperties: false
+              maxItems: 20000
+            denominatorPerPeriod:
+              type: array
+              items:
+                type: object
+                properties:
+                  period:
+                    type: string
+                  total:
+                    type: number
+                required:
+                  - period
+                  - total
+                additionalProperties: false
+            periodGrain:
+              enum:
+                - W
+                - M
+                - Q
+          required:
+            - items
+            - periodGrain
+          additionalProperties: false
+        knownBreaks:
+          type: array
+          items:
+            type: object
+            properties:
+              seriesId:
+                type: string
+              at:
+                type: string
+              kind:
+                enum:
+                  - definition-change
+                  - market-rule-change
+                  - boundary-change
+              evidenceRef:
+                type: string
+            required:
+              - at
+              - kind
+              - evidenceRef
+            additionalProperties: false
+        eventMarkers:
+          type: array
+          items:
+            type: object
+            properties:
+              at:
+                type: string
+              label:
+                type: string
+              evidenceRef:
+                type: string
+            required:
+              - at
+              - label
+            additionalProperties: false
+        domainProfile:
+          enum:
+            - general
+            - real-estate
+            - energy
+        jurisdiction:
+          enum:
+            - CN
+            - US
+            - other
+        window:
+          type: object
+          properties:
+            from:
+              type: string
+            to:
+              type: string
+          required:
+            - from
+            - to
+          additionalProperties: false
+        alpha:
+          type: number
+          minimum: 0.01
+          maximum: 0.1
+      required:
+        - mode
+        - question
+      additionalProperties: false
+      allOf:
+        - if:
+            properties:
+              mode:
+                const: metric-series
+          then:
+            required:
+              - series
+            not:
+              required:
+                - signals
+        - if:
+            properties:
+              mode:
+                const: signal-series
+          then:
+            required:
+              - signals
+            not:
+              required:
+                - series
     outputSchema:
-      $ref: "requirements/work-stack-v2/skills/S168-trend-analysis.md#输出契约"
-      summary: "输出不变式："
+      type: object
+      properties:
+        question:
+          type: string
+        mode:
+          enum:
+            - metric-series
+            - signal-series
+        domainProfile:
+          enum:
+            - general
+            - real-estate
+            - energy
+        profileSource:
+          enum:
+            - input
+            - digital-human-default
+            - fallback
+        series:
+          type: array
+          items:
+            type: object
+            properties:
+              seriesId:
+                type: string
+              observations:
+                type: object
+                properties:
+                  count:
+                    type: number
+                  missingRate:
+                    type: number
+                    minimum: 0
+                    maximum: 1
+                  from:
+                    type: string
+                  to:
+                    type: string
+                required:
+                  - count
+                  - missingRate
+                  - from
+                  - to
+                additionalProperties: false
+              calendarAdjustments:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    rule:
+                      type: string
+                    affectedPeriods:
+                      type: number
+                  required:
+                    - rule
+                    - affectedPeriods
+                  additionalProperties: false
+              definitionBreaks:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    at:
+                      type: string
+                    kind:
+                      type: string
+                    evidenceRef:
+                      type: string
+                  required:
+                    - at
+                    - kind
+                    - evidenceRef
+                  additionalProperties: false
+              seasonalMethod:
+                enum:
+                  - stl
+                  - classical-ma
+                  - yoy-only
+                  - none
+              seasonalVarianceShare:
+                type: number
+                minimum: 0
+                maximum: 1
+              trendTest:
+                anyOf:
+                  - type: object
+                    properties:
+                      method:
+                        const: mann-kendall
+                      statisticS:
+                        type: number
+                      pValue:
+                        type: number
+                        minimum: 0
+                        maximum: 1
+                      autocorrelationAdjusted:
+                        type: boolean
+                      pValueMethod:
+                        enum:
+                          - normal-approx
+                          - block-bootstrap
+                    required:
+                      - method
+                      - statisticS
+                      - pValue
+                      - autocorrelationAdjusted
+                      - pValueMethod
+                    additionalProperties: false
+                  - type: object
+                    properties:
+                      notRun:
+                        enum:
+                          - insufficient-length
+                          - too-many-missing
+                          - capability-denied
+                    required:
+                      - notRun
+                    additionalProperties: false
+              slope:
+                type: object
+                properties:
+                  perPeriod:
+                    type: number
+                  ci95:
+                    type: array
+                    items:
+                      - type: number
+                      - type: number
+                    minItems: 2
+                    maxItems: 2
+                  relativeOverSpan:
+                    type: number
+                  unit:
+                    type: string
+                required:
+                  - perPeriod
+                  - ci95
+                  - relativeOverSpan
+                  - unit
+                additionalProperties: false
+              changePoints:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    at:
+                      type: string
+                    direction:
+                      enum:
+                        - up
+                        - down
+                        - level-shift
+                    attribution:
+                      anyOf:
+                        - type: object
+                          properties:
+                            kind:
+                              const: explained-by
+                            ref:
+                              type: string
+                          required:
+                            - kind
+                            - ref
+                          additionalProperties: false
+                        - type: object
+                          properties:
+                            kind:
+                              const: unexplained
+                          required:
+                            - kind
+                          additionalProperties: false
+                  required:
+                    - at
+                    - direction
+                    - attribution
+                  additionalProperties: false
+              recentSegment:
+                type: object
+                properties:
+                  from:
+                    type: string
+                  slopeCi95:
+                    type: array
+                    items:
+                      - type: number
+                      - type: number
+                    minItems: 2
+                    maxItems: 2
+                  periods:
+                    type: number
+                required:
+                  - from
+                  - slopeCi95
+                  - periods
+                additionalProperties: false
+              persistence:
+                enum:
+                  - sustained
+                  - emerging
+                  - reversing
+                  - no-trend
+                  - indeterminate
+              allowedAssertion:
+                enum:
+                  - state
+                  - likely
+                  - state-no-trend
+                  - omit
+              reasons:
+                type: array
+                items:
+                  type: string
+                minItems: 1
+            required:
+              - seriesId
+              - observations
+              - calendarAdjustments
+              - definitionBreaks
+              - seasonalMethod
+              - trendTest
+              - changePoints
+              - persistence
+              - allowedAssertion
+              - reasons
+            additionalProperties: false
+            if:
+              properties:
+                persistence:
+                  const: sustained
+            then:
+              required:
+                - recentSegment
+              properties:
+                trendTest:
+                  required:
+                    - method
+        group:
+          type: object
+          properties:
+            groupKey:
+              type: string
+            distribution:
+              type: object
+              properties:
+                sustained:
+                  type: number
+                emerging:
+                  type: number
+                reversing:
+                  type: number
+                no-trend:
+                  type: number
+                indeterminate:
+                  type: number
+              required:
+                - sustained
+                - emerging
+                - reversing
+                - no-trend
+                - indeterminate
+              additionalProperties: false
+            aggregateDirection:
+              enum:
+                - up
+                - down
+                - flat
+            compositionDriven:
+              type: boolean
+          required:
+            - groupKey
+            - distribution
+            - aggregateDirection
+            - compositionDriven
+          additionalProperties: false
+        signalNormalization:
+          type: object
+          properties:
+            normalized:
+              type: boolean
+            denominatorSource:
+              enum:
+                - input
+                - missing
+          required:
+            - normalized
+            - denominatorSource
+          additionalProperties: false
+        handoffToVisualization:
+          type: array
+          items:
+            type: object
+            properties:
+              seriesId:
+                type: string
+              segments:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    from:
+                      type: string
+                    to:
+                      type: string
+                  required:
+                    - from
+                    - to
+                  additionalProperties: false
+              annotations:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    at:
+                      type: string
+                    text:
+                      type: string
+                  required:
+                    - at
+                    - text
+                  additionalProperties: false
+            required:
+              - seriesId
+              - segments
+              - annotations
+            additionalProperties: false
+        warnings:
+          type: array
+          items:
+            type: string
+      required:
+        - question
+        - mode
+        - domainProfile
+        - profileSource
+        - series
+        - handoffToVisualization
+        - warnings
+      additionalProperties: false
+      if:
+        required:
+          - signalNormalization
+        properties:
+          mode:
+            const: signal-series
+          signalNormalization:
+            properties:
+              denominatorSource:
+                const: missing
+      then:
+        properties:
+          series:
+            items:
+              properties:
+                persistence:
+                  const: indeterminate
 ---
 
 # 趋势分析（S168）
@@ -48,7 +604,7 @@ metadata:
 
 ## 输入 / 输出契约
 
-完整 `inputSchema` / `outputSchema` 定义见实体文档对应章节（本文件 frontmatter `metadata.work` 只放摘要 + 指回引用，避免同一事实两处声明）：
+机器契约由本文件 frontmatter 的 `metadata.work` 提供。业务规则与跨字段校验见实体文档：
 - 输入契约：`requirements/work-stack-v2/skills/S168-trend-analysis.md` 「输入契约」一节
 - 输出契约：`requirements/work-stack-v2/skills/S168-trend-analysis.md` 「输出契约」一节
 

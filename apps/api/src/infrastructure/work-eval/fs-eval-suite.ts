@@ -9,11 +9,14 @@ import { createHash, randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { pathToFileURL } from "node:url";
+import { parse as parseYaml } from "yaml";
+import { WorkSkillManifest } from "@repo/contracts/work-skill-meta";
+import { newWorkSkillSchemaValidator } from "../../application/work-eval/machine-schema-validator";
 import { WorkEvalCliExit, validateWorkEvalSuiteBundle, type WorkEvalReport } from "@repo/contracts/work-eval";
 import { formatSummary, reportFailed, runLoopbackEval, type EvalGrader } from "../../application/work-eval/eval-runner";
 import { scanFixtureForPersonalData } from "../../application/work-eval/fixture-privacy";
 import { workSkillSourceContentDigest } from "../../domain/skill/work-skill-content-digest";
-import { genericAgentBaselineLoopback, LOOPBACK_SUBJECTS } from "../../application/work-eval/loopback-agents";
+import { LOOPBACK_BASELINES, LOOPBACK_SUBJECTS } from "../../application/work-eval/loopback-agents";
 
 // Node caches dynamic imports and their static helpers. Never claim new suite bytes
 // were executed by a module already loaded from the same mutable suite directory.
@@ -88,16 +91,20 @@ export function evalEvidenceDigests(suiteDir: string): { suiteDigest: string; fi
  * （digest 覆盖包内全部文件）；尚无包时退回实体文档 `requirements/work-stack-v2/skills/<ID>-*.md`。
  */
 export function resolveSubjectVersion(repoRoot: string, stableId: string): { digest: string; label: string } | null {
-  const skillMd = walk(join(repoRoot, "skills")).find(p => {
-    if (!p.endsWith("SKILL.md")) return false;
-    const fm = /^---\n([\s\S]*?)\n---/.exec(readFileSync(p, "utf8"))?.[1] ?? "";
-    return new RegExp(`stableId:\\s*["']?${stableId}["']?\\s*$`, "m").test(fm);
-  });
+  const skillMd = findSkillManifest(repoRoot, stableId);
   if (skillMd) return skillPackageVersion(skillMd);
   const docDir = join(repoRoot, "requirements/work-stack-v2/skills");
   const doc = existsSync(docDir) ? readdirSync(docDir).find(n => n.startsWith(`${stableId}-`) && n.endsWith(".md")) : undefined;
   if (!doc) return null;
   return { digest: sha256([readFileSync(join(docDir, doc))]), label: `entity-doc:${doc}`.slice(0, 64) };
+}
+
+function findSkillManifest(repoRoot: string, stableId: string): string | undefined {
+  return walk(join(repoRoot, "skills")).find(p => {
+    if (!p.endsWith("SKILL.md")) return false;
+    const fm = /^---\n([\s\S]*?)\n---/.exec(readFileSync(p, "utf8"))?.[1] ?? "";
+    return new RegExp(`stableId:\\s*["']?${stableId}["']?\\s*$`, "m").test(fm);
+  });
 }
 
 /** 一个 Skill 包（SKILL.md 所在目录）的 content digest；`harness eval` 与门脚本共用同一算法（E4 比对）。 */
@@ -179,7 +186,8 @@ export async function runEvalCommand(opts: EvalCommandOptions): Promise<EvalComm
     err(`SUITE_INVALID ${opts.entity}: no loopback subject registered for this entity`);
     return none(EXIT.SUITE_INVALID);
   }
-  const version = resolveSubjectVersion(opts.repoRoot, opts.entity);
+  const skillMd = findSkillManifest(opts.repoRoot, opts.entity);
+  const version = skillMd ? skillPackageVersion(skillMd) : resolveSubjectVersion(opts.repoRoot, opts.entity);
   if (!version) {
     err(`SUITE_INVALID ${opts.entity}: cannot locate a pinned subject version (no SKILL.md / entity doc)`);
     return none(EXIT.SUITE_INVALID);
@@ -190,6 +198,12 @@ export async function runEvalCommand(opts: EvalCommandOptions): Promise<EvalComm
   }
   if (opts.baseline && !bundle.suite.baseline) {
     err(`SUITE_INVALID suite.json baseline: --baseline requested but suite declares no baseline (E5)`);
+    return none(EXIT.SUITE_INVALID);
+  }
+
+  const baseline = opts.baseline ? LOOPBACK_BASELINES[opts.entity] : undefined;
+  if (opts.baseline && !baseline) {
+    err(`SUITE_INVALID ${opts.entity}: no loopback baseline registered for this entity`);
     return none(EXIT.SUITE_INVALID);
   }
 
@@ -211,14 +225,21 @@ export async function runEvalCommand(opts: EvalCommandOptions): Promise<EvalComm
 
   let report: WorkEvalReport;
   try {
+    const needsManifest = !subject.inputSchema || !subject.outputSchema;
+    const manifest = skillMd && needsManifest ? parseYaml(/^---\n([\s\S]*?)\n---/.exec(readFileSync(skillMd, "utf8"))?.[1] ?? "")?.metadata?.work : undefined;
+    if (needsManifest && !manifest) throw new Error("registered skill is missing its machine schemas");
+    const schema = needsManifest ? WorkSkillManifest.parse(manifest) : undefined;
+    const validator = newWorkSkillSchemaValidator();
     report = await runLoopbackEval({
+      ...(schema ? { manifestInput: validator.compile(schema.inputSchema), manifestOutput: validator.compile(schema.outputSchema) } : {}),
       suite: bundle.suite,
       cases: bundle.cases,
       fixtures,
       invalidFixtures,
-      grader: { version: graderMod.GRADER_VERSION, grade: graderMod.grade },
+      grader: { version: graderMod.GRADER_VERSION,
+        grade: (assertions, output, trace) => graderMod.grade!(assertions, output, trace, {repoRoot: opts.repoRoot}) },
       subject,
-      baseline: opts.baseline ? genericAgentBaselineLoopback : null,
+      baseline: baseline ?? null,
       subjectVersionDigest: version.digest,
       // digest 只覆盖 Skill 包/实体文档；回环行为由 policyVersion 决定（ADR-118 #9 的已知限制：内容改了、
       // 回环策略没改时 digest 变而行为不变）。把 policyVersion 写进 label，让报告可追溯到实际跑的策略。

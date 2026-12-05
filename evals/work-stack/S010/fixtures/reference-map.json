@@ -1,0 +1,10 @@
+{
+  "documents": [],
+  "riskContext": {
+    "sourceIdsByEvidenceId": {
+      "owner-input": [
+        "fixture/source-review"
+      ]
+    }
+  }
+}

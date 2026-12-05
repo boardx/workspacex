@@ -1,6 +1,6 @@
 ---
 name: strategy-review
-version: 1.0.1
+version: 1.0.2
 capability_id: WX-WORK-S195
 metadata:
   work:
@@ -219,6 +219,13 @@ metadata:
           enum:
             - zh-CN
             - en-US
+        rolloutReview:
+          type: object
+          properties:
+            evidenceRef: { type: string, minLength: 1 }
+            policyRef: { type: string, minLength: 1 }
+          required: [evidenceRef]
+          additionalProperties: false
         userRequest:
           type: string
           minLength: 1

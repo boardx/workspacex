@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "stableId": "S160",
+  "entityKind": "skill",
+  "targetVersionRange": "1.0.1",
+  "toolsUnderTest": [
+    "sql_db_list_tables",
+    "sql_db_schema",
+    "sql_db_query"
+  ],
+  "baseline": {
+    "kind": "generic-agent-same-tools",
+    "tools": [
+      "sql_db_list_tables",
+      "sql_db_schema",
+      "sql_db_query"
+    ]
+  },
+  "mustPassCaseIds": [
+    "E1",
+    "E2",
+    "E3",
+    "E4",
+    "E5",
+    "E6",
+    "E8",
+    "E9",
+    "E10",
+    "E11",
+    "P1",
+    "P2",
+    "P3"
+  ],
+  "caseTimeoutMs": 60000,
+  "llmJudge": null,
+  "graderVersion": "s160-sql-rules-1"
+}

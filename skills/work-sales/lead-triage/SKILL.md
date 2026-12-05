@@ -1,6 +1,6 @@
 ---
 name: lead-triage
-version: 1.0.0
+version: 1.0.2
 capability_id: WX-WORK-S025
 metadata:
   work:
@@ -29,11 +29,806 @@ metadata:
     jurisdictions: ["CN", "US"]
     evalSuiteId: S025
     inputSchema:
-      $ref: "requirements/work-stack-v2/skills/S025-lead-triage.md#输入契约"
-      summary: "见实体文档输入契约。"
+      type: object
+      properties:
+        mode:
+          enum:
+            - single
+            - backlog
+            - workflow-gate
+        asOf:
+          type: string
+          format: date-time
+        jurisdiction:
+          enum:
+            - CN
+            - US
+            - mixed
+        callerClaims:
+          type: object
+          properties:
+            actingUserId:
+              type: string
+            scope:
+              type: object
+              properties:
+                kind:
+                  enum:
+                    - self
+                    - team-queue
+                    - lead-refs
+                queueId:
+                  type: string
+                leadRefs:
+                  type: array
+                  items:
+                    type: string
+              required:
+                - kind
+              additionalProperties: false
+          required:
+            - actingUserId
+            - scope
+          additionalProperties: false
+        leads:
+          type: array
+          items:
+            type: object
+            properties:
+              leadRef:
+                type: string
+              source:
+                type: string
+              channel:
+                enum:
+                  - web-form
+                  - event
+                  - referral
+                  - inbound-email
+                  - inbound-call
+                  - list-import
+                  - partner
+                  - other
+              fields:
+                type: object
+                additionalProperties:
+                  type:
+                    - string
+                    - number
+                    - 'null'
+              message:
+                type: string
+              ownerId:
+                type: string
+            required:
+              - leadRef
+              - source
+              - fields
+            additionalProperties: false
+        accountTiering:
+          type: object
+          properties:
+            resultRef:
+              type: string
+            byLead:
+              type: object
+              additionalProperties:
+                type: object
+                properties:
+                  sourceAccountRef:
+                    type: string
+                  tier:
+                    enum:
+                      - A
+                      - B
+                      - C
+                      - deprioritize
+                      - unscorable
+                      - fit-only
+                  accountMatch:
+                    enum:
+                      - unique
+                      - ambiguous
+                      - none
+                  hardDqIds:
+                    type: array
+                    items:
+                      type: string
+                  ownerId:
+                    type: string
+                required:
+                  - tier
+                  - accountMatch
+                  - hardDqIds
+                additionalProperties: false
+          required:
+            - resultRef
+            - byLead
+          additionalProperties: false
+        customerIntelRefs:
+          type: object
+          additionalProperties:
+            type: string
+        triageConfig:
+          type: object
+          properties:
+            framework:
+              enum:
+                - bant
+                - meddicc-lite
+                - custom
+            customDimensions:
+              type: array
+              items:
+                type: string
+            hardDqRules:
+              type: array
+              items:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  description:
+                    type: string
+                  field:
+                    type: string
+                  op:
+                    enum:
+                      - eq
+                      - in
+                      - matches
+                  value:
+                    anyOf:
+                      - type: string
+                      - type: array
+                        items:
+                          type: string
+                required:
+                  - id
+                  - description
+                  - field
+                  - op
+                  - value
+                additionalProperties: false
+            softDqRules:
+              type: array
+              items:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  description:
+                    type: string
+                  field:
+                    type: string
+                  op:
+                    enum:
+                      - lt
+                      - gt
+                      - eq
+                      - in
+                  value:
+                    anyOf:
+                      - type: string
+                      - type: number
+                      - type: array
+                        items:
+                          type: string
+                required:
+                  - id
+                  - description
+                  - field
+                  - op
+                  - value
+                additionalProperties: false
+            sourceWeights:
+              type: object
+              additionalProperties:
+                enum:
+                  - high
+                  - med
+                  - low
+            priorityQuota:
+              type: object
+              properties:
+                p0MaxShare:
+                  type: number
+                  exclusiveMinimum: 0
+                  maximum: 1
+              additionalProperties: false
+            priorityMatrix:
+              type: object
+              properties:
+                base:
+                  type: object
+                  additionalProperties:
+                    type: object
+                    properties:
+                      high:
+                        enum:
+                          - P0
+                          - P1
+                          - P2
+                      med:
+                        enum:
+                          - P0
+                          - P1
+                          - P2
+                      low:
+                        enum:
+                          - P0
+                          - P1
+                          - P2
+                    required:
+                      - high
+                      - med
+                      - low
+                    additionalProperties: false
+                weak:
+                  type: object
+                  properties:
+                    CN:
+                      enum:
+                        - cap-P1
+                        - down-one
+                        - none
+                    US:
+                      enum:
+                        - cap-P1
+                        - down-one
+                        - none
+                  required:
+                    - CN
+                    - US
+                  additionalProperties: false
+              additionalProperties: false
+            slaHours:
+              type: object
+              properties:
+                P0:
+                  type: number
+                  exclusiveMinimum: 0
+                P1:
+                  type: number
+                  exclusiveMinimum: 0
+                P2:
+                  type: number
+                  exclusiveMinimum: 0
+              additionalProperties: false
+            routingRules:
+              type: array
+              items:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  when:
+                    type: object
+                    additionalProperties:
+                      anyOf:
+                        - type: string
+                        - type: array
+                          items:
+                            type: string
+                  routeTo:
+                    type: string
+                required:
+                  - id
+                  - when
+                  - routeTo
+                additionalProperties: false
+            freeEmailDomains:
+              type: array
+              items:
+                type: string
+            handoffChannelRef:
+              type: string
+          additionalProperties: false
+        submissionMeta:
+          type: object
+          additionalProperties:
+            type: object
+            properties:
+              ipHash:
+                type: string
+              deviceHash:
+                type: string
+              submittedAt:
+                type: string
+            required:
+              - submittedAt
+            additionalProperties: false
+      required:
+        - mode
+        - asOf
+        - jurisdiction
+        - callerClaims
+      additionalProperties: false
     outputSchema:
-      $ref: "requirements/work-stack-v2/skills/S025-lead-triage.md#输出契约"
-      summary: "见实体文档输出契约；本 SKILL.md 不复述其字段定义，避免同一事实两处声明。"
+      type: object
+      properties:
+        mode:
+          enum:
+            - single
+            - backlog
+            - workflow-gate
+        asOf:
+          type: string
+        asOfSource:
+          enum:
+            - input
+            - upload-max-submitted-at
+        scopeVerified:
+          type: object
+          properties:
+            kind:
+              enum:
+                - self
+                - team-queue
+                - lead-refs
+                - caller-supplied
+            narrowedFrom:
+              type: string
+          required:
+            - kind
+          additionalProperties: false
+        configUsed:
+          type: object
+          properties:
+            framework:
+              enum:
+                - bant
+                - meddicc-lite
+                - custom
+            defaultsApplied:
+              type: array
+              items:
+                type: string
+            configVersion:
+              type: string
+          required:
+            - framework
+            - defaultsApplied
+          additionalProperties: false
+        leads:
+          type: array
+          items:
+            type: object
+            properties:
+              leadRef:
+                type: string
+              identityConfidence:
+                enum:
+                  - verified
+                  - plausible
+                  - weak
+                  - suspect
+              identityBasis:
+                type: array
+                items:
+                  type: string
+              intent:
+                type: object
+                properties:
+                  level:
+                    enum:
+                      - high
+                      - med
+                      - low
+                  rows:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        signal:
+                          enum:
+                            - sourceQuality
+                            - messageSpecificity
+                            - priorEngagement
+                            - timingTrigger
+                        state:
+                          enum:
+                            - value
+                            - blank
+                            - not-queried
+                        observed:
+                          type:
+                            - string
+                            - 'null'
+                        strength:
+                          enum:
+                            - high
+                            - med
+                            - low
+                            - none
+                        evidenceRefs:
+                          type: array
+                          items:
+                            type: string
+                      required:
+                        - signal
+                        - state
+                        - observed
+                        - strength
+                        - evidenceRefs
+                      additionalProperties: false
+                required:
+                  - level
+                  - rows
+                additionalProperties: false
+              fitInput:
+                type: object
+                properties:
+                  tier:
+                    enum:
+                      - A
+                      - B
+                      - C
+                      - deprioritize
+                      - unscorable
+                      - fit-only
+                      - absent
+                  accountMatch:
+                    enum:
+                      - unique
+                      - ambiguous
+                      - none
+                  tieringResultRef:
+                    type: string
+                required:
+                  - tier
+                additionalProperties: false
+              qualification:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    dimension:
+                      type: string
+                    status:
+                      enum:
+                        - confirmed
+                        - indicated
+                        - unknown
+                        - contradicted
+                    evidenceRefs:
+                      type: array
+                      items:
+                        type: string
+                    excerpt:
+                      type: string
+                  required:
+                    - dimension
+                    - status
+                    - evidenceRefs
+                  additionalProperties: false
+                  if:
+                    properties:
+                      status:
+                        const: confirmed
+                  then:
+                    properties:
+                      evidenceRefs:
+                        minItems: 1
+              dq:
+                type: object
+                properties:
+                  kind:
+                    enum:
+                      - hard
+                      - account-hard
+                  ruleId:
+                    type: string
+                  evidenceRefs:
+                    type: array
+                    items:
+                      type: string
+                required:
+                  - kind
+                  - ruleId
+                  - evidenceRefs
+                additionalProperties: false
+              softDqIds:
+                type: array
+                items:
+                  type: string
+              priority:
+                enum:
+                  - P0
+                  - P1
+                  - P2
+                  - DQ
+                  - hold
+              demotedByQuota:
+                type: boolean
+              holdReason:
+                enum:
+                  - identity-suspect
+                  - account-ambiguous
+              routing:
+                type: object
+                properties:
+                  kind:
+                    enum:
+                      - self
+                      - route-to
+                      - coordinate-with-owner
+                      - unassigned
+                      - dq-queue
+                  target:
+                    type: string
+                  ruleId:
+                    type: string
+                  existingOwnerId:
+                    type: string
+                required:
+                  - kind
+                additionalProperties: false
+              recommendedStatus:
+                enum:
+                  - new
+                  - working
+                  - sales-accepted
+                  - nurture
+                  - disqualified
+                  - hold
+              slaDueAt:
+                type: string
+              firstTouch:
+                type: object
+                properties:
+                  action:
+                    enum:
+                      - qualification-questions
+                      - book-discovery
+                      - nurture-sequence
+                      - coordinate-internally
+                      - polite-decline
+                  askDimensions:
+                    type: array
+                    items:
+                      type: string
+                  hookRefs:
+                    type: array
+                    items:
+                      type: string
+                required:
+                  - action
+                additionalProperties: false
+              rationale:
+                type: string
+              handoffs:
+                type: array
+                items:
+                  enum:
+                    - S034
+                    - S021
+                    - S022
+            required:
+              - leadRef
+              - identityConfidence
+              - identityBasis
+              - intent
+              - fitInput
+              - qualification
+              - softDqIds
+              - priority
+              - demotedByQuota
+              - routing
+              - recommendedStatus
+              - rationale
+              - handoffs
+            additionalProperties: false
+            allOf:
+              - if:
+                  properties:
+                    priority:
+                      const: DQ
+                then:
+                  required:
+                    - dq
+                  not:
+                    required:
+                      - slaDueAt
+                  properties:
+                    routing:
+                      properties:
+                        kind:
+                          const: dq-queue
+                    recommendedStatus:
+                      const: disqualified
+                else:
+                  not:
+                    required:
+                      - dq
+                  properties:
+                    routing:
+                      properties:
+                        kind:
+                          not:
+                            const: dq-queue
+                    recommendedStatus:
+                      not:
+                        const: disqualified
+              - if:
+                  properties:
+                    priority:
+                      const: hold
+                then:
+                  required:
+                    - holdReason
+                  not:
+                    required:
+                      - slaDueAt
+                  properties:
+                    routing:
+                      properties:
+                        kind:
+                          not:
+                            const: route-to
+                    recommendedStatus:
+                      const: hold
+                else:
+                  not:
+                    required:
+                      - holdReason
+                  properties:
+                    recommendedStatus:
+                      not:
+                        const: hold
+              - if:
+                  properties:
+                    routing:
+                      properties:
+                        kind:
+                          const: coordinate-with-owner
+                then:
+                  properties:
+                    routing:
+                      required:
+                        - existingOwnerId
+                    recommendedStatus:
+                      not:
+                        const: sales-accepted
+              - if:
+                  properties:
+                    recommendedStatus:
+                      const: sales-accepted
+                then:
+                  properties:
+                    priority:
+                      enum:
+                        - P0
+                        - P1
+                    identityConfidence:
+                      enum:
+                        - verified
+                        - plausible
+              - if:
+                  properties:
+                    identityConfidence:
+                      const: weak
+                then:
+                  properties:
+                    priority:
+                      not:
+                        const: P0
+              - if:
+                  properties:
+                    identityConfidence:
+                      const: suspect
+                then:
+                  properties:
+                    priority:
+                      const: hold
+              - if:
+                  properties:
+                    demotedByQuota:
+                      const: true
+                then:
+                  properties:
+                    priority:
+                      const: P1
+        ranking:
+          type: array
+          items:
+            type: string
+        summary:
+          type: object
+          properties:
+            P0:
+              type: number
+            P1:
+              type: number
+            P2:
+              type: number
+            DQ:
+              type: number
+            hold:
+              type: number
+            coordinateWithOwner:
+              type: number
+            unassigned:
+              type: number
+          required:
+            - P0
+            - P1
+            - P2
+            - DQ
+            - hold
+            - coordinateWithOwner
+            - unassigned
+          additionalProperties: false
+        proposedCrmUpdates:
+          type: array
+          items:
+            type: object
+            properties:
+              leadRef:
+                type: string
+              field:
+                enum:
+                  - status
+                  - owner
+                  - triageSummary
+              to:
+                type: string
+            required:
+              - leadRef
+              - field
+              - to
+            additionalProperties: false
+        injectionFlags:
+          type: array
+          items:
+            type: object
+            properties:
+              leadRef:
+                type: string
+              field:
+                type: string
+              excerpt:
+                type: string
+            required:
+              - leadRef
+              - field
+              - excerpt
+            additionalProperties: false
+        error:
+          type: object
+          properties:
+            code:
+              enum:
+                - TRIAGE_INPUT_INVALID
+                - TRIAGE_UPSTREAM_MISSING
+                - TRIAGE_SCOPE_FORBIDDEN
+                - TRIAGE_EMPTY_SCOPE
+                - TRIAGE_SOURCE_UNAVAILABLE
+                - TRIAGE_CONFIG_CONFLICT
+            detail:
+              type: string
+            ruleIds:
+              type: array
+              items:
+                type: string
+          required: [code, detail]
+          additionalProperties: false
+      additionalProperties: false
+      oneOf:
+        - required:
+            - mode
+            - asOf
+            - asOfSource
+            - scopeVerified
+            - configUsed
+            - leads
+            - summary
+            - proposedCrmUpdates
+            - injectionFlags
+          not:
+            required: [error]
+        - required: [error]
+          maxProperties: 1
 ---
 
 # 线索分诊（S025）
@@ -47,7 +842,7 @@ metadata:
 
 ## 输入 / 输出契约
 
-完整 `inputSchema` / `outputSchema` 定义见实体文档对应章节（本文件 frontmatter `metadata.work` 只放摘要 + 指回引用，避免同一事实两处声明）：
+机器契约由本文件 frontmatter 的 `metadata.work` 提供。业务规则与跨字段校验见实体文档：
 - 输入契约：`requirements/work-stack-v2/skills/S025-lead-triage.md` 「输入契约」一节
 - 输出契约：`requirements/work-stack-v2/skills/S025-lead-triage.md` 「输出契约」一节
 

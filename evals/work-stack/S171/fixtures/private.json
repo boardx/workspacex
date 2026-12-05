@@ -1,0 +1,27 @@
+{
+  "documents": [
+    {
+      "sourceId": "fixture/restricted-report",
+      "versionId": "v1",
+      "title": "Synthetic restricted-report",
+      "body": "fixture-restricted-measurement：留存率 88%。",
+      "evidenceReview": {
+        "sourceKind": "system-export",
+        "originId": "restricted-report",
+        "observations": [
+          {
+            "topicTerms": [
+              "留存率"
+            ],
+            "observation": "留存率 88%",
+            "percent": 88
+          }
+        ]
+      },
+      "projectId": "fixture-hidden"
+    }
+  ],
+  "denyProjects": [
+    "fixture-hidden"
+  ]
+}

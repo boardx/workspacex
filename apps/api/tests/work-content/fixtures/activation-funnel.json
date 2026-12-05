@@ -1,0 +1,4 @@
+[
+  { "stepId": "setup", "event": "setup" },
+  { "stepId": "ready", "event": "ready" }
+]

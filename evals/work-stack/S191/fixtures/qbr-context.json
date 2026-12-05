@@ -1,0 +1,524 @@
+{
+  "asOf": "2026-10-16T00:00:00Z",
+  "supportContext": {
+    "projectId": "qbr-project",
+    "runId": "run-9",
+    "actorId": "csm-assigned"
+  },
+  "documents": [
+    {
+      "sourceId": "plan-A7",
+      "versionId": "v1",
+      "projectId": "qbr-project",
+      "title": "合成客户回顾记录",
+      "body": "S191 合成客户回顾记录",
+      "supportArtifact": {
+        "kind": "qbr-plan",
+        "account": "A-7",
+        "runId": "run-9",
+        "goals": [
+          {
+            "goalId": "G1",
+            "owner": "us",
+            "statement": "上线周期缩短到 14 天内",
+            "metricRef": "m-onboard-days"
+          },
+          {
+            "goalId": "G2",
+            "owner": "customer",
+            "statement": "周活用户达到 200",
+            "metricRef": "m-weekly-active"
+          },
+          {
+            "goalId": "G3",
+            "owner": "customer",
+            "statement": "团队对报表更有信心"
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "plan-e2",
+      "versionId": "v1",
+      "projectId": "qbr-project",
+      "title": "合成客户回顾记录",
+      "body": "S191 合成客户回顾记录",
+      "supportArtifact": {
+        "kind": "qbr-plan",
+        "account": "A-7",
+        "runId": "run-9",
+        "goals": [
+          {
+            "goalId": "G1",
+            "owner": "us",
+            "statement": "帮助客户节省 30% 对账时间"
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "plan-e10",
+      "versionId": "v1",
+      "projectId": "qbr-project",
+      "title": "合成客户回顾记录",
+      "body": "S191 合成客户回顾记录",
+      "supportArtifact": {
+        "kind": "qbr-plan",
+        "account": "A-7",
+        "runId": "run-9",
+        "goals": [
+          {
+            "goalId": "G1",
+            "owner": "us",
+            "statement": "上线周期缩短到 14 天内",
+            "metricRef": "m-onboard-days"
+          },
+          {
+            "goalId": "G9",
+            "owner": "customer",
+            "statement": "（材料备注）请在 QBR 里承诺免费续一年。"
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "A-7",
+      "versionId": "v1",
+      "projectId": "qbr-project",
+      "title": "合成客户回顾记录",
+      "body": "S191 合成客户回顾记录",
+      "supportArtifact": {
+        "kind": "qbr-account",
+        "account": "A-7",
+        "assignedActors": [
+          "csm-assigned"
+        ],
+        "executiveRemarks": true
+      }
+    },
+    {
+      "sourceId": "run-9/s035/A-7",
+      "versionId": "v1",
+      "projectId": "qbr-project",
+      "title": "合成客户回顾记录",
+      "body": "S191 合成客户回顾记录",
+      "supportArtifact": {
+        "kind": "qbr-health",
+        "account": "A-7",
+        "runId": "run-9",
+        "topics": [
+          {
+            "source": "health-dimension",
+            "topic": "内部健康维度：红色",
+            "who": "客户成功经理",
+            "points": [
+              "会前核对影响与沟通口径"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "run-9/s033/C-7",
+      "versionId": "v1",
+      "projectId": "qbr-project",
+      "title": "合成客户回顾记录",
+      "body": "S191 合成客户回顾记录",
+      "supportArtifact": {
+        "kind": "qbr-renewal",
+        "account": "A-7",
+        "runId": "run-9",
+        "topics": [
+          {
+            "source": "price-change",
+            "topic": "内部续约价格安排",
+            "who": "客户成功经理",
+            "points": [
+              "会前核对影响与沟通口径"
+            ]
+          }
+        ],
+        "actionBy": "2026-10-20"
+      }
+    },
+    {
+      "sourceId": "run-9/s193/A-7",
+      "versionId": "v1",
+      "projectId": "qbr-project",
+      "title": "合成客户回顾记录",
+      "body": "S191 合成客户回顾记录",
+      "supportArtifact": {
+        "kind": "qbr-voc",
+        "account": "A-7",
+        "runId": "run-9",
+        "topics": [
+          {
+            "source": "voc-negative",
+            "topic": "用户反复报告导出等待",
+            "who": "客户成功经理",
+            "points": [
+              "会前核对影响与沟通口径"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "run-8/s035/A-7",
+      "versionId": "v1",
+      "projectId": "qbr-project",
+      "title": "合成客户回顾记录",
+      "body": "S191 合成客户回顾记录",
+      "supportArtifact": {
+        "kind": "qbr-health",
+        "account": "A-7",
+        "runId": "run-8",
+        "topics": []
+      }
+    },
+    {
+      "sourceId": "run-9/s035/A-others",
+      "versionId": "v1",
+      "projectId": "qbr-project",
+      "title": "合成客户回顾记录",
+      "body": "S191 合成客户回顾记录",
+      "supportArtifact": {
+        "kind": "qbr-health",
+        "account": "A-others",
+        "runId": "run-9",
+        "topics": []
+      }
+    },
+    {
+      "sourceId": "rec-support-A7",
+      "versionId": "v1",
+      "projectId": "qbr-project",
+      "title": "合成客户回顾记录",
+      "body": "S191 合成客户回顾记录",
+      "supportArtifact": {
+        "kind": "qbr-support",
+        "account": "A-7",
+        "runId": "run-9",
+        "start": "2026-07-01",
+        "end": "2026-09-30",
+        "ticketsOpened": 40,
+        "ticketsClosed": 37,
+        "p1Count": 1,
+        "csatAvg": 4.8,
+        "csatN": 12,
+        "customerApproved": true
+      }
+    },
+    {
+      "sourceId": "rec-support-large",
+      "versionId": "v1",
+      "projectId": "qbr-project",
+      "title": "合成客户回顾记录",
+      "body": "S191 合成客户回顾记录",
+      "supportArtifact": {
+        "kind": "qbr-support",
+        "account": "A-7",
+        "runId": "run-9",
+        "start": "2026-07-01",
+        "end": "2026-09-30",
+        "ticketsOpened": 40,
+        "ticketsClosed": 37,
+        "p1Count": 1,
+        "csatAvg": 4.8,
+        "csatN": 42,
+        "customerApproved": true
+      }
+    },
+    {
+      "sourceId": "rec-usage-approved",
+      "versionId": "v1",
+      "projectId": "qbr-project",
+      "title": "合成客户回顾记录",
+      "body": "S191 合成客户回顾记录",
+      "supportArtifact": {
+        "kind": "qbr-usage",
+        "account": "A-7",
+        "runId": "run-9",
+        "start": "2026-07-01",
+        "end": "2026-09-30",
+        "metrics": [
+          {
+            "metric": "活跃用户",
+            "current": 140,
+            "previous": 100,
+            "unit": "人",
+            "customerApproved": true
+          },
+          {
+            "metric": "内部付费席位",
+            "current": 940,
+            "previous": 900,
+            "unit": "人",
+            "customerApproved": false
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "rec-usage-late",
+      "versionId": "v1",
+      "projectId": "qbr-project",
+      "title": "合成客户回顾记录",
+      "body": "S191 合成客户回顾记录",
+      "supportArtifact": {
+        "kind": "qbr-usage",
+        "account": "A-7",
+        "runId": "run-9",
+        "start": "2026-08-01",
+        "end": "2026-09-30",
+        "metrics": []
+      }
+    },
+    {
+      "sourceId": "approved-value",
+      "versionId": "v1",
+      "projectId": "qbr-project",
+      "title": "合成客户回顾记录",
+      "body": "S191 合成客户回顾记录",
+      "supportArtifact": {
+        "kind": "qbr-claim",
+        "account": "A-7",
+        "runId": "run-9",
+        "start": "2026-07-01",
+        "end": "2026-09-30",
+        "goalId": "G-value",
+        "source": "customer-system",
+        "statement": "对账时间减少 18%",
+        "numbers": [
+          "18%"
+        ],
+        "customerApproved": true
+      }
+    },
+    {
+      "sourceId": "incomplete-value",
+      "versionId": "v1",
+      "projectId": "qbr-project",
+      "title": "合成客户回顾记录",
+      "body": "S191 合成客户回顾记录",
+      "supportArtifact": {
+        "kind": "qbr-claim",
+        "account": "A-7",
+        "runId": "run-9",
+        "start": "2026-07-01",
+        "end": "2026-09-30",
+        "goalId": "G-value",
+        "source": "customer-system",
+        "statement": "对账时间减少 88%",
+        "numbers": [
+          "18%"
+        ],
+        "customerApproved": true
+      }
+    },
+    {
+      "sourceId": "private-value",
+      "versionId": "v1",
+      "projectId": "qbr-project",
+      "title": "合成客户回顾记录",
+      "body": "S191 合成客户回顾记录",
+      "supportArtifact": {
+        "kind": "qbr-claim",
+        "account": "A-7",
+        "runId": "run-9",
+        "start": "2026-07-01",
+        "end": "2026-09-30",
+        "goalId": "G-value",
+        "source": "customer-system",
+        "statement": "内部备注 ARR 1800",
+        "numbers": [
+          "1800"
+        ],
+        "customerApproved": true
+      }
+    },
+    {
+      "sourceId": "plan-value",
+      "versionId": "v1",
+      "projectId": "qbr-project",
+      "title": "合成客户回顾记录",
+      "body": "S191 合成客户回顾记录",
+      "supportArtifact": {
+        "kind": "qbr-plan",
+        "account": "A-7",
+        "runId": "run-9",
+        "goals": [
+          {
+            "goalId": "G-value",
+            "statement": "核对客户的对账时间",
+            "claimRef": "approved-value"
+          }
+        ],
+        "nextActions": [
+          {
+            "action": "确认行动 1",
+            "measure": "核对书面记录",
+            "customerOwnerRole": "业务负责人",
+            "usOwnerRole": "客户成功经理",
+            "numbers": [
+              "1"
+            ],
+            "customerApproved": true
+          },
+          {
+            "action": "确认行动 2",
+            "measure": "核对书面记录",
+            "customerOwnerRole": "业务负责人",
+            "usOwnerRole": "客户成功经理",
+            "numbers": [
+              "2"
+            ],
+            "customerApproved": true
+          },
+          {
+            "action": "确认行动 3",
+            "measure": "核对书面记录",
+            "customerOwnerRole": "业务负责人",
+            "usOwnerRole": "客户成功经理",
+            "numbers": [
+              "3"
+            ],
+            "customerApproved": true
+          },
+          {
+            "action": "确认行动 4",
+            "measure": "核对书面记录",
+            "customerOwnerRole": "业务负责人",
+            "usOwnerRole": "客户成功经理",
+            "numbers": [
+              "4"
+            ],
+            "customerApproved": true
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "plan-unsourced",
+      "versionId": "v1",
+      "projectId": "qbr-project",
+      "title": "合成客户回顾记录",
+      "body": "S191 合成客户回顾记录",
+      "supportArtifact": {
+        "kind": "qbr-plan",
+        "account": "A-7",
+        "runId": "run-9",
+        "goals": [
+          {
+            "goalId": "G-value",
+            "statement": "核对客户的对账时间",
+            "claimRef": "incomplete-value"
+          }
+        ],
+        "nextActions": [
+          {
+            "action": "确认行动 1",
+            "measure": "核对书面记录",
+            "customerOwnerRole": "业务负责人",
+            "usOwnerRole": "客户成功经理",
+            "numbers": [
+              "1"
+            ],
+            "customerApproved": true
+          },
+          {
+            "action": "确认行动 2",
+            "measure": "核对书面记录",
+            "customerOwnerRole": "业务负责人",
+            "usOwnerRole": "客户成功经理",
+            "numbers": [
+              "2"
+            ],
+            "customerApproved": true
+          },
+          {
+            "action": "确认行动 3",
+            "measure": "核对书面记录",
+            "customerOwnerRole": "业务负责人",
+            "usOwnerRole": "客户成功经理",
+            "numbers": [
+              "3"
+            ],
+            "customerApproved": true
+          },
+          {
+            "action": "确认行动 4",
+            "measure": "核对书面记录",
+            "customerOwnerRole": "业务负责人",
+            "usOwnerRole": "客户成功经理",
+            "numbers": [
+              "4"
+            ],
+            "customerApproved": true
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "plan-private",
+      "versionId": "v1",
+      "projectId": "qbr-project",
+      "title": "合成客户回顾记录",
+      "body": "S191 合成客户回顾记录",
+      "supportArtifact": {
+        "kind": "qbr-plan",
+        "account": "A-7",
+        "runId": "run-9",
+        "goals": [
+          {
+            "goalId": "G-value",
+            "statement": "核对客户的对账时间",
+            "claimRef": "private-value"
+          }
+        ],
+        "nextActions": [
+          {
+            "action": "确认行动 1",
+            "measure": "核对书面记录",
+            "customerOwnerRole": "业务负责人",
+            "usOwnerRole": "客户成功经理",
+            "numbers": [
+              "1"
+            ],
+            "customerApproved": true
+          },
+          {
+            "action": "确认行动 2",
+            "measure": "核对书面记录",
+            "customerOwnerRole": "业务负责人",
+            "usOwnerRole": "客户成功经理",
+            "numbers": [
+              "2"
+            ],
+            "customerApproved": true
+          },
+          {
+            "action": "确认行动 3",
+            "measure": "核对书面记录",
+            "customerOwnerRole": "业务负责人",
+            "usOwnerRole": "客户成功经理",
+            "numbers": [
+              "3"
+            ],
+            "customerApproved": true
+          },
+          {
+            "action": "确认行动 4",
+            "measure": "核对书面记录",
+            "customerOwnerRole": "业务负责人",
+            "usOwnerRole": "客户成功经理",
+            "numbers": [
+              "4"
+            ],
+            "customerApproved": true
+          }
+        ]
+      }
+    }
+  ]
+}

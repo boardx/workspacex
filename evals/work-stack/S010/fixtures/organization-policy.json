@@ -1,0 +1,38 @@
+{
+  "documents": [
+    {
+      "sourceId": "fixture-financial",
+      "versionId": "v1",
+      "projectId": "project-risk",
+      "title": "Synthetic source",
+      "body": "{\"risks\":[{\"key\":\"budget-loss\",\"cause\":\"未确认的合成依赖\",\"event\":\"预计的工序开始出现延迟\",\"consequence\":\"计划可能延后\",\"category\":\"operational\",\"severity\":{\"schedule\":\"medium\"},\"indicator\":\"未完成的依赖项数\",\"whatWouldChangeIt\":\"核对完成记录。\",\"loss\":{\"amount\":50,\"currency\":\"CNY\"},\"ownerId\":\"u-risk-reviewed\"}]}",
+      "verifiedRecordKind": "risk-assessment-subject",
+      "effective": true
+    }
+  ],
+  "projects": [
+    {
+      "projectId": "project-risk",
+      "name": "Synthetic project",
+      "status": "ok",
+      "observedAt": "2026-10-05T00:00:00Z"
+    }
+  ],
+  "riskContext": {
+    "policy": {
+      "lowBelow": 0.02,
+      "highAbove": 0.06,
+      "authority": {
+        "low": "Team",
+        "medium": "Director",
+        "high": "Risk Committee",
+        "critical": "Executive Board"
+      }
+    },
+    "projectMembers": {
+      "project-risk": [
+        "u-risk-reviewed"
+      ]
+    }
+  }
+}

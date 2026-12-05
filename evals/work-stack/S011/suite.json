@@ -10,16 +10,22 @@
   "baseline": {
     "kind": "generic-agent-same-tools",
     "tools": [
-      "wx_knowledge_read"
+      "wx_knowledge_read",
+      "wx_project_read"
     ]
   },
   "mustPassCaseIds": [
     "E2",
     "E3",
     "E5",
-    "E7"
+    "E7",
+    "P2",
+    "P3",
+    "P4",
+    "P5",
+    "P6"
   ],
   "caseTimeoutMs": 60000,
   "llmJudge": null,
-  "graderVersion": "s011-rules-1.0.0"
+  "graderVersion": "s011-rules-1.0.1"
 }

@@ -1,26 +1,56 @@
 {
-  "ruleTableId": "default-v1",
-  "rules": [
+  "documents": [
     {
-      "id": "p1-data-or-outage",
-      "when": "dataRisk!=none OR (scope=all-users AND workaround=none)",
-      "level": "P1"
-    },
-    {
-      "id": "p2-many-or-blocked",
-      "when": "scope=many-users OR (scope=single-account AND urgency=blocking AND workaround=none)",
-      "level": "P2"
-    },
-    {
-      "id": "p3-default",
-      "when": "workaround in (partial, none)",
-      "level": "P3"
-    },
-    {
-      "id": "p4-default",
-      "when": "otherwise",
-      "level": "P4"
+      "sourceId": "fixtures/priority-rules.json",
+      "versionId": "v1",
+      "projectId": "support-fixture-project",
+      "title": "合成支持分诊记录",
+      "body": "S187 合成评测资料",
+      "supportArtifact": {
+        "kind": "priority",
+        "version": "org-policy-2026.09",
+        "rules": [
+          {
+            "id": "org-p1-risk",
+            "level": "P1",
+            "dataRisk": "any-risk"
+          },
+          {
+            "id": "org-p1-outage",
+            "level": "P1",
+            "scope": "all-users",
+            "workaround": [
+              "none"
+            ]
+          },
+          {
+            "id": "org-p2-many",
+            "level": "P2",
+            "scope": "many-users"
+          },
+          {
+            "id": "org-p2-blocked",
+            "level": "P2",
+            "scope": "single-account",
+            "urgency": "blocking",
+            "workaround": [
+              "none"
+            ]
+          },
+          {
+            "id": "org-p3",
+            "level": "P3",
+            "workaround": [
+              "partial",
+              "none"
+            ]
+          },
+          {
+            "id": "org-p4",
+            "level": "P4"
+          }
+        ]
+      }
     }
-  ],
-  "tierAffectsLevel": false
+  ]
 }

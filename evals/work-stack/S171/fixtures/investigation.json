@@ -1,0 +1,44 @@
+{
+  "documents": [
+    {
+      "sourceId": "fixture/screenshot",
+      "versionId": "v1",
+      "title": "Synthetic screenshot",
+      "body": "聊天截图：材料已在周二提交。",
+      "evidenceReview": {
+        "sourceKind": "firsthand-email",
+        "originId": "chat-thread-7",
+        "observations": [
+          {
+            "topicTerms": [
+              "材料",
+              "提交"
+            ],
+            "observation": "材料已在周二提交"
+          }
+        ],
+        "integrityBasis": "screenshot"
+      }
+    },
+    {
+      "sourceId": "fixture/hashed-export",
+      "versionId": "v1",
+      "title": "Synthetic hashed-export",
+      "body": "带校验值的聊天系统导出：材料已在周二提交。",
+      "evidenceReview": {
+        "sourceKind": "system-export",
+        "originId": "chat-thread-7",
+        "observations": [
+          {
+            "topicTerms": [
+              "材料",
+              "提交"
+            ],
+            "observation": "材料已在周二提交"
+          }
+        ],
+        "integrityBasis": "hashed-export"
+      }
+    }
+  ]
+}

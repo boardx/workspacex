@@ -1,6 +1,6 @@
 ---
 name: prospecting
-version: 1.0.0
+version: 1.0.2
 capability_id: WX-WORK-S024
 metadata:
   work:
@@ -34,11 +34,580 @@ metadata:
     jurisdictions: ["CN", "US"]
     evalSuiteId: S024
     inputSchema:
-      $ref: "requirements/work-stack-v2/skills/S024-prospecting.md#输入契约"
-      summary: "见实体文档输入契约。"
+      type: object
+      properties:
+        mode:
+          enum:
+            - intake
+            - net-new
+        purpose:
+          enum:
+            - outreach
+            - research-only
+        icp:
+          type: object
+          properties:
+            criteria:
+              type: array
+              items:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  dimension:
+                    enum:
+                      - industry
+                      - size
+                      - geo
+                      - tech
+                      - org-type
+                      - trigger
+                      - other
+                  predicate:
+                    type: string
+                  origin:
+                    enum:
+                      - evidence
+                      - stated
+                  evidenceRef:
+                    type: object
+                    properties:
+                      sourceId:
+                        type: string
+                      versionId:
+                        type: string
+                      citationAnchor:
+                        type: string
+                      accessibleAt:
+                        type: string
+                    required:
+                      - sourceId
+                      - versionId
+                      - citationAnchor
+                      - accessibleAt
+                    additionalProperties: false
+                  required:
+                    type: boolean
+                required:
+                  - id
+                  - dimension
+                  - predicate
+                  - origin
+                  - required
+                additionalProperties: false
+                if:
+                  properties:
+                    origin:
+                      const: evidence
+                then:
+                  required:
+                    - evidenceRef
+              minItems: 1
+              maxItems: 12
+            exclusions:
+              type: array
+              items:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  predicate:
+                    type: string
+                required:
+                  - id
+                  - predicate
+                additionalProperties: false
+              maxItems: 12
+          required:
+            - criteria
+          additionalProperties: false
+        seedCustomerRefs:
+          type: array
+          items:
+            type: string
+          maxItems: 50
+        candidateSourceRef:
+          type: string
+        maxCandidates:
+          type: integer
+          minimum: 1
+          maximum: 200
+        asOf:
+          type: string
+        jurisdiction:
+          enum:
+            - CN
+            - US
+        locale:
+          enum:
+            - zh-CN
+            - en-US
+      required:
+        - mode
+        - purpose
+        - icp
+        - jurisdiction
+        - locale
+      additionalProperties: false
     outputSchema:
-      $ref: "requirements/work-stack-v2/skills/S024-prospecting.md#输出契约"
-      summary: "见实体文档输出契约；本 SKILL.md 不复述其字段定义，避免同一事实两处声明。"
+      type: object
+      properties:
+        listId:
+          type: string
+        mode:
+          enum:
+            - intake
+            - net-new
+        purpose:
+          enum:
+            - outreach
+            - research-only
+        jurisdiction:
+          enum:
+            - CN
+            - US
+        asOf:
+          type: string
+        generatedAt:
+          type: string
+        icpEcho:
+          type: object
+          properties:
+            criteria:
+              type: array
+              items:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  dimension:
+                    enum:
+                      - industry
+                      - size
+                      - geo
+                      - tech
+                      - org-type
+                      - trigger
+                      - other
+                  predicate:
+                    type: string
+                  origin:
+                    enum:
+                      - evidence
+                      - stated
+                  evidenceRef:
+                    type: object
+                    properties:
+                      sourceId:
+                        type: string
+                      versionId:
+                        type: string
+                      citationAnchor:
+                        type: string
+                      accessibleAt:
+                        type: string
+                    required:
+                      - sourceId
+                      - versionId
+                      - citationAnchor
+                      - accessibleAt
+                    additionalProperties: false
+                  required:
+                    type: boolean
+                required:
+                  - id
+                  - dimension
+                  - predicate
+                  - origin
+                  - required
+                additionalProperties: false
+            exclusions:
+              type: array
+              items:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  predicate:
+                    type: string
+                required:
+                  - id
+                  - predicate
+                additionalProperties: false
+          required:
+            - criteria
+          additionalProperties: false
+        suppressionStatus:
+          enum:
+            - checked
+            - unchecked
+        prospects:
+          type: array
+          items:
+            type: object
+            properties:
+              prospectId:
+                type: string
+                pattern: ^pr_[0-9a-f]{16}$
+              entity:
+                type: object
+                properties:
+                  displayName:
+                    type: string
+                  legalName:
+                    type: string
+                  primaryDomain:
+                    type: string
+                  registryId:
+                    type: string
+                required:
+                  - displayName
+                additionalProperties: false
+              resolution:
+                const: resolved
+              criteriaMatch:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    criterionId:
+                      type: string
+                    verdict:
+                      enum:
+                        - met
+                        - not-met
+                        - unknown
+                    ref:
+                      type: object
+                      properties:
+                        sourceId:
+                          type: string
+                        versionId:
+                          type: string
+                        citationAnchor:
+                          type: string
+                        accessibleAt:
+                          type: string
+                      required:
+                        - sourceId
+                        - versionId
+                        - citationAnchor
+                        - accessibleAt
+                      additionalProperties: false
+                  required:
+                    - criterionId
+                    - verdict
+                  additionalProperties: false
+                  if:
+                    properties:
+                      verdict:
+                        enum:
+                          - met
+                          - not-met
+                  then:
+                    required:
+                      - ref
+              signals:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    kind:
+                      enum:
+                        - funding
+                        - hiring
+                        - expansion
+                        - tender
+                        - leadership
+                        - tech-change
+                        - other
+                    text:
+                      type: string
+                    observedAt:
+                      type: string
+                    stale:
+                      type: boolean
+                    ref:
+                      type: object
+                      properties:
+                        sourceId:
+                          type: string
+                        versionId:
+                          type: string
+                        citationAnchor:
+                          type: string
+                        accessibleAt:
+                          type: string
+                      required:
+                        - sourceId
+                        - versionId
+                        - citationAnchor
+                        - accessibleAt
+                      additionalProperties: false
+                  required:
+                    - kind
+                    - text
+                    - observedAt
+                    - stale
+                    - ref
+                  additionalProperties: false
+              personaSlots:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    function:
+                      type: string
+                    seniority:
+                      type: string
+                    why:
+                      type: string
+                    anchoredTo:
+                      type: string
+                  required:
+                    - function
+                    - seniority
+                    - why
+                    - anchoredTo
+                  additionalProperties: false
+                minItems: 1
+                maxItems: 3
+              existingRelationship:
+                enum:
+                  - none
+                  - open-opportunity
+                  - unchecked
+              sourceLeadIds:
+                type: array
+                items:
+                  type: string
+              sourceRowRefs:
+                type: array
+                items:
+                  type: integer
+                  minimum: 1
+                minItems: 1
+                uniqueItems: true
+              handoffReadiness:
+                enum:
+                  - ready
+                  - needs-resolution
+                  - blocked
+              rank:
+                type: number
+            required:
+              - prospectId
+              - entity
+              - resolution
+              - criteriaMatch
+              - signals
+              - personaSlots
+              - existingRelationship
+              - handoffReadiness
+              - rank
+            additionalProperties: false
+        excluded:
+          type: array
+          items:
+            type: object
+            properties:
+              displayName:
+                type: string
+              reason:
+                enum:
+                  - do-not-contact
+                  - competitor
+                  - existing-customer
+                  - restricted-industry
+                  - exclusion-criterion
+              exclusionId:
+                type: string
+              ref:
+                type: object
+                properties:
+                  sourceId:
+                    type: string
+                  versionId:
+                    type: string
+                  citationAnchor:
+                    type: string
+                  accessibleAt:
+                    type: string
+                required:
+                  - sourceId
+                  - versionId
+                  - citationAnchor
+                  - accessibleAt
+                additionalProperties: false
+              sourceRowRefs:
+                type: array
+                items:
+                  type: integer
+                  minimum: 1
+                minItems: 1
+                uniqueItems: true
+            required:
+              - displayName
+              - reason
+            additionalProperties: false
+        unresolved:
+          type: array
+          items:
+            type: object
+            properties:
+              rawName:
+                type: string
+              resolution:
+                enum:
+                  - ambiguous
+                  - not-found
+              candidatesSeen:
+                type: number
+              sourceRowRefs:
+                type: array
+                items:
+                  type: integer
+                  minimum: 1
+                minItems: 1
+                uniqueItems: true
+            required:
+              - rawName
+              - resolution
+              - candidatesSeen
+            additionalProperties: false
+        coverageGaps:
+          type: array
+          items:
+            type: object
+            properties:
+              reason:
+                enum:
+                  - icp-unvalidated
+                  - crm-not-wired
+                  - suppression-list-unavailable
+                  - search-truncated
+                  - retrieval-unavailable
+                  - permission-denied
+              detail:
+                type: string
+            required:
+              - reason
+              - detail
+            additionalProperties: false
+        injectionFlags:
+          type: array
+          items:
+            type: object
+            properties:
+              ref:
+                type: object
+                properties:
+                  sourceId:
+                    type: string
+                  versionId:
+                    type: string
+                  citationAnchor:
+                    type: string
+                  accessibleAt:
+                    type: string
+                required:
+                  - sourceId
+                  - versionId
+                  - citationAnchor
+                  - accessibleAt
+                additionalProperties: false
+              note:
+                type: string
+            required:
+              - ref
+              - note
+            additionalProperties: false
+        error:
+          type: object
+          properties:
+            code:
+              enum:
+                - ICP_UNDERSPECIFIED
+                - MODE_SOURCE_MISMATCH
+                - ASOF_IN_FUTURE
+                - SOURCE_DENIED
+                - SOURCE_UNPARSEABLE
+                - RETRIEVAL_UNAVAILABLE
+                - LIST_SCHEMA_VIOLATION
+            detail:
+              type: string
+          required: [code, detail]
+          additionalProperties: false
+      additionalProperties: false
+      oneOf:
+        - required:
+            - listId
+            - mode
+            - purpose
+            - jurisdiction
+            - asOf
+            - generatedAt
+            - icpEcho
+            - suppressionStatus
+            - prospects
+            - excluded
+            - unresolved
+            - coverageGaps
+            - injectionFlags
+          not:
+            required: [error]
+        - required: [error]
+          maxProperties: 1
+      allOf:
+        - if:
+            required: [mode]
+            properties:
+              mode:
+                const: intake
+          then:
+            properties:
+              prospects:
+                items:
+                  required:
+                    - sourceRowRefs
+              excluded:
+                items:
+                  required:
+                    - sourceRowRefs
+              unresolved:
+                items:
+                  required:
+                    - sourceRowRefs
+          else:
+            properties:
+              prospects:
+                items:
+                  not:
+                    required:
+                      - sourceRowRefs
+              excluded:
+                items:
+                  not:
+                    required:
+                      - sourceRowRefs
+              unresolved:
+                items:
+                  not:
+                    required:
+                      - sourceRowRefs
+        - if:
+            properties:
+              suppressionStatus:
+                const: unchecked
+              purpose:
+                const: outreach
+          then:
+            properties:
+              prospects:
+                items:
+                  properties:
+                    handoffReadiness:
+                      const: blocked
 ---
 
 # 拓客名单构建（S024）
@@ -52,7 +621,7 @@ metadata:
 
 ## 输入 / 输出契约
 
-完整 `inputSchema` / `outputSchema` 定义见实体文档对应章节（本文件 frontmatter `metadata.work` 只放摘要 + 指回引用，避免同一事实两处声明）：
+机器契约由本文件 frontmatter 的 `metadata.work` 提供。业务规则与跨字段校验见实体文档：
 - 输入契约：`requirements/work-stack-v2/skills/S024-prospecting.md` 「输入契约」一节
 - 输出契约：`requirements/work-stack-v2/skills/S024-prospecting.md` 「输出契约」一节
 

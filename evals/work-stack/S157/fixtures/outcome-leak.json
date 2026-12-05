@@ -1,0 +1,6 @@
+{"asOf":"2026-12-01T12:00:00.000Z","explorationDatasets":[
+{"id":"churn","kind":"file","format":"csv","rows":[
+{"values":{"churned":true,"cancel_reason":"closed"},"repeat":20},
+{"values":{"churned":false,"cancel_reason":null},"repeat":20}
+]}
+]}

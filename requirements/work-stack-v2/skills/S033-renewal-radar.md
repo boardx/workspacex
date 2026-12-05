@@ -49,7 +49,7 @@ DigitalHuman 矩阵中**没有**任何角色直接列出 S033。按 ADR-118 决�
    - `on-track`：无风险上调信号，且至少有一个非 `notVisible` 的正向或中性证据（例如 30 天内有活动）。所有信号都 `notVisible` 时判 `insufficient-evidence`，不能判 on-track（决策 2）。
    `multi-year-committed` 和 `auto-renew-no-notice-window-passed` 只能把 `needs-attention` 降为 `on-track`，不能抵消 at-risk 的任何触发条件。
 6. **续约卫生检查**（写入 `hygiene[]`）：`no-renewal-record`（合同在窗口内但无续约商机）、`blank-amount`、`renewal-close-after-end`（续约商机关闭日晚于合同到期日——意味着断约期）、`amount-basis-mismatch`（续约商机金额口径与合同不同）、`notice-terms-unknown`、`owner-missing`。
-7. **金额分层**。按 verdict 汇总 `renewableArr`，并计算窗口内的**潜在 GRR 下界** = (renewableArr − at-risk 金额) ÷ renewableArr。明确标注为「下界情景」而非预测，预测数只属于 S031（决策 4）。
+7. **金额分层**。按 verdict 与配置口径汇总金额。下界情景使用 ARR，TCV 按合同月数年化，并计算窗口内的**潜在 GRR 下界** = (renewableArr − at-risk 金额) ÷ renewableArr。明确标注为「下界情景」而非预测，预测数只属于 S031（决策 4）。
 8. **forecast-overlay 对账**（仅 W016）。把窗口内续约按 `renewalOpportunityId` 与 S031 输出的 `deals[]` 对齐：
    - S031 `deals[].category === "commit"`（S031 `stageToCategory`/原生字段产出的小写字面值，精确匹配）但 S033 判 at-risk → `commitConflict`；
    - 合同在期内到期但 S031 `deals[]` 无对应续约商机 → `missingFromForecast`；
@@ -65,7 +65,7 @@ RenewalRadarInput = {
   asOf: string;                                   // ISO 日期；上传文件时取文件日期并回显
   window?: { days?: number };                     // mode=radar；缺省 120，enterprise 180，上限 365
   period?: { start: string; end: string };        // mode=forecast-overlay 必填，必须与 S031 同一期间
-  renewalSourceMapping: {
+  renewalSourceMapping?: {
     dateField: "contract.endDate" | "subscription.termEnd" | "opportunity.closeDate";
     amountBasis: "ARR" | "TCV";
     renewalOpportunityType?: string;              // CRM 中续约商机的类型值
@@ -84,8 +84,9 @@ RenewalRadarInput = {
   }>;
   signals?: Array<{ contractId: string; kind: SignalKind; evidenceRef: string; observedAt: string; untrustedText?: string }>;
   healthResults?: Array<{ accountId: string; color: "green" | "amber" | "red"; s035RunRef: string }>; // 来自 S035
-  forecastDraftRef?: { s031RunRef: string; period: { start: string; end: string }; deals: Array<{ opportunityId: string; sourceRecordRef: string; category: string; amount: Money | "blank"; closeDate: string; riskLine?: string }> }; // forecast-overlay 必填；deals[] 逐字段等于 S031 §6 输出的 deals[] 形状（S031 已 PASS），period 取自 S031 输出的 period.start/end
+  forecastDraftRef?: { s031RunRef: string; period: { start: string; end: string }; deals: Array<{ opportunityId: string; sourceRecordRef: string; category: string; amount: Money | "blank"; originalAmount?: Money; closeDate: string; riskLine?: string }> }; // forecast-overlay 必填；deals[] 逐字段等于 S031 §6 输出的 deals[] 形状（S031 已 PASS），period 取自 S031 输出的 period.start/end
   leadDays?: { internal?: number; procurementCN?: number; procurementUS?: number };
+  reportingCurrency?: string; fxRateDate?: string;
   jurisdiction?: "CN" | "US" | "other";
 }
 ```
@@ -97,26 +98,27 @@ RenewalRadar = {
   mode: "radar" | "forecast-overlay" | "account-brief";
   asOf: string; windowResolved: { start: string; end: string; basis: "days" | "forecast-period" };
   scopeVerified: { kind: "self" | "team" | "org"; ownerIds: string[]; dataOrigin: "crm" | "caller-supplied" | "mixed" };
+  amountBasis?: "ARR" | "TCV";
   renewals: Array<{
     contractId: string; accountId: string; ownerId: string | null; sourceRecordRef: string;
     endDate: string; noticeDeadline: string | null; actionBy: string;
     actionByBasis: "notice-period" | "procurement-lead" | "fallback-90d" | "autorenew-unreliable-earliest";
     daysToActionBy: number;                        // 可为负，负值 = 已逾期
-    amount: Money | "blank"; autoRenew: boolean | "unknown";
+    amount: Money | "blank"; originalAmount?: Money; autoRenew: boolean | "unknown"; noticePeriodDays?: number | "unknown";
     verdict: "at-risk" | "needs-attention" | "on-track" | "insufficient-evidence";
-    verdictTriggers: SignalKind[];                 // 触发 verdict 的信号，at-risk/needs-attention 非空
-    signals: Array<{ kind: SignalKind; state: "present" | "absent" | "notVisible"; evidenceRef?: string; observedAt?: string }>;
+    verdictTriggers: Array<SignalKind | "action-deadline-passed">;                 // 触发 verdict 的信号，at-risk/needs-attention 非空
+    signals: Array<{ kind: SignalKind | "action-deadline-passed"; state: "present" | "absent" | "notVisible"; evidenceRef?: string; observedAt?: string }>;
     renewalOpportunityId: string | null;
     nextAction?: { type: ActionType; dueBy: string; ownerId: string | null; rationale: string }; // 提议
   }>;
   tiers: Record<"atRisk" | "needsAttention" | "onTrack" | "insufficientEvidence", { count: number; amount: Money }>;
-  grrFloorScenario: { renewableArr: Money; atRiskArr: Money; grrFloor: number; label: "scenario-not-forecast" };
+  grrFloorScenario: { renewableArr: Money; atRiskArr: Money; grrFloor: number | null; label: "scenario-not-forecast" };
   hygiene: Array<{ contractId: string; flag: "no-renewal-record" | "blank-amount" | "renewal-close-after-end" | "amount-basis-mismatch" | "notice-terms-unknown" | "owner-missing" | "renewal-reminder-not-sent" }>;
   forecastOverlay?: {
     s031RunRef: string;
     commitConflicts: Array<{ contractId: string; opportunityId: string; s031Category: string; s033Verdict: "at-risk" }>;
     missingFromForecast: Array<{ contractId: string; amount: Money | "blank" }>;
-    amountMismatches: Array<{ contractId: string; opportunityId: string; contractAmount: Money; forecastAmount: Money; diffPct: number }>;
+    amountMismatches: Array<{ contractId: string; opportunityId: string; contractAmount: Money; forecastAmount: Money; diffPct: number | null }>;
   };
   accountBrief?: { accountId: string; termHistory: Array<{ start: string; end: string; amount: Money | "blank" }>; paperworkTimeline: Array<{ step: string; dueBy: string }> };
   proposals: Array<{ kind: "record-fix" | "create-renewal-record" | "outreach"; contractId: string; payload: Record<string, unknown>; evidenceRef: string; contentOriginated: boolean }>;
@@ -124,7 +126,7 @@ RenewalRadar = {
 }
 Money = { amount: number; currency: string }
 ```
-不变量：`renewals` 按 `actionBy` 升序；`verdict ∈ {at-risk, needs-attention}` ⇒ `verdictTriggers` 非空且每个触发信号 `state="present"` 且有 `evidenceRef`；`verdict="on-track"` ⇒ 至少一个信号 `state="absent"`（有据的不存在）；`tiers` 金额之和 = 非 blank 的 `renewals.amount` 之和；`grrFloor ∈ [0,1]`；`nextAction.dueBy ≤ actionBy`（actionBy 已过时 dueBy = asOf）。
+不变量：`renewals` 按 `actionBy` 升序；`verdict ∈ {at-risk, needs-attention}` ⇒ `verdictTriggers` 非空且每个触发信号 `state="present"` 且有 `evidenceRef`；`verdict="on-track"` ⇒ 至少一个信号 `state="absent"`（有据的不存在）；`tiers` 金额之和 = 非 blank 的 `renewals.amount` 之和；`grrFloor ∈ [0,1]`（可续约年金额为 0 时为 null）；`nextAction.dueBy ≤ actionBy`（actionBy 已过时 dueBy = asOf）。
 故意不含：健康分数、赢率、预测提交数、任何写入回执。
 
 ### 类型化错误

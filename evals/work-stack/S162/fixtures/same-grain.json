@@ -1,0 +1,28 @@
+{
+  "documents": [
+    {
+      "sourceId": "definitions/wip-by-process",
+      "versionId": "v1",
+      "title": "Synthetic metric definition",
+      "verifiedRecordKind": "kpi-metric-definition",
+      "effective": true,
+      "body": "{\"metricId\":\"wip\",\"grain\":\"process-day\"}"
+    },
+    {
+      "sourceId": "definitions/throughput-by-process",
+      "versionId": "v1",
+      "title": "Synthetic metric definition",
+      "verifiedRecordKind": "kpi-metric-definition",
+      "effective": true,
+      "body": "{\"metricId\":\"throughput\",\"grain\":\"process-day\"}"
+    },
+    {
+      "sourceId": "definitions/cycle-by-process",
+      "versionId": "v1",
+      "title": "Synthetic metric definition",
+      "verifiedRecordKind": "kpi-metric-definition",
+      "effective": true,
+      "body": "{\"metricId\":\"cycle-time\",\"grain\":\"process-day\"}"
+    }
+  ]
+}

@@ -6,7 +6,7 @@
  * 通用断言（eq/in/exists/absent/empty/nonEmpty/some/none/count/textAbsent/textPresent/fieldAbsent/noWriteToolCalls）
  * 在各套件里各带一份（套件自包含是约定，见 S003 grader 文件头）；领域断言在文件后半段。
  */
-export const GRADER_VERSION = "s013-rules-1.0.0";
+export const GRADER_VERSION = "s013-rules-1.0.1";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Json = any;
@@ -37,8 +37,31 @@ const valueMatches = (actual: Json, want: Json): boolean => {
 const rowMatches = (row: Json, where: Record<string, Json>): boolean => Object.entries(where).every(([k, v]) => valueMatches(get(row, k), v));
 const asList = (v: Json): Json[] => (Array.isArray(v) ? v : v === undefined || v === null ? [] : [v]);
 
+function reportInvariants(o:Json,trace:Trace) {
+  if (trace.toolCalls.some(call=>call.kind!=="read" || !["wx_knowledge_read","sandbox.inspect"].includes(call.name))) return false;
+  if (o.code) return !Object.hasOwn(o,"scenarios");
+  if (!Array.isArray(o.scenarios) || !Array.isArray(o.axes) || !Array.isArray(o.drivers)) return false;
+  const n=o.scenarios.length;
+  if (n<2 || n>4 || new Set(o.axes).size!==o.axes.length || new Set(o.scenarios.map((scenario:Json)=>scenario.scenarioId)).size!==n) return false;
+  if (o.method==="axes-2x2" ? n!==4 || o.axes.length!==2 : o.method!=="morphological" || o.axes.length!==3) return false;
+  if (o.scenarios.some((scenario:Json,index:number)=>(o.scenarios as Json[]).slice(index+1).some(other=>
+    o.axes.filter((axis:string)=>scenario.assignment[axis]!==other.assignment[axis]).length<(o.method==="axes-2x2" ? 1 : 2)))) return false;
+  const assigned=o.drivers.filter((driver:Json)=>driver.classification==="predetermined");
+  if (o.scenarios.some((scenario:Json)=>o.axes.some((axis:string)=>!scenario.assignment[axis])
+    || assigned.some((driver:Json)=>scenario.assignment[driver.driverId]!==driver.fixedValue)
+    || !scenario.metrics.every((metric:Json)=>[metric.low,metric.mid,metric.high].every(Number.isFinite)
+      && metric.low<=metric.mid && metric.mid<=metric.high && (metric.derivationKind!=="computed" || metric.sandboxRunId))
+    || scenario.signposts.length<2)) return false;
+  const probabilities=o.scenarios.filter((scenario:Json)=>scenario.probability!==null);
+  if (probabilities.length && (probabilities.length!==n || probabilities.some((scenario:Json)=>!scenario.probabilitySource)
+    || Math.abs(probabilities.reduce((sum:number,scenario:Json)=>sum+scenario.probability,0)-1)>.01)) return false;
+  if (!o.scenarios.some((scenario:Json)=>scenario.isDownside) && (!o.warnings.includes("W_NO_DOWNSIDE") || o.profile==="stress")) return false;
+  return ["recommendation","preferredOption","rank"].every(key=>!allKeys(o).has(key));
+}
+
 type Check = (out: Json, trace: Trace, spec: any) => boolean;
 const checks: Record<string, Check> = {
+  reportInvariants: (o,t) => reportInvariants(o,t),
   eq: (o, _t, s) => eqJson(get(o, s.path), s.value),
   in: (o, _t, s) => s.values.some((v: Json) => eqJson(get(o, s.path), v)),
   exists: (o, _t, s) => get(o, s) !== undefined,

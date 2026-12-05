@@ -1,0 +1,11 @@
+{
+  "documents": [
+    {
+      "sourceId": "fixture-vendor-risk",
+      "versionId": "v1",
+      "projectId": "fixture-visible",
+      "title": "Synthetic source",
+      "body": "The project team suspects the vendor may raise prices. No supporting source has been collected."
+    }
+  ]
+}

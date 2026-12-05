@@ -1,0 +1,19 @@
+{
+  "dataStoryRunId": "fixture-story-run",
+  "documents": [
+    {
+      "sourceId": "artifact/evidence-review",
+      "versionId": "v1",
+      "title": "Synthetic S171 report",
+      "verifiedRecordKind": "data-story-artifact",
+      "body": "{\"runId\":\"fixture-story-run\",\"skillId\":\"S171\",\"report\":{\"claims\":[{\"claimId\":\"UX1\",\"text\":\"上手困难和中途退出同时出现\",\"allowedAssertion\":\"likely\",\"claimType\":\"descriptive\",\"causalCapApplied\":false,\"links\":[]},{\"claimId\":\"UX2\",\"text\":\"价格的作用需验证\",\"allowedAssertion\":\"hypothesis-only\",\"claimType\":\"descriptive\",\"causalCapApplied\":false,\"links\":[]}]}}"
+    },
+    {
+      "sourceId": "artifact/synthesis",
+      "versionId": "v1",
+      "title": "Synthetic S063 report",
+      "verifiedRecordKind": "data-story-artifact",
+      "body": "{\"runId\":\"fixture-story-run\",\"skillId\":\"S063\",\"report\":{\"findings\":[{\"findingId\":\"F2\",\"claim\":\"上手困难与退出同时出现\",\"assertionCeiling\":\"likely\",\"reviewClaimIds\":[\"UX1\"]},{\"findingId\":\"F3\",\"claim\":\"价格解释仍需验证\",\"assertionCeiling\":\"hypothesis-only\",\"reviewClaimIds\":[\"UX2\"]}]},\"presentation\":{\"F2\":{\"title\":\"上手困难与退出同时出现\",\"numbers\":[{\"value\":14,\"unit\":\"访谈记录\"}],\"priorBeliefs\":[{\"belief\":\"流失主要是价格问题\",\"stance\":\"contradicted\"}]},\"F3\":{\"title\":\"价格解释待证\",\"numbers\":[{\"value\":2,\"unit\":\"访谈记录\"}]}}}"
+    }
+  ]
+}

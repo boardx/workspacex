@@ -77,8 +77,11 @@ describe("CT04 · 产品线 Skill 包作者化与导入（work-product starter-p
     expect(new Set(stableIds).size).toBe(EXPECTED_STABLE_IDS.length);
   });
 
-  it("S064 1.1.0 ships a closed local method graph without altering published 1.0.0", () => {
-    const pack = buildWorkProductPack();
+  it("S064 1.1.0 shipped a closed local method graph without altering published 1.0.0", () => {
+    const pack = verifySkillStarterPack(
+      JSON.parse(readFileSync(resolve(DEFAULT_ROOT, "../starter-packs/work-product/1.1.0.json"), "utf8")),
+      { packId: PACK_ID, packVersion: "1.1.0" },
+    );
     const current = pack.skills.find(skill => skill.name === "S064")!;
     expect(current.semanticVersion).toBe("1.1.0");
     const entry = Buffer.from(current.files.find(file => file.path === "SKILL.md")!.contentBase64, "base64").toString("utf8");
