@@ -1199,10 +1199,12 @@ export function CopilotKitV2Shell({
   const layoutRef = React.useRef<HTMLDivElement>(null);
   const [sessionWidth, setSessionWidth] = React.useState(25);
   const splitLayout = !singleConversation && !hostPanel;
+  const [overviewOpen, setOverviewOpen] = React.useState(false);
+  const reserveOverviewSpace = splitLayout && showTaskInspector && overviewOpen;
   const threadShareButton = selectedThreadId && bearer && threadDetail?.thread.id === selectedThreadId && threadDetail.thread.createdBy === session?.userId && <ChatShareButton key={JSON.stringify([selectedThreadId, bearer, currentOrgId])} threadId={selectedThreadId} bearer={bearer} />;
   return (
     <div ref={layoutRef}
-      className={cn("relative flex h-full min-h-0 w-full min-w-0 flex-col md:flex-row", splitLayout && showTaskInspector && "md:pr-[15%]")}>
+      className={cn("relative flex h-full min-h-0 w-full min-w-0 flex-col md:flex-row", reserveOverviewSpace && "md:pr-[25%]")}>
       {!singleConversation && <><div className="flex items-center gap-2 border-b border-border px-3 py-2 md:hidden">
         <Button
           size="xs"
@@ -1220,7 +1222,7 @@ export function CopilotKitV2Shell({
           splitLayout ? "md:w-[var(--chat-session-width)]" : "md:w-64",
           mobileListOpen ? "flex" : "hidden",
         )}
-        style={splitLayout ? { "--chat-session-width": `${sessionWidth / (showTaskInspector ? 0.85 : 1)}%` } as React.CSSProperties : undefined}
+        style={splitLayout ? { "--chat-session-width": `${sessionWidth / (reserveOverviewSpace ? 0.75 : 1)}%` } as React.CSSProperties : undefined}
         data-testid="copilotkit-v2-thread-sidebar"
       >
         {/* 2026-09-03 人类直接指令（对照设计参照图）——这个位置从
@@ -1479,6 +1481,7 @@ export function CopilotKitV2Shell({
       {showTaskInspector && <ChatTaskInspector
         sessionOverview
         overlayOverview={splitLayout}
+        onDesktopOverviewOpenChange={setOverviewOpen}
         citedMessages={threadDetail?.messages}
         hostPanel={hostPanel}
         onRunStarted={handleExternalRunStarted}

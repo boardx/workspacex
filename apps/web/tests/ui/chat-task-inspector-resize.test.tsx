@@ -98,13 +98,27 @@ it("StrictMode \u4e0b\u91cd\u8dd1 effect\uff0c\u5bbd\u5ea6\u4ecd\u7136\u662f\u5b
 });
 
 it("uses an out-of-flow overlay when closed, expanded and inspecting content", () => {
-  render(<ChatTaskInspector {...props({ sessionOverview: true, overlayOverview: true })} />);
+  const onDesktopOverviewOpenChange = vi.fn();
+  render(<ChatTaskInspector {...props({
+    sessionOverview: true, overlayOverview: true, onDesktopOverviewOpenChange,
+    materials: { items: ["one", "two", "three"].map((id) => ({
+      id, filename: `${id}.pdf`, mime: "application/pdf", bytes: 100, messageId: "m1",
+    })) } as ChatTaskInspectorProps["materials"],
+  })} />);
+  expect(onDesktopOverviewOpenChange).toHaveBeenLastCalledWith(false);
   expect(aside()).toHaveClass("absolute");
   expand();
   expect(aside()).toHaveClass("absolute");
   expect(screen.getByTestId("chat-session-overview")).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: /来源/ }));
+  expect(onDesktopOverviewOpenChange).toHaveBeenLastCalledWith(true);
+  fireEvent.click(screen.getByRole("button", { name: /three.pdf/ }));
+  expect(screen.queryByTestId("chat-session-overview")).toBeNull();
+  expect(onDesktopOverviewOpenChange).toHaveBeenLastCalledWith(true);
   expect(aside()).toHaveClass("absolute");
   expect(aside().style.width).toBe("");
   expect(screen.queryByTestId("chat-task-workbench-inspector-resize")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /会话概览/ }));
+  expect(screen.getByTestId("chat-session-overview")).toBeVisible();
+  fireEvent.click(screen.getByTestId("chat-task-workbench-inspector-collapse"));
+  expect(onDesktopOverviewOpenChange).toHaveBeenLastCalledWith(false);
 });
