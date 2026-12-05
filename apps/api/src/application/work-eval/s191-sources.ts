@@ -1,16 +1,12 @@
 import type { FixtureToolbox } from "./fixture-tools";
 import type { Input, QbrArtifact } from "./s191-types";
-import { error, instant, validRef } from "./source-values";
-
-export function day(value: string) {
-  return /^\d{4}-\d{2}-\d{2}$/u.test(value) ? instant(value + "T00:00:00Z") : NaN;
-}
+import { error, instant, isoDay, validRef } from "./source-values";
 
 export function qbrSources(input: Input, tools: FixtureToolbox) {
   const ctx = tools.supportContext();
-  const start = day(input.periodStart);
-  const end = day(input.periodEnd);
-  const meeting = input.meetingDate ? day(input.meetingDate) : undefined;
+  const start = isoDay(input.periodStart);
+  const end = isoDay(input.periodEnd);
+  const meeting = input.meetingDate ? isoDay(input.meetingDate) : undefined;
   if (!Number.isFinite(start) || !(end > start) || !(end <= instant(tools.now()))
     || meeting !== undefined && !(meeting >= end)) return error("QBR_PERIOD_INVALID");
   const read = (ref: string, tool: "ticket.read" | "wx_knowledge_read" | "crm.read" | "product.usage.read" = "wx_knowledge_read") =>

@@ -6,4 +6,6 @@ import type { KbArtifact } from "./s190-types";
 
 import type { QbrArtifact } from "./s191-types";
 
-export type SupportArtifact = TriageArtifact | ReplyArtifact | EscalationArtifact | KbArtifact | QbrArtifact;
+import type { SaveArtifact } from "./s192-types";
+
+export type SupportArtifact = TriageArtifact | ReplyArtifact | EscalationArtifact | KbArtifact | QbrArtifact | SaveArtifact;

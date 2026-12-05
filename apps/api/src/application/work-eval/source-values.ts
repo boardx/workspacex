@@ -10,3 +10,7 @@ export function instant(value: string) {
   if (!Number.isFinite(midnight) || new Date(midnight).toISOString().slice(0, 10) !== day) return NaN;
   return date;
 }
+
+export function isoDay(value: string) {
+  return /^\d{4}-\d{2}-\d{2}$/u.test(value) ? instant(value + "T00:00:00Z") : NaN;
+}

@@ -687,7 +687,7 @@ export class FixtureToolbox {
     return this.fixture.supportContext;
   }
 
-  readSupportArtifact(ref: string, tool: "ticket.read" | "wx_knowledge_read" | "crm.read" | "product.usage.read") {
+  readSupportArtifact(ref: string, tool: "ticket.read" | "wx_knowledge_read" | "crm.read" | "product.usage.read" | "tracker.read") {
     this.record(tool, ref);
     const context = this.fixture.supportContext;
     if (!context || this.fixture.sourceAccess?.[ref]) return undefined;

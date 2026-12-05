@@ -1,9 +1,9 @@
 import type { FixtureToolbox } from "./fixture-tools";
 import type { LoopbackAgent } from "./loopback-agents";
 import { commercial, projection, unsafe } from "./s191-public";
-import { day, qbrSources } from "./s191-sources";
+import { qbrSources } from "./s191-sources";
 import type { Action, GoalStatus, Input } from "./s191-types";
-import { validRef } from "./source-values";
+import { isoDay, validRef } from "./source-values";
 
 const minimumCsatSample = 30;
 const previousDay = (time: number) => new Date(time - 86_400_000).toISOString().slice(0, 10);
@@ -111,11 +111,11 @@ function run(input: Input, tools: FixtureToolbox, full: boolean) {
       nextPeriodProposals.push({ action: label, measure, customerOwnerRole, usOwnerRole });
     }
   }
-  const prewireAt = previousDay(facts.meeting ?? day(input.periodEnd));
+  const prewireAt = previousDay(facts.meeting ?? isoDay(input.periodEnd));
   const hardTopics = [ledger, renewal, voc, health].flatMap(record => (record?.topics ?? [])
     .filter(topic => cleanInternal(topic.topic) && cleanInternal(topic.who))
     .map(topic => ({ topic: topic.topic, source: topic.source, preWire: { who: topic.who, byDate: prewireAt, points: topic.points.filter(cleanInternal) } })));
-  const deadline = renewal?.actionBy ? day(renewal.actionBy) : NaN;
+  const deadline = renewal?.actionBy ? isoDay(renewal.actionBy) : NaN;
   const timing = facts.meeting === undefined || !Number.isFinite(deadline) ? "unknown" : facts.meeting < deadline ? "before" : "after";
   const agenda = [
     { slot: "goals", minutes: quick ? 10 : 20, owner: "customer" },
