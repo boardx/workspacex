@@ -1,10 +1,11 @@
 import type * as Y from 'yjs';
-import { WhiteboardConnector, type WhiteboardConnectorRoute, type WhiteboardConnectorLabelPosition, type WhiteboardCommand, type WhiteboardGeometry, type WhiteboardObject } from '@repo/contracts/whiteboard-document';
+import { WHITEBOARD_LAYER_LIMIT, WHITEBOARD_LIMITS, WhiteboardConnector, type WhiteboardConnectorRoute, type WhiteboardConnectorLabelPosition, type WhiteboardCommand, type WhiteboardGeometry, type WhiteboardObject } from '@repo/contracts/whiteboard-document';
 import { BoardCommandPort, type BoardCommandAccepted } from './command-port';
 import { readObjects } from './document';
 import { panelExtension, parsePanelMetadata, readPanelMetadata, type PanelMetadata } from './spatial-model';
 import { geometryBoundsInLocalSpace, rotatedAnchorPoint, scenePointFromLocal, type SpatialAnchor } from './spatial-geometry';
 import { resolveConnectorPath } from './connector-path';
+import { allocateEdgeLayers, assignWhiteboardLayers, compareWhiteboardStack, keepFramesBehindContents, orderWhiteboardStack, whiteboardLayer as layerOf } from './stacking-order';
 
 export type LayerAction = 'bring-forward' | 'bring-to-front' | 'send-backward' | 'send-to-back';
 export type ConnectorAnchor = SpatialAnchor;
@@ -106,8 +107,6 @@ function ensureConnectorTargetsAvailable(...objects: WhiteboardObject[]): void {
   ensureUnlocked(...objects);
   if (objects.some(value => value.hidden)) throw new Error('CONNECTOR_ENDPOINT_INVALID');
 }
-
-function layerOf(value: WhiteboardObject): number { return value.zIndex ?? 0; }
 
 function children(snapshot: Snapshot, id: string): WhiteboardObject[] {
   return snapshot.objects.filter(value => value.parentId === id);
@@ -442,13 +441,30 @@ function build(snapshot: Snapshot, command: SpatialCommand): { commands: Whitebo
     }
     const source = snapshot.objects.filter(item => chosenIds.has(item.id)); ensureUnlocked(...source);
     if (!source.length || source.some(item => !command.newIds[item.id])) throw new Error('DUPLICATE_ID_REQUIRED');
-    const copies = copyObjectsForSnapshot(snapshot, [...chosenIds], oldId => command.newIds[oldId]!);
+    const copies = copyObjectsForSnapshot(snapshot, chosenIds, oldId => command.newIds[oldId]!);
+    if (!copies.length) throw new Error('DUPLICATE_ID_REQUIRED');
+    const ordered = [...snapshot.objects].sort(compareWhiteboardStack);
+    const top = layerOf(ordered.at(-1)!);
+    let ranks = allocateEdgeLayers(top + 1, copies.length);
+    const relayer: WhiteboardCommand[] = [];
+    if (!ranks) {
+      // Recover space at the ceiling by shifting the smallest unlocked suffix.
+      const ceiling = WHITEBOARD_LAYER_LIMIT - copies.length;
+      let rank = ceiling;
+      for (let index = ordered.length - 1; index >= 0 && layerOf(ordered[index]!) > rank; index--, rank--) {
+        const item = ordered[index]!;
+        if (item.locked) throw new Error('LAYER_LOCKED_ORDER_CONFLICT');
+        relayer.push({ type: 'state', id: item.id, zIndex: rank });
+      }
+      ranks = allocateEdgeLayers(ceiling + 1, copies.length)!;
+    }
     const offset = command.offset ?? { x: 24, y: 24 };
-    for (const item of copies) {
+    for (const [index, item] of copies.entries()) {
+      item.zIndex = ranks[index]!;
       item.geometry = { ...item.geometry, x: item.geometry.x + offset.x, y: item.geometry.y + offset.y };
       if (item.connector) item.connector = translatedRelationship(item.connector, offset.x, offset.y);
     }
-    return { commands: copies.map(value => ({ type: 'create', object: value })), events: [event('ObjectsDuplicated', copies.map(item => item.id))] };
+    return { commands: [...relayer, ...copies.map(value => ({ type: 'create' as const, object: value }))], events: [event('ObjectsDuplicated', copies.map(item => item.id))] };
   }
   if (command.type === 'group') {
     const items = command.objectIds.map(id => object(snapshot, id)); ensureUnlocked(...items);
@@ -470,31 +486,44 @@ function build(snapshot: Snapshot, command: SpatialCommand): { commands: Whitebo
   if (command.type === 'layer') {
     const items = command.objectIds.map(id => object(snapshot, id)); ensureUnlocked(...items);
     if (!items.length) throw new Error('LAYER_SELECTION_INVALID');
-    const selected = new Set(items.map(item => item.id));
-    const ordered = [...snapshot.objects].sort((a, b) => layerOf(a) - layerOf(b) || a.id.localeCompare(b.id));
+    const members = items.some(item => item.kind === 'frame' || item.kind === 'group')
+      ? descendants(snapshot, items.map(item => item.id)) : items;
+    ensureUnlocked(...members);
+    const selected = new Set(members.map(item => item.id));
+    const ordered = orderWhiteboardStack(snapshot.objects);
     const block = ordered.filter(item => selected.has(item.id)), rest = ordered.filter(item => !selected.has(item.id));
-    const originalFirst = Math.min(...block.map(item => ordered.indexOf(item)));
-    let insertion = command.action === 'bring-to-front' ? rest.length : command.action === 'send-to-back' ? 0
-      : command.action === 'bring-forward' ? Math.min(rest.length, originalFirst + 1) : Math.max(0, originalFirst - 1);
-    const next = [...rest.slice(0, insertion), ...block, ...rest.slice(insertion)];
-    const assigned = new Map<string, number>();
-    const lockedAnchors = next.map((item, index) => ({ item, index })).filter(({ item }) => item.locked && !selected.has(item.id));
-    if (!lockedAnchors.length) next.forEach((item, index) => assigned.set(item.id, index));
-    else {
-      const first = lockedAnchors[0]!, before = next.slice(0, first.index);
-      before.forEach((item, index) => assigned.set(item.id, layerOf(first.item) - before.length + index));
-      assigned.set(first.item.id, layerOf(first.item));
-      for (let anchorIndex = 1; anchorIndex < lockedAnchors.length; anchorIndex++) {
-        const previous = lockedAnchors[anchorIndex - 1]!, current = lockedAnchors[anchorIndex]!;
-        const between = next.slice(previous.index + 1, current.index);
-        if (layerOf(current.item) - layerOf(previous.item) - 1 < between.length) throw new Error('LAYER_LOCKED_ORDER_CONFLICT');
-        between.forEach((item, index) => assigned.set(item.id, layerOf(previous.item) + index + 1));
-        assigned.set(current.item.id, layerOf(current.item));
+    const toFront = command.action === 'bring-to-front';
+    const toBack = command.action === 'send-to-back';
+    const proposed = toFront ? [...rest, ...block] : toBack ? [...block, ...rest] : [...ordered];
+    if (!toFront && !toBack) {
+      const direction = command.action === 'bring-forward' ? 1 : -1;
+      // Visit from the destination edge so each selected run crosses one neighbour.
+      for (let index = direction === 1 ? proposed.length - 2 : 1; index >= 0 && index < proposed.length; index -= direction) {
+        const item = proposed[index]!, neighbour = proposed[index + direction]!;
+        if (selected.has(item.id) && !selected.has(neighbour.id)) {
+          proposed[index] = neighbour;
+          proposed[index + direction] = item;
+        }
       }
-      const last = lockedAnchors.at(-1)!, after = next.slice(last.index + 1);
-      after.forEach((item, index) => assigned.set(item.id, layerOf(last.item) + index + 1));
     }
-    const commands: WhiteboardCommand[] = next.filter(item => !item.locked && layerOf(item) !== assigned.get(item.id)).map(item => ({ type: 'state', id: item.id, zIndex: assigned.get(item.id)! }));
+    const next = keepFramesBehindContents(proposed);
+    const layerCommands = (ranks: number[]) => next.flatMap((item, index): WhiteboardCommand[] =>
+      item.locked || layerOf(item) === ranks[index] ? [] : [{ type: 'state', id: item.id, zIndex: ranks[index]! }]);
+    // Preserve existing ranks on large boards wherever the new order fits.
+    // A front/back move only needs to write its selection when the edge has space.
+    let commands: WhiteboardCommand[] | undefined;
+    if (ordered.length > WHITEBOARD_LIMITS.batch) {
+      const keepUnchanged = (item: WhiteboardObject, index: number) =>
+        Boolean(item.locked) || (toFront || toBack ? !selected.has(item.id) : item === ordered[index]);
+      const ranks = assignWhiteboardLayers(next, keepUnchanged, true);
+      if (ranks) commands = layerCommands(ranks);
+    }
+    if (!commands || commands.length > WHITEBOARD_LIMITS.batch) {
+      const keepLocked = (item: WhiteboardObject) => Boolean(item.locked);
+      const ranks = assignWhiteboardLayers(next, keepLocked) ?? assignWhiteboardLayers(next, keepLocked, true);
+      if (!ranks) throw new Error('LAYER_LOCKED_ORDER_CONFLICT');
+      commands = layerCommands(ranks);
+    }
     if (!commands.length) commands.push({ type: 'state', id: items[0]!.id, zIndex: layerOf(items[0]!) });
     return { commands, events: [event('ObjectsLayered', items.map(item => item.id))] };
   }
@@ -538,9 +567,9 @@ function normalizeConnector(value: NonNullable<WhiteboardObject['connector']>): 
   return relation({ ...(value.strokeWidth !== undefined ? { strokeWidth: value.strokeWidth } : {}), ...(value.route ? { route: value.route } : {}), ...(value.labelPosition ? { labelPosition: value.labelPosition } : {}), ...(value.fromOffset?{fromOffset:value.fromOffset}:{}), ...(value.toOffset?{toOffset:value.toOffset}:{}), ...(value.from ? { from: value.from } : { fromPoint: value.fromPoint! }), ...(value.to ? { to: value.to } : { toPoint: value.toPoint! }), fromAnchor: value.fromAnchor ?? 'right', toAnchor: value.toAnchor ?? 'left', type: value.type ?? 'straight', startStyle: value.startStyle ?? 'none', endStyle: value.endStyle ?? 'arrow', lineStyle: value.lineStyle ?? 'solid', label: value.label ?? '', semanticRelation: value.semanticRelation ?? '' });
 }
 
-function copyObjectsForSnapshot(snapshot: Snapshot, ids: string[], newId: (oldId: string) => string): WhiteboardObject[] {
+function copyObjectsForSnapshot(snapshot: Snapshot, ids: ReadonlySet<string>, newId: (oldId: string) => string): WhiteboardObject[] {
   // Mirror the public copy reference-remapping semantics without constructing a temporary Y.Doc.
-  const selected = snapshot.objects.filter(item => ids.includes(item.id));
+  const selected = orderWhiteboardStack(snapshot.objects.filter(item => ids.has(item.id)));
   const mapping = new Map(selected.map(item => [item.id, newId(item.id)]));
   if (new Set(mapping.values()).size !== mapping.size) throw new Error('DUPLICATE_COPY_ID');
   return selected.filter(item => !item.connector || ((!item.connector.from || mapping.has(item.connector.from)) && (!item.connector.to || mapping.has(item.connector.to)))).map(item => ({

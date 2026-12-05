@@ -1,7 +1,7 @@
 "use client";
 
 import { FabricImage, Group, StaticCanvas, type FabricObject } from "fabric";
-import type { WhiteboardObject } from "@repo/whiteboard-core";
+import { orderWhiteboardStack, type WhiteboardObject } from "@repo/whiteboard-core";
 import { readBoardContent } from "./board-content-adapter";
 import { BoardDurableImageSession, durableBoardImageMetadata } from "./board-session-image-assets";
 import { toBoardFabricObjects } from "./whiteboard-fabric-projection";
@@ -44,9 +44,7 @@ export async function renderCanonicalBoardImage({ boardId, objects, maxWidth = 8
       await assets.ensure(metadata, signal);
     }));
     signal?.throwIfAborted();
-    const projected = toBoardFabricObjects(visible, assetId => assets.get(assetId)?.objectUrl);
-    const kindOrder = (kind: string) => kind === "panel" ? 0 : kind === "connector" ? 3 : kind === "group" ? 2 : 1;
-    projected.sort((left, right) => (left.zIndex ?? 0) - (right.zIndex ?? 0) || kindOrder(left.kind) - kindOrder(right.kind) || left.orderKey.localeCompare(right.orderKey));
+    const projected = orderWhiteboardStack(toBoardFabricObjects(visible, assetId => assets.get(assetId)?.objectUrl));
     const projectedById = new Map(projected.map(object => [object.id, object]));
     for (const object of projected) {
       const member = createFabricObject(object);

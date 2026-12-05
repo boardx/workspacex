@@ -13,7 +13,7 @@ import {fitBoardContent,type BoardFitInsets} from "../board-chrome-fit";
 import * as React from "react";
 import { ActiveSelection, Canvas, Circle, FabricImage, FixedLayout, Group, Line, Path, Point, Rect, Textbox, Triangle, cache, util, type FabricObject, type TPointerEventInfo } from "fabric";
 import { fabricStickyTextMeasure, layoutStickyText, stickyMinimumFontSize, watchStickyFontLayouts } from "./sticky-text-layout";
-import { calculateRotationSnap, prepareSnapGuides, drawingEraserLayers, rotatedAnchorPoint, localPointFromScene, resolveConnectorPath, sampleConnectorPath, connectorLabelPlacement, connectorPathToSvg, type SnapResult } from "@repo/whiteboard-core";
+import { orderWhiteboardStack, calculateRotationSnap, prepareSnapGuides, drawingEraserLayers, rotatedAnchorPoint, localPointFromScene, resolveConnectorPath, sampleConnectorPath, connectorLabelPlacement, connectorPathToSvg, type SnapResult } from "@repo/whiteboard-core";
 import { WHITEBOARD_CONNECTOR_LIMITS } from "@repo/contracts/whiteboard-document";
 
 import { BoardA11yMirror } from "./board-a11y-mirror";
@@ -1471,8 +1471,7 @@ export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool,
           changedScenes.add(id);
         }
       }
-      const kindOrder = (object: BoardFabricObject) => object.kind === "panel" ? 0 : object.kind === "connector" ? 3 : object.kind === "group" ? 2 : 1;
-      const orderedObjects = [...objects].sort((left, right) => (left.zIndex ?? 0) - (right.zIndex ?? 0) || kindOrder(left) - kindOrder(right) || left.orderKey.localeCompare(right.orderKey));
+      const orderedObjects = orderWhiteboardStack(objects);
       const orderedIds = orderedObjects.map((object) => object.id);
       let stackingOrderDirty = orderedIds.length !== stackingOrderRef.current.length
         || orderedIds.some((id, index) => stackingOrderRef.current[index] !== id);

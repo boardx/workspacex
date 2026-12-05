@@ -40,3 +40,9 @@ Deliberate limits: Frame creation has no reachable product dock entry; it is rec
 The dedicated `import-shell.html` reproduces the live shell header callback and actual `BoardImportPanel`. At 1440, 390 and 320px it renames through the title control, follows and leaves a sample peer, opens sharing and keyboard help and returns focus to each trigger, starts an import through the title menu, selects Mural and a local JSON file, verifies the enabled submit control and closes the panel. It also checks narrow history actions. No server import is submitted. System font tokens are defined at the HTML root so portaled menus inherit them, matching the scope of Next layout font variables. SHA256 manifests include fixtureHTML, runners, server and README as well as production components/core/contracts; do not edit these files during a final run. Run the three Chromium runners sequentially to avoid machine resource contention.
 
 For the R31–34 paired task benchmark, run `rounds-31-34.cjs` against the baseline fixture with `BOARD_ROUNDS_MODE=before BOARD_ROUNDS_URL=http://127.0.0.1:33756`, then against the candidate fixture with `BOARD_ROUNDS_MODE=after BOARD_ROUNDS_URL=http://127.0.0.1:33755`. The runner records five desktop trials per round and a narrow shape-picker check. Set `BOARD_ROUNDS_OUT` to retain the screenshots and per-trial timings in a chosen directory.
+
+## Whiteboard stacking regression
+
+Start the same fixture server and run `node apps/web/tests/whiteboard-feedback-browser/board-stacking-audit.cjs` from the repository root. Use `BOARD_AUDIT_PORT` on the server and `BOARD_AUDIT_URL` on the runner when the default port is occupied.
+
+The runner checks the visible overlap at desktop and narrow widths. It exercises the real duplicate control, keyboard copy/paste and history, bring-to-front, and desktop Alt-drag. Pixel samples and pointer hit targets are checked after clearing selection. The fixture uses an in-memory document.
