@@ -1,30 +1,64 @@
 {
-  "matrixVersion": "synthetic-1",
-  "routes": [
+  "documents": [
     {
-      "reason": "bug-beyond-support",
-      "area": "*",
-      "to": "engineering-oncall"
-    },
-    {
-      "reason": "multi-customer-pattern",
-      "area": "*",
-      "to": "engineering-oncall"
-    },
-    {
-      "reason": "security",
-      "area": "*",
-      "to": "security-on-call"
-    },
-    {
-      "reason": "data-loss",
-      "area": "*",
-      "to": "security-on-call"
-    },
-    {
-      "reason": "churn-threat",
-      "area": "*",
-      "to": "customer-owner"
+      "sourceId": "fixtures/escalation-matrix.json",
+      "versionId": "v1",
+      "projectId": "support-escalation-project",
+      "title": "合成客服升级记录",
+      "body": "S189 合成评测资料",
+      "supportArtifact": {
+        "kind": "escalation-matrix",
+        "routes": [
+          {
+            "reason": "bug-beyond-support",
+            "area": "*",
+            "to": "engineering-oncall",
+            "kind": "functional"
+          },
+          {
+            "reason": "multi-customer-pattern",
+            "area": "*",
+            "to": "engineering-oncall",
+            "kind": "functional"
+          },
+          {
+            "reason": "security",
+            "area": "*",
+            "to": "security-on-call",
+            "kind": "functional"
+          },
+          {
+            "reason": "data-loss",
+            "area": "*",
+            "to": "security-on-call",
+            "kind": "functional"
+          },
+          {
+            "reason": "churn-threat",
+            "area": "*",
+            "to": "customer-owner",
+            "kind": "hierarchical"
+          },
+          {
+            "reason": "security",
+            "area": "*",
+            "kind": "hierarchical",
+            "to": "customer-owner"
+          },
+          {
+            "reason": "data-loss",
+            "area": "*",
+            "kind": "hierarchical",
+            "to": "customer-owner"
+          },
+          {
+            "reason": "commercial-blocker",
+            "area": "*",
+            "kind": "hierarchical",
+            "to": "customer-owner"
+          }
+        ]
+      }
     }
   ]
 }

@@ -1,4 +1,4 @@
-import type { SupportArtifact } from "./s187-types";
+import type { SupportArtifact } from "./support-artifacts";
 import type { IncidentArtifact, IncidentContext } from "./s177-types";
 import type { SalesCallArtifact, SalesCallContext } from "./s028-types";
 import type { LaunchArtifact, LaunchContext } from "./s073-types";
@@ -334,7 +334,7 @@ export interface MergedFixture {
   launchContext?: LaunchContext;
   salesCallContext?: SalesCallContext;
   incidentContext?: IncidentContext;
-  supportContext?: { projectId: string; runId: string };
+  supportContext?: { projectId: string; runId: string; orgId?: string; actorId?: string; contractAccountIds?: string[] };
   metricsReviewContext?: { reportVersion?: number; knownDataIds?: string[] };
   prdContext?: { skillVersion: string; invokedVia: Invocation };
   brainstormContext?: { actorId: string; knownResourceIds?: string[] };
@@ -687,7 +687,7 @@ export class FixtureToolbox {
     return this.fixture.supportContext;
   }
 
-  readSupportArtifact(ref: string, tool: "ticket.read" | "wx_knowledge_read") {
+  readSupportArtifact(ref: string, tool: "ticket.read" | "wx_knowledge_read" | "crm.read") {
     this.record(tool, ref);
     const context = this.fixture.supportContext;
     if (!context || this.fixture.sourceAccess?.[ref]) return undefined;

@@ -1,8 +1,8 @@
 import type { WorkCalendarFixture } from "./fixture-tools";
 import { formatter, localDay } from "./s168-calendar";
-import type { Level, SupportArtifact } from "./s187-types";
+import type { Level, TriageArtifact } from "./s187-types";
 
-type Policy = Extract<SupportArtifact, { kind: "sla" }>;
+type Policy = Extract<TriageArtifact, { kind: "sla" }>;
 const missing = (marker: string) => ({ firstResponseDueAt: marker, nextUpdateDueAt: marker });
 
 export function calculateSla(receivedAt: number, tier: string, level: Level, zone: string,

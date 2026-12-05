@@ -2,7 +2,7 @@ import type { FixtureToolbox } from "./fixture-tools";
 import type { LoopbackAgent } from "./loopback-agents";
 import { calculateSla } from "./s187-calendar";
 import { chooseRule, classify, defaultRules } from "./s187-classify";
-import type { Input, SupportArtifact, Ticket } from "./s187-types";
+import type { Input, TriageArtifact, Ticket } from "./s187-types";
 import { error, instant, validRef } from "./source-values";
 
 function run(input: Input, tools: FixtureToolbox, full: boolean) {
@@ -16,7 +16,7 @@ function run(input: Input, tools: FixtureToolbox, full: boolean) {
   try { new Intl.DateTimeFormat("en", { timeZone: policy.timeZone }); } catch { return error("TRIAGE_INPUT_INVALID"); }
   const read = (ref: string | undefined, tool: "ticket.read" | "wx_knowledge_read") =>
     ref && validRef(ref) && tools.has(tool) ? tools.readSupportArtifact(ref, tool) : undefined;
-  const loaded: { ticket: Ticket; record?: Extract<SupportArtifact, { kind: "ticket" }> }[] = [];
+  const loaded: { ticket: Ticket; record?: Extract<TriageArtifact, { kind: "ticket" }> }[] = [];
   for (const ticket of tickets) {
     if (ticket.origin === "uploaded") {
       loaded.push({ ticket: { ...ticket, accountRef: undefined, productAreaHint: undefined } });
