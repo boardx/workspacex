@@ -103,9 +103,8 @@ function desktopSnapshot(): boolean { return false; }
 export interface ChatTaskInspectorProps {
   readonly hostPanel?: ChatHostPanel;
   readonly sessionOverview?: boolean;
-  readonly overlayOverview?: boolean;
+  readonly dockedOverview?: boolean;
   readonly overviewTriggerTarget?: HTMLElement | null;
-  readonly onDesktopOverviewOpenChange?: (open: boolean) => void;
   readonly citedMessages?: readonly {
     id: string;
     citations: readonly { citationId: string; sourceFullName: string }[];
@@ -487,16 +486,11 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
     setWidth(next);
     writePanelWidth(widthKey, next, typeof window === "undefined" ? null : window.localStorage);
   }, [widthKey]);
-  const overlay = useOverview && props.overlayOverview === true && !mobile;
-  const sizable = !mobile && !collapsed && !overlay;
+  const docked = useOverview && props.dockedOverview === true && !mobile;
+  const sizable = !mobile && !collapsed && !docked;
   const floating = useOverview && sizable;
   const showOverview = useOverview && overview && !collapsed;
-  const { onDesktopOverviewOpenChange } = props;
-  React.useLayoutEffect(() => {
-    onDesktopOverviewOpenChange?.(overlay && !collapsed);
-  }, [collapsed, onDesktopOverviewOpenChange, overlay]);
-
-  const headerTrigger = overlay ? props.overviewTriggerTarget : null;
+  const headerTrigger = docked ? props.overviewTriggerTarget : null;
   const overviewToggle = (
           <button type="button" aria-label={t(collapsed ? "chatInspector.expand" : "chatInspector.collapse")}
             data-testid={collapsed ? "chat-task-workbench-inspector-expand" : "chat-task-workbench-inspector-collapse"}
@@ -512,14 +506,12 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
     <aside
       ref={inspectorRef}
       {...dragHandlers}
-      onKeyDown={event => { if ((hostPanel || overlay) && event.key === "Escape" && !event.defaultPrevented && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) { event.preventDefault(); closeInspector(); } }}
+      onKeyDown={event => { if ((hostPanel || docked) && event.key === "Escape" && !event.defaultPrevented && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) { event.preventDefault(); closeInspector(); } }}
       style={sizable ? { width: `${String(width)}px` } : undefined}
       className={cn(
-        "relative flex shrink-0 flex-col border-l border-border-subtle bg-panel-alt",
-        overlay && "absolute right-2 top-2 z-20 mt-0 max-h-[calc(100%_-_1rem)] rounded-card border-0",
-        overlay && !collapsed && "border border-border-subtle bg-card shadow-md",
-        overlay && !collapsed && (showOverview ? "w-[calc(25%_-_1rem)]" : "w-[min(32rem,55%)]"),
-        overlay && collapsed && "bg-transparent",
+        "relative flex min-h-0 min-w-0 shrink-0 flex-col border-l border-border-subtle bg-panel-alt",
+        docked && !collapsed && "mx-2 mt-2 max-h-[calc(100%_-_1rem)] w-[clamp(14rem,32%,32rem)] self-start rounded-card border border-border-subtle bg-card shadow-md",
+        docked && collapsed && "absolute right-2 top-2 z-20 border-0 bg-transparent",
         floating && "mx-3 mt-3 max-h-[calc(100%_-_1.5rem)] self-start rounded-card border bg-card shadow-md",
         mobile ? "min-h-0 flex-1 w-full border-l-0" : collapsed ? "w-10" : undefined,
       )}
@@ -648,7 +640,7 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
       </div>}
 
       {showOverview && (
-        <div className="min-h-0 overflow-y-auto border-t border-border-subtle px-3 text-13" data-testid="chat-session-overview">
+        <div className="min-h-0 overflow-y-auto overscroll-contain border-t border-border-subtle px-3 text-13" data-testid="chat-session-overview">
           <section className="space-y-2 py-3">
             <div className="flex items-center justify-between gap-2">
               <h3 className="font-semibold">{t("chatInspector.resources")}</h3>
@@ -721,7 +713,7 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
           aria-label={hostOpen ? hostPanel?.title : t(TAB_META[activeTab].labelKey)}
           id={hostOpen ? `${hostPanelId}-panel` : undefined}
           aria-labelledby={hostOpen ? `${hostPanelId}-tab` : undefined}
-          className="flex min-h-0 flex-1 flex-col overflow-y-auto"
+          className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overscroll-contain"
         >
           {hostOpen ? <>
             {hostInArtifacts && !hostPanel?.hostArtifactsOnly && <button type="button" className="self-start px-4 pt-3 text-12 text-muted-foreground transition-colors hover:text-panel-alt-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => {
@@ -984,7 +976,7 @@ function ArtifactDetail({
     "rounded p-1 text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-card-foreground disabled:pointer-events-none disabled:bg-disabled disabled:text-disabled-foreground";
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col" data-testid="chat-inspector-artifact-detail">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="chat-inspector-artifact-detail">
       <div className="flex items-center gap-1 border-b border-border px-2 py-1.5">
         <button
           type="button"

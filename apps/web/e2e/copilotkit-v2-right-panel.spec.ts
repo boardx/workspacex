@@ -1,6 +1,8 @@
 import { test, expect, type Page } from "@playwright/test";
 import { CHAT_READ_E2E } from "./chat-read-fixture";
 import { SESSION_TOKEN_STORAGE_KEY } from "../lib/api-client";
+import { PDFDocument } from "pdf-lib";
+import { openFreshThread } from "./chat-task-workbench-fixture";
 
 /**
  * issue #2046（CK-P1 + CK-P2，人类 2026-08-25 点名）—— `/chat`（#2044 路由原生化后）右栏
@@ -171,4 +173,75 @@ test("issue #2046：上传附件随消息发出后右栏「材料」出现；@ �
   await page.reload();
   await page.getByTestId("chat-task-workbench-inspector-tab-artifacts").click();
   await expect(page.getByTestId("chat-artifacts-panel")).toContainText(ARTIFACT_TITLE, { timeout: 30_000 });
+});
+
+test("chat panel geometry stays stable as the user resizes, collapses and opens a generated PDF", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1366, height: 850 });
+  const threadId = await openFreshThread(page);
+  const fileName = `综合测试报告-${"very-long-unbroken-report-name-".repeat(9)}.pdf`;
+  const contentUrl = "/artifacts/layout-report/versions/1/content";
+  const pdf = await PDFDocument.create();
+  pdf.addPage().drawText("Chat artifact preview geometry");
+  const bytes = Buffer.from(await pdf.save());
+  await page.route(`**/agent-artifacts/threads/${threadId}*`, (route) => route.fulfill({
+    json: { artifacts: [{
+      artifactId: "layout-report", threadId, name: fileName, kind: "pdf",
+      versions: [{
+        version: 1, producedByRunId: "fixture-run", producedByStepId: "fixture-step",
+        createdAt: "2026-12-05T00:00:00Z", sizeBytes: bytes.length, changeNote: "Layout fixture", contentUrl,
+      }],
+    }] },
+  }));
+  await page.route(`**${contentUrl}`, (route) => route.fulfill({ contentType: "application/pdf", body: bytes }));
+
+  const sidebar = page.getByTestId("copilotkit-v2-thread-sidebar");
+  const center = page.getByTestId("copilotkit-v2-thread-topbar");
+  const splitter = page.getByTestId("chat-session-resize");
+  const toggle = page.getByTestId("chat-session-list-toggle");
+  const inspector = page.getByTestId("chat-task-workbench-inspector");
+  const open = page.getByTestId("chat-task-workbench-inspector-expand");
+  const initialWidth = (await sidebar.boundingBox())!.width;
+  const handle = (await splitter.boundingBox())!;
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + 72, handle.y + handle.height / 2, { steps: 4 });
+  await page.mouse.up();
+  const widened = (await sidebar.boundingBox())!.width;
+  expect(widened).toBeGreaterThan(initialWidth + 35);
+  await splitter.focus();
+  await splitter.press("ArrowLeft");
+  const adjusted = (await sidebar.boundingBox())!.width;
+  expect(adjusted).toBeLessThan(widened);
+  await page.reload();
+  await expect.poll(async () => (await sidebar.boundingBox())!.width).toBeCloseTo(adjusted, -1);
+  const restored = (await sidebar.boundingBox())!.width;
+  await toggle.click();
+  await expect(sidebar).toBeHidden();
+  expect((await center.boundingBox())!.x).toBeLessThan(restored);
+  await page.keyboard.press("Control+k");
+  await expect(page.getByTestId("chat-task-workbench-thread-search")).toBeFocused();
+  await expect.poll(async () => (await sidebar.boundingBox())!.width).toBe(restored);
+
+  await open.click();
+  const overview = (await inspector.boundingBox())!;
+  await page.getByRole("button", { name: /查看产物与版本|View artifacts and versions/ }).click();
+  const picker = page.getByTestId("artifact-picker");
+  await expect(picker).toBeVisible();
+  await expect(inspector.locator("iframe")).toBeVisible();
+  const preview = (await inspector.boundingBox())!;
+  const conversation = (await center.boundingBox())!;
+  expect(preview.width).toBe(overview.width);
+  expect(conversation.x + conversation.width).toBeLessThanOrEqual(preview.x);
+  expect((await sidebar.boundingBox())!.width).toBe(restored);
+  await expect.poll(() => inspector.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+  await picker.click();
+  const menu = (await page.getByRole("menu").boundingBox())!;
+  expect(menu.x + menu.width).toBeLessThanOrEqual(1366);
+  await page.keyboard.press("Escape");
+  await page.screenshot({ path: testInfo.outputPath("chat-docked-pdf.png") });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(splitter).toBeHidden();
+  await expect(toggle).toBeHidden();
+  await expect(page.getByTestId("copilotkit-v2-mobile-list-toggle")).toBeVisible();
 });

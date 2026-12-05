@@ -93,7 +93,7 @@ export function AgentArtifactVersionsPanel({threadId,projectId,sessionToken,refr
     {error&&<div role="alert" data-testid="err-artifacts" className="rounded-container border border-border p-3 text-13">{t(error.key)}<Button variant="ghost" size="sm" onClick={()=>setReload(v=>v+1)}>{t("artifactVersions.refresh")}</Button></div>}
     {!embedded&&!loading&&!artifacts.length&&!error&&<p data-testid="empty" className="rounded-container border border-dashed border-border p-4 text-13 text-muted-foreground">{t("artifactVersions.empty")}</p>}
     {artifact&&selected&&<>
-      <Select data-testid="artifact-picker" options={artifacts.map(item=>({value:item.artifactId,label:item.name}))} value={artifact.artifactId}
+      <Select data-testid="artifact-picker" className="w-full min-w-0" options={artifacts.map(item=>({value:item.artifactId,label:item.name}))} value={artifact.artifactId}
         onValueChange={id=>{setArtifactId(id);setVersion(null);}}/>
       <div className="flex min-w-0 items-center gap-2"><FileText className="h-4 w-4 shrink-0 text-muted-foreground"/>
         {/* TW-P1-4 的「版本」锚点。此前挂在上面那行 `<h3>成果与版本</h3>` 上——标题在
@@ -147,7 +147,7 @@ function ArtifactPreview({artifact,version,sessionToken}:{artifact:AgentArtifact
     {diff?<div data-testid="artifact-text-diff" className="max-h-64 overflow-auto rounded-container border border-border p-3 font-mono text-11">
       {diff.lines.map((line,index)=><div key={index} className="whitespace-pre-wrap break-all" aria-label={t(line.kind==="added"?"artifactVersions.added":line.kind==="removed"?"artifactVersions.removed":"artifactVersions.unchanged")}>{line.kind==="added"?"+ ":line.kind==="removed"?"− ":"  "}{line.text}</div>)}
       {diff.truncated&&<p className="font-sans text-muted-foreground">{t("artifactVersions.comparisonLimit",{lines:ARTIFACT_DIFF_LINE_LIMIT,kib:PREVIEW_BYTES/1024})}</p>}</div>
-      :text!==null?<pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-container border border-border p-3 text-11">{text}</pre>
+      :text!==null?<pre className="max-h-64 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere] rounded-container border border-border p-3 text-11">{text}</pre>
       :artifact.kind==="png"?<Image unoptimized src={url} width={1024} height={768} alt={t("artifactVersions.mediaTitle",{name:artifact.name,version})} className="max-h-64 w-full rounded-container object-contain"/>
       :artifact.kind==="pdf"?<iframe src={url} title={t("artifactVersions.mediaTitle",{name:artifact.name,version})} className="h-64 w-full rounded-container border border-border"/>
       :<p className="rounded-container border border-border p-3 text-13 text-muted-foreground">{t("artifactVersions.unsupported")}</p>}

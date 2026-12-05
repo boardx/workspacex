@@ -124,3 +124,17 @@ export function widthFromKey(
   if (key === "Enter" || key === " ") return PANEL_WIDTH_DEFAULT; // 回到默认宽度
   return null;
 }
+
+/** Fractions of the full chat shell, including the space beside an open inspector. */
+export const CHAT_SESSION_WIDTH = { id: "chat-session-list", min: 16, max: 34, reset: 25 } as const;
+
+export function readChatSessionWidth(storage: Pick<Storage, "getItem">): number {
+  try {
+    const raw = storage.getItem(panelWidthStorageKey(CHAT_SESSION_WIDTH.id));
+    const value = Number(raw);
+    if (Number.isFinite(value) && value >= CHAT_SESSION_WIDTH.min && value <= CHAT_SESSION_WIDTH.max) {
+      return value;
+    }
+  } catch { /* The session list remains usable without browser storage. */ }
+  return CHAT_SESSION_WIDTH.reset;
+}

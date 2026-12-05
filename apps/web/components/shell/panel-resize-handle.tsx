@@ -23,7 +23,7 @@ import {
 import { cn } from "@/lib/utils";
 
 export function PanelResizeHandle({
-  edge, width, onWidthChange, label, className, percentage, testId = "panel-resize-handle",
+  edge, width, onWidthChange, label, className, controls, percentage, testId = "panel-resize-handle",
 }: {
   /** 把手贴在面板的哪条边上。右栏是 `left`（往左拖变宽）。 */
   readonly edge: "left" | "right";
@@ -31,6 +31,7 @@ export function PanelResizeHandle({
   readonly onWidthChange: (width: number) => void;
   readonly label: string;
   readonly className?: string;
+  readonly controls?: string;
   readonly testId?: string;
   readonly percentage?: {
     readonly min: number;
@@ -39,7 +40,7 @@ export function PanelResizeHandle({
     readonly containerWidth: () => number;
   };
 }): React.JSX.Element {
-  const dragRef = React.useRef<{ startX: number; startWidth: number; containerWidth: number } | null>(null);
+  const dragRef = React.useRef<{ pointerId: number; startX: number; startWidth: number; containerWidth: number } | null>(null);
   const viewport = (): number | undefined => (typeof window === "undefined" ? undefined : window.innerWidth);
 
   const clampPercentage = (value: number) => percentage
@@ -48,15 +49,15 @@ export function PanelResizeHandle({
 
   const onPointerDown = (event: React.PointerEvent<HTMLDivElement>): void => {
     // 只接主键/主触点；右键与多指不该改布局
-    if (event.button !== 0) return;
-    dragRef.current = { startX: event.clientX, startWidth: width, containerWidth: percentage?.containerWidth() ?? 0 };
+    if (event.button !== 0 || dragRef.current !== null) return;
+    dragRef.current = { pointerId: event.pointerId, startX: event.clientX, startWidth: width, containerWidth: percentage?.containerWidth() ?? 0 };
     // 捕获指针：拖到面板外面、拖过其它元素都继续算这次拖拽
     event.currentTarget.setPointerCapture(event.pointerId);
     event.preventDefault();
   };
   const onPointerMove = (event: React.PointerEvent<HTMLDivElement>): void => {
     const drag = dragRef.current;
-    if (drag === null) return;
+    if (drag?.pointerId !== event.pointerId) return;
     if (percentage) {
       if (drag.containerWidth <= 0) return;
       const delta = (event.clientX - drag.startX) * (edge === "right" ? 1 : -1);
@@ -66,7 +67,7 @@ export function PanelResizeHandle({
     onWidthChange(widthFromDrag(edge, drag.startWidth, drag.startX, event.clientX, viewport()));
   };
   const endDrag = (event: React.PointerEvent<HTMLDivElement>): void => {
-    if (dragRef.current === null) return;
+    if (dragRef.current?.pointerId !== event.pointerId) return;
     dragRef.current = null;
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
@@ -97,6 +98,8 @@ export function PanelResizeHandle({
       tabIndex={0}
       aria-orientation="vertical"
       aria-label={label}
+      aria-controls={controls}
+      title={label}
       aria-valuenow={Math.round(width)}
       aria-valuemin={percentage?.min ?? PANEL_WIDTH_MIN}
       aria-valuemax={percentage?.max ?? PANEL_WIDTH_MAX}
@@ -106,12 +109,13 @@ export function PanelResizeHandle({
       onPointerMove={onPointerMove}
       onPointerUp={endDrag}
       onPointerCancel={endDrag}
+      onLostPointerCapture={endDrag}
       onKeyDown={onKeyDown}
       // 双击回默认宽度——和键盘的 Enter/Space 同一个动作，鼠标用户也该有
       onDoubleClick={() => { onWidthChange(percentage?.reset ?? widthFromKey(edge, width, "Enter", false, viewport()) ?? width); }}
       className={cn(
         // 视觉上是一条细线，命中区比它宽（6px）——1px 的把手谁也抓不住
-        "group absolute inset-y-0 z-10 w-1.5 cursor-col-resize touch-none",
+        "group absolute inset-y-0 z-10 w-2 cursor-col-resize touch-none",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         edge === "left" ? "-left-0.5" : "-right-0.5",
         className,
