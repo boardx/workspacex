@@ -4,9 +4,11 @@ import { expect, test, type Page } from "@playwright/test";
 import { project as C, chat as Chat, whiteboard as W } from "@repo/contracts";
 import { knowledgeGraph as KG } from "@repo/contracts/chat-knowledge-graph";
 import { FULLSTACK_E2E as F } from "./fullstack-smoke-fixture";
-import { boardApi, boardLogin } from "./board-acceptance-support";
+import { boardApi, boardLogin, canonicalRows, canonicalBoardSnapshot } from "./board-acceptance-support";
 import { captureBoardLogin } from "./support/board-login-capture.mjs";
 import { parseCreatedProject } from "./project-create-contract";
+import { createNativeSticky, observeNativeStickyWrites } from "./support/board-native-sticky-create";
+import { expectBoardSynced } from "./support/board-sync-status";
 
 const pathOf = (url: string | URL) => new URL(url).pathname.replace(/^\/__fullstack_api/, "");
 const overviewHref = (id: string) => `/projects/${encodeURIComponent(id)}?org=${encodeURIComponent(F.orgId)}&tab=overview`;
@@ -169,4 +171,128 @@ test("growth workbench shares a linked board in the project and hands off an uns
   await expect(page.getByTestId("copilotkit-v2-input")).toHaveValue(/What makes the next round of growth easier\?/);
   expect(new URL(page.url()).searchParams.get("projectId")).toBe(project.id);
   expect(new URL(page.url()).pathname).toBe("/chat");
+});
+
+test("growth workbench two project members share a digital teammate handoff and the same board after reload", async ({ page, browser }) => {
+  test.setTimeout(180_000);
+  const project = await create(page, "澄海零售 · growth collaboration");
+  const created = await boardApi(page.request, project.token, "POST", W.operations.createBoard.path,
+    W.CreateBoard.parse({ requestId: randomUUID(), name: "Growth collaboration board" }));
+  expect(created.status()).toBe(201);
+  const board = W.Board.parse(await created.json());
+  const link = C.operations.linkProjectResource;
+  const linked = await boardApi(page.request, project.token, "POST", link.path.replace(":projectId", project.id),
+    link.in.parse({ projectId: project.id, kind: "whiteboard", resourceId: board.id }));
+  expect(linked.ok()).toBe(true);
+  link.out.parse(await linked.json());
+
+  const addMember = C.operations.addNonWorkshopMember;
+  const added = await boardApi(page.request, project.token, "POST", addMember.path.replace(":projectId", project.id),
+    addMember.in.parse({ projectId: project.id, userId: F.memberUserId, role: "collaborator" }));
+  expect(added.ok()).toBe(true);
+  addMember.out.parse(await added.json());
+  const grant = W.operations.putMember;
+  const granted = await boardApi(page.request, project.token, "PUT", grant.path.replace(":boardId", board.id),
+    grant.in.parse({ userId: F.memberUserId, role: "editor" }));
+  expect(granted.ok()).toBe(true);
+  grant.out.parse(await granted.json());
+
+  const baseURL = test.info().project.use.baseURL;
+  if (typeof baseURL !== "string") throw new Error("The seeded full-stack base URL is required");
+  const context = await browser.newContext({ baseURL });
+  try {
+    const member = await context.newPage();
+    const memberToken = await login(member, true);
+    await setShellLocale(page, "zh-CN");
+    await setShellLocale(member, "zh-CN");
+    const ownerUpdates = observeNativeStickyWrites(page, board.id);
+    const memberUpdates = observeNativeStickyWrites(member, board.id);
+    const shared = new URL(overviewHref(project.id), baseURL);
+    shared.searchParams.set("tab", "growth");
+    shared.searchParams.set("sub", `facilitate:loop:${board.id}`);
+    await Promise.all([page.goto(shared.href), member.goto(shared.href)]);
+    await Promise.all([expectBoardSynced(page, 30_000), expectBoardSynced(member, 30_000)]);
+    await expect(page.getByTestId("growth-embedded-board")).toContainText(board.name);
+    await expect(member.getByTestId("growth-embedded-board")).toContainText(board.name);
+
+    const ownerText = "Owner growth insight " + randomUUID();
+    const memberText = "Member growth experiment " + randomUUID();
+    const write = async (actor: Page, text: string, token: string, updates: () => number) => {
+      await actor.getByTestId("board-fabric-surface").scrollIntoViewIfNeeded();
+      return createNativeSticky(actor, text, { api: actor.request, token, boardId: board.id, updates });
+    };
+    await write(page, ownerText, project.token, ownerUpdates);
+    await expect.poll(async () => (await canonicalRows(member)).map(row => row.text)).toContain(ownerText);
+    await write(member, memberText, memberToken, memberUpdates);
+    await expect.poll(async () => (await canonicalRows(page)).map(row => row.text)).toContain(memberText);
+
+    await Promise.all([page.reload(), member.reload()]);
+    for (const actor of [page, member]) {
+      await expectBoardSynced(actor, 30_000);
+      await expect.poll(async () => (await canonicalRows(actor)).map(row => row.text)).toEqual(expect.arrayContaining([ownerText, memberText]));
+    }
+    const room = page.getByTestId("growth-project-room");
+    const agent = room.getByTestId("growth-room-agent");
+    await expect(agent.locator("option").filter({ hasText: F.agentDisplayName })).toHaveCount(1);
+    await agent.selectOption(F.agentId);
+    await room.getByText("试用 3D 走查", { exact: true }).click();
+    await room.getByRole("button", { name: "向右转" }).click();
+    await room.getByRole("button", { name: "首次获得价值" }).click();
+    await expect(room.getByText("走查位置 · 首次获得价值")).toBeVisible();
+    await room.getByText("线下工作坊 · 附现场材料").click();
+    await room.locator('input[type="file"]').setInputFiles({
+      name: "chenghai-workshop.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("Synthetic workshop notes for Chenghai Retail."),
+    });
+    const assignment = "澄海零售：为首响改善复购假设准备验证方案";
+    await room.getByLabel("交代一件事").fill(assignment);
+    const accepted = page.waitForResponse(response => /\/chat\/threads\/[^/]+\/messages$/.test(pathOf(response.url())) && response.request().method() === "POST");
+    await room.getByRole("button", { name: "交给数字人 · 项目内共享" }).click();
+    const acceptance = await accepted;
+    expect(acceptance.ok(), await acceptance.text()).toBe(true);
+    const ack = Chat.operations.createMessage.out.parse(await acceptance.json());
+    expect(ack.message.text).toContain("首次获得价值");
+    expect(ack.message.attachments?.map(item => item.filename)).toContain("chenghai-workshop.txt");
+    await expect(room.getByTestId("growth-room-receipt")).toBeVisible();
+    const href = await room.getByTestId("growth-room-receipt").getAttribute("href");
+    const threadId = new URL(href!, baseURL).searchParams.get("thread");
+    expect(threadId).toBeTruthy();
+
+    await member.reload();
+    const stages = member.getByTestId("growth-stage-results");
+    for (const stage of ["customer", "loop", "experiment", "review"]) {
+      await expect(stages.getByTestId(`growth-result-${stage}`).locator("summary")).toBeVisible();
+    }
+    const handoff = stages.getByTestId("growth-result-loop").getByTestId("growth-handoff").filter({ hasText: assignment });
+    await expect(handoff).toBeVisible();
+    await expect(handoff.getByRole("link", { name: "打开对话接手" })).toHaveAttribute("href", new RegExp(threadId!));
+    await expect.poll(async () => {
+      const response = await boardApi(member.request, memberToken, "GET", `/chat/threads/${threadId}/messages`);
+      if (!response.ok()) return [];
+      return Chat.operations.listMessages.out.parse(await response.json()).messages.filter(message => message.authorKind === "agent").map(message => message.text);
+    }, { timeout: 60_000 }).toEqual(expect.arrayContaining([expect.stringContaining(F.agentReplyPrefix)]));
+    await handoff.getByRole("button", { name: "查看回稿与版本" }).click();
+    await expect(handoff).toContainText(F.agentReplyPrefix);
+    await handoff.getByRole("button", { name: "在当前白板预览便签" }).click();
+    await expect.poll(() => member.getByTestId("board-bulk-text").inputValue()).toContain(F.agentReplyPrefix);
+    const sharedDraft = "澄海零售 · 组员采纳的验证草稿";
+    await member.getByTestId("board-bulk-text").fill(sharedDraft);
+    await member.getByTestId("board-bulk-apply").click();
+    await expect.poll(async () => (await canonicalRows(page)).map(row => row.text)).toContain(sharedDraft);
+    await Promise.all([page.reload(), member.reload()]);
+    for (const actor of [page, member]) {
+      await expectBoardSynced(actor, 30_000);
+      await expect.poll(async () => (await canonicalRows(actor)).map(row => row.text)).toContain(sharedDraft);
+    }
+    await expect(member.getByTestId("growth-result-loop").getByTestId("growth-handoff").filter({ hasText: assignment })).toBeVisible();
+    await member.screenshot({ path: test.info().outputPath("chenghai-handoff-readback.png"), fullPage: true });
+
+    const persisted = await canonicalBoardSnapshot(page.request, project.token, board.id);
+    expect(persisted.objects.map(row => row.text)).toEqual(expect.arrayContaining([ownerText, memberText]));
+    expect(ownerUpdates()).toBeGreaterThan(0);
+    expect(memberUpdates()).toBeGreaterThan(0);
+  } finally {
+    await context.close();
+  }
 });

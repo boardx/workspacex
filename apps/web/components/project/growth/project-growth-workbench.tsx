@@ -8,6 +8,7 @@ import { ArrowRight, BookOpen, LayoutGrid, MessageSquare, RotateCcw } from "luci
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n/provider";
 import { isProjectMemberChatEnabled } from "@/lib/project-member-chat-config";
+import { GrowthProjectRoom } from "./growth-project-room";
 import { useProjectContentIndex } from "../project-content";
 import { GROWTH_STEPS, growthChatHref, growthCopy, growthViewSub, type GrowthMode, type GrowthStep } from "./growth-worksheet";
 
@@ -27,10 +28,12 @@ interface ProjectGrowthWorkbenchProps {
 export function ProjectGrowthWorkbench({ projectId, tabHref, mode, step, boardId, readOnly, hasResults }: ProjectGrowthWorkbenchProps) {
   const { locale } = useI18n();
   const c = growthCopy(locale);
+  const zh = locale === "zh-CN";
   const section = c.steps[step];
   const index = useProjectContentIndex(projectId);
   const router = useRouter();
   const boardOpen = boardId !== null;
+  const [stickyDraft, setStickyDraft] = useState<{ boardId: string; id: string; text: string }>();
   const [teamOpen, setTeamOpen] = useState(false);
   const [teamVisited, setTeamVisited] = useState(false);
   const boardHeading = useRef<HTMLHeadingElement>(null);
@@ -58,6 +61,7 @@ export function ProjectGrowthWorkbench({ projectId, tabHref, mode, step, boardId
   }
 
   function closeBoard() {
+    setStickyDraft(undefined);
     router.push(tabHref("growth", growthViewSub(mode, step)), { scroll: false });
     boardTrigger.current?.focus();
   }
@@ -169,6 +173,8 @@ export function ProjectGrowthWorkbench({ projectId, tabHref, mode, step, boardId
         )}
         <Button asChild variant="ghost" size="sm"><Link href={tabHref("brain")} data-testid="growth-evidence"><BookOpen aria-hidden className="h-4 w-4" />{c.evidence}</Link></Button>
         {primary.href !== resultsHref && <Button asChild variant="ghost" size="sm"><Link href={resultsHref} data-testid="growth-results">{c.results}</Link></Button>}
+          <Button asChild variant="outline" size="sm"><a href="#project-digital-room">{zh ? "委托数字人" : "Assign a digital teammate"}</a></Button>
+        <Button asChild variant="ghost" size="sm"><a href="#project-stage-results">{zh ? "查看各阶段交接" : "Browse stage handoffs"}</a></Button>
       </nav>
       {boardOpen && canEmbed && board && (
         <section id={boardPanelId} aria-labelledby={`${boardPanelId}-title`} className="flex flex-col overflow-hidden rounded-container border border-border bg-card" data-testid="growth-embedded-board">
@@ -192,7 +198,7 @@ export function ProjectGrowthWorkbench({ projectId, tabHref, mode, step, boardId
           )}
           <p className="border-b border-border p-3 text-12 text-muted-foreground">{c.cooperation}</p>
           <div className="relative h-screen max-h-[65svh] min-h-96 overflow-hidden">
-            <EmbeddedBoard key={board.id} boardId={board.id} onExit={closeBoard} />
+            <EmbeddedBoard key={board.id} boardId={board.id} stickyDraft={stickyDraft?.boardId === board.id ? stickyDraft : undefined} onExit={closeBoard} />
           </div>
         </section>
       )}
@@ -209,6 +215,13 @@ export function ProjectGrowthWorkbench({ projectId, tabHref, mode, step, boardId
           <TeamDiscussion projectId={projectId} active={teamOpen} compact />
         </section>
       )}
+      <GrowthProjectRoom projectId={projectId} step={step} readOnly={readOnly} locale={locale} board={board}
+        sharedBoardHref={board ? tabHref("growth", growthViewSub(mode, step, board.id)) : undefined}
+        onPrepareSticky={board && canEmbed ? (text, trigger) => {
+          setStickyDraft({ boardId: board.id, id: crypto.randomUUID(), text });
+          if (!boardOpen) openBoard(trigger);
+          else boardHeading.current?.scrollIntoView({ block: "nearest" });
+        } : undefined} />
       {!hasResults && step === "review" && <p className="text-12 text-muted-foreground">{c.emptyResults}</p>}
       {index.failureCause !== null && (
         <div role="status" className="flex flex-wrap items-center gap-2 text-13 text-muted-foreground">
