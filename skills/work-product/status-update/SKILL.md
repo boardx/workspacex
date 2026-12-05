@@ -1,6 +1,6 @@
 ---
 name: status-update
-version: 1.0.1
+version: 1.0.2
 capability_id: WX-WORK-S007
 metadata:
   work:
@@ -1556,6 +1556,8 @@ metadata:
 ## 这个 Skill 解决什么问题
 
 Progress/Plans/Problems 三段时间窗，G/Y/R 由规则定色而非主观判断，每条断言挂证据，受众清算由服务端核实而非调用方声明。
+
+项目概览已取得但没有可核验的里程碑时，按 SR-P2 输出 `effectiveStatus: "unknown"`、`unknownReason: "missing-fact"` 和 `missingFacts: ["milestones"]`。空的回流记录或缺少蓝图都无法确认里程碑。草稿说明里程碑资料缺失，待核实后再判断进度。概览本身不可读时按读取失败规则处理。
 
 ## 输入 / 输出契约
 
