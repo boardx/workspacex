@@ -3,12 +3,12 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { WhiteboardConnectionState } from "@/lib/whiteboard-provider";
 import { BoardSyncIndicator, type BoardSyncVisualState, type BoardSyncPhase } from "@/components/whiteboard/board-sync-indicator";
 
-const harness = vi.hoisted(() => ({ state: null as ((value: WhiteboardConnectionState) => void) | null, retry: vi.fn(), close: vi.fn(), update:vi.fn(), confirm:vi.fn(), readUndo:vi.fn(), clearUndo:vi.fn(), recordUndo:vi.fn(), organizeUndo:null as unknown, organizeOnUndone:null as null|(()=>void), editor:null as null|{organizeFitRequest?:unknown;followViewport:unknown;onViewportObserved?:(viewport:{x:number;y:number;zoom:number})=>void;onManualViewportChange:()=>void} }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), useSearchParams:()=>new URLSearchParams() }));
+const harness = vi.hoisted(() => ({ push: vi.fn(), query: "", state: null as ((value: WhiteboardConnectionState) => void) | null, retry: vi.fn(), close: vi.fn(), update:vi.fn(), confirm:vi.fn(), readUndo:vi.fn(), clearUndo:vi.fn(), recordUndo:vi.fn(), organizeUndo:null as unknown, organizeOnUndone:null as null|(()=>void), editor:null as null|{organizeFitRequest?:unknown;followViewport:unknown;onViewportObserved?:(viewport:{x:number;y:number;zoom:number})=>void;onManualViewportChange:()=>void} }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: harness.push }), useSearchParams:()=>new URLSearchParams(harness.query) }));
 vi.mock("@/components/session/session-provider", () => ({ useOptionalSession: () => ({ session: { userId: "owner-1" } }) }));
 vi.mock("@/lib/live-whiteboard", () => ({ updateBoard: vi.fn(async (_id:string,input:{name:string}) => ({id:_id,name:input.name})), getBoard: vi.fn(async () => ({ id: "00000000-0000-4000-8000-000000000007", name: "协作板", ownerId: "owner-1", role: "owner", archived: false, createdAt: "2026-09-26T00:00:00.000Z", updatedAt: "2026-09-26T00:00:00.000Z" })) }));
 vi.mock("@/lib/whiteboard-provider", () => ({ WhiteboardProvider: class { constructor(_doc: unknown, _id: string, callback: (value: WhiteboardConnectionState) => void) { harness.state = callback; } awareness() {} retryNow = harness.retry; close = harness.close; } }));
-vi.mock("@/components/whiteboard/collaborative-editor", () => ({ CollaborativeEditor: (props: { dockExtension?:React.ReactNode;status:string;syncState?:BoardSyncVisualState;syncPhase?:BoardSyncPhase;syncDetails?:string;onRetrySync?:()=>void;readOnly:boolean;commentsReadOnly:boolean;organizeFitRequest?:unknown;followViewport:unknown;onViewportObserved?:(viewport:{x:number;y:number;zoom:number})=>void;onManualViewportChange:()=>void }) => {harness.editor=props;return <div data-testid="editor-status" data-comments-readonly={String(props.commentsReadOnly)} data-sync-phase={props.syncPhase}>{props.status}<BoardSyncIndicator status={props.status} syncState={props.syncState} syncPhase={props.syncPhase} syncDetails={props.syncDetails} readOnly={props.readOnly} onRetry={props.onRetrySync}/>{props.dockExtension}</div>;} }));
+vi.mock("@/components/whiteboard/collaborative-editor", () => ({ CollaborativeEditor: (props: { dockExtension?:React.ReactNode;backLabel?:string;onBack?:()=>void;status:string;syncState?:BoardSyncVisualState;syncPhase?:BoardSyncPhase;syncDetails?:string;onRetrySync?:()=>void;readOnly:boolean;commentsReadOnly:boolean;organizeFitRequest?:unknown;followViewport:unknown;onViewportObserved?:(viewport:{x:number;y:number;zoom:number})=>void;onManualViewportChange:()=>void }) => {harness.editor=props;return <div data-testid="editor-status" data-comments-readonly={String(props.commentsReadOnly)} data-sync-phase={props.syncPhase}>{props.status}<button onClick={props.onBack}>{props.backLabel ?? "返回白板列表"}</button><BoardSyncIndicator status={props.status} syncState={props.syncState} syncPhase={props.syncPhase} syncDetails={props.syncDetails} readOnly={props.readOnly} onRetry={props.onRetrySync}/>{props.dockExtension}</div>;} }));
 vi.mock("@/components/whiteboard/board-organize-controls",()=>({BoardOrganizeControls:({onProposal,undo,onUndone}:{onProposal:(value:unknown)=>void;undo:unknown;onUndone:()=>void})=>{harness.organizeUndo=undo;harness.organizeOnUndone=onUndone;return <button onClick={()=>onProposal({proposalId:'local-proposal'})}>Generate test proposal</button>;}}));
 vi.mock("@/components/whiteboard/board-presentation-controls",()=>({BoardPresentationControls:()=>null}));
 vi.mock("@/lib/whiteboard-operation-client",()=>({readPresentation:vi.fn(async()=>({revision:3,presenterId:'presenter',followers:['owner-1'],viewport:{x:300,y:200,zoom:2}})),updatePresentation:(...args:unknown[])=>harness.update(...args),readAIProposal:vi.fn(),joinBoardRoom:vi.fn(),readBoardUndoReceipt:(...args:unknown[])=>harness.readUndo(...args),clearBoardUndoReceipt:(...args:unknown[])=>harness.clearUndo(...args),recordBoardUndoReceipt:(...args:unknown[])=>harness.recordUndo(...args),confirmAIProposal:(...args:unknown[])=>harness.confirm(...args),cancelAIProposal:vi.fn()}));
@@ -21,13 +21,31 @@ const online: WhiteboardConnectionState = { phase: "online", pending: 0, role: "
 
 beforeEach(() => { const undo={boardId:'00000000-0000-4000-8000-000000000007',proposalId:'00000000-0000-4000-8000-000000000008',operationId:'00000000-0000-4000-8000-000000000009',expectedRevision:{epoch:1,seq:13},createdAt:'2026-09-26T00:00:00.000Z'};harness.state = null; harness.retry.mockClear(); harness.close.mockClear();harness.update.mockReset().mockResolvedValue({revision:4,presenterId:"presenter",followers:[],viewport:{x:300,y:200,zoom:2}});harness.readUndo.mockReset().mockReturnValue(null);harness.clearUndo.mockReset();harness.recordUndo.mockReset().mockReturnValue(undo);harness.organizeUndo=null;harness.organizeOnUndone=null;harness.editor=null; });
 
+it.each([
+  ["projectId=project-1", "返回项目", "/projects/project-1?tab=research&sub=whiteboard"],
+  ["", "返回白板列表", "/studio/board"],
+])("returns to the correct destination with search %j", async (query, label, href) => {
+  harness.query = query;
+  render(<LiveBoard boardId="00000000-0000-4000-8000-000000000007" />);
+
+  await screen.findByTestId("editor-status");
+  fireEvent.click(screen.getByRole("button", { name: label }));
+  expect(harness.push).toHaveBeenLastCalledWith(href);
+
+  act(() => harness.state?.({ ...online, phase: "blocked", reason: "PROTOCOL_ERROR" }));
+  await screen.findByTestId("denied");
+  fireEvent.click(screen.getByRole("button", { name: label }));
+  expect(harness.push).toHaveBeenCalledTimes(2);
+  expect(harness.push).toHaveBeenLastCalledWith(href);
+});
+
 it("shows provider-authoritative pending and reconnect in the cloud without a standalone banner", async () => {
   render(<LiveBoard boardId="00000000-0000-4000-8000-000000000007" />);
   await waitFor(() => expect(harness.state).not.toBeNull());
   expect(screen.queryByTestId("board-sync-banner")).toBeNull();
   expect(screen.getByTestId("board-sync-status")).toHaveAttribute("data-sync-state","connecting");
   expect(screen.getByTestId("board-editor-region")).toHaveClass("relative","overflow-hidden");
-  expect(screen.getByTestId("editor-status")).toHaveTextContent("加密保存在此浏览器");
+  expect(screen.getByTestId("editor-status")).toHaveTextContent("待确认修改会排队写入加密的本地存储，并按原操作 ID 重放。");
   act(()=>harness.state?.(online));
   await waitFor(()=>expect(screen.queryByTestId("board-sync-banner")).toBeNull());
   act(()=>harness.state?.({...online,pending:2}));
@@ -77,7 +95,7 @@ it("rechecks access after a blocked session before letting the owner edit again"
   expect(screen.getByTestId("editor-status")).toHaveAttribute("data-comments-readonly", "false");
 });
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); harness.query = ""; harness.push.mockClear(); });
 const pollingState={boardId:'00000000-0000-4000-8000-000000000007',roomId:'default',revision:3,presenterId:'presenter',followers:['owner-1'],viewport:{x:300,y:200,zoom:2},updatedAt:'2026-10-03T00:00:00.000Z'};
 it('does not overlap presentation reads and aborts the owned read on unmount',async()=>{
  vi.useFakeTimers();let resolveRead!:(value:typeof pollingState)=>void;

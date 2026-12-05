@@ -27,6 +27,23 @@ it('keeps presence and sharing while hiding presentation at compact and full des
  expect(screen.getAllByRole('button',{name:'跟随 Grace'})).toHaveLength(1);
 });
 
+it('shows a labeled back button separate from the wordmark and reuses the destination in the title menu', async () => {
+ const back = vi.fn();
+ render(<BoardEditorHeader boardId="board" title="白板" status="已同步" readOnly={false} history={null} peers={null} more={null} backLabel="返回项目" onBack={back} />);
+
+ const button = screen.getByRole('button', {name: '返回项目'});
+ expect(button).toHaveAttribute('data-wsx-button', 'outline');
+ expect(within(button).getByText('返回项目')).toBeVisible();
+ expect(button.querySelector('svg')).toHaveClass('lucide-arrow-left');
+ expect(button).not.toContainElement(screen.getByAltText('WorkspaceX'));
+ fireEvent.click(button);
+ expect(back).toHaveBeenCalledOnce();
+
+ fireEvent.keyDown(screen.getByTestId('board-title-menu'), {key: 'ArrowDown'});
+ fireEvent.click(await screen.findByRole('menuitem', {name: '返回项目'}));
+ expect(back).toHaveBeenCalledTimes(2);
+});
+
 it('explains the disabled title field and provides the return path for renaming',async()=>{
  vi.stubGlobal('matchMedia',()=>({matches:false,addEventListener:()=>{},removeEventListener:()=>{}}));
  render(<BoardEditorHeader boardId="board" title="白板" status="已同步" readOnly={false} history={null} peers={null} presentation={null} more={null} userAvatar={null} onBack={()=>{}}/>);
