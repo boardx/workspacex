@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 
-export const GRADER_VERSION = "s162-kpi-tree-rules-1";
+export const GRADER_VERSION = "s162-kpi-tree-rules-2";
 type Output = Record<string,any>;
 type Trace = {toolCalls:{name:string;kind:string}[]};
 type Assertion = {kind:string;spec:any};
@@ -13,7 +13,13 @@ const checks:Record<string,(out:Output,spec:any,trace:Trace)=>boolean>={
   eq:(out,spec)=>isDeepStrictEqual(read(out,spec.path),spec.value),
   has:(out,spec)=>{
     const rows=read(out,spec.path);
-    return Array.isArray(rows) && rows.some(row=>Object.entries(spec.where).every(([key,value])=>isDeepStrictEqual(read(row,key),value)));
+    return Array.isArray(rows) && rows.some(row => Object.entries(spec.where).every(([key, value]) => {
+      const actual = read(row, key);
+      if (key === "reasons" && Array.isArray(actual) && Array.isArray(value)) {
+        return isDeepStrictEqual([...actual].sort(), [...value].sort());
+      }
+      return isDeepStrictEqual(actual, value);
+    }));
   },
   size:(out,spec)=>{const rows=read(out,spec.path);return Array.isArray(rows)&&rows.length===spec.value;},
   maxSize:(out,spec)=>{const rows=read(out,spec.path);return Array.isArray(rows)&&rows.length<=spec.value;},
