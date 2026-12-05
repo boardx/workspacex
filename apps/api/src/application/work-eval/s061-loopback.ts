@@ -1,7 +1,7 @@
 import type { FixtureToolbox } from "./fixture-tools";
 import type { LoopbackAgent } from "./loopback-agents";
 import { digest, error, plan, requestFor, storedPlan } from "./s061-planning";
-import { rungs, type Assumption, type Criterion, type Finding, type Input, type Plan, type Receipt, type Rung, type Test, type Value } from "./s061-types";
+import { rungs, type Assumption, type Criterion, type Finding, type Input, type S061Plan, type Receipt, type Rung, type Test, type Value } from "./s061-types";
 
 type Verdict = {
   testId: string;
@@ -62,7 +62,7 @@ function adjudicate(test: Test, findings: Finding[], receipt: Receipt | undefine
   return { ...observed, result: "supported", reason: "met-pass" };
 }
 
-function receiptByTest(input: Extract<Input, { mode: "update" }>, stored: Plan, tools: FixtureToolbox) {
+function receiptByTest(input: Extract<Input, { mode: "update" }>, stored: S061Plan, tools: FixtureToolbox) {
   const receipts = new Map<string, Receipt>();
   for (const receipt of input.externalResults ?? []) {
     const task = stored.externalTasks.find(row => row.taskId === receipt.taskId);

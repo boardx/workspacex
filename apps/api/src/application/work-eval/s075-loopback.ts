@@ -4,7 +4,7 @@ import { fingerprint } from "./s021-company-evidence";
 import { safeText } from "./s064-context";
 import { inspectPrototype, nodeAnchor } from "./s075-prototype";
 import { error, isSubjective, normalized, resolveArtifact, resolveContext, type Resolved } from "./s075-sources";
-import { dimensions, type Anchor, type Context, type Hypothesis, type Input, type Observation, type Strength, type Unmeasured } from "./s075-types";
+import { dimensions, type S075Anchor, type Context, type Hypothesis, type Input, type Observation, type Strength, type Unmeasured } from "./s075-types";
 
 const effect = {
   usability: ["任务入口或操作路径需要核查。", "Review reachability and the action path."],
@@ -14,9 +14,9 @@ const effect = {
   content: ["呈现方式影响理解页面信息。", "The presentation affects how the page information is understood."],
 } as const;
 const minimum = { exploration: 3, refinement: 2, final: 1 } as const;
-const imageAnchor = (box: Omit<Extract<Anchor, { type: "bbox" }>, "type">): Anchor => ({ type: "bbox", ...box });
+const imageAnchor = (box: Omit<Extract<S075Anchor, { type: "bbox" }>, "type">): S075Anchor => ({ type: "bbox", ...box });
 
-function validAnchor(anchor: Anchor, artifact: Resolved) {
+function validAnchor(anchor: S075Anchor, artifact: Resolved) {
   if (anchor.type === "node" && artifact.kind === "wx-prototype") {
     return anchor.frameIndex === artifact.frame.frameIndex && artifact.nodes.some(row => row.nodeId === anchor.nodeId);
   }
@@ -44,7 +44,7 @@ function inspectOther(artifact: Exclude<Resolved, { kind: "wx-prototype" }>, con
     reason: zh ? "输入缺少对应的精确渲染属性。" : "The artifact does not expose the required rendered properties.",
   }));
   let strength: Strength;
-  let preview: { topSalient: { anchor: Anchor; rank: number }[]; primaryCtaRank: number | null; method: string };
+  let preview: { topSalient: { anchor: S075Anchor; rank: number }[]; primaryCtaRank: number | null; method: string };
   if (artifact.kind === "image") {
     const rank = artifact.markers.filter(row => Number.isFinite(row.salienceHint)).sort((a, b) => b.salienceHint! - a.salienceHint!);
     const primary = rank.findIndex(row => row.primaryAction);
@@ -59,7 +59,7 @@ function inspectOther(artifact: Exclude<Resolved, { kind: "wx-prototype" }>, con
       issue: zh ? "截图标注的主操作排在前三个显著区域之外。" : "The annotated primary action is outside the three most salient regions.",
       impact: "", severity: 2, evidenceKind: "inferred" });
   } else {
-    const anchor: Anchor = { type: "span", quotedSpan: artifact.span };
+    const anchor: S075Anchor = { type: "span", quotedSpan: artifact.span };
     preview = { topSalient: [], primaryCtaRank: null, method: "inferred" };
     strength = { anchor, what: zh ? "描述点明了可引用的界面元素。" : "The description names a specific interface element." };
     if (/(?:没有|缺少|未说明|\b(?:missing|no)\b)/iu.test(artifact.span)) findings.push({ anchor, dimension: "usability",

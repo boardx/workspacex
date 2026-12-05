@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import type { FixtureToolbox } from "./fixture-tools";
 import { itemKey, sensitivity, sensitivityOrder, type Assertion, type BriefingInput, type Ceiling, type Claim,
-  type Item, type Locale, type Metric, type Report, type Side, type Unknown } from "./s020-briefing-types";
+  type Item, type S020Locale, type Metric, type Report, type Side, type Unknown } from "./s020-briefing-types";
 
 interface Lexicon {
   likely: string; preliminary: string; estimate: string; draftNotice: string; versionUnknown: string; timeUnknown: string;
@@ -12,7 +12,7 @@ interface Lexicon {
 }
 export const lexicon = JSON.parse(readFileSync(new URL(
   "../../../../../skills/work-research/executive-briefing/references/briefing-lexicon.json", import.meta.url,
-), "utf8")) as Record<Locale, Lexicon>;
+), "utf8")) as Record<S020Locale, Lexicon>;
 export const failure = (code: string, detail: string, retryable = false) => ({ ok: false, error: { code: `S020_${code}`, retryable, detail } });
 export const ranks: Record<Ceiling, number> = { omit: 0, "hypothesis-only": 1, preliminary: 2, likely: 3, state: 4 };
 export const weaker = (a: Ceiling, b: Ceiling): Ceiling => ranks[a] <= ranks[b] ? a : b;
@@ -117,7 +117,7 @@ export function assertionFor(item: Claim | Metric | Extract<Item, { kind: "statu
   return direct ? weaker(cap, "preliminary") : cap;
 }
 
-export function sentenceText(text: string, assertion: Assertion, locale: Locale, board: boolean) {
+export function sentenceText(text: string, assertion: Assertion, locale: S020Locale, board: boolean) {
   if (flaggedInstruction(text)) return null;
   const words = lexicon[locale];
   let clean = text.trim().replace(/[\r\n]+/gu, " ").replace(/[。.!?！？]+$/u, "");
@@ -131,7 +131,7 @@ export function sentenceText(text: string, assertion: Assertion, locale: Locale,
   return clean && !unsafeHeading(clean) ? clean : null;
 }
 
-export function audienceSafeText(text: string, locale: Locale, situationOnly: boolean) {
+export function audienceSafeText(text: string, locale: S020Locale, situationOnly: boolean) {
   return !flaggedInstruction(text) && (!situationOnly || !lexicalPattern(lexicon[locale].action).test(text));
 }
 

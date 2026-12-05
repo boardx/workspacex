@@ -9,7 +9,7 @@ export type Input = {
   existingLog: { entryId: string; sourceRecordRef: string }[];
   userStatement?: { text: string; statedBy: string };
 };
-export type Candidate = {
+export type S197Candidate = {
   id: string; anchor: string; subject: string; decidedAt: string; scope: string; topic: string; choice: string;
   state: "confirmed" | "recorded-in-notes" | "proposed" | "conditional" | "deferred" | "rejected" | "reversed";
   decider?: ClaimDecider; restricted?: boolean; options?: { option: string; anchor: string }[]; rationaleAnchor?: string;
@@ -18,7 +18,7 @@ export type Candidate = {
   projectDecisionFactRef?: string;
 };
 export type LedgerArtifact =
-  | { kind: "decision-material"; sourceKind: MaterialKind; asOf: string; restricted: boolean; segments: Candidate[];
+  | { kind: "decision-material"; sourceKind: MaterialKind; asOf: string; restricted: boolean; segments: S197Candidate[];
       anchors: string[]; embeddedText?: string[]; authorizedUsers: string[]; authorizedBodies: string[]; consensusConfirmed?: boolean }
   | { kind: "decision-existing"; entryId: string; scope: string; topic: string; choice: string; decidedAt: string;
       status: "active" | "superseded" | "reversed"; reviewTrigger?: ReviewTrigger; restricted: boolean }

@@ -5,7 +5,7 @@ import { dateOnly, historicalValues, movementAgainstBand, periodCount, resolveWi
 import { defaultParams, error, qualify, readExperiment, readRoadmap, validate } from "./s072-sources";
 import { comparableQuality, evaluateMetric, sampleFloor } from "./s072-verdict";
 import { noiseBandScriptVersion } from "./s072/noise-band.mjs";
-import type { Input, Params, Qualified, RoadmapItem, Verdict, Window } from "./s072-types";
+import type { Input, Params, Qualified, RoadmapItem, Verdict, S072Window } from "./s072-types";
 
 function sorted(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(sorted);
@@ -16,7 +16,7 @@ function sorted(value: unknown): unknown {
 const digest = (value: unknown) => fingerprint(sorted(value));
 const unavailable = (row: Verdict) => row.verdict === "untrusted" || row.verdict === "incomparable";
 
-function experimentAudit(qualified: Qualified[], results: ReturnType<typeof evaluateMetric>[], window: Window, params: Params) {
+function experimentAudit(qualified: Qualified[], results: ReturnType<typeof evaluateMetric>[], window: S072Window, params: Params) {
   return qualified.map((item, i) => {
     const result = results[i];
     const metric = item.metric;
@@ -44,7 +44,7 @@ function experimentAudit(qualified: Qualified[], results: ReturnType<typeof eval
 }
 
 type OutcomeResult = "not-measurable" | "no-detectable-change" | "moved-as-expected" | "moved-opposite";
-function reviewOutcomes(items: RoadmapItem[], qualified: Qualified[], verdicts: Verdict[], window: Window, params: Params, tools: FixtureToolbox) {
+function reviewOutcomes(items: RoadmapItem[], qualified: Qualified[], verdicts: Verdict[], window: S072Window, params: Params, tools: FixtureToolbox) {
   const outcomes = [];
   const inaccessible: string[] = [];
   for (const raw of items) {

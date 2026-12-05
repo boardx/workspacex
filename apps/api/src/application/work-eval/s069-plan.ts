@@ -1,5 +1,5 @@
 import { rounded, type loadRoadmap } from "./s069-sources";
-import type { Adjustment, EvidenceRef, Horizon, Initiative, Input, Item, Kind } from "./s069-types";
+import type { Adjustment, S069EvidenceRef, Horizon, Initiative, Input, Item, S069Kind } from "./s069-types";
 
 export type Loaded = Exclude<ReturnType<typeof loadRoadmap>, { error: unknown }>;
 const effort = (row: Initiative) => "personWeeks" in row.estimate ? row.estimate.personWeeks : row.estimate.appetiteWeeks;
@@ -19,7 +19,7 @@ export function arrange(input: Input, context: Loaded, full: boolean) {
   const rank = (row: Initiative) => ranks.get(row.initiativeId) ?? Number.MAX_SAFE_INTEGER;
   const deadline = (row: Initiative): Horizon | undefined => !row.hardDeadline ? undefined
     : row.hardDeadline.date <= periods.now.end ? "now" : row.hardDeadline.date <= periods.next.end ? "next" : "later";
-  const refs = (row: Initiative): EvidenceRef[] => evidence.filter(item => item.record.initiatives.includes(row.initiativeId)).map(item => item.ref);
+  const refs = (row: Initiative): S069EvidenceRef[] => evidence.filter(item => item.record.initiatives.includes(row.initiativeId)).map(item => item.ref);
   const sorted = [...input.initiatives].sort((a, b) => rank(a) - rank(b) || a.initiativeId.localeCompare(b.initiativeId, "en"));
   const hardNow = full ? sorted.filter(row => deadline(row) === "now" && row.hardDeadline!.date >= asOf)
     .sort((a, b) => a.hardDeadline!.date.localeCompare(b.hardDeadline!.date) || rank(a) - rank(b)) : [];
@@ -110,7 +110,7 @@ export function arrange(input: Input, context: Loaded, full: boolean) {
     }
   }
   const scoped = items.filter(row => row.horizon !== "later");
-  const share = (kind: Kind) => scoped.length ? rounded(scoped.filter(row => rows.get(row.initiativeId)?.kind === kind).length / scoped.length) : 0;
+  const share = (kind: S069Kind) => scoped.length ? rounded(scoped.filter(row => rows.get(row.initiativeId)?.kind === kind).length / scoped.length) : 0;
   const usable = ledger.buckets.feature + ledger.buckets.health;
   const total = used.feature + used.health;
   const nowLoad = usable > 0 ? rounded(total / usable) : total > 0 ? 2 : 0;

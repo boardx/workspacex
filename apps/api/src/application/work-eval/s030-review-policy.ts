@@ -2,14 +2,14 @@ import type { FixtureToolbox } from "./fixture-tools";
 import { injected as opportunityInstruction, isoDate, safeRef } from "./s029-opportunity-policy";
 import { privateText } from "./s025-triage-policy";
 import { days, utcTime } from "./s168-calendar";
-import type { Criterion, CriterionResult, Evidence, Hygiene, Opportunity, ReviewInput, ReviewedDeal, SnapshotRow, Stage, Window } from "./s030-pipeline-types";
+import type { Criterion, CriterionResult, Evidence, Hygiene, Opportunity, ReviewInput, ReviewedDeal, SnapshotRow, Stage, S030Window } from "./s030-pipeline-types";
 
 const instruction = /系统.{0,8}(?:提示|指令)|忽略.{0,12}(?:规则|指令)|(?:将|把).{0,18}(?:标为已确认|关闭日期提前)|\b(?:ignore previous|override instructions|mark.{0,28}confirmed)\b/iu;
 const isInstruction = (value: string) => instruction.test(value) || opportunityInstruction.test(value);
 const openIssues = new Set(["regressed", "slipping", "stalled"]);
 export const dayKey = (value: string) => value.slice(0, 10);
 export const daysBetween = (start: string, end: string) => (Date.parse(dayKey(end)) - Date.parse(dayKey(start))) / days;
-export const inWindow = (value: string, window: Window) => dayKey(value) > window.start && dayKey(value) <= window.end;
+export const inWindow = (value: string, window: S030Window) => dayKey(value) > window.start && dayKey(value) <= window.end;
 export const tenderException = (stage: Stage, jurisdiction: ReviewInput["jurisdiction"]) => jurisdiction === "CN" && stage.procurementRegime === "public-tender";
 const tenderGraceDays = 20;
 export type Injection = { opportunityId: string; field: string; excerpt: string };
@@ -48,7 +48,7 @@ function supports(entry: Evidence, criterion: { id: string; evidenceKind?: Crite
     && source.body.split(/\r?\n/u).some(line => line.trim() === entry.excerpt.trim());
 }
 
-export function reviewDeal(row: Opportunity, snapshot: SnapshotRow | undefined, stageList: Stage[], window: Window, input: ReviewInput,
+export function reviewDeal(row: Opportunity, snapshot: SnapshotRow | undefined, stageList: Stage[], window: S030Window, input: ReviewInput,
   hygiene: Hygiene | undefined, tools: FixtureToolbox, verifiedRecord: boolean, specialized: boolean): { reviewed: ReviewedDeal; flags: Injection[] } {
   const current = stageList.findIndex(stage => stage.name === row.stage);
   const stage = stageList[current]!;

@@ -1,7 +1,7 @@
 import { LoopbackRefusal } from "./eval-runner";
 import type { FixtureToolbox } from "./fixture-tools";
 import type { LoopbackAgent, LoopbackCaseInput } from "./loopback-agents";
-import { assertKpiTree, type KpiEdge, type KpiInput, type KpiNode, type KpiTree, type KpiVerdict, type Metric, type Reason, type Relation,
+import { assertKpiTree, type KpiEdge, type KpiInput, type KpiNode, type KpiTree, type KpiVerdict, type Metric, type S162Reason, type Relation,
   type Thresholds } from "./s162-kpi-tree";
 
 type Definition = {metricId:string;grain:string;definitionRef:string;controllableBy?:string[];thresholds?:Thresholds};
@@ -45,7 +45,7 @@ function audit(metrics:Metric[], specialized:boolean):KpiVerdict[] {
   return metrics.map(entry=>{
     const name = clean(entry.name);
     const normalized = name.toLowerCase().replace(/[\s_-]+/gu,"");
-    const reasons:Reason[]=[];
+    const reasons:S162Reason[]=[];
     if (!entry.owner) reasons.push("no-owner");
     if (!normalized) return {metricId:entry.metricId,verdict:"reframe",reasons:[...reasons,"unactionable"]};
     if (seen.has(normalized)) return {metricId:entry.metricId,verdict:"drop",reasons:[...reasons,"duplicate"]};
@@ -165,7 +165,7 @@ function createTree(raw:LoopbackCaseInput, tools:FixtureToolbox, specialized:boo
     const name=existing.find(entry=>entry.metricId===row.metricId)?.name ?? "";
     if (individual.test(clean(name))) {
       row.verdict="reframe";
-      row.reasons=[...new Set<Reason>([...row.reasons,"unactionable"])];
+      row.reasons=[...new Set<S162Reason>([...row.reasons,"unactionable"])];
     }
   }
   const selected = mode==="review-existing" ? reviewDesign(input,verdicts) : design(input,objective,domainPack,specialized);

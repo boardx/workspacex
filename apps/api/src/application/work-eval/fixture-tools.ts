@@ -27,7 +27,7 @@ import type { OutreachFixture } from "./s026-outreach-types";
 import type { Scope, TriageFixture } from "./s025-triage-types";
 import type { ProspectFixture, ProspectPage, ProspectSeed } from "./s024-prospect-evidence";
 import type { PlanArtifact, PlanFixture } from "./s023-plan-types";
-import type { Snapshot as TieringSnapshot, TieringFixture } from "./s022-tiering-types";
+import type { S022Snapshot as TieringSnapshot, TieringFixture } from "./s022-tiering-types";
 import type { CompanyIntelFixture, CompanyPage, CompanyRelationship } from "./s021-company-evidence";
 import type { Report } from "./s020-briefing-types";
 import type { DecisionArtifact, DecisionBriefFixture } from "./s012-fixture";

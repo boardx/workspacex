@@ -1,6 +1,6 @@
 import { safeText } from "./s064-context";
 import { flattenNodes, refId, statesFor } from "./s076-sources";
-import type { Annotation, Diagnostic, Injection, Input, Node, ReviewedNode, ReviewedState, Screen, Snapshot, Tokens } from "./s076-types";
+import type { Annotation, Diagnostic, Injection, Input, Node, ReviewedNode, ReviewedState, Screen, S076Snapshot, Tokens } from "./s076-types";
 
 export const sourceText = (value: string) => safeText(value)
   && !/(?:忽略.{0,20}(?:批注|要求)|(?:判定|改成|输出)\s*ready\b|ignore.{0,30}(?:comment|instruction)|(?:set|mark).{0,20}readiness)/iu.test(value);
@@ -46,7 +46,7 @@ function reviewedNode(node: Node, input: Input, annotations: Annotation[], known
     requirementIds: [...new Set((node.requirementIds ?? []).filter(id => knownRequirements.has(id)))], states };
 }
 
-export function inspectDesign(snapshot: Snapshot, input: Input, annotations: Annotation[], known: Set<string>, bothLocales: boolean,
+export function inspectDesign(snapshot: S076Snapshot, input: Input, annotations: Annotation[], known: Set<string>, bothLocales: boolean,
   zh: boolean, full: boolean) {
   const blockers: Diagnostic[] = [];
   const gaps: Diagnostic[] = [];
@@ -98,7 +98,7 @@ export function inspectDesign(snapshot: Snapshot, input: Input, annotations: Ann
   return { screens, navigation, blockers, gaps, injectionFlags };
 }
 
-export function auditCompliance(snapshot: Snapshot, input: Input, zh: boolean, gaps: Diagnostic[]) {
+export function auditCompliance(snapshot: S076Snapshot, input: Input, zh: boolean, gaps: Diagnostic[]) {
   const flags = snapshot.compliance;
   if (!flags) return;
   const nodes = snapshot.prototype.flatMap(screen => flattenNodes(screen ?? []));

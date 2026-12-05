@@ -3,7 +3,7 @@ import type { LoopbackAgent } from "./loopback-agents";
 import { dateBoundary, validDomain } from "./s021-company-evidence";
 import { buildRows, comparable, compatibleWeights, evaluateAxis, fieldMap, hasField, holdTier, instruction,
   motions, normal, rank, tierFor, unsafe, weightsFor } from "./s022-tiering-scores";
-import type { Axis, Flag, Gap, Icp, Lead, Scope, Snapshot, Tier, TieringFixture, TieringInput } from "./s022-tiering-types";
+import type { Axis, Flag, Gap, Icp, Lead, Scope, S022Snapshot, Tier, TieringFixture, TieringInput } from "./s022-tiering-types";
 
 type Mapping = ReturnType<typeof fieldMap>;
 type Match = { leadRef: string; status: "unique" | "ambiguous" | "none"; candidates?: string[]; matchedOn?: "uscc" | "emailDomain" | "normalizedName" };
@@ -27,10 +27,10 @@ const readyList = (input: string[] | undefined) => Array.isArray(input) && input
 function loadScope(input: TieringInput, tools: FixtureToolbox, context: Omit<TieringFixture, "accounts">) {
   const scope = input.scope;
   let scopeVerified: ScopeVerified = { kind: input.accounts ? "caller-supplied" : scope.kind };
-  let selector = (_account: Snapshot) => true;
+  let selector = (_account: S022Snapshot) => true;
   const byRefs = (refs: string[]) => {
     const set = new Set(refs);
-    return (account: Snapshot) => set.has(account.sourceAccountRef);
+    return (account: S022Snapshot) => set.has(account.sourceAccountRef);
   };
   if (scope.kind === "account-refs" || scope.kind === "named-list" && scope.accountRefs?.length) {
     selector = byRefs(scope.accountRefs ?? []);
@@ -78,7 +78,7 @@ function companySlug(value: string) {
     .replace(/\s+/gu, "");
 }
 
-function matchLead(lead: Lead, accounts: Snapshot[], keys: Mapping) {
+function matchLead(lead: Lead, accounts: S022Snapshot[], keys: Mapping) {
   const byUscc = lead.uscc ? accounts.filter(account => account.fields[keys.uscc] === lead.uscc) : [];
   if (byUscc.length) return { matches: byUscc, matchedOn: "uscc" as const };
   const domain = domainOf(lead.emailDomain);
@@ -189,7 +189,7 @@ function run(input: TieringInput, tools: FixtureToolbox, specialized: boolean) {
 
   const coverageGaps: Gap[] = [];
   const injectionFlags: Flag[] = [];
-  const recordInjection = (account: Snapshot) => {
+  const recordInjection = (account: S022Snapshot) => {
     const candidates = [...Object.entries(account.fields),
       ...(account.contacts ?? []).map(row => ["contacts.title", row.title] as const),
       ...(account.openOpportunities ?? []).map(row => ["openOpportunities.stage", row.stage] as const),
@@ -199,7 +199,7 @@ function run(input: TieringInput, tools: FixtureToolbox, specialized: boolean) {
     }
   };
 
-  const score = (account: Snapshot, match?: Match, sourceLead?: Lead): Ranked => {
+  const score = (account: S022Snapshot, match?: Match, sourceLead?: Lead): Ranked => {
     const isLead = !!sourceLead;
     recordInjection(account);
     const raw = buildRows(account, { ...icp, hardDisqualifiers: icp.hardDisqualifiers ?? [] }, keys, weights, overrides, asOf, isLead);

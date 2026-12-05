@@ -2,9 +2,9 @@ import type { FixtureToolbox } from "./fixture-tools";
 import type { LoopbackAgent } from "./loopback-agents";
 import { auditCompliance, inspectDesign, rawValues, sourceText } from "./s076-audit";
 import { designFingerprint, error, flattenNodes, loadHandoff, statesFor } from "./s076-sources";
-import type { Input, Node, Requirement, Screen, State } from "./s076-types";
+import type { Input, Node, Requirement, Screen, S076State } from "./s076-types";
 
-type Criterion = { criterionId: string; requirementId: string; screenIndex: number; nodeIds: string[]; state?: State;
+type Criterion = { criterionId: string; requirementId: string; screenIndex: number; nodeIds: string[]; state?: S076State;
   given: string; when: string; then: string };
 const unique = <T>(rows: T[]) => [...new Set(rows)];
 const vague = /美观|体验流畅|直观易用|\b(?:looks? good|beautiful|seamless|user.friendly)\b/iu;

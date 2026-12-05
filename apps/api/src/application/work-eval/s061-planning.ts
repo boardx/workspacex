@@ -1,6 +1,6 @@
 import type { FixtureToolbox } from "./fixture-tools";
 import { fingerprint } from "./s021-company-evidence";
-import { categories, impacts, rungs, type Assumption, type Category, type Criterion, type DiscoveryArtifact, type Input, type Market, type Ref, type Request, type Test } from "./s061-types";
+import { categories, impacts, rungs, type Assumption, type Category, type Criterion, type DiscoveryArtifact, type Input, type Market, type S061Ref, type S061Request, type Test } from "./s061-types";
 
 export const error = (code: string) => ({ error: { code } });
 const canonical = (value: object) => Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
@@ -8,7 +8,7 @@ const machineCriterion = ({ metric, op, numerator, denominator }: Criterion) => 
 export const digest = (tests: Test[]) => fingerprint(tests.map(({ assumptionId, targetRung, pass, fail, minSample }) =>
   canonical({ assumptionId, targetRung, pass: machineCriterion(pass), fail: machineCriterion(fail), minSample: canonical(minSample) })));
 
-export function storedPlan(tools: FixtureToolbox, ref: Ref) {
+export function storedPlan(tools: FixtureToolbox, ref: S061Ref) {
   const { artifacts } = tools.readDiscoveryArtifacts(ref.planId, "skill-artifact.read");
   const plans = artifacts.flatMap(row => row.kind === "plan" && row.value.planId === ref.planId ? [row.value] : []);
   if (plans.some(row => row.planVersion > ref.planVersion)) return error("PLAN_VERSION_STALE");
@@ -54,7 +54,7 @@ function frame(input: Extract<Input, { mode: "plan" }>, specialized: boolean) {
   };
 }
 
-export function requestFor(test: Test, assumption: Assumption, market: Market): Request[] {
+export function requestFor(test: Test, assumption: Assumption, market: Market): S061Request[] {
   if (test.evidenceOwner === "external") return [];
   return [{ requestId: `request-${test.testId}`, toSkill: test.evidenceOwner, testIds: [test.testId], researchQuestion: assumption.text,
     ...(market !== "US" ? { piplScope: { purpose: "Product discovery", consentRequired: true, crossBorder: market === "global" } } : {}) }];

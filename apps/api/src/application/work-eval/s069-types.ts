@@ -1,13 +1,13 @@
 export type Horizon = "now" | "next" | "later";
 export type Commitment = "committed" | "planned" | "directional";
-export type Kind = "bet" | "incremental" | "foundation";
+export type S069Kind = "bet" | "incremental" | "foundation";
 export type Bucket = "feature" | "health";
 export type Calendar = "CN-mainland" | "US-federal" | "custom";
 export type Outcome = { outcomeId: string; statement: string; metricRef: string; targetValue?: number };
-export type EvidenceRef = { skill: "S155" | "S008" | "S072" | "S009"; artifactId: string; itemId?: string };
+export type S069EvidenceRef = { skill: "S155" | "S008" | "S072" | "S009"; artifactId: string; itemId?: string };
 export type Expected = { metricRef: string; definitionVersion: string; direction: "up" | "down"; targetValue: number; targetSetAt: string; reviewAfter: string };
 export type Initiative = {
-  initiativeId: string; title: string; kind: Kind; bucket: Bucket;
+  initiativeId: string; title: string; kind: S069Kind; bucket: Bucket;
   estimate: { personWeeks: number; confidence: "high" | "medium" | "low" } | { appetiteWeeks: number };
   outcomeId?: string; requestedBy?: string[]; hardDeadline?: { date: string; source: "contract" | "regulation" | "launch-event" }; announced?: boolean;
 };
@@ -23,13 +23,13 @@ export type Input = {
   horizonConfig?: { nowEnd: string; nextEnd: string; laterEnd: string };
   capacity: { teams: { teamId: string; headcount: number; knownOverheadDays?: number; ptoDays?: number }[];
     plannedWorkRatio?: number; allocation?: Allocation };
-  outcomes: Outcome[]; initiatives: Initiative[]; dependencies?: Dependency[]; evidenceRefs?: EvidenceRef[];
+  outcomes: Outcome[]; initiatives: Initiative[]; dependencies?: Dependency[]; evidenceRefs?: S069EvidenceRef[];
 };
 export type Item = {
   itemId: string; initiativeId: string; title: string; themeOutcomeId: string | null; horizon: Horizon; commitment: Commitment;
   targetWindow?: string; outcomeLink: "anchored" | "unanchored"; expectedOutcome?: Expected; rank: number | null;
   rankOverride?: { reason: "capacity" | "dependency" | "hard-deadline" | "appetite"; note: string }; appetiteWeeks?: number;
-  scopeCut?: string; dependsOn: string[]; evidenceRefs: EvidenceRef[];
+  scopeCut?: string; dependsOn: string[]; evidenceRefs: S069EvidenceRef[];
 };
 export type PriorItem = Pick<Item, "itemId" | "initiativeId" | "horizon" | "commitment" | "targetWindow" | "scopeCut"> & { requestedBy?: string[] };
 export type Adjustment = { itemId: string; rule: "B3" | "B4" | "C3"; from: string; to: string };
@@ -39,5 +39,5 @@ export type RoadmapArtifact =
   | { kind: "ranking"; scopeId: string; bands: string[][]; pinned?: string[] }
   | { kind: "prior"; scopeId: string; version: number; items: PriorItem[]; churnNow: number | null; previousChurnNow?: number | null }
   | { kind: "targets"; targets: Record<string, Expected> }
-  | { kind: "evidence"; scopeId: string; skill: EvidenceRef["skill"]; itemId?: string; initiatives: string[]; trigger: Exclude<Trigger, "strategy">; internalOnly?: boolean };
-export type HydratedEvidence = { ref: EvidenceRef; record: Extract<RoadmapArtifact, { kind: "evidence" }> };
+  | { kind: "evidence"; scopeId: string; skill: S069EvidenceRef["skill"]; itemId?: string; initiatives: string[]; trigger: Exclude<Trigger, "strategy">; internalOnly?: boolean };
+export type HydratedEvidence = { ref: S069EvidenceRef; record: Extract<RoadmapArtifact, { kind: "evidence" }> };

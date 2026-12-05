@@ -2,7 +2,7 @@ import type { FixtureToolbox } from "./fixture-tools";
 import { isConstructionRequest, isSolutionWording, safeText } from "./s064-context";
 import { assertionCeilings } from "./s064-types";
 import { canonical, relevant } from "./s065-policy";
-import type { Focus, Input, Subject } from "./s066-types";
+import type { Focus, Input, S066Subject } from "./s066-types";
 
 export const error = (code: string) => ({ error: { code } });
 export const chinese = (input: Input) => input.locale === "zh-CN";
@@ -26,7 +26,7 @@ export function readFrame(input: Input, tools: FixtureToolbox) {
 }
 
 export function readGrounding(input: Input, tools: FixtureToolbox, statement: string) {
-  const pool: { source: string; finding: Subject["finding"] }[] = [];
+  const pool: { source: string; finding: S066Subject["finding"] }[] = [];
   for (const id of new Set(input.groundingRefs?.map(ref => ref.synthesisId))) {
     if (!tools.has("wx_knowledge_read")) {
       return error(tools.brainstormContext()?.knownResourceIds?.includes(id) ? "GROUNDING_ACCESS_DENIED" : "GROUNDING_REF_NOT_FOUND");
@@ -44,7 +44,7 @@ export function readGrounding(input: Input, tools: FixtureToolbox, statement: st
   }
   const counts = new Map<string, number>();
   for (const row of pool) counts.set(row.finding.findingId, 1 + (counts.get(row.finding.findingId) ?? 0));
-  const findings: Subject[] = pool.filter(row => relevant(row.finding.claim, statement)).map(row => ({
+  const findings: S066Subject[] = pool.filter(row => relevant(row.finding.claim, statement)).map(row => ({
     id: counts.get(row.finding.findingId) === 1 ? row.finding.findingId : `${row.source}#${row.finding.findingId}`,
     finding: row.finding, topic: row.finding.claim,
   }));

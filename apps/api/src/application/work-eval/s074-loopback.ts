@@ -4,7 +4,7 @@ import type { LoopbackAgent } from "./loopback-agents";
 import { buildFunnel } from "./s074-funnel";
 import { digest, error, readDataset, readDefinition, validateEvents, verifyExperiment } from "./s074-sources";
 import { experimentDirection, scoreCandidate, scriptVersion } from "./s074/activation-metrics.mjs";
-import type { Candidate, Dataset, Definition, Experiment, Input, Retention, Scored, Subject } from "./s074-types";
+import type { S074Candidate, Dataset, Definition, Experiment, Input, Retention, Scored, S074Subject } from "./s074-types";
 
 const protectedCount = (value: number, k: number) => value > 0 && value < k ? null : value;
 const order = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
@@ -29,7 +29,7 @@ function definitionFor(row: Scored, input: Input, retention: Retention): Definit
     causalStatus: "correlational", evidence: row.evidence, retention: { event: retention.event, horizonDays: retention.horizonDays } };
 }
 
-function define(input: Input, subjects: Subject[], dataset: Dataset, retention: Retention, k: number, specialized: boolean) {
+function define(input: Input, subjects: S074Subject[], dataset: Dataset, retention: Retention, k: number, specialized: boolean) {
   const candidates = topics(input, dataset);
   if (!candidates.length) return error("UNIT_MISMATCH");
   const zh = input.locale === "zh-CN";

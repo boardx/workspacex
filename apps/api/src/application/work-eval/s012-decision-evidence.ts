@@ -1,5 +1,5 @@
 import type { FixtureToolbox } from "./fixture-tools";
-import type { Assessment, DecisionArtifact, DecisionAssumption, Omission } from "./s012-fixture";
+import type { Assessment, DecisionArtifact, DecisionAssumption, S012Omission } from "./s012-fixture";
 import type { Certainty, Floor } from "./s012-decision-policy";
 
 type Claim = Extract<DecisionArtifact, { kind: "claims" }>["claims"][number];
@@ -12,12 +12,12 @@ type Basis =
   | { kind: "unknown" }
   | { kind: "withheld"; reason: "unauthorized" };
 export type Cell = { criterionId: string; rating: Assessment["rating"] | "unknown"; basis: Basis; note: string };
-export type CellAssessment = { cell: Cell; floor: Floor; demandEvidence: boolean; utility?: number; omission?: Omission };
+export type CellAssessment = { cell: Cell; floor: Floor; demandEvidence: boolean; utility?: number; omission?: S012Omission };
 
 type Upstream = { claims: Claim[]; findings: Finding[]; assumptions: DecisionAssumption[] };
 
 export function createEvidenceReader(tools: FixtureToolbox, audience: string[], data: Upstream) {
-  const cached = new Map<string, Omission | null>();
+  const cached = new Map<string, S012Omission | null>();
   const cite = (reference: string | undefined) => {
     if (!reference) return "citation-reverify-failed";
     if (!cached.has(reference)) {
@@ -29,7 +29,7 @@ export function createEvidenceReader(tools: FixtureToolbox, audience: string[], 
   };
   return (criterionId: string, assessment: Assessment | undefined): CellAssessment => {
     const demandEvidence = assessment?.loadBearing ?? true;
-    const missing = (reason?: Omission): CellAssessment => ({
+    const missing = (reason?: S012Omission): CellAssessment => ({
       cell: reason === "unauthorized" && assessment ? {
         criterionId, rating: assessment.rating, basis: { kind: "withheld", reason },
         note: "该依据对当前受众不可见。",

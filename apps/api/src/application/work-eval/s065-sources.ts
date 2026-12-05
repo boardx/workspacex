@@ -1,7 +1,7 @@
 import type { FixtureToolbox } from "./fixture-tools";
 import { assertionCeilings } from "./s064-types";
 import { clean, localized } from "./s065-policy";
-import type { Input, LocatedFinding, MapFrame, Opportunity, OpportunityArtifact, Readout, Root, Snapshot, Synthesis } from "./s065-types";
+import type { Input, LocatedFinding, MapFrame, Opportunity, OpportunityArtifact, Readout, Root, S065Snapshot, Synthesis } from "./s065-types";
 
 export const error = (code: string) => ({ error: { code } });
 type Kind = OpportunityArtifact["kind"];
@@ -47,7 +47,7 @@ export function readRoot(input: Input, tools: FixtureToolbox) {
   return { root, frame };
 }
 
-export function readEvidence(input: Input, tools: FixtureToolbox, prior: Snapshot | undefined) {
+export function readEvidence(input: Input, tools: FixtureToolbox, prior: S065Snapshot | undefined) {
   let readout: Readout | undefined;
   if (input.readoutRef) {
     const { planId, planVersion } = input.readoutRef;

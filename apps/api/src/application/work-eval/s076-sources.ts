@@ -2,15 +2,15 @@ import { designPrototype, designWorkbench } from "@repo/contracts";
 import type { FixtureToolbox } from "./fixture-tools";
 import { fingerprint } from "./s021-company-evidence";
 import { safeText } from "./s064-context";
-import { requiredStates, type Input, type Node, type Snapshot, type State, type Tokens } from "./s076-types";
+import { requiredStates, type Input, type Node, type S076Snapshot, type S076State, type Tokens } from "./s076-types";
 
 export const error = (code: string) => ({ error: { code } });
 export const includes = <T>(rows: readonly T[], token: T) => rows.includes(token);
 export const refId = (value: string) => /^[a-zA-Z0-9_:@.#-]{1,160}$/u.test(value);
 export const flattenNodes = (rows: Node[]): Node[] => rows.flatMap(row => [row, ...flattenNodes(row.children ?? [])]);
 
-export function statesFor(node: Node, bothLocales: boolean, miniProgram = false): State[] {
-  const states: State[] = [...requiredStates[node.type]];
+export function statesFor(node: Node, bothLocales: boolean, miniProgram = false): S076State[] {
+  const states: S076State[] = [...requiredStates[node.type]];
   if (node.type === "checkbox" && node.selectAll) states.push("indeterminate");
   if (node.type === "progress" && !node.determinate) states.push("indeterminate-progress");
   if (miniProgram && node.type === "navbar" && !states.includes("long-content")) states.push("long-content");
@@ -27,12 +27,12 @@ function canonical(value: unknown): Canonical {
   if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") return value;
   return null;
 }
-export const designFingerprint = (snapshot: Snapshot) => fingerprint(canonical({
+export const designFingerprint = (snapshot: S076Snapshot) => fingerprint(canonical({
   frames: snapshot.frames, prototype: snapshot.prototype, links: snapshot.links, tokens: snapshot.tokens,
   accent: snapshot.accent, theme: snapshot.theme, template: snapshot.template,
 }));
 
-function parseTokens(snapshot: Snapshot): Tokens | undefined {
+function parseTokens(snapshot: S076Snapshot): Tokens | undefined {
   const parsed = designWorkbench.DesignTokens.safeParse(snapshot.tokens);
   const accent = designWorkbench.PrototypeAccent.safeParse(snapshot.accent);
   if (!parsed.success || !accent.success || !includes(["light", "dark"], snapshot.theme)) return undefined;

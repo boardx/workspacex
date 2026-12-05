@@ -8,13 +8,13 @@ export type Entity = { sourceRecordRef: string; displayName: string; ownerId: st
 export type FieldSchema = { apiName: string; label: string; semantic?: string; type: string; picklist?: string[]; writable?: boolean; nullable?: boolean };
 export type Schema = { fields: FieldSchema[]; stageOrder?: string[]; stageExitCriteria?: Record<string, string[]>; closedStages?: string[] };
 export type History = { field: string; changedAt: string; from: unknown; to: unknown };
-export type Snapshot = { sourceRecordRef: string; fields: Record<string, Value>; fieldHistory?: History[] };
-export type Opportunity = Snapshot & {
+export type S029Snapshot = { sourceRecordRef: string; fields: Record<string, Value>; fieldHistory?: History[] };
+export type Opportunity = S029Snapshot & {
   accountName: string; displayName: string; ownerId: string; teamId?: string; closed?: boolean; currency?: string;
   modified?: Record<string, { at: string; by?: string }>;
 };
 export type PlanInput = {
-  asOf: string; target: Target; changes: Proposal[]; crmSchema?: Schema; recordSnapshot?: Snapshot;
+  asOf: string; target: Target; changes: Proposal[]; crmSchema?: Schema; recordSnapshot?: S029Snapshot;
   lockedPeriods?: { start: string; end: string }[]; thresholds?: { amountSwingPct?: number; closeSlipRepeat?: number };
   runContext: { attended: boolean };
 };

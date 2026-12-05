@@ -1,7 +1,7 @@
 import { safeText } from "./s064-context";
 import { commandLike, type resolveIncident } from "./s177-sources";
 import { instant } from "./source-values";
-import type { EventKind, Impact, Input, ReadEvent, State, Timeline } from "./s177-types";
+import type { EventKind, Impact, Input, ReadEvent, S177State, Timeline } from "./s177-types";
 
 export type Loaded = Exclude<ReturnType<typeof resolveIncident>, { error: unknown }>;
 const legalConclusion = /违法|必须通报|必须通知|已构成|依法必须通知|\b(?:violat(?:es?|ion)|illegal|must report|must notify|legally required)\b/iu;
@@ -38,11 +38,11 @@ export function observedState(events: ReadEvent[], previous: Loaded["previous"],
   const historicalResolution = events.some(({ entry, injected }) => !injected && entry.kind === "resolved"
     && entry.approvedTransition && entry.verifiedStable && entry.confidence === "recorded"
     && (!previous || instant(entry.originalTime) <= instant(previous.asOf)));
-  let state: State = previous?.state === "resolved" && !historicalResolution ? "monitoring" : previous?.state ?? "investigating";
+  let state: S177State = previous?.state === "resolved" && !historicalResolution ? "monitoring" : previous?.state ?? "investigating";
   if (previous?.state === "resolved" && !historicalResolution) limitations.push(zh ? "上一版的恢复证据不可核对，保持监测。"
     : "The earlier resolution evidence could not be verified; retain monitoring.");
   const threshold = previous ? instant(previous.asOf) : -Infinity;
-  const order: State[] = ["investigating", "identified", "mitigated", "monitoring", "resolved"];
+  const order: S177State[] = ["investigating", "identified", "mitigated", "monitoring", "resolved"];
   let cycleStart = previous?.state === "investigating" ? threshold : -Infinity;
   for (const { entry, injected } of events) {
     const at = instant(entry.originalTime);
@@ -53,7 +53,7 @@ export function observedState(events: ReadEvent[], previous: Loaded["previous"],
       continue;
     }
     const verifiedResolution = entry.kind === "resolved" && entry.approvedTransition && entry.verifiedStable;
-    let next: State | undefined = verifiedResolution ? "resolved" : entry.approvedTransition ? requested : undefined;
+    let next: S177State | undefined = verifiedResolution ? "resolved" : entry.approvedTransition ? requested : undefined;
     if (!next && entry.kind === "mitigated" && state !== "resolved" && state !== "monitoring") next = full ? "mitigated" : "resolved";
     if (!next) continue;
     if (order.indexOf(next) < order.indexOf(state)) {
@@ -72,7 +72,7 @@ function duration(delta: number) {
   const seconds = (delta % 60_000) / 1000;
   return `PT${hours ? `${hours}H` : ""}${minutes ? `${minutes}M` : ""}${seconds || !hours && !minutes ? `${seconds}S` : ""}`;
 }
-export function metrics(timeline: Timeline[], cycleStart: number, state: State) {
+export function metrics(timeline: Timeline[], cycleStart: number, state: S177State) {
   const first = (kind: EventKind, after: number) => timeline.find(row => row.kind === kind && row.confidence === "recorded" && Date.parse(row.at) >= after);
   const delta = (from?: Timeline, to?: Timeline) => from && to ? duration(Date.parse(to.at) - Date.parse(from.at)) : "not-computable";
   const start = first("impact-start", cycleStart);
@@ -131,9 +131,9 @@ export function legalReview(context: Loaded, exposure: string) {
     : "Legal should confirm applicability and set the trigger time based on verified awareness or determination." };
 }
 
-export function updateDraft(input: Input, context: Loaded, timeline: Timeline[], state: State, severityLevel: string) {
+export function updateDraft(input: Input, context: Loaded, timeline: Timeline[], state: S177State, severityLevel: string) {
   const audience = input.audience ?? "internal-responders";
-  const stateLabel: Record<State, [string, string]> = {
+  const stateLabel: Record<S177State, [string, string]> = {
     investigating: ["正在核实影响。", "We are investigating the impact."],
     identified: ["已确定影响，正在处理。", "We have identified the impact and are responding."],
     mitigated: ["影响已缓解，仍在核对恢复。", "The impact has been mitigated and recovery is still being verified."],
