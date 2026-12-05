@@ -389,6 +389,7 @@ export interface ToolTrace {
 
 export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
   "ticket.read",
+  "survey.read",
   "wx_knowledge_search",
   "web_search",
   "fetch_url",
@@ -687,7 +688,8 @@ export class FixtureToolbox {
     return this.fixture.supportContext;
   }
 
-  readSupportArtifact(ref: string, tool: "ticket.read" | "wx_knowledge_read" | "crm.read" | "product.usage.read" | "tracker.read") {
+  readSupportArtifact(ref: string, tool: "ticket.read" | "wx_knowledge_read" | "crm.read" | "product.usage.read" | "tracker.read"
+    | "transcript.read" | "mail.search" | "survey.read") {
     this.record(tool, ref);
     const context = this.fixture.supportContext;
     if (!context || this.fixture.sourceAccess?.[ref]) return undefined;

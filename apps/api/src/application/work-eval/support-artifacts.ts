@@ -8,4 +8,6 @@ import type { QbrArtifact } from "./s191-types";
 
 import type { SaveArtifact } from "./s192-types";
 
-export type SupportArtifact = TriageArtifact | ReplyArtifact | EscalationArtifact | KbArtifact | QbrArtifact | SaveArtifact;
+import type { VocArtifact } from "./s193-types";
+
+export type SupportArtifact = TriageArtifact | ReplyArtifact | EscalationArtifact | KbArtifact | QbrArtifact | SaveArtifact | VocArtifact;

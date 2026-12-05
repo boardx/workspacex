@@ -1,3 +1,4 @@
+import { genericVocBaseline, s193VocLoopback } from "./s193-loopback";
 import { genericRenewalSaveBaseline, s192RenewalSaveLoopback } from "./s192-loopback";
 import { genericQbrBaseline, s191QbrLoopback } from "./s191-loopback";
 import { genericKbArticleBaseline, s190KbArticleLoopback } from "./s190-loopback";
@@ -342,6 +343,7 @@ export const LOOPBACK_SUBJECTS: Readonly<Record<string, LoopbackAgent>> = {
   S190: s190KbArticleLoopback,
   S191: s191QbrLoopback,
   S192: s192RenewalSaveLoopback,
+  S193: s193VocLoopback,
 };
 
 /** Baselines are registered deliberately with the task they can actually perform. */
@@ -355,6 +357,7 @@ export const LOOPBACK_BASELINES: Readonly<Record<string, LoopbackAgent>> = {
   S190: genericKbArticleBaseline,
   S191: genericQbrBaseline,
   S192: genericRenewalSaveBaseline,
+  S193: genericVocBaseline,
   S172: genericDataStoryBaseline,
   S003: genericAgentBaselineLoopback,
   S005: genericPrepBaseline,

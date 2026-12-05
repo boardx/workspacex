@@ -243,6 +243,8 @@ metadata:
                             - business-change
                             - onboarding
                             - other
+                        note:
+                          type: string
                         evidenceRefs:
                           type: array
                           items:

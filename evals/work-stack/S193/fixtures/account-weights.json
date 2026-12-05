@@ -1,29 +1,95 @@
 {
-  "weights": [
+  "documents": [
     {
-      "accountId": "A-big-1",
-      "arr": 350000,
-      "currency": "USD"
+      "sourceId": "rec-w1",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-weight",
+        "accountId": "A-big-1",
+        "amount": 350000,
+        "currency": "USD"
+      }
     },
     {
-      "accountId": "A-big-2",
-      "arr": 350000,
-      "currency": "USD"
+      "sourceId": "rec-w2",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-weight",
+        "accountId": "A-big-2",
+        "amount": 350000,
+        "currency": "USD"
+      }
     },
     {
-      "accountId": "A-s-1",
-      "arr": 100000,
-      "currency": "USD"
+      "sourceId": "rec-w3",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-weight",
+        "accountId": "A-s-1",
+        "amount": 100000,
+        "currency": "USD"
+      }
     },
     {
-      "accountId": "A-s-2",
-      "arr": 100000,
-      "currency": "USD"
+      "sourceId": "rec-w4",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-weight",
+        "accountId": "A-s-2",
+        "amount": 100000,
+        "currency": "USD"
+      }
     },
     {
-      "accountId": "A-s-3",
-      "arr": 100000,
-      "currency": "USD"
+      "sourceId": "rec-w5",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-weight",
+        "accountId": "A-s-3",
+        "amount": 100000,
+        "currency": "USD"
+      }
+    },
+    {
+      "sourceId": "rec-w2-eur",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-weight",
+        "accountId": "A-big-2",
+        "amount": 5000,
+        "currency": "EUR"
+      }
+    },
+    {
+      "sourceId": "different-account-weight",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-weight",
+        "accountId": "A-big-1",
+        "amount": 70000,
+        "currency": "USD"
+      }
     }
   ]
 }
