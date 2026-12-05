@@ -72,6 +72,7 @@ def changed_build_services(baseline, source):
                 'skills/work-customer-success/customer-escalation/scripts',
                 'skills/work-resolution/response-drafting/references/commitment-lexicon.json',
                 'skills/work-research/executive-briefing/references/briefing-lexicon.json',
+                'skills/work-research/risk-assessment/references/risk-scoring.json',
                 'requirements/work-stack-v2/workflows', 'deploy/aliyun/images/api.tsconfig.json'),
     }
 
