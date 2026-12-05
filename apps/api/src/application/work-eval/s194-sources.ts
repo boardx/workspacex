@@ -1,19 +1,11 @@
-import { createHash } from "node:crypto";
+import { fixtureFingerprint } from "./fixture-fingerprint";
 import type { FixtureToolbox } from "./fixture-tools";
 import { error, instant, validRef } from "./source-values";
 import type { Input } from "./s194-types";
 
-function canonical(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(canonical);
-  if (value !== null && typeof value === "object") {
-    return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
-      .map(([key, field]) => [key, canonical(field)]));
-  }
-  return value;
-}
 export const exportDigest = (tickets: Input["tickets"]) => {
   const sorted = [...tickets].sort((a, b) => a.ticketId < b.ticketId ? -1 : a.ticketId > b.ticketId ? 1 : 0);
-  return createHash("sha256").update(JSON.stringify(canonical(sorted))).digest("hex");
+  return fixtureFingerprint(sorted);
 };
 const invalid = () => error("SUPPORT_OPS_INPUT_INVALID");
 const forbidden = () => error("SUPPORT_OPS_SCOPE_FORBIDDEN");
