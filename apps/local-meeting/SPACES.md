@@ -1,6 +1,6 @@
 # WorkspaceX 三维工作空间方案
 
-WorkspaceX 的空间围绕人在做的工作设计。同一份工件可以在个人空间产生，经过明确分享进入团队空间，然后带到共享空间评审。角色、布局、白板和语音让参与者知道谁在场、在看什么、能做什么。空间切换只同步空间编号和状态，静态家具与角色的渲染都在每个人的设备上完成。
+WorkspaceX 的空间围绕人在做的工作设计。同一份工件可以在个人空间产生，经过明确分享进入团队空间，然后带到共享空间评审。角色、布局、白板和语音让参与者知道谁在场、在看什么、能做什么。浏览其它布局时仅改变自己的画面。点击「同步到会议」后只同步空间编号和状态，静态家具与角色的渲染都在每个人的设备上完成。
 
 参考 Steelcase 的 [Signature Spaces](https://www.steelcase.com/signature-spaces/)、[Hybrid Collaboration](https://www.steelcase.com/spaces/hybrid-collection/)、[Space Planning Ideas](https://www.steelcase.com/asia-en/resources/space-planning-ideas/) 和 [Innovation Center](https://www.steelcase.com/spaces-inspiration/resilient-workplace/innovation-center/)。场景是 WorkspaceX 根据这些工作方式制作的布局。家具来自 Sand3D 精选库，见 [素材来源](renderer/assets/sources.json)。
 

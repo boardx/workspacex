@@ -1,6 +1,6 @@
 import { Voice } from "/voice.js";
 import { startPose } from "/pose.js";
-import { createSpace } from "/space.js";
+import { createSpace, spaceName } from "/space.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("board-canvas");
@@ -12,11 +12,18 @@ const seats = Array.from({ length: 10 }, (_, seat) => {
   element.dataset.seat = String(seat);
   const name = document.createElement("span");
   name.className = "person-name";
-  element.append(name);
+  const detail = document.createElement("span");
+  detail.className = "person-detail";
+  const speech = document.createElement("span");
+  speech.className = "speech-label";
+  speech.textContent = "发言中";
+  speech.hidden = true;
+  element.append(name, detail, speech);
   $("seats").append(element);
-  return { element, name, pose: null };
+  return { element, name, detail, speech, pose: null };
 });
 let space = 0;
+let roomSpace = null;
 let spaceView;
 const styleControls = ["coat", "skin", "form"].map($);
 const currentModel = () => styleControls.map((field) => Number(field.value));
@@ -28,8 +35,8 @@ styleControls.forEach((field) => field.addEventListener("change", () => {
   try { localStorage.setItem("wsx.local-avatar", JSON.stringify(currentModel())); } catch {}
 }));
 void createSpace($, (next) => {
-  if (mySeat === null) selectSpace(next);
-  else send({ type: "space", space: next });
+  selectSpace(next);
+  setView(false);
 }).then((view) => {
   spaceView = view;
   view.select(space);
@@ -38,7 +45,26 @@ void createSpace($, (next) => {
 function selectSpace(next) {
   space = next;
   spaceView?.select(next);
+  renderRoomContext();
 }
+
+function renderRoomContext() {
+  $("room-context").hidden = roomSpace === null;
+  $("preview-actions").hidden = roomSpace === null || roomSpace === space;
+  $("room-layout").textContent = roomSpace === null ? "" : `会议空间 · ${spaceName(roomSpace)}`;
+}
+
+function followRoom(next) {
+  const following = roomSpace === null || space === roomSpace || space === next;
+  roomSpace = next;
+  if (following) selectSpace(next);
+  else renderRoomContext();
+}
+
+$("return-room").addEventListener("click", () => selectSpace(roomSpace));
+$("apply-space").addEventListener("click", () => {
+  if (roomSpace !== null && roomSpace !== space) send({ type: "space", space });
+});
 
 $("show-space").addEventListener("click", () => setView(false));
 $("show-board").addEventListener("click", () => setView(true));
@@ -71,14 +97,29 @@ function renderPeople(list) {
   }
   people = next;
   $("count").textContent = `${list.length} / 10 在场`;
-  seats.forEach(({ element, name }, i) => {
+  $("presence").hidden = mySeat === null;
+  seats.forEach(({ element, name, detail }, i) => {
     const person = people.get(i);
-    element.dataset.empty = String(!person);
+    element.hidden = !person;
     element.dataset.model = person?.model?.join(",") ?? "";
     element.dataset.raised = String(Boolean(person?.raised));
-    name.textContent = person?.name ?? "空席";
-    element.setAttribute("aria-label", `${name.textContent}${person?.raised ? "，已举手" : ""}`);
+    name.textContent = person?.name ?? "";
+    detail.textContent = i === mySeat ? "你" : "";
+    detail.hidden = i !== mySeat;
+    element.dataset.self = String(i === mySeat);
   });
+  const hands = list.filter((person) => person.raised)
+    .sort((first, second) => first.hand_order - second.hand_order);
+  const queue = $("hand-list");
+  const names = hands.map((person, place) => `${place + 1}. ${person.name}`);
+  if (queue.textContent !== names.join("")) {
+    queue.replaceChildren(...names.map((name) => {
+      const item = document.createElement("li");
+      item.textContent = name;
+      return item;
+    }));
+  }
+  $("hands").hidden = hands.length === 0;
   const raised = Boolean(people.get(mySeat)?.raised);
   $("raise").textContent = raised ? "放下手" : "举手";
   $("raise").setAttribute("aria-pressed", String(raised));
@@ -89,11 +130,15 @@ function animate(now) {
   requestAnimationFrame(animate);
   if (now - lastFrame < 65) return;
   lastFrame = now;
-  const models = seats.map(({ element, pose }, i) => {
+  const models = seats.map(({ element, speech, pose }, i) => {
     const person = people.get(i);
     const level = i === mySeat ? (micActive ? voice.localLevel : 0) : voice.level(i);
     const values = pose && now - pose.at < 600 ? pose.values : [0, 0, 0, 0, 0, 0];
-    element.dataset.speaking = String(Boolean(person && level > .12));
+    const speaking = Boolean(person && level > .12);
+    if (speech.hidden === speaking) {
+      element.dataset.speaking = String(speaking);
+      speech.hidden = !speaking;
+    }
     return {
       model: person?.model ?? currentModel(),
       visible: Boolean(person) || (mySeat === null && i === 0),
@@ -198,7 +243,7 @@ $("join").addEventListener("submit", async (event) => {
     switch (event.type) {
       case "welcome":
         mySeat = event.seat;
-        selectSpace(event.space);
+        followRoom(event.space);
         renderPeople(event.people);
         $("messages").replaceChildren();
         event.chat.forEach(appendChat);
@@ -210,7 +255,7 @@ $("join").addEventListener("submit", async (event) => {
         $("board-hint").textContent = "按住拖动即可绘制";
         status("已加入 · 摄像头未开启");
         break;
-      case "space": selectSpace(event.space); break;
+      case "space": followRoom(event.space); break;
       case "people": renderPeople(event.people); break;
       case "chat": appendChat(event.chat); break;
       case "stroke": strokes.push(event.stroke); renderBoard(); break;
@@ -310,6 +355,8 @@ function leave(message, close = true) {
   socket = null;
   if (close) previous?.close();
   mySeat = null;
+  roomSpace = null;
+  renderRoomContext();
   releaseCamera();
   voice.close();
   setMic(false);

@@ -7,6 +7,8 @@ struct Image {
     pixels: Vec<u32>,
     depth: Vec<f32>,
     view: f32,
+    zoom: f32,
+    center: [f32; 2],
 }
 
 #[derive(Clone, Copy)]
@@ -40,7 +42,7 @@ const EMPTY: Avatar = Avatar {
 
 thread_local! {
     static IMAGE: std::cell::RefCell<Image> = std::cell::RefCell::new(Image {
-        pixels: vec![0; W * H], depth: vec![f32::INFINITY; W * H], view: 0.0,
+        pixels: vec![0; W * H], depth: vec![f32::INFINITY; W * H], view: 0.0, zoom: 1.0, center: [0.0; 2],
     });
     static AVATARS: std::cell::RefCell<[Avatar; 10]> = const { std::cell::RefCell::new([EMPTY; 10]) };
 }
@@ -80,9 +82,17 @@ pub extern "C" fn avatar(
 }
 
 #[no_mangle]
-pub extern "C" fn render(scene: u32, angle: f32) -> *const u32 {
+pub extern "C" fn render(
+    scene: u32,
+    angle: f32,
+    zoom: f32,
+    center_x: f32,
+    center_z: f32,
+) -> *const u32 {
     IMAGE.with_borrow_mut(|image| {
         image.view = angle;
+        image.zoom = zoom;
+        image.center = [center_x, center_z];
         image.depth.fill(f32::INFINITY);
         for (y, row) in image.pixels.chunks_mut(W).enumerate() {
             row.fill(rgba(shade(0xe7e6dc, 1.07 - y as f32 / H as f32 * 0.14)));
@@ -109,13 +119,15 @@ fn edge(a: Vec3, b: Vec3, x: f32, y: f32) -> f32 {
 impl Image {
     fn project(&self, [x, y, z]: Vec3) -> Vec3 {
         let (sin, cos) = self.view.sin_cos();
+        let x = x - self.center[0];
+        let z = z - self.center[1];
         let right = x * cos - z * sin;
         let forward = x * sin + z * cos;
         let depth = 21.0 + forward * 0.84 - y * 0.55;
-        let scale = 900.0 / depth;
+        let scale = 820.0 * self.zoom / depth;
         [
             W as f32 * 0.5 + right * scale,
-            H as f32 * 0.62 - (y * 0.84 + forward * 0.55) * scale,
+            H as f32 * 0.59 - (y * 0.84 + forward * 0.55) * scale,
             depth,
         ]
     }
@@ -245,6 +257,7 @@ impl Image {
 }
 
 mod assets;
+mod stations;
 
 fn table(image: &mut Image, x: f32, z: f32, w: f32, d: f32, round: bool, wood: Color) {
     if round {
@@ -523,6 +536,7 @@ fn room(image: &mut Image, index: usize, seats: &[Avatar; 10]) {
     for x in [board_x - 0.7, board_x + 0.7] {
         image.cuboid([x, 0.44, 4.2], [0.045, 0.47, 0.045], 0x46544b);
     }
+    stations::draw(image, index, board_x);
     planter(image, -5.75, 3.3);
     planter(image, 5.6, 2.6);
     let personal = matches!(index, 4 | 5 | 9);

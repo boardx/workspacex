@@ -7,7 +7,7 @@ rustup target add wasm32-unknown-unknown
 pnpm --filter @repo/local-runtime meeting
 ```
 
-打开终端显示的地址（默认 http://127.0.0.1:3335）。在侧栏预览十种布局，在加入前定制角色的形态、服饰和肤色。按方向键或拖动视口转动视角。输入名字加入，房间最多 10 席。开启麦克风后，角色根据实际播放的声音开合嘴巴。每个席位都能举手、发文字、在共享白板上画线。同一房间内切换空间会同步给所有成员。十种空间的用途、分享规则和 AI 设计见 [空间方案](SPACES.md)。
+打开终端显示的地址（默认 http://127.0.0.1:3335）。在侧栏预览十种布局，在加入前定制角色的形态、服饰和肤色。按方向键或拖动视口转动视角。输入名字加入，房间最多 10 席。开启麦克风后，角色根据实际播放的声音开合嘴巴。每个席位都能举手、发文字、在共享白板上画线。在会议中选择空间会先在本机预览，点击「同步到会议」才会切换所有成员的布局。工作面视角快捷聚焦当前空间的主要协作面，回到全景或按 Home 恢复视角。十种空间的用途、分享规则和 AI 设计见 [空间方案](SPACES.md)，五轮评审见 [空间迭代](DESIGN-ROUNDS.md)。
 
 Rust 渲染器通过 WebAssembly 在浏览器运行，直接生成 3D 空间的像素。它使用深度缓冲、透视投影和面光照。家具的几何数据静态嵌入 WASM，房间只同步布局、角色参数和动作。初次加载之后不会按帧传输这些场景或家具。
 
@@ -31,7 +31,7 @@ cargo build --locked --manifest-path apps/local-meeting/Cargo.toml
 WSX_MEETING_SAMPLE_MS=30000 node apps/local-meeting/test/room.mjs
 ```
 
-先安装 WorkspaceX 的 Playwright Chromium。也可用 `WSX_CHROMIUM_PATH` 指定已有 Chromium。设置 `WSX_MEETING_SCREENSHOT` 保存截图。安装表情模型后设置 `WSX_MEETING_TEST_POSE=1`，同时验证显式启用虚拟摄像头、通过房间同步少量动作参数、关闭后释放设备。
+先安装 WorkspaceX 的 Playwright Chromium。也可用 `WSX_CHROMIUM_PATH` 指定已有 Chromium。设置 `WSX_MEETING_SCREENSHOT` 保存截图。用 `WSX_MEETING_URL=http://127.0.0.1:3335 node apps/local-meeting/test/spaces-review.mjs` 在已启动的空会议实例上复测空间迭代。设置 `WSX_DESIGN_EVIDENCE` 保存画面和检查记录。安装表情模型后设置 `WSX_MEETING_TEST_POSE=1`，同时验证显式启用虚拟摄像头、通过房间同步少量动作参数、关闭后释放设备。
 
 Rust 进程接收 WebCodecs 编码的 Opus 包，在同房的 WebSocket 上转发给其他人。浏览器解码并在本地以实际播放音量驱动嘴形。白板、聊天、举手和表情使用同一条房间连接。原型测量的是本机多客户端，需要在真实设备和弱网上进一步验证效果。测试报告中的带宽统计 WebSocket 应用载荷，包括转发音频的席位前缀，排除传输层帧头。
 

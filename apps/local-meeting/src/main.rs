@@ -30,6 +30,7 @@ struct Person {
     seat: u8,
     name: String,
     raised: bool,
+    hand_order: Option<u64>,
     model: [u8; 3],
 }
 
@@ -118,6 +119,7 @@ struct Room {
     people: BTreeMap<u8, Person>,
     chat: VecDeque<Chat>,
     strokes: VecDeque<Stroke>,
+    hand_sequence: u64,
     space: u8,
 }
 
@@ -214,6 +216,7 @@ async fn session(mut socket: WebSocket, meeting: Arc<Meeting>) {
                         seat,
                         name,
                         raised: false,
+                        hand_order: None,
                         model: [model[0].min(5), model[1].min(3), model[2].min(2)],
                     },
                 );
@@ -323,8 +326,18 @@ fn command(meeting: &Meeting, seat: u8, text: &str) {
     let mut room = meeting.room.lock().expect("room state");
     let event = match command {
         Command::Raise { raised } => {
+            let previous = room.people.get(&seat).and_then(|person| person.hand_order);
+            let order = match (raised, previous) {
+                (false, _) => None,
+                (true, Some(order)) => Some(order),
+                (true, None) => {
+                    room.hand_sequence += 1;
+                    Some(room.hand_sequence)
+                }
+            };
             if let Some(person) = room.people.get_mut(&seat) {
                 person.raised = raised;
+                person.hand_order = order;
             }
             Event::People {
                 people: room.people.values().cloned().collect(),

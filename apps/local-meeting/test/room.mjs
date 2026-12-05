@@ -73,13 +73,16 @@ try {
   await observer.waitForFunction(() => document.querySelector("#space-canvas").dataset.space === "0");
   const backgrounds = new Set();
   for (let index = 0; index < 10; index++) {
-    await speaker.locator(`[data-space="${index}"]`).filter({ visible: true }).filter({ hasText: /./ }).click();
+    await speaker.locator(`button[data-space="${index}"]`).click();
+    const apply = speaker.getByRole("button", { name: "同步到会议" });
+    if (await apply.isVisible()) await apply.click();
     await observer.waitForFunction((value) => document.querySelector("#space-canvas").dataset.space === String(value), index);
     await observer.evaluate(() => new Promise((resolve) => setTimeout(resolve, 130)));
     backgrounds.add(await scene.evaluate((canvas) => canvas.toDataURL()));
   }
   assert.equal(backgrounds.size, 10);
   await speaker.getByRole("button", { name: "项目工作室" }).click();
+  await speaker.getByRole("button", { name: "同步到会议" }).click();
   await observer.getByRole("heading", { name: "项目工作室" }).waitFor();
   const overflow = await context.newPage();
   await overflow.goto(url);

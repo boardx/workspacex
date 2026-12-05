@@ -11,6 +11,18 @@ const spaces = [
   { group: "个人与 AI", name: "个人研究室", use: "检索、阅读和整理证据。小工作台和资料架。", pattern: "The Atelier Office" },
 ];
 
+// Each focus frames the work surface for its spatial layout, in renderer units.
+const workViews = [
+  [-.12, 1.43, -.5, 1.35], [-.06, 1.40, 1.30, 1.15],
+  [-.38, 1.35, .15, .60], [-.02, 1.43, -.55, 1.70],
+  [-.22, 1.45, .10, .70], [-.02, 1.58, -1.15, .55],
+  [-.18, 1.20, 0, .20], [0, 1.45, -.4, 1.75],
+  [-.06, 1.27, 0, .30], [-.22, 1.52, 1.35, .75],
+];
+const overview = [-.38, 1, 0, 0];
+
+export const spaceName = (id) => spaces[id]?.name ?? "";
+
 const coats = [0x397d79, 0xa9573c, 0x415878, 0x687447, 0x816c94, 0xb48b43];
 const skins = [0xe1ae8a, 0xbe825f, 0x9d624a, 0x734635];
 
@@ -20,10 +32,32 @@ export async function createSpace($, choose) {
   const { instance } = await WebAssembly.instantiateStreaming(fetch("/space.wasm"));
   const renderer = instance.exports;
   let index = 0;
-  let angle = -.38;
+  let camera = [...overview];
+  function view(mode) {
+    canvas.dataset.view = mode;
+    $("work-view").setAttribute("aria-pressed", String(mode === "work"));
+    if (mode === "work") camera = [...workViews[index]];
+    else if (mode === "overview") camera = [...overview];
+  }
+  function orbit(amount) {
+    camera[0] = Math.max(-1.17, Math.min(1.17, camera[0] + amount));
+    view("custom");
+  }
+  $("work-view").addEventListener("click", () => view("work"));
+  $("reset-view").addEventListener("click", () => view("overview"));
   let drag;
   const buttons = [];
   const catalog = $("catalog");
+  const picker = $("catalog-toggle");
+  function togglePicker(open) {
+    picker.setAttribute("aria-expanded", String(open));
+  }
+  picker.addEventListener("click", () => togglePicker(picker.getAttribute("aria-expanded") !== "true"));
+  catalog.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || picker.offsetParent === null) return;
+    togglePicker(false);
+    picker.focus();
+  });
   for (const group of ["个人与 AI", "团队与 AI", "共享空间"]) {
     const part = document.createElement("section");
     const title = document.createElement("h3");
@@ -36,7 +70,13 @@ export async function createSpace($, choose) {
       button.dataset.space = String(id);
       button.textContent = space.name;
       button.title = space.pattern;
-      button.addEventListener("click", () => choose(id));
+      button.addEventListener("click", () => {
+        choose(id);
+        if (picker.offsetParent !== null) {
+          togglePicker(false);
+          picker.focus();
+        }
+      });
       part.append(button);
       buttons[id] = button;
     });
@@ -48,18 +88,24 @@ export async function createSpace($, choose) {
   });
   canvas.addEventListener("pointermove", (event) => {
     if (drag?.id !== event.pointerId) return;
-    angle += (event.clientX - drag.x) * 0.009;
+    orbit((event.clientX - drag.x) * 0.009);
     drag.x = event.clientX;
   });
   canvas.addEventListener("lostpointercapture", () => { drag = null; });
   canvas.addEventListener("keydown", (event) => {
-    if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+    if (!["ArrowLeft", "ArrowRight", "Home"].includes(event.key)) return;
     event.preventDefault();
-    angle += event.key === "ArrowLeft" ? -.12 : .12;
+    if (event.key === "Home") view("overview");
+    else orbit(event.key === "ArrowLeft" ? -.12 : .12);
   });
+  let lastFrame;
+  let frames = 0;
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  const quantize = (value) => Math.round(value * 20) / 20;
   return {
     select(next) {
       if (!spaces[next]) return;
+      if (index !== next || !canvas.dataset.view) view("overview");
       index = next;
       canvas.dataset.space = String(index);
       $("space-title").textContent = spaces[index].name;
@@ -67,14 +113,26 @@ export async function createSpace($, choose) {
       buttons.forEach((button, id) => button.setAttribute("aria-pressed", String(id === next)));
     },
     draw(people) {
-      people.forEach((person, i) => {
+      const models = people.map((person, i) => {
+        if (!person.visible) return [i, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
         const [coat, skin, form] = person.model;
-        renderer.avatar(i, coats[coat] ?? coats[0], skins[skin] ?? skins[0], form, Number(person.visible),
-          person.mouth, person.turn, person.pitch, person.blink, Number(person.raised), person.brow, person.smile);
+        return [i, coats[coat] ?? coats[0], skins[skin] ?? skins[0], form, 1,
+          reduceMotion.matches ? (person.mouth > .18 ? .30 : 0) : quantize(person.mouth),
+          reduceMotion.matches ? 0 : quantize(person.turn),
+          reduceMotion.matches ? 0 : quantize(person.pitch),
+          reduceMotion.matches ? 0 : quantize(person.blink),
+          Number(person.raised),
+          reduceMotion.matches ? 0 : quantize(person.brow),
+          reduceMotion.matches ? 0 : quantize(person.smile)];
       });
-      const ptr = renderer.render(index, angle);
+      const signature = [index, ...camera, ...models].join("/");
+      if (signature === lastFrame) return;
+      lastFrame = signature;
+      models.forEach((model) => renderer.avatar(...model));
+      const ptr = renderer.render(index, ...camera);
       const pixels = new Uint8ClampedArray(renderer.memory.buffer, ptr, canvas.width * canvas.height * 4);
       context.putImageData(new ImageData(pixels, canvas.width, canvas.height), 0, 0);
+      canvas.dataset.frames = String(++frames);
     },
   };
 }
