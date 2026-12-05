@@ -1,0 +1,12 @@
+services:
+  searxng:
+    image: searxng/searxng@sha256:a20a461d9fc6b6ac3715291d8aa2b180ba0ce479a0663cbe068a5ee95e77f7b9
+    ports:
+      - "127.0.0.1:${SEARXNG_PORT:-38081}:8080"
+    environment:
+      SEARXNG_SECRET: "${SEARXNG_SECRET:?Set a SearXNG instance secret}"
+      SEARXNG_CONTACT_URL: "${SEARXNG_CONTACT_URL:?Set a public contact URL for search engine requests}"
+      SEARXNG_SETTINGS_PATH: /etc/searxng/settings.yml
+    volumes:
+      - ./settings.yml:/etc/searxng/settings.yml:ro
+    restart: unless-stopped

@@ -69,7 +69,7 @@ it('exposes the published standard package through the actual Skills API to ordi
  * 后半段钉「其余八个包不受影响」：九个包全部 `ok`，一个都没被 standard-web 的升级
  * 连累（#3181 的 per-pack 隔离在真实发货清单上的体现）。
  */
-it('ships standard-web 1.1.2 content: the platform org actually receives the 5439-byte web-artifact, and the other eight packs are untouched', async () => {
+it('ships free web search and preserves the published web-artifact in the platform org', async () => {
   ensureDatabase(); await migrateOnce();
   const seeded = await ensurePlatformSkillCatalogSeeded();
   expect(seeded.ok).toBe(true);
@@ -90,6 +90,16 @@ it('ships standard-web 1.1.2 content: the platform org actually receives the 543
   expect(rows.rows).toHaveLength(1);
   expect(rows.rows[0]!.bytes).toBe(5439);
   expect(rows.rows[0]!.semantic_label).toBe('1.0.2');
+  const free = await asApp(PLATFORM_ORG_ID, c => c.query<{ name: string; content: string }>(
+    `SELECT s.name, convert_from(f.content, 'UTF8') AS content
+       FROM skills s
+       JOIN skill_versions v ON v.skill_id = s.id AND v.org_id = s.org_id
+       JOIN skill_version_files f ON f.version_id = v.id AND f.org_id = v.org_id AND f.path = 'SKILL.md'
+      WHERE s.org_id = $1 AND s.stable_name = 'free-web-search' AND v.published = true`, [PLATFORM_ORG_ID]));
+  expect(free.rows).toEqual([{
+    name: '免费多引擎搜索',
+    content: readFileSync(new URL('../../../../skills/standard-web/free-web-search/SKILL.md', import.meta.url), 'utf8'),
+  }]);
 }, 300000);
 
 /**

@@ -1,9 +1,10 @@
-import {afterEach,describe,it,expect} from 'vitest';
+import {afterEach,describe,it,expect,vi} from 'vitest';
 import https from 'node:https';
 import dns from 'node:dns';
 import {createHash} from 'node:crypto';
-import {WebSearchInput,FetchUrlInput,STANDARD_WEB_LIMITS as L} from '@repo/contracts/standard-web-tools';
+import {WebSearchInput,FetchUrlInput,FREE_WEB_SEARCH_ENGINES,STANDARD_WEB_LIMITS as L} from '@repo/contracts/standard-web-tools';
 import {createStandardWebFetch} from '../../src/infrastructure/agent-run/standard-web-fetch';
+import {SearxngSearch} from '../../src/infrastructure/agent-run/searxng-search';
 import {DefaultStandardWebService} from '../../src/infrastructure/agent-run/standard-web-service';
 import {extractStandardWebHtml} from '../../src/infrastructure/agent-run/standard-web-extractor';
 import {GoogleGuidedSearch} from '../../src/infrastructure/research/google-guided-search';
@@ -179,5 +180,61 @@ describe('issue #3204 ② fetch_url 的失败原因可分辨',()=>{
   try{await service(localFetch()).fetch({url});}catch(error){const f=classifyStandardWebFailure(error);text=JSON.stringify({reason:f.reason,upstreamStatus:f.upstreamStatus,message:f.message});}
   expect(text).not.toContain('upstream-sensitive-content');
   expect(text).not.toContain('upstream-sensitive-header');
+ });
+});
+
+describe('free multi-engine search', () => {
+ it('keeps original source URLs and healthy hits during engine throttling', async () => {
+  const calls: Array<{url: string; init?: RequestInit}> = [];
+  const request: typeof fetch = async (input, init) => {
+   calls.push({ url: String(input), init });
+   return Response.json({
+    results: [
+     { url: 'https://example.com/doc?x=1#section', title: 'Original', content: 'Evidence', engines: ['wikipedia'] },
+     { url: 'https://example.com/doc?x=1', title: 'Duplicate', content: 'Evidence', engines: ['brave'] },
+     { url: 'https://other.example/paid', title: 'Paid', engines: ['braveapi'] },
+    ],
+    unresponsive_engines: [['duckduckgo', 'HTTP error 429']],
+   });
+  };
+  const service = new DefaultStandardWebService(emptySearch, request, undefined, new SearxngSearch('http://127.0.0.1:38081', request));
+  const output = await service.search({ query: '中文搜索', mode: 'free-multi-engine' });
+  expect(output).toMatchObject({
+   provider: 'searxng', truncated: true,
+   unavailableEngines: [{ engine: 'duckduckgo', reason: 'rate_limited' }],
+   results: [{ url: 'https://example.com/doc?x=1#section', engines: ['wikipedia', 'brave'] }],
+  });
+  expect(calls).toHaveLength(1);
+  expect(new URLSearchParams(calls[0]!.init?.body as string).get('language')).toBe('zh-CN');
+ });
+
+ it('reports rate limiting without retrying or using the legacy provider', async () => {
+  const legacy = vi.fn(async () => []);
+  const request = vi.fn<typeof fetch>(async () => new Response('private rate-limit detail', { status: 429 }));
+  const service = new DefaultStandardWebService({ search: legacy }, request, undefined, new SearxngSearch('http://127.0.0.1:38081', request));
+  await expect(service.search({ query: 'English query', mode: 'free-multi-engine' }))
+   .rejects.toMatchObject({ reason: 'rate_limited', upstreamStatus: 429 });
+  expect(request).toHaveBeenCalledOnce();
+  expect(legacy).not.toHaveBeenCalled();
+ });
+
+ it('uses the free provider by default when configured and reports when every engine is throttled', async () => {
+  const legacy = vi.fn(async () => []);
+  const request = vi.fn<typeof fetch>(async () => Response.json({
+   results: [], unresponsive_engines: FREE_WEB_SEARCH_ENGINES.map(engine => [engine, 'Suspended: too many requests']),
+  }));
+  const service = new DefaultStandardWebService({ search: legacy }, request, undefined, new SearxngSearch('http://127.0.0.1:38081', request));
+  await expect(service.search({ query: 'English query' })).rejects.toMatchObject({ reason: 'rate_limited' });
+  expect(request).toHaveBeenCalledOnce();
+  expect(legacy).not.toHaveBeenCalled();
+ });
+
+ it('requires a configured free backend and disallows SearXNG bang directives', async () => {
+  const request = vi.fn<typeof fetch>();
+  const service = new DefaultStandardWebService(emptySearch, request);
+  await expect(service.search({ query: 'any query', mode: 'free-multi-engine' })).rejects.toMatchObject({ reason: 'search_not_configured' });
+  const free = new DefaultStandardWebService(emptySearch, request, undefined, new SearxngSearch('http://127.0.0.1:38081', request));
+  await expect(free.search({ query: 'data !!google', mode: 'free-multi-engine' })).rejects.toMatchObject({ reason: 'blocked_by_policy' });
+  expect(request).not.toHaveBeenCalled();
  });
 });
