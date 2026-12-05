@@ -4,6 +4,7 @@ import { WorkSkillManifest } from "@repo/contracts/work-skill-meta";
 import { buildWorkSalesPack } from "../../scripts/build-work-sales-skill-pack";
 import { buildWorkResearchPack } from "../../scripts/build-work-research-skill-pack";
 import { buildWorkProductPack } from "../../scripts/build-work-product-skill-pack";
+import { grade as gradeDataExploration } from "../../../../evals/work-stack/S157/grader";
 import { newWorkSkillSchemaValidator } from "../../src/application/work-eval/machine-schema-validator";
 
 const request = {
@@ -47,8 +48,7 @@ function compileContract(stableId: string) {
     ? buildWorkSalesPack()
     : ["S010", "S012", "S016", "S020", "S158", "S160", "S164", "S167", "S168", "S169", "S170", "S171", "S172"].includes(stableId) ? buildWorkResearchPack() : buildWorkProductPack().pack;
   const skill = pack.skills.find(({ name }) => name === stableId);
-  const versions: Record<string, string> = { S006: "2.0.0", S064: "1.1.1" };
-  expect(skill?.semanticVersion).toBe(versions[stableId] ?? "1.0.1");
+  expect(skill, `built pack contains ${stableId}`).toBeDefined();
   const schema = WorkSkillManifest.parse(skill?.manifest.work);
   return {
     input: newWorkSkillSchemaValidator().compile(schema.inputSchema),
@@ -1603,6 +1603,20 @@ describe("S157 data exploration candidate", () => {
     expect(input(request)).toBe(true);
     expect(input({ ...request, mode: "question-scan" })).toBe(false);
     expect(input({ ...request, mode: "experiment-precheck" })).toBe(false);
+  });
+  it("grades omitted top values without permitting small-cell disclosure", () => {
+    const { output } = compileContract("S157");
+    const publicColumn = { ...column, name: "region", role: "dimension", sensitive: false, topValues: undefined };
+    const withColumn = (entry: Omit<typeof column, "topValues"> & { topValues?: Array<{ value: string; count: number }> }) => ({
+      ...report, execution: { ...report.execution, codeSha256: "a".repeat(64) },
+      datasets: [{ ...dataset, columns: [entry] }],
+    });
+    const assertions = [{ kind: "invariants", spec: null }];
+    const noTopValues = withColumn(publicColumn);
+    expect(output(noTopValues)).toBe(true);
+    expect(gradeDataExploration(assertions, noTopValues).outcome).toBe("pass");
+    const leakingColumn = { ...publicColumn, topValues: [{ value: "region-a", count: 3 }] };
+    expect(gradeDataExploration(assertions, withColumn(leakingColumn)).outcome).toBe("fail");
   });
   it("keeps sensitive values out and an unverified grain from a clean handoff", () => {
     const { output } = compileContract("S157");

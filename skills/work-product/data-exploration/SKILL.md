@@ -1,6 +1,6 @@
 ---
 name: data-exploration
-version: 1.0.1
+version: 1.0.2
 capability_id: WX-WORK-S157
 metadata:
   work:
@@ -788,6 +788,12 @@ metadata:
 ## 这个 Skill 解决什么问题
 
 回答一个具体问题：「在正式查询和检验之前，这份数据到底长什么样、能不能回答这个问题、值得往哪几个方向查？」
+
+## 先核实粒度，再给汇总建议
+
+1. 用授权的数据读取和检查工具取回数据指纹、行数、采样依据、字段摘要和声明键重复统计。把工具给出的已核实摘要填入 `datasets`，并保留实际检查的 `execution` 信息。仅使用允许披露的摘要。
+2. 按声明键检查粒度。重复计数是首次出现之后的行数；同一键下出现有差异的记录时用 `duplicatePattern = "measure-differs"`。不能只凭样本将粒度标为已核验。
+3. 粒度被反证时，`answerability = "answerable-with-fixes"`，在 S160 交接中清空 `grain`。在 `handoff.forS160.trapFixes[0]` 记录修正规则，使用固定前缀 `Deduplicate by <declared keys>`，将括号内容替换为实际键名。然后解释只有在确定记录保留规则后才可去重，或改用匹配该粒度的主表后再聚合。金额等度量存在差异时，须先核实保留规则，避免任意丢行；可以使用订单头数据。探索性发现只用于提出后续验证方向。
 
 ## 输入 / 输出契约
 
