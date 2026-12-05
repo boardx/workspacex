@@ -12,6 +12,13 @@ import * as React from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { ChatTaskInspector, type ChatTaskInspectorProps } from "@/components/chat/chat-task-inspector";
+import { fetchArtifactContent, listAgentArtifacts } from "@/lib/chat-workbench/agent-artifacts";
+
+vi.mock("@/lib/chat-workbench/agent-artifacts", async (original) => ({
+  ...await original<typeof import("@/lib/chat-workbench/agent-artifacts")>(),
+  listAgentArtifacts: vi.fn(async () => []),
+  fetchArtifactContent: vi.fn(),
+}));
 import {
   PANEL_WIDTH_DEFAULT, PANEL_WIDTH_KEY_STEP, panelWidthStorageKey,
 } from "@/lib/chat-workbench/panel-width";
@@ -97,30 +104,27 @@ it("StrictMode \u4e0b\u91cd\u8dd1 effect\uff0c\u5bbd\u5ea6\u4ecd\u7136\u662f\u5b
   expect(aside().style.width).toBe("420px");
 });
 
-it("uses an out-of-flow overlay when closed, expanded and inspecting content", () => {
-  const onDesktopOverviewOpenChange = vi.fn();
+it("reclaims the closed space and keeps a single docked width across inspector views", () => {
   render(<ChatTaskInspector {...props({
-    sessionOverview: true, overlayOverview: true, onDesktopOverviewOpenChange,
+    sessionOverview: true, dockedOverview: true,
     materials: { items: ["one", "two", "three"].map((id) => ({
       id, filename: `${id}.pdf`, mime: "application/pdf", bytes: 100, messageId: "m1",
     })) } as ChatTaskInspectorProps["materials"],
   })} />);
-  expect(onDesktopOverviewOpenChange).toHaveBeenLastCalledWith(false);
   expect(aside()).toHaveClass("absolute");
   expand();
-  expect(aside()).toHaveClass("absolute");
+  expect(aside()).not.toHaveClass("absolute");
+  const dockedClasses = aside().className;
   expect(screen.getByTestId("chat-session-overview")).toBeVisible();
-  expect(onDesktopOverviewOpenChange).toHaveBeenLastCalledWith(true);
   fireEvent.click(screen.getByRole("button", { name: /three.pdf/ }));
   expect(screen.queryByTestId("chat-session-overview")).toBeNull();
-  expect(onDesktopOverviewOpenChange).toHaveBeenLastCalledWith(true);
-  expect(aside()).toHaveClass("absolute");
+  expect(aside().className).toBe(dockedClasses);
   expect(aside().style.width).toBe("");
   expect(screen.queryByTestId("chat-task-workbench-inspector-resize")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: /会话概览/ }));
   expect(screen.getByTestId("chat-session-overview")).toBeVisible();
   fireEvent.click(screen.getByTestId("chat-task-workbench-inspector-collapse"));
-  expect(onDesktopOverviewOpenChange).toHaveBeenLastCalledWith(false);
+  expect(aside()).toHaveClass("absolute");
 });
 
 it("keeps the drawer toggle inside the header action group in both states", () => {
@@ -128,7 +132,7 @@ it("keeps the drawer toggle inside the header action group in both states", () =
   document.body.append(actions);
   try {
     render(<ChatTaskInspector {...props({
-      sessionOverview: true, overlayOverview: true, overviewTriggerTarget: actions,
+      sessionOverview: true, dockedOverview: true, overviewTriggerTarget: actions,
     })} />);
     const toggle = screen.getByTestId("chat-task-workbench-inspector-expand");
     expect(toggle.parentElement).toBe(actions);
@@ -138,5 +142,39 @@ it("keeps the drawer toggle inside the header action group in both states", () =
     expect(screen.getByTestId("chat-session-overview")).toBeVisible();
   } finally {
     actions.remove();
+  }
+});
+
+it("opens a generated file from the overview and keeps its draft through closing and reopening", async () => {
+  vi.mocked(listAgentArtifacts).mockResolvedValue([{
+    artifactId: "generated-pdf", threadId: "t-1", name: "Generated report.pdf", kind: "pdf",
+    versions: [{
+      version: 1, createdAt: "2026-12-05T00:00:00Z", sizeBytes: 48, changeNote: "",
+      producedByRunId: "run-1", producedByStepId: "step-1", contentUrl: "/artifacts/generated-pdf/versions/1/content",
+    }],
+  }]);
+  vi.mocked(fetchArtifactContent).mockResolvedValue(new Blob(["%PDF fixture"], { type: "application/pdf" }));
+  vi.stubGlobal("URL", class extends URL {
+    static createObjectURL = () => "blob:generated-preview";
+    static revokeObjectURL = () => {};
+  });
+  const view = render(<ChatTaskInspector {...props({
+    sessionOverview: true, dockedOverview: true, canEditArtifacts: true, artifacts: { items: [] },
+  })} />);
+  try {
+    expand();
+    const row = await screen.findByRole("button", { name: /Generated report.pdf/ });
+    expect(screen.queryByText("还没有产物")).toBeNull();
+    fireEvent.click(row);
+    const editor = await screen.findByTestId("artifact-edit-instruction");
+    fireEvent.change(editor, { target: { value: "Shorten the report" } });
+    fireEvent.click(screen.getByTestId("chat-task-workbench-inspector-collapse"));
+    expect(screen.queryByTestId("artifact-edit-instruction")).toBeNull();
+    expand();
+    expect(await screen.findByTestId("artifact-edit-instruction")).toHaveValue("Shorten the report");
+    expect(screen.getByTestId("artifact-version-picker")).toHaveAccessibleName("选择版本，当前为版本 1");
+  } finally {
+    view.unmount();
+    vi.mocked(listAgentArtifacts).mockResolvedValue([]);
   }
 });

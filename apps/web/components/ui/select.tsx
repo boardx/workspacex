@@ -62,18 +62,18 @@ export function Select({
           className,
         )}
       >
-        <span className={cn(!selected && "text-muted-foreground")}>
+        <span title={selected?.label} className={cn("min-w-0 truncate text-left", !selected && "text-muted-foreground")}>
           {selected ? selected.label : placeholder}
         </span>
         <ChevronDown aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="max-h-72 min-w-[12rem] overflow-y-auto">
+      <DropdownMenuContent align="start" className="max-h-72 min-w-[min(12rem,var(--radix-popper-available-width))] max-w-[var(--radix-popper-available-width)] overflow-y-auto">
         <DropdownMenuRadioGroup value={value} onValueChange={onValueChange}>
           {options.map((o) => (
             <DropdownMenuRadioItem key={o.value} value={o.value} className="pl-7">
-              {o.label}
+              <span className="min-w-0 break-words [overflow-wrap:anywhere]">{o.label}</span>
               {o.value === value ? (
-                <Check aria-hidden className="ml-auto h-3.5 w-3.5 text-primary" />
+                <Check aria-hidden className="ml-auto h-3.5 w-3.5 shrink-0 text-primary" />
               ) : null}
             </DropdownMenuRadioItem>
           ))}
