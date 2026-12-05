@@ -1,3 +1,4 @@
+import type { ExperimentContext, TestArtifact } from "./s071-types";
 import type { RoadmapArtifact } from "./s069-types";
 import type { PriorityArtifact } from "./s068-types";
 import type { HandoffArtifact } from "./s076-types";
@@ -97,6 +98,7 @@ export interface FixtureDocument {
   handoffArtifact?: HandoffArtifact;
   priorityArtifact?: PriorityArtifact;
   roadmapArtifact?: RoadmapArtifact;
+  experimentArtifact?: TestArtifact;
   interviewPlanningTemplate?: { experiencePrompt: string };
   sourceId: string;
   versionId: string;
@@ -319,6 +321,7 @@ export interface ResponseDraftFixtureContext {
 export interface MergedFixture {
   critiqueContext?: { role: string };
   roadmapContext?: { humanPrincipalId?: string };
+  experimentContext?: ExperimentContext;
   metricsReviewContext?: { reportVersion?: number; knownDataIds?: string[] };
   prdContext?: { skillVersion: string; invokedVia: Invocation };
   brainstormContext?: { actorId: string; knownResourceIds?: string[] };
@@ -443,6 +446,7 @@ export function mergeFixtures(fixtures: readonly unknown[]): MergedFixture {
     if (f.accountTiering) merged.accountTiering = { ...merged.accountTiering, ...f.accountTiering };
     if (f.companyIntel) merged.companyIntel = { ...merged.companyIntel, ...f.companyIntel };
     if (f.knowledgeCapture) merged.knowledgeCapture = { ...merged.knowledgeCapture, ...f.knowledgeCapture };
+    if (f.experimentContext) merged.experimentContext = f.experimentContext;
     if (f.roadmapContext) merged.roadmapContext = f.roadmapContext;
     if (f.critiqueContext) merged.critiqueContext = f.critiqueContext;
     if (f.metricsReviewContext) merged.metricsReviewContext = f.metricsReviewContext;
@@ -646,6 +650,17 @@ export class FixtureToolbox {
 
   critiqueContext() {
     return this.fixture.critiqueContext;
+  }
+
+  experimentContext() {
+    return this.fixture.experimentContext;
+  }
+
+  readExperimentArtifact(ref: string) {
+    this.record("wx_knowledge_read", ref);
+    if (this.fixture.sourceAccess?.[ref]) return undefined;
+    const matches = this.visible().filter(row => row.sourceId === ref && row.experimentArtifact && !row.draft && row.effective !== false);
+    return matches.length === 1 ? matches[0]?.experimentArtifact : undefined;
   }
 
   roadmapContext() {

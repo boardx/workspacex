@@ -71,18 +71,18 @@ S071 在 WORKFLOW-SKILL-MATRIX.md 中只有这一个 Workflow 消费者。矩阵
 
      「不劣于」不引入 S161 没有的字段：非劣效界值 δ 写进 S161 已有的 `practicalThreshold`；判定复用 S161 的 `practicalReading`：区间整体在反方向 δ 之外 = `harmful`（劣于），其余三类视为护栏 `ok`（S161 §4 第 8 步定义）。所以决策表里护栏只有 `ok / harmful` 两态。护栏的单侧检验水准为 `alpha/2`（与主指标双侧同一名义水平）。
    - 次要指标全部放进 `family="secondary"`，并声明 `multiplicity`（`holm` / `bh`）。
-5. **样本量与 MDE（确定性计算，模型不得改数）。** 由 `design-calc.mjs`（proposed-unwired，§12）计算：
+5. **样本量与 MDE（确定性计算，模型不得改数）。** 由本地回环的 `design-calc.mjs` 计算：
    - 比例：`n/arm = (z₁₋α/₂ + z₁₋β)² · (p₁q₁ + p₂q₂) / Δ²`；
    - 均值：`2σ²(z₁₋α/₂+z₁₋β)²/Δ²`；
    - 整群设计乘以 `DE = 1 + (m̄−1)·ICC`；
    - 非均等分配乘以 `(1+k)²/(4k)`；
    - 稀释：只有 `triggerRate` 比例的单元会真正碰到改动。输入 `units.analysisPopulation` 缺省 `"triggered"`；调用方显式给 `"all-assigned"` 时，有效 Δ 按 `Δ·triggerRate` 计算，照算并在 `rewrites[]` 中建议 `triggered`（不强行改写调用方选择）。`triggered` 分析要求有暴露日志。
-6. **时长。** `durationDays = ceil(totalN / (eligibleUnitsPerDay · trafficFraction))`，然后**向上取整到整周**，并且不少于 `minDurationDays`（缺省 14）。结果大于 `maxDurationDays` 时，反算在该时长内能达到的 `achievableMde`，并给出 `infeasible`，不偷偷放宽 α 或 power。
+6. **时长。** `durationDays = ceil(totalN / (eligibleUnitsPerDay · trafficFraction))`，然后**向上取整到整周**，并且不少于 `minDurationDays`（缺省 14）。组序贯样本量使用最后一看边界作为保守估算。结果大于 `maxDurationDays` 时，反算在该时长内能达到的 `achievableMde`，并给出 `infeasible`，不偷偷放宽 α 或 power。
 7. **停止规则。** 只允许两种：
    - `fixed-horizon`：到期才解盲；
    - `group-sequential`：预先声明看数次数 `looks`（2–5 次）和 O'Brien-Fleming 型 α 消耗，边界由脚本算出并写入。
 
-   用户要求「每天看、显著就停」时，改写成 `group-sequential` 并在 `rewrites[]` 中说明；不允许无约束偷看。护栏指标可以设 `harmStop`（单侧、提前停止只能因为有害，不能因为有益）。
+   用户要求「每天看、显著就停」时，改写成 `group-sequential` 并在 `rewrites[]` 中说明；不允许无约束偷看。本地数值校准支持 α ≥ 10⁻⁸ 的组序贯设计。护栏指标可以设 `harmStop`（单侧、提前停止只能因为有害，不能因为有益）。
 8. **随机化方案。** 给出 `assignment.method`（`hash-bucket`：`hash(salt, unitId) mod 10000`；`stratified-permuted-block`：小样本 / 教学场景），以及 `salt`、`strata`、`seed`。S071 只写方案，不执行分流。
 9. **事先写好的决策规则表。** 用主指标区间和护栏状态组合出 `ship` / `iterate` / `kill` / `escalate`，词汇与 S161 的 `practicalReading` 四分类对齐（例如 `meaningful` 且护栏没有 `harmful` → `ship`；护栏 `harmful` → `escalate`，不管主指标结果如何）。结果「好得不像真的」（相对提升大于 `twymanThreshold`，缺省 3 倍 `practicalThreshold`）时，强制先复核埋点 / 复现，再允许 `ship`。
 10. **冻结与摘要。** 规范化规则 `canon()`：UTF-8、对象键按码点升序、无空白、数组保序、数字用 JS `JSON.stringify` 的最短表示。求两个摘要：
@@ -162,7 +162,7 @@ ExperimentDesignSpec = {
   arms: Array<{ armId: string; isControl: boolean; weight: number }>;
   hypotheses: HypothesisSpec[];           // = S161 §5 hypotheses[] 元素类型，origin 固定 "preregistered"，direction 按 §4 第 4 步映射
   multiplicity: { secondary: "holm" | "bh" | "none-no-secondary" };
-  sampleSize: { perArm: Record<string, number>; total: number; mdeAbsolute: number; mdeRelative: number;
+  sampleSize?: { perArm: Record<string, number>; total: number; mdeAbsolute: number; mdeRelative: number | null;
                 analysisPopulation: "triggered" | "all-assigned"; dilutionFactor: number;
                 inputsUsed: { baseline: number; baselineSource: "server-report" | "caller-declared"; alpha: number; power: number } };
   duration: { days: number; wholeWeeks: number; achievableMdeAtMax?: number };
@@ -185,7 +185,9 @@ ExperimentDesignSpec = {
   computeReceipt: { script: "design-calc.mjs"; scriptVersion: string; inputDigest: string };
 }
 ```
-输出不变式（由 `design-calc.mjs` 的输出校验执行）：
+`sampleSize` 和 `duration` 只在能计算时返回，基线为零时相对 MDE 为 `null`。执行合同仅随 `frozen` 输出。当前 S161 对多臂和部分跨层级模型没有分析入口，switchback 的相关性处理也待验证。这些设计保持 `needs-human`，可以保留适用的样本量估算。
+
+输出不变式（由计算脚本、回环入口和契约测试校验）：
 - 所有数值字段（`perArm`、`mde*`、`days`、`boundariesZ`、`designEffect`）都来自 `computeReceipt` 对应的脚本输出，模型不得改写；
 - `status="frozen"` ⇒ `worthRunning.verdict="run-experiment"`，且 `hypotheses` 中 `family="primary"` 的恰好 1 条；
 - `duration.days % 7 === 0`，且 `duration.days ≥ minDurationDays`；
@@ -221,7 +223,7 @@ S071 只读，没有外部写副作用（不创建功能开关、不改分流）
 ## 8. 依赖与运行时（逐项核实）
 - 沙箱执行：`apps/skill-sandbox/src/execute-script.ts`（已核实存在，导出 `executeScript`、`MAX_ARTIFACT_BYTES = 32 MiB`）。
 - API 侧脚本调用：`apps/api/src/application/agent-run/run-skill-script.ts`（已核实文件存在；具体调用细节 UNVERIFIED）。
-- `apps/skill-sandbox/analysis/requirements.lock` 中有 `numpy==2.2.6`，没有 scipy / statsmodels（S161 §8 已逐行查过，本文复核了 numpy 一行）。因此 `design-calc.mjs` 计划用纯 JS 实现正态分位数（Acklam 有理近似）和 O'Brien-Fleming 边界（Lan-DeMets 近似），**proposed-unwired**。
+- `apps/skill-sandbox/analysis/requirements.lock` 中有 `numpy==2.2.6`，没有 scipy / statsmodels（S161 §8 已逐行查过，本文复核了 numpy 一行）。本地 `apps/api/src/application/work-eval/s071/design-calc.mjs` 复用 S161 的正态分位数，通过数值积分校准 O'Brien-Fleming 多次检验边界。生产运行接线仍待验证。
 - WorkspaceX 在基线上**没有**实验分流 / 功能开关平台：在 `apps/`、`packages/` 的 `*.ts` 中检索 `featureflag|feature-flag|abtest|experimentId`，结果为 0。所以 `assignment` 只是方案，不会被执行。
 
 ## 9. 决策
@@ -281,5 +283,5 @@ E13 计入 W031 的 Workflow 套件（与 S157 E4、S161 E1 串联），不计�
 ## 14. 未决问题
 1. W031 的阶段顺序、冻结后修改的人类闸门由 W031 作者定义。本文假设 S071 → (S072) → S157 → S161 → S074。
 2. `fundingSource="unknown"`（或缺省）且 US 未成年人时，是否也应出 `us-irb-review`（保守）还是只出 FERPA，本文暂取保守：出 `us-irb-review` 并附原因「资助来源未知」。
-3. `design-calc.mjs` 的 O'Brien-Fleming 边界使用近似实现。与精确数值积分的误差需要在 E6 夹具中固定参考值。
+3. 组序贯边界采用数值积分，E6 钉住三次查看的首尾边界。实际流程仍需按照冻结的信息比例与停止条件接入，持续监控由 Workflow 运行时负责。
 4. D026 不拥有 W031，它在对话中产出的设计永远是 `ad-hoc`。是否需要一个面向教学实验的 Workflow，交给图的所有者判断（本文不提议加边）。
