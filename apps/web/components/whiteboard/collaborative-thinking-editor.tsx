@@ -512,9 +512,10 @@ export function CollaborativeThinkingEditor({ artifactFocus, organizeFitRequest,
     if (!dispatchEnvelope(createStickyBatchEnvelope({ boardId, clientId, gestureId: crypto.randomUUID(), sizing: "fixed", color:{custom:stickyColor}, items }))) return;
     setSelected(items.map((item) => item.id)); setNotice(`已用一次操作创建 ${items.length} 张便利贴。`);
   }, [boardId, clientId, dispatchEnvelope, stickyColor]);
+  const { editPendingTopic } = mindmap;
   const commitEdit = useCallback((value: string, close = true): boolean => {
     if (!editing) return false;
-    if (!readOnly && mindmap.editPendingTopic(editing.id, value)) {
+    if (!readOnly && editPendingTopic(editing.id, value)) {
       if (close) setEditing(null); else setEditing({ ...editing, initial: value });
       return true;
     }
@@ -528,7 +529,7 @@ export function CollaborativeThinkingEditor({ artifactFocus, organizeFitRequest,
     }
     if (close) setEditing(null); else setEditing({ ...editing, initial: value });
     return true;
-  }, [doc, editing, execute, mindmap.editPendingTopic, mutationBlocked, readOnly, replaceContent]);
+  }, [doc, editPendingTopic, editing, execute, mutationBlocked, readOnly, replaceContent]);
   const continueSticky = useCallback((sourceId: string) => {
     const all = readObjects(doc);
     const source = all.find(candidate => candidate.id === sourceId && candidate.kind === "sticky");
