@@ -662,7 +662,33 @@ function installMenu(): void {
   Menu.setApplicationMenu(Menu.buildFromTemplate([...template, help]));
 }
 
-app.whenReady().then(() => void boot());
+const collaborationPreview = !app.isPackaged && process.argv.includes("--desktop-collaboration-preview");
+if (collaborationPreview) {
+  app.setName("WorkspaceX 协作原型");
+  app.setPath("userData", join(app.getPath("temp"), "workspacex-collaboration-preview"));
+}
+
+async function openCollaborationPreview(): Promise<void> {
+  const url = "http://127.0.0.1:3197/preview/desktop-collaboration";
+  win = new BrowserWindow({
+    width: 1360, height: 860, minWidth: 760, minHeight: 560, title: "WorkspaceX 桌面协作原型",
+    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
+  });
+  win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  win.webContents.on("will-navigate", (event, destination) => {
+    const target = new URL(destination);
+    if (target.origin + target.pathname !== url) event.preventDefault();
+  });
+  await win.loadURL(url);
+}
+
+app.whenReady().then(() => {
+  if (!collaborationPreview) return boot();
+  return openCollaborationPreview().catch(() => {
+    dialog.showErrorBox("无法打开协作原型", "请先在端口 3197 启动 WorkspaceX Web 开发服务。");
+    app.quit();
+  });
+});
 app.on("window-all-closed", () => app.quit());
 // 注销 / 重启 / `kill` 发的是信号，不是「退出」菜单。没有这几行时 Node 的默认行为是当场退出：
 // before-quit 不走、PGlite 不收尾，api/web/deep-agent/ollama 全成孤儿占着端口，下次打开就

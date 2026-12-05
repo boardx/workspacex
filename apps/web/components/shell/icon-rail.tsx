@@ -12,6 +12,7 @@ import { PersonalMenu } from "./personal-menu";
 import { cn } from "@/lib/utils";
 import { FeedbackButton } from "@/components/feedback/feedback-button";
 import { RailNotifications } from "./rail-notifications";
+import { NavigationUnreadBadge, usePreviewNavigation } from "./preview-navigation";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 /**
@@ -48,6 +49,7 @@ export function IconRail({
 }) {
   const { t } = useI18n();
   const pathname = usePathname();
+  const previewNavigation = usePreviewNavigation();
   // 一级入口按当前登录者过滤（「组织后台」只对组织管理员、「平台后台」只对平台运维，
   // 2026-09-20 人类要求）。
   // 判定不写在这里——`navSegmentsForViewer` 是单一事实源，见 `lib/navigation.ts`。
@@ -101,7 +103,10 @@ export function IconRail({
         className="scrollbar-none flex min-h-0 w-full flex-1 flex-col items-center overflow-y-auto overscroll-contain [mask-image:linear-gradient(to_bottom,transparent,black_10px,black_calc(100%-10px),transparent)]"
       >
       {segments.map((seg, i) => {
-        const items = seg.items;
+        const candidates = previewNavigation
+          ? seg.items.flatMap((item) => item.key === previewNavigation.afterKey ? [item, previewNavigation.item] : [item])
+          : seg.items;
+        const items = candidates.filter((item) => !previewNavigation?.visibleKeys || previewNavigation.visibleKeys.includes(item.key));
         if (items.length === 0) return null;
         return (
           <div
@@ -114,19 +119,28 @@ export function IconRail({
             )}
           >
             {items.map((item) => {
+              const destination = previewNavigation?.destinations?.[item.key];
               const itemPath = item.href.split("?")[0]!;
-              const active = pathname === itemPath || pathname.startsWith(itemPath + "/");
+              const active = destination?.active ?? (pathname === itemPath || pathname.startsWith(itemPath + "/"));
               const Icon = item.icon;
+              const previewUnread = previewNavigation?.item.key === item.key && previewNavigation.unread > 0
+                ? previewNavigation
+                : null;
               return (
                 <Tooltip key={item.key}>
                   <TooltipTrigger asChild>
                     <Link
-                      href={item.href}
+                      href={destination?.href ?? item.href}
+                      onClick={destination ? (event) => {
+                        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                        event.preventDefault();
+                        destination.open();
+                      } : undefined}
                       data-testid={`rail-${item.key}`}
                       aria-current={active ? "page" : undefined}
-                      aria-label={item.label}
+                      aria-label={previewUnread ? `${item.label}，${previewUnread.unreadLabel}` : item.label}
                       className={cn(
-                        "mt-1 flex h-9 w-14 shrink-0 items-center justify-center rounded-md transition-colors duration-base",
+                        "relative mt-1 flex h-9 w-14 shrink-0 items-center justify-center rounded-md transition-colors duration-base",
                         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                         active
                           ? "bg-accent text-accent-foreground"
@@ -134,10 +148,11 @@ export function IconRail({
                       )}
                     >
                       <Icon aria-hidden className="h-[18px] w-[18px]" />
+                      {previewUnread && <NavigationUnreadBadge count={previewUnread.unread} label={previewUnread.unreadLabel} />}
                     </Link>
                   </TooltipTrigger>
                   <TooltipContent side="right" data-testid={`rail-tooltip-${item.key}`}>
-                    {item.label}
+                    {previewUnread ? `${item.label} · ${previewUnread.unreadLabel}` : item.label}
                   </TooltipContent>
                 </Tooltip>
               );
