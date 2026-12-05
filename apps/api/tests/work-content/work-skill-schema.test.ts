@@ -555,6 +555,20 @@ describe("S016 knowledge capture candidate", () => {
     expect(output({ ...report, records: [{ ...record, captureKind: "open-question", writePath: undefined }] })).toBe(true);
     expect(output({ ...report, records: [{ ...record, proposedLayer: "org", writePath: "promote:org" }] })).toBe(false);
   });
+
+  it("keeps discarded raw text out of unit references", () => {
+    const { output } = compileContract("S016");
+    const withDroppedReference = (unitRef: string) => ({
+      ...report,
+      dropped: [{ unitRef, reason: "not-durable" }],
+    });
+    expect(output(withDroppedReference("dropped:1"))).toBe(true);
+    expect(output(withDroppedReference("source:0123456789abcdef01234567"))).toBe(true);
+    expect(output(withDroppedReference("source:0123456789abcdef01234567:22"))).toBe(true);
+    expect(output(withDroppedReference("atomic:v1:负责人测试成员"))).toBe(false);
+    expect(output(withDroppedReference("dropped:1\n负责人测试成员"))).toBe(false);
+    expect(output(withDroppedReference("dropped:1\n"))).toBe(false);
+  });
 });
 
 describe("S005 meeting prep candidate", () => {

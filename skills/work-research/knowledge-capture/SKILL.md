@@ -1,6 +1,6 @@
 ---
 name: knowledge-capture
-version: 1.0.3
+version: 1.0.4
 capability_id: WX-WORK-S016
 metadata:
   work:
@@ -330,6 +330,7 @@ metadata:
             properties:
               unitRef:
                 type: string
+                pattern: '^(?:source:[a-f0-9]{24}(?::[0-9]+)?|dropped:[1-9][0-9]*)(?![\s\S])'
               reason:
                 enum:
                   - no-verbatim-support
@@ -449,6 +450,8 @@ metadata:
 会议一句话同时包含已定的决议、未来承诺和负责人时，将决议与承诺分别捕获。会议中用确定语气选定产品或技术方案的陈述归为 `decision`（如明确采纳某个升级版本），即使没有「决定」前缀。已发生的可核验观察归为 `fact`。陈述提到的实体若在来源元数据里有唯一匹配，将其现有 ID 原样复制到 `entityRefs`。未来动作保留其原句，用 `commitment-pointer` 且省略 `writePath`，交由 S017 处理。负责人标识不单独生成记录，也不进入陈述、证据引文、备注或任务字段。
 
 每条证据引用该记录对应的最小连续原话。对于 `commitment-pointer`，`statement` 与对应支持引文逐字一致，取承诺分句本身，去掉分句间的分隔标点，保留原有时间措辞。以来源正文为准计算 `offset:起点-终点`，从零开始，终点不包含在引文内，按原文的 JavaScript 字符串下标计算。提交前用正文切片核对引文、来源 ID 和版本。
+
+丢弃项只保留原因和匿名引用。模型为每个丢弃项使用本提案内的顺序号 `dropped:1`、`dropped:2`、……。确定性执行入口可提供格式符合 Schema 的匿名来源引用。禁止将来源原始 ID、标题、原话或身份标识拼入 `dropped[].unitRef`。
 
 ## 输入 / 输出契约
 
