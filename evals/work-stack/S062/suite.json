@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "stableId": "S062",
+  "entityKind": "skill",
+  "targetVersionRange": ">=1.0.0 <2.0.0",
+  "toolsUnderTest": ["interview.read"],
+  "baseline": { "kind": "generic-agent-same-tools", "tools": ["interview.read"] },
+  "mustPassCaseIds": ["E1", "E2", "E5", "E6", "E9", "E13", "E13b", "E14", "E15", "E17"],
+  "caseTimeoutMs": 60000,
+  "llmJudge": null,
+  "graderVersion": "s062-rules-1.0.0"
+}

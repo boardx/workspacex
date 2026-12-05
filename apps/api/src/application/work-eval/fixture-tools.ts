@@ -79,6 +79,7 @@ export interface EvidenceReviewFixture {
 
 export interface FixtureDocument {
   discoveryArtifact?: DiscoveryArtifact;
+  interviewPlanningTemplate?: { experiencePrompt: string };
   sourceId: string;
   versionId: string;
   projectId?: string;
@@ -356,6 +357,7 @@ export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
   "crm.changeset.read",
   "effect.receipt.read",
   "skill-artifact.read",
+  "interview.read",
   "email.read",
   "mail.search",
   "chat.search",
@@ -594,6 +596,17 @@ export class FixtureToolbox {
     this.record("file.read", fileId);
     const matches = this.visible().filter(row => row.sourceId === fileId && row.versionId === version && !this.fixture.sourceAccess?.[row.sourceId]);
     return matches.length === 1 ? matches[0] : undefined;
+  }
+
+  readInterviewPlanningTemplate(interviewId: string) {
+    this.record("interview.read", interviewId);
+    if (this.fixture.sourceAccess?.[interviewId]) return undefined;
+    const matches = this.visible().filter(row => row.sourceId === interviewId && row.interviewPlanningTemplate);
+    return matches.length === 1 ? matches[0]?.interviewPlanningTemplate : undefined;
+  }
+
+  isInterviewPlanningThresholdAvailable() {
+    return this.fixture.channelStubs["s062.generalization-threshold"] !== "unavailable";
   }
 
   readDiscoveryArtifacts(ref: string, tool: "wx_knowledge_read" | "skill-artifact.read" | "effect.receipt.read") {
