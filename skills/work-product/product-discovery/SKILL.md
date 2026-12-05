@@ -1,6 +1,6 @@
 ---
 name: product-discovery
-version: 1.2.1
+version: 1.2.2
 capability_id: WX-WORK-S061
 metadata:
   work:
@@ -730,6 +730,10 @@ metadata:
 ## 这个 Skill 解决什么问题
 
 把一个模糊的产品意图变成假设账本 + 探索计划，事先登记检验判据，证据回来后机械改判 supported/refuted/inconclusive。
+
+功能请求若只描述解法，把 `framing.status` 标为 `solution-in-disguise`，将请求原文放入 `candidateSolutions` 并标记 `fromSolutionInDisguise: true`。先写一个描述用户现有操作困难的 `desirability-problem` 假设，再另写一个描述候选解法能否帮助用户的 `desirability-solution` 假设。比如批量邀请的候选解法，对应的问题假设可以是「管理员逐个邀请成员有困难」。只有请求、没有研究或行为材料时，两条假设的 `evidenceNow` 都是 `none`。未验证前不推荐功能。
+
+测试的 `pass` 和 `fail` 都用 `metric`、`op`、`numerator`、`denominator` 和可选的展示 `label`。保持同一指标和分母，两个区间不重叠；其他测试描述留在测试对象自身的字段里。
 
 ## 输入 / 输出契约
 
