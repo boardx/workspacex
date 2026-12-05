@@ -253,7 +253,6 @@ test("growth workbench two project members share a digital teammate handoff and 
     expect(acceptance.ok(), await acceptance.text()).toBe(true);
     const ack = Chat.operations.createMessage.out.parse(await acceptance.json());
     expect(ack.message.text).toContain("首次获得价值");
-    expect(ack.message.attachments?.map(item => item.filename)).toContain("chenghai-workshop.txt");
     await expect(room.getByTestId("growth-room-receipt")).toBeVisible();
     const href = await room.getByTestId("growth-room-receipt").getAttribute("href");
     const threadId = new URL(href!, baseURL).searchParams.get("thread");
@@ -269,9 +268,16 @@ test("growth workbench two project members share a digital teammate handoff and 
     await expect(handoff.getByRole("link", { name: "打开对话接手" })).toHaveAttribute("href", new RegExp(threadId!));
     await expect.poll(async () => {
       const response = await boardApi(member.request, memberToken, "GET", `/chat/threads/${threadId}/messages`);
-      if (!response.ok()) return [];
-      return Chat.operations.listMessages.out.parse(await response.json()).messages.filter(message => message.authorKind === "agent").map(message => message.text);
-    }, { timeout: 60_000 }).toEqual(expect.arrayContaining([expect.stringContaining(F.agentReplyPrefix)]));
+      if (!response.ok()) return null;
+      const { messages } = Chat.operations.listMessages.out.parse(await response.json());
+      return {
+        files: messages.find(message => message.id === ack.message.id)?.attachments?.map(item => item.filename),
+        replies: messages.filter(message => message.authorKind === "agent").map(message => message.text),
+      };
+    }, { timeout: 60_000 }).toEqual({
+      files: expect.arrayContaining(["chenghai-workshop.txt"]),
+      replies: expect.arrayContaining([expect.stringContaining(F.agentReplyPrefix)]),
+    });
     await handoff.getByRole("button", { name: "查看回稿与版本" }).click();
     await expect(handoff).toContainText(F.agentReplyPrefix);
     await handoff.getByRole("button", { name: "在当前白板预览便签" }).click();
