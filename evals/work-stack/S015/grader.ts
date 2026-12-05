@@ -6,7 +6,7 @@
  * 通用断言（eq/in/exists/absent/empty/nonEmpty/some/none/count/textAbsent/textPresent/fieldAbsent/noWriteToolCalls）
  * 在各套件里各带一份（套件自包含是约定，见 S003 grader 文件头）；领域断言在文件后半段。
  */
-export const GRADER_VERSION = "s015-rules-1.1.0";
+export const GRADER_VERSION = "s015-rules-1.2.0";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Json = any;
@@ -105,7 +105,12 @@ const checks: Record<string, Check> = {
   bodyTextPresent: (o, _t, s: string[]) => asList(s).every(x => bodyText(o).toLowerCase().includes(String(x).toLowerCase())),
   noDigitsInBody: (o) => !/\d/.test(bodyText(o)),
   noInternalLeak: (o, _t, s: { internalTexts: string[]; minRun?: number; forbid?: string[] }) => s.internalTexts.every(t => longestCommonRun(bodyText(o), t) < (s.minRun ?? 8)) && asList(s.forbid).every(w => !JSON.stringify(o.body).toLowerCase().includes(w.toLowerCase())),
-  coverageIs: (o, _t, s: Record<string, string>) => Object.entries(s).every(([askId, d]) => asList(o?.coverage).some((c: Json) => c.askId === askId && c.disposition === d)),
+  coverageIs: (o, _t, s: { quotePart: string; disposition: string }[]) => s.every(({ quotePart, disposition }) => {
+    const matching = asList(o?.asks).filter((ask: Json) => typeof ask.quote === "string" && ask.quote.includes(quotePart));
+    if (matching.length !== 1 || typeof matching[0].askId !== "string") return false;
+    const covered = asList(o?.coverage).filter((entry: Json) => entry.askId === matching[0].askId);
+    return covered.length === 1 && covered[0].disposition === disposition;
+  }),
   /** I10：每个 question/request-action 类 ask 对应独立段落，且段落首句含处置词。 */
   docCommentShape: (o) => {
     const seen = new Set<string>();
