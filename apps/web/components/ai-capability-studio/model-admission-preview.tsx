@@ -24,7 +24,7 @@ function JudgmentCard({ item, revision, blocked, latest, onRecord }: {
       options={AdmissionVerdict.options.map(value => ({ value, label: value }))} onValueChange={setVerdict} />
     <label className="block text-12" htmlFor={`model-evidence-${item}`}>证据或说明<Input id={`model-evidence-${item}`} data-testid={`model-evidence-${item}`} value={evidence} disabled={blocked || stale} onChange={event => setEvidence(event.target.value)} /></label>
     {stale && <div className="space-y-2 text-12" data-testid={`model-judgment-stale-${item}`}><p>配置已变化；旧输入保留供查看，不能提交到新版本。</p><Button variant="outline" disabled={blocked} onClick={() => { setLoadedRevision(revision); setVerdict(""); setEvidence(""); }}>以当前配置重新填写</Button></div>}
-    <Button variant="outline" data-testid={`model-test-${item}`} disabled={blocked || stale || !verdict || !evidence.trim()} onClick={() => onRecord({ item, revision: loadedRevision, verdict: AdmissionVerdict.parse(verdict), evidence: evidence.trim() })}>保存演示判读</Button>
+    <Button variant="primary" data-testid={`model-test-${item}`} disabled={blocked || stale || !verdict || !evidence.trim()} onClick={() => onRecord({ item, revision: loadedRevision, verdict: AdmissionVerdict.parse(verdict), evidence: evidence.trim() })}>保存演示判读</Button>
   </li>;
 }
 

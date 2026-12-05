@@ -137,7 +137,7 @@ export function EntityLocalizationEditor({ kind, entityId, onSaved }: { kind: En
       {view && <>
         <div className="flex flex-wrap items-end gap-2">
           <div className="space-y-1"><p className="text-12 font-medium">{copy.sourceLanguage}</p><Select aria-label={copy.sourceLanguage} options={[{ value: "", label: copy.unknown }, ...options]} value={sourceLocale ?? ""} disabled={busy} onValueChange={value => setSourceLocale(isLocale(value) ? value : null)} /></div>
-          <Button type="button" size="sm" variant="secondary" disabled={busy || dirty || sourceLocale === view.source.locale} onClick={() => void mutate("source")}>{copy.saveSource}</Button>
+          <Button type="button" size="sm" variant="primary" disabled={busy || dirty || sourceLocale === view.source.locale} onClick={() => void mutate("source")}>{copy.saveSource}</Button>
         </div>
         <p className="text-11 text-muted-foreground">{dirty ? copy.finishEdit : copy.sourceHint}</p>
         <div className="space-y-1"><p className="text-12 font-medium">{copy.targetLanguage}</p><Select aria-label={copy.targetLanguage} options={options} value={targetLocale} disabled={busy} onValueChange={value => { if (isLocale(value)) { chosenTarget.current = true; setTargetLocale(value); } }} /></div>
@@ -147,7 +147,7 @@ export function EntityLocalizationEditor({ kind, entityId, onSaved }: { kind: En
           <div className="space-y-1"><label htmlFor={`${inputId}-${field}-translation`} className="text-12 font-medium">{copy.fields[field]} {copy.translation}</label><Textarea id={`${inputId}-${field}-translation`} data-testid={`entity-localization-${field}`} value={values[field] ?? ""} disabled={busy || sameSource} maxLength={ENTITY_LOCALIZATION_TEXT_LIMIT} rows={field === "name" || field === "roleLabel" ? 2 : 3} placeholder={copy.blank} onChange={event => remember({ ...values, [field]: event.target.value })} /></div>
         </div>)}
         <Checkbox checked={published} disabled={busy || sameSource} label={copy.publish} onChange={event => remember(values, event.target.checked)} />
-        <div className="flex flex-wrap gap-2"><Button type="button" size="sm" disabled={busy || sameSource || !dirty} onClick={() => void mutate("save")}>{busy ? copy.saving : copy.save}</Button><Button type="button" size="sm" variant="secondary" disabled={busy || !hasTranslation} onClick={() => void mutate("clear")}>{copy.clear}</Button></div>
+        <div className="flex flex-wrap gap-2"><Button variant="primary" type="button" size="sm" disabled={busy || sameSource || !dirty} onClick={() => void mutate("save")}>{busy ? copy.saving : copy.save}</Button><Button type="button" size="sm" variant="secondary" disabled={busy || !hasTranslation} onClick={() => void mutate("clear")}>{copy.clear}</Button></div>
       </>}
       {notice && <p role="status" className="text-12 text-muted-foreground">{copy[notice]}</p>}
     </section>

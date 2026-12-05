@@ -85,14 +85,14 @@ function EnterprisePanel({orgId,orgName,balance,version,enterprise,onApplied,sto
   <p className="text-13 text-muted-foreground">Enterprise 无 Team 收费席位上限。额度由平台人员手动添加，不产生默认月额度。如有已付 Team 额度，按原购买日继续发放至原到期日。</p>
   {grantMode?<><label className="block">添加额度<Input type="number" min={1} max={ENTERPRISE_MANUAL_CREDIT_MAX} step={1} value={credits} disabled={busy||attempt.current!==null} onChange={e=>setCredits(e.target.value)}/></label>
    <label className="block">添加原因<Input maxLength={EnterpriseCreditGrantRequest.shape.reason.maxLength??undefined} value={reason} disabled={busy||attempt.current!==null} onChange={e=>setReason(e.target.value)}/></label>
-   <Button disabled={!recovered||busy||(!attempt.current&&!valid)} onClick={()=>request("grant")}>{busy?"提交中…":attempt.current?"重试原请求":"添加额度"}</Button>
-  </>:<Button disabled={!recovered||busy||operation?.status==="needs_review"} onClick={()=>request("upgrade")}>{busy?"提交中…":attempt.current||operation?"重试原升级":"手动升级 Enterprise"}</Button>}
+   <Button variant="primary" disabled={!recovered||busy||(!attempt.current&&!valid)} onClick={()=>request("grant")}>{busy?"提交中…":attempt.current?"重试原请求":"添加额度"}</Button>
+  </>:<Button variant="primary" disabled={!recovered||busy||operation?.status==="needs_review"} onClick={()=>request("upgrade")}>{busy?"提交中…":attempt.current||operation?"重试原升级":"手动升级 Enterprise"}</Button>}
   {operation&&<p className="text-13">操作编号：{operation.operationRef}</p>}
   {message&&<p role="status">{message}</p>}
   <Dialog open={confirmation!==null} onOpenChange={open=>{if(!open)setConfirmation(null);}}><DialogContent>
    <DialogHeader><DialogTitle>{confirmation==="grant"?"确认添加额度":"确认升级 Enterprise"}</DialogTitle><DialogDescription>{orgName??orgId}</DialogDescription></DialogHeader>
    {confirmation==="grant"?<div className="space-y-2 text-13"><p>添加 {Number(credits).toLocaleString()} credit</p><p>添加原因：{reason.trim()}</p><p className="text-muted-foreground">确认后将记录组织、额度、原因和操作人。</p></div>:<p className="text-13">升级成功后停止 Team 后续续费，已付 Team 额度按原购买日继续发放至原到期日。Enterprise 不新增默认月额度。</p>}
-   <div className="flex justify-end gap-2"><Button variant="outline" onClick={()=>setConfirmation(null)}>取消</Button><Button onClick={()=>{const kind=confirmation;setConfirmation(null);if(kind)void submit(kind);}}>{confirmation==="grant"?"确认添加":"确认升级"}</Button></div>
+   <div className="flex justify-end gap-2"><Button variant="outline" onClick={()=>setConfirmation(null)}>取消</Button><Button variant="primary" onClick={()=>{const kind=confirmation;setConfirmation(null);if(kind)void submit(kind);}}>{confirmation==="grant"?"确认添加":"确认升级"}</Button></div>
   </DialogContent></Dialog>
  </section>;
 }

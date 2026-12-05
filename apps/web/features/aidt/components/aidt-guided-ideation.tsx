@@ -106,7 +106,7 @@ export function AidtGuidedIdeation({ projectId, sessionToken, session, ideas, di
         <textarea className="mt-1 block w-full rounded-control border border-border bg-background p-2" value={text} disabled={busy}
           onChange={event => setText(event.target.value)} maxLength={1121} rows={2} placeholder="名称｜帮助谁、怎么帮" />
       </label>
-      <Button type="submit" size="sm" variant="outline" disabled={busy || !canRecord}>记录为候选</Button>
+      <Button type="submit" size="sm" variant="primary" disabled={busy || !canRecord}>记录为候选</Button>
     </form>}
     {guided.phase === "scamper" && guided.variants.length > 0 && <Button type="button" size="sm" variant="outline" disabled={busy}
       onClick={() => void apply({ kind: "finish-variants" })}>结束改造，进入筛选</Button>}

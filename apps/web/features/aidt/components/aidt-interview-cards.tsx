@@ -59,7 +59,7 @@ export function InterviewCardEditor({ record, knownTags, close, save, source, su
       })}</div>}
       <TagField label={observation ? "观察标签" : "访谈标签"} {...interviewTagsLimit} value={tags} onChange={setTags} knownTags={knownTags} draft={draftTag} onDraftChange={setDraftTag} noteFor={count => count + " 个研究记录"} testIdPrefix="interview-tag" />
       {failed && <p role="alert">{saveError ?? `${observation ? "观察" : "访谈"}未能保存。请重试创建。`}</p>}
-      <div className="flex justify-end gap-2"><Button type="button" variant="ghost" disabled={busy} onClick={close}>取消</Button><Button type="submit" disabled={busy || submitDisabled}>{record ? "保存修改" : observation ? "创建观察" : "创建访谈"}</Button></div>
+      <div className="flex justify-end gap-2"><Button type="button" variant="ghost" disabled={busy} onClick={close}>取消</Button><Button variant="primary" type="submit" disabled={busy || submitDisabled}>{record ? "保存修改" : observation ? "创建观察" : "创建访谈"}</Button></div>
     </form>
   </DialogContent></Dialog>;
 }

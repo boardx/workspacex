@@ -102,7 +102,7 @@ export function FacetTextEditor({
       <div className="mb-2 flex items-center gap-1.5">
         <h3 className="text-13 font-semibold">{blueprintI18n("homeConfig.content")}</h3>
         <SaveStatusBadge status={status} />
-        <button
+        <button data-confirm-action=""
           type="button"
           onClick={() => void handleSaveClick()}
           disabled={status === "saving"}

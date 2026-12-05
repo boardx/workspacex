@@ -202,7 +202,7 @@ export function FillParamsCard({
           <div className="flex items-center justify-end gap-2">
             <Button
               size="sm"
-              variant="secondary"
+              variant="primary"
               className="bg-background-foreground text-background transition-colors duration-fast hover:bg-background-foreground/90"
               data-testid={`${TID}-submit`}
               disabled={!canWrite}

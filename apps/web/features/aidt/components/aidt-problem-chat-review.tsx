@@ -104,7 +104,7 @@ export function AidtProblemChatReview({ projectId, entityId, stage, sessionToken
     {confirmed ? <><p>本轮成果已确认并保存</p><Button asChild size="sm" variant="primary"><Link href={next}>继续第2步</Link></Button></> :
       <><p className="whitespace-pre-wrap break-words">{draft.fields.rewrittenTheme}</p>
         {entityId ? <p className="text-muted-foreground">返回卡片引导，核对材料并生成问题方向卡。</p>
-          : <Button type="button" size="sm" disabled={saving || running || loading} onClick={() => void confirm()}>{saving ? "正在保存确认…" : "确认本轮成果并保存"}</Button>}</>}
+          : <Button variant="primary" type="button" size="sm" disabled={saving || running || loading} onClick={() => void confirm()}>{saving ? "正在保存确认…" : "确认本轮成果并保存"}</Button>}</>}
     {status && <p role="status">{status}</p>}
   </section>;
 }

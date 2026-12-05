@@ -732,7 +732,7 @@ function ExceptionDevPanel({
       <div className="mt-1.5 flex justify-end">
         <Button
           size="sm"
-          variant="outline"
+          variant="primary"
           disabled={busy || !dirty}
           onClick={() => { setTouched(false); onSave({ devNote: trimmed === "" ? null : trimmed }); }}
           data-testid="inbox-drawer-devnote-save"

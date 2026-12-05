@@ -251,7 +251,7 @@ export default function ChatLivePage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
-              <Button data-testid="chat-live-login-submit" type="submit" disabled={loginBusy}>
+              <Button variant="primary" data-testid="chat-live-login-submit" type="submit" disabled={loginBusy}>
                 {loginBusy ? "登录中…" : "登录"}
               </Button>
               {loginError !== null ? (
@@ -344,7 +344,7 @@ export default function ChatLivePage() {
                     setNewVisibility(v as (typeof CHAT_VISIBILITY_OPTIONS)[number])
                   }
                 />
-                <Button
+                <Button variant="primary"
                   data-testid="chat-live-create-submit"
                   type="submit"
                   disabled={createBusy || projectId === ""}
@@ -406,7 +406,7 @@ export default function ChatLivePage() {
                   value={presetPrompt}
                   onChange={(e) => setPresetPrompt(e.target.value)}
                 />
-                <Button
+                <Button variant="primary"
                   data-testid="chat-live-preset-upsert"
                   type="submit"
                   disabled={presetBusy || projectId === ""}

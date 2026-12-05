@@ -323,7 +323,7 @@ function AidtDefinitionCardDirectory({ entityHref, requestSave, savedDraft, onCr
         {sourceChanged && <p role="status" className="text-13">访谈版本已更新，请重新打开并选择。</p>}
         {createFailed && <p role="alert">创建未完成。请重试创建此卡。</p>}
         <div className="flex justify-end gap-2"><Button type="button" variant="ghost" disabled={creating} onClick={() => setKind(null)}>取消</Button>
-          <Button type="submit" disabled={creating || sourceChanged || !newName.trim() || (kindToCreate !== "primary" && !selected.length) || (kindToCreate === "hmw" && !selectedPersonas.length)}>创建{labels[kindToCreate]}</Button></div>
+          <Button variant="primary" type="submit" disabled={creating || sourceChanged || !newName.trim() || (kindToCreate !== "primary" && !selected.length) || (kindToCreate === "hmw" && !selectedPersonas.length)}>创建{labels[kindToCreate]}</Button></div>
       </form>}</DialogContent></Dialog>}
     {!evidence.ready && !evidence.unavailable && <p className="text-13 text-muted-foreground">先在意外发现的 Chat 中记录并确认发现或「暂无」。</p>}
     {invalid && <p role="alert" className="text-13">部分产物读取失败。</p>}
@@ -337,7 +337,7 @@ function AidtDefinitionCardDirectory({ entityHref, requestSave, savedDraft, onCr
         const name = title(item.id, item.title);
         const confirmed = aidtDefinitionEntityConfirmed(savedDraft ?? (!requestSave ? draft : undefined), item.id, evidence.cards, evidence.revision);
         return <AidtEntityCard key={item.id} entityId={item.id} title={name} useSharedTags={!item.archived}
-          action={!item.archived && (openAllowed(item.id) ? <Button asChild size="sm" variant="primary"><Link href={entityHref(item.id)}>打开{kindLabels[item.kind]}对话</Link></Button> : <Button type="button" size="sm" disabled>保存后可打开</Button>)}
+          action={!item.archived && (openAllowed(item.id) ? <Button asChild size="sm" variant="primary"><Link href={entityHref(item.id)}>打开{kindLabels[item.kind]}对话</Link></Button> : <Button variant="primary" type="button" size="sm" disabled>保存后可打开</Button>)}
           management={!item.archived && (canEdit || confirmed && (item.kind === "persona" || item.kind === "hmw")) && <>
             {confirmed && (item.kind === "persona" || item.kind === "hmw") && <Button type="button" size="sm" variant="outline" onClick={() => setCanvasEntityId(item.id)}>查看画布</Button>}
             {canEdit && <Button type="button" size="sm" variant="outline" onClick={() => { tags.reset(item.id); setEditing({ id: item.id, name }); }}><Pencil aria-hidden className="size-4" />改名与标签</Button>}
@@ -371,7 +371,7 @@ function AidtDefinitionCardDirectory({ entityHref, requestSave, savedDraft, onCr
           <Input aria-label="卡片名称" value={editing.name} maxLength={80} onChange={event => setEditing({ ...editing, name: event.target.value })} />
           {tags.field}
           {tags.editError && <p role="alert">标签保存空间不足。请清空新增标签后重试。</p>}
-          <Button type="submit" disabled={!editing.name.trim()}>保存修改</Button>
+          <Button variant="primary" type="submit" disabled={!editing.name.trim()}>保存修改</Button>
         </form>
       </DialogContent>
     </Dialog>}
@@ -622,7 +622,7 @@ export function AidtDefinitionChatArtifact({ entityId, messages, loading, runnin
     {historicalWithoutSource && canApply && candidate && <Button type="button" size="sm" variant="outline" disabled={checkingSource} onClick={() => void freshChange((old, currentCards) => applyAidtDefinitionCandidate(old, entityId, candidate, currentCards, revision), false)}>采用本轮新稿</Button>}
     {!localConfirmed && !running && !loading && (confirmationBlocker
       ? <p role="status" className="text-13 text-muted-foreground">{confirmationBlocker}</p>
-      : <Button type="button" variant="secondary" disabled={checkingSource}
+      : <Button type="button" variant="primary" disabled={checkingSource}
           onClick={() => void freshChange((old, currentCards) => confirmAidtDefinitionChatEntity(old, entityId, currentCards, revision), true)}>确认当前产物</Button>)}
     {localConfirmed && !saved && !running && !loading && <Button type="button" disabled={checkingSource} onClick={() => void freshChange((old, currentCards) => confirmAidtDefinitionChatEntity(old, entityId, currentCards, revision), true)}>重试保存确认</Button>}
     {!persona && (!localConfirmed || entityKind === "surprise") && !running && !loading && <Button type="button" size="sm" variant="ghost" disabled={checkingSource || unavailable} aria-expanded={manualDraft} onClick={() => setManualDraft(value => !value)}>{manualDraft ? "收起编辑区" : localConfirmed ? "修订记录" : "编辑草稿和来源"}</Button>}
@@ -636,7 +636,7 @@ export function AidtDefinitionChatArtifact({ entityId, messages, loading, runnin
     </>}
     {manualDraft && !persona && <AidtDefinitionChatEvidence {...props} entityId={entityId} cards={cards} revision={revision} />}
     {entityKind === "surprise" && manualDraft && !localConfirmed && !running && !loading &&
-      <Button type="button" size="sm" variant="outline" disabled={checkingSource || unavailable || JSON.stringify(savedDraft) === JSON.stringify(draft)}
+      <Button type="button" size="sm" variant="primary" disabled={checkingSource || unavailable || JSON.stringify(savedDraft) === JSON.stringify(draft)}
         onClick={() => void freshChange(old => old, true)}>保存草稿和来源</Button>}
     {entityKind === "hmw" && saved && localConfirmed && readAidtDefinitionSelection(draft.fields)?.id !== entityId && <Button type="button" size="sm" variant="secondary" disabled={checkingSource} onClick={() => void freshChange((old, currentCards) => chooseAidtDefinitionHmw(old, entityId, new Set(currentCards.map(card => card.id))), true)}>选为本轮 HMW</Button>}
   </section>;
@@ -768,7 +768,7 @@ export function AidtDefinitionEditor(props: AidtDefinitionProps & { entityId: st
       <DefinitionText label="反例、适用范围或仍未知的地方" value={persona.limits} disabled={disabled} onChange={limits => editPersona({ limits })} /></>}
       <DefinitionSurpriseLinks choices={surprises} selected={persona.surpriseIds ?? []} disabled={disabled} onChange={surpriseIds => editPersona({ surpriseIds })} />
       <DefinitionEvidence projectId={projectId} sourceFields={sourceFields} cards={cards} unconfirmedCards={unconfirmedCards} revision={revision} selected={persona.cardIds} disabled={disabled} onChange={cardIds => editPersona({ cardIds })} />
-      {!props.inChat && <Button type="button" size="sm" disabled={disabled || persona.confirmed || !isAidtDefinitionPersonaReady(persona, availableCardIds, confirmedSurpriseIds)} onClick={() => editPersona({ confirmed: true })}>{persona.confirmed ? "画像已确认" : "确认画像"}</Button>}
+      {!props.inChat && <Button variant="primary" type="button" size="sm" disabled={disabled || persona.confirmed || !isAidtDefinitionPersonaReady(persona, availableCardIds, confirmedSurpriseIds)} onClick={() => editPersona({ confirmed: true })}>{persona.confirmed ? "画像已确认" : "确认画像"}</Button>}
     </>}
     {hmw && <>
       {<><DefinitionText label="我们如何……（HMW）" value={hmw.text} limit={220} disabled={disabled} onChange={text => editHmw({ text })} />
@@ -776,9 +776,9 @@ export function AidtDefinitionEditor(props: AidtDefinitionProps & { entityId: st
       <fieldset disabled={disabled} className="space-y-2"><legend className="text-13 font-medium">关联已确认画像</legend>{personas.filter(item => !item.archived).map(item => <label className="flex items-center gap-2 text-13" key={item.id}><input type="checkbox" checked={hmw.personaIds.includes(item.id)} disabled={!item.confirmed && !hmw.personaIds.includes(item.id)} onChange={event => editHmw({ personaIds: toggleId(hmw.personaIds, item.id, event.currentTarget.checked) })} />{item.name || "未命名画像"}{!item.confirmed && " · 待确认"}</label>)}</fieldset>
       <DefinitionSurpriseLinks choices={surprises} selected={hmw.surpriseIds ?? []} disabled={disabled} onChange={surpriseIds => editHmw({ surpriseIds })} />
       <DefinitionEvidence projectId={projectId} sourceFields={sourceFields} cards={cards} unconfirmedCards={unconfirmedCards} revision={revision} selected={hmw.cardIds} disabled={disabled} onChange={cardIds => editHmw({ cardIds })} />
-      {!props.inChat && <div className="flex flex-wrap gap-2"><Button type="button" size="sm" disabled={disabled || hmw.confirmed || !hmwReady} onClick={() => editHmw({ confirmed: true })}>{hmw.confirmed ? "HMW 已确认" : "确认 HMW"}</Button><Button type="button" size="sm" variant="outline" disabled={disabled || selected || !hmw.confirmed || !hmwReady} onClick={() => update(old => chooseAidtDefinitionHmw(old, entityId, availableCardIds))}>{selected ? "本轮选用" : "选为本轮 HMW"}</Button></div>}
+      {!props.inChat && <div className="flex flex-wrap gap-2"><Button variant="primary" type="button" size="sm" disabled={disabled || hmw.confirmed || !hmwReady} onClick={() => editHmw({ confirmed: true })}>{hmw.confirmed ? "HMW 已确认" : "确认 HMW"}</Button><Button type="button" size="sm" variant="outline" disabled={disabled || selected || !hmw.confirmed || !hmwReady} onClick={() => update(old => chooseAidtDefinitionHmw(old, entityId, availableCardIds))}>{selected ? "本轮选用" : "选为本轮 HMW"}</Button></div>}
     </>}
-    {!props.inChat && <><details className="border-t border-border pt-2 text-12"><summary className="cursor-pointer">归档这项产物</summary><p className="my-2 text-muted-foreground">归档后停止本轮使用，现有历史版本和下游引用仍可回查。</p><Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => persona ? editPersona({ archived: true }) : editHmw({ archived: true })}>确认归档</Button></details>
+    {!props.inChat && <><details className="border-t border-border pt-2 text-12"><summary className="cursor-pointer">归档这项产物</summary><p className="my-2 text-muted-foreground">归档后停止本轮使用，现有历史版本和下游引用仍可回查。</p><Button type="button" variant="primary" size="sm" disabled={disabled} onClick={() => persona ? editPersona({ archived: true }) : editHmw({ archived: true })}>确认归档</Button></details>
     <p className="text-12 text-muted-foreground">确认或归档后请保存到小组。创意发散承接本轮保存的 HMW 版本。</p></>}
   </section>;
 }

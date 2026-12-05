@@ -151,7 +151,7 @@ export function OutputsPanelEditor({
             {status === "saving" ? blueprintI18n("chatInteractions.saving") : status === "saved" ? blueprintI18n("blueprintFlow.savedNotice") : blueprintI18n("profile.saveError")}
           </span>
         )}
-        <button
+        <button data-confirm-action=""
           type="button"
           onClick={() => void persist(value)}
           disabled={status === "saving"}

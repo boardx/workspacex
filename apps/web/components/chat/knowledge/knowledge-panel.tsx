@@ -256,7 +256,7 @@ export function KnowledgePanel({
             {selectMode ? (
               <>
                 {canPromote ? (
-                <Button
+                <Button variant="primary"
                   size="xs"
                   disabled={selectedIds.length === 0 || selectedIds.length > KG_PROMOTE_MAX_BATCH || promo.busy}
                   data-testid="kg-promote-submit"
@@ -389,7 +389,7 @@ export function KnowledgePanel({
                   <span className="text-11 text-muted-foreground">{t("chatKnowledge.panel.pending", { count: pendingCount })}</span>
                   <Button
                     size="xs"
-                    variant="secondary"
+                    variant="primary"
                     data-testid="kg-confirm-all"
                     onClick={() => {
                       void runAction({ type: "confirmClaims", claimIds: pendingIds.slice(0, CONFIRM_BATCH_MAX) });
@@ -539,7 +539,7 @@ function RememberQuickAdd(): JSX.Element {
         data-testid="kg-remember-quick-add-input"
         className="h-7 flex-1 text-11"
       />
-      <Button
+      <Button variant="primary"
         size="xs"
         type="submit"
         disabled={text.trim().length === 0}

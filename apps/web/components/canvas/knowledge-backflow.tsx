@@ -212,7 +212,7 @@ function FactNodeCard({ node, confirmed, canConfirm, onConfirm }: { node: GraphN
         confirmed ? (
           <span className="flex items-center gap-1 text-9 text-primary" data-testid={`backflow-confirmed-${node.id}`}><CheckCircle2 aria-hidden className="h-3 w-3" /> 已确认（乐观预览）</span>
         ) : (
-          <Button size="xs" variant="outline" className="self-start" onClick={onConfirm} data-testid={`backflow-confirm-${node.id}`}>
+          <Button size="xs" variant="primary" className="self-start" onClick={onConfirm} data-testid={`backflow-confirm-${node.id}`}>
             <ArrowRightLeft aria-hidden className="h-3 w-3" /> 确认并进小树
           </Button>
         )

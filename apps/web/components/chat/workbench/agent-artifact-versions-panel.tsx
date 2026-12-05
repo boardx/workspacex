@@ -106,7 +106,7 @@ export function AgentArtifactVersionsPanel({threadId,projectId,sessionToken,refr
       {canEdit&&<div className="space-y-2"><Label htmlFor={inputId}>{t("artifactVersions.editLabel",{version:selected.version})}</Label>
         <Textarea id={inputId} data-testid="artifact-edit-instruction" value={instruction} onChange={event=>setInstruction(event.target.value)}
           placeholder={t("artifactVersions.editPlaceholder")} disabled={submitting||!!activeRun}/>
-        <Button data-testid="artifact-continue" size="sm" onClick={()=>void submit()} disabled={!instruction.trim()||submitting||!!activeRun}>
+        <Button variant="primary" data-testid="artifact-continue" size="sm" onClick={()=>void submit()} disabled={!instruction.trim()||submitting||!!activeRun}>
           {submitting?<Loader2 className="h-4 w-4 animate-spin"/>:null}{t(submitting?"artifactVersions.submitting":"artifactVersions.generate")}</Button></div>}
     </>}
     {runNotice&&<p role="status" className="text-13 text-muted-foreground">{t(runNotice.key)}</p>}

@@ -206,7 +206,7 @@ export function LiveResponseList({
             <div className="flex min-w-0 flex-wrap gap-2">
               <Button
                 disabled={busy}
-                variant="outline"
+                variant="primary"
                 onClick={() =>
                   onReview(
                     item.id,

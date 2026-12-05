@@ -754,7 +754,7 @@ function GatePanel({
         </Button>
         <Button
           size="xs"
-          variant="outline"
+          variant="primary"
           disabled={busy}
           data-testid="skill-gate-submit"
           onClick={() =>

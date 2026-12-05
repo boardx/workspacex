@@ -66,7 +66,7 @@ export function AidtTestSyntheticAsr({ projectId, group, draft, readOnly, update
       <p className="text-12">实际转写文件 {editable.value.transcript.artifactId} · V{editable.value.transcript.version}</p>
       {editable.value.warnings.length > 0 && <p className="break-words text-12 text-muted-foreground">转写边界：{editable.value.warnings.join("；")}</p>}
       <label className="flex items-start gap-2 text-12"><input type="checkbox" checked={checked} disabled={pending} onChange={event => setChecked(event.currentTarget.checked)} /><span>我已核对合成音频内容与本摘录，知道它只属于合成软件验收，不是任何真人结论</span></label>
-      <div className="flex flex-wrap gap-2"><Button type="button" size="sm" disabled={pending || !checked || !editable.value.reviewedText.trim()} onClick={() => void save()}>{pending ? "核对实际来源…" : "保存合成转写摘录"}</Button><Button type="button" size="sm" variant="ghost" disabled={pending} onClick={() => { setBuffer(null); setChecked(false); }}>取消，保留原记录</Button></div>
+      <div className="flex flex-wrap gap-2"><Button variant="primary" type="button" size="sm" disabled={pending || !checked || !editable.value.reviewedText.trim()} onClick={() => void save()}>{pending ? "核对实际来源…" : "保存合成转写摘录"}</Button><Button type="button" size="sm" variant="ghost" disabled={pending} onClick={() => { setBuffer(null); setChecked(false); }}>取消，保留原记录</Button></div>
       {error && <p role="alert" className="text-12 text-destructive">{error}</p>}
     </section>}
     {saved && <AidtSavedSyntheticAsrView key={JSON.stringify([actor, saved])} projectId={projectId} group={group} draft={draft} />}

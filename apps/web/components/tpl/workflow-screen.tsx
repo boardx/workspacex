@@ -155,7 +155,7 @@ export function WorkflowScreen({
                   testIdPrefix="tpl-wf-saveorg"
                   onSaved={(out) => onToast(canonicalBlueprintCopy("blueprintFlow.savedAsOrganizationTemplateValue1IdValue2AWorkflowTemplate", { value1: String(out.name), value2: String(out.workflowTemplateId) }))}
                   renderTrigger={(open, testId) => (
-                    <Button size="sm" variant="outline" onClick={open} data-testid={testId}>
+                    <Button size="sm" variant="primary" onClick={open} data-testid={testId}>
                       <Save aria-hidden className="h-3.5 w-3.5" />{blueprintI18n("blueprintFlow.saveAsOrganizationTemplate")}</Button>
                   )}
                 />

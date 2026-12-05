@@ -270,11 +270,11 @@ export function PublicSurveyForm({ token }: { token: string }) {
                   </Button>
                 )}
                 {currentPage < pages.length - 1 ? (
-                  <Button type="submit" disabled={!!pendingMaterialOperations}>
+                  <Button variant="primary" type="submit" disabled={!!pendingMaterialOperations}>
                     {t("survey.public.next")}
                   </Button>
                 ) : (
-                  <Button type="submit" disabled={busy || !!pendingMaterialOperations}>
+                  <Button variant="primary" type="submit" disabled={busy || !!pendingMaterialOperations}>
                     {busy ? t("survey.public.submitting") : t("survey.public.submit")}
                   </Button>
                 )}

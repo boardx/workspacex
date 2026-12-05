@@ -31,7 +31,7 @@ export function QueuedMessagesPanel({ items, cancel, cancelling, edit, error, ca
           onChange={(event) => setEditing({ ...editing, text: event.target.value })}
           onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void save(); } if (event.key === "Escape") setEditing(null); }} />
         <div className="flex items-center gap-2">
-          <Button type="submit" size="sm" disabled={editing.saving || !editing.text.trim()}>{editing.saving ? t("chatInteractions.saving") : t("chatInteractions.save")}</Button>
+          <Button variant="primary" type="submit" size="sm" disabled={editing.saving || !editing.text.trim()}>{editing.saving ? t("chatInteractions.saving") : t("chatInteractions.save")}</Button>
           <Button type="button" variant="ghost" size="sm" disabled={editing.saving} onClick={() => setEditing(null)}>{t("common.cancel")}</Button>
           <span className="text-11 text-muted-foreground">{t("chatInteractions.queueKeys")}</span>
         </div>

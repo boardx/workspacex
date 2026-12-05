@@ -220,7 +220,7 @@ export function MessageLandingPanel({
         onChange={(event) => onTitleChange(event.target.value)}
       />
       <div className="flex items-center gap-1">
-        <Button
+        <Button variant="primary"
           size="xs"
           type="submit"
           data-testid={`chat-land-artifact-submit-${message.id}`}

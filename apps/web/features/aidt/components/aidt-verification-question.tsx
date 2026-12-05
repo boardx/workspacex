@@ -27,7 +27,7 @@ export function AidtVerificationQuestion({ draft, onChange, readOnly = false, sh
       ] as const).map(([field, label, placeholder]) => <label className="block" key={field} htmlFor={`${id}-${field}`}>{label}<textarea id={`${id}-${field}`} className="mt-1 min-h-20 w-full rounded-md border border-border bg-background p-2 text-13 disabled:bg-disabled disabled:text-disabled-foreground" value={draft.fields[field] ?? ""} maxLength={2000} disabled={readOnly} placeholder={placeholder} onChange={(event) => update(field, event.currentTarget.value)} /></label>)}
       <p className="text-muted-foreground">不清楚的部分可以留空，作为测试前的缺口保留。</p>
     </div></details>
-    {showConfirmation && <div className="flex flex-wrap items-center gap-3"><Button type="button" size="sm" variant="outline" disabled={readOnly || !draft.fields.verificationQuestion?.trim() || confirmed} onClick={() => {
+    {showConfirmation && <div className="flex flex-wrap items-center gap-3"><Button type="button" size="sm" variant="primary" disabled={readOnly || !draft.fields.verificationQuestion?.trim() || confirmed} onClick={() => {
       if (readOnly) return;
       const next = confirmAidtVerificationQuestion(draft);
       if (next) onChange(next);

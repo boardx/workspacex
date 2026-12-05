@@ -84,7 +84,7 @@ function OrganizationsBody({ state }: { state: UiState }) {
     <form className="flex gap-2" onSubmit={e => { e.preventDefault(); if (busy) return; setCursor(undefined); setQuery(search); setRefresh(n => n + 1); }}>
       <label className="sr-only" htmlFor="organization-search">搜索组织名称</label>
       <Input ref={searchInput} id="organization-search" value={search} maxLength={200} placeholder="搜索组织名称" onChange={e => setSearch(e.target.value)} />
-      <Button type="submit" disabled={busy}>搜索</Button>
+      <Button variant="primary" type="submit" disabled={busy}>搜索</Button>
       <Button type="button" disabled={busy} variant="outline" onClick={() => setRefresh(n => n + 1)}>刷新</Button>
     </form>
     {error && <p role="alert" className="text-destructive">{error}</p>}
@@ -120,7 +120,7 @@ function OrganizationsBody({ state }: { state: UiState }) {
         </select>
         <label className="block" htmlFor="plan-change-reason">变更理由（写入审计记录）</label>
         <Input id="plan-change-reason" value={reason} maxLength={500} disabled={busy} onChange={e => setReason(e.target.value)} />
-        <Button className="my-3" disabled={busy || !reason.trim()} onClick={() => void save()}>{busy ? "保存中…" : "保存套餐"}</Button>
+        <Button variant="primary" className="my-3" disabled={busy || !reason.trim()} onClick={() => void save()}>{busy ? "保存中…" : "保存套餐"}</Button>
         </>}
         <EnterpriseManagementPanel key={`enterprise-${detail.organization.orgId}`} orgId={detail.organization.orgId} orgName={detail.organization.name} balance={detail.organization.billingSummary?.wallet.balance} version={detail.organization.plan.version} enterprise={detail.organization.billingSummary?.licenseStatus==="enterprise"&&detail.organization.plan.enforcement==="active"&&detail.organization.plan.billingGeneration===detail.organization.billingSummary.generation} onApplied={()=>setRefresh(n=>n+1)}/>
         <AiPolicyPanel key={`policy-${detail.organization.orgId}`} orgId={detail.organization.orgId}/>

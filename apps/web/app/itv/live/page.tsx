@@ -183,7 +183,7 @@ export default function ItvLivePage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
-              <Button data-testid="live-itv-login-submit" type="submit" disabled={loginBusy}>
+              <Button variant="primary" data-testid="live-itv-login-submit" type="submit" disabled={loginBusy}>
                 {loginBusy ? t("itv.live.signingIn") : t("itv.live.signIn")}
               </Button>
               {loginError !== null ? (

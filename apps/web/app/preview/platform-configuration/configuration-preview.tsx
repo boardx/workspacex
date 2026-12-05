@@ -170,7 +170,7 @@ export function ConfigurationPreview() {
             </p>
             <div className="mt-auto flex justify-end gap-2 border-t border-border pt-4">
               <Button data-testid="configuration-cancel" type="button" variant="outline" onClick={() => setSelection(null)}>取消</Button>
-              <Button data-testid="configuration-save" type="submit">保存并生效</Button>
+              <Button variant="primary" data-testid="configuration-save" type="submit">保存并生效</Button>
             </div>
           </form>
         </aside>

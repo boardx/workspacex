@@ -40,7 +40,7 @@ export function SurveyDraftCopy({ runtime, onCreated, disabled, projectId }: { p
       <DialogTitle>{t("survey.workspace.copyTitle")}</DialogTitle>
       <DialogDescription>{t("survey.workspace.copyHelp")}</DialogDescription>
       {error && <p role="alert" className="text-13 text-destructive">{displaySurveyRuntimeError(error, t, locale)}</p>}
-      <div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={busy} onClick={() => setOpen(false)}>{t("survey.workspace.cancel")}</Button><Button type="button" disabled={busy} onClick={() => void copy()}>{busy ? t("survey.workspace.creating") : t("survey.workspace.confirmCopy")}</Button></div>
+      <div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={busy} onClick={() => setOpen(false)}>{t("survey.workspace.cancel")}</Button><Button variant="primary" type="button" disabled={busy} onClick={() => void copy()}>{busy ? t("survey.workspace.creating") : t("survey.workspace.confirmCopy")}</Button></div>
     </DialogContent>
   </Dialog>;
 }

@@ -140,7 +140,7 @@ function AiMomentCard({ m, canWrite }: { m: AiMomentCandidate; canWrite: boolean
         {decision === "none" && (
           <>
             <Button size="xs" variant="primary" disabled={!canWrite} onClick={() => setDecision("confirmed")} data-testid={`rec-aimoment-confirm-${m.id}`}><Check aria-hidden className="h-3 w-3" />  {recT("rec.project.confirm")}</Button>
-            <Button size="xs" variant="outline" disabled={!canWrite} data-testid={`rec-aimoment-edit-${m.id}`}><Pencil aria-hidden className="h-3 w-3" />  {recT("rec.project.edit.and.confirm")}</Button>
+            <Button size="xs" variant="primary" disabled={!canWrite} data-testid={`rec-aimoment-edit-${m.id}`}><Pencil aria-hidden className="h-3 w-3" />  {recT("rec.project.edit.and.confirm")}</Button>
             <Button size="xs" variant="ghost" disabled={!canWrite} onClick={() => setDecision("ignored")} data-testid={`rec-aimoment-ignore-${m.id}`}><X aria-hidden className="h-3 w-3" />  {recT("rec.project.ignore")}</Button>
           </>
         )}

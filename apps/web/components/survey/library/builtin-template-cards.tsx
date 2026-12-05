@@ -49,7 +49,7 @@ export function BuiltinTemplateCards({
                 <Button asChild size="sm" variant="outline">
                   <Link href={`${base}/${encodeURIComponent(item.id)}`}>{t("survey.templates.viewEdit")}</Link>
                 </Button>
-                <Button size="sm" variant="outline" disabled={busy} onClick={() => onCopy(item)}>
+                <Button size="sm" variant="primary" disabled={busy} onClick={() => onCopy(item)}>
                   {t("survey.templates.saveMine")}
                 </Button>
                 {item.kind === "question" && (

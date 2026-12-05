@@ -121,7 +121,7 @@ export function InterviewCopilot({ view }: { view: InterviewView }) {
                 {researcher && !isConfirmed && (
                   <Button
                     size="xs"
-                    variant="ai"
+                    variant="primary"
                     onClick={() => setConfirmed((p) => new Set(p).add(ins.id))}
                     data-testid={`itv-insight-confirm-${ins.id}`}
                   >

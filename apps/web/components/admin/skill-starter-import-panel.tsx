@@ -139,7 +139,7 @@ export function SkillStarterImportPanel({ onImported }: { onImported(): Promise<
           >
             取消
           </Button>
-          <Button
+          <Button variant="primary"
             size="sm"
             onClick={() => void submit()}
             disabled={!packId.trim() || !packVersion.trim() || result.status === "submitting"}

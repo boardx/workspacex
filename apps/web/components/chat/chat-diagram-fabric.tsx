@@ -551,7 +551,7 @@ function DiagramCanvasBody({
         {canQuickSave ? (
           <Button
             type="button"
-            variant="outline"
+            variant="primary"
             size="sm"
             onClick={onQuickSave}
             data-testid="chat-diagram-quick-save"

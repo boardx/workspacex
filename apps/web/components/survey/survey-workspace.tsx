@@ -275,7 +275,7 @@ export function SurveyWorkspace({ state, view }: { state: UiState; view: SurveyV
                   {canWrite && !confirmed && c.sampleN >= MIN_INFERABLE_N && (
                     <Button
                       size="xs"
-                      variant="ai"
+                      variant="primary"
                       onClick={() => setConfirmedIds((s) => new Set(s).add(c.id))}
                       data-testid={`survey-confirm-${c.id}`}
                     >

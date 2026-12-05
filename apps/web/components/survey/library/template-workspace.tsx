@@ -236,7 +236,7 @@ export function SurveyTemplateWorkspace({
                 {t("survey.templates.refresh")}
               </Button>
               <Button
-                variant="outline"
+                variant="primary"
                 disabled={busy || loading || !draft}
                 onClick={() => void save(true)}
               >
@@ -244,7 +244,7 @@ export function SurveyTemplateWorkspace({
               </Button>
             </>
           )}
-          <Button
+          <Button variant="primary"
             disabled={busy || loading || !draft || (!dirty && !!saved)}
             onClick={() => void save()}
           >

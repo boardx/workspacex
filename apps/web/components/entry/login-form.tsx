@@ -255,7 +255,7 @@ export function LoginForm({ state, next }: { state: UiState; next?: string }) {
 
       {verificationNeeded && (
         <div className="flex flex-col gap-2">
-          <Button variant="outline" data-testid="login-verification-resend" disabled={submitting || resending || resendCooling}
+          <Button variant="primary" data-testid="login-verification-resend" disabled={submitting || resending || resendCooling}
             onClick={async () => {
               if (resending || resendCooling) return;
               setResending(true);

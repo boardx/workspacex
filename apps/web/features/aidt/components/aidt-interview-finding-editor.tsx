@@ -142,7 +142,7 @@ export function AidtInterviewFindingEditor({ projectId, interview, draft, readOn
       </div>
     </details>
     <div className="flex flex-wrap items-center gap-3">
-      <Button type="button" size="sm" disabled={!editable || confirmed} aria-describedby={`${fieldId}-confirmation`} onClick={() => {
+      <Button variant="primary" type="button" size="sm" disabled={!editable || confirmed} aria-describedby={`${fieldId}-confirmation`} onClick={() => {
         setShowMissing(missing.length > 0);
         if (!missing.length) update(old => confirmAidtInterviewFinding(old, id, projectId));
       }}>{observation ? "确认观察发现卡" : "确认人物发现卡"}</Button>

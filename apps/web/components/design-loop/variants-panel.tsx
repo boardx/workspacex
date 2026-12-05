@@ -90,7 +90,7 @@ export function VariantsPanel({ state, frameLabel, current, device, landscape, a
           </select>
           个
         </label>
-        <button
+        <button data-confirm-action=""
           type="submit" disabled={state.kind === "loading"}
           data-testid="design-variants-regenerate"
           className="inline-flex items-center gap-1 rounded-control border border-border px-2 py-1 text-11 text-card-foreground transition-colors duration-fast hover:bg-panel disabled:bg-disabled disabled:text-disabled-foreground"

@@ -133,7 +133,7 @@ function ImportedAgentPanel({
         <div className="flex items-center gap-2">
           <Button
             size="sm"
-            variant="outline"
+            variant="primary"
             data-testid="agent-url-import-save-instructions"
             disabled={!dirty || savingInstructions}
             onClick={() => void saveInstructions()}
@@ -298,7 +298,7 @@ export function AgentUrlImportPanel() {
           onChange={(e) => changeField(setName, e.target.value)}
         />
         <div className="flex items-center gap-2">
-          <Button
+          <Button variant="primary"
             size="sm"
             data-testid="agent-url-import-confirm"
             disabled={!canSubmit}

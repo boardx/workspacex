@@ -190,7 +190,7 @@ function TestGroupDirectory({ projectId, draft, savedDraft, previousPrototype, p
         const saved = savedById.get(group.id);
         const confirmed = Boolean(saved && !saved.archived && isAidtTestGroupConfirmed(saved));
         return <AidtEntityCard key={group.id} entityId={group.id} title={group.name}
-          action={savedIds.has(group.id) ? <Button size="sm" variant="primary" asChild><Link href={openHref(group.id)} aria-label={`打开测试 ${group.name || "测试组"}`}>打开测试</Link></Button> : <Button type="button" size="sm" disabled>保存后打开对话</Button>}
+          action={savedIds.has(group.id) ? <Button size="sm" variant="primary" asChild><Link href={openHref(group.id)} aria-label={`打开测试 ${group.name || "测试组"}`}>打开测试</Link></Button> : <Button variant="primary" type="button" size="sm" disabled>保存后打开对话</Button>}
           management={!readOnly && <>
             <Button type="button" size="sm" variant="outline" onClick={() => { tags.reset(group.id); setEditing({ id: group.id, name: group.name }); }}><Pencil aria-hidden className="size-4" />改名与标签</Button>
             <Button type="button" size="sm" variant="outline" onClick={() => setRemoving(group.id)} aria-label="删除卡片"><Trash2 aria-hidden className="size-4" /></Button>
@@ -230,7 +230,7 @@ function TestGroupDirectory({ projectId, draft, savedDraft, previousPrototype, p
               {creationFields}
               <fieldset disabled={checking}>{tags.field}</fieldset>
               {(prototypeEntity || !candidates.length) && <p className="text-13">来源原型 · {candidates.find(item => item.id === id)?.title || "本轮原型"} · 第 5 步 V{exactRevision}</p>}
-              <div className="flex flex-wrap justify-end gap-2"><Button type="button" variant="ghost" disabled={checking} onClick={() => setCreateOpen(false)}>取消</Button><Button type="submit" disabled={!canCreate}>{checking ? "核对版本…" : "创建测试卡片"}</Button></div>
+              <div className="flex flex-wrap justify-end gap-2"><Button type="button" variant="ghost" disabled={checking} onClick={() => setCreateOpen(false)}>取消</Button><Button variant="primary" type="submit" disabled={!canCreate}>{checking ? "核对版本…" : "创建测试卡片"}</Button></div>
             </form>
           </DialogContent>
         </Dialog>

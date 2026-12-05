@@ -172,7 +172,7 @@ export function TabPrep({
                 projectId={projectId}
                 testIdPrefix="project-prep-save-template"
                 renderTrigger={(open, testId) => (
-                  <Button size="sm" variant="ghost" className="transition-colors" onClick={open} data-testid={testId}>
+                  <Button size="sm" variant="primary" className="transition-colors" onClick={open} data-testid={testId}>
                     {t("projectPrep.saveTemplate")}</Button>
                 )}
               />
@@ -466,7 +466,7 @@ function InterviewSubjectsRow({
                     <>
                       <Button size="xs" variant="outline" onClick={addRow} data-testid={`project-prep-subjects-${groupId}-add`}>
                         <Plus aria-hidden className="mr-0.5 h-3 w-3" />{t("projectPrep.addSubject")}</Button>
-                      <Button size="xs" onClick={submit} disabled={busy} data-testid={`project-prep-subjects-${groupId}-save`}>
+                      <Button variant="primary" size="xs" onClick={submit} disabled={busy} data-testid={`project-prep-subjects-${groupId}-save`}>
                         {busy ? t("projectPrep.saving") : t("projectPrep.save")}
                       </Button>
                       <Button

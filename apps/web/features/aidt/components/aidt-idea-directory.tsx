@@ -104,7 +104,7 @@ export function AidtIdeaDirectory({ draft, saved, href, update, readOnly, saveDr
       const seedInUse = !readOnly && isAidtActiveScamperSeed(activeDraft, item.id);
       const deleteReasonId = seedInUse ? `${titleId}-${item.id}-delete-reason` : undefined;
       return <AidtEntityCard key={item.id} entityId={item.id} title={item.title}
-        action={savedItem ? <Button asChild variant="primary" size="sm"><Link href={href(item.id)} aria-label={`打开「${item.title}」对话`}><MessageSquare className="size-4" aria-hidden />打开点子<ArrowUpRight className="size-3" aria-hidden /></Link></Button> : <Button type="button" size="sm" disabled>保存后打开对话</Button>}
+        action={savedItem ? <Button asChild variant="primary" size="sm"><Link href={href(item.id)} aria-label={`打开「${item.title}」对话`}><MessageSquare className="size-4" aria-hidden />打开点子<ArrowUpRight className="size-3" aria-hidden /></Link></Button> : <Button variant="primary" type="button" size="sm" disabled>保存后打开对话</Button>}
         management={!readOnly && <>
           <Button type="button" size="sm" variant="outline" aria-label={`编辑点子 ${item.title}`} disabled={saving}
             onClick={() => open({ kind: "edit", id: item.id, title: item.title })}><Pencil aria-hidden className="size-4" />改名与标签</Button>

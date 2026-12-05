@@ -120,7 +120,7 @@ export function AidtProblemCandidates({ projectId, entityId, stage, sessionToken
       <label className="block text-13">本轮选择的研究方向<input className="mt-1 w-full rounded-control border border-border bg-background p-2" value={edit.direction} maxLength={120} disabled={saving} onChange={event => { const direction = event.currentTarget.value; setEdit(old => old ? { ...old, direction } : old); }} /></label>
       <label className="block text-13">学生重写命题<textarea className="mt-1 w-full rounded-control border border-border bg-background p-2" rows={3} value={edit.theme} maxLength={650} disabled={saving} onChange={event => { const theme = event.currentTarget.value; setEdit(old => old ? { ...old, theme } : old); }} /></label>
       {edit.source !== source && <p role="status" className="text-12">来源已更新，本地草稿仍保留。请先核对当前版本。</p>}
-      <div className="flex gap-2"><Button type="button" size="sm" disabled={saving || running || edit.source !== source || !edit.direction.trim() || !edit.theme.trim()} onClick={() => void save()}>{saving ? "保存中…" : "保存本步草稿"}</Button><Button type="button" size="sm" variant="ghost" disabled={saving} onClick={() => setEdit(null)}>保留已保存内容，放弃此草稿</Button></div>
+      <div className="flex gap-2"><Button variant="primary" type="button" size="sm" disabled={saving || running || edit.source !== source || !edit.direction.trim() || !edit.theme.trim()} onClick={() => void save()}>{saving ? "保存中…" : "保存本步草稿"}</Button><Button type="button" size="sm" variant="ghost" disabled={saving} onClick={() => setEdit(null)}>保留已保存内容，放弃此草稿</Button></div>
     </section>}
     {status && <p role="status" className="text-12">{status}</p>}
   </div>;

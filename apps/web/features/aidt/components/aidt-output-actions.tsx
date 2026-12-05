@@ -186,7 +186,7 @@ function OutputWithActions({ document: doc, target, token, canEdit, template, su
         <DialogTitle className="pr-10">{doc.title}</DialogTitle>
         <div className="flex flex-wrap items-center gap-2">
           {mode === "view" && canEdit && <Button size="sm" disabled={!templateReady} variant="outline" onClick={() => open("edit")}>编辑</Button>}
-          {mode === "edit" && <Button size="sm" disabled={busy || !dirty || !canEdit || !templateReady} onClick={() => void save()}>{busy ? "正在保存…" : "保存编辑"}</Button>}
+          {mode === "edit" && <Button variant="primary" size="sm" disabled={busy || !dirty || !canEdit || !templateReady} onClick={() => void save()}>{busy ? "正在保存…" : "保存编辑"}</Button>}
           <label className="flex items-center gap-1 text-13">缩放 <select className="rounded-control border border-border bg-card px-2 py-1" value={zoom} onChange={e => setZoom(Number(e.currentTarget.value))}>
             {[75, 100, 125, 150, 200].map(n => <option key={n} value={n}>{n}%</option>)}
           </select></label>

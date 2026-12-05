@@ -101,7 +101,7 @@ export function SurveyList({ activeId = "sv-1" }: { activeId?: string }) {
             : SURVEY_STATUS_ACTION[s.status];
           return (
             <li key={s.id} data-testid={`survey-item-${s.id}`}>
-              <button
+              <button data-confirm-action=""
                 type="button"
                 onClick={() => setActive(s.id)}
                 aria-pressed={s.id === active}

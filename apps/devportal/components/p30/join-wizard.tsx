@@ -293,7 +293,7 @@ export function JoinWizard({ projectSlug, projectName, onClose }: { projectSlug:
                   <Button variant="outline" onClick={() => setStep(1)}>
                     ← 上一步
                   </Button>
-                  <Button data-testid="join-submit" disabled={submitting} onClick={submit}>
+                  <Button variant="default" data-testid="join-submit" disabled={submitting} onClick={submit}>
                     {submitting ? "提交中…" : "提交申请 →"}
                   </Button>
                 </div>
