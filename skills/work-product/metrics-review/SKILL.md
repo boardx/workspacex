@@ -1,6 +1,6 @@
 ---
 name: metrics-review
-version: 1.0.2
+version: 1.0.3
 capability_id: WX-WORK-S072
 metadata:
   work:
@@ -789,6 +789,10 @@ metadata:
 ## 这个 Skill 解决什么问题
 
 当前值/对比期/对目标/变化速率/异常五项 + 分群拆解，判断变化是否超出噪声带；调用方粘贴的数字一律标 caller-declared。
+
+比较前先读取指标引用的授权定义版本及其变更历史。若历史显示口径在当前或对比窗口内变更，立即将该指标的 `verdict` 定为 `incomparable`、`movement` 定为 `not-evaluated`，在 `reasons` 中写 `definition-changed`，将匹配的变更时间逐项填入 `definitionChangedAt`。该指标不得进入 `headline`；在 `recommendedChecks` 中为它填写 `request-definition-fix`。调用方事件日志只提供线索，口径变更结论以已读取的定义历史为准。
+
+定稿后用确定性计算生成 `reportDigest`：移除摘要字段，递归按键排序所有 JSON 对象，保留数组顺序，将紧凑 JSON 的 UTF-8 字节计算 SHA-256。报告的窗口、证据和计算回执先写入，再计算摘要。回执引用实际的计算输入与脚本版本；缺少计算结果时返回约定的结构化错误。
 
 ## 输入 / 输出契约
 

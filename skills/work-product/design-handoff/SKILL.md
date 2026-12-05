@@ -1,6 +1,6 @@
 ---
 name: design-handoff
-version: 1.0.2
+version: 1.0.3
 capability_id: WX-WORK-S076
 metadata:
   work:
@@ -574,6 +574,12 @@ metadata:
 ## 这个 Skill 解决什么问题
 
 视觉/交互/内容/边界/无障碍五类覆盖面的状态穷举，用 token 不用数值；只产出验收判据，不做像素比对。
+
+## 按冻结原型检查交付
+
+1. 通过授权只读能力读取指定项目的冻结原型版本及对应版本的 PRD。把 `frames[i]` 和 `prototype[i]` 按从 0 开始的索引逐一配对，保留所有屏幕和原顺序。
+2. 若某个已规划屏的 `prototype[i]` 为 `null` 或空数组，在 `screens[i]` 保留原框架名、`screenIndex = i`、`nodes = []`，并在 `blockers` 写入 `kind = "SCREEN_NOT_DRAWN"` 和 `ref = "screen:<索引>"`。例如原型中的第一屏引用为 `screen:0`。空页上的需求保留为未覆盖，不能据 PRD 补写设计节点或验收判据。
+3. 存在任一 blocker 或未覆盖的 must 需求时，设 `readiness = "not-ready"`。无阻断但有 gaps 时用 `ready-with-gaps`，两者都没有且 must 需求已覆盖时用 `ready`。验收判据只引用冻结原型中已有的节点与其对应需求。
 
 ## 输入 / 输出契约
 

@@ -1,6 +1,6 @@
 ---
 name: scientific-research-planning
-version: 1.0.1
+version: 1.0.2
 capability_id: WX-WORK-S170
 metadata:
   work:
@@ -1028,6 +1028,12 @@ metadata:
 ## 这个 Skill 解决什么问题
 
 回答：「在动手找证据之前，这个研究问题应当被拆成哪些可检验的子问题、每个子问题需要什么样的证据才算回答、什么结果会推翻我们的预期？」
+
+## 为组织场景规划因果比较
+
+1. 当 `planningRegime = "organizational"` 时，用 `framing.framework = "org-frame"`，记录待决事项、对象、对照、指标及观察窗口。
+2. 对「某项改动是否提高或降低结果」这一类因果问题，若条目预算允许至少两项，先写描述性的 `Q1`，标为 `blocking`，核实是否有同期或可比批次的对照、同口径指标及同一观察窗口。将对照可比性记在 `criticalAssumptions`，`testedBy = "Q1"`。若只能列一项，因果子问题使用 Q1，同时在范围说明里保留未解决的前置条件。
+3. 若已列前置核验项，再写因果子问题 `Q2` 并设 `dependsOn = ["Q1"]`。因果子问题记录 `claimType = "causal"`，给出目标效应、最低证据设计和判据。先列拟检验的效应假设，再列零效应、批次差异或测量伪影等可区分的替代解释，至少一项替代解释标记 `isNullOrArtifact = true`。输出符合机器契约的单一 JSON 对象，使用标准 JSON 引号与转义。保留待验证状态。
 
 ## 输入 / 输出契约
 
