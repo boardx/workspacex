@@ -5,4 +5,6 @@ import type { LedgerArtifact } from "./s197-types";
 
 import type { OkrArtifact } from "./s198-types";
 
-export type ExecutiveArtifact = StrategyArtifact | BoardArtifact | LedgerArtifact | OkrArtifact;
+import type { ModelArtifact } from "./s199-types";
+
+export type ExecutiveArtifact = StrategyArtifact | BoardArtifact | LedgerArtifact | OkrArtifact | ModelArtifact;

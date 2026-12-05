@@ -1,4 +1,38 @@
 {
-  "docRef": "doc:marketplace-overview",
-  "text": "青禾集市（合成）：撮合商户与买家，GMV 约 1 亿元，平台按成交额抽佣 8%，商户自行履约，平台不承担履约责任。"
+  "documents": [
+    {
+      "sourceId": "doc:marketplace-overview",
+      "versionId": "v1",
+      "projectId": "business-model-project",
+      "title": "合成商业模式记录",
+      "body": "S199 合成财务与业务评测记录",
+      "executiveReaders": [
+        "finance-reviewer"
+      ],
+      "executiveArtifact": {
+        "kind": "model-source",
+        "sourceKind": "document",
+        "subject": "青禾集市（合成平台）",
+        "asOf": "2026-06-30",
+        "streams": [
+          {
+            "stream": "交易撮合佣金",
+            "kind": "transaction-fee",
+            "pricingUnit": "按实际成交额",
+            "billingCycle": "按交易",
+            "role": "agent",
+            "revenueBasis": "gmv"
+          }
+        ],
+        "facts": [
+          {
+            "element": "keyPartners",
+            "statement": "商户承担订单履约",
+            "anchor": "p1",
+            "evidenceState": "evidenced"
+          }
+        ]
+      }
+    }
+  ]
 }
