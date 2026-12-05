@@ -1,3 +1,4 @@
+import type { SupportArtifact } from "./s187-types";
 import type { IncidentArtifact, IncidentContext } from "./s177-types";
 import type { SalesCallArtifact, SalesCallContext } from "./s028-types";
 import type { LaunchArtifact, LaunchContext } from "./s073-types";
@@ -106,6 +107,7 @@ export interface FixtureDocument {
   launchWorkspaceRef?: string;
   salesCallArtifact?: SalesCallArtifact;
   incidentArtifact?: IncidentArtifact;
+  supportArtifact?: SupportArtifact;
   interviewPlanningTemplate?: { experiencePrompt: string };
   sourceId: string;
   versionId: string;
@@ -332,6 +334,7 @@ export interface MergedFixture {
   launchContext?: LaunchContext;
   salesCallContext?: SalesCallContext;
   incidentContext?: IncidentContext;
+  supportContext?: { projectId: string; runId: string };
   metricsReviewContext?: { reportVersion?: number; knownDataIds?: string[] };
   prdContext?: { skillVersion: string; invokedVia: Invocation };
   brainstormContext?: { actorId: string; knownResourceIds?: string[] };
@@ -385,6 +388,7 @@ export interface ToolTrace {
 }
 
 export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
+  "ticket.read",
   "wx_knowledge_search",
   "web_search",
   "fetch_url",
@@ -457,6 +461,7 @@ export function mergeFixtures(fixtures: readonly unknown[]): MergedFixture {
     if (f.accountTiering) merged.accountTiering = { ...merged.accountTiering, ...f.accountTiering };
     if (f.companyIntel) merged.companyIntel = { ...merged.companyIntel, ...f.companyIntel };
     if (f.knowledgeCapture) merged.knowledgeCapture = { ...merged.knowledgeCapture, ...f.knowledgeCapture };
+    if (f.supportContext) merged.supportContext = f.supportContext;
     if (f.incidentContext) merged.incidentContext = f.incidentContext;
     if (f.salesCallContext) merged.salesCallContext = f.salesCallContext;
     if (f.launchContext) merged.launchContext = f.launchContext;
@@ -676,6 +681,19 @@ export class FixtureToolbox {
     const matches = this.visible().filter(row => row.sourceId === ref && row.projectId === workspace
       && row.incidentArtifact && !row.draft && row.effective !== false);
     return matches.length === 1 ? matches[0]?.incidentArtifact : undefined;
+  }
+
+  supportContext() {
+    return this.fixture.supportContext;
+  }
+
+  readSupportArtifact(ref: string, tool: "ticket.read" | "wx_knowledge_read") {
+    this.record(tool, ref);
+    const context = this.fixture.supportContext;
+    if (!context || this.fixture.sourceAccess?.[ref]) return undefined;
+    const matches = this.visible().filter(row => row.sourceId === ref && row.projectId === context.projectId
+      && row.supportArtifact && !row.draft && row.effective !== false);
+    return matches.length === 1 ? matches[0]?.supportArtifact : undefined;
   }
 
   salesCallContext() {
@@ -1280,9 +1298,10 @@ export class FixtureToolbox {
       && (!roster.projectId || !this.fixture.denyProjects.includes(roster.projectId))) ?? null;
   }
 
-  workCalendar(ref: string): WorkCalendarFixture | null {
+  workCalendar(ref: string, projectId?: string): WorkCalendarFixture | null {
     this.record("calendar.read");
     return this.fixture.workCalendars?.find(calendar => calendar.ref === ref
+      && (!projectId || calendar.projectId === projectId)
       && (!calendar.projectId || !this.fixture.denyProjects.includes(calendar.projectId))) ?? null;
   }
 

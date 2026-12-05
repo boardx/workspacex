@@ -1,5 +1,6 @@
 import { safeText } from "./s064-context";
-import { commandLike, instant, type resolveIncident } from "./s177-sources";
+import { commandLike, type resolveIncident } from "./s177-sources";
+import { instant } from "./source-values";
 import type { EventKind, Impact, Input, ReadEvent, State, Timeline } from "./s177-types";
 
 export type Loaded = Exclude<ReturnType<typeof resolveIncident>, { error: unknown }>;

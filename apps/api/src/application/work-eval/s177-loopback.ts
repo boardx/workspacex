@@ -1,7 +1,8 @@
 import type { FixtureToolbox } from "./fixture-tools";
 import type { LoopbackAgent } from "./loopback-agents";
 import { clean, impactFacts, legalReview, metrics, normalizedTimeline, observedState, severityDecision, updateDraft } from "./s177-record";
-import { instant, resolveIncident } from "./s177-sources";
+import { resolveIncident } from "./s177-sources";
+import { instant } from "./source-values";
 import type { Input } from "./s177-types";
 
 const mitigations = {

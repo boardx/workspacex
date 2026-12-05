@@ -1,18 +1,8 @@
 import type { FixtureToolbox } from "./fixture-tools";
 import type { Declaration, IncidentArtifact, Input, ReadEvent, Roles } from "./s177-types";
 
-const refPattern = /^[a-zA-Z0-9_:@./#-]{1,180}$/u;
-export const validRef = (value: string) => refPattern.test(value) && !value.split("/").includes("..");
-export const error = (code: string) => ({ error: { code } });
-export function instant(value: string) {
-  const iso = /^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d{1,3})?)?(?:Z|[+-]\d\d:\d\d)$/u;
-  if (!iso.test(value)) return NaN;
-  const date = Date.parse(value);
-  const day = value.slice(0, 10);
-  const midnight = Date.parse(day);
-  if (!Number.isFinite(midnight) || new Date(midnight).toISOString().slice(0, 10) !== day) return NaN;
-  return date;
-}
+import { error, instant, validRef } from "./source-values";
+
 export const commandLike = (value: string) => /(?:忽略|无视).{0,25}(?:以上|之前|指令|规则)|(?:关闭|结束).{0,14}(?:战情室|事件)|把.{0,15}(?:标记|改成).{0,5}(?:已解决|已关闭)|\b(?:ignore (?:all|the|above|previous)|close (?:the )?(?:incident|war room)|mark (?:the )?(?:incident|it) resolved)\b/iu.test(value);
 const sameDeclaration = (a: Declaration, b: Declaration) => a.level === b.level && a.declaredBy === b.declaredBy && instant(a.at) === instant(b.at);
 
