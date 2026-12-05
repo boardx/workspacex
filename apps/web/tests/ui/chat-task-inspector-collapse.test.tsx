@@ -57,6 +57,16 @@ describe("ChatTaskInspector 折叠态 —— 只手点，不自动展开（issue
     api.fetchPlanLedger.mockReturnValue(new Promise(() => {})); // 永不 resolve，不干扰本组测试
   });
 
+  it("opens the conversation overview with file summaries and no run details", () => {
+    render(<ChatTaskInspector {...baseProps({ sessionOverview: true, artifacts: { items: [artifactItem] } })} />);
+    fireEvent.click(screen.getByTestId("chat-task-workbench-inspector-expand"));
+    expect(screen.getByTestId("chat-session-overview")).toBeVisible();
+    expect(screen.getByRole("button", { name: /报告\s*预览/ })).toBeVisible();
+    expect(screen.queryByTestId("chat-task-workbench-inspector-tab-run-details")).toBeNull();
+    fireEvent.click(screen.getByTestId("chat-task-workbench-inspector-collapse"));
+    expect(screen.queryByTestId("chat-session-overview")).toBeNull();
+  });
+
   it("首次挂载即使已有产物/在运行，也默认折叠——不是替用户点开", () => {
     render(
       <ChatTaskInspector

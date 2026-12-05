@@ -12,13 +12,13 @@ import { ChatArtifactsPanel } from "@/components/chat/chat-artifacts-panel";
 import { ChatMaterialsPanel } from "@/components/chat/chat-materials-panel";
 import { RosterPanel, type RosterPanelProps } from "@/components/chat/chat-roster-panel";
 import {
-  ChatMaterialsDropOverlay, useFileDropSurface, type ChatMaterialsUploadPort,
+  ChatMaterialsDropOverlay, ChatSidebarUploadButton, useFileDropSurface, type ChatMaterialsUploadPort,
 } from "@/components/chat/chat-composer-attachments";
 import type { PlanTodo } from "@/components/chat/agent-plan-panel";
 import { ThreadKnowledgeTab, useThreadKnowledge } from "@/components/chat/knowledge/thread-knowledge-tab";
 import { onOpenClaimSources, onOpenKnowledgePanel, requestOpenClaimSources } from "@/lib/knowledge-graph-events";
 import { readChatMemoryRequest } from "@/lib/chat-memory-link";
-import { useFocusMessageFromUrl } from "@/lib/chat-message-focus";
+import { highlightChatMessage, useFocusMessageFromUrl } from "@/lib/chat-message-focus";
 import {
   INSPECTOR_TABS,
   nextInspectorTab,
@@ -101,6 +101,11 @@ function desktopSnapshot(): boolean { return false; }
 
 export interface ChatTaskInspectorProps {
   readonly hostPanel?: ChatHostPanel;
+  readonly sessionOverview?: boolean;
+  readonly citedMessages?: readonly {
+    id: string;
+    citations: readonly { citationId: string; sourceFullName: string }[];
+  }[] | undefined;
   readonly hasSelection: boolean;
   readonly threadId: string | null;
   readonly projectId?: string | null;
@@ -173,6 +178,21 @@ const TAB_META: Record<InspectorTab, { labelKey: keyof typeof chatInspectorZhCN;
   "run-details": { labelKey: "chatInspector.run-details", Icon: Settings2 },
 };
 
+function OverviewRow({ label, detail, onClick }: {
+  label: string;
+  detail?: string | undefined;
+  onClick: () => void;
+}) {
+  return (
+    <button type="button" onClick={onClick} title={label}
+      className="flex w-full items-center gap-2 rounded-control px-2 py-1.5 text-left transition-colors duration-fast hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      {detail && <span className="shrink-0 text-12 text-muted-foreground">{detail}</span>}
+      <span aria-hidden className="text-muted-foreground">›</span>
+    </button>
+  );
+}
+
 export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
   const { t } = useI18n();
   const mobile = React.useSyncExternalStore(subscribeViewport, mobileSnapshot, desktopSnapshot);
@@ -184,15 +204,17 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
     attachUploadPort = null, uploadDisabledReason = null, showKnowledge = false,
   } = props;
 
+  const useOverview = props.sessionOverview === true && !hostPanel;
+
   /** ⚠ 计时器只在真的有一轮在跑时才起（同 `copilotkit-v2-run-progress.ts` 的纪律）：
    *  常驻 `setInterval` 会让完全空闲的页面每秒重渲染一次右栏。 */
   const [nowTick, setNowTick] = React.useState(() => Date.now());
   React.useEffect(() => {
-    if (runStartedAt === null) return;
+    if (useOverview || runStartedAt === null) return;
     setNowTick(Date.now());
     const id = window.setInterval(() => setNowTick(Date.now()), 1_000);
     return () => window.clearInterval(id);
-  }, [runStartedAt]);
+  }, [runStartedAt, useOverview]);
   const runElapsedSeconds = runStartedAt === null
     ? null
     : Math.floor(Math.max(0, nowTick - runStartedAt) / 1_000);
@@ -281,12 +303,16 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
    */
   const [override, setOverride] = React.useState<"expanded" | "collapsed" | null>(null);
 
+  const [overview, setOverview] = React.useState(true);
+  React.useEffect(() => setOverview(true), [threadId]);
+
   const prevSignalsRef = React.useRef<InspectorSignals | null>(null);
   React.useEffect(() => {
+    if (useOverview) return;
     const prev = prevSignalsRef.current;
     prevSignalsRef.current = signals;
     setActiveTab((current) => nextInspectorTab(prev, signals, current));
-  }, [signals]);
+  }, [signals, useOverview]);
 
   /**
    * issue #2695 —— 折叠态只有"用户手点展开/收起"（`override`）与"默认折叠"
@@ -332,6 +358,7 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
     dismissHostForNative();
     openInPanelTab({ kind: "result", ...doc });
     setActiveTab("artifacts");
+    setOverview(false);
     setOverride("expanded");
   }), [openInPanelTab, dismissHostForNative]);
 
@@ -340,6 +367,7 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
     dismissHostForNative();
     openInPanelTab({ kind: "file", ...doc });
     setActiveTab("artifacts");
+    setOverview(false);
     setOverride("expanded");
   }), [openInPanelTab, dismissHostForNative]);
 
@@ -373,6 +401,7 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
   const selectTab = React.useCallback((tab: InspectorTab) => {
     dismissHostForNative();
     setActiveTab(tab);
+    setOverview(false);
     setOverride("expanded");
     if (tab === "memory") reloadKnowledge();
   }, [reloadKnowledge, dismissHostForNative]);
@@ -455,6 +484,8 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
     writePanelWidth(widthKey, next, typeof window === "undefined" ? null : window.localStorage);
   }, [widthKey]);
   const sizable = !mobile && !collapsed;
+  const floating = useOverview && sizable;
+  const showOverview = useOverview && overview && !collapsed;
 
   const inspector = (
     <aside
@@ -464,6 +495,7 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
       style={sizable ? { width: `${String(width)}px` } : undefined}
       className={cn(
         "relative flex shrink-0 flex-col border-l border-border-subtle bg-panel-alt",
+        floating && "mx-3 mt-3 max-h-[calc(100%_-_1.5rem)] self-start rounded-card border bg-card shadow-md",
         mobile ? "min-h-0 flex-1 w-full border-l-0" : collapsed ? "w-10" : undefined,
       )}
       data-testid="chat-task-workbench-inspector"
@@ -487,7 +519,21 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
         />
       )}
       <ChatMaterialsDropOverlay active={dropActive} />
-      <div
+      {useOverview ? (
+        <div className={cn("flex shrink-0 items-center justify-between gap-2 p-3", collapsed && "justify-center px-0")}>
+          {!collapsed && (showOverview
+            ? <h2 className="text-13 font-semibold">{t("chatInspector.overview")}</h2>
+            : <button type="button" className="text-13 text-muted-foreground transition-colors duration-fast hover:text-card-foreground" onClick={() => setOverview(true)}>‹ {t("chatInspector.overview")}</button>)}
+          <button type="button" aria-label={t(collapsed ? "chatInspector.expand" : "chatInspector.collapse")}
+            data-testid={collapsed ? "chat-task-workbench-inspector-expand" : "chat-task-workbench-inspector-collapse"}
+            aria-expanded={!collapsed} onClick={() => {
+              if (collapsed) { setOverview(true); setOverride("expanded"); }
+              else closeInspector();
+            }} className="rounded-control p-1 text-muted-foreground transition-colors duration-fast hover:bg-muted">
+            {collapsed ? <PanelRightOpen aria-hidden className="h-4 w-4" /> : <PanelRightClose aria-hidden className="h-4 w-4" />}
+          </button>
+        </div>
+      ) : <div
         role="tablist"
         aria-orientation={collapsed ? "vertical" : "horizontal"}
         aria-label={t("chatInspector.tabs")}
@@ -581,9 +627,54 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
             <PanelRightClose aria-hidden className="h-4 w-4" />
           </button>
         )}
-      </div>
+      </div>}
 
-      {collapsed ? (
+      {showOverview && (
+        <div className="min-h-0 overflow-y-auto border-t border-border-subtle px-3 text-13" data-testid="chat-session-overview">
+          <section className="space-y-2 py-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-semibold">{t("chatInspector.resources")}</h3>
+              {attachUploadPort && <ChatSidebarUploadButton ctl={attachUploadPort} disabled={!hasSelection || !canUpload} />}
+            </div>
+            <OverviewRow label={t(TAB_META.artifacts.labelKey)} detail={String(artifactsCount)} onClick={() => {
+              setArtifactListMode(true);
+              selectTab("artifacts");
+            }} />
+            {artifacts?.items.slice(0, 2).map((item) => (
+              <OverviewRow key={item.artifactId} label={item.title} detail={t("chatInspector.previewItem")} onClick={() => {
+                selectTab("artifacts");
+                openArtifactInPanel(item);
+              }} />
+            ))}
+            <OverviewRow label={t("chatInspector.sources")} detail={String(materialsCount)} onClick={() => selectTab("materials")} />
+            {materials?.items.slice(0, 2).map((item) => (
+              <OverviewRow key={item.id} label={item.filename} detail={t("chatInspector.previewItem")} onClick={() => {
+                if (!threadId) return;
+                selectTab("artifacts");
+                openInPanelTab({ kind: "file", id: `material:${item.id}`, title: item.filename, threadId, attachmentId: item.id, mime: item.mime });
+              }} />
+            ))}
+            {props.citedMessages?.slice().reverse().flatMap((message) => message.citations.map((citation) => ({
+              ...citation, messageId: message.id,
+            }))).slice(0, 2).map((citation) => (
+              <OverviewRow key={`${citation.messageId}:${citation.citationId}`} label={citation.sourceFullName}
+                detail={t("chatInspector.locateCitation")} onClick={() => {
+                  if (mobile) closeInspector();
+                  requestAnimationFrame(() => highlightChatMessage(citation.messageId));
+                }} />
+            ))}
+            {(materialsError || artifactsError) && <OverviewRow label={t("ui.retry")} onClick={onRetry} />}
+          </section>
+          {roster !== undefined && <section className="border-t border-border-subtle py-2">
+            <OverviewRow label={t("chatInspector.assistants")} detail={roster.roster?.agents[0]?.name} onClick={() => selectTab("roster")} />
+          </section>}
+          {showKnowledge && <section className="border-t border-border-subtle py-2">
+            <OverviewRow label={t("chatInspector.memory")} detail={knowledgeCount === null ? undefined : String(knowledgeCount)} onClick={() => selectTab("memory")} />
+          </section>}
+        </div>
+      )}
+
+      {collapsed ? !useOverview && (
         <div className="flex flex-1 items-start justify-center pt-1">
           <button
             type="button"
@@ -597,7 +688,7 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
             <PanelRightOpen aria-hidden className="h-3.5 w-3.5" />
           </button>
         </div>
-      ) : !recordingVisible && (
+      ) : !showOverview && !recordingVisible && (
         <div
           role="tabpanel"
           tabIndex={0}

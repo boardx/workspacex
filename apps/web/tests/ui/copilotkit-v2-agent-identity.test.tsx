@@ -17,6 +17,8 @@ import { CopilotKitV2MessageActionsProvider } from "@/components/chat/copilotkit
 import { GENERIC_ASSISTANT_NAME, shouldShowAssistantIdentity } from "@/components/chat/copilotkit-v2-agent-identity";
 import { resetAgentDirectoryMapCache } from "@/lib/use-agent-directory-map";
 
+import { highlightChatMessage, SOURCE_HIGHLIGHT_ATTR } from "@/lib/chat-message-focus";
+
 const DH = {
   agentId: "agent-d5", versionId: "v1", name: "Sales Representative", initials: "S", roleLabel: "Sales Representative",
   avatar: { kind: "illustration", key: "dh-05-sales-representative", alt: "x" }, roleCategory: "sales", tags: [],
@@ -26,9 +28,9 @@ const PLAIN = { ...DH, agentId: "agent-plain", name: "通用助手", avatar: nul
 
 afterEach(() => { cleanup(); resetAgentDirectoryMapCache(); listAgentDirectory.mockReset(); });
 
-function renderFor(agentId: string | null) {
+function renderFor(agentId: string | null, persistedId: string | null = null) {
   const message = { id: "view-1", role: "assistant" as const, content: "这是报价建议。" };
-  const identity = { resolve: () => null, resolvePersisted: () => null } as never;
+  const identity = { resolve: () => null, resolvePersisted: () => persistedId } as never;
   return render(
     <CopilotKit runtimeUrl="/api/copilotkit" useSingleEndpoint={false}>
       <CopilotKitV2MessageActionsProvider value={{ identity, agentId, agentLabel: null, landing: null }}>
@@ -39,6 +41,13 @@ function renderFor(agentId: string | null) {
 }
 
 describe("v2 助手消息：数字人头像身份行", () => {
+  it("定位引用时按落库 ID 高亮助手回答", () => {
+    renderFor(null, "saved-reply");
+    expect(highlightChatMessage("view-1")).toBe(false);
+    expect(highlightChatMessage("saved-reply")).toBe(true);
+    expect(document.querySelector(`[${SOURCE_HIGHLIGHT_ATTR}]`)).toContainElement(screen.getByTestId("copilot-assistant-message"));
+  });
+
   it("线程 agent 是数字人 → 回答上方有头像 + 中文称呼", async () => {
     listAgentDirectory.mockResolvedValue([DH, PLAIN]);
     renderFor("agent-d5");

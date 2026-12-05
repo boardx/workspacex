@@ -1,4 +1,5 @@
 "use client";
+import { MESSAGE_ANCHOR_ATTR } from "@/lib/chat-message-focus";
 import type { ChatOwnedMessage } from "@/lib/chat-runtime-display";
 
 import { AgentIdentityRow, AssistantIdentityDrawnContext, shouldShowAssistantIdentity } from "./copilotkit-v2-agent-identity";
@@ -352,7 +353,7 @@ function V2AssistantMessageImpl(
     // 可点 + 气泡下方紧凑列表；流式中/无引用时不建作用域，渲染不变。
     <PersistedMessageCitationScope messageId={persistedMessageId}>
     <AssistantIdentityDrawnContext.Provider value={identityShown}>
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-1" {...{ [MESSAGE_ANCHOR_ATTR]: persistedMessageId ?? undefined }}>
       {identityShown ? <AgentIdentityRow agentId={actionsCtx?.agentId} runId={runId} /> : null}
       {runId && identityShown ? <RunEscalationRecords runId={runId} /> : null}
       <CopilotChatAssistantMessage

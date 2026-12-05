@@ -42,6 +42,10 @@ describe("run trace disclosure", () => {
     const planEnd: ExecutionEvent = { ...base, seq: 2, kind: "tool_end", toolCallId: "t-plan", toolName: "write_todos", result: "ok", ok: true };
     const done: ExecutionEvent = { ...base, seq: 3, kind: "status", status: "succeeded" };
     const { unmount } = render(<RunTracePanel runId="run-1" events={[plan, planEnd, done]} />);
+    const completed = screen.getByTestId("run-trace-toggle");
+    expect(completed).toHaveTextContent("用时");
+    expect(screen.queryByTestId("agent-plan-panel")).toBeNull();
+    fireEvent.click(completed);
     expect(screen.getByTestId("agent-plan-panel")).toHaveAttribute("data-plan-done", "3");
     unmount();
     render(<RunTracePanel runId="run-1" events={[plan, planEnd, { ...done, status: "failed" }]} />);
