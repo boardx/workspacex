@@ -32,6 +32,14 @@ export const artifactVersionsZhCN = {
   "artifactVersions.compare": "与版本 {version} 比较",
   "artifactVersions.added": "新增",
   "artifactVersions.removed": "删除",
+  "artifactVersions.chooseArtifact": "选择文件，当前为 {name}",
+  "artifactVersions.chooseVersion": "选择版本，当前为版本 {version}",
+  "artifactVersions.enlarge": "放大预览",
+  "artifactVersions.changeNote": "版本修改说明",
+  "artifactVersions.textPreviewFailed": "文本暂时无法预览。可以下载此版本。",
+  "artifactVersions.comparing": "正在比较…",
+  "artifactVersions.compareFailed": "暂时无法比较，仍可预览当前版本。",
+  "artifactVersions.showVersion": "返回版本原文",
   "artifactVersions.unchanged": "未变",
 } as const;
 
@@ -69,5 +77,13 @@ export const artifactVersionsEn: Record<keyof typeof artifactVersionsZhCN, strin
   "artifactVersions.compare": "Compare with version {version}",
   "artifactVersions.added": "Added",
   "artifactVersions.removed": "Removed",
+  "artifactVersions.chooseArtifact": "Choose a file, selected {name}",
+  "artifactVersions.chooseVersion": "Choose a version, selected version {version}",
+  "artifactVersions.enlarge": "Enlarge preview",
+  "artifactVersions.changeNote": "Version change note",
+  "artifactVersions.textPreviewFailed": "Text preview is unavailable. You can download this version.",
+  "artifactVersions.comparing": "Comparing…",
+  "artifactVersions.compareFailed": "Unable to compare. The current version remains available.",
+  "artifactVersions.showVersion": "Back to this version",
   "artifactVersions.unchanged": "Unchanged",
 };

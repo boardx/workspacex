@@ -70,3 +70,59 @@ describe("artifact version actions",()=>{
     expect(diff).toHaveTextContent("− old");expect(diff).toHaveTextContent("+ new");
   });
 });
+
+it("keeps the selected document and download available when comparison fails, and can return from a successful diff", async () => {
+  vi.mocked(fetchArtifactContent)
+    .mockResolvedValueOnce(new Blob(["current report"]) as unknown as globalThis.Blob)
+    .mockRejectedValueOnce(new Error("prior version unavailable"))
+    .mockResolvedValueOnce(new Blob(["prior report"]) as unknown as globalThis.Blob);
+  render(<AgentArtifactVersionsPanel threadId="thread-a" />);
+  const compare = await screen.findByRole("button", { name: "与版本 1 比较" });
+  fireEvent.click(compare);
+  expect(await screen.findByRole("alert")).toHaveTextContent("暂时无法比较");
+  expect(screen.getByText("current report")).toBeVisible();
+  expect(screen.getByTestId("chat-task-workbench-artifact-export")).toBeEnabled();
+  fireEvent.click(compare);
+  expect(await screen.findByTestId("artifact-text-diff")).toHaveTextContent("prior report");
+  fireEvent.click(screen.getByRole("button", { name: "返回版本原文" }));
+  expect(screen.queryByTestId("artifact-text-diff")).toBeNull();
+  expect(screen.getByText("current report")).toBeVisible();
+});
+
+it("keeps the editable draft with the precise version that it describes", async () => {
+  render(<AgentArtifactVersionsPanel threadId="thread-a" canEdit />);
+  const picker = await screen.findByTestId("artifact-version-picker");
+  const editor = screen.getByTestId("artifact-edit-instruction");
+  fireEvent.change(editor, { target: { value: "Edit the second version" } });
+  fireEvent.change(picker, { target: { value: "1" } });
+  expect(editor).toHaveValue("");
+  fireEvent.change(editor, { target: { value: "Edit the first version" } });
+  fireEvent.change(picker, { target: { value: "2" } });
+  expect(editor).toHaveValue("Edit the second version");
+  fireEvent.change(picker, { target: { value: "1" } });
+  expect(editor).toHaveValue("Edit the first version");
+});
+
+it("keeps a ready download when the plain-text preview cannot be decoded", async () => {
+  const unreadable = new Blob(["downloadable bytes"]);
+  vi.spyOn(unreadable, "slice").mockReturnValue({
+    text: vi.fn().mockRejectedValue(new Error("text read failed")),
+  } as unknown as Blob);
+  vi.mocked(fetchArtifactContent).mockResolvedValueOnce(unreadable as unknown as globalThis.Blob);
+  render(<AgentArtifactVersionsPanel threadId="thread-a" />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("文本暂时无法预览");
+  expect(screen.getByTestId("chat-task-workbench-artifact-export")).toBeEnabled();
+  fireEvent.click(screen.getByRole("button", { name: "重试预览" }));
+  expect(await screen.findByText(/a\s+new\s+c/)).toBeVisible();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("enlarges the already loaded version without another request", async () => {
+  render(<AgentArtifactVersionsPanel threadId="thread-a" />);
+  fireEvent.click(await screen.findByTestId("artifact-version-enlarge"));
+  expect(await screen.findByRole("dialog", { name: artifact.name })).toHaveTextContent("版本 2");
+  expect(fetchArtifactContent).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByTestId("artifact-version-enlarge-close"));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await waitFor(() => expect(screen.getByTestId("artifact-version-enlarge")).toHaveFocus());
+});
