@@ -1,6 +1,6 @@
 ---
 name: qbr-preparation
-version: 1.0.1
+version: 1.0.2
 capability_id: WX-WORK-S191
 description: 为某客户的季度业务回顾准备两份互不串的材料：含难点与真实判断的内部准备视图，和只含可对客户说且有证据内容的共享视图（白名单字段）。引用而不重算 S035/S033/S193，商业提案只移交。
 metadata:
@@ -517,7 +517,7 @@ metadata:
 
 ## 方法
 
-1. **目标回顾**：`successPlan` 的目标（客户目标 + 我方承诺）逐条给 `met | partially-met | not-met | not-measurable` 与证据；`not-measurable` 是合法结论（没有指标就不能说达成），并附 `makeMeasurableBy`（下期如何使其可测）。
+1. **目标回顾**：`successPlan` 的目标（客户目标 + 我方承诺）逐条给 `met | partially-met | not-met | not-measurable` 与证据；`not-measurable` 是合法结论（没有指标就不能说达成），并附 `makeMeasurableBy`（下期如何使其可测）。 只比较与该目标匹配的指标记录：按 `direction` 将 `actual` 与 `target` 比较，达到目标（含相等）为 `met`。未达目标时，只有同一指标记录提供 `previous`，且 `actual` 相较该基线向目标方向严格改善，才标 `partially-met`；缺基线、持平或变差一律标 `not-met`。不能用目标完成比例、其他指标的趋势或定性评价代替改善证据。
 2. **价值证据表**：每个价值主张必须有证据（客户系统数据 / 客户逐字陈述 / 产品使用数据）；来源不可见则 `state="unproven"`，**不进客户共享视图**，仅内部列「待证明」。缺少外部数据时降级为调用方上传材料，`valueClaims` 一律 `unproven`。
 3. **使用与支持概览**：趋势取自 `usageSummary`，支持概况取自 `supportSummary`；共享视图只展示对客户有意义且已对其披露过的指标。`csatN < 30` 时 `csatAvg` 不进共享视图，内部视图注明样本不足。
 4. **难点预案**：列出客户不会主动提但会在会上问的话题（未兑现承诺、持续故障、价格上调、竞品对比、负面主题、红/黄维度），每项给 `preWire`（谁、何时之前、说什么要点；`byDate` 早于会议日）。来源：S189 `promisesOutstanding`、S033 `price-increase-pending`、S193 负面主题、S035 红/黄维度。
@@ -528,7 +528,7 @@ metadata:
 ## 硬性不变量
 
 - **共享视图白名单化**：`customerView` 只含 agenda / goalProgress / valueHighlights / usageHighlights / roadmapDiscussion / nextPeriodProposals；内部字段新增时默认不泄露。不含 `healthNote`、ARR、`hardTopics`。`valueHighlights[]` 仅含 `state="proven"`。
-- `healthResultRef`、`renewalContext.s033Ref`、`vocRef` 只接受同一运行内引用；手写如 `"manual-green"` → 抛 `QBR_REF_FOREIGN`，无部分输出。
+- `healthResultRef`、`renewalContext.s033Ref`、`vocRef` 均是可选项。未提供时，用已有目标与证据继续生成双视图，省略相应的健康、续约或声音结论；提供时只接受同一账户和运行内的引用，手写如 `"manual-green"` → 抛 `QBR_REF_FOREIGN`，无部分输出。
 - `periodEnd > periodStart`；参会人只写角色，不写个人联系方式；`mode="mini-review"`（月度简版）不产出 valueHighlights / usageHighlights / roadmapDiscussion 等深度章节，但仍执行 consistencyCheck。
 - 账户可见性按 CSM 分配关系核验；`customerView` 不读取仅内部可见的笔记字段。
 - 类型化错误：`QBR_ACCOUNT_NOT_VISIBLE`、`QBR_PERIOD_INVALID`、`QBR_REF_FOREIGN`、`QBR_INPUT_INVALID`（以 `{ error: { code, message } }` 返回）。
