@@ -10,4 +10,6 @@ import type { SaveArtifact } from "./s192-types";
 
 import type { VocArtifact } from "./s193-types";
 
-export type SupportArtifact = TriageArtifact | ReplyArtifact | EscalationArtifact | KbArtifact | QbrArtifact | SaveArtifact | VocArtifact;
+import type { OpsArtifact } from "./s194-types";
+
+export type SupportArtifact = TriageArtifact | ReplyArtifact | EscalationArtifact | KbArtifact | QbrArtifact | SaveArtifact | VocArtifact | OpsArtifact;

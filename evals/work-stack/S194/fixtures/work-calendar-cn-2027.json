@@ -1,8 +1,23 @@
 {
-  "calendarId": "synthetic-cn-2027",
-  "holidayWeeks": [
-    "2027-W05",
-    "2027-W06"
-  ],
-  "note": "合成日历：春节周，仅用于评测"
+  "documents": [
+    {
+      "sourceId": "fixtures/work-calendar-cn-2027.json",
+      "versionId": "v1",
+      "projectId": "support-ops-project",
+      "title": "合成支持运营记录",
+      "body": "S194 合成运营评测记录",
+      "supportArtifact": {
+        "kind": "ops-calendar",
+        "timeZone": "Asia/Shanghai",
+        "holidayWeeks": [
+          "2027-W05",
+          "2027-W06"
+        ],
+        "startDate": "2027-01-01",
+        "endDate": "2027-03-01",
+        "nonWorkingDates": [],
+        "makeUpDates": []
+      }
+    }
+  ]
 }

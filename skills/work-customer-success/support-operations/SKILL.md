@@ -80,6 +80,10 @@ metadata:
                 type: string
               firstHumanResponseAt:
                 type: string
+              firstResponseAt:
+                type: string
+              csatInvitedAt:
+                type: string
               closedAt:
                 type: string
               reopenedAt:

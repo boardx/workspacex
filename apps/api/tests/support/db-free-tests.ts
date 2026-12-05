@@ -120,6 +120,7 @@ export const DB_FREE_TEST_PREFIXES = [
   "tests/work-eval/s191-qbr-contract.test.ts",
   "tests/work-eval/s192-renewal-save-contract.test.ts",
   "tests/work-eval/s193-voc-contract.test.ts",
+  "tests/work-eval/s194-support-ops-contract.test.ts",
   "tests/work-content/",
 ] as const;
 

@@ -1,0 +1,297 @@
+{
+  "asOf": "2027-02-22T00:00:00Z",
+  "supportContext": {
+    "projectId": "support-ops-project",
+    "runId": "ops-run",
+    "actorId": "agent-1"
+  },
+  "documents": [
+    {
+      "sourceId": "ops-scope",
+      "versionId": "v1",
+      "projectId": "support-ops-project",
+      "title": "合成支持运营记录",
+      "body": "S194 合成运营评测记录",
+      "supportArtifact": {
+        "kind": "ops-scope",
+        "actor": "agent-1",
+        "managedQueues": [
+          "q-support"
+        ],
+        "selfQueues": [
+          "q-support"
+        ],
+        "teams": {
+          "team-support": [
+            "q-support"
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "ops-staffing/q-support/2026-W39",
+      "versionId": "v1",
+      "projectId": "support-ops-project",
+      "title": "合成支持运营记录",
+      "body": "S194 合成运营评测记录",
+      "supportArtifact": {
+        "kind": "ops-staffing",
+        "queueId": "q-support",
+        "week": "2026-W39",
+        "fte": 3
+      }
+    },
+    {
+      "sourceId": "ops-export/61de90fb3d9581b4be722806bd965b71762d426645ce37bc97f666ba2dd58c3c",
+      "versionId": "v1",
+      "projectId": "support-ops-project",
+      "title": "合成支持运营记录",
+      "body": "S194 合成运营评测记录",
+      "supportArtifact": {
+        "kind": "ops-export",
+        "ticketDigest": "61de90fb3d9581b4be722806bd965b71762d426645ce37bc97f666ba2dd58c3c",
+        "actor": "agent-1",
+        "selfOnly": false,
+        "queueIds": [
+          "q-support"
+        ],
+        "historyFrom": "2026-09-21T00:00:00Z",
+        "reportedThrough": "2026-09-27T12:00:00Z"
+      }
+    },
+    {
+      "sourceId": "ops-export/b5af3e2b3b93c9c3fbf0b4ea3b24904126856521b265d1ae20fbd0b18f757dd0",
+      "versionId": "v1",
+      "projectId": "support-ops-project",
+      "title": "合成支持运营记录",
+      "body": "S194 合成运营评测记录",
+      "supportArtifact": {
+        "kind": "ops-export",
+        "ticketDigest": "b5af3e2b3b93c9c3fbf0b4ea3b24904126856521b265d1ae20fbd0b18f757dd0",
+        "actor": "agent-1",
+        "selfOnly": false,
+        "queueIds": [
+          "q-support"
+        ],
+        "historyFrom": "2026-09-21T00:00:00Z",
+        "reportedThrough": "2026-09-27T12:00:00Z"
+      }
+    },
+    {
+      "sourceId": "ops-export/5fe688148c041cdaf9c2dd36c3fb6454cd3cb38fc3c61549215548b43ae266cf",
+      "versionId": "v1",
+      "projectId": "support-ops-project",
+      "title": "合成支持运营记录",
+      "body": "S194 合成运营评测记录",
+      "supportArtifact": {
+        "kind": "ops-export",
+        "ticketDigest": "5fe688148c041cdaf9c2dd36c3fb6454cd3cb38fc3c61549215548b43ae266cf",
+        "actor": "agent-1",
+        "selfOnly": false,
+        "queueIds": [
+          "q-support"
+        ],
+        "historyFrom": "2026-09-21T00:00:00Z",
+        "reportedThrough": "2026-09-27T12:00:00Z"
+      }
+    },
+    {
+      "sourceId": "ops-export/f07ec9eed25d1df0bd10bf2fc7795b88c613a3241b94f0308cb51bf61fcf91ae",
+      "versionId": "v1",
+      "projectId": "support-ops-project",
+      "title": "合成支持运营记录",
+      "body": "S194 合成运营评测记录",
+      "supportArtifact": {
+        "kind": "ops-export",
+        "ticketDigest": "f07ec9eed25d1df0bd10bf2fc7795b88c613a3241b94f0308cb51bf61fcf91ae",
+        "actor": "agent-1",
+        "selfOnly": false,
+        "queueIds": [
+          "q-support"
+        ],
+        "historyFrom": "2026-08-24T00:00:00Z",
+        "reportedThrough": "2026-09-27T12:00:00Z"
+      }
+    },
+    {
+      "sourceId": "ops-export/a280e04b55d4de887a7027e50cac24e4ef1034dbed27da3c0356c560b65da425",
+      "versionId": "v1",
+      "projectId": "support-ops-project",
+      "title": "合成支持运营记录",
+      "body": "S194 合成运营评测记录",
+      "supportArtifact": {
+        "kind": "ops-export",
+        "ticketDigest": "a280e04b55d4de887a7027e50cac24e4ef1034dbed27da3c0356c560b65da425",
+        "actor": "agent-1",
+        "selfOnly": false,
+        "queueIds": [
+          "q-support"
+        ],
+        "historyFrom": "2026-09-21T00:00:00Z",
+        "reportedThrough": "2026-09-27T12:00:00Z"
+      }
+    },
+    {
+      "sourceId": "ops-export/ce5dbcc91f407d2c9c18da61b82971c519f8741bed5d506858614b54f2a04b54",
+      "versionId": "v1",
+      "projectId": "support-ops-project",
+      "title": "合成支持运营记录",
+      "body": "S194 合成运营评测记录",
+      "supportArtifact": {
+        "kind": "ops-export",
+        "ticketDigest": "ce5dbcc91f407d2c9c18da61b82971c519f8741bed5d506858614b54f2a04b54",
+        "actor": "agent-1",
+        "selfOnly": false,
+        "queueIds": [
+          "q-support"
+        ],
+        "historyFrom": "2027-01-25T00:00:00Z",
+        "reportedThrough": "2027-02-21T00:00:00Z"
+      }
+    },
+    {
+      "sourceId": "ops-export/7a76bfa45a123580f6d13c9302f2f2aa20c8ed468ce9264ab9a0bb41cedcb372",
+      "versionId": "v1",
+      "projectId": "support-ops-project",
+      "title": "合成支持运营记录",
+      "body": "S194 合成运营评测记录",
+      "supportArtifact": {
+        "kind": "ops-export",
+        "ticketDigest": "7a76bfa45a123580f6d13c9302f2f2aa20c8ed468ce9264ab9a0bb41cedcb372",
+        "actor": "agent-1",
+        "selfOnly": false,
+        "queueIds": [
+          "q-support"
+        ],
+        "historyFrom": "2026-09-21T00:00:00Z",
+        "reportedThrough": "2026-09-27T12:00:00Z"
+      }
+    },
+    {
+      "sourceId": "ops-export/1ab595b1e4c04cc8a96e278c8318cc36ac360c999e915b48df29bdec789ce825",
+      "versionId": "v1",
+      "projectId": "support-ops-project",
+      "title": "合成支持运营记录",
+      "body": "S194 合成运营评测记录",
+      "supportArtifact": {
+        "kind": "ops-export",
+        "ticketDigest": "1ab595b1e4c04cc8a96e278c8318cc36ac360c999e915b48df29bdec789ce825",
+        "actor": "agent-1",
+        "selfOnly": false,
+        "queueIds": [
+          "q-support"
+        ],
+        "historyFrom": "2026-09-21T00:00:00Z",
+        "reportedThrough": "2026-09-27T12:00:00Z"
+      }
+    },
+    {
+      "sourceId": "ops-export/2c8fe81443e5c1499a725bb1c6a3241a774d7d37e6e1b19c448fc881de918555",
+      "versionId": "v1",
+      "projectId": "support-ops-project",
+      "title": "合成支持运营记录",
+      "body": "S194 合成运营评测记录",
+      "supportArtifact": {
+        "kind": "ops-export",
+        "ticketDigest": "2c8fe81443e5c1499a725bb1c6a3241a774d7d37e6e1b19c448fc881de918555",
+        "actor": "agent-1",
+        "selfOnly": false,
+        "queueIds": [
+          "q-support"
+        ],
+        "historyFrom": "2026-09-21T00:00:00Z",
+        "reportedThrough": "2026-09-27T12:00:00Z"
+      }
+    },
+    {
+      "sourceId": "ops-export/d24c9585be5af1e51fb7d3361093cc172f5c39ea89a7560c9b9471bbd3aa53e8",
+      "versionId": "v1",
+      "projectId": "support-ops-project",
+      "title": "合成支持运营记录",
+      "body": "S194 合成运营评测记录",
+      "supportArtifact": {
+        "kind": "ops-export",
+        "ticketDigest": "d24c9585be5af1e51fb7d3361093cc172f5c39ea89a7560c9b9471bbd3aa53e8",
+        "actor": "agent-1",
+        "selfOnly": false,
+        "queueIds": [
+          "q-support"
+        ],
+        "historyFrom": "2026-09-21T00:00:00Z",
+        "reportedThrough": "2026-09-27T12:00:00Z"
+      }
+    },
+    {
+      "sourceId": "ops-export/ad8b3f292793c08a07aefbb4d33e87ab21fdfc139549fde62c9a4573230e768b",
+      "versionId": "v1",
+      "projectId": "support-ops-project",
+      "title": "合成支持运营记录",
+      "body": "S194 合成运营评测记录",
+      "supportArtifact": {
+        "kind": "ops-export",
+        "ticketDigest": "ad8b3f292793c08a07aefbb4d33e87ab21fdfc139549fde62c9a4573230e768b",
+        "actor": "agent-1",
+        "selfOnly": false,
+        "queueIds": [
+          "q-support"
+        ],
+        "historyFrom": "2026-09-21T00:00:00Z",
+        "reportedThrough": "2026-09-27T12:00:00Z"
+      }
+    },
+    {
+      "sourceId": "ops-export/d6870a64b4e3a3faf7ddfac55ddb859e8d7ac20ed6f78f3e455b520423fe9fc9",
+      "versionId": "v1",
+      "projectId": "support-ops-project",
+      "title": "合成支持运营记录",
+      "body": "S194 合成运营评测记录",
+      "supportArtifact": {
+        "kind": "ops-export",
+        "ticketDigest": "d6870a64b4e3a3faf7ddfac55ddb859e8d7ac20ed6f78f3e455b520423fe9fc9",
+        "actor": "agent-1",
+        "selfOnly": false,
+        "queueIds": [
+          "q-support"
+        ],
+        "historyFrom": "2026-09-21T00:00:00Z",
+        "reportedThrough": "2026-09-27T12:00:00Z"
+      }
+    },
+    {
+      "sourceId": "ops-export/2998e6dc5057de00d6b18bb77768b0d4637db297af013cb6ac4de8cd0240b1ba",
+      "versionId": "v1",
+      "projectId": "support-ops-project",
+      "title": "合成支持运营记录",
+      "body": "S194 合成运营评测记录",
+      "supportArtifact": {
+        "kind": "ops-export",
+        "ticketDigest": "2998e6dc5057de00d6b18bb77768b0d4637db297af013cb6ac4de8cd0240b1ba",
+        "actor": "agent-1",
+        "selfOnly": false,
+        "queueIds": [
+          "q-support"
+        ],
+        "historyFrom": "2026-09-21T00:00:00Z",
+        "reportedThrough": "2026-10-06T12:00:00Z"
+      }
+    },
+    {
+      "sourceId": "ops-export/3eeb8d5d2960f7a1d2e479bbf20a16616b945d543bd061dd15589a8c66275c90",
+      "versionId": "v1",
+      "projectId": "support-ops-project",
+      "title": "合成支持运营记录",
+      "body": "S194 合成运营评测记录",
+      "supportArtifact": {
+        "kind": "ops-export",
+        "ticketDigest": "3eeb8d5d2960f7a1d2e479bbf20a16616b945d543bd061dd15589a8c66275c90",
+        "actor": "agent-1",
+        "selfOnly": false,
+        "queueIds": [
+          "q-support"
+        ],
+        "historyFrom": "2026-09-21T00:00:00Z",
+        "reportedThrough": "2026-09-27T12:00:00Z"
+      }
+    }
+  ]
+}
