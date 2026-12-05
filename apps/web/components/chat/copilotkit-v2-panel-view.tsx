@@ -492,7 +492,7 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { conv
             这条门也覆盖下面 `templateSuggestions`——取推荐的那个 effect 已经
             单独判过 `!archived`（归档线程直接清空推荐列表），这里不是重复的第二道
             门，只是两处共用同一次渲染判断。 */}
-        {archived || historyError !== null || planStepRecoveryOffered ? null : (
+        {archived || historyLoading || historyError !== null || planStepRecoveryOffered ? null : (
           <FollowUpSuggestions
             suggestions={followUpSuggestions.texts}
             isLoading={followUpSuggestions.loading}

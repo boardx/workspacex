@@ -19,14 +19,15 @@
  *    渲染出来——不是假装完成，是真的把持久化数据捞回来。
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { I18nProvider, useI18n } from "@/lib/i18n/provider";
 
 const copilotkitV2CssPath = vi.hoisted(() => require.resolve("@copilotkit/react-core/v2/styles.css"));
 vi.mock(copilotkitV2CssPath, () => ({}));
 
-const { listMessages, getAgentRun, createPersonalThread, listCapabilities } = vi.hoisted(() => ({
+const { listMessages, getAgentRun, createPersonalThread, listCapabilities, listThreadAttachments } = vi.hoisted(() => ({
   listMessages: vi.fn(),
+  listThreadAttachments: vi.fn(async () => ({ items: [] })),
   getAgentRun: vi.fn(),
   createPersonalThread: vi.fn(async () => ({ threadId: "thr-attach", version: 1 })),
   listCapabilities: vi.fn(async () => ({ items: [] })),
@@ -34,7 +35,7 @@ const { listMessages, getAgentRun, createPersonalThread, listCapabilities } = vi
 
 vi.mock("@/lib/live-chat", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/live-chat")>()),
-  listMessages, createPersonalThread,
+  listMessages, createPersonalThread, listThreadAttachments,
 }));
 vi.mock("@/lib/live-capabilities", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/live-capabilities")>()),
@@ -304,14 +305,18 @@ describe("copilotkit-v2 切会话再切回 ⇒ 未写回的 run 状态不丢失"
   });
 });
 
-it('revisiting renders verified history while a fresh authoritative read is pending', async () => {
-  listMessages.mockResolvedValue({ messages: [msg('cached-user', 'human', 'Visited thread content')], nextCursor: null });
+it("reveals revisited history only after the supporting data settles", async () => {
+  listMessages.mockResolvedValue({ messages: [msg("cached-user", "human", "Visited thread content")], nextCursor: null });
   const first = mount();
-  await screen.findByText('Visited thread content');
+  await screen.findByText("Visited thread content");
   first.unmount();
-  listMessages.mockImplementation(() => new Promise(() => {}));
+  let finishAttachments!: () => void;
+  listThreadAttachments.mockImplementationOnce(() => new Promise(resolve => {
+    finishAttachments = () => resolve({ items: [] });
+  }));
   mount();
-  await screen.findByText('Visited thread content');
-  expect(screen.queryByTestId('loading')).not.toBeInTheDocument();
-  expect(listMessages).toHaveBeenCalledTimes(2);
+  await waitFor(() => expect(listMessages).toHaveBeenCalledTimes(2));
+  expect(screen.queryByText("Visited thread content")).toBeNull();
+  await act(async () => finishAttachments());
+  await screen.findByText("Visited thread content");
 });
