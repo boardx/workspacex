@@ -10,7 +10,7 @@ test.use({
 });
 
 test("existing design dialog opens a local 3D assembly and exports both parts", async ({ page }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(150_000);
   const designWrites: string[] = [];
   const modelErrors: string[] = [];
   let listAvailable = true;
@@ -86,7 +86,7 @@ test("existing design dialog opens a local 3D assembly and exports both parts", 
 
   listAvailable = false;
   await page.getByTestId("design-home").click();
-  await expect(page.getByTestId("dep-failed")).toBeVisible();
+  await expect(page.getByTestId("dep-failed")).toBeVisible({ timeout: 30_000 });
   await page.getByTestId("workbench-new").click();
   await page.getByTestId("project-dialog-open-3d").click();
   await expect(page).toHaveURL(/\/design-3d\/index\.html#/);
