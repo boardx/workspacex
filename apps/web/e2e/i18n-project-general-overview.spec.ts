@@ -253,6 +253,7 @@ test("growth workbench two project members share a digital teammate handoff and 
     expect(acceptance.ok(), await acceptance.text()).toBe(true);
     const ack = Chat.operations.createMessage.out.parse(await acceptance.json());
     expect(ack.message.text).toContain("首次获得价值");
+    expect(ack.message.text).toContain(`/projects/${project.id}?`);
     await expect(room.getByTestId("growth-room-receipt")).toBeVisible();
     const href = await room.getByTestId("growth-room-receipt").getAttribute("href");
     const threadId = new URL(href!, baseURL).searchParams.get("thread");
@@ -272,16 +273,16 @@ test("growth workbench two project members share a digital teammate handoff and 
       const { messages } = Chat.operations.listMessages.out.parse(await response.json());
       return {
         files: messages.find(message => message.id === ack.message.id)?.attachments?.map(item => item.filename),
-        replies: messages.filter(message => message.authorKind === "agent").map(message => message.text),
+        replies: messages.filter(message => message.authorKind === "agent" && message.agentId === F.agentId && message.replyToMessageId === ack.message.id).map(message => message.text),
       };
     }, { timeout: 60_000 }).toEqual({
       files: expect.arrayContaining(["chenghai-workshop.txt"]),
-      replies: expect.arrayContaining([expect.stringContaining(F.agentReplyPrefix)]),
+      replies: expect.arrayContaining([expect.stringContaining(assignment)]),
     });
     await handoff.getByRole("button", { name: "查看回稿与版本" }).click();
-    await expect(handoff).toContainText(F.agentReplyPrefix);
+    await expect(handoff).toContainText(assignment);
     await handoff.getByRole("button", { name: "在当前白板预览便签" }).click();
-    await expect.poll(() => member.getByTestId("board-bulk-text").inputValue()).toContain(F.agentReplyPrefix);
+    await expect.poll(() => member.getByTestId("board-bulk-text").inputValue()).toContain(assignment);
     const sharedDraft = "澄海零售 · 组员采纳的验证草稿";
     await member.getByTestId("board-bulk-text").fill(sharedDraft);
     await member.getByTestId("board-bulk-apply").click();

@@ -216,7 +216,7 @@ export function ProjectGrowthWorkbench({ projectId, tabHref, mode, step, boardId
         </section>
       )}
       <GrowthProjectRoom projectId={projectId} step={step} readOnly={readOnly} locale={locale} board={board}
-        sharedBoardHref={board ? tabHref("growth", growthViewSub(mode, step, board.id)) : undefined}
+        sharedBoardHref={board ? `/projects/${encodeURIComponent(projectId)}${tabHref("growth", growthViewSub(mode, step, board.id))}` : undefined}
         onPrepareSticky={board && canEmbed ? (text, trigger) => {
           setStickyDraft({ boardId: board.id, id: crypto.randomUUID(), text });
           if (!boardOpen) openBoard(trigger);
