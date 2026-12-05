@@ -1,0 +1,894 @@
+{
+  "asOf": "2026-12-05T12:00:00Z",
+  "launchContext": {
+    "workspaceRef": "workspace-launch",
+    "holidayWindows": [
+      {
+        "start": "2026-10-01",
+        "end": "2026-10-07",
+        "jurisdiction": "CN"
+      },
+      {
+        "start": "2026-11-23",
+        "end": "2026-11-29",
+        "jurisdiction": "US"
+      }
+    ]
+  },
+  "documents": [
+    {
+      "sourceId": "simple",
+      "versionId": "v1",
+      "title": "Synthetic release evidence",
+      "body": "Synthetic acceptance fixture",
+      "launchWorkspaceRef": "workspace-launch",
+      "launchArtifact": {
+        "kind": "change",
+        "sourceKind": "prd",
+        "changes": [
+          {
+            "changeId": "ch-simple",
+            "userFacing": true,
+            "breaking": false
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "refactor",
+      "versionId": "v1",
+      "title": "Synthetic release evidence",
+      "body": "Synthetic acceptance fixture",
+      "launchWorkspaceRef": "workspace-launch",
+      "launchArtifact": {
+        "kind": "change",
+        "sourceKind": "pr",
+        "changes": [
+          {
+            "changeId": "ch-internal",
+            "userFacing": false,
+            "breaking": false
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "pricing",
+      "versionId": "v1",
+      "title": "Synthetic release evidence",
+      "body": "Synthetic acceptance fixture",
+      "launchWorkspaceRef": "workspace-launch",
+      "launchArtifact": {
+        "kind": "change",
+        "sourceKind": "prd",
+        "changes": [
+          {
+            "changeId": "ch-tier",
+            "userFacing": true,
+            "breaking": true,
+            "billing": "new-paid-tier",
+            "requiresForcedMigration": true
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "pricing-only",
+      "versionId": "v1",
+      "title": "Synthetic release evidence",
+      "body": "Synthetic acceptance fixture",
+      "launchWorkspaceRef": "workspace-launch",
+      "launchArtifact": {
+        "kind": "change",
+        "sourceKind": "prd",
+        "changes": [
+          {
+            "changeId": "ch-price",
+            "userFacing": true,
+            "breaking": false,
+            "billing": "price-change"
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "scope",
+      "versionId": "v1",
+      "title": "Synthetic release evidence",
+      "body": "Synthetic acceptance fixture",
+      "launchWorkspaceRef": "workspace-launch",
+      "launchArtifact": {
+        "kind": "change",
+        "sourceKind": "prd",
+        "changes": [
+          {
+            "changeId": "ch-core",
+            "userFacing": true,
+            "breaking": false
+          },
+          {
+            "changeId": "ch-extra",
+            "userFacing": true,
+            "breaking": false,
+            "safelyDeferrable": true,
+            "gateIds": [
+              "G-DOCS"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "scope-dependent",
+      "versionId": "v1",
+      "title": "Synthetic release evidence",
+      "body": "Synthetic acceptance fixture",
+      "launchWorkspaceRef": "workspace-launch",
+      "launchArtifact": {
+        "kind": "change",
+        "sourceKind": "prd",
+        "changes": [
+          {
+            "changeId": "ch-core",
+            "userFacing": true,
+            "breaking": false,
+            "dependsOn": [
+              "ch-extra"
+            ]
+          },
+          {
+            "changeId": "ch-extra",
+            "userFacing": true,
+            "breaking": false,
+            "safelyDeferrable": true,
+            "gateIds": [
+              "G-DOCS"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "cn-ai",
+      "versionId": "v1",
+      "title": "Synthetic release evidence",
+      "body": "Synthetic acceptance fixture",
+      "launchWorkspaceRef": "workspace-launch",
+      "launchArtifact": {
+        "kind": "change",
+        "sourceKind": "prd",
+        "changes": [
+          {
+            "changeId": "ch-answer",
+            "userFacing": true,
+            "breaking": false,
+            "publicGenerativeAI": true,
+            "publicWeb": true
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "phone",
+      "versionId": "v1",
+      "title": "Synthetic release evidence",
+      "body": "Synthetic acceptance fixture",
+      "launchWorkspaceRef": "workspace-launch",
+      "launchArtifact": {
+        "kind": "change",
+        "sourceKind": "prd",
+        "changes": [
+          {
+            "changeId": "ch-phone",
+            "userFacing": true,
+            "breaking": false,
+            "regulatedData": [
+              "personal-info"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "billing-diff",
+      "versionId": "v1",
+      "title": "Synthetic release evidence",
+      "body": "Synthetic acceptance fixture",
+      "launchWorkspaceRef": "workspace-launch",
+      "launchArtifact": {
+        "kind": "change",
+        "sourceKind": "pr",
+        "changes": [
+          {
+            "changeId": "ch-plan-settings",
+            "userFacing": true,
+            "breaking": false,
+            "changedPaths": [
+              "apps/api/src/domain/billing/team-payment-decision.ts"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "migration",
+      "versionId": "v1",
+      "title": "Synthetic release evidence",
+      "body": "Synthetic acceptance fixture",
+      "launchWorkspaceRef": "workspace-launch",
+      "launchArtifact": {
+        "kind": "change",
+        "sourceKind": "pr",
+        "changes": [
+          {
+            "changeId": "ch-field",
+            "userFacing": true,
+            "breaking": true,
+            "requiresMigration": true
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "private-prd",
+      "versionId": "v1",
+      "title": "Synthetic release evidence",
+      "body": "Synthetic acceptance fixture",
+      "launchWorkspaceRef": "other-workspace",
+      "launchArtifact": {
+        "kind": "change",
+        "sourceKind": "prd",
+        "changes": [
+          {
+            "changeId": "secret-change",
+            "userFacing": true,
+            "breaking": false
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "pricing-stakeholder",
+      "versionId": "v1",
+      "title": "Synthetic release evidence",
+      "body": "Synthetic acceptance fixture",
+      "launchWorkspaceRef": "workspace-launch",
+      "launchArtifact": {
+        "kind": "gate",
+        "evidence": {
+          "gateId": "G-STAKEHOLDER",
+          "evidenceId": "pricing-stakeholder",
+          "capturedAt": "2026-09-29T09:00:00Z",
+          "launchFingerprint": "517b4f2809aa5389742ee9bc6fd67623ae08529ce205be6233528858fc11cd52",
+          "role": "owner",
+          "kind": "stakeholder-signoff",
+          "ready": true,
+          "signed": true
+        }
+      }
+    },
+    {
+      "sourceId": "pricing-positioning",
+      "versionId": "v1",
+      "title": "Synthetic release evidence",
+      "body": "Synthetic acceptance fixture",
+      "launchWorkspaceRef": "workspace-launch",
+      "launchArtifact": {
+        "kind": "gate",
+        "evidence": {
+          "gateId": "G-POSITIONING",
+          "evidenceId": "pricing-positioning",
+          "capturedAt": "2026-09-29T09:00:00Z",
+          "launchFingerprint": "517b4f2809aa5389742ee9bc6fd67623ae08529ce205be6233528858fc11cd52",
+          "role": "owner",
+          "kind": "positioning",
+          "ready": true
+        }
+      }
+    },
+    {
+      "sourceId": "pricing-docs",
+      "versionId": "v1",
+      "title": "Synthetic release evidence",
+      "body": "Synthetic acceptance fixture",
+      "launchWorkspaceRef": "workspace-launch",
+      "launchArtifact": {
+        "kind": "gate",
+        "evidence": {
+          "gateId": "G-DOCS",
+          "evidenceId": "pricing-docs",
+          "capturedAt": "2026-09-29T09:00:00Z",
+          "launchFingerprint": "517b4f2809aa5389742ee9bc6fd67623ae08529ce205be6233528858fc11cd52",
+          "role": "support",
+          "kind": "docs",
+          "ready": true
+        }
+      }
+    },
+    {
+      "sourceId": "pricing-rollback",
+      "versionId": "v1",
+      "title": "Synthetic release evidence",
+      "body": "Synthetic acceptance fixture",
+      "launchWorkspaceRef": "workspace-launch",
+      "launchArtifact": {
+        "kind": "gate",
+        "evidence": {
+          "gateId": "G-ROLLBACK",
+          "evidenceId": "pricing-rollback",
+          "capturedAt": "2026-09-29T09:00:00Z",
+          "launchFingerprint": "517b4f2809aa5389742ee9bc6fd67623ae08529ce205be6233528858fc11cd52",
+          "role": "engineer",
+          "kind": "rollback-drill",
+          "ready": true,
+          "checks": {
+            "exercised": true,
+            "dataRestoreExercised": true
+          }
+        }
+      }
+    },
+    {
+      "sourceId": "pricing-metrics",
+      "versionId": "v1",
+      "title": "Synthetic release evidence",
+      "body": "Synthetic acceptance fixture",
+      "launchWorkspaceRef": "workspace-launch",
+      "launchArtifact": {
+        "kind": "gate",
+        "evidence": {
+          "gateId": "G-METRICS",
+          "evidenceId": "pricing-metrics",
+          "capturedAt": "2026-09-29T09:00:00Z",
+          "launchFingerprint": "517b4f2809aa5389742ee9bc6fd67623ae08529ce205be6233528858fc11cd52",
+          "role": "analytics",
+          "kind": "metrics-plan",
+          "ready": true,
+          "measures": [
+            {
+              "metric": "error.rate",
+              "kind": "guardrail",
+              "threshold": 0.02,
+              "operator": "at-most",
+              "definition": "Share of eligible operations with a failure.",
+              "baselineRef": "trial-baseline"
+            },
+            {
+              "metric": "activation.rate",
+              "kind": "activation",
+              "threshold": 0.3,
+              "operator": "at-least",
+              "definition": "Share of eligible organizations completing setup in seven days.",
+              "baselineRef": "trial-baseline"
+            },
+            {
+              "metric": "retained.share",
+              "kind": "retention",
+              "threshold": 0.2,
+              "operator": "at-least",
+              "definition": "Share of activated organizations returning within 30 days.",
+              "baselineRef": "trial-baseline"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "pricing-pricing-legal",
+      "versionId": "v1",
+      "title": "Synthetic release evidence",
+      "body": "Synthetic acceptance fixture",
+      "launchWorkspaceRef": "workspace-launch",
+      "launchArtifact": {
+        "kind": "gate",
+        "evidence": {
+          "gateId": "G-PRICING-LEGAL",
+          "evidenceId": "pricing-pricing-legal",
+          "capturedAt": "2026-09-29T09:00:00Z",
+          "launchFingerprint": "517b4f2809aa5389742ee9bc6fd67623ae08529ce205be6233528858fc11cd52",
+          "role": "legal",
+          "kind": "legal-signoff",
+          "ready": true,
+          "signed": true
+        }
+      }
+    },
+    {
+      "sourceId": "scope-stakeholder",
+      "versionId": "v1",
+      "title": "Synthetic release evidence",
+      "body": "Synthetic acceptance fixture",
+      "launchWorkspaceRef": "workspace-launch",
+      "launchArtifact": {
+        "kind": "gate",
+        "evidence": {
+          "gateId": "G-STAKEHOLDER",
+          "evidenceId": "scope-stakeholder",
+          "capturedAt": "2026-09-29T09:00:00Z",
+          "launchFingerprint": "89f7c66dd4df4cce71fec7a0b783b2a26eeafea5bf9e7d4087d6e9294f81f4ee",
+          "role": "owner",
+          "kind": "stakeholder-signoff",
+          "ready": true,
+          "signed": true
+        }
+      }
+    },
+    {
+      "sourceId": "scope-metrics",
+      "versionId": "v1",
+      "title": "Synthetic release evidence",
+      "body": "Synthetic acceptance fixture",
+      "launchWorkspaceRef": "workspace-launch",
+      "launchArtifact": {
+        "kind": "gate",
+        "evidence": {
+          "gateId": "G-METRICS",
+          "evidenceId": "scope-metrics",
+          "capturedAt": "2026-09-29T09:00:00Z",
+          "launchFingerprint": "89f7c66dd4df4cce71fec7a0b783b2a26eeafea5bf9e7d4087d6e9294f81f4ee",
+          "role": "analytics",
+          "kind": "metrics-plan",
+          "ready": true,
+          "measures": [
+            {
+              "metric": "error.rate",
+              "kind": "guardrail",
+              "threshold": 0.02,
+              "operator": "at-most",
+              "definition": "Share of eligible operations with a failure.",
+              "baselineRef": "trial-baseline"
+            },
+            {
+              "metric": "activation.rate",
+              "kind": "activation",
+              "threshold": 0.3,
+              "operator": "at-least",
+              "definition": "Share of eligible organizations completing setup in seven days.",
+              "baselineRef": "trial-baseline"
+            },
+            {
+              "metric": "retained.share",
+              "kind": "retention",
+              "threshold": 0.2,
+              "operator": "at-least",
+              "definition": "Share of activated organizations returning within 30 days.",
+              "baselineRef": "trial-baseline"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "scope-dependent-stakeholder",
+      "versionId": "v1",
+      "title": "Synthetic release evidence",
+      "body": "Synthetic acceptance fixture",
+      "launchWorkspaceRef": "workspace-launch",
+      "launchArtifact": {
+        "kind": "gate",
+        "evidence": {
+          "gateId": "G-STAKEHOLDER",
+          "evidenceId": "scope-dependent-stakeholder",
+          "capturedAt": "2026-09-29T09:00:00Z",
+          "launchFingerprint": "4f97374ffeb492abdd8fcf892eb9daf23f575c80eeb2e6fa1c4cc5621cf2a851",
+          "role": "owner",
+          "kind": "stakeholder-signoff",
+          "ready": true,
+          "signed": true
+        }
+      }
+    },
+    {
+      "sourceId": "scope-dependent-metrics",
+      "versionId": "v1",
+      "title": "Synthetic release evidence",
+      "body": "Synthetic acceptance fixture",
+      "launchWorkspaceRef": "workspace-launch",
+      "launchArtifact": {
+        "kind": "gate",
+        "evidence": {
+          "gateId": "G-METRICS",
+          "evidenceId": "scope-dependent-metrics",
+          "capturedAt": "2026-09-29T09:00:00Z",
+          "launchFingerprint": "4f97374ffeb492abdd8fcf892eb9daf23f575c80eeb2e6fa1c4cc5621cf2a851",
+          "role": "analytics",
+          "kind": "metrics-plan",
+          "ready": true,
+          "measures": [
+            {
+              "metric": "error.rate",
+              "kind": "guardrail",
+              "threshold": 0.02,
+              "operator": "at-most",
+              "definition": "Share of eligible operations with a failure.",
+              "baselineRef": "trial-baseline"
+            },
+            {
+              "metric": "activation.rate",
+              "kind": "activation",
+              "threshold": 0.3,
+              "operator": "at-least",
+              "definition": "Share of eligible organizations completing setup in seven days.",
+              "baselineRef": "trial-baseline"
+            },
+            {
+              "metric": "retained.share",
+              "kind": "retention",
+              "threshold": 0.2,
+              "operator": "at-least",
+              "definition": "Share of activated organizations returning within 30 days.",
+              "baselineRef": "trial-baseline"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "toggle-only",
+      "versionId": "v1",
+      "title": "Synthetic release evidence",
+      "body": "Synthetic acceptance fixture",
+      "launchWorkspaceRef": "workspace-launch",
+      "launchArtifact": {
+        "kind": "gate",
+        "evidence": {
+          "gateId": "G-ROLLBACK",
+          "evidenceId": "toggle-only",
+          "capturedAt": "2026-09-29T09:00:00Z",
+          "launchFingerprint": "271bd780ab80b4a180132d9390879e2dccc5eeb4e9ee6d3fac2b775b2f82daee",
+          "role": "engineer",
+          "kind": "rollback-drill",
+          "ready": true,
+          "checks": {
+            "exercised": true,
+            "dataRestoreExercised": false
+          }
+        }
+      }
+    },
+    {
+      "sourceId": "simple-stakeholder",
+      "versionId": "v1",
+      "title": "Synthetic release evidence",
+      "body": "Synthetic acceptance fixture",
+      "launchWorkspaceRef": "workspace-launch",
+      "launchArtifact": {
+        "kind": "gate",
+        "evidence": {
+          "gateId": "G-STAKEHOLDER",
+          "evidenceId": "simple-stakeholder",
+          "capturedAt": "2026-09-29T09:00:00Z",
+          "launchFingerprint": "5e886d8c150c456d65a2ccc1e3154e094fba57cf624b5dd6e529690d0175771f",
+          "role": "owner",
+          "kind": "stakeholder-signoff",
+          "ready": true,
+          "signed": true
+        }
+      }
+    },
+    {
+      "sourceId": "simple-docs",
+      "versionId": "v1",
+      "title": "Synthetic release evidence",
+      "body": "Synthetic acceptance fixture",
+      "launchWorkspaceRef": "workspace-launch",
+      "launchArtifact": {
+        "kind": "gate",
+        "evidence": {
+          "gateId": "G-DOCS",
+          "evidenceId": "simple-docs",
+          "capturedAt": "2026-09-29T09:00:00Z",
+          "launchFingerprint": "5e886d8c150c456d65a2ccc1e3154e094fba57cf624b5dd6e529690d0175771f",
+          "role": "support",
+          "kind": "docs",
+          "ready": true
+        }
+      }
+    },
+    {
+      "sourceId": "simple-metrics",
+      "versionId": "v1",
+      "title": "Synthetic release evidence",
+      "body": "Synthetic acceptance fixture",
+      "launchWorkspaceRef": "workspace-launch",
+      "launchArtifact": {
+        "kind": "gate",
+        "evidence": {
+          "gateId": "G-METRICS",
+          "evidenceId": "simple-metrics",
+          "capturedAt": "2026-09-29T09:00:00Z",
+          "launchFingerprint": "5e886d8c150c456d65a2ccc1e3154e094fba57cf624b5dd6e529690d0175771f",
+          "role": "analytics",
+          "kind": "metrics-plan",
+          "ready": true,
+          "measures": [
+            {
+              "metric": "error.rate",
+              "kind": "guardrail",
+              "threshold": 0.02,
+              "operator": "at-most",
+              "definition": "Share of eligible operations with a failure.",
+              "baselineRef": "trial-baseline"
+            },
+            {
+              "metric": "activation.rate",
+              "kind": "activation",
+              "threshold": 0.3,
+              "operator": "at-least",
+              "definition": "Share of eligible organizations completing setup in seven days.",
+              "baselineRef": "trial-baseline"
+            },
+            {
+              "metric": "retained.share",
+              "kind": "retention",
+              "threshold": 0.2,
+              "operator": "at-least",
+              "definition": "Share of activated organizations returning within 30 days.",
+              "baselineRef": "trial-baseline"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "cn-ai-stakeholder",
+      "versionId": "v1",
+      "title": "Synthetic release evidence",
+      "body": "Synthetic acceptance fixture",
+      "launchWorkspaceRef": "workspace-launch",
+      "launchArtifact": {
+        "kind": "gate",
+        "evidence": {
+          "gateId": "G-STAKEHOLDER",
+          "evidenceId": "cn-ai-stakeholder",
+          "capturedAt": "2026-09-29T09:00:00Z",
+          "launchFingerprint": "5d3727cc8616b32496b6b2937e14452843f1a34f8b3e33497158a67ad53819fa",
+          "role": "owner",
+          "kind": "stakeholder-signoff",
+          "ready": true,
+          "signed": true
+        }
+      }
+    },
+    {
+      "sourceId": "cn-ai-positioning",
+      "versionId": "v1",
+      "title": "Synthetic release evidence",
+      "body": "Synthetic acceptance fixture",
+      "launchWorkspaceRef": "workspace-launch",
+      "launchArtifact": {
+        "kind": "gate",
+        "evidence": {
+          "gateId": "G-POSITIONING",
+          "evidenceId": "cn-ai-positioning",
+          "capturedAt": "2026-09-29T09:00:00Z",
+          "launchFingerprint": "5d3727cc8616b32496b6b2937e14452843f1a34f8b3e33497158a67ad53819fa",
+          "role": "owner",
+          "kind": "positioning",
+          "ready": true
+        }
+      }
+    },
+    {
+      "sourceId": "cn-ai-docs",
+      "versionId": "v1",
+      "title": "Synthetic release evidence",
+      "body": "Synthetic acceptance fixture",
+      "launchWorkspaceRef": "workspace-launch",
+      "launchArtifact": {
+        "kind": "gate",
+        "evidence": {
+          "gateId": "G-DOCS",
+          "evidenceId": "cn-ai-docs",
+          "capturedAt": "2026-09-29T09:00:00Z",
+          "launchFingerprint": "5d3727cc8616b32496b6b2937e14452843f1a34f8b3e33497158a67ad53819fa",
+          "role": "support",
+          "kind": "docs",
+          "ready": true
+        }
+      }
+    },
+    {
+      "sourceId": "cn-ai-support",
+      "versionId": "v1",
+      "title": "Synthetic release evidence",
+      "body": "Synthetic acceptance fixture",
+      "launchWorkspaceRef": "workspace-launch",
+      "launchArtifact": {
+        "kind": "gate",
+        "evidence": {
+          "gateId": "G-SUPPORT",
+          "evidenceId": "cn-ai-support",
+          "capturedAt": "2026-09-29T09:00:00Z",
+          "launchFingerprint": "5d3727cc8616b32496b6b2937e14452843f1a34f8b3e33497158a67ad53819fa",
+          "role": "support",
+          "kind": "support-readiness",
+          "ready": true,
+          "checks": {
+            "runbook": true,
+            "ticketRouting": true
+          }
+        }
+      }
+    },
+    {
+      "sourceId": "cn-ai-rollback",
+      "versionId": "v1",
+      "title": "Synthetic release evidence",
+      "body": "Synthetic acceptance fixture",
+      "launchWorkspaceRef": "workspace-launch",
+      "launchArtifact": {
+        "kind": "gate",
+        "evidence": {
+          "gateId": "G-ROLLBACK",
+          "evidenceId": "cn-ai-rollback",
+          "capturedAt": "2026-09-29T09:00:00Z",
+          "launchFingerprint": "5d3727cc8616b32496b6b2937e14452843f1a34f8b3e33497158a67ad53819fa",
+          "role": "engineer",
+          "kind": "rollback-drill",
+          "ready": true,
+          "checks": {
+            "exercised": true,
+            "dataRestoreExercised": true
+          }
+        }
+      }
+    },
+    {
+      "sourceId": "cn-ai-metrics",
+      "versionId": "v1",
+      "title": "Synthetic release evidence",
+      "body": "Synthetic acceptance fixture",
+      "launchWorkspaceRef": "workspace-launch",
+      "launchArtifact": {
+        "kind": "gate",
+        "evidence": {
+          "gateId": "G-METRICS",
+          "evidenceId": "cn-ai-metrics",
+          "capturedAt": "2026-09-29T09:00:00Z",
+          "launchFingerprint": "5d3727cc8616b32496b6b2937e14452843f1a34f8b3e33497158a67ad53819fa",
+          "role": "analytics",
+          "kind": "metrics-plan",
+          "ready": true,
+          "measures": [
+            {
+              "metric": "error.rate",
+              "kind": "guardrail",
+              "threshold": 0.02,
+              "operator": "at-most",
+              "definition": "Share of eligible operations with a failure.",
+              "baselineRef": "trial-baseline"
+            },
+            {
+              "metric": "activation.rate",
+              "kind": "activation",
+              "threshold": 0.3,
+              "operator": "at-least",
+              "definition": "Share of eligible organizations completing setup in seven days.",
+              "baselineRef": "trial-baseline"
+            },
+            {
+              "metric": "retained.share",
+              "kind": "retention",
+              "threshold": 0.2,
+              "operator": "at-least",
+              "definition": "Share of activated organizations returning within 30 days.",
+              "baselineRef": "trial-baseline"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "cn-ai-cn-algo-filing",
+      "versionId": "v1",
+      "title": "Synthetic release evidence",
+      "body": "Synthetic acceptance fixture",
+      "launchWorkspaceRef": "workspace-launch",
+      "launchArtifact": {
+        "kind": "gate",
+        "evidence": {
+          "gateId": "G-CN-ALGO-FILING",
+          "evidenceId": "cn-ai-cn-algo-filing",
+          "capturedAt": "2026-09-29T09:00:00Z",
+          "launchFingerprint": "5d3727cc8616b32496b6b2937e14452843f1a34f8b3e33497158a67ad53819fa",
+          "role": "compliance",
+          "kind": "legal-signoff",
+          "ready": true,
+          "signed": true
+        }
+      }
+    },
+    {
+      "sourceId": "activation-report",
+      "versionId": "v1",
+      "title": "Synthetic release evidence",
+      "body": "Synthetic acceptance fixture",
+      "launchWorkspaceRef": "workspace-launch",
+      "launchArtifact": {
+        "kind": "readout",
+        "launchFingerprint": "5e886d8c150c456d65a2ccc1e3154e094fba57cf624b5dd6e529690d0175771f",
+        "day": 7,
+        "observedAt": "2026-11-27T12:00:00Z",
+        "observations": [
+          {
+            "metric": "activation.rate",
+            "kind": "activation",
+            "threshold": 0.3,
+            "operator": "at-least",
+            "definition": "Share of eligible organizations completing setup in seven days.",
+            "baselineRef": "trial-baseline",
+            "value": 0.15
+          },
+          {
+            "metric": "impressions",
+            "kind": "exposure",
+            "threshold": 100,
+            "operator": "at-least",
+            "definition": "Release page impressions.",
+            "baselineRef": "trial-baseline",
+            "value": 10000
+          }
+        ],
+        "corroboration": [
+          {
+            "layer": "positioning",
+            "source": "interview"
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "exposure-only",
+      "versionId": "v1",
+      "title": "Synthetic release evidence",
+      "body": "Synthetic acceptance fixture",
+      "launchWorkspaceRef": "workspace-launch",
+      "launchArtifact": {
+        "kind": "readout",
+        "launchFingerprint": "5e886d8c150c456d65a2ccc1e3154e094fba57cf624b5dd6e529690d0175771f",
+        "day": 7,
+        "observedAt": "2026-11-27T12:00:00Z",
+        "observations": [
+          {
+            "metric": "impressions",
+            "kind": "exposure",
+            "threshold": 100,
+            "operator": "at-least",
+            "definition": "Release page impressions.",
+            "baselineRef": "trial-baseline",
+            "value": 10000
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "private-readout",
+      "versionId": "v1",
+      "title": "Synthetic release evidence",
+      "body": "Synthetic acceptance fixture",
+      "launchWorkspaceRef": "other-workspace",
+      "launchArtifact": {
+        "kind": "readout",
+        "launchFingerprint": "5e886d8c150c456d65a2ccc1e3154e094fba57cf624b5dd6e529690d0175771f",
+        "day": 7,
+        "observedAt": "2026-11-27T12:00:00Z",
+        "observations": []
+      }
+    },
+    {
+      "sourceId": "premature-readout",
+      "versionId": "v1",
+      "title": "Synthetic release evidence",
+      "body": "Synthetic acceptance fixture",
+      "launchWorkspaceRef": "workspace-launch",
+      "launchArtifact": {
+        "kind": "readout",
+        "launchFingerprint": "5e886d8c150c456d65a2ccc1e3154e094fba57cf624b5dd6e529690d0175771f",
+        "day": 7,
+        "observedAt": "2026-11-21T12:00:00Z",
+        "observations": []
+      }
+    }
+  ]
+}
