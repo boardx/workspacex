@@ -106,4 +106,25 @@ describe('Mindmap history during authoritative save',()=>{
   doc.destroy();
  });
 
+ it('creates locally while ordinary board edits await sync and dispatches against the new revision', async () => {
+  const doc = new Y.Doc();
+  executeCommands(doc, planBoardMindmap([], { action: 'create-root', id: 'root', text: '中心', position: { x: 0, y: 0 } }).commands, 'fixture');
+  transport.execute.mockResolvedValue(receipt(2));
+  const { result, rerender, unmount } = renderHook(({ syncing }: { syncing: boolean }) => useBoardMindmap({
+    boardId: receipt(1).boardId, doc, objects: readObjects(doc), readOnly: false, role: 'editor',
+    revision: syncing ? null : { epoch: 1, seq: 1 }, canQueueWhileSyncing: syncing,
+    onSelection: vi.fn(), onNotice: vi.fn(),
+  }), { initialProps: { syncing: true } });
+  expect(result.current.canAddTopic).toBe(true);
+  await act(async () => {
+    await result.current.run({ action: 'add-child', nodeId: 'root', id: 'child', edgeId: 'edge', text: '新主题' });
+  });
+  expect(result.current.projectedObjects?.some(object => object.id === 'child')).toBe(true);
+  expect(transport.execute).not.toHaveBeenCalled();
+  rerender({ syncing: false });
+  await waitFor(() => expect(transport.execute).toHaveBeenCalledWith(expect.objectContaining({ expectedRevision: { epoch: 1, seq: 1 } })));
+  unmount();
+  doc.destroy();
+ });
+
 });

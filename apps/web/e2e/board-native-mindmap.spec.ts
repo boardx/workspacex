@@ -40,9 +40,6 @@ test('native mindmap root child sibling collapse reparent undo redo source and p
     await expect(page.getByTestId('board-mindmap-quick-sibling')).toHaveCount(0);
     await page.keyboard.press('Enter');
     await expect(page.getByRole('textbox',{name:'主题文字'})).toBeFocused();
-    await page.keyboard.press('Escape');
-    await expect(page.getByRole('textbox',{name:'主题文字'})).toHaveCount(0);
-    await page.getByTestId('board-fabric-surface').focus();
     const dockSurface = page.getByTestId('board-tool-select').locator('..');
     const dockBackground = await dockSurface.evaluate(element => getComputedStyle(element).backgroundColor);
     let releaseSave!: () => void;
@@ -60,7 +57,7 @@ test('native mindmap root child sibling collapse reparent undo redo source and p
     const selectedTopics = page.getByTestId('board-a11y-mirror').getByRole('button', { pressed: true });
     let childTestId: string | null, siblingTestId: string | null;
     try {
-      await page.keyboard.press('Tab');
+      await page.keyboard.press('Tab'); // Create a child from the focused root title.
       await expect(textbox).toBeFocused();
       await expect(page.getByTestId('board-mindmap-topic-toolbar')).toBeVisible();
       await expect(page.getByTestId('board-mindmap-quick-child')).toBeEnabled();
@@ -69,8 +66,7 @@ test('native mindmap root child sibling collapse reparent undo redo source and p
       await expect.poll(() => attempted).toBe(1);
       await expect(dockSurface).toHaveCSS('background-color', dockBackground);
       await expect(page.getByTestId('board-add-text')).toBeDisabled();
-      await page.keyboard.press('Enter'); // Commit the child title.
-      await page.keyboard.press('Enter'); // Queue a sibling before the child reaches the server.
+      await page.keyboard.press('Enter'); // Commit the focused title and queue its sibling.
       await expect(textbox).toBeFocused();
       await expect(page.getByTestId('board-mindmap-topic-toolbar')).toBeVisible();
       await expect(page.getByTestId('board-mindmap-quick-sibling')).toBeEnabled();
@@ -86,7 +82,7 @@ test('native mindmap root child sibling collapse reparent undo redo source and p
     await page.unroute(operations);
     expect(attempted).toBe(2);
     await expect(textbox).toBeFocused();
-    await page.keyboard.press('Enter');
+    await page.keyboard.press('ControlOrMeta+Enter');
     const siblingState = await snapshot();
     const child = siblingState.objects.find(object => `board-a11y-object-${object.id}` === childTestId)!;
     const sibling = siblingState.objects.find(object => `board-a11y-object-${object.id}` === siblingTestId)!;
