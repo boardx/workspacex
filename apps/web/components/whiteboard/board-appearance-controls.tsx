@@ -17,7 +17,7 @@ export function BoardColorSwatches({ label, value, disabled, onChange, testId, c
     {colors.map((color) => {
       const selected = selectedValue === color.toUpperCase();
       return <Button key={color} type="button" size="icon" variant="ghost" disabled={disabled} title={`${label} ${color}`} aria-label={`${label} ${color}`} aria-pressed={selected} onClick={() => onChange(color)} className="h-9 w-9 rounded-lg">
-        <span className={cn("relative grid h-6 w-6 place-items-center rounded-md border border-border shadow-sm", selected && "ring-2 ring-foreground/50 ring-offset-2 ring-offset-card")} style={{ backgroundColor: color }}>
+        <span className={cn("relative grid h-6 w-6 place-items-center rounded-md border border-border shadow-sm", selected && "ring-2 ring-card-foreground ring-offset-2 ring-offset-card")} style={{ backgroundColor: color }}>
           {selected && <Check aria-hidden="true" className="h-3 w-3" style={{ color: readableTextOn(color) === "light" ? "#fff" : "#000" }} />}
         </span>
       </Button>;

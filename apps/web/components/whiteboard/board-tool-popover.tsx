@@ -165,7 +165,7 @@ export function BoardToolPopover({ label, children, trigger, open, onOpenChange,
       onEscapeKeyDown?.(event);
     }} className={cn(BOARD_MENU_SURFACE, "fixed z-50 max-h-[calc(100dvh-12rem)] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto [&_button]:min-h-11 [&_button]:min-w-11 [&_input]:min-h-11 [&_select]:min-h-11 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring")}>
       <div ref={setContent} className={cn("grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2", compact ? "gap-y-1 p-2" : "gap-y-4 p-4")}>
-        {Icon && <Icon aria-hidden className="col-start-1 row-start-1 ml-1 size-5 text-foreground" />}
+        {Icon && <Icon aria-hidden className="col-start-1 row-start-1 ml-1 size-5 text-card-foreground" />}
         <Dialog.Title className={hideTitle || Icon ? "sr-only" : cn("col-start-1 row-start-1 font-medium", compact ? "text-12" : "text-14")}>{label}</Dialog.Title>
         <div className="col-span-2 col-start-1 row-start-2 min-w-0">{children}</div>
         <Dialog.Close asChild>

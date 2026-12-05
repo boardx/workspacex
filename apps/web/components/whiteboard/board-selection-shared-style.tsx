@@ -59,7 +59,7 @@ export function BoardSelectionSharedStyle({ objects, disabled, onApply }: {
 
   return <div role="group" aria-label="共有样式" className="flex items-center gap-0.5 border-r border-border pr-1">
     {(fill || stroke) && <BoardToolPopover label="共有样式" icon={Palette} hideTitle placement="above"
-      trigger={<Button type="button" variant="ghost" size="icon" disabled={disabled} className="size-11 text-foreground"
+      trigger={<Button type="button" variant="ghost" size="icon" disabled={disabled} className="size-11 text-card-foreground"
         data-testid="board-selection-shared-style" aria-label="共有样式" title="共有样式"><PaintBucket aria-hidden className="size-5" /></Button>}>
       <div className="space-y-2">
         {fill && <BoardColorSwatches value={fillColor} label="共有填充颜色" testId="board-selection-shared-fill" colors={BOARD_FILL_COLORS}
@@ -75,7 +75,7 @@ export function BoardSelectionSharedStyle({ objects, disabled, onApply }: {
       </div>
     </BoardToolPopover>}
     {(allSticky || allText) && <BoardToolPopover label="共有文字格式" icon={Type} hideTitle placement="above"
-      trigger={<Button type="button" variant="ghost" size="icon" className="size-11 text-foreground" disabled={disabled}
+      trigger={<Button type="button" variant="ghost" size="icon" className="size-11 text-card-foreground" disabled={disabled}
         data-testid="board-selection-shared-text" aria-label="共有文字格式" title="共有文字格式"><Type aria-hidden className="size-5" /></Button>}>
       <BoardTextFormatControls sticky={allSticky} shared text={text} disabled={disabled} onChange={(patch, reset) =>
         onApply(current => current.every(object => object.kind === (allSticky ? "sticky" : "text"))
