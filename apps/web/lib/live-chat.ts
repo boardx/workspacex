@@ -532,7 +532,7 @@ export async function listThreadAttachments(
 export interface CreateThreadInput {
   readonly projectId: string;
   readonly groupId: string | null;
-  readonly title: string;
+  readonly title: string | null;
   readonly visibilityScope: z.infer<typeof chat.ChatVisibility>;
 }
 

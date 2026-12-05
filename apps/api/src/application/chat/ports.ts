@@ -85,12 +85,7 @@ export interface NewThreadInput {
   readonly projectId: string | null;
   readonly groupId: string | null;
   readonly title: string;
-  /**
-   * 2026-09-16 会话级标题：这个标题**是谁起的**。项目线程与「新建时自己填了名字」的
-   * 个人线程一律是 `"user"`——自动命名永不碰它们（见 `autoTitleThread`）。此前这条由
-   * `WHERE title = '新对话'` 顺带兜住，允许改写自动名之后那个条件不再够用，必须在
-   * 建表这一刻就记下来，而不是事后猜。
-   */
+  /** User-supplied titles are protected from automatic updates. */
   readonly titleSource: ThreadTitleSource;
   readonly visibilityScope: string;
   readonly createdBy: string;
