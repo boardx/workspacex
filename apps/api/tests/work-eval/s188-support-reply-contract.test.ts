@@ -39,7 +39,7 @@ it("keeps every output schema-valid and ties numbers and promises in customer pr
     const cited = [...slots.flatMap(slot => slot.source !== "unfilled" && slot.text ? [slot.text] : []),
       ...commitments.map(item => item.text)];
     for (const literal of result.body.match(/\d+(?:[.:+-]\d+)*/gu) ?? []) {
-      expect(cited.some(text => (text.match(/\d+(?:[.:+-]\d+)*/gu) ?? []).includes(literal)), id).toBe(true);
+      expect(cited.some(text => text.match(/\d+(?:[.:+-]\d+)*/gu)?.includes(literal) === true), id).toBe(true);
     }
     for (const item of sentences(result.body).filter(makesCommitment)) {
       expect(commitments.some(approved => sentences(approved.text).includes(item)), id).toBe(true);
