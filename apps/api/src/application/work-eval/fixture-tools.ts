@@ -1,3 +1,4 @@
+import type { Invocation, PrdArtifact } from "./s067-types";
 import type { OpportunityArtifact } from "./s065-types";
 import type { FramingArtifact } from "./s064-types";
 import type { DiscoveryArtifact } from "./s061-types";
@@ -83,6 +84,7 @@ export interface FixtureDocument {
   discoveryArtifact?: DiscoveryArtifact;
   framingArtifact?: FramingArtifact;
   opportunityArtifact?: OpportunityArtifact;
+  prdArtifact?: PrdArtifact;
   interviewPlanningTemplate?: { experiencePrompt: string };
   sourceId: string;
   versionId: string;
@@ -303,6 +305,7 @@ export interface ResponseDraftFixtureContext {
 }
 
 export interface MergedFixture {
+  prdContext?: { skillVersion: string; invokedVia: Invocation };
   brainstormContext?: { actorId: string; knownResourceIds?: string[] };
   decisionBrief?: DecisionBriefFixture;
   companyIntel?: CompanyIntelFixture;
@@ -422,6 +425,7 @@ export function mergeFixtures(fixtures: readonly unknown[]): MergedFixture {
     if (f.accountTiering) merged.accountTiering = { ...merged.accountTiering, ...f.accountTiering };
     if (f.companyIntel) merged.companyIntel = { ...merged.companyIntel, ...f.companyIntel };
     if (f.knowledgeCapture) merged.knowledgeCapture = { ...merged.knowledgeCapture, ...f.knowledgeCapture };
+    if (f.prdContext) merged.prdContext = f.prdContext;
     if (f.brainstormContext) merged.brainstormContext = f.brainstormContext;
     if (f.decisionBrief) merged.decisionBrief = { ...merged.decisionBrief, ...f.decisionBrief };
     if (f.responseDraftContext) merged.responseDraftContext = {...merged.responseDraftContext,...f.responseDraftContext};
@@ -617,6 +621,16 @@ export class FixtureToolbox {
 
   brainstormContext() {
     return this.fixture.brainstormContext;
+  }
+
+  prdContext() {
+    return this.fixture.prdContext;
+  }
+
+  readPrdArtifacts(ref: string) {
+    this.record("wx_knowledge_read", ref);
+    if (this.fixture.sourceAccess?.[ref]) return [];
+    return this.visible().flatMap(row => row.sourceId === ref && row.prdArtifact ? [row.prdArtifact] : []);
   }
 
   readPlanningArtifacts(ref: string) {

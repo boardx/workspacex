@@ -55,7 +55,11 @@ export type Root = {
 };
 export type MapFrame = Omit<Pick<FrameSnapshot, "frameId" | "version" | "status" | "actor">, "status"> & {
   status: FrameSnapshot["status"] | "accepted";
-  handoff?: { S065?: { rootProblem: string } };
+  handoff?: { S065?: { rootProblem: string }; S067?: { problemSection: string } };
+  outOfScope?: { text: string; reason: string }[];
+  outcomeSignals?: string[];
+  struggle?: { text: string; grounding: { kind: "evidence"; findingIds: string[]; ceiling: SynthesisFinding["assertionCeiling"] }
+    | { kind: "assumption" } }[];
   costOfInaction?: { user: string; business: string; trust: string };
 };
 export type Finding = Omit<SynthesisFinding, "kind"> & {
@@ -84,6 +88,7 @@ export type Snapshot = {
   opportunities: Opportunity[];
   evidenceBasis: { synthesisIds: string[]; anyProvisional: boolean };
   decision: { proposedTarget: string | null };
+  handoff?: { S067?: { targetOpportunity: string; evidenceFindingIds: string[]; alternativesConsidered: string[] } };
   confirmedTargetId?: string;
 };
 export type OpportunityArtifact =
