@@ -160,7 +160,7 @@ function stickyTextOptions(object: BoardFabricObject, options: ReturnType<typeof
       clipPath: undefined, data: { stickyTextOverflow: false } };
   }
   const layout = layoutStickyText({ text: object.content.text, width: object.geometry.width, height: object.geometry.height,
-    variant: object.sticky?.variant ?? "square", padding: BOARD_FABRIC_VISUAL.sticky.padding,
+    variant: object.sticky?.variant ?? "square", padding: object.sticky?.textPadding ?? BOARD_FABRIC_VISUAL.sticky.padding,
     fontSize: options.fontSize, minimumFontSize: stickyMinimumFontSize(), verticalAlignment: object.style.verticalAlignment }, fabricStickyTextMeasure(options, label));
   const clipPath = label.clipPath instanceof Rect ? label.clipPath : new Rect();
   clipPath.set({ width: layout.width, height: layout.height, left: 0, top: -layout.top, originX: "center", originY: "center" });
@@ -372,7 +372,7 @@ export function createFabricObject(object: BoardFabricObject): TaggedFabricObjec
   } else {
     const label = new Textbox(object.content.text, textOptions);
     if (object.kind === "sticky") label.set(stickyTextOptions(object, richText, label));
-    const cornerRadius = object.kind === "sticky" ? BOARD_FABRIC_VISUAL.sticky.radius : 12;
+    const cornerRadius = object.style.radius ?? (object.kind === "sticky" ? BOARD_FABRIC_VISUAL.sticky.radius : 12);
     projected = new Group([
       new Rect({ width: object.geometry.width, height: object.geometry.height, rx: cornerRadius, ry: cornerRadius, fill: object.style.fill, stroke: object.style.stroke, strokeWidth: object.style.strokeWidth ?? 0, strokeUniform: true, originX: "center", originY: "center" }),
       label,
@@ -398,7 +398,7 @@ export function createFabricObject(object: BoardFabricObject): TaggedFabricObjec
     lockScalingX: Boolean(object.locked), lockScalingY: Boolean(object.locked), lockRotation: Boolean(object.locked),
   });
   if (object.kind === "sticky" && "getObjects" in projected && typeof projected.getObjects === "function") {
-    projected.getObjects()[0]?.set({ shadow: BOARD_FABRIC_VISUAL.sticky.shadow });
+    projected.getObjects()[0]?.set({ shadow: object.style.radius === undefined ? BOARD_FABRIC_VISUAL.sticky.shadow : null });
   }
   applyResizePolicy(projected, object);
   projected.setCoords();
@@ -520,7 +520,7 @@ function applyCanonicalObjectInScene(projected: TaggedFabricObject, object: Boar
     data: { boardObjectId: object.id, adapterKind: object.kind, renderedRevision: object.revision, stickyVariant: object.sticky?.variant, sizingMode: object.sticky?.sizingMode },
   });
   if (object.kind === "sticky" && "getObjects" in projected && typeof projected.getObjects === "function") {
-    projected.getObjects()[0]?.set({ shadow: BOARD_FABRIC_VISUAL.sticky.shadow });
+    projected.getObjects()[0]?.set({ shadow: object.style.radius === undefined ? BOARD_FABRIC_VISUAL.sticky.shadow : null });
   }
   applyResizePolicy(projected, object);
   projected.setCoords();

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { beginComposition, beginTextInput, commitComposition, scenePointFromLocal, updateTextInput, type TextInputIntent } from "@repo/whiteboard-core";
 import { BOARD_FABRIC_VISUAL } from "./fabric/board-fabric-visual";
 import type { BoardFabricObject, BoardViewport } from "./fabric/board-fabric-object";
@@ -10,6 +10,8 @@ import { useStickyFontRevision } from "./use-sticky-font-revision";
 interface ThinkingInputEditorProps {
   object: Pick<BoardFabricObject, "id" | "kind" | "geometry" | "style" | "sticky">;
   initialValue: string;
+  mindmapTopic?: boolean;
+  focusOnMount?: boolean;
   viewport: BoardViewport;
   readOnly: boolean;
   onLiveCommit: (value: string) => boolean;
@@ -24,7 +26,7 @@ function estimatedLineCount(value: string, contentWidth: number, fontSize: numbe
   return Math.max(1, value.split("\n").reduce((total, line) => total + Math.max(1, Math.ceil([...line].length / columns)), 0));
 }
 
-export function ThinkingInputEditor({ object, initialValue, viewport, readOnly, onLiveCommit, onCommit, onCancel, onContinue, onPreserveDraft }: ThinkingInputEditorProps) {
+export function ThinkingInputEditor({ object, initialValue, viewport, readOnly, mindmapTopic, focusOnMount, onLiveCommit, onCommit, onCancel, onContinue, onPreserveDraft }: ThinkingInputEditorProps) {
   const [intent, setIntent] = useState<TextInputIntent>(() => beginTextInput(initialValue));
   const intentRef = useRef(intent);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -36,7 +38,12 @@ export function ThinkingInputEditor({ object, initialValue, viewport, readOnly, 
   const preserveDraftRef = useRef(onPreserveDraft);
   preserveDraftRef.current = onPreserveDraft;
   intentRef.current = intent;
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (focusOnMount) {
+      inputRef.current?.focus({ preventScroll: true });
+      inputRef.current?.select();
+      return;
+    }
     // Creation starts from Fabric's pointer-down callback. Focusing during that
     // same pointer dispatch lets the browser/Fabric restore focus to the canvas
     // afterwards, which immediately blurs and closes the editor. Enter editing
@@ -46,7 +53,7 @@ export function ThinkingInputEditor({ object, initialValue, viewport, readOnly, 
       inputRef.current?.select();
     });
     return () => cancelAnimationFrame(frame);
-  }, [object.id]);
+  }, [focusOnMount, object.id]);
   useEffect(() => () => {
     if (liveCommitTimerRef.current) clearTimeout(liveCommitTimerRef.current);
     if (intentRef.current.draft !== acceptedValueRef.current) preserveDraftRef.current?.(intentRef.current.draft);
@@ -99,7 +106,7 @@ export function ThinkingInputEditor({ object, initialValue, viewport, readOnly, 
   const measureStickyText = useMemo(() => { void fontRevision; return fabricStickyTextMeasure({ fontFamily: style.fontFamily ?? BOARD_FABRIC_VISUAL.fontFamily, fontWeight: style.bold ? 700 : 400, fontStyle: style.italic ? "italic" : "normal", lineHeight: style.lineHeight ?? 1.3 }); }, [style.fontFamily, style.bold, style.italic, style.lineHeight, fontRevision]);
   const zoom = viewport.zoom;
   const sticky = object.kind === "sticky";
-  const inset = sticky ? BOARD_FABRIC_VISUAL.sticky.padding : object.kind === "text" ? 0 : 16;
+  const inset = sticky ? object.sticky?.textPadding ?? BOARD_FABRIC_VISUAL.sticky.padding : object.kind === "text" ? 0 : 16;
   const nominalFontSize = style.fontSize ?? (object.kind === "text" ? 24 : 20);
   const stickyLayout = sticky ? layoutStickyText({ text: intent.draft, width: geometry.width, height: geometry.height, variant: object.sticky?.variant ?? "square", padding: inset, fontSize: nominalFontSize, minimumFontSize: stickyMinimumFontSize(), verticalAlignment: style.verticalAlignment }, measureStickyText) : null;
   const fontSize = stickyLayout?.fontSize ?? nominalFontSize;
@@ -114,7 +121,7 @@ export function ThinkingInputEditor({ object, initialValue, viewport, readOnly, 
   return <textarea
     ref={inputRef}
     data-testid="board-thinking-editor"
-    aria-label="对象文字"
+    aria-label={mindmapTopic ? "主题文字" : "对象文字"}
     disabled={readOnly}
     value={intent.draft}
     onChange={(event) => {
@@ -139,8 +146,8 @@ export function ThinkingInputEditor({ object, initialValue, viewport, readOnly, 
     onKeyDown={(event) => {
       if (event.nativeEvent.isComposing || intentRef.current.composition) return;
       if (event.key === "Escape") { event.preventDefault(); flushScheduledLiveCommit(); onCancel("escape"); return; }
-      if (event.key === "Tab") { event.preventDefault(); if (finish("tab")) onContinue(intentRef.current.draft); return; }
-      if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); finish("enter"); }
+      if (event.key === "Tab" && !mindmapTopic) { event.preventDefault(); if (finish("tab")) onContinue(intentRef.current.draft); return; }
+      if (event.key === "Enter" && (event.metaKey || event.ctrlKey || (mindmapTopic && !event.shiftKey && !event.altKey))) { event.preventDefault(); finish("enter"); }
     }}
     className="absolute z-40 m-0 appearance-none resize-none border-0 bg-transparent p-0 shadow-none outline-none focus-visible:outline-none focus-visible:ring-0"
     style={{
