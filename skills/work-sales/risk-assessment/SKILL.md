@@ -1,6 +1,6 @@
 ---
 name: risk-assessment
-version: 1.0.1
+version: 1.0.2
 capability_id: WX-WORK-S010
 metadata:
   work:
@@ -161,6 +161,7 @@ metadata:
                             - indirectness
                             - imprecision
                             - staleness
+                            - publication-bias
                         levels:
                           enum:
                             - 1

@@ -54,18 +54,17 @@ const shippedPacks = [
   const path = new URL(`../../../../skills/starter-packs/${packId}/${packVersion}.json`, import.meta.url);
   const shipped = verifySkillStarterPack(JSON.parse(readFileSync(path, "utf8")), { packId, packVersion });
   expect(shipped.packDigest, packId).toBe(rebuilt.packDigest);
-  return shipped;
-});
+  return shipped.skills.map((entry) => ({ entry, manifest: WorkSkillManifest.parse(entry.manifest.work) }));
+}).flat();
 
 function compileContract(stableId: string) {
-  const [skill, ...duplicates] = shippedPacks.flatMap((pack) =>
-    pack.skills.filter((entry) => entry.manifest.work?.stableId === stableId));
+  const [skill, ...duplicates] = shippedPacks.filter(({ manifest }) => manifest.stableId === stableId);
   if (!skill) throw new Error(`Work Skill ${stableId} is missing from the verified shipped packs`);
   for (const duplicate of duplicates) {
-    expect(duplicate.semanticVersion, stableId).toBe(skill.semanticVersion);
-    expect(skillContentDigest(duplicate), stableId).toBe(skillContentDigest(skill));
+    expect(duplicate.entry.semanticVersion, stableId).toBe(skill.entry.semanticVersion);
+    expect(skillContentDigest(duplicate.entry), stableId).toBe(skillContentDigest(skill.entry));
   }
-  const schema = WorkSkillManifest.parse(skill.manifest.work);
+  const schema = skill.manifest;
   return {
     input: newWorkSkillSchemaValidator().compile(schema.inputSchema),
     output: newWorkSkillSchemaValidator().compile(schema.outputSchema),
@@ -1126,7 +1125,7 @@ describe("S010 risk assessment candidate", () => {
     const research = buildWorkResearchPack();
     const riskContract = WorkSkillManifest.parse(research.skills.find(({ name }) => name === "S010")?.manifest.work);
     const evidenceContract = WorkSkillManifest.parse(research.skills.find(({ name }) => name === "S171")?.manifest.work);
-    expect(riskContract.inputSchema.properties).toMatchObject({ evidenceReviewReport: evidenceContract.outputSchema });
+    expect(riskContract.inputSchema.properties).toHaveProperty("evidenceReviewReport", evidenceContract.outputSchema);
     expect(input(request)).toBe(true);
     expect(input({ ...request, evidenceReviewReport: {} })).toBe(false);
     expect(input({ ...request, subjectRef: {} })).toBe(false);
