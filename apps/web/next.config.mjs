@@ -30,8 +30,10 @@ if (existsSync(monacoVsSrc) && !existsSync(monacoVsDest)) {
   cpSync(monacoVsSrc, monacoVsDest, { recursive: true });
 }
 
-// Like Monaco, the 3D workbench stays usable without a CDN or API.
-prepareDesign3DAssets(__dirname);
+// Config-only checks import this module before the Web dependencies are installed.
+if (existsSync(join(__dirname, "node_modules/next/package.json"))) {
+  prepareDesign3DAssets(__dirname);
+}
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
