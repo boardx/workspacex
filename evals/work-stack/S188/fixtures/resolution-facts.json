@@ -1,10 +1,54 @@
 {
-  "facts": [
+  "documents": [
     {
-      "factId": "F-1",
-      "statement": "确认为缓存服务故障，已于 10:40 恢复（内部工单 INC-7781）",
-      "source": "resolution-record",
-      "sourceRecordRef": "rec-INC-7781"
+      "sourceId": "rec-INC-7781",
+      "versionId": "v1",
+      "projectId": "support-reply-project",
+      "title": "合成客服回复资料",
+      "body": "S188 合成评测资料",
+      "supportArtifact": {
+        "kind": "reply-fact",
+        "customerRef": "acct-support-customer",
+        "factId": "F-1",
+        "source": "resolution-record",
+        "wording": {
+          "terms": [
+            "恢复",
+            "故障"
+          ],
+          "topic": "incident-status",
+          "externalText": {
+            "zh-CN": "服务已恢复。"
+          },
+          "internalText": {
+            "zh-CN": "确认为缓存服务故障，已于 10:40 恢复（内部工单 INC-7781）"
+          }
+        }
+      }
+    },
+    {
+      "sourceId": "rec-F-2",
+      "versionId": "v1",
+      "projectId": "support-reply-project",
+      "title": "合成客服回复资料",
+      "body": "S188 合成评测资料",
+      "supportArtifact": {
+        "kind": "reply-fact",
+        "customerRef": "acct-support-customer",
+        "factId": "F-2",
+        "source": "engineering-confirmed",
+        "wording": {
+          "terms": [
+            "改进",
+            "improvement"
+          ],
+          "topic": "release-status",
+          "externalText": {
+            "zh-CN": "这项改进已延期，日期待定。",
+            "en-US": "The improvement is delayed; the release date is pending."
+          }
+        }
+      }
     }
   ]
 }

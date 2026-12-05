@@ -1,3 +1,5 @@
+import type { ReplyArtifact } from "./s188-types";
+
 export type Level = "P1" | "P2" | "P3" | "P4";
 export type Category = "Bug" | "How-to" | "Feature request" | "Billing" | "Account" | "Integration" | "Security" | "Data" | "Performance";
 export type Impact = { scope: "all-users" | "many-users" | "single-account" | "single-user";
@@ -14,6 +16,7 @@ export type Rule = { id: string; level: Level; scope?: Impact["scope"]; dataRisk
   workaround?: Impact["workaround"][]; urgency?: Urgency };
 export type SLATarget = { firstResponseBusinessHours: number; updateBusinessHours: number; resolutionBusinessHours?: number };
 export type SupportArtifact =
+  | ReplyArtifact
   | { kind: "ticket"; ticket: Ticket; accountTier?: string; area?: string; firstResponseAt?: string }
   | { kind: "candidate"; record: Candidate; runId: string; accountRef?: string; openedAt?: string;
       errorCode?: string; version?: string; area?: string }

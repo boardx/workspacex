@@ -258,6 +258,9 @@ metadata:
                       - resolution-record
                       - caller-supplied
                       - unfilled
+                  text:
+                    type: string
+                    description: 可回查的已核实正文事实，未填槽没有正文事实
                 required:
                   - slotId
                   - source
