@@ -1,5 +1,6 @@
 "use client";
 
+import { WhiteboardMindmapMetadata } from "@repo/contracts/whiteboard-document";
 import { FabricImage, Group, StaticCanvas, type FabricObject } from "fabric";
 import { orderWhiteboardStack, type WhiteboardObject } from "@repo/whiteboard-core";
 import { readBoardContent } from "./board-content-adapter";
@@ -7,6 +8,7 @@ import { BoardDurableImageSession, durableBoardImageMetadata } from "./board-ses
 import { toBoardFabricObjects } from "./whiteboard-fabric-projection";
 import { applyBoardParentClip } from "./fabric/board-projection-parent";
 import { applyCanonicalObject, createFabricObject } from "./fabric/board-fabric-surface";
+import { resolveBoardThumbnailBounds } from "./board-thumbnail-framing";
 
 export interface BoardImageBounds { x: number; y: number; width: number; height: number }
 export interface CanonicalBoardImageOptions {
@@ -16,10 +18,11 @@ export interface CanonicalBoardImageOptions {
   maxHeight?: number;
   padding?: number;
   signal?: AbortSignal;
+  thumbnail?: { cover: BoardImageBounds | null; overview?: boolean };
 }
 
 /** Full canonical content, independent of interactive viewport, selections and chrome. */
-export async function renderCanonicalBoardImage({ boardId, objects, maxWidth = 8192, maxHeight = 8192, padding = 24, signal }: CanonicalBoardImageOptions): Promise<{ blob: Blob; width: number; height: number; bounds: BoardImageBounds }> {
+export async function renderCanonicalBoardImage({ boardId, objects, maxWidth = 8192, maxHeight = 8192, padding = 24, signal, thumbnail }: CanonicalBoardImageOptions): Promise<{ blob: Blob; width: number; height: number; bounds: BoardImageBounds }> {
   if (![maxWidth, maxHeight, padding].every(Number.isFinite) || maxWidth < 1 || maxHeight < 1 || padding < 0) throw new Error("BOARD_EXPORT_INVALID_SIZE");
   signal?.throwIfAborted();
   const assets = new BoardDurableImageSession(boardId, () => {});
@@ -45,12 +48,14 @@ export async function renderCanonicalBoardImage({ boardId, objects, maxWidth = 8
     }));
     signal?.throwIfAborted();
     const projected = orderWhiteboardStack(toBoardFabricObjects(visible, assetId => assets.get(assetId)?.objectUrl));
+    const subjects: Array<{ id: string; member: FabricObject }> = [];
     const projectedById = new Map(projected.map(object => [object.id, object]));
     for (const object of projected) {
       const member = createFabricObject(object);
       applyCanonicalObject(member, object, true);
       applyBoardParentClip(member, object.parentId ? projectedById.get(object.parentId) : undefined);
       canvas.add(member);
+      if (thumbnail && !thumbnail.overview && object.kind !== "connector" && object.kind !== "group" && object.kind !== "panel") subjects.push({ id: object.id, member });
     }
     const decodeImages = async (object: FabricObject): Promise<void> => {
       if (object instanceof FabricImage) {
@@ -77,11 +82,19 @@ export async function renderCanonicalBoardImage({ boardId, objects, maxWidth = 8
     const top = rectangles.length ? Math.min(...rectangles.map(rect => rect.top)) : 0;
     const right = rectangles.length ? Math.max(...rectangles.map(rect => rect.left + rect.width)) : 320;
     const bottom = rectangles.length ? Math.max(...rectangles.map(rect => rect.top + rect.height)) : 180;
-    const bounds = { x: left - padding, y: top - padding, width: Math.max(1, right - left + padding * 2), height: Math.max(1, bottom - top + padding * 2) };
-    const scale = Math.min(1, maxWidth / bounds.width, maxHeight / bounds.height);
-    const width = Math.max(1, Math.ceil(bounds.width * scale)), height = Math.max(1, Math.ceil(bounds.height * scale));
+    const fullBounds = { x: left - padding, y: top - padding, width: Math.max(1, right - left + padding * 2), height: Math.max(1, bottom - top + padding * 2) };
+    const subjectBounds = subjects.filter(({ member }) => member.visible).map(({ id, member }) => {
+      const { left, top, width, height } = envelope(member);
+      const metadata = byId.get(id)?.extensionData?.mindmap;
+      const mindmap = metadata === undefined ? undefined : WhiteboardMindmapMetadata.safeParse(metadata);
+      return { x: left, y: top, width, height, mindmapTreeId: mindmap?.success ? mindmap.data.treeId : undefined };
+    });
+    const bounds = thumbnail ? resolveBoardThumbnailBounds(subjectBounds, fullBounds, thumbnail.cover) : fullBounds;
+    const scale = Math.min(thumbnail ? Infinity : 1, maxWidth / bounds.width, maxHeight / bounds.height);
+    const width = thumbnail ? maxWidth : Math.max(1, Math.ceil(bounds.width * scale));
+    const height = thumbnail ? maxHeight : Math.max(1, Math.ceil(bounds.height * scale));
     canvas.setDimensions({ width, height });
-    canvas.setViewportTransform([scale, 0, 0, scale, -bounds.x * scale, -bounds.y * scale]);
+    canvas.setViewportTransform([scale, 0, 0, scale, (thumbnail ? (width - bounds.width * scale) / 2 : 0) - bounds.x * scale, (thumbnail ? (height - bounds.height * scale) / 2 : 0) - bounds.y * scale]);
     canvas.renderAll();
     const blob = await new Promise<Blob>((resolve, reject) => canvas.getElement().toBlob(value => value ? resolve(value) : reject(new Error("BOARD_EXPORT_ENCODING_FAILED")), "image/png"));
     signal?.throwIfAborted();

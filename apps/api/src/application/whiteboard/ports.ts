@@ -23,6 +23,7 @@ export interface WhiteboardRepository {
   create(principal: Principal, input: CreateBoard): Promise<C.Board>;
   get(principal: Principal, boardId: string): Promise<C.Board | null>;
   update(principal: Principal, boardId: string, input: UpdateBoard): Promise<C.Board | null>;
+  updateCover(principal: Principal, boardId: string, region: C.BoardCoverRegion | null): Promise<C.Board | null>;
   permanentlyDelete(principal: Principal, boardId: string, input: DeleteBoard): Promise<z.infer<typeof C.DeleteBoardReceipt> | null>;
   mentionableMembers(principal: Principal, boardId: string): Promise<z.infer<typeof C.MentionableMember>[] | null>;
   members(principal: Principal, boardId: string): Promise<Member[] | null>;
