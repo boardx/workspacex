@@ -305,7 +305,7 @@ describe("copilotkit-v2 切会话再切回 ⇒ 未写回的 run 状态不丢失"
   });
 });
 
-it("reveals revisited history only after the supporting data settles", async () => {
+it("restores a recently visited session while refreshing changed messages", async () => {
   listMessages.mockResolvedValue({ messages: [msg("cached-user", "human", "Visited thread content")], nextCursor: null });
   const first = mount();
   await screen.findByText("Visited thread content");
@@ -314,9 +314,17 @@ it("reveals revisited history only after the supporting data settles", async () 
   listThreadAttachments.mockImplementationOnce(() => new Promise(resolve => {
     finishAttachments = () => resolve({ items: [] });
   }));
-  mount();
-  await waitFor(() => expect(listMessages).toHaveBeenCalledTimes(2));
-  expect(screen.queryByText("Visited thread content")).toBeNull();
-  await act(async () => finishAttachments());
+  listMessages.mockResolvedValue({ messages: [msg("cached-user", "human", "Updated thread content")], nextCursor: null });
+  const revisited = mount();
   await screen.findByText("Visited thread content");
+  expect(screen.queryByText("Updated thread content")).toBeNull();
+  await act(async () => finishAttachments());
+  await screen.findByText("Updated thread content");
+  expect(screen.queryByText("Visited thread content")).toBeNull();
+
+  revisited.unmount();
+  listMessages.mockRejectedValue(new ApiError(404, null, null));
+  mount();
+  await screen.findByTestId("copilotkit-v2-history-error");
+  expect(screen.queryByText("Updated thread content")).toBeNull();
 });

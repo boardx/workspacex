@@ -120,10 +120,15 @@ export function useRunTrace(agent: AbstractAgent, threadId: string | null) {
     });
     return unsubscribe;
   }, [agent, bind, ingest]);
-  const hydrate = React.useCallback(async (messages: readonly { id: string; agentRunId?: string | null }[], bearer?: string) => {
+  const hydrate = React.useCallback(async (messages: readonly { id: string; agentRunId?: string | null }[], bearer?: string, cached?: readonly ExecutionEvent[]) => {
     const token = generation.current;
     const pairs = messages.filter((message) => message.agentRunId).map((message) => [message.id, message.agentRunId!] as const);
     setMessageRuns((previous) => ({ ...previous, ...Object.fromEntries(pairs) }));
+    if (cached) {
+      ingest(cached);
+      return cached;
+    }
+    const restored: ExecutionEvent[] = [];
     const controller = new AbortController();
     controllers.current.add(controller);
     const pending = [...new Set(pairs.map(([, runId]) => runId))];
@@ -137,7 +142,7 @@ export function useRunTrace(agent: AbstractAgent, threadId: string | null) {
             const result = await readExecutionPage(runId, afterSeq, bearer, controller.signal);
             if (generation.current !== token) return;
             const parsed = result.events;
-            ingest(parsed);
+            restored.push(...parsed);
             if (result.nextSeq === null || result.nextSeq <= afterSeq) break;
             afterSeq = result.nextSeq;
           }
@@ -148,7 +153,10 @@ export function useRunTrace(agent: AbstractAgent, threadId: string | null) {
     };
     try {
       await Promise.all(Array.from({ length: Math.min(3, pending.length) }, worker));
-      if (failures.length && generation.current === token) throw failures[0];
+      if (generation.current !== token || controller.signal.aborted) return [];
+      ingest(restored);
+      if (failures.length) throw failures[0];
+      return restored;
     } finally { controllers.current.delete(controller); }
 
   }, [ingest]);
