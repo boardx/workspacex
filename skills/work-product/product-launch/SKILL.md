@@ -1,6 +1,6 @@
 ---
 name: product-launch
-version: 1.0.2
+version: 1.0.3
 capability_id: WX-WORK-S073
 metadata:
   work:
@@ -526,6 +526,8 @@ metadata:
 ## 这个 Skill 解决什么问题
 
 就绪门核对利益相关方签字、外部日期作为 forcing function；发布成功只认激活/留存读数，不认曝光；不含内容日历/渠道矩阵（归 S041）。
+
+先按 `changeRefs` 逐条读取对应的变更证据，确认是否真正改变用户体验、界面、功能或公开 API。纯内部重构不算面向用户的变更。所有已核验变更都只影响内部实现时，返回 `{"error":{"code":"E_NO_USER_FACING_CHANGE"}}` 并停止生成发布包。
 
 ## 输入 / 输出契约
 

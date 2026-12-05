@@ -15,7 +15,7 @@ import { buildWorkContentPack, runWorkContentPackCli, type WorkContentPackSpec }
 export { WorkContentPackBuildError, checkCommittedPack } from "./work-content-pack";
 
 export const PACK_ID = "work-resolution";
-export const PACK_VERSION = "1.0.1";
+export const PACK_VERSION = "1.0.2";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 /** repo-root-relative `skills/work-resolution/`. */

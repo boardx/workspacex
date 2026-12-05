@@ -1,6 +1,6 @@
 ---
 name: response-drafting
-version: 1.0.1
+version: 1.0.2
 capability_id: WX-WORK-S015
 metadata:
   work:
@@ -482,6 +482,8 @@ metadata:
 - **M6 风格画像（可选）**：从本人**已发送**的同收件人历史邮件学习称呼/结构/落款/语言；样本不足 2 条标 `styleSource="default"`；风格只影响措辞，样本里出现过的承诺**不**构成新承诺来源。
 - **M7 按渠道成稿**：chat ≤ 4 句、ticket ≤ 3 段、email ≤ 5 段含主题行、document-comment 逐条编号回复且每条首句先写处置词；坏消息不埋在段落末尾。
 - **M8 敏感与需专人复核**：法律威胁/律师函（legal）、个人健康信息（health-data）、监管机构来函（regulator）、赔付金额（monetary-settlement）、个人信息请求（data-subject-request）⇒ `requiresSpecialistReview` 非空，`status` 至多 `needs-specialist`。
+
+- **未验证的费用诉求**：在内部 `asks` 和 `coverage` 保留具体诉求。没有已批准的处理结果时，对外正文用「费用事项正在核实」一类中性措辞，不复述要求的处理动作或期限。
 
 ## 输入 / 输出契约
 

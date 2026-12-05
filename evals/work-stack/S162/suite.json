@@ -36,5 +36,5 @@
   ],
   "caseTimeoutMs": 60000,
   "llmJudge": null,
-  "graderVersion": "s162-kpi-tree-rules-1"
+  "graderVersion": "s162-kpi-tree-rules-2"
 }
