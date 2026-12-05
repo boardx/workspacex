@@ -20,8 +20,11 @@ export function compareWhiteboardStack(left: StackEntry, right: StackEntry): num
 }
 
 function compareTiedLayers(left: StackEntry, right: StackEntry): number {
-  return kindRank(left.kind) - kindRank(right.kind)
-    || orderKeys.compare(left.orderKey || left.id, right.orderKey || right.id)
+  return kindRank(left.kind) - kindRank(right.kind) || compareWhiteboardOrderKeys(left, right);
+}
+
+export function compareWhiteboardOrderKeys(left: Pick<StackEntry, 'id' | 'orderKey'>, right: Pick<StackEntry, 'id' | 'orderKey'>): number {
+  return orderKeys.compare(left.orderKey || left.id, right.orderKey || right.id)
     || (left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
 }
 

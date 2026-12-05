@@ -3,6 +3,8 @@ import { parseContentObject } from './content-object-model';
 import { WhiteboardObject, WhiteboardObjectId, WHITEBOARD_LIMITS, type WhiteboardObject as WhiteboardObjectValue } from '@repo/contracts/whiteboard-document';
 import { createWhiteboardDocument, executeCommands, objectMap, readStoredObject, tombstones, validateDocument } from './document';
 import { isKnownThinkingInputMetadata } from './thinking-input';
+import { WhiteboardArtifactPlacement } from '@repo/contracts/whiteboard-operation';
+import { compareWhiteboardOrderKeys } from './stacking-order';
 
 export interface DuplicatedWhiteboardSnapshot {
   snapshot: Uint8Array;
@@ -76,6 +78,11 @@ export function duplicateWhiteboardSnapshot(sourceSnapshot: Uint8Array, newId: (
             } else assertNoOpaqueReference(content, sourceIds);
           }
           else if (key === 'thinkingInput' && isKnownThinkingInputMetadata(value)) continue;
+          else if (key === 'content') {
+            const placement = WhiteboardArtifactPlacement.safeParse(value);
+            if (!placement.success) assertNoOpaqueReference(value, sourceIds, key);
+            else if (placement.data.type === 'artifact') assertNoOpaqueReference(placement.data.originalStyle, sourceIds);
+          }
           else assertNoOpaqueReference(value, sourceIds, key);
         }
       }
@@ -103,6 +110,14 @@ export function duplicateWhiteboardSnapshot(sourceSnapshot: Uint8Array, newId: (
         } } : {}),
       });
     });
+    // Fresh IDs also participate in the order-key tie-break. Only normalize the
+    // target keys if remapping would change that order, and keep every z-index.
+    const sourceOrder = [...objects].sort(compareWhiteboardOrderKeys).map(item => mapping.get(item.id)!);
+    const copyOrder = [...copies].sort(compareWhiteboardOrderKeys);
+    if (copyOrder.some((item, index) => item.id !== sourceOrder[index])) {
+      const ranks = new Map(sourceOrder.map((id, index) => [id, String(index).padStart(8, '0')]));
+      for (const item of copies) item.orderKey = ranks.get(item.id)!;
+    }
     for (let offset = 0; offset < copies.length; offset += WHITEBOARD_LIMITS.batch) {
       executeCommands(target, copies.slice(offset, offset + WHITEBOARD_LIMITS.batch).map(object => ({ type: 'create' as const, object })), 'duplicate-board');
     }

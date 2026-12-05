@@ -1,12 +1,16 @@
 import * as Y from 'yjs';
+import type { RenderedDiagramLayout, WhiteboardOperationActor } from '@repo/contracts/whiteboard-operation';
 import { describe, expect, it } from 'vitest';
 import {
+  computeRenderedLayoutHash,
   createWhiteboardDocument,
   createContentObjectEnvelope,
   readContentObject,
   duplicateWhiteboardSnapshot,
   executeCommands,
+  orderWhiteboardStack,
   readObjects,
+  renderedLayoutToCommands,
   validateDocument,
   type WhiteboardObject,
 } from '../src';
@@ -57,6 +61,59 @@ describe('duplicateWhiteboardSnapshot', () => {
     }
     validateDocument(target);
     source.destroy(); target.destroy();
+  });
+
+  it('copies real artifact handoff provenance and remaps only canonical board endpoints', () => {
+    const source = createWhiteboardDocument(), target = createWhiteboardDocument();
+    const body: Omit<RenderedDiagramLayout, 'layoutHash'> = {
+      schemaVersion: 1, artifactId: 'art-map', orgId: 'org-1', sourceRevision: 'rev-1',
+      diagramKind: 'template', selectedSourceIds: [],
+      objects: [
+        { sourceId: 'frame-label', kind: 'node' as const, geometry, text: '同理心地图', style: { shape: 'text' }, fromSourceId: null, toSourceId: null },
+        { sourceId: 'interview-note', kind: 'node' as const, geometry: { ...geometry, x: 140 }, text: '便利贴', style: { shape: 'sticky', fill: '#FFEFAB' }, fromSourceId: null, toSourceId: null },
+        { sourceId: 'participant', kind: 'node', geometry: { ...geometry, x: 280 }, text: '访谈者', style: { shape: 'participant', lifelineHeight: 80 }, fromSourceId: null, toSourceId: null },
+        { sourceId: 'link', kind: 'edge', geometry, text: '关联', style: {}, fromSourceId: 'frame-label', toSourceId: 'interview-note' },
+      ],
+    };
+    const actor: WhiteboardOperationActor = { kind: 'human', actorId: 'owner', orgId: 'org-1', role: 'owner',
+      scopes: ['board:write', 'artifact:read'], delegatedBy: null };
+    try {
+      executeCommands(source, renderedLayoutToCommands({ ...body, layoutHash: computeRenderedLayoutHash(body) }, actor, 'org-1'), 'handoff');
+      const bytes = Y.encodeStateAsUpdate(source);
+      Y.applyUpdate(target, duplicateWhiteboardSnapshot(bytes, id => `copy_${id}`).snapshot);
+      const edge = readObjects(target).find(item => item.id === 'copy_artifact_art-map_link')!;
+      const lifeline = readObjects(target).find(item => item.id === 'copy_artifact_art-map_participant_lifeline')!;
+      expect(lifeline.extensionData?.content).toEqual({ type: 'artifact-helper', artifactId: 'art-map', sourceId: 'participant', role: 'lifeline' });
+      expect(lifeline.connector).toMatchObject({ from: 'copy_artifact_art-map_participant', to: 'copy_artifact_art-map_participant' });
+      expect(edge.extensionData?.content).toMatchObject({ artifactId: 'art-map', fromSourceId: 'frame-label', toSourceId: 'interview-note' });
+      expect(edge.connector).toMatchObject({ from: 'copy_artifact_art-map_frame-label', to: 'copy_artifact_art-map_interview-note' });
+      expect(Y.encodeStateAsUpdate(source)).toEqual(bytes);
+
+      executeCommands(source, [{
+        type: 'extension', id: 'artifact_art-map_link', key: 'content',
+        value: { ...edge.extensionData?.content as object, targetObjectId: 'peer' },
+      }], 'unknown-field');
+      expect(() => duplicateWhiteboardSnapshot(Y.encodeStateAsUpdate(source), id => `copy_${id}`)).toThrow();
+    } finally { source.destroy(); target.destroy(); }
+  });
+
+  it('preserves the rendered order and z-index when fresh ids reverse empty and duplicate order keys', () => {
+    const source = createWhiteboardDocument(), target = createWhiteboardDocument();
+    const mapped = { a: 'new_z', b: 'new_y', c: 'new_b', d: 'new_a', front: 'new_front' };
+    try {
+      executeCommands(source, [
+        { ...object('a'), orderKey: '' },
+        { ...object('b'), orderKey: '' },
+        { ...object('c'), orderKey: 'same' },
+        { ...object('d'), orderKey: 'same' },
+        { ...object('front'), orderKey: 'a', zIndex: 9 },
+      ].map(value => ({ type: 'create', object: value })), 'seed');
+      Y.applyUpdate(target, duplicateWhiteboardSnapshot(Y.encodeStateAsUpdate(source), id => mapped[id as keyof typeof mapped]).snapshot);
+      const visibleStack = orderWhiteboardStack(readObjects(target)).map(({ id, zIndex }) => ({ id, zIndex }));
+      expect(visibleStack).toEqual(orderWhiteboardStack(readObjects(source)).map(({ id, zIndex }) => ({
+        id: mapped[id as keyof typeof mapped], zIndex,
+      })));
+    } finally { source.destroy(); target.destroy(); }
   });
 
   it('duplicates a validated durable image without treating contentObject as an opaque reference', () => {
