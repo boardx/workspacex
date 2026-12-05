@@ -1,8 +1,9 @@
 "use client";
 
 import { WhiteboardMindmapMetadata } from "@repo/contracts/whiteboard-document";
+import type { WhiteboardAssetMetadata } from "@repo/contracts/whiteboard-asset";
 import { FabricImage, Group, StaticCanvas, type FabricObject } from "fabric";
-import { orderWhiteboardStack, type WhiteboardObject } from "@repo/whiteboard-core";
+import { orderWhiteboardStack, visibleWhiteboardObjects, type WhiteboardObject } from "@repo/whiteboard-core";
 import { readBoardContent } from "./board-content-adapter";
 import { BoardDurableImageSession, durableBoardImageMetadata } from "./board-session-image-assets";
 import { toBoardFabricObjects } from "./whiteboard-fabric-projection";
@@ -18,36 +19,34 @@ export interface CanonicalBoardImageOptions {
   maxHeight?: number;
   padding?: number;
   signal?: AbortSignal;
+  readImage?: (metadata: WhiteboardAssetMetadata) => Blob | undefined;
   thumbnail?: { cover: BoardImageBounds | null; overview?: boolean };
 }
 
 /** Full canonical content, independent of interactive viewport, selections and chrome. */
-export async function renderCanonicalBoardImage({ boardId, objects, maxWidth = 8192, maxHeight = 8192, padding = 24, signal, thumbnail }: CanonicalBoardImageOptions): Promise<{ blob: Blob; width: number; height: number; bounds: BoardImageBounds }> {
+export async function renderCanonicalBoardImage({ boardId, objects, maxWidth = 8192, maxHeight = 8192, padding = 24, signal, thumbnail, readImage }: CanonicalBoardImageOptions): Promise<{ blob: Blob; width: number; height: number; bounds: BoardImageBounds }> {
   if (![maxWidth, maxHeight, padding].every(Number.isFinite) || maxWidth < 1 || maxHeight < 1 || padding < 0) throw new Error("BOARD_EXPORT_INVALID_SIZE");
   signal?.throwIfAborted();
-  const assets = new BoardDurableImageSession(boardId, () => {});
+  const assets = readImage ? null : new BoardDurableImageSession(boardId, () => {});
+  const suppliedUrls = new Map<string, string>();
   const canvas = new StaticCanvas(document.createElement("canvas"), { enableRetinaScaling: false, renderOnAddRemove: false, backgroundColor: "#FFFFFF" });
   try {
     await document.fonts?.ready;
     const byId = new Map(objects.map(object => [object.id, object]));
-    const visible = objects.filter(object => {
-      const seen = new Set<string>();
-      let current: WhiteboardObject | undefined = object;
-      while (current) {
-        if (current.hidden || seen.has(current.id)) return false;
-        seen.add(current.id); current = current.parentId ? byId.get(current.parentId) : undefined;
-      }
-      return true;
-    });
+    const visible = visibleWhiteboardObjects(objects);
     await Promise.all(visible.map(async object => {
       const content = readBoardContent(object);
       if (content?.type !== "image") return;
       const metadata = durableBoardImageMetadata(content);
       if (!metadata) throw new Error("BOARD_EXPORT_IMAGE_UNAVAILABLE");
-      await assets.ensure(metadata, signal);
+      if (assets) { await assets.ensure(metadata, signal); return; }
+      if (suppliedUrls.has(metadata.assetId)) return;
+      const blob = readImage?.(metadata);
+      if (!blob || blob.size !== metadata.byteSize || blob.type !== metadata.mimeType) throw new Error("BOARD_EXPORT_IMAGE_UNAVAILABLE");
+      suppliedUrls.set(metadata.assetId, URL.createObjectURL(blob));
     }));
     signal?.throwIfAborted();
-    const projected = orderWhiteboardStack(toBoardFabricObjects(visible, assetId => assets.get(assetId)?.objectUrl));
+    const projected = orderWhiteboardStack(toBoardFabricObjects(visible, assetId => assetId ? assets?.get(assetId)?.objectUrl ?? suppliedUrls.get(assetId) : undefined));
     const subjects: Array<{ id: string; member: FabricObject }> = [];
     const projectedById = new Map(projected.map(object => [object.id, object]));
     for (const object of projected) {
@@ -100,7 +99,8 @@ export async function renderCanonicalBoardImage({ boardId, objects, maxWidth = 8
     signal?.throwIfAborted();
     return { blob, width, height, bounds };
   } finally {
-    assets.dispose();
+    assets?.dispose();
+    for (const url of suppliedUrls.values()) URL.revokeObjectURL(url);
     await Promise.allSettled([canvas.dispose()]);
   }
 }

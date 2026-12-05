@@ -149,3 +149,5 @@ phases/*/feature_list.json.lock/
 # 自托管（compose.yaml / scripts/upgrade.sh）：真实密钥与升级状态/备份不入库
 selfhost.env
 .selfhost/
+
+/apps/api/generated/board-thumbnail-renderer.js

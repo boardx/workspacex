@@ -20,14 +20,24 @@ COPY --chown=node:node apps/skill-sandbox ./apps/skill-sandbox
 COPY --chown=node:node apps/deep-agent-service/langgraph.json ./apps/api/config/agent-graphs.json
 COPY --chown=node:node deploy/aliyun/images/api.tsconfig.json ./apps/api/tsconfig.release.json
 FROM sources AS build
-RUN --mount=type=cache,id=workspacex-cloud-pnpm,target=/root/.local/share/pnpm/store npm_config_registry="$NPM_REGISTRY" pnpm install --frozen-lockfile --filter @repo/api...
+COPY --chown=node:node apps/web ./apps/web
+RUN --mount=type=cache,id=workspacex-cloud-pnpm,target=/root/.local/share/pnpm/store npm_config_registry="$NPM_REGISTRY" pnpm install --frozen-lockfile --filter @repo/api... --filter web...
 # Match the Web release build heap budget for TypeScript's full program.
 ENV NODE_OPTIONS=--max-old-space-size=3072
 RUN --network=none pnpm --filter @repo/contracts exec tsc -p tsconfig.release.json \
  && pnpm --filter @repo/api exec tsc -p tsconfig.release.json \
+ && node apps/api/scripts/build-board-thumbnail-renderer.mjs \
  && printf typechecked > /api-typecheck.ok
 # Only production dependencies enter the distributed runtime layers.
 FROM sources AS runtime
+ARG APT_MIRROR=https://deb.debian.org
+RUN set -eu; \
+    apt_host="${APT_MIRROR#*://}"; apt_host="${apt_host%%/*}"; \
+    case "$apt_host" in ''|*[!a-zA-Z0-9.-]*) exit 2;; esac; \
+    sed -Ei "s#//deb\.debian\.org#//${apt_host}#g" /etc/apt/sources.list.d/debian.sources; \
+    apt-get update; \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends chromium fonts-noto-cjk; \
+    rm -rf /var/lib/apt/lists/*
 ARG ENABLE_AIDT_MODULE=1
 ARG ENABLE_PROJECT_MEMBER_CHAT=1
 RUN case "$ENABLE_AIDT_MODULE" in 0|1) ;; *) exit 1;; esac \
@@ -35,6 +45,7 @@ RUN case "$ENABLE_AIDT_MODULE" in 0|1) ;; *) exit 1;; esac \
 ENV ENABLE_AIDT_MODULE=${ENABLE_AIDT_MODULE} ENABLE_PROJECT_MEMBER_CHAT=${ENABLE_PROJECT_MEMBER_CHAT}
 RUN --mount=type=cache,id=workspacex-cloud-pnpm,target=/root/.local/share/pnpm/store npm_config_registry="$NPM_REGISTRY" pnpm --filter-prod @repo/api... install --prod --frozen-lockfile \
  && node apps/api/scripts/prune-optional-canvas-runtime.mjs /opt/workspacex
+COPY --from=build /opt/workspacex/apps/api/generated/board-thumbnail-renderer.js /opt/workspacex/apps/api/generated/board-thumbnail-renderer.js
 COPY --from=build /api-typecheck.ok /opt/workspacex/.api-typecheck.ok
 ARG SOURCE_REVISION
 RUN test "${#SOURCE_REVISION}" = 40

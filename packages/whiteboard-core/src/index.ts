@@ -1,5 +1,5 @@
 export { orderWhiteboardStack } from './stacking-order';
-export { createWhiteboardDocument, cloneDocument, readObjects, readStoredObject, validateDocument, executeCommands, setWhiteboardUpdateAdmission, copyObjects } from './document';
+export { createWhiteboardDocument, cloneDocument, readObjects, visibleWhiteboardObjects, readStoredObject, validateDocument, executeCommands, setWhiteboardUpdateAdmission, copyObjects } from './document';
 export { BoardCommandPort, WhiteboardCommandOrigin, type BoardCommandAccepted, type BoardCommandEnvelope } from './command-port';
 export { WhiteboardUndo } from './undo';
 export { WhiteboardObject, WhiteboardGeometry, WhiteboardStyle, WhiteboardCommand, WhiteboardCommandBatch, WhiteboardLayoutCommand, WhiteboardLayoutKind, WHITEBOARD_LIMITS } from '@repo/contracts/whiteboard-document';
