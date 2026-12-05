@@ -5,6 +5,9 @@ import { buildWorkSalesPack } from "../../scripts/build-work-sales-skill-pack";
 import { buildWorkResearchPack } from "../../scripts/build-work-research-skill-pack";
 import { buildWorkProductPack } from "../../scripts/build-work-product-skill-pack";
 import { newWorkSkillSchemaValidator } from "../../src/application/work-eval/machine-schema-validator";
+import { FixtureToolbox, mergeFixtures } from "../../src/application/work-eval/fixture-tools";
+import { LOOPBACK_SUBJECTS, type LoopbackCaseInput } from "../../src/application/work-eval/loopback-agents";
+import { skillContentDigest, verifySkillStarterPack } from "../../src/domain/skill/starter-pack";
 
 const request = {
   launchName: "Search preferences",
@@ -30,6 +33,7 @@ const stage = {
 const packet = {
   packetId: "packet-1",
   launchName: request.launchName,
+  targetDate: request.targetDate,
   inputDigest: "a".repeat(64),
   tier: 2,
   tierTrace: { reach: 1, monetization: 0, migration: 1, regulatory: 1, total: 3 },
@@ -42,18 +46,47 @@ const packet = {
   humanDecisionRequired: false,
 };
 
+const shippedPacks = [
+  () => buildWorkProductPack().pack,
+  buildWorkResearchPack,
+  buildWorkSalesPack,
+].map((buildPack) => {
+  const rebuilt = buildPack();
+  const { packId, packVersion } = rebuilt;
+  const path = new URL(`../../../../skills/starter-packs/${packId}/${packVersion}.json`, import.meta.url);
+  const shipped = verifySkillStarterPack(JSON.parse(readFileSync(path, "utf8")), { packId, packVersion });
+  expect(shipped.packDigest, packId).toBe(rebuilt.packDigest);
+  return shipped.skills.map((entry) => ({ entry, manifest: WorkSkillManifest.parse(entry.manifest.work) }));
+}).flat();
+
 function compileContract(stableId: string) {
-  const pack = ["S005", "S021", "S022", "S023", "S024", "S025", "S026", "S028", "S029", "S030", "S031", "S032", "S033", "S034", "S035", "S036"].includes(stableId)
-    ? buildWorkSalesPack()
-    : ["S010", "S012", "S016", "S020", "S158", "S160", "S164", "S167", "S168", "S169", "S170", "S171", "S172"].includes(stableId) ? buildWorkResearchPack() : buildWorkProductPack().pack;
-  const skill = pack.skills.find(({ name }) => name === stableId);
-  const versions: Record<string, string> = { S006: "2.0.0", S064: "1.1.1" };
-  expect(skill?.semanticVersion).toBe(versions[stableId] ?? "1.0.1");
-  const schema = WorkSkillManifest.parse(skill?.manifest.work);
+  const [skill, ...duplicates] = shippedPacks.filter(({ manifest }) => manifest.stableId === stableId);
+  if (!skill) throw new Error(`Work Skill ${stableId} is missing from the verified shipped packs`);
+  for (const duplicate of duplicates) {
+    expect(duplicate.entry.semanticVersion, stableId).toBe(skill.entry.semanticVersion);
+    expect(skillContentDigest(duplicate.entry), stableId).toBe(skillContentDigest(skill.entry));
+  }
+  const schema = skill.manifest;
   return {
+    stableId,
     input: newWorkSkillSchemaValidator().compile(schema.inputSchema),
     output: newWorkSkillSchemaValidator().compile(schema.outputSchema),
   };
+}
+
+async function expectBusinessRefusal(
+  contract: ReturnType<typeof compileContract>,
+  input: Record<string, unknown>,
+  code: string,
+) {
+  expect(contract.input(input), JSON.stringify(contract.input.errors)).toBe(true);
+  const subject = LOOPBACK_SUBJECTS[contract.stableId];
+  if (!subject) throw new Error(`Missing execution entry point for ${contract.stableId}`);
+  const toolbox = new FixtureToolbox(mergeFixtures([]), []);
+  const result = await subject.run(input as LoopbackCaseInput, toolbox, contract.output.schema);
+  expect(result).toHaveProperty("error.code", code);
+  expect(contract.output(result), JSON.stringify(contract.output.errors)).toBe(true);
+  expect(toolbox.trace.toolCalls).toEqual([]);
 }
 
 describe("S073 product launch candidate", () => {
@@ -71,6 +104,7 @@ describe("S073 product launch candidate", () => {
     expect(output(packet)).toBe(true);
     const gates = [{ ...packet.gates[0], status: "blocked" }];
     expect(output({ ...packet, gates })).toBe(false);
+    expect(output({ ...packet, targetDate: undefined })).toBe(false);
     expect(output({ ...packet, rollout: [stage] })).toBe(false);
     expect(output({ ...packet, rollout: [{ ...stage, rollbackTrigger: "" }, stage] })).toBe(false);
     expect(output({ ...packet, commsMatrix: [{ ...packet.commsMatrix[0], mustKnow: ["a".repeat(121)] }] })).toBe(false);
@@ -113,10 +147,12 @@ describe("S066 product brainstorming candidate", () => {
     researchQuestions: [],
   };
 
-  it("enforces the documented seed and source limits", () => {
-    const { input } = compileContract("S066");
+  it("validates source limits and the documented missing-seed error", () => {
+    const { input, output } = compileContract("S066");
     expect(input(brainstorm)).toBe(true);
-    expect(input({ ...brainstorm, mode: "stress-test" })).toBe(false);
+    // The execution entry point receives this request and returns the typed error exercised by E14.
+    expect(input({ ...brainstorm, mode: "stress-test" })).toBe(true);
+    expect(output({ error: { code: "STRESS_TEST_NO_SEED" } })).toBe(true);
     expect(input({ ...brainstorm, mode: "stress-test", seedIdeas: ["Setup progress"] })).toBe(true);
     expect(input({ ...brainstorm, groundingRefs: [{ skill: "S003", synthesisId: "s1" }] })).toBe(false);
     expect(input({ ...brainstorm, minIdeas: 21 })).toBe(false);
@@ -166,10 +202,12 @@ describe("S074 user activation candidate", () => {
     computeReceipt: { script: "activation-metrics.mjs", scriptVersion: "1.0.0", inputDigest: "f".repeat(64) },
   };
 
-  it("requires mode-specific inputs and protects the privacy floor", () => {
-    const { input } = compileContract("S074");
+  it("validates the retention error, mode-specific inputs, and privacy floor", () => {
+    const { input, output } = compileContract("S074");
     expect(input(request)).toBe(true);
-    expect(input({ ...request, retention: undefined })).toBe(false);
+    // E20 verifies that a missing retention definition is rejected during execution.
+    expect(input({ ...request, retention: undefined })).toBe(true);
+    expect(output({ error: { code: "RETENTION_DEFINITION_MISSING" } })).toBe(true);
     expect(input({ ...request, mode: "readout" })).toBe(false);
     expect(input({ ...request, kMin: 19 })).toBe(false);
     expect(input({ ...request, dataset: { ...request.dataset, subjectIdKind: "raw" } })).toBe(false);
@@ -238,11 +276,13 @@ describe("S075 design critique candidate", () => {
     hypothesesForResearch: [],
   };
 
-  it("requires a review stage and the version fields of the selected source", () => {
-    const { input } = compileContract("S075");
+  it("validates the missing-stage error and version fields of the selected source", () => {
+    const { input, output } = compileContract("S075");
     const request = { stage: "final", context: {}, locale: "en-US" };
     expect(input({ ...request, artifact: { kind: "image", assetVersionId: "asset-1" } })).toBe(true);
-    expect(input({ ...request, stage: undefined, artifact: { kind: "image", assetVersionId: "asset-1" } })).toBe(false);
+    // E14 verifies that the execution entry point rejects this request before reading its artifact.
+    expect(input({ ...request, stage: undefined, artifact: { kind: "image", assetVersionId: "asset-1" } })).toBe(true);
+    expect(output({ error: { code: "STAGE_REQUIRED" } })).toBe(true);
     expect(input({ ...request, artifact: { kind: "wx-prototype", projectId: "project-1", frameIndex: 0 } })).toBe(false);
     expect(input({ ...request, artifact: { kind: "description", text: "a".repeat(8001) } })).toBe(false);
   });
@@ -497,12 +537,14 @@ describe("S016 knowledge capture candidate", () => {
     dropped: [], gaps: [], blockers: [], generatedAt: source.observedAt,
   };
 
-  it("requires the source or upstream evidence for context-specific capture", () => {
-    const { input } = compileContract("S016");
+  it("validates scoped capture inputs and the error for missing source evidence", () => {
+    const { input, output } = compileContract("S016");
     expect(input(request)).toBe(true);
-    expect(input({ ...request, captureContext: "onboarding" })).toBe(false);
+    expect(input({ ...request, captureContext: "onboarding" })).toBe(true);
     expect(input({ ...request, captureContext: "onboarding", upstream: { onboardingQaRef: "qa-1" } })).toBe(true);
-    expect(input({ ...request, captureContext: "postmortem" })).toBe(false);
+    expect(input({ ...request, captureContext: "postmortem" })).toBe(true);
+    // E13 and E14 require execution to reject these inputs without proposing records.
+    expect(output({ error: { code: "CAPTURE_INPUT_INVALID", detail: "Missing required context evidence." } })).toBe(true);
   });
 
   it("rejects unsupported facts and write paths for non-writeable items", () => {
@@ -512,6 +554,20 @@ describe("S016 knowledge capture candidate", () => {
     expect(output({ ...report, records: [{ ...record, captureKind: "open-question" }] })).toBe(false);
     expect(output({ ...report, records: [{ ...record, captureKind: "open-question", writePath: undefined }] })).toBe(true);
     expect(output({ ...report, records: [{ ...record, proposedLayer: "org", writePath: "promote:org" }] })).toBe(false);
+  });
+
+  it("keeps discarded raw text out of unit references", () => {
+    const { output } = compileContract("S016");
+    const withDroppedReference = (unitRef: string) => ({
+      ...report,
+      dropped: [{ unitRef, reason: "not-durable" }],
+    });
+    expect(output(withDroppedReference("dropped:1"))).toBe(true);
+    expect(output(withDroppedReference("source:0123456789abcdef01234567"))).toBe(true);
+    expect(output(withDroppedReference("source:0123456789abcdef01234567:22"))).toBe(true);
+    expect(output(withDroppedReference("atomic:v1:负责人测试成员"))).toBe(false);
+    expect(output(withDroppedReference("dropped:1\n负责人测试成员"))).toBe(false);
+    expect(output(withDroppedReference("dropped:1\n"))).toBe(false);
   });
 });
 
@@ -607,11 +663,12 @@ describe("S022 account tiering candidate", () => {
     injectionFlags: [], warnings: [],
   };
 
-  it("requires company keys and rejects caller-created CRM placeholders", () => {
-    const { input } = compileContract("S022");
+  it("requires company keys and rejects caller-created CRM placeholders", async () => {
+    const contract = compileContract("S022");
+    const { input } = contract;
     expect(input(request)).toBe(true);
-    expect(input({ ...request, leadCompanyKeys: [] })).toBe(false);
-    expect(input({ ...request, accounts: [{ sourceAccountRef: "ci:placeholder", ownerId: "", fields: {} }] })).toBe(false);
+    await expectBusinessRefusal(contract, { ...request, leadCompanyKeys: [] }, "TIERING_INPUT_INVALID");
+    await expectBusinessRefusal(contract, { ...request, accounts: [{ sourceAccountRef: "ci:placeholder", ownerId: "", fields: {} }] }, "TIERING_INPUT_INVALID");
     expect(input({ ...request, cutoff: 10 })).toBe(false);
   });
 
@@ -646,11 +703,14 @@ describe("S025 lead triage candidate", () => {
     proposedCrmUpdates: [], injectionFlags: [],
   };
 
-  it("requires one supplied lead in single mode and tiering in workflow mode", () => {
-    const { input } = compileContract("S025");
+  it("validates typed errors for an empty lead list or missing workflow tiering", () => {
+    const { input, output } = compileContract("S025");
     expect(input(request)).toBe(true);
-    expect(input({ ...request, leads: [] })).toBe(false);
-    expect(input({ ...request, mode: "workflow-gate" })).toBe(false);
+    // E18 and E8 verify the corresponding errors and forbid writes during execution.
+    expect(input({ ...request, leads: [] })).toBe(true);
+    expect(output({ error: { code: "TRIAGE_INPUT_INVALID", detail: "A single lead is required." } })).toBe(true);
+    expect(input({ ...request, mode: "workflow-gate" })).toBe(true);
+    expect(output({ error: { code: "TRIAGE_UPSTREAM_MISSING", detail: "A readable tiering result is required." } })).toBe(true);
     expect(input({ ...request, triageConfig: { priorityQuota: { p0MaxShare: 0 } } })).toBe(false);
   });
 
@@ -683,10 +743,11 @@ describe("S032 close plan candidate", () => {
     blockingRows: [], indeterminateRows: ["approval"], suggestedMissingSteps: [], championAsks: [],
     crmChangeProposals: [], views: { internalView: ["approval"], customerShareableView: [] }, injectionFlags: [],
   };
-  it("accepts an unknown amount and requires the earlier plan during refresh", () => {
-    const { input } = compileContract("S032");
+  it("accepts an unknown amount and requires the earlier plan during refresh", async () => {
+    const contract = compileContract("S032");
+    const { input } = contract;
     expect(input(request)).toBe(true);
-    expect(input({ ...request, mode: "refresh" })).toBe(false);
+    await expectBusinessRefusal(contract, { ...request, mode: "refresh" }, "CLOSE_PLAN_PRIOR_PLAN_MISMATCH");
     expect(input({ ...request, mode: "refresh", priorPlan: report })).toBe(true);
   });
   it("rejects a credible date when an unresolved duration leaves feasibility indeterminate", () => {
@@ -708,10 +769,11 @@ describe("S034 CRM hygiene candidate", () => {
 
     summary: { critical: 0, attention: 0, clean: 1, byRule: {}, byOwner: {} }, injectionFlags: [],
   };
-  it("enforces the selected scope, record category, and positive thresholds", () => {
-    const { input } = compileContract("S034");
+  it("enforces the selected scope, record category, and positive thresholds", async () => {
+    const contract = compileContract("S034");
+    const { input } = contract;
     expect(input(request)).toBe(true);
-    expect(input({ ...request, mode: "pipeline-audit" })).toBe(false);
+    await expectBusinessRefusal(contract, { ...request, mode: "pipeline-audit" }, "HYGIENE_INPUT_INVALID");
     expect(input({ ...request, scope: { kind: "record-set", recordIds: [] } })).toBe(false);
     expect(input({ ...request, thresholds: { activityStaleDays: 0 } })).toBe(false);
   });
@@ -770,10 +832,12 @@ describe("S030 pipeline review candidate", () => {
     }],
     deals: [deal], focusList: [], changeProposals: [], injectionFlags: [],
   };
-  it("requires the forecast draft only in challenge mode and bounds the review scope", () => {
-    const { input } = compileContract("S030");
+  it("validates the missing forecast error and bounds the review scope", () => {
+    const { input, output } = compileContract("S030");
     expect(input(request)).toBe(true);
-    expect(input({ ...request, mode: "forecast-challenge" })).toBe(false);
+    // E17 verifies that execution returns no stage flow when the forecast draft is missing.
+    expect(input({ ...request, mode: "forecast-challenge" })).toBe(true);
+    expect(output({ error: { code: "PIPELINE_FORECAST_DRAFT_MISSING", detail: "A forecast draft is required." } })).toBe(true);
     expect(input({ ...request, mode: "forecast-challenge", forecastDraft: { draftRef: "draft-1", deals: [] } })).toBe(true);
     expect(input({ ...request, focusLimit: 26 })).toBe(false);
   });
@@ -803,12 +867,13 @@ describe("S026 outreach draft candidate", () => {
     frequencyStatus: "unchecked", suppressionVerified: "unchecked", injectionFlags: [],
     suggestedActivityLog: { type: "outbound-draft", summary: "Draft reviewed offline." },
   };
-  it("requires a reference for links in a sequence and rejects a raw recipient address", () => {
-    const { input } = compileContract("S026");
+  it("requires a reference for links in a sequence and rejects a raw recipient address", async () => {
+    const contract = compileContract("S026");
+    const { input } = contract;
     expect(input(request)).toBe(true);
-    expect(input({ ...request, mode: "sequence" })).toBe(false);
-    expect(input({ ...request, recipient: { contactRef: "person@example.invalid" } })).toBe(false);
-    expect(input({ ...request, sequenceLength: 2 })).toBe(false);
+    await expectBusinessRefusal(contract, { ...request, mode: "sequence" }, "OUTREACH_INPUT_INVALID");
+    await expectBusinessRefusal(contract, { ...request, recipient: { contactRef: "person@example.invalid" } }, "OUTREACH_RAW_ADDRESS");
+    await expectBusinessRefusal(contract, { ...request, sequenceLength: 2 }, "OUTREACH_INPUT_INVALID");
   });
   it("blocks sendable status without server checks and rejects receipt claims", () => {
     const { output } = compileContract("S026");
@@ -835,10 +900,12 @@ describe("S035 customer health candidate", () => {
     period: { start: "2026-10-01", end: "2026-11-01" }, comparePeriod: { start: "2026-09-01", end: "2026-10-01" },
     scopeVerified: { ...request.scope, droppedAccountIds: [], dataOrigin: "crm" }, accounts: [account],
   };
-  it("keeps unavailable sources nullable and requires the forecast's upstream run", () => {
-    const { input } = compileContract("S035");
+  it("keeps unavailable sources nullable and requires the forecast's upstream run", async () => {
+    const contract = compileContract("S035");
+    const { input } = contract;
     expect(input(request)).toBe(true);
-    expect(input({ ...request, mode: "forecast-check" })).toBe(false);
+    const accounts = request.accounts.map(account => ({ ...account, origin: "uploaded" }));
+    await expectBusinessRefusal(contract, { ...request, accounts, mode: "forecast-check" }, "HEALTH_RUN_REF_INVALID");
     expect(input({ ...request, scope: { ...request.scope, accountIds: [] } })).toBe(false);
   });
   it("rejects unsupported green status and a visible dimension without evidence", () => {
@@ -860,11 +927,12 @@ describe("S023 account planning candidate", () => {
     blockers: [], actions: [], truncatedActions: 0, injectionFlags: [], execSummary: [],
   };
 
-  it("requires authoritative references in expansion and deal-context modes", () => {
-    const { input } = compileContract("S023");
+  it("requires authoritative references in expansion and deal-context modes", async () => {
+    const contract = compileContract("S023");
+    const { input } = contract;
     expect(input(request)).toBe(true);
-    expect(input({ ...request, mode: "deal-context" })).toBe(false);
-    expect(input({ ...request, mode: "expansion", s021DossierRef: "dossier-1" })).toBe(false);
+    await expectBusinessRefusal(contract, { ...request, mode: "deal-context" }, "S023_INPUT_INVALID");
+    await expectBusinessRefusal(contract, { ...request, mode: "expansion", s021DossierRef: "dossier-1" }, "S023_INPUT_INVALID");
     expect(input({ ...request, tunables: { maxActions: 21 } })).toBe(false);
   });
 
@@ -906,10 +974,11 @@ describe("S036 proposal builder candidate", () => {
     readiness: "ready-for-review", blockers: [], deliveryState: "draft-not-sent",
   };
 
-  it("requires positive quantities, bounded terms and an existing contract for expansion", () => {
-    const { input } = compileContract("S036");
+  it("requires positive quantities, bounded terms and an existing contract for expansion", async () => {
+    const contract = compileContract("S036");
+    const { input } = contract;
     expect(input(request)).toBe(true);
-    expect(input({ ...request, mode: "expansion" })).toBe(false);
+    await expectBusinessRefusal(contract, { ...request, mode: "expansion" }, "S036_INPUT_INVALID");
     expect(input({ ...request, requestedLines: [{ ...request.requestedLines[0], termMonths: 61 }] })).toBe(false);
   });
   it("requires pricing review and restricts unverifiable claims to placeholders", () => {
@@ -931,10 +1000,11 @@ describe("S021 customer intelligence candidate", () => {
       openOpportunities: { status: "not-queried" } },
     facts: [], signals: [], inferences: [], fitEvidence: [], relevanceHooks: [], conflicts: [], coverage: [], injectionFlags: [],
   };
-  it("requires a valid company identifier", () => {
-    const { input } = compileContract("S021");
+  it("requires a valid company identifier", async () => {
+    const contract = compileContract("S021");
+    const { input } = contract;
     expect(input(request)).toBe(true);
-    expect(input({ ...request, subject: {} })).toBe(false);
+    await expectBusinessRefusal(contract, { ...request, subject: {} }, "INPUT_INVALID");
     expect(input({ ...request, subject: { domain: "https://workspace.example/path" } })).toBe(false);
   });
   it("requires full text for facts and limits disclosure when lookups are blocked", () => {
@@ -967,11 +1037,12 @@ describe("S024 prospecting candidate", () => {
     asOf: "2026-12-05T09:00:00Z", generatedAt: "2026-12-05T10:00:00Z", icpEcho: request.icp,
     suppressionStatus: "unchecked", prospects: [prospect], excluded: [], unresolved: [], coverageGaps: [], injectionFlags: [],
   };
-  it("requires a usable set of filters and a source for written intake", () => {
-    const { input } = compileContract("S024");
+  it("requires a usable set of filters and a source for written intake", async () => {
+    const contract = compileContract("S024");
+    const { input } = contract;
     expect(input(request)).toBe(true);
-    expect(input({ ...request, icp: { criteria: criteria.slice(0, 1) } })).toBe(false);
-    expect(input({ ...request, mode: "intake" })).toBe(false);
+    await expectBusinessRefusal(contract, { ...request, icp: { criteria: criteria.slice(0, 1) } }, "ICP_UNDERSPECIFIED");
+    await expectBusinessRefusal(contract, { ...request, mode: "intake" }, "MODE_SOURCE_MISMATCH");
   });
   it("blocks unchecked outreach and accounts for each intake row", () => {
     const { output } = compileContract("S024");
@@ -997,11 +1068,16 @@ describe("S031 forecasting candidate", () => {
     judgmentGap: { amount: zero, pct: 0, topContributors: [] }, deals: [],
     categoryChangeProposals: [], excluded: [], hygieneFlags: [], injectionFlags: [],
   };
-  it("requires the changed deal and stage mapping only in their corresponding modes", () => {
-    const { input } = compileContract("S031");
+  it("requires the changed deal and stage mapping only in their corresponding modes", async () => {
+    const contract = compileContract("S031");
+    const { input } = contract;
+    const opportunities = [{
+      opportunityId: "opp-1", ownerId: "owner-1", accountId: "account-1", sourceRecordRef: "crm-1",
+      stage: "proposal", forecastCategory: "commit", amount: 1000, currency: "CNY", closeDate: "2026-12-10", status: "open",
+    }];
     expect(input(request)).toBe(true);
-    expect(input({ ...request, mode: "deal-impact" })).toBe(false);
-    expect(input({ ...request, categorySource: "stage-mapping" })).toBe(false);
+    await expectBusinessRefusal(contract, { ...request, opportunities, mode: "deal-impact" }, "FORECAST_INPUT_INVALID");
+    await expectBusinessRefusal(contract, { ...request, opportunities, categorySource: "stage-mapping" }, "FORECAST_CATEGORY_MAPPING_MISSING");
     expect(input({ ...request, history: { stageWinRates: [{ stage: "start", winRate: 1.2, sampleSize: 3, windowPeriods: 1 }] } })).toBe(false);
   });
   it("rejects an unbalanced bridge and accepts no submission receipt", () => {
@@ -1032,11 +1108,17 @@ describe("S033 renewal radar candidate", () => {
     grrFloorScenario: { renewableArr: blank.amount, atRiskArr: blank.amount, grrFloor: 0, label: "scenario-not-forecast" },
     hygiene: [], proposals: [], injectionFlags: [],
   };
-  it("requires the source forecast or an exact account scope in scoped modes", () => {
-    const { input } = compileContract("S033");
+  it("requires the source forecast or an exact account scope in scoped modes", async () => {
+    const contract = compileContract("S033");
+    const { input } = contract;
+    const contracts = [{
+      contractId: "contract-1", accountId: "a", ownerId: "owner-1", sourceRecordRef: "source-1",
+      startDate: "2026-01-01", endDate: "2027-01-01", amount: 1000, currency: "USD",
+      autoRenew: false, noticePeriodDays: null, termMonths: 12, isFirstTerm: false, origin: "uploaded",
+    }];
     expect(input(request)).toBe(true);
-    expect(input({ ...request, mode: "forecast-overlay" })).toBe(false);
-    expect(input({ ...request, mode: "account-brief", scope: { ...request.scope, accountIds: ["a", "b"] } })).toBe(false);
+    await expectBusinessRefusal(contract, { ...request, contracts, mode: "forecast-overlay" }, "RENEWAL_INPUT_INVALID");
+    await expectBusinessRefusal(contract, { ...request, contracts, mode: "account-brief", scope: { ...request.scope, accountIds: ["a", "b"] } }, "RENEWAL_INPUT_INVALID");
   });
   it("does not interpret invisible signals as a clean renewal", () => {
     const { output } = compileContract("S033");
@@ -1096,7 +1178,7 @@ describe("S010 risk assessment candidate", () => {
     const research = buildWorkResearchPack();
     const riskContract = WorkSkillManifest.parse(research.skills.find(({ name }) => name === "S010")?.manifest.work);
     const evidenceContract = WorkSkillManifest.parse(research.skills.find(({ name }) => name === "S171")?.manifest.work);
-    expect(riskContract.inputSchema.properties).toMatchObject({ evidenceReviewReport: evidenceContract.outputSchema });
+    expect(riskContract.inputSchema.properties).toHaveProperty("evidenceReviewReport", evidenceContract.outputSchema);
     expect(input(request)).toBe(true);
     expect(input({ ...request, evidenceReviewReport: {} })).toBe(false);
     expect(input({ ...request, subjectRef: {} })).toBe(false);
@@ -1131,10 +1213,11 @@ describe("S020 executive briefing candidate", () => {
     notDecided: "The delivery date is open.", omittedForAudience: [], distributionFlags: [], sentenceMap: [],
     stats: { bodyLength: 5, bodyUnit: "words", blufChars: 0, itemsIn: 1, itemsUsed: 1 },
   };
-  it("enforces the language unit and the maximum excerpt length", () => {
-    const { input } = compileContract("S020");
+  it("enforces the language unit and the maximum excerpt length", async () => {
+    const contract = compileContract("S020");
+    const { input } = contract;
     expect(input(request)).toBe(true);
-    expect(input({ ...request, lengthBudget: { ...request.lengthBudget, bodyUnit: "cjk-chars" } })).toBe(false);
+    await expectBusinessRefusal(contract, { ...request, lengthBudget: { ...request.lengthBudget, bodyUnit: "cjk-chars" } }, "S020_INPUT_INVALID");
     expect(input({ ...request, question: "a".repeat(1201) })).toBe(false);
   });
   it("requires a preliminary assertion for a direct draft and comparison for metrics", () => {
@@ -1182,12 +1265,13 @@ describe("S062 user interview planning candidate", () => {
     sensitiveQuestions: [], removedSensitiveQuestions: [], guide: [], qualityFindings: [], schedule: [],
     pilotExcludedFromCorpus: true, limitations: [],
   };
-  it("accepts an unresolved decision but rejects personal contact inputs and inconsistent localization", () => {
-    const { input } = compileContract("S062");
+  it("accepts an unresolved decision but rejects personal contact inputs and inconsistent localization", async () => {
+    const contract = compileContract("S062");
+    const { input } = contract;
     expect(input(request)).toBe(true);
-    expect(input({ ...request, participants: [] })).toBe(false);
-    expect(input({ ...request, constraints: { ...request.constraints, jurisdiction: "CN" } })).toBe(false);
-    expect(input({ ...request, mode: "evaluative" })).toBe(false);
+    await expectBusinessRefusal(contract, { ...request, participants: [] }, "S062_PII_IN_REQUEST");
+    await expectBusinessRefusal(contract, { ...request, constraints: { ...request.constraints, jurisdiction: "CN" } }, "S062_INVALID_INPUT");
+    await expectBusinessRefusal(contract, { ...request, mode: "evaluative" }, "S062_INVALID_INPUT");
   });
   it("requires distinct consent items and keeps a plan with an unresolved decision from ready status", () => {
     const { output } = compileContract("S062");
@@ -1352,10 +1436,12 @@ describe("S076 design handoff candidate", () => {
     navigation: [], rawValues: [], acceptanceCriteria: [], uncoveredRequirements: [], untracedElements: [],
     workItemDrafts: [], blockers: [], gaps: [], readiness: "ready", gapsAcceptedBy: null, injectionFlags: [],
   };
-  it("requires a pinned prototype and disallows client-supplied run identity", () => {
-    const { input } = compileContract("S076");
+  it("validates the missing-prototype error and disallows client-supplied run identity", () => {
+    const { input, output } = compileContract("S076");
     expect(input(request)).toBe(true);
-    expect(input({ ...request, prototypeVersionId: undefined })).toBe(false);
+    // E14 verifies that the unpinned request cannot read a prototype.
+    expect(input({ ...request, prototypeVersionId: undefined })).toBe(true);
+    expect(output({ error: { code: "VERSION_REQUIRED" } })).toBe(true);
     expect(input({ ...request, orgId: "caller-claimed-org" })).toBe(false);
   });
   it("rejects unsupported design tokens, blockers hidden behind ready status, and caller acceptance", () => {
@@ -1376,10 +1462,11 @@ describe("S068 prioritization candidate", () => {
     portfolio: { share: { incremental: "0/2", "big-bet": "0/2", "table-stakes": "0/2", unclassified: "2/2" } },
     changes: [{ candidateId: "c1", fromBand: 2, toBand: 1, changeCause: "new-evidence:review-1" }], handoff: {},
   };
-  it("rejects unsupported effort sources and requires new information for reranking", () => {
-    const { input } = compileContract("S068");
+  it("rejects unsupported effort sources and requires new information for reranking", async () => {
+    const contract = compileContract("S068");
+    const { input } = contract;
     expect(input(request)).toBe(true);
-    expect(input({ ...request, mode: "rerank" })).toBe(false);
+    await expectBusinessRefusal(contract, { ...request, mode: "rerank" }, "INPUT_INVALID");
     expect(input({ ...request, candidates: [{ ...candidate, factors: { effort: { value: 1, source: { kind: "assumed" } } } },
       request.candidates[1]] })).toBe(false);
   });
@@ -1405,11 +1492,12 @@ describe("S069 roadmap planning candidate", () => {
   };
   const health = { capacityLedger: ledger, churnNow: null, whiplashFlag: false,
     healthObservations: [{ code: "OVERLOAD", detail: "The current plan is over capacity." }] };
-  it("requires an upstream ranking for a plan and an exact prior version for revision", () => {
-    const { input } = compileContract("S069");
+  it("requires an upstream ranking for a plan and an exact prior version for revision", async () => {
+    const contract = compileContract("S069");
+    const { input } = contract;
     expect(input(request)).toBe(true);
-    expect(input({ ...request, rankingRef: undefined })).toBe(false);
-    expect(input({ ...request, mode: "revise" })).toBe(false);
+    await expectBusinessRefusal(contract, { ...request, rankingRef: undefined }, "RANKING_MISSING");
+    await expectBusinessRefusal(contract, { ...request, mode: "revise" }, "PREVIOUS_PLAN_REQUIRED");
   });
   it("allows an overload to be recorded in the health projection and rejects plan-only fields there", () => {
     const { output } = compileContract("S069");
@@ -1493,11 +1581,12 @@ describe("S028 sales call summary candidate", () => {
     crmChangeProposals: [], followUpDraft: null, internalSummary: { tldr: [], risks: [] }, contentOriginatedRequests: [],
     complianceFlags: [], deliveryState: "draft-not-sent",
   };
-  it("requires related references to belong to a declared workflow and account scope", () => {
-    const { input } = compileContract("S028");
+  it("requires related references to belong to a declared workflow and account scope", async () => {
+    const contract = compileContract("S028");
+    const { input } = contract;
     expect(input(request)).toBe(true);
-    expect(input({ ...request, meetingPrepBriefRef: "brief-1" })).toBe(false);
-    expect(input({ ...request, claimedOpportunityId: "opportunity-1" })).toBe(false);
+    await expectBusinessRefusal(contract, { ...request, meetingPrepBriefRef: "brief-1" }, "S028_REF_OUT_OF_SCOPE");
+    await expectBusinessRefusal(contract, { ...request, claimedOpportunityId: "opportunity-1" }, "S028_INPUT_INVALID");
   });
   it("requires an explicit reason for a missing brief and does not report confirmed evidence from notes", () => {
     const { output } = compileContract("S028");
@@ -1730,8 +1819,8 @@ describe("S071 experiment design candidate", () => {
     expect(input({ ...request, metrics: { primary, guardrails: [{ ...primary, metricId: "errors" }] } })).toBe(false);
     const digest = "a".repeat(64);
     const report = {
-      designId: "d1", designVersion: 1, designDigest: digest, hypothesesDigest: digest, status: "not-run",
-      worthRunning: { verdict: "ship-without-test", reasons: ["Low risk"] },
+      designId: "d1", designVersion: 1, designDigest: digest, hypothesesDigest: digest, status: "frozen",
+      worthRunning: { verdict: "run-experiment", reasons: ["Check for interference"] },
       units: { ...units, design: "switchback", carryoverWashoutMinutes: 15 }, arms, hypotheses: [],
       multiplicity: { secondary: "none-no-secondary" },
       sampleSize: { perArm: { A: 100, B: 100 }, total: 200, mdeAbsolute: 0.05, mdeRelative: 0.1, analysisPopulation: "triggered",
@@ -1747,6 +1836,7 @@ describe("S071 experiment design candidate", () => {
     };
     expect(output(report)).toBe(true);
     expect(output({ ...report, designDigest: "draft" })).toBe(false);
+    expect(output({ ...report, status: "not-run", worthRunning: { verdict: "ship-without-test", reasons: ["Low risk"] } })).toBe(false);
   });
 });
 

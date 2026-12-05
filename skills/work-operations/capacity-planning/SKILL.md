@@ -1,6 +1,6 @@
 ---
 name: capacity-planning
-version: 1.0.0
+version: 1.0.1
 capability_id: WX-WORK-S144
 metadata:
   work:
@@ -36,9 +36,11 @@ metadata:
 
 ## 方法要点
 
-- 供给 = Σ(合同工时 × 可用率 − 假期 − 节假日) × 有效投入率；有效投入率与目标利用率**必须由组织配置或用户明示**，缺失 → `focus-factor-missing` 并降置信度，不猜。
+- 按「角色 × ISO 周」分别计算供给，每名人员在每个角色周只累计一次。先取该角色周窗口内去重后的授权工作日期数量 `N`，逐人计算 `(contractedHoursPerWeek × (allocationPct / 100) × (N / 5) − leaveHoursInWeek) × focusFactor`，再将这些结果相加。兼职比例默认 100%。完整五个工作日时 `N / 5 = 1`。例如两位每周各 35 小时、全职、无休假且 focus 为 1 的人员，该周供给为 70 小时。部分周才按工作日比例折算，日期以授权日历为准。有效投入率取组织配置或用户明示值。
 - 需求来自 S142 工项估算区间 + 新请求工项；无估算的工项进 `unestimatedItems`，**不用平均值顶替**，并降低置信度；利用率输出为 `[low, high]` 区间。
-- 状态：`over` 仅当**低端**估算也超目标；只有高端超为 `tight`；无目标配置为 `unknown`。
+- 按授权工作日历将工时归到 ISO 周。任务跨周时，估算区间的低端和高端均按该周重叠工作日占任务全部工作日的比例计入该周。全落在一个工作周的任务保留完整区间。
+- `utilization.low = demandHours.low / supplyHours`，高端同理。输出 0 到任意非负数的十进制比率，超过 1 的值照实保留。每端最后四舍五入到两位小数；目标利用率只用于状态阈值，供给工时保持原值。
+- 状态用舍入前的比率和授权配置中的该角色目标比较。低端严格高于目标为 `over`，仅高端严格高于目标为 `tight`，其余为 `ok`。目标或有效投入率缺失，或有需求却无供给时为 `unknown`。
 - 瓶颈：连续 ≥ 2 周 `over` 的角色及其影响的项目/里程碑引用（依赖由 S154 提供，缺失不推断下游）。
 - 场景：`baseline`（已承诺）与 `with-request`，`fit ∈ {fits, fits-with-tradeoffs, does-not-fit, cannot-assess}`；无估算或无供给数据时 `cannot-assess`。
 - 取舍选项（提议非决定）：defer-start / descope / borrow-capacity / extend-date / reduce-wip / add-temporary-capacity，各带量化影响与批准角色。
