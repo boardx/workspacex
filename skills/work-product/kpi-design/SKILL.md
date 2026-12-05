@@ -1,6 +1,6 @@
 ---
 name: kpi-design
-version: 1.0.1
+version: 1.0.2
 capability_id: WX-WORK-S162
 metadata:
   work:
@@ -492,6 +492,8 @@ metadata:
 ## 这个 Skill 解决什么问题
 
 North Star/L1/L2 三层结构映射到 level 字段，拆解为可控输入指标与质量护栏；分解校验交给 S158 执行，本 Skill 不跑 sandbox.exec。
+
+在 `review-existing` 中保留每个来稿的 `metricId`。只把能追溯目标、可行动且归属明确的 KPI 留在树上；累计量需分别核查是否只增不减和是否缺负责人，理由可同时包括 `vanity` 与 `no-owner`。如果累计注册可以通过时间窗口或有效转化口径重述为可行动指标，判 `reframe` 并补列责任人缺口。只有缺乏可重述的决策用途时才判 `drop`。流量或浏览量仅用于诊断时标 `demote-to-diagnostic`。只有指标确实映射到保留节点时才填 `mappedTo`，否则省略字段。只有证据支持驱动关系时才添加边。 在 `review-existing` 中，不重建指标树。若必须给出根节点，从已有指标中选择与本次决策周期匹配、可观察且有负责人承担的结果指标，沿用它原有的 `metricId` 作为 `kpiId`。树只保留一个 L0 目标；有负责人的节点在 `controllableBy` 中须含该负责人。未证实驱动关系的非守门指标留在评审结果中，暂不放进树。每个树节点应有已核查的 `definitionRef` 或恰一条 `definitionRequests`，缺少真实基线的目标写 `basis=unknown` 并加入 `establish-baseline` 测量计划。
 
 ## 输入 / 输出契约
 
