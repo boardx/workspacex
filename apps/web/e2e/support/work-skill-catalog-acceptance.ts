@@ -1,24 +1,17 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, type TestInfo } from "@playwright/test";
 import { wave2Runtime, workSkillMeta } from "@repo/contracts";
 import { readFile, readdir, writeFile } from "node:fs/promises";
 import { resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
-import { SESSION_TOKEN_STORAGE_KEY } from "../lib/api-client";
-import { loginAsDevRole } from "./dev-mode-login";
 
-test.skip(process.env.STUDIO_LOCAL_DEV_MODE !== "1", "Requires the isolated dev-mode tenant.");
-
-test("the Work Skill catalog displays all 83 imported versions from the test tenant", async ({ page }, testInfo) => {
+export async function acceptWorkSkillCatalog(page: Page, testInfo: TestInfo, token: string) {
   const api = process.env.STUDIO_API_BASE_URL;
   if (!api) throw new Error("STUDIO_API_BASE_URL is required");
-  const packRoot = pathToFileURL(resolve(__dirname, "../../../skills/starter-packs") + sep);
+  const packRoot = pathToFileURL(resolve(__dirname, "../../../../skills/starter-packs") + sep);
   const packIds = (await readdir(packRoot)).filter(name => name.startsWith("work-") && name !== "work-discovery-execution");
   expect(packIds).toHaveLength(8);
   const versions = new Map<string, string>();
   const checkedImports: Array<{ packId: string; packVersion: string; digest: string }> = [];
-  await loginAsDevRole(page, "admin");
-  const token = await page.evaluate(key => localStorage.getItem(key), SESSION_TOKEN_STORAGE_KEY);
-  expect(token).toBeTruthy();
   const headers = { Authorization: `Bearer ${token}` };
   const importOperation = wave2Runtime.operations.importSkillStarterPack;
   for (const packId of packIds.sort()) {
@@ -76,4 +69,4 @@ test("the Work Skill catalog displays all 83 imported versions from the test ten
     listed,
     versions: [...currentVersions].sort(),
   }, null, 2) + "\n");
-});
+}
