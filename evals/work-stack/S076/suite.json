@@ -3,15 +3,10 @@
   "stableId": "S076",
   "entityKind": "skill",
   "targetVersionRange": "1.0.1",
-  "toolsUnderTest": [
-    "wx_knowledge_read"
-  ],
-  "baseline": null,
-  "mustPassCaseIds": [
-    "E1",
-    "E2"
-  ],
+  "toolsUnderTest": ["design.read", "wx_knowledge_read"],
+  "baseline": { "kind": "generic-agent-same-tools", "tools": ["design.read", "wx_knowledge_read"] },
+  "mustPassCaseIds": ["E1", "E2", "E3", "E6", "E11", "E12"],
   "caseTimeoutMs": 60000,
   "llmJudge": null,
-  "graderVersion": "s076-rules-1.0.0"
+  "graderVersion": "s076-rules-1.1.0"
 }
