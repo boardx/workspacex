@@ -228,6 +228,7 @@ async function boot(): Promise<void> {
   try {
     stack = await up({
       config, log, webMode: webCheck.usable ? "start" : "dev",
+      pullModel: false,
       bundleBinDir: bundleBinDir(), bundlePythonDir: bundlePythonDir(),
       bundleModelsDir: bundleModelsDir(), bundleAsrModelsDir: bundleAsrModelsDir(),
       /*

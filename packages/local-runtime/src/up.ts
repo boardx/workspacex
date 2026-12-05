@@ -246,7 +246,8 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
           if (r.imported.length) log(`[ollama] imported bundled model(s) into ${store}: ${r.imported.join(", ")}`);
           else log(`[ollama] bundled model(s) already in ${store}: ${r.skipped.join(", ")}`);
         } catch (e) {
-          warnings.push(`随包模型导入失败（将回退到联网拉取）：${e instanceof Error ? e.message : String(e)}`);
+          const nextStep = opts.pullModel === false ? "可以在模型设置中重新导入" : "将回退到联网拉取";
+          warnings.push(`随包模型导入失败（${nextStep}）：${e instanceof Error ? e.message : String(e)}`);
         }
       }
       if (!already) {
