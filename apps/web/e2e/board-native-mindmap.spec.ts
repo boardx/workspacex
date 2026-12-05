@@ -40,9 +40,6 @@ test('native mindmap root child sibling collapse reparent undo redo source and p
     await expect(page.getByTestId('board-mindmap-quick-sibling')).toHaveCount(0);
     await page.keyboard.press('Enter');
     await expect(page.getByRole('textbox',{name:'主题文字'})).toBeFocused();
-    await page.keyboard.press('Escape');
-    await expect(page.getByRole('textbox',{name:'主题文字'})).toHaveCount(0);
-    await page.getByTestId('board-fabric-surface').focus();
     const dockSurface = page.getByTestId('board-tool-select').locator('..');
     const dockBackground = await dockSurface.evaluate(element => getComputedStyle(element).backgroundColor);
     let releaseSave!: () => void;
@@ -60,7 +57,7 @@ test('native mindmap root child sibling collapse reparent undo redo source and p
     const selectedTopics = page.getByTestId('board-a11y-mirror').getByRole('button', { pressed: true });
     let childTestId: string | null, siblingTestId: string | null;
     try {
-      await page.keyboard.press('Tab');
+      await page.keyboard.press('Tab'); // Create a child from the focused root title.
       await expect(textbox).toBeFocused();
       await expect(page.getByTestId('board-mindmap-topic-toolbar')).toBeVisible();
       await expect(page.getByTestId('board-mindmap-quick-child')).toBeEnabled();
@@ -69,8 +66,7 @@ test('native mindmap root child sibling collapse reparent undo redo source and p
       await expect.poll(() => attempted).toBe(1);
       await expect(dockSurface).toHaveCSS('background-color', dockBackground);
       await expect(page.getByTestId('board-add-text')).toBeDisabled();
-      await page.keyboard.press('Enter'); // Commit the child title.
-      await page.keyboard.press('Enter'); // Queue a sibling before the child reaches the server.
+      await page.keyboard.press('Enter'); // Commit the focused title and queue its sibling.
       await expect(textbox).toBeFocused();
       await expect(page.getByTestId('board-mindmap-topic-toolbar')).toBeVisible();
       await expect(page.getByTestId('board-mindmap-quick-sibling')).toBeEnabled();
@@ -86,7 +82,7 @@ test('native mindmap root child sibling collapse reparent undo redo source and p
     await page.unroute(operations);
     expect(attempted).toBe(2);
     await expect(textbox).toBeFocused();
-    await page.keyboard.press('Enter');
+    await page.keyboard.press('ControlOrMeta+Enter');
     const siblingState = await snapshot();
     const child = siblingState.objects.find(object => `board-a11y-object-${object.id}` === childTestId)!;
     const sibling = siblingState.objects.find(object => `board-a11y-object-${object.id}` === siblingTestId)!;
@@ -151,4 +147,82 @@ test('native mindmap root child sibling collapse reparent undo redo source and p
   }catch(error){firstError=error;}
   finally{try{await peerContext.close();}catch(error){cleanupErrors.push(error);}try{await deleteOwnedConnectorFixture(api,token,id,F.userId,title);}catch(error){cleanupErrors.push(error);}if(cleanupErrors.length)await info.attach('cleanup-errors',{body:cleanupErrors.map(error=>String(error)).join('\n'),contentType:'text/plain'});}
   if(firstError)throw firstError;if(cleanupErrors.length)throw new AggregateError(cleanupErrors,'Mindmap owned fixture cleanup failed');
+});
+
+test('native mindmap continues from focused titles while saving', async ({ page, request }, info) => {
+  test.setTimeout(90_000);
+  const source = runtimeSourceIdentity(), chunks = observeRuntimeChunks(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const token = await boardLogin(page);
+  const title = `Mindmap focused shortcuts ${info.project.name}`;
+  const id = await createAcceptanceBoard(request, token, title);
+  const snapshot = () => canonicalBoardSnapshot(request, token, id);
+  const synced = () => expectBoardSynced(page, 60_000);
+  try {
+    await page.goto('/studio/board/' + id);
+    await synced();
+    await page.getByTestId('board-mindmap-menu').click();
+    await page.getByTestId('board-mindmap-create-root').click();
+    const textbox = page.getByRole('textbox', { name: '主题文字' });
+    const toolbar = page.getByTestId('board-mindmap-topic-toolbar');
+    const selection = page.getByTestId('board-a11y-mirror').getByRole('button', { pressed: true });
+    await expect(textbox).toBeFocused({ timeout: 30000 });
+    await expect(toolbar).toBeVisible();
+    await synced();
+    const before = await snapshot();
+    expect(before.objects).toHaveLength(1);
+    const dock = page.getByTestId('board-tool-select').locator('..');
+    const color = await dock.evaluate(element => getComputedStyle(element).backgroundColor);
+    let unblock!: () => void;
+    const gate = new Promise<void>(resolve => { unblock = resolve; });
+    let attempted = 0;
+    await page.route('**/whiteboards/*/operations', async route => {
+      if (route.request().method() === 'POST') {
+        attempted++;
+        await gate;
+      }
+      await route.continue();
+    });
+    try {
+      await page.keyboard.press('Tab');
+      await expect(textbox).toBeFocused();
+      await expect(toolbar).toBeVisible();
+      await expect(page.getByTestId('board-mindmap-quick-child')).toBeEnabled();
+      await expect.poll(() => attempted).toBe(1);
+      await expect(dock).toHaveCSS('background-color', color);
+      await textbox.fill('即时创建的子主题');
+      await page.keyboard.press('Enter');
+      await expect(textbox).toBeFocused();
+      await expect(toolbar).toBeVisible();
+      await expect(page.getByTestId('board-mindmap-quick-sibling')).toBeEnabled();
+      await page.screenshot({ path: info.outputPath('mindmap-shortcuts-pending.png') });
+      await textbox.fill('即时创建的同级主题');
+      await page.keyboard.press('Tab');
+      await expect(textbox).toBeFocused();
+      await expect(toolbar).toBeVisible();
+      await textbox.fill('连续创建的下一级');
+      await page.keyboard.press('ControlOrMeta+Enter');
+      await expect(textbox).toHaveCount(0);
+      await expect(selection).toHaveAccessibleName('图形：连续创建的下一级');
+      expect(attempted).toBe(1);
+      expect(await snapshot()).toEqual(before);
+    } finally {
+      unblock();
+    }
+    await expect.poll(async () => (await snapshot()).objects.filter(object => object.kind === 'sticky').map(object => object.text).sort()).toEqual(['中心主题', '即时创建的同级主题', '即时创建的子主题', '连续创建的下一级'].sort());
+    await synced();
+    await page.reload();
+    await synced();
+    const saved = await snapshot();
+    expect(saved.objects).toHaveLength(7);
+    const ids = new Map(saved.objects.filter(object => object.kind === 'sticky').map(object => [object.text, object.id]));
+    expect(saved.objects.flatMap(object => object.connector ? [[object.connector.from, object.connector.to]] : [])).toEqual(expect.arrayContaining([
+      [ids.get('中心主题'), ids.get('即时创建的子主题')],
+      [ids.get('中心主题'), ids.get('即时创建的同级主题')],
+      [ids.get('即时创建的同级主题'), ids.get('连续创建的下一级')],
+    ]));
+    await info.attach('runtime-source', { body: JSON.stringify(await verifyRuntimeIdentity(request, source, await chunks())), contentType: 'application/json' });
+  } finally {
+    await deleteOwnedConnectorFixture(request, token, id, F.userId, title);
+  }
 });

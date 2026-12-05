@@ -31,8 +31,8 @@ function projectTopics(objects: readonly WhiteboardObject[], topics: readonly Pe
   return projected;
 }
 
-export function useBoardMindmap(input: { boardId: string; doc: Y.Doc; readOnly: boolean; role: 'owner'|'editor'|'commenter'|'viewer'; revision: Revision|null; onSelection: (ids: string[]) => void; onNotice: (message: string) => void; objects?: readonly WhiteboardObject[]; onCreatedTopic?: (id: string, imported: boolean, localObject?: WhiteboardObject) => void; onTopicTitles?: (titles: PendingMindmapTitle[]) => boolean; onTopicDrafts?: (drafts: string[]) => void }) {
-  const { boardId, doc, onSelection, onNotice, revision: appliedRevision, readOnly, role, objects, onCreatedTopic, onTopicTitles, onTopicDrafts } = input;
+export function useBoardMindmap(input: { boardId: string; doc: Y.Doc; readOnly: boolean; role: 'owner'|'editor'|'commenter'|'viewer'; revision: Revision|null; canQueueWhileSyncing?: boolean; onSelection: (ids: string[]) => void; onNotice: (message: string) => void; objects?: readonly WhiteboardObject[]; onCreatedTopic?: (id: string, imported: boolean, localObject?: WhiteboardObject) => void; onTopicTitles?: (titles: PendingMindmapTitle[]) => boolean; onTopicDrafts?: (drafts: string[]) => void }) {
+  const { boardId, doc, onSelection, onNotice, revision: appliedRevision, canQueueWhileSyncing, readOnly, role, objects, onCreatedTopic, onTopicTitles, onTopicDrafts } = input;
   const session = useOptionalSession();
   const [busy, setBusy] = useState(false), [pendingRevision, setPendingRevision] = useState(0);
   const busyRef = useRef(false), scope = useRef(0);
@@ -142,12 +142,12 @@ export function useBoardMindmap(input: { boardId: string; doc: Y.Doc; readOnly: 
     const next = queue.current[0];
     if (next && !busyRef.current && appliedRevision) void runServer(next.action, next);
   }, [appliedRevision, runServer, topics]);
-  const canAddTopic = !readOnly && Boolean(session?.session && appliedRevision) && (!busy || topics.length > 0);
+  const canAddTopic = !readOnly && Boolean(session?.session && (appliedRevision || canQueueWhileSyncing)) && (!busy || topics.length > 0);
   const run = useCallback(async (action: MindmapAction) => {
     if (action.action !== 'add-child' && action.action !== 'add-sibling') {
       return queue.current.length ? false : runServer(action);
     }
-    if (readOnly || !session?.session || !revisionRef.current || (busyRef.current && !queue.current.length)) return false;
+    if (readOnly || !session?.session || (!revisionRef.current && !canQueueWhileSyncing) || (busyRef.current && !queue.current.length)) return false;
     try {
       const current = projectTopics(readObjects(doc), queue.current);
       const plan = planBoardMindmap(current, action);
@@ -159,7 +159,7 @@ export function useBoardMindmap(input: { boardId: string; doc: Y.Doc; readOnly: 
       onNotice(`无法新增主题：${error instanceof Error ? error.message : '操作失败'}`);
       return false;
     }
-  }, [doc, onCreatedTopic, onNotice, onSelection, readOnly, runServer, session, updateQueue]);
+  }, [canQueueWhileSyncing, doc, onCreatedTopic, onNotice, onSelection, readOnly, runServer, session, updateQueue]);
   const editPendingTopic = useCallback((id: string, text: string) => {
     const topic = queue.current.find(item => item.action.id === id);
     if (topic) {

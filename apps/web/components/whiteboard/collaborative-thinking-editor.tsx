@@ -233,19 +233,20 @@ export function CollaborativeThinkingEditor({ artifactFocus, organizeFitRequest,
     return !rejected.length;
   }, [boardId, clientId, doc, preserveTopicDrafts, readOnly]);
   const mindmap = useBoardMindmap({ boardId, doc, readOnly, role: role ?? "viewer", revision: serverRevision,
-    objects: model.objects, onSelection: setSelected, onNotice: setNotice, onCreatedTopic: beginNewMindmapTopic,
+    objects: model.objects, canQueueWhileSyncing: syncPhase === "pending", onSelection: setSelected, onNotice: setNotice, onCreatedTopic: beginNewMindmapTopic,
     onTopicTitles: commitTopicTitles, onTopicDrafts: preserveTopicDrafts });
   const projectedObjects = mindmap.projectedObjects ?? model.objects;
   const hiddenMindmapIds = useMemo(() => mindmapHiddenIds(projectedObjects), [projectedObjects]);
   const objects = useMemo(() => { void imageRevision; return toBoardFabricObjects(projectedObjects.filter(object => !hiddenMindmapIds.has(object.id)), id => imageSession?.get(id)?.objectUrl); }, [projectedObjects, hiddenMindmapIds, imageSession, imageRevision]);
   const visibleObjectIds = useMemo(() => new Set(objects.map((object) => object.id)), [objects]);
   const visibleObjectIdKey = useMemo(() => [...visibleObjectIds].join("\u0000"), [visibleObjectIds]);
-  const runMindmapAction = (action: MindmapAction) => {
+  const { run: runMindmap } = mindmap;
+  const runMindmapAction = useCallback((action: MindmapAction) => {
     if (action.action === "create-root" || action.action === "add-child" || action.action === "add-sibling") {
       chromeHost.current?.querySelector<HTMLElement>('[data-testid="board-fabric-surface"]')?.focus({ preventScroll: true });
     }
-    return mindmap.run(action);
-  };
+    return runMindmap(action);
+  }, [chromeHost, runMindmap]);
   const pendingCreatedEdits = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const awaitingAck=useRef<{kind:"撤销"|"重做";gestureId:string}|null>(null);
   const [bulk, setBulk] = useState<string | null>(null), [pasteChoice, setPasteChoice] = useState<PasteChoice>(null);
@@ -721,6 +722,14 @@ export function CollaborativeThinkingEditor({ artifactFocus, organizeFitRequest,
   const mindmapSelectionMeta = mindmapSelection && readMindmapMetadata(mindmapSelection);
   const selectedMindmapTopic = mindmapSelectionMeta?.role === "node";
   const mindmapEditingMode = selectedMindmapTopic && tool === "select" && !creationTool && !layoutPreview;
+  const selectedMindmapTree = mindmapEditingMode && mindmapSelectionMeta
+    ? readMindmapTree(projectedObjects, mindmapSelectionMeta.treeId)
+    : null;
+  const canContinueMindmap = mindmap.canAddTopic && selectedMindmapTree !== null &&
+    ![...selectedMindmapTree.nodes.values(), ...selectedMindmapTree.edges.values()].some(object => object.locked);
+  const continueMindmap = useCallback((action: "add-child" | "add-sibling", nodeId: string) => {
+    void runMindmapAction({ action, nodeId, id: crypto.randomUUID(), edgeId: crypto.randomUUID(), text: "新主题" });
+  }, [runMindmapAction]);
 
   useEffect(() => { const keydown = (event: KeyboardEvent) => {
     if (!shouldHandleBoardShortcut(event, chromeHost.current)) return;
@@ -787,11 +796,9 @@ export function CollaborativeThinkingEditor({ artifactFocus, organizeFitRequest,
         if (intent.type === "select") { setSelected([intent.id]); revealMindmapTopic(intent.id, projectedObjects.find(object => object.id === intent.id)); }
       } else if (intent.type === "rename") {
         if (!mutationBlocked && !mindmapSelection.locked) { event.preventDefault(); beginEditing(mindmapSelection.id, target ?? undefined); }
-      } else if (mindmap.canAddTopic) {
-        const tree = readMindmapTree(projectedObjects, mindmapSelectionMeta.treeId);
-        if ([...tree.nodes.values(), ...tree.edges.values()].some(object => object.locked)) return;
+      } else {
         event.preventDefault();
-        if (!event.repeat) void mindmap.run({ action: intent.type, nodeId: mindmapSelection.id, id: crypto.randomUUID(), edgeId: crypto.randomUUID(), text: "新主题" });
+        if (canContinueMindmap && !event.repeat) continueMindmap(intent.type, mindmapSelection.id);
       }
       return;
     }
@@ -804,10 +811,16 @@ export function CollaborativeThinkingEditor({ artifactFocus, organizeFitRequest,
     if (mutationBlocked && (["sticky", "text", "shape", "pen", "connector", "eraser"] as string[]).includes(BOARD_TOOL_SHORTCUTS[key as keyof typeof BOARD_TOOL_SHORTCUTS])) { event.preventDefault(); return; }
     if (key === "v") { setTool("select"); setCreationTool(null); } else if (key === "h" || (canvasOwned && event.code === "Space")) { event.preventDefault(); setTool("hand"); setCreationTool(null); } else if (key === "n" && event.shiftKey) { event.preventDefault(); if (!readOnly) setBulk(""); } else if (key === "n") { event.preventDefault(); const requested = { kind: "sticky", variant: "square" } as const; setTool("select"); setCreationTool(requested); } else if (key === "t") { event.preventDefault(); const requested = { kind: "text", preset: "body" } as const; setTool("select"); setCreationTool(requested); } else if (key === "s") { event.preventDefault(); const requested = { kind: "shape", variant: "rounded-rectangle" } as const; setTool("select"); setCreationTool(requested); } else if (key === "p") { event.preventDefault(); setDrawChoice("pen"); setDrawAppearance(drawingChoiceStyle("pen")); setCreationTool(null); setTool("draw-pen"); } else if (key === "l") { event.preventDefault(); setTool("select"); setCreationTool({kind:"connector",connectorType:"straight"}); } else if (key === "e") { event.preventDefault(); setDrawChoice("eraser"); setDrawAppearance(drawingChoiceStyle("eraser")); setCreationTool(null); setTool("erase"); }
 
-  }; window.addEventListener("keydown", keydown); return () => window.removeEventListener("keydown", keydown); }, [centerPoint, chromeHost, connectorGesture, continueSelectedWidget, deleteSelection, createPanelAt, createShapeAt, createStickyAt, createTextAt, duplicateRoots, executeSpatial, model.objects, objects, mutationBlocked, readOnly, selected, viewport, mindmap, doc, handleHistoryShortcut, bringSelectionToFront, bringToFrontDisabled, creationTool, tool, ungroupSelection, layoutPreview, cancelLayoutPreview, handleTransforms, selectionLocked, beginEditing, editing, hiddenMindmapIds, revealMindmapTopic, serverRevision, mindmapEditingMode, mindmapSelection, mindmapSelectionMeta, projectedObjects]);
+  }; window.addEventListener("keydown", keydown); return () => window.removeEventListener("keydown", keydown); }, [centerPoint, chromeHost, connectorGesture, continueSelectedWidget, deleteSelection, createPanelAt, createShapeAt, createStickyAt, createTextAt, duplicateRoots, executeSpatial, model.objects, objects, mutationBlocked, readOnly, selected, viewport, mindmap, doc, handleHistoryShortcut, bringSelectionToFront, bringToFrontDisabled, creationTool, tool, ungroupSelection, layoutPreview, cancelLayoutPreview, handleTransforms, selectionLocked, beginEditing, editing, hiddenMindmapIds, revealMindmapTopic, serverRevision, mindmapEditingMode, mindmapSelection, mindmapSelectionMeta, projectedObjects, canContinueMindmap, continueMindmap]);
 
   const editingObject = editing ? projectedObjects.find((candidate) => candidate.id === editing.id) : undefined;
   const editingMindmap = editingObject && readMindmapMetadata(editingObject)?.role === "node";
+  const mindmapContinuation = editingMindmap && editing?.id === mindmapSelection?.id && canContinueMindmap && editingObject
+    ? {
+        Tab: () => continueMindmap("add-child", editingObject.id),
+        Enter: editingObject.id === mindmapSelectionMeta?.treeId ? undefined : () => continueMindmap("add-sibling", editingObject.id),
+      }
+    : undefined;
   const editingFabricObject = editing ? objects.find((candidate) => candidate.id === editing.id) : undefined;
   const actorId = currentUserId ?? clientId;
   const commentReadOnly=commentsReadOnly||role==="viewer";
@@ -1217,9 +1230,9 @@ export function CollaborativeThinkingEditor({ artifactFocus, organizeFitRequest,
           return handles.map(([anchor, x, y]) => <button key={`${object.id}-${anchor}`} type="button" data-testid={`connector-handle-${object.id}-${anchor}`} aria-label={`从${anchor}连接`} className="pointer-events-auto absolute touch-none grid h-[45px] w-[45px] origin-center place-items-center rounded-full bg-transparent transition-colors hover:bg-primary/10 focus-visible:ring-2 focus-visible:ring-ring after:h-2 after:w-2 after:rounded-full after:border after:border-background after:bg-primary after:shadow-sm" style={{ left: x, top: y, transform: `translate(-50%, -50%) scale(${1 / viewport.zoom})` }} onClick={() => completeConnector(object.id, anchor)} />);
         }) : null}
       </div>
-      {editingObject && editingFabricObject && editing ? <ThinkingInputEditor key={editing.id} object={editingFabricObject} initialValue={editingObject.text} viewport={viewport} mindmapTopic={editingMindmap} focusOnMount={editing.focusOnMount} readOnly={readOnly || Boolean(layoutPreview) || (mindmap.busy && !mindmap.isPendingTopic(editing.id)) || Boolean(editingObject.locked)} liveCommitImmediately={mindmap.isPendingTopic(editing.id)} onPreserveDraft={setConflictedDraft} onLiveCommit={(value) => commitEdit(value, false)} onCommit={(value, reason) => {
+      {editingObject && editingFabricObject && editing ? <ThinkingInputEditor key={editing.id} object={editingFabricObject} initialValue={editingObject.text} viewport={viewport} mindmapTopic={editingMindmap} mindmapContinuation={mindmapContinuation} focusOnMount={editing.focusOnMount} readOnly={readOnly || Boolean(layoutPreview) || (mindmap.busy && !mindmap.isPendingTopic(editing.id)) || Boolean(editingObject.locked)} liveCommitImmediately={mindmap.isPendingTopic(editing.id)} onPreserveDraft={setConflictedDraft} onLiveCommit={(value) => commitEdit(value, false)} onCommit={(value, reason) => {
         const accepted = commitEdit(value, true);
-        if (accepted && editingMindmap && reason === "enter") chromeHost.current?.querySelector<HTMLElement>('[data-testid="board-fabric-surface"]')?.focus({ preventScroll: true });
+        if (accepted && editingMindmap && (reason === "enter" || reason === "tab")) chromeHost.current?.querySelector<HTMLElement>('[data-testid="board-fabric-surface"]')?.focus({ preventScroll: true });
         return accepted;
       }} onCancel={reason => {
         setEditing(null);
