@@ -36,6 +36,7 @@ export function boardAnchoredMenuPosition(
   preferred: Exclude<Side, "below">,
   chrome: readonly Bounds[],
   selection?: Bounds,
+  { preferFullHeight = false }: { preferFullHeight?: boolean } = {},
 ) {
   const frame = {
     left: viewport.left + PANEL_MARGIN, right: viewport.right - PANEL_MARGIN,
@@ -94,7 +95,9 @@ export function boardAnchoredMenuPosition(
     const isUsable = (candidate: Candidate) => candidate.height >= Math.min(MIN_SCROLLABLE_HEIGHT, size.height);
     const nearToolbar = (candidate: Candidate) => isUsable(candidate) && candidate.parentDistance <= 24;
     const nearTrigger = (candidate: Candidate) => isUsable(candidate) && candidate.distance <= 24;
-    return candidates.sort((a, b) => Number(nearToolbar(b)) - Number(nearToolbar(a)) ||
+    const fullHeight = (candidate: Candidate) => preferFullHeight && candidate.height >= size.height;
+    return candidates.sort((a, b) => Number(fullHeight(b)) - Number(fullHeight(a)) ||
+      Number(nearToolbar(b)) - Number(nearToolbar(a)) ||
       Number(nearTrigger(b)) - Number(nearTrigger(a)) ||
       b.height - a.height ||
       a.parentDistance - b.parentDistance ||

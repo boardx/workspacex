@@ -75,7 +75,7 @@ export function BoardToolPopover({ label, children, trigger, open, onOpenChange,
           .filter(rect => rect.width > 0 && rect.height > 0);
         const selection = editor.querySelector(BOARD_SELECTION)?.getBoundingClientRect();
         const position = boardAnchoredMenuPosition(bounds, toolbar?.getBoundingClientRect() ?? bounds, viewport,
-          { width, height: (contentHeight || 320) + border }, placement, chrome, selection);
+          { width, height: (contentHeight || 320) + border }, placement, chrome, selection, { preferFullHeight: true });
         if (position) {
           setPosition(position);
           return;
