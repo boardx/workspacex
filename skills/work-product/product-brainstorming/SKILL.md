@@ -1,6 +1,6 @@
 ---
 name: product-brainstorming
-version: 1.0.2
+version: 1.0.3
 capability_id: WX-WORK-S066
 metadata:
   work:
@@ -577,6 +577,12 @@ metadata:
 ## 这个 Skill 解决什么问题
 
 Frame→Diverge→Provoke→Converge→Capture 五段节奏发散生成解法，强制含一个「反着做」与一个「做减法」方向，产出可审计留档。
+
+## 先判断问题是否已被写成解法
+
+- 如果输入要求增加、改造或移除某个具体功能，先判断它是否同时说明了受影响的人、场景和可观察的困难。只有功能请求时，将原始陈述保存在 `framing.statement`，将 `framing.status` 设为 `solution-in-disguise`。
+- 在 `framing.impliedProblems` 填写有待确认的问题，每一项直接描述可观察的困难。优先写出能解释该请求的直接问题，再列出其他合理成因。例如，要求增加审批催办时，先列出「审批等待时间长」，再考虑「审批人不知道有待办」。这些是候选问题，交给用户或 S064 确认。
+- 当前轮停在问题框定，返回空的 `ideas` 和 `shortlist`。等真实问题确认后才发散。
 
 ## 输入 / 输出契约
 

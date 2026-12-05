@@ -1,6 +1,6 @@
 ---
 name: business-review
-version: 1.0.2
+version: 1.0.3
 capability_id: WX-WORK-S155
 metadata:
   work:
@@ -678,6 +678,14 @@ metadata:
 ## 这个 Skill 解决什么问题
 
 金额+百分比双阈值任一越过即触发显著性，坏消息前置，上期复盘行动是否闭环要有账本，解释必须引用上游分析产物。
+
+## 用已核实的对照值解释偏差
+
+1. 先核对实际值的定义版本、窗口和证据，再与请求的基准对比。`absDelta = actual − baseValue`，保留负号。`pctDelta = 100 × absDelta / |baseValue|`，所以 5% 输出 5，基准为零时输出 null。方向另按指标的高低偏好判断。
+2. 用差值的绝对大小判断显著性：原单位差额或百分比变化任一严格超过对应阈值即为 `significant`。差值字段仍保留符号。
+3. 用稳定 ID（`F1`、`F2` 等）标记排序后的发现。没有已核实且覆盖该指标的驱动分析时，`explanation.status = "unexplained"`，驱动分析引用留空，正文只陈述已核实的偏差。显著且不利的偏差形成待决项，引用对应发现 ID，并填与该指标或复盘范围匹配的授权决策角色。缺少授权角色时用 `owner-unassigned`。待决项至少给两个备选项，含 `optionId = "maintain-current"` 的「维持现状」方案，`recommendedOptionId = null`。
+
+4. 发现按严重程度排序，不利偏差优先，`rank` 从 1 连续编号。复盘的 `clearance` 为 `author-only`，`deliveryState` 为 `draft-not-sent`。存在覆盖缺口时，在草稿里说明缺口。只有证据支持时才填写字符串 `seasonalityCaveat`，否则省略该属性。
 
 ## 输入 / 输出契约
 

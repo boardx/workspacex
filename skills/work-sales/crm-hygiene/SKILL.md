@@ -1,6 +1,6 @@
 ---
 name: crm-hygiene
-version: 1.0.2
+version: 1.0.3
 capability_id: WX-WORK-S034
 metadata:
   work:
@@ -518,6 +518,14 @@ metadata:
 ## 这个 Skill 解决什么问题
 
 只读扫描 CRM 记录质量问题（完整性/时效性/一致性/唯一性/有效性 + 线索去重与同意记录），区分 blank 与 not queried；修复交给 S029，本身零写副作用。
+
+## 审计范围与汇总核对
+
+先按授权范围确定待审计记录，并为所有记录保留原始 `sourceRecordRef`。逐条执行适用的规则。对仍开放的商机，金额已读但为空时记 `R-AMT-BLANK`；有效关闭日期早于 `asOf` 时记 `R-CLOSE-PAST`。未读取的字段不当作空值，根据契约登记跳过原因。每条发现指向实际被审计的记录。
+
+在获授权的只读计算环境中，用 `node scripts/summarize-audit.mjs < audit.json` 汇总。输入 `records` 只需每条已审计记录的 `sourceRecordRef` 与 `ownerId`，`findings` 只需发现的 `sourceRecordRef`、`rule` 和 `severity`。把计算得到的 `recordsAudited` 放入 `coverage`，并采用返回的 `recordVerdicts` 和 `summary`。按记录统计严重、待关注和可用数量；`byRule` 按发现计数，`byOwner` 按有发现的不同记录计数。
+
+修复提议的原值必须来自该记录的已读字段。没有可核实的新值时使用 `needs-owner-input`。本 Skill 仅做只读审计和提议。
 
 ## 输入 / 输出契约
 
