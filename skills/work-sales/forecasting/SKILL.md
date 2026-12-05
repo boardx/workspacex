@@ -1,6 +1,6 @@
 ---
 name: forecasting
-version: 1.0.3
+version: 1.0.4
 capability_id: WX-WORK-S031
 metadata:
   work:
@@ -845,7 +845,11 @@ metadata:
 - `numbers.closedWon` 汇总 Closed Won。
 - `numbers.commit` 加上 Commit。
 - `numbers.bestCase` 再加 Best Case。
-- `numbers.pipeline` 再加 Pipeline。累计计数使用相同口径。
+- `numbers.pipeline` 再加 Pipeline。`numbers.counts` 逐档累计，与相同档位的金额用同一组有效商机。Best Case 的数量包含 Closed Won、Commit 和 Best Case，Pipeline 的数量包含四档。输出前按 `deals` 的类别重算各档数量，核对没有把新增一档的数量填作累计数。
+
+逐单 `deals[].category` 使用机器键 `closed-won`、`commit`、`best-case`、`pipeline` 或 `omitted`。即使 CRM 给的是标题格式，也要保留归一后的机器键，让逐单明细能重算汇总。
+
+`weighted.expected.amount` 从 Closed Won 金额开始，再加有合格历史赢单率的开放商机加权金额。缺少合格历史率时仍保留 Closed Won，不给开放商机猜测赢单率。`judgmentGap.amount.amount` 等于 Commit 累计金额减去加权预测；`judgmentGap.pct` 用这个差额除以加权预测并乘 100。加权预测和差额均为零时填 0，仅加权预测为零时填 null。
 
 输出 `delta` 前先核对上一次快照。只有存在可读取且口径匹配的上一快照时才输出 `delta`，并写入该快照的实际 `priorSnapshotId`。本轮无上一快照时，省略整个 `delta` 字段。
 
