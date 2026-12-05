@@ -43,21 +43,62 @@ test('native mindmap root child sibling collapse reparent undo redo source and p
     await page.keyboard.press('Escape');
     await expect(page.getByRole('textbox',{name:'主题文字'})).toHaveCount(0);
     await page.getByTestId('board-fabric-surface').focus();
-    await page.keyboard.press('Tab');await expect.poll(async()=>(await snapshot()).objects.length).toBe(3);await synced(page);
-    const childState=await snapshot(),child=childState.objects.find(object=>object.kind==='sticky'&&object.id!==root.id)!;
-    expect(childState.revision.seq).toBe(rootState.revision.seq+1);await expect(page.getByTestId(`board-a11y-object-${child.id}`)).toHaveAttribute('aria-pressed','true');
-    await expect(page.getByRole('textbox',{name:'主题文字'})).toBeFocused();
+    const dockSurface = page.getByTestId('board-tool-select').locator('..');
+    const dockBackground = await dockSurface.evaluate(element => getComputedStyle(element).backgroundColor);
+    let releaseSave!: () => void;
+    const saveGate = new Promise<void>(resolve => { releaseSave = resolve; });
+    let attempted = 0;
+    const operations = '**/whiteboards/*/operations';
+    await page.route(operations, async route => {
+      if (route.request().method() === 'POST') {
+        attempted++;
+        await saveGate;
+      }
+      await route.continue();
+    });
+    const textbox = page.getByRole('textbox', { name: '主题文字' });
+    const selectedTopics = page.getByTestId('board-a11y-mirror').getByRole('button', { pressed: true });
+    let childTestId: string | null, siblingTestId: string | null;
+    try {
+      await page.keyboard.press('Tab');
+      await expect(textbox).toBeFocused();
+      await expect(page.getByTestId('board-mindmap-topic-toolbar')).toBeVisible();
+      await expect(page.getByTestId('board-mindmap-quick-child')).toBeEnabled();
+      childTestId = await selectedTopics.getAttribute('data-testid');
+      expect(childTestId).not.toBe(`board-a11y-object-${root.id}`);
+      await expect.poll(() => attempted).toBe(1);
+      await expect(dockSurface).toHaveCSS('background-color', dockBackground);
+      await expect(page.getByTestId('board-add-text')).toBeDisabled();
+      await expect(page.getByTestId('board-add-text')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+      await page.keyboard.press('Enter'); // Commit the child title.
+      await page.keyboard.press('Enter'); // Queue a sibling before the child reaches the server.
+      await expect(textbox).toBeFocused();
+      await expect(page.getByTestId('board-mindmap-topic-toolbar')).toBeVisible();
+      await expect(page.getByTestId('board-mindmap-quick-sibling')).toBeEnabled();
+      siblingTestId = await selectedTopics.getAttribute('data-testid');
+      expect(siblingTestId).not.toBe(childTestId);
+      expect(attempted).toBe(1);
+      expect(await snapshot()).toEqual(rootState);
+    } finally {
+      releaseSave();
+    }
+    await expect.poll(async () => (await snapshot()).objects.length).toBe(5);
+    await synced(page);
+    await page.unroute(operations);
+    expect(attempted).toBe(2);
+    await expect(textbox).toBeFocused();
     await page.keyboard.press('Enter');
-    await page.getByTestId('board-fabric-surface').focus();
+    const siblingState = await snapshot();
+    const child = siblingState.objects.find(object => `board-a11y-object-${object.id}` === childTestId)!;
+    const sibling = siblingState.objects.find(object => `board-a11y-object-${object.id}` === siblingTestId)!;
+    expect(child.kind).toBe('sticky');
+    expect(sibling.kind).toBe('sticky');
+    expect(siblingState.revision.seq).toBe(rootState.revision.seq + 2);
     await page.keyboard.press('ArrowLeft');
-    await expect(page.getByTestId(`board-a11y-object-${root.id}`)).toHaveAttribute('aria-pressed','true');
+    await expect(page.getByTestId(`board-a11y-object-${root.id}`)).toHaveAttribute('aria-pressed', 'true');
     await page.keyboard.press('ArrowRight');
-    await expect(page.getByTestId(`board-a11y-object-${child.id}`)).toHaveAttribute('aria-pressed','true');
-    await page.keyboard.press('Enter');await expect.poll(async()=>(await snapshot()).objects.length).toBe(5);await synced(page);
-    await expect(page.getByRole('textbox',{name:'主题文字'})).toBeFocused();
-    await page.keyboard.press('Enter');
-    const siblingState=await snapshot(),sibling=siblingState.objects.find(object=>object.kind==='sticky'&&object.id!==root.id&&object.id!==child.id)!;
-    expect(siblingState.revision.seq).toBe(childState.revision.seq+1);
+    await expect(page.getByTestId(childTestId!)).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('ArrowDown');
     // Ordinary multi-delete and duplicate must fail before a raw Yjs write.
     // The authoritative sync receipt can precede the mindmap hook's final
     // selection/focus reconciliation. Wait for its actual editable UI boundary.

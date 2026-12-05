@@ -14,6 +14,7 @@ interface ThinkingInputEditorProps {
   focusOnMount?: boolean;
   viewport: BoardViewport;
   readOnly: boolean;
+  liveCommitImmediately?: boolean;
   onLiveCommit: (value: string) => boolean;
   onCommit: (value: string, reason: "blur" | "enter" | "tab") => boolean;
   onCancel: (reason: "escape" | "read-only") => void;
@@ -26,7 +27,7 @@ function estimatedLineCount(value: string, contentWidth: number, fontSize: numbe
   return Math.max(1, value.split("\n").reduce((total, line) => total + Math.max(1, Math.ceil([...line].length / columns)), 0));
 }
 
-export function ThinkingInputEditor({ object, initialValue, viewport, readOnly, mindmapTopic, focusOnMount, onLiveCommit, onCommit, onCancel, onContinue, onPreserveDraft }: ThinkingInputEditorProps) {
+export function ThinkingInputEditor({ object, initialValue, viewport, readOnly, liveCommitImmediately, mindmapTopic, focusOnMount, onLiveCommit, onCommit, onCancel, onContinue, onPreserveDraft }: ThinkingInputEditorProps) {
   const [intent, setIntent] = useState<TextInputIntent>(() => beginTextInput(initialValue));
   const intentRef = useRef(intent);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -129,7 +130,13 @@ export function ThinkingInputEditor({ object, initialValue, viewport, readOnly, 
       intentRef.current = next;
       setIntent(next);
       if (suppressCompositionChangeRef.current === next.draft) suppressCompositionChangeRef.current = null;
-      else if (!next.composition) scheduleLiveCommit(next.draft);
+      else if (!next.composition) {
+        if (liveCommitImmediately) {
+          cancelScheduledLiveCommit();
+          if (onLiveCommit(next.draft)) acceptedValueRef.current = next.draft;
+          else preserveDraftRef.current?.(next.draft);
+        } else scheduleLiveCommit(next.draft);
+      }
     }}
     onCompositionStart={() => { flushScheduledLiveCommit(); suppressCompositionChangeRef.current = null; const next = beginComposition(intentRef.current); intentRef.current = next; setIntent(next); }}
     onCompositionEnd={(event) => {
