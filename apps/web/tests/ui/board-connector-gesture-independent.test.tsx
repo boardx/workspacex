@@ -198,3 +198,55 @@ it.each(['locked','deleted'] as const)('live overlapping target wins over the ob
   }finally{test.destroy();}
  }
 });
+
+it.each(["release", "move-away", "bypass"] as const)("saves the visible endpoint snap only while held (%s)", mode => {
+  const test = setup({ free: true });
+  try {
+    act(() => test.result.current.onPointerDown("to", null, test.event(300, 40)));
+    act(() => test.result.current.onPointerMove(test.event(501, 20)));
+    expect(test.result.current.snapCandidate?.id).toBe("c");
+    expect(test.batches()).toBe(0);
+
+    if (mode === "move-away") {
+      act(() => test.result.current.onPointerMove(test.event(499, 20)));
+      expect(test.result.current.snapCandidate).toBeNull();
+    }
+    act(() => test.result.current.onPointerUp({ ...test.event(499, 20), ctrlKey: mode === "bypass" }));
+
+    const connector = readObjects(test.doc).find(object => object.id === "edge")!.connector!;
+    expect(test.batches()).toBe(1);
+    if (mode === "release") {
+      expect(connector.to).toBe("c");
+      expect(connector.toPoint).toBeUndefined();
+    } else {
+      expect(connector.to).toBeUndefined();
+      expect(connector.toPoint?.x).toBeCloseTo(499);
+    }
+  } finally {
+    test.destroy();
+  }
+});
+
+it("saves a fine route adjustment that was already previewed", () => {
+  const test = setup();
+  try {
+    act(() => test.result.current.onPointerDown("route", "curve-start", test.event(120, 70)));
+    act(() => test.result.current.onPointerMove(test.event(121, 70)));
+    expect(test.result.current.path?.controls?.[0]?.x).toBeCloseTo(121);
+    expect(test.batches()).toBe(0);
+
+    act(() => test.result.current.onPointerUp(test.event(121, 70)));
+    expect(test.batches()).toBe(1);
+    const reloaded = createWhiteboardDocument();
+    try {
+      Y.applyUpdate(reloaded, Y.encodeStateAsUpdate(test.doc));
+      const route = readObjects(reloaded).find(object => object.id === "edge")!.connector!.route;
+      expect(route?.kind).toBe("curve");
+      if (route?.kind === "curve") expect(route.startOffset.x).toBeCloseTo(21);
+    } finally {
+      reloaded.destroy();
+    }
+  } finally {
+    test.destroy();
+  }
+});
