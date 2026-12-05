@@ -1,3 +1,4 @@
+import type { IncidentArtifact, IncidentContext } from "./s177-types";
 import type { SalesCallArtifact, SalesCallContext } from "./s028-types";
 import type { LaunchArtifact, LaunchContext } from "./s073-types";
 import type { ExperimentContext, TestArtifact } from "./s071-types";
@@ -104,6 +105,7 @@ export interface FixtureDocument {
   launchArtifact?: LaunchArtifact;
   launchWorkspaceRef?: string;
   salesCallArtifact?: SalesCallArtifact;
+  incidentArtifact?: IncidentArtifact;
   interviewPlanningTemplate?: { experiencePrompt: string };
   sourceId: string;
   versionId: string;
@@ -329,6 +331,7 @@ export interface MergedFixture {
   experimentContext?: ExperimentContext;
   launchContext?: LaunchContext;
   salesCallContext?: SalesCallContext;
+  incidentContext?: IncidentContext;
   metricsReviewContext?: { reportVersion?: number; knownDataIds?: string[] };
   prdContext?: { skillVersion: string; invokedVia: Invocation };
   brainstormContext?: { actorId: string; knownResourceIds?: string[] };
@@ -454,6 +457,7 @@ export function mergeFixtures(fixtures: readonly unknown[]): MergedFixture {
     if (f.accountTiering) merged.accountTiering = { ...merged.accountTiering, ...f.accountTiering };
     if (f.companyIntel) merged.companyIntel = { ...merged.companyIntel, ...f.companyIntel };
     if (f.knowledgeCapture) merged.knowledgeCapture = { ...merged.knowledgeCapture, ...f.knowledgeCapture };
+    if (f.incidentContext) merged.incidentContext = f.incidentContext;
     if (f.salesCallContext) merged.salesCallContext = f.salesCallContext;
     if (f.launchContext) merged.launchContext = f.launchContext;
     if (f.experimentContext) merged.experimentContext = f.experimentContext;
@@ -660,6 +664,18 @@ export class FixtureToolbox {
 
   critiqueContext() {
     return this.fixture.critiqueContext;
+  }
+
+  incidentContext() {
+    return this.fixture.incidentContext;
+  }
+
+  readIncidentArtifact(ref: string, workspace: string) {
+    this.record("wx_project_read", ref);
+    if (this.fixture.sourceAccess?.[ref]) return undefined;
+    const matches = this.visible().filter(row => row.sourceId === ref && row.projectId === workspace
+      && row.incidentArtifact && !row.draft && row.effective !== false);
+    return matches.length === 1 ? matches[0]?.incidentArtifact : undefined;
   }
 
   salesCallContext() {

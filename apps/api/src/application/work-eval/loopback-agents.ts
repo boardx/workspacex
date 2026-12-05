@@ -1,3 +1,4 @@
+import { genericIncidentResponseBaseline, s177IncidentResponseLoopback } from "./s177-loopback";
 import { genericSalesCallBaseline, s028SalesCallLoopback } from "./s028-loopback";
 import { genericProductLaunchBaseline, s073ProductLaunchLoopback } from "./s073-loopback";
 import { genericExperimentDesignBaseline, s071ExperimentDesignLoopback } from "./s071-loopback";
@@ -328,12 +329,14 @@ export const LOOPBACK_SUBJECTS: Readonly<Record<string, LoopbackAgent>> = {
   S170: s170ResearchPlanLoopback,
   S171: s171EvidenceReviewLoopback,
   S172: s172DataStoryLoopback,
+  S177: s177IncidentResponseLoopback,
 };
 
 /** Baselines are registered deliberately with the task they can actually perform. */
 export const LOOPBACK_BASELINES: Readonly<Record<string, LoopbackAgent>> = {
   S170: genericResearchPlanBaseline,
   S171: genericEvidenceReviewBaseline,
+  S177: genericIncidentResponseBaseline,
   S172: genericDataStoryBaseline,
   S003: genericAgentBaselineLoopback,
   S005: genericPrepBaseline,
