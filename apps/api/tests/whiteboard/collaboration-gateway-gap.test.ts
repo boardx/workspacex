@@ -246,7 +246,7 @@ async function presenceFixture() {
   const boards: WhiteboardRepository = {
     get: async () => ({id: boardId, name: 'Presence', ownerId: 'owner', role: head.role, archived: head.archived, lifecycleRevision: 0, tagIds: [], tagsRevision: 0, createdAt: '', updatedAt: ''}),
     mentionableMembers: async () => [], list: async () => ({items: [], nextCursor: null}),
-    permanentlyDelete: unused, create: unused, update: unused, members: unused, putMember: unused, removeMember: unused,
+    permanentlyDelete: unused, create: unused, update: unused, updateCover: unused, members: unused, putMember: unused, removeMember: unused,
   };
   attachWhiteboardGateway(server, {
     store, boards,
