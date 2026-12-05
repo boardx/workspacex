@@ -11,6 +11,7 @@ import {CreditConsumptionError,creditFacts as facts,creditHundredths,DEFAULT_CRE
 import {grantDuePersonalTerms} from "./personal-credit-terms";
 import {normalizeCreditPeriods} from "./pg-credit-periods";
 import {settleCreditReceipt} from "./pg-credit-receipt";
+import {isDesktopOllamaCompute} from "./local-compute";
 type Start=Parameters<NonNullable<TokenUsageMeterPort["startRequest"]>>[1];
 type Payer={ownerType:"user"|"team";ownerId:string};
 type Request={request_id:string;user_id:string;wallet_id:string;model_provider:string;model_id:string;run_id:string|null;start_facts:unknown;reserved_hundredths:string;tariff_version:string;native_unit:string|null;native_quantum:string|null;native_rate:string|null;state:string;usage_facts:unknown};
@@ -27,6 +28,10 @@ export class PgCreditConsumption {
  }
  private error(p:Payer,message:string,code:"credit_required"|"credit_accounting_unavailable"="credit_accounting_unavailable"){return new CreditConsumptionError(code,p.ownerType,p.ownerId,message);}
  async reserveInSession(s:TenantSession,orgId:OrgId,input:Start):Promise<void>{
+  if (isDesktopOllamaCompute(input.modelProvider)) {
+   await this.payer(s,orgId,input.userId);
+   return;
+  }
   const at=this.clock();
   // Every financial path takes the organization before wallets, including personal fallback.
   if(!await lockTeamFinancialOwner(s,orgId))throw new CreditConsumptionError("credit_accounting_unavailable","team",orgId,"credit_organization_not_writable");
@@ -104,6 +109,7 @@ export class PgCreditConsumption {
  async settleInSession(s:TenantSession,orgId:OrgId,usage:TokenUsageRecord,recordingUsageEvent=false):Promise<void>{
   // Replay/settlement uses the immutable admitted payer, without rechecking membership or licensing.
   const owner=(await s.query<{owner_type:"user"|"team"}>("SELECT w.owner_type FROM credit_consumption_requests r JOIN credit_wallets w ON w.wallet_id=r.wallet_id WHERE r.request_id=$1 AND r.org_id=$2",[usage.eventId??null,orgId])).rows[0];
+  if (!owner && isDesktopOllamaCompute(usage.modelProvider)) return;
   if(owner)await lockTeamFinancialOwner(s,orgId);
   await settleCreditReceipt(s,orgId,usage,recordingUsageEvent);
  }

@@ -33,6 +33,8 @@ describe("local config", () => {
     expect(api.KERNEL_MODEL_BASE_URL).toBe("http://127.0.0.1:41434/v1");
     expect(py.KERNEL_MODEL_BASE_URL).toBe(api.KERNEL_MODEL_BASE_URL);
     expect(py.KERNEL_MODEL_API_KEY).toBe(api.KERNEL_MODEL_API_KEY);
+    expect(api.KERNEL_MODEL_MAX_OUTPUT_TOKENS).toBe("1536");
+    expect(py.KERNEL_MODEL_MAX_OUTPUT_TOKENS).toBe(api.KERNEL_MODEL_MAX_OUTPUT_TOKENS);
     expect(api.KERNEL_MODEL_ID).toBe("qwen3.5:4b");
     expect(api.LOCAL_RUNTIME_ENDPOINT).toBe("http://127.0.0.1:41434");
     expect(api.KERNEL_SESSION_STORE).toBe("file");

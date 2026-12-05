@@ -275,6 +275,8 @@ export function modelEnv(c: LocalConfig): Env {
     KERNEL_MODEL_API_KEY: "ollama-local",
     KERNEL_MODEL_ID: c.chatModel,
     KERNEL_DEEP_AGENT_MODEL_ID: c.chatModel,
+    // The local 8K context leaves room for prompts and tools while bounding each model request.
+    KERNEL_MODEL_MAX_OUTPUT_TOKENS: "1536",
     KERNEL_DEFAULT_AGENT_MODEL_ID: c.chatModel,
     KERNEL_MODEL_VISION_IDS: c.chatModel,
     // A 4B model with thinking on is several times slower; the API already knows how to
