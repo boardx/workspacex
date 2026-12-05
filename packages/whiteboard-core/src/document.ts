@@ -193,11 +193,44 @@ function apply(doc: Y.Doc, commands: WhiteboardCommand[]): void {
     item.set('geometry', WhiteboardGeometry.parse({ ...bounds, width: Math.max(1, bounds.width), height: Math.max(1, bounds.height), rotation: 0 }));
   }
 }
+type UpdateAdmission = (update: Uint8Array, origin: unknown) => void;
+const updateAdmissions = new WeakMap<Y.Doc, UpdateAdmission>();
+
+/** Register the transport's local write limit without coupling the document to a transport. */
+export function setWhiteboardUpdateAdmission(doc: Y.Doc, admit: UpdateAdmission): () => void {
+  updateAdmissions.set(doc, admit);
+  return () => { if (updateAdmissions.get(doc) === admit) updateAdmissions.delete(doc); };
+}
+
+export function previewWhiteboardMutation<T>(doc: Y.Doc, candidate: Y.Doc, mutate: () => T, origin: unknown): T {
+  const admit = updateAdmissions.get(doc);
+  if (!admit) return mutate();
+
+  // Reuse the live client ID on the isolated clone so the encoded transaction
+  // has the same client and clock widths as the eventual local update.
+  candidate.clientID = doc.clientID;
+  let update: Uint8Array | undefined;
+  const capture = (bytes: Uint8Array) => { update = bytes; };
+  candidate.on('update', capture);
+  try {
+    const result = mutate();
+    if (update) admit(update, origin);
+    return result;
+  } finally {
+    candidate.off('update', capture);
+  }
+}
+
 /** Synchronous preflight means a failing batch never mutates the caller's document. Origin is not authentication. */
 export function executeCommands(doc: Y.Doc, input: unknown, origin: unknown): void {
   const commands = WhiteboardCommandBatch.parse(input);
   const candidate = cloneDocument(doc);
-  try { candidate.transact(() => apply(candidate, commands)); validateDocument(candidate); }
+  try {
+    previewWhiteboardMutation(doc, candidate, () => {
+      candidate.transact(() => apply(candidate, commands));
+      validateDocument(candidate);
+    }, origin);
+  }
   finally { candidate.destroy(); }
   doc.transact(() => apply(doc, commands), origin);
 }

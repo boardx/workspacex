@@ -11,7 +11,7 @@ import {setInterval as nativeSetInterval,clearInterval as nativeClearInterval} f
 const auth = vi.hoisted(() => ({ token: 'test-session' as string | null }));
 vi.mock('@/lib/api-client', () => ({ getStoredSessionToken: () => auth.token, apiWebSocketUrl: (path: string) => `ws://localhost${path}` }));
 class Socket {
-  static OPEN = 1; static sockets: Socket[] = [];
+  static CONNECTING = 0; static OPEN = 1; static sockets: Socket[] = [];
   readyState = 1; sent: string[] = [];
   onopen?: () => void; onmessage?: (event: { data: string }) => void; onclose?: (event: { code: number }) => void; onerror?: () => void;
   constructor(readonly url: string, readonly protocols: string[]) { Socket.sockets.push(this); }
@@ -593,15 +593,91 @@ it('distinguishes retryable recovery from access revocation', () => {
   provider.close();doc.destroy();
 });
 
-it('fails closed when the in-page offline replay queue reaches its bounded update count', () => {
-  const doc=createWhiteboardDocument(),server=createWhiteboardDocument();let state!:WhiteboardConnectionState;
-  const provider=new WhiteboardProvider(doc,'board-1',value=>{state=value;}),socket=Socket.sockets[0]!;
-  socket.message({type:'sync',epoch:1,seq:0,update:bytesToBase64(Y.encodeStateAsUpdate(server)),role:'editor',archived:false});
-  socket.onclose?.({code:1006});
-  for(let index=0;index<201 && state.phase!=='blocked';index++) executeCommands(doc,[{type:'create',object:{id:`n-${index}`,kind:'sticky',schemaVersion:1,geometry:{x:index,y:0,width:1,height:1,rotation:0},text:'x',style:{},parentId:null,orderKey:String(index)}}],`offline-${index}`);
-  expect(state).toMatchObject({phase:'blocked',reason:'PENDING_LIMIT',pending:200});
-  expect(readObjects(doc)).toEqual([]);provider.close();doc.destroy();server.destroy();
+it('rejects an over-limit edit before changing Yjs and keeps the durable queue recoverable', async () => {
+  const doc = createWhiteboardDocument(), server = createWhiteboardDocument();
+  const outbox = new DurableMemoryOutbox();
+  let state!: WhiteboardConnectionState;
+  const provider = new WhiteboardProvider(doc, 'capacity', value => { state = value; }, outbox);
+  try {
+    await flushClaims();
+    const socket = Socket.sockets[0]!;
+    sync(socket, server);
+    socket.onclose?.({code: 1006});
+    burst(doc, WHITEBOARD_SYNC.pendingUpdates);
+    const before = Y.encodeStateAsUpdate(doc);
+    expect(() => executeCommands(doc, [{type: 'text', id: 'note-0', index: 0, deleteCount: 0, insert: 'draft'}], 'local')).toThrow('PENDING_LIMIT');
+    expect(Y.encodeStateAsUpdate(doc)).toEqual(before);
+    expect(state).toMatchObject({phase: 'offline', pending: WHITEBOARD_SYNC.pendingUpdates, localWriteLimited: true});
+    await vi.waitFor(async () => expect((await outbox.restore('test-session')).updates).toHaveLength(WHITEBOARD_SYNC.pendingUpdates));
+    for (const intent of (await outbox.restore('test-session')).updates) {
+      if (intent.type === 'update') Y.applyUpdate(server, base64ToBytes(intent.update));
+    }
+    expect(readObjects(server)).toEqual(readObjects(doc));
+  } finally {
+    provider.close();
+    doc.destroy();
+    server.destroy();
+  }
 });
+
+it('rejects a byte-limited command before creating Yjs structs', () => {
+  const doc = createWhiteboardDocument(), server = createWhiteboardDocument();
+  let state!: WhiteboardConnectionState;
+  const provider = new WhiteboardProvider(doc, 'byte-capacity', value => { state = value; }, null);
+  const byteLimit = WHITEBOARD_SYNC.pendingBytes;
+  try {
+    // Use small canonical updates while exercising the real encoded-byte check.
+    Object.defineProperty(WHITEBOARD_SYNC, 'pendingBytes', {value: 1024});
+    const socket = Socket.sockets[0]!;
+    sync(socket, server);
+    socket.onclose?.({code: 1006});
+    burst(doc, 1);
+    expect(state.pending).toBe(1);
+    const before = Y.encodeStateVector(doc);
+    expect(() => executeCommands(doc, [{type: 'create', object: {...sticky('large-note'), text: '界'.repeat(400)}}], 'local')).toThrow('PENDING_LIMIT');
+    expect(Y.encodeStateVector(doc)).toEqual(before);
+    expect(readObjects(doc).map(object => object.id)).toEqual(['note-0']);
+    expect(state).toMatchObject({phase: 'offline', pending: 1, localWriteLimited: true});
+  } finally {
+    Object.defineProperty(WHITEBOARD_SYNC, 'pendingBytes', {value: byteLimit});
+    provider.close();
+    doc.destroy();
+    server.destroy();
+  }
+});
+
+it('manual and online retry coalesce even when the previous socket closes during outbox restore', async () => {
+  const doc = createWhiteboardDocument(), server = createWhiteboardDocument();
+  const outbox = new DurableMemoryOutbox();
+  vi.stubGlobal('window', new EventTarget());
+  let state!: WhiteboardConnectionState;
+  const provider = new WhiteboardProvider(doc, 'retry-fence', value => { state = value; }, outbox);
+  try {
+    await flushClaims();
+    const first = Socket.sockets[0]!;
+    sync(first, server);
+    let releaseRestore!: () => void;
+    const deferred = new Promise<void>(resolve => { releaseRestore = resolve; });
+    const restore = outbox.restore.bind(outbox);
+    vi.spyOn(outbox, 'restore').mockImplementation(async token => { await deferred; return restore(token); });
+    provider.retryNow();
+    first.onclose?.({code: 1000});
+    window.dispatchEvent(new Event('online'));
+    provider.retryNow();
+    releaseRestore();
+    await flushClaims();
+    expect(Socket.sockets).toHaveLength(2);
+    sync(Socket.sockets[1]!, server);
+    vi.advanceTimersByTime(501);
+    expect(Socket.sockets).toHaveLength(2);
+    expect(state.phase).toBe('online');
+  } finally {
+    provider.close();
+    doc.destroy();
+    server.destroy();
+  }
+});
+
 it('ignores a replayed peer update without regressing sequence, then accepts a newer update', () => {
   const doc=createWhiteboardDocument(),server=createWhiteboardDocument(),stale=createWhiteboardDocument(),provider=new WhiteboardProvider(doc,'board-1',()=>{}),socket=Socket.sockets[0]!;
   socket.message({type:'sync',epoch:1,seq:5,update:bytesToBase64(Y.encodeStateAsUpdate(server)),role:'editor',archived:false});
@@ -959,8 +1035,9 @@ it('bounds the deduplicated union of eight receipt debts and unsent pending upda
     }
     for(let index=8;index<WHITEBOARD_SYNC.pendingUpdates;index++)executeCommands(doc,[{type:'create',object:sticky('unsent-'+index)}],'local');
     await flushClaims();expect(state.phase).not.toBe('blocked');expect(state.pending).toBe(WHITEBOARD_SYNC.pendingUpdates-8);expect(updates(socket)).toHaveLength(8);
-    executeCommands(doc,[{type:'create',object:sticky('over-union-bound')}],'local');await flushClaims();
-    expect(state.phase).toBe('blocked');expect(state.reason).toBe('PENDING_LIMIT');expect(updates(socket)).toHaveLength(8);
+    expect(() => executeCommands(doc,[{type:'create',object:sticky('over-union-bound')}],'local')).toThrow('PENDING_LIMIT');
+    expect(state).toMatchObject({phase: 'online', localWriteLimited: true, pending: WHITEBOARD_SYNC.pendingUpdates - 8});
+    expect(updates(socket)).toHaveLength(8);
   }finally{provider.close();doc.destroy();server.destroy();}
 });
 
