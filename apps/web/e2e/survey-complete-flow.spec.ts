@@ -454,11 +454,11 @@ test("用户可从模板完整走通创建、发布、答题、查看答卷和�
   await publishAction.hover();
   await expect(publishAction).toHaveCSS('background-color', 'rgb(0, 0, 0)');
   await page.getByLabel('问卷名称').hover();
-  // PAPER primary = hsl(30 6% 12%), converted to rounded sRGB channels.
+  // Enabled primary confirmation actions use the shared black/white contrast rule.
   // Becoming enabled can precede Button's color transition completing. Keep
   // both exact final colors in one observation, using the default assertion budget.
   await expect.poll(()=>publishAction.evaluate(element=>({background:getComputedStyle(element).backgroundColor,color:getComputedStyle(element).color})))
-    .toEqual({background:'rgb(32, 31, 29)',color:'rgb(255, 255, 255)'});
+    .toEqual({background:'rgb(0, 0, 0)',color:'rgb(255, 255, 255)'});
   // Check the resting paint after moving away from the newly positioned canvas.
   await page.getByLabel('问卷名称').hover();
   await expect(page.locator('[data-survey-inline-edit]').first()).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
