@@ -1,4 +1,4 @@
-import type { StrategyArtifact } from "./s195-types";
+import type { ExecutiveArtifact } from "./executive-artifacts";
 import type { SupportArtifact } from "./support-artifacts";
 import type { IncidentArtifact, IncidentContext } from "./s177-types";
 import type { SalesCallArtifact, SalesCallContext } from "./s028-types";
@@ -109,8 +109,8 @@ export interface FixtureDocument {
   salesCallArtifact?: SalesCallArtifact;
   incidentArtifact?: IncidentArtifact;
   supportArtifact?: SupportArtifact;
-  strategyArtifact?: StrategyArtifact;
-  strategyReaders?: string[];
+  executiveArtifact?: ExecutiveArtifact;
+  executiveReaders?: string[];
   interviewPlanningTemplate?: { experiencePrompt: string };
   sourceId: string;
   versionId: string;
@@ -337,7 +337,7 @@ export interface MergedFixture {
   launchContext?: LaunchContext;
   salesCallContext?: SalesCallContext;
   incidentContext?: IncidentContext;
-  strategyContext?: { actorId: string; projectId: string };
+  executiveContext?: { actorId: string; projectId: string };
   supportContext?: { projectId: string; runId: string; orgId?: string; actorId?: string; contractAccountIds?: string[] };
   metricsReviewContext?: { reportVersion?: number; knownDataIds?: string[] };
   prdContext?: { skillVersion: string; invokedVia: Invocation };
@@ -466,7 +466,7 @@ export function mergeFixtures(fixtures: readonly unknown[]): MergedFixture {
     if (f.accountTiering) merged.accountTiering = { ...merged.accountTiering, ...f.accountTiering };
     if (f.companyIntel) merged.companyIntel = { ...merged.companyIntel, ...f.companyIntel };
     if (f.knowledgeCapture) merged.knowledgeCapture = { ...merged.knowledgeCapture, ...f.knowledgeCapture };
-    if (f.strategyContext) merged.strategyContext = f.strategyContext;
+    if (f.executiveContext) merged.executiveContext = f.executiveContext;
     if (f.supportContext) merged.supportContext = f.supportContext;
     if (f.incidentContext) merged.incidentContext = f.incidentContext;
     if (f.salesCallContext) merged.salesCallContext = f.salesCallContext;
@@ -707,14 +707,14 @@ export class FixtureToolbox {
     return this.fixture.salesCallContext;
   }
 
-  readStrategyArtifact(ref: string, version?: string) {
+  readExecutiveArtifact(ref: string, version?: string) {
     this.record("wx_knowledge_read", ref);
-    const context = this.fixture.strategyContext;
+    const context = this.fixture.executiveContext;
     if (!context || this.fixture.sourceAccess?.[ref]) return undefined;
     const matches = this.visible().filter(row => row.sourceId === ref && (!version || version === row.versionId)
-      && row.projectId === context.projectId && row.strategyReaders?.includes(context.actorId)
-      && row.strategyArtifact && !row.draft && row.effective !== false);
-    return matches.length === 1 ? matches[0]?.strategyArtifact : undefined;
+      && row.projectId === context.projectId && row.executiveReaders?.includes(context.actorId)
+      && row.executiveArtifact && !row.draft && row.effective !== false);
+    return matches.length === 1 ? matches[0]?.executiveArtifact : undefined;
   }
 
   readSalesCallArtifact(ref: string, tool: "recording.read" | "wx_knowledge_read" | "crm.read", version?: string) {

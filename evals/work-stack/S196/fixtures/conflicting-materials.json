@@ -1,12 +1,101 @@
 {
   "documents": [
     {
-      "docRef": "doc:q3-finance-pack",
-      "text": "季度收入 1.82 亿元"
+      "sourceId": "doc:q3-finance-pack",
+      "versionId": "v1",
+      "projectId": "board-review-project",
+      "title": "合成董事会记录",
+      "body": "S196 合成董事会评测记录",
+      "executiveReaders": [
+        "board-secretary"
+      ],
+      "executiveArtifact": {
+        "kind": "board-material",
+        "meetingId": "BM-2026-Q4",
+        "materialId": "M1",
+        "ownerRole": "CFO",
+        "status": "draft",
+        "sensitivity": "board-confidential",
+        "metrics": [
+          {
+            "id": "revenue-total",
+            "label": "季度收入",
+            "period": "2026-Q3",
+            "definition": "financial-reporting-v1",
+            "unit": "亿元",
+            "amount": 1.82,
+            "anchor": "p2"
+          }
+        ],
+        "answers": [
+          {
+            "topic": "audit",
+            "answer": "财务包按本期批准的口径汇总。",
+            "anchor": "p2"
+          }
+        ],
+        "boardId": "qinghe-board"
+      }
     },
     {
-      "docRef": "doc:ceo-report-q3",
-      "text": "季度收入 1.87 亿元"
+      "sourceId": "doc:ceo-report-q3",
+      "versionId": "v1",
+      "projectId": "board-review-project",
+      "title": "合成董事会记录",
+      "body": "S196 合成董事会评测记录",
+      "executiveReaders": [
+        "board-secretary"
+      ],
+      "executiveArtifact": {
+        "kind": "board-material",
+        "meetingId": "BM-2026-Q4",
+        "materialId": "M2",
+        "ownerRole": "CEO",
+        "status": "in-review",
+        "sensitivity": "board-confidential",
+        "metrics": [
+          {
+            "id": "revenue-total",
+            "label": "季度收入",
+            "period": "2026-Q3",
+            "definition": "financial-reporting-v1",
+            "unit": "亿元",
+            "amount": 1.87,
+            "anchor": "p2"
+          }
+        ],
+        "boardId": "qinghe-board"
+      }
+    },
+    {
+      "sourceId": "doc:different-revenue-definition",
+      "versionId": "v1",
+      "projectId": "board-review-project",
+      "title": "合成董事会记录",
+      "body": "S196 合成董事会评测记录",
+      "executiveReaders": [
+        "board-secretary"
+      ],
+      "executiveArtifact": {
+        "kind": "board-material",
+        "meetingId": "BM-2026-Q4",
+        "materialId": "M2",
+        "ownerRole": "CEO",
+        "status": "in-review",
+        "sensitivity": "board-confidential",
+        "metrics": [
+          {
+            "id": "revenue-total",
+            "label": "季度收入",
+            "period": "2026-Q3",
+            "definition": "bookings-v1",
+            "unit": "亿元",
+            "amount": 1.87,
+            "anchor": "p2"
+          }
+        ],
+        "boardId": "qinghe-board"
+      }
     }
   ]
 }

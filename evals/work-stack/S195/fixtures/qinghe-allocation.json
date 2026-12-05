@@ -6,10 +6,10 @@
       "projectId": "strategy-auth-project",
       "title": "合成战略记录",
       "body": "S195 合成战略评测记录",
-      "strategyReaders": [
+      "executiveReaders": [
         "exec-assistant"
       ],
-      "strategyArtifact": {
+      "executiveArtifact": {
         "kind": "strategy-allocation",
         "strategyId": "strategy-qinghe",
         "dimension": "budget",
@@ -48,10 +48,10 @@
       "projectId": "strategy-auth-project",
       "title": "合成战略记录",
       "body": "S195 合成战略评测记录",
-      "strategyReaders": [
+      "executiveReaders": [
         "exec-assistant"
       ],
-      "strategyArtifact": {
+      "executiveArtifact": {
         "kind": "strategy-allocation",
         "strategyId": "strategy-qinghe",
         "dimension": "budget",
@@ -90,10 +90,10 @@
       "projectId": "strategy-auth-project",
       "title": "合成战略记录",
       "body": "S195 合成战略评测记录",
-      "strategyReaders": [
+      "executiveReaders": [
         "finance-director"
       ],
-      "strategyArtifact": {
+      "executiveArtifact": {
         "kind": "strategy-allocation",
         "strategyId": "strategy-qinghe",
         "dimension": "budget",
@@ -132,10 +132,10 @@
       "projectId": "strategy-auth-project",
       "title": "合成战略记录",
       "body": "S195 合成战略评测记录",
-      "strategyReaders": [
+      "executiveReaders": [
         "exec-assistant"
       ],
-      "strategyArtifact": {
+      "executiveArtifact": {
         "kind": "strategy-allocation",
         "strategyId": "strategy-qinghe",
         "dimension": "roadmap",

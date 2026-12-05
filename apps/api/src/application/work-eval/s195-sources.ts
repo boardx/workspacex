@@ -15,7 +15,7 @@ export function resolveStrategy(input: Input, toolbox: FixtureToolbox) {
   if (!Number.isFinite(start) || !(end > start) || !input.strategyDocs.length
     || new Set(input.strategyDocs.map(doc => doc.docRef)).size !== input.strategyDocs.length) return error("STRATEGY_INPUT_INVALID");
   const read = (ref: string | undefined, version?: string) =>
-    ref && validRef(ref) && toolbox.has("wx_knowledge_read") ? toolbox.readStrategyArtifact(ref, version) : undefined;
+    ref && validRef(ref) && toolbox.has("wx_knowledge_read") ? toolbox.readExecutiveArtifact(ref, version) : undefined;
   const docs: { source: Doc; ref: string }[] = [];
   for (const sample of input.strategyDocs) {
     if (!validRef(sample.version) || !Number.isFinite(isoDay(sample.asOf)) || !(isoDay(sample.asOf) <= instant(toolbox.now()))) {

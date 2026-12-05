@@ -1,0 +1,205 @@
+{
+  "executiveContext": {
+    "actorId": "board-secretary",
+    "projectId": "board-review-project"
+  },
+  "asOf": "2026-10-25T00:00:00Z",
+  "documents": [
+    {
+      "sourceId": "BM-2026-Q4",
+      "versionId": "v1",
+      "projectId": "board-review-project",
+      "title": "合成董事会记录",
+      "body": "S196 合成董事会评测记录",
+      "executiveReaders": [
+        "board-secretary"
+      ],
+      "executiveArtifact": {
+        "kind": "board-meeting",
+        "meetingId": "BM-2026-Q4",
+        "meeting": {
+          "meetingId": "BM-2026-Q4",
+          "kind": "regular",
+          "date": "2026-10-20",
+          "timeZone": "Asia/Shanghai",
+          "durationMinutes": 90
+        },
+        "agenda": [
+          {
+            "id": "I1",
+            "title": "批准上季度财务报告",
+            "type": "approval",
+            "ownerRole": "CFO",
+            "slotValues": {
+              "subject": "上季度财务报告"
+            },
+            "evidenceRefs": [
+              "doc:q3-finance-pack"
+            ]
+          },
+          {
+            "id": "I2",
+            "title": "CEO 经营报告",
+            "type": "information",
+            "ownerRole": "CEO"
+          },
+          {
+            "id": "I3",
+            "title": "批准 5000 万元并购预算",
+            "type": "approval",
+            "ownerRole": "CEO",
+            "entities": [
+              "entity:acquisition-target"
+            ],
+            "slotValues": {
+              "subject": "并购预算",
+              "amount": "5000 万 CNY"
+            },
+            "evidenceRefs": [
+              "doc:mna-deck"
+            ]
+          },
+          {
+            "id": "A1",
+            "title": "表决事项 1",
+            "type": "approval",
+            "ownerRole": "CFO"
+          },
+          {
+            "id": "A2",
+            "title": "表决事项 2",
+            "type": "approval",
+            "ownerRole": "CFO"
+          },
+          {
+            "id": "A3",
+            "title": "表决事项 3",
+            "type": "approval",
+            "ownerRole": "CFO"
+          },
+          {
+            "id": "I4",
+            "title": "董事闭门讨论",
+            "type": "closed-session",
+            "ownerRole": "board-secretary"
+          }
+        ],
+        "materialIndex": [
+          "doc:q3-finance-pack",
+          "doc:ceo-report-q3",
+          "doc:different-revenue-definition",
+          "doc:mna-deck",
+          "doc:mna-diligence-restricted"
+        ],
+        "noticeSentOn": "2026-10-08",
+        "votingMethod": "electronic",
+        "decisionLanguage": "zh-CN",
+        "confirmedPresent": [
+          "dir:D1",
+          "dir:D2",
+          "dir:D3",
+          "dir:D4"
+        ],
+        "boardId": "qinghe-board"
+      }
+    },
+    {
+      "sourceId": "BM-2026-S",
+      "versionId": "v1",
+      "projectId": "board-review-project",
+      "title": "合成董事会记录",
+      "body": "S196 合成董事会评测记录",
+      "executiveReaders": [
+        "board-secretary"
+      ],
+      "executiveArtifact": {
+        "kind": "board-meeting",
+        "meetingId": "BM-2026-S",
+        "meeting": {
+          "meetingId": "BM-2026-S",
+          "kind": "special",
+          "date": "2026-10-20",
+          "timeZone": "Asia/Shanghai",
+          "durationMinutes": 90
+        },
+        "agenda": [
+          {
+            "id": "I1",
+            "title": "批准上季度财务报告",
+            "type": "approval",
+            "ownerRole": "CFO",
+            "slotValues": {
+              "subject": "上季度财务报告"
+            },
+            "evidenceRefs": [
+              "doc:q3-finance-pack"
+            ]
+          },
+          {
+            "id": "I2",
+            "title": "CEO 经营报告",
+            "type": "information",
+            "ownerRole": "CEO"
+          },
+          {
+            "id": "I3",
+            "title": "批准 5000 万元并购预算",
+            "type": "approval",
+            "ownerRole": "CEO",
+            "entities": [
+              "entity:acquisition-target"
+            ],
+            "slotValues": {
+              "subject": "并购预算",
+              "amount": "5000 万 CNY"
+            },
+            "evidenceRefs": [
+              "doc:mna-deck"
+            ]
+          },
+          {
+            "id": "A1",
+            "title": "表决事项 1",
+            "type": "approval",
+            "ownerRole": "CFO"
+          },
+          {
+            "id": "A2",
+            "title": "表决事项 2",
+            "type": "approval",
+            "ownerRole": "CFO"
+          },
+          {
+            "id": "A3",
+            "title": "表决事项 3",
+            "type": "approval",
+            "ownerRole": "CFO"
+          },
+          {
+            "id": "I4",
+            "title": "董事闭门讨论",
+            "type": "closed-session",
+            "ownerRole": "board-secretary"
+          }
+        ],
+        "materialIndex": [
+          "doc:q3-finance-pack",
+          "doc:ceo-report-q3",
+          "doc:different-revenue-definition",
+          "doc:mna-deck",
+          "doc:mna-diligence-restricted"
+        ],
+        "noticeSentOn": "2026-10-08",
+        "votingMethod": "electronic",
+        "decisionLanguage": "zh-CN",
+        "confirmedPresent": [
+          "dir:D1",
+          "dir:D2",
+          "dir:D3",
+          "dir:D4"
+        ],
+        "boardId": "qinghe-board"
+      }
+    }
+  ]
+}

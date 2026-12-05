@@ -1,5 +1,5 @@
 {
-  "strategyContext": {
+  "executiveContext": {
     "actorId": "exec-assistant",
     "projectId": "strategy-auth-project"
   },
@@ -11,10 +11,10 @@
       "projectId": "strategy-auth-project",
       "title": "合成战略记录",
       "body": "S195 合成战略评测记录",
-      "strategyReaders": [
+      "executiveReaders": [
         "exec-assistant"
       ],
-      "strategyArtifact": {
+      "executiveArtifact": {
         "kind": "strategy-document",
         "asOf": "2026-09-01",
         "strategyId": "strategy-qinghe",
@@ -108,10 +108,10 @@
       "projectId": "strategy-auth-project",
       "title": "合成战略记录",
       "body": "S195 合成战略评测记录",
-      "strategyReaders": [
+      "executiveReaders": [
         "exec-assistant"
       ],
-      "strategyArtifact": {
+      "executiveArtifact": {
         "kind": "strategy-document",
         "asOf": "2026-09-01",
         "strategyId": "strategy-qinghe",
@@ -140,10 +140,10 @@
       "projectId": "strategy-auth-project",
       "title": "合成战略记录",
       "body": "S195 合成战略评测记录",
-      "strategyReaders": [
+      "executiveReaders": [
         "exec-assistant"
       ],
-      "strategyArtifact": {
+      "executiveArtifact": {
         "kind": "strategy-document",
         "asOf": "2026-09-01",
         "strategyId": "unrelated",
