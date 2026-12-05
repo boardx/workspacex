@@ -1,41 +1,235 @@
 {
-  "company": "青禾科技（合成）",
+  "strategyContext": {
+    "actorId": "exec-assistant",
+    "projectId": "strategy-auth-project"
+  },
+  "asOf": "2026-12-05T00:00:00Z",
   "documents": [
     {
-      "docRef": "doc:qinghe-strategy-2027",
-      "version": "v3",
-      "paragraphs": [
-        {
-          "anchor": "p1",
-          "text": "诊断：制造业客户的交付周期压力上升，标准化产品难以覆盖其合规要求。"
-        },
-        {
-          "anchor": "p2",
-          "text": "方针：2027 年聚焦中大型制造客户；不再新建面向中小客户的标准化产品线。"
-        },
-        {
-          "anchor": "p3",
-          "text": "行动：组建行业方案团队；合规模块商业化；发展渠道伙伴。"
-        }
-      ]
+      "sourceId": "doc:qinghe-strategy-2027",
+      "versionId": "v3",
+      "projectId": "strategy-auth-project",
+      "title": "合成战略记录",
+      "body": "S195 合成战略评测记录",
+      "strategyReaders": [
+        "exec-assistant"
+      ],
+      "strategyArtifact": {
+        "kind": "strategy-document",
+        "asOf": "2026-09-01",
+        "strategyId": "strategy-qinghe",
+        "paragraphs": [
+          {
+            "anchor": "p1",
+            "text": "诊断：制造业客户的交付周期压力上升，标准化产品难以覆盖其合规要求。"
+          },
+          {
+            "anchor": "p2",
+            "text": "方针：2027 年聚焦中大型制造客户；不再新建面向中小客户的标准化产品线。",
+            "scope": "qinghe-commercial",
+            "choice": {
+              "side": "upper",
+              "audience": "enterprise",
+              "label": "优先服务中大型制造客户"
+            }
+          },
+          {
+            "anchor": "p3",
+            "text": "行动：组建行业方案团队；合规模块商业化；发展渠道伙伴。"
+          },
+          {
+            "anchor": "p4",
+            "text": "渠道：按低门槛标准产品面向小微客户投放。",
+            "scope": "qinghe-commercial",
+            "choice": {
+              "side": "lower",
+              "audience": "small-business",
+              "label": "渠道面向小微客户"
+            }
+          }
+        ],
+        "priorities": [
+          {
+            "id": "P1",
+            "label": "聚焦中大型制造客户",
+            "anchor": "p2",
+            "targetShare": 0.25
+          },
+          {
+            "id": "P2",
+            "label": "合规模块商业化",
+            "anchor": "p3",
+            "targetShare": 0.25
+          },
+          {
+            "id": "P3",
+            "label": "渠道伙伴体系",
+            "anchor": "p3",
+            "targetShare": 0.25
+          }
+        ],
+        "bets": [
+          {
+            "id": "B1",
+            "leadingIndicator": "已核验的交付进展",
+            "owner": "业务负责人",
+            "reviewDate": "2027-03-31"
+          },
+          {
+            "id": "B2",
+            "leadingIndicator": "已核验的交付进展",
+            "owner": "业务负责人",
+            "reviewDate": "2027-03-31"
+          },
+          {
+            "id": "B3",
+            "leadingIndicator": "已核验的交付进展",
+            "owner": "业务负责人",
+            "reviewDate": "2027-03-31"
+          }
+        ],
+        "assumptions": [
+          {
+            "id": "a-willingness",
+            "label": "中型客户愿为合规模块付费",
+            "type": "customer",
+            "supports": [
+              "P2",
+              "B2"
+            ],
+            "testBy": "2027-03-31"
+          }
+        ]
+      }
     },
     {
-      "docRef": "doc:qinghe-strategy-no-tradeoff",
-      "version": "v1",
-      "paragraphs": [
-        {
-          "anchor": "p1",
-          "text": "诊断：增长放缓。"
-        },
-        {
-          "anchor": "p2",
-          "text": "方针：聚焦中大型制造客户，全面赋能，抓手到位。"
-        },
-        {
-          "anchor": "p3",
-          "text": "行动：多措并举。"
-        }
-      ]
+      "sourceId": "doc:qinghe-strategy-no-tradeoff",
+      "versionId": "v1",
+      "projectId": "strategy-auth-project",
+      "title": "合成战略记录",
+      "body": "S195 合成战略评测记录",
+      "strategyReaders": [
+        "exec-assistant"
+      ],
+      "strategyArtifact": {
+        "kind": "strategy-document",
+        "asOf": "2026-09-01",
+        "strategyId": "strategy-qinghe",
+        "paragraphs": [
+          {
+            "anchor": "p1",
+            "text": "诊断：增长放缓。"
+          },
+          {
+            "anchor": "p2",
+            "text": "方针：聚焦中大型制造客户，全面赋能，抓手到位。"
+          },
+          {
+            "anchor": "p3",
+            "text": "行动：多措并举。"
+          }
+        ],
+        "priorities": [],
+        "bets": [],
+        "assumptions": []
+      }
+    },
+    {
+      "sourceId": "doc:unrelated-strategy",
+      "versionId": "v3",
+      "projectId": "strategy-auth-project",
+      "title": "合成战略记录",
+      "body": "S195 合成战略评测记录",
+      "strategyReaders": [
+        "exec-assistant"
+      ],
+      "strategyArtifact": {
+        "kind": "strategy-document",
+        "asOf": "2026-09-01",
+        "strategyId": "unrelated",
+        "paragraphs": [
+          {
+            "anchor": "p1",
+            "text": "诊断：制造业客户的交付周期压力上升，标准化产品难以覆盖其合规要求。"
+          },
+          {
+            "anchor": "p2",
+            "text": "方针：2027 年聚焦中大型制造客户；不再新建面向中小客户的标准化产品线。",
+            "scope": "qinghe-commercial",
+            "choice": {
+              "side": "upper",
+              "audience": "enterprise",
+              "label": "优先服务中大型制造客户"
+            }
+          },
+          {
+            "anchor": "p3",
+            "text": "行动：组建行业方案团队；合规模块商业化；发展渠道伙伴。"
+          },
+          {
+            "anchor": "p4",
+            "text": "渠道：按低门槛标准产品面向小微客户投放。",
+            "scope": "qinghe-commercial",
+            "choice": {
+              "side": "lower",
+              "audience": "small-business",
+              "label": "渠道面向小微客户"
+            }
+          }
+        ],
+        "priorities": [
+          {
+            "id": "P1",
+            "label": "聚焦中大型制造客户",
+            "anchor": "p2",
+            "targetShare": 0.25
+          },
+          {
+            "id": "P2",
+            "label": "合规模块商业化",
+            "anchor": "p3",
+            "targetShare": 0.25
+          },
+          {
+            "id": "P3",
+            "label": "渠道伙伴体系",
+            "anchor": "p3",
+            "targetShare": 0.25
+          }
+        ],
+        "bets": [
+          {
+            "id": "B1",
+            "leadingIndicator": "已核验的交付进展",
+            "owner": "业务负责人",
+            "reviewDate": "2027-03-31"
+          },
+          {
+            "id": "B2",
+            "leadingIndicator": "已核验的交付进展",
+            "owner": "业务负责人",
+            "reviewDate": "2027-03-31"
+          },
+          {
+            "id": "B3",
+            "leadingIndicator": "已核验的交付进展",
+            "owner": "业务负责人",
+            "reviewDate": "2027-03-31"
+          }
+        ],
+        "assumptions": [
+          {
+            "id": "a-willingness",
+            "label": "中型客户愿为合规模块付费",
+            "type": "customer",
+            "supports": [
+              "P2",
+              "B2"
+            ],
+            "testBy": "2027-03-31"
+          }
+        ]
+      }
     }
   ]
 }

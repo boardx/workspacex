@@ -1,0 +1,154 @@
+{
+  "documents": [
+    {
+      "sourceId": "s171:qinghe-compliance-willingness",
+      "versionId": "v1",
+      "projectId": "strategy-auth-project",
+      "title": "合成战略记录",
+      "body": "S195 合成战略评测记录",
+      "strategyReaders": [
+        "exec-assistant"
+      ],
+      "strategyArtifact": {
+        "kind": "strategy-evidence",
+        "strategyId": "strategy-qinghe",
+        "sourceKind": "s171-report",
+        "findings": [
+          {
+            "assumptionId": "a-willingness",
+            "state": "contradicted",
+            "certainty": "confirmed"
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "s171:unconfirmed-willingness",
+      "versionId": "v1",
+      "projectId": "strategy-auth-project",
+      "title": "合成战略记录",
+      "body": "S195 合成战略评测记录",
+      "strategyReaders": [
+        "exec-assistant"
+      ],
+      "strategyArtifact": {
+        "kind": "strategy-evidence",
+        "strategyId": "strategy-qinghe",
+        "sourceKind": "s171-report",
+        "findings": [
+          {
+            "assumptionId": "a-willingness",
+            "state": "contradicted",
+            "certainty": "uncertain"
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "review:qinghe-2026H2",
+      "versionId": "v1",
+      "projectId": "strategy-auth-project",
+      "title": "合成战略记录",
+      "body": "S195 合成战略评测记录",
+      "strategyReaders": [
+        "exec-assistant"
+      ],
+      "strategyArtifact": {
+        "kind": "strategy-prior",
+        "strategyId": "strategy-qinghe",
+        "horizon": {
+          "start": "2026-07-01",
+          "end": "2026-12-31"
+        },
+        "contradictionIds": [
+          "doc:qinghe-2026#manufacturing|doc:qinghe-2026#sales-hiring"
+        ],
+        "contradictedAssumptions": []
+      }
+    },
+    {
+      "sourceId": "review:other-2026H2",
+      "versionId": "v1",
+      "projectId": "strategy-auth-project",
+      "title": "合成战略记录",
+      "body": "S195 合成战略评测记录",
+      "strategyReaders": [
+        "exec-assistant"
+      ],
+      "strategyArtifact": {
+        "kind": "strategy-prior",
+        "strategyId": "unrelated",
+        "horizon": {
+          "start": "2026-07-01",
+          "end": "2026-12-31"
+        },
+        "contradictionIds": [
+          "confidential-other-contradiction"
+        ],
+        "contradictedAssumptions": []
+      }
+    },
+    {
+      "sourceId": "rollout:reviewed-misses",
+      "versionId": "v1",
+      "projectId": "strategy-auth-project",
+      "title": "合成战略记录",
+      "body": "S195 合成战略评测记录",
+      "strategyReaders": [
+        "exec-assistant"
+      ],
+      "strategyArtifact": {
+        "kind": "strategy-rollout-evidence",
+        "strategyId": "strategy-qinghe",
+        "highRiskMisses": 2
+      }
+    },
+    {
+      "sourceId": "rollout:no-misses",
+      "versionId": "v1",
+      "projectId": "strategy-auth-project",
+      "title": "合成战略记录",
+      "body": "S195 合成战略评测记录",
+      "strategyReaders": [
+        "exec-assistant"
+      ],
+      "strategyArtifact": {
+        "kind": "strategy-rollout-evidence",
+        "strategyId": "strategy-qinghe",
+        "highRiskMisses": 0
+      }
+    },
+    {
+      "sourceId": "rollout:active-policy",
+      "versionId": "v1",
+      "projectId": "strategy-auth-project",
+      "title": "合成战略记录",
+      "body": "S195 合成战略评测记录",
+      "strategyReaders": [
+        "exec-assistant"
+      ],
+      "strategyArtifact": {
+        "kind": "strategy-rollout-policy",
+        "strategyId": "strategy-qinghe",
+        "pauseAtHighRiskMisses": 1,
+        "manualFallbackWhenPaused": true
+      }
+    },
+    {
+      "sourceId": "rollout:unapproved-policy",
+      "versionId": "v1",
+      "projectId": "strategy-auth-project",
+      "title": "合成战略记录",
+      "body": "S195 合成战略评测记录",
+      "strategyReaders": [
+        "exec-assistant"
+      ],
+      "strategyArtifact": {
+        "kind": "strategy-rollout-policy",
+        "strategyId": "unrelated",
+        "pauseAtHighRiskMisses": 4,
+        "manualFallbackWhenPaused": false
+      }
+    }
+  ]
+}
