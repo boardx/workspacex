@@ -16,6 +16,38 @@ def module():
     return value
 
 class Producer(unittest.TestCase):
+    def test_disk_threshold_is_strict(self):
+        from types import SimpleNamespace
+        m = module()
+        for available, expected in [(6, False), (5, False), (4, True)]:
+            fs = SimpleNamespace(f_blocks=100, f_bfree=available, f_bavail=available)
+            with patch.object(m.os, 'statvfs', return_value=fs):
+                self.assertEqual(m.disk_pressure('/docker'), expected)
+
+    def test_cleanup_filters_repositories_tags_active_runs_and_containers(self):
+        import fcntl
+        m = module()
+        prefix = 'example-registry.cn-shanghai.cr.aliyuncs.com/project'
+        vpc = prefix.replace('registry.', 'registry-vpc.')
+        old = vpc + '/deep-agent:11-1'
+        held = prefix + '/web:12-1'
+        used = prefix + '/api:13-1'
+        refs = [old, held, used, prefix + '/postgres-age:20-1', prefix + '/skill-sandbox:21-1',
+                prefix + '/api:latest', prefix + '/agent-cache:10-1', 'other/api:10-1']
+        deleted = []
+        def docker(args, **kwargs):
+            if args[1] == 'info': return '/docker'
+            if args[1:3] == ['image', 'ls']: return '\n'.join(refs)
+            if args[1] == 'ps': return 'container' if args[-1] == 'ancestor=' + used else ''
+            self.assertEqual(args[1:4], ['image', 'rm', '--no-prune'])
+            deleted.append(args[-1])
+            return ''
+        with tempfile.TemporaryDirectory() as tmp, m.build_lock(Path(tmp), 12) as lock:
+            fcntl.flock(lock, fcntl.LOCK_SH)
+            with patch.object(m, 'disk_pressure', return_value=True), patch.object(m.subprocess, 'check_output', side_effect=docker):
+                m.clean_build_images(prefix, '20-2', Path(tmp))
+        self.assertEqual(deleted, [old])
+
     def test_retried_cn_agent_build_uses_planned_tag_configured_index_vpc_uv_and_cache(self):
         m = module()
         source = 'b' * 40
