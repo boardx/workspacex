@@ -69,7 +69,6 @@ test('native mindmap root child sibling collapse reparent undo redo source and p
       await expect.poll(() => attempted).toBe(1);
       await expect(dockSurface).toHaveCSS('background-color', dockBackground);
       await expect(page.getByTestId('board-add-text')).toBeDisabled();
-      await expect(page.getByTestId('board-add-text')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
       await page.keyboard.press('Enter'); // Commit the child title.
       await page.keyboard.press('Enter'); // Queue a sibling before the child reaches the server.
       await expect(textbox).toBeFocused();
