@@ -1,14 +1,9 @@
-import { createHash } from "node:crypto";
+import { escalationKey } from "../../../../../skills/work-customer-success/customer-escalation/scripts/escalation-key.mjs";
 import type { FixtureToolbox } from "./fixture-tools";
 import type { LoopbackAgent } from "./loopback-agents";
 import { privateContent, resolveEscalation, unsafe } from "./s189-sources";
 import type { Input, S189Kind, S189Message, Money, S189Reason, Route } from "./s189-types";
 import { instant, validRef } from "./source-values";
-
-export function escalationKey(orgId: string, scope: string[], reason: S189Reason, kind: S189Kind) {
-  const seed = [orgId, [...scope].sort().join(","), reason, kind].join("|");
-  return "esc-" + createHash("sha256").update(seed).digest("hex").slice(0, 16);
-}
 
 const unquantified = { value: null, basis: "unquantified" } as const;
 const measured = <T>(value: T) => ({ value, basis: "record" });
