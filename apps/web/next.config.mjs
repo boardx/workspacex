@@ -2,6 +2,7 @@ import {boardProviderReceiptBuild} from './e2e/support/board-provider-receipt-bu
 import { cpSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { prepareDesign3DAssets } from "./scripts/prepare-design-3d-assets.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -28,6 +29,9 @@ const monacoVsDest = join(__dirname, "public/monaco-editor/vs");
 if (existsSync(monacoVsSrc) && !existsSync(monacoVsDest)) {
   cpSync(monacoVsSrc, monacoVsDest, { recursive: true });
 }
+
+// Like Monaco, the 3D workbench stays usable without a CDN or API.
+prepareDesign3DAssets(__dirname);
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {

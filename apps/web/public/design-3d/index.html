@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>3D 原型 · WorkspaceX 设计</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.js","three/addons/":"./vendor/three/examples/jsm/"}}</script>
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>WorkspaceX</div>
+    <span class="divider"></span>
+    <a class="plain back-link" id="home-link" data-testid="design-home" href="/studio/design-workbench">← 返回设计</a>
+    <span class="grow"></span>
+    <span class="local"><i></i> 本地原型 · 刷新前请导出</span>
+  </header>
+
+  <main id="workspace" class="workspace">
+    <div class="workspace-header">
+      <div><h1 id="project-title">未命名 3D 原型</h1><p>3D 原型 · 毫米</p></div>
+      <button class="primary" id="export" disabled data-testid="export-glb">↓ 导出 GLB</button>
+    </div>
+    <div class="studio">
+      <aside class="library panel" aria-label="零件与素材">
+        <h2>零件</h2>
+        <div id="parts" class="parts"><p>添加底板或生成壳体。</p></div>
+        <h2 class="catalog-title">Sand3D 素材库</h2>
+        <article class="sample">
+          <div class="sample-meta"><span class="swatch base"></span><span>Sand3D · 官方示例</span></div>
+          <h3>双孔底板</h3>
+          <p>80 × 40 × 6 mm<br>孔径 6.6 mm · 孔距 50 mm</p>
+          <button id="add-base" class="secondary" data-testid="add-sand3d">＋ 添加底板</button>
+          <a href="https://sand3d.sandflow.ai/start/install.html#write-the-first-program" target="_blank" rel="noreferrer" data-testid="sand3d-source">素材来源 ↗</a>
+        </article>
+      </aside>
+      <section class="viewport" aria-label="3D 视口">
+        <div class="view-toolbar">
+          <button id="iso" class="view-button" aria-pressed="true" data-testid="view-iso">等轴</button>
+          <button id="top-view" class="view-button" aria-pressed="false" data-testid="view-top">俯视</button>
+          <button id="fit" class="view-button" data-testid="view-fit">适应视图</button>
+          <button id="explode" class="view-button" aria-pressed="false" disabled data-testid="view-explode">分解预览</button>
+        </div>
+        <div id="model" class="model" data-testid="assembly-viewport"></div>
+        <div id="empty" class="view-empty"><strong>组装视口</strong><span>先从左侧添加双孔底板。</span></div>
+        <div class="view-footer"><span>拖动旋转 · 滚轮缩放</span><span>米制 GLB · Y 向上</span></div>
+      </section>
+      <aside class="inspector panel" aria-label="构建与摆位">
+        <h2>Forma 壳体</h2>
+        <p>生成底部开放、顶部带通孔的壳体。</p>
+        <form id="shell-form">
+          <div class="fields">
+            <label>宽 <input name="width" type="number" min="24" max="100" step="0.5" value="38" required data-testid="shell-width"></label>
+            <label>深 <input name="depth" type="number" min="20" max="80" step="0.5" value="28" required data-testid="shell-depth"></label>
+            <label>高 <input name="height" type="number" min="8" max="60" step="0.5" value="20" required data-testid="shell-height"></label>
+            <label>孔径 <input name="diameter" type="number" min="3" max="65" step="0.5" value="12" required data-testid="shell-hole"></label>
+          </div>
+          <button class="primary full" id="generate" data-testid="generate-forma">生成带孔壳体</button>
+        </form>
+        <div id="placement" hidden>
+          <h2>壳体摆位</h2>
+          <div class="fields placement">
+            <label>X <input id="offset-x" type="number" min="-100" max="100" step="1" value="0" data-testid="placement-x"></label>
+            <label>Z <input id="offset-z" type="number" min="-100" max="100" step="1" value="0" data-testid="placement-z"></label>
+          </div>
+          <button class="secondary full" id="seat" data-testid="seat-shell">居中贴合底板</button>
+        </div>
+      </aside>
+    </div>
+    <div id="status" role="status" data-testid="build-status">选择一个模型开始。</div>
+  </main>
+  <noscript>启用 JavaScript 后即可在浏览器中预览和生成 3D 模型。</noscript>
+</body>
+</html>
