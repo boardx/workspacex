@@ -12,4 +12,4 @@
 
 候选源码独立保存在 `candidates/1.1.3/web-artifact/`；标准发货 builder、源码与 seed 同步使用 1.1.4。候选与发货均须逐字节验证，不改变现有发货门禁。
 
-1.1.4 增加 WX-S024「免费多引擎搜索」。现有两个 Skill 内容保持 1.1.2 的字节与版本。宿主 SearXNG 配置见 [部署说明](../../deploy/searxng/README.md)。
+1.1.4 增加 WX-S024「免费多引擎搜索」。现有两个 Skill 内容保持 1.1.2 的字节与版本。搜索聚合内置于 WorkspaceX API，部署与验收见 [免费搜索说明](../../docs/operations/builtin-web-search.md)。

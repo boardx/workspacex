@@ -44,9 +44,9 @@ def test_search_gateway_passes_free_mode_and_retains_original_result(monkeypatch
             'title': 'Source', 'snippet': 'Result', 'contentHash': 'b' * 64,
             'retrievedAt': '2026-12-05T00:00:00Z', 'engines': ['duckduckgo'],
         }],
-        'truncated': True, 'provider': 'searxng', 'candidateLimit': 5,
+        'truncated': True, 'provider': 'builtin-free', 'candidateLimit': 5,
         'domainFilter': 'post-filter-provider-candidates', 'contentKind': 'search-snippet',
-        'unavailableEngines': [{'engine': 'brave', 'reason': 'rate_limited'}],
+        'unavailableEngines': [{'engine': 'mwmbl', 'reason': 'rate_limited'}],
     }
 
     def handle(request):

@@ -29,7 +29,6 @@
             "no_content",
             "too_large",
             "rate_limited",
-            "search_not_configured",
             "unknown"
           ]
         },
@@ -55,7 +54,6 @@
       "no_content": "The site responded but no readable text could be extracted (often a script-only or interstitial page). Do not cite this source; choose another authorized public source.",
       "too_large": "The response exceeded the size limit and was discarded; no content confirmed. Do not cite this source; choose another authorized public source.",
       "rate_limited": "Free web search is rate limited. Use results already obtained. Avoid immediate retries and preserve the free search mode.",
-      "search_not_configured": "Free multi-engine web search is not configured on this WorkspaceX instance. Report it as unavailable and preserve the free search mode.",
       "unknown": "Web source unavailable or refused; no content confirmed. Do not cite this failed source. You may choose another authorized public source."
     }
   },
@@ -273,12 +271,11 @@
                     "type": "string",
                     "enum": [
                       "duckduckgo",
-                      "brave",
-                      "wikipedia",
-                      "yandex"
+                      "mwmbl",
+                      "wikipedia"
                     ]
                   },
-                  "maxItems": 4
+                  "maxItems": 3
                 }
               },
               "required": [
@@ -300,7 +297,7 @@
             "type": "string",
             "enum": [
               "boardx-google",
-              "searxng"
+              "builtin-free"
             ]
           },
           "candidateLimit": {
@@ -324,9 +321,8 @@
                   "type": "string",
                   "enum": [
                     "duckduckgo",
-                    "brave",
-                    "wikipedia",
-                    "yandex"
+                    "mwmbl",
+                    "wikipedia"
                   ]
                 },
                 "reason": {
@@ -343,7 +339,7 @@
               ],
               "additionalProperties": false
             },
-            "maxItems": 4
+            "maxItems": 3
           }
         },
         "required": [
