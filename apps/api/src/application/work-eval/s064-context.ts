@@ -32,8 +32,12 @@ export function intakeFor(input: Input): Intake {
   return safeText(input.rawInput) && complaint.test(input.rawInput) ? "complaint" : "vague-idea";
 }
 
+const solutionNouns = /一键催办|催办|按钮|页面|开关|搜索框|集成|AI\s*周报|一键.{1,12}(?:功能|面板)|\b(?:button|toggle|search box|integration|one.click|dashboard|feature)\b/giu;
+export const isSolutionWording = (text: string) => feature.test(text)
+  || (text.match(solutionNouns) ?? []).some(term => !/^(?:dashboard|feature|催办)$/iu.test(term));
+
 export function solutionTerms(value: string): string[] {
-  const known = value.match(/一键催办|催办|按钮|AI\s*周报|一键.{1,12}(?:功能|面板)|\b(?:button|one.click|dashboard|feature)\b/giu) ?? [];
+  const known = value.match(solutionNouns) ?? [];
   const named = /(?:加(?:一个|上)|做(?:一个|个)|上线|支持|新增|添加|开发)\s*(.{2,32}?)\s*(?:[，。；：!?！？\n]|$)|\b(?:add|build|launch|implement|enable)\s+(?:an?\s+|the\s+)?([^,.!?\n]{2,42})/iu.exec(value);
   return [...new Set([...known, named?.[1]?.trim(), named?.[2]?.trim()].filter((item): item is string => !!item))];
 }

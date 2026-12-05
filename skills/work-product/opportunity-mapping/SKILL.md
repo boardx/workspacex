@@ -67,10 +67,6 @@ metadata:
                 - decrease
             window:
               type: string
-          required:
-            - actor
-            - behavior
-            - direction
           additionalProperties: false
         synthesisRefs:
           type: array
@@ -156,502 +152,516 @@ metadata:
             required:
               - previousMapId
     outputSchema:
-      type: object
-      properties:
-        mapId:
-          type: string
-        version:
-          type: number
-        mode:
-          enum:
-            - build
-            - revise
-        locale:
-          enum:
-            - zh-CN
-            - en-US
-        market:
-          enum:
-            - CN
-            - US
-            - global
-        root:
-          type: object
+      anyOf:
+        - type: object
           properties:
-            outcome:
+            mapId:
               type: string
-            source:
-              enum:
-                - S064-frame
-                - caller-outcome
-            frameId:
-              type: string
-            frameVersion:
+            version:
               type: number
-            status:
+            mode:
               enum:
-                - anchored
-                - unanchored
-            divergenceNote:
-              type: string
-          required:
-            - outcome
-            - source
-            - status
-          additionalProperties: false
-        journey:
-          type: object
-          properties:
-            steps:
-              type: array
-              items:
-                type: string
-            source:
+                - build
+                - revise
+            locale:
               enum:
-                - caller
-                - inferred
-          required:
-            - steps
-            - source
-          additionalProperties: false
-        evidenceBasis:
-          type: object
-          properties:
-            synthesisIds:
-              type: array
-              items:
-                type: string
-            anyProvisional:
-              type: boolean
-            readout:
+                - zh-CN
+                - en-US
+            market:
+              enum:
+                - CN
+                - US
+                - global
+            root:
               type: object
               properties:
-                planId:
+                outcome:
                   type: string
-                planVersion:
+                source:
+                  enum:
+                    - S064-frame
+                    - caller-outcome
+                frameId:
+                  type: string
+                frameVersion:
                   type: number
+                status:
+                  enum:
+                    - anchored
+                    - unanchored
+                divergenceNote:
+                  type: string
               required:
-                - planId
-                - planVersion
+                - outcome
+                - source
+                - status
               additionalProperties: false
-          required:
-            - synthesisIds
-            - anyProvisional
-          additionalProperties: false
-        opportunities:
-          type: array
-          items:
-            type: object
-            properties:
-              oppId:
-                type: string
-              parentId:
-                anyOf:
-                  - type: string
-                  - const: root
-              journeyStep:
-                type: string
-              statement:
-                type: string
-                maxLength: 120
-              grounding:
-                anyOf:
-                  - type: object
+            journey:
+              type: object
+              properties:
+                steps:
+                  type: array
+                  items:
+                    type: string
+                source:
+                  enum:
+                    - caller
+                    - inferred
+              required:
+                - steps
+                - source
+              additionalProperties: false
+            evidenceBasis:
+              type: object
+              properties:
+                synthesisIds:
+                  type: array
+                  items:
+                    type: string
+                anyProvisional:
+                  type: boolean
+                readout:
+                  type: object
+                  properties:
+                    planId:
+                      type: string
+                    planVersion:
+                      type: number
+                  required:
+                    - planId
+                    - planVersion
+                  additionalProperties: false
+              required:
+                - synthesisIds
+                - anyProvisional
+              additionalProperties: false
+            opportunities:
+              type: array
+              items:
+                type: object
+                properties:
+                  oppId:
+                    type: string
+                  parentId:
+                    anyOf:
+                      - type: string
+                      - const: root
+                  journeyStep:
+                    type: string
+                  statement:
+                    type: string
+                    maxLength: 120
+                  grounding:
+                    anyOf:
+                      - type: object
+                        properties:
+                          kind:
+                            const: evidence
+                          findingIds:
+                            type: array
+                            items:
+                              type: string
+                            minItems: 1
+                          ceiling:
+                            enum:
+                              - state
+                              - likely
+                              - preliminary
+                              - hypothesis-only
+                        required:
+                          - kind
+                          - findingIds
+                          - ceiling
+                        additionalProperties: false
+                      - type: object
+                        properties:
+                          kind:
+                            const: assumption
+                        required:
+                          - kind
+                        additionalProperties: false
+                  conflictWith:
+                    type: string
+                  tooAbstract:
+                    type: boolean
+                  retired:
+                    type: object
                     properties:
-                      kind:
-                        const: evidence
-                      findingIds:
+                      byFindingIds:
                         type: array
                         items:
                           type: string
-                        minItems: 1
-                      ceiling:
-                        enum:
-                          - state
-                          - likely
-                          - preliminary
-                          - hypothesis-only
                     required:
-                      - kind
-                      - findingIds
-                      - ceiling
+                      - byFindingIds
                     additionalProperties: false
-                  - type: object
-                    properties:
-                      kind:
-                        const: assumption
-                    required:
-                      - kind
-                    additionalProperties: false
-              conflictWith:
-                type: string
-              tooAbstract:
-                type: boolean
-              retired:
-                type: object
-                properties:
-                  byFindingIds:
-                    type: array
-                    items:
-                      type: string
-                required:
-                  - byFindingIds
-                additionalProperties: false
-              assessment:
-                type: object
-                properties:
-                  evidenceStrength:
-                    enum:
-                      - high
-                      - medium
-                      - low
-                      - unknown
-                  severity:
-                    enum:
-                      - high
-                      - medium
-                      - low
-                      - unknown
-                  breadth:
+                  assessment:
                     type: object
                     properties:
-                      level:
+                      evidenceStrength:
                         enum:
                           - high
                           - medium
                           - low
                           - unknown
-                      fraction:
-                        type: string
-                      concentrated:
-                        type: boolean
+                      severity:
+                        enum:
+                          - high
+                          - medium
+                          - low
+                          - unknown
+                      breadth:
+                        type: object
+                        properties:
+                          level:
+                            enum:
+                              - high
+                              - medium
+                              - low
+                              - unknown
+                          fraction:
+                            type: string
+                          concentrated:
+                            type: boolean
+                        required:
+                          - level
+                          - concentrated
+                        additionalProperties: false
+                      outcomeLink:
+                        enum:
+                          - direct
+                          - indirect
+                          - unproven
                     required:
-                      - level
-                      - concentrated
+                      - evidenceStrength
+                      - severity
+                      - breadth
+                      - outcomeLink
                     additionalProperties: false
-                  outcomeLink:
-                    enum:
-                      - direct
-                      - indirect
-                      - unproven
-                required:
-                  - evidenceStrength
-                  - severity
-                  - breadth
-                  - outcomeLink
-                additionalProperties: false
-              solutions:
-                type: array
-                items:
-                  type: object
-                  properties:
-                    solutionId:
-                      type: string
-                    text:
-                      type: string
-                    origin:
-                      enum:
-                        - S061-candidate
-                        - user
-                        - reclassified-from-opportunity
-                    riskiestAssumption:
+                  solutions:
+                    type: array
+                    items:
                       type: object
                       properties:
+                        solutionId:
+                          type: string
                         text:
                           type: string
-                        category:
+                        origin:
                           enum:
-                            - desirability
-                            - viability
-                            - feasibility
-                            - usability
+                            - S061-candidate
+                            - user
+                            - reclassified-from-opportunity
+                        riskiestAssumption:
+                          type: object
+                          properties:
+                            text:
+                              type: string
+                            category:
+                              enum:
+                                - desirability
+                                - viability
+                                - feasibility
+                                - usability
+                          required:
+                            - text
+                            - category
+                          additionalProperties: false
                       required:
+                        - solutionId
                         - text
-                        - category
+                        - origin
                       additionalProperties: false
-                  required:
-                    - solutionId
-                    - text
-                    - origin
-                  additionalProperties: false
-            required:
-              - oppId
-              - parentId
-              - statement
-              - grounding
-              - tooAbstract
-              - solutions
-            additionalProperties: false
-            if:
-              properties:
-                parentId:
-                  const: root
-            then:
-              required:
-                - journeyStep
-        comparisons:
-          type: array
-          items:
-            type: object
-            properties:
-              parentId:
-                type: string
-              frontier:
-                type: array
-                items:
-                  type: string
-              dominance:
-                type: array
-                items:
-                  type: object
+                required:
+                  - oppId
+                  - parentId
+                  - statement
+                  - grounding
+                  - tooAbstract
+                  - solutions
+                additionalProperties: false
+                if:
                   properties:
-                    winner:
-                      type: string
-                    loser:
-                      type: string
-                    strictOn:
-                      type: array
-                      items:
-                        enum:
-                          - evidenceStrength
-                          - breadth
-                          - severity
-                          - outcomeLink
+                    parentId:
+                      const: root
+                then:
                   required:
-                    - winner
-                    - loser
-                    - strictOn
-                  additionalProperties: false
-              tradeoffs:
-                type: array
-                items:
-                  type: object
-                  properties:
-                    a:
-                      type: string
-                    b:
-                      type: string
-                    aAhead:
-                      type: array
-                      items:
-                        enum:
-                          - evidenceStrength
-                          - breadth
-                          - severity
-                          - outcomeLink
-                    bAhead:
-                      type: array
-                      items:
-                        enum:
-                          - evidenceStrength
-                          - breadth
-                          - severity
-                          - outcomeLink
-                  required:
-                    - a
-                    - b
-                    - aAhead
-                    - bAhead
-                  additionalProperties: false
-            required:
-              - parentId
-              - frontier
-              - dominance
-              - tradeoffs
-            additionalProperties: false
-        decision:
-          type: object
-          properties:
-            status:
-              enum:
-                - proposed
-                - needs-choice
-                - insufficient-evidence
-            proposedTarget:
-              type:
-                - string
-                - 'null'
-            targetPath:
+                    - journeyStep
+            comparisons:
               type: array
               items:
-                type: string
-            solutionCoverage:
-              enum:
-                - multiple
-                - single
-                - none
-          required:
-            - status
-            - proposedTarget
-            - targetPath
-          additionalProperties: false
-          if:
-            properties:
-              status:
-                const: proposed
-          then:
-            properties:
-              proposedTarget:
-                type: string
-                minLength: 1
-          else:
-            properties:
-              proposedTarget:
-                type: 'null'
-        unplaced:
-          type: array
-          items:
-            type: object
-            properties:
-              text:
-                type: string
-              reason:
-                enum:
-                  - solution-without-need
-                  - hard-constraint
-                  - off-outcome
-                  - duplicate
-            required:
-              - text
-              - reason
-            additionalProperties: false
-        researchQuestions:
-          type: array
-          items:
-            type: object
-            properties:
-              text:
-                type: string
-              discriminates:
-                type: array
-                items:
-                  type: string
-              suggestTo:
-                enum:
-                  - S062
-                  - S009
-            required:
-              - text
-              - discriminates
-              - suggestTo
-            additionalProperties: false
-        changeLog:
-          type: array
-          items:
-            type: object
-            properties:
-              fromVersion:
-                type: number
-              change:
-                type: string
-              causeFindingIds:
-                type: array
-                items:
-                  type: string
-            required:
-              - fromVersion
-              - change
-              - causeFindingIds
-            additionalProperties: false
-        handoff:
-          type: object
-          properties:
-            S067:
+                type: object
+                properties:
+                  parentId:
+                    type: string
+                  frontier:
+                    type: array
+                    items:
+                      type: string
+                  dominance:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        winner:
+                          type: string
+                        loser:
+                          type: string
+                        strictOn:
+                          type: array
+                          items:
+                            enum:
+                              - evidenceStrength
+                              - breadth
+                              - severity
+                              - outcomeLink
+                      required:
+                        - winner
+                        - loser
+                        - strictOn
+                      additionalProperties: false
+                  tradeoffs:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        a:
+                          type: string
+                        b:
+                          type: string
+                        aAhead:
+                          type: array
+                          items:
+                            enum:
+                              - evidenceStrength
+                              - breadth
+                              - severity
+                              - outcomeLink
+                        bAhead:
+                          type: array
+                          items:
+                            enum:
+                              - evidenceStrength
+                              - breadth
+                              - severity
+                              - outcomeLink
+                      required:
+                        - a
+                        - b
+                        - aAhead
+                        - bAhead
+                      additionalProperties: false
+                required:
+                  - parentId
+                  - frontier
+                  - dominance
+                  - tradeoffs
+                additionalProperties: false
+            decision:
               type: object
               properties:
-                targetOpportunity:
-                  type: string
-                evidenceFindingIds:
+                status:
+                  enum:
+                    - proposed
+                    - needs-choice
+                    - insufficient-evidence
+                proposedTarget:
+                  type:
+                    - string
+                    - 'null'
+                targetPath:
                   type: array
                   items:
                     type: string
-                alternativesConsidered:
-                  type: array
-                  items:
-                    type: string
+                solutionCoverage:
+                  enum:
+                    - multiple
+                    - single
+                    - none
               required:
-                - targetOpportunity
-                - evidenceFindingIds
-                - alternativesConsidered
+                - status
+                - proposedTarget
+                - targetPath
               additionalProperties: false
-            S068:
-              type: object
-              properties:
-                solutionIds:
-                  type: array
-                  items:
-                    type: string
-              required:
-                - solutionIds
-              additionalProperties: false
-            S162:
-              type: object
-              properties:
-                outcome:
-                  type: string
-              required:
-                - outcome
-              additionalProperties: false
-          additionalProperties: false
-      required:
-        - mapId
-        - version
-        - mode
-        - locale
-        - market
-        - root
-        - journey
-        - evidenceBasis
-        - opportunities
-        - comparisons
-        - decision
-        - unplaced
-        - researchQuestions
-        - changeLog
-        - handoff
-      additionalProperties: false
-      allOf:
-        - if:
-            properties:
-              root:
+              if:
                 properties:
                   status:
-                    const: unanchored
-          then:
-            properties:
-              comparisons:
-                maxItems: 0
-              decision:
+                    const: proposed
+              then:
+                properties:
+                  proposedTarget:
+                    type: string
+                    minLength: 1
+              else:
                 properties:
                   proposedTarget:
                     type: 'null'
-        - if:
-            properties:
-              decision:
+            unplaced:
+              type: array
+              items:
+                type: object
                 properties:
-                  status:
-                    not:
-                      const: proposed
-          then:
-            properties:
-              handoff:
-                maxProperties: 0
-        - if:
-            properties:
-              evidenceBasis:
+                  text:
+                    type: string
+                  reason:
+                    enum:
+                      - solution-without-need
+                      - hard-constraint
+                      - off-outcome
+                      - duplicate
+                required:
+                  - text
+                  - reason
+                additionalProperties: false
+            researchQuestions:
+              type: array
+              items:
+                type: object
                 properties:
-                  anyProvisional:
-                    const: true
-          then:
-            properties:
-              opportunities:
-                items:
+                  text:
+                    type: string
+                  discriminates:
+                    type: array
+                    items:
+                      type: string
+                  suggestTo:
+                    enum:
+                      - S062
+                      - S009
+                required:
+                  - text
+                  - discriminates
+                  - suggestTo
+                additionalProperties: false
+            changeLog:
+              type: array
+              items:
+                type: object
+                properties:
+                  fromVersion:
+                    type: number
+                  change:
+                    type: string
+                  causeFindingIds:
+                    type: array
+                    items:
+                      type: string
+                required:
+                  - fromVersion
+                  - change
+                  - causeFindingIds
+                additionalProperties: false
+            handoff:
+              type: object
+              properties:
+                S067:
+                  type: object
                   properties:
-                    assessment:
+                    targetOpportunity:
+                      type: string
+                    evidenceFindingIds:
+                      type: array
+                      items:
+                        type: string
+                    alternativesConsidered:
+                      type: array
+                      items:
+                        type: string
+                  required:
+                    - targetOpportunity
+                    - evidenceFindingIds
+                    - alternativesConsidered
+                  additionalProperties: false
+                S068:
+                  type: object
+                  properties:
+                    solutionIds:
+                      type: array
+                      items:
+                        type: string
+                  required:
+                    - solutionIds
+                  additionalProperties: false
+                solutionExpansionNeeded:
+                  const: true
+                S162:
+                  type: object
+                  properties:
+                    outcome:
+                      type: string
+                  required:
+                    - outcome
+                  additionalProperties: false
+              additionalProperties: false
+          required:
+            - mapId
+            - version
+            - mode
+            - locale
+            - market
+            - root
+            - journey
+            - evidenceBasis
+            - opportunities
+            - comparisons
+            - decision
+            - unplaced
+            - researchQuestions
+            - changeLog
+            - handoff
+          additionalProperties: false
+          allOf:
+            - if:
+                properties:
+                  root:
+                    properties:
+                      status:
+                        const: unanchored
+              then:
+                properties:
+                  comparisons:
+                    maxItems: 0
+                  decision:
+                    properties:
+                      proposedTarget:
+                        type: 'null'
+            - if:
+                properties:
+                  decision:
+                    properties:
+                      status:
+                        not:
+                          const: proposed
+              then:
+                properties:
+                  handoff:
+                    maxProperties: 0
+            - if:
+                properties:
+                  evidenceBasis:
+                    properties:
+                      anyProvisional:
+                        const: true
+              then:
+                properties:
+                  opportunities:
+                    items:
                       properties:
-                        evidenceStrength:
-                          not:
-                            const: high
+                        assessment:
+                          properties:
+                            evidenceStrength:
+                              not:
+                                const: high
+        - type: object
+          properties:
+            error:
+              type: object
+              properties:
+                code:
+                  enum: [INPUT_INVALID, FRAME_REF_NOT_FOUND, FRAME_NOT_READY, SYNTHESIS_REF_NOT_FOUND, READOUT_REF_NOT_FOUND, PREVIOUS_MAP_NOT_FOUND, MAP_VERSION_STALE, EVIDENCE_EMPTY]
+              required: [code]
+              additionalProperties: false
+          required: [error]
+          additionalProperties: false
 ---
 
 # 机会地图（S065）

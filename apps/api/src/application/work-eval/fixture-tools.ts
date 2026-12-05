@@ -1,3 +1,4 @@
+import type { OpportunityArtifact } from "./s065-types";
 import type { FramingArtifact } from "./s064-types";
 import type { DiscoveryArtifact } from "./s061-types";
 import type { ProposalFixture } from "./s036-proposal-types";
@@ -81,6 +82,7 @@ export interface EvidenceReviewFixture {
 export interface FixtureDocument {
   discoveryArtifact?: DiscoveryArtifact;
   framingArtifact?: FramingArtifact;
+  opportunityArtifact?: OpportunityArtifact;
   interviewPlanningTemplate?: { experiencePrompt: string };
   sourceId: string;
   versionId: string;
@@ -609,6 +611,12 @@ export class FixtureToolbox {
 
   isInterviewPlanningThresholdAvailable() {
     return this.fixture.channelStubs["s062.generalization-threshold"] !== "unavailable";
+  }
+
+  readOpportunityArtifacts(ref: string) {
+    this.record("wx_knowledge_read", ref);
+    if (this.fixture.sourceAccess?.[ref]) return [];
+    return this.visible().flatMap(row => row.sourceId === ref && row.opportunityArtifact ? [row.opportunityArtifact] : []);
   }
 
   readProblemFramingArtifact(ref: string) {
