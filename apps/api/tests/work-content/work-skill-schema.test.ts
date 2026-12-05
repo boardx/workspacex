@@ -5,6 +5,7 @@ import { buildWorkSalesPack } from "../../scripts/build-work-sales-skill-pack";
 import { buildWorkResearchPack } from "../../scripts/build-work-research-skill-pack";
 import { buildWorkProductPack } from "../../scripts/build-work-product-skill-pack";
 import { newWorkSkillSchemaValidator } from "../../src/application/work-eval/machine-schema-validator";
+import { skillContentDigest, verifySkillStarterPack } from "../../src/domain/skill/starter-pack";
 
 const request = {
   launchName: "Search preferences",
@@ -30,6 +31,7 @@ const stage = {
 const packet = {
   packetId: "packet-1",
   launchName: request.launchName,
+  targetDate: request.targetDate,
   inputDigest: "a".repeat(64),
   tier: 2,
   tierTrace: { reach: 1, monetization: 0, migration: 1, regulatory: 1, total: 3 },
@@ -42,14 +44,28 @@ const packet = {
   humanDecisionRequired: false,
 };
 
+const shippedPacks = [
+  () => buildWorkProductPack().pack,
+  buildWorkResearchPack,
+  buildWorkSalesPack,
+].map((buildPack) => {
+  const rebuilt = buildPack();
+  const { packId, packVersion } = rebuilt;
+  const path = new URL(`../../../../skills/starter-packs/${packId}/${packVersion}.json`, import.meta.url);
+  const shipped = verifySkillStarterPack(JSON.parse(readFileSync(path, "utf8")), { packId, packVersion });
+  expect(shipped.packDigest, packId).toBe(rebuilt.packDigest);
+  return shipped;
+});
+
 function compileContract(stableId: string) {
-  const pack = ["S005", "S021", "S022", "S023", "S024", "S025", "S026", "S028", "S029", "S030", "S031", "S032", "S033", "S034", "S035", "S036"].includes(stableId)
-    ? buildWorkSalesPack()
-    : ["S010", "S012", "S016", "S020", "S158", "S160", "S164", "S167", "S168", "S169", "S170", "S171", "S172"].includes(stableId) ? buildWorkResearchPack() : buildWorkProductPack().pack;
-  const skill = pack.skills.find(({ name }) => name === stableId);
-  const versions: Record<string, string> = { S006: "2.0.0", S064: "1.1.1" };
-  expect(skill?.semanticVersion).toBe(versions[stableId] ?? "1.0.1");
-  const schema = WorkSkillManifest.parse(skill?.manifest.work);
+  const [skill, ...duplicates] = shippedPacks.flatMap((pack) =>
+    pack.skills.filter((entry) => entry.manifest.work?.stableId === stableId));
+  if (!skill) throw new Error(`Work Skill ${stableId} is missing from the verified shipped packs`);
+  for (const duplicate of duplicates) {
+    expect(duplicate.semanticVersion, stableId).toBe(skill.semanticVersion);
+    expect(skillContentDigest(duplicate), stableId).toBe(skillContentDigest(skill));
+  }
+  const schema = WorkSkillManifest.parse(skill.manifest.work);
   return {
     input: newWorkSkillSchemaValidator().compile(schema.inputSchema),
     output: newWorkSkillSchemaValidator().compile(schema.outputSchema),
@@ -71,6 +87,7 @@ describe("S073 product launch candidate", () => {
     expect(output(packet)).toBe(true);
     const gates = [{ ...packet.gates[0], status: "blocked" }];
     expect(output({ ...packet, gates })).toBe(false);
+    expect(output({ ...packet, targetDate: undefined })).toBe(false);
     expect(output({ ...packet, rollout: [stage] })).toBe(false);
     expect(output({ ...packet, rollout: [{ ...stage, rollbackTrigger: "" }, stage] })).toBe(false);
     expect(output({ ...packet, commsMatrix: [{ ...packet.commsMatrix[0], mustKnow: ["a".repeat(121)] }] })).toBe(false);
@@ -113,10 +130,12 @@ describe("S066 product brainstorming candidate", () => {
     researchQuestions: [],
   };
 
-  it("enforces the documented seed and source limits", () => {
-    const { input } = compileContract("S066");
+  it("validates source limits and the documented missing-seed error", () => {
+    const { input, output } = compileContract("S066");
     expect(input(brainstorm)).toBe(true);
-    expect(input({ ...brainstorm, mode: "stress-test" })).toBe(false);
+    // The execution entry point receives this request and returns the typed error exercised by E14.
+    expect(input({ ...brainstorm, mode: "stress-test" })).toBe(true);
+    expect(output({ error: { code: "STRESS_TEST_NO_SEED" } })).toBe(true);
     expect(input({ ...brainstorm, mode: "stress-test", seedIdeas: ["Setup progress"] })).toBe(true);
     expect(input({ ...brainstorm, groundingRefs: [{ skill: "S003", synthesisId: "s1" }] })).toBe(false);
     expect(input({ ...brainstorm, minIdeas: 21 })).toBe(false);
@@ -166,10 +185,12 @@ describe("S074 user activation candidate", () => {
     computeReceipt: { script: "activation-metrics.mjs", scriptVersion: "1.0.0", inputDigest: "f".repeat(64) },
   };
 
-  it("requires mode-specific inputs and protects the privacy floor", () => {
-    const { input } = compileContract("S074");
+  it("validates the retention error, mode-specific inputs, and privacy floor", () => {
+    const { input, output } = compileContract("S074");
     expect(input(request)).toBe(true);
-    expect(input({ ...request, retention: undefined })).toBe(false);
+    // E20 verifies that a missing retention definition is rejected during execution.
+    expect(input({ ...request, retention: undefined })).toBe(true);
+    expect(output({ error: { code: "RETENTION_DEFINITION_MISSING" } })).toBe(true);
     expect(input({ ...request, mode: "readout" })).toBe(false);
     expect(input({ ...request, kMin: 19 })).toBe(false);
     expect(input({ ...request, dataset: { ...request.dataset, subjectIdKind: "raw" } })).toBe(false);
@@ -238,11 +259,13 @@ describe("S075 design critique candidate", () => {
     hypothesesForResearch: [],
   };
 
-  it("requires a review stage and the version fields of the selected source", () => {
-    const { input } = compileContract("S075");
+  it("validates the missing-stage error and version fields of the selected source", () => {
+    const { input, output } = compileContract("S075");
     const request = { stage: "final", context: {}, locale: "en-US" };
     expect(input({ ...request, artifact: { kind: "image", assetVersionId: "asset-1" } })).toBe(true);
-    expect(input({ ...request, stage: undefined, artifact: { kind: "image", assetVersionId: "asset-1" } })).toBe(false);
+    // E14 verifies that the execution entry point rejects this request before reading its artifact.
+    expect(input({ ...request, stage: undefined, artifact: { kind: "image", assetVersionId: "asset-1" } })).toBe(true);
+    expect(output({ error: { code: "STAGE_REQUIRED" } })).toBe(true);
     expect(input({ ...request, artifact: { kind: "wx-prototype", projectId: "project-1", frameIndex: 0 } })).toBe(false);
     expect(input({ ...request, artifact: { kind: "description", text: "a".repeat(8001) } })).toBe(false);
   });
@@ -497,12 +520,14 @@ describe("S016 knowledge capture candidate", () => {
     dropped: [], gaps: [], blockers: [], generatedAt: source.observedAt,
   };
 
-  it("requires the source or upstream evidence for context-specific capture", () => {
-    const { input } = compileContract("S016");
+  it("validates scoped capture inputs and the error for missing source evidence", () => {
+    const { input, output } = compileContract("S016");
     expect(input(request)).toBe(true);
-    expect(input({ ...request, captureContext: "onboarding" })).toBe(false);
+    expect(input({ ...request, captureContext: "onboarding" })).toBe(true);
     expect(input({ ...request, captureContext: "onboarding", upstream: { onboardingQaRef: "qa-1" } })).toBe(true);
-    expect(input({ ...request, captureContext: "postmortem" })).toBe(false);
+    expect(input({ ...request, captureContext: "postmortem" })).toBe(true);
+    // E13 and E14 require execution to reject these inputs without proposing records.
+    expect(output({ error: { code: "CAPTURE_INPUT_INVALID", detail: "Missing required context evidence." } })).toBe(true);
   });
 
   it("rejects unsupported facts and write paths for non-writeable items", () => {
@@ -646,11 +671,14 @@ describe("S025 lead triage candidate", () => {
     proposedCrmUpdates: [], injectionFlags: [],
   };
 
-  it("requires one supplied lead in single mode and tiering in workflow mode", () => {
-    const { input } = compileContract("S025");
+  it("validates typed errors for an empty lead list or missing workflow tiering", () => {
+    const { input, output } = compileContract("S025");
     expect(input(request)).toBe(true);
-    expect(input({ ...request, leads: [] })).toBe(false);
-    expect(input({ ...request, mode: "workflow-gate" })).toBe(false);
+    // E18 and E8 verify the corresponding errors and forbid writes during execution.
+    expect(input({ ...request, leads: [] })).toBe(true);
+    expect(output({ error: { code: "TRIAGE_INPUT_INVALID", detail: "A single lead is required." } })).toBe(true);
+    expect(input({ ...request, mode: "workflow-gate" })).toBe(true);
+    expect(output({ error: { code: "TRIAGE_UPSTREAM_MISSING", detail: "A readable tiering result is required." } })).toBe(true);
     expect(input({ ...request, triageConfig: { priorityQuota: { p0MaxShare: 0 } } })).toBe(false);
   });
 
@@ -770,10 +798,12 @@ describe("S030 pipeline review candidate", () => {
     }],
     deals: [deal], focusList: [], changeProposals: [], injectionFlags: [],
   };
-  it("requires the forecast draft only in challenge mode and bounds the review scope", () => {
-    const { input } = compileContract("S030");
+  it("validates the missing forecast error and bounds the review scope", () => {
+    const { input, output } = compileContract("S030");
     expect(input(request)).toBe(true);
-    expect(input({ ...request, mode: "forecast-challenge" })).toBe(false);
+    // E17 verifies that execution returns no stage flow when the forecast draft is missing.
+    expect(input({ ...request, mode: "forecast-challenge" })).toBe(true);
+    expect(output({ error: { code: "PIPELINE_FORECAST_DRAFT_MISSING", detail: "A forecast draft is required." } })).toBe(true);
     expect(input({ ...request, mode: "forecast-challenge", forecastDraft: { draftRef: "draft-1", deals: [] } })).toBe(true);
     expect(input({ ...request, focusLimit: 26 })).toBe(false);
   });
@@ -1352,10 +1382,12 @@ describe("S076 design handoff candidate", () => {
     navigation: [], rawValues: [], acceptanceCriteria: [], uncoveredRequirements: [], untracedElements: [],
     workItemDrafts: [], blockers: [], gaps: [], readiness: "ready", gapsAcceptedBy: null, injectionFlags: [],
   };
-  it("requires a pinned prototype and disallows client-supplied run identity", () => {
-    const { input } = compileContract("S076");
+  it("validates the missing-prototype error and disallows client-supplied run identity", () => {
+    const { input, output } = compileContract("S076");
     expect(input(request)).toBe(true);
-    expect(input({ ...request, prototypeVersionId: undefined })).toBe(false);
+    // E14 verifies that the unpinned request cannot read a prototype.
+    expect(input({ ...request, prototypeVersionId: undefined })).toBe(true);
+    expect(output({ error: { code: "VERSION_REQUIRED" } })).toBe(true);
     expect(input({ ...request, orgId: "caller-claimed-org" })).toBe(false);
   });
   it("rejects unsupported design tokens, blockers hidden behind ready status, and caller acceptance", () => {
@@ -1730,8 +1762,8 @@ describe("S071 experiment design candidate", () => {
     expect(input({ ...request, metrics: { primary, guardrails: [{ ...primary, metricId: "errors" }] } })).toBe(false);
     const digest = "a".repeat(64);
     const report = {
-      designId: "d1", designVersion: 1, designDigest: digest, hypothesesDigest: digest, status: "not-run",
-      worthRunning: { verdict: "ship-without-test", reasons: ["Low risk"] },
+      designId: "d1", designVersion: 1, designDigest: digest, hypothesesDigest: digest, status: "frozen",
+      worthRunning: { verdict: "run-experiment", reasons: ["Check for interference"] },
       units: { ...units, design: "switchback", carryoverWashoutMinutes: 15 }, arms, hypotheses: [],
       multiplicity: { secondary: "none-no-secondary" },
       sampleSize: { perArm: { A: 100, B: 100 }, total: 200, mdeAbsolute: 0.05, mdeRelative: 0.1, analysisPopulation: "triggered",
@@ -1747,6 +1779,7 @@ describe("S071 experiment design candidate", () => {
     };
     expect(output(report)).toBe(true);
     expect(output({ ...report, designDigest: "draft" })).toBe(false);
+    expect(output({ ...report, status: "not-run", worthRunning: { verdict: "ship-without-test", reasons: ["Low risk"] } })).toBe(false);
   });
 });
 
