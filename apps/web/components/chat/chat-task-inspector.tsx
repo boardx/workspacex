@@ -28,7 +28,8 @@ import {
 } from "@/lib/chat-task-inspector-tabs";
 import type { ChatAttachment, ListThreadArtifactsOut, ListThreadAttachmentsOut } from "@/lib/live-chat";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { AgentArtifactVersionsPanel } from "@/components/chat/workbench/agent-artifact-versions-panel";
+import { AgentArtifactVersionsView } from "@/components/chat/workbench/agent-artifact-versions-panel";
+import { useAgentArtifactVersions } from "@/lib/chat-workbench/use-agent-artifact-versions";
 import { ChatArtifactView, type LoadedArtifact } from "@/components/chat/chat-artifact-view";
 import { ChatAttachmentView } from "@/components/chat/chat-attachment-view";
 import { ChatAttachmentPreviewModal } from "@/components/chat/chat-attachment-preview-modal";
@@ -252,10 +253,6 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
   const [artifactListMode, setArtifactListMode] = React.useState(true);
   const [enlargedFile, setEnlargedFile] = React.useState<{ threadId: string; attachment: ChatAttachment } | null>(null);
   React.useEffect(() => { setEnlargedFile(null); }, [threadId]);
-  // 「产物」页签统一外壳（见 `ChatArtifactsPanel` 的 `versions`）：版本面板把条数报上来，
-  // 外壳据此出总数与唯一的空态；统一刷新按钮同时触发两边重读。
-  const [versionsCount, setVersionsCount] = React.useState<number | null>(null);
-  const [versionsReload, setVersionsReload] = React.useState(0);
   /*
    * ⚠ 这里**故意没有**「关掉最后一份 ⇒ 回到列表」那条 effect。
    *
@@ -335,6 +332,16 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
   const hostOpen = hostPanel?.open === true;
   const hostInArtifacts = hostPanel?.placement === "artifacts";
   const collapsed = !hostOpen && override !== "expanded";
+  const generated = useAgentArtifactVersions({
+    threadId,
+    projectId: props.projectId,
+    sessionToken: props.bearer,
+    canEdit: props.canEditArtifacts,
+    onRunStarted: props.onRunStarted,
+    refreshKey: `${isRunning}:${artifactsCount}`,
+    enabled: !collapsed && !hostOpen && !hostPanel?.hostArtifactsOnly
+      && ((useOverview && overview) || activeTab === "artifacts"),
+  });
   const hostMobileOpen = mobile && Boolean(hostPanel) && !collapsed;
   React.useEffect(() => {
     if (!hostMobileOpen) return;
@@ -495,7 +502,7 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
           <button type="button" aria-label={t(collapsed ? "chatInspector.expand" : "chatInspector.collapse")}
             data-testid={collapsed ? "chat-task-workbench-inspector-expand" : "chat-task-workbench-inspector-collapse"}
             aria-expanded={!collapsed} onClick={() => {
-              if (collapsed) { setOverview(true); setOverride("expanded"); }
+              if (collapsed) setOverride("expanded");
               else closeInspector();
             }} className="flex h-8 w-8 items-center justify-center rounded-control text-muted-foreground transition-colors duration-fast hover:bg-muted">
             {collapsed ? <PanelRightOpen aria-hidden className="h-4 w-4" /> : <PanelRightClose aria-hidden className="h-4 w-4" />}
@@ -647,7 +654,7 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
               {attachUploadPort && <ChatSidebarUploadButton ctl={attachUploadPort} disabled={!hasSelection || !canUpload} />}
             </div>
             <h4 className="px-2 text-12 font-medium">{t(TAB_META.artifacts.labelKey)}</h4>
-            {!loading && !artifactsError && artifactsCount === 0 && (
+            {!loading && !artifactsError && artifacts !== null && artifactsCount === 0 && generated.count === 0 && (
               <p className="px-2 text-12 text-muted-foreground">{t("chatInspector.artifacts.empty")}</p>
             )}
             {artifacts?.items.map((item) => (
@@ -656,6 +663,22 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
                 openArtifactInPanel(item);
               }} />
             ))}
+            {generated.artifacts.map((artifact) => (
+              <OverviewRow key={artifact.artifactId} label={artifact.name} detail={t("chatInspector.previewItem")} onClick={() => {
+                generated.selectArtifact(artifact.artifactId);
+                setArtifactListMode(true);
+                selectTab("artifacts");
+              }} />
+            ))}
+            {generated.loading && generated.count === null && !loading && (
+              <p role="status" className="px-2 text-12 text-muted-foreground">{t("artifactVersions.loading")}</p>
+            )}
+            {generated.loadFailed && (
+              <div className="px-2 text-12 text-muted-foreground" role="alert">
+                <p>{t("artifactVersions.loadFailed")}</p>
+                <OverviewRow label={t("ui.retry")} onClick={generated.refreshList} />
+              </div>
+            )}
             <OverviewRow label={t("chatInspector.artifacts.viewAll")} onClick={() => {
               setArtifactListMode(true);
               selectTab("artifacts");
@@ -762,24 +785,13 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
               error={artifactsError}
               onRetry={onRetry}
               onOpen={threadId ? openArtifactInPanel : onOpenArtifact}
-              versions={threadId ? (
-                <AgentArtifactVersionsPanel
-                  key={threadId}
-                  embedded
-                  threadId={threadId}
-                  projectId={props.projectId}
-                  canEdit={props.canEditArtifacts ?? false}
-                  refreshKey={`${isRunning}:${artifactsCount}:${versionsReload}`}
-                  onRunStarted={props.onRunStarted}
-                  onCountChange={setVersionsCount}
-                />
-              ) : null}
+              versions={threadId ? <AgentArtifactVersionsView embedded state={generated} /> : null}
               hostArtifact={hasSelection && hostInArtifacts && hostPanel.savedArtifactTitle ? {
                 title: hostPanel.savedArtifactTitle,
                 onOpen: () => hostPanel.onOpenChange(true),
               } : undefined}
-              versionsCount={threadId ? versionsCount : 0}
-              onRefresh={() => { onRetry(); setVersionsReload((v) => v + 1); }}
+              versionsCount={threadId ? generated.count : 0}
+              onRefresh={() => { onRetry(); generated.refreshList(); generated.refreshProgress(); }}
             />
             )}
             </>

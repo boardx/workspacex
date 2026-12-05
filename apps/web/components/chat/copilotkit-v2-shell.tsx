@@ -1213,7 +1213,8 @@ export function CopilotKitV2Shell({
       event.preventDefault();
       // Hidden on mobile or when collapsed on desktop. Focus after React reveals it.
       if (searchRef.current?.getClientRects().length === 0) {
-        if (window.matchMedia?.("(max-width: 767px)").matches) setMobileListOpen(true);
+        const layout = layoutRef.current;
+        if (layout && getComputedStyle(layout).flexDirection === "column") setMobileListOpen(true);
         else if (splitLayout) updateSessionListCollapsed(false);
       }
       requestSearchFocus();
@@ -1227,6 +1228,7 @@ export function CopilotKitV2Shell({
     searchRef.current?.select();
   }, [searchRequest]);
 
+  const sessionToggleLabel = t(sessionListCollapsed ? "chatEntry.expandConversationList" : "chatEntry.collapseConversationList");
   const threadShareButton = selectedThreadId && bearer && threadDetail?.thread.id === selectedThreadId && threadDetail.thread.createdBy === session?.userId && <ChatShareButton key={JSON.stringify([selectedThreadId, bearer, currentOrgId])} threadId={selectedThreadId} bearer={bearer} />;
   return (
     <div ref={layoutRef}
@@ -1421,8 +1423,8 @@ export function CopilotKitV2Shell({
               <button type="button"
                 className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:flex"
                 data-testid="chat-session-list-toggle"
-                aria-label={t(sessionListCollapsed ? "chatEntry.expandConversationList" : "chatEntry.collapseConversationList")}
-                title={t(sessionListCollapsed ? "chatEntry.expandConversationList" : "chatEntry.collapseConversationList")}
+                aria-label={sessionToggleLabel}
+                title={sessionToggleLabel}
                 aria-controls={sessionPaneId}
                 aria-expanded={!sessionListCollapsed}
                 onClick={() => updateSessionListCollapsed(!sessionListCollapsed)}

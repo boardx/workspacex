@@ -126,3 +126,27 @@ it("enlarges the already loaded version without another request", async () => {
   expect(screen.queryByRole("dialog")).toBeNull();
   await waitFor(() => expect(screen.getByTestId("artifact-version-enlarge")).toHaveFocus());
 });
+
+it("keeps a different version and its draft selected when a revision finishes", async () => {
+  let finish!: (value: Awaited<ReturnType<typeof getAgentRun>>) => void;
+  vi.mocked(getAgentRun).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  vi.mocked(continueAgentArtifact).mockResolvedValueOnce({ runId: "edit-run", artifactId: artifact.artifactId });
+  render(<AgentArtifactVersionsPanel threadId="thread-a" canEdit />);
+  const picker = await screen.findByTestId("artifact-version-picker");
+  const editor = screen.getByTestId("artifact-edit-instruction");
+  fireEvent.change(picker, { target: { value: "1" } });
+  fireEvent.change(editor, { target: { value: "Keep this separate draft" } });
+  fireEvent.change(picker, { target: { value: "2" } });
+  fireEvent.change(editor, { target: { value: "Revise version two" } });
+  fireEvent.click(screen.getByTestId("artifact-continue"));
+  await waitFor(() => expect(getAgentRun).toHaveBeenCalledTimes(1));
+  fireEvent.change(picker, { target: { value: "1" } });
+
+  await act(async () => { finish({ status: "succeeded" } as Awaited<ReturnType<typeof getAgentRun>>); });
+  expect(await screen.findByText("新版本已生成。")).toBeVisible();
+  expect(screen.getByText("基于「report.md」版本 2")).toBeVisible();
+  expect(picker).toHaveValue("1");
+  expect(editor).toHaveValue("Keep this separate draft");
+  fireEvent.change(picker, { target: { value: "2" } });
+  expect(editor).toHaveValue("");
+});

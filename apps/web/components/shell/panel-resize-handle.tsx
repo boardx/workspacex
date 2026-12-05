@@ -114,7 +114,7 @@ export function PanelResizeHandle({
       // 双击回默认宽度——和键盘的 Enter/Space 同一个动作，鼠标用户也该有
       onDoubleClick={() => { onWidthChange(percentage?.reset ?? widthFromKey(edge, width, "Enter", false, viewport()) ?? width); }}
       className={cn(
-        // 视觉上是一条细线，命中区比它宽（6px）——1px 的把手谁也抓不住
+        // The hit area extends beyond the visible edge.
         "group absolute inset-y-0 z-10 w-2 cursor-col-resize touch-none",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         edge === "left" ? "-left-0.5" : "-right-0.5",
@@ -125,6 +125,7 @@ export function PanelResizeHandle({
         aria-hidden
         className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-transparent transition-colors duration-fast group-hover:bg-ring group-focus-visible:bg-ring"
       />
+      {controls && <span aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 h-6 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-border transition-colors duration-fast group-hover:bg-ring group-focus-visible:bg-ring" />}
     </div>
   );
 }

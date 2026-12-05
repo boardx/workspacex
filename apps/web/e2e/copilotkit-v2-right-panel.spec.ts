@@ -179,20 +179,21 @@ test("chat panel geometry stays stable as the user resizes, collapses and opens 
   await page.setViewportSize({ width: 1366, height: 850 });
   const threadId = await openFreshThread(page);
   const fileName = `综合测试报告-${"very-long-unbroken-report-name-".repeat(9)}.pdf`;
-  const contentUrl = "/artifacts/layout-report/versions/1/content";
+  const artifactUrl = "/artifacts/layout-report/versions";
   const pdf = await PDFDocument.create();
   pdf.addPage().drawText("Chat artifact preview geometry");
   const bytes = Buffer.from(await pdf.save());
   await page.route(`**/agent-artifacts/threads/${threadId}*`, (route) => route.fulfill({
     json: { artifacts: [{
       artifactId: "layout-report", threadId, name: fileName, kind: "pdf",
-      versions: [{
-        version: 1, producedByRunId: "fixture-run", producedByStepId: "fixture-step",
-        createdAt: "2026-12-05T00:00:00Z", sizeBytes: bytes.length, changeNote: "Layout fixture", contentUrl,
-      }],
+      versions: [1, 2].map((version) => ({
+        version, producedByRunId: "fixture-run", producedByStepId: "fixture-step",
+        createdAt: "2026-12-05T00:00:00Z", sizeBytes: bytes.length, changeNote: "Layout fixture",
+        contentUrl: `${artifactUrl}/${version}/content`,
+      })),
     }] },
   }));
-  await page.route(`**${contentUrl}`, (route) => route.fulfill({ contentType: "application/pdf", body: bytes }));
+  await page.route(`**${artifactUrl}/*/content`, (route) => route.fulfill({ contentType: "application/pdf", body: bytes }));
 
   const sidebar = page.getByTestId("copilotkit-v2-thread-sidebar");
   const center = page.getByTestId("copilotkit-v2-thread-topbar");
@@ -224,7 +225,7 @@ test("chat panel geometry stays stable as the user resizes, collapses and opens 
 
   await open.click();
   const overview = (await inspector.boundingBox())!;
-  await page.getByRole("button", { name: /查看产物与版本|View artifacts and versions/ }).click();
+  await page.getByTestId("chat-session-overview").getByRole("button", { name: /综合测试报告/ }).click();
   const picker = page.getByTestId("artifact-picker");
   await expect(picker).toBeVisible();
   await expect(inspector.locator("iframe")).toBeVisible();
@@ -239,6 +240,24 @@ test("chat panel geometry stays stable as the user resizes, collapses and opens 
   expect(menu.x + menu.width).toBeLessThanOrEqual(1366);
   await page.keyboard.press("Escape");
   await page.screenshot({ path: testInfo.outputPath("chat-docked-pdf.png") });
+
+  const versionPicker = page.getByTestId("artifact-version-picker");
+  await versionPicker.click();
+  await page.getByRole("menuitemradio", { name: /^(版本 1|Version 1)$/ }).click();
+  const versionName = /选择版本，当前为版本 1|Choose a version, selected version 1/;
+  await expect(versionPicker).toHaveAccessibleName(versionName);
+  const enlarge = page.getByTestId("artifact-version-enlarge");
+  await enlarge.click();
+  const largePreview = page.getByRole("dialog").filter({ has: page.getByTestId("artifact-version-enlarge-close") });
+  await expect(largePreview.getByText(/^(版本 1|Version 1)$/)).toBeVisible();
+  expect((await largePreview.locator("iframe").boundingBox())!.height).toBeGreaterThan(400);
+  await page.screenshot({ path: testInfo.outputPath("chat-enlarged-pdf.png") });
+  await page.getByTestId("artifact-version-enlarge-close").click();
+  await expect(enlarge).toBeFocused();
+  await page.getByTestId("chat-task-workbench-inspector-collapse").click();
+  await expect(inspector).toBeHidden();
+  await open.click();
+  await expect(versionPicker).toHaveAccessibleName(versionName);
 
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(splitter).toBeHidden();
