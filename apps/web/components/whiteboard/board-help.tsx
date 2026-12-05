@@ -66,6 +66,7 @@ export function BoardHelp({ shortcutScope }: { shortcutScope?: RefObject<HTMLEle
   return (
     <BoardToolPopover
       label={label}
+      showChevron={false}
       open={open}
       onOpenChange={next => {
         setOpen(next);
