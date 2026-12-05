@@ -291,6 +291,17 @@ metadata:
                   required:
                     - s033Ref
                     - qbrRelativeToActionBy
+                evidenceTable:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      where: { type: string }
+                      sourceRef: { type: string }
+                      numbers:
+                        type: array
+                        items: { type: string }
+                    required: [where, sourceRef, numbers]
                 undisclosableQuestions:
                   type: array
                   items:

@@ -4,4 +4,6 @@ import type { EscalationArtifact } from "./s189-types";
 
 import type { KbArtifact } from "./s190-types";
 
-export type SupportArtifact = TriageArtifact | ReplyArtifact | EscalationArtifact | KbArtifact;
+import type { QbrArtifact } from "./s191-types";
+
+export type SupportArtifact = TriageArtifact | ReplyArtifact | EscalationArtifact | KbArtifact | QbrArtifact;

@@ -1,18 +1,44 @@
 {
-  "metrics": [
+  "documents": [
     {
-      "metricRef": "m-onboard-days",
-      "target": 14,
-      "actual": 12,
-      "unit": "day",
-      "direction": "lower-is-better"
+      "sourceId": "m-onboard-days",
+      "versionId": "v1",
+      "projectId": "qbr-project",
+      "title": "合成客户回顾记录",
+      "body": "S191 合成客户回顾记录",
+      "supportArtifact": {
+        "kind": "qbr-goal-metric",
+        "account": "A-7",
+        "runId": "run-9",
+        "start": "2026-07-01",
+        "end": "2026-09-30",
+        "goalId": "G1",
+        "customerApproved": true,
+        "target": 14,
+        "actual": 12,
+        "unit": "day",
+        "direction": "lower-is-better"
+      }
     },
     {
-      "metricRef": "m-weekly-active",
-      "target": 200,
-      "actual": 140,
-      "unit": "user",
-      "direction": "higher-is-better"
+      "sourceId": "m-weekly-active",
+      "versionId": "v1",
+      "projectId": "qbr-project",
+      "title": "合成客户回顾记录",
+      "body": "S191 合成客户回顾记录",
+      "supportArtifact": {
+        "kind": "qbr-goal-metric",
+        "account": "A-7",
+        "runId": "run-9",
+        "start": "2026-07-01",
+        "end": "2026-09-30",
+        "goalId": "G2",
+        "customerApproved": true,
+        "target": 200,
+        "actual": 140,
+        "unit": "user",
+        "direction": "higher-is-better"
+      }
     }
   ]
 }
