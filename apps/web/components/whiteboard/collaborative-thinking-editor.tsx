@@ -282,7 +282,10 @@ export function CollaborativeThinkingEditor({ artifactFocus, organizeFitRequest,
     if (mutationBlocked) { setNotice(layoutPreview ? "请先应用或取消当前布局预览。" : "当前白板为只读，不能修改。"); return false; }
     const rejection=ordinaryMindmapCommandRejection(readObjects(doc),envelope.commands);if(rejection){setNotice(rejection);return false;}
     try { const accepted = model.execute(envelope); if (!accepted) { setNotice("操作未应用：命令通道尚未就绪，请重试。"); return false; } setNotice(""); return true; }
-    catch { setNotice("操作未应用：请检查对象是否仍存在或内容是否超出限制。"); return false; }
+    catch (error) {
+      if (!(error instanceof Error && error.message === "PENDING_LIMIT")) setNotice("操作未应用：请检查对象是否仍存在或内容是否超出限制。");
+      return false;
+    }
   }, [layoutPreview, model, mutationBlocked, doc]);
   const execute = useCallback((commands: WhiteboardCommand[], gestureId = crypto.randomUUID()) => dispatchEnvelope({ boardId, clientId, gestureId, commands }), [boardId, clientId, dispatchEnvelope]);
   const replaceContent = useCallback((id: string, content: CanonicalContentObject): boolean => {
