@@ -3,7 +3,7 @@ import { fingerprint } from "./s021-company-evidence";
 import { blockedBy, canonical, clean, confidenceSummary, keyForStatement, normalizeNeed, qualify, relevant, stepFor, weakest } from "./s065-policy";
 import { dimensions, type Assessment, type Comparison, type Input, type Level, type LocatedFinding, type Opportunity, type Solution, type Unplaced } from "./s065-types";
 
-export type Candidate = { text: string; rows: LocatedFinding[]; conflictKey?: string };
+export type S065Candidate = { text: string; rows: LocatedFinding[]; conflictKey?: string };
 const abstract = /^(?:待验证[:：]\s*)?(?:改善体验|提高效率|优化流程|更好使用|improve the experience|improve efficiency|make it better)[。.!]?$/iu;
 const level: Record<Level, number> = { unknown: 0, low: 1, medium: 2, high: 3 };
 const link = { unproven: 0, indirect: 1, direct: 2 } as const;
@@ -37,7 +37,7 @@ function splitConflict(claim: string) {
 }
 
 export function collectCandidates(input: Input, findings: LocatedFinding[], zh: boolean) {
-  const candidates = new Map<string, Candidate>();
+  const candidates = new Map<string, S065Candidate>();
   const solutions: { text: string; origin: Solution["origin"] }[] = [];
   const unplaced: Unplaced[] = [];
   const add = (raw: string, rows: LocatedFinding[], conflictKey?: string) => {
@@ -80,7 +80,7 @@ function nextIds(existing: Opportunity[]) {
   return () => `O${++next}`;
 }
 
-function newOpportunity(next: () => string, candidate: Candidate, steps: string[], zh: boolean): Opportunity {
+function newOpportunity(next: () => string, candidate: S065Candidate, steps: string[], zh: boolean): Opportunity {
   return {
     oppId: next(), parentId: "root", journeyStep: stepFor(candidate.text, steps),
     statement: qualify(candidate.text, candidate.rows, zh),
@@ -90,7 +90,7 @@ function newOpportunity(next: () => string, candidate: Candidate, steps: string[
   };
 }
 
-export function populateTree(candidates: Candidate[], prior: Opportunity[], steps: string[], zh: boolean, known: Map<string, LocatedFinding>) {
+export function populateTree(candidates: S065Candidate[], prior: Opportunity[], steps: string[], zh: boolean, known: Map<string, LocatedFinding>) {
   const rows = structuredClone(prior);
   const find = new Map(rows.map(row => [keyForStatement(row.statement), row]));
   const next = nextIds(prior);

@@ -2,7 +2,7 @@ import type { Certainty, Reversibility } from "./s012-decision-policy";
 
 export type Governance = "individual" | "committee" | "board" | "party-committee-collective";
 export type BriefProfile = "executive" | "decision-science" | "process-change" | "requirements";
-export type Omission = "unauthorized" | "expired" | "withdrawn" | "insufficient-certainty" | "citation-reverify-failed";
+export type S012Omission = "unauthorized" | "expired" | "withdrawn" | "insufficient-certainty" | "citation-reverify-failed";
 export type EvidenceBasis = { kind: "claim" | "finding" | "assumption"; id: string };
 export type Assessment = {
   optionId: string;

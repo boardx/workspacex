@@ -1,4 +1,27 @@
 {
-  "ref": "doc:opc-repeat-observed-zero",
-  "text": "台账覆盖 2026-04-01 至 2026-04-30 的完整观察期，8 家合格客户均核验，实测复购 0 次。未提供纵向留存队列或流失率。"
+  "documents": [
+    {
+      "sourceId": "doc:opc-repeat-observed-zero",
+      "versionId": "v1",
+      "projectId": "business-model-project",
+      "title": "合成商业模式记录",
+      "body": "S199 合成财务与业务评测记录",
+      "executiveReaders": [
+        "finance-reviewer"
+      ],
+      "executiveArtifact": {
+        "kind": "model-source",
+        "sourceKind": "document",
+        "subject": "青禾 SaaS（合成）",
+        "asOf": "2026-06-30",
+        "repeat": {
+          "complete": true,
+          "start": "2026-04-01",
+          "end": "2026-04-30",
+          "eligibleCustomers": 8,
+          "repeatTransactions": 0
+        }
+      }
+    }
+  ]
 }

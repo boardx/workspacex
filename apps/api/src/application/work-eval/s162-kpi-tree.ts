@@ -1,7 +1,7 @@
 import { LoopbackRefusal } from "./eval-runner";
 
 export type Relation = "sum" | "product" | "ratio" | "driver";
-export type Reason = "vanity" | "no-owner" | "unactionable" | "duplicate" | "gameable-without-guardrail";
+export type S162Reason = "vanity" | "no-owner" | "unactionable" | "duplicate" | "gameable-without-guardrail";
 export type Metric = {metricId:string; name:string; currentValue?:number; unit?:string; owner?:string};
 export type KpiInput = {
   mode:"design-new"|"review-existing"; scope:string; objective:string; reviewCadence:string; domainPack?:string; jurisdiction?:string;
@@ -17,7 +17,7 @@ export type KpiNode = {
   target:Target|null; thresholds?:Thresholds; gamingRisk?:string; guardedBy?:string[]; definitionRef?:string;
 };
 export type KpiEdge = {parent:string;child:string;relation:Relation;hypothesis?:string;evidenceRef?:string;confidence?:"assumed"|"evidenced"};
-export type KpiVerdict = {metricId:string;verdict:"keep"|"reframe"|"demote-to-diagnostic"|"drop";reasons:Reason[];mappedTo?:string};
+export type KpiVerdict = {metricId:string;verdict:"keep"|"reframe"|"demote-to-diagnostic"|"drop";reasons:S162Reason[];mappedTo?:string};
 export type KpiTree = {
   mode:KpiInput["mode"];domainPack:string;domainPackSource:"input"|"fallback";
   decisionQuestion:string;nodes:KpiNode[];edges:KpiEdge[];

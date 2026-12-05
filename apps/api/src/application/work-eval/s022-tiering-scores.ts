@@ -1,5 +1,5 @@
 import { dateBoundary, normalizedQuantity } from "./s021-company-evidence";
-import type { Axis, Disqualifier, Icp, Override, Row, Scalar, Snapshot, Tier, TieringFixture, Weights } from "./s022-tiering-types";
+import type { Axis, Disqualifier, Icp, Override, Row, Scalar, S022Snapshot, Tier, TieringFixture, Weights } from "./s022-tiering-types";
 
 export const defaults: Weights = {
   fit: { industry: 3, size: 3, targetRole: 2, disqualification: 2 },
@@ -132,7 +132,7 @@ function criterion(fields: Record<string, Scalar>, rule: Disqualifier) {
 const axisQuality = (entries: string[], value: Scalar | undefined) =>
   typeof value === "string" && entries.some(row => normal(row) === normal(value));
 
-export function buildRows(account: Snapshot, icp: Icp, mapping: FieldMap, weights: Weights,
+export function buildRows(account: S022Snapshot, icp: Icp, mapping: FieldMap, weights: Weights,
   overrides: Override[], asOf: string, onlyFirmographics: boolean) {
   const f = account.fields;
   const w = weights.fit;

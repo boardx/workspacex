@@ -5,7 +5,7 @@ import { privateText } from "./s025-triage-policy";
 import { conversion, stageFlow, stageMoves } from "./s030-review-metrics";
 import { dayKey, focusReasons, reviewDeal, validOpportunity } from "./s030-review-policy";
 import { days, utcTime } from "./s168-calendar";
-import type { Closed, Opportunity, ReviewInput, ReviewedDeal, ScopeKind, Window } from "./s030-pipeline-types";
+import type { Closed, Opportunity, ReviewInput, ReviewedDeal, ScopeKind, S030Window } from "./s030-pipeline-types";
 
 const error = (code: string, detail: string, fields?: string[]) => ({ error: { code: `PIPELINE_${code}`, detail, ...(fields && { fields }) } });
 const compare = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
@@ -104,7 +104,7 @@ function rankFocus(reviewed: ReviewedDeal[], input: ReviewInput) {
   }));
 }
 
-function windowFor(input: ReviewInput): Window | undefined {
+function windowFor(input: ReviewInput): S030Window | undefined {
   if (input.window) return input.window;
   if (input.mode === "weekly" && isoDate(input.asOf)) {
     const start = new Date(Date.parse(input.asOf) - 7 * days).toISOString().slice(0, 10);

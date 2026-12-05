@@ -1,6 +1,6 @@
 ---
 name: draft-support-response
-version: 1.0.0
+version: 1.0.1
 capability_id: WX-WORK-S188
 description: 为客户工单或邮件起草带支持场景语境的回复草稿：按情境选结构、逐条回应所问、事实用槽位（未填就是未填）、承诺必须有来源、内部备注与正文分离。只出草稿，绝不发送。
 metadata:
@@ -258,6 +258,9 @@ metadata:
                       - resolution-record
                       - caller-supplied
                       - unfilled
+                  text:
+                    type: string
+                    description: 可回查的已核实正文事实，未填槽没有正文事实
                 required:
                   - slotId
                   - source

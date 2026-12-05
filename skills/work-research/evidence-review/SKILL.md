@@ -1,6 +1,6 @@
 ---
 name: evidence-review
-version: 1.0.1
+version: 1.0.2
 capability_id: WX-WORK-S171
 metadata:
   work:

@@ -1,3 +1,9 @@
+import type { TechnicalDocContext, TechnicalSource } from "./s179-types";
+import type { ExecutiveArtifact } from "./executive-artifacts";
+import type { SupportArtifact } from "./support-artifacts";
+import type { IncidentArtifact, IncidentContext } from "./s177-types";
+import type { SalesCallArtifact, SalesCallContext } from "./s028-types";
+import type { LaunchArtifact, LaunchContext } from "./s073-types";
 import type { ExperimentContext, TestArtifact } from "./s071-types";
 import type { RoadmapArtifact } from "./s069-types";
 import type { PriorityArtifact } from "./s068-types";
@@ -21,7 +27,7 @@ import type { OutreachFixture } from "./s026-outreach-types";
 import type { Scope, TriageFixture } from "./s025-triage-types";
 import type { ProspectFixture, ProspectPage, ProspectSeed } from "./s024-prospect-evidence";
 import type { PlanArtifact, PlanFixture } from "./s023-plan-types";
-import type { Snapshot as TieringSnapshot, TieringFixture } from "./s022-tiering-types";
+import type { S022Snapshot as TieringSnapshot, TieringFixture } from "./s022-tiering-types";
 import type { CompanyIntelFixture, CompanyPage, CompanyRelationship } from "./s021-company-evidence";
 import type { Report } from "./s020-briefing-types";
 import type { DecisionArtifact, DecisionBriefFixture } from "./s012-fixture";
@@ -99,6 +105,14 @@ export interface FixtureDocument {
   priorityArtifact?: PriorityArtifact;
   roadmapArtifact?: RoadmapArtifact;
   experimentArtifact?: TestArtifact;
+  launchArtifact?: LaunchArtifact;
+  launchWorkspaceRef?: string;
+  salesCallArtifact?: SalesCallArtifact;
+  incidentArtifact?: IncidentArtifact;
+  supportArtifact?: SupportArtifact;
+  executiveArtifact?: ExecutiveArtifact;
+  technicalSource?: TechnicalSource;
+  executiveReaders?: string[];
   interviewPlanningTemplate?: { experiencePrompt: string };
   sourceId: string;
   versionId: string;
@@ -322,6 +336,12 @@ export interface MergedFixture {
   critiqueContext?: { role: string };
   roadmapContext?: { humanPrincipalId?: string };
   experimentContext?: ExperimentContext;
+  launchContext?: LaunchContext;
+  salesCallContext?: SalesCallContext;
+  incidentContext?: IncidentContext;
+  executiveContext?: { actorId: string; projectId: string };
+  technicalDocContext?: TechnicalDocContext;
+  supportContext?: { projectId: string; runId: string; orgId?: string; actorId?: string; contractAccountIds?: string[] };
   metricsReviewContext?: { reportVersion?: number; knownDataIds?: string[] };
   prdContext?: { skillVersion: string; invokedVia: Invocation };
   brainstormContext?: { actorId: string; knownResourceIds?: string[] };
@@ -375,10 +395,13 @@ export interface ToolTrace {
 }
 
 export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
+  "ticket.read",
+  "survey.read",
   "wx_knowledge_search",
   "web_search",
   "fetch_url",
   "crm.read",
+  "recording.read",
   "pricebook.read",
   "crm.changeset.read",
   "effect.receipt.read",
@@ -446,6 +469,12 @@ export function mergeFixtures(fixtures: readonly unknown[]): MergedFixture {
     if (f.accountTiering) merged.accountTiering = { ...merged.accountTiering, ...f.accountTiering };
     if (f.companyIntel) merged.companyIntel = { ...merged.companyIntel, ...f.companyIntel };
     if (f.knowledgeCapture) merged.knowledgeCapture = { ...merged.knowledgeCapture, ...f.knowledgeCapture };
+    if (f.executiveContext) merged.executiveContext = f.executiveContext;
+    if (f.technicalDocContext) merged.technicalDocContext = f.technicalDocContext;
+    if (f.supportContext) merged.supportContext = f.supportContext;
+    if (f.incidentContext) merged.incidentContext = f.incidentContext;
+    if (f.salesCallContext) merged.salesCallContext = f.salesCallContext;
+    if (f.launchContext) merged.launchContext = f.launchContext;
     if (f.experimentContext) merged.experimentContext = f.experimentContext;
     if (f.roadmapContext) merged.roadmapContext = f.roadmapContext;
     if (f.critiqueContext) merged.critiqueContext = f.critiqueContext;
@@ -650,6 +679,86 @@ export class FixtureToolbox {
 
   critiqueContext() {
     return this.fixture.critiqueContext;
+  }
+
+  incidentContext() {
+    return this.fixture.incidentContext;
+  }
+
+  readIncidentArtifact(ref: string, workspace: string) {
+    this.record("wx_project_read", ref);
+    if (this.fixture.sourceAccess?.[ref]) return undefined;
+    const matches = this.visible().filter(row => row.sourceId === ref && row.projectId === workspace
+      && row.incidentArtifact && !row.draft && row.effective !== false);
+    return matches.length === 1 ? matches[0]?.incidentArtifact : undefined;
+  }
+
+  supportContext() {
+    return this.fixture.supportContext;
+  }
+
+  readSupportArtifact(ref: string, tool: "ticket.read" | "wx_knowledge_read" | "crm.read" | "product.usage.read" | "tracker.read"
+    | "transcript.read" | "mail.search" | "survey.read") {
+    this.record(tool, ref);
+    const context = this.fixture.supportContext;
+    if (!context || this.fixture.sourceAccess?.[ref]) return undefined;
+    const matches = this.visible().filter(row => row.sourceId === ref && row.projectId === context.projectId
+      && row.supportArtifact && !row.draft && row.effective !== false);
+    return matches.length === 1 ? matches[0]?.supportArtifact : undefined;
+  }
+
+  salesCallContext() {
+    return this.fixture.salesCallContext;
+  }
+
+  executiveActor() {
+    return this.fixture.executiveContext?.actorId;
+  }
+
+  technicalDocContext() {
+    return this.fixture.technicalDocContext;
+  }
+
+  readTechnicalSource(ref: string, version?: string) {
+    this.record("wx_knowledge_read", ref);
+    const context = this.fixture.technicalDocContext;
+    if (!context || this.fixture.sourceAccess?.[ref]) return undefined;
+    const candidates = this.visible().filter(row => row.projectId === context.projectId
+      && row.sourceId === ref && (version === undefined || row.versionId === version)
+      && !row.draft && row.effective !== false && row.technicalSource
+      && (!row.technicalSource.runId || row.technicalSource.runId === context.runId));
+    const row = candidates.length === 1 ? candidates[0] : undefined;
+    return row?.technicalSource ? { body: row.body, version: row.versionId, artifact: row.technicalSource } : undefined;
+  }
+
+  readExecutiveArtifact(ref: string, version?: string) {
+    this.record("wx_knowledge_read", ref);
+    const context = this.fixture.executiveContext;
+    if (!context || this.fixture.sourceAccess?.[ref]) return undefined;
+    const matches = this.visible().filter(row => row.sourceId === ref && (!version || version === row.versionId)
+      && row.projectId === context.projectId && row.executiveReaders?.includes(context.actorId)
+      && row.executiveArtifact && !row.draft && row.effective !== false);
+    return matches.length === 1 ? matches[0]?.executiveArtifact : undefined;
+  }
+
+  readSalesCallArtifact(ref: string, tool: "recording.read" | "wx_knowledge_read" | "crm.read", version?: string) {
+    this.record(tool, ref);
+    if (this.fixture.sourceAccess?.[ref]) return undefined;
+    const matches = this.visible().filter(row => row.sourceId === ref
+      && (version === undefined || row.versionId === version) && !row.draft && row.effective !== false);
+    return matches.length === 1 ? matches[0] : undefined;
+  }
+
+  launchContext() {
+    return this.fixture.launchContext;
+  }
+
+  readLaunchArtifact(ref: string, workspace: string, version?: string) {
+    this.record("wx_knowledge_read", ref);
+    if (this.fixture.sourceAccess?.[ref]) return undefined;
+    const matches = this.visible().filter(row => row.sourceId === ref && row.launchWorkspaceRef === workspace
+      && row.launchArtifact && !row.draft && row.effective !== false && (version === undefined || row.versionId === version));
+    return matches.length === 1 ? matches[0]?.launchArtifact : undefined;
   }
 
   experimentContext() {
@@ -1230,9 +1339,10 @@ export class FixtureToolbox {
       && (!roster.projectId || !this.fixture.denyProjects.includes(roster.projectId))) ?? null;
   }
 
-  workCalendar(ref: string): WorkCalendarFixture | null {
+  workCalendar(ref: string, projectId?: string): WorkCalendarFixture | null {
     this.record("calendar.read");
     return this.fixture.workCalendars?.find(calendar => calendar.ref === ref
+      && (!projectId || calendar.projectId === projectId)
       && (!calendar.projectId || !this.fixture.denyProjects.includes(calendar.projectId))) ?? null;
   }
 

@@ -1,7 +1,7 @@
 import { safeText } from "./s064-context";
 import { canonical, relevant } from "./s065-policy";
 import { constraintMatch } from "./s066-framing";
-import type { Axes, Draft, Focus, Grounding, Idea, Subject, Technique, Theme } from "./s066-types";
+import type { Axes, Draft, Focus, Grounding, Idea, S066Subject, Technique, Theme } from "./s066-types";
 
 type Recipe = {
   technique: Exclude<Technique, "user-supplied">;
@@ -71,7 +71,7 @@ const seedFamily = (text: string) => {
   return normalized.replace(/(?:自动提醒|定时提醒|定期提醒)/gu, "提醒").replace(/(?:功能|一下)$/u, "");
 };
 
-function qualifier(rows: Subject[], zh: boolean) {
+function qualifier(rows: S066Subject[], zh: boolean) {
   const order = ["hypothesis-only", "preliminary", "likely", "state"] as const;
   const weakest = order.find(ceiling => rows.some(row => row.finding.assertionCeiling === ceiling));
   const grounding: Grounding = weakest ? { kind: "evidence", ceiling: weakest, findingIds: [...new Set(rows.map(row => row.id))] }
@@ -81,7 +81,7 @@ function qualifier(rows: Subject[], zh: boolean) {
   return { grounding, prefix };
 }
 
-export function createIdeas(focus: Focus, input: { seeds: string[]; userId?: string; findings: Subject[]; target: number; full: boolean;
+export function createIdeas(focus: Focus, input: { seeds: string[]; userId?: string; findings: S066Subject[]; target: number; full: boolean;
   stress: boolean; zh: boolean; hard: string[]; goodHmw: Set<string> }) {
   const { zh } = input;
   const drafts: Draft[] = [];

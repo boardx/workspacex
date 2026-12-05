@@ -16,7 +16,7 @@ export type Technique = "hmw" | "analogy" | "inversion" | "decomposition" | "hat
 export type Axes = { scope: "tweak" | "bet"; approach: "product" | "process" | "policy"; timing: "quick" | "long"; valence: "add" | "subtract" | "invert" };
 export type Focus = { actor: string; objective: string; task: string; context: string };
 export type Grounding = { kind: "evidence"; findingIds: string[]; ceiling: SynthesisFinding["assertionCeiling"] } | { kind: "speculative" };
-export type Subject = { id: string; finding: SynthesisFinding & { confidence: "low" | "medium" | "high" }; topic: string };
+export type S066Subject = { id: string; finding: SynthesisFinding & { confidence: "low" | "medium" | "high" }; topic: string };
 export type Idea = {
   ideaId: string;
   title: string;

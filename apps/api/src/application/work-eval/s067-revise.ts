@@ -1,7 +1,7 @@
 import { safeText } from "./s064-context";
 import { canonical } from "./s065-policy";
 import { designRequirement, maxRequirement, nextAcceptance, splitBehaviors, statementKey } from "./s067-requirements";
-import type { DraftContext, NonGoal, Question, Requirement, Snapshot } from "./s067-types";
+import type { DraftContext, NonGoal, Question, Requirement, S067Snapshot } from "./s067-types";
 
 type Operations = { retire: string[]; rewrite: { id: string; intent: string; rewordOnly: boolean }[]; add: string[];
   nonGoals: string[]; timelineImpact?: string; priority: boolean; metric: boolean };
@@ -44,7 +44,7 @@ function affected(rows: Requirement[], requests: string[]) {
   return new Set(rows.filter(row => requests.some(ref => matches(row, ref))).map(row => row.requirementId));
 }
 
-export function reviseRequirements(base: Snapshot, operations: Operations, context: DraftContext, revisionId: string) {
+export function reviseRequirements(base: S067Snapshot, operations: Operations, context: DraftContext, revisionId: string) {
   const retiredSet = affected(base.requirements, [...operations.retire, ...operations.nonGoals]);
   const rewriteById = new Map(operations.rewrite.map(row => [row.id, row]));
   const retired = [...base.retired, ...base.requirements.filter(row => retiredSet.has(row.requirementId)).map(row => ({

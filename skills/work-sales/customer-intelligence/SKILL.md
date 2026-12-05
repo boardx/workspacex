@@ -1,6 +1,6 @@
 ---
 name: customer-intelligence
-version: 1.0.1
+version: 1.0.2
 capability_id: WX-WORK-S021
 metadata:
   work:

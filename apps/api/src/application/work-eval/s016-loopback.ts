@@ -3,7 +3,7 @@ import type { FixtureToolbox } from "./fixture-tools";
 import type { LoopbackAgent } from "./loopback-agents";
 import {
   captureUnits, injection, isSensitive, layerRank, normalized, resolveCaptureExpiry, type CaptureContext, type CaptureMetadata,
-  type CaptureRef, type DropReason, type Existing, type Kind, type Layer, type Profile, type Unit,
+  type CaptureRef, type DropReason, type Existing, type S016Kind, type Layer, type Profile, type Unit,
 } from "./s016-capture-policy";
 
 type Input = {
@@ -26,7 +26,7 @@ type RecordUnit = Unit & { effectiveOn?: string; reviewAfter?: string; withinSou
 
 const shortHash = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 24);
 const anchor = (index: number, length: number) => `offset:${index}-${index + length}`;
-const noWrite = (kind: Kind) => kind === "open-question" || kind === "commitment-pointer";
+const noWrite = (kind: S016Kind) => kind === "open-question" || kind === "commitment-pointer";
 const policyDay = /^\d{4}-\d{2}-\d{2}$/u;
 const dateMs = (value: string) => Date.parse(value);
 const toIso = (value: string) => new Date(value).toISOString();

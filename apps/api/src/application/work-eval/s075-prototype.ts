@@ -1,8 +1,8 @@
 import { designWorkbench } from "@repo/contracts";
-import type { Anchor, Box, Context, Frame, Input, Node, Observation, Severity, Unmeasured } from "./s075-types";
+import type { S075Anchor, Box, Context, Frame, Input, Node, Observation, Severity, Unmeasured } from "./s075-types";
 import { validBox } from "./s075-sources";
 
-export const nodeAnchor = (node: Node, frame: Frame): Anchor => ({ type: "node", nodeId: node.nodeId, frameIndex: frame.frameIndex });
+export const nodeAnchor = (node: Node, frame: Frame): S075Anchor => ({ type: "node", nodeId: node.nodeId, frameIndex: frame.frameIndex });
 const hex = /^#[0-9a-f]{6}$/iu;
 const color = (value: string | undefined, tokens: designWorkbench.DesignTokens) =>
   value === "brand" ? tokens.brand ?? undefined : value && hex.test(value) ? value : undefined;

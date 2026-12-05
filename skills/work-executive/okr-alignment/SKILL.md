@@ -1,6 +1,6 @@
 ---
 name: okr-alignment
-version: 1.0.0
+version: 1.0.1
 capability_id: WX-WORK-S198
 metadata:
   work:
@@ -124,6 +124,9 @@ metadata:
               metricRef:
                 type: string
                 minLength: 1
+              conflictsWith:
+                type: array
+                items: { type: string }
               dependsOn:
                 type: array
                 items:

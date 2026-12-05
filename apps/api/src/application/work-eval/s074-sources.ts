@@ -2,7 +2,7 @@ import { readFunnelSteps } from "./s074/activation-wire.mjs";
 import { privateText } from "./s025-triage-policy";
 import type { FixtureToolbox } from "./fixture-tools";
 import { fingerprint } from "./s021-company-evidence";
-import type { Candidate, Dataset, Experiment, Input, Retention, Subject } from "./s074-types";
+import type { S074Candidate, Dataset, Experiment, Input, Retention, S074Subject } from "./s074-types";
 import { experimentDirection } from "./s074/activation-metrics.mjs";
 
 export const error = (code: string) => ({ error: { code } });
@@ -31,7 +31,7 @@ export function readDataset(input: Input, tools: FixtureToolbox) {
   const cutoff = input.dataset.dataCutoff;
   if (!date(cutoff) || !date(found.cutoff) || cutoffOrder(cutoff, found.cutoff) > 0) return error("INPUT_INVALID");
   if ((found.groups ?? []).some(group => !whole(group.count, 1))) return error("INPUT_INVALID");
-  const expanded = (found.groups ?? []).flatMap(({ count, ...facts }, group) => Array.from({ length: count }, (_, i): Subject => ({
+  const expanded = (found.groups ?? []).flatMap(({ count, ...facts }, group) => Array.from({ length: count }, (_, i): S074Subject => ({
     ...facts, pseudonym: `psn_${fingerprint([id, group, i]).slice(0, 20)}`,
   })));
   const subjects = [...found.subjects ?? [], ...expanded];
@@ -55,7 +55,7 @@ export function readDefinition(input: Input, tools: FixtureToolbox) {
   return { artifact };
 }
 
-export function validateEvents(input: Input, data: Dataset, retention: Retention | undefined, definition?: Candidate) {
+export function validateEvents(input: Input, data: Dataset, retention: Retention | undefined, definition?: S074Candidate) {
   const taxonomy = input.dataset.eventTaxonomy;
   const known = new Set(taxonomy.map(item => item.event));
   if (known.size !== taxonomy.length

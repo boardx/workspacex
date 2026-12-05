@@ -1,9 +1,58 @@
 {
-  "ref": "run-9/s193/A-7",
-  "quote": {
-    "segmentId": "seg-31",
-    "text": "我们已经选了另一家，合同下个月签。",
-    "speakerSide": "customer",
-    "evidenceKind": "verbatim-spoken"
-  }
+  "documents": [
+    {
+      "sourceId": "run-9/s193/A-7",
+      "versionId": "v1",
+      "projectId": "save-plan-project",
+      "title": "合成续约凭据",
+      "body": "S192 合成续约评测凭据",
+      "supportArtifact": {
+        "kind": "save-voc",
+        "account": "A-7",
+        "contractId": "C-7",
+        "runId": "run-9",
+        "quoteKind": "verbatim-spoken",
+        "speakerSide": "customer",
+        "causes": [
+          "competitor-displacement"
+        ]
+      }
+    },
+    {
+      "sourceId": "run-9/s193/summary",
+      "versionId": "v1",
+      "projectId": "save-plan-project",
+      "title": "合成续约凭据",
+      "body": "S192 合成续约评测凭据",
+      "supportArtifact": {
+        "kind": "save-voc",
+        "account": "A-7",
+        "contractId": "C-7",
+        "runId": "run-9",
+        "quoteKind": "summary",
+        "speakerSide": "us",
+        "causes": [
+          "competitor-displacement"
+        ]
+      }
+    },
+    {
+      "sourceId": "run-9/s193/budget",
+      "versionId": "v1",
+      "projectId": "save-plan-project",
+      "title": "合成续约凭据",
+      "body": "S192 合成续约评测凭据",
+      "supportArtifact": {
+        "kind": "save-voc",
+        "account": "A-7",
+        "contractId": "C-7",
+        "runId": "run-9",
+        "quoteKind": "verified-written",
+        "speakerSide": "customer",
+        "causes": [
+          "budget-or-price"
+        ]
+      }
+    }
+  ]
 }

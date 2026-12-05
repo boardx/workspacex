@@ -5,11 +5,11 @@ import { LoopbackRefusal } from "./eval-runner";
 import type { FixtureDocument, FixtureToolbox } from "./fixture-tools";
 import type { LoopbackAgent, LoopbackCaseInput } from "./loopback-agents";
 import { deriveClaims, identifyDocument, injected, subjectRecord, unspecified,
-  type Claim, type Kind, type Materiality, type RiskCause } from "./s010-identification";
+  type Claim, type S010Kind, type Materiality, type RiskCause } from "./s010-identification";
 import { assessLoss, entrySchema, highest, order, resolvePolicy, riskLevel, type Band, type Risk } from "./s010-policy";
 
 type Subject={projectId?:string;artifactId?:string;evidenceReviewReportId?:string};
-type Input={subjectKind:Kind;subjectRef:Subject;evidenceReviewReport?:{claims:Claim[]};
+type Input={subjectKind:S010Kind;subjectRef:Subject;evidenceReviewReport?:{claims:Claim[]};
   unknowns?:{itemId:string;why:string}[];options?:{optionId:string;label:string}[];horizon:string;materialityBasis?:Materiality;
   jurisdictions?:("CN"|"US")[];reassessOf?:string;maxRisks?:number;claimedAudienceTier?:string;requestedStricterAppetite?:boolean};
 const previousSchema=z.object({

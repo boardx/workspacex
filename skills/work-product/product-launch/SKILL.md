@@ -1,6 +1,6 @@
 ---
 name: product-launch
-version: 1.0.1
+version: 1.0.2
 capability_id: WX-WORK-S073
 metadata:
   work:
@@ -36,6 +36,10 @@ metadata:
     inputSchema:
       type: object
       properties:
+        mode:
+          enum: [plan, readout]
+        readoutRef:
+          type: string
         launchName:
           type: string
           minLength: 1
@@ -155,262 +159,6 @@ metadata:
             - G-US-ACCESSIBILITY
             - G-US-PRIVACY
     outputSchema:
-      type: object
-      properties:
-        packetId:
-          type: string
-        launchName:
-          type: string
-        inputDigest:
-          type: string
-          pattern: ^[0-9a-f]{64}$
-        tier:
-          enum:
-            - 1
-            - 2
-            - 3
-            - 4
-        tierTrace:
-          type: object
-          properties:
-            reach:
-              enum:
-                - 0
-                - 1
-                - 2
-                - 3
-            monetization:
-              enum:
-                - 0
-                - 1
-                - 2
-                - 3
-            migration:
-              enum:
-                - 0
-                - 1
-                - 2
-                - 3
-            regulatory:
-              enum:
-                - 0
-                - 1
-                - 2
-                - 3
-            total:
-              type: number
-          required:
-            - reach
-            - monetization
-            - migration
-            - regulatory
-            - total
-          additionalProperties: false
-        changes:
-          type: array
-          items:
-            type: object
-            properties:
-              changeId:
-                type: string
-              refId:
-                type: string
-              userFacing:
-                type: boolean
-              breaking:
-                type: boolean
-              inScope:
-                type: boolean
-            required:
-              - changeId
-              - refId
-              - userFacing
-              - breaking
-              - inScope
-            additionalProperties: false
-        gates:
-          type: array
-          items:
-            type: object
-            properties:
-              gateId:
-                $ref: '#/definitions/gateId'
-              required:
-                type: boolean
-              status:
-                enum:
-                  - pass
-                  - blocked
-                  - n/a
-              evidenceIds:
-                type: array
-                items:
-                  type: string
-              missing:
-                type: string
-              blocksChangeIds:
-                type: array
-                items:
-                  type: string
-            required:
-              - gateId
-              - required
-              - status
-              - evidenceIds
-            additionalProperties: false
-        readiness:
-          enum:
-            - go
-            - go-with-cut
-            - decision-required
-            - no-go
-        dateOptions:
-          type: array
-          items:
-            type: object
-            properties:
-              option:
-                enum:
-                  - cut-scope
-                  - downgrade-tier
-                  - slip-date
-              rank:
-                type: number
-              cost:
-                type: string
-              newDate:
-                type: string
-                pattern: ^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$
-            required:
-              - option
-              - rank
-              - cost
-            additionalProperties: false
-        rollout:
-          type: array
-          items:
-            type: object
-            properties:
-              stage:
-                enum:
-                  - internal
-                  - allowlist
-                  - percent
-                  - ga
-              percent:
-                type: number
-                minimum: 0
-                maximum: 100
-              entryCriteria:
-                type: array
-                items:
-                  type: string
-              observeHours:
-                type: number
-              guardrails:
-                type: array
-                items:
-                  type: object
-                  properties:
-                    metric:
-                      type: string
-                    threshold:
-                      type: string
-                  required:
-                    - metric
-                    - threshold
-                  additionalProperties: false
-              rollbackTrigger:
-                type: string
-            required:
-              - stage
-              - entryCriteria
-              - observeHours
-              - guardrails
-              - rollbackTrigger
-            additionalProperties: false
-        commsMatrix:
-          type: array
-          items:
-            type: object
-            properties:
-              audience:
-                enum:
-                  - internal
-                  - sales
-                  - support
-                  - existing-users
-                  - prospects
-                  - partners
-                  - regulator
-              offsetDays:
-                type: number
-              mustKnow:
-                type: array
-                items:
-                  type: string
-                  maxLength: 120
-              handoffSkill:
-                enum:
-                  - S037
-                  - S041
-                  - S042
-                  - S054
-                  - human
-            required:
-              - audience
-              - offsetDays
-              - mustKnow
-              - handoffSkill
-            additionalProperties: false
-        readouts:
-          type: array
-          items:
-            type: object
-            properties:
-              day:
-                enum:
-                  - 1
-                  - 7
-                  - 30
-              metric:
-                type: string
-              definition:
-                type: string
-              baselineRef:
-                type:
-                  - string
-                  - 'null'
-              failThreshold:
-                type: string
-            required:
-              - day
-              - metric
-              - definition
-              - baselineRef
-              - failThreshold
-            additionalProperties: false
-        stallLayer:
-          enum:
-            - positioning
-            - experience
-            - alignment
-        humanDecisionRequired:
-          type: boolean
-      required:
-        - packetId
-        - launchName
-        - inputDigest
-        - tier
-        - tierTrace
-        - changes
-        - gates
-        - readiness
-        - rollout
-        - commsMatrix
-        - readouts
-        - humanDecisionRequired
-      additionalProperties: false
       definitions:
         gateId:
           enum:
@@ -427,71 +175,347 @@ metadata:
             - G-US-CLAIMS
             - G-US-ACCESSIBILITY
             - G-US-PRIVACY
-      allOf:
-        - if:
-            properties:
-              readiness:
-                const: decision-required
-          then:
-            required:
-              - dateOptions
-            properties:
-              humanDecisionRequired:
-                const: true
-          else:
-            not:
+      anyOf:
+        - type: object
+          properties:
+            packetId:
+              type: string
+            launchName:
+              type: string
+            targetDate:
+              type: string
+              format: date
+            inputDigest:
+              type: string
+              pattern: ^[0-9a-f]{64}$
+            tier:
+              enum:
+                - 1
+                - 2
+                - 3
+                - 4
+            tierTrace:
+              type: object
+              properties:
+                reach:
+                  enum:
+                    - 0
+                    - 1
+                    - 2
+                    - 3
+                monetization:
+                  enum:
+                    - 0
+                    - 1
+                    - 2
+                    - 3
+                migration:
+                  enum:
+                    - 0
+                    - 1
+                    - 2
+                    - 3
+                regulatory:
+                  enum:
+                    - 0
+                    - 1
+                    - 2
+                    - 3
+                total:
+                  type: number
               required:
-                - dateOptions
-            properties:
-              humanDecisionRequired:
-                const: false
-        - if:
-            properties:
-              readiness:
-                const: go
-          then:
-            properties:
-              gates:
-                not:
-                  contains:
-                    allOf:
-                      - required:
-                          - required
-                        properties:
-                          required:
-                            const: true
-                      - properties:
-                          status:
-                            not:
-                              const: pass
-          else:
-            properties:
-              gates:
-                contains:
-                  allOf:
-                    - required:
-                        - required
+                - reach
+                - monetization
+                - migration
+                - regulatory
+                - total
+              additionalProperties: false
+            changes:
+              type: array
+              items:
+                type: object
+                properties:
+                  changeId:
+                    type: string
+                  refId:
+                    type: string
+                  userFacing:
+                    type: boolean
+                  breaking:
+                    type: boolean
+                  inScope:
+                    type: boolean
+                required:
+                  - changeId
+                  - refId
+                  - userFacing
+                  - breaking
+                  - inScope
+                additionalProperties: false
+            gates:
+              type: array
+              items:
+                type: object
+                properties:
+                  gateId:
+                    $ref: '#/definitions/gateId'
+                  required:
+                    type: boolean
+                  status:
+                    enum:
+                      - pass
+                      - blocked
+                      - n/a
+                  evidenceIds:
+                    type: array
+                    items:
+                      type: string
+                  missing:
+                    type: string
+                  blocksChangeIds:
+                    type: array
+                    items:
+                      type: string
+                required:
+                  - gateId
+                  - required
+                  - status
+                  - evidenceIds
+                additionalProperties: false
+            readiness:
+              enum:
+                - go
+                - go-with-cut
+                - decision-required
+                - no-go
+            dateOptions:
+              type: array
+              items:
+                type: object
+                properties:
+                  option:
+                    enum:
+                      - cut-scope
+                      - downgrade-tier
+                      - slip-date
+                  rank:
+                    type: number
+                  cost:
+                    type: string
+                  newDate:
+                    type: string
+                    pattern: ^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$
+                required:
+                  - option
+                  - rank
+                  - cost
+                additionalProperties: false
+            rollout:
+              type: array
+              items:
+                type: object
+                properties:
+                  stage:
+                    enum:
+                      - internal
+                      - allowlist
+                      - percent
+                      - ga
+                  percent:
+                    type: number
+                    minimum: 0
+                    maximum: 100
+                  entryCriteria:
+                    type: array
+                    items:
+                      type: string
+                  observeHours:
+                    type: number
+                  guardrails:
+                    type: array
+                    items:
+                      type: object
                       properties:
-                        required:
-                          const: true
-                    - properties:
-                        status:
-                          not:
-                            const: pass
-        - if:
-            properties:
-              tier:
-                enum:
-                  - 1
-                  - 2
-          then:
-            properties:
-              rollout:
-                minItems: 2
-                items:
-                  properties:
-                    rollbackTrigger:
-                      minLength: 1
+                        metric:
+                          type: string
+                        threshold:
+                          type: string
+                      required:
+                        - metric
+                        - threshold
+                      additionalProperties: false
+                  rollbackTrigger:
+                    type: string
+                required:
+                  - stage
+                  - entryCriteria
+                  - observeHours
+                  - guardrails
+                  - rollbackTrigger
+                additionalProperties: false
+            commsMatrix:
+              type: array
+              items:
+                type: object
+                properties:
+                  audience:
+                    enum:
+                      - internal
+                      - sales
+                      - support
+                      - existing-users
+                      - prospects
+                      - partners
+                      - regulator
+                  offsetDays:
+                    type: number
+                  mustKnow:
+                    type: array
+                    items:
+                      type: string
+                      maxLength: 120
+                  handoffSkill:
+                    enum:
+                      - S037
+                      - S041
+                      - S042
+                      - S054
+                      - human
+                required:
+                  - audience
+                  - offsetDays
+                  - mustKnow
+                  - handoffSkill
+                additionalProperties: false
+            readouts:
+              type: array
+              items:
+                type: object
+                properties:
+                  day:
+                    enum:
+                      - 1
+                      - 7
+                      - 30
+                  metric:
+                    type: string
+                  definition:
+                    type: string
+                  baselineRef:
+                    type:
+                      - string
+                      - 'null'
+                  failThreshold:
+                    type: string
+                required:
+                  - day
+                  - metric
+                  - definition
+                  - baselineRef
+                  - failThreshold
+                additionalProperties: false
+            readoutVerdict:
+              enum: [pass, fail, insufficient-evidence]
+            stallLayer:
+              enum:
+                - positioning
+                - experience
+                - alignment
+            humanDecisionRequired:
+              type: boolean
+          required:
+            - packetId
+            - launchName
+            - inputDigest
+            - targetDate
+            - tier
+            - tierTrace
+            - changes
+            - gates
+            - readiness
+            - rollout
+            - commsMatrix
+            - readouts
+            - humanDecisionRequired
+          additionalProperties: false
+          allOf:
+            - if:
+                properties:
+                  readiness:
+                    const: decision-required
+              then:
+                required:
+                  - dateOptions
+                properties:
+                  humanDecisionRequired:
+                    const: true
+              else:
+                not:
+                  required:
+                    - dateOptions
+                properties:
+                  humanDecisionRequired:
+                    const: false
+            - if:
+                properties:
+                  readiness:
+                    const: go
+              then:
+                properties:
+                  gates:
+                    not:
+                      contains:
+                        allOf:
+                          - required:
+                              - required
+                            properties:
+                              required:
+                                const: true
+                          - properties:
+                              status:
+                                not:
+                                  const: pass
+              else:
+                properties:
+                  gates:
+                    contains:
+                      allOf:
+                        - required:
+                            - required
+                          properties:
+                            required:
+                              const: true
+                        - properties:
+                            status:
+                              not:
+                                const: pass
+            - if:
+                properties:
+                  tier:
+                    enum:
+                      - 1
+                      - 2
+              then:
+                properties:
+                  rollout:
+                    minItems: 2
+                    items:
+                      properties:
+                        rollbackTrigger:
+                          minLength: 1
+        - type: object
+          properties:
+            error:
+              type: object
+              properties:
+                code:
+                  enum: [E_NO_USER_FACING_CHANGE, E_TARGET_DATE_PAST, E_CHANGE_REF_UNREADABLE, E_EVIDENCE_GATE_MISMATCH, E_JURISDICTION_UNSUPPORTED, E_READOUT_UNREADABLE, E_INPUT_INVALID]
+                refId:
+                  type: string
+              required: [code]
+              additionalProperties: false
+          required: [error]
+          additionalProperties: false
 ---
 
 # 产品发布（S073）

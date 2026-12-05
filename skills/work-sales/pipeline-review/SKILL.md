@@ -1,6 +1,6 @@
 ---
 name: pipeline-review
-version: 1.0.1
+version: 1.0.2
 capability_id: WX-WORK-S030
 metadata:
   work:

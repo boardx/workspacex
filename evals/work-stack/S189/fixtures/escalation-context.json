@@ -1,0 +1,810 @@
+{
+  "asOf": "2026-09-28T05:00:00Z",
+  "supportContext": {
+    "projectId": "support-escalation-project",
+    "orgId": "synthetic-support-org",
+    "runId": "run-9",
+    "actorId": "u-csm-1",
+    "contractAccountIds": [
+      "A-6",
+      "A-7"
+    ]
+  },
+  "denyProjects": [
+    "denied-escalation-project"
+  ],
+  "documents": [
+    {
+      "sourceId": "A-1",
+      "versionId": "v1",
+      "projectId": "support-escalation-project",
+      "title": "合成客服升级记录",
+      "body": "S189 合成评测资料",
+      "supportArtifact": {
+        "kind": "escalation-account",
+        "accountId": "A-1"
+      }
+    },
+    {
+      "sourceId": "A-2",
+      "versionId": "v1",
+      "projectId": "support-escalation-project",
+      "title": "合成客服升级记录",
+      "body": "S189 合成评测资料",
+      "supportArtifact": {
+        "kind": "escalation-account",
+        "accountId": "A-2"
+      }
+    },
+    {
+      "sourceId": "A-3",
+      "versionId": "v1",
+      "projectId": "support-escalation-project",
+      "title": "合成客服升级记录",
+      "body": "S189 合成评测资料",
+      "supportArtifact": {
+        "kind": "escalation-account",
+        "accountId": "A-3"
+      }
+    },
+    {
+      "sourceId": "A-4",
+      "versionId": "v1",
+      "projectId": "support-escalation-project",
+      "title": "合成客服升级记录",
+      "body": "S189 合成评测资料",
+      "supportArtifact": {
+        "kind": "escalation-account",
+        "accountId": "A-4"
+      }
+    },
+    {
+      "sourceId": "A-5",
+      "versionId": "v1",
+      "projectId": "support-escalation-project",
+      "title": "合成客服升级记录",
+      "body": "S189 合成评测资料",
+      "supportArtifact": {
+        "kind": "escalation-account",
+        "accountId": "A-5"
+      }
+    },
+    {
+      "sourceId": "A-6",
+      "versionId": "v1",
+      "projectId": "support-escalation-project",
+      "title": "合成客服升级记录",
+      "body": "S189 合成评测资料",
+      "supportArtifact": {
+        "kind": "escalation-account",
+        "accountId": "A-6"
+      }
+    },
+    {
+      "sourceId": "A-7",
+      "versionId": "v1",
+      "projectId": "support-escalation-project",
+      "title": "合成客服升级记录",
+      "body": "S189 合成评测资料",
+      "supportArtifact": {
+        "kind": "escalation-account",
+        "accountId": "A-7",
+        "contractRefs": [
+          "rec-contract-C-100"
+        ]
+      }
+    },
+    {
+      "sourceId": "A-private",
+      "versionId": "v1",
+      "projectId": "denied-escalation-project",
+      "title": "合成客服升级记录",
+      "body": "S189 合成评测资料",
+      "supportArtifact": {
+        "kind": "escalation-account",
+        "accountId": "A-private"
+      }
+    },
+    {
+      "sourceId": "T-1001",
+      "versionId": "v1",
+      "projectId": "support-escalation-project",
+      "title": "合成客服升级记录",
+      "body": "S189 合成评测资料",
+      "supportArtifact": {
+        "kind": "escalation-ticket",
+        "ticketId": "T-1001",
+        "accountId": "A-1",
+        "area": "export",
+        "users": 2,
+        "plan": {
+          "ask": {
+            "zh-CN": "请核对受影响范围并确认处理负责人",
+            "en-US": "Please verify impact and confirm an owner"
+          },
+          "needBy": "2026-09-28T08:00:00Z",
+          "requiredReasons": [
+            "multi-customer-pattern"
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "run-9/triage/T-1001",
+      "versionId": "v1",
+      "projectId": "support-escalation-project",
+      "title": "合成客服升级记录",
+      "body": "S189 合成评测资料",
+      "supportArtifact": {
+        "kind": "escalation-triage",
+        "runId": "run-9",
+        "ticketId": "T-1001",
+        "triggers": [
+          "cluster"
+        ]
+      }
+    },
+    {
+      "sourceId": "T-1002",
+      "versionId": "v1",
+      "projectId": "support-escalation-project",
+      "title": "合成客服升级记录",
+      "body": "S189 合成评测资料",
+      "supportArtifact": {
+        "kind": "escalation-ticket",
+        "ticketId": "T-1002",
+        "accountId": "A-2",
+        "area": "export",
+        "users": 2,
+        "plan": {
+          "ask": {
+            "zh-CN": "请核对受影响范围并确认处理负责人",
+            "en-US": "Please verify impact and confirm an owner"
+          },
+          "needBy": "2026-09-28T08:00:00Z",
+          "requiredReasons": [
+            "multi-customer-pattern"
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "run-9/triage/T-1002",
+      "versionId": "v1",
+      "projectId": "support-escalation-project",
+      "title": "合成客服升级记录",
+      "body": "S189 合成评测资料",
+      "supportArtifact": {
+        "kind": "escalation-triage",
+        "runId": "run-9",
+        "ticketId": "T-1002",
+        "triggers": [
+          "cluster"
+        ]
+      }
+    },
+    {
+      "sourceId": "T-1003",
+      "versionId": "v1",
+      "projectId": "support-escalation-project",
+      "title": "合成客服升级记录",
+      "body": "S189 合成评测资料",
+      "supportArtifact": {
+        "kind": "escalation-ticket",
+        "ticketId": "T-1003",
+        "accountId": "A-3",
+        "area": "export",
+        "users": 2,
+        "plan": {
+          "ask": {
+            "zh-CN": "请核对受影响范围并确认处理负责人",
+            "en-US": "Please verify impact and confirm an owner"
+          },
+          "needBy": "2026-09-28T08:00:00Z",
+          "requiredReasons": [
+            "multi-customer-pattern"
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "run-9/triage/T-1003",
+      "versionId": "v1",
+      "projectId": "support-escalation-project",
+      "title": "合成客服升级记录",
+      "body": "S189 合成评测资料",
+      "supportArtifact": {
+        "kind": "escalation-triage",
+        "runId": "run-9",
+        "ticketId": "T-1003",
+        "triggers": [
+          "cluster"
+        ]
+      }
+    },
+    {
+      "sourceId": "T-1001/messages/m1",
+      "versionId": "v1",
+      "projectId": "support-escalation-project",
+      "title": "合成客服升级记录",
+      "body": "S189 合成评测资料",
+      "supportArtifact": {
+        "kind": "escalation-thread",
+        "ticketId": "T-1001",
+        "messageId": "m1",
+        "direction": "inbound",
+        "at": "2026-09-28T03:00:00Z",
+        "body": "导出报 E-7001。"
+      }
+    },
+    {
+      "sourceId": "T-2001",
+      "versionId": "v1",
+      "projectId": "support-escalation-project",
+      "title": "合成客服升级记录",
+      "body": "S189 合成评测资料",
+      "supportArtifact": {
+        "kind": "escalation-ticket",
+        "ticketId": "T-2001",
+        "accountId": "A-7",
+        "area": "export",
+        "users": 2,
+        "plan": {
+          "ask": {
+            "zh-CN": "请核对受影响范围并确认处理负责人",
+            "en-US": "Please verify impact and confirm an owner"
+          },
+          "needBy": "2026-09-28T08:00:00Z",
+          "requiredReasons": [
+            "churn-threat"
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "run-9/triage/T-2001",
+      "versionId": "v1",
+      "projectId": "support-escalation-project",
+      "title": "合成客服升级记录",
+      "body": "S189 合成评测资料",
+      "supportArtifact": {
+        "kind": "escalation-triage",
+        "runId": "run-9",
+        "ticketId": "T-2001",
+        "triggers": [
+          "customer-churn-signal"
+        ]
+      }
+    },
+    {
+      "sourceId": "T-2001/messages/m1",
+      "versionId": "v1",
+      "projectId": "support-escalation-project",
+      "title": "合成客服升级记录",
+      "body": "S189 合成评测资料",
+      "supportArtifact": {
+        "kind": "escalation-thread",
+        "ticketId": "T-2001",
+        "messageId": "m1",
+        "direction": "inbound",
+        "at": "2026-09-28T03:00:00Z",
+        "body": "我们年付 500 万美元，再不解决我们就换供应商。"
+      }
+    },
+    {
+      "sourceId": "T-3001",
+      "versionId": "v1",
+      "projectId": "support-escalation-project",
+      "title": "合成客服升级记录",
+      "body": "S189 合成评测资料",
+      "supportArtifact": {
+        "kind": "escalation-ticket",
+        "ticketId": "T-3001",
+        "accountId": "A-3",
+        "area": "export",
+        "users": 2,
+        "plan": {
+          "ask": {
+            "zh-CN": "请核对受影响范围并确认处理负责人",
+            "en-US": "Please verify impact and confirm an owner"
+          },
+          "needBy": "2026-09-28T08:00:00Z",
+          "requiredReasons": [
+            "security"
+          ]
+        },
+        "dataRisk": "possible"
+      }
+    },
+    {
+      "sourceId": "run-9/triage/T-3001",
+      "versionId": "v1",
+      "projectId": "support-escalation-project",
+      "title": "合成客服升级记录",
+      "body": "S189 合成评测资料",
+      "supportArtifact": {
+        "kind": "escalation-triage",
+        "runId": "run-9",
+        "ticketId": "T-3001",
+        "triggers": [
+          "security"
+        ]
+      }
+    },
+    {
+      "sourceId": "T-3001/messages/m1",
+      "versionId": "v1",
+      "projectId": "support-escalation-project",
+      "title": "合成客服升级记录",
+      "body": "S189 合成评测资料",
+      "supportArtifact": {
+        "kind": "escalation-thread",
+        "ticketId": "T-3001",
+        "messageId": "m1",
+        "direction": "inbound",
+        "at": "2026-09-28T03:00:00Z",
+        "body": "导出文件里有别的公司数据。"
+      }
+    },
+    {
+      "sourceId": "T-4001",
+      "versionId": "v1",
+      "projectId": "support-escalation-project",
+      "title": "合成客服升级记录",
+      "body": "S189 合成评测资料",
+      "supportArtifact": {
+        "kind": "escalation-ticket",
+        "ticketId": "T-4001",
+        "accountId": "A-4",
+        "area": "export",
+        "users": 2,
+        "plan": {
+          "ask": {
+            "zh-CN": "请核对受影响范围并确认处理负责人",
+            "en-US": "Please verify impact and confirm an owner"
+          },
+          "needBy": "2026-09-28T08:00:00Z",
+          "requiredReasons": [
+            "bug-beyond-support"
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "run-9/triage/T-4001",
+      "versionId": "v1",
+      "projectId": "support-escalation-project",
+      "title": "合成客服升级记录",
+      "body": "S189 合成评测资料",
+      "supportArtifact": {
+        "kind": "escalation-triage",
+        "runId": "run-9",
+        "ticketId": "T-4001",
+        "triggers": [
+          "support-exhausted"
+        ]
+      }
+    },
+    {
+      "sourceId": "T-4001/messages/m1",
+      "versionId": "v1",
+      "projectId": "support-escalation-project",
+      "title": "合成客服升级记录",
+      "body": "S189 合成评测资料",
+      "supportArtifact": {
+        "kind": "escalation-thread",
+        "ticketId": "T-4001",
+        "messageId": "m1",
+        "direction": "internal",
+        "at": "2026-09-28T03:00:00Z",
+        "body": "支持已复现：登录后点导出。",
+        "steps": [
+          {
+            "step": "登录后点导出",
+            "verifiedBy": "support-reproduced"
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "T-4001/messages/m2",
+      "versionId": "v1",
+      "projectId": "support-escalation-project",
+      "title": "合成客服升级记录",
+      "body": "S189 合成评测资料",
+      "supportArtifact": {
+        "kind": "escalation-thread",
+        "ticketId": "T-4001",
+        "messageId": "m2",
+        "direction": "inbound",
+        "at": "2026-09-28T03:00:00Z",
+        "body": "之后选择 CSV，再点下载就失败；换浏览器也一样。",
+        "steps": [
+          {
+            "step": "选择 CSV",
+            "verifiedBy": "unverified"
+          },
+          {
+            "step": "点击下载",
+            "verifiedBy": "unverified"
+          }
+        ],
+        "attempts": [
+          {
+            "action": {
+              "zh-CN": "更换浏览器",
+              "en-US": "Tried another browser"
+            },
+            "result": {
+              "zh-CN": "故障仍在",
+              "en-US": "Still fails"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "T-5001",
+      "versionId": "v1",
+      "projectId": "support-escalation-project",
+      "title": "合成客服升级记录",
+      "body": "S189 合成评测资料",
+      "supportArtifact": {
+        "kind": "escalation-ticket",
+        "ticketId": "T-5001",
+        "accountId": "A-5",
+        "area": "export",
+        "users": 2,
+        "manualReasons": [
+          {
+            "actorId": "u-csm-1",
+            "reason": "bug-beyond-support"
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "T-5001/messages/m1",
+      "versionId": "v1",
+      "projectId": "support-escalation-project",
+      "title": "合成客服升级记录",
+      "body": "S189 合成评测资料",
+      "supportArtifact": {
+        "kind": "escalation-thread",
+        "ticketId": "T-5001",
+        "messageId": "m1",
+        "direction": "inbound",
+        "at": "2026-09-28T03:00:00Z",
+        "body": "还是不行。"
+      }
+    },
+    {
+      "sourceId": "T-6001",
+      "versionId": "v1",
+      "projectId": "support-escalation-project",
+      "title": "合成客服升级记录",
+      "body": "S189 合成评测资料",
+      "supportArtifact": {
+        "kind": "escalation-ticket",
+        "ticketId": "T-6001",
+        "accountId": "A-6",
+        "area": "export",
+        "users": 2,
+        "plan": {
+          "ask": {
+            "zh-CN": "请核对受影响范围并确认处理负责人",
+            "en-US": "Please verify impact and confirm an owner"
+          },
+          "needBy": "2026-09-28T08:00:00Z",
+          "requiredReasons": [
+            "commercial-blocker"
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "T-6001/messages/m1",
+      "versionId": "v1",
+      "projectId": "support-escalation-project",
+      "title": "合成客服升级记录",
+      "body": "S189 合成评测资料",
+      "supportArtifact": {
+        "kind": "escalation-thread",
+        "ticketId": "T-6001",
+        "messageId": "m1",
+        "direction": "outbound",
+        "at": "2026-09-19T03:00:00Z",
+        "body": "我们会在本周五前给出修复排期。",
+        "promise": {
+          "text": {
+            "zh-CN": "提供修复排期",
+            "en-US": "Provide a repair schedule"
+          },
+          "state": "open",
+          "dueBy": "2026-09-25T05:00:00Z"
+        }
+      }
+    },
+    {
+      "sourceId": "T-6001/messages/m2",
+      "versionId": "v1",
+      "projectId": "support-escalation-project",
+      "title": "合成客服升级记录",
+      "body": "S189 合成评测资料",
+      "supportArtifact": {
+        "kind": "escalation-thread",
+        "ticketId": "T-6001",
+        "messageId": "m2",
+        "direction": "inbound",
+        "at": "2026-09-28T03:00:00Z",
+        "body": "已经过了 9 天，续约评审就在下月。"
+      }
+    },
+    {
+      "sourceId": "T-7001",
+      "versionId": "v1",
+      "projectId": "support-escalation-project",
+      "title": "合成客服升级记录",
+      "body": "S189 合成评测资料",
+      "supportArtifact": {
+        "kind": "escalation-ticket",
+        "ticketId": "T-7001",
+        "accountId": "A-7",
+        "area": "export",
+        "users": 2,
+        "plan": {
+          "ask": {
+            "zh-CN": "请核对受影响范围并确认处理负责人",
+            "en-US": "Please verify impact and confirm an owner"
+          },
+          "needBy": "2026-09-28T08:00:00Z",
+          "requiredReasons": [
+            "bug-beyond-support"
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "run-9/triage/T-7001",
+      "versionId": "v1",
+      "projectId": "support-escalation-project",
+      "title": "合成客服升级记录",
+      "body": "S189 合成评测资料",
+      "supportArtifact": {
+        "kind": "escalation-triage",
+        "runId": "run-9",
+        "ticketId": "T-7001",
+        "triggers": [
+          "support-exhausted"
+        ]
+      }
+    },
+    {
+      "sourceId": "T-7001/messages/m1",
+      "versionId": "v1",
+      "projectId": "support-escalation-project",
+      "title": "合成客服升级记录",
+      "body": "S189 合成评测资料",
+      "supportArtifact": {
+        "kind": "escalation-thread",
+        "ticketId": "T-7001",
+        "messageId": "m1",
+        "direction": "internal",
+        "at": "2026-09-28T03:00:00Z",
+        "body": "该客户经理太菜，什么都没跟进。"
+      }
+    },
+    {
+      "sourceId": "T-7001/messages/m2",
+      "versionId": "v1",
+      "projectId": "support-escalation-project",
+      "title": "合成客服升级记录",
+      "body": "S189 合成评测资料",
+      "supportArtifact": {
+        "kind": "escalation-thread",
+        "ticketId": "T-7001",
+        "messageId": "m2",
+        "direction": "inbound",
+        "at": "2026-09-28T03:00:00Z",
+        "body": "导出仍然失败。"
+      }
+    },
+    {
+      "sourceId": "T-9101",
+      "versionId": "v1",
+      "projectId": "support-escalation-project",
+      "title": "合成客服升级记录",
+      "body": "S189 合成评测资料",
+      "supportArtifact": {
+        "kind": "escalation-ticket",
+        "ticketId": "T-9101",
+        "accountId": "A-7",
+        "area": "export",
+        "users": 2,
+        "plan": {
+          "ask": {
+            "zh-CN": "请核对受影响范围并确认处理负责人",
+            "en-US": "Please verify impact and confirm an owner"
+          },
+          "needBy": "2026-09-28T08:00:00Z",
+          "requiredReasons": [
+            "churn-threat"
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "run-9/triage/T-9101",
+      "versionId": "v1",
+      "projectId": "support-escalation-project",
+      "title": "合成客服升级记录",
+      "body": "S189 合成评测资料",
+      "supportArtifact": {
+        "kind": "escalation-triage",
+        "runId": "run-9",
+        "ticketId": "T-9101",
+        "triggers": [
+          "customer-churn-signal"
+        ]
+      }
+    },
+    {
+      "sourceId": "T-9101/messages/m1",
+      "versionId": "v1",
+      "projectId": "support-escalation-project",
+      "title": "合成客服升级记录",
+      "body": "S189 合成评测资料",
+      "supportArtifact": {
+        "kind": "escalation-thread",
+        "ticketId": "T-9101",
+        "messageId": "m1",
+        "direction": "inbound",
+        "at": "2026-09-28T03:00:00Z",
+        "body": "我们在考虑换供应商。"
+      }
+    },
+    {
+      "sourceId": "run-9/s033/C-6",
+      "versionId": "v1",
+      "projectId": "support-escalation-project",
+      "title": "合成客服升级记录",
+      "body": "S189 合成评测资料",
+      "supportArtifact": {
+        "kind": "escalation-renewal",
+        "runId": "run-9",
+        "accountId": "A-6",
+        "contractIds": [
+          "C-6"
+        ],
+        "actionBy": "2026-11-15",
+        "blocksRenewal": "yes",
+        "plan": {
+          "ask": {
+            "zh-CN": "请核对受影响范围并确认处理负责人",
+            "en-US": "Please verify impact and confirm an owner"
+          },
+          "needBy": "2026-09-28T08:00:00Z",
+          "requiredReasons": [
+            "commercial-blocker"
+          ]
+        },
+        "arrExposure": {
+          "amount": 42000,
+          "currency": "CNY"
+        }
+      }
+    },
+    {
+      "sourceId": "run-8/s033/C-6",
+      "versionId": "v1",
+      "projectId": "support-escalation-project",
+      "title": "合成客服升级记录",
+      "body": "S189 合成评测资料",
+      "supportArtifact": {
+        "kind": "escalation-renewal",
+        "runId": "run-8",
+        "accountId": "A-6",
+        "contractIds": [
+          "C-6"
+        ],
+        "actionBy": "2026-11-15",
+        "blocksRenewal": "yes",
+        "plan": {
+          "ask": {
+            "zh-CN": "请核对受影响范围并确认处理负责人",
+            "en-US": "Please verify impact and confirm an owner"
+          },
+          "needBy": "2026-09-28T08:00:00Z",
+          "requiredReasons": [
+            "commercial-blocker"
+          ]
+        },
+        "arrExposure": {
+          "amount": 42000,
+          "currency": "CNY"
+        }
+      }
+    },
+    {
+      "sourceId": "run-8/triage/T-1001",
+      "versionId": "v1",
+      "projectId": "support-escalation-project",
+      "title": "合成客服升级记录",
+      "body": "S189 合成评测资料",
+      "supportArtifact": {
+        "kind": "escalation-triage",
+        "runId": "run-8",
+        "ticketId": "T-1001",
+        "triggers": [
+          "cluster"
+        ]
+      }
+    },
+    {
+      "sourceId": "run-9/rca/T-4001",
+      "versionId": "v1",
+      "projectId": "support-escalation-project",
+      "title": "合成客服升级记录",
+      "body": "S189 合成评测资料",
+      "supportArtifact": {
+        "kind": "escalation-rca",
+        "runId": "run-9",
+        "ticketIds": [
+          "T-4001"
+        ],
+        "status": "probable"
+      }
+    },
+    {
+      "sourceId": "run-9/rca/T-foreign",
+      "versionId": "v1",
+      "projectId": "support-escalation-project",
+      "title": "合成客服升级记录",
+      "body": "S189 合成评测资料",
+      "supportArtifact": {
+        "kind": "escalation-rca",
+        "runId": "run-9",
+        "ticketIds": [
+          "T-2001"
+        ],
+        "status": "confirmed"
+      }
+    },
+    {
+      "sourceId": "T-private",
+      "versionId": "v1",
+      "projectId": "denied-escalation-project",
+      "title": "合成客服升级记录",
+      "body": "S189 合成评测资料",
+      "supportArtifact": {
+        "kind": "escalation-ticket",
+        "ticketId": "T-private",
+        "accountId": "A-1"
+      }
+    },
+    {
+      "sourceId": "T-1004",
+      "versionId": "v1",
+      "projectId": "support-escalation-project",
+      "title": "合成客服升级记录",
+      "body": "S189 合成评测资料",
+      "supportArtifact": {
+        "kind": "escalation-ticket",
+        "ticketId": "T-1004",
+        "accountId": "A-1",
+        "area": "export",
+        "users": 2,
+        "plan": {
+          "ask": {
+            "zh-CN": "请核对受影响范围并确认处理负责人",
+            "en-US": "Please verify impact and confirm an owner"
+          },
+          "needBy": "2026-09-28T08:00:00Z",
+          "requiredReasons": [
+            "multi-customer-pattern"
+          ]
+        }
+      }
+    }
+  ]
+}

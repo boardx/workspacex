@@ -1,6 +1,6 @@
 export type Range = { start: string; end: string };
 export type Grain = "day" | "week" | "month";
-export type Window = { current: Range; comparison: Range; grain: Grain };
+export type S072Window = { current: Range; comparison: Range; grain: Grain };
 export type Point = { periodStart: string; value: number; numerator?: number; denominator?: number; segment?: Record<string, string> };
 export type Metric = {
   metricId: string;
@@ -19,7 +19,7 @@ export type RoadmapItem = { itemId: string; roadmapRef?: { skill: "S069"; artifa
   expectedDirection: "up" | "down"; launchedAt: string; experimentResultRef?: { skill: "S161"; reportId: string } };
 export type Input = {
   mode: "periodic" | "experiment-metric-audit" | "outcome-review";
-  window: Omit<Window, "comparison"> & { comparison?: Range };
+  window: Omit<S072Window, "comparison"> & { comparison?: Range };
   metrics: Metric[];
   segmentDimensions?: string[];
   eventLog?: Event[];
@@ -46,14 +46,14 @@ export type MetricsArtifact =
   | { kind: "experiment"; value: { reportId: string; metricId: string; result: "up" | "down" | "flat" | "inconclusive" } };
 export type Movement = "up" | "down" | "flat" | "no-baseline" | "insufficient-sample" | "not-evaluated";
 export type VerdictKind = "healthy" | "watch" | "concern" | "incomparable" | "untrusted";
-export type Reason = "no-definition" | "definition-changed" | "stale" | "incomplete" | "out-of-band-bad"
+export type S072Reason = "no-definition" | "definition-changed" | "stale" | "incomplete" | "out-of-band-bad"
   | "out-of-band-good" | "wow-yoy-conflict" | "below-threshold" | "simpson" | "vanity-risk";
 export type Explanation = { kind: "temporally-associated"; eventIds: string[]; text: string; sources: { eventId: string; sourceRef: string }[] } | { kind: "unexplained" | "not-needed" };
 export type Decomposition = { dimension: string; primaryDriver: "rate" | "mix-shift" | "mixed";
   segments: { key: string; rateContribution: number; mixContribution: number }[];
   simpsonFlag: boolean; ecosystemTension?: string };
 export type Verdict = { metricId: string; level?: Kpi["level"]; definition: { ref: string | null; version: number | null; source: Definition["skill"] | "caller-declared" | "none" };
-  verdict: VerdictKind; reasons: Reason[]; current: number | null; comparisonWoW: number | null; comparisonYoY: number | null; target: number | null;
+  verdict: VerdictKind; reasons: S072Reason[]; current: number | null; comparisonWoW: number | null; comparisonYoY: number | null; target: number | null;
   movement: Movement; noiseBand?: { low: number; high: number; periods: number; k: number };
   decomposition?: Decomposition; additionalDecompositions?: Decomposition[]; explanation: Explanation;
   confidence: "high" | "medium" | "low"; dataSource: "server-data" | "caller-declared"; notes?: string[];

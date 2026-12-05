@@ -6,7 +6,7 @@ import { safeText } from "./s064-context";
 import { designRequirement, goalText, implementation, isVague, requiresNegative, splitBehaviors } from "./s067-requirements";
 import { changesFor, reviseRequirements } from "./s067-revise";
 import { bindGoals, error, hasScopeApproval, parseFrameRef, readDirection, readEvidence, readFrame, readPrd } from "./s067-sources";
-import type { Blocker, DraftContext, Goal, Input, NonGoal, Question, Ref, Requirement, Snapshot } from "./s067-types";
+import type { Blocker, DraftContext, Goal, Input, NonGoal, Question, S067Ref, Requirement, S067Snapshot } from "./s067-types";
 
 const timingQuestion = (id: string, zh: boolean): Omit<Question, "questionId"> => ({
   text: zh ? `${id} 的首屏搜索结果响应时限应是多少？请给出可验证的约束。`
@@ -70,7 +70,7 @@ function outOfScope(items: { text: string }[] | undefined, base: NonGoal[], zh: 
   return result;
 }
 
-function readiness(prd: Snapshot, ref: Ref, zh: boolean) {
+function readiness(prd: S067Snapshot, ref: S067Ref, zh: boolean) {
   const goals = new Set(prd.goals.map(row => row.goalId));
   const blockers: Blocker[] = prd.openQuestions.filter(row => row.blocking).map(row => ({ kind: "blocking-question", ref: row.questionId }));
   for (const row of prd.requirements) {
@@ -100,7 +100,7 @@ function generate(input: Input, tools: FixtureToolbox, specialized: boolean) {
   const zh = input.locale === "zh-CN";
   if (!validMode(input)) return error("INPUT_INVALID");
   if (input.priorityRef) return error("PRIORITY_MISMATCH");
-  let base: Snapshot | undefined;
+  let base: S067Snapshot | undefined;
   if (input.prdRef) {
     const loaded = readPrd(tools, input.prdRef);
     if ("error" in loaded) return loaded;

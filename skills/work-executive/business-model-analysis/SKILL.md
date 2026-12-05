@@ -1,6 +1,6 @@
 ---
 name: business-model-analysis
-version: 1.0.1
+version: 1.0.2
 capability_id: WX-WORK-S199
 metadata:
   work:
@@ -366,6 +366,8 @@ metadata:
                   billingCycle:
                     type: string
                     minLength: 1
+                  deferredRecognition:
+                    type: boolean
                   shareOfRevenue:
                     type: number
                     minimum: 0

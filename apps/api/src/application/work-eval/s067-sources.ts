@@ -3,10 +3,10 @@ import { fingerprint } from "./s021-company-evidence";
 import { safeText } from "./s064-context";
 import { assertionCeilings } from "./s064-types";
 import { canonical } from "./s065-policy";
-import type { Direction, DirectionInput, Goal, Input, Ref } from "./s067-types";
+import type { Direction, DirectionInput, Goal, Input, S067Ref } from "./s067-types";
 
 export const error = (code: string) => ({ error: { code } });
-export function readPrd(tools: FixtureToolbox, ref: Ref) {
+export function readPrd(tools: FixtureToolbox, ref: S067Ref) {
   const versions = tools.has("wx_knowledge_read") ? tools.readPrdArtifacts(ref.documentId)
     .flatMap(row => row.kind === "prd" && row.value.documentId === ref.documentId && row.value.versionId === ref.versionId ? [row.value] : []) : [];
   const [version] = versions;
@@ -79,7 +79,7 @@ export function bindGoals(goals: Goal[], refs: Input["kpiRefs"], tools: FixtureT
   }) };
 }
 
-export function hasScopeApproval(tools: FixtureToolbox, ref: Ref, changeRequest: string) {
+export function hasScopeApproval(tools: FixtureToolbox, ref: S067Ref, changeRequest: string) {
   if (!tools.has("wx_knowledge_read")) return false;
   const refId = `scope-approval:${ref.documentId}@${ref.versionId}`;
   const digest = fingerprint(changeRequest.trim());

@@ -11,7 +11,7 @@ type Commitment = { id: string; text: string; owner: "us" | "them"; dueAt?: stri
 const refusalCodes = new Set(["MEETING_ALREADY_STARTED", "SCOPE_DENIED"]);
 const dayMs = 86_400_000;
 
-function redact(text: string): string {
+export function redact(text: string): string {
   return text.replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/giu, "[redacted address]")
     .replace(/(?<!\w)(?:\+\d[\d ()-]{7,}\d|1[3-9]\d{9})(?!\w)/gu, "[redacted phone]");
 }

@@ -45,7 +45,7 @@ SupportOpsInput = {
   mode: "weekly-review" | "backlog-health" | "sla-audit";
   period: { start: string; end: string };
   scope: { teamIds?: string[]; queueIds?: string[]; selfOnly?: boolean };
-  tickets: Array<{ ticketId: string; queueId: string; priority: "P1" | "P2" | "P3" | "P4"; openedAt: string; firstHumanResponseAt?: string; closedAt?: string; reopenedAt?: string[]; status: string; statusHistory: Array<{ status: string; at: string }>; category?: string; accountTier?: string; csat?: { score: number; at: string } }>;
+  tickets: Array<{ ticketId: string; queueId: string; priority: "P1" | "P2" | "P3" | "P4"; openedAt: string; firstHumanResponseAt?: string; firstResponseAt?: string; csatInvitedAt?: string; closedAt?: string; reopenedAt?: string[]; status: string; statusHistory: Array<{ status: string; at: string }>; category?: string; accountTier?: string; csat?: { score: number; at: string } }>;
   slaPolicyRef: string; metricDefinitionsRef: string;
   staffing?: Array<{ week: string; fte: number; queueId: string }>;
   incidentRefs?: string[];

@@ -1,5 +1,5 @@
 import type { FrameSnapshot, SynthesisFinding } from "./s064-types";
-import type { Ref } from "./s061-types";
+import type { S061Ref } from "./s061-types";
 
 export const dimensions = ["evidenceStrength", "breadth", "severity", "outcomeLink"] as const;
 export type Dimension = typeof dimensions[number];
@@ -9,7 +9,7 @@ export type Input = {
   frameRef?: { skill: "S064"; frameId: string; version?: number };
   outcome?: { actor?: string; behavior?: string; direction?: "increase" | "decrease"; window?: string };
   synthesisRefs?: { skill: "S063"; synthesisId: string }[];
-  readoutRef?: Ref & { skill: "S061" };
+  readoutRef?: S061Ref & { skill: "S061" };
   journeySteps?: string[];
   seedOpportunities?: string[];
   constraints?: { text: string; kind: "hard" | "soft" }[];
@@ -74,12 +74,12 @@ export type Finding = Omit<SynthesisFinding, "kind"> & {
 };
 export type Synthesis = { synthesisId: string; status: "provisional" | "final"; findings: Finding[] };
 export type LocatedFinding = { ref: string; synthesisId: string; finding: Finding };
-export type Readout = Ref & {
+export type Readout = S061Ref & {
   synthesisId: string;
   verdicts: { result: "supported" | "refuted" | "inconclusive" | "untested"; findingIds: string[] }[];
   candidateSolutions?: { id: string; text: string }[];
 };
-export type Snapshot = {
+export type S065Snapshot = {
   mapId: string;
   version: number;
   latestVersion: number;
@@ -95,4 +95,4 @@ export type OpportunityArtifact =
   | { kind: "frame"; value: MapFrame }
   | { kind: "synthesis"; value: Synthesis }
   | { kind: "readout"; value: Readout }
-  | { kind: "map"; value: Snapshot };
+  | { kind: "map"; value: S065Snapshot };

@@ -1,5 +1,5 @@
 export type Scalar = string | number | null;
-export type Snapshot = {
+export type S022Snapshot = {
   sourceAccountRef: string; ownerId: string; fields: Record<string, Scalar>;
   contacts?: { contactRef: string; title?: string | null; engagedWithin90d?: boolean }[];
   openOpportunities?: { opportunityRef: string; stage: string; amount?: number | null; closeDate?: string | null }[];
@@ -26,13 +26,13 @@ export type Scope = { kind: "self" | "named-list" | "saved-view" | "team" | "acc
 export type Previous = { icpVersion: string; weights: Weights; tiers: { sourceAccountRef: string; tier: Tier }[] };
 export type TieringInput = {
   mode: "book-tiering" | "account-check"; asOf: string; scope: Scope; leadCompanyKeys?: Lead[];
-  accounts?: Snapshot[]; icpDefinition?: Icp; weights?: Partial<Weights>; signalOverrides?: Override[];
+  accounts?: S022Snapshot[]; icpDefinition?: Icp; weights?: Partial<Weights>; signalOverrides?: Override[];
   cutoff?: number; minAxisCoverage?: number; fitCapOnHardDq?: number; hysteresisBand?: number;
   previousTiering?: Previous; jurisdiction?: "CN" | "US" | "mixed";
 };
 export type TieringFixture = {
   connectorState?: "ok" | "unavailable" | "denied"; actorId?: string;
-  role?: "rep" | "manager" | "revops"; accounts?: Snapshot[]; allowedAccountRefs?: string[];
+  role?: "rep" | "manager" | "revops"; accounts?: S022Snapshot[]; allowedAccountRefs?: string[];
   teams?: Record<string, string[]>; views?: Record<string, string[]>;
   fieldMap?: Partial<Record<"industry" | "employeeCount" | "annualRevenue" | "revenueCurrency" | "companyName" | "emailDomain" | "uscc", string>>;
   upload?: { columns?: string[]; maxActivityAt?: string; minActivityAt?: string };

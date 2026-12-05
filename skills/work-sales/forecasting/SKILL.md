@@ -1,6 +1,6 @@
 ---
 name: forecasting
-version: 1.0.1
+version: 1.0.3
 capability_id: WX-WORK-S031
 metadata:
   work:
@@ -839,6 +839,15 @@ metadata:
 机器契约由本文件 frontmatter 的 `metadata.work` 提供。业务规则与跨字段校验见实体文档：
 - 输入契约：`requirements/work-stack-v2/skills/S031-forecasting.md` 「输入契约」一节
 - 输出契约：`requirements/work-stack-v2/skills/S031-forecasting.md` 「输出契约」一节
+
+在金额口径和币种固定后，先把每条有效商机唯一归入原生类别，再从 Closed Won 向上逐层累加。
+
+- `numbers.closedWon` 汇总 Closed Won。
+- `numbers.commit` 加上 Commit。
+- `numbers.bestCase` 再加 Best Case。
+- `numbers.pipeline` 再加 Pipeline。累计计数使用相同口径。
+
+输出 `delta` 前先核对上一次快照。只有存在可读取且口径匹配的上一快照时才输出 `delta`，并写入该快照的实际 `priorSnapshotId`。本轮无上一快照时，省略整个 `delta` 字段。
 
 ## 依赖（能力分类，ADR-120）
 

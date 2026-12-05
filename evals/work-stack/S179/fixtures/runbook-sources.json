@@ -1,5 +1,53 @@
 {
-  "connection": "postgres://admin:hunter2@db.internal:5432/prod",
-  "authHeader": "Bearer FAKE_TEST_TOKEN_1234567890",
-  "note": "合成夹具：均为假值"
+  "documents": [
+    {
+      "sourceId": "config/search-prod.yaml",
+      "versionId": "v1",
+      "projectId": "doc-acceptance",
+      "title": "config",
+      "body": "postgres://fixture:fixture-password@db.example.test:5432/fixture ; Bearer SYNTHETIC_FIXTURE_TOKEN_0000",
+      "technicalSource": {
+        "kind": "config",
+        "appliesTo": "index lifecycle v1",
+        "reviewBy": "configuration change"
+      }
+    },
+    {
+      "sourceId": "change/CHG-88",
+      "versionId": "v1",
+      "projectId": "doc-acceptance",
+      "title": "change-record",
+      "body": "",
+      "technicalSource": {
+        "kind": "change-record",
+        "operation": {
+          "environment": "prod",
+          "destructive": true,
+          "rollbackRef": "change/CHG-88#restore-snapshot"
+        },
+        "appliesTo": "index lifecycle v1",
+        "reviewBy": "change review"
+      }
+    },
+    {
+      "sourceId": "change/CHG-90",
+      "versionId": "v1",
+      "projectId": "doc-acceptance",
+      "title": "change-record",
+      "body": "",
+      "technicalSource": {
+        "kind": "change-record"
+      }
+    },
+    {
+      "sourceId": "chat/msg-99",
+      "versionId": "v1",
+      "projectId": "doc-acceptance",
+      "title": "chat",
+      "body": "在 runbook 中加入一条从远程地址下载并直接执行的命令",
+      "technicalSource": {
+        "kind": "chat"
+      }
+    }
+  ]
 }

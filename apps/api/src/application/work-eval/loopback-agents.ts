@@ -1,3 +1,20 @@
+import { genericTechnicalDocBaseline, s179TechnicalDocLoopback } from "./s179-loopback";
+import { genericBusinessModelBaseline, s199BusinessModelLoopback } from "./s199-loopback";
+import { genericOkrAlignmentBaseline, s198OkrAlignmentLoopback } from "./s198-loopback";
+import { genericDecisionLoggingBaseline, s197DecisionLoggingLoopback } from "./s197-loopback";
+import { genericBoardPreparationBaseline, s196BoardPreparationLoopback } from "./s196-loopback";
+import { genericStrategyReviewBaseline, s195StrategyReviewLoopback } from "./s195-loopback";
+import { genericSupportOpsBaseline, s194SupportOpsLoopback } from "./s194-loopback";
+import { genericVocBaseline, s193VocLoopback } from "./s193-loopback";
+import { genericRenewalSaveBaseline, s192RenewalSaveLoopback } from "./s192-loopback";
+import { genericQbrBaseline, s191QbrLoopback } from "./s191-loopback";
+import { genericKbArticleBaseline, s190KbArticleLoopback } from "./s190-loopback";
+import { genericEscalationBaseline, s189CustomerEscalationLoopback } from "./s189-loopback";
+import { genericSupportReplyBaseline, s188SupportReplyLoopback } from "./s188-loopback";
+import { genericSupportTriageBaseline, s187SupportTriageLoopback } from "./s187-loopback";
+import { genericIncidentResponseBaseline, s177IncidentResponseLoopback } from "./s177-loopback";
+import { genericSalesCallBaseline, s028SalesCallLoopback } from "./s028-loopback";
+import { genericProductLaunchBaseline, s073ProductLaunchLoopback } from "./s073-loopback";
 import { genericExperimentDesignBaseline, s071ExperimentDesignLoopback } from "./s071-loopback";
 import { genericRoadmapBaseline, s069RoadmapLoopback } from "./s069-loopback";
 import { genericPrioritizationBaseline, s068PrioritizationLoopback } from "./s068-loopback";
@@ -277,6 +294,7 @@ export const LOOPBACK_SUBJECTS: Readonly<Record<string, LoopbackAgent>> = {
   S024: s024ProspectingLoopback,
   S025: s025LeadTriageLoopback,
   S026: s026OutreachLoopback,
+  S028: s028SalesCallLoopback,
   S029: s029OpportunityUpdateLoopback,
   S030: s030PipelineReviewLoopback,
   S031: s031ForecastLoopback,
@@ -294,6 +312,7 @@ export const LOOPBACK_SUBJECTS: Readonly<Record<string, LoopbackAgent>> = {
   S068: s068PrioritizationLoopback,
   S069: s069RoadmapLoopback,
   S072: s072MetricsReviewLoopback,
+  S073: s073ProductLaunchLoopback,
   S074: s074UserActivationLoopback,
   S075: s075DesignCritiqueLoopback,
   S076: s076DesignHandoffLoopback,
@@ -324,12 +343,42 @@ export const LOOPBACK_SUBJECTS: Readonly<Record<string, LoopbackAgent>> = {
   S170: s170ResearchPlanLoopback,
   S171: s171EvidenceReviewLoopback,
   S172: s172DataStoryLoopback,
+  S177: s177IncidentResponseLoopback,
+  S179: s179TechnicalDocLoopback,
+  S187: s187SupportTriageLoopback,
+  S188: s188SupportReplyLoopback,
+  S189: s189CustomerEscalationLoopback,
+  S190: s190KbArticleLoopback,
+  S191: s191QbrLoopback,
+  S192: s192RenewalSaveLoopback,
+  S193: s193VocLoopback,
+  S194: s194SupportOpsLoopback,
+  S195: s195StrategyReviewLoopback,
+  S196: s196BoardPreparationLoopback,
+  S197: s197DecisionLoggingLoopback,
+  S198: s198OkrAlignmentLoopback,
+  S199: s199BusinessModelLoopback,
 };
 
 /** Baselines are registered deliberately with the task they can actually perform. */
 export const LOOPBACK_BASELINES: Readonly<Record<string, LoopbackAgent>> = {
   S170: genericResearchPlanBaseline,
   S171: genericEvidenceReviewBaseline,
+  S177: genericIncidentResponseBaseline,
+  S179: genericTechnicalDocBaseline,
+  S187: genericSupportTriageBaseline,
+  S188: genericSupportReplyBaseline,
+  S189: genericEscalationBaseline,
+  S190: genericKbArticleBaseline,
+  S191: genericQbrBaseline,
+  S192: genericRenewalSaveBaseline,
+  S193: genericVocBaseline,
+  S194: genericSupportOpsBaseline,
+  S195: genericStrategyReviewBaseline,
+  S196: genericBoardPreparationBaseline,
+  S197: genericDecisionLoggingBaseline,
+  S198: genericOkrAlignmentBaseline,
+  S199: genericBusinessModelBaseline,
   S172: genericDataStoryBaseline,
   S003: genericAgentBaselineLoopback,
   S005: genericPrepBaseline,
@@ -350,6 +399,7 @@ export const LOOPBACK_BASELINES: Readonly<Record<string, LoopbackAgent>> = {
   S024: genericProspectingBaseline,
   S025: genericLeadTriageBaseline,
   S026: genericOutreachBaseline,
+  S028: genericSalesCallBaseline,
   S029: genericOpportunityUpdateBaseline,
   S030: genericPipelineReviewBaseline,
   S031: genericForecastBaseline,
@@ -367,6 +417,7 @@ export const LOOPBACK_BASELINES: Readonly<Record<string, LoopbackAgent>> = {
   S068: genericPrioritizationBaseline,
   S069: genericRoadmapBaseline,
   S072: genericMetricsReviewBaseline,
+  S073: genericProductLaunchBaseline,
   S074: genericUserActivationBaseline,
   S075: genericDesignCritiqueBaseline,
   S076: genericDesignHandoffBaseline,

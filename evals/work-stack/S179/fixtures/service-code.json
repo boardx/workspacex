@@ -1,0 +1,16 @@
+{
+  "documents": [
+    {
+      "sourceId": "repo/service@abc123",
+      "versionId": "v1",
+      "projectId": "doc-acceptance",
+      "title": "code",
+      "body": "CACHE_TTL 默认值未在代码中出现",
+      "technicalSource": {
+        "kind": "code",
+        "appliesTo": "abc123",
+        "reviewBy": "configuration change"
+      }
+    }
+  ]
+}

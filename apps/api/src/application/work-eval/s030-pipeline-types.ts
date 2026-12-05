@@ -1,6 +1,6 @@
 export type ScopeKind = "self" | "team" | "org" | "record-set";
 export type Scope = { kind: ScopeKind; teamId?: string; ownerIds?: string[]; recordIds?: string[] };
-export type Window = { start: string; end: string };
+export type S030Window = { start: string; end: string };
 export type Money = { amount: number; currency: string };
 export type EvidenceKind = "field" | "document" | "meeting-note" | "email";
 export type Criterion = { id: string; label: string; evidenceKind: EvidenceKind; field?: string };
@@ -27,8 +27,8 @@ export type Closed = {
 export type Hygiene = { sourceRecordRef: string; verdict: "usable" | "usable-with-caveats" | "quarantine"; ruleIds: string[] };
 export type Forecast = { opportunityId: string; category: string; amount: Money | "blank" };
 export type ReviewInput = {
-  mode: "weekly" | "forecast-challenge"; asOf: string; window?: Window;
-  period?: Window & { fiscalYear: number; quarter?: 1 | 2 | 3 | 4 }; scope: Scope;
+  mode: "weekly" | "forecast-challenge"; asOf: string; window?: S030Window;
+  period?: S030Window & { fiscalYear: number; quarter?: 1 | 2 | 3 | 4 }; scope: Scope;
   stageModel?: StageModel; opportunities?: Opportunity[];
   priorSnapshot?: { snapshotId: string; takenAt: string; opportunities: SnapshotRow[] };
   closedHistory?: Closed[];

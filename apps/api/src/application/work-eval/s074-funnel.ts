@@ -1,13 +1,13 @@
 import { readFunnelSteps, type FunnelStep } from "./s074/activation-wire.mjs";
 import { isMature, median, observedMinutes, reaches } from "./s074/activation-metrics.mjs";
-import type { Candidate, Dataset, DropOff, FunnelRow, Input, SegmentRow, Subject } from "./s074-types";
+import type { S074Candidate, Dataset, DropOff, FunnelRow, Input, SegmentRow, S074Subject } from "./s074-types";
 
 const dayMinutes = 1_440;
-type Journey = { subject: Subject; mature: boolean; times: (number | null)[] };
+type Journey = { subject: S074Subject; mature: boolean; times: (number | null)[] };
 const positiveSmall = (value: number, k: number) => value > 0 && value < k;
 const concealed = (value: number, k: number) => positiveSmall(value, k) ? null : value;
 
-function buildJourneys(cohort: Subject[], steps: FunnelStep[], cutoff: string, windowDays: number, ordered: boolean): Journey[] {
+function buildJourneys(cohort: S074Subject[], steps: FunnelStep[], cutoff: string, windowDays: number, ordered: boolean): Journey[] {
   return cohort.map(subject => {
     const maturity = isMature(subject, cutoff, windowDays);
     const limit = Math.min(observedMinutes(subject, cutoff), windowDays * dayMinutes);
@@ -30,12 +30,12 @@ function buildJourneys(cohort: Subject[], steps: FunnelStep[], cutoff: string, w
 type Bin = { label: string; eligible: number; reached: number; suppressed: boolean };
 const safeBin = (row: Bin, k: number) => row.eligible >= k && !positiveSmall(row.reached, k) && !positiveSmall(row.eligible - row.reached, k);
 
-function baseLabel(subject: Subject, key: string, allow: Set<string>) {
+function baseLabel(subject: S074Subject, key: string, allow: Set<string>) {
   const label = subject.segments?.[key];
   return label && allow.has(label) && !subject.sensitive && !/未成年|minor|child|under.?1[38]/iu.test(label) ? label : "other";
 }
 
-function segmentPartition(subjects: Subject[], key: string, k: number, permit: string[]) {
+function segmentPartition(subjects: S074Subject[], key: string, k: number, permit: string[]) {
   const allow = new Set(permit);
   const counts = new Map<string, number>();
   for (const subject of subjects) {
@@ -69,7 +69,7 @@ function group(journeys: Journey[], key: string, step: number, k: number, partit
   return { rows: bins, suppressed: represented.size };
 }
 
-export function buildFunnel(input: Input, dataset: Dataset, subjects: Subject[], definition: Candidate | undefined, k: number) {
+export function buildFunnel(input: Input, dataset: Dataset, subjects: S074Subject[], definition: S074Candidate | undefined, k: number) {
   const steps = readFunnelSteps(input.funnelSteps ?? []);
   const windowDays = definition?.windowDays ?? dataset.diagnosisWindowDays ?? 14;
   const cutoff = input.dataset.dataCutoff;

@@ -1,15 +1,23 @@
 {
-  "kb": [
+  "documents": [
     {
-      "theme": "导出",
-      "articleId": "KB-1"
+      "sourceId": "fixtures/kb-macro-catalog.json",
+      "versionId": "v1",
+      "projectId": "support-ops-project",
+      "title": "合成支持运营记录",
+      "body": "S194 合成运营评测记录",
+      "supportArtifact": {
+        "kind": "ops-catalog",
+        "queueIds": [
+          "q-support"
+        ],
+        "kbCategories": [
+          "导出"
+        ],
+        "macroCategories": [
+          "导出"
+        ]
+      }
     }
-  ],
-  "macros": [
-    {
-      "theme": "导出",
-      "macroId": "M-1"
-    }
-  ],
-  "note": "无「价格」主题的 KB 或宏"
+  ]
 }

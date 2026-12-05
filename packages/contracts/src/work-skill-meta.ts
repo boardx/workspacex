@@ -12,7 +12,8 @@ import { z } from "zod";
 import { Locale } from "./locale";
 import { LocalizedEntityDisplay } from "./entity-localization";
 
-const Id = z.string().uuid();
+/** Opaque Skill and version IDs include the prefixes assigned by starter-pack import. */
+export const WorkSkillRecordId = z.string().min(1).max(255);
 const Cursor = z.string().min(1).max(512);
 const Sha40 = z.string().regex(/^[a-f0-9]{40}$/, "commit must be a 40-char lowercase hex sha");
 
@@ -120,8 +121,8 @@ export const DependencyReadinessItem = z
 export const SkillReadinessOverall = z.enum(["ready", "not_ready", "unknown"]);
 export const SkillReadiness = z
   .object({
-    skillId: Id,
-    skillVersionId: Id,
+    skillId: WorkSkillRecordId,
+    skillVersionId: WorkSkillRecordId,
     overall: SkillReadinessOverall,
     /** required 中非 satisfied 的数量；overall=unknown 时为 null */
     missingRequired: z.number().int().nonnegative().nullable(),
@@ -138,22 +139,22 @@ export const SkillReadinessSummary = SkillReadiness.pick({ overall: true, missin
 export const WorkSkillCatalogItem = z
   .object({
     display: LocalizedEntityDisplay.optional(),
-    skillId: Id,
+    skillId: WorkSkillRecordId,
     name: z.string().min(1).max(255),
     stableId: WorkSkillStableId,
     domain: WorkSkillDomain,
     channel: WorkSkillChannel,
     riskClass: WorkSkillRiskClass,
-    currentVersionId: Id,
+    currentVersionId: WorkSkillRecordId,
     currentVersionLabel: z.string().min(1).max(64), // skill_versions.semantic_label
     readiness: SkillReadinessSummary,
-    successorSkillId: Id.nullable(),
+    successorSkillId: WorkSkillRecordId.nullable(),
   })
   .strict();
 export type WorkSkillCatalogItem = z.infer<typeof WorkSkillCatalogItem>;
 
 export const WorkSkillVersionRef = z
-  .object({ skillVersionId: Id, semanticLabel: z.string().min(1).max(64), publishedAt: z.string().datetime(), current: z.boolean() })
+  .object({ skillVersionId: WorkSkillRecordId, semanticLabel: z.string().min(1).max(64), publishedAt: z.string().datetime(), current: z.boolean() })
   .strict();
 
 export const WorkSkillCatalogDetail = WorkSkillCatalogItem.extend({
@@ -161,7 +162,7 @@ export const WorkSkillCatalogDetail = WorkSkillCatalogItem.extend({
   manifest: WorkSkillManifest, // 当前生效版本的 skill_versions.manifest.work
   gates: z.array(WorkSkillGateStatus),
   versions: z.array(WorkSkillVersionRef).min(1),
-  successor: z.object({ skillId: Id, name: z.string(), stableId: WorkSkillStableId }).strict().nullable(),
+  successor: z.object({ skillId: WorkSkillRecordId, name: z.string(), stableId: WorkSkillStableId }).strict().nullable(),
   /** 调用者是否可改通道/后继；UI 据此决定是否渲染按钮（E9），服务端仍独立鉴权 */
   canManageChannel: z.boolean(),
 }).strict();
@@ -184,10 +185,10 @@ export const ListWorkSkillCatalog = z
 
 export const UpdateWorkSkillCatalogEntry = z
   .object({
-    skillId: Id,
+    skillId: WorkSkillRecordId,
     expectedChannel: WorkSkillChannel, // 乐观并发：与当前通道不一致 → 409
     channel: WorkSkillChannel.optional(),
-    successorSkillId: Id.nullable().optional(),
+    successorSkillId: WorkSkillRecordId.nullable().optional(),
     /** candidate→verified 在门判定脚本落地前必须显式给出（ADR-119；R3.9） */
     gateEvidenceRef: z.string().min(1).max(1024).optional(),
     idempotencyKey: z.string().min(1).max(255),
@@ -225,7 +226,7 @@ export const WorkSkillErrorBody = z
     message: z.string(),
     issues: z.array(WorkSkillManifestIssue).optional(),
     allowedTransitions: z.array(WorkSkillChannel).optional(),
-    conflictingSkillId: Id.optional(),
+    conflictingSkillId: WorkSkillRecordId.optional(),
   })
   .strict();
 
@@ -239,13 +240,13 @@ export const operations = {
   },
   getWorkSkillCatalogEntry: {
     method: "GET", path: "/skills/catalog/:skillId",
-    in: z.object({ skillId: Id, versionId: Id.optional(), locale: Locale.optional() }).strict(), // versionId：A2 按版本读旧 manifest
+    in: z.object({ skillId: WorkSkillRecordId, versionId: WorkSkillRecordId.optional(), locale: Locale.optional() }).strict(), // versionId：A2 按版本读旧 manifest
     out: WorkSkillCatalogDetail,
     err: ["UNAUTHENTICATED", "WORK_SKILL_NOT_FOUND"] as const,
   },
   getWorkSkillReadiness: {
     method: "GET", path: "/skills/catalog/:skillId/readiness",
-    in: z.object({ skillId: Id, versionId: Id.optional() }).strict(),
+    in: z.object({ skillId: WorkSkillRecordId, versionId: WorkSkillRecordId.optional() }).strict(),
     out: SkillReadiness, // 授权查询失败时 200 + overall=unknown（E5），不是 5xx
     err: ["UNAUTHENTICATED", "WORK_SKILL_NOT_FOUND"] as const,
   },

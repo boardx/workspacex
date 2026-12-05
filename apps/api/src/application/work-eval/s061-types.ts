@@ -4,7 +4,7 @@ export const rungs = ["said", "did-past", "did-now", "paid-or-committed"] as con
 export type Category = typeof categories[number];
 export type Rung = typeof rungs[number];
 export type Market = "CN" | "US" | "global";
-export type Ref = { planId: string; planVersion: number };
+export type S061Ref = { planId: string; planVersion: number };
 export type Value = { numerator: number; denominator: number };
 export type Criterion = Value & {
   metric: "participants" | "experienceParticipants" | "independentRootCount" | "supportingEvidenceCount" | "externalValue";
@@ -33,7 +33,7 @@ export type Test = {
   evidenceOwner: "S062" | "S009" | "external";
   complianceNotes: string[];
 };
-export type Request = {
+export type S061Request = {
   requestId: string;
   toSkill: "S062" | "S009";
   testIds: string[];
@@ -50,12 +50,12 @@ export type Finding = {
   quotes: { utteranceKind: "wish" | "experience" }[];
   supportingEvidenceIds: string[];
 };
-export type Plan = Ref & {
+export type S061Plan = S061Ref & {
   market: Market;
   assumptions: Assumption[];
   tests: Test[];
   externalTasks: Task[];
-  evidenceRequests: Request[];
+  evidenceRequests: S061Request[];
   priorEvidenceSeen?: boolean;
 };
 export type Synthesis = {
@@ -65,12 +65,12 @@ export type Synthesis = {
   offQuestionObservations: { text: string }[];
 };
 export type DiscoveryArtifact =
-  | { kind: "plan"; value: Plan }
+  | { kind: "plan"; value: S061Plan }
   | { kind: "synthesis"; value: Synthesis }
-  | { kind: "approval"; value: Receipt & Ref; status: "approved" | "denied" }
+  | { kind: "approval"; value: Receipt & S061Ref; status: "approved" | "denied" }
   | { kind: "context"; evidence: { text: string; rung: Rung }[]; criteria?: { pass: Criterion; fail: Criterion } };
 export type Input =
   | { mode: "plan"; intent: string; seedAssumptions?: { text: string }[]; contextRefs?: string[]; market: Market;
-      locale: "zh-CN" | "en-US"; maxTestsPerPlan?: number; priorPlanRef?: Ref }
-  | { mode: "update"; planRef: Ref; criteriaDigest: string; synthesisRef: { synthesisId: string };
+      locale: "zh-CN" | "en-US"; maxTestsPerPlan?: number; priorPlanRef?: S061Ref }
+  | { mode: "update"; planRef: S061Ref; criteriaDigest: string; synthesisRef: { synthesisId: string };
       findingMap: { testId: string; findingIds: string[] }[]; externalResults?: Receipt[]; locale: "zh-CN" | "en-US" };

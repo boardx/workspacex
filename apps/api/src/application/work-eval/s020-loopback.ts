@@ -1,6 +1,6 @@
 import type { FixtureToolbox } from "./fixture-tools";
 import type { LoopbackAgent } from "./loopback-agents";
-import { refId, sensitivity, type Assertion, type BriefingInput, type Claim, type Conflict, type Item, type Locale, type Side } from "./s020-briefing-types";
+import { refId, sensitivity, type Assertion, type BriefingInput, type Claim, type Conflict, type Item, type S020Locale, type Side } from "./s020-briefing-types";
 import { assertionFor, audienceSafeText, bodyLength, failure, flaggedInstruction, lexicon, matchRelevance,
   ranks, readTrustedItems, sentenceText, splitSentences, unsafeHeading, weaker } from "./s020-briefing-policy";
 
@@ -15,7 +15,7 @@ const isColor = (status: string) => ["red", "yellow", "green"].includes(status);
 const financial = /(?:收入|支出|财务|毛利|预算|治理|现金流|利润|费用|返利|成本)|\b(?:revenue|cost|margin|governance|cash flow|budget|profit)\b/iu;
 const order = { low: 0, medium: 1, high: 2 };
 
-function formatPoint(item: DisplayItem, assertion: Assertion, locale: Locale, board: boolean): Point | null {
+function formatPoint(item: DisplayItem, assertion: Assertion, locale: S020Locale, board: boolean): Point | null {
   const words = lexicon[locale];
   const zh = locale === "zh-CN";
   let raw: string;
@@ -41,7 +41,7 @@ function formatPoint(item: DisplayItem, assertion: Assertion, locale: Locale, bo
     usedPartialVersion: item.kind === "audited-claim" && !!item.partialSupportedVersion };
 }
 
-function conflictView(conflict: Conflict, sideRows: Side[], visibleClaims: Map<string, Claim>, locale: Locale, board: boolean, draft: boolean): RenderedConflict | null {
+function conflictView(conflict: Conflict, sideRows: Side[], visibleClaims: Map<string, Claim>, locale: S020Locale, board: boolean, draft: boolean): RenderedConflict | null {
   const words = lexicon[locale];
   const sides = conflict.claimIds.flatMap(claimId => {
     const matching = sideRows.filter(side => side.conflictId === conflict.id && side.claimId === claimId && conflict.sourceIds.includes(side.sourceId));

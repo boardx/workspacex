@@ -4,10 +4,10 @@ import { canonicalJson } from "../../domain/context-pack/pack-hash";
 import type { FixtureToolbox } from "./fixture-tools";
 import type { LoopbackAgent, LoopbackCaseInput } from "./loopback-agents";
 import { calculateBottom, calculateSensitivity, calculateTop, fraction, refuse, scenarioValue, summarizeSegments, unitCurrency,
-  type Component, type Datum, type Definition, type EvidencePoint, type Kind, type Scenario, type Segment } from "./s167-calculator";
+  type Component, type Datum, type Definition, type EvidencePoint, type S167Kind, type Scenario, type S167Segment } from "./s167-calculator";
 
-type Input={marketKind:Kind;marketDefinition:Definition;dataPoints:Datum[];topDown?:{components:Component[]};
-  bottomUp?:{segments:Segment[]};scenarios:Scenario[];tolerancePct?:number;sensitivityStepPct?:number;maxStalenessYears?:number;
+type Input={marketKind:S167Kind;marketDefinition:Definition;dataPoints:Datum[];topDown?:{components:Component[]};
+  bottomUp?:{segments:S167Segment[]};scenarios:Scenario[];tolerancePct?:number;sensitivityStepPct?:number;maxStalenessYears?:number;
   growth?:{cagrPct:number;years:number;dataPointId?:string}};
 const sha=(value:unknown)=>createHash("sha256").update(canonicalJson(value)).digest("hex");
 const year=(value:string)=>z.string().date().safeParse(value).success || z.string().datetime({offset:true}).safeParse(value).success

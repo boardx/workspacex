@@ -2,9 +2,6 @@
  * Phase 20 WS03 —— Work Skill 目录 HTTP 面（契约 `work-skill-meta` operations：
  * listWorkSkillCatalog / getWorkSkillCatalogEntry / updateWorkSkillCatalogEntry）。
  *
- * ⚠ id 形状偏差（已知、待契约收敛）：契约 `Id = z.string().uuid()`，而本仓 skill / version id 形如
- *   `skill-<uuid>` / `skill-version-<uuid>`（WS02 导入即如此）。这里的请求 schema 由契约 schema **派生**，
- *   只把 id 字段替换成非空文本；响应不以契约 Id 校验，其余字段形状与契约一致。
  * 错误体单源 = 契约 `WorkSkillErrorBody`（经 AllExceptionsFilter 的 workSkillError 透出）。
  */
 import { createHash } from "node:crypto";
@@ -28,6 +25,7 @@ import {
   ListWorkSkillCatalog,
   UpdateWorkSkillCatalogEntry,
   WorkSkillErrorBody,
+  WorkSkillRecordId,
 } from "@repo/contracts/work-skill-meta";
 import { WorkEvalErrorBody } from "@repo/contracts/work-eval";
 import { IDENTITY_REPOSITORY, type IdentityRepository } from "../../application/identity/ports";
@@ -56,11 +54,8 @@ import { parseDisplayLocale } from "../parse-display-locale";
 import { ENTITY_LOCALIZATION_REPOSITORY, type EntityLocalizationRepository } from "../../application/localization/entity-localization";
 import { localizeAuthorizedItems } from "../../application/localization/localize-authorized-items";
 
-const TextId = z.string().min(1).max(255);
-
 const UpdateBody = UpdateWorkSkillCatalogEntry.innerType()
   .omit({ skillId: true })
-  .extend({ successorSkillId: TextId.nullable().optional() })
   .strict()
   .refine((v) => v.channel !== undefined || v.successorSkillId !== undefined, { message: "nothing to update" });
 
@@ -171,7 +166,7 @@ export class WorkSkillCatalogController {
     @Query("versionId") versionId: string | undefined,
   ) {
     assertPrincipal(principal);
-    if (!TextId.safeParse(skillId).success || (versionId !== undefined && !TextId.safeParse(versionId).success)) {
+    if (!WorkSkillRecordId.safeParse(skillId).success || (versionId !== undefined && !WorkSkillRecordId.safeParse(versionId).success)) {
       throw validationFailed("invalid id");
     }
     try {
@@ -192,7 +187,7 @@ export class WorkSkillCatalogController {
   ) {
     assertPrincipal(principal);
     const locale = parseDisplayLocale(localeRaw);
-    if (!TextId.safeParse(skillId).success || (versionId !== undefined && !TextId.safeParse(versionId).success)) {
+    if (!WorkSkillRecordId.safeParse(skillId).success || (versionId !== undefined && !WorkSkillRecordId.safeParse(versionId).success)) {
       throw validationFailed("invalid id");
     }
     try {
@@ -214,7 +209,7 @@ export class WorkSkillCatalogController {
   ) {
     assertPrincipal(principal);
     const parsed = UpdateBody.safeParse(raw);
-    if (!TextId.safeParse(skillId).success || !parsed.success) throw validationFailed("invalid catalog update");
+    if (!WorkSkillRecordId.safeParse(skillId).success || !parsed.success) throw validationFailed("invalid catalog update");
     const { idempotencyKey, ...change } = parsed.data;
     const requestDigest = createHash("sha256")
       .update(JSON.stringify([skillId, change.expectedChannel, change.channel ?? null,
