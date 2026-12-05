@@ -216,7 +216,8 @@ test("research persists the confirmed-question pipeline through the real UI, API
     await expect(pdfButton).toHaveAttribute("aria-busy", "true");
     expect(await position()).toEqual(beforeExport);
   } finally { releaseExport(); }
-  await expect(page.getByTestId("report-file-actions").getByRole("alert")).toBeVisible();
+  await expect(page.getByTestId("report-file-actions").getByRole("status")).toBeVisible();
+  await expect(pdfButton).toHaveAccessibleName("确认 PDF 任务");
   expect(await position()).toEqual(beforeExport);
   await page.unroute("**/report-files", failExport);
   await expect(page.getByRole("button", { name: "下载 Word", exact: true })).toHaveCount(0);
