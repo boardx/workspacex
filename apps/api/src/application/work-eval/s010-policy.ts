@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { z } from "zod";
 
 export const band=z.enum(["low","medium","high"]);
@@ -8,18 +9,29 @@ export const dimensions=z.enum(["financial","schedule","regulatory","reputationa
 export const category=z.enum(["operational","financial","compliance","strategic","reputational","security","safety","epistemic"]);
 export type Dimensions=Partial<Record<z.infer<typeof dimensions>,Band>>;
 export const order:Record<Level,number>={low:0,medium:1,high:2,critical:3};
-const grid:Record<Band,Record<Band,Level>>={
-  low:{low:"low",medium:"low",high:"medium"},
-  medium:{low:"low",medium:"medium",high:"high"},
-  high:{low:"medium",medium:"high",high:"critical"},
-};
 export const highest=(values:Band[]):Band=>values.reduce((current,item)=>order[item]>order[current] ? item : current,"low");
 export const riskLevel=(likelihood:Band,severity:Band,epistemic:boolean):Level=>{
-  const cell=grid[likelihood][severity];
+  const cell=scoring.riskLevelByLikelihoodAndSeverity[likelihood][severity];
   return epistemic && severity==="high" && order[cell]<order.high ? "high" : cell;
 };
+const scoring = JSON.parse(readFileSync(new URL(
+  "../../../../../skills/work-research/risk-assessment/references/risk-scoring.json", import.meta.url,
+), "utf8")) as {
+  financialImpactAsShareOfMateriality: { lowBelow: number; highAbove: number };
+  likelihoodByS171Certainty: Record<"insufficient" | "very-low" | "low" | "moderate" | "high", Band>;
+  minimumIndependentSourcesForHighLikelihood: number;
+  epistemicS171Certainties: string[];
+  riskLevelByLikelihoodAndSeverity: Record<Band, Record<Band, Level>>;
+};
+
+export function s171EvidenceBand(certainty: keyof typeof scoring.likelihoodByS171Certainty, independentSources: number) {
+  const band = scoring.likelihoodByS171Certainty[certainty];
+  const likelihood: Band = band === "high" && independentSources < scoring.minimumIndependentSourcesForHighLikelihood ? "medium" : band;
+  return { likelihood, epistemic: scoring.epistemicS171Certainties.includes(certainty) };
+}
+
 const platform={
-  lowBelow:.01,highAbove:.05,
+  ...scoring.financialImpactAsShareOfMateriality,
   authority:{low:"项目负责人",medium:"部门负责人",high:"组织管理层",critical:"组织风险委员会"},
 };
 const policySchema=z.object({

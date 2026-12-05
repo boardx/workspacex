@@ -1,6 +1,6 @@
 ---
 name: lead-triage
-version: 1.0.3
+version: 1.0.4
 capability_id: WX-WORK-S025
 metadata:
   work:
@@ -841,6 +841,8 @@ metadata:
 按 fit/intent 两张表与 BANT / MEDDICC-lite 资格框架子集对线索分级（P0/P1/P2/DQ），只建议到 sales-accepted，SQL 由人确认；已有负责人的客户即路由答案。
 
 ## 线索分诊输出核对
+
+先校验模式要求。`single` 模式必须恰有一条线索，零条或多条均返回 `TRIAGE_INPUT_INVALID`，省略 `leads`。`TRIAGE_EMPTY_SCOPE` 用于输入校验通过后授权范围内无线索的情形。
 
 先确认身份和所有权，再分别评估契合度、意图和资格证据。意图行固定按 `sourceQuality`、`messageSpecificity`、`priorEngagement`、`timingTrigger` 排列。来源强度是起点；具体留言、中高既往互动或中高时点信号任一成立时加一档，多个满足也仅加一档，最高为 high。时点信号须有日期且未超过约定期限。
 

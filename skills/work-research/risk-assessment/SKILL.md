@@ -1,6 +1,6 @@
 ---
 name: risk-assessment
-version: 1.0.1
+version: 1.0.3
 capability_id: WX-WORK-S010
 metadata:
   work:
@@ -161,6 +161,7 @@ metadata:
                             - indirectness
                             - imprecision
                             - staleness
+                            - publication-bias
                         levels:
                           enum:
                             - 1
@@ -837,6 +838,12 @@ metadata:
 机器契约由本文件 frontmatter 的 `metadata.work` 提供。业务规则与跨字段校验见实体文档：
 - 输入契约：`requirements/work-stack-v2/skills/S010-risk-assessment.md` 「输入契约」一节
 - 输出契约：`requirements/work-stack-v2/skills/S010-risk-assessment.md` 「输出契约」一节
+
+## 按依据定档
+
+读取本包的 `references/risk-scoring.json`。按 `likelihoodByS171Certainty` 使用内联 S171 报告的最终 `certainty`，包括已记录的发表偏倚降级。高确定性主张须达到表中的独立来源数才可给高似然，未达到时给中档。对已链接的 S171 主张，仅在确定性属于 `epistemicS171Certainties` 时标 `epistemic: true`。发表偏倚已把一条主张降为 low 时，取 low 似然并保留 `epistemic: false`。
+
+分别确定似然和后果。主张已明确量化为 `materialityBasis.metric` 的财务影响比例时，以该比例定财务严重度。默认策略采用表中的比例阈值，两个边界均算中档。有已核实组织策略时使用该策略。证据降级影响似然，已给出的财务影响比例仍须按同一阈值定档。最终等级用 `riskLevelByLikelihoodAndSeverity` 先按似然、再按整体严重度查表。只有同时是认知风险（`epistemic: true`）且整体严重度为 high 时，才把低于 high 的表值提升到 high。
 
 ## 依赖（能力分类，ADR-120）
 

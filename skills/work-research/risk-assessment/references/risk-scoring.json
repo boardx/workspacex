@@ -1,0 +1,35 @@
+{
+  "financialImpactAsShareOfMateriality": {
+    "lowBelow": 0.01,
+    "highAbove": 0.05
+  },
+  "likelihoodByS171Certainty": {
+    "insufficient": "low",
+    "very-low": "low",
+    "low": "low",
+    "moderate": "medium",
+    "high": "high"
+  },
+  "minimumIndependentSourcesForHighLikelihood": 2,
+  "epistemicS171Certainties": [
+    "very-low",
+    "insufficient"
+  ],
+  "riskLevelByLikelihoodAndSeverity": {
+    "low": {
+      "low": "low",
+      "medium": "low",
+      "high": "medium"
+    },
+    "medium": {
+      "low": "low",
+      "medium": "medium",
+      "high": "high"
+    },
+    "high": {
+      "low": "medium",
+      "medium": "high",
+      "high": "critical"
+    }
+  }
+}
