@@ -1,0 +1,16 @@
+{
+  "asOf": "2026-09-28",
+  "crmHygiene": {
+    "actorId": "rep-self",
+    "fixEvidence": [
+      {
+        "recordRef": "known",
+        "ref": "approval-mail",
+        "excerpt": "Customer confirmed 2026-10-12.",
+        "field": "closedate",
+        "to": "2026-10-12",
+        "basis": "content-derived"
+      }
+    ]
+  }
+}

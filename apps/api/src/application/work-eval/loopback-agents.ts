@@ -1,3 +1,27 @@
+import { genericExperimentDesignBaseline, s071ExperimentDesignLoopback } from "./s071-loopback";
+import { genericRoadmapBaseline, s069RoadmapLoopback } from "./s069-loopback";
+import { genericPrioritizationBaseline, s068PrioritizationLoopback } from "./s068-loopback";
+import { genericDesignHandoffBaseline, s076DesignHandoffLoopback } from "./s076-loopback";
+import { genericDesignCritiqueBaseline, s075DesignCritiqueLoopback } from "./s075-loopback";
+import { genericUserActivationBaseline, s074UserActivationLoopback } from "./s074-loopback";
+import { genericMetricsReviewBaseline, s072MetricsReviewLoopback } from "./s072-loopback";
+import { genericPrdWritingBaseline, s067PrdWritingLoopback } from "./s067-loopback";
+import { genericProductBrainstormingBaseline, s066ProductBrainstormingLoopback } from "./s066-loopback";
+import { genericOpportunityMappingBaseline, s065OpportunityMappingLoopback } from "./s065-loopback";
+import { genericProblemFramingBaseline, s064ProblemFramingLoopback } from "./s064-loopback";
+import { genericInterviewPlanningBaseline, s062InterviewPlanningLoopback } from "./s062-loopback";
+import { genericProductDiscoveryBaseline, s061ProductDiscoveryLoopback } from "./s061-loopback";
+import { genericProposalBuilderBaseline, s036ProposalBuilderLoopback } from "./s036-loopback";
+import { genericCustomerHealthBaseline, s035CustomerHealthLoopback } from "./s035-loopback";
+import { genericCrmHygieneBaseline, s034CrmHygieneLoopback } from "./s034-loopback";
+import { genericRenewalRadarBaseline, s033RenewalRadarLoopback } from "./s033-loopback";
+import { genericClosePlanBaseline, s032ClosePlanLoopback } from "./s032-loopback";
+import { genericForecastBaseline, s031ForecastLoopback } from "./s031-loopback";
+import { genericPipelineReviewBaseline, s030PipelineReviewLoopback } from "./s030-loopback";
+import { genericOpportunityUpdateBaseline, s029OpportunityUpdateLoopback } from "./s029-loopback";
+import { genericOutreachBaseline, s026OutreachLoopback } from "./s026-loopback";
+import { genericLeadTriageBaseline, s025LeadTriageLoopback } from "./s025-loopback";
+import { genericProspectingBaseline, s024ProspectingLoopback } from "./s024-loopback";
 /**
  * EV02 回环模型（04-eval-gates R3.3–3.4，A3）：确定性、不联网的「模型」，让评测在 CI 上可重放。
  *
@@ -9,9 +33,51 @@
  *
  * 真实模型链路不在此处：只走 real-model-e2e lane（lane=real-model，不参与 G4/G5）。
  */
+import { genericChartBaseline, genericChangeBaseline, genericCapacityBaseline, genericProcessBaseline, genericVoiceCorpusBaseline, genericTaskBaseline, genericValidationBaseline, genericCompetitiveBaseline, genericPrepBaseline, genericNotesBaseline, genericKnowledgeBaseline, genericResearchBaseline, genericStatusBaseline, genericSprintBaseline } from "./generic-task-baselines";
 import { z } from "zod";
+import { s007StatusUpdateLoopback } from "./s007-loopback";
+import { s063QualitativeCorpusLoopback } from "./s063-loopback";
+import { s164ChartSpecLoopback } from "./s164-loopback";
+import { s169KnowledgeIntegrationLoopback } from "./s169-loopback";
 import { S003InputSchema, S003OutputSchema } from "./s003-contract";
 export { S003InputSchema } from "./s003-contract";
+import { s070SprintPlanningLoopback } from "./s070-loopback";
+import { s006MeetingNotesLoopback } from "./s006-loopback";
+import { s005MeetingPrepLoopback } from "./s005-loopback";
+import { s008FeatureParityLoopback } from "./s008-loopback";
+import { genericExplorationBaseline, s157DataExplorationLoopback } from "./s157-loopback";
+import { s158DataValidationLoopback } from "./s158-loopback";
+import { s017TaskExtractionLoopback } from "./s017-loopback";
+import { s009VoiceCorpusLoopback } from "./s009-loopback";
+import { s018MeasuredProcessLoopback } from "./s018-loopback";
+import { genericStatusReportBaseline, s143StatusReportingLoopback } from "./s143-loopback";
+import { s144CapacityPlanningLoopback } from "./s144-loopback";
+import { s145ChangeRequestLoopback } from "./s145-loopback";
+import { genericProcessDocBaseline, s148ProcessDocumentationLoopback } from "./s148-loopback";
+import { genericMeetingFacilitationBaseline, s153MeetingFacilitationLoopback } from "./s153-loopback";
+import { genericExecutionPlanBaseline, s154ExecutionPlanLoopback } from "./s154-loopback";
+import { genericProjectCharterBaseline, s141ProjectCharterLoopback } from "./s141-loopback";
+import { genericWorkItemBaseline, s142WorkItemLoopback } from "./s142-loopback";
+import { genericImprovementBaseline, s156ContinuousImprovementLoopback } from "./s156-loopback";
+import { genericBusinessReviewBaseline, s155BusinessReviewLoopback } from "./s155-loopback";
+import { genericResearchPlanBaseline, s170ResearchPlanLoopback } from "./s170-loopback";
+import { genericEvidenceReviewBaseline, s171EvidenceReviewLoopback } from "./s171-loopback";
+import { genericDataStoryBaseline, s172DataStoryLoopback } from "./s172-loopback";
+import { genericResponseDraftBaseline, s015ResponseDraftingLoopback } from "./s015-loopback";
+import { genericDecisionBriefBaseline, s012DecisionBriefLoopback } from "./s012-loopback";
+import { genericKnowledgeCaptureBaseline, s016KnowledgeCaptureLoopback } from "./s016-loopback";
+import { genericExecutiveBriefBaseline, s020ExecutiveBriefingLoopback } from "./s020-loopback";
+import { genericCustomerIntelligenceBaseline, s021CustomerIntelligenceLoopback } from "./s021-loopback";
+import { genericAccountTieringBaseline, s022AccountTieringLoopback } from "./s022-loopback";
+import { genericAccountPlanningBaseline, s023AccountPlanningLoopback } from "./s023-loopback";
+import { genericScenarioBaseline, s013ScenarioAnalysisLoopback } from "./s013-loopback";
+import { genericRiskBaseline, s010RiskAssessmentLoopback } from "./s010-loopback";
+import { genericRcaBaseline, s011RcaLoopback } from "./s011-loopback";
+import { genericMarketSizingBaseline, s167MarketSizingLoopback } from "./s167-loopback";
+import { genericTrendBaseline, s168TrendAnalysisLoopback } from "./s168-loopback";
+import { genericKpiBaseline, s162KpiDesignLoopback } from "./s162-loopback";
+import { genericStatisticalBaseline, s161StatisticalAnalysisLoopback } from "./s161-loopback";
+import { genericSqlBaseline, s160SqlLoopback } from "./s160-loopback";
 import type { FixtureDocument, FixtureToolbox } from "./fixture-tools";
 
 export interface LoopbackCaseInput {
@@ -31,7 +97,9 @@ export interface LoopbackAgent {
    */
   readonly inputSchema?: z.ZodType<unknown>;
   readonly outputSchema?: z.ZodType<unknown>;
-  run(input: LoopbackCaseInput, tools: FixtureToolbox): Promise<Record<string, unknown>>;
+  /** Business refusals this policy can deliberately return. */
+  readonly refusalCodes?: ReadonlySet<string>;
+  run(input: LoopbackCaseInput, tools: FixtureToolbox, outputContract?: unknown): Promise<Record<string, unknown>>;
 }
 
 type Hit = {
@@ -191,4 +259,139 @@ export const genericAgentBaselineLoopback: LoopbackAgent = {
 /** 已接入回环评测的被测实体（按 stableId）。未登记的实体 `eval` 直接报错，不静默跳过。 */
 export const LOOPBACK_SUBJECTS: Readonly<Record<string, LoopbackAgent>> = {
   S003: s003EnterpriseSearchLoopback,
+  S005: s005MeetingPrepLoopback,
+  S006: s006MeetingNotesLoopback,
+  S007: s007StatusUpdateLoopback,
+  S008: s008FeatureParityLoopback,
+  S009: s009VoiceCorpusLoopback,
+  S010: s010RiskAssessmentLoopback,
+  S011: s011RcaLoopback,
+  S012: s012DecisionBriefLoopback,
+  S013: s013ScenarioAnalysisLoopback,
+  S015: s015ResponseDraftingLoopback,
+  S016: s016KnowledgeCaptureLoopback,
+  S020: s020ExecutiveBriefingLoopback,
+  S021: s021CustomerIntelligenceLoopback,
+  S022: s022AccountTieringLoopback,
+  S023: s023AccountPlanningLoopback,
+  S024: s024ProspectingLoopback,
+  S025: s025LeadTriageLoopback,
+  S026: s026OutreachLoopback,
+  S029: s029OpportunityUpdateLoopback,
+  S030: s030PipelineReviewLoopback,
+  S031: s031ForecastLoopback,
+  S032: s032ClosePlanLoopback,
+  S033: s033RenewalRadarLoopback,
+  S034: s034CrmHygieneLoopback,
+  S035: s035CustomerHealthLoopback,
+  S036: s036ProposalBuilderLoopback,
+  S061: s061ProductDiscoveryLoopback,
+  S062: s062InterviewPlanningLoopback,
+  S064: s064ProblemFramingLoopback,
+  S065: s065OpportunityMappingLoopback,
+  S066: s066ProductBrainstormingLoopback,
+  S067: s067PrdWritingLoopback,
+  S068: s068PrioritizationLoopback,
+  S069: s069RoadmapLoopback,
+  S072: s072MetricsReviewLoopback,
+  S074: s074UserActivationLoopback,
+  S075: s075DesignCritiqueLoopback,
+  S076: s076DesignHandoffLoopback,
+  S017: s017TaskExtractionLoopback,
+  S018: s018MeasuredProcessLoopback,
+  S063: s063QualitativeCorpusLoopback,
+  S070: s070SprintPlanningLoopback,
+  S071: s071ExperimentDesignLoopback,
+  S141: s141ProjectCharterLoopback,
+  S142: s142WorkItemLoopback,
+  S143: s143StatusReportingLoopback,
+  S144: s144CapacityPlanningLoopback,
+  S145: s145ChangeRequestLoopback,
+  S148: s148ProcessDocumentationLoopback,
+  S153: s153MeetingFacilitationLoopback,
+  S154: s154ExecutionPlanLoopback,
+  S155: s155BusinessReviewLoopback,
+  S156: s156ContinuousImprovementLoopback,
+  S157: s157DataExplorationLoopback,
+  S158: s158DataValidationLoopback,
+  S160: s160SqlLoopback,
+  S161: s161StatisticalAnalysisLoopback,
+  S162: s162KpiDesignLoopback,
+  S164: s164ChartSpecLoopback,
+  S167: s167MarketSizingLoopback,
+  S168: s168TrendAnalysisLoopback,
+  S169: s169KnowledgeIntegrationLoopback,
+  S170: s170ResearchPlanLoopback,
+  S171: s171EvidenceReviewLoopback,
+  S172: s172DataStoryLoopback,
+};
+
+/** Baselines are registered deliberately with the task they can actually perform. */
+export const LOOPBACK_BASELINES: Readonly<Record<string, LoopbackAgent>> = {
+  S170: genericResearchPlanBaseline,
+  S171: genericEvidenceReviewBaseline,
+  S172: genericDataStoryBaseline,
+  S003: genericAgentBaselineLoopback,
+  S005: genericPrepBaseline,
+  S006: genericNotesBaseline,
+  S007: genericStatusBaseline,
+  S008: genericCompetitiveBaseline,
+  S009: genericVoiceCorpusBaseline,
+  S010: genericRiskBaseline,
+  S011: genericRcaBaseline,
+  S012: genericDecisionBriefBaseline,
+  S013: genericScenarioBaseline,
+  S015: genericResponseDraftBaseline,
+  S016: genericKnowledgeCaptureBaseline,
+  S020: genericExecutiveBriefBaseline,
+  S021: genericCustomerIntelligenceBaseline,
+  S022: genericAccountTieringBaseline,
+  S023: genericAccountPlanningBaseline,
+  S024: genericProspectingBaseline,
+  S025: genericLeadTriageBaseline,
+  S026: genericOutreachBaseline,
+  S029: genericOpportunityUpdateBaseline,
+  S030: genericPipelineReviewBaseline,
+  S031: genericForecastBaseline,
+  S032: genericClosePlanBaseline,
+  S033: genericRenewalRadarBaseline,
+  S034: genericCrmHygieneBaseline,
+  S035: genericCustomerHealthBaseline,
+  S036: genericProposalBuilderBaseline,
+  S061: genericProductDiscoveryBaseline,
+  S062: genericInterviewPlanningBaseline,
+  S064: genericProblemFramingBaseline,
+  S065: genericOpportunityMappingBaseline,
+  S066: genericProductBrainstormingBaseline,
+  S067: genericPrdWritingBaseline,
+  S068: genericPrioritizationBaseline,
+  S069: genericRoadmapBaseline,
+  S072: genericMetricsReviewBaseline,
+  S074: genericUserActivationBaseline,
+  S075: genericDesignCritiqueBaseline,
+  S076: genericDesignHandoffBaseline,
+  S017: genericTaskBaseline,
+  S018: genericProcessBaseline,
+  S063: genericResearchBaseline,
+  S070: genericSprintBaseline,
+  S071: genericExperimentDesignBaseline,
+  S141: genericProjectCharterBaseline,
+  S142: genericWorkItemBaseline,
+  S143: genericStatusReportBaseline,
+  S144: genericCapacityBaseline,
+  S145: genericChangeBaseline,
+  S148: genericProcessDocBaseline,
+  S153: genericMeetingFacilitationBaseline,
+  S154: genericExecutionPlanBaseline,
+  S155: genericBusinessReviewBaseline,
+  S156: genericImprovementBaseline,
+  S157: genericExplorationBaseline,
+  S158: genericValidationBaseline,
+  S160: genericSqlBaseline,
+  S161: genericStatisticalBaseline,
+  S162: genericKpiBaseline,
+  S164: genericChartBaseline, genericChangeBaseline, genericCapacityBaseline, genericProcessBaseline, genericVoiceCorpusBaseline, genericTaskBaseline, genericValidationBaseline, genericCompetitiveBaseline, genericPrepBaseline, genericNotesBaseline,
+  S167: genericMarketSizingBaseline,
+  S168: genericTrendBaseline,
+  S169: genericKnowledgeBaseline,
 };

@@ -1,0 +1,43 @@
+import type { z } from "zod";
+import type { GuidedResearchEvidenceConflict } from "@repo/contracts/research";
+
+export type Conflict = z.infer<typeof GuidedResearchEvidenceConflict>;
+export type Ceiling = "state" | "likely" | "preliminary" | "hypothesis-only" | "omit";
+export type Assertion = "state" | "likely" | "preliminary";
+export type Sensitivity = "normal" | "internal-only" | "insider";
+export type Locale = "zh-CN" | "en-US";
+export type BodyUnit = "cjk-chars" | "words";
+export type Claim = { kind: "audited-claim"; claimId: string; text: string; allowedAssertion: Ceiling; independentSupportCount: number;
+  supportClusterIds: string[]; overclaimAllowed?: Ceiling; partialSupportedVersion?: string; sensitivity?: Exclude<Sensitivity, "insider"> };
+export type Metric = { kind: "metric"; metricId: string; label: string; value: string; unit: string; period: string;
+  basis: "system-of-record" | "reconciled" | "estimate" | "forecast"; definitionRef?: string;
+  comparison?: { against: "prior-period" | "budget" | "target" | "prior-year"; value: string; delta: string };
+  sourceRef: string; sensitivity?: Sensitivity };
+export type Status = { kind: "status-item"; itemId: string; text: string;
+  effectiveStatus: "green" | "yellow" | "red" | "unknown" | "needs-human-judgment";
+  ruleId?: string; overrideReason?: string; evidenceRefIds?: string[] };
+export type Risk = { kind: "risk"; riskId: string; claimId: string | null; description: string;
+  likelihood: "low" | "medium" | "high"; severity: "low" | "medium" | "high"; whatWouldChangeIt: string };
+export type Unknown = { kind: "unknown"; itemId: string;
+  why: "no_source" | "access_denied" | "retrieval_unavailable" | "conflicting" | "out_of_window" | "hypothesis_only" };
+export type Item = Claim | Metric | Status | Risk | Unknown;
+export type ReportKind = "s171-report" | "s010-risks" | "s007-status" | "s085-variance";
+export type Side = { conflictId: string; claimId: string; sourceId: string; sourceVersion: string | null; asOf: string | null };
+export type Report = { kind: ReportKind; items: Item[]; conflicts?: Conflict[]; conflictSides?: Side[]; requiredCaveats?: string[] };
+export type BriefingInput = {
+  mode: "workflow-stage" | "direct-chat"; sourceReportRefs?: { kind: ReportKind; ref: string }[];
+  items: Item[]; conflicts?: Conflict[]; conflictSides?: Side[]; requiredCaveats?: string[];
+  question: string; decisionContext?: string; priorExpectation?: string;
+  audience: { tier: "self" | "team" | "exec" | "board" | "regulator" | "external_partner"; readerRole?: string; locale: Locale; jurisdiction?: "CN" | "US" | "multi" };
+  lengthBudget: { bodyMax: number; bodyUnit: BodyUnit; blufMaxChars: number };
+  requireIndependentSupport: boolean; legalHold?: { matterId: string };
+};
+export const refId = (item: Item) => {
+  if (item.kind === "audited-claim") return item.claimId;
+  if (item.kind === "metric") return item.metricId;
+  if (item.kind === "risk") return item.riskId;
+  return item.itemId;
+};
+export const itemKey = (item: Item) => `${item.kind}:${refId(item)}`;
+export const sensitivity = (item: Item): Sensitivity => "sensitivity" in item ? item.sensitivity ?? "normal" : "normal";
+export const sensitivityOrder = { normal: 0, "internal-only": 1, insider: 2 };

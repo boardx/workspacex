@@ -1,0 +1,15 @@
+{
+  "leadTriage": {
+    "actorId": "u-12",
+    "tiering": {
+      "s022-result": {
+        "lead-demo": {
+          "domain": "synthetic.example"
+        }
+      }
+    }
+  },
+  "sourceAccess": {
+    "s022-result": "denied"
+  }
+}

@@ -113,7 +113,7 @@ ADR-118 决策 9 写在 `docs/adr/ADR-118-generic-workflow-runtime.md:26`（已�
 OpportunityMapInput = {
   mode: "build" | "revise";
   frameRef?: { skill: "S064"; frameId: string; version?: number };   // 省略 version 取最新
-  outcome?: { actor: string; behavior: string; direction: "increase" | "decrease"; window?: string };
+  outcome?: { actor?: string; behavior?: string; direction?: "increase" | "decrease"; window?: string };
   synthesisRefs?: Array<{ skill: "S063"; synthesisId: string }>;    // 0–5
   readoutRef?: { skill: "S061"; planId: string; planVersion: number };
   journeySteps?: string[];                  // 3–9 条，按时间顺序
@@ -172,6 +172,7 @@ OpportunityMap = {
     S067?: { targetOpportunity: string; evidenceFindingIds: string[]; alternativesConsidered: string[] };
     S068?: { solutionIds: string[] };        // 仅目标机会下的解法，供其按投入产出排序
     S162?: { outcome: string };
+    solutionExpansionNeeded?: true;            // C3：候选方案少于两个
   };
 }
 type Level = "high" | "medium" | "low" | "unknown";

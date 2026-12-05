@@ -1,0 +1,57 @@
+{
+  "decisionBrief": {
+    "assessments": [
+      {
+        "optionId": "A",
+        "criterionId": "cost",
+        "rating": "better",
+        "basis": {
+          "kind": "claim",
+          "id": "moderate"
+        },
+        "loadBearing": true
+      },
+      {
+        "optionId": "A",
+        "criterionId": "speed",
+        "rating": "better",
+        "basis": {
+          "kind": "claim",
+          "id": "moderate"
+        },
+        "loadBearing": true
+      },
+      {
+        "optionId": "C",
+        "criterionId": "cost",
+        "rating": "better",
+        "basis": {
+          "kind": "claim",
+          "id": "moderate"
+        },
+        "loadBearing": true
+      },
+      {
+        "optionId": "C",
+        "criterionId": "speed",
+        "rating": "better",
+        "basis": {
+          "kind": "claim",
+          "id": "moderate"
+        },
+        "loadBearing": true
+      }
+    ],
+    "numericConstraints": [
+      {
+        "constraintId": "budget",
+        "maximum": 2000000,
+        "valuesByOption": {
+          "base": 800000,
+          "A": 1700000,
+          "C": 2600000
+        }
+      }
+    ]
+  }
+}

@@ -60,7 +60,7 @@ S074 在两张矩阵上只有这一个 Workflow 消费者。矩阵只给出集�
   - 必须先给出 `retention = {event, horizonDays, activeRule}`，例如「第 28–35 天内有任意一次 `core_action`」。
   - 没有留存定义就不能验证激活，直接返回 `RETENTION_DEFINITION_MISSING`，不能拿「看起来重要的行为」代替。
 - **P3 删失**：
-  - 注册日 + 激活窗口 + 留存 horizon 超过数据截止日的主体属于**右删失**，不进入该候选的分母；
+  - 按注册时刻起算，留存观察区间为 [留存 horizon，留存 horizon + 激活窗口)，终点超过数据截止日的主体属于**右删失**，不进入该候选的分母；
   - 删失人数写进 `censored`（决策 6）。
 - **P4 同意覆盖**：
   - 输入必须声明 `consentCoverage`，即埋点同意前事件是否丢失、丢失比例是否已知；
@@ -164,7 +164,7 @@ UserActivationInput = {
 ActivationReport = {
   reportId: string; mode: Mode; unit: "user" | "account"; locale: Locale;
   datasetRef: string; dataCutoff: string;
-  population: { subjects: number; censored: number; excludedPreConsent: number | "unknown" };
+  population: { subjects: number; censored: number | null; excludedPreConsent: number | "unknown" };
   topOfFunnelBiased: boolean;
   definition?: {                        // define 产出；diagnose/readout 回显被引用的定义
     definitionId: string;
@@ -175,11 +175,13 @@ ActivationReport = {
                 lift: number; liftCi95: [number, number]; precision: number; recall: number; f1: number };
     retention: { event: string; horizonDays: number };
   };
+  ahaDefinition?: ActivationReport["definition"];
+  segmentBreakdowns?: Array<{ key: string; label: string; stepId: string; eligible: number; reached: number; suppressed: boolean }>;
   runnersUp?: Array<{ event: string; threshold: number; windowDays: number; f1: number }>;
   rejected?: Array<{ event: string; threshold: number; windowDays: number;
                      reason: "bar-too-low" | "bar-too-high" | "small-cell" | "no-lift" }>;
-  funnel?: Array<{ stepId: string; reached: number; conversionFromPrev: number | null;
-                   medianMinutesFromStart: number | null; withinBudget?: number; stillOpen: number }>;
+  funnel?: Array<{ stepId: string; reached: number | null; conversionFromPrev: number | null;
+                   medianMinutesFromStart: number | null; withinBudget?: number | null; stillOpen: number | null }>;
   dropOffs?: Array<{ stepId: string; lost: number; score: number;
                      segmentContrast: { key: string; worst: string; best: string; gapPp: number } | null }>;
   hypotheses?: Array<{ hypothesisId: string; dropOffStepId: string; statement: string;
@@ -195,7 +197,7 @@ ActivationReport = {
 ```
 **不变量**（由 `activation-metrics.mjs` 的输出校验执行）：
 - 报告里所有数值都来自 `computeReceipt` 对应的脚本输出，模型不得改写数字；
-- 任一公开格子的计数 ≥ `kMin`；
+- 公开格子只显示无事件的结构性零值或 ≥ `kMin` 的计数；小格使用 null 并互补抑制可推导的计数与比例；
 - `definition.evidence.coverage ∈ [0.15, 0.85]`；
 - `readout.verdict === "activation-harms-retention"` ⇒ `escalate === true`；
 - `causalStatus === "experiment-supported"` 只能来自一次 `verdict === "activation-transfers"` 的 readout；
@@ -214,6 +216,7 @@ ActivationReport = {
 | `INSUFFICIENT_COHORT` | 未删失主体 < 5×kMin |
 | `ALL_CANDIDATES_CENSORED` | 所有候选的窗口 + horizon 都超过 `dataCutoff` |
 | `DEFINITION_NOT_FOUND` | `activationDefinitionRef` 不存在，或属于其他 org |
+| `EXPERIMENT_RESULT_NOT_VERIFIED` | readout 中声明的结果无法与授权的同单位、同定义、同数据集 S161 产物核对 |
 
 ## 7. 授权边界与依赖（ADR-120）
 **调用方的声明 vs 服务端的核实：**

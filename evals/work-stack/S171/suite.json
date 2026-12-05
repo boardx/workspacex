@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "stableId": "S171",
+  "entityKind": "skill",
+  "targetVersionRange": "1.0.1",
+  "toolsUnderTest": [
+    "wx_knowledge_read"
+  ],
+  "baseline": {
+    "kind": "generic-agent-same-tools",
+    "tools": [
+      "wx_knowledge_read"
+    ]
+  },
+  "mustPassCaseIds": [
+    "E1",
+    "E2",
+    "E3",
+    "E4",
+    "E5",
+    "E9",
+    "P1",
+    "P2"
+  ],
+  "caseTimeoutMs": 60000,
+  "llmJudge": null,
+  "graderVersion": "s171-evidence-rules-1"
+}

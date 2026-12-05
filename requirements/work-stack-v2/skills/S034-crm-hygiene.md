@@ -51,7 +51,7 @@ type CrmHygieneInput = {
   asOf: string;                              // ISO 日期；上传文件时取文件内最大日期并回显
   scope: { kind: "self" | "team" | "org" | "record-set"; teamId?: string; recordIds?: string[] }; // 调用方声明
   records?: Array<CrmRecordSnapshot>;        // 上传/Workflow 传入；缺省则经 crm.read 拉取
-  crmSchema?: { fields: Array<{ apiName: string; label: string; type: string; picklist?: string[] }>;
+  crmSchema?: { fields: Array<{ apiName: string; label: string; type: string; semantic?: string; picklist?: string[] }>;
                 stageRequiredFields?: Record<string, string[]>; stageMedianDays?: Record<string, { median: number; n: number }> };
   thresholds?: { activityStaleDays?: number; nextStepStaleDays?: number; stuckMultiplier?: number; closeUnmovedDays?: number };
   jurisdiction?: "CN" | "US" | "mixed";      // 决定 R-CONSENT 规则集

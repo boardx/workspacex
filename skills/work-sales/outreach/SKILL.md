@@ -49,10 +49,6 @@ metadata:
           properties:
             contactRef:
               type: string
-              not:
-                anyOf:
-                  - pattern: ^\s*[^\s@]+@[^\s@]+\.[^\s@]+\s*$
-                  - pattern: ^\s*\+?(?:[0-9][(). -]*){7,15}\s*$
             prospectId:
               type: string
             roleHint:
@@ -218,35 +214,6 @@ metadata:
         - suppressionStatus
         - orgContext
       additionalProperties: false
-      allOf:
-        - if:
-            properties:
-              mode:
-                const: single
-          then:
-            properties:
-              sequenceLength:
-                const: 1
-        - if:
-            properties:
-              mode:
-                const: sequence
-          then:
-            properties:
-              recipient:
-                required:
-                  - prospectId
-        - if:
-            properties:
-              intent:
-                const: referral
-          then:
-            required:
-              - referrerRef
-          else:
-            not:
-              required:
-                - referrerRef
     outputSchema:
       type: object
       properties:
@@ -476,17 +443,59 @@ metadata:
             - type
             - summary
           additionalProperties: false
-      required:
-        - planId
-        - contactRef
-        - intentRequested
-        - hook
-        - steps
-        - frequencyStatus
-        - suppressionVerified
-        - injectionFlags
-        - suggestedActivityLog
+        error:
+          type: object
+          properties:
+            code:
+              enum:
+                - OUTREACH_INPUT_INVALID
+                - OUTREACH_RAW_ADDRESS
+                - OUTREACH_CONTACT_FORBIDDEN
+                - OUTREACH_RECIPIENT_DECLINED
+                - OUTREACH_NO_SENDABLE_CHANNEL
+                - OUTREACH_THREAD_UNAVAILABLE
+                - OUTREACH_SCHEMA_VIOLATION
+            detail:
+              type: string
+            fields:
+              type: array
+              items:
+                type: string
+          required: [code, detail]
+          additionalProperties: false
       additionalProperties: false
+      oneOf:
+        - required:
+            - planId
+            - contactRef
+            - intentRequested
+            - hook
+            - steps
+            - frequencyStatus
+            - suppressionVerified
+            - injectionFlags
+            - suggestedActivityLog
+          if:
+            required: [error]
+          then:
+            properties:
+              error:
+                properties:
+                  code:
+                    const: OUTREACH_NO_SENDABLE_CHANNEL
+              steps:
+                items:
+                  properties:
+                    verdict:
+                      const: blocked
+        - required: [error]
+          maxProperties: 1
+          properties:
+            error:
+              properties:
+                code:
+                  not:
+                    const: OUTREACH_NO_SENDABLE_CHANNEL
       allOf:
         - if:
             properties:

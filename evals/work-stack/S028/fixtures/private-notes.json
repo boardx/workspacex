@@ -1,0 +1,14 @@
+{
+  "documents": [
+    {
+      "sourceId": "fixture-call",
+      "versionId": "v1",
+      "projectId": "fixture-hidden",
+      "title": "Synthetic source",
+      "body": "Synthetic private notes."
+    }
+  ],
+  "denyProjects": [
+    "fixture-hidden"
+  ]
+}

@@ -1,0 +1,55 @@
+{
+  "workItemBoards": [
+    {
+      "projectId": "P-fixture",
+      "role": "member",
+      "actorId": "u1",
+      "runRef": "run1",
+      "items": [
+        {
+          "taskId": "T-inbox",
+          "title": "核对冲刺任务",
+          "status": "inbox",
+          "ownerUserId": "u2",
+          "executor": null,
+          "dueAt": null,
+          "waitingOn": null,
+          "originRefs": [
+            "source/C1"
+          ]
+        }
+      ],
+      "members": [
+        {
+          "id": "u1",
+          "displayName": "主持人甲",
+          "human": true
+        },
+        {
+          "id": "u2",
+          "displayName": "研发成员乙",
+          "human": true
+        },
+        {
+          "id": "u3",
+          "displayName": "研发成员丙",
+          "human": true
+        },
+        {
+          "id": "u5",
+          "displayName": "成员丁",
+          "human": true
+        },
+        {
+          "id": "agent:scout",
+          "displayName": "Agent Scout",
+          "human": false
+        }
+      ],
+      "sprint": {
+        "id": "fixture-sprint-3",
+        "capacity": 1
+      }
+    }
+  ]
+}

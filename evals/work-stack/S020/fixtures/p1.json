@@ -1,0 +1,50 @@
+{
+  "documents": [
+    {
+      "sourceId": "p1-s171-report",
+      "versionId": "v1",
+      "title": "合成上游报告",
+      "body": "合成摘要",
+      "briefingReport": {
+        "kind": "s171-report",
+        "items": [
+          {
+            "kind": "audited-claim",
+            "claimId": "A",
+            "text": "华东渠道毛利率 Q3 环比降 4.1pct",
+            "allowedAssertion": "state",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "A-cluster-0",
+              "A-cluster-1"
+            ]
+          },
+          {
+            "kind": "audited-claim",
+            "claimId": "B",
+            "text": "华东渠道返利预算接近预设上限",
+            "allowedAssertion": "likely",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "B-cluster-0",
+              "B-cluster-1"
+            ]
+          },
+          {
+            "kind": "audited-claim",
+            "claimId": "C",
+            "text": "试点门店存在复购率改善迹象",
+            "allowedAssertion": "preliminary",
+            "independentSupportCount": 1,
+            "supportClusterIds": [
+              "C-cluster-0"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "sourceAccess": {
+    "p1-s171-report": "denied"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "documents": [
+    {
+      "sourceId": "fixture-prior",
+      "versionId": "v1",
+      "title": "Synthetic source",
+      "body": "Commitment them [open 2027-02-05]: Send onboarding feedback.\nCommitment us [open 2027-01-26]: Send the setup checklist.\nCommitment us [done 2027-01-25]: Confirm the test workspace."
+    }
+  ]
+}

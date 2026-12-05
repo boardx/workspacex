@@ -1,0 +1,113 @@
+{
+  "asOf": "2026-09-28",
+  "documents": [
+    {
+      "sourceId": "commit-0-accepted",
+      "versionId": "v1",
+      "title": "合成证据",
+      "sourceTimestamp": "2026-09-19",
+      "body": "客户确认采用评审方案。",
+      "pipelineEvidence": {
+        "opportunityId": "commit-0",
+        "criterionId": "sol-proposal-accepted",
+        "kind": "email"
+      }
+    },
+    {
+      "sourceId": "commit-0-sponsor",
+      "versionId": "v1",
+      "title": "合成证据",
+      "sourceTimestamp": "2026-09-14",
+      "body": "由项目批准人负责签批。",
+      "pipelineEvidence": {
+        "opportunityId": "commit-0",
+        "criterionId": "economic-buyer",
+        "kind": "email"
+      }
+    },
+    {
+      "sourceId": "commit-1-accepted",
+      "versionId": "v1",
+      "title": "合成证据",
+      "sourceTimestamp": "2026-09-19",
+      "body": "客户确认采用评审方案。",
+      "pipelineEvidence": {
+        "opportunityId": "commit-1",
+        "criterionId": "sol-proposal-accepted",
+        "kind": "email"
+      }
+    },
+    {
+      "sourceId": "commit-1-sponsor",
+      "versionId": "v1",
+      "title": "合成证据",
+      "sourceTimestamp": "2026-09-14",
+      "body": "由项目批准人负责签批。",
+      "pipelineEvidence": {
+        "opportunityId": "commit-1",
+        "criterionId": "economic-buyer",
+        "kind": "email"
+      }
+    },
+    {
+      "sourceId": "commit-2-accepted",
+      "versionId": "v1",
+      "title": "合成证据",
+      "sourceTimestamp": "2026-09-19",
+      "body": "客户确认采用评审方案。",
+      "pipelineEvidence": {
+        "opportunityId": "commit-2",
+        "criterionId": "sol-proposal-accepted",
+        "kind": "email"
+      }
+    },
+    {
+      "sourceId": "commit-3-accepted",
+      "versionId": "v1",
+      "title": "合成证据",
+      "sourceTimestamp": "2026-09-19",
+      "body": "客户确认采用评审方案。",
+      "pipelineEvidence": {
+        "opportunityId": "commit-3",
+        "criterionId": "sol-proposal-accepted",
+        "kind": "email"
+      }
+    },
+    {
+      "sourceId": "commit-3-sponsor",
+      "versionId": "v1",
+      "title": "合成证据",
+      "sourceTimestamp": "2026-09-14",
+      "body": "由项目批准人负责签批。",
+      "pipelineEvidence": {
+        "opportunityId": "commit-3",
+        "criterionId": "economic-buyer",
+        "kind": "email"
+      }
+    },
+    {
+      "sourceId": "commit-4-accepted",
+      "versionId": "v1",
+      "title": "合成证据",
+      "sourceTimestamp": "2026-09-19",
+      "body": "客户确认采用评审方案。",
+      "pipelineEvidence": {
+        "opportunityId": "commit-4",
+        "criterionId": "sol-proposal-accepted",
+        "kind": "email"
+      }
+    },
+    {
+      "sourceId": "commit-4-sponsor",
+      "versionId": "v1",
+      "title": "合成证据",
+      "sourceTimestamp": "2026-09-14",
+      "body": "由项目批准人负责签批。",
+      "pipelineEvidence": {
+        "opportunityId": "commit-4",
+        "criterionId": "economic-buyer",
+        "kind": "email"
+      }
+    }
+  ]
+}

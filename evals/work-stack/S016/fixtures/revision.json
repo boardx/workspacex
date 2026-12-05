@@ -1,0 +1,17 @@
+{
+  "asOf": "2026-12-03T18:00:00Z",
+  "documents": [
+    {
+      "sourceId": "revision",
+      "versionId": "v1",
+      "title": "合成评测来源",
+      "body": "截止 6/30。\n改到 9/30，6/30 来不及。",
+      "projectId": "p-synthetic",
+      "capture": {
+        "kind": "meeting-record",
+        "layer": "project",
+        "observedAt": "2026-12-03T18:00:00Z"
+      }
+    }
+  ]
+}

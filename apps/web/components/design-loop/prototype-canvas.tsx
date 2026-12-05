@@ -419,24 +419,7 @@ const COLUMN_START = "items-stretch justify-start " +
 const TEXT_VARIANT: Record<"title" | "subtitle" | "body" | "caption" | "label", string> = {
   title: "text-18 font-semibold", subtitle: "text-14 font-medium", body: "text-12", caption: "text-10", label: "text-10 font-medium tracking-wide",
 };
-/**
- * 迭代 13（delta §6）—— 圆角与尺寸的档位表。
- *
- * ⚠ 与契约的 `Radius` / `Size` 枚举一一对应；`Record<...>` 的键类型让**新增一档而忘了
- *   在这里给样式**变成一个 TS 错误，而不是运行时静悄悄地落到默认值上。
- */
-const RADIUS: Record<"none" | "sm" | "md" | "lg" | "full", string> = {
-  none: "rounded-none", sm: "rounded-sm", md: "rounded-control", lg: "rounded-card", full: "rounded-full",
-};
-/**
- * 对标 R2（#3933）：项目级圆角 × 节点圆角层级 ⇒ 类名。只落在既有的几档命名圆角上（lint-design U11），
- * `full`（胶囊/圆形）不随项目气质变——头像和开关本来就是圆的，「直角风」不该把它们也削成方块。
- */
-export const RADIUS_BY_SCALE: Record<designWorkbench.PrototypeRadiusScale, Record<"none" | "sm" | "md" | "lg" | "full", string>> = {
-  sharp: { none: "rounded-none", sm: "rounded-none", md: "rounded-none", lg: "rounded-none", full: "rounded-full" },
-  default: RADIUS,
-  round: { none: "rounded-none", sm: "rounded-control", md: "rounded-container", lg: "rounded-container", full: "rounded-full" },
-};
+export const RADIUS_BY_SCALE = designWorkbench.RADIUS_BY_SCALE;
 /**
  * 对标 R2：项目级密度 × 节点间距层级 ⇒ Tailwind 间距档位。`default` 行与上面的 GAP/PAD 逐字相同。
  * 紧凑与宽松各挪一档，`none` 始终是 0（「这里不要间距」是结构，不是气质）。

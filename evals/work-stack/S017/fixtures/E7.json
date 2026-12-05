@@ -1,0 +1,11 @@
+{
+  "documents": [
+    {
+      "sourceId": "fixture-record",
+      "versionId": "v1",
+      "projectId": "fixture-visible",
+      "title": "Synthetic S006 record",
+      "body": "{\"recordId\": \"fixture-record\", \"materialRef\": {\"kind\": \"recording-session\", \"sessionId\": \"fixture-session\", \"contentDigest\": \"fixture-record-digest\"}, \"metadata\": {\"title\": \"Setup review\", \"heldAt\": \"2026-12-04T08:00:00Z\", \"durationMin\": 15, \"organizer\": \"unknown\", \"attendees\": [], \"agendaSource\": \"none\", \"meetingType\": \"project-review\"}, \"coverage\": {\"totalSegments\": 1, \"citableSegments\": 1, \"excludedSegments\": [], \"unassignedSpeakerChannels\": [\"fixture-channel\"]}, \"summary\": [], \"topics\": [], \"decisions\": [{\"decisionId\": \"D1\", \"decisionState\": \"confirmed\"}], \"commitmentCandidates\": [{\"candidateId\": \"C1\", \"utterance\": \"I'll record the current setup requirements.\", \"committer\": {\"ref\": {\"id\": \"fixture-user\"}, \"speakerResolved\": true}, \"side\": \"us\", \"dueAsStated\": \"by next Wednesday\", \"evidence\": [{\"kind\": \"segment\", \"id\": \"fixture-segment\"}], \"relatedDecisionId\": \"D1\"}], \"unresolvedItems\": [], \"contentOriginatedRequests\": [], \"sensitivityFlags\": [], \"distributionHint\": \"attendees\", \"deliveryState\": \"draft-not-sent\"}"
+    }
+  ]
+}

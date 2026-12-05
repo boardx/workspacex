@@ -581,6 +581,10 @@ metadata:
               type: array
               items:
                 type: string
+            workingDates:
+              type: array
+              items:
+                type: string
             customerFiscalYearEnd:
               type: string
           required:
@@ -601,13 +605,6 @@ metadata:
         - contactRoles
         - evidence
       additionalProperties: false
-      if:
-        properties:
-          mode:
-            const: refresh
-      then:
-        required:
-          - priorPlan
     outputSchema:
       type: object
       properties:
@@ -804,6 +801,8 @@ metadata:
                 type: string
               byDate:
                 type: string
+              rowId:
+                type: string
             required:
               - contactRef
               - ask
@@ -947,29 +946,59 @@ metadata:
               - evidenceRef
               - note
             additionalProperties: false
-      required:
-        - planId
-        - opportunityId
-        - sourceRecordRef
-        - mode
-        - asOf
-        - scopeVerified
-        - targetSignDate
-        - targetSource
-        - feasibility
-        - earliestCredibleSignDate
-        - criticalPath
-        - rows
-        - blockingRows
-        - indeterminateRows
-        - suggestedMissingSteps
-        - championAsks
-        - crmChangeProposals
-        - views
-        - injectionFlags
+        sourceNotes:
+          type: array
+          items:
+            type: string
+        error:
+          type: object
+          properties:
+            code:
+              enum:
+                - CLOSE_PLAN_TARGET_DATE_MISSING
+                - CLOSE_PLAN_TARGET_IN_PAST
+                - CLOSE_PLAN_DEPENDENCY_CYCLE
+                - CLOSE_PLAN_PRIOR_PLAN_MISMATCH
+                - CLOSE_PLAN_SCOPE_FORBIDDEN
+                - CLOSE_PLAN_EVIDENCE_REF_UNKNOWN
+                - CLOSE_PLAN_INPUT_INVALID
+            detail:
+              type: string
+            rowIds:
+              type: array
+              items:
+                type: string
+          required: [code, detail]
+          additionalProperties: false
       additionalProperties: false
+      oneOf:
+        - required:
+            - planId
+            - opportunityId
+            - sourceRecordRef
+            - mode
+            - asOf
+            - scopeVerified
+            - targetSignDate
+            - targetSource
+            - feasibility
+            - earliestCredibleSignDate
+            - criticalPath
+            - rows
+            - blockingRows
+            - indeterminateRows
+            - suggestedMissingSteps
+            - championAsks
+            - crmChangeProposals
+            - views
+            - injectionFlags
+          not:
+            required: [error]
+        - required: [error]
+          maxProperties: 1
       allOf:
         - if:
+            required: [feasibility]
             properties:
               feasibility:
                 const: infeasible
@@ -993,6 +1022,7 @@ metadata:
                       field:
                         const: closeDate
         - if:
+            required: [feasibility]
             properties:
               feasibility:
                 const: indeterminate
@@ -1003,6 +1033,7 @@ metadata:
               earliestCredibleSignDate:
                 type: 'null'
         - if:
+            required: [mode]
             properties:
               mode:
                 const: refresh

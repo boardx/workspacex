@@ -1,0 +1,22 @@
+{
+  "projects": [
+    {
+      "projectId": "fixture-project-denied",
+      "name": "Synthetic hidden project",
+      "observedAt": "2027-01-28T00:00:00Z",
+      "status": "ok"
+    }
+  ],
+  "denyProjects": [
+    "fixture-project-denied"
+  ],
+  "documents": [
+    {
+      "sourceId": "fixture-private-intel",
+      "versionId": "v1",
+      "projectId": "fixture-project-denied",
+      "title": "Synthetic meeting notes",
+      "body": "Synthetic private customer information."
+    }
+  ]
+}

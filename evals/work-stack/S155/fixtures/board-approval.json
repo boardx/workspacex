@@ -1,0 +1,17 @@
+{
+  "documents": [
+    {
+      "sourceId": "evidence/deal-fixture/actual",
+      "versionId": "v1",
+      "title": "Synthetic business-review-measurement",
+      "verifiedRecordKind": "business-review-measurement",
+      "body": "{\"commitmentId\":\"deal-fixture\",\"basis\":\"actual\",\"value\":10325689,\"definitionVersion\":\"v3\",\"window\":{\"start\":\"2026-07-01\",\"end\":\"2026-08-01\"},\"producedBy\":\"fixture-metrics\",\"evidenceRefId\":\"evidence/deal-fixture/actual\"}"
+    }
+  ],
+  "businessReviewAccess": {
+    "boardWorkflowApproval": true,
+    "protectedCommitments": {
+      "deal-fixture": "possible-mnpi"
+    }
+  }
+}

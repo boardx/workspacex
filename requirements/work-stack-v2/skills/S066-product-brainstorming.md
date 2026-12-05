@@ -121,7 +121,7 @@ BrainstormInput = {
   groundingRefs?: Array<{ skill: "S063"; synthesisId: string }>;    // 0–5 个
   constraints?: Array<{ text: string; kind: "hard" | "soft"; source?: string }>;  // ≤20
   seedIdeas?: string[];                     // 用户已有想法，≤10；进入池子时 technique="user-supplied"
-  mode?: "full" | "diverge-only" | "stress-test";   // stress-test：只对 seedIdeas 走 C1+C3
+  mode?: "full" | "diverge-only" | "stress-test";   // stress-test：只对 seedIdeas 走 C1+C3，不执行发散配额
   minIdeas?: number;                        // 6–20，默认 8
   locale: "zh-CN" | "en-US";
   market?: "CN" | "US" | "global";          // 影响 §9 的约束提示，默认随 locale
@@ -136,6 +136,7 @@ BrainstormInput = {
 BrainstormSession = {
   sessionId: string; locale: Locale; mode: Mode;
   framing: { statement: string; status: "ok" | "solution-in-disguise" | "too-broad";
+             divergenceNote?: string; marketHints?: string[];
              impliedProblems?: string[];       // solution-in-disguise 必填
              hardConstraints: string[]; softConstraints: string[] };
   hmw: Array<{ hmwId: string; text: string; check: { hasActor: boolean; hasOutcome: boolean; notSolution: boolean } }>;
@@ -169,7 +170,7 @@ BrainstormSession = {
 1. 所有 `ideaId` 都恰好出现在以下四处之一：shortlist、parked、`mergedFrom`、或仍留在池中（`diverge-only` 模式）。
 2. `grounding.kind = "evidence"` 时，`findingIds` 里的每个 id 都必须存在于服务端读到的 S063 synthesis 中。
 3. `divergence.count` 必须等于去重后的 ideas 数量。未满足 `minIdeas` 时，`shortfall` 必填。
-4. `mode ≠ diverge-only` 时，必须满足：`hasSubtract ∧ hasInvert`，且任一技法的占比不超过 0.5。否则返回错误 `DIVERGENCE_INCOMPLETE`，不得产出 shortlist。
+4. `mode = full` 时，必须满足：`hasSubtract ∧ hasInvert`，且任一技法的占比不超过 0.5。否则返回错误 `DIVERGENCE_INCOMPLETE`，不得产出 shortlist。
 5. `shortlist` 里不得出现带 `hardConstraintConflict` 的想法。
 6. 刻意**不设** `score`、`rank`、`priority`、`recommendation` 字段（决策 4）。
 

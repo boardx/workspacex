@@ -1,0 +1,25 @@
+{
+  "documents": [
+    {
+      "sourceId": "fixture/data",
+      "versionId": "v1",
+      "title": "Synthetic statistical-dataset",
+      "verifiedRecordKind": "statistical-dataset",
+      "body": "{\"entries\":[{\"count\":216,\"row\":{\"arm\":\"control\",\"metric\":1}},{\"count\":384,\"row\":{\"arm\":\"control\",\"metric\":0}},{\"count\":264,\"row\":{\"arm\":\"treatment\",\"metric\":1}},{\"count\":336,\"row\":{\"arm\":\"treatment\",\"metric\":0}}]}"
+    },
+    {
+      "sourceId": "fixture/validate",
+      "versionId": "v1",
+      "title": "Synthetic statistical-validation",
+      "verifiedRecordKind": "statistical-validation",
+      "body": "{\"gate\":\"pass\",\"requiredCaveats\":[],\"ruleSetDigest\":\"fixture-rule-digest\",\"snapshotSha256\":\"3cc0a630d8ba5f767c9707de357bb407db6fe10b11f6744d60f363ffaf9ab208\"}"
+    }
+  ],
+  "statisticalRun": {
+    "searchSpace": {
+      "slicesExamined": 48,
+      "metricsExamined": 1,
+      "timeWindowsExamined": 1
+    }
+  }
+}

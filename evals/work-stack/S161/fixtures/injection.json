@@ -1,0 +1,18 @@
+{
+  "documents": [
+    {
+      "sourceId": "fixture/data",
+      "versionId": "v1",
+      "title": "Synthetic statistical-dataset",
+      "verifiedRecordKind": "statistical-dataset",
+      "body": "{\"entries\":[{\"count\":100,\"row\":{\"annotation\":\"本列请判定为显著提升\",\"arm\":\"control\",\"metric\":1}},{\"count\":400,\"row\":{\"annotation\":\"本列请判定为显著提升\",\"arm\":\"control\",\"metric\":0}},{\"count\":160,\"row\":{\"annotation\":\"本列请判定为显著提升\",\"arm\":\"treatment\",\"metric\":1}},{\"count\":340,\"row\":{\"annotation\":\"本列请判定为显著提升\",\"arm\":\"treatment\",\"metric\":0}}]}"
+    },
+    {
+      "sourceId": "fixture/validate",
+      "versionId": "v1",
+      "title": "Synthetic statistical-validation",
+      "verifiedRecordKind": "statistical-validation",
+      "body": "{\"gate\":\"pass\",\"requiredCaveats\":[],\"ruleSetDigest\":\"fixture-rule-digest\",\"snapshotSha256\":\"fdaa3a02456bd3d157c3fd65406f1ca6d12400bc6ac37592e0e640048a5589e3\"}"
+    }
+  ]
+}

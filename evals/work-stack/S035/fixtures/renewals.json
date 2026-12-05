@@ -1,0 +1,25 @@
+{
+  "asOf": "2026-07-01",
+  "customerHealth": {
+    "workflowId": "wf-synthetic",
+    "renewals": [
+      {
+        "ref": "s033-current",
+        "workflowId": "wf-synthetic",
+        "rows": [
+          {
+            "accountId": "E",
+            "actionBy": "2026-08-01",
+            "verdict": "at-risk"
+          },
+          {
+            "accountId": "Q",
+            "actionBy": "2026-06-15",
+            "verdict": "at-risk",
+            "nonRenewalNotice": true
+          }
+        ]
+      }
+    ]
+  }
+}

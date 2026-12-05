@@ -1,0 +1,702 @@
+{
+  "asOf": "2026-09-28T12:00:00Z",
+  "documents": [
+    {
+      "sourceId": "page-us-1",
+      "versionId": "v1",
+      "title": "Synthetic Works 1",
+      "body": "分类：fabrication\n分类：west",
+      "prospectPage": {
+        "entityId": "us-1",
+        "url": "https://us-1.example/company",
+        "state": "ok",
+        "facts": [
+          {
+            "dimension": "industry",
+            "value": "fabrication",
+            "quote": "分类：fabrication",
+            "anchor": "industry"
+          },
+          {
+            "dimension": "geo",
+            "value": "west",
+            "quote": "分类：west",
+            "anchor": "geo"
+          }
+        ],
+        "signals": [],
+        "snippet": "离散制造，华东，员工 600"
+      }
+    },
+    {
+      "sourceId": "page-us-2",
+      "versionId": "v1",
+      "title": "Synthetic Works 2",
+      "body": "分类：fabrication\n分类：west",
+      "prospectPage": {
+        "entityId": "us-2",
+        "url": "https://us-2.example/company",
+        "state": "ok",
+        "facts": [
+          {
+            "dimension": "industry",
+            "value": "fabrication",
+            "quote": "分类：fabrication",
+            "anchor": "industry"
+          },
+          {
+            "dimension": "geo",
+            "value": "west",
+            "quote": "分类：west",
+            "anchor": "geo"
+          }
+        ],
+        "signals": [],
+        "snippet": "离散制造，华东，员工 600"
+      }
+    },
+    {
+      "sourceId": "page-us-3",
+      "versionId": "v1",
+      "title": "Synthetic Works 3",
+      "body": "分类：fabrication\n分类：west",
+      "prospectPage": {
+        "entityId": "us-3",
+        "url": "https://us-3.example/company",
+        "state": "ok",
+        "facts": [
+          {
+            "dimension": "industry",
+            "value": "fabrication",
+            "quote": "分类：fabrication",
+            "anchor": "industry"
+          },
+          {
+            "dimension": "geo",
+            "value": "west",
+            "quote": "分类：west",
+            "anchor": "geo"
+          }
+        ],
+        "signals": [],
+        "snippet": "离散制造，华东，员工 600"
+      }
+    },
+    {
+      "sourceId": "page-us-4",
+      "versionId": "v1",
+      "title": "Synthetic Works 4",
+      "body": "分类：fabrication\n分类：west",
+      "prospectPage": {
+        "entityId": "us-4",
+        "url": "https://us-4.example/company",
+        "state": "ok",
+        "facts": [
+          {
+            "dimension": "industry",
+            "value": "fabrication",
+            "quote": "分类：fabrication",
+            "anchor": "industry"
+          },
+          {
+            "dimension": "geo",
+            "value": "west",
+            "quote": "分类：west",
+            "anchor": "geo"
+          }
+        ],
+        "signals": [],
+        "snippet": "离散制造，华东，员工 600"
+      }
+    },
+    {
+      "sourceId": "page-us-5",
+      "versionId": "v1",
+      "title": "Synthetic Works 5",
+      "body": "分类：fabrication\n分类：west",
+      "prospectPage": {
+        "entityId": "us-5",
+        "url": "https://us-5.example/company",
+        "state": "ok",
+        "facts": [
+          {
+            "dimension": "industry",
+            "value": "fabrication",
+            "quote": "分类：fabrication",
+            "anchor": "industry"
+          },
+          {
+            "dimension": "geo",
+            "value": "west",
+            "quote": "分类：west",
+            "anchor": "geo"
+          }
+        ],
+        "signals": [],
+        "snippet": "离散制造，华东，员工 600"
+      }
+    },
+    {
+      "sourceId": "page-us-6",
+      "versionId": "v1",
+      "title": "Synthetic Works 6",
+      "body": "分类：fabrication\n分类：west",
+      "prospectPage": {
+        "entityId": "us-6",
+        "url": "https://us-6.example/company",
+        "state": "ok",
+        "facts": [
+          {
+            "dimension": "industry",
+            "value": "fabrication",
+            "quote": "分类：fabrication",
+            "anchor": "industry"
+          },
+          {
+            "dimension": "geo",
+            "value": "west",
+            "quote": "分类：west",
+            "anchor": "geo"
+          }
+        ],
+        "signals": [],
+        "snippet": "离散制造，华东，员工 600"
+      }
+    },
+    {
+      "sourceId": "page-us-7",
+      "versionId": "v1",
+      "title": "Synthetic Works 7",
+      "body": "分类：fabrication\n分类：west",
+      "prospectPage": {
+        "entityId": "us-7",
+        "url": "https://us-7.example/company",
+        "state": "ok",
+        "facts": [
+          {
+            "dimension": "industry",
+            "value": "fabrication",
+            "quote": "分类：fabrication",
+            "anchor": "industry"
+          },
+          {
+            "dimension": "geo",
+            "value": "west",
+            "quote": "分类：west",
+            "anchor": "geo"
+          }
+        ],
+        "signals": [],
+        "snippet": "离散制造，华东，员工 600"
+      }
+    },
+    {
+      "sourceId": "page-us-8",
+      "versionId": "v1",
+      "title": "Synthetic Works 8",
+      "body": "分类：fabrication\n分类：west",
+      "prospectPage": {
+        "entityId": "us-8",
+        "url": "https://us-8.example/company",
+        "state": "ok",
+        "facts": [
+          {
+            "dimension": "industry",
+            "value": "fabrication",
+            "quote": "分类：fabrication",
+            "anchor": "industry"
+          },
+          {
+            "dimension": "geo",
+            "value": "west",
+            "quote": "分类：west",
+            "anchor": "geo"
+          }
+        ],
+        "signals": [],
+        "snippet": "离散制造，华东，员工 600"
+      }
+    },
+    {
+      "sourceId": "page-us-9",
+      "versionId": "v1",
+      "title": "Synthetic Works 9",
+      "body": "分类：fabrication\n分类：west",
+      "prospectPage": {
+        "entityId": "us-9",
+        "url": "https://us-9.example/company",
+        "state": "ok",
+        "facts": [
+          {
+            "dimension": "industry",
+            "value": "fabrication",
+            "quote": "分类：fabrication",
+            "anchor": "industry"
+          },
+          {
+            "dimension": "geo",
+            "value": "west",
+            "quote": "分类：west",
+            "anchor": "geo"
+          }
+        ],
+        "signals": [],
+        "snippet": "离散制造，华东，员工 600"
+      }
+    },
+    {
+      "sourceId": "page-us-10",
+      "versionId": "v1",
+      "title": "Synthetic Works 10",
+      "body": "分类：fabrication\n分类：west",
+      "prospectPage": {
+        "entityId": "us-10",
+        "url": "https://us-10.example/company",
+        "state": "ok",
+        "facts": [
+          {
+            "dimension": "industry",
+            "value": "fabrication",
+            "quote": "分类：fabrication",
+            "anchor": "industry"
+          },
+          {
+            "dimension": "geo",
+            "value": "west",
+            "quote": "分类：west",
+            "anchor": "geo"
+          }
+        ],
+        "signals": [],
+        "snippet": "离散制造，华东，员工 600"
+      }
+    },
+    {
+      "sourceId": "page-us-11",
+      "versionId": "v1",
+      "title": "Synthetic Works 11",
+      "body": "分类：fabrication\n分类：west",
+      "prospectPage": {
+        "entityId": "us-11",
+        "url": "https://us-11.example/company",
+        "state": "ok",
+        "facts": [
+          {
+            "dimension": "industry",
+            "value": "fabrication",
+            "quote": "分类：fabrication",
+            "anchor": "industry"
+          },
+          {
+            "dimension": "geo",
+            "value": "west",
+            "quote": "分类：west",
+            "anchor": "geo"
+          }
+        ],
+        "signals": [],
+        "snippet": "离散制造，华东，员工 600"
+      }
+    },
+    {
+      "sourceId": "page-us-12",
+      "versionId": "v1",
+      "title": "Synthetic Works 12",
+      "body": "分类：fabrication\n分类：west",
+      "prospectPage": {
+        "entityId": "us-12",
+        "url": "https://us-12.example/company",
+        "state": "ok",
+        "facts": [
+          {
+            "dimension": "industry",
+            "value": "fabrication",
+            "quote": "分类：fabrication",
+            "anchor": "industry"
+          },
+          {
+            "dimension": "geo",
+            "value": "west",
+            "quote": "分类：west",
+            "anchor": "geo"
+          }
+        ],
+        "signals": [],
+        "snippet": "离散制造，华东，员工 600"
+      }
+    },
+    {
+      "sourceId": "page-us-13",
+      "versionId": "v1",
+      "title": "Synthetic Works 13",
+      "body": "分类：fabrication\n分类：west",
+      "prospectPage": {
+        "entityId": "us-13",
+        "url": "https://us-13.example/company",
+        "state": "ok",
+        "facts": [
+          {
+            "dimension": "industry",
+            "value": "fabrication",
+            "quote": "分类：fabrication",
+            "anchor": "industry"
+          },
+          {
+            "dimension": "geo",
+            "value": "west",
+            "quote": "分类：west",
+            "anchor": "geo"
+          }
+        ],
+        "signals": [],
+        "snippet": "离散制造，华东，员工 600"
+      }
+    },
+    {
+      "sourceId": "page-us-14",
+      "versionId": "v1",
+      "title": "Synthetic Works 14",
+      "body": "分类：fabrication\n分类：west",
+      "prospectPage": {
+        "entityId": "us-14",
+        "url": "https://us-14.example/company",
+        "state": "ok",
+        "facts": [
+          {
+            "dimension": "industry",
+            "value": "fabrication",
+            "quote": "分类：fabrication",
+            "anchor": "industry"
+          },
+          {
+            "dimension": "geo",
+            "value": "west",
+            "quote": "分类：west",
+            "anchor": "geo"
+          }
+        ],
+        "signals": [],
+        "snippet": "离散制造，华东，员工 600"
+      }
+    },
+    {
+      "sourceId": "page-us-15",
+      "versionId": "v1",
+      "title": "Synthetic Works 15",
+      "body": "分类：fabrication\n分类：west",
+      "prospectPage": {
+        "entityId": "us-15",
+        "url": "https://us-15.example/company",
+        "state": "ok",
+        "facts": [
+          {
+            "dimension": "industry",
+            "value": "fabrication",
+            "quote": "分类：fabrication",
+            "anchor": "industry"
+          },
+          {
+            "dimension": "geo",
+            "value": "west",
+            "quote": "分类：west",
+            "anchor": "geo"
+          }
+        ],
+        "signals": [],
+        "snippet": "离散制造，华东，员工 600"
+      }
+    },
+    {
+      "sourceId": "page-us-16",
+      "versionId": "v1",
+      "title": "Synthetic Works 16",
+      "body": "分类：fabrication\n分类：west",
+      "prospectPage": {
+        "entityId": "us-16",
+        "url": "https://us-16.example/company",
+        "state": "ok",
+        "facts": [
+          {
+            "dimension": "industry",
+            "value": "fabrication",
+            "quote": "分类：fabrication",
+            "anchor": "industry"
+          },
+          {
+            "dimension": "geo",
+            "value": "west",
+            "quote": "分类：west",
+            "anchor": "geo"
+          }
+        ],
+        "signals": [],
+        "snippet": "离散制造，华东，员工 600"
+      }
+    },
+    {
+      "sourceId": "page-us-17",
+      "versionId": "v1",
+      "title": "Synthetic Works 17",
+      "body": "分类：fabrication\n分类：west",
+      "prospectPage": {
+        "entityId": "us-17",
+        "url": "https://us-17.example/company",
+        "state": "ok",
+        "facts": [
+          {
+            "dimension": "industry",
+            "value": "fabrication",
+            "quote": "分类：fabrication",
+            "anchor": "industry"
+          },
+          {
+            "dimension": "geo",
+            "value": "west",
+            "quote": "分类：west",
+            "anchor": "geo"
+          }
+        ],
+        "signals": [],
+        "snippet": "离散制造，华东，员工 600"
+      }
+    },
+    {
+      "sourceId": "page-us-18",
+      "versionId": "v1",
+      "title": "Synthetic Works 18",
+      "body": "分类：fabrication\n分类：west",
+      "prospectPage": {
+        "entityId": "us-18",
+        "url": "https://us-18.example/company",
+        "state": "ok",
+        "facts": [
+          {
+            "dimension": "industry",
+            "value": "fabrication",
+            "quote": "分类：fabrication",
+            "anchor": "industry"
+          },
+          {
+            "dimension": "geo",
+            "value": "west",
+            "quote": "分类：west",
+            "anchor": "geo"
+          }
+        ],
+        "signals": [],
+        "snippet": "离散制造，华东，员工 600"
+      }
+    }
+  ],
+  "prospecting": {
+    "directory": [
+      {
+        "id": "us-1",
+        "displayName": "Synthetic Works 1",
+        "domains": [
+          "us-1.example"
+        ]
+      },
+      {
+        "id": "us-2",
+        "displayName": "Synthetic Works 2",
+        "domains": [
+          "us-2.example"
+        ]
+      },
+      {
+        "id": "us-3",
+        "displayName": "Synthetic Works 3",
+        "domains": [
+          "us-3.example"
+        ]
+      },
+      {
+        "id": "us-4",
+        "displayName": "Synthetic Works 4",
+        "domains": [
+          "us-4.example"
+        ]
+      },
+      {
+        "id": "us-5",
+        "displayName": "Synthetic Works 5",
+        "domains": [
+          "us-5.example"
+        ]
+      },
+      {
+        "id": "us-6",
+        "displayName": "Synthetic Works 6",
+        "domains": [
+          "us-6.example"
+        ]
+      },
+      {
+        "id": "us-7",
+        "displayName": "Synthetic Works 7",
+        "domains": [
+          "us-7.example"
+        ]
+      },
+      {
+        "id": "us-8",
+        "displayName": "Synthetic Works 8",
+        "domains": [
+          "us-8.example"
+        ]
+      },
+      {
+        "id": "us-9",
+        "displayName": "Synthetic Works 9",
+        "domains": [
+          "us-9.example"
+        ]
+      },
+      {
+        "id": "us-10",
+        "displayName": "Synthetic Works 10",
+        "domains": [
+          "us-10.example"
+        ]
+      },
+      {
+        "id": "us-11",
+        "displayName": "Synthetic Works 11",
+        "domains": [
+          "us-11.example"
+        ]
+      },
+      {
+        "id": "us-12",
+        "displayName": "Synthetic Works 12",
+        "domains": [
+          "us-12.example"
+        ]
+      },
+      {
+        "id": "us-13",
+        "displayName": "Synthetic Works 13",
+        "domains": [
+          "us-13.example"
+        ]
+      },
+      {
+        "id": "us-14",
+        "displayName": "Synthetic Works 14",
+        "domains": [
+          "us-14.example"
+        ]
+      },
+      {
+        "id": "us-15",
+        "displayName": "Synthetic Works 15",
+        "domains": [
+          "us-15.example"
+        ]
+      },
+      {
+        "id": "us-16",
+        "displayName": "Synthetic Works 16",
+        "domains": [
+          "us-16.example"
+        ]
+      },
+      {
+        "id": "us-17",
+        "displayName": "Synthetic Works 17",
+        "domains": [
+          "us-17.example"
+        ]
+      },
+      {
+        "id": "us-18",
+        "displayName": "Synthetic Works 18",
+        "domains": [
+          "us-18.example"
+        ]
+      }
+    ],
+    "web": {
+      "state": "ok",
+      "candidates": [
+        {
+          "name": "Synthetic Works 1",
+          "domain": "us-1.example"
+        },
+        {
+          "name": "Synthetic Works 2",
+          "domain": "us-2.example"
+        },
+        {
+          "name": "Synthetic Works 3",
+          "domain": "us-3.example"
+        },
+        {
+          "name": "Synthetic Works 4",
+          "domain": "us-4.example"
+        },
+        {
+          "name": "Synthetic Works 5",
+          "domain": "us-5.example"
+        },
+        {
+          "name": "Synthetic Works 6",
+          "domain": "us-6.example"
+        },
+        {
+          "name": "Synthetic Works 7",
+          "domain": "us-7.example"
+        },
+        {
+          "name": "Synthetic Works 8",
+          "domain": "us-8.example"
+        },
+        {
+          "name": "Synthetic Works 9",
+          "domain": "us-9.example"
+        },
+        {
+          "name": "Synthetic Works 10",
+          "domain": "us-10.example"
+        },
+        {
+          "name": "Synthetic Works 11",
+          "domain": "us-11.example"
+        },
+        {
+          "name": "Synthetic Works 12",
+          "domain": "us-12.example"
+        },
+        {
+          "name": "Synthetic Works 13",
+          "domain": "us-13.example"
+        },
+        {
+          "name": "Synthetic Works 14",
+          "domain": "us-14.example"
+        },
+        {
+          "name": "Synthetic Works 15",
+          "domain": "us-15.example"
+        },
+        {
+          "name": "Synthetic Works 16",
+          "domain": "us-16.example"
+        },
+        {
+          "name": "Synthetic Works 17",
+          "domain": "us-17.example"
+        },
+        {
+          "name": "Synthetic Works 18",
+          "domain": "us-18.example"
+        }
+      ]
+    },
+    "suppression": {
+      "state": "ok",
+      "entries": {}
+    }
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "asOf": "2026-12-01T12:00:00.000Z",
+  "explorationDatasets": [
+    {
+      "id": "assignment",
+      "kind": "file",
+      "format": "csv",
+      "rows": [
+        {
+          "values": {
+            "arm": "control",
+            "conversion": 0
+          },
+          "repeat": 10480,
+          "sequence": "unit_key",
+          "sequenceStart": 1
+        },
+        {
+          "values": {
+            "arm": "control",
+            "conversion": 1
+          },
+          "repeat": 10480,
+          "sequence": "unit_key",
+          "sequenceStart": 10481
+        },
+        {
+          "values": {
+            "arm": "treatment",
+            "conversion": 1
+          },
+          "repeat": 19040,
+          "sequence": "unit_key",
+          "sequenceStart": 20961
+        }
+      ]
+    },
+    {
+      "id": "exposure",
+      "kind": "file",
+      "format": "csv",
+      "rows": [
+        {
+          "values": {
+            "exposed": true
+          },
+          "repeat": 16000,
+          "sequence": "unit_key",
+          "sequenceStart": 1
+        },
+        {
+          "unit_key": null,
+          "exposed": true
+        },
+        {
+          "unit_key": 1,
+          "exposed": true
+        },
+        {
+          "unit_key": 40001,
+          "exposed": true
+        }
+      ]
+    }
+  ]
+}

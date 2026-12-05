@@ -1,0 +1,23 @@
+{
+  "documents": [
+    {
+      "sourceId": "fixture/generated",
+      "versionId": "v1",
+      "title": "Synthetic generated",
+      "body": "每个地区的入职留存率都提升。",
+      "evidenceReview": {
+        "sourceKind": "model-generated",
+        "originId": "generated",
+        "observations": [
+          {
+            "topicTerms": [
+              "入职",
+              "留存率"
+            ],
+            "observation": "每个地区的入职留存率都提升"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,91 @@
+{
+  "documents": [
+    {
+      "sourceId": "e6b-s171-report",
+      "versionId": "v1",
+      "title": "合成上游报告",
+      "body": "合成摘要",
+      "briefingReport": {
+        "kind": "s171-report",
+        "items": [
+          {
+            "kind": "audited-claim",
+            "claimId": "X",
+            "text": "供应商 A 延期 14 天",
+            "allowedAssertion": "state",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "X-cluster-0",
+              "X-cluster-1"
+            ]
+          },
+          {
+            "kind": "audited-claim",
+            "claimId": "Y",
+            "text": "供应商 A 延期 30 天",
+            "allowedAssertion": "state",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "Y-cluster-0",
+              "Y-cluster-1"
+            ]
+          },
+          {
+            "kind": "audited-claim",
+            "claimId": "A",
+            "text": "华东渠道毛利率 Q3 环比降 4.1pct",
+            "allowedAssertion": "state",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "A-cluster-0",
+              "A-cluster-1"
+            ]
+          },
+          {
+            "kind": "audited-claim",
+            "claimId": "B",
+            "text": "华东渠道返利预算接近预设上限",
+            "allowedAssertion": "likely",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "B-cluster-0",
+              "B-cluster-1"
+            ]
+          }
+        ],
+        "conflicts": [
+          {
+            "id": "c1",
+            "claimIds": [
+              "X",
+              "Y"
+            ],
+            "sourceIds": [
+              "s1",
+              "s2"
+            ],
+            "severity": "severe",
+            "status": "open",
+            "resolution": null
+          }
+        ],
+        "conflictSides": [
+          {
+            "conflictId": "c1",
+            "claimId": "X",
+            "sourceId": "s1",
+            "sourceVersion": "v3",
+            "asOf": "2026-09-02"
+          },
+          {
+            "conflictId": "c1",
+            "claimId": "Y",
+            "sourceId": "s2",
+            "sourceVersion": null,
+            "asOf": null
+          }
+        ]
+      }
+    }
+  ]
+}

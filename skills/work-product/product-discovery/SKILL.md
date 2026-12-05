@@ -64,7 +64,6 @@ metadata:
                   - text
                   - origin
                 additionalProperties: false
-              maxItems: 30
             contextRefs:
               type: array
               items:
@@ -699,6 +698,28 @@ metadata:
               discoveryState:
                 not:
                   const: continue
+        - type: object
+          properties:
+            error:
+              type: object
+              properties:
+                code:
+                  enum:
+                    - CRITERIA_INVALID
+                    - EXTERNAL_RESULT_UNVERIFIED
+                    - TOO_MANY_ASSUMPTIONS
+                    - PLAN_NOT_FOUND
+                    - PLAN_VERSION_STALE
+                    - CRITERIA_TAMPERED
+                    - SYNTHESIS_NOT_FOUND
+                    - SYNTHESIS_FORBIDDEN
+                    - FINDING_NOT_IN_SYNTHESIS
+                    - TEST_NOT_IN_PLAN
+                    - CONTEXT_REF_FORBIDDEN
+              required: [code]
+              additionalProperties: false
+          required: [error]
+          additionalProperties: false
 ---
 
 # 产品探索（S061）

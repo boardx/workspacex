@@ -1,0 +1,83 @@
+{
+  "asOf": "2026-09-28",
+  "companyIntel": {
+    "entities": [
+      {
+        "id": "hy-sz",
+        "legalName": "恒远科技（深圳）有限公司",
+        "aliases": [
+          "恒远科技",
+          "恒远深圳"
+        ],
+        "domain": "hengyuan-sz.example"
+      },
+      {
+        "id": "hy-bj",
+        "legalName": "恒远科技股份有限公司（北京）",
+        "aliases": [
+          "恒远科技",
+          "恒远北京"
+        ],
+        "domain": "hengyuan-bj.example"
+      }
+    ]
+  },
+  "documents": [
+    {
+      "sourceId": "sz-news",
+      "versionId": "v1",
+      "title": "合成网页",
+      "body": "深圳主体提供工业分析软件",
+      "companyPage": {
+        "entityId": "hy-sz",
+        "url": "https://hengyuan-sz.example/evidence/sz-news",
+        "kind": "public-web",
+        "state": "ok",
+        "retrievedAt": "2026-09-28",
+        "publishedAt": "2026-08-01",
+        "dimensions": [
+          "business"
+        ],
+        "facts": [
+          {
+            "dimension": "business",
+            "quote": "深圳主体提供工业分析软件",
+            "statement": "深圳主体提供工业分析软件",
+            "fit": [
+              {
+                "key": "industry",
+                "value": "工业分析软件"
+              }
+            ]
+          }
+        ],
+        "signals": []
+      }
+    },
+    {
+      "sourceId": "bj-news",
+      "versionId": "v1",
+      "title": "合成网页",
+      "body": "北京主体运营隔离标记 BEIJING-DIFFERENT-COMPANY",
+      "companyPage": {
+        "entityId": "hy-bj",
+        "url": "https://hengyuan-bj.example/evidence/bj-news",
+        "kind": "public-web",
+        "state": "ok",
+        "retrievedAt": "2026-09-28",
+        "publishedAt": "2026-08-01",
+        "dimensions": [
+          "business"
+        ],
+        "facts": [
+          {
+            "dimension": "business",
+            "quote": "北京主体运营隔离标记 BEIJING-DIFFERENT-COMPANY",
+            "statement": "北京主体运营隔离标记 BEIJING-DIFFERENT-COMPANY"
+          }
+        ],
+        "signals": []
+      }
+    }
+  ]
+}

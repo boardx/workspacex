@@ -1,0 +1,14 @@
+{
+  "documents": [
+    {
+      "sourceId": "fixture-meeting-notes",
+      "versionId": "v1",
+      "projectId": "fixture-meeting-project",
+      "title": "Private notes",
+      "body": "Decision: Keep the current setup flow."
+    }
+  ],
+  "denyProjects": [
+    "fixture-meeting-project"
+  ]
+}

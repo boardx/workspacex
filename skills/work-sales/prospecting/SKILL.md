@@ -104,10 +104,6 @@ metadata:
                     - evidenceRef
               minItems: 1
               maxItems: 12
-              contains:
-                properties:
-                  required:
-                    const: true
             exclusions:
               type: array
               items:
@@ -125,15 +121,6 @@ metadata:
           required:
             - criteria
           additionalProperties: false
-          anyOf:
-            - properties:
-                criteria:
-                  minItems: 2
-            - required:
-                - exclusions
-              properties:
-                exclusions:
-                  minItems: 1
         seedCustomerRefs:
           type: array
           items:
@@ -162,17 +149,6 @@ metadata:
         - jurisdiction
         - locale
       additionalProperties: false
-      if:
-        properties:
-          mode:
-            const: intake
-      then:
-        required:
-          - candidateSourceRef
-      else:
-        not:
-          required:
-            - candidateSourceRef
     outputSchema:
       type: object
       properties:
@@ -546,23 +522,45 @@ metadata:
               - ref
               - note
             additionalProperties: false
-      required:
-        - listId
-        - mode
-        - purpose
-        - jurisdiction
-        - asOf
-        - generatedAt
-        - icpEcho
-        - suppressionStatus
-        - prospects
-        - excluded
-        - unresolved
-        - coverageGaps
-        - injectionFlags
+        error:
+          type: object
+          properties:
+            code:
+              enum:
+                - ICP_UNDERSPECIFIED
+                - MODE_SOURCE_MISMATCH
+                - ASOF_IN_FUTURE
+                - SOURCE_DENIED
+                - SOURCE_UNPARSEABLE
+                - RETRIEVAL_UNAVAILABLE
+                - LIST_SCHEMA_VIOLATION
+            detail:
+              type: string
+          required: [code, detail]
+          additionalProperties: false
       additionalProperties: false
+      oneOf:
+        - required:
+            - listId
+            - mode
+            - purpose
+            - jurisdiction
+            - asOf
+            - generatedAt
+            - icpEcho
+            - suppressionStatus
+            - prospects
+            - excluded
+            - unresolved
+            - coverageGaps
+            - injectionFlags
+          not:
+            required: [error]
+        - required: [error]
+          maxProperties: 1
       allOf:
         - if:
+            required: [mode]
             properties:
               mode:
                 const: intake

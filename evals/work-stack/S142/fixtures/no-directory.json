@@ -1,0 +1,11 @@
+{
+  "workItemBoards": [
+    {
+      "projectId": "P-fixture",
+      "role": "member",
+      "actorId": "u1",
+      "runRef": "run1",
+      "items": []
+    }
+  ]
+}

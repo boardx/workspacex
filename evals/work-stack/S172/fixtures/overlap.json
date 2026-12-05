@@ -1,0 +1,19 @@
+{
+  "dataStoryRunId": "fixture-story-run",
+  "documents": [
+    {
+      "sourceId": "artifact/validation",
+      "versionId": "v1",
+      "title": "Synthetic S158 report",
+      "verifiedRecordKind": "data-story-artifact",
+      "body": "{\"runId\":\"fixture-story-run\",\"skillId\":\"S158\",\"report\":{\"gate\":\"pass\",\"requiredCaveats\":[]}}"
+    },
+    {
+      "sourceId": "artifact/statistics",
+      "versionId": "v1",
+      "title": "Synthetic S161 report",
+      "verifiedRecordKind": "data-story-artifact",
+      "body": "{\"runId\":\"fixture-story-run\",\"skillId\":\"S161\",\"report\":{\"verdict\":\"valid\",\"results\":[{\"hypothesisId\":\"A\",\"allowedAssertion\":\"suggests\",\"estimate\":-0.08,\"flags\":[]},{\"hypothesisId\":\"B\",\"allowedAssertion\":\"suggests\",\"estimate\":-0.06,\"flags\":[]}]},\"presentation\":{\"A\":{\"title\":\"华东观测下降\",\"numbers\":[{\"value\":8,\"unit\":\"%\",\"denominator\":\"华东组\"}],\"overlapRefs\":[\"B\"]},\"B\":{\"title\":\"大客户观测下降\",\"numbers\":[{\"value\":6,\"unit\":\"%\",\"denominator\":\"大客户组\"}],\"overlapRefs\":[\"A\"]}}}"
+    }
+  ]
+}

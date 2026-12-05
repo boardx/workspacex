@@ -1,9 +1,20 @@
 {
-  "org": "synthetic-org-acme",
-  "process": "报销审批",
-  "status": "inconclusive",
-  "rootCauses": [],
-  "openQuestions": [
-    "缺少审批日志，无法检验假设"
+  "documents": [
+    {
+      "sourceId": "run-ref:s011/expense-rca-inconclusive",
+      "versionId": "v1",
+      "title": "Synthetic improvement-s011",
+      "projectId": "fixture-expense-project",
+      "verifiedRecordKind": "improvement-s011",
+      "body": "{\"status\":\"inconclusive\",\"rootCauses\":[],\"correctiveActionCandidates\":[],\"processRef\":\"process/expense-approval\",\"runRef\":\"fixture-expense-run\"}"
+    }
+  ],
+  "projects": [
+    {
+      "projectId": "fixture-expense-project",
+      "status": "ok",
+      "name": "Synthetic expense approval project",
+      "observedAt": "2026-09-01T00:00:00Z"
+    }
   ]
 }

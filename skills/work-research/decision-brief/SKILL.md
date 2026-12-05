@@ -856,6 +856,44 @@ metadata:
             - carriedAssumptions
             - recommendationWasFollowed
           additionalProperties: false
+        - type: object
+          properties:
+            error:
+              type: object
+              properties:
+                code:
+                  enum:
+                    - S012_NOT_A_DECISION
+                    - S012_OPTIONS_NOT_EXCLUSIVE
+                    - S012_TOO_MANY_OPTIONS
+                    - S012_WEIGHTS_INVALID
+                    - S012_UPSTREAM_MISSING
+                    - S012_MODE_MISMATCH
+                    - S012_SELECTED_OPTION_NOT_FOUND
+                    - S012_SUBJECT_NOT_READABLE
+                    - S012_AUTHZ_UNAVAILABLE
+                    - S012_INPUT_INVALID
+                detail:
+                  type: string
+                optionIds:
+                  type: array
+                  items:
+                    type: string
+                candidates:
+                  type: array
+                  items:
+                    type: string
+                screenedOutIds:
+                  type: array
+                  items:
+                    type: string
+              required:
+                - code
+                - detail
+              additionalProperties: false
+          required:
+            - error
+          additionalProperties: false
 ---
 
 # 决策简报（S012）

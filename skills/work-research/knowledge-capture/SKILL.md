@@ -111,43 +111,20 @@ metadata:
         - sources
         - locale
       additionalProperties: false
-      allOf:
-        - if:
-            properties:
-              captureContext:
-                const: policy-change
-          then:
-            required:
-              - upstream
-            properties:
-              upstream:
-                required:
-                  - policyDelta
-        - if:
-            properties:
-              captureContext:
-                const: onboarding
-          then:
-            required:
-              - upstream
-            properties:
-              upstream:
-                required:
-                  - onboardingQaRef
-        - if:
-            properties:
-              captureContext:
-                const: postmortem
-          then:
-            properties:
-              sources:
-                contains:
-                  properties:
-                    sourceKind:
-                      const: postmortem
     outputSchema:
       type: object
       properties:
+        error:
+          type: object
+          properties:
+            code:
+              const: CAPTURE_INPUT_INVALID
+            detail:
+              type: string
+          required:
+            - code
+            - detail
+          additionalProperties: false
         proposalId:
           type: string
         captureContext:
@@ -407,6 +384,7 @@ metadata:
                   - CAPTURE_LAYER_NOT_PERMITTED
                   - CAPTURE_WRITE_PATH_UNWIRED
                   - CAPTURE_SENSITIVE_BLOCKED
+                  - CAPTURE_TIMEZONE_UNAVAILABLE
               detail:
                 type: string
             required:
@@ -415,15 +393,22 @@ metadata:
             additionalProperties: false
         generatedAt:
           type: string
-      required:
-        - proposalId
-        - captureContext
-        - maxLayer
-        - records
-        - dropped
-        - gaps
-        - blockers
-        - generatedAt
+      oneOf:
+        - required:
+            - proposalId
+            - captureContext
+            - maxLayer
+            - records
+            - dropped
+            - gaps
+            - blockers
+            - generatedAt
+          not:
+            required:
+              - error
+        - required:
+            - error
+          maxProperties: 1
       additionalProperties: false
       allOf:
         - if:

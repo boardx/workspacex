@@ -47,7 +47,7 @@ S075 **不做**的事：
    - 写「违反了什么」和「为什么对这个主任务有影响」；
    - 标 `evidenceKind`（决策 2）。
 5. **M5 一致性对照设计系统**：原型模式下读项目的 `DesignTokens`（基线：`packages/contracts/src/design-workbench.ts:322`，字段为 `brand/font/radius/density`），找出和 token 不一致的节点。基线 token 没覆盖的维度（间距、阴影）不报「违反设计系统」，只能报「页内不一致」（同类元素取值不同）。
-   - **圆角换算（不换算成像素）**：`radius` 是档位枚举 `PrototypeRadiusScale = "sharp"|"default"|"round"`（基线 `design-workbench.ts:307`；`DesignTokens` 为 `.strict()`，其他值解析即失败）。基线把「项目档位 × 节点 `radius`（none/sm/md/lg/full）」映射成**命名圆角类**的常量是 `RADIUS_BY_SCALE`（`apps/web/components/design-loop/prototype-canvas.tsx:420`），例如 `sharp` 下 sm/md/lg 全部落到 `rounded-none`、`full` 始终 `rounded-full`。M5 的比较单位就是这个类名：节点期望类 = `RADIUS_BY_SCALE[tokens.radius][node.radius]`，与节点实际渲染类不同即报。像素值不参与比较——`rounded-control/card/container` 取自 CSS 变量（`apps/web/tailwind.config.ts:46` 起），基线没有导出「档位→px」的常量；若将来需要按 px 比较，那是 proposed-unwired，本 skill 不依赖它。
+   - **圆角换算（不换算成像素）**：`radius` 是档位枚举 `PrototypeRadiusScale = "sharp"|"default"|"round"`（基线 `design-workbench.ts:307`；`DesignTokens` 为 `.strict()`，其他值解析即失败）。基线把「项目档位 × 节点 `radius`（none/sm/md/lg/full）」映射成**命名圆角类**的常量是 `RADIUS_BY_SCALE`（`packages/contracts/src/design-workbench.ts`，由画布直接引用），例如 `sharp` 下 sm/md/lg 全部落到 `rounded-none`、`full` 始终 `rounded-full`。M5 的比较单位就是这个类名：节点期望类 = `RADIUS_BY_SCALE[tokens.radius][node.radius]`，与节点实际渲染类不同即报。像素值不参与比较——`rounded-control/card/container` 取自 CSS 变量（`apps/web/tailwind.config.ts:46` 起），基线没有导出「档位→px」的常量；若将来需要按 px 比较，那是 proposed-unwired，本 skill 不依赖它。
    - 只有「节点实际类」可从原型节点树读到时 M5 才对圆角出结论；从截图推圆角像素的路径 proposed-unwired，本版不做。
 6. **M6 无障碍的可测部分**：
    - 对比度只在能拿到前景色和背景色**确切值**时计算（原型节点样式 + token 解析出的颜色）。截图模式下一律标 `unmeasured`，不从像素估算（决策 2）；
@@ -130,6 +130,7 @@ type Finding = {
 | code | 条件 |
 |---|---|
 | `STAGE_REQUIRED` | 没有 `stage` |
+| `INPUT_INVALID` | 已读快照的设计 token 或评审输入不符合契约 |
 | `ARTIFACT_NOT_FOUND` | 快照解析失败（服务端查无此项目 / 版本 / 资产） |
 | `ARTIFACT_FORBIDDEN` | 服务端判定调用者不可读（§7） |
 | `VERSION_PROJECT_MISMATCH` | 违反 I1 |

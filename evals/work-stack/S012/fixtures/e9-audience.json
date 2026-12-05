@@ -1,0 +1,26 @@
+{
+  "decisionBrief": {
+    "assessments": [
+      {
+        "optionId": "A",
+        "criterionId": "cost",
+        "rating": "better",
+        "basis": {
+          "kind": "claim",
+          "id": "financial"
+        },
+        "loadBearing": true
+      },
+      {
+        "optionId": "A",
+        "criterionId": "speed",
+        "rating": "better",
+        "basis": {
+          "kind": "claim",
+          "id": "moderate"
+        },
+        "loadBearing": true
+      }
+    ]
+  }
+}

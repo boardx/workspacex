@@ -1,0 +1,11 @@
+{
+  "asOf": "2026-09-28",
+  "pipelineReview": {
+    "actorId": "rep-self",
+    "origin": "chat",
+    "crm": {
+      "state": "unavailable",
+      "opportunities": []
+    }
+  }
+}

@@ -226,6 +226,7 @@ metadata:
                         - indirectness
                         - imprecision
                         - staleness
+                        - publication-bias
                     levels:
                       enum:
                         - 1

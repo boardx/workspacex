@@ -1,0 +1,19 @@
+{
+  "dataStoryRunId": "fixture-story-run",
+  "documents": [
+    {
+      "sourceId": "artifact/evidence-review",
+      "versionId": "v1",
+      "title": "Synthetic S171 report",
+      "verifiedRecordKind": "data-story-artifact",
+      "body": "{\"runId\":\"fixture-story-run\",\"skillId\":\"S171\",\"report\":{\"claims\":[{\"claimId\":\"EFFICACY\",\"text\":\"合成试点主要结局变化\",\"allowedAssertion\":\"likely\",\"claimType\":\"descriptive\",\"causalCapApplied\":false,\"links\":[]},{\"claimId\":\"SAFETY\",\"text\":\"合成试点同时有安全性观察\",\"allowedAssertion\":\"likely\",\"claimType\":\"descriptive\",\"causalCapApplied\":false,\"links\":[]}]}}"
+    },
+    {
+      "sourceId": "artifact/synthesis",
+      "versionId": "v1",
+      "title": "Synthetic S063 report",
+      "verifiedRecordKind": "data-story-artifact",
+      "body": "{\"runId\":\"fixture-story-run\",\"skillId\":\"S063\",\"report\":{\"findings\":[{\"findingId\":\"F1\",\"claim\":\"合成试点主要结局变化\",\"assertionCeiling\":\"likely\",\"reviewClaimIds\":[\"EFFICACY\"]},{\"findingId\":\"F2\",\"claim\":\"合成试点安全性观察\",\"assertionCeiling\":\"likely\",\"reviewClaimIds\":[\"SAFETY\"]}]},\"presentation\":{\"F1\":{\"title\":\"合成试点主要结局变化\",\"numbers\":[{\"value\":36,\"unit\":\"例\"}],\"topic\":\"efficacy\",\"sourceIds\":[\"fixture-primary\"]},\"F2\":{\"title\":\"合成试点安全性观察\",\"numbers\":[{\"value\":4,\"unit\":\"例\"}],\"topic\":\"safety\",\"sourceIds\":[\"fixture-safety\"]}}}"
+    }
+  ]
+}

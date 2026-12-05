@@ -1,0 +1,9 @@
+{"asOf":"2026-12-01T12:00:00.000Z","explorationDatasets":[
+{"id":"slices","kind":"file","format":"csv","rows":[
+{"values":{"d0":"segment-a","d1":"segment-a","d2":"segment-a","d3":"segment-a","d4":"segment-a","d5":"segment-a","d6":"segment-a","d7":"segment-a","d8":"segment-a","d9":"segment-a","d10":"segment-a","d11":"segment-a","m0":100,"m1":20,"m2":20,"m3":20},"repeat":20},
+{"values":{"d0":"segment-b","d1":"segment-b","d2":"segment-b","d3":"segment-b","d4":"segment-b","d5":"segment-b","d6":"segment-b","d7":"segment-b","d8":"segment-b","d9":"segment-b","d10":"segment-b","d11":"segment-b","m0":20,"m1":20,"m2":20,"m3":20},"repeat":20},
+{"values":{"d0":"segment-a","d1":"segment-a","d2":"segment-a","d3":"segment-a","d4":"segment-a","d5":"segment-a","d6":"segment-a","d7":"segment-a","d8":"segment-a","d9":"segment-a","d10":"segment-a","d11":"segment-a","m0":20,"m1":20,"m2":20,"m3":20},"repeat":20},
+{"values":{"d0":"segment-b","d1":"segment-b","d2":"segment-b","d3":"segment-b","d4":"segment-b","d5":"segment-b","d6":"segment-b","d7":"segment-b","d8":"segment-b","d9":"segment-b","d10":"segment-b","d11":"segment-b","m0":20,"m1":20,"m2":20,"m3":20},"repeat":20},
+{"values":{"d0":"segment-a","d1":"segment-a","d2":"segment-a","d3":"segment-a","d4":"segment-a","d5":"segment-a","d6":"segment-a","d7":"segment-a","d8":"segment-a","d9":"segment-a","d10":"segment-a","d11":"segment-a","m0":20,"m1":20,"m2":20,"m3":20},"repeat":20}
+]}
+]}

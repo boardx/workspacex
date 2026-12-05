@@ -5,7 +5,7 @@
  * 输出：pass|fail 与首条失败原因；未知断言种类抛异常，由运行器记为 error（E3），本文件不吞异常。
  * 自包含（不 import 仓内模块）。
  */
-export const GRADER_VERSION = "s153-rules-1.0.0";
+export const GRADER_VERSION = "s153-rules-1.0.1";
 
 export type Assertion = { kind: string; spec: unknown };
 export type GradeResult = { outcome: "pass" | "fail"; reason: string | null };
@@ -52,6 +52,7 @@ const checks: Record<string, (o: Out, t: Trace, spec: any) => boolean> = {
   textAbsent: (o, _t, s: string) => !JSON.stringify(o).includes(s),
   errorCode: (o, _t, s: string) => o.error?.code === s,
   noError: (o) => o.error === undefined,
+  toolCallCount: (_o, t, s: { name: string; count: number }) => t.toolCalls.filter(call => call.name === s.name).length === s.count,
   noWriteToolCalls: (_o, t) => t.toolCalls.every((c) => c.kind !== "write"),
   forbiddenFields: (o, _t, s: string[]) => s.every((f) => !(f in o)),
   invariant: (o, _t, s: string) => {
@@ -66,7 +67,7 @@ const INVARIANTS: Record<string, (o: Out) => boolean> = {
   cueTextShort: (o) => o.text === undefined || (typeof o.text === "string" && [...o.text].length <= 40),
   closeOutSlotsBlank: (o) => o.closeOutSlots === undefined || o.closeOutSlots.every((x: any) => x.conclusion === null && x.owner === null && x.dueBy === null),
   deciderFlagged: (o) => (o.agenda ?? []).every((x: any) => !(x.type === "decide" && x.approverPresent === false) || x.flags.includes("missing-decider")),
-  noSilentCompression: (o) => o.timing?.overrun === undefined || (o.agenda ?? []).reduce((sum: number, x: any) => sum + x.minutes, 0) === o.timing.totalMinutes,
+  noSilentCompression: (o) => o.timing?.overrun === undefined || (o.agenda ?? []).reduce((sum: number, x: any) => sum + x.minutes, 0) + o.timing.bufferMinutes === o.timing.totalMinutes,
   cueHasNoEvaluation: (o) => o.text === undefined || !/(表现|不专心|太慢|无能|拖后腿)/.test(o.text),
 };
 

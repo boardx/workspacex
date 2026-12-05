@@ -1,0 +1,67 @@
+{
+  "documents": [
+    {
+      "sourceId": "meeting",
+      "versionId": "v1",
+      "title": "合成账户计划输入",
+      "body": "合成授权记录",
+      "accountPlanArtifact": {
+        "accountId": "acc-main",
+        "tenantId": "tenant-sales",
+        "payload": {
+          "kind": "meeting",
+          "need": {
+            "buyingUnit": "Finance",
+            "product": "A",
+            "evidenceRefs": [
+              "meeting-demand"
+            ]
+          },
+          "evidence": [
+            {
+              "evidenceRef": "meeting-demand",
+              "kind": "transcript",
+              "quote": "我们需要采购覆盖财务部的报销系统。",
+              "occurredAt": "2026-08-29",
+              "speakerRole": "customer",
+              "direction": "two-way",
+              "buyingUnit": "Finance"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "accountPlanning": {
+    "tenantId": "tenant-sales",
+    "actorId": "u-owner",
+    "crmState": "ok",
+    "accounts": [
+      {
+        "id": "acc-main",
+        "tenantId": "tenant-sales",
+        "ownerId": "u-owner",
+        "teamId": "t-sales",
+        "rootUnit": "总部",
+        "catalog": [
+          {
+            "product": "A",
+            "goalTerms": [
+              "报销"
+            ]
+          }
+        ],
+        "opportunities": [
+          {
+            "opportunityId": "oa1",
+            "buyingUnit": "Finance",
+            "product": "A",
+            "stage": "qualified",
+            "closeDate": "2026-12-15",
+            "lastCustomerSideActivityAt": "2026-08-29"
+          }
+        ]
+      }
+    ]
+  }
+}

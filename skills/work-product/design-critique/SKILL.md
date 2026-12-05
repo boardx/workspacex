@@ -159,156 +159,14 @@ metadata:
             - both
         maxFindings:
           type: integer
+          minimum: 1
           maximum: 25
       additionalProperties: false
       required:
         - artifact
-        - stage
         - context
         - locale
     outputSchema:
-      type: object
-      properties:
-        schemaVersion:
-          const: S075/1
-        snapshot:
-          type: object
-          properties:
-            kind:
-              type: string
-            ref:
-              type: string
-            resolvedAt:
-              type: string
-          additionalProperties: false
-          required:
-            - kind
-            - ref
-            - resolvedAt
-        stage:
-          enum:
-            - exploration
-            - refinement
-            - final
-        taskUnstated:
-          type: boolean
-        firstImpression:
-          type: object
-          properties:
-            topSalient:
-              type: array
-              items:
-                type: object
-                properties:
-                  anchor:
-                    $ref: '#/definitions/anchor'
-                  rank:
-                    enum:
-                      - 1
-                      - 2
-                      - 3
-                additionalProperties: false
-                required:
-                  - anchor
-                  - rank
-            primaryCtaRank:
-              type:
-                - number
-                - 'null'
-            method:
-              enum:
-                - computed
-                - inferred
-          additionalProperties: false
-          required:
-            - topSalient
-            - primaryCtaRank
-            - method
-        findings:
-          type: array
-          items:
-            $ref: '#/definitions/finding'
-        deferred:
-          type: array
-          items:
-            $ref: '#/definitions/finding'
-        strengths:
-          type: array
-          items:
-            type: object
-            properties:
-              anchor:
-                $ref: '#/definitions/anchor'
-              what:
-                type: string
-              heuristicRef:
-                type: string
-            additionalProperties: false
-            required:
-              - anchor
-              - what
-          minItems: 1
-        structuralSignals:
-          type: array
-          items:
-            type: object
-            properties:
-              metric:
-                type: string
-              score:
-                type: number
-              hint:
-                type: string
-            additionalProperties: false
-            required:
-              - metric
-              - score
-              - hint
-        unmeasured:
-          type: array
-          items:
-            type: object
-            properties:
-              check:
-                enum:
-                  - contrast
-                  - target-size
-                  - alt-text
-                  - responsive
-              reason:
-                type: string
-            additionalProperties: false
-            required:
-              - check
-              - reason
-        hypothesesForResearch:
-          type: array
-          items:
-            type: object
-            properties:
-              statement:
-                type: string
-              suggestedMethod:
-                enum:
-                  - usability-test
-                  - interview
-                  - analytics
-            additionalProperties: false
-            required:
-              - statement
-              - suggestedMethod
-      additionalProperties: false
-      required:
-        - schemaVersion
-        - snapshot
-        - stage
-        - taskUnstated
-        - firstImpression
-        - findings
-        - deferred
-        - strengths
-        - unmeasured
-        - hypothesesForResearch
       definitions:
         anchor:
           oneOf:
@@ -441,34 +299,188 @@ metadata:
             not:
               required:
                 - measurement
-      if:
-        properties:
-          snapshot:
+      anyOf:
+        - type: object
+          properties:
+            schemaVersion:
+              const: S075/1
+            snapshot:
+              type: object
+              properties:
+                kind:
+                  type: string
+                ref:
+                  type: string
+                resolvedAt:
+                  type: string
+              additionalProperties: false
+              required:
+                - kind
+                - ref
+                - resolvedAt
+            stage:
+              enum:
+                - exploration
+                - refinement
+                - final
+            taskUnstated:
+              type: boolean
+            firstImpression:
+              type: object
+              properties:
+                topSalient:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      anchor:
+                        $ref: '#/definitions/anchor'
+                      rank:
+                        enum:
+                          - 1
+                          - 2
+                          - 3
+                    additionalProperties: false
+                    required:
+                      - anchor
+                      - rank
+                primaryCtaRank:
+                  type:
+                    - number
+                    - 'null'
+                method:
+                  enum:
+                    - computed
+                    - inferred
+              additionalProperties: false
+              required:
+                - topSalient
+                - primaryCtaRank
+                - method
+            findings:
+              type: array
+              items:
+                $ref: '#/definitions/finding'
+            deferred:
+              type: array
+              items:
+                $ref: '#/definitions/finding'
+            strengths:
+              type: array
+              items:
+                type: object
+                properties:
+                  anchor:
+                    $ref: '#/definitions/anchor'
+                  what:
+                    type: string
+                  heuristicRef:
+                    type: string
+                additionalProperties: false
+                required:
+                  - anchor
+                  - what
+              minItems: 1
+            structuralSignals:
+              type: array
+              items:
+                type: object
+                properties:
+                  metric:
+                    type: string
+                  score:
+                    type: number
+                  hint:
+                    type: string
+                additionalProperties: false
+                required:
+                  - metric
+                  - score
+                  - hint
+            unmeasured:
+              type: array
+              items:
+                type: object
+                properties:
+                  check:
+                    enum:
+                      - contrast
+                      - target-size
+                      - alt-text
+                      - responsive
+                  reason:
+                    type: string
+                additionalProperties: false
+                required:
+                  - check
+                  - reason
+            hypothesesForResearch:
+              type: array
+              items:
+                type: object
+                properties:
+                  statement:
+                    type: string
+                  suggestedMethod:
+                    enum:
+                      - usability-test
+                      - interview
+                      - analytics
+                additionalProperties: false
+                required:
+                  - statement
+                  - suggestedMethod
+          additionalProperties: false
+          required:
+            - schemaVersion
+            - snapshot
+            - stage
+            - taskUnstated
+            - firstImpression
+            - findings
+            - deferred
+            - strengths
+            - unmeasured
+            - hypothesesForResearch
+          if:
             properties:
-              kind:
-                const: image
-      then:
-        properties:
-          findings:
-            items:
-              not:
-                allOf:
-                  - properties:
-                      evidenceKind:
-                        const: measured
-                  - properties:
-                      heuristicRef:
-                        pattern: ^WCAG-1\.4\.(?:3|11)(?:$|[^0-9])
-          deferred:
-            items:
-              not:
-                allOf:
-                  - properties:
-                      evidenceKind:
-                        const: measured
-                  - properties:
-                      heuristicRef:
-                        pattern: ^WCAG-1\.4\.(?:3|11)(?:$|[^0-9])
+              snapshot:
+                properties:
+                  kind:
+                    const: image
+          then:
+            properties:
+              findings:
+                items:
+                  not:
+                    allOf:
+                      - properties:
+                          evidenceKind:
+                            const: measured
+                      - properties:
+                          heuristicRef:
+                            pattern: ^WCAG-1\.4\.(?:3|11)(?:$|[^0-9])
+              deferred:
+                items:
+                  not:
+                    allOf:
+                      - properties:
+                          evidenceKind:
+                            const: measured
+                      - properties:
+                          heuristicRef:
+                            pattern: ^WCAG-1\.4\.(?:3|11)(?:$|[^0-9])
+        - type: object
+          properties:
+            error:
+              type: object
+              properties:
+                code:
+                  enum: [INPUT_INVALID, STAGE_REQUIRED, ARTIFACT_NOT_FOUND, ARTIFACT_FORBIDDEN, VERSION_PROJECT_MISMATCH, UNSUPPORTED_ARTIFACT, DESCRIPTION_TOO_THIN, ANCHOR_UNRESOLVED]
+              required: [code]
+              additionalProperties: false
+          required: [error]
+          additionalProperties: false
 ---
 
 # 设计评审（S075）

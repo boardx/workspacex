@@ -1,0 +1,25 @@
+{
+  "asOf": "2026-09-28T10:00:00+08:00",
+  "outreach": {
+    "actorId": "rep-owner",
+    "origin": "chat",
+    "crm": {
+      "state": "ok",
+      "contacts": {
+        "contact-synthetic": {
+          "ownerId": "rep-owner",
+          "touchHistory": [],
+          "consent": {
+            "email": "opt-in",
+            "sms": "none",
+            "recordRef": "consent-fixture"
+          }
+        }
+      }
+    },
+    "suppression": {
+      "state": "ok",
+      "contacts": []
+    }
+  }
+}

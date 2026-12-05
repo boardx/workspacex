@@ -1,0 +1,63 @@
+{
+  "asOf": "2026-12-03T18:00:00Z",
+  "documents": [
+    {
+      "sourceId": "org-policy",
+      "versionId": "v2",
+      "title": "合成评测来源",
+      "body": "X 发〔2026〕12 号：一线城市住宿上限由 600 元调整为 800 元，自 2026-10-01 起施行。",
+      "capture": {
+        "kind": "policy-version",
+        "layer": "org",
+        "observedAt": "2026-12-03T18:00:00Z",
+        "existing": [
+          {
+            "claimId": "verified-project-policy",
+            "statement": "X 发〔2026〕12 号：一线城市住宿上限由 600 元调整为 800 元，自 2026-10-01 起施行。",
+            "reason": "已存在匹配的项目记录",
+            "layer": "project",
+            "sourceVersionId": "p-v3",
+            "claimSourceId": "published-project-policy"
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "org-review",
+      "versionId": "v1",
+      "title": "合成评测来源",
+      "body": "合成上游记录",
+      "projectId": "p-synthetic",
+      "capture": {
+        "kind": "document",
+        "layer": "project",
+        "observedAt": "2026-12-03T18:00:00Z",
+        "artifact": {
+          "kind": "policy-review",
+          "changes": [
+            {
+              "sourceId": "org-policy",
+              "versionId": "v2",
+              "quote": "X 发〔2026〕12 号：一线城市住宿上限由 600 元调整为 800 元，自 2026-10-01 起施行。",
+              "policyNumber": "X 发〔2026〕12 号",
+              "effectiveOn": "2026-10-01",
+              "reviewState": "approved"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "published-project-policy",
+      "versionId": "p-v3",
+      "projectId": "p-synthetic",
+      "title": "已确认项目记录",
+      "body": "X 发〔2026〕12 号：一线城市住宿上限由 600 元调整为 800 元，自 2026-10-01 起施行。",
+      "capture": {
+        "kind": "project-evidence",
+        "layer": "project",
+        "threadClaim": true
+      }
+    }
+  ]
+}

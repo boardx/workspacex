@@ -168,13 +168,6 @@ metadata:
         - requestedLines
         - currency
       additionalProperties: false
-      if:
-        properties:
-          mode:
-            const: expansion
-      then:
-        required:
-          - currentContractRef
     outputSchema:
       type: object
       properties:
@@ -447,7 +440,7 @@ metadata:
                   - approvalTier
                 additionalProperties: false
             subtotalExTax:
-              type: number
+              type: [number, 'null']
             taxAmount:
               anyOf:
                 - type: number
@@ -572,29 +565,58 @@ metadata:
               - price-book-unverified
         deliveryState:
           const: draft-not-sent
-      required:
-        - proposalId
-        - version
-        - mode
-        - inputsDigest
-        - priceBookVersion
-        - discountPolicyVersion
-        - requirements
-        - disqualificationRisks
-        - scope
-        - claims
-        - blockedClaims
-        - pricing
-        - nonStandardTerms
-        - validUntil
-        - contentOriginatedRequests
-        - views
-        - readiness
-        - blockers
-        - deliveryState
+        ok:
+          const: false
+        error:
+          type: object
+          properties:
+            code:
+              enum:
+                - S036_INPUT_INVALID
+                - S036_SCOPE_FORBIDDEN
+                - S036_NO_REQUIREMENTS
+                - S036_SKU_UNKNOWN
+                - S036_CURRENCY_MISMATCH
+                - S036_CONTRACT_BASELINE_UNAVAILABLE
+                - S036_DEPENDENCY_UNAVAILABLE
+                - S036_INVARIANT_VIOLATION
+            retryable:
+              type: boolean
+            detail:
+              type: string
+          required: [code, retryable, detail]
+          additionalProperties: false
       additionalProperties: false
+      oneOf:
+        - required:
+            - proposalId
+            - version
+            - mode
+            - inputsDigest
+            - priceBookVersion
+            - discountPolicyVersion
+            - requirements
+            - disqualificationRisks
+            - scope
+            - claims
+            - blockedClaims
+            - pricing
+            - nonStandardTerms
+            - validUntil
+            - contentOriginatedRequests
+            - views
+            - readiness
+            - blockers
+            - deliveryState
+          not:
+            anyOf:
+              - required: [ok]
+              - required: [error]
+        - required: [ok, error]
+          maxProperties: 2
       allOf:
         - if:
+            required: [priceBookVersion]
             properties:
               priceBookVersion:
                 const: caller-supplied
@@ -604,6 +626,7 @@ metadata:
                 contains:
                   const: price-book-unverified
         - if:
+            required: [pricing]
             properties:
               pricing:
                 properties:
@@ -614,6 +637,7 @@ metadata:
               readiness:
                 const: blocked
         - if:
+            required: [readiness]
             properties:
               readiness:
                 const: ready-for-review

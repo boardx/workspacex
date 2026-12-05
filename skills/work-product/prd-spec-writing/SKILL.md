@@ -411,12 +411,6 @@ metadata:
                         required:
                           - kind
                         additionalProperties: false
-                  priority:
-                    enum:
-                      - must
-                      - should
-                      - could
-                      - wont
                   changeKind:
                     enum:
                       - new
@@ -629,6 +623,21 @@ metadata:
             properties:
               blockers:
                 maxItems: 0
+          else:
+            properties:
+              blockers:
+                minItems: 1
+        - type: object
+          properties:
+            error:
+              type: object
+              properties:
+                code:
+                  enum: [INPUT_INVALID, FRAME_REF_NOT_FOUND, PRD_VERSION_NOT_FOUND, EVIDENCE_REF_NOT_FOUND, DIRECTION_REF_NOT_FOUND, KPI_REF_NOT_FOUND, FRAME_NOT_READY, DIRECTION_OUT_OF_FRAME, SCOPE_GROWTH_UNBALANCED, PRIORITY_MISMATCH, PRD_INCOMPLETE]
+              required: [code]
+              additionalProperties: false
+          required: [error]
+          additionalProperties: false
 ---
 
 # PRD 撰写（S067）

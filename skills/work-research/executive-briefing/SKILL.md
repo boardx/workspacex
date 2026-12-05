@@ -203,7 +203,6 @@ metadata:
                   - itemId
                   - text
                   - effectiveStatus
-                  - ruleId
                 additionalProperties: false
               - type: object
                 properties:
@@ -434,31 +433,6 @@ metadata:
         - lengthBudget
         - requireIndependentSupport
       additionalProperties: false
-      allOf:
-        - if:
-            properties:
-              audience:
-                properties:
-                  locale:
-                    const: zh-CN
-          then:
-            properties:
-              lengthBudget:
-                properties:
-                  bodyUnit:
-                    const: cjk-chars
-        - if:
-            properties:
-              audience:
-                properties:
-                  locale:
-                    const: en-US
-          then:
-            properties:
-              lengthBudget:
-                properties:
-                  bodyUnit:
-                    const: words
     outputSchema:
       anyOf:
         - type: object
@@ -1052,6 +1026,36 @@ metadata:
             - distributionFlags
             - sentenceMap
             - stats
+          additionalProperties: false
+        - type: object
+          properties:
+            ok:
+              const: false
+            error:
+              type: object
+              properties:
+                code:
+                  enum:
+                    - S020_INPUT_INVALID
+                    - S020_SOURCE_REPORT_FORBIDDEN
+                    - S020_ITEMS_MISMATCH_REPORT
+                    - S020_BLUF_UNSUPPORTED
+                    - S020_INSUFFICIENT_POINTS
+                    - S020_BUDGET_UNSATISFIABLE
+                    - S020_DEPENDENCY_UNAVAILABLE
+                    - S020_INVARIANT_VIOLATION
+                retryable:
+                  type: boolean
+                detail:
+                  type: string
+              required:
+                - code
+                - retryable
+                - detail
+              additionalProperties: false
+          required:
+            - ok
+            - error
           additionalProperties: false
 ---
 

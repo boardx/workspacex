@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "stableId": "S024",
+  "entityKind": "skill",
+  "targetVersionRange": ">=1.0.0 <2.0.0",
+  "toolsUnderTest": ["wx_knowledge_search", "wx_knowledge_read", "wx_project_read", "web_search", "fetch_url", "crm.read", "org.suppression.read"],
+  "baseline": {
+    "kind": "generic-agent-same-tools",
+    "tools": ["wx_knowledge_search", "wx_knowledge_read", "wx_project_read", "web_search", "fetch_url", "crm.read", "org.suppression.read"]
+  },
+  "mustPassCaseIds": ["E1", "E4", "E6", "E9"],
+  "caseTimeoutMs": 60000,
+  "llmJudge": null,
+  "graderVersion": "s024-rules-1.0.0"
+}

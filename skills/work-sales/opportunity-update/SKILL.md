@@ -410,6 +410,10 @@ metadata:
                       - string
                       - number
                       - 'null'
+                  currency:
+                    type: string
+                  contactRef:
+                    type: string
                   status:
                     enum:
                       - writable
@@ -440,6 +444,8 @@ metadata:
                             - string
                             - number
                             - 'null'
+                        currency:
+                          type: string
                       required:
                         - kind
                         - to
@@ -459,6 +465,17 @@ metadata:
                         - W-CAT-STAGE-MISMATCH
                         - W-CONTENT-ORIGIN
                         - W-REOPEN
+                  stageExitChecks:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        criterion:
+                          type: string
+                        state:
+                          enum: [verified, not-met, not-evidenced]
+                      required: [criterion, state]
+                      additionalProperties: false
                   approval:
                     type: object
                     properties:
@@ -481,6 +498,8 @@ metadata:
                           - number
                           - 'null'
                       baselineReadAt:
+                        type: string
+                      expectedCurrency:
                         type: string
                     required:
                       - expected
@@ -646,6 +665,8 @@ metadata:
                               - 'null'
                           readAt:
                             type: string
+                          currency:
+                            type: string
                           lastModifiedBy:
                             type: string
                         required:
@@ -687,6 +708,10 @@ metadata:
                       - string
                       - number
                       - 'null'
+                  fromCurrency:
+                    type: string
+                  toCurrency:
+                    type: string
                 required:
                   - field
                   - from
@@ -697,6 +722,44 @@ metadata:
             - receiptId
             - perField
             - changedFields
+          additionalProperties: false
+        - type: object
+          properties:
+            error:
+              type: object
+              properties:
+                code:
+                  enum:
+                    - OPP_UPDATE_INPUT_INVALID
+                    - OPP_UPDATE_TARGET_NOT_FOUND
+                    - OPP_UPDATE_TARGET_AMBIGUOUS
+                    - OPP_UPDATE_FIELD_UNMAPPED
+                    - OPP_UPDATE_FORBIDDEN
+                    - OPP_UPDATE_SOURCE_UNAVAILABLE
+                    - OPP_UPDATE_DIGEST_MISMATCH
+                    - OPP_UPDATE_RECEIPT_UNVERIFIED
+                detail:
+                  type: string
+                candidates:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      sourceRecordRef:
+                        type: string
+                      stage:
+                        type: [string, 'null']
+                      amount:
+                        type: [number, 'null']
+                      closeDate:
+                        type: [string, 'null']
+                      currency:
+                        type: string
+                    required: [sourceRecordRef, stage, amount, closeDate]
+                    additionalProperties: false
+              required: [code, detail]
+              additionalProperties: false
+          required: [error]
           additionalProperties: false
 ---
 

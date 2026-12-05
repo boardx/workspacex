@@ -252,6 +252,15 @@ metadata:
                           - currency
                         additionalProperties: false
                       - const: blank
+                  originalAmount:
+                    type: object
+                    properties:
+                      amount:
+                        type: number
+                      currency:
+                        type: string
+                    required: [amount, currency]
+                    additionalProperties: false
                   closeDate:
                     type: string
                   riskLine:
@@ -283,35 +292,16 @@ metadata:
             - CN
             - US
             - other
+        reportingCurrency:
+          type: string
+        fxRateDate:
+          type: string
       required:
         - mode
         - scope
         - asOf
-        - renewalSourceMapping
         - contracts
       additionalProperties: false
-      allOf:
-        - if:
-            properties:
-              mode:
-                const: account-brief
-          then:
-            properties:
-              scope:
-                required:
-                  - accountIds
-                properties:
-                  accountIds:
-                    minItems: 1
-                    maxItems: 1
-        - if:
-            properties:
-              mode:
-                const: forecast-overlay
-          then:
-            required:
-              - period
-              - forecastDraftRef
     outputSchema:
       type: object
       properties:
@@ -404,6 +394,20 @@ metadata:
                       - currency
                     additionalProperties: false
                   - const: blank
+              originalAmount:
+                type: object
+                properties:
+                  amount:
+                    type: number
+                  currency:
+                    type: string
+                required: [amount, currency]
+                additionalProperties: false
+              noticePeriodDays:
+                anyOf:
+                  - type: integer
+                    minimum: 0
+                  - const: unknown
               autoRenew:
                 anyOf:
                   - type: boolean
@@ -432,6 +436,7 @@ metadata:
                     - multi-year-committed
                     - auto-renew-no-notice-window-passed
                     - renewal-reminder-not-sent
+                    - action-deadline-passed
               signals:
                 type: array
                 items:
@@ -453,6 +458,7 @@ metadata:
                         - multi-year-committed
                         - auto-renew-no-notice-window-passed
                         - renewal-reminder-not-sent
+                        - action-deadline-passed
                     state:
                       enum:
                         - present
@@ -656,7 +662,7 @@ metadata:
                 - currency
               additionalProperties: false
             grrFloor:
-              type: number
+              type: [number, 'null']
               minimum: 0
               maximum: 1
             label:
@@ -767,7 +773,7 @@ metadata:
                       - currency
                     additionalProperties: false
                   diffPct:
-                    type: number
+                    type: [number, 'null']
                 required:
                   - contractId
                   - opportunityId
@@ -873,18 +879,40 @@ metadata:
               - evidenceRef
               - note
             additionalProperties: false
-      required:
-        - mode
-        - asOf
-        - windowResolved
-        - scopeVerified
-        - renewals
-        - tiers
-        - grrFloorScenario
-        - hygiene
-        - proposals
-        - injectionFlags
+        amountBasis:
+          enum: [ARR, TCV]
+        error:
+          type: object
+          properties:
+            code:
+              enum:
+                - RENEWAL_SOURCE_MAPPING_MISSING
+                - RENEWAL_SCOPE_FORBIDDEN
+                - RENEWAL_EMPTY_SCOPE
+                - RENEWAL_PERIOD_MISMATCH
+                - RENEWAL_FX_MISSING
+                - RENEWAL_INPUT_INVALID
+            detail:
+              type: string
+          required: [code, detail]
+          additionalProperties: false
       additionalProperties: false
+      oneOf:
+        - required:
+            - mode
+            - asOf
+            - windowResolved
+            - scopeVerified
+            - renewals
+            - tiers
+            - grrFloorScenario
+            - hygiene
+            - proposals
+            - injectionFlags
+          not:
+            required: [error]
+        - required: [error]
+          maxProperties: 1
 ---
 
 # 续约雷达（S033）

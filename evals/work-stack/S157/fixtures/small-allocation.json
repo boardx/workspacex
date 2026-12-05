@@ -1,0 +1,30 @@
+{
+  "asOf": "2026-12-01T12:00:00.000Z",
+  "explorationDatasets": [
+    {
+      "id": "small",
+      "kind": "file",
+      "format": "csv",
+      "rows": [
+        {
+          "values": {
+            "arm": "control",
+            "conversion": 0
+          },
+          "sequence": "unit_key",
+          "sequenceStart": 1,
+          "repeat": 20
+        },
+        {
+          "values": {
+            "arm": "treatment",
+            "conversion": 1
+          },
+          "sequence": "unit_key",
+          "sequenceStart": 21,
+          "repeat": 4
+        }
+      ]
+    }
+  ]
+}

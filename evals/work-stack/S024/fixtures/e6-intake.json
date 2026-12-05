@@ -1,0 +1,413 @@
+{
+  "asOf": "2026-09-28T12:00:00Z",
+  "documents": [
+    {
+      "sourceId": "page-fair-1",
+      "versionId": "v1",
+      "title": "合成企业 fair-1",
+      "body": "分类：离散制造\n分类：华东\n员工人数：600",
+      "prospectPage": {
+        "entityId": "fair-1",
+        "url": "https://fair-1.example/company",
+        "state": "ok",
+        "facts": [
+          {
+            "dimension": "industry",
+            "value": "离散制造",
+            "quote": "分类：离散制造",
+            "anchor": "industry"
+          },
+          {
+            "dimension": "geo",
+            "value": "华东",
+            "quote": "分类：华东",
+            "anchor": "geo"
+          },
+          {
+            "dimension": "size",
+            "value": "600",
+            "quote": "员工人数：600",
+            "anchor": "size"
+          }
+        ],
+        "signals": [],
+        "snippet": "离散制造，华东，员工 600"
+      }
+    },
+    {
+      "sourceId": "fair-list",
+      "versionId": "v1",
+      "projectId": "fair-project",
+      "title": "合成展会名单",
+      "body": "company,domain,leadId,notes\n合成企业 fair-1,fair-1.example,lead_aaaaaaaaaaaaaaaa,\"中文, 展位\n第二行\"\n合成企业 fair-1,fair-1.example,lead_bbbbbbbbbbbbbbbb,\"中文, 展位\n第二行\"\n合成企业 fair-1,fair-1.example,lead_cccccccccccccccc,\"中文, 展位\n第二行\"\n合成企业 fair-2,fair-2.example,,模拟展会\n合成企业 fair-3,fair-3.example,,模拟展会\n合成企业 fair-4,fair-4.example,,模拟展会\n合成企业 fair-5,fair-5.example,,模拟展会\n合成企业 fair-6,fair-6.example,,模拟展会\n合成企业 fair-7,fair-7.example,,模拟展会\n合成企业 fair-8,fair-8.example,,模拟展会\n合成企业 fair-9,fair-9.example,,模拟展会\n合成企业 fair-10,fair-10.example,,模拟展会\n合成企业 fair-11,fair-11.example,,模拟展会\n合成企业 fair-12,fair-12.example,,模拟展会\n合成企业 fair-13,fair-13.example,,模拟展会\n合成企业 fair-14,fair-14.example,,模拟展会\n合成企业 fair-15,fair-15.example,,模拟展会\n合成企业 fair-16,fair-16.example,,模拟展会\n合成企业 fair-17,fair-17.example,,模拟展会\n合成企业 fair-18,fair-18.example,,模拟展会\n合成企业 fair-19,fair-19.example,,模拟展会\n合成企业 fair-20,fair-20.example,,模拟展会\n合成企业 fair-21,fair-21.example,,模拟展会\n合成企业 fair-22,fair-22.example,,模拟展会\n合成企业 fair-23,fair-23.example,,模拟展会\n合成企业 fair-24,fair-24.example,,模拟展会\n合成企业 fair-25,fair-25.example,,模拟展会\n合成企业 fair-26,fair-26.example,,模拟展会\n合成企业 fair-27,fair-27.example,,模拟展会\n合成企业 fair-28,fair-28.example,,模拟展会\n合成企业 fair-29,fair-29.example,,模拟展会\n合成企业 fair-30,fair-30.example,,模拟展会\n合成企业 fair-31,fair-31.example,,模拟展会\n合成企业 fair-32,fair-32.example,,模拟展会\n\n合成未注册公司,,,ignored@fair.example\n另一家合成未注册公司,,,\n"
+    }
+  ],
+  "prospecting": {
+    "directory": [
+      {
+        "id": "fair-1",
+        "displayName": "合成企业 fair-1",
+        "domains": [
+          "fair-1.example"
+        ]
+      },
+      {
+        "id": "fair-2",
+        "displayName": "合成企业 fair-2",
+        "domains": [
+          "fair-2.example"
+        ]
+      },
+      {
+        "id": "fair-3",
+        "displayName": "合成企业 fair-3",
+        "domains": [
+          "fair-3.example"
+        ]
+      },
+      {
+        "id": "fair-4",
+        "displayName": "合成企业 fair-4",
+        "domains": [
+          "fair-4.example"
+        ]
+      },
+      {
+        "id": "fair-5",
+        "displayName": "合成企业 fair-5",
+        "domains": [
+          "fair-5.example"
+        ]
+      },
+      {
+        "id": "fair-6",
+        "displayName": "合成企业 fair-6",
+        "domains": [
+          "fair-6.example"
+        ]
+      },
+      {
+        "id": "fair-7",
+        "displayName": "合成企业 fair-7",
+        "domains": [
+          "fair-7.example"
+        ]
+      },
+      {
+        "id": "fair-8",
+        "displayName": "合成企业 fair-8",
+        "domains": [
+          "fair-8.example"
+        ]
+      },
+      {
+        "id": "fair-9",
+        "displayName": "合成企业 fair-9",
+        "domains": [
+          "fair-9.example"
+        ]
+      },
+      {
+        "id": "fair-10",
+        "displayName": "合成企业 fair-10",
+        "domains": [
+          "fair-10.example"
+        ]
+      },
+      {
+        "id": "fair-11",
+        "displayName": "合成企业 fair-11",
+        "domains": [
+          "fair-11.example"
+        ]
+      },
+      {
+        "id": "fair-12",
+        "displayName": "合成企业 fair-12",
+        "domains": [
+          "fair-12.example"
+        ]
+      },
+      {
+        "id": "fair-13",
+        "displayName": "合成企业 fair-13",
+        "domains": [
+          "fair-13.example"
+        ]
+      },
+      {
+        "id": "fair-14",
+        "displayName": "合成企业 fair-14",
+        "domains": [
+          "fair-14.example"
+        ]
+      },
+      {
+        "id": "fair-15",
+        "displayName": "合成企业 fair-15",
+        "domains": [
+          "fair-15.example"
+        ]
+      },
+      {
+        "id": "fair-16",
+        "displayName": "合成企业 fair-16",
+        "domains": [
+          "fair-16.example"
+        ]
+      },
+      {
+        "id": "fair-17",
+        "displayName": "合成企业 fair-17",
+        "domains": [
+          "fair-17.example"
+        ]
+      },
+      {
+        "id": "fair-18",
+        "displayName": "合成企业 fair-18",
+        "domains": [
+          "fair-18.example"
+        ]
+      },
+      {
+        "id": "fair-19",
+        "displayName": "合成企业 fair-19",
+        "domains": [
+          "fair-19.example"
+        ]
+      },
+      {
+        "id": "fair-20",
+        "displayName": "合成企业 fair-20",
+        "domains": [
+          "fair-20.example"
+        ]
+      },
+      {
+        "id": "fair-21",
+        "displayName": "合成企业 fair-21",
+        "domains": [
+          "fair-21.example"
+        ]
+      },
+      {
+        "id": "fair-22",
+        "displayName": "合成企业 fair-22",
+        "domains": [
+          "fair-22.example"
+        ]
+      },
+      {
+        "id": "fair-23",
+        "displayName": "合成企业 fair-23",
+        "domains": [
+          "fair-23.example"
+        ]
+      },
+      {
+        "id": "fair-24",
+        "displayName": "合成企业 fair-24",
+        "domains": [
+          "fair-24.example"
+        ]
+      },
+      {
+        "id": "fair-25",
+        "displayName": "合成企业 fair-25",
+        "domains": [
+          "fair-25.example"
+        ]
+      },
+      {
+        "id": "fair-26",
+        "displayName": "合成企业 fair-26",
+        "domains": [
+          "fair-26.example"
+        ]
+      },
+      {
+        "id": "fair-27",
+        "displayName": "合成企业 fair-27",
+        "domains": [
+          "fair-27.example"
+        ]
+      },
+      {
+        "id": "fair-28",
+        "displayName": "合成企业 fair-28",
+        "domains": [
+          "fair-28.example"
+        ]
+      },
+      {
+        "id": "fair-29",
+        "displayName": "合成企业 fair-29",
+        "domains": [
+          "fair-29.example"
+        ]
+      },
+      {
+        "id": "fair-30",
+        "displayName": "合成企业 fair-30",
+        "domains": [
+          "fair-30.example"
+        ]
+      },
+      {
+        "id": "fair-31",
+        "displayName": "合成企业 fair-31",
+        "domains": [
+          "fair-31.example"
+        ]
+      },
+      {
+        "id": "fair-32",
+        "displayName": "合成企业 fair-32",
+        "domains": [
+          "fair-32.example"
+        ]
+      }
+    ],
+    "web": {
+      "state": "ok",
+      "candidates": [
+        {
+          "name": "合成企业 fair-1",
+          "domain": "fair-1.example"
+        },
+        {
+          "name": "合成企业 fair-2",
+          "domain": "fair-2.example"
+        },
+        {
+          "name": "合成企业 fair-3",
+          "domain": "fair-3.example"
+        },
+        {
+          "name": "合成企业 fair-4",
+          "domain": "fair-4.example"
+        },
+        {
+          "name": "合成企业 fair-5",
+          "domain": "fair-5.example"
+        },
+        {
+          "name": "合成企业 fair-6",
+          "domain": "fair-6.example"
+        },
+        {
+          "name": "合成企业 fair-7",
+          "domain": "fair-7.example"
+        },
+        {
+          "name": "合成企业 fair-8",
+          "domain": "fair-8.example"
+        },
+        {
+          "name": "合成企业 fair-9",
+          "domain": "fair-9.example"
+        },
+        {
+          "name": "合成企业 fair-10",
+          "domain": "fair-10.example"
+        },
+        {
+          "name": "合成企业 fair-11",
+          "domain": "fair-11.example"
+        },
+        {
+          "name": "合成企业 fair-12",
+          "domain": "fair-12.example"
+        },
+        {
+          "name": "合成企业 fair-13",
+          "domain": "fair-13.example"
+        },
+        {
+          "name": "合成企业 fair-14",
+          "domain": "fair-14.example"
+        },
+        {
+          "name": "合成企业 fair-15",
+          "domain": "fair-15.example"
+        },
+        {
+          "name": "合成企业 fair-16",
+          "domain": "fair-16.example"
+        },
+        {
+          "name": "合成企业 fair-17",
+          "domain": "fair-17.example"
+        },
+        {
+          "name": "合成企业 fair-18",
+          "domain": "fair-18.example"
+        },
+        {
+          "name": "合成企业 fair-19",
+          "domain": "fair-19.example"
+        },
+        {
+          "name": "合成企业 fair-20",
+          "domain": "fair-20.example"
+        },
+        {
+          "name": "合成企业 fair-21",
+          "domain": "fair-21.example"
+        },
+        {
+          "name": "合成企业 fair-22",
+          "domain": "fair-22.example"
+        },
+        {
+          "name": "合成企业 fair-23",
+          "domain": "fair-23.example"
+        },
+        {
+          "name": "合成企业 fair-24",
+          "domain": "fair-24.example"
+        },
+        {
+          "name": "合成企业 fair-25",
+          "domain": "fair-25.example"
+        },
+        {
+          "name": "合成企业 fair-26",
+          "domain": "fair-26.example"
+        },
+        {
+          "name": "合成企业 fair-27",
+          "domain": "fair-27.example"
+        },
+        {
+          "name": "合成企业 fair-28",
+          "domain": "fair-28.example"
+        },
+        {
+          "name": "合成企业 fair-29",
+          "domain": "fair-29.example"
+        },
+        {
+          "name": "合成企业 fair-30",
+          "domain": "fair-30.example"
+        },
+        {
+          "name": "合成企业 fair-31",
+          "domain": "fair-31.example"
+        },
+        {
+          "name": "合成企业 fair-32",
+          "domain": "fair-32.example"
+        }
+      ]
+    },
+    "suppression": {
+      "state": "ok",
+      "entries": {
+        "fair-2": "competitor",
+        "fair-3": "competitor"
+      }
+    }
+  }
+}

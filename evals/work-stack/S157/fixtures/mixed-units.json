@@ -1,0 +1,6 @@
+{"asOf":"2026-12-01T12:00:00.000Z","explorationDatasets":[
+{"id":"amounts","kind":"file","format":"csv","rows":[
+{"values":{"amount":250,"unit":"CNY"},"repeat":90},
+{"values":{"amount":0.02,"unit":null},"repeat":10}
+]}
+]}

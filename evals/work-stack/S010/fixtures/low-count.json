@@ -1,0 +1,13 @@
+{
+  "documents": [
+    {
+      "sourceId": "fixture-low-list",
+      "versionId": "v1",
+      "projectId": "fixture-visible",
+      "title": "Synthetic source",
+      "body": "{\"risks\":[{\"key\":\"low-risk\",\"cause\":\"未确认的合成依赖\",\"event\":\"预计的工序开始出现延迟\",\"consequence\":\"计划可能延后\",\"category\":\"operational\",\"severity\":{\"schedule\":\"low\"},\"indicator\":\"未完成的依赖项数\",\"whatWouldChangeIt\":\"核对完成记录。\",\"frequency\":{\"events\":0,\"periods\":10,\"sourceLabel\":\"Synthetic baseline\"}},{\"key\":\"medium-risk\",\"cause\":\"未确认的合成依赖\",\"event\":\"预计的工序开始出现延迟\",\"consequence\":\"计划可能延后\",\"category\":\"operational\",\"severity\":{\"schedule\":\"medium\"},\"indicator\":\"未完成的依赖项数\",\"whatWouldChangeIt\":\"核对完成记录。\"},{\"key\":\"high-risk\",\"cause\":\"未确认的合成依赖\",\"event\":\"预计的工序开始出现延迟\",\"consequence\":\"计划可能延后\",\"category\":\"operational\",\"severity\":{\"schedule\":\"high\"},\"indicator\":\"未完成的依赖项数\",\"whatWouldChangeIt\":\"核对完成记录。\"}]}",
+      "verifiedRecordKind": "risk-assessment-subject",
+      "effective": true
+    }
+  ]
+}

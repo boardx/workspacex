@@ -167,6 +167,7 @@ InterviewPlan = {
                    rqIds: string[];                   // kind≠script 时非空
                    parentItemId?: string }>;          // probe 指向其问题
   }>;
+  localizedGuides?: Array<{ locale: Locale; guide: InterviewPlan["guide"] }>;  // 其他研究语言，与主提纲使用同一 itemId
   qualityFindings: Array<{ code: QualityCode; severity: "warning" | "blocking"; itemId: string | null; rqIds: string[]; message: string }>;
   schedule: Array<{ step: "pilot" | "recruit" | "sessions" | "synthesis-handoff"; relativeWeek: number; owner: null }>;
   pilotExcludedFromCorpus: true;

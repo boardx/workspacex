@@ -1,0 +1,11 @@
+{
+  "experimentContext": {
+    "workflow": "W031",
+    "amendment": {
+      "designId": "previous-design",
+      "fromVersion": 2,
+      "afterUnblinding": true,
+      "reason": "A primary metric amendment was requested."
+    }
+  }
+}

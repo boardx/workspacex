@@ -1,0 +1,35 @@
+{
+  "asOf": "2026-09-28T12:00:00Z",
+  "documents": [],
+  "prospecting": {
+    "directory": [
+      {
+        "id": "east",
+        "displayName": "星辰科技有限公司",
+        "city": "苏州"
+      },
+      {
+        "id": "west",
+        "displayName": "星辰科技有限公司",
+        "city": "成都"
+      }
+    ],
+    "web": {
+      "state": "ok",
+      "candidates": [
+        {
+          "name": "星辰科技有限公司",
+          "city": "苏州"
+        },
+        {
+          "name": "星辰科技有限公司",
+          "city": "成都"
+        }
+      ]
+    },
+    "suppression": {
+      "state": "ok",
+      "entries": {}
+    }
+  }
+}

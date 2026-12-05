@@ -106,254 +106,269 @@ metadata:
         chosenProblemIndex:
           - previousFrameId
     outputSchema:
-      type: object
-      properties:
-        frameId:
-          type: string
-        version:
-          type: integer
-          minimum: 1
-        status:
-          enum:
-            - draft
-            - needs-choice
-            - too-broad
-            - solution-in-disguise
-        locale:
-          enum:
-            - zh-CN
-            - en-US
-        intake:
-          type: object
+      anyOf:
+        - type: object
           properties:
-            kind:
-              enum:
-                - feature-request
-                - complaint
-                - metric-signal
-                - synthesis
-                - vague-idea
-          additionalProperties: false
-          required:
-            - kind
-        strippedSolution:
-          type: object
-          properties:
-            original:
+            frameId:
               type: string
-            impliedProblems:
+            previousFrameId:
+              type: string
+            version:
+              type: integer
+              minimum: 1
+            status:
+              enum:
+                - draft
+                - needs-choice
+                - too-broad
+                - solution-in-disguise
+            locale:
+              enum:
+                - zh-CN
+                - en-US
+            intake:
+              type: object
+              properties:
+                kind:
+                  enum:
+                    - feature-request
+                    - complaint
+                    - metric-signal
+                    - synthesis
+                    - vague-idea
+              additionalProperties: false
+              required:
+                - kind
+            strippedSolution:
+              type: object
+              properties:
+                original:
+                  type: string
+                impliedProblems:
+                  type: array
+                  items:
+                    type: string
+              additionalProperties: false
+              required:
+                - original
+                - impliedProblems
+            actor:
+              type: object
+              properties:
+                role:
+                  type: string
+                situation:
+                  type: string
+                scale:
+                  type: string
+              additionalProperties: false
+              required:
+                - role
+                - situation
+            struggle:
+              type: array
+              items:
+                type: object
+                properties:
+                  text:
+                    type: string
+                  grounding:
+                    oneOf:
+                      - type: object
+                        properties:
+                          kind:
+                            const: evidence
+                          findingIds:
+                            type: array
+                            items:
+                              type: string
+                            minItems: 1
+                          ceiling:
+                            enum:
+                              - state
+                              - likely
+                              - preliminary
+                              - hypothesis-only
+                        additionalProperties: false
+                        required:
+                          - kind
+                          - findingIds
+                          - ceiling
+                      - type: object
+                        properties:
+                          kind:
+                            const: assumption
+                        additionalProperties: false
+                        required:
+                          - kind
+                additionalProperties: false
+                required:
+                  - text
+                  - grounding
+              minItems: 1
+            costOfInaction:
+              type: object
+              properties:
+                user:
+                  type: string
+                business:
+                  type: string
+                trust:
+                  type: string
+              additionalProperties: false
+              required:
+                - user
+                - business
+                - trust
+            inScope:
               type: array
               items:
                 type: string
-          additionalProperties: false
-          required:
-            - original
-            - impliedProblems
-        actor:
-          type: object
-          properties:
-            role:
-              type: string
-            situation:
-              type: string
-            scale:
-              type: string
-          additionalProperties: false
-          required:
-            - role
-            - situation
-        struggle:
-          type: array
-          items:
-            type: object
-            properties:
-              text:
-                type: string
-              grounding:
-                oneOf:
-                  - type: object
-                    properties:
-                      kind:
-                        const: evidence
-                      findingIds:
-                        type: array
-                        items:
-                          type: string
-                        minItems: 1
-                      ceiling:
-                        enum:
-                          - state
-                          - likely
-                          - preliminary
-                          - hypothesis-only
-                    additionalProperties: false
-                    required:
-                      - kind
-                      - findingIds
-                      - ceiling
-                  - type: object
-                    properties:
-                      kind:
-                        const: assumption
-                    additionalProperties: false
-                    required:
-                      - kind
-            additionalProperties: false
-            required:
-              - text
-              - grounding
-          minItems: 1
-        costOfInaction:
-          type: object
-          properties:
-            user:
-              type: string
-            business:
-              type: string
-            trust:
-              type: string
-          additionalProperties: false
-          required:
-            - user
-            - business
-            - trust
-        inScope:
-          type: array
-          items:
-            type: string
-          minItems: 1
-        outOfScope:
-          type: array
-          items:
-            type: object
-            properties:
-              text:
-                type: string
-              reason:
-                type: string
-            additionalProperties: false
-            required:
-              - text
-              - reason
-          minItems: 2
-        outcomeSignals:
-          type: array
-          items:
-            type: string
-          minItems: 1
-          maxItems: 3
-        falsifiers:
-          type: array
-          items:
-            type: string
-        parentProblem:
-          type: string
-        alternativeFrames:
-          type: array
-          items:
-            type: object
-            properties:
-              text:
-                type: string
-              discriminatingQuestion:
-                type: string
-            additionalProperties: false
-            required:
-              - text
-              - discriminatingQuestion
-        statement:
-          type: string
-        openQuestions:
-          type: array
-          items:
-            type: object
-            properties:
-              text:
-                type: string
-              suggestTo:
-                enum:
-                  - S062
-                  - S009
-            additionalProperties: false
-            required:
-              - text
-              - suggestTo
-        handoff:
-          type: object
-          properties:
-            S065:
-              type: object
-              properties:
-                rootProblem:
-                  type: string
-              additionalProperties: false
-              required:
-                - rootProblem
-            S066:
-              type: object
-              properties:
-                problemStatement:
-                  type: string
-              additionalProperties: false
-              required:
-                - problemStatement
-            S067:
-              type: object
-              properties:
-                problemSection:
-                  type: string
-              additionalProperties: false
-              required:
-                - problemSection
-          additionalProperties: false
-      additionalProperties: false
-      required:
-        - frameId
-        - version
-        - status
-        - locale
-        - intake
-        - actor
-        - struggle
-        - costOfInaction
-        - inScope
-        - outOfScope
-        - outcomeSignals
-        - falsifiers
-        - alternativeFrames
-        - statement
-        - openQuestions
-        - handoff
-      allOf:
-        - if:
-            properties:
-              intake:
+              minItems: 1
+            outOfScope:
+              type: array
+              items:
+                type: object
                 properties:
-                  kind:
-                    const: feature-request
-          then:
-            required:
-              - strippedSolution
-        - if:
-            properties:
-              status:
-                const: draft
-          then:
-            properties:
-              falsifiers:
-                minItems: 1
-              alternativeFrames:
-                minItems: 1
-        - if:
-            properties:
-              status:
-                enum:
-                  - needs-choice
-                  - solution-in-disguise
-          then:
-            properties:
-              handoff:
-                maxProperties: 0
+                  text:
+                    type: string
+                  reason:
+                    type: string
+                additionalProperties: false
+                required:
+                  - text
+                  - reason
+              minItems: 2
+            outcomeSignals:
+              type: array
+              items:
+                type: string
+              minItems: 1
+              maxItems: 3
+            falsifiers:
+              type: array
+              items:
+                type: string
+            parentProblem:
+              type: string
+            alternativeFrames:
+              type: array
+              items:
+                type: object
+                properties:
+                  text:
+                    type: string
+                  discriminatingQuestion:
+                    type: string
+                additionalProperties: false
+                required:
+                  - text
+                  - discriminatingQuestion
+            statement:
+              type: string
+            openQuestions:
+              type: array
+              items:
+                type: object
+                properties:
+                  text:
+                    type: string
+                  suggestTo:
+                    enum:
+                      - S062
+                      - S009
+                additionalProperties: false
+                required:
+                  - text
+                  - suggestTo
+            handoff:
+              type: object
+              properties:
+                S065:
+                  type: object
+                  properties:
+                    rootProblem:
+                      type: string
+                  additionalProperties: false
+                  required:
+                    - rootProblem
+                S066:
+                  type: object
+                  properties:
+                    problemStatement:
+                      type: string
+                  additionalProperties: false
+                  required:
+                    - problemStatement
+                S067:
+                  type: object
+                  properties:
+                    problemSection:
+                      type: string
+                  additionalProperties: false
+                  required:
+                    - problemSection
+              additionalProperties: false
+          additionalProperties: false
+          required:
+            - frameId
+            - version
+            - status
+            - locale
+            - intake
+            - actor
+            - struggle
+            - costOfInaction
+            - inScope
+            - outOfScope
+            - outcomeSignals
+            - falsifiers
+            - alternativeFrames
+            - statement
+            - openQuestions
+            - handoff
+          allOf:
+            - if:
+                properties:
+                  intake:
+                    properties:
+                      kind:
+                        const: feature-request
+              then:
+                required:
+                  - strippedSolution
+            - if:
+                properties:
+                  status:
+                    const: draft
+              then:
+                properties:
+                  falsifiers:
+                    minItems: 1
+                  alternativeFrames:
+                    minItems: 1
+            - if:
+                properties:
+                  status:
+                    enum:
+                      - needs-choice
+                      - solution-in-disguise
+                      - too-broad
+              then:
+                properties:
+                  handoff:
+                    maxProperties: 0
+        - type: object
+          properties:
+            error:
+              type: object
+              properties:
+                code:
+                  enum: [INPUT_INVALID, SYNTHESIS_REF_NOT_FOUND, PREVIOUS_FRAME_NOT_FOUND, REENTRY_STATE_INVALID, FRAME_INCOMPLETE]
+              required: [code]
+              additionalProperties: false
+          required: [error]
+          additionalProperties: false
 ---
 
 # 问题框定（S064）

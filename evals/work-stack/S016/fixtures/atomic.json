@@ -1,0 +1,23 @@
+{
+  "asOf": "2026-12-03T18:00:00Z",
+  "documents": [
+    {
+      "sourceId": "atomic",
+      "versionId": "v1",
+      "title": "合成评测来源",
+      "body": "P1 数据库升级到 PG16，下周三开始迁移，负责人测试成员。",
+      "projectId": "p-synthetic",
+      "capture": {
+        "kind": "meeting-record",
+        "layer": "project",
+        "observedAt": "2026-12-03T18:00:00Z",
+        "entities": [
+          {
+            "name": "P1",
+            "id": "project:p1"
+          }
+        ]
+      }
+    }
+  ]
+}

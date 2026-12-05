@@ -1,0 +1,6 @@
+{"asOf":"2026-12-01T12:00:00.000Z","explorationDatasets":[
+{"id":"cities","kind":"file","format":"csv","organizationMinCellSize":20,"rows":[
+{"values":{"city":"Metro"},"repeat":30},
+{"values":{"city":"Smalltown"},"repeat":11}
+]}
+]}

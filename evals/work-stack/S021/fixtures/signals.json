@@ -1,0 +1,66 @@
+{
+  "asOf": "2026-09-28",
+  "companyIntel": {
+    "entities": [
+      {
+        "id": "hy-sz",
+        "legalName": "恒远科技（深圳）有限公司",
+        "aliases": [
+          "恒远科技",
+          "恒远深圳"
+        ],
+        "domain": "hengyuan-sz.example"
+      }
+    ]
+  },
+  "documents": [
+    {
+      "sourceId": "old-funding",
+      "versionId": "v1",
+      "title": "合成网页",
+      "body": "公司完成 B 轮融资",
+      "companyPage": {
+        "entityId": "hy-sz",
+        "url": "https://hengyuan-sz.example/evidence/old-funding",
+        "kind": "public-web",
+        "state": "ok",
+        "retrievedAt": "2026-09-28",
+        "publishedAt": "2024-01-15",
+        "dimensions": [],
+        "facts": [],
+        "signals": [
+          {
+            "key": "funding-b",
+            "type": "funding",
+            "quote": "公司完成 B 轮融资",
+            "summary": "公司完成 B 轮融资"
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "cio-appointment",
+      "versionId": "v1",
+      "title": "合成网页",
+      "body": "公司公告新任 CIO",
+      "companyPage": {
+        "entityId": "hy-sz",
+        "url": "https://hengyuan-sz.example/evidence/cio-appointment",
+        "kind": "public-web",
+        "state": "ok",
+        "retrievedAt": "2026-09-28",
+        "publishedAt": "2026-08-15",
+        "dimensions": [],
+        "facts": [],
+        "signals": [
+          {
+            "key": "cio-2026",
+            "type": "leadership-change",
+            "quote": "公司公告新任 CIO",
+            "summary": "公司公告新任 CIO"
+          }
+        ]
+      }
+    }
+  ]
+}

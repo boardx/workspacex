@@ -61,13 +61,6 @@ metadata:
                 - value
               additionalProperties: false
           additionalProperties: false
-          anyOf:
-            - required:
-                - name
-            - required:
-                - domain
-            - required:
-                - registryId
         mode:
           enum:
             - prospect
@@ -114,6 +107,43 @@ metadata:
     outputSchema:
       type: object
       properties:
+        error:
+          type: object
+          properties:
+            code:
+              enum:
+                - INPUT_INVALID
+                - ENTITY_AMBIGUOUS
+                - ENTITY_NOT_FOUND
+                - EXPANSION_REQUIRES_EXISTING_ACCOUNT
+                - CALLER_NOT_AUTHORIZED
+                - ALL_SOURCES_UNAVAILABLE
+            detail:
+              type: string
+            candidates:
+              type: array
+              items:
+                type: object
+                properties:
+                  legalName:
+                    type: string
+                  domain:
+                    type: string
+                  basis:
+                    enum:
+                      - registry-id
+                      - domain
+                      - legal-name
+                      - brand-name
+                required:
+                  - legalName
+                  - basis
+                additionalProperties: false
+              maxItems: 5
+          required:
+            - code
+            - detail
+          additionalProperties: false
         dossierId:
           type: string
           pattern: ^ci_[0-9a-f]{16}$
@@ -321,6 +351,8 @@ metadata:
                       type: string
                     retrievedAt:
                       type: string
+                    publishedAt:
+                      type: string
                     contentHash:
                       type: string
                     readLevel:
@@ -332,6 +364,7 @@ metadata:
                   required:
                     - kind
                     - retrievedAt
+                    - publishedAt
                     - readLevel
                     - independenceGroup
                   additionalProperties: false
@@ -397,6 +430,8 @@ metadata:
                       type: string
                     retrievedAt:
                       type: string
+                    publishedAt:
+                      type: string
                     contentHash:
                       type: string
                     readLevel:
@@ -408,6 +443,7 @@ metadata:
                   required:
                     - kind
                     - retrievedAt
+                    - publishedAt
                     - readLevel
                     - independenceGroup
                   additionalProperties: false
@@ -587,20 +623,27 @@ metadata:
               - sourceRef
               - note
             additionalProperties: false
-      required:
-        - dossierId
-        - mode
-        - asOf
-        - resolvedEntity
-        - internalRelationship
-        - facts
-        - signals
-        - inferences
-        - fitEvidence
-        - relevanceHooks
-        - conflicts
-        - coverage
-        - injectionFlags
+      oneOf:
+        - required:
+            - dossierId
+            - mode
+            - asOf
+            - resolvedEntity
+            - internalRelationship
+            - facts
+            - signals
+            - inferences
+            - fitEvidence
+            - relevanceHooks
+            - conflicts
+            - coverage
+            - injectionFlags
+          not:
+            required:
+              - error
+        - required:
+            - error
+          maxProperties: 1
       additionalProperties: false
       if:
         properties:

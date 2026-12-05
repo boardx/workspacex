@@ -1,0 +1,97 @@
+{
+  "documents": [
+    {
+      "sourceId": "prior",
+      "versionId": "v1",
+      "title": "合成账户计划输入",
+      "body": "合成授权记录",
+      "accountPlanArtifact": {
+        "accountId": "acc-main",
+        "tenantId": "tenant-sales",
+        "payload": {
+          "kind": "prior",
+          "plan": {
+            "asOf": "2026-09-01",
+            "whitespace": [
+              {
+                "id": "white-prior",
+                "total": 8
+              }
+            ],
+            "coverage": [],
+            "actions": [
+              {
+                "id": "keep-overdue",
+                "dueBy": "2026-09-19",
+                "linkedTo": [
+                  "old-risk"
+                ],
+                "status": "pending"
+              },
+              {
+                "id": "drop-explicitly",
+                "dueBy": "2026-10-10",
+                "linkedTo": [
+                  "white-prior"
+                ],
+                "status": "pending"
+              },
+              {
+                "id": "completed",
+                "dueBy": "2026-09-22",
+                "linkedTo": [
+                  "old-risk"
+                ],
+                "status": "completed"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "sourceId": "refusal-note",
+      "versionId": "v1",
+      "title": "合成账户计划输入",
+      "body": "合成授权记录",
+      "accountPlanArtifact": {
+        "accountId": "acc-main",
+        "tenantId": "tenant-sales",
+        "payload": {
+          "kind": "evidence",
+          "evidence": {
+            "evidenceRef": "refusal-note",
+            "kind": "transcript",
+            "quote": "客户明确拒绝上期华南扩张计划。",
+            "occurredAt": "2026-09-20",
+            "speakerRole": "customer",
+            "direction": "two-way",
+            "rejectsWhitespaceId": "white-prior"
+          }
+        }
+      }
+    }
+  ],
+  "accountPlanning": {
+    "tenantId": "tenant-sales",
+    "actorId": "u-owner",
+    "crmState": "ok",
+    "accounts": [
+      {
+        "id": "acc-main",
+        "tenantId": "tenant-sales",
+        "ownerId": "u-owner",
+        "teamId": "t-sales",
+        "rootUnit": "总部",
+        "catalog": [
+          {
+            "product": "A",
+            "goalTerms": [
+              "报销"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
