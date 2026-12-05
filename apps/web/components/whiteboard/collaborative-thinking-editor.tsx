@@ -156,7 +156,7 @@ export function CollaborativeThinkingEditor({ artifactFocus, organizeFitRequest,
   const cancelOrganizeFit=useBoardOrganizeFit(organizeFitRequest,model.objects,organizeFitHost,setViewport,chromeInsets);
   const handleViewportChange=(next:BoardViewport,source:BoardViewportSource)=>{if(source==='pan'||source==='wheel'){cancelOrganizeFit();setFollowingActorId(null);onManualViewportChange?.();}setViewport(next);if(source!=="controlled")persistViewport(next);};
   const overlayNavigation = useBoardOverlayNavigation(viewport, handleViewportChange, chromeHost);
-  const [presenting]=useState(false),[followingActorId,setFollowingActorId]=useState<string|null>(null);const viewportRevision=useRef(0),followRevision=useRef(-1);
+  const [presenting]=useState(false),[followingActorId,setFollowingActorId]=useState<string|null>(null);const viewportRevision=useRef(0);
   const [notice, setNotice] = useState(""), [editing, setEditing] = useState<EditSession | null>(null), [conflictedDraft, setConflictedDraft] = useState<string | null>(null);
   const [viewingStickyId, setViewingStickyId] = useState<string | null>(null);
   const fitMindmap = useCallback((treeId: string) => {
@@ -320,12 +320,18 @@ export function CollaborativeThinkingEditor({ artifactFocus, organizeFitRequest,
   const viewportPresence=useCallback(()=>({centerX:centerPoint(viewport).x,centerY:centerPoint(viewport).y,zoom:viewport.zoom,revision:viewportRevision.current}),[centerPoint,viewport]);
   useEffect(() => { viewportRevision.current++;onSelectionChange?.(selected); onAwareness?.(null, selected, editing?.id ?? null,{viewport:viewportPresence(),presenting,followingActorId}); }, [editing?.id, followingActorId, onAwareness, onSelectionChange, presenting, selected, viewportPresence]);
   useEffect(()=>{const waiting=awaitingAck.current;if(waiting&&lastAckReceipt?.gestureId===waiting.gestureId){awaitingAck.current=null;setNotice(`${waiting.kind}已由服务器确认 · 序列 ${lastAckReceipt.seq}`);}},[lastAckReceipt]);
-  useEffect(()=>{followRevision.current=-1;},[followingActorId]);
   const followedPeer = peers.find(peer => peer.actorId === followingActorId);
   useEffect(() => {
     if (followingActorId && !followedPeer) setFollowingActorId(null);
   }, [followingActorId, followedPeer]);
-  useEffect(()=>{const remote=followedPeer?.viewport;if(!remote||remote.revision<followRevision.current)return;followRevision.current=remote.revision;const next=followBoardFrame(frame.size,remote);setViewport(current=>current.zoom===next.zoom&&current.panX===next.panX&&current.panY===next.panY?current:{...current,...next});},[followedPeer,frame.size,setViewport]);
+  useEffect(() => {
+    const remote = followedPeer?.viewport;
+    if (!remote) return;
+    // The gateway sends ordered snapshots. Viewport revisions are local to
+    // each tab, so they can restart when the followed participant changes tabs.
+    const next = followBoardFrame(frame.size, remote);
+    setViewport(current => current.zoom === next.zoom && current.panX === next.panX && current.panY === next.panY ? current : {...current, ...next});
+  }, [followedPeer, frame.size, setViewport]);
   useEffect(() => {
     const ids = new Set(visibleObjectIdKey ? visibleObjectIdKey.split("\u0000") : []);
     setSelected((current) => current.filter((id) => ids.has(id) || pendingCreatedEdits.current.has(id)));
