@@ -1,5 +1,6 @@
 "use client";
 
+import { DirectOutputContext } from "./aidt-card-layout";
 import * as React from "react";
 import Link from "next/link";
 import { ChatHostTextActionContext } from "@/components/chat/chat-host-panel";
@@ -196,6 +197,18 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
   const round = state?.round;
   const fields = AIDT_GUIDE_FIELDS[stageId].map(field => materials.observation ? aidtObservationGuideField(field) : field);
   const label = (id: string) => fields.find(field => field.id === id)?.label || id;
+  const publishOutput = React.useContext(DirectOutputContext);
+  const partialRows = round?.phase === "closed" && round.mode === "direct" && !artifactConfirmed && state
+    ? JSON.stringify([...Object.entries(state.confirmed).map(([id, value]) => [label(id), aidtGuideDisplayValue(id, value)]),
+      ...round.missing.map(id => [label(id), "待补充"])]) : null;
+  React.useEffect(() => {
+    if (!publishOutput || !partialRows) return;
+    const rows: [string, string][] = JSON.parse(partialRows);
+    publishOutput(<article className="space-y-3"><h2 className="font-semibold">{output}</h2><p>按本轮材料生成 · 待核对</p>
+      <dl>{rows.map(([name, value], index) => <div key={index} className="mb-3"><dt className="font-medium">{name}</dt><dd className="whitespace-pre-wrap">{value}</dd></div>)}</dl></article>);
+    return () => publishOutput(null);
+  }, [publishOutput, partialRows, output]);
+
   const eligible = state?.phase === "ready" && !state.waitingFor && !round?.missing.length && !round?.blockers.length;
   const needsTestMaterials = stageId === 6 && onConfirmTestMaterials && !testMaterialsConfirmed
     && ["testGoal", "testTask", "testQuestions", "testObservation"].every(id => state?.confirmed[id]);
@@ -420,11 +433,11 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
       {!outlinePending && round?.phase === "choosing" && <section aria-label="结束前核对材料" className="space-y-1">
         {round.missing.length > 0 && <p>生成{output}还需补充：{round.missing.map(label).join("、")}。</p>}
         {round.blockers.map(reason => <p key={reason}>{reason}</p>)}
-        <p>{round.missing.length || round.blockers.length ? "选「继续补充」可回到当前任务；直接结束会保存本轮摘要。" : "材料已齐，可以直接结束并核对本轮摘要。"}</p>
+        <p>{round.missing.length || round.blockers.length ? "选「继续补充」可回到当前任务；直接结束将按现有材料生成产物，缺项标为待补充。" : "材料已齐，可以直接结束并核对本轮摘要。"}</p>
       </section>}
       {round && round.phase !== "choosing" && <section aria-label="本轮摘要" className="space-y-2">
         <h3 className="font-medium">{round.phase === "closed" ? "本轮已结束" : "核对本轮摘要"}</h3>
-        <p className="text-muted-foreground">{round.mode === "infer" ? "已选择让 AI 推理补充。" : "已选择使用当前材料直接结束。"}</p>
+        <p className="text-muted-foreground">{round.mode === "infer" ? "已选择让 AI 推理补充。" : "已保留下列小组材料。"}</p>
         <dl>{Object.entries(state.confirmed).map(([id, value]) => <div key={id}><dt className="text-muted-foreground">{label(id)}</dt><dd className="whitespace-pre-wrap">{aidtGuideDisplayValue(id, value)}</dd></div>)}</dl>
         {round.suggestions.length > 0 && <div><p>AI 推测，尚待验证</p><ul>{round.suggestions.map(item => <li key={item.fieldId}>{label(item.fieldId)}：{item.value}</li>)}</ul></div>}
         {round.missing.length > 0 && <p>尚缺：{round.missing.map(label).join("、")}</p>}
