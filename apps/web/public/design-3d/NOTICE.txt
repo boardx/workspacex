@@ -1,0 +1,12 @@
+Sand3D official bracket example by Thibault Neveu and Andréa Loy / Sandflow
+Source: https://sand3d.sandflow.ai/start/install.html#write-the-first-program
+Original GLB: https://sand3d.sandflow.ai/assets/examples/start_first.glb
+
+The preview uses the unmodified Forma 0.4.5 npm WASM and JavaScript adapter.
+Corresponding source: https://github.com/wrong-nebula/forma/tree/v0.4.5
+License: vendor/forma/LICENSE
+
+Three.js r180 (MIT): https://github.com/mrdoob/three.js/tree/r180
+License: vendor/three/LICENSE
+Draco glTF decoder (Apache-2.0): https://github.com/google/draco
+License: https://github.com/google/draco/blob/main/LICENSE
