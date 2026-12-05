@@ -307,6 +307,13 @@ export const PROTOTYPE_FONT_STACKS: Readonly<Record<PrototypeFont, string>> = {
 export const PrototypeRadiusScale = z.enum(["sharp", "default", "round"]);
 export type PrototypeRadiusScale = z.infer<typeof PrototypeRadiusScale>;
 
+/** Shared renderer and critique mapping from project radius and node level to a named class. */
+export const RADIUS_BY_SCALE: Record<PrototypeRadiusScale, Record<"none" | "sm" | "md" | "lg" | "full", string>> = {
+  sharp: { none: "rounded-none", sm: "rounded-none", md: "rounded-none", lg: "rounded-none", full: "rounded-full" },
+  default: { none: "rounded-none", sm: "rounded-sm", md: "rounded-control", lg: "rounded-card", full: "rounded-full" },
+  round: { none: "rounded-none", sm: "rounded-control", md: "rounded-container", lg: "rounded-container", full: "rounded-full" },
+};
+
 /**
  * 对标 R2：项目级信息密度——整套原型的间距与内边距整体收紧或放宽一档。
  * 同上，节点的 `gap`/`padding` 是层级，这里是气质；画布把两者组合成 Tailwind 的间距档位。

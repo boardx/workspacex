@@ -1,3 +1,4 @@
+import type { CritiqueArtifact } from "./s075-types";
 import type { ActivationArtifact } from "./s074-types";
 import type { MetricsArtifact } from "./s072-types";
 import type { Invocation, PrdArtifact } from "./s067-types";
@@ -89,6 +90,7 @@ export interface FixtureDocument {
   prdArtifact?: PrdArtifact;
   metricsArtifact?: MetricsArtifact;
   activationArtifact?: ActivationArtifact;
+  critiqueArtifact?: CritiqueArtifact;
   interviewPlanningTemplate?: { experiencePrompt: string };
   sourceId: string;
   versionId: string;
@@ -309,6 +311,7 @@ export interface ResponseDraftFixtureContext {
 }
 
 export interface MergedFixture {
+  critiqueContext?: { role: string };
   metricsReviewContext?: { reportVersion?: number; knownDataIds?: string[] };
   prdContext?: { skillVersion: string; invokedVia: Invocation };
   brainstormContext?: { actorId: string; knownResourceIds?: string[] };
@@ -372,6 +375,7 @@ export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
   "skill-artifact.read",
   "metrics.read",
   "analytics.read",
+  "design.read",
   "interview.read",
   "email.read",
   "mail.search",
@@ -432,6 +436,7 @@ export function mergeFixtures(fixtures: readonly unknown[]): MergedFixture {
     if (f.accountTiering) merged.accountTiering = { ...merged.accountTiering, ...f.accountTiering };
     if (f.companyIntel) merged.companyIntel = { ...merged.companyIntel, ...f.companyIntel };
     if (f.knowledgeCapture) merged.knowledgeCapture = { ...merged.knowledgeCapture, ...f.knowledgeCapture };
+    if (f.critiqueContext) merged.critiqueContext = f.critiqueContext;
     if (f.metricsReviewContext) merged.metricsReviewContext = f.metricsReviewContext;
     if (f.prdContext) merged.prdContext = f.prdContext;
     if (f.brainstormContext) merged.brainstormContext = f.brainstormContext;
@@ -629,6 +634,16 @@ export class FixtureToolbox {
 
   brainstormContext() {
     return this.fixture.brainstormContext;
+  }
+
+  critiqueContext() {
+    return this.fixture.critiqueContext;
+  }
+
+  readCritiqueArtifacts(ref: string, tool: "design.read" | "wx_knowledge_read") {
+    this.record(tool, ref);
+    if (this.fixture.sourceAccess?.[ref]) return [];
+    return this.visible().flatMap(row => row.sourceId === ref && row.critiqueArtifact ? [row.critiqueArtifact] : []);
   }
 
   readActivationArtifacts(ref: string) {
