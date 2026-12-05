@@ -51,7 +51,7 @@ export function BoardConnectorToolbar({relationship,color,disabled,onRelationshi
   setLabelError(null);
  };
  return <div data-testid="board-connector-toolbar" role="toolbar" aria-label="连接线样式" className="flex w-max min-w-0 flex-nowrap items-center gap-0.5 [&>button]:relative [&>button]:shrink-0">
-  <BoardToolPopover compact placement="above" label="连接线路径" trigger={<Button data-testid="board-connector-path-open" aria-label="连接线路径" title="连接线路径" size="icon" variant="ghost" className="h-11 w-11" disabled={disabled}><ConnectorToolPreview type={relationship.type} color={color}/></Button>}>
+  <BoardToolPopover compact placement="above" hideTitle label="连接线路径" trigger={<Button data-testid="board-connector-path-open" aria-label="连接线路径" title="连接线路径" size="icon" variant="ghost" className="h-11 w-11" disabled={disabled}><ConnectorToolPreview type={relationship.type} color={color}/></Button>}>
    <BoardConnectorPicker value={relationship.type} disabled={disabled} onChange={changeRouteType}/>
    <Button data-testid="board-connector-route-reset" aria-label="重置连接线路径" title="重置连接线路径" size="icon" variant="ghost" disabled={disabled||!relationship.route} onClick={()=>onRelationshipChange({route:undefined})}><RotateCcw className="h-4 w-4"/></Button>
   </BoardToolPopover>
@@ -61,22 +61,22 @@ export function BoardConnectorToolbar({relationship,color,disabled,onRelationshi
    onClick={() => changeRouteType(quickRouteType)}>
    <ConnectorToolPreview type={quickRouteType} color={color}/>
   </Button>}
-  <BoardToolPopover placement="above" label="连接线颜色" trigger={<Button data-testid="board-connector-color-open" aria-label="连接线颜色" title="连接线颜色" size="icon" variant="ghost" className="h-11 w-11" disabled={disabled}><span aria-hidden="true" className="h-5 w-5 rounded-full border border-border" style={{backgroundColor:color}}/></Button>}>
+  <BoardToolPopover placement="above" hideTitle label="连接线颜色" trigger={<Button data-testid="board-connector-color-open" aria-label="连接线颜色" title="连接线颜色" size="icon" variant="ghost" className="h-11 w-11" disabled={disabled}><span aria-hidden="true" className="h-5 w-5 rounded-full border border-border" style={{backgroundColor:color}}/></Button>}>
    <BoardColorSwatches label="连接线颜色" value={color} disabled={disabled} onChange={onColorChange}/>
   </BoardToolPopover>
   <BoardToolPopover hideTitle placement="above" label="连接线粗细" trigger={<Button data-testid="board-connector-width-open" aria-label="连接线粗细" title="连接线粗细" size="icon" variant="ghost" className="h-11 w-11" disabled={disabled}><Minus aria-hidden="true" className="h-5 w-5" strokeWidth={Math.min(6,strokeWidth)}/></Button>}>
    <div role="group" aria-label="连接线粗细预设" className="flex flex-nowrap gap-1">{[WHITEBOARD_CONNECTOR_LIMITS.strokeWidthMin,2,4,8,12,WHITEBOARD_CONNECTOR_LIMITS.strokeWidthMax].map(value=><Button key={value} data-testid={`board-connector-width-${value}`} aria-label={`${value} px`} title={`${value} px`} aria-pressed={strokeWidth===value} variant={strokeWidth===value?'secondary':'ghost'} disabled={disabled} className="h-11 min-w-0 flex-1 px-1" onClick={()=>{if(value!==strokeWidth)onRelationshipChange({strokeWidth:value});}}><span aria-hidden="true" className="w-7 rounded-full" style={{height:value,backgroundColor:color}}/></Button>)}</div>
   </BoardToolPopover>
   <span aria-hidden="true" className="mx-1 h-5 shrink-0 border-l border-border"/>
-  <BoardToolPopover compact placement="above" label="连接线型" trigger={<Button data-testid="board-connector-pattern-open" aria-label="连接线型" title="连接线型" size="icon" variant="ghost" className="h-11 w-11" disabled={disabled}>{linePreview(relationship.lineStyle,color)}</Button>}>
+  <BoardToolPopover compact placement="above" hideTitle label="连接线型" trigger={<Button data-testid="board-connector-pattern-open" aria-label="连接线型" title="连接线型" size="icon" variant="ghost" className="h-11 w-11" disabled={disabled}>{linePreview(relationship.lineStyle,color)}</Button>}>
    <div role="group" aria-label="连接线型预设" className="grid grid-cols-3 gap-1">{(['solid','dashed','dotted'] as const).map((lineStyle:ConnectorLineStyle)=><Button key={lineStyle} data-testid={`board-connector-pattern-${lineStyle}`} aria-label={({solid:'实线',dashed:'虚线',dotted:'点线'})[lineStyle]} title={({solid:'实线',dashed:'虚线',dotted:'点线'})[lineStyle]} aria-pressed={relationship.lineStyle===lineStyle} variant={relationship.lineStyle===lineStyle?'secondary':'ghost'} disabled={disabled} onClick={()=>onRelationshipChange({lineStyle})}>{linePreview(lineStyle,color)}</Button>)}</div>
   </BoardToolPopover>
-  <BoardToolPopover placement="above" label="端点样式" trigger={<Button data-testid="board-connector-endpoints-open" aria-label="端点样式" title="端点样式" size="icon" variant="ghost" className="h-11 w-11" disabled={disabled}><ArrowLeftRight className="h-5 w-5"/></Button>}>
-   <div className="space-y-3">{(['start','end'] as const).map(end=><section key={end} role="group" aria-label={end==='start'?'连接起点':'连接终点'}><h3 className="mb-1 text-12 font-medium">{end==='start'?'起点':'终点'}</h3><div className="grid grid-cols-4 gap-1">{tips.map(tip=><Button key={tip} data-testid={`board-connector-${end}-${tip}`} aria-label={tipLabels[tip]} title={tipLabels[tip]} aria-pressed={(end==='start'?relationship.startStyle:relationship.endStyle)===tip} variant={(end==='start'?relationship.startStyle:relationship.endStyle)===tip?'secondary':'ghost'} disabled={disabled} onClick={()=>onRelationshipChange(end==='start'?{startStyle:tip}:{endStyle:tip})}><ConnectorToolPreview type="straight" color={color} startStyle={end==='start'?tip:'none'} endStyle={end==='end'?tip:'none'}/></Button>)}</div></section>)}</div>
-   <Button type="button" variant="ghost" data-testid="board-connector-swap-tips"
+  <BoardToolPopover placement="above" icon={ArrowLeftRight} label="端点样式" trigger={<Button data-testid="board-connector-endpoints-open" aria-label="端点样式" title="端点样式" size="icon" variant="ghost" className="h-11 w-11" disabled={disabled}><ArrowLeftRight className="h-5 w-5"/></Button>}>
+   <div className="space-y-3">{(['start','end'] as const).map(end=><section key={end} role="group" aria-label={end==='start'?'连接起点':'连接终点'}><h3 className="sr-only">{end==='start'?'起点':'终点'}</h3><div className="grid grid-cols-4 gap-1">{tips.map(tip=><Button key={tip} data-testid={`board-connector-${end}-${tip}`} aria-label={tipLabels[tip]} title={tipLabels[tip]} aria-pressed={(end==='start'?relationship.startStyle:relationship.endStyle)===tip} variant={(end==='start'?relationship.startStyle:relationship.endStyle)===tip?'secondary':'ghost'} disabled={disabled} onClick={()=>onRelationshipChange(end==='start'?{startStyle:tip}:{endStyle:tip})}><ConnectorToolPreview type="straight" color={color} startStyle={end==='start'?tip:'none'} endStyle={end==='end'?tip:'none'}/></Button>)}</div></section>)}</div>
+   <Button type="button" variant="ghost" data-testid="board-connector-swap-tips" size="icon" aria-label={t("englishCleanup.boardMenuSwapTips")} title={t("englishCleanup.boardMenuSwapTips")}
     disabled={disabled || relationship.startStyle === relationship.endStyle}
     onClick={() => onRelationshipChange({startStyle: relationship.endStyle, endStyle: relationship.startStyle})}>
-    <ArrowLeftRight className="mr-2 h-4 w-4" aria-hidden/>{t("englishCleanup.boardMenuSwapTips")}
+    <ArrowLeftRight className="size-5" aria-hidden/>
    </Button>
   </BoardToolPopover>
   <span aria-hidden="true" className="mx-1 h-5 shrink-0 border-l border-border"/>
@@ -88,7 +88,7 @@ export function BoardConnectorToolbar({relationship,color,disabled,onRelationshi
     }}>
     <AlignCenter aria-hidden className="h-4 w-4"/>
   </Button>}
-  <BoardToolPopover placement="above" label="连接标签" onEscapeKeyDown={event=>{if(event.isComposing||composing.current)event.preventDefault();}} trigger={<Button ref={labelTrigger} data-testid="board-connector-label-open" aria-label="连接标签" title="连接标签" size="icon" variant="ghost" className="h-11 w-11" disabled={disabled}><Type className="h-4 w-4"/></Button>}>
+  <BoardToolPopover placement="above" icon={Type} label="连接标签" onEscapeKeyDown={event=>{if(event.isComposing||composing.current)event.preventDefault();}} trigger={<Button ref={labelTrigger} data-testid="board-connector-label-open" aria-label="连接标签" title="连接标签" size="icon" variant="ghost" className="h-11 w-11" disabled={disabled}><Type className="h-4 w-4"/></Button>}>
    <form onSubmit={event=>{event.preventDefault();commitLabel();}} className="space-y-2"><textarea data-testid="board-connector-label" aria-label="连接标签" value={label} disabled={disabled} onChange={event=>{setLabel(event.target.value);setLabelError(null);}} onCompositionStart={()=>{composing.current=true;}} onCompositionEnd={()=>{composing.current=false;}} onKeyDown={event=>{if(event.nativeEvent.isComposing||composing.current){if(event.key==='Escape')event.stopPropagation();return;}
     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey) {
       event.preventDefault();

@@ -10,8 +10,11 @@ export function useBoardChromeInsets(host:RefObject<HTMLElement|null>,selectionC
    const box=root.getBoundingClientRect();if(!box.width||!box.height)return;
    const header=root.querySelector('[data-testid="board-editor-header"]')?.getBoundingClientRect();
    const controls=[...root.querySelectorAll('[data-testid="board-creation-dock"]')].map(el=>el.getBoundingClientRect()).filter(rect=>rect.width>0&&rect.height>0);
-   const selectionToolbar=selectionCount>0?root.querySelector('[data-testid="board-selection-layout-toolbar"],[data-testid="board-context-toolbar"]')?.getBoundingClientRect():undefined;
-   const selectionSpace=selectionCount>0?(selectionToolbar?.height||54)+12:0;
+   const selectionToolbar=selectionCount>0?root.querySelector<HTMLElement>('[data-testid="board-selection-layout-toolbar"],[data-testid="board-context-toolbar"]'):null;
+   // The expanded inspector already participates in menu avoidance. Counting its
+   // fitted height here creates feedback when its available height is recomputed.
+   const toolbarHeight=selectionToolbar?.dataset.expanded==="true"?undefined:selectionToolbar?.getBoundingClientRect().height;
+   const selectionSpace=selectionCount>0?(toolbarHeight||54)+12:0;
    const next={left:Math.min(32,box.width/10),right:Math.min(32,box.width/10),top:Math.max(16,(header?.bottom??box.top)-box.top+16)+selectionSpace,bottom:Math.max(96,...controls.map(rect=>box.bottom-rect.top+12))};
    setInsets(previous=>Object.keys(next).every(key=>previous[key as keyof BoardFitInsets]===next[key as keyof BoardFitInsets])?previous:next);
   };

@@ -2,7 +2,8 @@
 
 import { useBoardMenuRef } from "./use-board-menu-avoidance";
 import * as Dialog from "@radix-ui/react-dialog";
-import { X } from "lucide-react";
+import { X, type LucideIcon } from "lucide-react";
+import { BOARD_MENU_SURFACE } from "./board-menu-appearance";
 import { useCallback, useEffect, useLayoutEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, cloneElement, isValidElement } from "react";
 import { BOARD_POPOVER_WIDTH, boardAnchoredMenuPosition, scheduleBoardMenuPosition } from "./board-menu-position";
 import { BoardSubmenuChevron } from "./board-submenu-chevron";
@@ -39,7 +40,7 @@ const BOARD_OBSTACLES = `[data-board-chrome], ${BOARD_TOOLBAR}, [data-handle-kin
 type MenuAnchor = { left: number; top: number; maxHeight: number; side: "above" | "below" | "left" | "right"; width?: number };
 
 /** Non-modal inspector: explicit entry, Escape/outside dismissal and focus return. */
-export function BoardToolPopover({ label, children, trigger, open, onOpenChange, placement = "right", compact = false, hideTitle = false, onEscapeKeyDown, onCloseAutoFocus }: { label: string; children: ReactNode; trigger?: ReactNode; open?: boolean; onOpenChange?: (open: boolean) => void; placement?: "left" | "right" | "above"; compact?: boolean; hideTitle?: boolean; onEscapeKeyDown?: (event: KeyboardEvent) => void; onCloseAutoFocus?: (event: Event) => void }) {
+export function BoardToolPopover({ label, children, trigger, open, onOpenChange, placement = "right", compact = false, hideTitle = false, icon: Icon, onEscapeKeyDown, onCloseAutoFocus }: { label: string; children: ReactNode; trigger?: ReactNode; open?: boolean; onOpenChange?: (open: boolean) => void; placement?: "left" | "right" | "above"; compact?: boolean; hideTitle?: boolean; icon?: LucideIcon; onEscapeKeyDown?: (event: KeyboardEvent) => void; onCloseAutoFocus?: (event: Event) => void }) {
   const id = useId();
   const [localOpen, setLocalOpen] = useState(false);
   const isOpen = open ?? localOpen;
@@ -162,9 +163,10 @@ export function BoardToolPopover({ label, children, trigger, open, onOpenChange,
     }} aria-describedby={undefined} onCloseAutoFocus={onCloseAutoFocus} onKeyDown={navigatePresetGroup} onEscapeKeyDown={event => {
       if (event.isComposing || event.keyCode === 229) event.preventDefault();
       onEscapeKeyDown?.(event);
-    }} className={`fixed z-50 max-h-[calc(100dvh-12rem)] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto [&_button]:min-h-11 [&_button]:min-w-11 [&_input]:min-h-11 [&_select]:min-h-11 rounded-2xl border border-border bg-card text-foreground shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-ring`}>
+    }} className={cn(BOARD_MENU_SURFACE, "fixed z-50 max-h-[calc(100dvh-12rem)] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto [&_button]:min-h-11 [&_button]:min-w-11 [&_input]:min-h-11 [&_select]:min-h-11 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring")}>
       <div ref={setContent} className={cn("grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2", compact ? "gap-y-1 p-2" : "gap-y-4 p-4")}>
-        <Dialog.Title className={hideTitle ? "sr-only" : cn("col-start-1 row-start-1 font-medium", compact ? "text-12" : "text-14")}>{label}</Dialog.Title>
+        {Icon && <Icon aria-hidden className="col-start-1 row-start-1 ml-1 size-5 text-card-foreground" />}
+        <Dialog.Title className={hideTitle || Icon ? "sr-only" : cn("col-start-1 row-start-1 font-medium", compact ? "text-12" : "text-14")}>{label}</Dialog.Title>
         <div className="col-span-2 col-start-1 row-start-2 min-w-0">{children}</div>
         <Dialog.Close asChild>
           <Button variant="ghost" size="icon" aria-label={`关闭${label}`} className={cn("col-start-2 row-start-1", compact ? "h-6 w-6 !min-h-6 !min-w-6" : "min-h-11 min-w-11")}>

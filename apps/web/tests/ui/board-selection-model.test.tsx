@@ -1,6 +1,6 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { createWhiteboardDocument, executeCommands, readObjects, SpatialRelationshipCommandPort, type WhiteboardObject } from "@repo/whiteboard-core";
+import { createContentObjectEnvelope, createWhiteboardDocument, executeCommands, readContentObject, readObjects, SpatialRelationshipCommandPort, STICKY_COLOR_PRESETS, type WhiteboardObject } from "@repo/whiteboard-core";
 import { CollaborativeThinkingEditor } from "@/components/whiteboard/collaborative-thinking-editor";
 import { BoardA11yMirror } from "@/components/whiteboard/fabric/board-a11y-mirror";
 import type { BoardFabricObject } from "@/components/whiteboard/fabric/board-fabric-object";
@@ -76,5 +76,56 @@ it("transforms unlocked members in one undoable operation while locked members s
   fireEvent.click(screen.getByRole("button", { name: "撤销" }));
   expect(readObjects(doc).find((object) => object.id === "free")?.geometry).toEqual(before.get("free"));
   expect(readObjects(doc).find((object) => object.id === "locked")?.geometry).toEqual(before.get("locked"));
+  doc.destroy();
+});
+
+it("applies one shared fill to different compatible objects and undoes it in one step", () => {
+  const doc = createWhiteboardDocument();
+  const pink = STICKY_COLOR_PRESETS.pink;
+  const white = STICKY_COLOR_PRESETS.white;
+  const blue = STICKY_COLOR_PRESETS.blue;
+  const legacyNote = { ...note("legacy", 10), style: { fill: pink } };
+  const shape = createContentObjectEnvelope({
+    boardId: "board", clientId: "seed", gestureId: "create-shape", id: "shape",
+    geometry: note("shape", 240).geometry,
+    content: { version: 1, type: "shape", variant: "rounded-rectangle", fill: white, borderColor: "#27272A",
+      borderWidth: 1, borderStyle: "solid", opacity: 1, radius: 20, textColor: "#18181B", horizontalAlign: "center", verticalAlign: "middle" },
+  });
+  executeCommands(doc, [{ type: "create", object: legacyNote }, ...shape.commands], "seed");
+  render(<CollaborativeThinkingEditor boardId="board" clientId="web" doc={doc} readOnly={false} title="Board" status="已连接" />);
+  fireEvent.click(screen.getByTestId("marquee-all"));
+  fireEvent.click(screen.getByTestId("board-selection-shared-style"));
+  const palette = within(screen.getByTestId("board-selection-shared-fill"));
+  expect(palette.queryByRole("button", { pressed: true })).toBeNull();
+  expect(screen.queryByTestId("board-selection-shared-text")).toBeNull();
+  expect(screen.queryByTestId("board-selection-shared-shape")).toBeNull();
+
+  const updates = vi.fn();
+  doc.on("update", updates);
+  fireEvent.click(palette.getByRole("button", { name: `共有填充颜色 ${blue}` }));
+  expect(updates).toHaveBeenCalledTimes(1);
+  expect(screen.getByTestId("board-a11y-selection-announcement")).toHaveTextContent("已选择 2 个对象");
+  expect(readObjects(doc).find(object => object.id === "legacy")?.style.fill).toBe(blue);
+  expect(readContentObject(readObjects(doc).find(object => object.id === "shape")!)).toMatchObject({ fill: blue, borderWidth: 1 });
+  fireEvent.click(screen.getByRole("button", { name: "撤销" }));
+  expect(readObjects(doc).find(object => object.id === "legacy")?.style.fill).toBe(pink);
+  expect(readContentObject(readObjects(doc).find(object => object.id === "shape")!)).toMatchObject({ fill: white });
+  doc.destroy();
+});
+
+it("keeps common style visible but disabled when a member becomes locked", () => {
+  const doc = createWhiteboardDocument();
+  executeCommands(doc, [{ type: "create", object: note("a", 10) }, { type: "create", object: note("b", 240) }], "seed");
+  render(<CollaborativeThinkingEditor boardId="board" clientId="web" doc={doc} readOnly={false} title="Board" status="已连接" />);
+  fireEvent.click(screen.getByTestId("marquee-all"));
+  fireEvent.click(screen.getByTestId("board-selection-shared-style"));
+  expect(within(screen.getByTestId("board-selection-shared-fill")).getAllByRole("button")[0]).toBeEnabled();
+  act(() => {
+    new SpatialRelationshipCommandPort(doc).dispatch({ boardId: "board", clientId: "peer", gestureId: "peer-lock",
+      command: { type: "set-locked", objectIds: ["b"], locked: true } });
+  });
+  expect(screen.getByTestId("board-selection-shared-style")).toBeDisabled();
+  expect(within(screen.getByTestId("board-selection-shared-fill")).getAllByRole("button")[0]).toBeDisabled();
+  expect(screen.getByTestId("board-selection-shared-text")).toBeDisabled();
   doc.destroy();
 });

@@ -9,7 +9,7 @@ import { boardWidgetContinuation } from "./board-widget-continuation";
 import { boardSelectAllIds } from './board-select-all';
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type PointerEvent } from "react";
 import {useBoardFrame,boardFrameCenter,followBoardFrame} from "./use-board-frame";
-import { Undo2, Redo2, Copy, Trash2, MoreHorizontal, Grid2X2, ListOrdered, LayoutGrid, Download, RotateCw, Ungroup, X } from "lucide-react";
+import { Undo2, Redo2, Copy, Trash2, MoreHorizontal, Grid2X2, ListOrdered, LayoutGrid, Download, RotateCw, Ungroup, X, Group, Layers, ArrowUp, ArrowDown, ArrowUpToLine, ArrowDownToLine, Lock, LockOpen, Unlink2, SlidersHorizontal, MessageCircle, MoveHorizontal, MoveVertical, RotateCcw } from "lucide-react";
 import { boardFileMetadata, downloadBoardFile, uploadBoardFile } from './board-file-upload';
 import * as Y from "yjs";
 import { canonicalSceneBounds } from "@repo/whiteboard-core";
@@ -43,6 +43,9 @@ import { BOARD_REDO_KEYS, BOARD_TOOL_SHORTCUTS, BOARD_UNDO_KEYS, shouldHandleBoa
 import { BoardMinimap } from "./board-minimap";
 import { BoardSelectionLayoutPanel } from "./board-selection-layout-panel";
 import { BoardMultiSelectionQuickActions } from "./board-multi-selection-quick-actions";
+import { BoardSelectionSharedStyle } from "./board-selection-shared-style";
+import { stickyStyleCommands, textStyleCommands, type StickyStylePatch } from "./board-object-style-commands";
+import { BOARD_MENU_SURFACE } from "./board-menu-appearance";
 import { boardObjectPortsVisible } from "./screen-control-visibility";
 import { useBoardPersistedViewport } from "./use-board-persisted-viewport";
 import { BoardViewportControls } from "./board-viewport-controls";
@@ -456,41 +459,32 @@ export function CollaborativeThinkingEditor({ artifactFocus, organizeFitRequest,
       if (next !== viewport) setViewport(next);
     }
   }, [createStickyAt, doc, readOnly, stickyColor, viewport, frame.size, chromeInsets, setViewport]);
-  const updateSticky = useCallback((id: string, patch: { color?: string; variant?: StickyVariant; sizing?: "auto-height" | "fixed" | "auto-size" }) => {
-    const current = readObjects(doc).find((candidate) => candidate.id === id && candidate.kind === "sticky"); if (!current || readOnly) return;
-    const thinking = record(current.extensionData?.thinkingInput), sticky = record(thinking.sticky);
-    const nextSticky = { ...sticky, ...patch };
-    if (patch.color) nextSticky.color = resolveStickyColor({ custom: patch.color });
-    const commands: WhiteboardCommand[] = [];
-    if (patch.color) commands.push({ type: "style", id, style: { fill: nextSticky.color as string } });
-    if (patch.variant) {
-      const geometry = { ...current.geometry };
-      if (patch.variant === "rectangle") { geometry.width = 240; geometry.height = 150; }
-      else { const side = Math.max(180, Math.min(current.geometry.width, current.geometry.height)); geometry.width = side; geometry.height = side; }
-      commands.push({ type: "geometry", id, geometry });
-    }
-    commands.push({ type: "extension", id, key: "thinkingInput", value: { ...thinking, sticky: nextSticky } });
-    execute(commands);
-  }, [doc, execute, readOnly]);
+  const updateSticky = useCallback((id: string, patch: StickyStylePatch) => {
+    const current = readObjects(doc).find(candidate => candidate.id === id && candidate.kind === "sticky");
+    if (current && !current.locked && !current.hidden && !mutationBlocked) execute(stickyStyleCommands(current, patch));
+  }, [doc, execute, mutationBlocked]);
+
   const updateTextStyle = useCallback((id: string, patch: Partial<TextAttributes>, resetPreset = false) => {
-    const current = readObjects(doc).find((candidate) => candidate.id === id && (candidate.kind === "text" || candidate.kind === "sticky")); if (!current || readOnly || current.locked) return;
-    const thinking = record(current.extensionData?.thinkingInput), existing = record(thinking.text);
-    const known: TextAttributes = {
-      preset: (["title", "heading", "subheading", "body", "caption"].includes(String(existing.preset)) ? existing.preset : "body") as TextStylePreset,
-      ...(typeof existing.fontFamily === "string" ? { fontFamily: existing.fontFamily } : {}), ...(typeof existing.fontSize === "number" ? { fontSize: existing.fontSize } : {}),
-      ...(typeof existing.bold === "boolean" ? { bold: existing.bold } : {}), ...(typeof existing.italic === "boolean" ? { italic: existing.italic } : {}), ...(typeof existing.underline === "boolean" ? { underline: existing.underline } : {}),
-      ...(typeof existing.color === "string" ? { color: existing.color } : {}), ...(["left", "center", "right"].includes(String(existing.alignment)) ? { alignment: existing.alignment as "left" | "center" | "right" } : {}),
-      ...(["top", "middle", "bottom"].includes(String(existing.verticalAlignment)) ? { verticalAlignment: existing.verticalAlignment as "top" | "middle" | "bottom" } : {}),
-      ...(typeof existing.lineHeight === "number" ? { lineHeight: existing.lineHeight } : {}), ...(["none", "bullet", "number"].includes(String(existing.list)) ? { list: existing.list as "none" | "bullet" | "number" } : {}),
-      ...(typeof existing.link === "string" || existing.link === null ? { link: existing.link as string | null } : {}),
-    };
-    const input = { ...known, ...patch };
-    if (resetPreset) { delete input.fontSize; delete input.bold; delete input.lineHeight; }
+    const current = readObjects(doc).find(candidate => candidate.id === id && (candidate.kind === "text" || candidate.kind === "sticky"));
+    if (!current || current.locked || current.hidden || mutationBlocked) return;
+    try { execute(textStyleCommands(current, patch, resetPreset)); }
+    catch { setNotice("文字样式未应用：链接仅支持 http(s)，数值需在允许范围内。"); }
+  }, [doc, execute, mutationBlocked]);
+
+  const applySharedStyle = (change: (objects: readonly WhiteboardObject[]) => WhiteboardCommand[]) => {
+    if (mutationBlocked) return;
+    const ids = new Set(selected);
+    const current = readObjects(doc).filter(object => ids.has(object.id) && !object.hidden);
+    if (current.length < 2 || current.length !== ids.size || current.some(object => object.locked)) {
+      setNotice("请重新选择可编辑的对象，再应用共有样式。");
+      return;
+    }
     try {
-      const validated = boardTextAttributes(current.kind as "text" | "sticky", input);
-      execute([{ type: "style", id, style: { color: validated.color, fontSize: validated.fontSize } }, { type: "extension", id, key: "thinkingInput", value: { ...thinking, text: { ...existing, ...validated } } }]);
-    } catch { setNotice("文字样式未应用：链接仅支持 http(s)，数值需在允许范围内。"); }
-  }, [doc, execute, readOnly]);
+      const commands = change(current);
+      if (commands.length) execute(commands);
+    } catch { setNotice("共有样式未应用，请检查颜色或文字格式后重试。"); }
+  };
+
   const updateExperience = useCallback((id: string, experience: ObjectExperience) => {
     const current = readObjects(doc).find((candidate) => candidate.id === id); if (!current || readOnly) return;
     const previous = record(current.extensionData?.objectExperience);
@@ -939,39 +933,39 @@ export function CollaborativeThinkingEditor({ artifactFocus, organizeFitRequest,
     if (executeSpatial({ type: "group", id, objectIds: selected })) setSelected([id]);
   };
   const [inspectorTab, setInspectorTab] = useState<"actions" | "properties">("actions");
-  const selectionActionContent = <><div className="mb-3 flex gap-2"><Button aria-pressed={inspectorTab === "actions"} onClick={() => setInspectorTab("actions")}>操作</Button><Button data-testid="board-properties-open" aria-pressed={inspectorTab === "properties"} onClick={() => setInspectorTab("properties")}>精确属性</Button></div><div hidden={inspectorTab !== "actions"}>
-      {selected.length === 1 && !contextObject ? <Button onClick={() => setCommentObjectId(selected[0]!)}>评论</Button> : null}
-    {selected.length ? <div data-testid="board-spatial-toolbar" aria-describedby="board-command-availability" className="grid grid-cols-2 gap-2 [&_button]:min-h-11">
-      <Button title={commandReason(2)} disabled={groupSelectionDisabled} onClick={groupSelection}>组合</Button>
-      <Button title={readOnly ? "当前白板为只读" : selectionLocked ? "选择中包含锁定对象" : primary?.kind !== "group" ? "请选择一个组合对象" : ""} disabled={mutationBlocked || selectionLocked || selected.length !== 1 || primary?.kind !== "group"} onClick={ungroupSelection}>取消组合</Button>
-      <Button title={commandReason()} disabled={readOnly || selectionLocked} onClick={() => executeSpatial({ type: "layer", objectIds: selected, action: "bring-forward" })}>上移一层</Button>
-      <Button title={commandReason() || t("englishCleanup.boardMenuBringToFrontKeys")} aria-keyshortcuts="Control+ArrowUp Meta+ArrowUp" disabled={bringToFrontDisabled} onClick={bringSelectionToFront}>置于顶层</Button>
-      <Button title={commandReason()} disabled={readOnly || selectionLocked} onClick={() => executeSpatial({ type: "layer", objectIds: selected, action: "send-backward" })}>下移一层</Button>
-      <Button title={commandReason()} disabled={readOnly || selectionLocked} onClick={() => executeSpatial({ type: "layer", objectIds: selected, action: "send-to-back" })}>置于底层</Button>
-      <Button title={readOnly ? "当前白板为只读" : ""} disabled={readOnly} onClick={() => executeSpatial({ type: "set-locked", objectIds: selected, locked: !allSelectionLocked })}>{allSelectionLocked ? "解锁" : "锁定"}</Button>
-      {selectionLocked && !allSelectionLocked && <Button type="button" data-testid="board-selection-unlock-locked"
+  const selectionActionContent = <><div className="mb-2 flex gap-2 border-b border-border pb-2"><Button size="icon" variant="ghost" aria-label="操作" title="操作" aria-pressed={inspectorTab === "actions"} onClick={() => setInspectorTab("actions")}><Layers aria-hidden className="size-5" /></Button><Button size="icon" variant="ghost" aria-label="精确属性" title="精确属性" data-testid="board-properties-open" aria-pressed={inspectorTab === "properties"} onClick={() => setInspectorTab("properties")}><SlidersHorizontal aria-hidden className="size-5" /></Button></div><div hidden={inspectorTab !== "actions"}>
+      {selected.length === 1 && !contextObject ? <Button size="icon" variant="ghost" aria-label="评论" title="评论" onClick={() => setCommentObjectId(selected[0]!)}><MessageCircle aria-hidden className="size-5" /></Button> : null}
+    {selected.length ? <div data-testid="board-spatial-toolbar" aria-describedby="board-command-availability" className="grid grid-cols-5 gap-1 [&_button]:min-h-11 [&_button]:px-0">
+      <Button variant="ghost" aria-label="组合" title={commandReason(2) || "组合"} disabled={groupSelectionDisabled} onClick={groupSelection}><Group aria-hidden className="size-5" /></Button>
+      <Button variant="ghost" aria-label="取消组合" title={readOnly ? "当前白板为只读" : selectionLocked ? "选择中包含锁定对象" : primary?.kind !== "group" ? "请选择一个组合对象" : "取消组合"} disabled={mutationBlocked || selectionLocked || selected.length !== 1 || primary?.kind !== "group"} onClick={ungroupSelection}><Ungroup aria-hidden className="size-5" /></Button>
+      <Button variant="ghost" aria-label="上移一层" title={commandReason() || "上移一层"} disabled={readOnly || selectionLocked} onClick={() => executeSpatial({ type: "layer", objectIds: selected, action: "bring-forward" })}><ArrowUp aria-hidden className="size-5" /></Button>
+      <Button variant="ghost" aria-label="置于顶层" title={commandReason() || t("englishCleanup.boardMenuBringToFrontKeys")} aria-keyshortcuts="Control+ArrowUp Meta+ArrowUp" disabled={bringToFrontDisabled} onClick={bringSelectionToFront}><ArrowUpToLine aria-hidden className="size-5" /></Button>
+      <Button variant="ghost" aria-label="下移一层" title={commandReason() || "下移一层"} disabled={readOnly || selectionLocked} onClick={() => executeSpatial({ type: "layer", objectIds: selected, action: "send-backward" })}><ArrowDown aria-hidden className="size-5" /></Button>
+      <Button variant="ghost" aria-label="置于底层" title={commandReason() || "置于底层"} disabled={readOnly || selectionLocked} onClick={() => executeSpatial({ type: "layer", objectIds: selected, action: "send-to-back" })}><ArrowDownToLine aria-hidden className="size-5" /></Button>
+      <Button variant="ghost" aria-label={allSelectionLocked ? "解锁" : "锁定"} title={readOnly ? "当前白板为只读" : allSelectionLocked ? "解锁" : "锁定"} disabled={readOnly} onClick={() => executeSpatial({ type: "set-locked", objectIds: selected, locked: !allSelectionLocked })}>{allSelectionLocked ? <LockOpen aria-hidden className="size-5" /> : <Lock aria-hidden className="size-5" />}</Button>
+      {selectionLocked && !allSelectionLocked && <Button type="button" variant="ghost" aria-label={t("englishCleanup.boardMenuUnlockSelected")} title={t("englishCleanup.boardMenuUnlockSelected")} data-testid="board-selection-unlock-locked"
         disabled={mutationBlocked} onClick={() => {
           const targets = readObjects(doc).filter(object => selected.includes(object.id) && object.locked && !object.hidden);
           if (targets.length) executeSpatial({ type: "set-locked", objectIds: targets.map(object => object.id), locked: false });
         }}>
-        {t("englishCleanup.boardMenuUnlockSelected")}
+        <LockOpen aria-hidden className="size-5" />
       </Button>}
-      <Button title={commandReason()} disabled={readOnly || selectionLocked} data-testid="board-spatial-duplicate" onClick={() => duplicateRoots(selected)}>复制副本</Button>
-      <Button disabled={readOnly || selectionLocked || selectedLayoutObjects.some(object => object.kind === "connector")} data-testid="board-delete-preserve-connectors" onClick={() => deleteSelection("preserve-free")}>删除并保留连接</Button>
-      <Button disabled={readOnly || selectionLocked} onClick={() => { if (selectedPanel) setPanelDelete(selectedPanel.id); else deleteSelection(); }}>删除</Button>
+      <Button variant="ghost" aria-label="复制副本" title={commandReason() || "复制副本"} disabled={readOnly || selectionLocked} data-testid="board-spatial-duplicate" onClick={() => duplicateRoots(selected)}><Copy aria-hidden className="size-5" /></Button>
+      <Button variant="ghost" aria-label="删除并保留连接" title="删除并保留连接" disabled={readOnly || selectionLocked || selectedLayoutObjects.some(object => object.kind === "connector")} data-testid="board-delete-preserve-connectors" onClick={() => deleteSelection("preserve-free")}><Unlink2 aria-hidden className="size-5" /></Button>
+      <Button variant="ghost" className="text-destructive" aria-label="删除" title="删除" disabled={readOnly || selectionLocked} onClick={() => { if (selectedPanel) setPanelDelete(selectedPanel.id); else deleteSelection(); }}><Trash2 aria-hidden className="size-5" /></Button>
       <span id="board-command-availability" data-testid="board-command-availability" className="sr-only">{readOnly ? "修改命令不可用：当前白板为只读。" : selectionLocked ? "部分命令不可用：选择中包含锁定对象。" : selected.length < 2 ? "组合不可用：至少选择 2 个对象。" : "当前选择可执行批量命令。"}</span>
     </div> : null}
 </div><div hidden={inspectorTab !== "properties"}>{selected.length ? <aside data-testid="board-shared-properties" className="space-y-3" aria-label="所选对象共有属性">
-      <h2 className="text-16 font-semibold">{selected.length === 1 ? "对象属性" : `${selected.length} 个对象的共有属性`}</h2>
-      {selected.length > 1 && <p className="text-12 text-muted-foreground">{t("englishCleanup.boardMenuNudgeSelection")}</p>}
-    <p className="text-12 text-muted-foreground">{selectionLocked ? allSelectionLocked ? "全部对象已锁定" : "包含锁定对象；批量变换会跳过锁定对象" : "对象均可编辑"}</p>
+      <h2 className="sr-only">{selected.length === 1 ? "对象属性" : `${selected.length} 个对象的共有属性`}</h2>
+      {selected.length > 1 && <p className="sr-only">{t("englishCleanup.boardMenuNudgeSelection")}</p>}
+    <p className="sr-only">{selectionLocked ? allSelectionLocked ? "全部对象已锁定" : "包含锁定对象；批量变换会跳过锁定对象" : "对象均可编辑"}</p>
       <div className="grid grid-cols-2 gap-2">
-        {(["x", "y", "width", "height", "rotation"] as const).map((key) => <label key={key} className="grid gap-1 text-12">{key.toUpperCase()}<Input aria-label={`共有属性 ${key.toUpperCase()}`} readOnly value={sharedValue(key)} /></label>)}
+        {(["x", "y", "width", "height", "rotation"] as const).map((key) => <label key={key} className="flex items-center gap-1 text-muted-foreground" title={key.toUpperCase()}>{key === "rotation" ? <RotateCcw aria-hidden className="size-4 shrink-0" /> : key === "x" || key === "width" ? <MoveHorizontal aria-hidden className="size-4 shrink-0" /> : <MoveVertical aria-hidden className="size-4 shrink-0" />}<Input aria-label={`共有属性 ${key.toUpperCase()}`} readOnly value={sharedValue(key)} /></label>)}
       </div>
-      <label className="grid gap-1 text-12">类型<Input aria-label="共有属性 类型" readOnly value={selectedObjects.every((object) => object.kind === primary?.kind) ? primary?.kind ?? "" : "混合"} /></label>
+      <label className="grid gap-1"><span className="sr-only">类型</span><Input aria-label="共有属性 类型" readOnly value={selectedObjects.every((object) => object.kind === primary?.kind) ? primary?.kind ?? "" : "混合"} /></label>
     </aside> : null}
 </div></>;
-  const selectionActions = <BoardToolPopover key={selected.join(":")} label="更多操作" trigger={<Button variant="ghost" data-testid="board-inspector-actions" aria-label="更多操作" title="更多操作" className="min-h-11 min-w-11"><MoreHorizontal className="h-4 w-4"/></Button>}>{selectionActionContent}</BoardToolPopover>;
+  const selectionActions = <BoardToolPopover key={selected.join(":")} label="更多操作" icon={MoreHorizontal} trigger={<Button variant="ghost" data-testid="board-inspector-actions" aria-label="更多操作" title="更多操作" className="min-h-11 min-w-11"><MoreHorizontal className="h-4 w-4"/></Button>}>{selectionActionContent}</BoardToolPopover>;
   const groupQuickAction = <Button type="button" variant="ghost" size="icon" className="h-11 w-11"
     data-testid="board-quick-ungroup" aria-label={t("englishCleanup.boardMenuUngroupAndSelect")} title={t("englishCleanup.boardMenuUngroupAndSelect")}
     disabled={mutationBlocked || selectionLocked} onClick={ungroupSelection}>
@@ -1085,7 +1079,7 @@ export function CollaborativeThinkingEditor({ artifactFocus, organizeFitRequest,
     </div>
     {!creationOverlayActive&&selectedObject && selectedContent ? <BoardSelectedObjectPanel panelRef={selectionToolbarPosition.ref} floatingStyle={selectionToolbarPosition.style} object={selectedObject} title={selectedObject.text || "对象外观"} typeLabel={selectedContentLabel} readOnly={mutationBlocked || selectedObject.locked === true} onClose={() => setSelected([])} onGeometryChange={(geometry) => handleTransform(selectedObject.id, geometry)} compactActions={selectedContentQuickActions}><BoardContentObjectInspector object={selectedObject} content={selectedContent} readOnly={mutationBlocked} onChange={(content) => replaceContent(selectedObject.id, content)} onReplaceImage={() => { imageUpload.clear(); setImageDialog({ targetId: selectedObject.id }); }} onEditText={() => beginEditing(selectedObject.id)} onEditStructured={beginStructuredEdit} onDownloadFile={() => void downloadBoardFile(boardId, selectedContent).catch(() => setNotice("文件暂时无法下载，请检查网络与访问权限。"))} onDuplicate={() => duplicateRoots([selectedObject.id])} onDelete={deleteSelection} imageDownloadUrl={selectedContent.type === "image" ? imageSession?.get(selectedContent.assetId)?.objectUrl : undefined} actions={selectionActions} /></BoardSelectedObjectPanel> : null}
     {!creationOverlayActive&&!contextObject && (selectedPanel || selectedConnector) ? <BoardSelectedObjectPanel panelRef={selectionToolbarPosition.ref} floatingStyle={selectionToolbarPosition.style} object={selectedPanel ?? selectedConnector!} title={selectedPanel?.text || connectorRelationship?.label || "连接线"} typeLabel={selectedPanel ? "Frame / 区域" : "连接线"} readOnly={mutationBlocked || Boolean((selectedPanel ?? selectedConnector)?.locked)} onClose={() => setSelected([])} onGeometryChange={(geometry) => handleTransform((selectedPanel ?? selectedConnector)!.id, geometry)} compactActions={selectedConnector && connectorRelationship ? <BoardConnectorToolbar key={selectedConnector.id} relationship={connectorRelationship} color={selectedConnector.style.stroke ?? "#29261E"} disabled={mutationBlocked || Boolean(selectedConnector.locked)} onRelationshipChange={updateConnector} onColorChange={(stroke) => execute([{ type: "style", id: selectedConnector.id, style: { stroke } }])} /> : undefined} footerActions={selectionActions}>{selectedPanel && panelMetadata ? <section data-testid="board-panel-properties" className="space-y-3"><h3 className="text-13 font-semibold">Frame 设置</h3><div data-testid="board-frame-size-presets" className="space-y-2"><p className="text-12 text-muted-foreground">尺寸</p><div role="group" aria-label="Frame 尺寸" className="grid grid-cols-3 gap-2">{FRAME_SIZE_PRESETS.map((preset) => <Button key={preset.id} size="sm" variant={selectedPanel.geometry.width === preset.width && selectedPanel.geometry.height === preset.height ? "primary" : "ghost"} data-testid={`frame-size-${preset.id}`} aria-pressed={selectedPanel.geometry.width === preset.width && selectedPanel.geometry.height === preset.height} disabled={readOnly || selectedPanel.locked} onClick={() => handleTransform(selectedPanel.id, { ...selectedPanel.geometry, width: preset.width, height: preset.height })}>{preset.label}<span className="ml-1 text-11 text-muted-foreground">{preset.width} × {preset.height}</span></Button>)}</div></div><label className="grid gap-1 text-12">标题<Input aria-label="区域标题" value={selectedPanel.text} disabled={readOnly || selectedPanel.locked} onChange={(event) => executeSpatial({ type: "update-panel", id: selectedPanel.id, panel: panelMetadata, text: event.target.value })} /></label><label className="grid gap-1 text-12">布局<select aria-label="区域布局" className="h-10 rounded-control border border-border bg-background px-2" value={panelMetadata.mode} disabled={readOnly || selectedPanel.locked} onChange={(event) => updatePanel({ mode: event.target.value as PanelMetadata["mode"] })}><option value="freeform">自由布局</option><option value="grid">网格</option><option value="flow">流程</option></select></label><label className="flex items-center justify-between text-13">自动扩展<input aria-label="区域自动扩展" type="checkbox" checked={panelMetadata.autoExpand} disabled={readOnly || selectedPanel.locked || panelMetadata.clipContent} onChange={(event) => updatePanel({ autoExpand: event.target.checked })} /></label><label className="flex items-center justify-between text-13">裁剪内容<input aria-label="区域裁剪内容" type="checkbox" checked={panelMetadata.clipContent} disabled={readOnly || selectedPanel.locked || panelMetadata.autoExpand} onChange={(event) => updatePanel({ clipContent: event.target.checked })} /></label><Button disabled={readOnly || selectedPanel.locked || panelMetadata.mode === "freeform"} onClick={() => executeSpatial({ type: "arrange-panel", id: selectedPanel.id })}>重新排列内容</Button></section> : null}{selectedConnector && connectorRelationship ? <section data-testid="board-connector-properties" className="space-y-3"><h3 className="text-13 font-semibold">连接线关系</h3><label className="grid gap-1 text-12">语义关系<Input aria-label="语义关系" placeholder="例如 depends_on" value={connectorRelationship.semanticRelation} disabled={mutationBlocked || selectedConnector.locked} onChange={(event) => updateConnector({ semanticRelation: event.target.value })} /></label></section> : null}</BoardSelectedObjectPanel> : null}
-    {activeContext && <BoardToolPopover open label="对象操作" onOpenChange={open => { if (!open) setContextMenu(null); }}
+    {activeContext && <BoardToolPopover open label="对象操作" icon={MoreHorizontal} onOpenChange={open => { if (!open) setContextMenu(null); }}
       trigger={<button type="button" data-board-context-anchor aria-hidden="true" tabIndex={-1} style={{position:"fixed",left:activeContext.x,top:activeContext.y,width:1,height:1,opacity:0,pointerEvents:"none"}}/>}
       onCloseAutoFocus={event => {
         event.preventDefault();
@@ -1098,7 +1092,8 @@ export function CollaborativeThinkingEditor({ artifactFocus, organizeFitRequest,
     <BoardMindmapControls objects={model.objects} selectedId={selected.length===1?selected[0]!:null} position={centerPoint(viewport)} disabled={mutationBlocked || !serverRevision} busy={mindmap.busy} onAction={mindmap.run}/>
     <BoardViewportControls key={boardId} shortcutScope={chromeHost} camera={viewport} onRestoreCamera={camera=>handleViewportChange({...viewport,...camera,fitMode:"none"},"pan")} minimap={<BoardMinimap objects={chromeObjects} viewport={viewport} frame={frame.size} onViewportChange={next=>handleViewportChange(next,"pan")}/>} editing={Boolean(editing)} zoom={viewport.zoom} hasSelection={selected.length>0} onZoom={zoom=>handleViewportChange({...viewport,zoom:clampBoardZoom(zoom)},"wheel")} onFitBoard={()=>setViewport(current=>({...current,fitMode:"board",fitRequest:current.fitRequest+1}))} onFitSelection={()=>setViewport(current=>({...current,fitMode:"selection",fitRequest:current.fitRequest+1}))}/>
 
-    {!creationOverlayActive&&selected.length >= 2 ? <div role="toolbar" aria-label="多选布局" data-testid="board-selection-layout-toolbar" data-board-selection-toolbar ref={selectionLayoutRef} style={selectionToolbarPosition.style} className="absolute z-30 flex max-w-[calc(100vw-2rem)] flex-wrap items-center justify-center gap-1 rounded-2xl border border-border bg-card/95 p-1 shadow-lg backdrop-blur">
+    {!creationOverlayActive&&selected.length >= 2 ? <div role="toolbar" aria-label="多选工具" data-testid="board-selection-layout-toolbar" data-board-selection-toolbar ref={selectionLayoutRef} style={selectionToolbarPosition.style} className={`absolute z-30 flex max-w-[calc(100vw-2rem)] flex-wrap items-center justify-center gap-1 p-1 ${BOARD_MENU_SURFACE}`}>
+      <BoardSelectionSharedStyle objects={selectedObjects} disabled={mutationBlocked || selectionLocked} onApply={applySharedStyle} />
       <BoardMultiSelectionQuickActions itemCount={selectedLayoutObjects.length} layoutDisabled={selectionLayoutDisabled}
         groupDisabled={groupSelectionDisabled} onAlignLeft={() => arrangeSelection("align-left")}
         onDistribute={() => arrangeSelection("distribute-horizontal")} onEqualSize={() => arrangeSelection("equal-size")} onGroup={groupSelection} />

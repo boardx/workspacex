@@ -12,7 +12,7 @@ it.each([false,true])('keeps the sticky paper explicitly sized with an unchanged
  expect(paper).toHaveClass('block','shrink-0','shadow-sm');
  expect(paper).toHaveStyle({backgroundColor:STICKY_COLOR_PRESETS.yellow,width:'24px',height:'24px'});
  expect(button).toHaveClass('shrink-0');
- expect(button).toHaveStyle({minHeight:'56px',minWidth:'56px'});
+ expect(button).toHaveClass('h-11','w-9','sm:w-11');
  expect(button).toHaveAccessibleName('便利贴，快捷键 N');
  expect(button).toHaveAttribute('aria-pressed',String(selected));
  fireEvent.click(button);expect(change).toHaveBeenCalledWith({kind:'sticky',variant:'square'});
@@ -25,13 +25,13 @@ it('uses only the sticky paper as the native drag image, with labels available t
  fireEvent.dragStart(button,{dataTransfer:{setData:vi.fn(),setDragImage,types:[]}});
  expect(setDragImage).toHaveBeenCalledWith(button.querySelector('[data-board-drag-preview]'),0,0);
  expect(button.querySelector('[data-board-drag-preview]')?.querySelector('.submenu')).toBeNull();
- expect(button.querySelector('[data-board-tool-caption]')).toHaveTextContent('便利贴');
- expect(button.querySelector('[data-board-tool-caption]')).toHaveClass('hidden','lg:block');
+ expect(button).toHaveTextContent(/^$/);
+ expect(button).toHaveAttribute('aria-keyshortcuts','N');
  const cue=screen.getByTestId('board-add-sticky-submenu'),preview=button.querySelector('[data-board-drag-preview]');
  expect(button).toContainElement(cue);
  expect(cue.parentElement).toBe(preview?.parentElement);
  expect(preview).not.toContainElement(cue);
- expect(cue).toHaveClass('absolute','-right-2.5','top-1/2','-translate-y-1/2');
+ expect(cue).toHaveClass('absolute','-bottom-2','-right-1.5');
  expect(cue).toHaveAttribute('data-direction','above');
  expect(cue).toHaveStyle({width:'8px',height:'8px'});
 });
