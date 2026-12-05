@@ -10,13 +10,6 @@ const browserFiles = {
     directory: "three",
     files: [
       "LICENSE",
-      "build/three.core.js",
-      "build/three.module.js",
-      "examples/jsm/controls/OrbitControls.js",
-      "examples/jsm/exporters/GLTFExporter.js",
-      "examples/jsm/loaders/DRACOLoader.js",
-      "examples/jsm/loaders/GLTFLoader.js",
-      "examples/jsm/utils/BufferGeometryUtils.js",
       "examples/jsm/libs/draco/gltf/draco_decoder.wasm",
       "examples/jsm/libs/draco/gltf/draco_wasm_wrapper.js",
     ],

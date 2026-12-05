@@ -10,3 +10,12 @@ Three.js r180 (MIT): https://github.com/mrdoob/three.js/tree/r180
 License: vendor/three/LICENSE
 Draco glTF decoder (Apache-2.0): https://github.com/google/draco
 License: https://github.com/google/draco/blob/main/LICENSE
+
+Selected Sand3D dataset previews
+Objaverse source snapshot: https://huggingface.co/datasets/Sandflow/sand3d-objaverse/tree/92dd5858c177734782734c20f20b2de522b229bf
+Pickup Truck by sbastuff (CC BY 4.0), https://sketchfab.com/3d-models/beec98230c8b4c66adcabbea825f4878
+hovercar by RheeceSyson (CC BY 4.0), https://sketchfab.com/3d-models/ccf989e3acdc4483a88df146dcfd7ca0
+Both rewritten by Sandflow as sand3d programs. WorkspaceX converted the published USDA geometry to static GLB, with a 120 mm display scale.
+A3, A5, A6, A8, A11: Sandflow's official Articraft-10K gallery (CC BY 4.0), https://sand3d.sandflow.ai/gallery.html
+Source record citations are shown per object in the workbench and included in its attribution export. WorkspaceX converted the preview geometry to rest-pose GLB.
+CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
