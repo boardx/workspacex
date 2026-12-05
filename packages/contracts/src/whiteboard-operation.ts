@@ -104,14 +104,16 @@ const LayoutGeometry = z.object({
   height: z.number().finite().positive(), rotation: z.number().finite(),
 }).strict();
 const RenderedStyle=z.record(z.union([z.string().max(2048),z.number().finite(),z.boolean(),z.null()])).refine(value=>Object.keys(value).length<=100,'Too many style fields');
+const RenderedSourceId = z.string().max(200);
+const RenderedKind = z.enum(['node', 'edge', 'group', 'image', 'unknown']);
 export const RenderedDiagramObject = z.object({
-  sourceId: z.string().min(1).max(200),
-  kind: z.enum(['node', 'edge', 'group', 'image', 'unknown']),
+  sourceId: RenderedSourceId.min(1),
+  kind: RenderedKind,
   geometry: LayoutGeometry,
   text: z.string().max(20_000),
   style: RenderedStyle,
-  fromSourceId: z.string().max(200).nullable().default(null),
-  toSourceId: z.string().max(200).nullable().default(null),
+  fromSourceId: RenderedSourceId.nullable().default(null),
+  toSourceId: RenderedSourceId.nullable().default(null),
 }).strict().superRefine((value,ctx)=>{
   if(new TextEncoder().encode(JSON.stringify(value)).byteLength>WHITEBOARD_OPERATION_LIMITS.renderedBytes)ctx.addIssue({code:z.ZodIssueCode.custom,message:'Rendered layout exceeds byte limit'});
 });
@@ -124,6 +126,32 @@ export const RenderedDiagramLayout = z.object({
   layoutHash: z.string().regex(/^layout-v1:[a-f0-9]{64}$/),
 }).strict();
 export type RenderedDiagramLayout = z.infer<typeof RenderedDiagramLayout>;
+/** IDs in these envelopes belong to the external diagram and its artifact. */
+const ArtifactPlacementSource = z.object({
+  artifactId: RenderedDiagramLayout.shape.artifactId,
+  sourceId: RenderedSourceId.min(1),
+});
+export const WhiteboardArtifactPlacement = z.discriminatedUnion('type', [
+  ArtifactPlacementSource.extend({
+    type: z.literal('artifact'),
+    version: z.literal(1),
+    sourceRevision: RenderedDiagramLayout.shape.sourceRevision,
+    layoutHash: RenderedDiagramLayout.shape.layoutHash,
+    originalKind: RenderedKind,
+    originalStyle: RenderedStyle,
+    diagramKind: RenderedDiagramLayout.shape.diagramKind,
+    orgId: RenderedDiagramLayout.shape.orgId,
+    offset: LayoutGeometry.pick({ x: true, y: true }),
+    fromSourceId: RenderedSourceId.nullable(),
+    toSourceId: RenderedSourceId.nullable(),
+  }).strict(),
+  ArtifactPlacementSource.extend({
+    type: z.literal('artifact-helper'),
+    role: z.enum(['message-return', 'lifeline']),
+  }).strict(),
+]);
+export type WhiteboardArtifactPlacement = z.infer<typeof WhiteboardArtifactPlacement>;
+
 /** Human placement preview; optional canonical appearance excludes content and assets. */
 export const WhiteboardPlacementPreview = z.object({
   boardId: BoardId, revision: Revision, role: BoardRole, archived: z.boolean(),
