@@ -286,7 +286,7 @@ export class DesignWorkbenchController {
       return await planThreeD(this.modelCall, this.chatModel, body);
     } catch (error) {
       if (error instanceof ThreeDModelUnavailable) {
-        throw new ServiceUnavailableException({ reasonCode: "THREE_D_MODEL_UNAVAILABLE" });
+        throw new ServiceUnavailableException({ reasonCode: "DEPENDENCY_UNAVAILABLE" });
       }
       throw error;
     }
@@ -302,7 +302,7 @@ export class DesignWorkbenchController {
     try {
       return { results: await searchSand3D(body.query) };
     } catch {
-      throw new ServiceUnavailableException({ reasonCode: "SAND3D_UNAVAILABLE" });
+      throw new ServiceUnavailableException({ reasonCode: "DEPENDENCY_UNAVAILABLE" });
     }
   }
 
@@ -316,7 +316,7 @@ export class DesignWorkbenchController {
     try {
       return await loadSand3D(body);
     } catch {
-      throw new ServiceUnavailableException({ reasonCode: "SAND3D_UNAVAILABLE" });
+      throw new ServiceUnavailableException({ reasonCode: "DEPENDENCY_UNAVAILABLE" });
     }
   }
 

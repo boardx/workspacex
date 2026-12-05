@@ -883,26 +883,26 @@ export const operations = {
    *   实现，不是前端直接传任意 id）传入；首页新建弹窗不传，恒为 `null`。契约层不校验这个 id
    *   指向的反馈是否存在/属于同一组织——那是 B4.3 用例层的职责（含回写 `resolvedByDesignId`）。
    */
+  threeDConversation: {
+    method: "POST", path: "/pm-designs/3d-conversation",
+    in: ThreeDConversation, out: ThreeDReply,
+    err: ["DEPENDENCY_UNAVAILABLE"] as const,
+  },
+  threeDSearch: {
+    method: "POST", path: "/pm-designs/3d-search",
+    in: Sand3DSearch, out: Sand3DSearchResults,
+    err: ["DEPENDENCY_UNAVAILABLE"] as const,
+  },
+  threeDAsset: {
+    method: "POST", path: "/pm-designs/3d-asset",
+    in: Sand3DLocator, out: Sand3DGeometry,
+    err: ["DEPENDENCY_UNAVAILABLE"] as const,
+  },
   /**
    * 迭代 13：按一句 brief 生成澄清问题。**不落库、不建项目**——纯粹一次模型调用。
    * 模型不可用时**不失败**，回退到 §3.5 的通用六问并把 `fallback` 置真，让界面能说
    * 「AI 没能生成针对性的问题，先按通用的问一遍」。新建流程不能因为模型挂了就堵死。
    */
-  threeDConversation: {
-    method: "POST", path: "/pm-designs/3d-conversation",
-    in: ThreeDConversation, out: ThreeDReply,
-    err: ["THREE_D_MODEL_UNAVAILABLE"] as const,
-  },
-  threeDSearch: {
-    method: "POST", path: "/pm-designs/3d-search",
-    in: Sand3DSearch, out: Sand3DSearchResults,
-    err: ["SAND3D_UNAVAILABLE"] as const,
-  },
-  threeDAsset: {
-    method: "POST", path: "/pm-designs/3d-asset",
-    in: Sand3DLocator, out: Sand3DGeometry,
-    err: ["SAND3D_UNAVAILABLE"] as const,
-  },
   intakeQuestions: {
     method: "POST",
     path: "/pm-designs/intake-questions",
