@@ -707,6 +707,10 @@ export class FixtureToolbox {
     return this.fixture.salesCallContext;
   }
 
+  executiveActor() {
+    return this.fixture.executiveContext?.actorId;
+  }
+
   readExecutiveArtifact(ref: string, version?: string) {
     this.record("wx_knowledge_read", ref);
     const context = this.fixture.executiveContext;

@@ -4,8 +4,7 @@
   "entityKind": "skill",
   "targetVersionRange": ">=1.0.0 <2.0.0",
   "toolsUnderTest": [
-    "wx_knowledge_read",
-    "wx_knowledge_search"
+    "wx_knowledge_read"
   ],
   "baseline": {
     "kind": "generic-agent-same-tools",
@@ -17,7 +16,16 @@
     "E1",
     "E2",
     "E5",
-    "E8"
+    "E8",
+    "P1",
+    "E9",
+    "E10",
+    "E12",
+    "E13",
+    "E15",
+    "E16",
+    "E17",
+    "E19"
   ],
   "caseTimeoutMs": 60000,
   "llmJudge": null,
