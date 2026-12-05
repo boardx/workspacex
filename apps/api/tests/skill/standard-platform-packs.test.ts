@@ -8,10 +8,12 @@
 //   过滤（`withoutPlatformOwnedSkills`），不要按名字——见 issue #2982 / PR #2978。
 import { readFileSync } from 'node:fs';
 import { skills as SkillContracts } from "@repo/contracts";
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { ensureDatabase, migrateOnce, asApp, seedOrg, addOrgMember, resetOrgs } from '../support/db';
-import { ensurePlatformSkillCatalogSeeded } from '../../src/infrastructure/skill/ensure-platform-skill-catalog';
+import { ensurePlatformOrgSeeded, ensurePlatformSkillCatalogAtStartup, ensurePlatformSkillCatalogSeeded } from '../../src/infrastructure/skill/ensure-platform-skill-catalog';
+import { appConfig } from '../../src/infrastructure/db/pg-config';
+import { PgDatabase } from '../../src/infrastructure/db/pg-database';
 import { enabledPlatformSkillPacks } from '../../src/infrastructure/skill/ensure-standard-skill-packs';
 import { PLATFORM_ORG_ID } from '../../src/domain/org-id';
 it('publishes shipped complete workflow packages through the existing importer and replays without duplicate versions',async()=>{
@@ -32,9 +34,21 @@ it('publishes shipped complete workflow packages through the existing importer a
   expect(second.report.standardPacks.map(p=>p.result)).toEqual(first.report.standardPacks.map(p=>p.result));
 },120000);
 
-it('exposes the published standard package through the actual Skills API to ordinary members in distinct organizations',async()=>{
+it('publishes the search skill through hosted startup and lists it for ordinary members in two organizations',async()=>{
   ensureDatabase();await migrateOnce();
-  const seeded=await ensurePlatformSkillCatalogSeeded();if(!seeded.ok)throw seeded.error;
+  await ensurePlatformOrgSeeded();
+  const runtimeDb = new PgDatabase(appConfig());
+  try {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('MIGRATION_DB_PASSWORD', undefined);
+    const seeded = await ensurePlatformSkillCatalogAtStartup(runtimeDb);
+    if (!seeded.ok) throw seeded.error;
+    expect(seeded.report.org).toBeUndefined();
+    expect(seeded.report.standardPacks.find(pack => pack.packId === 'standard-web')).toMatchObject({ ok: true });
+  } finally {
+    vi.unstubAllEnvs();
+    await runtimeDb.close();
+  }
   const orgs=['standard-a-'+randomUUID(),'standard-b-'+randomUUID()];
   const keys={KERNEL_ALLOW_TEST_PRINCIPAL:'1',KERNEL_AGENT_RUN_AUTOSTART:'0',KERNEL_QUIET:'1'};
   const previous=Object.fromEntries(Object.keys(keys).map(k=>[k,process.env[k]]));Object.assign(process.env,keys);
@@ -43,9 +57,9 @@ it('exposes the published standard package through the actual Skills API to ordi
   try {
     await app.listen(0,'127.0.0.1');const base=await app.getUrl();const ids=[];
     for(const orgId of orgs){
-      const response=await fetch(`${base}/skills?entry=library&q=${encodeURIComponent('组织知识问答')}`,{headers:{'x-kernel-test-principal':`reader:${orgId}`}});
+      const response=await fetch(`${base}/skills?entry=library&q=${encodeURIComponent('免费多引擎搜索')}`,{headers:{'x-kernel-test-principal':`reader:${orgId}`}});
       expect(response.status).toBe(200);const result=SkillContracts.operations.listSkills.out.parse(await response.json());expect(result.items).toHaveLength(1);
-      expect(result.items[0]).toMatchObject({name:'组织知识问答',status:'已启用'});expect(result.items[0]!.currentVersionId).toBeTruthy();ids.push(result.items[0]!.skillId);
+      expect(result.items[0]).toMatchObject({name:'免费多引擎搜索',status:'已启用'});expect(result.items[0]!.currentVersionId).toBeTruthy();ids.push(result.items[0]!.skillId);
     }
     expect(ids[0]).toBe(ids[1]);
   }finally{await app.close();for(const [k,v]of Object.entries(previous)){if(v===undefined)delete process.env[k];else process.env[k]=v;}await resetOrgs(orgs);}
