@@ -170,12 +170,29 @@ jobs:
               if (image.startswith((api_image_repository + "@", api_image_repository + ":"))
                   or re.fullmatch(r"(?:workspacex(?:-devapp)?|wsx-devapp|devapp)[-_]api(?:[-_]\d+)?", name)):
                   containers.append(identifier)
+          exact_source = "1d13d24aa83ec8675f34d5ea48d94c3cc32908ad"
+          inspected = 0
+          exact_api = []
+          for entry in entries[:30]:
+              if len(entry) != 3 or not re.fullmatch(r"[a-f0-9]{12,64}", entry[0]):
+                  continue
+              identifier = entry[0]
+              metadata = read_only([*docker, "inspect", "--format",
+                                    '{{.Config.WorkingDir}}\t{{index .Config.Labels "org.opencontainers.image.revision"}}',
+                                    identifier])
+              if metadata is None:
+                  continue
+              inspected += 1
+              if metadata.rstrip() == "/opt/workspacex/apps/api\t" + exact_source:
+                  exact_api.append(identifier)
+          containers = list(dict.fromkeys(exact_api + containers))
           print(json.dumps({"docker_inventory_readable": listing is not None,
-                            "containers_visible": len(entries), "api_containers": len(containers)}))
+                            "containers_visible": len(entries), "containers_inspected": inspected,
+                            "exact_api_containers": len(exact_api), "api_containers": len(containers)}))
           for start, end, ids in windows:
               logs = {"journal": read_only(["journalctl", "-u", "workspacex-api", "--since", start,
                                              "--until", end, "--no-pager", "--quiet"])}
-              for index, container in enumerate(sorted(containers)[:4], start=1):
+              for index, container in enumerate(containers[:4], start=1):
                   logs[f"api_container_{index}"] = read_only([*docker, "logs", "--since", start, "--until", end, container], include_stderr=True)
               for source, log in logs.items():
                   result = {"source": source, "from": start, "until": end, "readable": log is not None}
