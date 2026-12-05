@@ -1,4 +1,4 @@
-import { RenderedDiagramLayout, type RenderedDiagramLayout as Layout, type WhiteboardOperationActor } from '@repo/contracts/whiteboard-operation';
+import { RenderedDiagramLayout, type RenderedDiagramLayout as Layout, type WhiteboardOperationActor, type WhiteboardArtifactPlacement } from '@repo/contracts/whiteboard-operation';
 import type { WhiteboardCommand, WhiteboardObject } from '@repo/contracts/whiteboard-document';
 import type { ShapeContent, ShapeVariant } from './content-object-model';
 import {localPointFromScene} from './spatial-geometry';
@@ -46,7 +46,7 @@ export function renderedLayoutToCommands(input: unknown, actor: WhiteboardOperat
         color: typeof source.style.color === 'string' ? source.style.color : undefined, fontSize: typeof source.style.fontSize === 'number' ? source.style.fontSize : undefined },
       parentId: null, orderKey: String(sourceIndex).padStart(8, '0'),
       ...(source.kind === 'edge' ? { connector: connectorFor(source, id, offset, attach) } : {}),
-      extensionData: { content: { version: 1, type: 'artifact', artifactId: layout.artifactId, sourceId: source.sourceId, sourceRevision: layout.sourceRevision, layoutHash: layout.layoutHash, originalKind: source.kind, originalStyle: source.style, diagramKind: layout.diagramKind, orgId: layout.orgId, offset, fromSourceId: source.fromSourceId, toSourceId: source.toSourceId } },
+      extensionData: { content: { version: 1, type: 'artifact', artifactId: layout.artifactId, sourceId: source.sourceId, sourceRevision: layout.sourceRevision, layoutHash: layout.layoutHash, originalKind: source.kind, originalStyle: source.style, diagramKind: layout.diagramKind, orgId: layout.orgId, offset, fromSourceId: source.fromSourceId, toSourceId: source.toSourceId } satisfies WhiteboardArtifactPlacement },
     };
     if (source.kind === 'node' && !['text', 'sticky'].includes(String(source.style.shape))) {
       const variants: Record<string, ShapeVariant> = { rect: 'rectangle', round: 'rounded-rectangle', stadium: 'terminator', diamond: 'diamond', circle: 'circle', participant: 'rectangle' };
@@ -63,14 +63,14 @@ export function renderedLayoutToCommands(input: unknown, actor: WhiteboardOperat
       const fromPoint = {x:Number(source.style.toX)+offset.x+source.style.selfLoopWidth,y:Number(source.style.toY)+offset.y};
       const toPoint = { x:Number(source.style.fromX)+offset.x,y:fromPoint.y };
       const from=attach(source.fromSourceId!,fromPoint),to=attach(source.toSourceId!,toPoint);
-      commands.push({ type: 'create', object: { id: helperId, schemaVersion: 1, kind: 'connector', geometry: { x: toPoint.x, y: toPoint.y, width: source.style.selfLoopWidth, height: 1, rotation: 0 }, text: '', style: object.style, parentId: null, orderKey: `${object.orderKey}-return`, connector: { from:from.id,to:to.id,fromAnchor:'bottom',toAnchor:'bottom',fromOffset:from.offset,toOffset:to.offset, type: 'straight', endStyle: 'arrow', lineStyle: object.connector.lineStyle }, extensionData: { content: {type:'artifact-helper',artifactId:layout.artifactId,sourceId:source.sourceId,role:'message-return'} } } });
+      commands.push({ type: 'create', object: { id: helperId, schemaVersion: 1, kind: 'connector', geometry: { x: toPoint.x, y: toPoint.y, width: source.style.selfLoopWidth, height: 1, rotation: 0 }, text: '', style: object.style, parentId: null, orderKey: `${object.orderKey}-return`, connector: { from:from.id,to:to.id,fromAnchor:'bottom',toAnchor:'bottom',fromOffset:from.offset,toOffset:to.offset, type: 'straight', endStyle: 'arrow', lineStyle: object.connector.lineStyle }, extensionData: { content: {type:'artifact-helper',artifactId:layout.artifactId,sourceId:source.sourceId,role:'message-return'} satisfies WhiteboardArtifactPlacement } } });
     }
     if (source.kind === 'node' && source.style.shape === 'participant' && typeof source.style.lifelineHeight === 'number' && source.style.lifelineHeight > 0) {
       const helperId = `${id(source.sourceId)}_lifeline`;
       if (generatedIds.has(helperId)) throw new Error('BOARD_ARTIFACT_ID_COLLISION');
       generatedIds.add(helperId);
       const x = object.geometry.x + object.geometry.width / 2, y = object.geometry.y + object.geometry.height;
-      commands.push({ type: 'create', object: { id: helperId, schemaVersion: 1, kind: 'connector', geometry: { x, y, width: 1, height: source.style.lifelineHeight, rotation: 0 }, text: '', style: { stroke: '#64748b' }, parentId: null, orderKey: `${object.orderKey}-lifeline`, connector: { from:object.id,to:object.id,fromAnchor:'bottom',toAnchor:'bottom',fromOffset:attach(source.sourceId,{x,y}).offset,toOffset:attach(source.sourceId,{x,y:y+source.style.lifelineHeight}).offset, type: 'straight', endStyle: 'none', lineStyle: 'dashed' }, extensionData: { content: { type: 'artifact-helper', artifactId: layout.artifactId, sourceId: source.sourceId, role: 'lifeline' } } } });
+      commands.push({ type: 'create', object: { id: helperId, schemaVersion: 1, kind: 'connector', geometry: { x, y, width: 1, height: source.style.lifelineHeight, rotation: 0 }, text: '', style: { stroke: '#64748b' }, parentId: null, orderKey: `${object.orderKey}-lifeline`, connector: { from:object.id,to:object.id,fromAnchor:'bottom',toAnchor:'bottom',fromOffset:attach(source.sourceId,{x,y}).offset,toOffset:attach(source.sourceId,{x,y:y+source.style.lifelineHeight}).offset, type: 'straight', endStyle: 'none', lineStyle: 'dashed' }, extensionData: { content: { type: 'artifact-helper', artifactId: layout.artifactId, sourceId: source.sourceId, role: 'lifeline' } satisfies WhiteboardArtifactPlacement } } });
     }
   }
   return commands;
