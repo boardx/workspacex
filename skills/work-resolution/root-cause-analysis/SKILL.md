@@ -1,6 +1,6 @@
 ---
 name: root-cause-analysis
-version: 1.0.0
+version: 1.0.1
 capability_id: WX-WORK-S011
 metadata:
   work:
@@ -765,6 +765,10 @@ metadata:
 4. **候选原因按类别铺开**：类别表见 `references/categories.md`；每个候选必须挂到差异或变化上，挂不上的进 `discardedCandidates`。
 5. **假设检验（可证伪）**：每个候选写预测；方法 distinction-check / data-comparison / reproduction / record-check。**无法解释 IS NOT 一侧的假设直接 refuted**；`reproduction` 只能由人执行（`performedBy="human"`），Skill 不得声称自己复现。
 6. **因果图与根因判定**：节点 problem / direct-cause / condition / control-gap / systemic-cause；边 causes（充分贡献）/ enables（必要条件）。根因 = 满足 (a) 反事实（图求值：强制置否后 problem 不再成立）(b) 可控（`outsideControl=false`）(c) 系统性（不命中无责词表、不含人名）且 kind ∈ {control-gap, systemic-cause} 的节点；已验证集要求 N 到 problem 全路径逐边 `supported`、证据非空且非纯 recollection。根因分 `occurrence` 与 `escape`（incident / process-deviation 两类各至少一个，否则 provisional）。
+   - 先构图，再对每个可控的 `control-gap` 或 `systemic-cause` 节点单独置否并重算问题。节点成立需要所有 `enables` 前驱成立；若有 `causes` 前驱，还需要其中至少一个成立。无入边的条件默认成立。只有原图中的问题成立、置否后问题不再成立的节点才进入候选集。
+   - `rootCauses` 必须完整列出候选集，每个节点只列一次，且不得同时放进 `contributingFactors`。证据尚未逐边核实的候选仍列出，按状态判定表标为待确认。症状和直接触发事件不得登记为根因。
+   - `occurrence` 表示本可阻止问题发生的控制缺口，例如有证据表明上线前缺少容量校验。发布或配置变更本身仍按其直接因果角色分类。`escape` 表示本可发现已经存在的问题却未发现的检测缺口，填写 `missedDetectionPoint`，并用独立证据支持它。不要仅凭没有告警推断缺少发生预防控制。
+
 7. **改进候选，不派人**：类型 eliminate / prevent / detect / mitigate，绑定 `cutsEdgeIds`。
 8. **有效性验证指标**：`verificationSignal`（看什么数、多久、多少算有效）；没有就是 null 并进 `openQuestions`。
 9. **定稿状态**：按判定表得到 provisional / confirmed / inconclusive（互斥穷尽 + 封顶只降不升）；模型给出的 status 由服务端按同一判定表重算，不一致即失败。

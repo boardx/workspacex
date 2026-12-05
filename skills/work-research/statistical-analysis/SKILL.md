@@ -1,6 +1,6 @@
 ---
 name: statistical-analysis
-version: 1.0.1
+version: 1.0.2
 capability_id: WX-WORK-S161
 metadata:
   work:
@@ -635,6 +635,12 @@ metadata:
 ## 这个 Skill 解决什么问题
 
 回答一个具体问题：「这组已经过校验的数据，对一个事先写下的统计假设，能给出多大、多确定的定量结论？」
+
+## 验证分流后再做检验
+
+1. 核对数据快照、上游校验和预注册记录。对实验先用执行器按随机化单位计算实际分流，与预注册比例比较，并保留执行器给出的卡方统计量、p 值和分流计数。
+2. 当分流比例失衡检验得出 `pValue < 0.001` 时，输出 `srm.detected = true` 和 `verdict = "invalid-design"`。每条原假设仍出现在 `results`，设 `method = "not-run"`、`notRunReason = "srm-detected"`、`n = {}`、`allowedAssertion = "do-not-report"`。估计值、置信区间端点、假设检验 p 值和统计量均为 JSON `null`，保留预注册的校正信息。先由实验负责人排查分流。
+3. 返回单一 JSON 对象，保留执行器的快照、方案与代码摘要。输出遇到极小的有限 p 值时用合法 JSON 数值，可使用科学记数法。
 
 ## 输入 / 输出契约
 

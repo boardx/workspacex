@@ -1,6 +1,6 @@
 ---
 name: market-sizing
-version: 1.0.1
+version: 1.0.2
 capability_id: WX-WORK-S167
 metadata:
   work:
@@ -558,6 +558,12 @@ metadata:
 ## 这个 Skill 解决什么问题
 
 回答一个问题：「在明确的市场定义、口径与时点下，这个市场有多大、我们能拿到多少，以及这个数字对哪几个假设最敏感？」
+
+## 核实来源并对账两种估算
+
+1. 通过授权来源核对口径、单位、年份和引用，再用计算器分别算自上而下与自下而上的 TAM。保留两个值和计算器回执。底层分段的 `driverTrace` 按输入驱动顺序记录已核实数值，用 `×` 连接，中间不加空格或千位分隔符。
+2. 同口径两法的 `gapPct` 为 `100 × |topDown − bottomUp| / ((topDown + bottomUp) / 2)`；两值相等时为 0。差异不超过容差（默认 20%）时为 `reconciled`，超限时为 `unreconciled` 并列出范围差异。只有一种方法时为 `single-method`。分别显示两种 TAM 值。
+3. 保留计算器核实后的 SAM/SOM 及适用场景，SOM 是份额场景。两法完成对账、来源独立且情景依据已核实，无影响决策的限制时，可以标为 `decision-grade`。有单一方法、超容差或缺失依据时说明局限。
 
 ## 输入 / 输出契约
 

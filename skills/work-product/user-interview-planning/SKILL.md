@@ -1,6 +1,6 @@
 ---
 name: user-interview-planning
-version: 1.2.1
+version: 1.2.2
 capability_id: WX-WORK-S062
 metadata:
   work:
@@ -718,6 +718,14 @@ metadata:
 ## 这个 Skill 解决什么问题
 
 从决策问题推出研究问题、证据缺口与方法映射，产出带分层下限与停止规则的招募计划与提纲。
+
+## 交接与追问核对
+
+如果 `context.situation` 显式给出标记为 RQ 的研究问题，先排除已被证据回答、超范围、需用其他方法以及不必要的敏感问题。其余保留原序和原文，按顺序编号 `RQ1`、`RQ2` 等。下游按这些编号和文字对账，不改写成主持人的访谈提问。
+
+提纲按 `warmup`、`core`、`counterexample`、`closing` 排列，每段至少有两条独立的 `question`。每条研究问题至少在核心段和反例段各有一个问题。核心问题使用 `core-<RQ编号>`；紧跟该问题的追问使用 `core-<RQ编号>-probe`，`parentItemId` 写前一条核心问题的完整 ID。追问继承父问题所覆盖的研究问题。纯致谢和权利告知标为 `script`。
+
+先核对具体决策、招募分层、试访是否留出名额、各段时长及题目质量。缺具体决策或目标人群时输出 `needs-clarification`。存在阻塞项时输出 `blocked`。计划完整且无阻塞项时输出 `ready-for-review`，由人工审阅后再执行。试访资料不进入正式访谈证据集，同意、跳题和退出权不作为招募筛除条件。
 
 ## 输入 / 输出契约
 
