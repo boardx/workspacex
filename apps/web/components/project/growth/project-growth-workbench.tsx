@@ -120,12 +120,12 @@ export function ProjectGrowthWorkbench({ projectId, tabHref, mode, step, boardId
           </div>
         )}
         {mapping && canEmbed ? (
-          <Button type="button" aria-controls={boardOpen ? boardPanelId : undefined} aria-expanded={boardOpen} data-testid="growth-primary-action"
+          <Button type="button" variant="primary" aria-controls={boardOpen ? boardPanelId : undefined} aria-expanded={boardOpen} data-testid="growth-primary-action"
             onClick={(event) => boardOpen ? boardHeading.current?.focus() : openBoard(event.currentTarget)}>
             {c.board}<ArrowRight aria-hidden className="h-4 w-4" />
           </Button>
         ) : (
-          <Button asChild>
+          <Button asChild variant="primary">
             <Link href={primary.href} data-testid="growth-primary-action">
               {primary.label}<ArrowRight aria-hidden className="h-4 w-4" />
             </Link>
