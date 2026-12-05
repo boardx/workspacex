@@ -94,7 +94,7 @@ concurrency:
 
 jobs:
   qa-chat-failure-trace:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.qa_chat_failure_trace && !inputs.aidt_auth_readonly && !inputs.owned_failure_readonly && !inputs.qa_chat_failure_trace }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.qa_chat_failure_trace && !inputs.aidt_auth_readonly && !inputs.owned_failure_readonly }}
     runs-on: [self-hosted, linux, x64, workspacex]
     permissions: {}
     timeout-minutes: 4
@@ -262,7 +262,7 @@ jobs:
           exit 1
 
   readonly-gates:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.aidt_auth_readonly && !inputs.owned_failure_readonly }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.aidt_auth_readonly && !inputs.owned_failure_readonly && !inputs.qa_chat_failure_trace }}
     runs-on: [self-hosted, linux, x64, workspacex]
     permissions:
       contents: read
