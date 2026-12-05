@@ -10,3 +10,5 @@ export function createViewport(host: HTMLElement): {
 };
 
 export function exportModel(parts: readonly Part[], format: Format, name: string): Promise<Blob>;
+
+export function importSand3D(source: string): Promise<{ glb: ArrayBuffer; dimensions: [number, number, number] }>;

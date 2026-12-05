@@ -8,6 +8,7 @@ export type Asset = Readonly<{
   url: string;
   attribution: string;
   license?: string;
+  geometry?: ArrayBuffer;
 }>;
 
 const gallery = "https://sand3d.sandflow.ai/gallery.html";
@@ -70,9 +71,9 @@ export type Part = Readonly<{
   z: number;
   yaw: number;
   scale: number;
-}> & ({ kind: "asset"; asset: Asset } | { kind: "forma"; glb: ArrayBuffer; parameters: Record<string, number> });
+}> & ({ kind: "asset"; asset: Asset } | { kind: "forma"; glb: ArrayBuffer; parameters: Record<string, number | string> });
 
-export type Version = { id: number; label: string; asset: Asset; parts: readonly Part[]; detail: string };
+export type Version = { id: number; label: string; asset?: Asset; parts: readonly Part[]; detail: string };
 
 function termMatches(text: string, term: string) {
   if (!/^[a-z0-9-]+$/.test(term)) return text.includes(term);
@@ -100,7 +101,7 @@ export function placeAsset(asset: Asset, previous: readonly Part[], scale = 1, y
   const base = asset.use === "base";
   const width = Math.max(asset.dimensions[0], asset.dimensions[2]) * scale;
   const currentEdge = Math.max(0, ...previous.map((part) => {
-    const span = part.kind === "asset" ? Math.max(part.asset.dimensions[0], part.asset.dimensions[2]) * part.scale : part.parameters.width ?? 0;
+    const span = part.kind === "asset" ? Math.max(part.asset.dimensions[0], part.asset.dimensions[2]) * part.scale : Number(part.parameters.width ?? 0);
     return part.x + span / 2;
   }));
   return {

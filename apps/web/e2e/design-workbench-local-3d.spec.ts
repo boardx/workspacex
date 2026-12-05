@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { SESSION_TOKEN_STORAGE_KEY } from "../lib/api-client";
 import { SESSION_STORAGE_KEY } from "../components/session/session-provider";
 
@@ -9,11 +9,7 @@ test.use({
   },
 });
 
-test("design dialog, Sand3D prompt variants and local multi-format export", async ({ page }, testInfo) => {
-  test.setTimeout(150_000);
-  const designWrites: string[] = [];
-  const modelErrors: string[] = [];
-  let listAvailable = true;
+async function mockThreeDAuth(page: Page) {
   await page.addInitScript(({ tokenKey, sessionKey }) => {
     localStorage.setItem(tokenKey, "fixture");
     localStorage.setItem(sessionKey, JSON.stringify({
@@ -26,6 +22,14 @@ test("design dialog, Sand3D prompt variants and local multi-format export", asyn
       orgRole: "lead", teamId: null, projectRole: null, groupId: null, displayName: "E2E User", avatarUrl: null,
     },
   }));
+}
+
+test("design dialog, Sand3D prompt variants and local multi-format export", async ({ page }, testInfo) => {
+  test.setTimeout(150_000);
+  const designWrites: string[] = [];
+  const modelErrors: string[] = [];
+  let listAvailable = true;
+  await mockThreeDAuth(page);
   await page.route("**/pm-designs**", async (route) => {
     if (route.request().method() !== "GET") {
       designWrites.push(route.request().url());
@@ -145,4 +149,84 @@ test("design dialog, Sand3D prompt variants and local multi-format export", asyn
   await expect(page.getByTestId("add-sand3d")).toBeEnabled();
   expect(designWrites).toEqual([]);
   expect(modelErrors).toEqual([]);
+});
+
+test("dialogue plans geometry from the live scene, imports a dataset mesh and exports two Forma alternatives", async ({ page }) => {
+  test.setTimeout(150_000);
+  await mockThreeDAuth(page);
+  await page.route("**/pm-designs", (route) => route.fulfill({ json: { items: [] } }));
+  const requests: Array<{ turns: Array<{ text: string }>; scene: Array<{ id: string }> }> = [];
+  await page.route("**/pm-designs/3d-conversation", async (route) => {
+    requests.push(route.request().postDataJSON());
+    if (requests.length === 1) {
+      await route.fulfill({ json: { kind: "question", message: "现有双孔底板上的壳体需要多宽？" } });
+      return;
+    }
+    expect(requests[1]?.turns).toHaveLength(3);
+    expect(requests[1]?.turns.at(-1)?.text).toContain("40");
+    expect(requests[1]?.scene).toEqual(expect.arrayContaining([expect.objectContaining({ id: "sand3d-bracket" })]));
+    await route.fulfill({ json: { kind: "plan", message: "设计两种壁厚的壳体。", plan: {
+      prompt: "为双孔底板设计一个宽 40 mm 的传感器壳体。", search: "mounting bracket", referenceLength: null,
+      variants: [2, 3].map((wall) => ({ title: `壁厚 ${wall}`, why: "比较两种壁厚", placement: "atop",
+        replacePartId: null, recipe: { shape: "housing", width: 40, depth: 28, height: 20, hole: 8, wall } })),
+    } } });
+  });
+  const retrieved = { dataset: "sand3d-objaverse", row: 33, assetId: "objaverse:test", title: "Dataset bracket",
+    attribution: "Fixture mesh", sourceLicense: "CC-BY-4.0", datasetUrl: "https://huggingface.co/datasets/Sandflow/sand3d-objaverse" };
+  await page.route("**/pm-designs/3d-search", async (route) => {
+    expect(route.request().postDataJSON()).toEqual({ query: "mounting bracket" });
+    await route.fulfill({ json: { results: [retrieved] } });
+  });
+  await page.route("**/pm-designs/3d-asset", async (route) => {
+    expect(route.request().postDataJSON()).toEqual({ dataset: retrieved.dataset, row: 33, assetId: retrieved.assetId });
+    await route.fulfill({ json: { usda: `#usda 1.0
+(
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+def Xform "assembly"
+{
+    def Mesh "plate"
+    {
+        int[] faceVertexCounts = [3, 3, 3, 3]
+        int[] faceVertexIndices = [0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3]
+        point3f[] points = [(0,0,0), (0.05,0,0), (0,0.05,0), (0,0,0.05)]
+    }
+}` } });
+  });
+  const writes: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && new URL(request.url()).pathname.endsWith("/pm-designs")) writes.push(request.url());
+  });
+
+  await page.goto("/studio/design-workbench");
+  await page.getByTestId("workbench-new").click();
+  await page.getByTestId("project-dialog-template").click();
+  await page.getByRole("menuitemradio", { name: /3D/ }).click();
+  await page.getByTestId("project-dialog-open-3d").click();
+  await page.getByTestId("add-sand3d").click();
+  await page.getByTestId("three-d-chat-input").fill("请给底板做壳体");
+  await page.getByTestId("three-d-chat-send").click();
+  await expect(page.getByTestId("three-d-turn-assistant")).toContainText("现有双孔底板");
+  await page.getByTestId("three-d-chat-input").fill("宽 40 mm，需要顶孔");
+  await page.getByTestId("three-d-chat-send").click();
+  await expect(page.getByTestId("three-d-plan")).toContainText("宽 40 mm");
+  await expect(page.getByTestId("three-d-dataset-result")).toContainText("Dataset bracket");
+  await page.getByTestId("three-d-build-plan").click();
+  await expect(page.getByTestId("build-status")).toContainText("2 套不同几何", { timeout: 30_000 });
+  const files: Buffer[] = [];
+  for (const version of [1, 2]) {
+    await page.getByTestId(`prototype-version-${version}`).click();
+    const pending = page.waitForEvent("download");
+    await page.getByTestId("export-menu").click();
+    await page.getByTestId("export-glb").click();
+    const data = await readFile(await (await pending).path());
+    const gltf = JSON.parse(data.subarray(20, 20 + data.readUInt32LE(12)).toString());
+    expect(gltf.meshes).toHaveLength(3);
+    expect(gltf.nodes.some((node: { name?: string }) => node.name === "Dataset bracket")).toBe(true);
+    expect(gltf.nodes.find((node: { name?: string }) => node.name === `Forma · 壁厚 ${version + 1}`).extras.dimensionsMm.wall).toBe(version + 1);
+    files.push(data.subarray(28 + data.readUInt32LE(12)));
+  }
+  expect(files[0]?.equals(files[1]!)).toBe(false);
+  expect(writes).toEqual([]);
 });
