@@ -10,6 +10,8 @@ COPY --chown=node:node packages ./packages
 COPY --chown=node:node shared ./shared
 COPY --chown=node:node skills/localizations ./skills/localizations
 COPY --chown=node:node skills/starter-packs ./skills/starter-packs
+COPY --chown=node:node skills/work-resolution/response-drafting/references/commitment-lexicon.json ./skills/work-resolution/response-drafting/references/commitment-lexicon.json
+COPY --chown=node:node skills/work-research/executive-briefing/references/briefing-lexicon.json ./skills/work-research/executive-briefing/references/briefing-lexicon.json
 # Official role workflow references are resolved from these canonical runtime assets.
 COPY --chown=node:node requirements/work-stack-v2/workflows ./requirements/work-stack-v2/workflows
 COPY --chown=node:node apps/api ./apps/api
@@ -19,6 +21,8 @@ COPY --chown=node:node apps/deep-agent-service/langgraph.json ./apps/api/config/
 COPY --chown=node:node deploy/aliyun/images/api.tsconfig.json ./apps/api/tsconfig.release.json
 FROM sources AS build
 RUN --mount=type=cache,id=workspacex-cloud-pnpm,target=/root/.local/share/pnpm/store npm_config_registry="$NPM_REGISTRY" pnpm install --frozen-lockfile --filter @repo/api...
+# Match the Web release build heap budget for TypeScript's full program.
+ENV NODE_OPTIONS=--max-old-space-size=3072
 RUN --network=none pnpm --filter @repo/contracts exec tsc -p tsconfig.release.json \
  && pnpm --filter @repo/api exec tsc -p tsconfig.release.json \
  && printf typechecked > /api-typecheck.ok
@@ -54,7 +58,7 @@ RUN set -eu; for entry in \
   test -r ../../packages/contracts/package.json; \
   test -r ../../skills/localizations/work-stack-v2.json; \
   test -n "$(find migrations -maxdepth 1 -type f -print -quit)"; \
-  node --import tsx --input-type=module -e "await import('zod'); const {loadInterviewReportSkill}=await import('./src/infrastructure/skill/interview-report-skill.ts'); const {FileSkillStarterPackSource,resolveSkillStarterPackRoot}=await import('./src/infrastructure/skill/file-skill-starter-pack-source.ts'); await loadInterviewReportSkill(new FileSkillStarterPackSource(resolveSkillStarterPackRoot()))"; \
+  node --import tsx --input-type=module -e "await import('./src/application/work-eval/loopback-agents.ts'); await import('zod'); const {loadInterviewReportSkill}=await import('./src/infrastructure/skill/interview-report-skill.ts'); const {FileSkillStarterPackSource,resolveSkillStarterPackRoot}=await import('./src/infrastructure/skill/file-skill-starter-pack-source.ts'); await loadInterviewReportSkill(new FileSkillStarterPackSource(resolveSkillStarterPackRoot()))"; \
   node --import tsx scripts/verify-official-role-packs.ts
 EXPOSE 3200
 CMD ["node", "--import", "tsx", "src/main.ts"]

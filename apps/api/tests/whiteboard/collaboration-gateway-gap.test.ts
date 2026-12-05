@@ -42,7 +42,7 @@ it('queues ten same-board writers before the store and broadcasts every committe
     get: async () => ({id: boardId, name: 'concurrent', ownerId: 'owner', role: 'editor', archived: false,
       lifecycleRevision: 0, tagIds: [], tagsRevision: 0, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString()}),
     mentionableMembers: async () => [], list: async () => ({items: [], nextCursor: null}), create: async () => { throw new Error('unused'); },
-    update: async () => null, permanentlyDelete: async () => null, members: async () => null,
+    update: async () => null, updateCover: async () => null, permanentlyDelete: async () => null, members: async () => null,
     putMember: async () => false, removeMember: async () => false,
   };
   const server = createServer(); servers.push(server);
@@ -107,7 +107,7 @@ it('fills an external seq gap and isolates an observer whose access was revoked'
   const boards: WhiteboardRepository = {
     mentionableMembers: async () => [],
     get: async () => ({ id: boardId, name: 'gap', ownerId: principal.userId, role: 'owner', archived: false, lifecycleRevision: 0, tagIds: [], tagsRevision: 0, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }),
-    list: async () => ({items:[],nextCursor:null}), create: async () => { throw new Error('unused'); }, update: async () => null, permanentlyDelete: async () => null,
+    list: async () => ({items:[],nextCursor:null}), create: async () => { throw new Error('unused'); }, update: async () => null, updateCover: async () => null, permanentlyDelete: async () => null,
     members: async () => null, putMember: async () => false, removeMember: async () => false,
   };
   const server = createServer(); servers.push(server);
@@ -157,7 +157,7 @@ it('rejects an oversized inbound frame in transport before JSON or Zod parsing',
   const boards: WhiteboardRepository = {
     mentionableMembers: async () => [],
     get: async () => ({ id: boardId, name: 'frame', ownerId: principal.userId, role: 'owner', archived: false, lifecycleRevision: 0, tagIds: [], tagsRevision: 0, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }),
-    list: async () => ({items:[],nextCursor:null}), create: async () => { throw new Error('unused'); }, update: async () => null, permanentlyDelete: async () => null,
+    list: async () => ({items:[],nextCursor:null}), create: async () => { throw new Error('unused'); }, update: async () => null, updateCover: async () => null, permanentlyDelete: async () => null,
     members: async () => null, putMember: async () => false, removeMember: async () => false,
   };
   const parse = vi.spyOn(WhiteboardClientMessage, 'parse'), server = createServer(); servers.push(server);
@@ -174,7 +174,7 @@ it('classifies resume safely and publishes bounded editing presence without pers
   const boardId=randomUUID(),principal={orgId:toOrgId('gateway-resume-test'),userId:'grace'},doc=createWhiteboardDocument();
   let appendCalls=0;
   const store:WhiteboardCollaborationStore={loadInTransaction:async()=>{throw new Error('unused')},head:async()=>({epoch:4,seq:8,role:'editor',archived:false}),load:async()=>({epoch:4,seq:8,role:'editor',archived:false,update:Y.encodeStateAsUpdate(doc)}),append:async()=>{appendCalls++;throw new Error('unused')},writeCommands:async()=>{throw new Error('unused')},writeCommandsInTransaction:async()=>{throw new Error('unused')}};
-  const boards:WhiteboardRepository={mentionableMembers:async()=>[],get:async()=>({id:boardId,name:'resume',ownerId:'owner',role:'editor',archived:false,lifecycleRevision:0,tagIds:[],tagsRevision:0,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()}),list:async()=>({items:[],nextCursor:null}),permanentlyDelete:async()=>null,create:async()=>{throw new Error('unused')},update:async()=>null,members:async()=>null,putMember:async()=>false,removeMember:async()=>false};
+  const boards:WhiteboardRepository={mentionableMembers:async()=>[],get:async()=>({id:boardId,name:'resume',ownerId:'owner',role:'editor',archived:false,lifecycleRevision:0,tagIds:[],tagsRevision:0,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()}),list:async()=>({items:[],nextCursor:null}),permanentlyDelete:async()=>null,create:async()=>{throw new Error('unused')},update:async()=>null,updateCover:async()=>null,members:async()=>null,putMember:async()=>false,removeMember:async()=>false};
   const server=createServer();servers.push(server);attachWhiteboardGateway(server,{store,boards,principals:{resolve:async()=>principal},identities:{resolve:async()=>({displayName:'Grace',avatarUrl:'https://assets.example/grace.png',principalKind:'user'})}});await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
   const ws=new WebSocket(`ws://127.0.0.1:${(server.address() as AddressInfo).port}/whiteboards/${boardId}/sync`,[WHITEBOARD_SYNC.protocol,`${WHITEBOARD_SYNC.bearerSubprotocolPrefix}token`]);
   const messages:ServerMessage[]=[];ws.on('message',(raw:RawData)=>messages.push(WhiteboardServerMessage.parse(JSON.parse(raw.toString()))));await new Promise<void>((resolve,reject)=>{ws.once('open',resolve);ws.once('error',reject)});
@@ -289,7 +289,7 @@ it.each([
     loadInTransaction:async()=>({epoch:1,seq:0,role:'viewer',archived:false,update:Y.encodeStateAsUpdate(doc)}),
     append:async()=>{throw new Error('unused');},writeCommands:async()=>{throw new Error('unused');},writeCommandsInTransaction:async()=>{throw new Error('unused');},
   };
-  const boards:WhiteboardRepository={mentionableMembers:async()=>[],get:async()=>({id:boardId,name:'monitor',ownerId:'owner',role:'viewer',archived:false,lifecycleRevision:0,tagIds:[],tagsRevision:0,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()}),list:async()=>({items:[],nextCursor:null}),permanentlyDelete:async()=>null,create:async()=>{throw new Error('unused');},update:async()=>null,members:async()=>null,putMember:async()=>false,removeMember:async()=>false};
+  const boards:WhiteboardRepository={mentionableMembers:async()=>[],get:async()=>({id:boardId,name:'monitor',ownerId:'owner',role:'viewer',archived:false,lifecycleRevision:0,tagIds:[],tagsRevision:0,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()}),list:async()=>({items:[],nextCursor:null}),permanentlyDelete:async()=>null,create:async()=>{throw new Error('unused');},update:async()=>null,updateCover:async()=>null,members:async()=>null,putMember:async()=>false,removeMember:async()=>false};
   const server=createServer();servers.push(server);attachWhiteboardGateway(server,{store,boards,principals:{resolve:async()=>principal}});
   await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
   const ws=new WebSocket(`ws://127.0.0.1:${(server.address() as AddressInfo).port}/whiteboards/${boardId}/sync`,[WHITEBOARD_SYNC.protocol,`${WHITEBOARD_SYNC.bearerSubprotocolPrefix}token`]);

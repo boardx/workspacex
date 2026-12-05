@@ -166,6 +166,7 @@ function useCopilotKitV2PanelController({
   onThreadResolved?: (threadId: string) => void;
   /** issue #2046（CK-P1）—— 见外层 `CopilotKitV2Panel` 同名 prop。 */
   onMessageSent?: () => void;
+  onLeaveUnavailableThread?: (() => void) | undefined;
   /**
    * issue #2050 —— 一条消息被「落地为产物」之后触发，外壳据此重读右栏「产物」。
    * 与 `onMessageSent` 分开而不是复用它：那个是"发了一条消息"，这个是"多了一条产物"，
@@ -1996,7 +1997,7 @@ export function CopilotKitV2PanelBody(props: Parameters<typeof useCopilotKitV2Pa
   const timeline = conversation?.target === null;
   const streamSlots = timeline ? { ...view.streamSlots, tail: <>{view.streamSlots.tail}{contribution}</> } : view.streamSlots;
   return <>
-    <CopilotKitV2PanelView {...view} streamSlots={streamSlots} conversationControls={timeline || conversation?.target ? undefined : contribution} />
+    <CopilotKitV2PanelView {...view} onLeaveUnavailableThread={props.onLeaveUnavailableThread} streamSlots={streamSlots} conversationControls={timeline || conversation?.target ? undefined : contribution} />
     {conversation?.target && createPortal(contribution, conversation.target)}
   </>;
 }

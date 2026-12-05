@@ -1,6 +1,7 @@
 "use client";
 import { renderChatPhase } from "@/lib/chat-runtime-display";
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { useI18n } from "@/lib/i18n/provider";
 import type { chatInspectorZhCN } from "@/lib/i18n/namespaces/chat-inspector";
 import type { ChatHostPanel } from "./chat-host-panel";
@@ -103,6 +104,8 @@ export interface ChatTaskInspectorProps {
   readonly hostPanel?: ChatHostPanel;
   readonly sessionOverview?: boolean;
   readonly overlayOverview?: boolean;
+  readonly overviewTriggerTarget?: HTMLElement | null;
+  readonly onDesktopOverviewOpenChange?: (open: boolean) => void;
   readonly citedMessages?: readonly {
     id: string;
     citations: readonly { citationId: string; sourceFullName: string }[];
@@ -488,6 +491,22 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
   const sizable = !mobile && !collapsed && !overlay;
   const floating = useOverview && sizable;
   const showOverview = useOverview && overview && !collapsed;
+  const { onDesktopOverviewOpenChange } = props;
+  React.useLayoutEffect(() => {
+    onDesktopOverviewOpenChange?.(overlay && !collapsed);
+  }, [collapsed, onDesktopOverviewOpenChange, overlay]);
+
+  const headerTrigger = overlay ? props.overviewTriggerTarget : null;
+  const overviewToggle = (
+          <button type="button" aria-label={t(collapsed ? "chatInspector.expand" : "chatInspector.collapse")}
+            data-testid={collapsed ? "chat-task-workbench-inspector-expand" : "chat-task-workbench-inspector-collapse"}
+            aria-expanded={!collapsed} onClick={() => {
+              if (collapsed) { setOverview(true); setOverride("expanded"); }
+              else closeInspector();
+            }} className="flex h-8 w-8 items-center justify-center rounded-control text-muted-foreground transition-colors duration-fast hover:bg-muted">
+            {collapsed ? <PanelRightOpen aria-hidden className="h-4 w-4" /> : <PanelRightClose aria-hidden className="h-4 w-4" />}
+          </button>
+  );
 
   const inspector = (
     <aside
@@ -499,7 +518,7 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
         "relative flex shrink-0 flex-col border-l border-border-subtle bg-panel-alt",
         overlay && "absolute right-2 top-2 z-20 mt-0 max-h-[calc(100%_-_1rem)] rounded-card border-0",
         overlay && !collapsed && "border border-border-subtle bg-card shadow-md",
-        overlay && !collapsed && (showOverview ? "w-[calc(15%_-_1rem)]" : "w-[min(32rem,55%)]"),
+        overlay && !collapsed && (showOverview ? "w-[calc(25%_-_1rem)]" : "w-[min(32rem,55%)]"),
         overlay && collapsed && "bg-transparent",
         floating && "mx-3 mt-3 max-h-[calc(100%_-_1.5rem)] self-start rounded-card border bg-card shadow-md",
         mobile ? "min-h-0 flex-1 w-full border-l-0" : collapsed ? "w-10" : undefined,
@@ -530,14 +549,7 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
           {!collapsed && (showOverview
             ? <h2 className="text-13 font-semibold">{t("chatInspector.overview")}</h2>
             : <button type="button" className="text-13 text-muted-foreground transition-colors duration-fast hover:text-card-foreground" onClick={() => setOverview(true)}>‹ {t("chatInspector.overview")}</button>)}
-          <button type="button" aria-label={t(collapsed ? "chatInspector.expand" : "chatInspector.collapse")}
-            data-testid={collapsed ? "chat-task-workbench-inspector-expand" : "chat-task-workbench-inspector-collapse"}
-            aria-expanded={!collapsed} onClick={() => {
-              if (collapsed) { setOverview(true); setOverride("expanded"); }
-              else closeInspector();
-            }} className="rounded-control p-1 text-muted-foreground transition-colors duration-fast hover:bg-muted">
-            {collapsed ? <PanelRightOpen aria-hidden className="h-4 w-4" /> : <PanelRightClose aria-hidden className="h-4 w-4" />}
-          </button>
+          {headerTrigger ? null : overviewToggle}
         </div>
       ) : <div
         role="tablist"
@@ -642,18 +654,25 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
               <h3 className="font-semibold">{t("chatInspector.resources")}</h3>
               {attachUploadPort && <ChatSidebarUploadButton ctl={attachUploadPort} disabled={!hasSelection || !canUpload} />}
             </div>
-            <OverviewRow label={t(TAB_META.artifacts.labelKey)} detail={String(artifactsCount)} onClick={() => {
-              setArtifactListMode(true);
-              selectTab("artifacts");
-            }} />
-            {artifacts?.items.slice(0, 2).map((item) => (
+            <h4 className="px-2 text-12 font-medium">{t(TAB_META.artifacts.labelKey)}</h4>
+            {!loading && !artifactsError && artifactsCount === 0 && (
+              <p className="px-2 text-12 text-muted-foreground">{t("chatInspector.artifacts.empty")}</p>
+            )}
+            {artifacts?.items.map((item) => (
               <OverviewRow key={item.artifactId} label={item.title} detail={t("chatInspector.previewItem")} onClick={() => {
                 selectTab("artifacts");
                 openArtifactInPanel(item);
               }} />
             ))}
-            <OverviewRow label={t("chatInspector.sources")} detail={String(materialsCount)} onClick={() => selectTab("materials")} />
-            {materials?.items.slice(0, 2).map((item) => (
+            <OverviewRow label={t("chatInspector.artifacts.viewAll")} onClick={() => {
+              setArtifactListMode(true);
+              selectTab("artifacts");
+            }} />
+            <h4 className="px-2 text-12 font-medium">{t("chatInspector.sources")}</h4>
+            {!loading && !materialsError && !materials?.items.length && !props.citedMessages?.some((message) => message.citations.length > 0) && (
+              <p className="px-2 text-12 text-muted-foreground">{t("chatInspector.materials.empty")}</p>
+            )}
+            {materials?.items.map((item) => (
               <OverviewRow key={item.id} label={item.filename} detail={t("chatInspector.previewItem")} onClick={() => {
                 if (!threadId) return;
                 selectTab("artifacts");
@@ -662,13 +681,14 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
             ))}
             {props.citedMessages?.slice().reverse().flatMap((message) => message.citations.map((citation) => ({
               ...citation, messageId: message.id,
-            }))).slice(0, 2).map((citation) => (
+            }))).map((citation) => (
               <OverviewRow key={`${citation.messageId}:${citation.citationId}`} label={citation.sourceFullName}
                 detail={t("chatInspector.locateCitation")} onClick={() => {
                   if (mobile) closeInspector();
                   requestAnimationFrame(() => highlightChatMessage(citation.messageId));
                 }} />
             ))}
+            {loading && <p className="px-2 text-12 text-muted-foreground">{t("ui.loading")}</p>}
             {(materialsError || artifactsError) && <OverviewRow label={t("ui.retry")} onClick={onRetry} />}
           </section>
           {roster !== undefined && <section className="border-t border-border-subtle py-2">
@@ -815,7 +835,7 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
       {inspector}
     </div>
   </>;
-  if (!mobile) return inspector;
+  if (!mobile) return headerTrigger ? <>{createPortal(overviewToggle, headerTrigger)}{!collapsed && inspector}</> : inspector;
   // Host workspaces share the Inspector content without a document-level Escape
   // interceptor: the independent member-chat plugin must keep its own keyboard focus.
   if (hostPanel) return <>

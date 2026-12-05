@@ -46,6 +46,7 @@ export interface BoardFabricStickyAppearance {
   sizingMode: "auto-height" | "fixed" | "auto-size";
   /** Imported diagram notes retain the source renderer text fit. */
   artifactTextFit?: boolean;
+  textPadding?: number;
 }
 
 export interface BoardFabricPanelAppearance {
