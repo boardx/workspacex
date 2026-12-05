@@ -103,7 +103,7 @@ export function BoardMindmapControls({ objects, selectedId, position, disabled, 
   return <>
     <div data-testid="board-mindmap-controls" data-board-chrome="mindmap" style={{ ...layout, padding: BOARD_CHROME_SPACING.padding, gap: BOARD_CHROME_SPACING.gap, '--board-mindmap-control-padding': `${BOARD_CHROME_SPACING.controlPadding}px` } as CSSProperties}
       className="absolute z-30 flex flex-wrap items-center overflow-x-auto rounded-lg border border-border bg-card shadow-sm [&>button]:h-auto [&>button]:min-h-[44px] [&>button]:min-w-0 [&>button]:max-w-full [&>button]:whitespace-normal [&>button]:break-words [&>button]:px-[var(--board-mindmap-control-padding)] [&>button]:py-[var(--board-mindmap-control-padding)]">
-      <BoardToolPopover label="思维导图" placement="right" open={menuOpen} onOpenChange={value => { setMenuOpen(value); if (!value) setReparentId(null); }}
+      <BoardToolPopover label="思维导图" placement="right" expandOnNarrowViewport open={menuOpen} onOpenChange={value => { setMenuOpen(value); if (!value) setReparentId(null); }}
         trigger={<Button variant="ghost" data-testid="board-mindmap-menu"><Network aria-hidden style={{ width: 16, height: 16 }} className="shrink-0" />思维导图</Button>}>
         <div className="grid gap-1" data-board-mindmap-menu-content>
           <Button variant="ghost" className={menuRow} data-testid="board-mindmap-create-root" disabled={blocked} onClick={() => { setMenuOpen(false); void onAction({ action: 'create-root', id: crypto.randomUUID(), text: '中心主题', position }); }}><Plus aria-hidden className="size-4 shrink-0" />新建思维导图</Button>
