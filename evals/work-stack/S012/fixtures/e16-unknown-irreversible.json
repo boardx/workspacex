@@ -1,0 +1,20 @@
+{
+  "decisionBrief": {
+    "reversibility": {
+      "level": "irreversible",
+      "reason": "签署后 36 个月无法退出。"
+    },
+    "assessments": [
+      {
+        "optionId": "A",
+        "criterionId": "speed",
+        "rating": "better",
+        "basis": {
+          "kind": "claim",
+          "id": "moderate"
+        },
+        "loadBearing": true
+      }
+    ]
+  }
+}

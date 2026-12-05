@@ -1,0 +1,1 @@
+{"sqlSource":{"id":"synthetic_readonly","access":"granted","views":[{"name":"v_conversion","columns":{"channel":"text","converted":"number","visits":"number"},"rows":[{"channel":"online","converted":20,"visits":100},{"channel":"offline","converted":0,"visits":0}]}]}}

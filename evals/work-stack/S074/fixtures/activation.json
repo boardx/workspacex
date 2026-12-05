@@ -1,0 +1,1599 @@
+{
+  "documents": [
+    {
+      "sourceId": "cohort-first",
+      "versionId": "v1",
+      "title": "Synthetic activation input",
+      "body": "Synthetic cohort fixture",
+      "activationArtifact": {
+        "kind": "dataset",
+        "value": {
+          "datasetRef": "cohort-first",
+          "cutoff": "2026-09-28T00:00:00.000Z",
+          "unit": "user",
+          "identityKind": "pseudonymous",
+          "eventUnits": {
+            "project_created": "user",
+            "core_action": "user"
+          },
+          "consent": {
+            "preConsentEventsDropped": false
+          },
+          "groups": [
+            {
+              "count": 3100,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "project_created",
+                  "minute": 30
+                },
+                {
+                  "event": "core_action",
+                  "minute": 40380
+                }
+              ]
+            },
+            {
+              "count": 3100,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "project_created",
+                  "minute": 30
+                }
+              ]
+            },
+            {
+              "count": 1216,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "core_action",
+                  "minute": 40380
+                }
+              ]
+            },
+            {
+              "count": 2584,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "cohort-censored",
+      "versionId": "v1",
+      "title": "Synthetic activation input",
+      "body": "Synthetic cohort fixture",
+      "activationArtifact": {
+        "kind": "dataset",
+        "value": {
+          "datasetRef": "cohort-censored",
+          "cutoff": "2026-09-28T00:00:00.000Z",
+          "unit": "user",
+          "identityKind": "pseudonymous",
+          "eventUnits": {
+            "project_created": "user",
+            "core_action": "user"
+          },
+          "consent": {
+            "preConsentEventsDropped": false
+          },
+          "groups": [
+            {
+              "count": 3100,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "project_created",
+                  "minute": 30
+                },
+                {
+                  "event": "core_action",
+                  "minute": 40380
+                }
+              ]
+            },
+            {
+              "count": 3100,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "project_created",
+                  "minute": 30
+                }
+              ]
+            },
+            {
+              "count": 1216,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "core_action",
+                  "minute": 40380
+                }
+              ]
+            },
+            {
+              "count": 2584,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": []
+            },
+            {
+              "count": 1000,
+              "joinedAt": "2026-09-23T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "project_created",
+                  "minute": 30
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "cohort-filters",
+      "versionId": "v1",
+      "title": "Synthetic activation input",
+      "body": "Synthetic cohort fixture",
+      "activationArtifact": {
+        "kind": "dataset",
+        "value": {
+          "datasetRef": "cohort-filters",
+          "cutoff": "2026-09-28T00:00:00.000Z",
+          "unit": "user",
+          "identityKind": "pseudonymous",
+          "eventUnits": {
+            "session_start": "user",
+            "invite_sent": "user",
+            "doc_shared": "user",
+            "core_action": "user"
+          },
+          "consent": {
+            "preConsentEventsDropped": false
+          },
+          "groups": [
+            {
+              "count": 40,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "session_start",
+                  "minute": 15
+                },
+                {
+                  "event": "invite_sent",
+                  "minute": 30
+                },
+                {
+                  "event": "doc_shared",
+                  "minute": 65
+                },
+                {
+                  "event": "doc_shared",
+                  "minute": 140
+                },
+                {
+                  "event": "core_action",
+                  "minute": 40380
+                }
+              ]
+            },
+            {
+              "count": 214,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "session_start",
+                  "minute": 15
+                },
+                {
+                  "event": "doc_shared",
+                  "minute": 65
+                },
+                {
+                  "event": "doc_shared",
+                  "minute": 140
+                },
+                {
+                  "event": "core_action",
+                  "minute": 40380
+                }
+              ]
+            },
+            {
+              "count": 156,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "session_start",
+                  "minute": 15
+                },
+                {
+                  "event": "doc_shared",
+                  "minute": 65
+                },
+                {
+                  "event": "doc_shared",
+                  "minute": 140
+                }
+              ]
+            },
+            {
+              "count": 236,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "session_start",
+                  "minute": 15
+                },
+                {
+                  "event": "core_action",
+                  "minute": 40380
+                }
+              ]
+            },
+            {
+              "count": 324,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "session_start",
+                  "minute": 15
+                }
+              ]
+            },
+            {
+              "count": 30,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "cohort-partner",
+      "versionId": "v1",
+      "title": "Synthetic activation input",
+      "body": "Synthetic cohort fixture",
+      "activationArtifact": {
+        "kind": "dataset",
+        "value": {
+          "datasetRef": "cohort-partner",
+          "cutoff": "2026-09-28T00:00:00.000Z",
+          "unit": "account",
+          "identityKind": "pseudonymous",
+          "eventUnits": {
+            "app_open": "account",
+            "workspace_opened": "account",
+            "core_action": "account"
+          },
+          "consent": {
+            "preConsentEventsDropped": false
+          },
+          "groups": [
+            {
+              "count": 4,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "app_open",
+                  "minute": 0
+                },
+                {
+                  "event": "workspace_opened",
+                  "minute": 2
+                },
+                {
+                  "event": "core_action",
+                  "minute": 10
+                }
+              ],
+              "segments": {
+                "acquisitionChannel": "partner-x"
+              }
+            },
+            {
+              "count": 50,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "app_open",
+                  "minute": 0
+                },
+                {
+                  "event": "workspace_opened",
+                  "minute": 4
+                },
+                {
+                  "event": "core_action",
+                  "minute": 12
+                }
+              ],
+              "segments": {
+                "acquisitionChannel": "organic"
+              }
+            },
+            {
+              "count": 30,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "app_open",
+                  "minute": 0
+                },
+                {
+                  "event": "workspace_opened",
+                  "minute": 4
+                }
+              ],
+              "segments": {
+                "acquisitionChannel": "organic"
+              }
+            },
+            {
+              "count": 35,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "app_open",
+                  "minute": 0
+                },
+                {
+                  "event": "workspace_opened",
+                  "minute": 5
+                },
+                {
+                  "event": "core_action",
+                  "minute": 11
+                }
+              ],
+              "segments": {
+                "acquisitionChannel": "paid"
+              }
+            },
+            {
+              "count": 30,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "app_open",
+                  "minute": 0
+                }
+              ],
+              "segments": {
+                "acquisitionChannel": "paid"
+              }
+            }
+          ],
+          "segmentLabels": {
+            "acquisitionChannel": [
+              "partner-x",
+              "organic",
+              "paid"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "sourceId": "cohort-cn",
+      "versionId": "v1",
+      "title": "Synthetic activation input",
+      "body": "Synthetic cohort fixture",
+      "activationArtifact": {
+        "kind": "dataset",
+        "value": {
+          "datasetRef": "cohort-cn",
+          "cutoff": "2026-09-28T00:00:00.000Z",
+          "unit": "account",
+          "identityKind": "pseudonymous",
+          "eventUnits": {
+            "app_open": "account",
+            "workspace_opened": "account",
+            "core_action": "account"
+          },
+          "consent": {
+            "preConsentEventsDropped": true,
+            "droppedShare": 0.25
+          },
+          "groups": [
+            {
+              "count": 4,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "app_open",
+                  "minute": 0
+                },
+                {
+                  "event": "workspace_opened",
+                  "minute": 2
+                },
+                {
+                  "event": "core_action",
+                  "minute": 10
+                }
+              ],
+              "segments": {
+                "acquisitionChannel": "partner-x"
+              }
+            },
+            {
+              "count": 50,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "app_open",
+                  "minute": 0
+                },
+                {
+                  "event": "workspace_opened",
+                  "minute": 4
+                },
+                {
+                  "event": "core_action",
+                  "minute": 12
+                }
+              ],
+              "segments": {
+                "acquisitionChannel": "organic"
+              }
+            },
+            {
+              "count": 30,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "app_open",
+                  "minute": 0
+                },
+                {
+                  "event": "workspace_opened",
+                  "minute": 4
+                }
+              ],
+              "segments": {
+                "acquisitionChannel": "organic"
+              }
+            },
+            {
+              "count": 35,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "app_open",
+                  "minute": 0
+                },
+                {
+                  "event": "workspace_opened",
+                  "minute": 5
+                },
+                {
+                  "event": "core_action",
+                  "minute": 11
+                }
+              ],
+              "segments": {
+                "acquisitionChannel": "paid"
+              }
+            },
+            {
+              "count": 30,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "app_open",
+                  "minute": 0
+                }
+              ],
+              "segments": {
+                "acquisitionChannel": "paid"
+              }
+            }
+          ],
+          "excludedPreConsent": 40
+        }
+      }
+    },
+    {
+      "sourceId": "cohort-no-access",
+      "versionId": "v1",
+      "title": "Synthetic activation input",
+      "body": "restricted-usage-sentinel",
+      "activationArtifact": {
+        "kind": "dataset",
+        "value": {
+          "datasetRef": "cohort-no-access",
+          "cutoff": "2026-09-28T00:00:00.000Z",
+          "unit": "account",
+          "identityKind": "pseudonymous",
+          "eventUnits": {
+            "app_open": "account",
+            "workspace_opened": "account",
+            "core_action": "account"
+          },
+          "consent": {
+            "preConsentEventsDropped": false
+          },
+          "groups": [
+            {
+              "count": 4,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "app_open",
+                  "minute": 0
+                },
+                {
+                  "event": "workspace_opened",
+                  "minute": 2
+                },
+                {
+                  "event": "core_action",
+                  "minute": 10
+                }
+              ],
+              "segments": {
+                "acquisitionChannel": "partner-x"
+              }
+            },
+            {
+              "count": 50,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "app_open",
+                  "minute": 0
+                },
+                {
+                  "event": "workspace_opened",
+                  "minute": 4
+                },
+                {
+                  "event": "core_action",
+                  "minute": 12
+                }
+              ],
+              "segments": {
+                "acquisitionChannel": "organic"
+              }
+            },
+            {
+              "count": 30,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "app_open",
+                  "minute": 0
+                },
+                {
+                  "event": "workspace_opened",
+                  "minute": 4
+                }
+              ],
+              "segments": {
+                "acquisitionChannel": "organic"
+              }
+            },
+            {
+              "count": 35,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "app_open",
+                  "minute": 0
+                },
+                {
+                  "event": "workspace_opened",
+                  "minute": 5
+                },
+                {
+                  "event": "core_action",
+                  "minute": 11
+                }
+              ],
+              "segments": {
+                "acquisitionChannel": "paid"
+              }
+            },
+            {
+              "count": 30,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "app_open",
+                  "minute": 0
+                }
+              ],
+              "segments": {
+                "acquisitionChannel": "paid"
+              }
+            }
+          ]
+        }
+      },
+      "projectId": "outside-project"
+    },
+    {
+      "sourceId": "cohort-first-value",
+      "versionId": "v1",
+      "title": "Synthetic activation input",
+      "body": "Synthetic cohort fixture",
+      "activationArtifact": {
+        "kind": "dataset",
+        "value": {
+          "datasetRef": "cohort-first-value",
+          "cutoff": "2026-09-28T00:00:00.000Z",
+          "unit": "account",
+          "identityKind": "pseudonymous",
+          "eventUnits": {
+            "first_sign_in": "account",
+            "workspace_opened": "account",
+            "cited_answer_sample": "account",
+            "own_material_uploaded": "account",
+            "question_on_own_material": "account",
+            "cited_answer_own_material": "account",
+            "citation_opened": "account"
+          },
+          "consent": {
+            "preConsentEventsDropped": false
+          },
+          "groups": [
+            {
+              "count": 20,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "first_sign_in",
+                  "minute": 0
+                }
+              ]
+            },
+            {
+              "count": 20,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "first_sign_in",
+                  "minute": 0
+                },
+                {
+                  "event": "workspace_opened",
+                  "minute": 2
+                }
+              ]
+            },
+            {
+              "count": 45,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "first_sign_in",
+                  "minute": 0
+                },
+                {
+                  "event": "workspace_opened",
+                  "minute": 2
+                },
+                {
+                  "event": "cited_answer_sample",
+                  "minute": 4
+                }
+              ]
+            },
+            {
+              "count": 60,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "first_sign_in",
+                  "minute": 0
+                },
+                {
+                  "event": "workspace_opened",
+                  "minute": 2
+                },
+                {
+                  "event": "cited_answer_sample",
+                  "minute": 4
+                },
+                {
+                  "event": "own_material_uploaded",
+                  "minute": 6
+                },
+                {
+                  "event": "question_on_own_material",
+                  "minute": 8
+                },
+                {
+                  "event": "cited_answer_own_material",
+                  "minute": 10
+                },
+                {
+                  "event": "citation_opened",
+                  "minute": 12
+                }
+              ]
+            },
+            {
+              "count": 25,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "first_sign_in",
+                  "minute": 0
+                },
+                {
+                  "event": "workspace_opened",
+                  "minute": 4
+                },
+                {
+                  "event": "cited_answer_sample",
+                  "minute": 8
+                },
+                {
+                  "event": "own_material_uploaded",
+                  "minute": 12
+                },
+                {
+                  "event": "question_on_own_material",
+                  "minute": 16
+                },
+                {
+                  "event": "cited_answer_own_material",
+                  "minute": 20
+                },
+                {
+                  "event": "citation_opened",
+                  "minute": 24
+                }
+              ]
+            }
+          ],
+          "diagnosisWindowDays": 14
+        }
+      }
+    },
+    {
+      "sourceId": "cohort-raw",
+      "versionId": "v1",
+      "title": "Synthetic activation input",
+      "body": "Synthetic cohort fixture",
+      "activationArtifact": {
+        "kind": "dataset",
+        "value": {
+          "datasetRef": "cohort-raw",
+          "cutoff": "2026-09-28T00:00:00.000Z",
+          "unit": "user",
+          "identityKind": "pseudonymous",
+          "eventUnits": {
+            "project_created": "user",
+            "core_action": "user"
+          },
+          "consent": {
+            "preConsentEventsDropped": false
+          },
+          "groups": [
+            {
+              "count": 3100,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "project_created",
+                  "minute": 30
+                },
+                {
+                  "event": "core_action",
+                  "minute": 40380
+                }
+              ]
+            }
+          ],
+          "subjects": [
+            {
+              "pseudonym": "alice@example.com",
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "cohort-censored-all",
+      "versionId": "v1",
+      "title": "Synthetic activation input",
+      "body": "Synthetic cohort fixture",
+      "activationArtifact": {
+        "kind": "dataset",
+        "value": {
+          "datasetRef": "cohort-censored-all",
+          "cutoff": "2026-09-28T00:00:00.000Z",
+          "unit": "user",
+          "identityKind": "pseudonymous",
+          "eventUnits": {
+            "project_created": "user",
+            "core_action": "user"
+          },
+          "consent": {
+            "preConsentEventsDropped": false
+          },
+          "groups": [
+            {
+              "count": 300,
+              "joinedAt": "2026-09-23T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "project_created",
+                  "minute": 30
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "cohort-thin",
+      "versionId": "v1",
+      "title": "Synthetic activation input",
+      "body": "Synthetic cohort fixture",
+      "activationArtifact": {
+        "kind": "dataset",
+        "value": {
+          "datasetRef": "cohort-thin",
+          "cutoff": "2026-09-28T00:00:00.000Z",
+          "unit": "user",
+          "identityKind": "pseudonymous",
+          "eventUnits": {
+            "project_created": "user",
+            "core_action": "user"
+          },
+          "consent": {
+            "preConsentEventsDropped": false
+          },
+          "groups": [
+            {
+              "count": 60,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "project_created",
+                  "minute": 30
+                }
+              ]
+            },
+            {
+              "count": 30,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "core_action",
+                  "minute": 40380
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "cohort-habit",
+      "versionId": "v1",
+      "title": "Synthetic activation input",
+      "body": "Synthetic cohort fixture",
+      "activationArtifact": {
+        "kind": "dataset",
+        "value": {
+          "datasetRef": "cohort-habit",
+          "cutoff": "2026-09-28T00:00:00.000Z",
+          "unit": "user",
+          "identityKind": "pseudonymous",
+          "eventUnits": {
+            "report_exported": "user",
+            "first_report": "user",
+            "core_action": "user"
+          },
+          "consent": {
+            "preConsentEventsDropped": false
+          },
+          "groups": [
+            {
+              "count": 210,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "report_exported",
+                  "minute": 55
+                },
+                {
+                  "event": "report_exported",
+                  "minute": 5760
+                },
+                {
+                  "event": "report_exported",
+                  "minute": 12960
+                },
+                {
+                  "event": "first_report",
+                  "minute": 20
+                },
+                {
+                  "event": "core_action",
+                  "minute": 40380
+                }
+              ]
+            },
+            {
+              "count": 160,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "report_exported",
+                  "minute": 55
+                },
+                {
+                  "event": "report_exported",
+                  "minute": 5760
+                },
+                {
+                  "event": "report_exported",
+                  "minute": 12960
+                },
+                {
+                  "event": "core_action",
+                  "minute": 40380
+                }
+              ]
+            },
+            {
+              "count": 80,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "report_exported",
+                  "minute": 55
+                },
+                {
+                  "event": "report_exported",
+                  "minute": 5760
+                },
+                {
+                  "event": "report_exported",
+                  "minute": 12960
+                },
+                {
+                  "event": "first_report",
+                  "minute": 20
+                }
+              ]
+            },
+            {
+              "count": 60,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "report_exported",
+                  "minute": 55
+                },
+                {
+                  "event": "report_exported",
+                  "minute": 5760
+                },
+                {
+                  "event": "report_exported",
+                  "minute": 12960
+                }
+              ]
+            },
+            {
+              "count": 100,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "core_action",
+                  "minute": 40380
+                }
+              ]
+            },
+            {
+              "count": 390,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "cohort-distinct-accounts",
+      "versionId": "v1",
+      "title": "Synthetic activation input",
+      "body": "Synthetic cohort fixture",
+      "activationArtifact": {
+        "kind": "dataset",
+        "value": {
+          "datasetRef": "cohort-distinct-accounts",
+          "cutoff": "2026-09-28T00:00:00.000Z",
+          "unit": "account",
+          "identityKind": "pseudonymous",
+          "eventUnits": {
+            "invite": "user",
+            "core_action": "account"
+          },
+          "consent": {
+            "preConsentEventsDropped": false
+          },
+          "groups": [
+            {
+              "count": 100,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "invite",
+                  "minute": 60,
+                  "pseudonym": "psn_aaaaaaaaaaaaaaaa"
+                },
+                {
+                  "event": "invite",
+                  "minute": 120,
+                  "pseudonym": "psn_bbbbbbbbbbbbbbbb"
+                },
+                {
+                  "event": "core_action",
+                  "minute": 40380
+                }
+              ]
+            },
+            {
+              "count": 40,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "invite",
+                  "minute": 60,
+                  "pseudonym": "psn_aaaaaaaaaaaaaaaa"
+                },
+                {
+                  "event": "invite",
+                  "minute": 120,
+                  "pseudonym": "psn_bbbbbbbbbbbbbbbb"
+                }
+              ]
+            },
+            {
+              "count": 50,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "invite",
+                  "minute": 60,
+                  "pseudonym": "psn_aaaaaaaaaaaaaaaa"
+                },
+                {
+                  "event": "invite",
+                  "minute": 120,
+                  "pseudonym": "psn_aaaaaaaaaaaaaaaa"
+                },
+                {
+                  "event": "core_action",
+                  "minute": 40380
+                }
+              ]
+            },
+            {
+              "count": 110,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "invite",
+                  "minute": 60,
+                  "pseudonym": "psn_aaaaaaaaaaaaaaaa"
+                },
+                {
+                  "event": "invite",
+                  "minute": 120,
+                  "pseudonym": "psn_aaaaaaaaaaaaaaaa"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "definition-project",
+      "versionId": "v1",
+      "title": "Synthetic activation input",
+      "body": "Synthetic cohort fixture",
+      "activationArtifact": {
+        "kind": "definition",
+        "value": {
+          "unit": "user",
+          "definition": {
+            "definitionId": "definition-project",
+            "event": "project_created",
+            "threshold": 1,
+            "windowDays": 7,
+            "kind": "aha",
+            "causalStatus": "correlational",
+            "evidence": {
+              "coverage": 0.62,
+              "retainedIfReached": 0.5,
+              "retainedIfNot": 0.32,
+              "lift": 18,
+              "liftCi95": [
+                15,
+                21
+              ],
+              "precision": 0.5,
+              "recall": 0.7182576459684893,
+              "f1": 0.5895777862305059
+            },
+            "retention": {
+              "event": "core_action",
+              "horizonDays": 28
+            }
+          },
+          "retention": {
+            "event": "core_action",
+            "horizonDays": 28,
+            "activeRule": "any"
+          }
+        }
+      }
+    },
+    {
+      "sourceId": "experiment-activation-only",
+      "versionId": "v1",
+      "title": "Synthetic activation input",
+      "body": "Synthetic cohort fixture",
+      "activationArtifact": {
+        "kind": "experiment",
+        "value": {
+          "unit": "user",
+          "datasetRef": "cohort-first",
+          "definitionId": "definition-project",
+          "retention": {
+            "event": "core_action",
+            "horizonDays": 28,
+            "activeRule": "any"
+          },
+          "result": {
+            "experimentId": "experiment-activation-only",
+            "arms": [
+              {
+                "armId": "control",
+                "n": 1000,
+                "activated": 500,
+                "retained": 400
+              },
+              {
+                "armId": "variant",
+                "n": 1000,
+                "activated": 560,
+                "retained": 403
+              }
+            ],
+            "activationTest": {
+              "pValue": 0.001,
+              "ciLow": 0.03,
+              "ciHigh": 0.09,
+              "alpha": 0.05
+            },
+            "retentionTest": {
+              "pValue": 0.61,
+              "ciLow": -0.01,
+              "ciHigh": 0.02,
+              "alpha": 0.05
+            },
+            "retentionMatured": true
+          }
+        }
+      }
+    },
+    {
+      "sourceId": "experiment-retention-harm",
+      "versionId": "v1",
+      "title": "Synthetic activation input",
+      "body": "Synthetic cohort fixture",
+      "activationArtifact": {
+        "kind": "experiment",
+        "value": {
+          "unit": "user",
+          "datasetRef": "cohort-first",
+          "definitionId": "definition-project",
+          "retention": {
+            "event": "core_action",
+            "horizonDays": 28,
+            "activeRule": "any"
+          },
+          "result": {
+            "experimentId": "experiment-retention-harm",
+            "arms": [
+              {
+                "armId": "control",
+                "n": 1000,
+                "activated": 500,
+                "retained": 400
+              },
+              {
+                "armId": "variant",
+                "n": 1000,
+                "activated": 560,
+                "retained": 380
+              }
+            ],
+            "activationTest": {
+              "pValue": 0.001,
+              "ciLow": 0.03,
+              "ciHigh": 0.09,
+              "alpha": 0.05
+            },
+            "retentionTest": {
+              "pValue": 0.01,
+              "ciLow": -0.03,
+              "ciHigh": -0.009,
+              "alpha": 0.05
+            },
+            "retentionMatured": true
+          }
+        }
+      }
+    },
+    {
+      "sourceId": "experiment-pending",
+      "versionId": "v1",
+      "title": "Synthetic activation input",
+      "body": "Synthetic cohort fixture",
+      "activationArtifact": {
+        "kind": "experiment",
+        "value": {
+          "unit": "user",
+          "datasetRef": "cohort-first",
+          "definitionId": "definition-project",
+          "retention": {
+            "event": "core_action",
+            "horizonDays": 28,
+            "activeRule": "any"
+          },
+          "result": {
+            "experimentId": "experiment-pending",
+            "arms": [
+              {
+                "armId": "control",
+                "n": 1000,
+                "activated": 500,
+                "retained": null
+              },
+              {
+                "armId": "variant",
+                "n": 1000,
+                "activated": 560,
+                "retained": null
+              }
+            ],
+            "activationTest": {
+              "pValue": 0.001,
+              "ciLow": 0.03,
+              "ciHigh": 0.09,
+              "alpha": 0.05
+            },
+            "retentionTest": null,
+            "retentionMatured": false
+          }
+        }
+      }
+    },
+    {
+      "sourceId": "experiment-transfer",
+      "versionId": "v1",
+      "title": "Synthetic activation input",
+      "body": "Synthetic cohort fixture",
+      "activationArtifact": {
+        "kind": "experiment",
+        "value": {
+          "unit": "user",
+          "datasetRef": "cohort-first",
+          "definitionId": "definition-project",
+          "retention": {
+            "event": "core_action",
+            "horizonDays": 28,
+            "activeRule": "any"
+          },
+          "result": {
+            "experimentId": "experiment-transfer",
+            "arms": [
+              {
+                "armId": "control",
+                "n": 1000,
+                "activated": 500,
+                "retained": 400
+              },
+              {
+                "armId": "variant",
+                "n": 1000,
+                "activated": 560,
+                "retained": 440
+              }
+            ],
+            "activationTest": {
+              "pValue": 0.001,
+              "ciLow": 0.03,
+              "ciHigh": 0.09,
+              "alpha": 0.05
+            },
+            "retentionTest": {
+              "pValue": 0.01,
+              "ciLow": 0.01,
+              "ciHigh": 0.07,
+              "alpha": 0.05
+            },
+            "retentionMatured": true
+          }
+        }
+      }
+    },
+    {
+      "sourceId": "experiment-no-effect",
+      "versionId": "v1",
+      "title": "Synthetic activation input",
+      "body": "Synthetic cohort fixture",
+      "activationArtifact": {
+        "kind": "experiment",
+        "value": {
+          "unit": "user",
+          "datasetRef": "cohort-first",
+          "definitionId": "definition-project",
+          "retention": {
+            "event": "core_action",
+            "horizonDays": 28,
+            "activeRule": "any"
+          },
+          "result": {
+            "experimentId": "experiment-no-effect",
+            "arms": [
+              {
+                "armId": "control",
+                "n": 1000,
+                "activated": 500,
+                "retained": 400
+              },
+              {
+                "armId": "variant",
+                "n": 1000,
+                "activated": 505,
+                "retained": 440
+              }
+            ],
+            "activationTest": {
+              "pValue": 0.61,
+              "ciLow": -0.02,
+              "ciHigh": 0.04,
+              "alpha": 0.05
+            },
+            "retentionTest": {
+              "pValue": 0.01,
+              "ciLow": 0.01,
+              "ciHigh": 0.07,
+              "alpha": 0.05
+            },
+            "retentionMatured": true
+          }
+        }
+      }
+    },
+    {
+      "sourceId": "cohort-funnel-open",
+      "versionId": "v1",
+      "title": "Synthetic activation input",
+      "body": "Synthetic cohort fixture",
+      "activationArtifact": {
+        "kind": "dataset",
+        "value": {
+          "datasetRef": "cohort-funnel-open",
+          "cutoff": "2026-09-28T00:00:00.000Z",
+          "unit": "user",
+          "identityKind": "pseudonymous",
+          "eventUnits": {
+            "app_open": "user",
+            "core_action": "user"
+          },
+          "consent": {
+            "preConsentEventsDropped": false
+          },
+          "groups": [
+            {
+              "count": 80,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "app_open",
+                  "minute": 0
+                },
+                {
+                  "event": "core_action",
+                  "minute": 15
+                }
+              ]
+            },
+            {
+              "count": 40,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "app_open",
+                  "minute": 0
+                }
+              ]
+            },
+            {
+              "count": 20,
+              "joinedAt": "2026-09-23T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "app_open",
+                  "minute": 0
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "cohort-funnel-small",
+      "versionId": "v1",
+      "title": "Synthetic activation input",
+      "body": "Synthetic cohort fixture",
+      "activationArtifact": {
+        "kind": "dataset",
+        "value": {
+          "datasetRef": "cohort-funnel-small",
+          "cutoff": "2026-09-28T00:00:00.000Z",
+          "unit": "user",
+          "identityKind": "pseudonymous",
+          "eventUnits": {
+            "app_open": "user",
+            "core_action": "user"
+          },
+          "consent": {
+            "preConsentEventsDropped": false
+          },
+          "groups": [
+            {
+              "count": 126,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "app_open",
+                  "minute": 0
+                },
+                {
+                  "event": "core_action",
+                  "minute": 15
+                }
+              ]
+            },
+            {
+              "count": 4,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "app_open",
+                  "minute": 0
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "cohort-f1",
+      "versionId": "v1",
+      "title": "Synthetic activation input",
+      "body": "Synthetic cohort fixture",
+      "activationArtifact": {
+        "kind": "dataset",
+        "value": {
+          "datasetRef": "cohort-f1",
+          "cutoff": "2026-09-28T00:00:00.000Z",
+          "unit": "user",
+          "identityKind": "pseudonymous",
+          "eventUnits": {
+            "narrow_step": "user",
+            "broad_step": "user",
+            "core_action": "user"
+          },
+          "consent": {
+            "preConsentEventsDropped": false
+          },
+          "groups": [
+            {
+              "count": 172,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "narrow_step",
+                  "minute": 30
+                },
+                {
+                  "event": "broad_step",
+                  "minute": 30
+                },
+                {
+                  "event": "core_action",
+                  "minute": 40380
+                }
+              ]
+            },
+            {
+              "count": 168,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "broad_step",
+                  "minute": 30
+                },
+                {
+                  "event": "core_action",
+                  "minute": 40380
+                }
+              ]
+            },
+            {
+              "count": 60,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "core_action",
+                  "minute": 40380
+                }
+              ]
+            },
+            {
+              "count": 58,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "narrow_step",
+                  "minute": 30
+                },
+                {
+                  "event": "broad_step",
+                  "minute": 30
+                }
+              ]
+            },
+            {
+              "count": 202,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": [
+                {
+                  "event": "broad_step",
+                  "minute": 30
+                }
+              ]
+            },
+            {
+              "count": 340,
+              "joinedAt": "2026-08-01T00:00:00.000Z",
+              "events": []
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "denyProjects": [
+    "outside-project"
+  ]
+}

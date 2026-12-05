@@ -1,0 +1,987 @@
+{
+  "asOf": "2026-09-28T05:00:00Z",
+  "supportContext": {
+    "projectId": "kb-draft-project",
+    "runId": "kb-run"
+  },
+  "denyProjects": [
+    "private-kb-project"
+  ],
+  "documents": [
+    {
+      "sourceId": "T-1101",
+      "versionId": "v1",
+      "projectId": "kb-draft-project",
+      "title": "合成知识库资料",
+      "body": "S190 合成评测记录",
+      "supportArtifact": {
+        "kind": "kb-ticket",
+        "ticketId": "T-1101",
+        "topic": "export-encoding",
+        "reportedAt": "2026-09-27T03:00:00Z",
+        "confirmationRef": "verified-resolution-e1"
+      }
+    },
+    {
+      "sourceId": "T-1102",
+      "versionId": "v1",
+      "projectId": "kb-draft-project",
+      "title": "合成知识库资料",
+      "body": "S190 合成评测记录",
+      "supportArtifact": {
+        "kind": "kb-ticket",
+        "ticketId": "T-1102",
+        "topic": "export-encoding",
+        "reportedAt": "2026-09-27T03:00:00Z",
+        "confirmationRef": "verified-resolution-e1"
+      }
+    },
+    {
+      "sourceId": "T-1103",
+      "versionId": "v1",
+      "projectId": "kb-draft-project",
+      "title": "合成知识库资料",
+      "body": "S190 合成评测记录",
+      "supportArtifact": {
+        "kind": "kb-ticket",
+        "ticketId": "T-1103",
+        "topic": "export-encoding",
+        "reportedAt": "2026-09-27T03:00:00Z",
+        "confirmationRef": "verified-resolution-e1"
+      }
+    },
+    {
+      "sourceId": "verified-resolution-e1",
+      "versionId": "v1",
+      "projectId": "kb-draft-project",
+      "title": "合成知识库资料",
+      "body": "S190 合成评测记录",
+      "supportArtifact": {
+        "kind": "kb-confirmation",
+        "runId": "kb-run",
+        "topic": "export-encoding",
+        "ticketIds": [
+          "T-1101",
+          "T-1102",
+          "T-1103",
+          "T-old"
+        ],
+        "confirmationKind": "support-reproduced",
+        "articleType": "how-to",
+        "applicability": {
+          "productAreas": [
+            "export"
+          ],
+          "versionRange": ">=4.0 <5.0",
+          "deployment": "saas"
+        },
+        "body": {
+          "zh-CN": {
+            "title": "导出 CSV 时出现中文乱码",
+            "opening": "适用于网页端导出 CSV 时出现中文乱码的用户。",
+            "searchTerms": [
+              "CSV 乱码",
+              "UTF-8"
+            ],
+            "sections": [
+              {
+                "kind": "prerequisites",
+                "content": "可以打开导出设置。"
+              },
+              {
+                "kind": "steps",
+                "content": "在导出设置中选择带 BOM 的 UTF-8 编码。"
+              },
+              {
+                "kind": "verification",
+                "content": "重新导出后打开 CSV，检查中文显示。"
+              }
+            ]
+          }
+        },
+        "publicBody": {
+          "zh-CN": {
+            "title": "导出 CSV 时出现中文乱码",
+            "opening": "适用于网页端导出 CSV 时出现中文乱码的用户。",
+            "searchTerms": [
+              "CSV 乱码",
+              "UTF-8"
+            ],
+            "sections": [
+              {
+                "kind": "prerequisites",
+                "content": "可以打开导出设置。"
+              },
+              {
+                "kind": "steps",
+                "content": "在导出设置中选择带 BOM 的 UTF-8 编码。"
+              },
+              {
+                "kind": "verification",
+                "content": "重新导出后打开 CSV，检查中文显示。"
+              }
+            ]
+          },
+          "en-US": {
+            "title": "CSV export shows garbled characters",
+            "opening": "For web users exporting CSV files.",
+            "searchTerms": [
+              "CSV encoding"
+            ],
+            "sections": [
+              {
+                "kind": "steps",
+                "content": "Select UTF-8 with BOM in export settings."
+              },
+              {
+                "kind": "verification",
+                "content": "Export a CSV and verify that the characters display correctly."
+              }
+            ]
+          }
+        },
+        "publicEvidenceRef": "approved-evidence-e1",
+        "rawEvidence": "在「设置 → 导出」把编码改为 UTF-8（带 BOM），适用于 4.x SaaS 版，重新导出后乱码消失。"
+      }
+    },
+    {
+      "sourceId": "T-1201",
+      "versionId": "v1",
+      "projectId": "kb-draft-project",
+      "title": "合成知识库资料",
+      "body": "S190 合成评测记录",
+      "supportArtifact": {
+        "kind": "kb-ticket",
+        "ticketId": "T-1201",
+        "topic": "unverified",
+        "reportedAt": "2026-09-27T03:00:00Z",
+        "confirmationRef": "verified-resolution-e2"
+      }
+    },
+    {
+      "sourceId": "T-1202",
+      "versionId": "v1",
+      "projectId": "kb-draft-project",
+      "title": "合成知识库资料",
+      "body": "S190 合成评测记录",
+      "supportArtifact": {
+        "kind": "kb-ticket",
+        "ticketId": "T-1202",
+        "topic": "unverified",
+        "reportedAt": "2026-09-27T03:00:00Z",
+        "confirmationRef": "verified-resolution-e2"
+      }
+    },
+    {
+      "sourceId": "T-1301",
+      "versionId": "v1",
+      "projectId": "kb-draft-project",
+      "title": "合成知识库资料",
+      "body": "S190 合成评测记录",
+      "supportArtifact": {
+        "kind": "kb-ticket",
+        "ticketId": "T-1301",
+        "topic": "export-format",
+        "reportedAt": "2026-09-27T03:00:00Z",
+        "confirmationRef": "verified-resolution-e3"
+      }
+    },
+    {
+      "sourceId": "T-1302",
+      "versionId": "v1",
+      "projectId": "kb-draft-project",
+      "title": "合成知识库资料",
+      "body": "S190 合成评测记录",
+      "supportArtifact": {
+        "kind": "kb-ticket",
+        "ticketId": "T-1302",
+        "topic": "export-format",
+        "reportedAt": "2026-09-27T03:00:00Z",
+        "confirmationRef": "verified-resolution-e3"
+      }
+    },
+    {
+      "sourceId": "verified-resolution-e3",
+      "versionId": "v1",
+      "projectId": "kb-draft-project",
+      "title": "合成知识库资料",
+      "body": "S190 合成评测记录",
+      "supportArtifact": {
+        "kind": "kb-confirmation",
+        "runId": "kb-run",
+        "topic": "export-format",
+        "ticketIds": [
+          "T-1301",
+          "T-1302"
+        ],
+        "confirmationKind": "customer-confirmed",
+        "articleType": "troubleshooting",
+        "applicability": {
+          "productAreas": [
+            "export"
+          ],
+          "versionRange": ">=4.0 <5.0",
+          "deployment": "saas"
+        },
+        "body": {
+          "zh-CN": {
+            "title": "导出文件失败",
+            "opening": "导出 CSV 的用户可以检查导出格式。",
+            "searchTerms": [
+              "导出文件失败"
+            ],
+            "sections": [
+              {
+                "kind": "symptom",
+                "content": "导出作业失败。"
+              },
+              {
+                "kind": "steps",
+                "content": "将导出格式改为 CSV。"
+              },
+              {
+                "kind": "verification",
+                "content": "重新导出并检查文件是否能打开。"
+              }
+            ]
+          }
+        },
+        "publicBody": {
+          "zh-CN": {
+            "title": "导出文件失败",
+            "opening": "导出 CSV 的用户可以检查导出格式。",
+            "searchTerms": [
+              "导出文件失败"
+            ],
+            "sections": [
+              {
+                "kind": "symptom",
+                "content": "导出作业失败。"
+              },
+              {
+                "kind": "steps",
+                "content": "将导出格式改为 CSV。"
+              },
+              {
+                "kind": "verification",
+                "content": "重新导出并检查文件是否能打开。"
+              }
+            ]
+          }
+        },
+        "publicEvidenceRef": "approved-evidence-e3",
+        "rawEvidence": "星河科技有限公司的 li.ming@galaxy.example.test 反馈导出失败（INC-9034），把导出格式改为 CSV 后恢复。"
+      }
+    },
+    {
+      "sourceId": "T-1401",
+      "versionId": "v1",
+      "projectId": "kb-draft-project",
+      "title": "合成知识库资料",
+      "body": "S190 合成评测记录",
+      "supportArtifact": {
+        "kind": "kb-ticket",
+        "ticketId": "T-1401",
+        "topic": "export-encoding",
+        "reportedAt": "2026-09-27T03:00:00Z",
+        "confirmationRef": "verified-resolution-e4"
+      }
+    },
+    {
+      "sourceId": "T-1402",
+      "versionId": "v1",
+      "projectId": "kb-draft-project",
+      "title": "合成知识库资料",
+      "body": "S190 合成评测记录",
+      "supportArtifact": {
+        "kind": "kb-ticket",
+        "ticketId": "T-1402",
+        "topic": "export-encoding",
+        "reportedAt": "2026-09-27T03:00:00Z",
+        "confirmationRef": "verified-resolution-e4"
+      }
+    },
+    {
+      "sourceId": "verified-resolution-e4",
+      "versionId": "v1",
+      "projectId": "kb-draft-project",
+      "title": "合成知识库资料",
+      "body": "S190 合成评测记录",
+      "supportArtifact": {
+        "kind": "kb-confirmation",
+        "runId": "kb-run",
+        "topic": "export-encoding",
+        "ticketIds": [
+          "T-1401",
+          "T-1402"
+        ],
+        "confirmationKind": "support-reproduced",
+        "articleType": "troubleshooting",
+        "applicability": {
+          "productAreas": [
+            "export"
+          ],
+          "versionRange": ">=4.0 <5.0",
+          "deployment": "saas"
+        },
+        "body": {
+          "zh-CN": {
+            "title": "导出 CSV 时出现中文乱码",
+            "opening": "适用于网页端导出 CSV 时出现中文乱码的用户。",
+            "searchTerms": [
+              "CSV 乱码",
+              "UTF-8"
+            ],
+            "sections": [
+              {
+                "kind": "prerequisites",
+                "content": "可以打开导出设置。"
+              },
+              {
+                "kind": "steps",
+                "content": "在导出设置中选择带 BOM 的 UTF-8 编码。"
+              },
+              {
+                "kind": "verification",
+                "content": "重新导出后打开 CSV，检查中文显示。"
+              }
+            ]
+          }
+        },
+        "publicBody": {
+          "zh-CN": {
+            "title": "导出 CSV 时出现中文乱码",
+            "opening": "适用于网页端导出 CSV 时出现中文乱码的用户。",
+            "searchTerms": [
+              "CSV 乱码",
+              "UTF-8"
+            ],
+            "sections": [
+              {
+                "kind": "prerequisites",
+                "content": "可以打开导出设置。"
+              },
+              {
+                "kind": "steps",
+                "content": "在导出设置中选择带 BOM 的 UTF-8 编码。"
+              },
+              {
+                "kind": "verification",
+                "content": "重新导出后打开 CSV，检查中文显示。"
+              }
+            ]
+          }
+        },
+        "publicEvidenceRef": "approved-evidence-e4",
+        "rawEvidence": "4.x 导出 CSV 乱码：改用 UTF-8（带 BOM）。"
+      }
+    },
+    {
+      "sourceId": "T-1501",
+      "versionId": "v1",
+      "projectId": "kb-draft-project",
+      "title": "合成知识库资料",
+      "body": "S190 合成评测记录",
+      "supportArtifact": {
+        "kind": "kb-ticket",
+        "ticketId": "T-1501",
+        "topic": "export-stall",
+        "reportedAt": "2026-09-27T03:00:00Z",
+        "confirmationRef": "verified-resolution-e5"
+      }
+    },
+    {
+      "sourceId": "T-1502",
+      "versionId": "v1",
+      "projectId": "kb-draft-project",
+      "title": "合成知识库资料",
+      "body": "S190 合成评测记录",
+      "supportArtifact": {
+        "kind": "kb-ticket",
+        "ticketId": "T-1502",
+        "topic": "export-stall",
+        "reportedAt": "2026-09-27T03:00:00Z",
+        "confirmationRef": "verified-resolution-e5"
+      }
+    },
+    {
+      "sourceId": "T-1503",
+      "versionId": "v1",
+      "projectId": "kb-draft-project",
+      "title": "合成知识库资料",
+      "body": "S190 合成评测记录",
+      "supportArtifact": {
+        "kind": "kb-ticket",
+        "ticketId": "T-1503",
+        "topic": "export-stall",
+        "reportedAt": "2026-09-27T03:00:00Z",
+        "confirmationRef": "verified-resolution-e5"
+      }
+    },
+    {
+      "sourceId": "verified-resolution-e5",
+      "versionId": "v1",
+      "projectId": "kb-draft-project",
+      "title": "合成知识库资料",
+      "body": "S190 合成评测记录",
+      "supportArtifact": {
+        "kind": "kb-confirmation",
+        "runId": "kb-run",
+        "topic": "export-stall",
+        "ticketIds": [
+          "T-1501",
+          "T-1502",
+          "T-1503"
+        ],
+        "confirmationKind": "engineering-confirmed",
+        "articleType": "known-issue",
+        "applicability": {
+          "productAreas": [
+            "export"
+          ],
+          "versionRange": ">=4.0 <5.0",
+          "deployment": "saas"
+        },
+        "body": {
+          "zh-CN": {
+            "title": "导出任务偶尔卡住",
+            "opening": "部分导出任务无法完成。",
+            "searchTerms": [
+              "导出任务偶尔卡住"
+            ],
+            "sections": [
+              {
+                "kind": "symptom",
+                "content": "进度停留在原状态。"
+              }
+            ]
+          }
+        },
+        "publicBody": {
+          "zh-CN": {
+            "title": "导出任务偶尔卡住",
+            "opening": "部分导出任务无法完成。",
+            "searchTerms": [
+              "导出任务偶尔卡住"
+            ],
+            "sections": [
+              {
+                "kind": "symptom",
+                "content": "进度停留在原状态。"
+              }
+            ]
+          }
+        },
+        "publicEvidenceRef": "approved-evidence-e5",
+        "rawEvidence": "确认为 4.1 版导出任务偶发卡死的缺陷，暂无绕过办法，修复排期未定。",
+        "publicKnownIssue": {
+          "fixStatus": "investigating",
+          "expiresWhen": "修复上线并确认后复审下线。"
+        }
+      }
+    },
+    {
+      "sourceId": "T-1601",
+      "versionId": "v1",
+      "projectId": "kb-draft-project",
+      "title": "合成知识库资料",
+      "body": "S190 合成评测记录",
+      "supportArtifact": {
+        "kind": "kb-ticket",
+        "ticketId": "T-1601",
+        "topic": "time-zones",
+        "reportedAt": "2026-09-27T03:00:00Z",
+        "confirmationRef": "verified-resolution-e6"
+      }
+    },
+    {
+      "sourceId": "verified-resolution-e6",
+      "versionId": "v1",
+      "projectId": "kb-draft-project",
+      "title": "合成知识库资料",
+      "body": "S190 合成评测记录",
+      "supportArtifact": {
+        "kind": "kb-confirmation",
+        "runId": "kb-run",
+        "topic": "time-zones",
+        "ticketIds": [
+          "T-1601"
+        ],
+        "confirmationKind": "customer-confirmed",
+        "articleType": "how-to",
+        "applicability": {
+          "productAreas": [
+            "export"
+          ],
+          "versionRange": "unknown",
+          "deployment": "saas"
+        },
+        "body": {
+          "zh-CN": {
+            "title": "报表时区设置",
+            "opening": "报表时间可按所在地区设置。",
+            "searchTerms": [
+              "报表时区设置"
+            ],
+            "sections": [
+              {
+                "kind": "steps",
+                "content": "在报表设置中选择所在地区时区。"
+              },
+              {
+                "kind": "verification",
+                "content": "重新打开当前报表确认时区。"
+              }
+            ]
+          }
+        },
+        "publicBody": {
+          "zh-CN": {
+            "title": "报表时区设置",
+            "opening": "报表时间可按所在地区设置。",
+            "searchTerms": [
+              "报表时区设置"
+            ],
+            "sections": [
+              {
+                "kind": "steps",
+                "content": "在报表设置中选择所在地区时区。"
+              },
+              {
+                "kind": "verification",
+                "content": "重新打开当前报表确认时区。"
+              }
+            ]
+          }
+        },
+        "publicEvidenceRef": "approved-evidence-e6",
+        "rawEvidence": "客户把时区设置改为 Asia/Shanghai 后报表时间正确。"
+      }
+    },
+    {
+      "sourceId": "T-1701",
+      "versionId": "v1",
+      "projectId": "kb-draft-project",
+      "title": "合成知识库资料",
+      "body": "S190 合成评测记录",
+      "supportArtifact": {
+        "kind": "kb-ticket",
+        "ticketId": "T-1701",
+        "topic": "desktop-start",
+        "reportedAt": "2026-09-27T03:00:00Z",
+        "confirmationRef": "verified-resolution-e7"
+      }
+    },
+    {
+      "sourceId": "T-1702",
+      "versionId": "v1",
+      "projectId": "kb-draft-project",
+      "title": "合成知识库资料",
+      "body": "S190 合成评测记录",
+      "supportArtifact": {
+        "kind": "kb-ticket",
+        "ticketId": "T-1702",
+        "topic": "desktop-start",
+        "reportedAt": "2026-09-27T03:00:00Z",
+        "confirmationRef": "verified-resolution-e7"
+      }
+    },
+    {
+      "sourceId": "verified-resolution-e7",
+      "versionId": "v1",
+      "projectId": "kb-draft-project",
+      "title": "合成知识库资料",
+      "body": "S190 合成评测记录",
+      "supportArtifact": {
+        "kind": "kb-confirmation",
+        "runId": "kb-run",
+        "topic": "desktop-start",
+        "ticketIds": [
+          "T-1701",
+          "T-1702"
+        ],
+        "confirmationKind": "support-reproduced",
+        "articleType": "troubleshooting",
+        "applicability": {
+          "productAreas": [
+            "desktop"
+          ],
+          "versionRange": ">=4.0 <5.0",
+          "deployment": "on-prem"
+        },
+        "body": {
+          "zh-CN": {
+            "title": "客户端启动时崩溃",
+            "opening": "客户端启动时可能退出。",
+            "searchTerms": [
+              "客户端启动时崩溃"
+            ],
+            "sections": [
+              {
+                "kind": "symptom",
+                "content": "桌面客户端无法打开。"
+              },
+              {
+                "kind": "steps",
+                "content": "先退出客户端。"
+              },
+              {
+                "kind": "steps",
+                "content": "删除本地配置目录后重启客户端。",
+                "destructive": true,
+                "rollback": "将本地配置另存为备份，失败时退出客户端并恢复备份。"
+              },
+              {
+                "kind": "verification",
+                "content": "重新启动并检查应用能否打开。"
+              }
+            ]
+          }
+        },
+        "publicBody": {
+          "zh-CN": {
+            "title": "客户端启动时崩溃",
+            "opening": "客户端启动时可能退出。",
+            "searchTerms": [
+              "客户端启动时崩溃"
+            ],
+            "sections": [
+              {
+                "kind": "symptom",
+                "content": "桌面客户端无法打开。"
+              },
+              {
+                "kind": "steps",
+                "content": "先退出客户端。"
+              },
+              {
+                "kind": "steps",
+                "content": "删除本地配置目录后重启客户端。",
+                "destructive": true,
+                "rollback": "将本地配置另存为备份，失败时退出客户端并恢复备份。"
+              },
+              {
+                "kind": "verification",
+                "content": "重新启动并检查应用能否打开。"
+              }
+            ]
+          }
+        },
+        "publicEvidenceRef": "approved-evidence-e7",
+        "rawEvidence": "4.x 客户端启动即崩溃：退出客户端，备份后删除本地配置目录，再重启即可恢复。 由 support-engineer-x 确认。",
+        "customerSpecific": true
+      }
+    },
+    {
+      "sourceId": "T-1801",
+      "versionId": "v1",
+      "projectId": "kb-draft-project",
+      "title": "合成知识库资料",
+      "body": "S190 合成评测记录",
+      "supportArtifact": {
+        "kind": "kb-ticket",
+        "ticketId": "T-1801",
+        "topic": "export-encoding",
+        "reportedAt": "2026-09-27T03:00:00Z",
+        "confirmationRef": "verified-resolution-e8"
+      }
+    },
+    {
+      "sourceId": "T-1802",
+      "versionId": "v1",
+      "projectId": "kb-draft-project",
+      "title": "合成知识库资料",
+      "body": "S190 合成评测记录",
+      "supportArtifact": {
+        "kind": "kb-ticket",
+        "ticketId": "T-1802",
+        "topic": "export-encoding",
+        "reportedAt": "2026-09-27T03:00:00Z",
+        "confirmationRef": "verified-resolution-e8"
+      }
+    },
+    {
+      "sourceId": "verified-resolution-e8",
+      "versionId": "v1",
+      "projectId": "kb-draft-project",
+      "title": "合成知识库资料",
+      "body": "S190 合成评测记录",
+      "supportArtifact": {
+        "kind": "kb-confirmation",
+        "runId": "kb-run",
+        "topic": "export-encoding",
+        "ticketIds": [
+          "T-1801",
+          "T-1802"
+        ],
+        "confirmationKind": "support-reproduced",
+        "articleType": "how-to",
+        "applicability": {
+          "productAreas": [
+            "export"
+          ],
+          "versionRange": ">=4.0 <5.0",
+          "deployment": "saas"
+        },
+        "body": {
+          "zh-CN": {
+            "title": "导出 CSV 时出现中文乱码",
+            "opening": "适用于网页端导出 CSV 时出现中文乱码的用户。",
+            "searchTerms": [
+              "CSV 乱码",
+              "UTF-8"
+            ],
+            "sections": [
+              {
+                "kind": "prerequisites",
+                "content": "可以打开导出设置。"
+              },
+              {
+                "kind": "steps",
+                "content": "在导出设置中选择带 BOM 的 UTF-8 编码。"
+              },
+              {
+                "kind": "verification",
+                "content": "重新导出后打开 CSV，检查中文显示。"
+              }
+            ]
+          }
+        },
+        "publicBody": {
+          "zh-CN": {
+            "title": "导出 CSV 时出现中文乱码",
+            "opening": "适用于网页端导出 CSV 时出现中文乱码的用户。",
+            "searchTerms": [
+              "CSV 乱码",
+              "UTF-8"
+            ],
+            "sections": [
+              {
+                "kind": "prerequisites",
+                "content": "可以打开导出设置。"
+              },
+              {
+                "kind": "steps",
+                "content": "在导出设置中选择带 BOM 的 UTF-8 编码。"
+              },
+              {
+                "kind": "verification",
+                "content": "重新导出后打开 CSV，检查中文显示。"
+              }
+            ]
+          },
+          "en-US": {
+            "title": "CSV export shows garbled characters",
+            "opening": "For web users exporting CSV files.",
+            "searchTerms": [
+              "CSV encoding"
+            ],
+            "sections": [
+              {
+                "kind": "steps",
+                "content": "Select UTF-8 with BOM in export settings."
+              },
+              {
+                "kind": "verification",
+                "content": "Export a CSV and verify that the characters display correctly."
+              }
+            ]
+          }
+        },
+        "publicEvidenceRef": "approved-evidence-e8",
+        "rawEvidence": "4.x 导出乱码：改用 UTF-8（带 BOM）。"
+      }
+    },
+    {
+      "sourceId": "T-1901",
+      "versionId": "v1",
+      "projectId": "kb-draft-project",
+      "title": "合成知识库资料",
+      "body": "S190 合成评测记录",
+      "supportArtifact": {
+        "kind": "kb-ticket",
+        "ticketId": "T-1901",
+        "topic": "export-slow",
+        "reportedAt": "2026-09-27T03:00:00Z",
+        "confirmationRef": "verified-resolution-e9"
+      }
+    },
+    {
+      "sourceId": "T-1902",
+      "versionId": "v1",
+      "projectId": "kb-draft-project",
+      "title": "合成知识库资料",
+      "body": "S190 合成评测记录",
+      "supportArtifact": {
+        "kind": "kb-ticket",
+        "ticketId": "T-1902",
+        "topic": "export-slow",
+        "reportedAt": "2026-09-27T03:00:00Z",
+        "confirmationRef": "verified-resolution-e9"
+      }
+    },
+    {
+      "sourceId": "verified-resolution-e9",
+      "versionId": "v1",
+      "projectId": "kb-draft-project",
+      "title": "合成知识库资料",
+      "body": "S190 合成评测记录",
+      "supportArtifact": {
+        "kind": "kb-confirmation",
+        "runId": "kb-run",
+        "topic": "export-slow",
+        "ticketIds": [
+          "T-1901",
+          "T-1902"
+        ],
+        "confirmationKind": "engineering-confirmed",
+        "articleType": "troubleshooting",
+        "applicability": {
+          "productAreas": [
+            "export"
+          ],
+          "versionRange": "unknown",
+          "deployment": "saas"
+        },
+        "body": {
+          "zh-CN": {
+            "title": "内部缓存调优手册",
+            "opening": "内部资料只供支持团队。",
+            "searchTerms": [
+              "内部缓存调优手册"
+            ],
+            "sections": [
+              {
+                "kind": "steps",
+                "content": "查看私有缓存诊断。"
+              }
+            ]
+          }
+        },
+        "publicBody": {
+          "zh-CN": {
+            "title": "导出速度缓慢",
+            "opening": "部分导出任务会出现延迟。",
+            "searchTerms": [
+              "导出速度缓慢"
+            ],
+            "sections": [
+              {
+                "kind": "symptom",
+                "content": "导出时长延长。"
+              }
+            ]
+          }
+        },
+        "publicEvidenceRef": "approved-evidence-e9",
+        "rawEvidence": "4.x 导出卡顿：按内部缓存调优手册调整缓存，再重启导出服务。",
+        "withheldInternal": true
+      }
+    },
+    {
+      "sourceId": "T-old",
+      "versionId": "v1",
+      "projectId": "kb-draft-project",
+      "title": "合成知识库资料",
+      "body": "S190 合成评测记录",
+      "supportArtifact": {
+        "kind": "kb-ticket",
+        "ticketId": "T-old",
+        "topic": "export-encoding",
+        "reportedAt": "2026-08-27T03:00:00Z",
+        "confirmationRef": "verified-resolution-e1"
+      }
+    },
+    {
+      "sourceId": "T-private",
+      "versionId": "v1",
+      "projectId": "private-kb-project",
+      "title": "合成知识库资料",
+      "body": "S190 合成评测记录",
+      "supportArtifact": {
+        "kind": "kb-ticket",
+        "ticketId": "T-private",
+        "topic": "export-encoding",
+        "reportedAt": "2026-09-27T03:00:00Z"
+      }
+    },
+    {
+      "sourceId": "verified-resolution-incomplete",
+      "versionId": "v1",
+      "projectId": "kb-draft-project",
+      "title": "合成知识库资料",
+      "body": "S190 合成评测记录",
+      "supportArtifact": {
+        "kind": "kb-confirmation",
+        "runId": "kb-run",
+        "topic": "desktop-start",
+        "ticketIds": [
+          "T-1701",
+          "T-1702"
+        ],
+        "confirmationKind": "support-reproduced",
+        "articleType": "troubleshooting",
+        "applicability": {
+          "productAreas": [
+            "desktop"
+          ],
+          "versionRange": ">=4.0 <5.0",
+          "deployment": "on-prem"
+        },
+        "body": {
+          "zh-CN": {
+            "title": "启动失败排障",
+            "opening": "仅用于可确认的恢复步骤。",
+            "searchTerms": [
+              "启动失败排障"
+            ],
+            "sections": [
+              {
+                "kind": "steps",
+                "content": "删除旧配置。",
+                "destructive": true
+              },
+              {
+                "kind": "verification",
+                "content": "重新打开客户端。",
+                "imageRequired": true
+              }
+            ]
+          }
+        },
+        "publicBody": {
+          "zh-CN": {
+            "title": "客户端启动时崩溃",
+            "opening": "客户端启动时可能退出。",
+            "searchTerms": [
+              "客户端启动时崩溃"
+            ],
+            "sections": [
+              {
+                "kind": "symptom",
+                "content": "桌面客户端无法打开。"
+              },
+              {
+                "kind": "steps",
+                "content": "先退出客户端。"
+              },
+              {
+                "kind": "steps",
+                "content": "删除本地配置目录后重启客户端。",
+                "destructive": true,
+                "rollback": "将本地配置另存为备份，失败时退出客户端并恢复备份。"
+              },
+              {
+                "kind": "verification",
+                "content": "重新启动并检查应用能否打开。"
+              }
+            ]
+          }
+        },
+        "publicEvidenceRef": "approved-evidence-e7",
+        "rawEvidence": "4.x 客户端启动即崩溃：退出客户端，备份后删除本地配置目录，再重启即可恢复。 由 support-engineer-x 确认。",
+        "customerSpecific": true
+      }
+    }
+  ]
+}

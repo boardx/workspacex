@@ -1,6 +1,6 @@
 ---
 name: meeting-summary
-version: 1.0.0
+version: 2.0.0
 capability_id: WX-WORK-S006
 metadata:
   work:
@@ -37,11 +37,550 @@ metadata:
     jurisdictions: ["CN", "US"]
     evalSuiteId: S006
     inputSchema:
-      $ref: "requirements/work-stack-v2/skills/S006-meeting-summary.md#输入契约"
-      summary: "完整输入契约见实体文档对应章节；本 frontmatter 不复述（同一事实不得声明在两处）。"
+      type: object
+      properties:
+        material:
+          anyOf:
+            - type: object
+              properties:
+                kind:
+                  const: recording-session
+                sessionId:
+                  type: string
+              required:
+                - kind
+                - sessionId
+              additionalProperties: false
+            - type: object
+              properties:
+                kind:
+                  const: attachment-transcript
+                fileId:
+                  type: string
+                fileVersionId:
+                  type: string
+              required:
+                - kind
+                - fileId
+                - fileVersionId
+              additionalProperties: false
+            - type: object
+              properties:
+                kind:
+                  const: notes
+                fileId:
+                  type: string
+                fileVersionId:
+                  type: string
+              required:
+                - kind
+                - fileId
+                - fileVersionId
+              additionalProperties: false
+        meeting:
+          type: object
+          properties:
+            title:
+              type: string
+            scheduledStart:
+              type: string
+            durationMin:
+              type: number
+            organizerPrincipalId:
+              type: string
+            attendeePrincipalIds:
+              type: array
+              items:
+                type: string
+            agenda:
+              type: array
+              items:
+                type: object
+                properties:
+                  itemId:
+                    type: string
+                  title:
+                    type: string
+                required:
+                  - itemId
+                  - title
+                additionalProperties: false
+            meetingType:
+              enum:
+                - internal-working
+                - customer-external
+                - board-or-committee
+                - project-review
+          additionalProperties: false
+        locale:
+          enum:
+            - zh-CN
+            - en-US
+        jurisdiction:
+          enum:
+            - CN
+            - US
+        maxDurationMin:
+          type: integer
+          minimum: 1
+          maximum: 120
+      required:
+        - material
+        - locale
+      additionalProperties: false
     outputSchema:
-      $ref: "requirements/work-stack-v2/skills/S006-meeting-summary.md#输出契约"
-      summary: "完整输出契约见实体文档对应章节。"
+      type: object
+      properties:
+        recordId:
+          type: string
+        materialRef:
+          type: object
+          properties:
+            kind:
+              enum:
+                - recording-session
+                - attachment-transcript
+                - notes
+            sessionId:
+              type: string
+            fileId:
+              type: string
+            fileVersionId:
+              type: string
+            contentDigest:
+              type: string
+          required:
+            - kind
+            - contentDigest
+          additionalProperties: false
+          if:
+            properties:
+              kind:
+                const: recording-session
+          then:
+            required:
+              - sessionId
+          else:
+            required:
+              - fileId
+              - fileVersionId
+        metadata:
+          type: object
+          properties:
+            title:
+              anyOf:
+                - type: string
+                - const: unknown
+            heldAt:
+              anyOf:
+                - type: string
+                - const: unknown
+            durationMin:
+              anyOf:
+                - type: number
+                - const: unknown
+            organizer:
+              anyOf:
+                - type: object
+                  properties:
+                    id:
+                      type: string
+                  required:
+                    - id
+                  additionalProperties: false
+                - const: unknown
+            attendees:
+              type: array
+              items:
+                type: object
+                properties:
+                  ref:
+                    anyOf:
+                      - type: object
+                        properties:
+                          id:
+                            type: string
+                        required:
+                          - id
+                        additionalProperties: false
+                      - type: object
+                        properties:
+                          speakerChannelId:
+                            type: string
+                        required:
+                          - speakerChannelId
+                        additionalProperties: false
+                  basis:
+                    enum:
+                      - server-verified
+                      - caller-declared
+                      - heard-in-audio
+                required:
+                  - ref
+                  - basis
+                additionalProperties: false
+            agendaSource:
+              enum:
+                - provided
+                - inferred
+                - none
+            meetingType:
+              enum:
+                - internal-working
+                - customer-external
+                - board-or-committee
+                - project-review
+                - unknown
+          required:
+            - title
+            - heldAt
+            - durationMin
+            - organizer
+            - attendees
+            - agendaSource
+            - meetingType
+          additionalProperties: false
+        coverage:
+          type: object
+          properties:
+            totalSegments:
+              type: number
+            citableSegments:
+              type: number
+            excludedSegments:
+              type: array
+              items:
+                type: object
+                properties:
+                  code:
+                    enum:
+                      - SEGMENT_PARTIAL_NOT_CITABLE
+                      - SEGMENT_PENDING_MANUAL_NOT_CITABLE
+                      - SEGMENT_DISPUTED_NOT_CITABLE
+                      - SEGMENT_LOW_CONFIDENCE_NOT_CITABLE
+                  count:
+                    type: number
+                required:
+                  - code
+                  - count
+                additionalProperties: false
+            unassignedSpeakerChannels:
+              type: array
+              items:
+                type: string
+          required:
+            - totalSegments
+            - citableSegments
+            - excludedSegments
+            - unassignedSpeakerChannels
+          additionalProperties: false
+        summary:
+          type: array
+          items:
+            type: object
+            properties:
+              sentence:
+                type: string
+              evidenceRefs:
+                type: array
+                items:
+                  type: string
+            required:
+              - sentence
+              - evidenceRefs
+            additionalProperties: false
+          maxItems: 5
+        topics:
+          type: array
+          items:
+            type: object
+            properties:
+              topicId:
+                type: string
+              agendaItemId:
+                type:
+                  - string
+                  - 'null'
+              title:
+                type: string
+              notes:
+                type: array
+                items:
+                  type: string
+              evidenceRefs:
+                type: array
+                items:
+                  type: string
+            required:
+              - topicId
+              - agendaItemId
+              - title
+              - notes
+              - evidenceRefs
+            additionalProperties: false
+        decisions:
+          type: array
+          items:
+            type: object
+            properties:
+              decisionId:
+                type: string
+              statement:
+                type: string
+              decisionState:
+                enum:
+                  - confirmed
+                  - proposed
+                  - conditional
+                  - deferred
+                  - rejected
+                  - reversed
+                  - recorded-in-notes
+              condition:
+                type: string
+              supersedes:
+                type: string
+              decidedBy:
+                type: object
+                properties:
+                  ref:
+                    anyOf:
+                      - type: object
+                        properties:
+                          id:
+                            type: string
+                        required:
+                          - id
+                        additionalProperties: false
+                      - type: object
+                        properties:
+                          speakerChannelId:
+                            type: string
+                        required:
+                          - speakerChannelId
+                        additionalProperties: false
+                      - const: group
+                      - const: unknown
+                  speakerResolved:
+                    type: boolean
+                required:
+                  - ref
+                  - speakerResolved
+                additionalProperties: false
+                if:
+                  properties:
+                    speakerResolved:
+                      const: false
+                then:
+                  properties:
+                    ref:
+                      not:
+                        type: object
+                        required:
+                          - id
+              rationale:
+                type: string
+              evidence:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    kind:
+                      enum:
+                        - segment
+                        - notes-line
+                    id:
+                      type: string
+                    quote:
+                      type: string
+                  required:
+                    - kind
+                    - id
+                    - quote
+                  additionalProperties: false
+                minItems: 1
+            required:
+              - decisionId
+              - statement
+              - decisionState
+              - decidedBy
+              - evidence
+            additionalProperties: false
+            allOf:
+              - if:
+                  properties:
+                    decisionState:
+                      const: conditional
+                then:
+                  required:
+                    - condition
+              - if:
+                  properties:
+                    decisionState:
+                      const: reversed
+                then:
+                  required:
+                    - supersedes
+        commitmentCandidates:
+          type: array
+          items:
+            type: object
+            properties:
+              candidateId:
+                type: string
+              utterance:
+                type: string
+              committer:
+                type: object
+                properties:
+                  ref:
+                    anyOf:
+                      - type: object
+                        properties:
+                          id:
+                            type: string
+                        required:
+                          - id
+                        additionalProperties: false
+                      - type: object
+                        properties:
+                          speakerChannelId:
+                            type: string
+                        required:
+                          - speakerChannelId
+                        additionalProperties: false
+                      - const: unknown
+                  speakerResolved:
+                    type: boolean
+                required:
+                  - ref
+                  - speakerResolved
+                additionalProperties: false
+              side:
+                enum:
+                  - us
+                  - them
+                  - unknown
+              dueAsStated:
+                type:
+                  - string
+                  - 'null'
+              relatedDecisionId:
+                type: string
+              evidence:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    kind:
+                      enum:
+                        - segment
+                        - notes-line
+                    id:
+                      type: string
+                  required:
+                    - kind
+                    - id
+                  additionalProperties: false
+                minItems: 1
+            required:
+              - candidateId
+              - utterance
+              - committer
+              - side
+              - dueAsStated
+              - evidence
+            additionalProperties: false
+        unresolvedItems:
+          type: array
+          items:
+            type: object
+            properties:
+              text:
+                type: string
+              reason:
+                enum:
+                  - deferred
+                  - no-committer
+                  - evidence-not-citable
+                  - conflicting-statements
+                  - open-question
+              evidenceRefs:
+                type: array
+                items:
+                  type: string
+            required:
+              - text
+              - reason
+              - evidenceRefs
+            additionalProperties: false
+        contentOriginatedRequests:
+          type: array
+          items:
+            type: object
+            properties:
+              text:
+                type: string
+              evidenceRefs:
+                type: array
+                items:
+                  type: string
+            required:
+              - text
+              - evidenceRefs
+            additionalProperties: false
+        sensitivityFlags:
+          type: array
+          items:
+            enum:
+              - possible-privileged
+              - hr-personnel
+              - possible-mnpi
+              - external-attendees
+        distributionHint:
+          enum:
+            - author-only
+            - attendees
+        deliveryState:
+          const: draft-not-sent
+      required:
+        - recordId
+        - materialRef
+        - metadata
+        - coverage
+        - summary
+        - topics
+        - decisions
+        - commitmentCandidates
+        - unresolvedItems
+        - contentOriginatedRequests
+        - sensitivityFlags
+        - distributionHint
+        - deliveryState
+      additionalProperties: false
+      allOf:
+        - if:
+            properties:
+              materialRef:
+                properties:
+                  kind:
+                    const: notes
+          then:
+            properties:
+              decisions:
+                items:
+                  properties:
+                    decisionState:
+                      not:
+                        const: confirmed
+        - if:
+            properties:
+              sensitivityFlags:
+                minItems: 1
+          then:
+            properties:
+              distributionHint:
+                const: author-only
 ---
 
 # 会议纪要（S006）
@@ -55,7 +594,7 @@ metadata:
 
 ## 输入 / 输出契约
 
-完整 `inputSchema` / `outputSchema` 定义见实体文档对应章节（本文件 frontmatter `metadata.work` 只放摘要 + 指回引用，避免同一事实两处声明）：
+机器契约由本文件 frontmatter 的 `metadata.work` 提供。业务规则与跨字段校验见实体文档：
 - 输入契约：`requirements/work-stack-v2/skills/S006-meeting-summary.md` 「输入契约」一节
 - 输出契约：`requirements/work-stack-v2/skills/S006-meeting-summary.md` 「输出契约」一节
 

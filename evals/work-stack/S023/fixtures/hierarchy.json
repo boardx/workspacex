@@ -1,0 +1,124 @@
+{
+  "documents": [],
+  "accountPlanning": {
+    "tenantId": "tenant-sales",
+    "actorId": "u-owner",
+    "crmState": "ok",
+    "accounts": [
+      {
+        "id": "acc-main",
+        "tenantId": "tenant-sales",
+        "ownerId": "u-owner",
+        "teamId": "t-sales",
+        "rootUnit": "总部",
+        "catalog": [
+          {
+            "product": "A",
+            "goalTerms": [
+              "报销"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "child-cny",
+        "tenantId": "tenant-sales",
+        "ownerId": "u-owner",
+        "teamId": "t-sales",
+        "rootUnit": "总部",
+        "catalog": [
+          {
+            "product": "A",
+            "goalTerms": [
+              "报销"
+            ]
+          }
+        ],
+        "parentId": "acc-main",
+        "footprint": [
+          {
+            "id": "cny-in",
+            "buyingUnit": "子单位甲",
+            "product": "A",
+            "quantity": 200,
+            "unit": "席",
+            "frameworkAgreement": false,
+            "termEnd": null,
+            "annualValue": {
+              "amount": 225000,
+              "currency": "CNY"
+            },
+            "basis": "crm",
+            "sourceRef": "contract-cny-in"
+          }
+        ]
+      },
+      {
+        "id": "child-cny-hidden",
+        "tenantId": "tenant-sales",
+        "ownerId": "u-other",
+        "teamId": "t-sales",
+        "rootUnit": "总部",
+        "catalog": [
+          {
+            "product": "A",
+            "goalTerms": [
+              "报销"
+            ]
+          }
+        ],
+        "parentId": "acc-main",
+        "footprint": [
+          {
+            "id": "hidden-untaxed",
+            "buyingUnit": "保密单位",
+            "product": "A",
+            "quantity": 200,
+            "unit": "席",
+            "frameworkAgreement": false,
+            "termEnd": null,
+            "annualValue": {
+              "amount": 335000,
+              "currency": "CNY"
+            },
+            "basis": "crm",
+            "sourceRef": "contract-hidden-untaxed"
+          }
+        ]
+      },
+      {
+        "id": "child-usd",
+        "tenantId": "tenant-sales",
+        "ownerId": "u-owner",
+        "teamId": "t-sales",
+        "rootUnit": "总部",
+        "catalog": [
+          {
+            "product": "A",
+            "goalTerms": [
+              "报销"
+            ]
+          }
+        ],
+        "parentId": "acc-main",
+        "footprint": [
+          {
+            "id": "usd",
+            "buyingUnit": "子单位乙",
+            "product": "A",
+            "quantity": 200,
+            "unit": "席",
+            "frameworkAgreement": false,
+            "termEnd": null,
+            "annualValue": {
+              "amount": 55000,
+              "currency": "USD"
+            },
+            "basis": "crm",
+            "sourceRef": "contract-usd"
+          }
+        ]
+      }
+    ]
+  }
+}

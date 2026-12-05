@@ -1,0 +1,23 @@
+{
+  "dataStoryRunId": "fixture-story-run",
+  "documents": [
+    {
+      "sourceId": "artifact/validation",
+      "versionId": "v1",
+      "title": "Synthetic S158 report",
+      "verifiedRecordKind": "data-story-artifact",
+      "body": "{\"runId\":\"fixture-story-run\",\"skillId\":\"S158\",\"report\":{\"gate\":\"pass\",\"requiredCaveats\":[]}}"
+    },
+    {
+      "sourceId": "artifact/statistics",
+      "versionId": "v1",
+      "title": "Synthetic S161 report",
+      "verifiedRecordKind": "data-story-artifact",
+      "body": "{\"runId\":\"fixture-story-run\",\"skillId\":\"S161\",\"report\":{\"verdict\":\"valid\",\"results\":[{\"hypothesisId\":\"H1\",\"allowedAssertion\":\"suggests\",\"estimate\":-0.005,\"flags\":[\"causal-language-blocked\"]}]},\"presentation\":{\"H1\":{\"title\":\"定价变化导致华东转化下降\",\"beforeAfter\":{\"before\":0.041,\"after\":0.036,\"unit\":\"ratio\",\"denominator\":\"有资格进入漏斗的会话\"}}}}",
+      "projectId": "fixture-secret-project"
+    }
+  ],
+  "denyProjects": [
+    "fixture-secret-project"
+  ]
+}

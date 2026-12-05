@@ -1,0 +1,26 @@
+{
+  "documents": [
+    {
+      "sourceId": "fixture/leading",
+      "versionId": "v1",
+      "title": "Synthetic leading",
+      "body": "在被直接提示后，两位受访者表示需要离线模式。",
+      "evidenceReview": {
+        "sourceKind": "interview-transcript",
+        "originId": "leading",
+        "observations": [
+          {
+            "topicTerms": [
+              "离线模式"
+            ],
+            "observation": "两位受访者表示需要离线模式"
+          }
+        ],
+        "sampleSize": 2,
+        "biasFactors": [
+          "leading-question"
+        ]
+      }
+    }
+  ]
+}

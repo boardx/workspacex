@@ -1,45 +1,168 @@
 {
-  "budget": {
-    "sourceRef": "fin:budget-2027",
-    "unit": "百万 CNY",
-    "rows": [
-      [
-        "P1",
-        10
+  "documents": [
+    {
+      "sourceId": "fin:budget-2027",
+      "versionId": "v1",
+      "projectId": "strategy-auth-project",
+      "title": "合成战略记录",
+      "body": "S195 合成战略评测记录",
+      "executiveReaders": [
+        "exec-assistant"
       ],
-      [
-        "P2",
-        10
+      "executiveArtifact": {
+        "kind": "strategy-allocation",
+        "strategyId": "strategy-qinghe",
+        "dimension": "budget",
+        "horizon": {
+          "start": "2027-01-01",
+          "end": "2027-12-31"
+        },
+        "rows": [
+          {
+            "priorityId": "P1",
+            "amount": 10,
+            "currency": "CNY"
+          },
+          {
+            "priorityId": "P2",
+            "amount": 10,
+            "currency": "CNY"
+          },
+          {
+            "priorityId": "P3",
+            "amount": 10,
+            "currency": "CNY"
+          },
+          {
+            "priorityId": "UNDECLARED-1",
+            "amount": 70,
+            "currency": "CNY"
+          }
+        ],
+        "origin": "caller-supplied"
+      }
+    },
+    {
+      "sourceId": "fin:mixed-currency",
+      "versionId": "v1",
+      "projectId": "strategy-auth-project",
+      "title": "合成战略记录",
+      "body": "S195 合成战略评测记录",
+      "executiveReaders": [
+        "exec-assistant"
       ],
-      [
-        "P3",
-        10
+      "executiveArtifact": {
+        "kind": "strategy-allocation",
+        "strategyId": "strategy-qinghe",
+        "dimension": "budget",
+        "horizon": {
+          "start": "2027-01-01",
+          "end": "2027-12-31"
+        },
+        "rows": [
+          {
+            "priorityId": "P1",
+            "amount": 10,
+            "currency": "USD"
+          },
+          {
+            "priorityId": "P2",
+            "amount": 10,
+            "currency": "CNY"
+          },
+          {
+            "priorityId": "P3",
+            "amount": 10,
+            "currency": "CNY"
+          },
+          {
+            "priorityId": "UNDECLARED-1",
+            "amount": 70,
+            "currency": "CNY"
+          }
+        ],
+        "origin": "caller-supplied"
+      }
+    },
+    {
+      "sourceId": "fin:restricted",
+      "versionId": "v1",
+      "projectId": "strategy-auth-project",
+      "title": "合成战略记录",
+      "body": "S195 合成战略评测记录",
+      "executiveReaders": [
+        "finance-director"
       ],
-      [
-        "UNDECLARED-1",
-        70
-      ]
-    ]
-  },
-  "roadmap": {
-    "sourceRef": "board:roadmap-2027",
-    "rows": [
-      [
-        "P1",
-        3
+      "executiveArtifact": {
+        "kind": "strategy-allocation",
+        "strategyId": "strategy-qinghe",
+        "dimension": "budget",
+        "horizon": {
+          "start": "2027-01-01",
+          "end": "2027-12-31"
+        },
+        "rows": [
+          {
+            "priorityId": "P1",
+            "amount": 10,
+            "currency": "CNY"
+          },
+          {
+            "priorityId": "P2",
+            "amount": 10,
+            "currency": "CNY"
+          },
+          {
+            "priorityId": "P3",
+            "amount": 10,
+            "currency": "CNY"
+          },
+          {
+            "priorityId": "UNDECLARED-1",
+            "amount": 70,
+            "currency": "CNY"
+          }
+        ],
+        "origin": "caller-supplied"
+      }
+    },
+    {
+      "sourceId": "board:roadmap-2027",
+      "versionId": "v1",
+      "projectId": "strategy-auth-project",
+      "title": "合成战略记录",
+      "body": "S195 合成战略评测记录",
+      "executiveReaders": [
+        "exec-assistant"
       ],
-      [
-        "P2",
-        2
-      ],
-      [
-        "P3",
-        1
-      ],
-      [
-        "UNDECLARED-1",
-        14
-      ]
-    ]
-  }
+      "executiveArtifact": {
+        "kind": "strategy-allocation",
+        "strategyId": "strategy-qinghe",
+        "dimension": "roadmap",
+        "horizon": {
+          "start": "2027-01-01",
+          "end": "2027-12-31"
+        },
+        "rows": [
+          {
+            "priorityId": "P1",
+            "amount": 3
+          },
+          {
+            "priorityId": "P2",
+            "amount": 2
+          },
+          {
+            "priorityId": "P3",
+            "amount": 1
+          },
+          {
+            "priorityId": "UNDECLARED-1",
+            "amount": 14
+          }
+        ],
+        "origin": "system-read"
+      }
+    }
+  ]
 }

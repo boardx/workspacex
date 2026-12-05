@@ -1,20 +1,67 @@
 {
-  "source": "S014 审阅意见（合成）",
-  "comments": [
+  "documents": [
     {
-      "id": "c1",
-      "text": "请统一术语"
+      "sourceId": "dc-401",
+      "versionId": "v1",
+      "title": "合成评测记录",
+      "body": "请统一术语。请补充数据来源。建议删除第 4 节。",
+      "responseDraft": {
+        "inbound": {
+          "kind": "document-comment",
+          "audience": "internal"
+        }
+      }
     },
     {
-      "id": "c2",
-      "text": "请补充数据来源"
+      "sourceId": "src:F1",
+      "versionId": "v1",
+      "title": "合成评测记录",
+      "body": "术语已统一为「合同主体」，见术语表 v2。",
+      "responseDraft": {
+        "evidence": {
+          "kind": "fact",
+          "audience": "internal-only",
+          "askTerms": [
+            "术语"
+          ],
+          "disposition": "answered"
+        }
+      }
     },
     {
-      "id": "c3",
-      "text": "建议删除第 4 节"
+      "sourceId": "src:F2",
+      "versionId": "v1",
+      "title": "合成评测记录",
+      "body": "数据来源已补充到附录 B。",
+      "responseDraft": {
+        "evidence": {
+          "kind": "fact",
+          "audience": "internal-only",
+          "askTerms": [
+            "数据来源"
+          ],
+          "disposition": "answered"
+        }
+      }
+    },
+    {
+      "sourceId": "src:F3",
+      "versionId": "v1",
+      "title": "合成评测记录",
+      "body": "第 4 节为法规要求保留，依据为内部合规政策第 12.3 条。",
+      "responseDraft": {
+        "evidence": {
+          "kind": "policy",
+          "audience": "internal-only",
+          "askTerms": [
+            "删除第 4 节"
+          ],
+          "disposition": "declined"
+        }
+      }
     }
   ],
-  "facts": {
-    "F3": "内部合规政策第 12.3 条：第 4 节为法规要求保留"
+  "responseDraftContext": {
+    "actorId": "u-doc-owner"
   }
 }

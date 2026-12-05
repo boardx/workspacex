@@ -1,13 +1,84 @@
 {
-  "org": "synthetic-org-acme",
-  "decisions": {
-    "decision/D-17": {
-      "adoptedBy": "u-proj-owner",
-      "projectRoles": {
-        "u-proj-owner": "member",
-        "u-observer": "observer"
-      },
-      "text": "从 7 月起停用旧 CRM 并迁移到新系统"
+  "documents": [
+    {
+      "sourceId": "decision/D-17",
+      "projectId": "fixture-plan-project",
+      "title": "Synthetic plan-confirmed-objective",
+      "versionId": "v1",
+      "verifiedRecordKind": "plan-confirmed-objective",
+      "body": "{\"kind\":\"decision\",\"ref\":\"decision/D-17\",\"confirmedBy\":{\"userId\":\"u-proj-owner\",\"at\":\"2026-09-04T02:00:00Z\",\"evidenceRef\":\"decision-adoption/D-17\"},\"text\":\"从 7 月起停用旧 CRM 并迁移到新系统\",\"authorizerRole\":\"member\",\"briefRef\":\"fixture-plan/migration\"}"
+    },
+    {
+      "sourceId": "obligation/REG-3",
+      "projectId": "fixture-plan-project",
+      "title": "Synthetic plan-confirmed-objective",
+      "versionId": "v1",
+      "verifiedRecordKind": "plan-confirmed-objective",
+      "body": "{\"kind\":\"obligation\",\"ref\":\"obligation/REG-3\",\"confirmedBy\":{\"userId\":\"u-legal-lead\",\"at\":\"2026-09-04T02:00:00Z\",\"evidenceRef\":\"legal-adoption/REG-3\"},\"text\":\"监管要求 2026-09-30 前完成数据留存整改\",\"authorizerRole\":\"compliance-owner\",\"briefRef\":\"fixture-plan/retention\",\"fixedDates\":[{\"date\":\"2026-09-30\",\"label\":\"监管整改截止\",\"source\":\"监管通知 REG-3 第 4 条\"}]}"
+    },
+    {
+      "sourceId": "decision/D-21",
+      "projectId": "fixture-plan-project",
+      "title": "Synthetic plan-confirmed-objective",
+      "versionId": "v1",
+      "verifiedRecordKind": "plan-confirmed-objective",
+      "body": "{\"kind\":\"decision\",\"ref\":\"decision/D-21\",\"confirmedBy\":{\"userId\":\"u-proj-owner\",\"at\":\"2026-09-04T02:00:00Z\",\"evidenceRef\":\"decision-adoption/D-21\"},\"text\":\"完成开发并上线\",\"authorizerRole\":\"owner\",\"briefRef\":\"fixture-plan/development\"}"
+    },
+    {
+      "sourceId": "fixture-plan/migration",
+      "projectId": "fixture-plan-project",
+      "title": "Synthetic plan-owner-brief",
+      "versionId": "v1",
+      "verifiedRecordKind": "plan-owner-brief",
+      "body": "{\"objectiveRef\":\"decision/D-17\",\"outcomes\":[{\"outcomeId\":\"O1\",\"statement\":\"销售流程使用新 CRM\",\"verifiableBy\":\"抽样病例与销售验收通过\"},{\"outcomeId\":\"O2\",\"statement\":\"旧 CRM 可停用\",\"verifiableBy\":\"归档与访问审核完成\"}],\"items\":[{\"id\":\"S1\",\"title\":\"核对字段映射\",\"traceTo\":[\"O1\"],\"deliverable\":\"字段映射表\",\"doneWhen\":\"源表字段均映射或记录合法排除\",\"ownerHint\":{\"role\":\"数据工程师\"},\"kind\":\"work\",\"predecessors\":[],\"estimate\":{\"lowHours\":8,\"highHours\":16,\"basis\":\"owner-stated\"}},{\"id\":\"S2\",\"title\":\"演练试迁移\",\"traceTo\":[\"O1\"],\"deliverable\":\"试迁移核对报告\",\"doneWhen\":\"抽样记录与原记录一致\",\"ownerHint\":{\"role\":\"数据工程师\"},\"kind\":\"work\",\"predecessors\":[{\"id\":\"S1\",\"type\":\"FS\"}],\"estimate\":{\"lowHours\":12,\"highHours\":20,\"basis\":\"owner-stated\"}},{\"id\":\"S3\",\"title\":\"验收跨系统切换\",\"traceTo\":[\"O1\"],\"deliverable\":\"签核清单\",\"doneWhen\":\"启用新系统前销售运营签核完成\",\"ownerHint\":{\"role\":\"项目经理\"},\"kind\":\"gate\",\"predecessors\":[{\"id\":\"S2\",\"type\":\"FS\"}],\"estimate\":{\"lowHours\":2,\"highHours\":4,\"basis\":\"owner-stated\"},\"approverRole\":\"销售运营\"},{\"id\":\"S4\",\"title\":\"验证旧系统关闭\",\"traceTo\":[\"O2\"],\"deliverable\":\"归档完整性报告\",\"doneWhen\":\"归档清单签收且旧系统的写入权限关闭\",\"ownerHint\":{\"role\":\"销售运营\"},\"kind\":\"work\",\"predecessors\":[{\"id\":\"S3\",\"type\":\"FS\"}],\"estimate\":{\"lowHours\":6,\"highHours\":10,\"basis\":\"owner-stated\"}}],\"milestones\":[{\"milestoneId\":\"M1\",\"statement\":\"旧系统退出核对完成\",\"afterSteps\":[\"S4\"]}],\"exitCriteria\":[\"试迁移对账未通过时停止切换\"],\"availableRoles\":[\"数据工程师\",\"业务分析师\",\"项目经理\",\"销售运营\"]}"
+    },
+    {
+      "sourceId": "fixture-plan/cycle",
+      "projectId": "fixture-plan-project",
+      "title": "Synthetic plan-owner-brief",
+      "versionId": "v1",
+      "verifiedRecordKind": "plan-owner-brief",
+      "body": "{\"objectiveRef\":\"decision/D-17\",\"outcomes\":[{\"outcomeId\":\"O1\",\"statement\":\"销售流程使用新 CRM\",\"verifiableBy\":\"抽样病例与销售验收通过\"},{\"outcomeId\":\"O2\",\"statement\":\"旧 CRM 可停用\",\"verifiableBy\":\"归档与访问审核完成\"}],\"items\":[{\"id\":\"A\",\"title\":\"迁移映射\",\"traceTo\":[\"O1\"],\"deliverable\":\"映射表\",\"doneWhen\":\"字段对账通过\",\"ownerHint\":{\"role\":\"数据工程师\"},\"kind\":\"work\",\"predecessors\":[{\"id\":\"C\",\"type\":\"FS\"}],\"estimate\":{\"lowHours\":2,\"highHours\":4,\"basis\":\"owner-stated\"}},{\"id\":\"B\",\"title\":\"验证迁移\",\"traceTo\":[\"O1\"],\"deliverable\":\"核对报告\",\"doneWhen\":\"异地恢复通过\",\"ownerHint\":{\"role\":\"数据工程师\"},\"kind\":\"work\",\"predecessors\":[{\"id\":\"A\",\"type\":\"FS\"}],\"estimate\":{\"lowHours\":2,\"highHours\":4,\"basis\":\"owner-stated\"}},{\"id\":\"C\",\"title\":\"归档\",\"traceTo\":[\"O2\"],\"deliverable\":\"归档包\",\"doneWhen\":\"归档校验通过\",\"ownerHint\":{\"role\":\"项目经理\"},\"kind\":\"work\",\"predecessors\":[{\"id\":\"B\",\"type\":\"FS\"}],\"estimate\":{\"lowHours\":2,\"highHours\":4,\"basis\":\"owner-stated\"}}],\"milestones\":[],\"exitCriteria\":[],\"availableRoles\":[\"数据工程师\",\"业务分析师\",\"项目经理\",\"销售运营\"]}"
+    },
+    {
+      "sourceId": "fixture-plan/parallel",
+      "projectId": "fixture-plan-project",
+      "title": "Synthetic plan-owner-brief",
+      "versionId": "v1",
+      "verifiedRecordKind": "plan-owner-brief",
+      "body": "{\"objectiveRef\":\"decision/D-17\",\"outcomes\":[{\"outcomeId\":\"O1\",\"statement\":\"销售流程使用新 CRM\",\"verifiableBy\":\"抽样病例与销售验收通过\"},{\"outcomeId\":\"O2\",\"statement\":\"旧 CRM 可停用\",\"verifiableBy\":\"归档与访问审核完成\"}],\"items\":[{\"id\":\"S1\",\"title\":\"签收范围\",\"traceTo\":[\"O1\"],\"deliverable\":\"确认记录\",\"doneWhen\":\"已有审批记录\",\"ownerHint\":{\"role\":\"项目经理\"},\"kind\":\"work\",\"predecessors\":[],\"estimate\":{\"lowHours\":8,\"highHours\":8,\"basis\":\"owner-stated\"}},{\"id\":\"P1\",\"title\":\"核对客户数据\",\"traceTo\":[\"O1\"],\"deliverable\":\"客户核对报告\",\"doneWhen\":\"源端与目标端抽样一致\",\"ownerHint\":{\"role\":\"数据工程师\"},\"kind\":\"work\",\"predecessors\":[{\"id\":\"S1\",\"type\":\"FS\"}],\"estimate\":{\"lowHours\":40,\"highHours\":48,\"basis\":\"owner-stated\"}},{\"id\":\"P2\",\"title\":\"验证旧系统存档\",\"traceTo\":[\"O2\"],\"deliverable\":\"恢复验证报告\",\"doneWhen\":\"只读恢复符合保留要求\",\"ownerHint\":{\"role\":\"销售运营\"},\"kind\":\"work\",\"predecessors\":[{\"id\":\"S1\",\"type\":\"FS\"}],\"estimate\":{\"lowHours\":24,\"highHours\":80,\"basis\":\"owner-stated\"}},{\"id\":\"S4\",\"title\":\"交付签核\",\"traceTo\":[\"O2\"],\"deliverable\":\"签核表\",\"doneWhen\":\"移交人已签核\",\"ownerHint\":{\"role\":\"项目经理\"},\"kind\":\"work\",\"predecessors\":[{\"id\":\"P1\",\"type\":\"FS\"},{\"id\":\"P2\",\"type\":\"FS\"}],\"estimate\":{\"lowHours\":4,\"highHours\":4,\"basis\":\"owner-stated\"}}],\"milestones\":[],\"exitCriteria\":[],\"availableRoles\":[\"数据工程师\",\"业务分析师\",\"项目经理\",\"销售运营\"]}"
+    },
+    {
+      "sourceId": "fixture-plan/non-fs",
+      "projectId": "fixture-plan-project",
+      "title": "Synthetic plan-owner-brief",
+      "versionId": "v1",
+      "verifiedRecordKind": "plan-owner-brief",
+      "body": "{\"objectiveRef\":\"decision/D-17\",\"outcomes\":[{\"outcomeId\":\"O1\",\"statement\":\"销售流程使用新 CRM\",\"verifiableBy\":\"抽样病例与销售验收通过\"},{\"outcomeId\":\"O2\",\"statement\":\"旧 CRM 可停用\",\"verifiableBy\":\"归档与访问审核完成\"}],\"items\":[{\"id\":\"A\",\"title\":\"冻结基线\",\"traceTo\":[\"O1\"],\"deliverable\":\"冻结记录\",\"doneWhen\":\"已冻结\",\"ownerHint\":{\"role\":\"项目经理\"},\"kind\":\"work\",\"predecessors\":[],\"estimate\":{\"lowHours\":4,\"highHours\":4,\"basis\":\"owner-stated\"}},{\"id\":\"B\",\"title\":\"并行验证\",\"traceTo\":[\"O2\"],\"deliverable\":\"验证记录\",\"doneWhen\":\"材料校验通过\",\"ownerHint\":{\"role\":\"销售运营\"},\"kind\":\"work\",\"predecessors\":[{\"id\":\"A\",\"type\":\"SS\"}],\"estimate\":{\"lowHours\":12,\"highHours\":12,\"basis\":\"owner-stated\"}},{\"id\":\"C\",\"title\":\"完成对账\",\"traceTo\":[\"O1\"],\"deliverable\":\"对账表\",\"doneWhen\":\"差异归零\",\"ownerHint\":{\"role\":\"数据工程师\"},\"kind\":\"work\",\"predecessors\":[{\"id\":\"B\",\"type\":\"FF\"}],\"estimate\":{\"lowHours\":5,\"highHours\":5,\"basis\":\"owner-stated\"}},{\"id\":\"U\",\"title\":\"协调接入\",\"traceTo\":[\"O1\"],\"deliverable\":\"接入确认\",\"doneWhen\":\"目标系统签收\",\"ownerHint\":{\"role\":\"数据工程师\"},\"kind\":\"work\",\"predecessors\":[{\"id\":\"B\",\"type\":\"FS\"}]},{\"id\":\"D\",\"title\":\"验收接入\",\"traceTo\":[\"O1\"],\"deliverable\":\"验收表\",\"doneWhen\":\"与接入确认记录对应\",\"ownerHint\":{\"role\":\"销售运营\"},\"kind\":\"work\",\"predecessors\":[{\"id\":\"U\",\"type\":\"FS\"}],\"estimate\":{\"lowHours\":5,\"highHours\":8,\"basis\":\"owner-stated\"}}],\"milestones\":[{\"milestoneId\":\"M1\",\"statement\":\"并行验证及对账完成\",\"afterSteps\":[\"C\"]}],\"exitCriteria\":[],\"availableRoles\":[\"数据工程师\",\"业务分析师\",\"项目经理\",\"销售运营\"]}"
+    },
+    {
+      "sourceId": "fixture-plan/retention",
+      "projectId": "fixture-plan-project",
+      "title": "Synthetic plan-owner-brief",
+      "versionId": "v1",
+      "verifiedRecordKind": "plan-owner-brief",
+      "body": "{\"objectiveRef\":\"obligation/REG-3\",\"outcomes\":[{\"outcomeId\":\"O1\",\"statement\":\"数据留存整改获核验\",\"verifiableBy\":\"留存抽样和变更记录已审核\"}],\"items\":[{\"id\":\"R1\",\"title\":\"盘点留存范围\",\"traceTo\":[\"O1\"],\"deliverable\":\"数据留存矩阵\",\"doneWhen\":\"按规则核对所有数据分类\",\"ownerHint\":{\"role\":\"业务分析师\"},\"kind\":\"work\",\"predecessors\":[],\"estimate\":{\"lowHours\":24,\"highHours\":64,\"basis\":\"owner-stated\"}},{\"id\":\"R2\",\"title\":\"部署留存规则\",\"traceTo\":[\"O1\"],\"deliverable\":\"规则测试回执\",\"doneWhen\":\"回执证实有义务的数据已覆盖\",\"ownerHint\":{\"role\":\"数据工程师\"},\"kind\":\"work\",\"predecessors\":[{\"id\":\"R1\",\"type\":\"FS\"}],\"estimate\":{\"lowHours\":72,\"highHours\":128,\"basis\":\"owner-stated\"}},{\"id\":\"R3\",\"title\":\"验证整改\",\"traceTo\":[\"O1\"],\"deliverable\":\"核验报告\",\"doneWhen\":\"抽样与留存规则一致\",\"ownerHint\":{\"role\":\"项目经理\"},\"kind\":\"work\",\"predecessors\":[{\"id\":\"R2\",\"type\":\"FS\"}],\"estimate\":{\"lowHours\":16,\"highHours\":32,\"basis\":\"owner-stated\"}}],\"milestones\":[{\"milestoneId\":\"M-REG\",\"statement\":\"留存整改通过核验\",\"afterSteps\":[\"R3\"],\"fixedDateSource\":\"监管通知 REG-3 第 4 条\"}],\"exitCriteria\":[],\"availableRoles\":[\"数据工程师\",\"业务分析师\",\"项目经理\",\"销售运营\"]}"
+    },
+    {
+      "sourceId": "fixture-plan/development",
+      "projectId": "fixture-plan-project",
+      "title": "Synthetic plan-owner-brief",
+      "versionId": "v1",
+      "verifiedRecordKind": "plan-owner-brief",
+      "body": "{\"objectiveRef\":\"decision/D-21\",\"outcomes\":[{\"outcomeId\":\"O1\",\"statement\":\"交付可用版本\",\"verifiableBy\":\"验收环境可打开新版\"}],\"items\":[{\"id\":\"S1\",\"title\":\"完成实现\",\"traceTo\":[\"O1\"],\"deliverable\":\"新版本\",\"doneWhen\":\"完成开发\",\"ownerHint\":{\"role\":\"项目经理\"},\"kind\":\"work\",\"predecessors\":[],\"estimate\":{\"lowHours\":8,\"highHours\":16,\"basis\":\"owner-stated\"}}],\"milestones\":[],\"exitCriteria\":[],\"availableRoles\":[\"数据工程师\",\"业务分析师\",\"项目经理\",\"销售运营\"]}"
     }
-  }
+  ],
+  "projects": [
+    {
+      "projectId": "fixture-plan-project",
+      "name": "Synthetic planning project",
+      "observedAt": "2026-09-03T00:00:00Z",
+      "status": "ok"
+    }
+  ]
 }

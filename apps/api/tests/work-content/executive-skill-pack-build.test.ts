@@ -75,15 +75,15 @@ describe("高管线 Skill 包构建（work-executive starter-pack）", () => {
       JSON.parse(readFileSync(resolve(__dirname, `../../../../skills/starter-packs/work-executive/${version}.json`), "utf8"));
     const beforeS195 = loadPack("1.0.0");
     const afterS195 = loadPack("1.0.1");
-    const current = buildWorkExecutivePack();
+    const afterS199 = loadPack("1.0.2");
     expect(beforeS195.skills.find((skill) => skill.name === "S195")?.semanticVersion).toBe("1.0.0");
     expect(afterS195.skills.find((skill) => skill.name === "S195")?.semanticVersion).toBe("1.0.1");
     expect(afterS195.skills.filter((skill) => skill.name !== "S195"))
       .toEqual(beforeS195.skills.filter((skill) => skill.name !== "S195"));
-    expect(current.packVersion).toBe("1.0.2");
-    expect(current.skills.find((skill) => skill.name === "S199")?.semanticVersion).toBe("1.0.1");
+    expect(afterS199.packVersion).toBe("1.0.2");
+    expect(afterS199.skills.find((skill) => skill.name === "S199")?.semanticVersion).toBe("1.0.1");
     expect(afterS195.skills.find((skill) => skill.name === "S199")?.semanticVersion).toBe("1.0.0");
-    expect(current.skills.filter((skill) => skill.name !== "S199"))
+    expect(afterS199.skills.filter((skill) => skill.name !== "S199"))
       .toEqual(afterS195.skills.filter((skill) => skill.name !== "S199"));
   });
 

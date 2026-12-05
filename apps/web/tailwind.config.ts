@@ -1,3 +1,4 @@
+import { RADIUS_BY_SCALE } from "@repo/contracts/design-workbench";
 import type { Config } from "tailwindcss";
 import { FONT_SCALE } from "./lib/font-scale";
 
@@ -9,6 +10,7 @@ import { FONT_SCALE } from "./lib/font-scale";
 const config: Config = {
   darkMode: ["class"],
   content: ["./app/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}", "./lib/**/*.{ts,tsx}", "./features/**/*.{ts,tsx}"],
+  safelist: [...new Set(Object.values(RADIUS_BY_SCALE).flatMap(row => Object.values(row)))],
   theme: {
     extend: {
       fontSize: FONT_SCALE as unknown as Record<string, [string, { lineHeight: string }]>,

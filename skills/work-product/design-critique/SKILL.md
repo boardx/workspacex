@@ -1,6 +1,6 @@
 ---
 name: design-critique
-version: 1.0.0
+version: 1.0.2
 capability_id: WX-WORK-S075
 metadata:
   work:
@@ -30,11 +30,457 @@ metadata:
     jurisdictions: ["CN", "US"]
     evalSuiteId: S075
     inputSchema:
-      $ref: "requirements/work-stack-v2/skills/S075-design-critique.md#输入契约"
-      summary: "完整输入契约见实体文档对应章节；本 frontmatter 不复述（同一事实不得声明在两处）。"
+      type: object
+      properties:
+        artifact:
+          oneOf:
+            - type: object
+              properties:
+                kind:
+                  const: wx-prototype
+                projectId:
+                  type: string
+                versionId:
+                  type: string
+                frameIndex:
+                  type: integer
+                  minimum: 0
+              additionalProperties: false
+              required:
+                - kind
+                - projectId
+                - versionId
+                - frameIndex
+            - type: object
+              properties:
+                kind:
+                  const: image
+                assetVersionId:
+                  type: string
+                viewportCssPx:
+                  type: object
+                  properties:
+                    w:
+                      type: number
+                    h:
+                      type: number
+                  additionalProperties: false
+                  required:
+                    - w
+                    - h
+              additionalProperties: false
+              required:
+                - kind
+                - assetVersionId
+            - type: object
+              properties:
+                kind:
+                  const: description
+                text:
+                  type: string
+                  maxLength: 8000
+              additionalProperties: false
+              required:
+                - kind
+                - text
+            - type: object
+              properties:
+                kind:
+                  const: figma-url
+                url:
+                  type: string
+              additionalProperties: false
+              required:
+                - kind
+                - url
+        stage:
+          enum:
+            - exploration
+            - refinement
+            - final
+        context:
+          type: object
+          properties:
+            primaryTask:
+              type: string
+            audience:
+              type: string
+            platform:
+              enum:
+                - web-desktop
+                - web-mobile
+                - native-ios
+                - native-android
+            prdRef:
+              type: object
+              properties:
+                docId:
+                  type: string
+                acceptanceCriteriaIds:
+                  type: array
+                  items:
+                    type: string
+              additionalProperties: false
+              required:
+                - docId
+            personaRef:
+              type: object
+              properties:
+                docId:
+                  type: string
+                journeyStage:
+                  type: string
+              additionalProperties: false
+              required:
+                - docId
+          additionalProperties: false
+        focus:
+          type: array
+          items:
+            enum:
+              - usability
+              - hierarchy
+              - consistency
+              - accessibility
+              - content
+        critiqueLens:
+          enum:
+            - product-fit
+            - human-centered
+            - neutral
+        locale:
+          enum:
+            - zh-CN
+            - en-US
+        jurisdiction:
+          enum:
+            - CN
+            - US
+            - both
+        maxFindings:
+          type: integer
+          minimum: 1
+          maximum: 25
+      additionalProperties: false
+      required:
+        - artifact
+        - context
+        - locale
     outputSchema:
-      $ref: "requirements/work-stack-v2/skills/S075-design-critique.md#输出契约"
-      summary: "完整输出契约见实体文档对应章节。"
+      definitions:
+        anchor:
+          oneOf:
+            - type: object
+              properties:
+                type:
+                  const: node
+                nodeId:
+                  type: string
+                frameIndex:
+                  type: integer
+                  minimum: 0
+              additionalProperties: false
+              required:
+                - type
+                - nodeId
+                - frameIndex
+            - type: object
+              properties:
+                type:
+                  const: bbox
+                x:
+                  type: number
+                  minimum: 0
+                  maximum: 1
+                y:
+                  type: number
+                  minimum: 0
+                  maximum: 1
+                w:
+                  type: number
+                  minimum: 0
+                  maximum: 1
+                h:
+                  type: number
+                  minimum: 0
+                  maximum: 1
+              additionalProperties: false
+              required:
+                - type
+                - x
+                - y
+                - w
+                - h
+            - type: object
+              properties:
+                type:
+                  const: span
+                quotedSpan:
+                  type: string
+              additionalProperties: false
+              required:
+                - type
+                - quotedSpan
+        finding:
+          type: object
+          properties:
+            findingId:
+              type: string
+            dimension:
+              enum:
+                - usability
+                - hierarchy
+                - consistency
+                - accessibility
+                - content
+            anchor:
+              $ref: '#/definitions/anchor'
+            heuristicRef:
+              type: string
+            issue:
+              type: string
+            impact:
+              type: string
+            severity:
+              enum:
+                - 0
+                - 1
+                - 2
+                - 3
+                - 4
+            evidenceKind:
+              enum:
+                - measured
+                - observed
+                - inferred
+            measurement:
+              type: object
+              properties:
+                metric:
+                  type: string
+                value:
+                  type: number
+                threshold:
+                  type: number
+                unit:
+                  type: string
+              additionalProperties: false
+              required:
+                - metric
+                - value
+                - threshold
+                - unit
+            suggestion:
+              type: string
+            preserves:
+              type: array
+              items:
+                type: string
+            outOfFocus:
+              type: boolean
+          additionalProperties: false
+          required:
+            - findingId
+            - dimension
+            - anchor
+            - heuristicRef
+            - issue
+            - impact
+            - severity
+            - evidenceKind
+          if:
+            properties:
+              evidenceKind:
+                const: measured
+          then:
+            required:
+              - measurement
+          else:
+            not:
+              required:
+                - measurement
+      anyOf:
+        - type: object
+          properties:
+            schemaVersion:
+              const: S075/1
+            snapshot:
+              type: object
+              properties:
+                kind:
+                  type: string
+                ref:
+                  type: string
+                resolvedAt:
+                  type: string
+              additionalProperties: false
+              required:
+                - kind
+                - ref
+                - resolvedAt
+            stage:
+              enum:
+                - exploration
+                - refinement
+                - final
+            taskUnstated:
+              type: boolean
+            firstImpression:
+              type: object
+              properties:
+                topSalient:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      anchor:
+                        $ref: '#/definitions/anchor'
+                      rank:
+                        enum:
+                          - 1
+                          - 2
+                          - 3
+                    additionalProperties: false
+                    required:
+                      - anchor
+                      - rank
+                primaryCtaRank:
+                  type:
+                    - number
+                    - 'null'
+                method:
+                  enum:
+                    - computed
+                    - inferred
+              additionalProperties: false
+              required:
+                - topSalient
+                - primaryCtaRank
+                - method
+            findings:
+              type: array
+              items:
+                $ref: '#/definitions/finding'
+            deferred:
+              type: array
+              items:
+                $ref: '#/definitions/finding'
+            strengths:
+              type: array
+              items:
+                type: object
+                properties:
+                  anchor:
+                    $ref: '#/definitions/anchor'
+                  what:
+                    type: string
+                  heuristicRef:
+                    type: string
+                additionalProperties: false
+                required:
+                  - anchor
+                  - what
+              minItems: 1
+            structuralSignals:
+              type: array
+              items:
+                type: object
+                properties:
+                  metric:
+                    type: string
+                  score:
+                    type: number
+                  hint:
+                    type: string
+                additionalProperties: false
+                required:
+                  - metric
+                  - score
+                  - hint
+            unmeasured:
+              type: array
+              items:
+                type: object
+                properties:
+                  check:
+                    enum:
+                      - contrast
+                      - target-size
+                      - alt-text
+                      - responsive
+                  reason:
+                    type: string
+                additionalProperties: false
+                required:
+                  - check
+                  - reason
+            hypothesesForResearch:
+              type: array
+              items:
+                type: object
+                properties:
+                  statement:
+                    type: string
+                  suggestedMethod:
+                    enum:
+                      - usability-test
+                      - interview
+                      - analytics
+                additionalProperties: false
+                required:
+                  - statement
+                  - suggestedMethod
+          additionalProperties: false
+          required:
+            - schemaVersion
+            - snapshot
+            - stage
+            - taskUnstated
+            - firstImpression
+            - findings
+            - deferred
+            - strengths
+            - unmeasured
+            - hypothesesForResearch
+          if:
+            properties:
+              snapshot:
+                properties:
+                  kind:
+                    const: image
+          then:
+            properties:
+              findings:
+                items:
+                  not:
+                    allOf:
+                      - properties:
+                          evidenceKind:
+                            const: measured
+                      - properties:
+                          heuristicRef:
+                            pattern: ^WCAG-1\.4\.(?:3|11)(?:$|[^0-9])
+              deferred:
+                items:
+                  not:
+                    allOf:
+                      - properties:
+                          evidenceKind:
+                            const: measured
+                      - properties:
+                          heuristicRef:
+                            pattern: ^WCAG-1\.4\.(?:3|11)(?:$|[^0-9])
+        - type: object
+          properties:
+            error:
+              type: object
+              properties:
+                code:
+                  enum: [INPUT_INVALID, STAGE_REQUIRED, ARTIFACT_NOT_FOUND, ARTIFACT_FORBIDDEN, VERSION_PROJECT_MISMATCH, UNSUPPORTED_ARTIFACT, DESCRIPTION_TOO_THIN, ANCHOR_UNRESOLVED]
+              required: [code]
+              additionalProperties: false
+          required: [error]
+          additionalProperties: false
 ---
 
 # 设计评审（S075）
@@ -48,7 +494,7 @@ metadata:
 
 ## 输入 / 输出契约
 
-完整 `inputSchema` / `outputSchema` 定义见实体文档对应章节（本文件 frontmatter `metadata.work` 只放摘要 + 指回引用，避免同一事实两处声明）：
+机器契约由本文件 frontmatter 的 `metadata.work` 提供。业务规则与跨字段校验见实体文档：
 - 输入契约：`requirements/work-stack-v2/skills/S075-design-critique.md` 「输入契约」一节
 - 输出契约：`requirements/work-stack-v2/skills/S075-design-critique.md` 「输出契约」一节
 

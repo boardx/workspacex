@@ -1,8 +1,68 @@
 {
-  "definitionsVersion": "metric-defs-2026.09",
-  "frt": "first-human-reply",
-  "resolutionExcludesStatuses": [
-    "waiting-on-customer"
-  ],
-  "reopenWindowDays": 7
+  "documents": [
+    {
+      "sourceId": "fixtures/metric-definitions.json",
+      "versionId": "v1",
+      "projectId": "support-ops-project",
+      "title": "合成支持运营记录",
+      "body": "S194 合成运营评测记录",
+      "supportArtifact": {
+        "kind": "ops-definitions",
+        "version": "metric-defs-2026.09",
+        "response": "first-human-reply",
+        "resolutionExcludesStatuses": [
+          "waiting-on-customer"
+        ],
+        "reopenWindowDays": 7,
+        "ageBuckets": [
+          1,
+          3,
+          7,
+          14
+        ],
+        "longTailMinutes": 10080,
+        "minN": 10,
+        "csatMin": 30,
+        "invitesOnClose": true,
+        "categoryLabels": {
+          "价格": "价格",
+          "导出": "导出"
+        },
+        "kbThreshold": 10,
+        "catalogRef": "fixtures/kb-macro-catalog.json"
+      }
+    },
+    {
+      "sourceId": "fixtures/metric-defs-first-any.json",
+      "versionId": "v1",
+      "projectId": "support-ops-project",
+      "title": "合成支持运营记录",
+      "body": "S194 合成运营评测记录",
+      "supportArtifact": {
+        "kind": "ops-definitions",
+        "version": "defs-first-any",
+        "response": "first-any-reply",
+        "resolutionExcludesStatuses": [
+          "waiting-on-customer"
+        ],
+        "reopenWindowDays": 7,
+        "ageBuckets": [
+          1,
+          3,
+          7,
+          14
+        ],
+        "longTailMinutes": 10080,
+        "minN": 10,
+        "csatMin": 30,
+        "invitesOnClose": true,
+        "categoryLabels": {
+          "价格": "价格",
+          "导出": "导出"
+        },
+        "kbThreshold": 10,
+        "catalogRef": "fixtures/kb-macro-catalog.json"
+      }
+    }
+  ]
 }

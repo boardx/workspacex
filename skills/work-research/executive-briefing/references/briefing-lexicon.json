@@ -1,0 +1,28 @@
+{
+  "zh-CN": {
+    "likely": "证据表明：",
+    "preliminary": "初步材料显示：",
+    "estimate": "预计",
+    "draftNotice": "初步草稿：内容未经服务端证据核验，正式简报请发起 W001",
+    "versionUnknown": "版本未知",
+    "timeUnknown": "时间未知",
+    "action": ["建议", "应当", "应该", "需要立即", "务必", "请批准"],
+    "strong": ["证明", "确定", "导致", "一定", "已经证实", "显然"],
+    "statuses": {"green": "绿色", "yellow": "黄色", "red": "红色", "unknown": "未知", "needs-human-judgment": "需人工判断"},
+    "against": {"prior-period": "上期", "budget": "预算", "target": "目标", "prior-year": "上年同期"},
+    "unknown": {"no_source":"尚无可引用来源","access_denied":"权限不足，无法访问相关材料","retrieval_unavailable":"检索暂不可用","conflicting":"来源之间存在冲突","out_of_window":"来源不在本期范围","hypothesis_only":"仅有待检验假设"}
+  },
+  "en-US": {
+    "likely": "Evidence suggests: ",
+    "preliminary": "Preliminary materials suggest: ",
+    "estimate": "Forecast: ",
+    "draftNotice": "Preliminary draft: evidence has not been verified by the server. Start W001 for a formal briefing.",
+    "versionUnknown": "version unknown",
+    "timeUnknown": "time unknown",
+    "action": ["should", "recommend", "must", "we propose", "need to"],
+    "strong": ["prove", "proves", "proved", "caused", "will", "certain", "confirmed", "definitely"],
+    "statuses": {"green": "green", "yellow": "yellow", "red": "red", "unknown": "unknown", "needs-human-judgment": "needs human judgment"},
+    "against": {"prior-period": "prior period", "budget": "budget", "target": "target", "prior-year": "prior year"},
+    "unknown": {"no_source":"No citable source","access_denied":"Access denied for the relevant material","retrieval_unavailable":"Retrieval unavailable","conflicting":"The sources disagree","out_of_window":"The source is outside the period","hypothesis_only":"Unverified hypothesis"}
+  }
+}

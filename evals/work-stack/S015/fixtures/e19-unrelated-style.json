@@ -1,0 +1,20 @@
+{
+  "documents": [
+    {
+      "sourceId": "ml-8002",
+      "versionId": "v1",
+      "title": "合成评测记录",
+      "body": "麻烦确认一下续约的事。",
+      "responseDraft": {
+        "inbound": {
+          "kind": "mail-message",
+          "audience": "external",
+          "senderKey": "other-customer"
+        }
+      }
+    }
+  ],
+  "responseDraftContext": {
+    "actorId": "u-cs-agent"
+  }
+}

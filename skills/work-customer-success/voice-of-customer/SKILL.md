@@ -1,6 +1,6 @@
 ---
 name: voice-of-customer
-version: 1.0.0
+version: 1.0.1
 capability_id: WX-WORK-S193
 description: 把分散在工单、通话、邮件、调研、流失访谈里的客户表达归并为主题：只数客户逐字证据、按去重账户数定层级、趋势用占比、必列反例，并区分客户说的与我方转述的。样本不足就说样本不足。
 metadata:
@@ -243,6 +243,8 @@ metadata:
                             - business-change
                             - onboarding
                             - other
+                        note:
+                          type: string
                         evidenceRefs:
                           type: array
                           items:

@@ -1,0 +1,14 @@
+{
+  "asOf": "2026-06-01",
+  "renewalRadar": {
+    "fx": [
+      {
+        "date": "2026-06-01",
+        "currency": "USD",
+        "rates": {
+          "CNY": 0.14
+        }
+      }
+    ]
+  }
+}

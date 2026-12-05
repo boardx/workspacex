@@ -39,7 +39,7 @@ S031 产出一份 `ForecastSubmissionDraft`：三档数字（Commit / Best Case 
 5. **算法 B：历史转化加权**。对每个 open 单，用 `history.stageWinRates`（近 N 期同阶段、同 segment 的期内赢单率）× 金额求和，加 Closed Won，得 `weightedExpected`。历史样本 < 20 单的阶段不给率，标 `insufficient-history`，该阶段单子不进 B 算法（在输出中列出缺失金额）。
 6. **A/B 对照与判断**。`judgmentGap = commitTotal − weightedExpected`。若 |gap| > `tolerancePct`（缺省 10%），逐单列出贡献差异最大的前 5 单（Commit 单但阶段历史赢率 < 40%；或 Pipeline 单但赢率 > 70%）。S031 **不自己改数**，只把这些单作为 `categoryChangeProposals`。
 7. **历史偏差校正提示**。若提供了过去 ≥ 4 期的 `priorSubmissions` 与实际，计算提交者的 bias 与 MAPE；bias 持续 > +10%（系统性乐观）时，在 `calibrationNote` 写明，不自动打折。
-8. **快照差异**。与 `priorSnapshot` 按 `opportunityId` 对齐，分类：`moved-up` / `moved-down` / `slipped-out`（关闭日期移出本期）/ `added` / `won` / `lost` / `missing-from-source`（新数据中消失，且无关闭记录——**不得归为 won**）。每类给金额合计，并做桥接：上次 Commit + Σ 变化 = 本次 Commit，不平即 `FORECAST_BRIDGE_UNBALANCED`（说明有单子未被分类）。
+8. **快照差异**。与 `priorSnapshot` 按 `opportunityId` 对齐，分类：`moved-up` / `moved-down` / `slipped-out`（关闭日期移出本期）/ `added` / `won` / `lost` / `missing-from-source`（新数据中消失，且无关闭记录——**不得归为 won**）/ `amount-changed`（类别未变、金额改变）。每类给金额合计，并做桥接：上次 Commit + Σ 变化 = 本次 Commit，不平即 `FORECAST_BRIDGE_UNBALANCED`（说明有单子未被分类）。
 9. **覆盖与缺口**。`gapToTarget = quota − commitTotal`；`coverageRatio = openPipelineAmount ÷ max(gapToTarget, 0)`（缺口 ≤ 0 时标 `target-met`）。
 10. **Commit 风险逐单一行**。对 Commit 与 Best Case 中金额前 10 的单，依据 `nextStep`、`lastActivityAt`、`closeDate` 变更次数写一行事实性风险（例如「关闭日期本期已推迟 2 次；最近活动 23 天前」），不写风险等级（S010 的职责）。
 
@@ -49,11 +49,11 @@ ForecastInput = {
   mode: "rollup" | "deal-impact";
   scope: { kind: "self" | "team" | "org"; ownerIds?: string[]; teamId?: string }; // 调用方声明，服务端复核（§7）
   period: { fiscalYear: number; quarter?: 1|2|3|4; month?: number; start: string; end: string }; // ISO 日期，start<end
-  amountField: string;                // 组织配置的金额口径字段名
+  amountField?: string;               // 组织配置的金额口径字段名，可由授权的 CRM 配置提供
   currency: string; fxRateDate?: string;
   categorySource: "native-field" | "stage-mapping";
   stageToCategory?: Record<string, "commit"|"best-case"|"pipeline"|"omitted">; // categorySource=stage-mapping 时必填
-  opportunities: Array<{
+  opportunities?: Array<{
     opportunityId: string; ownerId: string; accountId: string; segment?: string;
     stage: string; forecastCategory?: string; amount: number | null; currency: string;
     closeDate: string; status: "open" | "won" | "lost";
@@ -61,7 +61,7 @@ ForecastInput = {
     sourceRecordRef: string;          // CRM 记录 ID/链接，用于逐单引用
   }>;
   history?: { stageWinRates: Array<{ stage: string; segment?: string; winRate: number; sampleSize: number; windowPeriods: number }> };
-  priorSnapshot?: { snapshotId: string; takenAt: string; opportunities: Array<{ opportunityId: string; category: string; amount: number|null; closeDate: string }> };
+  priorSnapshot?: { snapshotId: string; takenAt: string; opportunities: Array<{ opportunityId: string; category: string; amount: number|null; closeDate: string; currency?: string }> };
   priorSubmissions?: Array<{ period: string; submittedCommit: number; actual: number }>;
   quota?: number;
   tolerancePct?: number;              // 缺省 10
@@ -75,15 +75,15 @@ ForecastInput = {
 ```ts
 ForecastSubmissionDraft = {
   mode: "rollup" | "deal-impact";
-  scopeVerified: { kind: "self"|"team"|"org"; ownerIds: string[] };   // 服务端授权后的实际范围，可能窄于请求
-  period: {...}; currency: string; amountBasis: string; categorySource: "native-field"|"stage-mapping";
+  scopeVerified: { kind: "self"|"team"|"org"|"caller-supplied"; ownerIds: string[]; narrowedFrom?: string };   // 服务端授权后的实际范围，可能窄于请求
+  period: {...}; currency: string; amountBasis: string; amountBasisNote?: string; fxRateDate?: string; categorySource: "native-field"|"stage-mapping";
   numbers: { closedWon: Money; commit: Money; bestCase: Money; pipeline: Money; counts: Record<"closedWon"|"commit"|"bestCase"|"pipeline", number> };
   weighted: { expected: Money; excludedForInsufficientHistory: Money; stagesWithoutRate: string[] };
-  judgmentGap: { amount: Money; pct: number; topContributors: Array<{ opportunityId: string; reason: string }> };
-  deals: Array<{ opportunityId: string; sourceRecordRef: string; category: string; amount: Money | "blank"; closeDate: string; riskLine?: string }>;
+  judgmentGap: { amount: Money; pct: number | null; topContributors: Array<{ opportunityId: string; reason: string }> };
+  deals: Array<{ opportunityId: string; sourceRecordRef: string; category: string; amount: Money | "blank"; originalAmount?: Money; closeDate: string; riskLine?: string }>;
   delta?: {
     priorSnapshotId: string;
-    changes: Array<{ opportunityId: string; kind: "moved-up"|"moved-down"|"slipped-out"|"added"|"won"|"lost"|"missing-from-source"; amount: Money }>;
+    changes: Array<{ opportunityId: string; kind: "moved-up"|"moved-down"|"slipped-out"|"added"|"won"|"lost"|"missing-from-source"|"amount-changed"; amount: Money }>;
     bridge: { priorCommit: Money; netChange: Money; currentCommit: Money; balanced: true };
   };
   coverage?: { quota: Money; gapToTarget: Money; coverageRatio: number | "target-met" };
@@ -109,6 +109,7 @@ Money = { amount: number; currency: string }
 | `FORECAST_BRIDGE_UNBALANCED` | 快照桥接不平 |
 | `FORECAST_FX_MISSING` | 多币种但无汇率 |
 | `FORECAST_INPUT_INVALID` | §5 不变量被违反 |
+| `FORECAST_SOURCE_UNAVAILABLE` | 缺少输入商机且无法从授权的 CRM 读取 |
 
 ## 7. 授权边界（调用方声明 vs 服务端核实）
 - `scope`、`ownerIds`、`teamId` 都是**调用方声明**。服务端必须按调用者身份与组织层级复核：D005 只能 `self`；`team` 需调用者是该团队经理或具备 RevOps 角色；`org` 需组织级销售运营权限。请求超出时服务端**收窄**并在 `scopeVerified` 中体现，不能收窄时抛 `FORECAST_SCOPE_FORBIDDEN`。——proposed-unwired：当前代码中没有 CRM 商机数据模型，也未找到按销售层级授权的实现；`workflowAllowlist` 在基线代码中 grep 无结果（ADR-118 中的设计概念）。

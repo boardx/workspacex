@@ -1,0 +1,8 @@
+{
+  "chartRuntime": {
+    "permitted": false,
+    "fontFamilies": [
+      "AnalysisSans"
+    ]
+  }
+}

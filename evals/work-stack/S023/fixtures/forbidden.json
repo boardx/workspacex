@@ -1,0 +1,25 @@
+{
+  "documents": [],
+  "accountPlanning": {
+    "tenantId": "tenant-sales",
+    "actorId": "u-outsider",
+    "crmState": "ok",
+    "accounts": [
+      {
+        "id": "acc-main",
+        "tenantId": "tenant-sales",
+        "ownerId": "u-private-actual",
+        "teamId": "t-sales",
+        "rootUnit": "总部",
+        "catalog": [
+          {
+            "product": "A",
+            "goalTerms": [
+              "报销"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

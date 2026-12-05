@@ -9,5 +9,7 @@ export function newWorkSkillSchemaValidator(): Ajv {
   const ajv = new Ajv({ strict: false, strictSchema: true, allErrors: true });
   const dateTime = z.string().datetime({ offset: true });
   ajv.addFormat("date-time", { type: "string", validate: (value: string) => dateTime.safeParse(value).success });
+  const date = z.string().date();
+  ajv.addFormat("date", { type: "string", validate: (value: string) => date.safeParse(value).success });
   return ajv;
 }

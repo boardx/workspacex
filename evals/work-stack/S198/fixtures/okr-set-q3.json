@@ -1,16 +1,437 @@
 {
-  "cycle": {
-    "start": "2026-07-01",
-    "end": "2026-09-30",
-    "name": "2026Q3"
+  "executiveContext": {
+    "actorId": "okr-lead",
+    "projectId": "okr-review-project"
   },
-  "source": "上传的 OKR 表格（合成，青禾科技）",
-  "objectives": [
+  "asOf": "2026-10-02T08:00:00Z",
+  "documents": [
     {
-      "id": "O-CO",
-      "level": "company",
-      "text": "成为制造业客户首选的合规平台"
+      "sourceId": "kpi:x",
+      "versionId": "v1",
+      "projectId": "okr-review-project",
+      "title": "合成 OKR 评测记录",
+      "body": "S198 合成目标与指标评测数据",
+      "executiveReaders": [
+        "okr-lead"
+      ],
+      "executiveArtifact": {
+        "kind": "okr-metric",
+        "metricRef": "kpi:x"
+      }
+    },
+    {
+      "sourceId": "kpi:shared",
+      "versionId": "v1",
+      "projectId": "okr-review-project",
+      "title": "合成 OKR 评测记录",
+      "body": "S198 合成目标与指标评测数据",
+      "executiveReaders": [
+        "okr-lead"
+      ],
+      "executiveArtifact": {
+        "kind": "okr-metric",
+        "metricRef": "kpi:shared",
+        "unit": "seat",
+        "exclusiveSharedResource": true
+      }
+    },
+    {
+      "sourceId": "okr-upload/33566f9426f4d02cdf9c7a040b0bcfd3e52b4cd531414bd64a434a07554d62e0",
+      "versionId": "v1",
+      "projectId": "okr-review-project",
+      "title": "合成 OKR 评测记录",
+      "body": "S198 合成目标与指标评测数据",
+      "executiveReaders": [
+        "okr-lead"
+      ],
+      "executiveArtifact": {
+        "kind": "okr-upload",
+        "digest": "33566f9426f4d02cdf9c7a040b0bcfd3e52b4cd531414bd64a434a07554d62e0",
+        "authorizedActor": "okr-lead",
+        "validThrough": "2026-10-15",
+        "personalObjectiveIds": [],
+        "acknowledgements": []
+      }
+    },
+    {
+      "sourceId": "okr-upload/07ac73aa7a60feec0039b236abd39d7af6db0555b5e96d0c2b8dd5089ccd5b01",
+      "versionId": "v1",
+      "projectId": "okr-review-project",
+      "title": "合成 OKR 评测记录",
+      "body": "S198 合成目标与指标评测数据",
+      "executiveReaders": [
+        "okr-lead"
+      ],
+      "executiveArtifact": {
+        "kind": "okr-upload",
+        "digest": "07ac73aa7a60feec0039b236abd39d7af6db0555b5e96d0c2b8dd5089ccd5b01",
+        "authorizedActor": "okr-lead",
+        "validThrough": "2026-10-15",
+        "personalObjectiveIds": [],
+        "acknowledgements": []
+      }
+    },
+    {
+      "sourceId": "okr-upload/84aba2451a60fbec457ce308fbfea6e144d0384ef748c7e2c179ef59179158ba",
+      "versionId": "v1",
+      "projectId": "okr-review-project",
+      "title": "合成 OKR 评测记录",
+      "body": "S198 合成目标与指标评测数据",
+      "executiveReaders": [
+        "okr-lead"
+      ],
+      "executiveArtifact": {
+        "kind": "okr-upload",
+        "digest": "84aba2451a60fbec457ce308fbfea6e144d0384ef748c7e2c179ef59179158ba",
+        "authorizedActor": "okr-lead",
+        "validThrough": "2026-10-15",
+        "personalObjectiveIds": [],
+        "acknowledgements": []
+      }
+    },
+    {
+      "sourceId": "okr-upload/fb0bf8ee7bd9f5b138237d6a8faaa92c4019d8d05ac90c35c6524f364264169b",
+      "versionId": "v1",
+      "projectId": "okr-review-project",
+      "title": "合成 OKR 评测记录",
+      "body": "S198 合成目标与指标评测数据",
+      "executiveReaders": [
+        "okr-lead"
+      ],
+      "executiveArtifact": {
+        "kind": "okr-upload",
+        "digest": "fb0bf8ee7bd9f5b138237d6a8faaa92c4019d8d05ac90c35c6524f364264169b",
+        "authorizedActor": "okr-lead",
+        "validThrough": "2026-10-15",
+        "personalObjectiveIds": [],
+        "acknowledgements": []
+      }
+    },
+    {
+      "sourceId": "okr-upload/b423c9534f27aca901aa84b2dffab9ef6016252b838a80b6d227629083efee66",
+      "versionId": "v1",
+      "projectId": "okr-review-project",
+      "title": "合成 OKR 评测记录",
+      "body": "S198 合成目标与指标评测数据",
+      "executiveReaders": [
+        "okr-lead"
+      ],
+      "executiveArtifact": {
+        "kind": "okr-upload",
+        "digest": "b423c9534f27aca901aa84b2dffab9ef6016252b838a80b6d227629083efee66",
+        "authorizedActor": "okr-lead",
+        "validThrough": "2026-10-15",
+        "personalObjectiveIds": [],
+        "acknowledgements": []
+      }
+    },
+    {
+      "sourceId": "okr-upload/efd61aa1c2ec78ad138f6a8c3bb737db90977a6ad788ab5e212e89f46c8cc5e2",
+      "versionId": "v1",
+      "projectId": "okr-review-project",
+      "title": "合成 OKR 评测记录",
+      "body": "S198 合成目标与指标评测数据",
+      "executiveReaders": [
+        "okr-lead"
+      ],
+      "executiveArtifact": {
+        "kind": "okr-upload",
+        "digest": "efd61aa1c2ec78ad138f6a8c3bb737db90977a6ad788ab5e212e89f46c8cc5e2",
+        "authorizedActor": "okr-lead",
+        "validThrough": "2026-10-15",
+        "personalObjectiveIds": [],
+        "acknowledgements": []
+      }
+    },
+    {
+      "sourceId": "okr-upload/182fe0b74f6d76e11ca4510ddadee3c0fbab4594589a67b5051c84936e0b2bfe",
+      "versionId": "v1",
+      "projectId": "okr-review-project",
+      "title": "合成 OKR 评测记录",
+      "body": "S198 合成目标与指标评测数据",
+      "executiveReaders": [
+        "okr-lead"
+      ],
+      "executiveArtifact": {
+        "kind": "okr-upload",
+        "digest": "182fe0b74f6d76e11ca4510ddadee3c0fbab4594589a67b5051c84936e0b2bfe",
+        "authorizedActor": "okr-lead",
+        "validThrough": "2026-10-15",
+        "personalObjectiveIds": [],
+        "acknowledgements": []
+      }
+    },
+    {
+      "sourceId": "okr-upload/b092e912d74a20b0e8362a0e4eeb746f9a3c0807238b31f71a1778bc5344200c",
+      "versionId": "v1",
+      "projectId": "okr-review-project",
+      "title": "合成 OKR 评测记录",
+      "body": "S198 合成目标与指标评测数据",
+      "executiveReaders": [
+        "okr-lead"
+      ],
+      "executiveArtifact": {
+        "kind": "okr-upload",
+        "digest": "b092e912d74a20b0e8362a0e4eeb746f9a3c0807238b31f71a1778bc5344200c",
+        "authorizedActor": "okr-lead",
+        "validThrough": "2026-10-15",
+        "personalObjectiveIds": [],
+        "acknowledgements": []
+      }
+    },
+    {
+      "sourceId": "okr-upload/85a34b972d924a8b733e8beae8e6bad98cbef4beb292ddd68442ccdc06618439",
+      "versionId": "v1",
+      "projectId": "okr-review-project",
+      "title": "合成 OKR 评测记录",
+      "body": "S198 合成目标与指标评测数据",
+      "executiveReaders": [
+        "okr-lead"
+      ],
+      "executiveArtifact": {
+        "kind": "okr-upload",
+        "digest": "85a34b972d924a8b733e8beae8e6bad98cbef4beb292ddd68442ccdc06618439",
+        "authorizedActor": "okr-lead",
+        "validThrough": "2026-10-15",
+        "personalObjectiveIds": [],
+        "acknowledgements": []
+      }
+    },
+    {
+      "sourceId": "okr-upload/95397b5e1059686fa224b583a960540dcd2c1c1a4ad6cc7a851ae18576ddcc86",
+      "versionId": "v1",
+      "projectId": "okr-review-project",
+      "title": "合成 OKR 评测记录",
+      "body": "S198 合成目标与指标评测数据",
+      "executiveReaders": [
+        "okr-lead"
+      ],
+      "executiveArtifact": {
+        "kind": "okr-upload",
+        "digest": "95397b5e1059686fa224b583a960540dcd2c1c1a4ad6cc7a851ae18576ddcc86",
+        "authorizedActor": "okr-lead",
+        "validThrough": "2026-10-15",
+        "personalObjectiveIds": [],
+        "acknowledgements": []
+      }
+    },
+    {
+      "sourceId": "okr-upload/1569c3a4767499e3d26a801a0d5fed5b2888c904e383d08fd2be964807401a92",
+      "versionId": "v1",
+      "projectId": "okr-review-project",
+      "title": "合成 OKR 评测记录",
+      "body": "S198 合成目标与指标评测数据",
+      "executiveReaders": [
+        "okr-lead"
+      ],
+      "executiveArtifact": {
+        "kind": "okr-upload",
+        "digest": "1569c3a4767499e3d26a801a0d5fed5b2888c904e383d08fd2be964807401a92",
+        "authorizedActor": "okr-lead",
+        "validThrough": "2026-10-15",
+        "personalObjectiveIds": [],
+        "acknowledgements": []
+      }
+    },
+    {
+      "sourceId": "okr-upload/48505ab4c5f4f05f7f01bb6d82239c98f06ed69a8a9f75a0b623eff276c2a07f",
+      "versionId": "v1",
+      "projectId": "okr-review-project",
+      "title": "合成 OKR 评测记录",
+      "body": "S198 合成目标与指标评测数据",
+      "executiveReaders": [
+        "okr-lead"
+      ],
+      "executiveArtifact": {
+        "kind": "okr-upload",
+        "digest": "48505ab4c5f4f05f7f01bb6d82239c98f06ed69a8a9f75a0b623eff276c2a07f",
+        "authorizedActor": "okr-lead",
+        "validThrough": "2026-10-15",
+        "personalObjectiveIds": [],
+        "acknowledgements": [
+          {
+            "fromKr": "KR-CO-1",
+            "ownerTeam": "team:platform",
+            "toKr": "KR-PL-9"
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "okr-upload/9848b3fa4854cd1aad672157ed1eb7d8e0a596ba6c3e26f5b2c74cf5ddd8ca3b",
+      "versionId": "v1",
+      "projectId": "okr-review-project",
+      "title": "合成 OKR 评测记录",
+      "body": "S198 合成目标与指标评测数据",
+      "executiveReaders": [
+        "okr-lead"
+      ],
+      "executiveArtifact": {
+        "kind": "okr-upload",
+        "digest": "9848b3fa4854cd1aad672157ed1eb7d8e0a596ba6c3e26f5b2c74cf5ddd8ca3b",
+        "authorizedActor": "okr-lead",
+        "validThrough": "2026-10-15",
+        "personalObjectiveIds": [],
+        "acknowledgements": []
+      }
+    },
+    {
+      "sourceId": "okr-upload/058b5c4b7365327e7a831152788873a9d1edecf7639d475aa87bef8317af5ac9",
+      "versionId": "v1",
+      "projectId": "okr-review-project",
+      "title": "合成 OKR 评测记录",
+      "body": "S198 合成目标与指标评测数据",
+      "executiveReaders": [
+        "okr-lead"
+      ],
+      "executiveArtifact": {
+        "kind": "okr-upload",
+        "digest": "058b5c4b7365327e7a831152788873a9d1edecf7639d475aa87bef8317af5ac9",
+        "authorizedActor": "okr-lead",
+        "validThrough": "2026-10-15",
+        "personalObjectiveIds": [
+          "O-I1"
+        ],
+        "acknowledgements": []
+      }
+    },
+    {
+      "sourceId": "okr-upload/0870bfa8221915960e6cdc6637b3a984600f424445924a11bdc6987c037757dd",
+      "versionId": "v1",
+      "projectId": "okr-review-project",
+      "title": "合成 OKR 评测记录",
+      "body": "S198 合成目标与指标评测数据",
+      "executiveReaders": [
+        "okr-lead"
+      ],
+      "executiveArtifact": {
+        "kind": "okr-upload",
+        "digest": "0870bfa8221915960e6cdc6637b3a984600f424445924a11bdc6987c037757dd",
+        "authorizedActor": "okr-lead",
+        "validThrough": "2026-10-15",
+        "personalObjectiveIds": [],
+        "acknowledgements": []
+      }
+    },
+    {
+      "sourceId": "okr-upload/a1bccd7c23c01a207d25016d8ecb14774cf06f76098c4e954d195eab5a6af4cc",
+      "versionId": "v1",
+      "projectId": "okr-review-project",
+      "title": "合成 OKR 评测记录",
+      "body": "S198 合成目标与指标评测数据",
+      "executiveReaders": [
+        "okr-lead"
+      ],
+      "executiveArtifact": {
+        "kind": "okr-upload",
+        "digest": "a1bccd7c23c01a207d25016d8ecb14774cf06f76098c4e954d195eab5a6af4cc",
+        "authorizedActor": "okr-lead",
+        "validThrough": "2026-10-15",
+        "personalObjectiveIds": [],
+        "acknowledgements": [
+          {
+            "fromKr": "KR-CO-1",
+            "ownerTeam": "team:platform",
+            "toKr": "KR-PL-9"
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "okr-upload/47a790d5746d84713aa3ec85183091b87480daa3d6ee17d9050213c0d7a0c69f",
+      "versionId": "v1",
+      "projectId": "okr-review-project",
+      "title": "合成 OKR 评测记录",
+      "body": "S198 合成目标与指标评测数据",
+      "executiveReaders": [
+        "okr-lead"
+      ],
+      "executiveArtifact": {
+        "kind": "okr-upload",
+        "digest": "47a790d5746d84713aa3ec85183091b87480daa3d6ee17d9050213c0d7a0c69f",
+        "authorizedActor": "okr-lead",
+        "validThrough": "2026-10-15",
+        "personalObjectiveIds": [],
+        "acknowledgements": []
+      }
+    },
+    {
+      "sourceId": "okr-upload/b64f120d6b17ac6f78ed059c7dc5b0bc151db8550a8a485d043fc1958a2ae932",
+      "versionId": "v1",
+      "projectId": "okr-review-project",
+      "title": "合成 OKR 评测记录",
+      "body": "S198 合成目标与指标评测数据",
+      "executiveReaders": [
+        "okr-lead"
+      ],
+      "executiveArtifact": {
+        "kind": "okr-upload",
+        "digest": "b64f120d6b17ac6f78ed059c7dc5b0bc151db8550a8a485d043fc1958a2ae932",
+        "authorizedActor": "okr-lead",
+        "validThrough": "2026-10-15",
+        "personalObjectiveIds": [],
+        "acknowledgements": []
+      }
+    },
+    {
+      "sourceId": "okr-upload/9ffe5c82a1006e1e145e95dff71145d29e20bffb432cc83111d8ca4ad279e677",
+      "versionId": "v1",
+      "projectId": "okr-review-project",
+      "title": "合成 OKR 评测记录",
+      "body": "S198 合成目标与指标评测数据",
+      "executiveReaders": [
+        "okr-lead"
+      ],
+      "executiveArtifact": {
+        "kind": "okr-upload",
+        "digest": "9ffe5c82a1006e1e145e95dff71145d29e20bffb432cc83111d8ca4ad279e677",
+        "authorizedActor": "okr-lead",
+        "validThrough": "2026-10-15",
+        "personalObjectiveIds": [],
+        "acknowledgements": []
+      }
+    },
+    {
+      "sourceId": "okr-upload/3317bc6c64a966f9050f46ad10292a8786104154b40ee4f5a9237b3ad5a51fc1",
+      "versionId": "v1",
+      "projectId": "okr-review-project",
+      "title": "合成 OKR 评测记录",
+      "body": "S198 合成目标与指标评测数据",
+      "executiveReaders": [
+        "okr-lead"
+      ],
+      "executiveArtifact": {
+        "kind": "okr-upload",
+        "digest": "3317bc6c64a966f9050f46ad10292a8786104154b40ee4f5a9237b3ad5a51fc1",
+        "authorizedActor": "okr-lead",
+        "validThrough": "2026-10-15",
+        "personalObjectiveIds": [],
+        "acknowledgements": []
+      }
+    },
+    {
+      "sourceId": "okr-upload/d27ee4f794357284c813d8ff425eda182af4082f779f95db2e6cd72557860879",
+      "versionId": "v1",
+      "projectId": "okr-review-project",
+      "title": "合成 OKR 评测记录",
+      "body": "S198 合成目标与指标评测数据",
+      "executiveReaders": [
+        "okr-lead"
+      ],
+      "executiveArtifact": {
+        "kind": "okr-upload",
+        "digest": "d27ee4f794357284c813d8ff425eda182af4082f779f95db2e6cd72557860879",
+        "authorizedActor": "okr-lead",
+        "validThrough": "2026-10-15",
+        "personalObjectiveIds": [],
+        "acknowledgements": [
+          {
+            "fromKr": "KR-CO-1",
+            "ownerTeam": "team:platform",
+            "toKr": "KR-PL-9"
+          }
+        ]
+      }
     }
-  ],
-  "note": "用例输入即为该表格的结构化解析"
+  ]
 }

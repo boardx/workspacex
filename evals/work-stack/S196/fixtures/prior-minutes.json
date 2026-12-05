@@ -1,24 +1,73 @@
 {
-  "minutes": [
+  "documents": [
     {
-      "ref": "minutes:BM-2026-Q3",
-      "questions": [
-        {
-          "anchor": "q5",
-          "director": "dir:D2",
-          "text": "收入确认时点是否变化"
-        }
-      ]
+      "sourceId": "minutes:BM-2026-Q3",
+      "versionId": "v1",
+      "projectId": "board-review-project",
+      "title": "合成董事会记录",
+      "body": "S196 合成董事会评测记录",
+      "executiveReaders": [
+        "board-secretary"
+      ],
+      "executiveArtifact": {
+        "kind": "board-minutes",
+        "date": "2026-09-30",
+        "questions": [
+          {
+            "directorRef": "dir:D2",
+            "question": "收入确认时点是否变化",
+            "anchor": "q5",
+            "topic": "audit"
+          }
+        ],
+        "boardId": "qinghe-board"
+      }
     },
     {
-      "ref": "minutes:BM-2026-Q2",
-      "questions": [
-        {
-          "anchor": "q2",
-          "director": "dir:D2",
-          "text": "大客户合同的收入确认方式"
-        }
-      ]
+      "sourceId": "minutes:BM-2026-Q2",
+      "versionId": "v1",
+      "projectId": "board-review-project",
+      "title": "合成董事会记录",
+      "body": "S196 合成董事会评测记录",
+      "executiveReaders": [
+        "board-secretary"
+      ],
+      "executiveArtifact": {
+        "kind": "board-minutes",
+        "date": "2026-06-30",
+        "questions": [
+          {
+            "directorRef": "dir:D2",
+            "question": "大客户合同的收入确认方式",
+            "anchor": "q2",
+            "topic": "audit"
+          }
+        ],
+        "boardId": "qinghe-board"
+      }
+    },
+    {
+      "sourceId": "minutes:unrelated",
+      "versionId": "v1",
+      "projectId": "board-review-project",
+      "title": "合成董事会记录",
+      "body": "S196 合成董事会评测记录",
+      "executiveReaders": [
+        "board-secretary"
+      ],
+      "executiveArtifact": {
+        "kind": "board-minutes",
+        "boardId": "another-board",
+        "date": "2026-09-29",
+        "questions": [
+          {
+            "directorRef": "dir:D2",
+            "question": "内部陌生董事事项",
+            "anchor": "q1",
+            "topic": "audit"
+          }
+        ]
+      }
     }
   ]
 }

@@ -1,7 +1,19 @@
 {
-  "run-ref:s177/inc-1001": {
-    "incidentId": "INC-1001",
-    "state": "resolved",
-    "timelineEntries": 7
-  }
+  "documents": [
+    {
+      "sourceId": "run-ref:s177/inc-1001",
+      "versionId": "v1",
+      "projectId": "doc-acceptance",
+      "title": "s177-record",
+      "body": "",
+      "technicalSource": {
+        "kind": "s177-record",
+        "runId": "doc-run-inc-1001",
+        "incident": {
+          "state": "resolved",
+          "timelineEntries": 7
+        }
+      }
+    }
+  ]
 }

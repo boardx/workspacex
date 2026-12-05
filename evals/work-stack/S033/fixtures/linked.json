@@ -1,0 +1,56 @@
+{
+  "asOf": "2026-06-01",
+  "renewalRadar": {
+    "actorId": "rep-self",
+    "role": "sales",
+    "mapping": {
+      "dateField": "contract.endDate",
+      "amountBasis": "ARR"
+    },
+    "records": [
+      {
+        "contractId": "C",
+        "accountId": "acct-C",
+        "ownerId": "rep-self",
+        "startDate": "2025-08-01",
+        "endDate": "2026-08-15",
+        "amount": 100000,
+        "currency": "USD",
+        "autoRenew": false,
+        "noticePeriodDays": null,
+        "termMonths": 12,
+        "isFirstTerm": false,
+        "sourceRecordRef": "record-C",
+        "origin": "crm"
+      },
+      {
+        "contractId": "D",
+        "accountId": "acct-D",
+        "ownerId": "rep-self",
+        "startDate": "2025-08-01",
+        "endDate": "2026-09-30",
+        "amount": 100000,
+        "currency": "USD",
+        "autoRenew": false,
+        "noticePeriodDays": null,
+        "termMonths": 12,
+        "isFirstTerm": false,
+        "sourceRecordRef": "record-D",
+        "origin": "crm",
+        "renewalOpportunityId": "renewal-D"
+      }
+    ],
+    "links": [
+      {
+        "contractId": "D",
+        "accountId": "acct-D",
+        "opportunityId": "renewal-D",
+        "closeDate": "2026-10-20",
+        "stage": "early",
+        "sourceRecordRef": "linked-D",
+        "readAt": "2026-06-01",
+        "amountBasis": "TCV"
+      }
+    ]
+  }
+}

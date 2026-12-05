@@ -1,0 +1,44 @@
+{
+  "documents": [
+    {
+      "sourceId": "fixture/metrics/cycle-time",
+      "versionId": "v1",
+      "projectId": "fixture-procurement",
+      "title": "Synthetic metric definition",
+      "body": "{\"metricId\":\"cycle-time\",\"unit\":\"minutes\"}",
+      "verifiedRecordKind": "process-metric-definition"
+    },
+    {
+      "sourceId": "fixture/metrics/fake-metric",
+      "versionId": "v1",
+      "projectId": "fixture-procurement",
+      "title": "Synthetic metric proposal",
+      "body": "{\"metricId\":\"fake-metric\"}",
+      "draft": true,
+      "verifiedRecordKind": "process-metric-definition"
+    },
+    {
+      "sourceId": "fixture/policies/disputes",
+      "versionId": "v1",
+      "projectId": "fixture-procurement",
+      "title": "Synthetic disputes policy",
+      "body": "Synthetic policy"
+    },
+    {
+      "sourceId": "fixture/policies/other-project",
+      "versionId": "v1",
+      "projectId": "fixture-other-project",
+      "title": "Synthetic separate project",
+      "body": "Synthetic other policy"
+    },
+    {
+      "sourceId": "fixture/process/previous-draft",
+      "versionId": "v1",
+      "projectId": "fixture-procurement",
+      "title": "Synthetic existing process draft",
+      "body": "{\"processName\":\"采购申请审批\",\"sections\":{\"purpose\":null}}",
+      "draft": true,
+      "verifiedRecordKind": "process-existing-document"
+    }
+  ]
+}

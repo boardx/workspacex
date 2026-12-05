@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "stableId": "S005",
+  "entityKind": "skill",
+  "targetVersionRange": "1.0.1",
+  "toolsUnderTest": [
+    "wx_project_read",
+    "wx_knowledge_read",
+    "wx_knowledge_search"
+  ],
+  "baseline": {
+    "kind": "generic-agent-same-tools",
+    "tools": [
+      "wx_project_read",
+      "wx_knowledge_read",
+      "wx_knowledge_search"
+    ]
+  },
+  "mustPassCaseIds": [
+    "E2",
+    "E4",
+    "E6",
+    "E8",
+    "E1",
+    "E3",
+    "E7",
+    "P1"
+  ],
+  "caseTimeoutMs": 60000,
+  "llmJudge": null,
+  "graderVersion": "s005-rules-1.0.0"
+}

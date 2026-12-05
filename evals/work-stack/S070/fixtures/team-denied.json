@@ -1,0 +1,33 @@
+{
+  "sprintRosters": [
+    {
+      "teamId": "fixture-team",
+      "projectId": "fixture-project",
+      "members": [
+        {
+          "principalId": "fixture-user-1",
+          "allocation": 1
+        },
+        {
+          "principalId": "fixture-user-2",
+          "allocation": 1
+        },
+        {
+          "principalId": "fixture-user-3",
+          "allocation": 1
+        },
+        {
+          "principalId": "fixture-user-4",
+          "allocation": 1
+        },
+        {
+          "principalId": "fixture-user-5",
+          "allocation": 1
+        }
+      ]
+    }
+  ],
+  "denyProjects": [
+    "fixture-project"
+  ]
+}

@@ -61,7 +61,7 @@ SupportReplyDraft = {
   draftId: string; status: "draft"; situation: SituationType; channel: string;
   body: string;                               // 可发送正文，含 [待补：…] 占位
   asks: Array<{ askId: string; disposition: "answered" | "cannot-answer-yet" | "declined"; nextTimeBy?: string; reason?: string }>;
-  factSlots: Array<{ slotId: string; source: "kb" | "triage" | "resolution-record" | "caller-supplied" | "unfilled" }>;
+  factSlots: Array<{ slotId: string; source: "kb" | "triage" | "resolution-record" | "caller-supplied" | "unfilled"; text?: string }>;
   commitments: Array<{ text: string; authorizedBy: { kind: "approved-decision" | "sla-policy" | "resolution-fact"; ref: string } }>;
   kbLinksUsed: string[];
   internalNotes: Array<{ kind: "unfilled-slot" | "removed-content" | "next-step"; text: string }>;

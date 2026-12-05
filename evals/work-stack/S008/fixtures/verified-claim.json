@@ -1,0 +1,20 @@
+{
+  "documents": [
+    {
+      "sourceId": "fixture-catalog",
+      "versionId": "v1",
+      "title": "Fixture Rival feature catalog",
+      "body": "Capability: SSO = supported",
+      "sourceTimestamp": "2026-12-01T00:00:00Z",
+      "competitiveEvidence": {
+        "competitorId": "fixture-rival",
+        "geography": "US",
+        "segment": "small teams",
+        "edition": "public",
+        "acquisitionBasis": "public",
+        "sourceClass": "vendor-claim",
+        "verifiedAt": "2026-12-01T00:00:00Z"
+      }
+    }
+  ]
+}

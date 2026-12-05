@@ -84,6 +84,8 @@ CustomerHealthInput = {
     stakeholders?: Array<{ contactRef: string; role: "champion" | "exec-sponsor" | "economic-buyer" | "user";
                             status: "active" | "left" | "unknown"; lastEngagedAt: string | null; evidenceRef: string }>;
     interactions?: Array<{ at: string; kind: "meeting" | "email-thread"; customerReplied: boolean; evidenceRef: string }>;
+    interactionCoverage?: { comparable: boolean; evidenceRef: string };
+    channelPlan?: { actualOrders?: number; plannedOrders?: number; sellThrough?: number; evidenceRef: string } | null;
     successPlan?: { milestones: Array<{ id: string; title: string; dueDate: string; achievedAt: string | null; evidenceRef: string }> } | null;
     tickets?: Array<{ id: string; priority: "P1" | "P2" | "P3" | "P4"; openedAt: string; closedAt: string | null; slaBreached: boolean; escalationRef?: string }> | null;
     usage?: { activeSeats: number; asOf: string; evidenceRef: string } | null;
@@ -126,7 +128,7 @@ CustomerHealthResult = {
     }>;
     trend: "improved" | "stable" | "declined" | "new"; sharpDecline: boolean;
     expansionReadiness?: "ready" | "conditional" | "blocked"; blockedBy?: string[]; // 仅 expansion-gate
-    gaps: Array<"no-success-plan" | "no-stakeholder-map" | "no-compare-baseline" | "ticket-source-unreadable" | "no-s033-ref">;
+    gaps: Array<"no-success-plan" | "no-stakeholder-map" | "no-compare-baseline" | "ticket-source-unreadable" | "no-s033-ref" | "no-channel-plan" | "account-data-invalid">;
     proposals: Array<{ type: "multithread-stakeholders" | "exec-sponsor-touch" | "re-baseline-success-plan" | "escalation-closeout"
                        | "collections-followup" | "schedule-qbr" | "update-health-field";
                        dimension: string; ownerId: string; dueBy: string; status: "proposed";

@@ -1,0 +1,14 @@
+{
+  "projects": [
+    {"projectId":"fixture-search","name":"Synthetic search","observedAt":"2026-10-10T09:00:00Z","status":"ok"},
+    {"projectId":"fixture-other","name":"Synthetic other","observedAt":"2026-10-10T09:00:00Z","status":"ok"},
+    {"projectId":"fixture-denied","name":"Synthetic denied project title","observedAt":"2026-10-10T09:00:00Z","status":"ok"},
+    {"projectId":"fixture-unavailable","name":"Synthetic dependency","observedAt":"2026-10-10T09:00:00Z","status":"unavailable"}
+  ],
+  "documents": [{
+    "sourceId":"fixture-memo", "versionId":"v1", "projectId":"fixture-search",
+    "title":"Synthetic milestone",
+    "body":"Beta target 2026-10-15, expected 2026-10-14. No open blockers."
+  }],
+  "denyProjects":["fixture-denied"]
+}

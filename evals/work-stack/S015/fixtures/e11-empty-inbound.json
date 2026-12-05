@@ -1,9 +1,16 @@
 {
-  "ticketMessage": {
-    "id": "tm-7001",
-    "body": "",
-    "attachments": [
-      "screenshot.png"
-    ]
-  }
+  "documents": [
+    {
+      "sourceId": "tm-7001",
+      "versionId": "v1",
+      "title": "合成评测记录",
+      "body": "",
+      "responseDraft": {
+        "inbound": {
+          "kind": "ticket-message",
+          "audience": "external"
+        }
+      }
+    }
+  ]
 }

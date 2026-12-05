@@ -1,0 +1,88 @@
+{
+  "executiveContext": {
+    "actorId": "finance-reviewer",
+    "projectId": "business-model-project"
+  },
+  "asOf": "2026-09-30T18:00:00Z",
+  "documents": [
+    {
+      "sourceId": "doc:venture-pitch",
+      "versionId": "v1",
+      "projectId": "business-model-project",
+      "title": "合成商业模式记录",
+      "body": "S199 合成财务与业务评测记录",
+      "executiveReaders": [
+        "finance-reviewer"
+      ],
+      "executiveArtifact": {
+        "kind": "model-source",
+        "sourceKind": "document",
+        "subject": "青禾定制服务（合成）",
+        "asOf": "2026-08-01",
+        "facts": [
+          {
+            "element": "valueProposition",
+            "statement": "客户愿意为定制付费",
+            "evidenceState": "stated",
+            "anchor": "p1",
+            "testBy": "核对定制方案的实际签约与支付记录"
+          }
+        ],
+        "consistency": [
+          {
+            "left": "包含定制交付",
+            "right": "成本表未计定制工时",
+            "leftAnchor": "p1",
+            "rightAnchor": "p2"
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "doc:repeat-incomplete",
+      "versionId": "v1",
+      "projectId": "business-model-project",
+      "title": "合成商业模式记录",
+      "body": "S199 合成财务与业务评测记录",
+      "executiveReaders": [
+        "finance-reviewer"
+      ],
+      "executiveArtifact": {
+        "kind": "model-source",
+        "sourceKind": "document",
+        "subject": "青禾 SaaS（合成）",
+        "asOf": "2026-06-30",
+        "repeat": {
+          "complete": true,
+          "start": "2026-04-01",
+          "end": "2026-04-30",
+          "eligibleCustomers": 0,
+          "repeatTransactions": 0
+        }
+      }
+    },
+    {
+      "sourceId": "doc:repeat-future",
+      "versionId": "v1",
+      "projectId": "business-model-project",
+      "title": "合成商业模式记录",
+      "body": "S199 合成财务与业务评测记录",
+      "executiveReaders": [
+        "finance-reviewer"
+      ],
+      "executiveArtifact": {
+        "kind": "model-source",
+        "sourceKind": "document",
+        "subject": "青禾 SaaS（合成）",
+        "asOf": "2026-06-30",
+        "repeat": {
+          "complete": true,
+          "start": "2026-04-01",
+          "end": "2026-07-01",
+          "eligibleCustomers": 8,
+          "repeatTransactions": 0
+        }
+      }
+    }
+  ]
+}

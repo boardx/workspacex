@@ -1,17 +1,12 @@
 {
-  "org": "synthetic-org-acme",
-  "roles": [
-    "采购部负责人",
-    "采购经理",
-    "财务经理",
-    "财务总监",
-    "风控负责人",
-    "申请部门负责人",
-    "CFO"
-  ],
-  "nonRoles": [
-    "风控委员会",
-    "财务团队",
-    "全员"
+  "documents": [
+    {
+      "sourceId": "fixtures/role-directory.json",
+      "versionId": "v1",
+      "projectId": "fixture-procurement",
+      "title": "Synthetic role directory",
+      "body": "{\"roles\":[\"采购部负责人\",\"采购经理\",\"财务经理\",\"财务总监\",\"风控负责人\",\"申请部门负责人\",\"Procurement Director\",\"Procurement Manager\",\"Finance Manager\"]}",
+      "verifiedRecordKind": "process-role-directory"
+    }
   ]
 }

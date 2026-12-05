@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { SALES_WORKFLOW_DEFINITIONS } from "../../src/domain/work-content/definitions/sales";
 import { skillPinsOf } from "../../src/domain/work-content/workflow-definition-module";
-import { buildWorkSalesPack } from "../../scripts/build-work-sales-skill-pack";
+import salesWorkflowV1Pack from "../../../../skills/starter-packs/work-sales/1.0.1.json";
 
 const MATRIX = resolve(__dirname, "../../../../requirements/work-stack-v2/WORKFLOW-SKILL-MATRIX.md");
 
@@ -48,7 +48,7 @@ describe("CT08 · 销售线 skillPins = WORKFLOW-SKILL-MATRIX 对应行", () => 
   });
 
   it("每个 pin 固定到 work-sales 包中该 Skill 的 semanticVersion（包外的 pin 只允许 S027，且登记为未解析）", () => {
-    const versions = new Map(buildWorkSalesPack().skills.map((s) => [s.name, s.semanticVersion]));
+    const versions = new Map(salesWorkflowV1Pack.skills.map((s) => [s.name, s.semanticVersion]));
     const outside = new Set<string>();
     for (const def of SALES_WORKFLOW_DEFINITIONS) {
       for (const pin of skillPinsOf(def)) {

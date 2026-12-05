@@ -1,0 +1,65 @@
+{
+  "documents": [
+    {
+      "sourceId": "fixture/q3-export",
+      "versionId": "v1",
+      "title": "Synthetic q3-export",
+      "body": "Q3 华东转化率下降 12%。",
+      "evidenceReview": {
+        "sourceKind": "system-export",
+        "originId": "q3-export",
+        "observations": [
+          {
+            "topicTerms": [
+              "华东",
+              "转化率"
+            ],
+            "observation": "Q3 华东转化率下降 12%",
+            "direction": "decrease",
+            "percent": -12
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "fixture/weekly-1",
+      "versionId": "v1",
+      "title": "Synthetic weekly-1",
+      "body": "销售周报转录 9/5 纪要：客户嫌贵。",
+      "evidenceReview": {
+        "sourceKind": "secondary-report",
+        "originId": "minutes-0905",
+        "observations": [
+          {
+            "topicTerms": [
+              "定价",
+              "转化率"
+            ],
+            "observation": "客户嫌贵",
+            "contextualOnly": true
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "fixture/weekly-2",
+      "versionId": "v1",
+      "title": "Synthetic weekly-2",
+      "body": "销售周报转录 9/5 纪要：客户嫌贵。",
+      "evidenceReview": {
+        "sourceKind": "secondary-report",
+        "originId": "minutes-0905",
+        "observations": [
+          {
+            "topicTerms": [
+              "定价",
+              "转化率"
+            ],
+            "observation": "客户嫌贵",
+            "contextualOnly": true
+          }
+        ]
+      }
+    }
+  ]
+}

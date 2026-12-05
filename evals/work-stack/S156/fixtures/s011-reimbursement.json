@@ -1,49 +1,20 @@
 {
-  "org": "synthetic-org-acme",
-  "process": "报销审批",
-  "status": "confirmed",
-  "rootCauses": [
+  "documents": [
     {
-      "nodeId": "n-r1",
-      "text": "审批节点多且无代理人，出差期间单据堆积"
-    },
-    {
-      "nodeId": "n-r2",
-      "text": "报销单字段手工重复录入，导致退回"
+      "sourceId": "run-ref:s011/expense-rca",
+      "versionId": "v1",
+      "title": "Synthetic improvement-s011",
+      "projectId": "fixture-expense-project",
+      "verifiedRecordKind": "improvement-s011",
+      "body": "{\"status\":\"confirmed\",\"rootCauses\":[{\"nodeId\":\"n-r1\",\"evidenceStatus\":\"confirmed\"},{\"nodeId\":\"n-r2\",\"evidenceStatus\":\"provisional\"}],\"correctiveActionCandidates\":[{\"candidateId\":\"K1\",\"forRootCause\":\"n-r1\",\"type\":\"eliminate\",\"text\":\"简化低额报销审批层级\",\"cutsEdgeIds\":[\"e1\"],\"verificationSignal\":{\"metric\":\"审批周期\",\"threshold\":\"≤ 3 天\",\"window\":\"每周\"}},{\"candidateId\":\"K2\",\"forRootCause\":\"n-r1\",\"type\":\"prevent\",\"text\":\"预先设置值守审批岗位\",\"cutsEdgeIds\":[\"e2\"],\"verificationSignal\":{\"metric\":\"审批等待时长\",\"threshold\":\"≤ 1 小时\",\"window\":\"每周\"}},{\"candidateId\":\"K3\",\"forRootCause\":\"n-r2\",\"type\":\"detect\",\"text\":\"对重复字段做提交前校验\",\"cutsEdgeIds\":[\"e3\"],\"verificationSignal\":{\"metric\":\"退回重审率\",\"threshold\":\"≤ 8%\",\"window\":\"每周\"}},{\"candidateId\":\"K4\",\"forRootCause\":\"n-r2\",\"type\":\"mitigate\",\"text\":\"为重填表单提供字段提示\",\"cutsEdgeIds\":[\"e4\"],\"verificationSignal\":{\"metric\":\"退回重审率\",\"threshold\":\"≤ 12%\",\"window\":\"每周\"}}],\"processRef\":\"process/expense-approval\",\"runRef\":\"fixture-expense-run\"}"
     }
   ],
-  "correctiveActionCandidates": [
+  "projects": [
     {
-      "candidateId": "K1",
-      "type": "eliminate",
-      "cutsEdgeIds": [
-        "e1"
-      ],
-      "verificationSignal": "审批周期"
-    },
-    {
-      "candidateId": "K2",
-      "type": "prevent",
-      "cutsEdgeIds": [
-        "e2"
-      ],
-      "verificationSignal": "审批周期"
-    },
-    {
-      "candidateId": "K3",
-      "type": "detect",
-      "cutsEdgeIds": [
-        "e3"
-      ],
-      "verificationSignal": "退回重审率"
-    },
-    {
-      "candidateId": "K4",
-      "type": "mitigate",
-      "cutsEdgeIds": [
-        "e4"
-      ],
-      "verificationSignal": "退回重审率"
+      "projectId": "fixture-expense-project",
+      "status": "ok",
+      "name": "Synthetic expense approval project",
+      "observedAt": "2026-09-01T00:00:00Z"
     }
   ]
 }

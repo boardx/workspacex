@@ -1,0 +1,19 @@
+{
+  "dataStoryRunId": "fixture-story-run",
+  "documents": [
+    {
+      "sourceId": "artifact/validation",
+      "versionId": "v1",
+      "title": "Synthetic S158 report",
+      "verifiedRecordKind": "data-story-artifact",
+      "body": "{\"runId\":\"fixture-story-run\",\"skillId\":\"S158\",\"report\":{\"gate\":\"pass\",\"requiredCaveats\":[]}}"
+    },
+    {
+      "sourceId": "artifact/statistics",
+      "versionId": "v1",
+      "title": "Synthetic S161 report",
+      "verifiedRecordKind": "data-story-artifact",
+      "body": "{\"runId\":\"fixture-story-run\",\"skillId\":\"S161\",\"report\":{\"verdict\":\"valid\",\"results\":[{\"hypothesisId\":\"H1\",\"allowedAssertion\":\"inconclusive\",\"estimate\":null,\"flags\":[]},{\"hypothesisId\":\"H2\",\"allowedAssertion\":\"inconclusive\",\"estimate\":null,\"flags\":[]},{\"hypothesisId\":\"H3\",\"allowedAssertion\":\"inconclusive\",\"estimate\":null,\"flags\":[]},{\"hypothesisId\":\"PRIVATE-OMIT\",\"allowedAssertion\":\"do-not-report\",\"estimate\":1200,\"flags\":[]}]},\"presentation\":{\"PRIVATE-OMIT\":{\"title\":\"禁止报告的记录\",\"numbers\":[{\"value\":1200,\"unit\":\"条\"}]}}}"
+    }
+  ]
+}

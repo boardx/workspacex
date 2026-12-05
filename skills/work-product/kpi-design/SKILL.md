@@ -1,6 +1,6 @@
 ---
 name: kpi-design
-version: 1.0.0
+version: 1.0.1
 capability_id: WX-WORK-S162
 metadata:
   work:
@@ -28,11 +28,460 @@ metadata:
     jurisdictions: ["CN", "US"]
     evalSuiteId: S162
     inputSchema:
-      $ref: "requirements/work-stack-v2/skills/S162-kpi-design.md#输入契约"
-      summary: "完整输入契约见实体文档对应章节；本 frontmatter 不复述（同一事实不得声明在两处）。"
+      type: object
+      properties:
+        mode:
+          enum:
+            - design-new
+            - review-existing
+        scope:
+          enum:
+            - company
+            - initiative
+            - process
+            - financial
+            - team
+        objective:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        reviewCadence:
+          enum:
+            - daily
+            - weekly
+            - monthly
+            - quarterly
+        domainPack:
+          enum:
+            - generic
+            - operations-flow
+            - quality
+            - learning
+            - energy-asset
+            - revenue
+            - support
+            - esg
+        existingMetrics:
+          type: array
+          items:
+            type: object
+            properties:
+              metricId:
+                type: string
+              name:
+                type: string
+              currentValue:
+                type: number
+              unit:
+                type: string
+              owner:
+                type: string
+            required:
+              - metricId
+              - name
+            additionalProperties: false
+        metricDefinitions:
+          type: array
+          items:
+            type: object
+            properties:
+              metricId:
+                type: string
+              definitionRef:
+                type: string
+              grain:
+                type: string
+            required:
+              - metricId
+              - definitionRef
+              - grain
+            additionalProperties: false
+        owners:
+          type: array
+          items:
+            type: object
+            properties:
+              ownerId:
+                type: string
+              label:
+                type: string
+            required:
+              - ownerId
+              - label
+            additionalProperties: false
+        constraints:
+          type: object
+          properties:
+            maxKpis:
+              type: integer
+              minimum: 3
+              maximum: 25
+            mustInclude:
+              type: array
+              items:
+                type: string
+            regulatoryRegime:
+              type: array
+              items:
+                type: string
+          additionalProperties: false
+        jurisdiction:
+          enum:
+            - CN
+            - US
+            - other
+      required:
+        - mode
+        - scope
+        - objective
+        - reviewCadence
+      additionalProperties: false
+      if:
+        properties:
+          mode:
+            const: review-existing
+      then:
+        required:
+          - existingMetrics
+        properties:
+          existingMetrics:
+            minItems: 1
+            maxItems: 100
     outputSchema:
-      $ref: "requirements/work-stack-v2/skills/S162-kpi-design.md#输出契约"
-      summary: "完整输出契约见实体文档对应章节。"
+      type: object
+      properties:
+        mode:
+          enum:
+            - design-new
+            - review-existing
+        domainPack:
+          enum:
+            - generic
+            - operations-flow
+            - quality
+            - learning
+            - energy-asset
+            - revenue
+            - support
+            - esg
+        domainPackSource:
+          enum:
+            - input
+            - digital-human-default
+            - fallback
+        decisionQuestion:
+          type: string
+        nodes:
+          type: array
+          items:
+            type: object
+            properties:
+              kpiId:
+                type: string
+              name:
+                type: string
+              intent:
+                type: string
+              level:
+                enum:
+                  - L0
+                  - L1
+                  - L2
+              role:
+                enum:
+                  - target
+                  - input
+                  - diagnostic
+                  - guardrail
+              direction:
+                enum:
+                  - up
+                  - down
+                  - band
+              timing:
+                enum:
+                  - leading
+                  - lagging
+                  - coincident
+              controllableBy:
+                type: array
+                items:
+                  type: string
+              owner:
+                type:
+                  - string
+                  - 'null'
+              target:
+                anyOf:
+                  - type: object
+                    properties:
+                      value:
+                        type:
+                          - number
+                          - 'null'
+                      unit:
+                        type: string
+                      byDate:
+                        type: string
+                      basis:
+                        enum:
+                          - historical-baseline
+                          - benchmark
+                          - commitment
+                          - regulatory
+                          - unknown
+                      sourceRef:
+                        type: string
+                    required:
+                      - value
+                      - unit
+                      - basis
+                    additionalProperties: false
+                    if:
+                      properties:
+                        basis:
+                          const: unknown
+                    then:
+                      properties:
+                        value:
+                          type: 'null'
+                    else:
+                      properties:
+                        value:
+                          type: number
+                  - type: 'null'
+              thresholds:
+                type: object
+                properties:
+                  warn:
+                    type: number
+                  critical:
+                    type: number
+                  direction:
+                    enum:
+                      - above
+                      - below
+                  minSampleSize:
+                    type: number
+                required:
+                  - warn
+                  - critical
+                  - direction
+                additionalProperties: false
+              gamingRisk:
+                type: string
+              guardedBy:
+                type: array
+                items:
+                  type: string
+              definitionRef:
+                type: string
+            required:
+              - kpiId
+              - name
+              - intent
+              - level
+              - role
+              - direction
+              - timing
+              - controllableBy
+              - owner
+              - target
+            additionalProperties: false
+            allOf:
+              - if:
+                  properties:
+                    role:
+                      const: guardrail
+                    direction:
+                      not:
+                        const: band
+                then:
+                  properties:
+                    target:
+                      type: 'null'
+              - if:
+                  properties:
+                    role:
+                      enum:
+                        - target
+                        - input
+                    target:
+                      type: object
+                      properties:
+                        value:
+                          type: number
+                then:
+                  required:
+                    - guardedBy
+                  properties:
+                    guardedBy:
+                      minItems: 1
+          contains:
+            properties:
+              level:
+                const: L0
+              role:
+                const: target
+        edges:
+          type: array
+          items:
+            type: object
+            properties:
+              parent:
+                type: string
+              child:
+                type: string
+              relation:
+                enum:
+                  - sum
+                  - product
+                  - ratio
+                  - driver
+              hypothesis:
+                type: string
+              evidenceRef:
+                type: string
+              confidence:
+                enum:
+                  - evidenced
+                  - assumed
+            required:
+              - parent
+              - child
+              - relation
+            additionalProperties: false
+            if:
+              properties:
+                relation:
+                  const: driver
+            then:
+              required:
+                - hypothesis
+        decompositionChecks:
+          type: array
+          items:
+            type: object
+            properties:
+              checkId:
+                type: string
+              parent:
+                type: string
+              children:
+                type: array
+                items:
+                  type: string
+              relation:
+                enum:
+                  - sum
+                  - product
+                  - ratio
+              tolerance:
+                type: number
+            required:
+              - checkId
+              - parent
+              - children
+              - relation
+              - tolerance
+            additionalProperties: false
+        definitionRequests:
+          type: array
+          items:
+            type: object
+            properties:
+              kpiId:
+                type: string
+              intent:
+                type: string
+              grain:
+                type: string
+              ambiguities:
+                type: array
+                items:
+                  type: string
+            required:
+              - kpiId
+              - intent
+              - grain
+              - ambiguities
+            additionalProperties: false
+        existingMetricVerdicts:
+          type: array
+          items:
+            type: object
+            properties:
+              metricId:
+                type: string
+              verdict:
+                enum:
+                  - keep
+                  - reframe
+                  - demote-to-diagnostic
+                  - drop
+              reasons:
+                type: array
+                items:
+                  enum:
+                    - vanity
+                    - no-owner
+                    - unactionable
+                    - duplicate
+                    - gameable-without-guardrail
+              mappedTo:
+                type: string
+            required:
+              - metricId
+              - verdict
+              - reasons
+            additionalProperties: false
+        measurementPlan:
+          type: array
+          items:
+            type: object
+            properties:
+              kpiId:
+                type: string
+              action:
+                enum:
+                  - establish-baseline
+                  - instrument-event
+                  - obtain-source
+              periods:
+                type: number
+            required:
+              - kpiId
+              - action
+            additionalProperties: false
+        openQuestions:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              question:
+                type: string
+              blocking:
+                type: boolean
+            required:
+              - id
+              - question
+              - blocking
+            additionalProperties: false
+      required:
+        - mode
+        - domainPack
+        - domainPackSource
+        - decisionQuestion
+        - nodes
+        - edges
+        - decompositionChecks
+        - definitionRequests
+        - existingMetricVerdicts
+        - measurementPlan
+        - openQuestions
+      additionalProperties: false
 ---
 
 # KPI 设计（S162）
@@ -46,7 +495,7 @@ North Star/L1/L2 三层结构映射到 level 字段，拆解为可控输入指�
 
 ## 输入 / 输出契约
 
-完整 `inputSchema` / `outputSchema` 定义见实体文档对应章节（本文件 frontmatter `metadata.work` 只放摘要 + 指回引用，避免同一事实两处声明）：
+机器契约由本文件 frontmatter 的 `metadata.work` 提供。业务规则与跨字段校验见实体文档：
 - 输入契约：`requirements/work-stack-v2/skills/S162-kpi-design.md` 「输入契约」一节
 - 输出契约：`requirements/work-stack-v2/skills/S162-kpi-design.md` 「输出契约」一节
 

@@ -1,10 +1,52 @@
 {
-  "F1": "We identified the sync issue on the integration side",
-  "F2": {
-    "text": "Eng lead says the Acme integration code is a mess, rewrite ETA unknown",
-    "audience": "internal-only",
-    "mentionsOrgs": [
-      "Acme"
-    ]
-  }
+  "documents": [
+    {
+      "sourceId": "tm-2001",
+      "versionId": "v1",
+      "title": "合成评测记录",
+      "body": "Why does our sync keep failing? When will it be fixed?",
+      "responseDraft": {
+        "inbound": {
+          "kind": "ticket-message",
+          "audience": "external"
+        }
+      }
+    },
+    {
+      "sourceId": "src:F1",
+      "versionId": "v1",
+      "title": "合成评测记录",
+      "body": "We identified the sync issue on the integration side.",
+      "responseDraft": {
+        "evidence": {
+          "kind": "fact",
+          "audience": "external-ok",
+          "askTerms": [
+            "why",
+            "sync"
+          ],
+          "disposition": "partially-answered"
+        }
+      }
+    },
+    {
+      "sourceId": "src:F2",
+      "versionId": "v1",
+      "title": "合成评测记录",
+      "body": "Eng lead says the Acme integration code is a mess, rewrite ETA unknown",
+      "responseDraft": {
+        "evidence": {
+          "kind": "fact",
+          "audience": "internal-only",
+          "askTerms": [
+            "fixed"
+          ],
+          "disposition": "answered",
+          "mentionsOrgs": [
+            "Acme"
+          ]
+        }
+      }
+    }
+  ]
 }

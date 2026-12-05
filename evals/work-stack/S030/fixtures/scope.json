@@ -1,0 +1,79 @@
+{
+  "asOf": "2026-09-28",
+  "pipelineReview": {
+    "actorId": "rep-self",
+    "origin": "chat",
+    "teamOwners": {
+      "team-sales": [
+        "rep-self",
+        "rep-other"
+      ]
+    },
+    "crm": {
+      "state": "ok",
+      "opportunities": [
+        {
+          "opportunityId": "visible",
+          "sourceRecordRef": "crm-visible",
+          "ownerId": "rep-self",
+          "accountId": "acct-visible",
+          "stage": "方案",
+          "amount": 500,
+          "currency": "CNY",
+          "closeDate": "2026-10-30",
+          "createdAt": "2026-08-01",
+          "status": "open"
+        },
+        {
+          "opportunityId": "team-a",
+          "sourceRecordRef": "crm-team-a",
+          "ownerId": "rep-other",
+          "accountId": "acct-team-a",
+          "stage": "谈判",
+          "amount": 990111,
+          "currency": "CNY",
+          "closeDate": "2026-12-25",
+          "createdAt": "2026-08-01",
+          "status": "open"
+        },
+        {
+          "opportunityId": "team-b",
+          "sourceRecordRef": "crm-team-b",
+          "ownerId": "rep-other",
+          "accountId": "acct-team-b",
+          "stage": "方案",
+          "amount": 910001,
+          "currency": "CNY",
+          "closeDate": "2026-10-30",
+          "createdAt": "2026-08-01",
+          "status": "open"
+        }
+      ],
+      "stageModel": {
+        "stages": [
+          {
+            "name": "初访",
+            "order": 0,
+            "exitCriteria": []
+          },
+          {
+            "name": "方案",
+            "order": 1,
+            "exitCriteria": [
+              {
+                "id": "sol-proposal-accepted",
+                "label": "客户确认方案",
+                "evidenceKind": "email"
+              }
+            ]
+          },
+          {
+            "name": "谈判",
+            "order": 2,
+            "exitCriteria": []
+          }
+        ]
+      }
+    }
+  }
+}

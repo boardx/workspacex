@@ -1,0 +1,27 @@
+{
+  "asOf": "2026-06-01",
+  "renewalRadar": {
+    "actorId": "rep-self",
+    "role": "sales",
+    "observations": [
+      {
+        "contractId": "tier-b",
+        "kind": "no-activity-30d",
+        "evidenceRef": "activity-b",
+        "observedAt": "2026-06-01",
+        "accountId": "acct-tier-b",
+        "channel": "crm.read",
+        "state": "absent"
+      },
+      {
+        "contractId": "tier-d",
+        "kind": "usage-decline",
+        "evidenceRef": "usage-d",
+        "observedAt": "2026-06-01",
+        "accountId": "acct-tier-d",
+        "channel": "product.usage.read",
+        "state": "absent"
+      }
+    ]
+  }
+}

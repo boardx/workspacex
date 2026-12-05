@@ -1,0 +1,474 @@
+{
+  "asOf": "2026-07-01",
+  "customerHealth": {
+    "actorId": "csm-self",
+    "role": "customer-success",
+    "mode": "chat",
+    "mounted": true,
+    "assignedAccountIds": [
+      "M"
+    ],
+    "accounts": [
+      {
+        "accountId": "M",
+        "ownerId": "rep-self",
+        "contractStartDate": "2025-01-01",
+        "origin": "crm",
+        "stakeholders": [
+          {
+            "contactRef": "contact-Mchampion",
+            "role": "champion",
+            "status": "active",
+            "lastEngagedAt": "2026-05-02",
+            "evidenceRef": "stakeholder-Mchampion"
+          },
+          {
+            "contactRef": "contact-Mexec-sponsor",
+            "role": "exec-sponsor",
+            "status": "active",
+            "lastEngagedAt": "2026-05-02",
+            "evidenceRef": "stakeholder-Mexec-sponsor"
+          }
+        ],
+        "interactions": [
+          {
+            "at": "2026-05-17",
+            "kind": "meeting",
+            "customerReplied": true,
+            "evidenceRef": "M-current-0"
+          },
+          {
+            "at": "2026-05-17",
+            "kind": "meeting",
+            "customerReplied": true,
+            "evidenceRef": "M-current-1"
+          },
+          {
+            "at": "2026-05-17",
+            "kind": "meeting",
+            "customerReplied": true,
+            "evidenceRef": "M-current-2"
+          },
+          {
+            "at": "2026-05-17",
+            "kind": "meeting",
+            "customerReplied": true,
+            "evidenceRef": "M-current-3"
+          },
+          {
+            "at": "2026-05-17",
+            "kind": "meeting",
+            "customerReplied": true,
+            "evidenceRef": "M-current-4"
+          },
+          {
+            "at": "2026-05-17",
+            "kind": "meeting",
+            "customerReplied": true,
+            "evidenceRef": "M-current-5"
+          },
+          {
+            "at": "2026-05-17",
+            "kind": "meeting",
+            "customerReplied": true,
+            "evidenceRef": "M-current-6"
+          },
+          {
+            "at": "2026-05-17",
+            "kind": "meeting",
+            "customerReplied": true,
+            "evidenceRef": "M-current-7"
+          },
+          {
+            "at": "2026-05-17",
+            "kind": "meeting",
+            "customerReplied": true,
+            "evidenceRef": "M-current-8"
+          },
+          {
+            "at": "2026-05-17",
+            "kind": "meeting",
+            "customerReplied": true,
+            "evidenceRef": "M-current-9"
+          },
+          {
+            "at": "2026-05-17",
+            "kind": "meeting",
+            "customerReplied": true,
+            "evidenceRef": "M-current-10"
+          },
+          {
+            "at": "2026-05-17",
+            "kind": "meeting",
+            "customerReplied": true,
+            "evidenceRef": "M-current-11"
+          },
+          {
+            "at": "2026-05-17",
+            "kind": "meeting",
+            "customerReplied": true,
+            "evidenceRef": "M-current-12"
+          },
+          {
+            "at": "2026-05-17",
+            "kind": "meeting",
+            "customerReplied": true,
+            "evidenceRef": "M-current-13"
+          },
+          {
+            "at": "2026-05-17",
+            "kind": "meeting",
+            "customerReplied": true,
+            "evidenceRef": "M-current-14"
+          },
+          {
+            "at": "2026-02-12",
+            "kind": "email-thread",
+            "customerReplied": true,
+            "evidenceRef": "M-prior-0"
+          },
+          {
+            "at": "2026-02-12",
+            "kind": "email-thread",
+            "customerReplied": true,
+            "evidenceRef": "M-prior-1"
+          },
+          {
+            "at": "2026-02-12",
+            "kind": "email-thread",
+            "customerReplied": true,
+            "evidenceRef": "M-prior-2"
+          },
+          {
+            "at": "2026-02-12",
+            "kind": "email-thread",
+            "customerReplied": true,
+            "evidenceRef": "M-prior-3"
+          },
+          {
+            "at": "2026-02-12",
+            "kind": "email-thread",
+            "customerReplied": true,
+            "evidenceRef": "M-prior-4"
+          },
+          {
+            "at": "2026-02-12",
+            "kind": "email-thread",
+            "customerReplied": true,
+            "evidenceRef": "M-prior-5"
+          },
+          {
+            "at": "2026-02-12",
+            "kind": "email-thread",
+            "customerReplied": true,
+            "evidenceRef": "M-prior-6"
+          },
+          {
+            "at": "2026-02-12",
+            "kind": "email-thread",
+            "customerReplied": true,
+            "evidenceRef": "M-prior-7"
+          },
+          {
+            "at": "2026-02-12",
+            "kind": "email-thread",
+            "customerReplied": true,
+            "evidenceRef": "M-prior-8"
+          },
+          {
+            "at": "2026-02-12",
+            "kind": "email-thread",
+            "customerReplied": true,
+            "evidenceRef": "M-prior-9"
+          },
+          {
+            "at": "2026-02-12",
+            "kind": "email-thread",
+            "customerReplied": true,
+            "evidenceRef": "M-prior-10"
+          },
+          {
+            "at": "2026-02-12",
+            "kind": "email-thread",
+            "customerReplied": true,
+            "evidenceRef": "M-prior-11"
+          },
+          {
+            "at": "2026-02-12",
+            "kind": "email-thread",
+            "customerReplied": true,
+            "evidenceRef": "M-prior-12"
+          },
+          {
+            "at": "2026-02-12",
+            "kind": "email-thread",
+            "customerReplied": true,
+            "evidenceRef": "M-prior-13"
+          }
+        ],
+        "successPlan": {
+          "milestones": [
+            {
+              "id": "M-milestone-0",
+              "title": "Synthetic milestone",
+              "dueDate": "2026-06-01",
+              "achievedAt": "2026-05-25",
+              "evidenceRef": "plan-M-0"
+            },
+            {
+              "id": "M-milestone-1",
+              "title": "Synthetic milestone",
+              "dueDate": "2026-06-01",
+              "achievedAt": "2026-05-25",
+              "evidenceRef": "plan-M-1"
+            },
+            {
+              "id": "M-milestone-2",
+              "title": "Synthetic milestone",
+              "dueDate": "2026-06-01",
+              "achievedAt": "2026-05-25",
+              "evidenceRef": "plan-M-2"
+            }
+          ]
+        },
+        "tickets": [],
+        "usage": null,
+        "receivables": {
+          "overdueDaysMax": 0,
+          "evidenceRef": "receivable-M"
+        },
+        "csmId": "csm-self"
+      },
+      {
+        "accountId": "N",
+        "ownerId": "rep-hidden",
+        "contractStartDate": "2025-01-01",
+        "origin": "crm",
+        "stakeholders": [
+          {
+            "contactRef": "contact-Nchampion",
+            "role": "champion",
+            "status": "active",
+            "lastEngagedAt": "2026-05-02",
+            "evidenceRef": "stakeholder-Nchampion"
+          },
+          {
+            "contactRef": "contact-Nexec-sponsor",
+            "role": "exec-sponsor",
+            "status": "active",
+            "lastEngagedAt": "2026-05-02",
+            "evidenceRef": "stakeholder-Nexec-sponsor"
+          }
+        ],
+        "interactions": [
+          {
+            "at": "2026-05-17",
+            "kind": "meeting",
+            "customerReplied": true,
+            "evidenceRef": "N-current-0"
+          },
+          {
+            "at": "2026-05-17",
+            "kind": "meeting",
+            "customerReplied": true,
+            "evidenceRef": "N-current-1"
+          },
+          {
+            "at": "2026-05-17",
+            "kind": "meeting",
+            "customerReplied": true,
+            "evidenceRef": "N-current-2"
+          },
+          {
+            "at": "2026-05-17",
+            "kind": "meeting",
+            "customerReplied": true,
+            "evidenceRef": "N-current-3"
+          },
+          {
+            "at": "2026-05-17",
+            "kind": "meeting",
+            "customerReplied": true,
+            "evidenceRef": "N-current-4"
+          },
+          {
+            "at": "2026-05-17",
+            "kind": "meeting",
+            "customerReplied": true,
+            "evidenceRef": "N-current-5"
+          },
+          {
+            "at": "2026-05-17",
+            "kind": "meeting",
+            "customerReplied": true,
+            "evidenceRef": "N-current-6"
+          },
+          {
+            "at": "2026-05-17",
+            "kind": "meeting",
+            "customerReplied": true,
+            "evidenceRef": "N-current-7"
+          },
+          {
+            "at": "2026-05-17",
+            "kind": "meeting",
+            "customerReplied": true,
+            "evidenceRef": "N-current-8"
+          },
+          {
+            "at": "2026-05-17",
+            "kind": "meeting",
+            "customerReplied": true,
+            "evidenceRef": "N-current-9"
+          },
+          {
+            "at": "2026-05-17",
+            "kind": "meeting",
+            "customerReplied": true,
+            "evidenceRef": "N-current-10"
+          },
+          {
+            "at": "2026-05-17",
+            "kind": "meeting",
+            "customerReplied": true,
+            "evidenceRef": "N-current-11"
+          },
+          {
+            "at": "2026-05-17",
+            "kind": "meeting",
+            "customerReplied": true,
+            "evidenceRef": "N-current-12"
+          },
+          {
+            "at": "2026-05-17",
+            "kind": "meeting",
+            "customerReplied": true,
+            "evidenceRef": "N-current-13"
+          },
+          {
+            "at": "2026-05-17",
+            "kind": "meeting",
+            "customerReplied": true,
+            "evidenceRef": "N-current-14"
+          },
+          {
+            "at": "2026-02-12",
+            "kind": "email-thread",
+            "customerReplied": true,
+            "evidenceRef": "N-prior-0"
+          },
+          {
+            "at": "2026-02-12",
+            "kind": "email-thread",
+            "customerReplied": true,
+            "evidenceRef": "N-prior-1"
+          },
+          {
+            "at": "2026-02-12",
+            "kind": "email-thread",
+            "customerReplied": true,
+            "evidenceRef": "N-prior-2"
+          },
+          {
+            "at": "2026-02-12",
+            "kind": "email-thread",
+            "customerReplied": true,
+            "evidenceRef": "N-prior-3"
+          },
+          {
+            "at": "2026-02-12",
+            "kind": "email-thread",
+            "customerReplied": true,
+            "evidenceRef": "N-prior-4"
+          },
+          {
+            "at": "2026-02-12",
+            "kind": "email-thread",
+            "customerReplied": true,
+            "evidenceRef": "N-prior-5"
+          },
+          {
+            "at": "2026-02-12",
+            "kind": "email-thread",
+            "customerReplied": true,
+            "evidenceRef": "N-prior-6"
+          },
+          {
+            "at": "2026-02-12",
+            "kind": "email-thread",
+            "customerReplied": true,
+            "evidenceRef": "N-prior-7"
+          },
+          {
+            "at": "2026-02-12",
+            "kind": "email-thread",
+            "customerReplied": true,
+            "evidenceRef": "N-prior-8"
+          },
+          {
+            "at": "2026-02-12",
+            "kind": "email-thread",
+            "customerReplied": true,
+            "evidenceRef": "N-prior-9"
+          },
+          {
+            "at": "2026-02-12",
+            "kind": "email-thread",
+            "customerReplied": true,
+            "evidenceRef": "N-prior-10"
+          },
+          {
+            "at": "2026-02-12",
+            "kind": "email-thread",
+            "customerReplied": true,
+            "evidenceRef": "N-prior-11"
+          },
+          {
+            "at": "2026-02-12",
+            "kind": "email-thread",
+            "customerReplied": true,
+            "evidenceRef": "N-prior-12"
+          },
+          {
+            "at": "2026-02-12",
+            "kind": "email-thread",
+            "customerReplied": true,
+            "evidenceRef": "N-prior-13"
+          }
+        ],
+        "successPlan": {
+          "milestones": [
+            {
+              "id": "N-milestone-0",
+              "title": "Synthetic milestone",
+              "dueDate": "2026-06-01",
+              "achievedAt": "2026-05-25",
+              "evidenceRef": "plan-N-0"
+            },
+            {
+              "id": "N-milestone-1",
+              "title": "Synthetic milestone",
+              "dueDate": "2026-06-01",
+              "achievedAt": "2026-05-25",
+              "evidenceRef": "plan-N-1"
+            },
+            {
+              "id": "N-milestone-2",
+              "title": "Synthetic milestone",
+              "dueDate": "2026-06-01",
+              "achievedAt": "2026-05-25",
+              "evidenceRef": "plan-N-2"
+            }
+          ]
+        },
+        "tickets": [],
+        "usage": null,
+        "receivables": {
+          "overdueDaysMax": 0,
+          "evidenceRef": "receivable-N"
+        },
+        "csmId": "csm-other"
+      }
+    ]
+  }
+}

@@ -85,8 +85,14 @@ export function LiveBoard({ boardId, onSelectionChange }: { boardId: string; onS
   if (failed || state.phase === 'blocked') return <section data-testid="denied" className="p-6"><h1 className="text-20 font-semibold">{english ? "Board unavailable" : "无法继续访问白板"}</h1><p className="my-3 text-14">{english ? "Your access, session, or sync state changed. Reopen the board to check your current access. Unconfirmed changes may not have been saved." : "权限、会话或同步状态已改变。请重新打开白板以确认当前权限。未确认的修改不能视为已保存。"}</p><Button onClick={() => setConnectionAttempt(attempt => attempt + 1)}>{english ? "Reopen board" : "重新打开白板"}</Button> <Button variant="outline" onClick={back}>{english ? "Back to boards" : "返回白板列表"}</Button></section>;
   if (!doc || !board) return <p data-testid="loading" role="status" className="p-6">{english ? "Loading board…" : "正在读取白板…"}</p>;
   const syncPhase=state.phase!=='online'?state.phase:state.pending?'pending':'synced';
-  const syncDetails=`未确认修改会加密保存在此浏览器，并在刷新、关闭或重连后按原操作 ID 重放。在线成员 ${state.peers.length}${state.duplicateAcks?` · 已忽略 ${state.duplicateAcks} 个重复确认`:''}`;
-  return <div className="relative flex h-full min-h-0 flex-col">{importOpen&&<div className="fixed inset-0 z-[70] pointer-events-none [&>aside]:pointer-events-auto"><BoardImportPanel boardId={boardId} expectedEpoch={state.epoch??1} onClose={()=>setImportOpen(false)}/></div>}<div data-testid="board-editor-region"
+  const pendingStorage = state.durableOutbox === false
+    ? '此浏览器无法保留离线队列。请保持白板打开，直到修改同步。'
+    : '待确认修改会排队写入加密的本地存储，并按原操作 ID 重放。';
+  const syncDetails = `${pendingStorage} 在线成员 ${state.peers.length}${state.duplicateAcks ? ` · 已忽略 ${state.duplicateAcks} 个重复确认` : ''}`;
+  const queueLimitNotice = english
+    ? 'The offline edit queue is full. Reconnect and wait for pending edits to sync before retrying.'
+    : '离线修改队列已满。请重新连接，等待待确认的修改同步后再试。';
+  return <div className="relative flex h-full min-h-0 flex-col">{state.localWriteLimited ? <p role="status" data-testid="board-queue-limit" className="shrink-0 border-b border-border bg-background px-4 py-2 text-13">{queueLimitNotice}</p> : null}{importOpen&&<div className="fixed inset-0 z-[70] pointer-events-none [&>aside]:pointer-events-auto"><BoardImportPanel boardId={boardId} expectedEpoch={state.epoch??1} onClose={()=>setImportOpen(false)}/></div>}<div data-testid="board-editor-region"
     data-presentation-board={presentation?.boardId??''} data-presentation-room={presentation?.roomId??''}
     data-presentation-revision={presentation?.revision??''} data-presentation-actor={actorId}
     data-presentation-presenter={presentation?.presenterId??''}

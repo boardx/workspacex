@@ -1,0 +1,16 @@
+{
+  "leadTriage": {
+    "actorId": "u-12",
+    "intel": {
+      "s021-old": {
+        "leadRef": "lead-demo",
+        "signals": [
+          {
+            "at": "2024-03-04",
+            "id": "funding-old"
+          }
+        ]
+      }
+    }
+  }
+}

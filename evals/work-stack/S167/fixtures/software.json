@@ -1,0 +1,20 @@
+{
+  "documents": [
+    {
+      "sourceId": "source/industry",
+      "versionId": "v1",
+      "title": "Synthetic source ledger",
+      "verifiedRecordKind": "market-sizing-evidence",
+      "effective": true,
+      "body": "{\"statements\":[{\"dataPointId\":\"industry-spend\",\"value\":8000000000,\"unit\":\"CNY/year\",\"valueBasis\":\"end-customer-spend\",\"denominatorId\":\"annual-addressable-spend\",\"asOf\":\"2026-01-20\",\"currency\":\"CNY\",\"anchor\":\"anchor-industry-spend\",\"priceBasis\":\"nominal\",\"taxBasis\":\"excl-tax\"},{\"dataPointId\":\"mes-share\",\"value\":0.021,\"unit\":\"ratio\",\"valueBasis\":\"ratio\",\"denominatorId\":\"annual-addressable-spend\",\"asOf\":\"2026-01-20\",\"anchor\":\"anchor-mes-share\",\"priceBasis\":\"nominal\",\"taxBasis\":\"excl-tax\"}],\"comparableShares\":[{\"scenarioId\":\"base\",\"denominatorId\":\"annual-addressable-spend\",\"share\":0.08},{\"scenarioId\":\"conservative\",\"denominatorId\":\"annual-addressable-spend\",\"share\":0.08}]}"
+    },
+    {
+      "sourceId": "source/market-ops",
+      "versionId": "v1",
+      "title": "Synthetic source ledger",
+      "verifiedRecordKind": "market-sizing-evidence",
+      "effective": true,
+      "body": "{\"statements\":[{\"dataPointId\":\"accounts\",\"value\":12000,\"unit\":\"account\",\"valueBasis\":\"count\",\"denominatorId\":\"annual-addressable-spend\",\"asOf\":\"2026-01-20\",\"anchor\":\"anchor-accounts\",\"priceBasis\":\"nominal\",\"taxBasis\":\"excl-tax\"},{\"dataPointId\":\"addressable\",\"value\":0.4,\"unit\":\"ratio\",\"valueBasis\":\"ratio\",\"denominatorId\":\"annual-addressable-spend\",\"asOf\":\"2026-01-20\",\"anchor\":\"anchor-addressable\",\"priceBasis\":\"nominal\",\"taxBasis\":\"excl-tax\"},{\"dataPointId\":\"seats\",\"value\":35,\"unit\":\"seat/account/year\",\"valueBasis\":\"count\",\"denominatorId\":\"annual-addressable-spend\",\"asOf\":\"2026-01-20\",\"anchor\":\"anchor-seats\",\"priceBasis\":\"nominal\",\"taxBasis\":\"excl-tax\"},{\"dataPointId\":\"price\",\"value\":980,\"unit\":\"CNY/seat\",\"valueBasis\":\"price\",\"denominatorId\":\"annual-addressable-spend\",\"asOf\":\"2026-01-20\",\"currency\":\"CNY\",\"anchor\":\"anchor-price\",\"priceBasis\":\"nominal\",\"taxBasis\":\"excl-tax\"}],\"comparableShares\":[]}"
+    }
+  ]
+}

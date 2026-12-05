@@ -107,12 +107,15 @@ type OpportunityChangeSet = {                     // phase = "plan"
     field: string; label: string;
     before: { value: string | number | null; state: "value" | "blank" | "not-queried" };
     after: string | number | null;
+    currency?: string;                            // amount 目标币种，绑定到批准摘要
+    contactRef?: string;                          // contactRole 目标联系人
     status: "writable" | "conflict" | "stale-proposal" | "invalid-value" | "field-not-writable" | "no-op";
     origin: "user-instruction" | "skill-proposal" | "call-summary" | "content-derived"; // = 该字段 source.kind；多来源冲突时取最严格者（content-derived > call-summary > skill-proposal > user-instruction）
-    sources: Array<{ kind: string; skillId?: string; proposalRef?: string; to: string | number | null }>;
+    sources: Array<{ kind: string; skillId?: string; proposalRef?: string; to: string | number | null; currency?: string }>;
     warnings: Array<"W-STAGE-SKIP" | "W-STAGE-BACK" | "W-EXIT-UNMET" | "W-CLOSE-PAST" | "W-CLOSE-LOCKED-PERIOD" | "W-CLOSE-SLIP-REPEAT" | "W-AMT-SWING" | "W-AMT-CURRENCY" | "W-CAT-STAGE-MISMATCH" | "W-CONTENT-ORIGIN" | "W-REOPEN">;
+    stageExitChecks?: Array<{ criterion: string; state: "verified" | "not-met" | "not-evidenced" }>;
     approval: { requires: "per-changeset" | "per-field"; unattendedAllowed: boolean };
-    precondition?: { expected: string | number | null; baselineReadAt: string };
+    precondition?: { expected: string | number | null; baselineReadAt: string; expectedCurrency?: string };
     evidence: Array<{ ref: string; excerpt: string }>;
   }>;
   writableCount: number;
@@ -126,10 +129,10 @@ type OpportunityUpdateReceiptView = {             // phase = "verify"
     field: string;
     result: "applied" | "rewritten" | "rejected" | "precondition-failed" | "not-attempted";
     requested: string | number | null;
-    readBack: { value: string | number | null; readAt: string; lastModifiedBy?: string } | null;
+    readBack: { value: string | number | null; readAt: string; lastModifiedBy?: string; currency?: string } | null;
     crmError?: { code: string; message: string };
   }>;
-  changedFields: Array<{ field: string; from: string | number | null; to: string | number | null }>; // 仅 applied/rewritten，to = readBack
+  changedFields: Array<{ field: string; from: string | number | null; to: string | number | null; fromCurrency?: string; toCurrency?: string }>; // 仅 applied/rewritten，to = readBack
 };
 ```
 不变量：

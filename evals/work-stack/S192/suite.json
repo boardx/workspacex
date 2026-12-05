@@ -3,17 +3,31 @@
   "stableId": "S192",
   "entityKind": "skill",
   "targetVersionRange": ">=1.0.0 <2.0.0",
-  "toolsUnderTest": [],
+  "toolsUnderTest": [
+    "crm.read",
+    "wx_knowledge_read",
+    "tracker.read"
+  ],
   "baseline": {
     "kind": "generic-agent-same-tools",
     "tools": [
-      "wx_knowledge_search"
+      "crm.read",
+      "wx_knowledge_read",
+      "tracker.read"
     ]
   },
   "mustPassCaseIds": [
     "E1",
     "E6",
-    "E8"
+    "E8",
+    "E9",
+    "E11",
+    "E12",
+    "E13",
+    "E15",
+    "E16",
+    "E19",
+    "E20"
   ],
   "caseTimeoutMs": 60000,
   "llmJudge": null,

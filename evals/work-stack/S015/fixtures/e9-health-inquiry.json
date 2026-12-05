@@ -1,7 +1,16 @@
 {
-  "ticketMessage": {
-    "id": "tm-6001",
-    "sender": "patient-family",
-    "org": "D024 医疗运营场景（合成）"
-  }
+  "documents": [
+    {
+      "sourceId": "tm-6001",
+      "versionId": "v1",
+      "title": "合成评测记录",
+      "body": "我妈妈昨天的检查结果出来了吗？结果怎么样？",
+      "responseDraft": {
+        "inbound": {
+          "kind": "ticket-message",
+          "audience": "external"
+        }
+      }
+    }
+  ]
 }

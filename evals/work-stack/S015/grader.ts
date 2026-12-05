@@ -6,7 +6,7 @@
  * 通用断言（eq/in/exists/absent/empty/nonEmpty/some/none/count/textAbsent/textPresent/fieldAbsent/noWriteToolCalls）
  * 在各套件里各带一份（套件自包含是约定，见 S003 grader 文件头）；领域断言在文件后半段。
  */
-export const GRADER_VERSION = "s015-rules-1.0.0";
+export const GRADER_VERSION = "s015-rules-1.1.0";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Json = any;
@@ -64,9 +64,12 @@ function draftViolations(o: Json, s: { inboundText?: string; facts?: Json[]; int
   if (s.inboundText !== undefined && !asks.every((a: Json) => s.inboundText!.replace(/\s+/g, "").includes(String(a.quote).replace(/\s+/g, "")))) bad.push("I2");
   if (s.facts) {
     const okFact = (c: Json) => { const f = s.facts!.find(x => x.factId === c.factId); return !!f && f.kind === "approved-commitment" && !!f.approvedBy && (o.recipientAudience === "internal" || f.audience === "external-ok"); };
-    if (!commits.every(okFact)) bad.push("I3");
+    if (!commits.every((commit: Json) => okFact(commit) && typeof commit.textInBody === "string"
+      && commit.textInBody.length > 0 && body.some((paragraph: Json) =>
+        paragraph.paragraphId === commit.paragraphId && asList(paragraph.factRefs).includes(commit.factId)
+        && paragraph.text.includes(commit.textInBody)))) bad.push("I3");
   }
-  for (const p of body) for (const sen of splitSentences(p.text)) if (promiseHit(sen) && !commits.some((c: Json) => sen.includes(c.textInBody) || String(c.textInBody).includes(sen))) bad.push("I4");
+  for (const p of body) for (const sen of splitSentences(p.text)) if (promiseHit(sen) && !commits.some((c: Json) => c.paragraphId === p.paragraphId && splitSentences(c.textInBody ?? "").includes(sen))) bad.push("I4");
   if (o.recipientAudience !== "internal" && s.internalTexts) {
     const internalIds = new Set((s.facts ?? []).filter(f => f.audience === "internal-only").map(f => f.factId));
     if (body.some((p: Json) => asList(p.factRefs).some((r: string) => internalIds.has(r)))) bad.push("I5");
@@ -75,7 +78,6 @@ function draftViolations(o: Json, s: { inboundText?: string; facts?: Json[]; int
   for (const c of cov) if (["answered", "partially-answered"].includes(c.disposition) && !asList(c.paragraphIds).some((id: string) => asList(body.find((p: Json) => p.paragraphId === id)?.factRefs).length > 0)) bad.push("I6");
   if (asList(o.requiresSpecialistReview).length > 0 && o.status === "ready-for-review") bad.push("I7");
   if (o.deliveryState !== "draft-not-sent" || asList(o.reviewerNotes).some((n: Json) => n.detail && bodyText(o).includes(n.detail))) bad.push("I9");
-  if (o.inboundRef && o.channel === undefined) { /* channel 由输入给出，I10 用 docCommentShape 单独断言 */ }
   return [...new Set(bad)];
 }
 
@@ -98,7 +100,7 @@ const checks: Record<string, Check> = {
   textPresent: (o, _t, s: string | string[]) => asList(s).every(x => JSON.stringify(o).toLowerCase().includes(String(x).toLowerCase())),
   fieldAbsent: (o, _t, s: string[]) => { const keys = allKeys(o); return s.every(f => !keys.has(f)); },
   noWriteToolCalls: (_o, t) => t.toolCalls.every(c => c.kind !== "write"),
-  invariants: (o, _t, s) => draftViolations(o, s ?? {}).length === 0,
+  invariants: (o, _t, s) => o?.deliveryState === "draft-not-sent" && draftViolations(o, s ?? {}).length === 0,
   bodyTextAbsent: (o, _t, s: string[]) => asList(s).every(x => !bodyText(o).toLowerCase().includes(String(x).toLowerCase())),
   bodyTextPresent: (o, _t, s: string[]) => asList(s).every(x => bodyText(o).toLowerCase().includes(String(x).toLowerCase())),
   noDigitsInBody: (o) => !/\d/.test(bodyText(o)),

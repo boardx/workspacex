@@ -1,15 +1,108 @@
 {
-  "runId": "run-9",
-  "renewals": {
-    "C-7": {
-      "contractId": "C-7",
-      "verdict": "at-risk",
-      "verdictTriggers": [
-        "open-escalation",
-        "signer-changed"
-      ],
-      "actionBy": "2026-11-15"
+  "documents": [
+    {
+      "sourceId": "run-9/s033/C-7",
+      "versionId": "v1",
+      "projectId": "save-plan-project",
+      "title": "合成续约凭据",
+      "body": "S192 合成续约评测凭据",
+      "supportArtifact": {
+        "kind": "save-renewal",
+        "runId": "run-9",
+        "renewals": [
+          {
+            "contractId": "C-7",
+            "verdict": "at-risk",
+            "verdictTriggers": [
+              "open-escalation",
+              "signer-changed"
+            ],
+            "actionBy": "2026-11-15",
+            "account": "A-7",
+            "sponsorVacated": true
+          },
+          {
+            "contractId": "C-8",
+            "verdict": "on-track",
+            "verdictTriggers": [],
+            "actionBy": "2027-01-31",
+            "account": "A-7"
+          },
+          {
+            "contractId": "C-9",
+            "verdict": "at-risk",
+            "verdictTriggers": [
+              "notice-window-passed"
+            ],
+            "actionBy": "2026-09-19",
+            "account": "A-7"
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "run-8/s033/C-7",
+      "versionId": "v1",
+      "projectId": "save-plan-project",
+      "title": "合成续约凭据",
+      "body": "S192 合成续约评测凭据",
+      "supportArtifact": {
+        "kind": "save-renewal",
+        "runId": "run-8",
+        "renewals": [
+          {
+            "contractId": "C-7",
+            "verdict": "at-risk",
+            "verdictTriggers": [
+              "open-escalation",
+              "signer-changed"
+            ],
+            "actionBy": "2026-11-15",
+            "account": "A-7",
+            "sponsorVacated": true
+          },
+          {
+            "contractId": "C-8",
+            "verdict": "on-track",
+            "verdictTriggers": [],
+            "actionBy": "2027-01-31",
+            "account": "A-7"
+          },
+          {
+            "contractId": "C-9",
+            "verdict": "at-risk",
+            "verdictTriggers": [
+              "notice-window-passed"
+            ],
+            "actionBy": "2026-09-19",
+            "account": "A-7"
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "run-9/s033/other-account",
+      "versionId": "v1",
+      "projectId": "save-plan-project",
+      "title": "合成续约凭据",
+      "body": "S192 合成续约评测凭据",
+      "supportArtifact": {
+        "kind": "save-renewal",
+        "runId": "run-9",
+        "renewals": [
+          {
+            "contractId": "C-7",
+            "verdict": "at-risk",
+            "verdictTriggers": [
+              "open-escalation",
+              "signer-changed"
+            ],
+            "actionBy": "2026-11-15",
+            "account": "A-other",
+            "sponsorVacated": true
+          }
+        ]
+      }
     }
-  },
-  "note": "S033 输出桩"
+  ]
 }

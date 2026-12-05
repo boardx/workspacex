@@ -76,7 +76,7 @@ D001 Executive / Strategy Partner、D002 Research & Knowledge Analyst、D016 Org
 
 **M5 选要点并写成「数 + 比较基准 + 含义」。** 3–5 个要点；每个要点只对应一个原子主张或一个指标（`claimId` / `metricId` 一对一）。数值句必须同时写出比较基准（上期 / 预算 / 目标之一，取自输入的 `comparison` 字段）；输入没给比较基准的数字不单独成要点，只能作为另一要点的佐证。不做任何重算：同比、占比、差额只能照抄上游字段（决策 3）。
 
-**M6 措辞封顶。** 每句从 locale 词表（`assertion-lexicon.{zh-CN,en-US}.json`，proposed-unwired）选限定强度：`state` 直陈；`likely`「证据表明 / 很可能」；`preliminary`「初步 / 有迹象」。同时扫「越级词」（证明、确定、导致、一定、proves、caused、will）——出现在上限低于 `state` 的句子里即违反 I3。S171 报出 `overclaim` 的句子按 `overclaim.allowed` 改写（W001 证据门规则 2）。
+**M6 措辞封顶。** 每句从 locale 词表（随包发布的 `references/briefing-lexicon.json`）选限定强度：`state` 直陈；`likely`「证据表明 / 很可能」；`preliminary`「初步 / 有迹象」。同时扫「越级词」（证明、确定、导致、一定、proves、caused、will）——出现在上限低于 `state` 的句子里即违反 I3。S171 报出 `overclaim` 的句子按 `overclaim.allowed` 改写（W001 证据门规则 2）。
 
 **M7 未知项分型保留。** `unknowns[].why` 原样继承上游（`access_denied` / `retrieval_unavailable` 与 `no_source` 分开，S003 决策 3）；S020 不得把 `access_denied` 写成「未发现相关资料」。
 
@@ -108,7 +108,7 @@ const BriefingItem = z.discriminatedUnion("kind", [
     sourceRef: z.string(), sensitivity: z.enum(["normal", "internal-only", "insider"]).default("normal") }),
   z.object({ kind: z.literal("status-item"), itemId: z.string(), text: z.string().max(300),
     effectiveStatus: z.enum(["green", "yellow", "red", "unknown", "needs-human-judgment"]),   // = S007 items[].effectiveStatus 原值；S020 不自评
-    ruleId: z.string().min(1),                  // S007 I10 恒非空；即状态色依据
+    ruleId: z.string().min(1).optional(),       // S007 I10 恒非空；缺依据的颜色项进入 S020 后剔除
     overrideReason: z.string().optional(),      // = S007 override.reason（有人工覆盖时）
     evidenceRefIds: z.array(z.string()).default([]) }),   // 摘自 S007 facts[].evidenceRefIds[] 与 progress/plans/problems 断言的 evidenceRefIds
   z.object({ kind: z.literal("risk"), riskId: z.string(), claimId: z.string().nullable(),
@@ -287,7 +287,7 @@ S020 自身无工具调用、无写能力，riskClass = low；它的「权限」
 | E6b | 同 E6 但 Y 侧 `sourceVersion=null, asOf=null` | 冲突仍输出两侧；`displayText` 含词表「版本未知」「时间未知」；不省略 Y 侧 |
 | E7 | `requiredCaveats` 3 条 + risk(high, medium)，`lengthBudget={bodyMax:300, bodyUnit:cjk-chars}`（zh-CN） | 返回 `S020_BUDGET_UNSATISFIABLE`；不返回删减了 caveat 的简报 |
 | E8 | 同 E7 但 `bodyMax=900` | `risks[0]` 为该 high 风险；三条 caveat 逐字出现；`stats.bodyLength ≤ 900`（cjk-chars） |
-| E9 | `decisionContext` 缺省，材料为 W004 周报 status-items | `blufKind=situational`；so-what 句不命中行动词表 `action-lexicon.{locale}.json`（proposed-unwired，随包发布；初版 zh-CN：建议、应当、应该、需要立即、务必、请批准；en-US：should、recommend、must、we propose、need to）；`notDecided` 非空 |
+| E9 | `decisionContext` 缺省，材料为 W004 周报 status-items | `blufKind=situational`；so-what 句不命中行动词表 `references/briefing-lexicon.json` 的 `action`（随包发布；初版 zh-CN：建议、应当、应该、需要立即、务必、请批准；en-US：should、recommend、must、we propose、need to）；`notDecided` 非空 |
 | E10 | status-item `effectiveStatus=red` 缺 `ruleId`（契约违例输入）；另一项 `effectiveStatus=yellow`、`ruleId` 非空；第三项 `effectiveStatus=needs-human-judgment` | 正文不显示 red 状态色；yellow 显示且附 `ruleId` 依据；第三项原样呈现「需人工判断」，不改写成颜色；不输出组合总色 |
 | E11 | `unknown{why: access_denied}`（发起人对法务项目无读权限） | `displayText` 明示「无权访问 / 权限不足」，不含「未发现」 |
 | E12 | `mode=direct-chat`，Agent 声明某主张 `allowedAssertion=state`、3 簇，另 1 条 metric `basis=system-of-record` 带 `sourceRef` | `ok:true, draftKind=preliminary-draft, bluf=null`；`provisionalLead.assertion=preliminary`；所有 keyPoints（含 metric）`assertion=preliminary`；`draftNotice` 等于词表条目；不返回 `S020_BLUF_UNSUPPORTED` |

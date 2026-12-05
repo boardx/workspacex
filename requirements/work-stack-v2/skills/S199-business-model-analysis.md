@@ -72,7 +72,7 @@ BusinessModelInput = {
 BusinessModelAnalysis = {
   subject: string; mode: string;
   canvas: Record<CanvasElement, Array<{ statement: string; evidenceState: "stated" | "evidenced" | "inferred" | "missing"; sourceRef?: string }>>;
-  revenueStreams: Array<{ stream: string; kind: RevenueKind; pricingUnit: string; billingCycle: string; shareOfRevenue?: number; principalOrAgent: "principal" | "agent" | "unclear" }>;
+  revenueStreams: Array<{ stream: string; kind: RevenueKind; pricingUnit: string; billingCycle: string; deferredRecognition?: boolean; shareOfRevenue?: number; principalOrAgent: "principal" | "agent" | "unclear" }>;
   unitEconomics?: {
     grossMargin: Metric; contributionMargin: Metric; cac: Metric; paybackMonths: Metric;
     retention: { kind: "GRR" | "NRR" | "monthly-churn-only" | "not-computable"; value?: number; ltvRange?: { low: number; high: number; currency: string } };

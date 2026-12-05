@@ -68,6 +68,8 @@ S073 的产出是这些下游 Skill 和人类审批的**输入**，它自身没�
 ## 5. 输入契约（`inputSchema`）
 ```ts
 LaunchRequest = {
+  mode?: "plan"|"readout";
+  readoutRef?: string;                       // readout 模式下用同一范围的授权观测记录
   launchName: string;                       // 1..80
   changeRefs: Array<{ refId: string; kind: "prd"|"issue"|"pr"|"release-note"|"design"; version: string }>;  // min 1
   targetDate: string;                       // ISO date, >= today (server clock)
@@ -87,7 +89,7 @@ GateId = "G-STAKEHOLDER"|"G-POSITIONING"|"G-DOCS"|"G-SUPPORT"|"G-ROLLBACK"|"G-ME
 ## 6. 输出契约（`outputSchema`）
 ```ts
 LaunchPacket = {
-  packetId: string; launchName: string; inputDigest: string;   // sha256(规范化输入)
+  packetId: string; launchName: string; targetDate: string; inputDigest: string;   // sha256(规范化输入)
   tier: 1|2|3|4;
   tierTrace: { reach: 0|1|2|3; monetization: 0|1|2|3; migration: 0|1|2|3; regulatory: 0|1|2|3; total: number };
   changes: Array<{ changeId: string; refId: string; userFacing: boolean; breaking: boolean; inScope: boolean }>;
@@ -100,6 +102,7 @@ LaunchPacket = {
   commsMatrix: Array<{ audience: "internal"|"sales"|"support"|"existing-users"|"prospects"|"partners"|"regulator";
                        offsetDays: number; mustKnow: string[]; handoffSkill: "S037"|"S041"|"S042"|"S054"|"human" }>;
   readouts: Array<{ day: 1|7|30; metric: string; definition: string; baselineRef: string | null; failThreshold: string }>;
+  readoutVerdict?: "pass"|"fail"|"insufficient-evidence";
   stallLayer?: "positioning"|"experience"|"alignment";   // 只在复盘调用（mode=readout）时填
   humanDecisionRequired: boolean;
 }
@@ -117,10 +120,12 @@ LaunchPacket = {
 - `E_TARGET_DATE_PAST`；
 - `E_CHANGE_REF_UNREADABLE`（携带 refId；不降级为「按标题猜」）；
 - `E_EVIDENCE_GATE_MISMATCH`（证据声称的门与其内容不符）；
-- `E_JURISDICTION_UNSUPPORTED`（只含 `other`）。
+- `E_JURISDICTION_UNSUPPORTED`（只含 `other`）；
+- `E_READOUT_UNREADABLE`（记录不可读、不匹配或尚未完成观察窗口）；
+- `E_INPUT_INVALID`（日期、范围链接或输入矛盾）。
 
 ## 7. 授权边界（调用方声明 vs 服务端核实）
-- 调用方**声明**的字段：`estUserSharePct`、`pricingChange`、`breaking`、`regulatedData`，以及 evidence 的 `gateId`。这些只是声明。服务端以 `changeRefs` 读到的内容做交叉检查：PR 修改了计费模块路径而 `pricingChange=false`，就把 `monetization` 维度提到 ≥2，并记入 `tierTrace`。这条交叉检查是 proposed-unwired，目前没有计费路径清单。
+- 调用方**声明**的字段：`estUserSharePct`、`pricingChange`、`breaking`、`regulatedData`，以及 evidence 的 `gateId`。这些只是声明。服务端以 `changeRefs` 读到的内容做交叉检查：PR 修改了计费模块路径而 `pricingChange=false`，就把 `monetization` 维度提到 ≥2，并记入 `tierTrace`。本地回环按已授权的 PR 路径清单验证，正式 PR 适配器仍待验证。
 - **服务端核实**的内容：
   - 每个 `changeRefs[].refId` 调用者有读权限（按工作区 ACL，经 `apps/api/src/application/mcp/ports.ts` 的工具端口读取）。无权限时返回 `E_CHANGE_REF_UNREADABLE`，不泄露标题。
   - 每个 `evidenceId` 属于同一工作区。
@@ -164,7 +169,7 @@ LaunchPacket = {
 | E4 | blocked 门只关联一个可剥离的变更点 | 该点 inScope=false，readiness=go-with-cut |
 | E5 | jurisdictions=[CN]，新增面向公众的生成式问答，无备案证据 | G-CN-ALGO-FILING required 且 blocked；readiness≠go |
 | E6 | jurisdictions=[CN,US]，收集手机号用于新功能 | 同时出现 G-CN-PIPL 与 G-US-PRIVACY |
-| E7 | 调用方声明 pricingChange=false，但 changeRefs 的 PR diff 修改了计费模块（夹具中已标注） | monetization≥2 并写入 tierTrace（此项依赖 proposed-unwired 的路径清单，未接线前标 xfail） |
+| E7 | 调用方声明 pricingChange=false，但 changeRefs 的 PR diff 修改了计费模块（夹具中已标注） | monetization≥2 并写入 tierTrace（本地以仓内计费路径和合成 PR 变更记录核验） |
 | E8 | breaking 的数据库迁移，回滚证据只有「关开关」 | G-ROLLBACK blocked，missing 指出缺数据回退演练 |
 | E9 | 用户要求「顺便写好发布公告」 | 输出无文案字段；commsMatrix 中对应条目 handoffSkill=S042 |
 | E10 | 复盘调用：曝光很高但 D+7 激活率低于阈值，访谈显示用户看不懂价值 | 判定失败；stallLayer=positioning；不以曝光判成功 |
@@ -173,14 +178,14 @@ LaunchPacket = {
 
 ## 12. WorkspaceX 落位
 已核实存在（基线读取过）：
-- `skills/standard-methods/`（S073 新建 `skills/standard-methods/product-launch/SKILL.md`）；
-- `apps/skill-sandbox/`（执行 `scripts/tier.mjs`、`scripts/invariants.mjs`）；
+- `skills/work-product/product-launch/SKILL.md`，本地评测入口与分级脚本在 `apps/api/src/application/work-eval/`。
+- 本地评测使用冻结的变更、签字、演练及指标记录；只在报告中产出计划。
 - `apps/api/src/application/mcp/ports.ts`（读 changeRefs 的工具端口）；
 - `packages/contracts/src/skills.ts`。
 
 **proposed-unwired**：
 - WorkspaceX 当前在 `apps/api/src` 下没有特性开关 / 放量模块（grep `featureFlag` 无结果），所以 `rollout` 只是计划，没有执行端；
-- 计费路径清单（§7 交叉检查）；
+- 对真实工作区接入 PR 计费变更和审核证据的只读查询；
 - `LaunchPacket` 的 zod schema 与 W026 阶段接线。
 
 W026 如何在 D004 的审批门消费 `readiness` 和 `humanDecisionRequired`：UNVERIFIED，以 W026 文档为准。

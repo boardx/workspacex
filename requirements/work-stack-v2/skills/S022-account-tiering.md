@@ -131,13 +131,13 @@ type AxisScore = {
 };
 ```
 不变量：
-- `score` 为数时 = Σ`normalizedPoints`，且 `normalizedPoints = points × 10 / usedWeight`（保留 1 位小数，误差 ≤ 0.05）；`usedWeight < minAxisCoverage` ⇔ `score = null`。
+- `score` 为数时 = Σ`normalizedPoints`，且 `normalizedPoints = points × 10 / usedWeight`（优先保留 1 位小数，误差 ≤ 0.05；无法同时保持逐行舍入和总分时保留精确小数；硬性淘汰封顶时按比例收缩有效行分）；`usedWeight < minAxisCoverage` ⇔ `score = null`。
 - 层级与分数一致：A ⇔ 两轴均 ≥ cutoff（被滞回保留的除外，此时 `change.heldByHysteresis = true`）；任一轴 null ⇒ `unscorable`，唯一例外是下文的 fit-only 条目（engagement null、fit 非 null）；`hardDqIds` 非空 ⇒ `tier ∉ {A, B}` 且 `fit.score ≤ fitCapOnHardDq`。
 - `summary` 各层计数之和 = `accounts.length`。
 - `motion` 由 `tier` 唯一决定（unscorable / fit-only → `none`）。
 - `nextAction.citesFields` 中每个字段都出现在该客户的输入 `fields`/关联数据中。
-- 所有 `rows[].observed` 等于输入原值（原样）。
-- 输出中每个 `sourceAccountRef` 都在输入或授权拉取结果中，或是形如 `lead:<leadRef>` 且 `leadRef` 在输入 `leadCompanyKeys` 中、`tier = "fit-only"`、`ownerId = null`、`engagement.score = null`。
+- 标量行的 `rows[].observed` 保留原值。关联数组只输出匹配职务或计数。未查询、无法换算和隔离的指令文本行填 `null`。
+- 输出中每个 `sourceAccountRef` 都在输入或授权拉取结果中，或是形如 `lead:<leadRef>` 且 `leadRef` 在输入 `leadCompanyKeys` 中、`tier ∈ {"fit-only", "unscorable"}`、`ownerId = null`、`engagement.score = null`。
 - `tier = "fit-only"` ⇒ `mode = "account-check"` 且 `accountMatch.status = "none"` 且 `fit.score ≠ null`（fit 分值不与 cutoff 比较）。
 - `warnings` 含 `TIERING_PREVIOUS_INCOMPATIBLE` ⇒ 所有 `accounts[].change` 缺省且 `movedUp = movedDown = held = 0`；未传 `previousTiering` ⇒ 同样无 `change`，但不产生 warning。
 非中断告警 `TIERING_PREVIOUS_INCOMPATIBLE`：`previousTiering` 的 `icpVersion` 或权重与本次生效值不同——不做滞回、不报层级变动，`detail` 写"ICP/权重已变，本次是新基线"（决策 1）。它**不**出现在错误表中，只以 `warnings[]` 条目返回。

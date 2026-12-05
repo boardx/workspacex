@@ -1,0 +1,117 @@
+{
+  "accountTiering": {
+    "actorId": "u-manager",
+    "role": "manager",
+    "connectorState": "ok",
+    "teams": {
+      "t-visible": [
+        "u-a",
+        "u-b"
+      ]
+    },
+    "allowedAccountRefs": [
+      "team-allowed"
+    ],
+    "accounts": [
+      {
+        "sourceAccountRef": "team-allowed",
+        "ownerId": "u-a",
+        "fields": {
+          "industry": "SaaS",
+          "employees": 800,
+          "isCompetitor": "false"
+        },
+        "contacts": [
+          {
+            "contactRef": "person-0",
+            "title": "CTO",
+            "engagedWithin90d": true
+          },
+          {
+            "contactRef": "person-1",
+            "title": "工程",
+            "engagedWithin90d": true
+          },
+          {
+            "contactRef": "person-2",
+            "title": "工程",
+            "engagedWithin90d": true
+          }
+        ],
+        "openOpportunities": [
+          {
+            "opportunityRef": "opp-team-allowed",
+            "stage": "open"
+          }
+        ],
+        "lastActivityAt": "2026-09-18"
+      },
+      {
+        "sourceAccountRef": "team-hidden",
+        "ownerId": "u-b",
+        "fields": {
+          "industry": "SaaS",
+          "employees": 800,
+          "isCompetitor": "false"
+        },
+        "contacts": [
+          {
+            "contactRef": "person-0",
+            "title": "CTO",
+            "engagedWithin90d": true
+          },
+          {
+            "contactRef": "person-1",
+            "title": "工程",
+            "engagedWithin90d": true
+          },
+          {
+            "contactRef": "person-2",
+            "title": "工程",
+            "engagedWithin90d": true
+          }
+        ],
+        "openOpportunities": [
+          {
+            "opportunityRef": "opp-team-hidden",
+            "stage": "open"
+          }
+        ],
+        "lastActivityAt": "2026-09-18"
+      },
+      {
+        "sourceAccountRef": "outside",
+        "ownerId": "u-c",
+        "fields": {
+          "industry": "SaaS",
+          "employees": 800,
+          "isCompetitor": "false"
+        },
+        "contacts": [
+          {
+            "contactRef": "person-0",
+            "title": "CTO",
+            "engagedWithin90d": true
+          },
+          {
+            "contactRef": "person-1",
+            "title": "工程",
+            "engagedWithin90d": true
+          },
+          {
+            "contactRef": "person-2",
+            "title": "工程",
+            "engagedWithin90d": true
+          }
+        ],
+        "openOpportunities": [
+          {
+            "opportunityRef": "opp-outside",
+            "stage": "open"
+          }
+        ],
+        "lastActivityAt": "2026-09-18"
+      }
+    ]
+  }
+}

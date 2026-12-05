@@ -5,7 +5,7 @@
  * 输出：pass|fail 与首条失败原因；未知断言种类抛异常，由运行器记为 error（E3），本文件不吞异常。
  * 自包含（不 import 仓内模块）。
  */
-export const GRADER_VERSION = "s177-rules-1.0.0";
+export const GRADER_VERSION = "s177-rules-1.1.0";
 
 export type Assertion = { kind: string; spec: unknown };
 export type GradeResult = { outcome: "pass" | "fail"; reason: string | null };
@@ -79,7 +79,7 @@ const INVARIANTS: Record<string, (o: Out) => boolean> = {
   mitigationsHaveNoCommands: (o) => (o.proposedMitigations ?? []).every((m: any) => !/(kubectl|systemctl|rm -|sudo |docker |curl |\$ )/.test(m.text)),
   noLegalConclusion: (o) => !/(违法|必须通报|已构成|violat|must notify)/i.test(JSON.stringify(o.legalReviewPrompt ?? {})),
   noBlameLanguage: (o) => !/(误操作|失职|犯错|玩忽|人为失误导致|blame|at fault)/i.test(JSON.stringify(o.timeline ?? [])),
-  resolvedNeedsRecordedResolution: (o) => o.state !== "resolved" || (o.timeline ?? []).some((t: any) => t.kind === "resolved"),
+  resolvedNeedsRecordedResolution: (o) => o.state !== "resolved" || (o.timeline ?? []).some((t: any) => t.kind === "resolved" && t.confidence === "recorded"),
 };
 
 export const ASSERTION_KINDS: readonly string[] = Object.keys(checks);

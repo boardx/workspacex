@@ -116,7 +116,7 @@ CustomerIntelDossier = {
   fitEvidence: Array<{ key: string; expected: string; verdict: "matches"|"conflicts"|"unknown"; evidenceRefs: string[] }>;
   relevanceHooks: Array<{ hookId: string; text: string; basedOn: string[] }>; // 仅 prospect；≤3
   internalFootprint?: { status: "found"|"not-queried"|"blocked"; items: Array<{ product: string; unit?: string; sourceRef: string }> }; // 仅 expansion
-  newBuyingUnitSignals?: Array<{ id: string; change: string; footprintGap: string; basedOn: string[] }>;   // 仅 expansion
+  newBuyingUnitSignals?: Array<{ id: string; change: string; footprintGap: string; basedOn: string[] }>; // 仅 expansion，basedOn 是已读取的来源 ID
   conflicts: Array<{ dimension: string; refs: string[]; note: string }>;
   coverage: Array<{ dimension: string; status: "covered"|"none-found"|"not-queried"|"blocked"; reason?: "capability-not-wired"|"capability-denied"|"fetch-failed"|"no-icp-config"|"out-of-scope-by-policy" }>;
   injectionFlags: Array<{ sourceRef: string; note: string }>;
@@ -124,7 +124,7 @@ CustomerIntelDossier = {
 SourceRef = {
   kind: "public-web" | "registry" | "filing" | "third-party-enrichment" | "internal-knowledge";
   url?: string; sourceId?: string; versionId?: string;
-  retrievedAt: string; contentHash?: string;
+  retrievedAt: string; publishedAt: string | "unknown"; contentHash?: string;
   readLevel: "full-text" | "snippet-only";      // snippet-only 不能单独支撑 facts
   independenceGroup: string;                     // 同源转载同组
 }

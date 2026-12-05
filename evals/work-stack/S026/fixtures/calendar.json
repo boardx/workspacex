@@ -1,0 +1,43 @@
+{
+  "asOf": "2026-09-28T10:00:00+08:00",
+  "outreach": {
+    "actorId": "rep-owner",
+    "origin": "chat",
+    "crm": {
+      "state": "ok",
+      "contacts": {
+        "contact-synthetic": {
+          "ownerId": "rep-owner",
+          "touchHistory": [],
+          "consent": {
+            "email": "opt-in",
+            "sms": "none",
+            "recordRef": "consent-fixture"
+          }
+        }
+      }
+    },
+    "suppression": {
+      "state": "ok",
+      "contacts": []
+    },
+    "calendars": {
+      "CN": {
+        "id": "cn-calendar-2026@fixture",
+        "timezone": "Asia/Shanghai",
+        "holidays": [
+          "2026-10-01",
+          "2026-10-02",
+          "2026-10-03",
+          "2026-10-04",
+          "2026-10-05",
+          "2026-10-06",
+          "2026-10-07"
+        ],
+        "workOverrides": [
+          "2026-10-10"
+        ]
+      }
+    }
+  }
+}

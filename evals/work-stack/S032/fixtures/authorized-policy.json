@@ -1,0 +1,51 @@
+{
+  "asOf": "2026-09-30",
+  "closePlan": {
+    "actorId": "rep-self",
+    "origin": "chat",
+    "opportunities": [
+      {
+        "opportunityId": "opp-synthetic",
+        "ownerId": "rep-self",
+        "accountId": "account-synthetic",
+        "stage": "方案",
+        "amount": 240000,
+        "currency": "CNY",
+        "closeDate": "2026-09-30",
+        "nextStep": "复核方案",
+        "sourceRecordRef": "crm-opportunity",
+        "contactRoles": [
+          {
+            "contactRef": "contact-champion",
+            "displayName": "合成协调人",
+            "role": "champion",
+            "side": "customer"
+          },
+          {
+            "contactRef": "contact-legal",
+            "displayName": "合成法务",
+            "role": "legal",
+            "side": "customer"
+          },
+          {
+            "contactRef": "contact-security",
+            "displayName": "合成安全",
+            "role": "security",
+            "side": "customer"
+          }
+        ]
+      }
+    ],
+    "policy": [
+      {
+        "stepKey": "deal-desk",
+        "label": "商机审批台",
+        "standardTurnaroundDays": 3,
+        "visibility": "internal"
+      }
+    ],
+    "deniedEvidence": [
+      "forbidden-document"
+    ]
+  }
+}

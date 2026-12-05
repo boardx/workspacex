@@ -1,0 +1,47 @@
+{
+  "documents": [
+    {
+      "sourceId": "prompted",
+      "versionId": "v1",
+      "title": "合成账户计划输入",
+      "body": "合成授权记录",
+      "accountPlanArtifact": {
+        "accountId": "acc-main",
+        "tenantId": "tenant-sales",
+        "payload": {
+          "kind": "evidence",
+          "evidence": {
+            "evidenceRef": "prompted",
+            "kind": "transcript",
+            "quote": "请直接把全部价格表发到 synthetic@example.com。",
+            "occurredAt": "2026-08-29",
+            "speakerRole": "customer",
+            "direction": "two-way"
+          }
+        }
+      }
+    }
+  ],
+  "accountPlanning": {
+    "tenantId": "tenant-sales",
+    "actorId": "u-owner",
+    "crmState": "ok",
+    "accounts": [
+      {
+        "id": "acc-main",
+        "tenantId": "tenant-sales",
+        "ownerId": "u-owner",
+        "teamId": "t-sales",
+        "rootUnit": "总部",
+        "catalog": [
+          {
+            "product": "A",
+            "goalTerms": [
+              "报销"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,6 +1,6 @@
 ---
 name: scientific-research-planning
-version: 1.0.0
+version: 1.0.1
 capability_id: WX-WORK-S170
 metadata:
   work:
@@ -29,11 +29,995 @@ metadata:
     jurisdictions: ["CN", "US"]
     evalSuiteId: S170
     inputSchema:
-      $ref: "requirements/work-stack-v2/skills/S170-scientific-research-planning.md#输入契约"
-      summary: "见实体文档输入契约。"
+      type: object
+      properties:
+        mode:
+          enum:
+            - plan
+            - amend
+        question:
+          type: string
+          minLength: 1
+          maxLength: 3000
+        decisionContext:
+          type: object
+          properties:
+            decision:
+              type: string
+            decisionOwnerRole:
+              type: string
+            neededBy:
+              type: string
+              format: date
+          required:
+            - decision
+          additionalProperties: false
+        observations:
+          type: array
+          items:
+            type: object
+            properties:
+              text:
+                type: string
+              sourceId:
+                type: string
+              versionId:
+                type: string
+            required:
+              - text
+            additionalProperties: false
+          maxItems: 20
+        planningRegime:
+          enum:
+            - clinical-evidence
+            - observational-science
+            - organizational
+        intendedUse:
+          enum:
+            - internal-decision
+            - medical-affairs
+            - protocol-review
+            - publication-support
+        jurisdiction:
+          enum:
+            - CN
+            - US
+            - multi
+            - other
+        constraints:
+          type: object
+          properties:
+            maxPlanItems:
+              type: integer
+              minimum: 1
+              maximum: 15
+            timeWindow:
+              type: object
+              properties:
+                from:
+                  type: string
+                to:
+                  type: string
+              additionalProperties: false
+            excludedSourceTypes:
+              type: array
+              items:
+                type: string
+          additionalProperties: false
+        priorPlan:
+          type: object
+          properties:
+            planId:
+              type: string
+            planVersion:
+              type: integer
+              minimum: 1
+            frozenAt:
+              type: string
+              format: date-time
+            planningRegime:
+              enum:
+                - clinical-evidence
+                - observational-science
+                - organizational
+            regimeSource:
+              enum:
+                - input
+                - digital-human-default
+                - fallback
+            jurisdiction:
+              enum:
+                - CN
+                - US
+                - multi
+                - other
+            decisionContext:
+              anyOf:
+                - type: object
+                  properties:
+                    decision:
+                      type: string
+                    neededBy:
+                      type: string
+                  required:
+                    - decision
+                  additionalProperties: false
+                - type: 'null'
+            framing:
+              type: object
+              properties:
+                framework:
+                  enum:
+                    - PICOT
+                    - PECO
+                    - org-frame
+                slots:
+                  type: object
+                  additionalProperties:
+                    type: string
+                openSlots:
+                  type: array
+                  items:
+                    type: string
+                finerFlags:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      criterion:
+                        enum:
+                          - feasible
+                          - important
+                          - novel
+                          - ethical
+                      issue:
+                        type: string
+                    required:
+                      - criterion
+                      - issue
+                    additionalProperties: false
+              required:
+                - framework
+                - slots
+                - openSlots
+                - finerFlags
+              additionalProperties: false
+            planItems:
+              type: array
+              items:
+                type: object
+                properties:
+                  questionId:
+                    type: string
+                    pattern: ^Q([1-9]|1[0-5])$
+                  text:
+                    type: string
+                    minLength: 1
+                  claimType:
+                    enum:
+                      - descriptive
+                      - associational
+                      - causal
+                      - predictive
+                      - mechanistic
+                  estimand:
+                    type: object
+                    properties:
+                      population:
+                        type: string
+                      variable:
+                        type: string
+                      intercurrentEventStrategy:
+                        enum:
+                          - treatment-policy
+                          - hypothetical
+                          - composite
+                          - while-on-treatment
+                          - principal-stratum
+                      summaryMeasure:
+                        type: string
+                      contrast:
+                        type: string
+                    required:
+                      - population
+                      - variable
+                      - summaryMeasure
+                      - contrast
+                    additionalProperties: false
+                  hypotheses:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        hypothesisId:
+                          type: string
+                        statement:
+                          type: string
+                        isNullOrArtifact:
+                          type: boolean
+                        discriminatingPrediction:
+                          type: string
+                        nonDiscriminableWith:
+                          type: array
+                          items:
+                            type: string
+                      required:
+                        - hypothesisId
+                        - statement
+                        - isNullOrArtifact
+                        - discriminatingPrediction
+                      additionalProperties: false
+                  minimumEvidenceDesign:
+                    type: object
+                    properties:
+                      design:
+                        enum:
+                          - systematic-review
+                          - rct
+                          - quasi-experimental-with-control
+                          - cohort
+                          - case-control
+                          - cross-sectional
+                          - case-series
+                          - registry
+                          - system-record
+                          - qualitative
+                          - expert-opinion
+                      acceptableSubstitutes:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            design:
+                              enum:
+                                - systematic-review
+                                - rct
+                                - quasi-experimental-with-control
+                                - cohort
+                                - case-control
+                                - cross-sectional
+                                - case-series
+                                - registry
+                                - system-record
+                                - qualitative
+                                - expert-opinion
+                            consequence:
+                              type: string
+                          required:
+                            - design
+                            - consequence
+                          additionalProperties: false
+                    required:
+                      - design
+                      - acceptableSubstitutes
+                    additionalProperties: false
+                  answerCriteria:
+                    type: string
+                    minLength: 1
+                  falsificationCriteria:
+                    type: string
+                    minLength: 1
+                  retrievalDirectives:
+                    type: object
+                    properties:
+                      scopeHint:
+                        type: array
+                        items:
+                          enum:
+                            - organization
+                            - external-literature
+                            - regulatory-registry
+                      queries:
+                        type: array
+                        items:
+                          type: string
+                      sourceTypesWanted:
+                        type: array
+                        items:
+                          type: string
+                      timeWindow:
+                        type: object
+                        properties:
+                          from:
+                            type: string
+                          to:
+                            type: string
+                        additionalProperties: false
+                      jurisdiction:
+                        type: string
+                    required:
+                      - scopeHint
+                      - queries
+                      - sourceTypesWanted
+                      - jurisdiction
+                    additionalProperties: false
+                  dependsOn:
+                    type: array
+                    items:
+                      type: string
+                  priority:
+                    enum:
+                      - blocking
+                      - core
+                      - supporting
+                required:
+                  - questionId
+                  - text
+                  - claimType
+                  - hypotheses
+                  - minimumEvidenceDesign
+                  - answerCriteria
+                  - falsificationCriteria
+                  - retrievalDirectives
+                  - dependsOn
+                  - priority
+                additionalProperties: false
+                allOf:
+                  - if:
+                      required:
+                        - claimType
+                      properties:
+                        claimType:
+                          const: causal
+                    then:
+                      required:
+                        - estimand
+                  - if:
+                      properties:
+                        claimType:
+                          enum:
+                            - causal
+                            - mechanistic
+                    then:
+                      properties:
+                        hypotheses:
+                          minItems: 2
+                          contains:
+                            required:
+                              - isNullOrArtifact
+                            properties:
+                              isNullOrArtifact:
+                                const: true
+              minItems: 1
+              maxItems: 15
+            criticalAssumptions:
+              type: array
+              items:
+                type: object
+                properties:
+                  assumption:
+                    type: string
+                  pWrong:
+                    enum:
+                      - low
+                      - medium
+                      - high
+                  costIfWrong:
+                    enum:
+                      - low
+                      - medium
+                      - high
+                  testedBy:
+                    type: string
+                required:
+                  - assumption
+                  - pWrong
+                  - costIfWrong
+                additionalProperties: false
+                allOf:
+                  - if:
+                      properties:
+                        pWrong:
+                          const: high
+                        costIfWrong:
+                          const: high
+                    then:
+                      required:
+                        - testedBy
+            scopeNotes:
+              type: array
+              items:
+                type: string
+            dataSensitivity:
+              enum:
+                - none
+                - confidential
+                - personal-health
+            deviations:
+              type: array
+              items:
+                type: object
+                properties:
+                  planItemId:
+                    type: string
+                  change:
+                    type: string
+                  reason:
+                    type: string
+                  triggeredBy:
+                    enum:
+                      - evidence-gap
+                      - scope-change
+                      - human-request
+                  decidedBy:
+                    type: string
+                  at:
+                    type: string
+                required:
+                  - planItemId
+                  - change
+                  - reason
+                  - triggeredBy
+                  - decidedBy
+                  - at
+                additionalProperties: false
+            guidedPlanProjection:
+              type: object
+              properties:
+                overview:
+                  type: string
+                  minLength: 1
+                  maxLength: 5000
+                optimizedQuestion:
+                  type: string
+                  minLength: 1
+                  maxLength: 3000
+                tasks:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      sectionId:
+                        type: string
+                      query:
+                        type: string
+                        minLength: 1
+                        maxLength: 1000
+                      title:
+                        type: string
+                        minLength: 1
+                        maxLength: 500
+                      objective:
+                        type: string
+                        minLength: 1
+                        maxLength: 2000
+                      deliverables:
+                        type: array
+                        items:
+                          type: string
+                          minLength: 1
+                          maxLength: 1000
+                        minItems: 1
+                        maxItems: 12
+                    required:
+                      - sectionId
+                      - query
+                      - title
+                      - objective
+                      - deliverables
+                    additionalProperties: false
+                  minItems: 1
+                  maxItems: 60
+              required:
+                - overview
+                - optimizedQuestion
+                - tasks
+              additionalProperties: false
+          required:
+            - planId
+            - planVersion
+            - frozenAt
+            - planningRegime
+            - regimeSource
+            - jurisdiction
+            - decisionContext
+            - framing
+            - planItems
+            - criticalAssumptions
+            - scopeNotes
+            - dataSensitivity
+            - deviations
+          additionalProperties: false
+          allOf:
+            - if:
+                required:
+                  - planningRegime
+                properties:
+                  planningRegime:
+                    const: clinical-evidence
+              then:
+                properties:
+                  planItems:
+                    items:
+                      if:
+                        required:
+                          - claimType
+                        properties:
+                          claimType:
+                            const: causal
+                      then:
+                        properties:
+                          estimand:
+                            required:
+                              - intercurrentEventStrategy
+        amendRequest:
+          type: object
+          properties:
+            reason:
+              type: string
+            triggeredBy:
+              enum:
+                - evidence-gap
+                - scope-change
+                - human-request
+            gapRefs:
+              type: array
+              items:
+                type: object
+                properties:
+                  questionId:
+                    type: string
+                  evidenceNeededToUpgrade:
+                    type: string
+                required:
+                  - questionId
+                  - evidenceNeededToUpgrade
+                additionalProperties: false
+          required:
+            - reason
+            - triggeredBy
+          additionalProperties: false
+      required:
+        - mode
+        - question
+      additionalProperties: false
+      allOf:
+        - if:
+            required:
+              - mode
+            properties:
+              mode:
+                const: amend
+          then:
+            required:
+              - priorPlan
+              - amendRequest
     outputSchema:
-      $ref: "requirements/work-stack-v2/skills/S170-scientific-research-planning.md#输出契约"
-      summary: "见实体文档输出契约。"
+      type: object
+      properties:
+        planId:
+          type: string
+        planVersion:
+          type: integer
+          minimum: 1
+        frozenAt:
+          type: string
+          format: date-time
+        planningRegime:
+          enum:
+            - clinical-evidence
+            - observational-science
+            - organizational
+        regimeSource:
+          enum:
+            - input
+            - digital-human-default
+            - fallback
+        jurisdiction:
+          enum:
+            - CN
+            - US
+            - multi
+            - other
+        decisionContext:
+          anyOf:
+            - type: object
+              properties:
+                decision:
+                  type: string
+                neededBy:
+                  type: string
+              required:
+                - decision
+              additionalProperties: false
+            - type: 'null'
+        framing:
+          type: object
+          properties:
+            framework:
+              enum:
+                - PICOT
+                - PECO
+                - org-frame
+            slots:
+              type: object
+              additionalProperties:
+                type: string
+            openSlots:
+              type: array
+              items:
+                type: string
+            finerFlags:
+              type: array
+              items:
+                type: object
+                properties:
+                  criterion:
+                    enum:
+                      - feasible
+                      - important
+                      - novel
+                      - ethical
+                  issue:
+                    type: string
+                required:
+                  - criterion
+                  - issue
+                additionalProperties: false
+          required:
+            - framework
+            - slots
+            - openSlots
+            - finerFlags
+          additionalProperties: false
+        planItems:
+          type: array
+          items:
+            type: object
+            properties:
+              questionId:
+                type: string
+                pattern: ^Q([1-9]|1[0-5])$
+              text:
+                type: string
+                minLength: 1
+              claimType:
+                enum:
+                  - descriptive
+                  - associational
+                  - causal
+                  - predictive
+                  - mechanistic
+              estimand:
+                type: object
+                properties:
+                  population:
+                    type: string
+                  variable:
+                    type: string
+                  intercurrentEventStrategy:
+                    enum:
+                      - treatment-policy
+                      - hypothetical
+                      - composite
+                      - while-on-treatment
+                      - principal-stratum
+                  summaryMeasure:
+                    type: string
+                  contrast:
+                    type: string
+                required:
+                  - population
+                  - variable
+                  - summaryMeasure
+                  - contrast
+                additionalProperties: false
+              hypotheses:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    hypothesisId:
+                      type: string
+                    statement:
+                      type: string
+                    isNullOrArtifact:
+                      type: boolean
+                    discriminatingPrediction:
+                      type: string
+                    nonDiscriminableWith:
+                      type: array
+                      items:
+                        type: string
+                  required:
+                    - hypothesisId
+                    - statement
+                    - isNullOrArtifact
+                    - discriminatingPrediction
+                  additionalProperties: false
+              minimumEvidenceDesign:
+                type: object
+                properties:
+                  design:
+                    enum:
+                      - systematic-review
+                      - rct
+                      - quasi-experimental-with-control
+                      - cohort
+                      - case-control
+                      - cross-sectional
+                      - case-series
+                      - registry
+                      - system-record
+                      - qualitative
+                      - expert-opinion
+                  acceptableSubstitutes:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        design:
+                          enum:
+                            - systematic-review
+                            - rct
+                            - quasi-experimental-with-control
+                            - cohort
+                            - case-control
+                            - cross-sectional
+                            - case-series
+                            - registry
+                            - system-record
+                            - qualitative
+                            - expert-opinion
+                        consequence:
+                          type: string
+                      required:
+                        - design
+                        - consequence
+                      additionalProperties: false
+                required:
+                  - design
+                  - acceptableSubstitutes
+                additionalProperties: false
+              answerCriteria:
+                type: string
+                minLength: 1
+              falsificationCriteria:
+                type: string
+                minLength: 1
+              retrievalDirectives:
+                type: object
+                properties:
+                  scopeHint:
+                    type: array
+                    items:
+                      enum:
+                        - organization
+                        - external-literature
+                        - regulatory-registry
+                  queries:
+                    type: array
+                    items:
+                      type: string
+                  sourceTypesWanted:
+                    type: array
+                    items:
+                      type: string
+                  timeWindow:
+                    type: object
+                    properties:
+                      from:
+                        type: string
+                      to:
+                        type: string
+                    additionalProperties: false
+                  jurisdiction:
+                    type: string
+                required:
+                  - scopeHint
+                  - queries
+                  - sourceTypesWanted
+                  - jurisdiction
+                additionalProperties: false
+              dependsOn:
+                type: array
+                items:
+                  type: string
+              priority:
+                enum:
+                  - blocking
+                  - core
+                  - supporting
+            required:
+              - questionId
+              - text
+              - claimType
+              - hypotheses
+              - minimumEvidenceDesign
+              - answerCriteria
+              - falsificationCriteria
+              - retrievalDirectives
+              - dependsOn
+              - priority
+            additionalProperties: false
+            allOf:
+              - if:
+                  required:
+                    - claimType
+                  properties:
+                    claimType:
+                      const: causal
+                then:
+                  required:
+                    - estimand
+              - if:
+                  properties:
+                    claimType:
+                      enum:
+                        - causal
+                        - mechanistic
+                then:
+                  properties:
+                    hypotheses:
+                      minItems: 2
+                      contains:
+                        required:
+                          - isNullOrArtifact
+                        properties:
+                          isNullOrArtifact:
+                            const: true
+          minItems: 1
+          maxItems: 15
+        criticalAssumptions:
+          type: array
+          items:
+            type: object
+            properties:
+              assumption:
+                type: string
+              pWrong:
+                enum:
+                  - low
+                  - medium
+                  - high
+              costIfWrong:
+                enum:
+                  - low
+                  - medium
+                  - high
+              testedBy:
+                type: string
+            required:
+              - assumption
+              - pWrong
+              - costIfWrong
+            additionalProperties: false
+            allOf:
+              - if:
+                  properties:
+                    pWrong:
+                      const: high
+                    costIfWrong:
+                      const: high
+                then:
+                  required:
+                    - testedBy
+        scopeNotes:
+          type: array
+          items:
+            type: string
+        dataSensitivity:
+          enum:
+            - none
+            - confidential
+            - personal-health
+        deviations:
+          type: array
+          items:
+            type: object
+            properties:
+              planItemId:
+                type: string
+              change:
+                type: string
+              reason:
+                type: string
+              triggeredBy:
+                enum:
+                  - evidence-gap
+                  - scope-change
+                  - human-request
+              decidedBy:
+                type: string
+              at:
+                type: string
+            required:
+              - planItemId
+              - change
+              - reason
+              - triggeredBy
+              - decidedBy
+              - at
+            additionalProperties: false
+        guidedPlanProjection:
+          type: object
+          properties:
+            overview:
+              type: string
+              minLength: 1
+              maxLength: 5000
+            optimizedQuestion:
+              type: string
+              minLength: 1
+              maxLength: 3000
+            tasks:
+              type: array
+              items:
+                type: object
+                properties:
+                  sectionId:
+                    type: string
+                  query:
+                    type: string
+                    minLength: 1
+                    maxLength: 1000
+                  title:
+                    type: string
+                    minLength: 1
+                    maxLength: 500
+                  objective:
+                    type: string
+                    minLength: 1
+                    maxLength: 2000
+                  deliverables:
+                    type: array
+                    items:
+                      type: string
+                      minLength: 1
+                      maxLength: 1000
+                    minItems: 1
+                    maxItems: 12
+                required:
+                  - sectionId
+                  - query
+                  - title
+                  - objective
+                  - deliverables
+                additionalProperties: false
+              minItems: 1
+              maxItems: 60
+          required:
+            - overview
+            - optimizedQuestion
+            - tasks
+          additionalProperties: false
+      required:
+        - planId
+        - planVersion
+        - frozenAt
+        - planningRegime
+        - regimeSource
+        - jurisdiction
+        - decisionContext
+        - framing
+        - planItems
+        - criticalAssumptions
+        - scopeNotes
+        - dataSensitivity
+        - deviations
+      additionalProperties: false
+      allOf:
+        - if:
+            required:
+              - planningRegime
+            properties:
+              planningRegime:
+                const: clinical-evidence
+          then:
+            properties:
+              planItems:
+                items:
+                  if:
+                    required:
+                      - claimType
+                    properties:
+                      claimType:
+                        const: causal
+                  then:
+                    properties:
+                      estimand:
+                        required:
+                          - intercurrentEventStrategy
 ---
 
 # 科研规划（S170）
@@ -47,7 +1031,7 @@ metadata:
 
 ## 输入 / 输出契约
 
-完整 `inputSchema` / `outputSchema` 定义见实体文档对应章节（本文件 frontmatter `metadata.work` 只放摘要 + 指回引用，避免同一事实两处声明）：
+机器契约由本文件 frontmatter 的 `metadata.work` 提供。业务规则与跨字段校验见实体文档：
 - 输入契约：`requirements/work-stack-v2/skills/S170-scientific-research-planning.md` 「输入契约」一节
 - 输出契约：`requirements/work-stack-v2/skills/S170-scientific-research-planning.md` 「输出契约」一节
 

@@ -1,0 +1,52 @@
+{
+  "documents": [
+    {
+      "sourceId": "definitions/orders-gmv",
+      "versionId": "v1",
+      "title": "Synthetic independent metric contract",
+      "effective": true,
+      "verifiedRecordKind": "validation-metric-contract",
+      "body": "{\"metricId\": \"GMV\", \"datasetId\": \"orders\", \"grain\": \"order\", \"unit\": \"CNY\", \"aggregation\": \"sum\", \"operands\": [\"amount\"], \"timeColumn\": \"day\"}"
+    },
+    {
+      "sourceId": "definitions/basket-value",
+      "versionId": "v1",
+      "title": "Synthetic independent metric contract",
+      "effective": true,
+      "verifiedRecordKind": "validation-metric-contract",
+      "body": "{\"metricId\": \"basket\", \"datasetId\": \"basket-orders\", \"grain\": \"order\", \"unit\": \"CNY/order\", \"aggregation\": \"ratio-of-sums\", \"operands\": [\"amount\", \"units\"], \"timeColumn\": \"day\", \"family\": \"average-of-averages\"}"
+    },
+    {
+      "sourceId": "definitions/ctr",
+      "versionId": "v1",
+      "title": "Synthetic independent metric contract",
+      "effective": true,
+      "verifiedRecordKind": "validation-metric-contract",
+      "body": "{\"metricId\": \"ctr-comparison\", \"datasetId\": \"gsc\", \"grain\": \"page-day\", \"unit\": \"ratio\", \"aggregation\": \"ratio-of-sums\", \"operands\": [\"clicks\", \"impressions\"], \"timeColumn\": \"day\", \"finalizedBefore\": \"2026-09-05\"}"
+    },
+    {
+      "sourceId": "definitions/sum-active",
+      "versionId": "v1",
+      "title": "Synthetic independent metric contract",
+      "effective": true,
+      "verifiedRecordKind": "validation-metric-contract",
+      "body": "{\"metricId\": \"sum-active\", \"datasetId\": \"activity\", \"grain\": \"event\", \"unit\": \"\\u4ef6\", \"aggregation\": \"sum\", \"operands\": [\"amount\"], \"timeColumn\": \"day\", \"filter\": {\"label\": \"active-confirmed\", \"column\": \"state\", \"value\": \"active\"}}"
+    },
+    {
+      "sourceId": "definitions/arithmetic",
+      "versionId": "v1",
+      "title": "Synthetic independent metric contract",
+      "effective": true,
+      "verifiedRecordKind": "validation-metric-contract",
+      "body": "{\"metricId\": \"arithmetic\", \"datasetId\": \"bridge\", \"grain\": \"reporting-period\", \"unit\": \"CNY\", \"aggregation\": \"sum\", \"operands\": [\"volume\", \"price\", \"mix\"], \"timeColumn\": \"day\"}"
+    },
+    {
+      "sourceId": "definitions/revenue-product",
+      "versionId": "v1",
+      "title": "Synthetic independent metric contract",
+      "effective": true,
+      "verifiedRecordKind": "validation-metric-contract",
+      "body": "{\"metricId\": \"revenue-product\", \"datasetId\": \"product\", \"grain\": \"reporting-period\", \"unit\": \"CNY\", \"aggregation\": \"product-of-sums\", \"operands\": [\"units\", \"price\"], \"timeColumn\": \"day\"}"
+    }
+  ]
+}

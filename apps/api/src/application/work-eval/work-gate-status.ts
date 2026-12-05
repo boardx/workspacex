@@ -16,7 +16,7 @@ import type { OrgId } from "../../domain/org-id";
 
 export const WORK_GATE_STATUS_REPOSITORY = Symbol("WorkGateStatusRepository");
 
-/** 契约 `WorkGateView` 的形状，但 skillVersionId 为本仓文本 id（见 work-skill-catalog.controller 注释）。 */
+/** 契约 `WorkGateView` 的形状，但 skillVersionId 为本仓文本 id。 */
 export type GateView = Omit<WorkGateView, "skillVersionId"> & { readonly skillVersionId: string };
 
 export interface GateStatusSnapshot {

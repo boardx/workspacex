@@ -1,0 +1,17 @@
+{
+  "asOf": "2026-09-28",
+  "documents": [
+    {
+      "sourceId": "old-evidence",
+      "versionId": "v1",
+      "title": "合成证据",
+      "sourceTimestamp": "2026-03-12",
+      "body": "之前确认了原方案。",
+      "pipelineEvidence": {
+        "opportunityId": "stale-evidence",
+        "criterionId": "sol-proposal-accepted",
+        "kind": "email"
+      }
+    }
+  ]
+}
