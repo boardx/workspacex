@@ -76,7 +76,7 @@ export function BoardThumbnail({ boardId, name, revisionHint, queue, coverRegion
 }) {
   const host = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
-  const [preview, setPreview] = useState<{ queue: BoardThumbnailQueue; key: string; url: string } | null>(null);
+  const [preview, setPreview] = useState<{ queue: BoardThumbnailQueue; key: string; url: string; token: string; checkedAt: number } | null>(null);
   const [status, setStatus] = useState<'loading' | 'empty' | 'error'>('loading');
   const retained = useRef<{ key: string; token: string; blob: Blob | null; url: string | null; checkedAt: number } | null>(null);
   const coverKey = JSON.stringify(coverRegion);
@@ -122,8 +122,9 @@ export function BoardThumbnail({ boardId, name, revisionHint, queue, coverRegion
         const previous = retained.current;
         const url = previous?.blob === blob && previous.token === token ? previous.url : blob ? URL.createObjectURL(blob) : null;
         if (previous?.url && previous.url !== url) URL.revokeObjectURL(previous.url);
-        retained.current = { key, token, blob, url, checkedAt: Date.now() };
-        setPreview(current => current && current.url === url && current.key === key ? current : url ? { queue, key, url } : null);
+        const checkedAt = Date.now();
+        retained.current = { key, token, blob, url, checkedAt };
+        setPreview(url ? { queue, key, url, token, checkedAt } : null);
         setStatus(blob ? 'loading' : 'empty');
       } catch {
         if (!controller.signal.aborted) { discard(); setStatus('error'); }
@@ -140,7 +141,7 @@ export function BoardThumbnail({ boardId, name, revisionHint, queue, coverRegion
     window.addEventListener('focus', onFocus);
     return () => { controller.abort(); window.clearInterval(timer); window.removeEventListener('focus', onFocus); };
   }, [boardId, coverKey, key, queue, visible]);
-  const current = visible && preview?.queue === queue && preview.key === key && retained.current?.token === getStoredSessionToken() && Date.now() - retained.current.checkedAt < RECHECK_MS ? preview.url : null;
+  const current = visible && preview?.queue === queue && preview.key === key && preview.token === getStoredSessionToken() && Date.now() - preview.checkedAt < RECHECK_MS ? preview.url : null;
   return <div ref={host} data-testid={`board-thumbnail-${boardId}`} className="relative flex aspect-[16/9] items-center justify-center overflow-hidden bg-muted/50 text-12 text-muted-foreground">
     {current ? <Image src={current} alt={`${name}的白板预览`} fill unoptimized className="object-contain" /> : <span data-testid={`board-thumbnail-empty-${boardId}`}>{!queue ? '预览尚未生成' : status === 'empty' ? '空白白板' : status === 'error' ? '预览暂时无法加载' : visible ? '正在生成预览…' : null}</span>}
   </div>;

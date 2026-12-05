@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { BoardThumbnail, BoardThumbnailQueue } from '@/components/whiteboard/board-thumbnail';
 import { apiRequest, getStoredSessionToken } from '@/lib/api-client';
 import { readReadonlyBoardSnapshot } from '@/lib/whiteboard-readonly-snapshot';
@@ -71,6 +71,30 @@ describe('authorized canonical Board thumbnails', () => {
     vi.mocked(apiRequest).mockRejectedValue(new Error('secret permission detail'));
     view.rerender(<BoardThumbnail boardId={id} name="团队" revisionHint="2" queue={new BoardThumbnailQueue('org/user', 'user')} />);
     expect(await screen.findByText('预览暂时无法加载')).toBeInTheDocument(); expect(screen.queryByRole('img')).not.toBeInTheDocument();
+  });
+  it('reuses the verified preview on quick scroll return, then rechecks permissions on focus', async () => {
+    let notify!: (visible: boolean) => void;
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(callback: IntersectionObserverCallback) {
+        notify = visible => callback([{ isIntersecting: visible } as IntersectionObserverEntry], this as unknown as IntersectionObserver);
+      }
+      observe() {}
+      disconnect() {}
+    });
+    render(<BoardThumbnail boardId={id} name="团队" revisionHint="1" queue={new BoardThumbnailQueue('org/user', 'user')} />);
+    act(() => notify(true));
+    await screen.findByRole('img');
+    act(() => notify(false));
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    act(() => notify(true));
+    expect(screen.getByRole('img')).toHaveAttribute('src', 'blob:thumbnail');
+    expect(apiRequest).toHaveBeenCalledTimes(1);
+    expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
+    vi.mocked(apiRequest).mockRejectedValueOnce(new Error('denied'));
+    act(() => window.dispatchEvent(new Event('focus')));
+    await screen.findByText('预览暂时无法加载');
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:thumbnail');
   });
   it('does not request invisible cards and limits concurrent snapshot reads to two', async () => {
     let notify!: IntersectionObserverCallback;
