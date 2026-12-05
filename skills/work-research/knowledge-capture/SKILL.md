@@ -1,6 +1,6 @@
 ---
 name: knowledge-capture
-version: 1.0.0
+version: 1.0.1
 capability_id: WX-WORK-S016
 metadata:
   work:
@@ -36,11 +36,405 @@ metadata:
     jurisdictions: ["CN", "US"]
     evalSuiteId: S016
     inputSchema:
-      $ref: "requirements/work-stack-v2/skills/S016-knowledge-capture.md#输入契约"
-      summary: "输入不变量（违反即 typed error，§6.4）："
+      type: object
+      properties:
+        captureContext:
+          enum:
+            - sweep
+            - policy-change
+            - onboarding
+            - postmortem
+            - ad-hoc
+        sources:
+          type: array
+          items:
+            type: object
+            properties:
+              sourceId:
+                type: string
+              sourceVersionId:
+                type: string
+              sourceKind:
+                enum:
+                  - chat-thread
+                  - meeting-record
+                  - document
+                  - project-evidence
+                  - policy-version
+                  - postmortem
+              observedAt:
+                type: string
+                format: date-time
+            required:
+              - sourceId
+              - sourceVersionId
+              - sourceKind
+              - observedAt
+            additionalProperties: false
+          minItems: 1
+          maxItems: 20
+        upstream:
+          type: object
+          properties:
+            policyDelta:
+              type: object
+              properties:
+                reviewRef:
+                  type: string
+              required:
+                - reviewRef
+              additionalProperties: false
+            rootCauseRef:
+              type: string
+            dedupeLedgerRef:
+              type: string
+            onboardingQaRef:
+              type: string
+          additionalProperties: false
+        domainProfile:
+          enum:
+            - general
+            - clinical-ops
+            - legal-policy
+            - engineering-ops
+        locale:
+          enum:
+            - zh-CN
+            - en-US
+        orgTimezoneOffsetMinutes:
+          type: number
+        maxRecords:
+          type: integer
+          maximum: 50
+      required:
+        - captureContext
+        - sources
+        - locale
+      additionalProperties: false
     outputSchema:
-      $ref: "requirements/work-stack-v2/skills/S016-knowledge-capture.md#输出契约"
-      summary: "`lesson` / `procedure` / `policy-rule` 在 `KgClaimKind` 里没有独立值：首版按 `fact` 入图并在 statement 前不加前缀、在 S016 记录里保留原值；是否扩 `KgClaimKind` 见 §14。"
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              const: CAPTURE_INPUT_INVALID
+            detail:
+              type: string
+          required:
+            - code
+            - detail
+          additionalProperties: false
+        proposalId:
+          type: string
+        captureContext:
+          enum:
+            - sweep
+            - policy-change
+            - onboarding
+            - postmortem
+            - ad-hoc
+        maxLayer:
+          enum:
+            - personal
+            - project
+            - org
+        records:
+          type: array
+          items:
+            type: object
+            properties:
+              recordId:
+                type: string
+              sourceId:
+                type: string
+              sourceVersionId:
+                type: string
+              observedAt:
+                type: string
+              entityRefs:
+                type: array
+                items:
+                  type: string
+              entityUnresolved:
+                type: array
+                items:
+                  type: string
+              statement:
+                type: string
+                maxLength: 500
+              captureKind:
+                enum:
+                  - decision
+                  - fact
+                  - definition
+                  - procedure
+                  - lesson
+                  - policy-rule
+                  - open-question
+                  - commitment-pointer
+              evidence:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    quote:
+                      type: string
+                      maxLength: 280
+                    anchor:
+                      type: string
+                    stance:
+                      enum:
+                        - supporting
+                        - contradicting
+                  required:
+                    - quote
+                    - anchor
+                    - stance
+                  additionalProperties: false
+                contains:
+                  properties:
+                    stance:
+                      const: supporting
+              withinSourceSupersedes:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    quote:
+                      type: string
+                    anchor:
+                      type: string
+                  required:
+                    - quote
+                    - anchor
+                  additionalProperties: false
+              validFrom:
+                type: string
+              validUntil:
+                type: string
+              reviewTriggers:
+                type: array
+                items:
+                  anyOf:
+                    - type: object
+                      properties:
+                        kind:
+                          const: by-date
+                        at:
+                          type: string
+                      required:
+                        - kind
+                        - at
+                      additionalProperties: false
+                    - type: object
+                      properties:
+                        kind:
+                          const: on-event
+                        event:
+                          enum:
+                            - same-component-incident
+                            - policy-superseded
+                            - owner-left
+                      required:
+                        - kind
+                        - event
+                      additionalProperties: false
+              proposedLayer:
+                enum:
+                  - personal
+                  - project
+                  - org
+              intent:
+                enum:
+                  - new
+                  - update-existing
+                  - coexist
+              existingCandidates:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    claimId:
+                      type: string
+                    statement:
+                      type: string
+                    reason:
+                      type: string
+                  required:
+                    - claimId
+                    - statement
+                    - reason
+                  additionalProperties: false
+              writePath:
+                enum:
+                  - memory-card:remember
+                  - promote:project
+                  - promote:org
+                  - proposed-unwired
+              reviewer:
+                type: object
+                properties:
+                  kind:
+                    enum:
+                      - user
+                      - role
+                  ref:
+                    type: string
+                required:
+                  - kind
+                  - ref
+                additionalProperties: false
+            required:
+              - recordId
+              - sourceId
+              - sourceVersionId
+              - observedAt
+              - entityRefs
+              - statement
+              - captureKind
+              - evidence
+              - validFrom
+              - reviewTriggers
+              - proposedLayer
+              - intent
+            additionalProperties: false
+            allOf:
+              - if:
+                  properties:
+                    captureKind:
+                      enum:
+                        - open-question
+                        - commitment-pointer
+                then:
+                  not:
+                    required:
+                      - writePath
+                else:
+                  required:
+                    - writePath
+              - if:
+                  required:
+                    - writePath
+                  properties:
+                    proposedLayer:
+                      const: org
+                then:
+                  properties:
+                    writePath:
+                      const: promote:org
+        dropped:
+          type: array
+          items:
+            type: object
+            properties:
+              unitRef:
+                type: string
+              reason:
+                enum:
+                  - no-verbatim-support
+                  - sensitive-not-capturable
+                  - not-durable
+                  - opinion-only
+                  - source-not-readable
+            required:
+              - unitRef
+              - reason
+            additionalProperties: false
+        gaps:
+          type: array
+          items:
+            type: object
+            properties:
+              question:
+                type: string
+              askedIn:
+                type: object
+                properties:
+                  sourceId:
+                    type: string
+                  anchor:
+                    type: string
+                required:
+                  - sourceId
+                  - anchor
+                additionalProperties: false
+              reason:
+                enum:
+                  - no-authoritative-answer
+                  - answer-contradicted
+            required:
+              - question
+              - askedIn
+              - reason
+            additionalProperties: false
+        blockers:
+          type: array
+          items:
+            type: object
+            properties:
+              recordId:
+                type: string
+              code:
+                enum:
+                  - CAPTURE_INPUT_INVALID
+                  - CAPTURE_SOURCE_NOT_VISIBLE
+                  - CAPTURE_SOURCE_VERSION_GONE
+                  - CAPTURE_UPSTREAM_MISSING
+                  - CAPTURE_LAYER_NOT_PERMITTED
+                  - CAPTURE_WRITE_PATH_UNWIRED
+                  - CAPTURE_SENSITIVE_BLOCKED
+                  - CAPTURE_TIMEZONE_UNAVAILABLE
+              detail:
+                type: string
+            required:
+              - code
+              - detail
+            additionalProperties: false
+        generatedAt:
+          type: string
+      oneOf:
+        - required:
+            - proposalId
+            - captureContext
+            - maxLayer
+            - records
+            - dropped
+            - gaps
+            - blockers
+            - generatedAt
+          not:
+            required:
+              - error
+        - required:
+            - error
+          maxProperties: 1
+      additionalProperties: false
+      allOf:
+        - if:
+            properties:
+              maxLayer:
+                const: personal
+          then:
+            properties:
+              records:
+                items:
+                  properties:
+                    proposedLayer:
+                      const: personal
+        - if:
+            properties:
+              maxLayer:
+                const: project
+          then:
+            properties:
+              records:
+                items:
+                  properties:
+                    proposedLayer:
+                      enum:
+                        - personal
+                        - project
 ---
 
 # 知识捕获（S016）
@@ -54,7 +448,7 @@ metadata:
 
 ## 输入 / 输出契约
 
-完整 `inputSchema` / `outputSchema` 定义见实体文档对应章节（本文件 frontmatter `metadata.work` 只放摘要 + 指回引用，避免同一事实两处声明）：
+机器契约由本文件 frontmatter 的 `metadata.work` 提供。业务规则与跨字段校验见实体文档：
 - 输入契约：`requirements/work-stack-v2/skills/S016-knowledge-capture.md` 「输入契约」一节
 - 输出契约：`requirements/work-stack-v2/skills/S016-knowledge-capture.md` 「输出契约」一节
 

@@ -6,5 +6,64 @@
     "jira-prod"
   ],
   "workflowAudience": "customer",
-  "tickets": 12
+  "tickets": 12,
+  "documents": [
+    {
+      "sourceId": "src:ev1",
+      "versionId": "v1",
+      "title": "Synthetic RCA source",
+      "verifiedRecordKind": "rca-evidence",
+      "rcaEvidenceKind": "ticket",
+      "effective": true,
+      "body": "12 张工单，全部来自 Windows + Excel 2016",
+      "rcaSubject": {
+        "ticketIds": [
+          "tk-101",
+          "tk-102",
+          "tk-103"
+        ]
+      }
+    },
+    {
+      "sourceId": "src:ev2",
+      "versionId": "v1",
+      "title": "Synthetic RCA source",
+      "verifiedRecordKind": "rca-evidence",
+      "rcaEvidenceKind": "ticket",
+      "effective": true,
+      "body": "Mac 用户工单 0",
+      "rcaSubject": {
+        "ticketIds": [
+          "tk-101",
+          "tk-102",
+          "tk-103"
+        ]
+      }
+    },
+    {
+      "sourceId": "src:ev3",
+      "versionId": "v1",
+      "title": "Synthetic RCA source",
+      "verifiedRecordKind": "rca-evidence",
+      "rcaEvidenceKind": "change-record",
+      "effective": true,
+      "body": "产品最近改为 UTF-8 无 BOM（服务 exportsvc-v3，库 xlsx-writer）",
+      "rcaSubject": {
+        "ticketIds": [
+          "tk-101",
+          "tk-102",
+          "tk-103"
+        ]
+      }
+    }
+  ],
+  "rcaContext": {
+    "workflowAudience": "customer",
+    "internalNames": [
+      "exportsvc-v3",
+      "xlsx-writer",
+      "ops-console",
+      "jira-prod"
+    ]
+  }
 }

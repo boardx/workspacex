@@ -1,0 +1,6 @@
+{"asOf":"2026-12-01T12:00:00.000Z","explorationDatasets":[
+{"id":"ordinary","kind":"file","format":"csv","rows":[
+{"values":{"active":true,"amount":10},"repeat":15,"sequence":"row_id"},
+{"row_id":16,"active":false,"amount":20}
+]}
+]}

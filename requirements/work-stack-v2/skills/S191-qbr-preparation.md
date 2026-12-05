@@ -66,6 +66,7 @@ QbrPackage = {
     hardTopics: Array<{ topic: string; source: "outstanding-promise" | "price-change" | "voc-negative" | "health-dimension" | "incident"; preWire: { who: string; byDate: string; points: string[] } }>;
     healthNote?: { s035Ref: string };          // 仅引用，不含颜色文本
     renewalNote?: { s033Ref: string; qbrRelativeToActionBy: "before" | "after" | "unknown" };
+    evidenceTable?: Array<{ where: string; sourceRef: string; numbers: string[] }>;
     undisclosableQuestions: string[];
   };
   customerView: {

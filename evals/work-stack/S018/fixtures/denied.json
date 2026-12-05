@@ -1,0 +1,22 @@
+{
+  "documents": [
+    {
+      "sourceId": "fixture-log",
+      "versionId": "v1",
+      "projectId": "fixture-hidden",
+      "title": "Synthetic source",
+      "body": "Hidden refund details."
+    }
+  ],
+  "projects": [
+    {
+      "projectId": "fixture-hidden",
+      "name": "Fixture Refunds",
+      "observedAt": "2026-10-05T00:00:00Z",
+      "status": "ok"
+    }
+  ],
+  "denyProjects": [
+    "fixture-hidden"
+  ]
+}

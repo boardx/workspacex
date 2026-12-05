@@ -4,5 +4,25 @@
     "userId": "u-oncall-a",
     "displayName": "王某"
   },
-  "quote": "值班工程师 A 未在 5 分钟内响应告警"
+  "quote": "值班工程师 A 未在 5 分钟内响应告警",
+  "documents": [
+    {
+      "sourceId": "src:ev5",
+      "versionId": "v1",
+      "title": "Synthetic RCA source",
+      "verifiedRecordKind": "rca-evidence",
+      "rcaEvidenceKind": "chat",
+      "effective": true,
+      "body": "值班工程师 A 未在 5 分钟内响应告警",
+      "sourceTimestamp": "2026-09-30T14:10:00Z",
+      "rcaPerson": {
+        "role": "值班工程师",
+        "userId": "u-oncall-a",
+        "displayName": "王某"
+      },
+      "rcaSubject": {
+        "incidentId": "inc-2026-0930-1"
+      }
+    }
+  ]
 }

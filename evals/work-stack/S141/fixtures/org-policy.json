@@ -1,55 +1,25 @@
 {
-  "org": "synthetic-org-acme",
-  "intakeCriteria": {
-    "classificationThreshold": 3,
-    "criteria": [
-      "明确结果",
-      "有边界",
-      "多人协作",
-      "跨多个周期",
-      "需要预算/容量决策"
-    ]
-  },
-  "approvalThresholds": [
+  "documents": [
     {
-      "maxBudgetCny": 300000,
-      "roles": [
-        "部门负责人"
-      ]
+      "sourceId": "fixtures/org-policy.json#intakeCriteria",
+      "versionId": "v1",
+      "title": "Synthetic charter-intake-policy",
+      "verifiedRecordKind": "charter-intake-policy",
+      "body": "{\"actorId\":\"u-requester\",\"classificationThreshold\":3}"
     },
     {
-      "maxBudgetCny": 1000000,
-      "roles": [
-        "部门负责人",
-        "VP"
-      ]
+      "sourceId": "fixtures/org-policy.json#approvalThresholds",
+      "versionId": "v1",
+      "title": "Synthetic charter-approval-policy",
+      "verifiedRecordKind": "charter-approval-policy",
+      "body": "{\"tiers\":[{\"currency\":\"CNY\",\"maxBudget\":300000,\"roles\":[\"部门负责人\"]},{\"currency\":\"CNY\",\"maxBudget\":1000000,\"roles\":[\"部门负责人\",\"VP\"]},{\"currency\":\"CNY\",\"maxBudget\":null,\"roles\":[\"VP\",\"CFO\"]},{\"currency\":\"USD\",\"maxBudget\":100000,\"roles\":[\"VP\"]},{\"currency\":\"USD\",\"maxBudget\":null,\"roles\":[\"VP\",\"CFO\"]}],\"staffingTiers\":[{\"maxFte\":3,\"roles\":[\"团队负责人\"]},{\"maxFte\":null,\"roles\":[\"团队负责人\",\"VP\"]}]}"
     },
     {
-      "maxBudgetCny": null,
-      "roles": [
-        "VP",
-        "CFO"
-      ]
-    }
-  ],
-  "directory": [
-    {
-      "userId": "u-sponsor-vp",
-      "role": "VP",
-      "isHuman": true,
-      "budgetAuthorityCny": 2000000
-    },
-    {
-      "userId": "u-sponsor-ic",
-      "role": "产品专员",
-      "isHuman": true,
-      "budgetAuthorityCny": 0
-    },
-    {
-      "userId": "u-head",
-      "role": "部门负责人",
-      "isHuman": true,
-      "budgetAuthorityCny": 500000
+      "sourceId": "fixtures/org-policy.json#directory",
+      "versionId": "v1",
+      "title": "Synthetic charter-directory",
+      "verifiedRecordKind": "charter-directory",
+      "body": "[{\"userId\":\"u-sponsor-vp\",\"role\":\"VP\",\"isHuman\":true,\"budgetAuthority\":{\"CNY\":2000000}},{\"userId\":\"u-sponsor-ic\",\"role\":\"产品专员\",\"isHuman\":true,\"budgetAuthority\":{\"CNY\":0}},{\"userId\":\"u-head\",\"role\":\"部门负责人\",\"isHuman\":true,\"budgetAuthority\":{\"CNY\":500000}},{\"userId\":\"fixture-automation\",\"role\":\"VP\",\"isHuman\":false,\"budgetAuthority\":{\"CNY\":9999999}},{\"userId\":\"fixture-sponsor-us\",\"role\":\"VP\",\"isHuman\":true,\"budgetAuthority\":{\"USD\":100000},\"fteAuthority\":3}]"
     }
   ]
 }

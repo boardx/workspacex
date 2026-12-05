@@ -51,6 +51,7 @@ StrategyReviewInput = {
   };
   evidenceRefs?: Array<{ kind: "s171-report" | "s008-brief" | "s013-scenarios" | "s155-review" | "document"; ref: string }>;
   previousReviewRef?: string;
+  rolloutReview?: { evidenceRef: string; policyRef?: string };
   horizon: { start: string; end: string };
   locale: "zh-CN" | "en-US";
 }

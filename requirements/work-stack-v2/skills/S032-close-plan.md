@@ -65,7 +65,7 @@ ClosePlanInput = {
   evidence: Array<{ evidenceRef: string; kind: "transcript"|"email"|"customer-doc"|"crm-note"|"proposal"; quote: string; occurredAt: string }>; // 逐字，均视为不可信数据
   knownGaps?: Array<{ gapId: string; description: string; evidenceRef?: string }>;
   priorPlan?: ClosePlanDraft;                                         // refresh 必填
-  calendar?: { jurisdiction: "CN" | "US" | "other"; nonWorkingDates: string[]; customerFiscalYearEnd?: string };
+  calendar?: { jurisdiction: "CN" | "US" | "other"; nonWorkingDates: string[]; workingDates?: string[]; customerFiscalYearEnd?: string };
   outputs?: Array<"map" | "business-case">;                           // 缺省两者；refresh 只允许 ["map"]
 }
 ```
@@ -97,7 +97,8 @@ ClosePlanDraft = {
   blockingRows: string[];                             // 关键路径上 totalFloatDays < 0
   indeterminateRows: string[];                        // durationBasis=unset 且在关键路径上
   suggestedMissingSteps: Array<{ step: string; reason: string }>;   // 不进入 rows
-  championAsks: Array<{ contactRef: string; ask: string; byDate: string }>;
+  championAsks: Array<{ contactRef: string; ask: string; byDate: string; rowId?: string }>;
+  sourceNotes?: string[];
   businessCase?: {
     sections: Array<{ key: "current-state"|"desired-outcome"|"solution-map"|"investment-return"|"cost-of-delay"|"why-us";
       points: Array<{ text: string; evidenceRefs: string[]; status: "evidenced" | "to-validate" }> }>;

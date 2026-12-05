@@ -117,7 +117,8 @@ ProblemFramingInput = {
 ## 6. 输出契约（`outputSchema`，S064 专属）
 ```ts
 ProblemFrame = {
-  frameId: string; version: number;                   // 修订时 version+1，previousFrameId 链可追溯
+  frameId: string; version: number;                   // 修订时 version+1
+  previousFrameId?: string;                           // 有上一版时保留原引用
   status: "draft" | "needs-choice" | "too-broad" | "solution-in-disguise";   // accepted 只由 Workflow 人工关卡写
   locale: Locale;
   intake: { kind: "feature-request" | "complaint" | "metric-signal" | "synthesis" | "vague-idea" };

@@ -171,7 +171,7 @@ AccountPlan = {
   scopeVerified: { basis: "server-verified" | "caller-supplied"; readerRole: "owner" | "team-manager" | "workflow-grant"; droppedChildAccountIds: string[] };
   sourceCoverage: Array<{ source: "crm" | "s021" | "s033" | "s035" | "uploaded" | "evidence" | "prior-plan";
                           status: "used" | "not-queried" | "blocked" | "not-provided"; reason?: string }>;
-  footprint: Array<{ id: string; buyingUnit: string; product: string; quantity: number | null; unit: string; frameworkAgreement: boolean;
+  footprint: Array<{ id: string; sourceAccountId?: string; buyingUnit: string; product: string; quantity: number | null; unit: string; frameworkAgreement: boolean;
                      termEnd: string | null; annualValue: Money | null; basis: "crm" | "contract-upload" | "s021-internal-footprint" | "caller-declared"; sourceRef: string }>;
   customerGoals: Array<{ id: string; text: string; statedBy: "customer-person" | "customer-public-filing"; evidenceRefs: string[]; stale: boolean }>;
   hypotheses: Array<{ id: string; kind: "inferred-goal"; text: string; basedOn: string[] }>;
@@ -183,7 +183,7 @@ AccountPlan = {
                                      adjacency: { footprintId: string | null; productLineRef?: string };
                                      timingSignal: { signalRef: string | null } };
                        total: number; status: "hypothesis" | "parked"; whyNot: string[]; evidenceRefs: string[] }>;   // plan / expansion
-  openOpportunities?: Array<{ opportunityId: string; buyingUnit: string; product: string; stage: string; closeDate: string | null;
+  openOpportunities?: Array<{ opportunityId: string; sourceAccountId?: string; buyingUnit: string; product: string; stage: string; closeDate: string | null;
                               lastCustomerSideActivityAt: string | null; staleOpportunity: boolean; conflict?: "duplicate" }>;  // deal-context / opportunity-framing / plan
   framingProposal?: { decision: "create-new" | "merge-into" | "hold"; mergeTarget?: string; evidenceRefs: string[]; rationale: string }; // 仅 opportunity-framing
   timingSignals: Array<{ id: string; kind: "s021-signal" | "budget-cycle" | "tender" | "s033-renewal-window";

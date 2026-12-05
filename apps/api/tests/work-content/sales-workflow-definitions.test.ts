@@ -22,10 +22,10 @@ import {
   toDefinitionVersionInput,
   type WorkContentWorkflowModule,
 } from "../../src/domain/work-content/workflow-definition-module";
-import { buildWorkSalesPack } from "../../scripts/build-work-sales-skill-pack";
+import salesWorkflowV1Pack from "../../../../skills/starter-packs/work-sales/1.0.1.json";
 
 const packResolver = () =>
-  exactVersionResolver(buildWorkSalesPack().skills.map((s) => ({ stableId: s.name, semanticVersion: s.semanticVersion })));
+  exactVersionResolver(salesWorkflowV1Pack.skills.map((s) => ({ stableId: s.name, semanticVersion: s.semanticVersion })));
 
 describe("CT08 · 销售线 Workflow 定义", () => {
   it("每个定义都产出合法 runtime 元数据，graphRef = key:version", () => {
@@ -104,7 +104,7 @@ describe("CT08 · 销售线 Workflow 定义", () => {
   });
 
   it("未解析引用报错不影响其它：去掉 S009 只让 W013/W018 不可用", () => {
-    const entries = buildWorkSalesPack()
+    const entries = salesWorkflowV1Pack
       .skills.filter((s) => s.name !== "S009")
       .map((s) => ({ stableId: s.name, semanticVersion: s.semanticVersion }));
     const items = registerWorkflowDefinitions(SALES_WORKFLOW_DEFINITIONS, exactVersionResolver([...entries, { stableId: "S027", semanticVersion: "1.0.0" }]));

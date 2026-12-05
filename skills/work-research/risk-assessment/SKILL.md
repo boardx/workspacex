@@ -1,6 +1,6 @@
 ---
 name: risk-assessment
-version: 1.0.0
+version: 1.0.1
 capability_id: WX-WORK-S010
 metadata:
   work:
@@ -23,11 +23,804 @@ metadata:
     jurisdictions: ["CN", "US"]
     evalSuiteId: S010
     inputSchema:
-      $ref: "requirements/work-stack-v2/skills/S010-risk-assessment.md#输入契约"
-      summary: "不变量（输入）："
+      type: object
+      properties:
+        subjectKind:
+          type: string
+          enum:
+            - findings
+            - options
+            - plan
+            - document
+            - deal
+            - forecast
+            - investment
+            - vendor
+        subjectRef:
+          type: object
+          properties:
+            evidenceReviewReportId:
+              type: string
+            artifactId:
+              type: string
+            projectId:
+              type: string
+          additionalProperties: false
+          anyOf:
+            - required:
+                - evidenceReviewReportId
+              properties:
+                evidenceReviewReportId:
+                  minLength: 1
+            - required:
+                - artifactId
+              properties:
+                artifactId:
+                  minLength: 1
+            - required:
+                - projectId
+              properties:
+                projectId:
+                  minLength: 1
+        evidenceReviewReport:
+          type: object
+          properties:
+            mode:
+              enum:
+                - appraise
+                - claim-audit
+            evidenceRegime:
+              enum:
+                - general
+                - clinical
+                - qualitative
+                - investigation
+                - claims
+                - public-policy
+                - esg-disclosure
+            regimeSource:
+              enum:
+                - input
+                - digital-human-default
+                - fallback
+            claims:
+              type: array
+              items:
+                type: object
+                properties:
+                  claimId:
+                    type: string
+                  text:
+                    type: string
+                  claimType:
+                    enum:
+                      - descriptive
+                      - comparative
+                      - causal
+                      - predictive
+                      - normative
+                  atomizedFrom:
+                    type: string
+                  links:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        evidenceId:
+                          type: string
+                        relation:
+                          enum:
+                            - supports
+                            - contradicts
+                            - partial
+                            - irrelevant
+                        partialSupportedVersion:
+                          type: string
+                        quote:
+                          type: string
+                        sourceTier:
+                          type: string
+                        independenceClusterId:
+                          type: string
+                      required:
+                        - evidenceId
+                        - relation
+                        - quote
+                        - sourceTier
+                        - independenceClusterId
+                      additionalProperties: false
+                      if:
+                        properties:
+                          relation:
+                            const: partial
+                      then:
+                        required:
+                          - partialSupportedVersion
+                        properties:
+                          partialSupportedVersion:
+                            minLength: 1
+                  independentSupportCount:
+                    type: integer
+                    minimum: 0
+                  startingCertainty:
+                    enum:
+                      - high
+                      - moderate
+                      - low
+                      - very-low
+                      - insufficient
+                  downgrades:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        domain:
+                          enum:
+                            - risk-of-bias
+                            - inconsistency
+                            - indirectness
+                            - imprecision
+                            - staleness
+                        levels:
+                          enum:
+                            - 1
+                            - 2
+                        reason:
+                          type: string
+                      required:
+                        - domain
+                        - levels
+                        - reason
+                      additionalProperties: false
+                  upgrades:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        domain:
+                          enum:
+                            - large-effect
+                            - gradient
+                        reason:
+                          type: string
+                      required:
+                        - domain
+                        - reason
+                      additionalProperties: false
+                  causalCapApplied:
+                    type: boolean
+                  certainty:
+                    enum:
+                      - high
+                      - moderate
+                      - low
+                      - very-low
+                      - insufficient
+                  allowedAssertion:
+                    enum:
+                      - state
+                      - likely
+                      - preliminary
+                      - hypothesis-only
+                      - omit
+                  overclaim:
+                    type: object
+                    properties:
+                      draftSpan:
+                        type: string
+                      draftStrength:
+                        type: string
+                      allowed:
+                        type: string
+                    required:
+                      - draftSpan
+                      - draftStrength
+                      - allowed
+                    additionalProperties: false
+                  evidenceNeededToUpgrade:
+                    type: string
+                required:
+                  - claimId
+                  - text
+                  - claimType
+                  - links
+                  - independentSupportCount
+                  - startingCertainty
+                  - downgrades
+                  - upgrades
+                  - causalCapApplied
+                  - certainty
+                  - allowedAssertion
+                additionalProperties: false
+            conflicts:
+              type: array
+              items:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    minLength: 1
+                  claimIds:
+                    type: array
+                    items:
+                      type: string
+                      minLength: 1
+                    minItems: 2
+                  sourceIds:
+                    type: array
+                    items:
+                      type: string
+                      minLength: 1
+                    minItems: 2
+                  severity:
+                    type: string
+                    enum:
+                      - moderate
+                      - severe
+                  status:
+                    type: string
+                    enum:
+                      - open
+                      - resolved
+                  resolution:
+                    anyOf:
+                      - type: string
+                        minLength: 1
+                        maxLength: 2000
+                      - type: 'null'
+                  resolutionAction:
+                    anyOf:
+                      - type: string
+                        enum:
+                          - retain_uncertainty
+                          - prefer_source
+                      - type: 'null'
+                  resolvedSourceId:
+                    anyOf:
+                      - type: string
+                        minLength: 1
+                      - type: 'null'
+                required:
+                  - id
+                  - claimIds
+                  - sourceIds
+                  - severity
+                  - status
+                  - resolution
+                additionalProperties: false
+            coverage:
+              type: array
+              items:
+                type: object
+                properties:
+                  sectionId:
+                    type: string
+                    minLength: 1
+                  questionId:
+                    type: string
+                    minLength: 1
+                  status:
+                    type: string
+                    enum:
+                      - answered
+                      - weak
+                      - missing
+                  evidenceIds:
+                    type: array
+                    items:
+                      type: string
+                      minLength: 1
+                  reasons:
+                    type: array
+                    items:
+                      type: string
+                      minLength: 1
+                      maxLength: 1000
+                    maxItems: 20
+                required:
+                  - sectionId
+                  - questionId
+                  - status
+                  - evidenceIds
+                  - reasons
+                additionalProperties: false
+            unverifiedAssertions:
+              type: array
+              items:
+                type: object
+                properties:
+                  claimId:
+                    type: string
+                  reason:
+                    enum:
+                      - model-generated
+                      - no-source
+                      - quote-not-found
+                required:
+                  - claimId
+                  - reason
+                additionalProperties: false
+            injectionFlags:
+              type: array
+              items:
+                type: object
+                properties:
+                  evidenceId:
+                    type: string
+                  note:
+                    type: string
+                required:
+                  - evidenceId
+                  - note
+                additionalProperties: false
+            verdict:
+              enum:
+                - ready
+                - ready-with-caveats
+                - needs-more-evidence
+            requiredCaveats:
+              type: array
+              items:
+                type: string
+          required:
+            - mode
+            - evidenceRegime
+            - regimeSource
+            - claims
+            - conflicts
+            - coverage
+            - unverifiedAssertions
+            - injectionFlags
+            - verdict
+            - requiredCaveats
+          additionalProperties: false
+          allOf:
+            - if:
+                properties:
+                  verdict:
+                    const: ready-with-caveats
+              then:
+                properties:
+                  requiredCaveats:
+                    minItems: 1
+            - if:
+                properties:
+                  mode:
+                    const: appraise
+              then:
+                properties:
+                  claims:
+                    items:
+                      not:
+                        required:
+                          - overclaim
+        unknowns:
+          type: array
+          items:
+            type: object
+            properties:
+              itemId:
+                type: string
+              why:
+                type: string
+            required:
+              - itemId
+              - why
+            additionalProperties: false
+          default: []
+        options:
+          type: array
+          items:
+            type: object
+            properties:
+              optionId:
+                type: string
+              label:
+                type: string
+                maxLength: 120
+            required:
+              - optionId
+              - label
+            additionalProperties: false
+          maxItems: 5
+        horizon:
+          type: string
+          minLength: 1
+          maxLength: 60
+        materialityBasis:
+          type: object
+          properties:
+            metric:
+              type: string
+            amount:
+              type: number
+              exclusiveMinimum: 0
+            currency:
+              type: string
+              enum:
+                - CNY
+                - USD
+          required:
+            - metric
+            - amount
+            - currency
+          additionalProperties: false
+        jurisdictions:
+          type: array
+          items:
+            type: string
+            enum:
+              - CN
+              - US
+          minItems: 1
+          default:
+            - CN
+        reassessOf:
+          type: string
+        maxRisks:
+          type: integer
+          minimum: 1
+          maximum: 15
+          default: 10
+        claimedAudienceTier:
+          type: string
+          enum:
+            - self
+            - team
+            - org
+            - board
+            - regulator
+            - external_partner
+        requestedStricterAppetite:
+          type: boolean
+          default: false
+      required:
+        - subjectKind
+        - subjectRef
+        - horizon
+      additionalProperties: false
+      allOf:
+        - if:
+            properties:
+              subjectKind:
+                enum:
+                  - findings
+                  - options
+          then:
+            required:
+              - evidenceReviewReport
+        - if:
+            properties:
+              subjectKind:
+                const: options
+          then:
+            required:
+              - options
+            properties:
+              options:
+                minItems: 2
     outputSchema:
-      $ref: "requirements/work-stack-v2/skills/S010-risk-assessment.md#输出契约"
-      summary: "`RiskNote = { claimId: likelihoodBasis.claimIds[0] ?? null, description: event + \"→\" + consequence（≤240 字）, likelihood, severity, whatWouldChangeIt }`。排序规则是：先放 `severity=high ∧ likelihood≥medium` 的，再按 `level` 降序；取前 5 条。这样 W001 §5 阶段 5「必须在 `risks[0]`」的要求可以直接满足。`critical` 在 `RiskNote` 里没有对应档位，投影时 leve"
+      type: object
+      properties:
+        assessmentId:
+          type: string
+        subjectKind:
+          type: string
+        horizon:
+          type: string
+        appetiteSource:
+          type: string
+          enum:
+            - org-policy
+            - platform-default
+        audienceTierEcho:
+          type:
+            - string
+            - 'null'
+        risks:
+          type: array
+          items:
+            type: object
+            properties:
+              riskId:
+                type: string
+              commonCauseClusterId:
+                type: string
+              cause:
+                type: string
+                maxLength: 200
+              event:
+                type: string
+                maxLength: 200
+              consequence:
+                type: string
+                maxLength: 200
+              category:
+                type: string
+                enum:
+                  - operational
+                  - financial
+                  - compliance
+                  - strategic
+                  - reputational
+                  - security
+                  - safety
+                  - epistemic
+              appliesToOptionIds:
+                type: array
+                items:
+                  type: string
+              likelihood:
+                type: string
+                enum:
+                  - low
+                  - medium
+                  - high
+              likelihoodBasis:
+                type: object
+                properties:
+                  kind:
+                    type: string
+                    enum:
+                      - evidence
+                      - base-rate
+                      - judgment
+                  claimIds:
+                    type: array
+                    items:
+                      type: string
+                    default: []
+                  baseRate:
+                    type: string
+                    maxLength: 200
+                required:
+                  - kind
+                additionalProperties: false
+              epistemic:
+                type: boolean
+              severity:
+                type: string
+                enum:
+                  - low
+                  - medium
+                  - high
+              severityByDimension:
+                type: object
+                additionalProperties:
+                  type: string
+                  enum:
+                    - low
+                    - medium
+                    - high
+                propertyNames:
+                  enum:
+                    - financial
+                    - schedule
+                    - regulatory
+                    - reputational
+                    - safety
+                    - data
+              severityAnchoring:
+                type: string
+                enum:
+                  - materiality-basis
+                  - qualitative
+              level:
+                type: string
+                enum:
+                  - low
+                  - medium
+                  - high
+                  - critical
+              treatment:
+                type: string
+                enum:
+                  - avoid
+                  - reduce
+                  - transfer
+                  - accept-proposed
+              treatmentDetail:
+                type: string
+                maxLength: 300
+              targetLikelihood:
+                type: string
+                enum:
+                  - low
+                  - medium
+                  - high
+              targetSeverity:
+                type: string
+                enum:
+                  - low
+                  - medium
+                  - high
+              triggers:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    indicator:
+                      type: string
+                    threshold:
+                      type: string
+                    cadence:
+                      type: string
+                      enum:
+                        - daily
+                        - weekly
+                        - monthly
+                        - milestone
+                  required:
+                    - indicator
+                    - threshold
+                    - cadence
+                  additionalProperties: false
+              owner:
+                type:
+                  - string
+                  - 'null'
+              ownerNeeded:
+                type: boolean
+              acceptanceAuthority:
+                type: string
+              status:
+                type: string
+                const: proposed
+              whatWouldChangeIt:
+                type: string
+                maxLength: 200
+              derivedFromSourceIds:
+                type: array
+                items:
+                  type: string
+              jurisdictionNotes:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    jurisdiction:
+                      type: string
+                      enum:
+                        - CN
+                        - US
+                    note:
+                      type: string
+                      maxLength: 240
+                  required:
+                    - jurisdiction
+                    - note
+                  additionalProperties: false
+                default: []
+              reassessment:
+                type: string
+                enum:
+                  - new
+                  - unchanged
+                  - raised
+                  - lowered
+                  - retired-proposed
+                  - materialized
+              reassessmentReason:
+                type: string
+                maxLength: 200
+            required:
+              - riskId
+              - commonCauseClusterId
+              - cause
+              - event
+              - consequence
+              - category
+              - likelihood
+              - likelihoodBasis
+              - epistemic
+              - severity
+              - severityByDimension
+              - severityAnchoring
+              - level
+              - treatment
+              - treatmentDetail
+              - triggers
+              - owner
+              - ownerNeeded
+              - acceptanceAuthority
+              - status
+              - whatWouldChangeIt
+              - derivedFromSourceIds
+            additionalProperties: false
+            allOf:
+              - if:
+                  properties:
+                    likelihoodBasis:
+                      properties:
+                        kind:
+                          const: judgment
+                then:
+                  properties:
+                    likelihood:
+                      not:
+                        const: high
+              - if:
+                  properties:
+                    likelihoodBasis:
+                      properties:
+                        kind:
+                          const: evidence
+                then:
+                  properties:
+                    likelihoodBasis:
+                      required:
+                        - claimIds
+                      properties:
+                        claimIds:
+                          minItems: 1
+              - if:
+                  properties:
+                    level:
+                      enum:
+                        - medium
+                        - high
+                        - critical
+                then:
+                  properties:
+                    triggers:
+                      minItems: 1
+              - if:
+                  properties:
+                    owner:
+                      type: 'null'
+                then:
+                  properties:
+                    ownerNeeded:
+                      const: true
+        truncated:
+          anyOf:
+            - type: object
+              properties:
+                omittedCount:
+                  type: integer
+                omittedMaxLevel:
+                  type: string
+                  enum:
+                    - low
+                    - medium
+              required:
+                - omittedCount
+                - omittedMaxLevel
+              additionalProperties: false
+            - type: 'null'
+        carriedForward:
+          type: array
+          items:
+            type: object
+            properties:
+              previousRiskId:
+                type: string
+              mappedTo:
+                type: string
+            required:
+              - previousRiskId
+              - mappedTo
+            additionalProperties: false
+          default: []
+        warnings:
+          type: array
+          items:
+            type: string
+            enum:
+              - APPETITE_DEFAULTED
+              - SEVERITY_QUALITATIVE
+              - OWNER_UNRESOLVED
+              - EVIDENCE_CERTAINTY_LOW
+      required:
+        - assessmentId
+        - subjectKind
+        - horizon
+        - appetiteSource
+        - audienceTierEcho
+        - risks
+        - truncated
+        - warnings
+      additionalProperties: false
 ---
 
 # 风险评估（S010）
@@ -41,7 +834,7 @@ metadata:
 
 ## 输入 / 输出契约
 
-完整 `inputSchema` / `outputSchema` 定义见实体文档对应章节（本文件 frontmatter `metadata.work` 只放摘要 + 指回引用，避免同一事实两处声明）：
+机器契约由本文件 frontmatter 的 `metadata.work` 提供。业务规则与跨字段校验见实体文档：
 - 输入契约：`requirements/work-stack-v2/skills/S010-risk-assessment.md` 「输入契约」一节
 - 输出契约：`requirements/work-stack-v2/skills/S010-risk-assessment.md` 「输出契约」一节
 

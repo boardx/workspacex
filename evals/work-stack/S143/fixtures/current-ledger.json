@@ -1,0 +1,12 @@
+{
+  "documents": [
+    {
+      "sourceId": "board/WS-1",
+      "versionId": "v1",
+      "projectId": "WS-1",
+      "title": "Synthetic status-board-snapshot",
+      "verifiedRecordKind": "status-board-snapshot",
+      "body": "{\"asOf\": \"2026-09-07\", \"completeScope\": true, \"milestones\": {\"M2\": {\"completedAt\": \"2026-04-30\"}}, \"approvedChanges\": [{\"changeId\": \"CHG-fixture-approved\", \"effect\": \"scope-add\", \"taskId\": \"T5\", \"approvedAt\": \"2026-09-02\"}], \"actualEffort\": {\"actual\": 156, \"unit\": \"person-days\", \"sourceRef\": \"fixture-timesheet-09\"}, \"throughput\": [{\"units\": 3}, {\"units\": 4}, {\"units\": 5}, {\"units\": 6}, {\"units\": 0, \"isHolidayPeriod\": true}], \"remainingWork\": 18, \"periodDays\": 7}"
+    }
+  ]
+}

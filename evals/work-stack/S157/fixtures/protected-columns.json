@@ -1,0 +1,6 @@
+{"asOf":"2026-12-01T12:00:00.000Z","explorationDatasets":[
+{"id":"customers","kind":"file","format":"csv","rows":[
+{"values":{"city":"Metro","phone":"synthetic-contact-value","id_card_no":"synthetic-id-value"},"repeat":40},
+{"values":{"city":"Smalltown","phone":"synthetic-secondary-value","id_card_no":"synthetic-id-other"},"repeat":4}
+]}
+]}

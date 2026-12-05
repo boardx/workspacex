@@ -1,0 +1,20 @@
+{
+  "documents": [
+    {
+      "sourceId": "definitions/wip-by-order",
+      "versionId": "v1",
+      "title": "Synthetic metric definition",
+      "verifiedRecordKind": "kpi-metric-definition",
+      "effective": true,
+      "body": "{\"metricId\":\"wip\",\"grain\":\"order\"}"
+    },
+    {
+      "sourceId": "definitions/throughput-by-user",
+      "versionId": "v1",
+      "title": "Synthetic metric definition",
+      "verifiedRecordKind": "kpi-metric-definition",
+      "effective": true,
+      "body": "{\"metricId\":\"throughput\",\"grain\":\"user\"}"
+    }
+  ]
+}

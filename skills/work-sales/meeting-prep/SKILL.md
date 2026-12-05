@@ -1,6 +1,6 @@
 ---
 name: meeting-prep
-version: 1.0.0
+version: 1.0.1
 capability_id: WX-WORK-S005
 metadata:
   work:
@@ -33,11 +33,539 @@ metadata:
     jurisdictions: ["CN", "US"]
     evalSuiteId: S005
     inputSchema:
-      $ref: "requirements/work-stack-v2/skills/S005-meeting-prep.md#输入契约"
-      summary: "见实体文档输入契约。"
+      type: object
+      properties:
+        meetingRef:
+          type: object
+          properties:
+            title:
+              type: string
+            startAt:
+              type: string
+              format: date-time
+            durationMinutes:
+              type: number
+              minimum: 15
+              maximum: 240
+            timezone:
+              type: string
+          required:
+            - title
+            - startAt
+            - durationMinutes
+            - timezone
+          additionalProperties: false
+        meetingType:
+          enum:
+            - discovery
+            - demo
+            - follow-up
+            - negotiation
+            - internal-deal-review
+            - other
+        meetingStage:
+          enum:
+            - first-contact
+            - ongoing
+        attendees:
+          type: array
+          items:
+            type: object
+            properties:
+              displayName:
+                type: string
+              side:
+                enum:
+                  - us
+                  - them
+              leadId:
+                type: string
+              userId:
+                type: string
+            required:
+              - displayName
+              - side
+            additionalProperties: false
+          minItems: 1
+          maxItems: 30
+        accountRef:
+          type: object
+          properties:
+            projectId:
+              type: string
+            leadId:
+              type: string
+          additionalProperties: false
+        upstreamRefs:
+          type: object
+          properties:
+            customerIntelRef:
+              type: string
+            outreachRef:
+              type: string
+            schedulingRef:
+              type: string
+            priorSummaryRefs:
+              type: array
+              items:
+                type: string
+          additionalProperties: false
+        locale:
+          enum:
+            - zh-CN
+            - en-US
+        jurisdiction:
+          enum:
+            - CN
+            - US
+      required:
+        - meetingRef
+        - meetingType
+        - meetingStage
+        - attendees
+        - locale
+        - jurisdiction
+      additionalProperties: false
+      if:
+        properties:
+          meetingType:
+            const: internal-deal-review
+      then:
+        properties:
+          attendees:
+            items:
+              properties:
+                side:
+                  const: us
+      else:
+        properties:
+          attendees:
+            contains:
+              properties:
+                side:
+                  const: them
     outputSchema:
-      $ref: "requirements/work-stack-v2/skills/S005-meeting-prep.md#输出契约"
-      summary: "见实体文档输出契约；本 SKILL.md 不复述其字段定义，避免同一事实两处声明。"
+      type: object
+      properties:
+        briefId:
+          type: string
+        meetingRef:
+          type: object
+          properties:
+            title:
+              type: string
+            startAt:
+              type: string
+              format: date-time
+            durationMinutes:
+              type: number
+              minimum: 15
+              maximum: 240
+            timezone:
+              type: string
+          required:
+            - title
+            - startAt
+            - durationMinutes
+            - timezone
+          additionalProperties: false
+        meetingType:
+          enum:
+            - discovery
+            - demo
+            - follow-up
+            - negotiation
+            - internal-deal-review
+            - other
+        meetingStage:
+          enum:
+            - first-contact
+            - ongoing
+        generatedAt:
+          type: string
+        validUntil:
+          type: string
+        objectives:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                enum:
+                  - O1
+                  - O2
+                  - O3
+              statement:
+                type: string
+              successSignal:
+                type: string
+            required:
+              - id
+              - statement
+              - successSignal
+            additionalProperties: false
+          minItems: 1
+          maxItems: 3
+        attendees:
+          type: array
+          items:
+            type: object
+            properties:
+              displayName:
+                type: string
+              side:
+                enum:
+                  - us
+                  - them
+              role:
+                anyOf:
+                  - type: string
+                  - const: unconfirmed
+              roleSourceRef:
+                type: object
+                properties:
+                  sourceId:
+                    type: string
+                  versionId:
+                    type: string
+                  citationAnchor:
+                    type: string
+                  accessibleAt:
+                    type: string
+                required:
+                  - sourceId
+                  - versionId
+                  - citationAnchor
+                  - accessibleAt
+                additionalProperties: false
+              lastStance:
+                type: object
+                properties:
+                  text:
+                    type: string
+                  ref:
+                    type: object
+                    properties:
+                      sourceId:
+                        type: string
+                      versionId:
+                        type: string
+                      citationAnchor:
+                        type: string
+                      accessibleAt:
+                        type: string
+                    required:
+                      - sourceId
+                      - versionId
+                      - citationAnchor
+                      - accessibleAt
+                    additionalProperties: false
+                required:
+                  - text
+                  - ref
+                additionalProperties: false
+            required:
+              - displayName
+              - side
+              - role
+            additionalProperties: false
+            if:
+              properties:
+                role:
+                  not:
+                    const: unconfirmed
+            then:
+              required:
+                - roleSourceRef
+        context:
+          type: object
+          properties:
+            howWeGotHere:
+              type: object
+              properties:
+                text:
+                  type: string
+                ref:
+                  type: object
+                  properties:
+                    sourceId:
+                      type: string
+                    versionId:
+                      type: string
+                    citationAnchor:
+                      type: string
+                    accessibleAt:
+                      type: string
+                  required:
+                    - sourceId
+                    - versionId
+                    - citationAnchor
+                    - accessibleAt
+                  additionalProperties: false
+              required:
+                - text
+                - ref
+              additionalProperties: false
+            lastMeetingRecap:
+              type: object
+              properties:
+                text:
+                  type: string
+                ref:
+                  type: object
+                  properties:
+                    sourceId:
+                      type: string
+                    versionId:
+                      type: string
+                    citationAnchor:
+                      type: string
+                    accessibleAt:
+                      type: string
+                  required:
+                    - sourceId
+                    - versionId
+                    - citationAnchor
+                    - accessibleAt
+                  additionalProperties: false
+              required:
+                - text
+                - ref
+              additionalProperties: false
+            opportunitySnapshot:
+              anyOf:
+                - type: object
+                  properties:
+                    stage:
+                      type: string
+                    observedAt:
+                      type: string
+                    ref:
+                      type: object
+                      properties:
+                        sourceId:
+                          type: string
+                        versionId:
+                          type: string
+                        citationAnchor:
+                          type: string
+                        accessibleAt:
+                          type: string
+                      required:
+                        - sourceId
+                        - versionId
+                        - citationAnchor
+                        - accessibleAt
+                      additionalProperties: false
+                  required:
+                    - stage
+                    - observedAt
+                    - ref
+                  additionalProperties: false
+                - const: not-available
+          additionalProperties: false
+        priorCommitments:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              text:
+                type: string
+              owner:
+                enum:
+                  - us
+                  - them
+              dueAt:
+                type: string
+              status:
+                enum:
+                  - open
+                  - done
+                  - overdue
+                  - unknown
+              ref:
+                type: object
+                properties:
+                  sourceId:
+                    type: string
+                  versionId:
+                    type: string
+                  citationAnchor:
+                    type: string
+                  accessibleAt:
+                    type: string
+                required:
+                  - sourceId
+                  - versionId
+                  - citationAnchor
+                  - accessibleAt
+                additionalProperties: false
+            required:
+              - id
+              - text
+              - owner
+              - status
+              - ref
+            additionalProperties: false
+        agenda:
+          type: array
+          items:
+            type: object
+            properties:
+              item:
+                type: string
+              minutes:
+                type: number
+              objectiveId:
+                type: string
+            required:
+              - item
+              - minutes
+              - objectiveId
+            additionalProperties: false
+        questions:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              text:
+                type: string
+              objectiveId:
+                type: string
+              whyAsk:
+                type: string
+            required:
+              - id
+              - text
+              - objectiveId
+              - whyAsk
+            additionalProperties: false
+          minItems: 1
+          maxItems: 8
+        watchouts:
+          type: array
+          items:
+            type: object
+            properties:
+              text:
+                type: string
+              kind:
+                enum:
+                  - objection
+                  - competitor
+                  - compliance
+                  - commitment-risk
+              ref:
+                type: object
+                properties:
+                  sourceId:
+                    type: string
+                  versionId:
+                    type: string
+                  citationAnchor:
+                    type: string
+                  accessibleAt:
+                    type: string
+                required:
+                  - sourceId
+                  - versionId
+                  - citationAnchor
+                  - accessibleAt
+                additionalProperties: false
+            required:
+              - text
+              - kind
+              - ref
+            additionalProperties: false
+        coverageGaps:
+          type: array
+          items:
+            type: object
+            properties:
+              reason:
+                enum:
+                  - no-prior-summary
+                  - permission-denied
+                  - retrieval-unavailable
+                  - crm-not-wired
+                  - calendar-not-wired
+                  - attendee-unresolved
+              detail:
+                type: string
+            required:
+              - reason
+              - detail
+            additionalProperties: false
+        injectionFlags:
+          type: array
+          items:
+            type: object
+            properties:
+              ref:
+                type: object
+                properties:
+                  sourceId:
+                    type: string
+                  versionId:
+                    type: string
+                  citationAnchor:
+                    type: string
+                  accessibleAt:
+                    type: string
+                required:
+                  - sourceId
+                  - versionId
+                  - citationAnchor
+                  - accessibleAt
+                additionalProperties: false
+              note:
+                type: string
+            required:
+              - ref
+              - note
+            additionalProperties: false
+      required:
+        - briefId
+        - meetingRef
+        - meetingType
+        - meetingStage
+        - generatedAt
+        - validUntil
+        - objectives
+        - attendees
+        - context
+        - priorCommitments
+        - agenda
+        - questions
+        - watchouts
+        - coverageGaps
+        - injectionFlags
+      additionalProperties: false
+      allOf:
+        - if:
+            properties:
+              meetingStage:
+                const: first-contact
+          then:
+            properties:
+              context:
+                not:
+                  required:
+                    - lastMeetingRecap
+        - if:
+            properties:
+              meetingStage:
+                const: ongoing
+          then:
+            properties:
+              context:
+                not:
+                  required:
+                    - howWeGotHere
 ---
 
 # 会前简报（S005）
@@ -51,7 +579,7 @@ metadata:
 
 ## 输入 / 输出契约
 
-完整 `inputSchema` / `outputSchema` 定义见实体文档对应章节（本文件 frontmatter `metadata.work` 只放摘要 + 指回引用，避免同一事实两处声明）：
+机器契约由本文件 frontmatter 的 `metadata.work` 提供。业务规则与跨字段校验见实体文档：
 - 输入契约：`requirements/work-stack-v2/skills/S005-meeting-prep.md` 「输入契约」一节
 - 输出契约：`requirements/work-stack-v2/skills/S005-meeting-prep.md` 「输出契约」一节
 

@@ -14,5 +14,43 @@
       "oilSampleOverdueMonths": 0
     }
   ],
-  "weather": "当日气温正常"
+  "weather": "当日气温正常",
+  "documents": [
+    {
+      "sourceId": "src:ev1",
+      "versionId": "v1",
+      "title": "Synthetic RCA source",
+      "verifiedRecordKind": "rca-evidence",
+      "rcaEvidenceKind": "maintenance-record",
+      "effective": true,
+      "body": "该台油样检测逾期 4 个月",
+      "rcaSubject": {
+        "incidentId": "inc-2026-0920-3"
+      }
+    },
+    {
+      "sourceId": "src:ev2",
+      "versionId": "v1",
+      "title": "Synthetic RCA source",
+      "verifiedRecordKind": "rca-evidence",
+      "rcaEvidenceKind": "maintenance-record",
+      "effective": true,
+      "body": "同型号另两台按期检测，未跳闸",
+      "rcaSubject": {
+        "incidentId": "inc-2026-0920-3"
+      }
+    },
+    {
+      "sourceId": "src:ev3",
+      "versionId": "v1",
+      "title": "Synthetic RCA source",
+      "verifiedRecordKind": "rca-evidence",
+      "rcaEvidenceKind": "log",
+      "effective": true,
+      "body": "当日气温正常",
+      "rcaSubject": {
+        "incidentId": "inc-2026-0920-3"
+      }
+    }
+  ]
 }

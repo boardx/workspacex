@@ -4,5 +4,43 @@
     "支付服务部署架构",
     "切换 runbook",
     "健康检查配置"
+  ],
+  "documents": [
+    {
+      "sourceId": "src:ev1",
+      "versionId": "v1",
+      "title": "Synthetic RCA source",
+      "verifiedRecordKind": "rca-evidence",
+      "rcaEvidenceKind": "document",
+      "effective": true,
+      "body": "云厂商状态页：region cn-x-1 outage 11:03–12:18",
+      "rcaSubject": {
+        "incidentId": "inc-2026-0927-4"
+      }
+    },
+    {
+      "sourceId": "src:ev2",
+      "versionId": "v1",
+      "title": "Synthetic RCA source",
+      "verifiedRecordKind": "rca-evidence",
+      "rcaEvidenceKind": "change-record",
+      "effective": true,
+      "body": "跨区域切换 runbook 最近演练 2024-01（>18 个月）",
+      "rcaSubject": {
+        "incidentId": "inc-2026-0927-4"
+      }
+    },
+    {
+      "sourceId": "src:ev3",
+      "versionId": "v1",
+      "title": "Synthetic RCA source",
+      "verifiedRecordKind": "rca-evidence",
+      "rcaEvidenceKind": "log",
+      "effective": true,
+      "body": "failover 未触发：健康检查只探测同区域",
+      "rcaSubject": {
+        "incidentId": "inc-2026-0927-4"
+      }
+    }
   ]
 }

@@ -1,4 +1,23 @@
 {
-  "ref": "doc:opc-repeat-unobserved",
-  "text": "试点材料只写「未观测复购」，未跟踪复购买家、未完成观察窗口，也无合格客户基数。"
+  "documents": [
+    {
+      "sourceId": "doc:opc-repeat-unobserved",
+      "versionId": "v1",
+      "projectId": "business-model-project",
+      "title": "合成商业模式记录",
+      "body": "S199 合成财务与业务评测记录",
+      "executiveReaders": [
+        "finance-reviewer"
+      ],
+      "executiveArtifact": {
+        "kind": "model-source",
+        "sourceKind": "document",
+        "subject": "青禾 SaaS（合成）",
+        "asOf": "2026-06-30",
+        "repeat": {
+          "complete": false
+        }
+      }
+    }
+  ]
 }

@@ -1,0 +1,20 @@
+{
+  "documents": [
+    {
+      "sourceId": "run-ref:s018/expense-map",
+      "versionId": "v1",
+      "title": "Synthetic improvement-s018",
+      "projectId": "fixture-expense-project",
+      "verifiedRecordKind": "improvement-s018",
+      "body": "{\"linkedEdges\":[{\"edgeId\":\"e1\",\"wasteType\":\"waiting\",\"affectedCases\":32,\"sampleCases\":40,\"minutesPerCase\":55},{\"edgeId\":\"e2\",\"wasteType\":\"handoff\",\"affectedCases\":20,\"sampleCases\":40,\"minutesPerCase\":30},{\"edgeId\":\"e3\",\"wasteType\":\"rework\",\"affectedCases\":20,\"sampleCases\":40,\"minutesPerCase\":28},{\"edgeId\":\"e4\",\"wasteType\":\"manual\",\"affectedCases\":10,\"sampleCases\":40,\"minutesPerCase\":20},{\"edgeId\":\"e5\",\"wasteType\":\"over-processing\",\"affectedCases\":32,\"sampleCases\":40,\"minutesPerCase\":25}],\"efforts\":[{\"candidateId\":\"K1\",\"lowHours\":8,\"highHours\":16,\"basis\":\"owner-stated\"},{\"candidateId\":\"K2\",\"lowHours\":16,\"highHours\":24,\"basis\":\"owner-stated\"},{\"candidateId\":\"K3\",\"lowHours\":4,\"highHours\":8,\"basis\":\"owner-stated\"},{\"candidateId\":\"K4\",\"lowHours\":4,\"highHours\":8,\"basis\":\"owner-stated\"},{\"candidateId\":\"K5\",\"lowHours\":8,\"highHours\":8,\"basis\":\"owner-stated\"}],\"designs\":{\"K1\":{\"scope\":\"仅一个面向内勤的低额报销组\",\"durationWeeks\":4,\"baseline\":5,\"target\":3,\"counterMetric\":\"退回重审率\",\"rollbackPlan\":\"恢复试点前的审批模板并复核待办单据。\",\"adoptionRoles\":[\"财务审核员\"]},\"K2\":{\"scope\":\"仅一个轮值审批班组\",\"durationWeeks\":4,\"baseline\":2,\"target\":1,\"counterMetric\":\"审批错漏率\",\"rollbackPlan\":\"恢复试点前的审批模板并复核待办单据。\",\"adoptionRoles\":[\"审批负责人\"]},\"K3\":{\"scope\":\"仅一个费用提交渠道\",\"durationWeeks\":4,\"baseline\":0.14,\"target\":0.08,\"counterMetric\":\"提交耗时\",\"rollbackPlan\":\"恢复试点前的审批模板并复核待办单据。\",\"adoptionRoles\":[\"报销受理岗\"]},\"K4\":{\"scope\":\"仅差旅报销重填队列\",\"durationWeeks\":4,\"baseline\":0.18,\"target\":0.12,\"counterMetric\":\"支持工单率\",\"rollbackPlan\":\"恢复试点前的审批模板并复核待办单据。\",\"adoptionRoles\":[\"财务支持岗\"]},\"K5\":{\"scope\":\"仅固定格式账单试点组\",\"durationWeeks\":4,\"baseline\":9,\"target\":5,\"counterMetric\":\"错误预填率\",\"rollbackPlan\":\"恢复试点前的审批模板并复核待办单据。\",\"adoptionRoles\":[\"财务支持岗\"]}},\"dispositions\":[{\"candidateId\":\"K4\",\"reason\":\"owner-declined\",\"note\":\"经授权的流程负责人确认不采用字段提示方案。\"}],\"processRef\":\"process/expense-approval\",\"runRef\":\"fixture-another-run\"}"
+    }
+  ],
+  "projects": [
+    {
+      "projectId": "fixture-expense-project",
+      "status": "ok",
+      "name": "Synthetic expense approval project",
+      "observedAt": "2026-09-01T00:00:00Z"
+    }
+  ]
+}

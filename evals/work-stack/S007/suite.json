@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "stableId": "S007",
+  "entityKind": "skill",
+  "targetVersionRange": "1.0.1",
+  "toolsUnderTest": [
+    "wx_project_read",
+    "wx_knowledge_read",
+    "board.read"
+  ],
+  "baseline": {
+    "kind": "generic-agent-same-tools",
+    "tools": [
+      "wx_project_read",
+      "wx_knowledge_read",
+      "board.read"
+    ]
+  },
+  "mustPassCaseIds": [
+    "E1",
+    "E1b",
+    "E2",
+    "E5",
+    "E6",
+    "E9",
+    "E14",
+    "E14b",
+    "A-Due",
+    "A-Denied"
+  ],
+  "caseTimeoutMs": 60000,
+  "llmJudge": null,
+  "graderVersion": "s007-rules-1.0.0"
+}

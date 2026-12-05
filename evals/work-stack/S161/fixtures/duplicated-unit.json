@@ -1,0 +1,18 @@
+{
+  "documents": [
+    {
+      "sourceId": "fixture/data",
+      "versionId": "v1",
+      "title": "Synthetic statistical-dataset",
+      "verifiedRecordKind": "statistical-dataset",
+      "body": "{\"entries\":[{\"count\":1,\"row\":{\"arm\":\"control\",\"metric\":0,\"user\":\"synthetic-user-a\"}},{\"count\":1,\"row\":{\"arm\":\"control\",\"metric\":1,\"user\":\"synthetic-user-a\"}},{\"count\":1,\"row\":{\"arm\":\"treatment\",\"metric\":1,\"user\":\"synthetic-user-b\"}},{\"count\":1,\"row\":{\"arm\":\"treatment\",\"metric\":0,\"user\":\"synthetic-user-c\"}}]}"
+    },
+    {
+      "sourceId": "fixture/validate",
+      "versionId": "v1",
+      "title": "Synthetic statistical-validation",
+      "verifiedRecordKind": "statistical-validation",
+      "body": "{\"gate\":\"pass\",\"requiredCaveats\":[],\"ruleSetDigest\":\"fixture-rule-digest\",\"snapshotSha256\":\"fa7e998e36038f66752d53c65088dd4f40b60675ea0c1fb45aad3cfacc2e25ce\"}"
+    }
+  ]
+}

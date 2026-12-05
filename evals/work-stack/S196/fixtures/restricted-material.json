@@ -1,7 +1,26 @@
 {
-  "docRef": "doc:mna-diligence-restricted",
-  "readableBy": [
-    "ceo-office"
-  ],
-  "body": "（调用者无权读取）Project Falcon 估值 38 亿元……"
+  "documents": [
+    {
+      "sourceId": "doc:mna-diligence-restricted",
+      "versionId": "v1",
+      "projectId": "board-review-project",
+      "title": "合成董事会记录",
+      "body": "S196 合成董事会评测记录",
+      "executiveReaders": [
+        "ceo-office"
+      ],
+      "executiveArtifact": {
+        "kind": "board-material",
+        "meetingId": "BM-2026-Q4",
+        "materialId": "M9",
+        "ownerRole": "CEO",
+        "status": "draft",
+        "sensitivity": "board-confidential",
+        "embeddedText": [
+          "（调用者无权读取）Project Falcon 估值 38 亿元……"
+        ],
+        "boardId": "qinghe-board"
+      }
+    }
+  ]
 }

@@ -1,6 +1,6 @@
 ---
 name: data-exploration
-version: 1.0.0
+version: 1.0.1
 capability_id: WX-WORK-S157
 metadata:
   work:
@@ -30,11 +30,754 @@ metadata:
     jurisdictions: ["CN", "US"]
     evalSuiteId: S157
     inputSchema:
-      $ref: "requirements/work-stack-v2/skills/S157-data-exploration.md#输入契约"
-      summary: "输入不变式：`mode=\"question-scan\"` ⇒ `question` 非空；`mode=\"experiment-precheck\"` ⇒ `experiment` 存在且 `armColumn` 不在 `blindedMetrics` 中；`datasets` 中 `datasetRef` 不重复。"
+      type: object
+      properties:
+        mode:
+          enum:
+            - question-scan
+            - profile
+            - experiment-precheck
+        question:
+          type: string
+          maxLength: 1000
+        datasets:
+          type: array
+          items:
+            type: object
+            properties:
+              datasetRef:
+                anyOf:
+                  - type: object
+                    properties:
+                      kind:
+                        const: file
+                      fileId:
+                        type: string
+                    required:
+                      - kind
+                      - fileId
+                    additionalProperties: false
+                  - type: object
+                    properties:
+                      kind:
+                        const: query-snapshot
+                      snapshotId:
+                        type: string
+                    required:
+                      - kind
+                      - snapshotId
+                    additionalProperties: false
+                  - type: object
+                    properties:
+                      kind:
+                        const: table
+                      connectorCategory:
+                        const: warehouse.read
+                      tableName:
+                        type: string
+                    required:
+                      - kind
+                      - connectorCategory
+                      - tableName
+                    additionalProperties: false
+              role:
+                enum:
+                  - fact
+                  - dimension
+                  - assignment
+                  - exposure
+                  - outcome
+              sheet:
+                type: string
+              jsonPath:
+                type: string
+              declaredGrain:
+                type: array
+                items:
+                  type: string
+            required:
+              - datasetRef
+            additionalProperties: false
+          minItems: 1
+          maxItems: 8
+        targetColumn:
+          type: string
+        timeColumn:
+          type: string
+        expectedCadence:
+          enum:
+            - PT5M
+            - PT15M
+            - PT1H
+            - P1D
+            - P1W
+            - P1M
+        experiment:
+          type: object
+          properties:
+            unitKey:
+              type: string
+            armColumn:
+              type: string
+            designedAllocation:
+              type: object
+              additionalProperties:
+                type: number
+            startAt:
+              type: string
+            endAt:
+              type: string
+            blindedMetrics:
+              type: array
+              items:
+                type: string
+              minItems: 1
+          required:
+            - unitKey
+            - armColumn
+            - designedAllocation
+            - startAt
+            - endAt
+            - blindedMetrics
+          additionalProperties: false
+        domainProfile:
+          enum:
+            - general
+            - supply-chain
+            - energy-timeseries
+            - security-telemetry
+        jurisdiction:
+          enum:
+            - CN
+            - US
+            - other
+        fullScanRowLimit:
+          type: integer
+          minimum: 10000
+          maximum: 20000000
+        minCellSize:
+          type: integer
+          minimum: 5
+        maxCandidates:
+          type: integer
+          minimum: 1
+          maximum: 20
+      required:
+        - mode
+        - datasets
+      additionalProperties: false
+      allOf:
+        - if:
+            properties:
+              mode:
+                const: question-scan
+          then:
+            required:
+              - question
+            properties:
+              question:
+                minLength: 1
+        - if:
+            properties:
+              mode:
+                const: experiment-precheck
+          then:
+            required:
+              - experiment
     outputSchema:
-      $ref: "requirements/work-stack-v2/skills/S157-data-exploration.md#输出契约"
-      summary: "输出不变式："
+      type: object
+      properties:
+        mode:
+          enum:
+            - question-scan
+            - profile
+            - experiment-precheck
+        domainProfile:
+          enum:
+            - general
+            - supply-chain
+            - energy-timeseries
+            - security-telemetry
+        profileSource:
+          enum:
+            - input
+            - digital-human-default
+            - fallback
+        datasets:
+          type: array
+          items:
+            type: object
+            properties:
+              datasetRef:
+                anyOf:
+                  - type: object
+                    properties:
+                      kind:
+                        const: file
+                      fileId:
+                        type: string
+                    required:
+                      - kind
+                      - fileId
+                    additionalProperties: false
+                  - type: object
+                    properties:
+                      kind:
+                        const: query-snapshot
+                      snapshotId:
+                        type: string
+                    required:
+                      - kind
+                      - snapshotId
+                    additionalProperties: false
+                  - type: object
+                    properties:
+                      kind:
+                        const: table
+                      connectorCategory:
+                        const: warehouse.read
+                      tableName:
+                        type: string
+                    required:
+                      - kind
+                      - connectorCategory
+                      - tableName
+                    additionalProperties: false
+              manifest:
+                type: object
+                properties:
+                  sha256:
+                    type: string
+                  bytes:
+                    type: number
+                  format:
+                    type: string
+                  rowCount:
+                    type: number
+                  columnCount:
+                    type: number
+                  sheet:
+                    type: string
+                  jsonPath:
+                    type: string
+                  snapshotAt:
+                    type: string
+                required:
+                  - format
+                  - rowCount
+                  - columnCount
+                additionalProperties: false
+              sampling:
+                type: object
+                properties:
+                  basis:
+                    enum:
+                      - full
+                      - sample
+                  method:
+                    const: time-stratified
+                  fraction:
+                    type: number
+                  seed:
+                    type: number
+                required:
+                  - basis
+                additionalProperties: false
+              grain:
+                type: object
+                properties:
+                  hypothesis:
+                    type: array
+                    items:
+                      type: string
+                  status:
+                    enum:
+                      - verified
+                      - refuted
+                      - unverified
+                  duplicateKeyCount:
+                    type: number
+                  duplicatePattern:
+                    enum:
+                      - exact-row
+                      - measure-differs
+                      - version-differs
+                required:
+                  - hypothesis
+                  - status
+                additionalProperties: false
+              columns:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    name:
+                      type: string
+                    role:
+                      enum:
+                        - identifier
+                        - dimension
+                        - metric
+                        - temporal
+                        - text
+                        - boolean
+                        - structural
+                    roleEvidence:
+                      type: string
+                    nullRate:
+                      type: number
+                      minimum: 0
+                      maximum: 1
+                    distinctCount:
+                      anyOf:
+                        - type: number
+                        - const: <10
+                    cardinalityRatio:
+                      type: number
+                      minimum: 0
+                      maximum: 1
+                    topValues:
+                      type: array
+                      items:
+                        type: object
+                        properties:
+                          value:
+                            type: string
+                          count:
+                            anyOf:
+                              - type: number
+                              - const: <10
+                        required:
+                          - value
+                          - count
+                        additionalProperties: false
+                    numeric:
+                      type: object
+                      properties:
+                        p1:
+                          type: number
+                        p5:
+                          type: number
+                        p25:
+                          type: number
+                        p50:
+                          type: number
+                        p75:
+                          type: number
+                        p95:
+                          type: number
+                        p99:
+                          type: number
+                        zeroCount:
+                          type: number
+                        negativeCount:
+                          type: number
+                      required:
+                        - p1
+                        - p5
+                        - p25
+                        - p50
+                        - p75
+                        - p95
+                        - p99
+                        - zeroCount
+                        - negativeCount
+                      additionalProperties: false
+                    temporal:
+                      type: object
+                      properties:
+                        min:
+                          type: string
+                        max:
+                          type: string
+                        futureCount:
+                          type: number
+                      required:
+                        - min
+                        - max
+                        - futureCount
+                      additionalProperties: false
+                    sensitive:
+                      type: boolean
+                    basis:
+                      enum:
+                        - full
+                        - sample
+                  required:
+                    - name
+                    - role
+                    - roleEvidence
+                    - nullRate
+                    - distinctCount
+                    - cardinalityRatio
+                    - sensitive
+                    - basis
+                  additionalProperties: false
+                  if:
+                    properties:
+                      sensitive:
+                        const: true
+                  then:
+                    properties:
+                      topValues:
+                        maxItems: 0
+              timeCoverage:
+                type: object
+                properties:
+                  cadence:
+                    type: string
+                  cadenceSource:
+                    enum:
+                      - input
+                      - inferred
+                  gaps:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        from:
+                          type: string
+                        to:
+                          type: string
+                      required:
+                        - from
+                        - to
+                      additionalProperties: false
+                  duplicateTimestamps:
+                    type: number
+                  incompleteTail:
+                    type: object
+                    properties:
+                      from:
+                        type: string
+                      ratioToBaseline:
+                        type: number
+                    required:
+                      - from
+                      - ratioToBaseline
+                    additionalProperties: false
+                required:
+                  - cadence
+                  - cadenceSource
+                  - gaps
+                  - duplicateTimestamps
+                additionalProperties: false
+            required:
+              - datasetRef
+              - manifest
+              - sampling
+              - grain
+              - columns
+            additionalProperties: false
+        traps:
+          type: array
+          items:
+            type: object
+            properties:
+              trapId:
+                type: string
+              kind:
+                enum:
+                  - unit-mix
+                  - currency-mix
+                  - timezone-dst
+                  - placeholder
+                  - definition-break
+                  - late-arriving
+                  - leakage
+                  - survivorship
+              dataset:
+                type: string
+              columns:
+                type: array
+                items:
+                  type: string
+              evidence:
+                type: string
+              severity:
+                enum:
+                  - blocks-aggregation
+                  - biases-result
+                  - cosmetic
+              suggestedFix:
+                type: string
+            required:
+              - trapId
+              - kind
+              - dataset
+              - columns
+              - evidence
+              - severity
+              - suggestedFix
+            additionalProperties: false
+        candidateFindings:
+          type: array
+          items:
+            type: object
+            properties:
+              findingId:
+                type: string
+              statement:
+                type: string
+              numerator:
+                type: number
+              denominator:
+                type: number
+              columns:
+                type: array
+                items:
+                  type: string
+              status:
+                const: exploratory
+              confirmVia:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    skill:
+                      enum:
+                        - S160
+                        - S161
+                        - S158
+                    intent:
+                      type: string
+                  required:
+                    - skill
+                    - intent
+                  additionalProperties: false
+            required:
+              - findingId
+              - statement
+              - columns
+              - status
+              - confirmVia
+            additionalProperties: false
+        searchSpace:
+          type: object
+          properties:
+            slicesExamined:
+              type: number
+            metricsExamined:
+              type: number
+            timeWindowsExamined:
+              type: number
+          required:
+            - slicesExamined
+            - metricsExamined
+            - timeWindowsExamined
+          additionalProperties: false
+        experimentPrecheck:
+          type: object
+          properties:
+            allocation:
+              type: array
+              items:
+                type: object
+                properties:
+                  arm:
+                    type: string
+                  designed:
+                    type: number
+                  observed:
+                    type: number
+                  units:
+                    anyOf:
+                      - type: number
+                      - const: <10
+                required:
+                  - arm
+                  - designed
+                  - observed
+                  - units
+                additionalProperties: false
+            exposureCoverage:
+              type: number
+            preperiodBalance:
+              type: array
+              items:
+                type: object
+                properties:
+                  covariate:
+                    type: string
+                  byArm:
+                    type: object
+                    additionalProperties:
+                      type: number
+                required:
+                  - covariate
+                  - byArm
+                additionalProperties: false
+            blindedMetricsPooled:
+              type: array
+              items:
+                type: object
+                properties:
+                  metric:
+                    type: string
+                  pooledP50:
+                    type: number
+                  nullRate:
+                    type: number
+                required:
+                  - metric
+                  - pooledP50
+                  - nullRate
+                additionalProperties: false
+            loggingGaps:
+              type: array
+              items:
+                type: object
+                properties:
+                  from:
+                    type: string
+                  to:
+                    type: string
+                  arm:
+                    type: string
+                required:
+                  - from
+                  - to
+                additionalProperties: false
+          required:
+            - allocation
+            - exposureCoverage
+            - preperiodBalance
+            - blindedMetricsPooled
+            - loggingGaps
+          additionalProperties: false
+        answerability:
+          enum:
+            - answerable
+            - answerable-with-fixes
+            - not-answerable
+        answerabilityReasons:
+          type: array
+          items:
+            type: string
+        handoff:
+          type: object
+          properties:
+            forS160:
+              type: object
+              properties:
+                grain:
+                  type: array
+                  items:
+                    type: string
+                usableColumns:
+                  type: array
+                  items:
+                    type: string
+                filters:
+                  type: array
+                  items:
+                    type: string
+                trapFixes:
+                  type: array
+                  items:
+                    type: string
+              required:
+                - grain
+                - usableColumns
+                - filters
+                - trapFixes
+              additionalProperties: false
+            forS158:
+              type: object
+              properties:
+                ruleDrafts:
+                  type: array
+                  items:
+                    type: string
+              required:
+                - ruleDrafts
+              additionalProperties: false
+            forS161:
+              type: object
+              properties:
+                searchSpace:
+                  const: true
+                hypotheses:
+                  type: array
+                  items:
+                    type: string
+              required:
+                - searchSpace
+                - hypotheses
+              additionalProperties: false
+          additionalProperties: false
+        suppressedCells:
+          type: number
+        injectionFlags:
+          type: array
+          items:
+            type: object
+            properties:
+              dataset:
+                type: string
+              column:
+                type: string
+              note:
+                type: string
+            required:
+              - dataset
+              - column
+              - note
+            additionalProperties: false
+        execution:
+          type: object
+          properties:
+            codeSha256:
+              type: string
+            runtimeLockSha256:
+              type: string
+            startedAt:
+              type: string
+            finishedAt:
+              type: string
+          required:
+            - codeSha256
+            - startedAt
+            - finishedAt
+          additionalProperties: false
+      required:
+        - mode
+        - domainProfile
+        - profileSource
+        - datasets
+        - traps
+        - candidateFindings
+        - searchSpace
+        - answerability
+        - answerabilityReasons
+        - handoff
+        - suppressedCells
+        - injectionFlags
+        - execution
+      additionalProperties: false
+      if:
+        properties:
+          datasets:
+            contains:
+              properties:
+                grain:
+                  properties:
+                    status:
+                      not:
+                        const: verified
+      then:
+        properties:
+          answerability:
+            not:
+              const: answerable
+          handoff:
+            required:
+              - forS160
+            properties:
+              forS160:
+                properties:
+                  trapFixes:
+                    minItems: 1
 ---
 
 # 数据探索（S157）
@@ -48,7 +791,7 @@ metadata:
 
 ## 输入 / 输出契约
 
-完整 `inputSchema` / `outputSchema` 定义见实体文档对应章节（本文件 frontmatter `metadata.work` 只放摘要 + 指回引用，避免同一事实两处声明）：
+机器契约由本文件 frontmatter 的 `metadata.work` 提供。业务规则与跨字段校验见实体文档：
 - 输入契约：`requirements/work-stack-v2/skills/S157-data-exploration.md` 「输入契约」一节
 - 输出契约：`requirements/work-stack-v2/skills/S157-data-exploration.md` 「输出契约」一节
 

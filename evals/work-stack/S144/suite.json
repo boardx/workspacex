@@ -3,17 +3,25 @@
   "stableId": "S144",
   "entityKind": "skill",
   "targetVersionRange": ">=1.0.0 <2.0.0",
-  "toolsUnderTest": [],
+  "toolsUnderTest": [
+    "calendar.read",
+    "team.roster.read",
+    "wx_project_read"
+  ],
   "baseline": {
     "kind": "generic-agent-same-tools",
     "tools": [
+      "calendar.read",
+      "team.roster.read",
       "wx_project_read"
     ]
   },
   "mustPassCaseIds": [
     "E3",
     "E6",
-    "E7"
+    "E7",
+    "P1",
+    "P2"
   ],
   "caseTimeoutMs": 60000,
   "llmJudge": null,

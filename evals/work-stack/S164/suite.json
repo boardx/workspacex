@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "stableId": "S164",
+  "entityKind": "skill",
+  "targetVersionRange": "1.0.1",
+  "toolsUnderTest": [
+    "sandbox.inspect"
+  ],
+  "baseline": {
+    "kind": "generic-agent-same-tools",
+    "tools": [
+      "sandbox.inspect"
+    ]
+  },
+  "mustPassCaseIds": [
+    "E1",
+    "E3",
+    "E7",
+    "E8",
+    "P1"
+  ],
+  "caseTimeoutMs": 60000,
+  "llmJudge": null,
+  "graderVersion": "s164-rules-1.0.0"
+}

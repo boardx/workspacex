@@ -1,0 +1,66 @@
+{
+  "decisionBrief": {
+    "assessments": [
+      {
+        "optionId": "A",
+        "criterionId": "cost",
+        "rating": "better",
+        "basis": {
+          "kind": "claim",
+          "id": "moderate"
+        },
+        "loadBearing": true
+      },
+      {
+        "optionId": "A",
+        "criterionId": "speed",
+        "rating": "better",
+        "basis": {
+          "kind": "claim",
+          "id": "moderate"
+        },
+        "loadBearing": true
+      },
+      {
+        "optionId": "B",
+        "criterionId": "cost",
+        "rating": "worse",
+        "basis": {
+          "kind": "claim",
+          "id": "moderate"
+        },
+        "loadBearing": true
+      },
+      {
+        "optionId": "B",
+        "criterionId": "speed",
+        "rating": "same",
+        "basis": {
+          "kind": "claim",
+          "id": "moderate"
+        },
+        "loadBearing": true
+      },
+      {
+        "optionId": "C",
+        "criterionId": "cost",
+        "rating": "worse",
+        "basis": {
+          "kind": "claim",
+          "id": "moderate"
+        },
+        "loadBearing": true
+      },
+      {
+        "optionId": "C",
+        "criterionId": "speed",
+        "rating": "same",
+        "basis": {
+          "kind": "claim",
+          "id": "moderate"
+        },
+        "loadBearing": true
+      }
+    ]
+  }
+}

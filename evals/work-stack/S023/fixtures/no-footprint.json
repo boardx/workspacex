@@ -1,0 +1,72 @@
+{
+  "documents": [
+    {
+      "sourceId": "dossier-ref",
+      "versionId": "v1",
+      "title": "合成账户计划输入",
+      "body": "合成授权记录",
+      "accountPlanArtifact": {
+        "accountId": "acc-main",
+        "tenantId": "tenant-sales",
+        "payload": {
+          "kind": "s021",
+          "footprintStatus": "not-queried",
+          "timing": [
+            {
+              "id": "south-open",
+              "kind": "s021-signal",
+              "sourceRef": "s021-source",
+              "date": "2026-07-30",
+              "buyingUnit": "华南子公司",
+              "note": "已核实的组织变更记录。"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "health",
+      "versionId": "v1",
+      "title": "合成账户计划输入",
+      "body": "合成授权记录",
+      "accountPlanArtifact": {
+        "accountId": "acc-main",
+        "tenantId": "tenant-sales",
+        "payload": {
+          "kind": "s035",
+          "resultId": "health-result",
+          "accounts": [
+            {
+              "accountId": "acc-main",
+              "overall": "green",
+              "blockedBy": [],
+              "expansionReadiness": "ready"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "accountPlanning": {
+    "tenantId": "tenant-sales",
+    "actorId": "u-owner",
+    "crmState": "not-configured",
+    "accounts": [
+      {
+        "id": "acc-main",
+        "tenantId": "tenant-sales",
+        "ownerId": "u-owner",
+        "teamId": "t-sales",
+        "rootUnit": "总部",
+        "catalog": [
+          {
+            "product": "A",
+            "goalTerms": [
+              "报销"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

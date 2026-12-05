@@ -1,12 +1,26 @@
 {
-  "ledgerRef": "run-9/s189/ledger-A7",
-  "promisesOutstanding": [
+  "documents": [
     {
-      "text": "9 月底前给出导出性能优化排期",
-      "owner": "us",
-      "dueBy": "2026-09-30",
-      "status": "overdue",
-      "sourceRef": "rec-promise-1"
+      "sourceId": "run-9/s189/ledger-A7",
+      "versionId": "v1",
+      "projectId": "qbr-project",
+      "title": "合成客户回顾记录",
+      "body": "S191 合成客户回顾记录",
+      "supportArtifact": {
+        "kind": "qbr-ledger",
+        "account": "A-7",
+        "runId": "run-9",
+        "topics": [
+          {
+            "topic": "逾期的导出性能优化排期",
+            "source": "outstanding-promise",
+            "who": "客户成功经理",
+            "points": [
+              "会前更新排期并确认沟通负责人"
+            ]
+          }
+        ]
+      }
     }
   ]
 }

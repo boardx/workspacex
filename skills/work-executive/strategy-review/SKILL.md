@@ -219,6 +219,13 @@ metadata:
           enum:
             - zh-CN
             - en-US
+        rolloutReview:
+          type: object
+          properties:
+            evidenceRef: { type: string, minLength: 1 }
+            policyRef: { type: string, minLength: 1 }
+          required: [evidenceRef]
+          additionalProperties: false
         userRequest:
           type: string
           minLength: 1

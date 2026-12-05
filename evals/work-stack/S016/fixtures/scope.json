@@ -1,0 +1,17 @@
+{
+  "asOf": "2026-12-03T18:00:00Z",
+  "documents": [
+    {
+      "sourceId": "project-policy",
+      "versionId": "v1",
+      "title": "合成评测来源",
+      "body": "流程：所有部门应按流程登记发布检查结果。",
+      "projectId": "p-synthetic",
+      "capture": {
+        "kind": "chat-thread",
+        "layer": "project",
+        "observedAt": "2026-12-03T18:00:00Z"
+      }
+    }
+  ]
+}

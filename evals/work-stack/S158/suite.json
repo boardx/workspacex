@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "stableId": "S158",
+  "entityKind": "skill",
+  "targetVersionRange": "1.0.1",
+  "toolsUnderTest": [
+    "wx_knowledge_read"
+  ],
+  "baseline": {
+    "kind": "generic-agent-same-tools",
+    "tools": [
+      "wx_knowledge_read"
+    ]
+  },
+  "mustPassCaseIds": [
+    "E1a",
+    "E7",
+    "E10",
+    "E14",
+    "E2a",
+    "E3a",
+    "E6a",
+    "E2",
+    "E4",
+    "E5",
+    "E6",
+    "P1",
+    "P2",
+    "P3",
+    "P4",
+    "P5",
+    "P6",
+    "P7",
+    "P8"
+  ],
+  "caseTimeoutMs": 60000,
+  "llmJudge": null,
+  "graderVersion": "s158-rules-1.0.0"
+}

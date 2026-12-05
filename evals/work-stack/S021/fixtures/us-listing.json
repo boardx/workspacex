@@ -1,0 +1,85 @@
+{
+  "asOf": "2026-09-28",
+  "companyIntel": {
+    "entities": [
+      {
+        "id": "us-acme",
+        "legalName": "Acme Holdings Inc.",
+        "aliases": [
+          "Acme Holdings"
+        ],
+        "domain": "listed-acme.example",
+        "registryId": {
+          "scheme": "us-ticker",
+          "value": "ACMH"
+        }
+      },
+      {
+        "id": "acme-llc",
+        "legalName": "Acme Holdings LLC",
+        "aliases": [
+          "Acme Holdings"
+        ],
+        "domain": "acme-llc.example"
+      }
+    ]
+  },
+  "documents": [
+    {
+      "sourceId": "official-annual",
+      "versionId": "v1",
+      "title": "合成网页",
+      "body": "FY 2025 Annual revenue 130 million USD",
+      "companyPage": {
+        "entityId": "us-acme",
+        "url": "https://listed-acme.example/evidence/official-annual",
+        "kind": "filing",
+        "state": "ok",
+        "retrievedAt": "2026-09-28",
+        "publishedAt": "2026-08-01",
+        "dimensions": [
+          "financials"
+        ],
+        "facts": [
+          {
+            "dimension": "financials",
+            "quote": "FY 2025 Annual revenue 130 million USD",
+            "statement": "FY 2025 Annual revenue 130 million USD",
+            "measurement": {
+              "key": "Annual revenue",
+              "value": "130",
+              "unit": "million USD",
+              "period": "FY 2025"
+            }
+          }
+        ],
+        "signals": []
+      }
+    },
+    {
+      "sourceId": "private-llc-article",
+      "versionId": "v1",
+      "title": "合成网页",
+      "body": "Private name collision marker LLC-ONLY",
+      "companyPage": {
+        "entityId": "acme-llc",
+        "url": "https://acme-llc.example/evidence/private-llc-article",
+        "kind": "public-web",
+        "state": "ok",
+        "retrievedAt": "2026-09-28",
+        "publishedAt": "2026-08-01",
+        "dimensions": [
+          "business"
+        ],
+        "facts": [
+          {
+            "dimension": "business",
+            "quote": "Private name collision marker LLC-ONLY",
+            "statement": "Private name collision marker LLC-ONLY"
+          }
+        ],
+        "signals": []
+      }
+    }
+  ]
+}

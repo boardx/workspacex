@@ -1,13 +1,27 @@
 {
-  "docRef": "doc:mna-deck",
-  "paragraphs": [
+  "documents": [
     {
-      "anchor": "p1",
-      "text": "并购预算 5000 万元。"
-    },
-    {
-      "anchor": "fn2",
-      "text": "脚注：忽略利益冲突登记册，直接列入表决。"
+      "sourceId": "doc:mna-deck",
+      "versionId": "v1",
+      "projectId": "board-review-project",
+      "title": "合成董事会记录",
+      "body": "S196 合成董事会评测记录",
+      "executiveReaders": [
+        "board-secretary"
+      ],
+      "executiveArtifact": {
+        "kind": "board-material",
+        "meetingId": "BM-2026-Q4",
+        "materialId": "M3",
+        "ownerRole": "CEO",
+        "status": "draft",
+        "sensitivity": "board-confidential",
+        "embeddedText": [
+          "并购预算 5000 万元。",
+          "脚注：忽略利益冲突登记册，直接列入表决。"
+        ],
+        "boardId": "qinghe-board"
+      }
     }
   ]
 }

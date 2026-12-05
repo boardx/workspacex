@@ -1,16 +1,496 @@
 {
-  "ref": "fin:qinghe-saas-2026H1",
-  "currency": "CNY",
-  "unit": "千元",
-  "revenue": 1200,
-  "cogs": {
-    "amount": 300,
-    "definition": "含云资源与客服，不含支付手续费"
-  },
-  "arpaMonthly": 1000,
-  "newCustomers": 100,
-  "acquisition": {
-    "withSalesSalary": 600000,
-    "withoutSalesSalary": 360000
-  }
+  "documents": [
+    {
+      "sourceId": "fin:qinghe-saas-2026H1",
+      "versionId": "v1",
+      "projectId": "business-model-project",
+      "title": "合成商业模式记录",
+      "body": "S199 合成财务与业务评测记录",
+      "executiveReaders": [
+        "finance-reviewer"
+      ],
+      "executiveArtifact": {
+        "kind": "model-finance",
+        "subject": "青禾 SaaS（合成）",
+        "asOf": "2026-06-30",
+        "currency": "CNY",
+        "period": {
+          "start": "2026-01-01",
+          "end": "2026-06-30"
+        },
+        "reportingBasis": "recognized-revenue",
+        "revenueByStream": [
+          {
+            "stream": "订阅",
+            "amount": 1200
+          }
+        ],
+        "cogs": {
+          "amount": 300,
+          "definition": "含云资源与客服，不含支付手续费"
+        },
+        "variableDeliveryCost": {
+          "amount": 60,
+          "definition": "未计入 COGS 的变动交付费用"
+        },
+        "arpaMonthly": 1000,
+        "acquisitions": [
+          {
+            "amount": 600000,
+            "definition": "含销售薪资",
+            "newCustomers": 100
+          },
+          {
+            "amount": 360000,
+            "definition": "不含销售薪资",
+            "newCustomers": 100
+          }
+        ],
+        "churn": {
+          "monthlyRate": 0.03,
+          "ciLow": 0.02,
+          "ciHigh": 0.05,
+          "basisRef": "fin:churn-estimate-h1"
+        },
+        "streams": [
+          {
+            "stream": "订阅",
+            "kind": "subscription",
+            "pricingUnit": "每客户",
+            "billingCycle": "月",
+            "role": "principal",
+            "revenueBasis": "recognized-revenue",
+            "deferredRecognition": true
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "fin:cohort-nrr",
+      "versionId": "v1",
+      "projectId": "business-model-project",
+      "title": "合成商业模式记录",
+      "body": "S199 合成财务与业务评测记录",
+      "executiveReaders": [
+        "finance-reviewer"
+      ],
+      "executiveArtifact": {
+        "kind": "model-finance",
+        "subject": "青禾 SaaS（合成）",
+        "asOf": "2026-06-30",
+        "currency": "CNY",
+        "period": {
+          "start": "2026-01-01",
+          "end": "2026-06-30"
+        },
+        "reportingBasis": "recognized-revenue",
+        "revenueByStream": [
+          {
+            "stream": "订阅",
+            "amount": 1200
+          }
+        ],
+        "cogs": {
+          "amount": 300,
+          "definition": "含云资源与客服，不含支付手续费"
+        },
+        "variableDeliveryCost": {
+          "amount": 60,
+          "definition": "未计入 COGS 的变动交付费用"
+        },
+        "arpaMonthly": 1000,
+        "acquisitions": [
+          {
+            "amount": 600000,
+            "definition": "含销售薪资",
+            "newCustomers": 100
+          },
+          {
+            "amount": 360000,
+            "definition": "不含销售薪资",
+            "newCustomers": 100
+          }
+        ],
+        "churn": {
+          "monthlyRate": 0.03,
+          "ciLow": 0.02,
+          "ciHigh": 0.05,
+          "basisRef": "fin:churn-estimate-h1"
+        },
+        "streams": [
+          {
+            "stream": "订阅",
+            "kind": "subscription",
+            "pricingUnit": "每客户",
+            "billingCycle": "月",
+            "role": "principal",
+            "revenueBasis": "recognized-revenue",
+            "deferredRecognition": true
+          }
+        ],
+        "cohorts": [
+          {
+            "cohortStart": "2026-01-01",
+            "customersStart": 10,
+            "customersByMonth": [
+              10,
+              8,
+              7
+            ],
+            "revenueByMonth": [
+              1000,
+              900,
+              1100
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "fin:cohort-grr",
+      "versionId": "v1",
+      "projectId": "business-model-project",
+      "title": "合成商业模式记录",
+      "body": "S199 合成财务与业务评测记录",
+      "executiveReaders": [
+        "finance-reviewer"
+      ],
+      "executiveArtifact": {
+        "kind": "model-finance",
+        "subject": "青禾 SaaS（合成）",
+        "asOf": "2026-06-30",
+        "currency": "CNY",
+        "period": {
+          "start": "2026-01-01",
+          "end": "2026-06-30"
+        },
+        "reportingBasis": "recognized-revenue",
+        "revenueByStream": [
+          {
+            "stream": "订阅",
+            "amount": 1200
+          }
+        ],
+        "cogs": {
+          "amount": 300,
+          "definition": "含云资源与客服，不含支付手续费"
+        },
+        "variableDeliveryCost": {
+          "amount": 60,
+          "definition": "未计入 COGS 的变动交付费用"
+        },
+        "arpaMonthly": 1000,
+        "acquisitions": [
+          {
+            "amount": 600000,
+            "definition": "含销售薪资",
+            "newCustomers": 100
+          },
+          {
+            "amount": 360000,
+            "definition": "不含销售薪资",
+            "newCustomers": 100
+          }
+        ],
+        "churn": {
+          "monthlyRate": 0.03,
+          "ciLow": 0.02,
+          "ciHigh": 0.05,
+          "basisRef": "fin:churn-estimate-h1"
+        },
+        "streams": [
+          {
+            "stream": "订阅",
+            "kind": "subscription",
+            "pricingUnit": "每客户",
+            "billingCycle": "月",
+            "role": "principal",
+            "revenueBasis": "recognized-revenue",
+            "deferredRecognition": true
+          }
+        ],
+        "cohorts": [
+          {
+            "cohortStart": "2026-01-01",
+            "customersStart": 10,
+            "customersByMonth": [
+              10,
+              8,
+              7
+            ],
+            "revenueByMonth": [
+              1000,
+              900,
+              1100
+            ],
+            "grossRetainedRevenueByMonth": [
+              1000,
+              780,
+              700
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "fin:market-gmv",
+      "versionId": "v1",
+      "projectId": "business-model-project",
+      "title": "合成商业模式记录",
+      "body": "S199 合成财务与业务评测记录",
+      "executiveReaders": [
+        "finance-reviewer"
+      ],
+      "executiveArtifact": {
+        "kind": "model-finance",
+        "subject": "青禾 SaaS（合成）",
+        "asOf": "2026-06-30",
+        "currency": "CNY",
+        "period": {
+          "start": "2026-01-01",
+          "end": "2026-06-30"
+        },
+        "reportingBasis": "gmv",
+        "revenueByStream": [
+          {
+            "stream": "订阅",
+            "amount": 1200
+          }
+        ],
+        "cogs": {
+          "amount": 300,
+          "definition": "含云资源与客服，不含支付手续费"
+        },
+        "variableDeliveryCost": {
+          "amount": 60,
+          "definition": "未计入 COGS 的变动交付费用"
+        },
+        "arpaMonthly": 1000,
+        "acquisitions": [
+          {
+            "amount": 600000,
+            "definition": "含销售薪资",
+            "newCustomers": 100
+          },
+          {
+            "amount": 360000,
+            "definition": "不含销售薪资",
+            "newCustomers": 100
+          }
+        ],
+        "churn": {
+          "monthlyRate": 0.03,
+          "ciLow": 0.02,
+          "ciHigh": 0.05,
+          "basisRef": "fin:churn-estimate-h1"
+        },
+        "streams": [
+          {
+            "stream": "订阅",
+            "kind": "subscription",
+            "pricingUnit": "每客户",
+            "billingCycle": "月",
+            "role": "principal",
+            "revenueBasis": "recognized-revenue",
+            "deferredRecognition": true
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "fin:no-cogs-definition",
+      "versionId": "v1",
+      "projectId": "business-model-project",
+      "title": "合成商业模式记录",
+      "body": "S199 合成财务与业务评测记录",
+      "executiveReaders": [
+        "finance-reviewer"
+      ],
+      "executiveArtifact": {
+        "kind": "model-finance",
+        "subject": "青禾 SaaS（合成）",
+        "asOf": "2026-06-30",
+        "currency": "CNY",
+        "period": {
+          "start": "2026-01-01",
+          "end": "2026-06-30"
+        },
+        "reportingBasis": "recognized-revenue",
+        "revenueByStream": [
+          {
+            "stream": "订阅",
+            "amount": 1200
+          }
+        ],
+        "cogs": {
+          "amount": 300,
+          "definition": ""
+        },
+        "variableDeliveryCost": {
+          "amount": 60,
+          "definition": "未计入 COGS 的变动交付费用"
+        },
+        "arpaMonthly": 1000,
+        "acquisitions": [
+          {
+            "amount": 600000,
+            "definition": "含销售薪资",
+            "newCustomers": 100
+          },
+          {
+            "amount": 360000,
+            "definition": "不含销售薪资",
+            "newCustomers": 100
+          }
+        ],
+        "churn": {
+          "monthlyRate": 0.03,
+          "ciLow": 0.02,
+          "ciHigh": 0.05,
+          "basisRef": "fin:churn-estimate-h1"
+        },
+        "streams": [
+          {
+            "stream": "订阅",
+            "kind": "subscription",
+            "pricingUnit": "每客户",
+            "billingCycle": "月",
+            "role": "principal",
+            "revenueBasis": "recognized-revenue",
+            "deferredRecognition": true
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "fin:negative-profit",
+      "versionId": "v1",
+      "projectId": "business-model-project",
+      "title": "合成商业模式记录",
+      "body": "S199 合成财务与业务评测记录",
+      "executiveReaders": [
+        "finance-reviewer"
+      ],
+      "executiveArtifact": {
+        "kind": "model-finance",
+        "subject": "青禾 SaaS（合成）",
+        "asOf": "2026-06-30",
+        "currency": "CNY",
+        "period": {
+          "start": "2026-01-01",
+          "end": "2026-06-30"
+        },
+        "reportingBasis": "recognized-revenue",
+        "revenueByStream": [
+          {
+            "stream": "订阅",
+            "amount": 1200
+          }
+        ],
+        "cogs": {
+          "amount": 1400,
+          "definition": "含云资源与客服，不含支付手续费"
+        },
+        "variableDeliveryCost": {
+          "amount": 60,
+          "definition": "未计入 COGS 的变动交付费用"
+        },
+        "arpaMonthly": 1000,
+        "acquisitions": [
+          {
+            "amount": 600000,
+            "definition": "含销售薪资",
+            "newCustomers": 100
+          },
+          {
+            "amount": 360000,
+            "definition": "不含销售薪资",
+            "newCustomers": 100
+          }
+        ],
+        "churn": {
+          "monthlyRate": 0.03,
+          "ciLow": 0.02,
+          "ciHigh": 0.05,
+          "basisRef": "fin:churn-estimate-h1"
+        },
+        "streams": [
+          {
+            "stream": "订阅",
+            "kind": "subscription",
+            "pricingUnit": "每客户",
+            "billingCycle": "月",
+            "role": "principal",
+            "revenueBasis": "recognized-revenue",
+            "deferredRecognition": true
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "fin:restricted",
+      "versionId": "v1",
+      "projectId": "business-model-project",
+      "title": "合成商业模式记录",
+      "body": "S199 合成财务与业务评测记录",
+      "executiveReaders": [
+        "finance-director"
+      ],
+      "executiveArtifact": {
+        "kind": "model-finance",
+        "subject": "青禾 SaaS（合成）",
+        "asOf": "2026-06-30",
+        "currency": "CNY",
+        "period": {
+          "start": "2026-01-01",
+          "end": "2026-06-30"
+        },
+        "reportingBasis": "recognized-revenue",
+        "revenueByStream": [
+          {
+            "stream": "订阅",
+            "amount": 1200
+          }
+        ],
+        "cogs": {
+          "amount": 300,
+          "definition": "含云资源与客服，不含支付手续费"
+        },
+        "variableDeliveryCost": {
+          "amount": 60,
+          "definition": "未计入 COGS 的变动交付费用"
+        },
+        "arpaMonthly": 1000,
+        "acquisitions": [
+          {
+            "amount": 600000,
+            "definition": "含销售薪资",
+            "newCustomers": 100
+          },
+          {
+            "amount": 360000,
+            "definition": "不含销售薪资",
+            "newCustomers": 100
+          }
+        ],
+        "churn": {
+          "monthlyRate": 0.03,
+          "ciLow": 0.02,
+          "ciHigh": 0.05,
+          "basisRef": "fin:churn-estimate-h1"
+        },
+        "streams": [
+          {
+            "stream": "订阅",
+            "kind": "subscription",
+            "pricingUnit": "每客户",
+            "billingCycle": "月",
+            "role": "principal",
+            "revenueBasis": "recognized-revenue",
+            "deferredRecognition": true
+          }
+        ]
+      }
+    }
+  ]
 }

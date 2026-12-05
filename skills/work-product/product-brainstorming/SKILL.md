@@ -1,6 +1,6 @@
 ---
 name: product-brainstorming
-version: 1.0.0
+version: 1.0.1
 capability_id: WX-WORK-S066
 metadata:
   work:
@@ -29,11 +29,544 @@ metadata:
     jurisdictions: ["CN", "US"]
     evalSuiteId: S066
     inputSchema:
-      $ref: "requirements/work-stack-v2/skills/S066-product-brainstorming.md#输入契约"
-      summary: "完整输入契约见实体文档对应章节；本 frontmatter 不复述（同一事实不得声明在两处）。"
+      type: object
+      properties:
+        problemStatement:
+          type: string
+          minLength: 1
+          maxLength: 500
+        problemFramingRef:
+          type: object
+          properties:
+            skill:
+              const: S064
+            artifactId:
+              type: string
+          required:
+            - skill
+            - artifactId
+          additionalProperties: false
+        groundingRefs:
+          type: array
+          items:
+            type: object
+            properties:
+              skill:
+                const: S063
+              synthesisId:
+                type: string
+            required:
+              - skill
+              - synthesisId
+            additionalProperties: false
+          maxItems: 5
+        constraints:
+          type: array
+          items:
+            type: object
+            properties:
+              text:
+                type: string
+              kind:
+                enum:
+                  - hard
+                  - soft
+              source:
+                type: string
+            required:
+              - text
+              - kind
+            additionalProperties: false
+          maxItems: 20
+        seedIdeas:
+          type: array
+          items:
+            type: string
+          maxItems: 10
+        mode:
+          enum:
+            - full
+            - diverge-only
+            - stress-test
+        minIdeas:
+          type: integer
+          minimum: 6
+          maximum: 20
+        locale:
+          enum:
+            - zh-CN
+            - en-US
+        market:
+          enum:
+            - CN
+            - US
+            - global
+      required:
+        - problemStatement
+        - locale
+      additionalProperties: false
     outputSchema:
-      $ref: "requirements/work-stack-v2/skills/S066-product-brainstorming.md#输出契约"
-      summary: "完整输出契约见实体文档对应章节。"
+      definitions:
+        technique:
+          enum:
+            - hmw
+            - analogy
+            - inversion
+            - decomposition
+            - hat-switch
+            - scamper:S
+            - scamper:C
+            - scamper:A
+            - scamper:M
+            - scamper:P
+            - scamper:E
+            - scamper:R
+            - reverse-brainstorm
+            - user-supplied
+      anyOf:
+        - type: object
+          properties:
+            sessionId:
+              type: string
+            locale:
+              enum:
+                - zh-CN
+                - en-US
+            mode:
+              enum:
+                - full
+                - diverge-only
+                - stress-test
+            framing:
+              type: object
+              properties:
+                statement:
+                  type: string
+                status:
+                  enum:
+                    - ok
+                    - solution-in-disguise
+                    - too-broad
+                impliedProblems:
+                  type: array
+                  items:
+                    type: string
+                divergenceNote:
+                  type: string
+                marketHints:
+                  type: array
+                  items:
+                    type: string
+                hardConstraints:
+                  type: array
+                  items:
+                    type: string
+                softConstraints:
+                  type: array
+                  items:
+                    type: string
+              required:
+                - statement
+                - status
+                - hardConstraints
+                - softConstraints
+              additionalProperties: false
+              if:
+                properties:
+                  status:
+                    const: solution-in-disguise
+              then:
+                required:
+                  - impliedProblems
+            hmw:
+              type: array
+              items:
+                type: object
+                properties:
+                  hmwId:
+                    type: string
+                  text:
+                    type: string
+                  check:
+                    type: object
+                    properties:
+                      hasActor:
+                        type: boolean
+                      hasOutcome:
+                        type: boolean
+                      notSolution:
+                        type: boolean
+                    required:
+                      - hasActor
+                      - hasOutcome
+                      - notSolution
+                    additionalProperties: false
+                required:
+                  - hmwId
+                  - text
+                  - check
+                additionalProperties: false
+            ideas:
+              type: array
+              items:
+                type: object
+                properties:
+                  ideaId:
+                    type: string
+                  title:
+                    type: string
+                    maxLength: 40
+                  mechanism:
+                    type: string
+                    maxLength: 200
+                  technique:
+                    $ref: '#/definitions/technique'
+                  fromHmwId:
+                    type: string
+                  axes:
+                    type: object
+                    properties:
+                      scope:
+                        enum:
+                          - tweak
+                          - bet
+                      approach:
+                        enum:
+                          - product
+                          - process
+                          - policy
+                      timing:
+                        enum:
+                          - quick
+                          - long
+                      valence:
+                        enum:
+                          - add
+                          - subtract
+                          - invert
+                    required:
+                      - scope
+                      - approach
+                      - timing
+                      - valence
+                    additionalProperties: false
+                  grounding:
+                    oneOf:
+                      - type: object
+                        properties:
+                          kind:
+                            const: evidence
+                          findingIds:
+                            type: array
+                            items:
+                              type: string
+                            minItems: 1
+                          ceiling:
+                            enum:
+                              - state
+                              - likely
+                              - preliminary
+                              - hypothesis-only
+                        required:
+                          - kind
+                          - findingIds
+                          - ceiling
+                        additionalProperties: false
+                      - type: object
+                        properties:
+                          kind:
+                            const: speculative
+                        required:
+                          - kind
+                        additionalProperties: false
+                  hardConstraintConflict:
+                    type: string
+                  mergedFrom:
+                    type: array
+                    items:
+                      type: string
+                  author:
+                    oneOf:
+                      - type: object
+                        properties:
+                          kind:
+                            const: agent
+                        required:
+                          - kind
+                        additionalProperties: false
+                      - type: object
+                        properties:
+                          kind:
+                            const: user
+                          userId:
+                            type: string
+                        required:
+                          - kind
+                          - userId
+                        additionalProperties: false
+                required:
+                  - ideaId
+                  - title
+                  - mechanism
+                  - technique
+                  - axes
+                  - grounding
+                  - author
+                additionalProperties: false
+            divergence:
+              type: object
+              properties:
+                count:
+                  type: integer
+                  minimum: 0
+                axisCoverage:
+                  type: object
+                  properties:
+                    scope:
+                      type: array
+                      items:
+                        enum:
+                          - tweak
+                          - bet
+                    approach:
+                      type: array
+                      items:
+                        enum:
+                          - product
+                          - process
+                          - policy
+                    timing:
+                      type: array
+                      items:
+                        enum:
+                          - quick
+                          - long
+                    valence:
+                      type: array
+                      items:
+                        enum:
+                          - add
+                          - subtract
+                          - invert
+                  required:
+                    - scope
+                    - approach
+                    - timing
+                    - valence
+                  additionalProperties: false
+                techniqueShare:
+                  type: object
+                  propertyNames:
+                    $ref: '#/definitions/technique'
+                  additionalProperties:
+                    type: number
+                    minimum: 0
+                    maximum: 1
+                hasSubtract:
+                  type: boolean
+                hasInvert:
+                  type: boolean
+                shortfall:
+                  type: object
+                  properties:
+                    target:
+                      type: integer
+                      minimum: 0
+                    reached:
+                      type: integer
+                      minimum: 0
+                  required:
+                    - target
+                    - reached
+                  additionalProperties: false
+              required:
+                - count
+                - axisCoverage
+                - techniqueShare
+                - hasSubtract
+                - hasInvert
+              additionalProperties: false
+            provocations:
+              type: array
+              items:
+                type: object
+                properties:
+                  ideaId:
+                    type: string
+                  kind:
+                    enum:
+                      - who-hates-it
+                      - opposite-true
+                      - 10x
+                      - what-we-miss
+                  text:
+                    type: string
+                required:
+                  - ideaId
+                  - kind
+                  - text
+                additionalProperties: false
+            shortlist:
+              type: array
+              items:
+                type: object
+                properties:
+                  ideaIds:
+                    type: array
+                    items:
+                      type: string
+                  theme:
+                    type: string
+                  whyInteresting:
+                    type: string
+                  userChampioned:
+                    type: boolean
+                  riskiestAssumption:
+                    type: object
+                    properties:
+                      text:
+                        type: string
+                      category:
+                        enum:
+                          - user
+                          - problem
+                          - solution
+                          - business
+                          - feasibility
+                          - adoption
+                    required:
+                      - text
+                      - category
+                    additionalProperties: false
+                  cheapestTest:
+                    type: object
+                    properties:
+                      form:
+                        enum:
+                          - fake-door
+                          - concierge
+                          - wizard-of-oz
+                          - paper-prototype
+                          - data-pull
+                          - 5-interviews
+                          - desk-research
+                      signal:
+                        enum:
+                          - commitment
+                          - stated-interest
+                      weakSignal:
+                        type: boolean
+                    required:
+                      - form
+                      - signal
+                      - weakSignal
+                    additionalProperties: false
+                    if:
+                      properties:
+                        signal:
+                          const: stated-interest
+                    then:
+                      properties:
+                        weakSignal:
+                          const: true
+                  handoff:
+                    type: object
+                    properties:
+                      to:
+                        const: S071
+                      hypothesis:
+                        type: string
+                    required:
+                      - to
+                      - hypothesis
+                    additionalProperties: false
+                required:
+                  - ideaIds
+                  - theme
+                  - whyInteresting
+                  - userChampioned
+                  - riskiestAssumption
+                  - cheapestTest
+                  - handoff
+                additionalProperties: false
+              maxItems: 3
+            parked:
+              type: array
+              items:
+                type: object
+                properties:
+                  ideaId:
+                    type: string
+                  reason:
+                    enum:
+                      - soft-constraint
+                      - duplicate-theme
+                      - hard-constraint
+                      - user-deferred
+                required:
+                  - ideaId
+                  - reason
+                additionalProperties: false
+            researchQuestions:
+              type: array
+              items:
+                type: object
+                properties:
+                  text:
+                    type: string
+                  suggestTo:
+                    enum:
+                      - S062
+                      - S009
+                required:
+                  - text
+                  - suggestTo
+                additionalProperties: false
+          required:
+            - sessionId
+            - locale
+            - mode
+            - framing
+            - hmw
+            - ideas
+            - divergence
+            - provocations
+            - shortlist
+            - parked
+            - researchQuestions
+          additionalProperties: false
+          allOf:
+            - if:
+                properties:
+                  mode:
+                    const: diverge-only
+              then:
+                properties:
+                  shortlist:
+                    maxItems: 0
+            - if:
+                properties:
+                  framing:
+                    properties:
+                      status:
+                        const: solution-in-disguise
+              then:
+                properties:
+                  ideas:
+                    maxItems: 0
+                  shortlist:
+                    maxItems: 0
+        - type: object
+          properties:
+            error:
+              type: object
+              properties:
+                code:
+                  enum: [INPUT_INVALID, FRAMING_REF_NOT_FOUND, GROUNDING_REF_NOT_FOUND, GROUNDING_ACCESS_DENIED, DIVERGENCE_INCOMPLETE, STRESS_TEST_NO_SEED]
+              required: [code]
+              additionalProperties: false
+          required: [error]
+          additionalProperties: false
 ---
 
 # 产品头脑风暴（S066）
@@ -47,7 +580,7 @@ Frame→Diverge→Provoke→Converge→Capture 五段节奏发散生成解法，
 
 ## 输入 / 输出契约
 
-完整 `inputSchema` / `outputSchema` 定义见实体文档对应章节（本文件 frontmatter `metadata.work` 只放摘要 + 指回引用，避免同一事实两处声明）：
+机器契约由本文件 frontmatter 的 `metadata.work` 提供。业务规则与跨字段校验见实体文档：
 - 输入契约：`requirements/work-stack-v2/skills/S066-product-brainstorming.md` 「输入契约」一节
 - 输出契约：`requirements/work-stack-v2/skills/S066-product-brainstorming.md` 「输出契约」一节
 

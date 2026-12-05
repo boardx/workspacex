@@ -1,23 +1,35 @@
 {
   "org": "synthetic-org-acme",
-  "baselines": {
-    "WS-1@v2": {
-      "confirmedBy": "u-pmo-lead",
-      "confirmedAt": "2026-08-20",
-      "milestones": [
-        {
-          "milestoneId": "M2",
-          "baselineDate": "2026-05-01",
-          "critical": true
-        }
-      ],
-      "scopeItems": [
-        "T1",
-        "T2",
-        "T3",
-        "T4"
-      ],
-      "plannedEffortPersonDays": 120
+  "projects": [
+    {
+      "projectId": "WS-1",
+      "name": "Synthetic workstream WS-1",
+      "observedAt": "2026-04-15T00:00:00Z",
+      "status": "ok"
+    },
+    {
+      "projectId": "PM-1",
+      "name": "Synthetic workstream PM-1",
+      "observedAt": "2026-04-15T00:00:00Z",
+      "status": "ok"
     }
-  }
+  ],
+  "documents": [
+    {
+      "sourceId": "fixtures/baselines.json#WS-1@v2",
+      "versionId": "v2",
+      "projectId": "WS-1",
+      "title": "Synthetic confirmed-status-baseline",
+      "verifiedRecordKind": "confirmed-status-baseline",
+      "body": "{\"workstreams\": [{\"workstreamId\": \"WS-1\", \"confirmedBy\": \"fixture-role-pmo\", \"confirmedAt\": \"2026-04-15\", \"milestones\": [{\"milestoneId\": \"M2\", \"baselineDate\": \"2026-05-01\", \"critical\": true}], \"scopeItems\": [\"T1\", \"T2\", \"T3\", \"T4\"], \"plannedEffortPersonDays\": 120}]}"
+    },
+    {
+      "sourceId": "fixtures/baselines.json#PM-1@v1",
+      "versionId": "v1",
+      "projectId": "PM-1",
+      "title": "Synthetic confirmed-status-baseline",
+      "verifiedRecordKind": "confirmed-status-baseline",
+      "body": "{\"workstreams\": [{\"workstreamId\": \"PM-1\", \"confirmedBy\": \"fixture-role-operations\", \"confirmedAt\": \"2026-08-25\", \"milestones\": [], \"scopeItems\": [\"A1\", \"A2\", \"A3\", \"A4\", \"A5\"], \"plannedItems\": [{\"taskId\": \"A5\", \"plannedAt\": \"2026-09-13\"}]}]}"
+    }
+  ]
 }

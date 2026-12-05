@@ -192,6 +192,8 @@ metadata:
                       - related
                   content:
                     type: string
+                  altText:
+                    type: string
                 required:
                   - kind
                   - content

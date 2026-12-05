@@ -1,6 +1,6 @@
 ---
 name: crm-hygiene
-version: 1.0.0
+version: 1.0.1
 capability_id: WX-WORK-S034
 metadata:
   work:
@@ -30,11 +30,484 @@ metadata:
     jurisdictions: ["CN", "US"]
     evalSuiteId: S034
     inputSchema:
-      $ref: "requirements/work-stack-v2/skills/S034-crm-hygiene.md#输入契约"
-      summary: "见实体文档输入契约。"
+      type: object
+      properties:
+        mode:
+          enum:
+            - lead-gate
+            - pipeline-audit
+        asOf:
+          type: string
+        scope:
+          type: object
+          properties:
+            kind:
+              enum:
+                - self
+                - team
+                - org
+                - record-set
+            teamId:
+              type: string
+            recordIds:
+              type: array
+              items:
+                type: string
+          required:
+            - kind
+          additionalProperties: false
+          if:
+            properties:
+              kind:
+                const: record-set
+          then:
+            required:
+              - recordIds
+            properties:
+              recordIds:
+                minItems: 1
+        records:
+          type: array
+          items:
+            type: object
+            properties:
+              recordType:
+                enum:
+                  - lead
+                  - contact
+                  - opportunity
+              sourceRecordRef:
+                type: string
+              ownerId:
+                type: string
+              fields:
+                type: object
+                additionalProperties:
+                  type:
+                    - string
+                    - number
+                    - 'null'
+              fieldHistory:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    field:
+                      type: string
+                    changedAt:
+                      type: string
+                  required:
+                    - field
+                    - changedAt
+                  additionalProperties: false
+              contactRoles:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    contactRef:
+                      type: string
+                    role:
+                      type: string
+                  required:
+                    - contactRef
+                  additionalProperties: false
+            required:
+              - recordType
+              - sourceRecordRef
+              - ownerId
+              - fields
+            additionalProperties: false
+        crmSchema:
+          type: object
+          properties:
+            fields:
+              type: array
+              items:
+                type: object
+                properties:
+                  apiName:
+                    type: string
+                  label:
+                    type: string
+                  type:
+                    type: string
+                  semantic:
+                    type: string
+                  picklist:
+                    type: array
+                    items:
+                      type: string
+                required:
+                  - apiName
+                  - label
+                  - type
+                additionalProperties: false
+            stageRequiredFields:
+              type: object
+              additionalProperties:
+                type: array
+                items:
+                  type: string
+            stageMedianDays:
+              type: object
+              additionalProperties:
+                type: object
+                properties:
+                  median:
+                    type: number
+                  n:
+                    type: number
+                required:
+                  - median
+                  - n
+                additionalProperties: false
+          required:
+            - fields
+          additionalProperties: false
+        thresholds:
+          type: object
+          properties:
+            activityStaleDays:
+              type: number
+              exclusiveMinimum: 0
+            nextStepStaleDays:
+              type: number
+              exclusiveMinimum: 0
+            stuckMultiplier:
+              type: number
+              exclusiveMinimum: 0
+            closeUnmovedDays:
+              type: number
+              exclusiveMinimum: 0
+          additionalProperties: false
+        jurisdiction:
+          enum:
+            - CN
+            - US
+            - mixed
+        previousReportRef:
+          type: string
+      required:
+        - mode
+        - asOf
+        - scope
+      additionalProperties: false
     outputSchema:
-      $ref: "requirements/work-stack-v2/skills/S034-crm-hygiene.md#输出契约"
-      summary: "见实体文档输出契约；本 SKILL.md 不复述其字段定义，避免同一事实两处声明。"
+      type: object
+      properties:
+        mode:
+          enum:
+            - lead-gate
+            - pipeline-audit
+        asOf:
+          type: string
+        asOfSource:
+          enum:
+            - input
+            - upload-max-date
+        scopeVerified:
+          type: object
+          properties:
+            kind:
+              enum:
+                - self
+                - team
+                - org
+                - record-set
+                - caller-supplied
+            narrowedFrom:
+              type: string
+          required:
+            - kind
+          additionalProperties: false
+        coverage:
+          type: object
+          properties:
+            recordsAudited:
+              type: number
+            rulesRun:
+              type: array
+              items:
+                type: string
+            rulesSkipped:
+              type: array
+              items:
+                type: object
+                properties:
+                  rule:
+                    type: string
+                  reason:
+                    enum:
+                      - not-queried
+                      - insufficient-history
+                      - capability-missing
+                required:
+                  - rule
+                  - reason
+                additionalProperties: false
+          required:
+            - recordsAudited
+            - rulesRun
+            - rulesSkipped
+          additionalProperties: false
+        findings:
+          type: array
+          items:
+            type: object
+            properties:
+              sourceRecordRef:
+                type: string
+              ownerId:
+                type: string
+              rule:
+                type: string
+              severity:
+                enum:
+                  - critical
+                  - attention
+                  - info
+              observed:
+                type: object
+                properties:
+                  field:
+                    type: string
+                  value:
+                    type:
+                      - string
+                      - number
+                      - 'null'
+                  state:
+                    enum:
+                      - blank
+                      - value
+                required:
+                  - field
+                  - value
+                  - state
+                additionalProperties: false
+              detail:
+                type: string
+            required:
+              - sourceRecordRef
+              - ownerId
+              - rule
+              - severity
+              - observed
+              - detail
+            additionalProperties: false
+        duplicateClusters:
+          type: array
+          items:
+            type: object
+            properties:
+              clusterId:
+                type: string
+              members:
+                type: array
+                items:
+                  type: string
+              matchBasis:
+                type: array
+                items:
+                  type: string
+              confidence:
+                enum:
+                  - exact-key
+                  - strong
+                  - weak
+            required:
+              - clusterId
+              - members
+              - matchBasis
+              - confidence
+            additionalProperties: false
+        recordVerdicts:
+          type: array
+          items:
+            type: object
+            properties:
+              sourceRecordRef:
+                type: string
+              verdict:
+                enum:
+                  - usable
+                  - usable-with-caveats
+                  - quarantine
+              ruleIds:
+                type: array
+                items:
+                  type: string
+            required:
+              - sourceRecordRef
+              - verdict
+              - ruleIds
+            additionalProperties: false
+        fixProposals:
+          type: array
+          items:
+            type: object
+            properties:
+              sourceRecordRef:
+                type: string
+              field:
+                type: string
+              from:
+                type:
+                  - string
+                  - number
+                  - 'null'
+              to:
+                anyOf:
+                  - type: string
+                  - type: number
+                  - const: needs-owner-input
+              basis:
+                enum:
+                  - rule-derived
+                  - content-derived
+              evidence:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    ref:
+                      type: string
+                    excerpt:
+                      type: string
+                  required:
+                    - ref
+                    - excerpt
+                  additionalProperties: false
+            required:
+              - sourceRecordRef
+              - field
+              - from
+              - to
+              - basis
+              - evidence
+            additionalProperties: false
+        mergeProposals:
+          type: array
+          items:
+            type: object
+            properties:
+              clusterId:
+                type: string
+              survivorRef:
+                type: string
+              reason:
+                type: string
+            required:
+              - clusterId
+              - survivorRef
+              - reason
+            additionalProperties: false
+        summary:
+          type: object
+          properties:
+            critical:
+              type: number
+            attention:
+              type: number
+            clean:
+              type: number
+            byRule:
+              type: object
+              additionalProperties:
+                type: number
+            byOwner:
+              type: object
+              additionalProperties:
+                type: number
+          required:
+            - critical
+            - attention
+            - clean
+            - byRule
+            - byOwner
+          additionalProperties: false
+        trend:
+          type: object
+          properties:
+            newIssues:
+              type: number
+            resolved:
+              type: number
+            persisting:
+              type: array
+              items:
+                type: object
+                properties:
+                  sourceRecordRef:
+                    type: string
+                  rule:
+                    type: string
+                  weeks:
+                    type: number
+                required:
+                  - sourceRecordRef
+                  - rule
+                  - weeks
+                additionalProperties: false
+          required:
+            - newIssues
+            - resolved
+            - persisting
+          additionalProperties: false
+        injectionFlags:
+          type: array
+          items:
+            type: object
+            properties:
+              sourceRecordRef:
+                type: string
+              field:
+                type: string
+              excerpt:
+                type: string
+            required:
+              - sourceRecordRef
+              - field
+              - excerpt
+            additionalProperties: false
+        error:
+          type: object
+          properties:
+            code:
+              enum:
+                - HYGIENE_INPUT_INVALID
+                - HYGIENE_FIELD_UNMAPPED
+                - HYGIENE_SCOPE_FORBIDDEN
+                - HYGIENE_EMPTY_SCOPE
+                - HYGIENE_SOURCE_UNAVAILABLE
+            detail:
+              type: string
+            fields:
+              type: array
+              items:
+                type: string
+          required: [code, detail]
+          additionalProperties: false
+      additionalProperties: false
+      oneOf:
+        - required:
+            - mode
+            - asOf
+            - asOfSource
+            - scopeVerified
+            - coverage
+            - findings
+            - duplicateClusters
+            - recordVerdicts
+            - fixProposals
+            - mergeProposals
+            - summary
+            - injectionFlags
+          not:
+            required: [error]
+        - required: [error]
+          maxProperties: 1
 ---
 
 # CRM 卫生检查（S034）
@@ -48,7 +521,7 @@ metadata:
 
 ## 输入 / 输出契约
 
-完整 `inputSchema` / `outputSchema` 定义见实体文档对应章节（本文件 frontmatter `metadata.work` 只放摘要 + 指回引用，避免同一事实两处声明）：
+机器契约由本文件 frontmatter 的 `metadata.work` 提供。业务规则与跨字段校验见实体文档：
 - 输入契约：`requirements/work-stack-v2/skills/S034-crm-hygiene.md` 「输入契约」一节
 - 输出契约：`requirements/work-stack-v2/skills/S034-crm-hygiene.md` 「输出契约」一节
 

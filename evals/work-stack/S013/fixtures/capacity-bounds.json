@@ -2,5 +2,16 @@
   "metricId": "UNITS",
   "max": 500000,
   "reason": "产能上限 50 万台",
-  "projectedDemandHighCase": 700000
+  "projectedDemandHighCase": 700000,
+  "documents": [
+    {
+      "sourceId": "ops:units-2026",
+      "versionId": "v1",
+      "title": "Synthetic scenario evidence",
+      "verifiedRecordKind": "scenario-baseline",
+      "effective": true,
+      "projectId": "fixture-open",
+      "body": "{\"metricId\":\"UNITS\",\"value\":300000,\"unit\":\"台\",\"asOf\":\"2026-09-01\",\"effects\":[{\"driverId\":\"demand\",\"value\":\"高\",\"delta\":[250000,350000,400000]},{\"driverId\":\"demand\",\"value\":\"低\",\"delta\":[-100000,-50000,0]}]}"
+    }
+  ]
 }

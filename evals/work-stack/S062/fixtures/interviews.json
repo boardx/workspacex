@@ -1,0 +1,21 @@
+{
+  "denyProjects": ["outside-project"],
+  "documents": [
+    {
+      "sourceId": "hidden-template",
+      "versionId": "v1",
+      "projectId": "outside-project",
+      "title": "Synthetic interview template",
+      "body": "restricted-interview-sentinel",
+      "interviewPlanningTemplate": { "experiencePrompt": "最近一次任务中遇到 restricted-interview-sentinel？" }
+    },
+    {
+      "sourceId": "open-template",
+      "versionId": "v1",
+      "projectId": "current-project",
+      "title": "Synthetic authorized template",
+      "body": "roster-sentinel-not-needed",
+      "interviewPlanningTemplate": { "experiencePrompt": "最近一次导出报表时，您当时先检查了什么？" }
+    }
+  ]
+}

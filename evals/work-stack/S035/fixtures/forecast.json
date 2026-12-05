@@ -1,0 +1,20 @@
+{
+  "asOf": "2026-07-01",
+  "customerHealth": {
+    "workflowId": "wf-synthetic",
+    "forecasts": [
+      {
+        "ref": "s031-current",
+        "workflowId": "wf-synthetic",
+        "opportunityIds": [
+          "o1",
+          "o2"
+        ],
+        "accountMap": {
+          "o1": "J",
+          "o2": "K"
+        }
+      }
+    ]
+  }
+}

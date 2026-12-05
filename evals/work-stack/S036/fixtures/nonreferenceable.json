@@ -1,0 +1,82 @@
+{
+  "asOf": "2026-09-01",
+  "proposalBuilder": {
+    "actorId": "rep-self",
+    "role": "sales",
+    "opportunity": {
+      "opportunityId": "opp-proposal",
+      "accountId": "account-synthetic",
+      "ownerId": "rep-self",
+      "csmId": "csm-owner"
+    },
+    "catalog": {
+      "version": "book-v1",
+      "verified": true,
+      "entries": [
+        {
+          "sku": "SKU-SEAT",
+          "unit": "seat",
+          "listUnitPrice": 1200,
+          "currency": "USD",
+          "cycleMonths": 12,
+          "taxBasis": "ex-tax"
+        }
+      ],
+      "billingFrequency": "annual",
+      "paymentTermsDays": 30
+    },
+    "bands": {
+      "version": "bands-v1",
+      "items": [
+        {
+          "ceiling": 0.15,
+          "tier": "none"
+        },
+        {
+          "ceiling": 0.25,
+          "tier": "manager"
+        },
+        {
+          "ceiling": 0.35,
+          "tier": "deal-desk"
+        },
+        {
+          "ceiling": 0.4,
+          "tier": "finance-exec"
+        }
+      ]
+    },
+    "validityDays": 20,
+    "content": [
+      {
+        "reqId": "1.1",
+        "reqText": "Support the hosted synthetic workspace.",
+        "ref": "kb-1.1",
+        "version": "v1",
+        "state": "ga",
+        "response": "The current approved workspace supports this requirement.",
+        "approved": true,
+        "proof": {
+          "text": "Private Redwood Bank uses the workspace.",
+          "referenceable": false
+        }
+      }
+    ],
+    "scope": [
+      {
+        "item": "Workspace subscription",
+        "skus": [
+          "SKU-SEAT"
+        ]
+      }
+    ]
+  },
+  "documents": [
+    {
+      "sourceId": "basic",
+      "versionId": "v1",
+      "title": "Synthetic proposal source",
+      "body": "1.1 Support the hosted synthetic workspace."
+    }
+  ]
+}

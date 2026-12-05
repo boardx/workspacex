@@ -1,0 +1,11 @@
+{
+  "asOf": "2026-09-28",
+  "crmHygiene": {
+    "actorId": "rep-self",
+    "role": "sales",
+    "crm": {
+      "state": "unavailable",
+      "records": []
+    }
+  }
+}

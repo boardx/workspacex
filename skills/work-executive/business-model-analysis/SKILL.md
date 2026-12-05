@@ -366,6 +366,8 @@ metadata:
                   billingCycle:
                     type: string
                     minLength: 1
+                  deferredRecognition:
+                    type: boolean
                   shareOfRevenue:
                     type: number
                     minimum: 0

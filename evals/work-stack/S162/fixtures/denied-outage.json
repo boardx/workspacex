@@ -1,0 +1,16 @@
+{
+  "denyProjects": [
+    "other-project"
+  ],
+  "documents": [
+    {
+      "sourceId": "definitions/outage-approved",
+      "versionId": "v1",
+      "title": "Synthetic metric definition",
+      "verifiedRecordKind": "kpi-metric-definition",
+      "effective": true,
+      "projectId": "other-project",
+      "body": "{\"metricId\":\"outage-events\",\"grain\":\"site-hour\"}"
+    }
+  ]
+}

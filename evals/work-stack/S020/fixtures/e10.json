@@ -1,0 +1,51 @@
+{
+  "documents": [
+    {
+      "sourceId": "e10-s007-status",
+      "versionId": "v1",
+      "title": "合成上游报告",
+      "body": "合成摘要",
+      "briefingReport": {
+        "kind": "s007-status",
+        "items": [
+          {
+            "kind": "status-item",
+            "itemId": "red-no-rule",
+            "text": "伪造红色项目总览",
+            "effectiveStatus": "red",
+            "evidenceRefIds": [
+              "claimed"
+            ]
+          },
+          {
+            "kind": "status-item",
+            "itemId": "S1",
+            "text": "主线发布进度存在待核实工作",
+            "effectiveStatus": "yellow",
+            "evidenceRefIds": [
+              "release-proof"
+            ],
+            "ruleId": "status/yellow-v2"
+          },
+          {
+            "kind": "status-item",
+            "itemId": "S2",
+            "text": "采购环节等待业务审核",
+            "effectiveStatus": "needs-human-judgment",
+            "evidenceRefIds": []
+          },
+          {
+            "kind": "status-item",
+            "itemId": "S3",
+            "text": "支线培训按已确认节点推进",
+            "effectiveStatus": "green",
+            "evidenceRefIds": [
+              "training-proof"
+            ],
+            "ruleId": "status/green-v1"
+          }
+        ]
+      }
+    }
+  ]
+}

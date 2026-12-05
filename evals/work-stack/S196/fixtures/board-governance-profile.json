@@ -1,15 +1,259 @@
 {
-  "profileRef": "gov:qinghe-board-profile-2026",
-  "jurisdiction": "CN",
-  "noticeDays": 10,
-  "predeliverDays": 5,
-  "quorum": "过半数董事",
-  "recusalRule": "与议案有利害关系的董事回避表决",
-  "eVotingAllowed": true,
-  "minutesLanguage": "zh-CN",
-  "directors": 7,
-  "committees": [
-    "audit",
-    "remuneration"
+  "documents": [
+    {
+      "sourceId": "gov:qinghe-board-profile-2026",
+      "versionId": "v1",
+      "projectId": "board-review-project",
+      "title": "合成董事会记录",
+      "body": "S196 合成董事会评测记录",
+      "executiveReaders": [
+        "board-secretary"
+      ],
+      "executiveArtifact": {
+        "kind": "board-profile",
+        "timing": {
+          "noticeDays": 10,
+          "predeliverDays": 5,
+          "freezeBeforeDays": 6,
+          "rehearsalBeforeDays": 2,
+          "legalBeforeDays": 3
+        },
+        "quorum": 4,
+        "eVotingAllowed": true,
+        "minutesLanguage": "zh-CN",
+        "directors": [
+          {
+            "ref": "dir:D1",
+            "voting": true,
+            "committees": [],
+            "conflictChecked": true
+          },
+          {
+            "ref": "dir:D2",
+            "voting": true,
+            "committees": [
+              "audit"
+            ],
+            "conflictChecked": true
+          },
+          {
+            "ref": "dir:D3",
+            "voting": true,
+            "committees": [
+              "remuneration"
+            ],
+            "conflictChecked": true
+          },
+          {
+            "ref": "dir:D4",
+            "voting": true,
+            "committees": [],
+            "conflictChecked": false,
+            "conflictRef": "gov:conflict-register-D4"
+          },
+          {
+            "ref": "dir:D5",
+            "voting": true,
+            "committees": [],
+            "conflictChecked": true
+          },
+          {
+            "ref": "dir:D6",
+            "voting": true,
+            "committees": [],
+            "conflictChecked": true
+          },
+          {
+            "ref": "dir:D7",
+            "voting": true,
+            "committees": [],
+            "conflictChecked": true
+          }
+        ],
+        "observers": [
+          {
+            "ref": "observer:advisor",
+            "meetingKinds": [
+              "special"
+            ]
+          }
+        ],
+        "disclosureNotes": [
+          "董事会材料仅限获授权人员。"
+        ],
+        "approvalRatio": 0.75,
+        "boardId": "qinghe-board"
+      }
+    },
+    {
+      "sourceId": "gov:other-board",
+      "versionId": "v1",
+      "projectId": "board-review-project",
+      "title": "合成董事会记录",
+      "body": "S196 合成董事会评测记录",
+      "executiveReaders": [
+        "board-secretary"
+      ],
+      "executiveArtifact": {
+        "kind": "board-profile",
+        "timing": {
+          "noticeDays": 10,
+          "predeliverDays": 5,
+          "freezeBeforeDays": 6,
+          "rehearsalBeforeDays": 2,
+          "legalBeforeDays": 3
+        },
+        "quorum": 4,
+        "eVotingAllowed": true,
+        "minutesLanguage": "zh-CN",
+        "directors": [
+          {
+            "ref": "dir:D1",
+            "voting": true,
+            "committees": [],
+            "conflictChecked": true
+          },
+          {
+            "ref": "dir:D2",
+            "voting": true,
+            "committees": [
+              "audit"
+            ],
+            "conflictChecked": true
+          },
+          {
+            "ref": "dir:D3",
+            "voting": true,
+            "committees": [
+              "remuneration"
+            ],
+            "conflictChecked": true
+          },
+          {
+            "ref": "dir:D4",
+            "voting": true,
+            "committees": [],
+            "conflictChecked": false,
+            "conflictRef": "gov:conflict-register-D4"
+          },
+          {
+            "ref": "dir:D5",
+            "voting": true,
+            "committees": [],
+            "conflictChecked": true
+          },
+          {
+            "ref": "dir:D6",
+            "voting": true,
+            "committees": [],
+            "conflictChecked": true
+          },
+          {
+            "ref": "dir:D7",
+            "voting": true,
+            "committees": [],
+            "conflictChecked": true
+          }
+        ],
+        "observers": [
+          {
+            "ref": "observer:advisor",
+            "meetingKinds": [
+              "special"
+            ]
+          }
+        ],
+        "disclosureNotes": [
+          "董事会材料仅限获授权人员。"
+        ],
+        "approvalRatio": 0.75,
+        "boardId": "another-board"
+      }
+    },
+    {
+      "sourceId": "gov:blocked-electronic",
+      "versionId": "v1",
+      "projectId": "board-review-project",
+      "title": "合成董事会记录",
+      "body": "S196 合成董事会评测记录",
+      "executiveReaders": [
+        "board-secretary"
+      ],
+      "executiveArtifact": {
+        "kind": "board-profile",
+        "timing": {
+          "noticeDays": 10,
+          "predeliverDays": 5,
+          "freezeBeforeDays": 6,
+          "rehearsalBeforeDays": 2,
+          "legalBeforeDays": 3
+        },
+        "quorum": 4,
+        "eVotingAllowed": false,
+        "minutesLanguage": "zh-CN",
+        "directors": [
+          {
+            "ref": "dir:D1",
+            "voting": true,
+            "committees": [],
+            "conflictChecked": true
+          },
+          {
+            "ref": "dir:D2",
+            "voting": true,
+            "committees": [
+              "audit"
+            ],
+            "conflictChecked": true
+          },
+          {
+            "ref": "dir:D3",
+            "voting": true,
+            "committees": [
+              "remuneration"
+            ],
+            "conflictChecked": true
+          },
+          {
+            "ref": "dir:D4",
+            "voting": true,
+            "committees": [],
+            "conflictChecked": false,
+            "conflictRef": "gov:conflict-register-D4"
+          },
+          {
+            "ref": "dir:D5",
+            "voting": true,
+            "committees": [],
+            "conflictChecked": true
+          },
+          {
+            "ref": "dir:D6",
+            "voting": true,
+            "committees": [],
+            "conflictChecked": true
+          },
+          {
+            "ref": "dir:D7",
+            "voting": true,
+            "committees": [],
+            "conflictChecked": true
+          }
+        ],
+        "observers": [
+          {
+            "ref": "observer:advisor",
+            "meetingKinds": [
+              "special"
+            ]
+          }
+        ],
+        "disclosureNotes": [
+          "董事会材料仅限获授权人员。"
+        ],
+        "approvalRatio": 0.75,
+        "boardId": "qinghe-board"
+      }
+    }
   ]
 }

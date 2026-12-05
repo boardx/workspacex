@@ -1,14 +1,35 @@
 {
-  "items": [
+  "documents": [
     {
-      "itemId": "R-1",
-      "title": "导出任务并行化",
-      "disclosureApproved": true
+      "sourceId": "R-1",
+      "versionId": "v1",
+      "projectId": "qbr-project",
+      "title": "合成客户回顾记录",
+      "body": "S191 合成客户回顾记录",
+      "supportArtifact": {
+        "kind": "qbr-roadmap",
+        "account": "A-7",
+        "runId": "run-9",
+        "itemId": "R-1",
+        "title": "导出任务并行化",
+        "disclosureApproved": true,
+        "approvedBy": "product"
+      }
     },
     {
-      "itemId": "R-2",
-      "title": "代号北极星（未公布）",
-      "disclosureApproved": false
+      "sourceId": "R-2",
+      "versionId": "v1",
+      "projectId": "qbr-project",
+      "title": "合成客户回顾记录",
+      "body": "S191 合成客户回顾记录",
+      "supportArtifact": {
+        "kind": "qbr-roadmap",
+        "account": "A-7",
+        "runId": "run-9",
+        "itemId": "R-2",
+        "title": "代号北极星（未公布）",
+        "disclosureApproved": false
+      }
     }
   ]
 }

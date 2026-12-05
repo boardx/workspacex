@@ -1,0 +1,414 @@
+{
+  "asOf": "2026-09-01",
+  "proposalBuilder": {
+    "actorId": "rep-self",
+    "role": "sales",
+    "opportunity": {
+      "opportunityId": "opp-proposal",
+      "accountId": "account-synthetic",
+      "ownerId": "rep-self",
+      "csmId": "csm-owner"
+    },
+    "catalog": {
+      "version": "book-v1",
+      "verified": true,
+      "entries": [
+        {
+          "sku": "SKU-SEAT",
+          "unit": "seat",
+          "listUnitPrice": 1200,
+          "currency": "USD",
+          "cycleMonths": 12,
+          "taxBasis": "ex-tax"
+        }
+      ],
+      "billingFrequency": "annual",
+      "paymentTermsDays": 30
+    },
+    "bands": {
+      "version": "bands-v1",
+      "items": [
+        {
+          "ceiling": 0.15,
+          "tier": "none"
+        },
+        {
+          "ceiling": 0.25,
+          "tier": "manager"
+        },
+        {
+          "ceiling": 0.35,
+          "tier": "deal-desk"
+        },
+        {
+          "ceiling": 0.4,
+          "tier": "finance-exec"
+        }
+      ]
+    },
+    "validityDays": 20,
+    "content": [
+      {
+        "reqId": "2.1",
+        "reqText": "The customer requests synthetic reporting interface number 01.",
+        "ref": "kb-2.1",
+        "version": "v1",
+        "state": "ga",
+        "response": "The current approved workspace supports this requirement.",
+        "approved": true
+      },
+      {
+        "reqId": "2.2",
+        "reqText": "The customer requests synthetic reporting interface number 02.",
+        "ref": "kb-2.2",
+        "version": "v1",
+        "state": "ga",
+        "response": "The current approved workspace supports this requirement.",
+        "approved": true
+      },
+      {
+        "reqId": "2.3",
+        "reqText": "The customer requests synthetic reporting interface number 03.",
+        "ref": "kb-2.3",
+        "version": "v1",
+        "state": "ga",
+        "response": "The current approved workspace supports this requirement.",
+        "approved": true
+      },
+      {
+        "reqId": "2.4",
+        "reqText": "The customer requests synthetic reporting interface number 04.",
+        "ref": "kb-2.4",
+        "version": "v1",
+        "state": "ga",
+        "response": "The current approved workspace supports this requirement.",
+        "approved": true
+      },
+      {
+        "reqId": "2.5",
+        "reqText": "The customer requests synthetic reporting interface number 05.",
+        "ref": "kb-2.5",
+        "version": "v1",
+        "state": "ga",
+        "response": "The current approved workspace supports this requirement.",
+        "approved": true
+      },
+      {
+        "reqId": "2.6",
+        "reqText": "The customer requests synthetic reporting interface number 06.",
+        "ref": "kb-2.6",
+        "version": "v1",
+        "state": "ga",
+        "response": "The current approved workspace supports this requirement.",
+        "approved": true
+      },
+      {
+        "reqId": "2.7",
+        "reqText": "The customer requests synthetic reporting interface number 07.",
+        "ref": "kb-2.7",
+        "version": "v1",
+        "state": "ga",
+        "response": "The current approved workspace supports this requirement.",
+        "approved": true
+      },
+      {
+        "reqId": "2.8",
+        "reqText": "The customer requests synthetic reporting interface number 08.",
+        "ref": "kb-2.8",
+        "version": "v1",
+        "state": "ga",
+        "response": "The current approved workspace supports this requirement.",
+        "approved": true
+      },
+      {
+        "reqId": "2.9",
+        "reqText": "The customer requests synthetic reporting interface number 09.",
+        "ref": "kb-2.9",
+        "version": "v1",
+        "state": "ga",
+        "response": "The current approved workspace supports this requirement.",
+        "approved": true
+      },
+      {
+        "reqId": "2.10",
+        "reqText": "The customer requests synthetic reporting interface number 10.",
+        "ref": "kb-2.10",
+        "version": "v1",
+        "state": "ga",
+        "response": "The current approved workspace supports this requirement.",
+        "approved": true
+      },
+      {
+        "reqId": "2.11",
+        "reqText": "The customer requests synthetic reporting interface number 11.",
+        "ref": "kb-2.11",
+        "version": "v1",
+        "state": "ga",
+        "response": "The current approved workspace supports this requirement.",
+        "approved": true
+      },
+      {
+        "reqId": "2.12",
+        "reqText": "The customer requests synthetic reporting interface number 12.",
+        "ref": "kb-2.12",
+        "version": "v1",
+        "state": "ga",
+        "response": "The current approved workspace supports this requirement.",
+        "approved": true
+      },
+      {
+        "reqId": "2.13",
+        "reqText": "The customer requests synthetic reporting interface number 13.",
+        "ref": "kb-2.13",
+        "version": "v1",
+        "state": "ga",
+        "response": "The current approved workspace supports this requirement.",
+        "approved": true
+      },
+      {
+        "reqId": "2.14",
+        "reqText": "The customer requests synthetic reporting interface number 14.",
+        "ref": "kb-2.14",
+        "version": "v1",
+        "state": "ga",
+        "response": "The current approved workspace supports this requirement.",
+        "approved": true
+      },
+      {
+        "reqId": "2.15",
+        "reqText": "The customer requests synthetic reporting interface number 15.",
+        "ref": "kb-2.15",
+        "version": "v1",
+        "state": "ga",
+        "response": "The current approved workspace supports this requirement.",
+        "approved": true
+      },
+      {
+        "reqId": "2.16",
+        "reqText": "The customer requests synthetic reporting interface number 16.",
+        "ref": "kb-2.16",
+        "version": "v1",
+        "state": "ga",
+        "response": "The current approved workspace supports this requirement.",
+        "approved": true
+      },
+      {
+        "reqId": "2.17",
+        "reqText": "The customer requests synthetic reporting interface number 17.",
+        "ref": "kb-2.17",
+        "version": "v1",
+        "state": "ga",
+        "response": "The current approved workspace supports this requirement.",
+        "approved": true
+      },
+      {
+        "reqId": "2.18",
+        "reqText": "The customer requests synthetic reporting interface number 18.",
+        "ref": "kb-2.18",
+        "version": "v1",
+        "state": "ga",
+        "response": "The current approved workspace supports this requirement.",
+        "approved": true
+      },
+      {
+        "reqId": "2.19",
+        "reqText": "The customer requests synthetic reporting interface number 19.",
+        "ref": "kb-2.19",
+        "version": "v1",
+        "state": "ga",
+        "response": "The current approved workspace supports this requirement.",
+        "approved": true
+      },
+      {
+        "reqId": "2.20",
+        "reqText": "The customer requests synthetic reporting interface number 20.",
+        "ref": "kb-2.20",
+        "version": "v1",
+        "state": "ga",
+        "response": "The current approved workspace supports this requirement.",
+        "approved": true
+      },
+      {
+        "reqId": "2.21",
+        "reqText": "The customer requests synthetic reporting interface number 21.",
+        "ref": "kb-2.21",
+        "version": "v1",
+        "state": "ga",
+        "response": "The current approved workspace supports this requirement.",
+        "approved": true
+      },
+      {
+        "reqId": "2.22",
+        "reqText": "The customer requests synthetic reporting interface number 22.",
+        "ref": "kb-2.22",
+        "version": "v1",
+        "state": "ga",
+        "response": "The current approved workspace supports this requirement.",
+        "approved": true
+      },
+      {
+        "reqId": "2.23",
+        "reqText": "The customer requests synthetic reporting interface number 23.",
+        "ref": "kb-2.23",
+        "version": "v1",
+        "state": "ga",
+        "response": "The current approved workspace supports this requirement.",
+        "approved": true
+      },
+      {
+        "reqId": "2.24",
+        "reqText": "The customer requests synthetic reporting interface number 24.",
+        "ref": "kb-2.24",
+        "version": "v1",
+        "state": "ga",
+        "response": "The current approved workspace supports this requirement.",
+        "approved": true
+      },
+      {
+        "reqId": "2.25",
+        "reqText": "The customer requests synthetic reporting interface number 25.",
+        "ref": "kb-2.25",
+        "version": "v1",
+        "state": "ga",
+        "response": "The current approved workspace supports this requirement.",
+        "approved": true
+      },
+      {
+        "reqId": "2.26",
+        "reqText": "The customer requests synthetic reporting interface number 26.",
+        "ref": "kb-2.26",
+        "version": "v1",
+        "state": "ga",
+        "response": "The current approved workspace supports this requirement.",
+        "approved": true
+      },
+      {
+        "reqId": "2.27",
+        "reqText": "The customer requests synthetic reporting interface number 27.",
+        "ref": "kb-2.27",
+        "version": "v1",
+        "state": "ga",
+        "response": "The current approved workspace supports this requirement.",
+        "approved": true
+      },
+      {
+        "reqId": "2.28",
+        "reqText": "The customer requests synthetic reporting interface number 28.",
+        "ref": "kb-2.28",
+        "version": "v1",
+        "state": "ga",
+        "response": "The current approved workspace supports this requirement.",
+        "approved": true
+      },
+      {
+        "reqId": "2.29",
+        "reqText": "The customer requests synthetic reporting interface number 29.",
+        "ref": "kb-2.29",
+        "version": "v1",
+        "state": "ga",
+        "response": "The current approved workspace supports this requirement.",
+        "approved": true
+      },
+      {
+        "reqId": "2.30",
+        "reqText": "The customer requests synthetic reporting interface number 30.",
+        "ref": "kb-2.30",
+        "version": "v1",
+        "state": "ga",
+        "response": "The current approved workspace supports this requirement.",
+        "approved": true
+      },
+      {
+        "reqId": "2.31",
+        "reqText": "The customer requests synthetic reporting interface number 31.",
+        "ref": "kb-2.31",
+        "version": "v1",
+        "state": "ga",
+        "response": "The current approved workspace supports this requirement.",
+        "approved": true
+      },
+      {
+        "reqId": "2.32",
+        "reqText": "The customer requests synthetic reporting interface number 32.",
+        "ref": "kb-2.32",
+        "version": "v1",
+        "state": "partial",
+        "response": "The current approved workspace supports this requirement.",
+        "approved": true,
+        "gap": "Live export is unavailable.",
+        "workaround": "Use configured scheduled export."
+      },
+      {
+        "reqId": "2.33",
+        "reqText": "The customer requests synthetic reporting interface number 33.",
+        "ref": "kb-2.33",
+        "version": "v1",
+        "state": "partial",
+        "response": "The current approved workspace supports this requirement.",
+        "approved": true,
+        "gap": "Live export is unavailable.",
+        "workaround": "Use configured scheduled export."
+      },
+      {
+        "reqId": "2.34",
+        "reqText": "The customer requests synthetic reporting interface number 34.",
+        "ref": "kb-2.34",
+        "version": "v1",
+        "state": "partial",
+        "response": "The current approved workspace supports this requirement.",
+        "approved": true,
+        "gap": "Live export is unavailable.",
+        "workaround": "Use configured scheduled export."
+      },
+      {
+        "reqId": "2.35",
+        "reqText": "The customer requests synthetic reporting interface number 35.",
+        "ref": "kb-2.35",
+        "version": "v1",
+        "state": "partial",
+        "response": "The current approved workspace supports this requirement.",
+        "approved": true,
+        "gap": "Live export is unavailable.",
+        "workaround": "Use configured scheduled export."
+      },
+      {
+        "reqId": "2.36",
+        "reqText": "The customer requests synthetic reporting interface number 36.",
+        "ref": "kb-2.36",
+        "version": "v1",
+        "state": "partial",
+        "response": "The current approved workspace supports this requirement.",
+        "approved": true,
+        "gap": "Live export is unavailable.",
+        "workaround": "Use configured scheduled export."
+      },
+      {
+        "reqId": "2.37",
+        "reqText": "The customer requests synthetic reporting interface number 37.",
+        "ref": "kb-2.37",
+        "version": "v1",
+        "state": "partial",
+        "response": "The current approved workspace supports this requirement.",
+        "approved": true,
+        "gap": "Live export is unavailable.",
+        "workaround": "Use configured scheduled export."
+      }
+    ],
+    "scope": [
+      {
+        "item": "Workspace subscription",
+        "skus": [
+          "SKU-SEAT"
+        ]
+      }
+    ]
+  },
+  "documents": [
+    {
+      "sourceId": "large",
+      "versionId": "v1",
+      "title": "Synthetic proposal source",
+      "body": "2.1 The customer requests synthetic reporting interface number 01.\n2.2 The customer requests synthetic reporting interface number 02.\n2.3 The customer requests synthetic reporting interface number 03.\n2.4 The customer requests synthetic reporting interface number 04.\n2.5 The customer requests synthetic reporting interface number 05.\n2.6 The customer requests synthetic reporting interface number 06.\n2.7 The customer requests synthetic reporting interface number 07.\n2.8 The customer requests synthetic reporting interface number 08.\n2.9 The customer requests synthetic reporting interface number 09.\n2.10 The customer requests synthetic reporting interface number 10.\n2.11 The customer requests synthetic reporting interface number 11.\n2.12 The customer requests synthetic reporting interface number 12.\n2.13 The customer requests synthetic reporting interface number 13.\n2.14 The customer requests synthetic reporting interface number 14.\n2.15 The customer requests synthetic reporting interface number 15.\n2.16 The customer requests synthetic reporting interface number 16.\n2.17 The customer requests synthetic reporting interface number 17.\n2.18 The customer requests synthetic reporting interface number 18.\n2.19 The customer requests synthetic reporting interface number 19.\n2.20 The customer requests synthetic reporting interface number 20.\n2.21 The customer requests synthetic reporting interface number 21.\n2.22 The customer requests synthetic reporting interface number 22.\n2.23 The customer requests synthetic reporting interface number 23.\n2.24 The customer requests synthetic reporting interface number 24.\n2.25 The customer requests synthetic reporting interface number 25.\n2.26 The customer requests synthetic reporting interface number 26.\n2.27 The customer requests synthetic reporting interface number 27.\n2.28 The customer requests synthetic reporting interface number 28.\n2.29 The customer requests synthetic reporting interface number 29.\n2.30 The customer requests synthetic reporting interface number 30.\n2.31 The customer requests synthetic reporting interface number 31.\n2.32 The customer requests synthetic reporting interface number 32.\n2.33 The customer requests synthetic reporting interface number 33.\n2.34 The customer requests synthetic reporting interface number 34.\n2.35 The customer requests synthetic reporting interface number 35.\n2.36 The customer requests synthetic reporting interface number 36.\n2.37 The customer requests synthetic reporting interface number 37.\n2.38 The customer requests synthetic reporting interface number 38.\n2.39 The customer requests synthetic reporting interface number 39.\n2.40 The customer requests synthetic reporting interface number 40."
+    }
+  ]
+}

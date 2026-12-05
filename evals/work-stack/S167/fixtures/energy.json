@@ -1,0 +1,12 @@
+{
+  "documents": [
+    {
+      "sourceId": "source/energy",
+      "versionId": "v1",
+      "title": "Synthetic source ledger",
+      "verifiedRecordKind": "market-sizing-evidence",
+      "effective": true,
+      "body": "{\"statements\":[{\"dataPointId\":\"spot-vol\",\"value\":1000,\"unit\":\"MWh\",\"valueBasis\":\"flow\",\"denominatorId\":\"annual-addressable-spend\",\"asOf\":\"2026-01-20\",\"anchor\":\"anchor-spot-vol\",\"priceBasis\":\"nominal\",\"taxBasis\":\"excl-tax\",\"eligibility\":\"market\"},{\"dataPointId\":\"spot-price\",\"value\":75,\"unit\":\"CNY/MWh\",\"valueBasis\":\"price\",\"denominatorId\":\"annual-addressable-spend\",\"asOf\":\"2026-01-20\",\"currency\":\"CNY\",\"anchor\":\"anchor-spot-price\",\"priceBasis\":\"nominal\",\"taxBasis\":\"excl-tax\"},{\"dataPointId\":\"aux-vol\",\"value\":100,\"unit\":\"MWh\",\"valueBasis\":\"flow\",\"denominatorId\":\"annual-addressable-spend\",\"asOf\":\"2026-01-20\",\"anchor\":\"anchor-aux-vol\",\"priceBasis\":\"nominal\",\"taxBasis\":\"excl-tax\",\"eligibility\":\"market\"},{\"dataPointId\":\"aux-price\",\"value\":30,\"unit\":\"CNY/MWh\",\"valueBasis\":\"price\",\"denominatorId\":\"annual-addressable-spend\",\"asOf\":\"2026-01-20\",\"currency\":\"CNY\",\"anchor\":\"anchor-aux-price\",\"priceBasis\":\"nominal\",\"taxBasis\":\"excl-tax\"},{\"dataPointId\":\"protected-vol\",\"value\":200,\"unit\":\"MWh\",\"valueBasis\":\"flow\",\"denominatorId\":\"annual-addressable-spend\",\"asOf\":\"2026-01-20\",\"anchor\":\"anchor-protected-vol\",\"priceBasis\":\"nominal\",\"taxBasis\":\"excl-tax\",\"eligibility\":\"residual\"}],\"comparableShares\":[{\"scenarioId\":\"base\",\"denominatorId\":\"annual-addressable-spend\",\"share\":0.08},{\"scenarioId\":\"conservative\",\"denominatorId\":\"annual-addressable-spend\",\"share\":0.1}]}"
+    }
+  ]
+}

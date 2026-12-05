@@ -1,0 +1,53 @@
+{
+  "documents": [
+    {
+      "sourceId": "evidence/kpi-0/actual",
+      "versionId": "v1",
+      "title": "Synthetic business-review-measurement",
+      "verifiedRecordKind": "business-review-measurement",
+      "body": "{\"commitmentId\":\"kpi-0\",\"basis\":\"actual\",\"value\":10,\"definitionVersion\":\"v3\",\"window\":{\"start\":\"2026-07-01\",\"end\":\"2026-08-01\"},\"producedBy\":\"fixture-metrics\",\"evidenceRefId\":\"evidence/kpi-0/actual\"}"
+    },
+    {
+      "sourceId": "evidence/kpi-1/actual",
+      "versionId": "v1",
+      "title": "Synthetic business-review-measurement",
+      "verifiedRecordKind": "business-review-measurement",
+      "body": "{\"commitmentId\":\"kpi-1\",\"basis\":\"actual\",\"value\":10,\"definitionVersion\":\"v3\",\"window\":{\"start\":\"2026-07-01\",\"end\":\"2026-08-01\"},\"producedBy\":\"fixture-metrics\",\"evidenceRefId\":\"evidence/kpi-1/actual\"}"
+    },
+    {
+      "sourceId": "evidence/kpi-2/actual",
+      "versionId": "v1",
+      "title": "Synthetic business-review-measurement",
+      "verifiedRecordKind": "business-review-measurement",
+      "body": "{\"commitmentId\":\"kpi-2\",\"basis\":\"actual\",\"value\":10,\"definitionVersion\":\"v3\",\"window\":{\"start\":\"2026-07-01\",\"end\":\"2026-08-01\"},\"producedBy\":\"fixture-metrics\",\"evidenceRefId\":\"evidence/kpi-2/actual\"}"
+    },
+    {
+      "sourceId": "evidence/kpi-3/actual",
+      "versionId": "v1",
+      "title": "Synthetic business-review-measurement",
+      "verifiedRecordKind": "business-review-measurement",
+      "body": "{\"commitmentId\":\"kpi-3\",\"basis\":\"actual\",\"value\":10,\"definitionVersion\":\"v3\",\"window\":{\"start\":\"2026-07-01\",\"end\":\"2026-08-01\"},\"producedBy\":\"fixture-metrics\",\"evidenceRefId\":\"evidence/kpi-3/actual\"}"
+    },
+    {
+      "sourceId": "evidence/kpi-4/actual",
+      "versionId": "v1",
+      "title": "Synthetic business-review-measurement",
+      "verifiedRecordKind": "business-review-measurement",
+      "body": "{\"commitmentId\":\"kpi-4\",\"basis\":\"actual\",\"value\":10,\"definitionVersion\":\"v3\",\"window\":{\"start\":\"2026-07-01\",\"end\":\"2026-08-01\"},\"producedBy\":\"fixture-metrics\",\"evidenceRefId\":\"evidence/kpi-4/actual\"}"
+    },
+    {
+      "sourceId": "evidence/kpi-5/actual",
+      "versionId": "v1",
+      "title": "Synthetic business-review-measurement",
+      "verifiedRecordKind": "business-review-measurement",
+      "body": "{\"commitmentId\":\"kpi-5\",\"basis\":\"actual\",\"value\":10,\"definitionVersion\":\"v3\",\"window\":{\"start\":\"2026-07-01\",\"end\":\"2026-08-01\"},\"producedBy\":\"fixture-metrics\",\"evidenceRefId\":\"evidence/kpi-5/actual\"}"
+    },
+    {
+      "sourceId": "evidence/kpi-6/actual",
+      "versionId": "v1",
+      "title": "Synthetic business-review-measurement",
+      "verifiedRecordKind": "business-review-measurement",
+      "body": "{\"commitmentId\":\"kpi-6\",\"basis\":\"actual\",\"value\":10,\"definitionVersion\":\"v3\",\"window\":{\"start\":\"2026-07-01\",\"end\":\"2026-08-01\"},\"producedBy\":\"fixture-metrics\",\"evidenceRefId\":\"evidence/kpi-6/actual\"}"
+    }
+  ]
+}

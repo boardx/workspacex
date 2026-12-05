@@ -1,0 +1,11 @@
+{
+  "documents": [
+    {
+      "sourceId": "review/revenue-history",
+      "versionId": "v1",
+      "title": "Synthetic repeated variance",
+      "verifiedRecordKind": "business-review-prior",
+      "body": "{\"actions\":[],\"deviations\":[{\"commitmentId\":\"revenue\",\"basis\":\"target\",\"history\":[{\"direction\":\"unfavorable\",\"significant\":true},{\"direction\":\"unfavorable\",\"significant\":true}]}]}"
+    }
+  ]
+}

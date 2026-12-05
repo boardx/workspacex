@@ -1,6 +1,6 @@
 ---
 name: evidence-review
-version: 1.0.0
+version: 1.0.1
 capability_id: WX-WORK-S171
 metadata:
   work:
@@ -30,11 +30,436 @@ metadata:
     jurisdictions: ["CN", "US"]
     evalSuiteId: S171
     inputSchema:
-      $ref: "requirements/work-stack-v2/skills/S171-evidence-review.md#输入契约"
-      summary: "见实体文档输入契约。"
+      type: object
+      properties:
+        mode:
+          enum:
+            - appraise
+            - claim-audit
+        claims:
+          type: array
+          items:
+            type: object
+            properties:
+              claimId:
+                type: string
+              text:
+                type: string
+              sourceSpan:
+                type: string
+            required:
+              - claimId
+              - text
+            additionalProperties: false
+        researchQuestions:
+          type: array
+          items:
+            type: object
+            properties:
+              questionId:
+                type: string
+              text:
+                type: string
+            required:
+              - questionId
+              - text
+            additionalProperties: false
+        evidence:
+          type: array
+          items:
+            type: object
+            properties:
+              evidenceId:
+                type: string
+              sourceId:
+                type: string
+              versionId:
+                type: string
+              citationAnchor:
+                type: string
+              quote:
+                type: string
+                maxLength: 2000
+              retrievedAt:
+                type: string
+              accessibleAt:
+                type: string
+              sourceKind:
+                type: string
+              sourceTimestamp:
+                type: string
+              upstreamRelation:
+                enum:
+                  - supports
+                  - contradicts
+                  - mentions-only
+                  - superseded
+            required:
+              - evidenceId
+              - sourceId
+              - quote
+              - retrievedAt
+            additionalProperties: false
+        evidenceRegime:
+          enum:
+            - general
+            - clinical
+            - qualitative
+            - investigation
+            - claims
+            - public-policy
+            - esg-disclosure
+        jurisdiction:
+          enum:
+            - CN
+            - US
+            - other
+        draftText:
+          type: string
+      required:
+        - mode
+        - evidence
+      additionalProperties: false
+      if:
+        properties:
+          mode:
+            const: claim-audit
+      then:
+        required:
+          - claims
     outputSchema:
-      $ref: "requirements/work-stack-v2/skills/S171-evidence-review.md#输出契约"
-      summary: "故意不含：`summary`、`recommendation`、`nextActions`（执行类）。`verdict` 只描述证据状态，不描述要不要采取行动。"
+      type: object
+      properties:
+        mode:
+          enum:
+            - appraise
+            - claim-audit
+        evidenceRegime:
+          enum:
+            - general
+            - clinical
+            - qualitative
+            - investigation
+            - claims
+            - public-policy
+            - esg-disclosure
+        regimeSource:
+          enum:
+            - input
+            - digital-human-default
+            - fallback
+        claims:
+          type: array
+          items:
+            type: object
+            properties:
+              claimId:
+                type: string
+              text:
+                type: string
+              claimType:
+                enum:
+                  - descriptive
+                  - comparative
+                  - causal
+                  - predictive
+                  - normative
+              atomizedFrom:
+                type: string
+              links:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    evidenceId:
+                      type: string
+                    relation:
+                      enum:
+                        - supports
+                        - contradicts
+                        - partial
+                        - irrelevant
+                    partialSupportedVersion:
+                      type: string
+                    quote:
+                      type: string
+                    sourceTier:
+                      type: string
+                    independenceClusterId:
+                      type: string
+                  required:
+                    - evidenceId
+                    - relation
+                    - quote
+                    - sourceTier
+                    - independenceClusterId
+                  additionalProperties: false
+                  if:
+                    properties:
+                      relation:
+                        const: partial
+                  then:
+                    required:
+                      - partialSupportedVersion
+                    properties:
+                      partialSupportedVersion:
+                        minLength: 1
+              independentSupportCount:
+                type: integer
+                minimum: 0
+              startingCertainty:
+                enum:
+                  - high
+                  - moderate
+                  - low
+                  - very-low
+                  - insufficient
+              downgrades:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    domain:
+                      enum:
+                        - risk-of-bias
+                        - inconsistency
+                        - indirectness
+                        - imprecision
+                        - staleness
+                        - publication-bias
+                    levels:
+                      enum:
+                        - 1
+                        - 2
+                    reason:
+                      type: string
+                  required:
+                    - domain
+                    - levels
+                    - reason
+                  additionalProperties: false
+              upgrades:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    domain:
+                      enum:
+                        - large-effect
+                        - gradient
+                    reason:
+                      type: string
+                  required:
+                    - domain
+                    - reason
+                  additionalProperties: false
+              causalCapApplied:
+                type: boolean
+              certainty:
+                enum:
+                  - high
+                  - moderate
+                  - low
+                  - very-low
+                  - insufficient
+              allowedAssertion:
+                enum:
+                  - state
+                  - likely
+                  - preliminary
+                  - hypothesis-only
+                  - omit
+              overclaim:
+                type: object
+                properties:
+                  draftSpan:
+                    type: string
+                  draftStrength:
+                    type: string
+                  allowed:
+                    type: string
+                required:
+                  - draftSpan
+                  - draftStrength
+                  - allowed
+                additionalProperties: false
+              evidenceNeededToUpgrade:
+                type: string
+            required:
+              - claimId
+              - text
+              - claimType
+              - links
+              - independentSupportCount
+              - startingCertainty
+              - downgrades
+              - upgrades
+              - causalCapApplied
+              - certainty
+              - allowedAssertion
+            additionalProperties: false
+        conflicts:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                minLength: 1
+              claimIds:
+                type: array
+                items:
+                  type: string
+                  minLength: 1
+                minItems: 2
+              sourceIds:
+                type: array
+                items:
+                  type: string
+                  minLength: 1
+                minItems: 2
+              severity:
+                type: string
+                enum:
+                  - moderate
+                  - severe
+              status:
+                type: string
+                enum:
+                  - open
+                  - resolved
+              resolution:
+                anyOf:
+                  - type: string
+                    minLength: 1
+                    maxLength: 2000
+                  - type: 'null'
+              resolutionAction:
+                anyOf:
+                  - type: string
+                    enum:
+                      - retain_uncertainty
+                      - prefer_source
+                  - type: 'null'
+              resolvedSourceId:
+                anyOf:
+                  - type: string
+                    minLength: 1
+                  - type: 'null'
+            required:
+              - id
+              - claimIds
+              - sourceIds
+              - severity
+              - status
+              - resolution
+            additionalProperties: false
+        coverage:
+          type: array
+          items:
+            type: object
+            properties:
+              sectionId:
+                type: string
+                minLength: 1
+              questionId:
+                type: string
+                minLength: 1
+              status:
+                type: string
+                enum:
+                  - answered
+                  - weak
+                  - missing
+              evidenceIds:
+                type: array
+                items:
+                  type: string
+                  minLength: 1
+              reasons:
+                type: array
+                items:
+                  type: string
+                  minLength: 1
+                  maxLength: 1000
+                maxItems: 20
+            required:
+              - sectionId
+              - questionId
+              - status
+              - evidenceIds
+              - reasons
+            additionalProperties: false
+        unverifiedAssertions:
+          type: array
+          items:
+            type: object
+            properties:
+              claimId:
+                type: string
+              reason:
+                enum:
+                  - model-generated
+                  - no-source
+                  - quote-not-found
+            required:
+              - claimId
+              - reason
+            additionalProperties: false
+        injectionFlags:
+          type: array
+          items:
+            type: object
+            properties:
+              evidenceId:
+                type: string
+              note:
+                type: string
+            required:
+              - evidenceId
+              - note
+            additionalProperties: false
+        verdict:
+          enum:
+            - ready
+            - ready-with-caveats
+            - needs-more-evidence
+        requiredCaveats:
+          type: array
+          items:
+            type: string
+      required:
+        - mode
+        - evidenceRegime
+        - regimeSource
+        - claims
+        - conflicts
+        - coverage
+        - unverifiedAssertions
+        - injectionFlags
+        - verdict
+        - requiredCaveats
+      additionalProperties: false
+      allOf:
+        - if:
+            properties:
+              verdict:
+                const: ready-with-caveats
+          then:
+            properties:
+              requiredCaveats:
+                minItems: 1
+        - if:
+            properties:
+              mode:
+                const: appraise
+          then:
+            properties:
+              claims:
+                items:
+                  not:
+                    required:
+                      - overclaim
 ---
 
 # 证据评审（S171）
@@ -48,7 +473,7 @@ metadata:
 
 ## 输入 / 输出契约
 
-完整 `inputSchema` / `outputSchema` 定义见实体文档对应章节（本文件 frontmatter `metadata.work` 只放摘要 + 指回引用，避免同一事实两处声明）：
+机器契约由本文件 frontmatter 的 `metadata.work` 提供。业务规则与跨字段校验见实体文档：
 - 输入契约：`requirements/work-stack-v2/skills/S171-evidence-review.md` 「输入契约」一节
 - 输出契约：`requirements/work-stack-v2/skills/S171-evidence-review.md` 「输出契约」一节
 

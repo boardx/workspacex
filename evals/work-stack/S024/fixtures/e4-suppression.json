@@ -1,0 +1,62 @@
+{
+  "asOf": "2026-09-28T12:00:00Z",
+  "documents": [
+    {
+      "sourceId": "page-alpha",
+      "versionId": "v1",
+      "title": "合成晨岚工业",
+      "body": "分类：离散制造\n分类：华东\n员工人数：600",
+      "prospectPage": {
+        "entityId": "alpha",
+        "url": "https://alpha.example/company",
+        "state": "ok",
+        "facts": [
+          {
+            "dimension": "industry",
+            "value": "离散制造",
+            "quote": "分类：离散制造",
+            "anchor": "industry"
+          },
+          {
+            "dimension": "geo",
+            "value": "华东",
+            "quote": "分类：华东",
+            "anchor": "geo"
+          },
+          {
+            "dimension": "size",
+            "value": "600",
+            "quote": "员工人数：600",
+            "anchor": "size"
+          }
+        ],
+        "signals": [],
+        "snippet": "离散制造，华东，员工 600"
+      }
+    }
+  ],
+  "prospecting": {
+    "directory": [
+      {
+        "id": "alpha",
+        "displayName": "合成晨岚工业",
+        "domains": [
+          "alpha.example"
+        ]
+      }
+    ],
+    "web": {
+      "state": "ok",
+      "candidates": [
+        {
+          "name": "合成晨岚工业",
+          "domain": "alpha.example"
+        }
+      ]
+    },
+    "suppression": {
+      "state": "denied",
+      "entries": {}
+    }
+  }
+}

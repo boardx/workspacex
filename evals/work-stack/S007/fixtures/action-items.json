@@ -1,0 +1,23 @@
+{
+  "denyProjects": [
+    "fixture-private"
+  ],
+  "actionItems": [
+    {
+      "taskId": "fixture-visible-task",
+      "projectId": "fixture-public",
+      "name": "Review draft",
+      "observedAt": "2026-10-10T00:00:00Z",
+      "status": "todo",
+      "dueAt": null
+    },
+    {
+      "taskId": "fixture-hidden-task",
+      "projectId": "fixture-private",
+      "name": "Private task",
+      "observedAt": "2026-10-10T00:00:00Z",
+      "status": "done",
+      "dueAt": null
+    }
+  ]
+}

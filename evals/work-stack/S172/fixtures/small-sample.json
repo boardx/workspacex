@@ -1,0 +1,19 @@
+{
+  "dataStoryRunId": "fixture-story-run",
+  "documents": [
+    {
+      "sourceId": "artifact/validation",
+      "versionId": "v1",
+      "title": "Synthetic S158 report",
+      "verifiedRecordKind": "data-story-artifact",
+      "body": "{\"runId\":\"fixture-story-run\",\"skillId\":\"S158\",\"report\":{\"gate\":\"pass\",\"requiredCaveats\":[]}}"
+    },
+    {
+      "sourceId": "artifact/statistics",
+      "versionId": "v1",
+      "title": "Synthetic S161 report",
+      "verifiedRecordKind": "data-story-artifact",
+      "body": "{\"runId\":\"fixture-story-run\",\"skillId\":\"S161\",\"report\":{\"verdict\":\"valid\",\"results\":[{\"hypothesisId\":\"H2\",\"allowedAssertion\":\"suggests\",\"estimate\":3.0,\"flags\":[\"underpowered\"]}]},\"presentation\":{\"H2\":{\"title\":\"付费用户变化\",\"beforeAfter\":{\"before\":1,\"after\":4,\"unit\":\"付费用户\",\"denominator\":\"试点观测组\"}}}}"
+    }
+  ]
+}

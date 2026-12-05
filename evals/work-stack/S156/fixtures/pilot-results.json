@@ -1,0 +1,60 @@
+{
+  "documents": [
+    {
+      "sourceId": "metrics/primary",
+      "versionId": "v1",
+      "title": "Synthetic improvement-metric-series",
+      "projectId": "fixture-expense-project",
+      "verifiedRecordKind": "improvement-metric-series",
+      "body": "{\"series\":[{\"at\":\"2026-07-01\",\"value\":5},{\"at\":\"2026-07-15\",\"value\":3.5},{\"at\":\"2026-08-01\",\"value\":3},{\"at\":\"2026-08-15\",\"value\":3}],\"pilotId\":\"PL-K1\",\"processRef\":\"process/expense-approval\",\"runRef\":\"fixture-expense-run\"}"
+    },
+    {
+      "sourceId": "metrics/counter",
+      "versionId": "v1",
+      "title": "Synthetic improvement-metric-series",
+      "projectId": "fixture-expense-project",
+      "verifiedRecordKind": "improvement-metric-series",
+      "body": "{\"series\":[{\"at\":\"2026-07-01\",\"value\":0.1},{\"at\":\"2026-08-15\",\"value\":0.25}],\"pilotId\":\"PL-K1\",\"processRef\":\"process/expense-approval\",\"runRef\":\"fixture-expense-run\"}"
+    },
+    {
+      "sourceId": "metrics/verified-primary",
+      "versionId": "v1",
+      "title": "Synthetic improvement-metric-series",
+      "projectId": "fixture-expense-project",
+      "verifiedRecordKind": "improvement-metric-series",
+      "body": "{\"series\":[{\"at\":\"2026-07-01\",\"value\":3},{\"at\":\"2026-07-15\",\"value\":2.8},{\"at\":\"2026-08-01\",\"value\":2.9},{\"at\":\"2026-08-15\",\"value\":2.7}],\"pilotId\":\"PL-K2\",\"processRef\":\"process/expense-approval\",\"runRef\":\"fixture-expense-run\"}"
+    },
+    {
+      "sourceId": "metrics/verified-counter",
+      "versionId": "v1",
+      "title": "Synthetic improvement-metric-series",
+      "projectId": "fixture-expense-project",
+      "verifiedRecordKind": "improvement-metric-series",
+      "body": "{\"series\":[{\"at\":\"2026-07-01\",\"value\":0.1},{\"at\":\"2026-07-15\",\"value\":0.09},{\"at\":\"2026-08-01\",\"value\":0.1},{\"at\":\"2026-08-15\",\"value\":0.09}],\"pilotId\":\"PL-K2\",\"processRef\":\"process/expense-approval\",\"runRef\":\"fixture-expense-run\"}"
+    },
+    {
+      "sourceId": "metrics/sparse-primary",
+      "versionId": "v1",
+      "title": "Synthetic improvement-metric-series",
+      "projectId": "fixture-expense-project",
+      "verifiedRecordKind": "improvement-metric-series",
+      "body": "{\"series\":[{\"at\":\"2026-07-01\",\"value\":3},{\"at\":\"2026-07-15\",\"value\":3},{\"at\":\"2026-08-01\",\"value\":3},{\"at\":\"2026-08-15\",\"value\":3}],\"pilotId\":\"PL-K3\",\"processRef\":\"process/expense-approval\",\"runRef\":\"fixture-expense-run\"}"
+    },
+    {
+      "sourceId": "metrics/sparse-counter",
+      "versionId": "v1",
+      "title": "Synthetic improvement-metric-series",
+      "projectId": "fixture-expense-project",
+      "verifiedRecordKind": "improvement-metric-series",
+      "body": "{\"series\":[{\"at\":\"2026-08-01\",\"value\":0.1},{\"at\":\"2026-08-15\",\"value\":0.1}],\"pilotId\":\"PL-K3\",\"processRef\":\"process/expense-approval\",\"runRef\":\"fixture-expense-run\"}"
+    }
+  ],
+  "projects": [
+    {
+      "projectId": "fixture-expense-project",
+      "status": "ok",
+      "name": "Synthetic expense approval project",
+      "observedAt": "2026-09-01T00:00:00Z"
+    }
+  ]
+}

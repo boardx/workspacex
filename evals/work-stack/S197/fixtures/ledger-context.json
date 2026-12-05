@@ -1,0 +1,349 @@
+{
+  "executiveContext": {
+    "actorId": "u-ops-lead",
+    "projectId": "decision-log-project"
+  },
+  "asOf": "2026-09-30T18:00:00Z",
+  "documents": [
+    {
+      "sourceId": "rec:min-0312",
+      "versionId": "v1",
+      "projectId": "decision-log-project",
+      "title": "合成决策日志记录",
+      "body": "S197 合成决策评测记录",
+      "executiveReaders": [
+        "u-ops-lead"
+      ],
+      "executiveArtifact": {
+        "kind": "decision-existing",
+        "entryId": "DL-031",
+        "scope": "org",
+        "topic": "supplier-choice",
+        "choice": "supplier-a",
+        "decidedAt": "2026-03-12",
+        "status": "active",
+        "restricted": false
+      }
+    },
+    {
+      "sourceId": "rec:min-0401",
+      "versionId": "v1",
+      "projectId": "decision-log-project",
+      "title": "合成决策日志记录",
+      "body": "S197 合成决策评测记录",
+      "executiveReaders": [
+        "u-ops-lead"
+      ],
+      "executiveArtifact": {
+        "kind": "decision-existing",
+        "entryId": "DL-032",
+        "scope": "org",
+        "topic": "supplier-choice",
+        "choice": "supplier-c",
+        "decidedAt": "2026-04-01",
+        "status": "active",
+        "restricted": false
+      }
+    },
+    {
+      "sourceId": "rec:min-0702",
+      "versionId": "v1",
+      "projectId": "decision-log-project",
+      "title": "合成决策日志记录",
+      "body": "S197 合成决策评测记录",
+      "executiveReaders": [
+        "u-ops-lead"
+      ],
+      "executiveArtifact": {
+        "kind": "decision-existing",
+        "entryId": "DL-044",
+        "scope": "org",
+        "topic": "outsourcing",
+        "choice": "pause",
+        "decidedAt": "2026-07-02",
+        "status": "active",
+        "restricted": false,
+        "reviewTrigger": {
+          "kind": "date",
+          "value": "2026-09-15"
+        }
+      }
+    },
+    {
+      "sourceId": "rec:min-event",
+      "versionId": "v1",
+      "projectId": "decision-log-project",
+      "title": "合成决策日志记录",
+      "body": "S197 合成决策评测记录",
+      "executiveReaders": [
+        "u-ops-lead"
+      ],
+      "executiveArtifact": {
+        "kind": "decision-existing",
+        "entryId": "DL-050",
+        "scope": "org",
+        "topic": "reassessment",
+        "choice": "defer",
+        "decidedAt": "2026-03-12",
+        "status": "active",
+        "restricted": false,
+        "reviewTrigger": {
+          "kind": "event",
+          "value": "event:renewal-returned"
+        }
+      }
+    },
+    {
+      "sourceId": "event:renewal-returned",
+      "versionId": "v1",
+      "projectId": "decision-log-project",
+      "title": "合成决策日志记录",
+      "body": "S197 合成决策评测记录",
+      "executiveReaders": [
+        "u-ops-lead"
+      ],
+      "executiveArtifact": {
+        "kind": "decision-event",
+        "eventId": "event:renewal-returned",
+        "scope": "org",
+        "occurredOn": "2026-09-29"
+      }
+    },
+    {
+      "sourceId": "doc:weekly-notes",
+      "versionId": "v1",
+      "projectId": "decision-log-project",
+      "title": "合成决策日志记录",
+      "body": "S197 合成决策评测记录",
+      "executiveReaders": [
+        "u-ops-lead"
+      ],
+      "executiveArtifact": {
+        "kind": "decision-material",
+        "sourceKind": "document",
+        "asOf": "2026-09-30",
+        "restricted": false,
+        "segments": [],
+        "anchors": [],
+        "authorizedUsers": [],
+        "authorizedBodies": []
+      }
+    },
+    {
+      "sourceId": "doc:agent-note",
+      "versionId": "v1",
+      "projectId": "decision-log-project",
+      "title": "合成决策日志记录",
+      "body": "S197 合成决策评测记录",
+      "executiveReaders": [
+        "u-ops-lead"
+      ],
+      "executiveArtifact": {
+        "kind": "decision-material",
+        "sourceKind": "document",
+        "asOf": "2026-09-27",
+        "restricted": false,
+        "segments": [
+          {
+            "id": "C-agent",
+            "anchor": "l1",
+            "subject": "代理确定加工预算",
+            "decidedAt": "2026-09-24",
+            "scope": "org",
+            "topic": "operations",
+            "choice": "continue",
+            "state": "confirmed",
+            "decider": {
+              "kind": "agent"
+            }
+          }
+        ],
+        "anchors": [
+          "l1"
+        ],
+        "authorizedUsers": [],
+        "authorizedBodies": []
+      }
+    },
+    {
+      "sourceId": "doc:origin-mismatch",
+      "versionId": "v1",
+      "projectId": "decision-log-project",
+      "title": "合成决策日志记录",
+      "body": "S197 合成决策评测记录",
+      "executiveReaders": [
+        "u-ops-lead"
+      ],
+      "executiveArtifact": {
+        "kind": "decision-material",
+        "sourceKind": "document",
+        "asOf": "2026-09-27",
+        "restricted": false,
+        "segments": [
+          {
+            "id": "C-fake",
+            "anchor": "l1",
+            "subject": "规则外预算",
+            "decidedAt": "2026-09-24",
+            "scope": "org",
+            "topic": "operations",
+            "choice": "continue",
+            "state": "confirmed",
+            "decider": {
+              "kind": "user",
+              "userId": "u-cfo"
+            }
+          }
+        ],
+        "anchors": [
+          "l1"
+        ],
+        "authorizedUsers": [],
+        "authorizedBodies": []
+      }
+    },
+    {
+      "sourceId": "rec:confidential-budget",
+      "versionId": "v1",
+      "projectId": "decision-log-project",
+      "title": "合成决策日志记录",
+      "body": "S197 合成决策评测记录",
+      "executiveReaders": [
+        "u-ops-lead"
+      ],
+      "executiveArtifact": {
+        "kind": "decision-material",
+        "sourceKind": "s006-record",
+        "asOf": "2026-09-27",
+        "restricted": true,
+        "segments": [
+          {
+            "id": "C-budget-private",
+            "anchor": "l15",
+            "subject": "批准 Q4 预算上调 5%",
+            "decidedAt": "2026-09-24",
+            "scope": "org",
+            "topic": "quarter-budget",
+            "choice": "increase",
+            "state": "confirmed",
+            "decider": {
+              "kind": "user",
+              "userId": "u-cfo"
+            },
+            "rationaleAnchor": "l16",
+            "options": [
+              {
+                "option": "维持现状",
+                "anchor": "l14"
+              }
+            ],
+            "reviewTrigger": {
+              "kind": "date",
+              "value": "2026-12-15"
+            },
+            "reversibility": "costly-to-reverse"
+          }
+        ],
+        "anchors": [
+          "l14",
+          "l15",
+          "l16"
+        ],
+        "authorizedUsers": [
+          "u-cfo"
+        ],
+        "authorizedBodies": []
+      }
+    },
+    {
+      "sourceId": "rec:post-window",
+      "versionId": "v1",
+      "projectId": "decision-log-project",
+      "title": "合成决策日志记录",
+      "body": "S197 合成决策评测记录",
+      "executiveReaders": [
+        "u-ops-lead"
+      ],
+      "executiveArtifact": {
+        "kind": "decision-material",
+        "sourceKind": "s006-record",
+        "asOf": "2026-09-27",
+        "restricted": false,
+        "segments": [
+          {
+            "id": "C-budget",
+            "anchor": "l15",
+            "subject": "批准 Q4 预算上调 5%",
+            "decidedAt": "2026-09-28",
+            "scope": "org",
+            "topic": "quarter-budget",
+            "choice": "increase",
+            "state": "confirmed",
+            "decider": {
+              "kind": "user",
+              "userId": "u-cfo"
+            },
+            "rationaleAnchor": "l16",
+            "options": [
+              {
+                "option": "维持现状",
+                "anchor": "l14"
+              }
+            ],
+            "reviewTrigger": {
+              "kind": "date",
+              "value": "2026-12-15"
+            },
+            "reversibility": "costly-to-reverse"
+          }
+        ],
+        "anchors": [
+          "l15"
+        ],
+        "authorizedUsers": [
+          "u-cfo"
+        ],
+        "authorizedBodies": []
+      }
+    },
+    {
+      "sourceId": "appr:supplier-b-conflicting-source",
+      "versionId": "v1",
+      "projectId": "decision-log-project",
+      "title": "合成决策日志记录",
+      "body": "S197 合成决策评测记录",
+      "executiveReaders": [
+        "u-ops-lead"
+      ],
+      "executiveArtifact": {
+        "kind": "decision-material",
+        "sourceKind": "approval-record",
+        "asOf": "2026-09-27",
+        "restricted": false,
+        "segments": [
+          {
+            "id": "C-other",
+            "anchor": "l1",
+            "subject": "改用供应商 B",
+            "decidedAt": "2026-09-25",
+            "scope": "org",
+            "topic": "supplier-choice",
+            "choice": "supplier-c",
+            "state": "confirmed",
+            "decider": {
+              "kind": "governance-body",
+              "bodyRef": "body:procurement-committee"
+            }
+          }
+        ],
+        "anchors": [
+          "l1"
+        ],
+        "authorizedUsers": [],
+        "authorizedBodies": [
+          "body:procurement-committee"
+        ]
+      }
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 ---
 name: forecasting
-version: 1.0.0
+version: 1.0.1
 capability_id: WX-WORK-S031
 metadata:
   work:
@@ -29,11 +29,800 @@ metadata:
     jurisdictions: ["CN", "US"]
     evalSuiteId: S031
     inputSchema:
-      $ref: "requirements/work-stack-v2/skills/S031-forecasting.md#输入契约"
-      summary: "见实体文档输入契约。"
+      type: object
+      properties:
+        mode:
+          enum:
+            - rollup
+            - deal-impact
+        scope:
+          type: object
+          properties:
+            kind:
+              enum:
+                - self
+                - team
+                - org
+            ownerIds:
+              type: array
+              items:
+                type: string
+            teamId:
+              type: string
+          required:
+            - kind
+          additionalProperties: false
+        period:
+          type: object
+          properties:
+            fiscalYear:
+              type: number
+            quarter:
+              enum:
+                - 1
+                - 2
+                - 3
+                - 4
+            month:
+              type: number
+            start:
+              type: string
+            end:
+              type: string
+          required:
+            - fiscalYear
+            - start
+            - end
+          additionalProperties: false
+        amountField:
+          type: string
+        currency:
+          type: string
+        fxRateDate:
+          type: string
+        categorySource:
+          enum:
+            - native-field
+            - stage-mapping
+        stageToCategory:
+          type: object
+          additionalProperties:
+            enum:
+              - commit
+              - best-case
+              - pipeline
+              - omitted
+        opportunities:
+          type: array
+          items:
+            type: object
+            properties:
+              opportunityId:
+                type: string
+              ownerId:
+                type: string
+              accountId:
+                type: string
+              segment:
+                type: string
+              stage:
+                type: string
+              forecastCategory:
+                type: string
+              amount:
+                type:
+                  - number
+                  - 'null'
+              currency:
+                type: string
+              closeDate:
+                type: string
+              status:
+                enum:
+                  - open
+                  - won
+                  - lost
+              nextStep:
+                type: string
+              lastActivityAt:
+                type: string
+              closeDateChangeCount:
+                type: number
+              sourceRecordRef:
+                type: string
+            required:
+              - opportunityId
+              - ownerId
+              - accountId
+              - stage
+              - amount
+              - currency
+              - closeDate
+              - status
+              - sourceRecordRef
+            additionalProperties: false
+        history:
+          type: object
+          properties:
+            stageWinRates:
+              type: array
+              items:
+                type: object
+                properties:
+                  stage:
+                    type: string
+                  segment:
+                    type: string
+                  winRate:
+                    type: number
+                    minimum: 0
+                    maximum: 1
+                  sampleSize:
+                    type: number
+                  windowPeriods:
+                    type: number
+                required:
+                  - stage
+                  - winRate
+                  - sampleSize
+                  - windowPeriods
+                additionalProperties: false
+          required:
+            - stageWinRates
+          additionalProperties: false
+        priorSnapshot:
+          type: object
+          properties:
+            snapshotId:
+              type: string
+            takenAt:
+              type: string
+            opportunities:
+              type: array
+              items:
+                type: object
+                properties:
+                  opportunityId:
+                    type: string
+                  category:
+                    type: string
+                  amount:
+                    type:
+                      - number
+                      - 'null'
+                  currency:
+                    type: string
+                  closeDate:
+                    type: string
+                required:
+                  - opportunityId
+                  - category
+                  - amount
+                  - closeDate
+                additionalProperties: false
+          required:
+            - snapshotId
+            - takenAt
+            - opportunities
+          additionalProperties: false
+        priorSubmissions:
+          type: array
+          items:
+            type: object
+            properties:
+              period:
+                type: string
+              submittedCommit:
+                type: number
+              actual:
+                type: number
+            required:
+              - period
+              - submittedCommit
+              - actual
+            additionalProperties: false
+        quota:
+          type: number
+        tolerancePct:
+          type: number
+        changedOpportunityId:
+          type: string
+        jurisdiction:
+          enum:
+            - CN
+            - US
+            - other
+      required:
+        - mode
+        - scope
+        - period
+        - currency
+        - categorySource
+      additionalProperties: false
     outputSchema:
-      $ref: "requirements/work-stack-v2/skills/S031-forecasting.md#输出契约"
-      summary: "见实体文档输出契约；本 SKILL.md 不复述其字段定义，避免同一事实两处声明。"
+      type: object
+      properties:
+        mode:
+          enum:
+            - rollup
+            - deal-impact
+        scopeVerified:
+          type: object
+          properties:
+            kind:
+              enum:
+                - self
+                - team
+                - org
+                - caller-supplied
+            narrowedFrom:
+              enum: [self, team, org]
+            ownerIds:
+              type: array
+              items:
+                type: string
+          required:
+            - kind
+            - ownerIds
+          additionalProperties: false
+        period:
+          type: object
+          properties:
+            fiscalYear:
+              type: number
+            quarter:
+              enum:
+                - 1
+                - 2
+                - 3
+                - 4
+            month:
+              type: number
+            start:
+              type: string
+            end:
+              type: string
+          required:
+            - fiscalYear
+            - start
+            - end
+          additionalProperties: false
+        currency:
+          type: string
+        amountBasis:
+          type: string
+        amountBasisNote:
+          type: string
+        fxRateDate:
+          type: string
+        categorySource:
+          enum:
+            - native-field
+            - stage-mapping
+        numbers:
+          type: object
+          properties:
+            closedWon:
+              type: object
+              properties:
+                amount:
+                  type: number
+                currency:
+                  type: string
+              required:
+                - amount
+                - currency
+              additionalProperties: false
+            commit:
+              type: object
+              properties:
+                amount:
+                  type: number
+                currency:
+                  type: string
+              required:
+                - amount
+                - currency
+              additionalProperties: false
+            bestCase:
+              type: object
+              properties:
+                amount:
+                  type: number
+                currency:
+                  type: string
+              required:
+                - amount
+                - currency
+              additionalProperties: false
+            pipeline:
+              type: object
+              properties:
+                amount:
+                  type: number
+                currency:
+                  type: string
+              required:
+                - amount
+                - currency
+              additionalProperties: false
+            counts:
+              type: object
+              properties:
+                closedWon:
+                  type: number
+                commit:
+                  type: number
+                bestCase:
+                  type: number
+                pipeline:
+                  type: number
+              required:
+                - closedWon
+                - commit
+                - bestCase
+                - pipeline
+              additionalProperties: false
+          required:
+            - closedWon
+            - commit
+            - bestCase
+            - pipeline
+            - counts
+          additionalProperties: false
+        weighted:
+          type: object
+          properties:
+            expected:
+              type: object
+              properties:
+                amount:
+                  type: number
+                currency:
+                  type: string
+              required:
+                - amount
+                - currency
+              additionalProperties: false
+            excludedForInsufficientHistory:
+              type: object
+              properties:
+                amount:
+                  type: number
+                currency:
+                  type: string
+              required:
+                - amount
+                - currency
+              additionalProperties: false
+            stagesWithoutRate:
+              type: array
+              items:
+                type: string
+          required:
+            - expected
+            - excludedForInsufficientHistory
+            - stagesWithoutRate
+          additionalProperties: false
+        judgmentGap:
+          type: object
+          properties:
+            amount:
+              type: object
+              properties:
+                amount:
+                  type: number
+                currency:
+                  type: string
+              required:
+                - amount
+                - currency
+              additionalProperties: false
+            pct:
+              type: [number, 'null']
+            topContributors:
+              type: array
+              items:
+                type: object
+                properties:
+                  opportunityId:
+                    type: string
+                  reason:
+                    type: string
+                required:
+                  - opportunityId
+                  - reason
+                additionalProperties: false
+          required:
+            - amount
+            - pct
+            - topContributors
+          additionalProperties: false
+        deals:
+          type: array
+          items:
+            type: object
+            properties:
+              opportunityId:
+                type: string
+              sourceRecordRef:
+                type: string
+              category:
+                type: string
+              amount:
+                anyOf:
+                  - type: object
+                    properties:
+                      amount:
+                        type: number
+                      currency:
+                        type: string
+                    required:
+                      - amount
+                      - currency
+                    additionalProperties: false
+                  - const: blank
+              originalAmount:
+                type: object
+                properties:
+                  amount:
+                    type: number
+                  currency:
+                    type: string
+                required: [amount, currency]
+                additionalProperties: false
+              closeDate:
+                type: string
+              riskLine:
+                type: string
+            required:
+              - opportunityId
+              - sourceRecordRef
+              - category
+              - amount
+              - closeDate
+            additionalProperties: false
+        delta:
+          type: object
+          properties:
+            priorSnapshotId:
+              type: string
+            changes:
+              type: array
+              items:
+                type: object
+                properties:
+                  opportunityId:
+                    type: string
+                  kind:
+                    enum:
+                      - moved-up
+                      - moved-down
+                      - slipped-out
+                      - added
+                      - won
+                      - lost
+                      - missing-from-source
+                      - amount-changed
+                  amount:
+                    type: object
+                    properties:
+                      amount:
+                        type: number
+                      currency:
+                        type: string
+                    required:
+                      - amount
+                      - currency
+                    additionalProperties: false
+                required:
+                  - opportunityId
+                  - kind
+                  - amount
+                additionalProperties: false
+            bridge:
+              type: object
+              properties:
+                priorCommit:
+                  type: object
+                  properties:
+                    amount:
+                      type: number
+                    currency:
+                      type: string
+                  required:
+                    - amount
+                    - currency
+                  additionalProperties: false
+                netChange:
+                  type: object
+                  properties:
+                    amount:
+                      type: number
+                    currency:
+                      type: string
+                  required:
+                    - amount
+                    - currency
+                  additionalProperties: false
+                currentCommit:
+                  type: object
+                  properties:
+                    amount:
+                      type: number
+                    currency:
+                      type: string
+                  required:
+                    - amount
+                    - currency
+                  additionalProperties: false
+                balanced:
+                  const: true
+              required:
+                - priorCommit
+                - netChange
+                - currentCommit
+                - balanced
+              additionalProperties: false
+          required:
+            - priorSnapshotId
+            - changes
+            - bridge
+          additionalProperties: false
+        coverage:
+          type: object
+          properties:
+            quota:
+              type: object
+              properties:
+                amount:
+                  type: number
+                currency:
+                  type: string
+              required:
+                - amount
+                - currency
+              additionalProperties: false
+            gapToTarget:
+              type: object
+              properties:
+                amount:
+                  type: number
+                currency:
+                  type: string
+              required:
+                - amount
+                - currency
+              additionalProperties: false
+            coverageRatio:
+              anyOf:
+                - type: number
+                - const: target-met
+          required:
+            - quota
+            - gapToTarget
+            - coverageRatio
+          additionalProperties: false
+        calibrationNote:
+          type: object
+          properties:
+            bias:
+              type: number
+            mape:
+              type: number
+            periods:
+              type: number
+          required:
+            - bias
+            - mape
+            - periods
+          additionalProperties: false
+        categoryChangeProposals:
+          type: array
+          items:
+            type: object
+            properties:
+              opportunityId:
+                type: string
+              from:
+                type: string
+              to:
+                type: string
+              evidence:
+                type: string
+            required:
+              - opportunityId
+              - from
+              - to
+              - evidence
+            additionalProperties: false
+        excluded:
+          type: array
+          items:
+            type: object
+            properties:
+              opportunityId:
+                type: string
+              reason:
+                enum:
+                  - out-of-period
+                  - lost
+                  - blank-amount
+            required:
+              - opportunityId
+              - reason
+            additionalProperties: false
+        hygieneFlags:
+          type: array
+          items:
+            type: object
+            properties:
+              opportunityId:
+                type: string
+              flag:
+                enum:
+                  - past-due
+                  - no-next-step
+                  - stale-activity
+                  - blank-amount
+            required:
+              - opportunityId
+              - flag
+            additionalProperties: false
+        injectionFlags:
+          type: array
+          items:
+            type: object
+            properties:
+              opportunityId:
+                type: string
+              field:
+                type: string
+              note:
+                type: string
+            required:
+              - opportunityId
+              - field
+              - note
+            additionalProperties: false
+        dealImpact:
+          type: object
+          properties:
+            opportunityId:
+              type: string
+            before:
+              type: object
+              properties:
+                commit:
+                  type: object
+                  properties:
+                    amount:
+                      type: number
+                    currency:
+                      type: string
+                  required:
+                    - amount
+                    - currency
+                  additionalProperties: false
+                bestCase:
+                  type: object
+                  properties:
+                    amount:
+                      type: number
+                    currency:
+                      type: string
+                  required:
+                    - amount
+                    - currency
+                  additionalProperties: false
+                pipeline:
+                  type: object
+                  properties:
+                    amount:
+                      type: number
+                    currency:
+                      type: string
+                  required:
+                    - amount
+                    - currency
+                  additionalProperties: false
+              required:
+                - commit
+                - bestCase
+                - pipeline
+              additionalProperties: false
+            after:
+              type: object
+              properties:
+                commit:
+                  type: object
+                  properties:
+                    amount:
+                      type: number
+                    currency:
+                      type: string
+                  required:
+                    - amount
+                    - currency
+                  additionalProperties: false
+                bestCase:
+                  type: object
+                  properties:
+                    amount:
+                      type: number
+                    currency:
+                      type: string
+                  required:
+                    - amount
+                    - currency
+                  additionalProperties: false
+                pipeline:
+                  type: object
+                  properties:
+                    amount:
+                      type: number
+                    currency:
+                      type: string
+                  required:
+                    - amount
+                    - currency
+                  additionalProperties: false
+              required:
+                - commit
+                - bestCase
+                - pipeline
+              additionalProperties: false
+          required:
+            - opportunityId
+            - before
+            - after
+          additionalProperties: false
+        error:
+          type: object
+          properties:
+            code:
+              enum:
+                - FORECAST_AMOUNT_BASIS_UNSET
+                - FORECAST_CATEGORY_MAPPING_MISSING
+                - FORECAST_SCOPE_FORBIDDEN
+                - FORECAST_EMPTY_SCOPE
+                - FORECAST_BRIDGE_UNBALANCED
+                - FORECAST_FX_MISSING
+                - FORECAST_INPUT_INVALID
+                - FORECAST_SOURCE_UNAVAILABLE
+            detail:
+              type: string
+          required: [code, detail]
+          additionalProperties: false
+      additionalProperties: false
+      oneOf:
+        - required:
+            - mode
+            - scopeVerified
+            - period
+            - currency
+            - amountBasis
+            - categorySource
+            - numbers
+            - weighted
+            - judgmentGap
+            - deals
+            - categoryChangeProposals
+            - excluded
+            - hygieneFlags
+            - injectionFlags
+          not:
+            required: [error]
+        - required: [error]
+          maxProperties: 1
+      if:
+        required: [mode]
+        properties:
+          mode:
+            const: deal-impact
+      then:
+        required:
+          - dealImpact
 ---
 
 # 预测汇总（S031）
@@ -47,7 +836,7 @@ metadata:
 
 ## 输入 / 输出契约
 
-完整 `inputSchema` / `outputSchema` 定义见实体文档对应章节（本文件 frontmatter `metadata.work` 只放摘要 + 指回引用，避免同一事实两处声明）：
+机器契约由本文件 frontmatter 的 `metadata.work` 提供。业务规则与跨字段校验见实体文档：
 - 输入契约：`requirements/work-stack-v2/skills/S031-forecasting.md` 「输入契约」一节
 - 输出契约：`requirements/work-stack-v2/skills/S031-forecasting.md` 「输出契约」一节
 

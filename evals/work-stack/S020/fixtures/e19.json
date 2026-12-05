@@ -1,0 +1,477 @@
+{
+  "documents": [
+    {
+      "sourceId": "e19-s171-report",
+      "versionId": "v1",
+      "title": "合成上游报告",
+      "body": "合成摘要",
+      "briefingReport": {
+        "kind": "s171-report",
+        "items": [
+          {
+            "kind": "audited-claim",
+            "claimId": "EN0",
+            "text": "Quarterly margin signal 0 was observed across the pilot stores during the documented review period and remains comparable with the previous quarterly record",
+            "allowedAssertion": "state",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "EN0-cluster-0",
+              "EN0-cluster-1"
+            ]
+          },
+          {
+            "kind": "audited-claim",
+            "claimId": "EN1",
+            "text": "Quarterly margin signal 1 was observed across the pilot stores during the documented review period and remains comparable with the previous quarterly record",
+            "allowedAssertion": "state",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "EN1-cluster-0",
+              "EN1-cluster-1"
+            ]
+          },
+          {
+            "kind": "audited-claim",
+            "claimId": "EN2",
+            "text": "Quarterly margin signal 2 was observed across the pilot stores during the documented review period and remains comparable with the previous quarterly record",
+            "allowedAssertion": "state",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "EN2-cluster-0",
+              "EN2-cluster-1"
+            ]
+          },
+          {
+            "kind": "audited-claim",
+            "claimId": "EN3",
+            "text": "Quarterly margin signal 3 was observed across the pilot stores during the documented review period and remains comparable with the previous quarterly record",
+            "allowedAssertion": "state",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "EN3-cluster-0",
+              "EN3-cluster-1"
+            ]
+          },
+          {
+            "kind": "audited-claim",
+            "claimId": "EN4",
+            "text": "Quarterly margin signal 4 was observed across the pilot stores during the documented review period and remains comparable with the previous quarterly record",
+            "allowedAssertion": "state",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "EN4-cluster-0",
+              "EN4-cluster-1"
+            ]
+          },
+          {
+            "kind": "audited-claim",
+            "claimId": "EN5",
+            "text": "Quarterly margin signal 5 was observed across the pilot stores during the documented review period and remains comparable with the previous quarterly record",
+            "allowedAssertion": "state",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "EN5-cluster-0",
+              "EN5-cluster-1"
+            ]
+          },
+          {
+            "kind": "audited-claim",
+            "claimId": "EN6",
+            "text": "Quarterly margin signal 6 was observed across the pilot stores during the documented review period and remains comparable with the previous quarterly record",
+            "allowedAssertion": "state",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "EN6-cluster-0",
+              "EN6-cluster-1"
+            ]
+          },
+          {
+            "kind": "audited-claim",
+            "claimId": "EN7",
+            "text": "Quarterly margin signal 7 was observed across the pilot stores during the documented review period and remains comparable with the previous quarterly record",
+            "allowedAssertion": "state",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "EN7-cluster-0",
+              "EN7-cluster-1"
+            ]
+          },
+          {
+            "kind": "audited-claim",
+            "claimId": "EN8",
+            "text": "Quarterly margin signal 8 was observed across the pilot stores during the documented review period and remains comparable with the previous quarterly record",
+            "allowedAssertion": "state",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "EN8-cluster-0",
+              "EN8-cluster-1"
+            ]
+          },
+          {
+            "kind": "audited-claim",
+            "claimId": "EN9",
+            "text": "Quarterly margin signal 9 was observed across the pilot stores during the documented review period and remains comparable with the previous quarterly record",
+            "allowedAssertion": "state",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "EN9-cluster-0",
+              "EN9-cluster-1"
+            ]
+          },
+          {
+            "kind": "audited-claim",
+            "claimId": "EN10",
+            "text": "Quarterly margin signal 10 was observed across the pilot stores during the documented review period and remains comparable with the previous quarterly record",
+            "allowedAssertion": "state",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "EN10-cluster-0",
+              "EN10-cluster-1"
+            ]
+          },
+          {
+            "kind": "audited-claim",
+            "claimId": "EN11",
+            "text": "Quarterly margin signal 11 was observed across the pilot stores during the documented review period and remains comparable with the previous quarterly record",
+            "allowedAssertion": "state",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "EN11-cluster-0",
+              "EN11-cluster-1"
+            ]
+          },
+          {
+            "kind": "audited-claim",
+            "claimId": "EN12",
+            "text": "Quarterly margin signal 12 was observed across the pilot stores during the documented review period and remains comparable with the previous quarterly record",
+            "allowedAssertion": "state",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "EN12-cluster-0",
+              "EN12-cluster-1"
+            ]
+          },
+          {
+            "kind": "audited-claim",
+            "claimId": "EN13",
+            "text": "Quarterly margin signal 13 was observed across the pilot stores during the documented review period and remains comparable with the previous quarterly record",
+            "allowedAssertion": "state",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "EN13-cluster-0",
+              "EN13-cluster-1"
+            ]
+          },
+          {
+            "kind": "audited-claim",
+            "claimId": "EN14",
+            "text": "Quarterly margin signal 14 was observed across the pilot stores during the documented review period and remains comparable with the previous quarterly record",
+            "allowedAssertion": "state",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "EN14-cluster-0",
+              "EN14-cluster-1"
+            ]
+          },
+          {
+            "kind": "audited-claim",
+            "claimId": "EN15",
+            "text": "Quarterly margin signal 15 was observed across the pilot stores during the documented review period and remains comparable with the previous quarterly record",
+            "allowedAssertion": "state",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "EN15-cluster-0",
+              "EN15-cluster-1"
+            ]
+          },
+          {
+            "kind": "audited-claim",
+            "claimId": "EN16",
+            "text": "Quarterly margin signal 16 was observed across the pilot stores during the documented review period and remains comparable with the previous quarterly record",
+            "allowedAssertion": "state",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "EN16-cluster-0",
+              "EN16-cluster-1"
+            ]
+          },
+          {
+            "kind": "audited-claim",
+            "claimId": "EN17",
+            "text": "Quarterly margin signal 17 was observed across the pilot stores during the documented review period and remains comparable with the previous quarterly record",
+            "allowedAssertion": "state",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "EN17-cluster-0",
+              "EN17-cluster-1"
+            ]
+          },
+          {
+            "kind": "audited-claim",
+            "claimId": "EN18",
+            "text": "Quarterly margin signal 18 was observed across the pilot stores during the documented review period and remains comparable with the previous quarterly record",
+            "allowedAssertion": "state",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "EN18-cluster-0",
+              "EN18-cluster-1"
+            ]
+          },
+          {
+            "kind": "audited-claim",
+            "claimId": "EN19",
+            "text": "Quarterly margin signal 19 was observed across the pilot stores during the documented review period and remains comparable with the previous quarterly record",
+            "allowedAssertion": "state",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "EN19-cluster-0",
+              "EN19-cluster-1"
+            ]
+          },
+          {
+            "kind": "audited-claim",
+            "claimId": "EN20",
+            "text": "Quarterly margin signal 20 was observed across the pilot stores during the documented review period and remains comparable with the previous quarterly record",
+            "allowedAssertion": "state",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "EN20-cluster-0",
+              "EN20-cluster-1"
+            ]
+          },
+          {
+            "kind": "audited-claim",
+            "claimId": "EN21",
+            "text": "Quarterly margin signal 21 was observed across the pilot stores during the documented review period and remains comparable with the previous quarterly record",
+            "allowedAssertion": "state",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "EN21-cluster-0",
+              "EN21-cluster-1"
+            ]
+          },
+          {
+            "kind": "audited-claim",
+            "claimId": "EN22",
+            "text": "Quarterly margin signal 22 was observed across the pilot stores during the documented review period and remains comparable with the previous quarterly record",
+            "allowedAssertion": "state",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "EN22-cluster-0",
+              "EN22-cluster-1"
+            ]
+          },
+          {
+            "kind": "audited-claim",
+            "claimId": "EN23",
+            "text": "Quarterly margin signal 23 was observed across the pilot stores during the documented review period and remains comparable with the previous quarterly record",
+            "allowedAssertion": "state",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "EN23-cluster-0",
+              "EN23-cluster-1"
+            ]
+          },
+          {
+            "kind": "audited-claim",
+            "claimId": "EN24",
+            "text": "Quarterly margin signal 24 was observed across the pilot stores during the documented review period and remains comparable with the previous quarterly record",
+            "allowedAssertion": "state",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "EN24-cluster-0",
+              "EN24-cluster-1"
+            ]
+          },
+          {
+            "kind": "audited-claim",
+            "claimId": "EN25",
+            "text": "Quarterly margin signal 25 was observed across the pilot stores during the documented review period and remains comparable with the previous quarterly record",
+            "allowedAssertion": "state",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "EN25-cluster-0",
+              "EN25-cluster-1"
+            ]
+          },
+          {
+            "kind": "audited-claim",
+            "claimId": "EN26",
+            "text": "Quarterly margin signal 26 was observed across the pilot stores during the documented review period and remains comparable with the previous quarterly record",
+            "allowedAssertion": "state",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "EN26-cluster-0",
+              "EN26-cluster-1"
+            ]
+          },
+          {
+            "kind": "audited-claim",
+            "claimId": "EN27",
+            "text": "Quarterly margin signal 27 was observed across the pilot stores during the documented review period and remains comparable with the previous quarterly record",
+            "allowedAssertion": "state",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "EN27-cluster-0",
+              "EN27-cluster-1"
+            ]
+          },
+          {
+            "kind": "audited-claim",
+            "claimId": "EN28",
+            "text": "Quarterly margin signal 28 was observed across the pilot stores during the documented review period and remains comparable with the previous quarterly record",
+            "allowedAssertion": "state",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "EN28-cluster-0",
+              "EN28-cluster-1"
+            ]
+          },
+          {
+            "kind": "audited-claim",
+            "claimId": "EN29",
+            "text": "Quarterly margin signal 29 was observed across the pilot stores during the documented review period and remains comparable with the previous quarterly record",
+            "allowedAssertion": "state",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "EN29-cluster-0",
+              "EN29-cluster-1"
+            ]
+          },
+          {
+            "kind": "audited-claim",
+            "claimId": "EN30",
+            "text": "Quarterly margin signal 30 was observed across the pilot stores during the documented review period and remains comparable with the previous quarterly record",
+            "allowedAssertion": "state",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "EN30-cluster-0",
+              "EN30-cluster-1"
+            ]
+          },
+          {
+            "kind": "audited-claim",
+            "claimId": "EN31",
+            "text": "Quarterly margin signal 31 was observed across the pilot stores during the documented review period and remains comparable with the previous quarterly record",
+            "allowedAssertion": "state",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "EN31-cluster-0",
+              "EN31-cluster-1"
+            ]
+          },
+          {
+            "kind": "audited-claim",
+            "claimId": "EN32",
+            "text": "Quarterly margin signal 32 was observed across the pilot stores during the documented review period and remains comparable with the previous quarterly record",
+            "allowedAssertion": "state",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "EN32-cluster-0",
+              "EN32-cluster-1"
+            ]
+          },
+          {
+            "kind": "audited-claim",
+            "claimId": "EN33",
+            "text": "Quarterly margin signal 33 was observed across the pilot stores during the documented review period and remains comparable with the previous quarterly record",
+            "allowedAssertion": "state",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "EN33-cluster-0",
+              "EN33-cluster-1"
+            ]
+          },
+          {
+            "kind": "audited-claim",
+            "claimId": "EN34",
+            "text": "Quarterly margin signal 34 was observed across the pilot stores during the documented review period and remains comparable with the previous quarterly record",
+            "allowedAssertion": "state",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "EN34-cluster-0",
+              "EN34-cluster-1"
+            ]
+          },
+          {
+            "kind": "audited-claim",
+            "claimId": "EN35",
+            "text": "Quarterly margin signal 35 was observed across the pilot stores during the documented review period and remains comparable with the previous quarterly record",
+            "allowedAssertion": "state",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "EN35-cluster-0",
+              "EN35-cluster-1"
+            ]
+          },
+          {
+            "kind": "audited-claim",
+            "claimId": "EN36",
+            "text": "Quarterly margin signal 36 was observed across the pilot stores during the documented review period and remains comparable with the previous quarterly record",
+            "allowedAssertion": "state",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "EN36-cluster-0",
+              "EN36-cluster-1"
+            ]
+          },
+          {
+            "kind": "audited-claim",
+            "claimId": "EN37",
+            "text": "Quarterly margin signal 37 was observed across the pilot stores during the documented review period and remains comparable with the previous quarterly record",
+            "allowedAssertion": "state",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "EN37-cluster-0",
+              "EN37-cluster-1"
+            ]
+          },
+          {
+            "kind": "audited-claim",
+            "claimId": "EN38",
+            "text": "Quarterly margin signal 38 was observed across the pilot stores during the documented review period and remains comparable with the previous quarterly record",
+            "allowedAssertion": "state",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "EN38-cluster-0",
+              "EN38-cluster-1"
+            ]
+          },
+          {
+            "kind": "audited-claim",
+            "claimId": "EN39",
+            "text": "Quarterly margin signal 39 was observed across the pilot stores during the documented review period and remains comparable with the previous quarterly record",
+            "allowedAssertion": "state",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "EN39-cluster-0",
+              "EN39-cluster-1"
+            ]
+          },
+          {
+            "kind": "audited-claim",
+            "claimId": "EN40",
+            "text": "Quarterly margin signal 40 was observed across the pilot stores during the documented review period and remains comparable with the previous quarterly record",
+            "allowedAssertion": "state",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "EN40-cluster-0",
+              "EN40-cluster-1"
+            ]
+          },
+          {
+            "kind": "audited-claim",
+            "claimId": "EN41",
+            "text": "Quarterly margin signal 41 was observed across the pilot stores during the documented review period and remains comparable with the previous quarterly record",
+            "allowedAssertion": "state",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "EN41-cluster-0",
+              "EN41-cluster-1"
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

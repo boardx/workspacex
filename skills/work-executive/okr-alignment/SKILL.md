@@ -124,6 +124,9 @@ metadata:
               metricRef:
                 type: string
                 minLength: 1
+              conflictsWith:
+                type: array
+                items: { type: string }
               dependsOn:
                 type: array
                 items:

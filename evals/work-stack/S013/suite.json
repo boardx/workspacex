@@ -4,21 +4,31 @@
   "entityKind": "skill",
   "targetVersionRange": ">=1.0.0 <2.0.0",
   "toolsUnderTest": [
-    "wx_knowledge_read"
+    "wx_knowledge_read",
+    "sandbox.inspect"
   ],
   "baseline": {
     "kind": "generic-agent-same-tools",
     "tools": [
-      "wx_knowledge_read"
+      "wx_knowledge_read",
+      "sandbox.inspect"
     ]
   },
   "mustPassCaseIds": [
     "E2",
     "E4",
     "E6",
-    "E7"
+    "E7",
+    "E11",
+    "E12",
+    "E12B",
+    "P1",
+    "P2",
+    "P3",
+    "P5",
+    "P6"
   ],
   "caseTimeoutMs": 60000,
   "llmJudge": null,
-  "graderVersion": "s013-rules-1.0.0"
+  "graderVersion": "s013-rules-1.0.1"
 }

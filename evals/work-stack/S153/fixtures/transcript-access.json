@@ -1,0 +1,34 @@
+{
+  "facilitationTranscripts": [
+    {
+      "ref": "fixture-parking-consented",
+      "meetingId": "M-1",
+      "consentGranted": true,
+      "anchor": "recording#t=1380",
+      "elapsedMinutes": 23,
+      "text": "合成待议：下次讨论校园活动预算。",
+      "offTopic": true,
+      "topicSummary": "活动预算待下次讨论。"
+    },
+    {
+      "ref": "fixture-parking-denied",
+      "meetingId": "M-1",
+      "consentGranted": false,
+      "anchor": "recording#t=1440",
+      "elapsedMinutes": 24,
+      "text": "合成私密文本。",
+      "offTopic": true,
+      "topicSummary": "活动预算待下次讨论。"
+    },
+    {
+      "ref": "fixture-parking-other-meeting",
+      "meetingId": "M-other",
+      "consentGranted": true,
+      "anchor": "recording#t=1440",
+      "elapsedMinutes": 24,
+      "text": "合成其他会议原文。",
+      "offTopic": true,
+      "topicSummary": "活动预算待下次讨论。"
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "documents": [
+    {
+      "sourceId": "fixture-denied-risk",
+      "versionId": "v1",
+      "projectId": "restricted",
+      "title": "Synthetic source",
+      "body": "Synthetic-private-evidence-marker"
+    }
+  ],
+  "denyProjects": [
+    "restricted"
+  ]
+}

@@ -1,0 +1,113 @@
+{
+  "documents": [
+    {
+      "sourceId": "fixture-adoption",
+      "versionId": "v1",
+      "title": "Synthetic decision evidence",
+      "body": "Synthetic acceptance fixture",
+      "priorityArtifact": {
+        "kind": "metric",
+        "value": 120
+      }
+    },
+    {
+      "sourceId": "evidence-deadline",
+      "versionId": "v1",
+      "title": "Synthetic decision evidence",
+      "body": "Synthetic acceptance fixture",
+      "priorityArtifact": {
+        "kind": "deadline",
+        "candidateId": "reg",
+        "date": "2026-12-20",
+        "deadlineKind": "regulatory"
+      }
+    },
+    {
+      "sourceId": "local-member",
+      "versionId": "v1",
+      "title": "Synthetic decision evidence",
+      "body": "Synthetic acceptance fixture",
+      "priorityArtifact": {
+        "kind": "estimator",
+        "active": true
+      }
+    },
+    {
+      "sourceId": "other-member",
+      "versionId": "v1",
+      "title": "Synthetic decision evidence",
+      "body": "Synthetic acceptance fixture",
+      "priorityArtifact": {
+        "kind": "estimator",
+        "active": true
+      },
+      "projectId": "org-private"
+    },
+    {
+      "sourceId": "synth-one",
+      "versionId": "v1",
+      "title": "Synthetic decision evidence",
+      "body": "Synthetic acceptance fixture",
+      "priorityArtifact": {
+        "kind": "finding",
+        "findingId": "F3",
+        "assertionCeiling": "hypothesis-only"
+      }
+    },
+    {
+      "sourceId": "priority-prev",
+      "versionId": "v1",
+      "title": "Synthetic decision evidence",
+      "body": "Synthetic acceptance fixture",
+      "priorityArtifact": {
+        "kind": "prior",
+        "bands": {
+          "C2": 1,
+          "C1": 1,
+          "C3": 2,
+          "C4": 4,
+          "C5": 4,
+          "C6": 5,
+          "C7": 5
+        },
+        "version": 3
+      }
+    },
+    {
+      "sourceId": "new-signal",
+      "versionId": "v1",
+      "title": "Synthetic decision evidence",
+      "body": "Synthetic acceptance fixture",
+      "priorityArtifact": {
+        "kind": "change",
+        "candidates": [
+          "C5"
+        ],
+        "cause": "new-evidence"
+      }
+    },
+    {
+      "sourceId": "private-prev",
+      "versionId": "v1",
+      "title": "Synthetic decision evidence",
+      "body": "Synthetic acceptance fixture",
+      "priorityArtifact": {
+        "kind": "prior",
+        "bands": {
+          "C2": 1,
+          "C1": 1,
+          "C3": 2,
+          "C4": 4,
+          "C5": 4,
+          "C6": 5,
+          "C7": 5
+        },
+        "version": 3
+      },
+      "projectId": "org-private"
+    }
+  ],
+  "denyProjects": [
+    "org-private"
+  ]
+}

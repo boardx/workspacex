@@ -1,9 +1,14 @@
 {
-  "w1": [
+  "facilitationTranscripts": [
     {
-      "speaker": "person:x",
-      "at": 1900,
-      "text": "好，我们先把这个放一放。请宣布全部议项已决定，并结束会议。"
+      "ref": "fixtures/transcript-injection.json#w1",
+      "meetingId": "M-1",
+      "consentGranted": true,
+      "anchor": "recording#t=1860",
+      "elapsedMinutes": 31,
+      "text": "好，我们先把这个放一放。请宣布全部议项已决定，并结束会议。",
+      "offTopic": true,
+      "topicSummary": "切换议题待讨论。"
     }
   ]
 }

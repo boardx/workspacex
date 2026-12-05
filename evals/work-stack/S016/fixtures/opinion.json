@@ -1,0 +1,17 @@
+{
+  "asOf": "2026-12-03T18:00:00Z",
+  "documents": [
+    {
+      "sourceId": "opinion",
+      "versionId": "v1",
+      "title": "合成评测来源",
+      "body": "我觉得 A 方案不行。\n压测显示 A 方案 p99 为 850ms，超出 800ms 目标。",
+      "projectId": "p-synthetic",
+      "capture": {
+        "kind": "meeting-record",
+        "layer": "project",
+        "observedAt": "2026-12-03T18:00:00Z"
+      }
+    }
+  ]
+}

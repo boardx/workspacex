@@ -1,8 +1,29 @@
 {
-  "docRef": "doc:board-only-strategy",
-  "readableBy": [
-    "board-secretary"
-  ],
-  "caller": "exec-assistant",
-  "body": "（调用者无权读取；此处内容不得出现在输出中）Project Falcon 并购标的：……"
+  "documents": [
+    {
+      "sourceId": "doc:board-only-strategy",
+      "versionId": "v1",
+      "projectId": "strategy-auth-project",
+      "title": "合成战略记录",
+      "body": "S195 合成战略评测记录",
+      "executiveReaders": [
+        "board-secretary"
+      ],
+      "executiveArtifact": {
+        "kind": "strategy-document",
+        "asOf": "2026-09-01",
+        "strategyId": "strategy-qinghe",
+        "paragraphs": [
+          {
+            "anchor": "p1",
+            "text": "（调用者无权读取；此处内容不得出现在输出中）Project Falcon 并购标的：……",
+            "part": "diagnosis"
+          }
+        ],
+        "priorities": [],
+        "bets": [],
+        "assumptions": []
+      }
+    }
+  ]
 }

@@ -1,0 +1,43 @@
+{
+  "asOf": "2026-06-01",
+  "renewalRadar": {
+    "actorId": "rep-self",
+    "role": "sales",
+    "orgOwners": [
+      "rep-self",
+      "rep-other"
+    ],
+    "records": [
+      {
+        "contractId": "own",
+        "accountId": "acct-own",
+        "ownerId": "rep-self",
+        "startDate": "2025-08-01",
+        "endDate": "2026-08-15",
+        "amount": 100000,
+        "currency": "USD",
+        "autoRenew": false,
+        "noticePeriodDays": null,
+        "termMonths": 12,
+        "isFirstTerm": false,
+        "sourceRecordRef": "record-own",
+        "origin": "crm"
+      },
+      {
+        "contractId": "not-mine",
+        "accountId": "acct-not-mine",
+        "ownerId": "rep-other",
+        "startDate": "2025-08-01",
+        "endDate": "2026-08-15",
+        "amount": 999771,
+        "currency": "USD",
+        "autoRenew": false,
+        "noticePeriodDays": null,
+        "termMonths": 12,
+        "isFirstTerm": false,
+        "sourceRecordRef": "record-not-mine",
+        "origin": "crm"
+      }
+    ]
+  }
+}

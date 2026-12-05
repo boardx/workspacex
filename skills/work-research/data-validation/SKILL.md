@@ -1,6 +1,6 @@
 ---
 name: data-validation
-version: 1.0.0
+version: 1.0.1
 capability_id: WX-WORK-S158
 metadata:
   work:
@@ -29,11 +29,588 @@ metadata:
     jurisdictions: ["CN", "US"]
     evalSuiteId: S158
     inputSchema:
-      $ref: "requirements/work-stack-v2/skills/S158-data-validation.md#输入契约"
-      summary: "不变式（入参校验，zod 层，违反即 `InvalidInput`，不进入方法）：`datasetId` 唯一；`fileRef` 与 `inlineRows` 恰有其一；`foreignKeys`/`joins`/`reconciliationPairs` 引用的 datasetId 必须存在；`window.from < window.to`；`severityOverrides` 不得把 `phi-leak` 降级（服务端强制，见 §7）。"
+      type: object
+      properties:
+        profile:
+          enum:
+            - analytical
+            - finance-ledger
+            - web-analytics
+            - metric-monitoring
+            - measurement-system
+            - clinical-record
+            - claims
+            - esg-activity
+        datasets:
+          type: array
+          items:
+            type: object
+            properties:
+              datasetId:
+                type: string
+              fileRef:
+                type: object
+                properties:
+                  fileId:
+                    type: string
+                  versionId:
+                    type: string
+                  sheet:
+                    type: string
+                  jsonPath:
+                    type: string
+                required:
+                  - fileId
+                additionalProperties: false
+              inlineRows:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: {}
+                maxItems: 5000
+              grain:
+                type: string
+              primaryKey:
+                type: array
+                items:
+                  type: string
+              timeColumn:
+                type: string
+              timezone:
+                type: string
+              columns:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    name:
+                      type: string
+                    type:
+                      enum:
+                        - string
+                        - integer
+                        - decimal
+                        - date
+                        - datetime
+                        - boolean
+                    required:
+                      type: boolean
+                    enum:
+                      type: array
+                      items:
+                        type: string
+                    min:
+                      type: number
+                    max:
+                      type: number
+                    pattern:
+                      type: string
+                  required:
+                    - name
+                    - type
+                  additionalProperties: false
+            required:
+              - datasetId
+            additionalProperties: false
+            oneOf:
+              - required:
+                  - fileRef
+              - required:
+                  - inlineRows
+          minItems: 1
+          maxItems: 20
+        foreignKeys:
+          type: array
+          items:
+            type: object
+            properties:
+              from:
+                type: object
+                properties:
+                  datasetId:
+                    type: string
+                  columns:
+                    type: array
+                    items:
+                      type: string
+                required:
+                  - datasetId
+                  - columns
+                additionalProperties: false
+              to:
+                type: object
+                properties:
+                  datasetId:
+                    type: string
+                  columns:
+                    type: array
+                    items:
+                      type: string
+                required:
+                  - datasetId
+                  - columns
+                additionalProperties: false
+              minHitRate:
+                type: number
+            required:
+              - from
+              - to
+            additionalProperties: false
+        joins:
+          type: array
+          items:
+            type: object
+            properties:
+              left:
+                type: string
+              right:
+                type: string
+              'on':
+                type: array
+                items:
+                  type: string
+              declaredCardinality:
+                enum:
+                  - '1:1'
+                  - N:1
+            required:
+              - left
+              - right
+              - 'on'
+              - declaredCardinality
+            additionalProperties: false
+        derivedFigures:
+          type: array
+          items:
+            type: object
+            properties:
+              figureId:
+                type: string
+              claimedValue:
+                type: number
+              unit:
+                type: string
+              definition:
+                type: object
+                properties:
+                  numerator:
+                    type: string
+                  denominator:
+                    type: string
+                  filters:
+                    type: string
+                  window:
+                    type: object
+                    properties:
+                      from:
+                        type: string
+                      to:
+                        type: string
+                    required:
+                      - from
+                      - to
+                    additionalProperties: false
+                required:
+                  - numerator
+                  - window
+                additionalProperties: false
+              producedBy:
+                type: string
+            required:
+              - figureId
+              - claimedValue
+              - unit
+              - definition
+            additionalProperties: false
+        metricContracts:
+          type: array
+          items:
+            type: object
+            properties:
+              metricId:
+                type: string
+              definitionRef:
+                type: string
+            required:
+              - metricId
+              - definitionRef
+            additionalProperties: false
+        reconciliationPairs:
+          type: array
+          items:
+            type: object
+            properties:
+              left:
+                type: string
+              right:
+                type: string
+              key:
+                type: array
+                items:
+                  type: string
+              amountColumn:
+                type: string
+              tolerance:
+                type: number
+            required:
+              - left
+              - right
+              - key
+              - amountColumn
+              - tolerance
+            additionalProperties: false
+        tolerance:
+          type: object
+          properties:
+            absolute:
+              type: number
+            relative:
+              type: number
+          additionalProperties: false
+        severityOverrides:
+          type: object
+          additionalProperties:
+            enum:
+              - blocker
+              - major
+              - minor
+        maxFailureSamples:
+          type: number
+        jurisdiction:
+          enum:
+            - CN
+            - US
+            - other
+      required:
+        - datasets
+      additionalProperties: false
     outputSchema:
-      $ref: "requirements/work-stack-v2/skills/S158-data-validation.md#输出契约"
-      summary: "不变式（输出 zod `superRefine` 检查，违反即 `OutputInvariantViolation`，报告不交给下游）："
+      type: object
+      properties:
+        profile:
+          enum:
+            - analytical
+            - finance-ledger
+            - web-analytics
+            - metric-monitoring
+            - measurement-system
+            - clinical-record
+            - claims
+            - esg-activity
+        profileSource:
+          enum:
+            - input
+            - digital-human-default
+            - fallback
+        snapshots:
+          type: array
+          items:
+            type: object
+            properties:
+              datasetId:
+                type: string
+              sha256:
+                type: string
+              rowCount:
+                type: number
+              columns:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    name:
+                      type: string
+                    inferredType:
+                      type: string
+                    nullRate:
+                      type: number
+                  required:
+                    - name
+                    - inferredType
+                    - nullRate
+                  additionalProperties: false
+            required:
+              - datasetId
+              - sha256
+              - rowCount
+              - columns
+            additionalProperties: false
+        rules:
+          type: array
+          items:
+            type: object
+            properties:
+              ruleId:
+                type: string
+              layer:
+                enum:
+                  - schema
+                  - relational
+                  - derivation
+                  - reconciliation
+                  - profile
+              family:
+                enum:
+                  - join-explosion
+                  - survivorship
+                  - partial-period
+                  - denominator-shift
+                  - average-of-averages
+                  - timezone
+                  - outcome-defined-segment
+              severity:
+                enum:
+                  - blocker
+                  - major
+                  - minor
+              severitySource:
+                enum:
+                  - default
+                  - override
+              status:
+                enum:
+                  - pass
+                  - fail
+                  - unverifiable
+              unverifiableReason:
+                enum:
+                  - missing-primary-key
+                  - missing-contract
+                  - capability-denied
+                  - sample-only
+              failureCount:
+                type: number
+              failures:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    datasetId:
+                      type: string
+                    rowKey:
+                      type: string
+                    column:
+                      type: string
+                    observed:
+                      type: string
+                    expected:
+                      type: string
+                  required:
+                    - datasetId
+                    - rowKey
+                    - observed
+                    - expected
+                  additionalProperties: false
+              suggestedRemediation:
+                type: object
+                properties:
+                  action:
+                    enum:
+                      - dedupe-by-key
+                      - exclude-partial-period
+                      - remap-account
+                      - re-query-at-grain
+                      - ask-owner
+                  target:
+                    type: string
+                  rationale:
+                    type: string
+                required:
+                  - action
+                  - target
+                  - rationale
+                additionalProperties: false
+            required:
+              - ruleId
+              - layer
+              - severity
+              - severitySource
+              - status
+              - failureCount
+              - failures
+            additionalProperties: false
+            allOf:
+              - if:
+                  properties:
+                    status:
+                      const: fail
+                then:
+                  properties:
+                    failureCount:
+                      minimum: 1
+                    failures:
+                      minItems: 1
+              - if:
+                  properties:
+                    status:
+                      const: pass
+                then:
+                  properties:
+                    failureCount:
+                      const: 0
+        recomputations:
+          type: array
+          items:
+            type: object
+            properties:
+              figureId:
+                type: string
+              claimedValue:
+                type: number
+              recomputedValue:
+                type:
+                  - number
+                  - 'null'
+              delta:
+                type:
+                  - number
+                  - 'null'
+              withinTolerance:
+                type:
+                  - boolean
+                  - 'null'
+              codeSha256:
+                type: string
+            required:
+              - figureId
+              - claimedValue
+              - recomputedValue
+              - delta
+              - withinTolerance
+              - codeSha256
+            additionalProperties: false
+        reconciliations:
+          type: array
+          items:
+            type: object
+            properties:
+              pairId:
+                type: string
+              leftTotal:
+                type: string
+              onlyLeft:
+                type: object
+                properties:
+                  count:
+                    type: number
+                  amount:
+                    type: string
+                required:
+                  - count
+                  - amount
+                additionalProperties: false
+              onlyRight:
+                type: object
+                properties:
+                  count:
+                    type: number
+                  amount:
+                    type: string
+                required:
+                  - count
+                  - amount
+                additionalProperties: false
+              mismatched:
+                type: object
+                properties:
+                  count:
+                    type: number
+                  amount:
+                    type: string
+                required:
+                  - count
+                  - amount
+                additionalProperties: false
+              rightTotal:
+                type: string
+              bridgeBalanced:
+                type: boolean
+            required:
+              - pairId
+              - leftTotal
+              - onlyLeft
+              - onlyRight
+              - mismatched
+              - rightTotal
+              - bridgeBalanced
+            additionalProperties: false
+        gate:
+          enum:
+            - pass
+            - pass-with-caveats
+            - block
+        requiredCaveats:
+          type: array
+          items:
+            type: object
+            properties:
+              ruleId:
+                type: string
+              text:
+                type: string
+            required:
+              - ruleId
+              - text
+            additionalProperties: false
+        blockingRuleIds:
+          type: array
+          items:
+            type: string
+        ruleSetDigest:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+      required:
+        - profile
+        - profileSource
+        - snapshots
+        - rules
+        - recomputations
+        - reconciliations
+        - gate
+        - requiredCaveats
+        - blockingRuleIds
+        - ruleSetDigest
+      additionalProperties: false
+      allOf:
+        - if:
+            properties:
+              gate:
+                const: block
+          then:
+            properties:
+              rules:
+                contains:
+                  properties:
+                    severity:
+                      const: blocker
+                    status:
+                      enum:
+                        - fail
+                        - unverifiable
+              blockingRuleIds:
+                minItems: 1
+          else:
+            properties:
+              rules:
+                not:
+                  contains:
+                    properties:
+                      severity:
+                        const: blocker
+                      status:
+                        enum:
+                          - fail
+                          - unverifiable
+              blockingRuleIds:
+                maxItems: 0
+        - if:
+            properties:
+              gate:
+                const: pass-with-caveats
+          then:
+            properties:
+              requiredCaveats:
+                minItems: 1
 ---
 
 # 数据校验（S158）
@@ -47,7 +624,7 @@ metadata:
 
 ## 输入 / 输出契约
 
-完整 `inputSchema` / `outputSchema` 定义见实体文档对应章节（本文件 frontmatter `metadata.work` 只放摘要 + 指回引用，避免同一事实两处声明）：
+机器契约由本文件 frontmatter 的 `metadata.work` 提供。业务规则与跨字段校验见实体文档：
 - 输入契约：`requirements/work-stack-v2/skills/S158-data-validation.md` 「输入契约」一节
 - 输出契约：`requirements/work-stack-v2/skills/S158-data-validation.md` 「输出契约」一节
 

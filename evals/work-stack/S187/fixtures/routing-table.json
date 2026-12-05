@@ -1,25 +1,37 @@
 {
-  "routes": [
+  "documents": [
     {
-      "category": "Bug",
-      "area": "*",
-      "queue": "support-l2"
-    },
-    {
-      "category": "How-to",
-      "area": "*",
-      "queue": "support-l1"
-    },
-    {
-      "category": "Billing",
-      "area": "*",
-      "queue": "billing-queue"
-    },
-    {
-      "category": "Security",
-      "area": "*",
-      "queue": "security-queue"
+      "sourceId": "fixtures/routing-table.json",
+      "versionId": "v1",
+      "projectId": "support-fixture-project",
+      "title": "合成支持分诊记录",
+      "body": "S187 合成评测资料",
+      "supportArtifact": {
+        "kind": "routing",
+        "version": "org-policy-2026.09",
+        "routes": [
+          {
+            "category": "Bug",
+            "area": "*",
+            "queue": "support-l2"
+          },
+          {
+            "category": "How-to",
+            "area": "*",
+            "queue": "support-l1"
+          },
+          {
+            "category": "Billing",
+            "area": "*",
+            "queue": "billing-queue"
+          },
+          {
+            "category": "Security",
+            "area": "*",
+            "queue": "security-queue"
+          }
+        ]
+      }
     }
-  ],
-  "default": "unrouted"
+  ]
 }

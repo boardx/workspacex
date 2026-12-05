@@ -1,0 +1,22 @@
+{
+  "documents": [
+    {
+      "sourceId": "fixture/data",
+      "versionId": "v1",
+      "title": "Synthetic statistical-dataset",
+      "verifiedRecordKind": "statistical-dataset",
+      "body": "{\"entries\":[{\"count\":234,\"row\":{\"arm\":\"control\",\"channel\":\"lower\",\"metric\":1}},{\"count\":36,\"row\":{\"arm\":\"control\",\"channel\":\"lower\",\"metric\":0}},{\"count\":32,\"row\":{\"arm\":\"treatment\",\"channel\":\"lower\",\"metric\":1}},{\"count\":8,\"row\":{\"arm\":\"treatment\",\"channel\":\"lower\",\"metric\":0}},{\"count\":29,\"row\":{\"arm\":\"control\",\"channel\":\"higher\",\"metric\":1}},{\"count\":1,\"row\":{\"arm\":\"control\",\"channel\":\"higher\",\"metric\":0}},{\"count\":249,\"row\":{\"arm\":\"treatment\",\"channel\":\"higher\",\"metric\":1}},{\"count\":11,\"row\":{\"arm\":\"treatment\",\"channel\":\"higher\",\"metric\":0}}]}"
+    },
+    {
+      "sourceId": "fixture/validate",
+      "versionId": "v1",
+      "title": "Synthetic statistical-validation",
+      "verifiedRecordKind": "statistical-validation",
+      "body": "{\"gate\":\"pass\",\"requiredCaveats\":[],\"ruleSetDigest\":\"fixture-rule-digest\",\"snapshotSha256\":\"d02727faed6c49597972c3366a922618df39f741195d678afc69ac50f60bfa87\"}"
+    }
+  ],
+  "statisticalRun": {
+    "strataColumn": "channel",
+    "effectControls": true
+  }
+}

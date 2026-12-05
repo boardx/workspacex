@@ -42,10 +42,12 @@ metadata:
           properties:
             ticketIds:
               type: array
+              uniqueItems: true
               items:
                 type: string
             accountRefs:
               type: array
+              uniqueItems: true
               items:
                 type: string
               minItems: 1

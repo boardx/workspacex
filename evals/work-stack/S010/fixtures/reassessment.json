@@ -1,0 +1,30 @@
+{
+  "documents": [
+    {
+      "sourceId": "fixture-risk-register",
+      "versionId": "v1",
+      "projectId": "project-risk",
+      "title": "Synthetic source",
+      "body": "{\"subjectRef\":{\"projectId\":\"project-risk\"},\"risks\":[{\"riskId\":\"R1\",\"commonCauseClusterId\":\"C1\",\"cause\":\"已记录的交付制约\",\"event\":\"预计交付延迟\",\"consequence\":\"计划需复核\",\"category\":\"operational\",\"likelihood\":\"medium\",\"likelihoodBasis\":{\"kind\":\"judgment\",\"claimIds\":[]},\"epistemic\":false,\"severity\":\"medium\",\"severityByDimension\":{\"schedule\":\"medium\"},\"severityAnchoring\":\"qualitative\",\"level\":\"medium\",\"treatment\":\"reduce\",\"treatmentDetail\":\"Review milestone dependencies.\",\"targetLikelihood\":\"low\",\"triggers\":[{\"indicator\":\"Outstanding dependencies\",\"threshold\":\"at least one\",\"cadence\":\"weekly\"}],\"owner\":null,\"ownerNeeded\":true,\"acceptanceAuthority\":\"Team lead\",\"status\":\"proposed\",\"whatWouldChangeIt\":\"Read the milestone log.\",\"derivedFromSourceIds\":[],\"jurisdictionNotes\":[]},{\"riskId\":\"R2\",\"commonCauseClusterId\":\"C2\",\"cause\":\"已记录的交付制约\",\"event\":\"预计交付延迟\",\"consequence\":\"计划需复核\",\"category\":\"operational\",\"likelihood\":\"medium\",\"likelihoodBasis\":{\"kind\":\"judgment\",\"claimIds\":[]},\"epistemic\":false,\"severity\":\"medium\",\"severityByDimension\":{\"schedule\":\"medium\"},\"severityAnchoring\":\"qualitative\",\"level\":\"medium\",\"treatment\":\"reduce\",\"treatmentDetail\":\"Review milestone dependencies.\",\"targetLikelihood\":\"low\",\"triggers\":[{\"indicator\":\"Outstanding dependencies\",\"threshold\":\"at least one\",\"cadence\":\"weekly\"}],\"owner\":null,\"ownerNeeded\":true,\"acceptanceAuthority\":\"Team lead\",\"status\":\"proposed\",\"whatWouldChangeIt\":\"Read the milestone log.\",\"derivedFromSourceIds\":[],\"jurisdictionNotes\":[]},{\"riskId\":\"R3\",\"commonCauseClusterId\":\"C3\",\"cause\":\"已记录的交付制约\",\"event\":\"预计交付延迟\",\"consequence\":\"计划需复核\",\"category\":\"operational\",\"likelihood\":\"medium\",\"likelihoodBasis\":{\"kind\":\"judgment\",\"claimIds\":[]},\"epistemic\":false,\"severity\":\"medium\",\"severityByDimension\":{\"schedule\":\"medium\"},\"severityAnchoring\":\"qualitative\",\"level\":\"medium\",\"treatment\":\"reduce\",\"treatmentDetail\":\"Review milestone dependencies.\",\"targetLikelihood\":\"low\",\"triggers\":[{\"indicator\":\"Outstanding dependencies\",\"threshold\":\"at least one\",\"cadence\":\"weekly\"}],\"owner\":null,\"ownerNeeded\":true,\"acceptanceAuthority\":\"Team lead\",\"status\":\"proposed\",\"whatWouldChangeIt\":\"Read the milestone log.\",\"derivedFromSourceIds\":[],\"jurisdictionNotes\":[]},{\"riskId\":\"R4\",\"commonCauseClusterId\":\"C4\",\"cause\":\"已记录的交付制约\",\"event\":\"预计交付延迟\",\"consequence\":\"计划需复核\",\"category\":\"operational\",\"likelihood\":\"medium\",\"likelihoodBasis\":{\"kind\":\"judgment\",\"claimIds\":[]},\"epistemic\":false,\"severity\":\"medium\",\"severityByDimension\":{\"schedule\":\"medium\"},\"severityAnchoring\":\"qualitative\",\"level\":\"medium\",\"treatment\":\"reduce\",\"treatmentDetail\":\"Review milestone dependencies.\",\"targetLikelihood\":\"low\",\"triggers\":[{\"indicator\":\"Outstanding dependencies\",\"threshold\":\"at least one\",\"cadence\":\"weekly\"}],\"owner\":null,\"ownerNeeded\":true,\"acceptanceAuthority\":\"Team lead\",\"status\":\"proposed\",\"whatWouldChangeIt\":\"Read the milestone log.\",\"derivedFromSourceIds\":[],\"jurisdictionNotes\":[]}]}",
+      "verifiedRecordKind": "risk-assessment-register",
+      "effective": true
+    },
+    {
+      "sourceId": "fixture-risk-update",
+      "versionId": "v1",
+      "projectId": "project-risk",
+      "title": "Synthetic source",
+      "body": "{\"risks\":[{\"key\":\"delivery-slip\",\"cause\":\"未确认的合成依赖\",\"event\":\"预计的工序开始出现延迟\",\"consequence\":\"计划可能延后\",\"category\":\"operational\",\"severity\":{\"schedule\":\"medium\"},\"indicator\":\"未完成的依赖项数\",\"whatWouldChangeIt\":\"核对完成记录。\",\"previousRiskId\":\"R2\",\"materialized\":true}]}",
+      "verifiedRecordKind": "risk-assessment-subject",
+      "effective": true
+    }
+  ],
+  "projects": [
+    {
+      "projectId": "project-risk",
+      "name": "Synthetic project",
+      "status": "ok",
+      "observedAt": "2026-10-05T00:00:00Z"
+    }
+  ]
+}
