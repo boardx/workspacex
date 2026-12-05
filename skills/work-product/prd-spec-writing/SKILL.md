@@ -1,6 +1,6 @@
 ---
 name: prd-spec-writing
-version: 1.0.2
+version: 1.0.3
 capability_id: WX-WORK-S067
 metadata:
   work:
@@ -648,6 +648,10 @@ metadata:
 ## 这个 Skill 解决什么问题
 
 按引用读取问题框定/研究综合/机会地图/优先级/指标结果，产出验收条件用 Given/When/Then 的 PRD，范围蔓延需伴随删减或延期。
+
+从已读取的 ProblemFrame 原样复制问题正文，按 `frameId@version` 写入 `problem.frameRef`。把每条 `outOfScope` 原样列入 `nonGoals`，理由统一为 `frame-excluded`。非目标总数至少三条；不足时，根据当前方向明确额外的范围边界，并标出相应理由。保留运行时提供的 `invokedVia`，缺少工作流回执时不要猜测工作流 ID。缺少已连线的指标定义时，用可验证的结果写目标，标记 `metricPending: true`，不要填写目标数值。
+
+每条需求至少含一个正向 Given/When/Then 验收条件。需求用稳定的 `REQ-n` ID，条件用所属需求 ID 加 `.ACn`。用可观察行为替代「直观」「快速」等形容词。只有实际读取且可追溯的 findings 才进入证据理由。草稿状态保持 `draft`。
 
 ## 输入 / 输出契约
 
