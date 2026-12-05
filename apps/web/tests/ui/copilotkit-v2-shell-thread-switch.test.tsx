@@ -54,7 +54,11 @@ vi.mock("@/lib/live-chat", async (importOriginal) => ({
 }));
 vi.mock("@/lib/live-capabilities", () => ({ listCapabilities }));
 vi.mock("@/components/chat/copilotkit-v2-panel", () => ({
-  CopilotKitV2Panel: ({ canWrite, canDecide }: { canWrite: boolean; canDecide: boolean }) => <div data-testid="stub-copilotkit-v2-panel" data-can-write={String(canWrite)} data-can-decide={String(canDecide)} />,
+  CopilotKitV2Panel: ({ canWrite, canDecide, chatThreadId, onLeaveUnavailableThread }: {
+    canWrite: boolean; canDecide: boolean; chatThreadId: string | null; onLeaveUnavailableThread: () => void;
+  }) => <div data-testid="stub-copilotkit-v2-panel" data-can-write={String(canWrite)} data-can-decide={String(canDecide)}>
+    {chatThreadId && <button onClick={onLeaveUnavailableThread}>Leave unavailable conversation</button>}
+  </div>,
 }));
 vi.mock("@/components/chat/chat-roster-panel", () => ({ RosterPanel: () => null }));
 vi.mock("@/components/chat/chat-task-inspector", () => ({ ChatTaskInspector: () => null }));
@@ -706,4 +710,13 @@ it("places the existing owner-only share button in the host header", async () =>
   render(<Host />);
   expect(await within(screen.getByTestId("outer-header")).findByRole("button", { name: "分享" })).toBeVisible();
   expect(screen.queryByTestId("copilotkit-v2-thread-topbar")).toBeNull();
+});
+
+it("clears the unavailable conversation before the route finishes navigating", () => {
+  render(<CopilotKitV2Shell initialThreadId={THREAD_A.id} />);
+  const panel = screen.getByTestId("stub-copilotkit-v2-panel");
+  fireEvent.click(screen.getByRole("button", { name: "Leave unavailable conversation" }));
+  expect(push).toHaveBeenLastCalledWith("/chat");
+  expect(screen.queryByRole("button", { name: "Leave unavailable conversation" })).toBeNull();
+  expect(screen.getByTestId("stub-copilotkit-v2-panel")).not.toBe(panel);
 });

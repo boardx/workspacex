@@ -299,6 +299,7 @@ export function CopilotKitV2Panel({
   projectId = null,
   onThreadResolved,
   onMessageSent,
+  onLeaveUnavailableThread,
   onArtifactLanded,
   onPlanTodosChange,
   onRunStateChange,
@@ -334,6 +335,7 @@ export function CopilotKitV2Panel({
    * 外壳借此刷新右栏「材料」/「产物」计数（与旧轨道 `onMessageSent` 同名同义）。
    */
   onMessageSent?: () => void;
+  onLeaveUnavailableThread?: (() => void) | undefined;
   /**
    * issue #2050 —— 一条消息被「落地为产物」之后触发，外壳据此重读右栏「产物」。
    * 与 `onMessageSent` 分开而不是复用它：那个是"发了一条消息"，这个是"多了一条产物"，
@@ -478,6 +480,7 @@ export function CopilotKitV2Panel({
           projectId={projectId}
           onThreadResolved={onThreadResolved}
           onMessageSent={onMessageSent}
+          onLeaveUnavailableThread={onLeaveUnavailableThread}
           onPlanTodosChange={onPlanTodosChange}
           onRunStateChange={onRunStateChange}
           onPendingMaterialsChange={onPendingMaterialsChange}

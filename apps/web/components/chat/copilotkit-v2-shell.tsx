@@ -846,7 +846,7 @@ export function CopilotKitV2Shell({
    * 会话列表全程不受影响；"点了必有反应"（#2259 的原始诉求）仍然成立——只是"反应"
    * 换成了"再摧一把已经在飞的软导航"，而不是"炸掉整个页面重来"。
    */
-  const pushThreadRoute = React.useCallback((threadId: string) => {
+  const pushThreadRoute = React.useCallback((threadId: string | null) => {
     const path = threadHref(threadId);
     cancelPendingFallback(); // 先作废上一次点击的兜底，再取本次代号（顺序反了本次代号会被自己作废）
     const generation = navigationGeneration.current;
@@ -870,7 +870,7 @@ export function CopilotKitV2Shell({
    * 顺序结算，界面从点击 C 的那一刻起就已经稳定停在 C，不会再被 A/B 的迟到结算
    * 覆盖——没有"迟到结算"这个概念了，因为显示状态压根不读结算结果。
    */
-  const selectThread = React.useCallback((threadId: string) => {
+  const selectThread = React.useCallback((threadId: string | null) => {
     if (threadId === selectedThreadIdRef.current) return;
     applyThreadSelection(threadId);
     pushThreadRoute(threadId);
@@ -1199,6 +1199,7 @@ export function CopilotKitV2Shell({
   const layoutRef = React.useRef<HTMLDivElement>(null);
   const [sessionWidth, setSessionWidth] = React.useState(25);
   const splitLayout = !singleConversation && !hostPanel;
+  const [overviewTriggerTarget, setOverviewTriggerTarget] = React.useState<HTMLSpanElement | null>(null);
   const [overviewOpen, setOverviewOpen] = React.useState(false);
   const reserveOverviewSpace = splitLayout && showTaskInspector && overviewOpen;
   const threadShareButton = selectedThreadId && bearer && threadDetail?.thread.id === selectedThreadId && threadDetail.thread.createdBy === session?.userId && <ChatShareButton key={JSON.stringify([selectedThreadId, bearer, currentOrgId])} threadId={selectedThreadId} bearer={bearer} />;
@@ -1393,6 +1394,7 @@ export function CopilotKitV2Shell({
           >
             {conversationTitle}
           </span>
+          <div className="flex shrink-0 items-center gap-2">
           <span
             className="flex shrink-0 items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-10 text-muted-foreground"
             data-testid="copilotkit-v2-thread-topbar-visibility"
@@ -1401,6 +1403,8 @@ export function CopilotKitV2Shell({
             {projectId ? t("chatEntry.projectVisibility") : t("chatEntry.privateVisibility")}
           </span>
           {threadShareButton}
+          {splitLayout && showTaskInspector && <span className="hidden items-center md:flex" ref={setOverviewTriggerTarget} />}
+          </div>
         </div> : threadShareTarget && threadShareButton ? createPortal(threadShareButton, threadShareTarget) : null}
         {/*
           ⚠ 2026-09-03 起 `key` 用的是 `panelMountKey`（组件内部状态，见顶部头注），
@@ -1434,6 +1438,7 @@ export function CopilotKitV2Shell({
           observedRunId={observedRunId}
           projectId={projectId}
           onThreadResolved={handleThreadResolved}
+          onLeaveUnavailableThread={() => selectThread(null)}
           /* 🔴 issue #2094 —— 除右栏外还要重读左栏线程列表。
              自动命名与卡片状态都发生在服务端（首条消息落库时改 `chat_threads.title`，
              `status` 由最近一次 run 派生），而侧栏此前只在挂载与增删线程时取一次。
@@ -1481,6 +1486,7 @@ export function CopilotKitV2Shell({
       {showTaskInspector && <ChatTaskInspector
         sessionOverview
         overlayOverview={splitLayout}
+        overviewTriggerTarget={overviewTriggerTarget}
         onDesktopOverviewOpenChange={setOverviewOpen}
         citedMessages={threadDetail?.messages}
         hostPanel={hostPanel}
