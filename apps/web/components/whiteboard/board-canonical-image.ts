@@ -86,8 +86,8 @@ export async function renderCanonicalBoardImage({ boardId, objects, maxWidth = 8
     const subjectBounds = subjects.filter(({ member }) => member.visible).map(({ id, member }) => {
       const { left, top, width, height } = envelope(member);
       const metadata = byId.get(id)?.extensionData?.mindmap;
-      const mindmap = metadata && WhiteboardMindmapMetadata.safeParse(metadata);
-      return { x: left, y: top, width, height, mindmapTreeId: mindmap && mindmap.success ? mindmap.data.treeId : undefined };
+      const mindmap = metadata === undefined ? undefined : WhiteboardMindmapMetadata.safeParse(metadata);
+      return { x: left, y: top, width, height, mindmapTreeId: mindmap?.success ? mindmap.data.treeId : undefined };
     });
     const bounds = thumbnail ? resolveBoardThumbnailBounds(subjectBounds, fullBounds, thumbnail.cover) : fullBounds;
     const scale = Math.min(thumbnail ? Infinity : 1, maxWidth / bounds.width, maxHeight / bounds.height);
