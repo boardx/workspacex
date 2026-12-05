@@ -62,3 +62,33 @@ it("右键不改布局", () => {
   fireEvent.pointerMove(handle, { clientX: 100, pointerId: 1 });
   expect(onWidthChange).not.toHaveBeenCalled();
 });
+
+it("keeps intermediate percentages and clamps pointer movement to the session range", () => {
+  const onWidthChange = vi.fn();
+  const { rerender } = render(<PanelResizeHandle edge="right" width={25}
+    percentage={{ min: 10, max: 25, reset: 25, containerWidth: () => 1000 }}
+    onWidthChange={onWidthChange} label="Resize session list" />);
+  const handle = screen.getByTestId("panel-resize-handle");
+  Object.assign(handle, { setPointerCapture: vi.fn(), hasPointerCapture: () => false });
+  const pointer = (type: string, clientX: number) => {
+    fireEvent(handle, new MouseEvent(type, { bubbles: true, cancelable: true, clientX, button: 0 }));
+  };
+  pointer("pointerdown", 250);
+  pointer("pointermove", 183);
+  expect(onWidthChange).toHaveBeenLastCalledWith(18.3);
+  pointer("pointermove", 60);
+  expect(onWidthChange).toHaveBeenLastCalledWith(10);
+  pointer("pointermove", 183);
+  pointer("pointerup", 183);
+  expect(onWidthChange).toHaveBeenLastCalledWith(18.3);
+
+  rerender(<PanelResizeHandle edge="right" width={18.3}
+    percentage={{ min: 10, max: 25, reset: 25, containerWidth: () => 1000 }}
+    onWidthChange={onWidthChange} label="Resize session list" />);
+  pointer("pointerdown", 183);
+  pointer("pointermove", 207);
+  expect(onWidthChange).toHaveBeenLastCalledWith(20.7);
+  pointer("pointermove", 400);
+  expect(onWidthChange).toHaveBeenLastCalledWith(25);
+  pointer("pointerup", 400);
+});

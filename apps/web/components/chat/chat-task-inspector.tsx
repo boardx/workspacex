@@ -102,6 +102,7 @@ function desktopSnapshot(): boolean { return false; }
 export interface ChatTaskInspectorProps {
   readonly hostPanel?: ChatHostPanel;
   readonly sessionOverview?: boolean;
+  readonly overlayOverview?: boolean;
   readonly citedMessages?: readonly {
     id: string;
     citations: readonly { citationId: string; sourceFullName: string }[];
@@ -483,7 +484,8 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
     setWidth(next);
     writePanelWidth(widthKey, next, typeof window === "undefined" ? null : window.localStorage);
   }, [widthKey]);
-  const sizable = !mobile && !collapsed;
+  const overlay = useOverview && props.overlayOverview === true && !mobile;
+  const sizable = !mobile && !collapsed && !overlay;
   const floating = useOverview && sizable;
   const showOverview = useOverview && overview && !collapsed;
 
@@ -491,10 +493,14 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
     <aside
       ref={inspectorRef}
       {...dragHandlers}
-      onKeyDown={event => { if (hostPanel && event.key === "Escape" && !event.defaultPrevented && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) { event.preventDefault(); closeInspector(); } }}
+      onKeyDown={event => { if ((hostPanel || overlay) && event.key === "Escape" && !event.defaultPrevented && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) { event.preventDefault(); closeInspector(); } }}
       style={sizable ? { width: `${String(width)}px` } : undefined}
       className={cn(
         "relative flex shrink-0 flex-col border-l border-border-subtle bg-panel-alt",
+        overlay && "absolute right-2 top-2 z-20 mt-0 max-h-[calc(100%_-_1rem)] rounded-card border-0",
+        overlay && !collapsed && "border border-border-subtle bg-card shadow-md",
+        overlay && !collapsed && (showOverview ? "w-[calc(15%_-_1rem)]" : "w-[min(32rem,55%)]"),
+        overlay && collapsed && "bg-transparent",
         floating && "mx-3 mt-3 max-h-[calc(100%_-_1.5rem)] self-start rounded-card border bg-card shadow-md",
         mobile ? "min-h-0 flex-1 w-full border-l-0" : collapsed ? "w-10" : undefined,
       )}
