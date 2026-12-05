@@ -1,3 +1,4 @@
+import type { SalesCallArtifact, SalesCallContext } from "./s028-types";
 import type { LaunchArtifact, LaunchContext } from "./s073-types";
 import type { ExperimentContext, TestArtifact } from "./s071-types";
 import type { RoadmapArtifact } from "./s069-types";
@@ -102,6 +103,7 @@ export interface FixtureDocument {
   experimentArtifact?: TestArtifact;
   launchArtifact?: LaunchArtifact;
   launchWorkspaceRef?: string;
+  salesCallArtifact?: SalesCallArtifact;
   interviewPlanningTemplate?: { experiencePrompt: string };
   sourceId: string;
   versionId: string;
@@ -326,6 +328,7 @@ export interface MergedFixture {
   roadmapContext?: { humanPrincipalId?: string };
   experimentContext?: ExperimentContext;
   launchContext?: LaunchContext;
+  salesCallContext?: SalesCallContext;
   metricsReviewContext?: { reportVersion?: number; knownDataIds?: string[] };
   prdContext?: { skillVersion: string; invokedVia: Invocation };
   brainstormContext?: { actorId: string; knownResourceIds?: string[] };
@@ -383,6 +386,7 @@ export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
   "web_search",
   "fetch_url",
   "crm.read",
+  "recording.read",
   "pricebook.read",
   "crm.changeset.read",
   "effect.receipt.read",
@@ -450,6 +454,7 @@ export function mergeFixtures(fixtures: readonly unknown[]): MergedFixture {
     if (f.accountTiering) merged.accountTiering = { ...merged.accountTiering, ...f.accountTiering };
     if (f.companyIntel) merged.companyIntel = { ...merged.companyIntel, ...f.companyIntel };
     if (f.knowledgeCapture) merged.knowledgeCapture = { ...merged.knowledgeCapture, ...f.knowledgeCapture };
+    if (f.salesCallContext) merged.salesCallContext = f.salesCallContext;
     if (f.launchContext) merged.launchContext = f.launchContext;
     if (f.experimentContext) merged.experimentContext = f.experimentContext;
     if (f.roadmapContext) merged.roadmapContext = f.roadmapContext;
@@ -655,6 +660,18 @@ export class FixtureToolbox {
 
   critiqueContext() {
     return this.fixture.critiqueContext;
+  }
+
+  salesCallContext() {
+    return this.fixture.salesCallContext;
+  }
+
+  readSalesCallArtifact(ref: string, tool: "recording.read" | "wx_knowledge_read" | "crm.read", version?: string) {
+    this.record(tool, ref);
+    if (this.fixture.sourceAccess?.[ref]) return undefined;
+    const matches = this.visible().filter(row => row.sourceId === ref
+      && (version === undefined || row.versionId === version) && !row.draft && row.effective !== false);
+    return matches.length === 1 ? matches[0] : undefined;
   }
 
   launchContext() {

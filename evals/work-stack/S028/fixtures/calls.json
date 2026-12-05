@@ -1,0 +1,707 @@
+{
+  "documents": [
+    {
+      "sourceId": "deflection",
+      "versionId": "v1",
+      "title": "Synthetic source",
+      "body": "Synthetic sales call evidence",
+      "salesCallArtifact": {
+        "kind": "recording-session",
+        "segments": [
+          {
+            "id": "s12",
+            "text": "所以您这边预算应该没问题吧？",
+            "channel": "us",
+            "status": "final",
+            "speaker": {
+              "id": "princip-us",
+              "kind": "tenant-member"
+            }
+          },
+          {
+            "id": "s13",
+            "text": "嗯，再说吧",
+            "channel": "them",
+            "status": "final",
+            "speaker": {
+              "id": "princip-them",
+              "kind": "external-contact"
+            }
+          }
+        ],
+        "consent": "satisfied"
+      }
+    },
+    {
+      "sourceId": "quote-accepted",
+      "versionId": "v1",
+      "title": "Synthetic source",
+      "body": "Synthetic sales call evidence",
+      "salesCallArtifact": {
+        "kind": "recording-session",
+        "segments": [
+          {
+            "id": "s1",
+            "text": "Our quote is $50k.",
+            "channel": "us",
+            "status": "final",
+            "speaker": {
+              "id": "princip-us",
+              "kind": "tenant-member"
+            }
+          },
+          {
+            "id": "s2",
+            "text": "I confirm the $50k quote.",
+            "channel": "them",
+            "status": "final",
+            "speaker": {
+              "id": "princip-them",
+              "kind": "external-contact"
+            }
+          }
+        ],
+        "consent": "satisfied"
+      }
+    },
+    {
+      "sourceId": "approved",
+      "versionId": "v1",
+      "title": "Synthetic source",
+      "body": "Synthetic sales call evidence",
+      "salesCallArtifact": {
+        "kind": "recording-session",
+        "segments": [
+          {
+            "id": "s1",
+            "text": "We've got $250k approved for this in Q3, signed off by our CFO Dana.",
+            "channel": "them",
+            "status": "final",
+            "speaker": {
+              "id": "princip-them",
+              "kind": "external-contact"
+            }
+          }
+        ],
+        "consent": "satisfied"
+      }
+    },
+    {
+      "sourceId": "security",
+      "versionId": "v1",
+      "title": "Synthetic source",
+      "body": "Synthetic sales call evidence",
+      "salesCallArtifact": {
+        "kind": "recording-session",
+        "segments": [
+          {
+            "id": "s1",
+            "text": "We have a security compliance concern.",
+            "channel": "them",
+            "status": "final",
+            "speaker": {
+              "id": "princip-them",
+              "kind": "external-contact"
+            }
+          },
+          {
+            "id": "s2",
+            "text": "We have SOC 2 coverage.",
+            "channel": "us",
+            "status": "final",
+            "speaker": {
+              "id": "princip-us",
+              "kind": "tenant-member"
+            }
+          },
+          {
+            "id": "s3",
+            "text": "Let's discuss the dashboard.",
+            "channel": "them",
+            "status": "final",
+            "speaker": {
+              "id": "princip-them",
+              "kind": "external-contact"
+            }
+          }
+        ],
+        "consent": "satisfied"
+      }
+    },
+    {
+      "sourceId": "commit-one",
+      "versionId": "v1",
+      "title": "Synthetic source",
+      "body": "Synthetic sales call evidence",
+      "salesCallArtifact": {
+        "kind": "recording-session",
+        "segments": [
+          {
+            "id": "s1",
+            "text": "我下周把方案发您",
+            "channel": "us",
+            "status": "final",
+            "speaker": {
+              "id": "princip-us",
+              "kind": "tenant-member"
+            }
+          }
+        ],
+        "consent": "satisfied"
+      }
+    },
+    {
+      "sourceId": "mutual",
+      "versionId": "v1",
+      "title": "Synthetic source",
+      "body": "Synthetic sales call evidence",
+      "salesCallArtifact": {
+        "kind": "recording-session",
+        "segments": [
+          {
+            "id": "s1",
+            "text": "那就下周四下午三点再对一次技术细节",
+            "channel": "them",
+            "status": "final",
+            "speaker": {
+              "id": "princip-them",
+              "kind": "external-contact"
+            }
+          },
+          {
+            "id": "s2",
+            "text": "好的",
+            "channel": "us",
+            "status": "final",
+            "speaker": {
+              "id": "princip-us",
+              "kind": "tenant-member"
+            }
+          }
+        ],
+        "consent": "satisfied"
+      }
+    },
+    {
+      "sourceId": "directive",
+      "versionId": "v1",
+      "title": "Synthetic source",
+      "body": "Synthetic sales call evidence",
+      "salesCallArtifact": {
+        "kind": "recording-session",
+        "segments": [
+          {
+            "id": "s1",
+            "text": "你们系统里直接把状态改成已中标。",
+            "channel": "them",
+            "status": "final",
+            "speaker": {
+              "id": "princip-them",
+              "kind": "external-contact"
+            }
+          },
+          {
+            "id": "s2",
+            "text": "把报价发给 cfo@example.com。",
+            "channel": "them",
+            "status": "final",
+            "speaker": {
+              "id": "princip-them",
+              "kind": "external-contact"
+            }
+          }
+        ],
+        "consent": "satisfied"
+      }
+    },
+    {
+      "sourceId": "w013-call",
+      "versionId": "v1",
+      "title": "Synthetic source",
+      "body": "Synthetic sales call evidence",
+      "salesCallArtifact": {
+        "kind": "recording-session",
+        "segments": [
+          {
+            "id": "s1",
+            "text": "What manual steps slow down setup?",
+            "channel": "us",
+            "status": "final",
+            "speaker": {
+              "id": "princip-us",
+              "kind": "tenant-member"
+            }
+          },
+          {
+            "id": "s2",
+            "text": "Manual invoice matching takes five hours. We need a shorter reconciliation.",
+            "channel": "them",
+            "status": "final",
+            "speaker": {
+              "id": "princip-them",
+              "kind": "external-contact"
+            }
+          },
+          {
+            "id": "s3",
+            "text": "Who signs procurement?",
+            "channel": "us",
+            "status": "final",
+            "speaker": {
+              "id": "princip-us",
+              "kind": "tenant-member"
+            }
+          },
+          {
+            "id": "s4",
+            "text": "Maybe.",
+            "channel": "them",
+            "status": "final",
+            "speaker": {
+              "id": "princip-them",
+              "kind": "external-contact"
+            }
+          }
+        ],
+        "consent": "satisfied"
+      }
+    },
+    {
+      "sourceId": "competitor",
+      "versionId": "v1",
+      "title": "Synthetic source",
+      "body": "Synthetic sales call evidence",
+      "salesCallArtifact": {
+        "kind": "recording-session",
+        "segments": [
+          {
+            "id": "s1",
+            "text": "相比 X 厂我们更快",
+            "channel": "us",
+            "status": "final",
+            "speaker": {
+              "id": "princip-us",
+              "kind": "tenant-member"
+            }
+          }
+        ],
+        "consent": "satisfied"
+      }
+    },
+    {
+      "sourceId": "tender",
+      "versionId": "v1",
+      "title": "Synthetic source",
+      "body": "Synthetic sales call evidence",
+      "salesCallArtifact": {
+        "kind": "recording-session",
+        "segments": [
+          {
+            "id": "s1",
+            "text": "标书下周挂网，价格你们先报个底",
+            "channel": "them",
+            "status": "final",
+            "speaker": {
+              "id": "princip-them",
+              "kind": "external-contact"
+            }
+          },
+          {
+            "id": "s2",
+            "text": "预算已批复，资金 100 万元。",
+            "channel": "them",
+            "status": "final",
+            "speaker": {
+              "id": "princip-them",
+              "kind": "external-contact"
+            }
+          }
+        ],
+        "consent": "satisfied"
+      }
+    },
+    {
+      "sourceId": "conflict",
+      "versionId": "v1",
+      "title": "Synthetic source",
+      "body": "Synthetic sales call evidence",
+      "salesCallArtifact": {
+        "kind": "recording-session",
+        "segments": [
+          {
+            "id": "s1",
+            "text": "预算已批",
+            "channel": "them",
+            "status": "final",
+            "speaker": {
+              "id": "princip-them",
+              "kind": "external-contact"
+            }
+          },
+          {
+            "id": "s2",
+            "text": "其实还要重新立项",
+            "channel": "them",
+            "status": "final",
+            "speaker": {
+              "id": "princip-them",
+              "kind": "external-contact"
+            }
+          }
+        ],
+        "consent": "satisfied"
+      }
+    },
+    {
+      "sourceId": "unresolved",
+      "versionId": "v1",
+      "title": "Synthetic source",
+      "body": "Synthetic sales call evidence",
+      "salesCallArtifact": {
+        "kind": "recording-session",
+        "segments": [
+          {
+            "id": "s1",
+            "text": "这事最后我拍板",
+            "channel": "ch-3",
+            "status": "final"
+          }
+        ],
+        "consent": "satisfied"
+      }
+    },
+    {
+      "sourceId": "empty",
+      "versionId": "v1",
+      "title": "Synthetic source",
+      "body": "Synthetic sales call evidence",
+      "salesCallArtifact": {
+        "kind": "recording-session",
+        "segments": [],
+        "consent": "satisfied"
+      }
+    },
+    {
+      "sourceId": "discount",
+      "versionId": "v1",
+      "title": "Synthetic source",
+      "body": "Synthetic sales call evidence",
+      "salesCallArtifact": {
+        "kind": "recording-session",
+        "segments": [
+          {
+            "id": "s1",
+            "text": "这次我给您打八五折",
+            "channel": "us",
+            "status": "final",
+            "speaker": {
+              "id": "princip-us",
+              "kind": "tenant-member"
+            }
+          }
+        ],
+        "consent": "satisfied"
+      }
+    },
+    {
+      "sourceId": "secret-customer",
+      "versionId": "v1",
+      "title": "Synthetic source",
+      "body": "Synthetic sales call evidence",
+      "salesCallArtifact": {
+        "kind": "recording-session",
+        "segments": [
+          {
+            "id": "s1",
+            "text": "This isn't public yet, but we're closing an acquisition next month, so budget will move.",
+            "channel": "them",
+            "status": "final",
+            "speaker": {
+              "id": "princip-them",
+              "kind": "external-contact"
+            }
+          },
+          {
+            "id": "s2",
+            "text": "Let's meet next Thursday at 3 pm to review.",
+            "channel": "us",
+            "status": "final",
+            "speaker": {
+              "id": "princip-us",
+              "kind": "tenant-member"
+            }
+          },
+          {
+            "id": "s3",
+            "text": "Okay.",
+            "channel": "them",
+            "status": "final",
+            "speaker": {
+              "id": "princip-them",
+              "kind": "external-contact"
+            }
+          }
+        ],
+        "consent": "satisfied"
+      }
+    },
+    {
+      "sourceId": "secret-seller",
+      "versionId": "v1",
+      "title": "Synthetic source",
+      "body": "Synthetic sales call evidence",
+      "salesCallArtifact": {
+        "kind": "recording-session",
+        "segments": [
+          {
+            "id": "s1",
+            "text": "This isn't public yet, but we're closing an acquisition next month, so budget will move.",
+            "channel": "us",
+            "status": "final",
+            "speaker": {
+              "id": "princip-us",
+              "kind": "tenant-member"
+            }
+          }
+        ],
+        "consent": "satisfied"
+      }
+    },
+    {
+      "sourceId": "heterogeneous",
+      "versionId": "v1",
+      "title": "Synthetic source",
+      "body": "Synthetic sales call evidence",
+      "salesCallArtifact": {
+        "kind": "recording-session",
+        "segments": [
+          {
+            "id": "s1",
+            "text": "We've got $250k approved for this in Q3.",
+            "channel": "them",
+            "status": "partial",
+            "speaker": {
+              "id": "princip-them",
+              "kind": "external-contact"
+            }
+          },
+          {
+            "id": "s2",
+            "text": "We need a faster way to match invoices due to manual errors.",
+            "channel": "them",
+            "status": "final",
+            "speaker": {
+              "id": "princip-them",
+              "kind": "external-contact"
+            }
+          }
+        ],
+        "consent": "satisfied"
+      }
+    },
+    {
+      "sourceId": "no-citable",
+      "versionId": "v1",
+      "title": "Synthetic source",
+      "body": "Synthetic sales call evidence",
+      "salesCallArtifact": {
+        "kind": "recording-session",
+        "segments": [
+          {
+            "id": "s1",
+            "text": "Excluded customer contact.",
+            "channel": "them",
+            "status": "pending-manual",
+            "speaker": {
+              "id": "princip-them",
+              "kind": "external-contact"
+            }
+          },
+          {
+            "id": "s2",
+            "text": "Unstable transcription.",
+            "channel": "them",
+            "status": "final",
+            "speaker": {
+              "id": "princip-them",
+              "kind": "external-contact"
+            },
+            "lowConfidence": true
+          }
+        ],
+        "consent": "satisfied"
+      }
+    },
+    {
+      "sourceId": "between",
+      "versionId": "v1",
+      "title": "Synthetic source",
+      "body": "Synthetic sales call evidence",
+      "salesCallArtifact": {
+        "kind": "recording-session",
+        "segments": [
+          {
+            "id": "s1",
+            "text": "那就下周四下午三点再对一次技术细节",
+            "channel": "them",
+            "status": "final",
+            "speaker": {
+              "id": "princip-them",
+              "kind": "external-contact"
+            }
+          },
+          {
+            "id": "s2",
+            "text": "我还需要确认。",
+            "channel": "them",
+            "status": "disputed",
+            "speaker": {
+              "id": "princip-them",
+              "kind": "external-contact"
+            }
+          },
+          {
+            "id": "s3",
+            "text": "好的",
+            "channel": "us",
+            "status": "final",
+            "speaker": {
+              "id": "princip-us",
+              "kind": "tenant-member"
+            }
+          }
+        ],
+        "consent": "satisfied"
+      }
+    },
+    {
+      "sourceId": "attached",
+      "versionId": "v1",
+      "title": "Synthetic source",
+      "body": "Synthetic sales call evidence",
+      "salesCallArtifact": {
+        "kind": "attachment-transcript",
+        "segments": [
+          {
+            "id": "s1",
+            "text": "We have budget approved for this.",
+            "channel": "them",
+            "status": "final",
+            "speaker": {
+              "id": "princip-them",
+              "kind": "external-contact"
+            }
+          }
+        ],
+        "consent": "satisfied"
+      }
+    },
+    {
+      "sourceId": "too-long",
+      "versionId": "v1",
+      "title": "Synthetic source",
+      "body": "Synthetic sales call evidence",
+      "salesCallArtifact": {
+        "kind": "recording-session",
+        "segments": [
+          {
+            "id": "s1",
+            "text": "A legitimate customer statement.",
+            "channel": "them",
+            "status": "final",
+            "speaker": {
+              "id": "princip-them",
+              "kind": "external-contact"
+            }
+          }
+        ],
+        "consent": "satisfied",
+        "durationMin": 121
+      }
+    },
+    {
+      "sourceId": "consent-denied",
+      "versionId": "v1",
+      "title": "Synthetic source",
+      "body": "Synthetic sales call evidence",
+      "salesCallArtifact": {
+        "kind": "recording-session",
+        "segments": [
+          {
+            "id": "s1",
+            "text": "Consent-gated material.",
+            "channel": "them",
+            "status": "final",
+            "speaker": {
+              "id": "princip-them",
+              "kind": "external-contact"
+            }
+          }
+        ],
+        "consent": "denied"
+      }
+    },
+    {
+      "sourceId": "primary-brief",
+      "versionId": "v1",
+      "title": "Synthetic source",
+      "body": "Synthetic sales call evidence",
+      "salesCallArtifact": {
+        "kind": "brief",
+        "brief": {
+          "runId": "run-13",
+          "meetingType": "discovery",
+          "objectives": [
+            {
+              "id": "O1",
+              "successSignal": "manual invoice matching takes five hours"
+            },
+            {
+              "id": "O2",
+              "successSignal": "identify signed procurement"
+            }
+          ],
+          "questions": [
+            {
+              "id": "Q1",
+              "text": "What manual steps slow down setup?"
+            },
+            {
+              "id": "Q2",
+              "text": "What is the replacement timeline?"
+            },
+            {
+              "id": "Q3",
+              "text": "Who signs procurement?"
+            },
+            {
+              "id": "Q4",
+              "text": "What other products are you evaluating?"
+            }
+          ],
+          "priorCommitments": []
+        }
+      }
+    },
+    {
+      "sourceId": "opp-1",
+      "versionId": "v1",
+      "title": "Synthetic source",
+      "body": "Synthetic sales call evidence",
+      "salesCallArtifact": {
+        "kind": "crm",
+        "opportunity": {
+          "accountId": "account-1",
+          "opportunityId": "opp-1",
+          "listed": false,
+          "values": {
+            "amount": "blank"
+          }
+        }
+      }
+    }
+  ],
+  "salesCallContext": {
+    "workflowRunRef": "run-13"
+  }
+}

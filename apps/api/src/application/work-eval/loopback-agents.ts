@@ -1,3 +1,4 @@
+import { genericSalesCallBaseline, s028SalesCallLoopback } from "./s028-loopback";
 import { genericProductLaunchBaseline, s073ProductLaunchLoopback } from "./s073-loopback";
 import { genericExperimentDesignBaseline, s071ExperimentDesignLoopback } from "./s071-loopback";
 import { genericRoadmapBaseline, s069RoadmapLoopback } from "./s069-loopback";
@@ -278,6 +279,7 @@ export const LOOPBACK_SUBJECTS: Readonly<Record<string, LoopbackAgent>> = {
   S024: s024ProspectingLoopback,
   S025: s025LeadTriageLoopback,
   S026: s026OutreachLoopback,
+  S028: s028SalesCallLoopback,
   S029: s029OpportunityUpdateLoopback,
   S030: s030PipelineReviewLoopback,
   S031: s031ForecastLoopback,
@@ -352,6 +354,7 @@ export const LOOPBACK_BASELINES: Readonly<Record<string, LoopbackAgent>> = {
   S024: genericProspectingBaseline,
   S025: genericLeadTriageBaseline,
   S026: genericOutreachBaseline,
+  S028: genericSalesCallBaseline,
   S029: genericOpportunityUpdateBaseline,
   S030: genericPipelineReviewBaseline,
   S031: genericForecastBaseline,

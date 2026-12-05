@@ -85,6 +85,7 @@ export const DB_FREE_TEST_PREFIXES = [
   "tests/work-eval/s024-prospecting.test.ts",
   "tests/work-eval/s025-lead-triage.test.ts",
   "tests/work-eval/s026-outreach.test.ts",
+  "tests/work-eval/s028-sales-call-contract.test.ts",
   "tests/work-eval/s029-opportunity-update.test.ts",
   "tests/work-eval/s030-pipeline-review.test.ts",
   "tests/work-eval/s031-forecasting.test.ts",
