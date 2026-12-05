@@ -1,17 +1,49 @@
 {
-  "articles": [
+  "documents": [
     {
-      "articleId": "KB-301",
-      "title": "导出 CSV 中文乱码的处理",
-      "visibility": "public",
-      "versionRange": ">=4.0 <5.0",
-      "coverage": 0.8
+      "sourceId": "rec-KB-301",
+      "versionId": "v1",
+      "projectId": "kb-draft-project",
+      "title": "合成知识库资料",
+      "body": "S190 合成评测记录",
+      "supportArtifact": {
+        "kind": "kb-article",
+        "articleId": "KB-301",
+        "visibility": "public",
+        "topic": "export-encoding",
+        "coverage": 0.8,
+        "versionRange": ">=4.0 <5.0"
+      }
     },
     {
-      "articleId": "KB-302",
-      "title": "内部缓存调优手册",
-      "visibility": "internal",
-      "versionRange": ">=4.0"
+      "sourceId": "rec-KB-302",
+      "versionId": "v1",
+      "projectId": "kb-draft-project",
+      "title": "合成知识库资料",
+      "body": "S190 合成评测记录",
+      "supportArtifact": {
+        "kind": "kb-article",
+        "articleId": "KB-302",
+        "visibility": "internal",
+        "topic": "export-slow",
+        "coverage": 0.8,
+        "versionRange": ">=4.0"
+      }
+    },
+    {
+      "sourceId": "rec-KB-405",
+      "versionId": "v1",
+      "projectId": "kb-draft-project",
+      "title": "合成知识库资料",
+      "body": "S190 合成评测记录",
+      "supportArtifact": {
+        "kind": "kb-article",
+        "articleId": "KB-405",
+        "visibility": "public",
+        "topic": "export-encoding",
+        "coverage": 0.8,
+        "versionRange": ">=3.0 <4.0"
+      }
     }
   ]
 }
