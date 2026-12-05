@@ -69,6 +69,8 @@ def changed_build_services(baseline, source):
         'web': (*shared, 'apps/web', 'skills/aidt-methods-candidates', 'skills/aidt-methods/aidt-empathize/starter.json', 'tests/fixtures/cn-six-business'),
         'api': (*shared, 'apps/api', 'apps/local-asr-gateway', 'apps/skill-sandbox',
                 'apps/deep-agent-service/langgraph.json', 'skills/starter-packs',
+                'skills/work-resolution/response-drafting/references/commitment-lexicon.json',
+                'skills/work-research/executive-briefing/references/briefing-lexicon.json',
                 'requirements/work-stack-v2/workflows', 'deploy/aliyun/images/api.tsconfig.json'),
     }
 
