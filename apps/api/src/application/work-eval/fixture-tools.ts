@@ -1,3 +1,4 @@
+import type { PriorityArtifact } from "./s068-types";
 import type { HandoffArtifact } from "./s076-types";
 import type { CritiqueArtifact } from "./s075-types";
 import type { ActivationArtifact } from "./s074-types";
@@ -93,6 +94,7 @@ export interface FixtureDocument {
   activationArtifact?: ActivationArtifact;
   critiqueArtifact?: CritiqueArtifact;
   handoffArtifact?: HandoffArtifact;
+  priorityArtifact?: PriorityArtifact;
   interviewPlanningTemplate?: { experiencePrompt: string };
   sourceId: string;
   versionId: string;
@@ -640,6 +642,13 @@ export class FixtureToolbox {
 
   critiqueContext() {
     return this.fixture.critiqueContext;
+  }
+
+  readPriorityArtifact(ref: string, tool: "metrics.read" | "wx_knowledge_read") {
+    this.record(tool, ref);
+    if (this.fixture.sourceAccess?.[ref]) return undefined;
+    const matches = this.visible().filter(row => row.sourceId === ref && row.priorityArtifact);
+    return matches.length === 1 ? matches[0]?.priorityArtifact : undefined;
   }
 
   readHandoffArtifact(sourceId: string, versionId: string, tool: "design.read" | "wx_knowledge_read", projectId?: string) {

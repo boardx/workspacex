@@ -482,414 +482,421 @@ metadata:
         - candidates
         - locale
       additionalProperties: false
-      allOf:
-        - if:
-            properties:
-              mode:
-                const: scope-cut
-          then:
-            required:
-              - appetite
-        - if:
-            properties:
-              mode:
-                const: rerank
-          then:
-            required:
-              - previousProposalRef
-              - newInformation
-            properties:
-              newInformation:
-                minItems: 1
     outputSchema:
-      type: object
-      properties:
-        proposalId:
-          type: string
-        version:
-          type: number
-        status:
-          const: proposed
-        mode:
-          enum:
-            - solution-select
-            - scope-cut
-            - rerank
-            - direct
-        locale:
-          enum:
-            - zh-CN
-            - en-US
-        framework:
-          type: object
+      anyOf:
+        - type: object
           properties:
-            used:
-              enum:
-                - RICE
-                - ICE
-                - MoSCoW
-            requested:
+            proposalId:
               type: string
-            frameworkDowngrade:
+            version:
+              type: number
+            status:
+              const: proposed
+            mode:
+              enum:
+                - solution-select
+                - scope-cut
+                - rerank
+                - direct
+            locale:
+              enum:
+                - zh-CN
+                - en-US
+            framework:
               type: object
               properties:
-                reason:
-                  const: reach-unsourced
-                sourcedShare:
+                used:
+                  enum:
+                    - RICE
+                    - ICE
+                    - MoSCoW
+                requested:
                   type: string
-              required:
-                - reason
-                - sourcedShare
-              additionalProperties: false
-          required:
-            - used
-          additionalProperties: false
-        pinned:
-          type: array
-          items:
-            type: object
-            properties:
-              candidateId:
-                type: string
-              pinReason:
-                enum:
-                  - regulatory
-                  - contract
-                  - certificate
-                  - signed-commitment
-              deadline:
-                type: string
-              effortReserved:
-                type:
-                  - number
-                  - 'null'
-            required:
-              - candidateId
-              - pinReason
-              - deadline
-              - effortReserved
-            additionalProperties: false
-        unestimated:
-          type: array
-          items:
-            type: string
-        bands:
-          type: array
-          items:
-            type: object
-            properties:
-              band:
-                type: integer
-                minimum: 1
-              members:
-                type: array
-                items:
+                frameworkDowngrade:
                   type: object
                   properties:
-                    candidateId:
+                    reason:
+                      const: reach-unsourced
+                    sourcedShare:
                       type: string
-                    score:
-                      type: object
-                      properties:
-                        value:
-                          type: number
-                        display:
-                          const: band-only
-                      required:
-                        - value
-                        - display
-                      additionalProperties: false
-                    factors:
-                      type: object
-                      additionalProperties:
-                        type: object
-                        properties:
-                          value:
-                            type: number
-                          source:
-                            anyOf:
-                              - type: object
-                                properties:
-                                  kind:
-                                    const: metric-query
-                                  queryRef:
-                                    type: string
-                                required:
-                                  - kind
-                                  - queryRef
-                                additionalProperties: false
-                              - type: object
-                                properties:
-                                  kind:
-                                    const: contract
-                                  ref:
-                                    type: string
-                                required:
-                                  - kind
-                                  - ref
-                                additionalProperties: false
-                              - type: object
-                                properties:
-                                  kind:
-                                    const: estimate-by
-                                  principalId:
-                                    type: string
-                                required:
-                                  - kind
-                                  - principalId
-                                additionalProperties: false
-                              - type: object
-                                properties:
-                                  kind:
-                                    const: synthesis-finding
-                                  synthesisId:
-                                    type: string
-                                  findingId:
-                                    type: string
-                                required:
-                                  - kind
-                                  - synthesisId
-                                  - findingId
-                                additionalProperties: false
-                              - type: object
-                                properties:
-                                  kind:
-                                    const: appetite
-                                required:
-                                  - kind
-                                additionalProperties: false
-                              - type: object
-                                properties:
-                                  kind:
-                                    const: assumed
-                                required:
-                                  - kind
-                                additionalProperties: false
-                          cappedBy:
-                            type: string
-                        required:
-                          - value
-                          - source
-                        additionalProperties: false
-                    tie:
-                      type: boolean
-                    stable:
-                      type: boolean
-                    flipDriver:
-                      type: object
-                      properties:
-                        factor:
-                          type: string
-                        direction:
-                          enum:
-                            - up
-                            - down
-                        newBand:
-                          type: number
-                      required:
-                        - factor
-                        - direction
-                        - newBand
-                      additionalProperties: false
-                    dependencyLift:
-                      type: object
-                      properties:
-                        liftedFor:
-                          type: string
-                      required:
-                        - liftedFor
-                      additionalProperties: false
                   required:
-                    - candidateId
-                    - score
-                    - factors
-                    - tie
-                    - stable
+                    - reason
+                    - sourcedShare
                   additionalProperties: false
-            required:
-              - band
-              - members
-            additionalProperties: false
-        cut:
-          type: object
-          properties:
-            appetite:
-              type: object
-              properties:
-                amount:
-                  type: number
-                unit:
-                  enum:
-                    - person-day
-                    - person-week
-                    - calendar-week
               required:
-                - amount
-                - unit
+                - used
               additionalProperties: false
-            used:
-              type: number
-            must:
-              type: array
-              items:
-                type: string
-            should:
-              type: array
-              items:
-                type: string
-            could:
-              type: array
-              items:
-                type: string
-            wont:
+            pinned:
               type: array
               items:
                 type: object
                 properties:
                   candidateId:
                     type: string
-                  wontReason:
+                  pinReason:
                     enum:
-                      - over-appetite
-                      - low-band
-                      - dependency-blocked
-                      - superseded
+                      - regulatory
+                      - contract
+                      - certificate
+                      - signed-commitment
+                  deadline:
+                    type: string
+                  evidenceRef:
+                    type: string
+                  effortReserved:
+                    type:
+                      - number
+                      - 'null'
                 required:
                   - candidateId
-                  - wontReason
+                  - pinReason
+                  - deadline
+                  - effortReserved
+                  - evidenceRef
                 additionalProperties: false
-            selected:
-              type: string
-          required:
-            - appetite
-            - used
-            - must
-            - should
-            - could
-            - wont
-          additionalProperties: false
-        portfolio:
-          type: object
-          properties:
-            share:
-              type: object
-              properties:
-                incremental:
-                  type: string
-                big-bet:
-                  type: string
-                table-stakes:
-                  type: string
-                unclassified:
-                  type: string
-              required:
-                - incremental
-                - big-bet
-                - table-stakes
-                - unclassified
-              additionalProperties: false
-            portfolioWarning:
-              enum:
-                - single-bucket
-                - no-big-bet
-          required:
-            - share
-          additionalProperties: false
-        changes:
-          type: array
-          items:
-            type: object
-            properties:
-              candidateId:
+            unestimated:
+              type: array
+              items:
                 type: string
-              fromBand:
-                type:
-                  - number
-                  - 'null'
-              toBand:
-                type:
-                  - number
-                  - 'null'
-              changeCause:
-                type: string
-                pattern: ^(?:new-evidence:.+|estimate-revised:.+|deadline-changed|dependency-changed|strategy-shift:.+)$
-              displacedBy:
-                type: array
-                items:
-                  type: string
-            required:
-              - candidateId
-              - fromBand
-              - toBand
-              - changeCause
-            additionalProperties: false
-        unexplainedChangeReverted:
-          type: array
-          items:
-            type: string
-        handoff:
-          type: object
-          properties:
-            S067:
+            bands:
+              type: array
+              items:
+                type: object
+                properties:
+                  band:
+                    type: integer
+                    minimum: 1
+                  members:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        candidateId:
+                          type: string
+                        score:
+                          type: object
+                          properties:
+                            value:
+                              type: number
+                            display:
+                              const: band-only
+                          required:
+                            - value
+                            - display
+                          additionalProperties: false
+                        factors:
+                          type: object
+                          additionalProperties:
+                            type: object
+                            properties:
+                              value:
+                                type: number
+                              source:
+                                anyOf:
+                                  - type: object
+                                    properties:
+                                      kind:
+                                        const: metric-query
+                                      queryRef:
+                                        type: string
+                                    required:
+                                      - kind
+                                      - queryRef
+                                    additionalProperties: false
+                                  - type: object
+                                    properties:
+                                      kind:
+                                        const: contract
+                                      ref:
+                                        type: string
+                                    required:
+                                      - kind
+                                      - ref
+                                    additionalProperties: false
+                                  - type: object
+                                    properties:
+                                      kind:
+                                        const: estimate-by
+                                      principalId:
+                                        type: string
+                                    required:
+                                      - kind
+                                      - principalId
+                                    additionalProperties: false
+                                  - type: object
+                                    properties:
+                                      kind:
+                                        const: synthesis-finding
+                                      synthesisId:
+                                        type: string
+                                      findingId:
+                                        type: string
+                                    required:
+                                      - kind
+                                      - synthesisId
+                                      - findingId
+                                    additionalProperties: false
+                                  - type: object
+                                    properties:
+                                      kind:
+                                        const: appetite
+                                    required:
+                                      - kind
+                                    additionalProperties: false
+                                  - type: object
+                                    properties:
+                                      kind:
+                                        const: assumed
+                                    required:
+                                      - kind
+                                    additionalProperties: false
+                              unit:
+                                type: string
+                              cappedBy:
+                                type: string
+                            required:
+                              - value
+                              - source
+                            additionalProperties: false
+                        tie:
+                          type: boolean
+                        stable:
+                          type: boolean
+                        flipDriver:
+                          type: object
+                          properties:
+                            factor:
+                              type: string
+                            direction:
+                              enum:
+                                - up
+                                - down
+                            newBand:
+                              type: number
+                          required:
+                            - factor
+                            - direction
+                            - newBand
+                          additionalProperties: false
+                        dependencyLift:
+                          type: object
+                          properties:
+                            liftedFor:
+                              type: string
+                          required:
+                            - liftedFor
+                          additionalProperties: false
+                      required:
+                        - candidateId
+                        - score
+                        - factors
+                        - tie
+                        - stable
+                      additionalProperties: false
+                required:
+                  - band
+                  - members
+                additionalProperties: false
+            cut:
               type: object
               properties:
-                solutionId:
-                  type: string
-              required:
-                - solutionId
-              additionalProperties: false
-            S070:
-              type: object
-              properties:
-                mustIds:
+                appetite:
+                  type: object
+                  properties:
+                    amount:
+                      type: number
+                    unit:
+                      enum:
+                        - person-day
+                        - person-week
+                        - calendar-week
+                  required:
+                    - amount
+                    - unit
+                  additionalProperties: false
+                used:
+                  type: number
+                must:
                   type: array
                   items:
                     type: string
-                shouldIds:
+                should:
                   type: array
                   items:
                     type: string
-              required:
-                - mustIds
-                - shouldIds
-              additionalProperties: false
-            S069:
-              type: object
-              properties:
-                bandOrder:
+                could:
                   type: array
                   items:
+                    type: string
+                wont:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      candidateId:
+                        type: string
+                      wontReason:
+                        enum:
+                          - over-appetite
+                          - low-band
+                          - dependency-blocked
+                          - superseded
+                    required:
+                      - candidateId
+                      - wontReason
+                    additionalProperties: false
+                selected:
+                  type: string
+              required:
+                - appetite
+                - used
+                - must
+                - should
+                - could
+                - wont
+              additionalProperties: false
+            portfolio:
+              type: object
+              properties:
+                share:
+                  type: object
+                  properties:
+                    incremental:
+                      type: string
+                    big-bet:
+                      type: string
+                    table-stakes:
+                      type: string
+                    unclassified:
+                      type: string
+                  required:
+                    - incremental
+                    - big-bet
+                    - table-stakes
+                    - unclassified
+                  additionalProperties: false
+                portfolioWarning:
+                  enum:
+                    - single-bucket
+                    - no-big-bet
+              required:
+                - share
+              additionalProperties: false
+            changes:
+              type: array
+              items:
+                type: object
+                properties:
+                  candidateId:
+                    type: string
+                  fromBand:
+                    type:
+                      - number
+                      - 'null'
+                  toBand:
+                    type:
+                      - number
+                      - 'null'
+                  changeCause:
+                    type: string
+                    pattern: ^(?:new-evidence:.+|estimate-revised:.+|deadline-changed|dependency-changed|strategy-shift:.+)$
+                  displacedBy:
                     type: array
                     items:
                       type: string
-              required:
-                - bandOrder
+                required:
+                  - candidateId
+                  - fromBand
+                  - toBand
+                  - changeCause
+                additionalProperties: false
+            notices:
+              type: array
+              items:
+                type: string
+            unexplainedChangeReverted:
+              type: array
+              items:
+                type: string
+            handoff:
+              type: object
+              properties:
+                S067:
+                  type: object
+                  properties:
+                    solutionId:
+                      type: string
+                  required:
+                    - solutionId
+                  additionalProperties: false
+                S070:
+                  type: object
+                  properties:
+                    mustIds:
+                      type: array
+                      items:
+                        type: string
+                    shouldIds:
+                      type: array
+                      items:
+                        type: string
+                  required:
+                    - mustIds
+                    - shouldIds
+                  additionalProperties: false
+                S069:
+                  type: object
+                  properties:
+                    bandOrder:
+                      type: array
+                      items:
+                        type: array
+                        items:
+                          type: string
+                  required:
+                    - bandOrder
+                  additionalProperties: false
               additionalProperties: false
+          required:
+            - proposalId
+            - version
+            - status
+            - mode
+            - locale
+            - framework
+            - pinned
+            - unestimated
+            - bands
+            - portfolio
+            - handoff
           additionalProperties: false
-      required:
-        - proposalId
-        - version
-        - status
-        - mode
-        - locale
-        - framework
-        - pinned
-        - unestimated
-        - bands
-        - portfolio
-        - handoff
-      additionalProperties: false
-      if:
-        properties:
-          mode:
-            not:
-              const: solution-select
-      then:
-        properties:
-          cut:
-            not:
-              required:
-                - selected
+          if:
+            properties:
+              mode:
+                not:
+                  const: solution-select
+          then:
+            properties:
+              cut:
+                not:
+                  required:
+                    - selected
+        - type: object
+          properties:
+            error:
+              type: object
+              properties:
+                code:
+                  enum: [INPUT_INVALID, MIXED_GRANULARITY, DEPENDENCY_CYCLE, APPETITE_REQUIRED, PREVIOUS_PROPOSAL_NOT_FOUND, PROPOSAL_VERSION_STALE, SOURCE_REF_NOT_FOUND, ESTIMATOR_UNVERIFIED, PINNED_EXCEEDS_APPETITE]
+                cycle:
+                  type: array
+                  items:
+                    type: string
+                  minItems: 1
+              required: [code]
+              additionalProperties: false
+          required: [error]
+          additionalProperties: false
 ---
 
 # 优先级排序（S068）
