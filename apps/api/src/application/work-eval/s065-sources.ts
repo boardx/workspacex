@@ -7,7 +7,7 @@ export const error = (code: string) => ({ error: { code } });
 type Kind = OpportunityArtifact["kind"];
 function visible<K extends Kind>(tools: FixtureToolbox, ref: string, kind: K) {
   if (!tools.has("wx_knowledge_read")) return [];
-  return tools.readOpportunityArtifacts(ref).filter((row): row is Extract<OpportunityArtifact, { kind: K }> => row.kind === kind);
+  return tools.readPlanningArtifacts(ref).filter((row): row is Extract<OpportunityArtifact, { kind: K }> => row.kind === kind);
 }
 
 export function readPrior(input: Input, tools: FixtureToolbox) {

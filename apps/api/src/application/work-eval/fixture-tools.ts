@@ -303,6 +303,7 @@ export interface ResponseDraftFixtureContext {
 }
 
 export interface MergedFixture {
+  brainstormContext?: { actorId: string; knownResourceIds?: string[] };
   decisionBrief?: DecisionBriefFixture;
   companyIntel?: CompanyIntelFixture;
   accountTiering?: TieringFixture;
@@ -421,6 +422,7 @@ export function mergeFixtures(fixtures: readonly unknown[]): MergedFixture {
     if (f.accountTiering) merged.accountTiering = { ...merged.accountTiering, ...f.accountTiering };
     if (f.companyIntel) merged.companyIntel = { ...merged.companyIntel, ...f.companyIntel };
     if (f.knowledgeCapture) merged.knowledgeCapture = { ...merged.knowledgeCapture, ...f.knowledgeCapture };
+    if (f.brainstormContext) merged.brainstormContext = f.brainstormContext;
     if (f.decisionBrief) merged.decisionBrief = { ...merged.decisionBrief, ...f.decisionBrief };
     if (f.responseDraftContext) merged.responseDraftContext = {...merged.responseDraftContext,...f.responseDraftContext};
     if (f.scenarioContext) merged.scenarioContext = {...merged.scenarioContext,...f.scenarioContext};
@@ -613,7 +615,11 @@ export class FixtureToolbox {
     return this.fixture.channelStubs["s062.generalization-threshold"] !== "unavailable";
   }
 
-  readOpportunityArtifacts(ref: string) {
+  brainstormContext() {
+    return this.fixture.brainstormContext;
+  }
+
+  readPlanningArtifacts(ref: string) {
     this.record("wx_knowledge_read", ref);
     if (this.fixture.sourceAccess?.[ref]) return [];
     return this.visible().flatMap(row => row.sourceId === ref && row.opportunityArtifact ? [row.opportunityArtifact] : []);

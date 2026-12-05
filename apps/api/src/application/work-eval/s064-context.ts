@@ -32,6 +32,7 @@ export function intakeFor(input: Input): Intake {
   return safeText(input.rawInput) && complaint.test(input.rawInput) ? "complaint" : "vague-idea";
 }
 
+export const isConstructionRequest = (text: string) => feature.test(text);
 const solutionNouns = /一键催办|催办|按钮|页面|开关|搜索框|集成|AI\s*周报|一键.{1,12}(?:功能|面板)|\b(?:button|toggle|search box|integration|one.click|dashboard|feature)\b/giu;
 export const isSolutionWording = (text: string) => feature.test(text)
   || (text.match(solutionNouns) ?? []).some(term => !/^(?:dashboard|feature|催办)$/iu.test(term));
