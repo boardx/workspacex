@@ -2,6 +2,8 @@
 
 import * as React from "react";
 import Link from "next/link";
+import type { designWorkbench as C } from "@repo/contracts";
+import { loadSand3D } from "@/lib/live-design-workbench";
 import { ArrowLeft, Box, ChevronDown, Download, ExternalLink, Layers3, LocateFixed, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,13 +11,14 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { library, makeVariants, placeAsset, searchLibrary, type Part, type Version } from "./catalog";
+import { library, makeVariants, placeAsset, searchLibrary, type Asset, type Part, type Version } from "./catalog";
 import type { createViewport, Format, View } from "./scene";
+import { ThreeDConversation } from "./conversation";
 
 const defaultDimensions = { width: 38, depth: 28, height: 20, diameter: 12 };
 const formatLabels: Record<Format, string> = { glb: "GLB · 材质与装配", obj: "OBJ · 网格（米）", stl: "STL · 网格（毫米）" };
 
-function buildShell(dimensions: typeof defaultDimensions): Promise<{ glb: ArrayBuffer; triangles: number }> {
+function buildForma(dimensions: C.ThreeDRecipe): Promise<{ glb: ArrayBuffer; triangles: number }> {
   return new Promise((resolve, reject) => {
     const worker = new Worker("/design-3d/forma-worker.js", { type: "module" });
     const deadline = window.setTimeout(() => {
@@ -70,7 +73,7 @@ export function Local3DWorkbench() {
   const matches = searchLibrary(prompt, name, parts);
   const selected = matches.find(({ asset }) => asset.id === selectedId)?.asset ?? matches[0]?.asset;
   const current = selected && parts.some((part) => part.id === selected.id);
-  const shell = parts.find((part) => part.kind === "forma");
+  const shell = parts.find((part) => part.id === "forma-shell");
   const baseHeight = parts.find((part) => part.kind === "asset" && part.asset.use === "base");
   const shellSeat = baseHeight?.kind === "asset" ? baseHeight.asset.dimensions[1] * baseHeight.scale : 0;
 
@@ -117,7 +120,7 @@ export function Local3DWorkbench() {
     if (!selected || current) return;
     const next = placeAsset(selected, parts);
     replaceScene([
-      ...parts.map((part) => part.kind === "forma" && selected.use === "base" ? { ...part, y: selected.dimensions[1] } : part),
+      ...parts.map((part) => part.id === "forma-shell" && selected.use === "base" ? { ...part, y: selected.dimensions[1] } : part),
       next,
     ]);
     setMessage({ text: `已添加 Sand3D ${selected.title}。` });
@@ -142,7 +145,7 @@ export function Local3DWorkbench() {
     setBuilding(true);
     setMessage({ text: "正在生成并检查壳体…" });
     try {
-      const { glb, triangles } = await buildShell(dimensions);
+      const { glb, triangles } = await buildForma({ ...dimensions, shape: "housing", hole: dimensions.diameter, wall: 2 });
       const old = shell;
       const part: Part = {
         kind: "forma", id: "forma-shell", label: "Forma 带孔壳体", glb, parameters: dimensions,
@@ -157,9 +160,65 @@ export function Local3DWorkbench() {
     }
   }
 
+  async function buildConversationPlan(plan: C.ThreeDPlan, reference: C.Sand3DResult) {
+    setBuilding(true);
+    setMessage({ text: "正在导入 Sand3D 模型并生成 Forma 几何…" });
+    try {
+      const [{ usda }, { importSand3D }] = await Promise.all([
+        loadSand3D({ dataset: reference.dataset, row: reference.row, assetId: reference.assetId }),
+        import("./scene"),
+      ]);
+      const { glb, dimensions: assetSize } = await importSand3D(usda);
+      const asset: Asset = {
+        id: reference.assetId, title: reference.title, description: reference.dataset,
+        terms: [], use: "object", dimensions: assetSize, url: reference.datasetUrl,
+        attribution: reference.attribution, license: reference.sourceLicense, geometry: glb,
+      };
+      const footprint = Math.max(assetSize[0], assetSize[2]);
+      const target = plan.referenceLength ?? Math.max(60, ...plan.variants.map(({ recipe }) => recipe.width * 2));
+      const existingReference = parts.find((part) => part.id === asset.id);
+      const referencePart = existingReference ?? placeAsset(asset, parts, target / footprint);
+      const baseline = existingReference ? parts : [...parts, referencePart];
+      const firstId = nextVersionId.current;
+      const candidates = await Promise.all(plan.variants.map(async (variant, index): Promise<Version> => {
+        const { recipe } = variant;
+        const generated = await buildForma(recipe);
+        const replacing = baseline.find((part) => part.id === variant.replacePartId);
+        const assetBase = baseline.find((part) => part.kind === "asset" && part.asset.use === "base");
+        const anchor = variant.placement === "atop" ? assetBase ?? referencePart : referencePart;
+        const anchorHeight = anchor.kind === "asset" ? anchor.asset.dimensions[1] * anchor.scale : 0;
+        const alongside = referencePart.x + footprint * referencePart.scale / 2 + recipe.width / 2 + 5;
+        const part: Part = {
+          id: replacing?.id ?? `forma-ai-${firstId + index}`,
+          label: `Forma · ${variant.title}`, kind: "forma", glb: generated.glb,
+          parameters: { ...recipe, diameter: recipe.hole },
+          scale: 1, yaw: replacing?.yaw ?? 0, z: replacing?.z ?? anchor.z,
+          x: replacing?.x ?? (variant.placement === "atop" ? anchor.x : alongside),
+          y: replacing?.y ?? (variant.placement === "atop" ? anchor.y + anchorHeight : 0),
+        };
+        return {
+          id: firstId + index, label: variant.title, asset, detail: variant.why,
+          parts: [...baseline.filter((item) => item.id !== part.id), part],
+        };
+      }));
+      const first = candidates[0];
+      if (!first) return false;
+      nextVersionId.current += candidates.length;
+      setVersions((previous) => [...candidates, ...previous]);
+      replaceScene(first.parts, first.id);
+      setMessage({ text: `已从 Sand3D 导入 ${asset.title}，并用 Forma 生成 ${candidates.length} 套不同几何。` });
+      return true;
+    } catch {
+      setMessage({ text: "未能导入参考模型或生成几何。可切换 Sand3D 参考模型，或继续对话调整尺寸。", error: true });
+      return false;
+    } finally {
+      setBuilding(false);
+    }
+  }
+
   function moveShell(axis: "x" | "z", value: number) {
     if (!Number.isFinite(value)) return;
-    setParts((previous) => previous.map((part) => part.kind === "forma" ? { ...part, [axis]: value } : part));
+    setParts((previous) => previous.map((part) => part.id === "forma-shell" ? { ...part, [axis]: value } : part));
     setActiveVersion(null);
   }
 
@@ -217,7 +276,10 @@ export function Local3DWorkbench() {
       </header>
       <div className="grid min-w-0 flex-1 grid-cols-1 lg:grid-cols-[16rem_minmax(0,1fr)_16rem] xl:grid-cols-[17rem_minmax(0,1fr)_17rem]">
         <aside className="min-w-0 border-border bg-panel p-3 lg:border-r" aria-label="提示词与素材">
-          <div className="grid gap-2">
+          <ThreeDConversation name={name} parts={parts} building={building} onBuild={buildConversationPlan} />
+          <details className="mt-4 border-t border-border pt-3" open>
+            <summary className="cursor-pointer text-12 font-medium">手动浏览精选素材</summary>
+          <div className="mt-2 grid gap-2">
             <label htmlFor="design-3d-prompt" className="flex items-center gap-2 text-13 font-semibold"><Search aria-hidden className="size-4" /> 提示词</label>
             <Textarea
               id="design-3d-prompt" rows={3} placeholder="例如：长 120 mm 的桌面皮卡模型"
@@ -261,6 +323,7 @@ export function Local3DWorkbench() {
               <a className="inline-flex items-center gap-1 text-11 text-muted-foreground underline" href={selected.url} title={selected.attribution} target="_blank" rel="noreferrer">来源 <ExternalLink aria-hidden className="size-3" /></a>
             </div>
           )}
+          </details>
         </aside>
         <section className="relative order-first flex min-h-[24rem] min-w-0 flex-col bg-background lg:order-none lg:min-h-[calc(100dvh-4rem)]" aria-label="3D 视口">
           <div className="absolute inset-x-0 top-0 z-10 flex flex-wrap gap-1 border-b border-border bg-card p-2">
@@ -290,13 +353,13 @@ export function Local3DWorkbench() {
                     type="button" variant={activeVersion === version.id ? "outline" : "ghost"}
                     size="sm" className="h-auto w-full justify-between gap-2 whitespace-normal px-2 py-1.5 text-left"
                     aria-pressed={activeVersion === version.id} data-testid={`prototype-version-${version.id}`}
-                    disabled={building} onClick={() => { replaceScene(version.parts, version.id); setMessage({ text: `已打开 V${version.id} · ${version.asset.title}。` }); }}
+                    disabled={building} onClick={() => { replaceScene(version.parts, version.id); setMessage({ text: `已打开 V${version.id} · ${version.asset?.title}。` }); }}
                   >
                     <span className="min-w-0">
                       <span className="block">V{version.id} · {version.label}</span>
-                      <span className="block truncate text-10 text-muted-foreground">{version.asset.title}</span>
+                      <span className="block truncate text-10 text-muted-foreground">{version.asset?.title}</span>
                     </span>
-                    <span className="shrink-0 text-10 text-muted-foreground">{version.detail}</span>
+                    <span className="max-w-[45%] text-10 text-muted-foreground">{version.detail}</span>
                   </Button>
                 </li>
               ))}
@@ -309,7 +372,7 @@ export function Local3DWorkbench() {
                 <li key={part.id} className="flex items-center gap-2">
                   <input
                     type="checkbox" id={`visible-${part.id}`} aria-label={`显示${part.label}`}
-                    data-testid={part.kind === "forma" ? "show-shell" : part.asset.use === "base" ? "show-base" : `show-${part.id}`}
+                    data-testid={part.kind === "forma" && part.id === "forma-shell" ? "show-shell" : part.kind === "asset" && part.asset.use === "base" ? "show-base" : `show-${part.id}`}
                     checked={!hidden.includes(part.id)} onChange={(event) => {
                       setHidden(event.target.checked ? hidden.filter((id) => id !== part.id) : [...hidden, part.id]);
                     }}
@@ -351,7 +414,7 @@ export function Local3DWorkbench() {
                 <Button
                   className="col-span-2" variant="outline" size="sm" disabled={building}
                   data-testid="seat-shell" onClick={() => {
-                    setParts((previous) => previous.map((part) => part.kind === "forma" ? { ...part, x: 0, y: shellSeat, z: 0 } : part));
+                    setParts((previous) => previous.map((part) => part.id === "forma-shell" ? { ...part, x: 0, y: shellSeat, z: 0 } : part));
                     setActiveVersion(null);
                     setExploded(false);
                   }}

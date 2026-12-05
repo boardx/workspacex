@@ -400,3 +400,19 @@ export async function fetchSharedDesign(token: string): Promise<GetSharedDesignO
 export function designShareUrl(origin: string, token: string): string {
   return `${origin.replace(/\/$/, "")}/d/${encodeURIComponent(token)}`;
 }
+
+
+export async function planLocalThreeD(input: designWorkbench.ThreeDConversation) {
+  const operation = designWorkbench.operations.threeDConversation;
+  return operation.out.parse(await apiRequest(operation.path, { method: operation.method, body: input }));
+}
+
+export async function searchSand3D(query: string) {
+  const operation = designWorkbench.operations.threeDSearch;
+  return operation.out.parse(await apiRequest(operation.path, { method: operation.method, body: { query } }));
+}
+
+export async function loadSand3D(locator: designWorkbench.Sand3DLocator) {
+  const operation = designWorkbench.operations.threeDAsset;
+  return operation.out.parse(await apiRequest(operation.path, { method: operation.method, body: locator }));
+}

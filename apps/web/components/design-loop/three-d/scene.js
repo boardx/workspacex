@@ -6,6 +6,8 @@ import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
 import { OBJExporter } from "three/examples/jsm/exporters/OBJExporter.js";
 import { STLExporter } from "three/examples/jsm/exporters/STLExporter.js";
 
+import { readSand3DGeometry } from "./sand3d-usda.js";
+
 const assets = new Map();
 const generated = new WeakMap();
 const root = "/design-3d";
@@ -17,9 +19,9 @@ function modelOf(part) {
   const key = isAsset ? part.asset.id : part.glb;
   const models = isAsset ? assets : generated;
   if (!models.has(key)) {
-    const source = part.kind === "asset"
+    const source = part.kind === "asset" && !part.asset.geometry
       ? loader.loadAsync(`${root}/assets/${part.asset.id}.glb`)
-      : loader.parseAsync(part.glb, "");
+      : loader.parseAsync(part.kind === "asset" ? part.asset.geometry : part.glb, "");
     const pending = source.then(({ scene }) => {
       if (part.kind === "forma") {
         const material = new THREE.MeshStandardMaterial({ color: 0xe4a95e, roughness: 0.65 });
@@ -171,4 +173,12 @@ export async function exportModel(parts, format, name) {
   millimetres.updateMatrixWorld(true);
   const bytes = new STLExporter().parse(millimetres, { binary: true });
   return new Blob([bytes.buffer], { type: "model/stl" });
+}
+
+export async function importSand3D(source) {
+  const geometry = readSand3DGeometry(source);
+  const size = new THREE.Box3().setFromObject(geometry).getSize(new THREE.Vector3());
+  if (!Number.isFinite(size.length()) || Math.max(size.x, size.y, size.z) <= 0) throw new Error("invalid Sand3D geometry");
+  const glb = await new GLTFExporter().parseAsync(geometry, { binary: true });
+  return { glb, dimensions: size.toArray().map((value) => value * 1000) };
 }
