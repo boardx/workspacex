@@ -1,10 +1,11 @@
 "use client";
 
 import { ordinaryMindmapCommandRejection, ordinaryMindmapSpatialRejection } from "./board-mindmap-ordinary-guard";
-import { mindmapReparentTarget } from "./board-mindmap-planner";
+import { mindmapReparentTarget, type MindmapAction } from "./board-mindmap-planner";
 import { BoardMindmapControls } from "./board-mindmap-controls";
+import { isMindmapTopicKey, mindmapTopicIntent } from "./board-mindmap-keyboard";
 import { useBoardMindmap } from "./use-board-mindmap";
-import { mindmapHiddenIds, readMindmapMetadata } from "@repo/whiteboard-core";
+import { mindmapHiddenIds, readMindmapMetadata, readMindmapTree } from "@repo/whiteboard-core";
 import { boardWidgetContinuation } from "./board-widget-continuation";
 import { boardSelectAllIds } from './board-select-all';
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type PointerEvent } from "react";
@@ -37,7 +38,7 @@ import { BoardDiagramSourceExport } from "./board-diagram-source-export";
 import { BoardEditorHeader } from "./board-editor-header";
 import type { BoardSyncVisualState, BoardSyncPhase } from "./board-sync-indicator";
 import { boardTextAttributes } from "./board-text-attributes";
-import { revealBoardContent } from "./board-chrome-fit";
+import { fitBoardContent, revealBoardContent } from "./board-chrome-fit";
 import { nearbyStickyPlacement } from "./board-nearby-sticky";
 import { BOARD_REDO_KEYS, BOARD_TOOL_SHORTCUTS, BOARD_UNDO_KEYS, shouldHandleBoardPopoverHistory, shouldHandleBoardShortcut } from "./board-shortcuts";
 import { BoardMinimap } from "./board-minimap";
@@ -84,7 +85,7 @@ const BOARD_SELECTION_NUDGE = new Map<string, Point>([
   ["arrowleft", { x: -10, y: 0 }], ["arrowright", { x: 10, y: 0 }],
   ["arrowup", { x: 0, y: -10 }], ["arrowdown", { x: 0, y: 10 }],
 ]);
-type EditSession = { id: string; initial: string; returnFocus?: HTMLElement };
+type EditSession = { id: string; initial: string; returnFocus?: HTMLElement; focusOnMount?: boolean };
 type CommentDraft = { body: string; mentionIds: string[] };
 const emptyCommentDraft: CommentDraft = { body: "", mentionIds: [] };
 type PasteChoice = { text: string; point: Point } | null;
@@ -131,7 +132,8 @@ export function CollaborativeThinkingEditor({ artifactFocus, organizeFitRequest,
   const spatialPort = useMemo(() => new SpatialRelationshipCommandPort(doc), [doc]);
   const [imageSession,setImageSession]=useState<BoardDurableImageSession|null>(null);
   const [imageRevision,setImageRevision]=useState(0);
-  const objects = useMemo(() => { void imageRevision; const hidden=mindmapHiddenIds(model.objects); return toBoardFabricObjects(model.objects.filter(object=>!hidden.has(object.id)),id=>imageSession?.get(id)?.objectUrl); }, [model.objects,imageSession,imageRevision]);
+  const hiddenMindmapIds = useMemo(() => mindmapHiddenIds(model.objects), [model.objects]);
+  const objects = useMemo(() => { void imageRevision; return toBoardFabricObjects(model.objects.filter(object => !hiddenMindmapIds.has(object.id)), id => imageSession?.get(id)?.objectUrl); }, [model.objects, hiddenMindmapIds, imageSession, imageRevision]);
   const visibleObjectIds = useMemo(() => new Set(objects.map((object) => object.id)), [objects]);
   const visibleObjectIdKey = useMemo(() => [...visibleObjectIds].join("\u0000"), [visibleObjectIds]);
   const [selected, setSelected] = useState<string[]>([]), [tool, setTool] = useState<BoardFabricTool>("select"), [creationTool, setCreationTool] = useState<BoardCreationTool>(null);
@@ -152,8 +154,62 @@ export function CollaborativeThinkingEditor({ artifactFocus, organizeFitRequest,
   const [presenting]=useState(false),[followingActorId,setFollowingActorId]=useState<string|null>(null);const viewportRevision=useRef(0),followRevision=useRef(-1);
   const [notice, setNotice] = useState(""), [editing, setEditing] = useState<EditSession | null>(null), [conflictedDraft, setConflictedDraft] = useState<string | null>(null);
   const [viewingStickyId, setViewingStickyId] = useState<string | null>(null);
-  const revealMindmapRoot=useCallback((id:string)=>{const object=readObjects(doc).find(object=>object.id===id);if(!object)return;const next={...viewport,panX:frame.size.width/2-(object.geometry.x+object.geometry.width/2)*viewport.zoom,panY:frame.size.height/2-(object.geometry.y+object.geometry.height/2)*viewport.zoom};setViewport(next);persistViewport(next);},[doc,frame.size,viewport,setViewport,persistViewport]);
-  const mindmap = useBoardMindmap({boardId,doc,readOnly,role:role??"viewer",revision:serverRevision,onSelection:setSelected,onNotice:setNotice,onCreatedRoot:revealMindmapRoot});
+  const fitMindmap = useCallback((treeId: string) => {
+    if (!frame.size.width || !frame.size.height) return;
+    const live = readObjects(doc);
+    const hidden = mindmapHiddenIds(live);
+    const nodes = Array.from(readMindmapTree(live, treeId).nodes.values()).filter(node => !node.hidden && !hidden.has(node.id));
+    if (!nodes.length) return;
+    const bounds = nodes.map(node => canonicalSceneBounds(node.geometry));
+    const padding = 24;
+    const area = {
+      left: Math.min(...bounds.map(rect => rect.left)) - padding,
+      right: Math.max(...bounds.map(rect => rect.right)) + padding,
+      top: Math.min(...bounds.map(rect => rect.top)) - padding,
+      bottom: Math.max(...bounds.map(rect => rect.bottom)) + padding,
+    };
+    const camera = fitBoardContent(frame.size.width, frame.size.height, area, chromeInsets);
+    const zoom = Math.min(1.25, camera.zoom);
+    const panX = camera.panX + (area.left + area.right) / 2 * (camera.zoom - zoom);
+    const panY = camera.panY + (area.top + area.bottom) / 2 * (camera.zoom - zoom);
+    const next = { ...viewport, zoom, panX, panY, fitMode: 'none' as const };
+    setViewport(next);
+    persistViewport(next);
+  }, [chromeInsets, doc, frame.size, persistViewport, setViewport, viewport]);
+  const revealMindmapTopic = useCallback((id: string) => {
+    const object = readObjects(doc).find(candidate => candidate.id === id);
+    if (!object) return;
+    const next = revealBoardContent(viewport, frame.size, canonicalSceneBounds(object.geometry), chromeInsets);
+    if (next !== viewport) {
+      const camera = { ...next, fitMode: 'none' as const };
+      setViewport(camera);
+      persistViewport(camera);
+    }
+  }, [chromeInsets, doc, frame.size, persistViewport, setViewport, viewport]);
+  const beginNewMindmapTopic = useCallback((id: string, imported: boolean) => {
+    if (imported) { fitMindmap(id); return; }
+    revealMindmapTopic(id);
+    const host = chromeHost.current;
+    const active = document.activeElement;
+    const surface = host?.querySelector<HTMLElement>('[data-testid="board-fabric-surface"]');
+    const object = readObjects(doc).find(candidate => candidate.id === id);
+    // A delayed collaboration receipt must not take focus from another tool,
+    // text field, or page. Keyboard creation remains owned by the canvas.
+    if (readOnly || !object || object.locked || !surface || !(active instanceof HTMLElement)) return;
+    if (active !== host && !surface.contains(active) &&
+      !active.closest('[data-board-chrome="mindmap"], [data-testid="board-mindmap-topic-toolbar"], [data-board-mindmap-menu-content]')) return;
+    setTool("select");
+    setCreationTool(null);
+    setEditing({ id, initial: object.text, returnFocus: surface, focusOnMount: true });
+  }, [chromeHost, doc, fitMindmap, readOnly, revealMindmapTopic]);
+  const mindmap = useBoardMindmap({ boardId, doc, readOnly, role: role ?? "viewer", revision: serverRevision,
+    onSelection: setSelected, onNotice: setNotice, onCreatedTopic: beginNewMindmapTopic });
+  const runMindmapAction = (action: MindmapAction) => {
+    if (action.action === "create-root" || action.action === "add-child" || action.action === "add-sibling") {
+      chromeHost.current?.querySelector<HTMLElement>('[data-testid="board-fabric-surface"]')?.focus({ preventScroll: true });
+    }
+    return mindmap.run(action);
+  };
   const pendingCreatedEdits = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const awaitingAck=useRef<{kind:"撤销"|"重做";gestureId:string}|null>(null);
   const [bulk, setBulk] = useState<string | null>(null), [pasteChoice, setPasteChoice] = useState<PasteChoice>(null);
@@ -636,6 +692,11 @@ export function CollaborativeThinkingEditor({ artifactFocus, organizeFitRequest,
     chromeHost.current?.focus({ preventScroll: true });
   }, [chromeHost, doc, executeSpatial, mutationBlocked, selected, selectionLocked]);
 
+  const mindmapSelection = selected.length === 1 ? model.objects.find(object => object.id === selected[0]) : undefined;
+  const mindmapSelectionMeta = mindmapSelection && readMindmapMetadata(mindmapSelection);
+  const selectedMindmapTopic = mindmapSelectionMeta?.role === "node";
+  const mindmapEditingMode = selectedMindmapTopic && tool === "select" && !creationTool && !layoutPreview;
+
   useEffect(() => { const keydown = (event: KeyboardEvent) => {
     if (!shouldHandleBoardShortcut(event, chromeHost.current)) return;
     if (event.target instanceof Node && chromeHost.current?.contains(event.target) && handleHistoryShortcut(event)) return;
@@ -693,19 +754,35 @@ export function CollaborativeThinkingEditor({ artifactFocus, organizeFitRequest,
       }
       return;
     }
-    if(canvasOwned&&!event.shiftKey&&!mutationBlocked&&selected.length===1&&(key==="tab"||key==="enter")){
-      const node=readObjects(doc).find(object=>object.id===selected[0]);
-      if(node&&readMindmapMetadata(node)?.role==="node"){event.preventDefault();if(!mutationBlocked)void mindmap.run({action:key==="tab"?"add-child":"add-sibling",nodeId:node.id,id:crypto.randomUUID(),edgeId:crypto.randomUUID(),text:"新主题"});return;}
+    if (canvasOwned && mindmapEditingMode && mindmapSelection && mindmapSelectionMeta && !editing &&
+      !event.shiftKey && !event.altKey && isMindmapTopicKey(event.key)) {
+      const intent = mindmapTopicIntent(event.key, mindmapSelection.id, mindmapSelectionMeta.treeId, model.objects, hiddenMindmapIds);
+      if (intent.type === "select" || intent.type === "stay") {
+        event.preventDefault();
+        if (intent.type === "select") { setSelected([intent.id]); revealMindmapTopic(intent.id); }
+      } else if (intent.type === "rename") {
+        if (!mutationBlocked && !mindmapSelection.locked) { event.preventDefault(); beginEditing(mindmapSelection.id, target ?? undefined); }
+      } else if (!mutationBlocked && serverRevision) {
+        const tree = readMindmapTree(model.objects, mindmapSelectionMeta.treeId);
+        if ([...tree.nodes.values(), ...tree.edges.values()].some(object => object.locked)) return;
+        event.preventDefault();
+        if (!event.repeat) void mindmap.run({ action: intent.type, nodeId: mindmapSelection.id, id: crypto.randomUUID(), edgeId: crypto.randomUUID(), text: "新主题" });
+      }
+      return;
     }
     if (canvasOwned && !event.shiftKey && key === "tab" && continueSelectedWidget()) { event.preventDefault(); return; }
     if (canvasOwned && !event.shiftKey && (key === "delete" || key === "backspace") && selected.length) { event.preventDefault(); if (!mutationBlocked) deleteSelection(); return; }
+    // Topic mode owns canvas composition keys. The toolbar and explicit
+    // navigation tools can still switch back to ordinary board editing.
+    if (canvasOwned && mindmapEditingMode && ["n", "t", "s", "p", "l", "e"].includes(key)) return;
     if (event.shiftKey && key !== "n") return;
     if (mutationBlocked && (["sticky", "text", "shape", "pen", "connector", "eraser"] as string[]).includes(BOARD_TOOL_SHORTCUTS[key as keyof typeof BOARD_TOOL_SHORTCUTS])) { event.preventDefault(); return; }
     if (key === "v") { setTool("select"); setCreationTool(null); } else if (key === "h" || (canvasOwned && event.code === "Space")) { event.preventDefault(); setTool("hand"); setCreationTool(null); } else if (key === "n" && event.shiftKey) { event.preventDefault(); if (!readOnly) setBulk(""); } else if (key === "n") { event.preventDefault(); const requested = { kind: "sticky", variant: "square" } as const; setTool("select"); setCreationTool(requested); } else if (key === "t") { event.preventDefault(); const requested = { kind: "text", preset: "body" } as const; setTool("select"); setCreationTool(requested); } else if (key === "s") { event.preventDefault(); const requested = { kind: "shape", variant: "rounded-rectangle" } as const; setTool("select"); setCreationTool(requested); } else if (key === "p") { event.preventDefault(); setDrawChoice("pen"); setDrawAppearance(drawingChoiceStyle("pen")); setCreationTool(null); setTool("draw-pen"); } else if (key === "l") { event.preventDefault(); setTool("select"); setCreationTool({kind:"connector",connectorType:"straight"}); } else if (key === "e") { event.preventDefault(); setDrawChoice("eraser"); setDrawAppearance(drawingChoiceStyle("eraser")); setCreationTool(null); setTool("erase"); }
 
-  }; window.addEventListener("keydown", keydown); return () => window.removeEventListener("keydown", keydown); }, [centerPoint, chromeHost, connectorGesture, continueSelectedWidget, deleteSelection, createPanelAt, createShapeAt, createStickyAt, createTextAt, duplicateRoots, executeSpatial, model.objects, objects, mutationBlocked, readOnly, selected, viewport, mindmap, doc, handleHistoryShortcut, bringSelectionToFront, bringToFrontDisabled, creationTool, tool, ungroupSelection, layoutPreview, cancelLayoutPreview, handleTransforms, selectionLocked]);
+  }; window.addEventListener("keydown", keydown); return () => window.removeEventListener("keydown", keydown); }, [centerPoint, chromeHost, connectorGesture, continueSelectedWidget, deleteSelection, createPanelAt, createShapeAt, createStickyAt, createTextAt, duplicateRoots, executeSpatial, model.objects, objects, mutationBlocked, readOnly, selected, viewport, mindmap, doc, handleHistoryShortcut, bringSelectionToFront, bringToFrontDisabled, creationTool, tool, ungroupSelection, layoutPreview, cancelLayoutPreview, handleTransforms, selectionLocked, beginEditing, editing, hiddenMindmapIds, revealMindmapTopic, serverRevision, mindmapEditingMode, mindmapSelection, mindmapSelectionMeta]);
 
   const editingObject = editing ? model.objects.find((candidate) => candidate.id === editing.id) : undefined;
+  const editingMindmap = editingObject && readMindmapMetadata(editingObject)?.role === "node";
   const editingFabricObject = editing ? objects.find((candidate) => candidate.id === editing.id) : undefined;
   const actorId = currentUserId ?? clientId;
   const commentReadOnly=commentsReadOnly||role==="viewer";
@@ -843,15 +920,15 @@ export function CollaborativeThinkingEditor({ artifactFocus, organizeFitRequest,
     <Button size="icon" variant="ghost" className="ml-auto h-9 w-9 shrink-0" aria-label="复制对象" title="复制对象" disabled={readOnly || selectedObject.locked === true} onClick={() => { prepareObjectAction(); duplicateRoots([selectedObject.id]); }}><Copy className="h-4 w-4" /></Button>
     <Button size="icon" variant="ghost" className="h-9 w-9 shrink-0 text-destructive" aria-label="删除对象" title="删除对象" disabled={readOnly || selectedObject.locked === true} onClick={() => { prepareObjectAction(); deleteSelection(); }}><Trash2 className="h-4 w-4" /></Button>
   </div> : null;
-  const contextObject = selected.length === 1 && !selectedContent && !selectedPanel && !selectedConnector ? model.objects.find((candidate) => candidate.id === selected[0] && !candidate.hidden && (!candidate.locked || candidate.kind === "sticky")) : undefined;
+  const contextObject = !selectedMindmapTopic && selected.length === 1 && !selectedContent && !selectedPanel && !selectedConnector ? model.objects.find((candidate) => candidate.id === selected[0] && !candidate.hidden && (!candidate.locked || candidate.kind === "sticky")) : undefined;
   const viewingSticky = model.objects.find(object => object.id === viewingStickyId && object.kind === "sticky");
   const stickyFontRevision = useStickyFontRevision();
   const contextStickyOverflow = useMemo(() => {
     void stickyFontRevision;
-    const object = objects.find(item => item.id === contextObject?.id && item.kind === "sticky");
+    const object = objects.find(item => item.id === selected[0] && item.kind === "sticky");
     if (!object) return false;
-    return layoutStickyText({ text: object.content.text, width: object.geometry.width, height: object.geometry.height, variant: object.sticky?.variant ?? "square", padding: BOARD_FABRIC_VISUAL.sticky.padding, fontSize: object.style.fontSize ?? 20, minimumFontSize: stickyMinimumFontSize(), verticalAlignment: object.style.verticalAlignment }, fabricStickyTextMeasure({ fontFamily: object.style.fontFamily ?? BOARD_FABRIC_VISUAL.fontFamily, fontWeight: object.style.bold ? 700 : 400, fontStyle: object.style.italic ? "italic" : "normal", lineHeight: object.style.lineHeight ?? 1.3 })).overflow;
-  }, [contextObject?.id, objects, stickyFontRevision]);
+    return layoutStickyText({ text: object.content.text, width: object.geometry.width, height: object.geometry.height, variant: object.sticky?.variant ?? "square", padding: object.sticky?.textPadding ?? BOARD_FABRIC_VISUAL.sticky.padding, fontSize: object.style.fontSize ?? 20, minimumFontSize: stickyMinimumFontSize(), verticalAlignment: object.style.verticalAlignment }, fabricStickyTextMeasure({ fontFamily: object.style.fontFamily ?? BOARD_FABRIC_VISUAL.fontFamily, fontWeight: object.style.bold ? 700 : 400, fontStyle: object.style.italic ? "italic" : "normal", lineHeight: object.style.lineHeight ?? 1.3 })).overflow;
+  }, [selected, objects, stickyFontRevision]);
   const commitDrawing = (drawingTool: DrawingTool, points: Array<{ x: number; y: number; pressure: number }>, completedAppearance?: BoardDrawAppearance, targetObjectIds?: readonly string[]) => {
     const selectedDrawingTool = drawChoice === "pencil" ? "pen" : drawChoice;
     const style = drawingTool === "eraser" ? drawingToolStyle(drawingTool) : completedAppearance ?? (selectedDrawingTool !== drawingTool ? drawingToolStyle(drawingTool) : { ...drawingToolStyle(drawingTool), ...drawAppearance });
@@ -1006,7 +1083,7 @@ export function CollaborativeThinkingEditor({ artifactFocus, organizeFitRequest,
   const cancelPlacementForHeaderCommand = (target: EventTarget) => {
     if (placementCreationActive && target instanceof Element && target.closest('[data-board-chrome="header"] button:enabled')) setCreationTool(null);
   };
-  return <BoardMenuPlacementContext.Provider value={registerBoardMenu}><section ref={chromeHost} tabIndex={-1} data-testid="collaborative-editor" className="relative h-full min-h-0 w-full overflow-clip bg-background text-foreground" onPaste={handlePaste} onDragOver={(event) => { if ([...event.dataTransfer.items].some((item) => item.kind === "file")) event.preventDefault(); }} onDrop={handleFileDrop}
+  return <BoardMenuPlacementContext.Provider value={registerBoardMenu}><section ref={chromeHost} tabIndex={-1} data-testid="collaborative-editor" data-board-editing-mode={mindmapEditingMode ? "mindmap" : "board"} className="relative h-full min-h-0 w-full overflow-clip bg-background text-foreground" onPaste={handlePaste} onDragOver={(event) => { if ([...event.dataTransfer.items].some((item) => item.kind === "file")) event.preventDefault(); }} onDrop={handleFileDrop}
     onPointerMoveCapture={overlayNavigation.events.onPointerMoveCapture}
     onPointerUpCapture={overlayNavigation.events.onPointerUpCapture}
     onPointerCancelCapture={overlayNavigation.events.onPointerCancelCapture}
@@ -1071,13 +1148,17 @@ export function CollaborativeThinkingEditor({ artifactFocus, organizeFitRequest,
           return handles.map(([anchor, x, y]) => <button key={`${object.id}-${anchor}`} type="button" data-testid={`connector-handle-${object.id}-${anchor}`} aria-label={`从${anchor}连接`} className="pointer-events-auto absolute touch-none grid h-[45px] w-[45px] origin-center place-items-center rounded-full bg-transparent transition-colors hover:bg-primary/10 focus-visible:ring-2 focus-visible:ring-ring after:h-2 after:w-2 after:rounded-full after:border after:border-background after:bg-primary after:shadow-sm" style={{ left: x, top: y, transform: `translate(-50%, -50%) scale(${1 / viewport.zoom})` }} onClick={() => completeConnector(object.id, anchor)} />);
         }) : null}
       </div>
-      {editingObject && editingFabricObject && editing ? <ThinkingInputEditor key={editing.id} object={editingFabricObject} initialValue={editingObject.text} viewport={viewport} readOnly={mutationBlocked || Boolean(editingObject.locked)} onPreserveDraft={setConflictedDraft} onLiveCommit={(value) => commitEdit(value, false)} onCommit={(value) => commitEdit(value, true)} onCancel={reason => {
+      {editingObject && editingFabricObject && editing ? <ThinkingInputEditor key={editing.id} object={editingFabricObject} initialValue={editingObject.text} viewport={viewport} mindmapTopic={editingMindmap} focusOnMount={editing.focusOnMount} readOnly={mutationBlocked || Boolean(editingObject.locked)} onPreserveDraft={setConflictedDraft} onLiveCommit={(value) => commitEdit(value, false)} onCommit={(value, reason) => {
+        const accepted = commitEdit(value, true);
+        if (accepted && editingMindmap && reason === "enter") chromeHost.current?.querySelector<HTMLElement>('[data-testid="board-fabric-surface"]')?.focus({ preventScroll: true });
+        return accepted;
+      }} onCancel={reason => {
         setEditing(null);
         const origin = editing.returnFocus;
         if (reason === "escape" && origin) requestAnimationFrame(() => {
           if (origin.isConnected && document.activeElement === document.body) origin.focus({ preventScroll: true });
         });
-      }} onContinue={() => continueSticky(editing.id)} /> : null}
+      }} onContinue={() => { if (!editingMindmap) continueSticky(editing.id); }} /> : null}
       {!creationOverlayActive&&contextObject ? <ObjectContextToolbar onViewText={contextStickyOverflow ? () => setViewingStickyId(contextObject.id) : undefined} editing={Boolean(editing)} key={"toolbar:" + contextObject.id} panelRef={selectionToolbarPosition.ref} floatingStyle={selectionToolbarPosition.style} onDuplicate={() => { prepareObjectAction(); duplicateRoots([contextObject.id]); }} onDelete={() => { prepareObjectAction(); deleteSelection(); }} object={contextObject} actions={contextObject.kind === "group" ? <>{groupQuickAction}{selectionActions}</> : selectionActions} readOnly={mutationBlocked} objectActionsDisabled={readOnly} actorId={currentUserId ?? clientId} onStickyChange={(patch) => updateSticky(contextObject.id, patch)} onTextChange={(patch, reset) => updateTextStyle(contextObject.id, patch, reset)} onStyleChange={(style) => execute([{ type: "style", id: contextObject.id, style }])} onExperienceChange={(experience) => updateExperience(contextObject.id, experience)} onGeometryChange={(geometry) => handleTransform(contextObject.id, geometry)} onClose={() => setSelected([])} onFutureAction={(kind) => { if (kind === "comment") setCommentObjectId(contextObject.id); else setNotice("AI 整理将在 AI 协作迭代开放。"); }} /> : null}
     </div>
     {!creationOverlayActive&&selectedObject && selectedContent ? <BoardSelectedObjectPanel panelRef={selectionToolbarPosition.ref} floatingStyle={selectionToolbarPosition.style} object={selectedObject} title={selectedObject.text || "对象外观"} typeLabel={selectedContentLabel} readOnly={mutationBlocked || selectedObject.locked === true} onClose={() => setSelected([])} onGeometryChange={(geometry) => handleTransform(selectedObject.id, geometry)} compactActions={selectedContentQuickActions}><BoardContentObjectInspector object={selectedObject} content={selectedContent} readOnly={mutationBlocked} onChange={(content) => replaceContent(selectedObject.id, content)} onReplaceImage={() => { imageUpload.clear(); setImageDialog({ targetId: selectedObject.id }); }} onEditText={() => beginEditing(selectedObject.id)} onEditStructured={beginStructuredEdit} onDownloadFile={() => void downloadBoardFile(boardId, selectedContent).catch(() => setNotice("文件暂时无法下载，请检查网络与访问权限。"))} onDuplicate={() => duplicateRoots([selectedObject.id])} onDelete={deleteSelection} imageDownloadUrl={selectedContent.type === "image" ? imageSession?.get(selectedContent.assetId)?.objectUrl : undefined} actions={selectionActions} /></BoardSelectedObjectPanel> : null}
@@ -1092,7 +1173,11 @@ export function CollaborativeThinkingEditor({ artifactFocus, organizeFitRequest,
       }}>{selectionActionContent}</BoardToolPopover>}
     <BoardEditorHeader boardId={boardId} shortcutScope={chromeHost} canManageSharing={role === "owner" && !readOnly} title={title} status={status} syncState={syncState} syncPhase={syncPhase} syncDetails={syncDetails} onRetrySync={onRetrySync} readOnly={readOnly} onBack={onBack} onImport={onImport} onTitleChange={onTitleChange} history={historyControls} following={followedPeer ? {name:followedPeer.displayName,stop:()=>setFollowingActorId(null)} : undefined} presentation={presentationControls} peers={<div className="ml-auto flex max-w-32 shrink-0 items-center -space-x-2 overflow-x-auto" aria-label={`在线成员 ${peers.length}`}>{peers.map((peer) => <button type="button" key={peer.actorId} aria-pressed={followingActorId===peer.actorId} disabled={peer.actorId===currentUserId || !peer.viewport} title={`${peer.displayName}${peer.presenting?" · 正在演示":""}`} aria-label={`${followingActorId===peer.actorId?"停止跟随":"跟随"}${peer.displayName}（${peer.principalKind==='agent'?"AI Agent":"成员"}）`} onClick={()=>setFollowingActorId(value=>value===peer.actorId?null:peer.actorId)} className="grid h-8 w-8 place-items-center rounded-full border-2 border-background bg-cover text-11 font-semibold text-white" style={{ backgroundColor: peer.contributorColor,backgroundImage:peer.avatarUrl?`url(${peer.avatarUrl})`:undefined }}>{peer.avatarUrl?null:peer.principalKind==='agent'?"AI":peer.displayName.slice(0, 1).toUpperCase()}</button>)}</div>} more={<><BoardDownloadControls boardId={boardId} title={title} objects={model.objects}/><BoardDiagramSourceExport objects={model.objects}/></>} />
     {mindmapDropTarget?<div data-testid="board-mindmap-drop-preview" role="status" className="absolute left-1/2 top-20 z-40 rounded-lg border border-primary bg-card px-3 py-2">松手将分支移到「{model.objects.find(object=>object.id===mindmapDropTarget)?.text}」</div>:null}
-    <BoardMindmapControls objects={model.objects} selectedId={selected.length===1?selected[0]!:null} position={centerPoint(viewport)} disabled={mutationBlocked || !serverRevision} busy={mindmap.busy} onAction={mindmap.run}/>
+    <BoardMindmapControls objects={model.objects} selectedId={selected.length === 1 ? selected[0]! : null}
+      position={centerPoint(viewport)} disabled={mutationBlocked || !serverRevision || Boolean(editing)} busy={mindmap.busy}
+      onAction={runMindmapAction} onRename={id => beginEditing(id, chromeHost.current?.querySelector<HTMLElement>('[data-testid="board-fabric-surface"]') ?? undefined)} onFit={fitMindmap}
+      onViewText={selectedMindmapTopic && contextStickyOverflow ? () => setViewingStickyId(selected[0]!) : undefined}
+      topicToolbar={selectedMindmapTopic && !editing && !creationOverlayActive && !activeContext ? selectionToolbarPosition : undefined} />
     <BoardViewportControls key={boardId} shortcutScope={chromeHost} camera={viewport} onRestoreCamera={camera=>handleViewportChange({...viewport,...camera,fitMode:"none"},"pan")} minimap={<BoardMinimap objects={chromeObjects} viewport={viewport} frame={frame.size} onViewportChange={next=>handleViewportChange(next,"pan")}/>} editing={Boolean(editing)} zoom={viewport.zoom} hasSelection={selected.length>0} onZoom={zoom=>handleViewportChange({...viewport,zoom:clampBoardZoom(zoom)},"wheel")} onFitBoard={()=>setViewport(current=>({...current,fitMode:"board",fitRequest:current.fitRequest+1}))} onFitSelection={()=>setViewport(current=>({...current,fitMode:"selection",fitRequest:current.fitRequest+1}))}/>
 
     {!creationOverlayActive&&selected.length >= 2 ? <div role="toolbar" aria-label="多选布局" data-testid="board-selection-layout-toolbar" data-board-selection-toolbar ref={selectionLayoutRef} style={selectionToolbarPosition.style} className="absolute z-30 flex max-w-[calc(100vw-2rem)] flex-wrap items-center justify-center gap-1 rounded-2xl border border-border bg-card/95 p-1 shadow-lg backdrop-blur">
@@ -1107,7 +1192,7 @@ export function CollaborativeThinkingEditor({ artifactFocus, organizeFitRequest,
         }}
         trigger={<Button ref={layoutTrigger} variant="ghost" className="min-h-11 min-w-11" data-testid="board-inspector-layout" aria-label="布局" title="布局"><LayoutGrid className="h-5 w-5" /></Button>}><BoardSelectionLayoutPanel disabled={selectionLayoutDisabled} selectedCount={selected.length} gap={layoutGap} columns={layoutColumns} onGapChange={setLayoutGap} onColumnsChange={setLayoutColumns} onArrange={arrangeSelection} onPreview={previewSmartLayout} /></BoardToolPopover>{dockExtension}{selectionActions}</div> : null}
     {layoutPreview ? <div className="absolute left-1/2 top-20 z-40 flex -translate-x-1/2 items-center gap-2 rounded-xl border border-border bg-card p-2 shadow-xl" data-testid="board-layout-preview"><span>{SMART_LAYOUTS.find(([key]) => key === layoutPreview.suggestion)?.[1]} 预览</span><Button data-testid="board-layout-preview-apply" onClick={() => { try { layoutPort.applyPreview(layoutPreview.id); setNotice("智能布局已应用。"); } catch { setNotice("应用失败：预览后对象已被其他协作者修改。"); } finally { setLayoutPreview(null); } }}>应用</Button><Button ref={previewCancelButton} aria-keyshortcuts="Escape" data-testid="board-layout-preview-cancel" onClick={cancelLayoutPreview}>取消</Button></div> : null}
-    {!creationOverlayActive&&selected.length === 1 && !contextObject && !selectedPanel && !selectedConnector && !(selectedObject && selectedContent && !readOnly) ? <div data-board-selection-toolbar className="absolute right-4 top-16 z-30 rounded-xl border border-border bg-card shadow-sm">{selectionActions}</div> : null}
+    {!creationOverlayActive&&!selectedMindmapTopic&&selected.length === 1 && !contextObject && !selectedPanel && !selectedConnector && !(selectedObject && selectedContent && !readOnly) ? <div data-board-selection-toolbar className="absolute right-4 top-16 z-30 rounded-xl border border-border bg-card shadow-sm">{selectionActions}</div> : null}
     {(tool.startsWith("draw-")||tool==="erase")&&!creationTool?<BoardDrawToolPanel choice={drawChoice} appearance={drawAppearance} readOnly={mutationBlocked} onChoiceChange={(choice)=>{setDrawChoice(choice);setCreationTool(null);setTool(fabricToolForDrawChoice(choice));}} onAppearanceChange={setDrawAppearance} onSelect={()=>{setTool("select");setCreationTool(null);}} onClose={()=>{setTool("select");setCreationTool(null);}}/>:null}
     {creationTool?.kind==="panel"?<BoardFrameToolPanel choice={frameChoice} dimensions={frameDimensions} readOnly={mutationBlocked} onChoiceChange={(choice,mode)=>{setSelected([]);setFrameChoice(choice);setTool("select");setCreationTool({kind:"panel",mode});}} onDimensionsChange={setFrameDimensions} onClose={()=>setCreationTool(null)}/>:null}
     <BoardBottomDock connectorEnabled editing={Boolean(editing)} stickyColor={stickyColor} onStickyColorChange={setStickyColor} extension={selected.length<2?dockExtension:null} activeTool={tool} creationTool={creationTool} readOnly={mutationBlocked} onToolChange={(next)=>{setTool(next);if(next.startsWith("draw-")){const choice=next.slice(5) as BoardDrawChoice;setDrawChoice(choice);setDrawAppearance(drawingChoiceStyle(choice));}else if(next==="erase"){setDrawChoice("eraser");setDrawAppearance(drawingChoiceStyle("eraser"));}}} onCreationToolChange={(next)=>{if(next?.kind==="panel"){setSelected([]);setFrameChoice("rectangle");}setCreationTool(next);}} onQuickCreate={(requested) => { if (requested.kind === "sticky") createStickyAt(centerPoint(viewport), requested.variant, "写下一个想法"); else if (requested.kind === "text") createTextAt(centerPoint(viewport), requested.preset); else if (requested.kind === "shape") createShapeAt(centerPoint(viewport), requested.variant); else if (requested.kind === "content") createStructuredAt(centerPoint(viewport), requested.contentType); }} onBulkSticky={() => setBulk("")} onImageRequest={openImageDialog} />
