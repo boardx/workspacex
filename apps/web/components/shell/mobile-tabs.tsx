@@ -62,7 +62,7 @@ export function MobileTabs({ organization, account, feedback }: {
             aria-current={active ? "page" : undefined}
             aria-label={previewUnread ? `${label}，${previewUnread.unreadLabel}` : undefined}
             className={cn(
-              "relative flex flex-1 flex-col items-center justify-center gap-0.5 transition-all duration-200",
+              "relative flex flex-1 flex-col items-center justify-center gap-0.5 transition-all duration-base",
               active ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:text-background-foreground",
             )}
           >
