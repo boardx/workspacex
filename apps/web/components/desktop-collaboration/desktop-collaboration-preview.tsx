@@ -55,7 +55,7 @@ export function DesktopCollaborationPreview({ onlineIdentity, localIdentity, ini
   }, [mode]);
 
   return (
-    <ConversationPreview identity={onlineIdentity} state={state}
+    <ConversationPreview identity={onlineIdentity} state={state} showFriends
       onEnterSpace={(invitee) => setPending({ from: "messages", invitee })}
       renderShell={({ left, content, unread }) => (
         <PreviewNavigationProvider value={{

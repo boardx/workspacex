@@ -13,6 +13,8 @@ import { cn } from "@/lib/utils";
 type Colleague = { id: string; name: string; status: "在线" | "离线" | "状态更新中" };
 type Message = { id: string; fromMe: boolean; text: string; time: string };
 type Room = { colleague: Colleague; messages: Message[]; unread: number };
+type Friendship = "friend" | "incoming" | "requested";
+type Friends = Partial<Record<string, Friendship>>;
 export type PreviewState = "default" | "loading" | "empty" | "invalid" | "unavailable" | "forbidden" | "success";
 
 const colleagues = [
@@ -68,7 +70,7 @@ function ContactAvatar({ colleague }: { colleague: Colleague }) {
 }
 
 function ConversationList({
-  rooms, query, selected, unread, onSearch, onOpen, mobile = false,
+  rooms, query, selected, unread, onSearch, onOpen, friends, mobile = false,
 }: {
   rooms: Room[];
   query: string;
@@ -76,6 +78,7 @@ function ConversationList({
   unread: number;
   onSearch: (value: string) => void;
   onOpen: (colleague: Colleague) => void;
+  friends?: Friends;
   mobile?: boolean;
 }) {
   const suffix = mobile ? "-mobile" : "";
@@ -95,6 +98,27 @@ function ConversationList({
           <Input id={searchId} data-testid={searchId} className="bg-card pl-9" value={query} onChange={(event) => onSearch(event.target.value)} placeholder="找同事" />
         </div>
       </div>
+      {!searching && friends && (
+        <details className="mx-4 mb-3 rounded-control border border-border bg-card">
+          <summary className="cursor-pointer px-3 py-2 text-sm font-medium" data-testid={`messaging-friend-requests${suffix}`}>
+            好友和申请
+            {Object.values(friends).includes("incoming") && <span className="ml-2 text-xs text-muted-foreground">有新申请</span>}
+          </summary>
+          <ul aria-label="好友和申请" className="px-2 pb-2" data-testid={`messaging-friends${suffix}`}>
+            {colleagues.filter(({ id }) => friends[id]).map((person) => (
+              <li key={person.id}>
+                <Button type="button" variant="ghost" className="h-auto w-full justify-between gap-2 px-2 py-2"
+                  data-testid={`messaging-friend-${person.id}${suffix}`} onClick={() => onOpen(person)}>
+                  <span>{person.name}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {friends[person.id] === "friend" ? person.status : friends[person.id] === "incoming" ? "待确认" : "已申请"}
+                  </span>
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       <div className="flex items-center justify-between px-4 pb-2">
         <h2 className="text-xs font-medium text-muted-foreground">{searching ? "搜索结果" : "最近私聊"}</h2>
         {!searching && unread > 0 && <span className="text-xs text-muted-foreground" data-testid={`messaging-total-unread${suffix}`}>{unread} 条未读</span>}
@@ -139,16 +163,18 @@ function ConversationList({
 
 type MessagingSlots = { left?: ReactNode; content: ReactNode; unread: number };
 
-export function ConversationPreview({ state, identity, renderShell, onEnterSpace }: {
+export function ConversationPreview({ state, identity, renderShell, onEnterSpace, showFriends = false }: {
   state: PreviewState;
   identity: Identity;
   renderShell?: (slots: MessagingSlots) => ReactNode;
   onEnterSpace?: (colleagueName: string) => void;
+  showFriends?: boolean;
 }) {
   const startingRoom = state === "empty" ? "" : state === "success" || state === "invalid" ? "lin" : "chen";
   const [rooms, setRooms] = useState(() => state === "empty" ? [] : initialRooms.map((item) =>
     item.colleague.id === startingRoom ? { ...item, unread: 0 } : item));
   const [selected, setSelected] = useState(startingRoom);
+  const [friends, setFriends] = useState<Friends>({ lin: "friend", chen: "incoming" });
   const [mobileConversation, setMobileConversation] = useState(state === "success" || state === "invalid");
   const [query, setQuery] = useState("");
   const [draft, setDraft] = useState("");
@@ -187,7 +213,14 @@ export function ConversationPreview({ state, identity, renderShell, onEnterSpace
     setError("");
   }
 
-  const listProps = { rooms, query, selected, unread, onSearch: setQuery, onOpen: openRoom };
+  function setFriendship(before: Friendship | undefined, after: Friendship | undefined) {
+    setFriends((current) => current[selected] === before ? { ...current, [selected]: after } : current);
+  }
+
+  const friendship = friends[selected];
+  const listProps = {
+    rooms, query, selected, unread, onSearch: setQuery, onOpen: openRoom, friends: showFriends ? friends : undefined,
+  };
 
   const left = unavailable ? undefined : <ConversationList {...listProps} />;
   const content = (
@@ -204,7 +237,7 @@ export function ConversationPreview({ state, identity, renderShell, onEnterSpace
             </div>
             {room ? (
               <section className={cn("min-h-0 flex-1 flex-col", mobileConversation ? "flex" : "hidden md:flex")} aria-label="私聊" data-testid="messaging-conversation">
-                <header className="flex shrink-0 items-center gap-3 border-b border-border px-4 py-3 md:px-6">
+                <header className={cn("flex shrink-0 items-center gap-3 border-b border-border px-4 py-3 md:px-6", showFriends && "flex-wrap")}>
                   <Button variant="ghost" size="icon" className="md:hidden" aria-label="返回消息列表" data-testid="messaging-back" onClick={() => setMobileConversation(false)}>
                     <ArrowLeft aria-hidden className="h-4 w-4" />
                   </Button>
@@ -213,8 +246,23 @@ export function ConversationPreview({ state, identity, renderShell, onEnterSpace
                     <h2 className="font-semibold">{room.colleague.name}</h2>
                     <p className="text-xs text-muted-foreground" data-testid="messaging-presence">{room.colleague.status}</p>
                   </div>
+                  {showFriends && (
+                    <div className="ml-auto flex flex-wrap items-center gap-1.5" aria-label="好友关系">
+                      {friendship === "incoming" ? <>
+                        <Button size="sm" data-testid="messaging-accept-friend" onClick={() => setFriendship("incoming", "friend")}>接受好友申请</Button>
+                        <Button variant="ghost" size="sm" data-testid="messaging-decline-friend" onClick={() => setFriendship("incoming", undefined)}>拒绝</Button>
+                      </> : friendship === "requested" ? <>
+                        <span className="text-xs text-muted-foreground" role="status">已发送好友申请</span>
+                        <Button variant="ghost" size="sm" data-testid="messaging-withdraw-friend" onClick={() => setFriendship("requested", undefined)}>撤回</Button>
+                      </> : friendship === "friend" ? (
+                        <span className="text-xs text-muted-foreground" data-testid="messaging-friend-status">已是好友</span>
+                      ) : (
+                        <Button variant="outline" size="sm" data-testid="messaging-add-friend" onClick={() => setFriendship(undefined, "requested")}>加好友</Button>
+                      )}
+                    </div>
+                  )}
                   {onEnterSpace && (
-                    <Button className="ml-auto" variant="outline" size="sm" data-testid="messaging-enter-space" onClick={() => onEnterSpace(room.colleague.name)}>
+                    <Button className={showFriends ? undefined : "ml-auto"} variant="outline" size="sm" data-testid="messaging-enter-space" onClick={() => onEnterSpace(room.colleague.name)}>
                       <Presentation aria-hidden className="h-4 w-4" />邀请进协作空间
                     </Button>
                   )}

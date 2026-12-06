@@ -29,6 +29,23 @@ describe("workspace messaging design preview", () => {
     expect(within(screen.getByRole("log")).getByText("演示稿更新好了，方便时一起看一下？")).toBeVisible();
   });
 
+  it("accepts a friend request without clearing message unread and supports adding a colleague", () => {
+    render(<ConversationPreview state="default" identity={identity} showFriends />);
+    fireEvent.click(screen.getByTestId("messaging-friend-requests"));
+    expect(screen.getByTestId("messaging-friend-chen")).toHaveTextContent("待确认");
+    fireEvent.click(screen.getByTestId("messaging-accept-friend"));
+    expect(screen.getByTestId("messaging-friend-status")).toHaveTextContent("已是好友");
+    expect(screen.getByTestId("messaging-friend-chen")).toHaveTextContent("离线");
+    expect(screen.getByTestId("messaging-total-unread")).toHaveTextContent("1 条未读");
+
+    fireEvent.change(screen.getByTestId("messaging-search"), { target: { value: "周一诺" } });
+    fireEvent.click(screen.getByTestId("messaging-colleague-zhou"));
+    fireEvent.click(screen.getByTestId("messaging-add-friend"));
+    expect(screen.getByText("已发送好友申请")).toBeVisible();
+    fireEvent.click(screen.getByTestId("messaging-withdraw-friend"));
+    expect(screen.getByTestId("messaging-add-friend")).toBeEnabled();
+  });
+
   it("validates empty text and appends one message to the selected preview room", () => {
     render(<ConversationPreview state="default" identity={identity} />);
     fireEvent.click(screen.getByTestId("messaging-colleague-chen"));
