@@ -71,6 +71,13 @@ function captureTurnTimeline(page, resources) {
       sample();
       timer = setInterval(sample, 8000);
     },
+    async assertHealthy() {
+      await pending;
+      const probes = events.filter(item => item.event === 'db-probe');
+      assert(probes.length > 1, 'The installed-app turn must exercise database connectivity');
+      assert(probes.every(item => item.stage === 'ok'), 'The local database must stay responsive during inference');
+      assert(!events.some(item => item.event === 'http' && item.status >= 500), 'The chat API must stay responsive during inference');
+    },
     async save(evidence) {
       clearInterval(timer);
       page.off('response', observeResponse);
@@ -80,7 +87,7 @@ function captureTurnTimeline(page, resources) {
   };
 }
 
-function compareInferencePriority(resources) {
+function verifyInferencePriority(resources, adjust) {
   // Only the executable paths inside this independently extracted candidate
   // are eligible. The CI experiment leaves the installed app bytes untouched.
   const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `
@@ -94,7 +101,9 @@ function compareInferencePriority(resources) {
       throw 'Expected the installed Ollama server and a loaded inference runner'
     }
     foreach ($item in $processes) {
-      $item.PriorityClass = [System.Diagnostics.ProcessPriorityClass]::BelowNormal
+      if ($env:WSX_TEST_ADJUST_PRIORITY -eq 'true') {
+        $item.PriorityClass = [System.Diagnostics.ProcessPriorityClass]::BelowNormal
+      }
       $item.Refresh()
       if ($item.PriorityClass -ne [System.Diagnostics.ProcessPriorityClass]::BelowNormal) {
         throw 'The test runner priority could not be verified'
@@ -102,7 +111,7 @@ function compareInferencePriority(resources) {
     }
     $processes.Count
   `], {
-    env: { ...process.env, WSX_TEST_RESOURCES: resources },
+    env: { ...process.env, WSX_TEST_RESOURCES: resources, WSX_TEST_ADJUST_PRIORITY: String(adjust) },
     encoding: 'utf8',
     timeout: 15_000,
     windowsHide: true,
@@ -171,8 +180,13 @@ async function verify() {
       await captureModelRecommendation(app, page, evidence, revision, version);
     }
     timeline = captureTurnTimeline(page, resources);
-    if (process.env.WSX_VOICE_COMPARE_PRIORITY === 'true') {
-      timeline.add('inference-priority', { priority: 'below-normal', processes: compareInferencePriority(resources) });
+    const adjustPriority = process.env.WSX_VOICE_COMPARE_PRIORITY === 'true';
+    const requireResponsive = process.env.WSX_REQUIRE_RESPONSIVE_VOICE === 'true';
+    if (adjustPriority || requireResponsive) {
+      timeline.add('inference-priority', {
+        priority: 'below-normal', adjustedByVerifier: adjustPriority,
+        processes: verifyInferencePriority(resources, adjustPriority),
+      });
     }
     await page.evaluate(() => {
       const events = { starts: 0, ended: 0, durations: [] };
@@ -223,6 +237,7 @@ async function verify() {
     await expect(page.getByTestId('chat-user-message-text').last()).toContainText(transcription, { timeout: 40_000 });
     await expect(answer).toHaveText(answerText, { timeout: 40_000 });
     timeline.add('reply-restored-after-reload');
+    if (requireResponsive) await timeline.assertHealthy();
     const result = { version, revision, model, transcription, answer: answerText, playback, restoredAfterReload: true };
     await writeFile(join(evidence, 'desktop-voice-receipt.json'), JSON.stringify(result, null, 2));
     console.log(JSON.stringify(result));

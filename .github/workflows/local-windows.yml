@@ -25,6 +25,10 @@ on:
         description: Repeat the installed voice test with below-normal inference priority
         type: boolean
         default: false
+      require_responsive_voice:
+        description: Require native inference priority and uninterrupted local database access
+        type: boolean
+        default: false
 
   workflow_call: {}
 concurrency:
@@ -253,6 +257,7 @@ jobs:
         env:
           WSX_RELEASE_SHA: ${{ steps.source.outputs.revision }}
           WSX_EXPECT_MODEL_RECOMMENDATION: ${{ inputs.verify_model_recommendations }}
+          WSX_REQUIRE_RESPONSIVE_VOICE: ${{ inputs.require_responsive_voice }}
         run: |
           node apps/desktop/scripts/verify-installed-windows-voice.cjs (Join-Path $env:RUNNER_TEMP 'installed') (Join-Path $env:RUNNER_TEMP 'voice-userdata') (Join-Path $env:RUNNER_TEMP 'voice-evidence') $env:WSX_RELEASE_SHA
       - name: Compare local voice with below-normal inference priority
