@@ -68,6 +68,12 @@ test("[U03] 只问预算时引用精准，不混入合同和团队人数", async
   expect(precision, "正确答案存在还不够：不相关记忆不应挤进引用").toBeGreaterThanOrEqual(0.8);
   expect(turn.text).not.toContain("96 万");
   expect(turn.text).not.toContain("12 人");
+  const footer = citations(page).first().locator("xpath=ancestor::*[@data-testid='kg-answer-footer']");
+  await expect(footer).toContainText("本轮引用");
+  await footer.getByTestId("kg-why-recall-toggle").click();
+  const details = footer.getByTestId("kg-why-recall-body");
+  await expect(details).toContainText("已引用");
+  await expect(details.getByRole("button", { name: "查看出处" }).first()).toBeVisible();
 });
 
 test("[U04] 改写预算后开新会话，旧数值与旧引用不复活", async ({ page }) => {
