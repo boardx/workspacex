@@ -308,6 +308,7 @@ export const recordingProjectEn = {
   "rec.project.the.notice.shown.at.submission.is": "— the notice shown at submission is the evidence.",
   "rec.project.within.retention.period": "Within retention period",
   "rec.project.expiring.soon": "Expiring soon",
+  "rec.project.deletion.previewReceipt": "Deletion preview receipt created. The original material is retained.",
   "rec.project.deletion.queue": "Deletion queue",
   "rec.project.expired.but.blocked.from.deletion": "Expired but blocked from deletion",
   "rec.project.stored": "· stored",

@@ -139,6 +139,7 @@ function MaterialRowView({ m, canWrite }: { m: MaterialRow; canWrite: boolean })
     if (previousConfirming.current !== confirming) actionRef.current?.focus();
     previousConfirming.current = confirming;
   }, [confirming]);
+  const [previewReceipt, setPreviewReceipt] = React.useState(false);
   const [ack, setAck] = React.useState(false);
   const blocked = m.status === "delete-blocked";
   const statusBadge =
@@ -181,7 +182,8 @@ function MaterialRowView({ m, canWrite }: { m: MaterialRow; canWrite: boolean })
       )}
 
       {/* 到期删除的危险动作：二次确认 + 影响范围（仅对可删的到期材料）*/}
-      {m.status === "expiring" && !blocked && (
+      {previewReceipt && <p tabIndex={-1} role="status" data-testid={`rec-delete-receipt-${m.id}`}>{recT("rec.project.deletion.previewReceipt")}</p>}
+      {m.status === "expiring" && !blocked && !previewReceipt && (
         confirming ? (
           <div className="flex flex-col gap-2 rounded-md border border-destructive/40 bg-card p-2.5" data-testid={`rec-delete-confirm-${m.id}`}>
             <button ref={actionRef} type="button" onClick={() => { setConfirming(false); setAck(false); }} className="inline-flex items-center gap-1 self-start text-11 text-muted-foreground transition-colors duration-base hover:text-background-foreground" data-testid={`rec-delete-back-${m.id}`}>
@@ -196,7 +198,7 @@ function MaterialRowView({ m, canWrite }: { m: MaterialRow; canWrite: boolean })
             </ul>
             <Checkbox checked={ack} onChange={(e) => setAck(e.currentTarget.checked)} label={recT("rec.project.i.understand.the.scope.and.confirm.deletion")} data-testid={`rec-delete-ack-${m.id}`} />
             <div className="flex items-center gap-1.5">
-              <Button size="xs" variant="destructive" disabled={!ack} data-testid={`rec-delete-commit-${m.id}`}><Trash2 aria-hidden className="h-3 w-3" />  {recT("rec.project.confirm.deletion.and.generate.receipt")}</Button>
+              <Button size="xs" variant="destructive" disabled={!ack || !canWrite} onClick={() => setPreviewReceipt(true)} data-testid={`rec-delete-commit-${m.id}`}><Trash2 aria-hidden className="h-3 w-3" />  {recT("rec.project.confirm.deletion.and.generate.receipt")}</Button>
               <Button size="xs" variant="ghost" onClick={() => { setConfirming(false); setAck(false); }} data-testid={`rec-delete-cancel-${m.id}`}>{recT("rec.project.cancel")}</Button>
             </div>
           </div>
