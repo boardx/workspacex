@@ -43,6 +43,9 @@ export function GuidedResearchMarkdownWorkspace({
   preview?: React.ReactNode;
 }) {
   const { t } = useI18n();
+  const errorId = React.useId();
+  const editButton = React.useRef<HTMLButtonElement>(null);
+  const returnToPreview = React.useRef(false);
   const editorRef = React.useRef<HTMLTextAreaElement>(null);
   const focusOnEdit = React.useRef(false);
   const [editing, setEditing] = React.useState(initiallyEditing);
@@ -56,32 +59,41 @@ export function GuidedResearchMarkdownWorkspace({
   React.useEffect(() => {
     if (editing && focusOnEdit.current) { editorRef.current?.focus(); focusOnEdit.current = false; }
   }, [editing]);
+  React.useEffect(() => {
+    if (!editing && returnToPreview.current) {
+      editButton.current?.focus();
+      returnToPreview.current = false;
+    }
+  }, [editing]);
   function startEditing() { focusOnEdit.current = true; setEditing(true); setSaved(false); }
   const dirty = markdown !== document.markdown;
   React.useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
   React.useEffect(() => () => { onDirtyChange?.(false); }, [onDirtyChange]);
   const pending = saving || localSaving;
-  function discard() { setMarkdown(document.markdown); setError(null); setEditing(false); }
+  function discard() { returnToPreview.current = true; setMarkdown(document.markdown); setError(null); setEditing(false); }
   async function save() {
     if (!dirty || pending) return;
     setLocalSaving(true); setError(null); setSaved(false);
     try {
       const result = await onSave(markdown);
       if (!result.ok) { setError(result.messageKey ? { key: result.messageKey, params: result.messageParams } : result.message ? { message: result.message } : { key: "research.markdown.invalid" }); return; }
-      setSaved(true); setEditing(false);
+      returnToPreview.current = true; setSaved(true); setEditing(false);
     } catch { setError({ key: "research.markdown.failed" }); }
     finally { setLocalSaving(false); }
   }
+  React.useEffect(() => {
+    if (editing && error && !pending) editorRef.current?.focus();
+  }, [editing, error, pending]);
   return <Card data-testid="guided-research-markdown-workspace">
-    <CardHeader className="flex-row items-center justify-between gap-3">
-      <CardTitle className="text-16">{document.title}</CardTitle>
-      {!readOnly && !editing && <Button variant={editOnDoubleClick ? "outline" : "primary"} size="sm" aria-label={editOnDoubleClick ? t("research.markdown.editPlan") : t("research.markdown.edit")} onClick={startEditing}><Pencil className="mr-1 size-3.5" aria-hidden />{editOnDoubleClick ? t("studio.edit") : t("research.markdown.edit")}</Button>}
+    <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
+      <CardTitle className="min-w-0 break-words text-16">{document.title}</CardTitle>
+      {!readOnly && !editing && <Button ref={editButton} className="h-auto min-h-8 max-w-full whitespace-normal py-1" variant={editOnDoubleClick ? "outline" : "primary"} size="sm" aria-label={editOnDoubleClick ? t("research.markdown.editPlan") : t("research.markdown.edit")} onClick={startEditing}><Pencil className="mr-1 size-3.5" aria-hidden />{editOnDoubleClick ? t("studio.edit") : t("research.markdown.edit")}</Button>}
     </CardHeader>
     <CardContent className="space-y-4">
       {saved && <p data-testid="guided-research-markdown-saved" role="status" className="text-12 text-success">{t("research.markdown.saved")}</p>}
-      {error && <p data-testid="guided-research-markdown-error" role="alert" className="text-12 text-destructive">{"key" in error ? t(error.key, error.params) : error.message}</p>}
+      {error && <p id={errorId} data-testid="guided-research-markdown-error" role="alert" className="text-12 text-destructive">{"key" in error ? t(error.key, error.params) : error.message}</p>}
       {editing ? <>
-        <Textarea ref={editorRef} aria-label={t("research.markdown.editor", { title: document.title })} data-testid="guided-research-markdown-editor" className="min-h-80 font-mono text-12" value={markdown} onChange={(event) => { setMarkdown(event.target.value); setSaved(false); setError(null); }} disabled={pending} />
+        <Textarea ref={editorRef} aria-describedby={error ? errorId : undefined} aria-label={t("research.markdown.editor", { title: document.title })} data-testid="guided-research-markdown-editor" className="min-h-80 font-mono text-12" value={markdown} onChange={(event) => { setMarkdown(event.target.value); setSaved(false); setError(null); }} disabled={pending} />
         {dirty && <p data-testid="guided-research-markdown-dirty" className="text-12 text-muted-foreground">{t("research.markdown.unsaved")}</p>}
         <WorkflowActionBar placement="footer"><WorkflowActionButton variant="outline" disabled={pending} onClick={() => dirty && confirmChanges ? setConfirmAction("discard") : discard()}>{t("common.cancel")}</WorkflowActionButton><WorkflowActionButton variant="primary" loading={pending} disabled={!dirty || pending} onClick={() => confirmChanges ? setConfirmAction("save") : void save()}>{pending ? t("studio.saving") : t("research.markdown.save")}</WorkflowActionButton></WorkflowActionBar>
       </> : <>{editOnDoubleClick && !readOnly && <p className="text-right text-12 text-muted-foreground">{t("research.markdown.doubleClick")}</p>}<section data-testid="guided-research-markdown-preview" aria-label={t("research.markdown.preview", { title: document.title })} onDoubleClick={editOnDoubleClick && !readOnly ? startEditing : undefined} className={`${preview ? "" : "chat-markdown"} min-w-0 break-words text-14 leading-7 ${editOnDoubleClick && !readOnly ? "cursor-text" : ""}`}>{preview ?? <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeSanitize]} skipHtml>{document.markdown}</ReactMarkdown>}</section></>}
