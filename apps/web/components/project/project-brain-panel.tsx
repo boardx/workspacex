@@ -22,6 +22,7 @@ import {
 } from "@/lib/knowledge-graph-api";
 import { httpFailureText } from "@/lib/http-failure-text";
 import { ApiError } from "@/lib/api-client";
+import { ClaimTimeBadges } from "@/components/chat/knowledge/claim-time-badges";
 import { ClaimSourceDrawer } from "@/components/chat/knowledge/claim-source-drawer";
 import { useClaimSourcesDrawer } from "@/components/chat/knowledge/knowledge-panel";
 
@@ -478,12 +479,13 @@ function ClaimRow({ claim, sharedBy, adoptedFrom, onOpenSources, org, adopt, sou
   const tone = claim.triState === "confirmed" ? "success" : claim.triState === "conflict" ? "danger" : "warning";
   const state = org.states.get(claim.id);
   const adoption = adopt.states.get(claim.id);
-  const adoptable = isAdoptableClaimKind(claim.kind) && sharedBy === undefined;
+  const adoptable = isAdoptableClaimKind(claim.kind) && !claim.expired && !claim.notYetEffective && sharedBy === undefined;
   return (
     <li className="flex flex-col gap-1 text-12" data-testid={`project-brain-claim-${claim.id}`}>
       <div className="flex items-start gap-2">
         <span className="flex min-w-0 flex-1 flex-col gap-0.5 leading-relaxed">
           <span>{claim.statement}</span>
+          <ClaimTimeBadges claim={claim} />
           {sharedBy !== undefined ? (
             <span className="text-11 text-muted-foreground" data-testid={`project-brain-shared-by-${claim.id}`}>{sharedPersonalLabel(sharedBy, locale)}</span>
           ) : null}

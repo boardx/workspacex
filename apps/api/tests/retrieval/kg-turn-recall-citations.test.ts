@@ -196,3 +196,29 @@ describe("F13: 回答下方的记忆引用", () => {
     expect((await read(fx.B, "ans-run-f13-b")).recalled).toEqual([]);
   });
 });
+
+
+it("stops presenting saved references when their valid interval ends or a task is dropped", async () => {
+  const referenceId = `${ORG}-current-lifecycle`;
+  const taskId = `${ORG}-task-lifecycle`;
+  const runId = `${ORG}-run-lifecycle`;
+  const answerId = `${ORG}-answer-lifecycle`;
+  const text = "北极星审批由运营经理负责";
+  const task = "北极星审批前需要补齐签字";
+  await asOwner(async (client) => {
+    await client.query(`INSERT INTO claims (id, org_id, scope_kind, scope_id, status, statement, tsv, claim_kind, created_by, valid_from)
+      VALUES ($1,$2,'chat_session',$3,'accepted',$4,wsx_tsvector($4),'fact','human',now() - interval '1 day')`, [referenceId, ORG, fx.B, text]);
+    await client.query(`INSERT INTO claims (id, org_id, scope_kind, scope_id, status, statement, tsv, claim_kind, created_by, todo_state)
+      VALUES ($1,$2,'chat_session',$3,'accepted',$4,wsx_tsvector($4),'todo','human','open')`, [taskId, ORG, fx.B, task]);
+  });
+  await port.recordTurn(ORG_ID, { runId, threadId: fx.B, userId: "u-owner", graphDegraded: false,
+    items: [referenceId, taskId].map((claimId) => ({ claimId, channels: ["fts"], retrievalReasons: ["recall"], score: 1, graphPath: null })) });
+  await addChatMessage({ orgId: ORG, id: answerId, threadId: fx.B, body: `${text}。${task}`, authorId: "agent-1", authorKind: "agent", agentId: "agent-1" });
+  await asOwner((client) => client.query("UPDATE chat_messages SET agent_run_id = $1 WHERE id = $2", [runId, answerId]));
+  expect((await read(fx.B, answerId)).recalled.map(({ claimId }) => claimId)).toEqual([referenceId, taskId]);
+  await asOwner(async (client) => {
+    await client.query("UPDATE claims SET valid_to = now() WHERE id = $1", [referenceId]);
+    await client.query("UPDATE claims SET todo_state = 'dropped' WHERE id = $1", [taskId]);
+  });
+  expect((await read(fx.B, answerId)).recalled).toEqual([]);
+});

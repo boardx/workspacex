@@ -18,7 +18,7 @@ import type { z } from "zod";
 import { decisionLike, DECISION_RECALL_LIMIT } from "./decision-claim";
 import { selfIntentLike, SELF_INTENT_RECALL_LIMIT } from "./self-intent-claim";
 import { normalizeName } from "./extraction";
-import { claimExpired } from "./claim-time";
+import { claimExpired, claimNotYetEffective } from "./claim-time";
 
 export type RecallChannel = z.infer<typeof CP.RetrievalChannel>;
 type FilterAction = z.infer<typeof CP.FilterAction>;
@@ -45,6 +45,7 @@ export interface RecallClaim {
   readonly originThreadId?: string;
   /** issue #4363（S6）：有效期终点（ISO，左闭右开）；null / 省略 = 长期有效。过期的不召回（claimExpired）。 */
   readonly validUntil?: string | null;
+  readonly validFrom?: string | null;
   /** issue #4363（S6）：待办状态（只有待办有）。「不做了」的不召回；「已完成」的照常召回但标明，模型不会再当成没做。 */
   readonly todoStatus?: KG.KgTodoStatus | null;
   /** S10（#4367）：项目记忆里由成员从个人记忆分享来的 ⇒ 分享人显示名（没有显示名为空串）；其余 ⇒ 省略。 */
@@ -179,8 +180,8 @@ export interface FuseInput {
  * issue #4363（S6）：这条记忆这一轮还算数吗——没过期（claimExpired，唯一判定）、不是「不做了」的待办。
  * 不算数的直接不进候选：三路打分、决定 / 目标的强制召回都看不到它（大脑页与面板照样列出，标「已过期」/「不做了」）。
  */
-export function recallable(c: RecallClaim, now: Date): boolean {
-  return !claimExpired(c.validUntil, now) && c.todoStatus !== "dropped";
+export function recallable(c: Pick<RecallClaim, "validFrom" | "validUntil" | "todoStatus">, now: Date): boolean {
+  return !claimNotYetEffective(c.validFrom, now) && !claimExpired(c.validUntil, now) && c.todoStatus !== "dropped";
 }
 
 /**

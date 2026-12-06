@@ -227,6 +227,9 @@ export const KgObject = z.object({
 }).strict();
 export type KgObject = z.infer<typeof KgObject>;
 
+/** Offset used for WorkspaceX knowledge calendar expressions and their display. */
+export const KG_CALENDAR_OFFSET_MINUTES = 8 * 60;
+
 export const KgClaim = z.object({
   id: z.string(),
   scope: KgScope,
@@ -250,6 +253,8 @@ export const KgClaim = z.object({
    * 抽取时由原话里的时间说法（「这周」「到年底」）换算。可选：旧客户端 / 不带时间维度的读口省略。
    */
   validUntil: z.string().nullable().optional(),
+  validFrom: z.string().nullable().optional(),
+  notYetEffective: z.boolean().optional(),
   /** issue #4363（S6）：服务端按读的那一刻算好的「已过期」（validUntil 已过）。过期的仍在列表里（标「已过期」），只是不再被召回。 */
   expired: z.boolean().optional(),
   /** issue #4363（S6）：待办状态（只有 kind = todo 有）；其余类别为 null。 */
@@ -555,6 +560,7 @@ export const KgPersonalReplacedClaim = z.object({
   /** 取代它的那条（`getPersonalKnowledge.claims` 里活着的一条） */
   byClaimId: z.string(),
   replaces: z.object({ claimId: z.string(), statement: z.string() }).strict(),
+  supersededAt: z.string().optional(),
   /**
    * 能撤销时：说出改口的那个对话（查看者本人的个人对话）与那次取代的提示（`KgSupersedeNotice.noticeId`）——
    * 「撤销取代」= 在那个对话上 `applyHumanAction{undoSupersede, noticeId}`，与对话里那一行「撤销」同一个动作。
