@@ -47,6 +47,7 @@ export function PublicSurveyForm({ token }: { token: string }) {
   const [submissionId] = React.useState(() => crypto.randomUUID());
   const uploadSession = React.useRef<Promise<string>>();
   const uploadToken = React.useRef<string>();
+  const [attachmentNames, setAttachmentNames] = React.useState<Record<string, string>>({});
   const started = React.useRef(Date.now());
   const locked = React.useRef(false);
   const [loadAttempt, setLoadAttempt] = React.useState(0);
@@ -117,6 +118,7 @@ export function PublicSurveyForm({ token }: { token: string }) {
         attachmentId: string;
         name: string;
       };
+      setAttachmentNames(current => ({ ...current, [result.attachmentId]: result.name }));
       return { id: result.attachmentId, name: result.name };
     } finally {
       setPendingMaterialOperations((n) => n - 1);
@@ -151,12 +153,17 @@ export function PublicSurveyForm({ token }: { token: string }) {
       if (targetPage >= 0) setPage(targetPage);
       requestAnimationFrame(() => {
         const question = questions.find((item) => item.id === first);
-        const row = question?.config?.rows?.find((item) =>
-          next[first]?.some((message) => message.includes(item.label)),
-        );
-        const element = document.getElementById(
-          row ? `answer-${first}-${row.id}` : `answer-${first}`,
-        );
+        if (!question) return;
+        const key = question.type.startsWith("matrix_") ? "rows" : "fields";
+        const value = answers[first];
+        const parts = value && typeof value === "object" && !Array.isArray(value) ? value : {};
+        const invalid = question.config?.[key]?.find(field => {
+          const part = parts[field.id];
+          const isolated = { ...question, required: field.required ?? question.required,
+            config: { ...question.config, [key]: [field] } };
+          return validateSurveyAnswer(isolated, part === undefined ? {} : { [field.id]: part }).length > 0;
+        });
+        const element = document.getElementById(invalid ? `answer-${first}-${invalid.id}` : `answer-${first}`);
         element?.scrollIntoView?.({ behavior: "smooth", block: "center" });
         element?.focus();
       });
@@ -247,6 +254,7 @@ export function PublicSurveyForm({ token }: { token: string }) {
                   value={answers[question.id]}
                   errors={errors[question.id]?.map(message => displaySurveyAnswerMessage(question, message, t))}
                   upload={upload}
+                  attachmentNames={attachmentNames}
                   removeUpload={removeUpload}
                   onChange={(value) => {
                     setAnswers((current) => ({
