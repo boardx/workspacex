@@ -76,7 +76,7 @@ beforeEach(() => {
   finishGuidedResearchCollection.mockReset();
   completeGuidedResearchSession.mockReset();
   updateGuidedResearchMetadata.mockReset();
-  updateGuidedResearchMetadata.mockResolvedValue(undefined);
+  updateGuidedResearchMetadata.mockImplementation(async (sessionId: string, draft: { title: string; tags: string[] }) => ({ ...createdSession(sessionId), ...draft }));
   listGuidedResearchSessions.mockResolvedValue({ items: [] });
 });
 
