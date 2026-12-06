@@ -96,16 +96,17 @@ export function SurveyQuestionRenderer({
         : next,
     );
   }
-  function reorder(id: string, target: number) {
+  function reorder(id: string, target: number, row?: HTMLElement | null) {
     const current =
       Array.isArray(value) && value.length
         ? [...value]
-        : choices.map((choice) => choice.id);
+        : orderedChoices.map((choice) => choice.id);
     const index = current.indexOf(id);
     if (index < 0 || target < 0 || target >= current.length) return;
     current.splice(index, 1);
     current.splice(target, 0, id);
     onChange(current);
+    if (row) requestAnimationFrame(() => row.focus());
   }
   let control: React.ReactNode;
   if (q.type === "description" || q.type === "page_break")
@@ -464,7 +465,7 @@ export function SurveyQuestionRenderer({
     const ids =
       Array.isArray(value) && value.length
         ? value
-        : choices.map((choice) => choice.id);
+        : orderedChoices.map((choice) => choice.id);
     control = (
       <div className="space-y-2">
         <p className="text-12 text-muted-foreground">
@@ -479,15 +480,17 @@ export function SurveyQuestionRenderer({
               aria-label={t("survey.design.rankingPosition", { label: choices.find((choice) => choice.id === id)?.label ?? "", index: index + 1 })}
               className="flex flex-wrap items-center gap-2 rounded-md border border-border p-3 text-13 focus-visible:ring-2 focus-visible:ring-ring"
               onDragStart={() => setDragged(id)}
+              onDragEnd={() => setDragged(undefined)}
               onDragOver={(event) => event.preventDefault()}
               onDrop={(event) => {
                 event.preventDefault();
                 if (dragged) reorder(dragged, index);
+                setDragged(undefined);
               }}
               onKeyDown={(event) => {
                 if (event.key === "ArrowUp" || event.key === "ArrowDown") {
                   event.preventDefault();
-                  reorder(id, index + (event.key === "ArrowUp" ? -1 : 1));
+                  reorder(id, index + (event.key === "ArrowUp" ? -1 : 1), event.currentTarget);
                 }
               }}
             >
@@ -500,7 +503,7 @@ export function SurveyQuestionRenderer({
                 size="sm"
                 aria-label={t("survey.design.moveUpLabel", { label: choices.find((choice) => choice.id === id)?.label ?? "" })}
                 disabled={!index}
-                onClick={() => reorder(id, index - 1)}
+                onClick={(event) => reorder(id, index - 1, event.currentTarget.closest("li"))}
               >
                 {t("survey.design.moveUp")}
               </Button>
@@ -510,7 +513,7 @@ export function SurveyQuestionRenderer({
                 size="sm"
                 aria-label={t("survey.design.moveDownLabel", { label: choices.find((choice) => choice.id === id)?.label ?? "" })}
                 disabled={index === ids.length - 1}
-                onClick={() => reorder(id, index + 1)}
+                onClick={(event) => reorder(id, index + 1, event.currentTarget.closest("li"))}
               >
                 {t("survey.design.moveDown")}
               </Button>
