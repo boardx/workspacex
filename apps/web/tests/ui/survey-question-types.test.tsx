@@ -296,6 +296,11 @@ describe("real answer interactions", () => {
     const rank = createSurveyQuestion("ranking", "r", 1);
     render(<Answer question={rank} change={change} />);
     expect(change).not.toHaveBeenCalled();
+    const row = screen.getByRole("listitem", { name: /选项一/ });
+    fireEvent.dragStart(row);
+    fireEvent.dragEnd(row);
+    fireEvent.drop(screen.getByRole("listitem", { name: /选项二/ }));
+    expect(change).not.toHaveBeenCalled();
     fireEvent.keyDown(screen.getByRole("listitem", { name: /选项二/ }), {
       key: "ArrowUp",
     });
