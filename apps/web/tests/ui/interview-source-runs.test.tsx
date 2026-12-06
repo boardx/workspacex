@@ -268,3 +268,8 @@ it("does not hide the current expert's answer when two saved profiles share a di
   expect(display).toContain("第二位专家的有效回答。");
   expect(display).toContain("1. 如何验证？");
 });
+
+it("keeps header-like lines inside a code sample containing a fence with an info string", () => {
+  const markdown = ["~~~md", "~~~example", "## 模拟访谈回答", "~~~"].join("\n");
+  expect(interviewTranscriptDisplay(markdown, true)).toBe(markdown);
+});
