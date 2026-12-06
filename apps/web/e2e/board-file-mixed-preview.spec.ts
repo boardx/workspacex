@@ -70,8 +70,9 @@ test("mixed Board drop persists six file types and opens previews after a reload
         expect(await firstPage.evaluate(element => {
           const canvas = element as HTMLCanvasElement;
           const pixels = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height).data;
-          return pixels.some((channel, index) => index % 4 === 0 && channel < 128);
+          return pixels.some((channel, index) => index % 4 === 0 && channel < 128 && pixels[index + 3]! > 0);
         })).toBe(true);
+        await dialog.screenshot({ path: info.outputPath("board-rendered-pdf.png") });
         await dialog.getByRole("button", { name: "下一页" }).click();
         await expect(dialog.getByRole("img", { name: "PDF 第 2 页" })).toBeVisible();
         const downloadPromise = page.waitForEvent("download");

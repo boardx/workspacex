@@ -1,10 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy, type RenderTask } from "pdfjs-dist";
+import { getDocument, PDFWorker, type PDFDocumentProxy, type RenderTask } from "pdfjs-dist";
 import { Button } from "@/components/ui/button";
-
-GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
 
 export function BoardPdfPreview({ bytes }: { bytes: Uint8Array<ArrayBuffer> }) {
   const [document, setDocument] = useState<PDFDocumentProxy | null>(null);
@@ -14,22 +12,37 @@ export function BoardPdfPreview({ bytes }: { bytes: Uint8Array<ArrayBuffer> }) {
   const canvas = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
-    // PDF.js transfers the buffer to its worker. Keep the authenticated copy intact
-    // for retries and for an effect restarted by React.
-    const task = getDocument({
-      data: bytes.slice(),
-      enableXfa: false,
-      useWasm: false,
-      maxImageSize: 16 * 1024 * 1024,
-      useSystemFonts: true,
-    });
     let active = true;
-    void task.promise.then(pdf => {
-      if (active) setDocument(pdf);
-    }).catch(() => {
-      if (active) setFailed(true);
-    });
-    return () => { active = false; void task.destroy().catch(() => {}); };
+    const fail = () => { if (active) setFailed(true); };
+    let port: Worker | undefined;
+    try {
+      port = new Worker(new URL("pdfjs-dist/build/pdf.worker.mjs", import.meta.url), { type: "module" });
+      port.addEventListener("error", fail);
+      const worker = new PDFWorker({ port });
+      // PDF.js transfers the buffer. Keep the verified copy for effect restarts.
+      const task = getDocument({
+        data: bytes.slice(),
+        worker,
+        enableXfa: false,
+        useWasm: false,
+        maxImageSize: 16 * 1024 * 1024,
+        useSystemFonts: true,
+      });
+      void task.promise.then(pdf => {
+        if (active) setDocument(pdf);
+      }).catch(fail);
+      return () => {
+        active = false;
+        port?.removeEventListener("error", fail);
+        void task.destroy().catch(() => {}).finally(() => {
+          worker.destroy();
+          port?.terminate();
+        });
+      };
+    } catch {
+      port?.terminate();
+      fail();
+    }
   }, [bytes]);
 
   useEffect(() => {
