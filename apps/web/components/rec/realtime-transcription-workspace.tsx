@@ -20,7 +20,11 @@ import type { RealtimeAsrFlowState } from "@/lib/realtime-asr-flow";
 
 type PersonalTranscriptionDetail = z.infer<typeof C.PersonalTranscriptionDetail>;
 
-export function RealtimeTranscriptionWorkspace({
+export function RealtimeTranscriptionWorkspace(props: React.ComponentProps<typeof TranscriptionSession>) {
+  return <TranscriptionSession key={props.session.sessionId} {...props} />;
+}
+
+function TranscriptionSession({
   session,
   onBack,
   streamState = "idle",
@@ -92,7 +96,7 @@ export function RealtimeTranscriptionWorkspace({
     if (button?.isConnected && !button.disabled) button.focus();
   }, [renaming]);
   const beginRename = () => {
-    if (!onRename || renamePending.current || recording || busy) return;
+    if (!onRename || renamePending.current || recording || busy || editing) return;
     restoreTitleFocus.current = true;
     setNameDraft(session.name); setNameError(null); setRenaming(true);
   };
@@ -214,7 +218,7 @@ export function RealtimeTranscriptionWorkspace({
                   <Button size="icon" variant="ghost" aria-label={t("rec.workspace.cancelName")} disabled={savingName} onClick={() => { setRenaming(false); setNameError(null); }}><X aria-hidden className="h-4 w-4" /></Button>
                   {nameError && <p role="alert" className="text-12 text-destructive">{t(nameError)}</p>}
                 </div> : <h1 data-testid="rec-live-title" onDoubleClick={beginRename} className="min-w-0 truncate text-24 font-semibold tracking-tight md:text-30">
-                  {onRename ? <button ref={titleButtonRef} type="button" aria-label={t("rec.workspace.rename")} disabled={recording || busy}
+                  {onRename ? <button ref={titleButtonRef} type="button" aria-label={t("rec.workspace.rename")} disabled={recording || busy || editing}
                     title={recording || busy ? t("rec.workspace.stopBeforeRename") : t("rec.workspace.rename")}
                     className="max-w-full truncate rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     onClick={beginRename}>{session.name}</button> : session.name}
@@ -277,7 +281,7 @@ export function RealtimeTranscriptionWorkspace({
                   {copied ? t("rec.workspace.copied") : t("rec.workspace.copy")}
                 </WorkflowActionButton>
                 {!editing && <WorkflowActionButton ref={editButtonRef} data-testid="rec-live-edit" type="button" variant="outline"
-                  disabled={recording || busy || !onSaveContent} onClick={() => { editSessionRef.current = session.sessionId; restoreEditFocus.current = true; setSaveError(null); setDraft(session.content); setEditing(true); }}>
+                  disabled={recording || busy || renaming || !onSaveContent} onClick={() => { editSessionRef.current = session.sessionId; restoreEditFocus.current = true; setSaveError(null); setDraft(session.content); setEditing(true); }}>
                   <Pencil aria-hidden className="h-4 w-4" />{t("rec.workspace.edit")}
                 </WorkflowActionButton>}
               </div>
