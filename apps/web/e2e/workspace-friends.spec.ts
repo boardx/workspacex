@@ -111,6 +111,12 @@ test("同组织好友申请跨浏览器持久化，重复提交和无权处理�
       ]);
     }
 
+    await recipient.setViewportSize({ width: 390, height: 844 });
+    await recipient.goto("/home");
+    await recipient.getByTestId("mobile-tab-workspace-messaging").click();
+    await expect(recipient).toHaveURL(/\/workspace\/messages$/);
+    await expect(recipient.getByTestId(`workspace-friend-${FULLSTACK_E2E.collaborationLeadUserId}`)).toBeVisible();
+
     const simultaneous = await Promise.all([
       messagingRequest(page, operations.requestFriend.path, { peerUserId: FULLSTACK_E2E.collaborationAdminUserId }),
       messagingRequest(third, operations.requestFriend.path, { peerUserId: FULLSTACK_E2E.collaborationLeadUserId }),
@@ -124,7 +130,7 @@ test("同组织好友申请跨浏览器持久化，重复提交和无权处理�
     expect(pair.map(({ state, version }) => ({ state, version }))).toEqual([
       { state: "pending", version: 1 }, { state: "pending", version: 1 },
     ]);
-    console.log("F01 verified: real directory filter, shared relation, concurrent requests, refresh, and authorization");
+    console.log("F01 verified: real directory filter, shared relation, concurrent requests, refresh, mobile navigation, and authorization");
   } finally {
     await Promise.all([recipientContext.close(), thirdContext.close(), outsiderContext.close()]);
   }
