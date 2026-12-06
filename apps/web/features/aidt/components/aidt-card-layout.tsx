@@ -19,7 +19,7 @@ export function AidtCardLayout({ stage, title, expectedOutput, artifact, childre
   const [directOutput, setDirectOutput] = React.useState<React.ReactNode>(null);
   const content = artifact || directOutput;
   const mobileOutput = Boolean(content) && showArtifact;
-  return <DirectOutputContext.Provider value={setDirectOutput}><InterviewOutputContext.Provider value={stage === 2 ? handlers : null}><div className="flex h-full min-h-0 min-w-0 flex-col md:flex-row">
+  return <DirectOutputContext.Provider value={setDirectOutput}><InterviewOutputContext.Provider value={stage === 2 ? handlers : null}><div className="wx-light flex h-full min-h-0 min-w-0 flex-col bg-background text-foreground md:flex-row">
     {content && <div className="flex shrink-0 justify-end border-b border-border-subtle px-3 md:hidden">
       <Button className="min-h-11" size="sm" variant="outline" aria-expanded={showArtifact} aria-controls={panelId}
         onClick={() => setShowArtifact(open => !open)}>{showArtifact ? "返回对话" : "查看" + title}</Button>
