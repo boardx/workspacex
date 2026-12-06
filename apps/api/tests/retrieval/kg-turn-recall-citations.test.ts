@@ -18,7 +18,7 @@ import { appConfig } from "../../src/infrastructure/db/pg-config";
 import { PgDatabase } from "../../src/infrastructure/db/pg-database";
 import { PgKnowledgeRecall } from "../../src/infrastructure/knowledge-graph/pg-knowledge-recall";
 import { addChatMessage } from "../support/chat-db";
-import { asOwner } from "../support/db";
+import { asOwner, resetOrgs, seedOrg } from "../support/db";
 import { DEMAND, seedL1Org, type L1Org } from "./kg-l1-fixtures";
 
 const ORG = "org-kg-f13-cite";
@@ -195,4 +195,55 @@ describe("F13: 回答下方的记忆引用", () => {
       "UPDATE claims SET status = 'superseded', revoked_at = now(), revocation_reason = 'user_revoked' WHERE id = $1", [fx.personalClaimId]));
     expect((await read(fx.B, "ans-run-f13-b")).recalled).toEqual([]);
   });
+});
+
+
+it("recalls and cites published organization knowledge without crossing organization or personal memory boundaries", async () => {
+  const otherOrg = `${ORG}-other-tenant`;
+  await resetOrgs(otherOrg);
+  await seedOrg({ orgId: otherOrg, projectId: `${otherOrg}-project` });
+  const statement = "红松供应链审查由采购委员会每周三主持";
+  const query = "红松供应链审查由谁主持";
+  const publishedId = `${ORG}-published`;
+  const expiredId = `${ORG}-org-expired`;
+  const proposedId = `${ORG}-org-proposed`;
+  const foreignId = `${otherOrg}-published`;
+  const projectId = `${ORG}-p`;
+  await asOwner(async (client) => {
+    for (const row of [
+      [publishedId, ORG, "org", ORG, "accepted", statement, null],
+      [expiredId, ORG, "org", ORG, "accepted", "红松供应链审查由旧委员会主持", "2024-01-01"],
+      [proposedId, ORG, "org", ORG, "proposed", "红松供应链审查还没确定负责人", null],
+      [foreignId, otherOrg, "org", otherOrg, "accepted", "红松供应链审查由其他组织主持", null],
+      [`${ORG}-project-copy`, ORG, "project", projectId, "accepted", statement, null],
+    ]) {
+      await client.query(`INSERT INTO claims
+        (id, org_id, scope_kind, scope_id, status, statement, tsv, claim_kind, created_by, valid_to)
+        VALUES ($1,$2,$3,$4,$5,$6,wsx_tsvector($6),'decision','human',$7)`, row);
+    }
+    await client.query(`INSERT INTO ontology_objects (id, org_id, scope_kind, scope_id, name, aliases, object_kind, created_by)
+      VALUES ($2,$1,'org',$1,'红松供应链','{}','concept','human')`, [ORG, `${ORG}-org-subject`]);
+    await client.query(`INSERT INTO ontology_edges (id, org_id, scope_kind, scope_id, src_kind, src_id, dst_kind, dst_id, relation, created_by)
+      VALUES ($4,$1,'org',$1,'claim',$2,'object',$3,'about','human')`, [ORG, publishedId, `${ORG}-org-subject`, `${ORG}-org-edge`]);
+  });
+  const own = await port.candidates(ORG_ID, "u-owner", fx.B, query);
+  expect(own.claims.filter((entry) => entry.scope === "org").map((entry) => entry.id)).toEqual([publishedId]);
+  expect(own.objects.some(({ id }) => id === `${ORG}-org-subject`)).toBe(true);
+  const sameProject = await port.candidates(ORG_ID, "u-owner", fx.S, query);
+  expect(sameProject.claims.filter((entry) => entry.statement === statement).map((entry) => entry.scope)).toEqual(["project"]);
+  expect((await port.candidates(ORG_ID, "nonmember", fx.S, query)).claims.some((entry) => entry.scope === "org")).toBe(false);
+  expect((await port.candidates(ORG_ID, "u-owner", fx.B)).claims.some((entry) => entry.scope === "org")).toBe(false);
+
+  const runId = `${ORG}-org-run`;
+  const memory = await knowledgeMemoryFor(port, { orgId: ORG_ID, userId: "u-owner", threadId: fx.B, query, runId }, log);
+  expect(memory).toContain("来自组织记忆，已发布");
+  expect(memory).toContain(statement);
+  const answerId = `ans-${runId}`;
+  await addChatMessage({ orgId: ORG, id: answerId, threadId: fx.B, body: statement, authorId: "agent-1", authorKind: "agent", agentId: "agent-1" });
+  await asOwner((client) => client.query("UPDATE chat_messages SET agent_run_id = $1 WHERE id = $2", [runId, answerId]));
+  const history = await read(fx.B, answerId);
+  expect(history.recalled).toEqual(expect.arrayContaining([expect.objectContaining({ claimId: publishedId, scope: "org" })]));
+  expect(history.cited).toContain(publishedId);
+  await asOwner((client) => client.query("UPDATE claims SET valid_to = now() WHERE org_id = $1 AND id = $2", [ORG, publishedId]));
+  expect((await read(fx.B, answerId)).recalled.some(({ claimId }) => claimId === publishedId)).toBe(false);
 });

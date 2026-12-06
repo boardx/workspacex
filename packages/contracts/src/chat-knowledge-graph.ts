@@ -401,9 +401,9 @@ export const KgRecalledMemory = z.object({
   /** issue #4343：引用 chip 上标类型（目标 / 偏好 / 决定 …）；库里 claim_kind 为空的旧行按 fact。 */
   kind: KgClaimKind,
   triState: KgTriState,
-  /** S10（#4367）起含 `project`：项目会话里用到的项目记忆（全体项目成员可见）。 */
-  scope: z.enum(["chat_session", "personal", "project"]),
-  /** 这条最早被说出来的时间（ISO）；个人空间的条目界面显示为「来自你 {日期} 的对话」 */
+  /** Published organization entries are visible only to current members of the active organization. */
+  scope: z.enum(["chat_session", "personal", "project", "org"]),
+  /** Earliest authorized conversation evidence, or the organization publication date, in ISO format. */
   saidAt: z.string().nullable(),
   /**
    * S10（#4367）：项目记忆里由某人从**个人记忆**分享来的那条 ⇒ 分享人的显示名（没有显示名为空串，界面说「项目成员」），
