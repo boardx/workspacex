@@ -17,7 +17,7 @@ export function ResearchChaptersWorkspace({ runtime, disabled, onSave, onNext, o
 }) {
   const { t } = useI18n();
   const [chapters, setChapters] = React.useState(runtime.outline);
-  const [selectedId, setSelectedId] = React.useState(runtime.outline.find((chapter) => chapter.enabled)?.id);
+  const [selectedId, setSelectedId] = React.useState<string | undefined>();
   const focusId = React.useRef<string | null>(null);
   function focusNewTitle(input: HTMLInputElement | null, id: string) {
     if (input && focusId.current === id) { focusId.current = null; input.focus(); input.select(); }
@@ -59,7 +59,7 @@ export function ResearchChaptersWorkspace({ runtime, disabled, onSave, onNext, o
           {chapter.subsections?.length ? <ol className="ml-4 mt-1 list-none space-y-1 text-sm text-muted-foreground">{chapter.subsections.map((sub, subIndex) => <li key={sub.id}>{position + 1}.{subIndex + 1} <span className="break-words">{researchPlanTitle(sub.title)}</span></li>)}</ol> : null}
         </li>)}</ol>
         <Button variant="outline" disabled={disabled || chapters.length >= 30} onClick={() => {
-          const id = crypto.randomUUID(); focusId.current = id; setChapters((items) => [...items, { id, title: t("research.chapters.newTitle"), enabled: true, order: items.length, questions: researchQuestionsForTitle("新章节") }]); setSelectedId(id);
+          const id = crypto.randomUUID(); focusId.current = id; setChapters((items) => [...items, { id, title: t("research.chapters.newTitle"), enabled: true, order: Math.max(-1, ...items.map(item => item.order)) + 1, questions: researchQuestionsForTitle("新章节") }]); setSelectedId(id);
         }}><Plus className="mr-2 size-4" />{t("research.chapters.add")}</Button>
       </nav>
       {selected && <article className="space-y-4" data-testid="research-selected-chapter">
@@ -69,7 +69,7 @@ export function ResearchChaptersWorkspace({ runtime, disabled, onSave, onNext, o
           <Button size="icon" variant="ghost" aria-label={t("research.chapters.delete")} disabled={disabled || enabled.length <= 1} onClick={() => {
             const adjacent = enabled[index + 1] ?? enabled[index - 1];
             if (adjacent) setSelectedId(adjacent.id);
-            setChapters((items) => items.filter((item) => item.id !== selected.id).map((item, order) => ({ ...item, order })));
+            setChapters((items) => items.filter((item) => item.id !== selected.id).sort((a, b) => a.order - b.order).map((item, order) => ({ ...item, order })));
           }}><Trash2 className="size-4" /></Button>
         </div></div>
         <label className="block space-y-2 text-sm font-medium">{t("research.chapters.title")}<Input ref={input => focusNewTitle(input, selected.id)} aria-label={t("research.chapters.title")} aria-invalid={!selected.title.trim() || undefined} aria-describedby={!selected.title.trim() ? titleErrorId : undefined} value={selected.title} maxLength={200} disabled={disabled} onChange={(event) => patch({ title: event.target.value })} /></label>
