@@ -76,7 +76,7 @@ function InterviewItem({
 }
 
 export default function ItvLivePage() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [sessionToken, setSessionToken] = React.useState<string | null>(null);
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
@@ -284,7 +284,9 @@ export default function ItvLivePage() {
                   {t("itv.live.outlineStatus", { status: detail.outlineStatus ? statusKeys[detail.outlineStatus] ? t(statusKeys[detail.outlineStatus]!) : detail.outlineStatus : t("itv.live.noOutline") })}
                 </span>
                 <span data-testid="live-itv-detail-started-at">
-                  {t("itv.live.startedAt", { time: detail.startedAt ?? t("itv.live.notStarted") })}
+                  {detail.startedAt && Number.isFinite(Date.parse(detail.startedAt)) ? <time dateTime={detail.startedAt}>
+                    {t("itv.live.startedAt", { time: new Date(detail.startedAt).toLocaleString(locale) })}
+                  </time> : t("itv.live.startedAt", { time: detail.startedAt || t("itv.live.notStarted") })}
                 </span>
               </CardContent>
             </Card>
