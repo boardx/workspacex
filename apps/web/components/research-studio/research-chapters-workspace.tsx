@@ -17,7 +17,7 @@ export function ResearchChaptersWorkspace({ runtime, disabled, onSave, onNext, o
 }) {
   const { t } = useI18n();
   const [chapters, setChapters] = React.useState(runtime.outline);
-  const [selectedId, setSelectedId] = React.useState<string | undefined>();
+  const [selectedId, setSelectedId] = React.useState(() => runtime.outline.filter(chapter => chapter.enabled).sort((a, b) => a.order - b.order)[0]?.id);
   const focusId = React.useRef<string | null>(null);
   function focusNewTitle(input: HTMLInputElement | null, id: string) {
     if (input && focusId.current === id) { focusId.current = null; input.focus(); input.select(); }
@@ -43,6 +43,7 @@ export function ResearchChaptersWorkspace({ runtime, disabled, onSave, onNext, o
   function move(offset: number) {
     const target = enabled[index + offset];
     if (!selected || !target) return;
+    setSelectedId(selected.id);
     const next = [...chapters].sort((a, b) => a.order - b.order);
     const from = next.findIndex((chapter) => chapter.id === selected.id), to = next.findIndex((chapter) => chapter.id === target.id);
     [next[from], next[to]] = [next[to]!, next[from]!];
