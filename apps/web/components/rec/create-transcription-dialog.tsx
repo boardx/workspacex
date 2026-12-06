@@ -49,6 +49,8 @@ export function CreateTranscriptionDialog({
   const [tagDraft, setTagDraft] = React.useState("");
   const [submitting, setSubmitting] = React.useState(false);
   const [submitError, setSubmitError] = React.useState(false);
+  const errorRef = React.useRef<HTMLParagraphElement>(null);
+  React.useEffect(() => { if (submitError) errorRef.current?.focus(); }, [submitError]);
   const opener = React.useRef<HTMLElement | null>(null);
   const nameInput = React.useRef<HTMLInputElement | null>(null);
   const created = React.useRef(false);
@@ -134,7 +136,7 @@ export function CreateTranscriptionDialog({
                 maxLength={100}
                 placeholder={t("rec.create.placeholder")}
                 ref={nameInput}
-                onChange={(event) => { nameTouched.current = true; setName(event.target.value); }}
+                onChange={(event) => { setSubmitError(false); nameTouched.current = true; setName(event.target.value); }}
                 className="h-10"
               />
             </div>
@@ -142,15 +144,15 @@ export function CreateTranscriptionDialog({
             <div className="flex flex-col gap-2">
               <TagField
                 value={tags}
-                onChange={setTags}
+                onChange={next => { setSubmitError(false); setTags(next); }}
                 draft={tagDraft}
-                onDraftChange={setTagDraft}
+                onDraftChange={next => { setSubmitError(false); setTagDraft(next); }}
                 disabled={submitting}
                 knownTags={knownTags}
                 {...TAG_LIMITS}
                 testIdPrefix="rec-create-tag"
               />
-              {submitError && <p role="alert" className="text-11 text-destructive">{t("rec.create.failed")}</p>}
+              {submitError && <p role="alert" tabIndex={-1} ref={errorRef} className="text-11 text-destructive">{t("rec.create.failed")}</p>}
             </div>
 
             <WorkflowActionBar placement="footer">
