@@ -77,6 +77,7 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
    * 都是 `session?.sessionToken ?? null`）。同一事实不得有第二处来源。
    */
   const sessionToken = sessionContext?.session?.sessionToken ?? null;
+  const listEpoch = React.useRef(0);
   const loadedFilter = React.useRef<{ token: string | null; query: string; tag?: string } | null>(null);
   const [items, setItems] = React.useState<readonly TranscriptionHistoryItem[]>([]);
   const [loading, setLoading] = React.useState(true);
@@ -136,6 +137,7 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
   React.useEffect(() => {
     let active = true;
     const controller = new AbortController();
+    const epoch = listEpoch.current;
     const previous = loadedFilter.current;
     const sameFilter = previous && previous.token === sessionToken && previous.query === query.trim() && previous.tag === activeTag;
     setLoading(!sameFilter);
@@ -146,12 +148,12 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
     };
     void loadAllPersonalTranscriptions(input, sessionToken, controller.signal)
       .then((result) => {
-        if (!active) return;
+        if (!active || listEpoch.current !== epoch) return;
         loadedFilter.current = { token: sessionToken, query: query.trim(), tag: activeTag };
         setItems(result.items.map(toHistoryItem));
       })
       .catch((error: unknown) => {
-        if (!active) return;
+        if (!active || listEpoch.current !== epoch) return;
         setLoadError(error instanceof Error ? error.message : "TRANSCRIPTION_LIST_FAILED");
       })
       .finally(() => {
@@ -204,6 +206,7 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
 
   async function removeTranscription(item: TranscriptionHistoryItem) {
     await deletePersonalTranscription(item.id, sessionToken);
+    ++listEpoch.current;
     setItems((current) => current.filter((entry) => entry.id !== item.id));
     setNotice({ key: "rec.notice.deleted", name: item.title });
     void refreshTags();
