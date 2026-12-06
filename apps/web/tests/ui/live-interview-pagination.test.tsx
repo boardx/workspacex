@@ -15,8 +15,8 @@ it("appends distinct interviews from the next cursor", async () => {
     scope: { kind: "none", projectId: null, researchProjectId: null },
   });
   const counts = { human: 2, virtual: 0 };
-  vi.mocked(listInterviews).mockResolvedValueOnce({items: [row("one")], nextCursor: "page-two", counts})
-    .mockResolvedValueOnce({items: [row("one"), row("two")], nextCursor: null, counts});
+  vi.mocked(listInterviews).mockResolvedValueOnce({items: [row("one")], nextCursor: "page-two", emptyBecauseNoData: false, counts})
+    .mockResolvedValueOnce({items: [row("one"), row("two")], nextCursor: null, emptyBecauseNoData: false, counts});
   render(<ItvLivePage />);
   fireEvent.click(await screen.findByTestId("live-itv-refresh"));
   fireEvent.click(await screen.findByTestId("live-itv-more"));
