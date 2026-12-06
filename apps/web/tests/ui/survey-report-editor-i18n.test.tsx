@@ -31,6 +31,16 @@ it("retains the selected chapter and authored body, focus and selection without 
   expect(screen.getByRole("textbox", { name: "Body" })).toBe(field); expect(field).toHaveValue("用户原正文 {count}"); expect(field).toHaveFocus(); expect([field.selectionStart, field.selectionEnd]).toEqual([2, 6]);
   expect(screen.getByRole("button", { name: /^2\. 原第二章/ })).toHaveAttribute("aria-current", "true"); expect(screen.getByRole("textbox", { name: "Report title" })).toHaveValue(template.title); expect(value()).toEqual(before); expect(changed).toHaveBeenCalledTimes(calls);
 });
+it("only commits valid whole sample sizes while the author types", () => {
+  const { value } = showEditor();
+  const field = screen.getByRole("spinbutton", { name:"最小分组样本" });
+  fireEvent.change(field, { target:{value:"1"} });
+  expect(field).toHaveValue(1);
+  expect(value().sections[0]!.blocks[0]!.minGroupSize).toBe(5);
+  fireEvent.change(field, { target:{value:"12"} });
+  fireEvent.blur(field);
+  expect(value().sections[0]!.blocks[0]!.minGroupSize).toBe(12);
+});
 it("keeps canonical statistic, grouping and sample-policy values while translating their controls", () => {
   const { value, changed } = showEditor(); const block = screen.getByTestId("template-block-raw-data"), statistic = within(block).getByRole("combobox", { name: "统计口径" }); language("en");
   expect(within(block).getByRole("combobox", { name: "Statistic" })).toBe(statistic); expect(statistic).toHaveValue("mean"); expect(within(block).getByRole("option", { name: "Mean" })).toHaveValue("mean");

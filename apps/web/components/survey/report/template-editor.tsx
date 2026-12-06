@@ -398,6 +398,7 @@ function BlockFields({
   update: (patch: Partial<survey.SurveyReportBlock>) => void;
 }) {
   const { t } = useI18n();
+  const [minimumInput, setMinimumInput] = React.useState<string | null>(null);
   const data = !["text", "image", "page-break"].includes(block.type);
   const statisticsFor = (ids: string[]) =>
     availableReportStatistics(
@@ -467,6 +468,7 @@ function BlockFields({
                   <label key={q.id} className="flex items-start gap-2 text-11">
                     <input
                       type="checkbox"
+                      disabled={!block.questionIds.includes(q.id) && !statisticsFor([...block.questionIds, q.id]).length}
                       checked={block.questionIds.includes(q.id)}
                       onChange={(e) =>
                         bindQuestions(
@@ -550,20 +552,21 @@ function BlockFields({
             <label className="text-11 text-muted-foreground">{t("survey.results.minimumGroup")}<Input
                 type="number"
                 min={5}
-                max={1000}
                 aria-label={t("survey.results.minimumGroup")}
                 readOnly={readonly}
-                value={block.minGroupSize}
-                onChange={(e) =>
-                  update({
-                    minGroupSize: Math.max(5, Number(e.target.value) || 5),
-                  })
-                }
+                value={minimumInput ?? block.minGroupSize}
+                onChange={event => {
+                  setMinimumInput(event.target.value);
+                  const count = event.target.valueAsNumber;
+                  if (Number.isInteger(count) && count >= 5) update({ minGroupSize: count });
+                }}
+                onBlur={() => setMinimumInput(null)}
               />
             </label>
             {block.type === "gap" && (
               <label className="text-11 text-muted-foreground">{t("survey.results.targetValue")}<Input
                   type="number"
+                  step="any"
                   aria-label={t("survey.results.targetValue")}
                   readOnly={readonly}
                   value={block.target ?? ""}
