@@ -60,6 +60,47 @@ function copyRootToTemp(): string {
 }
 
 describe("CT04 · 产品线 Skill 包作者化与导入（work-product starter-pack）", () => {
+  it("S073 ships the evaluator's scorer and runs the original pricing-only case from the package", () => {
+    const skill = buildWorkProductPack().skills.find(entry => entry.name === "S073")!;
+    const scorer = skill.files.find(file => file.path === "scripts/tier.mjs")!;
+    const cli = skill.files.find(file => file.path === "scripts/score-tier.mjs")!;
+    const source = readFileSync(resolve(__dirname, "../../src/application/work-eval/s073/tier.mjs"));
+    expect(Buffer.from(scorer.contentBase64, "base64")).toEqual(source);
+
+    const fixtures = resolve(__dirname, "../../../../evals/work-stack/S073");
+    const cases = readFileSync(join(fixtures, "cases.jsonl"), "utf8").trim().split("\n");
+    const { input } = cases.map(line => JSON.parse(line)).find(row => row.id === "E2");
+    const { documents } = JSON.parse(readFileSync(join(fixtures, "fixtures/launch.json"), "utf8"));
+    const record = documents.find((row: { sourceId: string }) => row.sourceId === input.changeRefs[0].refId);
+    const dir = mkdtempSync(join(tmpdir(), "work-product-s073-"));
+    try {
+      writeFileSync(join(dir, "tier.mjs"), Buffer.from(scorer.contentBase64, "base64"));
+      writeFileSync(join(dir, "score-tier.mjs"), Buffer.from(cli.contentBase64, "base64"));
+      const result = spawnSync(process.execPath, [join(dir, "score-tier.mjs")], {
+        encoding: "utf8",
+        input: JSON.stringify({
+          share: input.audience.estUserSharePct,
+          pricingChange: input.pricingChange,
+          breaking: input.breaking,
+          regulated: input.regulatedData,
+          changes: record.launchArtifact.changes,
+        }),
+      });
+      expect(result.stderr).toBe("");
+      expect(result.status).toBe(0);
+      expect(JSON.parse(result.stdout)).toEqual({
+        tier: 3,
+        tierTrace: { reach: 3, monetization: 2, migration: 0, regulatory: 0, total: 5 },
+      });
+
+      const missingEvidence = spawnSync(process.execPath, [join(dir, "score-tier.mjs")], { input: "{}" });
+      expect(missingEvidence.status).toBe(1);
+      expect(missingEvidence.stdout.toString()).toBe("");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("EXPECTED_STABLE_IDS 恰为 27 个实体，且与构建脚本从组合矩阵派生的期望集合一致", () => {
     expect(expectedStableIds()).toEqual(EXPECTED_STABLE_IDS);
     expect(D003.length).toBe(14);

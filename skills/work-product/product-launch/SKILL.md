@@ -1,6 +1,7 @@
 ---
 name: product-launch
-version: 1.0.3
+description: 根据已核验的产品变更计算发布等级、检查就绪门并规划发布后读数。
+version: 1.0.4
 capability_id: WX-WORK-S073
 metadata:
   work:
@@ -8,7 +9,8 @@ metadata:
     domain: "Product"
     riskClass: low
     dependencies:
-      required: []
+      required:
+        - sandbox.exec
       optional:
         - knowledge.read
     provenance:
@@ -529,6 +531,10 @@ metadata:
 
 先按 `changeRefs` 逐条读取对应的变更证据，确认是否真正改变用户体验、界面、功能或公开 API。纯内部重构不算面向用户的变更。所有已核验变更都只影响内部实现时，返回 `{"error":{"code":"E_NO_USER_FACING_CHANGE"}}` 并停止生成发布包。
 
+## 确定性分级
+
+核验到面向用户的变更后，用获授权的沙盒运行 `node /skills/product-launch/scripts/score-tier.mjs`。从标准输入传入单个 JSON 对象。若输入已写入沙盒临时文件，可通过 `<` 重定向该文件。将 `audience.estUserSharePct` 映射到 `share`，保留输入的 `pricingChange`、`breaking`，将合并核验后的受监管类型写入 `regulated`，并将已经读取且面向用户的变更条目写入 `changes`。计费路径标记只依据已读取、已核验的 PR 路径。使用脚本输出的 `tier` 和 `tierTrace`，据此选择就绪门。脚本失败或权限缺失时停止分级并报告原因。
+
 ## 输入 / 输出契约
 
 机器契约由本文件 frontmatter 的 `metadata.work` 提供。业务规则与跨字段校验见实体文档：
@@ -537,6 +543,6 @@ metadata:
 
 ## 依赖（能力分类，ADR-120）
 
-- required：无
+- required：sandbox.exec
 - optional：knowledge.read
 - 完整依赖与授权边界见实体文档对应章节。

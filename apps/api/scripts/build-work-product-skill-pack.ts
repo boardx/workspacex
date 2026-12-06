@@ -54,7 +54,7 @@ import {
 } from "../src/domain/skill/work-skill-manifest";
 
 export const PACK_ID = "work-product";
-export const PACK_VERSION = "1.2.5";
+export const PACK_VERSION = "1.2.6";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, "../../..");
@@ -243,6 +243,12 @@ export function buildWorkProductPack(options: BuildOptions | string = {}): WorkP
       const bytes = readFileSync(resolve(skillDir, path));
       return { path, mediaType: mediaTypeFor(path), digest: sha256(bytes), contentBase64: bytes.toString("base64") };
     });
+
+    if (stableId === "S073") {
+      const path = "scripts/tier.mjs";
+      const bytes = readFileSync(resolve(HERE, "../src/application/work-eval/s073/tier.mjs"));
+      files.push({ path, mediaType: "application/javascript", digest: sha256(bytes), contentBase64: bytes.toString("base64") });
+    }
 
     skills.push({
       stableName: frontmatter.stableName,
