@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog } from "electron";
 import { statfs } from "node:fs/promises";
-import { cpus, totalmem } from "node:os";
+import { availableParallelism, cpus, totalmem } from "node:os";
 import { humanImportBytes, importModels, planImport, pullModelWithProgress, type RunningStack } from "@repo/local-runtime";
 import { isLocalModelReference, readModelSettings, saveModelSettings } from "./workspace-model-settings";
 import { recommendLocalModels, type LocalModelFit } from "./workspace-model-recommendations";
@@ -60,8 +60,11 @@ export function createWorkspaceModels(parent: BrowserWindow, stack: RunningStack
   const memoryBytes = totalmem();
   const cpu = cpus()[0]?.model.trim() || process.arch;
   const memory = humanImportBytes(memoryBytes);
+  const platform = process.platform === "darwin" ? "macOS" : process.platform === "win32" ? "Windows" : process.platform;
+  const chatAvailable = stack.capabilities.some(({ id, available }) => id === "chat-model" && available);
   let freeDiskBytes: number | null = null;
   let speechInput = "正在检查本机转写…";
+  let transcriptionAvailable = false;
   let status = "";
   let busy = false;
   let download: AbortController | null = null;
@@ -81,6 +84,24 @@ export function createWorkspaceModels(parent: BrowserWindow, stack: RunningStack
       && (installed?.some(({ name, capability }) => name === settings.selected && capability === "chat") ?? false);
   }
 
+  function canDelete(ref: string): boolean {
+    return Boolean(store && ref !== stack.chatModel && ref !== settings.selected
+      && installed?.some(({ name, capability }) => name === ref && capability === "chat"));
+  }
+
+  function installedActions(ref: string, capability: ModelCapability | undefined): Pick<ModelRow, "state" | "active" | "action" | "secondaryAction"> {
+    const current = ref === stack.chatModel;
+    const pending = !current && ref === settings.selected && capability === "chat";
+    const active = current && chatAvailable && capability === "chat";
+    const selectable = capability === "chat" && !busy && (current ? canRestart() : !pending);
+    return {
+      state: active ? "当前使用中" : current ? "当前配置" : pending ? "待重启启用" : "已安装",
+      active,
+      ...(selectable ? { action: { path: `select/${encodeURIComponent(ref)}`, label: current ? "保留当前模型" : "设为当前模型" } } : {}),
+      ...(!busy && canDelete(ref) ? { secondaryAction: { path: `delete/${encodeURIComponent(ref)}`, label: "删除模型" } } : {}),
+    };
+  }
+
   function recommendations() {
     const models = installed ?? [];
     return recommendLocalModels({
@@ -97,21 +118,15 @@ export function createWorkspaceModels(parent: BrowserWindow, stack: RunningStack
       : fit === "disk" ? `建议预留 ${humanImportBytes(recommendedDiskBytes)}` : "";
     const detail = [sizeAndUse, capacityNote].filter(Boolean).join(" · ");
     if (isInstalled) {
-      const selected = settings.selected === ref;
       const capability = installed?.find(({ name: installedRef }) => installedRef === ref)?.capability;
-      return {
-        name, detail: [detail, modelPurpose(capability), ref === stack.chatModel ? "正在使用" : selected ? "已选用" : "已安装"]
-          .filter(Boolean).join(" · "),
-        ...(capability !== "chat" || busy || selected || (ref === stack.chatModel && !canRestart())
-          ? {} : { action: { path: `select/${encodeURIComponent(ref)}`, label: "选用" } }),
-      };
+      return { name, detail: [detail, modelPurpose(capability)].filter(Boolean).join(" · "), ...installedActions(ref, capability) };
     }
     const phase = settings.transfers[ref];
     if (phase === "downloading" && download) {
-      return { name, detail: `${detail} · 下载中`, action: { path: "pause", label: "暂停" } };
+      return { name, detail, state: "下载中", action: { path: "pause", label: "暂停" } };
     }
     const label = phase === "paused" ? "继续下载" : phase === "failed" ? "重试下载" : "下载";
-    return { name, detail: phase === "paused" ? `${detail} · 已暂停` : detail,
+    return { name, detail, state: phase === "paused" ? "已暂停" : phase === "failed" ? "下载失败" : "未安装",
       ...(busy ? {} : { action: { path: `download/${index}`, label } }) };
   }
 
@@ -123,27 +138,25 @@ export function createWorkspaceModels(parent: BrowserWindow, stack: RunningStack
     const pending = canRestart();
     const { recommended, models } = recommendations();
     const recommendationNote = !ollama ? "本机 Ollama 就绪后可以下载。"
-      : recommended?.installed ? "这款模型适合这台电脑，已安装，可直接使用。"
+      : recommended?.installed ? "这款模型适合这台电脑，可从下方状态查看是否已启用。"
         : recommended && freeDiskBytes !== null
           ? `适合 ${memory} 内存。下载后模型盘预计剩余 ${humanImportBytes(freeDiskBytes - recommended.model.downloadBytes)}。`
           : freeDiskBytes === null ? "暂时无法确认模型盘空间。下载前请检查对应磁盘。"
             : "本机资源偏紧。请查看列表里的内存和空间建议。";
     const disk = freeDiskBytes === null ? "模型盘空间未知" : `模型盘剩余 ${humanImportBytes(freeDiskBytes)}`;
     const state: ModelPanelState = {
-      device: `${cpu} · 内存 ${memory} · ${disk}`,
-      active: pending ? `${active} · 已选择 ${selected}，重启后应用` : active,
+      device: `${platform} · ${cpu} · ${availableParallelism()} 个可用逻辑核心 · 内存 ${memory} · ${disk}`,
+      active,
       speechInput,
-      voiceDialogue: speechReady ? "可用 · 本机转写、对话与 Kokoro 播报" : "需要本机转写、聊天模型和语音播报引擎",
+      voiceDialogue: speechReady && transcriptionAvailable ? "可用 · 本机转写、对话与 Kokoro 播报" : "需要本机转写、聊天模型和语音播报引擎",
       status,
       canImport: store !== null && !busy,
       canRestart: pending && !busy,
+      pendingModel: pending ? selected ?? undefined : undefined,
       installed: (installed ?? []).map(({ name, size, capability }) => {
-        const purpose = modelPurpose(capability);
-        const state = name === stack.chatModel ? "当前配置" : name === selected ? "已选用" : humanImportBytes(size);
         return {
-          name, detail: purpose ? `${purpose} · ${state}` : state,
-          ...(capability !== "chat" || busy || name === selected || (name === stack.chatModel && !pending)
-            ? {} : { action: { path: `select/${encodeURIComponent(name)}`, label: "选用" } }),
+          name, detail: [modelPurpose(capability), humanImportBytes(size)].filter(Boolean).join(" · "),
+          ...installedActions(name, capability),
         };
       }),
       recommendationNote,
@@ -190,6 +203,7 @@ export function createWorkspaceModels(parent: BrowserWindow, stack: RunningStack
       freeDiskBytes = bavail * bsize;
     }).catch(() => { freeDiskBytes = null; }) : Promise.resolve();
     const speechCheck = (async () => {
+      transcriptionAvailable = false;
       if (!stack.urls.asr) {
         speechInput = "本机转写模型未安装";
         return;
@@ -200,6 +214,7 @@ export function createWorkspaceModels(parent: BrowserWindow, stack: RunningStack
         const response = await fetch(healthUrl, { redirect: "error", signal: AbortSignal.timeout(3000) });
         const health: unknown = response.ok ? await response.json() : null;
         if (typeof health === "object" && health !== null && "ok" in health && health.ok === true) {
+          transcriptionAvailable = true;
           speechInput = "可用 · Zipformer 本机转写";
           return;
         }
@@ -229,8 +244,30 @@ export function createWorkspaceModels(parent: BrowserWindow, stack: RunningStack
         saveModelSettings(dataDir, { ...settings, selected: ref });
         settings.selected = ref;
         report(ref === stack.chatModel ? `已保留 ${ref}。` : `已选择 ${ref}，重启后生效。`);
+      } else if (action.startsWith("delete/")) {
+        const ref = decodeURIComponent(action.slice("delete/".length));
+        if (!isLocalModelReference(ref) || !canDelete(ref)) return;
+        const result = await dialog.showMessageBox(window, {
+          type: "warning", title: "删除本机模型", message: `删除 ${ref}？`,
+          detail: "再次使用时需要重新下载或导入。", buttons: ["取消", "删除"], defaultId: 0, cancelId: 0,
+        });
+        if (result.response !== 1 || !canDelete(ref)) return;
+        if (await readModelCapability(ollama, ref) !== "chat") {
+          report("暂时无法确认模型用途，请刷新后重试。");
+          return;
+        }
+        const response = await fetch(`${ollama}/api/delete`, {
+          method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ model: ref }),
+          redirect: "error", signal: AbortSignal.timeout(30_000),
+        });
+        if (!response.ok) throw new Error("Ollama rejected deletion");
+        report(`已删除 ${ref}。`);
       } else if (action === "restart") {
-        if (!canRestart()) return;
+        if (!canRestart() || !settings.selected) return;
+        if (await readModelCapability(ollama, settings.selected) !== "chat") {
+          report("所选模型暂不可用，请刷新后重新选择。");
+          return;
+        }
         if (await stack.countActiveRuns() !== 0) {
           report("请等正在运行的任务结束后再重启。");
           return;
@@ -296,7 +333,7 @@ export function createWorkspaceModels(parent: BrowserWindow, stack: RunningStack
   return () => {
     if (panel && !panel.isDestroyed()) { panel.focus(); return; }
     const window = new BrowserWindow({
-      parent, width: 680, height: 760, minWidth: 520, minHeight: 480, show: false,
+      parent, width: 860, height: 780, minWidth: 480, minHeight: 480, show: false,
       title: "本机模型 · WorkspaceX",
       webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, partition: "workspace-models" },
     });
