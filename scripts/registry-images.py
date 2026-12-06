@@ -464,10 +464,11 @@ def release_run(tag):
     return int(tag.rsplit('-', 2)[-2]) if TAG.fullmatch(tag) else None
 
 
-def disk_pressure(root):
+def disk_pressure(root, reserved_bytes=0):
     fs = os.statvfs(root)
     used = fs.f_blocks - fs.f_bfree
-    return used * 100 > 95 * (used + fs.f_bavail)
+    reserved_blocks = (reserved_bytes + fs.f_frsize - 1) // fs.f_frsize
+    return (used + reserved_blocks) * 100 >= 90 * (used + fs.f_bavail)
 
 
 def build_lock(directory, run):
@@ -486,7 +487,7 @@ def clean_build_images(prefix, tag, directory):
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             root = docker_output('info', '--format', '{{.DockerRootDir}}')
             if not disk_pressure(root):
-                print('Build disk usage at or below 95%; skipping image cleanup.', flush=True)
+                print('Build disk usage below 90%; skipping image cleanup.', flush=True)
                 return
             registry, namespace = prefix.split('/')
             prefixes = (prefix, vpc_registry(registry) + '/' + namespace)
@@ -528,12 +529,41 @@ def build_with_disk_check(role, prefix, tag, output, source):
          and info.st_mode & 0o077 == 0, 'UNTRUSTED_BUILD_LOCK_DIRECTORY')
     with build_lock(directory, release_run(tag)) as active:
         fcntl.flock(active, fcntl.LOCK_SH)
-        check = threading.Thread(target=clean_build_images, args=(prefix, tag, directory))
-        check.start()
-        try:
+        root = subprocess.check_output(['docker', 'info', '--format', '{{.DockerRootDir}}'],
+                                       text=True, timeout=30).strip()
+        # Budget 8 GiB per concurrent build in addition to the 10% host reserve.
+        budget = 8 * 1024**3
+        deadline = time.monotonic() + 900
+        with tempfile.NamedTemporaryFile(dir=directory, prefix='reservation-') as ticket:
+            fcntl.flock(ticket, fcntl.LOCK_EX)
+            while True:
+                with (directory / 'admission').open('a') as gate:
+                    fcntl.flock(gate, fcntl.LOCK_EX)
+                    clean_build_images(prefix, tag, directory)
+                    running = 0
+                    for path in directory.glob('reservation-*'):
+                        if str(path) == ticket.name:
+                            continue
+                        try:
+                            with path.open() as other:
+                                fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                                # An unlocked ticket is stale or has not requested admission yet.
+                        except BlockingIOError:
+                            try:
+                                running += int(path.stat().st_size > 0)
+                            except FileNotFoundError:
+                                pass
+                        except FileNotFoundError:
+                            continue
+                    if not any(disk_pressure(path, (running + 1) * budget)
+                               for path in (root, os.getcwd())):
+                        ticket.write(b'1')
+                        ticket.flush()
+                        break
+                need(time.monotonic() < deadline, 'BUILD_DISK_CAPACITY')
+                print(f'Waiting for build disk capacity: {running} active reservations', flush=True)
+                time.sleep(15)
             build(role, prefix, tag, output, source)
-        finally:
-            check.join()
 
 
 def build(role, prefix, tag, output, source):
