@@ -51,13 +51,18 @@ DevApp 使用两个不同的同组织账号，Chrome 加内置浏览器，额外
 | `GET /messaging/rooms/{roomId}/messages` | `beforeSequence` 向前翻页，或 `afterSequence` 断线补齐；返回按服务端序号排序的持久消息。 |
 | `POST /messaging/rooms/{roomId}/messages` | `clientMessageId`、纯文字 `text`；提交后返回消息 ID、序号和时间。相同标识和正文重试返回原记录；同标识不同正文返回冲突。 |
 | `POST /messaging/rooms/{roomId}/read` | `throughSequence`；返回单调递增的已读游标及当前未读数。 |
-| 工作区 WebSocket | 经鉴权的会话发送心跳。服务端发送在线状态变化、房间消息已提交和未读变化。重连后刷新组织内状态及未读快照，再通过序号补拉。 |
+| `GET /messaging/friends` | 分页游标。返回本人在当前组织内的好友及待处理申请，包含 `relationId`、双方资料、关系状态和版本。 |
+| `POST /messaging/friend-requests` | `peerUserId`。返回当前关系；重复申请返回同一条。如果对方已发来申请，提供接受入口。 |
+| `POST /messaging/friend-requests/{relationId}/resolve` | `decision` 为接受、拒绝或撤回，并带 `expectedVersion`。过期操作提示刷新关系，服务端校验调用方角色。 |
+| `POST /collaboration/rooms` | 发起项目房间时提交 `projectId`、`boardId`，发起私聊专属房间时提交 `directRoomId`。支持用客户端操作 ID 幂等重试。返回 `roomId` 和 `boardId`。 |
+| `POST /collaboration/rooms/{roomId}/join` | 服务端校验房间成员与白板权限后，返回 `boardId`、当前角色和短期实时连接凭证。 |
+| 工作区实时连接 | 复用 Yjs 连接和 Awareness。在线状态按账号汇总有效会话；会话只更新自己的临时状态。服务端从已提交消息推送房间序号及未读变化。重连后刷新授权范围，再按序号补拉。 |
 
 无会话返回未登录；不可见房间统一作为未找到；格式错误、空正文或超长正文返回校验错误。会话组织切换及成员权限变化会失效相关订阅与本地投影。
 
-好友关系的读取返回当前组织内与自己相关的请求和好友。创建申请使用目标成员 ID。处理申请使用关系 ID 和版本，只有被邀请者能接受或拒绝、发起者能撤回；关系变更后刷新双方的好友视图。正式接口由共享契约补齐请求、响应和冲突码。
+文字正文和未读游标在数据库提交。实时连接广播已提交序号及临时在线状态，避免把客户端发来的 Yjs 更新当作已持久化的消息。鉴权后的组织和房间订阅独立授权，权限变化时失效。后续语音消息可沿用序号和未读游标，音频文件使用已有资产权限。
 
-协作房间在创建时保存白板 ID，加入时依据房间成员与现有白板权限返回可访问的资源。2D 和 3D 消费同一个白板提供器和命令端口，房间 API 不存储白板对象。详细用例在桌面原型的同步验收中定义。[白板同步验收](desktop-collaboration-preview.md#正式白板同步验收)
+协作房间在创建时保存白板 ID。2D 和 3D 消费同一个白板提供器和命令端口。详细用例在桌面原型的同步验收中定义。[白板同步验收](desktop-collaboration-preview.md#正式白板同步验收)
 
 ### 数据不变量
 
