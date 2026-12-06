@@ -52,15 +52,18 @@ export function ExpertPickerDialog({
   }, [open, selectionKey]);
 
   const normalizedQuery = query.trim().toLocaleLowerCase("zh-CN");
+  const categories = Array.from(new Set(experts.map(expert => expert.category)));
+  const activeCategory = category && categories.includes(category) ? category : null;
   const filteredExperts = experts.filter((expert) => {
-    if (category && expert.category !== category) return false;
+    if (activeCategory && expert.category !== activeCategory) return false;
     if (!normalizedQuery) return true;
     return `${expert.displayName} ${expert.role} ${expert.bio} ${interviewCategoryText(expert.category, locale)}`.toLocaleLowerCase("zh-CN").includes(normalizedQuery);
   });
-  const categories = Array.from(new Set(experts.map((expert) => expert.category)));
-  const selected = new Set(pendingIds);
   const original = new Set(selectedExpertIds);
-  const addedCount = pendingIds.filter((expertId) => !original.has(expertId)).length;
+  const available = new Set(experts.map(expert => expert.expertId));
+  const currentIds = pendingIds.filter(id => original.has(id) || available.has(id));
+  const selected = new Set(currentIds);
+  const addedCount = currentIds.filter((expertId) => !original.has(expertId)).length;
 
   function toggle(expertId: string, checked: boolean) {
     if (original.has(expertId)) return;
@@ -101,8 +104,8 @@ export function ExpertPickerDialog({
               <Input ref={searchRef} aria-label={t("itv.picker.search")} data-testid="itv-expert-picker-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("itv.picker.placeholder")} className="h-10 pl-9" />
             </label>
             <div className="flex gap-2 overflow-x-auto pb-1">
-              <CategoryButton active={category === null} onClick={() => setCategory(null)}>{t("itv.picker.all")}</CategoryButton>
-              {categories.map((value) => <CategoryButton key={value} active={category === value} onClick={() => setCategory(value)}>{interviewCategoryText(value, locale)}</CategoryButton>)}
+              <CategoryButton active={activeCategory === null} onClick={() => setCategory(null)}>{t("itv.picker.all")}</CategoryButton>
+              {categories.map((value) => <CategoryButton key={value} active={activeCategory === value} onClick={() => setCategory(value)}>{interviewCategoryText(value, locale)}</CategoryButton>)}
             </div>
             <div className="min-h-0 overflow-y-auto rounded-xl border border-border">
               {filteredExperts.length ? <ul className="divide-y divide-border">{filteredExperts.map((expert) => {
@@ -129,7 +132,7 @@ export function ExpertPickerDialog({
 
           <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-6 py-4">
             <p className="text-xs text-muted-foreground">{t("itv.picker.count", { current: selectedExpertIds.length, added: addedCount })}</p>
-            <div className="flex gap-3"><Button type="button" variant="outline" onClick={close}>{t("itv.cancel")}</Button><Button data-testid="itv-expert-picker-confirm" type="button" variant="primary" disabled={!addedCount} onClick={() => { onConfirm(pendingIds); close(); }}>{t("itv.picker.confirm")}</Button></div>
+            <div className="flex gap-3"><Button type="button" variant="outline" onClick={close}>{t("itv.cancel")}</Button><Button data-testid="itv-expert-picker-confirm" type="button" variant="primary" disabled={!addedCount} onClick={() => { onConfirm(currentIds); close(); }}>{t("itv.picker.confirm")}</Button></div>
           </footer>
         </Dialog.Content>
       </Dialog.Portal>
