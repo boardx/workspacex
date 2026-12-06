@@ -2,6 +2,7 @@ import { WITHDRAWAL_FLOW, WITHDRAWAL_SLA_SUMMARY } from "@/lib/withdrawal-flow";
 
 /** Fixed display copy shared by dictionaries and preview fixtures; no mock/runtime imports. */
 export const RECORDING_DISPLAY_ZH = {
+  "rec.project.retention.invalidDays": "请输入正整数天数，或清空以使用组织默认值。",
   "rec.project.verify.uncertainSpeaker": "不确定",
   "rec.project.verify.overlapHint": "发言人不确定 · 两人重叠",
   "rec.project.verify.painMarker": "痛点",
@@ -69,6 +70,7 @@ export const RECORDING_DISPLAY_ZH = {
   "rec.project.tabs.insight": "洞察",
   "rec.project.tabs.artifact": "产物",
   "rec.project.tabs.material": "材料",
+  "rec.project.splitPreview": "{time} 的重叠语音需对照录音确定分割点。本预览未提供这一段音频，原段保持不变。",
   "rec.project.clipUnavailable": "此预览没有可播放的音频。代表片段开始于 {time}。",
   "rec.project.correction.listen": "听这一段",
   "rec.project.correction.replace": "改为「合同文本」",

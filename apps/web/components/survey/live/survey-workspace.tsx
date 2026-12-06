@@ -375,7 +375,7 @@ export function LiveSurveyWorkspace({
       const prefix = `/studio/survey/${encodeURIComponent(surveyId)}/`;
       if (!window.location.pathname.startsWith(prefix)) return;
       const destination = window.location.pathname.slice(prefix.length);
-      if (!(["design", "publish", "responses", "template", "report"] as string[]).includes(destination)) return;
+      if (!(["import", "design", "publish", "responses", "template", "report"] as string[]).includes(destination)) return;
       setStep(destination);
       setRepairQuestionId(null);
     };
@@ -390,7 +390,7 @@ export function LiveSurveyWorkspace({
   const selectStep = (next: string, targetQuestionId?: string) => {
     setStep(next);
     setRepairQuestionId(targetQuestionId ?? null);
-    if (surveyId !== "new" && next !== step) window.history.pushState(null, "", withProjectId(surveyPath(surveyId, next as SurveyDestination), projectId));
+    if (surveyId !== "new" && next !== step) window.history.pushState(null, "", withProjectId(surveyPath(surveyId, next as SurveyDestination, hasImportStep ? "ai" : undefined), projectId));
   };
   const projectedInSync = !!draft && !markdownNeedsApply;
   const autosaveEligible = !!draft && ((!runtime?.publication && step === "design") || (step === "template" && templateAutosaveDraft === JSON.stringify(draft))) && dirty &&

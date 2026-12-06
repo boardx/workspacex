@@ -115,7 +115,7 @@ export function GuidedResearchSixStepShell({
         <div className={workspace.brandBar}><div className={cn(workspace.width, "flex items-center gap-3")}><Search className="size-9 rounded-lg bg-primary p-2 text-primary-foreground" /><span className="text-xl font-bold">Deep Research</span>{current !== "import" && <span className="hidden rounded bg-muted px-3 py-1 text-sm text-muted-foreground sm:block">{t("research.shell.platform")}</span>}</div></div>
         <div className={workspace.heading}>
           {onBack && <WorkflowActionButton variant="outline" className="mb-4" data-testid="research-flow-back" icon={<ArrowLeft className="size-4" aria-hidden />} onClick={() => requestLeave(onBack)}>{t("research.shell.back")}</WorkflowActionButton>}
-          <h1 className="text-2xl font-bold tracking-tight">{researchName?.trim() || t("research.home.create")}</h1>
+          <h1 className="min-w-0 break-words text-2xl font-bold tracking-tight">{researchName?.trim() || t("research.home.create")}</h1>
           <nav aria-label={t("research.shell.steps")} data-testid="research-flow-progress" data-reference-variant="monochrome-stepper" className="mt-3 pb-3">
           <ol className={workspace.timeline}>
             {GUIDED_RESEARCH_STEPS.map((step, index) => {

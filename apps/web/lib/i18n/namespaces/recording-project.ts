@@ -3,6 +3,7 @@ import { RECORDING_DISPLAY_ZH } from "@/lib/recording-display-copy";
 export const recordingProjectZhCN = RECORDING_DISPLAY_ZH;
 
 export const recordingProjectEn = {
+  "rec.project.retention.invalidDays": "Enter a positive whole number of days, or clear the field to use the organization default.",
   "rec.project.verify.uncertainSpeaker": "Uncertain",
   "rec.project.verify.overlapHint": "Speaker uncertain \u00b7 overlapping speech",
   "rec.project.verify.painMarker": "Pain points",
@@ -71,6 +72,7 @@ export const recordingProjectEn = {
   "rec.project.tabs.insight": "Insights",
   "rec.project.tabs.artifact": "Artifacts",
   "rec.project.tabs.material": "Materials",
+  "rec.project.splitPreview": "Splitting the overlap at {time} requires its source audio. This preview has no audio for the segment, so it remains intact.",
   "rec.project.clipUnavailable": "Audio is unavailable in this preview. The sample starts at {time}.",
   "rec.project.correction.listen": "Listen to segment",
   "rec.project.correction.replace": "Replace with \u201c\u5408\u540c\u6587\u672c\u201d",

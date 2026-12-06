@@ -114,7 +114,14 @@ export function InterviewMarkdownPlanningStep({ interviewId, step, onVersionChan
       if (markdown.trim()) current = await saveIntake(current);
       const result = await uploadInterviewMarkdownAttachment(interviewId, file, { expectedVersion: current.version, expectedDocumentVersion: current.documents.find((doc) => doc.step === "intake")?.version ?? 0 });
       receive(result.source); setMarkdown(result.source.documents.find((doc) => doc.step === "intake")?.markdown ?? markdown); dirty.current = false; callbacks.current.onDirtyChange(false);
-    }} onChange={(text) => { if (!dirty.current && source) draftBase.current = { revisionId: source.revisionId, markdown: source.documents.find(doc => doc.step === "intake")?.markdown ?? "" }; dirty.current = true; setMarkdown(text); callbacks.current.onDirtyChange(true); }}
+    }} onChange={(text) => {
+      const saved = source?.documents.find(doc => doc.step === "intake")?.markdown ?? "";
+      if (!dirty.current && source) draftBase.current = { revisionId: source.revisionId, markdown: saved };
+      dirty.current = text !== saved;
+      if (!dirty.current) draftBase.current = null;
+      setMarkdown(text);
+      callbacks.current.onDirtyChange(dirty.current);
+    }}
       onConfirm={() => action(async () => {
         const saved = await saveIntake(source ?? await loadInterviewMarkdown(interviewId));
         const confirmed = await confirmStep(saved, "intake");
