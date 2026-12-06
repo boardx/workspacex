@@ -257,6 +257,13 @@ describe("real answer interactions", () => {
       question.config!.rows!.map((row) => row.id),
     );
   });
+  it("preserves fractional answers when no numeric step is configured", () => {
+    const question = createSurveyQuestion("number", "measurement", 1);
+    render(<Answer question={question} change={vi.fn()} />);
+    const input = screen.getByRole("spinbutton");
+    fireEvent.change(input, { target: { value: "1.25" } });
+    expect(input).toBeValid();
+  });
   it.each(["multiple_text", "address"] as const)(
     "fills every %s field",
     (type) => {

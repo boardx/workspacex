@@ -231,6 +231,8 @@ export function SurveyQuestionRenderer({
             </legend>
             {q.type === "matrix_input" ? (
               <Input
+                minLength={config.minLength}
+                maxLength={config.maxLength}
                 aria-label={t("survey.design.fieldLabel", { title: label, field: row.label })}
                 value={
                   typeof record[row.id] === "string"
@@ -314,6 +316,8 @@ export function SurveyQuestionRenderer({
             {field.label}
             {field.required ? " *" : ""}
             <Input
+              minLength={config.minLength}
+              maxLength={config.maxLength}
               aria-label={t("survey.design.fieldLabel", { title: label, field: field.label })}
               value={
                 typeof record[field.id] === "string"
@@ -351,7 +355,7 @@ export function SurveyQuestionRenderer({
               <select
                 className={controlClass}
                 aria-label={t("survey.design.levelLabel", { title: label, index: level + 1 })}
-                disabled={level > path.length}
+                disabled={level > path.length || !options.length}
                 value={path[level] ?? ""}
                 onChange={(event) =>
                   onChange([
@@ -596,7 +600,7 @@ export function SurveyQuestionRenderer({
           value={scalar}
           min={config.min}
           max={config.max}
-          step={config.step}
+          step={config.step ?? (type === "number" ? "any" : undefined)}
           maxLength={config.maxLength}
           onChange={(event) => onChange(event.target.value)}
         />
