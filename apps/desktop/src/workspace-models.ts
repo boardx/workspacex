@@ -1,12 +1,19 @@
 import { app, BrowserWindow, dialog } from "electron";
+import { statfs } from "node:fs/promises";
+import { totalmem } from "node:os";
 import { humanImportBytes, importModels, planImport, pullModelWithProgress, type RunningStack } from "@repo/local-runtime";
 import { isLocalModelReference, readModelSettings, saveModelSettings } from "./workspace-model-settings";
 import { modelActionFromUrl, modelPage, modelPanelScript, type ModelPanelState } from "./workspace-model-view";
 
+// Compatible entries from AIDT 13f7a2d, rust-server/src/models.rs.
 const catalog = [
-  { ref: "qwen2.5:1.5b", name: "Qwen2.5 1.5B", size: "约 1 GB" },
-  { ref: "qwen3.5:2b", name: "Qwen3.5 2B", size: "约 2.7 GB" },
-  { ref: "qwen3.5:4b", name: "Qwen3.5 4B", size: "约 3.4 GB" },
+  { ref: "qwen2.5:1.5b", name: "Qwen2.5 1.5B", size: "约 986 MB", use: "快速问答" },
+  { ref: "qwen3.5:2b", name: "Qwen3.5 2B", size: "约 2.7 GB", use: "轻量对话" },
+  { ref: "qwen3.5:4b", name: "Qwen3.5 4B", size: "约 3.4 GB", use: "日常工作" },
+  { ref: "hf.co/unsloth/Qwen3.5-9B-GGUF:Q4_K_M", name: "Qwen3.5 9B · Q4_K_M", size: "约 6.6 GB", use: "更复杂的任务" },
+  ...(process.platform === "darwin" && process.arch === "arm64"
+    ? [{ ref: "qwen3.5:4b-mlx", name: "Qwen3.5 4B MLX", size: "约 4 GB", use: "Apple Silicon" }]
+    : []),
 ];
 
 interface InstalledModel {
@@ -22,6 +29,9 @@ export function createWorkspaceModels(parent: BrowserWindow, stack: RunningStack
   const store = stack.managedOllamaStore;
   let panel: BrowserWindow | null = null;
   let installed: InstalledModel[] | null = null;
+  const memory = humanImportBytes(totalmem());
+  let device = `内存 ${memory}`;
+  let speechInput = "正在检查本机转写…";
   let status = "";
   let busy = false;
   let download: AbortController | null = null;
@@ -47,7 +57,9 @@ export function createWorkspaceModels(parent: BrowserWindow, stack: RunningStack
       : installed === null ? "暂时无法读取已安装模型" : "当前配置的模型未安装";
     const pending = canRestart();
     const state: ModelPanelState = {
+      device,
       active: pending ? `${active} · 已选择 ${selected}，重启后应用` : active,
+      speechInput,
       status,
       canImport: store !== null && !busy,
       canRestart: pending && !busy,
@@ -57,13 +69,14 @@ export function createWorkspaceModels(parent: BrowserWindow, stack: RunningStack
         ...(busy || name === selected || (name === stack.chatModel && !pending)
           ? {} : { action: { path: `select/${encodeURIComponent(name)}`, label: "选用" } }),
       })),
-      catalog: ollama ? catalog.map(({ ref, name, size }, index) => {
-        if (installed?.some((model) => model.name === ref)) return { name, detail: `${size} · 已安装` };
+      catalog: ollama ? catalog.map(({ ref, name, size, use }, index) => {
+        const sizeAndUse = `${size} · ${use}`;
+        if (installed?.some((model) => model.name === ref)) return { name, detail: `${sizeAndUse} · 已安装` };
         const phase = settings.transfers[ref];
         if (phase === "downloading" && download) {
-          return { name, detail: `${size} · 下载中`, action: { path: "pause", label: "暂停" } };
+          return { name, detail: `${sizeAndUse} · 下载中`, action: { path: "pause", label: "暂停" } };
         }
-        const detail = phase === "paused" ? `${size} · 已暂停` : size;
+        const detail = phase === "paused" ? `${sizeAndUse} · 已暂停` : sizeAndUse;
         const label = phase === "paused" ? "继续下载" : phase === "failed" ? "重试下载" : "下载";
         return { name, detail, ...(busy ? {} : { action: { path: `download/${index}`, label } }) };
       }) : [],
@@ -72,6 +85,26 @@ export function createWorkspaceModels(parent: BrowserWindow, stack: RunningStack
   }
 
   async function refresh(): Promise<void> {
+    const hardwareCheck = statfs(dataDir).then(({ bavail, bsize }) => {
+      device = `内存 ${memory} · 可用空间 ${humanImportBytes(bavail * bsize)}`;
+    }).catch(() => undefined);
+    const speechCheck = (async () => {
+      if (!stack.urls.asr) {
+        speechInput = "本机转写模型未安装";
+        return;
+      }
+      try {
+        const healthUrl = new URL("/healthz", stack.urls.asr);
+        healthUrl.protocol = "http:";
+        const response = await fetch(healthUrl, { redirect: "error", signal: AbortSignal.timeout(3000) });
+        const health: unknown = response.ok ? await response.json() : null;
+        if (typeof health === "object" && health !== null && "ok" in health && health.ok === true) {
+          speechInput = "可用 · Zipformer 本机转写";
+          return;
+        }
+      } catch { /* The gateway may still be starting. Refresh can check it again. */ }
+      speechInput = "本机转写服务暂未就绪";
+    })();
     try {
       if (!ollama) throw new Error("Missing Ollama");
       const response = await fetch(`${ollama}/api/tags`, { redirect: "error", signal: AbortSignal.timeout(4000) });
@@ -84,6 +117,7 @@ export function createWorkspaceModels(parent: BrowserWindow, stack: RunningStack
       installed = null;
       if (!status) status = "暂时连不上本机 Ollama。";
     }
+    await Promise.all([hardwareCheck, speechCheck]);
     render();
   }
 
