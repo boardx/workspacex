@@ -29,6 +29,10 @@ on:
         description: Require native inference priority and uninterrupted local database access
         type: boolean
         default: false
+      use_lightweight_voice_model:
+        description: Prepare Qwen3.5 2B and select it in the disposable installed-app profile
+        type: boolean
+        default: false
 
   workflow_call: {}
 concurrency:
@@ -253,11 +257,47 @@ jobs:
           if (!(Test-Path (Join-Path $installed 'WorkspaceX.exe'))) { throw 'WorkspaceX.exe is absent from the unpacked application' }
       - run: pnpm install --filter web... --frozen-lockfile
         id: voice-dependencies
+      - name: Prepare the recommended Qwen3.5 2B for the isolated profile
+        if: inputs.use_lightweight_voice_model
+        run: |
+          $local = Join-Path $env:RUNNER_TEMP 'voice-userdata/local'
+          $ollama = Join-Path $env:RUNNER_TEMP 'installed/resources/bin/ollama.exe'
+          $env:OLLAMA_MODELS = Join-Path $local 'models'
+          $env:OLLAMA_HOST = 'http://127.0.0.1:11499'
+          $env:OLLAMA_NO_CLOUD = 'true'
+          New-Item -ItemType Directory -Force $env:OLLAMA_MODELS | Out-Null
+          $server = Start-Process -FilePath $ollama -ArgumentList 'serve' -PassThru -NoNewWindow `
+            -RedirectStandardOutput (Join-Path $env:RUNNER_TEMP 'lightweight-ollama.stdout.log') `
+            -RedirectStandardError (Join-Path $env:RUNNER_TEMP 'lightweight-ollama.stderr.log')
+          try {
+            $ready = $false
+            for ($attempt = 0; $attempt -lt 30; $attempt++) {
+              if ($server.HasExited) { throw 'Isolated Ollama exited during startup' }
+              try {
+                Invoke-RestMethod "$env:OLLAMA_HOST/api/tags" -TimeoutSec 2 | Out-Null
+                $ready = $true
+                break
+              } catch { Start-Sleep -Seconds 1 }
+            }
+            if (!$ready) { throw 'Isolated Ollama did not become ready' }
+            & $ollama pull 'qwen3.5:2b'
+            if ($LASTEXITCODE -ne 0) { throw 'Could not prepare Qwen3.5 2B' }
+            $models = (Invoke-RestMethod "$env:OLLAMA_HOST/api/tags" -TimeoutSec 5).models
+            if ($models.name -notcontains 'qwen3.5:2b') { throw 'The isolated store does not contain Qwen3.5 2B' }
+            $settings = @{ selected = 'qwen3.5:2b'; transfers = @{} } | ConvertTo-Json -Compress
+            [IO.File]::WriteAllText((Join-Path $local 'model-settings.json'), $settings)
+          } finally {
+            if (!$server.HasExited) {
+              Stop-Process -Id $server.Id
+              $server.WaitForExit()
+            }
+          }
       - name: Record, transcribe, send and play the local reply
         env:
           WSX_RELEASE_SHA: ${{ steps.source.outputs.revision }}
           WSX_EXPECT_MODEL_RECOMMENDATION: ${{ inputs.verify_model_recommendations }}
           WSX_REQUIRE_RESPONSIVE_VOICE: ${{ inputs.require_responsive_voice }}
+          WSX_EXPECT_LIGHTWEIGHT_MODEL: ${{ inputs.use_lightweight_voice_model }}
         run: |
           node apps/desktop/scripts/verify-installed-windows-voice.cjs (Join-Path $env:RUNNER_TEMP 'installed') (Join-Path $env:RUNNER_TEMP 'voice-userdata') (Join-Path $env:RUNNER_TEMP 'voice-evidence') $env:WSX_RELEASE_SHA
       - name: Compare local voice with below-normal inference priority
@@ -276,4 +316,5 @@ jobs:
             ${{ runner.temp }}/voice-userdata/local/desktop.log
             ${{ runner.temp }}/voice-priority-evidence
             ${{ runner.temp }}/voice-priority-userdata/local/desktop.log
+            ${{ runner.temp }}/lightweight-ollama.stderr.log
           if-no-files-found: ignore

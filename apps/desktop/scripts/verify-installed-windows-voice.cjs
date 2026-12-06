@@ -165,6 +165,7 @@ async function verify() {
   });
   let page;
   let timeline;
+  const expectedModel = process.env.WSX_EXPECT_LIGHTWEIGHT_MODEL === 'true' ? 'qwen3.5:2b' : null;
   try {
     page = await app.firstWindow({ timeout: 120_000 });
     // Wait for the packaged app's own session handoff to finish before navigating.
@@ -176,10 +177,21 @@ async function verify() {
     const start = page.getByRole('button', { name: /本机语音对话|Local voice chat/ });
     await expect(start).toBeEnabled({ timeout: 90_000 });
     expect(await app.evaluate(({ app: electronApp }) => electronApp.getVersion())).toBe(version);
-    if (process.env.WSX_EXPECT_MODEL_RECOMMENDATION === 'true') {
-      await captureModelRecommendation(app, page, evidence, revision, version);
+    if (process.env.WSX_EXPECT_MODEL_RECOMMENDATION === 'true' || expectedModel) {
+      await captureModelRecommendation(app, page, evidence, revision, version, expectedModel);
     }
     timeline = captureTurnTimeline(page, resources);
+    if (expectedModel) {
+      await expect.poll(async () => {
+        try {
+          const response = await fetch('http://127.0.0.1:11434/api/ps', { signal: AbortSignal.timeout(2000) });
+          if (!response.ok) return false;
+          const { models } = await response.json();
+          return models.some(model => model.name === expectedModel);
+        } catch { return false; }
+      }, { timeout: 90_000 }).toBe(true);
+      timeline.add('local-model-loaded', { model: expectedModel });
+    }
     const adjustPriority = process.env.WSX_VOICE_COMPARE_PRIORITY === 'true';
     const requireResponsive = process.env.WSX_REQUIRE_RESPONSIVE_VOICE === 'true';
     if (adjustPriority || requireResponsive) {
@@ -257,7 +269,7 @@ async function verify() {
   }
 }
 
-async function captureModelRecommendation(app, page, evidence, revision, version) {
+async function captureModelRecommendation(app, page, evidence, revision, version, expectedModel) {
   const open = page.getByRole('button', { name: '本机模型', exact: true });
   await expect(open).toBeEnabled();
   const [panel] = await Promise.all([app.waitForEvent('window', { timeout: 30_000 }), open.click()]);
@@ -269,10 +281,16 @@ async function captureModelRecommendation(app, page, evidence, revision, version
     await expect(recommended).toHaveCount(1);
     await expect(recommended.locator('strong')).toHaveText(/^Qwen(?:3\.5 (?:2B|4B|9B · Q4_K_M)|2\.5 1\.5B)$/);
     const note = panel.locator('#recommendation-note');
-    await expect(note).toContainText(/预计剩余|已安装/);
+    await expect(note).toContainText(/预计剩余|已安装|适合这台电脑/);
+    const active = panel.locator('#active');
+    if (expectedModel) {
+      await expect(active).toHaveText(expectedModel);
+      const activeRow = panel.locator('#installed li').filter({ hasText: expectedModel });
+      await expect(activeRow).toContainText('当前使用中');
+    }
     const result = {
       version, revision, device: await device.innerText(), model: await recommended.locator('strong').innerText(),
-      reason: await note.innerText(),
+      reason: await note.innerText(), activeModel: await active.innerText(),
     };
     await panel.screenshot({ path: join(evidence, 'desktop-model-recommendation.png') });
     await writeFile(join(evidence, 'desktop-model-recommendation-receipt.json'), JSON.stringify(result, null, 2));
