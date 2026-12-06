@@ -376,7 +376,7 @@ export function LiveSurveyWorkspace({
   const selectStep = (next: string, targetQuestionId?: string) => {
     setStep(next);
     setRepairQuestionId(targetQuestionId ?? null);
-    if (surveyId !== "new") window.history.pushState(null, "", withProjectId(surveyPath(surveyId, next as SurveyDestination), projectId));
+    if (surveyId !== "new" && next !== step) window.history.pushState(null, "", withProjectId(surveyPath(surveyId, next as SurveyDestination), projectId));
   };
   const projectedInSync = !!draft && !markdownNeedsApply;
   const autosaveEligible = !!draft && ((!runtime?.publication && step === "design") || (step === "template" && templateAutosaveDraft === JSON.stringify(draft))) && dirty &&
