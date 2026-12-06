@@ -478,7 +478,7 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
         <StudioHistoryHeader business={t("rec.business")} title={t("rec.history.title")} description={t("rec.history.description")} count={items.length} countTestId="rec-history-count" createTestId="rec-create-open" onCreate={openCreate} />
         <StudioHistoryFilters business={t("rec.businessPlural")} prefix="rec-history" tags={tags} selectedTags={activeTag === undefined ? [] : [activeTag]} onTagsChange={(next) => setActiveTag(next[0])} tagMode="single" query={query} onQueryChange={setQuery} sort={sort} onSortChange={setSort} />
 
-        {notice && <p data-testid="saved" className="rounded-md bg-success px-3 py-2 text-12 text-success-foreground">{t(notice.key, { name: notice.name })}</p>}
+        {notice && <p role="status" data-testid="saved" className="rounded-md bg-success px-3 py-2 text-12 text-success-foreground">{t(notice.key, { name: notice.name })}</p>}
         {tagsFailed && <div role="alert" data-testid="rec-history-tag-error" className="flex flex-wrap items-center gap-3 text-13">
           {t("rec.history.tagsFailed")}
           <Button variant="outline" onClick={() => void refreshTags()}>{t("rec.history.reload")}</Button>
