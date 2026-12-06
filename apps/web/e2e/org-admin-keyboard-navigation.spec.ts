@@ -97,6 +97,27 @@ test.describe("keyboard org-admin：org-admin 核心任务全键盘可达", () =
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/org-admin\/profile$/);
     await expect(page.getByTestId("org-admin-screen")).toBeVisible();
+    await expect(page.getByTestId("rail-admin")).toHaveAttribute("aria-current", "page");
+
+    const desktopViewport = page.viewportSize();
+    if (!desktopViewport) throw new Error("The organization navigation test requires a viewport.");
+    await page.setViewportSize({ width: 320, height: 640 });
+    const appsButton = page.getByTestId("mobile-apps");
+    await appsButton.focus();
+    await page.keyboard.press("Enter");
+
+    const directory = page.getByTestId("mobile-app-directory");
+    await expect(directory).toBeVisible();
+    await expect(directory.getByTestId("mobile-app-admin")).toHaveAttribute("aria-current", "page");
+    await expect(directory.getByTestId("mobile-app-platform-admin")).toHaveCount(0);
+    await expect.poll(() => page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    )).toBe(0);
+
+    await page.keyboard.press("Escape");
+    await expect(directory).toBeHidden();
+    await expect(appsButton).toBeFocused();
+    await page.setViewportSize(desktopViewport);
 
     /* ── ② 核心任务：只用键盘打开一个成员的权限设置并调整 ──────────────────
        起点直接落在 `/org-admin/members`——它现在是独立路由，不再有"默认标签"
