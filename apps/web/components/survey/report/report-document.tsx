@@ -20,7 +20,7 @@ function ReportImage({ block }: { block: survey.CompiledSurveyBlock }) {
   // Report images retain their original URLs for isolated print and Word export.
   return (
     <figure>
-      {block.imageUrl && state === "loading" && <p role="status" className="text-12 text-muted-foreground print:hidden">{t("survey.results.imageLoading")}</p>}
+      {block.imageUrl && state === "loading" && <p data-report-ui role="status" className="text-12 text-muted-foreground print:hidden">{t("survey.results.imageLoading")}</p>}
       {block.imageUrl && state !== "error" ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
