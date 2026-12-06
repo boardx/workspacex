@@ -245,7 +245,7 @@ describe("real answer interactions", () => {
         );
       else
         fireEvent.click(
-          within(screen.getByRole("group", { name: row.label })).getByLabelText(
+          within(screen.getByRole("group", { name: (row.required ?? question.required) ? `${row.label} *` : row.label })).getByLabelText(
             surveyChoices(question)[0]!.label,
           ),
         );
@@ -341,6 +341,15 @@ describe("real answer interactions", () => {
     render(<Answer question={q} change={change} />);
     fireEvent.click(screen.getAllByRole("radio")[2]!);
     expect(validateSurveyAnswer(q, change.mock.lastCall![0])).toEqual([]);
+  });
+  it("applies published numeric constraints to allocation inputs", () => {
+    const q = createSurveyQuestion("allocation", "q", 1);
+    q.config = { ...q.config, min: 0.5, max: 5, step: 0.5 };
+    render(<Answer question={q} change={vi.fn()} />);
+    const input = screen.getAllByRole("spinbutton")[0]!;
+    expect(input).toHaveAttribute("min", "0.5");
+    expect(input).toHaveAttribute("max", "5");
+    expect(input).toHaveAttribute("step", "0.5");
   });
   it("shows allocation remainder as values change", () => {
     const q = createSurveyQuestion("allocation", "q", 1),
