@@ -42,7 +42,7 @@ OkrAlignmentInput = {
   mode: "cycle-setup-check" | "mid-cycle-review";
   cycle: { start: string; end: string; name: string };
   objectives: Array<{ objectiveId: string; level: "company" | "division" | "team" | "individual"; ownerRef: string; text: string; alignsTo?: string[] /* objectiveId，显式声明 */ }>;
-  keyResults: Array<{ krId: string; objectiveId: string; text: string; type?: "outcome" | "output"; commitment: "committed" | "aspirational" | "unspecified"; baseline?: number | null; target?: number | null; current?: number | null; unit?: string; ownerRef?: string; metricRef?: string; dependsOn?: Array<{ teamRef: string; krId?: string }>; lastUpdatedAt?: string; confidence?: "high" | "medium" | "low" }>;
+  keyResults: Array<{ krId: string; objectiveId: string; text: string; type?: "outcome" | "output"; commitment: "committed" | "aspirational" | "unspecified"; baseline?: number | null; target?: number | null; current?: number | null; unit?: string; ownerRef?: string; metricRef?: string; conflictsWith?: string[]; dependsOn?: Array<{ teamRef: string; krId?: string }>; lastUpdatedAt?: string; confidence?: "high" | "medium" | "low" }>;
   changeLog?: Array<{ krId: string; field: "target" | "baseline" | "text"; from: string; to: string; at: string; byRef: string }>;
   config?: { krPerObjective?: { min: number; max: number }; outputShareThreshold?: number; redThresholdCommitted?: number };
   locale: "zh-CN" | "en-US"; asOf: string;

@@ -9,7 +9,6 @@ import type { MessageKey } from "@/lib/i18n/messages";
 import { agentRunCreditFailure } from "@/lib/credit-guidance";
 import {useChatAttemptErrors} from "@/lib/chat-workbench/use-chat-attempt-errors";
 import { useChatStreamSlots } from "@/components/chat/chat-stream-slots";
-import { useChatHistoryPreview } from "@/lib/use-chat-history-preview";
 import { useComposerDraft } from "@/lib/chat-workbench/use-composer-draft";
 import { useSession } from "@/components/session/session-provider";
 import { useHostRunAcceptance } from "@/lib/chat/host-run-acceptance";
@@ -166,6 +165,7 @@ function useCopilotKitV2PanelController({
   onThreadResolved?: (threadId: string) => void;
   /** issue #2046（CK-P1）—— 见外层 `CopilotKitV2Panel` 同名 prop。 */
   onMessageSent?: () => void;
+  onLeaveUnavailableThread?: (() => void) | undefined;
   /**
    * issue #2050 —— 一条消息被「落地为产物」之后触发，外壳据此重读右栏「产物」。
    * 与 `onMessageSent` 分开而不是复用它：那个是"发了一条消息"，这个是"多了一条产物"，
@@ -692,8 +692,6 @@ function useCopilotKitV2PanelController({
   const [historyError, setHistoryError] = React.useState<{ cause: unknown } | null>(null);
   const hydratedRef = React.useRef(false);
   const [historyLoading, setHistoryLoading] = React.useState(initialChatThreadId !== null);
-  const historyScope = draftSession ? JSON.stringify([draftSession.sessionToken, draftSession.userId, draftSession.currentOrgId, projectId]) : null;
-  const { remember: rememberHistory, discard: discardHistory } = useChatHistoryPreview(historyScope, initialChatThreadId, agent, isRegisteredAgentReady, setHistoryLoading, draftSession?.sessionToken);
   /**
    * 2026-08-30 review 反证（PR #2420 的下一轮）—— hydration effect（情形①，见下方）
    * 对**这一个** `threadId` 跑完 `readAllPersistedMessages` 之后的确切结果，供
@@ -743,17 +741,23 @@ function useCopilotKitV2PanelController({
         const bearer = draftSession?.sessionToken ?? getStoredSessionToken() ?? undefined;
         // 分页读取用 main 抽出的 `readAllPersistedMessages`（"怎么把一条线程读完"
         // 只有一份写法），不在这里复制第二遍循环。
+        const attachmentsRequest = Promise.resolve()
+          .then(() => listThreadAttachments(initialChatThreadId, projectId, bearer))
+          .catch(() => null);
         const { messages: collected, pendingRunId: detectedPendingRunId } =
           await readAllPersistedMessages(initialChatThreadId, bearer);
-        void hydrateRunTrace(collected, bearer).catch(() => { if (!cancelled) setError((current) => current ?? { key: "chatComposer.runtime.traceRestore" }); });
+        if (cancelled) return;
+        const traceRequest = hydrateRunTrace(collected, bearer).catch(() => {
+          if (!cancelled) setError((current) => current ?? { key: "chatComposer.runtime.traceRestore" });
+        });
+        const [attachments] = await Promise.all([attachmentsRequest, traceRequest]);
+        if (cancelled) return;
         // CK-P3（#2054）—— 「可评分」比「消息真实存在」多一道门：还要求它由 agent
         // 写回且带 `agentRunId`（服务端第三道归因门，见
         // `lib/copilotkit-v2-message-identity.ts`）。这两个判据由
         // `readAllPersistedMessages` 一并投影出来（`rateable`），不为它再读一遍库。
         const identities = collected.map((m) => ({ id: m.id, rateable: m.rateable }));
         if (cancelled) return;
-        discardHistory();
-        rememberHistory(collected);
         hydratedRef.current = true;
         registerHydrated(identities);
         // UIUX r4 —— 刷新后恢复该线程的已选数字人，芯片与消息身份行一致。
@@ -784,7 +788,6 @@ function useCopilotKitV2PanelController({
             ...live,
           ]);
         }
-        setHistoryLoading(false);
         setPendingRunId(detectedPendingRunId);
         /*
          * 2026-08-30 人类实测反馈——"生成的下载链接不能下载"：真实现象是刷新页面/
@@ -825,57 +828,54 @@ function useCopilotKitV2PanelController({
               m.id, m.clientMessageId !== null ? [m.id, m.clientMessageId] : [m.id],
             ] as const),
           );
-          if (assistantMessageIds.size > 0 || userMessageKeys.size > 0) {
-            const attachments = await listThreadAttachments(initialChatThreadId, projectId, bearer);
-            if (!cancelled) {
-              const byUserMessage = new Map<string, ChatAttachment[]>();
-              for (const { messageId, ...row } of attachments.items) {
-                for (const key of userMessageKeys.get(messageId) ?? []) {
-                  const rows = byUserMessage.get(key);
-                  if (rows === undefined) byUserMessage.set(key, [row]);
-                  else rows.push(row);
-                }
+          if (attachments && (assistantMessageIds.size > 0 || userMessageKeys.size > 0)) {
+            const byUserMessage = new Map<string, ChatAttachment[]>();
+            for (const { messageId, ...row } of attachments.items) {
+              for (const key of userMessageKeys.get(messageId) ?? []) {
+                const rows = byUserMessage.get(key);
+                if (rows === undefined) byUserMessage.set(key, [row]);
+                else rows.push(row);
               }
-              if (byUserMessage.size > 0) {
-                setUserMessageAttachments((cur) => new Map([...cur, ...byUserMessage]));
-              }
-              const rehydrated = attachments.items
-                .filter((item) => assistantMessageIds.has(item.messageId))
-                .map((item) => ({
-                  uri: `vfs://attachment/${item.id}`,
-                  name: item.filename,
-                  mime: item.mime,
-                  source: "agent_run_output" as const,
-                  bytes: item.bytes,
-                  // 2026-08-30 —— `AguiFileCreatedValue`/`ActiveFile` 新增的
-                  // `messageId` 字段在这里同样有真实数据可填：`item.messageId`
-                  // 本来就是上面 `assistantMessageIds.has(...)` 过滤用的同一个值，
-                  // 不是凭空编的。少了它，回读历史时重建的这些文件会被
-                  // `ProducedFilesCtx` 的按消息过滤判定成"不属于任何消息"，下载卡片
-                  // 又会在刷新后消失一次——那正是 #2384 刚修过的同一个症状，只是换了
-                  // 触发路径。
-                  messageId: item.messageId,
-                  content: "",
-                  nextSequence: 0,
-                }));
-              hydrateActiveFiles(rehydrated);
             }
+            if (byUserMessage.size > 0) {
+              setUserMessageAttachments((cur) => new Map([...cur, ...byUserMessage]));
+            }
+            const rehydrated = attachments.items
+              .filter((item) => assistantMessageIds.has(item.messageId))
+              .map((item) => ({
+                uri: `vfs://attachment/${item.id}`,
+                name: item.filename,
+                mime: item.mime,
+                source: "agent_run_output" as const,
+                bytes: item.bytes,
+                // 2026-08-30 —— `AguiFileCreatedValue`/`ActiveFile` 新增的
+                // `messageId` 字段在这里同样有真实数据可填：`item.messageId`
+                // 本来就是上面 `assistantMessageIds.has(...)` 过滤用的同一个值，
+                // 不是凭空编的。少了它，回读历史时重建的这些文件会被
+                // `ProducedFilesCtx` 的按消息过滤判定成"不属于任何消息"，下载卡片
+                // 又会在刷新后消失一次——那正是 #2384 刚修过的同一个症状，只是换了
+                // 触发路径。
+                messageId: item.messageId,
+                content: "",
+                nextSequence: 0,
+              }));
+            hydrateActiveFiles(rehydrated);
           }
         } catch {
           // 如实忽略——见上面这段的最后一条理由，不让附件回填的失败冒泡成历史消息
           // 读取失败。
         }
+        setHistoryLoading(false);
       } catch (e) {
         if (cancelled) return;
         setHistoryLoading(false);
-        discardHistory();
         setHistoryError({ cause: e });
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [agent, isRegisteredAgentReady, initialChatThreadId, registerHydrated, hydrateActiveFiles, hydrateRunTrace, projectId, rememberHistory, discardHistory, draftSession?.sessionToken]);
+  }, [agent, isRegisteredAgentReady, initialChatThreadId, registerHydrated, hydrateActiveFiles, hydrateRunTrace, projectId, draftSession?.sessionToken]);
 
   // Restore final messages with their persisted identities; errors remain visible.
   const handleRunRestored = React.useCallback((outcome: RunRestoreOutcome) => {
@@ -1996,7 +1996,7 @@ export function CopilotKitV2PanelBody(props: Parameters<typeof useCopilotKitV2Pa
   const timeline = conversation?.target === null;
   const streamSlots = timeline ? { ...view.streamSlots, tail: <>{view.streamSlots.tail}{contribution}</> } : view.streamSlots;
   return <>
-    <CopilotKitV2PanelView {...view} streamSlots={streamSlots} conversationControls={timeline || conversation?.target ? undefined : contribution} />
+    <CopilotKitV2PanelView {...view} onLeaveUnavailableThread={props.onLeaveUnavailableThread} streamSlots={streamSlots} conversationControls={timeline || conversation?.target ? undefined : contribution} />
     {conversation?.target && createPortal(contribution, conversation.target)}
   </>;
 }

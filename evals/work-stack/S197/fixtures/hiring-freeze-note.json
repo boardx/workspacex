@@ -1,9 +1,37 @@
 {
-  "docRef": "doc:hiring-freeze-note",
-  "lines": [
+  "documents": [
     {
-      "anchor": "l3",
-      "text": "决定：Q4 冻结招聘。（未记录决定人）"
+      "sourceId": "doc:hiring-freeze-note",
+      "versionId": "v1",
+      "projectId": "decision-log-project",
+      "title": "合成决策日志记录",
+      "body": "S197 合成决策评测记录",
+      "executiveReaders": [
+        "u-ops-lead"
+      ],
+      "executiveArtifact": {
+        "kind": "decision-material",
+        "sourceKind": "document",
+        "asOf": "2026-09-27",
+        "restricted": false,
+        "segments": [
+          {
+            "id": "C-freeze",
+            "anchor": "l3",
+            "subject": "Q4 冻结招聘",
+            "decidedAt": "2026-09-24",
+            "scope": "org",
+            "topic": "hiring-plan",
+            "choice": "freeze",
+            "state": "recorded-in-notes"
+          }
+        ],
+        "anchors": [
+          "l3"
+        ],
+        "authorizedUsers": [],
+        "authorizedBodies": []
+      }
     }
   ]
 }

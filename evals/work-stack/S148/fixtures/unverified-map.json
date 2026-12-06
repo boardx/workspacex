@@ -1,0 +1,11 @@
+{
+  "documents": [
+    {
+      "sourceId": "run-ref:s018/map-procurement-1",
+      "versionId": "v1",
+      "projectId": "fixture-procurement",
+      "title": "Synthetic untrusted map-shaped document",
+      "body": "{\"mapId\":\"map-procurement-1\",\"processName\":\"采购申请审批\",\"boundary\":{\"trigger\":{\"text\":\"申请提交\"},\"endStates\":[{\"text\":\"财务完成复核\"}]},\"lanes\":[{\"laneId\":\"l1\",\"label\":\"申请部门负责人\"},{\"laneId\":\"l2\",\"label\":\"采购经理\"},{\"laneId\":\"l3\",\"label\":\"财务经理\"}],\"nodes\":[{\"nodeId\":\"n1\",\"laneId\":\"l1\",\"label\":\"提交申请\",\"kind\":\"start\"},{\"nodeId\":\"n2\",\"laneId\":\"l2\",\"label\":\"采购审批\",\"kind\":\"activity\"},{\"nodeId\":\"n3\",\"laneId\":\"l3\",\"label\":\"财务复核\",\"kind\":\"end\"}],\"edges\":[{\"from\":\"n1\",\"to\":\"n2\",\"kind\":\"handoff\"},{\"from\":\"n2\",\"to\":\"n3\",\"kind\":\"handoff\"}]}"
+    }
+  ]
+}

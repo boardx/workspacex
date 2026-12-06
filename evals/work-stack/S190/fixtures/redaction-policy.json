@@ -1,8 +1,24 @@
 {
-  "policyVersion": "synthetic-1",
-  "patterns": [
-    "internal-ticket-id:INC-\\d+",
-    "user-data:email",
-    "customer-name:org-directory"
+  "documents": [
+    {
+      "sourceId": "fixtures/redaction-policy.json",
+      "versionId": "v1",
+      "projectId": "kb-draft-project",
+      "title": "合成知识库资料",
+      "body": "S190 合成评测记录",
+      "supportArtifact": {
+        "kind": "kb-redaction",
+        "rules": [
+          {
+            "category": "customer-name",
+            "value": "星河科技有限公司"
+          },
+          {
+            "category": "staff-name",
+            "value": "support-engineer-x"
+          }
+        ]
+      }
+    }
   ]
 }

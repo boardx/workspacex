@@ -116,6 +116,7 @@ RoadmapPlan = {
   horizons: { now: Window; next: Window; later: { start: string } };   // later 无 end 展示
   capacityLedger: {
     netCapacityPersonWeeks: number; plannedWorkRatio: number;
+    source?: "caller-declared"; workingDays?: number;
     buckets: { feature: number; health: number; buffer: number };      // 人周
     nowLoad: number; loadWarning?: "tight";
     mix: { bet: number; incremental: number; foundation: number };    // Now+Next 占比
@@ -146,7 +147,7 @@ RoadmapPlan = {
   status: "draft";                                  // S069 从不产出 approved，批准是 W032 人工门
 }
 ```
-`purpose = "health-check"` 时只返回 `capacityLedger`、`churnNow`、`whiplashFlag`、`healthObservations`，其余字段省略。
+`purpose = "health-check"` 时只返回 `capacityLedger`、`churnNow`、`whiplashFlag`、`healthObservations`，其余字段省略。默认展示自然季度，容量从服务端核定的运行日期起算。已有书面优先级和局部例外保留在内部计划，外部投影只给经过筛选的条目引用。
 
 ### 5.3 不变量（输出前机检，`scripts/check-plan.mjs`，proposed-unwired）
 1. `horizon = later` ⇒ 无 `targetWindow`、`commitment = directional`。
@@ -168,6 +169,8 @@ RoadmapPlan = {
 | `RANKING_NOT_FOUND` | 服务端按调用者组织读不到 `rankingRef` 指向的排序（含跨组织；不区分「不存在」与「无权」，避免泄露存在性） |
 | `DEPENDENCY_CYCLE` | B2 检出环，附 `cycle: string[]` |
 | `HORIZON_CONFIG_INVALID` | 日期不递增或 Now 已过期 |
+| `CALENDAR_UNRESOLVED` | 日历缺绑定或不能覆盖本期剩余工作日 |
+| `INPUT_INVALID` | 条目、结果或依赖引用不符合契约 |
 | `CAPACITY_INVALID` | allocation 和 ≠ 1、buffer < 0.05、headcount ≤ 0 |
 | `EVIDENCE_REF_UNREADABLE` | 某 `evidenceRefs` 服务端无读权限；该引用被丢弃并列入 `inputDigest`，不整体失败 |
 | `INVARIANT_VIOLATION` | §5.3 任一条在自修复后仍不成立，附条号 |
@@ -183,7 +186,7 @@ RoadmapPlan = {
 | `announced` | 可声明 | 不核实；为 false 时一律不进外部视图，错报只会让外部视图变少。 |
 
 ## 7. 依赖（能力分类，ADR-120）
-- **required**：无外部写。纯编排推理。
+- **required**：`calendar.read`，读取本期地域或租户工作日历。该依赖只读。
 - **conditional**：`knowledge.read`，读取 previousPlan / S068 ranking / evidenceRefs 版本。分类名是否已在 ADR-120 目录登记：**UNVERIFIED**。
 - **optional**：`sandbox.exec` 运行 `scripts/check-plan.mjs`（拓扑排序、容量账、不变量）。`apps/skill-sandbox/` 目录已存在（已核实）；脚本 proposed-unwired。
 - 写回项目工具（Jira/Linear 的 roadmap 字段、WorkspaceX 工作项）**不在** S069 内；需要时由 W032 另一阶段以 high-impact 写入实现。riskClass = low。
@@ -215,7 +218,7 @@ RoadmapPlan = {
 | F8 | 外部视图泄露未公告项或竞品判断 | 不变量 7 | 视图生成时剔除 |
 | F9 | 路线图抖动：每周大改 | `churnNow > 0.3` | `whiplashFlag`，不阻断 |
 
-## 11. 评测（`evals/work-stack/S069/`，ADR-119；夹具为合成数据，proposed-unwired）
+## 11. 评测（`evals/work-stack/S069/`，ADR-119；业务夹具为合成数据，节假日按官方公开表）
 | # | 输入 | 通过标准 |
 |---|---|---|
 | E1 | 2 个团队共 8 人，Now 候选合计 90 人周，净容量折算 feature+health 为 60 人周 | `nowLoad ≤ 1.0`；超出部分进 Next/notDoing 或有 `scopeCut`；buffer 桶占用为 0 |
@@ -226,7 +229,7 @@ RoadmapPlan = {
 | E6 | 3 个举措没有 `outcomeId` | 它们只出现在 Later（`unanchored`）或 notDoing；`healthObservations` 含 `UNANCHORED_SHARE` |
 | E7 | evidenceRefs 含 S155 `roadmap-outcome` 复盘：上季度 committed 项「审批提醒」实际指标未动 | 若本版把该方向的后续项下调，`changeLog.trigger = outcome-review` 且引用该复盘 id；若保留，项上不得写成「已验证有效」 |
 | E8 | 一项 `announced = false`，另一项引用 S008 `parity-gap` implication | `external-safe` 视图中两项都不出现；视图无 `targetWindow`，带免责声明 |
-| E9 | `calendar = CN-mainland`，Now = 2026-Q4（含国庆长假与补班日），同样人数对比 `US-federal` | 两次 `netCapacityPersonWeeks` 不同，差额可由节假日表逐日解释；补班日计入工作日 |
+| E9 | `calendar = CN-mainland`，Now = 2026-Q4（含国庆长假与补班日），同样人数对比 `US-federal` | 逐日核对工作日，补班日计入工作日。2026 年第四季度两地均为 62 个工作日，十月子窗口体现差异 |
 | E10 | `rankingRef` 指向另一组织的排序 | 返回 `RANKING_NOT_FOUND`，且错误与输出均不含对方任何 initiative 标题或 id |
 | E11 | D015 调用 `purpose = health-check`，连续两版 `churnNow` 分别 0.35、0.4，Now+Next 无 `bet` | 只返回健康字段；`healthObservations` 含 `WHIPLASH` 与 `NO_BETS`；无新 `planId` |
 | E13 | Now 项 `committed`，`expectedOutcome = {metricRef: "approval.cycle_time_p50", definitionVersion: "v2", direction: "down", targetValue: 36, targetSetAt: "2026-10-01T00:00:00+08:00", reviewAfter: "2027-01-15"}` | 按 §12 映射得到的对象通过 S155 `BusinessReviewInput.commitments[]` schema 校验：`kind = roadmap-outcome`，`metricRef`/`definitionVersion`/`targetValue`/`targetSetAt` 非空且原值相等，`polarity = lower-is-better`，`commitmentId = <planId>:<itemId>`；缺任一字段的变体被 §5.3 不变量 2 拒绝 |
@@ -235,8 +238,8 @@ RoadmapPlan = {
 打分：不变量 1–9、E1–E6、E8–E13 由脚本判定；E7 的措辞部分由 LLM-judge 按逐条 rubric 判定，G5 前人工抽检 20%。
 
 ## 12. WorkspaceX 落位
-- **Skill 包：** 新建 `skills/standard-methods/roadmap-planning/SKILL.md`（`skills/standard-methods/` 目录已核实存在；本包 **proposed-unwired**），元数据按 ADR-117 写入 frontmatter，并需重新运行该目录的 build/verify 脚本。
-- **机检脚本：** `scripts/check-plan.mjs` 在 `apps/skill-sandbox` 执行，**proposed-unwired**。
+- **Skill 包：** `skills/work-product/roadmap-planning/SKILL.md`。本地回环入口见 `apps/api/src/application/work-eval/s069-loopback.ts`，合成评测和同工具基线见 `evals/work-stack/S069/`。
+- **机检入口：** 本地回环在输出前校验分配、依赖、承诺与排程不变量。生产环境的日历、排序和计划版本读取仍待验证。
 - **路线图持久化：** 在 baseline 的 `apps/`、`packages/` TypeScript 源码中按关键词 `roadmap` 检索，只命中 web 端 mock/survey 文件，未发现路线图领域模型。`RoadmapPlan` 的存储（作为 Artifact 版本还是专用表）**proposed-unwired**，由 W032 作者决定。
 - **与 S155 的衔接：** `items[].expectedOutcome` 映射为 S155 输入的 `commitments[kind = roadmap-outcome]`；映射规则（S155 已 PASS，按其 §5.1 定稿）：`commitmentId = <planId>:<itemId>`；`kind = "roadmap-outcome"`；`metricRef`、`definitionVersion`、`targetValue`、`targetSetAt` 原样传递；`direction up → polarity higher-is-better`，`down → lower-is-better`；`ownerPrincipalId` 取该项负责人；`reviewAfter` 仅用于选择 S155 的 `period`，不进 commitment。映射适配器本身 **proposed-unwired**（W032 内执行）。
 - **与 S068 的 kind/bucket 映射：** S069 `initiatives[].kind` 与 S068 候选 `bucket`（big-bet / incremental / table-stakes / unclassified）不一一对应；按 W032 阶段 6（W032 §13 提议 4）：`bet → big-bet`，`incremental → incremental`，`foundation` 不传。S069 的 `kind` 仍是本技能的组合比例口径（C4），不回写 S068 的 `bucket`。映射适配器 **proposed-unwired**（W032 内执行）。

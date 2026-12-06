@@ -1,0 +1,18 @@
+{
+  "asOf": "2026-09-28",
+  "companyIntel": {
+    "entities": [
+      {
+        "id": "hy-sz",
+        "legalName": "恒远科技（深圳）有限公司",
+        "aliases": [
+          "恒远科技",
+          "恒远深圳"
+        ],
+        "domain": "hengyuan-sz.example"
+      }
+    ],
+    "authorized": false
+  },
+  "documents": []
+}

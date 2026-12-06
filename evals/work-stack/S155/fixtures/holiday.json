@@ -1,0 +1,33 @@
+{
+  "documents": [
+    {
+      "sourceId": "evidence/tickets/actual",
+      "versionId": "v1",
+      "title": "Synthetic business-review-measurement",
+      "verifiedRecordKind": "business-review-measurement",
+      "body": "{\"commitmentId\":\"tickets\",\"basis\":\"actual\",\"value\":65,\"definitionVersion\":\"v3\",\"window\":{\"start\":\"2026-02-01\",\"end\":\"2026-03-01\"},\"producedBy\":\"fixture-metrics\",\"evidenceRefId\":\"evidence/tickets/actual\"}"
+    },
+    {
+      "sourceId": "evidence/tickets/prior-period",
+      "versionId": "v1",
+      "title": "Synthetic business-review-measurement",
+      "verifiedRecordKind": "business-review-measurement",
+      "body": "{\"commitmentId\":\"tickets\",\"basis\":\"prior-period\",\"value\":100,\"definitionVersion\":\"v3\",\"window\":{\"start\":\"2026-02-01\",\"end\":\"2026-03-01\"},\"producedBy\":\"fixture-metrics\",\"evidenceRefId\":\"evidence/tickets/prior-period\"}"
+    },
+    {
+      "sourceId": "evidence/tickets/prior-year",
+      "versionId": "v1",
+      "title": "Synthetic business-review-measurement",
+      "verifiedRecordKind": "business-review-measurement",
+      "body": "{\"commitmentId\":\"tickets\",\"basis\":\"prior-year\",\"value\":66,\"definitionVersion\":\"v3\",\"window\":{\"start\":\"2026-02-01\",\"end\":\"2026-03-01\"},\"producedBy\":\"fixture-metrics\",\"evidenceRefId\":\"evidence/tickets/prior-year\"}"
+    }
+  ],
+  "businessReviewAccess": {
+    "holidayWindows": [
+      {
+        "start": "2026-02-15",
+        "end": "2026-02-22"
+      }
+    ]
+  }
+}

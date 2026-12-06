@@ -91,6 +91,10 @@ export function useBoardMenuAvoidance(
     const obstacles = Array.from(host.querySelectorAll(CHROME));
     for (const [node, menu] of menus.current) {
       if (!node.isConnected || node.getAttribute("data-state") === "closed") continue;
+      if (node.hasAttribute("data-board-menu-overlays-selection")) {
+        restore(node, menu);
+        continue;
+      }
       let bounds = node.getBoundingClientRect();
       if (bounds.width < 2 || bounds.height < 2) continue;
       const base = { left: bounds.left - menu.x, top: bounds.top - menu.y,

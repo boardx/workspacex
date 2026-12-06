@@ -1,4 +1,5 @@
 import * as Y from 'yjs';
+import { setWhiteboardUpdateAdmission } from '@repo/whiteboard-core';
 import { WHITEBOARD_COLLABORATION_LIMITS } from '@repo/contracts/whiteboard-collaboration';
 import { WHITEBOARD_SYNC, WhiteboardServerMessage, WhiteboardClientMessage, type WhiteboardPendingMessage } from '@repo/contracts/whiteboard-sync';
 import { apiWebSocketUrl, getStoredSessionToken } from './api-client';
@@ -6,12 +7,22 @@ import { createWhiteboardOutbox, type WhiteboardDurableOutbox } from './whiteboa
 import type {WhiteboardReceiptObserver} from './whiteboard-provider-observer';
 export type WhiteboardConnectionState = {
   phase: 'connecting' | 'online' | 'offline' | 'blocked'; pending: number;
+  localWriteLimited?: boolean;
+  durableOutbox?: boolean;
   role: 'owner' | 'editor' | 'commenter' | 'viewer'; archived: boolean; epoch?: number | null;
   /** Server sync/update already applied to this document; durability ACK never advances it. */
   appliedRevision?: { epoch: number; seq: number } | null;
   peers: Extract<WhiteboardServerMessage, { type: 'presence' }>['peers']; reason: string | null;
   retryAttempt: number; duplicateAcks: number; lastAckSequence: number | null; lastAckReceipt: {updateId:string;gestureId:string;seq:number}|null;
 };
+
+/** A durability ACK may arrive before the corresponding authoritative update. */
+export function whiteboardCommandRevision(state: WhiteboardConnectionState) {
+  const revision = state.appliedRevision;
+  if (state.phase !== 'online' || state.pending || !revision || (state.lastAckSequence ?? 0) > revision.seq) return null;
+  return revision;
+}
+
 const REMOTE = Symbol('whiteboard-server');
 // The gateway accepts at most 32 queued frames per socket. Keep a large reserve
 // for the handshake, presence and network scheduling while durable updates await ACK.
@@ -31,6 +42,8 @@ export class WhiteboardProvider {
   private receiptIntents=new Map<string,Readonly<{intent:Extract<WhiteboardPendingMessage,{type:'update'}>;frame:string;bytes:number;token:string;boardId:string;socket:WebSocket}>>();
   private receiptReplayTimer:ReturnType<typeof setTimeout>|null=null;
 
+  private retryRequest: symbol | null = null;
+  private readonly removeUpdateAdmission: () => void;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private handshake: ReturnType<typeof setTimeout> | null = null;
   private sessionTimer: ReturnType<typeof setInterval>;
@@ -54,6 +67,7 @@ export class WhiteboardProvider {
   private inFlight = new Set<string>();
   private persisted = new Set<string>();
   private pending: WhiteboardPendingMessage[] = [];
+  private readonly pendingMessageBytes = new WeakMap<WhiteboardPendingMessage, number>();
   private readonly claimOwner=crypto.randomUUID();
   private draining=false;
   private drainRequested=false;
@@ -79,6 +93,12 @@ export class WhiteboardProvider {
         await this.reconcileOutbox();
       }).catch(()=>this.block('OUTBOX_WRITE_FAILED',false));
     },2000);
+    this.removeUpdateAdmission = setWhiteboardUpdateAdmission(doc, (update, origin) => {
+      if (this.exceedsCapacity(this.pendingMessage(update, origin))) {
+        if (!this.state.localWriteLimited) this.publish({ localWriteLimited: true });
+        throw new Error('PENDING_LIMIT');
+      }
+    });
     doc.on('update', this.onUpdate);
     if (typeof window !== 'undefined') { window.addEventListener('offline', this.onOffline); window.addEventListener('online', this.onOnline); }
     this.sessionTimer = setInterval(() => {
@@ -171,25 +191,37 @@ export class WhiteboardProvider {
     // Observation cannot enter the protocol-error catch or change synchronization.
     try{void Promise.resolve(this.receiptObserver(Object.freeze({providerInstance:this.observationInstance,socketGeneration,updateId:receipt.updateId,gestureId:receipt.gestureId,seq:receipt.seq}))).catch(()=>undefined);}catch{/* Private optional diagnostics never affect sync. */}
   }
-  private publish(patch: Partial<WhiteboardConnectionState>) { this.state = { ...this.state, ...patch, pending: this.pending.length }; this.onState(this.state); }
+  commandRevision() { return whiteboardCommandRevision(this.state); }
+  private publish(patch: Partial<WhiteboardConnectionState>) { this.state = { ...this.state, ...patch, pending: this.pending.length, durableOutbox: this.outbox !== null }; this.onState(this.state); }
   private onUpdate = (update: Uint8Array, origin: unknown) => {
     if (origin === REMOTE || this.stopped) return;
     if (!this.epoch || !['owner','editor'].includes(this.state.role) || this.state.archived) { this.block('WRITE_DENIED'); return; }
-    const gestureId=typeof origin==='object'&&origin!==null&&'gestureId' in origin&&typeof origin.gestureId==='string'?origin.gestureId:typeof origin==='object'&&origin!==null&&'receiptGestureId' in origin&&typeof origin.receiptGestureId==='string'?origin.receiptGestureId:crypto.randomUUID();
-    const intent=typeof origin==='object'&&origin!==null&&'restoreDeletion' in origin?origin.restoreDeletion as {deleteGestureId:string;objectIds:string[];includeInverse?:boolean}|undefined:undefined;
-    const message:WhiteboardPendingMessage=intent?{type:'restore-deletion',epoch:this.epoch,updateId:crypto.randomUUID(),gestureId,deleteGestureId:intent.deleteGestureId,objectIds:[...intent.objectIds],inverseUpdate:bytesToBase64(update)}:{ type: 'update', epoch: this.epoch, updateId: crypto.randomUUID(), gestureId, update: bytesToBase64(update) };
-    const capacity=this.combinedCapacity(message);
-    if (capacity.count > WHITEBOARD_SYNC.pendingUpdates || capacity.bytes > WHITEBOARD_SYNC.pendingBytes) { this.block('PENDING_LIMIT'); return; }
-    this.pending.push(message); this.publish({});
+    const message = this.pendingMessage(update, origin);
+    if (this.exceedsCapacity(message)) { this.block('PENDING_LIMIT'); return; }
+    this.pending.push(message);
+    this.publish({ localWriteLimited: false });
     if(!this.outbox){this.persisted.add(message.updateId);this.drain();return;}
     void this.queuePersistence(async()=>{const token=this.token;if(!token)throw new Error('SESSION_CHANGED');await this.outbox!.persist(token,message);this.persisted.add(message.updateId);if(this.ready&&!this.stopped&&this.refreshingToken===null&&this.token===token&&this.pending.some(item=>item.updateId===message.updateId))this.drain();})
       .catch(() => this.block('OUTBOX_WRITE_FAILED', false));
   };
+  private pendingMessage(update: Uint8Array, origin: unknown): WhiteboardPendingMessage {
+    const gestureId=typeof origin==='object'&&origin!==null&&'gestureId' in origin&&typeof origin.gestureId==='string'?origin.gestureId:typeof origin==='object'&&origin!==null&&'receiptGestureId' in origin&&typeof origin.receiptGestureId==='string'?origin.receiptGestureId:crypto.randomUUID();
+    const intent=typeof origin==='object'&&origin!==null&&'restoreDeletion' in origin?origin.restoreDeletion as {deleteGestureId:string;objectIds:string[];includeInverse?:boolean}|undefined:undefined;
+    return intent?{type:'restore-deletion',epoch:this.epoch ?? 1,updateId:crypto.randomUUID(),gestureId,deleteGestureId:intent.deleteGestureId,objectIds:[...intent.objectIds],inverseUpdate:bytesToBase64(update)}:{ type: 'update', epoch: this.epoch ?? 1, updateId: crypto.randomUUID(), gestureId, update: bytesToBase64(update) };
+  }
+  private exceedsCapacity(message: WhiteboardPendingMessage) {
+    const capacity = this.combinedCapacity(message);
+    return capacity.count > WHITEBOARD_SYNC.pendingUpdates || capacity.bytes > WHITEBOARD_SYNC.pendingBytes;
+  }
   private combinedCapacity(additional?:WhiteboardPendingMessage){
     const sizes=new Map<string,number>();
     for(const debt of this.receiptIntents.values())sizes.set(debt.intent.updateId,debt.bytes);
     for(const intent of [...this.pending,...(additional?[additional]:[])]){
-      const bytes=new TextEncoder().encode(JSON.stringify(intent)).byteLength;
+      let bytes = this.pendingMessageBytes.get(intent);
+      if (bytes === undefined) {
+        bytes = new TextEncoder().encode(JSON.stringify(intent)).byteLength;
+        this.pendingMessageBytes.set(intent, bytes);
+      }
       sizes.set(intent.updateId,Math.max(sizes.get(intent.updateId)??0,bytes));
     }
     return {count:sizes.size,bytes:[...sizes.values()].reduce((total,bytes)=>total+bytes,0)};
@@ -318,6 +350,7 @@ export class WhiteboardProvider {
   }
   private onOffline = () => {
     if (this.stopped) return;
+    this.retryRequest = null;
     if (this.timer) clearTimeout(this.timer);
     if (this.handshake) clearTimeout(this.handshake);
     // Browser offline mode does not reliably close an existing WebSocket.
@@ -330,6 +363,9 @@ export class WhiteboardProvider {
   private onOnline = () => { if (!this.stopped) this.retryNow(); };
   private connect(reason: string | null = null) {
     if (this.stopped) return;
+    this.retryRequest = null;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) { this.publish({ phase: 'offline', reason: 'CONNECTION_LOST' }); return; }
     if (!this.token || getStoredSessionToken() !== this.token) { this.block('SESSION_CHANGED'); return; }
     if(this.receiptReplayTimer)clearTimeout(this.receiptReplayTimer);this.receiptReplayTimer=null;
@@ -412,7 +448,7 @@ export class WhiteboardProvider {
           this.dischargeReceiptIntent(message.updateId);this.pending.splice(index, 1); this.inFlight.delete(message.updateId); this.persisted.delete(message.updateId); this.acked.add(receiptKey);
           if (this.outbox) void this.queuePersistence(async()=>{const token=this.token;if(!token)throw new Error('SESSION_CHANGED');await this.outbox!.acknowledge(token,message.updateId);}).catch(()=>this.block('OUTBOX_WRITE_FAILED',false));
           while (this.acked.size > WHITEBOARD_SYNC.pendingUpdates) this.acked.delete(this.acked.values().next().value!);
-          this.publish({ lastAckSequence: message.seq, lastAckReceipt:{updateId:message.updateId,gestureId:message.gestureId,seq:message.seq} });
+          this.publish({ localWriteLimited: false, lastAckSequence: message.seq, lastAckReceipt:{updateId:message.updateId,gestureId:message.gestureId,seq:message.seq} });
           this.observeAcceptedReceipt(message,socketGeneration);
           this.drain();this.scheduleReceiptReplay(); if (!this.pending.length) this.schedulePresence();
         } else if (message.type === 'recovery') {
@@ -458,7 +494,7 @@ export class WhiteboardProvider {
       if ([1008, 4001, 4003, 4401, 4403].includes(event.code) && !this.retryableClose.has(socket)) { this.block('ACCESS_DENIED'); return; }
       const delay = Math.min(15000, 500 * 2 ** Math.min(this.retry++, 5));
       this.publish({ phase: 'offline', peers: [], reason: this.state.reason ?? 'CONNECTION_LOST', retryAttempt: this.retry });
-      this.timer = setTimeout(() => this.connect('RETRYING'), delay);
+      this.timer = setTimeout(() => { if (this.socket === socket) this.connect('RETRYING'); }, delay);
     };
     socket.onerror = () => {if(!this.stopped&&this.socket===socket)socket.close();};
   }
@@ -467,7 +503,29 @@ export class WhiteboardProvider {
     this.latestPresence = { type: 'awareness', pointer, cursor, selected: selected.slice(0,WHITEBOARD_COLLABORATION_LIMITS.selectionIds), editingObjectId,viewport:collaboration?.viewport??null,presenting:collaboration?.presenting??false,followingActorId:collaboration?.followingActorId??null };
     this.schedulePresence();
   }
-  retryNow() { if (this.stopped || this.state.phase === 'blocked') return; if (this.timer) clearTimeout(this.timer); this.retry = 0; this.ready=false;this.socket?.close();if(this.outbox)void this.queuePersistence(async()=>{await this.reconcileOutbox();this.connect('MANUAL_RETRY');}).catch(()=>this.block('OUTBOX_CORRUPT',false));else this.connect('MANUAL_RETRY'); }
+  retryNow() {
+    if (this.stopped || this.state.phase === 'blocked' || this.retryRequest || (this.socket && this.socket.readyState === WebSocket.CONNECTING)) return;
+    if (this.timer) clearTimeout(this.timer);
+    if (this.handshake) clearTimeout(this.handshake);
+    this.timer = null;
+    this.retry = 0;
+    const request = Symbol('manual-retry');
+    this.retryRequest = request;
+    // Closing can dispatch a delayed callback while IndexedDB is still restoring.
+    const socket = this.socket;
+    this.socket = null;
+    this.ready = false;
+    this.inFlight.clear();
+    this.clearPresence();
+    socket?.close();
+    this.publish({ phase: this.epoch ? 'offline' : 'connecting', peers: [], reason: 'MANUAL_RETRY', retryAttempt: 0 });
+    if (!this.outbox) { this.connect('MANUAL_RETRY'); return; }
+    void this.releaseClaims().then(() => this.queuePersistence(async () => {
+      if (this.retryRequest !== request || this.stopped) return;
+      await this.reconcileOutbox();
+      if (this.retryRequest === request) this.connect('MANUAL_RETRY');
+    })).catch(() => { if (this.retryRequest === request) this.block('OUTBOX_CORRUPT', false); });
+  }
   private block(reason: string, persistRevocation = ['ACCESS_REVOKED','ACCESS_DENIED','SESSION_REVOKED'].includes(reason)) {
     if (this.stopped) return;
     const token=this.token,outbox=this.outbox;
@@ -477,5 +535,5 @@ export class WhiteboardProvider {
     this.publish({ phase: 'blocked', role: 'viewer', peers: [], reason });
     if (persistRevocation && token && outbox) void outbox.revoke(token).finally(()=>outbox.close());
   }
-  close(closeOutbox = true) { this.clearReceiptIntents(); if (typeof window !== 'undefined') { window.removeEventListener('offline', this.onOffline); window.removeEventListener('online', this.onOnline); } this.clearPresence(); this.stopped = true; this.ready = false; this.inFlight.clear();this.awaitingReceipt.clear(); if (this.timer) clearTimeout(this.timer); if (this.handshake) clearTimeout(this.handshake); clearInterval(this.sessionTimer);clearInterval(this.peerTimer);this.unsubscribeOutbox?.(); this.doc.off('update', this.onUpdate); this.socket?.close();void this.releaseClaims().catch(()=>undefined).finally(()=>{if(closeOutbox)this.outbox?.close();}); }
+  close(closeOutbox = true) { this.clearReceiptIntents(); if (typeof window !== 'undefined') { window.removeEventListener('offline', this.onOffline); window.removeEventListener('online', this.onOnline); } this.clearPresence(); this.stopped = true; this.ready = false; this.inFlight.clear();this.awaitingReceipt.clear(); if (this.timer) clearTimeout(this.timer); if (this.handshake) clearTimeout(this.handshake); clearInterval(this.sessionTimer);clearInterval(this.peerTimer);this.unsubscribeOutbox?.(); this.removeUpdateAdmission(); this.doc.off('update', this.onUpdate); this.socket?.close();void this.releaseClaims().catch(()=>undefined).finally(()=>{if(closeOutbox)this.outbox?.close();}); }
 }

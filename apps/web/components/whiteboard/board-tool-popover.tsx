@@ -2,7 +2,8 @@
 
 import { useBoardMenuRef } from "./use-board-menu-avoidance";
 import * as Dialog from "@radix-ui/react-dialog";
-import { X } from "lucide-react";
+import { X, type LucideIcon } from "lucide-react";
+import { BOARD_MENU_SURFACE } from "./board-menu-appearance";
 import { useCallback, useEffect, useLayoutEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, cloneElement, isValidElement } from "react";
 import { BOARD_POPOVER_WIDTH, boardAnchoredMenuPosition, scheduleBoardMenuPosition } from "./board-menu-position";
 import { BoardSubmenuChevron } from "./board-submenu-chevron";
@@ -36,10 +37,10 @@ const BOARD_TOOLBAR = "[data-board-selection-toolbar]";
 const BOARD_SELECTION = "[data-board-selection-bounds]";
 const BOARD_OBSTACLES = `[data-board-chrome], ${BOARD_TOOLBAR}, [data-handle-kind]`;
 
-type MenuAnchor = { left: number; top: number; maxHeight: number; side: "above" | "below" | "left" | "right"; width?: number };
+type MenuAnchor = { left: number; top: number; maxHeight: number; side: "above" | "below" | "left" | "right"; width?: number; overlaysSelection?: boolean };
 
 /** Non-modal inspector: explicit entry, Escape/outside dismissal and focus return. */
-export function BoardToolPopover({ label, children, trigger, open, onOpenChange, placement = "right", compact = false, hideTitle = false, onEscapeKeyDown, onCloseAutoFocus }: { label: string; children: ReactNode; trigger?: ReactNode; open?: boolean; onOpenChange?: (open: boolean) => void; placement?: "left" | "right" | "above"; compact?: boolean; hideTitle?: boolean; onEscapeKeyDown?: (event: KeyboardEvent) => void; onCloseAutoFocus?: (event: Event) => void }) {
+export function BoardToolPopover({ label, children, trigger, open, onOpenChange, placement = "right", compact = false, hideTitle = false, showChevron = true, icon: Icon, expandOnNarrowViewport = false, onEscapeKeyDown, onCloseAutoFocus }: { label: string; children: ReactNode; trigger?: ReactNode; open?: boolean; onOpenChange?: (open: boolean) => void; placement?: "left" | "right" | "above"; compact?: boolean; hideTitle?: boolean; showChevron?: boolean; icon?: LucideIcon; expandOnNarrowViewport?: boolean; onEscapeKeyDown?: (event: KeyboardEvent) => void; onCloseAutoFocus?: (event: Event) => void }) {
   const id = useId();
   const [localOpen, setLocalOpen] = useState(false);
   const isOpen = open ?? localOpen;
@@ -59,7 +60,7 @@ export function BoardToolPopover({ label, children, trigger, open, onOpenChange,
       const border = surface ? Math.max(0, surface.offsetHeight - surface.clientHeight) : 0;
       const setPosition = (next: MenuAnchor) => setAnchor(previous =>
         previous.left === next.left && previous.top === next.top && previous.maxHeight === next.maxHeight &&
-        previous.side === next.side && previous.width === next.width ? previous : next);
+        previous.side === next.side && previous.width === next.width && previous.overlaysSelection === next.overlaysSelection ? previous : next);
       const editor = trigger.closest('[data-testid="collaborative-editor"]');
       const toolbar = trigger.closest(`${BOARD_TOOLBAR}, [data-board-chrome]`);
       const context = trigger.hasAttribute("data-board-context-anchor");
@@ -69,6 +70,14 @@ export function BoardToolPopover({ label, children, trigger, open, onOpenChange,
           left: Math.max(0, editorBounds.left), right: Math.min(window.innerWidth, editorBounds.right),
           top: Math.max(0, editorBounds.top), bottom: Math.min(window.innerHeight, editorBounds.bottom),
         };
+        if (expandOnNarrowViewport && viewport.right - viewport.left < 640) {
+          const dock = editor.querySelector('[data-board-chrome="dock"]')?.getBoundingClientRect();
+          const bottom = Math.min(viewport.bottom - margin, (dock?.top ?? viewport.bottom) - gap);
+          const top = Math.max(viewport.top + margin, Math.min(bounds.bottom + gap, bottom - 240));
+          setPosition({ left: viewport.left + margin, top, maxHeight: Math.max(2, bottom - top),
+            width: viewport.right - viewport.left - margin * 2, side: "below", overlaysSelection: true });
+          return;
+        }
         const chrome = Array.from(editor.querySelectorAll(BOARD_OBSTACLES))
           .filter(element => element !== toolbar)
           .map(element => element.getBoundingClientRect())
@@ -100,7 +109,7 @@ export function BoardToolPopover({ label, children, trigger, open, onOpenChange,
         side,
       };
       setPosition(next);
-  }, [isOpen, placement, compact, content]);
+  }, [isOpen, placement, compact, content, expandOnNarrowViewport]);
   useLayoutEffect(update, [update]);
   const positioned = isOpen && anchor.maxHeight >= 2;
   useLayoutEffect(() => {
@@ -145,13 +154,13 @@ export function BoardToolPopover({ label, children, trigger, open, onOpenChange,
   const updateOpen = (next: boolean) => { setLocalOpen(next); onOpenChange?.(next); if (next) window.dispatchEvent(new CustomEvent("board-inspector-open", { detail: id })); };
   useEffect(() => { const closeOthers = (event: Event) => { if (isOpen && (event as CustomEvent<string>).detail !== id) { setLocalOpen(false); onOpenChange?.(false); } }; window.addEventListener("board-inspector-open", closeOthers); return () => window.removeEventListener("board-inspector-open", closeOthers); }, [id, isOpen, onOpenChange]);
   const cueDirection = isOpen && anchor.maxHeight > 0 && anchor.side === "below" ? "below" : "above";
-  const cue = <BoardSubmenuChevron open={isOpen} direction={cueDirection} className="absolute right-0 top-1/2 -translate-y-1/2" />;
+  const cue = showChevron ? <BoardSubmenuChevron open={isOpen} direction={cueDirection} className="absolute right-0 top-1/2 -translate-y-1/2" /> : null;
   // Keep the main icon centered at its original size. The cue occupies the
   // button's right edge instead of becoming another flex-layout child.
   const actualTrigger = isValidElement<{children?: ReactNode;className?: string}>(trigger) ? cloneElement(trigger, {className:cn(trigger.props.className,"relative")}, <>{trigger.props.children}{cue}</>) : trigger;
   return <Dialog.Root modal={false} open={isOpen} onOpenChange={updateOpen}>
     <Dialog.Trigger ref={triggerRef} asChild>{actualTrigger ?? <Button data-testid={`board-inspector-${({ "更多操作": "actions", "布局": "layout", "外观": "appearance", "便利贴样式": "sticky", "文字样式": "text", "标签与链接": "metadata" } as Record<string, string>)[label] ?? "open"}`} variant="ghost" className="relative min-h-11 shrink-0 px-3">{label}{cue}</Button>}</Dialog.Trigger>
-    <Dialog.Portal><Dialog.Content ref={menuRef} data-testid="board-tool-popover" data-board-popover-preferred-placement={placement} data-board-popover-placement={anchor.side} style={{
+    <Dialog.Portal><Dialog.Content ref={menuRef} data-testid="board-tool-popover" data-board-popover-preferred-placement={placement} data-board-popover-placement={anchor.side} data-board-menu-overlays-selection={anchor.overlaysSelection || undefined} style={{
       left: anchor.left,
       top: anchor.top,
       transform: anchor.side === "above" ? "translateY(-100%)" : undefined,
@@ -162,9 +171,10 @@ export function BoardToolPopover({ label, children, trigger, open, onOpenChange,
     }} aria-describedby={undefined} onCloseAutoFocus={onCloseAutoFocus} onKeyDown={navigatePresetGroup} onEscapeKeyDown={event => {
       if (event.isComposing || event.keyCode === 229) event.preventDefault();
       onEscapeKeyDown?.(event);
-    }} className={`fixed z-50 max-h-[calc(100dvh-12rem)] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto [&_button]:min-h-11 [&_button]:min-w-11 [&_input]:min-h-11 [&_select]:min-h-11 rounded-2xl border border-border bg-card text-foreground shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-ring`}>
+    }} className={cn(BOARD_MENU_SURFACE, "fixed z-50 max-h-[calc(100dvh-12rem)] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto [&_button]:min-h-11 [&_button]:min-w-11 [&_input]:min-h-11 [&_select]:min-h-11 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring")}>
       <div ref={setContent} className={cn("grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2", compact ? "gap-y-1 p-2" : "gap-y-4 p-4")}>
-        <Dialog.Title className={hideTitle ? "sr-only" : cn("col-start-1 row-start-1 font-medium", compact ? "text-12" : "text-14")}>{label}</Dialog.Title>
+        {Icon && <Icon aria-hidden className="col-start-1 row-start-1 ml-1 size-5 text-card-foreground" />}
+        <Dialog.Title className={hideTitle || Icon ? "sr-only" : cn("col-start-1 row-start-1 font-medium", compact ? "text-12" : "text-14")}>{label}</Dialog.Title>
         <div className="col-span-2 col-start-1 row-start-2 min-w-0">{children}</div>
         <Dialog.Close asChild>
           <Button variant="ghost" size="icon" aria-label={`关闭${label}`} className={cn("col-start-2 row-start-1", compact ? "h-6 w-6 !min-h-6 !min-w-6" : "min-h-11 min-w-11")}>

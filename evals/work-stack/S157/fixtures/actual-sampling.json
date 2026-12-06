@@ -1,0 +1,30 @@
+{
+  "asOf": "2026-12-01T12:00:00.000Z",
+  "explorationDatasets": [
+    {
+      "id": "timed",
+      "kind": "file",
+      "format": "csv",
+      "rows": [
+        {
+          "values": {
+            "observed_day": "2026-09-01",
+            "amount": 10
+          },
+          "sequence": "row_id",
+          "sequenceStart": 1,
+          "repeat": 6000
+        },
+        {
+          "values": {
+            "observed_day": "2026-09-02",
+            "amount": 20
+          },
+          "sequence": "row_id",
+          "sequenceStart": 6001,
+          "repeat": 6000
+        }
+      ]
+    }
+  ]
+}

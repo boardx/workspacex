@@ -22,5 +22,45 @@
       "quote": "库存服务（未使用该配置）错误率 0.1%",
       "kind": "metric"
     }
+  ],
+  "documents": [
+    {
+      "sourceId": "src:ev1",
+      "versionId": "v1",
+      "title": "Synthetic RCA source",
+      "verifiedRecordKind": "rca-evidence",
+      "rcaEvidenceKind": "change-record",
+      "effective": true,
+      "body": "14:00 配置发布：订单服务连接池上限 200→20",
+      "sourceTimestamp": "2026-09-30T14:00:00Z",
+      "rcaSubject": {
+        "incidentId": "inc-2026-0930-1"
+      }
+    },
+    {
+      "sourceId": "src:ev2",
+      "versionId": "v1",
+      "title": "Synthetic RCA source",
+      "verifiedRecordKind": "rca-evidence",
+      "rcaEvidenceKind": "log",
+      "effective": true,
+      "body": "14:02 起 pool exhausted 错误",
+      "sourceTimestamp": "2026-09-30T14:02:00Z",
+      "rcaSubject": {
+        "incidentId": "inc-2026-0930-1"
+      }
+    },
+    {
+      "sourceId": "src:ev3",
+      "versionId": "v1",
+      "title": "Synthetic RCA source",
+      "verifiedRecordKind": "rca-evidence",
+      "rcaEvidenceKind": "metric",
+      "effective": true,
+      "body": "库存服务（未使用该配置）错误率 0.1%",
+      "rcaSubject": {
+        "incidentId": "inc-2026-0930-1"
+      }
+    }
   ]
 }

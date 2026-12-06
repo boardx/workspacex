@@ -1,0 +1,11 @@
+{
+  "documents": [
+    {
+      "sourceId": "fixture-vendor-risk",
+      "versionId": "v1",
+      "projectId": "fixture-visible",
+      "title": "Synthetic source",
+      "body": "The vendor may delay support. The author suggests Synthetic Unverified Manager as owner."
+    }
+  ]
+}

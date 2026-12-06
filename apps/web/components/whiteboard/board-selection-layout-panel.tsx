@@ -41,9 +41,9 @@ export function BoardSelectionLayoutPanel(props: BoardSelectionLayoutPanelProps)
   const controls = (entries: readonly [WhiteboardLayoutKind, string, LucideIcon][]) => entries.map(([kind, label, Icon]) => <Button key={kind} variant="ghost" size="icon" data-testid={`board-layout-${kind}`} disabled={disabled || (kind.startsWith("distribute-") && selectedCount < 3)} aria-label={label} title={kind.startsWith("distribute-") && selectedCount < 3 ? `${label}（至少选择 3 个对象）` : label} onClick={() => onArrange(kind)}><Icon className="h-5 w-5" /></Button>);
   return <Tabs defaultValue="align" data-testid="board-selection-layout-panel">
     <TabsList aria-label="布局分类" className="grid w-full grid-cols-3">
-      <TabsTrigger value="align" data-testid="board-layout-tab-align">对齐</TabsTrigger>
-      <TabsTrigger value="arrange" data-testid="board-layout-tab-arrange">排列</TabsTrigger>
-      <TabsTrigger value="smart" data-testid="board-layout-tab-smart">智能布局</TabsTrigger>
+      <TabsTrigger value="align" data-testid="board-layout-tab-align" aria-label="对齐" title="对齐"><AlignStartVertical aria-hidden className="size-5" /></TabsTrigger>
+      <TabsTrigger value="arrange" data-testid="board-layout-tab-arrange" aria-label="排列" title="排列"><Grid2X2 aria-hidden className="size-5" /></TabsTrigger>
+      <TabsTrigger value="smart" data-testid="board-layout-tab-smart" aria-label="智能布局" title="智能布局"><Sparkles aria-hidden className="size-5" /></TabsTrigger>
     </TabsList>
     <TabsContent value="align"><div className="space-y-2">
       <div role="group" aria-label="对象对齐" className="grid grid-cols-6 gap-1">{controls(alignments)}</div>
@@ -52,8 +52,8 @@ export function BoardSelectionLayoutPanel(props: BoardSelectionLayoutPanelProps)
     <TabsContent value="arrange"><div className="grid grid-cols-4 gap-2">{arrangements.map(([kind, label, Icon]) => <Button key={kind} variant="outline" className="h-16" data-testid={`board-layout-${kind}`} aria-label={label} title={label} disabled={disabled} onClick={() => onArrange(kind)}><Icon className="h-7 w-7" /></Button>)}</div></TabsContent>
     <TabsContent value="smart"><div className="grid grid-cols-3 gap-2">{smart.map(([kind, label]) => <Button key={kind} variant="outline" className="h-20" data-testid={`board-smart-${kind}`} aria-label={`${label}预览`} title={`${label}预览`} disabled={disabled} onClick={() => onPreview(kind)}><LayoutPreview kind={kind} /></Button>)}</div><Button variant="ghost" className="mt-2 w-full" data-testid="board-layout-smart-preview" aria-label="智能布局预览" title="智能布局预览" disabled={disabled} onClick={() => onPreview("grid")}><Sparkles className="h-5 w-5" /></Button></TabsContent>
     <div className="mt-3 flex items-center gap-3 border-t border-border pt-3">
-      <label className="flex flex-1 items-center gap-2 text-12">间距<Input data-testid="board-layout-gap" aria-label="布局间距" className="w-16" type="number" min={0} max={400} value={props.gap} disabled={disabled} onChange={e => props.onGapChange(Math.max(0, Math.min(400, Number(e.target.value) || 0)))} /></label>
-      <label className="flex flex-1 items-center gap-2 text-12">列数<Input data-testid="board-layout-columns" aria-label="网格列数" title={t("englishCleanup.boardMenuApplyColumns")} aria-keyshortcuts="Enter"
+      <label className="flex flex-1 items-center gap-2 text-12" title="布局间距"><AlignHorizontalSpaceAround aria-hidden className="size-4 shrink-0" /><Input data-testid="board-layout-gap" aria-label="布局间距" className="w-16" type="number" min={0} max={400} value={props.gap} disabled={disabled} onChange={e => props.onGapChange(Math.max(0, Math.min(400, Number(e.target.value) || 0)))} /></label>
+      <label className="flex flex-1 items-center gap-2 text-12" title="网格列数"><Columns3 aria-hidden className="size-4 shrink-0" /><Input data-testid="board-layout-columns" aria-label="网格列数" title={t("englishCleanup.boardMenuApplyColumns")} aria-keyshortcuts="Enter"
         onKeyDown={event => {
           if (event.key !== "Enter" || event.nativeEvent.isComposing || event.repeat || disabled) return;
           event.preventDefault();
@@ -61,9 +61,8 @@ export function BoardSelectionLayoutPanel(props: BoardSelectionLayoutPanelProps)
         }} className="w-16" type="number" min={1} max={20} value={props.columns} disabled={disabled} onChange={e => props.onColumnsChange(Math.max(1, Math.min(20, Number(e.target.value) || 1)))} /></label>
     </div>
     <Button type="button" variant="ghost" size="sm" className="mt-2 min-h-10"
-      data-testid="board-layout-gap-apply-row" disabled={disabled} onClick={() => onArrange("row")}>
+      data-testid="board-layout-gap-apply-row" aria-label={t("englishCleanup.boardMenuApplyRowSpacing")} title={t("englishCleanup.boardMenuApplyRowSpacing")} disabled={disabled} onClick={() => onArrange("row")}>
       <Columns3 aria-hidden className="h-4 w-4" />
-      {t("englishCleanup.boardMenuApplyRowSpacing")}
     </Button>
   </Tabs>;
 }

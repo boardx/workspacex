@@ -1,6 +1,6 @@
 ---
 name: statistical-analysis
-version: 1.0.0
+version: 1.0.1
 capability_id: WX-WORK-S161
 metadata:
   work:
@@ -28,11 +28,603 @@ metadata:
     jurisdictions: ["CN", "US"]
     evalSuiteId: S161
     inputSchema:
-      $ref: "requirements/work-stack-v2/skills/S161-statistical-analysis.md#输入契约"
-      summary: "输入不变式（违反 → `InvalidInput`）："
+      type: object
+      properties:
+        mode:
+          enum:
+            - experiment
+            - confirmatory
+            - exploratory-followup
+            - ad-hoc
+        domainProfile:
+          enum:
+            - general
+            - quality
+            - risk
+            - clinical
+            - timeseries
+        dataset:
+          anyOf:
+            - type: object
+              properties:
+                fileRef:
+                  type: object
+                  properties:
+                    fileId:
+                      type: string
+                    versionId:
+                      type: string
+                  required:
+                    - fileId
+                    - versionId
+                  additionalProperties: false
+              required:
+                - fileRef
+              additionalProperties: false
+            - type: object
+              properties:
+                inlineRows:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties:
+                      type:
+                        - string
+                        - number
+                        - 'null'
+                  maxItems: 5000
+              required:
+                - inlineRows
+              additionalProperties: false
+        validationRef:
+          type: object
+          properties:
+            reportId:
+              type: string
+            ruleSetDigest:
+              type: string
+          required:
+            - reportId
+            - ruleSetDigest
+          additionalProperties: false
+        upstreamExploration:
+          type: object
+          properties:
+            searchSpace:
+              type: object
+              properties:
+                slicesExamined:
+                  type: number
+                metricsExamined:
+                  type: number
+                timeWindowsExamined:
+                  type: number
+              required:
+                - slicesExamined
+                - metricsExamined
+                - timeWindowsExamined
+              additionalProperties: false
+            hypotheses:
+              type: array
+              items:
+                type: string
+          required:
+            - searchSpace
+            - hypotheses
+          additionalProperties: false
+        hypotheses:
+          type: array
+          items:
+            type: object
+            properties:
+              hypothesisId:
+                type: string
+              origin:
+                enum:
+                  - preregistered
+                  - exploratory
+                  - ad-hoc
+              estimand:
+                enum:
+                  - diff-mean
+                  - diff-proportion
+                  - ratio-metric
+                  - slope
+                  - proportion-vs-limit
+                  - median-shift
+                  - association
+              metric:
+                type: object
+                properties:
+                  column:
+                    type: string
+                  numerator:
+                    type: string
+                  denominator:
+                    type: string
+                  unit:
+                    type: string
+                required:
+                  - column
+                  - unit
+                additionalProperties: false
+              groupColumn:
+                type: string
+              groups:
+                anyOf:
+                  - type: array
+                    items:
+                      - type: string
+                      - type: string
+                    minItems: 2
+                    maxItems: 2
+                  - type: array
+                    items:
+                      type: string
+              analysisUnit:
+                type: string
+              randomizationUnit:
+                type: string
+              direction:
+                enum:
+                  - two-sided
+                  - greater
+                  - less
+              alpha:
+                type: number
+                exclusiveMinimum: 0
+                maximum: 0.1
+              practicalThreshold:
+                type: number
+                minimum: 0
+              family:
+                type: string
+              specLimit:
+                type: number
+            required:
+              - hypothesisId
+              - origin
+              - estimand
+              - metric
+              - analysisUnit
+              - direction
+              - alpha
+              - practicalThreshold
+              - family
+            additionalProperties: false
+            allOf:
+              - if:
+                  properties:
+                    estimand:
+                      const: ratio-metric
+                then:
+                  properties:
+                    metric:
+                      required:
+                        - numerator
+                        - denominator
+              - if:
+                  properties:
+                    estimand:
+                      const: proportion-vs-limit
+                then:
+                  required:
+                    - specLimit
+          maxItems: 50
+        experimentDesign:
+          type: object
+          properties:
+            preregistrationDigest:
+              type: string
+            allocation:
+              type: object
+              additionalProperties:
+                type: number
+            primaryMetricId:
+              type: string
+            guardrailMetricIds:
+              type: array
+              items:
+                type: string
+          required:
+            - preregistrationDigest
+            - allocation
+            - primaryMetricId
+            - guardrailMetricIds
+          additionalProperties: false
+        processInControl:
+          type: object
+          properties:
+            source:
+              type: string
+            reportId:
+              type: string
+            inControl:
+              type: boolean
+          required:
+            - source
+            - reportId
+            - inControl
+          additionalProperties: false
+        jurisdiction:
+          enum:
+            - CN
+            - US
+            - other
+        seed:
+          type: number
+      required:
+        - mode
+        - dataset
+        - hypotheses
+      additionalProperties: false
+      allOf:
+        - if:
+            properties:
+              mode:
+                const: experiment
+          then:
+            required:
+              - experimentDesign
+          else:
+            not:
+              required:
+                - experimentDesign
+        - if:
+            properties:
+              mode:
+                not:
+                  const: ad-hoc
+          then:
+            required:
+              - validationRef
+        - if:
+            properties:
+              hypotheses:
+                contains:
+                  properties:
+                    origin:
+                      const: exploratory
+          then:
+            required:
+              - upstreamExploration
     outputSchema:
-      $ref: "requirements/work-stack-v2/skills/S161-statistical-analysis.md#输出契约"
-      summary: "输出不变式（`superRefine`，违反 → `OutputInvariantViolation`，报告不交给下游）："
+      type: object
+      properties:
+        reportId:
+          type: string
+        mode:
+          enum:
+            - experiment
+            - confirmatory
+            - exploratory-followup
+            - ad-hoc
+        domainProfile:
+          enum:
+            - general
+            - quality
+            - risk
+            - clinical
+            - timeseries
+        inputSnapshotSha256:
+          type: string
+        specDigest:
+          type: string
+        seed:
+          type: number
+        runtime:
+          type: object
+          properties:
+            python:
+              type: string
+            numpy:
+              type: string
+            pandas:
+              type: string
+            scipy:
+              type:
+                - string
+                - 'null'
+            statsmodels:
+              type:
+                - string
+                - 'null'
+          required:
+            - python
+            - numpy
+            - pandas
+            - scipy
+            - statsmodels
+          additionalProperties: false
+        srm:
+          type: object
+          properties:
+            chiSquare:
+              type: number
+            pValue:
+              type: number
+            detected:
+              type: boolean
+            observed:
+              type: object
+              additionalProperties:
+                type: number
+            expected:
+              type: object
+              additionalProperties:
+                type: number
+          required:
+            - chiSquare
+            - pValue
+            - detected
+            - observed
+            - expected
+          additionalProperties: false
+        results:
+          type: array
+          items:
+            type: object
+            properties:
+              hypothesisId:
+                type: string
+              method:
+                enum:
+                  - welch-t
+                  - two-proportion-z
+                  - fisher-exact
+                  - delta-method
+                  - bootstrap-mean
+                  - mann-whitney
+                  - welch-anova
+                  - chi-square
+                  - ols-newey-west
+                  - clopper-pearson
+                  - not-run
+              n:
+                type: object
+                additionalProperties:
+                  type: number
+              estimate:
+                type:
+                  - number
+                  - 'null'
+              ciLow:
+                type:
+                  - number
+                  - 'null'
+              ciHigh:
+                type:
+                  - number
+                  - 'null'
+              ciLevel:
+                type: number
+              effectSize:
+                type: object
+                properties:
+                  kind:
+                    enum:
+                      - cohens-d
+                      - relative-lift
+                      - cramers-v
+                      - odds-ratio
+                  value:
+                    type: number
+                required:
+                  - kind
+                  - value
+                additionalProperties: false
+              statistic:
+                type:
+                  - number
+                  - 'null'
+              pRaw:
+                type:
+                  - number
+                  - 'null'
+              pAdjusted:
+                type:
+                  - number
+                  - 'null'
+              correction:
+                enum:
+                  - none
+                  - holm
+                  - bh
+              correctionBudget:
+                type: number
+              significantAfterCorrection:
+                type:
+                  - boolean
+                  - 'null'
+              practicalReading:
+                anyOf:
+                  - const: meaningful
+                  - const: negligible
+                  - const: inconclusive
+                  - const: harmful
+                  - type: 'null'
+              assumptionChecks:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    check:
+                      type: string
+                    value:
+                      type:
+                        - number
+                        - string
+                    passed:
+                      type: boolean
+                    fallbackApplied:
+                      type: string
+                  required:
+                    - check
+                    - value
+                    - passed
+                  additionalProperties: false
+              flags:
+                type: array
+                items:
+                  enum:
+                    - unit-mismatch
+                    - autocorrelation
+                    - simpson-reversal
+                    - survivorship-risk
+                    - ecological-inference
+                    - causal-language-blocked
+                    - estimand-changed
+                    - posthoc-power-refused
+                    - underpowered
+              caveats:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    source:
+                      enum:
+                        - S158
+                        - S161
+                    text:
+                      type: string
+                  required:
+                    - source
+                    - text
+                  additionalProperties: false
+              allowedAssertion:
+                enum:
+                  - establishes
+                  - suggests
+                  - inconclusive
+                  - do-not-report
+              notRunReason:
+                enum:
+                  - srm-detected
+                  - insufficient-n
+                  - assumption-unrecoverable
+                  - capability-denied
+                  - protocol-forbidden
+              codeSha256:
+                type: string
+            required:
+              - hypothesisId
+              - method
+              - n
+              - estimate
+              - ciLow
+              - ciHigh
+              - ciLevel
+              - statistic
+              - pRaw
+              - pAdjusted
+              - correction
+              - correctionBudget
+              - significantAfterCorrection
+              - practicalReading
+              - assumptionChecks
+              - flags
+              - caveats
+              - allowedAssertion
+              - codeSha256
+            additionalProperties: false
+            allOf:
+              - if:
+                  properties:
+                    method:
+                      const: not-run
+                then:
+                  required:
+                    - notRunReason
+                  properties:
+                    estimate:
+                      type: 'null'
+                    pRaw:
+                      type: 'null'
+                else:
+                  not:
+                    required:
+                      - notRunReason
+              - if:
+                  properties:
+                    correction:
+                      const: none
+                then:
+                  properties:
+                    correctionBudget:
+                      const: 1
+              - if:
+                  properties:
+                    allowedAssertion:
+                      const: establishes
+                then:
+                  properties:
+                    significantAfterCorrection:
+                      const: true
+                    practicalReading:
+                      const: meaningful
+                    flags:
+                      not:
+                        contains:
+                          enum:
+                            - causal-language-blocked
+                            - simpson-reversal
+        verdict:
+          enum:
+            - valid
+            - valid-with-caveats
+            - invalid-design
+        mdeReport:
+          type: array
+          items:
+            type: object
+            properties:
+              hypothesisId:
+                type: string
+              achievedMde:
+                type: number
+            required:
+              - hypothesisId
+              - achievedMde
+            additionalProperties: false
+      required:
+        - reportId
+        - mode
+        - domainProfile
+        - inputSnapshotSha256
+        - specDigest
+        - seed
+        - runtime
+        - results
+        - verdict
+      additionalProperties: false
+      allOf:
+        - if:
+            required:
+              - srm
+            properties:
+              srm:
+                properties:
+                  detected:
+                    const: true
+          then:
+            properties:
+              verdict:
+                const: invalid-design
+        - if:
+            properties:
+              mode:
+                not:
+                  enum:
+                    - experiment
+                    - confirmatory
+          then:
+            properties:
+              results:
+                items:
+                  properties:
+                    allowedAssertion:
+                      not:
+                        const: establishes
 ---
 
 # 统计分析（S161）
@@ -46,7 +638,7 @@ metadata:
 
 ## 输入 / 输出契约
 
-完整 `inputSchema` / `outputSchema` 定义见实体文档对应章节（本文件 frontmatter `metadata.work` 只放摘要 + 指回引用，避免同一事实两处声明）：
+机器契约由本文件 frontmatter 的 `metadata.work` 提供。业务规则与跨字段校验见实体文档：
 - 输入契约：`requirements/work-stack-v2/skills/S161-statistical-analysis.md` 「输入契约」一节
 - 输出契约：`requirements/work-stack-v2/skills/S161-statistical-analysis.md` 「输出契约」一节
 

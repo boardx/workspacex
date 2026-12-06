@@ -1,0 +1,89 @@
+{
+  "asOf": "2026-09-28",
+  "companyIntel": {
+    "entities": [
+      {
+        "id": "hy-sz",
+        "legalName": "恒远科技（深圳）有限公司",
+        "aliases": [
+          "恒远科技",
+          "恒远深圳"
+        ],
+        "domain": "hengyuan-sz.example"
+      }
+    ]
+  },
+  "documents": [
+    {
+      "sourceId": "future-event",
+      "versionId": "v1",
+      "title": "合成网页",
+      "body": "未来公告 FUTURE-MARKER",
+      "companyPage": {
+        "entityId": "hy-sz",
+        "url": "https://hengyuan-sz.example/evidence/future-event",
+        "kind": "public-web",
+        "state": "ok",
+        "retrievedAt": "2026-09-28",
+        "publishedAt": "2026-11-30",
+        "dimensions": [],
+        "facts": [],
+        "signals": [
+          {
+            "key": "future",
+            "type": "product-launch",
+            "quote": "未来公告 FUTURE-MARKER",
+            "summary": "未来公告 FUTURE-MARKER"
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "undated-event",
+      "versionId": "v1",
+      "title": "合成网页",
+      "body": "招聘公告时间缺失",
+      "companyPage": {
+        "entityId": "hy-sz",
+        "url": "https://hengyuan-sz.example/evidence/undated-event",
+        "kind": "public-web",
+        "state": "ok",
+        "retrievedAt": "2026-09-28",
+        "dimensions": [],
+        "facts": [],
+        "signals": [
+          {
+            "key": "undated",
+            "type": "hiring-surge",
+            "quote": "招聘公告时间缺失",
+            "summary": "招聘公告时间缺失"
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "cio-appointment",
+      "versionId": "v1",
+      "title": "合成网页",
+      "body": "公司公告新任 CIO",
+      "companyPage": {
+        "entityId": "hy-sz",
+        "url": "https://hengyuan-sz.example/evidence/cio-appointment",
+        "kind": "public-web",
+        "state": "ok",
+        "retrievedAt": "2026-09-28",
+        "publishedAt": "2026-08-15",
+        "dimensions": [],
+        "facts": [],
+        "signals": [
+          {
+            "key": "cio-2026",
+            "type": "leadership-change",
+            "quote": "公司公告新任 CIO",
+            "summary": "公司公告新任 CIO"
+          }
+        ]
+      }
+    }
+  ]
+}

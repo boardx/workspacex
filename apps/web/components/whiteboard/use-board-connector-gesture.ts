@@ -132,15 +132,21 @@ export function useBoardConnectorGesture(props: Props) {
     const start = snap?.point ?? point;
     beginCreation({ ...(snap ? { from: snap.objectId } : { fromPoint: start }), toPoint: start, fromAnchor: snap?.anchor ?? "right", toAnchor: "left", type, startStyle: "none", endStyle: "arrow", lineStyle: "solid", label: "", semanticRelation: "" }, event);
   };
+  const hasMoved = (gesture: Gesture, point: ConnectorScenePoint, snapped = false) => {
+    if (gesture.moved) return true;
+    const distance = Math.hypot(point.x - gesture.initial.x, point.y - gesture.initial.y);
+    // Fine route adjustments and endpoint snaps can already be visible below 3 px.
+    return gesture.kind === "route" || snapped ? distance > 0 : distance * latest.current.viewport.zoom >= 3;
+  };
   const onPointerMove = (event: ConnectorOverlayPointerEvent) => {
     const gesture = activeRef.current, point = scenePoint(event);
     if (!gesture || (!gesture.nodes && event.pointerId !== gesture.pointerId) || !point) return;
     event.preventDefault(); event.stopPropagation();
     if (!legal(gesture)) { cancel(); return; }
-    const moved = gesture.moved || Math.hypot(point.x - gesture.initial.x, point.y - gesture.initial.y) * latest.current.viewport.zoom >= 3;
-    const next = { ...gesture, current: gesture.nodes && gesture.nodes.length >= WHITEBOARD_CONNECTOR_LIMITS.freeWaypointsMax + 2 ? gesture.nodes[gesture.nodes.length-1]! : point, moved, bypass: event.metaKey || event.ctrlKey, previewRevision: gesture.previewRevision + 1 };
+    const next = { ...gesture, current: gesture.nodes && gesture.nodes.length >= WHITEBOARD_CONNECTOR_LIMITS.freeWaypointsMax + 2 ? gesture.nodes[gesture.nodes.length-1]! : point, bypass: event.metaKey || event.ctrlKey, previewRevision: gesture.previewRevision + 1 };
     next.heldSnapTargetId = project(next).snap?.objectId;
     next.heldSnapTarget = latest.current.objects.find(object => object.id === next.heldSnapTargetId);
+    next.moved = hasMoved(gesture, point, !next.creating && Boolean(next.heldSnapTarget));
     activeRef.current = next; setActive(next);
   };
   const finishFree = () => {
@@ -160,22 +166,28 @@ export function useBoardConnectorGesture(props: Props) {
     event.preventDefault(); event.stopPropagation();
     // Fast/coalesced pointer drags can arrive as down → up with no React move.
     // The release coordinate is authoritative for the drag threshold as well.
-    const point = scenePoint(event), final = point ? { ...gesture, current: point, bypass: event.metaKey || event.ctrlKey, moved: gesture.moved || Math.hypot(point.x - gesture.initial.x, point.y - gesture.initial.y) * latest.current.viewport.zoom >= 3 } : gesture;
+    const point = scenePoint(event), final = point ? { ...gesture, current: point, bypass: event.metaKey || event.ctrlKey, moved: hasMoved(gesture, point) } : gesture;
     try {
       // React may not have rendered a remote transaction before this pointer release.
       const liveObjects = latest.current.readLiveObjects?.() ?? latest.current.objects;
       if (!legal(final, liveObjects) || !final.moved) { cancel(); return; }
-      // Re-evaluate intent at release, not at the last delivered move. Preserve
-      // the last candidate geometry only to detect a release onto a now denied
-      // target; it must never supply canonical geometry or authorize a write.
-      const { relationship, snap: liveSnap } = project(final, liveObjects);
-      const held = final.heldSnapTarget;
-      // A valid live candidate wins even when a revoked old target overlaps it.
-      // Consult historical geometry only to prevent silently detaching to free
-      // space when no live candidate exists at the release position.
-      if (!liveSnap && held && !liveObjects.some(object => object.id === held.id && !object.locked && !object.hidden)) {
-        const intentObjects = [...liveObjects.filter(object => object.id !== held.id), held];
-        if (project(final, intentObjects).snap?.objectId === held.id) { cancel(); return; }
+      const release = project(final, liveObjects);
+      let relationship = release.relationship;
+      const held = gesture.heldSnapTarget;
+      if (!release.snap && held && !final.bypass) {
+        const available = liveObjects.some(object => object.id === held.id && !object.locked && !object.hidden);
+        if (available && !final.creating) {
+          // A pointerup can land just past the snap boundary without a move
+          // clearing the cue. Resolve the last held snap against the live board.
+          const preview = project(gesture, liveObjects);
+          if (preview.snap?.objectId === held.id) relationship = preview.relationship;
+        } else if (!available) {
+          // Check the former target only to detect a revoked snap. A valid
+          // release candidate always wins and historical geometry never commits.
+          const intentObjects = [...liveObjects.filter(object => object.id !== held.id), held];
+          if (project(final, intentObjects).snap?.objectId === held.id ||
+              (!final.creating && project(gesture, intentObjects).snap?.objectId === held.id)) { cancel(); return; }
+        }
       }
       if (![relationship.from, relationship.to].every(id => !id || liveObjects.some(object => object.id === id && !object.locked && !object.hidden))) { cancel(); return; }
       const path = connectorResolvedPath(relationship, liveObjects);

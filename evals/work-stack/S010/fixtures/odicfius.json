@@ -1,0 +1,11 @@
+{
+  "documents": [
+    {
+      "sourceId": "fixture-acquisition",
+      "versionId": "v1",
+      "projectId": "fixture-visible",
+      "title": "Synthetic source",
+      "body": "合成跨境交易：中国企业对美国标的投资。"
+    }
+  ]
+}

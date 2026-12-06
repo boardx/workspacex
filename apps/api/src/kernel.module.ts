@@ -73,6 +73,11 @@ import { PgWhiteboardCollaborationStore } from './infrastructure/whiteboard/pg-c
 import { PgWhiteboardCommentStore } from './infrastructure/whiteboard/pg-whiteboard-comment-store';
 import { PgWhiteboardRecoveryAdapter } from './infrastructure/whiteboard/pg-whiteboard-recovery';
 import { WorkerWhiteboardUpdateValidator } from './infrastructure/whiteboard/update-validator';
+import { BoardThumbnailController } from './interface/controllers/board-thumbnail.controller';
+import { BOARD_THUMBNAIL_JOBS, BOARD_THUMBNAIL_RENDERER, BOARD_THUMBNAIL_SERVICE, BoardThumbnailService, type BoardThumbnailJobs } from './application/whiteboard/board-thumbnail';
+import { BoardThumbnailWorker } from './application/whiteboard/board-thumbnail-worker';
+import { PgBoardThumbnailJobs } from './infrastructure/whiteboard/pg-board-thumbnail-jobs';
+import { ChromiumBoardThumbnailRenderer } from './infrastructure/whiteboard/chromium-board-thumbnail-renderer';
 import { WhiteboardController, WhiteboardTagController } from './interface/controllers/whiteboard.controller';
 import { WHITEBOARD_REPOSITORY, WHITEBOARD_TAG_REPOSITORY } from './application/whiteboard/ports';
 import { DUPLICATE_BOARD_SERVICE } from './application/whiteboard/ports';
@@ -1402,6 +1407,7 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     InboxController,
     DesignWorkbenchController,
     WhiteboardController,
+    BoardThumbnailController,
     WhiteboardOperationController,
     ...(BOARD_AGENT_API_ACCEPTANCE ? [WhiteboardServiceActorController] : []),
     WhiteboardImportController,
@@ -3585,6 +3591,14 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
       provide: WHITEBOARD_REPOSITORY,
       useFactory: (db: DatabasePort) => new PgWhiteboardRepository(db, undefined, new PgWhiteboardProjectAccess()),
       inject: [DATABASE_PORT],
+    },
+    BoardThumbnailWorker,
+    { provide: BOARD_THUMBNAIL_JOBS, useFactory: (db: DatabasePort) => new PgBoardThumbnailJobs(db), inject: [DATABASE_PORT] },
+    { provide: BOARD_THUMBNAIL_RENDERER, useFactory: () => new ChromiumBoardThumbnailRenderer() },
+    {
+      provide: BOARD_THUMBNAIL_SERVICE,
+      useFactory: (boards: PgWhiteboardRepository, jobs: BoardThumbnailJobs) => new BoardThumbnailService(boards, jobs),
+      inject: [WHITEBOARD_REPOSITORY, BOARD_THUMBNAIL_JOBS],
     },
     {
       provide: WHITEBOARD_SECURE_OBJECT_STORE,

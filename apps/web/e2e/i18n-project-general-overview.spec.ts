@@ -102,6 +102,40 @@ test("project overview real linked whiteboard keeps canonical counts, raw title 
   await readRealOverview(page, project.id, () => page.reload()); await expect(recent).toContainText(rawTitle); await expect(page.getByTestId("project-general-overview-head")).toContainText("Project members");
 });
 
+test("board back control returns to the project or board library according to its entry", async ({ page }) => {
+  const project = await create(page, "board navigation");
+  const name = `Navigation board ${randomUUID()}`;
+  const created = await boardApi(page.request, project.token, "POST", W.operations.createBoard.path, W.CreateBoard.parse({ requestId: randomUUID(), name }));
+  expect(created.status()).toBe(201);
+  const board = W.Board.parse(await created.json());
+  const input = C.operations.linkProjectResource.in.parse({ projectId: project.id, kind: "whiteboard", resourceId: board.id });
+  const linked = await boardApi(page.request, project.token, "POST", C.operations.linkProjectResource.path.replace(":projectId", project.id), input);
+  C.operations.linkProjectResource.out.parse(await linked.json());
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(overviewHref(project.id));
+  await page.getByTestId(`project-general-overview-recent-whiteboard-${board.id}`).click();
+  const header = page.getByTestId("board-editor-header");
+  const backToProject = header.getByRole("button", { name: "Back to project" });
+  await expect(backToProject.getByText("Back to project")).toBeVisible();
+  await page.reload();
+  await backToProject.click();
+  await expect(page).toHaveURL(`/projects/${project.id}?tab=research&sub=whiteboard`);
+  await expect(page.getByTestId("project-content")).toHaveAttribute("data-filter", "whiteboard");
+  await expect(page.getByTestId(`project-resource-${board.id}`)).toBeVisible();
+
+  await page.setViewportSize({ width: 375, height: 900 });
+  await page.goto("/studio/board");
+  await page.getByTestId("board-search").fill(name);
+  await page.getByTestId(`board-open-${board.id}`).click();
+  const backToBoards = header.getByRole("button", { name: "Back to boards" });
+  await expect(backToBoards).toBeVisible();
+  await expect(backToBoards.locator("svg")).toBeVisible();
+  await backToBoards.click();
+  await expect(page).toHaveURL("/studio/board");
+  await expect(page.getByTestId("whiteboard-library")).toBeVisible();
+});
+
 test("project overview independent real nonmember receives the existing access denial instead of body data", async ({ page, browser }) => {
   const project = await create(page, "private"); const baseURL = test.info().project.use.baseURL;
   if (typeof baseURL !== "string") throw new Error("Canonical seeded baseURL is required");

@@ -50,6 +50,26 @@ export function readStoredObject(doc: Y.Doc, id: string): WhiteboardObject | und
   // endpoint geometry. Live canonical reads derive the merged relationship.
   return value ? (tombstones(doc).has(id) ? decode(id, value) : resolvedStoredConnector(decode(id, value), value, objectMap(doc))) : undefined;
 }
+/** Resolve inherited visibility consistently for full-board exports and their previews. */
+export function visibleWhiteboardObjects(objects: readonly WhiteboardObject[]): WhiteboardObject[] {
+  const byId = new Map(objects.map(object => [object.id, object]));
+  const visibility = new Map<string, boolean>();
+  return objects.filter(object => {
+    const chain = new Set<string>();
+    let current: WhiteboardObject | undefined = object;
+    let visible = true;
+    while (current) {
+      const known = visibility.get(current.id);
+      if (known !== undefined) { visible = known; break; }
+      if (current.hidden || chain.has(current.id)) { visible = false; break; }
+      chain.add(current.id);
+      current = current.parentId ? byId.get(current.parentId) : undefined;
+    }
+    for (const id of chain) visibility.set(id, visible);
+    return visible;
+  });
+}
+
 export function readObjects(doc: Y.Doc): WhiteboardObject[] {
   const alive = [...objectMap(doc)].filter(([id]) => !tombstones(doc).has(id)).map(([id, value]) => resolvedStoredConnector(decode(id, value), value, objectMap(doc)));
   const ids = new Set(alive.map(value => value.id));
@@ -193,11 +213,44 @@ function apply(doc: Y.Doc, commands: WhiteboardCommand[]): void {
     item.set('geometry', WhiteboardGeometry.parse({ ...bounds, width: Math.max(1, bounds.width), height: Math.max(1, bounds.height), rotation: 0 }));
   }
 }
+type UpdateAdmission = (update: Uint8Array, origin: unknown) => void;
+const updateAdmissions = new WeakMap<Y.Doc, UpdateAdmission>();
+
+/** Register the transport's local write limit without coupling the document to a transport. */
+export function setWhiteboardUpdateAdmission(doc: Y.Doc, admit: UpdateAdmission): () => void {
+  updateAdmissions.set(doc, admit);
+  return () => { if (updateAdmissions.get(doc) === admit) updateAdmissions.delete(doc); };
+}
+
+export function previewWhiteboardMutation<T>(doc: Y.Doc, candidate: Y.Doc, mutate: () => T, origin: unknown): T {
+  const admit = updateAdmissions.get(doc);
+  if (!admit) return mutate();
+
+  // Reuse the live client ID on the isolated clone so the encoded transaction
+  // has the same client and clock widths as the eventual local update.
+  candidate.clientID = doc.clientID;
+  let update: Uint8Array | undefined;
+  const capture = (bytes: Uint8Array) => { update = bytes; };
+  candidate.on('update', capture);
+  try {
+    const result = mutate();
+    if (update) admit(update, origin);
+    return result;
+  } finally {
+    candidate.off('update', capture);
+  }
+}
+
 /** Synchronous preflight means a failing batch never mutates the caller's document. Origin is not authentication. */
 export function executeCommands(doc: Y.Doc, input: unknown, origin: unknown): void {
   const commands = WhiteboardCommandBatch.parse(input);
   const candidate = cloneDocument(doc);
-  try { candidate.transact(() => apply(candidate, commands)); validateDocument(candidate); }
+  try {
+    previewWhiteboardMutation(doc, candidate, () => {
+      candidate.transact(() => apply(candidate, commands));
+      validateDocument(candidate);
+    }, origin);
+  }
   finally { candidate.destroy(); }
   doc.transact(() => apply(doc, commands), origin);
 }

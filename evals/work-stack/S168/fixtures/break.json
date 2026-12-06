@@ -1,0 +1,20 @@
+{
+  "documents": [
+    {
+      "sourceId": "quarterly",
+      "versionId": "v1",
+      "title": "Synthetic evaluation series",
+      "verifiedRecordKind": "trend-series",
+      "effective": true,
+      "body": "{\"kind\":\"file\",\"resolution\":\"period\",\"measure\":{\"unit\":\"ratio\",\"aggregation\":\"rate\",\"frequency\":\"Q\",\"timezone\":\"UTC\"},\"rows\":[{\"ts\":\"2022-01-01\",\"value\":0.1},{\"ts\":\"2022-04-01\",\"value\":0.1005},{\"ts\":\"2022-07-01\",\"value\":0.101},{\"ts\":\"2022-10-01\",\"value\":0.1},{\"ts\":\"2023-01-01\",\"value\":0.1005},{\"ts\":\"2023-04-01\",\"value\":0.101},{\"ts\":\"2023-07-01\",\"value\":0.1},{\"ts\":\"2023-10-01\",\"value\":0.1005},{\"ts\":\"2024-01-01\",\"value\":0.32},{\"ts\":\"2024-04-01\",\"value\":0.323},{\"ts\":\"2024-07-01\",\"value\":0.326},{\"ts\":\"2024-10-01\",\"value\":0.329},{\"ts\":\"2025-01-01\",\"value\":0.332},{\"ts\":\"2025-04-01\",\"value\":0.335},{\"ts\":\"2025-07-01\",\"value\":0.338},{\"ts\":\"2025-10-01\",\"value\":0.341}]}"
+    },
+    {
+      "sourceId": "approved-metric-boundary",
+      "versionId": "v1",
+      "title": "Synthetic approved evidence",
+      "verifiedRecordKind": "trend-definition-evidence",
+      "effective": true,
+      "body": "Synthetic fixture for local replay."
+    }
+  ]
+}

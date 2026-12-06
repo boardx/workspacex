@@ -1,0 +1,44 @@
+{
+  "documents": [
+    {
+      "sourceId": "fixture/calendar-month",
+      "versionId": "v1",
+      "title": "Synthetic calendar-month",
+      "body": "自然月口径的留存率 41%。",
+      "evidenceReview": {
+        "sourceKind": "system-export",
+        "originId": "calendar-month",
+        "observations": [
+          {
+            "topicTerms": [
+              "留存率"
+            ],
+            "observation": "自然月口径的留存率 41%",
+            "percent": 41,
+            "measurementBasis": "自然月"
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "fixture/rolling-month",
+      "versionId": "v1",
+      "title": "Synthetic rolling-month",
+      "body": "滚动 30 天口径的留存率 38%。",
+      "evidenceReview": {
+        "sourceKind": "system-export",
+        "originId": "rolling-month",
+        "observations": [
+          {
+            "topicTerms": [
+              "留存率"
+            ],
+            "observation": "滚动 30 天口径的留存率 38%",
+            "percent": 38,
+            "measurementBasis": "滚动 30 天"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -198,3 +198,79 @@ for (const creating of [true, false]) for (const mode of ['fast','slow','cancel'
     if (cleanupErrors.length) throw new AggregateError(cleanupErrors,'SNAP_CLEANUP_FAILURE');
   });
 }
+
+test('saves a fine waypoint move and a visible sticky snap through reload', async ({ page, request: api }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const title = 'Connector release persistence';
+  const token = await boardLogin(page);
+  const boardId = await createAcceptanceBoard(api, token, title);
+  try {
+    await operate(api, token, boardId, createCommands([
+      object('note-a', 'sticky', 280, 350, 'A', 160, 120),
+      object('note-b', 'sticky', 700, 350, 'B', 160, 120),
+      {
+        ...object(edgeId, 'connector', 385, 240, '', 190, 60),
+        connector: {
+          fromPoint: { x: 385, y: 240 }, toPoint: { x: 575, y: 300 },
+          type: 'elbow', route: { kind: 'elbow', waypoints: [{ x: 480, y: 245 }] },
+        },
+      },
+    ]));
+    await page.goto(`/studio/board/${boardId}`);
+    await expectBoardSynced(page, 30_000);
+    await select(page, edgeId);
+    const readConnector = async () => (await canonicalBoardSnapshot(api, token, boardId))
+      .objects.find(item => item.id === edgeId)?.connector;
+    const grab = async (id: string) => {
+      const handle = page.getByTestId(id);
+      await expect(handle).toBeVisible();
+      const box = (await handle.boundingBox())!;
+      const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      await page.mouse.move(point.x, point.y);
+      await page.mouse.down();
+      return point;
+    };
+
+    const waypoint = page.getByTestId('board-connector-handle-elbow-0');
+    const start = await grab('board-connector-handle-elbow-0');
+    await page.mouse.move(start.x + 2, start.y);
+    await expect.poll(async () => {
+      const box = await waypoint.boundingBox();
+      return box && box.x + box.width / 2;
+    }).toBeCloseTo(start.x + 2, 0);
+    expect((await readConnector())?.route).toEqual({ kind: 'elbow', waypoints: [{ x: 480, y: 245 }] });
+    await page.mouse.up();
+    await expect.poll(async () => (await readConnector())?.route)
+      .not.toEqual({ kind: 'elbow', waypoints: [{ x: 480, y: 245 }] });
+    const movedRoute = (await readConnector())?.route;
+    expect(movedRoute?.kind).toBe('elbow');
+    if (movedRoute?.kind === 'elbow') expect(movedRoute.waypoints[0]!.x).toBeGreaterThan(480);
+
+    await grab('board-connector-handle-to');
+    // Point inside note-b, 17 world units away from its left anchor.
+    const held = await targetPoint(page, 701, 393);
+    const released = await targetPoint(page, 699, 393);
+    await page.mouse.move(held.x, held.y, { steps: 8 });
+    await expect(page.getByTestId('board-connector-snap-cue')).toHaveAttribute('data-target-id', 'note-b');
+    expect((await readConnector())?.to).toBeUndefined();
+    const nativeInput = await page.context().newCDPSession(page);
+    try {
+      await nativeInput.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...released, button: 'left', clickCount: 1 });
+      await page.mouse.up();
+    } finally {
+      await nativeInput.detach();
+    }
+    await expect.poll(async () => (await readConnector())?.to).toBe('note-b');
+    const saved = await readConnector();
+    expect(saved).toMatchObject({ toAnchor: 'left', route: movedRoute });
+    expect(saved?.toPoint).toBeUndefined();
+
+    await page.reload();
+    await expectBoardSynced(page, 30_000);
+    await expect(page.getByTestId(`board-a11y-object-${edgeId}`)).toHaveAttribute('data-connector-to', 'note-b');
+    expect(await readConnector()).toEqual(saved);
+  } finally {
+    await deleteOwnedConnectorFixture(api, token, boardId, F.userId, title);
+  }
+});

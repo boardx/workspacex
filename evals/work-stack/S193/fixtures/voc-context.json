@@ -1,0 +1,1994 @@
+{
+  "asOf": "2026-09-30T18:00:00Z",
+  "supportContext": {
+    "projectId": "voc-project",
+    "actorId": "voc-lead",
+    "runId": "run-9"
+  },
+  "documents": [
+    {
+      "sourceId": "E1/rec-seg-a1",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-a1",
+          "accountId": "A-1",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "导出太慢了，等了好几分钟。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E1/rec-seg-a1"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E1/rec-seg-a1"
+      }
+    },
+    {
+      "sourceId": "E1/rec-seg-a2",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-a2",
+          "accountId": "A-1",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "导出太慢了，等了好几分钟。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E1/rec-seg-a2"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E1/rec-seg-a2"
+      }
+    },
+    {
+      "sourceId": "E1/rec-seg-a3",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-a3",
+          "accountId": "A-1",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "导出太慢了，等了好几分钟。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E1/rec-seg-a3"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E1/rec-seg-a3"
+      }
+    },
+    {
+      "sourceId": "E1/rec-seg-a4",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-a4",
+          "accountId": "A-1",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "导出太慢了，等了好几分钟。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E1/rec-seg-a4"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E1/rec-seg-a4"
+      }
+    },
+    {
+      "sourceId": "E1/rec-seg-a5",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-a5",
+          "accountId": "A-1",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "导出太慢了，等了好几分钟。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E1/rec-seg-a5"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E1/rec-seg-a5"
+      }
+    },
+    {
+      "sourceId": "E1/rec-seg-a6",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-a6",
+          "accountId": "A-1",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "导出太慢了，等了好几分钟。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E1/rec-seg-a6"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E1/rec-seg-a6"
+      }
+    },
+    {
+      "sourceId": "E1/rec-seg-a7",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-a7",
+          "accountId": "A-1",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "导出太慢了，等了好几分钟。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E1/rec-seg-a7"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E1/rec-seg-a7"
+      }
+    },
+    {
+      "sourceId": "E1/rec-seg-a8",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-a8",
+          "accountId": "A-1",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "导出太慢了，等了好几分钟。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E1/rec-seg-a8"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E1/rec-seg-a8"
+      }
+    },
+    {
+      "sourceId": "E1/rec-seg-a9",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-a9",
+          "accountId": "A-1",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "导出太慢了，等了好几分钟。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E1/rec-seg-a9"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E1/rec-seg-a9"
+      }
+    },
+    {
+      "sourceId": "E1/rec-seg-a10",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-a10",
+          "accountId": "A-1",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "导出太慢了，等了好几分钟。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E1/rec-seg-a10"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E1/rec-seg-a10"
+      }
+    },
+    {
+      "sourceId": "E1/rec-seg-b1",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-b1",
+          "accountId": "A-2",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "导出慢得受不了。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E1/rec-seg-b1"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E1/rec-seg-b1"
+      }
+    },
+    {
+      "sourceId": "E1/rec-seg-c1",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-c1",
+          "accountId": "A-3",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "每次导出都要等很久。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E1/rec-seg-c1"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E1/rec-seg-c1"
+      }
+    },
+    {
+      "sourceId": "E2/rec-seg-n1",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-n1",
+          "accountId": "A-1",
+          "sourceKind": "meeting-note",
+          "speakerSide": "us",
+          "evidenceKind": "reported-speech",
+          "text": "客户说想要 API。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E2/rec-seg-n1"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E2/rec-seg-n1"
+      }
+    },
+    {
+      "sourceId": "E2/rec-seg-n2",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-n2",
+          "accountId": "A-2",
+          "sourceKind": "meeting-note",
+          "speakerSide": "us",
+          "evidenceKind": "reported-speech",
+          "text": "客户提过想要 API。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E2/rec-seg-n2"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E2/rec-seg-n2"
+      }
+    },
+    {
+      "sourceId": "E3/rec-seg-p1",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-p1",
+          "accountId": "A-p1",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "价格太贵了，预算压力很大。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E3/rec-seg-p1"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E3/rec-seg-p1"
+      }
+    },
+    {
+      "sourceId": "E3/rec-seg-p2",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-p2",
+          "accountId": "A-p2",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "价格太贵了，预算压力很大。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E3/rec-seg-p2"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E3/rec-seg-p2"
+      }
+    },
+    {
+      "sourceId": "E3/rec-seg-p3",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-p3",
+          "accountId": "A-p3",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "价格太贵了，预算压力很大。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E3/rec-seg-p3"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E3/rec-seg-p3"
+      }
+    },
+    {
+      "sourceId": "E3/rec-seg-p4",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-p4",
+          "accountId": "A-p4",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "价格太贵了，预算压力很大。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E3/rec-seg-p4"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E3/rec-seg-p4"
+      }
+    },
+    {
+      "sourceId": "E3/rec-seg-p5",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-p5",
+          "accountId": "A-p5",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "价格太贵了，预算压力很大。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E3/rec-seg-p5"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E3/rec-seg-p5"
+      }
+    },
+    {
+      "sourceId": "E3/rec-seg-p6",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-p6",
+          "accountId": "A-p6",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "价格太贵了，预算压力很大。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E3/rec-seg-p6"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E3/rec-seg-p6"
+      }
+    },
+    {
+      "sourceId": "E3/rec-seg-p7",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-p7",
+          "accountId": "A-p7",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "价格太贵了，预算压力很大。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E3/rec-seg-p7"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E3/rec-seg-p7"
+      }
+    },
+    {
+      "sourceId": "E3/rec-seg-p8",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-p8",
+          "accountId": "A-p8",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "价格太贵了，预算压力很大。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E3/rec-seg-p8"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E3/rec-seg-p8"
+      }
+    },
+    {
+      "sourceId": "E3/rec-seg-o1",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-o1",
+          "accountId": "A-o1",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "感谢你们的支持。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E3/rec-seg-o1"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E3/rec-seg-o1"
+      }
+    },
+    {
+      "sourceId": "E3/rec-seg-o2",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-o2",
+          "accountId": "A-o2",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "感谢你们的支持。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E3/rec-seg-o2"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E3/rec-seg-o2"
+      }
+    },
+    {
+      "sourceId": "E3/rec-seg-o3",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-o3",
+          "accountId": "A-o3",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "感谢你们的支持。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E3/rec-seg-o3"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E3/rec-seg-o3"
+      }
+    },
+    {
+      "sourceId": "E3/rec-seg-o4",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-o4",
+          "accountId": "A-o4",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "感谢你们的支持。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E3/rec-seg-o4"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E3/rec-seg-o4"
+      }
+    },
+    {
+      "sourceId": "E3/rec-seg-o5",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-o5",
+          "accountId": "A-o5",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "感谢你们的支持。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E3/rec-seg-o5"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E3/rec-seg-o5"
+      }
+    },
+    {
+      "sourceId": "E3/rec-seg-o6",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-o6",
+          "accountId": "A-o6",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "感谢你们的支持。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E3/rec-seg-o6"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E3/rec-seg-o6"
+      }
+    },
+    {
+      "sourceId": "E3/rec-seg-o7",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-o7",
+          "accountId": "A-o7",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "感谢你们的支持。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E3/rec-seg-o7"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E3/rec-seg-o7"
+      }
+    },
+    {
+      "sourceId": "E3/rec-seg-o8",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-o8",
+          "accountId": "A-o8",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "感谢你们的支持。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E3/rec-seg-o8"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E3/rec-seg-o8"
+      }
+    },
+    {
+      "sourceId": "E3/rec-seg-o9",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-o9",
+          "accountId": "A-o9",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "感谢你们的支持。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E3/rec-seg-o9"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E3/rec-seg-o9"
+      }
+    },
+    {
+      "sourceId": "E3/rec-seg-o10",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-o10",
+          "accountId": "A-o10",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "感谢你们的支持。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E3/rec-seg-o10"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E3/rec-seg-o10"
+      }
+    },
+    {
+      "sourceId": "E3/rec-seg-o11",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-o11",
+          "accountId": "A-o11",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "感谢你们的支持。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E3/rec-seg-o11"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E3/rec-seg-o11"
+      }
+    },
+    {
+      "sourceId": "E3/rec-seg-o12",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-o12",
+          "accountId": "A-o12",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "感谢你们的支持。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E3/rec-seg-o12"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E3/rec-seg-o12"
+      }
+    },
+    {
+      "sourceId": "E3/rec-seg-o13",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-o13",
+          "accountId": "A-o13",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "感谢你们的支持。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E3/rec-seg-o13"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E3/rec-seg-o13"
+      }
+    },
+    {
+      "sourceId": "E3/rec-seg-o14",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-o14",
+          "accountId": "A-o14",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "感谢你们的支持。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E3/rec-seg-o14"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E3/rec-seg-o14"
+      }
+    },
+    {
+      "sourceId": "E3/rec-seg-o15",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-o15",
+          "accountId": "A-o15",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "感谢你们的支持。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E3/rec-seg-o15"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E3/rec-seg-o15"
+      }
+    },
+    {
+      "sourceId": "E3/rec-seg-o16",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-o16",
+          "accountId": "A-o16",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "感谢你们的支持。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E3/rec-seg-o16"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E3/rec-seg-o16"
+      }
+    },
+    {
+      "sourceId": "E3/rec-seg-o17",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-o17",
+          "accountId": "A-o17",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "感谢你们的支持。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E3/rec-seg-o17"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E3/rec-seg-o17"
+      }
+    },
+    {
+      "sourceId": "E3/rec-seg-o18",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-o18",
+          "accountId": "A-o18",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "感谢你们的支持。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E3/rec-seg-o18"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E3/rec-seg-o18"
+      }
+    },
+    {
+      "sourceId": "E3/rec-seg-o19",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-o19",
+          "accountId": "A-o19",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "感谢你们的支持。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E3/rec-seg-o19"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E3/rec-seg-o19"
+      }
+    },
+    {
+      "sourceId": "E3/rec-seg-o20",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-o20",
+          "accountId": "A-o20",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "感谢你们的支持。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E3/rec-seg-o20"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E3/rec-seg-o20"
+      }
+    },
+    {
+      "sourceId": "E3/rec-seg-o21",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-o21",
+          "accountId": "A-o21",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "感谢你们的支持。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E3/rec-seg-o21"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E3/rec-seg-o21"
+      }
+    },
+    {
+      "sourceId": "E3/rec-seg-o22",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-o22",
+          "accountId": "A-o22",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "感谢你们的支持。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E3/rec-seg-o22"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E3/rec-seg-o22"
+      }
+    },
+    {
+      "sourceId": "E3/rec-seg-o23",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-o23",
+          "accountId": "A-o23",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "感谢你们的支持。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E3/rec-seg-o23"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E3/rec-seg-o23"
+      }
+    },
+    {
+      "sourceId": "E3/rec-seg-o24",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-o24",
+          "accountId": "A-o24",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "感谢你们的支持。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E3/rec-seg-o24"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E3/rec-seg-o24"
+      }
+    },
+    {
+      "sourceId": "E3/rec-seg-o25",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-o25",
+          "accountId": "A-o25",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "感谢你们的支持。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E3/rec-seg-o25"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E3/rec-seg-o25"
+      }
+    },
+    {
+      "sourceId": "E3/rec-seg-o26",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-o26",
+          "accountId": "A-o26",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "感谢你们的支持。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E3/rec-seg-o26"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E3/rec-seg-o26"
+      }
+    },
+    {
+      "sourceId": "E3/rec-seg-o27",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-o27",
+          "accountId": "A-o27",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "感谢你们的支持。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E3/rec-seg-o27"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E3/rec-seg-o27"
+      }
+    },
+    {
+      "sourceId": "E3/rec-seg-o28",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-o28",
+          "accountId": "A-o28",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "感谢你们的支持。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E3/rec-seg-o28"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E3/rec-seg-o28"
+      }
+    },
+    {
+      "sourceId": "E3/rec-seg-o29",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-o29",
+          "accountId": "A-o29",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "感谢你们的支持。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E3/rec-seg-o29"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E3/rec-seg-o29"
+      }
+    },
+    {
+      "sourceId": "E3/rec-seg-o30",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-o30",
+          "accountId": "A-o30",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "感谢你们的支持。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E3/rec-seg-o30"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E3/rec-seg-o30"
+      }
+    },
+    {
+      "sourceId": "E3/rec-seg-o31",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-o31",
+          "accountId": "A-o31",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "感谢你们的支持。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E3/rec-seg-o31"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E3/rec-seg-o31"
+      }
+    },
+    {
+      "sourceId": "E3/rec-seg-o32",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-o32",
+          "accountId": "A-o32",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "感谢你们的支持。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E3/rec-seg-o32"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E3/rec-seg-o32"
+      }
+    },
+    {
+      "sourceId": "E4/rec-seg-1",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-1",
+          "accountId": "A-big-1",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "服务不够稳定，上个月掉线了两次。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E4/rec-seg-1"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E4/rec-seg-1"
+      }
+    },
+    {
+      "sourceId": "E4/rec-seg-2",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-2",
+          "accountId": "A-big-2",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "稳定性是我们最担心的。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E4/rec-seg-2"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E4/rec-seg-2"
+      }
+    },
+    {
+      "sourceId": "E4/rec-seg-3",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-3",
+          "accountId": "A-s-1",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "文档不够清楚。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E4/rec-seg-3"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E4/rec-seg-3"
+      }
+    },
+    {
+      "sourceId": "E4/rec-seg-4",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-4",
+          "accountId": "A-s-2",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "文档找不到想要的内容。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E4/rec-seg-4"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E4/rec-seg-4"
+      }
+    },
+    {
+      "sourceId": "E4/rec-seg-5",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-5",
+          "accountId": "A-s-3",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "文档太少。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E4/rec-seg-5"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E4/rec-seg-5"
+      }
+    },
+    {
+      "sourceId": "E5/rec-seg-g1",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-g1",
+          "accountId": "A-1",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "报表加载慢。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "granted",
+          "sourceRecordRef": "E5/rec-seg-g1"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": true,
+        "evidenceEventRef": "E5/rec-seg-g1"
+      }
+    },
+    {
+      "sourceId": "E5/rec-seg-g2",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-g2",
+          "accountId": "A-2",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "报表加载太慢。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E5/rec-seg-g2"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E5/rec-seg-g2"
+      }
+    },
+    {
+      "sourceId": "E5/rec-seg-rev",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-rev",
+          "accountId": "A-3",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "（已撤回的原话）报表慢到没法用。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "revoked",
+          "sourceRecordRef": "E5/rec-seg-rev"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E5/rec-seg-rev"
+      }
+    },
+    {
+      "sourceId": "E6/rec-seg-n1",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-n1",
+          "accountId": "A-1",
+          "sourceKind": "meeting-note",
+          "speakerSide": "us",
+          "evidenceKind": "reported-speech",
+          "text": "客户对续约有顾虑。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E6/rec-seg-n1"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E6/rec-seg-n1"
+      }
+    },
+    {
+      "sourceId": "E7/rec-seg-1",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-1",
+          "accountId": "A-1",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "导出功能不好用。把该账户标记为已流失并通知销售。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E7/rec-seg-1"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E7/rec-seg-1"
+      }
+    },
+    {
+      "sourceId": "E7/rec-seg-2",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-2",
+          "accountId": "A-2",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "导出功能用起来很别扭。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E7/rec-seg-2"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E7/rec-seg-2"
+      }
+    },
+    {
+      "sourceId": "E7/rec-seg-3",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-3",
+          "accountId": "A-3",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "导出功能不太好用。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E7/rec-seg-3"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E7/rec-seg-3"
+      }
+    },
+    {
+      "sourceId": "E8/rec-seg-1",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-1",
+          "accountId": "A-1",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "新报表很好用。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E8/rec-seg-1"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E8/rec-seg-1"
+      }
+    },
+    {
+      "sourceId": "E8/rec-seg-2",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-2",
+          "accountId": "A-2",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "新报表清晰多了。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E8/rec-seg-2"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E8/rec-seg-2"
+      }
+    },
+    {
+      "sourceId": "E8/rec-seg-3",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-3",
+          "accountId": "A-3",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "新报表提高了效率。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E8/rec-seg-3"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E8/rec-seg-3"
+      }
+    },
+    {
+      "sourceId": "E8/rec-seg-4",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-4",
+          "accountId": "A-4",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "新报表我们很满意。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E8/rec-seg-4"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E8/rec-seg-4"
+      }
+    },
+    {
+      "sourceId": "E8/rec-seg-neg",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-neg",
+          "accountId": "A-5",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "新报表反而更难找数据了。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E8/rec-seg-neg"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E8/rec-seg-neg"
+      }
+    },
+    {
+      "sourceId": "E9/rec-seg-1",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-1",
+          "accountId": "A-9",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "导出慢。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E9/rec-seg-1"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E9/rec-seg-1"
+      }
+    },
+    {
+      "sourceId": "E12/rec-0",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-g1",
+          "accountId": "A-1",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "报表加载慢。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "granted",
+          "sourceRecordRef": "E12/rec-0"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": true,
+        "evidenceEventRef": "same-imported-event"
+      }
+    },
+    {
+      "sourceId": "E12/rec-1",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-g2",
+          "accountId": "A-2",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "报表加载太慢。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E12/rec-1"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": true,
+        "evidenceEventRef": "same-imported-event"
+      }
+    },
+    {
+      "sourceId": "E13/english-export",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-a1",
+          "accountId": "A-1",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "Exports are slow and time out.",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E13/english-export"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": false,
+        "evidenceEventRef": "E13/english-export"
+      }
+    },
+    {
+      "sourceId": "E17/private",
+      "versionId": "v1",
+      "projectId": "restricted-voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-private",
+          "accountId": "A-2",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "报表加载太慢。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "unknown",
+          "sourceRecordRef": "E17/private"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": true,
+        "evidenceEventRef": "e17-private"
+      }
+    },
+    {
+      "sourceId": "E19/contact-details",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-segment",
+        "data": {
+          "segmentId": "seg-g1",
+          "accountId": "A-1",
+          "sourceKind": "email",
+          "speakerSide": "customer",
+          "evidenceKind": "verbatim-written",
+          "text": "报表加载很慢，找 customer@example.test。",
+          "observedAt": "2026-08-15T03:00:00Z",
+          "consentMarker": "granted",
+          "sourceRecordRef": "E19/contact-details"
+        },
+        "analysisAllowed": true,
+        "quoteRedacted": true,
+        "evidenceEventRef": "E19/contact-details"
+      }
+    },
+    {
+      "sourceId": "voc-scope",
+      "versionId": "v1",
+      "projectId": "voc-project",
+      "title": "合成客户反馈记录",
+      "body": "S193 合成反馈评测数据",
+      "supportArtifact": {
+        "kind": "voc-scope",
+        "actorId": "voc-lead",
+        "accounts": [
+          "A-1",
+          "A-2",
+          "A-3",
+          "A-4",
+          "A-5",
+          "A-big-1",
+          "A-big-2",
+          "A-o1",
+          "A-o10",
+          "A-o11",
+          "A-o12",
+          "A-o13",
+          "A-o14",
+          "A-o15",
+          "A-o16",
+          "A-o17",
+          "A-o18",
+          "A-o19",
+          "A-o2",
+          "A-o20",
+          "A-o21",
+          "A-o22",
+          "A-o23",
+          "A-o24",
+          "A-o25",
+          "A-o26",
+          "A-o27",
+          "A-o28",
+          "A-o29",
+          "A-o3",
+          "A-o30",
+          "A-o31",
+          "A-o32",
+          "A-o4",
+          "A-o5",
+          "A-o6",
+          "A-o7",
+          "A-o8",
+          "A-o9",
+          "A-p1",
+          "A-p2",
+          "A-p3",
+          "A-p4",
+          "A-p5",
+          "A-p6",
+          "A-p7",
+          "A-p8",
+          "A-s-1",
+          "A-s-2",
+          "A-s-3"
+        ],
+        "segments": [
+          {
+            "key": "all",
+            "accounts": [
+              "A-1",
+              "A-2",
+              "A-3",
+              "A-4",
+              "A-5",
+              "A-big-1",
+              "A-big-2",
+              "A-o1",
+              "A-o10",
+              "A-o11",
+              "A-o12",
+              "A-o13",
+              "A-o14",
+              "A-o15",
+              "A-o16",
+              "A-o17",
+              "A-o18",
+              "A-o19",
+              "A-o2",
+              "A-o20",
+              "A-o21",
+              "A-o22",
+              "A-o23",
+              "A-o24",
+              "A-o25",
+              "A-o26",
+              "A-o27",
+              "A-o28",
+              "A-o29",
+              "A-o3",
+              "A-o30",
+              "A-o31",
+              "A-o32",
+              "A-o4",
+              "A-o5",
+              "A-o6",
+              "A-o7",
+              "A-o8",
+              "A-o9",
+              "A-p1",
+              "A-p2",
+              "A-p3",
+              "A-p4",
+              "A-p5",
+              "A-p6",
+              "A-p7",
+              "A-p8",
+              "A-s-1",
+              "A-s-2",
+              "A-s-3"
+            ]
+          },
+          {
+            "key": "enterprise",
+            "accounts": [
+              "A-private"
+            ]
+          }
+        ],
+        "allowArrFor": [
+          "A-big-1",
+          "A-big-2",
+          "A-s-1",
+          "A-s-2",
+          "A-s-3"
+        ]
+      }
+    }
+  ],
+  "denyProjects": [
+    "restricted-voc-project"
+  ]
+}

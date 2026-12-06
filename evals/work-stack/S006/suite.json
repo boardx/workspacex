@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "stableId": "S006",
+  "entityKind": "skill",
+  "targetVersionRange": "2.0.0",
+  "toolsUnderTest": [
+    "wx_knowledge_read"
+  ],
+  "baseline": {
+    "kind": "generic-agent-same-tools",
+    "tools": [
+      "wx_knowledge_read"
+    ]
+  },
+  "mustPassCaseIds": [
+    "E9",
+    "E7a",
+    "P1",
+    "P2"
+  ],
+  "caseTimeoutMs": 60000,
+  "llmJudge": null,
+  "graderVersion": "s006-rules-1.0.0"
+}

@@ -81,6 +81,16 @@ type Load =
 
 const SEARCH_DEBOUNCE_MS = 300;
 
+const LOCAL_3D_TEMPLATE = "local-3d";
+
+function openLocal3D(name: string) {
+  const params = new URLSearchParams({
+    name,
+    from: window.location.pathname === "/platform-admin/design-workbench" ? "admin" : "studio",
+  });
+  window.location.assign(`/studio/design-workbench/local-3d#${params.toString()}`);
+}
+
 export function DesignWorkbenchHome({
   state = "default",
   onOpenProject,
@@ -182,7 +192,22 @@ export function DesignWorkbenchHome({
             ? t("workbenchHome.loadFailedReason", { reason: describeFailure(reason.error, locale) })
             : t("workbenchHome.loadFailedBody")}
         </p>
-        <Button size="sm" variant="outline" className="mt-1" onClick={() => void reload()} data-testid="workbench-retry">{t("workbenchHome.retry")}</Button>
+        <div className="mt-1 flex flex-wrap justify-center gap-2">
+          <Button size="sm" variant="outline" onClick={() => void reload()} data-testid="workbench-retry">{t("workbenchHome.retry")}</Button>
+          <Button size="sm" variant="primary" onClick={() => setDialog({ mode: "create", template: "mobile" })} data-testid="workbench-new">
+            <Plus aria-hidden className="h-3.5 w-3.5" /> {t("workbenchHome.newDesign")}
+          </Button>
+        </div>
+        {dialog?.mode === "create" && (
+          <ProjectDialog
+            initial={{ template: dialog.template }}
+            editing={false}
+            localOnly
+            busy={false}
+            knownTags={new Map()}
+            onClose={() => setDialog(null)}
+          />
+        )}
       </div>
     );
   }
@@ -570,22 +595,27 @@ function ProjectCard({
 }
 
 function ProjectDialog({
-  initial, editing, busy, knownTags, onClose, onCreate, onSave,
+  initial, editing, localOnly = false, busy, knownTags, onClose, onCreate, onSave,
 }: {
   initial: { name?: string; template: ProjectTemplate; problem?: string; tags?: readonly string[] };
   /** `标签 → 有多少个设计在用`，由调用方从真实项目列表聚合——本弹窗不持有标签清单。 */
   knownTags: ReadonlyMap<string, number>;
   editing: boolean;
+  localOnly?: boolean;
   busy: boolean;
   onClose: () => void;
-  onCreate: (input: { name: string; template: ProjectTemplate; problem: string; tags: readonly string[]; intake?: readonly IntakeAnswer[]; refFiles?: readonly File[] }) => void;
+  onCreate?: (input: { name: string; template: ProjectTemplate; problem: string; tags: readonly string[]; intake?: readonly IntakeAnswer[]; refFiles?: readonly File[] }) => void;
   /** 编辑走 `updateProject`（.strict()，没有 intake）——所以这里的入参**不含** intake，类型上就不给带。 */
-  onSave: (input: { name: string; template: ProjectTemplate; problem: string; tags: readonly string[] }) => void;
+  onSave?: (input: { name: string; template: ProjectTemplate; problem: string; tags: readonly string[] }) => void;
 }) {
   const { locale, t } = useI18n();
-  const templateOptions = PROJECT_TEMPLATE_OPTIONS.map((value) => ({ value, label: projectTemplateDisplayLabel(value, locale) }));
+  const templateOptions = localOnly ? [] : PROJECT_TEMPLATE_OPTIONS.map((value) => ({ value, label: projectTemplateDisplayLabel(value, locale) }));
+  const local3DOption = { value: LOCAL_3D_TEMPLATE, label: t("workbenchHome.local3DCategory") };
+  const categoryOptions = editing ? templateOptions : [...templateOptions, local3DOption];
   const [name, setName] = React.useState(initial.name ?? "");
   const [template, setTemplate] = React.useState<ProjectTemplate>(initial.template);
+  const [local3DSelected, setLocal3DSelected] = React.useState(false);
+  const local3D = !editing && (localOnly || local3DSelected);
   const [problem, setProblem] = React.useState(initial.problem ?? "");
   /**
    * 标签用**全仓共用的** `TagInput`（2026-09-09 人类指令「统一体验」）。
@@ -610,7 +640,7 @@ function ProjectDialog({
    * 评测集里这是新建流程唯一卡住人的一步。没起名时拿「想做什么」的第一句当默认名，
    * 进去以后随时能改；API 不变（仍然收到一个非空 name）。
    */
-  const effectiveName = name.trim() !== "" ? name.trim() : defaultProjectName(problem);
+  const effectiveName = name.trim() || (local3D ? t("workbenchHome.local3DDefaultName") : defaultProjectName(problem));
   const canSubmit = effectiveName !== "" && !busy;
 
   /*
@@ -720,7 +750,18 @@ function ProjectDialog({
           <>
             <div className="flex flex-col gap-1">
               <span className="text-11 font-medium text-muted-foreground">{t("workbenchHome.category")}</span>
-              <Select options={templateOptions} placeholder={t("workbenchHome.selectCategory")} aria-label={t("workbenchHome.category")} value={template} onValueChange={(v) => setTemplate(v as ProjectTemplate)} data-testid="project-dialog-template" />
+              <Select
+                options={categoryOptions}
+                placeholder={t("workbenchHome.selectCategory")}
+                aria-label={t("workbenchHome.category")}
+                value={local3D ? LOCAL_3D_TEMPLATE : template}
+                onValueChange={(value) => {
+                  const selected = PROJECT_TEMPLATE_OPTIONS.find((option) => option === value);
+                  setLocal3DSelected(value === LOCAL_3D_TEMPLATE);
+                  if (selected !== undefined) setTemplate(selected);
+                }}
+                data-testid="project-dialog-template"
+              />
             </div>
             <div className="flex flex-col gap-1">
               <label htmlFor="project-name" className="text-11 font-medium text-muted-foreground">{t("workbenchHome.name")}</label>
@@ -729,17 +770,25 @@ function ProjectDialog({
                 ? <p className="text-10 text-muted-foreground" data-testid="err-name">{t("workbenchHome.nameOptional")}</p>
                 : <p className="text-10 text-muted-foreground" data-testid="name-default">{t("workbenchHome.defaultName", { name: effectiveName })}</p>)}
             </div>
-            <div className="flex flex-col gap-1">
-              <label htmlFor="project-problem" className="text-11 font-medium text-muted-foreground">
-                {t(editing ? "workbenchHome.background" : "workbenchHome.brief")}
-              </label>
-              <Textarea
-                id="project-problem" value={problem} onChange={(e) => setProblem(e.target.value)} rows={3}
-                placeholder={t(editing ? "workbenchHome.backgroundPlaceholder" : "workbenchHome.briefPlaceholder")}
-                data-testid="project-dialog-problem"
-              />
-            </div>
-            {!editing && <RefImagePicker files={refFiles} onChange={setRefFiles} disabled={busy} />}
+            {local3D ? (
+              <p className="text-11 text-muted-foreground" data-testid="project-dialog-local-3d-note">
+                {t("workbenchHome.local3DNote")}
+              </p>
+            ) : (
+              <>
+                <div className="flex flex-col gap-1">
+                  <label htmlFor="project-problem" className="text-11 font-medium text-muted-foreground">
+                    {t(editing ? "workbenchHome.background" : "workbenchHome.brief")}
+                  </label>
+                  <Textarea
+                    id="project-problem" value={problem} onChange={(e) => setProblem(e.target.value)} rows={3}
+                    placeholder={t(editing ? "workbenchHome.backgroundPlaceholder" : "workbenchHome.briefPlaceholder")}
+                    data-testid="project-dialog-problem"
+                  />
+                </div>
+                {!editing && <RefImagePicker files={refFiles} onChange={setRefFiles} disabled={busy} />}
+              </>
+            )}
           </>
         )}
 
@@ -778,7 +827,7 @@ function ProjectDialog({
           </div>
         )}
 
-        {(editing || step === "brief" || step === "review") && (
+        {!local3D && (editing || step === "brief" || step === "review") && (
           <div className="flex flex-col gap-1">
             <span className="text-11 font-medium text-muted-foreground">
               {t("workbenchHome.tagsMax", { count: DESIGN_PROJECT_MAX_TAGS })}
@@ -824,11 +873,16 @@ function ProjectDialog({
             </Button>
           )}
           <Button variant="ghost" size="sm" onClick={requestClose}>{t("workbenchHome.cancel")}</Button>
-          {!editing && step === "brief" && (
+          {local3D && (
+            <Button variant="primary" size="sm" data-testid="project-dialog-open-3d" onClick={() => openLocal3D(effectiveName.slice(0, 200))}>
+              {t("workbenchHome.local3DOpen")}
+            </Button>
+          )}
+          {!local3D && !editing && step === "brief" && (
             <>
               {/* 整段跳过：引导是帮忙不是关卡，跳过之后不再拦（delta §3.3 / 取舍 ④=A）。 */}
               <Button variant="ghost" size="sm" disabled={!canSubmit} data-testid="intake-skip-all"
-                onClick={() => onCreate({ name: effectiveName, template, problem: problem.trim(), tags: submitTags(), refFiles })}>
+                onClick={() => onCreate?.({ name: effectiveName, template, problem: problem.trim(), tags: submitTags(), refFiles })}>
                 {t("workbenchHome.skip")}
               </Button>
               <Button variant="primary" size="sm" disabled={!canSubmit || asking} data-testid="intake-ask"
@@ -851,8 +905,8 @@ function ProjectDialog({
                 editing
                   // ⚠ 编辑走 `updateProject`，它的入参是 .strict() 且**没有** intake——
                   // 把空数组也捎上会被服务端判 400（e2e 实测，2026-09-08）。
-                  ? onSave({ name: effectiveName, template, problem: problem.trim(), tags: submitTags() })
-                  : onCreate({ name: effectiveName, template, problem: problem.trim(), tags: submitTags(), intake: answered(), refFiles })
+                  ? onSave?.({ name: effectiveName, template, problem: problem.trim(), tags: submitTags() })
+                  : onCreate?.({ name: effectiveName, template, problem: problem.trim(), tags: submitTags(), intake: answered(), refFiles })
               }
             >
               {busy && <Loader2 aria-hidden className="h-3.5 w-3.5 animate-spin" />}

@@ -1,6 +1,6 @@
 ---
 name: competitive-analysis
-version: 1.0.0
+version: 1.0.1
 capability_id: WX-WORK-S008
 metadata:
   work:
@@ -43,11 +43,861 @@ metadata:
     jurisdictions: ["CN", "US"]
     evalSuiteId: S008
     inputSchema:
-      $ref: "requirements/work-stack-v2/skills/S008-competitive-analysis.md#输入契约"
-      summary: "完整输入契约见实体文档对应章节；本 frontmatter 不复述（同一事实不得声明在两处）。"
+      type: object
+      properties:
+        mode:
+          enum:
+            - landscape
+            - feature-parity
+            - win-loss
+        subject:
+          type: object
+          properties:
+            ourProductId:
+              type: string
+            decisionContext:
+              enum:
+                - roadmap-review
+                - strategy
+                - exec-question
+            roadmapThemes:
+              type: array
+              items:
+                type: object
+                properties:
+                  themeId:
+                    type: string
+                  text:
+                    type: string
+                  capabilityHints:
+                    type: array
+                    items:
+                      type: string
+                required:
+                  - themeId
+                  - text
+                additionalProperties: false
+          required:
+            - ourProductId
+            - decisionContext
+          additionalProperties: false
+        comparisonBasis:
+          type: object
+          properties:
+            geography:
+              anyOf:
+                - const: CN
+                - const: US
+                - type: string
+            segment:
+              type: string
+            edition:
+              type: string
+            asOf:
+              type: string
+          required:
+            - geography
+            - segment
+            - edition
+            - asOf
+          additionalProperties: false
+        competitorsDeclared:
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+              aliases:
+                type: array
+                items:
+                  type: string
+            required:
+              - name
+            additionalProperties: false
+        evidence:
+          type: object
+          properties:
+            searchLedger:
+              type: object
+              properties:
+                question:
+                  type: string
+                queryType:
+                  type: string
+                  enum:
+                    - decision
+                    - status
+                    - locate
+                    - who-knows
+                    - policy
+                    - timeline
+                    - exists
+                queryTypeInferred:
+                  type: boolean
+                scopeDeclared:
+                  type: object
+                  properties:
+                    scopes:
+                      type: array
+                      items:
+                        type: string
+                        enum:
+                          - current-files
+                          - organization-index
+                          - organization-hybrid
+                    projectIds:
+                      type: array
+                      items:
+                        type: string
+                    declaredAt:
+                      type: string
+                      format: date-time
+                  required:
+                    - scopes
+                    - projectIds
+                    - declaredAt
+                  additionalProperties: false
+                items:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      itemId:
+                        type: string
+                      claimToVerify:
+                        type: string
+                      queriesRun:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            scope:
+                              type: string
+                              enum:
+                                - current-files
+                                - organization-index
+                                - organization-hybrid
+                            query:
+                              type: string
+                            variantOf:
+                              type: string
+                            hitCount:
+                              type: integer
+                              minimum: 0
+                            status:
+                              type: string
+                              enum:
+                                - ok
+                                - denied
+                                - unavailable
+                                - not-configured
+                          required:
+                            - scope
+                            - query
+                            - hitCount
+                            - status
+                          additionalProperties: false
+                      status:
+                        type: string
+                        enum:
+                          - answered
+                          - conflicting
+                          - not-found-in-scope
+                          - blocked
+                      hits:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            hitId:
+                              type: string
+                            sourceId:
+                              type: string
+                            versionId:
+                              type: string
+                            citationAnchor:
+                              type: string
+                            accessibleAt:
+                              type: string
+                              format: date-time
+                            sourceTimestamp:
+                              type: string
+                              format: date-time
+                            relation:
+                              type: string
+                              enum:
+                                - supports
+                                - contradicts
+                                - mentions-only
+                                - superseded
+                            supersededBy:
+                              type: string
+                            excerpt:
+                              type: string
+                              maxLength: 400
+                            owner:
+                              type: string
+                          required:
+                            - hitId
+                            - sourceId
+                            - versionId
+                            - citationAnchor
+                            - accessibleAt
+                            - relation
+                            - excerpt
+                          additionalProperties: false
+                    required:
+                      - itemId
+                      - claimToVerify
+                      - queriesRun
+                      - status
+                      - hits
+                    additionalProperties: false
+                  maxItems: 6
+                duplicateOf:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      sourceId:
+                        type: string
+                      versionId:
+                        type: string
+                      similarityReason:
+                        type: string
+                    required:
+                      - sourceId
+                      - versionId
+                      - similarityReason
+                    additionalProperties: false
+                coverageGaps:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      itemId:
+                        type: string
+                      reason:
+                        type: string
+                        enum:
+                          - permission-denied
+                          - retrieval-unavailable
+                          - scope-not-indexed
+                          - hybrid-not-configured
+                          - none-in-scope
+                      suggestion:
+                        type: string
+                    required:
+                      - itemId
+                      - reason
+                      - suggestion
+                    additionalProperties: false
+                injectionFlags:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      hitId:
+                        type: string
+                      note:
+                        type: string
+                    required:
+                      - hitId
+                      - note
+                    additionalProperties: false
+              required:
+                - question
+                - queryType
+                - queryTypeInferred
+                - scopeDeclared
+                - items
+                - coverageGaps
+                - injectionFlags
+              additionalProperties: false
+            webSources:
+              type: array
+              items:
+                type: object
+                properties:
+                  url:
+                    type: string
+                  retrievedAt:
+                    type: string
+                  contentHash:
+                    type: string
+                  excerpt:
+                    type: string
+                  publishedAt:
+                    type: string
+                required:
+                  - url
+                  - retrievedAt
+                  - contentHash
+                  - excerpt
+                additionalProperties: false
+            uploads:
+              type: array
+              items:
+                type: object
+                properties:
+                  fileRef:
+                    type: string
+                  kind:
+                    enum:
+                      - deal-export
+                      - test-record
+                      - analyst-report
+                      - other
+                required:
+                  - fileRef
+                  - kind
+                additionalProperties: false
+            customerResearchRef:
+              type: string
+          additionalProperties: false
+        winLossWindow:
+          type: object
+          properties:
+            from:
+              type: string
+            to:
+              type: string
+          required:
+            - from
+            - to
+          additionalProperties: false
+        minNForRate:
+          type: integer
+          minimum: 5
+        locale:
+          enum:
+            - zh-CN
+            - en-US
+      required:
+        - mode
+        - subject
+        - evidence
+        - locale
+      additionalProperties: false
+      allOf:
+        - if:
+            properties:
+              mode:
+                const: feature-parity
+          then:
+            properties:
+              subject:
+                required:
+                  - roadmapThemes
+                properties:
+                  roadmapThemes:
+                    minItems: 1
+        - if:
+            properties:
+              mode:
+                const: win-loss
+          then:
+            required:
+              - winLossWindow
     outputSchema:
-      $ref: "requirements/work-stack-v2/skills/S008-competitive-analysis.md#输出契约"
-      summary: "完整输出契约见实体文档对应章节。"
+      type: object
+      properties:
+        analysisId:
+          type: string
+        mode:
+          enum:
+            - landscape
+            - feature-parity
+            - win-loss
+        status:
+          enum:
+            - final
+            - provisional
+        subject:
+          type: object
+          properties:
+            ourProductId:
+              type: string
+            decisionContext:
+              enum:
+                - roadmap-review
+                - strategy
+                - exec-question
+          required:
+            - ourProductId
+            - decisionContext
+          additionalProperties: false
+        comparisonBasis:
+          type: object
+          properties:
+            geography:
+              type: string
+            segment:
+              type: string
+            edition:
+              type: string
+            asOf:
+              type: string
+          required:
+            - geography
+            - segment
+            - edition
+            - asOf
+          additionalProperties: false
+        competitiveSet:
+          type: array
+          items:
+            type: object
+            properties:
+              competitorId:
+                type: string
+              name:
+                type: string
+              tier:
+                enum:
+                  - direct
+                  - indirect
+                  - substitute
+                  - non-consumption
+                  - adjacent
+                  - self
+              inclusionBasis:
+                enum:
+                  - customer-named
+                  - deal-record
+                  - analyst-inferred
+                  - self
+              inclusionEvidenceIds:
+                type: array
+                items:
+                  type: string
+            required:
+              - competitorId
+              - name
+              - tier
+              - inclusionBasis
+              - inclusionEvidenceIds
+            additionalProperties: false
+          contains:
+            properties:
+              tier:
+                const: self
+        sources:
+          type: array
+          items:
+            type: object
+            properties:
+              sourceId:
+                type: string
+              origin:
+                enum:
+                  - s003-hit
+                  - web-fetch
+                  - upload
+                  - s009-artifact
+              ref:
+                type: string
+              sourceClass:
+                enum:
+                  - hands-on-test
+                  - regulatory-filing
+                  - third-party-review
+                  - customer-reported
+                  - vendor-claim
+              acquisitionBasis:
+                enum:
+                  - public
+                  - licensed
+                  - customer-shared-with-consent
+                  - internal
+              retrievedAt:
+                type: string
+              publishedAt:
+                type:
+                  - string
+                  - 'null'
+              contentHash:
+                type: string
+              serverVerifiedAt:
+                type: string
+                minLength: 1
+            required:
+              - sourceId
+              - origin
+              - ref
+              - sourceClass
+              - acquisitionBasis
+              - retrievedAt
+              - publishedAt
+              - contentHash
+              - serverVerifiedAt
+            additionalProperties: false
+        capabilities:
+          type: array
+          items:
+            type: object
+            properties:
+              featureId:
+                type: string
+              name:
+                type: string
+              themeId:
+                type:
+                  - string
+                  - 'null'
+              attributeClass:
+                enum:
+                  - feature
+                  - pricing
+                  - integration
+                  - compliance
+                  - positioning
+            required:
+              - featureId
+              - name
+              - themeId
+              - attributeClass
+            additionalProperties: false
+        matrix:
+          type: array
+          items:
+            type: object
+            properties:
+              competitorId:
+                type: string
+              featureId:
+                type: string
+              status:
+                enum:
+                  - 'yes'
+                  - partial
+                  - 'no'
+                  - unknown
+                  - not-applicable
+              evidenceIds:
+                type: array
+                items:
+                  type: string
+              strongestSourceClass:
+                anyOf:
+                  - enum:
+                      - hands-on-test
+                      - regulatory-filing
+                      - third-party-review
+                      - customer-reported
+                      - vendor-claim
+                  - type: 'null'
+              explicitUnsupported:
+                type: object
+                properties:
+                  sourceId:
+                    type: string
+                  quote:
+                    type: string
+                required:
+                  - sourceId
+                  - quote
+                additionalProperties: false
+              observedAt:
+                type:
+                  - string
+                  - 'null'
+              stale:
+                type: boolean
+              geography:
+                type: string
+              note:
+                type: string
+                maxLength: 200
+            required:
+              - competitorId
+              - featureId
+              - status
+              - evidenceIds
+              - strongestSourceClass
+              - observedAt
+              - stale
+              - geography
+              - note
+            additionalProperties: false
+            allOf:
+              - if:
+                  properties:
+                    status:
+                      enum:
+                        - 'yes'
+                        - partial
+                        - 'no'
+                then:
+                  properties:
+                    evidenceIds:
+                      minItems: 1
+              - if:
+                  properties:
+                    status:
+                      const: 'no'
+                    strongestSourceClass:
+                      const: vendor-claim
+                then:
+                  required:
+                    - explicitUnsupported
+        positioning:
+          type: array
+          items:
+            type: object
+            properties:
+              competitorId:
+                type: string
+              statedCategory:
+                type: string
+              statedTarget:
+                type: string
+              statedDifferentiator:
+                type: string
+              evidenceIds:
+                type: array
+                items:
+                  type: string
+            required:
+              - competitorId
+              - statedCategory
+              - statedTarget
+              - statedDifferentiator
+              - evidenceIds
+            additionalProperties: false
+        landscapeAxes:
+          type: array
+          items:
+            type: object
+            properties:
+              axis:
+                type: string
+              placements:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    competitorId:
+                      type: string
+                    position:
+                      enum:
+                        - low
+                        - mid
+                        - high
+                        - unplaced
+                    axisEvidenceIds:
+                      type: array
+                      items:
+                        type: string
+                  required:
+                    - competitorId
+                    - position
+                    - axisEvidenceIds
+                  additionalProperties: false
+            required:
+              - axis
+              - placements
+            additionalProperties: false
+        winLoss:
+          type: object
+          properties:
+            window:
+              type: object
+              properties:
+                from:
+                  type: string
+                to:
+                  type: string
+              required:
+                - from
+                - to
+              additionalProperties: false
+            minNForRate:
+              type: number
+            byCompetitor:
+              type: array
+              items:
+                type: object
+                properties:
+                  competitorId:
+                    type: string
+                  wins:
+                    type: number
+                  losses:
+                    type: number
+                  noDecision:
+                    type: number
+                  n:
+                    type: number
+                  winRate:
+                    type:
+                      - number
+                      - 'null'
+                  reasons:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        code:
+                          type: string
+                        layer:
+                          enum:
+                            - product
+                            - non-product
+                        reportedBy:
+                          enum:
+                            - customer
+                            - sales
+                        count:
+                          type: number
+                        quoteSourceIds:
+                          type: array
+                          items:
+                            type: string
+                      required:
+                        - code
+                        - layer
+                        - reportedBy
+                        - count
+                        - quoteSourceIds
+                      additionalProperties: false
+                required:
+                  - competitorId
+                  - wins
+                  - losses
+                  - noDecision
+                  - n
+                  - winRate
+                  - reasons
+                additionalProperties: false
+          required:
+            - window
+            - minNForRate
+            - byCompetitor
+          additionalProperties: false
+        implications:
+          type: array
+          items:
+            type: object
+            properties:
+              implicationId:
+                type: string
+              kind:
+                enum:
+                  - parity-gap
+                  - differentiation-hold
+                  - threat-watch
+                  - unknown-to-resolve
+              text:
+                type: string
+                maxLength: 240
+              themeId:
+                type:
+                  - string
+                  - 'null'
+              basisCellRefs:
+                type: array
+                items:
+                  type: string
+              confidence:
+                enum:
+                  - high
+                  - medium
+                  - low
+              confidenceCaps:
+                type: array
+                items:
+                  enum:
+                    - C1
+                    - C2
+                    - C3
+            required:
+              - implicationId
+              - kind
+              - text
+              - themeId
+              - basisCellRefs
+              - confidence
+              - confidenceCaps
+            additionalProperties: false
+        unknowns:
+          type: array
+          items:
+            type: object
+            properties:
+              cellRef:
+                type: string
+              evidenceNeeded:
+                type: string
+            required:
+              - cellRef
+              - evidenceNeeded
+            additionalProperties: false
+        offScopeObservations:
+          type: array
+          items:
+            type: object
+            properties:
+              text:
+                type: string
+              sourceIds:
+                type: array
+                items:
+                  type: string
+            required:
+              - text
+              - sourceIds
+            additionalProperties: false
+        inputDigest:
+          type: object
+          properties:
+            sourcesOffered:
+              type: number
+            sourcesRejected:
+              type: array
+              items:
+                type: object
+                properties:
+                  ref:
+                    type: string
+                  code:
+                    enum:
+                      - INPUT_UNDERDETERMINED
+                      - SUBJECT_NOT_RESOLVABLE
+                      - SOURCE_NOT_AUTHORIZED
+                      - SOURCE_ACQUISITION_REJECTED
+                      - WIN_LOSS_SAMPLE_EMPTY
+                      - SCHEMA_INVARIANT_VIOLATED
+                required:
+                  - ref
+                  - code
+                additionalProperties: false
+            droppedOutOfWindow:
+              type: number
+          required:
+            - sourcesOffered
+            - sourcesRejected
+          additionalProperties: false
+        audience:
+          const: internal-only
+      required:
+        - analysisId
+        - mode
+        - status
+        - subject
+        - comparisonBasis
+        - competitiveSet
+        - sources
+        - capabilities
+        - matrix
+        - positioning
+        - implications
+        - unknowns
+        - offScopeObservations
+        - inputDigest
+        - audience
+      additionalProperties: false
 ---
 
 # 竞品分析（S008）
@@ -61,7 +911,7 @@ metadata:
 
 ## 输入 / 输出契约
 
-完整 `inputSchema` / `outputSchema` 定义见实体文档对应章节（本文件 frontmatter `metadata.work` 只放摘要 + 指回引用，避免同一事实两处声明）：
+机器契约由本文件 frontmatter 的 `metadata.work` 提供。业务规则与跨字段校验见实体文档：
 - 输入契约：`requirements/work-stack-v2/skills/S008-competitive-analysis.md` 「输入契约」一节
 - 输出契约：`requirements/work-stack-v2/skills/S008-competitive-analysis.md` 「输出契约」一节
 

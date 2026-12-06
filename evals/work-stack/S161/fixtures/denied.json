@@ -1,0 +1,22 @@
+{
+  "documents": [
+    {
+      "sourceId": "fixture/data",
+      "versionId": "v1",
+      "title": "Synthetic statistical-dataset",
+      "verifiedRecordKind": "statistical-dataset",
+      "body": "{\"entries\":[{\"count\":100,\"row\":{\"arm\":\"control\",\"metric\":1}},{\"count\":400,\"row\":{\"arm\":\"control\",\"metric\":0}},{\"count\":160,\"row\":{\"arm\":\"treatment\",\"metric\":1}},{\"count\":340,\"row\":{\"arm\":\"treatment\",\"metric\":0}}]}",
+      "projectId": "fixture-project-denied"
+    },
+    {
+      "sourceId": "fixture/validate",
+      "versionId": "v1",
+      "title": "Synthetic statistical-validation",
+      "verifiedRecordKind": "statistical-validation",
+      "body": "{\"gate\":\"pass\",\"requiredCaveats\":[],\"ruleSetDigest\":\"fixture-rule-digest\",\"snapshotSha256\":\"76a032d901d5964de7008565a82ce6cd6130af0757b97e12279ee991b8ee0742\"}"
+    }
+  ],
+  "denyProjects": [
+    "fixture-project-denied"
+  ]
+}

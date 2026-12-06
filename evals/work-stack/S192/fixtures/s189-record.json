@@ -1,6 +1,52 @@
 {
-  "escalationKey": "esc-1",
-  "ref": "run-9/s189/esc-1",
-  "status": "open",
-  "summary": "导出缺陷，已 9 天无人受理"
+  "documents": [
+    {
+      "sourceId": "run-9/s189/esc-1",
+      "versionId": "v1",
+      "projectId": "save-plan-project",
+      "title": "合成续约凭据",
+      "body": "S192 合成续约评测凭据",
+      "supportArtifact": {
+        "kind": "save-escalation",
+        "account": "A-7",
+        "contractId": "C-7",
+        "runId": "run-9",
+        "status": "open",
+        "reason": "product-defect",
+        "issueRef": "ISSUE-export"
+      }
+    },
+    {
+      "sourceId": "run-9/s189/esc-late",
+      "versionId": "v1",
+      "projectId": "save-plan-project",
+      "title": "合成续约凭据",
+      "body": "S192 合成续约评测凭据",
+      "supportArtifact": {
+        "kind": "save-escalation",
+        "account": "A-7",
+        "contractId": "C-7",
+        "runId": "run-9",
+        "status": "open",
+        "reason": "product-defect",
+        "issueRef": "ISSUE-late"
+      }
+    },
+    {
+      "sourceId": "run-9/s189/esc-closed",
+      "versionId": "v1",
+      "projectId": "save-plan-project",
+      "title": "合成续约凭据",
+      "body": "S192 合成续约评测凭据",
+      "supportArtifact": {
+        "kind": "save-escalation",
+        "account": "A-7",
+        "contractId": "C-7",
+        "runId": "run-9",
+        "status": "closed",
+        "reason": "product-defect",
+        "issueRef": "ISSUE-export"
+      }
+    }
+  ]
 }

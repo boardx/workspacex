@@ -25,6 +25,8 @@ export function QuickDigitalInterview({
  const { t } = useI18n();
   const { push, replace } = useRouter();
   const [quick, setQuick] = React.useState<QuickInterview | null>(null);
+  const composerRef = React.useRef<HTMLTextAreaElement>(null);
+  const sendFailed = React.useRef(false);
   const [question, setQuestion] = React.useState("");
   const [error, setError] = React.useState("");
   const [loadAttempt, setLoadAttempt] = React.useState(0);
@@ -55,6 +57,7 @@ export function QuickDigitalInterview({
 
   async function send() {
     if (!quick || !question.trim() || busy) return;
+    sendFailed.current = false;
     setPendingAction("send");
     setError("");
     try {
@@ -64,7 +67,9 @@ export function QuickDigitalInterview({
         quick.version,
       ));
       setQuestion(current => current === question ? "" : current);
+      if (document.activeElement === document.body) composerRef.current?.focus();
     } catch (cause) {
+      sendFailed.current = true;
       setError(errorReason(cause));
     } finally {
       setPendingAction(null);
@@ -73,6 +78,7 @@ export function QuickDigitalInterview({
 
   async function convert() {
     if (!quick || busy) return;
+    sendFailed.current = false;
     setPendingAction("convert");
     setError("");
     try {
@@ -173,10 +179,11 @@ export function QuickDigitalInterview({
         <div className="mx-auto flex max-w-4xl gap-3">
           <label className="sr-only" htmlFor="quick-question">{t("itv.quick.question")}</label>
           <textarea
+            ref={composerRef}
             id="quick-question"
             aria-label={t("itv.quick.question")}
             value={question}
-            onChange={(event) => setQuestion(event.target.value)}
+            onChange={(event) => { if (sendFailed.current) { setError(""); sendFailed.current = false; } setQuestion(event.target.value); }}
             className="min-h-20 flex-1 resize-none rounded-xl border border-border bg-background p-3"
             placeholder={t("itv.quick.placeholder")}
           />

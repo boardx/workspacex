@@ -33,5 +33,55 @@
       "dimension": "where",
       "text": "同集群其它节点"
     }
+  ],
+  "documents": [
+    {
+      "sourceId": "src:ev1",
+      "versionId": "v1",
+      "title": "Synthetic RCA source",
+      "verifiedRecordKind": "rca-evidence",
+      "rcaEvidenceKind": "metric",
+      "effective": true,
+      "body": "disk_usage 达 100% @02:10",
+      "rcaSubject": {
+        "incidentId": "inc-2026-0928-7"
+      }
+    },
+    {
+      "sourceId": "src:ev2",
+      "versionId": "v1",
+      "title": "Synthetic RCA source",
+      "verifiedRecordKind": "rca-evidence",
+      "rcaEvidenceKind": "change-record",
+      "effective": true,
+      "body": "02:00 磁盘阈值告警静默至 06:00（维护窗口）",
+      "rcaSubject": {
+        "incidentId": "inc-2026-0928-7"
+      }
+    },
+    {
+      "sourceId": "src:ev3",
+      "versionId": "v1",
+      "title": "Synthetic RCA source",
+      "verifiedRecordKind": "rca-evidence",
+      "rcaEvidenceKind": "log",
+      "effective": true,
+      "body": "logrotate exit code 1 since 3 days",
+      "rcaSubject": {
+        "incidentId": "inc-2026-0928-7"
+      }
+    },
+    {
+      "sourceId": "src:ev4",
+      "versionId": "v1",
+      "title": "Synthetic RCA source",
+      "verifiedRecordKind": "rca-evidence",
+      "rcaEvidenceKind": "document",
+      "effective": true,
+      "body": "同集群 logrotate 正常的节点磁盘 41%",
+      "rcaSubject": {
+        "incidentId": "inc-2026-0928-7"
+      }
+    }
   ]
 }

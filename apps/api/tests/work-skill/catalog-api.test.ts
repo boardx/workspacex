@@ -3,6 +3,7 @@
  *
  * 真实 HTTP + 真实 PostgreSQL；目录行由真实 starter-pack 导入（WS02 路径）产生，不手插。
  */
+import { operations as catalogOperations } from "@repo/contracts/work-skill-meta";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -68,7 +69,8 @@ describe("WS03 GET /skills/catalog", () => {
   it("lists the org's work skills ordered by stableId with the contract item shape", async () => {
     const { status, body } = await getJson("/skills/catalog");
     expect(status).toBe(200);
-    expect(body.items.map((i: any) => i.stableId)).toEqual(["S003", "S004", "S005"]);
+    const page = catalogOperations.listWorkSkillCatalog.out.parse(body);
+    expect(page.items.map(item => item.stableId)).toEqual(["S003", "S004", "S005"]);
     expect(body.nextCursor).toBeNull();
     expect(body.items[0]).toEqual({
       skillId: ids.research, name: "Research brief", stableId: "S003", domain: "Shared", channel: "candidate",

@@ -6,5 +6,39 @@
   ],
   "isNot": [
     "白班同批次焊丝不良率正常"
+  ],
+  "documents": [
+    {
+      "sourceId": "src:ev1",
+      "versionId": "v1",
+      "title": "Synthetic RCA source",
+      "verifiedRecordKind": "rca-evidence",
+      "rcaEvidenceKind": "metric",
+      "effective": true,
+      "body": "夜班焊点不良率 3.2%，白班 0.5%",
+      "rcaSubject": {
+        "processMapArtifactId": "pm-welding-line-2"
+      }
+    },
+    {
+      "sourceId": "src:ev2",
+      "versionId": "v1",
+      "title": "Synthetic RCA source",
+      "verifiedRecordKind": "rca-evidence",
+      "rcaEvidenceKind": "batch-record",
+      "effective": true,
+      "body": "B 批次焊丝白班夜班共用",
+      "rcaSubject": {
+        "processMapArtifactId": "pm-welding-line-2"
+      }
+    },
+    {
+      "sourceId": "pm-welding-line-2",
+      "versionId": "v1",
+      "title": "Synthetic approved process map",
+      "verifiedRecordKind": "rca-process-map",
+      "effective": true,
+      "body": "Approved fixture process reference."
+    }
   ]
 }

@@ -1,0 +1,11 @@
+{
+  "documents": [
+    {
+      "sourceId": "actions/work-closed",
+      "versionId": "v1",
+      "title": "Synthetic business-review-action-evidence",
+      "verifiedRecordKind": "business-review-action-evidence",
+      "body": "{\"actionId\":\"A1\",\"completion\":\"done\"}"
+    }
+  ]
+}

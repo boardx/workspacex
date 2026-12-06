@@ -96,6 +96,22 @@ export function ResearchIntake({ sessionId, session, workflow, onSession, onWork
   const [voiceBusy, setVoiceBusy] = React.useState(false);
   const [importBusy, setImportBusy] = React.useState(false);
   const [inputError, setInputError] = React.useState<MessageKey | null>(null);
+  const [importedName, setImportedName] = React.useState<string | null>(null);
+  const uploadButton = React.useRef<HTMLButtonElement>(null);
+  const goalInput = React.useRef<HTMLTextAreaElement>(null);
+  const importErrorId = React.useId();
+  const refocusImport = React.useRef(false);
+  React.useLayoutEffect(() => {
+    if (!refocusImport.current || importBusy) return;
+    refocusImport.current = false;
+    if (document.activeElement !== document.body && document.activeElement !== uploadButton.current) return;
+    if (inputError) uploadButton.current?.focus();
+    else if (goalInput.current) {
+      goalInput.current.focus();
+      const end = goalInput.current.value.length;
+      goalInput.current.setSelectionRange(end, end);
+    }
+  }, [importBusy, inputError, importedName]);
   const fileInput = React.useRef<HTMLInputElement>(null);
   const [submitFailed, setSubmitFailed] = React.useState(false);
   const failureAlert = React.useRef<HTMLParagraphElement>(null);
@@ -104,16 +120,16 @@ export function ResearchIntake({ sessionId, session, workflow, onSession, onWork
     setBrief((current) => ({ ...current, goal: current.goal ? `${current.goal}\n\n${text}` : text }));
   }, []);
   async function importFile(file: File) {
-    setImportBusy(true); setInputError(null);
+    setImportBusy(true); setInputError(null); setImportedName(null);
     try {
       if (!/\.(txt|md|markdown|csv)$/i.test(file.name)) throw new Error("research.intake.fileType");
       if (file.size > 2 * 1024 * 1024) throw new Error("research.intake.fileSize");
       const text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
       if (text.includes("\0")) throw new Error("research.intake.fileNull");
       if (!text.trim()) throw new Error("research.intake.fileEmpty");
-      appendInput(text);
+      appendInput(text); setImportedName(file.name);
     } catch (cause) { setInputError(cause instanceof Error && ["research.intake.fileType", "research.intake.fileSize", "research.intake.fileEmpty", "research.intake.fileNull"].includes(cause.message) ? cause.message as MessageKey : "research.intake.fileRead"); }
-    finally { setImportBusy(false); }
+    finally { refocusImport.current = true; setImportBusy(false); }
   }
   const baseline = session?.brief ?? initialBrief;
   React.useEffect(() => { onDirtyChange?.(voiceBusy || importBusy || Boolean(voicePreview) || JSON.stringify(brief) !== JSON.stringify(baseline)); }, [brief, baseline, voiceBusy, importBusy, voicePreview, onDirtyChange]);
@@ -224,14 +240,15 @@ export function ResearchIntake({ sessionId, session, workflow, onSession, onWork
           <h2 className="text-xl font-bold">{t("research.intake.heading")}</h2>
           {!sessionId && <p className="text-sm text-muted-foreground">{t("research.intake.onlineRequired")}</p>}
           <div className="flex min-h-56 flex-1 flex-col rounded-lg border border-border p-4">
-            <Textarea value={voicePreview ? (brief.goal ? `${brief.goal}\n\n${voicePreview}` : voicePreview) : brief.goal} readOnly={voiceBusy || importBusy} maxLength={Math.max(goalLimit, brief.goal.length)} onChange={(event) => patch("goal", event.target.value)} data-testid="research-brief-goal" aria-label={t("research.intake.goal")} aria-invalid={brief.goal.length > goalLimit || undefined} aria-describedby={brief.goal.length > goalLimit ? "research-goal-error" : undefined} className="min-h-48 flex-1 resize-y border-0 p-0 text-sm leading-relaxed shadow-none focus-visible:ring-2" placeholder={t("research.intake.placeholder")} />
+            <Textarea ref={goalInput} value={voicePreview ? (brief.goal ? `${brief.goal}\n\n${voicePreview}` : voicePreview) : brief.goal} readOnly={voiceBusy || importBusy} maxLength={Math.max(goalLimit, brief.goal.length)} onChange={(event) => patch("goal", event.target.value)} data-testid="research-brief-goal" aria-label={t("research.intake.goal")} aria-invalid={brief.goal.length > goalLimit || undefined} aria-describedby={brief.goal.length > goalLimit ? "research-goal-error" : undefined} className="min-h-48 flex-1 resize-y border-0 p-0 text-sm leading-relaxed shadow-none focus-visible:ring-2" placeholder={t("research.intake.placeholder")} />
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <InterviewVoiceInput sessionToken={authSession?.sessionToken ?? ""} disabled={submitting || importBusy} onAppend={appendInput} onPreview={setVoicePreview} onBusyChange={setVoiceBusy} />
-              <WorkflowActionButton variant="outline" disabled={submitting || voiceBusy || importBusy} onClick={() => fileInput.current?.click()}><Upload className="mr-2 size-4" />{t(importBusy ? "research.intake.importing" : "research.intake.upload")}</WorkflowActionButton>
+              <WorkflowActionButton ref={uploadButton} variant="outline" loading={importBusy} aria-describedby={inputError ? importErrorId : undefined} disabled={submitting || voiceBusy || importBusy} onClick={() => fileInput.current?.click()}><Upload className="mr-2 size-4" />{t(importBusy ? "research.intake.importing" : "research.intake.upload")}</WorkflowActionButton>
               <input ref={fileInput} type="file" accept=".txt,.md,.markdown,.csv" aria-label={t("research.intake.uploadLabel")} hidden disabled={submitting || voiceBusy || importBusy} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void importFile(file); }} />
               <span className="ml-auto text-xs text-muted-foreground">{brief.goal.length} / {goalLimit}</span>
             </div>
-            {inputError && <p role="alert" className="mt-2 text-sm text-destructive">{t(inputError)}</p>}
+            {importedName && <p role="status" className="mt-2 break-words text-sm text-muted-foreground">{t("research.intake.importedFile", { name: importedName })}</p>}
+            {inputError && <p id={importErrorId} role="alert" className="mt-2 text-sm text-destructive">{t(inputError)}</p>}
           </div>
           <details open={detailsOpen} onToggle={(event) => setDetailsOpen(event.currentTarget.open)} className="text-sm"><summary className="cursor-pointer text-muted-foreground">{t("research.intake.details")}</summary><div className="mt-3 space-y-3">
           <Field label={t(optionalBriefLabels.topic)}><Input value={brief.topic} {...fieldConstraints("topic")} onChange={(event) => patch("topic", event.target.value)} data-testid="research-brief-topic" aria-label={t("research.intake.topic")} /></Field>

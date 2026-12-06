@@ -1,0 +1,1422 @@
+{
+  "documents": [
+    {
+      "sourceId": "ratio-def",
+      "versionId": "v1",
+      "title": "Synthetic metrics review record",
+      "body": "Synthetic time series",
+      "metricsArtifact": {
+        "kind": "definition",
+        "value": {
+          "skill": "S166",
+          "definitionId": "ratio-def",
+          "version": 1,
+          "unit": "user"
+        }
+      }
+    },
+    {
+      "sourceId": "active-def",
+      "versionId": "v1",
+      "title": "Synthetic metrics review record",
+      "body": "Synthetic time series",
+      "metricsArtifact": {
+        "kind": "definition",
+        "value": {
+          "skill": "S166",
+          "definitionId": "active-def",
+          "version": 1,
+          "unit": "user",
+          "action": "app-open"
+        }
+      }
+    },
+    {
+      "sourceId": "org-def",
+      "versionId": "v1",
+      "title": "Synthetic metrics review record",
+      "body": "Synthetic time series",
+      "metricsArtifact": {
+        "kind": "definition",
+        "value": {
+          "skill": "S166",
+          "definitionId": "org-def",
+          "version": 1,
+          "unit": "organization"
+        }
+      }
+    },
+    {
+      "sourceId": "activation-def",
+      "versionId": "v1",
+      "title": "Synthetic metrics review record",
+      "body": "Synthetic time series",
+      "metricsArtifact": {
+        "kind": "definition",
+        "value": {
+          "skill": "S074",
+          "definitionId": "activation-def",
+          "version": 1,
+          "unit": "user"
+        }
+      }
+    },
+    {
+      "sourceId": "latency-def",
+      "versionId": "v1",
+      "title": "Synthetic metrics review record",
+      "body": "Synthetic time series",
+      "metricsArtifact": {
+        "kind": "definition",
+        "value": {
+          "skill": "S166",
+          "definitionId": "latency-def",
+          "version": 1,
+          "unit": "user"
+        }
+      }
+    },
+    {
+      "sourceId": "changed-def",
+      "versionId": "v1",
+      "title": "Synthetic metrics review record",
+      "body": "Synthetic time series",
+      "metricsArtifact": {
+        "kind": "definition",
+        "value": {
+          "skill": "S166",
+          "definitionId": "changed-def",
+          "version": 1,
+          "unit": "user",
+          "definitionChanges": [
+            "2026-04-08"
+          ],
+          "action": "doc-edit"
+        }
+      }
+    },
+    {
+      "sourceId": "tax-def",
+      "versionId": "v1",
+      "title": "Synthetic metrics review record",
+      "body": "Synthetic time series",
+      "metricsArtifact": {
+        "kind": "definition",
+        "value": {
+          "skill": "S166",
+          "definitionId": "tax-def",
+          "version": 1,
+          "unit": "user",
+          "taxBasis": "inclusive",
+          "precedingTaxBasis": "exclusive"
+        }
+      }
+    },
+    {
+      "sourceId": "kpi-up",
+      "versionId": "v1",
+      "title": "Synthetic metrics review record",
+      "body": "Synthetic time series",
+      "metricsArtifact": {
+        "kind": "kpi",
+        "value": {
+          "kpiId": "kpi-up",
+          "level": "L0",
+          "direction": "up",
+          "target": {
+            "value": 0.15
+          }
+        }
+      }
+    },
+    {
+      "sourceId": "kpi-secondary",
+      "versionId": "v1",
+      "title": "Synthetic metrics review record",
+      "body": "Synthetic time series",
+      "metricsArtifact": {
+        "kind": "kpi",
+        "value": {
+          "kpiId": "kpi-secondary",
+          "level": "L1",
+          "direction": "up",
+          "target": {
+            "value": 0.15
+          }
+        }
+      }
+    },
+    {
+      "sourceId": "kpi-latency",
+      "versionId": "v1",
+      "title": "Synthetic metrics review record",
+      "body": "Synthetic time series",
+      "metricsArtifact": {
+        "kind": "kpi",
+        "value": {
+          "kpiId": "kpi-latency",
+          "level": "L1",
+          "direction": "down",
+          "target": {
+            "value": 60
+          }
+        }
+      }
+    },
+    {
+      "sourceId": "kpi-detail",
+      "versionId": "v1",
+      "title": "Synthetic metrics review record",
+      "body": "Synthetic time series",
+      "metricsArtifact": {
+        "kind": "kpi",
+        "value": {
+          "kpiId": "kpi-detail",
+          "level": "L2",
+          "direction": "up",
+          "target": {
+            "value": 0.15
+          }
+        }
+      }
+    },
+    {
+      "sourceId": "kpi-strict",
+      "versionId": "v1",
+      "title": "Synthetic metrics review record",
+      "body": "Synthetic time series",
+      "metricsArtifact": {
+        "kind": "kpi",
+        "value": {
+          "kpiId": "kpi-strict",
+          "level": "L0",
+          "direction": "up",
+          "thresholds": {
+            "minSampleSize": 2000,
+            "warning": 0.15
+          }
+        }
+      }
+    },
+    {
+      "sourceId": "flat-report",
+      "versionId": "v1",
+      "title": "Synthetic metrics review record",
+      "body": "Synthetic time series",
+      "metricsArtifact": {
+        "kind": "data",
+        "value": {
+          "id": "flat-report",
+          "metricId": "conversion",
+          "kind": "report",
+          "points": [
+            {
+              "periodStart": "2026-02-09",
+              "value": 0.121,
+              "numerator": 1210,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-02-16",
+              "value": 0.118,
+              "numerator": 1180,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-02-23",
+              "value": 0.124,
+              "numerator": 1240,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-03-02",
+              "value": 0.12,
+              "numerator": 1200,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-03-09",
+              "value": 0.119,
+              "numerator": 1190,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-03-16",
+              "value": 0.123,
+              "numerator": 1230,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-03-23",
+              "value": 0.122,
+              "numerator": 1220,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-03-30",
+              "value": 0.12,
+              "numerator": 1200,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-04-06",
+              "value": 0.117,
+              "numerator": 1170,
+              "denominator": 10000
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "drop-report",
+      "versionId": "v1",
+      "title": "Synthetic metrics review record",
+      "body": "Synthetic time series",
+      "metricsArtifact": {
+        "kind": "data",
+        "value": {
+          "id": "drop-report",
+          "metricId": "conversion",
+          "kind": "report",
+          "points": [
+            {
+              "periodStart": "2026-02-09",
+              "value": 0.121,
+              "numerator": 1210,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-02-16",
+              "value": 0.118,
+              "numerator": 1180,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-02-23",
+              "value": 0.124,
+              "numerator": 1240,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-03-02",
+              "value": 0.12,
+              "numerator": 1200,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-03-09",
+              "value": 0.119,
+              "numerator": 1190,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-03-16",
+              "value": 0.123,
+              "numerator": 1230,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-03-23",
+              "value": 0.122,
+              "numerator": 1220,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-03-30",
+              "value": 0.12,
+              "numerator": 1200,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-04-06",
+              "value": 0.098,
+              "numerator": 980,
+              "denominator": 10000
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "changed-report",
+      "versionId": "v1",
+      "title": "Synthetic metrics review record",
+      "body": "Synthetic time series",
+      "metricsArtifact": {
+        "kind": "data",
+        "value": {
+          "id": "changed-report",
+          "metricId": "weekly-active",
+          "kind": "report",
+          "points": [
+            {
+              "periodStart": "2026-02-09",
+              "value": 100
+            },
+            {
+              "periodStart": "2026-02-16",
+              "value": 100
+            },
+            {
+              "periodStart": "2026-02-23",
+              "value": 100
+            },
+            {
+              "periodStart": "2026-03-02",
+              "value": 100
+            },
+            {
+              "periodStart": "2026-03-09",
+              "value": 100
+            },
+            {
+              "periodStart": "2026-03-16",
+              "value": 100
+            },
+            {
+              "periodStart": "2026-03-23",
+              "value": 100
+            },
+            {
+              "periodStart": "2026-03-30",
+              "value": 100
+            },
+            {
+              "periodStart": "2026-04-06",
+              "value": 69
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "stale-report",
+      "versionId": "v1",
+      "title": "Synthetic metrics review record",
+      "body": "Synthetic time series",
+      "metricsArtifact": {
+        "kind": "data",
+        "value": {
+          "id": "stale-report",
+          "metricId": "register",
+          "kind": "report",
+          "points": [
+            {
+              "periodStart": "2026-04-06",
+              "value": 0.2,
+              "numerator": 2000,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-04-07",
+              "value": 0.2,
+              "numerator": 2000,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-04-08",
+              "value": 0.2,
+              "numerator": 2000,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-04-09",
+              "value": 0.2,
+              "numerator": 2000,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-04-10",
+              "value": 0.2,
+              "numerator": 2000,
+              "denominator": 10000
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "small-report",
+      "versionId": "v1",
+      "title": "Synthetic metrics review record",
+      "body": "Synthetic time series",
+      "metricsArtifact": {
+        "kind": "data",
+        "value": {
+          "id": "small-report",
+          "metricId": "conversion",
+          "kind": "report",
+          "points": [
+            {
+              "periodStart": "2026-02-09",
+              "value": 0.121,
+              "numerator": 1210,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-02-16",
+              "value": 0.118,
+              "numerator": 1180,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-02-23",
+              "value": 0.124,
+              "numerator": 1240,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-03-02",
+              "value": 0.12,
+              "numerator": 1200,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-03-09",
+              "value": 0.119,
+              "numerator": 1190,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-03-16",
+              "value": 0.123,
+              "numerator": 1230,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-03-23",
+              "value": 0.122,
+              "numerator": 1220,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-03-30",
+              "value": 0.12,
+              "numerator": 1200,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-04-06",
+              "value": 0.01,
+              "numerator": 1,
+              "denominator": 100
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "mix-report",
+      "versionId": "v1",
+      "title": "Synthetic metrics review record",
+      "body": "Synthetic time series",
+      "metricsArtifact": {
+        "kind": "data",
+        "value": {
+          "id": "mix-report",
+          "metricId": "paid-conversion",
+          "kind": "report",
+          "points": [
+            {
+              "periodStart": "2026-02-09",
+              "value": 0.05,
+              "numerator": 500,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-02-16",
+              "value": 0.05,
+              "numerator": 500,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-02-23",
+              "value": 0.05,
+              "numerator": 500,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-03-02",
+              "value": 0.05,
+              "numerator": 500,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-03-09",
+              "value": 0.05,
+              "numerator": 500,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-03-16",
+              "value": 0.05,
+              "numerator": 500,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-03-23",
+              "value": 0.05,
+              "numerator": 500,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-03-30",
+              "value": 0.06,
+              "numerator": 360,
+              "denominator": 6000,
+              "segment": {
+                "channel": "organic"
+              }
+            },
+            {
+              "periodStart": "2026-03-30",
+              "value": 0.035,
+              "numerator": 140,
+              "denominator": 4000,
+              "segment": {
+                "channel": "paid"
+              }
+            },
+            {
+              "periodStart": "2026-04-06",
+              "value": 0.06,
+              "numerator": 240,
+              "denominator": 4000,
+              "segment": {
+                "channel": "organic"
+              }
+            },
+            {
+              "periodStart": "2026-04-06",
+              "value": 0.035,
+              "numerator": 210,
+              "denominator": 6000,
+              "segment": {
+                "channel": "paid"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "simpson-report",
+      "versionId": "v1",
+      "title": "Synthetic metrics review record",
+      "body": "Synthetic time series",
+      "metricsArtifact": {
+        "kind": "data",
+        "value": {
+          "id": "simpson-report",
+          "metricId": "retention",
+          "kind": "report",
+          "points": [
+            {
+              "periodStart": "2026-02-09",
+              "value": 0.815,
+              "numerator": 8150,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-02-16",
+              "value": 0.815,
+              "numerator": 8150,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-02-23",
+              "value": 0.815,
+              "numerator": 8150,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-03-02",
+              "value": 0.815,
+              "numerator": 8150,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-03-09",
+              "value": 0.815,
+              "numerator": 8150,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-03-16",
+              "value": 0.815,
+              "numerator": 8150,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-03-23",
+              "value": 0.815,
+              "numerator": 8150,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-03-30",
+              "value": 0.9,
+              "numerator": 4950,
+              "denominator": 5500,
+              "segment": {
+                "platform": "ios"
+              }
+            },
+            {
+              "periodStart": "2026-03-30",
+              "value": 0.8,
+              "numerator": 2800,
+              "denominator": 3500,
+              "segment": {
+                "platform": "android"
+              }
+            },
+            {
+              "periodStart": "2026-03-30",
+              "value": 0.4,
+              "numerator": 400,
+              "denominator": 1000,
+              "segment": {
+                "platform": "web"
+              }
+            },
+            {
+              "periodStart": "2026-04-06",
+              "value": 0.92,
+              "numerator": 920,
+              "denominator": 1000,
+              "segment": {
+                "platform": "ios"
+              }
+            },
+            {
+              "periodStart": "2026-04-06",
+              "value": 0.81,
+              "numerator": 1215,
+              "denominator": 1500,
+              "segment": {
+                "platform": "android"
+              }
+            },
+            {
+              "periodStart": "2026-04-06",
+              "value": 0.43,
+              "numerator": 3225,
+              "denominator": 7500,
+              "segment": {
+                "platform": "web"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "primary-report",
+      "versionId": "v1",
+      "title": "Synthetic metrics review record",
+      "body": "Synthetic time series",
+      "metricsArtifact": {
+        "kind": "data",
+        "value": {
+          "id": "primary-report",
+          "metricId": "org-seats",
+          "kind": "report",
+          "points": [
+            {
+              "periodStart": "2026-02-09",
+              "value": 10
+            },
+            {
+              "periodStart": "2026-02-16",
+              "value": 11
+            },
+            {
+              "periodStart": "2026-02-23",
+              "value": 9
+            },
+            {
+              "periodStart": "2026-03-02",
+              "value": 10
+            },
+            {
+              "periodStart": "2026-03-09",
+              "value": 11
+            },
+            {
+              "periodStart": "2026-03-16",
+              "value": 10
+            },
+            {
+              "periodStart": "2026-03-23",
+              "value": 9
+            },
+            {
+              "periodStart": "2026-03-30",
+              "value": 10
+            },
+            {
+              "periodStart": "2026-04-06",
+              "value": 10
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "latency-report",
+      "versionId": "v1",
+      "title": "Synthetic metrics review record",
+      "body": "Synthetic time series",
+      "metricsArtifact": {
+        "kind": "data",
+        "value": {
+          "id": "latency-report",
+          "metricId": "latency",
+          "kind": "report",
+          "points": [
+            {
+              "periodStart": "2026-02-09",
+              "value": 40
+            },
+            {
+              "periodStart": "2026-02-16",
+              "value": 42
+            },
+            {
+              "periodStart": "2026-02-23",
+              "value": 41
+            },
+            {
+              "periodStart": "2026-03-02",
+              "value": 43
+            },
+            {
+              "periodStart": "2026-03-09",
+              "value": 40
+            },
+            {
+              "periodStart": "2026-03-16",
+              "value": 41
+            },
+            {
+              "periodStart": "2026-03-23",
+              "value": 42
+            },
+            {
+              "periodStart": "2026-03-30",
+              "value": 41
+            },
+            {
+              "periodStart": "2026-04-06",
+              "value": 41
+            }
+          ],
+          "qualityIssues": [
+            {
+              "periodStart": "2026-03-02",
+              "kind": "incomplete"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "search-report",
+      "versionId": "v1",
+      "title": "Synthetic metrics review record",
+      "body": "Synthetic time series",
+      "metricsArtifact": {
+        "kind": "data",
+        "value": {
+          "id": "search-report",
+          "metricId": "search",
+          "kind": "report",
+          "points": [
+            {
+              "periodStart": "2026-02-09",
+              "value": 0.121,
+              "numerator": 1210,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-02-16",
+              "value": 0.118,
+              "numerator": 1180,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-02-23",
+              "value": 0.124,
+              "numerator": 1240,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-03-02",
+              "value": 0.12,
+              "numerator": 1200,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-03-09",
+              "value": 0.119,
+              "numerator": 1190,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-03-16",
+              "value": 0.123,
+              "numerator": 1230,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-03-23",
+              "value": 0.122,
+              "numerator": 1220,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-03-30",
+              "value": 0.12,
+              "numerator": 1200,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-04-06",
+              "value": 0.119,
+              "numerator": 1190,
+              "denominator": 10000
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "partial-launch",
+      "versionId": "v1",
+      "title": "Synthetic metrics review record",
+      "body": "Synthetic time series",
+      "metricsArtifact": {
+        "kind": "data",
+        "value": {
+          "id": "partial-launch",
+          "metricId": "search",
+          "kind": "report",
+          "points": [
+            {
+              "periodStart": "2026-02-09",
+              "value": 0.121,
+              "numerator": 1210,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-02-16",
+              "value": 0.118,
+              "numerator": 1180,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-02-23",
+              "value": 0.124,
+              "numerator": 1240,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-03-02",
+              "value": 0.12,
+              "numerator": 1200,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-03-09",
+              "value": 0.119,
+              "numerator": 1190,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-03-16",
+              "value": 0.123,
+              "numerator": 1230,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-03-23",
+              "value": 0.122,
+              "numerator": 1220,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-03-30",
+              "value": 0.12,
+              "numerator": 1200,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-04-06",
+              "value": 0.4,
+              "numerator": 4000,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-04-13",
+              "value": 0.119,
+              "numerator": 1190,
+              "denominator": 10000
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "holiday-report",
+      "versionId": "v1",
+      "title": "Synthetic metrics review record",
+      "body": "Synthetic time series",
+      "metricsArtifact": {
+        "kind": "data",
+        "value": {
+          "id": "holiday-report",
+          "metricId": "dau",
+          "kind": "report",
+          "points": [
+            {
+              "periodStart": "2025-12-22",
+              "value": 100
+            },
+            {
+              "periodStart": "2025-12-29",
+              "value": 100
+            },
+            {
+              "periodStart": "2026-01-05",
+              "value": 100
+            },
+            {
+              "periodStart": "2026-01-12",
+              "value": 100
+            },
+            {
+              "periodStart": "2026-01-19",
+              "value": 100
+            },
+            {
+              "periodStart": "2026-01-26",
+              "value": 100
+            },
+            {
+              "periodStart": "2026-02-02",
+              "value": 100
+            },
+            {
+              "periodStart": "2026-02-09",
+              "value": 100
+            },
+            {
+              "periodStart": "2026-02-16",
+              "value": 75
+            },
+            {
+              "periodStart": "2025-02-03",
+              "value": 72.81553398058253
+            },
+            {
+              "periodStart": "2025-02-17",
+              "value": 90
+            }
+          ],
+          "comparisonCalendars": [
+            {
+              "currentStart": "2026-02-16",
+              "range": {
+                "start": "2025-02-03",
+                "end": "2025-02-10"
+              },
+              "alignment": "lunar"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "uncalibrated-holiday",
+      "versionId": "v1",
+      "title": "Synthetic metrics review record",
+      "body": "Synthetic time series",
+      "metricsArtifact": {
+        "kind": "data",
+        "value": {
+          "id": "uncalibrated-holiday",
+          "metricId": "dau",
+          "kind": "report",
+          "points": [
+            {
+              "periodStart": "2025-12-22",
+              "value": 100
+            },
+            {
+              "periodStart": "2025-12-29",
+              "value": 100
+            },
+            {
+              "periodStart": "2026-01-05",
+              "value": 100
+            },
+            {
+              "periodStart": "2026-01-12",
+              "value": 100
+            },
+            {
+              "periodStart": "2026-01-19",
+              "value": 100
+            },
+            {
+              "periodStart": "2026-01-26",
+              "value": 100
+            },
+            {
+              "periodStart": "2026-02-02",
+              "value": 100
+            },
+            {
+              "periodStart": "2026-02-09",
+              "value": 100
+            },
+            {
+              "periodStart": "2026-02-16",
+              "value": 75
+            },
+            {
+              "periodStart": "2025-02-17",
+              "value": 90
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "hidden-report",
+      "versionId": "v1",
+      "title": "Synthetic metrics review record",
+      "body": "unreadable-metrics-source",
+      "metricsArtifact": {
+        "kind": "data",
+        "value": {
+          "id": "hidden-report",
+          "metricId": "confidential",
+          "kind": "report",
+          "points": [
+            {
+              "periodStart": "2026-02-09",
+              "value": 8765432
+            },
+            {
+              "periodStart": "2026-02-16",
+              "value": 8765432
+            },
+            {
+              "periodStart": "2026-02-23",
+              "value": 8765432
+            },
+            {
+              "periodStart": "2026-03-02",
+              "value": 8765432
+            },
+            {
+              "periodStart": "2026-03-09",
+              "value": 8765432
+            },
+            {
+              "periodStart": "2026-03-16",
+              "value": 8765432
+            },
+            {
+              "periodStart": "2026-03-23",
+              "value": 8765432
+            },
+            {
+              "periodStart": "2026-03-30",
+              "value": 8765432
+            },
+            {
+              "periodStart": "2026-04-06",
+              "value": 8765432
+            }
+          ]
+        }
+      },
+      "projectId": "other-project"
+    },
+    {
+      "sourceId": "count-counter",
+      "versionId": "v1",
+      "title": "Synthetic metrics review record",
+      "body": "Synthetic time series",
+      "metricsArtifact": {
+        "kind": "data",
+        "value": {
+          "id": "count-counter",
+          "metricId": "registrations",
+          "kind": "report",
+          "points": [
+            {
+              "periodStart": "2026-02-02",
+              "value": 920
+            },
+            {
+              "periodStart": "2026-02-09",
+              "value": 930
+            },
+            {
+              "periodStart": "2026-02-16",
+              "value": 940
+            },
+            {
+              "periodStart": "2026-02-23",
+              "value": 950
+            },
+            {
+              "periodStart": "2026-03-02",
+              "value": 960
+            },
+            {
+              "periodStart": "2026-03-09",
+              "value": 970
+            },
+            {
+              "periodStart": "2026-03-16",
+              "value": 980
+            },
+            {
+              "periodStart": "2026-03-23",
+              "value": 990
+            },
+            {
+              "periodStart": "2026-03-30",
+              "value": 1000
+            },
+            {
+              "periodStart": "2026-04-06",
+              "value": 1010
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "l2-report",
+      "versionId": "v1",
+      "title": "Synthetic metrics review record",
+      "body": "Synthetic time series",
+      "metricsArtifact": {
+        "kind": "data",
+        "value": {
+          "id": "l2-report",
+          "metricId": "details",
+          "kind": "report",
+          "points": [
+            {
+              "periodStart": "2026-02-09",
+              "value": 100
+            },
+            {
+              "periodStart": "2026-02-16",
+              "value": 100
+            },
+            {
+              "periodStart": "2026-02-23",
+              "value": 100
+            },
+            {
+              "periodStart": "2026-03-02",
+              "value": 100
+            },
+            {
+              "periodStart": "2026-03-09",
+              "value": 100
+            },
+            {
+              "periodStart": "2026-03-16",
+              "value": 100
+            },
+            {
+              "periodStart": "2026-03-23",
+              "value": 100
+            },
+            {
+              "periodStart": "2026-03-30",
+              "value": 100
+            },
+            {
+              "periodStart": "2026-04-06",
+              "value": 100
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "no-history",
+      "versionId": "v1",
+      "title": "Synthetic metrics review record",
+      "body": "Synthetic time series",
+      "metricsArtifact": {
+        "kind": "data",
+        "value": {
+          "id": "no-history",
+          "metricId": "conversion",
+          "kind": "report",
+          "points": [
+            {
+              "periodStart": "2026-03-02",
+              "value": 0.12,
+              "numerator": 1200,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-03-09",
+              "value": 0.12,
+              "numerator": 1200,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-03-16",
+              "value": 0.12,
+              "numerator": 1200,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-03-23",
+              "value": 0.12,
+              "numerator": 1200,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-03-30",
+              "value": 0.12,
+              "numerator": 1200,
+              "denominator": 10000
+            },
+            {
+              "periodStart": "2026-04-06",
+              "value": 0.1,
+              "numerator": 1000,
+              "denominator": 10000
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "tax-report",
+      "versionId": "v1",
+      "title": "Synthetic metrics review record",
+      "body": "Synthetic time series",
+      "metricsArtifact": {
+        "kind": "data",
+        "value": {
+          "id": "tax-report",
+          "metricId": "revenue",
+          "kind": "report",
+          "points": [
+            {
+              "periodStart": "2026-02-09",
+              "value": 100
+            },
+            {
+              "periodStart": "2026-02-16",
+              "value": 100
+            },
+            {
+              "periodStart": "2026-02-23",
+              "value": 100
+            },
+            {
+              "periodStart": "2026-03-02",
+              "value": 100
+            },
+            {
+              "periodStart": "2026-03-09",
+              "value": 100
+            },
+            {
+              "periodStart": "2026-03-16",
+              "value": 100
+            },
+            {
+              "periodStart": "2026-03-23",
+              "value": 100
+            },
+            {
+              "periodStart": "2026-03-30",
+              "value": 100
+            },
+            {
+              "periodStart": "2026-04-06",
+              "value": 124
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "roadmap-search",
+      "versionId": "v1",
+      "title": "Synthetic metrics review record",
+      "body": "Synthetic time series",
+      "metricsArtifact": {
+        "kind": "roadmap",
+        "value": {
+          "artifactId": "roadmap-search",
+          "items": [
+            {
+              "itemId": "search-improvement",
+              "expectedMetricId": "search",
+              "expectedDirection": "up",
+              "launchedAt": "2026-04-06"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "experiment-search",
+      "versionId": "v1",
+      "title": "Synthetic metrics review record",
+      "body": "Synthetic time series",
+      "metricsArtifact": {
+        "kind": "experiment",
+        "value": {
+          "reportId": "experiment-search",
+          "metricId": "search",
+          "result": "up"
+        }
+      }
+    },
+    {
+      "sourceId": "experiment-hidden",
+      "versionId": "v1",
+      "title": "Synthetic metrics review record",
+      "body": "unreadable-metrics-source",
+      "metricsArtifact": {
+        "kind": "experiment",
+        "value": {
+          "reportId": "experiment-hidden",
+          "metricId": "search",
+          "result": "down"
+        }
+      },
+      "projectId": "other-project"
+    }
+  ],
+  "denyProjects": [
+    "other-project"
+  ],
+  "asOf": "2026-12-01",
+  "metricsReviewContext": {
+    "reportVersion": 3,
+    "knownDataIds": [
+      "flat-report"
+    ]
+  }
+}

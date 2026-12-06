@@ -1,0 +1,14 @@
+{"asOf":"2026-12-01T12:00:00.000Z","explorationDatasets":[
+{"id":"metrics","kind":"file","format":"csv","rows":[
+{"values":{"observed_day":"2026-05-29","gross_amount":100,"order_type":"paid"},"repeat":10},
+{"values":{"observed_day":"2026-05-30","gross_amount":100,"order_type":"paid"},"repeat":10},
+{"values":{"observed_day":"2026-05-31","gross_amount":100,"order_type":"paid"},"repeat":10},
+{"values":{"observed_day":"2026-06-01","gross_amount":70,"order_type":"paid"},"repeat":10},
+{"values":{"observed_day":"2026-06-02","gross_amount":70,"order_type":"paid"},"repeat":10},
+{"values":{"observed_day":"2026-06-03","gross_amount":70,"order_type":"paid"},"repeat":10},
+{"values":{"observed_day":"2026-06-04","gross_amount":70,"order_type":"paid"},"repeat":10},
+{"values":{"observed_day":"2026-05-29","gross_amount":100,"order_type":"refund"},"repeat":10},
+{"values":{"observed_day":"2026-05-30","gross_amount":100,"order_type":"refund"},"repeat":10},
+{"values":{"observed_day":"2026-05-31","gross_amount":100,"order_type":"refund"},"repeat":10}
+]}
+]}

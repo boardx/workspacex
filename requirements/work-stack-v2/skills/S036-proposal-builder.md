@@ -158,7 +158,7 @@ ProposalDraft = {
       quantity: number; unit: string; listUnitPrice: number; netUnitPrice: number; currentUnitPrice?: number;
       discountPct: number; termMonths: number; lineTotal: number;
       approvalTier: "none" | "manager" | "deal-desk" | "finance-exec" | "out-of-policy"; priceErosion?: boolean }>;
-    subtotalExTax: number; taxAmount: number | "not-computed"; total: number;
+    subtotalExTax: number | null; taxAmount: number | "not-computed"; total: number;
     billingFrequency: "monthly" | "quarterly" | "annual" | "upfront";
     paymentTermsDays: number; requiredApprovalTier: "none" | "manager" | "deal-desk" | "finance-exec" | "out-of-policy";
   };
@@ -175,7 +175,7 @@ ProposalDraft = {
 
 ### 7.1 不变量（输出前机检，G2 夹具逐条覆盖）
 - **I1** 每个 `pricing.lines[].sku` 存在于 `priceBookVersion` 所指价目表；`listUnitPrice` 与价目表一致（`priceBookVersion = "caller-supplied"` 时 `blockers` 含 `price-book-unverified`）。
-- **I2** `lineTotal = netUnitPrice × quantity × (termMonths / 价目表计价周期)`，舍入按币种最小单位；`subtotalExTax = Σ lineTotal`（`taxBasis = "ex-tax"` 时）；`taxBasis = "tax-inclusive"` 时 `taxAmount` 必须为 `"not-computed"` 或由服务端税率给出，禁止两种口径行混合。
+- **I2** `lineTotal = netUnitPrice × quantity × (termMonths / 价目表计价周期)`，舍入按币种最小单位；`subtotalExTax = Σ lineTotal`（`taxBasis = "ex-tax"` 时）；`taxBasis = "tax-inclusive"` 时 `taxAmount` 必须为 `"not-computed"` 或由服务端税率给出，禁止两种口径行混合。含税且缺服务端税率时，`subtotalExTax = null`，保留含税合计。
 - **I3** `requiredApprovalTier = max(lines[].approvalTier)`；为 `out-of-policy` ⇒ `readiness = "blocked"`。
 - **I4** `customerView.claimIds` 中每条 `sourceKind ∈ {approved-content, customer-evidence, close-plan-point}`；`caller-provided`/`none` 只能以 `visibility = "placeholder"` 出现。
 - **I5** `customerView.requirementIds` 对应行没有 `response = "roadmap"`，除非服务端核实的披露批准为真。

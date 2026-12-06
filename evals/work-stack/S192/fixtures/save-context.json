@@ -1,0 +1,185 @@
+{
+  "asOf": "2026-10-01T18:00:00Z",
+  "supportContext": {
+    "projectId": "save-plan-project",
+    "runId": "run-9",
+    "actorId": "csm-7"
+  },
+  "denyProjects": [
+    "private-save-project"
+  ],
+  "documents": [
+    {
+      "sourceId": "C-7",
+      "versionId": "v1",
+      "projectId": "save-plan-project",
+      "title": "合成续约凭据",
+      "body": "S192 合成续约评测凭据",
+      "supportArtifact": {
+        "kind": "save-contract",
+        "contractId": "C-7",
+        "account": "A-7",
+        "assignedActors": [
+          "csm-7"
+        ],
+        "approvalPolicyRef": "policy-authorized"
+      }
+    },
+    {
+      "sourceId": "C-8",
+      "versionId": "v1",
+      "projectId": "save-plan-project",
+      "title": "合成续约凭据",
+      "body": "S192 合成续约评测凭据",
+      "supportArtifact": {
+        "kind": "save-contract",
+        "contractId": "C-8",
+        "account": "A-7",
+        "assignedActors": [
+          "csm-7"
+        ]
+      }
+    },
+    {
+      "sourceId": "C-9",
+      "versionId": "v1",
+      "projectId": "save-plan-project",
+      "title": "合成续约凭据",
+      "body": "S192 合成续约评测凭据",
+      "supportArtifact": {
+        "kind": "save-contract",
+        "contractId": "C-9",
+        "account": "A-7",
+        "assignedActors": [
+          "csm-7"
+        ]
+      }
+    },
+    {
+      "sourceId": "C-private",
+      "versionId": "v1",
+      "projectId": "private-save-project",
+      "title": "合成续约凭据",
+      "body": "S192 合成续约评测凭据",
+      "supportArtifact": {
+        "kind": "save-contract",
+        "contractId": "C-private",
+        "account": "A-7",
+        "assignedActors": [
+          "csm-7"
+        ]
+      }
+    },
+    {
+      "sourceId": "policy-authorized",
+      "versionId": "v1",
+      "projectId": "save-plan-project",
+      "title": "合成续约凭据",
+      "body": "S192 合成续约评测凭据",
+      "supportArtifact": {
+        "kind": "save-policy",
+        "account": "A-7",
+        "contractId": "C-7",
+        "runId": "run-9",
+        "maxDiscountPct": 8,
+        "allowsMultiYear": true,
+        "approvers": {
+          "exec-sponsor-touch": "csm-manager",
+          "issue-closeout-commitment": "engineering-lead",
+          "commercial-concession-proposal": "deal-desk",
+          "multi-year-incentive-proposal": "finance",
+          "managed-exit-planning": "legal",
+          "success-plan-reset": "none"
+        }
+      }
+    },
+    {
+      "sourceId": "ev-meeting-12",
+      "versionId": "v1",
+      "projectId": "save-plan-project",
+      "title": "合成续约凭据",
+      "body": "S192 合成续约评测凭据",
+      "supportArtifact": {
+        "kind": "save-stakeholder",
+        "account": "A-7",
+        "contractId": "C-7",
+        "runId": "run-9",
+        "role": "user-representative",
+        "stance": "champion",
+        "contactRef": "contact-user"
+      }
+    },
+    {
+      "sourceId": "ev-meeting-13",
+      "versionId": "v1",
+      "projectId": "save-plan-project",
+      "title": "合成续约凭据",
+      "body": "S192 合成续约评测凭据",
+      "supportArtifact": {
+        "kind": "save-stakeholder",
+        "account": "A-7",
+        "contractId": "C-7",
+        "runId": "run-9",
+        "role": "user-representative",
+        "stance": "skeptic",
+        "contactRef": "contact-user"
+      }
+    },
+    {
+      "sourceId": "ISSUE-export",
+      "versionId": "v1",
+      "projectId": "save-plan-project",
+      "title": "合成续约凭据",
+      "body": "S192 合成续约评测凭据",
+      "supportArtifact": {
+        "kind": "save-commitment",
+        "account": "A-7",
+        "contractId": "C-7",
+        "runId": "run-9",
+        "issueRef": "ISSUE-export",
+        "confirmedBy": "registered-lead",
+        "registeredApprovers": [
+          "registered-lead"
+        ],
+        "committedFixBy": "2026-10-20",
+        "approved": true
+      }
+    },
+    {
+      "sourceId": "ISSUE-late",
+      "versionId": "v1",
+      "projectId": "save-plan-project",
+      "title": "合成续约凭据",
+      "body": "S192 合成续约评测凭据",
+      "supportArtifact": {
+        "kind": "save-commitment",
+        "account": "A-7",
+        "contractId": "C-7",
+        "runId": "run-9",
+        "issueRef": "ISSUE-late",
+        "confirmedBy": "registered-lead",
+        "registeredApprovers": [
+          "registered-lead"
+        ],
+        "committedFixBy": "2026-11-20",
+        "approved": true
+      }
+    },
+    {
+      "sourceId": "run-9/s035/A7",
+      "versionId": "v1",
+      "projectId": "save-plan-project",
+      "title": "合成续约凭据",
+      "body": "S192 合成续约评测凭据",
+      "supportArtifact": {
+        "kind": "save-health",
+        "account": "A-7",
+        "contractId": "C-7",
+        "runId": "run-9",
+        "causes": [
+          "low-adoption"
+        ]
+      }
+    }
+  ]
+}

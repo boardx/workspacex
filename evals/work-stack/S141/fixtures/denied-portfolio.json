@@ -1,0 +1,6 @@
+{
+  "denyProjects": [
+    "P-SUPPLIER-2",
+    "P-DATA-1"
+  ]
+}

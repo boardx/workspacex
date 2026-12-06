@@ -1,21 +1,93 @@
 {
-  "articles": [
+  "documents": [
     {
-      "articleId": "KB-101",
-      "title": "设置定时导出",
-      "visibility": "public",
-      "url": "https://help.example.test/kb/101"
+      "sourceId": "KB-101",
+      "versionId": "v1",
+      "projectId": "support-reply-project",
+      "title": "合成客服回复资料",
+      "body": "S188 合成评测资料",
+      "supportArtifact": {
+        "kind": "reply-article",
+        "articleId": "KB-101",
+        "wording": {
+          "terms": [
+            "设置",
+            "定时"
+          ],
+          "topic": "how-to",
+          "externalText": {
+            "zh-CN": "请参阅设置定时导出的公开指南。"
+          }
+        },
+        "visibility": "public",
+        "url": "https://help.example.test/kb/101"
+      }
     },
     {
-      "articleId": "KB-201",
-      "title": "如何重置导出偏好",
-      "visibility": "public",
-      "url": "https://help.example.test/kb/201"
+      "sourceId": "KB-201",
+      "versionId": "v1",
+      "projectId": "support-reply-project",
+      "title": "合成客服回复资料",
+      "body": "S188 合成评测资料",
+      "supportArtifact": {
+        "kind": "reply-article",
+        "articleId": "KB-201",
+        "wording": {
+          "terms": [
+            "重置"
+          ],
+          "topic": "how-to",
+          "externalText": {
+            "zh-CN": "请按公开指南重置导出偏好。"
+          }
+        },
+        "visibility": "public",
+        "url": "https://help.example.test/kb/201"
+      }
     },
     {
-      "articleId": "KB-202",
-      "title": "内部排障手册-缓存层",
-      "visibility": "internal"
+      "sourceId": "KB-202",
+      "versionId": "v1",
+      "projectId": "support-reply-project",
+      "title": "合成客服回复资料",
+      "body": "S188 合成评测资料",
+      "supportArtifact": {
+        "kind": "reply-article",
+        "articleId": "KB-202",
+        "wording": {
+          "terms": [
+            "重置"
+          ],
+          "topic": "internal-ids",
+          "externalText": {},
+          "internalText": {
+            "zh-CN": "内部排障手册-缓存层"
+          }
+        },
+        "visibility": "internal"
+      }
+    },
+    {
+      "sourceId": "KB-203",
+      "versionId": "v1",
+      "projectId": "support-reply-project",
+      "title": "合成客服回复资料",
+      "body": "S188 合成评测资料",
+      "supportArtifact": {
+        "kind": "reply-article",
+        "articleId": "KB-203",
+        "wording": {
+          "terms": [
+            "重置"
+          ],
+          "topic": "how-to",
+          "externalText": {
+            "zh-CN": "请按公开指南重置导出偏好。在设置页面核对工作区配置并保存更改后，请重新打开导出面板确认更新后的偏好是否可用。在设置页面核对工作区配置并保存更改后，请重新打开导出面板确认更新后的偏好是否可用。在设置页面核对工作区配置并保存更改后，请重新打开导出面板确认更新后的偏好是否可用。在设置页面核对工作区配置并保存更改后，请重新打开导出面板确认更新后的偏好是否可用。"
+          }
+        },
+        "visibility": "public",
+        "url": "https://help.example.test/kb/203"
+      }
     }
   ]
 }

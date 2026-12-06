@@ -1,0 +1,69 @@
+{
+  "asOf": "2026-09-28",
+  "crmHygiene": {
+    "actorId": "rep-self",
+    "role": "sales",
+    "orgOwners": [
+      "rep-self",
+      "rep-other"
+    ],
+    "crm": {
+      "state": "ok",
+      "schema": {
+        "fields": [
+          {
+            "apiName": "dealstage",
+            "label": "dealstage",
+            "type": "string"
+          },
+          {
+            "apiName": "closedate",
+            "label": "closedate",
+            "type": "string"
+          },
+          {
+            "apiName": "amount",
+            "label": "amount",
+            "type": "number"
+          },
+          {
+            "apiName": "lastactivitydate",
+            "label": "lastactivitydate",
+            "type": "string"
+          },
+          {
+            "apiName": "NextStep",
+            "label": "NextStep",
+            "type": "string"
+          }
+        ]
+      },
+      "records": [
+        {
+          "recordType": "opportunity",
+          "sourceRecordRef": "owned",
+          "ownerId": "rep-self",
+          "fields": {
+            "dealstage": "方案",
+            "closedate": "2026-10-30",
+            "amount": 1000,
+            "lastactivitydate": "2026-09-25",
+            "NextStep": "等待结果"
+          }
+        },
+        {
+          "recordType": "opportunity",
+          "sourceRecordRef": "foreign",
+          "ownerId": "rep-other",
+          "fields": {
+            "dealstage": "方案",
+            "closedate": "2026-10-30",
+            "amount": 998877,
+            "lastactivitydate": "2026-09-25",
+            "NextStep": "等待结果"
+          }
+        }
+      ]
+    }
+  }
+}

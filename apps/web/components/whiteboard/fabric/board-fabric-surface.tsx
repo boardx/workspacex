@@ -11,7 +11,7 @@ import { boardWheelDelta, finishCancelledFabricTouch, panFabricViewport, readFab
 import {fitBoardContent,type BoardFitInsets} from "../board-chrome-fit";
 
 import * as React from "react";
-import { ActiveSelection, Canvas, Circle, FabricImage, FixedLayout, Group, Line, Path, Point, Rect, Textbox, Triangle, cache, util, type FabricObject, type TPointerEventInfo } from "fabric";
+import { ActiveSelection, Canvas, Circle, FixedLayout, Group, Line, Path, Point, Rect, Textbox, Triangle, cache, util, type FabricObject, type TPointerEventInfo } from "fabric";
 import { fabricStickyTextMeasure, layoutStickyText, stickyMinimumFontSize, watchStickyFontLayouts } from "./sticky-text-layout";
 import { orderWhiteboardStack, calculateRotationSnap, prepareSnapGuides, drawingEraserLayers, rotatedAnchorPoint, localPointFromScene, resolveConnectorPath, sampleConnectorPath, connectorLabelPlacement, connectorPathToSvg, type SnapResult } from "@repo/whiteboard-core";
 import { WHITEBOARD_CONNECTOR_LIMITS } from "@repo/contracts/whiteboard-document";
@@ -34,6 +34,7 @@ import { drawingToolStyle, type BoardDrawingToolStyle } from "../drawing-tool-st
 import { drawingStrokePath } from "./drawing-stroke-path";
 import { preserveDrawingInkCache } from "./drawing-cache-bounds";
 import { ShapeProjectionGroup } from "./shape-projection-group";
+import { BoardImageProjection, hasBoardImageSource } from "./board-image-projection";
 import { drawingEraserTargets } from "./drawing-hit-test";
 import { drawingPointBounds, worldStrokeToDrawingSpace, geometryForAppendedDrawingStroke } from "../drawing-coordinate-space";
 import { fitDrawingStrokeToExtensionBudget } from "../board-drawing-budget";
@@ -159,7 +160,7 @@ function stickyTextOptions(object: BoardFabricObject, options: ReturnType<typeof
       clipPath: undefined, data: { stickyTextOverflow: false } };
   }
   const layout = layoutStickyText({ text: object.content.text, width: object.geometry.width, height: object.geometry.height,
-    variant: object.sticky?.variant ?? "square", padding: BOARD_FABRIC_VISUAL.sticky.padding,
+    variant: object.sticky?.variant ?? "square", padding: object.sticky?.textPadding ?? BOARD_FABRIC_VISUAL.sticky.padding,
     fontSize: options.fontSize, minimumFontSize: stickyMinimumFontSize(), verticalAlignment: object.style.verticalAlignment }, fabricStickyTextMeasure(options, label));
   const clipPath = label.clipPath instanceof Rect ? label.clipPath : new Rect();
   clipPath.set({ width: layout.width, height: layout.height, left: 0, top: -layout.top, originX: "center", originY: "center" });
@@ -307,17 +308,8 @@ export function createFabricObject(object: BoardFabricObject): TaggedFabricObjec
     }
     preserveDrawingInkCache(projected as Group);
   } else if (object.kind === "image" && object.boardContent?.type === "image") {
-    if (object.boardContent.status === "ready" && object.imageAssetUrl) {
-      const image = new Image();
-      image.alt = object.boardContent.fileName;
-      const crop = object.boardContent.crop;
-      const naturalWidth = Math.max(1, object.boardContent.intrinsicWidth * crop.width), naturalHeight = Math.max(1, object.boardContent.intrinsicHeight * crop.height);
-      const scaleX = object.geometry.width / naturalWidth, scaleY = object.geometry.height / naturalHeight;
-      const clipPath = new Rect({ width: naturalWidth, height: naturalHeight, rx: object.boardContent.cornerRadius / Math.max(scaleX, .0001), ry: object.boardContent.cornerRadius / Math.max(scaleY, .0001), originX: "center", originY: "center" });
-      const bitmap = new FabricImage(image, { cropX: object.boardContent.intrinsicWidth * crop.x, cropY: object.boardContent.intrinsicHeight * crop.y, width: naturalWidth, height: naturalHeight, scaleX, scaleY, opacity: object.boardContent.opacity, originX: "center", originY: "center", clipPath });
-      image.onload = () => { bitmap.setElement(image, { width: naturalWidth, height: naturalHeight }); bitmap.set('dirty', true); bitmap.canvas?.requestRenderAll(); };
-      image.src = object.imageAssetUrl;
-      projected = new Group([new Rect({ width: object.geometry.width, height: object.geometry.height, rx: object.boardContent.cornerRadius, ry: object.boardContent.cornerRadius, fill: "#FFFFFF", stroke: object.boardContent.borderColor, strokeWidth: object.boardContent.borderWidth, strokeUniform: true, originX: "center", originY: "center" }), bitmap]);
+    if (hasBoardImageSource(object)) {
+      projected = new BoardImageProjection(object);
     } else {
       const state = object.boardContent.status === "failed" ? "图片上传失败" : object.boardContent.status === "ready" ? "图片需在当前会话重新验证" : "图片上传中";
       projected = new Group([new Rect({ width: object.geometry.width, height: object.geometry.height, rx: 10, ry: 10, fill: "#FFFFFF", stroke: "#A1A1AA", strokeWidth: 1, strokeUniform: true, strokeDashArray: [6, 5], originX: "center", originY: "center" }), new Textbox(`${state}\n${object.boardContent.fileName}`, textOptions)]);
@@ -380,7 +372,7 @@ export function createFabricObject(object: BoardFabricObject): TaggedFabricObjec
   } else {
     const label = new Textbox(object.content.text, textOptions);
     if (object.kind === "sticky") label.set(stickyTextOptions(object, richText, label));
-    const cornerRadius = object.kind === "sticky" ? BOARD_FABRIC_VISUAL.sticky.radius : 12;
+    const cornerRadius = object.style.radius ?? (object.kind === "sticky" ? BOARD_FABRIC_VISUAL.sticky.radius : 12);
     projected = new Group([
       new Rect({ width: object.geometry.width, height: object.geometry.height, rx: cornerRadius, ry: cornerRadius, fill: object.style.fill, stroke: object.style.stroke, strokeWidth: object.style.strokeWidth ?? 0, strokeUniform: true, originX: "center", originY: "center" }),
       label,
@@ -406,7 +398,7 @@ export function createFabricObject(object: BoardFabricObject): TaggedFabricObjec
     lockScalingX: Boolean(object.locked), lockScalingY: Boolean(object.locked), lockRotation: Boolean(object.locked),
   });
   if (object.kind === "sticky" && "getObjects" in projected && typeof projected.getObjects === "function") {
-    projected.getObjects()[0]?.set({ shadow: BOARD_FABRIC_VISUAL.sticky.shadow });
+    projected.getObjects()[0]?.set({ shadow: object.style.radius === undefined ? BOARD_FABRIC_VISUAL.sticky.shadow : null });
   }
   applyResizePolicy(projected, object);
   projected.setCoords();
@@ -478,6 +470,7 @@ function applyCanonicalObjectInScene(projected: TaggedFabricObject, object: Boar
     shape?.set({ fill: object.style.fill, stroke: object.style.stroke, strokeWidth: object.kind === "shape" ? shapeStrokeWidth(object.style) : object.style.strokeWidth ?? 0, ...(object.kind === "panel" ? { ...panelOutlineStyle(object.style), strokeDashArray: object.panel?.clipContent ? undefined : [8, 5] } : {}) });
     label?.set({ text: object.kind === "panel" ? object.panel?.title ?? object.content.text : object.content.text, ...richText });
   }
+  if (projected instanceof BoardImageProjection && hasBoardImageSource(object)) projected.update(object);
   const textContainer = ["sticky", "shape", "ellipse", "rectangle"].includes(object.kind);
   if (textContainer && projected instanceof Group) {
     const [shape, label] = projected.getObjects();
@@ -527,7 +520,7 @@ function applyCanonicalObjectInScene(projected: TaggedFabricObject, object: Boar
     data: { boardObjectId: object.id, adapterKind: object.kind, renderedRevision: object.revision, stickyVariant: object.sticky?.variant, sizingMode: object.sticky?.sizingMode },
   });
   if (object.kind === "sticky" && "getObjects" in projected && typeof projected.getObjects === "function") {
-    projected.getObjects()[0]?.set({ shadow: BOARD_FABRIC_VISUAL.sticky.shadow });
+    projected.getObjects()[0]?.set({ shadow: object.style.radius === undefined ? BOARD_FABRIC_VISUAL.sticky.shadow : null });
   }
   applyResizePolicy(projected, object);
   projected.setCoords();
@@ -1439,9 +1432,12 @@ export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool,
         const failedAtThisRevision = current?.data?.projectionFailure === true && current.data.renderedRevision === object.revision && !connectorAppearanceChanged;
         const stickyShapeChanged = current?.data?.stickyVariant !== object.sticky?.variant;
         const revisionChanged = current?.data?.renderedRevision !== object.revision;
-        const richProjectionChanged = Boolean(current && revisionChanged && ["shape", "drawing", "image", "card", "panel"].includes(object.kind));
+        const richProjectionChanged = Boolean(current && revisionChanged && ["shape", "drawing", "card", "panel"].includes(object.kind));
+        const imageProjectionChanged = object.kind === "image" && (current instanceof BoardImageProjection
+          ? !current.matches(object)
+          : revisionChanged);
         const connectorProjectionChanged = Boolean(current && object.kind === "connector" && (revisionChanged || connectorAppearanceChanged));
-        const replace = !current || (!failedAtThisRevision && (current.data?.adapterKind !== object.kind || stickyShapeChanged || richProjectionChanged || connectorProjectionChanged));
+        const replace = !current || (!failedAtThisRevision && (current.data?.adapterKind !== object.kind || stickyShapeChanged || richProjectionChanged || imageProjectionChanged || connectorProjectionChanged));
         const interactive = !readOnly && !stateRef.current.creationMode && stateRef.current.tool === "select" && !object.hidden && object.kind !== "placeholder";
         const patch = !replace && !failedAtThisRevision && (revisionChanged || current?.selectable !== interactive || current?.evented !== interactive);
         return [object.id, { connectorRenderIdentity, failedAtThisRevision, replace, patch }] as const;
@@ -1466,6 +1462,7 @@ export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool,
       for (const [id, projected] of registryRef.current) {
         if (!incoming.has(id)) {
           canvas.remove(projected);
+          if (projected instanceof BoardImageProjection) projected.dispose();
           registryRef.current.delete(id);
           renderedRef.current.delete(id);
           changedScenes.add(id);
@@ -1483,7 +1480,10 @@ export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool,
         let rendered = failedAtThisRevision ? renderedRef.current.get(object.id) ?? projectionFailureObject(object) : object;
         if (replace || patch) changedScenes.add(object.id);
         if (replace) {
-          if (current) canvas.remove(current);
+          if (current) {
+            canvas.remove(current);
+            if (current instanceof BoardImageProjection) current.dispose();
+          }
           const entry = createProjectionEntry(object, readOnly);
           rendered = entry.rendered;
           registryRef.current.set(object.id, entry.projected);
@@ -1494,6 +1494,7 @@ export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool,
             applyCanonicalObject(current, object, readOnly);
           } catch {
             canvas.remove(current);
+            if (current instanceof BoardImageProjection) current.dispose();
             const entry = createProjectionEntry(projectionFailureObject(object), true);
             entry.projected.data = { ...entry.projected.data, boardObjectId: object.id, renderedRevision: object.revision, projectionFailure: true };
             rendered = entry.rendered;

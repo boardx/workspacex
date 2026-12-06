@@ -1,0 +1,35 @@
+{
+  "documents": [
+    {
+      "sourceId": "evidence/M2/actual",
+      "versionId": "v1",
+      "title": "Synthetic business-review-measurement",
+      "verifiedRecordKind": "business-review-measurement",
+      "body": "{\"commitmentId\":\"M2\",\"basis\":\"actual\",\"value\":12,\"definitionVersion\":\"v3\",\"window\":{\"start\":\"2026-07-01\",\"end\":\"2026-08-01\"},\"producedBy\":\"fixture-metrics\",\"evidenceRefId\":\"evidence/M2/actual\"}",
+      "projectId": "fixture-pmo"
+    },
+    {
+      "sourceId": "evidence/cost/actual",
+      "versionId": "v1",
+      "title": "Synthetic business-review-measurement",
+      "verifiedRecordKind": "business-review-measurement",
+      "body": "{\"commitmentId\":\"cost\",\"basis\":\"actual\",\"value\":75,\"definitionVersion\":\"v3\",\"window\":{\"start\":\"2026-07-01\",\"end\":\"2026-08-01\"},\"producedBy\":\"fixture-metrics\",\"evidenceRefId\":\"evidence/cost/actual\"}",
+      "projectId": "fixture-pmo"
+    },
+    {
+      "sourceId": "drivers/capacity",
+      "versionId": "v1",
+      "title": "Synthetic business-review-driver",
+      "verifiedRecordKind": "business-review-driver",
+      "body": "{\"ref\":\"artifact/capacity\",\"producedBySkill\":\"S144\",\"coversCommitmentIds\":[\"M2\"],\"evidenceRefId\":\"drivers/capacity\",\"notes\":\"\"}"
+    }
+  ],
+  "projects": [
+    {
+      "projectId": "fixture-pmo",
+      "name": "Synthetic PMO project",
+      "observedAt": "2026-08-04T00:00:00Z",
+      "status": "ok"
+    }
+  ]
+}

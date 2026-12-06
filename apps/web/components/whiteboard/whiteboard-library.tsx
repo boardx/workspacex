@@ -8,6 +8,7 @@ import { useRouter } from 'next/navigation';
 import { Archive, Grid2X2, List, Plus, Search, Tag, X } from 'lucide-react';
 import { whiteboard as C } from '@repo/contracts';
 import { BoardCardAction, BoardCardMenu } from './board-card-menu';
+import dynamic from 'next/dynamic';
 import { BoardCreateDialog } from './board-create-dialog';
 import { TagFilterBar } from '@/components/ui/tag-filter-bar';
 import { BoardTagManager } from './board-tag-manager';
@@ -20,8 +21,10 @@ import { BoardThumbnail, BoardThumbnailQueue } from './board-thumbnail';
 import { useOptionalSession } from '@/components/session/session-provider';
 import { RESERVED_STATE_TESTID } from '@/lib/ui-state';
 
+const BoardCoverDialog = dynamic(() => import('./board-cover-dialog').then(module => module.BoardCoverDialog), { ssr: false });
+
 type Failure = { kind: 'denied' | 'dep-failed' | 'invalid'; message: string };
-type BoardDialog = { action: Exclude<BoardCardAction, 'tags' | 'archive' | 'restore'>; board: api.Board } | null;
+type BoardDialog = { action: Exclude<BoardCardAction, 'tags' | 'archive' | 'restore' | 'cover'>; board: api.Board } | null;
 type PendingTagRequest<T> = { key: string; requestId: string; payload: T };
 type PendingDuplicate = { requestId: string; targetName: string };
 const EDITOR_PATH = (id: string) => `/studio/board/${encodeURIComponent(id)}`;
@@ -38,7 +41,7 @@ export function WhiteboardLibrary() {
   const router = useRouter();
   const session = useOptionalSession()?.session;
   const currentOrgId = session?.currentOrgId, userId = session?.userId;
-  const thumbnailQueue = useMemo(() => currentOrgId && userId ? new BoardThumbnailQueue(JSON.stringify([currentOrgId, userId]), userId) : null, [currentOrgId, userId]);
+  const thumbnailQueue = useMemo(() => currentOrgId && userId ? new BoardThumbnailQueue() : null, [currentOrgId, userId]);
   const [items, setItems] = useState<api.Board[]>([]), [tags, setTags] = useState<api.BoardTag[]>([]);
   const [query, setQuery] = useState(''), [debouncedQuery, setDebouncedQuery] = useState(''), [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [untagged, setUntagged] = useState(false);
@@ -48,6 +51,7 @@ export function WhiteboardLibrary() {
   const [dialogName, setDialogName] = useState(''), [tagName, setTagName] = useState('');
   const [tagEdits, setTagEdits] = useState<Record<string, string>>({}), [deletingTagId, setDeletingTagId] = useState<string | null>(null);
   const [dialog, setDialog] = useState<BoardDialog>(null), [tagBoard, setTagBoard] = useState<api.Board | null>(null), [showTagCatalog, setShowTagCatalog] = useState(false);
+  const [coverBoard, setCoverBoard] = useState<api.Board | null>(null);
   const [busy, setBusy] = useState(false), [loadingBoards, setLoadingBoards] = useState(true), [loaded, setLoaded] = useState(false), [error, setError] = useState<Failure | null>(null), [listError, setListError] = useState<Failure | null>(null), [tagError, setTagError] = useState<Failure | null>(null), [notice, setNotice] = useState('');
   const [reloadBoards, setReloadBoards] = useState(0), [reloadTags, setReloadTags] = useState(0);
   const [pendingTagCreate, setPendingTagCreate] = useState<PendingTagRequest<{ name: string }> | null>(null), pendingTagCreateRef = useRef<PendingTagRequest<{ name: string }> | null>(null);
@@ -89,7 +93,7 @@ export function WhiteboardLibrary() {
   }, [busy]);
   const restoreFocus = () => window.requestAnimationFrame(() => (returnFocus.current?.isConnected ? returnFocus.current : createInput.current)?.focus());
   const closeDialog = () => {
-    setDialog(null); setTagBoard(null); setShowTagCatalog(false); setDialogName('');
+    setDialog(null); setTagBoard(null); setCoverBoard(null); setShowTagCatalog(false); setDialogName('');
     restoreFocus();
   };
   const loadMore = () => void run(async () => {
@@ -115,7 +119,8 @@ export function WhiteboardLibrary() {
     setError(null);
     if (action === 'archive' || action === 'restore') return immediate(board, action, trigger);
     returnFocus.current = trigger;
-    if (action === 'tags') setTagBoard(board);
+    if (action === 'cover') setCoverBoard(board);
+    else if (action === 'tags') setTagBoard(board);
     else { setDialog({ action, board }); setDialogName(action === 'duplicate' ? pendingDuplicates.current.get(board.id)?.targetName ?? `${board.name} 副本` : board.name); }
   };
   const mutateBoard = () => {
@@ -193,7 +198,8 @@ export function WhiteboardLibrary() {
       {items.length > 0 && <div aria-busy={loadingBoards} className={view === 'grid' ? RESOURCE_GRID_CLASS : 'grid gap-3'}>{items.map(board => <ResourceCard
         key={board.id}
         testId={`board-card-${board.id}`}
-        media={<BoardThumbnail boardId={board.id} name={board.name} revisionHint={`${board.updatedAt}:${reloadBoards}`} queue={thumbnailQueue} />}
+        layout={view}
+        media={view === 'grid' ? <BoardThumbnail boardId={board.id} name={board.name} coverRegion={board.coverRegion} revisionHint={`${board.updatedAt}:${reloadBoards}`} queue={thumbnailQueue} /> : undefined}
         titleHref={EDITOR_PATH(board.id)}
         titleLinkTestId={`board-open-${board.id}`}
         title={board.name}
@@ -204,6 +210,12 @@ export function WhiteboardLibrary() {
       {!busy && !loadingBoards && !listError && nextCursor && <div className="flex justify-center"><Button variant="outline" data-testid="board-load-more" onClick={loadMore}>{t("englishCleanup.loadMore")}</Button></div>}
     </div>
     <BoardCreateDialog open={showCreate} tags={tags} tagsUnavailable={!!tagError} onRetryTags={() => setReloadTags(value => value + 1)} onTag={tag => setTags(value => [...value.filter(item => item.id !== tag.id), tag])} onRestoreFocus={() => createInput.current?.focus()} onClose={message => { setShowCreate(false); setNotice(message); setReloadBoards(value => value + 1); }} onCreated={board => router.push(EDITOR_PATH(board.id))} />
+    {coverBoard && <BoardCoverDialog board={coverBoard} busy={busy} onClose={closeDialog} error={error?.message} onSave={region => void run(async () => {
+      const saved = await api.updateBoardCover(coverBoard.id, region);
+      updateLocal(saved);
+      closeDialog();
+      setNotice(region ? '白板封面已保存。' : '已恢复自动取景。');
+    })} />}
     {tagBoard && <BoardTagManager board={tagBoard} tags={tags} busy={busy} onClose={closeDialog} onSave={tagIds => saveTags(tagBoard, tagIds)} />}
     {dialog && <Dialog open onOpenChange={open => { if (!open && !busy) closeDialog(); }}><DialogContent data-testid={`board-${dialog.action}-dialog`}><DialogHeader><DialogTitle>{dialog.action === 'rename' ? '重命名白板' : dialog.action === 'duplicate' ? '创建白板副本' : '永久删除白板'}</DialogTitle><DialogDescription>{dialog.action === 'delete' ? '此操作无法撤销。画布内容、协作记录与关联数据将永久删除。' : dialog.action === 'duplicate' ? '副本拥有独立内容，之后的修改不会影响原白板。' : '新名称会对有权限的协作者显示。'}</DialogDescription></DialogHeader>{dialog.action !== 'delete' && <Input autoFocus aria-label="白板名称" data-testid="board-dialog-name" value={dialogDuplicate?.targetName ?? dialogName} maxLength={200} disabled={busy || !!dialogDuplicate} onChange={event => setDialogName(event.target.value)} />}{mutationError}<DialogFooter><Button variant="outline" disabled={busy} onClick={closeDialog}>取消</Button><Button data-testid="board-dialog-confirm" variant={dialog.action === 'delete' ? 'destructive' : 'primary'} disabled={busy} onClick={mutateBoard}>{dialog.action === 'delete' ? '永久删除' : dialogDuplicate ? `重试创建“${dialogDuplicate.targetName}”` : dialog.action === 'duplicate' ? '创建副本' : '保存'}</Button></DialogFooter></DialogContent></Dialog>}
     {showTagCatalog && <Dialog open onOpenChange={open => { if (!open && !busy) closeDialog(); }}><DialogContent data-testid="board-tag-catalog-dialog"><DialogHeader><DialogTitle>组织标签</DialogTitle><DialogDescription>创建稳定标签，用于跨白板管理与筛选。删除会从所有白板解绑。</DialogDescription></DialogHeader><form className="flex gap-2" onSubmit={createTag}><Input aria-label="标签名称" data-testid="board-tag-name" value={pendingTagCreate?.payload.name ?? tagName} maxLength={40} disabled={busy || !!pendingTagCreate} onChange={event => setTagName(event.target.value)} placeholder="标签名称"/><Button variant="primary" type="submit" data-testid="board-tag-create" disabled={busy}>{pendingTagCreate ? `重试创建“${pendingTagCreate.payload.name}”` : '创建'}</Button></form><ul className="max-h-64 space-y-2 overflow-auto">{tags.map(tag => { const renamePending = pendingTagRenames.current.get(tag.id), deletePending = pendingTagDeletes.current.get(tag.id); return <li key={tag.id} className="flex min-h-11 flex-wrap items-center gap-2 rounded-control border border-border p-2"><Input aria-label={`${tag.name} 标签名称`} value={renamePending?.payload.name ?? tagEdits[tag.id] ?? tag.name} maxLength={40} disabled={busy || !!renamePending || !!deletePending} onChange={event => setTagEdits(value => ({ ...value, [tag.id]: event.target.value }))}/><Button size="sm" variant="outline" disabled={busy || !!deletePending || (!renamePending && (tagEdits[tag.id] ?? tag.name).trim() === tag.name)} onClick={() => saveTagName(tag)}>{renamePending ? `重试“${renamePending.payload.name}”` : '重命名'}</Button><Button size="sm" variant={deletingTagId === tag.id ? 'destructive' : 'ghost'} disabled={busy || !!renamePending} onClick={() => removeTag(tag)}>{deletePending ? '重试删除' : deletingTagId === tag.id ? '确认删除' : '删除'}</Button></li>; })}</ul><DialogFooter><Button onClick={closeDialog}>完成</Button></DialogFooter></DialogContent></Dialog>}

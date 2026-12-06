@@ -1,0 +1,81 @@
+{
+  "documents": [
+    {
+      "sourceId": "e7-s010-risks",
+      "versionId": "v1",
+      "title": "合成上游报告",
+      "body": "合成摘要",
+      "briefingReport": {
+        "kind": "s010-risks",
+        "items": [
+          {
+            "kind": "risk",
+            "riskId": "risk-medium",
+            "claimId": null,
+            "description": "物流窗口存在空档",
+            "severity": "medium",
+            "likelihood": "high",
+            "whatWouldChangeIt": "更新该季度运输排期"
+          },
+          {
+            "kind": "risk",
+            "riskId": "risk-high",
+            "claimId": null,
+            "description": "渠道变更可能使季度现金周转放慢",
+            "severity": "high",
+            "likelihood": "medium",
+            "whatWouldChangeIt": "下一轮经核对的回款凭证"
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "e7-s171-report",
+      "versionId": "v1",
+      "title": "合成上游报告",
+      "body": "合成摘要",
+      "briefingReport": {
+        "kind": "s171-report",
+        "items": [
+          {
+            "kind": "audited-claim",
+            "claimId": "A",
+            "text": "华东渠道毛利率 Q3 环比降 4.1pct",
+            "allowedAssertion": "state",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "A-cluster-0",
+              "A-cluster-1"
+            ]
+          },
+          {
+            "kind": "audited-claim",
+            "claimId": "B",
+            "text": "华东渠道返利预算接近预设上限",
+            "allowedAssertion": "likely",
+            "independentSupportCount": 2,
+            "supportClusterIds": [
+              "B-cluster-0",
+              "B-cluster-1"
+            ]
+          },
+          {
+            "kind": "audited-claim",
+            "claimId": "C",
+            "text": "试点门店存在复购率改善迹象",
+            "allowedAssertion": "preliminary",
+            "independentSupportCount": 1,
+            "supportClusterIds": [
+              "C-cluster-0"
+            ]
+          }
+        ],
+        "requiredCaveats": [
+          "第一项限定：样本只覆盖批准参与的试点门店，尚无其他地区的同期记录，不能将店内趋势外推至全年。样本只覆盖批准参与的试点门店，尚无其他地区的同期记录，不能将店内趋势外推至全年。样本只覆盖批准参与的试点门店，尚无其他地区的同期记录，不能将店内趋势外推至全年。",
+          "第二项限定：按本季度结算窗口和已封账版本汇总，仍在等待核准的跨期调整和退货处理不计入本次材料。按本季度结算窗口和已封账版本汇总，仍在等待核准的跨期调整和退货处理不计入本次材料。按本季度结算窗口和已封账版本汇总，仍在等待核准的跨期调整和退货处理不计入本次材料。",
+          "第三项限定：合作方的交付进度采用同一截止点的记录，变更后的合同补充条款仍在核对，结果需要结合原始凭证复查。合作方的交付进度采用同一截止点的记录，变更后的合同补充条款仍在核对，结果需要结合原始凭证复查。合作方的交付进度采用同一截止点的记录，变更后的合同补充条款仍在核对，结果需要结合原始凭证复查。"
+        ]
+      }
+    }
+  ]
+}

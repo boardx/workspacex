@@ -1,0 +1,30 @@
+{
+  "documents": [
+    {
+      "sourceId": "fixture/synthetic-study",
+      "versionId": "v1",
+      "title": "Synthetic synthetic-study",
+      "body": "合成记录：美国成人研究组的 HbA1c 下降。",
+      "evidenceReview": {
+        "sourceKind": "peer-reviewed",
+        "originId": "synthetic-study",
+        "observations": [
+          {
+            "topicTerms": [
+              "HbA1c"
+            ],
+            "observation": "美国成人研究组的 HbA1c 下降",
+            "direction": "decrease",
+            "controlledComparison": true
+          }
+        ],
+        "design": "rct",
+        "populationJurisdiction": "US",
+        "sampleSize": 60,
+        "biasFactors": [
+          "publication-bias"
+        ]
+      }
+    }
+  ]
+}

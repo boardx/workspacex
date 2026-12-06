@@ -36,6 +36,7 @@ export function FlexibleReportEditor({
 }: Props) {
   const { t, locale } = useI18n();
   const [selected, setSelected] = React.useState(template.sections[0]?.id);
+  const previewId = React.useId();
   const [preview, setPreview] = React.useState(false);
   const [error, setError] = React.useState<Error | string>("");
   const currentTranslator = React.useRef(t);
@@ -110,7 +111,7 @@ export function FlexibleReportEditor({
             onChange={(e) => onChange({ ...template, title: e.target.value })}
           />
         </label>
-        <Button variant="outline" onClick={() => setPreview(!preview)}>
+        <Button variant={preview ? "primary" : "outline"} aria-expanded={preview} aria-controls={preview ? previewId : undefined} onClick={() => setPreview(!preview)}>
           {preview ? t("survey.results.backEditing") : t("survey.results.previewReport")}
         </Button>
         <Button variant="outline" onClick={download}>{t("survey.results.exportTemplate")}</Button>
@@ -140,12 +141,12 @@ export function FlexibleReportEditor({
         </p>
       )}
       {preview ? (
-        <div className="mx-auto max-w-5xl p-4">
+        <div id={previewId} className="mx-auto max-w-5xl p-4">
           <SurveyReportDocument report={compiled} />
         </div>
       ) : (
         <div className="grid min-w-0 lg:grid-cols-[14rem_minmax(0,1fr)]">
-          <aside className="border-b border-border bg-card p-4 lg:border-b-0 lg:border-r">
+          <aside className="min-w-0 border-b border-border bg-card p-4 lg:border-b-0 lg:border-r">
             <p className="mb-3 text-13 font-semibold">
               {t("survey.results.chaptersCount", { count: template.sections.length })}
             </p>
@@ -156,7 +157,7 @@ export function FlexibleReportEditor({
                     type="button"
                     aria-current={item.id === section?.id ? "true" : undefined}
                     onClick={() => setSelected(item.id)}
-                    className={`w-full rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring px-3 py-2 text-left text-12 ${item.id === section?.id ? "bg-accent text-primary" : "hover:bg-muted"}`}
+                    className={`w-full break-words rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring px-3 py-2 text-left text-12 ${item.id === section?.id ? "bg-accent text-primary" : "hover:bg-muted"}`}
                   >
                     {i + 1}. {item.title || t("survey.results.untitledChapter")}
                     <span className="mt-1 block text-10 text-muted-foreground">
@@ -268,7 +269,7 @@ export function FlexibleReportEditor({
                         {!readonly && (
                           <>
                             <Button
-                              size="xs"
+                              size="xs" className="min-h-11 sm:min-h-0"
                               variant="ghost"
                               aria-label={t("survey.results.blockUp", { index: i + 1 })}
                               disabled={i === 0}
@@ -279,7 +280,7 @@ export function FlexibleReportEditor({
                               }
                             >{t("survey.results.up")}</Button>
                             <Button
-                              size="xs"
+                              size="xs" className="min-h-11 sm:min-h-0"
                               variant="ghost"
                               aria-label={t("survey.results.blockDown", { index: i + 1 })}
                               disabled={i === section.blocks.length - 1}
@@ -290,8 +291,9 @@ export function FlexibleReportEditor({
                               }
                             >{t("survey.results.down")}</Button>
                             <Button
-                              size="xs"
+                              size="xs" className="min-h-11 sm:min-h-0"
                               variant="ghost"
+                              aria-label={`${t("survey.results.copy")} · ${i + 1} · ${block.title}`}
                               onClick={() =>
                                 updateSection({
                                   blocks: [
@@ -307,8 +309,9 @@ export function FlexibleReportEditor({
                               }
                             >{t("survey.results.copy")}</Button>
                             <Button
-                              size="xs"
+                              size="xs" className="min-h-11 sm:min-h-0"
                               variant="ghost"
+                              aria-label={`${t("survey.results.delete")} · ${i + 1} · ${block.title}`}
                               onClick={() => {
                                 if (window.confirm(t("survey.results.deleteBlockConfirm")))
                                   updateSection({

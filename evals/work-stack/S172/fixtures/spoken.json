@@ -1,0 +1,19 @@
+{
+  "dataStoryRunId": "fixture-story-run",
+  "documents": [
+    {
+      "sourceId": "artifact/validation",
+      "versionId": "v1",
+      "title": "Synthetic S158 report",
+      "verifiedRecordKind": "data-story-artifact",
+      "body": "{\"runId\":\"fixture-story-run\",\"skillId\":\"S158\",\"report\":{\"gate\":\"pass\",\"requiredCaveats\":[]}}"
+    },
+    {
+      "sourceId": "artifact/statistics",
+      "versionId": "v1",
+      "title": "Synthetic S161 report",
+      "verifiedRecordKind": "data-story-artifact",
+      "body": "{\"runId\":\"fixture-story-run\",\"skillId\":\"S161\",\"report\":{\"verdict\":\"valid\",\"results\":[{\"hypothesisId\":\"H1\",\"allowedAssertion\":\"suggests\",\"estimate\":2,\"flags\":[]}]},\"presentation\":{\"H1\":{\"title\":\"试点处理量\",\"numbers\":[{\"value\":1.67,\"unit\":\"条\"},{\"value\":5.32,\"unit\":\"条\"},{\"value\":3.42,\"unit\":\"条\"},{\"value\":4.12,\"unit\":\"条\"},{\"value\":5.28,\"unit\":\"条\"},{\"value\":6.19,\"unit\":\"条\"}]}}}"
+    }
+  ]
+}

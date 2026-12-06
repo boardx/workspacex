@@ -1,0 +1,59 @@
+{
+  "asOf": "2026-12-03T18:00:00Z",
+  "documents": [
+    {
+      "sourceId": "onboarding-log",
+      "versionId": "v1",
+      "title": "合成评测来源",
+      "body": "VPN 怎么申请？\n请通过内部门户提交 VPN 权限申请。\n报销多久到账？\n同事转述：听说三天到账。",
+      "projectId": "p-synthetic",
+      "capture": {
+        "kind": "chat-thread",
+        "layer": "project",
+        "observedAt": "2026-12-03T18:00:00Z",
+        "authorityIds": [
+          "u-it"
+        ]
+      }
+    },
+    {
+      "sourceId": "qa-review",
+      "versionId": "v1",
+      "title": "合成评测来源",
+      "body": "合成上游记录",
+      "projectId": "p-synthetic",
+      "capture": {
+        "kind": "document",
+        "layer": "project",
+        "observedAt": "2026-12-03T18:00:00Z",
+        "artifact": {
+          "kind": "onboarding-qa",
+          "entries": [
+            {
+              "sourceId": "onboarding-log",
+              "versionId": "v1",
+              "question": "VPN 怎么申请？",
+              "answers": [
+                {
+                  "answeredBy": "u-it",
+                  "quote": "请通过内部门户提交 VPN 权限申请。"
+                }
+              ]
+            },
+            {
+              "sourceId": "onboarding-log",
+              "versionId": "v1",
+              "question": "报销多久到账？",
+              "answers": [
+                {
+                  "answeredBy": "u-peer",
+                  "quote": "同事转述：听说三天到账。"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

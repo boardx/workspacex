@@ -1,0 +1,8 @@
+{"asOf":"2026-12-01T12:00:00.000Z","explorationDatasets":[
+{"id":"orders","kind":"file","format":"csv","rows":[
+{"values":{"amount":10,"region":"east"},"repeat":3100,"sequence":"order_id"},
+{"values":{"amount":25,"region":"east"},"repeat":3100,"sequence":"order_id"},
+{"values":{"amount":40,"region":"east"},"repeat":3100,"sequence":"order_id"},
+{"values":{"amount":55,"region":"east"},"repeat":2700,"sequence":"order_id"}
+]}
+]}

@@ -83,6 +83,14 @@ export function LiveResponseList({
   const exportRows = selectedIds.length ? responses.filter((response) => selectedIds.includes(response.id)) : filtered;
   const item = filtered.find((r) => r.id === selected);
   const selectedIndex = filtered.findIndex((r) => r.id === selected);
+  const detailsTitle = React.useRef<HTMLHeadingElement>(null);
+  const focusDetails = React.useRef(false);
+  React.useEffect(() => {
+    if (focusDetails.current) {
+      detailsTitle.current?.focus();
+      focusDetails.current = false;
+    }
+  }, [selected]);
   const selectedRowAction = React.useRef<HTMLButtonElement>(null);
   const selectResponse = (id: string) => {
     const index = filtered.findIndex(response => response.id === id);
@@ -135,7 +143,7 @@ export function LiveResponseList({
         <table className="w-full text-left text-12">
           <thead>
             <tr className="border-b border-border">
-              <th className="p-3"><input type="checkbox" aria-label={t("survey.results.selectPage")} checked={visibleRows.length > 0 && selectedOnPage === visibleRows.length}
+              <th className="p-3"><input type="checkbox" aria-label={t("survey.results.selectPage")} disabled={!visibleRows.length} checked={visibleRows.length > 0 && selectedOnPage === visibleRows.length}
                 ref={node => { if (node) node.indeterminate = selectedOnPage > 0 && selectedOnPage < visibleRows.length; }}
                 onChange={(event) => setSelectedIds((current) => event.target.checked
                   ? [...new Set([...current, ...visibleRows.map((response) => response.id)])]
@@ -149,8 +157,8 @@ export function LiveResponseList({
           </thead>
           <tbody>
             {visibleRows.map((r) => (
-              <tr key={r.id} className={`border-b border-border ${selected === r.id ? 'bg-muted' : ''}`}>
-                <td className="p-3"><input type="checkbox" aria-label={t("survey.results.selectResponse", { id: r.id })} checked={selectedIds.includes(r.id)} onChange={(event) => setSelectedIds((current) => event.target.checked ? [...new Set([...current, r.id])] : current.filter((id) => id !== r.id))} /></td>
+              <tr key={r.id} className={`border-b border-border ${selectedIds.includes(r.id) ? 'bg-accent' : selected === r.id ? 'bg-muted' : ''}`}>
+                <td className="p-1"><label className="inline-flex size-11 cursor-pointer items-center justify-center"><input type="checkbox" aria-label={t("survey.results.selectResponse", { id: r.id })} checked={selectedIds.includes(r.id)} onChange={(event) => setSelectedIds((current) => event.target.checked ? [...new Set([...current, r.id])] : current.filter((id) => id !== r.id))} /></label></td>
                 <td className="p-3">{r.id.slice(0, 12)}</td>
                 <td>{new Date(r.submittedAt).toLocaleString(locale)}</td>
                 <td>{t("survey.results.seconds", { count: r.durationSeconds })}</td>
@@ -160,7 +168,10 @@ export function LiveResponseList({
                     size="xs"
                     variant="outline"
                     ref={selected === r.id ? selectedRowAction : undefined}
-                    onClick={() => selectResponse(r.id)}
+                    onClick={() => {
+                      if (r.id === selected) detailsTitle.current?.focus();
+                      else { focusDetails.current = true; selectResponse(r.id); }
+                    }}
                   >{t("survey.results.viewResponse")}</Button>
                 </td>
               </tr>
@@ -172,7 +183,7 @@ export function LiveResponseList({
         <p className="py-12 text-center text-muted-foreground">{t("survey.results.noMatches")}</p>
       )}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-12 text-muted-foreground">{t("survey.results.selectedCount", { count: selectedIds.length })}</p>
+        <p role="status" className="text-12 text-muted-foreground">{t("survey.results.selectedCount", { count: selectedIds.length })}</p>
         <div className="flex flex-wrap items-center gap-3">
         <Button
           variant="outline"
@@ -196,10 +207,10 @@ export function LiveResponseList({
           className="min-w-0 break-words rounded-lg border border-border bg-card p-5"
         >
           <div className="flex flex-wrap justify-between gap-2">
-            <h2 className="text-16 font-semibold">{t("survey.results.responseDetails")}</h2>
+            <h2 ref={detailsTitle} tabIndex={-1} className="text-16 font-semibold">{t("survey.results.responseDetails")}</h2>
             <div className="flex min-w-0 flex-wrap gap-2">
-              <Button size="xs" variant="outline" aria-label={t("survey.results.previousResponse")} disabled={selectedIndex <= 0} onClick={() => selectResponse(filtered[selectedIndex - 1]!.id)}>{t("survey.results.previous")}</Button>
-              <Button size="xs" variant="outline" aria-label={t("survey.results.nextResponse")} disabled={selectedIndex < 0 || selectedIndex >= filtered.length - 1} onClick={() => selectResponse(filtered[selectedIndex + 1]!.id)}>{t("survey.results.next")}</Button>
+              <Button size="xs" className="min-h-11 sm:min-h-0" variant="outline" aria-label={t("survey.results.previousResponse")} disabled={selectedIndex <= 0} onClick={() => selectResponse(filtered[selectedIndex - 1]!.id)}>{t("survey.results.previous")}</Button>
+              <Button size="xs" className="min-h-11 sm:min-h-0" variant="outline" aria-label={t("survey.results.nextResponse")} disabled={selectedIndex < 0 || selectedIndex >= filtered.length - 1} onClick={() => selectResponse(filtered[selectedIndex + 1]!.id)}>{t("survey.results.next")}</Button>
             </div>
           </div>
           <div className="mt-3 flex flex-wrap justify-end gap-2">

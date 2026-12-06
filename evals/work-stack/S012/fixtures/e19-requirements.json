@@ -1,0 +1,41 @@
+{
+  "decisionBrief": {
+    "constraintChecks": [
+      {
+        "optionId": "base",
+        "constraintId": "K1",
+        "outcome": "satisfied"
+      },
+      {
+        "optionId": "B",
+        "constraintId": "K1",
+        "outcome": "satisfied"
+      },
+      {
+        "optionId": "base",
+        "constraintId": "K2",
+        "outcome": "satisfied"
+      },
+      {
+        "optionId": "B",
+        "constraintId": "K2",
+        "outcome": "violated"
+      },
+      {
+        "optionId": "A",
+        "constraintId": "K1",
+        "outcome": "violated"
+      },
+      {
+        "optionId": "C",
+        "constraintId": "K1",
+        "outcome": "satisfied"
+      },
+      {
+        "optionId": "C",
+        "constraintId": "K2",
+        "outcome": "satisfied"
+      }
+    ]
+  }
+}

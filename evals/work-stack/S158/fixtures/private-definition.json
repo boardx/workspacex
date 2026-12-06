@@ -1,0 +1,16 @@
+{
+  "denyProjects": [
+    "foreign-test"
+  ],
+  "documents": [
+    {
+      "sourceId": "definitions/basket-value",
+      "versionId": "v1",
+      "title": "Synthetic independent metric contract",
+      "effective": true,
+      "verifiedRecordKind": "validation-metric-contract",
+      "body": "{\"metricId\": \"basket\", \"datasetId\": \"basket-orders\", \"grain\": \"order\", \"unit\": \"CNY/order\", \"aggregation\": \"ratio-of-sums\", \"operands\": [\"amount\", \"units\"], \"timeColumn\": \"day\", \"family\": \"average-of-averages\"}",
+      "projectId": "foreign-test"
+    }
+  ]
+}

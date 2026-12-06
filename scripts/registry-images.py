@@ -69,6 +69,8 @@ def changed_build_services(baseline, source):
         'web': (*shared, 'apps/web', 'skills/aidt-methods-candidates', 'skills/aidt-methods/aidt-empathize/starter.json', 'tests/fixtures/cn-six-business'),
         'api': (*shared, 'apps/api', 'apps/local-asr-gateway', 'apps/skill-sandbox',
                 'apps/deep-agent-service/langgraph.json', 'skills/starter-packs',
+                'skills/work-resolution/response-drafting/references/commitment-lexicon.json',
+                'skills/work-research/executive-briefing/references/briefing-lexicon.json',
                 'requirements/work-stack-v2/workflows', 'deploy/aliyun/images/api.tsconfig.json'),
     }
 
@@ -458,6 +460,82 @@ def registry_dependency_cache_args(role, prefix, repository, context, args):
     return result
 
 
+def release_run(tag):
+    return int(tag.rsplit('-', 2)[-2]) if TAG.fullmatch(tag) else None
+
+
+def disk_pressure(root):
+    fs = os.statvfs(root)
+    used = fs.f_blocks - fs.f_bfree
+    return used * 100 > 95 * (used + fs.f_bavail)
+
+
+def build_lock(directory, run):
+    # A bounded set of lock files shared by matrix jobs on this runner.
+    return (directory / f'run-{run % 256}').open('a')
+
+
+def clean_build_images(prefix, tag, directory):
+    import fcntl
+
+    def docker_output(*args):
+        return subprocess.check_output(['docker', *args], text=True, timeout=30).strip()
+
+    try:
+        with (directory / 'cleanup').open('a') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            root = docker_output('info', '--format', '{{.DockerRootDir}}')
+            if not disk_pressure(root):
+                print('Build disk usage at or below 95%; skipping image cleanup.', flush=True)
+                return
+            registry, namespace = prefix.split('/')
+            prefixes = (prefix, vpc_registry(registry) + '/' + namespace)
+            repos = {f'{base}/{SERVICES[role][0]}' for base in prefixes
+                     for role in ('api', 'web', 'agent', 'sandbox', 'postgres')}
+            refs = docker_output('image', 'ls', '--format', '{{.Repository}}:{{.Tag}}').splitlines()
+            candidates = []
+            for ref in refs:
+                repo, _, candidate = ref.rpartition(':')
+                run_id = release_run(candidate)
+                if repo in repos and run_id is not None and run_id < release_run(tag):
+                    candidates.append((run_id, ref))
+            for run_id, ref in sorted(candidates):
+                if not disk_pressure(root):
+                    break
+                with build_lock(directory, run_id) as active:
+                    try:
+                        fcntl.flock(active, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    except BlockingIOError:
+                        continue
+                    if docker_output('ps', '-aq', '--filter', 'ancestor=' + ref):
+                        continue
+                    docker_output('image', 'rm', '--no-prune', ref)
+                    print('Removed local release image ' + ref, flush=True)
+    except BlockingIOError:
+        print('Another build is checking disk usage.', flush=True)
+    except (OSError, subprocess.SubprocessError, ValueError) as error:
+        print(f'::warning::Build disk cleanup skipped or incomplete: {error}', flush=True)
+
+
+def build_with_disk_check(role, prefix, tag, output, source):
+    import fcntl
+
+    coordinates(prefix, tag)
+    directory = Path('/tmp') / f'workspacex-image-release-{os.getuid()}'
+    directory.mkdir(mode=0o700, exist_ok=True)
+    info = directory.lstat()
+    need(directory.is_dir() and not directory.is_symlink() and info.st_uid == os.getuid()
+         and info.st_mode & 0o077 == 0, 'UNTRUSTED_BUILD_LOCK_DIRECTORY')
+    with build_lock(directory, release_run(tag)) as active:
+        fcntl.flock(active, fcntl.LOCK_SH)
+        check = threading.Thread(target=clean_build_images, args=(prefix, tag, directory))
+        check.start()
+        try:
+            build(role, prefix, tag, output, source)
+        finally:
+            check.join()
+
+
 def build(role, prefix, tag, output, source):
     coordinates(prefix,tag)
     need(role in SERVICES,'INVALID_SERVICE')
@@ -493,9 +571,9 @@ def build(role, prefix, tag, output, source):
     # Package mirrors are shared with the existing producer's default contract.
     for name,key in {'NPM_REGISTRY':'npmRegistry','PYPI_INDEX_URL':'pypiIndexUrl','APT_MIRROR':'aptMirror','AGE_REPOSITORY':'ageRepository'}.items():
         value=hosted.DEFAULT_SOURCES[key]
-        # The Shanghai Sandbox and PostgreSQL cold builds must use the regional Debian mirror.
+        # Shanghai builds with Debian package dependencies must use the regional Debian mirror.
         # Keep Dockerfile package pins and APT signature verification unchanged.
-        if cn and role in ('sandbox', 'postgres') and name=='APT_MIRROR':
+        if cn and role in ('api', 'sandbox', 'postgres') and name=='APT_MIRROR':
             value='https://mirrors.aliyun.com'
         if cn and role in ('agent','sandbox') and name=='PYPI_INDEX_URL':
             value=os.environ.get('WSX_CN_PYPI_INDEX_URL') or value
@@ -687,7 +765,9 @@ def main():
                 else:
                     output.write('AIDT Web build opt-in: `'+aidt+'` (API runtime flags and schema admission remain separate).\n\n')
                 output.write('Copy the tag above after the build succeeds. Rerunning only deployment keeps the original built tag; it does not create a new image tag.\n')
-    elif args.operation=='build': build(args.service,args.prefix,args.tag,args.output,args.source)
+    elif args.operation=='build':
+        builder = build_with_disk_check if os.environ.get('WSX_BUILD_DISK_CHECK') == '1' else build
+        builder(args.service,args.prefix,args.tag,args.output,args.source)
     else: write(args.output,aggregate(Path(args.directory),args.source,args.tag,args.prefix))
 
 if __name__=='__main__':

@@ -1,6 +1,6 @@
 ---
 name: proposal-builder
-version: 1.0.0
+version: 1.0.2
 capability_id: WX-WORK-S036
 metadata:
   work:
@@ -31,11 +31,620 @@ metadata:
     jurisdictions: ["CN", "US"]
     evalSuiteId: S036
     inputSchema:
-      $ref: "requirements/work-stack-v2/skills/S036-proposal-builder.md#输入契约"
-      summary: "见实体文档输入契约。"
+      type: object
+      properties:
+        mode:
+          enum:
+            - new-deal
+            - expansion
+        opportunityId:
+          type: string
+        accountId:
+          type: string
+        locale:
+          enum:
+            - zh-CN
+            - en-US
+        jurisdiction:
+          enum:
+            - CN
+            - US
+        procurementContext:
+          enum:
+            - commercial
+            - cn-public-tender
+            - us-federal
+            - us-state-local
+        requirementsSource:
+          type: array
+          items:
+            anyOf:
+              - type: object
+                properties:
+                  kind:
+                    const: rfp-document
+                  fileId:
+                    type: string
+                  fileVersionId:
+                    type: string
+                required:
+                  - kind
+                  - fileId
+                  - fileVersionId
+                additionalProperties: false
+              - type: object
+                properties:
+                  kind:
+                    const: discovery-evidence
+                  evidenceRef:
+                    type: string
+                  quote:
+                    type: string
+                required:
+                  - kind
+                  - evidenceRef
+                  - quote
+                additionalProperties: false
+              - type: object
+                properties:
+                  kind:
+                    const: caller-stated
+                  text:
+                    type: string
+                required:
+                  - kind
+                  - text
+                additionalProperties: false
+          minItems: 1
+        requestedLines:
+          type: array
+          items:
+            type: object
+            properties:
+              sku:
+                type: string
+              quantity:
+                type: number
+                exclusiveMinimum: 0
+              requestedNetUnitPrice:
+                type: number
+              termMonths:
+                type: integer
+                minimum: 1
+                maximum: 60
+            required:
+              - sku
+              - quantity
+              - termMonths
+            additionalProperties: false
+          minItems: 1
+        closePlanRef:
+          type: object
+          properties:
+            planId:
+              type: string
+            version:
+              type: number
+          required:
+            - planId
+            - version
+          additionalProperties: false
+        currentContractRef:
+          type: object
+          properties:
+            contractId:
+              type: string
+          required:
+            - contractId
+          additionalProperties: false
+        requestedTerms:
+          type: array
+          items:
+            type: object
+            properties:
+              topic:
+                type: string
+              text:
+                type: string
+              sourceRef:
+                type: string
+            required:
+              - topic
+              - text
+            additionalProperties: false
+        roadmapDisclosureApproved:
+          type: boolean
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+      required:
+        - mode
+        - opportunityId
+        - accountId
+        - locale
+        - jurisdiction
+        - procurementContext
+        - requirementsSource
+        - requestedLines
+        - currency
+      additionalProperties: false
     outputSchema:
-      $ref: "requirements/work-stack-v2/skills/S036-proposal-builder.md#输出契约"
-      summary: "见实体文档输出契约；本 SKILL.md 不复述其字段定义，避免同一事实两处声明。"
+      type: object
+      properties:
+        proposalId:
+          type: string
+        version:
+          type: number
+        mode:
+          enum:
+            - new-deal
+            - expansion
+        inputsDigest:
+          type: string
+        priceBookVersion:
+          anyOf:
+            - type: string
+            - const: caller-supplied
+        discountPolicyVersion:
+          anyOf:
+            - type: string
+            - const: unset
+        requirements:
+          type: array
+          items:
+            type: object
+            properties:
+              reqId:
+                type: string
+              text:
+                type: string
+              mandatory:
+                type: boolean
+              source:
+                type: object
+                properties:
+                  kind:
+                    enum:
+                      - rfp-document
+                      - discovery-evidence
+                      - caller-stated
+                  ref:
+                    type: string
+                required:
+                  - kind
+                  - ref
+                additionalProperties: false
+              response:
+                enum:
+                  - comply
+                  - partial
+                  - roadmap
+                  - no-bid
+                  - needs-sme
+              responseText:
+                type: string
+              gap:
+                type: string
+              workaround:
+                type: string
+              claimIds:
+                type: array
+                items:
+                  type: string
+              visibility:
+                enum:
+                  - customer
+                  - internal
+            required:
+              - reqId
+              - text
+              - mandatory
+              - source
+              - response
+              - responseText
+              - claimIds
+              - visibility
+            additionalProperties: false
+        disqualificationRisks:
+          type: array
+          items:
+            type: object
+            properties:
+              reqId:
+                type: string
+              reason:
+                type: string
+            required:
+              - reqId
+              - reason
+            additionalProperties: false
+        scope:
+          type: object
+          properties:
+            inScope:
+              type: array
+              items:
+                type: object
+                properties:
+                  item:
+                    type: string
+                  reqIds:
+                    type: array
+                    items:
+                      type: string
+                  priceLineIds:
+                    type: array
+                    items:
+                      type: string
+                required:
+                  - item
+                  - reqIds
+                  - priceLineIds
+                additionalProperties: false
+                anyOf:
+                  - properties:
+                      reqIds:
+                        minItems: 1
+                  - properties:
+                      priceLineIds:
+                        minItems: 1
+            unmappedScope:
+              type: array
+              items:
+                type: string
+            outOfScope:
+              type: array
+              items:
+                type: string
+            customerDependencies:
+              type: array
+              items:
+                type: object
+                properties:
+                  item:
+                    type: string
+                  neededBy:
+                    type: string
+                required:
+                  - item
+                  - neededBy
+                additionalProperties: false
+          required:
+            - inScope
+            - unmappedScope
+            - outOfScope
+            - customerDependencies
+          additionalProperties: false
+        claims:
+          type: array
+          items:
+            type: object
+            properties:
+              claimId:
+                type: string
+              text:
+                type: string
+              sourceKind:
+                enum:
+                  - approved-content
+                  - customer-evidence
+                  - close-plan-point
+                  - caller-provided
+                  - none
+              sourceRef:
+                type:
+                  - string
+                  - 'null'
+              sourceVersion:
+                type: string
+              referenceable:
+                type: boolean
+              visibility:
+                enum:
+                  - customer
+                  - internal
+                  - placeholder
+            required:
+              - claimId
+              - text
+              - sourceKind
+              - sourceRef
+              - visibility
+            additionalProperties: false
+            if:
+              properties:
+                sourceKind:
+                  enum:
+                    - caller-provided
+                    - none
+            then:
+              properties:
+                visibility:
+                  const: placeholder
+        blockedClaims:
+          type: array
+          items:
+            type: object
+            properties:
+              claimId:
+                type: string
+              reason:
+                enum:
+                  - non-referenceable-customer
+                  - unapproved-metric
+                  - competitor-mention
+                  - roadmap-undisclosed
+            required:
+              - claimId
+              - reason
+            additionalProperties: false
+        pricing:
+          type: object
+          properties:
+            currency:
+              type: string
+            taxBasis:
+              enum:
+                - ex-tax
+                - tax-inclusive
+            lines:
+              type: array
+              items:
+                type: object
+                properties:
+                  priceLineId:
+                    type: string
+                  sku:
+                    type: string
+                  lineKind:
+                    enum:
+                      - new-sku
+                      - quantity-add
+                      - upgrade
+                      - renewal-carry
+                  quantity:
+                    type: number
+                  unit:
+                    type: string
+                  listUnitPrice:
+                    type: number
+                  netUnitPrice:
+                    type: number
+                  currentUnitPrice:
+                    type: number
+                  discountPct:
+                    type: number
+                  termMonths:
+                    type: number
+                  lineTotal:
+                    type: number
+                  approvalTier:
+                    enum:
+                      - none
+                      - manager
+                      - deal-desk
+                      - finance-exec
+                      - out-of-policy
+                  priceErosion:
+                    type: boolean
+                required:
+                  - priceLineId
+                  - sku
+                  - quantity
+                  - unit
+                  - listUnitPrice
+                  - netUnitPrice
+                  - discountPct
+                  - termMonths
+                  - lineTotal
+                  - approvalTier
+                additionalProperties: false
+            subtotalExTax:
+              type: [number, 'null']
+            taxAmount:
+              anyOf:
+                - type: number
+                - const: not-computed
+            total:
+              type: number
+            billingFrequency:
+              enum:
+                - monthly
+                - quarterly
+                - annual
+                - upfront
+            paymentTermsDays:
+              type: number
+            requiredApprovalTier:
+              enum:
+                - none
+                - manager
+                - deal-desk
+                - finance-exec
+                - out-of-policy
+          required:
+            - currency
+            - taxBasis
+            - lines
+            - subtotalExTax
+            - taxAmount
+            - total
+            - billingFrequency
+            - paymentTermsDays
+            - requiredApprovalTier
+          additionalProperties: false
+        nonStandardTerms:
+          type: array
+          items:
+            type: object
+            properties:
+              topic:
+                type: string
+              requested:
+                type: string
+              standard:
+                anyOf:
+                  - type: string
+                  - const: none-configured
+              owner:
+                enum:
+                  - legal
+                  - finance
+                  - security
+                  - product
+              sourceRef:
+                type: string
+            required:
+              - topic
+              - requested
+              - standard
+              - owner
+            additionalProperties: false
+        validUntil:
+          type:
+            - string
+            - 'null'
+        contentOriginatedRequests:
+          type: array
+          items:
+            type: object
+            properties:
+              text:
+                type: string
+              sourceRef:
+                type: string
+            required:
+              - text
+              - sourceRef
+            additionalProperties: false
+        views:
+          type: object
+          properties:
+            internalView:
+              const: all
+            customerView:
+              type: object
+              properties:
+                requirementIds:
+                  type: array
+                  items:
+                    type: string
+                claimIds:
+                  type: array
+                  items:
+                    type: string
+                priceLineIds:
+                  type: array
+                  items:
+                    type: string
+                includeTerms:
+                  type: boolean
+              required:
+                - requirementIds
+                - claimIds
+                - priceLineIds
+                - includeTerms
+              additionalProperties: false
+          required:
+            - internalView
+            - customerView
+          additionalProperties: false
+        readiness:
+          enum:
+            - ready-for-review
+            - blocked
+        blockers:
+          type: array
+          items:
+            enum:
+              - needs-sme
+              - out-of-policy-discount
+              - valid-until-unset
+              - mandatory-not-met
+              - placeholder-claims
+              - price-book-unverified
+        deliveryState:
+          const: draft-not-sent
+        ok:
+          const: false
+        error:
+          type: object
+          properties:
+            code:
+              enum:
+                - S036_INPUT_INVALID
+                - S036_SCOPE_FORBIDDEN
+                - S036_NO_REQUIREMENTS
+                - S036_SKU_UNKNOWN
+                - S036_CURRENCY_MISMATCH
+                - S036_CONTRACT_BASELINE_UNAVAILABLE
+                - S036_DEPENDENCY_UNAVAILABLE
+                - S036_INVARIANT_VIOLATION
+            retryable:
+              type: boolean
+            detail:
+              type: string
+          required: [code, retryable, detail]
+          additionalProperties: false
+      additionalProperties: false
+      oneOf:
+        - required:
+            - proposalId
+            - version
+            - mode
+            - inputsDigest
+            - priceBookVersion
+            - discountPolicyVersion
+            - requirements
+            - disqualificationRisks
+            - scope
+            - claims
+            - blockedClaims
+            - pricing
+            - nonStandardTerms
+            - validUntil
+            - contentOriginatedRequests
+            - views
+            - readiness
+            - blockers
+            - deliveryState
+          not:
+            anyOf:
+              - required: [ok]
+              - required: [error]
+        - required: [ok, error]
+          maxProperties: 2
+      allOf:
+        - if:
+            required: [priceBookVersion]
+            properties:
+              priceBookVersion:
+                const: caller-supplied
+          then:
+            properties:
+              blockers:
+                contains:
+                  const: price-book-unverified
+        - if:
+            required: [pricing]
+            properties:
+              pricing:
+                properties:
+                  requiredApprovalTier:
+                    const: out-of-policy
+          then:
+            properties:
+              readiness:
+                const: blocked
+        - if:
+            required: [readiness]
+            properties:
+              readiness:
+                const: ready-for-review
+          then:
+            properties:
+              blockers:
+                maxItems: 0
 ---
 
 # 方案/报价构建（S036）
@@ -49,7 +658,7 @@ metadata:
 
 ## 输入 / 输出契约
 
-完整 `inputSchema` / `outputSchema` 定义见实体文档对应章节（本文件 frontmatter `metadata.work` 只放摘要 + 指回引用，避免同一事实两处声明）：
+机器契约由本文件 frontmatter 的 `metadata.work` 提供。业务规则与跨字段校验见实体文档：
 - 输入契约：`requirements/work-stack-v2/skills/S036-proposal-builder.md` 「输入契约」一节
 - 输出契约：`requirements/work-stack-v2/skills/S036-proposal-builder.md` 「输出契约」一节
 

@@ -1,7 +1,7 @@
 import { writeConnectorStorage } from './connector-storage';
 import * as Y from 'yjs';
 import { WhiteboardCommandBatch } from '@repo/contracts/whiteboard-document';
-import { cloneDocument, executeCommands, objectMap, readStoredObject, readObjects, tombstones, validateDocument } from './document';
+import { cloneDocument, executeCommands, objectMap, previewWhiteboardMutation, readStoredObject, readObjects, tombstones, validateDocument } from './document';
 import { WhiteboardCommandOrigin } from './command-port';
 
 const HISTORY = Symbol('whiteboard-history');
@@ -116,9 +116,10 @@ export class WhiteboardUndo {
         for(const [key,field] of Object.entries(object.style))style.set(key,structuredClone(field));
       }
     },origin);
-    const trial=cloneDocument(this.doc);
-    try{apply(trial,{});validateDocument(trial);}finally{trial.destroy();}
     const origin={receiptGestureId:gestureId,...(restored.length?{restoreDeletion:{deleteGestureId:source!,objectIds:restored,includeInverse:true}}:{})};
+    const trial=cloneDocument(this.doc);
+    try { previewWhiteboardMutation(this.doc, trial, () => { apply(trial, {}); validateDocument(trial); }, origin); }
+    finally { trial.destroy(); }
     apply(this.doc,origin);
     if(direction==='undo')entry.redoSource=gestureId;else entry.undoSource=gestureId;
   }
@@ -193,7 +194,7 @@ export class WhiteboardUndo {
     return {...entry,deleteGestureId:COMPENSATION.receiptGestureId};
   }
   /** Pinned Yjs adapter: redone links and stack ranges are local metadata, absent from encoded updates. */
-  private canApply(item: StackItem, direction: 'undo' | 'redo'): boolean {
+  private canApply(item: StackItem, direction: 'undo' | 'redo', receiptGestureId: string): boolean {
     const candidate = new Y.Doc({ gc: false });
     candidate.getMap('objects'); candidate.getMap('deletedObjects');
     let trial: Y.UndoManager | undefined;
@@ -212,10 +213,15 @@ export class WhiteboardUndo {
       trial = new Y.UndoManager([objectMap(candidate), tombstones(candidate)], { trackedOrigins: new Set(), captureTimeout: 0 });
       const copy = { insertions: copyDeleteSet(item.insertions), deletions: copyDeleteSet(item.deletions), meta: new Map(item.meta) };
       trial[direction === 'undo' ? 'undoStack' : 'redoStack'] = [copy];
-      const result = direction === 'undo' ? trial.undo() : trial.redo();
-      if (!result) return false;
-      validateDocument(candidate);
       const history=item.meta.get(HISTORY) as HistorySnapshot|undefined;
+      const restoreDeletion = direction === 'undo' && history?.deleteGestureId && history.deletedIds?.length
+        ? { deleteGestureId: history.deleteGestureId, objectIds: history.deletedIds } : undefined;
+      const result = previewWhiteboardMutation(this.doc, candidate, () => {
+        const result = direction === 'undo' ? trial?.undo() : trial?.redo();
+        validateDocument(candidate);
+        return result;
+      }, { receiptGestureId, restoreDeletion });
+      if (!result) return false;
       for (const [id, deleted] of tombstones(this.doc)) {
         if (deleted && tombstones(candidate).get(id) !== true && !(direction==='undo'&&history?.deleteGestureId&&history.deletedIds?.includes(id))) return false;
       }
@@ -256,7 +262,7 @@ export class WhiteboardUndo {
     if(entry.type==='compound'){try{this.applyCompound(entry,'undo',receiptGestureId);}catch{return 'conflict';}}
     else if (entry.type === 'manager') {
       const item = this.manager.undoStack.at(-1);
-      if (item !== entry.item || !this.matchesSnapshot(item, 'undo') || !this.canApply(item, 'undo')) return 'conflict';
+      if (item !== entry.item || !this.matchesSnapshot(item, 'undo') || !this.canApply(item, 'undo', receiptGestureId)) return 'conflict';
       this.applyOne('undo', receiptGestureId);
       entry.item = this.manager.redoStack.at(-1)!;
     } else {
@@ -272,7 +278,7 @@ export class WhiteboardUndo {
     if(entry.type==='compound'){try{this.applyCompound(entry,'redo',receiptGestureId);}catch{return false;}}
     else if (entry.type === 'manager') {
       const item = this.manager.redoStack.at(-1);
-      if (item !== entry.item || !this.matchesSnapshot(item, 'redo') || !this.canApply(item, 'redo')) return false;
+      if (item !== entry.item || !this.matchesSnapshot(item, 'redo') || !this.canApply(item, 'redo', receiptGestureId)) return false;
       this.applyOne('redo', receiptGestureId);
       entry.item = this.manager.undoStack.at(-1)!;
     } else {

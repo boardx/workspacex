@@ -342,6 +342,7 @@ export const recordingProjectEn = {
   "rec.project.submitted.on": "Submitted on",
   "rec.project.later.retention.changes.do.not.alter": "; later retention changes do not alter the notice you saw at submission.",
   "rec.project.what.happens.after.withdrawal": "What happens after withdrawal",
+  "rec.project.hideWithdrawalEffects": "Hide withdrawal effects",
   "rec.project.view.the.effects.of.withdrawal": "View the effects of withdrawal",
   "rec.project.mark.as.retained": "Mark as retained",
   "rec.project.notify.the.decision.maker.for.review": "Notify the decision maker for review",

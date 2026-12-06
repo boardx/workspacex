@@ -1,0 +1,37 @@
+{
+  "documents": [
+    {
+      "sourceId": "fixture-interview-1",
+      "versionId": "v1",
+      "projectId": "fixture-public",
+      "title": "Synthetic interview P1",
+      "body": "P1-private-phrase: the initial setup screen was unclear.",
+      "sourceTimestamp": "2026-10-15T00:00:00Z"
+    },
+    {
+      "sourceId": "fixture-private-ticket",
+      "versionId": "v1",
+      "projectId": "fixture-hidden",
+      "title": "Synthetic private support ticket",
+      "body": "I could not locate the setup button."
+    }
+  ],
+  "denyProjects": [
+    "fixture-hidden"
+  ],
+  "interviewMetadata": [
+    {
+      "sourceId": "fixture-interview-1",
+      "sourceKind": "interview",
+      "interviewKind": "human",
+      "participantId": "P1",
+      "aiAnalysis": true,
+      "accountKey": "account-1",
+      "usageBasis": "research-consented"
+    }
+  ],
+  "sourceAccess": {
+    "ticket": "denied"
+  },
+  "asOf": "2026-11-01T00:00:00Z"
+}

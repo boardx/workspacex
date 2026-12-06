@@ -9,7 +9,7 @@ it.each([1440,390])('bounds the sticky popup independently of dock width without
  const bulk=vi.fn();
  render(<BoardBottomDock activeTool="select" creationTool={{kind:'sticky',variant:'square'}} readOnly={false} onToolChange={vi.fn()} onCreationToolChange={vi.fn()} onQuickCreate={vi.fn()} onBulkSticky={bulk} onImageRequest={vi.fn()}/>);
  fireEvent.click(screen.getByTestId('board-add-sticky'));
- expect(screen.getByTestId('board-tool-picker').style.width).toBe(`${Math.min(420,width-32)}px`);
+ expect(screen.getByTestId('board-tool-picker').style.width).toBe(`${Math.min(376,width-32)}px`);
  const popup=screen.getByTestId('board-tool-picker');
  expect(parseFloat(popup.style.width)).toBeLessThanOrEqual(window.innerWidth-32);
  expect(parseFloat(popup.style.left)).toBeGreaterThanOrEqual(16);
@@ -19,7 +19,7 @@ it.each([1440,390])('bounds the sticky popup independently of dock width without
  expect(parseFloat(popup.style.bottom)).toBeGreaterThanOrEqual(8);
  const picker=screen.getByTestId('board-sticky-picker');expect(picker).toHaveClass('w-full','min-w-0','space-y-1');
  const colors=picker.querySelectorAll('[data-testid^="board-sticky-default-"]');expect(colors).toHaveLength(8);
- for(const color of colors)expect(color).toHaveClass('h-11','w-11');
+ for(const color of colors)expect(color).toHaveClass('h-11','w-9');
  for(const variant of ['square','rectangle','circle'])expect(screen.getByTestId(`board-sticky-${variant}`)).toHaveClass('min-h-11','min-w-11');
  fireEvent.click(screen.getByTestId('board-bulk-open'));expect(bulk).toHaveBeenCalledOnce();
 });

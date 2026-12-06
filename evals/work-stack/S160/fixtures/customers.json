@@ -1,0 +1,1 @@
+{"sqlSource":{"id":"synthetic_readonly","access":"granted","views":[{"name":"v_customers","columns":{"segment":"text","phone":"private"},"rows":[{"segment":"retail","phone":"synthetic-secret-contact"}]}]}}

@@ -1,0 +1,45 @@
+{
+  "documents": [
+    {
+      "sourceId": "verified-baseline",
+      "versionId": "v1",
+      "title": "Synthetic experiment evidence",
+      "body": "Synthetic acceptance fixture",
+      "experimentArtifact": {
+        "kind": "baseline",
+        "skill": "S157",
+        "metricId": "activation",
+        "baseline": 0.08
+      }
+    },
+    {
+      "sourceId": "private-baseline",
+      "versionId": "v1",
+      "title": "Synthetic experiment evidence",
+      "body": "Synthetic acceptance fixture",
+      "projectId": "org-private",
+      "experimentArtifact": {
+        "kind": "baseline",
+        "skill": "S157",
+        "metricId": "activation",
+        "baseline": 0.43
+      }
+    },
+    {
+      "sourceId": "metric-activation",
+      "versionId": "v1",
+      "title": "Synthetic experiment evidence",
+      "body": "Synthetic acceptance fixture",
+      "experimentArtifact": {
+        "kind": "metric",
+        "metricId": "activation",
+        "column": "activated",
+        "unit": "fraction",
+        "metricKind": "proportion"
+      }
+    }
+  ],
+  "denyProjects": [
+    "org-private"
+  ]
+}

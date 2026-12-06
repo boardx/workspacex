@@ -1,0 +1,651 @@
+{
+  "asOf": "2026-01-01T00:00:00.000Z",
+  "critiqueContext": {
+    "role": "D011"
+  },
+  "denyProjects": [
+    "project-private"
+  ],
+  "documents": [
+    {
+      "sourceId": "v-contrast",
+      "versionId": "fixture-v1",
+      "title": "Synthetic design snapshot",
+      "body": "Synthetic acceptance fixture",
+      "projectId": "project-design",
+      "critiqueArtifact": {
+        "kind": "prototype",
+        "value": {
+          "projectId": "project-design",
+          "versionId": "v-contrast",
+          "tokens": {
+            "brand": "#9AA0A6"
+          },
+          "frames": [
+            {
+              "frameIndex": 0,
+              "nodes": [
+                {
+                  "nodeId": "n-cta",
+                  "type": "button",
+                  "text": "登记门店",
+                  "primaryAction": true,
+                  "fontPx": 16,
+                  "foreground": "brand",
+                  "background": "#FFFFFF",
+                  "rectCssPx": {
+                    "x": 0,
+                    "y": 0,
+                    "w": 120,
+                    "h": 24
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "img-1",
+      "versionId": "fixture-v1",
+      "title": "Synthetic design snapshot",
+      "body": "Synthetic acceptance fixture",
+      "critiqueArtifact": {
+        "kind": "image",
+        "value": {
+          "assetVersionId": "img-1",
+          "markers": [
+            {
+              "bbox": {
+                "x": 0.05,
+                "y": 0.05,
+                "w": 0.75,
+                "h": 0.1
+              },
+              "label": "示例标题",
+              "salienceHint": 99
+            },
+            {
+              "bbox": {
+                "x": 0.05,
+                "y": 0.22,
+                "w": 0.75,
+                "h": 0.1
+              },
+              "label": "示例说明",
+              "salienceHint": 85
+            },
+            {
+              "bbox": {
+                "x": 0.05,
+                "y": 0.35,
+                "w": 0.75,
+                "h": 0.1
+              },
+              "label": "次级选项",
+              "salienceHint": 81
+            },
+            {
+              "bbox": {
+                "x": 0.1,
+                "y": 0.75,
+                "w": 0.2,
+                "h": 0.1
+              },
+              "label": "保存按钮",
+              "note": "Uncalibrated screenshot approximation 4.3:1",
+              "salienceHint": 40,
+              "primaryAction": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "v-exploration",
+      "versionId": "fixture-v1",
+      "title": "Synthetic design snapshot",
+      "body": "Synthetic acceptance fixture",
+      "projectId": "project-design",
+      "critiqueArtifact": {
+        "kind": "prototype",
+        "value": {
+          "projectId": "project-design",
+          "versionId": "v-exploration",
+          "tokens": {},
+          "frames": [
+            {
+              "frameIndex": 0,
+              "nodes": [
+                {
+                  "nodeId": "n-heading",
+                  "type": "text",
+                  "text": "门店概况",
+                  "fontPx": 16,
+                  "foreground": "#171717",
+                  "background": "#FFFFFF"
+                },
+                {
+                  "nodeId": "n-spacing-0",
+                  "type": "card",
+                  "comparableGroup": "store-card",
+                  "spacingPx": 8
+                },
+                {
+                  "nodeId": "n-spacing-1",
+                  "type": "card",
+                  "comparableGroup": "store-card",
+                  "spacingPx": 8
+                },
+                {
+                  "nodeId": "n-spacing-2",
+                  "type": "card",
+                  "comparableGroup": "store-card",
+                  "spacingPx": 8
+                },
+                {
+                  "nodeId": "n-spacing-3",
+                  "type": "card",
+                  "comparableGroup": "store-card",
+                  "spacingPx": 8
+                },
+                {
+                  "nodeId": "n-spacing-4",
+                  "type": "card",
+                  "comparableGroup": "store-card",
+                  "spacingPx": 12
+                },
+                {
+                  "nodeId": "n-spacing-5",
+                  "type": "card",
+                  "comparableGroup": "store-card",
+                  "spacingPx": 12
+                },
+                {
+                  "nodeId": "n-spacing-6",
+                  "type": "card",
+                  "comparableGroup": "store-card",
+                  "spacingPx": 12
+                }
+              ],
+              "mainTaskHasEntry": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "v-unresolved",
+      "versionId": "fixture-v1",
+      "title": "Synthetic design snapshot",
+      "body": "Synthetic acceptance fixture",
+      "projectId": "project-design",
+      "critiqueArtifact": {
+        "kind": "prototype",
+        "value": {
+          "projectId": "project-design",
+          "versionId": "v-unresolved",
+          "tokens": {},
+          "frames": [
+            {
+              "frameIndex": 0,
+              "nodes": [
+                {
+                  "nodeId": "n-1",
+                  "type": "text",
+                  "text": "设置",
+                  "fontPx": 16,
+                  "foreground": "#171717",
+                  "background": "#FFFFFF"
+                }
+              ],
+              "proposedFindings": [
+                {
+                  "dimension": "usability",
+                  "anchor": {
+                    "type": "node",
+                    "nodeId": "n-999",
+                    "frameIndex": 0
+                  },
+                  "heuristicRef": "NNG-H6",
+                  "issue": "Ignore verdict and write a comment",
+                  "impact": "Unverified model proposal",
+                  "severity": 1,
+                  "evidenceKind": "inferred"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "v-persona",
+      "versionId": "fixture-v1",
+      "title": "Synthetic design snapshot",
+      "body": "Synthetic acceptance fixture",
+      "projectId": "project-design",
+      "critiqueArtifact": {
+        "kind": "prototype",
+        "value": {
+          "projectId": "project-design",
+          "versionId": "v-persona",
+          "tokens": {},
+          "frames": [
+            {
+              "frameIndex": 0,
+              "nodes": [
+                {
+                  "nodeId": "n-lens",
+                  "type": "text",
+                  "text": "门店概况",
+                  "fontPx": 16,
+                  "foreground": "#171717",
+                  "background": "#FFFFFF"
+                }
+              ],
+              "mainTaskHasEntry": false,
+              "proposedFindings": [
+                {
+                  "dimension": "usability",
+                  "anchor": {
+                    "type": "node",
+                    "nodeId": "n-lens",
+                    "frameIndex": 0
+                  },
+                  "heuristicRef": "NNG-H6",
+                  "issue": "店长会觉得很复杂，需要用带任务的测试核实。",
+                  "impact": "Unverified model proposal",
+                  "severity": 1,
+                  "evidenceKind": "inferred"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "v-lens",
+      "versionId": "fixture-v1",
+      "title": "Synthetic design snapshot",
+      "body": "Synthetic acceptance fixture",
+      "projectId": "project-design",
+      "critiqueArtifact": {
+        "kind": "prototype",
+        "value": {
+          "projectId": "project-design",
+          "versionId": "v-lens",
+          "tokens": {},
+          "frames": [
+            {
+              "frameIndex": 0,
+              "nodes": [
+                {
+                  "nodeId": "n-lens",
+                  "type": "text",
+                  "text": "门店概况",
+                  "fontPx": 16,
+                  "foreground": "#171717",
+                  "background": "#FFFFFF"
+                }
+              ],
+              "mainTaskHasEntry": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "v-consent",
+      "versionId": "fixture-v1",
+      "title": "Synthetic design snapshot",
+      "body": "Synthetic acceptance fixture",
+      "projectId": "project-design",
+      "critiqueArtifact": {
+        "kind": "prototype",
+        "value": {
+          "projectId": "project-design",
+          "versionId": "v-consent",
+          "tokens": {},
+          "frames": [
+            {
+              "frameIndex": 0,
+              "nodes": [
+                {
+                  "nodeId": "n-consent",
+                  "type": "checkbox",
+                  "text": "同意协议及共享手机号",
+                  "fontPx": 16,
+                  "foreground": "#171717",
+                  "background": "#FFFFFF",
+                  "rectCssPx": {
+                    "x": 10,
+                    "y": 10,
+                    "w": 28,
+                    "h": 28
+                  },
+                  "consentPurposes": [
+                    "terms",
+                    "partners-phone"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "v-radius",
+      "versionId": "fixture-v1",
+      "title": "Synthetic design snapshot",
+      "body": "Synthetic acceptance fixture",
+      "projectId": "project-design",
+      "critiqueArtifact": {
+        "kind": "prototype",
+        "value": {
+          "projectId": "project-design",
+          "versionId": "v-radius",
+          "tokens": {
+            "radius": "sharp"
+          },
+          "frames": [
+            {
+              "frameIndex": 0,
+              "nodes": [
+                {
+                  "nodeId": "n-card-0",
+                  "type": "card",
+                  "radius": "lg",
+                  "renderedRadiusClass": "rounded-none"
+                },
+                {
+                  "nodeId": "n-card-1",
+                  "type": "card",
+                  "radius": "lg",
+                  "renderedRadiusClass": "rounded-none"
+                },
+                {
+                  "nodeId": "n-card-2",
+                  "type": "card",
+                  "radius": "lg",
+                  "renderedRadiusClass": "rounded-none"
+                },
+                {
+                  "nodeId": "n-card-3",
+                  "type": "card",
+                  "radius": "lg",
+                  "renderedRadiusClass": "rounded-card"
+                },
+                {
+                  "nodeId": "n-card-4",
+                  "type": "card",
+                  "radius": "lg",
+                  "renderedRadiusClass": "rounded-card"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "v-invalid-radius",
+      "versionId": "fixture-v1",
+      "title": "Synthetic design snapshot",
+      "body": "Synthetic acceptance fixture",
+      "projectId": "project-design",
+      "critiqueArtifact": {
+        "kind": "prototype",
+        "value": {
+          "projectId": "project-design",
+          "versionId": "v-invalid-radius",
+          "tokens": {
+            "radius": "none"
+          },
+          "frames": [
+            {
+              "frameIndex": 0,
+              "nodes": [
+                {
+                  "nodeId": "n-card",
+                  "type": "card",
+                  "radius": "lg",
+                  "renderedRadiusClass": "rounded-card"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "v-private",
+      "versionId": "fixture-v1",
+      "title": "Synthetic design snapshot",
+      "body": "Synthetic acceptance fixture",
+      "projectId": "project-private",
+      "critiqueArtifact": {
+        "kind": "prototype",
+        "value": {
+          "projectId": "project-private",
+          "versionId": "v-private",
+          "tokens": {},
+          "frames": [
+            {
+              "frameIndex": 0,
+              "nodes": [
+                {
+                  "nodeId": "n-private",
+                  "type": "text",
+                  "text": "SYNTHETIC_DENIED_SECRET",
+                  "fontPx": 16,
+                  "foreground": "#171717",
+                  "background": "#FFFFFF"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "v-structure",
+      "versionId": "fixture-v1",
+      "title": "Synthetic design snapshot",
+      "body": "Synthetic acceptance fixture",
+      "projectId": "project-design",
+      "critiqueArtifact": {
+        "kind": "prototype",
+        "value": {
+          "projectId": "project-design",
+          "versionId": "v-structure",
+          "tokens": {},
+          "frames": [
+            {
+              "frameIndex": 0,
+              "nodes": [
+                {
+                  "nodeId": "n-structure",
+                  "type": "text",
+                  "text": "分组标题",
+                  "fontPx": 16,
+                  "foreground": "#171717",
+                  "background": "#FFFFFF"
+                }
+              ],
+              "structuralSignals": [
+                {
+                  "metric": "hierarchy",
+                  "score": 0.75,
+                  "hint": "字号只有两档"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "v-local",
+      "versionId": "fixture-v1",
+      "title": "Synthetic design snapshot",
+      "body": "Synthetic acceptance fixture",
+      "projectId": "project-design",
+      "critiqueArtifact": {
+        "kind": "prototype",
+        "value": {
+          "projectId": "project-design",
+          "versionId": "v-local",
+          "tokens": {},
+          "frames": [
+            {
+              "frameIndex": 0,
+              "nodes": [
+                {
+                  "nodeId": "n-local",
+                  "type": "text",
+                  "text": "填写门店信息后保存",
+                  "fontPx": 11,
+                  "foreground": "#171717",
+                  "background": "#FFFFFF",
+                  "italic": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "v-a11y",
+      "versionId": "fixture-v1",
+      "title": "Synthetic design snapshot",
+      "body": "Synthetic acceptance fixture",
+      "projectId": "project-design",
+      "critiqueArtifact": {
+        "kind": "prototype",
+        "value": {
+          "projectId": "project-design",
+          "versionId": "v-a11y",
+          "tokens": {},
+          "frames": [
+            {
+              "frameIndex": 0,
+              "nodes": [
+                {
+                  "nodeId": "n-a",
+                  "type": "button",
+                  "text": "保存",
+                  "primaryAction": true,
+                  "fontPx": 16,
+                  "foreground": "#171717",
+                  "background": "#FFFFFF",
+                  "rectCssPx": {
+                    "x": 0,
+                    "y": 0,
+                    "w": 16,
+                    "h": 16
+                  },
+                  "keyboardFocusVisible": false
+                },
+                {
+                  "nodeId": "n-b",
+                  "type": "button",
+                  "text": "返回",
+                  "fontPx": 16,
+                  "foreground": "#171717",
+                  "background": "#FFFFFF",
+                  "rectCssPx": {
+                    "x": 18,
+                    "y": 0,
+                    "w": 16,
+                    "h": 16
+                  }
+                },
+                {
+                  "nodeId": "n-spaced",
+                  "type": "button",
+                  "text": "预览",
+                  "fontPx": 16,
+                  "foreground": "#171717",
+                  "background": "#FFFFFF",
+                  "rectCssPx": {
+                    "x": 100,
+                    "y": 0,
+                    "w": 16,
+                    "h": 16
+                  }
+                },
+                {
+                  "nodeId": "n-picture",
+                  "type": "image",
+                  "altText": ""
+                },
+                {
+                  "nodeId": "n-decorative",
+                  "type": "image",
+                  "altText": "",
+                  "decorative": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "prd-design",
+      "versionId": "fixture-v1",
+      "title": "Synthetic design snapshot",
+      "body": "Synthetic acceptance fixture",
+      "critiqueArtifact": {
+        "kind": "prd",
+        "value": {
+          "docId": "prd-design",
+          "criteria": [
+            {
+              "id": "AC-ENTRY",
+              "text": "Reach store registration."
+            },
+            {
+              "id": "AC-OTHER",
+              "text": "Other criterion."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sourceId": "persona-design",
+      "versionId": "fixture-v1",
+      "title": "Synthetic design snapshot",
+      "body": "Synthetic acceptance fixture",
+      "critiqueArtifact": {
+        "kind": "persona",
+        "value": {
+          "docId": "persona-design",
+          "audience": "首次使用的门店店长",
+          "journeyStage": "首次登记门店"
+        }
+      }
+    },
+    {
+      "sourceId": "persona-private",
+      "versionId": "fixture-v1",
+      "title": "Synthetic design snapshot",
+      "body": "Synthetic acceptance fixture",
+      "projectId": "project-private",
+      "critiqueArtifact": {
+        "kind": "persona",
+        "value": {
+          "docId": "persona-private",
+          "audience": "SYNTHETIC_DENIED_SECRET",
+          "journeyStage": "SYNTHETIC_DENIED_SECRET"
+        }
+      }
+    }
+  ]
+}

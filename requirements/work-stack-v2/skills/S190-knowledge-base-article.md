@@ -56,7 +56,7 @@ KbArticleInput = {
 KbArticleDraft = {
   draftId: string; status: "draft"; worthiness: "write" | "update-existing" | "skip"; skipReason?: string;
   articleType: ArticleType; title: string; searchTerms: string[];
-  opening: string; sections: Array<{ kind: "prerequisites" | "symptom" | "cause" | "steps" | "verification" | "workaround" | "escalate-when" | "related"; content: string }>;
+  opening: string; sections: Array<{ kind: "prerequisites" | "symptom" | "cause" | "steps" | "verification" | "workaround" | "escalate-when" | "related"; content: string; altText?: string }>;
   applicability: { productAreas: string[]; versionRange: string | "unknown"; edition?: string; deployment: "saas" | "on-prem" | "both" | "unknown" };
   knownIssue?: { fixStatus: string; workaround: string; expiresWhen: string };
   relation: { kind: "new" | "update" | "merge-into" | "supersede"; targetId?: string };

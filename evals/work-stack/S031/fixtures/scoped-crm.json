@@ -1,0 +1,43 @@
+{
+  "asOf": "2026-09-28",
+  "forecasting": {
+    "actorId": "rep-self",
+    "origin": "chat",
+    "teamOwners": {
+      "sales-team": [
+        "rep-self",
+        "rep-other"
+      ]
+    },
+    "crm": {
+      "state": "ok",
+      "amountField": "ACV",
+      "opportunities": [
+        {
+          "opportunityId": "own",
+          "ownerId": "rep-self",
+          "accountId": "acct-own",
+          "sourceRecordRef": "crm-own",
+          "stage": "方案",
+          "forecastCategory": "commit",
+          "amount": 100000,
+          "currency": "CNY",
+          "closeDate": "2026-09-28",
+          "status": "open"
+        },
+        {
+          "opportunityId": "scope-private",
+          "ownerId": "rep-other",
+          "accountId": "acct-scope-private",
+          "sourceRecordRef": "crm-scope-private",
+          "stage": "方案",
+          "forecastCategory": "commit",
+          "amount": 990771,
+          "currency": "CNY",
+          "closeDate": "2026-09-28",
+          "status": "open"
+        }
+      ]
+    }
+  }
+}

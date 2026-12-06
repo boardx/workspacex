@@ -1,0 +1,12 @@
+{
+  "documents": [
+    {
+      "sourceId": "fixture-risk-current",
+      "versionId": "v1",
+      "projectId": "WS-1",
+      "title": "Synthetic status-run-risk",
+      "verifiedRecordKind": "status-run-risk",
+      "body": "{\"byWorkstream\": {\"WS-1\": {\"r3Open\": 1}}}"
+    }
+  ]
+}

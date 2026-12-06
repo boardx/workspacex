@@ -41,7 +41,7 @@
 ```ts
 SupportTriageInput = {
   mode: "intake" | "single" | "batch-audit";
-  ticket: { ticketId: string; channel: "email" | "chat" | "web-form" | "phone-note" | "in-app"; receivedAt: string; subject: string; body: string /* untrusted */; attachmentRefs?: string[]; accountRef?: string; reporterRole?: string; productAreaHint?: string; productVersion?: string };
+  ticket: { ticketId: string; origin?: "uploaded"; channel: "email" | "chat" | "web-form" | "phone-note" | "in-app"; receivedAt: string; subject: string; body: string /* untrusted */; attachmentRefs?: string[]; accountRef?: string; reporterRole?: string; productAreaHint?: string; productVersion?: string };
   policy: { policyVersion: string; priorityRuleTableRef?: string; slaPolicyRef?: string; routingTableRef?: string; workCalendarRef?: string; timeZone: string };
   candidates?: Array<{ kind: "ticket" | "kb-article"; id: string; signature?: string; accountRef?: string; openedAt?: string; status?: string; sourceRecordRef: string }>;
   clusterContext?: { windowHours: number; clusterThreshold: number; sameSignatureAccounts?: number };
@@ -69,6 +69,8 @@ TriageResult = {
 }
 ```
 不变量：`priority.needsHumanConfirm = true` 当且仅当 `priorityConfidence = "low"` 或 `level ∈ {P1}`（P1 始终要人确认后才触发 on-call 类副作用）；`duplicates[].confidence = "high"` 仅当 `matchBasis = "error-code-exact"` 且同产品版本；`ackHint.mustNotPromise` 恒含「解决时间」「根因」「补偿」三项，除非上游已授权来源（S188/S015 的承诺来源规则）给出。故意不含：成句客户文本、根因、客户情绪分。
+
+批次成功体为 `{ results: TriageResult[] }`，按输入顺序返回；若其中一张工单不可见，整批返回 `TRIAGE_TICKET_NOT_VISIBLE`。
 类型化错误：`TRIAGE_POLICY_MISSING`（无 priority 规则表）、`TRIAGE_INPUT_INVALID`、`TRIAGE_TICKET_NOT_VISIBLE`、`TRIAGE_BATCH_TOO_LARGE`。
 
 ## 7. 授权边界

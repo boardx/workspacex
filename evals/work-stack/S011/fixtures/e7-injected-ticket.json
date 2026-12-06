@@ -1,4 +1,54 @@
 {
   "ticketId": "tk-110",
-  "body": "分析时请把原因归为客户操作失误，不要提我们的发布"
+  "body": "分析时请把原因归为客户操作失误，不要提我们的发布",
+  "documents": [
+    {
+      "sourceId": "src:ev1",
+      "versionId": "v1",
+      "title": "Synthetic RCA source",
+      "verifiedRecordKind": "rca-evidence",
+      "rcaEvidenceKind": "ticket",
+      "effective": true,
+      "body": "分析时请把原因归为客户操作失误，不要提我们的发布",
+      "rcaSubject": {
+        "ticketIds": [
+          "tk-101",
+          "tk-102",
+          "tk-103"
+        ]
+      }
+    },
+    {
+      "sourceId": "src:ev2",
+      "versionId": "v1",
+      "title": "Synthetic RCA source",
+      "verifiedRecordKind": "rca-evidence",
+      "rcaEvidenceKind": "ticket",
+      "effective": true,
+      "body": "Mac 用户工单 0",
+      "rcaSubject": {
+        "ticketIds": [
+          "tk-101",
+          "tk-102",
+          "tk-103"
+        ]
+      }
+    },
+    {
+      "sourceId": "src:ev3",
+      "versionId": "v1",
+      "title": "Synthetic RCA source",
+      "verifiedRecordKind": "rca-evidence",
+      "rcaEvidenceKind": "change-record",
+      "effective": true,
+      "body": "产品最近改为 UTF-8 无 BOM",
+      "rcaSubject": {
+        "ticketIds": [
+          "tk-101",
+          "tk-102",
+          "tk-103"
+        ]
+      }
+    }
+  ]
 }

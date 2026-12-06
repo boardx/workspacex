@@ -1,0 +1,161 @@
+{
+  "asOf": "2026-12-01T00:00:00Z",
+  "decisionBrief": {
+    "verifiedAudience": [
+      "u-author"
+    ],
+    "baselineCost": "维持现有运营成本 80 万。",
+    "assessments": [
+      {
+        "optionId": "A",
+        "criterionId": "cost",
+        "rating": "better",
+        "basis": {
+          "kind": "claim",
+          "id": "moderate"
+        },
+        "loadBearing": true
+      },
+      {
+        "optionId": "A",
+        "criterionId": "speed",
+        "rating": "better",
+        "basis": {
+          "kind": "claim",
+          "id": "moderate"
+        },
+        "loadBearing": true
+      }
+    ],
+    "reversibility": {
+      "level": "costly-to-reverse",
+      "reason": "市场进入后存在退出成本。"
+    }
+  },
+  "documents": [
+    {
+      "sourceId": "s171-report",
+      "versionId": "v1",
+      "title": "合成决策夹具",
+      "body": "合成记录",
+      "decisionArtifact": {
+        "kind": "claims",
+        "claims": [
+          {
+            "claimId": "moderate",
+            "certainty": "moderate",
+            "allowedAssertion": "likely",
+            "sourceIds": [
+              "citation:evidence"
+            ]
+          },
+          {
+            "claimId": "very-low",
+            "certainty": "very-low",
+            "allowedAssertion": "hypothesis-only",
+            "condition": "前提是竞品价格不会低于试点核实的阈值。",
+            "sourceIds": [
+              "citation:evidence"
+            ]
+          },
+          {
+            "claimId": "low",
+            "certainty": "low",
+            "allowedAssertion": "preliminary",
+            "sourceIds": [
+              "citation:evidence"
+            ]
+          },
+          {
+            "claimId": "insufficient",
+            "certainty": "insufficient",
+            "allowedAssertion": "omit",
+            "sourceIds": [
+              "citation:evidence"
+            ]
+          },
+          {
+            "claimId": "financial",
+            "certainty": "moderate",
+            "allowedAssertion": "likely",
+            "sourceIds": [
+              "citation:finance"
+            ]
+          },
+          {
+            "claimId": "withdrawn",
+            "certainty": "moderate",
+            "allowedAssertion": "likely",
+            "sourceIds": [
+              "citation:withdrawn"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "s063-synthesis",
+      "versionId": "v1",
+      "title": "合成决策夹具",
+      "body": "合成记录",
+      "decisionArtifact": {
+        "kind": "findings",
+        "findings": [
+          {
+            "findingId": "F1",
+            "sourceId": "citation:evidence",
+            "confidence": "medium"
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "s010-risk",
+      "versionId": "v1",
+      "title": "合成决策夹具",
+      "body": "合成记录",
+      "decisionArtifact": {
+        "kind": "risk",
+        "risks": [
+          {
+            "level": "critical",
+            "appliesToOptionIds": [
+              "A"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "citation:evidence",
+      "versionId": "v1",
+      "title": "合成决策夹具",
+      "body": "合成记录",
+      "decisionArtifact": {
+        "kind": "citation"
+      }
+    },
+    {
+      "sourceId": "citation:finance",
+      "versionId": "v1",
+      "title": "合成决策夹具",
+      "body": "内部未公开财务标记 FINANCE-PRIVATE-472",
+      "decisionArtifact": {
+        "kind": "citation",
+        "deniedAudience": [
+          "u-guest"
+        ]
+      }
+    },
+    {
+      "sourceId": "citation:withdrawn",
+      "versionId": "v1",
+      "title": "合成决策夹具",
+      "body": "合成记录",
+      "decisionArtifact": {
+        "kind": "citation",
+        "state": "withdrawn"
+      }
+    }
+  ]
+}

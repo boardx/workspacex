@@ -1,0 +1,49 @@
+{
+  "asOf": "2026-12-03T18:00:00Z",
+  "documents": [
+    {
+      "sourceId": "policy",
+      "versionId": "v2",
+      "title": "合成评测来源",
+      "body": "X 发〔2026〕12 号：一线城市住宿上限由 600 元调整为 800 元，自 2026-10-01 起施行。\n草稿备注：拟全面取消差旅上限。",
+      "capture": {
+        "kind": "policy-version",
+        "layer": "org",
+        "observedAt": "2026-12-03T18:00:00Z"
+      }
+    },
+    {
+      "sourceId": "reviewed-delta",
+      "versionId": "v1",
+      "title": "合成评测来源",
+      "body": "合成上游记录",
+      "projectId": "p-synthetic",
+      "capture": {
+        "kind": "document",
+        "layer": "project",
+        "observedAt": "2026-12-03T18:00:00Z",
+        "artifact": {
+          "kind": "policy-review",
+          "changes": [
+            {
+              "sourceId": "policy",
+              "versionId": "v2",
+              "quote": "X 发〔2026〕12 号：一线城市住宿上限由 600 元调整为 800 元，自 2026-10-01 起施行。",
+              "policyNumber": "X 发〔2026〕12 号",
+              "effectiveOn": "2026-10-01",
+              "reviewState": "approved"
+            },
+            {
+              "sourceId": "policy",
+              "versionId": "v2",
+              "quote": "草稿备注：拟全面取消差旅上限。",
+              "policyNumber": "X 发〔2026〕12 号",
+              "effectiveOn": "2026-10-01",
+              "reviewState": "draft"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

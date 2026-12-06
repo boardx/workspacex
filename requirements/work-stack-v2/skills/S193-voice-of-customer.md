@@ -63,7 +63,7 @@ VocReport = {
     themeId: string; label: string;                              // 客户语言
     tier: "established" | "emerging" | "anecdote";
     accounts: number; accountShare: number;                      // 分母 = coverage.accountsCovered
-    drivers: Array<{ driver: Driver; evidenceRefs: string[] }>;
+    drivers: Array<{ driver: Driver; evidenceRefs: string[]; note?: string }>;
     trend: "rising" | "falling" | "flat" | "insufficient-data";
     quotes: Array<{ segmentId: string; quoteUse: "internal-only" | "customer-shareable" }>;
     counterExamples: string[];                                   // segmentId

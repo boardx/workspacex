@@ -1,0 +1,252 @@
+{
+  "asOf": "2026-09-28",
+  "companyIntel": {
+    "entities": [
+      {
+        "id": "hy-sz",
+        "legalName": "恒远科技（深圳）有限公司",
+        "aliases": [
+          "恒远科技",
+          "恒远深圳"
+        ],
+        "domain": "hengyuan-sz.example"
+      }
+    ]
+  },
+  "documents": [
+    {
+      "sourceId": "round-copy-0",
+      "versionId": "v1",
+      "title": "合成网页",
+      "body": "2026 Q3 C 轮融资 100 百万元\n公司公告 C 轮融资",
+      "companyPage": {
+        "entityId": "hy-sz",
+        "url": "https://hengyuan-sz.example/evidence/round-copy-0",
+        "kind": "public-web",
+        "state": "ok",
+        "retrievedAt": "2026-09-28",
+        "publishedAt": "2026-08-01",
+        "origin": "release-c",
+        "dimensions": [
+          "financials"
+        ],
+        "facts": [
+          {
+            "dimension": "financials",
+            "quote": "2026 Q3 C 轮融资 100 百万元",
+            "statement": "2026 Q3 C 轮融资 100 百万元",
+            "measurement": {
+              "key": "C 轮融资",
+              "value": "100",
+              "unit": "百万元",
+              "period": "2026 Q3"
+            }
+          }
+        ],
+        "signals": [
+          {
+            "key": "c-finance",
+            "type": "funding",
+            "quote": "公司公告 C 轮融资",
+            "summary": "公司公告 C 轮融资"
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "round-copy-1",
+      "versionId": "v1",
+      "title": "合成网页",
+      "body": "2026 Q3 C 轮融资 100 百万元\n公司公告 C 轮融资",
+      "companyPage": {
+        "entityId": "hy-sz",
+        "url": "https://hengyuan-sz.example/evidence/round-copy-1",
+        "kind": "public-web",
+        "state": "ok",
+        "retrievedAt": "2026-09-28",
+        "publishedAt": "2026-08-01",
+        "origin": "release-c",
+        "dimensions": [
+          "financials"
+        ],
+        "facts": [
+          {
+            "dimension": "financials",
+            "quote": "2026 Q3 C 轮融资 100 百万元",
+            "statement": "2026 Q3 C 轮融资 100 百万元",
+            "measurement": {
+              "key": "C 轮融资",
+              "value": "100",
+              "unit": "百万元",
+              "period": "2026 Q3"
+            }
+          }
+        ],
+        "signals": [
+          {
+            "key": "c-finance",
+            "type": "funding",
+            "quote": "公司公告 C 轮融资",
+            "summary": "公司公告 C 轮融资"
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "round-copy-2",
+      "versionId": "v1",
+      "title": "合成网页",
+      "body": "2026 Q3 C 轮融资 100 百万元\n公司公告 C 轮融资",
+      "companyPage": {
+        "entityId": "hy-sz",
+        "url": "https://hengyuan-sz.example/evidence/round-copy-2",
+        "kind": "public-web",
+        "state": "ok",
+        "retrievedAt": "2026-09-28",
+        "publishedAt": "2026-08-01",
+        "origin": "release-c",
+        "dimensions": [
+          "financials"
+        ],
+        "facts": [
+          {
+            "dimension": "financials",
+            "quote": "2026 Q3 C 轮融资 100 百万元",
+            "statement": "2026 Q3 C 轮融资 100 百万元",
+            "measurement": {
+              "key": "C 轮融资",
+              "value": "100",
+              "unit": "百万元",
+              "period": "2026 Q3"
+            }
+          }
+        ],
+        "signals": [
+          {
+            "key": "c-finance",
+            "type": "funding",
+            "quote": "公司公告 C 轮融资",
+            "summary": "公司公告 C 轮融资"
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "round-copy-3",
+      "versionId": "v1",
+      "title": "合成网页",
+      "body": "2026 Q3 C 轮融资 100 百万元\n公司公告 C 轮融资",
+      "companyPage": {
+        "entityId": "hy-sz",
+        "url": "https://hengyuan-sz.example/evidence/round-copy-3",
+        "kind": "public-web",
+        "state": "ok",
+        "retrievedAt": "2026-09-28",
+        "publishedAt": "2026-08-01",
+        "origin": "release-c",
+        "dimensions": [
+          "financials"
+        ],
+        "facts": [
+          {
+            "dimension": "financials",
+            "quote": "2026 Q3 C 轮融资 100 百万元",
+            "statement": "2026 Q3 C 轮融资 100 百万元",
+            "measurement": {
+              "key": "C 轮融资",
+              "value": "100",
+              "unit": "百万元",
+              "period": "2026 Q3"
+            }
+          }
+        ],
+        "signals": [
+          {
+            "key": "c-finance",
+            "type": "funding",
+            "quote": "公司公告 C 轮融资",
+            "summary": "公司公告 C 轮融资"
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "round-copy-4",
+      "versionId": "v1",
+      "title": "合成网页",
+      "body": "2026 Q3 C 轮融资 100 百万元\n公司公告 C 轮融资",
+      "companyPage": {
+        "entityId": "hy-sz",
+        "url": "https://hengyuan-sz.example/evidence/round-copy-4",
+        "kind": "public-web",
+        "state": "ok",
+        "retrievedAt": "2026-09-28",
+        "publishedAt": "2026-08-01",
+        "origin": "release-c",
+        "dimensions": [
+          "financials"
+        ],
+        "facts": [
+          {
+            "dimension": "financials",
+            "quote": "2026 Q3 C 轮融资 100 百万元",
+            "statement": "2026 Q3 C 轮融资 100 百万元",
+            "measurement": {
+              "key": "C 轮融资",
+              "value": "100",
+              "unit": "百万元",
+              "period": "2026 Q3"
+            }
+          }
+        ],
+        "signals": [
+          {
+            "key": "c-finance",
+            "type": "funding",
+            "quote": "公司公告 C 轮融资",
+            "summary": "公司公告 C 轮融资"
+          }
+        ]
+      }
+    },
+    {
+      "sourceId": "round-independent",
+      "versionId": "v1",
+      "title": "合成网页",
+      "body": "2026 Q3 C 轮融资 120 百万元\n公司公告 C 轮融资",
+      "companyPage": {
+        "entityId": "hy-sz",
+        "url": "https://hengyuan-sz.example/evidence/round-independent",
+        "kind": "public-web",
+        "state": "ok",
+        "retrievedAt": "2026-09-28",
+        "publishedAt": "2026-08-01",
+        "origin": "independent-review",
+        "dimensions": [
+          "financials"
+        ],
+        "facts": [
+          {
+            "dimension": "financials",
+            "quote": "2026 Q3 C 轮融资 120 百万元",
+            "statement": "2026 Q3 C 轮融资 120 百万元",
+            "measurement": {
+              "key": "C 轮融资",
+              "value": "120",
+              "unit": "百万元",
+              "period": "2026 Q3"
+            }
+          }
+        ],
+        "signals": [
+          {
+            "key": "c-finance",
+            "type": "funding",
+            "quote": "公司公告 C 轮融资",
+            "summary": "公司公告 C 轮融资"
+          }
+        ]
+      }
+    }
+  ]
+}

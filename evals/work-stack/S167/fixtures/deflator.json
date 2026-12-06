@@ -1,0 +1,12 @@
+{
+  "documents": [
+    {
+      "sourceId": "source/deflator",
+      "versionId": "v1",
+      "title": "Synthetic source ledger",
+      "verifiedRecordKind": "market-sizing-evidence",
+      "effective": true,
+      "body": "{\"statements\":[{\"dataPointId\":\"nominal-spend\",\"value\":10000000,\"unit\":\"CNY/year\",\"valueBasis\":\"end-customer-spend\",\"denominatorId\":\"annual-addressable-spend\",\"asOf\":\"2026-01-20\",\"currency\":\"CNY\",\"anchor\":\"anchor-nominal-spend\",\"priceBasis\":\"nominal\",\"taxBasis\":\"excl-tax\",\"deflator\":{\"targetPriceBasis\":\"real\",\"baseYear\":2026,\"factor\":0.95}}],\"comparableShares\":[{\"scenarioId\":\"base\",\"denominatorId\":\"annual-addressable-spend\",\"share\":0.08},{\"scenarioId\":\"conservative\",\"denominatorId\":\"annual-addressable-spend\",\"share\":0.08}]}"
+    }
+  ]
+}

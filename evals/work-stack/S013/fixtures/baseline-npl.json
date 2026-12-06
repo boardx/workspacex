@@ -1,0 +1,13 @@
+{
+  "documents": [
+    {
+      "sourceId": "risk:npl-2026q3",
+      "versionId": "v1",
+      "title": "Synthetic scenario evidence",
+      "verifiedRecordKind": "scenario-baseline",
+      "effective": true,
+      "projectId": "fixture-open",
+      "body": "{\"metricId\":\"NPL\",\"value\":1.8,\"unit\":\"%\",\"asOf\":\"2026-09-01\",\"adverseDirection\":\"increase\"}"
+    }
+  ]
+}

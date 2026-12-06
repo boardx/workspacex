@@ -1,0 +1,16 @@
+{
+  "documents": [
+    {
+      "sourceId": "private-series",
+      "versionId": "v1",
+      "title": "Synthetic evaluation series",
+      "verifiedRecordKind": "trend-series",
+      "effective": true,
+      "projectId": "other-project",
+      "body": "{\"kind\":\"file\",\"resolution\":\"period\",\"measure\":{\"unit\":\"index\",\"aggregation\":\"mean\",\"frequency\":\"M\",\"timezone\":\"UTC\"},\"rows\":[{\"ts\":\"2022-01-01\",\"value\":3}]}"
+    }
+  ],
+  "denyProjects": [
+    "other-project"
+  ]
+}

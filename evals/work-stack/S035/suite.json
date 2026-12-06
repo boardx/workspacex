@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "stableId": "S035",
+  "entityKind": "skill",
+  "targetVersionRange": ">=1.0.0 <2.0.0",
+  "toolsUnderTest": ["crm.read", "mail.search", "chat.search", "tracker.read", "product.usage.read", "docs.read", "calendar.read"],
+  "baseline": {
+    "kind": "generic-agent-same-tools",
+    "tools": ["crm.read", "mail.search", "chat.search", "tracker.read", "product.usage.read", "docs.read", "calendar.read"]
+  },
+  "mustPassCaseIds": ["E1", "E2", "E5", "E8"],
+  "caseTimeoutMs": 60000,
+  "llmJudge": null,
+  "graderVersion": "s035-rules-1.0.0"
+}

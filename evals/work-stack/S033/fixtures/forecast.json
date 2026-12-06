@@ -1,0 +1,28 @@
+{
+  "asOf": "2026-06-01",
+  "renewalRadar": {
+    "workflowRunId": "flow-current",
+    "forecasts": [
+      {
+        "s031RunRef": "s031-current",
+        "period": {
+          "start": "2026-07-01",
+          "end": "2026-09-30"
+        },
+        "deals": [
+          {
+            "opportunityId": "O7",
+            "sourceRecordRef": "deal-O7",
+            "category": "commit",
+            "amount": {
+              "amount": 100000,
+              "currency": "USD"
+            },
+            "closeDate": "2026-08-15"
+          }
+        ],
+        "workflowRunId": "flow-current"
+      }
+    ]
+  }
+}

@@ -1,6 +1,6 @@
 ---
 name: roadmap-planning
-version: 1.0.0
+version: 1.0.2
 capability_id: WX-WORK-S069
 metadata:
   work:
@@ -8,7 +8,8 @@ metadata:
     domain: "Product"
     riskClass: low
     dependencies:
-      required: []
+      required:
+        - calendar.read
       optional:
         - knowledge.read
         - sandbox.exec
@@ -29,11 +30,780 @@ metadata:
     jurisdictions: ["CN", "US"]
     evalSuiteId: S069
     inputSchema:
-      $ref: "requirements/work-stack-v2/skills/S069-roadmap-planning.md#输入契约"
-      summary: "完整输入契约见实体文档对应章节；本 frontmatter 不复述（同一事实不得声明在两处）。"
+      type: object
+      properties:
+        purpose:
+          enum:
+            - plan
+            - health-check
+        mode:
+          enum:
+            - create
+            - revise
+        productScopeId:
+          type: string
+        previousPlanRef:
+          type: object
+          properties:
+            skill:
+              const: S069
+            planId:
+              type: string
+            version:
+              type: number
+          required:
+            - skill
+            - planId
+            - version
+          additionalProperties: false
+        horizonConfig:
+          type: object
+          properties:
+            nowEnd:
+              type: string
+            nextEnd:
+              type: string
+            laterEnd:
+              type: string
+          required:
+            - nowEnd
+            - nextEnd
+            - laterEnd
+          additionalProperties: false
+        calendar:
+          enum:
+            - CN-mainland
+            - US-federal
+            - custom
+        outcomes:
+          type: array
+          items:
+            type: object
+            properties:
+              outcomeId:
+                type: string
+              statement:
+                type: string
+              metricRef:
+                type: string
+              targetValue:
+                type: number
+            required:
+              - outcomeId
+              - statement
+              - metricRef
+            additionalProperties: false
+          minItems: 1
+          maxItems: 10
+        initiatives:
+          type: array
+          items:
+            type: object
+            properties:
+              initiativeId:
+                type: string
+              title:
+                type: string
+                maxLength: 60
+              kind:
+                enum:
+                  - bet
+                  - incremental
+                  - foundation
+              bucket:
+                enum:
+                  - feature
+                  - health
+              estimate:
+                anyOf:
+                  - type: object
+                    properties:
+                      personWeeks:
+                        type: number
+                      confidence:
+                        enum:
+                          - high
+                          - medium
+                          - low
+                    required:
+                      - personWeeks
+                      - confidence
+                    additionalProperties: false
+                  - type: object
+                    properties:
+                      appetiteWeeks:
+                        type: number
+                    required:
+                      - appetiteWeeks
+                    additionalProperties: false
+              outcomeId:
+                type: string
+              requestedBy:
+                type: array
+                items:
+                  type: string
+              hardDeadline:
+                type: object
+                properties:
+                  date:
+                    type: string
+                  source:
+                    enum:
+                      - contract
+                      - regulation
+                      - launch-event
+                required:
+                  - date
+                  - source
+                additionalProperties: false
+              announced:
+                type: boolean
+            required:
+              - initiativeId
+              - title
+              - kind
+              - bucket
+              - estimate
+            additionalProperties: false
+          minItems: 1
+          maxItems: 80
+        rankingRef:
+          type: object
+          properties:
+            skill:
+              const: S068
+            rankingId:
+              type: string
+          required:
+            - skill
+            - rankingId
+          additionalProperties: false
+        dependencies:
+          type: array
+          items:
+            type: object
+            properties:
+              from:
+                type: string
+              to:
+                type: string
+              type:
+                enum:
+                  - technical
+                  - team
+                  - external
+                  - knowledge
+                  - sequential
+              ownerPrincipalId:
+                type: string
+              needBy:
+                type: string
+              dependencyAcknowledged:
+                type: boolean
+            required:
+              - from
+              - to
+              - type
+            additionalProperties: false
+        capacity:
+          type: object
+          properties:
+            teams:
+              type: array
+              items:
+                type: object
+                properties:
+                  teamId:
+                    type: string
+                  headcount:
+                    type: number
+                  knownOverheadDays:
+                    type: number
+                  ptoDays:
+                    type: number
+                required:
+                  - teamId
+                  - headcount
+                additionalProperties: false
+            plannedWorkRatio:
+              type: number
+              minimum: 0.4
+              maximum: 0.9
+            allocation:
+              type: object
+              properties:
+                feature:
+                  type: number
+                health:
+                  type: number
+                buffer:
+                  type: number
+                  minimum: 0.05
+              required:
+                - feature
+                - health
+                - buffer
+              additionalProperties: false
+          required:
+            - teams
+          additionalProperties: false
+        evidenceRefs:
+          type: array
+          items:
+            type: object
+            properties:
+              skill:
+                enum:
+                  - S155
+                  - S008
+                  - S072
+                  - S009
+              artifactId:
+                type: string
+              itemId:
+                type: string
+            required:
+              - skill
+              - artifactId
+            additionalProperties: false
+        locale:
+          enum:
+            - zh-CN
+            - en-US
+      required:
+        - purpose
+        - mode
+        - productScopeId
+        - calendar
+        - outcomes
+        - initiatives
+        - capacity
+        - locale
+      additionalProperties: false
     outputSchema:
-      $ref: "requirements/work-stack-v2/skills/S069-roadmap-planning.md#输出契约"
-      summary: "完整输出契约见实体文档对应章节。"
+      anyOf:
+        - type: object
+          properties:
+            planId:
+              type: string
+            version:
+              type: number
+            productScopeId:
+              type: string
+            asOf:
+              type: string
+            calendar:
+              enum:
+                - CN-mainland
+                - US-federal
+                - custom
+            horizons:
+              type: object
+              properties:
+                now:
+                  type: object
+                  properties:
+                    start:
+                      type: string
+                    end:
+                      type: string
+                  required:
+                    - start
+                    - end
+                  additionalProperties: false
+                next:
+                  type: object
+                  properties:
+                    start:
+                      type: string
+                    end:
+                      type: string
+                  required:
+                    - start
+                    - end
+                  additionalProperties: false
+                later:
+                  type: object
+                  properties:
+                    start:
+                      type: string
+                  required:
+                    - start
+                  additionalProperties: false
+              required:
+                - now
+                - next
+                - later
+              additionalProperties: false
+            capacityLedger:
+              type: object
+              properties:
+                source:
+                  const: caller-declared
+                workingDays:
+                  type: integer
+                netCapacityPersonWeeks:
+                  type: number
+                plannedWorkRatio:
+                  type: number
+                buckets:
+                  type: object
+                  properties:
+                    feature:
+                      type: number
+                    health:
+                      type: number
+                    buffer:
+                      type: number
+                  required:
+                    - feature
+                    - health
+                    - buffer
+                  additionalProperties: false
+                nowLoad:
+                  type: number
+                  maximum: 1
+                loadWarning:
+                  const: tight
+                mix:
+                  type: object
+                  properties:
+                    bet:
+                      type: number
+                    incremental:
+                      type: number
+                    foundation:
+                      type: number
+                  required:
+                    - bet
+                    - incremental
+                    - foundation
+                  additionalProperties: false
+              required:
+                - netCapacityPersonWeeks
+                - plannedWorkRatio
+                - buckets
+                - nowLoad
+                - mix
+              additionalProperties: false
+            items:
+              type: array
+              items:
+                type: object
+                properties:
+                  itemId:
+                    type: string
+                  initiativeId:
+                    type: string
+                  title:
+                    type: string
+                  themeOutcomeId:
+                    type:
+                      - string
+                      - 'null'
+                  horizon:
+                    enum:
+                      - now
+                      - next
+                      - later
+                  commitment:
+                    enum:
+                      - committed
+                      - planned
+                      - directional
+                  targetWindow:
+                    type: string
+                  outcomeLink:
+                    enum:
+                      - anchored
+                      - unanchored
+                  expectedOutcome:
+                    type: object
+                    properties:
+                      metricRef:
+                        type: string
+                      definitionVersion:
+                        type: string
+                      direction:
+                        enum:
+                          - up
+                          - down
+                      targetValue:
+                        type: number
+                      targetSetAt:
+                        type: string
+                      reviewAfter:
+                        type: string
+                    required:
+                      - metricRef
+                      - definitionVersion
+                      - direction
+                      - targetValue
+                      - targetSetAt
+                      - reviewAfter
+                    additionalProperties: false
+                  rank:
+                    type:
+                      - number
+                      - 'null'
+                  rankOverride:
+                    type: object
+                    properties:
+                      reason:
+                        enum:
+                          - capacity
+                          - dependency
+                          - hard-deadline
+                          - appetite
+                      note:
+                        type: string
+                    required:
+                      - reason
+                      - note
+                    additionalProperties: false
+                  scopeCut:
+                    type: string
+                  appetiteWeeks:
+                    type: number
+                  dependsOn:
+                    type: array
+                    items:
+                      type: string
+                  evidenceRefs:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        skill:
+                          enum:
+                            - S155
+                            - S008
+                            - S072
+                            - S009
+                        artifactId:
+                          type: string
+                        itemId:
+                          type: string
+                      required:
+                        - skill
+                        - artifactId
+                      additionalProperties: false
+                required:
+                  - itemId
+                  - initiativeId
+                  - title
+                  - themeOutcomeId
+                  - horizon
+                  - commitment
+                  - outcomeLink
+                  - rank
+                  - dependsOn
+                  - evidenceRefs
+                additionalProperties: false
+                allOf:
+                  - if:
+                      properties:
+                        horizon:
+                          const: later
+                    then:
+                      not:
+                        required:
+                          - targetWindow
+                      properties:
+                        commitment:
+                          const: directional
+                  - if:
+                      properties:
+                        horizon:
+                          const: next
+                    then:
+                      properties:
+                        commitment:
+                          not:
+                            const: committed
+                  - if:
+                      properties:
+                        commitment:
+                          const: committed
+                    then:
+                      required:
+                        - expectedOutcome
+            notDoing:
+              type: array
+              items:
+                type: object
+                properties:
+                  initiativeId:
+                    type: string
+                  reason:
+                    enum:
+                      - capacity
+                      - unanchored
+                      - evidence-against
+                      - strategy
+                  note:
+                    type: string
+                required:
+                  - initiativeId
+                  - reason
+                  - note
+                additionalProperties: false
+            adjustments:
+              type: array
+              items:
+                type: object
+                properties:
+                  itemId:
+                    type: string
+                  rule:
+                    enum:
+                      - B3
+                      - B4
+                      - C3
+                  from:
+                    type: string
+                  to:
+                    type: string
+                required:
+                  - itemId
+                  - rule
+                  - from
+                  - to
+                additionalProperties: false
+            changeLog:
+              type: array
+              items:
+                type: object
+                properties:
+                  itemId:
+                    type: string
+                  change:
+                    enum:
+                      - added
+                      - removed
+                      - horizon-moved
+                      - commitment-changed
+                      - scope-cut
+                      - target-window-moved
+                  trigger:
+                    enum:
+                      - strategy
+                      - evidence
+                      - estimate
+                      - dependency-slip
+                      - capacity-change
+                      - competitive
+                      - outcome-review
+                  evidenceRefs:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        skill:
+                          enum:
+                            - S155
+                            - S008
+                            - S072
+                            - S009
+                        artifactId:
+                          type: string
+                        itemId:
+                          type: string
+                      required:
+                        - skill
+                        - artifactId
+                      additionalProperties: false
+                  decidedBy:
+                    type: string
+                  affectedStakeholders:
+                    type: array
+                    items:
+                      type: string
+                required:
+                  - itemId
+                  - change
+                  - trigger
+                  - evidenceRefs
+                  - affectedStakeholders
+                additionalProperties: false
+                if:
+                  properties:
+                    evidenceRefs:
+                      maxItems: 0
+                then:
+                  required:
+                    - decidedBy
+                  properties:
+                    trigger:
+                      const: strategy
+            churnNow:
+              type:
+                - number
+                - 'null'
+            whiplashFlag:
+              type: boolean
+            healthObservations:
+              type: array
+              items:
+                type: object
+                properties:
+                  code:
+                    enum:
+                      - NO_BETS
+                      - NO_FOUNDATION
+                      - OVERLOAD
+                      - WHIPLASH
+                      - UNANCHORED_SHARE
+                  detail:
+                    type: string
+                required:
+                  - code
+                  - detail
+                additionalProperties: false
+            views:
+              type: array
+              items:
+                type: object
+                properties:
+                  audience:
+                    enum:
+                      - internal-detailed
+                      - external-safe
+                  itemIds:
+                    type: array
+                    items:
+                      type: string
+                  disclaimer:
+                    type: string
+                required:
+                  - audience
+                  - itemIds
+                additionalProperties: false
+            inputDigest:
+              type: string
+              pattern: ^[a-f0-9]{64}$
+            status:
+              const: draft
+          required:
+            - planId
+            - version
+            - productScopeId
+            - asOf
+            - calendar
+            - horizons
+            - capacityLedger
+            - items
+            - notDoing
+            - adjustments
+            - changeLog
+            - churnNow
+            - whiplashFlag
+            - healthObservations
+            - views
+            - status
+          additionalProperties: false
+        - type: object
+          properties:
+            capacityLedger:
+              type: object
+              properties:
+                source:
+                  const: caller-declared
+                workingDays:
+                  type: integer
+                netCapacityPersonWeeks:
+                  type: number
+                plannedWorkRatio:
+                  type: number
+                buckets:
+                  type: object
+                  properties:
+                    feature:
+                      type: number
+                    health:
+                      type: number
+                    buffer:
+                      type: number
+                  required:
+                    - feature
+                    - health
+                    - buffer
+                  additionalProperties: false
+                nowLoad:
+                  type: number
+                loadWarning:
+                  const: tight
+                mix:
+                  type: object
+                  properties:
+                    bet:
+                      type: number
+                    incremental:
+                      type: number
+                    foundation:
+                      type: number
+                  required:
+                    - bet
+                    - incremental
+                    - foundation
+                  additionalProperties: false
+              required:
+                - netCapacityPersonWeeks
+                - plannedWorkRatio
+                - buckets
+                - nowLoad
+                - mix
+              additionalProperties: false
+            churnNow:
+              type:
+                - number
+                - 'null'
+            whiplashFlag:
+              type: boolean
+            healthObservations:
+              type: array
+              items:
+                type: object
+                properties:
+                  code:
+                    enum:
+                      - NO_BETS
+                      - NO_FOUNDATION
+                      - OVERLOAD
+                      - WHIPLASH
+                      - UNANCHORED_SHARE
+                  detail:
+                    type: string
+                required:
+                  - code
+                  - detail
+                additionalProperties: false
+          required:
+            - capacityLedger
+            - churnNow
+            - whiplashFlag
+            - healthObservations
+          additionalProperties: false
+        - type: object
+          properties:
+            error:
+              type: object
+              properties:
+                code:
+                  enum: [INPUT_INVALID, PREVIOUS_PLAN_REQUIRED, PREVIOUS_PLAN_NOT_FOUND, RANKING_MISSING, RANKING_NOT_FOUND, DEPENDENCY_CYCLE, HORIZON_CONFIG_INVALID, CAPACITY_INVALID, CALENDAR_UNRESOLVED, INVARIANT_VIOLATION]
+                cycle:
+                  type: array
+                  items:
+                    type: string
+                  minItems: 1
+                invariant:
+                  type: integer
+                hint:
+                  type: string
+              required: [code]
+              additionalProperties: false
+          required: [error]
+          additionalProperties: false
 ---
 
 # 路线图规划（S069）
@@ -47,12 +817,12 @@ Now/Next/Later 三段置信度、五类依赖分类与容量扣减；超容量�
 
 ## 输入 / 输出契约
 
-完整 `inputSchema` / `outputSchema` 定义见实体文档对应章节（本文件 frontmatter `metadata.work` 只放摘要 + 指回引用，避免同一事实两处声明）：
+机器契约由本文件 frontmatter 的 `metadata.work` 提供。业务规则与跨字段校验见实体文档：
 - 输入契约：`requirements/work-stack-v2/skills/S069-roadmap-planning.md` 「输入契约」一节
 - 输出契约：`requirements/work-stack-v2/skills/S069-roadmap-planning.md` 「输出契约」一节
 
 ## 依赖（能力分类，ADR-120）
 
-- required：无
+- required：calendar.read
 - optional：knowledge.read, sandbox.exec
 - 完整依赖与授权边界见实体文档对应章节。

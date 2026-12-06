@@ -65,7 +65,7 @@ S067 **不做**的事（各有唯一归属）：
 
 ### C. 验收条件
 - **C1 每条需求 ≥1 正例 + 情境需要时 ≥1 负例。** 采用 Given/When/Then；`criterionId = <requirementId>.AC<k>`，k 同样不复用。涉及权限、输入校验、外部依赖的需求必须有 `polarity = "negative"` 的条件（「不应发生」）。
-- **C2 模糊词拦截。** 验收条件中出现模糊词表（zh：快速、及时、友好、直观、合理、大量、尽量；en：fast, quick, user-friendly, intuitive, seamless, reasonable, many）即判 `VAGUE`，必须替换为可观测量（时长、次数、状态值）或删除。模糊词表是 Skill 包的 `references/vague-terms.<locale>.txt`，与 S076 对屏幕文案的检查不共用（S076 检查的是设计 token，不是验收措辞）。
+- **C2 模糊词拦截。** 验收条件中出现模糊词表（zh：快速、及时、友好、直观、合理、大量、尽量；en：fast, quick, user-friendly, intuitive, seamless, reasonable, many）即判 `VAGUE`，必须替换为可观测量（时长、次数、状态值）或删除。回环检查使用 `apps/api/src/application/work-eval/s067-requirements.ts` 中的双语词表，与 S076 对屏幕文案的检查不共用（S076 检查的是设计 token，不是验收措辞）。
 - **C3 可判定性。** 每条条件标 `verifiableBy ∈ {e2e, unit, manual-check, analytics}`。`analytics` 类条件必须引用一个 `goals[].goalId`，不得自带阈值数字（阈值归 S162）。
 
 ### D. 范围与就绪
@@ -118,7 +118,7 @@ PrdDraft = {
     story?: { text: string; check: { specificActor: boolean; noUiWidget: boolean; hasBenefit: boolean; notInternal: boolean; small: boolean } };
     rationale: { kind: "evidence"; findingIds: string[]; ceiling: AssertionCeiling }
              | { kind: "frame-struggle"; index: number } | { kind: "assumption" };
-    priority?: "must" | "should" | "could" | "wont";   // 仅从 priorityRef 透传，S067 不生成
+    priority?: "must" | "should" | "could" | "wont";   // 仅透传；当前映射未接通，成功输出 Schema 禁止此字段
     changeKind?: "new" | "reworded" | "semantics-changed";               // revise 时必填
     flags: Array<"implementationLeak">;                                  // draft 输出时必须为空
     acceptance: Array<{
@@ -158,7 +158,7 @@ PrdReadiness = {                        // mode = readiness 的唯一返回
 | 错误码 | 触发 |
 |---|---|
 | `INPUT_INVALID` | schema 或 §5 模式不变式违例 |
-| `FRAME_REF_NOT_FOUND` / `PRD_VERSION_NOT_FOUND` / `EVIDENCE_REF_NOT_FOUND` | 引用不存在，或服务端判定调用方不可见（同一码，不泄露存在性） |
+| `FRAME_REF_NOT_FOUND` / `PRD_VERSION_NOT_FOUND` / `EVIDENCE_REF_NOT_FOUND` / `DIRECTION_REF_NOT_FOUND` / `KPI_REF_NOT_FOUND` | 引用不存在，或服务端判定调用方不可见（同一码，不泄露存在性） |
 | `FRAME_NOT_READY` | frame `status ∉ {draft, accepted}` 或 `handoff.S067` 为空 |
 | `DIRECTION_OUT_OF_FRAME` | 方向与 frame `outOfScope` 重合（A2） |
 | `SCOPE_GROWTH_UNBALANCED` | 违反 D2 |
