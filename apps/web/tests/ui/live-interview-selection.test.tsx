@@ -10,11 +10,11 @@ afterEach(() => { cleanup(); localStorage.removeItem(SESSION_TOKEN_STORAGE_KEY);
 
 it("keeps the selected interview when the previous detail request fails later", async () => {
   localStorage.setItem(SESSION_TOKEN_STORAGE_KEY, "local-session");
-  const row = (id: string) => ({ interviewId: id, title: id, sourceKind: "human", archived: false });
-  vi.mocked(listInterviews).mockResolvedValue({ items: [row("older"), row("selected")] } as Awaited<ReturnType<typeof listInterviews>>);
+  const row = (id: string) => ({ interviewId: id, title: id, sourceKind: "human" as const, archived: false, tags: [], whenAt: null, scope: {kind: "none" as const, projectId: null, researchProjectId: null} });
+  vi.mocked(listInterviews).mockResolvedValue({ items: [row("older"), row("selected")], nextCursor: null, counts: {human: 2,virtual: 0} });
   let fail!: (error: Error) => void;
   vi.mocked(getInterview).mockImplementationOnce(() => new Promise((_resolve, reject) => { fail = reject; }))
-    .mockResolvedValueOnce(row("selected") as Awaited<ReturnType<typeof getInterview>>);
+    .mockResolvedValueOnce({...row("selected"), startedAt: null, outlineId: null, outlineStatus: null, appliedTemplateVersionId: null});
   render(<ItvLivePage />);
   fireEvent.click(await screen.findByTestId("live-itv-refresh"));
   fireEvent.click(await screen.findByTestId("live-itv-open-older"));
