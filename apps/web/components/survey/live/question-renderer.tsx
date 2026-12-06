@@ -40,7 +40,7 @@ export function SurveyQuestionRenderer({
   showDescription = true,
   showTitle = true,
 }: Props) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const config = q.config ?? {};
   const choices = surveyChoices(q);
   const scalar = typeof value === "string" ? value : "";
@@ -528,6 +528,10 @@ export function SurveyQuestionRenderer({
           : 0),
       0,
     );
+    const allocated = Number(total.toPrecision(15));
+    const remaining = (config.total ?? 100) - allocated;
+    const formatter = new Intl.NumberFormat(locale, { maximumSignificantDigits: 15 });
+    const quantity = (amount: number) => `${formatter.format(amount)}${config.unit ?? ""}`;
     control = (
       <div className="space-y-3">
         {choices.map((choice) => (
@@ -547,7 +551,7 @@ export function SurveyQuestionRenderer({
           </label>
         ))}
         <p aria-live="polite" className="text-13">
-          {t("survey.design.allocationStatus", { total, remaining: (config.total ?? 100) - total })}
+          {t(remaining < 0 ? "survey.design.allocationOver" : "survey.design.allocationStatus", { total: quantity(allocated), remaining: quantity(Math.abs(remaining)) })}
         </p>
       </div>
     );

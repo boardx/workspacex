@@ -342,6 +342,17 @@ describe("real answer interactions", () => {
     fireEvent.click(screen.getAllByRole("radio")[2]!);
     expect(validateSurveyAnswer(q, change.mock.lastCall![0])).toEqual([]);
   });
+  it("reports balanced and excessive decimal allocations in the configured unit", () => {
+    const question = createSurveyQuestion("allocation", "q", 1);
+    question.config = { ...question.config, total: 0.3, unit: "元" };
+    render(<Answer question={question} change={vi.fn()} />);
+    const [first, second] = screen.getAllByRole("spinbutton");
+    fireEvent.change(first!, { target: { value: "0.1" } });
+    fireEvent.change(second!, { target: { value: "0.2" } });
+    expect(screen.getByText("已分配 0.3元，还差 0元")).toBeInTheDocument();
+    fireEvent.change(second!, { target: { value: "0.4" } });
+    expect(screen.getByText("已分配 0.5元，超出 0.2元")).toBeInTheDocument();
+  });
   it("shows allocation remainder as values change", () => {
     const q = createSurveyQuestion("allocation", "q", 1),
       change = vi.fn();
@@ -349,7 +360,7 @@ describe("real answer interactions", () => {
     fireEvent.change(screen.getByLabelText(`${q.title}：选项一`), {
       target: { value: "40" },
     });
-    expect(screen.getByText("已分配 40，还差 60")).toBeInTheDocument();
+    expect(screen.getByText("已分配 40%，还差 60%")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText(`${q.title}：选项二`), {
       target: { value: "60" },
     });
