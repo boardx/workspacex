@@ -16,7 +16,7 @@ function segments(markdown: string): Segment[] {
     const marker = line.match(/^ {0,3}(`{3,}|~{3,})/u)?.[1];
     if (marker) {
       if (!fence) fence = marker;
-      else if (marker[0] === fence[0] && marker.length >= fence.length) fence = null;
+      else if (marker[0] === fence[0] && marker.length >= fence.length && line.trim() === marker) fence = null;
     } else if (!fence && !/^(?: {4}|\t)/u.test(line)) {
       const heading = line.match(/^ {0,3}(#{1,6})\s+(.+?)\s*#*\s*$/u);
       const text = (heading?.[2] ?? line.trim()).replace(/^\*\*(.+)\*\*$/u, "$1");
@@ -38,7 +38,7 @@ function Answer({ title, markdown, document }: { title: string; markdown: string
   const id = React.useId();
   return <section className="border-b border-border py-3 last:border-b-0">
     <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(value => !value)} className="flex w-full items-start justify-between gap-3 rounded-lg p-2 text-left text-base font-semibold leading-7 transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-      <span>{title.replace(/\*\*/gu, "")}</span>{open ? <ChevronUp className="mt-1 size-5 shrink-0" aria-hidden /> : <ChevronDown className="mt-1 size-5 shrink-0" aria-hidden />}
+      <span className="min-w-0 [overflow-wrap:anywhere]">{title.replace(/\*\*/gu, "")}</span>{open ? <ChevronUp className="mt-1 size-5 shrink-0" aria-hidden /> : <ChevronDown className="mt-1 size-5 shrink-0" aria-hidden />}
     </button>
     <div id={id} hidden={!open} className="px-2 pb-3"><InterviewReportMarkdown longForm document={document ? { ...document, markdown } : undefined} markdown={markdown} testId="itv-question-answer" /></div>
   </section>;
