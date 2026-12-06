@@ -135,7 +135,7 @@ export function SpeakerAssign({ state, view }: { state: UiState; view: RecView }
                         data-testid={`rec-assign-${ch.channel}-${sp.id}`}
                         title={sp.authComplete ? recT("rec.project.assign.entire.channel") : recT("rec.project.consent.is.incomplete.this.person.is.excluded")}
                       >
-                        <UserPlus aria-hidden className="h-3 w-3" /> {sp.alias ?? sp.realName}
+                        <UserPlus aria-hidden className="h-3 w-3" /> {view === "observer" ? recordingSpeakerDisplay(recT, sp.id, view) : sp.alias ?? sp.realName}
                         {!sp.authComplete && recT("rec.project.no.consent")}
                       </Button>
                     ))}
@@ -206,7 +206,7 @@ function PendingRow({ seg, view, canWrite, picked, setPicked, corrected, onCorre
             {(seg.overlapCandidates ?? []).map((cid) => (
               <Button key={cid} size="xs" aria-pressed={picked === cid} variant={picked === cid ? "primary" : "outline"} disabled={!canWrite} onClick={() => setPicked(cid)} data-testid={`rec-overlap-pick-${seg.id}-${cid}`}>
 
-                {recT("rec.project.assign.to")} {speakerById(cid)?.alias ?? recordingSpeakerDisplay(recT, cid, view)}
+                {recT("rec.project.assign.to")} {view === "observer" ? recordingSpeakerDisplay(recT, cid, view) : speakerById(cid)?.alias ?? recordingSpeakerDisplay(recT, cid, view)}
               </Button>
             ))}
             <Button size="xs" variant="ghost" disabled={!canWrite} aria-expanded={showSplit} onClick={() => setShowSplit(value => !value)} data-testid={`rec-overlap-split-${seg.id}`}>
