@@ -43,6 +43,8 @@ export function SpeakerAssign({ state, view }: { state: UiState; view: RecView }
   const [filter, setFilter] = React.useState<"all" | "low-confidence" | "pending-manual">("all");
 
   const [pickedBySegment, setPickedBySegment] = React.useState<Record<string, string>>({});
+  const [clip, setClip] = React.useState<{ channel: string; time: string } | null>(null);
+  const [corrections, setCorrections] = React.useState<Record<string, string>>({});
   const assignedCount = Object.values(assign).filter(Boolean).length;
   const pending = TRANSCRIPT.filter((s) => s.status === "low-confidence" || s.status === "pending-manual");
   const shownPending = pending.filter((s) => filter === "all" || s.status === filter);
@@ -111,11 +113,13 @@ export function SpeakerAssign({ state, view }: { state: UiState; view: RecView }
                   <div className="flex flex-wrap items-center gap-1">
                     <span className="text-9 text-muted-foreground">{recT("rec.project.representative.segment")}</span>
                     {ch.sampleClips.map((tc) => (
-                      <Button key={tc} size="xs" variant="ghost" data-testid={`rec-clip-${ch.channel}-${tc}`}>
+                      <Button key={tc} onClick={() => setClip({ channel: ch.channel, time: tc })} size="xs" variant="ghost" data-testid={`rec-clip-${ch.channel}-${tc}`}>
                         <Play aria-hidden className="h-2.5 w-2.5" /> {tc}
                       </Button>
                     ))}
                   </div>
+
+                  {clip?.channel === ch.channel && <p role="status" data-testid="rec-clip-preview" className="text-11 text-muted-foreground">{recT("rec.project.clipUnavailable", { time: clip.time })}</p>}
 
                   {/* 指派候选（只来自本场在场名单；授权未完成者显式排除）*/}
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -170,7 +174,7 @@ export function SpeakerAssign({ state, view }: { state: UiState; view: RecView }
             {shownPending.length === 0 ? (
               <p className="rounded-md border border-dashed border-border py-8 text-center text-11 text-muted-foreground" data-testid="rec-pending-empty">{recT("rec.project.no.segments.need.action.for.this.filter")}</p>
             ) : (
-              shownPending.map((seg) => <PendingRow key={seg.id} seg={seg} view={view} canWrite={canWrite} picked={pickedBySegment[seg.id]} setPicked={value => setPickedBySegment(current => ({ ...current, [seg.id]: value }))} />)
+              shownPending.map((seg) => <PendingRow key={seg.id} seg={seg} view={view} canWrite={canWrite} corrected={corrections[seg.id]} onCorrect={value => setCorrections(current => ({ ...current, [seg.id]: value }))} picked={pickedBySegment[seg.id]} setPicked={value => setPickedBySegment(current => ({ ...current, [seg.id]: value }))} />)
             )}
           </section>
         </div>
@@ -179,8 +183,9 @@ export function SpeakerAssign({ state, view }: { state: UiState; view: RecView }
   );
 }
 
-function PendingRow({ seg, view, canWrite, picked, setPicked }: { seg: TranscriptSegment; view: RecView; canWrite: boolean; picked?: string; setPicked: (value: string) => void }) {
+function PendingRow({ seg, view, canWrite, picked, setPicked, corrected, onCorrect }: { seg: TranscriptSegment; view: RecView; canWrite: boolean; corrected?: string; onCorrect: (value: string) => void; picked?: string; setPicked: (value: string) => void }) {
   const { t: recT } = useI18n();
+  const [draft, setDraft] = React.useState<string | null>(null);
   const isOverlap = seg.status === "pending-manual";
   return (
     <div data-testid={`rec-pending-${seg.id}`} className={cn("flex flex-col gap-2 rounded-md border p-2.5", isOverlap ? "border-warning/40 bg-warning/5" : "border-warning/30 bg-warning/5")}>
@@ -188,7 +193,7 @@ function PendingRow({ seg, view, canWrite, picked, setPicked }: { seg: Transcrip
         <Badge tone="warning">{isOverlap ? recT("rec.project.overlapping.speakers.awaiting.assignment") : recT("rec.project.low.recognition.confidence.review.required")}</Badge>
         <span className="font-mono text-10 text-muted-foreground">{seg.anchor.tc}</span>
       </div>
-      <p className="text-12 text-muted-foreground">{seg.maskedText}</p>
+      <p className="text-12 text-muted-foreground">{corrected ?? seg.maskedText}</p>
       {seg.original && <p className="text-11 italic text-muted-foreground">{seg.original}</p>}
 
       {isOverlap ? (
@@ -211,7 +216,11 @@ function PendingRow({ seg, view, canWrite, picked, setPicked }: { seg: Transcrip
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-1.5">
-          <Button size="xs" variant="outline" disabled={!canWrite} data-testid={`rec-fix-text-${seg.id}`}>{recT("rec.project.correct.text.manually")}</Button>
+          {draft !== null && canWrite ? <form className="flex flex-wrap gap-2" onSubmit={event => { event.preventDefault(); if (draft.trim()) { onCorrect(draft.trim()); setDraft(null); } }}>
+            <textarea autoFocus aria-label={recT("rec.project.correct.text.manually")} value={draft} onChange={event => setDraft(event.target.value)} className="w-full rounded-md border border-input p-2" />
+            <Button size="xs" type="submit" disabled={!draft.trim()}>{recT("rec.project.confirm")}</Button>
+            <Button size="xs" type="button" onClick={() => setDraft(null)}>{recT("rec.project.cancel")}</Button>
+          </form> : <Button size="xs" variant="outline" disabled={!canWrite} onClick={() => setDraft(corrected ?? seg.maskedText)} data-testid={`rec-fix-text-${seg.id}`}>{recT("rec.project.correct.text.manually")}</Button>}
           <span className="text-9 text-muted-foreground">{recT("rec.project.the.preview.adds.a.textcorrection.control.review")}</span>
         </div>
       )}
