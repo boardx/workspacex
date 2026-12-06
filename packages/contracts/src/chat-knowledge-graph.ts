@@ -22,6 +22,9 @@ import { z } from "zod";
 import { ProjectEvidenceSourceKind } from "./project-evidence";
 import { ClaimStatus, FilterAction, RetrievalChannel } from "./context-pack";
 
+/** The editable decision draft puts its question in the opening paragraph. */
+export const CHAT_DECISION_QUESTION_PREFIX = { "zh-CN": "我需要决定：", en: "I need to decide: " } as const;
+
 type ClaimStatusValue = z.infer<typeof ClaimStatus>;
 
 /* ────────────────────────────────────────────────────────────────────── *

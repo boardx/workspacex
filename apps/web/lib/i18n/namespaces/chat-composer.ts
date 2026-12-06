@@ -1,3 +1,4 @@
+import { CHAT_DECISION_QUESTION_PREFIX } from "@repo/contracts/chat-knowledge-graph";
 import { TRANSPORT_ERROR_TEXT, RUN_ERROR_UNKNOWN, RUN_ERROR_GENERIC, RUN_RECOVERED_NOTICE, RUN_RESTORE_PHASE_LABEL, REPLYING_PHASE_LABEL } from "../../chat-runtime-labels";
 import { phaseLabelForKind, phaseLabelForToolName, phaseLabelForCallSkillArgs } from "../../agent-run-phase";
 const readHistoryZh = "历史消息读取";
@@ -11,7 +12,7 @@ export const chatComposerZhCN = {
   "chatDecision.options": "备选方案（可选）",
   "chatDecision.criteria": "目标和约束（可选）",
   "chatDecision.useDraft": "写入消息草稿",
-  "chatDecision.questionDraft": "我需要决定：{value}",
+  "chatDecision.questionDraft": `${CHAT_DECISION_QUESTION_PREFIX["zh-CN"]}{value}`,
   "chatDecision.optionsDraft": "已知备选方案：{value}",
   "chatDecision.criteriaDraft": "我的目标和约束：{value}",
   "chatDecision.existingDraft": "我补充的背景：{value}",
@@ -176,7 +177,7 @@ export const chatComposerEn: Record<keyof typeof chatComposerZhCN, string> = {
   "chatDecision.options": "Options (optional)",
   "chatDecision.criteria": "Goals and constraints (optional)",
   "chatDecision.useDraft": "Add to message draft",
-  "chatDecision.questionDraft": "I need to decide: {value}",
+  "chatDecision.questionDraft": `${CHAT_DECISION_QUESTION_PREFIX.en}{value}`,
   "chatDecision.optionsDraft": "Known options: {value}",
   "chatDecision.criteriaDraft": "My goals and constraints: {value}",
   "chatDecision.existingDraft": "My additional context: {value}",
