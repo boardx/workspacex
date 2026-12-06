@@ -524,7 +524,7 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
       style={sizable ? { width: `${String(width)}px` } : undefined}
       className={cn(
         "relative flex min-h-0 min-w-0 shrink-0 flex-col border-l border-border-subtle bg-panel-alt",
-        docked && !collapsed && "mx-2 mt-2 max-h-[calc(100%_-_1rem)] w-[clamp(14rem,32%,32rem)] self-start rounded-card border border-border-subtle bg-card shadow-md",
+        docked && !collapsed && "mx-2 mt-2 max-h-[calc(100%_-_1rem)] w-[calc(15%_-_1rem)] self-start rounded-card border border-border-subtle bg-card shadow-md",
         docked && collapsed && "absolute right-2 top-2 z-20 border-0 bg-transparent",
         floating && "mx-3 mt-3 max-h-[calc(100%_-_1.5rem)] self-start rounded-card border bg-card shadow-md",
         mobile ? "min-h-0 flex-1 w-full border-l-0" : collapsed ? "w-10" : undefined,
