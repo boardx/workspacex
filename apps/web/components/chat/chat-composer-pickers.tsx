@@ -201,6 +201,12 @@ export function MicDevicePicker({
 
   return (
     <div className="relative flex items-center" onKeyDown={event => {
+      if (!open && !disabled && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+        event.preventDefault();
+        setOpen(true);
+        requestAnimationFrame(() => listRef.current?.querySelector<HTMLButtonElement>('[aria-selected="true"]')?.focus());
+        return;
+      }
       if (open && ["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
         const options = Array.from(listRef.current?.querySelectorAll<HTMLButtonElement>('[role="option"]') ?? []);
         const current = options.findIndex(option => option === document.activeElement);
@@ -253,7 +259,7 @@ export function MicDevicePicker({
             <Check aria-hidden className={["h-3 w-3 shrink-0", (selectedDeviceId === null || selectedDeviceId === "default") ? "opacity-100" : "opacity-0"].join(" ")} />
             <span className="truncate">{t("audioInput.default")}</span>
           </button>
-          {devices.length === 0 ? (
+          {devices.every(device => device.deviceId === "default") ? (
             <p className="px-2 py-1.5 text-11 text-muted-foreground" data-testid={`${testIdPrefix}-mic-device-empty`}>
               {t("audioInput.empty")}
             </p>
