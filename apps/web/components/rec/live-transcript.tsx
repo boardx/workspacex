@@ -36,6 +36,17 @@ export function LiveTranscript({ state, carrier, view }: { state: UiState; carri
   const [query, setQuery] = React.useState("");
   const [autoFollow, setAutoFollow] = React.useState(true);
   const [micOn, setMicOn] = React.useState(true);
+  const transcript = React.useRef<HTMLUListElement>(null);
+  const returnToLatest = React.useRef(false);
+  React.useLayoutEffect(() => {
+    if (!returnToLatest.current) return;
+    returnToLatest.current = false;
+    const latest = transcript.current?.lastElementChild;
+    if (latest instanceof HTMLElement) {
+      latest.focus({ preventScroll: true });
+      latest.scrollIntoView({ block: "end" });
+    }
+  }, [autoFollow, query]);
   const [currentTc, setCurrentTc] = React.useState<string | null>(null);
 
   const filtered = TRANSCRIPT.filter((seg) => !query || seg.maskedText.includes(query) || (seg.original ?? "").includes(query));
@@ -138,7 +149,7 @@ export function LiveTranscript({ state, carrier, view }: { state: UiState; carri
           <span className="text-11">{recT("rec.project.autofollow")}</span>
           <Toggle checked={autoFollow} onCheckedChange={setAutoFollow} label={recT("rec.project.follow.the.latest.sentence")} data-testid="rec-auto-follow" />
           {!autoFollow && (
-            <Button size="xs" variant="ghost" onClick={() => setAutoFollow(true)} data-testid="rec-back-to-latest">{recT("rec.project.back.to.latest")}</Button>
+            <Button size="xs" variant="ghost" onClick={() => { returnToLatest.current = true; setQuery(""); setAutoFollow(true); }} data-testid="rec-back-to-latest">{recT("rec.project.back.to.latest")}</Button>
           )}
         </div>
         <Badge tone="warning" data-testid="rec-review-badge">{recT("rec.project.transcript.review")} {reviewCount()}</Badge>
@@ -174,7 +185,7 @@ export function LiveTranscript({ state, carrier, view }: { state: UiState; carri
             </div>
           )}
 
-          <ul className="flex flex-col gap-2.5" data-testid="itv-transcript">
+          <ul ref={transcript} className="flex flex-col gap-2.5" data-testid="itv-transcript">
             {filtered.map((seg) => (
               <SegmentRow key={seg.id} seg={seg} view={view} canWrite={canWrite && !readOnly} selected={currentTc === seg.anchor.tc} onSeek={() => setCurrentTc(seg.anchor.tc)} />
             ))}
@@ -218,6 +229,7 @@ function SegmentRow({
 
   return (
     <li
+      tabIndex={-1}
       id={`rec-seg-${seg.id}`}
       data-testid={`itv-transcript-seg-${seg.id}`}
       className={cn(

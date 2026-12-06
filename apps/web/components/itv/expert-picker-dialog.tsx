@@ -43,12 +43,13 @@ export function ExpertPickerDialog({
   const [category, setCategory] = React.useState<string | null>(null);
   const [pendingIds, setPendingIds] = React.useState<readonly string[]>(selectedExpertIds);
 
+  const selectionKey = JSON.stringify(selectedExpertIds);
   React.useEffect(() => {
     if (!open) return;
-    setPendingIds(selectedExpertIds);
+    setPendingIds(JSON.parse(selectionKey) as string[]);
     setQuery("");
     setCategory(null);
-  }, [open, selectedExpertIds]);
+  }, [open, selectionKey]);
 
   const normalizedQuery = query.trim().toLocaleLowerCase("zh-CN");
   const filteredExperts = experts.filter((expert) => {
@@ -116,7 +117,7 @@ export function ExpertPickerDialog({
                     onChange={(event) => toggle(expert.expertId, event.currentTarget.checked)}
                   />
                   <ExpertAvatarEditor expertId={expert.expertId} displayName={expert.displayName} compact />
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1" style={{ overflowWrap: "anywhere" }}>
                     <div className="flex flex-wrap items-center gap-2"><label htmlFor={`${pickerId}-${expert.expertId}`} className="cursor-pointer font-bold">{expert.displayName}</label><span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] text-primary">{interviewCategoryText(expert.category, locale)}</span>{isOriginal && <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Check className="size-3" aria-hidden />{t("itv.picker.added")}</span>}</div>
                     <p className="mt-1 text-xs text-muted-foreground">{expert.role}</p>
                     <p className="mt-2 line-clamp-2 text-xs leading-5 text-muted-foreground">{expert.bio}</p>
