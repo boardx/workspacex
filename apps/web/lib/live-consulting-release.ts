@@ -1,4 +1,4 @@
-import { operations, type ReleasePacketInput, type ReleaseSignoffInput } from "@repo/contracts/consulting-release";
+import { operations, type FollowthroughInput, type ReleasePacketInput, type ReleaseSignoffInput } from "@repo/contracts/consulting-release";
 import { apiRequest } from "./api-client";
 
 function projectPath(template: string, projectId: string, batchId?: string) {
@@ -16,6 +16,12 @@ export async function openConsultingRelease(projectId: string, batchId: string, 
 
 export async function signConsultingRelease(projectId: string, batchId: string, packetId: string, input: ReleaseSignoffInput) {
   const operation = operations.sign;
+  const path = projectPath(operation.path, projectId, batchId).replace(":packetId", encodeURIComponent(packetId));
+  return operation.out.parse(await apiRequest(path, { method: operation.method, body: input }));
+}
+
+export async function recordConsultingFollowthrough(projectId: string, batchId: string, packetId: string, input: FollowthroughInput) {
+  const operation = operations.followthrough;
   const path = projectPath(operation.path, projectId, batchId).replace(":packetId", encodeURIComponent(packetId));
   return operation.out.parse(await apiRequest(path, { method: operation.method, body: input }));
 }

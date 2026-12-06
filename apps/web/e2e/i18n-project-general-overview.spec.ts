@@ -402,7 +402,7 @@ test("consulting delivery directory keeps the project shell and all seven stages
 });
 
 test("pinned consulting source populates independent workshop notes and exports verified text", async ({ page, browser, baseURL }, info) => {
-  test.setTimeout(480_000);
+  test.setTimeout(720_000);
   const compose = process.env.COMPOSE_PROJECT_NAME;
   const database = process.env.PGDATABASE;
   if (!compose?.startsWith("wsx-") || !database?.startsWith("wsx_")) throw new Error("Isolated database required");
@@ -826,7 +826,7 @@ test("pinned consulting source populates independent workshop notes and exports 
       await ownerRelease.getByLabel("首批样本上限").fill("2");
       const time = await page.evaluate(() => {
         const here = Date.now() - new Date().getTimezoneOffset() * 60_000;
-        return [10, 30].map(minutes => new Date(here + minutes * 60_000).toISOString().slice(0, 16));
+        return [-5, 30].map(minutes => new Date(here + minutes * 60_000).toISOString().slice(0, 16));
       });
       await ownerRelease.getByLabel("窗口开始").fill(time[0]!);
       await ownerRelease.getByLabel("窗口结束").fill(time[1]!);
@@ -886,9 +886,70 @@ test("pinned consulting source populates independent workshop notes and exports 
       await ownerRelease.scrollIntoViewIfNeeded();
       await page.screenshot({ path: info.outputPath("A19-release-decision-mobile.png") });
       await page.setViewportSize({ width: 1280, height: 720 });
-      await boardApi(page.request, project.token, "POST", writeEndpoint, {
-        action: "register", sampleId: "SYN-04", risk: "high", policyRef: null,
-      });
+
+      await boardApi(page.request, project.token, "POST", addMember.path.replace(":projectId", project.id),
+        addMember.in.parse({ projectId: project.id, userId: F.userId, role: "collaborator" }));
+      const customerContext = await browser.newContext({ baseURL });
+      const rolloutContext = await browser.newContext({ baseURL });
+      try {
+        const customer = await customerContext.newPage();
+        const rollout = await rolloutContext.newPage();
+        await boardLogin(customer, F.email, F.password);
+        await setShellLocale(customer, "zh-CN");
+        await boardLogin(rollout, F.adminEmail, F.adminPassword);
+        await setShellLocale(rollout, "zh-CN");
+        const panel = (actor: Page) => actor.getByRole("region", { name: "阶段交接记录" });
+        const record = async (actor: Page, code: string, action: string, receipt: string, fill?: () => Promise<unknown>) => {
+          await actor.goto(stageHref(code));
+          const section = panel(actor);
+          await section.getByRole("button", { name: action, exact: true }).click();
+          if (receipt) await section.getByLabel("凭证编号或确认说明").fill(receipt);
+          await fill?.();
+          await section.getByRole("button", { name: "保存交接记录" }).click();
+          await expect(section.getByRole("listitem").filter({ hasText: action })).toContainText(receipt || "R01-DRILL");
+        };
+        await record(rollout, "A20-T20", "登记灰度已开始", "SYNTH-ROLLOUT-01", () => panel(rollout).getByLabel("首批实际样本数").fill("2"));
+        await acceptVersion("A20-T20");
+        await record(member, "A20-T20", "确认首批观察结果", "SYNTH-BUSINESS-OK");
+        await record(page, "A21-T21", "指定客户接手人", "SYNTH-HANDOFF", () => panel(page).getByRole("combobox").selectOption(F.userId));
+        await acceptVersion("A21-T21");
+        await record(customer, "A21-T21", "客户确认接管", "SYNTH-CUSTOMER-READBACK");
+        await customer.reload();
+        await expect(panel(customer)).toContainText("SYNTH-CUSTOMER-READBACK");
+        await expect(panel(customer).getByRole("link", { name: "打开下一步 A22-D03" })).toBeVisible();
+        await acceptVersion("A22-T22");
+        await acceptVersion("A22-D03");
+        await record(member, "A22-D03", "确认验收与移交", "SYNTH-ACCEPTANCE");
+        await acceptVersion("A23-T23");
+        await acceptVersion("A23-S02");
+        await record(customer, "A23-T23", "提交价值复盘", "SYNTH-VALUE-REVIEW");
+        await acceptVersion("A24-T24");
+        await acceptVersion("A24-D03");
+        await record(member, "A24-D03", "确认续约和扩围决定", "SYNTH-DECISION", () => panel(member).getByRole("combobox").selectOption("hold"));
+        await member.reload();
+        await expect(panel(member)).toContainText("暂缓扩围");
+        const [handoffData] = await Promise.all([member.waitForEvent("download"),
+          panel(member).getByRole("button", { name: "导出交接记录" }).click()]);
+        const handoffs = JSON.parse(await readFile((await handoffData.path())!, "utf8"));
+        expect(handoffs.followthrough).toHaveLength(7);
+        expect(handoffs.followthrough[3]).toMatchObject({ action: "takeover", actorId: F.userId });
+        await handoffData.saveAs(info.outputPath("A20-A24-handoffs.json"));
+        await panel(member).scrollIntoViewIfNeeded();
+        await member.screenshot({ path: info.outputPath("A20-A24-handoffs.png") });
+        await boardApi(page.request, project.token, "POST", writeEndpoint, {
+          action: "register", sampleId: "SYN-04", risk: "high", policyRef: null,
+        });
+        await record(rollout, "A20-T20", "登记已回退", "");
+        await page.goto(stageHref("A20-T20"));
+        await expect(panel(page)).toContainText("依据或项目成员已变化");
+        await expect(panel(page)).toContainText("R01-DRILL");
+        await panel(page).scrollIntoViewIfNeeded();
+        await page.screenshot({ path: info.outputPath("A20-stale-rollback.png") });
+      } finally {
+        await customerContext.close();
+        await rolloutContext.close();
+      }
+      await page.goto(releaseHref);
       await page.reload();
       await expect(ownerRelease).toContainText("依据已失效");
       await expect(ownerRelease).toContainText("业务确认首批范围");

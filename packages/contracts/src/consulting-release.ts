@@ -51,14 +51,46 @@ export const ReleaseSignoff = z.object({
 }).strict();
 export type ReleaseSignoff = z.infer<typeof ReleaseSignoff>;
 
+export const FollowthroughAction = z.enum(["start", "pause", "rollback", "verify_recovery", "stabilize", "assign", "takeover", "accept", "review", "decide"]);
+export type FollowthroughAction = z.infer<typeof FollowthroughAction>;
+const renewalDecision = z.enum(["continue", "hold", "close"]);
+const receiptRef = z.string().trim().min(1).max(200);
+const followthroughFields = {
+  requestId: z.string().uuid(), packetDigest: digest, receiptRef,
+};
+export const FollowthroughInput = z.discriminatedUnion("action", [
+  z.object({ ...followthroughFields, action: z.literal("start"), sampleCount: z.number().int().min(1).max(100) }).strict(),
+  z.object({ ...followthroughFields, action: z.literal("assign"), receiverId: id }).strict(),
+  z.object({ ...followthroughFields, action: z.literal("decide"), decision: renewalDecision }).strict(),
+  z.object({ ...followthroughFields, action: z.enum(["pause", "rollback", "verify_recovery", "stabilize", "takeover", "accept", "review"]) }).strict(),
+]);
+export type FollowthroughInput = z.infer<typeof FollowthroughInput>;
+export const followthroughDeliverables = {
+  stabilize: ["A20-T20"], verify_recovery: ["A20-T20"], takeover: ["A21-T21"],
+  accept: ["A22-T22", "A22-D03"], review: ["A23-T23", "A23-S02"], decide: ["A24-T24", "A24-D03"],
+} as const satisfies Partial<Record<FollowthroughAction, readonly string[]>>;
+const FollowthroughEvidence = ReleaseArtifact.extend({ code: id }).strict();
+export const FollowthroughEvent = z.object({
+  id, sequence: z.number().int().positive(), requestId: z.string().uuid(), action: FollowthroughAction,
+  actorId: id, receiptRef, receiverId: id.nullable(), sampleCount: z.number().int().positive().nullable(),
+  decision: renewalDecision.nullable(), evidence: z.array(FollowthroughEvidence), recordedAt: z.string().datetime(),
+}).strict();
+export type FollowthroughEvent = z.infer<typeof FollowthroughEvent>;
+export const FollowthroughView = z.object({
+  events: z.array(FollowthroughEvent), actions: z.array(FollowthroughAction),
+  receiverCandidates: z.array(id), missingDeliverables: z.array(id), evidenceChanged: z.boolean(),
+}).strict();
+export type FollowthroughView = z.infer<typeof FollowthroughView>;
+
 export const ReleaseOverview = z.object({
+  followthrough: FollowthroughView,
   batch: z.object({ id, queue: id, sampleLimit: z.number().int().positive() }).strict().nullable(),
   evidence: ReleaseEvidence.nullable(),
   gaps: z.array(z.enum(["pilot_not_ready", "candidate_not_accepted", "checklist_not_accepted", "it_reviewer_missing"])),
   itCandidates: z.array(z.object({ userId: id }).strict()),
   canOpen: z.boolean(), viewerRole: ReleaseRole.nullable(),
   packet: ReleasePacket.nullable(), signoffs: z.array(ReleaseSignoff),
-  history: z.array(z.object({ packet: ReleasePacket, signoffs: z.array(ReleaseSignoff) }).strict()),
+  history: z.array(z.object({ packet: ReleasePacket, signoffs: z.array(ReleaseSignoff), followthrough: z.array(FollowthroughEvent) }).strict()),
   state: z.enum(["not_started", "awaiting_signoff", "returned", "authorized", "stale", "expired"]),
 }).strict();
 export type ReleaseOverview = z.infer<typeof ReleaseOverview>;
@@ -78,6 +110,10 @@ export const operations = {
   open: {
     method: "POST", path: "/projects/:projectId/consulting-release/:batchId",
     params: scope, in: ReleasePacketInput, out: ReleasePacket,
+  },
+  followthrough: {
+    method: "POST", path: "/projects/:projectId/consulting-release/:batchId/:packetId/followthrough",
+    params: scope.extend({ packetId: id }), in: FollowthroughInput, out: FollowthroughEvent,
   },
   sign: {
     method: "POST", path: "/projects/:projectId/consulting-release/:batchId/:packetId/signoffs",

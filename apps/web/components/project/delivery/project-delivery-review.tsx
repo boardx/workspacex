@@ -14,6 +14,7 @@ import { useI18n } from "@/lib/i18n/provider";
 import type { ProjectOverview } from "@/lib/live-projects";
 import { consultingDeliveryStages } from "./consulting-delivery-catalog";
 import ConsultingPilotAssessmentPanel, { pilotDecisionText } from "./consulting-pilot-assessment";
+import ConsultingFollowthroughPanel, { followthroughLabel, followthroughStages, isFollowthroughStage } from "./consulting-followthrough-panel";
 import ConsultingReleasePanel, { releaseStateLabel } from "./consulting-release-panel";
 import ConsultingPilotLedger from "./consulting-pilot-ledger";
 import DeliveryClientReview from "./delivery-client-review";
@@ -139,6 +140,7 @@ export function ProjectDeliveryReview({
   );
   const activeItem = activeStage?.items.find(item => sub === `delivery-${item.code}`);
   const assessmentMode = activeItem?.code === "A18-T18" ? "report" : activeItem?.code === "A18-D02" ? "decision" : null;
+  const followthroughCode = activeItem && isFollowthroughStage(activeItem.code) ? activeItem.code : null;
   const releaseMode = activeItem?.code === "A19-T19" ? "checklist" : activeItem?.code === "A19-D02" ? "decision" : null;
   const persisted = useMemo(() => pinnedByCode(overview?.backflow ?? []), [overview?.backflow]);
   const activeVersions = activeItem ? persisted.get(activeItem.code) ?? [] : [];
@@ -159,11 +161,12 @@ export function ProjectDeliveryReview({
     const liveNotes = activeItem.code === "A17-T17" && !pinned && pilotLedger?.batch
       ? pilotLedgerNotes(pilotLedger, language === "zh")
       : assessmentMode && pilotAssessment?.batch ? pilotAssessmentNotes(pilotAssessment, assessmentMode, language === "zh")
-        : releaseMode && releaseOverview?.batch ? releaseNotes(releaseOverview, language === "zh") : null;
+        : releaseMode && releaseOverview?.batch ? releaseNotes(releaseOverview, language === "zh")
+          : followthroughCode && releaseOverview?.batch ? handoffNotes(releaseOverview, followthroughCode, language === "zh") : null;
     return template.map((title, index) => ({
       title, items: authored ? authored.get(title) ?? [] : liveNotes?.[index] ?? (index === 0 ? reference : []),
     }));
-  }, [activeItem, assessmentMode, copy, pinned, sourceText, pilotLedger, pilotAssessment, releaseMode, releaseOverview, language]);
+  }, [activeItem, assessmentMode, copy, followthroughCode, pinned, sourceText, pilotLedger, pilotAssessment, releaseMode, releaseOverview, language]);
   const missingData = loading || unavailable || overview === null;
   const query = search.trim().toLocaleLowerCase(locale);
   const matches = query ? consultingDeliveryStages.flatMap(stage =>
@@ -238,6 +241,9 @@ export function ProjectDeliveryReview({
             zh={language === "zh"} readOnly={readOnly} pilotHref={tabHref("results", "delivery-A18-D02")}
             checklistHref={tabHref("results", "delivery-A19-T19")} decisionHref={tabHref("results", "delivery-A19-D02")}
             rolloutHref={tabHref("results", "delivery-A20-T20")} onOverview={updateReleaseOverview} />}
+          {!missingData && overview && followthroughCode && <ConsultingFollowthroughPanel
+            key={`${pilotKey}:${followthroughCode}`} projectId={overview.projectId} batchId={pilotBatchId} code={followthroughCode}
+            zh={language === "zh"} readOnly={readOnly} href={code => tabHref("results", `delivery-${code}`)} onView={updateReleaseOverview} />}
           <p className="text-13 text-muted-foreground">{copy.stickyGuide}</p>
           <DeliveryCanvas key={activeItem.code} title={canvasTitle} code={activeItem.code} notes={notes} zh={language === "zh"} />
         </section>
@@ -369,5 +375,19 @@ function releaseNotes(view: ReleaseOverview, zh: boolean): string[][] {
     packet ? [zh ? `回退凭证 ${packet.rollbackRef}` : `Rollback evidence ${packet.rollbackRef}`] : [],
     [role("business"), role("it")],
     packet ? [zh ? `首批上限 ${packet.firstWaveLimit}` : `First-wave limit ${packet.firstWaveLimit}`] : [],
+  ];
+}
+
+function handoffNotes(view: ReleaseOverview, code: keyof typeof followthroughStages, zh: boolean): string[][] {
+  const actions: readonly string[] = followthroughStages[code];
+  const events = view.followthrough.events.filter(event => actions.includes(event.action));
+  const latest = events.at(-1);
+  return [
+    events.map(event => followthroughLabel(event.action, zh)),
+    latest?.evidence.map(item => `${item.code} · v${item.version}`) ?? [],
+    latest ? [zh ? `凭证 ${latest.receiptRef}` : `Receipt ${latest.receiptRef}`] : [],
+    view.followthrough.evidenceChanged ? [zh ? "依据已变化，需核对" : "Evidence changed. Review required."] : [],
+    [],
+    view.followthrough.missingDeliverables.map(item => zh ? `${item} 固定版待确认` : `${item} awaits pinned approval`),
   ];
 }

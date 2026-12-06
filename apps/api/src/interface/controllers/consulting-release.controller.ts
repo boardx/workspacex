@@ -35,6 +35,17 @@ export class ConsultingReleaseController {
     return operations.open.out.parse(packet);
   }
 
+  @Post(operations.followthrough.path)
+  async followthrough(@CurrentPrincipal() actor: Principal, @Param() params: unknown, @Body() body: unknown) {
+    assertPrincipal(actor);
+    const scope = operations.followthrough.params.safeParse(params);
+    const input = operations.followthrough.in.safeParse(body);
+    if (!scope.success || !input.success) fail("release_invalid");
+    const event = await this.release.followthrough({ ...scope.data, ...actor }, input.data);
+    if (typeof event === "string") fail(event);
+    return operations.followthrough.out.parse(event);
+  }
+
   @Post(operations.sign.path)
   async sign(@CurrentPrincipal() actor: Principal, @Param() params: unknown, @Body() body: unknown) {
     assertPrincipal(actor);

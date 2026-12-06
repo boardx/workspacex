@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { operations } from "@repo/contracts/consulting-pilot";
 import { operations as ReleaseOps } from "@repo/contracts/consulting-release";
@@ -10,6 +11,7 @@ const ORG = "org-pilot-event-ledger";
 const OWNER = "u-pilot-event-owner";
 const REVIEWER = "u-pilot-event-reviewer";
 const IT = "u-pilot-event-it";
+const CUSTOMER = "u-pilot-event-customer";
 const PROJECT = "prj-pilot-events";
 const ARTIFACT = "artifact-pilot-events";
 const VERSION = "version-pilot-events";
@@ -30,12 +32,12 @@ describe("A17 isolated pilot event ledger (HTTP and PostgreSQL)", () => {
   });
   beforeEach(async () => {
     await resetOrgs(ORG);
-    await seedWorkflowOrg(ORG, [{ userId: OWNER }, { userId: REVIEWER }, { userId: IT }], "agent-pilot-events");
+    await seedWorkflowOrg(ORG, [{ userId: OWNER }, { userId: REVIEWER }, { userId: IT }, { userId: CUSTOMER }], "agent-pilot-events");
     await asOwner(async client => {
       await client.query("INSERT INTO projects (id,org_id,name,kind) VALUES ($1,$2,'Isolated pilot','general')", [PROJECT, ORG]);
       await client.query("INSERT INTO general_projects (id,org_id) VALUES ($1,$2)", [PROJECT, ORG]);
       await client.query(`INSERT INTO general_project_members (org_id,project_id,user_id,role)
-        VALUES ($1,$2,$3,'owner'), ($1,$2,$4,'collaborator'), ($1,$2,$5,'collaborator')`, [ORG, PROJECT, OWNER, REVIEWER, IT]);
+        VALUES ($1,$2,$3,'owner'), ($1,$2,$4,'collaborator'), ($1,$2,$5,'collaborator'), ($1,$2,$6,'collaborator')`, [ORG, PROJECT, OWNER, REVIEWER, IT, CUSTOMER]);
       await client.query(`INSERT INTO artifacts (id,org_id,project_id,source,title,created_by,synthesized)
         VALUES ($1,$2,$3,'upload','A16 authorization',$4,false)`, [ARTIFACT, ORG, PROJECT, OWNER]);
       await client.query(`INSERT INTO artifact_versions (id,org_id,artifact_id,version_number,object_storage_key,content_hash,mime,size_bytes,pinned_by)
@@ -147,10 +149,11 @@ describe("A17 isolated pilot event ledger (HTTP and PostgreSQL)", () => {
     expect(history.decisions[2]!.evidence.pending).toBe(1);
   });
 
-  it("requires distinct business and IT sign-offs on the exact current A19 proposal", async () => {
+  it("carries a jointly signed release through independent handoffs and preserves evidence after rollback", async () => {
     const owner = as(app, OWNER, ORG);
     const business = as(app, REVIEWER, ORG);
     const itReviewer = as(app, IT, ORG);
+    const customer = as(app, CUSTOMER, ORG);
     const outsider = as(app, WF03_ADMIN, ORG);
     const releasePath = ReleaseOps.overview.path.replace(":projectId", PROJECT);
     const openPath = ReleaseOps.open.path.replace(":projectId", PROJECT).replace(":batchId", BATCH);
@@ -194,7 +197,9 @@ describe("A17 isolated pilot event ledger (HTTP and PostgreSQL)", () => {
     const firstBusiness = await business.post(signPath(original.id), { packetDigest: original.packetDigest, decision: "approve" });
     expect(firstBusiness.status).toBe(201);
     expect(ReleaseOps.overview.out.parse((await owner.get(releasePath)).body).state).toBe("awaiting_signoff");
-    const amended = ReleaseOps.open.out.parse((await owner.post(openPath, { ...form, rollbackRef: "R02" })).body);
+    const amended = ReleaseOps.open.out.parse((await owner.post(openPath, { ...form, rollbackRef: "R02",
+      opensAt: new Date(Date.now() - 60_000).toISOString(),
+    })).body);
     expect(amended.id).not.toBe(original.id);
     expect((await itReviewer.post(signPath(original.id), { packetDigest: original.packetDigest, decision: "approve" })).body)
       .toMatchObject({ reasonCode: "release_stale" });
@@ -208,9 +213,52 @@ describe("A17 isolated pilot event ledger (HTTP and PostgreSQL)", () => {
     expect(authorized.signoffs.map(row => row.actorId)).toEqual([REVIEWER, IT]);
     expect(authorized.history[0]).toMatchObject({ packet: { id: original.id }, signoffs: [{ actorId: REVIEWER }] });
 
+    const eventPath = ReleaseOps.followthrough.path.replace(":projectId", PROJECT).replace(":batchId", BATCH).replace(":packetId", amended.id);
+    const input = (action: string, extra?: object) => ({
+      action, packetDigest: amended.packetDigest, receiptRef: "ISOLATED-RECEIPT", requestId: randomUUID(), ...extra,
+    });
+    expect((await owner.post(eventPath, input("start", { sampleCount: 1 }))).status).toBe(409);
+    expect((await itReviewer.post(eventPath, input("start", { sampleCount: 2 }))).status).toBe(400);
+    expect((await outsider.post(eventPath, input("start", { sampleCount: 1 }))).status).toBe(404);
+    const start = input("start", { sampleCount: 1 });
+    const started = await itReviewer.post(eventPath, start);
+    expect(started.status).toBe(201);
+    expect((await itReviewer.post(eventPath, start)).body).toEqual(started.body);
+    expect((await owner.post(openPath, { ...form, rollbackRef: "BLOCKED" })).status).toBe(409);
+    expect((await business.post(eventPath, input("stabilize"))).status).toBe(409);
+    await acceptPin("pin-a20-timeline", "A20-T20");
+    expect((await business.post(eventPath, input("stabilize"))).body).toMatchObject({
+      sequence: 2, evidence: [{ code: "A20-T20", bindingId: "pin-a20-timeline" }],
+    });
+    expect((await owner.post(eventPath, input("assign", { receiverId: REVIEWER }))).status).toBe(400);
+    expect((await owner.post(eventPath, input("assign", { receiverId: CUSTOMER }))).status).toBe(201);
+    await acceptPin("pin-a21-manual", "A21-T21");
+    expect((await business.post(eventPath, input("takeover"))).status).toBe(409);
+    expect((await customer.post(eventPath, input("takeover"))).status).toBe(201);
+    await acceptPin("pin-a22-acceptance", "A22-T22");
+    await acceptPin("pin-a22-assets", "A22-D03");
+    expect((await business.post(eventPath, input("accept"))).status).toBe(201);
+    await acceptPin("pin-a23-value", "A23-T23");
+    await acceptPin("pin-a23-blueprint", "A23-S02");
+    expect((await customer.post(eventPath, input("review"))).status).toBe(201);
+    await acceptPin("pin-a24-proposal", "A24-T24");
+    await acceptPin("pin-a24-decision", "A24-D03");
+    expect((await business.post(eventPath, input("decide", { decision: "hold" }))).status).toBe(201);
+    const complete = ReleaseOps.overview.out.parse((await customer.get(releasePath)).body);
+    expect(complete.followthrough.events.map(event => event.action)).toEqual(["start", "stabilize", "assign", "takeover", "accept", "review", "decide"]);
+    expect(complete.followthrough.events.at(-1)).toMatchObject({ decision: "hold", evidence: [{ code: "A24-T24" }, { code: "A24-D03" }] });
+
     await owner.post(write, intake("SYN-02", "high"));
+    expect((await itReviewer.post(eventPath, input("rollback", { receiptRef: "WRONG" }))).status).toBe(400);
+    expect((await itReviewer.post(eventPath, input("rollback", { receiptRef: "R02" }))).status).toBe(201);
+    expect((await business.post(eventPath, input("verify_recovery"))).status).toBe(409);
+    await asOwner(client => client.query("UPDATE project_delivery_pins SET superseded_at = now() WHERE id = 'pin-a20-timeline'"));
+    await acceptPin("pin-a20-recovery", "A20-T20");
+    expect((await business.post(eventPath, input("verify_recovery"))).status).toBe(201);
     const stale = ReleaseOps.overview.out.parse((await owner.get(releasePath)).body);
     expect(stale.state).toBe("stale");
     expect(stale.signoffs).toHaveLength(2);
+    expect(stale.followthrough.events.at(-1)).toMatchObject({ action: "verify_recovery", evidence: [{ bindingId: "pin-a20-recovery" }] });
+    expect(stale.followthrough.actions).toEqual([]);
   });
 });
