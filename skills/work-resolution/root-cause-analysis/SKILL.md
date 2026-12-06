@@ -1,6 +1,6 @@
 ---
 name: root-cause-analysis
-version: 1.0.1
+version: 1.0.2
 capability_id: WX-WORK-S011
 metadata:
   work:
@@ -338,7 +338,8 @@ metadata:
                     minLength: 1
                   atUtc:
                     type: string
-                    minLength: 1
+                    format: date-time
+                    pattern: "Z$"
                   sourceTimezone:
                     type: string
                     minLength: 1
@@ -768,6 +769,8 @@ metadata:
    - 先构图，再对每个可控的 `control-gap` 或 `systemic-cause` 节点单独置否并重算问题。节点成立需要所有 `enables` 前驱成立；若有 `causes` 前驱，还需要其中至少一个成立。无入边的条件默认成立。只有原图中的问题成立、置否后问题不再成立的节点才进入候选集。
    - `rootCauses` 必须完整列出候选集，每个节点只列一次，且不得同时放进 `contributingFactors`。证据尚未逐边核实的候选仍列出，按状态判定表标为待确认。症状和直接触发事件不得登记为根因。
    - `occurrence` 表示本可阻止问题发生的控制缺口，例如有证据表明上线前缺少容量校验。发布或配置变更本身仍按其直接因果角色分类。`escape` 表示本可发现已经存在的问题却未发现的检测缺口，填写 `missedDetectionPoint`，并用独立证据支持它。不要仅凭没有告警推断缺少发生预防控制。
+
+   - 输出前执行一次一致性检查：只把读取证据明确支持的控制缺口放入图；没有读到相关记录时，把问题列入 openQuestions，不需要为它补一个控制节点。把经对照回放证实的发生机制与检测缺口接向它们共同解释的中间失效状态。区分原问题和中间状态，用中间状态而不是把检测缺口直接连到最终症状。分别把各候选置否后重算整图，把可验证性和发生/漏检类型代入状态判定表。按 ISO 8601 UTC 时间排序 timeline，atUtc 必须是绝对时刻；相对时间未获可核验的基准时只在 openQuestions 记下。不得把合成回放内的事件记成原始事故观测。改进候选只引用从该根因可达的边。按被干预的环节区分类型：上线预检是发生预防；已有失效的后续检测是漏检，即使及时检出可避免最终症状。
 
 7. **改进候选，不派人**：类型 eliminate / prevent / detect / mitigate，绑定 `cutsEdgeIds`。
 8. **有效性验证指标**：`verificationSignal`（看什么数、多久、多少算有效）；没有就是 null 并进 `openQuestions`。
