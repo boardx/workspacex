@@ -3,7 +3,7 @@
  * （前身：#4584 研究项目 / 用户洞察的工作台；两类已并入 `general`。）
  *
  * 钉住：
- *   1. 每种容器一份显式 tab 清单：通用项目 = 概览 / 内容 / 大脑 / 成果 / 设置；工作坊仍是七个。
+ *   1. 每种容器一份显式 tab 清单：通用项目 = 概览 / 内容 / 项目大脑 / 成果 / 设置；工作坊仍是七个。
  *   2. URL 上手敲工作坊专属 tab（`?tab=live`）⇒ 落回概览；`?tab=research&sub=…`（各 Studio 返回链接 /
  *      证据引用）⇒ 通用项目的「内容」对应筛选 /「大脑」。
  *   3. 概览：项目名、成员、各类内容数量、最近更新、项目大脑摘要（全部来自已有接口），不渲染工作坊卡片。
@@ -121,8 +121,8 @@ function renderWorkbench(tab: "overview" | "content" | "brain" | "results" | "re
 }
 
 describe("lib：每种容器一份显式 tab 清单", () => {
-  it("通用项目 = 概览 / 内容 / 大脑 / 成果 / 设置；工作坊与未知种类是七个；别名与回落", () => {
-    expect(tabDefsForKind("general").map((t) => t.label)).toEqual(["概览", "内容", "大脑", "成果", "设置"]);
+  it("通用项目 = 概览 / 内容 / 项目大脑 / 成果 / 设置；工作坊与未知种类是七个；别名与回落", () => {
+    expect(tabDefsForKind("general").map((t) => t.label)).toEqual(["概览", "内容", "项目大脑", "成果", "设置"]);
     expect(tabDefsForKind("general").map((t) => t.key)).toEqual(["overview", "content", "brain", "results", "settings"]);
     expect(tabDefsForKind("workshop")).toBe(TAB_DEFS_BY_KIND.workshop);
     expect(tabDefsForKind("workshop").map((t) => t.key)).toEqual(["overview", "research", "prep", "live", "results", "todo", "settings"]);
@@ -192,7 +192,7 @@ describe("#4615 通用项目的工作台", () => {
     window.localStorage.clear();
   });
 
-  it("主标签：概览 / 内容 / 大脑 / 成果 / 设置，不含工作坊专属屏；类型标签「项目」", async () => {
+  it("主标签：概览 / 内容 / 项目大脑 / 成果 / 设置，不含工作坊专属屏；类型标签「项目」", async () => {
     getProjectOverview.mockResolvedValue(overviewOf("general"));
     renderWorkbench("overview");
     await waitFor(() => expect(screen.getByTestId("project-header-meta")).toHaveTextContent("项目"));

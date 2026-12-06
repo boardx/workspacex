@@ -42,7 +42,7 @@ export function IconRail({
   avatarInitial: string;
   onLogout?: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const pathname = usePathname();
   const scrollArea = useRef<HTMLDivElement>(null);
   // 一级入口按当前登录者过滤（「组织后台」只对组织管理员、「平台后台」只对平台运维，
@@ -68,7 +68,7 @@ export function IconRail({
     } else if (activeBounds.top < viewportBounds.top) {
       viewport.scrollTop -= Math.ceil(viewportBounds.top - activeBounds.top);
     }
-  }, [pathname, access?.platformOperator, identity.orgRole]);
+  }, [pathname, access?.platformOperator, identity.orgRole, locale]);
 
   return (
     <TooltipProvider delayDuration={300}>
@@ -125,7 +125,7 @@ export function IconRail({
               i > 0 && "mt-2 border-t border-border-subtle pt-2",
             )}
           >
-            {seg.label && <span aria-hidden title={seg.label} className="truncate px-1 text-center text-10 font-medium text-muted-foreground">{seg.label}</span>}
+            {seg.label && <span aria-hidden title={seg.label} className="break-words px-1 text-center text-10 leading-tight font-medium text-muted-foreground">{seg.label}</span>}
             {items.map((item) => {
               const active = isNavDestination(pathname, item.href);
               const Icon = item.icon;
@@ -138,7 +138,7 @@ export function IconRail({
                       aria-current={active ? "page" : undefined}
                       aria-label={item.label}
                       className={cn(
-                        "flex h-11 w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-control px-1 transition-colors duration-base",
+                        "flex min-h-11 w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-control px-1 py-1 transition-colors duration-base",
                         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                         active
                           ? "bg-accent font-semibold text-accent-foreground"
@@ -146,7 +146,7 @@ export function IconRail({
                       )}
                     >
                       <Icon aria-hidden className="size-4 shrink-0" />
-                      <span aria-hidden className="block max-w-full truncate text-11">{item.label}</span>
+                      <span aria-hidden className="block max-w-full break-words text-center text-11 leading-tight">{item.label}</span>
                     </Link>
                   </TooltipTrigger>
                   <TooltipContent side="right" data-testid={`rail-tooltip-${item.key}`}>

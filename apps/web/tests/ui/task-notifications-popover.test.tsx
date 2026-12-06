@@ -57,6 +57,14 @@ describe("#3223 通知收成图标 + 角标，正文只在弹层里",()=>{
     expect(screen.queryByTestId("task-notifications-badge")).toBeNull();
   });
 
+  it("三位数未读使用短角标，并为读屏保留准确数量", async () => {
+    serve([notice("1", "task", "Report · 已完成", "t")], 123);
+    render(<TaskNotifications sessionToken="token" onOpenThread={vi.fn()} />);
+
+    await waitFor(() => expect(trigger()).toHaveAccessibleName("任务提醒，123 条未读"));
+    expect(screen.getByTestId("task-notifications-badge")).toHaveTextContent(/^99\+$/);
+  });
+
   it("键盘可开关：Escape 关闭弹层且焦点回到图标按钮（TW-A11Y-5）",async()=>{
     serve([notice("1","task","Report · 已完成","t")]);
     render(<TaskNotifications sessionToken="token" onOpenThread={vi.fn()}/>);

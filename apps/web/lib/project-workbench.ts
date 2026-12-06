@@ -83,7 +83,7 @@ export const TAB_DEFS_BY_KIND: Record<ProjectContainerKind, readonly TabDef[]> =
   general: [
     { key: "overview", label: "概览" },
     { key: "content", label: "内容" },
-    { key: "brain", label: "大脑" },
+    { key: "brain", label: "项目大脑" },
     { key: "results", label: "成果" },
     { key: "settings", label: "设置" },
   ],
