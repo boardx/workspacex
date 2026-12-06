@@ -45,7 +45,7 @@ export function InterviewReportMarkdown({ markdown, testId, document, headingIdP
     ({ node, ...props }: HeadingProps & { node?: { position?: { start: { offset?: number } } } }) => {
       const block = blocks.find((candidate) => candidate.start === node?.position?.start.offset);
       const Heading = headingComponents[Tag]!;
-      return <Heading {...props} id={block?.headingId ? headingIdPrefix + block.headingId : undefined} className="scroll-mt-8" />;
+      return <Heading {...props} id={block?.headingId ? headingIdPrefix + block.headingId : undefined} style={{ scrollMarginTop: "calc(var(--itv-header-height, 8rem) + 1rem)" }} />;
     },
   ])) : headingComponents;
   return (

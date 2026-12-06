@@ -6,3 +6,7 @@ export const REPORT_COLORS = ["#237c74", "#548bc1", "#b58b46", "#8c78ad", "#ce76
 
 /** Canonical fallback identity; live legends may format its display text. */
 export const SURVEY_CHART_DEFAULT_SERIES = "数据";
+
+export function reportFileTitle(title: string): string {
+  return title.replace(/[\\/:*?"<>|]/g, "-").replace(/[\r\n]+/g, " ").trim() || "调研报告";
+}
