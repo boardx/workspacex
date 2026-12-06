@@ -2,7 +2,7 @@ import { surveyRuntimeMessages, surveyReportImageMissingMessage } from "@/lib/su
 import type { survey } from "@repo/contracts";
 import { surveyReportShareBlockedReason } from "@repo/contracts/survey-report";
 import { reportChartSvg } from "./report-chart";
-import { reportNumber } from "./report-document";
+import { reportFileTitle, reportNumber } from "./report-format";
 import { surveyInsightAction, surveySampleNotice } from "./report-sample-qualification";
 
 function loadImage(url: string): Promise<HTMLImageElement> {
@@ -248,7 +248,7 @@ export async function exportSurveyReportWord(
     url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = `${report.title.replace(/[\\/:*?"<>|]/g, "-") || "调研报告"}.docx`;
+  link.download = `${reportFileTitle(report.title)}.docx`;
   document.body.append(link);
   link.click();
   link.remove();
