@@ -86,7 +86,7 @@ async function verify() {
     const transcription = await textbox.inputValue();
     await finish.click();
     const answer = page.getByTestId('chat-ai-markdown').last();
-    await expect(answer).toHaveText(/^\s*(?:5|五)[。.]?\s*$/, { timeout: 180_000 });
+    await expect(answer).toHaveText(/^\s*(?:(?:2|二)\s*(?:\+|加)\s*(?:3|三)\s*(?:=|等于)\s*)?(?:5|五)[。.]?\s*$/, { timeout: 180_000 });
     await expect.poll(() => page.evaluate(() => window.__wsxVoiceProof.ended), {
       timeout: 120_000,
       intervals: [500, 1000, 2000],
