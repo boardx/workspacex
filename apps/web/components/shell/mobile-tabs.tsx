@@ -4,7 +4,8 @@ import { navigationLabel } from "@/lib/i18n/navigation";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { MessagesSquare, FolderKanban, ListTodo, User } from "lucide-react";
-import { PERSONAL_BILLING_ENTRY, TOP_LEVEL_NAV_ITEMS } from "@/lib/navigation";
+import { navSegmentsForViewer, PERSONAL_BILLING_ENTRY, TOP_LEVEL_NAV_ITEMS } from "@/lib/navigation";
+import { useEdition } from "@/lib/edition";
 import { cn } from "@/lib/utils";
 
 /**
@@ -28,6 +29,10 @@ export function MobileTabs({ organization, account, feedback }: {
 }) {
   const { t: translate } = useI18n();
   const pathname = usePathname();
+  const edition = useEdition();
+  const messaging = navSegmentsForViewer({ orgName: null, workspaceMessaging: edition === "cloud" })
+    .flatMap((segment) => segment.items).find((item) => item.key === "workspace-messaging");
+  const tabs = TABS.flatMap((item) => item.key === "chat" && messaging ? [item, messaging] : [item]);
   return (
     <nav
       data-testid="shell-mobile-tabs"
@@ -35,7 +40,7 @@ export function MobileTabs({ organization, account, feedback }: {
       className="flex h-14 shrink-0 items-stretch border-t border-border bg-card md:hidden"
     >
       {organization && <div className="flex flex-1 items-center justify-center">{organization}</div>}
-      {TABS.map((t) => {
+      {tabs.map((t) => {
         const active = pathname === t.href || pathname.startsWith(t.href + "/")
           || (t.key === "me" && (pathname === PERSONAL_BILLING_ENTRY.href || pathname.startsWith(PERSONAL_BILLING_ENTRY.href + "/")));
         const Icon = t.icon;

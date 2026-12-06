@@ -1,0 +1,16 @@
+Revision: d20772706cef095c488c371c6e832e91bdcbac3a (develop base da8e4b2f1).
+Run: 2026-12-06, macOS, Node 22.23.1.
+
+$ ENABLE_PROJECT_MEMBER_CHAT=1 NODE_OPTIONS=--max-old-space-size=4096 pnpm exec tsx .harness/scripts/with-test-isolation.ts -- pnpm --filter web exec playwright test --config playwright.fullstack-smoke.config.ts --project=workspace-friends
+[exit 0]
+Next production build compiled, checked types, and generated 139 pages.
+Isolated PostgreSQL and NestJS started from the checked-out source.
+F01 verified: real directory filter, shared relation, concurrent requests, refresh, mobile navigation, and authorization
+1 passed (test 7.0s, run 7m31s including build and cleanup).
+
+Signed design documents match a838a96e478684dd1b574ec024b29df5c59cab57 byte-for-byte.
+Fresh ./init.sh quick verification and all six workspace messaging contract tests passed.
+Phase 22 UI materials and navigation, strict rewrite and API route coverage, and guarded API read paths passed.
+The existing research child route also fails the global navigation assertion when tested using develop's pre-change navigation, gate and configuration.
+
+Test scope: two same-organization Chromium sessions for the primary workflow, two additional sessions for negative authorization cases, and a narrow viewport for mobile navigation. This evidence covers a local production Web build and does not certify a DevApp or desktop application release.
