@@ -157,8 +157,8 @@ export function LiveResponseList({
           </thead>
           <tbody>
             {visibleRows.map((r) => (
-              <tr key={r.id} className={`border-b border-border ${selected === r.id ? 'bg-muted' : ''}`}>
-                <td className="p-3"><input type="checkbox" aria-label={t("survey.results.selectResponse", { id: r.id })} checked={selectedIds.includes(r.id)} onChange={(event) => setSelectedIds((current) => event.target.checked ? [...new Set([...current, r.id])] : current.filter((id) => id !== r.id))} /></td>
+              <tr key={r.id} className={`border-b border-border ${selectedIds.includes(r.id) ? 'bg-accent' : selected === r.id ? 'bg-muted' : ''}`}>
+                <td className="p-1"><label className="inline-flex size-11 cursor-pointer items-center justify-center"><input type="checkbox" aria-label={t("survey.results.selectResponse", { id: r.id })} checked={selectedIds.includes(r.id)} onChange={(event) => setSelectedIds((current) => event.target.checked ? [...new Set([...current, r.id])] : current.filter((id) => id !== r.id))} /></label></td>
                 <td className="p-3">{r.id.slice(0, 12)}</td>
                 <td>{new Date(r.submittedAt).toLocaleString(locale)}</td>
                 <td>{t("survey.results.seconds", { count: r.durationSeconds })}</td>
@@ -183,7 +183,7 @@ export function LiveResponseList({
         <p className="py-12 text-center text-muted-foreground">{t("survey.results.noMatches")}</p>
       )}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-12 text-muted-foreground">{t("survey.results.selectedCount", { count: selectedIds.length })}</p>
+        <p role="status" className="text-12 text-muted-foreground">{t("survey.results.selectedCount", { count: selectedIds.length })}</p>
         <div className="flex flex-wrap items-center gap-3">
         <Button
           variant="outline"
