@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { researchReportPreview } from "@/lib/research-report-preview";
 describe("incremental research report preview", () => {
+  it("retains known fields after empty objects and reads spaced JSON fences", () => {
+    expect(researchReportPreview('``` json\n{"metadata":{},"summary":"Wetland"}').summary).toBe("Wetland");
+    expect(researchReportPreview('{"sections":[{},{"sectionId":"a","body":"","paragraphs":[{"body":"Finding"}]}]}').sections[1])
+      .toEqual({ sectionId: "a", body: "Finding" });
+  });
   it("shows question paragraph prose before the author response finishes", () => {
     expect(researchReportPreview('{"sections":[{"sectionId":"a","paragraphs":[{"questionId":"private-id","body":"本章分析'))
       .toEqual({ title: "", summary: "", sections: [{ sectionId: "a", body: "本章分析" }] });
