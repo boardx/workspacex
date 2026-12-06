@@ -512,6 +512,20 @@ describe("实时转录历史工作台", () => {
     expect(screen.queryByTestId("rec-history-tag-高优先级")).not.toBeInTheDocument();
   });
 
+  it("keeps newly refreshed tags when the original request completes later", async () => {
+    let finishInitial!: (result: { tags: string[] }) => void;
+    api.listTags.mockImplementationOnce(() => new Promise(resolve => { finishInitial = resolve; }));
+    api.listTags.mockResolvedValue({ tags: ["新标签"] });
+    renderHistory();
+    fireEvent.pointerDown(await screen.findByTestId("rec-history-more-europe-entry"), { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByTestId("rec-history-edit-europe-entry"));
+    fireEvent.change(screen.getByTestId("rec-edit-name"), { target: { value: "新名称" } });
+    fireEvent.click(screen.getByTestId("rec-edit-submit"));
+    expect(await screen.findByTestId("rec-history-tag-新标签")).toBeVisible();
+    await act(async () => finishInitial({ tags: [] }));
+    expect(screen.getByTestId("rec-history-tag-新标签")).toBeVisible();
+  });
+
   it("卡片菜单可修改名称与标签并刷新真实标签", async () => {
     renderHistory();
     fireEvent.pointerDown(await screen.findByTestId("rec-history-more-europe-entry"), { button: 0, ctrlKey: false });

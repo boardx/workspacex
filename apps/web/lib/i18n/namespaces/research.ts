@@ -5,6 +5,8 @@ import { RESEARCH_FOCUS_OPTIONS } from "../../research-focus-options";
 export const researchZhCN = {
   "research.business": "研究",
   "research.home.title": "研究列表",
+  "research.home.matchCount": "匹配 {visible} 项，共 {total} 个研究项目",
+  "research.home.unknownUpdate": "更新时间未知",
   "research.home.count": "{count} 个研究项目",
   "research.home.search": "搜索研究",
   "research.home.create": "新建研究",
@@ -70,6 +72,7 @@ export const researchZhCN = {
   "research.intake.fileSize": "文件不能超过 2 MB",
   "research.intake.fileEmpty": "文件没有可用文字",
   "research.intake.fileNull": "文件含有空字符，请移除后重新导入。",
+  "research.intake.fileEncoding": "请将文件另存为 UTF-8 或带 BOM 的 UTF-16 文本后重新导入。",
   "research.intake.fileRead": "文件读取失败，请重试",
   "research.intake.details": "完善研究信息",
   "research.intake.fieldLimit": "{field}最多 {count} 字，请在“完善研究信息”中修改。",
@@ -424,6 +427,8 @@ export const researchZhCN = {
 export const researchEn: Record<keyof typeof researchZhCN, string> = {
   "research.business": "research",
   "research.home.title": "Research",
+  "research.home.matchCount": "{visible} of {total} research projects",
+  "research.home.unknownUpdate": "Update time unavailable",
   "research.home.count": "{count} research projects",
   "research.home.search": "Search research",
   "research.home.create": "New research",
@@ -488,6 +493,7 @@ export const researchEn: Record<keyof typeof researchZhCN, string> = {
   "research.intake.fileSize": "Files must be no larger than 2 MB.",
   "research.intake.fileEmpty": "The file contains no usable text.",
   "research.intake.fileNull": "Remove null characters from the file before importing it.",
+  "research.intake.fileEncoding": "Save the file as UTF-8 or UTF-16 with a byte-order mark, then import it again.",
   "research.intake.fileRead": "Could not read the file. Use UTF-8 text and try again.",
   "research.intake.details": "Add research details",
   "research.intake.fieldLimit": "{field} allows up to {count} characters. Edit it in “Add research details”.",

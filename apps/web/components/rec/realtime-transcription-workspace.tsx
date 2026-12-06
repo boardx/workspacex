@@ -88,6 +88,8 @@ function TranscriptionSession({
   const [nameDraft, setNameDraft] = React.useState(session.name);
   const [nameError, setNameError] = React.useState<MessageKey | null>(null);
   const [savingName, setSavingName] = React.useState(false);
+  const renameInput = React.useRef<HTMLInputElement>(null);
+  const renameErrorId = React.useId();
   const renamePending = React.useRef(false);
   const titleButtonRef = React.useRef<HTMLButtonElement>(null);
   const restoreTitleFocus = React.useRef(false);
@@ -106,8 +108,9 @@ function TranscriptionSession({
     const name = nameDraft.trim();
     if (!onRename || renamePending.current || recording || busy) return;
     if (!C.operations.updatePersonalTranscriptionMetadata.in.shape.name.safeParse(name).success) {
-      setNameError("rec.workspace.invalidName"); return;
+      setNameError("rec.workspace.invalidName"); renameInput.current?.focus(); return;
     }
+    if (name === session.name) { setRenaming(false); return; }
     renamePending.current = true; setSavingName(true); setNameError(null);
     try { await onRename(name); setRenaming(false); }
     catch { setNameError("rec.workspace.nameFailed"); }
@@ -160,7 +163,8 @@ function TranscriptionSession({
   const errorDialogIdentity = errorIdentity ?? errorMessage;
   React.useEffect(() => { if (errorDialogIdentity) setErrorDialogDismissed(false); }, [errorDialogIdentity]);
   const canStop = recording || streamState === "connecting";
-  const visibleContent = [session.content, interimSegment].filter(Boolean).join(session.content && interimSegment ? " " : "");
+  const activeInterim = streamState === "error" ? "" : interimSegment;
+  const visibleContent = [session.content, activeInterim].filter(Boolean).join(session.content && activeInterim ? " " : "");
   const copyText = editing ? draft : visibleContent;
   const copied = copiedText === copyText;
   React.useEffect(() => {
@@ -217,7 +221,7 @@ function TranscriptionSession({
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 {renaming ? <div className="flex flex-wrap items-center gap-2">
-                  <Input aria-label={t("rec.workspace.name")} autoFocus maxLength={C.operations.updatePersonalTranscriptionMetadata.in.shape.name.maxLength ?? undefined} readOnly={savingName}
+                  <Input ref={renameInput} aria-invalid={nameError === "rec.workspace.invalidName" || undefined} aria-describedby={nameError ? renameErrorId : undefined} aria-label={t("rec.workspace.name")} autoFocus maxLength={C.operations.updatePersonalTranscriptionMetadata.in.shape.name.maxLength ?? undefined} readOnly={savingName}
                     value={nameDraft} onChange={(event) => { setNameDraft(event.target.value); setNameError(null); }}
                     onKeyDown={(event) => {
                       if (event.nativeEvent.isComposing) return;
@@ -226,8 +230,8 @@ function TranscriptionSession({
                     }} className="min-w-0 max-w-full text-20" />
                   <Button size="icon" variant="ghost" aria-label={t("rec.workspace.saveName")} disabled={savingName} onClick={() => void saveName()}><Check aria-hidden className="h-4 w-4" /></Button>
                   <Button size="icon" variant="ghost" aria-label={t("rec.workspace.cancelName")} disabled={savingName} onClick={() => { setRenaming(false); setNameError(null); }}><X aria-hidden className="h-4 w-4" /></Button>
-                  {nameError && <p role="alert" className="text-12 text-destructive">{t(nameError)}</p>}
-                </div> : <h1 data-testid="rec-live-title" onDoubleClick={beginRename} className="min-w-0 truncate text-24 font-semibold tracking-tight md:text-30">
+                  {nameError && <p id={renameErrorId} role="alert" className="text-12 text-destructive">{t(nameError)}</p>}
+                </div> : <h1 aria-label={session.name} data-testid="rec-live-title" onDoubleClick={beginRename} className="min-w-0 truncate text-24 font-semibold tracking-tight md:text-30">
                   {onRename ? <button ref={titleButtonRef} type="button" aria-label={t("rec.workspace.rename")} disabled={recording || busy || editing}
                     title={recording || busy ? t("rec.workspace.stopBeforeRename") : t("rec.workspace.rename")}
                     className="max-w-full truncate rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -319,8 +323,8 @@ function TranscriptionSession({
               aria-label={t("rec.workspace.transcript")} tabIndex={0}
               className="mt-4 min-h-0 min-w-0 flex-1 overflow-y-auto rounded-lg bg-card p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
               <p data-testid="rec-live-content" className="w-full whitespace-pre-wrap text-left break-words text-14 leading-8 [overflow-wrap:anywhere]">{session.content}
-                {session.content && interimSegment ? " " : ""}
-                {interimSegment && <span data-testid="rec-live-interim" className="text-muted-foreground">{interimSegment}</span>}
+                {session.content && activeInterim ? " " : ""}
+                {activeInterim && <span data-testid="rec-live-interim" className="text-muted-foreground">{activeInterim}</span>}
               </p>
             </div>
           ) : (
