@@ -30,7 +30,8 @@ export function SurveyQuestionSettings({
   const config = q.config ?? {};
   const focusField = React.useRef<string | null>(null);
   const addField = React.useRef<HTMLButtonElement>(null);
-  const [bulk, setBulk] = React.useState("");
+  const [bulk, setBulk] = React.useState<string | null>(null);
+  const bulkText = bulk ?? q.options.join("\n");
   const patch = (next: Partial<Config>) =>
     onChange({ ...q, config: { ...config, ...next } });
   const choices = surveyChoices(q);
@@ -256,24 +257,28 @@ export function SurveyQuestionSettings({
             <summary className="cursor-pointer py-2">{t("survey.design.bulkOptions")}</summary>
             <Textarea
               aria-label={t("survey.design.bulkOptionsInput")}
-              value={bulk}
+              value={bulkText}
               onChange={(event) => setBulk(event.target.value)}
             />
             <Button
               type="button"
               variant="outline"
+              disabled={!bulkText.trim()}
               onClick={() => {
-                const labels = bulk
-                  .split(/\r?\n/)
-                  .map((value) => value.trim())
-                  .filter(Boolean);
-                if (labels.length)
-                  options(
-                    labels,
-                    labels.map(
-                      (_, index) => choices[index]?.id ?? crypto.randomUUID(),
-                    ),
-                  );
+                const labels = bulkText.split(/\r?\n/).map(value => value.trim()).filter(Boolean);
+                const used = new Set<string>();
+                const matched = labels.map(label => {
+                  const choice = choices.find(item => item.label === label && !used.has(item.id));
+                  if (choice) used.add(choice.id);
+                  return choice?.id;
+                });
+                const ids = matched.map((match, index) => {
+                  if (match) return match;
+                  const previous = choices[index]?.id;
+                  return previous && !used.has(previous) ? previous : crypto.randomUUID();
+                });
+                options(labels, ids);
+                setBulk(null);
               }}
             >
               {t("survey.design.applyOptions")}

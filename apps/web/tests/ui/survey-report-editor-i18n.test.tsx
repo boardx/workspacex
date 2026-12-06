@@ -77,14 +77,14 @@ it("retains the original template file-size limit and translates its local refus
   await act(async () => fireEvent.change(screen.getByLabelText("导入模板文件"), { target: { files: [file] } })); expect(screen.getByRole("alert")).toHaveTextContent("模板文件不能超过 1 MB"); language("en");
   expect(screen.getByRole("alert")).toHaveTextContent("Template files must be 1 MB or smaller."); expect(text).not.toHaveBeenCalled(); expect(changed).not.toHaveBeenCalled(); expect(value()).toEqual(template);
 });
-it("exports the exact raw template JSON and canonical filename in both languages", async () => {
+it("exports identical compact JSON and the authored filename in both languages", async () => {
   const descriptors = { create: Object.getOwnPropertyDescriptor(URL, "createObjectURL"), revoke: Object.getOwnPropertyDescriptor(URL, "revokeObjectURL") }, blobs: Blob[] = [], names: string[] = [];
   Object.defineProperty(URL, "createObjectURL", { configurable: true, value: vi.fn((blob: Blob) => { blobs.push(blob); return "blob:raw-template"; }) }); Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
   vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { names.push(this.download); });
   const read = (blob: Blob) => new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(reader.error); reader.readAsText(blob); });
   try {
-    const { changed } = showEditor(); vi.useFakeTimers(); fireEvent.click(screen.getByRole("button", { name: "导出模板" })); act(() => vi.runAllTimers()); vi.useRealTimers(); expect(await read(blobs[0]!)).toBe(JSON.stringify(template, null, 2)); language("en");
-    vi.useFakeTimers(); fireEvent.click(screen.getByRole("button", { name: "Export template" })); act(() => vi.runAllTimers()); vi.useRealTimers(); expect(await read(blobs[1]!)).toBe(JSON.stringify(template, null, 2)); expect(names).toEqual(["report-template.json", "report-template.json"]); expect(changed).not.toHaveBeenCalled();
+    const { changed } = showEditor(); vi.useFakeTimers(); fireEvent.click(screen.getByRole("button", { name: "导出模板" })); act(() => vi.runAllTimers()); vi.useRealTimers(); expect(await read(blobs[0]!)).toBe(JSON.stringify(template)); language("en");
+    vi.useFakeTimers(); fireEvent.click(screen.getByRole("button", { name: "Export template" })); act(() => vi.runAllTimers()); vi.useRealTimers(); expect(await read(blobs[1]!)).toBe(JSON.stringify(template)); expect(names).toEqual([`${template.title}.json`, `${template.title}.json`]); expect(changed).not.toHaveBeenCalled();
   } finally {
     vi.useRealTimers(); if (descriptors.create) Object.defineProperty(URL, "createObjectURL", descriptors.create); else delete (URL as unknown as { createObjectURL?: unknown }).createObjectURL;
     if (descriptors.revoke) Object.defineProperty(URL, "revokeObjectURL", descriptors.revoke); else delete (URL as unknown as { revokeObjectURL?: unknown }).revokeObjectURL;
