@@ -10,6 +10,7 @@ import { Card } from "@/components/ui/card";
 import { useI18n } from "@/lib/i18n/provider";
 import type { ProjectOverview } from "@/lib/live-projects";
 import { consultingDeliveryStages } from "./consulting-delivery-catalog";
+import DeliveryClientReview from "./delivery-client-review";
 import PinnedDeliverySource from "./pinned-delivery-source";
 import PinDeliverySource from "./pin-delivery-source";
 import { pinnedWorkshopNotes } from "./pinned-workshop-notes";
@@ -176,6 +177,14 @@ export function ProjectDeliveryReview({
             version={pinned.version}
             zh={language === "zh"}
             onSource={value => setWorkshopSource(value === null ? null : { key: sourceKey, text: value })}
+          />}
+          {!missingData && overview && pinned?.deliveryCode === activeItem.code && sourceKey && <DeliveryClientReview
+            key={sourceKey}
+            projectId={overview.projectId}
+            deliveryCode={activeItem.code}
+            bindingId={pinned.bindingId}
+            zh={language === "zh"}
+            readOnly={readOnly}
           />}
           <DeliveryCanvas key={activeItem.code} title={pinned ? `${activeItem.title[language]} · ${copy.version(pinned.version)}` : activeItem.title[language]} code={activeItem.code} notes={notes} zh={language === "zh"} />
         </section>

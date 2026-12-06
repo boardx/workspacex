@@ -52,6 +52,10 @@ import {
   type PreviewResult,
 } from "../../application/files/deliver-artifact";
 import {
+  DELIVERY_REVIEWS, decideProjectDeliveryReview, listProjectDeliveryReviews, requestProjectDeliveryReview,
+  type DeliveryReviewRepository,
+} from "../../application/files/project-delivery-reviews";
+import {
   DOWNLOAD_GRANT_REPOSITORY,
   DOWNLOAD_URL_BUILDER,
   type DownloadGrantRepository,
@@ -112,6 +116,7 @@ export class FilesDeliveryController {
     @Optional() @Inject(OBJECT_STORE) private readonly artifactObjects?: ObjectStore,
     @Optional() @Inject(DELIVERY_PIN_WRITER) private readonly deliveryPinWriter?: DeliveryPinWriter,
     @Optional() @Inject(ARTIFACT_REPOSITORY) private readonly projectArtifacts?: ArtifactRepository,
+    @Optional() @Inject(DELIVERY_REVIEWS) private readonly deliveryReviews?: DeliveryReviewRepository,
   ) {}
 
   private get deps(): DeliveryDeps {
@@ -127,6 +132,44 @@ export class FilesDeliveryController {
       idFactory: this.idFactory,
       now: () => new Date(),
     };
+  }
+
+  @Get(C.operations.listProjectDeliveryReviews.path)
+  @Header("Cache-Control", "private, no-store")
+  async listDeliveryReviews(@CurrentPrincipal() principal: Principal, @Param() params: Record<string, string>) {
+    assertPrincipal(principal);
+    const schema = C.operations.listProjectDeliveryReviews.in;
+    const input = new ZodBodyPipe(schema).transform(params) as ReturnType<typeof schema.parse>;
+    return this.mapErrors(() => listProjectDeliveryReviews(this.deps, this.reviewRepository(), {
+      ...input, userId: principal.userId, orgId: toOrgId(principal.orgId),
+    }));
+  }
+
+  @Post(C.operations.requestProjectDeliveryReview.path)
+  async requestDeliveryReview(@CurrentPrincipal() principal: Principal, @Param() params: Record<string, string>,
+    @Body() body: Record<string, unknown>) {
+    assertPrincipal(principal);
+    const schema = C.operations.requestProjectDeliveryReview.in;
+    const input = new ZodBodyPipe(schema).transform({ ...body, ...params }) as ReturnType<typeof schema.parse>;
+    return this.mapErrors(() => requestProjectDeliveryReview(this.deps, this.reviewRepository(), {
+      ...input, userId: principal.userId, orgId: toOrgId(principal.orgId),
+    }));
+  }
+
+  @Post(C.operations.decideProjectDeliveryReview.path)
+  async decideDeliveryReview(@CurrentPrincipal() principal: Principal, @Param() params: Record<string, string>,
+    @Body() body: Record<string, unknown>) {
+    assertPrincipal(principal);
+    const schema = C.operations.decideProjectDeliveryReview.in;
+    const input = new ZodBodyPipe(schema).transform({ ...body, ...params }) as ReturnType<typeof schema.parse>;
+    return this.mapErrors(() => decideProjectDeliveryReview(this.deps, this.reviewRepository(), {
+      ...input, userId: principal.userId, orgId: toOrgId(principal.orgId),
+    }));
+  }
+
+  private reviewRepository() {
+    if (!this.deliveryReviews) throw new ServiceUnavailableException({ reasonCode: "DEPENDENCY_UNAVAILABLE" });
+    return this.deliveryReviews;
   }
 
   @Get(C.operations.listProjectDeliverySourceVersions.path)

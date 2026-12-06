@@ -406,6 +406,23 @@ export const DEFAULT_RETENTION_PARAMS: z.infer<typeof RetentionParams> = {
 
 /* ─────────────────────────── 操作 ─────────────────────────── */
 
+export const DeliveryReviewDecision = z.enum(["accepted", "changes_requested"]);
+const DeliveryReviewSlot = z.object({
+  projectId: z.string().min(1),
+  deliveryCode: z.string().regex(/^A(0[1-9]|1[0-9]|2[0-4])-[TDSP][0-9]{2}$/),
+});
+const DeliveryReview = z.object({
+  bindingId: z.string(),
+  artifactTitle: z.string(),
+  artifactVersion: z.number().int().positive(),
+  reviewerId: z.string(),
+  requestedBy: z.string(),
+  requestedAt: z.string(),
+  decision: DeliveryReviewDecision.nullable(),
+  note: z.string().nullable(),
+  decidedAt: z.string().nullable(),
+}).strict();
+
 export const operations = {
   /* ══ A 组 · 浏览与交付（uc-22-1）═══════════════════════════ */
 
@@ -502,6 +519,34 @@ export const operations = {
       })
       .strict(),
     err: ["NO_PROJECT_ROLE", "DEPENDENCY_UNAVAILABLE"] as const,
+  },
+
+  listProjectDeliveryReviews: {
+    method: "GET",
+    path: "/projects/:projectId/consulting-deliverables/:deliveryCode/reviews",
+    in: DeliveryReviewSlot.strict(),
+    out: z.object({ reviews: z.array(DeliveryReview) }).strict(),
+    err: ["ARTIFACT_NOT_FOUND", "DEPENDENCY_UNAVAILABLE"] as const,
+  },
+  requestProjectDeliveryReview: {
+    method: "POST",
+    path: "/projects/:projectId/consulting-deliverables/:deliveryCode/reviews",
+    in: DeliveryReviewSlot.extend({ bindingId: z.string().min(1), reviewerId: z.string().min(1) }).strict(),
+    out: DeliveryReview,
+    err: ["ARTIFACT_NOT_FOUND", "VERSION_CHANGED", "DEPENDENCY_UNAVAILABLE"] as const,
+  },
+  decideProjectDeliveryReview: {
+    method: "POST",
+    path: "/projects/:projectId/consulting-deliverables/:deliveryCode/reviews/:bindingId/decision",
+    in: DeliveryReviewSlot.extend({
+      bindingId: z.string().min(1),
+      decision: DeliveryReviewDecision,
+      note: z.string().trim().min(1).max(2000).optional(),
+    }).strict().refine(value => value.decision !== "changes_requested" || Boolean(value.note), {
+      path: ["note"], message: "A reason is required to request changes",
+    }),
+    out: DeliveryReview,
+    err: ["ARTIFACT_NOT_FOUND", "VERSION_CHANGED", "DEPENDENCY_UNAVAILABLE"] as const,
   },
 
   listProjectDeliverySourceVersions: {

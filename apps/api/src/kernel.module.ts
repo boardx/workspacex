@@ -965,6 +965,8 @@ import {
 } from "./application/files/download-ports";
 import { PgDownloadGrantRepository } from "./infrastructure/files/pg-download-grant-repository";
 import { IsolatedDownloadUrlBuilder } from "./infrastructure/files/isolated-download-url-builder";
+import { DELIVERY_REVIEWS } from "./application/files/project-delivery-reviews";
+import { PgProjectDeliveryReviewRepository } from "./infrastructure/artifact/pg-project-delivery-review-repository";
 import { FilesDeliveryController } from "./interface/controllers/files-delivery.controller";
 import { ArtifactFileVersionsController } from "./interface/controllers/artifact-file-versions.controller";
 // F33 (files bundle): 批量 zip 导出。⚠ Reads through the SAME `wsx_visible_artifacts()` F31/F32
@@ -2020,6 +2022,7 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
       useFactory: (db: DatabasePort) => new PgBindingRepository(db),
       inject: [DATABASE_PORT],
     },
+    { provide: DELIVERY_REVIEWS, useFactory: (db: DatabasePort) => new PgProjectDeliveryReviewRepository(db), inject: [DATABASE_PORT] },
     { provide: DELIVERY_PIN_WRITER, useExisting: BINDING_REPOSITORY },
     // F07. The single door every downstream citation passes through -- see 0010's header
     // and coverage gap ③: the five consumers live in other bundles, so the gate is a table

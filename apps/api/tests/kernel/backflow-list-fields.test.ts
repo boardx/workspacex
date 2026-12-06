@@ -429,12 +429,41 @@ describe("general-project source pins", () => {
     expect(initial.status).toBe(201);
     const first = operation.out.parse(await initial.json());
     expect(await pin(AUTHOR, artifactId, null).then(r => r.json())).toEqual(first);
+    const reviewPath = `/projects/${projectId}/consulting-deliverables/A14-T14/reviews`;
+    const review = (method: string, path: string, userId: string, body?: object) => fetch(BASE + path, {
+      method, headers: { "content-type": "application/json", "x-kernel-test-principal": `${userId}:${ORG}` },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    const outcome = (bindingId: string, userId: string, decision: string, note?: string) =>
+      review("POST", `${reviewPath}/${bindingId}/decision`, userId, { decision, note });
+    expect((await review("POST", reviewPath, AUTHOR, { bindingId: first.bindingId, reviewerId: AUTHOR })).status).toBe(404);
+    expect((await review("POST", reviewPath, OUTSIDER, { bindingId: first.bindingId, reviewerId: AUTHOR })).status).toBe(404);
+    const request = await review("POST", reviewPath, AUTHOR, { bindingId: first.bindingId, reviewerId: OUTSIDER });
+    expect(request.status).toBe(201);
+    expect(files.operations.requestProjectDeliveryReview.out.parse(await request.json())).toMatchObject({
+      bindingId: first.bindingId, reviewerId: OUTSIDER, requestedBy: AUTHOR, decision: null,
+    });
+    expect((await outcome(first.bindingId, AUTHOR, "accepted")).status).toBe(404);
+    expect((await outcome(first.bindingId, OUTSIDER, "changes_requested")).status).toBe(400);
+    const accepted = await outcome(first.bindingId, OUTSIDER, "accepted");
+    expect(accepted.status).toBe(201);
+
     const stale = await pin(AUTHOR, replacementId, null);
     expect(stale.status).toBe(409);
     const next = await pin(AUTHOR, replacementId, first.bindingId);
     expect(next.status).toBe(201);
     const second = operation.out.parse(await next.json());
     expect(second.bindingId).not.toBe(first.bindingId);
+    expect((await outcome(first.bindingId, OUTSIDER, "accepted")).status).toBe(409);
+    const history = files.operations.listProjectDeliveryReviews.out.parse(
+      await review("GET", reviewPath, OUTSIDER).then(r => r.json()),
+    );
+    expect(history.reviews).toMatchObject([{ bindingId: first.bindingId, decision: "accepted" }]);
+    expect((await review("POST", reviewPath, AUTHOR, { bindingId: second.bindingId, reviewerId: OUTSIDER })).status).toBe(201);
+    expect((await outcome(second.bindingId, OUTSIDER, "changes_requested", "补实际试点回执")).status).toBe(201);
+    expect((await outcome(second.bindingId, OUTSIDER, "accepted")).status).toBe(409);
+    expect((await outcome(second.bindingId, OUTSIDER, "changes_requested", "补实际试点回执")).status).toBe(201);
+
     expect(await listAs(OUTSIDER, projectId)).toEqual([
       expect.objectContaining({ bindingId: second.bindingId, artifactId: replacementId, deliveryCode: "A14-T14" }),
     ]);

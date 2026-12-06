@@ -161,7 +161,7 @@ async function resolveVisible(
  * see the version must stop working once the artifact is deleted or the requester's access is
  * revoked (FF-102). Same function, not a second judgement.
  */
-async function resolveVisibleFile(
+export async function resolveVisibleFile(
   deps: DeliveryDeps,
   input: DeliveryInput,
 ): Promise<{ version: DeliverableVersion; decision: PermissionDecision }> {

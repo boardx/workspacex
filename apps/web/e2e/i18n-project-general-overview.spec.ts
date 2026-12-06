@@ -396,8 +396,8 @@ test("consulting delivery directory keeps the project shell and all seven stages
   await expect(page.getByTestId("project-delivery-A24-D03")).toContainText("续约范围与下一步决定单");
 });
 
-test("pinned consulting source populates independent workshop notes and exports verified text", async ({ page }) => {
-  test.setTimeout(180_000);
+test("pinned consulting source populates independent workshop notes and exports verified text", async ({ page, browser, baseURL }) => {
+  test.setTimeout(240_000);
   const project = await create(page, "Pinned consulting source");
   const notes = ["E01 含 20 条合成工单", "首响中位数 12→8 分钟"];
   const buffer = Buffer.from("## 数据与证据\n" + notes.map(note => "- " + note).join("\n") + "\n");
@@ -409,21 +409,28 @@ test("pinned consulting source populates independent workshop notes and exports 
   if (!compose?.startsWith("wsx-") || !database?.startsWith("wsx_")) throw new Error("Isolated database required");
   const artifactId = `art-${randomUUID()}`;
   const versionId = `ver-${randomUUID()}`;
+  const v2Id = `ver-${randomUUID()}`;
+  const v2Buffer = Buffer.concat([buffer, Buffer.from("\n## 下一步\n- 补试点回执\n")]);
   const objectKey = `${F.orgId}/artifacts/${artifactId}/v1/original`;
+  const v2Key = `${F.orgId}/artifacts/${artifactId}/v2/original`;
+  const v2Hash = versionContentHash([createHash("sha256").update(v2Buffer).digest("hex")]);
   const storedHash = versionContentHash([createHash("sha256").update(buffer).digest("hex")]);
   const objects = new FsObjectStore(objectStoreRoot());
   await objects.putOnce(objectKey, buffer, "application/octet-stream");
   try {
+    await objects.putOnce(v2Key, v2Buffer, "application/octet-stream");
     execFileSync("docker", ["compose", "-f", "../api/docker-compose.dev.yml", "-p", compose, "exec", "-T", "postgres",
       "psql", "-U", "postgres", "-d", database, "-v", "ON_ERROR_STOP=1", "-v", `project=${project.id}`,
       "-v", `org=${F.orgId}`, "-v", `actor=${F.leadUserId}`,
       "-v", `artifact=${artifactId}`, "-v", `version=${versionId}`,
-      "-v", `object_key=${objectKey}`, "-v", `hash=${storedHash}`, "-v", `size=${buffer.length}`, "-v", `title=${name}`], {
+      "-v", `object_key=${objectKey}`, "-v", `hash=${storedHash}`, "-v", `size=${buffer.length}`, "-v", `title=${name}`,
+      "-v", `v2=${v2Id}`, "-v", `v2_key=${v2Key}`, "-v", `v2_hash=${v2Hash}`, "-v", `v2_size=${v2Buffer.length}`], {
       input: `BEGIN;
         INSERT INTO artifacts (id, org_id, project_id, source, title, created_by, synthesized)
         VALUES (:'artifact', :'org', :'project', 'upload', :'title', :'actor', false);
         INSERT INTO artifact_versions (id, org_id, artifact_id, version_number, object_storage_key, content_hash, mime, size_bytes, pinned_by)
-        VALUES (:'version', :'org', :'artifact', 1, :'object_key', :'hash', 'application/octet-stream', :'size', :'actor');
+        VALUES (:'version', :'org', :'artifact', 1, :'object_key', :'hash', 'application/octet-stream', :'size', :'actor'),
+               (:'v2', :'org', :'artifact', 2, :'v2_key', :'v2_hash', 'application/octet-stream', :'v2_size', :'actor');
       COMMIT;`,
       stdio: ["pipe", "pipe", "pipe"],
     });
@@ -445,8 +452,47 @@ test("pinned consulting source populates independent workshop notes and exports 
     await page.reload();
     await readVersion.click();
     await expect(canvas.getByText(notes[1]!, { exact: true })).toBeVisible();
+
+    const addMember = C.operations.addNonWorkshopMember;
+    await boardApi(page.request, project.token, "POST", addMember.path.replace(":projectId", project.id),
+      addMember.in.parse({ projectId: project.id, userId: F.memberUserId, role: "collaborator" }));
+    await page.reload();
+    const ownerReview = page.getByRole("region", { name: "固定版评审" });
+    await ownerReview.getByLabel("评审人").selectOption(F.memberUserId);
+    await ownerReview.getByRole("button", { name: "发起评审" }).click();
+    await expect(ownerReview).toContainText("待评审");
+    await expect(ownerReview.getByRole("button", { name: "确认成果" })).toHaveCount(0);
+
+    const context = await browser.newContext({ baseURL });
+    try {
+      const member = await context.newPage();
+      await login(member, true);
+      await setShellLocale(member, "zh-CN");
+      await member.goto(overviewHref(project.id).replace("tab=overview", "tab=results&sub=delivery-A14-T14"));
+      const reviewer = member.getByRole("region", { name: "固定版评审" });
+      await reviewer.getByLabel("评审意见").fill("证据页可核查");
+      await reviewer.getByRole("button", { name: "确认成果" }).click();
+      await expect(reviewer).toContainText("已确认");
+      await member.reload();
+      await expect(reviewer).toContainText("证据页可核查");
+      await page.reload();
+      await expect(ownerReview).toContainText("已确认");
+
+      await page.getByRole("button", { name: "更换固定版" }).click();
+      await page.getByRole("button", { name }).click();
+      await page.getByRole("button", { name: "版本 2", exact: true }).click();
+      await page.getByRole("button", { name: "确认定版" }).click();
+      await expect(ownerReview).toContainText("当前固定版待发起评审");
+      await ownerReview.getByText("历史评审", { exact: true }).click();
+      await expect(ownerReview).toContainText("v1 · 已确认");
+      await page.screenshot({ path: test.info().outputPath("consulting-review-version-history.png") });
+    } finally {
+      await context.close();
+    }
   } finally {
-    const tag = (await objects.head(objectKey))?.versionTag;
-    if (tag) await new FsPhysicalPurge(objectStoreRoot()).purgeExact(objectKey, tag);
+    for (const key of [objectKey, v2Key]) {
+      const tag = (await objects.head(key))?.versionTag;
+      if (tag) await new FsPhysicalPurge(objectStoreRoot()).purgeExact(key, tag);
+    }
   }
 });
