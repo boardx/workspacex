@@ -9,7 +9,7 @@
  * Night 0 scope (PROP §4): unsigned macOS build, web served by `next start` from a prior
  * `next build` inside the bundle. Auto-update, tray, Windows: R1.
  */
-import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, shell, type IpcMainInvokeEvent } from "electron";
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
@@ -23,7 +23,8 @@ import { SHUTDOWN_TIMEOUT_MS, shutdownNoticeDataUrl } from "./shutdown-notice";
 import { welcomeDataUrl } from "./welcome";
 import { readModelSettings } from "./workspace-model-settings";
 import { createWorkspaceModels } from "./workspace-models";
-import { isLocalModelWindowOrigin, OPEN_LOCAL_MODELS } from "./workspace-model-navigation";
+import { CANCEL_LOCAL_SPEECH, CHECK_LOCAL_VOICE, isLocalModelWindowOrigin, OPEN_LOCAL_MODELS, SPEAK_LOCALLY } from "./workspace-model-navigation";
+import { localSpeechEngine, localSpeechText, synthesizeLocalSpeech } from "./workspace-local-speech";
 import { progressState, STARTUP_STEPS } from "./startup-progress";
 
 let stack: RunningStack | null = null;
@@ -348,15 +349,45 @@ async function boot(): Promise<void> {
   });
   const localWindow = win;
   const localWebUrl = stack.urls.web;
-  const openModels = createWorkspaceModels(localWindow, stack, dataDir);
-  ipcMain.handle(OPEN_LOCAL_MODELS, (event) => {
+  const speechRoot = app.isPackaged ? localSpeechEngine(process.resourcesPath) : null;
+  const speechReady = speechRoot !== null && stack.urls.asr !== null
+    && stack.capabilities.some((capability) => capability.id === "chat-model" && capability.available);
+  let speechRequest: AbortController | null = null;
+  const trustedLocalPage = (event: IpcMainInvokeEvent): boolean => {
     const frame = event.senderFrame;
-    if (!frame || event.sender !== localWindow.webContents || frame !== event.sender.mainFrame) return false;
-    if (!isLocalModelWindowOrigin(frame.url, localWebUrl)) return false;
+    return frame !== null && event.sender === localWindow.webContents
+      && frame === event.sender.mainFrame && isLocalModelWindowOrigin(frame.url, localWebUrl);
+  };
+  const openModels = createWorkspaceModels(localWindow, stack, dataDir, speechReady);
+  ipcMain.handle(OPEN_LOCAL_MODELS, (event) => {
+    if (!trustedLocalPage(event)) return false;
     openModels();
     return true;
   });
-  localWindow.once("closed", () => ipcMain.removeHandler(OPEN_LOCAL_MODELS));
+  ipcMain.handle(CHECK_LOCAL_VOICE, (event) => trustedLocalPage(event) && speechReady);
+  ipcMain.handle(SPEAK_LOCALLY, async (event, value: unknown) => {
+    if (!trustedLocalPage(event) || !speechRoot || !speechReady) return null;
+    const text = localSpeechText(value);
+    if (!text) return null;
+    speechRequest?.abort();
+    const request = new AbortController();
+    speechRequest = request;
+    try {
+      return await synthesizeLocalSpeech(speechRoot, text, request.signal);
+    } finally {
+      if (speechRequest === request) speechRequest = null;
+    }
+  });
+  ipcMain.handle(CANCEL_LOCAL_SPEECH, (event) => {
+    if (trustedLocalPage(event)) speechRequest?.abort();
+  });
+  localWindow.once("closed", () => {
+    speechRequest?.abort();
+    ipcMain.removeHandler(OPEN_LOCAL_MODELS);
+    ipcMain.removeHandler(CHECK_LOCAL_VOICE);
+    ipcMain.removeHandler(SPEAK_LOCALLY);
+    ipcMain.removeHandler(CANCEL_LOCAL_SPEECH);
+  });
   installMenu(openModels);
   // 自动登录失败时 target 退回登录页；那种情况下先给用户看账号密码屏，否则他无从登录。
   await win.loadURL(target === stack.urls.web ? welcomeUrl : target);

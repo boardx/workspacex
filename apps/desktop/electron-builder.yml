@@ -142,6 +142,8 @@ extraResources:
   # Streaming ASR model (sherpa-onnx zipformer, fp32 only) exported by scripts/local-bundle/bundle-asr-model.sh.
   - from: asr-models
     to: asr-models
+  - from: speech-output
+    to: speech-output
 asar: false
 mac:
   icon: build/icon.png

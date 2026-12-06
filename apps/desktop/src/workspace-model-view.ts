@@ -35,7 +35,7 @@ export const modelPage = "data:text/html;charset=utf-8," + encodeURIComponent(`<
 <dl>
   <div><dt>本机对话</dt><dd id="active">正在读取模型…</dd></div>
   <div><dt>语音转文字</dt><dd id="speech-input">正在检查本机转写…</dd></div>
-  <div><dt>双向语音</dt><dd>本机语音播报引擎待接入</dd></div>
+  <div><dt>双向语音</dt><dd id="voice-dialogue">正在检查…</dd></div>
 </dl>
 <div class="actions">
 <a id="import" href="${origin}/import" hidden>导入离线模型包</a>
@@ -56,6 +56,7 @@ export interface ModelPanelState {
   device: string;
   active: string;
   speechInput: string;
+  voiceDialogue: string;
   status: string;
   canImport: boolean;
   canRestart: boolean;
@@ -69,6 +70,7 @@ export function modelPanelScript(state: ModelPanelState): string {
     document.getElementById("device").textContent = state.device;
     document.getElementById("active").textContent = state.active;
     document.getElementById("speech-input").textContent = state.speechInput;
+    document.getElementById("voice-dialogue").textContent = state.voiceDialogue;
     document.getElementById("status").textContent = state.status;
     document.getElementById("import").hidden = !state.canImport;
     document.getElementById("restart").hidden = !state.canRestart;

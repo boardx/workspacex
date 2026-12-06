@@ -5,6 +5,14 @@ const historyFailureZh = `${readHistoryZh}失败`;
 const historyFailureEn = "Could not load message history";
 
 export const chatComposerZhCN = {
+  "chatComposer.localVoice.start": "本机语音对话",
+  "chatComposer.localVoice.finish": "说完了，发送",
+  "chatComposer.localVoice.stopWaiting": "停止等待语音回复",
+  "chatComposer.localVoice.stopPlayback": "停止播报",
+  "chatComposer.localVoice.discard": "丢弃录音",
+  "chatComposer.localVoice.empty": "没有识别到可发送的语音。",
+  "chatComposer.localVoice.transcriptionFailed": "本机转写中断。",
+  "chatComposer.localVoice.playbackFailed": "本机语音播报未完成，可查看文字回复。",
   "chatComposer.documentAutoApprove": "自动批准文档生成所需权限",
   "chatComposer.documentAutoApproveCompact": "自动批准文档权限",
   "chatComposer.documentAutoApproveHint": "打开后，生成 PDF / Word / Excel / PPT 全程不再询问权限",
@@ -158,6 +166,14 @@ export const chatComposerZhCN = {
   "chatComposer.runtime.skillNamed": phaseLabelForCallSkillArgs("{name}"),
 } as const;
 export const chatComposerEn: Record<keyof typeof chatComposerZhCN, string> = {
+  "chatComposer.localVoice.start": "Local voice chat",
+  "chatComposer.localVoice.finish": "Finish and send",
+  "chatComposer.localVoice.stopWaiting": "Stop waiting for speech",
+  "chatComposer.localVoice.stopPlayback": "Stop playback",
+  "chatComposer.localVoice.discard": "Discard recording",
+  "chatComposer.localVoice.empty": "No speech was recognized.",
+  "chatComposer.localVoice.transcriptionFailed": "Local transcription stopped.",
+  "chatComposer.localVoice.playbackFailed": "Local playback failed. The text reply is available.",
   "chatComposer.documentAutoApprove": "Auto-approve document generation permissions",
   "chatComposer.documentAutoApproveCompact": "Auto-approve documents",
   "chatComposer.documentAutoApproveHint": "Once enabled, PDF / Word / Excel / PPT generation will no longer ask for permissions.",

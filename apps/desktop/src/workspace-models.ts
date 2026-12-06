@@ -23,7 +23,7 @@ interface InstalledModel {
   remote_model?: string;
 }
 
-export function createWorkspaceModels(parent: BrowserWindow, stack: RunningStack, dataDir: string) {
+export function createWorkspaceModels(parent: BrowserWindow, stack: RunningStack, dataDir: string, speechReady: boolean) {
   const settings = readModelSettings(dataDir);
   const ollama = stack.urls.ollama;
   const store = stack.managedOllamaStore;
@@ -60,6 +60,7 @@ export function createWorkspaceModels(parent: BrowserWindow, stack: RunningStack
       device,
       active: pending ? `${active} · 已选择 ${selected}，重启后应用` : active,
       speechInput,
+      voiceDialogue: speechReady ? "可用 · 本机转写、对话与 Kokoro 播报" : "需要本机转写、聊天模型和语音播报引擎",
       status,
       canImport: store !== null && !busy,
       canRestart: pending && !busy,
