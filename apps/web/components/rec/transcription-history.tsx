@@ -172,8 +172,9 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
   }, [sessionToken]);
 
   React.useEffect(() => {
+    const generation = tagRequest;
     void refreshTags();
-    return () => { ++tagRequest.current; };
+    return () => { ++generation.current; };
   }, [refreshTags]);
 
   async function createTranscription(draft: NewTranscriptionDraft) {
