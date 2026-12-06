@@ -46,7 +46,7 @@ export function GuidedResearchSourceWorkspace({ state, actions }: {
               onClick={() => setExpanded(current => current === source.id ? null : source.id)}>{t("research.sources.summary")}</button>
               {(focused === source.id || expanded === source.id) && <p id={`${descriptionId}-${index}`} className="mt-1 break-words text-xs text-muted-foreground">{source.document?.summary ?? source.presentation?.summary ?? source.content}
                 {source.documentError && !source.document && <span className="mt-1 block">{t("research.sources.fullTextUnavailable")}</span>}
-                <span className="mt-1 hidden [@media(hover:hover)_and_(pointer:fine)]:block">{t("research.sources.doubleClick")}</span>
+                <span className="mt-1 hidden [@media(pointer:fine)]:block">{t("research.sources.doubleClick")}</span>
               </p>}</div>
           </li>; })}
         </ol>
