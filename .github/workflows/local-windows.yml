@@ -12,6 +12,11 @@ name: local-windows
 
 on:
   workflow_dispatch:
+    inputs:
+      voice_artifact_run:
+        description: Successful Windows package run to verify through the installed voice UI
+        type: number
+        default: 0
 
   workflow_call: {}
 concurrency:
@@ -21,6 +26,7 @@ concurrency:
 
 jobs:
   core-stack:
+    if: github.event_name != 'workflow_dispatch' || inputs.voice_artifact_run == 0
     runs-on: windows-latest
     timeout-minutes: 45
     defaults:
@@ -97,7 +103,7 @@ jobs:
   portable:
     runs-on: windows-latest
     timeout-minutes: 180
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'windows-package')
+    if: (github.event_name == 'workflow_dispatch' && inputs.voice_artifact_run == 0) || contains(github.event.pull_request.labels.*.name, 'windows-package')
     defaults:
       run:
         shell: bash
@@ -192,3 +198,58 @@ jobs:
           name: WorkspaceX-windows-x64-portable
           path: apps/desktop/release/*.zip
           compression-level: 0
+
+  installed-voice:
+    if: github.event_name == 'workflow_dispatch' && inputs.voice_artifact_run > 0
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4.4.0
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Resolve the successful package build
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WSX_PACKAGE_RUN: ${{ inputs.voice_artifact_run }}
+        run: |
+          $source = gh run view $env:WSX_PACKAGE_RUN --repo $env:GITHUB_REPOSITORY --json headSha,workflowName,conclusion | ConvertFrom-Json
+          if ($source.workflowName -ne 'local-windows' -or $source.conclusion -ne 'success' -or $source.headSha -notmatch '^[a-f0-9]{40}$') {
+            throw 'Select a successful local-windows package run'
+          }
+          "revision=$($source.headSha)" >> $env:GITHUB_OUTPUT
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          run-id: ${{ inputs.voice_artifact_run }}
+          github-token: ${{ github.token }}
+          name: WorkspaceX-windows-x64-portable
+          path: ${{ runner.temp }}/incoming-desktop
+      - name: Unpack the published portable application
+        run: |
+          $archives = @(Get-ChildItem (Join-Path $env:RUNNER_TEMP 'incoming-desktop') -File -Filter '*.zip')
+          if ($archives.Count -ne 1) { throw 'Expected one portable application archive' }
+          $installed = Join-Path $env:RUNNER_TEMP 'installed'
+          [System.IO.Compression.ZipFile]::ExtractToDirectory($archives[0].FullName, $installed)
+          if (!(Test-Path (Join-Path $installed 'WorkspaceX.exe'))) { throw 'WorkspaceX.exe is absent from the unpacked application' }
+      - run: pnpm install --filter web... --frozen-lockfile
+      - name: Record, transcribe, send and play the local reply
+        env:
+          WSX_RELEASE_SHA: ${{ steps.source.outputs.revision }}
+        run: |
+          node apps/desktop/scripts/verify-installed-windows-voice.cjs (Join-Path $env:RUNNER_TEMP 'installed') (Join-Path $env:RUNNER_TEMP 'voice-userdata') (Join-Path $env:RUNNER_TEMP 'voice-evidence') $env:WSX_RELEASE_SHA
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: installed-windows-voice-evidence
+          path: |
+            ${{ runner.temp }}/voice-evidence
+            ${{ runner.temp }}/voice-userdata/local/desktop.log
+          if-no-files-found: ignore
