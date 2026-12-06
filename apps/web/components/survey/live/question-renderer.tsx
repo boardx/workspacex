@@ -23,6 +23,7 @@ type Props = {
   errors?: string[];
   upload?: SurveyUpload;
   removeUpload?: SurveyRemoveUpload;
+  attachmentNames?: Record<string, string>;
   shuffleSeed?: string;
   showDescription?: boolean;
   showTitle?: boolean;
@@ -36,6 +37,7 @@ export function SurveyQuestionRenderer({
   errors = [],
   upload,
   removeUpload,
+  attachmentNames,
   shuffleSeed = "preview",
   showDescription = true,
   showTitle = true,
@@ -560,6 +562,7 @@ export function SurveyQuestionRenderer({
         onChange={onChange}
         upload={upload}
         removeUpload={removeUpload}
+        attachmentNames={attachmentNames}
         maxFiles={config.maxFiles ?? (q.type === "signature" ? 1 : 3)}
         maxBytes={config.maxFileBytes}
         accept={config.allowedExtensions
