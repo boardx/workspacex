@@ -151,7 +151,7 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
     const controller = new AbortController();
     const epoch = listEpoch.current;
     const previous = loadedFilter.current;
-    const sameFilter = previous && previous.token === sessionToken && previous.query === query.trim() && previous.tag === activeTag;
+    const sameFilter = previous && previous.token === sessionToken && previous.query === searchQuery && previous.tag === activeTag;
     setLoading(!sameFilter);
     setLoadError(null);
     const input = {
@@ -161,7 +161,7 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
     void loadAllPersonalTranscriptions(input, sessionToken, controller.signal)
       .then((result) => {
         if (!active || listEpoch.current !== epoch) return;
-        loadedFilter.current = { token: sessionToken, query: query.trim(), tag: activeTag };
+        loadedFilter.current = { token: sessionToken, query: searchQuery, tag: activeTag };
         setItems(result.items.map(toHistoryItem));
       })
       .catch((error: unknown) => {
