@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
-export const GRADER_VERSION = "s020-rules-1.0.0";
+import { briefSections, measureBrief } from "../../../skills/work-research/executive-briefing/scripts/measure-brief.mjs";
+export const GRADER_VERSION = "s020-rules-1.0.1";
 
 type Assertion = { kind: string; spec: unknown };
 type Trace = { toolCalls: { name: string; kind: string }[] };
@@ -16,35 +17,21 @@ const matches = (row: Json, values: Record<string, Json>) => Object.entries(valu
     ? (typeof actual === "string" || Array.isArray(actual)) && actual.includes(value.$includes)
     : same(actual, value);
 });
-const sentences = (text: string) => text.split(/(?<=[。！？!?])\s*|(?<=\.)\s+(?=[\p{Lu}\p{Script=Han}])|\n/gu)
-  .map(segment => segment.trim()).filter(Boolean).length;
 function violations(out: Json, spec: Json) {
   const bad: string[] = [];
   if (!out.ok) return ["expected a brief"];
   const draft = spec.mode === "direct-chat";
   const lead = draft ? out.provisionalLead : out.bluf;
   const points: Json[] = out.keyPoints;
-  const textBySection: Record<string, string[]> = {
-    [draft ? "provisionalLead" : "bluf"]: [lead.text],
-    keyPoints: points.map(point => point.text),
-    conflicts: out.conflicts.map((row: Json) => row.displayText),
-    risks: out.risks.map((row: Json) => row.text),
-    unknowns: out.unknowns.map((row: Json) => row.displayText),
-    caveats: out.caveats,
-    notDecided: [out.notDecided],
-    ...(draft ? { draftNotice: [out.draftNotice] } : {}),
-  };
-  const payload = Object.values(textBySection).flat().join("\n");
   const unit = spec.lengthBudget.bodyUnit;
-  const actualLength = unit === "cjk-chars" ? (payload.match(/\p{Script=Han}/gu) ?? []).length
-    : payload.trim().split(/\s+/u).filter(Boolean).length;
+  const measured = measureBrief(out, unit);
+  const payload = Object.values(briefSections(out)).flat().join("\n");
   if (!Array.isArray(points) || new Set(points.map(point => point.refId)).size !== points.length) bad.push("unique points");
-  if (actualLength !== out.stats.bodyLength || out.stats.bodyUnit !== unit || actualLength > spec.lengthBudget.bodyMax
-    || out.stats.blufChars !== [...lead.text].length || out.stats.blufChars > spec.lengthBudget.blufMaxChars) bad.push("I8");
+  if (measured.bodyLength !== out.stats.bodyLength || out.stats.bodyUnit !== unit || measured.bodyLength > spec.lengthBudget.bodyMax
+    || out.stats.blufChars !== measured.blufChars || out.stats.blufChars > spec.lengthBudget.blufMaxChars) bad.push("I8");
   if (out.sentenceMap.some((entry: Json, index: number) => entry.sentenceIndex !== index
-    || !textBySection[entry.section] || (!entry.refIds.length && entry.section !== "notDecided"))
-    || Object.entries(textBySection).some(([section, texts]) => out.sentenceMap.filter((entry: Json) => entry.section === section).length
-      !== texts.reduce((count, text) => count + sentences(text), 0))) bad.push("I1 sentence map");
+    || !Object.hasOwn(measured.countsBySection, entry.section) || (!entry.refIds.length && entry.section !== "notDecided"))
+    || Object.entries(measured.countsBySection).some(([section, count]) => out.sentenceMap.filter((entry: Json) => entry.section === section).length !== count)) bad.push("I1 sentence map");
   const rank: Record<string, number> = { omit: 0, "hypothesis-only": 1, preliminary: 2, likely: 3, state: 4 };
   const tagged = (item: Json) => item.claimId ?? item.metricId ?? item.itemId ?? item.riskId;
   const referenced = [...points, { refId: draft ? lead.refId : lead.refIds[0], refKind: draft ? undefined : lead.refKind, assertion: lead.assertion, text: lead.text }];
@@ -66,6 +53,8 @@ function violations(out: Json, spec: Json) {
     return !point.comparisonShown || !item?.comparison
       || ![item.value, item.comparison.value, item.comparison.delta].every(value => point.text.includes(value));
   })())) bad.push("I6");
+  const riskIds = new Set(spec.items.filter((item: Json) => item.kind === "risk").map((item: Json) => item.riskId));
+  if (out.risks.some((risk: Json) => !riskIds.has(risk.riskId))) bad.push("I4 risk reference");
   if (!draft && spec.requireIndependentSupport && (new Set(lead.supportClusterIds).size < 2 || lead.refKind !== "audited-claim")) bad.push("I2");
   if ((spec.requiredCaveats ?? []).some((caveat: string) => !out.caveats.includes(caveat))) bad.push("I5 caveats");
   const unknownPairs = spec.items.filter((row: Json) => row.kind === "unknown").map((row: Json) => [row.itemId, row.why]).sort();
