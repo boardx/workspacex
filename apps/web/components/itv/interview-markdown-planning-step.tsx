@@ -26,6 +26,7 @@ export function InterviewMarkdownPlanningStep({ interviewId, step, onVersionChan
  const { t } = useI18n();
   const { source, setSource, refresh, cache } = useInterviewSource(interviewId);
   const [markdown, setMarkdown] = React.useState(() => source?.documents.find(doc => doc.step === "intake")?.markdown ?? "");
+  const [analysisAction, setAnalysisAction] = React.useState<"generate" | "confirm" | null>(null);
   const [pending, setPending] = React.useState(!source);
   const [error, setError] = React.useState<import("@/lib/i18n/messages").MessageKey | "">("");
   React.useEffect(() => { onRunningStepChange?.(pending ? step : null); }, [pending, step, onRunningStepChange]);
@@ -57,8 +58,9 @@ export function InterviewMarkdownPlanningStep({ interviewId, step, onVersionChan
     return () => controller.abort();
   }, [interviewId, cache, refresh, setSource]);
 
-  async function action(operation: () => Promise<void>) {
+  async function action(operation: () => Promise<void>, analysisIntent: "generate" | "confirm" | null = null) {
     if (pending) return;
+    setAnalysisAction(analysisIntent);
     setPending(true); setError("");
     try { await operation(); }
     catch (cause) {
@@ -69,7 +71,7 @@ export function InterviewMarkdownPlanningStep({ interviewId, step, onVersionChan
       }
       showError(cause);
     }
-    finally { setPending(false); }
+    finally { setPending(false); setAnalysisAction(null); }
   }
   async function saveIntake(current: InterviewMarkdownEnvelope) {
     if (dirty.current && draftBase.current && (draftBase.current.revisionId !== current.revisionId || draftBase.current.markdown !== (current.documents.find(doc => doc.step === "intake")?.markdown ?? ""))) throw new Error("REMOTE_DRAFT_CONFLICT");
@@ -121,8 +123,8 @@ export function InterviewMarkdownPlanningStep({ interviewId, step, onVersionChan
         dirty.current = false; callbacks.current.onDirtyChange(false);
         if (!confirmed.documents.some((doc) => doc.step === "analysis")) await generateAnalysis(confirmed);
         callbacks.current.onContinue("analysis");
-      })} /> : <InterviewAnalysisStep document={analysis} pending={pending} failure={failure}
-        onGenerate={() => void action(async () => { await generateAnalysis(source ?? await loadInterviewMarkdown(interviewId)); })}
-        onConfirm={() => void action(async () => { await confirmStep(source ?? await loadInterviewMarkdown(interviewId), "analysis"); callbacks.current.onContinue("experts"); })} />}
+      })} /> : <InterviewAnalysisStep document={analysis} pending={pending} action={analysisAction} failure={failure}
+        onGenerate={() => void action(async () => { await generateAnalysis(source ?? await loadInterviewMarkdown(interviewId)); }, "generate")}
+        onConfirm={() => void action(async () => { await confirmStep(source ?? await loadInterviewMarkdown(interviewId), "analysis"); callbacks.current.onContinue("experts"); }, "confirm")} />}
   </div>;
 }
