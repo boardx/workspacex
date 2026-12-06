@@ -165,6 +165,11 @@ export function MicDevicePicker({
 }) {
   const { t } = useI18n();
   const [open, setOpen] = React.useState(false);
+  const triggerRef = React.useRef<HTMLButtonElement>(null);
+  function close() {
+    setOpen(false);
+    triggerRef.current?.focus();
+  }
   React.useEffect(() => { if (disabled) setOpen(false); }, [disabled]);
   const listRef = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => {
@@ -187,8 +192,10 @@ export function MicDevicePicker({
     : (selected ? labelFor(selected.deviceId, selected.label, devices.indexOf(selected)) : t("audioInput.default"));
 
   return (
-    <div className="relative flex items-center">
-      <Button
+    <div className="relative flex items-center" onKeyDown={event => {
+      if (open && event.key === "Escape") { event.preventDefault(); close(); }
+    }}>
+      <Button ref={triggerRef}
         type="button"
         size="xs"
         variant="ghost"
@@ -219,7 +226,7 @@ export function MicDevicePicker({
             role="option"
             aria-selected={selectedDeviceId === null}
             data-testid={testIdPrefix === "chat" ? "chat-mic-device-option-default" : `${testIdPrefix}-mic-device-option-default`}
-            onClick={() => { onSelect(null); setOpen(false); }}
+            onClick={() => { onSelect(null); close(); }}
             className={[
               "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-12 transition-colors duration-base hover:bg-muted active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               selectedDeviceId === null ? "text-primary" : "text-card-foreground",
@@ -242,7 +249,7 @@ export function MicDevicePicker({
                 role="option"
                 aria-selected={isSelected}
                 data-testid={testIdPrefix === "chat" ? `chat-mic-device-option-${device.deviceId}` : `${testIdPrefix}-mic-device-option-${device.deviceId}`}
-                onClick={() => { onSelect(device.deviceId); setOpen(false); }}
+                onClick={() => { onSelect(device.deviceId); close(); }}
                 className={[
                   "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-12 transition-colors duration-base hover:bg-muted active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   isSelected ? "text-primary" : "text-card-foreground",
