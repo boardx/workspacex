@@ -69,6 +69,9 @@ export function researchReportDocument(report: ReportContent, sources: Source[],
       if (report[field] === zh[field] + en[field]) report[field] = framing[field];
     }
   }
+  const framing = C.guidedResearchReportFraming(options.brief ?? { topic: report.title, goal: report.summary, focus: report.introduction ?? "" });
+  const chinese = framing.language === "Chinese";
+  const unavailable = chinese ? "〔来源不可用〕" : "[Source unavailable]";
   const accepted = new Map(sources.filter((source) => source.decision === "accepted").map((source) => [source.id, source]));
   const aliases = new Map<string, string | null>();
   for (const item of options.provisional ? options.aliases ?? [] : []) {
@@ -90,20 +93,27 @@ export function researchReportDocument(report: ReportContent, sources: Source[],
       markers = true; const item = reference(id);
       if (item) return `[${item.number}](${citationHref(item.number)})`;
       unresolvedReferences++;
-      return options.provisional ? "" : "〔来源不可用〕";
-    }, () => { unresolvedReferences++; return options.provisional ? "" : "〔来源不可用〕"; });
+      return options.provisional ? "" : unavailable;
+    }, () => { unresolvedReferences++; return options.provisional ? "" : unavailable; });
     if (!markers && fallback.length) {
       const used = new Set<number>(); const links: string[] = [];
-      for (const id of fallback) { const item = reference(id); if (item && !used.has(item.number)) { used.add(item.number); links.push(`[${item.number}](${citationHref(item.number)})`); } }
-      if (links.length) text += `\n\n本节来源 ${links.join(" ")}`;
+      let missing = 0;
+      for (const id of new Set(fallback)) {
+        const item = reference(id);
+        if (!item) { missing++; continue; }
+        if (!used.has(item.number)) { used.add(item.number); links.push(`[${item.number}](${citationHref(item.number)})`); }
+      }
+      unresolvedReferences += missing;
+      if (missing && !options.provisional) links.push(unavailable);
+      if (links.length) text += `\n\n${chinese ? "本节来源" : "Section sources"} ${links.join(" ")}`;
     }
     return text;
   }
   const summary = content(report.summary);
   const introduction = report.introduction ? content(report.introduction) : undefined;
-  const sections = report.sections.map((section) => ({ sectionId: section.sectionId, title: outline.find((item) => item.id === section.sectionId)?.title ?? "研究章节", body: content(section.body, section.sourceIds) }));
+  const sections = report.sections.map((section) => ({ sectionId: section.sectionId, title: outline.find((item) => item.id === section.sectionId)?.title ?? (chinese ? "研究章节" : "Research chapter"), body: content(section.body, section.sourceIds) }));
   const conclusion = report.conclusion ? content(report.conclusion) : undefined;
-  const headings = C.guidedResearchReportFraming(options.brief ?? { topic: report.title, goal: report.summary, focus: report.introduction ?? "" }).headings;
+  const headings = framing.headings;
   return { title: report.title, summary, headings, ...(introduction ? { introduction } : {}), ...(conclusion ? { conclusion } : {}), sections, references, ...(unresolvedReferences ? { unresolvedReferences } : {}) };
 }
 
