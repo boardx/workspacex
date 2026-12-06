@@ -34,6 +34,7 @@ import { queryProvenance, type QueryProvenanceOut } from "@/lib/live-provenance"
 import { TabOverview } from "./tab-overview";
 import { TabLive } from "./tab-live";
 import { TabResults } from "./tab-results";
+import { deliveryOverviewSub, isDeliveryReviewSub, ProjectDeliveryReview } from "./delivery/project-delivery-review";
 import { TabTodo } from "./tab-todo";
 import { TabResearch } from "./tab-research";
 import { TabPrep } from "./tab-prep";
@@ -798,9 +799,22 @@ function renderTab(
           onAdvanced={refreshSegments}
         />
       );
-    case "results":
+    case "results": {
+      const consultingProject = projectKind === "general";
+      if (consultingProject && sub && isDeliveryReviewSub(sub)) {
+        return (
+          <ProjectDeliveryReview
+            sub={sub}
+            tabHref={tabHref}
+            overview={liveOverview?.projectId === projectId ? liveOverview : null}
+            loading={liveOverviewLoading}
+            unavailable={Boolean(liveOverviewError)}
+          />
+        );
+      }
       return (
         <TabResults
+          deliveryHref={consultingProject ? tabHref("results", deliveryOverviewSub) : undefined}
           view={view}
           readOnly={orgDisabled}
           liveOverview={liveOverview}
@@ -811,6 +825,7 @@ function renderTab(
           liveAuditError={liveAuditError}
         />
       );
+    }
     case "todo": return <TabTodo view={view} readOnly={orgDisabled} projectId={projectId} />;
     case "settings":
       // B3-T5：容器种类决定成员面板走哪组契约（`/members` vs `/collaborators`），取「先到的那份」同页头。

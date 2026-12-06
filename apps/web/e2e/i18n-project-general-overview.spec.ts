@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { PDFDocument } from "pdf-lib";
 import { setShellLocale } from "./shell-locale";
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
@@ -336,4 +338,55 @@ test("growth workbench two project members share a digital teammate handoff and 
   } finally {
     await context.close();
   }
+});
+
+test("consulting delivery directory keeps the project shell and all seven stages in the product", async ({ page }) => {
+  test.setTimeout(120_000);
+  const project = await create(page, "Consulting delivery directory");
+  await setShellLocale(page, "zh-CN");
+  await page.goto(overviewHref(project.id));
+  await page.getByTestId("project-tab-results").click();
+  await page.getByRole("link", { name: "客户交付评审", exact: true }).click();
+  const delivery = page.getByTestId("project-delivery-review");
+  const directory = delivery.getByRole("region", { name: "七阶段交付清单" });
+  await expect(directory.getByRole("link")).toHaveCount(7);
+  await expect(page.getByTestId("project-tab-results")).toHaveAttribute("aria-current", "page");
+  await delivery.getByRole("searchbox", { name: "搜索阶段成果" }).fill("A14-T14");
+  await delivery.getByRole("link", { name: /A14-T14.*离线评测/ }).click();
+  const item = delivery;
+  await expect(item.getByTestId("consulting-delivery-canvas").locator("canvas.lower-canvas")).toBeVisible({ timeout: 45_000 });
+  await expect(item).toContainText("待附固定版");
+  const [pdfDownload] = await Promise.all([
+    page.waitForEvent("download"),
+    item.getByRole("button", { name: "下载 A3 PDF" }).click(),
+  ]);
+  const pdfPath = await pdfDownload.path();
+  expect(pdfPath).not.toBeNull();
+  const pdf = await PDFDocument.load(await readFile(pdfPath!));
+  expect(pdf.getPageCount()).toBe(1);
+  expect(pdf.getPage(0).getWidth()).toBeCloseTo(420 * 72 / 25.4, 1);
+  expect(pdf.getPage(0).getHeight()).toBeCloseTo(297 * 72 / 25.4, 1);
+
+  const [boardDownload] = await Promise.all([
+    page.waitForEvent("download"),
+    item.getByRole("button", { name: "下载可编辑白板包" }).click(),
+  ]);
+  const boardPath = await boardDownload.path();
+  expect(boardPath).not.toBeNull();
+  const portable = JSON.parse(await readFile(boardPath!, "utf8"));
+  expect(portable.format).toBe("workspacex.board.v1");
+  expect(portable.objects).toEqual(expect.arrayContaining([
+    expect.objectContaining({ kind: "text", text: "数据与证据" }),
+  ]));
+
+  await page.reload();
+  await expect(item).toContainText("离线评测与失败样本报告");
+  await expect(item).toContainText("待附固定版");
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await delivery.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await delivery.getByRole("link", { name: "返回阶段" }).click();
+  await delivery.getByRole("link", { name: "全部阶段" }).click();
+  await directory.getByRole("link", { name: /价值复盘与扩围/ }).click();
+  await expect(page.getByTestId("project-delivery-A24-D03")).toContainText("续约范围与下一步决定单");
 });

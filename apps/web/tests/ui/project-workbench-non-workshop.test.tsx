@@ -198,6 +198,38 @@ describe("#4615 通用项目的工作台", () => {
     vi.unstubAllEnvs();
   });
 
+  it("在通用项目成果内打开七阶段交付清单并按完整编号搜索", async () => {
+    getProjectOverview.mockResolvedValue(overviewOf("general"));
+    const view = renderWorkbench("results");
+    expect(await screen.findByRole("link", { name: "客户交付评审" })).toHaveAttribute("href", expect.stringContaining("sub=delivery"));
+    view.unmount();
+
+    renderWorkbench("results", "delivery");
+    expect(await screen.findByRole("heading", { name: "七阶段交付清单" })).toBeVisible();
+    expect(screen.getByRole("link", { name: /价值复盘与扩围/ })).toHaveAttribute("href", expect.stringContaining("sub=delivery-7"));
+    fireEvent.change(screen.getByRole("searchbox", { name: "搜索阶段成果" }), { target: { value: "A19-D02" } });
+    expect(screen.getByRole("link", { name: /A19-D02.*生产发布决定单/ })).toHaveAttribute("href", expect.stringContaining("sub=delivery-A19-D02"));
+    expect(screen.queryByRole("link", { name: /试点去留决定单/ })).toBeNull();
+  });
+
+  it("交付清单只使用本项目明确匹配的固定版，保留待核对和待附状态", async () => {
+    const row = (version: number, title: string, mode: "pinned" | "live" = "pinned") => ({
+      bindingId: `binding-${title}-${version}`, artifactId: title, title, mode, badge: mode,
+      version, pinnedBy: "u-owner", pinnedAt: "2026-09-28T10:00:00.000Z",
+    });
+    getProjectOverview.mockResolvedValue({ ...overviewOf("general"), backflow: [
+      row(2, "A17-T17 试点回执"),
+      row(1, "A18-D02 去留"),
+      row(3, "A18-D02 去留"),
+      row(4, "A19-D02 发布草稿", "live"),
+      row(7, "访谈提及 A19-D02"),
+    ] });
+    renderWorkbench("results", "delivery-5");
+    expect(await screen.findByTestId("project-delivery-A17-T17")).toHaveTextContent("版本 2");
+    expect(screen.getByTestId("project-delivery-A18-D02")).toHaveTextContent("多个固定版待核对");
+    expect(screen.getByTestId("project-delivery-A19-D02")).toHaveTextContent("待附固定版");
+  });
+
   it("参与者从真实项目打开未发送的建议，继续原项目对话，回看原生白板与成果", async () => {
     getProjectOverview.mockResolvedValue(overviewOf("general"));
     renderWorkbench("growth");

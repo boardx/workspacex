@@ -1,0 +1,228 @@
+"use client";
+
+import dynamic from "next/dynamic";
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import { ArrowLeft, ArrowRight, ClipboardList } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { useI18n } from "@/lib/i18n/provider";
+import type { ProjectOverview } from "@/lib/live-projects";
+import { consultingDeliveryStages } from "./consulting-delivery-catalog";
+
+const DeliveryCanvas = dynamic(() => import("./delivery-canvas"), { ssr: false });
+
+type BackflowEntry = ProjectOverview["backflow"][number];
+type TabHref = (tab: string, sub?: string) => string;
+
+const text = {
+  zh: {
+    projects: "成果列表",
+    files: "项目资料",
+    workbench: "增长工作台",
+    intro: "按咨询阶段查看应交成果和当前项目的固定版。产物编号用于把项目成果放回相应的交付项。",
+    index: "七阶段交付清单",
+    backToStage: "返回阶段",
+    sections: ["交付概览", "数据与证据", "发现与选择", "风险与待核验", "负责人", "下一步"],
+    all: "全部阶段",
+    search: "搜索阶段成果",
+    noResults: "没有匹配的成果",
+    pending: "待附固定版",
+    blocked: "多个固定版待核对",
+    pinned: "已固定",
+    loading: "正在读取项目成果",
+    unavailable: "暂时无法读取项目成果",
+    count: (number: number) => `${number} 项`,
+    version: (version: number) => `版本 ${version}`,
+    formats: { card: "A3 卡片", proposal: "提案", document: "文档", canvas: "A3 共创画布", report: "报告", prototype: "交互原型" },
+  },
+  en: {
+    projects: "Project outputs",
+    files: "Project materials",
+    workbench: "Growth workbench",
+    intro: "See the deliverables expected at each stage and the project's pinned versions. Use the deliverable code to associate an output with its stage.",
+    index: "Seven delivery stages",
+    backToStage: "Back to stage",
+    sections: ["Deliverable", "Data and evidence", "Findings and options", "Risks and open questions", "Owner", "Next steps"],
+    all: "All stages",
+    search: "Find a deliverable",
+    noResults: "No matching deliverables",
+    pending: "Pinned version needed",
+    blocked: "Multiple pinned versions to review",
+    pinned: "Pinned",
+    loading: "Loading project outputs",
+    unavailable: "Unable to load project outputs",
+    count: (number: number) => `${number} deliverables`,
+    version: (version: number) => `Version ${version}`,
+    formats: { card: "A3 card", proposal: "Proposal", document: "Document", canvas: "A3 workshop canvas", report: "Report", prototype: "Interactive prototype" },
+  },
+};
+
+export const deliveryOverviewSub = "delivery";
+
+export function isDeliveryReviewSub(sub: string | null) {
+  return sub === deliveryOverviewSub || /^delivery-(?:[1-7]|A\d{2}-[TDSP]\d{2})$/.test(sub ?? "");
+}
+
+function pinnedByCode(entries: readonly BackflowEntry[]) {
+  const grouped = new Map<string, BackflowEntry[]>();
+  for (const entry of entries) {
+    if (entry.mode !== "pinned" || entry.badge !== "pinned") continue;
+    const code = /^((?:A\d{2})-[TDSP]\d{2})(?=$|[\s:：·|])/i.exec(entry.title.trim())?.[1]?.toUpperCase();
+    if (!code) continue;
+    const versions = grouped.get(code);
+    if (versions) {
+      if (!versions.some(row => row.artifactId === entry.artifactId && row.version === entry.version)) versions.push(entry);
+    } else {
+      grouped.set(code, [entry]);
+    }
+  }
+  return grouped;
+}
+
+export function ProjectDeliveryReview({
+  sub,
+  tabHref,
+  overview,
+  loading,
+  unavailable,
+}: {
+  sub: string;
+  tabHref: TabHref;
+  overview: ProjectOverview | null;
+  loading: boolean;
+  unavailable: boolean;
+}) {
+  const { locale, t } = useI18n();
+  const [search, setSearch] = useState("");
+  const language = locale === "zh-CN" ? "zh" : "en";
+  const copy = text[language];
+  const activeStage = consultingDeliveryStages.find(stage =>
+    sub === `delivery-${stage.id}` || stage.items.some(item => sub === `delivery-${item.code}`),
+  );
+  const activeItem = activeStage?.items.find(item => sub === `delivery-${item.code}`);
+  const persisted = useMemo(() => pinnedByCode(overview?.backflow ?? []), [overview?.backflow]);
+  const activeVersions = activeItem ? persisted.get(activeItem.code) ?? [] : [];
+  const notes = useMemo(() => {
+    if (!activeItem) return [];
+    const linked = persisted.get(activeItem.code) ?? [];
+    const pinned = linked.length === 1 ? linked[0] : undefined;
+    const text = pinned ? `${pinned.title} · ${copy.version(pinned.version)}` : undefined;
+    const template = activeItem.code === "A11-T11"
+      ? ["意图 Intent", "用户 User", "人与 Agent 分工", "工作流 Workflow", "上下文 Context", "闭环验证 Validation"]
+      : copy.sections;
+    return template.map((title, index) => ({ title, text: index === 0 ? text : undefined }));
+  }, [activeItem, copy, persisted]);
+  const missingData = loading || unavailable || overview === null;
+  const query = search.trim().toLocaleLowerCase(locale);
+  const matches = query ? consultingDeliveryStages.flatMap(stage =>
+    stage.items.filter(item => `${item.code} ${item.title[language]}`.toLocaleLowerCase(locale).includes(query))
+      .map(item => ({ stage, item })),
+  ) : [];
+
+  return (
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 p-4 sm:p-6" data-testid="project-delivery-review">
+      <div className="flex flex-wrap justify-between gap-2">
+        <Button asChild size="sm" variant="ghost">
+          <Link href={tabHref("results")}><ArrowLeft className="size-3.5" aria-hidden="true" />{copy.projects}</Link>
+        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild size="sm" variant="outline"><Link href={tabHref("content")}>{copy.files}</Link></Button>
+          <Button asChild size="sm" variant="outline"><Link href={tabHref("growth")}>{copy.workbench}</Link></Button>
+        </div>
+      </div>
+      <header className="space-y-2 border-b border-border pb-4">
+        <h1 className="text-24 font-semibold">{t("projectResults.deliveryReview")}</h1>
+        <p className="max-w-prose text-14 text-muted-foreground">{copy.intro}</p>
+        {missingData && <p role="status" className="text-13 text-muted-foreground">{loading ? copy.loading : copy.unavailable}</p>}
+      </header>
+      {activeItem && activeStage ? (
+        <section className="space-y-3">
+          <Button asChild size="sm" variant="ghost"><Link href={tabHref("results", `delivery-${activeStage.id}`)}>
+            <ArrowLeft className="size-3.5" aria-hidden="true" />{copy.backToStage}
+          </Link></Button>
+          <h2 className="text-20 font-semibold">{activeItem.title[language]}</h2>
+          {!missingData && <Badge tone={activeVersions.length === 1 ? "success" : activeVersions.length > 1 ? "attention" : "neutral"}>
+            {activeVersions.length === 1 ? copy.pinned : activeVersions.length > 1 ? copy.blocked : copy.pending}
+          </Badge>}
+          <DeliveryCanvas key={activeItem.code} title={activeItem.title[language]} code={activeItem.code} notes={notes} zh={language === "zh"} />
+        </section>
+      ) : <>
+      {!activeStage && <input
+        className="h-10 rounded-control border border-border bg-background px-3 text-14 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        type="search"
+        aria-label={copy.search}
+        placeholder={copy.search}
+        value={search}
+        onChange={event => setSearch(event.currentTarget.value)}
+      />}
+      {activeStage ? (
+        <section className="space-y-3">
+          <Button asChild size="sm" variant="ghost">
+            <Link href={tabHref("results", deliveryOverviewSub)} onClick={() => setSearch("")}><ArrowLeft className="size-3.5" aria-hidden="true" />{copy.all}</Link>
+          </Button>
+          <h2 className="text-20 font-semibold">{activeStage.title[language]}</h2>
+          <Card>
+            <ul className="divide-y divide-border">
+              {activeStage.items.map(item => {
+                const matches = persisted.get(item.code) ?? [];
+                const pinned = matches.length === 1 ? matches[0] : undefined;
+                return (
+                  <li key={item.code} id={`delivery-${item.code}`} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:justify-between" data-testid={`project-delivery-${item.code}`}>
+                    <div className="min-w-0 space-y-1">
+                      <p className="text-12 text-muted-foreground">{item.code} · {copy.formats[item.format]}</p>
+                      <h3 className="text-14 font-semibold"><Link className="underline" href={tabHref("results", `delivery-${item.code}`)}>{item.title[language]}</Link></h3>
+                      {pinned && <p className="break-words text-13 text-muted-foreground">{pinned.title} · {copy.version(pinned.version)}</p>}
+                    </div>
+                    {!missingData && (
+                      <Badge className="self-start" tone={pinned ? "success" : matches.length > 1 ? "attention" : "neutral"}>
+                        {pinned ? copy.pinned : matches.length > 1 ? copy.blocked : copy.pending}
+                      </Badge>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </Card>
+        </section>
+      ) : query ? (
+        <Card>
+          {matches.length ? (
+            <ul className="divide-y divide-border">
+              {matches.map(({ item }) => (
+                <li key={item.code}>
+                  <Link href={tabHref("results", `delivery-${item.code}`)}
+                    className="block rounded-control px-4 py-3 text-14 transition-colors duration-base motion-reduce:transition-none hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+                    {item.code} · {item.title[language]}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="px-4 py-3 text-14 text-muted-foreground">{copy.noResults}</p>}
+        </Card>
+      ) : (
+        <section className="space-y-3" aria-label={copy.index}>
+          <h2 className="text-20 font-semibold">{copy.index}</h2>
+          <Card>
+            <ol className="divide-y divide-border">
+              {consultingDeliveryStages.map(stage => (
+                <li key={stage.id}>
+                  <Link href={tabHref("results", `delivery-${stage.id}`)} className="flex items-center gap-3 rounded-control px-4 py-3 transition-colors duration-base motion-reduce:transition-none hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+                    <ClipboardList className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-14 font-semibold">{stage.title[language]}</span>
+                      <span className="block text-12 text-muted-foreground">{stage.start}–{stage.end} · {copy.count(stage.items.length)}</span>
+                    </span>
+                    <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
+                  </Link>
+                </li>
+              ))}
+            </ol>
+          </Card>
+        </section>
+      )}
+      </>}
+    </div>
+  );
+}
