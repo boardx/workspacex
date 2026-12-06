@@ -2,13 +2,83 @@ const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
 const { mkdir, readFile, writeFile } = require('node:fs/promises');
 const { createRequire } = require('node:module');
+const { availableParallelism, freemem, totalmem } = require('node:os');
 const { dirname, join, resolve } = require('node:path');
+const { performance } = require('node:perf_hooks');
 
 const requireWeb = createRequire(join(__dirname, '../../web/package.json'));
 const { expect } = requireWeb('@playwright/test');
 const requirePlaywright = createRequire(requireWeb.resolve('@playwright/test'));
 const { _electron } = requirePlaywright('playwright');
 const localWeb = 'http://127.0.0.1:3100';
+const localApi = 'http://127.0.0.1:3200';
+
+function captureTurnTimeline(page, resources) {
+  const requireInstalledApi = createRequire(join(resources, 'bundle', 'apps', 'api', 'package.json'));
+  const { Client } = requireInstalledApi('pg');
+  const origin = performance.now();
+  const events = [];
+  const memoryMiB = bytes => Math.round(bytes / (1024 * 1024));
+  const add = (event, detail = {}) => events.push({
+    ms: Math.round(performance.now() - origin), event, ...detail,
+  });
+  add('host', { processors: availableParallelism(), totalMiB: memoryMiB(totalmem()) });
+
+  // Response metadata only. The receipt must never contain URLs with query
+  // strings, message bodies, auth headers, or session identifiers.
+  const observeResponse = response => {
+    const url = new URL(response.url());
+    if (url.origin !== localApi && url.origin !== localWeb) return;
+    const route = [
+      ['run', /\/agent-runs(?:\/|$)/],
+      ['writes', /\/messages(?:\/|$)/],
+      ['outbox', /\/queued-messages(?:\/|$)/],
+      ['ledger', /\/ledger(?:\/|$)/],
+      ['speech', /\/(?:tts|speech)(?:\/|$)/],
+    ].find(([, pattern]) => pattern.test(url.pathname))?.[0];
+    if (route) add('http', { route, method: response.request().method(), status: response.status() });
+  };
+  page.on('response', observeResponse);
+
+  let timer;
+  let pending;
+  async function probe() {
+    const start = performance.now();
+    const client = new Client({
+      host: '127.0.0.1', port: 55432, database: 'workspacex', user: 'app_rw', password: 'local',
+      connectionTimeoutMillis: 3500, query_timeout: 3500, application_name: 'wsx_voice_acceptance',
+    });
+    client.on('error', () => {});
+    let stage = 'connect';
+    try {
+      await client.connect();
+      stage = 'query';
+      await client.query('SELECT 1');
+      stage = 'ok';
+    } catch {
+      // The stage distinguishes a blocked handshake from a blocked SQL query.
+    } finally {
+      await client.end().catch(() => {});
+      add('db-probe', { stage, elapsedMs: Math.round(performance.now() - start), freeMiB: memoryMiB(freemem()) });
+    }
+  }
+  function sample() {
+    if (!pending) pending = probe().finally(() => { pending = undefined; });
+  }
+  return {
+    add,
+    start() {
+      sample();
+      timer = setInterval(sample, 8000);
+    },
+    async save(evidence) {
+      clearInterval(timer);
+      page.off('response', observeResponse);
+      await pending;
+      await writeFile(join(evidence, 'desktop-voice-timeline.json'), JSON.stringify(events, null, 2));
+    },
+  };
+}
 
 async function verify() {
   const [installed, profile, evidence, revision] = process.argv.slice(2);
@@ -51,6 +121,7 @@ async function verify() {
     timeout: 180_000,
   });
   let page;
+  let timeline;
   try {
     page = await app.firstWindow({ timeout: 120_000 });
     // Wait for the packaged app's own session handoff to finish before navigating.
@@ -65,6 +136,7 @@ async function verify() {
     if (process.env.WSX_EXPECT_MODEL_RECOMMENDATION === 'true') {
       await captureModelRecommendation(app, page, evidence, revision, version);
     }
+    timeline = captureTurnTimeline(page, resources);
     await page.evaluate(() => {
       const events = { starts: 0, ended: 0, durations: [] };
       window.__wsxVoiceProof = events;
@@ -87,9 +159,14 @@ async function verify() {
     await expect(finish).toBeEnabled({ timeout: 30_000 });
     await expect(textbox).toHaveValue(/(?:二|2)\s*加\s*(?:三|3)/, { timeout: 30_000 });
     const transcription = await textbox.inputValue();
+    timeline.add('transcription-visible');
+    timeline.start();
+    timeline.add('send-start');
     await finish.click();
+    timeline.add('send-clicked');
     const answer = page.getByTestId('chat-ai-markdown').last();
     await expect(answer).toHaveText(/^\s*(?:(?:2|二)\s*(?:\+|加)\s*(?:3|三)\s*(?:=|等于)\s*)?(?:5|五)[。.]?\s*$/, { timeout: 180_000 });
+    timeline.add('reply-visible');
     await expect.poll(() => page.evaluate(() => window.__wsxVoiceProof.ended), {
       timeout: 120_000,
       intervals: [500, 1000, 2000],
@@ -97,6 +174,7 @@ async function verify() {
     const playback = await page.evaluate(() => window.__wsxVoiceProof);
     expect(playback.starts).toBe(1);
     expect(playback.durations[0]).toBeGreaterThan(0);
+    timeline.add('playback-ended');
 
     const desktopLog = await readFile(join(profile, 'local', 'desktop.log'), 'utf8');
     assert(desktopLog.includes('OLLAMA_NO_CLOUD:true'), 'The installed local model must run with cloud inference disabled');
@@ -107,13 +185,18 @@ async function verify() {
     await writeFile(join(evidence, 'desktop-voice-receipt.json'), JSON.stringify(result, null, 2));
     console.log(JSON.stringify(result));
   } catch (error) {
+    timeline?.add('assertion-failed');
     const currentUrl = page && new URL(page.url());
     if (currentUrl?.origin === localWeb && /^\/chat(?:\/|$)/.test(currentUrl.pathname)) {
       await page.screenshot({ path: join(evidence, 'failure.png'), timeout: 5000 }).catch(() => {});
     }
     throw error;
   } finally {
-    await app.close();
+    try {
+      await timeline?.save(evidence);
+    } finally {
+      await app.close();
+    }
   }
 }
 
