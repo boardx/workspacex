@@ -159,16 +159,22 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
     };
   }, [activeTag, listRevision, query, sessionToken]);
 
+  const tagRequest = React.useRef(0);
   const refreshTags = React.useCallback(async () => {
+    const request = ++tagRequest.current;
     try {
       const result = await listPersonalTranscriptionTags(sessionToken);
+      if (request !== tagRequest.current) return;
       setTags(result.tags);
       setActiveTag(current => current === undefined || result.tags.includes(current) ? current : undefined);
       setTagsFailed(false);
-    } catch { setTagsFailed(true); }
+    } catch { if (request === tagRequest.current) setTagsFailed(true); }
   }, [sessionToken]);
 
-  React.useEffect(() => { void refreshTags(); }, [refreshTags]);
+  React.useEffect(() => {
+    void refreshTags();
+    return () => { ++tagRequest.current; };
+  }, [refreshTags]);
 
   async function createTranscription(draft: NewTranscriptionDraft) {
     setOperationError(null);
@@ -245,6 +251,7 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
       if (!current() || failed || stoppingRef.current) return;
       failed = true;
       setInputLevel(0);
+      setInterimSegment("");
       setStreamState("error");
       streamRef.current = null;
       const retryable = isRetryableTranscriptionError(reason);
