@@ -5,6 +5,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Send } from "lucide-react";
+import { withProjectId } from "@/components/project/project-links";
 import { ApiError } from "@/lib/api-client";
 import {
   convertQuickDigitalInterview,
@@ -22,9 +23,11 @@ export function QuickDigitalInterview(props: React.ComponentProps<typeof QuickIn
 function QuickInterviewSession({
   interviewId,
   expertId,
+  projectId,
 }: {
   interviewId: string;
   expertId?: string;
+  projectId?: string | null;
 }) {
  const { t } = useI18n();
   const { push, replace } = useRouter();
@@ -42,7 +45,7 @@ function QuickInterviewSession({
 
   React.useEffect(() => {
     if (interviewId === "new" && !expertId) {
-      replace("/itv?tab=experts");
+      replace(withProjectId("/itv?tab=experts", projectId));
       return;
     }
     let active = true;
@@ -53,13 +56,13 @@ function QuickInterviewSession({
     request.then(
       (loaded) => {
         if (!active) return;
-        if (interviewId === "new") replace(`/itv/quick/${loaded.interviewId}`);
+        if (interviewId === "new") replace(withProjectId(`/itv/quick/${loaded.interviewId}`, projectId));
         setQuick(loaded);
       },
       (cause) => active && setError(errorReason(cause)),
     );
     return () => { active = false; };
-  }, [expertId, interviewId, replace, startRequestId, loadAttempt]);
+  }, [expertId, interviewId, projectId, replace, startRequestId, loadAttempt]);
 
   async function send() {
     if (!quick || !question.trim() || busy) return;
@@ -89,7 +92,7 @@ function QuickInterviewSession({
     setError("");
     try {
       const draft = await convertQuickDigitalInterview(quick);
-      if (mounted.current) push(`/itv/${draft.interviewId}/setup`);
+      if (mounted.current) push(withProjectId(`/itv/${draft.interviewId}/setup`, projectId));
     } catch (cause) {
       setError(errorReason(cause));
       setPendingAction(null);
@@ -103,7 +106,7 @@ function QuickInterviewSession({
         setError("");
         setLoadAttempt(value => value + 1);
       }}>{t("itv.retry")}</button>
-      <Link href="/itv?tab=experts" className="text-primary underline">{t("itv.experts.back")}</Link>
+      <Link href={withProjectId("/itv?tab=experts", projectId)} className="text-primary underline">{t("itv.experts.back")}</Link>
     </main>
   );
   if (!quick) return <PageState text={t("itv.quick.loading")} />;
@@ -116,7 +119,7 @@ function QuickInterviewSession({
           <div>
             <Link
               data-testid="itv-quick-back"
-              href="/itv?tab=experts"
+              href={withProjectId("/itv?tab=experts", projectId)}
               className="inline-flex items-center gap-2 text-sm text-muted-foreground"
             >
               <ArrowLeft className="size-4" aria-hidden />
