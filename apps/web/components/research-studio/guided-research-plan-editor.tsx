@@ -22,6 +22,8 @@ export function GuidedResearchPlanEditor({ value, persistedValue = value, langua
   const { t } = useI18n();
   const [items, setItems] = React.useState(value);
   const [editing, setEditing] = React.useState<string | null>(null);
+  const initialTitle = React.useRef("");
+  const selectNewTitle = React.useRef(false);
   const focusAfterEdit = React.useRef<string | null>(null);
   const [confirm, setConfirm] = React.useState(false);
   const saveButton = React.useRef<HTMLButtonElement>(null);
@@ -71,9 +73,18 @@ export function GuidedResearchPlanEditor({ value, persistedValue = value, langua
     <ol ref={planList} aria-label={t("research.stage.plan")} className="list-none space-y-3">
       {visible.map((item, index) => <li key={item.id} className="flex items-center gap-3">
         <span className="w-6 shrink-0 text-sm text-muted-foreground">{index + 1}.</span>
-        {editing === item.id ? <Input autoFocus aria-label={t("research.plan.number", { number: index + 1 })} value={item.title} aria-invalid={!item.title.trim() || undefined} maxLength={200} disabled={locked}
+        {editing === item.id ? <Input autoFocus onFocus={event => { if (selectNewTitle.current) { event.currentTarget.select(); selectNewTitle.current = false; } }} aria-label={t("research.plan.number", { number: index + 1 })} value={item.title} aria-invalid={!item.title.trim() || undefined} maxLength={200} disabled={locked}
           onChange={(event) => setItems((current) => current.map((entry) => entry.id === item.id ? { ...entry, title: event.target.value } : entry))}
-          onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing && event.keyCode !== 229 && item.title.trim()) {
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && !event.nativeEvent.isComposing && event.keyCode !== 229) {
+              event.preventDefault(); event.stopPropagation();
+              const title = initialTitle.current;
+              setItems(current => current.map(entry => entry.id === item.id ? { ...entry, title } : entry));
+              focusAfterEdit.current = item.id;
+              setEditing(null);
+              return;
+            }
+            if (event.key === "Enter" && !event.nativeEvent.isComposing && event.keyCode !== 229 && item.title.trim()) {
             event.preventDefault();
             focusAfterEdit.current = item.id;
             setEditing(null);
@@ -81,8 +92,8 @@ export function GuidedResearchPlanEditor({ value, persistedValue = value, langua
           : <button type="button" ref={element => {
             if (element && focusAfterEdit.current === item.id) { focusAfterEdit.current = null; element.focus(); }
           }} aria-label={t("research.plan.edit", { number: index + 1, title: researchPlanTitle(item.title) })} disabled={locked}
-            onClick={() => setEditing(item.id)} className="min-h-11 min-w-0 flex-1 break-words rounded-lg border bg-card px-4 py-3 text-left text-sm font-medium transition-colors hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
-            {researchPlanTitle(item.title)}
+            onClick={() => { initialTitle.current = item.title; setEditing(item.id); }} className="min-h-11 min-w-0 flex-1 break-words rounded-lg border bg-card px-4 py-3 text-left text-sm font-medium transition-colors hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
+            {researchPlanTitle(item.title) || t("research.plan.titleRequired")}
           </button>}
         <Button variant="ghost" size="icon" aria-label={t("research.plan.remove", { number: index + 1 })} disabled={locked || visible.length <= 1}
           onClick={() => {
@@ -96,6 +107,8 @@ export function GuidedResearchPlanEditor({ value, persistedValue = value, langua
     <div className="flex flex-wrap justify-between gap-3">
       <Button variant="outline" disabled={locked || items.length >= 30} onClick={() => {
         const id = crypto.randomUUID();
+        initialTitle.current = t("research.plan.newTitle");
+        selectNewTitle.current = true;
         setItems((current) => [...current, { id, title: t("research.plan.newTitle"), enabled: true, order: Math.max(-1, ...current.map(entry => entry.order)) + 1, questions: researchQuestionsForTitle(t("research.plan.newTitle"), language) }]); setEditing(id);
       }}><Plus className="mr-2 size-4" />{t("research.plan.add")}</Button>
       {dirty && <div className="flex gap-2"><Button variant="outline" disabled={locked} onClick={() => { focusRow.current = 0; setItems(persistedValue); setEditing(null); setError(false); onCancel?.(); }}>{t("common.cancel")}</Button><WorkflowActionButton ref={saveButton} variant="primary" loading={saving} disabled={locked || !valid} onClick={() => { confirmingSave.current = false; setConfirm(true); }}>{t("research.plan.save")}</WorkflowActionButton></div>}
