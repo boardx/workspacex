@@ -26,6 +26,7 @@ export function RecVerify({ state, view }: { state: UiState; view: RecView }) {
   const { t: recT } = useI18n();
   const readOnly = isReadOnlyRec(view);
   const canWrite = canWriteRec(view) && !readOnly;
+  const hasPendingReview = state === "default" || state === "invalid";
   const fixedCaptionKeys = {
     speakers: { uncertain: "rec.project.verify.uncertainSpeaker" },
     markers: { quote: "rec.project.quote.130", pain: "rec.project.verify.painMarker" },
@@ -39,9 +40,9 @@ export function RecVerify({ state, view }: { state: UiState; view: RecView }) {
     <div className="flex flex-col gap-3 p-4" data-testid="rec-verify">
       <header className="flex flex-wrap items-center gap-2">
         <h1 className="text-18 font-semibold tracking-tight">{recT("rec.project.verify.title")}</h1>
-        <Badge tone="warning" data-testid="rec-verify-pending-badge">{recT("rec.project.verify.pending")}</Badge>
+        {hasPendingReview && <Badge tone="warning" data-testid="rec-verify-pending-badge">{recT("rec.project.verify.pending")}</Badge>}
         <div className="flex-1" />
-        <Button size="sm" variant="primary" disabled={!canWrite} onClick={() => setToast({ key: "rec.project.14.items.confirmed.the.transcript.is.added" })} data-testid="rec-verify-commit">
+        <Button size="sm" variant="primary" disabled={!canWrite || state !== "default"} onClick={() => setToast({ key: "rec.project.14.items.confirmed.the.transcript.is.added" })} data-testid="rec-verify-commit">
           {recT("rec.project.verify.commit")}
         </Button>
       </header>

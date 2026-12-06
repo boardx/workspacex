@@ -304,6 +304,7 @@ export const RECORDING_DISPLAY_ZH = {
   "rec.project.the.notice.shown.at.submission.is": "——当时告知了什么，就是证据。",
   "rec.project.within.retention.period": "在保留期内",
   "rec.project.expiring.soon": "即将到期",
+  "rec.project.deletion.previewReceipt": "已生成删除预览回执，原始材料仍保留。",
   "rec.project.deletion.queue": "待删除队列",
   "rec.project.expired.but.blocked.from.deletion": "到期但删不掉",
   "rec.project.stored": "· 落库",
