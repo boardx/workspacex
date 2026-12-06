@@ -200,7 +200,14 @@ export function InterviewStudioHome({
         )}
         </Tabs>
       </div>
-      <DigitalInterviewCreateModal open={createOpen} onOpenChange={setCreateOpen} projectId={projectId} knownTags={new Map(availableTags.map((t) => [t, 0] as const))} />
+      <DigitalInterviewCreateModal open={createOpen} onOpenChange={open => {
+        setCreateOpen(open);
+        const url = new URL(window.location.href);
+        if (!open && url.searchParams.has("create")) {
+          url.searchParams.delete("create");
+          window.history.replaceState(window.history.state, "", url);
+        }
+      }} projectId={projectId} knownTags={new Map(availableTags.map((t) => [t, 0] as const))} />
     </main>
   );
 }
