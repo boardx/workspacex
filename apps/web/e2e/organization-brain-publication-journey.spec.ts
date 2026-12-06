@@ -102,6 +102,16 @@ test("adopts project evidence, publishes the decision, and cites it in a separat
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: info.outputPath("03-organization-knowledge-mobile.png") });
   await page.getByRole("link", { name: "查看全部组织知识" }).click();
+  await page.getByLabel("使用状态").selectOption("current");
+  await expect(page.getByTestId(`brain-org-claim-${publishedId}`)).toBeVisible();
+  await page.getByLabel("使用状态").selectOption("expired");
+  await expect(page.getByText("没有符合条件的组织知识。")).toBeVisible();
+  await page.getByRole("button", { name: "重置筛选" }).click();
+  await page.screenshot({ path: info.outputPath("12-01-organization-review-mobile.png") });
+  await page.getByRole("link", { name: `打开知识记录：${statement}` }).click();
+  await expect(page.getByText(/项目原材料须凭项目权限核对/)).toBeVisible();
+  await page.screenshot({ path: info.outputPath("12-02-organization-record-scope-mobile.png") });
+  await page.getByRole("link", { name: "查看全部组织知识" }).click();
   await page.getByRole("link", { name: "建立组织大脑" }).click();
   await expect(page.getByText("当前组织中可查看 1 条共享知识。")).toBeVisible();
   await page.screenshot({ path: info.outputPath("11-02-organization-setup-published-mobile.png") });
