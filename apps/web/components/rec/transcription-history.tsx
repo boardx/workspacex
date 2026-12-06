@@ -176,8 +176,7 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
       name: draft.name,
       tags: [...draft.tags],
     }, sessionToken);
-    const created = toHistoryItem(summary);
-    setItems((current) => [created, ...current]);
+    setListRevision(current => current + 1);
     if (projectId) {
       try {
         await linkProjectResource({ projectId, kind: "personal_transcription", resourceId: summary.sessionId });
@@ -424,7 +423,7 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
   useBrowserTitle(activeSession?.name || t("rec.tabTitle"));
 
   if (activeSession) {
-    return <RealtimeTranscriptionWorkspace session={activeSession} streamState={streamState}
+    return <RealtimeTranscriptionWorkspace projectLinkFailed={operationError === "PROJECT_LINK_FAILED"} session={activeSession} streamState={streamState}
       interimSegment={interimSegment} flowState={flowState} errorMessage={streamError ? t(streamError) : null} errorIdentity={streamError} reconnectableError={reconnectableError}
       reconnecting={reconnecting} connectionNotice={connectionNotice ? t(connectionNotice) : null}
       inputLevel={inputLevel} devices={micDevices.devices} selectedDeviceId={micDevices.selectedDeviceId}
@@ -464,7 +463,7 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
           {t("rec.history.tagsFailed")}
           <Button variant="outline" onClick={() => void refreshTags()}>{t("rec.history.reload")}</Button>
         </div>}
-        {operationError && <p role="alert" data-testid="rec-history-api-error" className="rounded-md border border-destructive px-3 py-2 text-12 text-destructive">{t("rec.history.operationFailed")}</p>}
+        {operationError && <p role="alert" data-testid="rec-history-api-error" className="rounded-md border border-destructive px-3 py-2 text-12 text-destructive">{t(operationError === "PROJECT_LINK_FAILED" ? "rec.history.projectLinkFailed" : "rec.history.operationFailed")}</p>}
         <HistoryState
           uiState={loadError ? "dep-failed" : loading && uiState === "default" ? "loading" : uiState}
           items={sort === "recent" ? items : [...items].reverse()}
