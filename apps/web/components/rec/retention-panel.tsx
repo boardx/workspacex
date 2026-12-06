@@ -181,7 +181,7 @@ function MaterialRowView({ m, canWrite }: { m: MaterialRow; canWrite: boolean })
       {m.status === "expiring" && !blocked && (
         confirming ? (
           <div className="flex flex-col gap-2 rounded-md border border-destructive/40 bg-card p-2.5" data-testid={`rec-delete-confirm-${m.id}`}>
-            <button ref={actionRef} type="button" onClick={() => { setConfirming(false); setAck(false); }} className="inline-flex items-center gap-1 self-start text-11 text-muted-foreground transition-colors duration-200 hover:text-background-foreground" data-testid={`rec-delete-back-${m.id}`}>
+            <button ref={actionRef} type="button" onClick={() => { setConfirming(false); setAck(false); }} className="inline-flex items-center gap-1 self-start text-11 text-muted-foreground transition-colors duration-base hover:text-background-foreground" data-testid={`rec-delete-back-${m.id}`}>
               <ArrowLeft aria-hidden className="h-3 w-3" />  {recT("rec.project.keep.for.now")}
             </button>
             <p className="inline-flex items-center gap-1 text-11 font-medium text-destructive"><AlertTriangle aria-hidden className="h-3.5 w-3.5" />  {recT("rec.project.scope.of.expiry.deletion")}</p>
