@@ -2,7 +2,10 @@
 bundle: workspace-messaging
 phase: "22"
 covers: [F01, F02, F03, F04, F05, F06, F07]
-status: pending
+status: confirmed
+confirmed_by: "usamshen"
+confirmed_at: "2026-12-06T03:09:16Z"
+confirmed_via: "用户在 Codex 会话回复：确认三项设计"
 ---
 
 # 消息与共享白板设计签核
