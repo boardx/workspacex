@@ -321,6 +321,8 @@ function ResearchHome({ onNavigate, projectId = null }: { onNavigate: (step: Gui
   const { t, locale } = useI18n();
   const createHref = withProjectId("/research/new", projectId);
   const [history, setHistory] = React.useState<GuidedResearchSession[] | null>(null);
+  const historyRegion = React.useRef<HTMLElement>(null);
+  const retryFocus = React.useRef(false);
   const [loadFailed, setLoadFailed] = React.useState(false);
   const startResearch = () => {
     clearResearchSkillState("pending-brief");
@@ -342,6 +344,12 @@ function ResearchHome({ onNavigate, projectId = null }: { onNavigate: (step: Gui
       .catch(() => { if (active) setLoadFailed(true); });
     return () => { active = false; };
   }, [revision]);
+  React.useEffect(() => {
+    if (history && !loadFailed && retryFocus.current) {
+      retryFocus.current = false;
+      if (document.activeElement === document.body) historyRegion.current?.focus();
+    }
+  }, [history, loadFailed]);
   const tags = React.useMemo(() => Array.from(new Set((history ?? []).flatMap(item => item.tags))), [history]);
   React.useEffect(() => { if (selectedTags.some(t => !tags.includes(t))) setSelectedTags(selectedTags.filter(t => tags.includes(t))); }, [tags, selectedTags]);
   const visible = (history ?? []).filter(item => guidedResearchMatchesHomeFilter(item, statusFilter) && matchesTags(item.tags, selectedTags) &&
@@ -358,10 +366,10 @@ function ResearchHome({ onNavigate, projectId = null }: { onNavigate: (step: Gui
     <div className="flex flex-wrap items-center gap-3"><TagFilterBar tags={tags.map(tag => ({ tag }))} selected={selectedTags} onChange={setSelectedTags} prefix="research-history" business={t("research.business")} /><Button variant="ghost" className="ml-auto" data-testid="research-history-sort" aria-label={t("research.home.sort", { sort: t(sort === "recent" ? "research.home.recent" : "research.home.oldest") })} onClick={() => setSort(sort === "recent" ? "oldest" : "recent")}>{t(sort === "recent" ? "research.home.recent" : "research.home.oldest")}</Button></div>
     {history && history.length > 0 && <details><summary className="cursor-pointer text-sm text-muted-foreground">{t("research.home.statusFilter")}</summary><div className="mt-3"><GuidedResearchHomeSummary sessions={history} selectedFilter={statusFilter} onFilterChange={setStatusFilter} /></div></details>}
     {notice && <p role="status" data-testid="research-history-saved" className="text-12 text-success">{t(notice === "updated" ? "research.home.updated" : "research.home.removed")}</p>}
-    <section className="space-y-3" data-testid="research-history" aria-label={t("research.home.history")}>
+    <section ref={historyRegion} tabIndex={-1} aria-busy={history === null && !loadFailed} className="space-y-3" data-testid="research-history" aria-label={t("research.home.history")}>
       {history === null && !loadFailed && <div data-testid="research-history-loading" className={`${RESOURCE_GRID_CLASS} animate-pulse`}>{[1,2,3,4].map(key => <div key={key} className="h-64 rounded-lg bg-muted" />)}</div>}
-      {loadFailed && <div role="alert" data-testid="research-history-error" className="rounded-lg border border-destructive p-6 text-12 text-destructive">{t("research.home.loadFailed")}<Button variant="outline" className="ml-3" onClick={() => setRevision(value => value + 1)}>{t("ui.retry")}</Button></div>}
-      {history && visible.length === 0 && !loadFailed && <div data-testid="research-history-empty" className="flex min-h-64 flex-col items-center justify-center gap-4 rounded-lg border border-dashed p-6 text-center text-12 text-muted-foreground"><p>{t(history.length ? statusFilter ? "research.home.noStatusMatches" : "research.home.noMatches" : "research.home.empty")}</p>{statusFilter || selectedTags.length > 0 || query.trim() ? <Button variant="outline" onClick={() => { setStatusFilter(undefined); setSelectedTags([]); setQuery(""); }}>{t(statusFilter ? "research.home.clearStatus" : "research.home.clearFilters")}</Button> : null}</div>}
+      {loadFailed && <div role="alert" data-testid="research-history-error" className="rounded-lg border border-destructive p-6 text-12 text-destructive">{t("research.home.loadFailed")}<Button variant="outline" className="ml-3" onClick={() => { retryFocus.current = true; setRevision(value => value + 1); }}>{t("ui.retry")}</Button></div>}
+      {history && visible.length === 0 && !loadFailed && <div data-testid="research-history-empty" className="flex min-h-64 flex-col items-center justify-center gap-4 rounded-lg border border-dashed p-6 text-center text-12 text-muted-foreground"><p>{t(history.length ? statusFilter ? "research.home.noStatusMatches" : "research.home.noMatches" : "research.home.empty")}</p>{statusFilter || selectedTags.length > 0 || query.trim() ? <Button variant="outline" onClick={() => { if (statusFilter) setStatusFilter(undefined); else { setSelectedTags([]); setQuery(""); } }}>{t(statusFilter ? "research.home.clearStatus" : "research.home.clearFilters")}</Button> : null}</div>}
       {!loadFailed && visible.length > 0 && <div className={RESOURCE_GRID_CLASS}>{visible.map(item => { const presentation = guidedResearchHomePresentation(item, locale); return <ResearchHistoryCard key={item.sessionId} testId={`research-history-${item.sessionId}`} title={item.title}
         status={<Badge tone={presentation.statusTone}>{presentation.statusLabel}</Badge>}
         description={item.brief.goal} tags={item.tags}
