@@ -34,7 +34,7 @@ import {AGENT_ARTIFACT_DELIVERY_SOURCE,type AgentArtifactDeliverySource} from ".
  *   it is unmet, and saying so is better than a comment implying otherwise.
  */
 import {
-  Optional, StreamableFile, Controller, Get, Inject, NotFoundException, Param, Post, Query, ServiceUnavailableException,
+  Optional, StreamableFile, Body, Controller, Get, Header, Inject, NotFoundException, Param, Post, Query, ServiceUnavailableException,
   ConflictException, GoneException, UnprocessableEntityException,
 } from "@nestjs/common";
 import { files as C } from "@repo/contracts";
@@ -42,6 +42,10 @@ import {
   FilesDeliveryError,
   issueDownloadUrl,
   previewArtifactVersion,
+  readPinnedProjectText,
+  pinProjectDeliverySource,
+  listProjectDeliverySourceVersions,
+  PinnedProjectVersionChangedError,
   redeemDownloadUrl,
   type DeliveryDeps,
   type IssueDownloadUrlResult,
@@ -63,13 +67,15 @@ import {
   type DecisionIdFactory,
   type IdentityRepository,
 } from "../../application/identity/ports";
-import { ID_FACTORY, type IdFactory } from "../../application/artifact/ports";
+import { ARTIFACT_REPOSITORY, ID_FACTORY, OBJECT_STORE, type ArtifactRepository, type IdFactory, type ObjectStore } from "../../application/artifact/ports";
+import { BINDING_REPOSITORY, DELIVERY_PIN_WRITER, type BindingRepository, type DeliveryPinWriter } from "../../application/artifact/binding-ports";
 import { PROVENANCE_WRITER, type ProvenanceWriter } from "../../application/provenance/ports";
 import { hashDownloadToken } from "../../domain/files/download-grant";
 import { toOrgId } from "../../domain/org-id";
 import type { Principal } from "../../domain/principal";
 import { assertPrincipal } from "../../domain/principal";
 import { CurrentPrincipal } from "../current-principal.decorator";
+import { ZodBodyPipe } from "../pipes/zod-body.pipe";
 
 export const PREVIEW_SCHEMA = C.operations.previewArtifactVersion.in;
 export const ISSUE_DOWNLOAD_SCHEMA = C.operations.issueDownloadUrl.in;
@@ -102,6 +108,10 @@ export class FilesDeliveryController {
     @Inject(ID_FACTORY) private readonly idFactory: IdFactory,
     @Inject(PROVENANCE_WRITER) private readonly provenance: ProvenanceWriter,
     @Optional() @Inject(AGENT_ARTIFACT_DELIVERY_SOURCE) private readonly agentArtifacts?: AgentArtifactDeliverySource,
+    @Optional() @Inject(BINDING_REPOSITORY) private readonly projectBindings?: BindingRepository,
+    @Optional() @Inject(OBJECT_STORE) private readonly artifactObjects?: ObjectStore,
+    @Optional() @Inject(DELIVERY_PIN_WRITER) private readonly deliveryPinWriter?: DeliveryPinWriter,
+    @Optional() @Inject(ARTIFACT_REPOSITORY) private readonly projectArtifacts?: ArtifactRepository,
   ) {}
 
   private get deps(): DeliveryDeps {
@@ -117,6 +127,68 @@ export class FilesDeliveryController {
       idFactory: this.idFactory,
       now: () => new Date(),
     };
+  }
+
+  @Get(C.operations.listProjectDeliverySourceVersions.path)
+  @Header("Cache-Control", "private, no-store")
+  async listDeliveryVersions(
+    @CurrentPrincipal() principal: Principal,
+    @Param("projectId") projectId: string,
+    @Param("artifactId") artifactId: string,
+  ) {
+    assertPrincipal(principal);
+    const schema = C.operations.listProjectDeliverySourceVersions.in;
+    const input = new ZodBodyPipe(schema).transform({ projectId, artifactId }) as ReturnType<typeof schema.parse>;
+    const artifacts = this.projectArtifacts;
+    if (!artifacts) throw new ServiceUnavailableException({ reasonCode: "DEPENDENCY_UNAVAILABLE" });
+    return this.mapErrors(() => listProjectDeliverySourceVersions(this.deps, artifacts, {
+      ...input,
+      userId: principal.userId,
+      orgId: toOrgId(principal.orgId),
+    }));
+  }
+
+  @Post(C.operations.pinProjectDeliverySource.path)
+  async pinDeliverySource(
+    @CurrentPrincipal() principal: Principal,
+    @Param("projectId") projectId: string,
+    @Param("deliveryCode") deliveryCode: string,
+    @Body() body: Record<string, unknown>,
+  ) {
+    assertPrincipal(principal);
+    const schema = C.operations.pinProjectDeliverySource.in;
+    const input = new ZodBodyPipe(schema).transform({ ...body, projectId, deliveryCode }) as ReturnType<typeof schema.parse>;
+    const bindings = this.projectBindings;
+    const writer = this.deliveryPinWriter;
+    if (!bindings || !writer) throw new ServiceUnavailableException({ reasonCode: "DEPENDENCY_UNAVAILABLE" });
+    return this.mapErrors(() => pinProjectDeliverySource(this.deps, bindings, writer, {
+      ...input,
+      userId: principal.userId,
+      orgId: toOrgId(principal.orgId),
+    }));
+  }
+
+  @Get(C.operations.readPinnedProjectText.path)
+  @Header("Cache-Control", "private, no-store")
+  async readProjectText(
+    @CurrentPrincipal() principal: Principal,
+    @Param("projectId") projectId: string,
+    @Param("bindingId") bindingId: string,
+    @Query("version") version?: string,
+  ) {
+    assertPrincipal(principal);
+    const schema = C.operations.readPinnedProjectText.in;
+    const input = new ZodBodyPipe(schema).transform({ projectId, bindingId, version }) as ReturnType<typeof schema.parse>;
+    const bindings = this.projectBindings;
+    const objects = this.artifactObjects;
+    if (!bindings || !objects) {
+      throw new ServiceUnavailableException({ reasonCode: "DEPENDENCY_UNAVAILABLE" });
+    }
+    return this.mapErrors(() => readPinnedProjectText(this.deps, { bindings, auth: this.deps }, objects, {
+      ...input,
+      userId: principal.userId,
+      orgId: toOrgId(principal.orgId),
+    }));
   }
 
   @Get("/artifact-versions/:versionId/preview")
@@ -193,6 +265,7 @@ export class FilesDeliveryController {
     try {
       return await fn();
     } catch (e) {
+      if (e instanceof PinnedProjectVersionChangedError) throw new ConflictException({ reasonCode: "VERSION_CHANGED" });
       if (!(e instanceof FilesDeliveryError)) throw e;
       switch (e.reasonCode) {
         case "ARTIFACT_NOT_FOUND":

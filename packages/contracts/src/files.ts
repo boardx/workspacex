@@ -504,6 +504,48 @@ export const operations = {
     err: ["NO_PROJECT_ROLE", "DEPENDENCY_UNAVAILABLE"] as const,
   },
 
+  listProjectDeliverySourceVersions: {
+    method: "GET",
+    path: "/projects/:projectId/consulting-deliverables/source-versions/:artifactId",
+    in: z.object({ projectId: z.string().min(1), artifactId: z.string().min(1) }).strict(),
+    out: z.object({ versions: z.array(z.number().int().positive()) }).strict(),
+    err: ["ARTIFACT_NOT_FOUND"] as const,
+  },
+
+  pinProjectDeliverySource: {
+    method: "POST",
+    path: "/projects/:projectId/consulting-deliverables/:deliveryCode/pin",
+    in: z.object({
+      projectId: z.string().min(1),
+      deliveryCode: z.string().regex(/^A(0[1-9]|1[0-9]|2[0-4])-[TDSP][0-9]{2}$/),
+      artifactId: z.string().min(1),
+      version: z.number().int().positive(),
+      expectedBindingId: z.string().min(1).nullable(),
+    }).strict(),
+    out: z.object({ bindingId: z.string(), version: z.number().int().positive() }).strict(),
+    err: ["ARTIFACT_NOT_FOUND", "VERSION_CHANGED", "DEPENDENCY_UNAVAILABLE"] as const,
+  },
+
+  readPinnedProjectText: {
+    method: "GET",
+    path: "/projects/:projectId/backflow/:bindingId/text",
+    in: z.object({
+      projectId: z.string().min(1),
+      bindingId: z.string().min(1),
+      version: z.coerce.number().int().positive(),
+    }).strict(),
+    out: z.discriminatedUnion("kind", [
+      z.object({
+        kind: z.literal("text"),
+        version: z.number().int().positive(),
+        text: z.string(),
+        contentHash: z.string(),
+      }).strict(),
+      z.object({ kind: z.literal("unsupported") }).strict(),
+    ]),
+    err: ["ARTIFACT_NOT_FOUND", "VERSION_CHANGED", "INTEGRITY_CHECK_FAILED", "DEPENDENCY_UNAVAILABLE"] as const,
+  },
+
   /**
    * `previewArtifactVersion`
    *

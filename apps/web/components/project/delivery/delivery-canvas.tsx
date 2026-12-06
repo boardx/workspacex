@@ -8,14 +8,19 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { buildPdfFromPng } from "@/lib/canvas/export-image";
 
-type Note = { title: string; text?: string };
+type Note = { title: string; items: readonly string[] };
 
 function buildModel(title: string, notes: readonly Note[], maau: boolean) {
-  const template = maau ? getTemplate("maau")! : {
+  const maauTemplate = maau ? getTemplate("maau") : undefined;
+  const template = maauTemplate ? {
+    ...maauTemplate,
+    title,
+    sections: maauTemplate.sections.map(section => ({ ...section, y: section.y < 500 ? 345 : 710, h: 335 })),
+  } : {
     key: "consulting-delivery",
     title,
     sections: notes.map(({ title: name }, index) => ({
-      name, x: 313 + index % 3 * 506, y: index < 3 ? 200 : 550, w: 480, h: 310,
+      name, x: 313 + index % 3 * 506, y: index < 3 ? 215 : 570, w: 480, h: 335,
     })),
     sectionColors: [0, 4, 4, 4, 3, 0],
   };
@@ -26,7 +31,7 @@ function buildModel(title: string, notes: readonly Note[], maau: boolean) {
   };
   const source = [`模板: ${spec.key}`, "", ...notes.flatMap(note => [
     `## ${note.title}`,
-    ...(note.text ? [`- ${note.text.replace(/\s+/g, " ")}`] : []),
+    ...note.items.map(text => `- ${text.replace(/\s+/g, " ")}`),
     "",
   ])].join("\n");
   return templateToModel(source, spec.key, spec);
@@ -160,7 +165,9 @@ export default function DeliveryCanvas({ title, notes, code, zh }: {
         {notes.map(note => (
           <div key={note.title} className="rounded-control border border-border p-3">
             <dt className="text-13 font-semibold">{note.title}</dt>
-            {note.text && <dd className="break-words text-13 text-muted-foreground">{note.text}</dd>}
+            {note.items.length > 0 && <dd><ul className="list-disc space-y-1 break-words ps-4 text-13 text-muted-foreground">
+              {note.items.map((text, index) => <li key={index}>{text}</li>)}
+            </ul></dd>}
           </div>
         ))}
       </dl>

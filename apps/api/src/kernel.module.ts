@@ -400,7 +400,7 @@ import { ProvenanceController } from "./interface/controllers/provenance.control
 import { ArtifactBindingController } from "./interface/controllers/artifact-binding.controller";
 import { ArtifactReferenceController } from "./interface/controllers/artifact-reference.controller";
 import { ARTIFACT_REPOSITORY, ID_FACTORY, type ArtifactRepository, type IdFactory } from "./application/artifact/ports";
-import { BINDING_REPOSITORY } from "./application/artifact/binding-ports";
+import { BINDING_REPOSITORY, DELIVERY_PIN_WRITER } from "./application/artifact/binding-ports";
 import { DOWNSTREAM_REFERENCE_REPOSITORY } from "./application/artifact/reference-ports";
 import { PgArtifactRepository } from "./infrastructure/artifact/pg-artifact-repository";
 import { PgBindingRepository } from "./infrastructure/artifact/pg-binding-repository";
@@ -2020,6 +2020,7 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
       useFactory: (db: DatabasePort) => new PgBindingRepository(db),
       inject: [DATABASE_PORT],
     },
+    { provide: DELIVERY_PIN_WRITER, useExisting: BINDING_REPOSITORY },
     // F07. The single door every downstream citation passes through -- see 0010's header
     // and coverage gap ③: the five consumers live in other bundles, so the gate is a table
     // with a trigger rather than a check inside one use case.

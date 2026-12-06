@@ -10,6 +10,9 @@ import { Card } from "@/components/ui/card";
 import { useI18n } from "@/lib/i18n/provider";
 import type { ProjectOverview } from "@/lib/live-projects";
 import { consultingDeliveryStages } from "./consulting-delivery-catalog";
+import PinnedDeliverySource from "./pinned-delivery-source";
+import PinDeliverySource from "./pin-delivery-source";
+import { pinnedWorkshopNotes } from "./pinned-workshop-notes";
 
 const DeliveryCanvas = dynamic(() => import("./delivery-canvas"), { ssr: false });
 
@@ -69,7 +72,7 @@ function pinnedByCode(entries: readonly BackflowEntry[]) {
   const grouped = new Map<string, BackflowEntry[]>();
   for (const entry of entries) {
     if (entry.mode !== "pinned" || entry.badge !== "pinned") continue;
-    const code = /^((?:A\d{2})-[TDSP]\d{2})(?=$|[\s:：·|])/i.exec(entry.title.trim())?.[1]?.toUpperCase();
+    const code = entry.deliveryCode ?? /^((?:A\d{2})-[TDSP]\d{2})(?=$|[\s:：·|])/i.exec(entry.title.trim())?.[1]?.toUpperCase();
     if (!code) continue;
     const versions = grouped.get(code);
     if (versions) {
@@ -87,15 +90,20 @@ export function ProjectDeliveryReview({
   overview,
   loading,
   unavailable,
+  readOnly,
+  refreshOverview,
 }: {
   sub: string;
   tabHref: TabHref;
   overview: ProjectOverview | null;
   loading: boolean;
   unavailable: boolean;
+  readOnly: boolean;
+  refreshOverview: () => void;
 }) {
   const { locale, t } = useI18n();
   const [search, setSearch] = useState("");
+  const [workshopSource, setWorkshopSource] = useState<{ key: string; text: string } | null>(null);
   const language = locale === "zh-CN" ? "zh" : "en";
   const copy = text[language];
   const activeStage = consultingDeliveryStages.find(stage =>
@@ -104,16 +112,18 @@ export function ProjectDeliveryReview({
   const activeItem = activeStage?.items.find(item => sub === `delivery-${item.code}`);
   const persisted = useMemo(() => pinnedByCode(overview?.backflow ?? []), [overview?.backflow]);
   const activeVersions = activeItem ? persisted.get(activeItem.code) ?? [] : [];
+  const pinned = activeVersions.length === 1 ? activeVersions[0] : undefined;
+  const sourceKey = overview && pinned ? JSON.stringify([overview.projectId, activeItem?.code, pinned.bindingId, pinned.version]) : null;
+  const sourceText = sourceKey && workshopSource?.key === sourceKey ? workshopSource.text : null;
   const notes = useMemo(() => {
     if (!activeItem) return [];
-    const linked = persisted.get(activeItem.code) ?? [];
-    const pinned = linked.length === 1 ? linked[0] : undefined;
-    const text = pinned ? `${pinned.title} · ${copy.version(pinned.version)}` : undefined;
     const template = activeItem.code === "A11-T11"
       ? ["意图 Intent", "用户 User", "人与 Agent 分工", "工作流 Workflow", "上下文 Context", "闭环验证 Validation"]
       : copy.sections;
-    return template.map((title, index) => ({ title, text: index === 0 ? text : undefined }));
-  }, [activeItem, copy, persisted]);
+    const authored = sourceText ? pinnedWorkshopNotes(sourceText, template) : null;
+    const reference = pinned ? [`${pinned.title} · ${copy.version(pinned.version)}`] : [];
+    return template.map((title, index) => ({ title, items: authored ? authored.get(title) ?? [] : index === 0 ? reference : [] }));
+  }, [activeItem, copy, pinned, sourceText]);
   const missingData = loading || unavailable || overview === null;
   const query = search.trim().toLocaleLowerCase(locale);
   const matches = query ? consultingDeliveryStages.flatMap(stage =>
@@ -146,7 +156,23 @@ export function ProjectDeliveryReview({
           {!missingData && <Badge tone={activeVersions.length === 1 ? "success" : activeVersions.length > 1 ? "attention" : "neutral"}>
             {activeVersions.length === 1 ? copy.pinned : activeVersions.length > 1 ? copy.blocked : copy.pending}
           </Badge>}
-          <DeliveryCanvas key={activeItem.code} title={activeItem.title[language]} code={activeItem.code} notes={notes} zh={language === "zh"} />
+          {!missingData && !readOnly && overview && activeVersions.length <= 1 && <PinDeliverySource
+            key={`${overview.projectId}:${activeItem.code}:${pinned?.bindingId ?? ""}`}
+            projectId={overview.projectId}
+            code={activeItem.code}
+            bindingId={pinned?.bindingId ?? null}
+            zh={language === "zh"}
+            onPinned={refreshOverview}
+          />}
+          {!missingData && overview && pinned && sourceKey && <PinnedDeliverySource
+            key={sourceKey}
+            projectId={overview.projectId}
+            bindingId={pinned.bindingId}
+            version={pinned.version}
+            zh={language === "zh"}
+            onSource={value => setWorkshopSource(value === null ? null : { key: sourceKey, text: value })}
+          />}
+          <DeliveryCanvas key={activeItem.code} title={pinned ? `${activeItem.title[language]} · ${copy.version(pinned.version)}` : activeItem.title[language]} code={activeItem.code} notes={notes} zh={language === "zh"} />
         </section>
       ) : <>
       {!activeStage && <input

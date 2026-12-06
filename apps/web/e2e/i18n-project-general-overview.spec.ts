@@ -1,9 +1,14 @@
+import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { PDFDocument } from "pdf-lib";
 import { setShellLocale } from "./shell-locale";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
-import { project as C, chat as Chat, whiteboard as W } from "@repo/contracts";
+import { chat as Chat, project as C, whiteboard as W } from "@repo/contracts";
+import { FsObjectStore } from "../../api/src/infrastructure/storage/fs-object-store";
+import { FsPhysicalPurge } from "../../api/src/infrastructure/storage/fs-physical-purge";
+import { objectStoreRoot } from "../../api/src/infrastructure/storage/object-store-root";
+import { versionContentHash } from "../../api/src/domain/artifact/content-hash";
 import { knowledgeGraph as KG } from "@repo/contracts/chat-knowledge-graph";
 import { FULLSTACK_E2E as F } from "./fullstack-smoke-fixture";
 import { boardApi, boardLogin, canonicalRows, canonicalBoardSnapshot } from "./board-acceptance-support";
@@ -389,4 +394,59 @@ test("consulting delivery directory keeps the project shell and all seven stages
   await delivery.getByRole("link", { name: "全部阶段" }).click();
   await directory.getByRole("link", { name: /价值复盘与扩围/ }).click();
   await expect(page.getByTestId("project-delivery-A24-D03")).toContainText("续约范围与下一步决定单");
+});
+
+test("pinned consulting source populates independent workshop notes and exports verified text", async ({ page }) => {
+  test.setTimeout(180_000);
+  const project = await create(page, "Pinned consulting source");
+  const notes = ["E01 含 20 条合成工单", "首响中位数 12→8 分钟"];
+  const buffer = Buffer.from("## 数据与证据\n" + notes.map(note => "- " + note).join("\n") + "\n");
+  const name = "E01 复算.txt";
+  // The AIDT upload route is scoped to courses. Seed an existing project file in this
+  // disposable stack, then exercise the ordinary project owner's real pin controls.
+  const compose = process.env.COMPOSE_PROJECT_NAME;
+  const database = process.env.PGDATABASE;
+  if (!compose?.startsWith("wsx-") || !database?.startsWith("wsx_")) throw new Error("Isolated database required");
+  const artifactId = `art-${randomUUID()}`;
+  const versionId = `ver-${randomUUID()}`;
+  const objectKey = `${F.orgId}/artifacts/${artifactId}/v1/original`;
+  const storedHash = versionContentHash([createHash("sha256").update(buffer).digest("hex")]);
+  const objects = new FsObjectStore(objectStoreRoot());
+  await objects.putOnce(objectKey, buffer, "application/octet-stream");
+  try {
+    execFileSync("docker", ["compose", "-f", "../api/docker-compose.dev.yml", "-p", compose, "exec", "-T", "postgres",
+      "psql", "-U", "postgres", "-d", database, "-v", "ON_ERROR_STOP=1", "-v", `project=${project.id}`,
+      "-v", `org=${F.orgId}`, "-v", `actor=${F.leadUserId}`,
+      "-v", `artifact=${artifactId}`, "-v", `version=${versionId}`,
+      "-v", `object_key=${objectKey}`, "-v", `hash=${storedHash}`, "-v", `size=${buffer.length}`, "-v", `title=${name}`], {
+      input: `BEGIN;
+        INSERT INTO artifacts (id, org_id, project_id, source, title, created_by, synthesized)
+        VALUES (:'artifact', :'org', :'project', 'upload', :'title', :'actor', false);
+        INSERT INTO artifact_versions (id, org_id, artifact_id, version_number, object_storage_key, content_hash, mime, size_bytes, pinned_by)
+        VALUES (:'version', :'org', :'artifact', 1, :'object_key', :'hash', 'application/octet-stream', :'size', :'actor');
+      COMMIT;`,
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+    await setShellLocale(page, "zh-CN");
+    await page.goto(overviewHref(project.id).replace("tab=overview", "tab=results&sub=delivery-A14-T14"));
+    await page.getByRole("button", { name: "选择项目成果定版" }).click();
+    await page.getByRole("button", { name }).click();
+    await page.getByRole("button", { name: "版本 1", exact: true }).click();
+    await page.getByRole("button", { name: "确认定版" }).click();
+    const canvas = page.getByTestId("consulting-delivery-canvas");
+    const readVersion = page.getByRole("button", { name: "读取固定版原文" });
+    await readVersion.click();
+    await expect(page.getByRole("region", { name: "固定版原文" })).toContainText("已核验版本 1");
+    for (const note of notes) await expect(canvas.getByText(note, { exact: true })).toBeVisible();
+    const [download] = await Promise.all([page.waitForEvent("download"), canvas.getByRole("button", { name: "下载可编辑白板包" }).click()]);
+    const board = JSON.parse(await readFile((await download.path())!, "utf8"));
+    expect(board.objects.filter((item: { kind: string }) => item.kind === "sticky")).toEqual(notes.map(text =>
+      expect.objectContaining({ text, geometry: expect.objectContaining({ width: 132, height: 132 }) })));
+    await page.reload();
+    await readVersion.click();
+    await expect(canvas.getByText(notes[1]!, { exact: true })).toBeVisible();
+  } finally {
+    const tag = (await objects.head(objectKey))?.versionTag;
+    if (tag) await new FsPhysicalPurge(objectStoreRoot()).purgeExact(objectKey, tag);
+  }
 });

@@ -635,6 +635,7 @@ export function ProjectWorkbench({
                 liveViewerOptions,
                 liveCheckin, liveCheckinLoading, liveCheckinError,
                 liveAudit, liveAuditLoading, liveAuditError,
+                () => setOverviewReloadKey(k => k + 1),
               )}
             </StateShell>
             )}
@@ -727,6 +728,7 @@ function renderTab(
   liveAudit: QueryProvenanceOut | null,
   liveAuditLoading: boolean,
   liveAuditError: string | null,
+  refreshOverview: () => void,
 ) {
   switch (tab) {
     case "overview":
@@ -809,6 +811,8 @@ function renderTab(
             overview={liveOverview?.projectId === projectId ? liveOverview : null}
             loading={liveOverviewLoading}
             unavailable={Boolean(liveOverviewError)}
+            readOnly={orgDisabled}
+            refreshOverview={refreshOverview}
           />
         );
       }
