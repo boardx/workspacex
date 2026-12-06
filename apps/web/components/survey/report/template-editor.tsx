@@ -42,6 +42,8 @@ export function FlexibleReportEditor({
   const currentTranslator = React.useRef(t);
   React.useEffect(() => { currentTranslator.current = t; }, [t]);
   const fileInput = React.useRef<HTMLInputElement>(null);
+  const importRevision = React.useRef(0);
+  React.useEffect(() => () => { importRevision.current++; }, [readonly]);
   const section =
     template.sections.find((item) => item.id === selected) ??
     template.sections[0];
@@ -83,12 +85,20 @@ export function FlexibleReportEditor({
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   const importFile = async (file: File | undefined) => {
+    const revision = ++importRevision.current;
+    setError("");
     if (!file) return;
     try {
       if (file.size > 1024 * 1024) throw new Error(surveyRuntimeMessages.templateTooLarge);
-      const parsed = survey.SurveyReportTemplateSchema.safeParse(
-        JSON.parse(await file.text()),
-      );
+      const text = await file.text();
+      if (revision !== importRevision.current) return;
+      let content: unknown;
+      try {
+        content = JSON.parse(text);
+      } catch {
+        throw new Error(surveyRuntimeMessages.templateInvalid);
+      }
+      const parsed = survey.SurveyReportTemplateSchema.safeParse(content);
       if (!parsed.success)
         throw new Error(surveyRuntimeMessages.templateInvalid);
       if (!window.confirm(currentTranslator.current("survey.results.importConfirm"))) return;
@@ -96,9 +106,7 @@ export function FlexibleReportEditor({
       setSelected(parsed.data.sections[0]?.id);
       setError("");
     } catch (e) {
-      setError(e instanceof Error ? e : surveyRuntimeMessages.templateImport);
-    } finally {
-      if (fileInput.current) fileInput.current.value = "";
+      if (revision === importRevision.current) setError(e instanceof Error ? e : surveyRuntimeMessages.templateImport);
     }
   };
   return (
@@ -127,7 +135,11 @@ export function FlexibleReportEditor({
               type="file"
               accept="application/json,.json"
               aria-label={t("survey.results.importFile")}
-              onChange={(e) => void importFile(e.target.files?.[0])}
+              onChange={(e) => {
+                const file = e.currentTarget.files?.[0];
+                e.currentTarget.value = "";
+                void importFile(file);
+              }}
             />
           </>
         )}
