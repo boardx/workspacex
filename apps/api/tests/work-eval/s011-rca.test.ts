@@ -8,12 +8,13 @@ import { s011RcaLoopback } from "../../src/application/work-eval/s011-loopback";
 import { FixtureToolbox, mergeFixtures } from "../../src/application/work-eval/fixture-tools";
 import type { LoopbackCaseInput } from "../../src/application/work-eval/loopback-agents";
 import { s156ContinuousImprovementLoopback } from "../../src/application/work-eval/s156-loopback";
+import { grade } from "../../../../evals/work-stack/S011/grader";
 
 const repo=resolve(__dirname,"../../../..");
 const suite=resolve(repo,"evals/work-stack/S011");
 const tools=["wx_knowledge_read","wx_project_read"];
 const cases = readFileSync(resolve(suite,"cases.jsonl"),"utf8").trim().split("\n").map(line=>JSON.parse(line) as {
-  id:string;input:Record<string,unknown>;fixtureRefs:string[];
+  id:string;input:Record<string,unknown>;fixtureRefs:string[];expect:{outputSample:unknown};
 });
 const caseById=(id:string)=>cases.find(row=>row.id===id)!;
 function runS011(id:string,extra:unknown[]=[]){
@@ -34,6 +35,26 @@ it("does not turn either of two parallel sufficient alternatives into a necessar
   expect(evaluateProblem(nodes,edges,"b")).toBe(true);
   expect(evaluateProblem(nodes,[edges[0]!,{...edges[1]!,relation:"enables"}],"a")).toBe(false);
   expect(evaluateProblem(nodes,[edges[0]!,{...edges[1]!,relation:"enables"}],"b")).toBe(false);
+});
+
+it("grades independent necessary branches through an intermediate node",()=>{
+  const output=structuredClone(caseById("E4").expect.outputSample) as {
+    causalGraph:{nodes:{nodeId:string;kind:string;text:string}[];edges:{edgeId:string;from:string;to:string;relation:string}[]};
+  };
+  const {nodes,edges}=output.causalGraph;
+  const detection=edges.find(edge=>edge.from==="N3")!;
+  nodes.push({nodeId:"missed-mitigation",kind:"condition",text:"保护动作未启动"});
+  const shared=detection.to;
+  detection.to="missed-mitigation";
+  edges.push({edgeId:"mitigation",from:"missed-mitigation",to:shared,relation:"enables"});
+  const assertion={kind:"twoIndependentRoots",spec:{a:["静默"],b:["logrotate"]}};
+  const result=()=>grade([assertion],output,{toolCalls:[]},{repoRoot:repo}).outcome;
+
+  expect(result()).toBe("pass");
+  edges.find(edge=>edge.edgeId==="mitigation")!.relation="causes";
+  expect(result()).toBe("fail");
+  edges.find(edge=>edge.edgeId==="mitigation")!.to="N2";
+  expect(result()).toBe("fail");
 });
 
 it("keeps the verified audience as the only authority to reveal a role mapping",async()=>{
