@@ -1,6 +1,6 @@
 ---
 name: status-update
-version: 1.0.2
+version: 1.0.3
 capability_id: WX-WORK-S007
 metadata:
   work:
@@ -1556,6 +1556,8 @@ metadata:
 ## 这个 Skill 解决什么问题
 
 Progress/Plans/Problems 三段时间窗，G/Y/R 由规则定色而非主观判断，每条断言挂证据，受众清算由服务端核实而非调用方声明。
+
+项目里程碑等抽取事实必须由已授权的原文逐条核实。若对应核验仍未执行，例如 `check.quoteFound` 或 `check.valueInQuote` 为 `null`，按 SR-P1 输出 `computedStatus: "needs-human-judgment"`、`effectiveStatus: "needs-human-judgment"` 和 `humanJudgmentReason: "extraction-unverified"`。读取项目概览只能确认该项目可见，不能证明引文或提取值。不要把未核实事实标成 `extracted-verified`，也不要用它给状态定色。核验明确为 false 的抽取事实按缺失处理。
 
 项目概览已取得但没有可核验的里程碑时，按 SR-P2 输出 `effectiveStatus: "unknown"`、`unknownReason: "missing-fact"` 和 `missingFacts: ["milestones"]`。空的回流记录或缺少蓝图都无法确认里程碑。草稿说明里程碑资料缺失，待核实后再判断进度。概览本身不可读时按读取失败规则处理。
 
