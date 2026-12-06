@@ -689,7 +689,7 @@ export const researchEn: Record<keyof typeof researchZhCN, string> = {
   "research.timeline.heading": "Research execution",
   "research.timeline.verifiedExcerpts": "Verified source excerpts",
   "research.timeline.elapsed": "Elapsed: {minutes} min {seconds} sec",
-  "research.timeline.continueDocuments": "Organization pending",  "research.markdown.invalid": "Markdown validation failed. Edit it and try again.",
+  "research.timeline.continueDocuments": "Source review pending",  "research.markdown.invalid": "Markdown validation failed. Edit it and try again.",
   "research.markdown.failed": "Could not save Markdown. Try again.",
   "research.markdown.editPlan": "Edit research plan",
   "research.markdown.edit": "Edit Markdown",
