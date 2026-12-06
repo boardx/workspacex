@@ -128,6 +128,8 @@ export function LiveSurveyLibrary({ projectId = null, initialCreateOpen = false 
   const [items, setItems] = React.useState<SurveyRuntime[]>([]);
   const [busy, setBusy] = React.useState(true);
   const [error, setError] = React.useState<SurveyDisplayMessage | null>(null);
+  const [deleteError, setDeleteError] = React.useState<{ title: string; reason: SurveyDisplayMessage } | null>(null);
+  const [deleting, setDeleting] = React.useState(false);
   const [query, setQuery] = React.useState("");
   const [selectedTags, setSelectedTags] = React.useState<readonly string[]>([]);
   const [creating, setCreating] = React.useState(initialCreateOpen);
@@ -155,6 +157,7 @@ export function LiveSurveyLibrary({ projectId = null, initialCreateOpen = false 
     try {
       setItems(await surveyRequest<SurveyRuntime[]>("/surveys"));
       setError(null);
+      setDeleteError(null);
       if (restoreFocus) searchControl.current?.focus();
     }
     catch (reason) { setError(surveyErrorMessage(reason, "survey.library.loadFailed")); }
@@ -164,16 +167,17 @@ export function LiveSurveyLibrary({ projectId = null, initialCreateOpen = false 
   React.useEffect(() => { void refresh(); }, [refresh]);
 
   const remove = async (item: SurveyRuntime) => {
-    if (!window.confirm(t("survey.library.deleteConfirm"))) return;
-    setBusy(true);
+    if (deleting || !window.confirm(t("survey.library.deleteConfirm", { name: item.title }))) return;
+    setDeleting(true);
+    setDeleteError(null);
     try {
       await surveyRequest(`/surveys/${encodeURIComponent(item.id)}`, {
         method: "DELETE",
         query: { expectedVersion: String(item.version) },
       });
       await refresh();
-    } catch (reason) { setError(surveyErrorMessage(reason, "survey.library.loadFailed")); }
-    finally { setBusy(false); }
+    } catch (reason) { setDeleteError({ title: item.title, reason: surveyErrorMessage(reason, "survey.library.deleteFailed") }); }
+    finally { setDeleting(false); }
   };
 
   const destination = (item: SurveyRuntime) => {
@@ -222,6 +226,11 @@ export function LiveSurveyLibrary({ projectId = null, initialCreateOpen = false 
             <div className="min-w-0 break-words"><p className="font-medium">{t("survey.library.loadFailed")}</p><p className="mt-1 text-muted-foreground">{displaySurveyMessage(error, t, locale)}</p></div>
             <Button variant="outline" className="shrink-0" disabled={busy} onClick={() => void refresh(true)}>{t(busy ? "survey.library.reloading" : "survey.library.reload")}</Button>
           </div>}
+          {deleteError && <div role="alert" className="space-y-2 rounded-lg border border-destructive bg-card p-4 text-13">
+            <p className="break-words font-medium">{t("survey.library.deleteFailedFor", { name: deleteError.title })}</p>
+            <p className="text-muted-foreground">{displaySurveyMessage(deleteError.reason, t, locale)}</p>
+            <Button variant="outline" disabled={busy || deleting} onClick={() => void refresh(true)}>{t("survey.library.reload")}</Button>
+          </div>}
           {busy && <LibraryLoading />}
           {!busy && !error && (
             <div className={RESOURCE_GRID_CLASS}>
@@ -229,7 +238,7 @@ export function LiveSurveyLibrary({ projectId = null, initialCreateOpen = false 
                 <SurveyCard
                   key={item.id}
                   item={item}
-                  busy={busy}
+                  busy={busy || deleting}
                   href={destination(item)}
                   onOpen={() => router.push(destination(item))}
                   onRemove={(value) => void remove(value)}
