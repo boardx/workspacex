@@ -135,9 +135,7 @@ export function audienceSafeText(text: string, locale: S020Locale, situationOnly
   return !flaggedInstruction(text) && (!situationOnly || !lexicalPattern(lexicon[locale].action).test(text));
 }
 
-export function bodyLength(text: string, unit: BriefingInput["lengthBudget"]["bodyUnit"]) {
-  return unit === "cjk-chars" ? (text.match(/\p{Script=Han}/gu) ?? []).length : text.trim().split(/\s+/u).filter(Boolean).length;
-}
+export { bodyLength, splitSentences } from "../../../../../skills/work-research/executive-briefing/scripts/measure-brief.mjs";
 
 export function matchRelevance(text: string, question: string) {
   const features = (value: string) => new Set([
@@ -146,8 +144,4 @@ export function matchRelevance(text: string, question: string) {
   ]);
   const actual = features(text);
   return [...features(question)].filter(part => actual.has(part)).length;
-}
-
-export function splitSentences(text: string) {
-  return text.split(/(?<=[。！？!?])\s*|(?<=\.)\s+(?=[\p{Lu}\p{Script=Han}])|\n/gu).map(part => part.trim()).filter(Boolean);
 }

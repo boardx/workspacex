@@ -11,6 +11,10 @@ import type {LoopbackCaseInput} from "../../src/application/work-eval/loopback-a
 
 const repo=resolve(__dirname,"../../../..");
 const tools=["wx_knowledge_read","sandbox.inspect"];
+function readScenarioManifest() {
+  const markdown=readFileSync(resolve(repo,"skills/work-executive/scenario-analysis/SKILL.md"),"utf8");
+  return parseYaml(/^---\n([\s\S]*?)\n---/u.exec(markdown)?.[1] ?? "").metadata.work;
+}
 function suiteCase(skill:string,id:string) {
   const root=resolve(repo,"evals/work-stack",skill);
   const lines=readFileSync(resolve(root,"cases.jsonl"),"utf8").trim().split("\n");
@@ -39,8 +43,7 @@ it("S171 verified observation stays fixed across S013 scenarios while an unsuppo
   const driver={driverId:"observed-conversion",name:"已观测转化率",values:["下降","持平"],impact:5,uncertainty:5,
     evidenceClaimId:"Q1-observation"};
   const input={...local.input,evidenceReview:report,drivers:[...(local.input.drivers as Driver[]),driver]};
-  const markdown=readFileSync(resolve(repo,"skills/work-executive/scenario-analysis/SKILL.md"),"utf8");
-  const manifest=parseYaml(/^---\n([\s\S]*?)\n---/u.exec(markdown)?.[1] ?? "").metadata.work;
+  const manifest = readScenarioManifest();
   const validator=newWorkSkillSchemaValidator();
   expect(validator.compile(manifest.inputSchema)(input)).toBe(true);
   const output=await s013ScenarioAnalysisLoopback.run(input,local.tools());
@@ -56,4 +59,16 @@ it("includes an evidenced adverse combination when selecting a diverse morpholog
   const axes=["a","b","c"].map(driverId=>({driverId,name:driverId,values:["0","1"],impact:5,uncertainty:5}));
   const planned=designScenarios(axes,{},[],"morphological",true,assignment=>Object.values(assignment).every(value=>value==="1"));
   expect(planned).toMatchObject({ok:true,selected:expect.arrayContaining([{a:"1",b:"1",c:"1"}])});
+});
+
+it("requires nonempty, unique evidence IDs on E_EVIDENCE_NOT_VISIBLE", async () => {
+  const fixture = suiteCase("S013", "E12B");
+  const result = await s013ScenarioAnalysisLoopback.run(fixture.input, fixture.tools());
+  const valid = newWorkSkillSchemaValidator().compile(readScenarioManifest().outputSchema);
+  expect(result).toEqual({ code: "E_EVIDENCE_NOT_VISIBLE", sourceIds: ["fin:board-only-forecast"] });
+  expect(valid(result)).toBe(true);
+  expect(valid({ code: result.code })).toBe(false);
+  expect(valid({ code: result.code, sourceIds: [] })).toBe(false);
+  expect(valid({ code: result.code, sourceIds: ["fin:board-only-forecast", "fin:board-only-forecast"] })).toBe(false);
+  expect(valid({ code: "E_NO_DOWNSIDE_STRESS" })).toBe(true);
 });

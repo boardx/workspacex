@@ -1,6 +1,6 @@
 ---
 name: lead-triage
-version: 1.0.2
+version: 1.0.4
 capability_id: WX-WORK-S025
 metadata:
   work:
@@ -839,6 +839,18 @@ metadata:
 ## 这个 Skill 解决什么问题
 
 按 fit/intent 两张表与 BANT / MEDDICC-lite 资格框架子集对线索分级（P0/P1/P2/DQ），只建议到 sales-accepted，SQL 由人确认；已有负责人的客户即路由答案。
+
+## 线索分诊输出核对
+
+先校验模式要求。`single` 模式必须恰有一条线索，零条或多条均返回 `TRIAGE_INPUT_INVALID`，省略 `leads`。`TRIAGE_EMPTY_SCOPE` 用于输入校验通过后授权范围内无线索的情形。
+
+先确认身份和所有权，再分别评估契合度、意图和资格证据。意图行固定按 `sourceQuality`、`messageSpecificity`、`priorEngagement`、`timingTrigger` 排列。来源强度是起点；具体留言、中高既往互动或中高时点信号任一成立时加一档，多个满足也仅加一档，最高为 high。时点信号须有日期且未超过约定期限。
+
+逐项按配置的资格框架输出。客户明确表达的购买或替换需求、带期限的陈述，可以分别确认为 need 和 timeline，`evidenceRefs` 引用原始留言或已读记录 ID。预算与授权没有直接证据时保持 unknown。团队规模、职务或账户层级不能证明预算或决定权。
+
+先按有效法域的优先级矩阵决定分档，再应用硬性排除、身份警示和配额。命中硬 DQ 时保留原因证据；身份可疑或歧义时进入 hold。低可信身份至多 working；出现已有负责人时，保持当前优先级并建议与负责人协调。只有 P0/P1、身份已验证或可信且无所有权冲突，方可建议 `sales-accepted`。发送消息、写 CRM 和确认 SQL 由下游处理。
+
+跟进期限按线索的有效法域、工作日历和时区，从 `asOf` 计算实际工作时数。P0 默认 4 个工作小时，注意跨休息时段、假日或调休时继续累计，输出带本地时区偏移的 ISO 时间。DQ 和 hold 省略 `slaDueAt`。
 
 ## 输入 / 输出契约
 

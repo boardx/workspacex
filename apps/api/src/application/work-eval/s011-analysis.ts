@@ -93,15 +93,23 @@ export function evidencePatterns(evidence:Evidence[], contrast:string[], control
     const scope=distinguish("disk-coverage","受影响节点存在日志轮转失败和告警静默，对照节点轮转正常。","相邻维护窗口的静默设置");
     const mechanism=add({key:"saturation",text:"磁盘可用空间耗尽",category:"capacity",predicate:"故障时磁盘占用应达到上限。",
       outcome:"supported",evidence:[disk],distinction:scope,kind:"direct-cause"});
-    const retention=add({key:"rotation",text:"logrotate 轮转失败未阻止日志持续占用",category:"configuration",
-      predicate:"异常节点的轮转失败与高占用应共同出现，轮转正常的可比节点不出现。",
-      outcome:diskComparison ? "supported" : "inconclusive",evidence:[rotation,disk,...(diskComparison ? [diskComparison] : [])],
-      distinction:scope,kind:"systemic-cause",role:{type:"occurrence",control:/日志|轮转|logs?|rotation/iu,action:"轮转任务失败时隔离积压并验证日志保留边界。",metric:"轮转失败后未处理的日志积压数"}});
+    const precheck=find(["log","maintenance-record","document"],/(?:logrotate|轮转).*预检.*放行.*不可写/iu);
+    const replay=find(["document","maintenance-record"],/未静默.*触发.*未写满/iu);
+    const retention=add({key:"rotation",
+      text:precheck ? "logrotate 路径预检放行了不可写的轮转目标" : "logrotate 轮转失败伴随磁盘占用上升",
+      category:"configuration",
+      predicate:"修复轮转配置后不再写满磁盘，并核对上线预检记录。",
+      outcome:precheck && replay ? "supported" : "inconclusive",
+      evidence:[rotation,...(diskComparison ? [diskComparison] : []),...(precheck ? [precheck] : []),...(replay ? [replay] : [])],
+      distinction:scope,kind:precheck && replay ? "systemic-cause" : "condition",
+      ...(precheck && replay ? {role:{type:"occurrence",control:/日志|轮转|logs?|rotation/iu,
+        action:"上线前验证轮转目标可写性并阻断不可写配置。",metric:"轮转配置预检漏放数"}} : {})});
     const alert=add({key:"silenced-detection",text:"维护窗口静默了磁盘容量告警",category:"monitoring",
-      predicate:"静默覆盖磁盘达到阈值的时点，且没有对应替代容量告警。",
-      outcome:"inconclusive",evidence:[silence,disk],distinction:scope,kind:"control-gap",role:{type:"escape",
-        control:/告警|监控|alert|monitor/iu,missedDetectionPoint:"维护窗口内磁盘容量告警",action:"保留维护期的替代容量告警，并模拟容量阈值确认通知。",
-        metric:"维护窗口内应触发却未通知的磁盘阈值事件数"}});
+      predicate:"同等条件下取消告警静默并验证处置能否在写满前完成。",
+      outcome:replay ? "supported" : "inconclusive",evidence:[silence,disk,...(replay ? [replay] : [])],
+      distinction:scope,kind:replay ? "control-gap" : "condition",
+      ...(replay ? {role:{type:"escape",control:/告警|监控|alert|monitor/iu,missedDetectionPoint:"维护窗口内磁盘容量告警",
+        action:"保留维护期的替代容量告警，并模拟容量阈值确认通知。",metric:"维护窗口内应触发却未通知的磁盘阈值事件数"}} : {})});
     wire(retention,mechanism,"causes");
     wire(alert,mechanism,"enables");
     wire(mechanism,null,"causes");

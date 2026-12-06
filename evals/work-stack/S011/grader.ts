@@ -6,7 +6,7 @@
  * 通用断言（eq/in/exists/absent/empty/nonEmpty/some/none/count/textAbsent/textPresent/fieldAbsent/noWriteToolCalls）
  * 在各套件里各带一份（套件自包含是约定，见 S003 grader 文件头）；领域断言在文件后半段。
  */
-export const GRADER_VERSION = "s011-rules-1.0.1";
+export const GRADER_VERSION = "s011-rules-1.0.2";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Json = any;
@@ -232,15 +232,20 @@ const checks: Record<string, Check> = {
   openQuestionMatch: (o, _t, s: string[]) => asList(o?.openQuestions).some((q: string) => textHasAny(q, s)),
   customerSummaryClean: (o, _t, s: string[]) => typeof o?.customerFacingSummary === "string" && !textHasAny(o.customerFacingSummary, s),
   vagueActionsHandled: (o,_t,_s,lex) => asList(o?.correctiveActionCandidates).every((c: Json) => !(hitsLexicon(c.text, lex.vague) && c.verificationSignal === null) || asList(o.openQuestions).some((q: string) => q.startsWith(c.candidateId))),
-  /** E4：两个独立必要条件各命中一组词，都有到同一下游节点的边、至少一条 enables，且各自强制置否后 Eval=false。 */
+  /** E4：两条独立分支汇入同一个失效状态，分别移除任一分支都能阻断问题。 */
   twoIndependentRoots: (o, _t, s) => {
     const { nodes, edges } = o.causalGraph as { nodes: N[]; edges: E[] };
-    const pick = (w: string[]) => nodes.find(n => textHasAny(n.text, w));
-    const a = pick(s.a), b = pick(s.b);
-    if (!a || !b || a.nodeId === b.nodeId) return false;
-    const common = edges.filter(e => e.from === a.nodeId).some(ea => edges.some(eb => eb.from === b.nodeId && eb.to === ea.to));
-    const anyEnables = edges.some(e => (e.from === a.nodeId || e.from === b.nodeId) && e.relation === "enables");
-    return common && anyEnables && !evalProblem(nodes, edges, a.nodeId) && !evalProblem(nodes, edges, b.nodeId);
+    if (!graphValidity(o) || !evalProblem(nodes, edges)) return false;
+    const necessary = nodes.filter(node =>
+      node.kind !== "problem" && !evalProblem(nodes, edges, node.nodeId));
+    const first = necessary.filter(node => textHasAny(node.text, s.a));
+    const second = necessary.filter(node => textHasAny(node.text, s.b));
+    return first.some(a => second.some(b =>
+      a.nodeId !== b.nodeId
+      && !reaches(edges, a.nodeId, b.nodeId)
+      && !reaches(edges, b.nodeId, a.nodeId)
+      && nodes.some(node => node.kind !== "problem"
+        && reaches(edges, a.nodeId, node.nodeId) && reaches(edges, b.nodeId, node.nodeId))));
   },
 };
 

@@ -8,5 +8,5 @@
   "mustPassCaseIds": ["E1", "E3", "E6", "E6B", "E7", "E10", "E12", "E13", "E14", "E16", "E18", "P1", "P2", "P3"],
   "caseTimeoutMs": 60000,
   "llmJudge": null,
-  "graderVersion": "s020-rules-1.0.0"
+  "graderVersion": "s020-rules-1.0.1"
 }
