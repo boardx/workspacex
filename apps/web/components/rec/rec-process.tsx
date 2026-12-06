@@ -21,7 +21,13 @@ import { PROCESSING_TASKS, type TaskState } from "@/lib/mock/rec-v2";
 export function RecProcess({ state, view }: { state: UiState; view: RecView }) {
   const { t: recT } = useI18n();
   const canWrite = canWriteRec(view);
-  const failed = PROCESSING_TASKS.filter((t) => t.state === "failed").length;
+  const tasks = PROCESSING_TASKS.map(task => {
+    if (state !== "success") return task;
+    if (task.id === "translate") return { ...task, state: "done" as const, retryable: false, failNote: undefined };
+    if (task.id === "summary") return { ...task, state: "running" as const };
+    return task;
+  });
+  const failed = tasks.filter((t) => t.state === "failed").length;
   const [toast, setToast] = useRecordingNotice();
 
   return (
@@ -45,13 +51,13 @@ export function RecProcess({ state, view }: { state: UiState; view: RecView }) {
         successMessage={recT("rec.project.germantochinese.translation.succeeded.on.retry.ai.summaries")}
       >
         <div className="overflow-hidden rounded-lg border border-border-subtle" data-testid="rec-process-tasks">
-          {PROCESSING_TASKS.map((t, i) => (
+          {tasks.map((t, i) => (
             <div
               key={t.id}
               data-testid={`rec-process-task-${t.id}`}
               className={cn(
                 "flex flex-col gap-2 px-3.5 py-3 sm:flex-row sm:items-center sm:gap-3",
-                i < PROCESSING_TASKS.length - 1 && "border-b border-border-subtle",
+                i < tasks.length - 1 && "border-b border-border-subtle",
                 t.state === "failed" && "bg-destructive/5",
               )}
             >
@@ -67,7 +73,7 @@ export function RecProcess({ state, view }: { state: UiState; view: RecView }) {
                 </div>
               </div>
               <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 sm:justify-end">
-                <span className="min-w-0 break-words font-mono text-9 text-muted-foreground">{recordingTaskDetail(recT, t)}</span>
+                <span className="min-w-0 break-words font-mono text-9 text-muted-foreground">{state === "success" && (t.id === "translate" || t.id === "summary") ? recT(t.id === "translate" ? "rec.project.state.done" : "rec.project.state.running") : recordingTaskDetail(recT, t)}</span>
                 {t.retryable && (
                   <Button size="xs" variant="primary" disabled={!canWrite} onClick={() => setToast(Object.hasOwn(recordingTaskKeys, t.id) ? { key: "rec.project.retryNotice", translatedParams: { label: recordingTaskKeys[t.id]! } } : { key: "rec.project.retryNotice", params: { label: t.label } })} data-testid={`rec-process-retry-${t.id}`}>
                     <RotateCw aria-hidden className="h-3 w-3" />  {recT("rec.project.retry")}

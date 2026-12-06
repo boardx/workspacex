@@ -3,6 +3,7 @@ import { RECORDING_DISPLAY_ZH } from "@/lib/recording-display-copy";
 export const recordingProjectZhCN = RECORDING_DISPLAY_ZH;
 
 export const recordingProjectEn = {
+  "rec.project.verify.previewCommit": "Review confirmation previewed on this page. No evidence has been stored.",
   "rec.project.retention.invalidDays": "Enter a positive whole number of days, or clear the field to use the organization default.",
   "rec.project.verify.uncertainSpeaker": "Uncertain",
   "rec.project.verify.overlapHint": "Speaker uncertain \u00b7 overlapping speech",
