@@ -196,7 +196,7 @@ function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetr
     if (!state) return;
     const stage = toGuidedResearchVisualStage({ currentNode: viewedNode, availableNodes: state.availableNodes }).current;
     const path = withProjectId(guidedResearchRoute(sessionId, stage), new URLSearchParams(window.location.search).get("projectId"));
-    if (`${window.location.pathname}${window.location.search}` !== path) window.history.replaceState({}, "", path);
+    if (window.location.pathname !== guidedResearchRoute(sessionId, stage)) window.history.replaceState(window.history.state, "", path);
   }, [viewedNode, loadingNode, browsing, chaptersOpen, sessionId, state]);
   const restoreVisualRoute = (stage: GuidedResearchVisualStage) => {
     const snapshot = snapshotRef.current;
@@ -565,12 +565,12 @@ function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetr
   if (state.generatedNodes.includes("brief")) completedStages.push("import");
   if (state.availableNodes.includes("research")) completedStages.push("plan");
   if (!processing && !state.errorCode && state.completed && state.report) completedStages.push("report");
-  const navigateVisual = (stage: GuidedResearchVisualStage) => {
+  const navigateVisual = (stage: GuidedResearchVisualStage, historyEntry?: "existing") => {
     const next = visualDestination(stage, state.availableNodes, loadingNode);
     if ((state.availableNodes.includes(next) || next === loadingNode || stage === "chapters" && state.availableNodes.includes("research"))) {
       setChaptersOpen(false);
       navigate(next);
-      window.history.pushState({}, "", withProjectId(guidedResearchRoute(sessionId, stage), new URLSearchParams(window.location.search).get("projectId")));
+      if (historyEntry !== "existing") window.history.pushState({}, "", withProjectId(guidedResearchRoute(sessionId, stage), new URLSearchParams(window.location.search).get("projectId")));
     }
   };
   const conversation = <GuidedResearchConversation embedded node={node} messages={state.messages} message={message} onMessageChange={setMessage} busy={busy} processing={processing}

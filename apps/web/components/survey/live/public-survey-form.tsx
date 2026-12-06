@@ -1,4 +1,5 @@
 "use client";
+import { surveyQuestionPages } from "@/lib/survey/question-pages";
 import { useI18n } from "@/lib/i18n/provider";
 import { LanguageSwitcher } from "@/components/shell/language-switcher";
 import { displaySurveyRuntimeError } from "@/lib/survey/display-runtime-error";
@@ -47,6 +48,7 @@ export function PublicSurveyForm({ token }: { token: string }) {
   const [submissionId] = React.useState(() => crypto.randomUUID());
   const uploadSession = React.useRef<Promise<string>>();
   const uploadToken = React.useRef<string>();
+  const [attachmentNames, setAttachmentNames] = React.useState<Record<string, string>>({});
   const started = React.useRef(0);
   const locked = React.useRef(false);
   const [loadAttempt, setLoadAttempt] = React.useState(0);
@@ -71,13 +73,7 @@ export function PublicSurveyForm({ token }: { token: string }) {
     };
   }, [token, loadAttempt]);
   const visible = visibleSurveyQuestions(data?.questions ?? [], answers);
-  const pages: survey.SurveyWorkflowQuestion[][] = [[]];
-  for (const question of visible) {
-    if (question.type === "page_break") {
-      if (pages[pages.length - 1]!.length) pages.push([]);
-    } else pages[pages.length - 1]!.push(question);
-  }
-  if (pages.length > 1 && !pages.at(-1)?.length) pages.pop();
+  const pages = surveyQuestionPages(visible);
   const hasValidationErrors = visible.some(question => errors[question.id]?.length);
   const currentPage = Math.min(page, pages.length - 1);
   const pageIndicator = React.useRef<HTMLParagraphElement>(null);
@@ -127,6 +123,7 @@ export function PublicSurveyForm({ token }: { token: string }) {
         attachmentId: string;
         name: string;
       };
+      setAttachmentNames(current => ({ ...current, [result.attachmentId]: result.name }));
       return { id: result.attachmentId, name: result.name };
     } finally {
       setPendingMaterialOperations((n) => n - 1);
@@ -260,6 +257,7 @@ export function PublicSurveyForm({ token }: { token: string }) {
                   value={answers[question.id]}
                   errors={errors[question.id]?.map(message => displaySurveyAnswerMessage(question, message, t))}
                   upload={upload}
+                  attachmentNames={attachmentNames}
                   removeUpload={removeUpload}
                   onChange={(value) => {
                     setAnswers((current) => ({

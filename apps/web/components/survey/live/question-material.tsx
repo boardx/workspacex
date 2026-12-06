@@ -28,6 +28,7 @@ export function QuestionMaterial({
   accept,
   maxFiles = 1,
   maxBytes,
+  attachmentNames,
 }: {
   questionId: string;
   signature?: boolean;
@@ -38,13 +39,15 @@ export function QuestionMaterial({
   accept?: string;
   maxFiles?: number;
   maxBytes?: number;
+  attachmentNames?: Record<string, string>;
 }) {
   const { t, locale } = useI18n();
   const [busy, setBusy] = React.useState(false);
   const [removing, setRemoving] = React.useState(false);
   const [error, setError] = React.useState<SurveyDisplayMessage | null>(null);
   const [pending, setPending] = React.useState<File>();
-  const [names, setNames] = React.useState<Record<string, string>>({});
+  const [localNames, setNames] = React.useState<Record<string, string>>({});
+  const names = attachmentNames ?? localNames;
   const [typed, setTyped] = React.useState("");
   const canvas = React.useRef<HTMLCanvasElement>(null);
   const lastPoint = React.useRef<{ x: number; y: number } | null>(null);
@@ -52,6 +55,11 @@ export function QuestionMaterial({
   const lock = React.useRef(false);
   async function send(file: File) {
     if (!upload || lock.current) return;
+    if (accept && !accept.split(",").some(extension => file.name.toLowerCase().endsWith(extension.trim().toLowerCase()))) {
+      setPending(undefined);
+      setError({ key: "survey.design.unsupportedFormat", params: { formats: accept } });
+      return;
+    }
     if (maxBytes && file.size > maxBytes) {
       setPending(undefined);
       setError(
@@ -65,7 +73,7 @@ export function QuestionMaterial({
     setPending(file);
     try {
       const asset = await upload(file, questionId);
-      setNames((current) => ({ ...current, [asset.id]: asset.name }));
+      if (!attachmentNames) setNames((current) => ({ ...current, [asset.id]: asset.name }));
       onChange([...value, asset.id]);
       setPending(undefined);
     } catch {
@@ -80,6 +88,7 @@ export function QuestionMaterial({
     if (element)
       element.getContext("2d")?.clearRect(0, 0, element.width, element.height);
     drawn.current = false;
+    setPending(undefined);
     setError(null);
     setTyped("");
   }
@@ -139,6 +148,11 @@ export function QuestionMaterial({
                 rect = element.getBoundingClientRect(),
                 ctx = element.getContext("2d");
               if (ctx) {
+                if (typed) {
+                  ctx.clearRect(0, 0, element.width, element.height);
+                  setTyped("");
+                }
+                setPending(undefined);
                 ctx.lineWidth = 3;
                 ctx.strokeStyle = "#111111";
                 ctx.lineTo(
@@ -164,7 +178,10 @@ export function QuestionMaterial({
               maxLength={80}
               value={typed}
               disabled={busy || !!value.length}
-              onChange={(e) => { setTyped(e.target.value); if (e.target.value.trim()) setError(null); }}
+              onChange={(event) => {
+                clear();
+                setTyped(event.target.value);
+              }}
             />
           </label>
           <div className="flex flex-wrap gap-2">
@@ -188,6 +205,7 @@ export function QuestionMaterial({
       ) : (
         <label className="block text-12">
           {t("survey.design.chooseFile")}
+          <span className="mt-1 block text-muted-foreground">{t("survey.design.fileCount", { count: value.length, max: maxFiles })}</span>
           {accept && <span className="mt-1 block text-muted-foreground">{t("survey.design.acceptedFormats", { formats: accept })}</span>}
           <Input
             type="file"
@@ -242,6 +260,7 @@ export function QuestionMaterial({
                 setError(null);
                 try {
                   await removeUpload?.(id, questionId);
+                  if (signature) clear();
                   onChange(value.filter((item) => item !== id));
                 } catch {
                   setError({ key: "survey.design.removeFailed" });
