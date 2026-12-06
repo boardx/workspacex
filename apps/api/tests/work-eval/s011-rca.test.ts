@@ -57,6 +57,18 @@ it("grades independent necessary branches through an intermediate node",()=>{
   expect(result()).toBe("fail");
 });
 
+it("accepts evidenced UTC timeline events and rejects relative time",async()=>{
+  const result=await runS011("E4G");
+  const skill=readFileSync(resolve(repo,"skills/work-resolution/root-cause-analysis/SKILL.md"),"utf8");
+  const manifest=parseYaml(/^---\n([\s\S]*?)\n---/u.exec(skill)?.[1] ?? "").metadata.work;
+  const validate=newWorkSkillSchemaValidator().compile(manifest.outputSchema);
+  expect(validate(result)).toBe(true);
+  const timeline=result.timeline as {atUtc:string}[];
+  expect(timeline).toHaveLength(3);
+  timeline[0]!.atUtc="3 days before incident";
+  expect(validate(result)).toBe(false);
+});
+
 it("keeps the verified audience as the only authority to reveal a role mapping",async()=>{
   const unresolved=await runS011("P3");
   expect(unresolved).toMatchObject({effectiveAudience:"unresolved",audienceEcho:"analysis-team"});
