@@ -22,7 +22,7 @@ describe("reference research workflow", () => {
     vi.mocked(executeResearchRuntime).mockImplementation((_input,callback)=>{callback!({type:"snapshot",state:{...saved,busy:true,leaseUntil:"2099-01-01T00:00:00Z"}});return new Promise(()=>undefined);});
     render(<GuidedResearchLive sessionId={initial.sessionId} onBack={vi.fn()}/>);
     fireEvent.change(await screen.findByRole("textbox",{name:"研究需求"}),{target:{value:"已持久化需求"}});
-    fireEvent.click(screen.getByRole("button",{name:"确认并继续"}));
+    fireEvent.click(screen.getByRole("button",{name:"下一步：研究计划"}));
     await act(async()=>{});
     await act(async()=>{await vi.advanceTimersByTimeAsync(4000);});
     expect(getResearchRuntimeProgress).toHaveBeenCalled();
@@ -116,7 +116,7 @@ describe("reference research workflow", () => {
     vi.mocked(executeResearchRuntime).mockResolvedValue({...runtimeFixture("outline"),version:5});
     render(<GuidedResearchLive sessionId="grs-live" onBack={vi.fn()}/>);
     fireEvent.change(await screen.findByRole("textbox",{name:"研究需求"}),{target:{value:"Revised European scope"}});
-    fireEvent.click(screen.getByRole("button",{name:"确认并继续"}));
+    fireEvent.click(screen.getByRole("button",{name:"下一步：研究计划"}));
     await waitFor(()=>expect(executeResearchRuntime).toHaveBeenCalledTimes(1));
     expect(vi.mocked(executeResearchRuntime).mock.calls[0]?.[0]).toMatchObject({action:"prepare_plan",draft:{node:"brief",value:{...initial.brief,goal:"Revised European scope"}}});
   });
@@ -148,7 +148,7 @@ describe("reference research workflow", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("上次资料研究已中断");
     expect(screen.getByRole("alert")).not.toHaveTextContent(/3 分钟|10 分钟|上限/);
     expect(screen.getByRole("button", { name: "继续生成" })).toBeEnabled();
-    expect(screen.queryByRole("button", { name: "确认并继续" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "下一步：研究计划" })).not.toBeInTheDocument();
     expect(screen.getByTestId("research-source-description-source1")).toHaveAttribute("href", initial.sources[0]!.url);
     expect(executeResearchRuntime).not.toHaveBeenCalled();
   });

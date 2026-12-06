@@ -156,7 +156,7 @@ describe("guided research reference layout", () => {
     expect(screen.queryByRole("button", { name: "上传文件" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "录音" })).not.toBeInTheDocument();
     expect(screen.queryByText("草稿与重新生成")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "确认并继续" }));
+    fireEvent.click(screen.getByRole("button", { name: "下一步：研究计划" }));
     expect(onContinue).toHaveBeenCalledOnce();
   });
 
