@@ -313,9 +313,9 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
       await assertPortFree(port, what);
     }
 
+    const present = ollamaUrl ? await listModels(ollamaUrl) : [];
     // #3749 B2.3：机器带得动且 9B 已在库里 ⇒ 用 9B；否则保持配置的模型。只换 c，后面的 env 都从 c 派生。
     if (ollamaUrl) {
-      const present = await listModels(ollamaUrl);
       const memoryGb = totalmem() / 1024 ** 3;
       const chosen = preferredChatModel({
         configured: c.chatModel, memoryGb, present, preferredInstalled: opts.preferredInstalledChatModel,
@@ -363,7 +363,11 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
     // #3749 R1：把聊天模型预加载进显存。冷加载实测 11.7 s（4B，Apple Silicon），而用户的第一条
     // 消息正好付这笔钱；`keep_alive` 只防卸载，防不了首次加载。不 await——启动不因此变慢，
     // 模型在用户还在看启动页时就位；失败只是没预热，不影响任何功能。
-    if (ollamaUrl) {
+    const chatModelInstalled = present.includes(c.chatModel);
+    if (ollamaUrl && !chatModelInstalled) {
+      warnings.push(`尚未安装本机聊天模型 ${c.chatModel}。可导入离线模型包或按需下载，选用后重启 WorkspaceX。`);
+    }
+    if (ollamaUrl && chatModelInstalled) {
       const url = ollamaUrl;
       if (!c.chatModel.endsWith(MLX_SUFFIX)) {
         void warmModel(url, c.chatModel).then((ms) => {
@@ -386,15 +390,14 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
         发出第一条消息，这段时间正好用来把权重装进内存。失败走和崩溃同一条
         健康通道（说人话、带影响），不是在日志里躺着。
 
-      跳过探测时（测试/离线）退回「找到了二进制」这条较弱的证据，而不是谎报不可用。
+      已安装的模型可做后台探测；未安装时提示导入，避免把预期的 404 当成加载故障。
 
       ⚠ **它必须放在选模型之后**（#3872 R21）。原先它在 `preferredChatModel` 前面，
         于是探的是配置里的 `qwen3.5:4b`，而 mac-arm64 包里只有 `qwen3.5:4b-mlx`——
         模型明明已经加载好在回话，每次启动十秒后都报一条「模型起不来」（实机日志
         00:19:02.919 探测起、.925 才换成 MLX）。
     */
-    const chatModelAnswers = ollamaBin !== null;
-    if (ollamaUrl !== null && opts.probeModels !== false) {
+    if (ollamaUrl !== null && chatModelInstalled && opts.probeModels !== false) {
       const modelBase = `${ollamaUrl}/v1`;
       log(`[model] 正在后台装载 ${c.chatModel}（不挡界面；首次加载权重可能要一分钟）`);
       deferredReady.push({
@@ -506,7 +509,7 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
     // ⚠ 这里**不要**再单独挂一份 `m.exited` 监听：那会和监督各说各话，
     //   而同一件事实声明在两处是本仓的头号病。
     /*
-      ⚠ 这里传的是「找到了 Ollama 二进制」这条**较弱**的证据。
+      ⚠ 这里传的是「当前聊天模型已安装」这条较弱的证据。
 
         R15 之前传的是「模型真的回了话」——那条更强，但代价是在关键路径上等 18 秒
         把权重装进内存。现在装载延后了，`up()` 返回的时刻还没有那条更强的证据，
@@ -516,7 +519,7 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
         **不要**在这里等延后项来凑那条强证据——那等于把 18 秒又加回来。
     */
     const capabilities = localCapabilities(c, {
-      chatModel: chatModelAnswers,
+      chatModel: chatModelInstalled,
       // 随包 python / 随包转写模型的部署里，「有没有」不等于 `.venv` 或数据目录里有没有——
       // 用这次启动真正解析到的东西回答。
       toolsAndSkills: launch !== null,
