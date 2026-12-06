@@ -1,6 +1,7 @@
 "use client";
 import * as React from "react";
 import { displaySurveyDiagnostic } from "@/lib/survey/display-diagnostic";
+import { surveyQuestionPages } from "@/lib/survey/question-pages";
 import { useI18n } from "@/lib/i18n/provider";
 import { translate, type MessageKey } from "@/lib/i18n/messages";
 import { createDisplaySurveyQuestion, surveyQuestionTypeLabel, surveyQuestionTypeDescription } from "@/lib/survey/question-display";
@@ -77,6 +78,8 @@ export function SurveyQuestionEditor({
   const [undoStack, setUndoStack] = React.useState<SurveyWorkflowQuestion[][]>([]);
   const [redoStack, setRedoStack] = React.useState<SurveyWorkflowQuestion[][]>([]);
   const [category, setCategory] = React.useState("全部");
+  const typeControl = React.useRef<HTMLSelectElement>(null);
+  const cancelType = React.useRef<HTMLButtonElement>(null);
   const [pendingType, setPendingType] = React.useState<SurveyQuestionType>();
   const [deleted, setDeleted] = React.useState<{
     question: SurveyWorkflowQuestion;
@@ -100,6 +103,19 @@ export function SurveyQuestionEditor({
     }
   }, [trialMode]);
   const [trialPage, setTrialPage] = React.useState(0);
+  const trialPageIndicator = React.useRef<HTMLParagraphElement>(null);
+  const trialScroller = React.useRef<HTMLDivElement>(null);
+  const focusTrialPage = React.useRef(false);
+  function navigateTrialPage(page: number) {
+    focusTrialPage.current = true;
+    setTrialPage(page);
+  }
+  React.useLayoutEffect(() => {
+    if (!focusTrialPage.current) return;
+    focusTrialPage.current = false;
+    trialPageIndicator.current?.focus({ preventScroll: true });
+    if (trialScroller.current) trialScroller.current.scrollTop = 0;
+  }, [trialPage]);
   const [editing, setEditing] = React.useState(!overviewFirst);
   const focusAfterModeChange = React.useRef(false);
   const modeAction = React.useRef<HTMLButtonElement>(null);
@@ -221,14 +237,7 @@ export function SurveyQuestionEditor({
     : questions;
   if (studioLayout && trialMode) {
     const trialQuestions = visibleSurveyQuestions(questions, trialAnswers);
-    const trialPages: SurveyWorkflowQuestion[][] = [[]];
-    for (const item of trialQuestions) {
-      if (item.type === "page_break") {
-        if (trialPages[trialPages.length - 1]!.length) trialPages.push([]);
-      } else {
-        trialPages[trialPages.length - 1]!.push(item);
-      }
-    }
+    const trialPages = surveyQuestionPages(trialQuestions);
     const currentTrialPage = Math.min(trialPage, trialPages.length - 1);
     return (
       <section aria-label={t("survey.design.trial")} className="flex min-h-0 flex-1 flex-col bg-muted/30 p-5 lg:h-full lg:overflow-hidden">
@@ -241,14 +250,14 @@ export function SurveyQuestionEditor({
             {t("survey.design.exitTrial")}
           </Button>
         </div>
-        <div className="mx-auto w-full max-w-4xl flex-1 overflow-y-auto survey-scrollbar bg-background px-5 py-7">
+        <div ref={trialScroller} className="mx-auto w-full max-w-4xl flex-1 overflow-y-auto survey-scrollbar bg-background px-5 py-7">
           <div className="mx-auto max-w-2xl space-y-7">
             <header className="border-b border-border pb-6 text-center">
               <h1 className="text-24 font-semibold tracking-tight">{surveyTitle || t("survey.design.untitledSurvey")}</h1>
               <p className="mt-2 text-12 text-muted-foreground">{t("survey.design.trialInstructions")}</p>
             </header>
             {trialPages.length > 1 && (
-              <p className="text-12 text-muted-foreground" aria-live="polite">
+              <p ref={trialPageIndicator} tabIndex={-1} className="text-12 text-muted-foreground" aria-live="polite">
                 {t("survey.design.pageCount", { page: currentTrialPage + 1, total: trialPages.length })}
               </p>
             )}
@@ -265,12 +274,12 @@ export function SurveyQuestionEditor({
             {trialPages.length > 1 && (
               <div className="flex flex-wrap gap-3 border-t border-border pt-5">
                 {currentTrialPage > 0 && (
-                  <Button type="button" variant="outline" onClick={() => setTrialPage(currentTrialPage - 1)}>
+                  <Button type="button" variant="outline" onClick={() => navigateTrialPage(currentTrialPage - 1)}>
                     {t("survey.design.previousPage")}
                   </Button>
                 )}
                 {currentTrialPage < trialPages.length - 1 && (
-                  <Button type="button" onClick={() => setTrialPage(currentTrialPage + 1)}>
+                  <Button type="button" onClick={() => navigateTrialPage(currentTrialPage + 1)}>
                     {t("survey.design.nextPage")}
                   </Button>
                 )}
@@ -612,6 +621,7 @@ export function SurveyQuestionEditor({
                 <label className="text-12">
                   {t("survey.design.questionType")}
                   <select
+                    ref={typeControl}
                     aria-label={t("survey.design.questionType")}
                     className="mt-1 w-full rounded-md border border-border bg-background p-2"
                     value={question.type}
@@ -651,32 +661,24 @@ export function SurveyQuestionEditor({
                   }
                 />
               </label>
-              {pendingType && (
-                <div
-                  role="alertdialog"
-                  aria-label={t("survey.design.confirmTypeTitle")}
-                  className="space-y-3 rounded-md border border-border bg-muted p-4"
-                >
-                  <p className="text-13">
-                    {t("survey.design.confirmTypeHint", { type: typeLabel(pendingType), options: question.options.length, rows: question.config?.rows?.length ?? 0 })}
-                  </p>
+              <Dialog open={!!pendingType} onOpenChange={open => { if (!open) setPendingType(undefined); }}>
+                <DialogContent role="alertdialog" hideClose
+                  onOpenAutoFocus={event => { event.preventDefault(); cancelType.current?.focus(); }}
+                  onCloseAutoFocus={event => { event.preventDefault(); typeControl.current?.focus(); }}>
+                  <DialogTitle>{t("survey.design.confirmTypeTitle")}</DialogTitle>
+                  <DialogDescription>
+                    {pendingType && t("survey.design.confirmTypeHint", { type: typeLabel(pendingType), options: question.options.length, rows: question.config?.rows?.length ?? 0 })}
+                  </DialogDescription>
                   <div className="flex gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => setPendingType(undefined)}
-                    >
+                    <Button type="button" ref={cancelType} variant="outline" onClick={() => setPendingType(undefined)}>
                       {t("survey.design.cancelType")}
                     </Button>
-                    <Button variant="primary"
-                      type="button"
-                      onClick={() => changeType(pendingType)}
-                    >
+                    <Button variant="primary" type="button" disabled={disabled || locked} onClick={() => { if (pendingType && !disabled && !locked) changeType(pendingType); }}>
                       {t("survey.design.confirmType")}
                     </Button>
                   </div>
-                </div>
-              )}
+                </DialogContent>
+              </Dialog>
               <SurveyQuestionSettings
                 key={question.id}
                 question={question}
