@@ -50,8 +50,8 @@ describe("workflow runtime list / runnable / publish / retry routes (HTTP)", () 
   const alice = () => as(e, ALICE, ORG);
   const bob = () => as(e, BOB, ORG);
   const admin = () => as(e, WF03_ADMIN, ORG);
-  const start = async (key: string, who = alice()) => {
-    const r = await who.post(`/workflows/${key}/instances`, { agentId: AGENT, requestId: rid(), input: { topic: "列表" } });
+  const start = async (key: string, who = alice(), projectId?: string, topic = "列表") => {
+    const r = await who.post(`/workflows/${key}/instances`, { agentId: AGENT, requestId: rid(), input: { topic, ...(projectId ? { projectId } : {}) } });
     expect(r.status).toBe(201);
     return r.body.instanceId as string;
   };
@@ -127,6 +127,45 @@ describe("workflow runtime list / runnable / publish / retry routes (HTTP)", () 
     expect(C.listMyApprovals.out.parse((await admin().get("/workflow-approvals")).body).items).toEqual([]);
     const decided = C.listMyApprovals.out.parse((await admin().get("/workflow-approvals?includeDecided=true")).body).items;
     expect(decided.map((i) => [i.instanceId, i.gate.decision])).toEqual([[id, "approved"]]);
+  }, 60_000);
+
+  it("scopes runs and both pending and decided gates to the recorded project before pagination", async () => {
+    const inProject = await start(DEMO_APPROVAL_WORKFLOW_KEY, alice(), "consult-retail", "retail");
+    const otherProject = await start(DEMO_APPROVAL_WORKFLOW_KEY, alice(), "consult-logistics", "logistics");
+    const unscoped = await start(DEMO_APPROVAL_WORKFLOW_KEY);
+    const othersInProject = await start(DEMO_APPROVAL_WORKFLOW_KEY, bob(), "consult-retail", "retail peer");
+    for (const id of [inProject, otherProject, unscoped, othersInProject]) {
+      await waitFor(() => admin().get<WorkflowInstanceProjection>(`/workflow-instances/${id}`), r => r.body.status === "awaiting_gate_decision");
+    }
+    const runPath = "/workflow-instances?projectId=consult-retail&limit=1";
+    const approvalPath = "/workflow-approvals?projectId=consult-retail";
+    expect(C.listMyInstances.out.parse((await alice().get(runPath)).body)).toEqual({
+      items: [expect.objectContaining({ instanceId: inProject, goal: "retail" })], nextCursor: null,
+    });
+    const team = C.listMyInstances.out.parse((await admin().get(runPath)).body);
+    expect(team.items).toHaveLength(1);
+    expect(team.nextCursor).not.toBeNull();
+    const next = C.listMyInstances.out.parse((await admin().get(runPath + `&cursor=${encodeURIComponent(team.nextCursor!)}`)).body);
+    expect([...team.items, ...next.items].map(run => run.instanceId).sort()).toEqual([inProject, othersInProject].sort());
+    expect(next.nextCursor).toBeNull();
+    expect((await alice().get("/workflow-instances?projectId=empty")).body).toEqual({ items: [], nextCursor: null });
+    expect((await admin().get("/workflow-approvals?projectId=empty")).body).toEqual({ items: [] });
+    expect((await alice().get(approvalPath)).body).toEqual({ items: [] });
+    const pending = C.listMyApprovals.out.parse((await admin().get(approvalPath)).body);
+    expect(pending.items.map(item => item.instanceId).sort()).toEqual([inProject, othersInProject].sort());
+
+    const projection = WorkflowInstanceProjection.parse((await admin().get(`/workflow-instances/${inProject}`)).body);
+    const verdict = await admin().post(`/workflow-instances/${inProject}/gates/${projection.openGate!.gateId}/approve`, {
+      expectedStateVersion: projection.stateVersion, requestId: rid(),
+    });
+    expect(verdict.status).toBe(200);
+    const decided = C.listMyApprovals.out.parse((await admin().get(approvalPath + "&includeDecided=true")).body);
+    expect(decided.items.find(item => item.instanceId === inProject)?.gate.decision).toBe("approved");
+    expect(decided.items.every(item => [inProject, othersInProject].includes(item.instanceId))).toBe(true);
+    expect(C.listMyApprovals.out.parse((await admin().get("/workflow-approvals?includeDecided=true")).body).items.map(item => item.instanceId).sort())
+      .toEqual([inProject, otherProject, unscoped, othersInProject].sort());
+    expect((await alice().get("/workflow-instances?projectId=")).status).toBe(400);
+    expect((await admin().get("/workflow-approvals?projectId=")).status).toBe(400);
   }, 60_000);
 
   it("GET /agents/:agentId/runnable-workflows lists the published built-ins for a runnable agent; unknown agent → 404", async () => {

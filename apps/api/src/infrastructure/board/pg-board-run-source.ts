@@ -79,9 +79,9 @@ export class PgBoardRunSource implements BoardRunSource {
            FROM workflow_instances i
            JOIN workflow_definition_versions v
              ON v.org_id = i.org_id AND v.key = i.workflow_key AND v.version = i.definition_version
-           LEFT JOIN workflow_events e ON e.org_id = i.org_id AND e.instance_id = i.id AND e.seq = 1
+           LEFT JOIN workflow_events e ON e.org_id = i.org_id AND e.instance_id = i.id AND e.seq = 1 AND e.type = 'instance_started'
           WHERE i.org_id = $1
-            AND ($2::text IS NULL OR e.data->'input'->>'projectId' = $2)
+            AND ($2::text IS NULL OR e.data->'input'->'projectId' = to_jsonb($2::text))
             AND ($3::text IS NULL OR i.initiator_user_id = $3)
           ORDER BY i.created_at DESC, i.id
           LIMIT 500`,

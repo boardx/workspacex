@@ -24,6 +24,7 @@ const text = {
     projects: "成果列表",
     files: "项目资料",
     workbench: "增长工作台",
+    workflow: "运行与审批",
     intro: "按咨询阶段查看应交成果和当前项目的固定版。产物编号用于把项目成果放回相应的交付项。",
     index: "七阶段交付清单",
     backToStage: "返回阶段",
@@ -44,6 +45,7 @@ const text = {
     projects: "Project outputs",
     files: "Project materials",
     workbench: "Growth workbench",
+    workflow: "Runs and approvals",
     intro: "See the deliverables expected at each stage and the project's pinned versions. Use the deliverable code to associate an output with its stage.",
     index: "Seven delivery stages",
     backToStage: "Back to stage",
@@ -140,6 +142,9 @@ export function ProjectDeliveryReview({
         <div className="flex flex-wrap gap-2">
           <Button asChild size="sm" variant="outline"><Link href={tabHref("content")}>{copy.files}</Link></Button>
           <Button asChild size="sm" variant="outline"><Link href={tabHref("growth")}>{copy.workbench}</Link></Button>
+          {overview && <Button asChild size="sm" variant="outline">
+            <Link href={`/workflows/board?projectId=${encodeURIComponent(overview.projectId)}`}>{copy.workflow}</Link>
+          </Button>}
         </div>
       </div>
       <header className="space-y-2 border-b border-border pb-4">

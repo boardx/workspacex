@@ -461,6 +461,7 @@ export const workflowRuntime = {
     in: z
       .object({
         status: z.array(WorkflowInstanceStatus).optional(),
+        projectId: z.string().trim().min(1).optional(),
         cursor: z.string().optional(),
         limit: z.number().int().min(1).max(100).default(20),
       })
@@ -524,7 +525,7 @@ export const workflowRuntime = {
   listMyApprovals: {
     method: "GET",
     path: "/workflow-approvals",
-    in: z.object({ includeDecided: z.boolean().default(false) }).strict(),
+    in: z.object({ includeDecided: z.boolean().default(false), projectId: z.string().trim().min(1).optional() }).strict(),
     out: z
       .object({
         items: z.array(
