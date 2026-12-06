@@ -37,6 +37,11 @@ export function PublicSurveyForm({ token }: { token: string }) {
   const [busy, setBusy] = React.useState(false);
   const [pendingMaterialOperations, setPendingMaterialOperations] = React.useState(0);
   const [done, setDone] = React.useState(false);
+  const submittedHere = React.useRef(false);
+  const confirmation = React.useRef<HTMLElement>(null);
+  React.useEffect(() => {
+    if (done && submittedHere.current) confirmation.current?.focus();
+  }, [done]);
   const [page, setPage] = React.useState(0);
   const [submissionId] = React.useState(() => crypto.randomUUID());
   const uploadSession = React.useRef<Promise<string>>();
@@ -199,6 +204,7 @@ export function PublicSurveyForm({ token }: { token: string }) {
           },
         },
       );
+      submittedHere.current = true;
       setDone(true);
     } catch (err) {
       setError(err instanceof Error ? err : { key: "survey.public.submitFailed" });
@@ -224,7 +230,7 @@ export function PublicSurveyForm({ token }: { token: string }) {
           }}>{t("survey.public.retry")}</Button>
         )}
         {done ? (
-          <section role="status" className="py-12 text-center text-16">
+          <section ref={confirmation} tabIndex={-1} role="status" className="py-12 text-center text-16">
             <SurveySuccessMarkdown markdown={data?.successMessageMarkdown ?? t("survey.public.success")}/>
           </section>
         ) : data ? (
@@ -259,7 +265,7 @@ export function PublicSurveyForm({ token }: { token: string }) {
                   }}
                 />
               ))}
-              <div className="flex flex-wrap gap-3">
+              <div className="flex flex-wrap gap-3 max-sm:[&_button]:min-h-11">
                 {currentPage > 0 && (
                   <Button
                     type="button"
@@ -274,7 +280,7 @@ export function PublicSurveyForm({ token }: { token: string }) {
                     {t("survey.public.next")}
                   </Button>
                 ) : (
-                  <Button variant="primary" type="submit" disabled={busy || !!pendingMaterialOperations}>
+                  <Button variant="primary" type="submit" aria-busy={busy} disabled={busy || !!pendingMaterialOperations}>
                     {busy ? t("survey.public.submitting") : t("survey.public.submit")}
                   </Button>
                 )}
