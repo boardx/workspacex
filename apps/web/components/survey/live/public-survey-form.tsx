@@ -6,6 +6,7 @@ import { displaySurveyMessage, type SurveyDisplayMessage } from "@/lib/survey/di
 import { displaySurveyAnswerMessage } from "@/lib/survey/display-answer-message";
 import * as React from "react";
 import type { survey } from "@repo/contracts";
+import { SurveySubmissionInputSchema } from "@repo/contracts/survey-runtime";
 import {
   validateSurveyAnswer,
   visibleSurveyQuestions,
@@ -46,7 +47,7 @@ export function PublicSurveyForm({ token }: { token: string }) {
   const [submissionId] = React.useState(() => crypto.randomUUID());
   const uploadSession = React.useRef<Promise<string>>();
   const uploadToken = React.useRef<string>();
-  const started = React.useRef(Date.now());
+  const started = React.useRef(0);
   const locked = React.useRef(false);
   const [loadAttempt, setLoadAttempt] = React.useState(0);
   React.useEffect(() => {
@@ -56,7 +57,11 @@ export function PublicSurveyForm({ token }: { token: string }) {
       { sessionToken: null },
     )
       .then((value) => {
-        if (active) { setData(value); setDone(!!value.alreadySubmitted); }
+        if (active) {
+          started.current = performance.now();
+          setData(value);
+          setDone(!!value.alreadySubmitted);
+        }
       })
       .catch((e) => {
         if (active) setError(e instanceof Error ? e : { key: "survey.runtimeError.network" });
@@ -200,7 +205,10 @@ export function PublicSurveyForm({ token }: { token: string }) {
             answers: Object.entries(answers)
               .filter(([id]) => ids.has(id))
               .map(([questionId, value]) => ({ questionId, value })),
-            durationSeconds: Math.floor((Date.now() - started.current) / 1000),
+            durationSeconds: Math.min(
+              SurveySubmissionInputSchema.shape.durationSeconds.removeDefault().maxValue ?? Infinity,
+              Math.max(0, Math.floor((performance.now() - started.current) / 1000)),
+            ),
           },
         },
       );

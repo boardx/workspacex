@@ -20,7 +20,7 @@ function published(questions = [question()]) { return { id: "raw-survey", title:
 async function mount() { let view!: ReturnType<typeof render>; await act(async () => { view = render(<I18nProvider initialLocale="zh-CN"><Driver /><PublicSurveyForm token="raw-token" /></I18nProvider>); }); return view; }
 async function load(value: ReturnType<typeof published> & { alreadySubmitted?: boolean; successMessageMarkdown?: string } = published()) { boundary.request.mockResolvedValueOnce(value); return mount(); }
 let clock = 100_000;
-beforeEach(() => { boundary.request.mockReset(); boundary.fetch.mockReset(); clock = 100_000; vi.spyOn(Date, "now").mockImplementation(() => clock); vi.stubGlobal("fetch", boundary.fetch); });
+beforeEach(() => { boundary.request.mockReset(); boundary.fetch.mockReset(); clock = 100_000; vi.spyOn(performance, "now").mockImplementation(() => clock); vi.stubGlobal("fetch", boundary.fetch); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 it("provides the shared language control during one pending anonymous token load", async () => {
   const pending = deferred<ReturnType<typeof published>>(); boundary.request.mockReturnValueOnce(pending.promise); await mount();
@@ -29,6 +29,21 @@ it("provides the shared language control during one pending anonymous token load
   expect(screen.getByRole("combobox", { name: "Language" })).toBe(switcher); expect(boundary.request).toHaveBeenCalledTimes(1);
   await act(async () => pending.resolve(published())); expect(screen.getByRole("heading", { name: rawTitle })).toBeVisible();
   expect(boundary.request).toHaveBeenCalledWith("/public/surveys/raw-token", { sessionToken: null });
+});
+it("measures time from loaded content and caps long-lived submissions at the API limit", async () => {
+  const pending = deferred<ReturnType<typeof published>>();
+  boundary.request.mockReturnValueOnce(pending.promise);
+  await mount();
+  clock += 60_000;
+  await act(async () => pending.resolve(published()));
+  fireEvent.change(screen.getByRole("textbox", { name: rawQuestion }), { target: { value: "答案" } });
+  boundary.request.mockRejectedValueOnce(new Error("retry"));
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "提交答卷" })));
+  expect(boundary.request.mock.calls[1]![1].body.durationSeconds).toBe(0);
+  clock += 8 * 24 * 60 * 60 * 1000;
+  boundary.request.mockResolvedValueOnce({ accepted: true });
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "提交答卷" })));
+  expect(boundary.request.mock.calls[2]![1].body.durationSeconds).toBe(604800);
 });
 it("retains authored answers, focus, selection and pagination without writes on locale changes", async () => {
   await load(published([question(), question({ id: "break", type: "page_break", title: "原分页", order: 2, required: false }), question({ id: "last", title: "原末题 {count}", type: "single", order: 3, options: ["原选项 {name}", "Raw B"], config: { optionIds: ["a", "b"] } })]));
