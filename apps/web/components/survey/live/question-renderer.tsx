@@ -319,6 +319,7 @@ export function SurveyQuestionRenderer({
             {field.label}
             {(field.required ?? q.required) ? " *" : ""}
             <Input
+              id={`answer-${q.id}-${field.id}`}
               minLength={config.minLength}
               maxLength={config.maxLength}
               aria-label={t("survey.design.fieldLabel", { title: label, field: field.label })}
@@ -624,6 +625,7 @@ export function SurveyQuestionRenderer({
     <fieldset
       id={`answer-${q.id}`}
       tabIndex={-1}
+      aria-invalid={errors.length ? true : undefined}
       aria-describedby={errors.length ? `error-${q.id}` : undefined}
       className="min-w-0 space-y-3"
     >
