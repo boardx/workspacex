@@ -42,6 +42,7 @@ export function SpeakerAssign({ state, view }: { state: UiState; view: RecView }
   }
   const [filter, setFilter] = React.useState<"all" | "low-confidence" | "pending-manual">("all");
 
+  const [pickedBySegment, setPickedBySegment] = React.useState<Record<string, string>>({});
   const assignedCount = Object.values(assign).filter(Boolean).length;
   const pending = TRANSCRIPT.filter((s) => s.status === "low-confidence" || s.status === "pending-manual");
   const shownPending = pending.filter((s) => filter === "all" || s.status === filter);
@@ -169,7 +170,7 @@ export function SpeakerAssign({ state, view }: { state: UiState; view: RecView }
             {shownPending.length === 0 ? (
               <p className="rounded-md border border-dashed border-border py-8 text-center text-11 text-muted-foreground" data-testid="rec-pending-empty">{recT("rec.project.no.segments.need.action.for.this.filter")}</p>
             ) : (
-              shownPending.map((seg) => <PendingRow key={seg.id} seg={seg} view={view} canWrite={canWrite} />)
+              shownPending.map((seg) => <PendingRow key={seg.id} seg={seg} view={view} canWrite={canWrite} picked={pickedBySegment[seg.id]} setPicked={value => setPickedBySegment(current => ({ ...current, [seg.id]: value }))} />)
             )}
           </section>
         </div>
@@ -178,10 +179,9 @@ export function SpeakerAssign({ state, view }: { state: UiState; view: RecView }
   );
 }
 
-function PendingRow({ seg, view, canWrite }: { seg: TranscriptSegment; view: RecView; canWrite: boolean }) {
+function PendingRow({ seg, view, canWrite, picked, setPicked }: { seg: TranscriptSegment; view: RecView; canWrite: boolean; picked?: string; setPicked: (value: string) => void }) {
   const { t: recT } = useI18n();
   const isOverlap = seg.status === "pending-manual";
-  const [picked, setPicked] = React.useState<string | null>(null);
   return (
     <div data-testid={`rec-pending-${seg.id}`} className={cn("flex flex-col gap-2 rounded-md border p-2.5", isOverlap ? "border-warning/40 bg-warning/5" : "border-warning/30 bg-warning/5")}>
       <div className="flex items-center gap-1.5">
@@ -198,7 +198,7 @@ function PendingRow({ seg, view, canWrite }: { seg: TranscriptSegment; view: Rec
           </p>
           <div className="flex flex-wrap items-center gap-1.5">
             {(seg.overlapCandidates ?? []).map((cid) => (
-              <Button key={cid} size="xs" variant={picked === cid ? "primary" : "outline"} disabled={!canWrite} onClick={() => setPicked(cid)} data-testid={`rec-overlap-pick-${seg.id}-${cid}`}>
+              <Button key={cid} size="xs" aria-pressed={picked === cid} variant={picked === cid ? "primary" : "outline"} disabled={!canWrite} onClick={() => setPicked(cid)} data-testid={`rec-overlap-pick-${seg.id}-${cid}`}>
 
                 {recT("rec.project.assign.to")} {speakerById(cid)?.alias ?? recordingSpeakerDisplay(recT, cid, view)}
               </Button>
@@ -206,7 +206,7 @@ function PendingRow({ seg, view, canWrite }: { seg: TranscriptSegment; view: Rec
             <Button size="xs" variant="ghost" disabled={!canWrite} data-testid={`rec-overlap-split-${seg.id}`}>
               <Split aria-hidden className="h-3 w-3" />  {recT("rec.project.split.into.two.segments")}
             </Button>
-            <Button size="xs" variant="ghost" disabled={!canWrite} onClick={() => setPicked("pending")} data-testid={`rec-overlap-keep-${seg.id}`}>{recT("rec.project.leave.unassigned")}</Button>
+            <Button size="xs" variant={picked === "pending" ? "primary" : "ghost"} aria-pressed={picked === "pending"} disabled={!canWrite} onClick={() => setPicked("pending")} data-testid={`rec-overlap-keep-${seg.id}`}>{recT("rec.project.leave.unassigned")}</Button>
           </div>
         </div>
       ) : (
