@@ -223,14 +223,20 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
     void refreshTags();
   }
 
+  const stoppingHistory = React.useRef(new Set<string>());
   async function stopLegacyTranscription(item: TranscriptionHistoryItem) {
+    if (stoppingHistory.current.has(item.id)) return;
+    stoppingHistory.current.add(item.id);
     setOperationError(null);
     try {
       const updated = await stopPersonalTranscription(item.id, sessionToken);
-      setItems((current) => current.map((entry) => entry.id === item.id ? toHistoryItem(updated) : entry));
+      setItems(current => current.map(entry => entry.id === item.id ? toHistoryItem(updated) : entry)
+        .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)));
       setNotice({ key: "rec.notice.stopped", name: item.title });
     } catch (error) {
       setOperationError(error instanceof Error ? error.message : "TRANSCRIPTION_STOP_FAILED");
+    } finally {
+      stoppingHistory.current.delete(item.id);
     }
   }
 
