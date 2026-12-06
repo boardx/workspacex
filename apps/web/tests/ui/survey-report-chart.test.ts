@@ -17,6 +17,10 @@ describe('template report chart',()=>{
   const svg=reportChartSvg({...block,rows:[{label:'均值',value:100/3,count:3}]});
   expect(svg).toContain('33.33');expect(svg).not.toContain('33.333333333');
  });
+ it('keeps small non-zero percentages distinguishable from zero',()=>{
+  const svg=reportChartSvg({...block, statistic:'percentage', rows:[{label:'低占比',value:0.004,count:1}]});
+  expect(svg).toContain('0.004%');
+ });
  it('sizes grouped labels using their full wrapped text',()=>{
   const rows=[{label:'很长的问题'.repeat(12),group:'A',value:1,count:1},{label:'另一道问题'.repeat(12),group:'B',value:2,count:1}];
   expect(reportChartHeight({...block,rows})).toBeGreaterThan(200);

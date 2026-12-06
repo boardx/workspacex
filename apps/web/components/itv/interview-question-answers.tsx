@@ -1,6 +1,7 @@
 "use client";
 import type { InterviewMarkdownDocument } from "@/lib/interview-markdown-api";
 import * as React from "react";
+import ReactMarkdown from "react-markdown";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { InterviewReportMarkdown } from "./interview-report-markdown";
 
@@ -38,7 +39,7 @@ function Answer({ title, markdown, document, offset }: { offset: number; title: 
   const id = React.useId();
   return <section className="border-b border-border py-3 last:border-b-0">
     <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(value => !value)} className="flex w-full items-start justify-between gap-3 rounded-lg p-2 text-left text-base font-semibold leading-7 transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-      <span className="min-w-0 [overflow-wrap:anywhere]">{title.replace(/\*\*/gu, "")}</span>{open ? <ChevronUp className="mt-1 size-5 shrink-0" aria-hidden /> : <ChevronDown className="mt-1 size-5 shrink-0" aria-hidden />}
+      <span className="min-w-0 [overflow-wrap:anywhere]"><ReactMarkdown allowedElements={["strong", "em", "code"]} unwrapDisallowed>{`# ${title}`}</ReactMarkdown></span>{open ? <ChevronUp className="mt-1 size-5 shrink-0" aria-hidden /> : <ChevronDown className="mt-1 size-5 shrink-0" aria-hidden />}
     </button>
     <div id={id} hidden={!open} className="px-2 pb-3"><InterviewReportMarkdown longForm headingIdPrefix={`answer-${offset}-`} document={document ? { ...document, markdown } : undefined} markdown={markdown} testId="itv-question-answer" /></div>
   </section>;

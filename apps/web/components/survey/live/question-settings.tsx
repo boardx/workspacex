@@ -4,6 +4,7 @@ import { useI18n } from "@/lib/i18n/provider";
 import {
   SURVEY_UPLOAD_ALLOWED_EXTENSIONS,
   surveyChoices,
+  canTriggerSurveyCondition,
   type SurveyWorkflowQuestion,
 } from "@repo/contracts/survey-question-types";
 import { Input } from "@/components/ui/input";
@@ -523,8 +524,10 @@ function RuleSettings({
     index = questions.findIndex((item) => item.id === q.id),
     previous = questions
       .slice(0, index)
-      .filter((item) => !["description", "page_break"].includes(item.type)),
+      .filter(canTriggerSurveyCondition),
     following = questions.slice(index + 1);
+  const choices = surveyChoices(q);
+  const available = choices.filter(choice => !config.jumpTo?.some(rule => rule.optionId === choice.id));
   const selectClass =
     "min-w-0 rounded-md border border-border bg-background p-2 text-12";
   return (
@@ -536,15 +539,14 @@ function RuleSettings({
             aria-label={t("survey.design.conditionQuestion", { index: index + 1 })}
             className={selectClass}
             value={rule.questionId}
-            onChange={(event) =>
-              patch({
-                visibleWhen: config.visibleWhen!.map((item, i) =>
-                  i === index
-                    ? { ...item, questionId: event.target.value, value: "" }
-                    : item,
-                ),
-              })
-            }
+            onChange={(event) => {
+              const trigger = previous.find(question => question.id === event.target.value);
+              if (trigger) patch({
+                visibleWhen: config.visibleWhen!.map((item, i) => i === index
+                  ? { ...item, questionId: trigger.id, value: surveyChoices(trigger)[0]?.id ?? "" }
+                  : item),
+              });
+            }}
           >
             {previous.map((item) => (
               <option key={item.id} value={item.id}>
@@ -636,8 +638,8 @@ function RuleSettings({
                   })
                 }
               >
-                {surveyChoices(q).map((item) => (
-                  <option key={item.id} value={item.id}>
+                {choices.map((item) => (
+                  <option key={item.id} value={item.id} disabled={item.id !== rule.optionId && !available.includes(item)}>
                     {item.label}
                   </option>
                 ))}
@@ -678,13 +680,13 @@ function RuleSettings({
           <Button
             type="button"
             variant="outline"
-            disabled={!following.length}
+            disabled={!following.length || !available.length}
             onClick={() =>
               patch({
                 jumpTo: [
                   ...(config.jumpTo ?? []),
                   {
-                    optionId: surveyChoices(q)[0]!.id,
+                    optionId: available[0]!.id,
                     targetId: following[0]!.id,
                   },
                 ],

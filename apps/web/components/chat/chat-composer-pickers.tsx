@@ -172,6 +172,14 @@ export function MicDevicePicker({
   }
   React.useEffect(() => { if (disabled) setOpen(false); }, [disabled]);
   const listRef = React.useRef<HTMLDivElement>(null);
+  const lastFocusedOption = React.useRef<HTMLElement | null>(null);
+  React.useLayoutEffect(() => {
+    if (!open) { lastFocusedOption.current = null; return; }
+    if (lastFocusedOption.current && !lastFocusedOption.current.isConnected && document.activeElement === document.body) {
+      const fallback = listRef.current?.querySelector<HTMLButtonElement>('[aria-selected="true"]') ?? triggerRef.current;
+      fallback?.focus();
+    }
+  }, [devices, open]);
   React.useEffect(() => {
     if (!open) return;
     const dismiss = (event: Event) => {
@@ -224,6 +232,7 @@ export function MicDevicePicker({
       </Button>
       {open ? (
         <div ref={listRef}
+          onFocusCapture={event => { if (event.target.getAttribute("role") === "option") lastFocusedOption.current = event.target; }}
           role="listbox"
           aria-label={t("audioInput.choose")}
           data-testid={testIdPrefix === "chat" ? "chat-mic-device-listbox" : `${testIdPrefix}-mic-device-listbox`}
@@ -232,7 +241,7 @@ export function MicDevicePicker({
           {/* 「系统默认」恒为第一项：不选具体设备就跟随系统，这是 deviceId=null 的语义。 */}
           <button
             type="button"
-            role="option"
+            role="option" tabIndex={-1}
             aria-selected={selectedDeviceId === null || selectedDeviceId === "default"}
             data-testid={testIdPrefix === "chat" ? "chat-mic-device-option-default" : `${testIdPrefix}-mic-device-option-default`}
             onClick={() => { onSelect(null); close(); }}
@@ -256,7 +265,7 @@ export function MicDevicePicker({
               <button
                 key={device.deviceId}
                 type="button"
-                role="option"
+                role="option" tabIndex={-1}
                 aria-selected={isSelected}
                 data-testid={testIdPrefix === "chat" ? `chat-mic-device-option-${device.deviceId}` : `${testIdPrefix}-mic-device-option-${device.deviceId}`}
                 onClick={() => { onSelect(device.deviceId); close(); }}
