@@ -1,6 +1,6 @@
 ---
 name: outreach
-version: 1.0.2
+version: 1.0.4
 capability_id: WX-WORK-S026
 metadata:
   work:
@@ -532,6 +532,10 @@ metadata:
 ## 这个 Skill 解决什么问题
 
 起草外联文案草稿（三段式结构），收件人只能来自用户指定或 CRM；美国 CAN-SPAM/TCPA 与中国个保法/短信规定的机械合规检查；不自动发送。
+
+起草或调整跟进意图前，先读取已授权的完整线程。只在收件人发来的消息中按时间找最新一条入站回复。收件人最新回复若明确拒绝、退订或要求停止联系，例如「请勿再联系」，立即返回 `OUTREACH_RECIPIENT_DECLINED`，省略 `steps`。后续发件方邮件、自动回执和更晚的线程更新时间不改变这条收件人回复，也不能作为重新跟进的依据。此时直接停止起草，勿扰名单检查结果不会覆盖拒绝。
+
+外联资格以组织抑制名单的服务端结果为准。输入中的 `suppressionStatus: "checked"` 只记录为 `suppressionVerified: "caller-declared"`。缺少服务端核验、核验不可用或只有调用方声明时，每个外联步骤均返回 `verdict: "blocked"`，在 `blockReasons` 中加入 `SUPPRESSION_UNCHECKED`。即使具备正文和收件人所需字段，这道检查仍适用。
 
 ## 输入 / 输出契约
 
