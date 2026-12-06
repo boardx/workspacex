@@ -141,7 +141,7 @@ export function RealtimeTranscriptionWorkspace({
   }, [dirtyDraft]);
   const [saving, setSaving] = React.useState(false);
   const [saveError, setSaveError] = React.useState<MessageKey | null>(null);
-  const [copied, setCopied] = React.useState(false);
+  const [copiedText, setCopiedText] = React.useState<string | null>(null);
   const [copyError, setCopyError] = React.useState<MessageKey | null>(null);
   const [copying, setCopying] = React.useState(false);
   const captureReturnBlocked = streamState === "recording" || streamState === "stopping";
@@ -155,22 +155,29 @@ export function RealtimeTranscriptionWorkspace({
   const canStop = recording || streamState === "connecting";
   const visibleContent = [session.content, interimSegment].filter(Boolean).join(session.content && interimSegment ? " " : "");
   const copyText = editing ? draft : visibleContent;
+  const copied = copiedText === copyText;
+  React.useEffect(() => {
+    if (copiedText === null) return;
+    const timer = window.setTimeout(() => setCopiedText(null), 1500);
+    return () => window.clearTimeout(timer);
+  }, [copiedText]);
+  const followingRef = React.useRef(true);
+  React.useEffect(() => { followingRef.current = true; }, [session.sessionId]);
   const transcriptScrollRef = React.useRef<HTMLDivElement>(null);
   const followTranscript = streamState === "recording" || streamState === "stopping";
   React.useEffect(() => {
     const body = transcriptScrollRef.current;
-    if (followTranscript && body) body.scrollTop = body.scrollHeight;
+    if (followTranscript && followingRef.current && body) body.scrollTop = body.scrollHeight;
   }, [followTranscript, visibleContent, session.sessionId]);
 
   async function copyContent() {
     if (copying) return;
     setCopying(true);
-    setCopied(false);
+    setCopiedText(null);
     setCopyError(null);
     try {
       await navigator.clipboard.writeText(copyText);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1_500);
+      setCopiedText(copyText);
     } catch {
       setCopyError("rec.workspace.copyFailed");
     } finally {
@@ -297,7 +304,10 @@ export function RealtimeTranscriptionWorkspace({
               </WorkflowActionBar>
             </div>
           ) : visibleContent ? (
-            <div ref={transcriptScrollRef} data-testid="rec-live-scroll" role="region"
+            <div ref={transcriptScrollRef} onScroll={event => {
+                const body = event.currentTarget;
+                followingRef.current = body.scrollHeight - body.clientHeight - body.scrollTop <= 4;
+              }} data-testid="rec-live-scroll" role="region"
               aria-label={t("rec.workspace.transcript")} tabIndex={0}
               className="mt-4 min-h-0 min-w-0 flex-1 overflow-y-auto rounded-lg bg-card p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
               <p data-testid="rec-live-content" className="w-full whitespace-pre-wrap text-left break-words text-14 leading-8 [overflow-wrap:anywhere]">{session.content}
