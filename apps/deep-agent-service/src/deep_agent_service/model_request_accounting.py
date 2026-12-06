@@ -19,6 +19,7 @@ import logging
 import os
 import sqlite3
 import stat
+import subprocess
 import uuid
 from datetime import datetime, timezone
 from hashlib import sha256
@@ -197,23 +198,33 @@ def validate_inflight_metadata(start, request_id):
 
 class Journal:
     def __init__(self, directory: str):
-        if fcntl is None or os.name != "posix":
+        self._windows = None
+        if os.name == "nt":
+            from deep_agent_service import windows_usage_files
+            self._windows = windows_usage_files
+        elif fcntl is None or os.name != "posix":
             raise RuntimeUsageError("usage_accounting_platform_unsupported")
         root = Path(directory)
         if not directory or not root.is_absolute():
             raise RuntimeUsageError("usage_persistent_spool_unconfigured")
-        root.mkdir(mode=0o700, parents=True, exist_ok=True)
-        root_info = root.lstat()
-        if not stat.S_ISDIR(root_info.st_mode) or root_info.st_uid != os.getuid() or root_info.st_mode & 0o077:
-            raise RuntimeUsageError("usage_persistent_spool_permissions_invalid")
         self.path = root / "model-usage.sqlite3"
-        spool_fd = os.open(self.path, os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0) | os.O_NONBLOCK, 0o600)
-        try:
-            spool_info = os.fstat(spool_fd)
-            if not stat.S_ISREG(spool_info.st_mode) or spool_info.st_uid != os.getuid() or spool_info.st_mode & 0o077:
+        if self._windows:
+            try:
+                self._windows.ensure_private_root(root)
+            except (OSError, subprocess.SubprocessError) as error:
+                raise RuntimeUsageError("usage_persistent_spool_permissions_invalid") from error
+        else:
+            root.mkdir(mode=0o700, parents=True, exist_ok=True)
+            root_info = root.lstat()
+            if not stat.S_ISDIR(root_info.st_mode) or root_info.st_uid != os.getuid() or root_info.st_mode & 0o077:
                 raise RuntimeUsageError("usage_persistent_spool_permissions_invalid")
-        finally:
-            os.close(spool_fd)
+            spool_fd = os.open(self.path, os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0) | os.O_NONBLOCK, 0o600)
+            try:
+                spool_info = os.fstat(spool_fd)
+                if not stat.S_ISREG(spool_info.st_mode) or spool_info.st_uid != os.getuid() or spool_info.st_mode & 0o077:
+                    raise RuntimeUsageError("usage_persistent_spool_permissions_invalid")
+            finally:
+                os.close(spool_fd)
         self.fault_path = root / "receipt-durability-fault"
         with self.connect() as db:
             db.execute("CREATE TABLE IF NOT EXISTS pending(id TEXT PRIMARY KEY, receiver TEXT NOT NULL, run_id TEXT NOT NULL, payload TEXT NOT NULL, last_attempt_order INTEGER NOT NULL DEFAULT 0)")
@@ -225,10 +236,14 @@ class Journal:
             if "last_attempt_order" not in {row[1] for row in db.execute("PRAGMA table_info(inflight)")}:
                 db.execute("ALTER TABLE inflight ADD COLUMN last_attempt_order INTEGER NOT NULL DEFAULT 0")
             db.execute("CREATE TABLE IF NOT EXISTS lock_candidates(id TEXT PRIMARY KEY, last_attempt_order INTEGER NOT NULL DEFAULT 0)")
-        self.path.chmod(0o600)
+        if not self._windows:
+            self.path.chmod(0o600)
 
     def persist_fault(self):
         # Independent constant-only file; never persist content, identity or secrets.
+        if self._windows:
+            self._windows.publish_fault_marker(self.fault_path, b"usage_receipt_durability_fault\n")
+            return
         flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
         try:
             fd = os.open(self.fault_path, flags, 0o600)
@@ -247,6 +262,11 @@ class Journal:
             os.fsync(fd)
         finally:
             os.close(fd)
+        self._sync_directory()
+
+    def _sync_directory(self):
+        if self._windows:
+            return  # The receipt WAL and write-through fault marker persist Windows changes.
         directory_fd = os.open(self.path.parent, os.O_RDONLY)
         try:
             os.fsync(directory_fd)
@@ -260,8 +280,12 @@ class Journal:
 
     @contextmanager
     def connect(self):
+        if self._windows:
+            self._windows.verify_regular_files(self.path, Path(f"{self.path}-wal"), Path(f"{self.path}-shm"))
         db = sqlite3.connect(self.path, timeout=5)
         try:
+            if self._windows and db.execute("PRAGMA journal_mode=WAL").fetchone()[0] != "wal":
+                raise RuntimeUsageError("usage_persistent_spool_durable_mode_unavailable")
             db.execute("PRAGMA synchronous=FULL")
             with db:
                 yield db
@@ -296,25 +320,25 @@ class Journal:
         path = self.path.parent / ("inflight-" + request_id + ".lock")
         with self.connect() as db:
             db.execute("INSERT OR IGNORE INTO lock_candidates(id) VALUES(?)", (request_id,))
-        fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NONBLOCK | getattr(os, "O_NOFOLLOW", 0), 0o600)
+        fd = self._windows.open_exclusive_lock(path) if self._windows else os.open(
+            path, os.O_RDWR | os.O_CREAT | os.O_NONBLOCK | getattr(os, "O_NOFOLLOW", 0), 0o600)
         try:
             info = os.fstat(fd)
-            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
-                raise RuntimeUsageError("usage_inflight_lock_invalid")
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            if not self._windows:
+                if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+                    raise RuntimeUsageError("usage_inflight_lock_invalid")
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
             current = path.lstat()
-            if not stat.S_ISREG(current.st_mode) or (info.st_dev, info.st_ino) != (current.st_dev, current.st_ino):
+            regular = self._windows.safe_entry(current) if self._windows else stat.S_ISREG(current.st_mode)
+            if not regular or (info.st_dev, info.st_ino) != (current.st_dev, current.st_ino):
                 raise RuntimeUsageError("usage_inflight_lock_inode_changed")
             # GC may have removed the candidate before this open. Re-register while
             # holding the verified current inode so its next scan cannot unlink it.
             with self.connect() as db:
                 db.execute("INSERT OR IGNORE INTO lock_candidates(id) VALUES(?)", (request_id,))
-            os.fsync(fd)
-            directory = os.open(self.path.parent, os.O_RDONLY)
-            try:
-                os.fsync(directory)
-            finally:
-                os.close(directory)
+            if not self._windows:
+                os.fsync(fd)
+                self._sync_directory()
             return fd
         except BaseException:
             os.close(fd)
@@ -388,11 +412,7 @@ class Journal:
                     if not stat.S_ISREG(current.st_mode) or (current.st_dev, current.st_ino) != (locked.st_dev, locked.st_ino):
                         raise RuntimeUsageError("usage_inflight_lock_inode_changed")
                     path.unlink()
-                    directory = os.open(self.path.parent, os.O_RDONLY)
-                    try:
-                        os.fsync(directory)
-                    finally:
-                        os.close(directory)
+                    self._sync_directory()
                     db.execute("DELETE FROM lock_candidates WHERE id=?", (request_id,))
                     removed += 1
             finally:

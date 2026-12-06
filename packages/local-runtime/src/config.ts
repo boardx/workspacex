@@ -210,7 +210,7 @@ export const paths = {
   sessions: (c: PathsOf) => join(c.dataDir, "sessions.json"),
   models: (c: PathsOf) => join(c.dataDir, "models"),
   logs: (c: PathsOf) => join(c.dataDir, "logs"),
-  usageSpool: (c: PathsOf) => resolve(c.dataDir, "usage-spool"),
+  usageSpool: (c: PathsOf) => resolve(c.dataDir, process.platform === "win32" ? "usage-spool-private" : "usage-spool"),
   sandboxIn: (c: PathsOf) => join(c.dataDir, "sandbox", "in"),
   sandboxOut: (c: PathsOf) => join(c.dataDir, "sandbox", "out"),
   seedState: (c: PathsOf) => join(c.dataDir, "seed-state.json"),

@@ -1,28 +1,10 @@
 import { execFile } from "node:child_process";
-import { lstat } from "node:fs/promises";
+import { lstat, readFile } from "node:fs/promises";
 import { win32 } from "node:path";
 import { promisify } from "node:util";
 
 const run = promisify(execFile);
 const verified = new Map<string, Promise<{ dev: number; ino: number }>>();
-const script = `
-$ErrorActionPreference = 'Stop'
-$path = $env:WORKSPACEX_RECEIPT_ACL_PATH
-$sidType = [System.Security.Principal.SecurityIdentifier]
-$owner = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
-$security = [System.Security.AccessControl.DirectorySecurity]::new()
-$security.SetOwner($owner)
-$security.SetAccessRuleProtection($true, $false)
-$security.AddAccessRule([System.Security.AccessControl.FileSystemAccessRule]::new(
-  $owner, 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow'))
-$directory = [System.IO.Directory]::CreateDirectory($path, $security)
-if ($directory.Attributes -band [System.IO.FileAttributes]::ReparsePoint) { throw 'reparse point' }
-$actual = $directory.GetAccessControl()
-if (-not $actual.AreAccessRulesProtected -or $actual.GetOwner($sidType) -ne $owner) { throw 'unsafe owner or inheritance' }
-foreach ($rule in $actual.GetAccessRules($true, $true, $sidType)) {
-  if ($rule.AccessControlType -eq 'Allow' -and $rule.IdentityReference -ne $owner) { throw 'unexpected access rule' }
-}
-`;
 
 async function directoryIdentity(path: string) {
   const stat = await lstat(path);
@@ -37,6 +19,8 @@ async function checkWindowsDirectory(directory: string) {
   await directoryIdentity(win32.dirname(directory));
   const powershell = win32.join(systemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
   try {
+    const source = new URL("../../../../../packages/local-runtime/src/private-windows-journal.ps1", import.meta.url);
+    const script = await readFile(source, "utf8");
     await run(powershell, ["-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")], {
       env: { SystemRoot: systemRoot, WORKSPACEX_RECEIPT_ACL_PATH: directory },
       windowsHide: true,

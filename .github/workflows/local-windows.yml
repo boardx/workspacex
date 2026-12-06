@@ -47,6 +47,10 @@ jobs:
         run: pnpm exec vitest run --reporter=verbose 2>&1 | tee "$RUNNER_TEMP/unit.log"; exit ${PIPESTATUS[0]}
 
       - uses: astral-sh/setup-uv@v7.0.0
+      - name: verify the Python usage journal on Windows
+        working-directory: apps/deep-agent-service
+        run: uv run --python 3.11 --locked --extra dev pytest -q tests/test_desktop_usage_journal.py
+
       - name: bundle relocatable Python for deep-agent
         id: python
         continue-on-error: true
