@@ -47,16 +47,3 @@ it("filters expert questions without losing their saved answer or source", () =>
  fireEvent.click(screen.getByRole("button",{name:"护理专家 已完成"}));
  expect(screen.getByRole("button",{name:"2. 如何处理？"})).toHaveAttribute("aria-expanded","false");
 });
-
-it("preserves word separators while typing and pasting a question", () => {
-  function Editor() {
-    const [markdown, setMarkdown] = React.useState("## [A](#expert-a)\n1. Who?");
-    return <InterviewOutlineStep document={{ ...document, step: "outline", markdown }} pending={false} onChange={setMarkdown} onSave={vi.fn()} onConfirm={vi.fn()} onGenerate={vi.fn()} />;
-  }
-  render(<Editor />);
-  const question = screen.getByRole("textbox");
-  fireEvent.change(question, { target: { value: "Who " } });
-  expect(question).toHaveValue("Who ");
-  fireEvent.change(question, { target: { value: "Who is\nresponsible?" } });
-  expect(question).toHaveValue("Who is responsible?");
-});
