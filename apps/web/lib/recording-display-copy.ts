@@ -2,6 +2,7 @@ import { WITHDRAWAL_FLOW, WITHDRAWAL_SLA_SUMMARY } from "@/lib/withdrawal-flow";
 
 /** Fixed display copy shared by dictionaries and preview fixtures; no mock/runtime imports. */
 export const RECORDING_DISPLAY_ZH = {
+  "rec.project.retention.invalidDays": "请输入正整数天数，或清空以使用组织默认值。",
   "rec.project.verify.uncertainSpeaker": "不确定",
   "rec.project.verify.overlapHint": "发言人不确定 · 两人重叠",
   "rec.project.verify.painMarker": "痛点",

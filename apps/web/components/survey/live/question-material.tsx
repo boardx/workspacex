@@ -80,6 +80,7 @@ export function QuestionMaterial({
     if (element)
       element.getContext("2d")?.clearRect(0, 0, element.width, element.height);
     drawn.current = false;
+    setPending(undefined);
     setError(null);
     setTyped("");
   }
@@ -139,6 +140,11 @@ export function QuestionMaterial({
                 rect = element.getBoundingClientRect(),
                 ctx = element.getContext("2d");
               if (ctx) {
+                if (typed) {
+                  ctx.clearRect(0, 0, element.width, element.height);
+                  setTyped("");
+                }
+                setPending(undefined);
                 ctx.lineWidth = 3;
                 ctx.strokeStyle = "#111111";
                 ctx.lineTo(
@@ -164,7 +170,10 @@ export function QuestionMaterial({
               maxLength={80}
               value={typed}
               disabled={busy || !!value.length}
-              onChange={(e) => { setTyped(e.target.value); if (e.target.value.trim()) setError(null); }}
+              onChange={(event) => {
+                clear();
+                setTyped(event.target.value);
+              }}
             />
           </label>
           <div className="flex flex-wrap gap-2">
@@ -242,6 +251,7 @@ export function QuestionMaterial({
                 setError(null);
                 try {
                   await removeUpload?.(id, questionId);
+                  if (signature) clear();
                   onChange(value.filter((item) => item !== id));
                 } catch {
                   setError({ key: "survey.design.removeFailed" });
