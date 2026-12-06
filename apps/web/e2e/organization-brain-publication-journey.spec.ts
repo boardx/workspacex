@@ -171,6 +171,7 @@ test("adopts project evidence, publishes the decision, and cites it in a separat
     await expect(member.getByTestId(`brain-org-claim-${publishedId}`)).toBeVisible();
     await member.getByRole("link", { name: "帮我做决策" }).click();
     await expect(member.getByText("已关联组织知识。")).toBeVisible();
+    await expect(member.getByTestId("chat-task-workbench-context-chip-memory")).toHaveText("记忆按访问权限检索");
     await member.screenshot({ path: info.outputPath("15-02-member-handoff-mobile.png") });
 
     await login(outsider, F.workflowRunsEmail, F.workflowRunsPassword);
