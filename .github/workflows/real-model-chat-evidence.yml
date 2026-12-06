@@ -40,11 +40,15 @@
 # 判决同时打进 job log（`01-verdict.txt` 的同一份内容），读 `get_job_logs` 就能拿到结论，
 # 不必先下载 artifact。写盘的每一个字符串都过 `scrubSecrets`。
 name: real-model-chat-evidence
-run-name: ${{ inputs.owned_failure_readonly && 'devapp-aidt-owned-failure-readonly' || inputs.aidt_auth_readonly && 'devapp-aidt-auth-readonly' || (inputs.evidence_request_id && format('devapp-exact:{0}:{1}', inputs.evidence_attempt, inputs.evidence_request_id) || 'real-model-chat-evidence') }}
+run-name: ${{ inputs.qa_chat_failure_trace && 'devapp-qa-chat-failure-trace' || inputs.owned_failure_readonly && 'devapp-aidt-owned-failure-readonly' || inputs.aidt_auth_readonly && 'devapp-aidt-auth-readonly' || (inputs.evidence_request_id && format('devapp-exact:{0}:{1}', inputs.evidence_attempt, inputs.evidence_request_id) || 'real-model-chat-evidence') }}
 
 on:
   workflow_dispatch:
     inputs:
+      qa_chat_failure_trace:
+        description: Classify retained API logs for the fixed synthetic Devapp Chat run IDs in issue 7626
+        type: boolean
+        default: false
       owned_failure_readonly:
         description: Fixed existing owned-run failure reader; existing reusable consultant only, no model
         type: boolean
@@ -89,8 +93,116 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  qa-chat-failure-trace:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.qa_chat_failure_trace && !inputs.aidt_auth_readonly && !inputs.owned_failure_readonly }}
+    runs-on: [self-hosted, linux, x64, workspacex]
+    permissions: {}
+    timeout-minutes: 4
+    steps:
+      - name: Classify only the recorded synthetic QA Chat failures
+        working-directory: ${{ runner.temp }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import collections
+          import json
+          import re
+          import subprocess
+
+          # Run IDs and UTC windows from #7626. This job emits labels and counts, never raw logs.
+          windows = (
+              ("2026-12-05T12:58:35Z", "2026-12-05T12:59:05Z", {
+                  "ddd3822b-de66-46e5-9075-17b965c4c9d5",
+                  "8b66a2b7-c69e-4713-8226-4fc2a50046e7",
+                  "1941426a-8d24-4a0d-84e2-c33d56a49d35",
+              }),
+              ("2026-12-05T13:36:55Z", "2026-12-05T13:37:23Z", {
+                  "f7a2f5f4-3c95-4e12-a9a2-12657e23601f",
+              }),
+              ("2026-12-05T13:58:50Z", "2026-12-05T13:59:23Z", {
+                  "8c1178f9-4fa2-4aad-a1c3-590310fe26d0",
+              }),
+          )
+          patterns = {
+              "executor_defect": r"agent run executor defect",
+              "model_failure": r"agent run model call failed",
+              "credit_required": r"CREDIT_REQUIRED|credit_required",
+              "credit_accounting_unavailable": r"CREDIT_ACCOUNTING_UNAVAILABLE|credit_accounting_unavailable",
+              "usage_ownership_unconfigured": r"runtime_usage_ownership_unconfigured",
+              "runtime_configuration_invalid": r"native_runtime_configuration_invalid|live interjection callback is not configured",
+              "runtime_transport": r"deep agent (?:thread|run).*failed with HTTP|provider_transport_failed",
+              "provider_rejected": r"provider_rejected|deep agent run ended with status",
+              "provider_output_empty": r"provider returned neither content nor a progress event|succeeded but produced no assistant message",
+              "aidt_receipt_unavailable": r"AIDT context application receipt unavailable",
+          }
+
+          def read_only(args, include_stderr=False):
+              try:
+                  result = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                          text=True, errors="replace", timeout=8, check=False)
+              except (FileNotFoundError, subprocess.TimeoutExpired, PermissionError):
+                  return None
+              if result.returncode != 0:
+                  return None
+              return result.stdout + ("\n" + result.stderr if include_stderr else "")
+
+          def classify(log, ids):
+              rows = {run: collections.Counter() for run in ids}
+              for line in log.splitlines():
+                  for run in ids:
+                      if run not in line:
+                          continue
+                      rows[run]["matched_lines"] += 1
+                      for label, pattern in patterns.items():
+                          if re.search(pattern, line, re.IGNORECASE):
+                              rows[run][label] += 1
+              return rows
+
+          api_image_repository = 'workspacex-cn-prod-registry.cn-shanghai.cr.aliyuncs.com/workspacex-prod/api'
+          docker = ["/usr/bin/docker", "--host", "unix:///var/run/docker.sock"]
+          listing = read_only([*docker, "ps", "-a", "--format", "{{.ID}}\t{{.Image}}\t{{.Names}}"])
+          entries = [line.split("\t", 2) for line in (listing or "").splitlines()]
+          containers = []
+          for entry in entries:
+              if len(entry) != 3 or not re.fullmatch(r"[a-f0-9]{12,64}", entry[0]):
+                  continue
+              identifier, image, name = entry
+              if (image.startswith((api_image_repository + "@", api_image_repository + ":"))
+                  or re.fullmatch(r"(?:workspacex(?:-devapp)?|wsx-devapp|devapp)[-_]api(?:[-_]\d+)?", name)):
+                  containers.append(identifier)
+          exact_source = "1d13d24aa83ec8675f34d5ea48d94c3cc32908ad"
+          inspected = 0
+          exact_api = []
+          for entry in entries[:30]:
+              if len(entry) != 3 or not re.fullmatch(r"[a-f0-9]{12,64}", entry[0]):
+                  continue
+              identifier = entry[0]
+              metadata = read_only([*docker, "inspect", "--format",
+                                    '{{.Config.WorkingDir}}\t{{index .Config.Labels "org.opencontainers.image.revision"}}',
+                                    identifier])
+              if metadata is None:
+                  continue
+              inspected += 1
+              if metadata.rstrip() == "/opt/workspacex/apps/api\t" + exact_source:
+                  exact_api.append(identifier)
+          containers = list(dict.fromkeys(exact_api + containers))
+          print(json.dumps({"docker_inventory_readable": listing is not None,
+                            "containers_visible": len(entries), "containers_inspected": inspected,
+                            "exact_api_containers": len(exact_api), "api_containers": len(containers)}))
+          for start, end, ids in windows:
+              logs = {"journal": read_only(["journalctl", "-u", "workspacex-api", "--since", start,
+                                             "--until", end, "--no-pager", "--quiet"])}
+              for index, container in enumerate(containers[:4], start=1):
+                  logs[f"api_container_{index}"] = read_only([*docker, "logs", "--since", start, "--until", end, container], include_stderr=True)
+              for source, log in logs.items():
+                  result = {"source": source, "from": start, "until": end, "readable": log is not None}
+                  if log is not None:
+                      result["qa_runs"] = classify(log, ids)
+                  print(json.dumps(result, sort_keys=True))
+          PY
+
   verify:
-    if: ${{ !inputs.aidt_auth_readonly && !inputs.owned_failure_readonly }}
+    if: ${{ !inputs.aidt_auth_readonly && !inputs.owned_failure_readonly && !inputs.qa_chat_failure_trace }}
     runs-on: [self-hosted, linux, x64, workspacex]
     permissions:
       contents: read
@@ -176,7 +288,7 @@ jobs:
           exit 1
 
   readonly-gates:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.aidt_auth_readonly && !inputs.owned_failure_readonly }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.aidt_auth_readonly && !inputs.owned_failure_readonly && !inputs.qa_chat_failure_trace }}
     runs-on: [self-hosted, linux, x64, workspacex]
     permissions:
       contents: read
@@ -292,7 +404,7 @@ jobs:
           fi
 
   owned-failure-readonly:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.owned_failure_readonly }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.owned_failure_readonly && !inputs.qa_chat_failure_trace }}
     runs-on: [self-hosted, linux, x64, workspacex]
     environment: aidt-devapp-qa
     permissions:
