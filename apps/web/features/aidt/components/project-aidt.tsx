@@ -752,7 +752,7 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
           : <AidtStageNavigation stageNumber={step.id} href={id => aidtHref(projectId, id) + (search.get("history") === "1" ? "&history=1" : "")} reportHref={reportHref} reportActive={tool === "report" || reportMode} completed={completedStages} />}
         {activeEntityId && artifactConfirmed && currentStage && <>
           {guide && reportMode && reportHistoryScope && <AidtReportVersions scope={reportHistoryScope} confirmedRevision={shared.report.confirmedAtRevision ?? undefined} reportEntityId={reportEntityId} />}
-          {advance}
+          {problemStep && advance}
         </>}
 
         {activeEntityId && <div ref={setThreadShareTarget} className="ml-2 flex shrink-0 items-center" />}
@@ -866,6 +866,11 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
               </ChatHostConversationContext.Provider>
             </div> : guide ? <div className="min-h-0 flex-1 overflow-auto">{guide}</div> : <ProjectConversations key={uiScope} projectId={projectId} canWrite={false} />}
               </div>
+              {!problemStep && activeEntityId && artifactConfirmed && (reportMode || nextStageHref) && <nav aria-label="本步确认后的操作" className="flex shrink-0 flex-wrap items-center gap-3 border-t border-border px-4 py-2">
+                <span className="text-13 font-medium">✓ 本步已确认</span>
+                {reportMode ? <Button asChild size="sm" variant="primary"><Link href={aidtHref(projectId) + "?view=review"}>回顾工作坊成果</Link></Button> : advance}
+                <Link href={aidtHref(projectId)} className="text-13 underline">返回工作坊总览</Link>
+              </nav>}
             </AidtCardLayout>
           </AidtAssistantPanel>
         </div>
