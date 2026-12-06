@@ -392,6 +392,7 @@ describe("materials and public page rules", () => {
     );
     const upload = vi
         .fn()
+        .mockRejectedValueOnce(new Error("offline"))
         .mockResolvedValue({ id: "signature-1", name: "signature.png" }),
       change = vi.fn();
     render(
@@ -407,6 +408,12 @@ describe("materials and public page rules", () => {
       target: { value: "张三" },
     });
     fireEvent.click(screen.getByRole("button", { name: "保存签名" }));
+    await screen.findByRole("button", {name:"重试上传"});
+    fireEvent.click(screen.getByRole("button", {name:"清除签名草稿"}));
+    fireEvent.click(screen.getByRole("button", {name:"保存签名"}));
+    expect(screen.queryByRole("button", {name:"重试上传"})).toBeNull();
+    fireEvent.change(screen.getByLabelText("键入签名"), {target:{value:"张三"}});
+    fireEvent.click(screen.getByRole("button", {name:"保存签名"}));
     await waitFor(() => expect(change).toHaveBeenCalledWith(["signature-1"]));
     expect(upload.mock.calls[0]![0]).toBeInstanceOf(File);
     expect(upload.mock.calls[0]![0].type).toBe("image/png");
