@@ -1,4 +1,4 @@
-use crate::{POLL, STOPPING};
+use crate::{windows_scheduling::InferenceScheduling, POLL, STOPPING};
 use std::{
     env,
     io::{self, Read, Write},
@@ -79,6 +79,7 @@ pub fn supervise(command: Command, below_normal: bool) -> io::Result<i32> {
     }
     gate.write_all(&[1])?;
     drop(gate);
+    let mut scheduling = below_normal.then(InferenceScheduling::new);
     loop {
         if let Some(status) = child.try_wait()? {
             return Ok(status.code().unwrap_or(1));
@@ -88,6 +89,9 @@ pub fn supervise(command: Command, below_normal: bool) -> io::Result<i32> {
                 return Err(io::Error::last_os_error());
             }
             return Ok(child.wait()?.code().unwrap_or(1));
+        }
+        if let Some(scheduling) = &mut scheduling {
+            scheduling.maintain(&job);
         }
         thread::sleep(POLL);
     }

@@ -13,6 +13,8 @@ use unix as platform;
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
+mod windows_scheduling;
+#[cfg(windows)]
 use windows as platform;
 
 static STOPPING: AtomicBool = AtomicBool::new(false);
