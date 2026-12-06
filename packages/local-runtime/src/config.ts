@@ -80,7 +80,9 @@ export function preferredChatModel(input: {
   readonly memoryGb: number;
   readonly present: readonly string[];
   readonly appleSilicon?: boolean;
+  readonly preferredInstalled?: string;
 }): string {
+  if (input.preferredInstalled && input.present.includes(input.preferredInstalled)) return input.preferredInstalled;
   let chosen = input.configured;
   if (chosen === DEFAULT_CHAT_MODEL && input.memoryGb >= CHAT_MODEL_UPGRADE_MIN_MEMORY_GB && input.present.includes(UPGRADED_CHAT_MODEL)) {
     chosen = UPGRADED_CHAT_MODEL;
