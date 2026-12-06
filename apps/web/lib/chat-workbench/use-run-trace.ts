@@ -38,18 +38,29 @@ export function useRunTrace(agent: AbstractAgent, threadId: string | null) {
   const previousThread = React.useRef(threadId);
   const generation = React.useRef(0);
   const controllers = React.useRef(new Set<AbortController>());
+  const cancelHydration = React.useCallback(() => {
+    generation.current += 1;
+    for (const controller of controllers.current) controller.abort();
+    controllers.current.clear();
+  }, []);
+  const reset = React.useCallback(() => {
+    cancelHydration();
+    currentRun.current = null;
+    liveStatus.current = null;
+    streamGeneration.current += 1;
+    storeRef.current = {};
+    setEvents({});
+    setMessageRuns({});
+    setToolCallMessageIds(new Set());
+    unbound.current = [];
+  }, [cancelHydration]);
   React.useEffect(() => {
-    const activeControllers = controllers.current;
     const resolvedInPlace = previousThread.current === null && threadId !== null && currentRun.current !== null;
     previousThread.current = threadId;
     if (resolvedInPlace) return;
-    generation.current += 1;
-    currentRun.current = null;
-    liveStatus.current = null; streamGeneration.current += 1;
-    storeRef.current = {};
-    setEvents({}); setMessageRuns({}); setToolCallMessageIds(new Set()); unbound.current = [];
-    return () => { for (const controller of activeControllers) controller.abort(); activeControllers.clear(); };
-  }, [agent, threadId]);
+    reset();
+    return cancelHydration;
+  }, [agent, threadId, reset, cancelHydration]);
   const bind = React.useCallback((messageId: string) => {
     const runId = currentRun.current;
     if (runId) setMessageRuns((previous) => ({ ...previous, [messageId]: runId }));
@@ -189,6 +200,6 @@ export function useRunTrace(agent: AbstractAgent, threadId: string | null) {
   const bindMessages = React.useCallback((messages: readonly { id: string; agentRunId?: string | null }[]) => {
     setMessageRuns((previous) => ({ ...previous, ...Object.fromEntries(messages.filter((message) => message.agentRunId).map((message) => [message.id, message.agentRunId!])) }));
   }, []);
-  return { events, messageRuns, toolCallMessageIds, hydrate, acceptedRunEpoch, append, bindMessages, liveRunId: currentRun.current,
+  return { events, messageRuns, toolCallMessageIds, hydrate, reset, acceptedRunEpoch, append, bindMessages, liveRunId: currentRun.current,
     liveSignal: { generation: streamGeneration.current, event: liveStatus.current } as LiveRunSignal };
 }
