@@ -75,7 +75,8 @@ def ensure_private_root(directory: Path) -> None:
         system_root = Path(os.environ.get("SystemRoot", ""))
         if not system_root.is_absolute():
             raise OSError("usage_persistent_spool_permissions_invalid")
-        script_path = Path(__file__).resolve().parents[3] / "packages/local-runtime/src/private-windows-journal.ps1"
+        # The app and packages are siblings both in the repo and the installed bundle.
+        script_path = Path(__file__).resolve().parents[4] / "packages/local-runtime/src/private-windows-journal.ps1"
         command = b64encode(script_path.read_text(encoding="utf-8").encode("utf-16le")).decode("ascii")
         executable = system_root / "System32/WindowsPowerShell/v1.0/powershell.exe"
         subprocess.run([str(executable), "-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", command],
