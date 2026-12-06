@@ -138,6 +138,8 @@ function TranscriptionSession({
     if (document.activeElement === document.body || document.activeElement === button) button.focus();
   }, [editing, recording, busy, onSaveContent, session.sessionId]);
   const [draft, setDraft] = React.useState(session.content);
+  const editOriginal = React.useRef(session.content);
+  const changedDuringEdit = editing && editOriginal.current !== session.content && draft !== session.content;
   const dirtyDraft = (editing && draft !== session.content) || (renaming && nameDraft !== session.name);
   React.useEffect(() => {
     if (!dirtyDraft) return;
@@ -197,7 +199,8 @@ function TranscriptionSession({
   }
 
   async function saveContent() {
-    if (!onSaveContent) return;
+    if (!onSaveContent || changedDuringEdit) return;
+    if (draft === session.content) { setEditing(false); return; }
     setSaving(true);
     setSaveError(null);
     try {
@@ -296,7 +299,7 @@ function TranscriptionSession({
                   {copied ? t("rec.workspace.copied") : t("rec.workspace.copy")}
                 </WorkflowActionButton>
                 {!editing && <WorkflowActionButton ref={editButtonRef} data-testid="rec-live-edit" type="button" variant="outline"
-                  disabled={recording || busy || renaming || !onSaveContent} onClick={() => { editSessionRef.current = session.sessionId; restoreEditFocus.current = true; setSaveError(null); setDraft(session.content); setEditing(true); }}>
+                  disabled={recording || busy || renaming || !onSaveContent} onClick={() => { editSessionRef.current = session.sessionId; restoreEditFocus.current = true; setSaveError(null); editOriginal.current = session.content; setDraft(session.content); setEditing(true); }}>
                   <Pencil aria-hidden className="h-4 w-4" />{t("rec.workspace.edit")}
                 </WorkflowActionButton>}
               </div>
@@ -305,13 +308,14 @@ function TranscriptionSession({
 
           {editing ? (
             <div className="mt-4 flex min-h-0 flex-1 flex-col">
+              {changedDuringEdit && <p role="alert" className="text-sm text-destructive">{t("rec.workspace.editConflict")}</p>}
               <Textarea autoFocus aria-label={t("rec.workspace.content")} data-testid="rec-live-editor" readOnly={saving} value={draft} onChange={(event) => { setSaveError(null); setDraft(event.target.value); }}
                 className="min-h-24 flex-1 text-14 leading-8" />
               <WorkflowActionBar placement="footer">
                 <WorkflowActionButton type="button" variant="outline" disabled={saving} onClick={() => { setSaveError(null); setEditing(false); }}>
                   <X aria-hidden className="h-4 w-4" />{t("common.cancel")}
                 </WorkflowActionButton>
-                <WorkflowActionButton data-testid="rec-live-save" type="button" variant="primary" disabled={saving} loading={saving}
+                <WorkflowActionButton data-testid="rec-live-save" type="button" variant="primary" disabled={saving || changedDuringEdit} loading={saving}
                   onClick={() => void saveContent()}>{saving ? t("rec.workspace.saving") : t("studio.save")}</WorkflowActionButton>
               </WorkflowActionBar>
             </div>

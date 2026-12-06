@@ -141,6 +141,7 @@ export default function ItvLivePage() {
     try {
       const out = await login(email, password);
       await storeSessionToken(out.sessionToken);
+      setPassword("");
       setSessionToken(out.sessionToken);
     } catch (e) {
       setLoginError(describeError(e));
@@ -169,14 +170,14 @@ export default function ItvLivePage() {
           <CardContent>
             <form className="flex flex-col gap-2" onSubmit={handleLogin}>
               <Input
-                data-testid="live-itv-login-email"
+                data-testid="live-itv-login-email" type="email" autoComplete="username" required
                 aria-label={t("itv.live.email")}
                 placeholder={t("itv.live.email")}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
               />
               <Input
-                data-testid="live-itv-login-password"
+                data-testid="live-itv-login-password" autoComplete="current-password" required
                 aria-label={t("itv.live.password")}
                 placeholder={t("itv.live.password")}
                 type="password"
