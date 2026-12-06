@@ -6,7 +6,7 @@
       "title": "组织成员与好友申请",
       "status": "in_progress",
       "sprint": "01",
-      "owner": "codex-22-f01",
+      "owner": null,
       "priority": 1,
       "area": "collaboration",
       "capability": "CAP-WEB",
