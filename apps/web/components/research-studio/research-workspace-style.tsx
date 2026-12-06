@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 /** Shared presentation only; each workflow owns its navigation and durable state. */
 const workspaceWidth = "mx-auto max-w-[1440px]";
 export const researchWorkspaceStyle = {
-  header: "top-0 z-20 bg-background/95 backdrop-blur md:sticky",
+  header: "top-0 z-20 bg-background/95 backdrop-blur md:[@media(min-height:28rem)]:sticky",
   brandBar: "border-b bg-card px-4 py-1.5 lg:px-6",
   width: workspaceWidth,
   page: `${workspaceWidth} px-4 py-4 lg:px-6`,
@@ -32,6 +32,6 @@ export function ResearchWorkspaceStepIndicator({ number, active, completed, runn
   return <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-full border text-base",
     active || completed || running ? "border-primary bg-primary text-primary-foreground" : "border-border bg-muted/30 text-muted-foreground",
     (active || running) && "ring-2 ring-primary ring-offset-2")}>
-    {running && animateRunning ? <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden /> : completed ? <><Check className="size-4" aria-hidden /><span className="sr-only">{t("ui.completed")}</span></> : number}
+    {running && animateRunning ? <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden /> : running ? <><Loader2 className="size-4" aria-hidden /><span className="sr-only">{t("research.executionStatus.running")}</span></> : completed ? <><Check className="size-4" aria-hidden /><span className="sr-only">{t("ui.completed")}</span></> : number}
   </span>;
 }
