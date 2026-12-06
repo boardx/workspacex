@@ -30,6 +30,8 @@ export function InterviewMarkdownResultsStep({ interviewId, step, runs, legacySe
   const [pending, setPending] = React.useState(false);
   const generatingReport = session?.step === "report" && session.status === "running" && Boolean(source && session.revisionId === source.revisionId);
   const [error, setError] = React.useState<import("@/lib/i18n/messages").MessageKey | "">("");
+  const [pausing, setPausing] = React.useState(false);
+  const pauseRequest = React.useRef(false);
   const dispatching = React.useRef(false);
   const mounted = React.useRef(true);
   const latestVersion = React.useRef(0);
@@ -53,7 +55,11 @@ export function InterviewMarkdownResultsStep({ interviewId, step, runs, legacySe
   }, [interviewId, setSource]);
   React.useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const execute = React.useCallback(async (action: "start" | "advance" | "pause" | "resume" | "retry") => {
-    if (action !== "pause" && dispatching.current) return;
+    if (action === "pause") {
+      if (pauseRequest.current) return;
+      pauseRequest.current = true;
+      setPausing(true);
+    } else if (dispatching.current) return;
     if (action !== "pause") { dispatching.current = true; setPending(true); }
     setError("");
     try {
@@ -73,7 +79,8 @@ export function InterviewMarkdownResultsStep({ interviewId, step, runs, legacySe
         setError("itv.results.executionFailed");
       }
     } finally {
-      if (action !== "pause") { dispatching.current = false; if (mounted.current) setPending(false); }
+      if (action === "pause") { pauseRequest.current = false; if (mounted.current) setPausing(false); }
+      else { dispatching.current = false; if (mounted.current) setPending(false); }
     }
   }, [interviewId, receive]);
   const autoStartedRevision = React.useRef<string | null>(null);
@@ -200,7 +207,7 @@ export function InterviewMarkdownResultsStep({ interviewId, step, runs, legacySe
     {state?.status === "failed" && !error && <p role="alert" className="mb-4 text-sm text-destructive">{t(interviewReportFailureKey(state.failure?.code))}{t("itv.results.incompleteReport")}</p>}
     {step === "runs" ? <InterviewRunsStep runs={sourceRuns} taskProgress={Boolean(execution)} document={document} pending={pending} generatingReport={generatingReport} onGenerateReport={() => void generateReport()} actions={<>
       {!execution && <ActionButton variant="primary" loading={pending} disabled={pending || !source} onClick={() => void execute("start")}>{t("itv.results.start")}</ActionButton>}
-      {execution?.status === "running" && <ActionButton variant="outline" onClick={() => void execute("pause")}>{t("itv.results.pause")}</ActionButton>}
+      {execution?.status === "running" && <ActionButton variant="outline" loading={pausing} onClick={() => void execute("pause")}>{t("itv.results.pause")}</ActionButton>}
       {execution?.status === "paused" && <ActionButton variant="primary" loading={pending} disabled={pending} onClick={() => void execute("resume")}>{t("itv.continue")}</ActionButton>}
       {execution?.status === "failed" && <ActionButton variant="primary" loading={pending} disabled={pending} onClick={() => void execute("retry")}>{t("itv.results.retryExperts")}</ActionButton>}
     </>} /> : document ? <InterviewReportStep interviewId={interviewId} revisionId={source?.revisionId} actions={reportRetry} document={document} sourceDocuments={source?.documents ?? []} expertsDocument={experts} execution={execution} legacySelectedExpertIds={legacySelectedExpertIds} legacyRuns={runs} reportStatus={state?.status} shareUrl={`/itv/${encodeURIComponent(interviewId)}/report?documentId=${encodeURIComponent(document.documentId)}&version=${document.version}`} /> : <><InterviewStepHeader title={t("itv.report.title")}/><p className="text-sm text-muted-foreground">{t("itv.results.noReport")}</p><InterviewStepActions>{reportRetry}</InterviewStepActions></>}
