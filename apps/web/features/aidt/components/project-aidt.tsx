@@ -55,6 +55,8 @@ import { aidtDefinitionEntityKind } from "../lib/aidt-definition-chat";
 import { readAidtDefinition, readAidtDefinitionEntities, readAidtDefinitionSelection } from "../lib/aidt-definition";
 import { readAidtStage, saveAidtStage, readAidtStageRevision, type AidtSharedStage } from "../lib/live-aidt-stages";
 import { AidtSheetBrand } from "./aidt-sheet-brand";
+import { stageEntryIds } from "../lib/aidt-stage-entry";
+import { AidtStageEntry } from "./aidt-stage-entry";
 import { AidtProblemEntry } from "./aidt-problem-entry";
 import { AidtProblemDirectory } from "./aidt-problem-directory";
 import { listAidtProblems, readAidtProblemEntityDraft, updateAidtProblemEntity } from "../lib/aidt-problem-entities";
@@ -351,6 +353,13 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
     return result;
   }
   const guideStageId = reportMode ? 7 : step?.id;
+  const entryMemory = JSON.stringify(["aidt-stage-entry", uiScope, guideStageId, ...["problemEntity", "problemRevision", "hmwRevision", "ideaRevision", "prototypeEntity", "prototypeRevision"].map(key => search.get(key))]);
+  React.useEffect(() => {
+    if (activeEntityId && guideStageId && guideStageId > 1) {
+      try { sessionStorage.setItem(entryMemory, activeEntityId); } catch { /* Storage is optional. */ }
+    }
+  }, [entryMemory, activeEntityId, guideStageId]);
+
   const guideEntityId = activeEntityId ?? (reportMode ? "group-report" : undefined);
   const stageHead = step && shared.stages[step.id];
   const interviewHead = shared.stages[2];
@@ -522,6 +531,14 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
     if (problemStep && search.get("view") !== "problems" && shared.read?.phase === "ready") {
       return <AidtProblemEntry key={uiScope} draft={savedDraft} save={shared.saveDraft} canWrite={canWrite} directoryHref={directoryHref + "&view=problems"} />;
     }
+    if (!problemStep && !returnRevision && search.get("view") !== "directory" && shared.read?.phase === "ready") {
+      const ids = stageEntryIds(hasSummary ? 7 : step.id, savedDraft);
+      let last: string | null = null;
+      try { last = sessionStorage.getItem(entryMemory); } catch { /* Use the saved stage instead. */ }
+      const entry = last && ids.includes(last) ? last : !directoryContext.size || hasSummary ? ids[0] : undefined;
+      if (entry) return <AidtStageEntry href={entityHref(entry)} />;
+    }
+    const showEntryCanvas = !problemStep && search.get("view") !== "directory" && !returnRevision && !directoryContext.size;
     const openCreated = (id: string) => {
       const current = new URL(window.location.href);
       pushWorkspaceUrl(new URL(entityHref(id), current), current, false);
@@ -540,7 +557,7 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
         {!hasSummary && advance}
         <WorkshopShareStep key={directoryHref} href={directoryHref} />
       </header>
-      <div className={workshopStyles["stage-work"]}><div className={`${workshopStyles["stage-work-inner"]} space-y-5`}>
+      <div className={workshopStyles["stage-work"]}><div className={showEntryCanvas ? "grid min-h-full lg:grid-cols-[56fr_44fr]" : workshopStyles["stage-work-inner"]}><div className="space-y-5">
         <WorkshopFacilitator stage={hasSummary ? 7 : step.id} />
         {returnRevision && step.id < 6 && shared.read?.phase === "ready" && roundNavigation}
         {shared.read?.phase === "error"
@@ -581,7 +598,7 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
         {!canWrite ? null : (shared.write.phase === "error" || shared.write.phase === "conflict" || shared.needsBaseReview) && (
           <AidtSharedStagePanel stageNumber={step.id} controller={shared} readOnly={false} showSave={false} onSourceChange={requestEntitySave} />
         )}
-      </div></div>
+      </div>{showEntryCanvas && <aside className="border-l bg-background p-5"><h2>产物模板</h2><p className="mt-4 text-muted-foreground">完成左侧活动后，可在这里查看本步产物。</p></aside>}</div></div>
     </section>;
   }
   const sharedProblem = shared.available && (shared.read?.phase === "error" || shared.write.phase === "error" || shared.write.phase === "conflict");
@@ -722,8 +739,8 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
       entityId={activeEntityId} sessionToken={checkpointScope.sessionToken} />}
     <div className={problemStep || activeEntityId ? "flex min-h-0 flex-1 flex-col" : "flex min-h-0 flex-1 flex-col xl:flex-row xl:gap-3 xl:p-3"}>
       <div className={problemStep || activeEntityId ? workshopStyles["stage-header"] : "shrink-0 px-3 xl:w-44 xl:px-0"}>
-        {problemStep && <div className="hidden items-center gap-3 lg:flex"><AidtSheetBrand /><strong>AIDT 七步工作坊</strong></div>}
-        <Link href={activeEntityId ? (problemStep ? directoryHref + "&view=problems" : directoryHref) : aidtHref(projectId)} className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-control px-2 py-1 text-13 text-muted-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><ArrowLeft aria-hidden className="h-3.5 w-3.5" />{activeInterview ? "返回访谈列表" : activeEntityId ? problemStep ? "返回问题列表" : "返回产物列表" : "项目总览"}</Link>
+        <div className="hidden items-center gap-3 lg:flex"><AidtSheetBrand /><strong>AIDT 七步工作坊</strong></div>
+        <Link href={activeEntityId ? (directoryHref + (problemStep ? "&view=problems" : "&view=directory")) : aidtHref(projectId)} className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-control px-2 py-1 text-13 text-muted-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><ArrowLeft aria-hidden className="h-3.5 w-3.5" />{activeInterview ? "返回访谈列表" : activeEntityId ? problemStep ? "返回问题列表" : "返回产物列表" : "项目总览"}</Link>
         {problemStep || activeEntityId ? <div className="min-w-0 border-l border-border-subtle pl-3">
           <p className="break-words text-14 font-semibold">{reportMode ? "第 07 步 · 生成项目报告" : `第 ${String(step.id).padStart(2, "0")} 步 · ${step.title}`}</p>
         </div>
