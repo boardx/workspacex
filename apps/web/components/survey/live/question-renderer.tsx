@@ -314,6 +314,7 @@ export function SurveyQuestionRenderer({
             {field.label}
             {field.required ? " *" : ""}
             <Input
+              id={`answer-${q.id}-${field.id}`}
               aria-label={t("survey.design.fieldLabel", { title: label, field: field.label })}
               value={
                 typeof record[field.id] === "string"
@@ -608,6 +609,7 @@ export function SurveyQuestionRenderer({
     <fieldset
       id={`answer-${q.id}`}
       tabIndex={-1}
+      aria-invalid={errors.length ? true : undefined}
       aria-describedby={errors.length ? `error-${q.id}` : undefined}
       className="min-w-0 space-y-3"
     >

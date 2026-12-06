@@ -156,12 +156,17 @@ export function PublicSurveyForm({ token }: { token: string }) {
       if (targetPage >= 0) setPage(targetPage);
       requestAnimationFrame(() => {
         const question = questions.find((item) => item.id === first);
-        const row = question?.config?.rows?.find((item) =>
-          next[first]?.some((message) => message.includes(item.label)),
-        );
-        const element = document.getElementById(
-          row ? `answer-${first}-${row.id}` : `answer-${first}`,
-        );
+        if (!question) return;
+        const key = question.type.startsWith("matrix_") ? "rows" : "fields";
+        const value = answers[first];
+        const parts = value && typeof value === "object" && !Array.isArray(value) ? value : {};
+        const invalid = question.config?.[key]?.find(field => {
+          const part = parts[field.id];
+          const isolated = { ...question, required: field.required ?? question.required,
+            config: { ...question.config, [key]: [field] } };
+          return validateSurveyAnswer(isolated, part === undefined ? {} : { [field.id]: part }).length > 0;
+        });
+        const element = document.getElementById(invalid ? `answer-${first}-${invalid.id}` : `answer-${first}`);
         element?.scrollIntoView?.({ behavior: "smooth", block: "center" });
         element?.focus();
       });

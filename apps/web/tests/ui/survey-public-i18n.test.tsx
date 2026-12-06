@@ -63,8 +63,8 @@ it("retranslates the known closed-token failure without loading another publicat
   expect(screen.getByRole("alert")).toHaveTextContent("The survey is closed, expired, or its questions are locked."); expect(error.message).toBe("问卷已关闭、已过期或题目已锁定。"); expect(boundary.request).toHaveBeenCalledTimes(1); expect(screen.queryByRole("button", { name: "Submit response" })).not.toBeInTheDocument();
 });
 it("retains the original raw matrix-row focus target while translating validation after calculation", async () => {
-  await load(published([question({ type: "matrix_input", config: { rows: [{ id: "filled", label: "原行 {count}", required: true }, { id: "missing", label: "需填原行 {name}", required: true }] } })]));
-  fireEvent.change(screen.getByRole("textbox", { name: `${rawQuestion}：原行 {count}` }), { target: { value: "原值 {x}" } });
+  await load(published([question({ type: "matrix_input", config: { rows: [{ id: "filled", label: "需填原行", required: true }, { id: "missing", label: "需填原行 {name}", required: true }] } })]));
+  fireEvent.change(screen.getByRole("textbox", { name: `${rawQuestion}：需填原行` }), { target: { value: "原值 {x}" } });
   const focus = vi.spyOn(HTMLElement.prototype, "focus"), scroll = vi.fn();
   vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => { callback(0); return 1; });
   const target = document.getElementById("answer-raw-q-missing")!; expect(target).not.toBeNull(); target.scrollIntoView = scroll;
