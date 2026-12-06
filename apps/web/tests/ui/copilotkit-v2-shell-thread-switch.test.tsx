@@ -729,8 +729,8 @@ it("restores the adjusted session width and collapsed state after remounting", a
   try {
     await screen.findByTestId("chat-thread-thr-a");
     const splitter = screen.getByTestId("chat-session-resize");
-    fireEvent.keyDown(splitter, { key: "ArrowRight", shiftKey: true });
-    const adjusted = CHAT_SESSION_WIDTH.reset + 5;
+    fireEvent.keyDown(splitter, { key: "ArrowLeft", shiftKey: true });
+    const adjusted = CHAT_SESSION_WIDTH.reset - 5;
     expect(splitter).toHaveAttribute("aria-valuenow", String(adjusted));
     expect(window.localStorage.getItem(widthKey)).toBe(String(adjusted));
     fireEvent.click(screen.getByTestId("chat-session-list-toggle"));
