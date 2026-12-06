@@ -469,6 +469,9 @@ import { AuthOrgController } from "./interface/controllers/auth-org.controller";
 //   DECISION_ID_FACTORY。新加一个 provider 会是「第二个判定实现」的第一步，而 usecases.md
 //   逐字写着这一条是 identity 的调用契约，不是第二个实现。
 import { OrgAdminScopeController } from "./interface/controllers/org-admin-scope.controller";
+import { WorkspaceFriendsController } from "./interface/controllers/workspace-friends.controller";
+import { WORKSPACE_FRIENDS } from "./application/workspace-messaging/friends";
+import { PgWorkspaceFriends } from "./infrastructure/workspace-messaging/pg-workspace-friends";
 // F80 (phase-01 · 06-itv): 访谈范围模型。project_id 可空 + 两种权限投影 + 服务端过滤。
 import { INTERVIEW_SCOPE_REPOSITORY } from "./application/interview/ports";
 import { INTERVIEW_ATTACHMENT_REPOSITORY } from "./application/interview/attachment-ports";
@@ -1320,6 +1323,7 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     EvidenceWithdrawalController,
     AuthOrgController,
     OrgAdminScopeController,
+    WorkspaceFriendsController,
     InterviewMarkdownAttachmentController,
     InterviewExpertLibraryController,
     DigitalInterviewController,
@@ -1542,6 +1546,7 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     // E4: what the user sees as 「本次启动出网 N 次」 -- read from the same patched chokepoint.
     { provide: EGRESS_LEDGER, useFactory: () => new ProcessEgressLedger(readDeploymentEdition()) },
     { provide: LOCAL_MODEL_RUNTIME, useFactory: (repo:IdentityRepository,meter:TokenUsageMeterPort) => new HttpLocalModelRuntime(localRuntimeEndpoint(),localRuntimeModelId(),new PgLocalRequestAccounting(repo,meter),process.env.KERNEL_AI_PRODUCT_QUOTA_ENABLED==="1"),inject:[IDENTITY_REPOSITORY,TOKEN_USAGE_METER] },
+    { provide: WORKSPACE_FRIENDS, useFactory: (db: DatabasePort) => new PgWorkspaceFriends(db), inject: [DATABASE_PORT] },
     /* ── #548 模型池 ───────────────────────────────────────────────────────── */
     {
       provide: MODEL_POOL_REPOSITORY,

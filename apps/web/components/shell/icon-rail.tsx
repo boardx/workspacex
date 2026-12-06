@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { navSegmentsForViewer } from "@/lib/navigation";
 import { usePlatformAccess } from "@/lib/live-platform-access";
+import { useEdition } from "@/lib/edition";
 import { useOptionalSession } from "@/components/session/session-provider";
 import type { Identity } from "@/lib/identity";
 import { OrgMenu } from "./org-menu";
@@ -48,6 +49,7 @@ export function IconRail({
 }) {
   const { t } = useI18n();
   const pathname = usePathname();
+  const edition = useEdition();
   // 一级入口按当前登录者过滤（「组织后台」只对组织管理员、「平台后台」只对平台运维，
   // 2026-09-20 人类要求）。
   // 判定不写在这里——`navSegmentsForViewer` 是单一事实源，见 `lib/navigation.ts`。
@@ -58,6 +60,7 @@ export function IconRail({
     orgName: identity.org.name,
     orgRole: identity.orgRole,
     platformOperator: access?.platformOperator,
+    workspaceMessaging: edition === "cloud",
   }), t);
   return (
     <TooltipProvider delayDuration={300}>

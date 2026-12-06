@@ -4,9 +4,9 @@
     {
       "id": "F01",
       "title": "组织成员与好友申请",
-      "status": "not_started",
-      "sprint": null,
-      "owner": null,
+      "status": "in_progress",
+      "sprint": "01",
+      "owner": "codex-22-f01",
       "priority": 1,
       "area": "collaboration",
       "capability": "CAP-WEB",
@@ -18,7 +18,7 @@
       "wave": 1,
       "evidence": "",
       "verification": [
-        "pnpm --filter web exec playwright test e2e/workspace-friends.spec.ts"
+        "ENABLE_PROJECT_MEMBER_CHAT=1 pnpm exec tsx .harness/scripts/with-test-isolation.ts -- pnpm --filter web exec playwright test --config playwright.fullstack-smoke.config.ts --project=workspace-friends"
       ],
       "notes": "验收命令是该项的交付入口，用例及证据随实际实现落地。"
     },

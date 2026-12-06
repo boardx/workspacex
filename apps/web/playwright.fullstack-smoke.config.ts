@@ -512,6 +512,12 @@ export default defineConfig({
       grepInvert: EMPTY_DB_TAG_RE,
     },
     {
+      name: "workspace-friends",
+      testMatch: ["workspace-friends.spec.ts"],
+      retries: 0,
+      workers: 1,
+    },
+    {
       // Import official roles after empty-catalog checks, in explicit order.
       name: "official-digital-human",
       testMatch: ["digital-human-journey.spec.ts"],

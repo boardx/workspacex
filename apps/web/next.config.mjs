@@ -629,9 +629,9 @@ const nextConfig = {
       ...[
         "workflow-instances", "workflow-approvals", "workflow-triggers", "agent-handoffs",
         "agent-interrupts", "admin-access-log", "anomalies", "audit",
-        "blueprint-change-requests", "board", "call-chains", "context-packs",
+        "blueprint-change-requests", "board", "call-chains", "collaboration", "context-packs",
         "design-facet-definitions", "ingestion-runs", "live", "materialization-specs",
-        "materializations", "mcp-servers", "mcp-tools", "org",
+        "materializations", "messaging", "mcp-servers", "mcp-tools", "org",
         "org-audit", "private-chats", "research-conclusions", "research-conflicts",
         "routing-decisions", "security-policy", "skill-bindings", "skill-proposals",
         "skill-suggestions", "task-permission-grants", "thread-skill-mounts", "tool-calls",
