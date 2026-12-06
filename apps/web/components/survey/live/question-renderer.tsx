@@ -227,7 +227,7 @@ export function SurveyQuestionRenderer({
           >
             <legend className="px-1 text-13">
               {row.label}
-              {row.required ? " *" : ""}
+              {(row.required ?? q.required) ? " *" : ""}
             </legend>
             {q.type === "matrix_input" ? (
               <Input
@@ -312,7 +312,7 @@ export function SurveyQuestionRenderer({
         {(config.fields ?? []).map((field) => (
           <label key={field.id} className="text-13">
             {field.label}
-            {field.required ? " *" : ""}
+            {(field.required ?? q.required) ? " *" : ""}
             <Input
               aria-label={t("survey.design.fieldLabel", { title: label, field: field.label })}
               value={
@@ -535,7 +535,9 @@ export function SurveyQuestionRenderer({
             {choice.label}
             <Input
               type="number"
-              min={0}
+              min={Math.max(0, config.min ?? 0)}
+              max={config.max}
+              step={config.step ?? "any"}
               aria-label={t("survey.design.fieldLabel", { title: label, field: choice.label })}
               value={
                 typeof record[choice.id] === "string"
@@ -621,6 +623,11 @@ export function SurveyQuestionRenderer({
         </p>
       )}
       {control}
+      {["scale", "matrix_scale"].includes(q.type) && (config.lowLabel || config.highLabel) && (
+        <div className="flex justify-between gap-3 text-12 text-muted-foreground">
+          <span>{config.lowLabel}</span><span>{config.highLabel}</span>
+        </div>
+      )}
       {errors.length > 0 && (
         <ul id={`error-${q.id}`} className="space-y-1 text-12 text-destructive">
           {errors.map((message, index) => (
