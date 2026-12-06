@@ -201,7 +201,7 @@ it("paginates focused trial fill like the respondent form", () => {
   const first = { ...createSurveyQuestion("short", "q1", 1), title: "第一页问题" };
   const divider = createSurveyQuestion("page_break", "page-2", 2);
   const second = { ...createSurveyQuestion("short", "q2", 3), title: "第二页问题" };
-  render(<SurveyQuestionEditor studioLayout questions={[first, divider, second]} onChange={vi.fn()} />);
+  render(<SurveyQuestionEditor studioLayout questions={[first, divider, second, { ...divider, id: "tail", order: 4 }]} onChange={vi.fn()} />);
 
   fireEvent.click(screen.getByRole("button", { name: "试填问卷" }));
   const trial = screen.getByRole("region", { name: "问卷试填" });
@@ -211,7 +211,7 @@ it("paginates focused trial fill like the respondent form", () => {
   expect(within(trial).queryByText("分页")).not.toBeInTheDocument();
 
   fireEvent.click(within(trial).getByRole("button", { name: "下一页" }));
-  expect(within(trial).getByText("第 2 / 2 页")).toBeInTheDocument();
+  expect(within(trial).getByText("第 2 / 2 页")).toHaveFocus();
   expect(within(trial).getByRole("group", { name: "第二页问题 *" })).toBeInTheDocument();
   expect(within(trial).queryByRole("group", { name: "第一页问题 *" })).not.toBeInTheDocument();
   fireEvent.click(within(trial).getByRole("button", { name: "上一页" }));

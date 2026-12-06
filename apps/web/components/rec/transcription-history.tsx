@@ -89,6 +89,7 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
   const [tags, setTags] = React.useState<readonly string[]>([]);
   const [sort, setSort] = React.useState<HistorySort>("recent");
   const [query, setQuery] = React.useState("");
+  const searchQuery = query.trim();
   const historyRef = React.useRef<HTMLElement>(null);
   const focusSearch = () => historyRef.current?.querySelector<HTMLInputElement>('[data-testid="rec-history-search"]')?.focus();
   function restoreCardFocus(event: Event, id: string) {
@@ -151,7 +152,7 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
     setPartialList(false);
     setLoadError(null);
     const input = {
-      ...(query.trim() ? { query: query.trim() } : {}),
+      ...(searchQuery ? { query: searchQuery } : {}),
       ...(activeTag === undefined ? {} : { tag: activeTag }),
     };
     void loadAllPersonalTranscriptions(input, sessionToken, controller.signal)
@@ -171,7 +172,7 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
       active = false;
       controller.abort();
     };
-  }, [activeTag, listRevision, query, sessionToken]);
+  }, [activeTag, listRevision, searchQuery, sessionToken]);
 
   const tagRequest = React.useRef(0);
   const refreshTags = React.useCallback(async () => {
@@ -493,7 +494,7 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
     <section ref={historyRef} data-testid="rec-history-page" className="min-h-full bg-background">
       <div className={`${RESOURCE_PAGE_CLASS} flex flex-col gap-4`}>
         <ProjectBreadcrumb projectId={projectId} sub="transcript" className="" />
-        <StudioHistoryHeader business={t("rec.business")} title={t("rec.history.title")} description={t("rec.history.description")} count={partialList ? undefined : items.length} countTestId="rec-history-count" createTestId="rec-create-open" onCreate={openCreate} />
+        <StudioHistoryHeader business={t("rec.business")} title={t("rec.history.title")} description={t("rec.history.description")} count={loading || loadError || partialList ? undefined : items.length} countTestId="rec-history-count" createTestId="rec-create-open" onCreate={openCreate} />
         <StudioHistoryFilters business={t("rec.businessPlural")} prefix="rec-history" tags={tags} selectedTags={activeTag === undefined ? [] : [activeTag]} onTagsChange={(next) => setActiveTag(next[0])} tagMode="single" query={query} onQueryChange={setQuery} sort={sort} onSortChange={setSort} />
 
         {partialList && <div role="alert" className="flex items-center gap-3 text-sm">{t("rec.history.partial")}<Button variant="outline" onClick={() => setListRevision(value => value + 1)}>{t("rec.history.reload")}</Button></div>}

@@ -48,7 +48,7 @@ export function InterviewIntakeStep({ markdown, onChange, onConfirm, pending, on
     if (busy) return;
     setOperation(kind); setError(null);
     try { await action(); }
-    catch (cause) { setError({ detail: cause instanceof Error ? cause.message : "" }); }
+    catch (cause) { setError({ detail: cause instanceof Error && !(cause instanceof TypeError) ? cause.message : "" }); }
     finally { setOperation(null); }
   }
   function append(text: string) {
