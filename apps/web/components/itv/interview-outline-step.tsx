@@ -12,13 +12,23 @@ import { moveOutlineGroup } from "@/lib/interview-outline-order";
 import { InterviewStepHeader, InterviewStepActions } from "./interview-step-header";
 
 function questionLines(markdown: string, start: number, end: number) {
-  const content = markdown.slice(start, end);
-  return Array.from(content.matchAll(/^([ \t]*(?:\d+\.|[-*+])[ \t]+)([^\r\n]+)/gmu), (match) => {
+  let fence: string | null = null;
+  const content = markdown.slice(start, end).replace(/[^\r\n]+/gu, line => {
+    const marker = line.match(/^ {0,3}(`{3,}|~{3,})/u)?.[1];
+    if (fence) {
+      if (marker && marker[0] === fence[0] && marker.length >= fence.length && line.trim() === marker) fence = null;
+      return " ".repeat(line.length);
+    }
+    if (!marker) return line;
+    fence = marker;
+    return " ".repeat(line.length);
+  });
+  return Array.from(content.matchAll(/^([ \t]*(?:\d+[.)]|[-*+])[ \t]+)([^\r\n]+)/gmu), (match) => {
     const lineStart = start + (match.index ?? 0);
     const prefix = match[1] ?? "";
     const raw = match[2] ?? "";
     const question = raw.replace(/^\*{1,2}/u, "").replace(/\*{1,2}$/u, "").trim();
-    const ordered = /\d+\./u.test(prefix);
+    const ordered = /\d+[.)]/u.test(prefix);
     const explanatory = /^(?:(?:目的|背景|说明|目标|追问目的)(?:[：:]|\s|为什么)|用于|访谈说明)/u.test(question);
     const direct = (ordered && !explanatory) || /[？?]$/u.test(question) || /(?:谁|什么|哪(?:里|个|些)?|是否|如何|为何|为什么|吗|呢|几|多少)/u.test(question)
       || /^请(?:介绍|描述|分享|回忆|举例|谈谈)/u.test(question);

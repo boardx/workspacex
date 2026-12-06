@@ -1,5 +1,6 @@
 "use client";
 
+import { AidtMaterialProgress } from "./aidt-material-progress";
 import { DirectOutputContext } from "./aidt-card-layout";
 import { GuideSnapshotContext, rememberGuide } from "../lib/aidt-guide-cache";
 import * as React from "react";
@@ -379,6 +380,7 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
       <p className="text-muted-foreground">{artifactConfirmed ? "已生成" + output : "本步产物：" + output}</p>
     </header>}
     {state && <>
+      {stageId > 1 && <AidtMaterialProgress state={state} fields={fields} />}
       {!!state.exchanges?.length && !reading && <GuideArchive exchanges={state.exchanges} />}
       {discoveryPrompt && !outlinePending && !artifactConfirmed && <p role="status">{discoveryPrompt}</p>}
       {showTurn && turnField && <AidtGuideTurn key={JSON.stringify([turnField.id, state.revision])} field={turnField}

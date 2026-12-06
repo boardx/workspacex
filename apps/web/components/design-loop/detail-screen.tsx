@@ -293,8 +293,17 @@ export function DesignDetailScreen({
   const [confirming, setConfirming] = React.useState(false);
   /** 迭代 22：发布与分享。 */
   const [sharing, setSharing] = React.useState(false);
-  /** 迭代 24：窄屏下右侧那栏（图层 / 属性 / 历史）要不要展开；md 及以上恒展开，见渲染处。 */
-  const [sideOpen, setSideOpen] = React.useState(false);
+  const [sideOpenPreference, setSideOpen] = React.useState<boolean | null>(null);
+  const [wideLayout, setWideLayout] = React.useState(false);
+  React.useEffect(() => {
+    const media = window.matchMedia?.("(min-width: 768px)");
+    if (!media) return;
+    const sync = () => setWideLayout(media.matches);
+    sync();
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, []);
+  const sideOpen = sideOpenPreference ?? (wideLayout && !contained);
   const [shareBusy, setShareBusy] = React.useState(false);
   const [shareError, setShareError] = React.useState<string | null>(null);
   const [pushBusy, setPushBusy] = React.useState(false);
@@ -1158,7 +1167,6 @@ export function DesignDetailScreen({
           {tab === "canvas" ? (
             <div className="flex min-h-0 flex-1 flex-col" data-testid="design-detail-canvas">
               <CanvasToolbar
-                contained={contained}
                 project={project} preview={preview} frame={frame} setFrame={setFrame}
                 canvasMode={canvasMode} setCanvasMode={setCanvasMode} viewMode={viewMode} setViewMode={setViewMode}
                 setBackStack={setBackStack} setSelectedId={setSelectedId} sideOpen={sideOpen} setSideOpen={setSideOpen}
@@ -1391,7 +1399,8 @@ export function DesignDetailScreen({
                 </div>
                 <DetailSidePanel
                   contained={contained}
-                  historyOpen={historyOpen} codeOpen={codeOpen} preview={preview} canvasMode={canvasMode} focus={focus} sideOpen={sideOpen}
+                  historyOpen={historyOpen} codeOpen={codeOpen} preview={preview} canvasMode={canvasMode} focus={focus}
+                  sideOpen={sideOpen} showLayers={sideOpenPreference === true}
                   project={project} frame={frame} setFrame={setFrame} selectedId={selectedId} setSelectedId={setSelectedId}
                   runNodeOps={runNodeOps} comments={comments} sending={sending} send={send} setLoad={setLoad}
                   frameLinks={frameLinks} setPageLinks={setPageLinks} setPreview={setPreview}

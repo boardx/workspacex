@@ -49,9 +49,10 @@ export function LiveTranscript({ state, carrier, view }: { state: UiState; carri
   }, [autoFollow, query]);
   const [currentTc, setCurrentTc] = React.useState<string | null>(null);
 
+  const [markedIds, setMarkedIds] = React.useState<readonly string[]>([]);
   const needle = query.trim();
   const matcher = needle ? new RegExp(`(${needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "iu") : null;
-  const filtered = TRANSCRIPT.filter(seg => !matcher || matcher.test(seg.maskedText) || matcher.test(seg.original ?? ""));
+  const filtered = TRANSCRIPT.filter(seg => !matcher || seg.status !== "partial" && (matcher.test(seg.maskedText) || matcher.test(seg.original ?? "")));
 
   return (
     <div className="flex flex-col gap-3 p-4">
@@ -190,7 +191,7 @@ export function LiveTranscript({ state, carrier, view }: { state: UiState; carri
           {query.trim() && !filtered.length && <p role="status" data-testid="rec-search-empty" className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">{recT("rec.project.searchEmpty")}</p>}
           <ul ref={transcript} className="flex flex-col gap-2.5" data-testid="itv-transcript">
             {filtered.map((seg) => (
-              <SegmentRow matcher={matcher} key={seg.id} seg={seg} view={view} canWrite={canWrite && !readOnly} selected={currentTc === seg.anchor.tc} onSeek={() => setCurrentTc(seg.anchor.tc)} />
+              <SegmentRow marked={markedIds.includes(seg.id)} onMark={() => setMarkedIds(ids => ids.includes(seg.id) ? ids.filter(id => id !== seg.id) : [...ids, seg.id])} matcher={matcher} key={seg.id} seg={seg} view={view} canWrite={canWrite && !readOnly} selected={currentTc === seg.anchor.tc} onSeek={() => setCurrentTc(seg.anchor.tc)} />
             ))}
           </ul>
 
@@ -214,9 +215,11 @@ export function LiveTranscript({ state, carrier, view }: { state: UiState; carri
 /* ── 单条转录段 ──────────────────────────────────────────────── */
 
 function SegmentRow({
-  seg, view, canWrite, selected, onSeek, matcher,
+  seg, view, canWrite, selected, onSeek, matcher, marked, onMark,
 }: {
   seg: TranscriptSegment;
+  marked: boolean;
+  onMark: () => void;
   matcher: RegExp | null;
   view: RecView;
   canWrite: boolean;
@@ -302,7 +305,7 @@ function SegmentRow({
               <Button size="xs" variant={seg.quote ? "primary" : "ghost"} disabled={!canWrite || !quotable} data-testid={`rec-mark-quote-${seg.id}`}>
                 <Quote aria-hidden className="h-3 w-3" /> {seg.quote ? recT("rec.project.quoted") : recT("rec.project.quote")}
               </Button>
-              <Button size="xs" variant="ghost" disabled={!canWrite || isPartial} data-testid={`rec-mark-moment-${seg.id}`}>
+              <Button size="xs" variant={marked ? "primary" : "ghost"} aria-pressed={marked} onClick={onMark} disabled={!canWrite || isPartial} data-testid={`rec-mark-moment-${seg.id}`}>
                 <MapPin aria-hidden className="h-3 w-3" />  {recT("rec.project.mark.this.moment")}
               </Button>
               {isPartial && <span className="text-9 text-muted-foreground">{recT("rec.project.interim.text.cannot.be.quoted.or.searched")}</span>}

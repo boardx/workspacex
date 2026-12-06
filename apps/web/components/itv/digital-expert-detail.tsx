@@ -3,13 +3,14 @@ import { useI18n } from "@/lib/i18n/provider";
 
 import * as React from "react";
 import Link from "next/link";
+import { withProjectId } from "@/components/project/project-links";
 import { ApiError } from "@/lib/api-client";
 import { loadDigitalExperts, type DigitalExpertCatalogRow } from "@/lib/interview-api";
 import { ArrowLeft, MessageSquare } from "lucide-react";
 import { findMockDigitalExpert } from "@/lib/mock/digital-expert-personas";
 import { ExpertAvatarEditor } from "./expert-avatar";
 
-export function DigitalExpertDetail({ expertId }: { expertId: string }) {
+export function DigitalExpertDetail({ expertId, projectId }: { expertId: string; projectId?: string | null }) {
  const { t } = useI18n();
   const mock = findMockDigitalExpert(expertId);
   const [attempt, setAttempt] = React.useState(0);
@@ -29,7 +30,7 @@ export function DigitalExpertDetail({ expertId }: { expertId: string }) {
     const failed = published?.id === expertId && published.failed;
     return (
       <main className="min-w-0 flex-1 bg-background text-sm text-muted-foreground">
-        <div className="mx-auto w-full max-w-5xl px-6 py-8 lg:px-10 lg:py-10"><Link href="/itv?tab=experts" className="inline-flex items-center gap-2"><ArrowLeft className="size-4" aria-hidden />{t("itv.experts.back")}</Link><p className="mt-6" role={failed ? "alert" : "status"}>{failed ? t("itv.experts.error") : published?.id === expertId ? t("itv.experts.unavailable") : t("itv.experts.loading")}</p>
+        <div className="mx-auto w-full max-w-5xl px-6 py-8 lg:px-10 lg:py-10"><Link href={withProjectId("/itv?tab=experts", projectId)} className="inline-flex items-center gap-2"><ArrowLeft className="size-4" aria-hidden />{t("itv.experts.back")}</Link><p className="mt-6" role={failed ? "alert" : "status"}>{failed ? t("itv.experts.error") : published?.id === expertId ? t("itv.experts.unavailable") : t("itv.experts.loading")}</p>
           {failed && <button type="button" className="mt-3 rounded-control border px-4 py-2" onClick={() => { setPublished(null); setAttempt(value => value + 1); }}>{t("itv.retry")}</button>}
         </div>
       </main>
@@ -40,7 +41,7 @@ export function DigitalExpertDetail({ expertId }: { expertId: string }) {
     <main data-testid="itv-expert-detail" className="min-w-0 flex-1 overflow-y-auto bg-background">
       <div className="mx-auto w-full max-w-5xl px-6 py-8 lg:px-10 lg:py-10">
         <Link
-          href="/itv?tab=experts"
+          href={withProjectId("/itv?tab=experts", projectId)}
           className="inline-flex items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-background-foreground"
         >
           <ArrowLeft className="size-4" aria-hidden /> {t("itv.experts.back")}
@@ -61,7 +62,7 @@ export function DigitalExpertDetail({ expertId }: { expertId: string }) {
             </div>
             <Link
               data-testid="itv-expert-detail-quick"
-              href={`/itv/quick/new?expertId=${encodeURIComponent(expert.expertId)}`}
+              href={withProjectId(`/itv/quick/new?expertId=${encodeURIComponent(expert.expertId)}`, projectId)}
               className="inline-flex h-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground shadow-sm"
             >
               <MessageSquare className="size-4" aria-hidden /> {t("itv.experts.quick")}

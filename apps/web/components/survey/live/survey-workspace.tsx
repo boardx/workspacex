@@ -133,6 +133,7 @@ export function LiveSurveyWorkspace({
     setTemplateAutosaveDraft(null);
     updateDraft(next);
   }, []);
+  const responseLinkInput = React.useRef<HTMLInputElement>(null);
   const [notice, setNotice] = React.useState<MessageKey | "">("");
   const [step, setStep] = React.useState(initialStep);
   const [repairQuestionId, setRepairQuestionId] = React.useState<string | null>(null);
@@ -653,17 +654,23 @@ export function LiveSurveyWorkspace({
                       <h2 className="text-16 font-semibold">{t("survey.workspace.share")}</h2>
                       <p className="mt-1 text-12 text-muted-foreground">{t("survey.workspace.shareHelp")}{" "}{selectedPublication.startsAt && <>{t("survey.workspace.shareStart", { date: new Date(selectedPublication.startsAt).toLocaleString(locale) })}</>}{t("survey.workspace.shareEnd", { date: new Date(selectedPublication.expiresAt).toLocaleString(locale) })}</p>
                     </div>
-                    <Input aria-label={t("survey.workspace.responseLink")} readOnly value={link} />
+                    <Input ref={responseLinkInput} aria-label={t("survey.workspace.responseLink")} readOnly value={link} />
                     <div className="flex flex-wrap items-center gap-4">
                       <SurveyShareCode link={link} />
                       <div className="flex flex-wrap gap-2">
                     <Button
                       variant="outline"
                       onClick={() =>
-                        void execute(async () => {
-                          await navigator.clipboard.writeText(link);
-                          setNotice("survey.workspace.linkCopied");
-                        })
+                        void (async () => {
+                          try {
+                            await navigator.clipboard.writeText(link);
+                            setNotice("survey.workspace.linkCopied");
+                          } catch {
+                            responseLinkInput.current?.focus();
+                            responseLinkInput.current?.select();
+                            setNotice("survey.workspace.manualCopy");
+                          }
+                        })()
                       }
                     >{t("survey.workspace.copyLink")}</Button>
                     <a

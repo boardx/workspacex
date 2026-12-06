@@ -1,6 +1,6 @@
 import { useI18n } from "@/lib/i18n/provider";
 import { research as C } from "@repo/contracts";
-import { useRef, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { researchWorkspaceStyle } from "./research-workspace-style";
 import { cn } from "@/lib/utils";
 import { WorkflowActionButton as Button, WorkflowActionBar } from "./research-workflow-actions";
@@ -14,19 +14,25 @@ export { reportSectionHeadings };
 
 export function ResearchReportMarkdown({ text, references, headingPrefix, anchorPrefix = "" }: { text: string; references: ReportReference[]; headingPrefix?: string; anchorPrefix?: string }) {
   const { t } = useI18n();
+  const footnotePrefix = useId();
+  const scopedFootnote = (id: string) => footnotePrefix + "-" + id.replace(/^user-content-/, "");
   let headingIndex = 0;
   const headingId = () => headingPrefix ? `${headingPrefix}-subsection-${headingIndex++}` : undefined;
   return <div className="chat-markdown min-w-0 break-words text-16 leading-8 [&_p]:text-16 [&_li]:text-16">
-    <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeSanitize]} skipHtml components={{
+    <ReactMarkdown remarkRehypeOptions={{ clobberPrefix: "", footnoteLabel: t("research.report.footnotes"), footnoteBackLabel: (index) => t("research.report.backToFootnote", { number: index + 1 }) }} remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeSanitize]} skipHtml components={{
       p: ({ children }) => <p className="my-4 leading-8">{children}</p>,
       h1: ({ children }) => <h4 id={headingId()} className="mb-3 mt-7 scroll-mt-6 text-18 font-semibold">{children}</h4>,
-      h2: ({ children }) => <h4 id={headingId()} className="mb-3 mt-7 scroll-mt-6 text-18 font-semibold">{children}</h4>,
+      h2: ({ children, id }) => id === "user-content-footnote-label" ? <h4 id={scopedFootnote(id)} className="mt-6 font-semibold">{children}</h4> : <h4 id={headingId()} className="mb-3 mt-7 scroll-mt-6 text-18 font-semibold">{children}</h4>,
       h3: ({ children }) => <h4 id={headingId()} className="mb-3 mt-6 scroll-mt-6 text-16 font-semibold">{children}</h4>,
       h4: ({ children }) => <h5 id={headingId()} className="mb-2 mt-5 scroll-mt-6 text-14 font-semibold">{children}</h5>,
       h5: ({ children }) => <h6 id={headingId()} className="mb-2 mt-4 scroll-mt-6 text-14 font-semibold">{children}</h6>,
       h6: ({ children }) => <h6 id={headingId()} className="mb-2 mt-4 scroll-mt-6 text-12 font-semibold">{children}</h6>,
-      li: ({ children }) => <li className="my-2 leading-8">{children}</li>,
-      a: ({ href, children }) => {
+      li: ({ children, id }) => <li id={id ? scopedFootnote(id) : undefined} className="my-2 leading-8">{children}</li>,
+      a: ({ href, children, node, id, "aria-label": label }) => {
+        if (href && (node?.properties.dataFootnoteRef !== undefined || node?.properties.dataFootnoteBackref !== undefined)) {
+          return <a href={`#${scopedFootnote(href.slice(1))}`} id={id ? scopedFootnote(id) : undefined}
+            aria-label={label} aria-describedby={id ? scopedFootnote("footnote-label") : undefined} className="text-primary underline">{children}</a>;
+        }
         const citation = references.find((item) => citationHref(item.number) === href);
         if (citation) return <sup className="ml-0.5 align-super text-11 leading-none"><a href={citation.url} target="_blank" rel="noopener noreferrer" title={citation.title} aria-label={t("research.report.citation", { number: citation.number, title: citation.title })} className="text-primary underline decoration-primary/30 underline-offset-2 transition-colors hover:decoration-primary" data-testid="research-inline-citation">{citation.number}</a></sup>;
         if (href && /^#research-report-[a-z0-9-]+$/.test(href)) return <a href={`#${anchorPrefix}${href.slice(1)}`} className="text-primary underline">{children}</a>;

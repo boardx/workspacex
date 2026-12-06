@@ -176,8 +176,7 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
       name: draft.name,
       tags: [...draft.tags],
     }, sessionToken);
-    const created = toHistoryItem(summary);
-    setItems((current) => [created, ...current]);
+    setListRevision(current => current + 1);
     if (projectId) {
       try {
         await linkProjectResource({ projectId, kind: "personal_transcription", resourceId: summary.sessionId });
@@ -391,7 +390,6 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
       setActiveSession(await updatePersonalTranscriptionContent(activeSession.sessionId, content, sessionToken));
       setListRevision((current) => current + 1);
     } catch {
-      setStreamError("rec.workspace.saveFailed");
       throw new Error("TRANSCRIPTION_CONTENT_SAVE_FAILED");
     }
   }
@@ -414,17 +412,19 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
   // `?session=<id>` 直达：只在挂载时读一次；读不到就留在列表并如实报错。
   React.useEffect(() => {
     if (!initialSessionId || !sessionToken) return;
-    let active = true;
-    readPersonalTranscription(initialSessionId, sessionToken)
-      .then((detail) => { if (active) setActiveSession(detail); })
-      .catch(() => { if (active) setOperationError("TRANSCRIPTION_READ_FAILED"); });
-    return () => { active = false; };
+    const request = new AbortController();
+    openRequest.current?.abort();
+    openRequest.current = request;
+    readPersonalTranscription(initialSessionId, sessionToken, request.signal)
+      .then((detail) => { if (!request.signal.aborted) setActiveSession(detail); })
+      .catch(() => { if (!request.signal.aborted) setOperationError("TRANSCRIPTION_READ_FAILED"); });
+    return () => request.abort();
   }, [initialSessionId, sessionToken]);
 
   useBrowserTitle(activeSession?.name || t("rec.tabTitle"));
 
   if (activeSession) {
-    return <RealtimeTranscriptionWorkspace session={activeSession} streamState={streamState}
+    return <RealtimeTranscriptionWorkspace projectLinkFailed={operationError === "PROJECT_LINK_FAILED"} session={activeSession} streamState={streamState}
       interimSegment={interimSegment} flowState={flowState} errorMessage={streamError ? t(streamError) : null} errorIdentity={streamError} reconnectableError={reconnectableError}
       reconnecting={reconnecting} connectionNotice={connectionNotice ? t(connectionNotice) : null}
       inputLevel={inputLevel} devices={micDevices.devices} selectedDeviceId={micDevices.selectedDeviceId}
@@ -464,7 +464,7 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
           {t("rec.history.tagsFailed")}
           <Button variant="outline" onClick={() => void refreshTags()}>{t("rec.history.reload")}</Button>
         </div>}
-        {operationError && <p role="alert" data-testid="rec-history-api-error" className="rounded-md border border-destructive px-3 py-2 text-12 text-destructive">{t("rec.history.operationFailed")}</p>}
+        {operationError && <p role="alert" data-testid="rec-history-api-error" className="rounded-md border border-destructive px-3 py-2 text-12 text-destructive">{t(operationError === "PROJECT_LINK_FAILED" ? "rec.history.projectLinkFailed" : "rec.history.operationFailed")}</p>}
         <HistoryState
           uiState={loadError ? "dep-failed" : loading && uiState === "default" ? "loading" : uiState}
           items={sort === "recent" ? items : [...items].reverse()}
@@ -617,7 +617,7 @@ async function loadAllPersonalTranscriptions(
   sessionToken: string | null,
   signal: AbortSignal,
 ): Promise<{ items: PersonalTranscriptionSummary[] }> {
-  const items: PersonalTranscriptionSummary[] = [];
+  const items = new Map<string, PersonalTranscriptionSummary>();
   const seen = new Set<string>();
   let cursor: string | undefined;
   do {
@@ -630,8 +630,10 @@ async function loadAllPersonalTranscriptions(
       if (seen.has(page.nextCursor)) throw new Error("TRANSCRIPTION_CURSOR_REPEATED");
       seen.add(page.nextCursor);
     }
-    items.push(...page.items);
+    for (const item of page.items) {
+      if (!items.has(item.sessionId)) items.set(item.sessionId, item);
+    }
     cursor = page.nextCursor ?? undefined;
   } while (cursor !== undefined);
-  return { items };
+  return { items: [...items.values()] };
 }

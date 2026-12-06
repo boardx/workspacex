@@ -16,9 +16,11 @@ describe('survey report document',()=>{
   expect(screen.queryByText('page-break 图注')).not.toBeInTheDocument();
   // Image bytes are verified separately; here verify that print keeps the rendered caption text.
   const root=container.querySelector('article')!.cloneNode(true) as HTMLElement;
+  expect(root.textContent).toContain('正在加载图片');
   root.querySelector('img')!.remove();
   const printing=printSurveyReport(root),frame=document.querySelector('iframe')!;
   frame.contentWindow!.print=vi.fn();frame.contentWindow!.focus=vi.fn();
+  expect(frame.contentDocument!.body.textContent).not.toContain('正在加载图片');
   for(const type of types.filter(type=>type!=='page-break')) expect(frame.contentDocument!.body.textContent).toContain(`${type} 图注`);
   await printing;frame.contentWindow!.dispatchEvent(new Event('afterprint'));
  });

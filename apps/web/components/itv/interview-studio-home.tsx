@@ -25,7 +25,7 @@ import {
 } from "@/lib/interview-api";
 import { cn } from "@/lib/utils";
 import { DigitalInterviewCreateModal } from "./digital-interview-create-modal";
-import { ProjectBreadcrumb } from "@/components/project/project-breadcrumb";
+import { ProjectBreadcrumb, withProjectId } from "@/components/project/project-breadcrumb";
 import { listMockDigitalInterviewDrafts, type MockDigitalInterviewDraft } from "@/lib/mock/digital-interview-drafts";
 import { InterviewHistoryCardActions } from "./interview-history-card-actions";
 import {
@@ -189,7 +189,7 @@ export function InterviewStudioHome({
               </p>
             </div>
             {!includeMockPreviews && <div className="mb-4"><InterviewExpertLibrary domain={domain} onCount={setLibraryCount}/></div>}
-            <ExpertContent
+            <ExpertContent projectId={projectId}
               state={experts.kind === "ready" ? { kind: "ready", items: visibleExperts } : experts}
               preview={includeMockPreviews}
               filtered={Boolean(domain)}
@@ -200,7 +200,14 @@ export function InterviewStudioHome({
         )}
         </Tabs>
       </div>
-      <DigitalInterviewCreateModal open={createOpen} onOpenChange={setCreateOpen} projectId={projectId} knownTags={new Map(availableTags.map((t) => [t, 0] as const))} />
+      <DigitalInterviewCreateModal open={createOpen} onOpenChange={open => {
+        setCreateOpen(open);
+        const url = new URL(window.location.href);
+        if (!open && url.searchParams.has("create")) {
+          url.searchParams.delete("create");
+          window.history.replaceState(window.history.state, "", url);
+        }
+      }} projectId={projectId} knownTags={new Map(availableTags.map((t) => [t, 0] as const))} />
     </main>
   );
 }
@@ -301,7 +308,7 @@ function historyPrimaryAction(item: DigitalInterviewHistoryRow, t: ReturnType<ty
   }[item.primaryAction];
 }
 
-function ExpertContent({ state, preview = false, filtered, onRetry, onClearFilters }: { state: LoadState<DigitalExpertCatalogRow>; preview?: boolean; filtered: boolean; onRetry: () => void; onClearFilters: () => void }) {
+function ExpertContent({ projectId, state, preview = false, filtered, onRetry, onClearFilters }: { projectId?: string | null; state: LoadState<DigitalExpertCatalogRow>; preview?: boolean; filtered: boolean; onRetry: () => void; onClearFilters: () => void }) {
   const { t } = useI18n();
   if (state.kind === "loading") return <StatePanel>{t("itv.experts.loading")}</StatePanel>;
   if (state.kind === "error") return <StatePanel testId="itv-experts-error"><p>{t("itv.experts.error")}</p><ActionButton variant="outline" className="mt-4" onClick={onRetry}>{t("itv.experts.retry")}</ActionButton></StatePanel>;
@@ -319,10 +326,10 @@ function ExpertContent({ state, preview = false, filtered, onRetry, onClearFilte
           actions={
             <>
               <ActionButton asChild variant="primary">
-                <Link data-testid={`itv-quick-${expert.expertId}`} href={`/itv/quick/new?expertId=${encodeURIComponent(expert.expertId)}`}>{t("itv.experts.quick")}</Link>
+                <Link data-testid={`itv-quick-${expert.expertId}`} href={withProjectId(`/itv/quick/new?expertId=${encodeURIComponent(expert.expertId)}`, projectId)}>{t("itv.experts.quick")}</Link>
               </ActionButton>
               <ActionButton asChild variant="outline">
-                <Link href={`/itv/experts/${expert.expertId}`}>{t("itv.experts.view")}</Link>
+                <Link href={withProjectId(`/itv/experts/${encodeURIComponent(expert.expertId)}`, projectId)}>{t("itv.experts.view")}</Link>
               </ActionButton>
             </>
           }

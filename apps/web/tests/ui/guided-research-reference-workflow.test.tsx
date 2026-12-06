@@ -216,7 +216,7 @@ describe("reference research workflow", () => {
   it("keeps invalid final citations visible and does not accept draft aliases for a final report", () => {
     const initial = runtimeFixture("report");
     const doc = researchReportDocument({ title: "Report", summary: "[[source:S1]][[source:missing", sections: [] }, initial.sources, initial.outline, { aliases: [{ alias: "S1", sourceId: "source1" }] });
-    expect(doc.references).toHaveLength(0); expect(doc.summary).toBe("〔来源不可用〕〔来源不可用〕");
+    expect(doc.references).toHaveLength(0); expect(doc.summary).toBe("[Source unavailable][Source unavailable]");
   });
   it("keeps checkpoint chapters on refresh and retries remaining chapters through one streaming command", async () => {
     const initial = runtimeFixture("report");
