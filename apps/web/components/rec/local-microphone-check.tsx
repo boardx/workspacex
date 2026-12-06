@@ -25,7 +25,7 @@ export function LocalMicrophoneCheck({ deviceId, onClose }: { deviceId: string |
   }, [check.previewUrl]);
   const active = check.state === "requesting" || check.state === "recording" || check.state === "stopping";
   const status = check.state === "error"
-    ? t(check.error === "permission-denied" ? "rec.micCheck.permission" : "rec.micCheck.failed")
+    ? t(check.error === "permission-denied" ? "rec.micCheck.permission" : check.error === "no-microphone" ? "rec.error.no-microphone" : "rec.micCheck.failed")
     : check.state === "idle" ? null : t(`rec.micCheck.${check.state}`);
   return <section aria-label={t("rec.micCheck.title")} className="rounded-card border border-border bg-card p-4" data-testid="rec-local-check">
     <div className="flex flex-wrap items-center justify-between gap-2">

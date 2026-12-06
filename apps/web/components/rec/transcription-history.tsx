@@ -109,6 +109,15 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
   const [deleteItem, setDeleteItem] = React.useState<TranscriptionHistoryItem | null>(null);
   const [notice, setNotice] = React.useState<{ key: MessageKey; name: string } | null>(null);
   const [activeSession, setActiveSession] = React.useState<PersonalTranscriptionDetail | null>(null);
+  const returnFocusId = React.useRef<string | null>(null);
+  React.useEffect(() => {
+    if (activeSession || loading || !returnFocusId.current) return;
+    const links = historyRef.current?.querySelectorAll<HTMLButtonElement>("[data-rec-open]");
+    const original = Array.from(links ?? []).find(link => link.dataset.recOpen === returnFocusId.current);
+    if (original) original.focus();
+    else focusSearch();
+    returnFocusId.current = null;
+  }, [activeSession, loading]);
   const [streamState, setStreamState] = React.useState<RealtimeAsrStreamState>("idle");
   const [flowState, setFlowState] = React.useState<RealtimeAsrFlowState>("normal");
   const [interimSegment, setInterimSegment] = React.useState("");
@@ -447,6 +456,7 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
         setStreamState("idle");
         setStreamError(null);
         setConnectionNotice(null);
+        returnFocusId.current = activeSession.sessionId;
         replaceTranscriptionLocation(null);
         setActiveSession(null);
       }} />;
@@ -576,10 +586,10 @@ function HistoryCard({
   const { t, locale } = useI18n();
   return (
     <StudioHistoryCard testId={`rec-history-card-${item.id}`} title={item.title}
-      status={<Badge tone={item.status === "recording" ? "warning" : item.status === "failed" ? "danger" : "neutral"}>{item.status === "recording" ? t("rec.history.recording") : item.status === "failed" ? t("rec.history.failed") : item.duration === "00:00" ? t("rec.history.pending") : t("rec.history.resume")}</Badge>}
+      status={<Badge tone={item.status === "recording" ? "warning" : item.status === "failed" ? "danger" : "neutral"}>{item.status === "recording" ? t("rec.history.recording") : item.status === "failed" ? t("rec.history.failed") : (item.durationMs === undefined ? item.duration === "00:00" : item.durationMs === 0) ? t("rec.history.pending") : t("rec.history.resume")}</Badge>}
       description={t("rec.history.personal")} tags={item.tags}
       metadata={<><span>{item.duration}</span><time dateTime={item.updatedAt}>{new Intl.DateTimeFormat(locale, { year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(item.updatedAt))}</time></>}
-      primaryAction={<WorkflowActionButton data-testid={`rec-history-open-${item.id}`} variant="primary" onClick={() => onOpen(item)}>{t("rec.history.open")}</WorkflowActionButton>}
+      primaryAction={<WorkflowActionButton data-rec-open={item.id} data-testid={`rec-history-open-${item.id}`} variant="primary" onClick={() => onOpen(item)}>{t("rec.history.open")}</WorkflowActionButton>}
       management={
         <DropdownMenu.Root>
           <DropdownMenu.Trigger asChild><Button data-rec-actions={item.id} data-testid={`rec-history-more-${item.id}`} size="icon" variant="ghost" aria-label={t("rec.history.more", { name: item.title })}><MoreHorizontal aria-hidden className="h-4 w-4" /></Button></DropdownMenu.Trigger>
@@ -606,6 +616,7 @@ function toHistoryItem(item: PersonalTranscriptionSummary): TranscriptionHistory
     ownerInitial: "我",
     summary: item.durationMs > 0 ? "内容已保存，可随时进入并继续追加转录。" : "等待麦克风音频输入。",
     tags: item.tags,
+    durationMs: item.durationMs,
     duration: `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`,
     updatedAt: item.updatedAt,
     status: item.status,
