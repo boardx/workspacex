@@ -91,6 +91,10 @@ describe("resolveAsrModelDir", () => {
 /** 与本文件其它用例同一套构造方式：真实 repo root + 临时数据目录。 */
 const cfg = () => resolveLocalConfig({ repoRoot: REPO_ROOT, dataDir: join(tmp(), "ka") });
 
+it("disables Ollama cloud inference on the managed local server", () => {
+  expect(ollamaEnv(cfg()).OLLAMA_NO_CLOUD).toBe("1");
+});
+
 describe("模型保活策略（#3872 R1）", () => {
   it("不是 24 小时——那会让每请求涨 70 MB 的占用一整天不释放", () => {
     const env = ollamaEnv(cfg());
