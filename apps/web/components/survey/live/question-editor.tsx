@@ -86,6 +86,15 @@ export function SurveyQuestionEditor({
   const [trialMode, setTrialMode] = React.useState(false);
   const [trialPage, setTrialPage] = React.useState(0);
   const [editing, setEditing] = React.useState(!overviewFirst);
+  const focusAfterModeChange = React.useRef(false);
+  const modeAction = React.useRef<HTMLButtonElement>(null);
+  const overviewAdd = React.useRef<HTMLButtonElement>(null);
+  React.useEffect(() => {
+    if (focusAfterModeChange.current) {
+      (modeAction.current ?? overviewAdd.current)?.focus();
+      focusAfterModeChange.current = false;
+    }
+  }, [editing]);
   const [previewDevice, setPreviewDevice] = React.useState<"desktop" | "tablet" | "mobile">("desktop");
   const [answers, setAnswers] = React.useState<
     Record<string, SurveyAnswerValue>
@@ -275,6 +284,7 @@ export function SurveyQuestionEditor({
           {!locked && (
             <Button
               type="button"
+              ref={overviewAdd}
               onClick={() => {
                 setPicking(true);
                 setEditing(true);
@@ -307,8 +317,11 @@ export function SurveyQuestionEditor({
                         type="button"
                         variant="outline"
                         size="sm"
+                        className="min-h-11 sm:min-h-0"
+                        ref={item.id === id ? modeAction : undefined}
                         aria-label={answerOrdinal ? t("survey.design.editQuestion", { index: answerOrdinal }) : t("survey.design.editItem", { item: itemLabel })}
                         onClick={() => {
+                          focusAfterModeChange.current = true;
                           setId(item.id);
                           setPendingType(undefined);
                           setEditing(true);
@@ -411,7 +424,9 @@ export function SurveyQuestionEditor({
             <Button
               type="button"
               variant="outline"
+              ref={modeAction}
               onClick={() => {
+                focusAfterModeChange.current = true;
                 setPicking(false);
                 setEditing(false);
               }}
