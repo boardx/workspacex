@@ -159,7 +159,7 @@ export const LOCAL_ENV_PARITY: readonly ParityGroup[] = [
       "KERNEL_DESIGN_CHAT_TIMEOUT_MS", "KERNEL_KEEP_LOGS",
       // 默认走完整 HTML 页面；仅显式 0 回到组件树，本地无需重复配置默认值。
       "DESIGN_HTML_PAGES",
-      "KERNEL_MODEL_MAX_OUTPUT_TOKENS", "KERNEL_MODEL_TIMEOUT_MS",
+      "KERNEL_MODEL_TIMEOUT_MS",
       "KERNEL_STANDARD_SCHEDULER", // 云端同样不开（仓库里没有任何部署设它）
       "PGSTATEMENT_TIMEOUT_MS", "STANDARD_SQL_BINDINGS",
     ],
