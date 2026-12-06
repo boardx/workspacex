@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, createReadStream, mkdirSync, mkdtempSync, rmSync, statSync } from "node:fs";
+import { closeSync, cpSync, createReadStream, mkdirSync, mkdtempSync, openSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,7 +23,16 @@ async function stagePortableSpeech() {
     const hash = createHash("sha256");
     for await (const chunk of createReadStream(archive)) hash.update(chunk);
     if (hash.digest("hex") !== modelDigest) throw new Error("Kokoro archive has an unexpected SHA-256 digest");
-    execFileSync("tar", ["-xf", archive, "-C", scratch], { stdio: "inherit" });
+    // Git Bash's tar can interpret a Windows drive letter in -f as a remote host.
+    const tar = process.platform === "win32" && process.env.SystemRoot
+      ? join(process.env.SystemRoot, "System32", "tar.exe")
+      : "tar";
+    const archiveInput = openSync(archive, "r");
+    try {
+      execFileSync(tar, ["-xjf", "-"], { cwd: scratch, stdio: [archiveInput, "inherit", "inherit"] });
+    } finally {
+      closeSync(archiveInput);
+    }
     const model = join(scratch, modelName);
     mkdirSync(destination, { recursive: true });
     const staged = join(destination, "model");
