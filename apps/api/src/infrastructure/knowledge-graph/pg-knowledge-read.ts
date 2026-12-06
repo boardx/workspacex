@@ -10,7 +10,7 @@
 import { contextPack as CP, knowledgeGraph as KG } from "@repo/contracts";
 import type { DatabasePort, TenantSession } from "../../application/ports/database.port";
 import type {
-  ClaimSourcesData, KnowledgeReadPort, KnowledgeThreadRef, MessageExtractionData, PersonalClaimOriginRow,
+  ClaimSourceLocation, ClaimSourcesData, KnowledgeReadPort, KnowledgeThreadRef, MessageExtractionData, PersonalClaimOriginRow,
   OrgKnowledgeData, PersonalKnowledgeData, ProjectClaimEvidenceData, ProjectKnowledgeData, ThreadKnowledgeCounts, ThreadKnowledgeData, TurnMemoryData,
 } from "../../application/knowledge-graph/ports";
 import { guard, type Guarded } from "../../application/security/permission-filter";
@@ -21,11 +21,9 @@ import { reconcileCitations } from "../../domain/knowledge-graph/citation";
 import { KG_EXTRACTION_LEASE_SECONDS, KG_EXTRACTION_MAX_ATTEMPTS } from "./pg-kg-extraction";
 
 type KgClaim = ThreadKnowledgeData["claims"][number];
-type KgEvidenceAnchor = KG.KgEvidenceAnchor;
-type KgEvidenceSourceKind = KG.KgEvidenceAnchor["sourceKind"];
 
 /** 与 chat 读消息同一个 guard ref（pg-chat-repository.ts findMessages）。 */
-const threadRef = (t: KnowledgeThreadRef) => ({ kind: "project" as const, id: t.projectId ?? `personal:${t.threadId}` });
+const threadRef = (t: ClaimSourceLocation) => ({ kind: "project" as const, id: t.projectId ?? `personal:${t.threadId}` });
 
 /** 本人个人空间的 guard ref —— 与 resolve-visibility 个人线程判定用的合成 id 同一个（`personal:<userId>`）。 */
 export const personalSpaceRef = (userId: string) => ({ kind: "project" as const, id: `personal:${userId}` });
@@ -42,12 +40,24 @@ const CLAIM_COLUMNS = `
      AND e.dst_kind = 'claim' AND e.relation = 'derived_from' AND e.status = 'active' LIMIT 1) AS derived_from,
   ARRAY(SELECT e.dst_id FROM ontology_edges e WHERE e.org_id = c.org_id AND e.src_kind = 'claim' AND e.src_id = c.id
      AND e.dst_kind = 'object' AND e.relation = 'about' AND e.status = 'active' ORDER BY e.dst_id) AS about_ids,
-  (SELECT count(*) FROM claim_segments s WHERE s.claim_id = c.id AND s.stance = 'supporting')
-    + (SELECT count(*) FROM claim_message_evidence m WHERE m.claim_id = c.id AND m.stance = 'supporting')
-    + (SELECT count(*) FROM claim_project_evidence p WHERE p.claim_id = c.id AND p.stance = 'supporting') AS supporting,
-  (SELECT count(*) FROM claim_segments s WHERE s.claim_id = c.id AND s.stance = 'contradicting')
-    + (SELECT count(*) FROM claim_message_evidence m WHERE m.claim_id = c.id AND m.stance = 'contradicting')
-    + (SELECT count(*) FROM claim_project_evidence p WHERE p.claim_id = c.id AND p.stance = 'contradicting') AS contradicting`;
+  (SELECT count(*) FROM claim_segments s WHERE s.claim_id = c.id AND s.stance = 'supporting'
+       AND NOT EXISTS (SELECT 1 FROM project_evidence pe WHERE pe.id = s.evidence_id
+         AND pe.org_id = c.org_id AND pe.revoked))
+    + (SELECT count(*) FROM claim_message_evidence m WHERE m.claim_id = c.id AND m.stance = 'supporting'
+       AND NOT EXISTS (SELECT 1 FROM project_evidence pe WHERE pe.id = m.evidence_id
+         AND pe.org_id = c.org_id AND pe.revoked))
+    + (SELECT count(*) FROM claim_project_evidence p JOIN project_evidence pe
+         ON pe.id = p.evidence_id AND pe.org_id = c.org_id AND pe.project_id = c.scope_id
+       WHERE p.claim_id = c.id AND p.stance = 'supporting' AND c.scope_kind = 'project' AND NOT pe.revoked) AS supporting,
+  (SELECT count(*) FROM claim_segments s WHERE s.claim_id = c.id AND s.stance = 'contradicting'
+       AND NOT EXISTS (SELECT 1 FROM project_evidence pe WHERE pe.id = s.evidence_id
+         AND pe.org_id = c.org_id AND pe.revoked))
+    + (SELECT count(*) FROM claim_message_evidence m WHERE m.claim_id = c.id AND m.stance = 'contradicting'
+       AND NOT EXISTS (SELECT 1 FROM project_evidence pe WHERE pe.id = m.evidence_id
+         AND pe.org_id = c.org_id AND pe.revoked))
+    + (SELECT count(*) FROM claim_project_evidence p JOIN project_evidence pe
+         ON pe.id = p.evidence_id AND pe.org_id = c.org_id AND pe.project_id = c.scope_id
+       WHERE p.claim_id = c.id AND p.stance = 'contradicting' AND c.scope_kind = 'project' AND NOT pe.revoked) AS contradicting`;
 
 interface ClaimRow {
   id: string; claim_kind: KgClaim["kind"] | null; statement: string; status: KgClaim["status"];
@@ -222,61 +232,32 @@ export class PgKnowledgeRead implements KnowledgeReadPort {
     return this.inTenant(orgId, userId, async (s) => {
       const r = await s.query<{ thread_id: string }>(
         `SELECT DISTINCT m.thread_id FROM claim_message_evidence e JOIN chat_messages m ON m.id = e.message_id AND m.org_id = e.org_id
-          WHERE e.org_id = $1 AND e.claim_id = $2 ORDER BY m.thread_id`, [orgId, claimId],
+          WHERE e.org_id = $1 AND e.claim_id = $2
+          UNION
+         SELECT m.thread_id FROM claims c JOIN claim_project_evidence e ON e.claim_id = c.id AND e.org_id = c.org_id
+         JOIN project_evidence p ON p.id = e.evidence_id AND p.org_id = c.org_id AND p.project_id = c.scope_id
+         JOIN chat_messages m ON m.id = p.source_ref AND m.org_id = c.org_id AND m.visibility_scope IS NULL
+          WHERE c.org_id = $1 AND c.id = $2 AND c.scope_kind = 'project' AND p.source_kind = 'chat_message'
+          ORDER BY thread_id`, [orgId, claimId],
       );
       return r.rows.map((x) => x.thread_id);
     });
   }
 
-  async claimSources(orgId: OrgId, userId: string, claimId: string, thread: KnowledgeThreadRef, onlyThreads?: readonly string[]): Promise<Guarded<ClaimSourcesData> | null> {
+  async claimSources(orgId: OrgId, userId: string, claimId: string, thread: ClaimSourceLocation, onlyThreads?: readonly string[]): Promise<Guarded<ClaimSourcesData> | null> {
     const data = await this.inTenant(orgId, userId, async (s): Promise<ClaimSourcesData | null> => {
       const c = await s.query<ClaimRow>(`SELECT ${CLAIM_COLUMNS} FROM claims c WHERE c.org_id = $1 AND c.id = $2`, [orgId, claimId]);
       const claim = c.rows[0] === undefined ? null : toClaim(c.rows[0]);
       if (claim === null) return null;
-      const messages = await s.query<{ message_id: string; stance: "supporting" | "contradicting"; excerpt: string }>(
-        `SELECT m.message_id, m.stance, m.excerpt FROM claim_message_evidence m
-          WHERE m.org_id = $1 AND m.claim_id = $2
-            AND ($3::text[] IS NULL OR EXISTS (SELECT 1 FROM chat_messages cm WHERE cm.id = m.message_id AND cm.org_id = m.org_id AND cm.thread_id = ANY($3::text[])))
-          ORDER BY m.stance DESC, m.created_at`, [orgId, claimId, onlyThreads ?? null],
-      );
-      const segments = await s.query<{ segment_id: string; stance: "supporting" | "contradicting"; version_id: string; content: string | null; page: string | null }>(
-        `SELECT cs.segment_id, cs.stance, sg.artifact_version_id AS version_id, st.content,
-                (SELECT a.locator FROM anchors a WHERE a.segment_id = cs.segment_id AND a.kind = 'page' LIMIT 1) AS page
-           FROM claim_segments cs
-           JOIN segments sg ON sg.id = cs.segment_id AND sg.org_id = cs.org_id
-           LEFT JOIN segment_text st ON st.segment_id = cs.segment_id
-          WHERE cs.org_id = $1 AND cs.claim_id = $2 AND $3::text[] IS NULL ORDER BY cs.stance DESC, cs.segment_id`, [orgId, claimId, onlyThreads ?? null],
-      );
-      // B3-T2（#4496）：项目证据单元锚点（六类来源）。`onlyThreads`（F12 个人空间口径）给了就不带——它们不属于任何会话。
-      const units = await s.query<{ evidence_id: string; stance: "supporting" | "contradicting"; source_kind: KgEvidenceSourceKind; source_ref: string; excerpt: string }>(
-        `SELECT p.evidence_id, p.stance, p.source_kind, p.source_ref, p.excerpt FROM claim_project_evidence p
-          WHERE p.org_id = $1 AND p.claim_id = $2 AND $3::text[] IS NULL ORDER BY p.stance DESC, p.created_at, p.evidence_id`, [orgId, claimId, onlyThreads ?? null],
-      );
+      const evidence = await readClaimEvidence(s, { orgId, projectId: thread.projectId, claimId, onlyThreads });
       const actions = await s.query<{ created_at: Date; actor_kind: "human" | "model" | "system"; actor_id: string; action_type: string; pipeline_version: string | null }>(
         `SELECT created_at, actor_kind, actor_id, action_type, pipeline_version FROM ontology_actions
           WHERE org_id = $1 AND outcome = 'accepted' AND payload->'claims' @> jsonb_build_array(jsonb_build_object('id', $2::text))
           ORDER BY created_at, id`, [orgId, claimId],
       );
-      const page = (p: string | null) => {
-        const n = p === null ? NaN : Number.parseInt(p, 10);
-        return Number.isInteger(n) && n > 0 ? { page: n } : null;
-      };
       return {
         claim,
-        evidence: [
-          ...messages.rows.map((m) => ({
-            segmentId: m.message_id, stance: m.stance, sourceKind: "chat_message" as const, sourceRef: m.message_id,
-            excerpt: m.excerpt, locator: null, revoked: false,
-          })),
-          ...segments.rows.map((g) => ({
-            segmentId: g.segment_id, stance: g.stance, sourceKind: "attachment" as const, sourceRef: g.version_id,
-            excerpt: (g.content ?? "").slice(0, 280), locator: page(g.page), revoked: false,
-          })),
-          ...units.rows.map((u) => ({
-            segmentId: u.evidence_id, stance: u.stance, sourceKind: u.source_kind, sourceRef: u.source_ref, evidenceId: u.evidence_id,
-            excerpt: u.excerpt, locator: null, revoked: false,
-          })),
-        ],
+        evidence: evidence.get(claimId) ?? [],
         // 模型 / 系统产生的动作对用户统一显示为「系统」（契约 actor.kind 只有 human | system）。
         provenance: actions.rows.map((a) => ({
           at: a.created_at.toISOString(),
@@ -519,44 +500,10 @@ export class PgKnowledgeRead implements KnowledgeReadPort {
     return guard(orgSpaceRef(orgId), { revision, objects, claims, edges });
   }
 
-  /**
-   * B3-T3（issue #4497）：项目记忆里活结论的证据锚点——与 `claimSources` 同两张表（消息证据 / 附件片段），一次取整个项目。
-   * `evidenceId`：B3-T1 的 `project_evidence` 回填落地后从这里带出（单一改点）；此前老数据没有，推理链以 claimId 兜底。
-   * `revoked` 同 `claimSources` 的口径（源删除走级联，剩下的都活着）。
-   */
   async projectClaimEvidence(orgId: OrgId, userId: string, projectId: string): Promise<Guarded<ProjectClaimEvidenceData>> {
-    const data = await this.inTenant(orgId, userId, async (s): Promise<ProjectClaimEvidenceData> => {
-      const scope = [orgId, "project", projectId];
-      const messages = await s.query<{ claim_id: string; message_id: string; stance: "supporting" | "contradicting"; excerpt: string }>(
-        `SELECT m.claim_id, m.message_id, m.stance, m.excerpt FROM claim_message_evidence m
-           JOIN claims c ON c.id = m.claim_id AND c.org_id = m.org_id
-          WHERE m.org_id = $1 AND c.scope_kind = $2 AND c.scope_id = $3 AND ${LIVE_CLAIM}
-          ORDER BY m.claim_id, m.stance DESC, m.created_at, m.message_id`, scope,
-      );
-      const segments = await s.query<{ claim_id: string; segment_id: string; stance: "supporting" | "contradicting"; version_id: string; content: string | null; page: string | null }>(
-        `SELECT cs.claim_id, cs.segment_id, cs.stance, sg.artifact_version_id AS version_id, st.content,
-                (SELECT a.locator FROM anchors a WHERE a.segment_id = cs.segment_id AND a.kind = 'page' LIMIT 1) AS page
-           FROM claim_segments cs
-           JOIN claims c ON c.id = cs.claim_id AND c.org_id = cs.org_id
-           JOIN segments sg ON sg.id = cs.segment_id AND sg.org_id = cs.org_id
-           LEFT JOIN segment_text st ON st.segment_id = cs.segment_id
-          WHERE cs.org_id = $1 AND c.scope_kind = $2 AND c.scope_id = $3 AND ${LIVE_CLAIM}
-          ORDER BY cs.claim_id, cs.stance DESC, cs.segment_id`, scope,
-      );
-      const page = (p: string | null) => {
-        const n = p === null ? NaN : Number.parseInt(p, 10);
-        return Number.isInteger(n) && n > 0 ? { page: n } : null;
-      };
-      const out: Record<string, KgEvidenceAnchor[]> = {};
-      const push = (claimId: string, anchor: KgEvidenceAnchor) => { (out[claimId] ??= []).push(anchor); };
-      for (const m of messages.rows) {
-        push(m.claim_id, { segmentId: m.message_id, stance: m.stance, sourceKind: "chat_message", sourceRef: m.message_id, excerpt: m.excerpt, locator: null, revoked: false });
-      }
-      for (const g of segments.rows) {
-        push(g.claim_id, { segmentId: g.segment_id, stance: g.stance, sourceKind: "attachment", sourceRef: g.version_id, excerpt: (g.content ?? "").slice(0, 280), locator: page(g.page), revoked: false });
-      }
-      return out;
-    });
+    const data = await this.inTenant(orgId, userId, async (s) =>
+      Object.fromEntries(await readClaimEvidence(s, { orgId, projectId })),
+    );
     return guard({ kind: "project", id: projectId }, data);
   }
 
@@ -1017,4 +964,97 @@ async function readTurnRecall(
   const owner = await s.query<{ created_by: string }>("SELECT created_by FROM chat_threads WHERE org_id = $1 AND id = $2", [orgId, threadId]);
   const canCorrect = viewerIsRequester && owner.rows[0]?.created_by === viewer;
   return { recalled, recallDegraded: row.graph_degraded, degradedChannels: row.degraded_channels.filter((c): c is "graph" | "vector" => c === "graph" || c === "vector"), cited: reconcileCitations(row.body, recalled), canCorrect };
+}
+
+type Anchor = KG.KgEvidenceAnchor;
+interface EvidenceRow {
+  claim_id: string;
+  segment_id: string;
+  stance: Anchor["stance"];
+  source_kind: Anchor["sourceKind"];
+  source_ref: string;
+  evidence_id: string | null;
+  excerpt: string;
+  locator: Record<string, unknown> | null;
+  revoked: boolean;
+}
+
+function anchorLocator(locator: EvidenceRow["locator"]): Anchor["locator"] {
+  const rawPage = locator?.page;
+  const page = typeof rawPage === "string" && /^\d+$/.test(rawPage) ? Number(rawPage) : rawPage;
+  const startMs = locator?.startMs;
+  const out: NonNullable<Anchor["locator"]> = {};
+  if (typeof page === "number" && Number.isSafeInteger(page) && page > 0) out.page = page;
+  if (typeof startMs === "number" && Number.isSafeInteger(startMs) && startMs >= 0) out.startMs = startMs;
+  return Object.keys(out).length === 0 ? null : out;
+}
+
+/** The claim drawer and project reasoning read the same current evidence anchors. */
+async function readClaimEvidence(
+  s: TenantSession,
+  input: { orgId: OrgId; projectId: string | null; claimId?: string; onlyThreads?: readonly string[] },
+): Promise<Map<string, Anchor[]>> {
+  const rows = await s.query<EvidenceRow>(
+    `WITH selected AS (
+       SELECT c.id, c.org_id, c.scope_kind, c.scope_id FROM claims c WHERE c.org_id = $1
+         AND (($3::text IS NOT NULL AND c.id = $3) OR ($3::text IS NULL AND c.scope_kind = 'project'
+           AND c.scope_id = $2 AND c.revoked_at IS NULL AND c.status <> 'superseded'))
+     ), evidence_rows AS (
+       SELECT c.id AS claim_id, u.evidence_id AS segment_id, u.stance, p.source_kind, p.source_ref,
+              p.id AS evidence_id, p.excerpt, p.locator, p.revoked, 0 AS priority, u.created_at AS linked_at
+         FROM selected c JOIN claim_project_evidence u ON u.claim_id = c.id AND u.org_id = c.org_id
+         JOIN project_evidence p ON p.id = u.evidence_id AND p.org_id = c.org_id AND p.project_id = c.scope_id
+        WHERE c.scope_kind = 'project' AND c.scope_id = $2
+          AND (p.source_kind <> 'chat_message' OR EXISTS (SELECT 1 FROM chat_messages m
+            JOIN chat_threads t ON t.id = m.thread_id AND t.org_id = m.org_id
+            WHERE m.id = p.source_ref AND m.org_id = c.org_id AND m.visibility_scope IS NULL
+              AND CASE WHEN $4::text[] IS NULL THEN t.project_id = $2 AND t.visibility_scope = 'plenary'
+                       ELSE t.id = ANY($4::text[]) END))
+       UNION ALL
+       SELECT c.id, m.message_id, m.stance, 'chat_message', m.message_id, p.id,
+              coalesce(p.excerpt, m.excerpt), p.locator, coalesce(p.revoked, false), 1, m.created_at
+         FROM selected c JOIN claim_message_evidence m ON m.claim_id = c.id AND m.org_id = c.org_id
+         LEFT JOIN project_evidence p ON p.id = m.evidence_id AND p.org_id = c.org_id AND p.project_id = $2
+           AND p.source_kind = 'chat_message' AND p.source_ref = m.message_id
+        WHERE ($3::text IS NOT NULL AND $4::text[] IS NULL) OR EXISTS (SELECT 1 FROM chat_messages cm
+          JOIN chat_threads t ON t.id = cm.thread_id AND t.org_id = cm.org_id
+          WHERE cm.id = m.message_id AND cm.org_id = c.org_id AND cm.visibility_scope IS NULL
+            AND CASE WHEN $4::text[] IS NULL THEN t.project_id = $2 AND t.visibility_scope = 'plenary'
+                     ELSE t.id = ANY($4::text[]) END)
+       UNION ALL
+       SELECT c.id, cs.segment_id, cs.stance, 'attachment', sg.artifact_version_id, p.id,
+              coalesce(p.excerpt, left(st.content, 280), ''), coalesce(p.locator, (
+                SELECT jsonb_build_object('page', a.locator) FROM anchors a
+                WHERE a.segment_id = cs.segment_id AND a.kind = 'page' ORDER BY a.locator LIMIT 1
+              )), coalesce(p.revoked, false), 2, NULL::timestamptz
+         FROM selected c JOIN claim_segments cs ON cs.claim_id = c.id AND cs.org_id = c.org_id
+         JOIN segments sg ON sg.id = cs.segment_id AND sg.org_id = c.org_id
+         LEFT JOIN segment_text st ON st.segment_id = cs.segment_id
+         LEFT JOIN project_evidence p ON p.id = cs.evidence_id AND p.org_id = c.org_id AND p.project_id = $2
+           AND p.source_kind = 'attachment' AND p.source_ref = sg.artifact_version_id
+        WHERE $4::text[] IS NULL OR (c.scope_kind = 'project' AND p.id IS NOT NULL)
+     ) SELECT * FROM evidence_rows ORDER BY claim_id, priority, stance DESC, linked_at, segment_id`,
+    [input.orgId, input.projectId, input.claimId ?? null, input.onlyThreads ?? null],
+  );
+  const anchors = new Map<string, Anchor[]>();
+  const seen = new Set<string>();
+  for (const row of rows.rows) {
+    const identity = JSON.stringify([row.claim_id, row.stance, row.evidence_id ?? null, row.evidence_id === null ? row.segment_id : null]);
+    if (seen.has(identity)) continue;
+    seen.add(identity);
+    const anchor: Anchor = {
+      segmentId: row.segment_id,
+      stance: row.stance,
+      sourceKind: row.source_kind,
+      sourceRef: row.source_ref,
+      ...(row.evidence_id === null ? {} : { evidenceId: row.evidence_id }),
+      excerpt: row.revoked ? "" : row.excerpt.slice(0, 280),
+      locator: row.revoked ? null : anchorLocator(row.locator),
+      revoked: row.revoked,
+    };
+    const group = anchors.get(row.claim_id);
+    if (group === undefined) anchors.set(row.claim_id, [anchor]);
+    else group.push(anchor);
+  }
+  return anchors;
 }

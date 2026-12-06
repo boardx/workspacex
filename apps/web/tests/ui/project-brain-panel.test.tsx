@@ -55,7 +55,11 @@ describe("R8 项目大脑面板", () => {
     });
     fetchClaimSources.mockResolvedValue({
       claim: h("h-weak", "业主愿为工期承诺付溢价", 1, 1),
-      evidence: [{ segmentId: "m1", stance: "supporting", sourceKind: "chat_message", sourceRef: "m1", excerpt: "客户说愿意多付一点", locator: null, revoked: false }],
+      evidence: [
+        { segmentId: "m1", stance: "supporting", sourceKind: "chat_message", sourceRef: "m1", excerpt: "客户说愿意多付一点", locator: null, revoked: false },
+        { segmentId: "i1", stance: "contradicting", sourceKind: "interview_segment", sourceRef: "i1", excerpt: "受访者更重视价格", locator: { startMs: 0 }, revoked: false },
+        { segmentId: "n1", stance: "contradicting", sourceKind: "whiteboard_note", sourceRef: "n1", excerpt: "已撤回摘录", locator: null, revoked: true },
+      ],
       provenance: [],
     });
     render(<TabResearch view="facilitator" projectId="p1" />);
@@ -68,6 +72,10 @@ describe("R8 项目大脑面板", () => {
     fireEvent.click(within(reasoning).getByTestId("project-brain-sources-h-weak"));
     expect(fetchClaimSources).toHaveBeenCalledWith("h-weak");
     expect(await screen.findByText("客户说愿意多付一点")).toBeInTheDocument();
+    expect(screen.getByTestId("kg-source-drawer")).toHaveTextContent("支持 1 · 反对 1");
+    expect(screen.getByTestId("kg-evidence-i1")).toHaveTextContent("从第 0 秒开始");
+    expect(screen.getByTestId("kg-evidence-revoked-n1")).toBeVisible();
+    expect(screen.queryByText("已撤回摘录")).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId("kg-source-drawer-close"));
     expect(screen.queryByText("客户说愿意多付一点")).toBeNull();
   });
