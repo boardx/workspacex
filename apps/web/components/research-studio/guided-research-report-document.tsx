@@ -46,7 +46,7 @@ export function ResearchReportMarkdown({ text, references, headingPrefix, anchor
 }
 
 export function chapterBody(body: string, title: string) {
-  const heading = /^\s*#{1,6}\s+([^\n]+)(?:\n+|$)/.exec(body) ?? /^\s*([^\n]+)\r?\n {0,3}(?:=+|-+)[ \t]*(?:\r?\n+|$)/.exec(body);
+  const heading = /^(?:[ \t]*\r?\n)* {0,3}#{1,6}[ \t]+([^\n]+)(?:\n+|$)/.exec(body) ?? /^(?:[ \t]*\r?\n)* {0,3}(\S[^\n]*)\r?\n {0,3}(?:=+|-+)[ \t]*(?:\r?\n+|$)/.exec(body);
   return heading && heading[1]!.trim() === title.trim() ? body.slice(heading[0].length) : body;
 }
 

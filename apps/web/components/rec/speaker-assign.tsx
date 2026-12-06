@@ -70,7 +70,7 @@ export function SpeakerAssign({ state, view }: { state: UiState; view: RecView }
           <Trash2 aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
           <p className="text-10 text-muted-foreground">
             {recordingVoiceprintNotice(recT)}  {recT("rec.project.current.session")} {" "}
-            <strong className="font-medium text-background-foreground">{VOICEPRINT.allAssigned ? recT("rec.project.all.assigned.embeddings.destroyed") : recT("rec.project.voiceprintFallback", { day: VOICEPRINT.fallbackDay })}</strong>。
+            <strong className="font-medium text-background-foreground">{assignedCount === ANON_CHANNELS.length ? recT("rec.project.assignedPreview") : recT("rec.project.voiceprintFallback", { day: VOICEPRINT.fallbackDay })}</strong>。
           </p>
         </div>
       </header>
