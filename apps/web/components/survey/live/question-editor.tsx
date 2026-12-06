@@ -256,6 +256,11 @@ export function SurveyQuestionEditor({
       </section>
     );
   }
+  const openPicker = () => {
+    setSearch("");
+    setCategory("全部");
+    setPicking(true);
+  };
   if (overviewFirst && !editing) {
     const answerQuestions = questions.filter(
       (item) => !["description", "page_break"].includes(item.type),
@@ -276,7 +281,7 @@ export function SurveyQuestionEditor({
             <Button
               type="button"
               onClick={() => {
-                setPicking(true);
+                openPicker();
                 setEditing(true);
               }}
             >
@@ -343,6 +348,13 @@ export function SurveyQuestionEditor({
       </div>
     );
   }
+  const visibleTypes = picking ? SURVEY_QUESTION_TYPES.filter(
+    (item) =>
+      (category === "全部" || item.category === category) &&
+      `${item.label} ${item.description} ${translate("en", `survey.design.type.${item.type}.label`)} ${translate("en", `survey.design.type.${item.type}.description`)}`
+        .toLowerCase()
+        .includes(search.trim().toLowerCase()),
+  ) : [];
   const outlineContent = <div className="min-w-0 space-y-4" data-testid="survey-question-outline">
           {!studioLayout && <h2 className="text-14 font-semibold">{t("survey.design.outline")}</h2>}
           <p className="text-12 text-muted-foreground">{t("survey.design.outlineCount", { count: questions.length })}</p>
@@ -459,7 +471,7 @@ export function SurveyQuestionEditor({
           {!studioLayout && outlineContent}
           {!locked && !studioLayout && (
             <div className="mt-4 flex flex-wrap gap-2">
-              <Button type="button" onClick={() => setPicking(!picking)}>
+              <Button type="button" aria-expanded={picking} onClick={() => picking ? setPicking(false) : openPicker()}>
                 {t("survey.design.addQuestion")}
               </Button>
               <Button
@@ -529,13 +541,8 @@ export function SurveyQuestionEditor({
                 ))}
               </div>
               <div className="grid gap-2 sm:grid-cols-2">
-                {SURVEY_QUESTION_TYPES.filter(
-                  (item) =>
-                    (category === "全部" || item.category === category) &&
-                    `${item.label} ${item.description} ${translate("en", `survey.design.type.${item.type}.label`)} ${translate("en", `survey.design.type.${item.type}.description`)}`
-                      .toLowerCase()
-                      .includes(search.toLowerCase()),
-                ).map((item) => (
+                {visibleTypes.length === 0 && <p role="status" className="py-3 text-13 text-muted-foreground">{t("survey.design.noMatchingTypes")}</p>}
+                {visibleTypes.map((item) => (
                   <button
                     key={item.type}
                     type="button"
