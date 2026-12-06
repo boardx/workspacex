@@ -38,7 +38,7 @@ it("does not turn either of two parallel sufficient alternatives into a necessar
 });
 
 it("grades independent necessary branches through an intermediate node",()=>{
-  const output=structuredClone(caseById("E4").expect.outputSample) as {
+  const output=structuredClone(caseById("E4G").expect.outputSample) as {
     causalGraph:{nodes:{nodeId:string;kind:string;text:string}[];edges:{edgeId:string;from:string;to:string;relation:string}[]};
   };
   const {nodes,edges}=output.causalGraph;
@@ -79,9 +79,9 @@ it("keeps the verified audience as the only authority to reveal a role mapping",
   expect(JSON.stringify(internalAnalysis)).not.toContain("王某");
 });
 
-it("feeds two provisional roots to S156 without upgrading confidence or losing candidate links",async()=>{
-  const rca=await runS011("E4");
-  expect(rca.status).toBe("provisional");
+it("feeds two evidenced root causes to S156 without losing candidate links",async()=>{
+  const rca=await runS011("E4G");
+  expect(rca.status).toBe("confirmed");
   const roots=rca.rootCauses as {nodeId:string}[];
   const actions=rca.correctiveActionCandidates as {candidateId:string;forRootCause:string}[];
   expect(roots).toHaveLength(2);
@@ -102,7 +102,7 @@ it("feeds two provisional roots to S156 without upgrading confidence or losing c
   expect(validator.compile(manifest.outputSchema)(improvement)).toBe(true);
   const candidates=improvement.candidates as {candidateId:string;forRootCause:string;confidence:string}[];
   expect(candidates.map(candidate=>candidate.candidateId).sort()).toEqual(actions.map(action=>action.candidateId).sort());
-  expect(candidates.every(candidate=>candidate.confidence==="medium")).toBe(true);
+  expect(candidates.every(candidate=>candidate.confidence==="high")).toBe(true);
 });
 
 it("keeps corroborated conditions outside the stated control boundary out of the root set",async()=>{

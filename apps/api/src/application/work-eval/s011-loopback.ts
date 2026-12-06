@@ -140,6 +140,9 @@ function run(raw:LoopbackCaseInput, tools:FixtureToolbox, specialized:boolean) {
     ...(observation ? [{dimension:"when",text:observation}] : [])];
   const openQuestions:string[]=[];
   if (audience==="unresolved") openQuestions.push("受众未能核实，已按对外口径脱敏。");
+  if (!events.length && admissible.some(entry=>!utc(entry.observedAt) && /(?:\b\d{1,2}:\d{2}\b|\b\d+ days?\b)/iu.test(entry.quote))) {
+    openQuestions.push("需要可核验的绝对日期与时区才能补齐时间线。");
+  }
   const planned=evidencePatterns(admissible,isNot.map(item=>item.text),input.controlBoundary,specialized);
   // Nodes with no complete path to the symptom are hypotheses, not a partial causal graph.
   const nodes:Node[]=[...planned.hypotheses.flatMap(item=>item.node && reachable(planned.edges,item.node.nodeId,"problem") ? [item.node] : []),
@@ -210,7 +213,7 @@ function run(raw:LoopbackCaseInput, tools:FixtureToolbox, specialized:boolean) {
     ...(input.priorAnalysisId ? {supersedes:input.priorAnalysisId} : {})};
 }
 
-export const s011RcaLoopback:LoopbackAgent={policyVersion:"s011-verified-evidence-graph-v1",
+export const s011RcaLoopback:LoopbackAgent={policyVersion:"s011-verified-evidence-graph-v2",
   async run(input,tools){return run(input,tools,true);}};
 export const genericRcaBaseline:LoopbackAgent={policyVersion:"generic-rca-observations-v1",
   async run(input,tools){return run(input,tools,false);}};

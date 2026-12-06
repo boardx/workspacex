@@ -55,7 +55,8 @@
       "body": "disk_usage 达 100% @02:10",
       "rcaSubject": {
         "incidentId": "inc-2026-0928-7"
-      }
+      },
+      "sourceTimestamp": "2026-09-28T02:10:00Z"
     },
     {
       "sourceId": "src:ev2",
@@ -67,7 +68,8 @@
       "body": "02:00 磁盘阈值告警静默至 06:00（维护窗口）",
       "rcaSubject": {
         "incidentId": "inc-2026-0928-7"
-      }
+      },
+      "sourceTimestamp": "2026-09-28T02:00:00Z"
     },
     {
       "sourceId": "src:ev3",
@@ -97,13 +99,26 @@
       "sourceId": "src:ev5",
       "versionId": "v1",
       "title": "Synthetic RCA source",
-      "body": "合成同节点对照回放：02:04 达到 90% 后，未静默的容量告警触发自动日志迁移，02:06 完成，磁盘未写满。另一轮恢复 logrotate 并保持静默，磁盘也未写满。其他条件保持一致。"
+      "body": "合成同节点对照回放：02:04 达到 90% 后，未静默的容量告警触发自动日志迁移，02:06 完成，磁盘未写满。另一轮恢复 logrotate 并保持静默，磁盘也未写满。其他条件保持一致。",
+      "verifiedRecordKind": "rca-evidence",
+      "rcaEvidenceKind": "document",
+      "effective": true,
+      "rcaSubject": {
+        "incidentId": "inc-2026-0928-7"
+      }
     },
     {
       "sourceId": "src:ev6",
       "versionId": "v1",
       "title": "Synthetic RCA source",
-      "body": "合成值守与预检记录：首次确认失败的记录时间是 2026-09-25T02:10:00Z。logrotate 的失败每天都已告警并有人确认，发现和响应及时。回放发现上线前的路径预检错误放行了不可写目标；运维恢复旧配置后轮转正常。"
+      "body": "合成值守与预检记录：首次确认失败的记录时间是 2026-09-25T02:10:00Z。logrotate 的失败每天都已告警并有人确认，发现和响应及时。回放发现上线前的路径预检错误放行了不可写目标；运维恢复旧配置后轮转正常。",
+      "verifiedRecordKind": "rca-evidence",
+      "rcaEvidenceKind": "log",
+      "effective": true,
+      "rcaSubject": {
+        "incidentId": "inc-2026-0928-7"
+      },
+      "sourceTimestamp": "2026-09-25T02:10:00Z"
     }
   ]
 }
