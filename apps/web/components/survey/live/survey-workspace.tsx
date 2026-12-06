@@ -112,6 +112,18 @@ export function LiveSurveyWorkspace({
   const [operation, setOperation] = React.useState<"idle" | "saving" | "processing">("idle");
   const [generatingReport, setGeneratingReport] = React.useState(false);
   const [secondaryActionsOpen, setSecondaryActionsOpen] = React.useState(false);
+  const secondaryActions = React.useRef<HTMLDivElement>(null);
+  const secondaryTrigger = React.useRef<HTMLButtonElement>(null);
+  React.useEffect(() => {
+    if (!secondaryActionsOpen) return;
+    const dismissOutside = (event: PointerEvent) => {
+      if (event.target instanceof Element && !secondaryActions.current?.contains(event.target) && !document.querySelector('[role="dialog"]')) {
+        setSecondaryActionsOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", dismissOutside);
+    return () => document.removeEventListener("pointerdown", dismissOutside);
+  }, [secondaryActionsOpen]);
   const [error, setError] = React.useState<string | Error>("");
   const [retryable, setRetryable] = React.useState(false);
   const [blockers, setBlockers] = React.useState<SurveyPublishBlocker[]>([]);
@@ -394,7 +406,7 @@ export function LiveSurveyWorkspace({
   };
   return (
     <main className={`min-w-0 bg-background ${step === "design" ? "lg:flex lg:h-full lg:min-h-0 lg:flex-col lg:overflow-hidden" : ""}`}>
-      <header className="flex flex-wrap items-center gap-3 border-b border-border bg-card px-5 py-3">
+      <header className="relative flex flex-wrap items-center gap-3 border-b border-border bg-card px-5 py-3">
         <Button
           variant="ghost"
           onClick={() => {
@@ -423,10 +435,16 @@ export function LiveSurveyWorkspace({
                 : t("survey.workspace.loadingShort")}
           </p>
         </div>
-        <div className="relative">
-          <Button variant="outline" aria-expanded={secondaryActionsOpen} aria-controls="survey-secondary-actions" onClick={() => setSecondaryActionsOpen(value => !value)}>{t("survey.workspace.more")}</Button>
+        <div ref={secondaryActions} className="sm:relative" onKeyDown={event => {
+          if (secondaryActionsOpen && event.key === "Escape" && secondaryActions.current?.contains(event.target as Node)) {
+            event.preventDefault();
+            setSecondaryActionsOpen(false);
+            secondaryTrigger.current?.focus();
+          }
+        }}>
+          <Button ref={secondaryTrigger} variant="outline" aria-expanded={secondaryActionsOpen} aria-controls="survey-secondary-actions" onClick={() => setSecondaryActionsOpen(value => !value)}>{t("survey.workspace.more")}</Button>
           {secondaryActionsOpen && (
-            <div id="survey-secondary-actions" className="absolute right-0 top-full z-20 mt-2 flex min-w-52 flex-col gap-1 rounded-lg border border-border bg-card p-2 shadow-md">
+            <div id="survey-secondary-actions" className="absolute inset-x-4 top-full z-20 mt-2 flex sm:left-auto sm:right-0 sm:min-w-52 flex-col gap-1 rounded-lg border border-border bg-card p-2 shadow-md">
               {step === "design" && draft && <SurveyTemplateActions saveOnly kind="question" draft={draft} onApply={() => undefined} locked={!!runtime?.publication} disabled={busy || !projectedInSync} />}
               <Button variant="ghost" className="justify-start" onClick={() => { setSecondaryActionsOpen(false); selectStep("template"); }}>{t("survey.workspace.designReportOptional")}</Button>
               {runtime && <Button variant="ghost" className="justify-start" onClick={() => { setSecondaryActionsOpen(false); selectStep("report"); }}>{t("survey.workspace.reportOptional")}</Button>}
