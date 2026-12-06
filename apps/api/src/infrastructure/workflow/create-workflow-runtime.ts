@@ -1,3 +1,5 @@
+import { consultingPilotDefinition, consultingPilotGraph } from "./consulting-pilot-graph";
+import type { ConsultingPilot } from "../../application/workflow/consulting-pilot";
 import { consultingVerificationDefinition, consultingVerificationGraph } from "./consulting-verification-graph";
 import type { ConsultingVerification } from "../../application/workflow/consulting-verification";
 import { researchPublicationDefinition } from "../../domain/work-content/research-publication-definition";
@@ -82,6 +84,7 @@ export function builtInWorkflowDefinitions(): WorkflowDefinitionVersionInput[] {
     ...RESEARCH_WORKFLOW_DEFINITIONS.map(toResearchRuntimeDefinition),
     researchPublicationDefinition(),
     consultingVerificationDefinition(),
+    consultingPilotDefinition(),
   ];
 }
 
@@ -89,6 +92,7 @@ export function defaultWorkflowGraphs(): LinearWorkflowGraph[] {
   return [
     demoWorkflowGraph(),
     consultingVerificationGraph(),
+    consultingPilotGraph(),
     demoApprovalWorkflowGraph(),
     ...productWorkflowGraphs(),
     discoveryExecutionGraph(),
@@ -105,6 +109,7 @@ export function defaultCommandWorkflowGraphs(): CommandWorkflowGraph[] {
 }
 
 export interface WorkflowRuntimeOptions {
+  consultingPilot?: ConsultingPilot;
   consultingVerification?: ConsultingVerification;
   graphs?: LinearWorkflowGraph[];
   skills?: SkillVersionResolverPort;
@@ -153,6 +158,10 @@ export function createWorkflowRuntime(db: DatabasePort, pool: pg.Pool, opts: Wor
   const instances = new PgWorkflowInstanceRepository(db);
   const outputs = new PgWorkflowStageOutputStore(db);
   let graphs = opts.graphs ?? defaultWorkflowGraphs();
+  if (opts.consultingPilot) {
+    const consulting = consultingPilotGraph(opts.consultingPilot, instances);
+    graphs = [...graphs.filter(graph => graph.graphRef !== consulting.graphRef), consulting];
+  }
   if (opts.consultingVerification) {
     const consulting = consultingVerificationGraph(opts.consultingVerification, instances);
     graphs = [...graphs.filter(graph => graph.graphRef !== consulting.graphRef), consulting];
@@ -216,6 +225,7 @@ export function createWorkflowRuntime(db: DatabasePort, pool: pg.Pool, opts: Wor
     access,
     contentFiles: opts.content?.materialization,
     consultingVerification: opts.consultingVerification,
+    consultingPilot: opts.consultingPilot,
     expiredLeases: new PgWorkflowExpiredLeaseScanner(db),
     driver: new LangGraphWorkflowDriver(registry, createWorkflowCheckpointerFactory(pool)),
     triggers: new PgWorkflowTriggerStore(db),

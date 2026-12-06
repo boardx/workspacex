@@ -359,6 +359,18 @@ export function WorkflowRunPanel(props: WorkflowRunPanelProps) {
       {p.consultingVerification && <ConsultingReceipt receipt={p.consultingVerification} orgId={p.orgId}
         reviewer={memberLabel(p.consultingVerification.reviewDecidedBy, sessionCtx?.session?.userId, memberNames)} />}
 
+      {p.consultingPilot && <section aria-label="隔离试点开通回执" className="space-y-2 rounded-lg border border-border bg-card p-3 text-13">
+        <h2 className="font-semibold">隔离试点开通回执</h2>
+        <p>{p.consultingPilot.queue} · 样本上限 {p.consultingPilot.sampleLimit}</p>
+        <p className="text-muted-foreground">
+          {memberLabel(p.consultingPilot.approvedBy, sessionCtx?.session?.userId, memberNames)} 已批准 · {formatDateTime(p.consultingPilot.openedAt)}
+        </p>
+        <dl className="space-y-1">
+          <dt className="text-muted-foreground">隔离批次</dt>
+          <dd className="break-all font-mono">{p.consultingPilot.batchId}</dd>
+        </dl>
+      </section>}
+
       {p.openGate ? (
         <WorkflowApprovalDrawer
           key={`${p.openGate.gateId}:${p.openGate.decision ?? "open"}`}

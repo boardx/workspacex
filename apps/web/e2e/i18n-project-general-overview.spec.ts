@@ -16,7 +16,8 @@ import { captureBoardLogin } from "./support/board-login-capture.mjs";
 import { parseCreatedProject } from "./project-create-contract";
 import { createNativeSticky, observeNativeStickyWrites } from "./support/board-native-sticky-create";
 import { expectBoardSynced } from "./support/board-sync-status";
-import { CONSULTING_VERIFICATION_KEY, WorkflowInstanceProjection, workflowRuntime } from "@repo/contracts/workflow-runtime";
+import { CONSULTING_PILOT_KEY, CONSULTING_VERIFICATION_KEY, WorkflowInstanceProjection, workflowRuntime } from "@repo/contracts/workflow-runtime";
+import { consultingPilotDefinition } from "../../api/src/infrastructure/workflow/consulting-pilot-graph";
 import { consultingVerificationDefinition } from "../../api/src/infrastructure/workflow/consulting-verification-graph";
 
 const pathOf = (url: string | URL) => new URL(url).pathname.replace(/^\/__fullstack_api/, "");
@@ -405,18 +406,19 @@ test("pinned consulting source populates independent workshop notes and exports 
   if (!compose?.startsWith("wsx-") || !database?.startsWith("wsx_")) throw new Error("Isolated database required");
   execFileSync("docker", ["compose", "-f", "../api/docker-compose.dev.yml", "-p", compose, "exec", "-T", "postgres",
     "psql", "-U", "postgres", "-d", database, "-v", "ON_ERROR_STOP=1", "-v", `org=${F.orgId}`,
-    "-v", `key=${CONSULTING_VERIFICATION_KEY}`], {
-    input: "INSERT INTO workflow_definitions (org_id, key) VALUES (:'org', :'key') ON CONFLICT DO NOTHING;",
+    "-v", `key=${CONSULTING_VERIFICATION_KEY}`, "-v", `pilot=${CONSULTING_PILOT_KEY}`], {
+    input: "INSERT INTO workflow_definitions (org_id, key) VALUES (:'org', :'key'), (:'org', :'pilot') ON CONFLICT DO NOTHING;",
     stdio: ["pipe", "pipe", "pipe"],
   });
   const adminContext = await browser.newContext({ baseURL });
   try {
     const admin = await adminContext.newPage();
     const token = await boardLogin(admin, F.adminEmail, F.adminPassword);
-    const definition = consultingVerificationDefinition();
     const publish = workflowRuntime.publishDefinitionVersion;
-    const response = await boardApi(admin.request, token, "POST", publish.path.replace(":key", definition.key), definition);
-    expect(publish.out.parse(await response.json()).status).toBe("published");
+    for (const definition of [consultingVerificationDefinition(), consultingPilotDefinition()]) {
+      const response = await boardApi(admin.request, token, "POST", publish.path.replace(":key", definition.key), definition);
+      expect(publish.out.parse(await response.json()).status).toBe("published");
+    }
   } finally {
     await adminContext.close();
   }
@@ -543,6 +545,84 @@ test("pinned consulting source populates independent workshop notes and exports 
       await ownerReview.getByText("历史评审", { exact: true }).click();
       await expect(ownerReview).toContainText("v1 · 已确认");
       await page.screenshot({ path: test.info().outputPath("consulting-review-version-history.png") });
+
+      const authorizationHref = overviewHref(project.id).replace("tab=overview", "tab=results&sub=delivery-A16-T16");
+      await page.goto(authorizationHref);
+      await page.getByRole("button", { name: "选择项目成果定版" }).click();
+      await page.getByRole("button", { name }).click();
+      await page.getByRole("button", { name: "版本 1", exact: true }).click();
+      await page.getByRole("button", { name: "确认定版" }).click();
+      await ownerReview.getByLabel("评审人").selectOption(F.memberUserId);
+      await ownerReview.getByRole("button", { name: "发起评审" }).click();
+      await member.goto(authorizationHref);
+      await reviewer.getByRole("button", { name: "确认成果" }).click();
+      await expect(reviewer).toContainText("已确认");
+      await page.reload();
+
+      await ownerReview.getByRole("button", { name: "申请隔离试点" }).click();
+      const pilotActor = ownerReview.getByLabel("选择负责核验的数字人");
+      await pilotActor.selectOption({ index: 1 });
+      await ownerReview.getByLabel("队列代号").fill("CS-LOW");
+      await ownerReview.getByLabel("样本上限").fill("20");
+      const [pilotStart] = await Promise.all([
+        page.waitForResponse(res => pathOf(res.url()) === `/workflows/${CONSULTING_PILOT_KEY}/instances` &&
+          res.request().method() === "POST", { timeout: 30_000 }),
+        ownerReview.getByRole("button", { name: "提交试点审批" }).click(),
+      ]);
+      expect(pilotStart.status(), await pilotStart.text()).toBe(201);
+      const pilotRun = (await pilotStart.json()).instanceId;
+      const pilotHref = `/workflows/runs/${pilotRun}?projectId=${project.id}`;
+      await expect(page.getByTestId("workflow-approval-not-approver")).toBeVisible();
+      await expect(page.getByRole("region", { name: "隔离试点开通回执" })).toHaveCount(0);
+      await member.goto(pilotHref);
+      await expect(member.getByTestId("workflow-approval-preview")).toContainText("CS-LOW");
+      await expect(member.getByTestId("workflow-approval-preview")).toContainText("20");
+      await member.getByTestId("workflow-approve").click();
+      await member.getByTestId("workflow-approve-confirm").click();
+      const batchReceipt = page.getByRole("region", { name: "隔离试点开通回执" });
+      await expect(batchReceipt).toContainText("CS-LOW");
+      await page.reload();
+      await expect(batchReceipt).toContainText("样本上限 20");
+      const opened = WorkflowInstanceProjection.parse(await (await boardApi(page.request, project.token, "GET",
+        `/workflow-instances/${pilotRun}`)).json());
+      expect(opened.consultingPilot).toMatchObject({
+        projectId: project.id, deliveryCode: "A16-T16", artifactVersionId: versionId, originRunId: pilotRun,
+        queue: "CS-LOW", sampleLimit: 20, environment: "isolated", approvedBy: F.memberUserId,
+      });
+      const rows = execFileSync("docker", ["compose", "-f", "../api/docker-compose.dev.yml", "-p", compose, "exec", "-T",
+        "postgres", "psql", "-U", "postgres", "-d", database, "-At", "-v", "ON_ERROR_STOP=1", "-v", `run=${pilotRun}`], {
+        input: "SELECT id FROM consulting_pilot_batches WHERE origin_run_id = :'run';", encoding: "utf8",
+      });
+      expect(rows.trim()).toBe(opened.consultingPilot!.batchId);
+      await page.screenshot({ path: info.outputPath("consulting-isolated-pilot-receipt.png") });
+
+      const requestPilot = pilotStart.request().postDataJSON();
+      const secondPilot = await boardApi(page.request, project.token, "POST",
+        `/workflows/${CONSULTING_PILOT_KEY}/instances`, { ...requestPilot, requestId: randomUUID() });
+      const pendingId = (await secondPilot.json()).instanceId as string;
+      await member.goto(`/workflows/runs/${pendingId}?projectId=${project.id}`);
+      await expect(member.getByTestId("workflow-approve")).toBeVisible();
+      await page.goto(authorizationHref);
+      await page.getByRole("button", { name: "更换固定版" }).click();
+      await page.getByRole("button", { name }).click();
+      await page.getByRole("button", { name: "版本 2", exact: true }).click();
+      await page.getByRole("button", { name: "确认定版" }).click();
+      await expect(ownerReview).toContainText("当前固定版待发起评审");
+      await member.getByTestId("workflow-approve").click();
+      const [blockedApproval] = await Promise.all([
+        member.waitForResponse(res => pathOf(res.url()).startsWith(`/workflow-instances/${pendingId}/`) &&
+          res.request().method() === "POST", { timeout: 30_000 }),
+        member.getByTestId("workflow-approve-confirm").click(),
+      ]);
+      expect(blockedApproval.status(), await blockedApproval.text()).toBe(409);
+      const blocked = WorkflowInstanceProjection.parse(await (await boardApi(page.request, project.token, "GET",
+        `/workflow-instances/${pendingId}`)).json());
+      expect(blocked.consultingPilot).toBeUndefined();
+      const blockedRows = execFileSync("docker", ["compose", "-f", "../api/docker-compose.dev.yml", "-p", compose, "exec", "-T",
+        "postgres", "psql", "-U", "postgres", "-d", database, "-At", "-v", "ON_ERROR_STOP=1", "-v", `run=${pendingId}`], {
+        input: "SELECT COUNT(*) FROM consulting_pilot_batches WHERE origin_run_id = :'run';", encoding: "utf8",
+      });
+      expect(blockedRows.trim()).toBe("0");
     } finally {
       await context.close();
     }

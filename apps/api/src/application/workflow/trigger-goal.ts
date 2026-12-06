@@ -1,4 +1,4 @@
-import { CONSULTING_VERIFICATION_KEY, ConsultingVerificationScope } from "@repo/contracts/workflow-runtime";
+import { CONSULTING_PILOT_KEY, ConsultingPilotScope, CONSULTING_VERIFICATION_KEY, ConsultingVerificationScope } from "@repo/contracts/workflow-runtime";
 
 /**
  * 发起输入 → 「目标摘录」：取第一条有意义的文本字段（优先常见的目标类键，其次任意字符串值），
@@ -8,6 +8,10 @@ const PREFERRED_KEYS = ["goal", "objective", "problem", "topic", "title", "subje
 const MAX = 80;
 
 export function goalFromTriggerInput(input: unknown, workflowKey?: string): string | null {
+  if (workflowKey === CONSULTING_PILOT_KEY) {
+    const scope = ConsultingPilotScope.safeParse(input);
+    return scope.success ? `${scope.data.deliveryCode} · ${scope.data.queue}` : null;
+  }
   if (workflowKey === CONSULTING_VERIFICATION_KEY) {
     const scope = ConsultingVerificationScope.safeParse(input);
     return scope.success ? scope.data.deliveryCode : null;

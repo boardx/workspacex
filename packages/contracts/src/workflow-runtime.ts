@@ -283,6 +283,26 @@ export const ConsultingVerificationReceipt = ConsultingVerificationScope.extend(
 });
 export type ConsultingVerificationReceipt = z.infer<typeof ConsultingVerificationReceipt>;
 
+export const CONSULTING_PILOT_KEY = "consulting-isolated-pilot";
+export const CONSULTING_PILOT_STAGE = "open-isolated-batch";
+export const ConsultingPilotScope = ConsultingVerificationScope.extend({
+  deliveryCode: z.literal("A16-T16"),
+  queue: z.string().trim().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,39}$/),
+  sampleLimit: z.number().int().min(1).max(100),
+});
+export type ConsultingPilotScope = z.infer<typeof ConsultingPilotScope>;
+
+export const ConsultingPilotReceipt = ConsultingPilotScope.extend({
+  batchId: z.string().min(1),
+  originRunId: z.string().min(1),
+  approvedBy: z.string().min(1),
+  artifactVersionId: z.string().min(1),
+  sourceSha256: z.string().regex(/^[a-f0-9]{64}$/),
+  openedAt: z.string().datetime(),
+  environment: z.literal("isolated"),
+});
+export type ConsultingPilotReceipt = z.infer<typeof ConsultingPilotReceipt>;
+
 export const WorkflowInstanceProjection = z
   .object({
     instanceId: z.string().min(1),
@@ -300,6 +320,7 @@ export const WorkflowInstanceProjection = z
     goal: z.string().max(200).nullable().default(null),
     stages: z.array(WorkflowStageView),
     consultingVerification: ConsultingVerificationReceipt.optional(),
+    consultingPilot: ConsultingPilotReceipt.optional(),
     openGate: WorkflowGateView.nullable(),
     effects: z.array(WorkflowEffectProvenance),
     lastSeq: z.number().int().nonnegative(),

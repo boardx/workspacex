@@ -8,7 +8,7 @@
  * - 可运行 Workflow：Agent 对发起人可运行（E6，否则 404）且不在白名单外（CT06 E3）的最新 published 版本。
  */
 import { workflowRuntime, type WorkflowInstanceProjection, type WorkflowInstanceStatus } from "@repo/contracts/workflow-runtime";
-import { deriveGates, gateView, humanGateOf, isDesignatedApprover } from "./human-gate-state";
+import { deriveGates, gateView, gateDefinitionFor, isDesignatedApprover } from "./human-gate-state";
 import { goalFromTriggerInput } from "./trigger-goal";
 import { canView, isTerminal, loadVisibleProjection, resolveActor } from "./instance-projection";
 import { WorkflowCommandShapeError } from "./instance-commands";
@@ -149,7 +149,7 @@ export async function listMyApprovals(
     for (const g of deriveGates(snap.events).values()) {
       if (g.decision !== null && !cmd.includeDecided) continue;
       if (g.decision === null && instance.status !== "awaiting_gate_decision") continue;
-      const def = humanGateOf(definition, g.stageId);
+      const def = gateDefinitionFor(definition, g);
       if (!def || !isDesignatedApprover(def, actor, instance.initiatorUserId)) continue;
       items.push({
         instanceId: instance.instanceId,

@@ -1265,6 +1265,8 @@ import { WorkflowRuntimeController } from "./interface/controllers/workflow-runt
 import { BoardRunCardsController } from "./interface/controllers/board-run-cards.controller";
 import { BOARD_RUN_CARDS_DEPS, type ListBoardRunCardsDeps } from "./application/board/list-board-run-cards";
 import { PgBoardRunSource } from "./infrastructure/board/pg-board-run-source";
+import { buildConsultingPilot } from "./application/workflow/consulting-pilot";
+import { PgConsultingPilotBatches } from "./infrastructure/workflow/pg-consulting-pilot-batches";
 import { buildConsultingVerification } from "./application/workflow/consulting-verification";
 import { pgApprovedDeliverySource } from "./infrastructure/workflow/pg-approved-delivery-source";
 import { WORKFLOW_RUNTIME_SERVICE, type WorkflowRuntimeService } from "./application/workflow/workflow-runtime-service";
@@ -1445,20 +1447,24 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     // WF03：Workflow 运行时（start/cancel/resume/SSE + 进程内 worker）；checkpoint 走唯一工厂与独立共享池。
     {
       provide: WORKFLOW_RUNTIME_SERVICE, inject: [DATABASE_PORT, LOGGER_PORT, MODEL_CALL_PORT, NOTIFICATION_CENTER, OBJECT_STORE, ARTIFACT_REPOSITORY, ID_FACTORY, IDENTITY_REPOSITORY, DECISION_ID_FACTORY, DOWNLOAD_GRANT_REPOSITORY],
-      useFactory: (db: DatabasePort, logger: LoggerPort, model: ModelCallPort, notifications: NotificationPublisher, store: ObjectStore, repo: ArtifactRepository, ids: IdFactory, identities: IdentityRepository, decisionIds: DecisionIdFactory, grants: PgDownloadGrantRepository) => createProductionWorkflowRuntime(db, () => new pgModule.Pool({ ...appConfig(), max: 3 }), {
-        // CT06：Skill 版本从本组织 Work Skill 目录解析；内容线 Skill 以发起 Agent 固定版本的模型执行，
-        // PRD 经 effect-gateway 发布并通知发起人（W029）。
-        skills: new PgSkillCatalogVersionResolver(db),
-        consultingVerification: buildConsultingVerification(pgApprovedDeliverySource(db, { repo: identities, ids: decisionIds, grants }), store),
-        content: { skills: new ModelContentSkillRunner(model, new PgWorkflowAccess(db), new PgContentSkillInstructions(db)), notifications, materialization: { store, repo, ids } },
-        onRunError: (instanceId, err) => logger.error("workflow.run_failed", { traceId: `workflow:${instanceId}`, instanceId, err }),
-        // 阶段业务失败（含重试）落日志：只带 name/code/reason 与 failureKind，不带 message / 模型原文。
-        onStageFailure: (f) => logger.error(f.final ? "workflow.stage_failed" : "workflow.stage_retried", {
-          traceId: `workflow:${f.instanceId}`, instanceId: f.instanceId, stageId: f.stageId, attempt: f.attempt, failureKind: f.failureKind,
-          err: { ...f.error, stageId: f.stageId, attempt: f.attempt, failureKind: f.failureKind },
-        }),
-        replayWindow: Number(process.env.KERNEL_WORKFLOW_SSE_REPLAY_WINDOW ?? "1000"),
-      }),
+      useFactory: (db: DatabasePort, logger: LoggerPort, model: ModelCallPort, notifications: NotificationPublisher, store: ObjectStore, repo: ArtifactRepository, ids: IdFactory, identities: IdentityRepository, decisionIds: DecisionIdFactory, grants: PgDownloadGrantRepository) => {
+        const consultingVerification = buildConsultingVerification(pgApprovedDeliverySource(db, { repo: identities, ids: decisionIds, grants }), store);
+        return createProductionWorkflowRuntime(db, () => new pgModule.Pool({ ...appConfig(), max: 3 }), {
+          // CT06：Skill 版本从本组织 Work Skill 目录解析；内容线 Skill 以发起 Agent 固定版本的模型执行，
+          // PRD 经 effect-gateway 发布并通知发起人（W029）。
+          skills: new PgSkillCatalogVersionResolver(db),
+          consultingVerification,
+          consultingPilot: buildConsultingPilot(consultingVerification, new PgConsultingPilotBatches(db, { repo: identities, ids: decisionIds })),
+          content: { skills: new ModelContentSkillRunner(model, new PgWorkflowAccess(db), new PgContentSkillInstructions(db)), notifications, materialization: { store, repo, ids } },
+          onRunError: (instanceId, err) => logger.error("workflow.run_failed", { traceId: `workflow:${instanceId}`, instanceId, err }),
+          // 阶段业务失败（含重试）落日志：只带 name/code/reason 与 failureKind，不带 message / 模型原文。
+          onStageFailure: (f) => logger.error(f.final ? "workflow.stage_failed" : "workflow.stage_retried", {
+            traceId: `workflow:${f.instanceId}`, instanceId: f.instanceId, stageId: f.stageId, attempt: f.attempt, failureKind: f.failureKind,
+            err: { ...f.error, stageId: f.stageId, attempt: f.attempt, failureKind: f.failureKind },
+          }),
+          replayWindow: Number(process.env.KERNEL_WORKFLOW_SSE_REPLAY_WINDOW ?? "1000"),
+        });
+      },
     },
     // CT10：Board 运行卡读模型（候选运行 PG 读 + WF03 角色解析；权限过滤在应用层）。
     {

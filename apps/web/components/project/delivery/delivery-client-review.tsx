@@ -114,6 +114,8 @@ export default function DeliveryClientReview({ projectId, deliveryCode, bindingI
       </div>}
       {isOwner && active?.decision === "accepted" && !readOnly && !error && <DeliveryVerificationAction
         key={bindingId} scope={{ projectId, deliveryCode, bindingId }} zh={zh} />}
+      {isOwner && active?.decision === "accepted" && !readOnly && !error && deliveryCode === "A16-T16" &&
+        <DeliveryVerificationAction key={`pilot-${bindingId}`} scope={{ projectId, deliveryCode, bindingId }} zh={zh} pilot />}
       {history.length > 0 && <details>
         <summary className="cursor-pointer text-13 font-medium">{t.history}</summary>
         <ul className="space-y-2 pt-2 text-13">

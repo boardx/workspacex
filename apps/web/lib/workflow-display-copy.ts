@@ -1,4 +1,4 @@
-import { CONSULTING_VERIFICATION_KEY } from "@repo/contracts/workflow-runtime";
+import { CONSULTING_PILOT_KEY, CONSULTING_VERIFICATION_KEY } from "@repo/contracts/workflow-runtime";
 import type { Locale } from "./i18n/locale";
 import { translate, type MessageKey } from "./i18n/messages";
 /**
@@ -46,6 +46,7 @@ export function findBuiltinWorkflow(keyOrId: string): WorkflowName | null {
 
 /** 工作流显示名：优先中文名，其次目录 title，最后才是 key。 */
 export function workflowDisplayName(keyOrId: string, fallbackTitle?: string, locale: Locale = "zh-CN"): string {
+  if (keyOrId === CONSULTING_PILOT_KEY) return translate(locale, "workflows.builtin.consulting-pilot");
   if (keyOrId === CONSULTING_VERIFICATION_KEY) return translate(locale, "workflows.builtin.consulting-verification");
   const w = builtinRecord(keyOrId);
   return w ? translate(locale, w.nameKey) : fallbackTitle ?? keyOrId;
