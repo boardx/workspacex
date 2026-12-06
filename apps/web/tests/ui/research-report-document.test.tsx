@@ -75,7 +75,7 @@ describe("research chapter document", () => {
     render(<GuidedResearchReportDocument document={document} />);
     expect(screen.queryByTestId("research-inline-citation")).not.toBeInTheDocument();
     expect(screen.getAllByRole("link").every((link) => link.getAttribute("href")?.startsWith("#"))).toBe(true);
-    expect(screen.getByText(/来源不可用/)).toBeInTheDocument();
+    expect(screen.getByText(/Source unavailable/)).toBeInTheDocument();
   });
   it("keeps legacy section source IDs as superscripts and exports the exact same numbering", () => {
     const document = researchReportDocument({ title: "报告", summary: "摘要", sections: [{ sectionId: "o1", body: "旧版结论", sourceIds: ["source1", "alias", "excluded", "second"] }] }, sources, runtime.outline);

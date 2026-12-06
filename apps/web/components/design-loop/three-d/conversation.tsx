@@ -12,7 +12,7 @@ export function ThreeDConversation({ name, parts, building, onBuild }: {
   name: string;
   parts: readonly Part[];
   building: boolean;
-  onBuild: (plan: C.ThreeDPlan, reference: C.Sand3DResult) => Promise<boolean>;
+  onBuild: (plan: C.ThreeDPlan, reference?: C.Sand3DResult) => Promise<boolean>;
 }) {
   const [draft, setDraft] = React.useState("");
   const [turns, setTurns] = React.useState<C.ThreeDTurn[]>([]);
@@ -21,6 +21,7 @@ export function ThreeDConversation({ name, parts, building, onBuild }: {
   const [selected, setSelected] = React.useState(0);
   const [busy, setBusy] = React.useState<"model" | "search" | null>(null);
   const [error, setError] = React.useState("");
+  const [searchNotice, setSearchNotice] = React.useState("");
   const turnList = React.useRef<HTMLDivElement>(null);
   const reference = results[selected];
 
@@ -30,15 +31,15 @@ export function ThreeDConversation({ name, parts, building, onBuild }: {
 
   async function lookup(next: C.ThreeDPlan) {
     setBusy("search");
-    setError("");
+    setSearchNotice("");
     setResults([]);
-    setSelected(0);
+    setSelected(next.variants.every(({ recipe }) => recipe.shape === "spacecraft") ? -1 : 0);
     try {
       const found = await searchSand3D(next.search);
       setResults(found.results);
-      if (!found.results.length) setError("没有找到可导入的授权模型。可以继续对话，让 AI 换一组检索词。");
+      if (!found.results.length) setSearchNotice("未找到参考素材，可以直接生成 Forma 原型。");
     } catch {
-      setError("暂时无法连接 Sand3D，请重试检索。");
+      setSearchNotice("暂时无法连接 Sand3D，可以直接生成 Forma 原型。");
     } finally {
       setBusy(null);
     }
@@ -58,9 +59,12 @@ export function ThreeDConversation({ name, parts, building, onBuild }: {
           size: part.kind === "asset"
             ? part.asset.dimensions.map((value) => Math.min(100000, value * part.scale))
             : ["width", "height", "depth"].map((key) => Number(part.parameters[key] ?? 0)),
+          scaleDenominator: part.kind === "forma" && typeof part.parameters.scaleDenominator === "number"
+            ? part.parameters.scaleDenominator : undefined,
         })),
       });
       setDraft("");
+      setSearchNotice("");
       setTurns([...nextTurns, { role: "assistant", text: reply.message }]);
       if (reply.kind === "question") {
         setPlan(undefined);
@@ -102,7 +106,13 @@ export function ThreeDConversation({ name, parts, building, onBuild }: {
         <div className="grid min-w-0 gap-2 rounded-control border border-border bg-card p-2" data-testid="three-d-plan">
           <h3 className="text-12 font-semibold">建模提示词</h3>
           <p className="break-words text-12">{plan.prompt}</p>
+          {plan.scaleDenominator !== undefined && plan.scaleDenominator > 1 && (
+            <p data-testid="three-d-model-scale" className="text-11 text-muted-foreground">
+              原型比例 1:{plan.scaleDenominator}，预览和导出均使用此比例。
+            </p>
+          )}
           <div className="text-11 text-muted-foreground">Sand3D 检索词 · {plan.search}</div>
+          {searchNotice && <p role="status" data-testid="three-d-reference-notice" className="text-11 text-muted-foreground">{searchNotice}</p>}
           {results.length > 0 ? (
             <>
               <label className="grid gap-1 text-11">
@@ -111,16 +121,17 @@ export function ThreeDConversation({ name, parts, building, onBuild }: {
                   className="min-w-0 rounded-control border border-border bg-background p-1.5 text-12"
                   value={selected} onChange={(event) => setSelected(Number(event.target.value))} disabled={building} data-testid="three-d-dataset-result"
                 >
+                  <option value={-1}>仅生成 Forma 原型</option>
                   {results.map((result, index) => <option key={result.assetId} value={index}>{result.title}</option>)}
                 </select>
               </label>
               {reference && <a href={reference.datasetUrl} target="_blank" rel="noreferrer" className="text-11 text-muted-foreground underline">查看 Sand3D 数据集原条目</a>}
-              <Button type="button" variant="primary" size="sm" disabled={building || busy !== null || !reference} data-testid="three-d-build-plan"
-                onClick={() => { if (reference) void onBuild(plan, reference); }}>
-                {building ? "正在用 Forma 构建…" : `生成 ${plan.variants.length} 个 Forma 方案`}
-              </Button>
             </>
-          ) : !busy && <Button type="button" size="sm" variant="outline" onClick={() => void lookup(plan)}>重试检索</Button>}
+          ) : !busy && <Button type="button" size="sm" variant="outline" disabled={building} onClick={() => void lookup(plan)}>重试检索</Button>}
+          <Button type="button" variant="primary" size="sm" disabled={building || busy === "model"} data-testid="three-d-build-plan"
+            onClick={() => void onBuild(plan, reference)}>
+            {building ? "正在用 Forma 构建…" : `生成 ${plan.variants.length} 个 Forma 方案`}
+          </Button>
         </div>
       )}
     </section>

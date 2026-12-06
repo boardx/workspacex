@@ -531,8 +531,8 @@ def build_with_disk_check(role, prefix, tag, output, source):
         fcntl.flock(active, fcntl.LOCK_SH)
         root = subprocess.check_output(['docker', 'info', '--format', '{{.DockerRootDir}}'],
                                        text=True, timeout=30).strip()
-        # Budget 8 GiB per concurrent build in addition to the 10% host reserve.
-        budget = 8 * 1024**3
+        # Budget 4 GiB per concurrent build in addition to the 10% host reserve.
+        budget = 4 * 1024**3
         deadline = time.monotonic() + 900
         with tempfile.NamedTemporaryFile(dir=directory, prefix='reservation-') as ticket:
             fcntl.flock(ticket, fcntl.LOCK_EX)
