@@ -72,6 +72,8 @@ it("never reads another turn or a historical reply", async () => {
   const { send, messages, speakLocally, update } = mount();
   messages.mockReturnValue([{ id: "stale", role: "assistant", content: "Previous reply" }]);
   fireEvent.click(await screen.findByRole("button", { name: "Local voice chat" }));
+  update(voiceSession("listening"));
+  fireEvent.click(screen.getByRole("button", { name: "Finish and send" }));
   update(voiceSession("done"), "new transcription");
   await screen.findByRole("button", { name: "Local voice chat" });
   expect(send).toHaveBeenCalledOnce();
@@ -89,10 +91,20 @@ it("suppresses playback after the user stops waiting", async () => {
     return new Promise<boolean>(resolve => { complete = resolve; });
   });
   fireEvent.click(await screen.findByRole("button", { name: "Local voice chat" }));
+  update(voiceSession("listening"));
+  fireEvent.click(screen.getByRole("button", { name: "Finish and send" }));
   update(voiceSession("done"), "new transcription");
   fireEvent.click(await screen.findByRole("button", { name: "Stop waiting for speech" }));
   await act(async () => { complete(true); });
   expect(speakLocally).not.toHaveBeenCalled();
+});
+
+it("only sends after the explicit voice send action", async () => {
+  const { send, update } = mount();
+  fireEvent.click(await screen.findByRole("button", { name: "Local voice chat" }));
+  update(voiceSession("done"), "keep this as a draft");
+  await screen.findByRole("button", { name: "Local voice chat" });
+  expect(send).not.toHaveBeenCalled();
 });
 
 it("does not query native voice from an online conversation", () => {

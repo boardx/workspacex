@@ -16,7 +16,7 @@ function desktopVoice() {
   }).workspaceXDesktop;
 }
 
-type State = "idle" | "capture" | "responding" | "playing";
+type State = "idle" | "capture" | "finishing" | "responding" | "playing";
 
 export function LocalVoiceTurnControl({ enabled, disabled, inputDraft, voice, send, messages }: {
   readonly enabled: boolean;
@@ -49,13 +49,17 @@ export function LocalVoiceTurnControl({ enabled, disabled, inputDraft, voice, se
   }, [enabled]);
 
   React.useEffect(() => {
-    if (state !== "capture") return;
+    if (state !== "capture" && state !== "finishing") return;
     if (voice.phase === "error") {
       setState("idle");
       setError(t("chatComposer.localVoice.transcriptionFailed"));
       return;
     }
     if (voice.phase !== "done" || submitted.current) return;
+    if (state === "capture") {
+      setState("idle");
+      return;
+    }
     submitted.current = true;
     const text = inputDraft.trim();
     if (!text) {
@@ -114,6 +118,7 @@ export function LocalVoiceTurnControl({ enabled, disabled, inputDraft, voice, se
       setState("capture");
       voice.start();
     } else if (state === "capture") {
+      setState("finishing");
       voice.finish();
     } else {
       generation.current++;
@@ -126,22 +131,26 @@ export function LocalVoiceTurnControl({ enabled, disabled, inputDraft, voice, se
   const label = {
     idle: "chatComposer.localVoice.start",
     capture: "chatComposer.localVoice.finish",
+    finishing: "chatComposer.localVoice.transcribing",
     responding: "chatComposer.localVoice.stopWaiting",
     playing: "chatComposer.localVoice.stopPlayback",
   } as const;
+  const canStart = voice.phase === "idle" || voice.phase === "error";
   const canFinish = voice.phase === "listening" || voice.phase === "paused";
+  const buttonDisabled = state === "idle" ? disabled || Boolean(inputDraft.trim()) || !canStart
+    : state === "finishing" || (state === "capture" && !canFinish);
   return (
     <span className="inline-flex items-center gap-1.5">
       <button
         type="button"
         onClick={act}
-        disabled={state === "idle" ? disabled || Boolean(inputDraft.trim()) || voice.phase !== "idle" : state === "capture" && !canFinish}
+        disabled={buttonDisabled}
         className="inline-flex min-h-8 items-center gap-1.5 rounded-control border border-border px-2 text-11 font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
       >
         <AudioLines aria-hidden className="h-4 w-4" />
         {t(label[state])}
       </button>
-      {state === "capture" ? (
+      {state === "capture" || state === "finishing" ? (
         <button
           type="button"
           onClick={() => { voice.discard(); setState("idle"); }}

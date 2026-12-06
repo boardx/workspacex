@@ -7,6 +7,7 @@ const historyFailureEn = "Could not load message history";
 export const chatComposerZhCN = {
   "chatComposer.localVoice.start": "本机语音对话",
   "chatComposer.localVoice.finish": "说完了，发送",
+  "chatComposer.localVoice.transcribing": "正在完成本机转写",
   "chatComposer.localVoice.stopWaiting": "停止等待语音回复",
   "chatComposer.localVoice.stopPlayback": "停止播报",
   "chatComposer.localVoice.discard": "丢弃录音",
@@ -168,6 +169,7 @@ export const chatComposerZhCN = {
 export const chatComposerEn: Record<keyof typeof chatComposerZhCN, string> = {
   "chatComposer.localVoice.start": "Local voice chat",
   "chatComposer.localVoice.finish": "Finish and send",
+  "chatComposer.localVoice.transcribing": "Finishing local transcription",
   "chatComposer.localVoice.stopWaiting": "Stop waiting for speech",
   "chatComposer.localVoice.stopPlayback": "Stop playback",
   "chatComposer.localVoice.discard": "Discard recording",
