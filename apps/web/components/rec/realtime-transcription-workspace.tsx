@@ -81,7 +81,7 @@ function TranscriptionSession({
   const selectedDevice = devices.find((device) => device.deviceId === selectedDeviceId);
   const inputDeviceName = selectedDeviceId === null
     ? devices.find((device) => device.deviceId === "default")?.label || t("rec.micCheck.defaultUnknown")
-    : selectedDevice?.label || t("rec.micCheck.unknown");
+    : selectedDevice ? selectedDevice.label || t("audioInput.anonymous", { count: devices.indexOf(selectedDevice) + 1 }) : t("rec.micCheck.unknown");
   const [renaming, setRenaming] = React.useState(false);
   const [nameDraft, setNameDraft] = React.useState(session.name);
   const [nameError, setNameError] = React.useState<MessageKey | null>(null);

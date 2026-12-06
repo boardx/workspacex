@@ -193,6 +193,15 @@ export function MicDevicePicker({
 
   return (
     <div className="relative flex items-center" onKeyDown={event => {
+      if (open && ["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+        const options = Array.from(listRef.current?.querySelectorAll<HTMLButtonElement>('[role="option"]') ?? []);
+        const current = options.findIndex(option => option === document.activeElement);
+        const selectedIndex = options.findIndex(option => option.getAttribute("aria-selected") === "true");
+        const next = event.key === "Home" ? 0 : event.key === "End" ? options.length - 1
+          : current < 0 ? Math.max(selectedIndex, 0) : (current + (event.key === "ArrowUp" ? -1 : 1) + options.length) % options.length;
+        event.preventDefault();
+        options[next]?.focus();
+      }
       if (open && event.key === "Escape") { event.preventDefault(); close(); }
     }}>
       <Button ref={triggerRef}

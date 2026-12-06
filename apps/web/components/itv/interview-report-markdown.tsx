@@ -56,9 +56,11 @@ export function InterviewReportMarkdown({ markdown, testId, document, longForm =
           const anchor = href?.startsWith("#") ? href.slice(1) : undefined;
           const located = document?.references.some(reference => reference.anchor === anchor && reference.locator);
           return <a {...props} href={located ? `#itv-source-${anchor}` : href} onClick={located ? (event) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
             const target = window.document.getElementById(`itv-source-${anchor}`);
             if (!target) return;
             event.preventDefault();
+            if (window.location.hash !== `#${target.id}`) window.history.pushState(window.history.state, "", `#${target.id}`);
             target.scrollIntoView({ block: "start" });
             target.focus({ preventScroll: true });
           } : undefined}>{children}</a>;
