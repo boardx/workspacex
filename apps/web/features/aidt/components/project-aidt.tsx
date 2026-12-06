@@ -469,7 +469,7 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
   const workingBrainstorm = activeBrainstorm ?? candidateBrainstorm;
   const staleGuidedHmw = Boolean(workingBrainstorm?.guided && latestHmwStage && workingBrainstorm.source.revision !== latestHmwStage.revision);
   const staleGuidedNotice = staleGuidedHmw && <p role="status" className="text-13 text-muted-foreground">
-    第 03 步已更新，本轮仍使用原 HMW。<Link href={directoryHref} className="text-primary underline">返回头脑风暴列表</Link>，可使用新版 HMW 开始一轮。
+    第 03 步已更新，本轮仍使用原 HMW。<Link href={directoryHref + "&view=directory"} className="text-primary underline">返回头脑风暴列表</Link>，可使用新版 HMW 开始一轮。
   </p>;
   const activeProblem = problemStep && activeEntityId && currentStage
     ? listAidtProblems(currentStage.content.draft).find(item => item.id === activeEntityId && !item.archived) : undefined;

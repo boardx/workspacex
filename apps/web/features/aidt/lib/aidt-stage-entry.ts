@@ -1,5 +1,6 @@
 import { readAidtBrainstorms } from "@repo/contracts/aidt-brainstorm";
-import { readAidtDefinition } from "./aidt-definition";
+import { hasAidtPrimarySurpriseEntity } from "./aidt-definition-chat";
+import { AIDT_PRIMARY_SURPRISE_ID, readAidtDefinition } from "./aidt-definition";
 import { readAidtIdeaDirectory } from "./aidt-idea-handoff";
 import { isAidtInterviewArchived, readAidtInterviews } from "./aidt-interviews";
 import { readAidtPrototypeEntityDraft } from "./aidt-prototype-handoff";
@@ -14,7 +15,9 @@ export function stageEntryIds(stage: number, draft?: AidtUiStageDraft): string[]
     case 2: return readAidtInterviews(fields).filter(item => !isAidtInterviewArchived(fields, item.id)).map(item => item.id);
     case 3: {
       const { surprises, personas, hmws } = readAidtDefinition(fields);
-      return [...surprises, ...personas, ...hmws].filter(item => !item.archived).map(item => item.id);
+      const otherIds = [...surprises, ...personas, ...hmws].filter(item => !item.archived).map(item => item.id);
+      return hasAidtPrimarySurpriseEntity(draft) || fields.surpriseConfirmed === "true"
+        ? [AIDT_PRIMARY_SURPRISE_ID, ...otherIds] : otherIds;
     }
     case 4: return [...readAidtBrainstorms(fields), ...readAidtIdeaDirectory(draft)].filter(item => !item.archived).map(item => item.id);
     case 5: return Object.keys(fields).filter(key => key.startsWith("prototypeEntity:")).map(key => key.slice("prototypeEntity:".length)).filter(id => {
