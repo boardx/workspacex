@@ -25,7 +25,7 @@ import { chooseOllama, ollamaBinaryVersion, runningOllamaVersion } from "./ollam
 import { ensureDatabaseExists, startPgliteServer, type PgliteHandle } from "./pglite-server";
 import { clearLedger, reapLedger, recordChild, startedAt } from "./child-ledger";
 import { relocateInternalPorts } from "./internal-ports";
-import { nextLaunch, nodeEnv, tsxLaunch } from "./node-launch";
+import { nextLaunch, tsxLaunch } from "./node-launch";
 import {
   assertPortFree, stopListenerOnPort, killTree, startManaged, portInUse, type SpawnSpec,
   waitForHttp, waitForHttpOrExit, runToCompletion, type Managed,
@@ -402,16 +402,16 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
       });
     }
 
+    const serviceLaunch = tsxLaunch(c.repoRoot, ["src/main.ts"]);
     // ── skill sandbox (L0, loopback child process) ─────────────────────────────
     if (!sandboxModulesDir(c)) {
       warnings.push("skill 沙箱没有预装模块目录：pptx / docx / xlsx / pdf 生成类 skill 会以 MODULE_NOT_FOUND 失败（运行 scripts/local-bundle/prepare-sandbox-modules.sh 后重启）");
     }
     spawn({
       name: "skill-sandbox",
-      command: process.execPath,
-      args: tsxLaunch(c.repoRoot, ["src/main.ts"]).args,
+      ...serviceLaunch,
       cwd: join(c.repoRoot, "apps", "skill-sandbox"),
-      env: { ...sandboxEnv(c), ...nodeEnv() },
+      env: sandboxEnv(c),
       logDir: paths.logs(c),
     });
     deferredReady.push({
@@ -426,10 +426,9 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
       asrUrl = `ws://127.0.0.1:${c.ports.asr}`;
       spawn({
         name: "asr-gateway",
-        command: process.execPath,
-        args: tsxLaunch(c.repoRoot, ["src/main.ts"]).args,
+        ...serviceLaunch,
         cwd: join(c.repoRoot, "apps", "local-asr-gateway"),
-        env: { ...asrGatewayEnv(c, asrModelDir), ...nodeEnv() },
+        env: asrGatewayEnv(c, asrModelDir),
         logDir: paths.logs(c),
       });
       deferredReady.push({
@@ -441,10 +440,9 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
     // ── API ───────────────────────────────────────────────────────────────────
     spawn({
       name: "api",
-      command: process.execPath,
-      args: tsxLaunch(c.repoRoot, ["src/main.ts"]).args,
+      ...serviceLaunch,
       cwd: join(c.repoRoot, "apps", "api"),
-      env: { ...apiEnv(c), ...(asrUrl ? asrEnv(c) : {}), ...nodeEnv() },
+      env: { ...apiEnv(c), ...(asrUrl ? asrEnv(c) : {}) },
       logDir: paths.logs(c),
     });
     const apiUrl = `http://127.0.0.1:${c.ports.api}`;
@@ -485,10 +483,9 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
       // pnpm does not hoist: `next` lives in apps/web's own node_modules/.bin, not the root's.
       spawn({
         name: "web",
-        command: process.execPath,
-        args: nextLaunch(c.repoRoot, [webMode, "-p", String(c.ports.web), "-H", "127.0.0.1"]).args,
+        ...nextLaunch(c.repoRoot, [webMode, "-p", String(c.ports.web), "-H", "127.0.0.1"]),
         cwd: join(c.repoRoot, "apps", "web"),
-        env: { ...webProcessEnv, ...nodeEnv() },
+        env: webProcessEnv,
         logDir: paths.logs(c),
       });
       await waitForHttpOrExit(webUrl, { timeoutMs: 300_000 }, managed[managed.length - 1]!);
