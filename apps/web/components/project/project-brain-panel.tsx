@@ -14,7 +14,7 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   KG_ADOPT_RATIONALE_MAX, KG_TRI_STATE_LABEL_ZH, isAdoptableClaimKind, type KgAdoptedDecision, type KgClaimKind, type KgClaim, type KgEvidenceAnchor,
 } from "@repo/contracts/chat-knowledge-graph";
-import { PROJECT_EVIDENCE_TO_AI_SOURCE, ProjectEvidenceSourceKind, type ProjectEvidenceSourceKind as EvidenceKind } from "@repo/contracts/project-evidence";
+import { PROJECT_EVIDENCE_TO_AI_SOURCE, PROJECT_EVIDENCE_VERIFICATION_METHODS, ProjectEvidenceSourceKind, type ProjectEvidenceSourceKind as EvidenceKind } from "@repo/contracts/project-evidence";
 import { getProjectAiSettings, type ProjectAiSourceKind } from "@/lib/live-project-ai-settings";
 import {
   adoptProjectDecision, fetchClaimSources, fetchProjectKnowledge, fetchProjectReasoning, knowledgeGraphErrorCode, promoteToOrg,
@@ -80,6 +80,10 @@ export function evidenceSourceKinds(evidence: readonly Pick<KgEvidenceAnchor, "s
 }
 
 export function ProjectBrainPanel({ projectId }: { projectId: string }) {
+  return <ProjectBrainContent key={projectId} projectId={projectId} />;
+}
+
+function ProjectBrainContent({ projectId }: { projectId: string }) {
   const { locale, t } = useI18n();
   const [data, setData] = React.useState<ProjectKnowledge | null>(null);
   const [loading, setLoading] = React.useState(false);
@@ -89,20 +93,24 @@ export function ProjectBrainPanel({ projectId }: { projectId: string }) {
   const aiAllowed = useProjectAiAllowed(projectId);
   const closed = React.useMemo(() => closedEvidenceKinds(aiAllowed), [aiAllowed]);
 
+  const latestRead = React.useRef(0);
   const load = React.useCallback(async () => {
+    const read = ++latestRead.current;
+    const current = () => read === latestRead.current;
     if (!getStoredSessionToken()) { setData(null); setCrossReasoning(null); return; }
     setLoading(true); setError(null); setCrossReasoningError(null);
     // 两个请求并行；推理那一路失败只让它那一区显示失败，项目记忆本身照常显示。
     const reasoningReq = fetchProjectReasoning(projectId).then(
-      (r) => { setCrossReasoning(r); },
-      (e: unknown) => { setCrossReasoning(null); setCrossReasoningError({ cause: e }); },
+      (r) => { if (current()) setCrossReasoning(r); },
+      (e: unknown) => { if (current()) { setCrossReasoning(null); setCrossReasoningError({ cause: e }); } },
     );
     try {
-      setData(await fetchProjectKnowledge(projectId));
+      const knowledge = await fetchProjectKnowledge(projectId);
+      if (current()) setData(knowledge);
     } catch (e) {
-      setError({ cause: e });
+      if (current()) setError({ cause: e });
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
     await reasoningReq;
   }, [projectId]);
@@ -124,8 +132,8 @@ export function ProjectBrainPanel({ projectId }: { projectId: string }) {
   const drawer = useClaimSourcesDrawer(kinds.load);
   const org = useOrgPromotion(projectId, data?.canPromoteToOrg === true);
   const adopt = useAdoption(projectId, load);
-  const row = (c: KgClaim) => (
-    <ClaimRow key={c.id} claim={c} sharedBy={sharedBy.get(c.id)} adoptedFrom={adoptedFrom.get(c.id)} onOpenSources={drawer.open} org={org} adopt={adopt} sourceKinds={kinds.byClaim.get(c.id)} closed={closed} />
+  const row = (c: KgClaim, decisionTarget = false) => (
+    <ClaimRow key={c.id} claim={c} decisionTarget={decisionTarget} knownDecisions={adoptedFrom} sharedBy={sharedBy.get(c.id)} adoptedFrom={adoptedFrom.get(c.id)} onOpenSources={drawer.open} org={org} adopt={adopt} sourceKinds={kinds.byClaim.get(c.id)} closed={closed} />
   );
 
   return (
@@ -157,7 +165,7 @@ export function ProjectBrainPanel({ projectId }: { projectId: string }) {
                   <div className="flex flex-col gap-1" data-testid="project-brain-conflicts">
                     <span className="text-11 text-muted-foreground">{t("projectBrain.conflictsHelp")}</span>
                     <ul className="flex flex-col gap-1">
-                      {reasoning.conflicts.map(row)}
+                      {reasoning.conflicts.map((c) => row(c))}
                     </ul>
                   </div>
                 ) : null}
@@ -165,7 +173,7 @@ export function ProjectBrainPanel({ projectId }: { projectId: string }) {
                   <div className="flex flex-col gap-1" data-testid="project-brain-hypotheses">
                     <span className="text-11 text-muted-foreground">{t("projectBrain.hypothesesHelp")}</span>
                     <ul className="flex flex-col gap-1">
-                      {reasoning.hypotheses.map(row)}
+                      {reasoning.hypotheses.map((c) => row(c))}
                     </ul>
                   </div>
                 ) : null}
@@ -179,7 +187,7 @@ export function ProjectBrainPanel({ projectId }: { projectId: string }) {
                   <span className="font-mono text-11 text-muted-foreground">{g.claims.length}</span>
                 </div>
                 <ul className="flex flex-col gap-1">
-                  {g.claims.map(row)}
+                  {g.claims.map((c) => row(c, g.kind === "decision"))}
                 </ul>
               </div>
             ))}
@@ -249,8 +257,9 @@ function useClaimSourceKinds(claims: readonly KgClaim[], sharedBy: ReadonlyMap<s
  * 按 支持 − 反对 升序——净证据最少的最先看到。两边都空 ⇒ null，面板不画这一节。
  */
 export function reasoningView(claims: readonly KgClaim[]): { conflicts: KgClaim[]; hypotheses: KgClaim[] } | null {
-  const conflicts = claims.filter((c) => c.triState === "conflict");
-  const hypotheses = claims
+  const active = claims.filter((c) => c.expired !== true);
+  const conflicts = active.filter((c) => c.triState === "conflict");
+  const hypotheses = active
     .filter((c) => c.kind === "hypothesis" && c.triState !== "conflict")
     .sort((a, b) => (a.supportingCount - a.contradictingCount) - (b.supportingCount - b.contradictingCount));
   return conflicts.length === 0 && hypotheses.length === 0 ? null : { conflicts, hypotheses };
@@ -296,6 +305,15 @@ function CrossSourceReasoning({ projectId, reasoning, error, onOpenSources }: {
   if (error !== null) {
     return <p className="p-3.5 text-11 text-destructive" data-testid="project-brain-cross-error">{t("projectBrain.reasoningFailed")}{describeFailure(error.cause, locale)}</p>;
   }
+  const advice = (gap: ProjectReasoning["gaps"][number]): string => {
+    const source = gap.sourceKinds[0];
+    if (gap.kind === "no_evidence" || source === undefined) return t("projectBrain.gapMissing");
+    const methods = PROJECT_EVIDENCE_VERIFICATION_METHODS[source].map((method) =>
+      t(method === "interview" ? "projectBrain.gapMethodInterview" : "projectBrain.gapMethodSurvey"),
+    );
+    return t("projectBrain.gapVerify", { source: projectEvidenceKindLabel(source, locale),
+      methods: new Intl.ListFormat(locale, { type: "disjunction" }).format(methods) });
+  };
   if (reasoning === null || (reasoning.conflicts.length === 0 && reasoning.gaps.length === 0 && reasoning.chains.length === 0)) return null;
   return (
     <div className="flex flex-col gap-3 bg-muted/20 p-3.5" data-testid="project-brain-cross-reasoning">
@@ -338,7 +356,7 @@ function CrossSourceReasoning({ projectId, reasoning, error, onOpenSources }: {
               <li key={g.claimId} className="flex items-start gap-2 text-12" data-testid={`project-brain-gap-${g.claimId}`}>
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5 leading-relaxed">
                   <span>{g.statement}</span>
-                  <span className="text-11 text-muted-foreground" data-testid={`project-brain-gap-${g.claimId}-suggestion`}>{g.suggestion}</span>
+                  <span className="text-11 text-muted-foreground" data-testid={`project-brain-gap-${g.claimId}-suggestion`}>{advice(g)}</span>
                 </span>
                 <Badge tone="outline">{g.kind === "no_evidence" ? t("projectBrain.noSource") : t("projectBrain.onlySources", { sources: sourceLabels(g.sourceKinds, locale) })}</Badge>
                 {g.kind === "single_source" ? (
@@ -435,23 +453,28 @@ function useAdoption(projectId: string, reload: () => Promise<void>): Adoption {
       return next;
     });
   }, []);
-  const open = React.useCallback((claimId: string) => set(claimId, { kind: "editing", rationale: "" }), [set]);
+  const open = React.useCallback((claimId: string) => {
+    const prior = states.get(claimId);
+    set(claimId, { kind: "editing", rationale: prior?.kind === "failed" ? prior.rationale : "" });
+  }, [set, states]);
   const edit = React.useCallback((claimId: string, rationale: string) => set(claimId, { kind: "editing", rationale: rationale.slice(0, KG_ADOPT_RATIONALE_MAX) }), [set]);
   const cancel = React.useCallback((claimId: string) => set(claimId, null), [set]);
+  const pending = React.useRef(new Set<string>());
   const confirm = React.useCallback((claimId: string) => {
-    setStates((prev) => {
-      const cur = prev.get(claimId);
-      const rationale = cur !== undefined && cur.kind !== "done" ? cur.rationale.trim() : "";
-      if (rationale.length === 0) return prev;
-      void adoptProjectDecision(projectId, claimId, rationale)
-        .then(async (out) => {
-          set(claimId, { kind: "done", decisionClaimId: out.decisionClaimId });
-          await reload();
-        })
-        .catch((e: unknown) => set(claimId, { kind: "failed", rationale, text: { cause: e } }));
-      return new Map(prev).set(claimId, { kind: "busy", rationale });
-    });
-  }, [projectId, reload, set]);
+    const draft = states.get(claimId);
+    if (draft?.kind !== "editing" || pending.current.has(claimId)) return;
+    const rationale = draft.rationale.trim();
+    if (rationale.length === 0) return;
+    pending.current.add(claimId);
+    set(claimId, { kind: "busy", rationale });
+    void adoptProjectDecision(projectId, claimId, rationale).then(
+      (out) => {
+        set(claimId, { kind: "done", decisionClaimId: out.decisionClaimId });
+        void reload();
+      },
+      (e: unknown) => set(claimId, { kind: "failed", rationale: draft.rationale, text: { cause: e } }),
+    ).finally(() => { pending.current.delete(claimId); });
+  }, [projectId, reload, set, states]);
   return { states, open, edit, cancel, confirm };
 }
 
@@ -462,7 +485,7 @@ function describeAdoptFailure(e: unknown, locale: Locale = "zh-CN"): string {
   if (code === "KG_CONTESTED_NEEDS_RESOLUTION") return translate(locale, "projectBrain.reason.adoptConflict");
   if (code === "KG_CLAIM_NOT_FOUND") return translate(locale, "projectBrain.reason.adoptNotFound");
   if (e instanceof ApiError) return httpFailureText(e.status, locale);
-  return e instanceof Error ? e.message : translate(locale, "projectBrain.reason.adoptFailed");
+  return translate(locale, "projectBrain.reason.adoptFailed");
 }
 
 interface AdoptedFrom extends KgAdoptedDecision {
@@ -470,23 +493,24 @@ interface AdoptedFrom extends KgAdoptedDecision {
   readonly sourceStatement: string | null;
 }
 
-function ClaimRow({ claim, sharedBy, adoptedFrom, onOpenSources, org, adopt, sourceKinds, closed }: {
-  claim: KgClaim; sharedBy?: string; adoptedFrom?: AdoptedFrom; onOpenSources: (claimId: string) => void; org: OrgPromotion; adopt: Adoption;
+function ClaimRow({ claim, sharedBy, adoptedFrom, decisionTarget, knownDecisions, onOpenSources, org, adopt, sourceKinds, closed }: {
+  claim: KgClaim; sharedBy?: string; adoptedFrom?: AdoptedFrom; decisionTarget: boolean; knownDecisions: ReadonlyMap<string, AdoptedFrom>; onOpenSources: (claimId: string) => void; org: OrgPromotion; adopt: Adoption;
   sourceKinds?: readonly EvidenceKind[]; closed: ReadonlySet<EvidenceKind>;
 }) {
   const { locale, t } = useI18n();
   const tone = claim.triState === "confirmed" ? "success" : claim.triState === "conflict" ? "danger" : "warning";
   const state = org.states.get(claim.id);
   const adoption = adopt.states.get(claim.id);
-  const adoptable = isAdoptableClaimKind(claim.kind) && sharedBy === undefined;
+  const adoptable = isAdoptableClaimKind(claim.kind) && claim.expired !== true && sharedBy === undefined;
   return (
-    <li className="flex flex-col gap-1 text-12" data-testid={`project-brain-claim-${claim.id}`}>
+    <li id={decisionTarget ? `project-brain-decision-${claim.id}` : undefined} tabIndex={decisionTarget ? -1 : undefined} className="flex flex-col gap-1 text-12" data-testid={`project-brain-claim-${claim.id}`}>
       <div className="flex items-start gap-2">
         <span className="flex min-w-0 flex-1 flex-col gap-0.5 leading-relaxed">
           <span>{claim.statement}</span>
           {sharedBy !== undefined ? (
             <span className="text-11 text-muted-foreground" data-testid={`project-brain-shared-by-${claim.id}`}>{sharedPersonalLabel(sharedBy, locale)}</span>
           ) : null}
+          {claim.expired ? <Badge tone="outline">{t("projectBrain.claimExpired")}</Badge> : null}
           {adoptedFrom !== undefined ? (
             <span className="text-11 text-muted-foreground" data-testid={`project-brain-adopted-from-${claim.id}`}>
               {adoptedFrom.sourceStatement !== null ? t("projectBrain.adoptedFrom", { statement: adoptedFrom.sourceStatement }) : t("projectBrain.adoptedMissing")}
@@ -565,8 +589,14 @@ function ClaimRow({ claim, sharedBy, adoptedFrom, onOpenSources, org, adopt, sou
         </div>
       ) : null}
       {adoption !== undefined && (adoption.kind === "done" || adoption.kind === "failed") ? (
-        <div className="text-11 text-muted-foreground" data-testid={`project-brain-adopt-result-${claim.id}`}>
+        <div className="flex flex-wrap items-center gap-2 text-11 text-muted-foreground"
+          role={adoption.kind === "done" ? "status" : "alert"} data-testid={`project-brain-adopt-result-${claim.id}`}>
           {adoption.kind === "done" ? t("projectBrain.adopted") : describeAdoptFailure(adoption.text.cause, locale)}
+          {adoption.kind === "done" && knownDecisions.has(adoption.decisionClaimId) ? (
+            <Button variant="ghost" size="xs" asChild>
+              <a href={`#project-brain-decision-${adoption.decisionClaimId}`}>{t("projectBrain.adoptedOpen")}</a>
+            </Button>
+          ) : null}
         </div>
       ) : null}
       {state !== undefined && state.kind !== "busy" ? (
