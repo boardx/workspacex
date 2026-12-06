@@ -208,6 +208,7 @@ export const paths = {
   sessions: (c: PathsOf) => join(c.dataDir, "sessions.json"),
   models: (c: PathsOf) => join(c.dataDir, "models"),
   logs: (c: PathsOf) => join(c.dataDir, "logs"),
+  creditReceipts: (c: PathsOf) => resolve(c.dataDir, "credit-receipts"),
   usageSpool: (c: PathsOf) => resolve(c.dataDir, "usage-spool"),
   sandboxIn: (c: PathsOf) => join(c.dataDir, "sandbox", "in"),
   sandboxOut: (c: PathsOf) => join(c.dataDir, "sandbox", "out"),
@@ -335,6 +336,7 @@ export function apiEnv(c: LocalConfig): Env {
      * 一致性由 `test/deployment-edition-env.test.ts` 机械核对——不是靠人记得改两处。
      */
     WORKSPACEX_EDITION: "local",
+    WORKSPACEX_CREDIT_RECEIPT_DIR: paths.creditReceipts(c),
     // the platform catalog is seeded in the owner phase (seeds.ts); the API-side self-heal
     // would only hit RLS as app_rw and print 42501/23503 stacks on every boot
     KERNEL_PLATFORM_SKILL_SELFHEAL: "off",
