@@ -1,0 +1,165 @@
+{
+  "phase": "22",
+  "features": [
+    {
+      "id": "F01",
+      "title": "组织成员与好友申请",
+      "status": "not_started",
+      "sprint": null,
+      "owner": null,
+      "priority": 1,
+      "area": "collaboration",
+      "capability": "CAP-WEB",
+      "spec_ref": "00-overview.md#R1",
+      "user_visible_behavior": "同组织双账号能查人、发送和处理好友申请，刷新后看见一致关系。",
+      "design_ref": "contracts/workspace-messaging/design-signoff.md",
+      "depends_on": [],
+      "points": 5,
+      "wave": 1,
+      "evidence": "",
+      "verification": [
+        "pnpm --filter web exec playwright test e2e/workspace-friends.spec.ts"
+      ],
+      "notes": "验收命令是该项的交付入口，用例及证据随实际实现落地。"
+    },
+    {
+      "id": "F02",
+      "title": "持久化文字私聊与未读",
+      "status": "not_started",
+      "sprint": null,
+      "owner": null,
+      "priority": 2,
+      "area": "collaboration",
+      "capability": "CAP-WEB",
+      "spec_ref": "00-overview.md#R2",
+      "user_visible_behavior": "同一对组织成员只有一个私聊；发送、重试、刷新与多标签阅读保持正文及未读一致。",
+      "design_ref": "contracts/workspace-messaging/design-signoff.md",
+      "depends_on": [
+        "F01"
+      ],
+      "points": 5,
+      "wave": 2,
+      "evidence": "",
+      "verification": [
+        "pnpm --filter web exec playwright test e2e/workspace-direct-messages.spec.ts"
+      ],
+      "notes": "验收命令是该项的交付入口，用例及证据随实际实现落地。"
+    },
+    {
+      "id": "F03",
+      "title": "Yjs 在线状态和消息通知",
+      "status": "not_started",
+      "sprint": null,
+      "owner": null,
+      "priority": 3,
+      "area": "collaboration",
+      "capability": "CAP-WEB",
+      "spec_ref": "00-overview.md#R3",
+      "user_visible_behavior": "双浏览器显示准确的账号在线状态，掉线重连补齐已提交消息，撤权后订阅失效。",
+      "design_ref": "contracts/workspace-messaging/design-signoff.md",
+      "depends_on": [
+        "F02"
+      ],
+      "points": 5,
+      "wave": 3,
+      "evidence": "",
+      "verification": [
+        "pnpm --filter web exec playwright test e2e/workspace-messaging-realtime.spec.ts"
+      ],
+      "notes": "验收命令是该项的交付入口，用例及证据随实际实现落地。"
+    },
+    {
+      "id": "F04",
+      "title": "协作空间中的同一块 2D 与 3D 白板",
+      "status": "not_started",
+      "sprint": null,
+      "owner": null,
+      "priority": 4,
+      "area": "collaboration",
+      "capability": "CAP-WEB",
+      "spec_ref": "00-overview.md#R4",
+      "user_visible_behavior": "同一房间的 2D 与 3D 双向编辑同一白板，成员交换房间文字消息，跨设备重连后可读回内容。",
+      "design_ref": "contracts/workspace-messaging/design-signoff.md",
+      "depends_on": [
+        "F02",
+        "F03"
+      ],
+      "points": 5,
+      "wave": 4,
+      "evidence": "",
+      "verification": [
+        "pnpm --filter web exec playwright test e2e/workspace-room-shared-board.spec.ts"
+      ],
+      "notes": "验收命令是该项的交付入口，用例及证据随实际实现落地。"
+    },
+    {
+      "id": "F05",
+      "title": "客户端同窗切换本机和在线",
+      "status": "not_started",
+      "sprint": null,
+      "owner": null,
+      "priority": 5,
+      "area": "desktop",
+      "capability": "CAP-WEB",
+      "spec_ref": "00-overview.md#R5",
+      "user_visible_behavior": "在同一个窗口切换有独立会话的在线和本机工作区，断线时保留本机工作入口。",
+      "design_ref": "contracts/workspace-messaging/design-signoff.md",
+      "depends_on": [],
+      "points": 5,
+      "wave": 1,
+      "evidence": "",
+      "verification": [
+        "node apps/desktop/test/desktop-workspace-modes.mjs"
+      ],
+      "notes": "验收命令是该项的交付入口，用例及证据随实际实现落地。"
+    },
+    {
+      "id": "F06",
+      "title": "macOS 本机模型和安装候选",
+      "status": "not_started",
+      "sprint": null,
+      "owner": null,
+      "priority": 6,
+      "area": "desktop",
+      "capability": "CAP-WEB",
+      "spec_ref": "00-overview.md#R6",
+      "user_visible_behavior": "Apple Silicon 从安装包首启、按需选用模型，真实本机回复重启后保留，并可进好友及协作主流程。",
+      "design_ref": "contracts/workspace-messaging/design-signoff.md",
+      "depends_on": [
+        "F04",
+        "F05"
+      ],
+      "points": 5,
+      "wave": 5,
+      "evidence": "",
+      "verification": [
+        "node apps/desktop/test/desktop-release-macos.mjs"
+      ],
+      "notes": "验收命令是该项的交付入口，用例及证据随实际实现落地。"
+    },
+    {
+      "id": "F07",
+      "title": "Windows 本机模型和安装候选",
+      "status": "not_started",
+      "sprint": null,
+      "owner": null,
+      "priority": 7,
+      "area": "desktop",
+      "capability": "CAP-WEB",
+      "spec_ref": "00-overview.md#R7",
+      "user_visible_behavior": "Windows x64 从候选包首启，完成本机模型工作和真实协作，并验证签名、版本及升级后数据。",
+      "design_ref": "contracts/workspace-messaging/design-signoff.md",
+      "depends_on": [
+        "F04",
+        "F05"
+      ],
+      "points": 5,
+      "wave": 5,
+      "evidence": "",
+      "verification": [
+        "node apps/desktop/test/desktop-release-windows.mjs"
+      ],
+      "notes": "验收命令是该项的交付入口，用例及证据随实际实现落地。"
+    }
+  ]
+}
