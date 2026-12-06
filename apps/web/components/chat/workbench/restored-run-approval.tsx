@@ -7,6 +7,8 @@ import type { Locale } from "@/lib/i18n/locale";
 import { CALL_SKILL_TOOL_NAME } from "@/lib/agent-run-phase";
 import { RestoredInterruptForm } from "./restored-interrupt-form";
 import { agentInterrupts, planPermissions, wave2Runtime } from "@repo/contracts";
+import { parseWriteTodosSnapshot } from "@repo/contracts/agui-state-events";
+import { PLAN_CONFIRMATION_TOOL_NAME } from "@repo/contracts/plan-control";
 import { type AgentRunView } from "@/lib/agent-run";
 import { apiRequest } from "@/lib/api-client";
 import { InterruptDecisionDialog } from "./interrupt-decision-dialog";
@@ -223,19 +225,30 @@ function ApprovalSession({ runId, bearer, canWrite = true, fallbackInterrupt, ho
     />
   </section>;
   if (!error && (run?.status !== "awaiting_tool_permission" || !request)) return null;
+  const isPlanConfirmation = request?.toolName === PLAN_CONFIRMATION_TOOL_NAME;
+  const plan = isPlanConfirmation && request.argsSummary ? parseWriteTodosSnapshot(request.argsSummary) : null;
   return <section
     data-testid="restored-run-approval"
     className="my-3"
-    aria-label={t("chatRestoredApproval.waiting")}
+    aria-label={t(isPlanConfirmation ? "chatRestoredApproval.planTitle" : "chatRestoredApproval.waiting")}
   >
-    <Button variant="outline" onClick={() => setPermissionOpen(true)}>{t("chatRestoredApproval.open")}</Button>
+    <Button variant="outline" onClick={() => setPermissionOpen(true)}>{t(isPlanConfirmation ? "chatRestoredApproval.openPlan" : "chatRestoredApproval.open")}</Button>
     <Dialog open={permissionOpen} onOpenChange={setPermissionOpen}>
-      <DialogContent data-testid="chat-tool-permission-dialog" className="max-w-lg border-none bg-transparent p-0 shadow-none" hideClose onCloseAutoFocus={returnPermissionFocus}>
-        <DialogTitle className="sr-only">{t("chatRestoredApproval.title")}</DialogTitle>
-        <DialogDescription className="sr-only">{t("chatRestoredApproval.description")}</DialogDescription>
+      <DialogContent
+        data-testid="chat-tool-permission-dialog"
+        className={isPlanConfirmation ? "max-w-lg" : "max-w-lg border-none bg-transparent p-0 shadow-none"}
+        hideClose
+        onCloseAutoFocus={returnPermissionFocus}
+      >
+        <DialogTitle className={isPlanConfirmation ? undefined : "sr-only"}>
+          {t(isPlanConfirmation ? "chatRestoredApproval.planTitle" : "chatRestoredApproval.title")}
+        </DialogTitle>
+        <DialogDescription className={isPlanConfirmation ? undefined : "sr-only"}>
+          {t(isPlanConfirmation ? "chatRestoredApproval.planDescription" : "chatRestoredApproval.description")}
+        </DialogDescription>
         {error ? <p role="alert">{errorText}</p> : null}
         {!request?.permissionRequestId ? <p className="text-sm">{t("chatRestoredApproval.restore")}</p> : null}
-        {history.count > 0 && request?.permissionRequestId ? <p
+        {!isPlanConfirmation && history.count > 0 && request?.permissionRequestId ? <p
           role="status"
           data-testid="perm-repeat-notice"
           className="mb-2 rounded-control bg-muted p-2 text-12 text-muted-foreground"
@@ -255,7 +268,26 @@ function ApprovalSession({ runId, bearer, canWrite = true, fallbackInterrupt, ho
                   ? t("chatRestoredApproval.priorForever")
                   : t("chatRestoredApproval.priorOther")}
         </p> : null}
-        {request ? <fieldset
+        {isPlanConfirmation ? (
+          <fieldset className="min-w-0 space-y-4" disabled={!canWrite || pending || !request?.permissionRequestId}>
+            {plan ? (
+              <ol className="max-h-60 list-decimal space-y-2 overflow-y-auto pl-5 text-sm [overflow-wrap:anywhere]">
+                {plan.todos.map((todo, index) => <li key={index}>{todo.content}</li>)}
+              </ol>
+            ) : (
+              <div className="space-y-2">
+                <p className="text-sm">{t("chatRestoredApproval.planUnavailable")}</p>
+                {request?.argsSummary ? (
+                  <pre className="max-h-60 overflow-auto whitespace-pre-wrap rounded-control bg-muted p-2 text-11 [overflow-wrap:anywhere]">{request.argsSummary}</pre>
+                ) : null}
+              </div>
+            )}
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button variant="outline" onClick={() => void decide("deny")}>{t("chatPermissions.deny")}</Button>
+              <Button onClick={() => void decide("once")}>{t("chatPlanControl.confirmRun")}</Button>
+            </div>
+          </fieldset>
+        ) : request ? <fieldset
           data-testid="chat-task-workbench-approval-card"
           className="w-full min-w-0"
           data-risk="L2"
