@@ -339,6 +339,8 @@ export function apiEnv(c: LocalConfig): Env {
      * 一致性由 `test/deployment-edition-env.test.ts` 机械核对——不是靠人记得改两处。
      */
     WORKSPACEX_EDITION: "local",
+    // Windows uses its profile's durable journal across portable app upgrades.
+    ...(process.platform === "win32" ? { WORKSPACEX_CREDIT_RECEIPT_DIR: resolve(c.dataDir, "credit-receipts") } : {}),
     // the platform catalog is seeded in the owner phase (seeds.ts); the API-side self-heal
     // would only hit RLS as app_rw and print 42501/23503 stacks on every boot
     KERNEL_PLATFORM_SKILL_SELFHEAL: "off",

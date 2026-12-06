@@ -91,12 +91,12 @@ export const LOCAL_ENV_PARITY: readonly ParityGroup[] = [
       "它不是 API 专用配置，本地无需覆盖宿主 PATH 或另造一份可执行文件搜索路径。",
     names: ["PATH"],
   },
-  {
+  ...(process.platform === "win32" ? [] : [{
     status: "default-ok",
-    reason: "本地 API 使用 development 模式，creditUsageMeter 未显式配置目录时使用仓库私有缓存收据目录。" +
+    reason: "POSIX 本地 API 沿用 development 模式下的私有缓存收据目录。" +
       "沿用既有 durable meter 的目录校验及持久化约束，不关闭计费；生产仍要求显式配置目录。",
     names: ["WORKSPACEX_CREDIT_RECEIPT_DIR"],
-  },
+  }] satisfies ParityGroup[]),
   {
     status: "default-ok",
     reason: "The API uses the existing Credit tariff at 100% when no environment rate is configured.",
