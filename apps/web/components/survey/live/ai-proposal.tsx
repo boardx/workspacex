@@ -76,6 +76,14 @@ export function SurveyAiProposal({locked,onApply,storageKey,initialText=""}:{loc
     }catch{if(id===revision.current&&!controller.signal.aborted)setError({key:'survey.import.generateFailed'});}
     finally{if(id===revision.current)setBusy(false);}
   }
+  function returnToInput() {
+    if (applying) return;
+    if (storageKey) {
+      try { window.sessionStorage.setItem(storageKey, JSON.stringify({ text })); }
+      catch { /* The live input remains available when browser storage is full. */ }
+    }
+    setProposal(null);
+  }
   const parsed=parseSurveyDesignMarkdown(markdown);
   if(locked)return null;
   return <section aria-label={t("survey.import.section")} className="space-y-4">
@@ -102,12 +110,12 @@ export function SurveyAiProposal({locked,onApply,storageKey,initialText=""}:{loc
       {error&&<p role="alert" className="mt-3 text-13 text-destructive">{displaySurveyMessage(error,t,locale)}</p>}
     </div>
     <WorkflowActionBar placement="footer">{busy?<WorkflowActionButton variant="outline" onClick={cancel}>{t("survey.import.cancel")}</WorkflowActionButton>:null}<WorkflowActionButton variant="primary" disabled={busy||reading||voiceBusy||overLimit||(!text.trim()&&!transcriptionId&&!file)} onClick={()=>void generate()}>{t(busy?'survey.import.generating':'survey.import.generate')}</WorkflowActionButton></WorkflowActionBar>
-    <Dialog open={!!proposal} onOpenChange={open=>{if(!open)setProposal(null);}}><DialogContent className="max-h-[85vh] max-w-5xl overflow-auto">
+    <Dialog open={!!proposal} onOpenChange={open=>{if(!open)returnToInput();}}><DialogContent hideClose={applying} className="max-h-[85vh] max-w-5xl overflow-auto">
       <DialogTitle>{t("survey.import.previewTitle")}</DialogTitle><DialogDescription>{t("survey.import.previewDescription")}</DialogDescription>
       <p className="text-12 text-muted-foreground">{proposal?.execution.provider} / {proposal?.execution.modelId} · {t("survey.import.source",{kind:proposal?.source.kind??""})}</p>
-      <div className="grid gap-4 md:grid-cols-2"><textarea aria-label={t("survey.import.markdown")} value={markdown} onChange={event=>setMarkdown(event.target.value)} className="min-h-80 rounded-md border border-border bg-background p-3 font-mono text-13"/>
+      <div className="grid gap-4 md:grid-cols-2"><textarea aria-label={t("survey.import.markdown")} readOnly={applying} value={markdown} onChange={event=>setMarkdown(event.target.value)} className="min-h-80 rounded-md border border-border bg-background p-3 font-mono text-13"/>
         <section aria-label={t("survey.import.questionPreview")}>{parsed.ok?<><h2 className="text-18 font-semibold">{parsed.draft.title}</h2>{parsed.draft.questions.map((question,index)=><article key={question.id} className="space-y-2 border-b border-border py-3"><h3>{index+1}. {question.title}</h3>{question.options?.map(option=><p key={option} className="text-13 text-muted-foreground">○ {option}</p>)}</article>)}</>:<p role="alert"> {t("survey.import.fixMarkdown",{details:parsed.diagnostics.map(d=>displaySurveyDiagnostic(d.message,t)).join(locale==='zh-CN'?'；':'; ' )})}</p>}</section></div>
-      <div className="flex justify-end gap-2"><Button variant="outline" disabled={applying} onClick={()=>setProposal(null)}>{t("survey.import.backInput")}</Button><Button disabled={!parsed.ok||applying} onClick={()=>{setApplying(true);setError(null);void Promise.resolve(onApply(markdown)).then(()=>setProposal(null)).catch(cause=>setError(surveyErrorMessage(cause,'survey.import.applyFailed'))).finally(()=>setApplying(false));}}>{t(applying?'survey.import.applying':'survey.import.apply')}</Button></div>
+      <div className="flex justify-end gap-2"><Button variant="outline" disabled={applying} onClick={returnToInput}>{t("survey.import.backInput")}</Button><Button disabled={!parsed.ok||applying} onClick={()=>{setApplying(true);setError(null);void Promise.resolve(onApply(markdown)).then(()=>setProposal(null)).catch(cause=>setError(surveyErrorMessage(cause,'survey.import.applyFailed'))).finally(()=>setApplying(false));}}>{t(applying?'survey.import.applying':'survey.import.apply')}</Button></div>
       {error&&<p role="alert" className="text-destructive">{displaySurveyMessage(error,t,locale)}</p>}
     </DialogContent></Dialog>
   </section>;
