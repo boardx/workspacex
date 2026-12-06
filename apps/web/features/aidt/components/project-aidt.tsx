@@ -538,7 +538,7 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
       const entry = last && ids.includes(last) ? last : !directoryContext.size || hasSummary ? ids[0] : undefined;
       if (entry) return <AidtStageEntry href={entityHref(entry)} />;
     }
-    const showEntryCanvas = !problemStep && search.get("view") !== "directory" && !returnRevision && !directoryContext.size;
+    const showEntryCanvas = !problemStep && search.get("view") !== "directory" && !returnRevision;
     const openCreated = (id: string) => {
       const current = new URL(window.location.href);
       pushWorkspaceUrl(new URL(entityHref(id), current), current, false);
@@ -550,14 +550,7 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
       openCreated(id);
       return true;
     };
-    return <section className="flex min-h-0 flex-1 flex-col overflow-auto bg-card" data-testid="aidt-step-entity-directory">
-      <header className={workshopStyles["stage-header"]}>
-        <Link href={aidtHref(projectId)} className="inline-flex min-h-11 items-center gap-2 rounded-control px-2 py-1 text-13 text-muted-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"><ArrowLeft aria-hidden size={16} />返回工作坊总览</Link>
-        <h1 className="border-l border-border pl-3 text-16 font-semibold">{hasSummary ? "第 07 步 · 生成项目报告" : `第 ${String(step.id).padStart(2, "0")} 步 · ${step.title}`}</h1>
-        {!hasSummary && advance}
-        <WorkshopShareStep key={directoryHref} href={directoryHref} />
-      </header>
-      <div className={workshopStyles["stage-work"]}><div className={showEntryCanvas ? "grid min-h-full lg:grid-cols-[56fr_44fr]" : workshopStyles["stage-work-inner"]}><div className="space-y-5">
+    const activities = <div className="space-y-5">
         <WorkshopFacilitator stage={hasSummary ? 7 : step.id} />
         {returnRevision && step.id < 6 && shared.read?.phase === "ready" && roundNavigation}
         {shared.read?.phase === "error"
@@ -598,7 +591,19 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
         {!canWrite ? null : (shared.write.phase === "error" || shared.write.phase === "conflict" || shared.needsBaseReview) && (
           <AidtSharedStagePanel stageNumber={step.id} controller={shared} readOnly={false} showSave={false} onSourceChange={requestEntitySave} />
         )}
-      </div>{showEntryCanvas && <aside className="border-l bg-background p-5"><h2>产物模板</h2><p className="mt-4 text-muted-foreground">完成左侧活动后，可在这里查看本步产物。</p></aside>}</div></div>
+      </div>;
+    return <section className="flex min-h-0 flex-1 flex-col overflow-auto bg-card" data-testid="aidt-step-entity-directory">
+      <header className={workshopStyles["stage-header"]}>
+        <Link href={aidtHref(projectId)} className="inline-flex min-h-11 items-center gap-2 rounded-control px-2 py-1 text-13 text-muted-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"><ArrowLeft aria-hidden size={16} />返回工作坊总览</Link>
+        <h1 className="border-l border-border pl-3 text-16 font-semibold">{hasSummary ? "第 07 步 · 生成项目报告" : `第 ${String(step.id).padStart(2, "0")} 步 · ${step.title}`}</h1>
+        {!hasSummary && advance}
+        <WorkshopShareStep key={directoryHref} href={directoryHref} />
+      </header>
+      {showEntryCanvas
+          ? <AidtCardLayout stage={hasSummary ? 7 : step.id} title="本步产物" artifact={null}>
+              <div className="min-h-0 flex-1 overflow-y-auto">{activities}</div>
+            </AidtCardLayout>
+          : <div className={workshopStyles["stage-work"]}><div className={workshopStyles["stage-work-inner"]}>{activities}</div></div>}
     </section>;
   }
   const sharedProblem = shared.available && (shared.read?.phase === "error" || shared.write.phase === "error" || shared.write.phase === "conflict");
