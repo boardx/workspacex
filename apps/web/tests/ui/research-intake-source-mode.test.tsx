@@ -1,8 +1,8 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ResearchIntake } from '@/components/research-studio/research-intake';
-const m = vi.hoisted(() => ({ create: vi.fn(), get: vi.fn(), execute: vi.fn() }));
-vi.mock('@/lib/guided-research-api', () => ({ createGuidedResearchSession: m.create, getResearchRuntime: m.get, executeResearchRuntime: m.execute }));
+const m = vi.hoisted(() => ({ confirm: vi.fn(), create: vi.fn(), get: vi.fn(), execute: vi.fn() }));
+vi.mock('@/lib/guided-research-api', () => ({ confirmResearchBrief: m.confirm, createGuidedResearchSession: m.create, getResearchRuntime: m.get, executeResearchRuntime: m.execute }));
 vi.mock('@/components/session/session-provider', () => ({ useOptionalSession: () => null }));
 vi.mock('@/components/itv/interview-voice-input', () => ({ InterviewVoiceInput: () => null }));
 vi.mock('@/components/research-studio/guided-research-step-layout', () => ({ GuidedResearchStepLayout: (p: any) => p.children }));
@@ -55,4 +55,22 @@ it.each([0, 2])('binds policy command identity to the loaded version %i', async 
  const view = begin();
  await waitFor(() => expect(view.next).toHaveBeenCalled());
  expect(m.execute.mock.calls[0]![0]).toMatchObject({ requestId: `source-policy-grs-mode-${version}-open`, idempotencyKey: `source-policy-grs-mode-${version}-open`, expectedVersion: version });
+});
+
+it('preserves local edits on an identical refresh and ignores confirmation after leaving', async () => {
+ const session = { sessionId: 'existing', briefVersion: 1, brief: { topic: 'Habitat', goal: 'Survey', timeRange: '', region: '', focus: '' } } as NonNullable<Parameters<typeof ResearchIntake>[0]['session']>;
+ const props = { sessionId: session.sessionId, session, workflow: null, onPending: vi.fn(), onSession: vi.fn(), onWorkflow: vi.fn(), onNavigate: vi.fn(), onClear: vi.fn() };
+ let finish!: () => void;
+ m.confirm.mockImplementation(() => new Promise(resolve => { finish = () => resolve(session); }));
+ const view = render(<ResearchIntake {...props}/>);
+ fireEvent.change(screen.getByTestId('research-brief-goal'), { target: { value: 'Draft observation' } });
+ view.rerender(<ResearchIntake {...props} session={{ ...session, brief: { ...session.brief } }}/>);
+ expect(screen.getByTestId('research-brief-goal')).toHaveValue('Draft observation');
+ fireEvent.click(screen.getByTestId('research-confirm-brief'));
+ expect(m.confirm).toHaveBeenCalledOnce();
+ view.unmount();
+ await act(async () => { finish(); });
+ expect(props.onNavigate).not.toHaveBeenCalled();
+ expect(props.onSession).not.toHaveBeenCalled();
+ expect(props.onClear).not.toHaveBeenCalled();
 });

@@ -10,7 +10,7 @@ export type ReportContent = { title: string; summary: string; introduction?: str
 export type ReportReference = { number: number; title: string; url: string };
 export type ReportDocument = { title: string; summary: string; introduction?: string; conclusion?: string; headings?: ReturnType<typeof C.guidedResearchReportFraming>["headings"]; sections: { sectionId: string; title: string; body: string }[]; references: ReportReference[]; unresolvedReferences?: number };
 const reportMarkdown = unified().use(remarkParse).use(remarkGfm);
-type MarkdownNode = { type: string; value?: string; alt?: string | null; children?: MarkdownNode[] };
+type MarkdownNode = { type: string; identifier?: string; value?: string; alt?: string | null; children?: MarkdownNode[] };
 
 function markdownText(node: MarkdownNode): string {
   if (node.type === "html") return "";
@@ -18,12 +18,30 @@ function markdownText(node: MarkdownNode): string {
 }
 
 export function researchReportCharacterCount(markdown: string): number {
-  return Array.from(markdownText(reportMarkdown.parse(markdown))).length;
+  const definitions = new Map<string, MarkdownNode>();
+  const referenced = new Set<string>();
+  function visibleLength(node: MarkdownNode): number {
+    if (node.type === "html") return 0;
+    if (node.type === "footnoteDefinition" && node.identifier) {
+      if (!definitions.has(node.identifier)) definitions.set(node.identifier, node);
+      return 0;
+    }
+    if (node.type === "footnoteReference" && node.identifier) referenced.add(node.identifier);
+    const text = node.value ?? node.alt;
+    if (text !== undefined && text !== null) return Array.from(text).length;
+    return node.children?.reduce((length, child) => length + visibleLength(child), 0) ?? 0;
+  }
+  let length = visibleLength(reportMarkdown.parse(markdown));
+  for (const identifier of referenced) {
+    for (const child of definitions.get(identifier)?.children ?? []) length += visibleLength(child);
+  }
+  return length;
 }
 
 export function reportSectionHeadings(markdown: string) {
   const headings: { index: number; title: string }[] = [];
   function visit(node: MarkdownNode) {
+    if (node.type === "footnoteDefinition") return;
     if (node.type === "heading") {
       headings.push({ index: headings.length, title: markdownText(node).trim() });
       return;

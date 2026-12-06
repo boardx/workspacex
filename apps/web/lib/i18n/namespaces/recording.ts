@@ -1,4 +1,5 @@
 export const recordingZhCN = {
+  "rec.micCheck.level": "本地试音输入电平",
   "rec.micCheck.open": "检查麦克风",
   "rec.micCheck.title": "本地麦克风短句检查",
   "rec.micCheck.privacy": "仅在点击开始检查后采音，最长 8 秒。声音只保留在当前页面内存，不上传、不启动转写。",
@@ -31,6 +32,7 @@ export const recordingZhCN = {
   "rec.create.creating": "正在创建",
   "rec.workspace.invalidName": "请输入有效的录音名称，或缩短名称后重试。",
   "rec.workspace.nameFailed": "名称保存失败，请重试。",
+  "rec.workspace.editConflict": "已保存的正文有更新。可先复制当前草稿，再取消编辑并查看最新正文。",
   "rec.workspace.saveFailed": "正文保存失败，请稍后重试。",
   "rec.workspace.copyFailed": "复制失败，请允许剪贴板访问后重试，或手动选择正文复制。",
   "rec.workspace.editCaptureHint": "保存或取消正文编辑后可继续转录，避免覆盖正在修改的内容。",
@@ -119,6 +121,7 @@ export const recordingZhCN = {
 } as const;
 
 export const recordingEn = {
+  "rec.micCheck.level": "Local microphone check input level",
   "rec.micCheck.open": "Check microphone",
   "rec.micCheck.title": "Local microphone phrase check",
   "rec.micCheck.privacy": "Capture starts only when you click Start check, for up to 8 seconds. Audio stays in this page’s memory. It is not uploaded or transcribed.",
@@ -151,6 +154,7 @@ export const recordingEn = {
   "rec.create.creating": "Creating",
   "rec.workspace.invalidName": "Enter a valid recording name, or shorten it and try again.",
   "rec.workspace.nameFailed": "Recording name could not be saved. Try again.",
+  "rec.workspace.editConflict": "The saved transcript changed. Copy your draft, then cancel editing to view the latest text.",
   "rec.workspace.saveFailed": "Transcript could not be saved. Try again later.",
   "rec.workspace.copyFailed": "Copy failed. Allow clipboard access and try again, or select and copy the text manually.",
   "rec.workspace.editCaptureHint": "Save or cancel your transcript edits before continuing transcription to avoid overwriting your draft.",

@@ -35,7 +35,10 @@ export interface UseAudioInputDevicesResult {
 
 function readRemembered(): string | null {
   if (typeof window === "undefined") return null;
-  try { return window.localStorage.getItem(MIC_DEVICE_STORAGE_KEY); } catch { return null; }
+  try {
+    const id = window.localStorage.getItem(MIC_DEVICE_STORAGE_KEY);
+    return id === "default" ? null : id;
+  } catch { return null; }
 }
 
 export interface UseAudioInputDevicesDeps {

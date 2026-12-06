@@ -76,7 +76,7 @@ function InterviewItem({
 }
 
 export default function ItvLivePage() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [sessionToken, setSessionToken] = React.useState<string | null>(null);
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
@@ -141,6 +141,7 @@ export default function ItvLivePage() {
     try {
       const out = await login(email, password);
       await storeSessionToken(out.sessionToken);
+      setPassword("");
       setSessionToken(out.sessionToken);
     } catch (e) {
       setLoginError(describeError(e));
@@ -169,14 +170,14 @@ export default function ItvLivePage() {
           <CardContent>
             <form className="flex flex-col gap-2" onSubmit={handleLogin}>
               <Input
-                data-testid="live-itv-login-email"
+                data-testid="live-itv-login-email" type="email" autoComplete="username" required
                 aria-label={t("itv.live.email")}
                 placeholder={t("itv.live.email")}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
               />
               <Input
-                data-testid="live-itv-login-password"
+                data-testid="live-itv-login-password" autoComplete="current-password" required
                 aria-label={t("itv.live.password")}
                 placeholder={t("itv.live.password")}
                 type="password"
@@ -283,7 +284,9 @@ export default function ItvLivePage() {
                   {t("itv.live.outlineStatus", { status: detail.outlineStatus ? statusKeys[detail.outlineStatus] ? t(statusKeys[detail.outlineStatus]!) : detail.outlineStatus : t("itv.live.noOutline") })}
                 </span>
                 <span data-testid="live-itv-detail-started-at">
-                  {t("itv.live.startedAt", { time: detail.startedAt ?? t("itv.live.notStarted") })}
+                  {detail.startedAt && Number.isFinite(Date.parse(detail.startedAt)) ? <time dateTime={detail.startedAt}>
+                    {t("itv.live.startedAt", { time: new Date(detail.startedAt).toLocaleString(locale) })}
+                  </time> : t("itv.live.startedAt", { time: detail.startedAt || t("itv.live.notStarted") })}
                 </span>
               </CardContent>
             </Card>

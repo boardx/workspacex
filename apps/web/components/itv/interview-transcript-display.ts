@@ -37,7 +37,7 @@ export function interviewTranscriptDisplay(
       metadataParagraph = false;
       leadingMetadata = false;
       if (!fence) fence = marker;
-      else if (marker[0] === fence[0] && marker.length >= fence.length) fence = null;
+      else if (marker[0] === fence[0] && marker.length >= fence.length && line.trim() === marker) fence = null;
       return !foreignSection ? [line] : [];
     }
     if (fence) return !foreignSection ? [line] : [];
