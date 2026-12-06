@@ -1,6 +1,7 @@
 ---
 name: prospecting
-version: 1.0.2
+description: 依据组织画像和可核验的企业证据构建目标公司名单。
+version: 1.0.4
 capability_id: WX-WORK-S024
 metadata:
   work:
@@ -17,6 +18,7 @@ metadata:
       optional:
         - "crm.read"
         - "org.suppression.read"
+        - "sandbox.exec"
     provenance:
       - repo: "anthropics/knowledge-work-plugins"
         path: "partner-built/common-room/skills/prospect/SKILL.md"
@@ -619,6 +621,10 @@ metadata:
 
 产出可解释、可去重、可合规交接的候选目标公司名单（intake/net-new 两模式），只交付公司 + 目标角色槽位，不产出个人联系方式，不判定线索资格，不做深度情报。
 
+当输入含 `seedCustomerRefs` 时，逐条读取本次获准的种子快照。用已授权的沙盒运行 `node /skills/prospecting/scripts/derive-seed-criteria.mjs`，从标准输入传入 `icp`、原 `seedCustomerRefs`、已读取的 `documents` 和本次证据核验时钟 `now`。将命令返回的 `criteria` 作为 `icpEcho.criteria`，保留原条件和引用。命令只从头部共同具备、尾部未出现的已核验事实推导新增条件。来源缺失、引用无法核实或沙盒执行失败时停止种子推导，报告未完成，避免补造条件。
+
+为每个角色用原样复制的 ICP 条件 ID（从 `icpEcho.criteria` 中的 `id` 取值）或 `signals` 中从零开始的下标字符串填 `anchoredTo`。`why` 写出关联理由，`anchoredTo` 只放该 ID 或下标。输出前逐个检查引用能够在对应画像条件或该公司的信号中解析。
+
 ## 输入 / 输出契约
 
 机器契约由本文件 frontmatter 的 `metadata.work` 提供。业务规则与跨字段校验见实体文档：
@@ -628,7 +634,7 @@ metadata:
 ## 依赖（能力分类，ADR-120）
 
 - required：knowledge.search、knowledge.read、project.read、web.search、web.fetch
-- optional：crm.read、org.suppression.read
+- optional：crm.read、org.suppression.read、sandbox.exec
 - 完整依赖与授权边界见实体文档对应章节。
 
 ## 溯源（G1）

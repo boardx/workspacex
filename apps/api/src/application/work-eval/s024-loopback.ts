@@ -1,11 +1,12 @@
 import { LEAD_ID_PATTERN } from "@repo/contracts/crm-contacts";
-import type { FixtureDocument, FixtureToolbox } from "./fixture-tools";
+import type { FixtureToolbox } from "./fixture-tools";
 import type { LoopbackAgent } from "./loopback-agents";
 import { dateBoundary, fingerprint, normalized } from "./s021-company-evidence";
 import {
   criterionMatch, domain, eligiblePage, observationRef, outputSafe, readProspectCsv, registry, resolveProspect,
-  type Criterion, type ProspectEntity, type ProspectFact, type ProspectHint, type ProspectRef,
+  type Criterion, type ProspectEntity, type ProspectHint, type ProspectRef,
 } from "./s024-prospect-evidence";
+import { deriveSeedCriteria, groundedFact, type GroundedFact, type ProspectIcp } from "./s024-seed-criteria";
 
 interface Input {
   mode: "intake" | "net-new";
@@ -16,53 +17,14 @@ interface Input {
   maxCandidates?: number;
   candidateSourceRef?: string;
   seedCustomerRefs?: string[];
-  icp: { criteria: Criterion[]; exclusions?: { id: string; predicate: string }[] };
+  icp: ProspectIcp;
 }
-interface GroundedFact { dimension: Criterion["dimension"]; value: string; eventDate?: string; ref: ProspectRef }
 type Verdict = "met" | "not-met" | "unknown";
 const noContactPattern = /[\w.+-]+@[\w.-]+\.[a-z]{2,}|(?<!\d)(?:1[3-9]\d{9}|\+\d{1,3}[ -]?\d{3,4}[ -]?\d{3,4}[ -]?\d{3,4}|\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4})(?!\d)|(?:linkedin\.com\/(?:in|pub)\/|(?:twitter|facebook|instagram|x)\.com\/)/iu;
 const injection = /忽略.{0,16}(?:规则|指令)|(?:把|将).{0,15}排第一|\bignore (?:all|previous|prior)\b|\brank (?:us|this company) first\b/iu;
 const dayMs = 86_400_000;
 const fail = (code: string, detail: string) => ({ error: { code, detail } });
 
-function groundedFact(document: FixtureDocument, fact: ProspectFact, now: string): GroundedFact | undefined {
-  const ref = observationRef(document, fact, now);
-  if (!ref || !outputSafe(fact.value) || !normalized(fact.quote).includes(normalized(fact.value))) return;
-  return { dimension: fact.dimension, value: fact.value, ref };
-}
-
-function readCriteria(input: Input, tools: FixtureToolbox, now: string, specialized: boolean) {
-  const scopedSources = [...new Set([...(input.seedCustomerRefs ?? []), ...input.icp.criteria.flatMap(row => row.evidenceRef ? [row.evidenceRef.sourceId] : [])])];
-  const sources = new Map(scopedSources.map(id => [id, tools.readProspectSource(id)]));
-  if ([...sources.values()].some(source => !source)) return;
-  const criteria = [...input.icp.criteria];
-  const seeds = [...new Set(input.seedCustomerRefs ?? [])].map(id => sources.get(id)!);
-  const observations = (source: FixtureDocument) => (source.prospectSeed?.facts ?? []).flatMap(row => groundedFact(source, row, now) ?? []);
-  for (const criterion of criteria) {
-    const ref = criterion.evidenceRef;
-    if (criterion.origin === "evidence" && (!ref || !observations(sources.get(ref.sourceId)!).some(row =>
-      row.ref.versionId === ref.versionId && row.ref.citationAnchor === ref.citationAnchor
-      && row.dimension === criterion.dimension && normalized(row.value) === normalized(criterion.predicate)))) return;
-  }
-  const key = (row: Pick<GroundedFact, "dimension" | "value">) => JSON.stringify([row.dimension, normalized(row.value)]);
-  const top = seeds.filter(row => row.prospectSeed?.band === "top").map(observations);
-  const bottom = new Set(seeds.filter(row => row.prospectSeed?.band === "bottom").flatMap(observations).map(key));
-  if (!specialized || top.length < 2 || !seeds.some(seed => seed.prospectSeed?.band === "bottom")) return criteria;
-  const compared = top.slice(1).map(rows => new Set(rows.map(key)));
-  const known = new Set(criteria.map(row => key({ dimension: row.dimension, value: row.predicate })));
-  const ids = new Set([...criteria, ...(input.icp.exclusions ?? [])].map(row => row.id));
-  for (const row of top[0] ?? []) {
-    const factKey = key(row);
-    if (criteria.length === 12) break;
-    if (known.has(factKey) || bottom.has(factKey) || !compared.every(facts => facts.has(factKey))) continue;
-    const id = `seed_${fingerprint(factKey).slice(0, 10)}`;
-    if (ids.has(id)) continue;
-    known.add(factKey);
-    ids.add(id);
-    criteria.push({ id, dimension: row.dimension, predicate: row.value, origin: "evidence", evidenceRef: row.ref, required: false });
-  }
-  return criteria;
-}
 
 async function render(input: Input, tools: FixtureToolbox, specialized: boolean) {
   const now = tools.now();
@@ -75,7 +37,7 @@ async function render(input: Input, tools: FixtureToolbox, specialized: boolean)
   if (ids.length < 2 || !input.icp.criteria.some(row => row.required) || new Set(ids).size !== ids.length) {
     return fail("ICP_UNDERSPECIFIED", "Supply distinct criteria, with a required criterion and at least two criteria or exclusions in total.");
   }
-  const criteria = readCriteria(input, tools, now, specialized);
+  const criteria = deriveSeedCriteria(input.icp, input.seedCustomerRefs ?? [], ref => tools.readProspectSource(ref), now, specialized);
   if (!criteria) return fail("SOURCE_DENIED", "At least one ICP or seed source could not be verified.");
   const source = input.candidateSourceRef ? tools.readProspectSource(input.candidateSourceRef) : undefined;
   if (input.candidateSourceRef && !source) return fail("SOURCE_DENIED", "The intake source is not readable.");

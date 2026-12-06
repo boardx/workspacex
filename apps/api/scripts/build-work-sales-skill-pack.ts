@@ -17,7 +17,7 @@ import { buildWorkContentPack, runWorkContentPackCli, type WorkContentPackSpec }
 export { WorkContentPackBuildError, checkCommittedPack } from "./work-content-pack";
 
 export const PACK_ID = "work-sales";
-export const PACK_VERSION = "1.2.10";
+export const PACK_VERSION = "1.2.11";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 /** repo-root-relative `skills/work-sales/`. */
@@ -29,9 +29,9 @@ export const EXPECTED_STABLE_IDS: readonly string[] = [
   "S035", "S033", "S010", "S009",
 ];
 
-export function specFor(root: string = DEFAULT_ROOT): WorkContentPackSpec {
-  const scorer = buildSync({
-    entryPoints: [resolve(HERE, "run-s022-account-tiering.ts")],
+function bundleSkillCommand(entry: string) {
+  const bundle = buildSync({
+    entryPoints: [resolve(HERE, entry)],
     absWorkingDir: resolve(HERE, ".."),
     bundle: true,
     platform: "node",
@@ -39,10 +39,17 @@ export function specFor(root: string = DEFAULT_ROOT): WorkContentPackSpec {
     target: "node22",
     write: false,
   }).outputFiles[0];
-  if (!scorer) throw new Error("The S022 scorer did not produce a bundle.");
+  if (!bundle) throw new Error(`Skill command did not produce a bundle: ${entry}`);
+  return Buffer.from(bundle.contents);
+}
+
+export function specFor(root: string = DEFAULT_ROOT): WorkContentPackSpec {
   return {
     packId: PACK_ID, packVersion: PACK_VERSION, root, expectedStableIds: EXPECTED_STABLE_IDS,
-    extraFiles: { S022: [{ path: "scripts/score-accounts.mjs", bytes: Buffer.from(scorer.contents) }] },
+    extraFiles: {
+      S022: [{ path: "scripts/score-accounts.mjs", bytes: bundleSkillCommand("run-s022-account-tiering.ts") }],
+      S024: [{ path: "scripts/derive-seed-criteria.mjs", bytes: bundleSkillCommand("run-s024-seed-criteria.ts") }],
+    },
   };
 }
 

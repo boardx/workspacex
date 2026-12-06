@@ -96,6 +96,42 @@ describe("CT07 · 销售线 Skill 包构建（work-sales starter-pack）", () =>
     }
   });
 
+  it("S024 derives a shared criterion from the bundled reader's supplied seed snapshots", () => {
+    const scorer = buildWorkSalesPack().skills.find(row => row.name === "S024")?.files
+      .find(file => file.path === "scripts/derive-seed-criteria.mjs");
+    expect(scorer).toBeDefined();
+    const suite = resolve(__dirname, "../../../../evals/work-stack/S024");
+    const example = readFileSync(join(suite, "cases.jsonl"), "utf8").trim().split("\n")
+      .map(line => JSON.parse(line)).find(row => row.id === "E2");
+    const fixture = JSON.parse(readFileSync(join(suite, "fixtures/e2-seeds.json"), "utf8"));
+    const documents = fixture.documents.filter((row: { sourceId: string }) => example.input.seedCustomerRefs.includes(row.sourceId));
+    const provided = { icp: example.input.icp, seedCustomerRefs: example.input.seedCustomerRefs, documents, now: fixture.asOf };
+    const directory = mkdtempSync(join(tmpdir(), "s024-packed-"));
+    try {
+      const executable = join(directory, "derive-seed-criteria.mjs");
+      writeFileSync(executable, Buffer.from(scorer!.contentBase64, "base64"));
+      const run = (input: typeof provided) => {
+        const result = spawnSync(process.execPath, [executable], { encoding: "utf8", input: JSON.stringify(input) });
+        expect(result.stderr).toBe("");
+        expect(result.status).toBe(0);
+        return JSON.parse(result.stdout);
+      };
+      const result = run(provided);
+      expect(result.criteria.slice(0, example.input.icp.criteria.length)).toEqual(example.input.icp.criteria);
+      expect(result.criteria).toContainEqual(expect.objectContaining({
+        origin: "evidence",
+        predicate: "汽配二级供应商",
+        evidenceRef: expect.objectContaining({ sourceId: "seed-1" }),
+      }));
+      expect(JSON.stringify(result)).not.toContain("贸易商");
+      expect(run({ ...provided, documents: documents.slice(1) })).toEqual({
+        error: expect.objectContaining({ code: "SOURCE_DENIED" }),
+      });
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
   it("对 18 个 v2 实体各产出恰好一份 SKILL.md，v2 ID 齐全且不重复（无半个 pack）", () => {
     const pack = buildWorkSalesPack();
     expect(pack.packId).toBe(PACK_ID);
