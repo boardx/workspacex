@@ -12,9 +12,10 @@ import { prepareResearchOutline, researchPlanTitle, researchQuestionsForTitle } 
 import type { GuidedResearchRuntime } from "@/lib/guided-research-api";
 
 type Outline = GuidedResearchRuntime["outline"];
-export function GuidedResearchPlanEditor({ value, persistedValue = value, disabled, onSave, onDirtyChange, onCancel }: {
+export function GuidedResearchPlanEditor({ value, persistedValue = value, language = "Chinese", disabled, onSave, onDirtyChange, onCancel }: {
   value: Outline; disabled: boolean; onSave: (value: Outline) => Promise<boolean>;
   persistedValue?: Outline;
+  language?: "English" | "Chinese";
   onCancel?: () => void;
   onDirtyChange?: (dirty: boolean) => void;
 }) {
@@ -55,7 +56,7 @@ export function GuidedResearchPlanEditor({ value, persistedValue = value, disabl
     confirmingSave.current = true;
     setConfirm(false); setSaving(true); setError(false);
     try {
-      if (await onSave(prepareResearchOutline(items, persistedValue))) setEditing(null);
+      if (await onSave(prepareResearchOutline(items, persistedValue, language))) setEditing(null);
       else setError(true);
     } catch { setError(true); }
     finally { setSaving(false); }
@@ -89,7 +90,7 @@ export function GuidedResearchPlanEditor({ value, persistedValue = value, disabl
     <div className="flex flex-wrap justify-between gap-3">
       <Button variant="outline" disabled={locked || items.length >= 30} onClick={() => {
         const id = crypto.randomUUID();
-        setItems((current) => [...current, { id, title: t("research.plan.newTitle"), enabled: true, order: current.length, questions: researchQuestionsForTitle("新计划") }]); setEditing(id);
+        setItems((current) => [...current, { id, title: t("research.plan.newTitle"), enabled: true, order: current.length, questions: researchQuestionsForTitle(t("research.plan.newTitle"), language) }]); setEditing(id);
       }}><Plus className="mr-2 size-4" />{t("research.plan.add")}</Button>
       {dirty && <div className="flex gap-2"><Button variant="outline" disabled={locked} onClick={() => { focusRow.current = 0; setItems(persistedValue); setEditing(null); setError(false); onCancel?.(); }}>{t("common.cancel")}</Button><WorkflowActionButton ref={saveButton} variant="primary" loading={saving} disabled={locked || !valid} onClick={() => { confirmingSave.current = false; setConfirm(true); }}>{t("research.plan.save")}</WorkflowActionButton></div>}
     </div>

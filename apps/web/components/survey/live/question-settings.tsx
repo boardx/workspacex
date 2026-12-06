@@ -28,6 +28,8 @@ export function SurveyQuestionSettings({
 }) {
   const { t } = useI18n();
   const config = q.config ?? {};
+  const focusField = React.useRef<string | null>(null);
+  const addField = React.useRef<HTMLButtonElement>(null);
   const [bulk, setBulk] = React.useState("");
   const patch = (next: Partial<Config>) =>
     onChange({ ...q, config: { ...config, ...next } });
@@ -103,6 +105,12 @@ export function SurveyQuestionSettings({
       {(config[key] ?? []).map((field, index) => (
         <div key={field.id} className="flex flex-wrap gap-2">
           <Input
+            ref={input => {
+              if (input && focusField.current === field.id) {
+                focusField.current = null;
+                input.focus();
+              }
+            }}
             className="min-w-0 flex-1"
             aria-label={t("survey.design.fieldNumber", { title, index: index + 1 })}
             value={field.label}
@@ -119,6 +127,7 @@ export function SurveyQuestionSettings({
           <label className="flex items-center gap-1 text-12">
             <input
               type="checkbox"
+              aria-label={t("survey.design.requireField", { title, index: index + 1, name: field.label })}
               checked={field.required ?? q.required}
               onChange={(event) =>
                 patch({
@@ -136,11 +145,12 @@ export function SurveyQuestionSettings({
             type="button"
             variant="outline"
             aria-label={t("survey.design.deleteField", { title, index: index + 1 })}
-            onClick={() =>
-              patch({
-                [key]: config[key]!.filter((item) => item.id !== field.id),
-              })
-            }
+            onClick={() => {
+              const remaining = config[key]!.filter(item => item.id !== field.id);
+              focusField.current = (remaining[index] ?? remaining[index - 1])?.id ?? null;
+              patch({ [key]: remaining });
+              if (!remaining.length) addField.current?.focus();
+            }}
           >
             {t("survey.design.delete")}
           </Button>
@@ -149,18 +159,21 @@ export function SurveyQuestionSettings({
       <Button
         type="button"
         variant="outline"
-        onClick={() =>
+        ref={addField}
+        onClick={() => {
+          const id = crypto.randomUUID();
+          focusField.current = id;
           patch({
             [key]: [
               ...(config[key] ?? []),
               {
-                id: crypto.randomUUID(),
+                id,
                 label: t(key === "rows" ? "survey.design.newRow" : "survey.design.newField"),
                 required: q.required,
               },
             ],
-          })
-        }
+          });
+        }}
       >
         {t(key === "rows" ? "survey.design.addRow" : "survey.design.addField")}
       </Button>
