@@ -35,7 +35,7 @@ jobs:
         env:
           FULLSTACK_E2E_SERVER_TIMEOUT_MS: "900000"
         run: |
-          pnpm exec tsx .harness/scripts/with-test-isolation.ts -- pnpm --filter web exec playwright test --config playwright.fullstack-smoke.config.ts --project=seeded --no-deps --workers=1 --retries=0 --reporter=list guided-research-runtime.spec.ts i18n-interview-journey.spec.ts i18n-recording-journey.spec.ts survey-complete-flow.spec.ts --grep 'research persists the confirmed-question pipeline|interview locale preserves the real private-profile|recording locale preserves real capture|用户可从模板完整走通创建'
+          pnpm exec tsx .harness/scripts/with-test-isolation.ts -- pnpm --filter web exec playwright test --config playwright.fullstack-smoke.config.ts --project=seeded --no-deps --workers=1 --retries=0 --reporter=list research-report-export-live.spec.ts digital-interview-report-export-live.spec.ts survey-trusted-publishing.spec.ts
       - uses: actions/upload-artifact@v6
         if: always()
         with:
