@@ -57,7 +57,8 @@ export function LiveResponseList({
   busy: boolean;
 }) {
   const { t, locale } = useI18n();
-  const [downloadError, setDownloadError] = React.useState<{ responseId: string; error: Error | string } | null>(null);
+  const [downloadError, setDownloadError] = React.useState<{ responseId: string; attachmentId?: string; error: Error | string } | null>(null);
+  const hasMultipleAttachmentQuestions = questions.filter(question => question.type === "file" || question.type === "signature").length > 1;
   const [downloading, setDownloading] = React.useState<string | null>(null);
   const [query, setQuery] = React.useState("");
   const [quality, setQuality] = React.useState("all");
@@ -275,7 +276,6 @@ export function LiveResponseList({
               </ol>
             </section>
           )}
-          {downloadError?.responseId === item.id && <p role="alert" className="mt-3 text-12 text-destructive">{displaySurveyRuntimeError(downloadError.error, t, locale)}</p>}
           <ol className="mt-4 space-y-4">
             {questions.filter(q => !isSurveyPageElement(q)).map((q, i) => {
               const answer = item.answers.find((a) => a.questionId === q.id);
@@ -287,18 +287,22 @@ export function LiveResponseList({
                   <p className="mt-1 whitespace-pre-wrap text-12 text-muted-foreground">
                     {answer ? formatSurveyAnswer(q, answer.value) : t("survey.results.notFilled")}
                   </p>
-                  {(q.type === "file" || q.type === "signature") && Array.isArray(answer?.value) && answer.value.map((id, index) => (
-                    <Button key={id} size="xs" variant="outline" className="mr-2 mt-2" disabled={!surveyId || downloading !== null}
-                      onClick={async () => {
-                        if (!surveyId) return;
-                        setDownloadError(null); setDownloading(id);
-                        try { await downloadSurveyAttachment(surveyId, item.id, id); }
-                        catch (error) { setDownloadError({ responseId: item.id, error: error instanceof Error ? error : surveyRuntimeMessages.attachmentFallback }); }
-                        finally { setDownloading(null); }
-                      }}>
-                      {downloading === id ? t("survey.results.downloading") : q.type === "signature" ? t("survey.results.downloadSignature") : t("survey.results.downloadAttachment", { index: index + 1 })}
-                    </Button>
-                  ))}
+                  {(q.type === "file" || q.type === "signature") && Array.isArray(answer?.value) && answer.value.map((id, index) => {
+                    const label = downloading === id ? t("survey.results.downloading") : q.type === "signature" ? t("survey.results.downloadSignature") : t("survey.results.downloadAttachment", { index: index + 1 });
+                    const failed = downloadError?.responseId === item.id && downloadError.attachmentId === id;
+                    return <React.Fragment key={id}>
+                      <Button size="xs" variant="outline" className="mr-2 mt-2 min-h-11 sm:min-h-0" disabled={!surveyId || downloading !== null}
+                        aria-label={hasMultipleAttachmentQuestions ? `${q.title} · ${label}` : undefined}
+                        onClick={async () => {
+                          if (!surveyId) return;
+                          setDownloadError(null); setDownloading(id);
+                          try { await downloadSurveyAttachment(surveyId, item.id, id); }
+                          catch (error) { setDownloadError({ responseId: item.id, attachmentId: id, error: error instanceof Error ? error : surveyRuntimeMessages.attachmentFallback }); }
+                          finally { setDownloading(null); }
+                        }}>{label}</Button>
+                      {failed && <p role="alert" className="mt-2 text-12 text-destructive">{displaySurveyRuntimeError(downloadError.error, t, locale)}</p>}
+                    </React.Fragment>;
+                  })}
                 </li>
               );
             })}

@@ -35,6 +35,7 @@ function TranscriptionSession({
   reconnectableError = false,
   reconnecting = false,
   connectionNotice,
+  projectLinkFailed = false,
   onStart,
   onStop,
   onSaveContent,
@@ -55,6 +56,7 @@ function TranscriptionSession({
   reconnectableError?: boolean;
   reconnecting?: boolean;
   connectionNotice?: string | null;
+  projectLinkFailed?: boolean;
   onStart: () => void;
   onStop: () => void;
   onSaveContent?: (content: string) => Promise<void>;
@@ -81,7 +83,7 @@ function TranscriptionSession({
   const selectedDevice = devices.find((device) => device.deviceId === selectedDeviceId);
   const inputDeviceName = selectedDeviceId === null
     ? devices.find((device) => device.deviceId === "default")?.label || t("rec.micCheck.defaultUnknown")
-    : selectedDevice?.label || t("rec.micCheck.unknown");
+    : selectedDevice ? selectedDevice.label || t("audioInput.anonymous", { count: devices.indexOf(selectedDevice) + 1 }) : t("rec.micCheck.unknown");
   const [renaming, setRenaming] = React.useState(false);
   const [nameDraft, setNameDraft] = React.useState(session.name);
   const [nameError, setNameError] = React.useState<MessageKey | null>(null);
@@ -152,6 +154,7 @@ function TranscriptionSession({
   const returnBlocked = captureReturnBlocked || editing || renaming;
   const returnHint = captureReturnBlocked ? t("rec.workspace.stopBeforeBack")
     : saving ? t("rec.workspace.savingBeforeBack") : t("rec.workspace.editBeforeBack");
+  const reconnectOpener = React.useRef<HTMLElement | null>(null);
   const [errorDialogDismissed, setErrorDialogDismissed] = React.useState(false);
   React.useEffect(() => { if (!editing) setDraft(session.content); }, [editing, session.content]);
   const errorDialogIdentity = errorIdentity ?? errorMessage;
@@ -275,6 +278,7 @@ function TranscriptionSession({
         {returnBlocked && <p id="rec-return-hint" className="text-12 text-muted-foreground">{returnHint}</p>}
         {copyError && <p role="alert" data-testid="rec-live-copy-error" className="rounded-md border border-destructive px-3 py-2 text-12 text-destructive">{t(copyError)}</p>}
         {(errorMessage || saveError) && <p role="alert" data-testid="rec-live-error" className="rounded-md border border-destructive px-3 py-2 text-12 text-destructive">{errorMessage || (saveError ? t(saveError) : null)}</p>}
+        {projectLinkFailed && <p role="alert" data-testid="rec-project-link-error" className="text-12 text-destructive">{t("rec.history.projectLinkFailed")}</p>}
         {connectionNotice && <p role="status" className="text-12 text-muted-foreground">{connectionNotice}</p>}
 
         <Card className={`flex min-w-0 flex-1 flex-col p-4 ${editing ? "min-h-80" : "min-h-64"}`} data-testid="rec-live-transcript">
@@ -297,7 +301,7 @@ function TranscriptionSession({
 
           {editing ? (
             <div className="mt-4 flex min-h-0 flex-1 flex-col">
-              <Textarea autoFocus aria-label={t("rec.workspace.content")} data-testid="rec-live-editor" readOnly={saving} value={draft} onChange={(event) => setDraft(event.target.value)}
+              <Textarea autoFocus aria-label={t("rec.workspace.content")} data-testid="rec-live-editor" readOnly={saving} value={draft} onChange={(event) => { setSaveError(null); setDraft(event.target.value); }}
                 className="min-h-24 flex-1 text-14 leading-8" />
               <WorkflowActionBar placement="footer">
                 <WorkflowActionButton type="button" variant="outline" disabled={saving} onClick={() => { setSaveError(null); setEditing(false); }}>
@@ -332,7 +336,9 @@ function TranscriptionSession({
         </Card>
       </div>
       <Dialog open={reconnectableError && Boolean(errorMessage) && !errorDialogDismissed} onOpenChange={(open) => { if (!open) setErrorDialogDismissed(true); }}>
-        <DialogContent data-testid="rec-live-reconnect-dialog" className="max-w-md">
+        <DialogContent onOpenAutoFocus={() => { reconnectOpener.current = window.document.activeElement as HTMLElement | null; }}
+          onCloseAutoFocus={event => { const target = reconnectOpener.current; if (target?.isConnected && !target.matches(":disabled")) { event.preventDefault(); target.focus(); } }}
+          data-testid="rec-live-reconnect-dialog" className="max-w-md">
           <DialogTitle>{t("rec.workspace.connectionError")}</DialogTitle>
           <DialogDescription>{t("rec.workspace.reconnectHint")}</DialogDescription>
           <WorkflowActionBar placement="footer">

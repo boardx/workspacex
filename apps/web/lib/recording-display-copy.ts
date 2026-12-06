@@ -69,6 +69,7 @@ export const RECORDING_DISPLAY_ZH = {
   "rec.project.tabs.insight": "洞察",
   "rec.project.tabs.artifact": "产物",
   "rec.project.tabs.material": "材料",
+  "rec.project.clipUnavailable": "此预览没有可播放的音频。代表片段开始于 {time}。",
   "rec.project.correction.listen": "听这一段",
   "rec.project.correction.replace": "改为「合同文本」",
   "rec.project.correction.keep": "保留原词",

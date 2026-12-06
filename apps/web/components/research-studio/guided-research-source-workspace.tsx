@@ -10,6 +10,7 @@ export function GuidedResearchSourceWorkspace({ state, actions }: {
 }) {
   const { t } = useI18n();
   const [focused, setFocused] = React.useState<string | null>(null);
+  const [expanded, setExpanded] = React.useState<string | null>(null);
   const descriptionId = React.useId();
   const urls = state.sources.filter((source) => source.decision !== "excluded"
     && source.addedByUser !== true
@@ -24,14 +25,17 @@ export function GuidedResearchSourceWorkspace({ state, actions }: {
             <span className="shrink-0 text-muted-foreground">{index + 1}.</span>
             <div className="min-w-0"><a href={source.url} title={source.document?.summary ?? source.presentation?.summary ?? source.content} target="_blank" rel="noopener noreferrer"
               data-testid={`research-source-description-${source.id}`}
-              onClick={(event) => { if (event.detail > 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) event.preventDefault(); }}
+              onClick={(event) => { if (event.detail > 0 && !("pointerType" in event.nativeEvent && event.nativeEvent.pointerType === "touch") && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) event.preventDefault(); }}
               onFocus={event => { if (event.currentTarget.matches(":focus-visible")) setFocused(source.id); }} onBlur={() => setFocused(null)}
               onKeyDown={event => { if (event.key === "Escape") setFocused(null); }}
-              aria-describedby={focused === source.id ? descriptionId : undefined}
-              onDoubleClick={() => window.open(source.url, "_blank", "noopener,noreferrer")}
+              aria-describedby={focused === source.id || expanded === source.id ? `${descriptionId}-${index}` : undefined}
+              onDoubleClick={event => { if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) window.open(source.url, "_blank", "noopener,noreferrer"); }}
               className="break-words rounded-sm font-medium leading-relaxed underline-offset-4 transition-colors hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
               {source.presentation?.title ?? source.title}
-            </a>{focused === source.id && <p id={descriptionId} className="mt-1 break-words text-xs text-muted-foreground">{source.document?.summary ?? source.presentation?.summary ?? source.content}</p>}</div>
+            </a><button type="button" className="ml-2 hidden min-h-8 items-center text-xs text-primary underline [@media(any-pointer:coarse)]:inline-flex" aria-expanded={expanded === source.id}
+              aria-label={t("research.sources.description", { title: source.presentation?.title ?? source.title })}
+              onClick={() => setExpanded(current => current === source.id ? null : source.id)}>{t("research.sources.summary")}</button>
+              {(focused === source.id || expanded === source.id) && <p id={`${descriptionId}-${index}`} className="mt-1 break-words text-xs text-muted-foreground">{source.document?.summary ?? source.presentation?.summary ?? source.content}</p>}</div>
           </li>)}
         </ol>
       </section>

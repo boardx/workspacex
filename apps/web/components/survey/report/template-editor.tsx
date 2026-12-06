@@ -37,6 +37,7 @@ export function FlexibleReportEditor({
   const { t, locale } = useI18n();
   const [selected, setSelected] = React.useState(template.sections[0]?.id);
   const previewId = React.useId();
+  const addChapter = React.useRef<HTMLButtonElement>(null);
   const [preview, setPreview] = React.useState(false);
   const [error, setError] = React.useState<Error | string>("");
   const currentTranslator = React.useRef(t);
@@ -181,6 +182,7 @@ export function FlexibleReportEditor({
             </ol>
             {!readonly && (
               <Button
+                ref={addChapter}
                 className="mt-4 w-full"
                 variant="outline"
                 onClick={() => {
@@ -255,13 +257,11 @@ export function FlexibleReportEditor({
                       <Button
                         variant="outline"
                         onClick={() => {
-                          if (window.confirm(t("survey.results.deleteChapterConfirm")))
-                            onChange({
-                              ...template,
-                              sections: template.sections.filter(
-                                (item) => item.id !== section.id,
-                              ),
-                            });
+                          if (!window.confirm(t("survey.results.deleteChapterConfirm", { title: section.title || t("survey.results.untitledChapter") }))) return;
+                          const remaining = template.sections.filter(item => item.id !== section.id);
+                          onChange({ ...template, sections: remaining });
+                          setSelected((remaining[index] ?? remaining[index - 1])?.id);
+                          if (!remaining.length) addChapter.current?.focus();
                         }}
                       >{t("survey.results.deleteChapter")}</Button>
                     </>

@@ -10,7 +10,7 @@ import { WorkflowActionButton } from "./research-workflow-actions";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { GUIDED_RESEARCH_STEPS, canonicalResearchStage, type GuidedResearchVisualStage } from "@/lib/guided-research-six-step";
-import { guidedResearchRoute } from "@/lib/guided-research-routes";
+import { guidedResearchRoute, RESEARCH_STAGE_NODES } from "@/lib/guided-research-routes";
 
 export const ResearchLeaveGuard = React.createContext<(action: () => void) => void>((action) => action());
 
@@ -76,8 +76,9 @@ export function GuidedResearchSixStepShell({
         } else onBack?.();
         return;
       }
-      const rawStage = window.location.pathname.split("/").at(-1) as GuidedResearchVisualStage;
-      const stage = canonicalResearchStage(rawStage);
+      const match = /^\/research\/([^/]+)\/([^/]+)\/?$/.exec(window.location.pathname);
+      if (!match || match[1] !== encodeURIComponent(sessionId) || !Object.hasOwn(RESEARCH_STAGE_NODES, match[2]!)) return;
+      const stage = canonicalResearchStage(match[2] as GuidedResearchVisualStage);
       if (!availableScreens.includes(stage) || stage === currentScreen) return;
       if (hasUnsavedChanges) {
         // popstate does not fire beforeunload; keep the current draft and URL until the user decides.

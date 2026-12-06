@@ -88,6 +88,17 @@ export function SurveyQuestionEditor({
   }, [deleted]);
   const [preview, setPreview] = React.useState(studioLayout);
   const [trialMode, setTrialMode] = React.useState(false);
+  const trialHeading = React.useRef<HTMLHeadingElement>(null);
+  const trialTrigger = React.useRef<HTMLButtonElement>(null);
+  const restoreTrialFocus = React.useRef(false);
+  const [trialAnswers, setTrialAnswers] = React.useState<Record<string, SurveyAnswerValue>>({});
+  React.useEffect(() => {
+    if (trialMode) trialHeading.current?.focus();
+    else if (restoreTrialFocus.current) {
+      restoreTrialFocus.current = false;
+      trialTrigger.current?.focus();
+    }
+  }, [trialMode]);
   const [trialPage, setTrialPage] = React.useState(0);
   const [editing, setEditing] = React.useState(!overviewFirst);
   const focusAfterModeChange = React.useRef(false);
@@ -209,7 +220,7 @@ export function SurveyQuestionEditor({
     ? questions.filter((item) => `${item.order} ${item.title} ${item.chapterId}`.toLocaleLowerCase().includes(normalizedOutlineSearch))
     : questions;
   if (studioLayout && trialMode) {
-    const trialQuestions = visibleSurveyQuestions(questions, answers);
+    const trialQuestions = visibleSurveyQuestions(questions, trialAnswers);
     const trialPages: SurveyWorkflowQuestion[][] = [[]];
     for (const item of trialQuestions) {
       if (item.type === "page_break") {
@@ -224,9 +235,9 @@ export function SurveyQuestionEditor({
         <div className="mx-auto flex w-full max-w-4xl shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border bg-background px-5 py-4">
           <div>
             <p className="text-12 font-medium text-muted-foreground">{t("survey.design.trialHint")}</p>
-            <h2 className="mt-1 text-18 font-semibold">{t("survey.design.trialMode")}</h2>
+            <h2 ref={trialHeading} tabIndex={-1} className="mt-1 text-18 font-semibold">{t("survey.design.trialMode")}</h2>
           </div>
-          <Button type="button" variant="outline" onClick={() => { setTrialMode(false); setTrialPage(0); }}>
+          <Button type="button" variant="outline" onClick={() => { restoreTrialFocus.current = true; setTrialMode(false); setTrialPage(0); }}>
             {t("survey.design.exitTrial")}
           </Button>
         </div>
@@ -245,8 +256,8 @@ export function SurveyQuestionEditor({
               <SurveyQuestionRenderer
                 key={`${item.id}-${item.type}`}
                 question={item}
-                value={answers[item.id]}
-                onChange={(value) => setAnswers((current) => ({ ...current, [item.id]: value }))}
+                value={trialAnswers[item.id]}
+                onChange={(value) => setTrialAnswers((current) => ({ ...current, [item.id]: value }))}
               />
             )) : (
               <p className="py-16 text-center text-13 text-muted-foreground">{t("survey.design.trialEmpty")}</p>
@@ -426,7 +437,7 @@ export function SurveyQuestionEditor({
           </Dialog>}
           {studioLayout && !locked && (
             <>
-              <Button type="button" variant="secondary" onClick={() => { setTrialPage(0); setTrialMode(true); }}>
+              <Button ref={trialTrigger} type="button" variant="secondary" onClick={() => { setTrialAnswers({}); setTrialPage(0); setTrialMode(true); }}>
                 {t("survey.design.trySurvey")}
               </Button>
               <Button type="button" variant="secondary" aria-label={t("survey.design.undoLabel")} disabled={!undoStack.length} onClick={undo}>
