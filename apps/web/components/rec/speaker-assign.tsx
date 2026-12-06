@@ -30,6 +30,16 @@ export function SpeakerAssign({ state, view }: { state: UiState; view: RecView }
   const [assign, setAssign] = React.useState<Record<string, string | null>>(
     () => Object.fromEntries(ANON_CHANNELS.map((c) => [c.channel, c.assignedTo])),
   );
+  const history = React.useRef<Record<string, (string | null)[]>>({});
+  function assignSpeaker(channel: string, speaker: string) {
+    if (assign[channel] === speaker) return;
+    (history.current[channel] ??= []).push(assign[channel] ?? null);
+    setAssign(current => ({ ...current, [channel]: speaker }));
+  }
+  function undoAssignment(channel: string) {
+    const previous = history.current[channel]?.pop() ?? null;
+    setAssign(current => ({ ...current, [channel]: previous }));
+  }
   const [filter, setFilter] = React.useState<"all" | "low-confidence" | "pending-manual">("all");
 
   const assignedCount = Object.values(assign).filter(Boolean).length;
@@ -114,7 +124,8 @@ export function SpeakerAssign({ state, view }: { state: UiState; view: RecView }
                         size="xs"
                         variant={cur === sp.id ? "primary" : "outline"}
                         disabled={!canWrite || !sp.authComplete}
-                        onClick={() => setAssign((m) => ({ ...m, [ch.channel]: sp.id }))}
+                        aria-pressed={cur === sp.id}
+                        onClick={() => assignSpeaker(ch.channel, sp.id)}
                         data-testid={`rec-assign-${ch.channel}-${sp.id}`}
                         title={sp.authComplete ? recT("rec.project.assign.entire.channel") : recT("rec.project.consent.is.incomplete.this.person.is.excluded")}
                       >
@@ -123,7 +134,7 @@ export function SpeakerAssign({ state, view }: { state: UiState; view: RecView }
                       </Button>
                     ))}
                     {cur && (
-                      <Button size="xs" variant="ghost" disabled={!canWrite} onClick={() => setAssign((m) => ({ ...m, [ch.channel]: null }))} data-testid={`rec-unassign-${ch.channel}`}>
+                      <Button size="xs" variant="ghost" disabled={!canWrite} onClick={() => undoAssignment(ch.channel)} data-testid={`rec-unassign-${ch.channel}`}>
                         <Undo2 aria-hidden className="h-3 w-3" />  {recT("rec.project.undo.assignment")}
                       </Button>
                     )}
@@ -151,7 +162,7 @@ export function SpeakerAssign({ state, view }: { state: UiState; view: RecView }
               <h2 className="text-12 font-semibold text-muted-foreground">{recT("rec.project.segments.requiring.action.cannot.be.quoted.until")}</h2>
               <div className="flex max-w-full flex-wrap rounded-md border border-border" data-testid="rec-pending-filter">
                 {([["all", recT("rec.project.all")], ["pending-manual", recT("rec.project.assignment.required")], ["low-confidence", recT("rec.project.review.required")]] as const).map(([k, label]) => (
-                  <Button key={k} size="xs" className="shrink-0" variant={filter === k ? "primary" : "ghost"} onClick={() => setFilter(k)} data-testid={`rec-filter-${k}`}>{label}</Button>
+                  <Button key={k} size="xs" className="shrink-0" aria-pressed={filter === k} variant={filter === k ? "primary" : "ghost"} onClick={() => setFilter(k)} data-testid={`rec-filter-${k}`}>{label}</Button>
                 ))}
               </div>
             </div>
