@@ -265,3 +265,60 @@ for (const serverAvailable of [true, false]) {
     expect(writes).toEqual([]);
   });
 }
+
+test("the 100 metre spacecraft prompt generates scalable Forma geometry without Sand3D", async ({ page }) => {
+  test.setTimeout(120_000);
+  await mockThreeDAuth(page);
+  await page.route("**/pm-designs", (route) => route.fulfill({ json: { items: [] } }));
+  await page.route("**/pm-designs/3d-conversation", async (route) => {
+    const { turns } = route.request().postDataJSON();
+    if (turns.length === 1) {
+      await route.fulfill({ json: { kind: "question", message: "尺寸和用途是什么？" } });
+      return;
+    }
+    expect(turns.at(-1).text).toBe("100 米的长宽高，从地球发到火星");
+    await route.fulfill({ json: { kind: "plan", message: "火星运输飞船概念", plan: {
+      prompt: "长宽高均为 100 米", search: "spacecraft", referenceLength: null, scaleDenominator: 100,
+      variants: ["explorer", "transport"].map((profile) => ({
+        title: profile, why: "对比船体轮廓", placement: "beside", replacePartId: null,
+        recipe: { shape: "spacecraft", width: 1000, depth: 1000, height: 1000, hole: 0, wall: 0.5, profile },
+      })),
+    } } });
+  });
+  await page.route("**/pm-designs/3d-search", (route) => route.fulfill({ json: { results: [] } }));
+  const assetImports: string[] = [];
+  page.on("request", (request) => { if (request.url().endsWith("/3d-asset")) assetImports.push(request.url()); });
+
+  await page.goto("/studio/design-workbench");
+  await page.getByTestId("workbench-new").click();
+  await page.getByTestId("project-dialog-template").click();
+  await page.getByRole("menuitemradio", { name: "3D 原型" }).click();
+  await page.getByTestId("project-dialog-name").fill("火星飞船");
+  await page.getByTestId("project-dialog-open-3d").click();
+  const input = page.getByTestId("three-d-chat-input");
+  await input.fill("宇宙飞船");
+  await page.getByTestId("three-d-chat-send").click();
+  await expect(page.getByTestId("three-d-turn-assistant")).toContainText("尺寸和用途");
+  await input.fill("100 米的长宽高，从地球发到火星");
+  await page.getByTestId("three-d-chat-send").click();
+  await expect(page.getByTestId("three-d-model-scale")).toContainText("1:100");
+  await expect(page.getByTestId("three-d-reference-notice")).toContainText("未找到参考素材");
+  await page.getByTestId("three-d-build-plan").click();
+  await expect(page.getByTestId("build-status")).toContainText("2 套不同几何", { timeout: 30_000 });
+  const glbs: Buffer[] = [];
+  for (const [index, profile] of ["explorer", "transport"].entries()) {
+    await page.getByTestId(`prototype-version-${index + 1}`).click();
+    const pending = page.waitForEvent("download");
+    await page.getByTestId("export-menu").click();
+    await page.getByTestId("export-glb").click();
+    const glb = await readFile(await (await pending).path());
+    const jsonLength = glb.readUInt32LE(12);
+    const gltf = JSON.parse(glb.subarray(20, 20 + jsonLength).toString());
+    expect(gltf.meshes.length).toBeGreaterThan(0);
+    expect(gltf.nodes.find((node: { name?: string }) => node.name === `Forma · ${profile}`).extras.dimensionsMm)
+      .toMatchObject({ shape: "spacecraft", width: 1000, height: 1000, depth: 1000, profile, scaleDenominator: 100 });
+    glbs.push(glb.subarray(28 + jsonLength));
+  }
+  expect(glbs[0]?.equals(glbs[1]!)).toBe(false);
+  expect(assetImports).toEqual([]);
+});

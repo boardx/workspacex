@@ -160,41 +160,51 @@ export function Local3DWorkbench() {
     }
   }
 
-  async function buildConversationPlan(plan: C.ThreeDPlan, reference: C.Sand3DResult) {
+  async function buildConversationPlan(plan: C.ThreeDPlan, reference?: C.Sand3DResult) {
     setBuilding(true);
-    setMessage({ text: "正在导入 Sand3D 模型并生成 Forma 几何…" });
+    setMessage({ text: reference ? "正在导入 Sand3D 模型并生成 Forma 几何…" : "正在生成 Forma 几何…" });
     try {
-      const [{ usda }, { importSand3D }] = await Promise.all([
-        loadSand3D({ dataset: reference.dataset, row: reference.row, assetId: reference.assetId }),
-        import("./scene"),
-      ]);
-      const { glb, dimensions: assetSize } = await importSand3D(usda);
-      const asset: Asset = {
-        id: reference.assetId, title: reference.title, description: reference.dataset,
-        terms: [], use: "object", dimensions: assetSize, url: reference.datasetUrl,
-        attribution: reference.attribution, license: reference.sourceLicense, geometry: glb,
-      };
-      const footprint = Math.max(assetSize[0], assetSize[2]);
-      const target = plan.referenceLength ?? Math.max(60, ...plan.variants.map(({ recipe }) => recipe.width * 2));
-      const existingReference = parts.find((part) => part.id === asset.id);
-      const referencePart = existingReference ?? placeAsset(asset, parts, target / footprint);
-      const baseline = existingReference ? parts : [...parts, referencePart];
+      let asset: Asset | undefined;
+      let referenceFailed = false;
+      let referencePart = parts.find((part) => part.id === reference?.assetId);
+      if (referencePart?.kind === "asset") asset = referencePart.asset;
+      if (reference && !referencePart) {
+        try {
+          const [{ usda }, { importSand3D }] = await Promise.all([
+            loadSand3D({ dataset: reference.dataset, row: reference.row, assetId: reference.assetId }),
+            import("./scene"),
+          ]);
+          const { glb, dimensions: assetSize } = await importSand3D(usda);
+          asset = {
+            id: reference.assetId, title: reference.title, description: reference.dataset,
+            terms: [], use: "object", dimensions: assetSize, url: reference.datasetUrl,
+            attribution: reference.attribution, license: reference.sourceLicense, geometry: glb,
+          };
+          const footprint = Math.max(assetSize[0], assetSize[2]);
+          const target = plan.referenceLength ?? Math.max(60, ...plan.variants.map(({ recipe }) => recipe.width * 2));
+          referencePart = placeAsset(asset, parts, target / footprint);
+        } catch {
+          referenceFailed = true;
+        }
+      }
+      const baseline = referencePart && !parts.includes(referencePart) ? [...parts, referencePart] : parts;
+      const assetBase = baseline.find((part) => part.kind === "asset" && part.asset.use === "base");
       const firstId = nextVersionId.current;
       const candidates = await Promise.all(plan.variants.map(async (variant, index): Promise<Version> => {
         const { recipe } = variant;
         const generated = await buildForma(recipe);
         const replacing = baseline.find((part) => part.id === variant.replacePartId);
-        const assetBase = baseline.find((part) => part.kind === "asset" && part.asset.use === "base");
-        const anchor = variant.placement === "atop" ? assetBase ?? referencePart : referencePart;
-        const anchorHeight = anchor.kind === "asset" ? anchor.asset.dimensions[1] * anchor.scale : 0;
-        const alongside = referencePart.x + footprint * referencePart.scale / 2 + recipe.width / 2 + 5;
+        const anchor = variant.placement === "atop" ? assetBase ?? referencePart : referencePart ?? assetBase;
+        const footprint = anchor?.kind === "asset" ? Math.max(anchor.asset.dimensions[0], anchor.asset.dimensions[2]) * anchor.scale : 0;
+        const anchorHeight = anchor?.kind === "asset" ? anchor.asset.dimensions[1] * anchor.scale : 0;
+        const x = anchor ? anchor.x + (variant.placement === "beside" ? footprint / 2 + recipe.width / 2 + 5 : 0) : 0;
         const part: Part = {
           id: replacing?.id ?? `forma-ai-${firstId + index}`,
           label: `Forma · ${variant.title}`, kind: "forma", glb: generated.glb,
-          parameters: { ...recipe, diameter: recipe.hole },
-          scale: 1, yaw: replacing?.yaw ?? 0, z: replacing?.z ?? anchor.z,
-          x: replacing?.x ?? (variant.placement === "atop" ? anchor.x : alongside),
-          y: replacing?.y ?? (variant.placement === "atop" ? anchor.y + anchorHeight : 0),
+          parameters: { ...recipe, diameter: recipe.hole, ...(plan.scaleDenominator ? { scaleDenominator: plan.scaleDenominator } : {}) },
+          scale: 1, yaw: replacing?.yaw ?? 0, z: replacing?.z ?? anchor?.z ?? 0,
+          x: replacing?.x ?? x,
+          y: replacing?.y ?? (variant.placement === "atop" && anchor ? anchor.y + anchorHeight : 0),
         };
         return {
           id: firstId + index, label: variant.title, asset, detail: variant.why,
@@ -206,10 +216,13 @@ export function Local3DWorkbench() {
       nextVersionId.current += candidates.length;
       setVersions((previous) => [...candidates, ...previous]);
       replaceScene(first.parts, first.id);
-      setMessage({ text: `已从 Sand3D 导入 ${asset.title}，并用 Forma 生成 ${candidates.length} 套不同几何。` });
+      const built = `用 Forma 生成了 ${candidates.length} 套不同几何。`;
+      setMessage({ text: asset
+        ? `已从 Sand3D 导入 ${asset.title}，并${built}`
+        : referenceFailed ? `Sand3D 参考模型未能导入。已${built}` : `已${built}` });
       return true;
     } catch {
-      setMessage({ text: "未能导入参考模型或生成几何。可切换 Sand3D 参考模型，或继续对话调整尺寸。", error: true });
+      setMessage({ text: "未能生成几何。可以继续对话调整模型尺寸。", error: true });
       return false;
     } finally {
       setBuilding(false);
@@ -353,7 +366,7 @@ export function Local3DWorkbench() {
                     type="button" variant={activeVersion === version.id ? "outline" : "ghost"}
                     size="sm" className="h-auto w-full justify-between gap-2 whitespace-normal px-2 py-1.5 text-left"
                     aria-pressed={activeVersion === version.id} data-testid={`prototype-version-${version.id}`}
-                    disabled={building} onClick={() => { replaceScene(version.parts, version.id); setMessage({ text: `已打开 V${version.id} · ${version.asset?.title}。` }); }}
+                    disabled={building} onClick={() => { replaceScene(version.parts, version.id); setMessage({ text: `已打开 V${version.id} · ${version.label}。` }); }}
                   >
                     <span className="min-w-0">
                       <span className="block">V{version.id} · {version.label}</span>
