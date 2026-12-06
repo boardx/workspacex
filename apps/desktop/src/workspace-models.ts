@@ -10,11 +10,45 @@ function downloadSize(bytes: number): string {
   return bytes < 1e9 ? `约 ${Math.round(bytes / 1e6)} MB` : `约 ${Math.round(bytes / 1e8) / 10} GB`;
 }
 
-interface InstalledModel {
+type ModelCapability = "chat" | "embedding" | "other" | "unknown";
+
+interface ModelTag {
   name: string;
   size: number;
   remote_host?: string;
   remote_model?: string;
+}
+
+interface InstalledModel extends ModelTag {
+  capability?: ModelCapability;
+}
+
+async function readModelCapability(ollama: string, ref: string, refreshSignal?: AbortSignal): Promise<ModelCapability> {
+  const timeout = AbortSignal.timeout(6000);
+  try {
+    const response = await fetch(`${ollama}/api/show`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model: ref }),
+      redirect: "error", signal: refreshSignal ? AbortSignal.any([refreshSignal, timeout]) : timeout,
+    });
+    if (!response.ok) return "unknown";
+    const detail = await response.json() as { capabilities?: unknown } | null;
+    if (!Array.isArray(detail?.capabilities)) return "unknown";
+    if (detail.capabilities.includes("completion")) return "chat";
+    return detail.capabilities.includes("embedding") ? "embedding" : "other";
+  } catch {
+    return "unknown";
+  }
+}
+
+const modelCapabilityText: Record<ModelCapability, string> = {
+  chat: "",
+  embedding: "向量模型 · 用于语义检索",
+  other: "不支持文字对话",
+  unknown: "用途暂未确认",
+};
+
+function modelPurpose(capability: ModelCapability | undefined): string {
+  return capability ? modelCapabilityText[capability] : "正在确认用途…";
 }
 
 export function createWorkspaceModels(parent: BrowserWindow, stack: RunningStack, dataDir: string, speechReady: boolean) {
@@ -31,6 +65,7 @@ export function createWorkspaceModels(parent: BrowserWindow, stack: RunningStack
   let status = "";
   let busy = false;
   let download: AbortController | null = null;
+  let inventory: AbortController | null = null;
 
   function display(script: string): void {
     if (panel && !panel.isDestroyed()) void panel.webContents.executeJavaScript(script).catch(() => undefined);
@@ -43,27 +78,31 @@ export function createWorkspaceModels(parent: BrowserWindow, stack: RunningStack
 
   function canRestart(): boolean {
     return settings.selected !== stack.chatModel
-      && (installed?.some(({ name }) => name === settings.selected) ?? false);
+      && (installed?.some(({ name, capability }) => name === settings.selected && capability === "chat") ?? false);
   }
 
   function recommendations() {
+    const models = installed ?? [];
     return recommendLocalModels({
       platform: process.platform, arch: process.arch, memoryBytes, freeDiskBytes,
-      installedRefs: new Set((installed ?? []).map(({ name }) => name)),
+      installedRefs: new Set(models.map(({ name }) => name)),
+      unconfirmedInstalledRefs: new Set(models.filter(({ capability }) => capability !== "chat").map(({ name }) => name)),
     });
   }
 
-  function catalogRow({ model, fit, installed, index, minimumMemoryGiB, recommendedDiskBytes }: LocalModelFit): ModelRow {
+  function catalogRow({ model, fit, installed: isInstalled, index, minimumMemoryGiB, recommendedDiskBytes }: LocalModelFit): ModelRow {
     const { ref, name, use } = model;
     const sizeAndUse = `${downloadSize(model.downloadBytes)} · ${use}`;
     const capacityNote = fit === "memory" ? `建议 ${minimumMemoryGiB} GB 内存`
       : fit === "disk" ? `建议预留 ${humanImportBytes(recommendedDiskBytes)}` : "";
     const detail = [sizeAndUse, capacityNote].filter(Boolean).join(" · ");
-    if (installed) {
+    if (isInstalled) {
       const selected = settings.selected === ref;
+      const capability = installed?.find(({ name: installedRef }) => installedRef === ref)?.capability;
       return {
-        name, detail: `${detail} · ${ref === stack.chatModel ? "正在使用" : selected ? "已选用" : "已安装"}`,
-        ...(busy || selected || (ref === stack.chatModel && !canRestart())
+        name, detail: [detail, modelPurpose(capability), ref === stack.chatModel ? "正在使用" : selected ? "已选用" : "已安装"]
+          .filter(Boolean).join(" · "),
+        ...(capability !== "chat" || busy || selected || (ref === stack.chatModel && !canRestart())
           ? {} : { action: { path: `select/${encodeURIComponent(ref)}`, label: "选用" } }),
       };
     }
@@ -98,17 +137,52 @@ export function createWorkspaceModels(parent: BrowserWindow, stack: RunningStack
       status,
       canImport: store !== null && !busy,
       canRestart: pending && !busy,
-      installed: (installed ?? []).map(({ name, size }) => ({
-        name,
-        detail: name === stack.chatModel ? "当前配置" : name === selected ? "已选用" : humanImportBytes(size),
-        ...(busy || name === selected || (name === stack.chatModel && !pending)
-          ? {} : { action: { path: `select/${encodeURIComponent(name)}`, label: "选用" } }),
-      })),
+      installed: (installed ?? []).map(({ name, size, capability }) => {
+        const purpose = modelPurpose(capability);
+        const state = name === stack.chatModel ? "当前配置" : name === selected ? "已选用" : humanImportBytes(size);
+        return {
+          name, detail: purpose ? `${purpose} · ${state}` : state,
+          ...(capability !== "chat" || busy || name === selected || (name === stack.chatModel && !pending)
+            ? {} : { action: { path: `select/${encodeURIComponent(name)}`, label: "选用" } }),
+        };
+      }),
       recommendationNote,
       recommended: ollama && recommended ? [catalogRow(recommended)] : [],
       catalog: ollama ? models.filter(row => row !== recommended).map(catalogRow) : [],
     };
     display(modelPanelScript(state));
+  }
+
+  async function refreshInventory(): Promise<void> {
+    inventory?.abort();
+    const controller = new AbortController();
+    inventory = controller;
+    const { signal } = controller;
+    try {
+      if (!ollama) throw new Error("Missing Ollama");
+      const response = await fetch(`${ollama}/api/tags`, {
+        redirect: "error", signal: AbortSignal.any([signal, AbortSignal.timeout(4000)]),
+      });
+      if (!response.ok) throw new Error("Ollama unavailable");
+      const body = await response.json() as { models?: ModelTag[] } | null;
+      if (signal.aborted) return;
+      const models: InstalledModel[] = Array.isArray(body?.models) ? body.models.filter((item) =>
+        isLocalModelReference(item?.name) && Number.isFinite(item.size) && item.size > 0
+          && !item.remote_host && !item.remote_model) : [];
+      installed = models;
+      render();
+      const pending = models.values();
+      await Promise.all(Array.from({ length: Math.min(models.length, 4) }, async () => {
+        for (const item of pending) {
+          if (signal.aborted) return;
+          item.capability = await readModelCapability(ollama, item.name, signal);
+        }
+      }));
+    } catch {
+      if (signal.aborted) return;
+      installed = null;
+      if (!status) status = "暂时连不上本机 Ollama。";
+    }
   }
 
   async function refresh(): Promise<void> {
@@ -132,19 +206,7 @@ export function createWorkspaceModels(parent: BrowserWindow, stack: RunningStack
       } catch { /* The gateway may still be starting. Refresh can check it again. */ }
       speechInput = "本机转写服务暂未就绪";
     })();
-    try {
-      if (!ollama) throw new Error("Missing Ollama");
-      const response = await fetch(`${ollama}/api/tags`, { redirect: "error", signal: AbortSignal.timeout(4000) });
-      if (!response.ok) throw new Error("Ollama unavailable");
-      const body = await response.json() as { models?: InstalledModel[] } | null;
-      installed = Array.isArray(body?.models) ? body.models.filter((item) =>
-        isLocalModelReference(item?.name) && Number.isFinite(item.size) && item.size > 0
-          && !item.remote_host && !item.remote_model) : [];
-    } catch {
-      installed = null;
-      if (!status) status = "暂时连不上本机 Ollama。";
-    }
-    await Promise.all([hardwareCheck, speechCheck]);
+    await Promise.all([hardwareCheck, speechCheck, refreshInventory()]);
     render();
   }
 
@@ -159,13 +221,9 @@ export function createWorkspaceModels(parent: BrowserWindow, stack: RunningStack
       if (action.startsWith("select/")) {
         const ref = decodeURIComponent(action.slice("select/".length));
         if (!isLocalModelReference(ref) || !installed?.some(({ name }) => name === ref)) return;
-        const response = await fetch(`${ollama}/api/show`, {
-          method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model: ref }),
-          redirect: "error", signal: AbortSignal.timeout(6000),
-        });
-        const detail = await response.json() as { capabilities?: string[] } | null;
-        if (!response.ok || !Array.isArray(detail?.capabilities) || !detail.capabilities.includes("completion")) {
-          report("请选用支持文字对话的模型。");
+        const capability = await readModelCapability(ollama, ref);
+        if (capability !== "chat") {
+          report(capability === "unknown" ? "暂时无法确认模型是否支持文字对话。" : "请选用支持文字对话的模型。");
           return;
         }
         saveModelSettings(dataDir, { ...settings, selected: ref });
@@ -253,6 +311,7 @@ export function createWorkspaceModels(parent: BrowserWindow, stack: RunningStack
     window.once("closed", () => {
       panel = null;
       download?.abort();
+      inventory?.abort();
     });
     window.once("ready-to-show", () => window.show());
     void window.loadURL(modelPage).then(refresh).catch(() => window.destroy());
