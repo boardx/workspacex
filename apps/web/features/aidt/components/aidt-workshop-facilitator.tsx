@@ -3,6 +3,7 @@
 import { useEffect, useId, useState } from "react";
 import { Volume2, Square } from "lucide-react";
 import { WORKSHOP_TILES } from "./aidt-workshop-overview";
+import { AidtMethodLesson } from "./aidt-method-lesson";
 import mac from "./aidt-mac-workspace.module.css";
 import styles from "./aidt-workshop.module.css";
 
@@ -67,6 +68,6 @@ export function WorkshopFacilitator({ stage }: { stage: number }) {
       }}>停止本次播报</button>}
       {enabled && <button type="button" onClick={() => toggle(false)}><Square size={13}/>关闭语音引导</button>}
       <button type="button" aria-controls={panelId} aria-expanded={expanded} onClick={() => setCollapsedStage(expanded ? stage : null)}>{expanded ? "收起任务说明" : "展开任务说明"}</button></div></div></div>
-    <div id={panelId} hidden={!expanded} className={mac["table-action-card"]}><p><strong>桌面白板动作</strong>　{activity}</p><details><summary>操作说明</summary><p>{step.summary}</p><p>{task}</p></details><details><summary>预期产出</summary><p>{step.outcome}</p></details></div>
+    <div id={panelId} hidden={!expanded} className={mac["table-action-card"]}><p><strong>桌面白板动作</strong>　{activity}</p><AidtMethodLesson key={stage} stage={stage} /><details><summary>操作说明</summary><p>{step.summary}</p><p>{task}</p></details><details><summary>预期产出</summary><p>{step.outcome}</p></details></div>
   </section>;
 }
