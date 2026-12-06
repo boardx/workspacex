@@ -260,7 +260,7 @@ export interface KnowledgeRecallPort {
   /** Optional isolated evaluation policy; absent in normal operation. */
   readonly evaluationMode?: "hybrid" | "vector_only";
   /** 本会话的活结论与实体（候选集）。读身份 = 发起这轮对话的人。 */
-  candidates(orgId: OrgId, userId: string, threadId: string): Promise<{
+  candidates(orgId: OrgId, userId: string, threadId: string, orgQuery?: string): Promise<{
     readonly claims: readonly RecallClaim[];
     readonly objects: readonly RecallObject[];
   }>;

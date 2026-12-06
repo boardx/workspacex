@@ -59,6 +59,7 @@ export function AnswerKnowledgeFooter({
   if (recalled.length === 0) return null;
   const chips = citedMemories(recalled, cited);
   const openMemory = open === null ? undefined : chips.find((m) => m.claimId === open);
+  const orgHref = "/brain?tab=organization";
 
   return (
     <div className="mt-2 flex flex-col gap-2 border-t border-border-subtle pt-2" data-testid="kg-answer-footer">
@@ -70,6 +71,18 @@ export function AnswerKnowledgeFooter({
             <Quote aria-hidden className="h-3.5 w-3.5 text-muted-foreground" />
             {chips.map((m, i) => {
               const origin = personalOriginLabel(m, locale);
+              if (m.scope === "org") return (
+                <Button key={m.claimId} asChild size="xs" variant="outline">
+                  <a href={orgHref} title={m.statement} data-testid={`kg-citation-${m.claimId}`}>
+                    <span>[{i + 1}]</span>
+                    <span data-testid={`kg-cite-basis-${m.claimId}`}>
+                      {citationBasisPrefix(m, locale)}<span data-testid={`kg-cite-kind-${m.claimId}`}>{graphClaimKindLabel(m.kind, locale)}</span>
+                    </span>
+                    <span className="truncate">{truncateStatement(m.statement)}</span>
+                    <Badge tone="neutral">{t("chatKnowledge.recall.organization")}</Badge>
+                  </a>
+                </Button>
+              );
               return (
                 <button
                   key={m.claimId}
@@ -159,6 +172,11 @@ export function AnswerKnowledgeFooter({
                         </span>
                       ))}
                     </div>
+                    {m.scope === "org" ? (
+                      <Button asChild size="xs" variant="ghost" className="self-start">
+                        <a href={orgHref}>{t("chatKnowledge.recall.openOrganization")}</a>
+                      </Button>
+                    ) : null}
                     {path !== null ? (
                       <p className="flex items-center gap-1 text-10 text-ai-tint-foreground" data-testid={`kg-graph-path-${m.claimId}`}>
                         <Route aria-hidden className="h-3 w-3 shrink-0" />

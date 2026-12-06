@@ -32,7 +32,8 @@ export async function recallThreadKnowledge(
   log: (message: string, detail: Record<string, unknown>) => void,
 ): Promise<KnowledgeRecall> {
   // S9（#4366）：向量通道只检索有资格的候选 id。
-  const candidates = port.candidates(input.orgId, input.userId, input.threadId);
+  const orgQuery = detectMemoryIntent(input.query) === null ? input.query : undefined;
+  const candidates = port.candidates(input.orgId, input.userId, input.threadId, orgQuery);
   // issue #4363（S6）：过期 / 不做了的不交给向量通道——否则它们会占掉 top-k 的名额，把还算数的挤出去。
   const now = new Date();
   const ids = candidates.then((c) => c.claims.filter((x) => recallable(x, now)).map((x) => x.id));

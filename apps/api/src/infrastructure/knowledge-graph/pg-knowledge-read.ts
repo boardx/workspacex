@@ -953,7 +953,9 @@ async function readTurnRecall(
   const visible = `((c.scope_kind = 'chat_session' AND c.scope_id = $3)
     OR ($5::boolean AND c.scope_kind = 'personal' AND c.scope_id = $4)
     OR ($5::boolean AND c.scope_kind = 'chat_session' AND ${ownPersonal})
-    OR (c.scope_kind = 'project' AND ${thisProject}))`;
+    OR (c.scope_kind = 'project' AND ${thisProject})
+    OR (c.scope_kind = 'org' AND c.scope_id = $1 AND EXISTS (
+      SELECT 1 FROM org_memberships member WHERE member.org_id = $1 AND member.user_id = $4)))`;
   const viewerIsRequester = row.requester_user_id === viewer;
   const claimKeys = new Set(row.items.map((i) => i.claimId));
   const objectKeys = new Set<string>();
@@ -962,17 +964,19 @@ async function readTurnRecall(
     if (kind === "claim") claimKeys.add(id); else if (kind === "object") objectKeys.add(id);
   }
   const claims = await s.query<{
-    id: string; statement: string; claim_kind: KG.KgClaimKind | null; status: string; scope_kind: "chat_session" | "personal" | "project";
+    id: string; statement: string; claim_kind: KG.KgClaimKind | null; status: string; scope_kind: KG.KgRecalledMemory["scope"];
     said_at: Date | null; shared_by: string | null;
   }>(
     // 别的个人对话里记下的，对这一轮来说是「来自你之前的对话」：按个人空间报（界面据此标「来自你 {日期} 的对话」）。
     `SELECT c.id, c.statement, c.claim_kind, c.status,
             CASE WHEN c.scope_kind = 'chat_session' AND c.scope_id <> $3 THEN 'personal' ELSE c.scope_kind END AS scope_kind,
-            (SELECT min(m.created_at) FROM claim_message_evidence e JOIN chat_messages m ON m.id = e.message_id AND m.org_id = e.org_id
-              WHERE e.claim_id = c.id AND e.stance = 'supporting') AS said_at,
+            CASE WHEN c.scope_kind = 'org' THEN c.created_at ELSE
+              (SELECT min(m.created_at) FROM claim_message_evidence e JOIN chat_messages m ON m.id = e.message_id AND m.org_id = e.org_id
+                WHERE e.claim_id = c.id AND e.stance = 'supporting') END AS said_at,
             kg_share_author_name(c.id) AS shared_by
        FROM claims c
-      WHERE c.org_id = $1 AND c.id = ANY($2::text[]) AND ${LIVE_CLAIM} AND ${visible}`,
+      WHERE c.org_id = $1 AND c.id = ANY($2::text[]) AND ${LIVE_CLAIM} AND ${visible}
+        AND (c.scope_kind <> 'org' OR (c.status = 'accepted' AND NOT coalesce(c.valid_to <= now(), false)))`,
     [orgId, [...claimKeys], threadId, viewer, viewerIsRequester],
   );
   const objects = await s.query<{ id: string; name: string }>(
