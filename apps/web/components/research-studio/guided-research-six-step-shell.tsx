@@ -38,7 +38,7 @@ export function GuidedResearchSixStepShell({
   researchName?: string;
   available: readonly GuidedResearchVisualStage[];
   onBack?: () => void;
-  onNavigate: (stage: GuidedResearchVisualStage) => void;
+  onNavigate: (stage: GuidedResearchVisualStage, historyEntry?: "existing") => void;
   onHistoryNavigate?: (stage: GuidedResearchVisualStage) => void;
   main: React.ReactNode;
   assistant?: React.ReactNode;
@@ -66,6 +66,7 @@ export function GuidedResearchSixStepShell({
     }
     else action();
   }, [hasUnsavedChanges]);
+  const replayKey = React.useRef<string>();
   React.useEffect(() => {
     if (!sessionId || !onHistoryNavigate) return;
     const navigation = (window as Window & { navigation?: {
@@ -73,7 +74,6 @@ export function GuidedResearchSixStepShell({
       traverseTo: (key: string) => { finished: Promise<unknown> };
     } }).navigation;
     const entry = { href: window.location.href, state: window.history.state, key: navigation?.currentEntry?.key };
-    let allowedKey: string | undefined;
     function guardTraversal(navigate: () => void) {
       const destination = navigation?.currentEntry?.key;
       const restore = () => window.history.pushState(entry.state, "", entry.href);
@@ -81,8 +81,8 @@ export function GuidedResearchSixStepShell({
         const restored = navigation.traverseTo(entry.key).finished.catch(restore);
         requestLeave(() => {
           void restored.then(() => {
-            allowedKey = destination;
-            void navigation.traverseTo(destination).finished.catch(() => { allowedKey = undefined; navigate(); });
+            replayKey.current = destination;
+            void navigation.traverseTo(destination).finished.catch(() => { replayKey.current = undefined; navigate(); });
           });
         });
       } else {
@@ -91,8 +91,8 @@ export function GuidedResearchSixStepShell({
       }
     }
     const restoreRoute = () => {
-      const replay = allowedKey !== undefined && allowedKey === navigation?.currentEntry?.key;
-      if (replay) allowedKey = undefined;
+      const replay = replayKey.current !== undefined && replayKey.current === navigation?.currentEntry?.key;
+      if (replay) replayKey.current = undefined;
       if (window.location.pathname === "/research") {
         if (hasUnsavedChanges && !replay) {
           guardTraversal(() => onBack?.());
@@ -105,7 +105,8 @@ export function GuidedResearchSixStepShell({
       if (!availableScreens.includes(stage) || stage === currentScreen) return;
       if (hasUnsavedChanges && !replay) {
         guardTraversal(() => onNavigate(stage));
-      } else onHistoryNavigate(stage);
+      } else if (replay) onNavigate(stage, "existing");
+      else onHistoryNavigate(stage);
     };
     window.addEventListener("popstate", restoreRoute);
     return () => window.removeEventListener("popstate", restoreRoute);
