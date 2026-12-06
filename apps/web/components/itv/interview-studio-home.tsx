@@ -172,7 +172,7 @@ export function InterviewStudioHome({
           <TabsContent value="history" aria-label={t("itv.history")} className="pt-4">
             <StudioHistoryFilters business={t("itv.history.business")} prefix="itv-history" tags={availableTags} selectedTags={selectedTags} onTagsChange={setSelectedTags} query={query} onQueryChange={setQuery} sort={sort} onSortChange={setSort} />
             {notice && <p role="status" data-testid="itv-history-saved" className="mt-4 text-12 text-success">{t("itv.saved")}</p>}
-            <div className="mt-4"><HistoryContent state={history.kind === "ready" ? { kind: "ready", items: visibleHistoryItems } : history} onChanged={refreshHistory} filtered={Boolean(query.trim() || selectedTags.length > 0)} onClearFilters={() => { setQuery(""); setSelectedTags([]); }} onRetry={() => setRevision(value => value + 1)} /></div>
+            <div className="mt-4"><HistoryContent projectId={projectId} state={history.kind === "ready" ? { kind: "ready", items: visibleHistoryItems } : history} onChanged={refreshHistory} filtered={Boolean(query.trim() || selectedTags.length > 0)} onClearFilters={() => { setQuery(""); setSelectedTags([]); }} onRetry={() => setRevision(value => value + 1)} /></div>
           </TabsContent>
         ) : (
           <TabsContent value="experts" aria-label={t("itv.experts")} className="pt-4">
@@ -263,26 +263,26 @@ function FilterButton({ active, onClick, children }: {
   );
 }
 
-function HistoryContent({ state, onChanged, filtered, onClearFilters, onRetry }: { state: LoadState<DigitalInterviewHistoryRow>; onChanged: () => void; filtered: boolean; onClearFilters: () => void; onRetry: () => void }) {
+function HistoryContent({ state, onChanged, filtered, onClearFilters, onRetry, projectId }: { projectId: string | null; state: LoadState<DigitalInterviewHistoryRow>; onChanged: () => void; filtered: boolean; onClearFilters: () => void; onRetry: () => void }) {
   const { t } = useI18n();
   if (state.kind === "loading") return <StatePanel>{t("itv.history.loading")}</StatePanel>;
   if (state.kind === "error") return <StatePanel testId="itv-history-error"><p>{t("itv.history.error")}</p><ActionButton variant="outline" className="mt-4" onClick={onRetry}>{t("itv.history.retry")}</ActionButton></StatePanel>;
   if (state.items.length === 0) return <StatePanel testId="itv-history-empty"><p>{filtered ? t("itv.history.filterEmpty") : t("itv.history.empty")}</p>{filtered ? <ActionButton variant="outline" className="mt-4" onClick={onClearFilters}>{t("itv.clearFilters")}</ActionButton> : null}</StatePanel>;
   return (
     <div className={RESOURCE_GRID_CLASS}>
-      {state.items.map((item) => <HistoryCard key={item.interviewId} item={item} onChanged={onChanged} />)}
+      {state.items.map((item) => <HistoryCard projectId={projectId} key={item.interviewId} item={item} onChanged={onChanged} />)}
     </div>
   );
 }
 
-function HistoryCard({ item, onChanged }: { item: DigitalInterviewHistoryRow; onChanged: () => void }) {
+function HistoryCard({ item, onChanged, projectId }: { projectId: string | null; item: DigitalInterviewHistoryRow; onChanged: () => void }) {
   const { t, locale } = useI18n();
   const action = historyPrimaryAction(item, t);
   const completion = item.expertCount > 0 ? Math.min(100, Math.round(item.completedExpertCount / item.expertCount * 100)) : null;
   return <StudioHistoryCard testId={`itv-history-card-${item.interviewId}`} title={item.name}
     status={<Badge tone="neutral">{t(INTERVIEW_STATUS_LABEL[item.status])}</Badge>} description={item.topic} tags={item.tags}
     metadata={<><span className="inline-flex items-center gap-1.5"><Users className="size-4" aria-hidden />{item.expertCount > 0 ? t("itv.experts.completed", { completed: item.completedExpertCount, total: item.expertCount }) : t("itv.experts.noneSelected")}</span><time dateTime={item.updatedAt} className="inline-flex items-center gap-1.5"><CalendarDays className="size-4" aria-hidden />{new Date(item.updatedAt).toLocaleDateString(locale)}</time></>}
-    primaryAction={<ActionButton asChild variant="primary"><Link href={action.href}>{action.label}<ArrowRight className="size-4" aria-hidden /></Link></ActionButton>}
+    primaryAction={<ActionButton asChild variant="primary"><Link href={withProjectId(action.href, projectId)}>{action.label}<ArrowRight className="size-4" aria-hidden /></Link></ActionButton>}
     management={<InterviewHistoryCardActions item={item} onChanged={onChanged} />}>
     {completion !== null && item.status !== "completed" && <div className="flex items-center gap-3">
       <div role="progressbar" aria-label={t("itv.experts.progress")} aria-valuemin={0} aria-valuemax={item.expertCount} aria-valuenow={Math.min(item.completedExpertCount, item.expertCount)} aria-valuetext={t("itv.experts.completed", { completed: item.completedExpertCount, total: item.expertCount })} className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
