@@ -228,8 +228,16 @@ async function verify() {
     await finish.click();
     timeline.add('send-clicked');
     const answer = page.getByTestId('chat-ai-markdown').last();
-    await expect(answer).toHaveText(/^\s*(?:(?:2|二)\s*(?:\+|加)\s*(?:3|三)\s*(?:=|等于)\s*)?(?:5|五)[。.]?\s*$/, { timeout: 180_000 });
+    const answerDeadline = performance.now() + 180_000;
+    await expect(answer).toContainText(/\S/, { timeout: 180_000 });
     timeline.add('reply-visible');
+    const answerOnly = /^\s*(?:(?:2|二)\s*(?:\+|加)\s*(?:3|三)\s*(?:=|等于)\s*)?(?:5|五)[。.]?\s*$/;
+    const correctEquation = /(?:^|\n)\s*(?:2|二)\s*(?:\+|加)\s*(?:3|三)\s*(?:=|等于)\s*(?:5|五)[。.]?\s*(?:$|\n)/;
+    await expect.poll(async () => {
+      const text = await answer.innerText({ timeout: 2000 });
+      return answerOnly.test(text) || correctEquation.test(text);
+    }, { timeout: Math.max(1, Math.floor(answerDeadline - performance.now())) }).toBe(true);
+    timeline.add('correct-answer-visible');
     await expect.poll(() => page.evaluate(() => window.__wsxVoiceProof.ended), {
       timeout: 120_000,
       intervals: [500, 1000, 2000],
@@ -244,15 +252,19 @@ async function verify() {
     const model = /\[model\] ([^\r\n]+?) 就绪，首个 token 往返 \d+ ms/.exec(desktopLog)?.[1];
     assert(model, 'The installed local model must return a first token');
     const answerText = await answer.innerText();
+    const sentTranscription = await page.getByTestId('chat-user-message-text').last().innerText();
     await page.screenshot({ path: join(evidence, 'desktop-local-voice-chat.png') });
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('chat-user-message-text').last()).toContainText(transcription, { timeout: 40_000 });
     await expect(answer).toHaveText(answerText, { timeout: 40_000 });
     timeline.add('reply-restored-after-reload');
     if (requireResponsive) await timeline.assertHealthy();
-    const result = { version, revision, model, transcription, answer: answerText, playback, restoredAfterReload: true };
+    const answerFormatMatched = answerOnly.test(answerText);
+    const result = { version, revision, model, transcription, sentTranscription, answer: answerText,
+      answerFormatMatched, playback, restoredAfterReload: true };
     await writeFile(join(evidence, 'desktop-voice-receipt.json'), JSON.stringify(result, null, 2));
     console.log(JSON.stringify(result));
+    assert(answerFormatMatched, 'The answer included extra text instead of just the result');
   } catch (error) {
     timeline?.add('assertion-failed');
     const currentUrl = page && new URL(page.url());
