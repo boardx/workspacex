@@ -69,6 +69,8 @@ export function ClaimSourceDrawer({
       </DrawerFrame>
     );
   }
+  const visibleEvidence = data.evidence.filter((entry) => !entry.revoked);
+  const supportingCount = visibleEvidence.filter((entry) => entry.stance === "supporting").length;
   return (
     <DrawerFrame onClose={onClose}>
       <header className="flex items-start justify-between gap-2 border-b border-border-subtle p-3">
@@ -77,7 +79,7 @@ export function ClaimSourceDrawer({
           <div className="flex items-center gap-1.5">
             <ClaimTriStateBadge status={data.claim.status} locale={locale} />
             <span className="text-10 text-muted-foreground">
-              {t("chatKnowledge.source.counts", { count: data.evidence.filter((e) => !e.revoked).length, against: data.claim.contradictingCount })}
+              {t("chatKnowledge.source.counts", { count: supportingCount, against: visibleEvidence.length - supportingCount })}
             </span>
           </div>
         </div>
@@ -102,7 +104,7 @@ export function ClaimSourceDrawer({
           <h3 className="text-11 font-medium text-muted-foreground">{t("chatKnowledge.source.excerpts")}</h3>
           {data.evidence.map((ev) => (
             <div
-              key={ev.segmentId}
+              key={`${ev.sourceKind}:${ev.segmentId}:${ev.stance}`}
               data-testid={`kg-evidence-${ev.segmentId}`}
               className="rounded-md border border-border-subtle bg-background p-2"
             >
@@ -117,6 +119,11 @@ export function ClaimSourceDrawer({
                 </Badge>
                 {ev.locator?.page ? (
                   <span className="text-10 text-muted-foreground">{t("chatKnowledge.source.page", { page: ev.locator.page })}</span>
+                ) : null}
+                {ev.locator?.startMs !== undefined ? (
+                  <span className="text-10 text-muted-foreground">
+                    {t("chatKnowledge.source.time", { seconds: new Intl.NumberFormat(locale).format(ev.locator.startMs / 1000) })}
+                  </span>
                 ) : null}
               </div>
               {ev.revoked ? (
