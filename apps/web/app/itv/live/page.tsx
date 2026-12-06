@@ -95,6 +95,7 @@ export default function ItvLivePage() {
   const [listBusy, setListBusy] = React.useState(false);
 
   const [detail, setDetail] = React.useState<GetInterviewOut | null>(null);
+  const detailRequest = React.useRef(0);
   const [detailError, setDetailError] = React.useState<string | null>(null);
 
   React.useEffect(() => {
@@ -145,14 +146,15 @@ export default function ItvLivePage() {
   }, [scopeKind, projectId, researchProjectId]);
 
   async function handleOpen(interviewId: string) {
+    const request = ++detailRequest.current;
     const scopeRequest = listRequest.current;
     setDetailError(null);
     setDetail(null);
     try {
       const out = await getInterview(interviewId);
-      if (scopeRequest === listRequest.current) setDetail(out);
+      if (scopeRequest === listRequest.current && request === detailRequest.current) setDetail(out);
     } catch (e) {
-      if (scopeRequest === listRequest.current) setDetailError(describeError(e));
+      if (scopeRequest === listRequest.current && request === detailRequest.current) setDetailError(describeError(e));
     }
   }
 
