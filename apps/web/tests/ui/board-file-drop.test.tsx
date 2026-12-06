@@ -191,5 +191,5 @@ it('does not select a file when a background upload completes', async () => {
   const { doc } = fixture();
   drop();
   await waitFor(() => expect(readObjects(doc)).toHaveLength(1));
-  expect(screen.queryByRole('button', { name: '预览', exact: true })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^预览$/ })).toBeNull();
 });

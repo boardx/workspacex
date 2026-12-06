@@ -1,0 +1,75 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy, type RenderTask } from "pdfjs-dist";
+import { Button } from "@/components/ui/button";
+
+GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
+
+export function BoardPdfPreview({ bytes }: { bytes: Uint8Array<ArrayBuffer> }) {
+  const [document, setDocument] = useState<PDFDocumentProxy | null>(null);
+  const [page, setPage] = useState(1);
+  const [rendered, setRendered] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const canvas = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    // PDF.js transfers the buffer to its worker. Keep the authenticated copy intact
+    // for retries and for an effect restarted by React.
+    const task = getDocument({
+      data: bytes.slice(),
+      enableXfa: false,
+      useWasm: false,
+      maxImageSize: 16 * 1024 * 1024,
+      useSystemFonts: true,
+    });
+    let active = true;
+    void task.promise.then(pdf => {
+      if (active) setDocument(pdf);
+    }).catch(() => {
+      if (active) setFailed(true);
+    });
+    return () => { active = false; void task.destroy().catch(() => {}); };
+  }, [bytes]);
+
+  useEffect(() => {
+    const target = canvas.current;
+    if (!document || !target) return;
+    let active = true;
+    let renderTask: RenderTask | undefined;
+    const renderPage = async () => {
+      try {
+        const pdfPage = await document.getPage(page);
+        if (!active) return;
+        const original = pdfPage.getViewport({ scale: 1 });
+        const scale = Math.min(1.8, 960 / original.width, 1440 / original.height);
+        const viewport = pdfPage.getViewport({ scale });
+        target.width = Math.ceil(viewport.width);
+        target.height = Math.ceil(viewport.height);
+        renderTask = pdfPage.render({ canvas: target, viewport, annotationMode: 0 });
+        await renderTask.promise;
+        if (active) setRendered(page);
+      } catch {
+        if (active) setFailed(true);
+      }
+    };
+    void renderPage();
+    return () => { active = false; renderTask?.cancel(); };
+  }, [document, page]);
+
+  if (failed) return <p role="status">此 PDF 暂时无法预览，可以下载后打开。</p>;
+
+  return (
+    <div className="flex min-h-0 flex-col gap-2">
+      {document && document.numPages > 1 ? <div role="group" aria-label="PDF 翻页" className="flex flex-wrap items-center justify-center gap-3">
+        <Button size="sm" variant="ghost" disabled={page === 1} onClick={() => setPage(value => value - 1)}>上一页</Button>
+        <span aria-live="polite">第 {page} / {document.numPages} 页</span>
+        <Button size="sm" variant="ghost" disabled={page === document.numPages} onClick={() => setPage(value => value + 1)}>下一页</Button>
+      </div> : null}
+      {rendered !== page ? <p role="status">正在渲染 PDF 页面…</p> : null}
+      <div className="max-h-[60dvh] min-h-0 overflow-auto rounded border border-border bg-muted p-2">
+        <canvas ref={canvas} hidden={rendered !== page} role="img" aria-label={`PDF 第 ${page} 页`} className="mx-auto h-auto max-w-full bg-white" />
+      </div>
+    </div>
+  );
+}

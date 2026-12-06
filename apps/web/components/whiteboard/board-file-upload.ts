@@ -5,6 +5,7 @@ import { readBoundedBytes } from './board-content-adapter';
 
 type FileTile = Extract<CanonicalContentObject, { type: 'tile' }>;
 async function request(boardId: string, path: string, init: RequestInit = {}) {
+  init.signal?.throwIfAborted();
   const token = getStoredSessionToken();
   if (!token) throw new Error('FILE_ACCESS_DENIED');
   const response = await fetch(apiUrl(`/whiteboards/${encodeURIComponent(boardId)}/files${path}`), {
@@ -31,6 +32,7 @@ export async function readVerifiedBoardFile(boardId: string, metadata: Whiteboar
     throw cause;
   });
   const digest = await crypto.subtle.digest('SHA-256', bytes);
+  signal?.throwIfAborted();
   const contentDigest = `sha256:${Array.from(new Uint8Array(digest), value => value.toString(16).padStart(2, '0')).join('')}`;
   if (bytes.byteLength !== metadata.byteSize || contentDigest !== metadata.contentDigest) throw new Error('FILE_ASSET_INTEGRITY');
   return bytes;

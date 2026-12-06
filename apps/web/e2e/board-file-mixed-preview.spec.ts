@@ -65,7 +65,15 @@ test("mixed Board drop persists six file types and opens previews after a reload
       await expect(dialog.getByRole("heading", { name, exact: true })).toBeVisible();
       await expect(dialog.getByRole("button", { name: "下载原文件" })).toBeEnabled();
       if (name.endsWith(".pdf")) {
-        await expect(dialog.getByTitle("PDF 预览")).toHaveAttribute("src", /^blob:/);
+        const firstPage = dialog.getByRole("img", { name: "PDF 第 1 页" });
+        await expect(firstPage).toBeVisible();
+        expect(await firstPage.evaluate(element => {
+          const canvas = element as HTMLCanvasElement;
+          const pixels = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height).data;
+          return pixels.some((channel, index) => index % 4 === 0 && channel < 128);
+        })).toBe(true);
+        await dialog.getByRole("button", { name: "下一页" }).click();
+        await expect(dialog.getByRole("img", { name: "PDF 第 2 页" })).toBeVisible();
         const downloadPromise = page.waitForEvent("download");
         await dialog.getByRole("button", { name: "下载原文件" }).click();
         const download = await downloadPromise;

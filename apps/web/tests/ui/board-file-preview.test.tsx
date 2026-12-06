@@ -7,6 +7,9 @@ import type { WhiteboardFileMetadata } from "@repo/contracts/whiteboard-file";
 
 const mocks = vi.hoisted(() => ({ read: vi.fn(), create: vi.fn(() => "blob:preview"), revoke: vi.fn() }));
 vi.mock("@/components/whiteboard/board-file-upload", () => ({ readVerifiedBoardFile: mocks.read }));
+vi.mock("@/components/whiteboard/board-pdf-preview", () => ({
+  BoardPdfPreview: () => <canvas role="img" aria-label="PDF 第 1 页" />,
+}));
 const encoder = new TextEncoder();
 const decode = (bytes: Uint8Array) => Promise.resolve(bytes);
 const word = (body: string) => `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`;
@@ -29,12 +32,10 @@ function fixture(fileName: string, mimeType: string, bytes = encoder.encode("tes
   return { view, onDownload };
 }
 
-it("creates a PDF preview for a valid signature and frees its URL on close", async () => {
-  const { view } = fixture("报告.PDF", "application/octet-stream", encoder.encode("%PDF-1.7"));
-  expect(await screen.findByTitle("PDF 预览")).toHaveAttribute("src", "blob:preview");
-  expect(mocks.create.mock.calls).toHaveLength(1);
-  view.unmount();
-  expect(mocks.revoke).toHaveBeenCalledWith("blob:preview");
+it("opens the PDF renderer for a valid signature without creating an iframe URL", async () => {
+  fixture("报告.PDF", "application/octet-stream", encoder.encode("%PDF-1.7"));
+  expect(await screen.findByRole("img", { name: "PDF 第 1 页" })).toBeVisible();
+  expect(mocks.create).not.toHaveBeenCalled();
 });
 it("keeps download available on corrupt PDF", async () => {
   fixture("broken.pdf", "application/pdf");
@@ -45,7 +46,7 @@ it("keeps download available on corrupt PDF", async () => {
 it("extracts Word paragraphs and renders markup-like text literally", async () => {
   fixture("文档.docx", "application/zip", zipSync({ "word/document.xml": strToU8(word("<w:p><w:r><w:t>&lt;iframe&gt;正文</w:t></w:r><w:r><w:t>二</w:t></w:r></w:p>")) }));
   expect(await screen.findByText("<iframe>正文二")).toBeVisible();
-  expect(screen.queryByTitle("PDF 预览")).toBeNull();
+  expect(screen.queryByRole("img", { name: "PDF 第 1 页" })).toBeNull();
 });
 it("extracts slide text in numeric order and caps the preview at 12 slide parts", async () => {
   fixture("演示.pptx", "application/octet-stream", zipSync({
@@ -71,12 +72,14 @@ it.each([["旧文档.doc", "application/msword"], ["旧演示.ppt", "application
   await waitFor(() => expect(onDownload).toHaveBeenCalledOnce());
 });
 it.each([["见面.webm", "video/webm", "视频预览"], ["录音.wav", "audio/x-wav", "音频预览"]])("shows playback controls with a fallback on a decoder error for %s", async (name, type, label) => {
-  fixture(name, type);
+  const { view } = fixture(name, type);
   const media = await screen.findByLabelText(label);
   expect(media).toHaveAttribute("controls");
   expect(media).not.toHaveAttribute("autoplay");
   fireEvent.error(media);
   expect(screen.getByText("当前无法预览此文件，可以下载后打开。")).toBeVisible();
+  view.unmount();
+  expect(mocks.revoke).toHaveBeenCalledWith("blob:preview");
 });
 it("retries a failed preview and aborts its read on close", async () => {
   mocks.read.mockRejectedValueOnce(new Error("FILE_ACCESS_DENIED"));

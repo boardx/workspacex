@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import type { WhiteboardFileMetadata } from "@repo/contracts/whiteboard-file";
@@ -10,10 +11,15 @@ import { boardFilePreviewFormat } from "./board-file-preview-format";
 type Preview =
   | { state: "loading" | "unavailable" }
   | { state: "error"; message: string }
-  | { state: "pdf" | "audio" | "video"; url: string }
+  | { state: "pdf"; bytes: Uint8Array<ArrayBuffer> }
+  | { state: "audio" | "video"; url: string }
   | { state: "text"; sections: { title: string | null; text: string }[] };
 
 const MAX_TEXT = 24_000;
+const BoardPdfPreview = dynamic(() => import("./board-pdf-preview").then(module => module.BoardPdfPreview), {
+  ssr: false,
+  loading: () => <p role="status">正在加载 PDF 预览…</p>,
+});
 
 export function BoardFilePreviewDialog({ boardId, metadata, onClose, onCloseAutoFocus, onDownload }: {
   boardId: string;
@@ -55,8 +61,9 @@ export function BoardFilePreviewDialog({ boardId, metadata, onClose, onCloseAuto
           setPreview({ state: "text", sections: [{ title: null, text }] });
           return;
         }
-        if (format.kind === "pdf" && new TextDecoder().decode(bytes.subarray(0, 5)) !== "%PDF-") {
-          setPreview({ state: "unavailable" });
+        if (format.kind === "pdf") {
+          const header = new TextDecoder().decode(bytes.subarray(0, 5));
+          setPreview(header === "%PDF-" ? { state: "pdf", bytes } : { state: "unavailable" });
           return;
         }
         url = URL.createObjectURL(new Blob([bytes], { type: format.mime }));
@@ -94,7 +101,7 @@ export function BoardFilePreviewDialog({ boardId, metadata, onClose, onCloseAuto
         {preview.state === "loading" ? <p role="status">正在读取并验证文件…</p> : null}
         {preview.state === "unavailable" ? <p role="status">当前无法预览此文件，可以下载后打开。</p> : null}
         {preview.state === "error" ? <p role="alert">{preview.message}</p> : null}
-        {preview.state === "pdf" ? <iframe title="PDF 预览" src={preview.url} className="h-[60dvh] w-full rounded border border-border bg-background" /> : null}
+        {preview.state === "pdf" ? <BoardPdfPreview bytes={preview.bytes} /> : null}
         {preview.state === "audio" ? <audio controls preload="metadata" aria-label="音频预览" src={preview.url} onError={mediaError} className="w-full" /> : null}
         {preview.state === "video" ? <video controls playsInline preload="metadata" aria-label="视频预览" src={preview.url} onError={mediaError} className="max-h-[60dvh] w-full rounded bg-background" /> : null}
         {preview.state === "text" ? <div className="min-h-0 overflow-auto rounded border border-border p-4">
