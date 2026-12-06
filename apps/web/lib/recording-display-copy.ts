@@ -339,6 +339,7 @@ export const RECORDING_DISPLAY_ZH = {
   "rec.project.submitted.on": "提交于",
   "rec.project.later.retention.changes.do.not.alter": "；即便项目后来改了保留期，你当时看到的告知不变。",
   "rec.project.what.happens.after.withdrawal": "撤回之后会发生什么",
+  "rec.project.hideWithdrawalEffects": "收起撤回影响说明",
   "rec.project.view.the.effects.of.withdrawal": "查看撤回会发生什么",
   "rec.project.mark.as.retained": "标记不删除",
   "rec.project.notify.the.decision.maker.for.review": "通知拍板人复核",
