@@ -23,6 +23,7 @@ export function InterviewExpertLibrary(props:LibraryProps){
 function LibraryContent({includeBuiltins=true,allowCreate=true,domain,onCount,onSelect,disabled=false}:LibraryProps){
  const { t } = useI18n();
  const [items,setItems]=React.useState<readonly InterviewCustomExpert[]>([]);
+ const savedDuringLoad=React.useRef(new Map<string,InterviewCustomExpert>());
  const [loading,setLoading]=React.useState(true);const [error,setError]=React.useState<import("@/lib/i18n/messages").MessageKey|''>('');const [epoch,setEpoch]=React.useState(0);
  const [selecting,setSelecting]=React.useState<string|null>(null);
  async function selectExpert(item:InterviewCustomExpert){
@@ -42,7 +43,7 @@ function LibraryContent({includeBuiltins=true,allowCreate=true,domain,onCount,on
  const requestId=React.useRef<string>('');const [detail,setDetail]=React.useState<InterviewExpertFields|null>(null);
  const builtins=includeBuiltins?INTERVIEW_PERSONAS.filter(p=>!domain||p.category===domain):[];
  const custom=items.filter(item=>!domain||item.fields.domains.split(/[、,，;；]/u).map(value=>value.trim()).includes(domain));
- React.useEffect(()=>{let active=true;setLoading(true);setError('');void loadCustomInterviewExperts().then(result=>{if(active){setItems(result.items);setLoading(false);}},()=>{if(active){setError('itv.library.loadFailed');setLoading(false);}});return()=>{active=false;};},[epoch]);
+ React.useEffect(()=>{let active=true;savedDuringLoad.current.clear();setLoading(true);setError('');void loadCustomInterviewExperts().then(result=>{if(active){setItems([...result.items.filter(item=>!savedDuringLoad.current.has(item.expertId)),...savedDuringLoad.current.values()]);setLoading(false);}},()=>{if(active){setError('itv.library.loadFailed');setLoading(false);}});return()=>{active=false;};},[epoch]);
  React.useEffect(()=>{onCount?.(builtins.length+custom.length);},[builtins.length,custom.length,onCount]);
  async function save(){if(saving)return;let extra;try{extra=parseExpertProfileDraft(profile);}catch{setSaveError('itv.library.invalidProfile');return;}const parsed=InterviewExpertFields.safeParse({...fields,...(extra?{profile:extra}:{})});if(!parsed.success){
    setSaveError('itv.library.invalidFields');
@@ -51,7 +52,7 @@ function LibraryContent({includeBuiltins=true,allowCreate=true,domain,onCount,on
    if(control instanceof HTMLElement)control.focus();
    return;
   }
-  setSaving(true);setSaveError('');try{const value=await createCustomInterviewExpert(parsed.data,requestId.current);setItems(current=>[...current.filter(item=>item.expertId!==value.expertId),value]);setOpen(false);setFields(empty());setProfile(emptyExpertProfile());}catch{setSaveError('itv.library.saveFailed');}finally{setSaving(false);}
+  setSaving(true);setSaveError('');try{const value=await createCustomInterviewExpert(parsed.data,requestId.current);savedDuringLoad.current.set(value.expertId,value);setItems(current=>[...current.filter(item=>item.expertId!==value.expertId),value]);setOpen(false);setFields(empty());setProfile(emptyExpertProfile());}catch{setSaveError('itv.library.saveFailed');}finally{setSaving(false);}
  }
  return <section data-testid="itv-expert-library" className="space-y-3">
   <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-semibold">{includeBuiltins?t("itv.library.title"):t("itv.library.mine")}</h3><p className="mt-1 text-xs text-muted-foreground">{t("itv.library.hint")}</p></div>{allowCreate&&<ActionButton data-testid="itv-add-library-expert" variant="primary" onClick={event=>{createTrigger.current=event.currentTarget;requestId.current=crypto.randomUUID();setSaveError('');setOpen(true);}}><Plus className="size-4" aria-hidden/>{t("itv.library.add")}</ActionButton>}</div>
