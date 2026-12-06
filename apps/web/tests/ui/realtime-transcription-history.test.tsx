@@ -512,6 +512,17 @@ describe("实时转录历史工作台", () => {
     expect(screen.queryByTestId("rec-history-tag-高优先级")).not.toBeInTheDocument();
   });
 
+  it("keeps the first available page and lets the reader retry after a network failure", async () => {
+    api.list.mockResolvedValueOnce({ items: [EUROPE], nextCursor: "next" })
+      .mockRejectedValueOnce(new TypeError("Network error"));
+    renderHistory();
+    expect(await screen.findByTestId("rec-history-open-europe-entry")).toBeEnabled();
+    expect(screen.getByRole("alert")).toHaveTextContent("已显示部分录音");
+    fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+    expect(await screen.findByTestId("rec-history-open-europe-entry")).toBeEnabled();
+  });
+
   it("keeps newly refreshed tags when the original request completes later", async () => {
     let finishInitial!: (result: { tags: string[] }) => void;
     api.listTags.mockImplementationOnce(() => new Promise(resolve => { finishInitial = resolve; }));

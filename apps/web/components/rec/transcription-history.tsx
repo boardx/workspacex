@@ -79,6 +79,7 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
    */
   const sessionToken = sessionContext?.session?.sessionToken ?? null;
   const [items, setItems] = React.useState<readonly TranscriptionHistoryItem[]>([]);
+  const [partialList, setPartialList] = React.useState(false);
   const [loading, setLoading] = React.useState(true);
   const [loadError, setLoadError] = React.useState<string | null>(null);
   const [operationError, setOperationError] = React.useState<string | null>(null);
@@ -148,6 +149,7 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
     let active = true;
     const controller = new AbortController();
     setLoading(true);
+    setPartialList(false);
     setLoadError(null);
     const input = {
       ...(searchQuery ? { query: searchQuery } : {}),
@@ -157,6 +159,7 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
       .then((result) => {
         if (!active) return;
         setItems(result.items.map(toHistoryItem));
+        setPartialList(result.partial);
       })
       .catch((error: unknown) => {
         if (!active) return;
@@ -491,9 +494,10 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
     <section ref={historyRef} data-testid="rec-history-page" className="min-h-full bg-background">
       <div className={`${RESOURCE_PAGE_CLASS} flex flex-col gap-4`}>
         <ProjectBreadcrumb projectId={projectId} sub="transcript" className="" />
-        <StudioHistoryHeader business={t("rec.business")} title={t("rec.history.title")} description={t("rec.history.description")} count={loading || loadError ? undefined : items.length} countTestId="rec-history-count" createTestId="rec-create-open" onCreate={openCreate} />
+        <StudioHistoryHeader business={t("rec.business")} title={t("rec.history.title")} description={t("rec.history.description")} count={loading || loadError || partialList ? undefined : items.length} countTestId="rec-history-count" createTestId="rec-create-open" onCreate={openCreate} />
         <StudioHistoryFilters business={t("rec.businessPlural")} prefix="rec-history" tags={tags} selectedTags={activeTag === undefined ? [] : [activeTag]} onTagsChange={(next) => setActiveTag(next[0])} tagMode="single" query={query} onQueryChange={setQuery} sort={sort} onSortChange={setSort} />
 
+        {partialList && <div role="alert" className="flex items-center gap-3 text-sm">{t("rec.history.partial")}<Button variant="outline" onClick={() => setListRevision(value => value + 1)}>{t("rec.history.reload")}</Button></div>}
         {notice && <p role="status" data-testid="saved" className="rounded-md bg-success px-3 py-2 text-12 text-success-foreground">{t(notice.key, { name: notice.name })}</p>}
         {tagsFailed && <div role="alert" data-testid="rec-history-tag-error" className="flex flex-wrap items-center gap-3 text-13">
           {t("rec.history.tagsFailed")}
@@ -654,15 +658,20 @@ async function loadAllPersonalTranscriptions(
   input: { readonly query?: string; readonly tag?: string },
   sessionToken: string | null,
   signal: AbortSignal,
-): Promise<{ items: PersonalTranscriptionSummary[] }> {
+): Promise<{ items: PersonalTranscriptionSummary[]; partial: boolean }> {
   const items = new Map<string, PersonalTranscriptionSummary>();
   const seen = new Set<string>();
   let cursor: string | undefined;
   do {
-    const page = await listPersonalTranscriptions(
-      cursor === undefined ? input : { ...input, cursor },
-      sessionToken, signal,
-    );
+    let page: Awaited<ReturnType<typeof listPersonalTranscriptions>>;
+    try {
+      page = await listPersonalTranscriptions(cursor === undefined ? input : { ...input, cursor }, sessionToken, signal);
+    } catch (cause) {
+      signal.throwIfAborted();
+      const temporary = cause instanceof TypeError || cause instanceof ApiError && (cause.status >= 500 || [408, 429].includes(cause.status));
+      if (items.size && temporary) return { items: [...items.values()], partial: true };
+      throw cause;
+    }
     signal.throwIfAborted();
     if (page.nextCursor !== null) {
       if (seen.has(page.nextCursor)) throw new Error("TRANSCRIPTION_CURSOR_REPEATED");
@@ -673,5 +682,5 @@ async function loadAllPersonalTranscriptions(
     }
     cursor = page.nextCursor ?? undefined;
   } while (cursor !== undefined);
-  return { items: [...items.values()] };
+  return { items: [...items.values()], partial: false };
 }
