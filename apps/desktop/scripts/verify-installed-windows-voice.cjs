@@ -53,7 +53,11 @@ async function verify() {
   let page;
   try {
     page = await app.firstWindow({ timeout: 120_000 });
-    await page.waitForURL(`${localWeb}/**`, { timeout: 180_000 });
+    // Wait for the packaged app's own session handoff to finish before navigating.
+    await expect.poll(() => {
+      const landing = new URL(page.url());
+      return landing.origin === localWeb && landing.pathname === '/home';
+    }, { timeout: 180_000 }).toBe(true);
     await page.goto(`${localWeb}/chat`);
     const start = page.getByRole('button', { name: /本机语音对话|Local voice chat/ });
     await expect(start).toBeEnabled({ timeout: 90_000 });
@@ -100,7 +104,10 @@ async function verify() {
     await writeFile(join(evidence, 'desktop-voice-receipt.json'), JSON.stringify(result, null, 2));
     console.log(JSON.stringify(result));
   } catch (error) {
-    await page?.screenshot({ path: join(evidence, 'failure.png'), timeout: 5000 }).catch(() => {});
+    const currentUrl = page && new URL(page.url());
+    if (currentUrl?.origin === localWeb && /^\/chat(?:\/|$)/.test(currentUrl.pathname)) {
+      await page.screenshot({ path: join(evidence, 'failure.png'), timeout: 5000 }).catch(() => {});
+    }
     throw error;
   } finally {
     await app.close();
