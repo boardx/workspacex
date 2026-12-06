@@ -452,8 +452,9 @@ describe("materials and public page rules", () => {
       ),
     ).toEqual(["q", "last"]);
   });
-  it("binds material upload and final answers to the same submission session", async () => {
+  it("binds an explicitly allowed TXT upload and final answers to the same submission session", async () => {
     const question = createSurveyQuestion("file", "file", 1);
+    question.config = { ...question.config, allowedExtensions: ["txt"] };
     request
       .mockResolvedValueOnce({
         id: "survey",
