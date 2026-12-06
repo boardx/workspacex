@@ -505,6 +505,19 @@
 
 /* Keep the saved research document and its layout ancestors in browser printouts. */
 @media print {
+  [data-print-research-report] .chat-markdown pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    overflow: visible;
+  }
+  [data-print-research-report] .chat-markdown table {
+    table-layout: fixed;
+    overflow-wrap: anywhere;
+  }
+  [data-print-research-report] #research-report-references a[href]::after {
+    content: " (" attr(href) ")";
+    overflow-wrap: anywhere;
+  }
   [data-layout="deep-research-desktop"]:has([data-print-research-report])
     :not(:has([data-print-research-report])):not([data-print-research-report], [data-print-research-report] *) {
     display: none !important;
