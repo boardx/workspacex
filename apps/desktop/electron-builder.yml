@@ -98,9 +98,9 @@ extraResources:
       # 刻意**不删**两类：
       #   LICENSE*（1,599 个）  再分发 MIT/BSD 依赖要保留版权声明，这是许可证要求
       #   __pycache__（4,105 个）应用目录只读，删了 Python 每次启动重新编译，可能更慢
+      #   *.md   本地 API 启动时读取研究 SKILL.md，其他本地技能也从 Markdown 读取指令。
       - "!**/*.map"
       - "!**/*.d.ts"
-      - "!**/*.md"
       - "!**/node_modules/**/test/**"
       - "!**/node_modules/**/tests/**"
       - "!**/node_modules/**/__tests__/**"

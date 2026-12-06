@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
 const startupAssets = [
+  "apps/api/src/application/research/skills/research-acquisition/SKILL.md",
   "skills/localizations/work-stack-v2.json",
   "shared/canvas/org-template-spec.ts",
   "shared/canvas/auto-template-layout.ts",
@@ -13,10 +14,11 @@ const startupAssets = [
 ];
 const checker = fileURLToPath(new URL("../scripts/check-bundle-lean.mjs", import.meta.url));
 
-it("copies the platform skill localization and canvas directories into the runtime bundle", () => {
+it("copies the runtime skill and canvas resources into the bundle", () => {
   const configuration = readFileSync(new URL("../electron-builder.yml", import.meta.url), "utf8");
   expect(configuration).toMatch(/^\s*- "skills\/localizations\/\*\*"/m);
   expect(configuration).toMatch(/^\s*- "shared\/canvas\/\*\*"/m);
+  expect(configuration).not.toMatch(/^\s*- "!\*\*\/\*\.md"/m);
 });
 
 it.each(["mac", "win"])("rejects a %s bundle with missing startup resources", (platform) => {
