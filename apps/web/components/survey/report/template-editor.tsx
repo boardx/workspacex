@@ -36,6 +36,7 @@ export function FlexibleReportEditor({
 }: Props) {
   const { t, locale } = useI18n();
   const [selected, setSelected] = React.useState(template.sections[0]?.id);
+  const previewId = React.useId();
   const [preview, setPreview] = React.useState(false);
   const [error, setError] = React.useState<Error | string>("");
   const currentTranslator = React.useRef(t);
@@ -110,7 +111,7 @@ export function FlexibleReportEditor({
             onChange={(e) => onChange({ ...template, title: e.target.value })}
           />
         </label>
-        <Button variant="outline" onClick={() => setPreview(!preview)}>
+        <Button variant={preview ? "primary" : "outline"} aria-expanded={preview} aria-controls={preview ? previewId : undefined} onClick={() => setPreview(!preview)}>
           {preview ? t("survey.results.backEditing") : t("survey.results.previewReport")}
         </Button>
         <Button variant="outline" onClick={download}>{t("survey.results.exportTemplate")}</Button>
@@ -140,7 +141,7 @@ export function FlexibleReportEditor({
         </p>
       )}
       {preview ? (
-        <div className="mx-auto max-w-5xl p-4">
+        <div id={previewId} className="mx-auto max-w-5xl p-4">
           <SurveyReportDocument report={compiled} />
         </div>
       ) : (
