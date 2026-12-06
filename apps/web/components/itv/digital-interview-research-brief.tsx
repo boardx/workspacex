@@ -44,10 +44,18 @@ function ListField({ values, rows, max, testId, onChange }: {
 
 function reconcileGoals(previous: DigitalInterviewResearchBrief["learningGoals"], statements: string[]) {
   const unused = new Set(previous);
-  const matches = statements.map(statement => {
+  // Reserve unchanged rows first so temporarily typing another goal's text
+  // cannot take its ID (and orphan its existing question references).
+  const matches = statements.map((statement, index) => {
+    const existing = previous[index];
+    if (!existing || existing.statement !== statement) return undefined;
+    unused.delete(existing);
+    return existing;
+  });
+  statements.forEach((statement, index) => {
+    if (matches[index]) return;
     const match = previous.find(goal => unused.has(goal) && goal.statement === statement);
-    if (match) unused.delete(match);
-    return match;
+    if (match) { unused.delete(match); matches[index] = match; }
   });
   const usedIds = new Set(previous.map(goal => goal.goalId));
   let nextId = 1;
