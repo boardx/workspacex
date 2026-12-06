@@ -112,8 +112,8 @@ it("retains one pending attachment deletion and its original upload session whil
   boundary.request.mockResolvedValueOnce({ uploadSessionToken: "raw-upload-session" }); const file = new File(["原文件字节"], "原已上传文件.txt", { type: "text/plain" });
   boundary.fetch.mockResolvedValueOnce(new Response(JSON.stringify({ attachmentId: "raw-attachment", name: file.name })));
   await act(async () => fireEvent.change(screen.getByLabelText("选择文件"), { target: { files: [file] } })); expect(screen.getByText(file.name)).toBeVisible();
-  const pending = deferred<unknown>(); boundary.request.mockReturnValueOnce(pending.promise); const remove = screen.getByRole("button", { name: "删除材料" });
-  await act(async () => fireEvent.click(remove)); language("en"); expect(screen.getByRole("button", { name: "Delete material" })).toBe(remove); expect(remove).toBeDisabled(); expect(screen.getByText(file.name)).toBeVisible();
+  const pending = deferred<unknown>(); boundary.request.mockReturnValueOnce(pending.promise); const remove = screen.getByRole("button", { name: `删除材料：${file.name}` });
+  await act(async () => fireEvent.click(remove)); language("en"); expect(screen.getByRole("button", { name: `Delete material: ${file.name}` })).toBe(remove); expect(remove).toBeDisabled(); expect(screen.getByText(file.name)).toBeVisible();
   expect(boundary.request).toHaveBeenCalledTimes(3); expect(boundary.request).toHaveBeenLastCalledWith("/public/surveys/raw-token/upload-sessions/raw-upload-session/questions/raw-q/attachments/raw-attachment", { method: "DELETE", sessionToken: null });
   expect(screen.getByRole("button", { name: "Submit response" })).toBeDisabled();
   language("zh-CN"); language("en"); expect(boundary.request).toHaveBeenCalledTimes(3); await act(async () => pending.resolve({}));

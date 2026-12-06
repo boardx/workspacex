@@ -196,7 +196,7 @@ it("keeps a single pending upload and its raw name while translating busy/delete
   await act(async () => finish({ id: "asset-raw", name: "原文件 {count}.pdf" }));
   expect(screen.getByText("原文件 {count}.pdf")).toBeVisible(); expect(changed).toHaveBeenCalledWith(["asset-raw"]);
   language("zh-CN"); language("en"); expect(upload).toHaveBeenCalledTimes(1);
-  fireEvent.click(screen.getByRole("button", { name: "Delete material" }));
+  fireEvent.click(screen.getByRole("button", { name: `Delete material: ${file.name}` }));
   await waitFor(() => expect(remove).toHaveBeenCalledWith("asset-raw", "raw-q"));
 });
 
