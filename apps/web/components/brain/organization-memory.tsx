@@ -6,18 +6,21 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useSession } from "@/components/session/session-provider";
-import { isScopeOpen, countByKind, ORGANIZATION_BRAIN_HREF } from "@/lib/brain-view";
+import { isScopeOpen, countByKind, ORGANIZATION_BRAIN_HREF, ORGANIZATION_BRAIN_SETUP_HREF } from "@/lib/brain-view";
 import { useI18n } from "@/lib/i18n/provider";
 import { fetchOrgKnowledge, knowledgeGraphErrorCode, type OrgKnowledge } from "@/lib/knowledge-graph-api";
 import { ClaimTimeBadges } from "@/components/chat/knowledge/claim-time-badges";
 import { graphClaimKindLabel, graphTriStateLabel } from "@/lib/knowledge-graph-copy";
+import { OrganizationBrainSetup } from "./organization-brain-setup";
 import type { KgClaimKind } from "@repo/contracts/chat-knowledge-graph";
 
-export function OrganizationMemoryScreen({ claimId }: { claimId?: string } = {}) {
+export function OrganizationMemoryScreen({ claimId, setup }: { claimId?: string; setup?: boolean } = {}) {
   const { t } = useI18n();
   const { identity, session } = useSession();
   const orgId = session?.currentOrgId;
-  const name = identity?.org.id === orgId ? identity?.org.name : undefined;
+  const currentIdentity = identity?.org.id === orgId ? identity : null;
+  const name = currentIdentity?.org.name;
+  const canPublish = currentIdentity?.orgRole === "lead" || currentIdentity?.orgRole === "admin";
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 p-5" data-testid="brain-organization">
@@ -33,7 +36,7 @@ export function OrganizationMemoryScreen({ claimId }: { claimId?: string } = {})
         </Button>
       </header>
       {session && orgId && isScopeOpen("org") ? (
-        <OrganizationMemory key={JSON.stringify([session.userId, orgId])} orgId={orgId} claimId={claimId} />
+        <OrganizationMemory key={JSON.stringify([session.userId, orgId])} orgId={orgId} claimId={claimId} setup={setup} canPublish={canPublish} />
       ) : (
         <p className="text-12 text-muted-foreground">{t("brain.layer.org.denied")}</p>
       )}
@@ -45,7 +48,9 @@ type OrganizationResult =
   | { status: "loading" | "failed" | "denied" }
   | { status: "ready"; knowledge: OrgKnowledge };
 
-export function OrganizationMemory({ orgId, claimId }: { orgId: string; claimId?: string }) {
+export function OrganizationMemory({ orgId, claimId, setup, canPublish = false }: {
+  orgId: string; claimId?: string; setup?: boolean; canPublish?: boolean;
+}) {
   const { locale, t } = useI18n();
   const [state, setState] = React.useState<OrganizationResult>({ status: "loading" });
   const [attempt, setAttempt] = React.useState(0);
@@ -89,6 +94,8 @@ export function OrganizationMemory({ orgId, claimId }: { orgId: string; claimId?
   }
 
   const { claims, objects } = state.knowledge;
+  if (setup && !claimId) return <OrganizationBrainSetup key={orgId} orgId={orgId} canPublish={canPublish} published={claims.length} />;
+
   const objectById = new Map(objects.map((object) => [object.id, object]));
   const q = query.trim().toLocaleLowerCase(locale);
   const focused = claimId ? claims.find((claim) => claim.id === claimId) : undefined;
@@ -101,7 +108,12 @@ export function OrganizationMemory({ orgId, claimId }: { orgId: string; claimId?
   ));
 
   if (claims.length === 0 && !claimId) {
-    return <p data-testid="brain-org-content" className="rounded-lg border border-border p-4 text-12 text-muted-foreground">{t("brain.layer.org.empty")}</p>;
+    return (
+      <div data-testid="brain-org-content" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-4">
+        <p className="text-12 text-muted-foreground">{t("brain.layer.org.empty")}</p>
+        <Button asChild size="sm" variant="outline"><Link href={ORGANIZATION_BRAIN_SETUP_HREF}>{t("brain.setup.title")}</Link></Button>
+      </div>
+    );
   }
   return (
     <section className="flex flex-col gap-3" aria-label={t("brain.organization.title")} data-testid="brain-org-content">
@@ -112,6 +124,7 @@ export function OrganizationMemory({ orgId, claimId }: { orgId: string; claimId?
         </div>
       ) : (<>
       <div className="flex flex-wrap items-center gap-2">
+        <Button asChild size="sm" variant="outline"><Link href={ORGANIZATION_BRAIN_SETUP_HREF}>{t("brain.setup.title")}</Link></Button>
         <Input type="search" className="max-w-sm" value={query}
           aria-label={t("brain.organization.search")} placeholder={t("brain.organization.search")}
           onChange={(event) => setQuery(event.target.value)} />
