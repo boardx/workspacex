@@ -12,12 +12,20 @@ export type ReportDocument = { title: string; summary: string; introduction?: st
 const reportMarkdown = unified().use(remarkParse).use(remarkGfm);
 type MarkdownNode = { type: string; value?: string; alt?: string | null; children?: MarkdownNode[] };
 
+function markdownText(node: MarkdownNode): string {
+  if (node.type === "html") return "";
+  return node.value ?? node.alt ?? node.children?.map(markdownText).join("") ?? "";
+}
+
+export function researchReportCharacterCount(markdown: string): number {
+  return Array.from(markdownText(reportMarkdown.parse(markdown))).length;
+}
+
 export function reportSectionHeadings(markdown: string) {
   const headings: { index: number; title: string }[] = [];
-  const text = (node: MarkdownNode): string => node.value ?? node.alt ?? node.children?.map(text).join("") ?? "";
   function visit(node: MarkdownNode) {
     if (node.type === "heading") {
-      headings.push({ index: headings.length, title: text(node).trim() });
+      headings.push({ index: headings.length, title: markdownText(node).trim() });
       return;
     }
     node.children?.forEach(visit);
