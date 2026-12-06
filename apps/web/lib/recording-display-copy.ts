@@ -166,6 +166,7 @@ export const RECORDING_DISPLAY_ZH = {
   "rec.project.microphone.on": "麦克风开启中",
   "rec.project.microphone.off.not.recording": "本路已关麦 · 未录制",
   "rec.project.capture.for.this.track.has.stopped.with": "本路已停止采集并在转写流留「录制已暂停」标记；已产生的转写段不回收，重开后时间轴留缺口不拼接成连续假象。",
+  "rec.project.searchEmpty": "没有找到匹配的转录片段。",
   "rec.project.search.this.sessions.transcript.matches.highlighted": "搜索逐字稿（本场全文，命中高亮）",
   "rec.project.autofollow": "自动跟随",
   "rec.project.follow.the.latest.sentence": "自动跟随最新一句",
