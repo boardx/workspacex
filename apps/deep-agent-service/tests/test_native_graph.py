@@ -174,6 +174,30 @@ def test_pin_seeded_metadata_matches_official_loader(asynchronous):
     assert key(native_graph.metadata_from_pins(pins)) == key(expected)
 
 
+@pytest.mark.parametrize(
+    ("frontmatter", "expected"),
+    [
+        ("capability_id: WX-WORK-S006\nmetadata:\n  work:\n    stableId: S006\n    inputSchema: &part {}\n    outputSchema: &part {}\n",
+         "记录会议决定。"),
+        ("description: Explicitly authored summary.\ncapability_id: WX-WORK-S006\nmetadata:\n  work:\n    stableId: S006\n",
+         "Explicitly authored summary."),
+        ("capability_id: WX-WORK-S006\nmetadata:\n  work:\n    stableId: S018\n", None),
+        ("", None),
+    ],
+)
+def test_pinned_work_skill_uses_authored_purpose_when_description_is_missing(frontmatter, expected):
+    pins = package()
+    content = f"---\nname: example\n{frontmatter}---\n\n## 解决什么问题\n\n记录**会议**决定。\n".encode()
+    file = pins[0]["package"]["files"][0]
+    file.update(contentBase64=base64.b64encode(content).decode(), digest=hashlib.sha256(content).hexdigest())
+    previous = copy.deepcopy(pins)
+
+    metadata = native_graph.metadata_from_pins(pins)
+
+    assert [row["description"] for row in metadata] == ([] if expected is None else [expected])
+    assert pins == previous
+
+
 def test_large_result_uses_official_state_route(monkeypatch):
     monkeypatch.setenv("KERNEL_DEEP_AGENT_TOOL_EVICT_TOKENS", "1000")
     @tool
