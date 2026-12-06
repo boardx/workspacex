@@ -18,24 +18,24 @@ function markdownText(node: MarkdownNode): string {
 }
 
 export function researchReportCharacterCount(markdown: string): number {
-  const root = reportMarkdown.parse(markdown);
   const definitions = new Map<string, MarkdownNode>();
   const referenced = new Set<string>();
-  function visit(node: MarkdownNode) {
-    if (node.type === "footnoteDefinition" && node.identifier) { definitions.set(node.identifier, node); return; }
-    if (node.type === "footnoteReference" && node.identifier) referenced.add(node.identifier);
-    node.children?.forEach(visit);
-  }
-  visit(root);
-  let visible = root.children.filter(node => node.type !== "footnoteDefinition").map(markdownText).join("");
-  for (const identifier of referenced) {
-    const definition = definitions.get(identifier);
-    if (definition) {
-      visible += markdownText(definition);
-      definition.children?.forEach(visit);
+  function visibleLength(node: MarkdownNode): number {
+    if (node.type === "html") return 0;
+    if (node.type === "footnoteDefinition" && node.identifier) {
+      if (!definitions.has(node.identifier)) definitions.set(node.identifier, node);
+      return 0;
     }
+    if (node.type === "footnoteReference" && node.identifier) referenced.add(node.identifier);
+    const text = node.value ?? node.alt;
+    if (text !== undefined && text !== null) return Array.from(text).length;
+    return node.children?.reduce((length, child) => length + visibleLength(child), 0) ?? 0;
   }
-  return Array.from(visible).length;
+  let length = visibleLength(reportMarkdown.parse(markdown));
+  for (const identifier of referenced) {
+    for (const child of definitions.get(identifier)?.children ?? []) length += visibleLength(child);
+  }
+  return length;
 }
 
 export function reportSectionHeadings(markdown: string) {
