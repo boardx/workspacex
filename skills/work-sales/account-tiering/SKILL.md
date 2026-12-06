@@ -1,6 +1,6 @@
 ---
 name: account-tiering
-version: 1.0.2
+version: 1.0.4
 capability_id: WX-WORK-S022
 metadata:
   work:
@@ -393,6 +393,25 @@ metadata:
           required:
             - code
             - detail
+          if:
+            properties:
+              code:
+                const: TIERING_ICP_UNDEFINED
+            required:
+              - code
+          then:
+            required:
+              - missingFields
+            properties:
+              missingFields:
+                minItems: 1
+                uniqueItems: true
+                items:
+                  enum:
+                    - icpVersion
+                    - industry
+                    - size
+                    - targetRole
           additionalProperties: false
         mode:
           enum:
@@ -819,6 +838,16 @@ metadata:
 ## 这个 Skill 解决什么问题
 
 把候选/既有账户按 Fit（契合度）× Engagement（参与度）两轴打分归入四象限，缺信号的维度去掉并重新归一且注明，输出可解释到具体信号、可复现的分层结果与建议打法。
+
+## 评分与分层顺序
+
+分层前检查 ICP 版本、行业集合、规模与目标角色。若配置不存在或不完整，返回 `TIERING_ICP_UNDEFINED`，将缺项按 `icpVersion`、`industry`、`size`、`targetRole` 的顺序填入 `error.missingFields`。规模要求同时有 `sizeBasis` 与 `sizeRange`。此时停止处理并省略 `accounts`，不要从现有账户推测配置。
+
+先确定生效参数并原样回显。使用输入给出的参数；缺省 `cutoff=6`、`minAxisCoverage=6`、`fitCapOnHardDq=2`、`hysteresisBand=0.5`。两轴分别使用契约的权重，各轴权重和为 10。
+
+每个信号输出一行。`observed` 只接受字符串、数字或 null。开放商机、入站线程和已互动联系人用符合条件的数量表示，不能写布尔值、数组或对象。实际读取且为空的字段记 `blank`，计 0 分并保留权重。明确读到的零计数是 `value`。未提供或无权读取的信号记 `not-queried`，`observed=null`，不计分也不计入 `usedWeight`。
+
+各轴先合计该轴已读权重。低于覆盖率下限时轴分数为 null。覆盖达标时将各行得分乘以 `10 / usedWeight`，保持各行归一分数与轴总分一致。命中硬性不合格条件时，按 Fit 封顶同比压低得分行。再用实际 `cutoff` 判高低，等于阈值计高。双高为 A（`advance-open-opp-multithread`），Fit 高而 Engagement 低为 B，Fit 低而 Engagement 高为 C，双低为 `deprioritize`。`account-check` 的无匹配分支按契约输出 `fit-only` 或 `unscorable`。滞回只用于兼容的历史分层，硬性不合格导致的降级直接生效。
 
 ## 输入 / 输出契约
 

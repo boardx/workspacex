@@ -10,6 +10,7 @@
  * 不连接数据库——本 feature 只是构建脚本 + 文件系统，纯函数级验证，与 CT01 研究线测试同类。
  */
 import { describe, expect, it } from "vitest";
+import { WorkSkillManifest } from "@repo/contracts/work-skill-meta";
 import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -25,6 +26,7 @@ import {
 } from "../../scripts/build-work-sales-skill-pack";
 import { buildWorkResearchPack } from "../../scripts/build-work-research-skill-pack";
 import { serializePack } from "../../scripts/work-content-pack";
+import { newWorkSkillSchemaValidator } from "../../src/application/work-eval/machine-schema-validator";
 
 /**
  * D005 销售线矩阵行的 14 个 Skill + W015/W016/W018 额外依赖的 4 个 Skill
@@ -48,6 +50,20 @@ function copyRootToTemp(): string {
 }
 
 describe("CT07 · 销售线 Skill 包构建（work-sales starter-pack）", () => {
+  it("S022 refuses a missing ICP response without its structured field list", () => {
+    const pack = buildWorkSalesPack();
+    const skill = pack.skills.find(entry => entry.name === "S022");
+    const manifest = WorkSkillManifest.parse(skill?.manifest.work);
+    const validate = newWorkSkillSchemaValidator().compile(manifest.outputSchema);
+    const detail = "Incomplete ICP";
+
+    expect(validate({ error: { code: "TIERING_ICP_UNDEFINED", detail } })).toBe(false);
+    expect(validate({ error: { code: "TIERING_ICP_UNDEFINED", detail, missingFields: [] } })).toBe(false);
+    expect(validate({ error: { code: "TIERING_ICP_UNDEFINED", detail, missingFields: ["industries"] } })).toBe(false);
+    expect(validate({ error: { code: "TIERING_ICP_UNDEFINED", detail, missingFields: ["industry"] } })).toBe(true);
+    expect(validate({ error: { code: "TIERING_EMPTY_SCOPE", detail } })).toBe(true);
+  });
+
   it("对 18 个 v2 实体各产出恰好一份 SKILL.md，v2 ID 齐全且不重复（无半个 pack）", () => {
     const pack = buildWorkSalesPack();
     expect(pack.packId).toBe(PACK_ID);
