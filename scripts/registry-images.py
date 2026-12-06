@@ -476,7 +476,7 @@ def build_lock(directory, run):
     return (directory / f'run-{run % 256}').open('a')
 
 
-def clean_build_images(prefix, tag, directory):
+def clean_build_images(prefix, tag, directory, reserved_bytes=0):
     import fcntl
 
     def docker_output(*args):
@@ -486,7 +486,7 @@ def clean_build_images(prefix, tag, directory):
         with (directory / 'cleanup').open('a') as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             root = docker_output('info', '--format', '{{.DockerRootDir}}')
-            if not disk_pressure(root):
+            if not disk_pressure(root, reserved_bytes):
                 print('Build disk usage below 90%; skipping image cleanup.', flush=True)
                 return
             registry, namespace = prefix.split('/')
@@ -501,7 +501,7 @@ def clean_build_images(prefix, tag, directory):
                 if repo in repos and run_id is not None and run_id < release_run(tag):
                     candidates.append((run_id, ref))
             for run_id, ref in sorted(candidates):
-                if not disk_pressure(root):
+                if not disk_pressure(root, reserved_bytes):
                     break
                 with build_lock(directory, run_id) as active:
                     try:
@@ -539,7 +539,6 @@ def build_with_disk_check(role, prefix, tag, output, source):
             while True:
                 with (directory / 'admission').open('a') as gate:
                     fcntl.flock(gate, fcntl.LOCK_EX)
-                    clean_build_images(prefix, tag, directory)
                     running = 0
                     for path in directory.glob('reservation-*'):
                         if str(path) == ticket.name:
@@ -555,7 +554,9 @@ def build_with_disk_check(role, prefix, tag, output, source):
                                 pass
                         except FileNotFoundError:
                             continue
-                    if not any(disk_pressure(path, (running + 1) * budget)
+                    reserved = (running + 1) * budget
+                    clean_build_images(prefix, tag, directory, reserved)
+                    if not any(disk_pressure(path, reserved)
                                for path in (root, os.getcwd())):
                         ticket.write(b'1')
                         ticket.flush()
