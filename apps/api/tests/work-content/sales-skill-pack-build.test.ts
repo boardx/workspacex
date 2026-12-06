@@ -10,6 +10,7 @@
  * 不连接数据库——本 feature 只是构建脚本 + 文件系统，纯函数级验证，与 CT01 研究线测试同类。
  */
 import { describe, expect, it } from "vitest";
+import { spawnSync } from "node:child_process";
 import { WorkSkillManifest } from "@repo/contracts/work-skill-meta";
 import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -26,6 +27,7 @@ import {
 } from "../../scripts/build-work-sales-skill-pack";
 import { buildWorkResearchPack } from "../../scripts/build-work-research-skill-pack";
 import { serializePack } from "../../scripts/work-content-pack";
+import { grade as gradeS022 } from "../../../../evals/work-stack/S022/grader";
 import { newWorkSkillSchemaValidator } from "../../src/application/work-eval/machine-schema-validator";
 
 /**
@@ -62,6 +64,36 @@ describe("CT07 · 销售线 Skill 包构建（work-sales starter-pack）", () =>
     expect(validate({ error: { code: "TIERING_ICP_UNDEFINED", detail, missingFields: ["industries"] } })).toBe(false);
     expect(validate({ error: { code: "TIERING_ICP_UNDEFINED", detail, missingFields: ["industry"] } })).toBe(true);
     expect(validate({ error: { code: "TIERING_EMPTY_SCOPE", detail } })).toBe(true);
+  });
+
+  it("S022 scores the original complete-ICP case using only the bundled program", () => {
+    const pack = buildWorkSalesPack();
+    const skill = pack.skills.find(entry => entry.name === "S022");
+    const file = skill?.files.find(entry => entry.path === "scripts/score-accounts.mjs");
+    expect(file).toBeDefined();
+    const cases = readFileSync(resolve(__dirname, "../../../../evals/work-stack/S022/cases.jsonl"), "utf8")
+      .trim().split("\n").map(line => JSON.parse(line));
+    const directory = mkdtempSync(join(tmpdir(), "s022-packed-"));
+    try {
+      const scorer = join(directory, "score-accounts.mjs");
+      writeFileSync(scorer, Buffer.from(file!.contentBase64, "base64"));
+      for (const id of ["E1", "P1"]) {
+        const example = cases.find(row => row.id === id);
+        const run = spawnSync(process.execPath, [scorer], { encoding: "utf8", input: JSON.stringify(example.input) });
+        expect(run.stderr).toBe("");
+        expect(run.status).toBe(0);
+        const result = JSON.parse(run.stdout);
+        expect(gradeS022(example.expect.assertions, result, { toolCalls: [] })).toEqual({ outcome: "pass", reason: null });
+        if (id === "E1") {
+          expect(result.accounts).toHaveLength(12);
+          expect(result.accounts[0].engagement.usedWeight).toBe(8);
+          expect(result.accounts[0].engagement.rows.find((row: { signalId: string }) => row.signalId === "inboundThread")?.state)
+            .toBe("not-queried");
+        }
+      }
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 
   it("对 18 个 v2 实体各产出恰好一份 SKILL.md，v2 ID 齐全且不重复（无半个 pack）", () => {

@@ -5,6 +5,7 @@ import { buildRows, comparable, compatibleWeights, evaluateAxis, fieldMap, hasFi
   motions, normal, rank, tierFor, unsafe, weightsFor } from "./s022-tiering-scores";
 import type { Axis, Flag, Gap, Icp, Lead, Scope, S022Snapshot, Tier, TieringFixture, TieringInput } from "./s022-tiering-types";
 
+type TieringSources = Pick<FixtureToolbox, "tieringContext" | "has" | "readTieringAccounts">;
 type Mapping = ReturnType<typeof fieldMap>;
 type Match = { leadRef: string; status: "unique" | "ambiguous" | "none"; candidates?: string[]; matchedOn?: "uscc" | "emailDomain" | "normalizedName" };
 type Ranked = {
@@ -24,7 +25,7 @@ const invalid = (detail: string) => failure("INPUT_INVALID", detail);
 const unique = <T>(items: T[], id: (item: T) => string) => new Set(items.map(id)).size === items.length;
 const readyList = (input: string[] | undefined) => Array.isArray(input) && input.length > 0 && input.every(validRef);
 
-function loadScope(input: TieringInput, tools: FixtureToolbox, context: Omit<TieringFixture, "accounts">) {
+function loadScope(input: TieringInput, tools: TieringSources, context: Omit<TieringFixture, "accounts">) {
   const scope = input.scope;
   let scopeVerified: ScopeVerified = { kind: input.accounts ? "caller-supplied" : scope.kind };
   let selector = (_account: S022Snapshot) => true;
@@ -140,7 +141,7 @@ function summarize(accounts: Ranked[]) {
   return summary;
 }
 
-function run(input: TieringInput, tools: FixtureToolbox, specialized: boolean) {
+function run(input: TieringInput, tools: TieringSources, specialized: boolean) {
   const context = tools.tieringContext();
   const keys = fieldMap(context.fieldMap);
   const icp = input.icpDefinition;
@@ -265,6 +266,14 @@ function run(input: TieringInput, tools: FixtureToolbox, specialized: boolean) {
     parameters: { cutoff, minAxisCoverage, fitCapOnHardDq, hysteresisBand, weights },
     scopeVerified: scoped.scopeVerified, accounts, coverageGaps, summary: summarize(accounts), injectionFlags, warnings,
   };
+}
+
+export function scoreSuppliedTiering(input: TieringInput) {
+  return run(input, {
+    tieringContext: () => ({}),
+    has: () => false,
+    readTieringAccounts: () => { throw new Error("Account sources must be supplied as input."); },
+  }, true);
 }
 
 export const s022AccountTieringLoopback: LoopbackAgent = {

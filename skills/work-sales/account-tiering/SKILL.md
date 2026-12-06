@@ -1,6 +1,7 @@
 ---
 name: account-tiering
-version: 1.0.4
+description: 按已定义的理想客户画像和有来源的互动信号计算账户分层。
+version: 1.0.5
 capability_id: WX-WORK-S022
 metadata:
   work:
@@ -8,7 +9,8 @@ metadata:
     domain: "Sales"
     riskClass: low
     dependencies:
-      required: []
+      required:
+        - sandbox.exec
       optional:
         - "crm.read"
         - "email.read"
@@ -843,6 +845,8 @@ metadata:
 
 分层前检查 ICP 版本、行业集合、规模与目标角色。若配置不存在或不完整，返回 `TIERING_ICP_UNDEFINED`，将缺项按 `icpVersion`、`industry`、`size`、`targetRole` 的顺序填入 `error.missingFields`。规模要求同时有 `sizeBasis` 与 `sizeRange`。此时停止处理并省略 `accounts`，不要从现有账户推测配置。
 
+配置齐全时，用已授权的沙盒执行 `node /skills/account-tiering/scripts/score-accounts.mjs`。将原始请求和本次已获准读取的账户快照合并为一个 JSON 对象，经标准输入传入。工具只计算请求和提供的快照，缺失信号保留原状。输出中的权重、信号、分数、缺口和层级使用脚本结果。如果脚本未获授权或运行失败，停止评分并报告原因。
+
 先确定生效参数并原样回显。使用输入给出的参数；缺省 `cutoff=6`、`minAxisCoverage=6`、`fitCapOnHardDq=2`、`hysteresisBand=0.5`。两轴分别使用契约的权重，各轴权重和为 10。
 
 每个信号输出一行。`observed` 只接受字符串、数字或 null。开放商机、入站线程和已互动联系人用符合条件的数量表示，不能写布尔值、数组或对象。实际读取且为空的字段记 `blank`，计 0 分并保留权重。明确读到的零计数是 `value`。未提供或无权读取的信号记 `not-queried`，`observed=null`，不计分也不计入 `usedWeight`。
@@ -857,7 +861,7 @@ metadata:
 
 ## 依赖（能力分类，ADR-120）
 
-- required：无
+- required：sandbox.exec
 - optional：crm.read、email.read
 - 完整依赖与授权边界见实体文档对应章节。
 

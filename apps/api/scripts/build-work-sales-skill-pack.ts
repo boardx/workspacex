@@ -9,6 +9,7 @@
  *       `npx tsx scripts/build-work-sales-skill-pack.ts --check`（核对已提交产物，不符退出非 0）
  */
 import { resolve, dirname } from "node:path";
+import { buildSync } from "esbuild";
 import { fileURLToPath } from "node:url";
 import type { SkillStarterPack } from "../src/domain/skill/starter-pack";
 import { buildWorkContentPack, runWorkContentPackCli, type WorkContentPackSpec } from "./work-content-pack";
@@ -16,7 +17,7 @@ import { buildWorkContentPack, runWorkContentPackCli, type WorkContentPackSpec }
 export { WorkContentPackBuildError, checkCommittedPack } from "./work-content-pack";
 
 export const PACK_ID = "work-sales";
-export const PACK_VERSION = "1.2.8";
+export const PACK_VERSION = "1.2.9";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 /** repo-root-relative `skills/work-sales/`. */
@@ -29,7 +30,20 @@ export const EXPECTED_STABLE_IDS: readonly string[] = [
 ];
 
 export function specFor(root: string = DEFAULT_ROOT): WorkContentPackSpec {
-  return { packId: PACK_ID, packVersion: PACK_VERSION, root, expectedStableIds: EXPECTED_STABLE_IDS };
+  const scorer = buildSync({
+    entryPoints: [resolve(HERE, "run-s022-account-tiering.ts")],
+    absWorkingDir: resolve(HERE, ".."),
+    bundle: true,
+    platform: "node",
+    format: "esm",
+    target: "node22",
+    write: false,
+  }).outputFiles[0];
+  if (!scorer) throw new Error("The S022 scorer did not produce a bundle.");
+  return {
+    packId: PACK_ID, packVersion: PACK_VERSION, root, expectedStableIds: EXPECTED_STABLE_IDS,
+    extraFiles: { S022: [{ path: "scripts/score-accounts.mjs", bytes: Buffer.from(scorer.contents) }] },
+  };
 }
 
 export function buildWorkSalesPack(root: string = DEFAULT_ROOT): SkillStarterPack {
