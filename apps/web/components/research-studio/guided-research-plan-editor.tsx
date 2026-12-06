@@ -31,6 +31,7 @@ export function GuidedResearchPlanEditor({ value, persistedValue = value, langua
   const failureMessage = React.useRef<HTMLParagraphElement>(null);
   React.useEffect(() => { if (error) failureMessage.current?.focus(); }, [error]);
   const planList = React.useRef<HTMLOListElement>(null);
+  const focusSaved = React.useRef(false);
   const focusRow = React.useRef<number | null>(null);
   React.useLayoutEffect(() => {
     if (focusRow.current === null) return;
@@ -38,6 +39,11 @@ export function GuidedResearchPlanEditor({ value, persistedValue = value, langua
     row?.querySelector<HTMLElement>("button, input")?.focus();
     focusRow.current = null;
   }, [items]);
+  React.useLayoutEffect(() => {
+    if (saving || !focusSaved.current) return;
+    focusSaved.current = false;
+    if (document.activeElement === document.body) planList.current?.querySelector<HTMLElement>("button:not(:disabled), input:not(:disabled)")?.focus();
+  }, [saving]);
   const incoming = React.useRef(value);
   React.useEffect(() => {
     if (JSON.stringify(incoming.current) !== JSON.stringify(value)) {
@@ -56,7 +62,7 @@ export function GuidedResearchPlanEditor({ value, persistedValue = value, langua
     confirmingSave.current = true;
     setConfirm(false); setSaving(true); setError(false);
     try {
-      if (await onSave(prepareResearchOutline(items, persistedValue, language))) setEditing(null);
+      if (await onSave(prepareResearchOutline(items, persistedValue, language))) { focusSaved.current = true; setEditing(null); }
       else setError(true);
     } catch { setError(true); }
     finally { setSaving(false); }
@@ -82,7 +88,7 @@ export function GuidedResearchPlanEditor({ value, persistedValue = value, langua
           onClick={() => {
             focusRow.current = Math.min(index, visible.length - 2);
             setEditing(null);
-            setItems((current) => current.filter((entry) => entry.id !== item.id).map((entry, order) => ({ ...entry, order })));
+            setItems((current) => current.filter((entry) => entry.id !== item.id).sort((a, b) => a.order - b.order).map((entry, order) => ({ ...entry, order })));
           }}><Trash2 className="size-4" /></Button>
       </li>)}
     </ol>
@@ -90,7 +96,7 @@ export function GuidedResearchPlanEditor({ value, persistedValue = value, langua
     <div className="flex flex-wrap justify-between gap-3">
       <Button variant="outline" disabled={locked || items.length >= 30} onClick={() => {
         const id = crypto.randomUUID();
-        setItems((current) => [...current, { id, title: t("research.plan.newTitle"), enabled: true, order: current.length, questions: researchQuestionsForTitle(t("research.plan.newTitle"), language) }]); setEditing(id);
+        setItems((current) => [...current, { id, title: t("research.plan.newTitle"), enabled: true, order: Math.max(-1, ...current.map(entry => entry.order)) + 1, questions: researchQuestionsForTitle(t("research.plan.newTitle"), language) }]); setEditing(id);
       }}><Plus className="mr-2 size-4" />{t("research.plan.add")}</Button>
       {dirty && <div className="flex gap-2"><Button variant="outline" disabled={locked} onClick={() => { focusRow.current = 0; setItems(persistedValue); setEditing(null); setError(false); onCancel?.(); }}>{t("common.cancel")}</Button><WorkflowActionButton ref={saveButton} variant="primary" loading={saving} disabled={locked || !valid} onClick={() => { confirmingSave.current = false; setConfirm(true); }}>{t("research.plan.save")}</WorkflowActionButton></div>}
     </div>
