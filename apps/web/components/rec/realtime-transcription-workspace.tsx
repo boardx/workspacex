@@ -203,8 +203,8 @@ export function RealtimeTranscriptionWorkspace({
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 {renaming ? <div className="flex flex-wrap items-center gap-2">
-                  <Input aria-label={t("rec.workspace.name")} autoFocus maxLength={C.operations.updatePersonalTranscriptionMetadata.in.shape.name.maxLength ?? undefined} disabled={savingName}
-                    value={nameDraft} onChange={(event) => setNameDraft(event.target.value)}
+                  <Input aria-label={t("rec.workspace.name")} autoFocus maxLength={C.operations.updatePersonalTranscriptionMetadata.in.shape.name.maxLength ?? undefined} readOnly={savingName}
+                    value={nameDraft} onChange={(event) => { setNameDraft(event.target.value); setNameError(null); }}
                     onKeyDown={(event) => {
                       if (event.nativeEvent.isComposing) return;
                       if (event.key === "Enter") { event.preventDefault(); void saveName(); }

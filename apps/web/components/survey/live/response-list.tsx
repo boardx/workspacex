@@ -81,7 +81,13 @@ export function LiveResponseList({
   const actualPage = Math.min(page, pages - 1);
   const visibleRows = filtered.slice(actualPage * PAGE_SIZE, (actualPage + 1) * PAGE_SIZE);
   const exportRows = selectedIds.length ? responses.filter((response) => selectedIds.includes(response.id)) : filtered;
-  const item = filtered.find((r) => r.id === selected);
+  const item = visibleRows.find((r) => r.id === selected);
+  React.useEffect(() => {
+    if (selected && !item) {
+      setSelected(null);
+      setExclusionReason("");
+    }
+  }, [item, selected]);
   const selectedIndex = filtered.findIndex((r) => r.id === selected);
   const detailsTitle = React.useRef<HTMLHeadingElement>(null);
   const focusDetails = React.useRef(false);
@@ -183,7 +189,12 @@ export function LiveResponseList({
         <p className="py-12 text-center text-muted-foreground">{t("survey.results.noMatches")}</p>
       )}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p role="status" className="text-12 text-muted-foreground">{t("survey.results.selectedCount", { count: selectedIds.length })}</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <p role="status" className="text-12 text-muted-foreground">{t("survey.results.selectedCount", { count: selectedIds.length })}</p>
+          {selectedIds.length > 0 && (
+            <Button size="sm" variant="outline" onClick={() => setSelectedIds([])}>{t("survey.results.clearSelection")}</Button>
+          )}
+        </div>
         <div className="flex flex-wrap items-center gap-3">
         <Button
           variant="outline"
