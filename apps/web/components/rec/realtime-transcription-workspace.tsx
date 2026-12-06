@@ -160,7 +160,8 @@ function TranscriptionSession({
   const errorDialogIdentity = errorIdentity ?? errorMessage;
   React.useEffect(() => { if (errorDialogIdentity) setErrorDialogDismissed(false); }, [errorDialogIdentity]);
   const canStop = recording || streamState === "connecting";
-  const visibleContent = [session.content, interimSegment].filter(Boolean).join(session.content && interimSegment ? " " : "");
+  const activeInterim = streamState === "error" ? "" : interimSegment;
+  const visibleContent = [session.content, activeInterim].filter(Boolean).join(session.content && activeInterim ? " " : "");
   const copyText = editing ? draft : visibleContent;
   const copied = copiedText === copyText;
   React.useEffect(() => {
@@ -319,8 +320,8 @@ function TranscriptionSession({
               aria-label={t("rec.workspace.transcript")} tabIndex={0}
               className="mt-4 min-h-0 min-w-0 flex-1 overflow-y-auto rounded-lg bg-card p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
               <p data-testid="rec-live-content" className="w-full whitespace-pre-wrap text-left break-words text-14 leading-8 [overflow-wrap:anywhere]">{session.content}
-                {session.content && interimSegment ? " " : ""}
-                {interimSegment && <span data-testid="rec-live-interim" className="text-muted-foreground">{interimSegment}</span>}
+                {session.content && activeInterim ? " " : ""}
+                {activeInterim && <span data-testid="rec-live-interim" className="text-muted-foreground">{activeInterim}</span>}
               </p>
             </div>
           ) : (
