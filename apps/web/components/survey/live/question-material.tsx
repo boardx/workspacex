@@ -41,6 +41,7 @@ export function QuestionMaterial({
 }) {
   const { t, locale } = useI18n();
   const [busy, setBusy] = React.useState(false);
+  const [removing, setRemoving] = React.useState(false);
   const [error, setError] = React.useState<SurveyDisplayMessage | null>(null);
   const [pending, setPending] = React.useState<File>();
   const [names, setNames] = React.useState<Record<string, string>>({});
@@ -203,7 +204,7 @@ export function QuestionMaterial({
       )}
       {busy && (
         <p role="status" className="text-12">
-          {t("survey.design.uploading")}
+          {t(removing ? "survey.design.removing" : "survey.design.uploading")}
         </p>
       )}
       {error && (
@@ -231,10 +232,13 @@ export function QuestionMaterial({
               type="button"
               variant="outline"
               disabled={busy}
+              className="max-sm:min-h-11"
+              aria-label={t("survey.design.deleteNamedMaterial", { name: names[id] ?? t("survey.design.uploadedMaterial") })}
               onClick={async () => {
                 if (lock.current) return;
                 lock.current = true;
                 setBusy(true);
+                setRemoving(true);
                 setError(null);
                 try {
                   await removeUpload?.(id, questionId);
@@ -244,6 +248,7 @@ export function QuestionMaterial({
                 } finally {
                   lock.current = false;
                   setBusy(false);
+                  setRemoving(false);
                 }
               }}
             >
