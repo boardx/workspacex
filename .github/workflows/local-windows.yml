@@ -137,6 +137,10 @@ jobs:
           bash scripts/local-bundle/bundle-asr-model.sh "$RUNNER_TEMP/asr-src" | tail -1
           bash scripts/local-bundle/prepare-sandbox-modules.sh | tail -1
 
+      - name: assets — offline speech output
+        working-directory: apps/desktop
+        run: pnpm run stage:local-voice --portable
+
       # 拆成几步、不经 tail：第一版一整条 `pnpm run dist:win | tail -30`，跑了 76 分钟被取消，
       # tail 缓着的输出一行都没留下，连卡在哪一步都不知道（#4315）。
       - name: dist:win — main + web + build info
@@ -164,11 +168,20 @@ jobs:
         run: |
           ZIP="$(ls apps/desktop/release/*.zip | head -1)"; ls -la "$ZIP"
           DEST="$RUNNER_TEMP/installed"; UD="$RUNNER_TEMP/userdata"; rm -rf "$DEST" "$UD"; mkdir -p "$DEST"
-          powershell -NoProfile -Command "Expand-Archive -LiteralPath '$(cygpath -w "$ZIP")' -DestinationPath '$(cygpath -w "$DEST")' -Force"
+          started=$(date +%s)
+          WSX_SMOKE_ZIP="$(cygpath -w "$ZIP")" WSX_SMOKE_DEST="$(cygpath -w "$DEST")" \
+            pwsh -NoProfile -NonInteractive -Command '[System.IO.Compression.ZipFile]::ExtractToDirectory($env:WSX_SMOKE_ZIP, $env:WSX_SMOKE_DEST)'
+          echo "portable extraction: $(($(date +%s) - started))s"
           EXE="$(find "$DEST" -maxdepth 2 -name WorkspaceX.exe | head -1)"; echo "exe=$EXE"
           # 构建树里的依赖藏起来：包里若还有指向构建机的东西，这里就起不来（「解压到别处」本身
           # 发现不了——构建机上那些绝对路径仍然存在）。
           for d in node_modules apps/*/node_modules packages/*/node_modules; do [ -d "$d" ] && mv "$d" "$d.hidden-for-smoke"; done
+          RESOURCES="$(dirname "$EXE")/resources"
+          VOICE="$RUNNER_TEMP/installed-speech.wav"
+          printf '%s' '本机语音已经准备好。' | "$RESOURCES/bin/node.exe" \
+            "$(cygpath -w "$RESOURCES/bundle/apps/local-asr-gateway/src/offline-speech.cjs")" \
+            "$(cygpath -w "$RESOURCES/speech-output/model")" "$(cygpath -w "$VOICE")"
+          "$RESOURCES/bin/node.exe" -e "const b = require('node:fs').readFileSync(process.argv[1]); if (b.length < 4096 || b.toString('ascii', 8, 12) !== 'WAVE' || b.readUInt32LE(24) !== 24000) process.exit(1); console.log('packaged local speech:', b.length, 'bytes');" "$(cygpath -w "$VOICE")"
           "$EXE" --user-data-dir="$(cygpath -w "$UD")" > "$RUNNER_TEMP/app-stdout.log" 2>&1 &
           LOG="$UD/local/desktop.log"; ready=0
           for i in $(seq 1 450); do grep -q "\[boot\] ready" "$LOG" 2>/dev/null && { ready=1; echo "boot ready after ${i}x2s"; break; }; grep -q "启动失败" "$LOG" 2>/dev/null && break; sleep 2; done

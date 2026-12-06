@@ -4,11 +4,29 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-export function localSpeechEngine(resources: string): string | null {
+type LocalSpeechEngine = { root: string; executable: string; worker?: string };
+
+export function localSpeechEngine(
+  resources: string,
+  platform = process.platform,
+  arch = process.arch,
+): LocalSpeechEngine | null {
   const root = join(resources, "speech-output");
-  return process.platform === "darwin" && process.arch === "arm64"
-    && existsSync(join(root, "futurelab-kokoro")) && existsSync(join(root, "model", "model.int8.onnx"))
-    ? root : null;
+  const model = join(root, "model", "model.int8.onnx");
+  if (!existsSync(model)) return null;
+
+  if (platform === "darwin" && arch === "arm64") {
+    const executable = join(root, "futurelab-kokoro");
+    if (existsSync(executable)) return { root, executable };
+  }
+
+  if (platform !== "win32" || arch !== "x64") return null;
+  const executable = join(resources, "bin", "node.exe");
+  const worker = join(resources, "bundle", "apps", "local-asr-gateway", "src", "offline-speech.cjs");
+  return [executable, worker, join(root, "model", "espeak-ng-data", "phontab")]
+    .every((asset) => existsSync(asset))
+    ? { root, executable, worker }
+    : null;
 }
 
 export function localSpeechText(input: unknown): string | null {
@@ -17,14 +35,15 @@ export function localSpeechText(input: unknown): string | null {
   return [...plain].slice(0, 280).join("") || null;
 }
 
-export async function synthesizeLocalSpeech(root: string, text: string, signal: AbortSignal): Promise<ArrayBuffer> {
+export async function synthesizeLocalSpeech(engine: LocalSpeechEngine, text: string, signal: AbortSignal): Promise<ArrayBuffer> {
   signal.throwIfAborted();
   const directory = await mkdtemp(join(tmpdir(), "workspacex-voice-"));
   const output = join(directory, "reply.wav");
   try {
     await new Promise<void>((resolve, reject) => {
-      const child = spawn(join(root, "futurelab-kokoro"), [output, "0.96"], {
-        cwd: root, signal, timeout: 30_000, stdio: ["pipe", "ignore", "ignore"],
+      const args = engine.worker ? [engine.worker, join(engine.root, "model"), output] : [output, "0.96"];
+      const child = spawn(engine.executable, args, {
+        cwd: engine.root, signal, timeout: 30_000, windowsHide: true, stdio: ["pipe", "ignore", "ignore"],
       });
       // Synthesis failure can close the input pipe while the utterance is being written.
       let failure: Error | undefined;

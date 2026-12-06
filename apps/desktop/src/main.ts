@@ -349,8 +349,8 @@ async function boot(): Promise<void> {
   });
   const localWindow = win;
   const localWebUrl = stack.urls.web;
-  const speechRoot = app.isPackaged ? localSpeechEngine(process.resourcesPath) : null;
-  const speechReady = speechRoot !== null && stack.urls.asr !== null
+  const speechEngine = app.isPackaged ? localSpeechEngine(process.resourcesPath) : null;
+  const speechReady = speechEngine !== null && stack.urls.asr !== null
     && stack.capabilities.some((capability) => capability.id === "chat-model" && capability.available);
   let speechRequest: AbortController | null = null;
   const trustedLocalPage = (event: IpcMainInvokeEvent): boolean => {
@@ -366,14 +366,14 @@ async function boot(): Promise<void> {
   });
   ipcMain.handle(CHECK_LOCAL_VOICE, (event) => trustedLocalPage(event) && speechReady);
   ipcMain.handle(SPEAK_LOCALLY, async (event, value: unknown) => {
-    if (!trustedLocalPage(event) || !speechRoot || !speechReady) return null;
+    if (!trustedLocalPage(event) || !speechEngine || !speechReady) return null;
     const text = localSpeechText(value);
     if (!text) return null;
     speechRequest?.abort();
     const request = new AbortController();
     speechRequest = request;
     try {
-      return await synthesizeLocalSpeech(speechRoot, text, request.signal);
+      return await synthesizeLocalSpeech(speechEngine, text, request.signal);
     } finally {
       if (speechRequest === request) speechRequest = null;
     }
