@@ -45,6 +45,7 @@ export function GuidedResearchConversation({ node, messages, message, onMessageC
     if (area && followLatest.current) area.scrollTop = area.scrollHeight;
   }, [messages.length, proposal?.id, processing]);
   const composer = React.useRef<HTMLTextAreaElement>(null);
+  const positionedCaret = React.useRef(false);
   const returnToComposer = React.useRef(false);
   React.useEffect(() => {
     if (busy || !returnToComposer.current) return;
@@ -56,7 +57,7 @@ export function GuidedResearchConversation({ node, messages, message, onMessageC
   const limitId = React.useId();
   function insertPrompt(prompt: string) {
     const field = composer.current;
-    if (field && (field.selectionStart !== field.selectionEnd || field.selectionStart < message.length)) {
+    if (field && (field.selectionStart !== field.selectionEnd || (positionedCaret.current && field.selectionStart < message.length))) {
       const start = field.selectionStart;
       onMessageChange(message.slice(0, start) + prompt + message.slice(field.selectionEnd));
       field.focus();
@@ -86,7 +87,7 @@ export function GuidedResearchConversation({ node, messages, message, onMessageC
     </div>
     <p className="mb-2 text-12 font-medium">{t("research.conversation.current", { label: t(`research.node.${node}`) })}</p>
     <div className="mb-3 flex flex-wrap gap-2">{prompts[node].map((prompt) => <Button key={prompt} variant="outline" size="sm" disabled={busy} className="h-auto whitespace-normal text-left text-12" onClick={() => insertPrompt(t(prompt))}>{t(prompt)}</Button>)}</div>
-    <div className="flex items-end gap-2"><Textarea ref={composer} aria-invalid={tooLong || undefined} aria-describedby={tooLong ? limitId : undefined} aria-label={t("research.conversation.label")} value={message} disabled={busy} onChange={(event) => onMessageChange(event.target.value)} onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }}
+    <div className="flex items-end gap-2"><Textarea ref={composer} onFocus={() => { positionedCaret.current = true; }} aria-invalid={tooLong || undefined} aria-describedby={tooLong ? limitId : undefined} aria-label={t("research.conversation.label")} value={message} disabled={busy} onChange={(event) => onMessageChange(event.target.value)} onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }}
       onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !composing.current && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); send(); } }}
       data-testid="research-skill-input" placeholder={t(placeholders[node])} rows={3} /><Button variant="primary" disabled={busy || tooLong || !message.trim()} onClick={send} aria-label={t("research.conversation.send")}><Send className="size-4" aria-hidden /></Button></div>
     {tooLong && <p id={limitId} role="alert" className="mt-2 text-12 text-destructive">{t("research.conversation.limit", { count: messageLimit })}</p>}
