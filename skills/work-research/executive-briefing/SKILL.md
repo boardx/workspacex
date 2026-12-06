@@ -1,6 +1,6 @@
 ---
 name: executive-briefing
-version: 1.0.3
+version: 1.0.4
 capability_id: WX-WORK-S020
 metadata:
   work:
@@ -10,7 +10,8 @@ metadata:
     dependencies:
       required:
         - knowledge.read
-      optional: []
+      optional:
+        - sandbox.exec
     provenance:
       - repo: "anthropics/knowledge-work-plugins"
         path: "product-management/skills/stakeholder-update/SKILL.md"
@@ -1076,6 +1077,12 @@ S020 只做一件事：把已经判定过可说到什么程度的材料（S171 �
 
 `stats` 以最终正文各显示段落为准，包含领句、要点、冲突、风险、未知项、限定语、未做决定及适用的预览提示。`cjk-chars` 只统计汉字；英文词数按空白分隔。`blufChars` 数实际领句的 Unicode 字符，包括标点。正文超过预算时先压缩，再重计长度和重建句子映射。
 
+读者问题 `readerQuestion` 是元数据，不进入正文长度或句子映射。限定语需要实际来源引用。`risks` 仅投影已核验的输入 `kind: risk` 条目，逐字沿用其 `riskId`；没有此类条目时必须返回空数组。证据不足的限定语可放在 caveats，不生成新的风险编号。
+
+含对照的指标要点必须逐字包含本期值、对照值和差异值三个已核验字符串，保留正负号、千分位及小数位。可写「差异 <delta>」，不要用「低」「减少」替换差异字符串中的负号。
+
+具备只读计算权限时，把最终简报 JSON 和输入的 `lengthBudget.bodyUnit` 作为 `{draft, bodyUnit}`，从标准输入交给随包提供的 `node scripts/measure-brief.mjs`。使用返回的 `bodyLength`、`blufChars`、`countsBySection` 核对 stats 与每一节的映射条数。正文有改动时重新度量。不要把正文或引用插入可执行命令，脚本只处理读入数据。无法可靠重算时返回 `S020_INVARIANT_VIOLATION`，不填推测的统计值。
+
 ## 输入 / 输出契约
 
 机器契约由本文件 frontmatter 的 `metadata.work` 提供。业务规则与跨字段校验见实体文档：
@@ -1085,6 +1092,7 @@ S020 只做一件事：把已经判定过可说到什么程度的材料（S171 �
 ## 依赖（能力分类，ADR-120）
 
 - required：knowledge.read
+- optional：sandbox.exec（用于只读度量正文）
 - 完整依赖与授权边界见实体文档对应章节。
 
 ## 溯源（G1）
