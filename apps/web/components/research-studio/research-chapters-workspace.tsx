@@ -16,6 +16,7 @@ export function ResearchChaptersWorkspace({ runtime, disabled, onSave, onNext, o
   onOptimize: (value: Outline) => void; onNext?: () => void; onBack?: () => void; onDirtyChange?: (dirty: boolean) => void;
 }) {
   const { t } = useI18n();
+  const language = C.guidedResearchReportFraming(runtime.brief).language;
   const [chapters, setChapters] = React.useState(runtime.outline);
   const [selectedId, setSelectedId] = React.useState(() => runtime.outline.filter(chapter => chapter.enabled).sort((a, b) => a.order - b.order)[0]?.id);
   const focusId = React.useRef<string | null>(null);
@@ -60,7 +61,7 @@ export function ResearchChaptersWorkspace({ runtime, disabled, onSave, onNext, o
           {chapter.subsections?.length ? <ol className="ml-4 mt-1 list-none space-y-1 text-sm text-muted-foreground">{chapter.subsections.map((sub, subIndex) => <li key={sub.id}>{position + 1}.{subIndex + 1} <span className="break-words">{researchPlanTitle(sub.title)}</span></li>)}</ol> : null}
         </li>)}</ol>
         <Button variant="outline" disabled={disabled || chapters.length >= 30} onClick={() => {
-          const id = crypto.randomUUID(); focusId.current = id; setChapters((items) => [...items, { id, title: t("research.chapters.newTitle"), enabled: true, order: Math.max(-1, ...items.map(item => item.order)) + 1, questions: researchQuestionsForTitle("新章节") }]); setSelectedId(id);
+          const id = crypto.randomUUID(); focusId.current = id; setChapters((items) => [...items, { id, title: t("research.chapters.newTitle"), enabled: true, order: Math.max(-1, ...items.map(item => item.order)) + 1, questions: researchQuestionsForTitle(t("research.chapters.newTitle"), language) }]); setSelectedId(id);
         }}><Plus className="mr-2 size-4" />{t("research.chapters.add")}</Button>
       </nav>
       {selected && <article className="space-y-4" data-testid="research-selected-chapter">
@@ -81,11 +82,11 @@ export function ResearchChaptersWorkspace({ runtime, disabled, onSave, onNext, o
         </li>)}</ol>
         <Button variant="outline" disabled={disabled || (selected.subsections?.length ?? 0) >= 8} onClick={() => {
           const id = crypto.randomUUID(); focusId.current = id;
-          patch({ subsections: [...(selected.subsections ?? []), { id, title: t("research.chapters.newSubsectionTitle"), questions: researchQuestionsForTitle("新小章节") }] });
+          patch({ subsections: [...(selected.subsections ?? []), { id, title: t("research.chapters.newSubsectionTitle"), questions: researchQuestionsForTitle(t("research.chapters.newSubsectionTitle"), language) }] });
         }}><Plus className="mr-2 size-4" />{t("research.chapters.addSubsection")}</Button>
       </article>}
     </div>
     {invalidTitle && <p id={titleErrorId} role="alert" className="text-sm text-destructive">{t("research.chapters.titleRequired")}</p>}
-    <WorkflowActionBar placement="footer">{onBack && <WorkflowActionButton variant="outline" disabled={disabled || changed} onClick={onBack}>{t("research.previous")}</WorkflowActionButton>}{changed && <WorkflowActionButton variant="primary" disabled={disabled || !valid} onClick={() => onSave(prepareResearchOutline(chapters, runtime.outline))}>{t("research.chapters.save")}</WorkflowActionButton>}{onNext && <WorkflowActionButton variant="primary" disabled={disabled || changed} onClick={onNext}>{t("research.chapters.next")}</WorkflowActionButton>}</WorkflowActionBar>
+    <WorkflowActionBar placement="footer">{onBack && <WorkflowActionButton variant="outline" disabled={disabled || changed} onClick={onBack}>{t("research.previous")}</WorkflowActionButton>}{changed && <WorkflowActionButton variant="primary" disabled={disabled || !valid} onClick={() => onSave(prepareResearchOutline(chapters, runtime.outline, language))}>{t("research.chapters.save")}</WorkflowActionButton>}{onNext && <WorkflowActionButton variant="primary" disabled={disabled || changed} onClick={onNext}>{t("research.chapters.next")}</WorkflowActionButton>}</WorkflowActionBar>
   </section>;
 }

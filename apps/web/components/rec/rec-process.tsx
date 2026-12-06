@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { UiState } from "@/lib/ui-state";
-import { isReadOnlyRec, type RecView } from "@/lib/mock/rec";
+import { canWriteRec, type RecView } from "@/lib/mock/rec";
 import { PROCESSING_TASKS, type TaskState } from "@/lib/mock/rec-v2";
 
 /**
@@ -20,7 +20,7 @@ import { PROCESSING_TASKS, type TaskState } from "@/lib/mock/rec-v2";
  */
 export function RecProcess({ state, view }: { state: UiState; view: RecView }) {
   const { t: recT } = useI18n();
-  const readOnly = isReadOnlyRec(view);
+  const canWrite = canWriteRec(view);
   const failed = PROCESSING_TASKS.filter((t) => t.state === "failed").length;
   const [toast, setToast] = useRecordingNotice();
 
@@ -28,7 +28,7 @@ export function RecProcess({ state, view }: { state: UiState; view: RecView }) {
     <div className="flex flex-col gap-3 p-4" data-testid="rec-process">
       <header className="flex flex-wrap items-center gap-2">
         <h1 className="text-18 font-semibold tracking-tight">{recT("rec.project.process.title")}</h1>
-        {failed > 0 && (
+        {(state === "default" || state === "invalid") && failed > 0 && (
           <Badge tone="danger" data-testid="rec-process-failed-badge">{recT("rec.project.process.failed")}</Badge>
         )}
       </header>
@@ -69,7 +69,7 @@ export function RecProcess({ state, view }: { state: UiState; view: RecView }) {
               <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 sm:justify-end">
                 <span className="min-w-0 break-words font-mono text-9 text-muted-foreground">{recordingTaskDetail(recT, t)}</span>
                 {t.retryable && (
-                  <Button size="xs" variant="primary" disabled={readOnly} onClick={() => setToast(Object.hasOwn(recordingTaskKeys, t.id) ? { key: "rec.project.retryNotice", translatedParams: { label: recordingTaskKeys[t.id]! } } : { key: "rec.project.retryNotice", params: { label: t.label } })} data-testid={`rec-process-retry-${t.id}`}>
+                  <Button size="xs" variant="primary" disabled={!canWrite} onClick={() => setToast(Object.hasOwn(recordingTaskKeys, t.id) ? { key: "rec.project.retryNotice", translatedParams: { label: recordingTaskKeys[t.id]! } } : { key: "rec.project.retryNotice", params: { label: t.label } })} data-testid={`rec-process-retry-${t.id}`}>
                     <RotateCw aria-hidden className="h-3 w-3" />  {recT("rec.project.retry")}
                   </Button>
                 )}
