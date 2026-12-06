@@ -4,8 +4,9 @@
  */
 import * as React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { ApiError, SESSION_TOKEN_STORAGE_KEY } from "@/lib/api-client";
+import { I18nProvider } from "@/lib/i18n/provider";
 import { KG_BANNED_USER_FACING_WORDS } from "@/lib/knowledge-graph-view";
 
 const fetchProjectKnowledge = vi.fn();
@@ -116,4 +117,25 @@ describe("B3-T3 项目大脑：跨来源推理三区", () => {
     const section = await screen.findByTestId("project-brain-cross-reasoning");
     for (const word of KG_BANNED_USER_FACING_WORDS) expect(section.textContent ?? "").not.toContain(word);
   });
+});
+
+
+it("localizes reasoning advice and discards late project responses after navigation", async () => {
+  window.localStorage.setItem(SESSION_TOKEN_STORAGE_KEY, "tok");
+  let finishKnowledge: (value: typeof KNOWLEDGE) => void = () => {};
+  let finishReasoning: (value: typeof REASONING) => void = () => {};
+  fetchProjectKnowledge.mockImplementation((id: string) => id === "p1"
+    ? new Promise(resolve => { finishKnowledge = resolve; })
+    : Promise.resolve({ ...KNOWLEDGE, scope: { kind: "project", id }, claims: [claim("fresh", "fact", "Current project statement")] }));
+  fetchProjectReasoning.mockImplementation((id: string) => id === "p1"
+    ? new Promise(resolve => { finishReasoning = resolve; })
+    : Promise.resolve({ ...REASONING, conflicts: [], chains: [] }));
+  const panel = (id: string) => <I18nProvider initialLocale="en"><ProjectBrainPanel projectId={id} /></I18nProvider>;
+  const { rerender } = render(panel("p1"));
+  rerender(panel("p2"));
+  expect(await screen.findByText("Current project statement")).toBeInTheDocument();
+  expect(await screen.findByTestId("project-brain-gap-h1-suggestion")).toHaveTextContent("Verify it with interviews or surveys.");
+  await act(async () => { finishKnowledge(KNOWLEDGE); finishReasoning(REASONING); });
+  expect(screen.getByText("Current project statement")).toBeInTheDocument();
+  expect(screen.queryByTestId("project-brain-cross-conflicts")).not.toBeInTheDocument();
 });

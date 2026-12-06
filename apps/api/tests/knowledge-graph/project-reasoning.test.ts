@@ -177,3 +177,23 @@ describe("推理链", () => {
     expect(two).toEqual(one);
   });
 });
+
+it("keeps expired claims and unresolved premises out of current reasoning", () => {
+  const expiredFact = claim("f-old", "fact", "德国 9/29 上线", { expired: true });
+  const currentFact = claim("f-current", "fact", "德国 改到 10/1 上线");
+  const expiredDecision = claim("d-old", "decision", "先做欧洲", { expired: true });
+  const contested = claim("f-contested", "fact", "预算已通过", { status: "contested", triState: "conflict" });
+  const current = claim("d-current", "decision", "先做德国工商业", { derivedFromClaimId: expiredFact.id });
+  const out = computeProjectReasoning(input({
+    claims: [expiredFact, currentFact, expiredDecision, contested, current],
+    edges: [edge("e-review", current.id, contested.id, "supported_by")],
+    evidence: {
+      [expiredFact.id]: [anchor("survey_response", { evidenceId: "past" })],
+      [contested.id]: [anchor("interview_segment", { evidenceId: "contested" })],
+      [expiredDecision.id]: [anchor("attachment", { evidenceId: "old-decision" })],
+    },
+  }));
+  expect(out.conflicts).toEqual([]);
+  expect(out.chains).toEqual([]);
+  expect(out.gaps.map(({ claimId, kind }) => ({ claimId, kind }))).toEqual([{ claimId: current.id, kind: "no_evidence" }]);
+});
