@@ -1,0 +1,47 @@
+import { describe, expect, it } from "vitest";
+import { operations, WorkspaceMessagingEvent } from "../src/workspace-messaging";
+
+const roomId = "9e5ab274-fa98-4c35-8a03-d66c505bdb4d";
+const boardId = "15b49333-e896-4793-bf6f-3afa4c6c658e";
+const requestId = "bea748fc-493b-44d5-86a9-2a055cf5d391";
+
+describe("workspace messaging contract", () => {
+  it("keeps the caller and organization out of friend and private room mutations", () => {
+    for (const operation of [operations.requestFriend, operations.openDirectRoom]) {
+      const request = { peerUserId: "u-colleague" };
+      expect(operation.in.safeParse(request).success).toBe(true);
+      expect(operation.in.safeParse({ ...request, orgId: "org-other" }).success).toBe(false);
+      expect(operation.in.safeParse({ ...request, actorUserId: "u-other" }).success).toBe(false);
+    }
+  });
+
+  it("separates reconnect replay from history paging and rejects empty messages", () => {
+    expect(operations.listMessages.in.parse({ roomId, afterSequence: "0" })).toMatchObject({ afterSequence: 0 });
+    expect(operations.listMessages.in.safeParse({ roomId, afterSequence: 1, beforeSequence: 9 }).success).toBe(false);
+    expect(operations.sendMessage.in.safeParse({ roomId, clientMessageId: requestId, text: "    " }).success).toBe(false);
+    expect(operations.sendMessage.in.parse({ roomId, clientMessageId: requestId, text: " 看白板 " }).text).toBe("看白板");
+  });
+
+  it("requires a version to accept, decline or withdraw a friend request", () => {
+    const request = { relationId: roomId, decision: "accept", expectedVersion: 1 };
+    expect(operations.resolveFriendRequest.in.safeParse(request).success).toBe(true);
+    expect(operations.resolveFriendRequest.in.safeParse({ ...request, expectedVersion: 0 }).success).toBe(false);
+    expect(operations.resolveFriendRequest.in.safeParse({ ...request, decision: "force-accept" }).success).toBe(false);
+  });
+
+  it("requires an explicit project board, or a direct room that lets the service choose its board", () => {
+    const project = { requestId, projectId: "prj-demo", boardId };
+    expect(operations.createCollaborationRoom.in.safeParse(project).success).toBe(true);
+    expect(operations.createCollaborationRoom.in.safeParse({ requestId, directRoomId: roomId }).success).toBe(true);
+    expect(operations.createCollaborationRoom.in.safeParse({ ...project, directRoomId: roomId }).success).toBe(false);
+    expect(operations.joinCollaborationRoom.out.safeParse({
+      roomId, boardId, boardRole: "viewer", connectionToken: "short-lived", expiresAt: "2026-12-06T03:00:00Z",
+    }).success).toBe(true);
+  });
+
+  it("announces a committed cursor through realtime without putting message text in the event", () => {
+    const event = { type: "message-committed", roomId, throughSequence: 12 };
+    expect(WorkspaceMessagingEvent.safeParse(event).success).toBe(true);
+    expect(WorkspaceMessagingEvent.safeParse({ ...event, text: "本地正文" }).success).toBe(false);
+  });
+});
