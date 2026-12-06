@@ -72,7 +72,10 @@ function downloadBoard(model: ReturnType<typeof buildModel>, code: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-const a3 = { width: 420 * 96 / 25.4, height: 297 * 96 / 25.4 };
+const landscapePaper = {
+  A1: { widthMm: 841, heightMm: 594 },
+  A3: { widthMm: 420, heightMm: 297 },
+};
 
 export default function DeliveryCanvas({ title, notes, code, zh }: {
   title: string; notes: readonly Note[]; code: string; zh: boolean;
@@ -82,7 +85,10 @@ export default function DeliveryCanvas({ title, notes, code, zh }: {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState(false);
   const [printing, setPrinting] = useState(false);
-  const model = useMemo(() => buildModel(title, notes, code === "A11-T11"), [title, notes, code]);
+  const isMaau = code === "A11-T11";
+  const paper = isMaau ? "A1" : "A3";
+  const { widthMm, heightMm } = landscapePaper[paper];
+  const model = useMemo(() => buildModel(title, notes, isMaau), [title, notes, isMaau]);
 
   useEffect(() => {
     if (!host.current) return;
@@ -99,7 +105,7 @@ export default function DeliveryCanvas({ title, notes, code, zh }: {
       renderer.current = canvas;
       const fit = () => {
         const width = Math.max(1, root.clientWidth);
-        canvas.setDimensions({ width, height: Math.round(width * 297 / 420) });
+        canvas.setDimensions({ width, height: Math.round(width * heightMm / widthMm) });
         fitToContent(canvas, { padding: 12 });
         canvas.requestRenderAll();
       };
@@ -117,9 +123,9 @@ export default function DeliveryCanvas({ title, notes, code, zh }: {
       root.replaceChildren();
       void instance?.dispose();
     };
-  }, [model]);
+  }, [heightMm, model, widthMm]);
 
-  async function exportA3() {
+  async function exportPdf() {
     const canvas = renderer.current;
     if (!canvas) return;
     setPrinting(true);
@@ -128,9 +134,10 @@ export default function DeliveryCanvas({ title, notes, code, zh }: {
       const previous = { width: canvas.getWidth(), height: canvas.getHeight() };
       const viewport = [...canvas.viewportTransform] as typeof canvas.viewportTransform;
       let png: string;
-      canvas.setDimensions(a3);
+      const dimensions = { width: widthMm * 96 / 25.4, height: heightMm * 96 / 25.4 };
+      canvas.setDimensions(dimensions);
       try {
-        fitToContent(canvas, { padding: 38 });
+        fitToContent(canvas, { padding: isMaau ? 76 : 38, maxZoom: isMaau ? 2 : 1 });
         canvas.renderAll();
         png = canvas.toDataURL({ format: "png", multiplier: 2 });
       } finally {
@@ -138,8 +145,8 @@ export default function DeliveryCanvas({ title, notes, code, zh }: {
         canvas.setViewportTransform(viewport);
         canvas.requestRenderAll();
       }
-      const pdf = await buildPdfFromPng(png, a3.width, a3.height);
-      pdf.save(`${code}-A3.pdf`);
+      const pdf = await buildPdfFromPng(png, dimensions.width, dimensions.height);
+      pdf.save(`${code}-${paper}.pdf`);
     } catch {
       setError(true);
     } finally {
@@ -150,8 +157,8 @@ export default function DeliveryCanvas({ title, notes, code, zh }: {
   return (
     <div className="space-y-3" data-testid="consulting-delivery-canvas">
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" variant="outline" disabled={!ready || printing} onClick={() => void exportA3()}>
-          {zh ? "下载 A3 PDF" : "Download A3 PDF"}
+        <Button size="sm" variant="outline" disabled={!ready || printing} onClick={() => void exportPdf()}>
+          {zh ? `下载 ${paper} PDF` : `Download ${paper} PDF`}
         </Button>
         <Button size="sm" variant="outline" disabled={!ready} onClick={() => {
           try { downloadBoard(model, code); } catch { setError(true); }

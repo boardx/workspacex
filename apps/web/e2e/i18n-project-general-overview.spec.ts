@@ -426,7 +426,11 @@ test("pinned consulting source populates independent workshop notes and exports 
   }
   const project = await create(page, "Pinned consulting source");
   const notes = ["E01 含 20 条合成工单", "首响中位数 12→8 分钟", "首次解决率会上升吗？", "复购率会上升吗？"];
-  const buffer = Buffer.from(`## 数据与证据\n1. ${notes[0]}；${notes[1]}\n2. ${notes[2]}｜${notes[3]}\n`);
+  const maauQuestion = "首次解决率能提升吗？";
+  const buffer = Buffer.from([
+    "## 数据与证据", `1. ${notes[0]}；${notes[1]}`, `2. ${notes[2]}｜${notes[3]}`, "",
+    "## 意图 Intent", `- ${maauQuestion}`, "", "## 人与 Agent 分工", "- 客服复核草稿", "- 客服决定是否发送", "",
+  ].join("\n"));
   const name = "E01 复算.txt";
   // The AIDT upload route is scoped to courses. Seed an existing project file in this
   // disposable stack, then exercise the ordinary project owner's real pin controls.
@@ -795,6 +799,18 @@ test("pinned consulting source populates independent workshop notes and exports 
         await expect(reviewer).toContainText("已确认");
       }
       await acceptVersion("A11-T11");
+      await readVersion.click();
+      await expect(page.getByTestId("consulting-delivery-canvas").getByText(maauQuestion, { exact: true })).toBeVisible();
+      const [maauPdf] = await Promise.all([
+        page.waitForEvent("download"),
+        page.getByTestId("consulting-delivery-canvas").getByRole("button", { name: "下载 A1 PDF" }).click(),
+      ]);
+      expect(maauPdf.suggestedFilename()).toBe("A11-T11-A1.pdf");
+      const maau = await PDFDocument.load(await readFile((await maauPdf.path())!));
+      expect(maau.getPageCount()).toBe(1);
+      expect(maau.getPage(0).getWidth()).toBeCloseTo(841 * 72 / 25.4, 1);
+      expect(maau.getPage(0).getHeight()).toBeCloseTo(594 * 72 / 25.4, 1);
+      await maauPdf.saveAs(info.outputPath("A11-MAAU-A1.pdf"));
       await acceptVersion("A19-T19");
       await page.reload();
       await expect(readiness).toContainText("候选版本 · v1");
