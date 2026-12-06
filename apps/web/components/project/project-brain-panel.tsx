@@ -2,13 +2,14 @@
 import * as React from "react";
 import { useI18n } from "@/lib/i18n/provider";
 import type { Locale } from "@/lib/i18n/locale";
-import { translate, type MessageKey } from "@/lib/i18n/messages";
+import { translate } from "@/lib/i18n/messages";
 import { graphClaimKindLabel, graphTriStateLabel } from "@/lib/knowledge-graph-copy";
 import { projectEvidenceKindLabel } from "@/lib/i18n/project-evidence-copy";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SectionTitle } from "./parts";
+import { ProjectOrgPublication } from "./project-org-publication";
 import { getStoredSessionToken } from "@/lib/api-client";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -17,8 +18,8 @@ import {
 import { PROJECT_EVIDENCE_TO_AI_SOURCE, ProjectEvidenceSourceKind, type ProjectEvidenceSourceKind as EvidenceKind } from "@repo/contracts/project-evidence";
 import { getProjectAiSettings, type ProjectAiSourceKind } from "@/lib/live-project-ai-settings";
 import {
-  adoptProjectDecision, fetchClaimSources, fetchProjectKnowledge, fetchProjectReasoning, knowledgeGraphErrorCode, promoteToOrg,
-  type ClaimSources, type ProjectKnowledge, type ProjectReasoning, type PromotionChoice, type PromotionResults,
+  adoptProjectDecision, fetchClaimSources, fetchProjectKnowledge, fetchProjectReasoning, knowledgeGraphErrorCode,
+  type ClaimSources, type ProjectKnowledge, type ProjectReasoning,
 } from "@/lib/knowledge-graph-api";
 import { httpFailureText } from "@/lib/http-failure-text";
 import { ApiError } from "@/lib/api-client";
@@ -26,7 +27,6 @@ import { ClaimSourceDrawer } from "@/components/chat/knowledge/claim-source-draw
 import { useClaimSourcesDrawer } from "@/components/chat/knowledge/knowledge-panel";
 
 type ReadFailure = { readonly cause: unknown };
-type PromotionFailure = ReadFailure | { readonly key: MessageKey };
 
 
 /**
@@ -122,10 +122,9 @@ export function ProjectBrainPanel({ projectId }: { projectId: string }) {
   }, [data?.claims, data?.adoptedDecisions]);
   const kinds = useClaimSourceKinds(data?.claims ?? [], sharedBy);
   const drawer = useClaimSourcesDrawer(kinds.load);
-  const org = useOrgPromotion(projectId, data?.canPromoteToOrg === true);
   const adopt = useAdoption(projectId, load);
-  const row = (c: KgClaim) => (
-    <ClaimRow key={c.id} claim={c} sharedBy={sharedBy.get(c.id)} adoptedFrom={adoptedFrom.get(c.id)} onOpenSources={drawer.open} org={org} adopt={adopt} sourceKinds={kinds.byClaim.get(c.id)} closed={closed} />
+  const row = (c: KgClaim, grouped = false) => (
+    <ClaimRow key={c.id} claim={c} sharedBy={sharedBy.get(c.id)} adoptedFrom={adoptedFrom.get(c.id)} onOpenSources={drawer.open} projectId={projectId} canPublish={grouped && data?.canPromoteToOrg === true} adopt={adopt} sourceKinds={kinds.byClaim.get(c.id)} closed={closed} />
   );
 
   return (
@@ -157,7 +156,7 @@ export function ProjectBrainPanel({ projectId }: { projectId: string }) {
                   <div className="flex flex-col gap-1" data-testid="project-brain-conflicts">
                     <span className="text-11 text-muted-foreground">{t("projectBrain.conflictsHelp")}</span>
                     <ul className="flex flex-col gap-1">
-                      {reasoning.conflicts.map(row)}
+                      {reasoning.conflicts.map((c) => row(c))}
                     </ul>
                   </div>
                 ) : null}
@@ -165,7 +164,7 @@ export function ProjectBrainPanel({ projectId }: { projectId: string }) {
                   <div className="flex flex-col gap-1" data-testid="project-brain-hypotheses">
                     <span className="text-11 text-muted-foreground">{t("projectBrain.hypothesesHelp")}</span>
                     <ul className="flex flex-col gap-1">
-                      {reasoning.hypotheses.map(row)}
+                      {reasoning.hypotheses.map((c) => row(c))}
                     </ul>
                   </div>
                 ) : null}
@@ -179,7 +178,7 @@ export function ProjectBrainPanel({ projectId }: { projectId: string }) {
                   <span className="font-mono text-11 text-muted-foreground">{g.claims.length}</span>
                 </div>
                 <ul className="flex flex-col gap-1">
-                  {g.claims.map(row)}
+                  {g.claims.map((c) => row(c, true))}
                 </ul>
               </div>
             ))}
@@ -380,37 +379,6 @@ function CrossSourceReasoning({ projectId, reasoning, error, onOpenSources }: {
   );
 }
 
-type OrgPromotionState =
-  | { readonly kind: "busy" }
-  | { readonly kind: "done"; readonly result: PromotionResults["results"][number] }
-  | { readonly kind: "failed"; readonly text: PromotionFailure };
-
-interface OrgPromotion {
-  /** 服务端说这个人能记到组织记忆（组织 lead / admin）；false ⇒ 不出入口 */
-  readonly enabled: boolean;
-  readonly states: ReadonlyMap<string, OrgPromotionState>;
-  readonly promote: (claimId: string, choice?: PromotionChoice["choice"]) => void;
-}
-
-/** 「记到组织记忆」：一次记一条，逐条保存结果；相近（needs_choice）时把选择再交回同一接口。 */
-function useOrgPromotion(projectId: string, enabled: boolean): OrgPromotion {
-  const [states, setStates] = React.useState<ReadonlyMap<string, OrgPromotionState>>(new Map());
-  const set = React.useCallback((claimId: string, state: OrgPromotionState) => {
-    setStates((prev) => new Map(prev).set(claimId, state));
-  }, []);
-  const promote = React.useCallback((claimId: string, choice?: PromotionChoice["choice"]) => {
-    set(claimId, { kind: "busy" });
-    void promoteToOrg(projectId, [claimId], choice ? [{ claimId, choice }] : undefined)
-      .then((out) => {
-        const result = out.results.find((r) => r.claimId === claimId);
-        if (result === undefined) set(claimId, { kind: "failed", text: { key: "projectBrain.missingResult" } });
-        else set(claimId, { kind: "done", result });
-      })
-      .catch((e: unknown) => set(claimId, { kind: "failed", text: { cause: e } }));
-  }, [projectId, set]);
-  return { enabled, states, promote };
-}
-
 type AdoptionState =
   | { readonly kind: "editing"; readonly rationale: string }
   | { readonly kind: "busy"; readonly rationale: string }
@@ -470,13 +438,12 @@ interface AdoptedFrom extends KgAdoptedDecision {
   readonly sourceStatement: string | null;
 }
 
-function ClaimRow({ claim, sharedBy, adoptedFrom, onOpenSources, org, adopt, sourceKinds, closed }: {
-  claim: KgClaim; sharedBy?: string; adoptedFrom?: AdoptedFrom; onOpenSources: (claimId: string) => void; org: OrgPromotion; adopt: Adoption;
+function ClaimRow({ claim, sharedBy, adoptedFrom, onOpenSources, projectId, canPublish, adopt, sourceKinds, closed }: {
+  claim: KgClaim; sharedBy?: string; adoptedFrom?: AdoptedFrom; onOpenSources: (claimId: string) => void; projectId: string; canPublish: boolean; adopt: Adoption;
   sourceKinds?: readonly EvidenceKind[]; closed: ReadonlySet<EvidenceKind>;
 }) {
   const { locale, t } = useI18n();
   const tone = claim.triState === "confirmed" ? "success" : claim.triState === "conflict" ? "danger" : "warning";
-  const state = org.states.get(claim.id);
   const adoption = adopt.states.get(claim.id);
   const adoptable = isAdoptableClaimKind(claim.kind) && sharedBy === undefined;
   return (
@@ -527,17 +494,7 @@ function ClaimRow({ claim, sharedBy, adoptedFrom, onOpenSources, org, adopt, sou
             {t("projectBrain.adopt")}
           </Button>
         ) : null}
-        {org.enabled && state?.kind !== "done" ? (
-          <Button
-            size="xs"
-            variant="outline"
-            disabled={state?.kind === "busy"}
-            onClick={() => org.promote(claim.id)}
-            data-testid={`project-brain-promote-org-${claim.id}`}
-          >
-            {t("projectBrain.rememberOrg")}
-          </Button>
-        ) : null}
+
       </div>
       {adoption !== undefined && (adoption.kind === "editing" || adoption.kind === "busy") ? (
         <div className="flex flex-col gap-1.5" data-testid={`project-brain-adopt-form-${claim.id}`}>
@@ -569,40 +526,13 @@ function ClaimRow({ claim, sharedBy, adoptedFrom, onOpenSources, org, adopt, sou
           {adoption.kind === "done" ? t("projectBrain.adopted") : describeAdoptFailure(adoption.text.cause, locale)}
         </div>
       ) : null}
-      {state !== undefined && state.kind !== "busy" ? (
-        <div className="flex items-center gap-2 text-11 text-muted-foreground" data-testid={`project-brain-promote-org-result-${claim.id}`}>
-          <span>{state.kind === "failed" ? ("key" in state.text ? t(state.text.key) : describePromoteFailure(state.text.cause, locale)) : describePromoteResult(state.result, locale)}</span>
-          {state.kind === "done" && state.result.outcome === "needs_choice" ? (
-            <>
-              <Button size="xs" variant="outline" onClick={() => org.promote(claim.id, "merge")} data-testid={`project-brain-promote-org-merge-${claim.id}`}>{t("projectBrain.merge")}</Button>
-              <Button size="xs" variant="ghost" onClick={() => org.promote(claim.id, "coexist")} data-testid={`project-brain-promote-org-coexist-${claim.id}`}>{t("projectBrain.coexist")}</Button>
-            </>
-          ) : null}
+      {canPublish ? (
+        <div className="flex flex-col items-start">
+          <ProjectOrgPublication projectId={projectId} claim={claim} />
         </div>
       ) : null}
     </li>
   );
-}
-
-function describePromoteResult(r: PromotionResults["results"][number], locale: Locale = "zh-CN"): string {
-  switch (r.outcome) {
-    case "promoted": return translate(locale, "projectBrain.reason.promoted");
-    case "merged_into_existing": return translate(locale, "projectBrain.reason.merged");
-    case "coexisting": return translate(locale, "projectBrain.reason.coexisting");
-    case "needs_choice": return translate(locale, "projectBrain.reason.choose");
-    case "rejected":
-      if (r.code === "KG_EVIDENCE_REVOKED") return translate(locale, "projectBrain.reason.revokedSource");
-      if (r.code === "KG_CONTESTED_NEEDS_RESOLUTION") return translate(locale, "projectBrain.reason.promoteConflict");
-      return translate(locale, "projectBrain.reason.promoteNotFound");
-  }
-}
-
-function describePromoteFailure(e: unknown, locale: Locale = "zh-CN"): string {
-  const code = knowledgeGraphErrorCode(e);
-  if (code === "KG_NOT_OWNER") return translate(locale, "projectBrain.reason.promoteRole");
-  if (code === "KG_NOT_VISIBLE") return translate(locale, "projectBrain.reason.promoteNoAccess");
-  if (e instanceof ApiError) return httpFailureText(e.status, locale);
-  return e instanceof Error ? e.message : translate(locale, "projectBrain.reason.promoteFailed");
 }
 
 function describeFailure(e: unknown, locale: Locale = "zh-CN"): string {
