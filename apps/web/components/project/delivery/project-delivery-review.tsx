@@ -228,7 +228,7 @@ export function ProjectDeliveryReview({
             onPinned={refreshOverview}
           />}
           {!missingData && overview && pinned && sourceKey && <PinnedDeliverySource
-            key={sourceKey}
+            key={`source:${sourceKey}`}
             projectId={overview.projectId}
             bindingId={pinned.bindingId}
             version={pinned.version}
@@ -236,7 +236,7 @@ export function ProjectDeliveryReview({
             onSource={updateWorkshopSource}
           />}
           {!missingData && overview && pinned?.deliveryCode === activeItem.code && sourceKey && <DeliveryClientReview
-            key={sourceKey}
+            key={`review:${sourceKey}`}
             projectId={overview.projectId}
             deliveryCode={activeItem.code}
             bindingId={pinned.bindingId}
