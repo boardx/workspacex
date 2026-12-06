@@ -45,12 +45,18 @@ export function GuidedResearchConversation({ node, messages, message, onMessageC
     if (area && followLatest.current) area.scrollTop = area.scrollHeight;
   }, [messages.length, proposal?.id, processing]);
   const composer = React.useRef<HTMLTextAreaElement>(null);
+  const returnToComposer = React.useRef(false);
+  React.useEffect(() => {
+    if (busy || !returnToComposer.current) return;
+    returnToComposer.current = false;
+    if (document.activeElement === document.body) composer.current?.focus();
+  }, [busy]);
   const messageLimit = C.GuidedResearchMessageInput.maxLength!;
   const tooLong = message.trim().length > messageLimit;
   const limitId = React.useId();
   function insertPrompt(prompt: string) {
     const field = composer.current;
-    if (field && field.selectionStart !== field.selectionEnd) {
+    if (field && (field.selectionStart !== field.selectionEnd || field.selectionStart < message.length)) {
       const start = field.selectionStart;
       onMessageChange(message.slice(0, start) + prompt + message.slice(field.selectionEnd));
       field.focus();
@@ -60,7 +66,11 @@ export function GuidedResearchConversation({ node, messages, message, onMessageC
     onMessageChange(message.trim() ? `${message}\n${prompt}` : prompt);
     composer.current?.focus();
   }
-  function send() { if (!busy && !tooLong && message.trim()) onSend(message); }
+  function send() {
+    if (busy || tooLong || !message.trim()) return;
+    returnToComposer.current = true;
+    onSend(message);
+  }
   return <section className={embedded ? "flex h-full min-h-0 flex-col" : "flex h-full min-h-0 flex-col rounded-xl border border-border bg-card p-5 shadow-sm"} data-testid="research-skill-assistant">
     {!embedded && <h2 className="font-semibold">{t("research.assistant.name")}</h2>}
     <p className="mt-2 text-12 text-muted-foreground">{t("research.conversation.hint")}</p>

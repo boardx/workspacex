@@ -250,7 +250,7 @@ export const researchZhCN = {
   "research.conversation.keyboard": "Enter 发送 · Shift+Enter 换行",
   "research.conversation.you": "你",
   "research.conversation.current": "当前：{label}",
-  "research.conversation.proposal": "「{label}」内容已显示在右侧。可以继续对话修改，或应用以下建议。",
+  "research.conversation.proposal": "可展开查看「{label}」的建议内容，继续对话修改，或直接应用。",
   "research.chapters.heading": "报告章节",
   "research.chapters.add": "新增章节",
   "research.chapters.up": "章节上移",
