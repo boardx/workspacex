@@ -95,9 +95,10 @@ export async function createProject(input: {
  * 就照什么顺序渲染，不要在组件里再 sort 一次。
  * 多个标签用逗号连成一个 query 参数（服务端两种形式都吃）。
  */
-export async function listMyProjects(q?: string, tags?: readonly string[]): Promise<ListMyProjectsOut> {
+export async function listMyProjects(q?: string, tags?: readonly string[], signal?: AbortSignal): Promise<ListMyProjectsOut> {
   const wanted = (tags ?? []).map((t) => t.trim()).filter((t) => t !== "");
   return apiRequest<ListMyProjectsOut>(designWorkbench.operations.listMyProjects.path, {
+    signal,
     query: {
       q: q !== undefined && q.trim() !== "" ? q.trim() : undefined,
       tags: wanted.length > 0 ? wanted.join(",") : undefined,
