@@ -107,7 +107,7 @@ export function ExpertPickerDialog({
               {filteredExperts.length ? <ul className="divide-y divide-border">{filteredExperts.map((expert) => {
                 const isOriginal = original.has(expert.expertId);
                 const isChecked = selected.has(expert.expertId);
-                return <li key={expert.expertId} className="flex items-start gap-3 p-4 transition-colors hover:bg-muted/40">
+                return <li key={expert.expertId} style={{ overflowWrap: "anywhere" }} className="flex items-start gap-3 p-4 transition-colors hover:bg-muted/40">
                   <Checkbox
                     aria-label={t("itv.picker.select", { name: expert.displayName })}
                     checked={isChecked}
@@ -115,7 +115,7 @@ export function ExpertPickerDialog({
                     onChange={(event) => toggle(expert.expertId, event.currentTarget.checked)}
                   />
                   <ExpertAvatarEditor expertId={expert.expertId} displayName={expert.displayName} compact />
-                  <div className="min-w-0 flex-1" style={{ overflowWrap: "anywhere" }}>
+                  <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2"><strong>{expert.displayName}</strong><span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] text-primary">{interviewCategoryText(expert.category, locale)}</span>{isOriginal && <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Check className="size-3" aria-hidden />{t("itv.picker.added")}</span>}</div>
                     <p className="mt-1 text-xs text-muted-foreground">{expert.role}</p>
                     <p className="mt-2 line-clamp-2 text-xs leading-5 text-muted-foreground">{expert.bio}</p>
