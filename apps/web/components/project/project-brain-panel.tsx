@@ -1,5 +1,7 @@
 "use client";
 import * as React from "react";
+import Link from "next/link";
+import { ORGANIZATION_BRAIN_HREF } from "@/lib/brain-view";
 import { useI18n } from "@/lib/i18n/provider";
 import type { Locale } from "@/lib/i18n/locale";
 import { translate } from "@/lib/i18n/messages";
@@ -23,7 +25,7 @@ import {
 } from "@/lib/knowledge-graph-api";
 import { httpFailureText } from "@/lib/http-failure-text";
 import { ApiError } from "@/lib/api-client";
-import { ClaimTimeBadges } from "@/components/chat/knowledge/claim-time-badges";
+import { ClaimTimeBadges, formatClaimDate } from "@/components/chat/knowledge/claim-time-badges";
 import { ClaimSourceDrawer } from "@/components/chat/knowledge/claim-source-drawer";
 import { useClaimSourcesDrawer } from "@/components/chat/knowledge/knowledge-panel";
 
@@ -80,11 +82,11 @@ export function evidenceSourceKinds(evidence: readonly Pick<KgEvidenceAnchor, "s
   return ProjectEvidenceSourceKind.options.filter((k) => seen.has(k));
 }
 
-export function ProjectBrainPanel({ projectId }: { projectId: string }) {
-  return <ProjectBrainContent key={projectId} projectId={projectId} />;
+export function ProjectBrainPanel({ projectId, canAdopt = true }: { projectId: string; canAdopt?: boolean }) {
+  return <ProjectBrainContent key={projectId} projectId={projectId} canAdopt={canAdopt} />;
 }
 
-function ProjectBrainContent({ projectId }: { projectId: string }) {
+function ProjectBrainContent({ projectId, canAdopt }: { projectId: string; canAdopt: boolean }) {
   const { locale, t } = useI18n();
   const [data, setData] = React.useState<ProjectKnowledge | null>(null);
   const [loading, setLoading] = React.useState(false);
@@ -120,7 +122,23 @@ function ProjectBrainContent({ projectId }: { projectId: string }) {
   const groups = KIND_ORDER
     .map((kind) => ({ kind, claims: (data?.claims ?? []).filter((c) => c.kind === kind) }))
     .filter((g) => g.claims.length > 0);
+  const decisionCount = groups.find((group) => group.kind === "decision")?.claims.length ?? 0;
   const reasoning = reasoningView(data?.claims ?? []);
+  const focusDecision = React.useCallback(() => {
+    const hash = window.location.hash.slice(1);
+    if (!hash.startsWith("project-brain-decision-")) return;
+    let id: string;
+    try { id = decodeURIComponent(hash); } catch { return; }
+    const item = document.getElementById(id);
+    item?.focus();
+    item?.scrollIntoView?.({ block: "center" });
+  }, []);
+  React.useEffect(() => {
+    if (data === null) return;
+    focusDecision();
+    window.addEventListener("hashchange", focusDecision);
+    return () => window.removeEventListener("hashchange", focusDecision);
+  }, [data, focusDecision]);
   const sharedBy = React.useMemo(
     () => new Map((data?.sharedFromPersonal ?? []).map((x) => [x.claimId, x.sharedByName] as const)),
     [data?.sharedFromPersonal],
@@ -133,12 +151,32 @@ function ProjectBrainContent({ projectId }: { projectId: string }) {
   const drawer = useClaimSourcesDrawer(kinds.load);
   const adopt = useAdoption(projectId, load);
   const row = (c: KgClaim, grouped = false) => (
-    <ClaimRow key={c.id} claim={c} decisionTarget={grouped && c.kind === "decision"} knownDecisions={adoptedFrom} sharedBy={sharedBy.get(c.id)} adoptedFrom={adoptedFrom.get(c.id)} onOpenSources={drawer.open} projectId={projectId} canPublish={grouped && data?.canPromoteToOrg === true} adopt={adopt} sourceKinds={kinds.byClaim.get(c.id)} closed={closed} />
+    <ClaimRow key={c.id} claim={c} decisionTarget={grouped && c.kind === "decision"} knownDecisions={adoptedFrom} sharedBy={sharedBy.get(c.id)} adoptedFrom={adoptedFrom.get(c.id)} onOpenSources={drawer.open} projectId={projectId} canPublish={grouped && data?.canPromoteToOrg === true} canAdopt={canAdopt} adopt={adopt} sourceKinds={kinds.byClaim.get(c.id)} closed={closed} />
   );
 
   return (
     <section data-testid="project-brain">
       <SectionTitle meta={data ? t("projectBrain.summary", { claims: data.claims.length, objects: data.objects.length }) : t("projectBrain.memory")}>{t("projectBrain.brain")}</SectionTitle>
+      {data && !error ? (
+        <section aria-labelledby="project-decision-heading" className="mb-3 space-y-2 rounded-lg border border-border bg-card p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 id="project-decision-heading" className="text-16 font-semibold">{t("projectBrain.decisionArea")}</h3>
+            <Link href={ORGANIZATION_BRAIN_HREF} className="text-12 underline underline-offset-2">{t("brain.organization.title")}</Link>
+          </div>
+          <p className="text-12 text-muted-foreground">{t("projectBrain.decisionScope")}</p>
+          {decisionCount > 0 ? (
+            <a href="#project-brain-decisions" className="block text-12 underline underline-offset-2">
+              {t("projectBrain.decisionCount", { count: decisionCount })}
+            </a>
+          ) : <p className="text-12">{t("projectBrain.noDecision")}</p>}
+          {crossReasoning && (crossReasoning.conflicts.length || crossReasoning.gaps.length) ? (
+            <a href="#project-brain-review" className="block text-12 underline underline-offset-2">
+              {t("projectBrain.decisionReview", { conflicts: crossReasoning.conflicts.length, gaps: crossReasoning.gaps.length })}
+            </a>
+          ) : null}
+          {!canAdopt ? <p className="text-12 text-muted-foreground">{t("projectBrain.readOnlyDecision")}</p> : null}
+        </section>
+      ) : null}
       <Card>
         {error !== null ? (
           <div className="flex items-center gap-2 p-4">
@@ -181,7 +219,7 @@ function ProjectBrainContent({ projectId }: { projectId: string }) {
             ) : null}
             <CrossSourceReasoning projectId={projectId} reasoning={crossReasoning} error={crossReasoningError} onOpenSources={drawer.open} />
             {groups.map((g) => (
-              <div key={g.kind} className="flex flex-col gap-1.5 p-3.5" data-testid={`project-brain-group-${g.kind}`}>
+              <div key={g.kind} id={g.kind === "decision" ? "project-brain-decisions" : undefined} className="flex flex-col gap-1.5 p-3.5" data-testid={`project-brain-group-${g.kind}`}>
                 <div className="flex items-center gap-2">
                   <span className="text-12 font-medium">{graphClaimKindLabel(g.kind, locale)}</span>
                   <span className="font-mono text-11 text-muted-foreground">{g.claims.length}</span>
@@ -317,7 +355,7 @@ function CrossSourceReasoning({ projectId, reasoning, error, onOpenSources }: {
   };
   if (reasoning === null || (reasoning.conflicts.length === 0 && reasoning.gaps.length === 0 && reasoning.chains.length === 0)) return null;
   return (
-    <div className="flex flex-col gap-3 bg-muted/20 p-3.5" data-testid="project-brain-cross-reasoning">
+    <div className="flex flex-col gap-3 bg-muted/20 p-3.5" id="project-brain-review" data-testid="project-brain-cross-reasoning">
       {reasoning.conflicts.length > 0 ? (
         <div className="flex flex-col gap-1" data-testid="project-brain-cross-conflicts">
           <div className="flex items-center gap-2">
@@ -463,18 +501,20 @@ interface AdoptedFrom extends KgAdoptedDecision {
   readonly sourceStatement: string | null;
 }
 
-function ClaimRow({ claim, sharedBy, adoptedFrom, decisionTarget, knownDecisions, onOpenSources, projectId, canPublish, adopt, sourceKinds, closed }: {
-  claim: KgClaim; sharedBy?: string; adoptedFrom?: AdoptedFrom; decisionTarget: boolean; knownDecisions: ReadonlyMap<string, AdoptedFrom>; onOpenSources: (claimId: string) => void; projectId: string; canPublish: boolean; adopt: Adoption;
+function ClaimRow({ claim, sharedBy, adoptedFrom, decisionTarget, knownDecisions, onOpenSources, projectId, canPublish, canAdopt, adopt, sourceKinds, closed }: {
+  claim: KgClaim; sharedBy?: string; adoptedFrom?: AdoptedFrom; decisionTarget: boolean; knownDecisions: ReadonlyMap<string, AdoptedFrom>; onOpenSources: (claimId: string) => void; projectId: string; canPublish: boolean; canAdopt: boolean; adopt: Adoption;
   sourceKinds?: readonly EvidenceKind[]; closed: ReadonlySet<EvidenceKind>;
 }) {
   const { locale, t } = useI18n();
   const tone = claim.triState === "confirmed" ? "success" : claim.triState === "conflict" ? "danger" : "warning";
   const adoption = adopt.states.get(claim.id);
-  const adoptable = isAdoptableClaimKind(claim.kind) && !claim.expired && !claim.notYetEffective && sharedBy === undefined;
+  const decisionId = decisionTarget ? `project-brain-decision-${claim.id}` : undefined;
+  const adoptionDate = adoptedFrom ? formatClaimDate(adoptedFrom.adoptedAt, locale) : null;
+  const adoptable = canAdopt && isAdoptableClaimKind(claim.kind) && !claim.expired && !claim.notYetEffective && sharedBy === undefined;
   return (
-    <li id={decisionTarget ? `project-brain-decision-${claim.id}` : undefined} tabIndex={decisionTarget ? -1 : undefined} className="flex flex-col gap-1 text-12" data-testid={`project-brain-claim-${claim.id}`}>
-      <div className="flex items-start gap-2">
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5 leading-relaxed">
+    <li id={decisionId} tabIndex={decisionTarget ? -1 : undefined} className="flex flex-col gap-1 text-12" data-testid={`project-brain-claim-${claim.id}`}>
+      <div className="flex flex-wrap items-start gap-2">
+        <span className="flex min-w-[min(100%,12rem)] flex-1 flex-col gap-0.5 leading-relaxed">
           <span>{claim.statement}</span>
           {sharedBy !== undefined ? (
             <span className="text-11 text-muted-foreground" data-testid={`project-brain-shared-by-${claim.id}`}>{sharedPersonalLabel(sharedBy, locale)}</span>
@@ -482,9 +522,16 @@ function ClaimRow({ claim, sharedBy, adoptedFrom, decisionTarget, knownDecisions
           <ClaimTimeBadges claim={claim} />
           {adoptedFrom !== undefined ? (
             <span className="text-11 text-muted-foreground" data-testid={`project-brain-adopted-from-${claim.id}`}>
-              {adoptedFrom.sourceStatement !== null ? t("projectBrain.adoptedFrom", { statement: adoptedFrom.sourceStatement }) : t("projectBrain.adoptedMissing")}
-              {t("projectBrain.adoptionRationale", { rationale: adoptedFrom.rationale })}
-              {t("projectBrain.adoptionBy", { actor: adoptedFrom.adoptedBy })}
+              <span className="block">
+                {adoptedFrom.sourceStatement === claim.statement ? t("projectBrain.adoptedMatchingSource")
+                  : adoptedFrom.sourceStatement ? t("projectBrain.adoptedFrom", { statement: adoptedFrom.sourceStatement })
+                    : t("projectBrain.adoptedMissing")}
+              </span>
+              <span className="block">{t("projectBrain.adoptionRationale", { rationale: adoptedFrom.rationale })}</span>
+              <span className="block">
+                {t("projectBrain.adoptionBy", { actor: adoptedFrom.adoptedBy })}
+                {adoptionDate ? <> · <time dateTime={adoptedFrom.adoptedAt}>{adoptionDate}</time></> : null}
+              </span>
             </span>
           ) : null}
           {sourceKinds !== undefined && sourceKinds.length > 0 ? (
@@ -507,7 +554,7 @@ function ClaimRow({ claim, sharedBy, adoptedFrom, decisionTarget, knownDecisions
             </span>
           ) : null}
         </span>
-        <Badge tone={tone === "success" ? "primary" : "outline"}>{Object.hasOwn(KG_TRI_STATE_LABEL_ZH, claim.triState) ? graphTriStateLabel(claim.triState, locale) : claim.triState}</Badge>
+        <Badge tone={tone === "success" ? "primary" : "outline"}>{claim.triState === "confirmed" ? t("brain.organization.state.confirmed") : Object.hasOwn(KG_TRI_STATE_LABEL_ZH, claim.triState) ? graphTriStateLabel(claim.triState, locale) : claim.triState}</Badge>
         <span className="shrink-0 font-mono text-11 text-muted-foreground" title={t("projectBrain.evidenceCounts")}>
           +{claim.supportingCount} / −{claim.contradictingCount}
         </span>
@@ -515,6 +562,12 @@ function ClaimRow({ claim, sharedBy, adoptedFrom, decisionTarget, knownDecisions
         {sharedBy === undefined ? (
           <Button size="xs" variant="ghost" onClick={() => onOpenSources(claim.id)} data-testid={`project-brain-sources-${claim.id}`}>{t("projectBrain.sources")}</Button>
         ) : null}
+        {decisionId ? <Button size="xs" variant="ghost" asChild>
+          <Link href={`/projects/${encodeURIComponent(projectId)}?tab=brain#${encodeURIComponent(decisionId)}`}
+            aria-label={t("projectBrain.decisionLinkNamed", { statement: claim.statement })}>
+            {t("projectBrain.decisionLink")}
+          </Link>
+        </Button> : null}
         {adoptable && (adoption === undefined || adoption.kind === "failed") ? (
           <Button size="xs" variant="outline" onClick={() => adopt.open(claim.id)} data-testid={`project-brain-adopt-${claim.id}`}>
             {t("projectBrain.adopt")}
@@ -524,7 +577,9 @@ function ClaimRow({ claim, sharedBy, adoptedFrom, decisionTarget, knownDecisions
       </div>
       {adoption !== undefined && (adoption.kind === "editing" || adoption.kind === "busy") ? (
         <div className="flex flex-col gap-1.5" data-testid={`project-brain-adopt-form-${claim.id}`}>
+          <p className="text-11 text-muted-foreground">{t("projectBrain.adoptionCriteria")}</p>
           <Textarea
+            aria-label={t("projectBrain.rationalePlaceholder", { max: KG_ADOPT_RATIONALE_MAX })}
             value={adoption.rationale}
             maxLength={KG_ADOPT_RATIONALE_MAX}
             disabled={adoption.kind === "busy"}

@@ -746,7 +746,7 @@ function renderTab(
         />
       );
     case "content": return <ProjectContent projectId={projectId} canWrite={ROLE_CAN_WRITE[view] && !orgDisabled} sub={sub} />;
-    case "brain": return <TabBrain projectId={projectId} evidenceId={evidenceId} />;
+    case "brain": return <TabBrain projectId={projectId} evidenceId={evidenceId} canAdopt={ROLE_CAN_WRITE[view] && !orgDisabled} />;
     case "research": return <TabResearch view={view} readOnly={orgDisabled} sub={sub} projectId={projectId} evidenceId={evidenceId} />;
     case "prep":
       return (

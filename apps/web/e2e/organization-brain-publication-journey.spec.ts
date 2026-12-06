@@ -77,6 +77,12 @@ test("adopts project evidence, publishes the decision, and cites it in a separat
   const { decisionClaimId } = knowledgeGraph.adoptProjectDecision.out.parse(await adoption.json());
   const decisionGroup = page.getByTestId("project-brain-group-decision");
   await expect(decisionGroup.getByTestId(`project-brain-adopted-from-${decisionClaimId}`)).toContainText("把上线前的复核提前量纳入交付验收");
+  const decisionLink = decisionGroup.getByRole("link", { name: `打开项目决策：${statement}` });
+  const decisionUrl = `/projects/${projectId}?tab=brain#project-brain-decision-${decisionClaimId}`;
+  await expect(decisionLink).toHaveAttribute("href", decisionUrl);
+  await page.goto(decisionUrl);
+  await expect(decisionGroup.getByTestId(`project-brain-claim-${decisionClaimId}`)).toBeFocused();
+  await page.screenshot({ path: info.outputPath("14-01-project-decision-record.png") });
   await decisionGroup.getByTestId(`project-brain-sources-${decisionClaimId}`).click();
   const sourceLink = page.getByTestId(`kg-evidence-jump-${evidenceId}`);
   await expect(sourceLink).toHaveAttribute("href", `/projects/${projectId}?tab=brain&evidence=${evidenceId}`);
