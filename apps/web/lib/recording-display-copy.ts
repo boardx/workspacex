@@ -69,6 +69,7 @@ export const RECORDING_DISPLAY_ZH = {
   "rec.project.tabs.insight": "洞察",
   "rec.project.tabs.artifact": "产物",
   "rec.project.tabs.material": "材料",
+  "rec.project.splitPreview": "{time} 的重叠语音需对照录音确定分割点。本预览未提供这一段音频，原段保持不变。",
   "rec.project.clipUnavailable": "此预览没有可播放的音频。代表片段开始于 {time}。",
   "rec.project.correction.listen": "听这一段",
   "rec.project.correction.replace": "改为「合同文本」",

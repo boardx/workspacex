@@ -341,6 +341,7 @@ function ResearchHome({ onNavigate, projectId = null }: { onNavigate: (step: Gui
   };
   const [selectedTags, setSelectedTags] = React.useState<readonly string[]>([]);
   const [statusFilter, setStatusFilter] = React.useState<GuidedResearchHomeFilter>();
+  const searchInput = React.useRef<HTMLInputElement>(null);
   const [query, setQuery] = React.useState("");
   const [sort, setSort] = React.useState<HistorySort>("recent");
   const [revision, setRevision] = React.useState(0);
@@ -366,10 +367,14 @@ function ResearchHome({ onNavigate, projectId = null }: { onNavigate: (step: Gui
   const visible = (history ?? []).filter(item => guidedResearchMatchesHomeFilter(item, statusFilter) && matchesTags(item.tags, selectedTags) &&
     matchesQuery(query, [item.title, item.brief.topic, item.brief.goal], item.tags))
     .sort((a, b) => (Date.parse(b.updatedAt) - Date.parse(a.updatedAt)) * (sort === "recent" ? 1 : -1));
+  const resultCount = history === null ? undefined
+    : visible.length !== history.length
+      ? t("research.home.matchCount", { visible: visible.length, total: history.length })
+      : t("research.home.count", { count: history.length });
   return <section data-testid="research-home-page" data-reference-layout="research-list" className={`${RESOURCE_PAGE_CLASS} flex flex-col gap-4`}>
     <ResourcePageHeader
       title={t("navigation.research")}
-      meta={history ? t("research.home.count", { count: history.length }) : undefined}
+      meta={resultCount}
       action={<WorkflowActionButton type="button" variant="primary" data-testid="research-create" asChild>
         <a href={createHref} onClick={startResearch}><Plus className="size-4" aria-hidden />{t("research.home.create")}</a>
       </WorkflowActionButton>}
@@ -377,7 +382,7 @@ function ResearchHome({ onNavigate, projectId = null }: { onNavigate: (step: Gui
     <label className="relative block w-full sm:max-w-md">
       <span className="sr-only">{t("research.home.search")}</span>
       <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-      <Input data-testid="research-history-search" maxLength={100} value={query} onChange={event => setQuery(event.target.value)}
+      <Input ref={searchInput} data-testid="research-history-search" maxLength={100} value={query} onChange={event => setQuery(event.target.value)}
         placeholder={searchPlaceholder(t("research.business"), locale)} className="h-9 pl-9" />
     </label>
     <div className="flex flex-wrap items-center gap-3"><TagFilterBar tags={tags.map(tag => ({ tag }))} selected={selectedTags} onChange={setSelectedTags} prefix="research-history" business={t("research.business")} /><Button variant="ghost" className="ml-auto" data-testid="research-history-sort" aria-label={t("research.home.sort", { sort: t(sort === "recent" ? "research.home.recent" : "research.home.oldest") })} onClick={() => setSort(sort === "recent" ? "oldest" : "recent")}>{t(sort === "recent" ? "research.home.recent" : "research.home.oldest")}</Button></div>
@@ -386,15 +391,21 @@ function ResearchHome({ onNavigate, projectId = null }: { onNavigate: (step: Gui
     <section ref={historyRegion} tabIndex={-1} aria-busy={history === null && !loadFailed} className="space-y-3" data-testid="research-history" aria-label={t("research.home.history")}>
       {history === null && !loadFailed && <div data-testid="research-history-loading" className={`${RESOURCE_GRID_CLASS} animate-pulse`}>{[1,2,3,4].map(key => <div key={key} className="h-64 rounded-lg bg-muted" />)}</div>}
       {loadFailed && <div role="alert" data-testid="research-history-error" className="rounded-lg border border-destructive p-6 text-12 text-destructive">{t("research.home.loadFailed")}<Button variant="outline" className="ml-3" onClick={() => { retryFocus.current = true; setRevision(value => value + 1); }}>{t("ui.retry")}</Button></div>}
-      {history && visible.length === 0 && !loadFailed && <div data-testid="research-history-empty" className="flex min-h-64 flex-col items-center justify-center gap-4 rounded-lg border border-dashed p-6 text-center text-12 text-muted-foreground"><p>{t(history.length ? statusFilter ? "research.home.noStatusMatches" : "research.home.noMatches" : "research.home.empty")}</p>{statusFilter || selectedTags.length > 0 || query.trim() ? <Button variant="outline" onClick={() => { if (statusFilter) setStatusFilter(undefined); else { setSelectedTags([]); setQuery(""); } }}>{t(statusFilter ? "research.home.clearStatus" : "research.home.clearFilters")}</Button> : null}</div>}
+      {history && visible.length === 0 && !loadFailed && <div data-testid="research-history-empty" className="flex min-h-64 flex-col items-center justify-center gap-4 rounded-lg border border-dashed p-6 text-center text-12 text-muted-foreground"><p>{t(history.length ? statusFilter ? "research.home.noStatusMatches" : "research.home.noMatches" : "research.home.empty")}</p>{statusFilter || selectedTags.length > 0 || query.trim() ? <Button variant="outline" onClick={() => { if (statusFilter) setStatusFilter(undefined); else { setSelectedTags([]); setQuery(""); } searchInput.current?.focus(); }}>{t(statusFilter ? "research.home.clearStatus" : "research.home.clearFilters")}</Button> : null}</div>}
       {visible.length > 0 && <div className={RESOURCE_GRID_CLASS}>{visible.map(item => {
         const presentation = guidedResearchHomePresentation(item, locale);
         const completed = item.status === "completed";
         const nextStep = completed ? "report" : stageToStep(item.resumeStage);
+        const hasUpdateDate = Number.isFinite(Date.parse(item.updatedAt));
         return <ResearchHistoryCard key={item.sessionId} testId={`research-history-${item.sessionId}`} title={item.title}
         status={<Badge tone={presentation.statusTone}>{presentation.statusLabel}</Badge>}
         description={item.brief.goal} tags={item.tags}
-        metadata={<><span>{t("research.sources.count", { count: item.sourceCount })}</span><time>{t("research.home.updatedAt", { date: new Date(item.updatedAt).toLocaleDateString(locale) })}</time></>}
+        metadata={<>
+          <span>{t("research.sources.count", { count: item.sourceCount })}</span>
+          <time dateTime={hasUpdateDate ? item.updatedAt : undefined}>
+            {hasUpdateDate ? t("research.home.updatedAt", { date: new Date(item.updatedAt).toLocaleDateString(locale) }) : t("research.home.unknownUpdate")}
+          </time>
+        </>}
         primaryAction={<WorkflowActionButton variant="primary" asChild data-testid={`${completed ? "research-view" : "research-continue"}-${item.sessionId}`}>
           <a href={withProjectId(guidedResearchRoute(item.sessionId, stageForStep(nextStep)), projectId)} onClick={(event) => {
             if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
