@@ -118,7 +118,18 @@ test("adopts project evidence, publishes the decision, and cites it in a separat
 
   await page.setViewportSize({ width: 1280, height: 1000 });
   await page.goto("/chat");
-  await page.getByTestId("copilotkit-v2-input").fill(question);
+  const composer = page.getByTestId("copilotkit-v2-input");
+  await composer.fill("我的复核安排要兼顾交付时间。");
+  await page.getByRole("button", { name: "帮我做决策" }).click();
+  const decisionBrief = page.getByRole("dialog", { name: "帮我做决策" });
+  await decisionBrief.getByLabel("你要决定什么？").fill(question);
+  await decisionBrief.getByLabel("备选方案（可选）").fill("提前两个工作日，或在上线当天复核");
+  await decisionBrief.getByLabel("目标和约束（可选）").fill("按团队准则安排，保留可调时间");
+  await page.screenshot({ path: info.outputPath("13-01-personal-decision-brief.png") });
+  await decisionBrief.getByRole("button", { name: "写入消息草稿" }).click();
+  await expect(composer).toHaveValue(/我的复核安排要兼顾交付时间。/);
+  await expect(composer).toBeFocused();
+  await expect(page.getByTestId("chat-ai-markdown")).toHaveCount(0);
   await page.getByTestId("copilotkit-v2-send").click();
   const citation = page.getByTestId(`kg-citation-${publishedId}`);
   await expect(citation).toBeVisible({ timeout: 35_000 });
@@ -126,7 +137,7 @@ test("adopts project evidence, publishes the decision, and cites it in a separat
   await expect(page.getByTestId("chat-ai-markdown").getByText(`${statement} 根据查询结果回答你`, { exact: false })).toBeVisible();
   await page.getByTestId("kg-why-recall-toggle").click();
   await expect(page.getByTestId(`kg-recall-reason-${publishedId}`)).toContainText("来自组织记忆");
-  await page.screenshot({ path: info.outputPath("04-chat-organization-citation.png") });
+  await page.screenshot({ path: info.outputPath("13-02-personal-decision-citation.png") });
   await citation.click();
   await expect(page.getByTestId(`brain-org-claim-${publishedId}`)).toContainText(statement);
 });
