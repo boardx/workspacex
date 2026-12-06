@@ -196,7 +196,7 @@ function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetr
     if (!state) return;
     const stage = toGuidedResearchVisualStage({ currentNode: viewedNode, availableNodes: state.availableNodes }).current;
     const path = withProjectId(guidedResearchRoute(sessionId, stage), new URLSearchParams(window.location.search).get("projectId"));
-    if (`${window.location.pathname}${window.location.search}` !== path) window.history.replaceState({}, "", path);
+    if (window.location.pathname !== guidedResearchRoute(sessionId, stage)) window.history.replaceState(window.history.state, "", path);
   }, [viewedNode, loadingNode, browsing, chaptersOpen, sessionId, state]);
   const restoreVisualRoute = (stage: GuidedResearchVisualStage) => {
     const snapshot = snapshotRef.current;

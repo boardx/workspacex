@@ -68,11 +68,34 @@ export function GuidedResearchSixStepShell({
   }, [hasUnsavedChanges]);
   React.useEffect(() => {
     if (!sessionId || !onHistoryNavigate) return;
+    const navigation = (window as Window & { navigation?: {
+      currentEntry?: { key: string };
+      traverseTo: (key: string) => { finished: Promise<unknown> };
+    } }).navigation;
+    const entry = { href: window.location.href, state: window.history.state, key: navigation?.currentEntry?.key };
+    let allowedKey: string | undefined;
+    function guardTraversal(navigate: () => void) {
+      const destination = navigation?.currentEntry?.key;
+      const restore = () => window.history.pushState(entry.state, "", entry.href);
+      if (destination && entry.key && destination !== entry.key && navigation) {
+        const restored = navigation.traverseTo(entry.key).finished.catch(restore);
+        requestLeave(() => {
+          void restored.then(() => {
+            allowedKey = destination;
+            void navigation.traverseTo(destination).finished.catch(() => { allowedKey = undefined; navigate(); });
+          });
+        });
+      } else {
+        restore();
+        requestLeave(navigate);
+      }
+    }
     const restoreRoute = () => {
+      const replay = allowedKey !== undefined && allowedKey === navigation?.currentEntry?.key;
+      if (replay) allowedKey = undefined;
       if (window.location.pathname === "/research") {
-        if (hasUnsavedChanges) {
-          window.history.replaceState({}, "", withProjectId(guidedResearchRoute(sessionId, current), projectId));
-          requestLeave(() => onBack?.());
+        if (hasUnsavedChanges && !replay) {
+          guardTraversal(() => onBack?.());
         } else onBack?.();
         return;
       }
@@ -80,10 +103,8 @@ export function GuidedResearchSixStepShell({
       if (!match || match[1] !== encodeURIComponent(sessionId) || !Object.hasOwn(RESEARCH_STAGE_NODES, match[2]!)) return;
       const stage = canonicalResearchStage(match[2] as GuidedResearchVisualStage);
       if (!availableScreens.includes(stage) || stage === currentScreen) return;
-      if (hasUnsavedChanges) {
-        // popstate does not fire beforeunload; keep the current draft and URL until the user decides.
-        window.history.replaceState({}, "", withProjectId(guidedResearchRoute(sessionId, current), projectId));
-        requestLeave(() => onNavigate(stage));
+      if (hasUnsavedChanges && !replay) {
+        guardTraversal(() => onNavigate(stage));
       } else onHistoryNavigate(stage);
     };
     window.addEventListener("popstate", restoreRoute);
