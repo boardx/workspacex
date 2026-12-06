@@ -26,6 +26,11 @@ describe("local config", () => {
     expect(() => resolveLocalConfig({ repoRoot: tmp(), dataDir: tmp() })).toThrow(/lacks apps\/api/);
   });
 
+  it("puts API model receipts under the writable local profile", () => {
+    const c = resolveLocalConfig({ repoRoot: REPO_ROOT, dataDir: join(tmp(), "profile") });
+    expect(apiEnv(c).WORKSPACEX_CREDIT_RECEIPT_DIR).toBe(join(c.dataDir, "credit-receipts"));
+  });
+
   it("points every service at loopback and at the same model endpoint", () => {
     const c = resolveLocalConfig({ repoRoot: REPO_ROOT, dataDir: join(tmp(), "d"), ports: { api: 4200, web: 4100, ollama: 41434 } });
     const api = apiEnv(c);

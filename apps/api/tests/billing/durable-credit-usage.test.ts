@@ -1,15 +1,48 @@
 import {mkdtemp,readdir,readFile,stat,rm,mkdir,writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
+import {randomUUID} from "node:crypto";
+import {fileURLToPath} from "node:url";
 import {afterEach,expect,it,vi} from "vitest";
 import {DurableCreditUsageMeter} from "../../src/infrastructure/billing/durable-credit-usage";
 import {type OrgId,toOrgId} from "../../src/domain/org-id";
 import type {TokenUsageRecord} from "../../src/application/agent-run/ports";
+import type {DatabasePort} from "../../src/application/ports/database.port";
+import {PgTokenUsageRepository} from "../../src/infrastructure/auth/pg-token-usage-repository";
+import {creditUsageMeter,replayLegacyLocalCreditUsage} from "../../src/infrastructure/billing/credit-usage-meter";
 const org=toOrgId("durable-credit-test"),dirs:string[]=[];
 const start=(id="request")=>({requestId:id,userId:"user",runId:null,modelProvider:"provider",modelId:"model",startedAt:"2026-10-23T00:00:00Z",executionAttemptId:null,projectId:null});
 const usage=(id="request"):TokenUsageRecord=>({eventId:id,userId:"user",runId:null,modelProvider:"provider",modelId:"model",tokensTotal:11,promptTokens:10,completionTokens:1,outcome:"succeeded",totalSource:"reported"});
 async function fixture(maxPending=2){const directory=await mkdtemp(join(tmpdir(),"credit-spool-"));dirs.push(directory);const delegate={startRequest:vi.fn(async(_org:OrgId,_input:ReturnType<typeof start>)=>undefined),record:vi.fn(async(_org:OrgId,_usage:TokenUsageRecord)=>undefined)};return {directory,delegate,meter:new DurableCreditUsageMeter(delegate,{directory,maxPending,retainUntilReplay:false})};}
 afterEach(async()=>{await Promise.all(dirs.splice(0).map(d=>rm(d,{recursive:true,force:true})));});
+
+it.skipIf(process.platform === "win32")("replays a legacy local receipt without assigning new requests to the old bundle", async () => {
+  const { directory, delegate } = await fixture();
+  const testId = `legacy-local-test-${randomUUID()}`;
+  const legacy = fileURLToPath(new URL(`../../../../.harness/state/.cache/credit-receipts/${testId}`, import.meta.url));
+  dirs.push(legacy);
+  const db = {} as DatabasePort;
+  const record = vi.spyOn(PgTokenUsageRepository.prototype, "record").mockResolvedValue();
+  vi.stubEnv("WORKSPACEX_EDITION", "local");
+  vi.stubEnv("WORKSPACEX_ISOLATION_ID", testId);
+  vi.stubEnv("WORKSPACEX_CREDIT_RECEIPT_DIR", directory);
+  try {
+    expect(creditUsageMeter(db).directory).toBe(directory);
+    expect(await replayLegacyLocalCreditUsage(db)).toBeUndefined();
+    await expect(stat(legacy)).rejects.toMatchObject({ code: "ENOENT" });
+    const oldMeter = new DurableCreditUsageMeter(delegate, { directory: legacy });
+    await oldMeter.startRequest(org, start(testId));
+    delegate.record.mockRejectedValueOnce(new Error("database_offline"));
+    await expect(oldMeter.record(org, usage(testId))).rejects.toThrow("database_offline");
+    expect(await replayLegacyLocalCreditUsage(db)).toEqual({ settled: 1, pending: 0 });
+    expect(record).toHaveBeenCalledTimes(1);
+    expect(record).toHaveBeenCalledWith(org, usage(testId));
+    expect(await readdir(legacy)).toEqual([]);
+  } finally {
+    record.mockRestore();
+    vi.unstubAllEnvs();
+  }
+});
 it("persists private metadata before DB record, then removes only confirmed receipts",async()=>{const f=await fixture();await f.meter.startRequest(org,start());f.delegate.record.mockImplementationOnce(async()=>{const files=await readdir(f.directory);const file=files.find(n=>n.endsWith(".json"))!;expect((await stat(join(f.directory,file))).mode&0o777).toBe(0o600);expect((await readFile(join(f.directory,file),"utf8"))).toContain('"tokensTotal":11');});await f.meter.record(org,usage());expect(await readdir(f.directory)).toEqual([]);expect(f.delegate.record).toHaveBeenCalledTimes(1);});
 it("recovers after DB outage and fresh process without repeating provider dispatch",async()=>{const f=await fixture();await f.meter.startRequest(org,start());f.delegate.record.mockRejectedValueOnce(new Error("database_offline"));await expect(f.meter.record(org,usage())).rejects.toThrow("database_offline");expect((await readdir(f.directory)).filter(n=>n.endsWith(".json"))).toHaveLength(1);const recovered=new DurableCreditUsageMeter(f.delegate,{directory:f.directory});expect(await recovered.replayPending()).toEqual({settled:1,pending:0});expect(f.delegate.startRequest).toHaveBeenCalledTimes(1);expect(f.delegate.record).toHaveBeenLastCalledWith(org,usage());expect(await readdir(f.directory)).toEqual([]);});
 it("lost commit acknowledgement replays the same stable event identity",async()=>{const f=await fixture();await f.meter.startRequest(org,start());const debits=new Set<string>();f.delegate.record.mockImplementation(async(_org:OrgId,u:TokenUsageRecord)=>{debits.add(u.eventId!);if(f.delegate.record.mock.calls.length===1)throw new Error("ack_lost");});await expect(f.meter.record(org,usage())).rejects.toThrow("ack_lost");await f.meter.replayPending();expect(debits.size).toBe(1);expect(await readdir(f.directory)).toEqual([]);});
