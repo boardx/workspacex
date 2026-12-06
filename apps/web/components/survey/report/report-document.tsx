@@ -104,7 +104,7 @@ export function SurveyReportDocument({
   return (
     <article
       data-testid="survey-report-document"
-      className="mx-auto max-w-5xl border border-border bg-card p-6 font-sans text-card-foreground shadow-sm sm:p-10"
+      className="mx-auto max-w-5xl [overflow-wrap:anywhere] border border-border bg-card p-6 font-sans text-card-foreground shadow-sm sm:p-10"
     >
       <h1 className="mb-10 border-b border-border pb-6 text-24 font-bold leading-relaxed">{report.title}</h1>
       {report.sampleSummary && <p className="mb-6 text-12 text-muted-foreground" data-testid="survey-report-sample-summary">
@@ -125,7 +125,7 @@ export function SurveyReportDocument({
           data-section-id={section.id}
           className="mb-10 scroll-mt-4"
         >
-          <h2 style={{ color: REPORT_COLORS[sectionIndex % REPORT_COLORS.length], borderLeftColor: REPORT_COLORS[sectionIndex % REPORT_COLORS.length] }} className="mb-6 border-l-2 border-primary pl-4 text-20 font-semibold">{section.title}</h2>
+          <h2 style={{ borderLeftColor: REPORT_COLORS[sectionIndex % REPORT_COLORS.length] }} className="mb-6 border-l-2 border-primary pl-4 text-20 font-semibold">{section.title}</h2>
           {!!section.analysis?.length && (
             <div className="mb-6 space-y-4" data-testid="survey-section-analysis">
               {section.analysis.map((insight, index) => {
