@@ -356,6 +356,9 @@ export function WorkflowRunPanel(props: WorkflowRunPanelProps) {
         })}
       </ol>
 
+      {p.consultingVerification && <ConsultingReceipt receipt={p.consultingVerification} orgId={p.orgId}
+        reviewer={memberLabel(p.consultingVerification.reviewDecidedBy, sessionCtx?.session?.userId, memberNames)} />}
+
       {p.openGate ? (
         <WorkflowApprovalDrawer
           key={`${p.openGate.gateId}:${p.openGate.decision ?? "open"}`}
@@ -419,4 +422,24 @@ export function WorkflowRunPanel(props: WorkflowRunPanelProps) {
       </details>
     </section>
   );
+}
+
+
+function ConsultingReceipt({ receipt, orgId, reviewer }: {
+  receipt: NonNullable<WorkflowInstanceProjection["consultingVerification"]>;
+  orgId: string;
+  reviewer: string;
+}) {
+  const href = `/projects/${encodeURIComponent(receipt.projectId)}?${new URLSearchParams({
+    org: orgId, tab: "results", sub: `delivery-${receipt.deliveryCode}`,
+  })}`;
+  return <section aria-label="固定版核验回执" className="space-y-2 rounded-lg border border-border bg-card p-3 text-13">
+    <h2 className="font-semibold">固定版核验回执</h2>
+    <a className="text-primary underline underline-offset-2" href={href}>{receipt.deliveryCode} · v{receipt.version}</a>
+    <p className="text-muted-foreground">评审人 {reviewer} · {formatDateTime(receipt.reviewDecidedAt)}</p>
+    <dl className="space-y-1">
+      <dt className="text-muted-foreground">原件 SHA-256</dt>
+      <dd className="break-all font-mono">{receipt.sha256}</dd>
+    </dl>
+  </section>;
 }

@@ -1,3 +1,5 @@
+import { CONSULTING_VERIFICATION_KEY, ConsultingVerificationScope } from "@repo/contracts/workflow-runtime";
+
 /**
  * 发起输入 → 「目标摘录」：取第一条有意义的文本字段（优先常见的目标类键，其次任意字符串值），
  * 在子句边界处截断到 MAX 字内。无文本输入返回 null。列表与详情投影共用这一份。
@@ -5,7 +7,11 @@
 const PREFERRED_KEYS = ["goal", "objective", "problem", "topic", "title", "subject", "name", "prompt", "description", "query"];
 const MAX = 80;
 
-export function goalFromTriggerInput(input: unknown): string | null {
+export function goalFromTriggerInput(input: unknown, workflowKey?: string): string | null {
+  if (workflowKey === CONSULTING_VERIFICATION_KEY) {
+    const scope = ConsultingVerificationScope.safeParse(input);
+    return scope.success ? scope.data.deliveryCode : null;
+  }
   if (!input || typeof input !== "object" || Array.isArray(input)) return null;
   const rec = input as Record<string, unknown>;
   const text = (v: unknown): string | null => (typeof v === "string" && v.trim() !== "" ? v.trim() : null);

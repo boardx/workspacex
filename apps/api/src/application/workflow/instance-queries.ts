@@ -113,7 +113,7 @@ export async function listMyInstances(
     definitionVersion: r.definitionVersion,
     agentId: r.agentId,
     initiatorUserId: r.initiatorUserId,
-    goal: goalFromTriggerInput(inputs.get(r.instanceId)),
+    goal: goalFromTriggerInput(inputs.get(r.instanceId), r.workflowKey),
     status: r.status,
     stateVersion: r.stateVersion,
     reasonCode: r.reasonCode,

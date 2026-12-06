@@ -16,6 +16,8 @@ import { captureBoardLogin } from "./support/board-login-capture.mjs";
 import { parseCreatedProject } from "./project-create-contract";
 import { createNativeSticky, observeNativeStickyWrites } from "./support/board-native-sticky-create";
 import { expectBoardSynced } from "./support/board-sync-status";
+import { CONSULTING_VERIFICATION_KEY, WorkflowInstanceProjection, workflowRuntime } from "@repo/contracts/workflow-runtime";
+import { consultingVerificationDefinition } from "../../api/src/infrastructure/workflow/consulting-verification-graph";
 
 const pathOf = (url: string | URL) => new URL(url).pathname.replace(/^\/__fullstack_api/, "");
 const overviewHref = (id: string) => `/projects/${encodeURIComponent(id)}?org=${encodeURIComponent(F.orgId)}&tab=overview`;
@@ -396,17 +398,34 @@ test("consulting delivery directory keeps the project shell and all seven stages
   await expect(page.getByTestId("project-delivery-A24-D03")).toContainText("续约范围与下一步决定单");
 });
 
-test("pinned consulting source populates independent workshop notes and exports verified text", async ({ page, browser, baseURL }) => {
-  test.setTimeout(240_000);
-  const project = await create(page, "Pinned consulting source");
-  const notes = ["E01 含 20 条合成工单", "首响中位数 12→8 分钟"];
-  const buffer = Buffer.from("## 数据与证据\n" + notes.map(note => "- " + note).join("\n") + "\n");
-  const name = "E01 复算.txt";
-  // The AIDT upload route is scoped to courses. Seed an existing project file in this
-  // disposable stack, then exercise the ordinary project owner's real pin controls.
+test("pinned consulting source populates independent workshop notes and exports verified text", async ({ page, browser, baseURL }, info) => {
+  test.setTimeout(360_000);
   const compose = process.env.COMPOSE_PROJECT_NAME;
   const database = process.env.PGDATABASE;
   if (!compose?.startsWith("wsx-") || !database?.startsWith("wsx_")) throw new Error("Isolated database required");
+  execFileSync("docker", ["compose", "-f", "../api/docker-compose.dev.yml", "-p", compose, "exec", "-T", "postgres",
+    "psql", "-U", "postgres", "-d", database, "-v", "ON_ERROR_STOP=1", "-v", `org=${F.orgId}`,
+    "-v", `key=${CONSULTING_VERIFICATION_KEY}`], {
+    input: "INSERT INTO workflow_definitions (org_id, key) VALUES (:'org', :'key') ON CONFLICT DO NOTHING;",
+    stdio: ["pipe", "pipe", "pipe"],
+  });
+  const adminContext = await browser.newContext({ baseURL });
+  try {
+    const admin = await adminContext.newPage();
+    const token = await boardLogin(admin, F.adminEmail, F.adminPassword);
+    const definition = consultingVerificationDefinition();
+    const publish = workflowRuntime.publishDefinitionVersion;
+    const response = await boardApi(admin.request, token, "POST", publish.path.replace(":key", definition.key), definition);
+    expect(publish.out.parse(await response.json()).status).toBe("published");
+  } finally {
+    await adminContext.close();
+  }
+  const project = await create(page, "Pinned consulting source");
+  const notes = ["E01 含 20 条合成工单", "首响中位数 12→8 分钟"];
+  const buffer = Buffer.from("## 数据与证据\n- " + notes.join("；") + "\n");
+  const name = "E01 复算.txt";
+  // The AIDT upload route is scoped to courses. Seed an existing project file in this
+  // disposable stack, then exercise the ordinary project owner's real pin controls.
   const artifactId = `art-${randomUUID()}`;
   const versionId = `ver-${randomUUID()}`;
   const v2Id = `ver-${randomUUID()}`;
@@ -477,12 +496,50 @@ test("pinned consulting source populates independent workshop notes and exports 
       await expect(reviewer).toContainText("证据页可核查");
       await page.reload();
       await expect(ownerReview).toContainText("已确认");
+      await expect(reviewer.getByRole("button", { name: "运行固定版核验" })).toHaveCount(0);
+      await ownerReview.getByRole("button", { name: "运行固定版核验" }).click();
+      const digitalTeammate = ownerReview.getByLabel("选择负责核验的数字人");
+      await expect.poll(() => digitalTeammate.locator("option").count()).toBeGreaterThan(1);
+      await digitalTeammate.selectOption({ index: 1 });
+      const requestPath = `/workflows/${CONSULTING_VERIFICATION_KEY}/instances`;
+      const [created] = await Promise.all([
+        page.waitForResponse(response => pathOf(response.url()) === requestPath && response.request().method() === "POST", { timeout: 30_000 }),
+        ownerReview.getByRole("button", { name: "核验原件" }).click(),
+      ]);
+      expect(created.status(), await created.text()).toBe(201);
+      const trigger = created.request().postDataJSON();
+      const { instanceId } = await created.json();
+      const receipt = page.getByRole("region", { name: "固定版核验回执" });
+      await expect(receipt).toContainText("A14-T14 · v1");
+      const hash = createHash("sha256").update(buffer).digest("hex");
+      await expect(receipt).toContainText(hash);
+      await page.reload();
+      await expect(receipt).toContainText(hash);
+      const saved = WorkflowInstanceProjection.parse(await (await boardApi(page.request, project.token, "GET",
+        `/workflow-instances/${instanceId}`)).json());
+      expect(saved.consultingVerification).toMatchObject({
+        projectId: project.id, deliveryCode: "A14-T14", bindingId: trigger.input.bindingId,
+        artifactId, artifactVersionId: versionId, version: 1, reviewDecidedBy: F.memberUserId, sha256: hash,
+      });
+      await page.screenshot({ path: info.outputPath("consulting-verification-receipt.png") });
+      await receipt.getByRole("link", { name: "A14-T14 · v1" }).click();
+      await expect(ownerReview).toContainText("已确认");
 
       await page.getByRole("button", { name: "更换固定版" }).click();
       await page.getByRole("button", { name }).click();
       await page.getByRole("button", { name: "版本 2", exact: true }).click();
       await page.getByRole("button", { name: "确认定版" }).click();
       await expect(ownerReview).toContainText("当前固定版待发起评审");
+      await expect(ownerReview.getByRole("button", { name: "运行固定版核验" })).toHaveCount(0);
+      const rejected = await page.evaluate(async ({ path, body }) => {
+        const token = localStorage.getItem("wsx.sessionToken");
+        const result = await fetch(path, {
+          method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ ...body, requestId: crypto.randomUUID() }),
+        });
+        return { status: result.status, body: await result.json() };
+      }, { path: `/__fullstack_api${requestPath}`, body: trigger });
+      expect(rejected.status, JSON.stringify(rejected.body)).toBe(403);
       await ownerReview.getByText("历史评审", { exact: true }).click();
       await expect(ownerReview).toContainText("v1 · 已确认");
       await page.screenshot({ path: test.info().outputPath("consulting-review-version-history.png") });

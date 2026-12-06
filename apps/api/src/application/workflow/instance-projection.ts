@@ -7,6 +7,7 @@
  */
 import {
   WORKFLOW_TERMINAL_STATUSES,
+  CONSULTING_VERIFICATION_KEY, CONSULTING_VERIFICATION_STAGE, ConsultingVerificationReceipt,
   WorkflowEffectProvenance,
   type WorkflowDefinitionVersionView,
   type WorkflowInstanceProjection,
@@ -99,7 +100,13 @@ export function buildProjection(
   }
   // 产出链接只取「已记事件」的行：快照里 seq ≤ lastSeq 的一致视图。
   const written = new Set(events.filter((e) => e.type === "stage_output_written").map((e) => String(e.data.outputId)));
+  const isConsultingVerification = instance.workflowKey === CONSULTING_VERIFICATION_KEY;
+  const consultingOutput = isConsultingVerification && instance.status === "succeeded"
+    ? outputs.find(output => output.stageId === CONSULTING_VERIFICATION_STAGE && written.has(output.outputId))
+    : undefined;
+  const receipt = ConsultingVerificationReceipt.safeParse(consultingOutput?.content);
   for (const o of outputs) {
+    if (isConsultingVerification && o.stageId === CONSULTING_VERIFICATION_STAGE) continue;
     if (!written.has(o.outputId)) continue;
     byId.get(o.stageId)?.outputs.push({ outputId: o.outputId, label: o.label, href: stageOutputHref(instance.instanceId, o.outputId) });
   }
@@ -118,8 +125,9 @@ export function buildProjection(
     status: instance.status,
     stateVersion: instance.stateVersion,
     reasonCode: instance.reasonCode,
-    goal: goalFromTriggerInput(events.find((e) => e.type === "instance_started")?.data.input),
+    goal: goalFromTriggerInput(events.find((e) => e.type === "instance_started")?.data.input, instance.workflowKey),
     stages,
+    ...(receipt.success ? { consultingVerification: receipt.data } : {}),
     openGate: openGateView(events, definition, viewer, instance),
     effects: projectEffects(instance, events),
     lastSeq,

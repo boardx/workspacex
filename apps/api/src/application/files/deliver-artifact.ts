@@ -162,7 +162,7 @@ async function resolveVisible(
  * revoked (FF-102). Same function, not a second judgement.
  */
 export async function resolveVisibleFile(
-  deps: DeliveryDeps,
+  deps: Pick<DeliveryDeps, "repo" | "ids" | "grants">,
   input: DeliveryInput,
 ): Promise<{ version: DeliverableVersion; decision: PermissionDecision }> {
   const membership = await deps.repo.findOrgMembership(input.userId, input.orgId);

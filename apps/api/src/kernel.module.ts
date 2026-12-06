@@ -1265,6 +1265,8 @@ import { WorkflowRuntimeController } from "./interface/controllers/workflow-runt
 import { BoardRunCardsController } from "./interface/controllers/board-run-cards.controller";
 import { BOARD_RUN_CARDS_DEPS, type ListBoardRunCardsDeps } from "./application/board/list-board-run-cards";
 import { PgBoardRunSource } from "./infrastructure/board/pg-board-run-source";
+import { buildConsultingVerification } from "./application/workflow/consulting-verification";
+import { pgApprovedDeliverySource } from "./infrastructure/workflow/pg-approved-delivery-source";
 import { WORKFLOW_RUNTIME_SERVICE, type WorkflowRuntimeService } from "./application/workflow/workflow-runtime-service";
 import { ModelContentSkillRunner } from "./application/work-content/content-skill-runner";
 import { PgContentSkillInstructions } from "./infrastructure/work-content/pg-content-skill-instructions";
@@ -1442,11 +1444,12 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     { provide: SURVEY_REPOSITORY, inject: [DATABASE_PORT], useFactory: (db: DatabasePort) => new PgSurveyRepository(db) },
     // WF03：Workflow 运行时（start/cancel/resume/SSE + 进程内 worker）；checkpoint 走唯一工厂与独立共享池。
     {
-      provide: WORKFLOW_RUNTIME_SERVICE, inject: [DATABASE_PORT, LOGGER_PORT, MODEL_CALL_PORT, NOTIFICATION_CENTER, OBJECT_STORE, ARTIFACT_REPOSITORY, ID_FACTORY],
-      useFactory: (db: DatabasePort, logger: LoggerPort, model: ModelCallPort, notifications: NotificationPublisher, store: ObjectStore, repo: ArtifactRepository, ids: IdFactory) => createProductionWorkflowRuntime(db, () => new pgModule.Pool({ ...appConfig(), max: 3 }), {
+      provide: WORKFLOW_RUNTIME_SERVICE, inject: [DATABASE_PORT, LOGGER_PORT, MODEL_CALL_PORT, NOTIFICATION_CENTER, OBJECT_STORE, ARTIFACT_REPOSITORY, ID_FACTORY, IDENTITY_REPOSITORY, DECISION_ID_FACTORY, DOWNLOAD_GRANT_REPOSITORY],
+      useFactory: (db: DatabasePort, logger: LoggerPort, model: ModelCallPort, notifications: NotificationPublisher, store: ObjectStore, repo: ArtifactRepository, ids: IdFactory, identities: IdentityRepository, decisionIds: DecisionIdFactory, grants: PgDownloadGrantRepository) => createProductionWorkflowRuntime(db, () => new pgModule.Pool({ ...appConfig(), max: 3 }), {
         // CT06：Skill 版本从本组织 Work Skill 目录解析；内容线 Skill 以发起 Agent 固定版本的模型执行，
         // PRD 经 effect-gateway 发布并通知发起人（W029）。
         skills: new PgSkillCatalogVersionResolver(db),
+        consultingVerification: buildConsultingVerification(pgApprovedDeliverySource(db, { repo: identities, ids: decisionIds, grants }), store),
         content: { skills: new ModelContentSkillRunner(model, new PgWorkflowAccess(db), new PgContentSkillInstructions(db)), notifications, materialization: { store, repo, ids } },
         onRunError: (instanceId, err) => logger.error("workflow.run_failed", { traceId: `workflow:${instanceId}`, instanceId, err }),
         // 阶段业务失败（含重试）落日志：只带 name/code/reason 与 failureKind，不带 message / 模型原文。

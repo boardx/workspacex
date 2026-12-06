@@ -17,8 +17,13 @@ export function pinnedWorkshopNotes(source: string, headings: readonly string[])
       }
     } else if (line && current) {
       const note = /^[-*]\s+(.+)$/.exec(line)?.[1];
-      if (!note || current.length === 6 || Array.from(note).length > 48) return null;
-      current.push(note);
+      if (!note) return null;
+      const statements = (note.match(/[^。；;！？!?]+[。；;！？!?]*/gu) ?? [])
+        .map(statement => statement.replace(/[；;]+$/u, "").trim())
+        .filter(Boolean);
+      if (!statements.length || current.length + statements.length > 6 ||
+        statements.some(statement => Array.from(statement).length > 48)) return null;
+      current.push(...statements);
     }
   }
   return [...sections.values()].some(notes => notes.length > 0) ? sections : null;

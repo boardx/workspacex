@@ -7,6 +7,8 @@ import { ApiError } from "@/lib/api-client";
 import { listDeliveryReviews, requestDeliveryReview, decideDeliveryReview, type DeliveryReview, type DeliveryDecision } from "@/lib/live-delivery-reviews";
 import { listNonWorkshopMembers, type ListNonWorkshopMembersOut } from "@/lib/live-project-collaborators";
 
+import { DeliveryVerificationAction } from "./delivery-verification-action";
+
 const copy = {
   zh: {
     title: "固定版评审", history: "历史评审", none: "当前固定版待发起评审。", loading: "正在读取评审…",
@@ -110,6 +112,8 @@ export default function DeliveryClientReview({ projectId, deliveryCode, bindingI
           <Button size="sm" variant="outline" disabled={busy || !note.trim()} onClick={() => void submit("changes_requested")}>{t.changes}</Button>
         </div>
       </div>}
+      {isOwner && active?.decision === "accepted" && !readOnly && !error && <DeliveryVerificationAction
+        key={bindingId} scope={{ projectId, deliveryCode, bindingId }} zh={zh} />}
       {history.length > 0 && <details>
         <summary className="cursor-pointer text-13 font-medium">{t.history}</summary>
         <ul className="space-y-2 pt-2 text-13">

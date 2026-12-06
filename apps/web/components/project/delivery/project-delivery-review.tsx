@@ -32,6 +32,7 @@ const text = {
     sections: ["交付概览", "数据与证据", "发现与选择", "风险与待核验", "负责人", "下一步"],
     all: "全部阶段",
     search: "搜索阶段成果",
+    stickyGuide: "一张便利贴只写一个问题或点子。",
     noResults: "没有匹配的成果",
     pending: "待附固定版",
     blocked: "多个固定版待核对",
@@ -53,6 +54,7 @@ const text = {
     sections: ["Deliverable", "Data and evidence", "Findings and options", "Risks and open questions", "Owner", "Next steps"],
     all: "All stages",
     search: "Find a deliverable",
+    stickyGuide: "Use one sticky note for each question or idea.",
     noResults: "No matching deliverables",
     pending: "Pinned version needed",
     blocked: "Multiple pinned versions to review",
@@ -186,6 +188,7 @@ export function ProjectDeliveryReview({
             zh={language === "zh"}
             readOnly={readOnly}
           />}
+          <p className="text-13 text-muted-foreground">{copy.stickyGuide}</p>
           <DeliveryCanvas key={activeItem.code} title={pinned ? `${activeItem.title[language]} · ${copy.version(pinned.version)}` : activeItem.title[language]} code={activeItem.code} notes={notes} zh={language === "zh"} />
         </section>
       ) : <>
