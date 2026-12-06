@@ -19,14 +19,17 @@ export function GuidedResearchReportHistory({ state }: { state: GuidedResearchRu
   const fallback = !currentHasContent || (!state.report && !state.reportDraft && (Boolean(state.errorCode) || expired));
   const open = choice?.version === previous.createdAt ? choice.open : fallback;
   const savedAt = new Date(previous.createdAt);
-  const label = Number.isNaN(savedAt.getTime()) ? previous.createdAt : savedAt.toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
-  return <details open={open} className="rounded-xl border border-border bg-muted/20 p-4" data-testid="research-report-history">
-    <summary onClick={event => { event.preventDefault(); setChoice({ version: previous.createdAt, open: !open }); }} className="cursor-pointer text-13 font-semibold">{t("research.history.summary")}</summary>
-    <div className="mt-4 min-w-0 space-y-3 break-words"><p className="text-12 text-muted-foreground">{t("research.history.savedAt")}<time dateTime={previous.createdAt}>{label}</time></p>
+  const label = Number.isNaN(savedAt.getTime()) ? null : savedAt.toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
+  return <details open={open} onToggle={event => {
+    const actual = event.currentTarget.open;
+    if (actual !== open) setChoice({ version: previous.createdAt, open: actual });
+  }} className="rounded-xl border border-border bg-muted/20 p-4" data-testid="research-report-history">
+    <summary onClick={event => { event.preventDefault(); setChoice({ version: previous.createdAt, open: !(event.currentTarget.parentElement as HTMLDetailsElement).open }); }} className="cursor-pointer text-13 font-semibold">{t("research.history.summary")}</summary>
+    <div className="mt-4 min-w-0 space-y-3 break-words"><p className="text-12 text-muted-foreground">{t("research.history.savedAt")}{label ? <time dateTime={previous.createdAt}>{label}</time> : t("research.history.unknownTime")}</p>
       {previous.partial && <p className="text-12 text-muted-foreground" data-testid="previous-report-evidence-gap">{t("research.history.partial")}</p>}
       {!!previous.evidenceWarnings?.filter(warning => warning.reason === "invalid_model_evidence").length && <p className="text-12 text-muted-foreground" data-testid="previous-report-evidence-warning">{t("research.history.invalid", { count: previous.evidenceWarnings.filter(warning => warning.reason === "invalid_model_evidence").length })}</p>}
       {previous.evidenceWarnings?.some(warning => warning.reason === "batch_provider_content_rejected") && <p className="text-12 text-muted-foreground">{t("research.history.rejected")}</p>}
-      {!!previous.qualityWarnings?.length && <p className="text-12 text-muted-foreground">{t("research.history.quality", { count: previous.qualityWarnings.length })}</p>}
+      {!!previous.qualityWarnings?.length && <p className="text-12 text-muted-foreground">{t("research.history.quality", { count: new Set(previous.qualityWarnings.map(warning => warning.sectionId)).size })}</p>}
       <GuidedResearchReportDocument document={document} provisional={!previous.report} historical idPrefix="previous-" />
       {!!document.unresolvedReferences && <p className="text-12 text-muted-foreground">{t("research.history.references", { count: document.unresolvedReferences! })}</p>}
     </div>

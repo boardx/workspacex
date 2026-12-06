@@ -1,4 +1,5 @@
 "use client";
+import { surveyQuestionPages } from "@/lib/survey/question-pages";
 import { useI18n } from "@/lib/i18n/provider";
 import { LanguageSwitcher } from "@/components/shell/language-switcher";
 import { displaySurveyRuntimeError } from "@/lib/survey/display-runtime-error";
@@ -66,13 +67,7 @@ export function PublicSurveyForm({ token }: { token: string }) {
     };
   }, [token, loadAttempt]);
   const visible = visibleSurveyQuestions(data?.questions ?? [], answers);
-  const pages: survey.SurveyWorkflowQuestion[][] = [[]];
-  for (const question of visible) {
-    if (question.type === "page_break") {
-      if (pages[pages.length - 1]!.length) pages.push([]);
-    } else pages[pages.length - 1]!.push(question);
-  }
-  if (pages.length > 1 && !pages.at(-1)?.length) pages.pop();
+  const pages = surveyQuestionPages(visible);
   const hasValidationErrors = visible.some(question => errors[question.id]?.length);
   const currentPage = Math.min(page, pages.length - 1);
   const pageIndicator = React.useRef<HTMLParagraphElement>(null);
