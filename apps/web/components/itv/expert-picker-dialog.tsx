@@ -37,6 +37,7 @@ export function ExpertPickerDialog({
   description?: string;
 }) {
  const { t, locale } = useI18n();
+  const pickerId = React.useId();
   const searchRef = React.useRef<HTMLInputElement>(null);
   const [query, setQuery] = React.useState("");
   const [category, setCategory] = React.useState<string | null>(null);
@@ -53,7 +54,7 @@ export function ExpertPickerDialog({
   const filteredExperts = experts.filter((expert) => {
     if (category && expert.category !== category) return false;
     if (!normalizedQuery) return true;
-    return `${expert.displayName} ${expert.role} ${expert.bio}`.toLocaleLowerCase("zh-CN").includes(normalizedQuery);
+    return `${expert.displayName} ${expert.role} ${expert.bio} ${interviewCategoryText(expert.category, locale)}`.toLocaleLowerCase("zh-CN").includes(normalizedQuery);
   });
   const categories = Array.from(new Set(experts.map((expert) => expert.category)));
   const selected = new Set(pendingIds);
@@ -108,6 +109,7 @@ export function ExpertPickerDialog({
                 const isChecked = selected.has(expert.expertId);
                 return <li key={expert.expertId} className="flex items-start gap-3 p-4 transition-colors hover:bg-muted/40">
                   <Checkbox
+                    id={`${pickerId}-${expert.expertId}`}
                     aria-label={t("itv.picker.select", { name: expert.displayName })}
                     checked={isChecked}
                     disabled={isOriginal}
@@ -115,7 +117,7 @@ export function ExpertPickerDialog({
                   />
                   <ExpertAvatarEditor expertId={expert.expertId} displayName={expert.displayName} compact />
                   <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2"><strong>{expert.displayName}</strong><span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] text-primary">{interviewCategoryText(expert.category, locale)}</span>{isOriginal && <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Check className="size-3" aria-hidden />{t("itv.picker.added")}</span>}</div>
+                    <div className="flex flex-wrap items-center gap-2"><label htmlFor={`${pickerId}-${expert.expertId}`} className="cursor-pointer font-bold">{expert.displayName}</label><span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] text-primary">{interviewCategoryText(expert.category, locale)}</span>{isOriginal && <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Check className="size-3" aria-hidden />{t("itv.picker.added")}</span>}</div>
                     <p className="mt-1 text-xs text-muted-foreground">{expert.role}</p>
                     <p className="mt-2 line-clamp-2 text-xs leading-5 text-muted-foreground">{expert.bio}</p>
                   </div>
