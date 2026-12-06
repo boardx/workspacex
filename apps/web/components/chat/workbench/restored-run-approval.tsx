@@ -272,7 +272,7 @@ function ApprovalSession({ runId, bearer, canWrite = true, fallbackInterrupt, ho
           <fieldset className="min-w-0 space-y-4" disabled={!canWrite || pending || !request?.permissionRequestId}>
             {plan ? (
               <ol className="max-h-60 list-decimal space-y-2 overflow-y-auto pl-5 text-sm [overflow-wrap:anywhere]">
-                {plan.todos.map((todo, index) => <li key={index}>{todo.content}</li>)}
+                {plan.todos.map((todo, index) => <li key={index} data-plan-status={todo.status}>{todo.content}</li>)}
               </ol>
             ) : (
               <div className="space-y-2">

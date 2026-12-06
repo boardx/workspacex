@@ -121,9 +121,12 @@ test("TW-P0-3①：阶段指示器按态出现——需要决策时在、无 run
   await expect(indicator).toHaveAttribute("data-phase", new RegExp(`^(${SIX_PHASES.join("|")})$`));
 
   // 确认放行，让这条 run 跑完，别把一条停住的 run 留在替身上。
-  const permissionDialog = page.getByTestId("chat-tool-permission-dialog");
+  await page.reload({ waitUntil: "domcontentloaded" });
+  const permissionDialog = page.getByRole("dialog", { name: "确认本次计划" });
   await expect(permissionDialog).toBeVisible();
-  await permissionDialog.getByRole("button", { name: "仅本次允许", exact: true }).click();
+  await expect(permissionDialog.getByRole("listitem")).toHaveCount(CHAT_READ_E2E.deepAgentPlanConfirmSteps);
+  await expect(permissionDialog.getByRole("button", { name: "以后都允许", exact: true })).toHaveCount(0);
+  await permissionDialog.getByRole("button", { name: "确认执行", exact: true }).click();
   await expect(indicator).toHaveAttribute("data-phase", "done", { timeout: 120_000 });
 
   // (c) 完成态（done）在折叠时不常驻，展开后仍可触达。
