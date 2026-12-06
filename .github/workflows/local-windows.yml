@@ -138,7 +138,7 @@ jobs:
       # tail 缓着的输出一行都没留下，连卡在哪一步都不知道（#4315）。
       - name: dist:win — main + web + build info
         working-directory: apps/desktop
-        run: pnpm run build:main && pnpm run build:web && pnpm run build:info
+        run: pnpm run build:main && pnpm run build:web && pnpm run build:info && pnpm run stage:node
       - name: dist:win — materialize remaining links (workspace @repo/*)
         run: node scripts/local-bundle/materialize-links.mjs
       - name: dist:win — electron-builder (zip, store)

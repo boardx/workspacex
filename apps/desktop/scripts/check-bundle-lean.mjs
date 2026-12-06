@@ -28,6 +28,14 @@ const FORBIDDEN = [
 const app = process.argv[2] ?? "release/mac-arm64/WorkspaceX.app";
 // mac：WorkspaceX.app/Contents/Resources；Windows：win-unpacked/resources（#4315）。
 const resources = app.endsWith(".app") ? join(app, "Contents/Resources") : join(app, "resources");
+const nodeFilename = app.endsWith(".app") ? "node" : "node.exe";
+for (const required of [nodeFilename, "NODE_LICENSE"]) {
+  if (!existsSync(join(resources, "bin", required))) {
+    console.error(`安装包缺少 Node 运行时文件 bin/${required}`);
+    process.exit(1);
+  }
+}
+
 const pnpmDir = join(resources, "bundle/node_modules/.pnpm");
 const flatDir = join(resources, "bundle/node_modules");
 // Windows 打包用 hoisted 布局（扁平 node_modules，没有 .pnpm；#4315），mac 用 pnpm 默认布局。

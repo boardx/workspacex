@@ -149,26 +149,15 @@ function progressHtml(lines: string[], state: { startedAt: number; failed: boole
 </body></html>`;
 }
 
-/**
- * A GUI app on macOS starts with PATH=/usr/bin:/bin:/usr/sbin:/sbin -- no `node`. Everything
- * local-runtime spawns from the bundle (`node_modules/.bin/tsx`, `next`) is a `#!/usr/bin/env
- * node` script, so on a machine without a system Node the first migration run died with
- * `exec: node: not found` and the window sat behind a modal error (Mac实测 2026-09-17, DMG
- * launched from Finder). Electron ships Node: expose it as `node` through a tiny shim and put
- * the shim first on PATH. Children inherit PATH (processes.ts baseEnv), so `tsx` -> `node`
- * -> this shim -> Electron-as-Node.
- */
-function ensureNodeOnPath(): void {
-  const shimDir = join(app.getPath("userData"), "bin");
-  mkdirSync(shimDir, { recursive: true });
-  // Windows（#4315）：sh 脚本在那里不是可执行文件，要 node.cmd；PATH 分隔符是 `;`——
-  // 写死 `:` 会把 shimDir 和原 PATH 的第一项粘成一个不存在的目录，两个都丢。
-  if (process.platform === "win32") {
-    writeFileSync(join(shimDir, "node.cmd"), `@echo off\r\nset ELECTRON_RUN_AS_NODE=1\r\n"${process.execPath}" %*\r\n`);
-  } else {
-    writeFileSync(join(shimDir, "node"), `#!/bin/sh\nexport ELECTRON_RUN_AS_NODE=1\nexec "${process.execPath}" "$@"\n`, { mode: 0o755 });
+/** Point packaged services at the Node staged by the release build. */
+function configureNodeRuntime(): void {
+  if (!app.isPackaged) return;
+  const bundled = bundleBinDir();
+  const executable = process.platform === "win32" ? "node.exe" : "node";
+  if (!bundled || !existsSync(join(bundled, executable))) {
+    throw new Error("安装包缺少 Node 运行时，请重新安装完整的 WorkspaceX。");
   }
-  process.env.PATH = `${shimDir}${delimiter}${process.env.PATH ?? "/usr/bin:/bin"}`;
+  process.env.PATH = `${bundled}${delimiter}${process.env.PATH ?? ""}`;
 }
 
 /** The alpha DMGs were named "WorkspaceX Local"; keep those users' data when the product name changed (2026-09-17). */
@@ -180,7 +169,13 @@ function migrateLegacyDataDir(dataDir: string): void {
 }
 
 async function boot(): Promise<void> {
-  ensureNodeOnPath();
+  try {
+    configureNodeRuntime();
+  } catch (error) {
+    dialog.showErrorBox("无法启动 WorkspaceX", error instanceof Error ? error.message : String(error));
+    app.quit();
+    return;
+  }
   const repoRoot = bundleRoot();
   const dataDir = join(app.getPath("userData"), "local");
   migrateLegacyDataDir(dataDir);
