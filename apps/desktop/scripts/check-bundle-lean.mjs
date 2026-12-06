@@ -62,6 +62,12 @@ const REQUIRED = ["pptxgenjs", "docx", "exceljs", "pdf-lib"].map(
   (m) => `apps/skill-sandbox/preinstalled/node_modules/${m}/package.json`,
 );
 const bundle = join(resources, "bundle");
+const skillLocalization = "skills/localizations/work-stack-v2.json";
+if (!existsSync(join(bundle, skillLocalization))) {
+  console.error(`安装包缺少平台技能初始化资源 ${skillLocalization}`);
+  process.exit(1);
+}
+
 // 产物不许把自己装进自己（#4315：Windows junction 让 @repo/desktop → apps/desktop/release 被一圈圈跟进去）。
 for (const selfRef of ["node_modules/.pnpm/node_modules/@repo/desktop", "node_modules/@repo/desktop"]) {
   // lstat 而不是 existsSync：mac 上它是一个在 bundle 里悬空的符号链接，existsSync 跟过去说「不存在」。

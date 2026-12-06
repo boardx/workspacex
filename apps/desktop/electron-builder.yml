@@ -2,7 +2,7 @@
 #
 # What goes in the bundle (resources/bundle): the monorepo subset local-runtime needs at run
 # time -- apps/api, apps/web (built), apps/skill-sandbox, apps/deep-agent-service (+ .venv from
-# scripts/local-bundle/prepare-python.sh), packages/*, skills/starter-packs and node_modules.
+# scripts/local-bundle/prepare-python.sh), packages/*, skill assets and node_modules.
 # This is the "run the repo with tsx" alpha shape; a compiled/pruned bundle is R1 work.
 #
 # resources/bin: the Ollama binary, placed there by scripts/local-bundle/fetch-ollama.sh.
@@ -31,6 +31,7 @@ extraResources:
       - "apps/deep-agent-service/**"
       - "packages/**"
       - "skills/starter-packs/**"
+      - "skills/localizations/**" # Imported when seeding platform skills and localized titles.
       - "!**/node_modules/.cache/**"
       # ⚠ 桌面包自己不进 bundle（#4315）。pnpm 把工作区包链进 node_modules/.pnpm/node_modules/@repo/*；
       #   @repo/desktop 指回 apps/desktop，而 release/ 正是正在写的产物。mac 上那是符号链接、按链接拷；
