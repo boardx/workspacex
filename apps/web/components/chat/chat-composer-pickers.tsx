@@ -171,6 +171,19 @@ export function MicDevicePicker({
     triggerRef.current?.focus();
   }
   React.useEffect(() => { if (disabled) setOpen(false); }, [disabled]);
+  const listRef = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (!open) return;
+    const dismiss = (event: Event) => {
+      if (event.target instanceof Node && !listRef.current?.parentElement?.contains(event.target)) setOpen(false);
+    };
+    document.addEventListener("focusin", dismiss);
+    document.addEventListener("pointerdown", dismiss);
+    return () => {
+      document.removeEventListener("focusin", dismiss);
+      document.removeEventListener("pointerdown", dismiss);
+    };
+  }, [open]);
   const labelFor = (deviceId: string, label: string, index: number): string =>
     label !== "" ? label : t("audioInput.anonymous", { count: index + 1 });
   const selected = devices.find((device) => device.deviceId === selectedDeviceId) ?? null;
@@ -201,11 +214,11 @@ export function MicDevicePicker({
         <span aria-hidden className="text-9 text-muted-foreground">▾</span>
       </Button>
       {open ? (
-        <div
+        <div ref={listRef}
           role="listbox"
           aria-label={t("audioInput.choose")}
           data-testid={testIdPrefix === "chat" ? "chat-mic-device-listbox" : `${testIdPrefix}-mic-device-listbox`}
-          className={`absolute left-0 z-10 w-56 rounded-lg border border-border bg-popover p-1 shadow-md ${side === "down" ? "top-8" : "bottom-8"}`}
+          className={`absolute left-0 z-10 max-h-48 w-56 overflow-y-auto rounded-lg border border-border bg-popover p-1 shadow-md ${side === "down" ? "top-8" : "bottom-8"}`}
         >
           {/* 「系统默认」恒为第一项：不选具体设备就跟随系统，这是 deviceId=null 的语义。 */}
           <button
