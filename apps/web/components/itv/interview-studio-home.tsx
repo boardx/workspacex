@@ -1,5 +1,5 @@
 "use client";
-import { RESOURCE_GRID_CLASS, RESOURCE_PAGE_CLASS } from "@/components/ui/resource-card";
+import { RESOURCE_GRID_CLASS, RESOURCE_PAGE_CLASS, ResourcePageHeader } from "@/components/ui/resource-card";
 import { interviewCategoryText } from "@/lib/interview-category-text";
 import { useI18n } from "@/lib/i18n/provider";
 import { INTERVIEW_STATUS_LABEL } from "@/lib/interview-status-copy";
@@ -146,17 +146,13 @@ export function InterviewStudioHome({
     <main className="min-w-0 flex-1 overflow-y-auto bg-background">
       <div data-testid="itv-home-page" className={RESOURCE_PAGE_CLASS}>
         <ProjectBreadcrumb projectId={projectId} sub="itv" className="mb-3" />
-        <header className="flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0">
-
-            <h1 className="text-30 font-semibold tracking-tight text-foreground">{t("itv.title")}</h1>
-
-          </div>
-          <div className="ml-auto flex items-center gap-3">
-            {history.kind === "ready" && <span className="text-sm text-muted-foreground">{t("itv.history.count", { count: history.items.length })}</span>}
-            <ActionButton type="button" variant="primary" data-testid="itv-create" onClick={createInterview}><Plus className="size-4" aria-hidden />{t("itv.new")}</ActionButton>
-          </div>
-        </header>
+        <ResourcePageHeader
+          title={t("itv.title")}
+          meta={history.kind === "ready" ? t("itv.history.count", { count: history.items.length }) : undefined}
+          action={<ActionButton type="button" variant="primary" data-testid="itv-create" onClick={createInterview}>
+            <Plus className="size-4" aria-hidden />{t("itv.new")}
+          </ActionButton>}
+        />
 
         <Tabs value={tab} onValueChange={changeTab}>
         <TabsList aria-label={t("itv.tabs")} className="mt-4 flex gap-4">
