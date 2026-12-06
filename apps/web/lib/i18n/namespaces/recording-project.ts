@@ -169,6 +169,7 @@ export const recordingProjectEn = {
   "rec.project.microphone.on": "Microphone on",
   "rec.project.microphone.off.not.recording": "Microphone off · not recording",
   "rec.project.capture.for.this.track.has.stopped.with": "Capture for this track has stopped, with a recording-paused marker. Existing segments are retained; resuming leaves a visible gap in the timeline.",
+  "rec.project.searchEmpty": "No matching transcript segments.",
   "rec.project.search.this.sessions.transcript.matches.highlighted": "Search this session's transcript (matches highlighted)",
   "rec.project.autofollow": "Auto-follow",
   "rec.project.follow.the.latest.sentence": "Follow the latest sentence",

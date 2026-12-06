@@ -69,6 +69,8 @@ export function InterviewOutlineStep({ document, directory = [], expertsDocument
     : confirmedExperts.map((expert) => ({ expertId: expert.expertId, displayName: expert.displayName, headingId: `pending-${expert.expertId}` }));
   const groupRefs = React.useRef(new Map<string, HTMLElement>());
   const questionRefs = React.useRef(new Map<string, HTMLTextAreaElement>());
+  const addButtons = React.useRef(new Map<string, HTMLButtonElement>());
+  const focusAfterChange = React.useRef<{ group: string; index: number } | null>(null);
   const addedQuestion = React.useRef<string | null>(null);
   React.useEffect(() => {
     const resize = () => questionRefs.current.forEach(input => {
@@ -80,7 +82,13 @@ export function InterviewOutlineStep({ document, directory = [], expertsDocument
     return () => window.removeEventListener("resize", resize);
   }, [document.markdown]);
   React.useEffect(() => {
-    if (pending || !addedQuestion.current) return;
+    if (pending) return;
+    const target = focusAfterChange.current;
+    if (target) {
+      focusAfterChange.current = null;
+      (questionRefs.current.get(`${target.group}:${target.index}`) ?? addButtons.current.get(target.group))?.focus();
+    }
+    if (!addedQuestion.current) return;
     const input = questionRefs.current.get(addedQuestion.current);
     if (input) { addedQuestion.current = null; input.focus(); input.select(); }
   }, [document.markdown, pending]);
@@ -102,17 +110,19 @@ export function InterviewOutlineStep({ document, directory = [], expertsDocument
             <div className="col-start-2 flex justify-end gap-1 sm:contents">
             {([-1, 1] as const).map((direction) => <Button key={direction} variant="ghost" size="icon" disabled={pending || index + direction < 0 || index + direction >= questions.length} aria-label={t(direction === -1 ? "itv.outline.moveUp" : "itv.outline.moveDown", { count: index + 1 })} onClick={() => {
               const other = questions[index + direction]; if (!other) return;
+              focusAfterChange.current = { group: group.headingId, index: index + direction };
               const first = direction === -1 ? other : question; const second = direction === -1 ? question : other;
               onChange(document.markdown.slice(0, first.textStart) + second.text + document.markdown.slice(first.textEnd, second.textStart) + first.text + document.markdown.slice(second.textEnd));
             }}>{direction === -1 ? <ArrowUp className="size-4" aria-hidden /> : <ArrowDown className="size-4" aria-hidden />}</Button>)}
             <Button variant="ghost" size="icon" disabled={pending} aria-label={t("itv.outline.delete", { count: index + 1 })} onClick={() => {
+              focusAfterChange.current = { group: group.headingId, index: Math.min(index, questions.length - 2) };
               const tail = document.markdown.slice(question.end);
               const lineBreak = tail.startsWith("\r\n") ? 2 : tail.startsWith("\n") ? 1 : 0;
               onChange(document.markdown.slice(0, question.start) + document.markdown.slice(question.end + lineBreak));
             }}><Trash2 className="size-4" aria-hidden /></Button></div>
           </li>)}</ol>}
           {questions.length === 0 && <p className="mt-6 rounded-xl border border-dashed border-border px-4 py-10 text-center text-sm text-muted-foreground">{t("itv.outline.noQuestions")}</p>}
-          <Button className="mt-3 w-full" variant="outline" disabled={pending} onClick={() => {
+          <Button ref={node => { if (node) addButtons.current.set(group.headingId, node); else addButtons.current.delete(group.headingId); }} className="mt-3 w-full" variant="outline" disabled={pending} onClick={() => {
             const newline = document.markdown.includes("\r\n") ? "\r\n" : "\n";
             addedQuestion.current = `${group.headingId}:${questions.length}`;
             onChange(document.markdown.slice(0, group.end) + `${newline}${questions.length + 1}. ${t("itv.outline.newQuestion")}${newline}` + document.markdown.slice(group.end));

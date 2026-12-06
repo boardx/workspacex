@@ -187,6 +187,7 @@ export function LiveTranscript({ state, carrier, view }: { state: UiState; carri
             </div>
           )}
 
+          {query.trim() && !filtered.length && <p role="status" data-testid="rec-search-empty" className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">{recT("rec.project.searchEmpty")}</p>}
           <ul ref={transcript} className="flex flex-col gap-2.5" data-testid="itv-transcript">
             {filtered.map((seg) => (
               <SegmentRow matcher={matcher} key={seg.id} seg={seg} view={view} canWrite={canWrite && !readOnly} selected={currentTc === seg.anchor.tc} onSeek={() => setCurrentTc(seg.anchor.tc)} />
@@ -254,6 +255,7 @@ function SegmentRow({
             <span className="text-11 font-medium">{speakerName}</span>
             <button
               type="button"
+              aria-current={selected ? "time" : undefined}
               onClick={onSeek}
               data-testid={`rec-tc-${seg.id}`}
               className="inline-flex items-center gap-0.5 rounded-sm px-1 font-mono text-10 text-primary transition-colors duration-200 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
