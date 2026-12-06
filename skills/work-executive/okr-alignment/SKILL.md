@@ -1,6 +1,6 @@
 ---
 name: okr-alignment
-version: 1.0.1
+version: 1.0.2
 capability_id: WX-WORK-S198
 metadata:
   work:
@@ -518,7 +518,7 @@ metadata:
 
 ## 方法（七步）
 
-1. **结构图**：`alignsTo`（下级 O → 上级 O，**必须显式声明**）、`dependsOn`、`conflictsWith`（仅人声明或规则命中）。**不用文本相似度推断对齐**；无显式上级的 O 标 `orphan`。
+1. **结构图**：`alignsTo`（下级 O → 上级 O，**必须显式声明**）、`dependsOn`、`conflictsWith`（仅人声明或规则命中）。**不用文本相似度推断对齐**；公司级（`level: company`）目标是根节点，即使没有 `alignsTo` 也不得标为 `orphan`。仅事业部、团队和个人目标在无显式上级时标为 `orphan`。
 2. **O 质量**：定性、有方向、有时间盒；含数字的 O 标 `metric-in-objective`。
 3. **KR 质量**：baseline / target / owner / metric source / type(outcome|output)；output 型计入 `outputShare`，超阈值（缺省 50%）提示「多为任务而非结果」；缺 baseline 标 `unscoreable`。
 4. **覆盖检查**：无 KR 的 O、无 O 的 KR、每 O 的 KR 数（缺省 2–5，可配置）。
@@ -531,7 +531,7 @@ metadata:
 完整 JSON Schema 见 frontmatter；实体文档章节：`requirements/work-stack-v2/skills/S198-okr-alignment.md` 「输入契约」「输出契约」。
 
 - 输入不变量：objectiveId / krId 唯一；`alignsTo` 只能指向更高 level 的 O（违反 → `OKR_ALIGNS_TO_LOWER_LEVEL`）；`mid-cycle-review` 时 `asOf` ∈ cycle（违反 → `OKR_CYCLE_MISMATCH`）。这两条需要跨字段比较，JSON Schema 不表达，由运行时校验与评测 E7 覆盖。
-- 输出不变量：`orphans` 仅依据 alignsTo 缺失；`midCycle.score ∈ [0,1]` 或 `unscoreable`；`honestyObservations` 不含个人名字。
+- 输出不变量：`orphans` 只包含 `level` 非 `company` 且缺少 `alignsTo` 的目标 ID；`midCycle.score ∈ [0,1]` 或 `unscoreable`；`honestyObservations` 不含个人名字。
 - 错误码：`OKR_INPUT_INVALID`、`OKR_ALIGNS_TO_LOWER_LEVEL`、`OKR_CYCLE_MISMATCH`。
 
 ## 授权边界
