@@ -777,3 +777,8 @@
   background-color: #000;
   color: #fff;
 }
+
+/* Fragment links land below the research header only while it is sticky. */
+[data-layout="deep-research-desktop"] [id^="research-report-"] {
+  scroll-margin-top: calc(var(--research-anchor-header, 0px) + 1.5rem);
+}

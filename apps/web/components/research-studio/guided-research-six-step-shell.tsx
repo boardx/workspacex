@@ -94,10 +94,23 @@ export function GuidedResearchSixStepShell({
     window.addEventListener("beforeunload", preventUnload);
     return () => window.removeEventListener("beforeunload", preventUnload);
   }, [hasUnsavedChanges]);
+  const headerRef = React.useRef<HTMLElement>(null);
+  React.useLayoutEffect(() => {
+    const header = headerRef.current;
+    if (!header || typeof ResizeObserver === "undefined") return;
+    const measure = () => {
+      const height = getComputedStyle(header).position === "sticky" ? header.getBoundingClientRect().height : 0;
+      header.parentElement?.style.setProperty("--research-anchor-header", `${height}px`);
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(header);
+    measure();
+    return () => observer.disconnect();
+  }, []);
   const main = <ResearchLeaveGuard.Provider value={requestLeave}>{content}</ResearchLeaveGuard.Provider>;
   return (
     <div className="min-h-dvh min-w-0 bg-muted/20" data-testid="guided-research-six-step-shell" data-layout="deep-research-desktop" data-reference-layout="prototype-desktop">
-      <header className={workspace.header} data-testid="research-workspace-header">
+      <header ref={headerRef} className={workspace.header} data-testid="research-workspace-header">
         <div className={workspace.brandBar}><div className={cn(workspace.width, "flex items-center gap-3")}><Search className="size-9 rounded-lg bg-primary p-2 text-primary-foreground" /><span className="text-xl font-bold">Deep Research</span>{current !== "import" && <span className="hidden rounded bg-muted px-3 py-1 text-sm text-muted-foreground sm:block">{t("research.shell.platform")}</span>}</div></div>
         <div className={workspace.heading}>
           {onBack && <WorkflowActionButton variant="outline" className="mb-4" data-testid="research-flow-back" icon={<ArrowLeft className="size-4" aria-hidden />} onClick={() => requestLeave(onBack)}>{t("research.shell.back")}</WorkflowActionButton>}
