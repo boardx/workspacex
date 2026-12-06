@@ -57,6 +57,7 @@ export interface UpOptions {
   readonly bundleAsrModelsDir?: string;
   /** Skip pulling the model even if Ollama is up (tests, offline). */
   readonly pullModel?: boolean;
+  readonly preferredInstalledChatModel?: string;
   /** Skip the real model round-trip (tests, offline). Default is to probe. */
   readonly probeModels?: boolean;
   /** Opt out when a caller cannot prove ownership of an alternate Ollama listener. */
@@ -73,6 +74,8 @@ export interface RunningStack {
   readonly capabilities: readonly CapabilityStatus[];
   readonly urls: { web: string; api: string; ollama: string | null; deepAgent: string | null; asr: string | null };
   readonly login: { email: string; password: string };
+  readonly chatModel: string;
+  readonly managedOllamaStore: string | null;
   readonly warnings: readonly string[];
   /**
    * 把用户的不可再生数据备份到 `destRoot` 下的一个带时间戳的目录里，并**立刻重读校验**。
@@ -102,6 +105,7 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
   const log = opts.log ?? ((l: string) => process.stdout.write(`${l}\n`));
   const warnings: string[] = [];
   const managed: Managed[] = [];
+  let managedOllamaStore: string | null = null;
   /** 每个子进程的启动规格——重启时要用同一份，不能现编。 */
   const specs: SpawnSpec[] = [];
   const ledgerFile = join(c.dataDir, "run", "children.json");
@@ -253,6 +257,7 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
       if (!already) {
         spawn({ name: "ollama", command: ollamaBin, args: ["serve"], cwd: c.dataDir, env: ollamaEnv(c), logDir: paths.logs(c) });
         await waitForHttpOrExit(`${ollamaUrl}/api/tags`, { timeoutMs: 30_000 }, managed[managed.length - 1]!);
+        managedOllamaStore = paths.models(c);
       } else {
         log("[ollama] already running, reusing");
       }
@@ -312,9 +317,11 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
     if (ollamaUrl) {
       const present = await listModels(ollamaUrl);
       const memoryGb = totalmem() / 1024 ** 3;
-      const chosen = preferredChatModel({ configured: c.chatModel, memoryGb, present });
+      const chosen = preferredChatModel({
+        configured: c.chatModel, memoryGb, present, preferredInstalled: opts.preferredInstalledChatModel,
+      });
       if (chosen !== c.chatModel) {
-        log(`[ollama] ${String(Math.round(memoryGb))} GB RAM and ${chosen} present: serving ${chosen} instead of ${c.chatModel}`);
+        log(`[ollama] serving installed ${chosen} instead of ${c.chatModel}`);
         c = { ...c, chatModel: chosen };
       }
       // #3749 R9：MLX 构建更快，但「库里有这个标签」不等于「这台机器能跑它」。预热就是
@@ -623,6 +630,8 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
       capabilities,
       urls: { web: webUrl, api: apiUrl, ollama: ollamaUrl, deepAgent: deepAgentUrl, asr: asrUrl },
       login: { email: LOCAL_ADMIN_EMAIL, password: c.secrets.adminPassword },
+      chatModel: c.chatModel,
+      managedOllamaStore,
       // 本次启动里真出了问题的事（拉模型失败之类）＋ 缺件/缺能力的统一清单。
       warnings: [...warnings, ...capabilityNotices(capabilities)],
       async backup(destRoot: string, appVersion: string) {

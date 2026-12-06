@@ -21,6 +21,8 @@ import {
 } from "@repo/local-runtime";
 import { SHUTDOWN_TIMEOUT_MS, shutdownNoticeDataUrl } from "./shutdown-notice";
 import { welcomeDataUrl } from "./welcome";
+import { readModelSettings } from "./workspace-model-settings";
+import { createWorkspaceModels } from "./workspace-models";
 import { progressState, STARTUP_STEPS } from "./startup-progress";
 
 let stack: RunningStack | null = null;
@@ -215,6 +217,7 @@ async function boot(): Promise<void> {
   render();
 
   const config = resolveLocalConfig({ repoRoot, dataDir });
+  const selectedModel = readModelSettings(dataDir).selected;
   // ⚠ 「产物存在」不等于「产物能用」：NEXT_PUBLIC_* 是构建期内联的，按另一个端口烘焙的
   //   产物会让页面正常打开、每个 API 请求打向旧地址、一个报错也没有。所以判据是
   //   checkWebBuild，不是 BUILD_ID 是否存在；退回 dev 时把原因写进启动日志，不静默。
@@ -224,6 +227,7 @@ async function boot(): Promise<void> {
     stack = await up({
       config, log, webMode: webCheck.usable ? "start" : "dev",
       pullModel: false,
+      ...(selectedModel ? { preferredInstalledChatModel: selectedModel } : {}),
       bundleBinDir: bundleBinDir(), bundlePythonDir: bundlePythonDir(),
       bundleModelsDir: bundleModelsDir(), bundleAsrModelsDir: bundleAsrModelsDir(),
       /*
@@ -328,7 +332,7 @@ async function boot(): Promise<void> {
     warnings: stack.warnings,
     dataDir,
   });
-  installMenu();
+  installMenu(createWorkspaceModels(win, stack, dataDir));
   // 自动登录失败时 target 退回登录页；那种情况下先给用户看账号密码屏，否则他无从登录。
   await win.loadURL(target === stack.urls.web ? welcomeUrl : target);
 }
@@ -622,7 +626,7 @@ async function runRollback(): Promise<void> {
   app.exit(0);
 }
 
-function installMenu(): void {
+function installMenu(openModelSettings: () => void): void {
   const template = Menu.getApplicationMenu()?.items.map((item) => item) ?? [];
   const help = {
     label: "帮助",
@@ -655,7 +659,8 @@ function installMenu(): void {
       },
     ],
   };
-  Menu.setApplicationMenu(Menu.buildFromTemplate([...template, help]));
+  const local = { label: "本机", submenu: [{ label: "管理本机模型…", click: openModelSettings }] };
+  Menu.setApplicationMenu(Menu.buildFromTemplate([...template, local, help]));
 }
 
 const collaborationPreview = !app.isPackaged && process.argv.includes("--desktop-collaboration-preview");
