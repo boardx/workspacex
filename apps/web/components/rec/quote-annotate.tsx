@@ -106,8 +106,19 @@ export function QuoteAnnotate({ state, view }: { state: UiState; view: RecView }
 function AiMomentCard({ m, canWrite }: { m: AiMomentCandidate; canWrite: boolean }) {
   const { t: recT } = useI18n();
   const [showBasis, setShowBasis] = React.useState(false);
+  const undoRef = React.useRef<HTMLButtonElement>(null);
+  const confirmRef = React.useRef<HTMLButtonElement>(null);
+  const ignoreRef = React.useRef<HTMLButtonElement>(null);
   const [decision, setDecision] = React.useState<"none" | "confirmed" | "ignored">("none");
 
+  const previousDecision = React.useRef(decision);
+  React.useLayoutEffect(() => {
+    if (previousDecision.current !== decision) {
+      const target = decision !== "none" ? undoRef : previousDecision.current === "ignored" ? ignoreRef : confirmRef;
+      target.current?.focus();
+      previousDecision.current = decision;
+    }
+  }, [decision]);
   if (m.invalidated) {
     return (
       <div data-testid={`rec-aimoment-${m.id}`} className="flex flex-col gap-1 rounded-md border border-border-subtle bg-muted p-2.5 opacity-100">
@@ -139,13 +150,13 @@ function AiMomentCard({ m, canWrite }: { m: AiMomentCandidate; canWrite: boolean
         </Button>
         {decision === "none" && (
           <>
-            <Button size="xs" variant="primary" disabled={!canWrite} onClick={() => setDecision("confirmed")} data-testid={`rec-aimoment-confirm-${m.id}`}><Check aria-hidden className="h-3 w-3" />  {recT("rec.project.confirm")}</Button>
+            <Button ref={confirmRef} size="xs" variant="primary" disabled={!canWrite} onClick={() => setDecision("confirmed")} data-testid={`rec-aimoment-confirm-${m.id}`}><Check aria-hidden className="h-3 w-3" />  {recT("rec.project.confirm")}</Button>
             <Button size="xs" variant="primary" disabled={!canWrite} data-testid={`rec-aimoment-edit-${m.id}`}><Pencil aria-hidden className="h-3 w-3" />  {recT("rec.project.edit.and.confirm")}</Button>
-            <Button size="xs" variant="ghost" disabled={!canWrite} onClick={() => setDecision("ignored")} data-testid={`rec-aimoment-ignore-${m.id}`}><X aria-hidden className="h-3 w-3" />  {recT("rec.project.ignore")}</Button>
+            <Button ref={ignoreRef} size="xs" variant="ghost" disabled={!canWrite} onClick={() => setDecision("ignored")} data-testid={`rec-aimoment-ignore-${m.id}`}><X aria-hidden className="h-3 w-3" />  {recT("rec.project.ignore")}</Button>
           </>
         )}
         {decision !== "none" && (
-          <Button size="xs" variant="ghost" onClick={() => setDecision("none")} data-testid={`rec-aimoment-undo-${m.id}`}>{recT("rec.project.undo.this.decision")}</Button>
+          <Button ref={undoRef} size="xs" variant="ghost" onClick={() => setDecision("none")} data-testid={`rec-aimoment-undo-${m.id}`}>{recT("rec.project.undo.this.decision")}</Button>
         )}
       </div>
 
