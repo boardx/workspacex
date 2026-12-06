@@ -180,6 +180,14 @@ function migrateLegacyDataDir(dataDir: string): void {
 }
 
 async function boot(): Promise<void> {
+  const nativeServiceSupervisor = app.isPackaged
+    ? join(process.resourcesPath, "bin", process.platform === "win32" ? "workspacex-supervisor.exe" : "workspacex-supervisor")
+    : undefined;
+  if (nativeServiceSupervisor && !existsSync(nativeServiceSupervisor)) {
+    dialog.showErrorBox("无法启动 WorkspaceX", "安装包缺少本机服务监管程序，请重新安装完整的 WorkspaceX。");
+    app.quit();
+    return;
+  }
   ensureNodeOnPath();
   const repoRoot = bundleRoot();
   const dataDir = join(app.getPath("userData"), "local");
@@ -220,6 +228,7 @@ async function boot(): Promise<void> {
   render();
 
   const config = resolveLocalConfig({ repoRoot, dataDir });
+  if (nativeServiceSupervisor) log("[runtime] Rust 进程监管已启用");
   // ⚠ 「产物存在」不等于「产物能用」：NEXT_PUBLIC_* 是构建期内联的，按另一个端口烘焙的
   //   产物会让页面正常打开、每个 API 请求打向旧地址、一个报错也没有。所以判据是
   //   checkWebBuild，不是 BUILD_ID 是否存在；退回 dev 时把原因写进启动日志，不静默。
@@ -229,6 +238,7 @@ async function boot(): Promise<void> {
     stack = await up({
       config, log, webMode: webCheck.usable ? "start" : "dev",
       bundleBinDir: bundleBinDir(), bundlePythonDir: bundlePythonDir(),
+      ...(nativeServiceSupervisor ? { nativeServiceSupervisor } : {}),
       bundleModelsDir: bundleModelsDir(), bundleAsrModelsDir: bundleAsrModelsDir(),
       /*
         起来之后再崩的服务，用户遇到它的形式是「聊天框卡住」「转写没反应」。
