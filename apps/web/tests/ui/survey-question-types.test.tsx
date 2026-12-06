@@ -245,7 +245,7 @@ describe("real answer interactions", () => {
         );
       else
         fireEvent.click(
-          within(screen.getByRole("group", { name: row.label })).getByLabelText(
+          within(screen.getByRole("group", { name: (row.required ?? question.required) ? `${row.label} *` : row.label })).getByLabelText(
             surveyChoices(question)[0]!.label,
           ),
         );
@@ -352,6 +352,15 @@ describe("real answer interactions", () => {
     expect(screen.getByText("已分配 0.3元，还差 0元")).toBeInTheDocument();
     fireEvent.change(second!, { target: { value: "0.4" } });
     expect(screen.getByText("已分配 0.5元，超出 0.2元")).toBeInTheDocument();
+  });
+  it("applies published numeric constraints to allocation inputs", () => {
+    const q = createSurveyQuestion("allocation", "q", 1);
+    q.config = { ...q.config, min: 0.5, max: 5, step: 0.5 };
+    render(<Answer question={q} change={vi.fn()} />);
+    const input = screen.getAllByRole("spinbutton")[0]!;
+    expect(input).toHaveAttribute("min", "0.5");
+    expect(input).toHaveAttribute("max", "5");
+    expect(input).toHaveAttribute("step", "0.5");
   });
   it("shows allocation remainder as values change", () => {
     const q = createSurveyQuestion("allocation", "q", 1),

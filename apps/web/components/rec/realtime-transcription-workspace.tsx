@@ -227,7 +227,7 @@ function TranscriptionSession({
                   <Button size="icon" variant="ghost" aria-label={t("rec.workspace.saveName")} disabled={savingName} onClick={() => void saveName()}><Check aria-hidden className="h-4 w-4" /></Button>
                   <Button size="icon" variant="ghost" aria-label={t("rec.workspace.cancelName")} disabled={savingName} onClick={() => { setRenaming(false); setNameError(null); }}><X aria-hidden className="h-4 w-4" /></Button>
                   {nameError && <p role="alert" className="text-12 text-destructive">{t(nameError)}</p>}
-                </div> : <h1 data-testid="rec-live-title" onDoubleClick={beginRename} className="min-w-0 truncate text-24 font-semibold tracking-tight md:text-30">
+                </div> : <h1 aria-label={session.name} data-testid="rec-live-title" onDoubleClick={beginRename} className="min-w-0 truncate text-24 font-semibold tracking-tight md:text-30">
                   {onRename ? <button ref={titleButtonRef} type="button" aria-label={t("rec.workspace.rename")} disabled={recording || busy || editing}
                     title={recording || busy ? t("rec.workspace.stopBeforeRename") : t("rec.workspace.rename")}
                     className="max-w-full truncate rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"

@@ -1,4 +1,5 @@
 export const recordingZhCN = {
+  "rec.micCheck.level": "本地试音输入电平",
   "rec.micCheck.open": "检查麦克风",
   "rec.micCheck.title": "本地麦克风短句检查",
   "rec.micCheck.privacy": "仅在点击开始检查后采音，最长 8 秒。声音只保留在当前页面内存，不上传、不启动转写。",
@@ -119,6 +120,7 @@ export const recordingZhCN = {
 } as const;
 
 export const recordingEn = {
+  "rec.micCheck.level": "Local microphone check input level",
   "rec.micCheck.open": "Check microphone",
   "rec.micCheck.title": "Local microphone phrase check",
   "rec.micCheck.privacy": "Capture starts only when you click Start check, for up to 8 seconds. Audio stays in this page’s memory. It is not uploaded or transcribed.",
