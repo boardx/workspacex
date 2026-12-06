@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import type { WhiteboardFileMetadata } from "@repo/contracts/whiteboard-file";
 import { readVerifiedBoardFile } from "./board-file-upload";
+import { File, FileText, Film, Headphones, Presentation } from "lucide-react";
+import { boardFileExcerptFrame, boardFileFrame } from "./board-file-thumbnail";
 import { boardFilePreviewFormat } from "./board-file-preview-format";
 
 type Preview =
@@ -21,14 +23,17 @@ const BoardPdfPreview = dynamic(() => import("./board-pdf-preview").then(module 
   loading: () => <p role="status">正在加载 PDF 预览…</p>,
 });
 
-export function BoardFilePreviewDialog({ boardId, metadata, onClose, onCloseAutoFocus, onDownload }: {
+export function BoardFilePreviewDialog({ boardId, metadata, onClose, onCloseAutoFocus, onDownload, onThumbnail }: {
   boardId: string;
   metadata: WhiteboardFileMetadata;
   onClose: () => void;
   onCloseAutoFocus: (event: Event) => void;
   onDownload: (signal: AbortSignal) => Promise<void>;
+  onThumbnail?: (thumbnail: HTMLCanvasElement) => void;
 }) {
   const format = boardFilePreviewFormat(metadata);
+  const Icon = format.label === "PPT" ? Presentation : format.kind === "audio" ? Headphones
+    : format.kind === "video" ? Film : format.kind === "download" ? File : FileText;
   const [preview, setPreview] = useState<Preview>({ state: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [download, setDownload] = useState<AbortController | null>(null);
@@ -54,6 +59,10 @@ export function BoardFilePreviewDialog({ boardId, metadata, onClose, onCloseAuto
           let sections: ReturnType<typeof boardOfficeTextPreview> = [];
           try { sections = boardOfficeTextPreview(bytes, format.kind); } catch { /* Invalid Office payload falls back to download. */ }
           setPreview(sections.length ? { state: "text", sections } : { state: "unavailable" });
+          if (sections[0] && onThumbnail) {
+            const thumbnail = boardFileExcerptFrame(sections[0].text, format.kind === "slides");
+            if (thumbnail) onThumbnail(thumbnail);
+          }
           return;
         }
         if (format.kind === "text") {
@@ -80,7 +89,7 @@ export function BoardFilePreviewDialog({ boardId, metadata, onClose, onCloseAuto
       controller.abort();
       if (url) URL.revokeObjectURL(url);
     };
-  }, [attempt, boardId, format, metadata]);
+  }, [attempt, boardId, format, metadata, onThumbnail]);
 
   const startDownload = () => {
     const controller = new AbortController();
@@ -90,20 +99,40 @@ export function BoardFilePreviewDialog({ boardId, metadata, onClose, onCloseAuto
       .catch(() => { if (!controller.signal.aborted) setDownloadError(true); })
       .finally(() => { if (!controller.signal.aborted) setDownload(null); });
   };
+  const capturedVideo = useRef<HTMLVideoElement | null>(null);
+  const captureVideo = (video: HTMLVideoElement) => {
+    if (!onThumbnail || capturedVideo.current === video) return false;
+    const thumbnail = boardFileFrame(video, video.videoWidth, video.videoHeight);
+    const context = thumbnail?.getContext("2d");
+    if (!thumbnail || !context) return false;
+    const pixel = context.getImageData(Math.floor(thumbnail.width / 2), Math.floor(thumbnail.height / 2), 1, 1).data;
+    if (!pixel[3]) return false;
+    capturedVideo.current = video;
+    onThumbnail(thumbnail);
+    return true;
+  };
+  const capturePresentedVideo = (video: HTMLVideoElement) => {
+    if (!onThumbnail || capturedVideo.current === video || !video.requestVideoFrameCallback) return;
+    video.requestVideoFrameCallback(() => {
+      if (video.isConnected && !captureVideo(video)) capturePresentedVideo(video);
+    });
+  };
   const mediaError = () => setPreview({ state: "unavailable" });
   return (
     <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
       <DialogContent onCloseAutoFocus={onCloseAutoFocus} className="flex max-h-[90dvh] w-[min(56rem,calc(100vw-2rem))] max-w-none flex-col overflow-hidden">
-        <DialogTitle className="break-all pr-8">{metadata.fileName}</DialogTitle>
+        <DialogTitle className="flex items-center gap-2 break-all pr-8"><Icon aria-hidden="true" className="h-5 w-5 shrink-0 text-muted-foreground" />{metadata.fileName}</DialogTitle>
         <DialogDescription>
           {format.kind === "slides" ? "前 12 页文字摘录。下载原文件查看完整排版和内容。" : format.kind === "word" ? "正文文字摘录。下载原文件查看完整排版和内容。" : format.label}
         </DialogDescription>
         {preview.state === "loading" ? <p role="status">正在读取并验证文件…</p> : null}
         {preview.state === "unavailable" ? <p role="status">当前无法预览此文件，可以下载后打开。</p> : null}
         {preview.state === "error" ? <p role="alert">{preview.message}</p> : null}
-        {preview.state === "pdf" ? <BoardPdfPreview bytes={preview.bytes} /> : null}
+        {preview.state === "pdf" ? <BoardPdfPreview bytes={preview.bytes} onThumbnail={onThumbnail} /> : null}
         {preview.state === "audio" ? <audio controls preload="metadata" aria-label="音频预览" src={preview.url} onError={mediaError} className="w-full" /> : null}
-        {preview.state === "video" ? <video controls playsInline preload="metadata" aria-label="视频预览" src={preview.url} onError={mediaError} className="max-h-[60dvh] w-full rounded bg-background" /> : null}
+        {preview.state === "video" ? <video controls playsInline preload="metadata" aria-label="视频预览" src={preview.url} onError={mediaError} onLoadedData={event => {
+          if (!captureVideo(event.currentTarget)) capturePresentedVideo(event.currentTarget);
+        }} onTimeUpdate={event => captureVideo(event.currentTarget)} className="max-h-[60dvh] w-full rounded bg-background" /> : null}
         {preview.state === "text" ? <div className="min-h-0 overflow-auto rounded border border-border p-4">
           {preview.sections.map(({ title, text }, index) => <section key={title ?? index} className="mb-4 last:mb-0">
             {title ? <h3 className="mb-2 font-semibold">{title}</h3> : null}
