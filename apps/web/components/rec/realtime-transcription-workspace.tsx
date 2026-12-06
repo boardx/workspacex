@@ -35,6 +35,7 @@ function TranscriptionSession({
   reconnectableError = false,
   reconnecting = false,
   connectionNotice,
+  projectLinkFailed = false,
   onStart,
   onStop,
   onSaveContent,
@@ -55,6 +56,7 @@ function TranscriptionSession({
   reconnectableError?: boolean;
   reconnecting?: boolean;
   connectionNotice?: string | null;
+  projectLinkFailed?: boolean;
   onStart: () => void;
   onStop: () => void;
   onSaveContent?: (content: string) => Promise<void>;
@@ -276,6 +278,7 @@ function TranscriptionSession({
         {returnBlocked && <p id="rec-return-hint" className="text-12 text-muted-foreground">{returnHint}</p>}
         {copyError && <p role="alert" data-testid="rec-live-copy-error" className="rounded-md border border-destructive px-3 py-2 text-12 text-destructive">{t(copyError)}</p>}
         {(errorMessage || saveError) && <p role="alert" data-testid="rec-live-error" className="rounded-md border border-destructive px-3 py-2 text-12 text-destructive">{errorMessage || (saveError ? t(saveError) : null)}</p>}
+        {projectLinkFailed && <p role="alert" data-testid="rec-project-link-error" className="text-12 text-destructive">{t("rec.history.projectLinkFailed")}</p>}
         {connectionNotice && <p role="status" className="text-12 text-muted-foreground">{connectionNotice}</p>}
 
         <Card className={`flex min-w-0 flex-1 flex-col p-4 ${editing ? "min-h-80" : "min-h-64"}`} data-testid="rec-live-transcript">
