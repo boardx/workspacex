@@ -412,11 +412,13 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
   // `?session=<id>` 直达：只在挂载时读一次；读不到就留在列表并如实报错。
   React.useEffect(() => {
     if (!initialSessionId || !sessionToken) return;
-    let active = true;
-    readPersonalTranscription(initialSessionId, sessionToken)
-      .then((detail) => { if (active) setActiveSession(detail); })
-      .catch(() => { if (active) setOperationError("TRANSCRIPTION_READ_FAILED"); });
-    return () => { active = false; };
+    const request = new AbortController();
+    openRequest.current?.abort();
+    openRequest.current = request;
+    readPersonalTranscription(initialSessionId, sessionToken, request.signal)
+      .then((detail) => { if (!request.signal.aborted) setActiveSession(detail); })
+      .catch(() => { if (!request.signal.aborted) setOperationError("TRANSCRIPTION_READ_FAILED"); });
+    return () => request.abort();
   }, [initialSessionId, sessionToken]);
 
   useBrowserTitle(activeSession?.name || t("rec.tabTitle"));
@@ -615,7 +617,7 @@ async function loadAllPersonalTranscriptions(
   sessionToken: string | null,
   signal: AbortSignal,
 ): Promise<{ items: PersonalTranscriptionSummary[] }> {
-  const items: PersonalTranscriptionSummary[] = [];
+  const items = new Map<string, PersonalTranscriptionSummary>();
   const seen = new Set<string>();
   let cursor: string | undefined;
   do {
@@ -628,8 +630,10 @@ async function loadAllPersonalTranscriptions(
       if (seen.has(page.nextCursor)) throw new Error("TRANSCRIPTION_CURSOR_REPEATED");
       seen.add(page.nextCursor);
     }
-    items.push(...page.items);
+    for (const item of page.items) {
+      if (!items.has(item.sessionId)) items.set(item.sessionId, item);
+    }
     cursor = page.nextCursor ?? undefined;
   } while (cursor !== undefined);
-  return { items };
+  return { items: [...items.values()] };
 }
