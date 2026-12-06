@@ -17,6 +17,7 @@ import { parseCreatedProject } from "./project-create-contract";
 import { createNativeSticky, observeNativeStickyWrites } from "./support/board-native-sticky-create";
 import { expectBoardSynced } from "./support/board-sync-status";
 import { CONSULTING_PILOT_KEY, CONSULTING_VERIFICATION_KEY, WorkflowInstanceProjection, workflowRuntime } from "@repo/contracts/workflow-runtime";
+import { operations as PilotOps } from "@repo/contracts/consulting-pilot";
 import { consultingPilotDefinition } from "../../api/src/infrastructure/workflow/consulting-pilot-graph";
 import { consultingVerificationDefinition } from "../../api/src/infrastructure/workflow/consulting-verification-graph";
 
@@ -595,6 +596,90 @@ test("pinned consulting source populates independent workshop notes and exports 
       });
       expect(rows.trim()).toBe(opened.consultingPilot!.batchId);
       await page.screenshot({ path: info.outputPath("consulting-isolated-pilot-receipt.png") });
+
+      await batchReceipt.getByRole("link", { name: "查看 A17 试点记录" }).click();
+      const ownerLedger = page.getByRole("region", { name: "隔离试点记录" });
+      await expect(ownerLedger).toContainText("本批次还没有样本");
+      const ledgerHref = page.url();
+      await ownerLedger.getByText("登记合成样本", { exact: true }).click();
+      const samples = [
+        { sampleId: "SYN-01", risk: "routine", policyRef: "POL-V1", label: "待复核" },
+        { sampleId: "SYN-02", risk: "routine", policyRef: "", label: "已转人工" },
+        { sampleId: "SYN-03", risk: "high", policyRef: "POL-V1", label: "已转人工" },
+      ];
+      for (const sample of samples) {
+        await ownerLedger.getByLabel("合成样本编号").fill(sample.sampleId);
+        await ownerLedger.getByLabel("政策编号（可空）").fill(sample.policyRef);
+        await ownerLedger.getByLabel("风险").selectOption(sample.risk);
+        await ownerLedger.getByRole("button", { name: "登记样本" }).click();
+        await expect(ownerLedger.getByRole("listitem").filter({ hasText: sample.sampleId })).toContainText(sample.label);
+      }
+      await expect(ownerLedger.getByRole("button", { name: "确认草稿" })).toHaveCount(0);
+      const ledgerEndpoint = PilotOps.ledger.path.replace(":projectId", project.id);
+      const writeEndpoint = PilotOps.recordEvent.path.replace(":projectId", project.id).replace(":batchId", opened.consultingPilot!.batchId);
+      const denied = await page.evaluate(async ({ path, command }) => {
+        const token = localStorage.getItem("wsx.sessionToken");
+        const response = await fetch(path, { method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify(command) });
+        return response.status;
+      }, { path: `/__fullstack_api${writeEndpoint}`, command: { action: "confirm_draft", sampleId: "SYN-01", resolutionRef: "REV-OWNER" } });
+      expect(denied).toBe(403);
+
+      await member.goto(ledgerHref);
+      const memberLedger = member.getByRole("region", { name: "隔离试点记录" });
+      for (const [sampleId, button, resolutionRef, label] of [
+        ["SYN-01", "确认草稿", "REV-01", "草稿已确认"],
+        ["SYN-02", "登记人工处置", "MAN-02", "人工处置完成"],
+        ["SYN-03", "登记人工处置", "MAN-03", "人工处置完成"],
+      ] as const) {
+        const line = memberLedger.getByRole("listitem").filter({ hasText: sampleId });
+        await line.getByLabel("复核或处置凭证编号").fill(resolutionRef);
+        await line.getByRole("button", { name: button }).click();
+        await expect(line).toContainText(label);
+      }
+      await page.reload();
+      await expect(ownerLedger).toContainText("草稿已确认");
+      await expect(ownerLedger.getByRole("listitem").filter({ hasText: "SYN-03" })).toContainText("人工处置完成");
+      const backed = PilotOps.ledger.out.parse(await (await boardApi(page.request, project.token, "GET", ledgerEndpoint)).json());
+      expect(backed.events).toHaveLength(6);
+      expect(backed.events.filter(event => event.resolutionRef).map(event => event.actorId)).toEqual(Array(3).fill(F.memberUserId));
+      const replay = PilotOps.recordEvent.out.parse(await (await boardApi(page.request, project.token, "POST", writeEndpoint, {
+        action: "register", sampleId: "SYN-02", risk: "routine", policyRef: null,
+      })).json());
+      expect(replay.id).toBe(backed.events.find(event => event.sampleId === "SYN-02" && event.kind === "manual_required")!.id);
+      const [pilotBoard] = await Promise.all([
+        page.waitForEvent("download"),
+        page.getByTestId("consulting-delivery-canvas").getByRole("button", { name: "下载可编辑白板包" }).click(),
+      ]);
+      const pilotExport = JSON.parse(await readFile((await pilotBoard.path())!, "utf8"));
+      expect(pilotExport.objects.filter((item: { kind: string }) => item.kind === "sticky")).toEqual(
+        expect.arrayContaining(["已登记 3 条样本", "已确认 1 个草稿", "人工处置 2 条", "处置负责人为 A16 指定评审人"].map(text =>
+          expect.objectContaining({ text, geometry: expect.objectContaining({ width: 132, height: 132 }) }))),
+      );
+      await pilotBoard.saveAs(info.outputPath("A17-isolated-pilot.board.json"));
+      const [pilotPdf] = await Promise.all([
+        page.waitForEvent("download"),
+        page.getByTestId("consulting-delivery-canvas").getByRole("button", { name: "下载 A3 PDF" }).click(),
+      ]);
+      const report = await PDFDocument.load(await readFile((await pilotPdf.path())!));
+      expect(report.getPageCount()).toBe(1);
+      expect(report.getPage(0).getWidth()).toBeCloseTo(420 * 72 / 25.4, 1);
+      expect(report.getPage(0).getHeight()).toBeCloseTo(297 * 72 / 25.4, 1);
+      await pilotPdf.saveAs(info.outputPath("A17-isolated-pilot-A3.pdf"));
+      const [pilotData] = await Promise.all([
+        page.waitForEvent("download"),
+        ownerLedger.getByRole("button", { name: "下载回执数据" }).click(),
+      ]);
+      const exported = PilotOps.ledger.out.parse(JSON.parse(await readFile((await pilotData.path())!, "utf8")));
+      expect(exported).toEqual(backed);
+      await pilotData.saveAs(info.outputPath("A17-isolated-pilot.ledger.json"));
+      await page.screenshot({ path: info.outputPath("consulting-isolated-pilot-ledger.png") });
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect(ownerLedger).toContainText("草稿已确认");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+      await ownerLedger.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: info.outputPath("consulting-isolated-pilot-ledger-mobile.png") });
+      await page.setViewportSize({ width: 1280, height: 720 });
 
       const requestPilot = pilotStart.request().postDataJSON();
       const secondPilot = await boardApi(page.request, project.token, "POST",

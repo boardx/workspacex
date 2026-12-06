@@ -6,6 +6,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { WorkflowErrorBody, WorkflowInstanceProjection, workflowRuntime } from "@repo/contracts/workflow-runtime";
+import { WORKFLOW_RUNTIME_SERVICE, type WorkflowRuntimeService } from "../../src/application/workflow/workflow-runtime-service";
 import { publishBuiltInWorkflowDefinitions } from "../../src/application/workflow/publish-built-in-definitions";
 import { builtInWorkflowDefinitions, defaultWorkflowGraphs, UNRESOLVED_SKILL_VERSIONS } from "../../src/infrastructure/workflow/create-workflow-runtime";
 import { DEMO_APPROVAL_WORKFLOW_KEY } from "../../src/infrastructure/workflow/demo-approval-workflow-graph";
@@ -29,14 +30,18 @@ const rid = () => `req-wf-list-${Date.now()}-${++seq}`;
 
 describe("workflow runtime list / runnable / publish / retry routes (HTTP)", () => {
   let e: Wf03App;
+  const drain = () => e?.app.get<WorkflowRuntimeService>(WORKFLOW_RUNTIME_SERVICE).drain();
   beforeAll(async () => {
     e = await startWorkflowApp();
   }, 120_000);
   afterAll(async () => {
+    await drain();
     await resetOrgs(ORG, OTHER_ORG);
     await closeAppDeterministically(e?.app);
   });
   beforeEach(async () => {
+    // Finish dispatchers from the preceding case before the organization cascade takes locks.
+    await drain();
     await resetOrgs(ORG, OTHER_ORG);
     await seedWorkflowOrg(ORG, [{ userId: ALICE }, { userId: BOB }], AGENT);
     await seedWorkflowOrg(OTHER_ORG, [{ userId: ALICE }], `${AGENT}-other`);

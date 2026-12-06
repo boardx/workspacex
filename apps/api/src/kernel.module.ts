@@ -1266,6 +1266,9 @@ import { BoardRunCardsController } from "./interface/controllers/board-run-cards
 import { BOARD_RUN_CARDS_DEPS, type ListBoardRunCardsDeps } from "./application/board/list-board-run-cards";
 import { PgBoardRunSource } from "./infrastructure/board/pg-board-run-source";
 import { buildConsultingPilot } from "./application/workflow/consulting-pilot";
+import { PgConsultingPilotEvents } from "./infrastructure/workflow/pg-consulting-pilot-events";
+import { CONSULTING_PILOT_EVENTS } from "./application/workflow/consulting-pilot-events";
+import { ConsultingPilotController } from "./interface/controllers/consulting-pilot.controller";
 import { PgConsultingPilotBatches } from "./infrastructure/workflow/pg-consulting-pilot-batches";
 import { buildConsultingVerification } from "./application/workflow/consulting-verification";
 import { pgApprovedDeliverySource } from "./infrastructure/workflow/pg-approved-delivery-source";
@@ -1292,6 +1295,7 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     AiCatalogAdminController,
     WhiteboardFilesController,
     WorkflowRuntimeController,
+    ConsultingPilotController,
     BoardRunCardsController,
     KnowledgeGraphController,
     KnowledgeShareController,
@@ -1444,6 +1448,10 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     SurveySubmissionRateLimitGuard, SurveyUploadCapabilityGuard, SurveyAttachmentRateLimitGuard,
     { provide: SURVEY_ATTACHMENT_SERVICE, inject: [DATABASE_PORT, OBJECT_STORE, PHYSICAL_PURGE_PORT], useFactory: (db: DatabasePort, store: ObjectStore, purge: PhysicalPurgePort) => new SurveyAttachmentService(new PgSurveyAttachmentRepository(db), store, purge) },
     { provide: SURVEY_REPOSITORY, inject: [DATABASE_PORT], useFactory: (db: DatabasePort) => new PgSurveyRepository(db) },
+    {
+      provide: CONSULTING_PILOT_EVENTS, inject: [DATABASE_PORT, IDENTITY_REPOSITORY, DECISION_ID_FACTORY],
+      useFactory: (db: DatabasePort, repo: IdentityRepository, ids: DecisionIdFactory) => new PgConsultingPilotEvents(db, { repo, ids }),
+    },
     // WF03：Workflow 运行时（start/cancel/resume/SSE + 进程内 worker）；checkpoint 走唯一工厂与独立共享池。
     {
       provide: WORKFLOW_RUNTIME_SERVICE, inject: [DATABASE_PORT, LOGGER_PORT, MODEL_CALL_PORT, NOTIFICATION_CENTER, OBJECT_STORE, ARTIFACT_REPOSITORY, ID_FACTORY, IDENTITY_REPOSITORY, DECISION_ID_FACTORY, DOWNLOAD_GRANT_REPOSITORY],

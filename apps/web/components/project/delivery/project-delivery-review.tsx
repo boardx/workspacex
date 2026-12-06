@@ -2,7 +2,9 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import type { PilotLedger } from "@repo/contracts/consulting-pilot";
+import { useCallback, useMemo, useState } from "react";
 import { ArrowLeft, ArrowRight, ClipboardList } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -10,6 +12,7 @@ import { Card } from "@/components/ui/card";
 import { useI18n } from "@/lib/i18n/provider";
 import type { ProjectOverview } from "@/lib/live-projects";
 import { consultingDeliveryStages } from "./consulting-delivery-catalog";
+import ConsultingPilotLedger from "./consulting-pilot-ledger";
 import DeliveryClientReview from "./delivery-client-review";
 import PinnedDeliverySource from "./pinned-delivery-source";
 import PinDeliverySource from "./pin-delivery-source";
@@ -107,6 +110,13 @@ export function ProjectDeliveryReview({
   refreshOverview: () => void;
 }) {
   const { locale, t } = useI18n();
+  const pilotBatchId = useSearchParams()?.get("pilotBatch") ?? undefined;
+  const pilotKey = overview ? JSON.stringify([overview.projectId, pilotBatchId]) : null;
+  const [pilotSnapshot, setPilotSnapshot] = useState<{ key: string; ledger: PilotLedger } | null>(null);
+  const setPilotLedger = useCallback((ledger: PilotLedger | null) => {
+    setPilotSnapshot(ledger && pilotKey ? { key: pilotKey, ledger } : null);
+  }, [pilotKey]);
+  const pilotLedger = pilotSnapshot && pilotSnapshot.key === pilotKey ? pilotSnapshot.ledger : null;
   const [search, setSearch] = useState("");
   const [workshopSource, setWorkshopSource] = useState<{ key: string; text: string } | null>(null);
   const language = locale === "zh-CN" ? "zh" : "en";
@@ -127,8 +137,13 @@ export function ProjectDeliveryReview({
       : copy.sections;
     const authored = sourceText ? pinnedWorkshopNotes(sourceText, template) : null;
     const reference = pinned ? [`${pinned.title} · ${copy.version(pinned.version)}`] : [];
-    return template.map((title, index) => ({ title, items: authored ? authored.get(title) ?? [] : index === 0 ? reference : [] }));
-  }, [activeItem, copy, pinned, sourceText]);
+    const liveNotes = activeItem.code === "A17-T17" && !pinned && pilotLedger?.batch
+      ? pilotLedgerNotes(pilotLedger, language === "zh")
+      : null;
+    return template.map((title, index) => ({
+      title, items: authored ? authored.get(title) ?? [] : liveNotes?.[index] ?? (index === 0 ? reference : []),
+    }));
+  }, [activeItem, copy, pinned, sourceText, pilotLedger, language]);
   const missingData = loading || unavailable || overview === null;
   const query = search.trim().toLocaleLowerCase(locale);
   const matches = query ? consultingDeliveryStages.flatMap(stage =>
@@ -188,8 +203,12 @@ export function ProjectDeliveryReview({
             zh={language === "zh"}
             readOnly={readOnly}
           />}
+          {!missingData && overview && activeItem.code === "A17-T17" && <ConsultingPilotLedger
+            key={pilotKey} projectId={overview.projectId} batchId={pilotBatchId} zh={language === "zh"} readOnly={readOnly}
+            authorizationHref={tabHref("results", "delivery-A16-T16")} onLedger={setPilotLedger} />}
           <p className="text-13 text-muted-foreground">{copy.stickyGuide}</p>
-          <DeliveryCanvas key={activeItem.code} title={pinned ? `${activeItem.title[language]} · ${copy.version(pinned.version)}` : activeItem.title[language]} code={activeItem.code} notes={notes} zh={language === "zh"} />
+          <DeliveryCanvas key={activeItem.code} title={pinned ? `${activeItem.title[language]} · ${copy.version(pinned.version)}`
+            : activeItem.code === "A17-T17" && pilotLedger?.batch ? `A17-T17 · ${activeItem.title[language]}` : activeItem.title[language]} code={activeItem.code} notes={notes} zh={language === "zh"} />
         </section>
       ) : <>
       {!activeStage && <input
@@ -268,4 +287,20 @@ export function ProjectDeliveryReview({
       </>}
     </div>
   );
+}
+
+function pilotLedgerNotes(ledger: PilotLedger, zh: boolean): string[][] {
+  if (!ledger.batch) return [];
+  const registered = ledger.events.filter(event => event.kind === "awaiting_review" || event.kind === "manual_required").length;
+  const confirmed = ledger.events.filter(event => event.kind === "draft_confirmed").length;
+  const manual = ledger.events.filter(event => event.kind === "manual_required").length;
+  const closed = ledger.events.filter(event => event.kind === "manual_closed").length;
+  return [
+    [zh ? `隔离队列 ${ledger.batch.queue}` : `Isolated queue ${ledger.batch.queue}`],
+    [zh ? `已登记 ${registered} 条样本` : `${registered} samples registered`],
+    [zh ? `已确认 ${confirmed} 个草稿` : `${confirmed} drafts confirmed`],
+    [zh ? `已转人工 ${manual} 条` : `${manual} routed manually`, zh ? `人工处置 ${closed} 条` : `${closed} resolved manually`],
+    [zh ? "处置负责人为 A16 指定评审人" : "A16 reviewer owns disposition"],
+    [zh ? `尚待处置 ${registered - confirmed - closed} 条` : `${registered - confirmed - closed} awaiting action`],
+  ];
 }

@@ -369,6 +369,12 @@ export function WorkflowRunPanel(props: WorkflowRunPanelProps) {
           <dt className="text-muted-foreground">隔离批次</dt>
           <dd className="break-all font-mono">{p.consultingPilot.batchId}</dd>
         </dl>
+        <a className="text-primary underline underline-offset-2"
+          href={`/projects/${encodeURIComponent(p.consultingPilot.projectId)}?${new URLSearchParams({
+            org: p.orgId, tab: "results", sub: "delivery-A17-T17", pilotBatch: p.consultingPilot.batchId,
+          })}`}>
+          查看 A17 试点记录
+        </a>
       </section>}
 
       {p.openGate ? (
