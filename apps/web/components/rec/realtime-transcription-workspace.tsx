@@ -297,7 +297,7 @@ function TranscriptionSession({
 
           {editing ? (
             <div className="mt-4 flex min-h-0 flex-1 flex-col">
-              <Textarea autoFocus aria-label={t("rec.workspace.content")} data-testid="rec-live-editor" readOnly={saving} value={draft} onChange={(event) => setDraft(event.target.value)}
+              <Textarea autoFocus aria-label={t("rec.workspace.content")} data-testid="rec-live-editor" readOnly={saving} value={draft} onChange={(event) => { setSaveError(null); setDraft(event.target.value); }}
                 className="min-h-24 flex-1 text-14 leading-8" />
               <WorkflowActionBar placement="footer">
                 <WorkflowActionButton type="button" variant="outline" disabled={saving} onClick={() => { setSaveError(null); setEditing(false); }}>

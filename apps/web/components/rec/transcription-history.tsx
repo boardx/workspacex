@@ -391,7 +391,6 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
       setActiveSession(await updatePersonalTranscriptionContent(activeSession.sessionId, content, sessionToken));
       setListRevision((current) => current + 1);
     } catch {
-      setStreamError("rec.workspace.saveFailed");
       throw new Error("TRANSCRIPTION_CONTENT_SAVE_FAILED");
     }
   }
