@@ -43,12 +43,13 @@ export function ExpertPickerDialog({
   const [category, setCategory] = React.useState<string | null>(null);
   const [pendingIds, setPendingIds] = React.useState<readonly string[]>(selectedExpertIds);
 
+  const selectionKey = JSON.stringify(selectedExpertIds);
   React.useEffect(() => {
     if (!open) return;
-    setPendingIds(selectedExpertIds);
+    setPendingIds(JSON.parse(selectionKey) as string[]);
     setQuery("");
     setCategory(null);
-  }, [open, selectedExpertIds]);
+  }, [open, selectionKey]);
 
   const normalizedQuery = query.trim().toLocaleLowerCase("zh-CN");
   const filteredExperts = experts.filter((expert) => {
@@ -107,7 +108,7 @@ export function ExpertPickerDialog({
               {filteredExperts.length ? <ul className="divide-y divide-border">{filteredExperts.map((expert) => {
                 const isOriginal = original.has(expert.expertId);
                 const isChecked = selected.has(expert.expertId);
-                return <li key={expert.expertId} className="flex items-start gap-3 p-4 transition-colors hover:bg-muted/40">
+                return <li key={expert.expertId} style={{ overflowWrap: "anywhere" }} className="flex items-start gap-3 p-4 transition-colors hover:bg-muted/40">
                   <Checkbox
                     id={`${pickerId}-${expert.expertId}`}
                     aria-label={t("itv.picker.select", { name: expert.displayName })}
