@@ -18,7 +18,7 @@ export function BoardPdfPreview({ bytes }: { bytes: Uint8Array<ArrayBuffer> }) {
     try {
       port = new Worker(new URL("pdfjs-dist/build/pdf.worker.mjs", import.meta.url), { type: "module" });
       port.addEventListener("error", fail);
-      const worker = new PDFWorker({ port });
+      const worker = PDFWorker.create({ port });
       // PDF.js transfers the buffer. Keep the verified copy for effect restarts.
       const task = getDocument({
         data: bytes.slice(),
