@@ -90,6 +90,8 @@ export default function ItvLivePage() {
   const [items, setItems] = React.useState<InterviewRow[] | null>(null);
   const [counts, setCounts] = React.useState<{ human: number; virtual: number } | null>(null);
   const [listError, setListError] = React.useState<string | null>(null);
+  const [nextCursor, setNextCursor] = React.useState<string | null>(null);
+  const listRequest = React.useRef(0);
   const [listBusy, setListBusy] = React.useState(false);
 
   const [detail, setDetail] = React.useState<GetInterviewOut | null>(null);
@@ -99,38 +101,58 @@ export default function ItvLivePage() {
     setSessionToken(getStoredSessionToken());
   }, []);
 
-  const refresh = React.useCallback(async () => {
+  function clearScope() {
+    ++listRequest.current;
+    setListBusy(false);
+    setItems(null);
+    setCounts(null);
+    setNextCursor(null);
+    setListError(null);
+    setDetail(null);
+    setDetailError(null);
+  }
+
+  const refresh = React.useCallback(async (cursor?: string) => {
+    const request = ++listRequest.current;
     setListBusy(true);
     setListError(null);
     setDetail(null);
     setDetailError(null);
     try {
       const out = await listInterviews({
+        cursor,
         scope: {
           kind: scopeKind,
           projectId: scopeKind === "project" && projectId !== "" ? projectId : null,
           researchProjectId: scopeKind === "research" && researchProjectId !== "" ? researchProjectId : null,
         },
       });
-      setItems([...out.items]);
+      if (request !== listRequest.current) return;
+      setItems(current => {
+        const merged = new Map((cursor ? current ?? [] : []).map(item => [item.interviewId, item]));
+        for (const item of out.items) merged.set(item.interviewId, item);
+        return [...merged.values()];
+      });
+      setNextCursor(out.nextCursor && out.nextCursor !== cursor ? out.nextCursor : null);
       setCounts({ ...out.counts });
     } catch (e) {
+      if (request !== listRequest.current) return;
       setListError(describeError(e));
-      setItems(null);
-      setCounts(null);
+      if (!cursor) { setItems(null); setCounts(null); setNextCursor(null); }
     } finally {
-      setListBusy(false);
+      if (request === listRequest.current) setListBusy(false);
     }
   }, [scopeKind, projectId, researchProjectId]);
 
   async function handleOpen(interviewId: string) {
+    const scopeRequest = listRequest.current;
     setDetailError(null);
     setDetail(null);
     try {
       const out = await getInterview(interviewId);
-      setDetail(out);
+      if (scopeRequest === listRequest.current) setDetail(out);
     } catch (e) {
-      setDetailError(describeError(e));
+      if (scopeRequest === listRequest.current) setDetailError(describeError(e));
     }
   }
 
@@ -150,6 +172,7 @@ export default function ItvLivePage() {
   }
 
   async function handleLogout() {
+    clearScope();
     await clearStoredSessionToken();
     setSessionToken(null);
     setItems(null);
@@ -206,14 +229,14 @@ export default function ItvLivePage() {
                 { value: "research", label: t("itv.live.researchProject") },
               ]}
               value={scopeKind}
-              onValueChange={(v) => setScopeKind(v as typeof scopeKind)}
+              onValueChange={(v) => { if (v !== scopeKind) clearScope(); setScopeKind(v as typeof scopeKind); }}
             />
             {scopeKind === "project" ? (
               <Input
                 data-testid="live-itv-project-id"
                 placeholder={t("itv.live.projectId")}
                 value={projectId}
-                onChange={(e) => setProjectId(e.target.value)}
+                onChange={(e) => { clearScope(); setProjectId(e.target.value); }}
                 className="max-w-xs"
               />
             ) : null}
@@ -222,11 +245,11 @@ export default function ItvLivePage() {
                 data-testid="live-itv-research-id"
                 placeholder={t("itv.live.researchId")}
                 value={researchProjectId}
-                onChange={(e) => setResearchProjectId(e.target.value)}
+                onChange={(e) => { clearScope(); setResearchProjectId(e.target.value); }}
                 className="max-w-xs"
               />
             ) : null}
-            <Button data-testid="live-itv-refresh" onClick={refresh} disabled={listBusy}>
+            <Button data-testid="live-itv-refresh" onClick={() => void refresh()} disabled={listBusy}>
               {listBusy ? t("itv.live.loading") : t("itv.live.refresh")}
             </Button>
             <Button data-testid="live-itv-logout" variant="ghost" onClick={handleLogout}>
@@ -234,6 +257,7 @@ export default function ItvLivePage() {
             </Button>
           </div>
 
+          {nextCursor && <Button data-testid="live-itv-more" variant="outline" disabled={listBusy} onClick={() => void refresh(nextCursor)}>{t("itv.live.more")}</Button>}
           {listError !== null ? (
             <p data-testid="live-itv-list-error" className="text-12 text-destructive">
               {listError === "UNKNOWN_ERROR" ? t("itv.live.unknownError") : listError}
