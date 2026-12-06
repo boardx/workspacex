@@ -19,6 +19,28 @@ export class ConsultingPilotController {
     return operations.ledger.out.parse(ledger);
   }
 
+  @Get(operations.assessment.path)
+  @Header("Cache-Control", "private, no-store")
+  async assessment(@CurrentPrincipal() principal: Principal, @Param("projectId") projectId: string, @Query("batchId") batchId?: string) {
+    assertPrincipal(principal);
+    const input = operations.assessment.in.safeParse({ projectId, batchId });
+    if (!input.success) throw new HttpException({ reasonCode: "pilot_input_invalid" }, 400);
+    const result = await this.events.assessment({ ...input.data, ...principal });
+    if (!result) throw new HttpException({ reasonCode: "pilot_not_found" }, 404);
+    return operations.assessment.out.parse(result);
+  }
+
+  @Post(operations.decide.path)
+  async decide(@CurrentPrincipal() principal: Principal, @Param() params: unknown, @Body() body: unknown) {
+    assertPrincipal(principal);
+    const scope = operations.decide.params.safeParse(params);
+    const command = operations.decide.in.safeParse(body);
+    if (!scope.success || !command.success) throw new HttpException({ reasonCode: "pilot_input_invalid" }, 400);
+    const result = await this.events.decide({ ...scope.data, ...principal }, command.data);
+    if (typeof result === "string") throw outcomeError(result);
+    return operations.decide.out.parse(result);
+  }
+
   @Post(operations.recordEvent.path)
   async record(@CurrentPrincipal() principal: Principal, @Param() params: unknown, @Body() body: unknown) {
     assertPrincipal(principal);
@@ -26,9 +48,12 @@ export class ConsultingPilotController {
     const command = operations.recordEvent.in.safeParse(body);
     if (!scope.success || !command.success) throw new HttpException({ reasonCode: "pilot_input_invalid" }, 400);
     const result = await this.events.record({ ...scope.data, ...principal }, command.data);
-    if (typeof result === "string") {
-      throw new HttpException({ reasonCode: `pilot_${result}` }, result === "not_found" ? 404 : result === "not_reviewer" ? 403 : 409);
-    }
+    if (typeof result === "string") throw outcomeError(result);
     return operations.recordEvent.out.parse(result);
   }
+}
+
+
+function outcomeError(result: string) {
+  return new HttpException({ reasonCode: `pilot_${result}` }, result === "not_found" ? 404 : result === "not_reviewer" ? 403 : 409);
 }

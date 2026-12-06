@@ -85,4 +85,63 @@ describe("A17 isolated pilot event ledger (HTTP and PostgreSQL)", () => {
       events: [{ kind: "manual_required" }, { kind: "manual_closed" }],
     });
   });
+
+  it("ties A18 decisions to the current evidence and closes the batch when stopped", async () => {
+    const owner = as(app, OWNER, ORG);
+    const reviewer = as(app, REVIEWER, ORG);
+    const assessmentPath = operations.assessment.path.replace(":projectId", PROJECT);
+    const decisionPath = operations.decide.path.replace(":projectId", PROJECT).replace(":batchId", BATCH);
+    const load = async () => operations.assessment.out.parse((await reviewer.get(assessmentPath)).body);
+    const empty = await load();
+    expect(empty.releaseReviewGaps).toEqual(["samples_missing", "report_not_accepted"]);
+    expect((await reviewer.post(decisionPath, {
+      choice: "submit_release_review", reason: "Test advance", evidenceDigest: empty.evidence!.digest,
+    })).body).toMatchObject({ reasonCode: "pilot_release_review_blocked" });
+
+    await owner.post(write, intake("SYN-01"));
+    expect((await reviewer.post(decisionPath, {
+      choice: "collect_evidence", reason: "Old snapshot", evidenceDigest: empty.evidence!.digest,
+    })).body).toMatchObject({ reasonCode: "pilot_evidence_changed" });
+    const open = await load();
+    expect(open.evidence).toMatchObject({ registered: 1, pending: 1 });
+    expect((await owner.post(decisionPath, {
+      choice: "collect_evidence", reason: "Owner cannot decide", evidenceDigest: open.evidence!.digest,
+    })).status).toBe(403);
+    const hold = await reviewer.post(decisionPath, {
+      choice: "collect_evidence", reason: "Need review and evidence", evidenceDigest: open.evidence!.digest,
+    });
+    expect(hold.status).toBe(201);
+
+    await reviewer.post(write, { action: "confirm_draft", sampleId: "SYN-01", resolutionRef: "REV-01" });
+    await asOwner(async client => {
+      await client.query(`INSERT INTO project_delivery_pins (id,org_id,project_id,delivery_code,artifact_version_id,created_by)
+        VALUES ('pin-pilot-outcomes',$1,$2,'A18-T18',$3,$4)`, [ORG, PROJECT, VERSION, OWNER]);
+      await client.query(`INSERT INTO project_delivery_reviews (pin_id,org_id,reviewer_id,requested_by,decision,decided_at)
+        VALUES ('pin-pilot-outcomes',$1,$2,$3,'accepted',now())`, [ORG, REVIEWER, OWNER]);
+    });
+    const assessed = await load();
+    expect(assessed.releaseReviewGaps).toEqual([]);
+    expect(assessed.evidence).toMatchObject({ pending: 0, draftsConfirmed: 1, report: { bindingId: "pin-pilot-outcomes" } });
+    const advance = { choice: "submit_release_review", reason: "Review readiness only", evidenceDigest: assessed.evidence!.digest };
+    const recorded = await reviewer.post(decisionPath, advance);
+    expect(recorded.status).toBe(201);
+    expect(operations.decide.out.parse(recorded.body).evidence).toEqual(assessed.evidence);
+    expect((await reviewer.post(decisionPath, advance)).body).toEqual(recorded.body);
+
+    expect((await owner.post(write, intake("SYN-02", "high"))).status).toBe(201);
+    const changed = await load();
+    expect(changed.releaseReviewGaps).toEqual(["dispositions_open", "report_not_accepted"]);
+    expect(changed.evidence?.report).toBeNull();
+    expect(changed.decisions[0]?.evidence.report?.bindingId).toBe("pin-pilot-outcomes");
+    expect((await reviewer.post(decisionPath, {
+      choice: "stop", reason: "Old snapshot", evidenceDigest: assessed.evidence!.digest,
+    })).body).toMatchObject({ reasonCode: "pilot_evidence_changed" });
+    const stop = { choice: "stop", reason: "Close the isolated pilot", evidenceDigest: changed.evidence!.digest };
+    expect((await reviewer.post(decisionPath, stop)).status).toBe(201);
+    expect((await owner.post(write, intake("SYN-02"))).body).toMatchObject({ reasonCode: "pilot_batch_stopped" });
+    const history = await load();
+    expect(history.batch).toMatchObject({ stopped: true, canDecide: false });
+    expect(history.decisions.map(row => row.choice)).toEqual(["stop", "submit_release_review", "collect_evidence"]);
+    expect(history.decisions[2]!.evidence.pending).toBe(1);
+  });
 });

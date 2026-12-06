@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import type { PilotLedger } from "@repo/contracts/consulting-pilot";
+import type { PilotAssessment, PilotLedger } from "@repo/contracts/consulting-pilot";
 import { useCallback, useMemo, useState } from "react";
 import { ArrowLeft, ArrowRight, ClipboardList } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -12,6 +12,7 @@ import { Card } from "@/components/ui/card";
 import { useI18n } from "@/lib/i18n/provider";
 import type { ProjectOverview } from "@/lib/live-projects";
 import { consultingDeliveryStages } from "./consulting-delivery-catalog";
+import ConsultingPilotAssessmentPanel, { pilotDecisionText } from "./consulting-pilot-assessment";
 import ConsultingPilotLedger from "./consulting-pilot-ledger";
 import DeliveryClientReview from "./delivery-client-review";
 import PinnedDeliverySource from "./pinned-delivery-source";
@@ -117,6 +118,11 @@ export function ProjectDeliveryReview({
     setPilotSnapshot(ledger && pilotKey ? { key: pilotKey, ledger } : null);
   }, [pilotKey]);
   const pilotLedger = pilotSnapshot && pilotSnapshot.key === pilotKey ? pilotSnapshot.ledger : null;
+  const [assessmentSnapshot, setAssessmentSnapshot] = useState<{ key: string; data: PilotAssessment } | null>(null);
+  const setPilotAssessment = useCallback((data: PilotAssessment | null) => {
+    setAssessmentSnapshot(data && pilotKey ? { key: pilotKey, data } : null);
+  }, [pilotKey]);
+  const pilotAssessment = assessmentSnapshot && assessmentSnapshot.key === pilotKey ? assessmentSnapshot.data : null;
   const [search, setSearch] = useState("");
   const [workshopSource, setWorkshopSource] = useState<{ key: string; text: string } | null>(null);
   const language = locale === "zh-CN" ? "zh" : "en";
@@ -125,11 +131,16 @@ export function ProjectDeliveryReview({
     sub === `delivery-${stage.id}` || stage.items.some(item => sub === `delivery-${item.code}`),
   );
   const activeItem = activeStage?.items.find(item => sub === `delivery-${item.code}`);
+  const assessmentMode = activeItem?.code === "A18-T18" ? "report" : activeItem?.code === "A18-D02" ? "decision" : null;
   const persisted = useMemo(() => pinnedByCode(overview?.backflow ?? []), [overview?.backflow]);
   const activeVersions = activeItem ? persisted.get(activeItem.code) ?? [] : [];
   const pinned = activeVersions.length === 1 ? activeVersions[0] : undefined;
   const sourceKey = overview && pinned ? JSON.stringify([overview.projectId, activeItem?.code, pinned.bindingId, pinned.version]) : null;
   const sourceText = sourceKey && workshopSource?.key === sourceKey ? workshopSource.text : null;
+  const showDeliveryCode = (activeItem?.code === "A17-T17" && pilotLedger?.batch) || (assessmentMode && pilotAssessment?.batch);
+  const canvasTitle = activeItem
+    ? `${showDeliveryCode ? `${activeItem.code} · ` : ""}${activeItem.title[language]}${pinned ? ` · ${copy.version(pinned.version)}` : ""}`
+    : "";
   const notes = useMemo(() => {
     if (!activeItem) return [];
     const template = activeItem.code === "A11-T11"
@@ -139,11 +150,11 @@ export function ProjectDeliveryReview({
     const reference = pinned ? [`${pinned.title} · ${copy.version(pinned.version)}`] : [];
     const liveNotes = activeItem.code === "A17-T17" && !pinned && pilotLedger?.batch
       ? pilotLedgerNotes(pilotLedger, language === "zh")
-      : null;
+      : assessmentMode && pilotAssessment?.batch ? pilotAssessmentNotes(pilotAssessment, assessmentMode, language === "zh") : null;
     return template.map((title, index) => ({
       title, items: authored ? authored.get(title) ?? [] : liveNotes?.[index] ?? (index === 0 ? reference : []),
     }));
-  }, [activeItem, copy, pinned, sourceText, pilotLedger, language]);
+  }, [activeItem, assessmentMode, copy, pinned, sourceText, pilotLedger, pilotAssessment, language]);
   const missingData = loading || unavailable || overview === null;
   const query = search.trim().toLocaleLowerCase(locale);
   const matches = query ? consultingDeliveryStages.flatMap(stage =>
@@ -205,10 +216,16 @@ export function ProjectDeliveryReview({
           />}
           {!missingData && overview && activeItem.code === "A17-T17" && <ConsultingPilotLedger
             key={pilotKey} projectId={overview.projectId} batchId={pilotBatchId} zh={language === "zh"} readOnly={readOnly}
-            authorizationHref={tabHref("results", "delivery-A16-T16")} onLedger={setPilotLedger} />}
+            authorizationHref={tabHref("results", "delivery-A16-T16")} assessmentHref={tabHref("results", "delivery-A18-T18")}
+            onLedger={setPilotLedger} />}
+          {!missingData && overview && assessmentMode && <ConsultingPilotAssessmentPanel
+            key={`${pilotKey}:${assessmentMode}`} projectId={overview.projectId} batchId={pilotBatchId}
+            zh={language === "zh"} readOnly={readOnly} mode={assessmentMode}
+            ledgerHref={tabHref("results", "delivery-A17-T17")} reportHref={tabHref("results", "delivery-A18-T18")}
+            decisionHref={tabHref("results", "delivery-A18-D02")} releaseHref={tabHref("results", "delivery-A19-T19")}
+            onAssessment={setPilotAssessment} />}
           <p className="text-13 text-muted-foreground">{copy.stickyGuide}</p>
-          <DeliveryCanvas key={activeItem.code} title={pinned ? `${activeItem.title[language]} · ${copy.version(pinned.version)}`
-            : activeItem.code === "A17-T17" && pilotLedger?.batch ? `A17-T17 · ${activeItem.title[language]}` : activeItem.title[language]} code={activeItem.code} notes={notes} zh={language === "zh"} />
+          <DeliveryCanvas key={activeItem.code} title={canvasTitle} code={activeItem.code} notes={notes} zh={language === "zh"} />
         </section>
       ) : <>
       {!activeStage && <input
@@ -302,5 +319,22 @@ function pilotLedgerNotes(ledger: PilotLedger, zh: boolean): string[][] {
     [zh ? `已转人工 ${manual} 条` : `${manual} routed manually`, zh ? `人工处置 ${closed} 条` : `${closed} resolved manually`],
     [zh ? "处置负责人为 A16 指定评审人" : "A16 reviewer owns disposition"],
     [zh ? `尚待处置 ${registered - confirmed - closed} 条` : `${registered - confirmed - closed} awaiting action`],
+  ];
+}
+
+function pilotAssessmentNotes(assessment: PilotAssessment, mode: "report" | "decision", zh: boolean): string[][] {
+  const decision = mode === "decision" ? assessment.decisions[0] : undefined;
+  const evidence = decision?.evidence ?? assessment.evidence;
+  if (!evidence || !assessment.batch) return [];
+  return [
+    [zh ? `隔离队列 ${assessment.batch.queue}` : `Isolated queue ${assessment.batch.queue}`],
+    [zh ? `已登记 ${evidence.registered} 条样本` : `${evidence.registered} samples registered`,
+      zh ? `已确认 ${evidence.draftsConfirmed} 个草稿` : `${evidence.draftsConfirmed} drafts confirmed`],
+    decision ? [pilotDecisionText(decision.choice, zh)] : [zh ? `人工处置 ${evidence.manualResolved} 条` : `${evidence.manualResolved} resolved manually`],
+    [zh ? `尚待处置 ${evidence.pending} 条` : `${evidence.pending} awaiting action`],
+    [zh ? "由 A16 指定评审人决定" : "A16 reviewer decides"],
+    [evidence.report
+      ? zh ? `成效报告已确认 v${evidence.report.version}` : `Outcomes report accepted v${evidence.report.version}`
+      : zh ? "成效报告待确认" : "Outcomes report awaits acceptance"],
   ];
 }

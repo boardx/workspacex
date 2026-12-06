@@ -8,14 +8,14 @@ import { Badge } from "@/components/ui/badge";
 import { useOptionalSession } from "@/components/session/session-provider";
 import { memberLabel, useOrgMemberNames } from "@/lib/use-org-member-names";
 import { ApiError } from "@/lib/api-client";
-import { readPilotLedger, recordPilotEvent } from "@/lib/live-consulting-pilot";
+import { downloadPilotData, readPilotLedger, recordPilotEvent, withPilotBatch } from "@/lib/live-consulting-pilot";
 import { scopedWorkflowHref } from "@/lib/workflow-navigation";
 
 const copy = {
   zh: {
     title: "隔离试点记录", loading: "正在读取试点记录…", failed: "未能读取试点记录。", reload: "重新读取",
     empty: "完成 A16 审批后，这里会显示隔离试点批次。", openScope: "查看 A16 授权",
-    batch: "样本", scope: "查看批次审批", download: "下载回执数据", history: "历史批次", noSamples: "本批次还没有样本。",
+    batch: "样本", scope: "查看批次审批", download: "下载回执数据", assessment: "查看 A18 试点复评", stopped: "试点已停止", history: "历史批次", noSamples: "本批次还没有样本。",
     add: "登记合成样本", sampleId: "合成样本编号", policy: "政策编号（可空）", risk: "风险",
     routine: "常规", high: "高风险", register: "登记样本", review: "确认草稿", manual: "登记人工处置",
     resolution: "复核或处置凭证编号", timeline: "查看处置记录",
@@ -27,7 +27,7 @@ const copy = {
   en: {
     title: "Isolated pilot ledger", loading: "Loading pilot records…", failed: "Unable to load pilot records.", reload: "Reload",
     empty: "An isolated batch will appear here after A16 approval.", openScope: "View A16 authorization",
-    batch: "Samples", scope: "View batch approval", download: "Download receipt data", history: "Past batch", noSamples: "This batch has no samples yet.",
+    batch: "Samples", scope: "View batch approval", download: "Download receipt data", assessment: "View A18 pilot review", stopped: "Pilot stopped", history: "Past batch", noSamples: "This batch has no samples yet.",
     add: "Register a synthetic sample", sampleId: "Synthetic sample ID", policy: "Policy code (optional)", risk: "Risk",
     routine: "Routine", high: "High risk", register: "Register sample", review: "Confirm draft", manual: "Record manual resolution",
     resolution: "Review or resolution reference", timeline: "View disposition history",
@@ -43,12 +43,13 @@ type PilotCopy = typeof copy.zh | typeof copy.en;
 const fieldStyle = "h-8 max-w-full rounded-control border border-border bg-background px-2";
 const resolved = new Set<PilotEvent["kind"]>(["draft_confirmed", "manual_closed"]);
 
-export default function ConsultingPilotLedger({ projectId, batchId, zh, readOnly, authorizationHref, onLedger }: {
+export default function ConsultingPilotLedger({ projectId, batchId, zh, readOnly, authorizationHref, assessmentHref, onLedger }: {
   projectId: string;
   batchId?: string;
   zh: boolean;
   readOnly: boolean;
   authorizationHref: string;
+  assessmentHref: string;
   onLedger: (ledger: PilotLedger | null) => void;
 }) {
   const t = zh ? copy.zh : copy.en;
@@ -116,12 +117,13 @@ export default function ConsultingPilotLedger({ projectId, batchId, zh, readOnly
     {ledger && !batch && <p>{t.empty} <Link href={authorizationHref} className="text-primary underline">{t.openScope}</Link></p>}
     {batch && <>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="font-medium">{batch.queue} · {t.batch} {samples.size}/{batch.sampleLimit} {!batch.active && <Badge tone="neutral">{t.history}</Badge>}</p>
+        <p className="font-medium">{batch.queue} · {t.batch} {samples.size}/{batch.sampleLimit} {(batch.stopped || !batch.active) && <Badge tone="neutral">{batch.stopped ? t.stopped : t.history}</Badge>}</p>
         <div className="flex flex-wrap items-center gap-2">
           <Link href={scopedWorkflowHref(`/workflows/runs/${encodeURIComponent(batch.originRunId)}`, projectId)} className="text-primary underline">{t.scope}</Link>
-          <Button size="sm" variant="outline" disabled={busy} onClick={() => downloadLedger(ledger)}>{t.download}</Button>
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => downloadPilotData(`A17-T17-${batch.queue}.json`, ledger)}>{t.download}</Button>
         </div>
       </div>
+      <Link href={withPilotBatch(assessmentHref, batch.id)} className="inline-block text-primary underline">{t.assessment}</Link>
       {batch.canRegister && !readOnly && <details>
         <summary className="cursor-pointer py-1 font-medium">{t.add}</summary>
         <form className="flex flex-wrap items-end gap-2 py-2" onSubmit={event => {
@@ -190,15 +192,4 @@ function SampleRow({ events, t, canReview, busy, submit, actorName }: {
       </ol>
     </details>
   </li>;
-}
-
-function downloadLedger(ledger: PilotLedger | null) {
-  if (!ledger?.batch) return;
-  const blob = new Blob([JSON.stringify(ledger, null, 2)], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = `A17-T17-${ledger.batch.queue}.json`;
-  anchor.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

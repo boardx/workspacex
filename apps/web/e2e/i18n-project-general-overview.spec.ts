@@ -681,6 +681,104 @@ test("pinned consulting source populates independent workshop notes and exports 
       await page.screenshot({ path: info.outputPath("consulting-isolated-pilot-ledger-mobile.png") });
       await page.setViewportSize({ width: 1280, height: 720 });
 
+      await ownerLedger.getByRole("link", { name: "查看 A18 试点复评" }).click();
+      const outcome = page.getByRole("region", { name: "试点复评依据" });
+      await expect(outcome).toContainText("A18 成效报告需要定版并确认");
+      const reportHref = page.url();
+      await outcome.getByRole("link", { name: "打开 A18 去留决定单" }).click();
+      const ownerDecision = page.getByRole("region", { name: "试点去留决定" });
+      await expect(ownerDecision).toContainText("由 A16 指定评审人");
+      await expect(ownerDecision.getByRole("button", { name: "登记决定" })).toHaveCount(0);
+      const decisionHref = page.url();
+      await member.goto(decisionHref);
+      const reviewerDecision = member.getByRole("region", { name: "试点去留决定" });
+      await expect(reviewerDecision.locator("option[value=submit_release_review]")).toHaveAttribute("disabled", "");
+      await reviewerDecision.getByLabel("决定依据").fill("三条样本处置完成，等待确认成效报告");
+      await reviewerDecision.getByRole("button", { name: "登记决定" }).click();
+      await expect(reviewerDecision).toContainText("等待确认成效报告");
+      await member.reload();
+      await expect(reviewerDecision).toContainText("等待确认成效报告");
+
+      await page.goto(reportHref);
+      await page.getByRole("button", { name: "选择项目成果定版" }).click();
+      await page.getByRole("button", { name }).click();
+      await page.getByRole("button", { name: "版本 1", exact: true }).click();
+      await page.getByRole("button", { name: "确认定版" }).click();
+      await ownerReview.getByLabel("评审人").selectOption(F.memberUserId);
+      await ownerReview.getByRole("button", { name: "发起评审" }).click();
+      await member.goto(reportHref);
+      await reviewer.getByRole("button", { name: "确认成果" }).click();
+      await expect(reviewer).toContainText("已确认");
+      await member.reload();
+      const assessmentCanvas = member.getByTestId("consulting-delivery-canvas");
+      await expect(assessmentCanvas.getByText("成效报告已确认 v1", { exact: true })).toBeVisible();
+      const [reportDownload] = await Promise.all([
+        member.waitForEvent("download"),
+        assessmentCanvas.getByRole("button", { name: "下载 A3 PDF" }).click(),
+      ]);
+      const reportPdf = await PDFDocument.load(await readFile((await reportDownload.path())!));
+      expect(reportPdf.getPageCount()).toBe(1);
+      expect(reportPdf.getPage(0).getWidth()).toBeCloseTo(420 * 72 / 25.4, 1);
+      expect(reportPdf.getPage(0).getHeight()).toBeCloseTo(297 * 72 / 25.4, 1);
+      await reportDownload.saveAs(info.outputPath("A18-pilot-outcomes-A3.pdf"));
+      const [reportBoard] = await Promise.all([
+        member.waitForEvent("download"),
+        assessmentCanvas.getByRole("button", { name: "下载可编辑白板包" }).click(),
+      ]);
+      await reportBoard.saveAs(info.outputPath("A18-pilot-outcomes.board.json"));
+      await member.goto(decisionHref);
+      await expect(reviewerDecision).toContainText("已确认的成效报告");
+      await expect(reviewerDecision).toContainText("依据已更新");
+      await reviewerDecision.getByLabel("决定", { exact: true }).selectOption("submit_release_review");
+      await reviewerDecision.getByLabel("决定依据").fill("处置证据齐全，提交下一阶段评估");
+      await reviewerDecision.getByRole("button", { name: "登记决定" }).click();
+      await expect(reviewerDecision).toContainText("处置证据齐全");
+      await page.goto(decisionHref);
+      await expect(ownerDecision).toContainText("处置证据齐全");
+      await expect(ownerDecision.getByRole("link", { name: "打开 A19 放行评估" })).toBeVisible();
+      const assessmentEndpoint = PilotOps.assessment.path.replace(":projectId", project.id);
+      const assessment = PilotOps.assessment.out.parse(await (await boardApi(page.request, project.token, "GET", assessmentEndpoint)).json());
+      expect(assessment.decisions[0]).toMatchObject({
+        choice: "submit_release_review", batchId: opened.consultingPilot!.batchId, decidedBy: F.memberUserId,
+        evidence: { registered: 3, draftsConfirmed: 1, manualResolved: 2, pending: 0, report: { version: 1 } },
+      });
+      expect(assessment.decisions[0]!.evidence.eventIds).toEqual(expect.arrayContaining(backed.events.map(event => event.id)));
+      const [decisionData] = await Promise.all([
+        page.waitForEvent("download"),
+        ownerDecision.getByRole("button", { name: "下载试点决定数据" }).click(),
+      ]);
+      expect(JSON.parse(await readFile((await decisionData.path())!, "utf8"))).toEqual(assessment.decisions[0]);
+      await decisionData.saveAs(info.outputPath("A18-pilot-decision.json"));
+      const decisionCanvas = page.getByTestId("consulting-delivery-canvas");
+      await expect(decisionCanvas.getByText("提交 A19 放行评估", { exact: true })).toBeVisible();
+      const [decisionBoard, decisionPdf] = await Promise.all([
+        page.waitForEvent("download", value => value.suggestedFilename().endsWith(".board.json")),
+        page.waitForEvent("download", value => value.suggestedFilename().endsWith(".pdf")),
+        (async () => {
+          await decisionCanvas.getByRole("button", { name: "下载可编辑白板包" }).click();
+          await decisionCanvas.getByRole("button", { name: "下载 A3 PDF" }).click();
+        })(),
+      ]);
+      const decisionFile = await PDFDocument.load(await readFile((await decisionPdf.path())!));
+      expect(decisionFile.getPageCount()).toBe(1);
+      expect(decisionFile.getPage(0).getWidth()).toBeCloseTo(420 * 72 / 25.4, 1);
+      expect(decisionFile.getPage(0).getHeight()).toBeCloseTo(297 * 72 / 25.4, 1);
+      await decisionBoard.saveAs(info.outputPath("A18-pilot-decision.board.json"));
+      await decisionPdf.saveAs(info.outputPath("A18-pilot-decision-A3.pdf"));
+      await page.screenshot({ path: info.outputPath("A18-pilot-decision.png") });
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect(ownerDecision).toContainText("处置证据齐全");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+      await ownerDecision.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: info.outputPath("A18-pilot-decision-mobile.png") });
+      await page.setViewportSize({ width: 1280, height: 720 });
+      await boardApi(page.request, project.token, "POST", writeEndpoint, {
+        action: "register", sampleId: "SYN-04", risk: "high", policyRef: null,
+      });
+      await page.reload();
+      await expect(ownerDecision).toContainText("依据已更新");
+      await expect(ownerDecision.getByRole("link", { name: "打开 A19 放行评估" })).toHaveCount(0);
+
       const requestPilot = pilotStart.request().postDataJSON();
       const secondPilot = await boardApi(page.request, project.token, "POST",
         `/workflows/${CONSULTING_PILOT_KEY}/instances`, { ...requestPilot, requestId: randomUUID() });
