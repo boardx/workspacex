@@ -1,6 +1,6 @@
 ---
 name: sprint-planning
-version: 1.0.1
+version: 1.0.2
 capability_id: WX-WORK-S070
 metadata:
   work:
@@ -1137,7 +1137,14 @@ metadata:
 
 ## 这个 Skill 解决什么问题
 
-按 70–80% 容量做承诺/stretch 分层，Sprint Backlog 是预测不是合同；优先级透传自 S068，负责人归属透传自 S142，不重算。
+按团队实际容量划分承诺项和 stretch 项，给出 Sprint Backlog 预测。沿用 S068 的优先级和 S142 的负责人。
+
+## 先算容量，再分配承诺项
+
+1. 按冲刺起止日期（含首尾）计算工作日。优先用可读的团队工作日历；非中国市场未提供节假日日历时仅计周一至周五，中国市场无法解析工作日历时返回 `CALENDAR_UNRESOLVED`。
+2. 用授权团队名册的成员和投入比例计算容量。逐人扣除工作日内的休假、仪式、例会和值班折损，再乘该成员的投入比例并求和。
+3. 速度历史不足三个冲刺时，使用 `capacity.basis = "cold-start"`、`capacity.unit = "person-days"`、`capacity.loadCeiling = 0.6`。`capacity.capacity` 是未乘 60% 的总可用人日；同时在 `risks` 加入 `no-velocity-baseline`。以点数估算且有足够历史时，用最近三个冲刺的速度中位数按可用人日比例调整，承诺上限默认 80%，最高 85%。
+4. 直接规划时，有团队估算、依赖已满足、与目标一致且在上限内的候选可进入承诺。单项恰好 5 人日仍可进入承诺，超过才进入 `tooLarge`。`load.committed` 为承诺项估算之和，`load.committedRatio = load.committed / capacity.capacity`。承诺与 stretch 的总量最多占可用容量的 100%。
 
 ## 输入 / 输出契约
 

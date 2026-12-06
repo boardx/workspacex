@@ -66,6 +66,7 @@ export const ADMIN_NAV_TESTID: Record<AdminModuleKey, string> = {
   "model-tests": "admin-nav-model-tests",
   "org-agent": "admin-nav-org-agent",
   "org-skill": "admin-nav-org-skill",
+  "org-tools": "admin-nav-org-tools",
   "org-members": "admin-nav-org-members",
   "org-invites": "admin-nav-org-invites",
   "org-profile": "admin-nav-org-profile",
