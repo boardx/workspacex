@@ -44,6 +44,7 @@ import {
   previewArtifactVersion,
   readPinnedProjectText,
   pinProjectDeliverySource,
+  importProjectDeliverySource,
   listProjectDeliverySourceVersions,
   PinnedProjectVersionChangedError,
   redeemDownloadUrl,
@@ -208,6 +209,19 @@ export class FilesDeliveryController {
       ...input,
       userId: principal.userId,
       orgId: toOrgId(principal.orgId),
+    }));
+  }
+
+  @Post(C.operations.importProjectDeliverySource.path)
+  async importDeliverySource(@CurrentPrincipal() principal: Principal, @Param("projectId") projectId: string,
+    @Param("deliveryCode") deliveryCode: string, @Body() body: Record<string, unknown>) {
+    assertPrincipal(principal);
+    const schema = C.operations.importProjectDeliverySource.in;
+    const input = new ZodBodyPipe(schema).transform({ ...body, projectId, deliveryCode }) as ReturnType<typeof schema.parse>;
+    const { projectBindings: bindings, deliveryPinWriter: writer, projectArtifacts: artifacts, artifactObjects: store } = this;
+    if (!bindings || !writer || !artifacts || !store) throw new ServiceUnavailableException({ reasonCode: "DEPENDENCY_UNAVAILABLE" });
+    return this.mapErrors(() => importProjectDeliverySource(this.deps, { bindings, writer, artifacts, store }, {
+      ...input, userId: principal.userId, orgId: toOrgId(principal.orgId),
     }));
   }
 

@@ -1,3 +1,4 @@
+import { consultingDeliveryStages } from "./consulting-delivery-catalog";
 /**
  * 契约束 `files` — ③ API 契约（**唯一事实源**）
  *
@@ -566,6 +567,18 @@ export const operations = {
       artifactId: z.string().min(1),
       version: z.number().int().positive(),
       expectedBindingId: z.string().min(1).nullable(),
+    }).strict(),
+    out: z.object({ bindingId: z.string(), version: z.number().int().positive() }).strict(),
+    err: ["ARTIFACT_NOT_FOUND", "VERSION_CHANGED", "DEPENDENCY_UNAVAILABLE"] as const,
+  },
+
+  importProjectDeliverySource: {
+    method: "POST",
+    path: "/projects/:projectId/consulting-deliverables/:deliveryCode/import",
+    in: z.object({
+      projectId: z.string().min(1),
+      deliveryCode: z.string().refine(code => consultingDeliveryStages.some(stage => stage.items.some(item => item.code === code))),
+      markdown: z.string().trim().min(1).max(16000),
     }).strict(),
     out: z.object({ bindingId: z.string(), version: z.number().int().positive() }).strict(),
     err: ["ARTIFACT_NOT_FOUND", "VERSION_CHANGED", "DEPENDENCY_UNAVAILABLE"] as const,

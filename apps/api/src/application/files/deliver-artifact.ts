@@ -54,6 +54,8 @@ import type { AgentArtifactDeliverySource } from "./agent-artifact-delivery-sour
  * reported here rather than silently widened.
  */
 import { files as C } from "@repo/contracts";
+import { consultingDeliveryStages } from "@repo/contracts/consulting-delivery-catalog";
+import { materializeArtifact } from "../artifact/materialize-artifact";
 import type { z } from "zod";
 import {
   decidePreview,
@@ -231,6 +233,46 @@ export async function pinProjectDeliverySource(
   if (result === "missing") throw new FilesDeliveryError("ARTIFACT_NOT_FOUND");
   if (result === "changed") throw new PinnedProjectVersionChangedError();
   return { bindingId: result.bindingId, version: input.version };
+}
+
+/** Import authored project material; the pin is independent of signatures and approvals. */
+export async function importProjectDeliverySource(
+  deps: DeliveryDeps,
+  ports: {
+    readonly bindings: BindingDeps["bindings"];
+    readonly writer: DeliveryPinWriter;
+    readonly artifacts: ArtifactRepository;
+    readonly store: ObjectStore;
+  },
+  input: z.output<typeof C.operations.importProjectDeliverySource.in> & Pick<DeliveryInput, "orgId" | "userId">,
+): Promise<z.output<typeof C.operations.importProjectDeliverySource.out>> {
+  const { orgId, userId, projectId, deliveryCode, markdown } = input;
+  const decision = await authorize(deps, {
+    userId, orgId, projectId, object: { kind: "project", id: projectId }, action: "settings.manage",
+  });
+  if (!decision.allowed) throw new FilesDeliveryError("ARTIFACT_NOT_FOUND");
+  const current = (await visibleProjectBackflow({ bindings: ports.bindings, auth: deps }, input))
+    .find(row => row.deliveryCode === deliveryCode && row.mode === "pinned");
+  if (current?.resolved) {
+    const source = await readPinnedProjectText(deps, { bindings: ports.bindings, auth: deps }, ports.store, {
+      ...input, bindingId: current.bindingId, version: current.resolved.versionNumber,
+    });
+    if (source.kind === "text" && source.text === markdown) {
+      return { bindingId: current.bindingId, version: source.version };
+    }
+    throw new PinnedProjectVersionChangedError();
+  }
+  const item = consultingDeliveryStages.flatMap(stage => [...stage.items]).find(row => row.code === deliveryCode);
+  if (!item) throw new FilesDeliveryError("ARTIFACT_NOT_FOUND");
+
+  const stored = await materializeArtifact({ store: ports.store, repo: ports.artifacts, ids: deps.idFactory }, {
+    orgId, projectId, source: "upload", actorId: userId, versionChangeSource: "upload",
+    title: `${deliveryCode} ${item.title.zh}.md`,
+    parts: { original: new TextEncoder().encode(markdown) },
+  }).catch(() => { throw new FilesDeliveryError("DEPENDENCY_UNAVAILABLE"); });
+  return pinProjectDeliverySource(deps, ports.bindings, ports.writer, {
+    orgId, userId, projectId, deliveryCode, artifactId: stored.artifactId, version: stored.versionNumber, expectedBindingId: null,
+  });
 }
 
 const maxPreviewBytes = 64 * 1024;

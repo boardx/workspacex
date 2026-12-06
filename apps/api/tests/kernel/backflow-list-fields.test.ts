@@ -414,6 +414,28 @@ describe("general-project source pins", () => {
       await session.query(`INSERT INTO general_project_members (user_id, project_id, org_id, role)
           VALUES ($1,$3,$4,'owner'), ($2,$3,$4,'collaborator')`, [AUTHOR, OUTSIDER, projectId, ORG]);
     });
+    const importOperation = files.operations.importProjectDeliverySource;
+    const authored = "evidence: pending\n\n## 数据与证据\n- 20 条合成工单";
+    const importSource = (user: string, markdown: string, code = "A11-T11") => fetch(
+      BASE + importOperation.path.replace(":projectId", projectId).replace(":deliveryCode", code),
+      { method: importOperation.method, headers: { "content-type": "application/json", "x-kernel-test-principal": `${user}:${ORG}` },
+        body: JSON.stringify({ markdown }) },
+    );
+    expect((await importSource(OUTSIDER, authored)).status).toBe(404);
+    expect((await importSource(AUTHOR, authored, "A11-D99")).status).toBe(400);
+    const imported = await importSource(AUTHOR, authored);
+    expect(imported.status).toBe(201);
+    const importedPin = importOperation.out.parse(await imported.json());
+    expect(await importSource(AUTHOR, authored).then(response => response.json())).toEqual(importedPin);
+    expect((await importSource(AUTHOR, "Other version")).status).toBe(409);
+    const readImported = await fetch(`${BASE}/projects/${projectId}/backflow/${importedPin.bindingId}/text?version=1`, {
+      headers: { "x-kernel-test-principal": `${OUTSIDER}:${ORG}` },
+    });
+    expect(files.operations.readPinnedProjectText.out.parse(await readImported.json())).toMatchObject({ kind: "text", text: authored });
+    const importedReviews = await fetch(`${BASE}/projects/${projectId}/consulting-deliverables/A11-T11/reviews`, {
+      headers: { "x-kernel-test-principal": `${AUTHOR}:${ORG}` },
+    });
+    expect(files.operations.listProjectDeliveryReviews.out.parse(await importedReviews.json()).reviews).toEqual([]);
     const artifactId = `pin-route-${randomUUID()}`;
     await addBrowserArtifact({ orgId: ORG, projectId, id: artifactId, title: "E01.md", creator: { kind: "user", id: AUTHOR } });
     const replacementId = `pin-route-${randomUUID()}`;
@@ -465,6 +487,7 @@ describe("general-project source pins", () => {
     expect((await outcome(second.bindingId, OUTSIDER, "changes_requested", "补实际试点回执")).status).toBe(201);
 
     expect(await listAs(OUTSIDER, projectId)).toEqual([
+      expect.objectContaining({ bindingId: importedPin.bindingId, deliveryCode: "A11-T11" }),
       expect.objectContaining({ bindingId: second.bindingId, artifactId: replacementId, deliveryCode: "A14-T14" }),
     ]);
     await h.db.withTenant(org(), async session => {

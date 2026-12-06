@@ -12,15 +12,18 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useI18n } from "@/lib/i18n/provider";
 import type { ProjectOverview } from "@/lib/live-projects";
-import { consultingDeliveryStages } from "./consulting-delivery-catalog";
+import { consultingDeliveryStages } from "@repo/contracts/consulting-delivery-catalog";
 import ConsultingPilotAssessmentPanel, { pilotDecisionText } from "./consulting-pilot-assessment";
 import ConsultingFollowthroughPanel, { followthroughLabel, followthroughStages, isFollowthroughStage } from "./consulting-followthrough-panel";
 import ConsultingReleasePanel, { releaseStateLabel } from "./consulting-release-panel";
 import ConsultingPilotLedger from "./consulting-pilot-ledger";
 import DeliveryClientReview from "./delivery-client-review";
+import ImportDeliverySources from "./import-delivery-sources";
 import PinnedDeliverySource from "./pinned-delivery-source";
 import PinDeliverySource from "./pin-delivery-source";
 import { pinnedWorkshopNotes } from "./pinned-workshop-notes";
+
+const deliveryItems = consultingDeliveryStages.flatMap(stage => [...stage.items]);
 
 const DeliveryCanvas = dynamic(() => import("./delivery-canvas"), { ssr: false });
 
@@ -139,6 +142,9 @@ export function ProjectDeliveryReview({
     sub === `delivery-${stage.id}` || stage.items.some(item => sub === `delivery-${item.code}`),
   );
   const activeItem = activeStage?.items.find(item => sub === `delivery-${item.code}`);
+  const itemPosition = activeItem ? deliveryItems.findIndex(item => item.code === activeItem.code) : -1;
+  const previousItem = itemPosition > 0 ? deliveryItems[itemPosition - 1] : undefined;
+  const nextItem = itemPosition >= 0 ? deliveryItems[itemPosition + 1] : undefined;
   const assessmentMode = activeItem?.code === "A18-T18" ? "report" : activeItem?.code === "A18-D02" ? "decision" : null;
   const followthroughCode = activeItem && isFollowthroughStage(activeItem.code) ? activeItem.code : null;
   const releaseMode = activeItem?.code === "A19-T19" ? "checklist" : activeItem?.code === "A19-D02" ? "decision" : null;
@@ -146,6 +152,9 @@ export function ProjectDeliveryReview({
   const activeVersions = activeItem ? persisted.get(activeItem.code) ?? [] : [];
   const pinned = activeVersions.length === 1 ? activeVersions[0] : undefined;
   const sourceKey = overview && pinned ? JSON.stringify([overview.projectId, activeItem?.code, pinned.bindingId, pinned.version]) : null;
+  const updateWorkshopSource = useCallback((value: string | null) => {
+    setWorkshopSource(value === null || sourceKey === null ? null : { key: sourceKey, text: value });
+  }, [sourceKey]);
   const sourceText = sourceKey && workshopSource?.key === sourceKey ? workshopSource.text : null;
   const showDeliveryCode = (activeItem?.code === "A17-T17" && pilotLedger?.batch) || (assessmentMode && pilotAssessment?.batch) || (releaseMode && releaseOverview?.batch);
   const canvasTitle = activeItem
@@ -198,6 +207,14 @@ export function ProjectDeliveryReview({
           <Button asChild size="sm" variant="ghost"><Link href={tabHref("results", `delivery-${activeStage.id}`)}>
             <ArrowLeft className="size-3.5" aria-hidden="true" />{copy.backToStage}
           </Link></Button>
+          <nav className="flex flex-wrap gap-2" aria-label={language === "zh" ? "连续查看成果" : "Browse deliverables"}>
+            {previousItem && <Button asChild size="sm" variant="outline">
+              <Link href={tabHref("results", `delivery-${previousItem.code}`)}>{language === "zh" ? "上一项" : "Previous"} · {previousItem.code}</Link>
+            </Button>}
+            {nextItem && <Button asChild size="sm" variant="outline">
+              <Link href={tabHref("results", `delivery-${nextItem.code}`)}>{language === "zh" ? "下一项" : "Next"} · {nextItem.code}</Link>
+            </Button>}
+          </nav>
           <h2 className="text-20 font-semibold">{activeItem.title[language]}</h2>
           {!missingData && <Badge tone={activeVersions.length === 1 ? "success" : activeVersions.length > 1 ? "attention" : "neutral"}>
             {activeVersions.length === 1 ? copy.pinned : activeVersions.length > 1 ? copy.blocked : copy.pending}
@@ -216,7 +233,7 @@ export function ProjectDeliveryReview({
             bindingId={pinned.bindingId}
             version={pinned.version}
             zh={language === "zh"}
-            onSource={value => setWorkshopSource(value === null ? null : { key: sourceKey, text: value })}
+            onSource={updateWorkshopSource}
           />}
           {!missingData && overview && pinned?.deliveryCode === activeItem.code && sourceKey && <DeliveryClientReview
             key={sourceKey}
@@ -248,6 +265,8 @@ export function ProjectDeliveryReview({
           <DeliveryCanvas key={activeItem.code} title={canvasTitle} code={activeItem.code} notes={notes} zh={language === "zh"} />
         </section>
       ) : <>
+      {!activeStage && !missingData && !readOnly && overview && <ImportDeliverySources
+        key={overview.projectId} projectId={overview.projectId} zh={language === "zh"} onImported={refreshOverview} />}
       {!activeStage && <input
         className="h-10 rounded-control border border-border bg-background px-3 text-14 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         type="search"
