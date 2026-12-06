@@ -152,6 +152,7 @@ function TranscriptionSession({
   const returnBlocked = captureReturnBlocked || editing || renaming;
   const returnHint = captureReturnBlocked ? t("rec.workspace.stopBeforeBack")
     : saving ? t("rec.workspace.savingBeforeBack") : t("rec.workspace.editBeforeBack");
+  const reconnectOpener = React.useRef<HTMLElement | null>(null);
   const [errorDialogDismissed, setErrorDialogDismissed] = React.useState(false);
   React.useEffect(() => { if (!editing) setDraft(session.content); }, [editing, session.content]);
   const errorDialogIdentity = errorIdentity ?? errorMessage;
@@ -332,7 +333,9 @@ function TranscriptionSession({
         </Card>
       </div>
       <Dialog open={reconnectableError && Boolean(errorMessage) && !errorDialogDismissed} onOpenChange={(open) => { if (!open) setErrorDialogDismissed(true); }}>
-        <DialogContent data-testid="rec-live-reconnect-dialog" className="max-w-md">
+        <DialogContent onOpenAutoFocus={() => { reconnectOpener.current = window.document.activeElement as HTMLElement | null; }}
+          onCloseAutoFocus={event => { const target = reconnectOpener.current; if (target?.isConnected && !target.matches(":disabled")) { event.preventDefault(); target.focus(); } }}
+          data-testid="rec-live-reconnect-dialog" className="max-w-md">
           <DialogTitle>{t("rec.workspace.connectionError")}</DialogTitle>
           <DialogDescription>{t("rec.workspace.reconnectHint")}</DialogDescription>
           <WorkflowActionBar placement="footer">

@@ -224,15 +224,15 @@ export function MicDevicePicker({
           <button
             type="button"
             role="option"
-            aria-selected={selectedDeviceId === null}
+            aria-selected={selectedDeviceId === null || selectedDeviceId === "default"}
             data-testid={testIdPrefix === "chat" ? "chat-mic-device-option-default" : `${testIdPrefix}-mic-device-option-default`}
             onClick={() => { onSelect(null); close(); }}
             className={[
               "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-12 transition-colors duration-base hover:bg-muted active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              selectedDeviceId === null ? "text-primary" : "text-card-foreground",
+              (selectedDeviceId === null || selectedDeviceId === "default") ? "text-primary" : "text-card-foreground",
             ].join(" ")}
           >
-            <Check aria-hidden className={["h-3 w-3 shrink-0", selectedDeviceId === null ? "opacity-100" : "opacity-0"].join(" ")} />
+            <Check aria-hidden className={["h-3 w-3 shrink-0", (selectedDeviceId === null || selectedDeviceId === "default") ? "opacity-100" : "opacity-0"].join(" ")} />
             <span className="truncate">{t("audioInput.default")}</span>
           </button>
           {devices.length === 0 ? (
@@ -241,6 +241,7 @@ export function MicDevicePicker({
             </p>
           ) : null}
           {devices.map((device, index) => {
+            if (device.deviceId === "default") return null;
             const isSelected = device.deviceId === selectedDeviceId;
             return (
               <button
