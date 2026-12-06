@@ -1,6 +1,6 @@
 ---
 name: research-synthesis
-version: 1.0.2
+version: 1.0.3
 capability_id: WX-WORK-S063
 metadata:
   work:
@@ -1094,6 +1094,8 @@ metadata:
 把已经收集好的一批材料变成少量可逐条追溯的 Finding。每个 Finding 是一句可证伪的陈述，挂着支持与反驳它的证据 id，带一个按确定性算法得出的置信度和措辞上限，并且把「观察」与「解释」分开写。
 
 定性语料按问题组织主题。在同一主题中分别按 `participantId` 去重：`prevalence.participants` 包含所有谈到该主题的人，`experienceParticipants` 仅包含至少有一条亲历片段的人。愿望、看法和分析者推断可以纳入主题观察，不能算成亲历或独立亲历证据。亲历片段与其他片段分开记录；`prevalence.of` 是可读语料的参与者总数，`records` 是匹配的片段数。
+
+在 `inputDigest` 中，`recordCount` 统计输入 `corpus` 中的来源记录条数，`participantCount` 按可读取记录的显式 `participantId` 或已确认映射统计不同参与者。一个人的访谈以不同 `sourceId` 导出两次，计两条来源记录、一个参与者。两次导出也只算同一个人的亲历证据。
 
 定性主题的 `independentRootCount` 等于亲历人数。该人数少于 3 或少于语料参与者总数的四分之一（向上取整）时，按 X4 将置信度限制为 `low`。语料模式保留 `provisional` 状态。没有亲历证据的愿望聚集只能作为后续研究线索。
 
