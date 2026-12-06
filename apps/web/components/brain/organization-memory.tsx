@@ -1,0 +1,152 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { useSession } from "@/components/session/session-provider";
+import { isScopeOpen, countByKind } from "@/lib/brain-view";
+import { useI18n } from "@/lib/i18n/provider";
+import { fetchOrgKnowledge, knowledgeGraphErrorCode, type OrgKnowledge } from "@/lib/knowledge-graph-api";
+import { graphClaimKindLabel, graphTriStateLabel } from "@/lib/knowledge-graph-copy";
+import type { KgClaimKind } from "@repo/contracts/chat-knowledge-graph";
+
+export function OrganizationMemoryScreen() {
+  const { t } = useI18n();
+  const { identity, session } = useSession();
+  const orgId = session?.currentOrgId;
+  const name = identity?.org.id === orgId ? identity?.org.name : undefined;
+
+  return (
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 p-5" data-testid="brain-organization">
+      <header className="flex flex-wrap items-start justify-between gap-2">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-20 font-semibold tracking-tight">{t("brain.organization.title")}</h1>
+          <p className="text-12 text-muted-foreground">
+            {name ? t("brain.organization.scope", { name }) : t("brain.layer.org.what")}
+          </p>
+        </div>
+        <Button asChild variant="outline" size="sm">
+          <Link href="/brain">{t("brain.organization.back")}</Link>
+        </Button>
+      </header>
+      {session && orgId && isScopeOpen("org") ? (
+        <OrganizationMemory key={JSON.stringify([session.userId, orgId])} orgId={orgId} />
+      ) : (
+        <p className="text-12 text-muted-foreground">{t("brain.layer.org.denied")}</p>
+      )}
+    </div>
+  );
+}
+
+type OrganizationResult =
+  | { status: "loading" | "failed" | "denied" }
+  | { status: "ready"; knowledge: OrgKnowledge };
+
+export function OrganizationMemory({ orgId }: { orgId: string }) {
+  const { locale, t } = useI18n();
+  const [state, setState] = React.useState<OrganizationResult>({ status: "loading" });
+  const [attempt, setAttempt] = React.useState(0);
+  const [query, setQuery] = React.useState("");
+  const [kind, setKind] = React.useState<KgClaimKind | null>(null);
+
+  React.useEffect(() => {
+    const controller = new AbortController();
+    fetchOrgKnowledge(controller.signal).then(
+      (knowledge) => {
+        if (controller.signal.aborted) return;
+        setState(knowledge.scope.kind === "org" && knowledge.scope.id === orgId
+          ? { status: "ready", knowledge }
+          : { status: "denied" });
+      },
+      (error: unknown) => {
+        if (!controller.signal.aborted) {
+          setState({ status: knowledgeGraphErrorCode(error) === "KG_NOT_VISIBLE" ? "denied" : "failed" });
+        }
+      },
+    );
+    return () => controller.abort();
+  }, [attempt, orgId]);
+
+  if (state.status === "loading") {
+    return <p role="status" className="text-12">{t("brain.layer.org.loading")}</p>;
+  }
+  if (state.status === "denied") {
+    return <p role="alert" className="text-12">{t("brain.layer.org.denied")}</p>;
+  }
+  if (state.status !== "ready") {
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        <p role="alert" className="text-12">{t("brain.layer.org.failed")}</p>
+        <Button size="xs" variant="outline" onClick={() => {
+          setState({ status: "loading" });
+          setAttempt((previous) => previous + 1);
+        }}>{t("ui.retry")}</Button>
+      </div>
+    );
+  }
+
+  const { claims, objects } = state.knowledge;
+  const objectById = new Map(objects.map((object) => [object.id, object]));
+  const q = query.trim().toLocaleLowerCase(locale);
+  const filtered = claims.filter((claim) => (kind === null || claim.kind === kind) && (
+    q === "" || claim.statement.toLocaleLowerCase(locale).includes(q) ||
+    claim.aboutObjectIds.some((id) => {
+      const object = objectById.get(id);
+      return object && [object.name, ...object.aliases].some((term) => term.toLocaleLowerCase(locale).includes(q));
+    })
+  ));
+
+  if (claims.length === 0) {
+    return <p className="rounded-lg border border-border p-4 text-12 text-muted-foreground">{t("brain.layer.org.empty")}</p>;
+  }
+  return (
+    <section className="flex flex-col gap-3" aria-label={t("brain.organization.title")} data-testid="brain-org-content">
+      <div className="flex flex-wrap items-center gap-2">
+        <Input type="search" className="max-w-sm" value={query}
+          aria-label={t("brain.organization.search")} placeholder={t("brain.organization.search")}
+          onChange={(event) => setQuery(event.target.value)} />
+        {query ? <Button size="sm" variant="ghost" onClick={() => setQuery("")}>{t("brain.organization.clearSearch")}</Button> : null}
+      </div>
+      <div className="flex flex-wrap gap-2" role="group" aria-label={t("brain.organization.types")}>
+        <Button size="sm" variant={kind === null ? "primary" : "outline"} aria-pressed={kind === null}
+          onClick={() => setKind(null)}>{t("brain.organization.all")}</Button>
+        {countByKind(claims).map(({ kind: entryKind, count }) => (
+          <Button key={entryKind} size="sm" variant={kind === entryKind ? "primary" : "outline"}
+            aria-pressed={kind === entryKind} onClick={() => setKind(entryKind)}>
+            {graphClaimKindLabel(entryKind, locale)} {count}
+          </Button>
+        ))}
+      </div>
+      <p role="status" className="text-12 text-muted-foreground">
+        {t("brain.organization.summary", { shown: filtered.length, total: claims.length })}
+      </p>
+      {filtered.length === 0 ? <p className="text-12 text-muted-foreground">{t("brain.organization.noMatches")}</p> : (
+        <ul className="divide-y divide-border rounded-lg border border-border bg-card px-4">
+          {filtered.map((claim) => (
+            <li key={claim.id} className="flex flex-col gap-2 py-3" data-testid={`brain-org-claim-${claim.id}`}>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Badge tone="outline">{graphClaimKindLabel(claim.kind, locale)}</Badge>
+                <Badge tone={claim.triState === "conflict" ? "warning" : "neutral"}>{claim.triState === "confirmed" ? t("brain.organization.state.confirmed") : graphTriStateLabel(claim.triState, locale)}</Badge>
+                {claim.expired ? <Badge tone="warning">{t("brain.organization.expired")}</Badge> : null}
+                {claim.validUntil && !Number.isNaN(Date.parse(claim.validUntil)) ? (
+                  <time dateTime={claim.validUntil} className="text-12 text-muted-foreground">
+                    {t("brain.organization.expires", { date: new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(claim.validUntil)) })}
+                  </time>
+                ) : null}
+              </div>
+              <p className="break-words text-14 leading-relaxed">{claim.statement}</p>
+              <div className="flex flex-wrap gap-1.5">
+                {claim.aboutObjectIds.map((id) => {
+                  const object = objectById.get(id);
+                  return object ? <Badge key={id} tone="outline">{object.name}</Badge> : null;
+                })}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
