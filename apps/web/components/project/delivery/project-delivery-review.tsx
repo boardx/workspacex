@@ -265,8 +265,8 @@ export function ProjectDeliveryReview({
           <DeliveryCanvas key={activeItem.code} title={canvasTitle} code={activeItem.code} notes={notes} zh={language === "zh"} />
         </section>
       ) : <>
-      {!activeStage && !missingData && !readOnly && overview && <ImportDeliverySources
-        key={overview.projectId} projectId={overview.projectId} zh={language === "zh"} onImported={refreshOverview} />}
+      {!activeStage && !unavailable && !readOnly && overview && <ImportDeliverySources
+        key={overview.projectId} projectId={overview.projectId} zh={language === "zh"} refreshing={loading} onImported={refreshOverview} />}
       {!activeStage && <input
         className="h-10 rounded-control border border-border bg-background px-3 text-14 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         type="search"

@@ -9,9 +9,10 @@ import { apiRequest, ApiError } from "@/lib/api-client";
 
 const maximumItems = consultingDeliveryStages.reduce((count, stage) => count + stage.items.length, 0);
 
-export default function ImportDeliverySources({ projectId, zh, onImported }: {
+export default function ImportDeliverySources({ projectId, zh, refreshing, onImported }: {
   projectId: string;
   zh: boolean;
+  refreshing: boolean;
   onImported: () => void;
 }) {
   const userId = useOptionalSession()?.session?.userId;
@@ -72,7 +73,7 @@ export default function ImportDeliverySources({ projectId, zh, onImported }: {
       <label className="block text-13 font-medium">
         {zh ? "导入实填成果包" : "Import prepared deliverables"}
         <input type="file" accept=".json,application/json" className="ml-2 max-w-full text-13"
-          disabled={pending} onChange={event => {
+          disabled={pending || refreshing} onChange={event => {
             const file = event.currentTarget.files?.[0];
             event.currentTarget.value = "";
             void importFile(file);
