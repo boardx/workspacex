@@ -13,30 +13,37 @@ export const modelPage = "data:text/html;charset=utf-8," + encodeURIComponent(`<
 <meta charset="utf-8">
 <meta name="color-scheme" content="light dark">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>本机模型 · WorkspaceX</title>
+<title>本机模型管理 · WorkspaceX</title>
 <style>
-  body { font: 14px/1.5 system-ui, sans-serif; max-width: 660px; margin: 32px auto; padding: 0 24px; }
+  body { font: 14px/1.5 system-ui, sans-serif; max-width: 660px; margin: 30px auto; padding: 0 24px; }
   h1 { font-size: 26px; margin: 0; } h2 { font-size: 15px; margin: 24px 0 8px; }
   p { margin: 4px 0; } header, li { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
   .detail { opacity: .74; }
   #status { min-height: 22px; margin: 12px 0; }
   ul { padding: 0; margin: 0; list-style: none; }
   li { border-block-start: 1px solid color-mix(in srgb, CanvasText 17%, Canvas); padding: 12px 0; }
+  dl { margin: 18px 0; padding: 0 14px; border: 1px solid color-mix(in srgb, CanvasText 17%, Canvas); border-radius: 10px; }
+  dl div { display: grid; grid-template-columns: 100px minmax(0, 1fr); gap: 12px; padding: 10px 0; }
+  dl div + div { border-block-start: 1px solid color-mix(in srgb, CanvasText 17%, Canvas); }
+  dt { font-weight: 600; } dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
   a { color: LinkText; padding: 5px 10px; border: 1px solid; border-radius: 8px; text-decoration: none; white-space: nowrap; }
   a:focus-visible { outline: 2px solid LinkText; outline-offset: 3px; }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0; }
 </style>
-<header><div><h1>本机模型</h1><p class="detail">为 WorkspaceX 本机 Chat 选择模型。</p></div>
+<header><div><h1>本机模型管理</h1><p id="device" class="detail">正在读取设备信息…</p></div>
 <a href="${origin}/refresh">刷新</a></header>
-<h2>当前聊天模型</h2>
-<p id="active">正在读取…</p>
+<dl>
+  <div><dt>本机对话</dt><dd id="active">正在读取模型…</dd></div>
+  <div><dt>语音转文字</dt><dd id="speech-input">正在检查本机转写…</dd></div>
+  <div><dt>双向语音</dt><dd>本机语音播报引擎待接入</dd></div>
+</dl>
 <div class="actions">
 <a id="import" href="${origin}/import" hidden>导入离线模型包</a>
 <a id="restart" href="${origin}/restart" hidden>重启并应用</a>
 </div>
 <p id="status" role="status"></p>
 <h2>已安装</h2><ul id="installed"></ul>
-<h2>可下载</h2><ul id="catalog"></ul>
+<h2>AIDT 文本模型目录</h2><ul id="catalog"></ul>
 </html>`);
 
 interface ModelRow {
@@ -46,7 +53,9 @@ interface ModelRow {
 }
 
 export interface ModelPanelState {
+  device: string;
   active: string;
+  speechInput: string;
   status: string;
   canImport: boolean;
   canRestart: boolean;
@@ -57,7 +66,9 @@ export interface ModelPanelState {
 export function modelPanelScript(state: ModelPanelState): string {
   return `(() => {
     const state = ${JSON.stringify(state)};
+    document.getElementById("device").textContent = state.device;
     document.getElementById("active").textContent = state.active;
+    document.getElementById("speech-input").textContent = state.speechInput;
     document.getElementById("status").textContent = state.status;
     document.getElementById("import").hidden = !state.canImport;
     document.getElementById("restart").hidden = !state.canRestart;

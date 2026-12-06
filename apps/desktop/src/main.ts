@@ -9,7 +9,7 @@
  * Night 0 scope (PROP §4): unsigned macOS build, web served by `next start` from a prior
  * `next build` inside the bundle. Auto-update, tray, Windows: R1.
  */
-import { app, BrowserWindow, dialog, Menu, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from "electron";
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
@@ -23,6 +23,7 @@ import { SHUTDOWN_TIMEOUT_MS, shutdownNoticeDataUrl } from "./shutdown-notice";
 import { welcomeDataUrl } from "./welcome";
 import { readModelSettings } from "./workspace-model-settings";
 import { createWorkspaceModels } from "./workspace-models";
+import { isLocalModelWindowOrigin, OPEN_LOCAL_MODELS } from "./workspace-model-navigation";
 import { progressState, STARTUP_STEPS } from "./startup-progress";
 
 let stack: RunningStack | null = null;
@@ -196,7 +197,10 @@ async function boot(): Promise<void> {
     return;
   }
 
-  win = new BrowserWindow({ width: 1280, height: 860, show: true, title: "WorkspaceX", webPreferences: { contextIsolation: true } });
+  win = new BrowserWindow({
+    width: 1280, height: 860, show: true, title: "WorkspaceX",
+    webPreferences: { contextIsolation: true, sandbox: true, preload: join(__dirname, "workspace-model-preload.cjs") },
+  });
   const lines: string[] = [];
   const progress = { startedAt: Date.now(), failed: false };
   let pageLoaded = false;
@@ -342,7 +346,18 @@ async function boot(): Promise<void> {
     warnings: stack.warnings,
     dataDir,
   });
-  installMenu(createWorkspaceModels(win, stack, dataDir));
+  const localWindow = win;
+  const localWebUrl = stack.urls.web;
+  const openModels = createWorkspaceModels(localWindow, stack, dataDir);
+  ipcMain.handle(OPEN_LOCAL_MODELS, (event) => {
+    const frame = event.senderFrame;
+    if (!frame || event.sender !== localWindow.webContents || frame !== event.sender.mainFrame) return false;
+    if (!isLocalModelWindowOrigin(frame.url, localWebUrl)) return false;
+    openModels();
+    return true;
+  });
+  localWindow.once("closed", () => ipcMain.removeHandler(OPEN_LOCAL_MODELS));
+  installMenu(openModels);
   // 自动登录失败时 target 退回登录页；那种情况下先给用户看账号密码屏，否则他无从登录。
   await win.loadURL(target === stack.urls.web ? welcomeUrl : target);
 }

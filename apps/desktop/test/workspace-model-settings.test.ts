@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { isLocalModelReference, readModelSettings, saveModelSettings } from "../src/workspace-model-settings";
 import { modelActionFromUrl } from "../src/workspace-model-view";
+import { isLocalModelWindowOrigin } from "../src/workspace-model-navigation";
 
 describe("desktop local models", () => {
   let dataDir: string;
@@ -34,5 +35,13 @@ describe("desktop local models", () => {
     expect(modelActionFromUrl("https://workspacex-models.invalid.other.invalid/restart")).toBeNull();
     expect(modelActionFromUrl("https://workspacex-models.invalid/restart?redirect=other")).toBeNull();
     expect(modelActionFromUrl("not a URL")).toBeNull();
+  });
+
+  it("only opens model management from the current local web origin", () => {
+    const localWeb = "http://127.0.0.1:3100";
+    expect(isLocalModelWindowOrigin(localWeb + "/chat", localWeb)).toBe(true);
+    expect(isLocalModelWindowOrigin("https://example.invalid/chat", localWeb)).toBe(false);
+    expect(isLocalModelWindowOrigin("http://127.0.0.1:3101/chat", localWeb)).toBe(false);
+    expect(isLocalModelWindowOrigin("data:text/html,test", localWeb)).toBe(false);
   });
 });
