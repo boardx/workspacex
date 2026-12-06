@@ -33,6 +33,13 @@ describe("desktop model recommendations", () => {
     }
   });
 
+  it("suggests the next model when the installed tag does not have confirmed chat capability", () => {
+    const result = recommendLocalModels({
+      ...apple, installedRefs: new Set(["qwen3.5:4b"]), unconfirmedInstalledRefs: new Set(["qwen3.5:4b"]),
+    });
+    expect(result.recommended?.model.ref).toBe("qwen3.5:2b");
+  });
+
   it("shows every model while withholding a download recommendation when disk space cannot be confirmed", () => {
     const result = recommendLocalModels({ ...apple, freeDiskBytes: null });
     expect(result.recommended).toBeNull();

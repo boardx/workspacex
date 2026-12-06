@@ -26,6 +26,7 @@ export interface LocalModelProfile {
   memoryBytes: number;
   freeDiskBytes: number | null;
   installedRefs: ReadonlySet<string>;
+  unconfirmedInstalledRefs?: ReadonlySet<string>;
 }
 
 export interface LocalModelFit {
@@ -54,6 +55,7 @@ export function recommendLocalModels(profile: LocalModelProfile): { recommended:
   const models = localTextModels
     .map((model, index) => assessModel(model, index, profile, appleSilicon))
     .filter(({ model }) => !model.appleSiliconOnly || appleSilicon);
-  const recommended = [...models].reverse().find(row => row.fit === "ready" && !row.model.appleSiliconOnly) ?? null;
+  const recommended = [...models].reverse().find(row => row.fit === "ready"
+    && !row.model.appleSiliconOnly && !profile.unconfirmedInstalledRefs?.has(row.model.ref)) ?? null;
   return { recommended, models };
 }
