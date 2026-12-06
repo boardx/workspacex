@@ -230,7 +230,7 @@ import { GUIDED_RUNTIME_STORE, GUIDED_SEARCH_PORT, GUIDED_RUNTIME_SERVICE, type 
 import { GuidedRuntimeService } from "./application/research/guided-runtime-service";
 import { PgGuidedRuntimeStore } from "./infrastructure/research/pg-guided-runtime-store";
 import { PgGuidedInternalSourceAccess } from "./infrastructure/research/pg-guided-internal-source-access";
-import { GoogleGuidedSearch } from "./infrastructure/research/google-guided-search";
+import { createGuidedResearchSearch } from "./infrastructure/research/firecrawl-local-reader";
 /**
  * Composition root -- deliberately NOT part of any layer.
  *
@@ -2987,7 +2987,7 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
       inject: [],
     },
     { provide: GUIDED_RUNTIME_STORE, useFactory: (db: DatabasePort) => new PgGuidedRuntimeStore(db), inject: [DATABASE_PORT] },
-    { provide: GUIDED_SEARCH_PORT, useFactory: () => new GoogleGuidedSearch() },
+    { provide: GUIDED_SEARCH_PORT, useFactory: () => createGuidedResearchSearch() },
     { provide: GUIDED_RUNTIME_SERVICE,
       useFactory: (store: GuidedRuntimeStore, model: ModelCallPort, search: GuidedSearchPort, db: DatabasePort, identities: IdentityRepository, decisions: DecisionIdFactory, debugTrace: DebugTracePort) => {
         const config = readModelProviderConfig();
