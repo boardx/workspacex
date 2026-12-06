@@ -1,4 +1,4 @@
-import {boardProviderReceiptBuild} from './e2e/support/board-provider-receipt-build.mjs';
+import {boardProviderReceiptBuild} from './scripts/board-provider-receipt-build.mjs';
 import { cpSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
