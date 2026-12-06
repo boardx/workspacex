@@ -24,7 +24,9 @@ export function ResearchReportContents({ report, headings }: {
       if (frame) return;
       frame = requestAnimationFrame(() => {
         frame = 0;
-        const target = anchors.find(el => el.getBoundingClientRect().top <= (parseFloat(getComputedStyle(el).scrollMarginTop) || 0) + 2);
+        const headerHeight = nav.current ? parseFloat(getComputedStyle(nav.current).getPropertyValue("--research-anchor-header")) || 0 : 0;
+        const readingLine = headerHeight + 1.5 * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) + 2;
+        const target = anchors.find(el => el.getBoundingClientRect().top <= readingLine);
         if (target) setHash(`#${target.id}`);
       });
     };
@@ -54,7 +56,7 @@ export function ResearchReportContents({ report, headings }: {
       const href = `#research-report-${link.id}`;
       const current = hash ? hash === href : index === 0;
       return <a key={link.id} href={href} aria-current={current ? "location" : undefined}
-        className={cn("block min-w-0 break-words rounded p-2", "style" in link && link.style, current && "bg-muted text-foreground")}>{link.title}</a>;
+        className={cn("block rounded p-2", "style" in link && link.style, current && "bg-muted text-foreground")}>{link.title}</a>;
     })}
   </nav>;
 }
