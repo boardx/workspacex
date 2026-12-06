@@ -23,8 +23,12 @@ export function GuidedResearchPlanEditor({ value, persistedValue = value, disabl
   const [editing, setEditing] = React.useState<string | null>(null);
   const focusAfterEdit = React.useRef<string | null>(null);
   const [confirm, setConfirm] = React.useState(false);
+  const saveButton = React.useRef<HTMLButtonElement>(null);
+  const confirmingSave = React.useRef(false);
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState<boolean>(false);
+  const failureMessage = React.useRef<HTMLParagraphElement>(null);
+  React.useEffect(() => { if (error) failureMessage.current?.focus(); }, [error]);
   const planList = React.useRef<HTMLOListElement>(null);
   const focusRow = React.useRef<number | null>(null);
   React.useLayoutEffect(() => {
@@ -48,6 +52,7 @@ export function GuidedResearchPlanEditor({ value, persistedValue = value, disabl
   const valid = C.GuidedResearchRuntimeDraft.safeParse({ node: "outline", value: items }).success;
   const locked = disabled || saving;
   async function save() {
+    confirmingSave.current = true;
     setConfirm(false); setSaving(true); setError(false);
     try {
       if (await onSave(prepareResearchOutline(items, persistedValue))) setEditing(null);
@@ -86,9 +91,12 @@ export function GuidedResearchPlanEditor({ value, persistedValue = value, disabl
         const id = crypto.randomUUID();
         setItems((current) => [...current, { id, title: t("research.plan.newTitle"), enabled: true, order: current.length, questions: researchQuestionsForTitle("新计划") }]); setEditing(id);
       }}><Plus className="mr-2 size-4" />{t("research.plan.add")}</Button>
-      {dirty && <div className="flex gap-2"><Button variant="outline" disabled={locked} onClick={() => { focusRow.current = 0; setItems(persistedValue); setEditing(null); setError(false); onCancel?.(); }}>{t("common.cancel")}</Button><WorkflowActionButton variant="primary" loading={saving} disabled={locked || !valid} onClick={() => setConfirm(true)}>{t("research.plan.save")}</WorkflowActionButton></div>}
+      {dirty && <div className="flex gap-2"><Button variant="outline" disabled={locked} onClick={() => { focusRow.current = 0; setItems(persistedValue); setEditing(null); setError(false); onCancel?.(); }}>{t("common.cancel")}</Button><WorkflowActionButton ref={saveButton} variant="primary" loading={saving} disabled={locked || !valid} onClick={() => { confirmingSave.current = false; setConfirm(true); }}>{t("research.plan.save")}</WorkflowActionButton></div>}
     </div>
-    {error && <p role="alert" className="text-sm text-destructive">{t("research.plan.saveFailed")}</p>}
-    <Dialog open={confirm} onOpenChange={setConfirm}><DialogContent><DialogTitle>{t("research.plan.confirm")}</DialogTitle><DialogDescription>{t("research.plan.confirmDescription")}</DialogDescription><div className="flex justify-end gap-2"><Button variant="outline" onClick={() => setConfirm(false)}>{t("research.shell.keepEditing")}</Button><Button variant="primary" onClick={() => void save()}>{t("research.plan.confirmSave")}</Button></div></DialogContent></Dialog>
+    {error && <p ref={failureMessage} tabIndex={-1} role="alert" className="text-sm text-destructive">{t("research.plan.saveFailed")}</p>}
+    <Dialog open={confirm} onOpenChange={setConfirm}><DialogContent className="overflow-y-auto p-4 sm:p-6" onCloseAutoFocus={event => {
+      event.preventDefault();
+      if (!confirmingSave.current) saveButton.current?.focus();
+    }}><DialogTitle className="pr-8">{t("research.plan.confirm")}</DialogTitle><DialogDescription>{t("research.plan.confirmDescription")}</DialogDescription><div className="flex flex-col gap-2 sm:flex-row sm:justify-end"><Button variant="outline" onClick={() => setConfirm(false)}>{t("research.shell.keepEditing")}</Button><Button variant="primary" onClick={() => void save()}>{t("research.plan.confirmSave")}</Button></div></DialogContent></Dialog>
   </section>;
 }
