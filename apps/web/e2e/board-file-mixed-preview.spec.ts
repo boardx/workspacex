@@ -15,6 +15,7 @@ test("mixed Board drop persists six file types and opens previews after a reload
       { name: "会议.docx", type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", path: "../../skill-sandbox/tests/fixtures/document-structure/native-locators.docx" },
       { name: "演示.pptx", type: "application/vnd.openxmlformats-officedocument.presentationml.presentation", path: "fixtures/sample-presentation.pptx" },
       { name: "录音.wav", type: "audio/wav", path: "fixtures/aidt-v2/synthetic-prototype-test.wav" },
+      { name: "视频.webm", type: "video/webm", path: "fixtures/board-preview-video.webm" },
     ].map(async ({ name, type, path }) => ({ name, type, base64: (await readFile(resolve(__dirname, path))).toString("base64") })));
     const mixed = await page.evaluateHandle(async fixtures => {
       const transfer = new DataTransfer();
@@ -28,20 +29,6 @@ test("mixed Board drop persists six file types and opens previews after a reload
       for (const { name, type, base64 } of fixtures) {
         transfer.items.add(new File([Uint8Array.from(atob(base64), byte => byte.charCodeAt(0))], name, { type }));
       }
-      const stream = canvas.captureStream(15);
-      const recorder = new MediaRecorder(stream, { mimeType: "video/webm" });
-      const chunks: Blob[] = [];
-      recorder.ondataavailable = ({ data }) => chunks.push(data);
-      const stopped = new Promise<void>((done, fail) => { recorder.onstop = () => done(); recorder.onerror = fail; });
-      recorder.start();
-      await new Promise<void>(done => setTimeout(done, 250));
-      context.fillStyle = "#2f9685";
-      context.fillRect(0, 0, 48, 32);
-      await new Promise<void>(done => setTimeout(done, 250));
-      recorder.stop();
-      await stopped;
-      stream.getTracks().forEach(track => track.stop());
-      transfer.items.add(new File(chunks, "视频.webm", { type: recorder.mimeType.split(";")[0] }));
       return transfer;
     }, files);
     try {
@@ -89,6 +76,8 @@ test("mixed Board drop persists six file types and opens previews after a reload
       if (name.endsWith(".wav") || name.endsWith(".webm")) {
         const media = dialog.locator(name.endsWith(".wav") ? "audio" : "video");
         await expect.poll(() => media.evaluate(element => (element as HTMLMediaElement).readyState)).toBeGreaterThanOrEqual(1);
+        const duration = await media.evaluate(element => (element as HTMLMediaElement).duration);
+        expect(Number.isFinite(duration) && duration > 1).toBe(true);
         await media.evaluate(element => (element as HTMLMediaElement).play());
         await expect.poll(() => media.evaluate(element => (element as HTMLMediaElement).currentTime)).toBeGreaterThan(0);
       }
