@@ -46,7 +46,8 @@ export function InterviewRunsStep({ runs, document, pending, generatingReport = 
   readonly actions?: React.ReactNode;
 }) {
  const { t } = useI18n();
-  const [expert, setExpert] = React.useState<string | null>(null);
+  const [selectedExpert, setExpert] = React.useState<string | null>(null);
+  const expert = runs.some(run => run.expertId === selectedExpert) ? selectedExpert : null;
   const projection = document ? interviewMarkdown.parseInterviewMarkdown(document) : null;
   // Provider headings may be shallower than the server's expert wrapper. Only
   // another attributed expert wrapper ends a saved expert segment.

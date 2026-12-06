@@ -20,7 +20,11 @@ import type { RealtimeAsrFlowState } from "@/lib/realtime-asr-flow";
 
 type PersonalTranscriptionDetail = z.infer<typeof C.PersonalTranscriptionDetail>;
 
-export function RealtimeTranscriptionWorkspace({
+export function RealtimeTranscriptionWorkspace(props: React.ComponentProps<typeof TranscriptionSession>) {
+  return <TranscriptionSession key={props.session.sessionId} {...props} />;
+}
+
+function TranscriptionSession({
   session,
   onBack,
   streamState = "idle",
@@ -92,7 +96,7 @@ export function RealtimeTranscriptionWorkspace({
     if (button?.isConnected && !button.disabled) button.focus();
   }, [renaming]);
   const beginRename = () => {
-    if (!onRename || renamePending.current || recording || busy) return;
+    if (!onRename || renamePending.current || recording || busy || editing) return;
     restoreTitleFocus.current = true;
     setNameDraft(session.name); setNameError(null); setRenaming(true);
   };
@@ -141,7 +145,7 @@ export function RealtimeTranscriptionWorkspace({
   }, [dirtyDraft]);
   const [saving, setSaving] = React.useState(false);
   const [saveError, setSaveError] = React.useState<MessageKey | null>(null);
-  const [copied, setCopied] = React.useState(false);
+  const [copiedText, setCopiedText] = React.useState<string | null>(null);
   const [copyError, setCopyError] = React.useState<MessageKey | null>(null);
   const [copying, setCopying] = React.useState(false);
   const captureReturnBlocked = streamState === "recording" || streamState === "stopping";
@@ -155,22 +159,29 @@ export function RealtimeTranscriptionWorkspace({
   const canStop = recording || streamState === "connecting";
   const visibleContent = [session.content, interimSegment].filter(Boolean).join(session.content && interimSegment ? " " : "");
   const copyText = editing ? draft : visibleContent;
+  const copied = copiedText === copyText;
+  React.useEffect(() => {
+    if (copiedText === null) return;
+    const timer = window.setTimeout(() => setCopiedText(null), 1500);
+    return () => window.clearTimeout(timer);
+  }, [copiedText]);
+  const followingRef = React.useRef(true);
+  React.useEffect(() => { followingRef.current = true; }, [session.sessionId]);
   const transcriptScrollRef = React.useRef<HTMLDivElement>(null);
   const followTranscript = streamState === "recording" || streamState === "stopping";
   React.useEffect(() => {
     const body = transcriptScrollRef.current;
-    if (followTranscript && body) body.scrollTop = body.scrollHeight;
+    if (followTranscript && followingRef.current && body) body.scrollTop = body.scrollHeight;
   }, [followTranscript, visibleContent, session.sessionId]);
 
   async function copyContent() {
     if (copying) return;
     setCopying(true);
-    setCopied(false);
+    setCopiedText(null);
     setCopyError(null);
     try {
       await navigator.clipboard.writeText(copyText);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1_500);
+      setCopiedText(copyText);
     } catch {
       setCopyError("rec.workspace.copyFailed");
     } finally {
@@ -203,8 +214,8 @@ export function RealtimeTranscriptionWorkspace({
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 {renaming ? <div className="flex flex-wrap items-center gap-2">
-                  <Input aria-label={t("rec.workspace.name")} autoFocus maxLength={C.operations.updatePersonalTranscriptionMetadata.in.shape.name.maxLength ?? undefined} disabled={savingName}
-                    value={nameDraft} onChange={(event) => setNameDraft(event.target.value)}
+                  <Input aria-label={t("rec.workspace.name")} autoFocus maxLength={C.operations.updatePersonalTranscriptionMetadata.in.shape.name.maxLength ?? undefined} readOnly={savingName}
+                    value={nameDraft} onChange={(event) => { setNameDraft(event.target.value); setNameError(null); }}
                     onKeyDown={(event) => {
                       if (event.nativeEvent.isComposing) return;
                       if (event.key === "Enter") { event.preventDefault(); void saveName(); }
@@ -214,7 +225,7 @@ export function RealtimeTranscriptionWorkspace({
                   <Button size="icon" variant="ghost" aria-label={t("rec.workspace.cancelName")} disabled={savingName} onClick={() => { setRenaming(false); setNameError(null); }}><X aria-hidden className="h-4 w-4" /></Button>
                   {nameError && <p role="alert" className="text-12 text-destructive">{t(nameError)}</p>}
                 </div> : <h1 data-testid="rec-live-title" onDoubleClick={beginRename} className="min-w-0 truncate text-24 font-semibold tracking-tight md:text-30">
-                  {onRename ? <button ref={titleButtonRef} type="button" aria-label={t("rec.workspace.rename")} disabled={recording || busy}
+                  {onRename ? <button ref={titleButtonRef} type="button" aria-label={t("rec.workspace.rename")} disabled={recording || busy || editing}
                     title={recording || busy ? t("rec.workspace.stopBeforeRename") : t("rec.workspace.rename")}
                     className="max-w-full truncate rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     onClick={beginRename}>{session.name}</button> : session.name}
@@ -277,7 +288,7 @@ export function RealtimeTranscriptionWorkspace({
                   {copied ? t("rec.workspace.copied") : t("rec.workspace.copy")}
                 </WorkflowActionButton>
                 {!editing && <WorkflowActionButton ref={editButtonRef} data-testid="rec-live-edit" type="button" variant="outline"
-                  disabled={recording || busy || !onSaveContent} onClick={() => { editSessionRef.current = session.sessionId; restoreEditFocus.current = true; setSaveError(null); setDraft(session.content); setEditing(true); }}>
+                  disabled={recording || busy || renaming || !onSaveContent} onClick={() => { editSessionRef.current = session.sessionId; restoreEditFocus.current = true; setSaveError(null); setDraft(session.content); setEditing(true); }}>
                   <Pencil aria-hidden className="h-4 w-4" />{t("rec.workspace.edit")}
                 </WorkflowActionButton>}
               </div>
@@ -297,7 +308,10 @@ export function RealtimeTranscriptionWorkspace({
               </WorkflowActionBar>
             </div>
           ) : visibleContent ? (
-            <div ref={transcriptScrollRef} data-testid="rec-live-scroll" role="region"
+            <div ref={transcriptScrollRef} onScroll={event => {
+                const body = event.currentTarget;
+                followingRef.current = body.scrollHeight - body.clientHeight - body.scrollTop <= 4;
+              }} data-testid="rec-live-scroll" role="region"
               aria-label={t("rec.workspace.transcript")} tabIndex={0}
               className="mt-4 min-h-0 min-w-0 flex-1 overflow-y-auto rounded-lg bg-card p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
               <p data-testid="rec-live-content" className="w-full whitespace-pre-wrap text-left break-words text-14 leading-8 [overflow-wrap:anywhere]">{session.content}

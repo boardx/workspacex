@@ -15,7 +15,11 @@ import {
 } from "@/lib/interview-api";
 import { findMockDigitalExpert } from "@/lib/mock/digital-expert-personas";
 
-export function QuickDigitalInterview({
+export function QuickDigitalInterview(props: React.ComponentProps<typeof QuickInterviewSession>) {
+  return <QuickInterviewSession key={JSON.stringify([props.interviewId, props.expertId])} {...props} />;
+}
+
+function QuickInterviewSession({
   interviewId,
   expertId,
 }: {
@@ -31,6 +35,8 @@ export function QuickDigitalInterview({
   const [error, setError] = React.useState("");
   const [loadAttempt, setLoadAttempt] = React.useState(0);
   const [pendingAction, setPendingAction] = React.useState<"send" | "convert" | null>(null);
+  const mounted = React.useRef(true);
+  React.useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const busy = pendingAction !== null;
   const [startRequestId] = React.useState(() => crypto.randomUUID());
 
@@ -83,7 +89,7 @@ export function QuickDigitalInterview({
     setError("");
     try {
       const draft = await convertQuickDigitalInterview(quick);
-      push(`/itv/${draft.interviewId}/setup`);
+      if (mounted.current) push(`/itv/${draft.interviewId}/setup`);
     } catch (cause) {
       setError(errorReason(cause));
       setPendingAction(null);

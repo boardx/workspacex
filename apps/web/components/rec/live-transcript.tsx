@@ -49,7 +49,9 @@ export function LiveTranscript({ state, carrier, view }: { state: UiState; carri
   }, [autoFollow, query]);
   const [currentTc, setCurrentTc] = React.useState<string | null>(null);
 
-  const filtered = TRANSCRIPT.filter((seg) => !query || seg.maskedText.includes(query) || (seg.original ?? "").includes(query));
+  const needle = query.trim();
+  const matcher = needle ? new RegExp(`(${needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "iu") : null;
+  const filtered = TRANSCRIPT.filter(seg => !matcher || matcher.test(seg.maskedText) || matcher.test(seg.original ?? ""));
 
   return (
     <div className="flex flex-col gap-3 p-4">
@@ -185,9 +187,10 @@ export function LiveTranscript({ state, carrier, view }: { state: UiState; carri
             </div>
           )}
 
+          {query.trim() && !filtered.length && <p role="status" data-testid="rec-search-empty" className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">{recT("rec.project.searchEmpty")}</p>}
           <ul ref={transcript} className="flex flex-col gap-2.5" data-testid="itv-transcript">
             {filtered.map((seg) => (
-              <SegmentRow key={seg.id} seg={seg} view={view} canWrite={canWrite && !readOnly} selected={currentTc === seg.anchor.tc} onSeek={() => setCurrentTc(seg.anchor.tc)} />
+              <SegmentRow matcher={matcher} key={seg.id} seg={seg} view={view} canWrite={canWrite && !readOnly} selected={currentTc === seg.anchor.tc} onSeek={() => setCurrentTc(seg.anchor.tc)} />
             ))}
           </ul>
 
@@ -211,9 +214,10 @@ export function LiveTranscript({ state, carrier, view }: { state: UiState; carri
 /* ── 单条转录段 ──────────────────────────────────────────────── */
 
 function SegmentRow({
-  seg, view, canWrite, selected, onSeek,
+  seg, view, canWrite, selected, onSeek, matcher,
 }: {
   seg: TranscriptSegment;
+  matcher: RegExp | null;
   view: RecView;
   canWrite: boolean;
   selected: boolean;
@@ -251,6 +255,7 @@ function SegmentRow({
             <span className="text-11 font-medium">{speakerName}</span>
             <button
               type="button"
+              aria-current={selected ? "time" : undefined}
               onClick={onSeek}
               data-testid={`rec-tc-${seg.id}`}
               className="inline-flex items-center gap-0.5 rounded-sm px-1 font-mono text-10 text-primary transition-colors duration-200 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -268,8 +273,8 @@ function SegmentRow({
           </div>
 
           {/* 外语两行 */}
-          {seg.original && <p className="text-11 italic text-muted-foreground">{seg.original}</p>}
-          <p className={cn("text-13 leading-relaxed", (isPartial || isLowConf || isOverlap) && "text-muted-foreground")}>{seg.maskedText}</p>
+          {seg.original && <p className="text-11 italic text-muted-foreground">{highlight(seg.original, matcher)}</p>}
+          <p className={cn("text-13 leading-relaxed", (isPartial || isLowConf || isOverlap) && "text-muted-foreground")}>{highlight(seg.maskedText, matcher)}</p>
 
           {/* PII 遮盖就地说明（F72：查看原文需权限）*/}
           {seg.pii && seg.pii.length > 0 && (
@@ -307,4 +312,9 @@ function SegmentRow({
       </div>
     </li>
   );
+}
+
+function highlight(text: string, matcher: RegExp | null) {
+  if (!matcher) return text;
+  return text.split(matcher).map((part, index) => index % 2 ? <mark key={index} className="rounded-sm bg-warning/20 text-inherit">{part}</mark> : part);
 }

@@ -16,7 +16,7 @@ import { linkProjectResource } from "@/lib/live-project-resources";
 import { survey } from "@repo/contracts";
 import { surveyReportShareBlockedReason } from "@repo/contracts/survey-report";
 import { surveyCollectionAccessError } from "@repo/contracts/survey-collection-window";
-import { CollectionScheduleFields, collectionScheduleInput } from "./collection-schedule";
+import { CollectionScheduleFields, collectionScheduleError, collectionScheduleInput } from "./collection-schedule";
 import {
   SurveyRuntimeSchema,
   SurveyDraftInputSchema,
@@ -112,6 +112,18 @@ export function LiveSurveyWorkspace({
   const [operation, setOperation] = React.useState<"idle" | "saving" | "processing">("idle");
   const [generatingReport, setGeneratingReport] = React.useState(false);
   const [secondaryActionsOpen, setSecondaryActionsOpen] = React.useState(false);
+  const secondaryActions = React.useRef<HTMLDivElement>(null);
+  const secondaryTrigger = React.useRef<HTMLButtonElement>(null);
+  React.useEffect(() => {
+    if (!secondaryActionsOpen) return;
+    const dismissOutside = (event: PointerEvent) => {
+      if (event.target instanceof Element && !secondaryActions.current?.contains(event.target) && !document.querySelector('[role="dialog"]')) {
+        setSecondaryActionsOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", dismissOutside);
+    return () => document.removeEventListener("pointerdown", dismissOutside);
+  }, [secondaryActionsOpen]);
   const [error, setError] = React.useState<string | Error>("");
   const [retryable, setRetryable] = React.useState(false);
   const [blockers, setBlockers] = React.useState<SurveyPublishBlocker[]>([]);
@@ -126,6 +138,7 @@ export function LiveSurveyWorkspace({
   const [repairQuestionId, setRepairQuestionId] = React.useState<string | null>(null);
   const [expires, setExpires] = React.useState("");
   const [starts, setStarts] = React.useState("");
+  const scheduleError = collectionScheduleError(starts, expires);
   const [collectionClock, setCollectionClock] = React.useState(0);
   const [selectedBatchId, setSelectedBatchId] = React.useState<string | null>(null);
   const [markdown, setMarkdown] = React.useState("");
@@ -376,7 +389,7 @@ export function LiveSurveyWorkspace({
   const selectStep = (next: string, targetQuestionId?: string) => {
     setStep(next);
     setRepairQuestionId(targetQuestionId ?? null);
-    if (surveyId !== "new") window.history.pushState(null, "", withProjectId(surveyPath(surveyId, next as SurveyDestination), projectId));
+    if (surveyId !== "new" && next !== step) window.history.pushState(null, "", withProjectId(surveyPath(surveyId, next as SurveyDestination), projectId));
   };
   const projectedInSync = !!draft && !markdownNeedsApply;
   const autosaveEligible = !!draft && ((!runtime?.publication && step === "design") || (step === "template" && templateAutosaveDraft === JSON.stringify(draft))) && dirty &&
@@ -394,7 +407,7 @@ export function LiveSurveyWorkspace({
   };
   return (
     <main className={`min-w-0 bg-background ${step === "design" ? "lg:flex lg:h-full lg:min-h-0 lg:flex-col lg:overflow-hidden" : ""}`}>
-      <header className="flex flex-wrap items-center gap-3 border-b border-border bg-card px-5 py-3">
+      <header className="relative flex flex-wrap items-center gap-3 border-b border-border bg-card px-5 py-3">
         <Button
           variant="ghost"
           onClick={() => {
@@ -423,10 +436,16 @@ export function LiveSurveyWorkspace({
                 : t("survey.workspace.loadingShort")}
           </p>
         </div>
-        <div className="relative">
-          <Button variant="outline" aria-expanded={secondaryActionsOpen} aria-controls="survey-secondary-actions" onClick={() => setSecondaryActionsOpen(value => !value)}>{t("survey.workspace.more")}</Button>
+        <div ref={secondaryActions} className="sm:relative" onKeyDown={event => {
+          if (secondaryActionsOpen && event.key === "Escape" && secondaryActions.current?.contains(event.target as Node)) {
+            event.preventDefault();
+            setSecondaryActionsOpen(false);
+            secondaryTrigger.current?.focus();
+          }
+        }}>
+          <Button ref={secondaryTrigger} variant="outline" aria-expanded={secondaryActionsOpen} aria-controls="survey-secondary-actions" onClick={() => setSecondaryActionsOpen(value => !value)}>{t("survey.workspace.more")}</Button>
           {secondaryActionsOpen && (
-            <div id="survey-secondary-actions" className="absolute right-0 top-full z-20 mt-2 flex min-w-52 flex-col gap-1 rounded-lg border border-border bg-card p-2 shadow-md">
+            <div id="survey-secondary-actions" className="absolute inset-x-4 top-full z-20 mt-2 flex sm:left-auto sm:right-0 sm:min-w-52 flex-col gap-1 rounded-lg border border-border bg-card p-2 shadow-md">
               {step === "design" && draft && <SurveyTemplateActions saveOnly kind="question" draft={draft} onApply={() => undefined} locked={!!runtime?.publication} disabled={busy || !projectedInSync} />}
               <Button variant="ghost" className="justify-start" onClick={() => { setSecondaryActionsOpen(false); selectStep("template"); }}>{t("survey.workspace.designReportOptional")}</Button>
               {runtime && <Button variant="ghost" className="justify-start" onClick={() => { setSecondaryActionsOpen(false); selectStep("report"); }}>{t("survey.workspace.reportOptional")}</Button>}
@@ -466,6 +485,7 @@ export function LiveSurveyWorkspace({
             <Button
               className="mt-3"
               variant="outline"
+              disabled={!!scheduleError}
               onClick={() => void execute(() => command("begin-collection", collectionScheduleInput(starts, expires)))}
             >{t("survey.workspace.retryPublish")}</Button>
           )}
@@ -615,12 +635,12 @@ export function LiveSurveyWorkspace({
                     <h2 className="text-16 font-semibold">{t("survey.workspace.schedule")}</h2>
                     {designBlockers.length > 0 && <p className="mt-2 text-12 text-warning">{t("survey.workspace.fixBeforeCollect", { count: designBlockers.length })}</p>}
                   </div>
-                  <CollectionScheduleFields starts={starts} expires={expires} onStartChange={setStarts} onEndChange={setExpires} disabled={busy} />
+                  <CollectionScheduleFields error={scheduleError} starts={starts} expires={expires} onStartChange={setStarts} onEndChange={setExpires} disabled={busy} />
                   <WorkflowActionBar placement="footer">
                     <WorkflowActionButton variant="outline" onClick={() => selectStep("design")}>{t("survey.workspace.backEditing")}</WorkflowActionButton>
                     <WorkflowActionButton
                       variant="primary"
-                      disabled={designBlockers.length > 0}
+                      disabled={designBlockers.length > 0 || !!scheduleError}
                       onClick={() => void execute(() => command("begin-collection", collectionScheduleInput(starts, expires)))}
                     >{t("survey.workspace.startCollection")}</WorkflowActionButton>
                   </WorkflowActionBar>
@@ -671,8 +691,8 @@ export function LiveSurveyWorkspace({
                   {selectedIsActive && selectedPublication.status === "closed" && (
                     <section aria-label={t("survey.workspace.republishSettings")} className="space-y-4 rounded-lg border border-border bg-card p-4">
                       <h2 className="text-16 font-semibold">{t("survey.workspace.republish")}</h2>
-                      <CollectionScheduleFields starts={starts} expires={expires} onStartChange={setStarts} onEndChange={setExpires} disabled={busy} />
-                      <Button disabled={busy} onClick={() => void execute(() => command("republish", collectionScheduleInput(starts, expires)))}>{t("survey.workspace.republish")}</Button>
+                      <CollectionScheduleFields error={scheduleError} starts={starts} expires={expires} onStartChange={setStarts} onEndChange={setExpires} disabled={busy} />
+                      <Button disabled={busy || !!scheduleError} onClick={() => void execute(() => command("republish", collectionScheduleInput(starts, expires)))}>{t("survey.workspace.republish")}</Button>
                     </section>
                   )}
                 </>

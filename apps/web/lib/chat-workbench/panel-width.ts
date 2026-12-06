@@ -126,7 +126,7 @@ export function widthFromKey(
 }
 
 /** Fractions of the full chat shell, including the space beside an open inspector. */
-export const CHAT_SESSION_WIDTH = { id: "chat-session-list", min: 16, max: 34, reset: 25 } as const;
+export const CHAT_SESSION_WIDTH = { id: "chat-session-list", min: 10, max: 25, reset: 25 } as const;
 
 export function readChatSessionWidth(storage: Pick<Storage, "getItem">): number {
   try {

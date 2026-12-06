@@ -165,7 +165,25 @@ export function MicDevicePicker({
 }) {
   const { t } = useI18n();
   const [open, setOpen] = React.useState(false);
+  const triggerRef = React.useRef<HTMLButtonElement>(null);
+  function close() {
+    setOpen(false);
+    triggerRef.current?.focus();
+  }
   React.useEffect(() => { if (disabled) setOpen(false); }, [disabled]);
+  const listRef = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (!open) return;
+    const dismiss = (event: Event) => {
+      if (event.target instanceof Node && !listRef.current?.parentElement?.contains(event.target)) setOpen(false);
+    };
+    document.addEventListener("focusin", dismiss);
+    document.addEventListener("pointerdown", dismiss);
+    return () => {
+      document.removeEventListener("focusin", dismiss);
+      document.removeEventListener("pointerdown", dismiss);
+    };
+  }, [open]);
   const labelFor = (deviceId: string, label: string, index: number): string =>
     label !== "" ? label : t("audioInput.anonymous", { count: index + 1 });
   const selected = devices.find((device) => device.deviceId === selectedDeviceId) ?? null;
@@ -174,8 +192,10 @@ export function MicDevicePicker({
     : (selected ? labelFor(selected.deviceId, selected.label, devices.indexOf(selected)) : t("audioInput.default"));
 
   return (
-    <div className="relative flex items-center">
-      <Button
+    <div className="relative flex items-center" onKeyDown={event => {
+      if (open && event.key === "Escape") { event.preventDefault(); close(); }
+    }}>
+      <Button ref={triggerRef}
         type="button"
         size="xs"
         variant="ghost"
@@ -194,11 +214,11 @@ export function MicDevicePicker({
         <span aria-hidden className="text-9 text-muted-foreground">▾</span>
       </Button>
       {open ? (
-        <div
+        <div ref={listRef}
           role="listbox"
           aria-label={t("audioInput.choose")}
           data-testid={testIdPrefix === "chat" ? "chat-mic-device-listbox" : `${testIdPrefix}-mic-device-listbox`}
-          className={`absolute left-0 z-10 w-56 rounded-lg border border-border bg-popover p-1 shadow-md ${side === "down" ? "top-8" : "bottom-8"}`}
+          className={`absolute left-0 z-10 max-h-48 w-56 overflow-y-auto rounded-lg border border-border bg-popover p-1 shadow-md ${side === "down" ? "top-8" : "bottom-8"}`}
         >
           {/* 「系统默认」恒为第一项：不选具体设备就跟随系统，这是 deviceId=null 的语义。 */}
           <button
@@ -206,7 +226,7 @@ export function MicDevicePicker({
             role="option"
             aria-selected={selectedDeviceId === null}
             data-testid={testIdPrefix === "chat" ? "chat-mic-device-option-default" : `${testIdPrefix}-mic-device-option-default`}
-            onClick={() => { onSelect(null); setOpen(false); }}
+            onClick={() => { onSelect(null); close(); }}
             className={[
               "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-12 transition-colors duration-base hover:bg-muted active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               selectedDeviceId === null ? "text-primary" : "text-card-foreground",
@@ -229,7 +249,7 @@ export function MicDevicePicker({
                 role="option"
                 aria-selected={isSelected}
                 data-testid={testIdPrefix === "chat" ? `chat-mic-device-option-${device.deviceId}` : `${testIdPrefix}-mic-device-option-${device.deviceId}`}
-                onClick={() => { onSelect(device.deviceId); setOpen(false); }}
+                onClick={() => { onSelect(device.deviceId); close(); }}
                 className={[
                   "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-12 transition-colors duration-base hover:bg-muted active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   isSelected ? "text-primary" : "text-card-foreground",

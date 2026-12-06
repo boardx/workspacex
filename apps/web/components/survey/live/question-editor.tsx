@@ -82,6 +82,10 @@ export function SurveyQuestionEditor({
     question: SurveyWorkflowQuestion;
     index: number;
   }>();
+  const undoDeletion = React.useRef<HTMLButtonElement>(null);
+  React.useEffect(() => {
+    if (deleted && document.activeElement === document.body) undoDeletion.current?.focus();
+  }, [deleted]);
   const [preview, setPreview] = React.useState(studioLayout);
   const [trialMode, setTrialMode] = React.useState(false);
   const [trialPage, setTrialPage] = React.useState(0);
@@ -110,6 +114,7 @@ export function SurveyQuestionEditor({
     }
     setUndoStack([]);
     setRedoStack([]);
+    setDeleted(undefined);
   }, [questionsSignature]);
   React.useEffect(() => {
     if (!selectedQuestionId) {
@@ -458,6 +463,18 @@ export function SurveyQuestionEditor({
           )}
         </div>
       </div>
+      {deleted && !locked && !questions.some(item => item.id === deleted.question.id) && (
+        <div role="status" className="flex flex-wrap items-center gap-2 text-12">
+          {t("survey.design.deletedQuestion", { title: deleted.question.title })}
+          <Button ref={undoDeletion} type="button" variant="outline" disabled={disabled} onClick={() => {
+            const next = [...questions];
+            next.splice(deleted.index, 0, deleted.question);
+            change(next);
+            setId(deleted.question.id);
+            setDeleted(undefined);
+          }}>{t("survey.design.undoDelete")}</Button>
+        </div>
+      )}
       <div
         data-testid={studioLayout ? "survey-designer-grid" : undefined}
         className={`grid min-w-0 gap-4 ${studioLayout && preview ? "lg:h-full lg:min-h-0 lg:flex-1 lg:grid-cols-[16rem_minmax(0,1fr)_18rem] lg:overflow-hidden xl:grid-cols-[16rem_minmax(0,1fr)_20rem]" : preview ? "xl:grid-cols-[16rem_minmax(0,1fr)_minmax(0,1fr)]" : "lg:grid-cols-[16rem_minmax(0,1fr)]"}`}
@@ -498,24 +515,7 @@ export function SurveyQuestionEditor({
               </Button>
             </div>
           )}
-          {deleted && !locked && (
-            <div role="status" className="mt-4 space-y-2 text-12">
-              {t("survey.design.deletedQuestion", { title: deleted.question.title })}
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  const next = [...questions];
-                  next.splice(deleted.index, 0, deleted.question);
-                  change(next);
-                  setId(deleted.question.id);
-                  setDeleted(undefined);
-                }}
-              >
-                {t("survey.design.undoDelete")}
-              </Button>
-            </div>
-          )}
+
         </aside>
         </ResponsiveDesignerPanel>
         <ResponsiveDesignerPanel title={t("survey.design.settings")} enabled={studioLayout} disabled={disabled}>

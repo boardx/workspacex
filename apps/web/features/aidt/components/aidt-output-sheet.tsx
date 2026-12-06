@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode, Ref } from "react";
 import { MarkdownProse } from "@/components/chat/markdown-prose";
-import { WorkspaceXWordmark } from "@/components/shell/workspacex-logo";
+import { AidtSheetBrand } from "./aidt-sheet-brand";
 import { TONE_COLORS } from "@/lib/canvas/explicit-template-layout";
 import type { AidtSheetTemplate } from "@repo/contracts/aidt-sheet-templates";
 import type { TemplateSection } from "@/lib/live-canvas";
@@ -39,7 +39,7 @@ export function AidtOutputSheet({ document: doc, template, subtitle, values, ver
   const observation = (doc.code === "2-1" || doc.code === "2-2") && doc.title.includes("观察");
   const title = observation ? doc.title : template?.title ? template.title + (doc.id === "6-2:blank" ? " · 现场填写稿" : "") : doc.title;
   return <article ref={paperRef} aria-label={doc.code === "7-1" ? "报告正文" : doc.title} data-aidt-sheet={doc.code} data-template-version={template?.version} className={styles.paper}>
-    <header className={styles.heading}><WorkspaceXWordmark />
+    <header className={styles.heading}><AidtSheetBrand />
       <div><h3>{title}</h3>{subtitle && !observation && <p>{subtitle}</p>}</div>
     </header>
     <hr className={styles.rule} />
