@@ -69,6 +69,7 @@ it("edits an unselected question without overwriting its neighbour and keeps con
   expect(screen.queryByRole("button", { name: "编辑第 3 题：第二题" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "撤销最近修改" }));
   expect(screen.getByRole("button", { name: "编辑第 3 题：第二题" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "撤销删除" })).not.toBeInTheDocument();
 });
 
 it("disables portaled inputs while a save is in flight", () => {
