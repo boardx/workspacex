@@ -503,6 +503,14 @@
   /* END GENERATED wx-light */
 }
 
+/* Keep the saved research document and its layout ancestors in browser printouts. */
+@media print {
+  [data-layout="deep-research-desktop"]:has([data-print-research-report])
+    :not(:has([data-print-research-report])):not([data-print-research-report], [data-print-research-report] *) {
+    display: none !important;
+  }
+}
+
 @media print {
   /*
    * The report root can be nested inside AppShell's `h-dvh overflow-hidden`
