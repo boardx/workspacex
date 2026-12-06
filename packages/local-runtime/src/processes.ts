@@ -16,6 +16,7 @@ export interface SpawnSpec {
   readonly cwd: string;
   readonly env: Record<string, string>;
   readonly logDir?: string;
+  readonly nativeScheduling?: "below-normal";
 }
 
 export interface Managed {
@@ -34,7 +35,9 @@ export function startManaged(spec: SpawnSpec, log: (line: string) => void = defa
   // Own process group (POSIX): uvicorn `--workers` and `next dev` fork; signalling only the
   // direct child left a worker listening on the port after the supervisor died, and the next
   // `up` then took the stale worker's /healthz for its own (Mac实测 2026-09-17).
-  const child = spawn(nativeSupervisor ?? spec.command, nativeSupervisor ? ["--", spec.command, ...spec.args] : [...spec.args], {
+  const supervisorFlags = platform() === "win32" && spec.nativeScheduling === "below-normal"
+    ? ["--below-normal", "--"] : ["--"];
+  const child = spawn(nativeSupervisor ?? spec.command, nativeSupervisor ? [...supervisorFlags, spec.command, ...spec.args] : [...spec.args], {
     cwd: spec.cwd,
     env: localChildEnv(spec.env),
     stdio: [nativeSupervisor ? "pipe" : "ignore", "pipe", "pipe"],

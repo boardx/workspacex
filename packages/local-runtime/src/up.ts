@@ -261,7 +261,14 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
         }
       }
       if (!already) {
-        spawn({ name: "ollama", command: ollamaBin, args: ["serve"], cwd: c.dataDir, env: ollamaEnv(c), logDir: paths.logs(c) });
+        // Keep the desktop database and renderer responsive while the bundled
+        // Windows inference workers occupy the CPU (#7908).
+        const bundledWindowsModel = platform() === "win32" && opts.bundleBinDir
+          && ollamaBin === join(opts.bundleBinDir, "ollama.exe");
+        spawn({
+          name: "ollama", command: ollamaBin, args: ["serve"], cwd: c.dataDir, env: ollamaEnv(c), logDir: paths.logs(c),
+          ...(bundledWindowsModel ? { nativeScheduling: "below-normal" } : {}),
+        });
         await waitForHttpOrExit(`${ollamaUrl}/api/tags`, { timeoutMs: 30_000 }, managed[managed.length - 1]!);
         managedOllamaStore = paths.models(c);
       } else {

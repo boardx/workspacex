@@ -3,7 +3,10 @@ use std::{
     env,
     io::{self, Read, Write},
     mem::{self, size_of},
-    os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle},
+    os::windows::{
+        io::{AsRawHandle, FromRawHandle, OwnedHandle},
+        process::CommandExt,
+    },
     process::{Command, Stdio},
     ptr,
     sync::atomic::Ordering,
@@ -14,6 +17,7 @@ use windows_sys::Win32::System::JobObjects::{
     SetInformationJobObject, TerminateJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
     JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
 };
+use windows_sys::Win32::System::Threading::BELOW_NORMAL_PRIORITY_CLASS;
 
 fn job() -> io::Result<OwnedHandle> {
     let handle = unsafe { CreateJobObjectW(ptr::null(), ptr::null()) };
@@ -49,12 +53,18 @@ pub fn run_child(mut command: Command) -> io::Result<i32> {
     Ok(command.status()?.code().unwrap_or(1))
 }
 
-pub fn supervise(command: Command) -> io::Result<i32> {
+pub fn supervise(command: Command, below_normal: bool) -> io::Result<i32> {
     let job = job()?;
     let handle = job.as_raw_handle();
     // The trampoline cannot start the service until it belongs to the job. In particular,
     // an early-exiting service cannot create descendants outside the job during startup.
-    let mut child = Command::new(env::current_exe()?)
+    let mut trampoline = Command::new(env::current_exe()?);
+    // Windows inherits below-normal priority when a descendant does not
+    // request another class. Applying it at creation also covers new runners.
+    if below_normal {
+        trampoline.creation_flags(BELOW_NORMAL_PRIORITY_CLASS);
+    }
+    let mut child = trampoline
         .arg("--child")
         .arg(command.get_program())
         .args(command.get_args())

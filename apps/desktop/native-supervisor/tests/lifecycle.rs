@@ -30,6 +30,17 @@ fn service_fixture() {
                 .unwrap();
             assert!(status.success());
         }
+        #[cfg(windows)]
+        Ok("priority-service") => {
+            assert_below_normal_priority();
+            let status = fixture_command()
+                .env("WSX_SUPERVISOR_FIXTURE", "priority-worker")
+                .status()
+                .unwrap();
+            assert!(status.success());
+        }
+        #[cfg(windows)]
+        Ok("priority-worker") => assert_below_normal_priority(),
         Ok("worker") => {
             let listener = TcpListener::bind("127.0.0.1:0").unwrap();
             let address = listener.local_addr().unwrap();
@@ -46,8 +57,13 @@ fn service_fixture() {
 }
 
 fn supervisor(fixture: &str) -> Command {
+    supervisor_with_options(fixture, &[])
+}
+
+fn supervisor_with_options(fixture: &str, options: &[&str]) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_workspacex-supervisor"));
     command
+        .args(options)
         .args(["--"])
         .arg(env::current_exe().unwrap())
         .args(["--ignored", "--exact", "service_fixture"])
@@ -55,6 +71,26 @@ fn supervisor(fixture: &str) -> Command {
         .stdin(Stdio::piped())
         .stdout(Stdio::null());
     command
+}
+
+#[cfg(windows)]
+fn assert_below_normal_priority() {
+    use windows_sys::Win32::System::Threading::{
+        GetCurrentProcess, GetPriorityClass, BELOW_NORMAL_PRIORITY_CLASS,
+    };
+    let priority = unsafe { GetPriorityClass(GetCurrentProcess()) };
+    assert_eq!(priority, BELOW_NORMAL_PRIORITY_CLASS);
+}
+
+#[cfg(windows)]
+#[test]
+fn passes_lower_priority_to_the_service_and_its_worker() {
+    let mut child = supervisor_with_options("priority-service", &["--below-normal"])
+        .spawn()
+        .unwrap();
+    let lease = child.stdin.take().unwrap();
+    assert!(child.wait().unwrap().success());
+    drop(lease);
 }
 
 #[test]
