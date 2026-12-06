@@ -56,6 +56,7 @@ DevApp 使用两个不同的同组织账号，Chrome 加内置浏览器，额外
 | `POST /messaging/friend-requests/{relationId}/resolve` | `decision` 为接受、拒绝或撤回，并带 `expectedVersion`。过期操作提示刷新关系，服务端校验调用方角色。 |
 | `POST /collaboration/rooms` | 发起项目房间时提交 `projectId`、`boardId`，发起私聊专属房间时提交 `directRoomId`。支持用客户端操作 ID 幂等重试。返回 `roomId` 和 `boardId`。 |
 | `POST /collaboration/rooms/{roomId}/join` | 服务端校验房间成员与白板权限后，返回 `boardId`、当前角色和短期实时连接凭证。 |
+| `GET /collaboration/rooms/{roomId}/messages` 和 `POST /collaboration/rooms/{roomId}/messages` | 房间成员可读写房间文字聊天，两个视图使用同一历史、序号和重连补拉规则。 |
 | 工作区实时连接 | 复用 Yjs 连接和 Awareness。在线状态按账号汇总有效会话；会话只更新自己的临时状态。服务端从已提交消息推送房间序号及未读变化。重连后刷新授权范围，再按序号补拉。 |
 
 无会话返回未登录；不可见房间统一作为未找到；格式错误、空正文或超长正文返回校验错误。会话组织切换及成员权限变化会失效相关订阅与本地投影。
