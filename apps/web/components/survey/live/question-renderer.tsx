@@ -27,6 +27,8 @@ type Props = {
   showDescription?: boolean;
   showTitle?: boolean;
 };
+const choiceRowClass = "flex min-h-11 min-w-0 items-center gap-3 rounded-md border border-border px-3 py-3 text-13 has-[:checked]:border-primary has-[:checked]:bg-muted has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring";
+
 export function SurveyQuestionRenderer({
   question: q,
   value,
@@ -137,7 +139,7 @@ export function SurveyQuestionRenderer({
         {orderedChoices.map((choice) => (
           <label
             key={choice.id}
-            className="flex min-w-0 items-center gap-3 rounded-md border border-border px-3 py-3 text-13"
+            className={choiceRowClass}
           >
             <input
               type={multi ? "checkbox" : "radio"}
@@ -165,7 +167,7 @@ export function SurveyQuestionRenderer({
         ))}
         {config.other && (
           <>
-            <label className="flex items-center gap-3 text-13">
+            <label className={choiceRowClass}>
               <input
                 type={multi ? "checkbox" : "radio"}
                 name={q.id}
