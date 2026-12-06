@@ -347,3 +347,16 @@ it("applies a pending repair target when it loads and allows a renewed repair re
   view.rerender(<SurveyQuestionEditor questions={[first, target]} selectedQuestionId="target" onChange={change} />);
   expect(screen.getByRole("combobox", { name: "题型" })).toHaveValue("open");
 });
+
+it("keeps a pending type change from being confirmed during autosave", () => {
+  const questions = [createSurveyQuestion("single", "question", 1)];
+  const onChange = vi.fn();
+  const view = render(<SurveyQuestionEditor questions={questions} onChange={onChange} />);
+  fireEvent.change(screen.getByRole("combobox", {name:"题型"}), {target:{value:"rating"}});
+  view.rerender(<SurveyQuestionEditor questions={questions} onChange={onChange} disabled />);
+  const dialog = screen.getByRole("alertdialog");
+  const confirm = within(dialog).getByRole("button", {name:"确认切换"});
+  expect(confirm).toBeDisabled();
+  fireEvent.click(confirm);
+  expect(onChange).not.toHaveBeenCalled();
+});
