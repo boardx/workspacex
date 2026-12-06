@@ -1,20 +1,14 @@
 import { app, BrowserWindow, dialog } from "electron";
 import { statfs } from "node:fs/promises";
-import { totalmem } from "node:os";
+import { cpus, totalmem } from "node:os";
 import { humanImportBytes, importModels, planImport, pullModelWithProgress, type RunningStack } from "@repo/local-runtime";
 import { isLocalModelReference, readModelSettings, saveModelSettings } from "./workspace-model-settings";
-import { modelActionFromUrl, modelPage, modelPanelScript, type ModelPanelState } from "./workspace-model-view";
+import { recommendLocalModels, type LocalModelFit } from "./workspace-model-recommendations";
+import { modelActionFromUrl, modelPage, modelPanelScript, type ModelPanelState, type ModelRow } from "./workspace-model-view";
 
-// Compatible entries from AIDT 13f7a2d, rust-server/src/models.rs.
-const catalog = [
-  { ref: "qwen2.5:1.5b", name: "Qwen2.5 1.5B", size: "约 986 MB", use: "快速问答" },
-  { ref: "qwen3.5:2b", name: "Qwen3.5 2B", size: "约 2.7 GB", use: "轻量对话" },
-  { ref: "qwen3.5:4b", name: "Qwen3.5 4B", size: "约 3.4 GB", use: "日常工作" },
-  { ref: "hf.co/unsloth/Qwen3.5-9B-GGUF:Q4_K_M", name: "Qwen3.5 9B · Q4_K_M", size: "约 6.6 GB", use: "更复杂的任务" },
-  ...(process.platform === "darwin" && process.arch === "arm64"
-    ? [{ ref: "qwen3.5:4b-mlx", name: "Qwen3.5 4B MLX", size: "约 4 GB", use: "Apple Silicon" }]
-    : []),
-];
+function downloadSize(bytes: number): string {
+  return bytes < 1e9 ? `约 ${Math.round(bytes / 1e6)} MB` : `约 ${Math.round(bytes / 1e8) / 10} GB`;
+}
 
 interface InstalledModel {
   name: string;
@@ -29,8 +23,10 @@ export function createWorkspaceModels(parent: BrowserWindow, stack: RunningStack
   const store = stack.managedOllamaStore;
   let panel: BrowserWindow | null = null;
   let installed: InstalledModel[] | null = null;
-  const memory = humanImportBytes(totalmem());
-  let device = `内存 ${memory}`;
+  const memoryBytes = totalmem();
+  const cpu = cpus()[0]?.model.trim() || process.arch;
+  const memory = humanImportBytes(memoryBytes);
+  let freeDiskBytes: number | null = null;
   let speechInput = "正在检查本机转写…";
   let status = "";
   let busy = false;
@@ -50,14 +46,52 @@ export function createWorkspaceModels(parent: BrowserWindow, stack: RunningStack
       && (installed?.some(({ name }) => name === settings.selected) ?? false);
   }
 
+  function recommendations() {
+    return recommendLocalModels({
+      platform: process.platform, arch: process.arch, memoryBytes, freeDiskBytes,
+      installedRefs: new Set((installed ?? []).map(({ name }) => name)),
+    });
+  }
+
+  function catalogRow({ model, fit, installed, index, minimumMemoryGiB, recommendedDiskBytes }: LocalModelFit): ModelRow {
+    const { ref, name, use } = model;
+    const sizeAndUse = `${downloadSize(model.downloadBytes)} · ${use}`;
+    const capacityNote = fit === "memory" ? `建议 ${minimumMemoryGiB} GB 内存`
+      : fit === "disk" ? `建议预留 ${humanImportBytes(recommendedDiskBytes)}` : "";
+    const detail = [sizeAndUse, capacityNote].filter(Boolean).join(" · ");
+    if (installed) {
+      const selected = settings.selected === ref;
+      return {
+        name, detail: `${detail} · ${ref === stack.chatModel ? "正在使用" : selected ? "已选用" : "已安装"}`,
+        ...(busy || selected || (ref === stack.chatModel && !canRestart())
+          ? {} : { action: { path: `select/${encodeURIComponent(ref)}`, label: "选用" } }),
+      };
+    }
+    const phase = settings.transfers[ref];
+    if (phase === "downloading" && download) {
+      return { name, detail: `${detail} · 下载中`, action: { path: "pause", label: "暂停" } };
+    }
+    const label = phase === "paused" ? "继续下载" : phase === "failed" ? "重试下载" : "下载";
+    return { name, detail: phase === "paused" ? `${detail} · 已暂停` : detail,
+      ...(busy ? {} : { action: { path: `download/${index}`, label } }) };
+  }
+
   function render(): void {
     const selected = settings.selected;
     const active = installed?.some(({ name }) => name === stack.chatModel)
       ? stack.chatModel
       : installed === null ? "暂时无法读取已安装模型" : "当前配置的模型未安装";
     const pending = canRestart();
+    const { recommended, models } = recommendations();
+    const recommendationNote = !ollama ? "本机 Ollama 就绪后可以下载。"
+      : recommended?.installed ? "这款模型适合这台电脑，已安装，可直接使用。"
+        : recommended && freeDiskBytes !== null
+          ? `适合 ${memory} 内存。下载后模型盘预计剩余 ${humanImportBytes(freeDiskBytes - recommended.model.downloadBytes)}。`
+          : freeDiskBytes === null ? "暂时无法确认模型盘空间。下载前请检查对应磁盘。"
+            : "本机资源偏紧。请查看列表里的内存和空间建议。";
+    const disk = freeDiskBytes === null ? "模型盘空间未知" : `模型盘剩余 ${humanImportBytes(freeDiskBytes)}`;
     const state: ModelPanelState = {
-      device,
+      device: `${cpu} · 内存 ${memory} · ${disk}`,
       active: pending ? `${active} · 已选择 ${selected}，重启后应用` : active,
       speechInput,
       status,
@@ -69,25 +103,17 @@ export function createWorkspaceModels(parent: BrowserWindow, stack: RunningStack
         ...(busy || name === selected || (name === stack.chatModel && !pending)
           ? {} : { action: { path: `select/${encodeURIComponent(name)}`, label: "选用" } }),
       })),
-      catalog: ollama ? catalog.map(({ ref, name, size, use }, index) => {
-        const sizeAndUse = `${size} · ${use}`;
-        if (installed?.some((model) => model.name === ref)) return { name, detail: `${sizeAndUse} · 已安装` };
-        const phase = settings.transfers[ref];
-        if (phase === "downloading" && download) {
-          return { name, detail: `${sizeAndUse} · 下载中`, action: { path: "pause", label: "暂停" } };
-        }
-        const detail = phase === "paused" ? `${sizeAndUse} · 已暂停` : sizeAndUse;
-        const label = phase === "paused" ? "继续下载" : phase === "failed" ? "重试下载" : "下载";
-        return { name, detail, ...(busy ? {} : { action: { path: `download/${index}`, label } }) };
-      }) : [],
+      recommendationNote,
+      recommended: ollama && recommended ? [catalogRow(recommended)] : [],
+      catalog: ollama ? models.filter(row => row !== recommended).map(catalogRow) : [],
     };
     display(modelPanelScript(state));
   }
 
   async function refresh(): Promise<void> {
-    const hardwareCheck = statfs(dataDir).then(({ bavail, bsize }) => {
-      device = `内存 ${memory} · 可用空间 ${humanImportBytes(bavail * bsize)}`;
-    }).catch(() => undefined);
+    const hardwareCheck = store ? statfs(store).then(({ bavail, bsize }) => {
+      freeDiskBytes = bavail * bsize;
+    }).catch(() => { freeDiskBytes = null; }) : Promise.resolve();
     const speechCheck = (async () => {
       if (!stack.urls.asr) {
         speechInput = "本机转写模型未安装";
@@ -175,11 +201,12 @@ export function createWorkspaceModels(parent: BrowserWindow, stack: RunningStack
         });
         report(`已导入 ${imported.imported.join("、")}。`);
       } else if (/^download\/[0-9]+$/.test(action)) {
-        const choice = catalog[Number(action.slice("download/".length))];
+        const entry = recommendations().models.find(row => row.index === Number(action.slice("download/".length)));
+        const choice = entry?.model;
         if (!choice || installed?.some(({ name }) => name === choice.ref)) return;
         const resume = settings.transfers[choice.ref] === "paused";
         const result = await dialog.showMessageBox(window, {
-          type: "question", title: "下载本机模型", message: `${choice.name} · ${choice.size}`,
+          type: "question", title: "下载本机模型", message: `${choice.name} · ${downloadSize(choice.downloadBytes)}`,
           detail: "联网下载完成后可离线使用。",
           buttons: ["取消", resume ? "继续下载" : "下载"], defaultId: 0, cancelId: 0,
         });
