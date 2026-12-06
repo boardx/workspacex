@@ -47,6 +47,7 @@ export function PublicSurveyForm({ token }: { token: string }) {
   const [submissionId] = React.useState(() => crypto.randomUUID());
   const uploadSession = React.useRef<Promise<string>>();
   const uploadToken = React.useRef<string>();
+  const [attachmentNames, setAttachmentNames] = React.useState<Record<string, string>>({});
   const started = React.useRef(Date.now());
   const locked = React.useRef(false);
   const [loadAttempt, setLoadAttempt] = React.useState(0);
@@ -117,6 +118,7 @@ export function PublicSurveyForm({ token }: { token: string }) {
         attachmentId: string;
         name: string;
       };
+      setAttachmentNames(current => ({ ...current, [result.attachmentId]: result.name }));
       return { id: result.attachmentId, name: result.name };
     } finally {
       setPendingMaterialOperations((n) => n - 1);
@@ -247,6 +249,7 @@ export function PublicSurveyForm({ token }: { token: string }) {
                   value={answers[question.id]}
                   errors={errors[question.id]?.map(message => displaySurveyAnswerMessage(question, message, t))}
                   upload={upload}
+                  attachmentNames={attachmentNames}
                   removeUpload={removeUpload}
                   onChange={(value) => {
                     setAnswers((current) => ({
