@@ -83,7 +83,7 @@ export function FlexibleReportEditor({
       setError(surveyRuntimeMessages.templateInvalid);
       return;
     }
-    const blob = new Blob([JSON.stringify(result.data)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify(template)], { type: "application/json" });
     if (blob.size > templateFileLimit) {
       setError(surveyRuntimeMessages.templateTooLarge);
       return;
