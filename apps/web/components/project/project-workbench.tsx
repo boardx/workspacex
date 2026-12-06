@@ -34,11 +34,14 @@ import { queryProvenance, type QueryProvenanceOut } from "@/lib/live-provenance"
 import { TabOverview } from "./tab-overview";
 import { TabLive } from "./tab-live";
 import { TabResults } from "./tab-results";
+import { deliveryOverviewSub, isDeliveryReviewSub, ProjectDeliveryReview } from "./delivery/project-delivery-review";
 import { TabTodo } from "./tab-todo";
 import { TabResearch } from "./tab-research";
 import { TabPrep } from "./tab-prep";
 import { TabSettings } from "./tab-settings";
 import { TabGeneralOverview } from "./tab-general-overview";
+import { ProjectGrowthWorkbench } from "./growth/project-growth-workbench";
+import { growthView } from "./growth/growth-worksheet";
 import { ProjectContent } from "./project-content";
 import { TabBrain } from "./tab-brain";
 
@@ -632,6 +635,7 @@ export function ProjectWorkbench({
                 liveViewerOptions,
                 liveCheckin, liveCheckinLoading, liveCheckinError,
                 liveAudit, liveAuditLoading, liveAuditError,
+                () => setOverviewReloadKey(k => k + 1),
               )}
             </StateShell>
             )}
@@ -724,6 +728,7 @@ function renderTab(
   liveAudit: QueryProvenanceOut | null,
   liveAuditLoading: boolean,
   liveAuditError: string | null,
+  refreshOverview: () => void,
 ) {
   switch (tab) {
     case "overview":
@@ -741,6 +746,17 @@ function renderTab(
           liveOverview={liveOverview}
           liveOverviewLoading={liveOverviewLoading}
           liveOverviewError={liveOverviewError}
+        />
+      );
+    case "growth":
+      return (
+        <ProjectGrowthWorkbench
+          key={projectId}
+          projectId={projectId}
+          tabHref={tabHref}
+          {...growthView(sub)}
+          readOnly={orgDisabled || (liveOverview?.status ?? liveProject?.status) !== "active"}
+          hasResults={(liveOverview?.backflow.length ?? 0) > 0}
         />
       );
     case "content": return <ProjectContent projectId={projectId} canWrite={ROLE_CAN_WRITE[view] && !orgDisabled} sub={sub} />;
@@ -785,9 +801,24 @@ function renderTab(
           onAdvanced={refreshSegments}
         />
       );
-    case "results":
+    case "results": {
+      const consultingProject = projectKind === "general";
+      if (consultingProject && sub && isDeliveryReviewSub(sub)) {
+        return (
+          <ProjectDeliveryReview
+            sub={sub}
+            tabHref={tabHref}
+            overview={liveOverview?.projectId === projectId ? liveOverview : null}
+            loading={liveOverviewLoading}
+            unavailable={Boolean(liveOverviewError)}
+            readOnly={orgDisabled}
+            refreshOverview={refreshOverview}
+          />
+        );
+      }
       return (
         <TabResults
+          deliveryHref={consultingProject ? tabHref("results", deliveryOverviewSub) : undefined}
           view={view}
           readOnly={orgDisabled}
           liveOverview={liveOverview}
@@ -798,6 +829,7 @@ function renderTab(
           liveAuditError={liveAuditError}
         />
       );
+    }
     case "todo": return <TabTodo view={view} readOnly={orgDisabled} projectId={projectId} />;
     case "settings":
       // B3-T5：容器种类决定成员面板走哪组契约（`/members` vs `/collaborators`），取「先到的那份」同页头。

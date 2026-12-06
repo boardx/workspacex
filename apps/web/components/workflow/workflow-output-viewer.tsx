@@ -6,6 +6,7 @@
  * `GET /workflow-instances/:id`（标题、阶段名、版本）。API 没有逐阶段产出正文的读路由，
  * 所以运行面板的阶段产出链接落到这里，并在顶部标明「来自哪个阶段」。
  */
+import { scopedWorkflowHref } from "@/lib/workflow-navigation";
 import { useCallback, useEffect, useState } from "react";
 import type { workContent } from "@repo/contracts";
 import type { z } from "zod";
@@ -34,6 +35,7 @@ const KIND_TEXT: Record<Output["kind"], string> = { prd: "产品需求文档（P
 
 export interface WorkflowOutputViewerProps {
   readonly instanceId: string;
+  readonly projectId?: string | null;
   /** 从运行面板阶段行点进来时带的产出 id，用于标明来源阶段。 */
   readonly outputId?: string | null;
 }
@@ -43,7 +45,7 @@ type State =
   | { kind: "error"; message: string }
   | { kind: "ready"; output: WorkflowInstanceOutput; projection: WorkflowInstanceProjection | null };
 
-export function WorkflowOutputViewer({ instanceId, outputId }: WorkflowOutputViewerProps) {
+export function WorkflowOutputViewer({ instanceId, outputId, projectId }: WorkflowOutputViewerProps) {
   const [state, setState] = useState<State>({ kind: "loading" });
 
   const load = useCallback(async () => {
@@ -63,7 +65,7 @@ export function WorkflowOutputViewer({ instanceId, outputId }: WorkflowOutputVie
     void load();
   }, [load]);
 
-  const runHref = `/workflows/runs/${encodeURIComponent(instanceId)}`;
+  const runHref = scopedWorkflowHref(`/workflows/runs/${encodeURIComponent(instanceId)}`, projectId);
   const back = (
     <a href={runHref} data-testid="workflow-output-back" className="text-12 text-muted-foreground underline underline-offset-2">
       返回运行详情
