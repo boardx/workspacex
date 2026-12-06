@@ -32,9 +32,9 @@ function mount(enabled = true) {
       <LocalVoiceTurnControl {...{ enabled, voice, inputDraft, send, messages }} disabled={false} />
     </I18nProvider>
   );
-  const { rerender } = render(view(initial));
+  const { rerender, unmount } = render(view(initial));
   return {
-    initial, send, messages, checkLocalVoice, speakLocally, play,
+    initial, send, messages, checkLocalVoice, speakLocally, play, cancelLocalSpeech, unmount,
     update: (voice: ComposerVoiceSession, text?: string) => rerender(view(voice, text)),
   };
 }
@@ -96,6 +96,27 @@ it("suppresses playback after the user stops waiting", async () => {
   update(voiceSession("done"), "new transcription");
   fireEvent.click(await screen.findByRole("button", { name: "Stop waiting for speech" }));
   await act(async () => { complete(true); });
+  expect(speakLocally).not.toHaveBeenCalled();
+});
+
+it("cancels an outstanding voice reply when leaving the composer", async () => {
+  const { send, messages, speakLocally, cancelLocalSpeech, update, unmount } = mount();
+  let complete!: (accepted: boolean) => void;
+  send.mockImplementation((text, { clientMessageId }) => {
+    messages.mockReturnValue([
+      { id: clientMessageId, role: "user", content: text },
+      { id: "reply", role: "assistant", content: "Reply after leaving" },
+    ]);
+    return new Promise<boolean>(resolve => { complete = resolve; });
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Local voice chat" }));
+  update(voiceSession("listening"));
+  fireEvent.click(screen.getByRole("button", { name: "Finish and send" }));
+  update(voiceSession("done"), "new transcription");
+  expect(send).toHaveBeenCalledOnce();
+  unmount();
+  await act(async () => { complete(true); });
+  expect(cancelLocalSpeech).toHaveBeenCalledOnce();
   expect(speakLocally).not.toHaveBeenCalled();
 });
 

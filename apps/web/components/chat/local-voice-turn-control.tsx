@@ -33,6 +33,11 @@ export function LocalVoiceTurnControl({ enabled, disabled, inputDraft, voice, se
   const generation = React.useRef(0);
   const submitted = React.useRef(false);
   const player = React.useRef<HTMLAudioElement | null>(null);
+  const stopTurn = React.useCallback(() => {
+    generation.current++;
+    player.current?.pause();
+    void desktopVoice()?.cancelLocalSpeech?.().catch(() => undefined);
+  }, []);
   React.useEffect(() => {
     setAvailable(false);
     if (!enabled) return;
@@ -42,11 +47,9 @@ export function LocalVoiceTurnControl({ enabled, disabled, inputDraft, voice, se
     }).catch(() => undefined);
     return () => {
       canceled = true;
-      generation.current++;
-      player.current?.pause();
-      void desktopVoice()?.cancelLocalSpeech?.().catch(() => undefined);
+      stopTurn();
     };
-  }, [enabled]);
+  }, [enabled, stopTurn]);
 
   React.useEffect(() => {
     if (state !== "capture" && state !== "finishing") return;
@@ -121,9 +124,7 @@ export function LocalVoiceTurnControl({ enabled, disabled, inputDraft, voice, se
       setState("finishing");
       voice.finish();
     } else {
-      generation.current++;
-      player.current?.pause();
-      void desktopVoice()?.cancelLocalSpeech?.().catch(() => undefined);
+      stopTurn();
       setState("idle");
     }
   }
