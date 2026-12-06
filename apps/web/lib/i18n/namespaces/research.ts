@@ -5,6 +5,8 @@ import { RESEARCH_FOCUS_OPTIONS } from "../../research-focus-options";
 export const researchZhCN = {
   "research.business": "研究",
   "research.home.title": "研究列表",
+  "research.home.matchCount": "匹配 {visible} 项，共 {total} 个研究项目",
+  "research.home.unknownUpdate": "更新时间未知",
   "research.home.count": "{count} 个研究项目",
   "research.home.search": "搜索研究",
   "research.home.create": "新建研究",
@@ -424,6 +426,8 @@ export const researchZhCN = {
 export const researchEn: Record<keyof typeof researchZhCN, string> = {
   "research.business": "research",
   "research.home.title": "Research",
+  "research.home.matchCount": "{visible} of {total} research projects",
+  "research.home.unknownUpdate": "Update time unavailable",
   "research.home.count": "{count} research projects",
   "research.home.search": "Search research",
   "research.home.create": "New research",
