@@ -78,6 +78,7 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
    * 都是 `session?.sessionToken ?? null`）。同一事实不得有第二处来源。
    */
   const sessionToken = sessionContext?.session?.sessionToken ?? null;
+  const loadedFilter = React.useRef<{ token: string | null; query: string; tag?: string } | null>(null);
   const [items, setItems] = React.useState<readonly TranscriptionHistoryItem[]>([]);
   const [partialList, setPartialList] = React.useState(false);
   const [loading, setLoading] = React.useState(true);
@@ -148,7 +149,9 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
   React.useEffect(() => {
     let active = true;
     const controller = new AbortController();
-    setLoading(true);
+    const previous = loadedFilter.current;
+    const sameFilter = previous && previous.token === sessionToken && previous.query === query.trim() && previous.tag === activeTag;
+    setLoading(!sameFilter);
     setPartialList(false);
     setLoadError(null);
     const input = {
@@ -158,6 +161,7 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
     void loadAllPersonalTranscriptions(input, sessionToken, controller.signal)
       .then((result) => {
         if (!active) return;
+        loadedFilter.current = { token: sessionToken, query: query.trim(), tag: activeTag };
         setItems(result.items.map(toHistoryItem));
         setPartialList(result.partial);
       })
@@ -214,6 +218,7 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
   async function saveMetadata(item: TranscriptionHistoryItem, draft: NewTranscriptionDraft) {
     const updated = await updatePersonalTranscriptionMetadata(item.id, { name: draft.name, tags: [...draft.tags] }, sessionToken);
     setOperationError(null);
+    setItems(current => current.map(entry => entry.id === item.id ? toHistoryItem(updated) : entry));
     setNotice({ key: "rec.notice.updated", name: updated.name });
     setListRevision((current) => current + 1);
     void refreshTags();

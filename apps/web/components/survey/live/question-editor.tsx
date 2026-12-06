@@ -78,6 +78,8 @@ export function SurveyQuestionEditor({
   const [undoStack, setUndoStack] = React.useState<SurveyWorkflowQuestion[][]>([]);
   const [redoStack, setRedoStack] = React.useState<SurveyWorkflowQuestion[][]>([]);
   const [category, setCategory] = React.useState("全部");
+  const typeControl = React.useRef<HTMLSelectElement>(null);
+  const cancelType = React.useRef<HTMLButtonElement>(null);
   const [pendingType, setPendingType] = React.useState<SurveyQuestionType>();
   const [deleted, setDeleted] = React.useState<{
     question: SurveyWorkflowQuestion;
@@ -619,6 +621,7 @@ export function SurveyQuestionEditor({
                 <label className="text-12">
                   {t("survey.design.questionType")}
                   <select
+                    ref={typeControl}
                     aria-label={t("survey.design.questionType")}
                     className="mt-1 w-full rounded-md border border-border bg-background p-2"
                     value={question.type}
@@ -658,32 +661,24 @@ export function SurveyQuestionEditor({
                   }
                 />
               </label>
-              {pendingType && (
-                <div
-                  role="alertdialog"
-                  aria-label={t("survey.design.confirmTypeTitle")}
-                  className="space-y-3 rounded-md border border-border bg-muted p-4"
-                >
-                  <p className="text-13">
-                    {t("survey.design.confirmTypeHint", { type: typeLabel(pendingType), options: question.options.length, rows: question.config?.rows?.length ?? 0 })}
-                  </p>
+              <Dialog open={!!pendingType} onOpenChange={open => { if (!open) setPendingType(undefined); }}>
+                <DialogContent role="alertdialog" hideClose
+                  onOpenAutoFocus={event => { event.preventDefault(); cancelType.current?.focus(); }}
+                  onCloseAutoFocus={event => { event.preventDefault(); typeControl.current?.focus(); }}>
+                  <DialogTitle>{t("survey.design.confirmTypeTitle")}</DialogTitle>
+                  <DialogDescription>
+                    {pendingType && t("survey.design.confirmTypeHint", { type: typeLabel(pendingType), options: question.options.length, rows: question.config?.rows?.length ?? 0 })}
+                  </DialogDescription>
                   <div className="flex gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => setPendingType(undefined)}
-                    >
+                    <Button type="button" ref={cancelType} variant="outline" onClick={() => setPendingType(undefined)}>
                       {t("survey.design.cancelType")}
                     </Button>
-                    <Button variant="primary"
-                      type="button"
-                      onClick={() => changeType(pendingType)}
-                    >
+                    <Button variant="primary" type="button" disabled={disabled || locked} onClick={() => { if (pendingType && !disabled && !locked) changeType(pendingType); }}>
                       {t("survey.design.confirmType")}
                     </Button>
                   </div>
-                </div>
-              )}
+                </DialogContent>
+              </Dialog>
               <SurveyQuestionSettings
                 key={question.id}
                 question={question}
