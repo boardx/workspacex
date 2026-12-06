@@ -32,7 +32,7 @@ it("translates category labels and aria counts while preserving original titles 
   for (const notice of notices) expect(screen.getByText(notice.title)).toBeTruthy();
   const calls = request.mock.calls.length;
   fireEvent.click(screen.getByText("中文"));
-  expect(screen.getByTestId("task-notifications-trigger")).toHaveAccessibleName("任务提醒，3 条未读");
+  expect(screen.getByTestId("task-notifications-trigger")).toHaveAccessibleName("通知，3 条未读");
   expect(screen.getByText("[任务]")).toBeTruthy();
   for (const notice of notices) expect(screen.getByText(notice.title)).toBeTruthy();
   expect(request.mock.calls.length).toBe(calls);

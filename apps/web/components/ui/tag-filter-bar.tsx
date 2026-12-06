@@ -74,14 +74,14 @@ export function TagFilterBar({
         <Button
           key={o.tag}
           size="sm"
-          className="max-w-full whitespace-normal break-all text-left"
+          className="h-auto min-h-7 max-w-full py-1 text-left"
           variant={selected.includes(o.tag) ? "primary" : "outline"}
           aria-pressed={selected.includes(o.tag)}
           data-testid={`${prefix}-tag-${o.tag}`}
           onClick={() => toggle(o.tag)}
         >
-          {o.label ?? o.tag}
-          {o.count !== undefined ? <>{" "}<span className="text-10 opacity-70">{String(o.count)}</span></> : null}
+          <span className="min-w-0 whitespace-normal break-words leading-tight">{o.label ?? o.tag}</span>
+          {o.count !== undefined ? <span className="shrink-0 text-10 opacity-70">{String(o.count)}</span> : null}
         </Button>
       ))}
       {mode === "multi" && selected.length > 1 ? (
