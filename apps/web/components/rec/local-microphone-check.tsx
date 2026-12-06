@@ -35,7 +35,7 @@ export function LocalMicrophoneCheck({ deviceId, onClose }: { deviceId: string |
     <p className="mt-2 text-12 text-muted-foreground">{t("rec.micCheck.privacy")}</p>
     <p className="mt-1 text-12 text-muted-foreground">{t("rec.micCheck.clearedHint")}</p>
     <div className="mt-3 flex flex-wrap items-center gap-3">
-      <div role="meter" aria-label={t("rec.workspace.level")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(check.level * 100)}
+      <div role="meter" aria-label={t("rec.micCheck.level")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(check.level * 100)}
         className="h-2 w-32 overflow-hidden rounded-full bg-muted"><div className="h-full bg-success transition-[width]" style={{ width: `${Math.round(check.level * 100)}%` }} /></div>
       {!active && <Button ref={startRef} type="button" size="sm" onClick={() => void check.start()}>{t("rec.micCheck.start")}</Button>}
       {check.state === "recording" && <Button type="button" size="sm" onClick={() => void check.finish()}>{t("rec.micCheck.finish")}</Button>}
