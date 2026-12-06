@@ -3,6 +3,7 @@ import { displaySurveyReportIssue } from "@/lib/survey/display-report-issue";
 import { useI18n } from "@/lib/i18n/provider";
 
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
 import { SurveyReportChart } from "./report-chart";
 export { SurveyReportChart } from "./report-chart";
 import type { survey } from "@repo/contracts";
@@ -15,24 +16,27 @@ const rowLabel = (row: survey.SurveyReportRow) =>
 
 function ReportImage({ block }: { block: survey.CompiledSurveyBlock }) {
   const { t } = useI18n();
-  const [failed, setFailed] = useState(false);
+  const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   // Report images retain their original URLs for isolated print and Word export.
   return (
     <figure>
-      {block.imageUrl && !failed ? (
+      {block.imageUrl && state === "loading" && <p data-report-ui role="status" className="text-12 text-muted-foreground print:hidden">{t("survey.results.imageLoading")}</p>}
+      {block.imageUrl && state !== "error" ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
           src={block.imageUrl}
-          alt={block.caption ?? block.title}
+          alt={block.caption?.trim() || block.title}
           referrerPolicy="no-referrer"
-          onError={() => setFailed(true)}
+          onLoad={() => setState("ready")}
+          onError={() => setState("error")}
           className="max-w-full"
         />
       ) : (
         <p role="status" data-report-image-error="true">
-          {failed ? t("survey.results.imageFailed") : t("survey.results.imageMissing")}
+          {state === "error" ? t("survey.results.imageFailed") : t("survey.results.imageMissing")}
         </p>
       )}
+      {block.imageUrl && state === "error" && <Button variant="outline" size="sm" className="mt-2 print:hidden" onClick={() => setState("loading")}>{t("survey.results.retryImage")}</Button>}
       {block.caption && (
         <figcaption className="mt-2 text-12 text-muted-foreground">
           {block.caption}

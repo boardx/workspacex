@@ -133,6 +133,7 @@ export function ResearchIntake({ sessionId, session, workflow, onSession, onWork
   }
   const baseline = session?.brief ?? initialBrief;
   React.useEffect(() => { onDirtyChange?.(voiceBusy || importBusy || Boolean(voicePreview) || JSON.stringify(brief) !== JSON.stringify(baseline)); }, [brief, baseline, voiceBusy, importBusy, voicePreview, onDirtyChange]);
+  const pendingIntent = React.useRef<{ fingerprint: string; key: string; storageKey?: string } | null>(null);
   const active = React.useRef(true);
   React.useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   const [createDraft] = React.useState<GuidedResearchCreateDraft>(() => {
@@ -188,7 +189,17 @@ export function ResearchIntake({ sessionId, session, workflow, onSession, onWork
         onNavigate("outline", sessionId);
         return;
       }
-      const pending = pendingCreateIdempotencyKey({ ...createDraft, brief: confirmedBrief, sourceMode: "open" });
+      const intent = { ...createDraft, brief: confirmedBrief, sourceMode: "open" };
+      const fingerprint = JSON.stringify(intent);
+      if (pendingIntent.current?.fingerprint !== fingerprint) {
+        try {
+          pendingIntent.current = { fingerprint, ...pendingCreateIdempotencyKey(intent) };
+        } catch {
+          // Keep retries idempotent for this mounted form if browser storage is unavailable.
+          pendingIntent.current = { fingerprint, key: requestId("guided") };
+        }
+      }
+      const pending = pendingIntent.current;
       const createdSession = await createGuidedResearchSession({ ...createDraft, title: createDraft.title || DEFAULT_RESEARCH_NAME, tags: [...createDraft.tags], idempotencyKey: pending.key, collaboratorUserIds: [], brief: confirmedBrief });
       if (!active.current) return;
       if (onCreated) {
@@ -216,8 +227,9 @@ export function ResearchIntake({ sessionId, session, workflow, onSession, onWork
         if (!active.current) return;
         if (runtime.errorCode || runtime.sourcePolicy?.mode !== "open") throw new Error("RESEARCH_SOURCE_POLICY_INVALID");
       }
-      window.localStorage.removeItem(pending.storageKey);
-      window.sessionStorage.removeItem(CREATE_DRAFT_KEY);
+      try { if (pending.storageKey) window.localStorage.removeItem(pending.storageKey); } catch { /* Storage can be disabled after submission. */ }
+      try { window.sessionStorage.removeItem(CREATE_DRAFT_KEY); } catch { /* The server has already accepted the session. */ }
+      pendingIntent.current = null;
       onClear?.();
       onSession(createdSession);
       const node = runtime?.currentNode;
