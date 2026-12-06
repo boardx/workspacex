@@ -666,7 +666,7 @@ export function SurveyQuestionEditor({
                     <Button type="button" ref={cancelType} variant="outline" onClick={() => setPendingType(undefined)}>
                       {t("survey.design.cancelType")}
                     </Button>
-                    <Button variant="primary" type="button" onClick={() => { if (pendingType) changeType(pendingType); }}>
+                    <Button variant="primary" type="button" disabled={disabled || locked} onClick={() => { if (pendingType && !disabled && !locked) changeType(pendingType); }}>
                       {t("survey.design.confirmType")}
                     </Button>
                   </div>
