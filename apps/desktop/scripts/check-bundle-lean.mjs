@@ -72,6 +72,7 @@ const REQUIRED = ["pptxgenjs", "docx", "exceljs", "pdf-lib"].map(
 const bundle = join(resources, "bundle");
 const startupFiles = [
   "apps/api/src/application/research/skills/research-acquisition/SKILL.md",
+  "apps/web/scripts/board-provider-receipt-build.mjs",
   "skills/localizations/work-stack-v2.json",
   "skills/work-resolution/response-drafting/references/commitment-lexicon.json",
   "shared/canvas/org-template-spec.ts",
