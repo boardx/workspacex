@@ -34,7 +34,10 @@ export function RetentionPanel({ state, view }: { state: UiState; view: RecView 
   const { t: recT } = useI18n();
   const readOnly = isReadOnlyRec(view);
   const canWrite = canWriteRec(view) && !readOnly;
-  const eff = RETENTION_PARAM.effectiveDays;
+  const [days, setDays] = React.useState(String(RETENTION_PARAM.projectOverrideDays ?? ""));
+  const override = Number(days);
+  const hasOverride = Number.isSafeInteger(override) && override > 0;
+  const eff = hasOverride ? override : RETENTION_PARAM.orgDefaultDays;
 
   // 受访者视角：只看自己的授权告知（同意书渲染实例）
   if (view === "interviewee") return <IntervieweeConsentView eff={eff} />;
@@ -72,19 +75,19 @@ export function RetentionPanel({ state, view }: { state: UiState; view: RecView 
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="ret-days">{recT("rec.project.material.retention.project.override")}</Label>
                 <div className="flex items-center gap-2">
-                  <Input id="ret-days" type="number" defaultValue={RETENTION_PARAM.projectOverrideDays ?? ""} disabled={!canWrite} className="w-24" data-testid="rec-retention-days" />
+                  <Input id="ret-days" type="number" min={1} step={1} value={days} onChange={event => setDays(event.target.value)} disabled={!canWrite} className="w-24" data-testid="rec-retention-days" />
                   <span className="text-11 text-muted-foreground">{recT("rec.project.days")}</span>
                 </div>
                 <p className="text-9 text-muted-foreground" data-testid="rec-retention-resolution">
 
                   {recT("rec.project.effective.value")} <strong className="font-medium text-background-foreground">{eff}  {recT("rec.project.days")}</strong> {recT("rec.project.from")} {" "}
-                  {RETENTION_PARAM.resolvedFrom === "project-override" ? recT("rec.project.project.override") : recT("rec.project.organization.default")}{recT("rec.project.organization.defaultSuffix")} {RETENTION_PARAM.orgDefaultDays}  {recT("rec.project.days.the.resolved.value.and.its.basis")}
+                  {hasOverride ? recT("rec.project.project.override") : recT("rec.project.organization.default")}{recT("rec.project.organization.defaultSuffix")} {RETENTION_PARAM.orgDefaultDays}  {recT("rec.project.days.the.resolved.value.and.its.basis")}
                 </p>
               </div>
               <div className="flex flex-col gap-1.5">
                 <span className="text-13 font-medium">{recT("rec.project.do.not.use.for.training")}</span>
                 <div className="flex items-center gap-2">
-                  <Toggle checked={RETENTION_PARAM.noTraining} onCheckedChange={() => {}} label={recT("rec.project.do.not.use.for.training")} data-testid="rec-no-training" />
+                  <Toggle disabled checked={RETENTION_PARAM.noTraining} onCheckedChange={() => {}} label={recT("rec.project.do.not.use.for.training")} data-testid="rec-no-training" />
                   <span className="text-11 text-muted-foreground">{recT("rec.project.an.independent.setting.that.applies.throughout.the")}</span>
                 </div>
                 <p className="inline-flex items-center gap-1 text-9 text-muted-foreground"><Info aria-hidden className="h-3 w-3" />  {recT("rec.project.compliance.has.yet.to.narrow.the.range")}</p>{" "}
