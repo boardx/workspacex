@@ -9,6 +9,8 @@ import { KG_SCOPES_ENABLED_PHASE_18, type KgClaimKind, type KgScopeKind } from "
 import type { BrainOverview, PersonalKnowledge } from "@/lib/knowledge-graph-api";
 import { KG_CLAIM_KIND_ORDER } from "@/lib/knowledge-graph-view";
 
+export const ORGANIZATION_BRAIN_HREF = "/brain?tab=organization";
+
 type Claim = PersonalKnowledge["claims"][number];
 export type PersonalClaimOrigin = BrainOverview["personalOrigins"][number];
 export type PersonalReplaced = PersonalKnowledge["replaced"][number];
