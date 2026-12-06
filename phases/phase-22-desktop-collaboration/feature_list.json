@@ -78,7 +78,7 @@
       "area": "collaboration",
       "capability": "CAP-WEB",
       "spec_ref": "00-overview.md#R4",
-      "user_visible_behavior": "项目和私聊入口指向同一房间，两个浏览器在不同视角双向编辑、并发更新和断线重连后看到同一内容。",
+      "user_visible_behavior": "同一房间的 2D 与 3D 双向编辑同一白板，成员交换房间文字消息，跨设备重连后可读回内容。",
       "design_ref": "contracts/workspace-messaging/design-signoff.md",
       "depends_on": [
         "F02",
