@@ -192,6 +192,7 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
 
   async function saveMetadata(item: TranscriptionHistoryItem, draft: NewTranscriptionDraft) {
     const updated = await updatePersonalTranscriptionMetadata(item.id, { name: draft.name, tags: [...draft.tags] }, sessionToken);
+    setOperationError(null);
     setNotice({ key: "rec.notice.updated", name: updated.name });
     setListRevision((current) => current + 1);
     void refreshTags();
