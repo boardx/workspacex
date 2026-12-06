@@ -1,6 +1,6 @@
 ---
 name: execution-plan
-version: 1.0.1
+version: 1.0.2
 capability_id: WX-WORK-S154
 metadata:
   work:
@@ -41,6 +41,8 @@ metadata:
 - 锁定目标与追溯根：`objective.confirmedBy` 必须是有权确认人，无确认证据 → `PLAN_OBJECTIVE_UNCONFIRMED`（不为未被采纳的提议出计划）；目标拆为可验证 `outcomes[]`，每步 `traceTo` 至少一个 outcome。
 - WBS（100% 规则）：按交付物分解到「一个人一周内可完成或可验收」；有 outcome 无 step → `uncoveredOutcomes`；有 step 不追溯任何 outcome → `orphanSteps`（范围蔓延嫌疑，不进候选直到人确认）。
 - 依赖仅限 FS/SS/FF，检测环（有环 → `PLAN_DEPENDENCY_CYCLE`）；关键路径在估算低端与高端**各算一次**，两次差异的步骤标 `pathSensitive`；无估算步骤不入关键路径，记 `unestimatedSteps` 并降 `confidence`。
+- 读取人已确认的目标及同项目的工作分解后，保留原步骤 ID、估算、批准角色和依赖关系。按依赖排序，关键路径数组填写从首到尾的原步骤 ID。FS 表示前一步结束后下一步才可开始；串行链上的有估算步骤全部进入该链的路径，批准关卡也计入。SS 和 FF 按各自的时间约束计算。
+- 按步骤的拓扑顺序投影 `candidateShapes`。每个有追溯的步骤生成一项，`candidateId` 为 `C-` 加原步骤 ID，`predecessorCandidateIds` 取该步骤直接前置且也进入候选集合的步骤 ID，并同样加 `C-`。`sourceRefs` 保存未加前缀的原步骤 ID，身份字段仅提供角色。
 - 里程碑是可验证状态而非日期；日期为区间，外部约束日期标 `fixed` 且必须有来源，其余 `flexible`。
 - 每步 `estimate` 为区间 + `basis`（或 `not-estimated`），不得用总预算均摊；`doneWhen` 必须可观察、二值，含糊（「完成开发」「推进」）标 `vagueDone` 并给改写建议。
 - 只提议角色（`ownerHint.role`、`backupRole`），需人批准才能继续的点以 `gate` 步骤显式出现；风险线索进 `riskSeeds` 交 S010；无退出条件的高不确定度计划标 `noExitCriteria`。

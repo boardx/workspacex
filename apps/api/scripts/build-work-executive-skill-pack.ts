@@ -15,7 +15,7 @@ import { buildWorkContentPack, runWorkContentPackCli, type WorkContentPackSpec }
 export { WorkContentPackBuildError, checkCommittedPack } from "./work-content-pack";
 
 export const PACK_ID = "work-executive";
-export const PACK_VERSION = "1.0.3";
+export const PACK_VERSION = "1.0.5";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 /** repo-root-relative `skills/work-executive/`. */

@@ -1,6 +1,6 @@
 ---
 name: meeting-facilitation
-version: 1.0.0
+version: 1.0.1
 capability_id: WX-WORK-S153
 metadata:
   work:
@@ -40,7 +40,8 @@ metadata:
 
 - 会议必须有一句话目的；议项 `type ∈ {inform, discuss, decide, brainstorm}` 并写 `desiredOutcome`，无期望产出者标 `unclear`，建议删除或改异步。
 - 决策议项检查：每个 `decide` 议项必须有 `approver` 且其在 `attendees` 中，否则 `missing-decider`（该议项不应在本次会议决定）；可异步的信息类议项建议转预读。
-- 时间盒：总时长 = 议项时间之和 + 缓冲（缺省 10%）；超出会议时长给 `overrun` 与建议删减清单，不静默压缩议项。预读应在 ≥ `preReadLeadHours`（缺省 24h）前发出。
+- 会前 `timing.bufferMinutes = ceil(meeting.durationMinutes × bufferPct / 100)`，百分比默认 10。先从预约时长单独算缓冲，再合计议项。例：预约 40 分钟、议项合计 50 分钟、缓冲 10% 时，缓冲为 4 分钟，总时长为 54 分钟，超时 14 分钟。议项合计只参与总时长计算。结尾提醒的 `closeOutMinutes` 只用于会中提示。总时长超出预约时长时，差值写入 `timing.overrun.byMinutes`，附改异步或移出议程的建议，保留原议项时长。
+- 预读截止时间为开会时间减去 `preReadLeadHours`（默认 24 小时）。只为有预读材料的议项产生预读记录。有授权发送时间则 `preRead[].sent = true`，晚于截止时另加迟发说明，缺少发送记录时用 `unknown`。议程是否提前发出由授权的议程发送时间与同一截止时间比较。日历冲突仅在对该参会者有明确授权且已确认时才可写入。
 - 会中提示（仅 `live` 且获授权）：`timebox-reached / off-topic-parked / decision-needs-approver / close-out-prompt`，文本 ≤ 40 字、不含评价；每 10 分钟至多 2 次（CN 缺省 1 次），同议项 `timebox-reached` 只提示一次，发言人正在讲时延后（`suppressedBy=speaker-active`）。
 - 停车场只登记一句话 + 时间戳锚点，不复述全文；倒数 `closeOutMinutes`（缺省 3）触发结尾确认，按议项给**空白槽位**（conclusion/owner/dueBy 恒为 null）。
 - 会议卫生指标（agendaSentInAdvance、decidersPresent、overran、parkingLotCount）只给组织者，不评价个人。
