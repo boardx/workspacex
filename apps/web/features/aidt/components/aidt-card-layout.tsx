@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import mac from "./aidt-mac-workspace.module.css";
 import { Button } from "@/components/ui/button";
 import type { AidtGuideStage } from "@repo/contracts/aidt-workshop/guide";
 
@@ -23,11 +24,11 @@ export function AidtCardLayout({ stage, title, expectedOutput, artifact, childre
       <Button className="min-h-11" size="sm" variant="outline" aria-expanded={showArtifact} aria-controls={panelId}
         onClick={() => setShowArtifact(open => !open)}>{showArtifact ? "返回对话" : "查看" + title}</Button>
     </div>}
-    <div className={`min-h-0 min-w-0 flex-1 flex-col ${mobileOutput ? "hidden md:flex" : "flex"}`}>{children}</div>
-    {!content && <aside aria-label={title} className="hidden border-l border-border-subtle bg-muted/30 p-4 lg:block lg:w-[44%] lg:shrink-0"><h2 className="border-b border-border pb-3 font-semibold">{title}</h2><p className="mt-6 text-14 text-muted-foreground">完成讨论并确认后，可在这里查看{expectedOutput ?? aidtOutputNames[stage]}。</p></aside>}
+    <div className={`${mac["chat-panel"]} min-h-0 min-w-0 flex-1 flex-col ${mobileOutput ? "hidden md:flex" : "flex"}`}>{children}</div>
+    {!content && <aside aria-label={title} className={`${mac["artifact-panel"]} hidden border-l border-border-subtle bg-card lg:block lg:w-[44%] lg:shrink-0`}><h2 className={mac.artifactbar}>◇ 产物模板</h2><p className="mt-6 text-14 text-muted-foreground">完成讨论并确认后，可在这里查看{expectedOutput ?? aidtOutputNames[stage]}。</p></aside>}
     {content && <aside id={panelId} aria-label={title} data-aidt-artifact-stage={artifact ? stage : undefined} data-testid={stage === 2 ? "aidt-interview-artifacts" : "aidt-card-artifacts"}
-      className={`min-h-0 min-w-0 overflow-auto break-words bg-card md:block md:w-[44%] md:shrink-0 md:border-l md:border-border-subtle ${showArtifact ? "flex-1 md:flex-none" : "hidden"}`}>
-      <div className="p-4">{content}</div>
+      className={`${mac["artifact-panel"]} min-h-0 min-w-0 overflow-auto break-words bg-card md:block md:w-[44%] md:shrink-0 md:border-l md:border-border-subtle ${showArtifact ? "flex-1 md:flex-none" : "hidden"}`}>
+      <h2 className={mac.artifactbar}>◇ 产物模板</h2>{content}
     </aside>}
   </div></InterviewOutputContext.Provider></DirectOutputContext.Provider>;
 }
