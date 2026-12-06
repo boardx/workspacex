@@ -255,11 +255,10 @@ function IntervieweeConsentView({ eff }: { eff: number }) {
           <p className="text-12 font-semibold">{recT("rec.project.what.happens.after.withdrawal")}</p>
           <span className="text-10 text-muted-foreground">{recT("rec.project.withdrawal.summary", { logical: recordingSla(recT, WITHDRAWAL_SLA_SUMMARY.logical), physical: recordingSla(recT, WITHDRAWAL_SLA_SUMMARY.physical) })}</span>
         </div>
-        {!withdrawing ? (
-          <Button size="sm" variant="outline" className="self-start" onClick={() => setWithdrawing(true)} data-testid="rec-interviewee-withdraw-open">
-            <Undo2 aria-hidden className="h-3.5 w-3.5" />  {recT("rec.project.view.the.effects.of.withdrawal")}
+          <Button aria-expanded={withdrawing} size="sm" variant="outline" className="self-start" onClick={() => setWithdrawing(open => !open)} data-testid="rec-interviewee-withdraw-open">
+            <Undo2 aria-hidden className="h-3.5 w-3.5" />  {recT(withdrawing ? "rec.project.hideWithdrawalEffects" : "rec.project.view.the.effects.of.withdrawal")}
           </Button>
-        ) : (
+        {withdrawing && (
           <ol className="flex flex-col gap-1.5" data-testid="rec-interviewee-withdraw-flow">
             {WITHDRAWAL_FLOW.map((s) => (
               <li
