@@ -15,8 +15,9 @@ import type {
 } from "../../application/knowledge-graph/ports";
 import { guard, type Guarded } from "../../application/security/permission-filter";
 import type { OrgId } from "../../domain/org-id";
-import { claimExpired } from "../../domain/knowledge-graph/claim-time";
+import { claimExpired, claimNotYetEffective } from "../../domain/knowledge-graph/claim-time";
 import { chainReplaced, type ReplacedLink } from "../../domain/knowledge-graph/supersede-chain";
+import { recallable } from "../../domain/knowledge-graph/recall";
 import { reconcileCitations } from "../../domain/knowledge-graph/citation";
 import { KG_EXTRACTION_LEASE_SECONDS, KG_EXTRACTION_MAX_ATTEMPTS } from "./pg-kg-extraction";
 
@@ -35,7 +36,7 @@ const LIVE_CLAIM = "c.revoked_at IS NULL AND c.status <> 'superseded'";
 
 const CLAIM_COLUMNS = `
   c.id, c.claim_kind, c.statement, c.status, c.confidence, c.created_by, c.reviewed_by,
-  c.supersedes_claim_id, c.scope_kind, c.scope_id, c.created_at, c.valid_to, c.todo_state, c.due_at,
+  c.supersedes_claim_id, c.scope_kind, c.scope_id, c.created_at, c.valid_from, c.valid_to, c.todo_state, c.due_at,
   (SELECT e.dst_id FROM ontology_edges e WHERE e.org_id = c.org_id AND e.src_kind = 'claim' AND e.src_id = c.id
      AND e.dst_kind = 'claim' AND e.relation = 'derived_from' AND e.status = 'active' LIMIT 1) AS derived_from,
   ARRAY(SELECT e.dst_id FROM ontology_edges e WHERE e.org_id = c.org_id AND e.src_kind = 'claim' AND e.src_id = c.id
@@ -64,7 +65,7 @@ interface ClaimRow {
   confidence: number | null; created_by: KgClaim["createdBy"]; reviewed_by: string | null;
   supersedes_claim_id: string | null; scope_kind: KgClaim["scope"]["kind"]; scope_id: string; created_at: Date;
   derived_from: string | null; about_ids: string[]; supporting: string; contradicting: string;
-  valid_to: Date | null; todo_state: KG.KgTodoStatus | null; due_at: Date | null;
+  valid_from: Date | null; valid_to: Date | null; todo_state: KG.KgTodoStatus | null; due_at: Date | null;
 }
 
 /** B3-T4：一笔 adoptProjectDecision 审计行（`adopted_by` 已在 SQL 里回退为 actor_id）。 */
@@ -73,6 +74,7 @@ interface AdoptedRow { decision_claim_id: string; source_claim_id: string; ratio
 function toClaim(r: ClaimRow): KgClaim | null {
   const triState = KG.claimTriState(r.status);
   if (triState === null) return null;  // superseded 不下发（契约 KgClaim.triState 注释）
+  const now = new Date();
   return {
     id: r.id,
     scope: { kind: r.scope_kind, id: r.scope_id },
@@ -90,8 +92,10 @@ function toClaim(r: ClaimRow): KgClaim | null {
     contradictingCount: Number(r.contradicting),
     createdAt: r.created_at.toISOString(),
     // issue #4363（S6）：时间维度。「已过期」只有 claimExpired 一处判定（召回同一个函数）。
+    validFrom: r.valid_from?.toISOString() ?? null,
+    notYetEffective: claimNotYetEffective(r.valid_from?.toISOString(), now),
     validUntil: r.valid_to?.toISOString() ?? null,
-    expired: claimExpired(r.valid_to?.toISOString() ?? null, new Date()),
+    expired: claimExpired(r.valid_to?.toISOString() ?? null, now),
     todoStatus: r.todo_state,
     dueAt: r.due_at?.toISOString() ?? null,
   };
@@ -637,8 +641,8 @@ export class PgKnowledgeRead implements KnowledgeReadPort {
 async function readPersonalReplaced(
   s: TenantSession, orgId: OrgId, viewer: string, live: ReadonlyMap<string, string>,
 ): Promise<PersonalKnowledgeData["replaced"]> {
-  const r = await s.query<{ old_id: string; old_statement: string; successor_id: string | null; notice_id: string | null; thread_id: string | null }>(
-    `SELECT DISTINCT ON (o.id) o.id AS old_id, o.statement AS old_statement,
+  const r = await s.query<{ old_id: string; old_statement: string; superseded_at: Date; successor_id: string | null; notice_id: string | null; thread_id: string | null }>(
+    `SELECT DISTINCT ON (o.id) o.id AS old_id, o.statement AS old_statement, o.revoked_at AS superseded_at,
             CASE WHEN x.id IS NULL THEN
                    (SELECT l.id FROM claims l
                      WHERE l.org_id = o.org_id AND l.scope_kind = 'personal' AND l.scope_id = $2 AND l.supersedes_claim_id = o.id
@@ -668,6 +672,7 @@ async function readPersonalReplaced(
   );
   const links: ReplacedLink[] = r.rows.flatMap((x) => x.successor_id === null ? [] : [{
     oldClaimId: x.old_id, oldStatement: x.old_statement, successorId: x.successor_id,
+    supersededAt: x.superseded_at.toISOString(),
     undo: x.notice_id !== null && x.thread_id !== null ? { threadId: x.thread_id, noticeId: x.notice_id } : null,
   }]);
   return chainReplaced(links, live);
@@ -912,10 +917,10 @@ async function readTurnRecall(
   }
   const claims = await s.query<{
     id: string; statement: string; claim_kind: KG.KgClaimKind | null; status: string; scope_kind: KG.KgRecalledMemory["scope"];
-    said_at: Date | null; shared_by: string | null;
+    said_at: Date | null; shared_by: string | null; valid_from: Date | null; valid_to: Date | null; todo_state: KG.KgTodoStatus | null;
   }>(
     // 别的个人对话里记下的，对这一轮来说是「来自你之前的对话」：按个人空间报（界面据此标「来自你 {日期} 的对话」）。
-    `SELECT c.id, c.statement, c.claim_kind, c.status,
+    `SELECT c.id, c.statement, c.claim_kind, c.status, c.valid_from, c.valid_to, c.todo_state,
             CASE WHEN c.scope_kind = 'chat_session' AND c.scope_id <> $3 THEN 'personal' ELSE c.scope_kind END AS scope_kind,
             CASE WHEN c.scope_kind = 'org' THEN c.created_at ELSE
               (SELECT min(m.created_at) FROM claim_message_evidence e JOIN chat_messages m ON m.id = e.message_id AND m.org_id = e.org_id
@@ -931,9 +936,13 @@ async function readTurnRecall(
       WHERE c.org_id = $1 AND c.id = ANY($2::text[]) AND c.merged_into IS NULL AND ${visible}`,
     [orgId, [...objectKeys], threadId, viewer, viewerIsRequester],
   );
-  const claimById = new Map(claims.rows.map((c) => [c.id, c]));
+  const now = new Date();
+  const currentClaims = claims.rows.filter((claim) => recallable({
+    validFrom: claim.valid_from?.toISOString(), validUntil: claim.valid_to?.toISOString(), todoStatus: claim.todo_state,
+  }, now));
+  const claimById = new Map(currentClaims.map((c) => [c.id, c]));
   const label = new Map<string, string>([
-    ...claims.rows.map((c) => [`claim:${c.id}`, c.statement] as const),
+    ...currentClaims.map((c) => [`claim:${c.id}`, c.statement] as const),
     ...objects.rows.map((o) => [`object:${o.id}`, o.name] as const),
   ]);
   const recalled: RecalledMemory[] = [];

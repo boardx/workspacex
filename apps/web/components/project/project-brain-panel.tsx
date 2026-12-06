@@ -23,6 +23,7 @@ import {
 } from "@/lib/knowledge-graph-api";
 import { httpFailureText } from "@/lib/http-failure-text";
 import { ApiError } from "@/lib/api-client";
+import { ClaimTimeBadges } from "@/components/chat/knowledge/claim-time-badges";
 import { ClaimSourceDrawer } from "@/components/chat/knowledge/claim-source-drawer";
 import { useClaimSourcesDrawer } from "@/components/chat/knowledge/knowledge-panel";
 
@@ -469,7 +470,7 @@ function ClaimRow({ claim, sharedBy, adoptedFrom, decisionTarget, knownDecisions
   const { locale, t } = useI18n();
   const tone = claim.triState === "confirmed" ? "success" : claim.triState === "conflict" ? "danger" : "warning";
   const adoption = adopt.states.get(claim.id);
-  const adoptable = isAdoptableClaimKind(claim.kind) && claim.expired !== true && sharedBy === undefined;
+  const adoptable = isAdoptableClaimKind(claim.kind) && !claim.expired && !claim.notYetEffective && sharedBy === undefined;
   return (
     <li id={decisionTarget ? `project-brain-decision-${claim.id}` : undefined} tabIndex={decisionTarget ? -1 : undefined} className="flex flex-col gap-1 text-12" data-testid={`project-brain-claim-${claim.id}`}>
       <div className="flex items-start gap-2">
@@ -478,7 +479,7 @@ function ClaimRow({ claim, sharedBy, adoptedFrom, decisionTarget, knownDecisions
           {sharedBy !== undefined ? (
             <span className="text-11 text-muted-foreground" data-testid={`project-brain-shared-by-${claim.id}`}>{sharedPersonalLabel(sharedBy, locale)}</span>
           ) : null}
-          {claim.expired ? <Badge tone="outline">{t("projectBrain.claimExpired")}</Badge> : null}
+          <ClaimTimeBadges claim={claim} />
           {adoptedFrom !== undefined ? (
             <span className="text-11 text-muted-foreground" data-testid={`project-brain-adopted-from-${claim.id}`}>
               {adoptedFrom.sourceStatement !== null ? t("projectBrain.adoptedFrom", { statement: adoptedFrom.sourceStatement }) : t("projectBrain.adoptedMissing")}
