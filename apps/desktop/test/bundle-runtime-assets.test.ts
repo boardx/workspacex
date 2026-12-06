@@ -8,6 +8,7 @@ import { expect, it } from "vitest";
 const startupAssets = [
   "apps/api/src/application/research/skills/research-acquisition/SKILL.md",
   "skills/localizations/work-stack-v2.json",
+  "skills/work-resolution/response-drafting/references/commitment-lexicon.json",
   "shared/canvas/org-template-spec.ts",
   "shared/canvas/auto-template-layout.ts",
   "shared/canvas/explicit-template-layout.ts",
@@ -16,7 +17,7 @@ const checker = fileURLToPath(new URL("../scripts/check-bundle-lean.mjs", import
 
 it("copies the runtime skill and canvas resources into the bundle", () => {
   const configuration = readFileSync(new URL("../electron-builder.yml", import.meta.url), "utf8");
-  expect(configuration).toMatch(/^\s*- "skills\/localizations\/\*\*"/m);
+  expect(configuration).toMatch(/^\s*- "skills\/\*\*"/m);
   expect(configuration).toMatch(/^\s*- "shared\/canvas\/\*\*"/m);
   expect(configuration).not.toMatch(/^\s*- "!\*\*\/\*\.md"/m);
 });

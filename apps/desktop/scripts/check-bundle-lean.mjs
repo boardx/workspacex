@@ -73,6 +73,7 @@ const bundle = join(resources, "bundle");
 const startupFiles = [
   "apps/api/src/application/research/skills/research-acquisition/SKILL.md",
   "skills/localizations/work-stack-v2.json",
+  "skills/work-resolution/response-drafting/references/commitment-lexicon.json",
   "shared/canvas/org-template-spec.ts",
   "shared/canvas/auto-template-layout.ts",
   "shared/canvas/explicit-template-layout.ts",
