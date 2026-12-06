@@ -17,6 +17,10 @@ on:
         description: Successful Windows package run to verify through the installed voice UI
         type: number
         default: 0
+      verify_model_recommendations:
+        description: Check the hardware-aware model panel in the installed application
+        type: boolean
+        default: false
 
   workflow_call: {}
 concurrency:
@@ -243,6 +247,7 @@ jobs:
       - name: Record, transcribe, send and play the local reply
         env:
           WSX_RELEASE_SHA: ${{ steps.source.outputs.revision }}
+          WSX_EXPECT_MODEL_RECOMMENDATION: ${{ inputs.verify_model_recommendations }}
         run: |
           node apps/desktop/scripts/verify-installed-windows-voice.cjs (Join-Path $env:RUNNER_TEMP 'installed') (Join-Path $env:RUNNER_TEMP 'voice-userdata') (Join-Path $env:RUNNER_TEMP 'voice-evidence') $env:WSX_RELEASE_SHA
       - uses: actions/upload-artifact@v6

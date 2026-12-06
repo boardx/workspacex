@@ -62,6 +62,9 @@ async function verify() {
     const start = page.getByRole('button', { name: /本机语音对话|Local voice chat/ });
     await expect(start).toBeEnabled({ timeout: 90_000 });
     expect(await app.evaluate(({ app: electronApp }) => electronApp.getVersion())).toBe(version);
+    if (process.env.WSX_EXPECT_MODEL_RECOMMENDATION === 'true') {
+      await captureModelRecommendation(app, page, evidence, revision, version);
+    }
     await page.evaluate(() => {
       const events = { starts: 0, ended: 0, durations: [] };
       window.__wsxVoiceProof = events;
@@ -111,6 +114,31 @@ async function verify() {
     throw error;
   } finally {
     await app.close();
+  }
+}
+
+async function captureModelRecommendation(app, page, evidence, revision, version) {
+  const open = page.getByRole('button', { name: '本机模型', exact: true });
+  await expect(open).toBeEnabled();
+  const [panel] = await Promise.all([app.waitForEvent('window', { timeout: 30_000 }), open.click()]);
+  try {
+    await expect(panel.getByRole('heading', { name: '推荐给这台电脑' })).toBeVisible();
+    const device = panel.locator('#device');
+    await expect(device).toContainText(/内存 \d.+模型盘剩余 \d/);
+    const recommended = panel.locator('#recommended li');
+    await expect(recommended).toHaveCount(1);
+    await expect(recommended.locator('strong')).toHaveText(/^Qwen(?:3\.5 (?:2B|4B|9B · Q4_K_M)|2\.5 1\.5B)$/);
+    const note = panel.locator('#recommendation-note');
+    await expect(note).toContainText(/预计剩余|已安装/);
+    const result = {
+      version, revision, device: await device.innerText(), model: await recommended.locator('strong').innerText(),
+      reason: await note.innerText(),
+    };
+    await panel.screenshot({ path: join(evidence, 'desktop-model-recommendation.png') });
+    await writeFile(join(evidence, 'desktop-model-recommendation-receipt.json'), JSON.stringify(result, null, 2));
+    console.log(JSON.stringify(result));
+  } finally {
+    await panel.close();
   }
 }
 
