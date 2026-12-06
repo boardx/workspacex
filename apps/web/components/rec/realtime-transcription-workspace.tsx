@@ -110,6 +110,7 @@ function TranscriptionSession({
     if (!C.operations.updatePersonalTranscriptionMetadata.in.shape.name.safeParse(name).success) {
       setNameError("rec.workspace.invalidName"); renameInput.current?.focus(); return;
     }
+    if (name === session.name) { setRenaming(false); return; }
     renamePending.current = true; setSavingName(true); setNameError(null);
     try { await onRename(name); setRenaming(false); }
     catch { setNameError("rec.workspace.nameFailed"); }

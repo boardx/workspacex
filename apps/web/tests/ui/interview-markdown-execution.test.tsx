@@ -75,6 +75,21 @@ it("persisted runtime tasks supply progress even when legacy runs are empty", as
   expect(screen.getByText("已完成专家 1/2")).toBeVisible();
   expect(screen.queryByText("暂无已登记访谈任务，不会显示示例进度。")).not.toBeInTheDocument();
 });
+it("deduplicates repeated pause clicks without blocking a separate advance", async () => {
+  let finish!: (next: InterviewMarkdownEnvelope) => void;
+  api.initializeInterviewMarkdown.mockResolvedValue(active);
+  api.loadInterviewMarkdown.mockResolvedValue(active);
+  api.executeInterviewMarkdown.mockImplementation((_id: string, input: { action: string }) =>
+    input.action === "pause" ? new Promise(resolve => { finish = resolve; }) : new Promise(() => {}));
+  renderResults();
+  const pause = await screen.findByRole("button", { name: "暂停后续访谈" });
+  fireEvent.click(pause);
+  fireEvent.click(pause);
+  await waitFor(() => expect(pause).toHaveAttribute("aria-busy", "true"));
+  await waitFor(() => expect(api.executeInterviewMarkdown.mock.calls.filter(([, input]) => input.action === "pause")).toHaveLength(1));
+  await act(async () => finish({ ...active, version: 4, execution: { ...active.execution!, status: "paused" } }));
+});
+
 it("pause remains callable while an advance request is still pending", async () => {
   let finishAdvance!: (value: InterviewMarkdownEnvelope) => void;
   api.initializeInterviewMarkdown.mockResolvedValue(active);
