@@ -18,7 +18,7 @@ export const Colleague = z.object({
   presence: WorkspacePresence,
 }).strict();
 
-export const DirectMessage = z.object({
+export const WorkspaceMessage = z.object({
   messageId: resourceId,
   roomId: resourceId,
   authorUserId: memberId,
@@ -29,7 +29,7 @@ export const DirectMessage = z.object({
 
 const directRoom = z.object({ roomId: resourceId, peer: Colleague }).strict();
 const directRoomSummary = directRoom.extend({
-  lastMessage: DirectMessage.nullable(),
+  lastMessage: WorkspaceMessage.nullable(),
   unreadCount: watermark,
 }).strict();
 
@@ -48,9 +48,19 @@ const historyQuery = z.union([
   z.object({ roomId: resourceId, limit: pageQuery.shape.limit, afterSequence: z.coerce.number().int().nonnegative() }).strict(),
 ]);
 
+const messageInput = z.object({
+  roomId: resourceId,
+  clientMessageId: resourceId,
+  text: z.string().trim().min(1).max(10000),
+}).strict();
+const messageHistory = z.object({ items: z.array(WorkspaceMessage), hasMore: z.boolean() }).strict();
+const roomReadErrors = ["UNAUTHENTICATED", "ROOM_NOT_FOUND"] as const;
+const roomSendErrors = [...roomReadErrors, "MESSAGE_ID_CONFLICT"] as const;
+
 export const WorkspaceMessagingEvent = z.discriminatedUnion("type", [
   z.object({ type: z.literal("presence"), userId: memberId, presence: WorkspacePresence }).strict(),
   z.object({ type: z.literal("message-committed"), roomId: resourceId, throughSequence: sequence }).strict(),
+  z.object({ type: z.literal("collaboration-message-committed"), roomId: resourceId, throughSequence: sequence }).strict(),
   z.object({ type: z.literal("read-updated"), roomId: resourceId, state: readState }).strict(),
   z.object({ type: z.literal("friendship-updated"), relationId: resourceId, version: sequence }).strict(),
 ]);
@@ -78,14 +88,14 @@ export const operations = {
   listMessages: {
     method: "GET", path: "/messaging/rooms/:roomId/messages",
     in: historyQuery,
-    out: z.object({ items: z.array(DirectMessage), hasMore: z.boolean() }).strict(),
-    err: ["UNAUTHENTICATED", "ROOM_NOT_FOUND"] as const,
+    out: messageHistory,
+    err: roomReadErrors,
   },
   sendMessage: {
     method: "POST", path: "/messaging/rooms/:roomId/messages",
-    in: z.object({ roomId: resourceId, clientMessageId: resourceId, text: z.string().trim().min(1).max(10000) }).strict(),
-    out: DirectMessage,
-    err: ["UNAUTHENTICATED", "ROOM_NOT_FOUND", "MESSAGE_ID_CONFLICT"] as const,
+    in: messageInput,
+    out: WorkspaceMessage,
+    err: roomSendErrors,
   },
   markRead: {
     method: "POST", path: "/messaging/rooms/:roomId/read",
@@ -121,6 +131,18 @@ export const operations = {
     ]),
     out: collaborationRoom,
     err: ["UNAUTHENTICATED", "RESOURCE_NOT_FOUND", "REQUEST_ID_CONFLICT"] as const,
+  },
+  listCollaborationMessages: {
+    method: "GET", path: "/collaboration/rooms/:roomId/messages",
+    in: historyQuery,
+    out: messageHistory,
+    err: roomReadErrors,
+  },
+  sendCollaborationMessage: {
+    method: "POST", path: "/collaboration/rooms/:roomId/messages",
+    in: messageInput,
+    out: WorkspaceMessage,
+    err: roomSendErrors,
   },
   joinCollaborationRoom: {
     method: "POST", path: "/collaboration/rooms/:roomId/join",

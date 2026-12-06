@@ -39,6 +39,15 @@ describe("workspace messaging contract", () => {
     }).success).toBe(true);
   });
 
+  it("gives 2D and 3D the same room chat history while keeping it outside the private timeline", () => {
+    const roomChat = operations.sendCollaborationMessage;
+    const message = { roomId, clientMessageId: requestId, text: "请看这块白板" };
+    expect(roomChat.in.parse(message)).toEqual(operations.sendMessage.in.parse(message));
+    expect(roomChat.path).not.toBe(operations.sendMessage.path);
+    expect(operations.listCollaborationMessages.in.parse({ roomId, afterSequence: 2 })).toMatchObject({ afterSequence: 2 });
+    expect(WorkspaceMessagingEvent.safeParse({ type: "collaboration-message-committed", roomId, throughSequence: 3 }).success).toBe(true);
+  });
+
   it("announces a committed cursor through realtime without putting message text in the event", () => {
     const event = { type: "message-committed", roomId, throughSequence: 12 };
     expect(WorkspaceMessagingEvent.safeParse(event).success).toBe(true);
