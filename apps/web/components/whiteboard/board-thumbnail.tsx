@@ -136,6 +136,19 @@ export function BoardThumbnail({ boardId, name, revisionHint, queue, coverRegion
   }, [boardId, key, queue, visible]);
   const current = visible && preview?.queue === queue && preview.key === key && preview.token === getStoredSessionToken() && Date.now() - preview.checkedAt < RECHECK_MS ? preview.url : null;
   return <div ref={host} data-testid={`board-thumbnail-${boardId}`} className="relative flex aspect-[2/1] items-center justify-center overflow-hidden bg-muted/50 text-12 text-muted-foreground">
-    {current ? <Image src={current} alt={t("englishCleanup.boardPreviewAlt", { name })} fill unoptimized className="object-contain" /> : <span data-testid={`board-thumbnail-empty-${boardId}`}>{!queue ? t("englishCleanup.boardPreviewMissing") : status === 'empty' ? t("englishCleanup.boardPreviewEmpty") : status === 'error' ? t("englishCleanup.boardPreviewUnavailable") : visible ? t("englishCleanup.boardPreviewLoading") : null}</span>}
+    {current ? <Image
+      src={current}
+      alt={t("englishCleanup.boardPreviewAlt", { name })}
+      fill
+      unoptimized
+      className="object-contain"
+      onError={() => {
+        if (retained.current?.url !== current) return;
+        URL.revokeObjectURL(current);
+        retained.current = null;
+        setPreview(null);
+        setStatus('error');
+      }}
+    /> : <span data-testid={`board-thumbnail-empty-${boardId}`}>{!queue ? t("englishCleanup.boardPreviewMissing") : status === 'empty' ? t("englishCleanup.boardPreviewEmpty") : status === 'error' ? t("englishCleanup.boardPreviewUnavailable") : visible ? t("englishCleanup.boardPreviewLoading") : null}</span>}
   </div>;
 }
