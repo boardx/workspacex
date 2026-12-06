@@ -62,9 +62,16 @@ const REQUIRED = ["pptxgenjs", "docx", "exceljs", "pdf-lib"].map(
   (m) => `apps/skill-sandbox/preinstalled/node_modules/${m}/package.json`,
 );
 const bundle = join(resources, "bundle");
-const skillLocalization = "skills/localizations/work-stack-v2.json";
-if (!existsSync(join(bundle, skillLocalization))) {
-  console.error(`安装包缺少平台技能初始化资源 ${skillLocalization}`);
+const startupFiles = [
+  "skills/localizations/work-stack-v2.json",
+  "shared/canvas/org-template-spec.ts",
+  "shared/canvas/auto-template-layout.ts",
+  "shared/canvas/explicit-template-layout.ts",
+];
+const missingStartupFiles = startupFiles.filter((file) => !existsSync(join(bundle, file)));
+if (missingStartupFiles.length > 0) {
+  console.error("安装包缺少启动资源：");
+  for (const file of missingStartupFiles) console.error(`   ${file}`);
   process.exit(1);
 }
 

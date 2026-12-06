@@ -5,15 +5,21 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
-const asset = "skills/localizations/work-stack-v2.json";
+const startupAssets = [
+  "skills/localizations/work-stack-v2.json",
+  "shared/canvas/org-template-spec.ts",
+  "shared/canvas/auto-template-layout.ts",
+  "shared/canvas/explicit-template-layout.ts",
+];
 const checker = fileURLToPath(new URL("../scripts/check-bundle-lean.mjs", import.meta.url));
 
-it("copies the localization directory into electron-builder's runtime bundle", () => {
+it("copies the platform skill localization and canvas directories into the runtime bundle", () => {
   const configuration = readFileSync(new URL("../electron-builder.yml", import.meta.url), "utf8");
   expect(configuration).toMatch(/^\s*- "skills\/localizations\/\*\*"/m);
+  expect(configuration).toMatch(/^\s*- "shared\/canvas\/\*\*"/m);
 });
 
-it.each(["mac", "win"])("rejects a %s bundle that cannot seed the platform skill catalog", (platform) => {
+it.each(["mac", "win"])("rejects a %s bundle with missing startup resources", (platform) => {
   const temp = mkdtempSync(join(tmpdir(), "wsx-bundle-seed-"));
   try {
     const app = join(temp, platform === "mac" ? "WorkspaceX.app" : "win-unpacked");
@@ -30,13 +36,14 @@ it.each(["mac", "win"])("rejects a %s bundle that cannot seed the platform skill
     }
 
     const run = () => spawnSync(process.execPath, [checker, app], { encoding: "utf8" });
-    const missing = run();
-    expect(missing.status).toBe(1);
-    expect(missing.stderr).toContain(asset);
-
-    const installed = join(bundle, asset);
-    mkdirSync(dirname(installed), { recursive: true });
-    writeFileSync(installed, "{}");
+    for (const asset of startupAssets) {
+      const missing = run();
+      expect(missing.status).toBe(1);
+      expect(missing.stderr).toContain(asset);
+      const installed = join(bundle, asset);
+      mkdirSync(dirname(installed), { recursive: true });
+      writeFileSync(installed, "");
+    }
     const complete = run();
     expect(complete.status, complete.stderr).toBe(0);
   } finally {

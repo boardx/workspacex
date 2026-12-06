@@ -30,6 +30,7 @@ extraResources:
       - "apps/local-asr-gateway/**"
       - "apps/deep-agent-service/**"
       - "packages/**"
+      - "shared/canvas/**" # Imported by the whiteboard API during startup.
       - "skills/starter-packs/**"
       - "skills/localizations/**" # Imported when seeding platform skills and localized titles.
       - "!**/node_modules/.cache/**"
