@@ -21,6 +21,7 @@ export function SurveyAiProposal({locked,onApply,storageKey,initialText=""}:{loc
   const [file,setFile]=React.useState<{name:string;base64:string}|null>(null);
   const [reading,setReading]=React.useState(false);
   const [recordings,setRecordings]=React.useState<PersonalTranscriptionSummary[]|null>(null);
+  const [loadingRecordings,setLoadingRecordings]=React.useState(false);
   const [recordingName,setRecordingName]=React.useState('');
   const [applying,setApplying]=React.useState(false);
   const fileInput=React.useRef<HTMLInputElement>(null);
@@ -49,9 +50,11 @@ export function SurveyAiProposal({locked,onApply,storageKey,initialText=""}:{loc
     window.sessionStorage.setItem(storageKey,JSON.stringify({text,markdown,proposal}));
   },[storageKey,text,markdown,proposal]);
   async function chooseRecording(){
-    const id=revision.current;setError(null);
+    if(recordings){setRecordings(null);return;}
+    const id=revision.current;setError(null);setLoadingRecordings(true);
     try{const page=await listPersonalTranscriptions();if(id===revision.current)setRecordings(page.items.filter(item=>item.status==='idle'));}
     catch{if(id===revision.current)setError({key:'survey.import.loadRecordingsFailed'});}
+    finally{setLoadingRecordings(false);}
   }
   const fileRevision=React.useRef(0);
   function upload(selected:File|undefined){
@@ -84,13 +87,16 @@ export function SurveyAiProposal({locked,onApply,storageKey,initialText=""}:{loc
           <input ref={fileInput} aria-label={t("survey.import.upload")} type="file" accept=".md,.markdown,.txt,.pdf,.docx" disabled={busy||voiceBusy} onChange={event=>{const selected=event.currentTarget.files?.[0];event.currentTarget.value='';upload(selected);}} className="sr-only" tabIndex={-1}/>
           <Button variant="outline" disabled={busy||reading||voiceBusy} title={t("survey.import.fileTypes",{max:SURVEY_PROPOSAL_FILE_MAX_BYTES/1024})} onClick={()=>fileInput.current?.click()}><Paperclip className="mr-2 size-4" aria-hidden/>{t("survey.import.addFile")}</Button>
           <InterviewVoiceInput compact sessionToken={sessionToken} disabled={busy||reading||applying} onPreview={setVoicePreview} onAppend={appendVoice} onBusyChange={setVoiceBusy}/>
-          <Button variant="outline" disabled={busy||reading||voiceBusy} onClick={()=>void chooseRecording()}>{t("survey.import.chooseRecording")}</Button>
+          <Button variant="outline" aria-expanded={!!recordings} disabled={busy||reading||voiceBusy||loadingRecordings} onClick={()=>void chooseRecording()}>{t("survey.import.chooseRecording")}</Button>
           {reading&&<span role="status" className="self-center text-12 text-muted-foreground">{t("survey.import.reading")}</span>}
           {file&&<span className="inline-flex min-w-0 max-w-full items-center gap-2 rounded-md bg-muted px-3 py-2 text-13"><FileText className="size-4 shrink-0" aria-hidden/><span className="truncate">{file.name}</span><button type="button" aria-label={t("survey.import.removeFile",{name:file.name})} disabled={busy||reading||voiceBusy} onClick={()=>{fileRevision.current++;setFile(null);if(fileInput.current)fileInput.current.value='';}} className="rounded-sm p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><X className="size-4" aria-hidden/></button></span>}
-          {recordingName&&<span className="rounded-md bg-muted px-3 py-2 text-13">{recordingName}</span>}
+          {recordingName&&<span className="inline-flex min-w-0 max-w-full items-center gap-2 rounded-md bg-muted px-3 py-2 text-13">
+            <span className="truncate" title={recordingName}>{recordingName}</span>
+            <button type="button" aria-label={t("survey.import.removeRecording",{name:recordingName})} disabled={busy||reading||voiceBusy} onClick={()=>{setTranscriptionId('');setRecordingName('');}} className="shrink-0 rounded-sm p-1 focus-visible:ring-2 focus-visible:ring-ring"><X className="size-4" aria-hidden/></button>
+          </span>}
           <span className="ml-auto self-center whitespace-nowrap px-1 text-12 text-muted-foreground" aria-label={t("survey.import.characterCount")}>{displayedText.trim().length.toLocaleString(locale)} / {SURVEY_PROPOSAL_TEXT_MAX_CHARS.toLocaleString(locale)}</span>
         </div>
-        {recordings&&<section aria-label={t("survey.import.recordings")} className="flex flex-wrap gap-2 border-t border-border p-3">{recordings.length?recordings.map(item=><Button key={item.sessionId} variant="outline" disabled={busy||voiceBusy||reading} onClick={()=>{setTranscriptionId(item.sessionId);setRecordingName(item.name);setFile(null);fileRevision.current++;setRecordings(null);}}>{item.name}</Button>):<p className="text-13 text-muted-foreground">{t("survey.import.noRecordings")}</p>}</section>}
+        {recordings&&<section aria-label={t("survey.import.recordings")} className="flex flex-wrap gap-2 border-t border-border p-3">{recordings.length?recordings.map(item=><Button key={item.sessionId} className="h-auto min-h-9 max-w-full whitespace-normal break-all text-left" variant="outline" disabled={busy||voiceBusy||reading} onClick={()=>{setTranscriptionId(item.sessionId);setRecordingName(item.name);setFile(null);fileRevision.current++;setRecordings(null);}}>{item.name}</Button>):<p className="text-13 text-muted-foreground">{t("survey.import.noRecordings")}</p>}</section>}
       </div>
       {overLimit&&<p role="alert" className="mt-3 text-13 text-destructive">{t("survey.import.tooLong",{max:SURVEY_PROPOSAL_TEXT_MAX_CHARS,count:text.trim().length})}</p>}
       {error&&<p role="alert" className="mt-3 text-13 text-destructive">{displaySurveyMessage(error,t,locale)}</p>}
