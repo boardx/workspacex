@@ -36,6 +36,11 @@ for (const required of [nodeFilename, "NODE_LICENSE"]) {
   }
 }
 
+const supervisor = app.endsWith(".app") ? "workspacex-supervisor" : "workspacex-supervisor.exe";
+if (!existsSync(join(resources, "bin", supervisor))) {
+  console.error(`安装包缺少本机服务监管程序 bin/${supervisor}`);
+  process.exit(1);
+}
 const pnpmDir = join(resources, "bundle/node_modules/.pnpm");
 const flatDir = join(resources, "bundle/node_modules");
 // Windows 打包用 hoisted 布局（扁平 node_modules，没有 .pnpm；#4315），mac 用 pnpm 默认布局。

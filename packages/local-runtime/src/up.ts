@@ -49,6 +49,8 @@ export interface UpOptions {
   /** `dev` = `next dev` (no build step, slow first paint); `start` = `next start` on a prior `next build`. */
   readonly webMode?: "dev" | "start" | "none";
   readonly bundleBinDir?: string;
+  /** Packaged desktop process manager. The CLI keeps using Node to launch services. */
+  readonly nativeServiceSupervisor?: string;
   /** Relocatable Python runtime shipped in the bundle (scripts/local-bundle/bundle-python.sh); preferred over apps/deep-agent-service/.venv. */
   readonly bundlePythonDir?: string;
   /** Ollama models shipped in the bundle (scripts/local-bundle/fetch-models.sh); imported into the store the running Ollama uses. */
@@ -138,7 +140,7 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
   /** 起一个被记录在案的子进程；规格留着，重启时要用同一份。 */
   /** 起子进程并记进台账：主进程被硬杀时它会变成孤儿，下一次启动凭这一笔替它收尸（child-ledger.ts）。 */
   const startRecorded = (spec: SpawnSpec): Managed => {
-    const m = startManaged(spec, log);
+    const m = startManaged(spec, log, opts.nativeServiceSupervisor);
     const pid = m.child.pid;
     const started = pid === undefined ? null : startedAt(pid);
     if (pid !== undefined && started !== null) recordChild(ledgerFile, { name: spec.name, pid, started });
@@ -166,7 +168,11 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
   // the children must not outlive it: an orphaned sandbox/API keeps its port and the next
   // start fails with EADDRINUSE. `exit` is synchronous, so only signal here, no awaiting.
   const killChildrenOnExit = (): void => {
-    for (const m of managed) if (m.child.exitCode === null) killTree(m.child, "SIGTERM");
+    for (const m of managed) {
+      if (m.child.exitCode !== null) continue;
+      if (opts.nativeServiceSupervisor) m.child.stdin?.destroy();
+      else killTree(m.child, "SIGTERM");
+    }
   };
   process.once("exit", killChildrenOnExit);
 

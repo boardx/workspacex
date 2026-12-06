@@ -33,6 +33,7 @@ it.each(["mac", "win"])("rejects a %s bundle with missing startup resources", (p
     mkdirSync(join(resources, "bin"), { recursive: true });
     writeFileSync(join(resources, "bin", platform === "mac" ? "node" : "node.exe"), "");
     writeFileSync(join(resources, "bin", "NODE_LICENSE"), "");
+    writeFileSync(join(resources, "bin", platform === "mac" ? "workspacex-supervisor" : "workspacex-supervisor.exe"), "");
     for (const module of ["pptxgenjs", "docx", "exceljs", "pdf-lib"]) {
       const dir = join(bundle, "apps/skill-sandbox/preinstalled/node_modules", module);
       mkdirSync(dir, { recursive: true });
