@@ -86,10 +86,11 @@ export function ResearchIntake({ sessionId, session, workflow, onSession, onWork
   const optionalErrorKey = optionalErrors.join(",");
   React.useEffect(() => { if (optionalErrorKey) setDetailsOpen(true); }, [optionalErrorKey]);
   const briefValid = researchContract.GuidedResearchBrief.safeParse({ ...brief, topic: brief.topic.trim() || DEFAULT_RESEARCH_NAME }).success;
+  const missingTopic = Boolean(sessionId && !brief.topic.trim());
   const fieldConstraints = (key: keyof typeof optionalBriefLabels) => ({
     maxLength: Math.max(briefShape[key].maxLength!, brief[key].length),
-    "aria-invalid": optionalErrors.includes(key) || undefined,
-    "aria-describedby": optionalErrors.includes(key) ? `research-brief-${key}-error` : undefined,
+    "aria-invalid": optionalErrors.includes(key) || (key === "topic" && missingTopic) || undefined,
+    "aria-describedby": optionalErrors.includes(key) || (key === "topic" && missingTopic) ? `research-brief-${key}-error` : undefined,
   });
   const authSession = useOptionalSession()?.session;
   const [voicePreview, setVoicePreview] = React.useState("");
@@ -157,8 +158,13 @@ export function ResearchIntake({ sessionId, session, workflow, onSession, onWork
     setSubmitFailed(false);
     setBrief((current) => ({ ...current, [key]: value }));
   };
+  const loadedBrief = React.useRef<{ id: string; value: string } | null>(null);
   React.useEffect(() => {
-    if (session) setBrief({ ...session.brief });
+    if (!session) { loadedBrief.current = null; return; }
+    const value = JSON.stringify(session.brief);
+    if (loadedBrief.current?.id === session.sessionId && loadedBrief.current.value === value) return;
+    loadedBrief.current = { id: session.sessionId, value };
+    setBrief({ ...session.brief });
   }, [session]);
   const confirm = async () => {
     if (submitting || voiceBusy || importBusy || !briefValid || brief.goal.length > goalLimit || !brief.goal.trim()) return;
@@ -171,19 +177,19 @@ export function ResearchIntake({ sessionId, session, workflow, onSession, onWork
     try {
       if (sessionId && session) {
         const graphVersion = workflowGraphVersion(workflow);
-        const updated = graphVersion === null
-          ? await confirmResearchBrief(sessionId, { briefVersion: session.briefVersion, brief })
-          : await executeGuidedResearchNodeCommand(sessionId, {
-            node: "brief",
-            action: "confirm",
-            requestId: requestId("brief-confirm"),
-            expectedGraphVersion: graphVersion,
-            nodeState: briefNodeState(session, brief),
-          }).then(async (projection) => {
-            onWorkflow(projection);
-            return getGuidedResearchSession(sessionId);
+        let updated: GuidedResearchSession;
+        if (graphVersion === null) {
+          updated = await confirmResearchBrief(sessionId, { briefVersion: session.briefVersion, brief });
+        } else {
+          const projection = await executeGuidedResearchNodeCommand(sessionId, {
+            node: "brief", action: "confirm", requestId: requestId("brief-confirm"),
+            expectedGraphVersion: graphVersion, nodeState: briefNodeState(session, brief),
           });
-
+          if (!active.current) return;
+          onWorkflow(projection);
+          updated = await getGuidedResearchSession(sessionId);
+        }
+        if (!active.current) return;
         onClear?.(sessionId);
         onSession(updated);
         onNavigate("outline", sessionId);
@@ -267,9 +273,10 @@ export function ResearchIntake({ sessionId, session, workflow, onSession, onWork
           <div className="grid gap-4 md:grid-cols-2"><Field label={t(optionalBriefLabels.timeRange)}><Input value={brief.timeRange} {...fieldConstraints("timeRange")} onChange={(event) => patch("timeRange", event.target.value)} data-testid="research-brief-time" aria-label={t("research.intake.timeRange")} /></Field><Field label={t(optionalBriefLabels.region)}><Input value={brief.region} {...fieldConstraints("region")} onChange={(event) => patch("region", event.target.value)} data-testid="research-brief-region" aria-label={t("research.intake.region")} /></Field></div>
           <Field label={t(optionalBriefLabels.focus)}><Textarea value={brief.focus} {...fieldConstraints("focus")} onChange={(event) => patch("focus", event.target.value)} data-testid="research-brief-focus" aria-label={t("research.intake.focus")} /></Field>
           </div></details>
+          {missingTopic && <p id="research-brief-topic-error" role="alert" className="text-sm text-destructive">{t("research.intake.topicRequired")}</p>}
           {optionalErrors.map((key) => <p key={key} id={`research-brief-${key}-error`} role="alert" className="text-sm text-destructive">{t("research.intake.fieldLimit", { field: t(optionalBriefLabels[key]), count: briefShape[key].maxLength! })}</p>)}
           {submitFailed && <p className="text-sm text-destructive" ref={failureAlert} tabIndex={-1} role="alert" data-testid="err-research-create">{t("research.intake.createFailed")}</p>}
-          <WorkflowActionBar placement="footer"><WorkflowActionButton variant="primary" disabled={submitting || voiceBusy || importBusy || !briefValid || brief.goal.length > goalLimit || !brief.goal.trim() || Boolean(sessionId && !brief.topic.trim())} onClick={() => void confirm()} data-testid="research-confirm-brief">{t(submitting ? "research.intake.creating" : "research.intake.next")}<ArrowRight className="size-4" aria-hidden /></WorkflowActionButton></WorkflowActionBar>
+          <WorkflowActionBar placement="footer"><WorkflowActionButton variant="primary" disabled={submitting || voiceBusy || importBusy || !briefValid || brief.goal.length > goalLimit || !brief.goal.trim() || missingTopic} onClick={() => void confirm()} data-testid="research-confirm-brief">{t(submitting ? "research.intake.creating" : "research.intake.next")}<ArrowRight className="size-4" aria-hidden /></WorkflowActionButton></WorkflowActionBar>
           {brief.goal.length > goalLimit && <p id="research-goal-error" role="alert" className="text-sm text-destructive">{t("research.intake.goalLimit", { count: goalLimit })}</p>}
         </CardContent></Card>
       </div>
