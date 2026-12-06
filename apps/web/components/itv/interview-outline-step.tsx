@@ -28,10 +28,11 @@ function questionLines(markdown: string, start: number, end: number) {
     const prefix = match[1] ?? "";
     const raw = match[2] ?? "";
     const question = raw.replace(/^([*]{1,2})(.+)\1$/u, "$2");
+    const classificationText = question.trim();
     const ordered = /\d+[.)]/u.test(prefix);
-    const explanatory = /^(?:(?:目的|背景|说明|目标|追问目的)(?:[：:]|\s|为什么)|用于|访谈说明)/u.test(question);
-    const direct = (ordered && !explanatory) || /[？?]$/u.test(question) || /(?:谁|什么|哪(?:里|个|些)?|是否|如何|为何|为什么|吗|呢|几|多少)/u.test(question)
-      || /^请(?:介绍|描述|分享|回忆|举例|谈谈)/u.test(question);
+    const explanatory = /^(?:(?:目的|背景|说明|目标|追问目的)(?:[：:]|\s|为什么)|用于|访谈说明)/u.test(classificationText);
+    const direct = (ordered && !explanatory) || /[？?]$/u.test(classificationText) || /(?:谁|什么|哪(?:里|个|些)?|是否|如何|为何|为什么|吗|呢|几|多少)/u.test(classificationText)
+      || /^请(?:介绍|描述|分享|回忆|举例|谈谈)/u.test(classificationText);
     if (explanatory || !direct) return null;
     return { start: lineStart, end: lineStart + match[0].length, textStart: lineStart + prefix.length,
       textEnd: lineStart + prefix.length + raw.length, text: question };

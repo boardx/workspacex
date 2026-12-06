@@ -1,7 +1,7 @@
 import * as React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
-import { InterviewOutlineStep } from "@/components/itv/interview-outline-step";
+import { InterviewOutlineStep, normalizeOutlineForPersistence } from "@/components/itv/interview-outline-step";
 
 const document = { documentId: "outline", version: 1, contentHash: "a".repeat(64), evidenceMode: "simulated" as const, references: [] };
 
@@ -16,4 +16,9 @@ it("preserves word separators while typing and pasting a question", () => {
   expect(question).toHaveValue("Who ");
   fireEvent.change(question, { target: { value: "Who is\nresponsible?" } });
   expect(question).toHaveValue("Who is responsible?");
+});
+
+it("retains unordered English questions with Markdown hard breaks when saving", () => {
+  const markdown = "## [A](#expert-a)\n- What is your role?  \n";
+  expect(normalizeOutlineForPersistence({ ...document, step: "outline", markdown })).toContain("What is your role?");
 });
