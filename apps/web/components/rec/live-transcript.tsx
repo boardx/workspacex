@@ -49,7 +49,9 @@ export function LiveTranscript({ state, carrier, view }: { state: UiState; carri
   }, [autoFollow, query]);
   const [currentTc, setCurrentTc] = React.useState<string | null>(null);
 
-  const filtered = TRANSCRIPT.filter((seg) => !query || seg.maskedText.includes(query) || (seg.original ?? "").includes(query));
+  const needle = query.trim();
+  const matcher = needle ? new RegExp(`(${needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "iu") : null;
+  const filtered = TRANSCRIPT.filter(seg => !matcher || matcher.test(seg.maskedText) || matcher.test(seg.original ?? ""));
 
   return (
     <div className="flex flex-col gap-3 p-4">
@@ -187,7 +189,7 @@ export function LiveTranscript({ state, carrier, view }: { state: UiState; carri
 
           <ul ref={transcript} className="flex flex-col gap-2.5" data-testid="itv-transcript">
             {filtered.map((seg) => (
-              <SegmentRow key={seg.id} seg={seg} view={view} canWrite={canWrite && !readOnly} selected={currentTc === seg.anchor.tc} onSeek={() => setCurrentTc(seg.anchor.tc)} />
+              <SegmentRow matcher={matcher} key={seg.id} seg={seg} view={view} canWrite={canWrite && !readOnly} selected={currentTc === seg.anchor.tc} onSeek={() => setCurrentTc(seg.anchor.tc)} />
             ))}
           </ul>
 
@@ -211,9 +213,10 @@ export function LiveTranscript({ state, carrier, view }: { state: UiState; carri
 /* ── 单条转录段 ──────────────────────────────────────────────── */
 
 function SegmentRow({
-  seg, view, canWrite, selected, onSeek,
+  seg, view, canWrite, selected, onSeek, matcher,
 }: {
   seg: TranscriptSegment;
+  matcher: RegExp | null;
   view: RecView;
   canWrite: boolean;
   selected: boolean;
@@ -268,8 +271,8 @@ function SegmentRow({
           </div>
 
           {/* 外语两行 */}
-          {seg.original && <p className="text-11 italic text-muted-foreground">{seg.original}</p>}
-          <p className={cn("text-13 leading-relaxed", (isPartial || isLowConf || isOverlap) && "text-muted-foreground")}>{seg.maskedText}</p>
+          {seg.original && <p className="text-11 italic text-muted-foreground">{highlight(seg.original, matcher)}</p>}
+          <p className={cn("text-13 leading-relaxed", (isPartial || isLowConf || isOverlap) && "text-muted-foreground")}>{highlight(seg.maskedText, matcher)}</p>
 
           {/* PII 遮盖就地说明（F72：查看原文需权限）*/}
           {seg.pii && seg.pii.length > 0 && (
@@ -307,4 +310,9 @@ function SegmentRow({
       </div>
     </li>
   );
+}
+
+function highlight(text: string, matcher: RegExp | null) {
+  if (!matcher) return text;
+  return text.split(matcher).map((part, index) => index % 2 ? <mark key={index} className="rounded-sm bg-warning/20 text-inherit">{part}</mark> : part);
 }
