@@ -1,7 +1,10 @@
 ---
 phase: "22"
 covers_bundles: [workspace-messaging]
-status: pending
+status: confirmed
+confirmed_by: "usamshen"
+confirmed_at: "2026-12-06T03:09:16Z"
+confirmed_via: "用户在 Codex 会话回复：确认阶段一致性复核"
 ---
 
 # 桌面沟通与协作一致性复核
