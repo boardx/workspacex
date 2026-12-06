@@ -597,6 +597,9 @@ importers:
       fabric:
         specifier: 7.4.0
         version: 7.4.0
+      fflate:
+        specifier: 0.8.3
+        version: 0.8.3
       html2canvas:
         specifier: 1.4.1
         version: 1.4.1

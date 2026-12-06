@@ -24,10 +24,13 @@ export function boardFileMetadata(content: CanonicalContentObject | null | undef
   const result = WhiteboardFileMetadata.safeParse({ ...values, byteSize: Number(values.byteSize) });
   return result.success ? result.data : null;
 }
-async function verifiedBytes(boardId: string, metadata: WhiteboardFileMetadata, signal?: AbortSignal) {
+export async function readVerifiedBoardFile(boardId: string, metadata: WhiteboardFileMetadata, signal?: AbortSignal) {
   const response = await request(boardId, `/${encodeURIComponent(metadata.assetId)}/content`, { signal });
-  const bytes = await readBoundedBytes(response, WHITEBOARD_FILE_LIMITS.bytes);
-  const digest = await crypto.subtle.digest('SHA-256', new Uint8Array(bytes));
+  const bytes = await readBoundedBytes(response, metadata.byteSize, signal).catch((cause: unknown) => {
+    if (cause instanceof Error && cause.message === 'IMAGE_TOO_LARGE') throw new Error('FILE_ASSET_INTEGRITY');
+    throw cause;
+  });
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
   const contentDigest = `sha256:${Array.from(new Uint8Array(digest), value => value.toString(16).padStart(2, '0')).join('')}`;
   if (bytes.byteLength !== metadata.byteSize || contentDigest !== metadata.contentDigest) throw new Error('FILE_ASSET_INTEGRITY');
   return bytes;
@@ -39,14 +42,15 @@ export async function uploadBoardFile(boardId: string, file: File, signal?: Abor
   const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
   const contentDigest = `sha256:${Array.from(new Uint8Array(digest), value => value.toString(16).padStart(2, '0')).join('')}`;
   if (metadata.byteSize !== file.size || metadata.contentDigest !== contentDigest) throw new Error('FILE_ASSET_INTEGRITY');
-  await verifiedBytes(boardId, metadata, signal);
+  await readVerifiedBoardFile(boardId, metadata, signal);
   return boardFileTile(metadata);
 }
 export async function downloadBoardFile(boardId: string, content: CanonicalContentObject, signal?: AbortSignal) {
   const metadata = boardFileMetadata(content);
   if (!metadata) throw new Error('INVALID_FILE_METADATA');
-  const bytes = await verifiedBytes(boardId, metadata, signal);
-  const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'application/octet-stream' }));
+  const bytes = await readVerifiedBoardFile(boardId, metadata, signal);
+  signal?.throwIfAborted();
+  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
   const anchor = document.createElement('a'); anchor.href = url; anchor.download = metadata.fileName;
   document.body.appendChild(anchor); anchor.click(); anchor.remove();
   setTimeout(() => URL.revokeObjectURL(url), 30_000);
