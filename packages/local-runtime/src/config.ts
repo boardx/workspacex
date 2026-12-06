@@ -537,6 +537,7 @@ export function ollamaEnv(c: LocalConfig): Env {
   return {
     OLLAMA_HOST: `127.0.0.1:${c.ports.ollama}`,
     OLLAMA_MODELS: paths.models(c),
+    OLLAMA_NO_CLOUD: "1",
     // Ollama's default slot is 4096 tokens and it truncates SILENTLY: a persona canvas measured
     // 2050 prompt + 1837 output = 3887 (Mac实测 2026-09-18). 8k costs ~0.5 GB more KV cache on a 4B.
     OLLAMA_CONTEXT_LENGTH: String(OLLAMA_CONTEXT_LENGTH),
