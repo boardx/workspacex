@@ -60,7 +60,7 @@ export function ResearchChaptersWorkspace({ runtime, disabled, onSave, onNext, o
           <Button variant="ghost" aria-pressed={chapter.id === selected?.id} aria-invalid={!chapter.title.trim() || chapter.subsections?.some(sub => !sub.title.trim()) || undefined} aria-describedby={!chapter.title.trim() || chapter.subsections?.some(sub => !sub.title.trim()) ? titleErrorId : undefined} disabled={disabled} onClick={() => setSelectedId(chapter.id)} className={`h-auto w-full justify-start whitespace-normal text-left aria-invalid:text-destructive ${chapter.id === selected?.id ? "bg-muted" : ""}`}>
             <span className="min-w-0 break-words">{position + 1}. {researchPlanTitle(chapter.title)}</span>
           </Button>
-          {chapter.subsections?.length ? <ol className="ml-4 mt-1 list-none space-y-1 text-sm text-muted-foreground">{chapter.subsections.map((sub, subIndex) => <li key={sub.id}>{position + 1}.{subIndex + 1} <button type="button" disabled={disabled} className="max-w-full break-words rounded text-left hover:underline focus-visible:ring-2 focus-visible:ring-ring" onClick={() => {
+          {chapter.subsections?.length ? <ol className="ml-4 mt-1 list-none space-y-1 text-sm text-muted-foreground">{chapter.subsections.map((sub, subIndex) => <li key={sub.id}>{position + 1}.{subIndex + 1} <button type="button" disabled={disabled} className="max-w-full break-words rounded text-left transition-colors hover:underline focus-visible:ring-2 focus-visible:ring-ring" onClick={() => {
             if (chapter.id === selected?.id) document.getElementById(fieldPrefix + sub.id)?.focus();
             else { focusId.current = sub.id; setSelectedId(chapter.id); }
           }}>{researchPlanTitle(sub.title)}</button></li>)}</ol> : null}
