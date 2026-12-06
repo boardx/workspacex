@@ -28,12 +28,13 @@ export function InterviewReportStep({ interviewId, revisionId, reportStatus, doc
   const { t } = useI18n();
   const projection = interviewMarkdown.parseInterviewMarkdown(document);
   const selectedExperts = expertsDocument ? interviewMarkdown.projectInterviewMarkdownExperts(expertsDocument) : [];
-  const [shareStatus, setShareStatus] = React.useState<"copied" | "failed" | null>(null);
+  const [shareResult, setShareResult] = React.useState<{ url: string; status: "copied" | "failed" } | null>(null);
+  const shareStatus = shareResult?.url === shareUrl ? shareResult?.status : null;
   const [tocExpanded, setTocExpanded] = React.useState(false);
   async function share() {
     if (!shareUrl) return;
-    try { await navigator.clipboard.writeText(new URL(shareUrl, window.location.origin).href); setShareStatus("copied"); }
-    catch { setShareStatus("failed"); }
+    try { await navigator.clipboard.writeText(new URL(shareUrl, window.location.origin).href); setShareResult({ url: shareUrl, status: "copied" }); }
+    catch { setShareResult({ url: shareUrl, status: "failed" }); }
   }
   return <div data-testid="itv-source-report">
     <InterviewStepHeader title={t("itv.report.title")} />
