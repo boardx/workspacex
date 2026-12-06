@@ -16,10 +16,10 @@ export function pinnedWorkshopNotes(source: string, headings: readonly string[])
         current = undefined;
       }
     } else if (line && current) {
-      const note = /^[-*]\s+(.+)$/.exec(line)?.[1];
+      const note = /^(?:[-*]|\d+[.)])\s+(.+)$/.exec(line)?.[1];
       if (!note) return null;
-      const statements = (note.match(/[^。；;！？!?]+[。；;！？!?]*/gu) ?? [])
-        .map(statement => statement.replace(/[；;]+$/u, "").trim())
+      const statements = note.split(/\s*｜\s*|[；;]\s*|(?<=[。！？])(?![。！？])\s*|(?<=[.!?])\s+/u)
+        .map(statement => statement.trim())
         .filter(Boolean);
       if (!statements.length || current.length + statements.length > 6 ||
         statements.some(statement => Array.from(statement).length > 48)) return null;

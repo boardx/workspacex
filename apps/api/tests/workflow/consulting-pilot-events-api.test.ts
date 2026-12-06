@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { operations } from "@repo/contracts/consulting-pilot";
+import { operations as ReleaseOps } from "@repo/contracts/consulting-release";
 import { closeAppDeterministically } from "../support/close-app";
 import { asOwner, resetOrgs } from "../support/db";
 import { seedWorkflowOrg, WF03_ADMIN } from "./wf03-fixtures";
@@ -8,6 +9,7 @@ import { as, startWorkflowApp, type Wf03App } from "./wf03-http";
 const ORG = "org-pilot-event-ledger";
 const OWNER = "u-pilot-event-owner";
 const REVIEWER = "u-pilot-event-reviewer";
+const IT = "u-pilot-event-it";
 const PROJECT = "prj-pilot-events";
 const ARTIFACT = "artifact-pilot-events";
 const VERSION = "version-pilot-events";
@@ -28,12 +30,12 @@ describe("A17 isolated pilot event ledger (HTTP and PostgreSQL)", () => {
   });
   beforeEach(async () => {
     await resetOrgs(ORG);
-    await seedWorkflowOrg(ORG, [{ userId: OWNER }, { userId: REVIEWER }], "agent-pilot-events");
+    await seedWorkflowOrg(ORG, [{ userId: OWNER }, { userId: REVIEWER }, { userId: IT }], "agent-pilot-events");
     await asOwner(async client => {
       await client.query("INSERT INTO projects (id,org_id,name,kind) VALUES ($1,$2,'Isolated pilot','general')", [PROJECT, ORG]);
       await client.query("INSERT INTO general_projects (id,org_id) VALUES ($1,$2)", [PROJECT, ORG]);
       await client.query(`INSERT INTO general_project_members (org_id,project_id,user_id,role)
-        VALUES ($1,$2,$3,'owner'), ($1,$2,$4,'collaborator')`, [ORG, PROJECT, OWNER, REVIEWER]);
+        VALUES ($1,$2,$3,'owner'), ($1,$2,$4,'collaborator'), ($1,$2,$5,'collaborator')`, [ORG, PROJECT, OWNER, REVIEWER, IT]);
       await client.query(`INSERT INTO artifacts (id,org_id,project_id,source,title,created_by,synthesized)
         VALUES ($1,$2,$3,'upload','A16 authorization',$4,false)`, [ARTIFACT, ORG, PROJECT, OWNER]);
       await client.query(`INSERT INTO artifact_versions (id,org_id,artifact_id,version_number,object_storage_key,content_hash,mime,size_bytes,pinned_by)
@@ -143,5 +145,72 @@ describe("A17 isolated pilot event ledger (HTTP and PostgreSQL)", () => {
     expect(history.batch).toMatchObject({ stopped: true, canDecide: false });
     expect(history.decisions.map(row => row.choice)).toEqual(["stop", "submit_release_review", "collect_evidence"]);
     expect(history.decisions[2]!.evidence.pending).toBe(1);
+  });
+
+  it("requires distinct business and IT sign-offs on the exact current A19 proposal", async () => {
+    const owner = as(app, OWNER, ORG);
+    const business = as(app, REVIEWER, ORG);
+    const itReviewer = as(app, IT, ORG);
+    const outsider = as(app, WF03_ADMIN, ORG);
+    const releasePath = ReleaseOps.overview.path.replace(":projectId", PROJECT);
+    const openPath = ReleaseOps.open.path.replace(":projectId", PROJECT).replace(":batchId", BATCH);
+    const signPath = (id: string) => ReleaseOps.sign.path
+      .replace(":projectId", PROJECT).replace(":batchId", BATCH).replace(":packetId", id);
+    const prep = {
+      itReviewerId: IT, firstWaveLimit: 1, rollbackRef: "R01",
+      opensAt: new Date(Date.now() + 5 * 60_000).toISOString(), closesAt: new Date(Date.now() + 30 * 60_000).toISOString(),
+    };
+    expect((await outsider.get(releasePath)).status).toBe(404);
+    expect((await owner.post(openPath, { ...prep, evidenceDigest: hash })).status).toBe(409);
+
+    await owner.post(write, intake("SYN-01"));
+    await business.post(write, { action: "confirm_draft", sampleId: "SYN-01", resolutionRef: "RES-01" });
+    async function acceptPin(id: string, code: string) {
+      await asOwner(async client => {
+        await client.query(`INSERT INTO project_delivery_pins (id,org_id,project_id,delivery_code,artifact_version_id,created_by)
+          VALUES ($1,$2,$3,$4,$5,$6)`, [id, ORG, PROJECT, code, VERSION, OWNER]);
+        await client.query(`INSERT INTO project_delivery_reviews (pin_id,org_id,reviewer_id,requested_by,decision,decided_at)
+          VALUES ($1,$2,$3,$4,'accepted',now())`, [id, ORG, REVIEWER, OWNER]);
+      });
+    }
+    await acceptPin("pin-a19-outcomes", "A18-T18");
+    const assessmentPath = operations.assessment.path.replace(":projectId", PROJECT);
+    const decisionPath = operations.decide.path.replace(":projectId", PROJECT).replace(":batchId", BATCH);
+    const assessment = operations.assessment.out.parse((await business.get(assessmentPath)).body);
+    expect((await business.post(decisionPath, {
+      choice: "submit_release_review", reason: "Ready for release assessment", evidenceDigest: assessment.evidence!.digest,
+    })).status).toBe(201);
+    await acceptPin("pin-a19-candidate", "A11-T11");
+    await acceptPin("pin-a19-checklist", "A19-T19");
+    const ready = ReleaseOps.overview.out.parse((await owner.get(releasePath)).body);
+    expect(ready.gaps).toEqual([]);
+    const form = { ...prep, evidenceDigest: ready.evidence!.digest };
+    expect((await owner.post(openPath, { ...form, itReviewerId: REVIEWER })).status).toBe(403);
+    expect((await owner.post(openPath, { ...form, firstWaveLimit: 3 })).status).toBe(400);
+    const original = ReleaseOps.open.out.parse((await owner.post(openPath, form)).body);
+    expect((await owner.post(openPath, form)).body).toEqual(original);
+    expect((await owner.post(signPath(original.id), { packetDigest: original.packetDigest, decision: "approve" })).status).toBe(403);
+
+    const firstBusiness = await business.post(signPath(original.id), { packetDigest: original.packetDigest, decision: "approve" });
+    expect(firstBusiness.status).toBe(201);
+    expect(ReleaseOps.overview.out.parse((await owner.get(releasePath)).body).state).toBe("awaiting_signoff");
+    const amended = ReleaseOps.open.out.parse((await owner.post(openPath, { ...form, rollbackRef: "R02" })).body);
+    expect(amended.id).not.toBe(original.id);
+    expect((await itReviewer.post(signPath(original.id), { packetDigest: original.packetDigest, decision: "approve" })).body)
+      .toMatchObject({ reasonCode: "release_stale" });
+    const sign = { packetDigest: amended.packetDigest, decision: "approve" };
+    expect((await business.post(signPath(amended.id), sign)).status).toBe(201);
+    const signed = await itReviewer.post(signPath(amended.id), sign);
+    expect(signed.status).toBe(201);
+    expect((await itReviewer.post(signPath(amended.id), sign)).body).toEqual(signed.body);
+    const authorized = ReleaseOps.overview.out.parse((await owner.get(releasePath)).body);
+    expect(authorized.state).toBe("authorized");
+    expect(authorized.signoffs.map(row => row.actorId)).toEqual([REVIEWER, IT]);
+    expect(authorized.history[0]).toMatchObject({ packet: { id: original.id }, signoffs: [{ actorId: REVIEWER }] });
+
+    await owner.post(write, intake("SYN-02", "high"));
+    const stale = ReleaseOps.overview.out.parse((await owner.get(releasePath)).body);
+    expect(stale.state).toBe("stale");
+    expect(stale.signoffs).toHaveLength(2);
   });
 });

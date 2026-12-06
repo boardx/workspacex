@@ -8,7 +8,7 @@ import {
 } from "../../application/workflow/consulting-pilot-events";
 
 type Scope = Parameters<ConsultingPilotEvents["read"]>[0];
-type Batch = {
+export type PilotBatchRow = {
   id: string;
   origin_run_id: string;
   pin_id: string;
@@ -41,8 +41,8 @@ function eventView(row: EventRow): PilotEvent {
 }
 const eventFields = "id, sample_id, event_slot, kind, reason, risk, policy_ref, resolution_ref, actor_id, recorded_at";
 
-async function findBatch(session: TenantSession, scope: Scope) {
-  const [row] = (await session.query<Batch>(`
+export async function findBatch(session: TenantSession, scope: Scope) {
+  const [row] = (await session.query<PilotBatchRow>(`
     SELECT b.id, b.origin_run_id, b.pin_id, b.artifact_version_id, b.queue, b.sample_limit, b.opened_at,
            b.approved_by, (pin.superseded_at IS NULL AND p.status <> 'archived') AS active,
            EXISTS (SELECT 1 FROM consulting_pilot_decisions pd WHERE pd.org_id = b.org_id AND pd.batch_id = b.id AND pd.choice = 'stop') AS stopped
@@ -64,7 +64,7 @@ async function readEvents(session: TenantSession, scope: Scope, batchId: string)
   return rows.map(eventView);
 }
 
-async function checkRoster(session: TenantSession, scope: Scope) {
+export async function checkRoster(session: TenantSession, scope: Scope) {
   const membership = await session.query(`
     SELECT 1 FROM general_project_members m
     JOIN org_memberships om ON om.org_id = m.org_id AND om.user_id = m.user_id
@@ -73,7 +73,7 @@ async function checkRoster(session: TenantSession, scope: Scope) {
   return membership.rows.length > 0;
 }
 
-async function lockProject(session: TenantSession, scope: Scope) {
+export async function lockProject(session: TenantSession, scope: Scope) {
   const lock = await session.query(`
     SELECT g.id FROM general_projects g JOIN projects p ON p.id = g.id AND p.org_id = g.org_id
      WHERE g.id = $1 AND g.org_id = $2 FOR UPDATE OF g, p`, [scope.projectId, scope.orgId]);
@@ -92,7 +92,15 @@ function decisionView(row: DecisionRow): PilotDecision {
   };
 }
 
-async function evidenceFor(session: TenantSession, scope: Scope, batch: Batch) {
+export async function latestPilotDecision(session: TenantSession, scope: Scope, batchId: string) {
+  const [row] = (await session.query<DecisionRow>(`
+    SELECT ${decisionFields} FROM consulting_pilot_decisions
+     WHERE org_id = $1 AND batch_id = $2 ORDER BY decided_at DESC, id DESC LIMIT 1`,
+  [scope.orgId, batchId])).rows;
+  return row ? decisionView(row) : null;
+}
+
+export async function evidenceFor(session: TenantSession, scope: Scope, batch: PilotBatchRow) {
   // Only approved project report metadata travels with the batch. Content stays in the file-access path.
   const [report] = (await session.query<NonNullable<PilotEvidence["report"]>>(`
     SELECT pin.id AS "bindingId", v.id AS "artifactVersionId", v.version_number AS "version"

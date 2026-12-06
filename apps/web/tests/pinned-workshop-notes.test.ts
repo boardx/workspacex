@@ -10,6 +10,12 @@ describe("pinned workshop notes", () => {
       ["下一步", ["补采 20 条工单"]],
     ]));
   });
+  it("reads numbered notes and explicit separators without splitting decimal points", () => {
+    const input = "## 待验证\n1. 首次解决率会上升吗？｜复购率会上升吗？\n2. Set v1.2 as baseline. Check handoff.";
+    expect(pinnedWorkshopNotes(input, sections)?.get("待验证")).toEqual([
+      "首次解决率会上升吗？", "复购率会上升吗？", "Set v1.2 as baseline.", "Check handoff.",
+    ]);
+  });
   it("leaves long prose and overflow in the linked original", () => {
     expect(pinnedWorkshopNotes("## 待验证\n原文正文。", sections)).toBeNull();
     expect(pinnedWorkshopNotes("## 待验证\n- " + "问？".repeat(7), sections)).toBeNull();

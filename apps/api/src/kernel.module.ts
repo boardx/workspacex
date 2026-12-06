@@ -1266,6 +1266,9 @@ import { BoardRunCardsController } from "./interface/controllers/board-run-cards
 import { BOARD_RUN_CARDS_DEPS, type ListBoardRunCardsDeps } from "./application/board/list-board-run-cards";
 import { PgBoardRunSource } from "./infrastructure/board/pg-board-run-source";
 import { buildConsultingPilot } from "./application/workflow/consulting-pilot";
+import { CONSULTING_RELEASE } from "./application/workflow/consulting-release";
+import { PgConsultingRelease } from "./infrastructure/workflow/pg-consulting-release";
+import { ConsultingReleaseController } from "./interface/controllers/consulting-release.controller";
 import { PgConsultingPilotEvents } from "./infrastructure/workflow/pg-consulting-pilot-events";
 import { CONSULTING_PILOT_EVENTS } from "./application/workflow/consulting-pilot-events";
 import { ConsultingPilotController } from "./interface/controllers/consulting-pilot.controller";
@@ -1296,6 +1299,7 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     WhiteboardFilesController,
     WorkflowRuntimeController,
     ConsultingPilotController,
+    ConsultingReleaseController,
     BoardRunCardsController,
     KnowledgeGraphController,
     KnowledgeShareController,
@@ -1448,6 +1452,10 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     SurveySubmissionRateLimitGuard, SurveyUploadCapabilityGuard, SurveyAttachmentRateLimitGuard,
     { provide: SURVEY_ATTACHMENT_SERVICE, inject: [DATABASE_PORT, OBJECT_STORE, PHYSICAL_PURGE_PORT], useFactory: (db: DatabasePort, store: ObjectStore, purge: PhysicalPurgePort) => new SurveyAttachmentService(new PgSurveyAttachmentRepository(db), store, purge) },
     { provide: SURVEY_REPOSITORY, inject: [DATABASE_PORT], useFactory: (db: DatabasePort) => new PgSurveyRepository(db) },
+    {
+      provide: CONSULTING_RELEASE, inject: [DATABASE_PORT, IDENTITY_REPOSITORY, DECISION_ID_FACTORY],
+      useFactory: (db: DatabasePort, repo: IdentityRepository, ids: DecisionIdFactory) => new PgConsultingRelease(db, { repo, ids }),
+    },
     {
       provide: CONSULTING_PILOT_EVENTS, inject: [DATABASE_PORT, IDENTITY_REPOSITORY, DECISION_ID_FACTORY],
       useFactory: (db: DatabasePort, repo: IdentityRepository, ids: DecisionIdFactory) => new PgConsultingPilotEvents(db, { repo, ids }),

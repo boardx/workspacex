@@ -17,6 +17,7 @@ import { parseCreatedProject } from "./project-create-contract";
 import { createNativeSticky, observeNativeStickyWrites } from "./support/board-native-sticky-create";
 import { expectBoardSynced } from "./support/board-sync-status";
 import { CONSULTING_PILOT_KEY, CONSULTING_VERIFICATION_KEY, WorkflowInstanceProjection, workflowRuntime } from "@repo/contracts/workflow-runtime";
+import { operations as ReleaseOps } from "@repo/contracts/consulting-release";
 import { operations as PilotOps } from "@repo/contracts/consulting-pilot";
 import { consultingPilotDefinition } from "../../api/src/infrastructure/workflow/consulting-pilot-graph";
 import { consultingVerificationDefinition } from "../../api/src/infrastructure/workflow/consulting-verification-graph";
@@ -401,7 +402,7 @@ test("consulting delivery directory keeps the project shell and all seven stages
 });
 
 test("pinned consulting source populates independent workshop notes and exports verified text", async ({ page, browser, baseURL }, info) => {
-  test.setTimeout(360_000);
+  test.setTimeout(480_000);
   const compose = process.env.COMPOSE_PROJECT_NAME;
   const database = process.env.PGDATABASE;
   if (!compose?.startsWith("wsx-") || !database?.startsWith("wsx_")) throw new Error("Isolated database required");
@@ -424,8 +425,8 @@ test("pinned consulting source populates independent workshop notes and exports 
     await adminContext.close();
   }
   const project = await create(page, "Pinned consulting source");
-  const notes = ["E01 含 20 条合成工单", "首响中位数 12→8 分钟"];
-  const buffer = Buffer.from("## 数据与证据\n- " + notes.join("；") + "\n");
+  const notes = ["E01 含 20 条合成工单", "首响中位数 12→8 分钟", "首次解决率会上升吗？", "复购率会上升吗？"];
+  const buffer = Buffer.from(`## 数据与证据\n1. ${notes[0]}；${notes[1]}\n2. ${notes[2]}｜${notes[3]}\n`);
   const name = "E01 复算.txt";
   // The AIDT upload route is scoped to courses. Seed an existing project file in this
   // disposable stack, then exercise the ordinary project owner's real pin controls.
@@ -512,6 +513,7 @@ test("pinned consulting source populates independent workshop notes and exports 
       expect(created.status(), await created.text()).toBe(201);
       const trigger = created.request().postDataJSON();
       const { instanceId } = await created.json();
+      await page.waitForURL(url => url.pathname === `/workflows/runs/${instanceId}`, { timeout: 90_000 });
       const receipt = page.getByRole("region", { name: "固定版核验回执" });
       await expect(receipt).toContainText("A14-T14 · v1");
       const hash = createHash("sha256").update(buffer).digest("hex");
@@ -772,10 +774,111 @@ test("pinned consulting source populates independent workshop notes and exports 
       await ownerDecision.scrollIntoViewIfNeeded();
       await page.screenshot({ path: info.outputPath("A18-pilot-decision-mobile.png") });
       await page.setViewportSize({ width: 1280, height: 720 });
+
+      await boardApi(page.request, project.token, "POST", addMember.path.replace(":projectId", project.id),
+        addMember.in.parse({ projectId: project.id, userId: F.adminUserId, role: "collaborator" }));
+      const a19Batch = opened.consultingPilot!.batchId;
+      const stageHref = (code: string) => overviewHref(project.id).replace("tab=overview", `tab=results&sub=delivery-${code}&pilotBatch=${a19Batch}`);
+      await ownerDecision.getByRole("link", { name: "打开 A19 放行评估" }).click();
+      const readiness = page.getByRole("region", { name: "放行就绪核对" });
+      await expect(readiness).toContainText("A11 候选版本需要定版并确认");
+      async function acceptVersion(code: string) {
+        await page.goto(stageHref(code));
+        await page.getByRole("button", { name: "选择项目成果定版" }).click();
+        await page.getByRole("button", { name }).click();
+        await page.getByRole("button", { name: "版本 1", exact: true }).click();
+        await page.getByRole("button", { name: "确认定版" }).click();
+        await ownerReview.getByLabel("评审人").selectOption(F.memberUserId);
+        await ownerReview.getByRole("button", { name: "发起评审" }).click();
+        await member.goto(stageHref(code));
+        await reviewer.getByRole("button", { name: "确认成果" }).click();
+        await expect(reviewer).toContainText("已确认");
+      }
+      await acceptVersion("A11-T11");
+      await acceptVersion("A19-T19");
+      await page.reload();
+      await expect(readiness).toContainText("候选版本 · v1");
+      await expect(readiness).toContainText("就绪核对单 · v1");
+      const [checklistPdf] = await Promise.all([
+        page.waitForEvent("download"),
+        page.getByTestId("consulting-delivery-canvas").getByRole("button", { name: "下载 A3 PDF" }).click(),
+      ]);
+      await checklistPdf.saveAs(info.outputPath("A19-readiness-A3.pdf"));
+      await readiness.getByRole("link", { name: "打开 A19 联合签认" }).click();
+      const ownerRelease = page.getByRole("region", { name: "业务与 IT 联合签认" });
+      await ownerRelease.getByLabel("选择 IT 签认人").selectOption(F.adminUserId);
+      await ownerRelease.getByLabel("首批样本上限").fill("2");
+      const time = await page.evaluate(() => {
+        const here = Date.now() - new Date().getTimezoneOffset() * 60_000;
+        return [10, 30].map(minutes => new Date(here + minutes * 60_000).toISOString().slice(0, 16));
+      });
+      await ownerRelease.getByLabel("窗口开始").fill(time[0]!);
+      await ownerRelease.getByLabel("窗口结束").fill(time[1]!);
+      await ownerRelease.getByLabel("回退凭证编号").fill("R01-DRILL");
+      await ownerRelease.getByRole("button", { name: "发起联合签认" }).click();
+      await expect(ownerRelease).toContainText("R01-DRILL");
+      await expect(ownerRelease.getByRole("button", { name: "提交签认" })).toHaveCount(0);
+      const releaseHref = page.url();
+      await member.goto(releaseHref);
+      const businessRelease = member.getByRole("region", { name: "业务与 IT 联合签认" });
+      await businessRelease.getByLabel("签认意见").fill("业务确认首批范围");
+      await businessRelease.getByRole("button", { name: "提交签认" }).click();
+      await expect(businessRelease).toContainText("业务确认首批范围");
+      await expect(businessRelease).toContainText("待联合签认");
+      await expect(businessRelease.getByRole("link", { name: "查看 A20 灰度与回退" })).toHaveCount(0);
+      const itContext = await browser.newContext({ baseURL });
+      try {
+        const itReviewer = await itContext.newPage();
+        await boardLogin(itReviewer, F.adminEmail, F.adminPassword);
+        await setShellLocale(itReviewer, "zh-CN");
+        await itReviewer.goto(releaseHref);
+        const itRelease = itReviewer.getByRole("region", { name: "业务与 IT 联合签认" });
+        await itRelease.getByLabel("签认意见").fill("IT 确认窗口及回退凭证");
+        await itRelease.getByRole("button", { name: "提交签认" }).click();
+        await expect(itRelease).toContainText("联合签认完成");
+      } finally {
+        await itContext.close();
+      }
+      await page.reload();
+      await expect(ownerRelease).toContainText("联合签认完成");
+      await expect(ownerRelease.getByRole("link", { name: "查看 A20 灰度与回退" })).toBeVisible();
+      const releaseEndpoint = ReleaseOps.overview.path.replace(":projectId", project.id);
+      const releaseView = ReleaseOps.overview.out.parse(await (await boardApi(page.request, project.token, "GET", releaseEndpoint)).json());
+      expect(releaseView.state).toBe("authorized");
+      expect(releaseView.signoffs.map(signoff => signoff.actorId)).toEqual([F.memberUserId, F.adminUserId]);
+      expect(releaseView.packet).toMatchObject({ batchId: a19Batch, queue: "CS-LOW", firstWaveLimit: 2, rollbackRef: "R01-DRILL" });
+      const [releaseData] = await Promise.all([page.waitForEvent("download"),
+        ownerRelease.getByRole("button", { name: "下载放行决定数据" }).click()]);
+      const data = JSON.parse(await readFile((await releaseData.path())!, "utf8"));
+      expect(data).toMatchObject({ state: "authorized", signoffs: releaseView.signoffs });
+      await releaseData.saveAs(info.outputPath("A19-release-decision.json"));
+      const releaseCanvas = page.getByTestId("consulting-delivery-canvas");
+      await expect(releaseCanvas.getByText("联合签认完成", { exact: true })).toBeVisible();
+      const [releaseBoard] = await Promise.all([page.waitForEvent("download"),
+        releaseCanvas.getByRole("button", { name: "下载可编辑白板包" }).click()]);
+      await releaseBoard.saveAs(info.outputPath("A19-release-decision.board.json"));
+      const [releasePdf] = await Promise.all([page.waitForEvent("download"),
+        releaseCanvas.getByRole("button", { name: "下载 A3 PDF" }).click()]);
+      const pdf = await PDFDocument.load(await readFile((await releasePdf.path())!));
+      expect(pdf.getPageCount()).toBe(1);
+      expect(pdf.getPage(0).getWidth()).toBeCloseTo(420 * 72 / 25.4, 1);
+      expect(pdf.getPage(0).getHeight()).toBeCloseTo(297 * 72 / 25.4, 1);
+      await releasePdf.saveAs(info.outputPath("A19-release-decision-A3.pdf"));
+      await page.screenshot({ path: info.outputPath("A19-release-decision.png") });
+      await page.setViewportSize({ width: 390, height: 844 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+      await ownerRelease.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: info.outputPath("A19-release-decision-mobile.png") });
+      await page.setViewportSize({ width: 1280, height: 720 });
       await boardApi(page.request, project.token, "POST", writeEndpoint, {
         action: "register", sampleId: "SYN-04", risk: "high", policyRef: null,
       });
       await page.reload();
+      await expect(ownerRelease).toContainText("依据已失效");
+      await expect(ownerRelease).toContainText("业务确认首批范围");
+      await expect(ownerRelease).toContainText("IT 确认窗口及回退凭证");
+      await expect(ownerRelease.getByRole("link", { name: "查看 A20 灰度与回退" })).toHaveCount(0);
+      await page.goto(decisionHref);
       await expect(ownerDecision).toContainText("依据已更新");
       await expect(ownerDecision.getByRole("link", { name: "打开 A19 放行评估" })).toHaveCount(0);
 
