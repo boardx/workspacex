@@ -80,6 +80,40 @@ function captureTurnTimeline(page, resources) {
   };
 }
 
+function compareInferencePriority(resources) {
+  // Only the executable paths inside this independently extracted candidate
+  // are eligible. The CI experiment leaves the installed app bytes untouched.
+  const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `
+    $ErrorActionPreference = 'Stop'
+    $serverPath = [IO.Path]::GetFullPath((Join-Path $env:WSX_TEST_RESOURCES 'bin/ollama.exe'))
+    $runnerPath = [IO.Path]::GetFullPath((Join-Path $env:WSX_TEST_RESOURCES 'bin/lib/ollama/llama-server.exe'))
+    $processes = @(Get-Process -Name ollama,llama-server -ErrorAction SilentlyContinue |
+      Where-Object { $_.Path -eq $serverPath -or $_.Path -eq $runnerPath })
+    if (!($processes | Where-Object { $_.Path -eq $serverPath }) -or
+        !($processes | Where-Object { $_.Path -eq $runnerPath })) {
+      throw 'Expected the installed Ollama server and a loaded inference runner'
+    }
+    foreach ($item in $processes) {
+      $item.PriorityClass = [System.Diagnostics.ProcessPriorityClass]::BelowNormal
+      $item.Refresh()
+      if ($item.PriorityClass -ne [System.Diagnostics.ProcessPriorityClass]::BelowNormal) {
+        throw 'The test runner priority could not be verified'
+      }
+    }
+    $processes.Count
+  `], {
+    env: { ...process.env, WSX_TEST_RESOURCES: resources },
+    encoding: 'utf8',
+    timeout: 15_000,
+    windowsHide: true,
+  });
+  if (result.error) throw result.error;
+  assert.equal(result.status, 0, result.stderr);
+  const processCount = Number(result.stdout.trim());
+  assert(processCount >= 2, 'The experiment must set both server and runner priority');
+  return processCount;
+}
+
 async function verify() {
   const [installed, profile, evidence, revision] = process.argv.slice(2);
   assert(installed && profile && evidence && /^[a-f0-9]{40}$/i.test(revision ?? ''),
@@ -137,6 +171,9 @@ async function verify() {
       await captureModelRecommendation(app, page, evidence, revision, version);
     }
     timeline = captureTurnTimeline(page, resources);
+    if (process.env.WSX_VOICE_COMPARE_PRIORITY === 'true') {
+      timeline.add('inference-priority', { priority: 'below-normal', processes: compareInferencePriority(resources) });
+    }
     await page.evaluate(() => {
       const events = { starts: 0, ended: 0, durations: [] };
       window.__wsxVoiceProof = events;
@@ -180,8 +217,13 @@ async function verify() {
     assert(desktopLog.includes('OLLAMA_NO_CLOUD:true'), 'The installed local model must run with cloud inference disabled');
     const model = /\[model\] ([^\r\n]+?) 就绪，首个 token 往返 \d+ ms/.exec(desktopLog)?.[1];
     assert(model, 'The installed local model must return a first token');
-    const result = { version, revision, model, transcription, answer: await answer.innerText(), playback };
+    const answerText = await answer.innerText();
     await page.screenshot({ path: join(evidence, 'desktop-local-voice-chat.png') });
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.getByTestId('chat-user-message-text').last()).toContainText(transcription, { timeout: 40_000 });
+    await expect(answer).toHaveText(answerText, { timeout: 40_000 });
+    timeline.add('reply-restored-after-reload');
+    const result = { version, revision, model, transcription, answer: answerText, playback, restoredAfterReload: true };
     await writeFile(join(evidence, 'desktop-voice-receipt.json'), JSON.stringify(result, null, 2));
     console.log(JSON.stringify(result));
   } catch (error) {

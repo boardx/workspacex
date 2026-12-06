@@ -21,6 +21,10 @@ on:
         description: Check the hardware-aware model panel in the installed application
         type: boolean
         default: false
+      compare_inference_priority:
+        description: Repeat the installed voice test with below-normal inference priority
+        type: boolean
+        default: false
 
   workflow_call: {}
 concurrency:
@@ -244,12 +248,20 @@ jobs:
           [System.IO.Compression.ZipFile]::ExtractToDirectory($archives[0].FullName, $installed)
           if (!(Test-Path (Join-Path $installed 'WorkspaceX.exe'))) { throw 'WorkspaceX.exe is absent from the unpacked application' }
       - run: pnpm install --filter web... --frozen-lockfile
+        id: voice-dependencies
       - name: Record, transcribe, send and play the local reply
         env:
           WSX_RELEASE_SHA: ${{ steps.source.outputs.revision }}
           WSX_EXPECT_MODEL_RECOMMENDATION: ${{ inputs.verify_model_recommendations }}
         run: |
           node apps/desktop/scripts/verify-installed-windows-voice.cjs (Join-Path $env:RUNNER_TEMP 'installed') (Join-Path $env:RUNNER_TEMP 'voice-userdata') (Join-Path $env:RUNNER_TEMP 'voice-evidence') $env:WSX_RELEASE_SHA
+      - name: Compare local voice with below-normal inference priority
+        if: ${{ !cancelled() && inputs.compare_inference_priority && steps.voice-dependencies.outcome == 'success' }}
+        env:
+          WSX_RELEASE_SHA: ${{ steps.source.outputs.revision }}
+          WSX_VOICE_COMPARE_PRIORITY: 'true'
+        run: |
+          node apps/desktop/scripts/verify-installed-windows-voice.cjs (Join-Path $env:RUNNER_TEMP 'installed') (Join-Path $env:RUNNER_TEMP 'voice-priority-userdata') (Join-Path $env:RUNNER_TEMP 'voice-priority-evidence') $env:WSX_RELEASE_SHA
       - uses: actions/upload-artifact@v6
         if: always()
         with:
@@ -257,4 +269,6 @@ jobs:
           path: |
             ${{ runner.temp }}/voice-evidence
             ${{ runner.temp }}/voice-userdata/local/desktop.log
+            ${{ runner.temp }}/voice-priority-evidence
+            ${{ runner.temp }}/voice-priority-userdata/local/desktop.log
           if-no-files-found: ignore
