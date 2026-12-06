@@ -220,7 +220,9 @@ async function verify() {
     const finish = page.getByRole('button', { name: /说完了，发送|Finish and send/ });
     const textbox = page.getByRole('textbox', { name: /消息内容|Message/ });
     await expect(finish).toBeEnabled({ timeout: 30_000 });
-    await expect(textbox).toHaveValue(/(?:二|2)\s*加\s*(?:三|3)/, { timeout: 30_000 });
+    // The equation appears before the spoken answer-format instruction. Sending on
+    // the prefix alone asks the model a different question than the test checks.
+    await expect(textbox).toHaveValue(/(?:二|2)\s*加\s*(?:三|3)[\s\S]*只\s*说\s*结果/, { timeout: 30_000 });
     const transcription = await textbox.inputValue();
     timeline.add('transcription-visible');
     timeline.start();
