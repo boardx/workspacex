@@ -99,7 +99,7 @@ export function OrganizationMemory({ orgId }: { orgId: string }) {
   ));
 
   if (claims.length === 0) {
-    return <p className="rounded-lg border border-border p-4 text-12 text-muted-foreground">{t("brain.layer.org.empty")}</p>;
+    return <p data-testid="brain-org-content" className="rounded-lg border border-border p-4 text-12 text-muted-foreground">{t("brain.layer.org.empty")}</p>;
   }
   return (
     <section className="flex flex-col gap-3" aria-label={t("brain.organization.title")} data-testid="brain-org-content">
