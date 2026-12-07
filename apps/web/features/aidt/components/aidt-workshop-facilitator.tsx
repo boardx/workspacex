@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
-import { Volume2, Square } from "lucide-react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { Volume2 } from "lucide-react";
 import { WORKSHOP_TILES } from "./aidt-workshop-overview";
 import { AidtMethodLesson } from "./aidt-method-lesson";
 import mac from "./aidt-mac-workspace.module.css";
@@ -17,7 +17,7 @@ const fieldActivities = [
   { activity: "请小组一起回顾白板上的全部成果便利贴，补充团队分工、实施进展或成效证据，由引导师整合成六章项目报告并导出 PDF。", introduction: "请一起回顾本组的工作成果，核对报告引用的资料。" },
 ] as const;
 
-export function WorkshopFacilitator({ stage }: { stage: number }) {
+export function WorkshopFacilitator({ stage, photoSlot }: { stage: number; photoSlot?: (node: HTMLSpanElement | null) => void }) {
   const step = WORKSHOP_TILES[stage - 1]!;
   const panelId = useId();
   const [collapsedStage, setCollapsedStage] = useState<number | null>(null);
@@ -25,21 +25,21 @@ export function WorkshopFacilitator({ stage }: { stage: number }) {
   const task = step.task;
   const { activity, introduction } = fieldActivities[stage - 1]!;
   const [enabled, setEnabled] = useState(false);
-  const [attempt, replay] = useState(0);
+  const rateRef = useRef(0.92);
   const [status, setStatus] = useState("");
   const [rate, setRate] = useState(0.92);
   const [playing, setPlaying] = useState(false);
   const [supported, setSupported] = useState<boolean | null>(null);
   useEffect(() => { setSupported(Boolean(window.speechSynthesis && window.SpeechSynthesisUtterance)); }, []);
-  useEffect(() => {
-    if (!enabled) return;
+  const play = useCallback(() => {
     if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
       setStatus("此浏览器无法播报，请阅读下方任务。");
       return;
     }
     const synth = window.speechSynthesis;
     const speech = new SpeechSynthesisUtterance(introduction);
-    speech.rate = rate;
+    synth.cancel();
+    speech.rate = rateRef.current;
     speech.lang = "zh-CN";
     setStatus("正在准备播报…");
     setPlaying(true);
@@ -50,8 +50,25 @@ export function WorkshopFacilitator({ stage }: { stage: number }) {
       setStatus(["interrupted", "canceled"].includes(event.error) ? "本次播报已停止。" : "播报未完成，请阅读下方任务或重播。");
     };
     synth.speak(speech);
-    return () => { speech.onstart = speech.onend = speech.onerror = null; synth.cancel(); };
-  }, [enabled, attempt, introduction, rate]);
+    return () => { speech.onstart = speech.onend = speech.onerror = null; };
+  }, [introduction]);
+  const detach = useRef<(() => void) | undefined>(undefined);
+  const replay = useCallback(() => {
+    detach.current?.();
+    detach.current = play();
+  }, [play]);
+  useEffect(() => {
+    setPlaying(false);
+    setStatus("");
+    if (enabled) replay();
+    return () => {
+      if (detach.current) {
+        detach.current();
+        detach.current = undefined;
+        window.speechSynthesis?.cancel();
+      }
+    };
+  }, [enabled, replay]);
   useEffect(() => { try { setEnabled(sessionStorage.getItem("aidt-spoken-intro") === "on"); } catch {} }, []);
   function toggle(on: boolean) {
     setEnabled(on);
@@ -61,13 +78,17 @@ export function WorkshopFacilitator({ stage }: { stage: number }) {
   }
   return <section className={styles.facilitator} aria-label="现场引导师">
     <div className={`${mac["facilitator-bar"]} ${expanded ? "" : mac["is-compact"]}`}><div className={mac["facilitator-top"]}><div className={mac["facilitator-status"]}><div aria-hidden className={mac["voice-meter"]}>{[0,1,2,3,4].map(i => <span key={i}/>)}</div><div><strong>现场引导师 · 浏览器语音</strong><div hidden={!expanded} role="status">{supported === false ? "此浏览器无法播报，请阅读下方任务。" : status || "可播放本步引导"}</div></div></div><div className={mac["facilitator-controls"]}>
-      <button type="button" disabled={supported !== true} onClick={() => enabled ? replay(n => n + 1) : toggle(true)}><Volume2 size={15}/>{enabled ? "重播本步引导" : "开启语音引导"}</button>
-      {enabled && expanded && <button type="button" onClick={() => setRate(rate === 0.92 ? 1 : rate === 1 ? 1.15 : 0.92)}>语速：{rate === 0.92 ? "从容" : rate === 1 ? "标准" : "轻快"}</button>}
-      {enabled && playing && <button type="button" onClick={() => {
+      <button type="button" disabled={!supported} onClick={replay}><Volume2 size={15}/>重播本步引导</button>
+      <button type="button" disabled={!supported} aria-pressed={enabled} onClick={() => toggle(!enabled)}>自动开场：{enabled ? "开" : "关"}</button>
+      {expanded && <button type="button" disabled={!supported} onClick={() => {
+        rateRef.current = rate === 0.92 ? 1 : rate === 1 ? 1.15 : 0.92;
+        setRate(rateRef.current);
+      }}>语速：{rate === 0.92 ? "从容" : rate === 1 ? "标准" : "轻快"}</button>}
+      <button type="button" disabled={!playing} onClick={() => {
+        detach.current?.(); detach.current = undefined;
         window.speechSynthesis.cancel(); setPlaying(false); setStatus("本次播报已停止。");
-      }}>停止本次播报</button>}
-      {enabled && <button type="button" onClick={() => toggle(false)}><Square size={13}/>关闭语音引导</button>}
+      }}>静音打断</button>
       <button type="button" aria-controls={panelId} aria-expanded={expanded} onClick={() => setCollapsedStage(expanded ? stage : null)}>{expanded ? "收起任务说明" : "展开任务说明"}</button></div></div></div>
-    <div id={panelId} hidden={!expanded} className={mac["table-action-card"]}><p><strong>桌面白板动作</strong>　{activity}</p><AidtMethodLesson key={stage} stage={stage} /><details><summary>操作说明</summary><p>{step.summary}</p><p>{task}</p></details><details><summary>预期产出</summary><p>{step.outcome}</p></details></div>
+    <div id={panelId} hidden={!expanded} className={mac["table-action-card"]}><p><strong>桌面白板动作</strong>　{activity}</p><span ref={photoSlot} /> <AidtMethodLesson key={stage} stage={stage} /><details><summary>操作说明</summary><p>{step.summary}</p><p>{task}</p></details><details><summary>预期产出</summary><p>{step.outcome}</p></details></div>
   </section>;
 }

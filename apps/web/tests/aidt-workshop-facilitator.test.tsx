@@ -17,21 +17,24 @@ it("opens with readable tasks and speaks each new step after opt-in", () => {
     fireEvent.click(view.getByRole("button", { name: "展开任务说明" }));
     expect(view.getByText("桌面白板动作")).toBeVisible();
     expect(speak).not.toHaveBeenCalled();
-    fireEvent.click(view.getByText("开启语音引导"));
+    fireEvent.click(view.getByText("重播本步引导"));
+    expect(speak).toHaveBeenCalledTimes(1);
+    expect(sessionStorage.getItem("aidt-spoken-intro")).toBeNull();
+    fireEvent.click(view.getByText("自动开场：关"));
     for (let stage = 1; stage <= 7; stage++) {
       view.rerender(<WorkshopFacilitator stage={stage} />);
       expect(speak.mock.lastCall?.[0].text).toContain(["便利贴", "采访", "典型用户", "八格", "草图", "田字格", "报告引用"][stage - 1]);
     }
     fireEvent.click(view.getByText("重播本步引导"));
-    expect(speak).toHaveBeenCalledTimes(8);
+    expect(speak).toHaveBeenCalledTimes(9);
     expect(speak.mock.lastCall?.[0].text).toContain("核对报告");
-    fireEvent.click(view.getByText("停止本次播报"));
+    fireEvent.click(view.getByText("静音打断"));
     expect(view.getByText("本次播报已停止。")).toBeTruthy();
     expect(sessionStorage.getItem("aidt-spoken-intro")).toBe("on");
-    fireEvent.click(view.getByText("关闭语音引导"));
+    fireEvent.click(view.getByText("自动开场：开"));
     expect(cancel).toHaveBeenCalled();
     view.rerender(<WorkshopFacilitator stage={1} />);
-    expect(speak).toHaveBeenCalledTimes(8);
+    expect(speak).toHaveBeenCalledTimes(9);
   } finally {
     view.unmount();
     vi.unstubAllGlobals();
