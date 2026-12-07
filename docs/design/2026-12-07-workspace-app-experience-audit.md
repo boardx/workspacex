@@ -124,7 +124,7 @@
 | 信息架构 | 首页称「聊天」，应用入口称「对话」 | ✅ 首页、组织配置和侧栏共享应用名称、图标和目的地 |
 | 信息架构 | 推荐、继续工作和快捷入口的顺序是否合适 | ✅ 无最近工作时先呈现快捷入口，在创建项目后的复访首页先呈现继续工作，管理员实测两个状态 |
 | 信息架构 | 对话标题搜索是否容易被当作内容搜索 | ✅ 普通成员实页输入框与可访问名称均为「搜索对话标题」。无匹配提示明确匹配标题，且长标题末尾词可找到正确记录。<br>![实页截图 16](workspace-app-experience-shots/16-member-chat-search-empty.jpg)<br>![实页截图 18](workspace-app-experience-shots/18-member-chat-title-match.jpg) |
-| 设计思维 | 首次进入如何知道该从对话还是项目开始 | ◐ 普通成员看到两种入口说明，并成功创建首条对话。测试组织未配置可用 Agent，未验证首条任务执行；实页还发现无 Agent 指引通往普通成员不可用的后台。<br>![实页截图 09](workspace-app-experience-shots/09-home-mobile.jpg)<br>![实页截图 10](workspace-app-experience-shots/10-projects-desktop.jpg)<br>![实页截图 14](workspace-app-experience-shots/14-member-home.jpg)<br>![实页截图 15](workspace-app-experience-shots/15-member-chat-empty.jpg)<br>![实页截图 30](workspace-app-experience-shots/30-member-platform-denied.jpg) |
+| 设计思维 | 首次进入如何知道该从对话还是项目开始 | ◐ 普通成员看到两种入口说明，并成功创建首条对话。测试组织未配置可用 Agent，未验证首条任务执行；复验确认无 Agent 时现在提示联系组织管理员。第 30 图记录修复前旧操作抵达的平台拒绝页。<br>![实页截图 09](workspace-app-experience-shots/09-home-mobile.jpg)<br>![实页截图 10](workspace-app-experience-shots/10-projects-desktop.jpg)<br>![实页截图 14](workspace-app-experience-shots/14-member-home.jpg)<br>![实页截图 15](workspace-app-experience-shots/15-member-chat-empty.jpg)<br>![实页截图 30](workspace-app-experience-shots/30-member-platform-denied.jpg)<br>![实页截图 31](workspace-app-experience-shots/31-member-chat-agent-guidance.jpg) |
 | 设计思维 | 复访能否从最近工作直接续上 | ✅ 普通成员创建并改名后，回到首页，最近工作卡出现在快捷入口之前。点击一次回到同一对话 ID 和完整标题。<br>![实页截图 19](workspace-app-experience-shots/19-member-home-resume.jpg)<br>![实页截图 18](workspace-app-experience-shots/18-member-chat-title-match.jpg) |
 | 设计思维 | 任务是否应加入桌面高频入口 | ◐ 普通成员从实际任务页看到「我的今天」和空列表；高频入口的位置待用有待办的场景验证。<br>![实页截图 26](workspace-app-experience-shots/26-member-tasks.jpg) |
 
@@ -169,8 +169,8 @@
 | 信息架构 | 组织后台与平台后台入口应根据角色区分 | ✅ 目录原样复用可见性规则<br>![实页截图 03](workspace-app-experience-shots/03-mobile-admin-selected.jpg)<br>![实页截图 30](workspace-app-experience-shots/30-member-platform-denied.jpg) |
 | 信息架构 | 大脑、个人资料和组织设置需要清楚作用范围 | ✅ 普通成员个人资料显示「我的记忆」，大脑显示个人记忆与会话。组织管理员的组织资料在组织后台下。<br>![实页截图 29](workspace-app-experience-shots/29-member-profile.jpg)<br>![实页截图 25](workspace-app-experience-shots/25-member-brain.jpg)<br>![实页截图 01](workspace-app-experience-shots/01-org-admin-desktop.jpg) |
 | 信息架构 | 外部共享、详情、预览和用户应用如何分层 | ◐ 已按真实导航和内部详情取样 |
-| 设计思维 | 所有入口的改动后实页截图是否齐全 | ◐ 当前归档 30 张含普通成员、组织管理员。仍缺平台运营正向流程、部分有数据和故障恢复状态。 |
-| 设计思维 | 权限不足、网络失败和返回的恢复路径是否可预测 | ◐ 组织管理员仅看到组织后台入口。普通成员直接访问平台 Agent 目录收到角色限制提示；缺少返回指引，网络失败与恢复待复验。<br>![实页截图 03](workspace-app-experience-shots/03-mobile-admin-selected.jpg)<br>![实页截图 30](workspace-app-experience-shots/30-member-platform-denied.jpg) |
+| 设计思维 | 所有入口的改动后实页截图是否齐全 | ◐ 当前归档 31 张含普通成员、组织管理员。仍缺平台运营正向流程、部分有数据和故障恢复状态。 |
+| 设计思维 | 权限不足、网络失败和返回的恢复路径是否可预测 | ◐ 组织管理员仅看到组织后台入口。普通成员直接访问平台 Agent 目录收到角色限制提示；对话页已改用角色对应的指引，平台拒绝页本身及网络失败的恢复待复验。<br>![实页截图 03](workspace-app-experience-shots/03-mobile-admin-selected.jpg)<br>![实页截图 30](workspace-app-experience-shots/30-member-platform-denied.jpg)<br>![实页截图 31](workspace-app-experience-shots/31-member-chat-agent-guidance.jpg) |
 | 设计思维 | devapp 发布后是否可从普通角色复现完整路径 | ○ 需要发布后复验 |
 
 ## 验收方式
@@ -212,3 +212,5 @@
 仍待归档的场景包括平台运营角色的正向流程、项目工作台详情、有代表性数据的列表，以及录音和缩略图的故障恢复。白板预览故障已有行为验证。对应的基线图及 devapp 发布版截图仍待取得。
 
 普通成员追加图 14–30 取自 2026 年 12 月 7 日的本机隔离候选版 `8ede3d505dad60d7e92794bd4deb2dbb1235f97b`。使用真实登录、API 和数据库，图像为 1920 × 1050 的 Chrome 原窗口截图。对话与研究的清除和回焦共通过 38 项组件回归，其中对话清除及回焦另经实际浏览器复验。各图直接嵌在对应条目。首批图 01–13 仍使用上文记录的候选提交。
+
+图 31 取自候选版 `9e53ceb2b`，记录 1920 × 1050 Chrome 窗口中普通成员的无 Agent 状态。组织管理员的对应分支通过组件测试，正向浏览器流程待补。
