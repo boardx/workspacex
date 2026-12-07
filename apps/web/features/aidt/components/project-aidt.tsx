@@ -37,7 +37,7 @@ import { hasAidtInterviewSyntheticAsr } from "@repo/contracts/aidt-test-research
 import { useAidtInterviewReconcile } from "../lib/use-aidt-interview-reconcile";
 import { AidtInterviewSaveState } from "./aidt-interview-save-state";
 import { AidtInterviewConversation } from "./aidt-interview-conversation";
-import { AidtCardLayout } from "./aidt-card-layout";
+import { WorkshopMaterialsSlot, AidtCardLayout } from "./aidt-card-layout";
 import { AidtCardArtifact } from "./aidt-card-artifact";
 import { AidtReportVersions } from "./aidt-report-versions";
 import { AidtInterviewWorkspace } from "./aidt-interview-workspace";
@@ -90,6 +90,7 @@ import { AidtNextRound } from "./aidt-next-round";
 import { AidtRoundNavigation } from "./aidt-round-navigation";
 import { ArrowLeft } from "lucide-react";
 import { ChatHostConversationContext } from "@/components/chat/chat-host-panel";
+import { AidtProblemCandidates } from "./aidt-problem-candidates";
 import { AidtProblemChatReview } from "./aidt-problem-chat-review";
 import { AidtProblemWorkspace } from "./aidt-problem-workspace";
 import { useAidtWorkshopProgress } from "../lib/use-aidt-workshop-progress";
@@ -776,13 +777,7 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
           <AidtAssistantPanel open fullPage flush={Boolean(activeEntityId)} onClose={() => undefined}>
             <ChatPhotoUploadSlot.Provider value={photoSlot}><AidtCardLayout key={threadResolutionScope} stage={guideStageId ?? step.id} title={step.id === 2 ? "访谈产物" : "本步产物"} expectedOutput={expectedOutput} artifact={confirmedOutput}>
               <WorkshopFacilitator photoSlot={canWrite ? setPhotoSlot : undefined} stage={reportMode ? 7 : step.id} />
-              {problemStep && <ol className={workshopStyles["problem-progress"]} aria-label="命题讨论进度">
-                {(["people", "scene", "initial"] as const).map((key, index, keys) => {
-                  const done = Boolean(problemDraft.fields[key]?.trim());
-                  const current = !done && keys.slice(0, index).every(field => problemDraft.fields[field]?.trim());
-                  return <li key={key} data-complete={done} aria-current={current ? "step" : undefined}>{done ? "✓" : "○"} {["目标用户", "具体场景", "遇到的问题"][index]}</li>;
-                })}
-              </ol>}
+              <WorkshopMaterialsSlot />
               {showLeftTools && <div className={leftToolActive ? "flex h-full flex-col overflow-y-auto" : "shrink-0"}>
                 {leftToolActive && <Link href={href("chat")} className="border-b border-border-subtle px-4 py-2 text-12">返回对话</Link>}
                 {workspaceTools}
@@ -869,7 +864,10 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
                   </section>
                 </>
               } : null}>
-              <Chat guide={guide} threadShareTarget={activeEntityId ? threadShareTarget : undefined} offerInitial={showStageInput && !activeBrainstorm?.guided ? text => toChat(text, false) : undefined} key={`${uiScope}:${step.id}:${reportMode ? "report" : "stage"}:${activeEntityId ?? ""}`} entityId={activeEntityId} entityRevision={activeEntityId ? shared.stages[step.id]?.revision : undefined} sourceEntityId={sourceProblem?.id} sourceRevision={sourceProblem?.revision} projectId={projectId} step={step} thread={reportMode ? summaryThread : thread} purpose={reportMode ? "report" : undefined} returnRevision={returnRevision} returnEntity={search.get("returnEntity")} taskHref={href(reportMode ? "report" : "outcome")} onResolvedThread={onResolvedThread} savedContextRefs={activeEntityId ? [] : savedContextRefs} sharedContextRefs={sharedContextRefs} sharedContextReady={shared.read?.phase === "ready"} referencePanel={referencePanel} />
+              <Chat guide={guide} renderProblemCandidates={problemStep && canWrite && activeEntityId && savedProblemStage && checkpointScope
+                ? (messages, loading, running) => <AidtProblemCandidates key={threadResolutionScope} projectId={projectId} entityId={activeEntityId}
+                  stage={savedProblemStage} sessionToken={checkpointScope.sessionToken} messages={messages} loading={loading} running={running} onRefresh={shared.refreshCurrentStage} />
+                : undefined} threadShareTarget={activeEntityId ? threadShareTarget : undefined} offerInitial={showStageInput && !activeBrainstorm?.guided ? text => toChat(text, false) : undefined} key={`${uiScope}:${step.id}:${reportMode ? "report" : "stage"}:${activeEntityId ?? ""}`} entityId={activeEntityId} entityRevision={activeEntityId ? shared.stages[step.id]?.revision : undefined} sourceEntityId={sourceProblem?.id} sourceRevision={sourceProblem?.revision} projectId={projectId} step={step} thread={reportMode ? summaryThread : thread} purpose={reportMode ? "report" : undefined} returnRevision={returnRevision} returnEntity={search.get("returnEntity")} taskHref={href(reportMode ? "report" : "outcome")} onResolvedThread={onResolvedThread} savedContextRefs={activeEntityId ? [] : savedContextRefs} sharedContextRefs={sharedContextRefs} sharedContextReady={shared.read?.phase === "ready"} referencePanel={referencePanel} />
               </ChatHostConversationContext.Provider>
             </div> : guide ? <div className="min-h-0 flex-1 overflow-auto">{guide}</div> : <ProjectConversations key={uiScope} projectId={projectId} canWrite={false} />}
               </div>
