@@ -776,13 +776,6 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
           <AidtAssistantPanel open fullPage flush={Boolean(activeEntityId)} onClose={() => undefined}>
             <ChatPhotoUploadSlot.Provider value={photoSlot}><AidtCardLayout key={threadResolutionScope} stage={guideStageId ?? step.id} title={step.id === 2 ? "访谈产物" : "本步产物"} expectedOutput={expectedOutput} artifact={confirmedOutput}>
               <WorkshopFacilitator photoSlot={canWrite ? setPhotoSlot : undefined} stage={reportMode ? 7 : step.id} />
-              {problemStep && <ol className={workshopStyles["problem-progress"]} aria-label="命题讨论进度">
-                {(["people", "scene", "initial"] as const).map((key, index, keys) => {
-                  const done = Boolean(problemDraft.fields[key]?.trim());
-                  const current = !done && keys.slice(0, index).every(field => problemDraft.fields[field]?.trim());
-                  return <li key={key} data-complete={done} aria-current={current ? "step" : undefined}>{done ? "✓" : "○"} {["目标用户", "具体场景", "遇到的问题"][index]}</li>;
-                })}
-              </ol>}
               {showLeftTools && <div className={leftToolActive ? "flex h-full flex-col overflow-y-auto" : "shrink-0"}>
                 {leftToolActive && <Link href={href("chat")} className="border-b border-border-subtle px-4 py-2 text-12">返回对话</Link>}
                 {workspaceTools}

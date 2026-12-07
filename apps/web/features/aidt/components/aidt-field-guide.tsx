@@ -380,7 +380,7 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
       <p className="text-muted-foreground">{artifactConfirmed ? "已生成" + output : "本步产物：" + output}</p>
     </header>}
     {state && <>
-      {stageId > 1 && <AidtMaterialProgress state={state} fields={fields} />}
+      <AidtMaterialProgress state={state} fields={fields} showUpcoming={stageId === 1} />
       {!!state.exchanges?.length && !reading && <GuideArchive exchanges={state.exchanges} />}
       {discoveryPrompt && !outlinePending && !artifactConfirmed && <p role="status">{discoveryPrompt}</p>}
       {showTurn && turnField && <AidtGuideTurn key={JSON.stringify([turnField.id, state.revision])} field={turnField}
