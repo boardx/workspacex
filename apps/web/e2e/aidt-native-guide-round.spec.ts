@@ -33,7 +33,6 @@ for (const [stageId, answer] of stages) {
     const bindingReady = page.waitForResponse(async r => r.request().method() === "PUT" && new URL(r.url()).pathname.endsWith(
       `/projects/${projectId}/aidt/stages/${stage}/entities/${entity}/thread`) && r.ok() && !!(await r.json()).defaultAgentId);
     await page.goto(`/aidt/${projectId}?step=${stage}` + (stageId === 7 ? "&summary=1" : "&entity="+entity));
-    if (stageId === 7) await page.getByRole("link", {name:/打开小组研究报告/}).click();
     const binding = operations.entityThread.out.parse(await (await bindingReady).json());
     expect(binding.defaultAgentId).toBeTruthy();
     await expect.poll(() => guideBrowserScope(page).threadId).toBe(binding.threadId);
@@ -54,7 +53,13 @@ for (const [stageId, answer] of stages) {
     const materialProgress = page.getByRole("region", {name:"本步材料进度"});
     await expect(materialProgress.locator('[aria-current="step"]')).toContainText(before.currentField!.label);
     await expect(step.getByRole("region", {name:"本步材料进度"})).toHaveCount(0);
-    await expect(page.getByRole("link", {name:/工具与历史对话/})).toBeHidden();
+    await expect(page.getByLabel("讨论选项")).toHaveCount(0);
+    const currentTask = materialProgress.locator('[aria-current="step"] button');
+    await currentTask.click();
+    const editor = page.getByRole("dialog", {name:"编辑「" + before.currentField!.label + "」"});
+    await expect(editor).toBeVisible();
+    await editor.getByRole("button", {name:"取消",exact:true}).click();
+    expect((await read()).revision).toBe(before.revision);
     const requests: string[] = [];
     let nativeSends = 0;
     page.on("request", req => {
@@ -232,11 +237,36 @@ for (const [stageId, answer] of stages) {
         rewrittenTheme:ready.confirmed.initial, sourceDetails:ready.confirmed.sourceDetails,
       });
       await page.reload();
-      await expect(step.getByText("已生成问题方向卡")).toBeVisible();
+      await expect(step.getByText("已生成：问题方向卡")).toBeVisible();
       await expect(page.locator('[data-aidt-artifact-stage="1"]')).toContainText(remainingAnswers[1][1]);
       const afterGeneration = operations.list.out.parse(await aidtFixtureApi(page, "/projects/" + projectId + "/aidt/stages"));
       expect(afterGeneration.items.find(item => item.stageId === 2)?.unlocked).toBe(true);
       await page.screenshot({path:test.info().outputPath("confirmed-direction-card.png"),fullPage:true});
     }
+  });
+}
+
+for (const [stageId, answer] of stages) {
+  test(`stage ${stageId} saves a quick task entry through the dialog`, async ({page}) => {
+    test.setTimeout(stageId <= 2 ? 240_000 : 150_000);
+    await page.goto("/login");
+    await page.getByTestId("login-email").fill(FULLSTACK_E2E.leadEmail);
+    await page.getByTestId("login-password").fill(FULLSTACK_E2E.leadPassword);
+    await page.getByTestId("login-submit").click();
+    await expect(page).toHaveURL(/\/home$/);
+    const projectId = await createAidtFixtureProject(page, "原生对话收尾 · " + stageId);
+    const entity = await prepareGuideStage(page, projectId, stageId, true) ?? "group-report";
+    const stage = Math.min(stageId,6);
+    await page.goto(`/aidt/${projectId}?step=${stage}` + (stageId === 7 ? "&summary=1" : "&entity="+entity));
+    const task = page.getByLabel("本步材料进度").locator('[aria-current="step"] button');
+    await task.click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", {name:"取消", exact:true}).click();
+    await task.click();
+    await dialog.getByRole("textbox").fill(answer);
+    await dialog.getByRole("button", {name:"确定",exact:true}).click();
+    await expect(dialog).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByTestId("aidt-field-guide").getByText(answer, {exact:true}).first()).toBeVisible();
   });
 }

@@ -375,7 +375,11 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
     && (turnField?.id === "usage" || turnField?.id === "verificationGoal");
   const showTurn = !!turnField && !outlinePending && (!artifactConfirmed || pendingIdeaField) && !round && !state?.waitingFor
     && (!materialPrompt || (turnField.id === "quote" && materials.hasTranscriptExcerpt));
-  const progress = state && <AidtMaterialProgress state={state} fields={fields} showUpcoming={stageId === 1} />;
+  const progress = state && <AidtMaterialProgress state={state} fields={fields} showUpcoming={stageId === 1}
+    disabled={disabled} edit={!readOnly && (showTurn || outlinePending) ? async (field, value, revision) => {
+      if (operation.current || disabled || revision !== state.revision) throw new Error("任务已更新");
+      await saveDirectField({action: "propose", fieldId: field.id, value, expectedRevision: revision, operationId: crypto.randomUUID()});
+    } : undefined} />;
   return <section data-testid="aidt-field-guide" aria-label="步骤进度" className="space-y-3 px-3 py-3 text-14">
     {materialSlot ? createPortal(progress, materialSlot) : progress}
     <header aria-label="本步引导" className="space-y-2">
@@ -388,7 +392,7 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
     {state && <>
       {!!state.exchanges?.length && !reading && <GuideArchive exchanges={state.exchanges} />}
       {discoveryPrompt && !outlinePending && !artifactConfirmed && <p role="status">{discoveryPrompt}</p>}
-      {showTurn && turnField && <AidtGuideTurn key={JSON.stringify([turnField.id, state.revision])} field={turnField}
+      {showTurn && turnField && (!materialSlot || !!state.proposal) && <AidtGuideTurn key={JSON.stringify([turnField.id, state.revision])} field={turnField}
         composerAvailable={!readOnly && !waitingForStepAgent && !!host?.available && !host.occupied && host.projectId === projectId}
         draftKey={actor?.userId && actor.currentOrgId ? JSON.stringify(["aidt-answer", actor.currentOrgId, actor.userId, projectId, stageId, entityId, turnField.id, state.revision]) : undefined}
         proposal={state.proposal?.value} suggestedValue={state.suggestedValue} readOnly={readOnly} disabled={disabled}

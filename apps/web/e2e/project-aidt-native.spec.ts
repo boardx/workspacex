@@ -615,7 +615,6 @@ test("AIDT first step starts in native Chat and hands a confirmed issue and refl
   await expect(logo).toHaveCount(0);
   const openCardTools = async (card: Page) => {
     const opened = card.waitForEvent("popup");
-    await card.getByLabel("讨论选项").click();
     await card.getByRole("link", { name: /工具与历史对话/ }).click();
     const tools = await opened;
     await expect(tools.getByRole("link", { name: "返回卡片引导" })).toBeVisible();
@@ -845,7 +844,6 @@ test("AIDT Step 7 opens after six confirmed stages and persists the reviewed Mar
   expect(persisted.data.stage.content.draft.fields.reflection).toBe(snapshots[5]!.reflection);
 
   const opened = page.waitForEvent("popup");
-  await page.getByLabel("讨论选项").click();
     await page.getByRole("link", { name: /工具与历史对话/ }).click();
   const toolsPage = await opened;
   const actions = toolsPage.getByTestId("aidt-report-chat-actions");
