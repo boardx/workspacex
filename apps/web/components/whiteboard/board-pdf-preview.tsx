@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { getDocument, PDFWorker, type PDFDocumentProxy, type RenderTask } from "pdfjs-dist";
+import { boardFileFrame } from "./board-file-thumbnail";
 import { Button } from "@/components/ui/button";
 
-export function BoardPdfPreview({ bytes }: { bytes: Uint8Array<ArrayBuffer> }) {
+export function BoardPdfPreview({ bytes, onThumbnail }: { bytes: Uint8Array<ArrayBuffer>; onThumbnail?: (thumbnail: HTMLCanvasElement) => void }) {
   const [document, setDocument] = useState<PDFDocumentProxy | null>(null);
   const [page, setPage] = useState(1);
   const [rendered, setRendered] = useState(0);
@@ -61,14 +62,19 @@ export function BoardPdfPreview({ bytes }: { bytes: Uint8Array<ArrayBuffer> }) {
         target.height = Math.ceil(viewport.height);
         renderTask = pdfPage.render({ canvas: target, viewport, annotationMode: 0 });
         await renderTask.promise;
-        if (active) setRendered(page);
+        if (!active) return;
+        setRendered(page);
+        if (page === 1 && onThumbnail) {
+          const thumbnail = boardFileFrame(target, target.width, target.height);
+          if (thumbnail) onThumbnail(thumbnail);
+        }
       } catch {
         if (active) setFailed(true);
       }
     };
     void renderPage();
     return () => { active = false; renderTask?.cancel(); };
-  }, [document, page]);
+  }, [document, page, onThumbnail]);
 
   if (failed) return <p role="status">此 PDF 暂时无法预览，可以下载后打开。</p>;
 
