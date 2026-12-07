@@ -76,12 +76,12 @@
 | UIUX | 缩窄时搜索和创建容易互相压缩 | ✅ 研究与问卷分行 |
 | UIUX | 白板筛选用独立描边容器，视觉权重偏高 | ✅ 去除外框，保留分隔和可访问的筛选区；320px 实测无横向溢出<br>![实页截图 05](workspace-app-experience-shots/05-whiteboard-desktop-empty.jpg)<br>![实页截图 06](workspace-app-experience-shots/06-whiteboard-mobile-no-results.jpg) |
 | UIUX | 窄屏的多标签溢出是否可读 | ✅ 管理员创建真实中英文长标签并在 320px 下同时选中，中文换成两行，按钮高度随内容增加，两种标签和页面均无横向溢出 |
-| 信息架构 | 研究状态筛选藏在折叠行 | ✅ 状态筛选和数量直接显示在结果区上方；研究列表组件回归通过 |
+| 信息架构 | 研究状态筛选藏在折叠行 | ✅ 普通成员有草稿时看到结果上方的进行中、需要处理和已完成，以及对应计数。<br>![实页截图 33](workspace-app-experience-shots/33-member-research-draft.jpg)<br>![实页截图 34](workspace-app-experience-shots/34-member-research-no-results.jpg) |
 | 信息架构 | 项目状态与标签分别分布在两行 | ✅ 搜索、状态和标签统一在同一个筛选区域；项目列表组件回归通过<br>![实页截图 10](workspace-app-experience-shots/10-projects-desktop.jpg) |
 | 信息架构 | 同时过滤标题和标签的范围是否清楚 | ◐ 研究、问卷、项目、设计、访谈和转写实页写明名称或标签，对话明确限定标题。跨列表的检索结果样本仍待补验。<br>![实页截图 11](workspace-app-experience-shots/11-research-desktop.jpg)<br>![实页截图 13](workspace-app-experience-shots/13-survey-desktop.jpg)<br>![实页截图 23](workspace-app-experience-shots/23-member-design-empty.jpg)<br>![实页截图 20](workspace-app-experience-shots/20-member-recordings-empty.jpg)<br>![实页截图 18](workspace-app-experience-shots/18-member-chat-title-match.jpg) |
-| 设计思维 | 用户输错关键词时能否一键恢复 | ◐ 白板和普通成员对话实测可清除并回焦。研究已改为一次解除状态、标签和关键词，组合筛选自动化回归通过；研究与问卷实页仍待补验。<br>![实页截图 06](workspace-app-experience-shots/06-whiteboard-mobile-no-results.jpg)<br>![实页截图 16](workspace-app-experience-shots/16-member-chat-search-empty.jpg)<br>![实页截图 17](workspace-app-experience-shots/17-member-chat-search-restored.jpg) |
-| 设计思维 | 有权限但没有数据时能否完成第一步 | ◐ 组织管理员已走通白板、问卷、访谈及反馈草稿的首步。普通成员在独立转写空页打开有焦点的创建表单；研究已见入口，有效建档待补。<br>![实页截图 05](workspace-app-experience-shots/05-whiteboard-desktop-empty.jpg)<br>![实页截图 11](workspace-app-experience-shots/11-research-desktop.jpg)<br>![实页截图 12](workspace-app-experience-shots/12-interview-desktop.jpg)<br>![实页截图 13](workspace-app-experience-shots/13-survey-desktop.jpg)<br>![实页截图 20](workspace-app-experience-shots/20-member-recordings-empty.jpg)<br>![实页截图 21](workspace-app-experience-shots/21-member-recordings-create.jpg) |
-| 设计思维 | 研究进行中和完成态是否容易区分 | ◐ 有状态与恢复动作，待真实任务计时 |
+| 设计思维 | 用户输错关键词时能否一键恢复 | ◐ 白板、对话和研究均已实测清除并回焦。研究使用真实草稿复验状态加关键词一次清除、记录恢复，标签组合另有组件回归。问卷实页待补。<br>![实页截图 06](workspace-app-experience-shots/06-whiteboard-mobile-no-results.jpg)<br>![实页截图 16](workspace-app-experience-shots/16-member-chat-search-empty.jpg)<br>![实页截图 17](workspace-app-experience-shots/17-member-chat-search-restored.jpg)<br>![实页截图 34](workspace-app-experience-shots/34-member-research-no-results.jpg)<br>![实页截图 35](workspace-app-experience-shots/35-member-research-filters-restored.jpg) |
+| 设计思维 | 有权限但没有数据时能否完成第一步 | ✅ 组织管理员已走通白板、问卷、访谈及反馈草稿的首步。普通成员打开转写创建表单，并从空列表建立研究草稿。计划生成失败后可从历史列表重新打开同一草稿，原输入保留。<br>![实页截图 05](workspace-app-experience-shots/05-whiteboard-desktop-empty.jpg)<br>![实页截图 11](workspace-app-experience-shots/11-research-desktop.jpg)<br>![实页截图 12](workspace-app-experience-shots/12-interview-desktop.jpg)<br>![实页截图 13](workspace-app-experience-shots/13-survey-desktop.jpg)<br>![实页截图 20](workspace-app-experience-shots/20-member-recordings-empty.jpg)<br>![实页截图 21](workspace-app-experience-shots/21-member-recordings-create.jpg)<br>![实页截图 32](workspace-app-experience-shots/32-member-research-plan-failed.jpg)<br>![实页截图 33](workspace-app-experience-shots/33-member-research-draft.jpg) |
+| 设计思维 | 研究进行中和完成态是否容易区分 | ◐ 真实草稿显示第 1 / 3 步与继续动作。已完成记录和真实任务耗时待补。<br>![实页截图 33](workspace-app-experience-shots/33-member-research-draft.jpg) |
 
 ### 05 从链接继续工作
 
@@ -94,7 +94,7 @@
 | 信息架构 | 研究详情之前依赖局部导航事件恢复 | ✅ 增加规范深链接 |
 | 信息架构 | 项目内新开研究报告可能丢失项目来源 | ✅ 深链接携带原项目上下文 |
 | 信息架构 | 录音页面、浏览器标签、侧栏使用不同名称 | ✅ 统一应用名，记录详情沿用记录名称 |
-| 设计思维 | 用户如何继续进行中的研究 | ✅ 保留普通点击的既有继续语义 |
+| 设计思维 | 用户如何继续进行中的研究 | ✅ 从历史列表点「完善研究内容」打开同一草稿 ID，恢复原输入。<br>![实页截图 33](workspace-app-experience-shots/33-member-research-draft.jpg) |
 | 设计思维 | 用户能否将研究链接直接复制给同事 | ✅ 有可复制的规范地址，接收方权限待真实账号验收 |
 | 设计思维 | 用户可否在两条研究之间新开标签对照 | ✅ 采用链接语义，保留修饰键的浏览器行为 |
 
@@ -156,7 +156,7 @@
 | 信息架构 | 草稿返回反馈、设计和平台收件箱的关系 | ◐ 普通成员在草稿页看到私有与正式提交的区别，在独立设计页看到收件箱反馈的设计入口；平台角色接收链路待验。<br>![实页截图 24](workspace-app-experience-shots/24-member-feedback-drafts.jpg)<br>![实页截图 23](workspace-app-experience-shots/23-member-design-empty.jpg) |
 | 设计思维 | 停止录音失败时用户是否知道哪些已保存 | ○ 真实失败链路待测 |
 | 设计思维 | 用户能否从过期未读快速回到有效工作 | ○ 使用测试账号验证 |
-| 设计思维 | 修订、重试和取消会不会丢失已输入内容 | ○ 需真实数据失效演练 |
+| 设计思维 | 修订、重试和取消会不会丢失已输入内容 | ◐ 研究计划生成失败后，原目标仍在。返回历史列表并重新打开仍有原输入。其他应用的重试和取消保留待补。<br>![实页截图 32](workspace-app-experience-shots/32-member-research-plan-failed.jpg)<br>![实页截图 33](workspace-app-experience-shots/33-member-research-draft.jpg) |
 
 ### 10 治理、无障碍和发布验收
 
@@ -169,7 +169,7 @@
 | 信息架构 | 组织后台与平台后台入口应根据角色区分 | ✅ 目录原样复用可见性规则<br>![实页截图 03](workspace-app-experience-shots/03-mobile-admin-selected.jpg)<br>![实页截图 30](workspace-app-experience-shots/30-member-platform-denied.jpg) |
 | 信息架构 | 大脑、个人资料和组织设置需要清楚作用范围 | ✅ 普通成员个人资料显示「我的记忆」，大脑显示个人记忆与会话。组织管理员的组织资料在组织后台下。<br>![实页截图 29](workspace-app-experience-shots/29-member-profile.jpg)<br>![实页截图 25](workspace-app-experience-shots/25-member-brain.jpg)<br>![实页截图 01](workspace-app-experience-shots/01-org-admin-desktop.jpg) |
 | 信息架构 | 外部共享、详情、预览和用户应用如何分层 | ◐ 已按真实导航和内部详情取样 |
-| 设计思维 | 所有入口的改动后实页截图是否齐全 | ◐ 当前归档 31 张含普通成员、组织管理员。仍缺平台运营正向流程、部分有数据和故障恢复状态。 |
+| 设计思维 | 所有入口的改动后实页截图是否齐全 | ◐ 当前归档 35 张含普通成员、组织管理员。仍缺平台运营正向流程、部分有数据和故障恢复状态。 |
 | 设计思维 | 权限不足、网络失败和返回的恢复路径是否可预测 | ◐ 组织管理员仅看到组织后台入口。普通成员直接访问平台 Agent 目录收到角色限制提示；对话页已改用角色对应的指引，平台拒绝页本身及网络失败的恢复待复验。<br>![实页截图 03](workspace-app-experience-shots/03-mobile-admin-selected.jpg)<br>![实页截图 30](workspace-app-experience-shots/30-member-platform-denied.jpg)<br>![实页截图 31](workspace-app-experience-shots/31-member-chat-agent-guidance.jpg) |
 | 设计思维 | devapp 发布后是否可从普通角色复现完整路径 | ○ 需要发布后复验 |
 
@@ -214,3 +214,5 @@
 普通成员追加图 14–30 取自 2026 年 12 月 7 日的本机隔离候选版 `8ede3d505dad60d7e92794bd4deb2dbb1235f97b`。使用真实登录、API 和数据库，图像为 1920 × 1050 的 Chrome 原窗口截图。对话与研究的清除和回焦共通过 38 项组件回归，其中对话清除及回焦另经实际浏览器复验。各图直接嵌在对应条目。首批图 01–13 仍使用上文记录的候选提交。
 
 图 31 取自候选版 `9e53ceb2b`，记录 1920 × 1050 Chrome 窗口中普通成员的无 Agent 状态。组织管理员的对应分支通过组件测试，正向浏览器流程待补。
+
+图 32–35 使用同一普通成员及 Chrome 窗口，覆盖 `/research` 和持久化的研究草稿。图 32 记录计划生成失败且需求输入保留，图 33 记录返回列表后仍可恢复草稿，图 34 和 35 记录组合条件无匹配和清除后回焦。
