@@ -62,7 +62,7 @@ function GuideArchive({ exchanges }: { exchanges: NonNullable<AidtGuideState["ex
 }
 
 function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, artifactRevision, artifactConfirmed,
-  entityTitle, expectedOutput, interviewMaterials, onGenerate, onArtifactChanged, onProgressChanged,
+  expectedOutput, interviewMaterials, onGenerate, onArtifactChanged, onProgressChanged,
   verificationConfirmed, onConfirmVerification, workshopHref, testMaterialsConfirmed, onConfirmTestMaterials }: Props) {
   const actor = useOptionalSession()?.session;
   const scope = React.useMemo(() => ({ projectId, stageId, entityId, sessionToken }), [projectId, stageId, entityId, sessionToken]);
@@ -374,13 +374,16 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
   const showTurn = !!turnField && !outlinePending && (!artifactConfirmed || pendingIdeaField) && !round && !state?.waitingFor
     && (!materialPrompt || (turnField.id === "quote" && materials.hasTranscriptExcerpt));
   return <section data-testid="aidt-field-guide" aria-label="步骤进度" className="space-y-3 px-3 py-3 text-14">
-    {!conversationOnly && <header>
-      <h2 className="text-16 font-semibold">{entityTitle || step?.title || "总结归档"}</h2>
-      <p>{step?.summary ?? "回顾前六步确认的成果，整理团队分工、实施进展和研究证据。"}</p>
-      <p className="text-muted-foreground">{artifactConfirmed ? "已生成" + output : "本步产物：" + output}</p>
-    </header>}
+    {state && stageId === 1 && <AidtMaterialProgress state={state} fields={fields} showUpcoming />}
+    <header aria-label="本步引导" className="space-y-2">
+      <h2 className="flex items-center gap-2 text-16 font-semibold"><span aria-hidden className="rounded-full bg-red-50 px-2 py-1 text-12 text-red-700">AI</span>AIDT · {step?.title ?? "生成项目报告"}</h2>
+      <p>{step?.summary ?? "汇总前六步成果，完成项目报告。"}</p>
+      <p>{artifactConfirmed ? "已生成：" : "最终产出："}{output}</p>
+      <p>{step?.opening ?? "请逐章核对小组的项目报告，再确认并导出。"}</p>
+      {showTurn && turnField && <p className="text-12 text-muted-foreground">每轮只提示当前需要的一项。当前输入：<strong>{turnField.label}</strong>。</p>}
+    </header>
     {state && <>
-      <AidtMaterialProgress state={state} fields={fields} showUpcoming={stageId === 1} />
+      {stageId > 1 && <AidtMaterialProgress state={state} fields={fields} />}
       {!!state.exchanges?.length && !reading && <GuideArchive exchanges={state.exchanges} />}
       {discoveryPrompt && !outlinePending && !artifactConfirmed && <p role="status">{discoveryPrompt}</p>}
       {showTurn && turnField && <AidtGuideTurn key={JSON.stringify([turnField.id, state.revision])} field={turnField}
