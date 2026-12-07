@@ -6,7 +6,7 @@ import { ApiError } from "@/lib/api-client";
 const {
   replace, listPersonalThreads, getThread, createPersonalThread, renameThread, deleteThread,
   listThreadArtifacts, listThreadAttachments,
-  listCapabilities, sessionState,
+  listCapabilities, sessionState, activeRole,
 } = vi.hoisted(() => ({
   replace: vi.fn(),
   listPersonalThreads: vi.fn(),
@@ -17,6 +17,7 @@ const {
   listThreadArtifacts: vi.fn(),
   listThreadAttachments: vi.fn(),
   listCapabilities: vi.fn(),
+  activeRole: { org: "consultant" },
   sessionState: {
     sessionToken: "provider-bearer",
     currentOrgId: "org-current",
@@ -29,6 +30,7 @@ const {
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace }) }));
 vi.mock("@/components/session/session-provider", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/components/session/session-provider")>()),
+  useOptionalSession: () => ({ identity: { orgRole: activeRole.org } }),
   useSession: () => ({ status: "authenticated", session: sessionState, identity: null, error: null }),
 }));
 vi.mock("@/components/shell/app-shell", () => ({
@@ -77,6 +79,7 @@ beforeEach(() => {
   listThreadAttachments.mockResolvedValue({ items: [] });
   // 「跨用户隔离」一节的用例会在文件级共享的 sessionState 上改 userId/sessionToken
   // 来模拟换用户，且不做还原——这里每个用例开始前都复位，避免后面的用例读到残留值。
+  activeRole.org = "consultant";
   sessionState.userId = "user-current";
   sessionState.sessionToken = "provider-bearer";
 });
@@ -309,11 +312,8 @@ describe("PersonalChatScreen — agent 下拉（#594 后续：消灭手填 agent
     expect(screen.queryByTestId("personal-chat-agent-id")).not.toBeInTheDocument();
   });
 
-  /**
-   * 硬性要求第 3 条：组织里一个 agent 都没有时不能死锁——必须显示清楚的提示，
-   * 而不是一个空白/无提示的"没有可选 Agent"就此卡死。
-   */
-  it("组织里一个 agent 都没有 ⇒ 显示明确提示引导去后台创建，不是空白卡死", async () => {
+  it.each(["consultant", "admin"])("没有可用 Agent 时为 %s 显示可执行的下一步", async (orgRole) => {
+    activeRole.org = orgRole;
     listPersonalThreads.mockResolvedValue(THREAD_LIST_WITH_ONE);
     getThread.mockResolvedValue(THREAD_DETAIL);
     listCapabilities.mockResolvedValue([]);
@@ -321,9 +321,14 @@ describe("PersonalChatScreen — agent 下拉（#594 后续：消灭手填 agent
     render(<PersonalChatScreen initialThreadId="thr-1" />);
 
     const hint = await screen.findByTestId("personal-chat-no-agents-hint");
-    expect(hint).toHaveTextContent("后台创建一个 Agent");
-    const link = hint.querySelector("a");
-    expect(link).toHaveAttribute("href", "/platform-admin/agent");
+    expect(hint).toHaveTextContent("这个组织还没有可用的 Agent");
+    if (orgRole === "admin") {
+      expect(within(hint).getByRole("link", { name: "管理组织 Agent" }))
+        .toHaveAttribute("href", "/org-admin/agent?screen=manage");
+    } else {
+      expect(hint).toHaveTextContent("请联系组织管理员启用后再发消息");
+      expect(within(hint).queryByRole("link")).not.toBeInTheDocument();
+    }
   });
 
   it("listCapabilities 失败 ⇒ 展示诚实的错误态 + 重试按钮，不是假装没有 agent", async () => {
