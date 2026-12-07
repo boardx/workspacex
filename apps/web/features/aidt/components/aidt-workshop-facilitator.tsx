@@ -70,7 +70,7 @@ export function WorkshopFacilitator({ stage, photoSlot }: { stage: number; photo
       }
     };
   }, [enabled, replay]);
-  useEffect(() => { try { setEnabled(sessionStorage.getItem("aidt-spoken-intro") === "on"); } catch {} }, []);
+  useEffect(() => { try { setEnabled(sessionStorage.getItem("aidt-spoken-intro") !== "off"); } catch { setEnabled(true); } }, []);
   const [voiceInterrupt, setVoiceInterrupt] = useState(false);
   const stopSpeech = useCallback(() => {
     detach.current?.();
