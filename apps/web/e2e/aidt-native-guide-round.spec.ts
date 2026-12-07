@@ -51,8 +51,8 @@ for (const [stageId, answer] of stages) {
     const read = async () => AidtGuideState.parse(await aidtFixtureApi(page, guideBrowserScope(page).guidePath));
     const before = await read();
     expect(before.currentField).not.toBeNull();
-    const progress = page.getByRole("region", {name:"本步材料进度"});
-    await expect(progress.locator('[aria-current="step"]')).toContainText(before.currentField!.label);
+    const materialProgress = page.getByRole("region", {name:"本步材料进度"});
+    await expect(materialProgress.locator('[aria-current="step"]')).toContainText(before.currentField!.label);
     await expect(step.getByRole("region", {name:"本步材料进度"})).toHaveCount(0);
     await expect(page.getByRole("link", {name:/工具与历史对话/})).toBeHidden();
     const requests: string[] = [];

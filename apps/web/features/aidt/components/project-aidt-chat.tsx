@@ -6,6 +6,7 @@ import { interviewDirectCommand, isAidtProtectiveMaterialCommand, isAidtRawMater
 import { AidtMaterialPreflight, AidtMaterialTurnContext, AidtNativeTurnContext, AidtStepAgentContext } from "./aidt-native-turn-context";
 import type { ComposerOfferResult } from "@/lib/chat-workbench/use-composer-draft";
 import { ChatHostConversationContext } from "@/components/chat/chat-host-panel";
+import { WorkshopOptionsContext } from "./aidt-card-layout";
 import { createPortal } from "react-dom";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
@@ -90,6 +91,7 @@ function AidtAgentRunContext({ defaultAgentId, selector, scope, onRunAccepted, p
 }
 
 function EnabledAidtChat({ projectId, step, thread, returnRevision, returnEntity, savedContextRefs = [], sharedContextRefs = [], sharedContextReady = true, onResolvedThread, purpose, entityId, entityRevision, sourceEntityId, sourceRevision, taskHref, referencePanel, threadShareTarget, offerInitial, interviewPhase, guidedInterview, guide }: AidtChatProps) {
+  const optionsSlot = React.useContext(WorkshopOptionsContext);
   const conversation = React.useContext(ChatHostConversationContext);
   const { session } = useSession();
   const requestedThread = entityId ? null : thread;
@@ -235,13 +237,14 @@ function EnabledAidtChat({ projectId, step, thread, returnRevision, returnEntity
     {purpose !== "report" && returnRevision != null && <details className="border-b border-border px-4 py-2 text-12 text-muted-foreground" data-testid="aidt-chat-return-context"><summary className="cursor-pointer">历史返工反思 · {returnContext.status === "loading" ? "读取中" : returnContext.status === "ready" ? `第6步 V${returnContext.items[0]?.revision}` : "尚未带入AI"}</summary><p className="mt-2">仅参考与本步匹配的已保存历史修订。编辑者确认不代表全组同意或证据已核实；学生保有方向选择与讨论主导权。</p>{returnContext.items.map((item) => <div key={item.revision} className="mt-2"><p>第6步 V{item.revision} → 第{item.targetStage}步{item.truncated ? " · 内容已截断" : ""}</p><p className="mt-1">原问题来源（学生记录，尚未核实）：{item.questionSourceStageRevision == null ? "未绑定共享版本" : `第5步 V${item.questionSourceStageRevision}`}；不替换为当前第5步版本。</p><pre aria-label="AI参考的历史返工反思" className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words font-sans text-12">{JSON.stringify(item.fields, null, 2)}</pre></div>)}{returnContext.issues.length > 0 && <div role="status" className="mt-2"><p>这份反思尚未用于AI：可能读取失败、无权限、修订不匹配，或学生尚未确认返回本步。请核对第6步历史后重试；所选反思不可用时本次发送不会降级丢弃它。</p><Button size="sm" variant="outline" onClick={() => setReturnRetry((value) => value + 1)}>重新读取返工反思</Button></div>}</details>}
     {session?.sessionToken && <AidtRunContextReceipt projectId={projectId} threadId={current.value.threadId} runId={acceptedRun?.scope === requestScope ? acceptedRun.runId : null} sessionToken={session.sessionToken} lifecycleKey={requestScope} expected={purpose === "report" ? {purpose:"summary"} : {purpose:"stage",stageId:step.id as 1|2|3|4|5|6}} />}
   </>;
+  const optionsMenu = !guidedInterview && (guide || cardHistory) && <details open={!guide} className="self-end text-12 text-muted-foreground"><summary className="cursor-pointer rounded-control px-2" aria-label="讨论选项">更多</summary>
+      <a className="rounded-control px-2 py-1 text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+        href={modeHref} target={guide ? "_blank" : undefined} rel={guide ? "noopener noreferrer" : undefined}>{guide ? "工具与历史对话 ↗" : "返回卡片引导"}</a></details>;
   return <CopilotKitV2AgentSelectionProvider key={requestScope} initialAgentId={current.value.defaultAgentId} restoreAgentFromHistory={!current.value.defaultAgentId}>
     <AidtAgentRunContext defaultAgentId={current.value.defaultAgentId} scope={{orgId:session?.currentOrgId ?? "",userId:session?.userId ?? "",sessionToken:session?.sessionToken ?? "",projectId,threadId:current.value.threadId,task:JSON.stringify([requestScope,purpose ?? "stage",step.id])}} selector={contextSelector} prepareMaterial={prepareMaterial} onRunAccepted={acceptRun} onAttemptStarted={beginRun}><ChatHostNavigationProvider value={{ projectId, returnHref: entityId && taskHref ? taskHref : purpose === "report" ? aidtReportChatHref(projectId, { tool: "report", threadId: current.value.threadId, stageThread: currentStageQuery(projectId, step.id).get("thread"), returnRevision: currentStageQuery(projectId, step.id).get("returnRevision") }) : aidtHref(projectId, step.id, { tool: "whiteboard", thread: current.value.threadId, returnRevision: currentStageQuery(projectId, step.id).get("returnRevision") }) }}><CopilotKitV2Providers>
     <div className="flex h-full min-h-0 flex-col"><p className="sr-only" data-testid="aidt-step-skill">{current.value.skillName}</p>
     {guidedInterview && <p className="shrink-0 px-4 py-2 text-13" aria-label="访谈提示">你们最想问受访者什么？写下想问的问题，也可以说「帮我拟几个」。确认提纲后，可以上传访谈录音或开始现场录音。</p>}
-    {!guidedInterview && (guide || cardHistory) && <details open={!guide} className="self-end text-12 text-muted-foreground"><summary className="cursor-pointer rounded-control px-2" aria-label="讨论选项">更多</summary>
-      <a className="rounded-control px-2 py-1 text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring"
-        href={modeHref} target={guide ? "_blank" : undefined} rel={guide ? "noopener noreferrer" : undefined}>{guide ? "工具与历史对话 ↗" : "返回卡片引导"}</a></details>}
+    {optionsSlot ? createPortal(optionsMenu, optionsSlot) : optionsMenu}
     {!guide && current.value.latestVersionId && current.value.latestVersionId !== current.value.versionId && session?.currentOrgId && session.userId && session.sessionToken && <AidtSkillUpdate key={JSON.stringify([requestScope, current.value.versionId, current.value.latestVersionId])} projectId={projectId} step={step} current={current.value} identity={{ orgId: session.currentOrgId, userId: session.userId, sessionToken: session.sessionToken }} threadHref={path} purpose={purpose} />}
     {!guide && purpose !== "report" && !sharedContextReady && <p role="status" className="border-b border-border px-4 py-2 text-12 text-muted-foreground" data-testid="aidt-chat-context-pending">小组保存版本尚未就绪。请完成材料读取或重试后发送，草稿已保留。</p>}
     {purpose === "report" && session?.currentOrgId && session.userId && session.sessionToken && <AidtSummaryChatContext compact={Boolean(entityId)} reportEntityId={entityId} scope={{ projectId, orgId: session.currentOrgId, userId: session.userId, sessionToken: session.sessionToken, lifecycleKey: requestScope }} threadId={current.value.threadId} onSelectorChange={selectSummary} />}
