@@ -19,11 +19,12 @@ import { CapabilityPicker } from "@/components/chat/chat-task-workbench-capabili
 import { ChatSkillMountPanel } from "@/components/chat/chat-skill-mount-panel";
 import { ChatComposerAttachmentStrip } from "@/components/chat/chat-composer-attachments";
 import { Button } from "@/components/ui/button";
+import { PersonalDecisionDraft } from "./personal-decision-draft";
 import type { CopilotKitV2PanelViewProps } from "@/components/chat/copilotkit-v2-panel-body";
 
-export type NativeChatComposerProps = Pick<CopilotKitV2PanelViewProps, "EMPTY_INPUT_REASON" | "actingAgentId" | "agent" | "agentOptions" | "archived" | "attach" | "attachDisabled" | "attachOpen" | "canWrite" | "cancellation" | "composerInputRef" | "composerMirrorRef" | "emptySendHint" | "flashEmptySendHint" | "initialChatThreadId" | "inputDraft" | "interjectPending" | "micDevices" | "onComposerScroll" | "onSelectAgent" | "onSkillMentionMounted" | "orgId" | "recomputeMention" | "runIsRunning" | "selectedAgentId" | "send" | "sendDisabled" | "sendDisabledReason" | "sendWhileRunning" | "serverQueue" | "sessionToken" | "setAttachOpen" | "setEmptySendHint" | "setError" | "setInputDraft" | "setMountedSkillsCount" | "setSkillOpenRequest" | "setSkillTrigger" | "skillMention" | "skillOpenRequest" | "skillTrigger" | "speech" | "threadId" | "voice">;
+export type NativeChatComposerProps = Pick<CopilotKitV2PanelViewProps, "EMPTY_INPUT_REASON" | "actingAgentId" | "agent" | "agentOptions" | "archived" | "attach" | "attachDisabled" | "attachOpen" | "canWrite" | "cancellation" | "composerInputRef" | "composerMirrorRef" | "decisionDraftScope" | "emptySendHint" | "flashEmptySendHint" | "initialChatThreadId" | "inputDraft" | "interjectPending" | "micDevices" | "onComposerScroll" | "onSelectAgent" | "onSkillMentionMounted" | "orgId" | "projectId" | "recomputeMention" | "runIsRunning" | "selectedAgentId" | "send" | "sendDisabled" | "sendDisabledReason" | "sendWhileRunning" | "serverQueue" | "sessionToken" | "setAttachOpen" | "setEmptySendHint" | "setError" | "setInputDraft" | "setMountedSkillsCount" | "setSkillOpenRequest" | "setSkillTrigger" | "skillMention" | "skillOpenRequest" | "skillTrigger" | "speech" | "threadId" | "voice">;
 
-export function NativeChatComposer({EMPTY_INPUT_REASON, actingAgentId, agent, agentOptions, archived, attach, attachDisabled, attachOpen, canWrite, cancellation, composerInputRef, composerMirrorRef, emptySendHint, flashEmptySendHint, initialChatThreadId, inputDraft, interjectPending, micDevices, onComposerScroll, onSelectAgent, onSkillMentionMounted, orgId, recomputeMention, runIsRunning, selectedAgentId, send, sendDisabled, sendDisabledReason, sendWhileRunning, serverQueue, sessionToken, setAttachOpen, setEmptySendHint, setError, setInputDraft, setMountedSkillsCount, setSkillOpenRequest, setSkillTrigger, skillMention, skillOpenRequest, skillTrigger, speech, threadId, voice}: NativeChatComposerProps): JSX.Element {
+export function NativeChatComposer({EMPTY_INPUT_REASON, actingAgentId, agent, agentOptions, archived, attach, attachDisabled, attachOpen, canWrite, cancellation, composerInputRef, composerMirrorRef, decisionDraftScope, emptySendHint, flashEmptySendHint, initialChatThreadId, inputDraft, interjectPending, micDevices, onComposerScroll, onSelectAgent, onSkillMentionMounted, orgId, projectId, recomputeMention, runIsRunning, selectedAgentId, send, sendDisabled, sendDisabledReason, sendWhileRunning, serverQueue, sessionToken, setAttachOpen, setEmptySendHint, setError, setInputDraft, setMountedSkillsCount, setSkillOpenRequest, setSkillTrigger, skillMention, skillOpenRequest, skillTrigger, speech, threadId, voice}: NativeChatComposerProps): JSX.Element {
   const focusedSkill = useContext(FocusedSkillNameContext);
   const { t } = useI18n();
   const dictating = speech.listening || speech.connecting;
@@ -83,6 +84,20 @@ return (<div
               （深色 = 基线 ⊕ 已落定，浅灰 = 识别中 + 闪烁光标），textarea 自己的文字透明；
               textarea 仍是真实值的唯一载体（e2e 读的是 `inputValue()`），镜像只是颜色。
             */}
+            {!projectId && canWrite && !archived ? (
+              <div className="self-start">
+                <PersonalDecisionDraft
+                  key={decisionDraftScope}
+                  disabled={dictating || runIsRunning}
+                  inputDraft={inputDraft}
+                  onDraft={(draft) => {
+                    setInputDraft(draft);
+                    if (emptySendHint) setEmptySendHint(false);
+                  }}
+                  focusComposer={() => composerInputRef.current?.focus()}
+                />
+              </div>
+            ) : null}
             <div className="relative">
               {dictating ? (() => {
                 const dark = appendTranscript(speech.baseText, speech.committedText);
