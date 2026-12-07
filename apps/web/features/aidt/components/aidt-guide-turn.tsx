@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { AIDT_GUIDE_MESSAGE_LIMIT, aidtGuideDisplayValue, type AidtGuideField } from "@repo/contracts/aidt-workshop/guide";
 
 type Props = {
+  composerAvailable?: boolean;
   draftKey?: string;
   field: AidtGuideField;
   proposal?: string;
@@ -14,7 +15,7 @@ type Props = {
   submit: (action: "propose" | "confirm", value: string) => Promise<boolean | void>;
 };
 
-export function AidtGuideTurn({ draftKey, field, proposal, suggestedValue, ask, disabled, readOnly, submit }: Props) {
+export function AidtGuideTurn({ composerAvailable, draftKey, field, proposal, suggestedValue, ask, disabled, readOnly, submit }: Props) {
   const [restored] = useState(() => {
     try { return !readOnly && draftKey ? sessionStorage.getItem(draftKey) : null; } catch { return null; }
   });
@@ -31,6 +32,12 @@ export function AidtGuideTurn({ draftKey, field, proposal, suggestedValue, ask, 
   const maxLength = Math.min(field.maxLength, AIDT_GUIDE_MESSAGE_LIMIT);
   const valid = Boolean(text.trim()) && text.trim().length <= maxLength && (!field.choices || Object.hasOwn(field.choices, text));
   const coachButton = ask && <Button type="button" size="sm" variant="ghost" disabled={disabled} onClick={() => void ask()}>{proposal ? "请引导师点评" : "请引导师解释"}</Button>;
+  if (composerAvailable && !proposal && !editing && !field.choices && !suggestedValue) {
+    return <section aria-label="本轮任务" className="space-y-2">
+      <p className="whitespace-pre-wrap break-words">{field.prompt}</p>
+      <p className="text-12 text-muted-foreground">当前输入：{field.label}</p>
+    </section>;
+  }
   return <section aria-label="本轮任务" className="space-y-3 rounded-xl border border-border bg-card p-4">
     <p className="text-12 text-muted-foreground">{proposal ? "待核对" : "当前讨论"} · {field.label}</p>
     <p className="whitespace-pre-wrap break-words text-14">{proposal ? aidtGuideDisplayValue(field.id, proposal) : field.prompt}</p>

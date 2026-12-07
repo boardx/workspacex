@@ -75,6 +75,7 @@ import { listProjectResources, type ProjectResourceKind } from "@/lib/live-proje
 import { AidtEvidenceGuide } from "@/features/aidt/components/aidt-learning-guide";
 import { WorkshopReview, WorkshopShareStep } from "./aidt-workshop-review";
 import workshopStyles from "./aidt-workshop.module.css";
+import { ChatPhotoUploadSlot } from "@/components/chat/chat-photo-upload-slot";
 import { WorkshopFacilitator } from "./aidt-workshop-facilitator";
 import { AidtDashboard } from "@/features/aidt/components/project-aidt-dashboard";
 import { ProjectConversations } from "@/components/project/project-conversations";
@@ -150,6 +151,7 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
   const latestCanWrite = React.useRef(canWrite); latestCanWrite.current = canWrite;
   type UiState = { scope: string; drafts: AidtUiDrafts; checkpoints: Record<number, AidtReviewCheckpoint[]>; revision: number; reports: Record<string, { text: string; sourceRevision: number }> };
   const freshUi = React.useCallback((): UiState => ({ scope: uiScope, drafts: emptyAidtUiDrafts(), checkpoints: {}, revision: 0, reports: {} }), [uiScope]);
+  const [photoSlot, setPhotoSlot] = React.useState<HTMLSpanElement | null>(null);
   const [ui, setUi] = React.useState<UiState>(freshUi);
   const currentUi = ui.scope === uiScope ? ui : freshUi();
   React.useEffect(() => { setUi((old) => old.scope === uiScope ? old : freshUi()); }, [uiScope, freshUi]);
@@ -744,7 +746,7 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
       entityId={activeEntityId} sessionToken={checkpointScope.sessionToken} />}
     <div className={problemStep || activeEntityId ? "flex min-h-0 flex-1 flex-col" : "flex min-h-0 flex-1 flex-col xl:flex-row xl:gap-3 xl:p-3"}>
       <div className={problemStep || activeEntityId ? workshopStyles["stage-header"] : "shrink-0 px-3 xl:w-44 xl:px-0"}>
-        <div className="hidden items-center gap-3 lg:flex"><AidtSheetBrand /><strong>AIDT 七步工作坊</strong></div>
+        <div className="hidden items-center gap-3 lg:flex"><AidtSheetBrand /><div><strong>AIDT 七步工作坊</strong>{projectName && <p className="text-12 text-muted-foreground">{projectName}</p>}</div></div>
         <Link href={activeEntityId ? (directoryHref + (problemStep ? "&view=problems" : "&view=directory")) : aidtHref(projectId)} className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-control px-2 py-1 text-13 text-muted-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><ArrowLeft aria-hidden className="h-3.5 w-3.5" />{activeInterview ? "返回访谈列表" : activeEntityId ? problemStep ? "返回问题列表" : "返回产物列表" : "项目总览"}</Link>
         {problemStep || activeEntityId ? <div className="min-w-0 border-l border-border-subtle pl-3">
           <p className="break-words text-14 font-semibold">{reportMode ? "第 07 步 · 生成项目报告" : `第 ${String(step.id).padStart(2, "0")} 步 · ${step.title}`}</p>
@@ -755,6 +757,11 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
           {problemStep && advance}
         </>}
 
+        {(problemStep || activeEntityId) && <nav aria-label="工作坊导航" className={workshopStyles.navigation}>
+          <Link href="/aidt">小组大厅</Link>
+          {activeEntityId && <Link href={aidtHref(projectId)}>项目总览</Link>}
+          <Link href={aidtHref(projectId) + "?view=review"}>成果回顾</Link>
+        </nav>}
         {activeEntityId && <div ref={setThreadShareTarget} className="ml-2 flex shrink-0 items-center" />}
       </div>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -767,8 +774,8 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
         {syntheticInterview && activeInterview && canWrite && <AidtInterviewSaveState key={interviewScope} controller={shared} editPending={interviewEditScope === interviewScope} signature={aidtSharedDraftSignature(currentUi.drafts[2]!)} />}
         <div className="flex min-h-0 flex-1 overflow-hidden">
           <AidtAssistantPanel open fullPage flush={Boolean(activeEntityId)} onClose={() => undefined}>
-            <AidtCardLayout key={threadResolutionScope} stage={guideStageId ?? step.id} title={step.id === 2 ? "访谈产物" : "本步产物"} expectedOutput={expectedOutput} artifact={confirmedOutput}>
-              <WorkshopFacilitator stage={reportMode ? 7 : step.id} />
+            <ChatPhotoUploadSlot.Provider value={photoSlot}><AidtCardLayout key={threadResolutionScope} stage={guideStageId ?? step.id} title={step.id === 2 ? "访谈产物" : "本步产物"} expectedOutput={expectedOutput} artifact={confirmedOutput}>
+              <WorkshopFacilitator photoSlot={canWrite ? setPhotoSlot : undefined} stage={reportMode ? 7 : step.id} />
               {problemStep && <ol className={workshopStyles["problem-progress"]} aria-label="命题讨论进度">
                 {(["people", "scene", "initial"] as const).map((key, index, keys) => {
                   const done = Boolean(problemDraft.fields[key]?.trim());
@@ -871,7 +878,7 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
                 {reportMode ? <Button asChild size="sm" variant="primary"><Link href={aidtHref(projectId) + "?view=review"}>回顾工作坊成果</Link></Button> : advance}
                 <Link href={aidtHref(projectId)} className="text-13 underline">返回工作坊总览</Link>
               </nav>}
-            </AidtCardLayout>
+            </AidtCardLayout></ChatPhotoUploadSlot.Provider>
           </AidtAssistantPanel>
         </div>
       </div>

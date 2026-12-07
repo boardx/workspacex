@@ -145,6 +145,7 @@ export function CollaborativeThinkingEditor({ stickyDraft, artifactFocus, organi
   const contentPort = useMemo(() => new ContentObjectCommandPort(doc), [doc]);
   const spatialPort = useMemo(() => new SpatialRelationshipCommandPort(doc), [doc]);
   const imageScope = useMemo(() => ({ boardId, doc, currentUserId }), [boardId, doc, currentUserId]);
+  const [fileThumbnails, setFileThumbnails] = useState<{ scope: typeof imageScope; tiles: Map<string, HTMLCanvasElement> } | null>(null);
   const { queue: imageQueue, imageSession, imageRevision } = useBoardImageLoading(boardId, imageScope, model.objects);
   const [selected, setSelected] = useState<string[]>([]), [tool, setTool] = useState<BoardFabricTool>("select"), [creationTool, setCreationTool] = useState<BoardCreationTool>(null);
   const selectedIds = useMemo(() => new Set(selected), [selected]);
@@ -242,7 +243,17 @@ export function CollaborativeThinkingEditor({ stickyDraft, artifactFocus, organi
     onTopicTitles: commitTopicTitles, onTopicDrafts: preserveTopicDrafts });
   const projectedObjects = mindmap.projectedObjects ?? model.objects;
   const hiddenMindmapIds = useMemo(() => mindmapHiddenIds(projectedObjects), [projectedObjects]);
-  const objects = useMemo(() => { void imageRevision; return toBoardFabricObjects(projectedObjects.filter(object => !hiddenMindmapIds.has(object.id)), id => imageSession?.get(id)?.objectUrl); }, [projectedObjects, hiddenMindmapIds, imageSession, imageRevision]);
+  const objects = useMemo(() => {
+    void imageRevision;
+    const projected = toBoardFabricObjects(projectedObjects.filter(object => !hiddenMindmapIds.has(object.id)), id => imageSession?.get(id)?.objectUrl);
+    if (fileThumbnails?.scope !== imageScope) return projected;
+    return projected.map(object => {
+      if (object.boardContent?.type !== "tile" || object.boardContent.tileType !== "file") return object;
+      const asset = boardFileMetadata(object.boardContent);
+      const fileThumbnail = asset && fileThumbnails.tiles.get(asset.assetId);
+      return fileThumbnail ? { ...object, fileThumbnail } : object;
+    });
+  }, [projectedObjects, hiddenMindmapIds, imageSession, imageRevision, fileThumbnails, imageScope]);
   const visibleObjectIds = useMemo(() => new Set(objects.map((object) => object.id)), [objects]);
   const visibleObjectIdKey = useMemo(() => [...visibleObjectIds].join("\u0000"), [visibleObjectIds]);
   const { run: runMindmap } = mindmap;
@@ -1016,6 +1027,20 @@ export function CollaborativeThinkingEditor({ stickyDraft, artifactFocus, organi
     if (content && metadata) setFilePreview({ scope: imageScope, id: object.id, content, metadata, origin });
   };
   const currentFilePreview = filePreview?.scope === imageScope ? filePreview : null;
+  const captureFileThumbnail = useCallback((thumbnail: HTMLCanvasElement) => {
+    if (!currentFilePreview || imageScopeRef.current !== currentFilePreview.scope) return;
+    setFileThumbnails(previous => {
+      const tiles = new Map(previous?.scope === currentFilePreview.scope ? previous.tiles : undefined);
+      tiles.delete(currentFilePreview.metadata.assetId);
+      tiles.set(currentFilePreview.metadata.assetId, thumbnail);
+      if (tiles.size > 32) {
+        const oldest = tiles.keys().next();
+        if (!oldest.done) tiles.delete(oldest.value);
+      }
+      return { scope: currentFilePreview.scope, tiles };
+    });
+  }, [currentFilePreview]);
+  useEffect(() => { setFileThumbnails(null); }, [imageScope]);
   useEffect(() => {
     if (!filePreview) return;
     const current = readStoredObject(doc, filePreview.id);
@@ -1338,7 +1363,7 @@ export function CollaborativeThinkingEditor({ stickyDraft, artifactFocus, organi
           { type: "extension", id: latest.id, key: "contentObject", value: { ...content, crop } },
         ]);
       }} /> : null}
-    {currentFilePreview ? <BoardFilePreviewDialog key={currentFilePreview.id} boardId={boardId} metadata={currentFilePreview.metadata}
+    {currentFilePreview ? <BoardFilePreviewDialog key={currentFilePreview.id} boardId={boardId} metadata={currentFilePreview.metadata} onThumbnail={captureFileThumbnail}
       onClose={() => setFilePreview(null)} onCloseAutoFocus={event => restoreBoardDialogOrigin(event, currentFilePreview.origin)}
       onDownload={signal => downloadBoardFile(boardId, currentFilePreview.content, signal)} /> : null}
     <BoardImageUploadDialog key={imageDialog ? `image-${imageDialog.targetId ?? "new"}` : "image-closed"} open={imageDialog !== null && !mutationBlocked} replacing={Boolean(imageDialog?.targetId)} busy={imageUpload.busy} error={imageUpload.error} items={imageUpload.items} onFiles={(files) => importImages(files, centerPoint(viewport))} onClose={() => { imageUpload.cancel(); setImageDialog(null); }} onCloseAutoFocus={event => restoreBoardDialogOrigin(event, imageDialog?.origin)} onFile={(file) => importImage(file, centerPoint(viewport), imageDialog?.targetId)} onUrl={(source) => void imageUpload.upload({ source, point: centerPoint(viewport), targetId: imageDialog?.targetId, targetState: imageDialog?.targetId ? JSON.stringify(readObjects(doc).find(object => object.id === imageDialog.targetId)) : undefined })} onRetry={imageUpload.retry} />
