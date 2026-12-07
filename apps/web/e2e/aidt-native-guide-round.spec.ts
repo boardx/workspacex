@@ -263,10 +263,23 @@ for (const [stageId, answer] of stages) {
     const dialog = page.getByRole("dialog");
     await dialog.getByRole("button", {name:"取消", exact:true}).click();
     await task.click();
+    const read = async () => AidtGuideState.parse(await aidtFixtureApi(page, guideBrowserScope(page).guidePath));
+    const field = (await read()).currentField!;
     await dialog.getByRole("textbox").fill(answer);
     await dialog.getByRole("button", {name:"确定",exact:true}).click();
     await expect(dialog).toHaveCount(0);
+    await expect.poll(async () => (await read()).confirmed[field.id]).toBe(answer);
+    if (stageId === 1) {
+      await task.click();
+      await dialog.getByRole("textbox", {name:"具体场景"}).fill("北京");
+      await dialog.getByRole("button", {name:"确定",exact:true}).click();
+      await expect(task).toContainText("遇到的问题");
+    }
     await page.reload();
-    await expect(page.getByTestId("aidt-field-guide").getByText(answer, {exact:true}).first()).toBeVisible();
+    const restored = await read();
+    expect(restored.confirmed[field.id]).toBe(answer);
+    expect(restored.proposal).toBeNull();
+    await expect(page.getByRole("button", {name:"确认这一项",exact:true})).toHaveCount(0);
+    if (stageId === 1) await expect(task).toContainText("遇到的问题");
   });
 }

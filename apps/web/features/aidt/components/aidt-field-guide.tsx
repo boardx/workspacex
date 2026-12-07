@@ -278,13 +278,19 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
       if (!controller.signal.aborted) { operation.current = null; setBusy(false); }
     }
   }
-  async function saveDirectField(command: AidtGuideCommand) {
+  async function saveDirectField(command: AidtGuideCommand, confirmEntry = false) {
     const controller = new AbortController();
     operation.current = controller;
     activeRead.current?.abort();
     setBusy(true);
     try {
-      const next = await requestAidtGuide(scope, controller.signal, command);
+      let next = await requestAidtGuide(scope, controller.signal, command);
+      if (confirmEntry && command.action === "propose" && !controller.signal.aborted) {
+        if (next.proposal?.fieldId !== command.fieldId) throw new Error("当前任务已更新");
+        next = await requestAidtGuide(scope, controller.signal, {
+          action: "confirm", fieldId: command.fieldId, expectedRevision: next.revision, operationId: crypto.randomUUID(),
+        });
+      }
       if (!controller.signal.aborted) { rememberGuide(snapshots, snapshotKey, next); setState(next); }
     } catch (cause) {
       if (!controller.signal.aborted && cause instanceof ApiError && cause.status === 409) reload();
@@ -378,7 +384,8 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
   const progress = state && <AidtMaterialProgress state={state} fields={fields} showUpcoming={stageId === 1}
     disabled={disabled} edit={!readOnly && (showTurn || outlinePending) ? async (field, value, revision) => {
       if (operation.current || disabled || revision !== state.revision) throw new Error("任务已更新");
-      await saveDirectField({action: "propose", fieldId: field.id, value, expectedRevision: revision, operationId: crypto.randomUUID()});
+      await saveDirectField({action: "propose", fieldId: field.id, value, expectedRevision: revision, operationId: crypto.randomUUID()}, true);
+      onArtifactChanged();
     } : undefined} />;
   return <section data-testid="aidt-field-guide" aria-label="步骤进度" className="space-y-3 px-3 py-3 text-14">
     {materialSlot ? createPortal(progress, materialSlot) : progress}
