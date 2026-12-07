@@ -85,7 +85,7 @@ export function QuoteAnnotate({ state, view }: { state: UiState; view: RecView }
                 <span className="font-mono text-10 text-muted-foreground">{s.anchor.tc}</span>
                 <Badge tone="warning">{s.status === "partial" ? recT("rec.project.recognizing.135") : s.status === "low-confidence" ? recT("rec.project.review.required") : recT("rec.project.assignment.required")}</Badge>
                 <span className="text-10 text-warning">{recT("rec.project.quoting.rejected.uncertain.text.cannot.become.evidence")}</span>
-                <Button asChild size="xs" variant="outline"><a href={reviewHref}>{recT("rec.project.review.")}</a></Button>
+                {s.status !== "partial" && <Button asChild size="xs" variant="outline"><a href={reviewHref}>{recT("rec.project.review.")}</a></Button>}
               </div>
             ))}
           </section>

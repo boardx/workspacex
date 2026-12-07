@@ -63,6 +63,7 @@ export function InterviewStudioHome({
   const [sort, setSort] = React.useState<HistorySort>("recent");
   const [notice, setNotice] = React.useState(false);
   const [revision, setRevision] = React.useState(0);
+  const [libraryDomains, setLibraryDomains] = React.useState<string[]>([]);
   const [libraryCount,setLibraryCount] = React.useState(0);
   const [expertRevision, setExpertRevision] = React.useState(0);
   const [tab, setTab] = React.useState<Tab>(initialTab);
@@ -131,8 +132,8 @@ export function InterviewStudioHome({
     [experts],
   );
   const expertDomains = React.useMemo(
-    () => Array.from(new Set([...INTERVIEW_PERSONA_CATEGORIES, ...expertItems.flatMap((expert) => expert.domains)])),
-    [expertItems],
+    () => Array.from(new Set([...INTERVIEW_PERSONA_CATEGORIES, ...libraryDomains, ...expertItems.flatMap((expert) => expert.domains)])),
+    [expertItems, libraryDomains],
   );
   const visibleExperts = domain === undefined
     ? expertItems
@@ -184,7 +185,7 @@ export function InterviewStudioHome({
                 {t("itv.experts.count", { count: visibleExperts.length + (includeMockPreviews ? 0 : libraryCount) })}
               </p>
             </div>
-            {!includeMockPreviews && <div className="mb-4"><InterviewExpertLibrary domain={domain} onCount={setLibraryCount}/></div>}
+            {!includeMockPreviews && <div className="mb-4"><InterviewExpertLibrary domain={domain} onCount={setLibraryCount} onDomains={setLibraryDomains}/></div>}
             <ExpertContent projectId={projectId}
               state={experts.kind === "ready" ? { kind: "ready", items: visibleExperts } : experts}
               preview={includeMockPreviews}

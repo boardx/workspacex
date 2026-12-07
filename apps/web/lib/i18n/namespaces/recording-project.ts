@@ -3,6 +3,7 @@ import { RECORDING_DISPLAY_ZH } from "@/lib/recording-display-copy";
 export const recordingProjectZhCN = RECORDING_DISPLAY_ZH;
 
 export const recordingProjectEn = {
+  "rec.project.verify.previewCommit": "Review confirmation previewed on this page. No evidence has been stored.",
   "rec.project.retention.invalidDays": "Enter a positive whole number of days, or clear the field to use the organization default.",
   "rec.project.verify.uncertainSpeaker": "Uncertain",
   "rec.project.verify.overlapHint": "Speaker uncertain \u00b7 overlapping speech",
@@ -92,6 +93,7 @@ export const recordingProjectEn = {
   "rec.project.unit.days": "days",
   "rec.project.unit.immediate": "Immediate",
   "rec.project.unit.human": "Human review required",
+  "rec.project.assignedPreview": "All channels are assigned in this preview. Server cleanup status is unknown.",
   "rec.project.voiceprintFallback": "Some channels remain unassigned \u2192 the fallback task destroys embeddings unconditionally {day} days after this session ends",
   "rec.project.anonymousSpeaker": "Speaker {channel}",
   "rec.project.quoteSupport": " \u00b7 supports {rq}",
@@ -234,7 +236,7 @@ export const recordingProjectEn = {
   "rec.project.consent.is.incomplete.this.person.is.excluded": "Consent is incomplete. This person is excluded from recording, transcription and assignment candidates.",
   "rec.project.no.consent": "· no consent",
   "rec.project.undo.assignment": "Undo assignment",
-  "rec.project.the.whole.channel.is.assigned.quotes.insights": "The whole channel is assigned. Quotes, insights, reports and graphs reference the same mapping. Undoing it restores the source-needed state everywhere.",
+  "rec.project.the.whole.channel.is.assigned.quotes.insights": "Channel assignment updated in this preview.",
   "rec.project.candidates.come.only.from.this.sessions.attendance": "Candidates come only from this session's attendance list (",
   "rec.project.people.present.with.consent": "people present with consent).",
   "rec.project.no.voiceprint.matching.across.sessions.is.performed": "No voiceprint matching across sessions is performed",
