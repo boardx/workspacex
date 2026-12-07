@@ -64,6 +64,7 @@ function currentStageQuery(projectId: string, stageId: number, entityId?: string
 type AidtChatProps = {
   guidedInterview?: boolean;
   guide?: React.ReactNode;
+  renderProblemCandidates?: NonNullable<React.ContextType<typeof ChatHostConversationContext>>["render"];
   interviewPhase?: "initial" | "revision" | "fieldwork";
   offerInitial?: (text: string) => ComposerOfferResult; threadShareTarget?: HTMLDivElement | null; referencePanel?: HTMLDivElement | null; taskHref?: string; purpose?: "report"; entityId?: string; entityRevision?: number; sourceEntityId?: string; sourceRevision?: number; projectId: string; step: AidtStep; thread: string | null; returnRevision?: string | null; returnEntity?: string | null; savedContextRefs?: readonly AidtSavedContextReference[]; sharedContextRefs?: readonly AidtSharedContextReference[]; sharedContextReady?: boolean; onResolvedThread?: (threadId: string) => void };
 export function ProjectAidtChat(props: AidtChatProps) {
@@ -90,7 +91,7 @@ function AidtAgentRunContext({ defaultAgentId, selector, scope, onRunAccepted, p
     onRunAccepted={stepSelected ? onRunAccepted : undefined} />;
 }
 
-function EnabledAidtChat({ projectId, step, thread, returnRevision, returnEntity, savedContextRefs = [], sharedContextRefs = [], sharedContextReady = true, onResolvedThread, purpose, entityId, entityRevision, sourceEntityId, sourceRevision, taskHref, referencePanel, threadShareTarget, offerInitial, interviewPhase, guidedInterview, guide }: AidtChatProps) {
+function EnabledAidtChat({ projectId, step, thread, returnRevision, returnEntity, savedContextRefs = [], sharedContextRefs = [], sharedContextReady = true, onResolvedThread, purpose, entityId, entityRevision, sourceEntityId, sourceRevision, taskHref, referencePanel, threadShareTarget, offerInitial, interviewPhase, guidedInterview, guide, renderProblemCandidates }: AidtChatProps) {
   const optionsSlot = React.useContext(WorkshopOptionsContext);
   const conversation = React.useContext(ChatHostConversationContext);
   const { session } = useSession();
@@ -249,7 +250,7 @@ function EnabledAidtChat({ projectId, step, thread, returnRevision, returnEntity
     {!guide && purpose !== "report" && !sharedContextReady && <p role="status" className="border-b border-border px-4 py-2 text-12 text-muted-foreground" data-testid="aidt-chat-context-pending">小组保存版本尚未就绪。请完成材料读取或重试后发送，草稿已保留。</p>}
     {purpose === "report" && session?.currentOrgId && session.userId && session.sessionToken && <AidtSummaryChatContext compact={Boolean(entityId)} reportEntityId={entityId} scope={{ projectId, orgId: session.currentOrgId, userId: session.userId, sessionToken: session.sessionToken, lifecycleKey: requestScope }} threadId={current.value.threadId} onSelectorChange={selectSummary} />}
     {referencePanel ? createPortal(references, referencePanel) : guide ? null : references}
-    <ChatHostConversationContext.Provider value={guide ? { target: null, render: () => {
+    <ChatHostConversationContext.Provider value={guide ? { target: null, render: (messages, loading, running) => {
       const owner = attemptOwner.current;
       const turn = guidedInterview && owner?.scope === requestScope && acceptedRun?.scope === requestScope
         && owner.clientMessageId === acceptedRun.clientMessageId ? owner : null;
@@ -260,6 +261,7 @@ function EnabledAidtChat({ projectId, step, thread, returnRevision, returnEntity
       } } : null;
       return <AidtStepAgentContext.Provider value={defaultAgentId ?? null}><AidtNativeTurnContext.Provider value={intakeRefreshKey}>
         <AidtMaterialPreflight.Provider value={preflight}><AidtMaterialTurnContext.Provider value={materialTurn}>{guide}</AidtMaterialTurnContext.Provider></AidtMaterialPreflight.Provider>
+        {renderProblemCandidates?.(messages, loading, running)}
       </AidtNativeTurnContext.Provider></AidtStepAgentContext.Provider>;
     } } : offerInitial && purpose !== "report" ? {
       target: conversation?.target ?? null,
