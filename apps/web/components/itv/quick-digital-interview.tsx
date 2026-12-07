@@ -32,6 +32,8 @@ function QuickInterviewSession({
  const { t } = useI18n();
   const { push, replace } = useRouter();
   const [quick, setQuick] = React.useState<QuickInterview | null>(null);
+  const messagesRef = React.useRef<HTMLElement>(null);
+  const followingLatest = React.useRef(true);
   const composerRef = React.useRef<HTMLTextAreaElement>(null);
   const sendFailed = React.useRef(false);
   const [question, setQuestion] = React.useState("");
@@ -64,6 +66,11 @@ function QuickInterviewSession({
     return () => { active = false; };
   }, [expertId, interviewId, projectId, replace, startRequestId, loadAttempt]);
 
+  React.useLayoutEffect(() => {
+    const area = messagesRef.current;
+    if (area && followingLatest.current) area.scrollTop = area.scrollHeight;
+  }, [quick, error]);
+
   async function send() {
     if (!quick || !question.trim() || busy) return;
     sendFailed.current = false;
@@ -78,6 +85,12 @@ function QuickInterviewSession({
       setQuestion(current => current === question ? "" : current);
       if (document.activeElement === document.body) composerRef.current?.focus();
     } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 409) {
+        try {
+          const latest = await loadQuickDigitalInterview(quick.interviewId);
+          if (mounted.current) setQuick(latest);
+        } catch { /* Keep the existing conversation and unsent question available for retry. */ }
+      }
       sendFailed.current = true;
       setError(errorReason(cause));
     } finally {
@@ -86,7 +99,7 @@ function QuickInterviewSession({
   }
 
   async function convert() {
-    if (!quick || busy) return;
+    if (!quick || busy || question.trim()) return;
     sendFailed.current = false;
     setPendingAction("convert");
     setError("");
@@ -133,16 +146,23 @@ function QuickInterviewSession({
           <button
             data-testid="itv-convert-batch"
             aria-busy={pendingAction === "convert"}
-            disabled={busy}
+            disabled={busy || Boolean(question.trim())}
+            aria-describedby={question.trim() ? "quick-convert-draft-hint" : undefined}
             onClick={convert}
             className="whitespace-nowrap rounded-lg bg-primary px-5 py-3 text-sm font-medium text-primary-foreground shadow-sm disabled:bg-disabled disabled:text-disabled-foreground"
           >
             {pendingAction === "convert" ? t("itv.quick.converting") : t("itv.quick.convert")}
           </button>
+          {question.trim() && <p id="quick-convert-draft-hint" className="text-xs text-muted-foreground">{t("itv.quick.conversionDraft")}</p>}
         </div>
       </header>
 
       <section
+        ref={messagesRef}
+        onScroll={event => {
+          const area = event.currentTarget;
+          followingLatest.current = area.scrollHeight - area.clientHeight - area.scrollTop <= 8;
+        }}
         aria-label={t("itv.quick.messages")}
         className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-4 overflow-y-auto px-6 py-8"
       >

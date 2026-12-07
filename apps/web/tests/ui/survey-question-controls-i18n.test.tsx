@@ -66,6 +66,16 @@ it("keeps raw matrix labels and adds only a new current-language row on explicit
   language("zh-CN"); expect(changed).toHaveBeenCalledTimes(1);
 });
 
+it("creates distinct option jumps and stops when no option is left", () => {
+  const changed = vi.fn();
+  show(<Settings initial={question()} after={[question({id:"after"})]} changed={changed} />);
+  fireEvent.click(screen.getByText("高级规则"));
+  const add = screen.getByRole("button", {name:"添加跳转"});
+  fireEvent.click(add); fireEvent.click(add);
+  expect(changed.mock.lastCall![0].config.jumpTo.map((rule: {optionId:string}) => rule.optionId)).toEqual(["raw-a", "raw-b"]);
+  expect(add).toBeDisabled();
+});
+
 it("localizes rule operators without changing raw references, answers or jump enums", () => {
   const before = question({ id: "raw-before", title: "原前题", config: { optionIds: ["before-a", "before-b"] } });
   const after = question({ id: "raw-after", order: 3, title: "原后题" });

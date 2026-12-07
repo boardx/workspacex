@@ -512,6 +512,31 @@ describe("实时转录历史工作台", () => {
     expect(screen.queryByTestId("rec-history-tag-高优先级")).not.toBeInTheDocument();
   });
 
+  it("keeps the first available page and lets the reader retry after a network failure", async () => {
+    api.list.mockResolvedValueOnce({ items: [EUROPE], nextCursor: "next" })
+      .mockRejectedValueOnce(new TypeError("Network error"));
+    renderHistory();
+    expect(await screen.findByTestId("rec-history-open-europe-entry")).toBeEnabled();
+    expect(screen.getByRole("alert")).toHaveTextContent("已显示部分录音");
+    fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+    expect(await screen.findByTestId("rec-history-open-europe-entry")).toBeEnabled();
+  });
+
+  it("keeps newly refreshed tags when the original request completes later", async () => {
+    let finishInitial!: (result: { tags: string[] }) => void;
+    api.listTags.mockImplementationOnce(() => new Promise(resolve => { finishInitial = resolve; }));
+    api.listTags.mockResolvedValue({ tags: ["新标签"] });
+    renderHistory();
+    fireEvent.pointerDown(await screen.findByTestId("rec-history-more-europe-entry"), { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByTestId("rec-history-edit-europe-entry"));
+    fireEvent.change(screen.getByTestId("rec-edit-name"), { target: { value: "新名称" } });
+    fireEvent.click(screen.getByTestId("rec-edit-submit"));
+    expect(await screen.findByTestId("rec-history-tag-新标签")).toBeVisible();
+    await act(async () => finishInitial({ tags: [] }));
+    expect(screen.getByTestId("rec-history-tag-新标签")).toBeVisible();
+  });
+
   it("卡片菜单可修改名称与标签并刷新真实标签", async () => {
     renderHistory();
     fireEvent.pointerDown(await screen.findByTestId("rec-history-more-europe-entry"), { button: 0, ctrlKey: false });
@@ -557,6 +582,27 @@ describe("实时转录历史工作台", () => {
     await waitFor(() => expect(api.list).toHaveBeenCalledTimes(3));
     expect(screen.queryByTestId("rec-history-card-europe-entry")).not.toBeInTheDocument();
     expect(screen.getByTestId("rec-history-card-other-entry")).toBeVisible();
+  });
+
+  it("does not restore a deleted recording from a prior same-filter refresh", async () => {
+    let finish!: (value: { items: typeof EUROPE[]; nextCursor: null }) => void;
+    api.updateMetadata.mockImplementationOnce(async () => {
+      api.list.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+      return { ...EUROPE, name: "Updated" };
+    });
+    renderHistory();
+    const more = await screen.findByTestId("rec-history-more-europe-entry");
+    fireEvent.pointerDown(more, { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByTestId("rec-history-edit-europe-entry"));
+    fireEvent.change(screen.getByTestId("rec-edit-name"), { target: { value: "Updated" } });
+    fireEvent.click(screen.getByTestId("rec-edit-submit"));
+    await waitFor(() => expect(finish).toBeTypeOf("function"));
+    fireEvent.pointerDown(more, { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByTestId("rec-history-delete-europe-entry"));
+    fireEvent.click(screen.getByTestId("rec-delete-confirm"));
+    await waitFor(() => expect(more).not.toBeInTheDocument());
+    await act(async () => finish({ items: [EUROPE], nextCursor: null }));
+    expect(screen.queryByTestId("rec-history-card-europe-entry")).not.toBeInTheDocument();
   });
 
   it("永久删除前二次确认，成功后移除卡片并刷新标签", async () => {
