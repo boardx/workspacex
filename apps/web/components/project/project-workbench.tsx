@@ -41,6 +41,7 @@ import { TabPrep } from "./tab-prep";
 import { TabSettings } from "./tab-settings";
 import { TabGeneralOverview } from "./tab-general-overview";
 import { ProjectGrowthWorkbench } from "./growth/project-growth-workbench";
+import { NingyueConsultingRoom, NINGYUE_CONSULTING_PROJECT } from "./growth/ningyue-consulting-room";
 import { growthView } from "./growth/growth-worksheet";
 import { ProjectContent } from "./project-content";
 import { TabBrain } from "./tab-brain";
@@ -72,7 +73,7 @@ import { TabBrain } from "./tab-brain";
  * ⚠ 组织停用（`?orgState=disabled`）时全项目只读：显示只读原因条，不隐藏内容（uc-00-1 V12）。
  */
 export function ProjectWorkbench({
-  identity, uiState, tab, view, sub, orgDisabled = false, qs, projectId,
+  identity, uiState, tab, view, sub, orgDisabled = false, qs, projectId, defaultTab = false,
 }: {
   /**
    * issue #1316：不再由页面层拼一份 mock 身份——省略时 `AppShell` 落到
@@ -82,6 +83,7 @@ export function ProjectWorkbench({
   identity?: Identity;
   uiState: UiState;
   tab: ProjectTab;
+  defaultTab?: boolean;
   view: ProjectRole;
   sub: string | null;
   orgDisabled?: boolean;
@@ -229,8 +231,12 @@ export function ProjectWorkbench({
    */
   useBrowserTitle(headerProject?.name);
   const projectKind = headerProject?.kind ?? null;
-  const tabDefs = localizedProjectTabs(projectKind, locale);
-  const shownTab = resolveTabForKind(tab, projectKind, sub);
+  const consultingRoom = projectKind === "general" && projectId === NINGYUE_CONSULTING_PROJECT;
+  const standardTabs = localizedProjectTabs(projectKind, locale);
+  const tabDefs = consultingRoom
+    ? [{ key: "growth" as const, label: locale === "zh-CN" ? "咨询项目室" : "Consulting room" }, ...standardTabs.filter((item) => item.key !== "growth")]
+    : standardTabs;
+  const shownTab = resolveTabForKind(consultingRoom && defaultTab && !sub ? "growth" : tab, projectKind, sub);
   /** 种类未落定时不挂通用项目没有的 tab 内容（见 `overviewSettled` 注释）。 */
   /**
    * #4743：四个工作坊角色名（引导师/组长/组员/观察者）只属于工作坊——通用项目里不出视角切换器、
@@ -454,7 +460,7 @@ export function ProjectWorkbench({
     const p = new URLSearchParams();
     if (qs.org) p.set("org", qs.org);
     if (orgDisabled) p.set("orgState", "disabled");
-    const t = o.tab ?? shownTab; if (t && t !== "overview") p.set("tab", t);
+    const t = o.tab ?? shownTab; if (t && (t !== "overview" || consultingRoom)) p.set("tab", t);
     const as = o.as ?? view; if (as) p.set("as", as);
     const st = o.state ?? uiState; if (st && st !== "default") p.set("state", st);
     const sb = "sub" in o ? o.sub : sub; if (sb) p.set("sub", sb);
@@ -749,6 +755,9 @@ function renderTab(
         />
       );
     case "growth":
+      if (projectId === NINGYUE_CONSULTING_PROJECT && projectKind === "general" && !sub) {
+        return <NingyueConsultingRoom projectId={projectId} tabHref={tabHref} />;
+      }
       return (
         <ProjectGrowthWorkbench
           key={projectId}

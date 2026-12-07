@@ -198,6 +198,25 @@ describe("#4615 通用项目的工作台", () => {
     vi.unstubAllEnvs();
   });
 
+  it("宁越能源默认直达 A24，飞轮内可查证据并保留原生白板与成果链接", async () => {
+    const projectId = "prj-b7dcca5e-3ea9-406f-abf8-626d84c1153b";
+    const boardId = "a7dc0838-15ba-492a-8ff8-e9683e1b8c5c";
+    getProjectOverview.mockResolvedValue({ ...overviewOf("general"), projectId, name: "宁越能源" });
+    listProjectResources.mockResolvedValue({ ...RESOURCES, items: [res("whiteboard", boardId, "宁越能源 A24", "")] });
+    render(<ProjectWorkbench uiState="default" tab="overview" defaultTab view="facilitator" sub={null} qs={{}} projectId={projectId} />);
+    expect(await screen.findByRole("heading", { name: "在原范围续约并补证" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "咨询项目室" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "概览" })).toHaveAttribute("href", expect.stringContaining("tab=overview"));
+    expect(await screen.findByRole("link", { name: "继续白板共创" })).toHaveAttribute("href", expect.stringContaining(boardId));
+    expect(screen.getByRole("link", { name: /A24-T24/ })).toHaveAttribute("href", expect.stringContaining("sub=delivery-A24-T24"));
+    fireEvent.click(screen.getByText("增长飞轮", { exact: true }));
+    expect(screen.getByTestId("consulting-growth-details")).toHaveAttribute("open");
+    expect(screen.getByText(/EN-V1/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: /跨园区复用/ }));
+    expect(screen.getByText(/EN-P1/)).toBeVisible();
+    expect(screen.getByText(/取得新园区授权后/)).toBeVisible();
+  });
+
   it("在通用项目成果内打开七阶段交付清单并按完整编号搜索", async () => {
     getProjectOverview.mockResolvedValue(overviewOf("general"));
     const view = renderWorkbench("results");

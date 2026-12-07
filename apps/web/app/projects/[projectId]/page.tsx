@@ -54,6 +54,7 @@ export default function ProjectHomePage({
     <ProjectWorkbench
       uiState={uiState}
       tab={tab}
+      defaultTab={searchParams.tab === undefined}
       view={view}
       sub={sub}
       orgDisabled={orgDisabled}
