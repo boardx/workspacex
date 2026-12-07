@@ -1,7 +1,8 @@
 "use client";
 
 import { AidtMaterialProgress } from "./aidt-material-progress";
-import { DirectOutputContext } from "./aidt-card-layout";
+import { createPortal } from "react-dom";
+import { WorkshopMaterialsContext, DirectOutputContext } from "./aidt-card-layout";
 import { GuideSnapshotContext, rememberGuide } from "../lib/aidt-guide-cache";
 import * as React from "react";
 import Link from "next/link";
@@ -67,6 +68,7 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
   const actor = useOptionalSession()?.session;
   const scope = React.useMemo(() => ({ projectId, stageId, entityId, sessionToken }), [projectId, stageId, entityId, sessionToken]);
   const preflight = React.useContext(AidtMaterialPreflight);
+  const materialSlot = React.useContext(WorkshopMaterialsContext);
   const conversationOnly = stageId === 2 && !!preflight;
   const materials = useAidtInterviewMaterialChat(interviewMaterials, preflight?.restrictions, conversationOnly);
   const snapshots = React.useContext(GuideSnapshotContext);
@@ -373,8 +375,9 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
     && (turnField?.id === "usage" || turnField?.id === "verificationGoal");
   const showTurn = !!turnField && !outlinePending && (!artifactConfirmed || pendingIdeaField) && !round && !state?.waitingFor
     && (!materialPrompt || (turnField.id === "quote" && materials.hasTranscriptExcerpt));
+  const progress = state && <AidtMaterialProgress state={state} fields={fields} showUpcoming={stageId === 1} />;
   return <section data-testid="aidt-field-guide" aria-label="步骤进度" className="space-y-3 px-3 py-3 text-14">
-    {state && stageId === 1 && <AidtMaterialProgress state={state} fields={fields} showUpcoming />}
+    {materialSlot ? createPortal(progress, materialSlot) : progress}
     <header aria-label="本步引导" className="space-y-2">
       <h2 className="flex items-center gap-2 text-16 font-semibold"><span aria-hidden className="rounded-full bg-primary/10 px-2 py-1 text-12 text-primary">AI</span>AIDT · {step?.title ?? "生成项目报告"}</h2>
       <p>{step?.summary ?? "汇总前六步成果，完成项目报告。"}</p>
@@ -383,7 +386,6 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
       {showTurn && turnField && <p className="text-12 text-muted-foreground">每轮只提示当前需要的一项。当前输入：<strong>{turnField.label}</strong>。</p>}
     </header>
     {state && <>
-      {stageId > 1 && <AidtMaterialProgress state={state} fields={fields} />}
       {!!state.exchanges?.length && !reading && <GuideArchive exchanges={state.exchanges} />}
       {discoveryPrompt && !outlinePending && !artifactConfirmed && <p role="status">{discoveryPrompt}</p>}
       {showTurn && turnField && <AidtGuideTurn key={JSON.stringify([turnField.id, state.revision])} field={turnField}

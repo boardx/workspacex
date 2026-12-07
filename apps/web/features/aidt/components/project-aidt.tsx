@@ -37,7 +37,7 @@ import { hasAidtInterviewSyntheticAsr } from "@repo/contracts/aidt-test-research
 import { useAidtInterviewReconcile } from "../lib/use-aidt-interview-reconcile";
 import { AidtInterviewSaveState } from "./aidt-interview-save-state";
 import { AidtInterviewConversation } from "./aidt-interview-conversation";
-import { AidtCardLayout } from "./aidt-card-layout";
+import { WorkshopMaterialsSlot, AidtCardLayout } from "./aidt-card-layout";
 import { AidtCardArtifact } from "./aidt-card-artifact";
 import { AidtReportVersions } from "./aidt-report-versions";
 import { AidtInterviewWorkspace } from "./aidt-interview-workspace";
@@ -776,6 +776,7 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
           <AidtAssistantPanel open fullPage flush={Boolean(activeEntityId)} onClose={() => undefined}>
             <ChatPhotoUploadSlot.Provider value={photoSlot}><AidtCardLayout key={threadResolutionScope} stage={guideStageId ?? step.id} title={step.id === 2 ? "访谈产物" : "本步产物"} expectedOutput={expectedOutput} artifact={confirmedOutput}>
               <WorkshopFacilitator photoSlot={canWrite ? setPhotoSlot : undefined} stage={reportMode ? 7 : step.id} />
+              <WorkshopMaterialsSlot />
               {showLeftTools && <div className={leftToolActive ? "flex h-full flex-col overflow-y-auto" : "shrink-0"}>
                 {leftToolActive && <Link href={href("chat")} className="border-b border-border-subtle px-4 py-2 text-12">返回对话</Link>}
                 {workspaceTools}

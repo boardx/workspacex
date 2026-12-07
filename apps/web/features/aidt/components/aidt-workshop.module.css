@@ -180,7 +180,8 @@
   .group-count strong { display: inline; margin-inline-end: 6px; font-size: inherit; }
 }
 
-.problem-progress { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 16px 8px; margin: 0; list-style: none; }
-.problem-progress li { padding: 3px 10px; border: 1px dashed #bcb7ae; border-radius: 999px; font-size: 13px; }
+.problem-progress { display: flex; flex-wrap: wrap; gap: 8px; padding: 2px 0 10px; margin: 0; list-style: none; }
+.problem-progress li button { padding: 4px 10px; font-weight: 600; }
+.problem-progress li { border: 1px dashed #bcb7ae; border-radius: 999px; font-size: 13px; }
 .problem-progress li[data-complete="true"] { background: #edf7f3; border: 1px solid #a6d4c7; color: #006755; }
 .problem-progress li[aria-current="step"] { background: #fff5f3; border-color: #d28784; color: #a32b31; }

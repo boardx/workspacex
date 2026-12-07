@@ -2,6 +2,7 @@ import { expect, type Page } from "@playwright/test";
 
 /** Follow the live card's tools link in the same test tab, preserving the bound thread and sources. */
 export async function openCardTools(page: Page) {
+  await page.getByLabel("讨论选项").click();
   const link = page.getByRole("link", { name: /工具与历史对话/ });
   await expect(link).toBeVisible();
   await page.goto((await link.getAttribute("href"))!);
