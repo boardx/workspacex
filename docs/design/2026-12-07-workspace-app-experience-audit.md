@@ -28,13 +28,13 @@
 | 视角 | 问题或检查项 | 处置 |
 | --- | --- | --- |
 | UIUX | 组织横向标识只显示中间一截 | ✅ 完整缩放，沿用当前组织图 |
-| UIUX | 图标-only 导航要求记住 14 个符号 | ✅ 桌面显示应用名 |
-| UIUX | 导航分组仅靠横线判断 | ✅ 增加分组名 |
-| UIUX | 当前项只靠浅色底区分 | ✅ 同时使用字重及可访问当前状态 |
+| UIUX | 图标-only 导航要求记住 14 个符号 | ✅ 桌面显示应用名<br>![实页截图 07](workspace-app-experience-shots/07-home-desktop.jpg) |
+| UIUX | 导航分组仅靠横线判断 | ✅ 增加分组名<br>![实页截图 07](workspace-app-experience-shots/07-home-desktop.jpg) |
+| UIUX | 当前项只靠浅色底区分 | ✅ 同时使用字重及可访问当前状态<br>![实页截图 01](workspace-app-experience-shots/01-org-admin-desktop.jpg) |
 | 信息架构 | 当前项目与项目入口如何关联 | ✅ 子路由高亮所属应用 |
 | 信息架构 | 白板入口用 Board，项目内容用白板 | ✅ 导航、列表及标签页统一 |
 | 信息架构 | 编排容易与工作流运行混淆 | ✅ 外层分组用协作 |
-| 设计思维 | 新成员想找访谈，必须先猜图标 | ✅ 名称可直接扫描 |
+| 设计思维 | 新成员想找访谈，必须先猜图标 | ✅ 名称可直接扫描<br>![实页截图 02](workspace-app-experience-shots/02-mobile-app-directory.jpg) |
 | 设计思维 | 切换工作区后如何辨认身份 | ◐ 缩放已改，待多组织图复验 |
 | 设计思维 | 短窗口从直达链接打开时找不到选中项 | ✅ 选中项自动进入滚动区 |
 
@@ -42,13 +42,13 @@
 
 | 视角 | 问题或检查项 | 处置 |
 | --- | --- | --- |
-| UIUX | 桌面侧栏隐藏后没有等价入口 | ✅ 增加「应用」 |
-| UIUX | 手机底栏在 320px 的点击余量 | ✅ 320px 和 375px 已测，320px 弹层宽 288px，无横向溢出 |
-| UIUX | 弹层内容过高时底部入口容易出视口 | ✅ 弹层内部滚动 |
-| UIUX | 模态关闭后键盘位置容易丢失 | ✅ 真实浏览器验证返回触发按钮 |
-| 信息架构 | 手机端访谈、问卷、白板缺集中入口 | ✅ 目录复用导航树 |
+| UIUX | 桌面侧栏隐藏后没有等价入口 | ✅ 增加「应用」<br>![实页截图 02](workspace-app-experience-shots/02-mobile-app-directory.jpg) |
+| UIUX | 手机底栏在 320px 的点击余量 | ✅ 320px 和 375px 已测，320px 弹层宽 288px，无横向溢出<br>![实页截图 02](workspace-app-experience-shots/02-mobile-app-directory.jpg) |
+| UIUX | 弹层内容过高时底部入口容易出视口 | ✅ 弹层内部滚动<br>![实页截图 02](workspace-app-experience-shots/02-mobile-app-directory.jpg)<br>![实页截图 03](workspace-app-experience-shots/03-mobile-admin-selected.jpg) |
+| UIUX | 模态关闭后键盘位置容易丢失 | ✅ 真实浏览器验证返回触发按钮<br>![实页截图 04](workspace-app-experience-shots/04-mobile-focus-return.jpg) |
+| 信息架构 | 手机端访谈、问卷、白板缺集中入口 | ✅ 目录复用导航树<br>![实页截图 02](workspace-app-experience-shots/02-mobile-app-directory.jpg) |
 | 信息架构 | 手机端 AIDT 是否挤占其他入口 | ✅ 窄屏放应用目录，宽一些的屏幕保留快捷入口 |
-| 信息架构 | 两端管理入口是否按同一规则显示 | ✅ 复用组织角色与平台准入 |
+| 信息架构 | 两端管理入口是否按同一规则显示 | ✅ 复用组织角色与平台准入<br>![实页截图 01](workspace-app-experience-shots/01-org-admin-desktop.jpg)<br>![实页截图 03](workspace-app-experience-shots/03-mobile-admin-selected.jpg) |
 | 设计思维 | 带键盘的手机能否独立切换应用 | ✅ Enter 打开，Esc 关闭 |
 | 设计思维 | 到白板详情后还能否确定所在应用 | ✅ 目录内白板带当前状态 |
 | 设计思维 | 退出目录后再打开能否快速找回应用 | ✅ 组织管理员手机端打开白板后重开目录，白板保持当前标记 |
@@ -57,15 +57,15 @@
 
 | 视角 | 问题或检查项 | 处置 |
 | --- | --- | --- |
-| UIUX | 七个资源列表页头分别实现 | ✅ 九个入口共享字号、分隔、间距及折行规则 |
+| UIUX | 七个资源列表页头分别实现 | ✅ 九个入口共享字号、分隔、间距及折行规则<br>![实页截图 08](workspace-app-experience-shots/08-whiteboard-desktop-light.jpg)<br>![实页截图 11](workspace-app-experience-shots/11-research-desktop.jpg)<br>![实页截图 13](workspace-app-experience-shots/13-survey-desktop.jpg) |
 | UIUX | 文件数量的位置和字号不一致 | ✅ 共享标题旁说明位置 |
 | UIUX | 新建的图标尺寸不一致 | ✅ 统一常规创建图标尺寸 |
 | UIUX | 小屏长标题可能挤压创建按钮 | ✅ 标题与动作可换行 |
-| 信息架构 | 项目创建与刷新、视图切换同排 | ✅ 提升到共享主动作区 |
-| 信息架构 | 研究的搜索与新建在同一区 | ✅ 分离到结果区 |
-| 信息架构 | 问卷搜索位置早于当前资源导航 | ✅ 放在资源导航之后 |
-| 设计思维 | 访谈历史和专家页都需要可找到新建入口 | ✅ 保留页头唯一新建动作 |
-| 设计思维 | 用户打开录音页后不清楚可查看什么 | ✅ 显示历史转录说明 |
+| 信息架构 | 项目创建与刷新、视图切换同排 | ✅ 提升到共享主动作区<br>![实页截图 10](workspace-app-experience-shots/10-projects-desktop.jpg) |
+| 信息架构 | 研究的搜索与新建在同一区 | ✅ 分离到结果区<br>![实页截图 11](workspace-app-experience-shots/11-research-desktop.jpg) |
+| 信息架构 | 问卷搜索位置早于当前资源导航 | ✅ 放在资源导航之后<br>![实页截图 13](workspace-app-experience-shots/13-survey-desktop.jpg) |
+| 设计思维 | 访谈历史和专家页都需要可找到新建入口 | ✅ 保留页头唯一新建动作<br>![实页截图 12](workspace-app-experience-shots/12-interview-desktop.jpg) |
+| 设计思维 | 用户打开录音页后不清楚可查看什么 | ✅ 普通成员实页说明跨项目历史、内容、总结和洞察，空列表可打开新建表单。<br>![实页截图 20](workspace-app-experience-shots/20-member-recordings-empty.jpg) |
 | 设计思维 | 管理台是否应与工具库共享动作位置 | ✅ 桌面组织总览在页头右侧提供组织设置，跳转组织资料后组织后台入口仍高亮；工具库同位置保留创建 |
 
 ### 04 搜索、筛选和找回结果
@@ -74,13 +74,13 @@
 | --- | --- | --- |
 | UIUX | 各列表的搜索位置难以预测 | ✅ 研究与问卷对齐，其他列表仍需复核 |
 | UIUX | 缩窄时搜索和创建容易互相压缩 | ✅ 研究与问卷分行 |
-| UIUX | 白板筛选用独立描边容器，视觉权重偏高 | ✅ 去除外框，保留分隔和可访问的筛选区；320px 实测无横向溢出 |
+| UIUX | 白板筛选用独立描边容器，视觉权重偏高 | ✅ 去除外框，保留分隔和可访问的筛选区；320px 实测无横向溢出<br>![实页截图 05](workspace-app-experience-shots/05-whiteboard-desktop-empty.jpg)<br>![实页截图 06](workspace-app-experience-shots/06-whiteboard-mobile-no-results.jpg) |
 | UIUX | 窄屏的多标签溢出是否可读 | ✅ 管理员创建真实中英文长标签并在 320px 下同时选中，中文换成两行，按钮高度随内容增加，两种标签和页面均无横向溢出 |
 | 信息架构 | 研究状态筛选藏在折叠行 | ✅ 状态筛选和数量直接显示在结果区上方；研究列表组件回归通过 |
-| 信息架构 | 项目状态与标签分别分布在两行 | ✅ 搜索、状态和标签统一在同一个筛选区域；项目列表组件回归通过 |
-| 信息架构 | 同时过滤标题和标签的范围是否清楚 | ◐ 问卷及研究有范围文案，待逐页检查 |
-| 设计思维 | 用户输错关键词时能否一键恢复 | ◐ 组织管理员在 320px 输入无匹配词，使用清除后恢复原白板；研究与问卷已有清除入口，待跨列表实网页复验 |
-| 设计思维 | 有权限但没有数据时能否完成第一步 | ◐ 管理员空白板和研究列表可见创建入口，空问卷与反馈草稿可打开真实表单；空访谈也能打开创建表单；转写已从项目打开创建，独立空页待复验 |
+| 信息架构 | 项目状态与标签分别分布在两行 | ✅ 搜索、状态和标签统一在同一个筛选区域；项目列表组件回归通过<br>![实页截图 10](workspace-app-experience-shots/10-projects-desktop.jpg) |
+| 信息架构 | 同时过滤标题和标签的范围是否清楚 | ◐ 研究、问卷、项目、设计、访谈和转写实页写明名称或标签，对话明确限定标题。跨列表的检索结果样本仍待补验。<br>![实页截图 11](workspace-app-experience-shots/11-research-desktop.jpg)<br>![实页截图 13](workspace-app-experience-shots/13-survey-desktop.jpg)<br>![实页截图 23](workspace-app-experience-shots/23-member-design-empty.jpg)<br>![实页截图 20](workspace-app-experience-shots/20-member-recordings-empty.jpg)<br>![实页截图 18](workspace-app-experience-shots/18-member-chat-title-match.jpg) |
+| 设计思维 | 用户输错关键词时能否一键恢复 | ◐ 白板和普通成员对话实测可清除并回焦。研究已改为一次解除状态、标签和关键词，组合筛选自动化回归通过；研究与问卷实页仍待补验。<br>![实页截图 06](workspace-app-experience-shots/06-whiteboard-mobile-no-results.jpg)<br>![实页截图 16](workspace-app-experience-shots/16-member-chat-search-empty.jpg)<br>![实页截图 17](workspace-app-experience-shots/17-member-chat-search-restored.jpg) |
+| 设计思维 | 有权限但没有数据时能否完成第一步 | ◐ 组织管理员已走通白板、问卷、访谈及反馈草稿的首步。普通成员在独立转写空页打开有焦点的创建表单；研究已见入口，有效建档待补。<br>![实页截图 05](workspace-app-experience-shots/05-whiteboard-desktop-empty.jpg)<br>![实页截图 11](workspace-app-experience-shots/11-research-desktop.jpg)<br>![实页截图 12](workspace-app-experience-shots/12-interview-desktop.jpg)<br>![实页截图 13](workspace-app-experience-shots/13-survey-desktop.jpg)<br>![实页截图 20](workspace-app-experience-shots/20-member-recordings-empty.jpg)<br>![实页截图 21](workspace-app-experience-shots/21-member-recordings-create.jpg) |
 | 设计思维 | 研究进行中和完成态是否容易区分 | ◐ 有状态与恢复动作，待真实任务计时 |
 
 ### 05 从链接继续工作
@@ -89,7 +89,7 @@
 | --- | --- | --- |
 | UIUX | 研究恢复动作看起来可打开，却不能用浏览器原生链接菜单 | ✅ 变为真实链接 |
 | UIUX | 从目录打开应用后能否回到正确位置 | ◐ 手机目录打开白板后可重开目录并定位当前项；从项目内打开白板后可返回原项目，通用浏览器历史仍需按模块走查 |
-| UIUX | 对话列表长标题被截断，难扫相似结果 | ◐ 单行完整标题可通过指针提示读取，缩小未显示动作时的预留宽度；相似长标题任务及触屏仍待复验 |
+| UIUX | 对话列表长标题被截断，难扫相似结果 | ◐ 普通成员保存长标题后，可在标题末尾用「杭州校区第一批」精确找回该记录，选中后页头显示完整标题。多条相似样本和触屏仍待测。<br>![实页截图 18](workspace-app-experience-shots/18-member-chat-title-match.jpg) |
 | UIUX | 返回列表时滚动与筛选是否被保留 | ○ 待按模块验证 |
 | 信息架构 | 研究详情之前依赖局部导航事件恢复 | ✅ 增加规范深链接 |
 | 信息架构 | 项目内新开研究报告可能丢失项目来源 | ✅ 深链接携带原项目上下文 |
@@ -108,25 +108,25 @@
 | UIUX | 缩略图加载前后的视觉跳动 | ◐ 白板各阶段使用同一 2:1 容器；真浏览器延迟损坏的预览响应，加载前后的宽高一致。成功缩略图和设计页慢网截图待补 |
 | 信息架构 | 卡片更新时间、状态和所有者优先级不同 | ◐ 多类列表已有共享卡片，待统一排序 |
 | 信息架构 | 白板空内容与预览失败的语义需要区分 | ✅ 真浏览器中空白白板显示空白提示，损坏图像显示预览无法加载，加载中提示独立；失败时白板卡片仍保留 |
-| 信息架构 | 卡片和列表视图可用性在各应用不一致 | ◐ 管理员在 320px 实际切换白板列表并保留同一条记录，项目和设计也有两种视图，其他列表待按任务核对 |
+| 信息架构 | 卡片和列表视图可用性在各应用不一致 | ◐ 白板在 320px 可切换并保留记录，项目和设计实页显示两种视图。设计有记录时的对照和其他应用的列表任务待验证。<br>![实页截图 23](workspace-app-experience-shots/23-member-design-empty.jpg)<br>![实页截图 10](workspace-app-experience-shots/10-projects-desktop.jpg) |
 | 设计思维 | 用户能否在多条相近记录中快速识别目标 | ○ 用无敏感的长标题测试 |
 | 设计思维 | 从状态能否推断下一步应查看还是继续 | ◐ 研究已有专用动作，待其他应用 |
-| 设计思维 | 管理员能否分辨个人、团队和项目资源 | ○ 按组织及项目上下文走查 |
+| 设计思维 | 管理员能否分辨个人、团队和项目资源 | ◐ 普通成员的个人资料和大脑显示个人范围，组织管理员的组织资料显示组织范围。仍需验证同一个管理员在项目与组织之间切换。<br>![实页截图 29](workspace-app-experience-shots/29-member-profile.jpg)<br>![实页截图 25](workspace-app-experience-shots/25-member-brain.jpg)<br>![实页截图 01](workspace-app-experience-shots/01-org-admin-desktop.jpg)<br>![实页截图 10](workspace-app-experience-shots/10-projects-desktop.jpg) |
 
 ### 07 首页与对话
 
 | 视角 | 问题或检查项 | 处置 |
 | --- | --- | --- |
-| UIUX | 首页横幅占据先看到的主要区域 | ✅ 组织管理员在 375px 观察到横幅高度约 144px，首组快捷入口从约 253px 开始 |
-| UIUX | 聊天栏与全局组织标识同屏重复 | ◐ 基线截图可见 |
-| UIUX | 首页快捷卡大，低屏上入口分布过深 | ◐ 首页快捷卡降低间距和网格最小宽度，窄屏首组入口已看到，改动后的完整网格待测 |
-| UIUX | 宽屏对话默认态的内容分布偏在中央 | ◐ 待窄屏和宽屏对照 |
+| UIUX | 首页横幅占据先看到的主要区域 | ✅ 组织管理员在 375px 观察到横幅高度约 144px，首组快捷入口从约 253px 开始<br>![实页截图 09](workspace-app-experience-shots/09-home-mobile.jpg) |
+| UIUX | 聊天栏与全局组织标识同屏重复 | ◐ 对话栏为产品字标，外层左上角为当前组织切换入口。普通成员实页可见两者外观和交互不同；仍需带自定义组织图复验。<br>![实页截图 15](workspace-app-experience-shots/15-member-chat-empty.jpg) |
+| UIUX | 首页快捷卡大，低屏上入口分布过深 | ✅ 375 × 700 实页中两列快捷卡共八项全部出现在首屏，无横向溢出<br>![实页截图 07](workspace-app-experience-shots/07-home-desktop.jpg)<br>![实页截图 09](workspace-app-experience-shots/09-home-mobile.jpg) |
+| UIUX | 宽屏对话默认态的内容分布偏在中央 | ◐ 已拍宽屏普通成员对话空态，建议区与输入区之间的留白明显；窄屏及不同会话列表宽度待比较。<br>![实页截图 15](workspace-app-experience-shots/15-member-chat-empty.jpg) |
 | 信息架构 | 首页称「聊天」，应用入口称「对话」 | ✅ 首页、组织配置和侧栏共享应用名称、图标和目的地 |
 | 信息架构 | 推荐、继续工作和快捷入口的顺序是否合适 | ✅ 无最近工作时先呈现快捷入口，在创建项目后的复访首页先呈现继续工作，管理员实测两个状态 |
-| 信息架构 | 对话标题搜索是否容易被当作内容搜索 | ◐ 当前占位写明搜索对话标题 |
-| 设计思维 | 首次进入如何知道该从对话还是项目开始 | ○ 待测首次完成任务 |
-| 设计思维 | 复访能否从最近工作直接续上 | ◐ 管理员实测创建的项目出现在首页继续工作区，真实用户完成时间待测 |
-| 设计思维 | 任务是否应加入桌面高频入口 | ◐ 现有角色逻辑暂时隐藏，待验证与裁决 |
+| 信息架构 | 对话标题搜索是否容易被当作内容搜索 | ✅ 普通成员实页输入框与可访问名称均为「搜索对话标题」。无匹配提示明确匹配标题，且长标题末尾词可找到正确记录。<br>![实页截图 16](workspace-app-experience-shots/16-member-chat-search-empty.jpg)<br>![实页截图 18](workspace-app-experience-shots/18-member-chat-title-match.jpg) |
+| 设计思维 | 首次进入如何知道该从对话还是项目开始 | ◐ 普通成员看到两种入口说明，并成功创建首条对话。测试组织未配置可用 Agent，未验证首条任务执行；实页还发现无 Agent 指引通往普通成员不可用的后台。<br>![实页截图 09](workspace-app-experience-shots/09-home-mobile.jpg)<br>![实页截图 10](workspace-app-experience-shots/10-projects-desktop.jpg)<br>![实页截图 14](workspace-app-experience-shots/14-member-home.jpg)<br>![实页截图 15](workspace-app-experience-shots/15-member-chat-empty.jpg)<br>![实页截图 30](workspace-app-experience-shots/30-member-platform-denied.jpg) |
+| 设计思维 | 复访能否从最近工作直接续上 | ✅ 普通成员创建并改名后，回到首页，最近工作卡出现在快捷入口之前。点击一次回到同一对话 ID 和完整标题。<br>![实页截图 19](workspace-app-experience-shots/19-member-home-resume.jpg)<br>![实页截图 18](workspace-app-experience-shots/18-member-chat-title-match.jpg) |
+| 设计思维 | 任务是否应加入桌面高频入口 | ◐ 普通成员从实际任务页看到「我的今天」和空列表；高频入口的位置待用有待办的场景验证。<br>![实页截图 26](workspace-app-experience-shots/26-member-tasks.jpg) |
 
 ### 08 项目与 AIDT
 
@@ -138,7 +138,7 @@
 | UIUX | 长项目标题在窄屏是否挤压返回 | ✅ 管理员在 375px 实测长标题两行，返回按钮宽约 90px，页面无横向溢出 |
 | 信息架构 | 全局大脑和项目大脑同名，范围靠上下文判断 | ✅ 项目标签显示「项目大脑」；管理员手机工作台实测 |
 | 信息架构 | 内容与成果的归属边界取决于用户判断 | ○ 需两条任务验证 |
-| 信息架构 | AIDT 的小组、课程、项目与普通项目如何分层 | ◐ 首屏三组入口已观察 |
+| 信息架构 | AIDT 的小组、课程、项目与普通项目如何分层 | ◐ 普通成员实页确认小组大厅、项目总览、按课程查找互相区分，普通项目保留独立入口。真实小组及课程记录仍待对照。<br>![实页截图 22](workspace-app-experience-shots/22-member-aidt.jpg)<br>![实页截图 10](workspace-app-experience-shots/10-projects-desktop.jpg) |
 | 设计思维 | 新项目如何走到第一个有价值的产物 | ✅ 管理员创建真实项目和白板，打开白板后返回项目，白板标签保留已创建记录 |
 | 设计思维 | 用户能否从工作项返回同一项目，不丢过滤 | ✅ 管理员通过普通项目进入访谈和转写，取消新建并返回同一项目后分别保持访谈和转写筛选 |
 | 设计思维 | 负责人能否辨认项目中需要处理的阻塞 | ○ 角色化走查待做 |
@@ -147,13 +147,13 @@
 
 | 视角 | 问题或检查项 | 处置 |
 | --- | --- | --- |
-| UIUX | 有一条录音列表显示超长时长且处于转录中 | ◐ 超过一小时显示 HH:MM:SS；原异常记录为什么仍处于转录中仍待追踪 |
+| UIUX | 有一条录音列表显示超长时长且处于转录中 | ◐ 超过一小时显示 HH:MM:SS。当前普通成员空列表及新建弹窗已补图；原异常超长记录和持续转录状态仍待诊断。<br>![实页截图 20](workspace-app-experience-shots/20-member-recordings-empty.jpg)<br>![实页截图 21](workspace-app-experience-shots/21-member-recordings-create.jpg) |
 | UIUX | 任务提醒有高三位数未读，易压过其他信息 | ✅ 角标显示 99+，组件测试确认读屏仍读取准确的 123 条未读 |
 | UIUX | 暂停、失败和等待的状态色可否区分 | ○ 测亮色、暗色和非颜色线索 |
-| UIUX | 反馈草稿为空时主动作是否清楚 | ✅ 共享页头仅保留一个创建按钮。管理员从无草稿的真实列表打开表单，焦点进入正文输入框 |
+| UIUX | 反馈草稿为空时主动作是否清楚 | ✅ 管理员和普通成员均看到唯一创建按钮；普通成员也能看到草稿只有自己可见。<br>![实页截图 24](workspace-app-experience-shots/24-member-feedback-drafts.jpg) |
 | 信息架构 | 录音过程和已保存的转录位于同一应用 | ✅ 统一命名并说明历史列表用途 |
-| 信息架构 | 任务区和未读提醒容易被看作两份收件箱 | ◐ 通知按钮与弹层统一名为「通知」，保留「打开站内信」动作；任务区继续显示用户待办，待跨角色识别走查 |
-| 信息架构 | 草稿返回反馈、设计和平台收件箱的关系 | ○ 待跨角色走通 |
+| 信息架构 | 任务区和未读提醒容易被看作两份收件箱 | ◐ 普通成员在任务页看到「我的今天」，从全局通知弹层经「打开站内信」到达独立站内信。含待办和未读的跨角色验收待补。<br>![实页截图 26](workspace-app-experience-shots/26-member-tasks.jpg)<br>![实页截图 27](workspace-app-experience-shots/27-member-notices-from-tasks.jpg)<br>![实页截图 28](workspace-app-experience-shots/28-member-inbox.jpg) |
+| 信息架构 | 草稿返回反馈、设计和平台收件箱的关系 | ◐ 普通成员在草稿页看到私有与正式提交的区别，在独立设计页看到收件箱反馈的设计入口；平台角色接收链路待验。<br>![实页截图 24](workspace-app-experience-shots/24-member-feedback-drafts.jpg)<br>![实页截图 23](workspace-app-experience-shots/23-member-design-empty.jpg) |
 | 设计思维 | 停止录音失败时用户是否知道哪些已保存 | ○ 真实失败链路待测 |
 | 设计思维 | 用户能否从过期未读快速回到有效工作 | ○ 使用测试账号验证 |
 | 设计思维 | 修订、重试和取消会不会丢失已输入内容 | ○ 需真实数据失效演练 |
@@ -163,14 +163,14 @@
 | 视角 | 问题或检查项 | 处置 |
 | --- | --- | --- |
 | UIUX | 短窗口长导航如何兼顾底部账户和反馈 | ✅ 独立滚动区与固定底部 |
-| UIUX | 在暗色界面分组和当前状态是否可辨 | ✅ 管理员在同一真实页面切换亮暗主题，当前项均有独立前景、背景和较高字重，分组保留；48 对令牌通过对比度检查 |
-| UIUX | 键盘切换时是否能定位跳过链接和当前项 | ◐ 管理员实测 Escape 后回到「应用」，英文桌面跳过链接将焦点移到正文，当前项仍带可访问标记；待逐路由走查 |
+| UIUX | 在暗色界面分组和当前状态是否可辨 | ✅ 管理员在同一真实页面切换亮暗主题，当前项均有独立前景、背景和较高字重，分组保留；48 对令牌通过对比度检查<br>![实页截图 05](workspace-app-experience-shots/05-whiteboard-desktop-empty.jpg)<br>![实页截图 08](workspace-app-experience-shots/08-whiteboard-desktop-light.jpg) |
+| UIUX | 键盘切换时是否能定位跳过链接和当前项 | ◐ 管理员实测 Escape 后回到「应用」，英文桌面跳过链接将焦点移到正文，当前项仍带可访问标记；待逐路由走查<br>![实页截图 04](workspace-app-experience-shots/04-mobile-focus-return.jpg) |
 | UIUX | 英文译名在 76px 侧栏的截断风险 | ✅ 1024 × 640 英文实测白板、录音转写、反馈草稿和组织后台四项由截断改为换行，各项可视宽度与内容宽度一致，页面无横向溢出 |
-| 信息架构 | 组织后台与平台后台入口应根据角色区分 | ✅ 目录原样复用可见性规则 |
-| 信息架构 | 大脑、个人资料和组织设置需要清楚作用范围 | ✅ 个人资料入口改为「我的记忆」；组织作用范围待跨入口复测 |
+| 信息架构 | 组织后台与平台后台入口应根据角色区分 | ✅ 目录原样复用可见性规则<br>![实页截图 03](workspace-app-experience-shots/03-mobile-admin-selected.jpg)<br>![实页截图 30](workspace-app-experience-shots/30-member-platform-denied.jpg) |
+| 信息架构 | 大脑、个人资料和组织设置需要清楚作用范围 | ✅ 普通成员个人资料显示「我的记忆」，大脑显示个人记忆与会话。组织管理员的组织资料在组织后台下。<br>![实页截图 29](workspace-app-experience-shots/29-member-profile.jpg)<br>![实页截图 25](workspace-app-experience-shots/25-member-brain.jpg)<br>![实页截图 01](workspace-app-experience-shots/01-org-admin-desktop.jpg) |
 | 信息架构 | 外部共享、详情、预览和用户应用如何分层 | ◐ 已按真实导航和内部详情取样 |
-| 设计思维 | 所有入口的改动后实页截图是否齐全 | ◐ 首批 13 张真实浏览器截图已归档，仍需补齐应用、角色及状态覆盖 |
-| 设计思维 | 权限不足、网络失败和返回的恢复路径是否可预测 | ◐ 组织管理员在 320px 和桌面仅看到组织后台；网络失败及跨角色恢复待复验 |
+| 设计思维 | 所有入口的改动后实页截图是否齐全 | ◐ 当前归档 30 张含普通成员、组织管理员。仍缺平台运营正向流程、部分有数据和故障恢复状态。 |
+| 设计思维 | 权限不足、网络失败和返回的恢复路径是否可预测 | ◐ 组织管理员仅看到组织后台入口。普通成员直接访问平台 Agent 目录收到角色限制提示；缺少返回指引，网络失败与恢复待复验。<br>![实页截图 03](workspace-app-experience-shots/03-mobile-admin-selected.jpg)<br>![实页截图 30](workspace-app-experience-shots/30-member-platform-denied.jpg) |
 | 设计思维 | devapp 发布后是否可从普通角色复现完整路径 | ○ 需要发布后复验 |
 
 ## 验收方式
@@ -209,4 +209,6 @@
 | `/itv` | 1280 × 850，浅色，历史列表为空 | [12 用户访谈](workspace-app-experience-shots/12-interview-desktop.jpg) | 历史和专家属于同一个应用页头，新建入口可见。 |
 | `/studio/survey` | 1280 × 850，浅色，问卷列表为空 | [13 问卷空列表](workspace-app-experience-shots/13-survey-desktop.jpg) | 问卷和两类模板在本应用二级导航，搜索位于导航之后。 |
 
-仍待补图的代表场景包括对话、AIDT、录音转写、设计、反馈草稿、任务、个人资料、大脑、平台后台、项目工作台详情及有数据的列表。白板预览故障已有行为验证，故障画面仍待归档。基线对照、其他角色以及 devapp 发布版本的图片仍待取得，当前 13 张仅覆盖上表中的候选版场景。
+仍待归档的场景包括平台运营角色的正向流程、项目工作台详情、有代表性数据的列表，以及录音和缩略图的故障恢复。白板预览故障已有行为验证。对应的基线图及 devapp 发布版截图仍待取得。
+
+普通成员追加图 14–30 取自 2026 年 12 月 7 日的本机隔离候选版 `8ede3d505dad60d7e92794bd4deb2dbb1235f97b`。使用真实登录、API 和数据库，图像为 1920 × 1050 的 Chrome 原窗口截图。对话与研究的清除和回焦共通过 38 项组件回归，其中对话清除及回焦另经实际浏览器复验。各图直接嵌在对应条目。首批图 01–13 仍使用上文记录的候选提交。
