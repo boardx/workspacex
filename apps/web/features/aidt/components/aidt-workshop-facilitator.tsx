@@ -17,7 +17,7 @@ const fieldActivities = [
   { activity: "请小组一起回顾白板上的全部成果便利贴，补充团队分工、实施进展或成效证据，由引导师整合成六章项目报告并导出 PDF。", introduction: "请一起回顾本组的工作成果，核对报告引用的资料。" },
 ] as const;
 
-export function WorkshopFacilitator({ stage }: { stage: number }) {
+export function WorkshopFacilitator({ stage, photoSlot }: { stage: number; photoSlot?: (node: HTMLSpanElement | null) => void }) {
   const step = WORKSHOP_TILES[stage - 1]!;
   const panelId = useId();
   const [collapsedStage, setCollapsedStage] = useState<number | null>(null);
@@ -68,6 +68,6 @@ export function WorkshopFacilitator({ stage }: { stage: number }) {
       }}>停止本次播报</button>}
       {enabled && <button type="button" onClick={() => toggle(false)}><Square size={13}/>关闭语音引导</button>}
       <button type="button" aria-controls={panelId} aria-expanded={expanded} onClick={() => setCollapsedStage(expanded ? stage : null)}>{expanded ? "收起任务说明" : "展开任务说明"}</button></div></div></div>
-    <div id={panelId} hidden={!expanded} className={mac["table-action-card"]}><p><strong>桌面白板动作</strong>　{activity}</p><AidtMethodLesson key={stage} stage={stage} /><details><summary>操作说明</summary><p>{step.summary}</p><p>{task}</p></details><details><summary>预期产出</summary><p>{step.outcome}</p></details></div>
+    <div id={panelId} hidden={!expanded} className={mac["table-action-card"]}><p><strong>桌面白板动作</strong>　{activity}</p><span ref={photoSlot} /> <AidtMethodLesson key={stage} stage={stage} /><details><summary>操作说明</summary><p>{step.summary}</p><p>{task}</p></details><details><summary>预期产出</summary><p>{step.outcome}</p></details></div>
   </section>;
 }
