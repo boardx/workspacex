@@ -384,6 +384,7 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
       {!!state.exchanges?.length && !reading && <GuideArchive exchanges={state.exchanges} />}
       {discoveryPrompt && !outlinePending && !artifactConfirmed && <p role="status">{discoveryPrompt}</p>}
       {showTurn && turnField && <AidtGuideTurn key={JSON.stringify([turnField.id, state.revision])} field={turnField}
+        composerAvailable={!readOnly && !waitingForStepAgent && !!host?.available && !host.occupied && host.projectId === projectId}
         draftKey={actor?.userId && actor.currentOrgId ? JSON.stringify(["aidt-answer", actor.currentOrgId, actor.userId, projectId, stageId, entityId, turnField.id, state.revision]) : undefined}
         proposal={state.proposal?.value} suggestedValue={state.suggestedValue} readOnly={readOnly} disabled={disabled}
         ask={!waitingForStepAgent && host?.available && !host.occupied && host.projectId === projectId ? async () => {
