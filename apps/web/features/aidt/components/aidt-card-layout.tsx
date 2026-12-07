@@ -25,7 +25,7 @@ export function AidtCardLayout({ stage, title, expectedOutput, artifact, childre
         onClick={() => setShowArtifact(open => !open)}>{showArtifact ? "返回对话" : "查看" + title}</Button>
     </div>}
     <div className={`${mac["chat-panel"]} min-h-0 min-w-0 flex-1 flex-col ${mobileOutput ? "hidden md:flex" : "flex"}`}>{children}</div>
-    {!content && <aside aria-label={title} className={`${mac["artifact-panel"]} hidden border-l border-border-subtle bg-card lg:block lg:w-[44%] lg:shrink-0`}><h2 className={mac.artifactbar}>◇ 产物模板</h2><p className="mt-6 text-14 text-muted-foreground">完成讨论并确认后，可在这里查看{expectedOutput ?? aidtOutputNames[stage]}。</p></aside>}
+    {!content && <aside aria-label={title} className={`${mac["artifact-panel"]} hidden border-l border-border-subtle bg-card md:block md:w-[44%] md:shrink-0`}><h2 className={mac.artifactbar}>◇ 产物模板</h2><p className="mt-6 text-14 text-muted-foreground">完成讨论并确认后，可在这里查看{expectedOutput ?? aidtOutputNames[stage]}。</p></aside>}
     {content && <aside id={panelId} aria-label={title} data-aidt-artifact-stage={artifact ? stage : undefined} data-testid={stage === 2 ? "aidt-interview-artifacts" : "aidt-card-artifacts"}
       className={`${mac["artifact-panel"]} min-h-0 min-w-0 overflow-auto break-words bg-card md:block md:w-[44%] md:shrink-0 md:border-l md:border-border-subtle ${showArtifact ? "flex-1 md:flex-none" : "hidden"}`}>
       <h2 className={mac.artifactbar}>◇ 产物模板</h2>{content}
