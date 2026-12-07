@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useAidtVoiceInterrupt } from "./use-aidt-voice-interrupt";
 import { Volume2 } from "lucide-react";
 import { WORKSHOP_TILES } from "./aidt-workshop-overview";
 import { AidtMethodLesson } from "./aidt-method-lesson";
@@ -70,6 +71,19 @@ export function WorkshopFacilitator({ stage, photoSlot }: { stage: number; photo
     };
   }, [enabled, replay]);
   useEffect(() => { try { setEnabled(sessionStorage.getItem("aidt-spoken-intro") === "on"); } catch {} }, []);
+  const [voiceInterrupt, setVoiceInterrupt] = useState(false);
+  const stopSpeech = useCallback(() => {
+    detach.current?.();
+    detach.current = undefined;
+    window.speechSynthesis.cancel();
+    setPlaying(false);
+    setStatus("本次播报已停止。");
+  }, []);
+  const microphoneUnavailable = useCallback(() => {
+    setVoiceInterrupt(false);
+    setStatus("无法使用麦克风，可点「静音打断」停止播报。");
+  }, []);
+  useAidtVoiceInterrupt(voiceInterrupt && playing, stopSpeech, microphoneUnavailable);
   function toggle(on: boolean) {
     setEnabled(on);
     setPlaying(false);
@@ -84,10 +98,9 @@ export function WorkshopFacilitator({ stage, photoSlot }: { stage: number; photo
         rateRef.current = rate === 0.92 ? 1 : rate === 1 ? 1.15 : 0.92;
         setRate(rateRef.current);
       }}>语速：{rate === 0.92 ? "从容" : rate === 1 ? "标准" : "轻快"}</button>}
-      <button type="button" disabled={!playing} onClick={() => {
-        detach.current?.(); detach.current = undefined;
-        window.speechSynthesis.cancel(); setPlaying(false); setStatus("本次播报已停止。");
-      }}>静音打断</button>
+      <button type="button" disabled={!supported} aria-pressed={voiceInterrupt}
+        onClick={() => setVoiceInterrupt(value => !value)}>开口打断：{voiceInterrupt ? "开" : "关"}</button>
+      <button type="button" disabled={!playing} onClick={stopSpeech}>静音打断</button>
       <button type="button" aria-controls={panelId} aria-expanded={expanded} onClick={() => setCollapsedStage(expanded ? stage : null)}>{expanded ? "收起任务说明" : "展开任务说明"}</button></div></div></div>
     <div id={panelId} hidden={!expanded} className={mac["table-action-card"]}><p><strong>桌面白板动作</strong>　{activity}</p><span ref={photoSlot} /> <AidtMethodLesson key={stage} stage={stage} /><details><summary>操作说明</summary><p>{step.summary}</p><p>{task}</p></details><details><summary>预期产出</summary><p>{step.outcome}</p></details></div>
   </section>;
