@@ -79,7 +79,7 @@
 | 信息架构 | 研究状态筛选藏在折叠行 | ✅ 普通成员有草稿时看到结果上方的进行中、需要处理和已完成，以及对应计数。<br>![实页截图 33](workspace-app-experience-shots/33-member-research-draft.jpg)<br>![实页截图 34](workspace-app-experience-shots/34-member-research-no-results.jpg) |
 | 信息架构 | 项目状态与标签分别分布在两行 | ✅ 搜索、状态和标签统一在同一个筛选区域；项目列表组件回归通过<br>![实页截图 10](workspace-app-experience-shots/10-projects-desktop.jpg) |
 | 信息架构 | 同时过滤标题和标签的范围是否清楚 | ◐ 研究、问卷、项目、设计、访谈和转写实页写明名称或标签，对话明确限定标题。跨列表的检索结果样本仍待补验。<br>![实页截图 11](workspace-app-experience-shots/11-research-desktop.jpg)<br>![实页截图 13](workspace-app-experience-shots/13-survey-desktop.jpg)<br>![实页截图 23](workspace-app-experience-shots/23-member-design-empty.jpg)<br>![实页截图 20](workspace-app-experience-shots/20-member-recordings-empty.jpg)<br>![实页截图 18](workspace-app-experience-shots/18-member-chat-title-match.jpg) |
-| 设计思维 | 用户输错关键词时能否一键恢复 | ◐ 白板、对话和研究均已实测清除并回焦。研究使用真实草稿复验状态加关键词一次清除、记录恢复，标签组合另有组件回归。问卷空列表已有实页：输入关键词可看到 0 / 0，没有独立清除动作。本次普通成员提交新建后列表未显示草稿，带记录的恢复待复验。<br>![实页截图 06](workspace-app-experience-shots/06-whiteboard-mobile-no-results.jpg)<br>![实页截图 16](workspace-app-experience-shots/16-member-chat-search-empty.jpg)<br>![实页截图 17](workspace-app-experience-shots/17-member-chat-search-restored.jpg)<br>![实页截图 34](workspace-app-experience-shots/34-member-research-no-results.jpg)<br>![实页截图 35](workspace-app-experience-shots/35-member-research-filters-restored.jpg)<br>![实页截图 36](workspace-app-experience-shots/36-member-survey-zero-search.jpg) |
+| 设计思维 | 用户输错关键词时能否一键恢复 | ◐ 白板、对话和研究均已实测清除并回焦。研究使用真实草稿复验状态加关键词一次清除、记录恢复，标签组合另有组件回归。问卷空列表已有实页：输入关键词可看到 0 / 0，没有独立清除动作。本次普通成员提交新建后列表未显示草稿，带记录的恢复待复验。<br>![实页截图 06](workspace-app-experience-shots/06-whiteboard-mobile-no-results.jpg)<br>![实页截图 16](workspace-app-experience-shots/16-member-chat-search-empty.jpg)<br>![实页截图 17](workspace-app-experience-shots/17-member-chat-search-restored.jpg)<br>![实页截图 34](workspace-app-experience-shots/34-member-research-no-results.jpg)<br>![实页截图 35](workspace-app-experience-shots/35-member-research-filters-restored.jpg)<br>![实页截图 36](workspace-app-experience-shots/36-member-survey-zero-search.jpg)<br>![devapp 对话搜索恢复入口](workspace-app-experience-shots/devapp-47736820124-chat-search.jpg)<br>![devapp 白板搜索与筛选恢复入口](workspace-app-experience-shots/devapp-47736820124-whiteboard-search.jpg) |
 | 设计思维 | 有权限但没有数据时能否完成第一步 | ✅ 组织管理员已走通白板、问卷、访谈及反馈草稿的首步。普通成员打开转写创建表单，并从空列表建立研究草稿。计划生成失败后可从历史列表重新打开同一草稿，原输入保留。<br>![实页截图 05](workspace-app-experience-shots/05-whiteboard-desktop-empty.jpg)<br>![实页截图 11](workspace-app-experience-shots/11-research-desktop.jpg)<br>![实页截图 12](workspace-app-experience-shots/12-interview-desktop.jpg)<br>![实页截图 13](workspace-app-experience-shots/13-survey-desktop.jpg)<br>![实页截图 20](workspace-app-experience-shots/20-member-recordings-empty.jpg)<br>![实页截图 21](workspace-app-experience-shots/21-member-recordings-create.jpg)<br>![实页截图 32](workspace-app-experience-shots/32-member-research-plan-failed.jpg)<br>![实页截图 33](workspace-app-experience-shots/33-member-research-draft.jpg) |
 | 设计思维 | 研究进行中和完成态是否容易区分 | ◐ 真实草稿显示第 1 / 3 步与继续动作。已完成记录和真实任务耗时待补。<br>![实页截图 33](workspace-app-experience-shots/33-member-research-draft.jpg) |
 
@@ -123,7 +123,7 @@
 | UIUX | 宽屏对话默认态的内容分布偏在中央 | ◐ 已拍宽屏普通成员对话空态，建议区与输入区之间的留白明显；窄屏及不同会话列表宽度待比较。<br>![实页截图 15](workspace-app-experience-shots/15-member-chat-empty.jpg) |
 | 信息架构 | 首页称「聊天」，应用入口称「对话」 | ✅ 首页、组织配置和侧栏共享应用名称、图标和目的地 |
 | 信息架构 | 推荐、继续工作和快捷入口的顺序是否合适 | ✅ 无最近工作时先呈现快捷入口，在创建项目后的复访首页先呈现继续工作，管理员实测两个状态 |
-| 信息架构 | 对话标题搜索是否容易被当作内容搜索 | ✅ 普通成员实页输入框与可访问名称均为「搜索对话标题」。无匹配提示明确匹配标题，且长标题末尾词可找到正确记录。<br>![实页截图 16](workspace-app-experience-shots/16-member-chat-search-empty.jpg)<br>![实页截图 18](workspace-app-experience-shots/18-member-chat-title-match.jpg) |
+| 信息架构 | 对话标题搜索是否容易被当作内容搜索 | ✅ 普通成员实页输入框与可访问名称均为「搜索对话标题」。无匹配提示明确匹配标题，且长标题末尾词可找到正确记录。<br>![实页截图 16](workspace-app-experience-shots/16-member-chat-search-empty.jpg)<br>![实页截图 18](workspace-app-experience-shots/18-member-chat-title-match.jpg)<br>![devapp 对话标题搜索无结果与清除操作](workspace-app-experience-shots/devapp-47736820124-chat-search.jpg) |
 | 设计思维 | 首次进入如何知道该从对话还是项目开始 | ◐ 普通成员看到两种入口说明，并成功创建首条对话。测试组织未配置可用 Agent，未验证首条任务执行；复验确认无 Agent 时现在提示联系组织管理员。第 30 图记录修复前旧操作抵达的平台拒绝页。<br>![实页截图 09](workspace-app-experience-shots/09-home-mobile.jpg)<br>![实页截图 10](workspace-app-experience-shots/10-projects-desktop.jpg)<br>![实页截图 14](workspace-app-experience-shots/14-member-home.jpg)<br>![实页截图 15](workspace-app-experience-shots/15-member-chat-empty.jpg)<br>![实页截图 30](workspace-app-experience-shots/30-member-platform-denied.jpg)<br>![实页截图 31](workspace-app-experience-shots/31-member-chat-agent-guidance.jpg) |
 | 设计思维 | 复访能否从最近工作直接续上 | ✅ 普通成员创建并改名后，回到首页，最近工作卡出现在快捷入口之前。点击一次回到同一对话 ID 和完整标题。<br>![实页截图 19](workspace-app-experience-shots/19-member-home-resume.jpg)<br>![实页截图 18](workspace-app-experience-shots/18-member-chat-title-match.jpg) |
 | 设计思维 | 任务是否应加入桌面高频入口 | ◐ 普通成员从实际任务页看到「我的今天」和空列表；高频入口的位置待用有待办的场景验证。<br>![实页截图 26](workspace-app-experience-shots/26-member-tasks.jpg) |
@@ -171,7 +171,7 @@
 | 信息架构 | 外部共享、详情、预览和用户应用如何分层 | ◐ 已按真实导航和内部详情取样 |
 | 设计思维 | 所有入口的改动后实页截图是否齐全 | ◐ 当前归档 36 张含普通成员、组织管理员。仍缺平台运营正向流程、部分有数据和故障恢复状态。 |
 | 设计思维 | 权限不足、网络失败和返回的恢复路径是否可预测 | ◐ 组织管理员仅看到组织后台入口。普通成员直接访问平台 Agent 目录收到角色限制提示；对话页已改用角色对应的指引，平台拒绝页本身及网络失败的恢复待复验。<br>![实页截图 03](workspace-app-experience-shots/03-mobile-admin-selected.jpg)<br>![实页截图 30](workspace-app-experience-shots/30-member-platform-denied.jpg)<br>![实页截图 31](workspace-app-experience-shots/31-member-chat-agent-guidance.jpg) |
-| 设计思维 | devapp 发布后是否可从普通角色复现完整路径 | ○ 需要发布后复验 |
+| 设计思维 | devapp 发布后是否可从普通角色复现完整路径 | ○ 需要发布后复验 已登录工作区使用具管理入口的账号完成线上冒烟，普通成员完整路径仍待复验。<br>![devapp 对话搜索](workspace-app-experience-shots/devapp-47736820124-chat-search.jpg)<br>![devapp 白板搜索](workspace-app-experience-shots/devapp-47736820124-whiteboard-search.jpg) |
 
 ## 验收方式
 
@@ -218,3 +218,9 @@
 图 32–35 使用同一普通成员及 Chrome 窗口，覆盖 `/research` 和持久化的研究草稿。图 32 记录计划生成失败且需求输入保留，图 33 记录返回列表后仍可恢复草稿，图 34 和 35 记录组合条件无匹配和清除后回焦。
 
 图 36 为同一 Chrome 窗口的普通成员问卷空列表，记录有关键词时的 0 / 0 状态。
+
+## devapp 发布后实页验收
+
+2026 年 12 月 7 日，镜像 `47736820124-1` 已发布到 devapp，来源提交为 `3d2c8c6028940353f206c752c33f726e9e83f508`。线上数据库健康检查通过。[部署回执](https://github.com/boardx/workspacex/actions/runs/47780465806)
+
+使用已登录 Chrome 检查新版全局导航与项目搜索。在对话及白板中输入专用验收词，分别观察到无结果提示。点清除后核对输入框为空，焦点回到对应搜索框。两张线上截图见对应条目。
