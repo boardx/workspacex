@@ -69,7 +69,7 @@ export function NingyueConsultingRoom({ projectId, tabHref }: {
             <span className="text-muted-foreground">{c.caseLabel}</span>
           </div>
           <p className="mb-1 text-13 font-medium text-muted-foreground">{c.next}</p>
-          <h2 id="consulting-next" className="text-24 font-semibold leading-tight tracking-tight sm:text-32">{c.decision}</h2>
+          <h2 id="consulting-next" className="text-24 font-semibold leading-tight tracking-tight sm:text-30">{c.decision}</h2>
           <p className="mt-3 max-w-md text-14 leading-relaxed text-muted-foreground">{c.rationale}</p>
           <dl className="my-5 flex flex-wrap items-center gap-4 border-y border-border py-4">
             <div><dt className="text-12 text-muted-foreground">{c.owner}</dt><dd className="text-14 font-medium">{c.ops}</dd></div>
@@ -92,7 +92,7 @@ export function NingyueConsultingRoom({ projectId, tabHref }: {
                 <FileText className="size-4 shrink-0 text-primary" aria-hidden="true" />
                 <span className="min-w-0 flex-1">
                   <span className="block text-12 text-muted-foreground">{code}</span>
-                  <span className="block text-14 font-medium group-hover:underline">{title[language]}</span>
+                  <span className="block text-14 font-medium transition-colors group-hover:text-primary">{title[language]}</span>
                 </span>
                 <ArrowRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
               </Link>
@@ -123,7 +123,7 @@ export function NingyueConsultingRoom({ projectId, tabHref }: {
           <div className="grid gap-4 rounded-md bg-muted/40 p-4 sm:grid-cols-2" aria-live="polite">
             <div>
               <p className="text-12 font-medium text-muted-foreground">{c.evidence} · {evidenceId}</p>
-              <h3 className="mt-1 text-15 font-semibold">{evidenceTitle}</h3>
+              <h3 className="mt-1 text-16 font-semibold">{evidenceTitle}</h3>
               <p className="mt-1 text-13 text-muted-foreground">{evidence}</p>
             </div>
             <div>
