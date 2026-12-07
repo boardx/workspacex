@@ -224,9 +224,12 @@ describe("F168 guided research home live data", () => {
 
     fireEvent.change(screen.getByTestId("research-history-search"), { target: { value: "亚洲" } });
     expect(screen.getByTestId("research-history-empty")).toHaveTextContent("当前状态筛选与搜索条件下没有研究");
-    fireEvent.click(screen.getByRole("button", { name: "清除状态筛选" }));
+    fireEvent.click(screen.getByRole("button", { name: "清除筛选" }));
     expect(screen.getByTestId("research-history-grs-complete")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "清除状态筛选" })).not.toBeInTheDocument();
+    expect(screen.getByTestId("research-history-grs-active")).toBeInTheDocument();
+    expect(screen.getByTestId("research-history-search")).toHaveValue("");
+    expect(screen.getByTestId("research-history-search")).toHaveFocus();
+    expect(attention).toHaveAttribute("aria-pressed", "false");
   });
 
   it("combines tag and content filters and changes history sort order", async () => {

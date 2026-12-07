@@ -397,7 +397,19 @@ function ResearchHome({ onNavigate, projectId = null }: { onNavigate: (step: Gui
     <section ref={historyRegion} tabIndex={-1} aria-busy={history === null && !loadFailed} className="space-y-3" data-testid="research-history" aria-label={t("research.home.history")}>
       {history === null && !loadFailed && <div data-testid="research-history-loading" className={`${RESOURCE_GRID_CLASS} animate-pulse`}>{[1,2,3,4].map(key => <div key={key} className="h-64 rounded-lg bg-muted" />)}</div>}
       {loadFailed && <div role="alert" data-testid="research-history-error" className="rounded-lg border border-destructive p-6 text-12 text-destructive">{t("research.home.loadFailed")}<Button variant="outline" className="ml-3" onClick={() => { retryFocus.current = true; setRevision(value => value + 1); }}>{t("ui.retry")}</Button></div>}
-      {history && visible.length === 0 && !loadFailed && <div data-testid="research-history-empty" className="flex min-h-64 flex-col items-center justify-center gap-4 rounded-lg border border-dashed p-6 text-center text-12 text-muted-foreground"><p>{t(history.length ? statusFilter ? "research.home.noStatusMatches" : "research.home.noMatches" : "research.home.empty")}</p>{statusFilter || selectedTags.length > 0 || query.trim() ? <Button variant="outline" onClick={() => { if (statusFilter) setStatusFilter(undefined); else { setSelectedTags([]); setQuery(""); } searchInput.current?.focus(); }}>{t(statusFilter ? "research.home.clearStatus" : "research.home.clearFilters")}</Button> : null}</div>}
+      {history && visible.length === 0 && !loadFailed && (
+        <div data-testid="research-history-empty" className="flex min-h-64 flex-col items-center justify-center gap-4 rounded-lg border border-dashed p-6 text-center text-12 text-muted-foreground">
+          <p>{t(history.length ? statusFilter ? "research.home.noStatusMatches" : "research.home.noMatches" : "research.home.empty")}</p>
+          {statusFilter || selectedTags.length > 0 || query.trim() ? (
+            <Button variant="outline" onClick={() => {
+              setStatusFilter(undefined);
+              setSelectedTags([]);
+              setQuery("");
+              searchInput.current?.focus();
+            }}>{t("research.home.clearFilters")}</Button>
+          ) : null}
+        </div>
+      )}
       {visible.length > 0 && <div className={RESOURCE_GRID_CLASS}>{visible.map(item => {
         const presentation = guidedResearchHomePresentation(item, locale);
         const completed = item.status === "completed";
