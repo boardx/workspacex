@@ -42,10 +42,10 @@
 
 | 视角 | 问题或检查项 | 处置 |
 | --- | --- | --- |
-| UIUX | 桌面侧栏隐藏后没有等价入口 | ✅ 增加「应用」<br>![实页截图 02](workspace-app-experience-shots/02-mobile-app-directory.jpg) |
+| UIUX | 桌面侧栏隐藏后没有等价入口 | ✅ 增加「应用」<br>![实页截图 02](workspace-app-experience-shots/02-mobile-app-directory.jpg)<br>![devapp 375px 应用目录](workspace-app-experience-shots/devapp-nav-20261208-mobile.jpg) |
 | UIUX | 手机底栏在 320px 的点击余量 | ✅ 320px 和 375px 已测，320px 弹层宽 288px，无横向溢出<br>![实页截图 02](workspace-app-experience-shots/02-mobile-app-directory.jpg) |
 | UIUX | 弹层内容过高时底部入口容易出视口 | ✅ 弹层内部滚动<br>![实页截图 02](workspace-app-experience-shots/02-mobile-app-directory.jpg)<br>![实页截图 03](workspace-app-experience-shots/03-mobile-admin-selected.jpg) |
-| UIUX | 模态关闭后键盘位置容易丢失 | ✅ 真实浏览器验证返回触发按钮<br>![实页截图 04](workspace-app-experience-shots/04-mobile-focus-return.jpg) |
+| UIUX | 模态关闭后键盘位置容易丢失 | ✅ 真实浏览器验证返回触发按钮<br>![实页截图 04](workspace-app-experience-shots/04-mobile-focus-return.jpg)<br>![devapp 375px 应用目录](workspace-app-experience-shots/devapp-nav-20261208-mobile.jpg) |
 | 信息架构 | 手机端访谈、问卷、白板缺集中入口 | ✅ 目录复用导航树<br>![实页截图 02](workspace-app-experience-shots/02-mobile-app-directory.jpg) |
 | 信息架构 | 手机端 AIDT 是否挤占其他入口 | ✅ 窄屏放应用目录，宽一些的屏幕保留快捷入口 |
 | 信息架构 | 两端管理入口是否按同一规则显示 | ✅ 复用组织角色与平台准入<br>![实页截图 01](workspace-app-experience-shots/01-org-admin-desktop.jpg)<br>![实页截图 03](workspace-app-experience-shots/03-mobile-admin-selected.jpg) |
@@ -166,10 +166,10 @@
 | UIUX | 在暗色界面分组和当前状态是否可辨 | ✅ 管理员在同一真实页面切换亮暗主题，当前项均有独立前景、背景和较高字重，分组保留；48 对令牌通过对比度检查<br>![实页截图 05](workspace-app-experience-shots/05-whiteboard-desktop-empty.jpg)<br>![实页截图 08](workspace-app-experience-shots/08-whiteboard-desktop-light.jpg) |
 | UIUX | 键盘切换时是否能定位跳过链接和当前项 | ◐ 管理员实测 Escape 后回到「应用」，英文桌面跳过链接将焦点移到正文，当前项仍带可访问标记；待逐路由走查<br>![实页截图 04](workspace-app-experience-shots/04-mobile-focus-return.jpg) |
 | UIUX | 英文译名在 76px 侧栏的截断风险 | ✅ 1024 × 640 英文实测白板、录音转写、反馈草稿和组织后台四项由截断改为换行，各项可视宽度与内容宽度一致，页面无横向溢出 |
-| 信息架构 | 组织后台与平台后台入口应根据角色区分 | ✅ 目录原样复用可见性规则<br>![实页截图 03](workspace-app-experience-shots/03-mobile-admin-selected.jpg)<br>![实页截图 30](workspace-app-experience-shots/30-member-platform-denied.jpg) |
+| 信息架构 | 组织后台与平台后台入口应根据角色区分 | ✅ 目录原样复用可见性规则<br>![实页截图 03](workspace-app-experience-shots/03-mobile-admin-selected.jpg)<br>![实页截图 30](workspace-app-experience-shots/30-member-platform-denied.jpg) 线上平台运营账号进入 Agent 目录，独立平台模块导航可见。<br>![devapp 平台后台 Agent 目录入口](workspace-app-experience-shots/devapp-nav-20261208-platform.jpg) |
 | 信息架构 | 大脑、个人资料和组织设置需要清楚作用范围 | ✅ 普通成员个人资料显示「我的记忆」，大脑显示个人记忆与会话。组织管理员的组织资料在组织后台下。<br>![实页截图 29](workspace-app-experience-shots/29-member-profile.jpg)<br>![实页截图 25](workspace-app-experience-shots/25-member-brain.jpg)<br>![实页截图 01](workspace-app-experience-shots/01-org-admin-desktop.jpg) |
 | 信息架构 | 外部共享、详情、预览和用户应用如何分层 | ◐ 已按真实导航和内部详情取样 |
-| 设计思维 | 所有入口的改动后实页截图是否齐全 | ◐ 当前归档 36 张含普通成员、组织管理员。仍缺平台运营正向流程、部分有数据和故障恢复状态。 |
+| 设计思维 | 所有入口的改动后实页截图是否齐全 | ◐ 当前归档 36 张含普通成员、组织管理员。线上已另补手机目录及平台后台正向入口，仍缺平台运营完整流转、部分有数据和故障恢复状态。 |
 | 设计思维 | 权限不足、网络失败和返回的恢复路径是否可预测 | ◐ 组织管理员仅看到组织后台入口。普通成员直接访问平台 Agent 目录收到角色限制提示；对话页已改用角色对应的指引，平台拒绝页本身及网络失败的恢复待复验。<br>![实页截图 03](workspace-app-experience-shots/03-mobile-admin-selected.jpg)<br>![实页截图 30](workspace-app-experience-shots/30-member-platform-denied.jpg)<br>![实页截图 31](workspace-app-experience-shots/31-member-chat-agent-guidance.jpg) |
 | 设计思维 | devapp 发布后是否可从普通角色复现完整路径 | ○ 需要发布后复验 已登录工作区使用具管理入口的账号完成线上冒烟，普通成员完整路径仍待复验。<br>![devapp 对话搜索](workspace-app-experience-shots/devapp-47736820124-chat-search.jpg)<br>![devapp 白板搜索](workspace-app-experience-shots/devapp-47736820124-whiteboard-search.jpg)<br>![devapp 恢复后的文字导航](workspace-app-experience-shots/devapp-nav-20261208-restored.jpg) |
 
@@ -230,3 +230,5 @@
 PR #8070 合入 develop。devapp 于 15:57 发布镜像 `48010449446-1`，来源 `9e008c37e0d1a00b1126e95d7a81e3e774d7c004`，数据库健康检查通过。[部署回执](https://github.com/boardx/workspacex/actions/runs/48010449446)
 
 在同一个 Chrome 首页前后截图。新版侧栏显示应用名称和分组，组织字标完整。点白板进入对应页面，并核对该入口的当前页标记。该线上版本尚未包含后续候选的对话标题搜索文案。
+
+同一已登录 Chrome 会话以 375 CSS 像素复验「应用」目录和 Escape 回焦。已授权的平台运营账号从侧栏打开 Agent 目录，截图只截取导航。
