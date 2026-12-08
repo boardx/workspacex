@@ -1,11 +1,12 @@
 "use client";
 import * as React from "react";
+import Link from "next/link";
 import { useI18n } from "@/lib/i18n/provider";
 import { useSession } from "@/components/session/session-provider";
 import { StateShell } from "@/components/state/state-shell";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { sessionTotals } from "@/lib/brain-view";
+import { isScopeOpen, ORGANIZATION_BRAIN_HREF, sessionTotals } from "@/lib/brain-view";
 import type { PersonalKnowledge } from "@/lib/knowledge-graph-api";
 import { AboutMe } from "./about-me";
 import { ConsolidationHistory } from "./consolidation-history";
@@ -21,7 +22,7 @@ import { useBrainData, type BrainData } from "./use-brain-data";
  *   · 我的长期记忆：个人空间里记下的每一条（按类型），带「来自你 {M/D} 的对话」、每条能点回它出自的对话；
  *     被改口取代的旧记忆折叠在新的那条下面；可以「忘掉这条」「撤销取代」（issue #4302，人类决定 2026-09-26）；
  *   · 对话里的记忆：每个记下了东西的对话一行计数，点进去就是那个对话的「记忆」页签；
- *   · 项目与组织：本阶段没有开放，如实说「尚未开放」，不摆示例数字。
+ *   · 项目与组织：入口引导，内容由各自的实际作用域读取。
  *
  * 数据来自 `GET /knowledge-graph/personal` 与 `GET /knowledge-graph/me/overview`，
  * 当前组织切换时重读。
@@ -47,9 +48,16 @@ export function BrainView({ state, reload, refresh }: { state: BrainData; reload
             {t("brain.description")}
           </p>
         </div>
-        <Button size="sm" variant="outline" onClick={reload} disabled={state.status === "loading"} data-testid="brain-refresh">
-          {state.status === "loading" ? t("brain.loading") : t("brain.refresh")}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {isScopeOpen("org") ? (
+            <Button asChild size="sm" variant="outline">
+              <Link href={ORGANIZATION_BRAIN_HREF}>{t("brain.organization.title")}</Link>
+            </Button>
+          ) : null}
+          <Button size="sm" variant="outline" onClick={reload} disabled={state.status === "loading"} data-testid="brain-refresh">
+            {state.status === "loading" ? t("brain.loading") : t("brain.refresh")}
+          </Button>
+        </div>
       </header>
 
       {state.status === "loading" ? <StateShell state="loading" skeletonRows={5}>{null}</StateShell> : null}

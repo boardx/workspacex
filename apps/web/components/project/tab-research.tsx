@@ -15,15 +15,15 @@ const RESOURCE_SUBS: readonly ProjectResearchSub[] = ["survey", "itv", "research
  * `sub === "sources"` 渲染本项目证据库的真实列表（项目中枢 B3-T1，`ProjectEvidenceSection`）；
  * 其余落到研究总览（`ResearchOverview`，含「项目大脑」面板，R8/R9）。
  */
-export function TabResearch({ view, readOnly = false, sub = null, projectId }: {
-  view: ProjectRole; readOnly?: boolean; sub?: string | null; projectId?: string;
+export function TabResearch({ view, readOnly = false, sub = null, projectId, evidenceId }: {
+  view: ProjectRole; readOnly?: boolean; sub?: string | null; projectId?: string; evidenceId?: string;
 }) {
   const canWrite = ROLE_CAN_WRITE[view] && !readOnly;
   if (sub === "conv" && projectId) {
     return <ProjectConversations projectId={projectId} canWrite={canWrite} />;
   }
   if (sub === "sources" && projectId) {
-    return <ProjectEvidenceSection projectId={projectId} />;
+    return <ProjectEvidenceSection projectId={projectId} evidenceId={evidenceId} />;
   }
   if (projectId && RESOURCE_SUBS.includes(sub as ProjectResearchSub)) {
     return <ProjectResourceSection projectId={projectId} kind={sub as ProjectResearchSub} canWrite={canWrite} />;

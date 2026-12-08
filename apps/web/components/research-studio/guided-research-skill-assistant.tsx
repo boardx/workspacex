@@ -84,18 +84,18 @@ export function GuidedResearchSkillAssistant({
     return { node: "report", value: { reportSummary: snapshot.value.reportSummary } };
   }
 
-  async function send(text = input) {
-    const prompt = text.trim();
+  async function send(quickPrompt?: string) {
+    const prompt = (quickPrompt ?? input).trim();
     if (!prompt || sending) return;
     setSending(true);
     setSendError(false);
-    setInput("");
     try {
       const response = await runGuidedResearchSkillTurn({
         requestId: typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `skill-${Date.now()}`,
         message: prompt,
         draft: apiDraft(),
       });
+      if (quickPrompt === undefined) setInput(current => current === input ? "" : current);
       setModelId(response.modelId);
       const proposal = response.proposal;
       const suggestion = proposal.node === "brief"
@@ -134,7 +134,6 @@ export function GuidedResearchSkillAssistant({
       });
     } catch {
       setSendError(true);
-      setInput(prompt);
     } finally {
       setSending(false);
     }
@@ -200,7 +199,7 @@ export function GuidedResearchSkillAssistant({
           data-testid="research-skill-input"
           value={input}
           onChange={(event) => setInput(event.target.value)}
-          onKeyDown={(event) => { if (event.key === "Enter") void send(); }}
+          onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); void send(); } }}
           placeholder={t("research.skillAssistant.placeholder")}
           className="h-10 min-w-0 flex-1 rounded-md border border-input bg-background px-3 text-12 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
         />

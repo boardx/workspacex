@@ -144,6 +144,14 @@ test("第三批真栈走查：问卷答卷入证据 → 来源列表 / 大脑空
   await expect(page.getByTestId(`project-evidence-${item.id}-off`)).toHaveCount(0);
   await shot("02-sources-one-survey-response.png");
 
+  // 引用链接从真实单条读取 API 定位证据。
+  await page.goto(`/projects/${projectId}?tab=research&sub=sources&evidence=${encodeURIComponent(item.id)}`);
+  const reference = page.getByTestId("project-evidence-reference");
+  await expect(reference.getByTestId("project-evidence-reference-item-excerpt")).toContainText(LONG_ANSWER);
+  await expect(reference).toBeFocused();
+  await expect(page.getByText("已显示 1 / 1 条证据")).toBeVisible();
+  await shot("02b-cited-evidence.png");
+
   // ⑤ 项目大脑：证据不直接产生结论 ⇒ 零结论空态，不是错误态。
   await page.goto(`/projects/${projectId}?tab=research`);
   await expect(page.getByTestId("project-brain-empty")).toBeVisible();

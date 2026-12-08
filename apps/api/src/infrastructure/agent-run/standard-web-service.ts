@@ -7,15 +7,28 @@ import {GoogleGuidedSearch} from '../research/google-guided-search';
 import {createStandardWebFetch} from './standard-web-fetch';
 import {extractStandardWebHtml} from './standard-web-extractor';
 import {StandardWebFailure} from '../../domain/agent-run/standard-web-failure';
+import {BuiltinWebSearch} from './builtin-web-search';
 import {declareOnRequestEgress} from '../egress/local-egress-guard';
 const hash=(text:string)=>createHash('sha256').update(text).digest('hex');
 const normalized=(raw:string)=>{const url=assertMcpEndpointAllowed(raw,{localOnlyOrg:false});url.hash='';return url.href;};
 /** Adapt existing search, do not imply provider-side filters or full-page snippets. */
 export class DefaultStandardWebService implements StandardWebService {
  constructor(private searcher:GuidedSearchPort,private fetcher:typeof fetch,
- private extract:typeof extractStandardWebHtml=extractStandardWebHtml){}
+ private extract:typeof extractStandardWebHtml=extractStandardWebHtml, private freeSearch = new BuiltinWebSearch()){}
  async search(raw:Parameters<StandardWebService['search']>[0]){
-  const input=WebSearchInput.parse(raw),hits=await declareOnRequestEgress('web_search',()=>this.searcher.search(input.query)),at=new Date().toISOString();
+  const input=WebSearchInput.parse(raw);
+  if (input.mode === 'free-multi-engine') {
+   const result = await declareOnRequestEgress('web_search', () => this.freeSearch.search(input));
+   const retrievedAt = new Date().toISOString();
+   return WebSearchOutput.parse({
+    ...result,
+    results: result.results.map(({ identity, snippet, ...hit }) => ({
+     ...hit, snippet, sourceId: 'web:' + hash(identity), contentHash: hash(snippet), retrievedAt,
+    })),
+    provider: 'builtin-free', candidateLimit: L.maxResults, domainFilter: 'post-filter-provider-candidates', contentKind: 'search-snippet',
+   });
+  }
+  const hits=await declareOnRequestEgress('web_search',()=>this.searcher.search(input.query)),at=new Date().toISOString();
   /*
    * issue #3388 —— 一个**候选**不合出站策略，不构成"这次搜索失败"。
    *
@@ -70,5 +83,5 @@ export class DefaultStandardWebService implements StandardWebService {
 }
 export function createStandardWebService():StandardWebService {
  const fetcher=createStandardWebFetch();
- return new DefaultStandardWebService(new GoogleGuidedSearch(fetcher),fetcher);
+ return new DefaultStandardWebService(new GoogleGuidedSearch(fetcher), fetcher);
 }
