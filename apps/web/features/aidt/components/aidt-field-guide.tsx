@@ -476,7 +476,7 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
             return true;
           } catch (cause) { setError(guideError(cause, "本轮回答未保存，请核对后重试。")); }
         }} />}
-      {interviewFlow && <ol aria-label="访谈阶段" className="sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded-xl border bg-card p-3">
+      {interviewFlow && <ol aria-label="访谈阶段" className="flex flex-wrap items-center gap-2 rounded-xl border bg-card p-3">
         {phaseNames.map((name, index) => <li key={name} className="flex items-center gap-2" aria-current={index + 1 === materials.interviewPhase ? "step" : undefined}>
           {index > 0 && <span aria-hidden="true" className="text-muted-foreground">→</span>}
           {index === 1 && materials.interviewPhase === 3 ? <button type="button" disabled={materials.busy} onClick={materials.returnToRecording} className="rounded-full border bg-white px-3 py-1 text-13 font-semibold transition-colors hover:bg-muted">2 {name}</button> : <span className={"rounded-full border px-3 py-1 text-13 font-semibold " + (index + 1 === materials.interviewPhase

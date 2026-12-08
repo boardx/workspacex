@@ -95,6 +95,7 @@ export const PLAN_CONTROL_SCROLLER_CLASS =
 export const PLAN_CONTROL_COLLAPSE_TOGGLE_TESTID = "chat-task-workbench-plan-collapse-toggle";
 
 export interface CopilotKitV2PlanControlProps {
+  collapseRestoredFailure?: boolean;
   /** Chat owns passive plan display; retain this component for required controls. */
   readonly preferInlinePlan?: boolean;
   /** 真实 `chat_threads.id`——`copilotkit-v2-panel.tsx` 里的 `resolvedChatThreadId`
@@ -183,7 +184,7 @@ export function CopilotKitV2PlanControl(props: CopilotKitV2PlanControlProps): Re
 }
 
 function PlanControlSession(
-  { threadId, projectId, canWrite = true, refetchSignal, onRunDispatched, onRunDispatchStart, requestScope, onStepRecoveryOfferedChange, onLivePlanChange, preferInlinePlan = false }: CopilotKitV2PlanControlProps,
+  { threadId, projectId, collapseRestoredFailure, canWrite = true, refetchSignal, onRunDispatched, onRunDispatchStart, requestScope, onStepRecoveryOfferedChange, onLivePlanChange, preferInlinePlan = false }: CopilotKitV2PlanControlProps,
 ): React.JSX.Element | null {
   const actionEpoch=React.useRef(0);
   const latestThread=React.useRef(requestScope ?? threadId);latestThread.current=requestScope ?? threadId;
@@ -242,9 +243,9 @@ function PlanControlSession(
   );
   const prevNeedsDecisionRef = React.useRef(needsDecision);
   React.useEffect(() => {
-    if (needsDecision && !prevNeedsDecisionRef.current) setCollapsed(false);
+    if (needsDecision && !prevNeedsDecisionRef.current && !(collapseRestoredFailure && ledger?.phase === "failed")) setCollapsed(false);
     prevNeedsDecisionRef.current = needsDecision;
-  }, [needsDecision]);
+  }, [needsDecision, collapseRestoredFailure, ledger?.phase]);
 
   /**
    * issue #3416 —— `dispatchesRun` 为真时，把契约回的那个真实 `runId` 交给宿主
@@ -643,7 +644,7 @@ function PlanControlSession(
         * 缺步骤时不编造步骤序号（`PlanFailureRecovery` 两个 props 可选，缺就只说
         * "这次任务执行失败"），重试走 UC-10 的整轮重试（planStepId: null）。
         */}
-      {offersStepRecovery && (
+      {offersStepRecovery && (!collapseRestoredFailure || !collapsed) && (
         <PlanFailureRecovery
           busy={busy}
           failedStepIndex={failedStep ? failedStepDisplayIndex : undefined}
