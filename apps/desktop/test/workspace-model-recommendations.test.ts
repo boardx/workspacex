@@ -33,6 +33,17 @@ describe("desktop model recommendations", () => {
     }
   });
 
+  it("does not recommend an extra download before the installed model inventory settles", () => {
+    const installedRefs = new Set(["qwen3.5:4b"]);
+    const pending = recommendLocalModels({
+      ...apple, installedRefs, unconfirmedInstalledRefs: installedRefs, inventoryPending: true,
+    });
+    expect(pending.recommended).toBeNull();
+    expect(recommendLocalModels({ ...apple, installedRefs }).recommended).toMatchObject({
+      installed: true, model: { ref: "qwen3.5:4b" },
+    });
+  });
+
   it("suggests the next model when the installed tag does not have confirmed chat capability", () => {
     const result = recommendLocalModels({
       ...apple, installedRefs: new Set(["qwen3.5:4b"]), unconfirmedInstalledRefs: new Set(["qwen3.5:4b"]),
