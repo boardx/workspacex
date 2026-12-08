@@ -1,3 +1,4 @@
+import { CHAT_DECISION_QUESTION_PREFIX } from "@repo/contracts/chat-knowledge-graph";
 import { TRANSPORT_ERROR_TEXT, RUN_ERROR_UNKNOWN, RUN_ERROR_GENERIC, RUN_RECOVERED_NOTICE, RUN_RESTORE_PHASE_LABEL, REPLYING_PHASE_LABEL } from "../../chat-runtime-labels";
 import { phaseLabelForKind, phaseLabelForToolName, phaseLabelForCallSkillArgs } from "../../agent-run-phase";
 const readHistoryZh = "历史消息读取";
@@ -5,6 +6,18 @@ const historyFailureZh = `${readHistoryZh}失败`;
 const historyFailureEn = "Could not load message history";
 
 export const chatComposerZhCN = {
+  "chatDecision.start": "帮我做决策",
+  "chatDecision.description": "整理问题、备选方案和约束，检查草稿后再发送。",
+  "chatDecision.question": "你要决定什么？",
+  "chatDecision.options": "备选方案（可选）",
+  "chatDecision.criteria": "目标和约束（可选）",
+  "chatDecision.useDraft": "写入消息草稿",
+  "chatDecision.questionDraft": `${CHAT_DECISION_QUESTION_PREFIX["zh-CN"]}{value}`,
+  "chatDecision.optionsDraft": "已知备选方案：{value}",
+  "chatDecision.criteriaDraft": "我的目标和约束：{value}",
+  "chatDecision.existingDraft": "我补充的背景：{value}",
+  "chatDecision.evidence": "请分别列出你能核实的组织准则、我的偏好和我本次提供的事实。只引用你能实际访问的出处，指出过期、冲突或缺失的信息。",
+  "chatDecision.answer": "比较可行选项、代价和风险，区分事实与假设。如果依据不足，指出要补查的内容，再给一个可逆的下一步。",
   "chatComposer.documentAutoApprove": "自动批准文档生成所需权限",
   "chatComposer.documentAutoApproveCompact": "自动批准文档权限",
   "chatComposer.documentAutoApproveHint": "打开后，生成 PDF / Word / Excel / PPT 全程不再询问权限",
@@ -158,6 +171,18 @@ export const chatComposerZhCN = {
   "chatComposer.runtime.skillNamed": phaseLabelForCallSkillArgs("{name}"),
 } as const;
 export const chatComposerEn: Record<keyof typeof chatComposerZhCN, string> = {
+  "chatDecision.start": "Help me decide",
+  "chatDecision.description": "Organize your question, options and constraints, then review the draft before sending.",
+  "chatDecision.question": "What are you deciding?",
+  "chatDecision.options": "Options (optional)",
+  "chatDecision.criteria": "Goals and constraints (optional)",
+  "chatDecision.useDraft": "Add to message draft",
+  "chatDecision.questionDraft": `${CHAT_DECISION_QUESTION_PREFIX.en}{value}`,
+  "chatDecision.optionsDraft": "Known options: {value}",
+  "chatDecision.criteriaDraft": "My goals and constraints: {value}",
+  "chatDecision.existingDraft": "My additional context: {value}",
+  "chatDecision.evidence": "Separate verified organizational guidance, my preferences, and facts I provided for this question. Cite only sources you can access and flag expired, conflicting or missing information.",
+  "chatDecision.answer": "Compare feasible options, costs and risks. Separate facts from assumptions. If evidence is insufficient, explain what to check and give a reversible next step.",
   "chatComposer.documentAutoApprove": "Auto-approve document generation permissions",
   "chatComposer.documentAutoApproveCompact": "Auto-approve documents",
   "chatComposer.documentAutoApproveHint": "Once enabled, PDF / Word / Excel / PPT generation will no longer ask for permissions.",
