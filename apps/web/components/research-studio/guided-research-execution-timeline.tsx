@@ -9,15 +9,22 @@ export function GuidedResearchExecutionTimeline({state,interrupted=false}:{state
   const { t, locale } = useI18n();
   const timeline=researchExecutionTimeline(state,interrupted,locale);
   const [now, setNow] = useState<number | null>(null);
+  const leaseEnd = Date.parse(state.leaseUntil ?? "");
+  const timing = state.busy && !interrupted && state.controlStatus !== "paused";
   useEffect(() => {
-    setNow(Date.now());
-    if (!state.busy || interrupted || state.controlStatus === 'paused') return;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
+    const current = Date.now();
+    setNow(current);
+    if (!timing || !(current < leaseEnd)) return;
+    const timer = setInterval(() => {
+      const tick = Date.now();
+      setNow(tick);
+      if (tick >= leaseEnd) clearInterval(timer);
+    }, 1000);
     return () => clearInterval(timer);
-  }, [state.sessionId, state.version, state.busy, state.controlStatus, interrupted]);
+  }, [state.sessionId, state.version, timing, leaseEnd]);
   const started = state.activity?.find(event => event.executionVersion === state.version && event.status === 'started');
   const startedAt = started ? Date.parse(started.occurredAt) : NaN;
-  const elapsed = now !== null && state.busy && Number.isFinite(startedAt) ? Math.max(0, Math.floor((now - startedAt) / 1000)) : null;
+  const elapsed = now !== null && timing && now < leaseEnd && Number.isFinite(startedAt) ? Math.max(0, Math.floor((now - startedAt) / 1000)) : null;
   const findings = state.completed || state.report ? [] : state.sources
     .filter(source => source.decision === "accepted" && source.verifiedExcerpt)
     .slice(0, 3);
@@ -30,7 +37,7 @@ export function GuidedResearchExecutionTimeline({state,interrupted=false}:{state
       <h3 className="text-sm font-semibold">{t("research.timeline.verifiedExcerpts")}</h3>
       <ul className="mt-3 space-y-3">{findings.map(source => <li key={source.id} className="text-sm">
         <blockquote className="break-words">{source.verifiedExcerpt}</blockquote>
-        <a className="text-muted-foreground underline" href={source.url} target="_blank" rel="noreferrer">{source.presentation?.title ?? source.title}</a>
+        <a className="break-words text-muted-foreground underline" href={source.url} target="_blank" rel="noreferrer">{source.presentation?.title ?? source.title}</a>
       </li>)}</ul>
     </div>}
   </section>;

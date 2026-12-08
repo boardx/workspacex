@@ -8,7 +8,7 @@
  * - 可运行 Workflow：Agent 对发起人可运行（E6，否则 404）且不在白名单外（CT06 E3）的最新 published 版本。
  */
 import { workflowRuntime, type WorkflowInstanceProjection, type WorkflowInstanceStatus } from "@repo/contracts/workflow-runtime";
-import { deriveGates, gateView, humanGateOf, isDesignatedApprover } from "./human-gate-state";
+import { deriveGates, gateView, gateDefinitionFor, isDesignatedApprover } from "./human-gate-state";
 import { goalFromTriggerInput } from "./trigger-goal";
 import { canView, isTerminal, loadVisibleProjection, resolveActor } from "./instance-projection";
 import { WorkflowCommandShapeError } from "./instance-commands";
@@ -61,7 +61,7 @@ function decodeCursor(raw: string): { updatedAt: string; instanceId: string } {
 }
 
 /** 查询串 → 契约 in（`status` 可为逗号串或重复参数；`limit` 为数字串）。 */
-export function parseListInstancesQuery(raw: { status?: string | string[]; cursor?: string; limit?: string }) {
+export function parseListInstancesQuery(raw: { status?: string | string[]; cursor?: string; limit?: string; projectId?: string }) {
   const statuses = (Array.isArray(raw.status) ? raw.status : raw.status === undefined ? [] : [raw.status])
     .flatMap((s) => s.split(","))
     .map((s) => s.trim())
@@ -69,24 +69,27 @@ export function parseListInstancesQuery(raw: { status?: string | string[]; curso
   const parsed = C.listMyInstances.in.safeParse({
     ...(statuses.length > 0 ? { status: statuses } : {}),
     ...(raw.cursor ? { cursor: raw.cursor } : {}),
+    projectId: raw.projectId,
     ...(raw.limit !== undefined && raw.limit !== "" ? { limit: Number(raw.limit) } : {}),
   });
   if (!parsed.success) throw new WorkflowCommandShapeError(parsed.error.issues);
   return parsed.data;
 }
 
-export function parseListApprovalsQuery(raw: { includeDecided?: string }) {
+export function parseListApprovalsQuery(raw: { includeDecided?: string; projectId?: string }) {
   const v = raw.includeDecided;
   if (v !== undefined && v !== "" && v !== "true" && v !== "false") {
     throw new WorkflowCommandShapeError([{ path: ["includeDecided"], message: "expected true|false" }]);
   }
-  return C.listMyApprovals.in.parse({ includeDecided: v === "true" });
+  const parsed = C.listMyApprovals.in.safeParse({ includeDecided: v === "true", projectId: raw.projectId });
+  if (!parsed.success) throw new WorkflowCommandShapeError(parsed.error.issues);
+  return parsed.data;
 }
 
 /** UC-WR-5：我的运行。空列表是合法结果。 */
 export async function listMyInstances(
   deps: InstanceQueryDeps,
-  cmd: { orgId: string; userId: string; query: { status?: WorkflowInstanceStatus[]; cursor?: string; limit: number } },
+  cmd: { orgId: string; userId: string; query: { status?: WorkflowInstanceStatus[]; cursor?: string; limit: number; projectId?: string } },
 ): Promise<ListInstancesResponse> {
   const actor = await resolveActor(deps.access, cmd.orgId, cmd.userId).catch((e: unknown) => {
     if (e instanceof WorkflowUseCaseError) return null; // 契约 err 为空：非成员看到的就是空列表
@@ -99,6 +102,7 @@ export async function listMyInstances(
     statuses: cmd.query.status && cmd.query.status.length > 0 ? cmd.query.status : null,
     before: cmd.query.cursor ? decodeCursor(cmd.query.cursor) : null,
     limit: limit + 1,
+    ...(cmd.query.projectId ? { projectId: cmd.query.projectId } : {}),
   });
   const page = rows.slice(0, limit);
   const visible = page.filter((r) => canView(r, actor));
@@ -109,7 +113,7 @@ export async function listMyInstances(
     definitionVersion: r.definitionVersion,
     agentId: r.agentId,
     initiatorUserId: r.initiatorUserId,
-    goal: goalFromTriggerInput(inputs.get(r.instanceId)),
+    goal: goalFromTriggerInput(inputs.get(r.instanceId), r.workflowKey),
     status: r.status,
     stateVersion: r.stateVersion,
     reasonCode: r.reasonCode,
@@ -123,14 +127,18 @@ export async function listMyInstances(
 /** UC-WR-10：待我审批（本人是指定审批人的门；默认只列未决定的）。 */
 export async function listMyApprovals(
   deps: InstanceQueryDeps,
-  cmd: { orgId: string; userId: string; includeDecided: boolean },
+  cmd: { orgId: string; userId: string; includeDecided: boolean; projectId?: string },
 ): Promise<{ items: ApprovalItem[] }> {
   const actor = await resolveActor(deps.access, cmd.orgId, cmd.userId).catch((e: unknown) => {
     if (e instanceof WorkflowUseCaseError) return null;
     throw e;
   });
   if (!actor) return { items: [] };
-  const ids = await deps.queries.listGateInstanceIds(cmd.orgId, { openOnly: !cmd.includeDecided, limit: APPROVAL_SCAN_LIMIT });
+  const ids = await deps.queries.listGateInstanceIds(cmd.orgId, {
+    openOnly: !cmd.includeDecided,
+    limit: APPROVAL_SCAN_LIMIT,
+    ...(cmd.projectId ? { projectId: cmd.projectId } : {}),
+  });
   const items: ApprovalItem[] = [];
   for (const instanceId of ids) {
     const snap = await deps.events.loadSnapshot(cmd.orgId, instanceId);
@@ -141,7 +149,7 @@ export async function listMyApprovals(
     for (const g of deriveGates(snap.events).values()) {
       if (g.decision !== null && !cmd.includeDecided) continue;
       if (g.decision === null && instance.status !== "awaiting_gate_decision") continue;
-      const def = humanGateOf(definition, g.stageId);
+      const def = gateDefinitionFor(definition, g);
       if (!def || !isDesignatedApprover(def, actor, instance.initiatorUserId)) continue;
       items.push({
         instanceId: instance.instanceId,

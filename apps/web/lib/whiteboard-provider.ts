@@ -15,6 +15,14 @@ export type WhiteboardConnectionState = {
   peers: Extract<WhiteboardServerMessage, { type: 'presence' }>['peers']; reason: string | null;
   retryAttempt: number; duplicateAcks: number; lastAckSequence: number | null; lastAckReceipt: {updateId:string;gestureId:string;seq:number}|null;
 };
+
+/** A durability ACK may arrive before the corresponding authoritative update. */
+export function whiteboardCommandRevision(state: WhiteboardConnectionState) {
+  const revision = state.appliedRevision;
+  if (state.phase !== 'online' || state.pending || !revision || (state.lastAckSequence ?? 0) > revision.seq) return null;
+  return revision;
+}
+
 const REMOTE = Symbol('whiteboard-server');
 // The gateway accepts at most 32 queued frames per socket. Keep a large reserve
 // for the handshake, presence and network scheduling while durable updates await ACK.
@@ -183,6 +191,7 @@ export class WhiteboardProvider {
     // Observation cannot enter the protocol-error catch or change synchronization.
     try{void Promise.resolve(this.receiptObserver(Object.freeze({providerInstance:this.observationInstance,socketGeneration,updateId:receipt.updateId,gestureId:receipt.gestureId,seq:receipt.seq}))).catch(()=>undefined);}catch{/* Private optional diagnostics never affect sync. */}
   }
+  commandRevision() { return whiteboardCommandRevision(this.state); }
   private publish(patch: Partial<WhiteboardConnectionState>) { this.state = { ...this.state, ...patch, pending: this.pending.length, durableOutbox: this.outbox !== null }; this.onState(this.state); }
   private onUpdate = (update: Uint8Array, origin: unknown) => {
     if (origin === REMOTE || this.stopped) return;

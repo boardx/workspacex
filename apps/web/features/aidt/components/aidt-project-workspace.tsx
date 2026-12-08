@@ -16,6 +16,7 @@ import { AidtProjectSettings } from "./aidt-project-settings";
 import { isAidtModuleEnabled } from "@/features/aidt/lib/aidt-module-config";
 import { readAidtProjectMembership } from "@/features/aidt/lib/aidt-project-membership";
 import { ProjectAidt } from "@/features/aidt/components/project-aidt";
+import { GuideSnapshotContext, type GuideSnapshots } from "../lib/aidt-guide-cache";
 import styles from "./aidt-workshop.module.css";
 
 export function AidtProjectWorkspace({ projectId }: { projectId: string }) {
@@ -27,6 +28,7 @@ export function AidtProjectWorkspace({ projectId }: { projectId: string }) {
   const enabled = isAidtModuleEnabled();
   const hasIdentity = Boolean(orgId && userId && bearer);
   const key = JSON.stringify([orgId, userId, bearer, projectId]);
+  const guideSnapshots = React.useMemo<GuideSnapshots>(() => new Map(), [key]);
   const [load, setLoad] = React.useState<{ key: string; project: ProjectListItem | null; overview: ProjectOverview | null; error: "denied" | "failed" | null } | null>(null);
   const [revision, setRevision] = React.useState(0);
   React.useEffect(() => {
@@ -78,6 +80,6 @@ export function AidtProjectWorkspace({ projectId }: { projectId: string }) {
       <nav aria-label="工作坊导航" className={styles.navigation}><Link href="/aidt">小组大厅</Link><Link aria-current={!step && search.get("view") !== "review" ? "page" : undefined} href={`/aidt/${encodeURIComponent(projectId)}`}>项目总览</Link><Link aria-current={!step && search.get("view") === "review" ? "page" : undefined} href={`/aidt/${encodeURIComponent(projectId)}?view=review`}>成果回顾</Link></nav>
       {current?.error === null && isAidtProject(current.project) && <AidtProjectSettings key={key} projectId={projectId} readOnly={current.overview?.status !== "active" || current.project?.readOnlyReason !== null} />}
     </header>}
-    {!session || !hasIdentity ? <p role="status" className="p-4">请先登录并选择组织。</p> : !current ? <p role="status" data-testid="aidt-project-loading" className="p-4">正在读取项目…</p> : current.error === "denied" ? <AidtProjectOrgAccess key={JSON.stringify([key, session.orgIds])} projectId={projectId} session={session} /> : current.error === "failed" ? <div role="alert" className="p-4" data-testid="aidt-project-error"><p>项目读取失败。</p><Button variant="outline" onClick={() => setRevision((n) => n + 1)}>重试</Button></div> : !isAidtProject(current.project) ? <p role="alert" data-testid="aidt-profile-required" className="p-4">这不是 AIDT 学习空间。请从 AIDT 入口选择你的小组。</p> : <><ProjectAidt key={entity.success ? `${step}:${entity.data}` : "stage"} activeEntityId={entity.success ? entity.data : undefined} projectId={projectId} projectName={current.overview?.name} sub={step ? `aidt-${step}` : "aidt"} canWrite={current.overview?.status === "active" && current.project?.readOnlyReason === null} /></>}
+    {!session || !hasIdentity ? <p role="status" className="p-4">请先登录并选择组织。</p> : !current ? <p role="status" data-testid="aidt-project-loading" className="p-4">正在读取项目…</p> : current.error === "denied" ? <AidtProjectOrgAccess key={JSON.stringify([key, session.orgIds])} projectId={projectId} session={session} /> : current.error === "failed" ? <div role="alert" className="p-4" data-testid="aidt-project-error"><p>项目读取失败。</p><Button variant="outline" onClick={() => setRevision((n) => n + 1)}>重试</Button></div> : !isAidtProject(current.project) ? <p role="alert" data-testid="aidt-profile-required" className="p-4">这不是 AIDT 学习空间。请从 AIDT 入口选择你的小组。</p> : <GuideSnapshotContext.Provider value={guideSnapshots}><ProjectAidt key={entity.success ? `${step}:${entity.data}` : "stage"} activeEntityId={entity.success ? entity.data : undefined} projectId={projectId} projectName={current.overview?.name} sub={step ? `aidt-${step}` : "aidt"} canWrite={current.overview?.status === "active" && current.project?.readOnlyReason === null} /></GuideSnapshotContext.Provider>}
   </div>;
 }

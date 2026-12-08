@@ -203,6 +203,13 @@ export function WorkflowApprovalDrawer(props: WorkflowApprovalDrawerProps) {
 }
 
 const PREVIEW_LABEL: Record<string, string> = {
+  deliverable: "交付编号",
+  version: "固定版本",
+  queue: "队列代号",
+  sampleLimit: "样本上限",
+  sourceSha256: "原件 SHA-256",
+  environment: "运行环境",
+  externalWrite: "写入外部系统",
   to: "收件人", recipients: "收件人", cc: "抄送", subject: "主题", topic: "主题", title: "标题",
   text: "内容", body: "内容", content: "内容", message: "内容", channel: "发送渠道", audience: "接收范围",
   fileName: "文件名", documentTitle: "文档标题", project: "项目", board: "看板", count: "数量",

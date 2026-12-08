@@ -10,11 +10,12 @@
   box-shadow: 0 2px 8px #17283a0a;
   overflow-wrap: anywhere;
 }
-.heading { display: flex; align-items: center; gap: clamp(10px, 3cqw, 28px); }
-.heading img { width: clamp(46px, 12cqw, 96px); height: auto; }
+.heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: clamp(10px, 3cqw, 28px); }
+.brand { display: inline-flex; align-items: center; gap: .5em; color: #817b74; }
+.brand img { width: clamp(44px, 12cqw, 96px); height: auto; }
 .heading h3 { margin: 0; font: 700 clamp(19px, 4.2cqw, 42px)/1.25 "Songti SC", "STSong", Georgia, serif; }
 .heading p { margin: 3px 0 0; font-size: clamp(11px, 1.65cqw, 16px); color: #52606d; }
-.rule { border: 0; height: 3px; margin: clamp(10px, 2.4cqw, 22px) 0; background: linear-gradient(90deg,#fe8545,#ec287b,#8046ff); }
+.rule { border: 0; height: 3px; margin: clamp(10px, 2.4cqw, 22px) 0; background: linear-gradient(90deg,#b63739,#242323,#d7d3cb); }
 .grid { display: grid; min-height: clamp(180px, 38cqw, 365px); margin: 0; gap: clamp(3px, .7cqw, 9px); }
 .field { min-width: 0; padding: clamp(7px, 1.4cqw, 16px); border: 1px solid #e2ded7; border-radius: 8px; background: #faf9f7; }
 .field dt { margin: 0 0 5px; color: #5a5550; font-size: clamp(11px, 1.6cqw, 16px); font-weight: 650; }
