@@ -112,3 +112,41 @@ it("does not query native voice from an online conversation", () => {
   expect(screen.queryByRole("button", { name: "Local voice chat" })).toBeNull();
   expect(checkLocalVoice).not.toHaveBeenCalled();
 });
+
+
+it("reads the answer after a tool-only assistant message", async () => {
+  const { send, messages, speakLocally, update } = mount();
+  send.mockImplementation(async (text, { clientMessageId }) => {
+    messages.mockReturnValue([
+      { id: clientMessageId, role: "user", content: text },
+      { id: "call", role: "assistant", content: "", toolCalls: [{ id: "python", type: "function" }] },
+      { id: "tool", role: "tool", content: "5", toolCallId: "python" },
+      { id: "answer", role: "assistant", content: "The answer is 5." },
+    ]);
+    return true;
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Local voice chat" }));
+  update(voiceSession("listening"));
+  fireEvent.click(screen.getByRole("button", { name: "Finish and send" }));
+  update(voiceSession("done"), "Use the calculator to answer two plus three.");
+  await waitFor(() => expect(speakLocally).toHaveBeenCalledWith("The answer is 5."));
+});
+
+it("does not read a later turn when the current turn has no spoken text", async () => {
+  const { send, messages, speakLocally, update } = mount();
+  send.mockImplementation(async (text, { clientMessageId }) => {
+    messages.mockReturnValue([
+      { id: clientMessageId, role: "user", content: text },
+      { id: "call", role: "assistant", content: " " },
+      { id: "next", role: "user", content: "Another question" },
+      { id: "answer", role: "assistant", content: "Another answer" },
+    ]);
+    return true;
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Local voice chat" }));
+  update(voiceSession("listening"));
+  fireEvent.click(screen.getByRole("button", { name: "Finish and send" }));
+  update(voiceSession("done"), "first question");
+  await screen.findByRole("button", { name: "Local voice chat" });
+  expect(speakLocally).not.toHaveBeenCalled();
+});
