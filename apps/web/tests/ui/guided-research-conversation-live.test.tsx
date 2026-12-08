@@ -106,7 +106,7 @@ it("requires adopting the first generated proposal before right-hand confirmatio
   render(<GuidedResearchLive sessionId={base.sessionId} onBack={vi.fn()} />);
   await screen.findByDisplayValue("德国储能市场");
   fireEvent.click(screen.getByRole("button", { name: "AI 助手" }));
-  expect(screen.getByRole("button", { name: "确认并继续" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "下一步：研究计划" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "应用建议" })).toBeEnabled();
   expect(screen.queryByRole("button", { name: "保存草稿" })).not.toBeInTheDocument();
 });

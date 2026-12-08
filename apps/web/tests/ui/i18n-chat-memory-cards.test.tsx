@@ -15,10 +15,10 @@ it("keeps edited raw memory and one pending explicit acceptance across locale", 
   let finish!: (card: KgMemoryCard) => void; const actOn = vi.fn(() => new Promise<KgMemoryCard>(done => { finish = done; }));
   render(<I18nProvider initialLocale="en"><Driver /><MemoryCard card={remember} canAct onAct={actOn} /></I18nProvider>);
   const input = screen.getByRole("textbox", { name: "Memory to save (editable)" }); const draft = "用户编辑 {name}";
-  fireEvent.change(input, { target: { value: draft } }); fireEvent.click(screen.getByRole("button", { name: "Remember" }));
+  fireEvent.change(input, { target: { value: draft } }); fireEvent.click(screen.getByRole("button", { name: "Save to personal memory" }));
   expect(input).toBeDisabled(); act(() => changeLocale()); expect(screen.getByTestId("kg-card-remember-text")).toBe(input); expect(input).toHaveValue(draft); expect(actOn).toHaveBeenCalledTimes(1); expect(actOn).toHaveBeenCalledWith("accept", { editedStatement: draft });
   await act(async () => { finish({ ...remember, state: "done", items: [{ claimId: "raw-saved", statement: draft }] }); });
-  expect(screen.getByTestId("kg-card-done")).toHaveTextContent("已记住"); expect(actOn).toHaveBeenCalledTimes(1);
+  expect(screen.getByTestId("kg-card-done")).toHaveTextContent("已存入个人长期记忆"); expect(actOn).toHaveBeenCalledTimes(1);
 });
 
 it("retains the exact subset of raw claim IDs for explicit forgetting through locale", async () => {
@@ -61,11 +61,11 @@ it.each<UndoOutcome>(["undone", "kept", "not_undoable", "unknown"])("preserves t
   act(() => changeLocale()); expect(screen.getByTestId("kg-card-done")).toBe(root); expect(undo).toHaveBeenCalledTimes(1); expect(actOn).not.toHaveBeenCalled(); expect(screen.queryByTestId("kg-card-undo")).toBeNull();
 });
 
-it("keeps a caller-provided failure raw and does not repeat acceptance on locale", async () => {
+it("localizes an unexpected failure and does not retry acceptance on locale", async () => {
   const reason = "调用方失败原文 {reason}"; const actOn = vi.fn(async () => { throw new Error(reason); });
   render(<I18nProvider initialLocale="en"><Driver /><MemoryCard card={remember} canAct onAct={actOn} /></I18nProvider>);
-  fireEvent.click(screen.getByRole("button", { name: "Remember" })); const failure = await screen.findByTestId("kg-card-error"); expect(failure.textContent).toBe(reason);
-  act(() => changeLocale()); expect(screen.getByTestId("kg-card-error")).toBe(failure); expect(failure.textContent).toBe(reason); expect(actOn).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("button", { name: "Save to personal memory" })); const failure = await screen.findByTestId("kg-card-error"); expect(failure).toHaveTextContent("Could not complete this action");
+  act(() => changeLocale()); expect(screen.getByTestId("kg-card-error")).toBe(failure); expect(failure).toHaveTextContent("没能完成这次操作"); expect(failure).not.toHaveTextContent(reason); expect(actOn).toHaveBeenCalledTimes(1);
 });
 
 it("keeps readonly raw memory visible without any editor or decision", () => {

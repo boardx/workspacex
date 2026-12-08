@@ -30,14 +30,15 @@ export interface Managed {
 /** How many trailing output lines to keep per child for crash reporting. */
 const TAIL_LINES = 40;
 
-export function startManaged(spec: SpawnSpec, log: (line: string) => void = defaultLog): Managed {
+export function startManaged(spec: SpawnSpec, log: (line: string) => void = defaultLog, nativeSupervisor?: string): Managed {
   // Own process group (POSIX): uvicorn `--workers` and `next dev` fork; signalling only the
   // direct child left a worker listening on the port after the supervisor died, and the next
   // `up` then took the stale worker's /healthz for its own (Mac实测 2026-09-17).
-  const child = spawn(spec.command, [...spec.args], {
+  const child = spawn(nativeSupervisor ?? spec.command, nativeSupervisor ? ["--", spec.command, ...spec.args] : [...spec.args], {
     cwd: spec.cwd,
     env: localChildEnv(spec.env),
-    stdio: ["ignore", "pipe", "pipe"],
+    stdio: [nativeSupervisor ? "pipe" : "ignore", "pipe", "pipe"],
+    windowsHide: nativeSupervisor !== undefined,
     detached: platform() !== "win32",
   });
   const tail: string[] = [];
@@ -86,7 +87,8 @@ export function startManaged(spec: SpawnSpec, log: (line: string) => void = defa
     recentOutput: () => tail.join("\n"),
     async stop() {
       if (child.exitCode !== null) return;
-      killTree(child, "SIGTERM");
+      if (nativeSupervisor) child.stdin?.end();
+      else killTree(child, "SIGTERM");
       const t = setTimeout(() => killTree(child, "SIGKILL"), 8_000);
       await exited;
       clearTimeout(t);

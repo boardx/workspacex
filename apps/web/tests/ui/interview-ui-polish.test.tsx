@@ -47,3 +47,24 @@ it("filters expert questions without losing their saved answer or source", () =>
  fireEvent.click(screen.getByRole("button",{name:"护理专家 已完成"}));
  expect(screen.getByRole("button",{name:"2. 如何处理？"})).toHaveAttribute("aria-expanded","false");
 });
+
+it("moves the chosen expert across multiple groups and keeps a cleared question editable", () => {
+  const outline = ["One", "Two", "Three"].map(name => `## [${name}](#expert-${name})\n\n1. Ask ${name}?\n`).join("\n");
+  function Editor() {
+    const [markdown, setMarkdown] = React.useState(outline);
+    return <InterviewOutlineStep document={{ ...document, step: "outline", markdown }} pending={false}
+      onChange={setMarkdown} onSave={vi.fn()} onConfirm={vi.fn()} onGenerate={vi.fn()} />;
+  }
+  render(<Editor />);
+  const data = new Map<string, string>();
+  const dataTransfer = { setData: (key: string, value: string) => data.set(key, value), getData: (key: string) => data.get(key) };
+  const groups = screen.getAllByRole("article");
+  fireEvent.dragStart(groups[0]!, { dataTransfer });
+  fireEvent.drop(groups[2]!, { dataTransfer });
+  expect(screen.getAllByRole("article").map(article => article.querySelector("h3")?.textContent)).toEqual(["Two", "Three", "One"]);
+  const question = screen.getAllByRole("textbox")[0]!;
+  fireEvent.change(question, { target: { value: "" } });
+  expect(question).toBeInTheDocument();
+  fireEvent.change(question, { target: { value: "Replacement?" } });
+  expect(question).toHaveValue("Replacement?");
+});
