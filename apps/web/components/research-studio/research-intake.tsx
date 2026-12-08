@@ -1,4 +1,5 @@
 "use client";
+import { researchRequirementText } from "@/lib/research-requirement-text";
 import { DEFAULT_RESEARCH_NAME } from "@/lib/guided-research-heading";
 import * as React from "react";
 import { useI18n } from "@/lib/i18n/provider";
@@ -86,16 +87,33 @@ export function ResearchIntake({ sessionId, session, workflow, onSession, onWork
   const optionalErrorKey = optionalErrors.join(",");
   React.useEffect(() => { if (optionalErrorKey) setDetailsOpen(true); }, [optionalErrorKey]);
   const briefValid = researchContract.GuidedResearchBrief.safeParse({ ...brief, topic: brief.topic.trim() || DEFAULT_RESEARCH_NAME }).success;
+  const missingTopic = Boolean(sessionId && !brief.topic.trim());
   const fieldConstraints = (key: keyof typeof optionalBriefLabels) => ({
     maxLength: Math.max(briefShape[key].maxLength!, brief[key].length),
-    "aria-invalid": optionalErrors.includes(key) || undefined,
-    "aria-describedby": optionalErrors.includes(key) ? `research-brief-${key}-error` : undefined,
+    "aria-invalid": optionalErrors.includes(key) || (key === "topic" && missingTopic) || undefined,
+    "aria-describedby": optionalErrors.includes(key) || (key === "topic" && missingTopic) ? `research-brief-${key}-error` : undefined,
   });
   const authSession = useOptionalSession()?.session;
   const [voicePreview, setVoicePreview] = React.useState("");
   const [voiceBusy, setVoiceBusy] = React.useState(false);
   const [importBusy, setImportBusy] = React.useState(false);
   const [inputError, setInputError] = React.useState<MessageKey | null>(null);
+  const [importedName, setImportedName] = React.useState<string | null>(null);
+  const uploadButton = React.useRef<HTMLButtonElement>(null);
+  const goalInput = React.useRef<HTMLTextAreaElement>(null);
+  const importErrorId = React.useId();
+  const refocusImport = React.useRef(false);
+  React.useLayoutEffect(() => {
+    if (!refocusImport.current || importBusy) return;
+    refocusImport.current = false;
+    if (document.activeElement !== document.body && document.activeElement !== uploadButton.current) return;
+    if (inputError) uploadButton.current?.focus();
+    else if (goalInput.current) {
+      goalInput.current.focus();
+      const end = goalInput.current.value.length;
+      goalInput.current.setSelectionRange(end, end);
+    }
+  }, [importBusy, inputError, importedName]);
   const fileInput = React.useRef<HTMLInputElement>(null);
   const [submitFailed, setSubmitFailed] = React.useState(false);
   const failureAlert = React.useRef<HTMLParagraphElement>(null);
@@ -104,19 +122,20 @@ export function ResearchIntake({ sessionId, session, workflow, onSession, onWork
     setBrief((current) => ({ ...current, goal: current.goal ? `${current.goal}\n\n${text}` : text }));
   }, []);
   async function importFile(file: File) {
-    setImportBusy(true); setInputError(null);
+    setImportBusy(true); setInputError(null); setImportedName(null);
     try {
       if (!/\.(txt|md|markdown|csv)$/i.test(file.name)) throw new Error("research.intake.fileType");
       if (file.size > 2 * 1024 * 1024) throw new Error("research.intake.fileSize");
-      const text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+      const text = researchRequirementText(await file.arrayBuffer());
       if (text.includes("\0")) throw new Error("research.intake.fileNull");
       if (!text.trim()) throw new Error("research.intake.fileEmpty");
-      appendInput(text);
-    } catch (cause) { setInputError(cause instanceof Error && ["research.intake.fileType", "research.intake.fileSize", "research.intake.fileEmpty", "research.intake.fileNull"].includes(cause.message) ? cause.message as MessageKey : "research.intake.fileRead"); }
-    finally { setImportBusy(false); }
+      appendInput(text); setImportedName(file.name);
+    } catch (cause) { setInputError(cause instanceof Error && ["research.intake.fileType", "research.intake.fileSize", "research.intake.fileEmpty", "research.intake.fileNull", "research.intake.fileEncoding"].includes(cause.message) ? cause.message as MessageKey : "research.intake.fileRead"); }
+    finally { refocusImport.current = true; setImportBusy(false); }
   }
   const baseline = session?.brief ?? initialBrief;
   React.useEffect(() => { onDirtyChange?.(voiceBusy || importBusy || Boolean(voicePreview) || JSON.stringify(brief) !== JSON.stringify(baseline)); }, [brief, baseline, voiceBusy, importBusy, voicePreview, onDirtyChange]);
+  const pendingIntent = React.useRef<{ fingerprint: string; key: string; storageKey?: string } | null>(null);
   const active = React.useRef(true);
   React.useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   const [createDraft] = React.useState<GuidedResearchCreateDraft>(() => {
@@ -140,8 +159,13 @@ export function ResearchIntake({ sessionId, session, workflow, onSession, onWork
     setSubmitFailed(false);
     setBrief((current) => ({ ...current, [key]: value }));
   };
+  const loadedBrief = React.useRef<{ id: string; value: string } | null>(null);
   React.useEffect(() => {
-    if (session) setBrief({ ...session.brief });
+    if (!session) { loadedBrief.current = null; return; }
+    const value = JSON.stringify(session.brief);
+    if (loadedBrief.current?.id === session.sessionId && loadedBrief.current.value === value) return;
+    loadedBrief.current = { id: session.sessionId, value };
+    setBrief({ ...session.brief });
   }, [session]);
   const confirm = async () => {
     if (submitting || voiceBusy || importBusy || !briefValid || brief.goal.length > goalLimit || !brief.goal.trim()) return;
@@ -154,25 +178,35 @@ export function ResearchIntake({ sessionId, session, workflow, onSession, onWork
     try {
       if (sessionId && session) {
         const graphVersion = workflowGraphVersion(workflow);
-        const updated = graphVersion === null
-          ? await confirmResearchBrief(sessionId, { briefVersion: session.briefVersion, brief })
-          : await executeGuidedResearchNodeCommand(sessionId, {
-            node: "brief",
-            action: "confirm",
-            requestId: requestId("brief-confirm"),
-            expectedGraphVersion: graphVersion,
-            nodeState: briefNodeState(session, brief),
-          }).then(async (projection) => {
-            onWorkflow(projection);
-            return getGuidedResearchSession(sessionId);
+        let updated: GuidedResearchSession;
+        if (graphVersion === null) {
+          updated = await confirmResearchBrief(sessionId, { briefVersion: session.briefVersion, brief });
+        } else {
+          const projection = await executeGuidedResearchNodeCommand(sessionId, {
+            node: "brief", action: "confirm", requestId: requestId("brief-confirm"),
+            expectedGraphVersion: graphVersion, nodeState: briefNodeState(session, brief),
           });
-
+          if (!active.current) return;
+          onWorkflow(projection);
+          updated = await getGuidedResearchSession(sessionId);
+        }
+        if (!active.current) return;
         onClear?.(sessionId);
         onSession(updated);
         onNavigate("outline", sessionId);
         return;
       }
-      const pending = pendingCreateIdempotencyKey({ ...createDraft, brief: confirmedBrief, sourceMode: "open" });
+      const intent = { ...createDraft, brief: confirmedBrief, sourceMode: "open" };
+      const fingerprint = JSON.stringify(intent);
+      if (pendingIntent.current?.fingerprint !== fingerprint) {
+        try {
+          pendingIntent.current = { fingerprint, ...pendingCreateIdempotencyKey(intent) };
+        } catch {
+          // Keep retries idempotent for this mounted form if browser storage is unavailable.
+          pendingIntent.current = { fingerprint, key: requestId("guided") };
+        }
+      }
+      const pending = pendingIntent.current;
       const createdSession = await createGuidedResearchSession({ ...createDraft, title: createDraft.title || DEFAULT_RESEARCH_NAME, tags: [...createDraft.tags], idempotencyKey: pending.key, collaboratorUserIds: [], brief: confirmedBrief });
       if (!active.current) return;
       if (onCreated) {
@@ -200,8 +234,9 @@ export function ResearchIntake({ sessionId, session, workflow, onSession, onWork
         if (!active.current) return;
         if (runtime.errorCode || runtime.sourcePolicy?.mode !== "open") throw new Error("RESEARCH_SOURCE_POLICY_INVALID");
       }
-      window.localStorage.removeItem(pending.storageKey);
-      window.sessionStorage.removeItem(CREATE_DRAFT_KEY);
+      try { if (pending.storageKey) window.localStorage.removeItem(pending.storageKey); } catch { /* Storage can be disabled after submission. */ }
+      try { window.sessionStorage.removeItem(CREATE_DRAFT_KEY); } catch { /* The server has already accepted the session. */ }
+      pendingIntent.current = null;
       onClear?.();
       onSession(createdSession);
       const node = runtime?.currentNode;
@@ -224,23 +259,25 @@ export function ResearchIntake({ sessionId, session, workflow, onSession, onWork
           <h2 className="text-xl font-bold">{t("research.intake.heading")}</h2>
           {!sessionId && <p className="text-sm text-muted-foreground">{t("research.intake.onlineRequired")}</p>}
           <div className="flex min-h-56 flex-1 flex-col rounded-lg border border-border p-4">
-            <Textarea value={voicePreview ? (brief.goal ? `${brief.goal}\n\n${voicePreview}` : voicePreview) : brief.goal} readOnly={voiceBusy || importBusy} maxLength={Math.max(goalLimit, brief.goal.length)} onChange={(event) => patch("goal", event.target.value)} data-testid="research-brief-goal" aria-label={t("research.intake.goal")} aria-invalid={brief.goal.length > goalLimit || undefined} aria-describedby={brief.goal.length > goalLimit ? "research-goal-error" : undefined} className="min-h-48 flex-1 resize-y border-0 p-0 text-sm leading-relaxed shadow-none focus-visible:ring-2" placeholder={t("research.intake.placeholder")} />
+            <Textarea ref={goalInput} value={voicePreview ? (brief.goal ? `${brief.goal}\n\n${voicePreview}` : voicePreview) : brief.goal} readOnly={voiceBusy || importBusy} maxLength={Math.max(goalLimit, brief.goal.length)} onChange={(event) => patch("goal", event.target.value)} data-testid="research-brief-goal" aria-label={t("research.intake.goal")} aria-invalid={brief.goal.length > goalLimit || undefined} aria-describedby={brief.goal.length > goalLimit ? "research-goal-error" : undefined} className="min-h-48 flex-1 resize-y border-0 p-0 text-sm leading-relaxed shadow-none focus-visible:ring-2" placeholder={t("research.intake.placeholder")} />
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <InterviewVoiceInput sessionToken={authSession?.sessionToken ?? ""} disabled={submitting || importBusy} onAppend={appendInput} onPreview={setVoicePreview} onBusyChange={setVoiceBusy} />
-              <WorkflowActionButton variant="outline" disabled={submitting || voiceBusy || importBusy} onClick={() => fileInput.current?.click()}><Upload className="mr-2 size-4" />{t(importBusy ? "research.intake.importing" : "research.intake.upload")}</WorkflowActionButton>
+              <WorkflowActionButton ref={uploadButton} variant="outline" loading={importBusy} aria-describedby={inputError ? importErrorId : undefined} disabled={submitting || voiceBusy || importBusy} onClick={() => fileInput.current?.click()}><Upload className="mr-2 size-4" />{t(importBusy ? "research.intake.importing" : "research.intake.upload")}</WorkflowActionButton>
               <input ref={fileInput} type="file" accept=".txt,.md,.markdown,.csv" aria-label={t("research.intake.uploadLabel")} hidden disabled={submitting || voiceBusy || importBusy} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void importFile(file); }} />
               <span className="ml-auto text-xs text-muted-foreground">{brief.goal.length} / {goalLimit}</span>
             </div>
-            {inputError && <p role="alert" className="mt-2 text-sm text-destructive">{t(inputError)}</p>}
+            {importedName && <p role="status" className="mt-2 break-words text-sm text-muted-foreground">{t("research.intake.importedFile", { name: importedName })}</p>}
+            {inputError && <p id={importErrorId} role="alert" className="mt-2 text-sm text-destructive">{t(inputError)}</p>}
           </div>
           <details open={detailsOpen} onToggle={(event) => setDetailsOpen(event.currentTarget.open)} className="text-sm"><summary className="cursor-pointer text-muted-foreground">{t("research.intake.details")}</summary><div className="mt-3 space-y-3">
           <Field label={t(optionalBriefLabels.topic)}><Input value={brief.topic} {...fieldConstraints("topic")} onChange={(event) => patch("topic", event.target.value)} data-testid="research-brief-topic" aria-label={t("research.intake.topic")} /></Field>
           <div className="grid gap-4 md:grid-cols-2"><Field label={t(optionalBriefLabels.timeRange)}><Input value={brief.timeRange} {...fieldConstraints("timeRange")} onChange={(event) => patch("timeRange", event.target.value)} data-testid="research-brief-time" aria-label={t("research.intake.timeRange")} /></Field><Field label={t(optionalBriefLabels.region)}><Input value={brief.region} {...fieldConstraints("region")} onChange={(event) => patch("region", event.target.value)} data-testid="research-brief-region" aria-label={t("research.intake.region")} /></Field></div>
           <Field label={t(optionalBriefLabels.focus)}><Textarea value={brief.focus} {...fieldConstraints("focus")} onChange={(event) => patch("focus", event.target.value)} data-testid="research-brief-focus" aria-label={t("research.intake.focus")} /></Field>
           </div></details>
+          {missingTopic && <p id="research-brief-topic-error" role="alert" className="text-sm text-destructive">{t("research.intake.topicRequired")}</p>}
           {optionalErrors.map((key) => <p key={key} id={`research-brief-${key}-error`} role="alert" className="text-sm text-destructive">{t("research.intake.fieldLimit", { field: t(optionalBriefLabels[key]), count: briefShape[key].maxLength! })}</p>)}
           {submitFailed && <p className="text-sm text-destructive" ref={failureAlert} tabIndex={-1} role="alert" data-testid="err-research-create">{t("research.intake.createFailed")}</p>}
-          <WorkflowActionBar placement="footer"><WorkflowActionButton variant="primary" disabled={submitting || voiceBusy || importBusy || !briefValid || brief.goal.length > goalLimit || !brief.goal.trim() || Boolean(sessionId && !brief.topic.trim())} onClick={() => void confirm()} data-testid="research-confirm-brief">{t(submitting ? "research.intake.creating" : "research.intake.next")}<ArrowRight className="size-4" aria-hidden /></WorkflowActionButton></WorkflowActionBar>
+          <WorkflowActionBar placement="footer"><WorkflowActionButton variant="primary" disabled={submitting || voiceBusy || importBusy || !briefValid || brief.goal.length > goalLimit || !brief.goal.trim() || missingTopic} onClick={() => void confirm()} data-testid="research-confirm-brief">{t(submitting ? "research.intake.creating" : "research.intake.next")}<ArrowRight className="size-4" aria-hidden /></WorkflowActionButton></WorkflowActionBar>
           {brief.goal.length > goalLimit && <p id="research-goal-error" role="alert" className="text-sm text-destructive">{t("research.intake.goalLimit", { count: goalLimit })}</p>}
         </CardContent></Card>
       </div>

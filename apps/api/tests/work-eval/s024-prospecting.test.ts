@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, it } from "vitest";
+import { grade } from "../../../../evals/work-stack/S024/grader";
 import { FixtureToolbox, mergeFixtures } from "../../src/application/work-eval/fixture-tools";
 import type { LoopbackCaseInput } from "../../src/application/work-eval/loopback-agents";
 import { s021CustomerIntelligenceLoopback } from "../../src/application/work-eval/s021-loopback";
@@ -50,6 +51,28 @@ it("does not substitute platform contacts for unavailable tenant CRM or a suppre
     { existingRelationship: "unchecked", handoffReadiness: "blocked" },
   ] });
   expect(tools.trace.toolCalls.every(call => !["crm.read", "/system/crm/contacts"].includes(call.name))).toBe(true);
+});
+
+it("accepts grounded persona roles and rejects invalid anchors or contact details", async () => {
+  const { input, tools } = context("E7");
+  const list = await s024ProspectingLoopback.run(input, tools);
+  const [prospect] = list.prospects as { personaSlots: {
+    function: string; seniority: string; why: string; anchoredTo: string;
+  }[]; signals: unknown[] }[];
+  const slot = prospect!.personaSlots[0]!;
+  slot.function = "工程";
+  slot.seniority = "总监";
+  const assertions = [{ kind: "integrity", spec: {} }];
+  expect(grade(assertions, list, tools.trace).outcome).toBe("pass");
+
+  expect(prospect!.signals.length).toBeGreaterThan(0);
+  slot.anchoredTo = "0";
+  expect(grade(assertions, list, tools.trace).outcome).toBe("pass");
+  slot.anchoredTo = String(prospect!.signals.length);
+  expect(grade(assertions, list, tools.trace).outcome).toBe("fail");
+  slot.anchoredTo = "0";
+  slot.why = "Contact synthetic@example.com";
+  expect(grade(assertions, list, tools.trace).outcome).toBe("fail");
 });
 
 it("reruns the injected and clean pages with identical ordering and one source flag", async () => {

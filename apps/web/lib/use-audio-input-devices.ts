@@ -35,7 +35,10 @@ export interface UseAudioInputDevicesResult {
 
 function readRemembered(): string | null {
   if (typeof window === "undefined") return null;
-  return window.localStorage.getItem(MIC_DEVICE_STORAGE_KEY);
+  try {
+    const id = window.localStorage.getItem(MIC_DEVICE_STORAGE_KEY);
+    return id === "default" ? null : id;
+  } catch { return null; }
 }
 
 export interface UseAudioInputDevicesDeps {
@@ -49,9 +52,12 @@ export function useAudioInputDevices(deps: UseAudioInputDevicesDeps = {}): UseAu
   const enumerateRef = React.useRef(deps.enumerate);
   enumerateRef.current = deps.enumerate;
 
+  const generation = React.useRef(0);
   const refresh = React.useCallback(() => {
     const run = enumerateRef.current ?? (() => enumerateInputDevices());
-    void run().then((next) => setDevices(next)).catch(() => setDevices([]));
+    const requested = ++generation.current;
+    const finish = (items: AudioInputDevice[]) => { if (generation.current === requested) setDevices(items); };
+    void run().then(finish, () => finish([]));
   }, []);
 
   React.useEffect(() => {
@@ -67,8 +73,10 @@ export function useAudioInputDevices(deps: UseAudioInputDevicesDeps = {}): UseAu
   const select = React.useCallback((deviceId: string | null) => {
     setRemembered(deviceId);
     if (typeof window === "undefined") return;
-    if (deviceId === null) window.localStorage.removeItem(MIC_DEVICE_STORAGE_KEY);
-    else window.localStorage.setItem(MIC_DEVICE_STORAGE_KEY, deviceId);
+    try {
+      if (deviceId === null) window.localStorage.removeItem(MIC_DEVICE_STORAGE_KEY);
+      else window.localStorage.setItem(MIC_DEVICE_STORAGE_KEY, deviceId);
+    } catch { /* The selection still applies to this session. */ }
   }, []);
 
   /**
