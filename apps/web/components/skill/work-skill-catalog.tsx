@@ -468,7 +468,8 @@ function DepList({
   readiness: ReadinessState;
   optional: boolean;
 }) {
-  const items = readiness.status === "ready" ? readiness.readiness.items : [];
+  const ready = readiness.status === "ready" ? readiness.readiness : null;
+  const items = ready?.items ?? [];
   return (
     <ul data-testid={testid} className="flex flex-col gap-1.5">
       {categories.length === 0 && <li className="text-muted-foreground">无</li>}
@@ -484,8 +485,8 @@ function DepList({
                   <p>
                     {optional && st !== "satisfied" ? "可选，未授权，功能降级 · " : ""}
                     {readinessReasonLabel(item.reasonCode)}
-                    {item.grantHref && (
-                      <a className="ml-1 underline" href={item.grantHref}>去授权</a>
+                    {item.grantHref && ready && (
+                      <a className="ml-1 underline" href={`${item.grantHref}&skillId=${encodeURIComponent(ready.skillId)}`}>查看工具</a>
                     )}
                   </p>
                   <details className="mt-0.5">

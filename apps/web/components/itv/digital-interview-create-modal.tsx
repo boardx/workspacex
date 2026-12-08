@@ -98,15 +98,15 @@ export function DigitalInterviewCreateModal({ open, onOpenChange, projectId = nu
           <form onSubmit={submit} className="mt-4 flex flex-col gap-3">
             <div className="flex flex-col gap-2">
               <div className="flex items-center justify-between gap-3"><Label htmlFor="itv-create-name" className="text-13">{t("itv.create.name")}</Label><span className="text-11 text-muted-foreground">{name.length}/100</span></div>
-              <Input id="itv-create-name" disabled={busy} data-testid="itv-create-name" aria-describedby={!name.trim() ? "itv-create-name-hint" : undefined} maxLength={100} ref={nameInput} value={name} onChange={(event) => setName(event.target.value)} placeholder={t("itv.create.placeholder")} className="h-9" />
+              <Input id="itv-create-name" disabled={busy} data-testid="itv-create-name" aria-describedby={!name.trim() ? "itv-create-name-hint" : undefined} maxLength={100} ref={nameInput} value={name} onChange={(event) => { if (error === "itv.create.error.invalid") setError(""); setName(event.target.value); }} placeholder={t("itv.create.placeholder")} className="h-9" />
               {!name.trim() && <p id="itv-create-name-hint" className="text-xs text-muted-foreground">{t("itv.create.nameRequired")}</p>}
             </div>
             <TagField
               disabled={busy}
               value={tags}
-              onChange={setTags}
+              onChange={next => { if (error === "itv.create.error.invalid") setError(""); setTags(next); }}
               draft={tagDraft}
-              onDraftChange={setTagDraft}
+              onDraftChange={next => { if (error === "itv.create.error.invalid") setError(""); setTagDraft(next); }}
               knownTags={knownTags}
               label={t("itv.create.tags")}
               {...TAG_LIMITS}

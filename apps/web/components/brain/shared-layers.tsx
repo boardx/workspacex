@@ -1,13 +1,10 @@
 "use client";
-import * as React from "react";
 import { useI18n } from "@/lib/i18n/provider";
 import type { MessageKey } from "@/lib/i18n/messages";
 import { Building2, Users } from "lucide-react";
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
-import { fetchOrgKnowledge, knowledgeGraphErrorCode, type OrgKnowledge } from "@/lib/knowledge-graph-api";
 import { Badge } from "@/components/ui/badge";
-import { isScopeOpen } from "@/lib/brain-view";
+import { isScopeOpen, ORGANIZATION_BRAIN_HREF } from "@/lib/brain-view";
 
 const LAYERS: readonly { scope: "project" | "org"; label: MessageKey; what: MessageKey; icon: typeof Users }[] = [
   {
@@ -30,13 +27,6 @@ const LAYERS: readonly { scope: "project" | "org"; label: MessageKey; what: Mess
  */
 export function SharedLayers() {
   const { t } = useI18n();
-  const [org, setOrg] = React.useState<OrgKnowledge | null>(null);
-  const [status, setStatus] = React.useState<"idle" | "loading" | "ready" | "failed" | "denied">("idle");
-  async function openOrg() {
-    setStatus("loading");
-    try { setOrg(await fetchOrgKnowledge()); setStatus("ready"); }
-    catch (e) { setStatus(knowledgeGraphErrorCode(e) === "KG_NOT_VISIBLE" ? "denied" : "failed"); }
-  }
   return (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2" data-testid="brain-shared">
       {LAYERS.map((l) => {
@@ -52,20 +42,7 @@ export function SharedLayers() {
             </div>
             <p className="text-12 text-muted-foreground">{t(l.what)}</p>
             {open && l.scope === "project" ? <Link href="/projects" className="text-12 text-primary underline">{t("brain.layer.project.view")}</Link> : null}
-            {open && l.scope === "org" ? (
-              <>
-                <Button size="sm" variant="outline" disabled={status === "loading"} onClick={() => void openOrg()}>{t("brain.layer.org.view")}</Button>
-                {status === "loading" ? <p role="status" className="text-12">{t("brain.layer.org.loading")}</p> : null}
-                {status === "failed" ? <p role="alert" className="text-12">{t("brain.layer.org.failed")}</p> : null}
-                {status === "denied" ? <p role="alert" className="text-12">{t("brain.layer.org.denied")}</p> : null}
-                {status === "ready" && org ? (
-                  <div data-testid="brain-org-content" className="flex flex-col gap-2 text-12">
-                    {org.claims.length === 0 ? <p>{t("brain.layer.org.empty")}</p> : null}
-                    {org.claims.map((c) => <p key={c.id}>{c.statement}</p>)}
-                  </div>
-                ) : null}
-              </>
-            ) : null}
+            {open && l.scope === "org" ? <Link href={ORGANIZATION_BRAIN_HREF} className="text-12 text-primary underline">{t("brain.layer.org.view")}</Link> : null}
             {!open ? (
               <p className="text-11 text-muted-foreground">
                 {t("brain.layer.closedHint")}

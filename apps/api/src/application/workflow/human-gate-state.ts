@@ -21,6 +21,7 @@ export interface GateState {
   stageId: string;
   attempt: number;
   effectPreview: GateEffectPreview;
+  assignedUserId?: string;
   openedAt: string;
   decision: "approved" | "denied" | null;
   decidedBy: string | null;
@@ -45,6 +46,7 @@ export function deriveGates(events: readonly WorkflowStoredEvent[]): Map<string,
         stageId: e.stageId,
         attempt: typeof e.data.attempt === "number" ? e.data.attempt : 1,
         effectPreview: e.data.effectPreview as GateEffectPreview,
+        assignedUserId: typeof e.data.assignedUserId === "string" ? e.data.assignedUserId : undefined,
         openedAt: e.createdAt,
         decision: null,
         decidedBy: null,
@@ -75,6 +77,20 @@ export function humanGateOf(definition: WorkflowDefinitionVersionView, stageId: 
  * 仍受 `allowSelfApproval` 约束。
  */
 export const WORKFLOW_INITIATOR_APPROVER_ROLE = "workflow_initiator";
+export const WORKFLOW_ASSIGNED_APPROVER_ROLE = "workflow_assigned";
+
+export function gateDefinitionFor(
+  definition: WorkflowDefinitionVersionView,
+  gate: GateState,
+): HumanGateDefinition | null {
+  const config = humanGateOf(definition, gate.stageId);
+  if (!config?.approverRoles.includes(WORKFLOW_ASSIGNED_APPROVER_ROLE)) return config;
+  return {
+    ...config,
+    approverRoles: [],
+    approverUserIds: gate.assignedUserId ? [gate.assignedUserId] : [],
+  };
+}
 
 /** 按组织角色、具体成员或发起人伪角色被指定（R3-7「校验审批人资格」）。 */
 export function isDesignatedApprover(gate: HumanGateDefinition, actor: WorkflowActor, initiatorUserId?: string): boolean {
@@ -98,7 +114,7 @@ export function isApproverOfAnyGate(
   actor: WorkflowActor,
 ): boolean {
   for (const g of deriveGates(events).values()) {
-    const def = humanGateOf(definition, g.stageId);
+    const def = gateDefinitionFor(definition, g);
     if (def && isDesignatedApprover(def, actor)) return true;
   }
   return false;
@@ -110,7 +126,7 @@ export function gateView(
   viewer: WorkflowActor,
   instance: { initiatorUserId: string; status: string },
 ): WorkflowGateView {
-  const def = humanGateOf(definition, g.stageId);
+  const def = gateDefinitionFor(definition, g);
   const eligible = def ? gateEligibility(def, viewer, instance.initiatorUserId).ok : false;
   return {
     gateId: g.gateId,

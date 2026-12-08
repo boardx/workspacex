@@ -69,6 +69,21 @@ describe('whiteboard resource lifecycle on real PostgreSQL', () => {
     expect(await repo.get(owner, board.id)).toMatchObject({ name: '团队白板', archived: false });
     expect(await repo.members(owner, board.id)).toContainEqual({ userId: member.userId, role });
   });
+  it('shares a persisted cover with readers and limits updates to active board owners and editors', async () => {
+    const board = await create();
+    const region = { x: -12, y: 20, width: 640, height: 360 };
+    expect(await repo.putMember(owner, board.id, { userId: editor.userId, role: 'editor' })).toBe(true);
+    expect(await repo.putMember(owner, board.id, { userId: viewer.userId, role: 'viewer' })).toBe(true);
+    expect(await repo.updateCover(editor, board.id, region)).toMatchObject({ coverRegion: region });
+    expect((await repo.list(viewer)).items.find(item => item.id === board.id)?.coverRegion).toEqual(region);
+    expect(await repo.updateCover(viewer, board.id, null)).toBeNull();
+    expect(await repo.updateCover(actor(owner.userId, otherOrg), board.id, null)).toBeNull();
+    expect(await repo.removeMember(owner, board.id, editor.userId)).toBe(true);
+    expect(await repo.updateCover(editor, board.id, null)).toBeNull();
+    expect((await repo.updateCover(owner, board.id, null))?.coverRegion).toBeUndefined();
+    await repo.update(owner, board.id, { archived: true, expectedLifecycleRevision: board.lifecycleRevision });
+    expect(await repo.updateCover(owner, board.id, region)).toBeNull();
+  });
   it('owner grants only same-org members and revocation removes read access', async () => {
     const board = await create();
     expect(await repo.putMember(owner, board.id, { userId: outsider.userId, role: 'viewer' })).toBe(false);

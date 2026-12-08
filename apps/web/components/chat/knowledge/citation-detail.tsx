@@ -54,8 +54,9 @@ export function CitationDetail({
   const [mode, setMode] = React.useState<"idle" | "wrong" | "expire">("idle");
   const [replacement, setReplacement] = React.useState("");
   const [done, setDone] = React.useState<CitationCorrection["outcome"] | null>(null);
+  const inFlight = React.useRef(false);
   const [busy, setBusy] = React.useState(false);
-  const [note, setNote] = React.useState<MessageKey | { owned: HumanActionDisplayError } | { raw: string } | null>(null);
+  const [note, setNote] = React.useState<MessageKey | { owned: HumanActionDisplayError } | null>(null);
 
   const jump = async (): Promise<void> => {
     setNote(null);
@@ -67,23 +68,29 @@ export function CitationDetail({
   };
 
   const expire = async (): Promise<void> => {
-    if (busy) return;
-    setBusy(true);
+    if (inFlight.current) return;
     setNote(null);
     try {
-      setDone((await correct("expired")).outcome);
+      await correct("expired");
     } catch (e) {
-      setNote(e instanceof HumanActionDisplayError ? { owned: e } : e instanceof Error && e.message !== "" ? { raw: e.message } : "chatKnowledge.memory.failed");
-    } finally {
-      setBusy(false);
+      setNote(e instanceof HumanActionDisplayError ? { owned: e } : "chatKnowledge.memory.failed");
     }
   };
 
   const typed = replacement.trim();
   const correctable = canCorrect && onCorrect !== undefined;
-  const correct: CitationCorrect = (kind, text) => {
-    if (onCorrect === undefined) return Promise.reject(new Error("没能完成这次操作，请稍后重试。"));
-    return onCorrect(kind, text);
+  const correct = async (kind: CitationCorrectionKind, text?: string) => {
+    if (!correctable || inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    try {
+      setDone((await onCorrect(kind, text)).outcome);
+    } catch (error) {
+      throw error instanceof HumanActionDisplayError ? error : new HumanActionDisplayError(error);
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
   };
 
   return (
@@ -148,6 +155,7 @@ export function CitationDetail({
             <Input
               value={replacement}
               maxLength={REPLACEMENT_MAX}
+              disabled={busy}
               onChange={(e) => setReplacement(e.target.value)}
               placeholder={t("chatKnowledge.citation.example")}
               data-testid={`kg-cite-replacement-${id}`}
@@ -165,8 +173,7 @@ export function CitationDetail({
                   setMode("idle");
                   return { ...card, state: "dismissed" as const };
                 }
-                const out = await correct("wrong");
-                setDone(out.outcome);
+                await correct("wrong");
                 return { ...card, state: "done" as const };
               }}
             />
@@ -179,17 +186,16 @@ export function CitationDetail({
                 olderClaim: { id, statement: memory.statement, saidAt: memory.saidAt ?? "" },
               }}
               canResolve
-              onResolve={async (resolution) => {
-                if (resolution !== "keep_new") return;
-                setDone((await correct("wrong", typed)).outcome);
-              }}
+              onCancelChange={() => { setMode("idle"); setReplacement(""); }}
+              onResolve={async () => { await correct("wrong", typed); }}
             />
           )}
         </div>
       ) : null}
 
+      {busy && mode === "expire" ? <p role="status" className="text-11 text-muted-foreground">{t("chatKnowledge.memory.processing")}</p> : null}
       {note !== null ? (
-        <p role="alert" className="text-10 text-destructive" data-testid={`kg-cite-error-${id}`}>{typeof note === "string" ? t(note) : "owned" in note ? describeHumanActionFailure(note.owned.failure, locale) : note.raw}</p>
+        <p role="alert" className="text-10 text-destructive" data-testid={`kg-cite-error-${id}`}>{typeof note === "string" ? t(note) : describeHumanActionFailure(note.owned.failure, locale)}</p>
       ) : null}
     </div>
   );

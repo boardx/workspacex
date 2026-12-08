@@ -163,22 +163,23 @@ async function projectClaimSources(
   input: Viewer & { readonly claimId: string },
   projectId: string,
 ): Promise<z.infer<typeof KG.knowledgeGraph.getClaimSources.out>> {
+  let base: PermissionDecision;
   try {
-    await authorizeProjectViewer(deps, { ...input, projectId });
+    base = await authorizeProjectViewer(deps, { ...input, projectId });
   } catch (error) {
     if (error instanceof KgReadError && error.code === "KG_NOT_VISIBLE") {
       throw new KgReadError("KG_CLAIM_NOT_FOUND");
     }
     throw error;
   }
-  return evidenceThreadSources(deps, input);
+  const visible = await visibleEvidenceThreads(deps, input);
+  const result = await deps.knowledge.claimSources(input.orgId, input.userId, input.claimId,
+    { projectId }, visible.map(({ ref }) => ref.threadId));
+  if (result === null) throw new KgReadError("KG_CLAIM_NOT_FOUND");
+  return reveal(result, base, "KG_CLAIM_NOT_FOUND");
 }
 
-/** 个人 / 项目两条路径共用的后半段：按证据会话逐个判可见，再按可见会话取来源。 */
-async function evidenceThreadSources(
-  deps: KnowledgeReadDeps,
-  input: Viewer & { readonly claimId: string },
-): Promise<z.infer<typeof KG.knowledgeGraph.getClaimSources.out>> {
+async function visibleEvidenceThreads(deps: KnowledgeReadDeps, input: Viewer & { readonly claimId: string }) {
   const visible: VisibleThread[] = [];
   for (const threadId of await deps.knowledge.claimEvidenceThreads(input.orgId, input.userId, input.claimId)) {
     try {
@@ -187,6 +188,14 @@ async function evidenceThreadSources(
       if (!(e instanceof KgReadError)) throw e;
     }
   }
+  return visible;
+}
+
+async function evidenceThreadSources(
+  deps: KnowledgeReadDeps,
+  input: Viewer & { readonly claimId: string },
+): Promise<z.infer<typeof KG.knowledgeGraph.getClaimSources.out>> {
+  const visible = await visibleEvidenceThreads(deps, input);
   if (visible.length === 0) throw new KgReadError("KG_CLAIM_NOT_FOUND");
   // 披露判定用第一个可见会话的；其余会话已在上面逐个判过，只作为证据范围传下去。
   const guarded = await deps.knowledge.claimSources(input.orgId, input.userId, input.claimId, visible[0]!.ref, visible.map((t) => t.ref.threadId));
