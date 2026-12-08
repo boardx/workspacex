@@ -16,6 +16,8 @@ import { fabricStickyTextMeasure, layoutStickyText, stickyMinimumFontSize, watch
 import { orderWhiteboardStack, calculateRotationSnap, prepareSnapGuides, drawingEraserLayers, rotatedAnchorPoint, localPointFromScene, resolveConnectorPath, sampleConnectorPath, connectorLabelPlacement, connectorPathToSvg, type SnapResult } from "@repo/whiteboard-core";
 import { WHITEBOARD_CONNECTOR_LIMITS } from "@repo/contracts/whiteboard-document";
 
+import { boardFileMetadata } from "../board-file-upload";
+import { createBoardFileCard } from "./board-file-card";
 import { BoardA11yMirror } from "./board-a11y-mirror";
 import {
   clampBoardZoom,
@@ -246,6 +248,8 @@ function panelOutlineStyle(style: BoardFabricObject["style"]) {
   return { stroke: style.stroke ?? BOARD_FABRIC_VISUAL.panel.outlineColor, strokeWidth: style.strokeWidth ?? BOARD_FABRIC_VISUAL.panel.outlineWidth };
 }
 
+const fileThumbnailByProjection = new WeakMap<FabricObject, HTMLCanvasElement>();
+
 export function createFabricObject(object: BoardFabricObject): TaggedFabricObject {
   const richText = textOptionsFor(object, { fontSize: 20, alignment: "center" });
   const horizontalTextInset = object.kind === "sticky" ? BOARD_FABRIC_VISUAL.sticky.padding * 2 : 32;
@@ -316,9 +320,11 @@ export function createFabricObject(object: BoardFabricObject): TaggedFabricObjec
     }
   } else if (object.kind === "card" && object.boardContent && object.boardContent.type !== "shape" && object.boardContent.type !== "drawing" && object.boardContent.type !== "image") {
     const content = object.boardContent;
+    const file = boardFileMetadata(content);
     const kicker = content.type === "web-tile" ? "链接" : content.type === "table" ? "表格" : content.type === "icon" ? "图标" : content.type === "template" ? "模板" : "卡片";
-    const description = content.type === "tile" || content.type === "web-tile" ? content.description : content.type === "table" ? `${content.columns.length} 列 · ${content.rows.length} 行` : content.type === "icon" ? `${content.set} / ${content.name}` : `版本 ${content.versionId}`;
-    projected = new Group([
+    const description = file && content.type === "tile" && content.description?.startsWith(file.mimeType + " · ")
+      ? content.description.slice(file.mimeType.length + 3) : content.type === "tile" || content.type === "web-tile" ? content.description : content.type === "table" ? `${content.columns.length} 列 · ${content.rows.length} 行` : content.type === "icon" ? `${content.set} / ${content.name}` : `版本 ${content.versionId}`;
+    projected = file ? createBoardFileCard(object, file, description ?? "") : new Group([
       new Rect({ width: object.geometry.width, height: object.geometry.height, rx: 12, ry: 12, fill: object.style.fill, stroke: object.style.stroke ?? "#D4D4D8", strokeWidth: 1, strokeUniform: true, originX: "center", originY: "center" }),
       new Textbox(kicker, { ...textOptions, top: -object.geometry.height / 2 + 30, fontSize: 12, fill: "#71717A", textAlign: "left" }),
       new Textbox(object.content.text, { ...textOptions, top: -8, fontSize: 20, fontWeight: 650, textAlign: "left" }),
@@ -402,6 +408,7 @@ export function createFabricObject(object: BoardFabricObject): TaggedFabricObjec
   }
   applyResizePolicy(projected, object);
   projected.setCoords();
+  if (object.fileThumbnail) fileThumbnailByProjection.set(projected, object.fileThumbnail);
   return projected;
 }
 
@@ -1432,7 +1439,8 @@ export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool,
         const failedAtThisRevision = current?.data?.projectionFailure === true && current.data.renderedRevision === object.revision && !connectorAppearanceChanged;
         const stickyShapeChanged = current?.data?.stickyVariant !== object.sticky?.variant;
         const revisionChanged = current?.data?.renderedRevision !== object.revision;
-        const richProjectionChanged = Boolean(current && revisionChanged && ["shape", "drawing", "card", "panel"].includes(object.kind));
+        const thumbnailChanged = object.kind === "card" && Boolean(current && fileThumbnailByProjection.get(current) !== object.fileThumbnail);
+        const richProjectionChanged = Boolean(current && (revisionChanged || thumbnailChanged) && ["shape", "drawing", "card", "panel"].includes(object.kind));
         const imageProjectionChanged = object.kind === "image" && (current instanceof BoardImageProjection
           ? !current.matches(object)
           : revisionChanged);

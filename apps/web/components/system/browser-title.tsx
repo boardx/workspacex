@@ -55,9 +55,7 @@ export function BrowserTitleProvider({ children }: { children: React.ReactNode }
   const specialPath = Object.keys(specialTitles).filter(path => pathname === path || pathname.startsWith(path + "/"))
     .sort((a, b) => b.length - a.length)[0];
   const special = specialPath && (!matchedModule || specialPath.length >= matchedModule.path.length) ? specialTitles[specialPath] : null;
-  const fallback = pathname === "/rec" || pathname.startsWith("/rec/")
-    ? t("rec.tabTitle")
-    : pathname === "/inbox" ? t("notifications.inbox")
+  const fallback = pathname === "/inbox" ? t("notifications.inbox")
     : pathname === "/profile" ? t("profile.title")
     : special ? special[locale === "en" ? 1 : 0]
     : matchedModule ? t(matchedModule.key)
