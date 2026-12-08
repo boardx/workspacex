@@ -180,7 +180,7 @@ export function OrgMenu({
         >
           {avatarSrc ? (
             // eslint-disable-next-line @next/next/no-img-element -- 组织头像来自后端 object store（鉴权 blob URL），非 Next 静态资源
-            <img src={avatarSrc} alt="" data-testid={`org-menu-avatar${testIdSuffix}`} className="h-full w-full object-cover" />
+            <img src={avatarSrc} alt="" data-testid={`org-menu-avatar${testIdSuffix}`} className="h-full w-full object-contain" />
           ) : (
             <span aria-hidden>{orgInitial}</span>
           )}

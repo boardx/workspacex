@@ -41,7 +41,7 @@ export function AidtPersonaCanvasPreview({ template, code, stageRef, onCodeChang
       root.append(image);
       await image.decode();
       if (!isCurrent()) return;
-      await previewAidtPdf(root, `用户画像 · 后台模板 V${template.version}`, { isCurrent, layout: sourceNotice ? "flow" : "canvas", ...(sourceNotice ? {} : { canvasSize: { width: picture.width, height: picture.height } }), defaultPaper: "A1" });
+      await previewAidtPdf(root, `用户画像 · 后台模板 V${template.version}`, { isCurrent, layout: sourceNotice ? "flow" : "canvas", ...(sourceNotice ? {} : { canvasSize: { width: picture.width, height: picture.height } }), orientation: "landscape", defaultPaper: "A1" });
     } catch { if (isCurrent()) setPrintFailure("暂时无法打开打印预览，请重试。"); }
   };
   return <div className="space-y-2">{sourceNotice && <p className="text-12 text-muted-foreground">{sourceNotice}</p>}<div className="h-[28rem] min-h-80 overflow-hidden rounded-xl border border-border" data-testid="aidt-persona-canvas-preview">

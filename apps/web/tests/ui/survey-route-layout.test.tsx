@@ -3,6 +3,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import SurveyPage from "@/app/studio/survey/page";
 import SurveyLayout from "@/app/studio/survey/layout";
+import SurveyImportPage from "@/app/studio/survey/[surveyId]/import/page";
 import SurveyWorkflowPage from "@/app/studio/survey/[surveyId]/page";
 import SurveyTemplateEditorPage from "@/app/studio/survey/templates/[templateId]/page";
 import { encodeSurveyCreationDraft } from "@/lib/survey/creation-draft";
@@ -36,6 +37,12 @@ describe("Survey route layout", () => {
     expect(request).toHaveBeenCalledWith("/surveys");
     expect(screen.queryByTestId("survey-resource-library")).not.toBeInTheDocument();
     expect(screen.queryByRole("link",{name:/打开问卷/})).not.toBeInTheDocument();
+  });
+  it("keeps AI mode and project when resolving a saved import link", () => {
+    render(<SurveyWorkflowPage params={{surveyId:"saved"}} searchParams={{step:"import", mode:"ai", projectId:"project-1"}} />);
+    expect(redirect).toHaveBeenCalledWith("/studio/survey/saved/import?mode=ai&projectId=project-1");
+    const page = SurveyImportPage({params:{surveyId:"saved"}, searchParams:{projectId:"project-1", mode:"ai"}});
+    expect(page.props).toMatchObject({surveyId:"saved", initialStep:"import", creationMode:"ai", projectId:"project-1"});
   });
   it("旧步骤链接跳转到持久路由并保留项目上下文", ()=>{
     render(<SurveyWorkflowPage params={{surveyId:"real-id"}} searchParams={{step:"responses",projectId:"project-1",draft:encodeSurveyCreationDraft({name:"不应显示",tags:[],sourceModuleId:"strategy"})}}/>);

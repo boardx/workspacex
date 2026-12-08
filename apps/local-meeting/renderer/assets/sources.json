@@ -1,0 +1,42 @@
+{
+  "table": {
+    "id": "objaverse-ddc521a7c16441e19d905090a608028e",
+    "usda_path": "usda/0009/objaverse-ddc521a7c16441e19d905090a608028e.usda",
+    "usda_sha256": "683f604a0074e6b5d8f59f9d82eabbb605974aa50f9b37be384dda6f372ee354",
+    "attribution": "\"Circle Table\" by ViktorKom, https://sketchfab.com/3d-models/ddc521a7c16441e19d905090a608028e, CC-BY-4.0; modified: rewritten as a sand3d program",
+    "source_license": "CC-BY-4.0",
+    "sand3d_version": "1.5.0"
+  },
+  "booth": {
+    "id": "objaverse-3635b8d2dc3c4d248f8909eadb31aac2",
+    "usda_path": "usda/0001/objaverse-3635b8d2dc3c4d248f8909eadb31aac2.usda",
+    "usda_sha256": "559a5d2998e478a66366c5592eb5a674fdef90f6da2ec237c6d16d0e37bed76c",
+    "attribution": "\"Booth\" by PabloMarquez, https://sketchfab.com/3d-models/3635b8d2dc3c4d248f8909eadb31aac2, CC-BY-4.0; modified: rewritten as a sand3d program",
+    "source_license": "CC-BY-4.0",
+    "sand3d_version": "1.5.0"
+  },
+  "shelf": {
+    "id": "objaverse-f3e08a26bc8a4a2f8f381551be00a7d4",
+    "usda_path": "usda/0008/objaverse-f3e08a26bc8a4a2f8f381551be00a7d4.usda",
+    "usda_sha256": "0c29f8305d92866e7dc93b4fce8d5cbe4308d84667799a96ea356ce159e2307a",
+    "attribution": "\"Wood Library\" by ludovicocolucci, https://sketchfab.com/3d-models/f3e08a26bc8a4a2f8f381551be00a7d4, CC-BY-4.0; modified: rewritten as a sand3d program",
+    "source_license": "CC-BY-4.0",
+    "sand3d_version": "1.5.0"
+  },
+  "partition": {
+    "id": "objaverse-1279d490c9824ab183d418026dc3d851",
+    "usda_path": "usda/0001/objaverse-1279d490c9824ab183d418026dc3d851.usda",
+    "usda_sha256": "2f974b0d193fb46c4e6f251ec1adcbd0c67eda7587af6c0d954fccc4f0221ba8",
+    "attribution": "\"QSEG Office Partition - Single - Full Print\" by exhibitbook, https://sketchfab.com/3d-models/1279d490c9824ab183d418026dc3d851, CC-BY-4.0; modified: rewritten as a sand3d program",
+    "source_license": "CC-BY-4.0",
+    "sand3d_version": "1.5.0"
+  },
+  "sofa": {
+    "id": "objaverse-e94fe18bb73047d999258d1af1c7d247",
+    "usda_path": "usda/0010/objaverse-e94fe18bb73047d999258d1af1c7d247.usda",
+    "usda_sha256": "832a2323e03588d53d204cfb958968f454f1883b9b91c72f895a30ea522a727a",
+    "attribution": "\"sofa\" by delinx, https://sketchfab.com/3d-models/e94fe18bb73047d999258d1af1c7d247, CC-BY-4.0; modified: rewritten as a sand3d program",
+    "source_license": "CC-BY-4.0",
+    "sand3d_version": "1.5.0"
+  }
+}

@@ -36,14 +36,14 @@ describe("live research workspace", () => {
   it("restores server drafts and lets confirmation perform required generation", async () => {
     render(<GuidedResearchLive sessionId="session-live" onBack={vi.fn()} />);
     expect(await screen.findByDisplayValue("Storage")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "确认并继续" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "下一步：研究计划" })).toBeEnabled();
     expect(screen.queryByText("演示来源")).not.toBeInTheDocument();
   });
   it("includes current editor changes when confirming the brief", async () => {
     vi.mocked(executeResearchRuntime).mockResolvedValue({ ...initial, version: 8 });
     render(<GuidedResearchLive sessionId="session-live" onBack={vi.fn()} />);
     fireEvent.change(await screen.findByRole("textbox", { name: "研究需求" }), { target: { value: "Updated scope" } });
-    fireEvent.click(screen.getByRole("button", { name: "确认并继续" }));
+    fireEvent.click(screen.getByRole("button", { name: "下一步：研究计划" }));
     await waitFor(() => expect(vi.mocked(executeResearchRuntime).mock.calls.map(([input]) => input)).toContainEqual(expect.objectContaining({ action: "prepare_plan", draft: { node: "brief", value: { ...initial.brief, goal: "Updated scope" } } })));
   });
   it("keeps the import page focused on the brief without secondary Markdown controls", async () => {
@@ -83,11 +83,11 @@ describe("live research workspace", () => {
     vi.mocked(getResearchRuntimeProgress).mockResolvedValue({ type: "patch", sessionId: newer.sessionId, version: newer.version, revision: newer.revision, changes: newer, removed: [] });
     vi.useFakeTimers();
     await act(async () => { render(<GuidedResearchLive sessionId="session-live" onBack={vi.fn()} />); });
-    fireEvent.click(screen.getByRole("button", { name: "确认并继续" }));
+    fireEvent.click(screen.getByRole("button", { name: "下一步：研究计划" }));
     await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
     expect(screen.queryByTestId("research-step-loading")).not.toBeInTheDocument();
     expect(screen.getByDisplayValue("Collaborator update")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "确认并继续" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "下一步：研究计划" })).toBeEnabled();
     await act(async () => { finish({ ...initial, version: 8, brief: { ...initial.brief, topic: "Older command" } }); });
     expect(screen.getByDisplayValue("Collaborator update")).toBeInTheDocument();
     expect(screen.queryByDisplayValue("Older command")).not.toBeInTheDocument();
@@ -196,14 +196,14 @@ describe("research request recovery", () => {
       .mockResolvedValueOnce({ ...latest, version: 10 });
     render(<GuidedResearchLive sessionId="session-live" onBack={vi.fn()} />);
     fireEvent.change(await screen.findByRole("textbox", { name: "研究需求" }), { target: { value: "My unsaved topic" } });
-    fireEvent.click(screen.getByRole("button", { name: "确认并继续" }));
+    fireEvent.click(screen.getByRole("button", { name: "下一步：研究计划" }));
     const resume = await screen.findByRole("button", { name: "继续编辑保留的草稿" });
     await waitFor(() => expect(resume).toBeEnabled());
     expect(screen.getByRole("textbox", { name: "研究需求" })).toHaveValue("My unsaved topic");
-    expect(screen.getByRole("button", { name: "确认并继续" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "下一步：研究计划" })).toBeDisabled();
     expect(executeResearchRuntime).toHaveBeenCalledTimes(1);
     fireEvent.click(resume);
-    fireEvent.click(screen.getByRole("button", { name: "确认并继续" }));
+    fireEvent.click(screen.getByRole("button", { name: "下一步：研究计划" }));
     await waitFor(() => expect(vi.mocked(executeResearchRuntime).mock.lastCall?.[0]).toEqual(expect.objectContaining({ expectedVersion: 9, draft: { node: "brief", value: { ...initial.brief, goal: "My unsaved topic" } } })));
   });
   it("requires a successful recovery read before submitting again, and can adopt the server draft", async () => {
@@ -212,7 +212,7 @@ describe("research request recovery", () => {
     vi.mocked(executeResearchRuntime).mockRejectedValue(new Error("offline"));
     render(<GuidedResearchLive sessionId="session-live" onBack={vi.fn()} />);
     fireEvent.change(await screen.findByRole("textbox", { name: "研究需求" }), { target: { value: "Local topic" } });
-    fireEvent.click(screen.getByRole("button", { name: "确认并继续" }));
+    fireEvent.click(screen.getByRole("button", { name: "下一步：研究计划" }));
     await screen.findByTestId("research-recovery");
     await waitFor(() => expect(screen.getByRole("button", { name: "重新读取进度" })).toBeEnabled());
     expect(screen.getByRole("button", { name: "使用最新进度" })).toBeDisabled();
@@ -229,7 +229,7 @@ describe("research request recovery", () => {
     vi.mocked(executeResearchRuntime).mockImplementation(() => new Promise((_, fail) => { reject = fail; }));
     const view = render(<GuidedResearchLive sessionId="session-live" onBack={vi.fn()} />);
     fireEvent.change(await screen.findByRole("textbox", { name: "研究需求" }), { target: { value: "Old private draft" } });
-    fireEvent.click(screen.getByRole("button", { name: "确认并继续" }));
+    fireEvent.click(screen.getByRole("button", { name: "下一步：研究计划" }));
     vi.mocked(getResearchRuntime).mockResolvedValue({ ...initial, sessionId: "other-session", brief: { ...initial.brief, topic: "Other research" } });
     view.rerender(<GuidedResearchLive sessionId="other-session" onBack={vi.fn()} />);
     await screen.findByDisplayValue("Other research");
@@ -246,7 +246,7 @@ it("keeps recovered edits when an abandoned execution lease has expired", async 
   vi.useFakeTimers();
   await act(async () => { render(<GuidedResearchLive sessionId="session-live" onBack={vi.fn()} />); });
   fireEvent.change(screen.getByRole("textbox", { name: "研究需求" }), { target: { value: "Keep this draft" } });
-  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "确认并继续" })); });
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "下一步：研究计划" })); });
   fireEvent.click(screen.getByRole("button", { name: "继续编辑保留的草稿" }));
   await act(async () => { await vi.advanceTimersByTimeAsync(4000); });
   expect(screen.getByRole("textbox", { name: "研究需求" })).toHaveValue("Keep this draft");
