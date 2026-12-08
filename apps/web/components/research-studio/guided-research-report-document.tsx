@@ -46,7 +46,7 @@ export function ResearchReportMarkdown({ text, references, headingPrefix, anchor
 }
 
 export function chapterBody(body: string, title: string) {
-  const heading = /^\s*#{1,6}\s+([^\n]+)(?:\n+|$)/.exec(body) ?? /^\s*([^\n]+)\r?\n {0,3}(?:=+|-+)[ \t]*(?:\r?\n+|$)/.exec(body);
+  const heading = /^(?:[ \t]*\r?\n)* {0,3}#{1,6}[ \t]+([^\n]+)(?:\n+|$)/.exec(body) ?? /^(?:[ \t]*\r?\n)* {0,3}(\S[^\n]*)\r?\n {0,3}(?:=+|-+)[ \t]*(?:\r?\n+|$)/.exec(body);
   return heading && heading[1]!.trim() === title.trim() ? body.slice(heading[0].length) : body;
 }
 
@@ -73,5 +73,5 @@ export function GuidedResearchReportDocument({ document, provisional = false, hi
     {document.conclusion && <section id={anchorId("research-report-conclusion")} className="scroll-mt-6 space-y-3 border-t border-border pt-8" data-testid="research-report-conclusion"><h3 className="text-20 font-semibold">{headings.conclusion}</h3><ResearchReportMarkdown anchorPrefix={idPrefix} text={document.conclusion} references={document.references} /></section>}
     {document.references.length > 0 && <section id={anchorId("research-report-references")} className="scroll-mt-6 space-y-3 border-t border-border pt-8" aria-label={headings.references} data-testid="research-report-references"><h3 className="text-18 font-semibold">{headings.references}</h3><ol className="list-decimal space-y-3 pl-5 text-12 leading-relaxed">{document.references.map((reference) => <li key={reference.number} id={anchorId(`research-reference-${reference.number}`)}><a href={reference.url} target="_blank" rel="noopener noreferrer" className="break-words text-primary underline underline-offset-2 transition-colors hover:decoration-primary">{reference.title}</a><p className="mt-1 break-all text-muted-foreground">{reference.url}</p></li>)}</ol></section>}
     </div>
-  </article>{!historical && <><WorkflowActionBar placement="footer" data-testid="research-report-actions"><DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline" aria-label={t("research.report.more")} data-testid="research-report-more-actions">{t("research.report.more")}</Button></DropdownMenuTrigger><DropdownMenuContent align="end">{moreActions && <>{moreActions}<DropdownMenuSeparator /></>}{onRegenerate && <><DropdownMenuItem disabled={regenerateDisabled} onSelect={onRegenerate}>{t("research.report.regenerate")}</DropdownMenuItem><DropdownMenuSeparator /></>}</DropdownMenuContent></DropdownMenu>{fileActions}{actions}</WorkflowActionBar></>}</div>;
+  </article>{!historical && <><WorkflowActionBar placement="footer" data-testid="research-report-actions"><DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline" aria-label={t("research.report.more")} data-testid="research-report-more-actions">{t("research.report.more")}</Button></DropdownMenuTrigger><DropdownMenuContent align="end">{moreActions}{moreActions && onRegenerate && <DropdownMenuSeparator />}{onRegenerate && <DropdownMenuItem disabled={regenerateDisabled} onSelect={onRegenerate}>{t("research.report.regenerate")}</DropdownMenuItem>}</DropdownMenuContent></DropdownMenu>{fileActions}{actions}</WorkflowActionBar></>}</div>;
 }

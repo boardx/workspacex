@@ -36,7 +36,7 @@ describe("guided research session routing and lifecycle", () => {
   });
   it("guards browser history navigation while an assistant message is unsent", async () => {
     vi.mocked(getResearchRuntime).mockResolvedValue(runtimeFixture("report"));
-    window.history.replaceState({}, "", "/research/grs-live/report");
+    window.history.replaceState({ reader: "outline" }, "", "/research/grs-live/report?view=reader#summary");
     render(<GuidedResearchFlow step="report" sessionId="grs-live" />);
     await screen.findByTestId("guided-research-report-workspace");
     fireEvent.click(screen.getByRole("button", { name: "AI 助手" }));
@@ -46,6 +46,8 @@ describe("guided research session routing and lifecycle", () => {
     expect(screen.getByRole("dialog", { name: "研究内容尚未保存" })).toBeInTheDocument();
     expect(window.location.pathname).toBe("/research/grs-live/report");
     fireEvent.click(screen.getByRole("button", { name: "继续编辑" }));
+    expect(window.location.search + window.location.hash).toBe("?view=reader#summary");
+    expect(window.history.state).toEqual({ reader: "outline" });
     expect(screen.getByRole("textbox", { name: "研究对话" })).toHaveValue("尚未发送的研究问题");
     expect(screen.getByTestId("guided-research-report-workspace")).toBeInTheDocument();
     window.history.replaceState({}, "", "/research/grs-live/plan");
@@ -53,6 +55,31 @@ describe("guided research session routing and lifecycle", () => {
     fireEvent.click(screen.getByRole("button", { name: "放弃修改并离开" }));
     await screen.findByTestId("guided-research-plan-panel");
     expect(window.location.pathname).toBe("/research/grs-live/plan");
+  });
+  it("discards the previous draft when replaying a native history entry", async () => {
+    const route = (key: string) => window.history.replaceState({ key }, "", "/research/grs-live/" + key);
+    const navigation = {
+      currentEntry: { key: "report" },
+      traverseTo(key: string) {
+        return { finished: Promise.resolve().then(() => {
+          navigation.currentEntry = { key }; route(key); fireEvent.popState(window);
+        }) };
+      },
+    };
+    vi.stubGlobal("navigation", navigation);
+    try {
+      vi.mocked(getResearchRuntime).mockResolvedValue(runtimeFixture("report"));
+      route("report");
+      render(<GuidedResearchFlow step="report" sessionId="grs-live" />);
+      await screen.findByTestId("guided-research-report-workspace");
+      fireEvent.click(screen.getByRole("button", { name: "AI 助手" }));
+      fireEvent.change(screen.getByRole("textbox", { name: "研究对话" }), { target: { value: "discard me" } });
+      navigation.currentEntry = { key: "plan" }; route("plan"); fireEvent.popState(window);
+      fireEvent.click(await screen.findByRole("button", { name: "放弃修改并离开" }));
+      await screen.findByTestId("guided-research-plan-panel");
+      expect(window.history.state).toEqual({ key: "plan" });
+      expect(screen.getByRole("textbox", { name: "研究对话" })).toHaveValue("");
+    } finally { vi.unstubAllGlobals(); }
   });
   it("opens the report rather than retaining chapters after returning to the list", async () => {
     const runtime = runtimeFixture("report");
