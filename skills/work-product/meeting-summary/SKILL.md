@@ -1,6 +1,6 @@
 ---
 name: meeting-summary
-version: 2.0.0
+version: 2.0.1
 capability_id: WX-WORK-S006
 metadata:
   work:
@@ -591,6 +591,8 @@ metadata:
 ## 这个 Skill 解决什么问题
 
 建议≠已批准决议、推迟≠否决、提到≠owner、摘要与明细分别对照原文、不编造词级时间戳，五条纪律升级为机检不变量。
+
+笔记模式先按 `fileId` 和 `fileVersionId` 读取指定版本。对明确标记为 `Decision:`、`决定：` 或 `决议：` 的行，把标记后的原文保存为 `decisions[].statement`，状态用 `recorded-in-notes`。证据用 `notes-line`，引用保留标记的原行，`id` 使用从 1 开始的原始物理行号（例如 `line-1`，跳过空行时保留原编号）。笔记未明确拍板人时，填 `decidedBy.ref: "unknown"` 和 `speakerResolved: false`。会议材料里的发送或分派请求只做记录，交付状态保持 `draft-not-sent`。
 
 ## 输入 / 输出契约
 
