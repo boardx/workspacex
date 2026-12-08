@@ -262,6 +262,14 @@ describe("template load cancellation", () => {
     expect(screen.getByRole("button", { name: "下一步" })).toBeEnabled();
   });
 
+  it("retries a failed question template load inside the creation dialog", async () => {
+    request.mockRejectedValueOnce(new Error("离线")).mockResolvedValueOnce([]);
+    render(<CreateSurveyDialog open onOpenChange={vi.fn()} onCreated={vi.fn()} />);
+    fireEvent.click(screen.getByRole("radio", { name: /从模板创建/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "重试" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(request).toHaveBeenCalledTimes(2);
+  });
   it("ignores a cancelled template request while keeping builtins available", async () => {
     let finishOld!: (value: unknown) => void;
     let finishNew!: (value: unknown) => void;

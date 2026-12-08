@@ -12,7 +12,16 @@ import type { Principal } from '../../domain/principal';
 import type { LoggerPort } from '../../application/ports/logger.port';
 import { currentOperationTraceId, withOperationTrace } from '../../application/ports/operation-trace';
 
-type Peer = { ws: WebSocket; credentialKey: string; lifetime: AbortController; principal: Principal; boardId: string; token: string; ready: boolean; epoch: number; seq: number; role: string; archived: boolean; mirror: Y.Doc; presence: ReturnType<typeof WhiteboardPresence.parse>; checking: boolean };
+type Peer = {
+  ws: WebSocket; credentialKey: string; lifetime: AbortController; principal: Principal;
+  boardId: string; token: string; ready: boolean; epoch: number; seq: number; role: string;
+  archived: boolean; mirror: Y.Doc; checking: boolean;
+  presence: ReturnType<typeof WhiteboardPresence.parse>;
+  lastPongAt: number;
+  lastAwarenessAt: number;
+  activityOrder: number;
+};
+const PRESENCE_HEARTBEAT_MS = 5_000;
 export interface WhiteboardGatewayDeps { principals: PrincipalResolverPort; boards: WhiteboardRepository; store: WhiteboardCollaborationStore; identities?:WhiteboardPresenceIdentityResolver; logger?: LoggerPort; }
 const encoded = (b: Uint8Array) => Buffer.from(b).toString('base64');
 const decoded = (s: string) => new Uint8Array(Buffer.from(s, 'base64'));
@@ -21,15 +30,19 @@ export function attachWhiteboardGateway(server: Server, deps: WhiteboardGatewayD
   const wss = new WebSocketServer({ noServer: true, maxPayload: WHITEBOARD_SYNC.inboundFrameBytes, perMessageDeflate: false,
     handleProtocols: protocols => protocols.has(WHITEBOARD_SYNC.protocol) ? WHITEBOARD_SYNC.protocol : false });
   const peers = new Set<Peer>();
+  let activityOrder = 0;
   const admission = new WhiteboardAdmission();
   const authentication = new WhiteboardAdmission();
   // The store and validator already admit work across boards. Only a single
   // board's competing writes need this additional queue.
   const writes = new WhiteboardAdmission(Number.POSITIVE_INFINITY);
-  function send(ws: WebSocket, message: WhiteboardServerMessage) {
+  function sendFrame(ws: WebSocket, frame: string) {
     if (ws.readyState !== ws.OPEN) return;
     if (ws.bufferedAmount > 2 * 1024 * 1024) { ws.close(1013, 'slow client'); return; }
-    ws.send(JSON.stringify(message));
+    ws.send(frame);
+  }
+  function send(ws: WebSocket, message: WhiteboardServerMessage) {
+    sendFrame(ws, JSON.stringify(message));
   }
   function fail(ws: WebSocket, code: Extract<WhiteboardServerMessage,{type:'error'}>['code']) {
     const recoverable=['STALE_EPOCH','DEPENDENCY_UNAVAILABLE','VALIDATOR_UNAVAILABLE','RATE_LIMITED','PROTOCOL_LIMIT'].includes(code);
@@ -48,7 +61,27 @@ export function attachWhiteboardGateway(server: Server, deps: WhiteboardGatewayD
     });
   }
   function group(peer: Peer) { return [...peers].filter(p => p.ready && p.boardId===peer.boardId && p.principal.orgId===peer.principal.orgId); }
-  function presence(peer: Peer) { const room=group(peer),now=Date.now(); const states=room.filter(p=>Date.parse(p.presence.expiresAt)>now).map(p=>p.presence); for (const p of room) send(p.ws,{type:'presence',peers:states}); }
+  function publishPresence(room: readonly Peer[]) {
+    const byActor = new Map<string, Peer>();
+    for (const peer of room) {
+      if (peer.ws.readyState !== peer.ws.OPEN) continue;
+      const previous = byActor.get(peer.presence.actorId);
+      if (!previous || peer.activityOrder > previous.activityOrder) byActor.set(peer.presence.actorId, peer);
+    }
+    const now = Date.now();
+    const snapshot: WhiteboardServerMessage = {
+      type: 'presence',
+      peers: Array.from(byActor.values(), peer => {
+        // A stationary mouse stops being a useful cursor hint. A still-open
+        // selection, text editor or viewport remains part of this live session.
+        if (now - peer.lastAwarenessAt < WHITEBOARD_COLLABORATION_LIMITS.presenceTtlMs) return peer.presence;
+        return {...peer.presence, cursor: null, pointer: null};
+      }),
+    };
+    const frame = JSON.stringify(snapshot);
+    for (const peer of room) sendFrame(peer.ws, frame);
+  }
+  function presence(peer: Peer) { publishPresence(group(peer)); }
   function color(actorId:string) { let hash=0; for(const character of actorId) hash=(hash*31+character.charCodeAt(0))>>>0; return `#${(hash&0xffffff).toString(16).padStart(6,'0')}`; }
   const upgrade = (request: import('node:http').IncomingMessage, socket: import('node:stream').Duplex, head: Buffer) => {
     const path=new URL(request.url ?? '/', 'http://localhost').pathname;
@@ -72,10 +105,14 @@ export function attachWhiteboardGateway(server: Server, deps: WhiteboardGatewayD
       if ([...peers].filter(p=>p.boardId===boardId && p.principal.orgId===principal.orgId).length>=50) { refuse(429); return; }
       lifetime.signal.throwIfAborted();
       wss.handleUpgrade(request,socket,head,ws=>{
-        const peer:Peer={ws,credentialKey,lifetime,principal,boardId,token,ready:false,epoch:0,seq:0,role:board.role,archived:board.archived,mirror:new Y.Doc(),presence:WhiteboardPresence.parse({actorId:principal.userId,...identity,contributorColor:color(principal.userId),cursor:null,selected:[],editingObjectId:null,pointer:null,viewport:null,presenting:false,followingActorId:null,expiresAt:new Date(Date.now()+WHITEBOARD_COLLABORATION_LIMITS.presenceTtlMs).toISOString()}),checking:false};
+        const peer:Peer={ws,credentialKey,lifetime,principal,boardId,token,ready:false,epoch:0,seq:0,role:board.role,archived:board.archived,mirror:new Y.Doc(),presence:WhiteboardPresence.parse({actorId:principal.userId,...identity,contributorColor:color(principal.userId),cursor:null,selected:[],editingObjectId:null,pointer:null,viewport:null,presenting:false,followingActorId:null,expiresAt:new Date(Date.now()+WHITEBOARD_COLLABORATION_LIMITS.presenceTtlMs).toISOString()}),checking:false,lastPongAt:performance.now(),lastAwarenessAt:-Infinity,activityOrder:0};
         peers.add(peer);
+        ws.on('pong', () => {
+          peer.lastPongAt = performance.now();
+          peer.presence.expiresAt = new Date(Date.now() + WHITEBOARD_COLLABORATION_LIMITS.presenceTtlMs).toISOString();
+        });
         const deadline=setTimeout(()=>ws.close(4408,'handshake timeout'),10000);
-        let queue=Promise.resolve(), waiting=0, awarenessAt=0;
+        let queue=Promise.resolve(), waiting=0;
         ws.on('message',(bytes,isBinary)=>{
           if (isBinary || waiting>=32) { fail(ws,'PROTOCOL_LIMIT'); return; }
           let message: WhiteboardClientMessage;
@@ -101,10 +138,13 @@ export function attachWhiteboardGateway(server: Server, deps: WhiteboardGatewayD
             }
             if(!peer.ready) { fail(ws,'HELLO_REQUIRED'); return; }
             if(message.type==='awareness') {
-              if(Date.now()-awarenessAt<WHITEBOARD_COLLABORATION_LIMITS.presenceMinimumIntervalMs) return; awarenessAt=Date.now();
+              const now = Date.now();
+              if (now - peer.lastAwarenessAt < WHITEBOARD_COLLABORATION_LIMITS.presenceMinimumIntervalMs) return;
+              peer.lastAwarenessAt = now;
+              peer.activityOrder = ++activityOrder;
               const collaborationAdvances=Boolean(message.viewport&&(!peer.presence.viewport||message.viewport.revision>peer.presence.viewport.revision));
               const viewport=collaborationAdvances?message.viewport:peer.presence.viewport;
-              peer.presence=WhiteboardPresence.parse({...peer.presence,cursor:message.cursor,selected:message.selected,editingObjectId:message.editingObjectId ?? null,pointer:message.pointer??null,viewport,presenting:collaborationAdvances?(message.presenting??peer.presence.presenting):peer.presence.presenting,followingActorId:collaborationAdvances?(message.followingActorId===undefined?peer.presence.followingActorId:message.followingActorId):peer.presence.followingActorId,expiresAt:new Date(Date.now()+WHITEBOARD_COLLABORATION_LIMITS.presenceTtlMs).toISOString()}); presence(peer); return;
+              peer.presence=WhiteboardPresence.parse({...peer.presence,cursor:message.cursor,selected:message.selected,editingObjectId:message.editingObjectId ?? null,pointer:message.pointer??null,viewport,presenting:collaborationAdvances?(message.presenting??peer.presence.presenting):peer.presence.presenting,followingActorId:collaborationAdvances?(message.followingActorId===undefined?peer.presence.followingActorId:message.followingActorId):peer.presence.followingActorId}); presence(peer); return;
             }
             if(message.type==='restore-deletion'&&!deps.store.restoreDeletion)throw new WhiteboardCollaborationError('VALIDATOR_UNAVAILABLE');
             // The repository already serializes a board under a row lock.
@@ -172,7 +212,25 @@ export function attachWhiteboardGateway(server: Server, deps: WhiteboardGatewayD
     }
   },1000);
   monitor.unref();
-  const presenceSweep=setInterval(()=>{for(const peer of peers) if(peer.ready) presence(peer);},5000); presenceSweep.unref();
+  const presenceSweep = setInterval(() => {
+    const now = performance.now();
+    const rooms = new Map<string, Peer[]>();
+    for (const peer of peers) {
+      if (peer.ws.readyState !== peer.ws.OPEN) continue;
+      if (now - peer.lastPongAt >= WHITEBOARD_COLLABORATION_LIMITS.presenceTtlMs) {
+        peer.ws.terminate();
+        continue;
+      }
+      peer.ws.ping();
+      if (!peer.ready) continue;
+      const roomKey = JSON.stringify([peer.principal.orgId, peer.boardId]);
+      const room = rooms.get(roomKey);
+      if (room) room.push(peer);
+      else rooms.set(roomKey, [peer]);
+    }
+    for (const room of rooms.values()) publishPresence(room);
+  }, PRESENCE_HEARTBEAT_MS);
+  presenceSweep.unref();
   server.on('close',()=>{clearInterval(monitor);clearInterval(presenceSweep);server.off('upgrade',upgrade);for(const p of peers) p.ws.terminate();wss.close();});
   return wss;
 }

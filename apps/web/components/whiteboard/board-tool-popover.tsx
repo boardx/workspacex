@@ -40,7 +40,7 @@ const BOARD_OBSTACLES = `[data-board-chrome], ${BOARD_TOOLBAR}, [data-handle-kin
 type MenuAnchor = { left: number; top: number; maxHeight: number; side: "above" | "below" | "left" | "right"; width?: number; overlaysSelection?: boolean };
 
 /** Non-modal inspector: explicit entry, Escape/outside dismissal and focus return. */
-export function BoardToolPopover({ label, children, trigger, open, onOpenChange, placement = "right", compact = false, hideTitle = false, icon: Icon, expandOnNarrowViewport = false, onEscapeKeyDown, onCloseAutoFocus }: { label: string; children: ReactNode; trigger?: ReactNode; open?: boolean; onOpenChange?: (open: boolean) => void; placement?: "left" | "right" | "above"; compact?: boolean; hideTitle?: boolean; icon?: LucideIcon; expandOnNarrowViewport?: boolean; onEscapeKeyDown?: (event: KeyboardEvent) => void; onCloseAutoFocus?: (event: Event) => void }) {
+export function BoardToolPopover({ label, children, trigger, open, onOpenChange, placement = "right", compact = false, hideTitle = false, showChevron = true, icon: Icon, expandOnNarrowViewport = false, onEscapeKeyDown, onCloseAutoFocus }: { label: string; children: ReactNode; trigger?: ReactNode; open?: boolean; onOpenChange?: (open: boolean) => void; placement?: "left" | "right" | "above"; compact?: boolean; hideTitle?: boolean; showChevron?: boolean; icon?: LucideIcon; expandOnNarrowViewport?: boolean; onEscapeKeyDown?: (event: KeyboardEvent) => void; onCloseAutoFocus?: (event: Event) => void }) {
   const id = useId();
   const [localOpen, setLocalOpen] = useState(false);
   const isOpen = open ?? localOpen;
@@ -154,7 +154,7 @@ export function BoardToolPopover({ label, children, trigger, open, onOpenChange,
   const updateOpen = (next: boolean) => { setLocalOpen(next); onOpenChange?.(next); if (next) window.dispatchEvent(new CustomEvent("board-inspector-open", { detail: id })); };
   useEffect(() => { const closeOthers = (event: Event) => { if (isOpen && (event as CustomEvent<string>).detail !== id) { setLocalOpen(false); onOpenChange?.(false); } }; window.addEventListener("board-inspector-open", closeOthers); return () => window.removeEventListener("board-inspector-open", closeOthers); }, [id, isOpen, onOpenChange]);
   const cueDirection = isOpen && anchor.maxHeight > 0 && anchor.side === "below" ? "below" : "above";
-  const cue = <BoardSubmenuChevron open={isOpen} direction={cueDirection} className="absolute right-0 top-1/2 -translate-y-1/2" />;
+  const cue = showChevron ? <BoardSubmenuChevron open={isOpen} direction={cueDirection} className="absolute right-0 top-1/2 -translate-y-1/2" /> : null;
   // Keep the main icon centered at its original size. The cue occupies the
   // button's right edge instead of becoming another flex-layout child.
   const actualTrigger = isValidElement<{children?: ReactNode;className?: string}>(trigger) ? cloneElement(trigger, {className:cn(trigger.props.className,"relative")}, <>{trigger.props.children}{cue}</>) : trigger;
@@ -171,7 +171,7 @@ export function BoardToolPopover({ label, children, trigger, open, onOpenChange,
     }} aria-describedby={undefined} onCloseAutoFocus={onCloseAutoFocus} onKeyDown={navigatePresetGroup} onEscapeKeyDown={event => {
       if (event.isComposing || event.keyCode === 229) event.preventDefault();
       onEscapeKeyDown?.(event);
-    }} className={cn(BOARD_MENU_SURFACE, "fixed z-50 max-h-[calc(100dvh-12rem)] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto [&_button]:min-h-11 [&_button]:min-w-11 [&_input]:min-h-11 [&_select]:min-h-11 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring")}>
+    }} className={cn(BOARD_MENU_SURFACE, "fixed z-50 max-h-[calc(100dvh-12rem)] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto [&_button]:min-h-11 [&_button]:min-w-11 [&_input]:min-h-11 [&_select]:min-h-11 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:ring-offset-0")}>
       <div ref={setContent} className={cn("grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2", compact ? "gap-y-1 p-2" : "gap-y-4 p-4")}>
         {Icon && <Icon aria-hidden className="col-start-1 row-start-1 ml-1 size-5 text-card-foreground" />}
         <Dialog.Title className={hideTitle || Icon ? "sr-only" : cn("col-start-1 row-start-1 font-medium", compact ? "text-12" : "text-14")}>{label}</Dialog.Title>

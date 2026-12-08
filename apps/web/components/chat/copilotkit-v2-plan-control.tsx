@@ -601,7 +601,7 @@ function PlanControlSession(
      */
     <div data-testid="chat-task-workbench-plan-control" data-thread-id={tid} className={PLAN_CONTROL_SCROLLER_CLASS}>
       {/* #3208 方案 A —— 常驻四态，或用户展开折叠头时（"收起后仍可触达"那一半）。 */}
-      {surface.pinIndicator || !collapsed ? phaseIndicator : null}
+      {!offersStepRecovery && (surface.pinIndicator || !collapsed) ? phaseIndicator : null}
       <div className="flex items-center gap-2">
         <button
           type="button"

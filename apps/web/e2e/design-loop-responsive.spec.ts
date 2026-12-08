@@ -1,5 +1,5 @@
-import { test, expect, type Page } from "@playwright/test";
-import { routeDrafts, routeInbox, routeDesignWorkbench } from "../scripts/lib/design-loop-fixtures.mjs";
+import { test, expect, type Locator, type Page } from "@playwright/test";
+import { DESIGN_PROJECTS, routeDrafts, routeInbox, routeDesignWorkbench } from "../scripts/lib/design-loop-fixtures.mjs";
 
 /**
  * UC-17.8 B6.5 —— 研发闭环四屏（草稿 / 收件箱看板 / PM 设计工作台 / 设计详情）在
@@ -153,3 +153,76 @@ for (const vp of VIEWPORTS) {
     }
   });
 }
+
+async function boardTransform(stage: Locator) {
+  return stage.evaluate((element) => {
+    const transform = new DOMMatrix(getComputedStyle(element).transform);
+    return { x: transform.e, y: transform.f, scale: transform.a };
+  });
+}
+
+test("HTML 原型上的滚轮平移与缩放，桌面右栏可收起和恢复", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const model = DESIGN_PROJECTS.find(({ id }) => id === "proj-chat-ui")!;
+  await routeDesignWorkbench(page, {
+    extraProjects: [{
+      ...model,
+      id: "eval-HTML",
+      frames: ["HTML 原型"],
+      frameNotes: [],
+      frameLinks: [],
+      prototype: [{
+        id: "html-page",
+        type: "html",
+        props: { html: '<h1 data-ref="r1">画板手势测试</h1><div style="height:1600px"></div>' },
+      }],
+    }],
+  });
+  await page.goto("/preview/feedback-design-loop?scene=detail-eval&case=HTML");
+  await page.getByTestId("design-detail-view-board").click();
+  const board = page.getByTestId("design-detail-board");
+  const stage = page.getByTestId("design-detail-board-stage");
+  const iframe = page.getByTestId("design-html-page");
+  const heading = iframe.contentFrame().getByRole("heading", { name: "画板手势测试" });
+  await heading.hover();
+
+  const beforePan = await boardTransform(stage);
+  await page.mouse.wheel(-30, -45);
+  await expect.poll(() => boardTransform(stage)).toEqual({
+    x: beforePan.x + 30,
+    y: beforePan.y + 45,
+    scale: beforePan.scale,
+  });
+  expect(await heading.evaluate(() => window.scrollY)).toBe(0);
+
+  await heading.hover();
+  const beforeZoom = await boardTransform(stage);
+  await page.keyboard.down("Control");
+  try {
+    await page.mouse.wheel(0, -80);
+    await expect.poll(async () => (await boardTransform(stage)).scale).toBeGreaterThan(beforeZoom.scale);
+  } finally {
+    await page.keyboard.up("Control");
+  }
+
+  await heading.click();
+  await expect(page.getByTestId("design-inspector")).toBeVisible();
+  const panel = page.getByTestId("design-detail-side");
+  const toggle = page.getByTestId("design-detail-side-toggle");
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  const boardWidth = (await board.boundingBox())!.width;
+  await toggle.click();
+  await expect(panel).toBeHidden();
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  expect((await board.boundingBox())!.width).toBeGreaterThan(boardWidth);
+  await toggle.click();
+  await expect(page.getByTestId("design-inspector")).toBeVisible();
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+
+  await page.getByTestId("design-detail-mode-preview").click();
+  await heading.hover();
+  const previewTransform = await boardTransform(stage);
+  await page.mouse.wheel(0, 250);
+  await expect.poll(() => heading.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  expect(await boardTransform(stage)).toEqual(previewTransform);
+});

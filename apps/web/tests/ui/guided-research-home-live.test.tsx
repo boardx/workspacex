@@ -76,7 +76,7 @@ beforeEach(() => {
   finishGuidedResearchCollection.mockReset();
   completeGuidedResearchSession.mockReset();
   updateGuidedResearchMetadata.mockReset();
-  updateGuidedResearchMetadata.mockResolvedValue(undefined);
+  updateGuidedResearchMetadata.mockImplementation(async (sessionId: string, draft: { title: string; tags: string[] }) => ({ ...createdSession(sessionId), ...draft }));
   listGuidedResearchSessions.mockResolvedValue({ items: [] });
 });
 
@@ -125,9 +125,13 @@ describe("F168 guided research home live data", () => {
     render(<GuidedResearchFlow step="home" onStepChange={onStepChange} />);
 
     await waitFor(() => expect(screen.getByTestId("research-history-grs-running")).toBeInTheDocument());
-    fireEvent.click(screen.getByTestId("research-continue-grs-running"));
+    const resume = screen.getByTestId("research-continue-grs-running");
+    const report = screen.getByTestId("research-view-grs-done");
+    expect(resume).toHaveAttribute("href", "/research/grs-running/report");
+    expect(report).toHaveAttribute("href", "/research/grs-done/report");
+    fireEvent.click(resume);
     expect(onStepChange).toHaveBeenCalledWith("search", "grs-running");
-    fireEvent.click(screen.getByTestId("research-view-grs-done"));
+    fireEvent.click(report);
     expect(onStepChange).toHaveBeenCalledWith("report", "grs-done");
   });
 
@@ -146,7 +150,7 @@ describe("F168 guided research home live data", () => {
     const card = await screen.findByTestId("research-history-grs-outline");
     expect(card).toHaveTextContent("研究计划");
     expect(card).toHaveTextContent("第 2 / 3 步");
-    fireEvent.click(screen.getByRole("button", { name: "查看研究计划" }));
+    fireEvent.click(screen.getByRole("link", { name: "查看研究计划" }));
     expect(onStepChange).toHaveBeenCalledWith("outline", "grs-outline");
   });
 
@@ -166,7 +170,7 @@ describe("F168 guided research home live data", () => {
     expect(card).toHaveTextContent("证据缺口");
     expect(card).toHaveTextContent("报告阶段尚无可用来源");
     expect(card).not.toHaveTextContent("90%");
-    expect(screen.getByRole("button", { name: "查看研究报告" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "查看研究报告" })).toBeInTheDocument();
   });
 
   it("does not flag a fresh researching run with zero sources as an evidence gap", async () => {
