@@ -58,7 +58,14 @@ test("adopts project evidence, publishes the decision, and cites it in a separat
   const evidenceId = `ev_${randomUUID()}`;
   const claimId = `clm-${randomUUID()}`;
   seedBoardKnowledge(projectId, evidenceId, claimId);
-  await page.goto(`/projects/${projectId}?tab=brain`);
+  await page.goto("/brain?tab=organization");
+  await page.getByRole("link", { name: "建立组织大脑" }).click();
+  await expect(page.getByRole("heading", { name: "选择知识来源项目" })).toBeVisible();
+  await expect(page.getByText("当前还没有可查看的共享知识。发布后回到这里核对。")).toBeVisible();
+  const projectLink = page.locator(`a[href="/projects/${projectId}?tab=brain"]`);
+  await expect(projectLink).toBeVisible();
+  await page.screenshot({ path: info.outputPath("11-01-organization-setup.png") });
+  await projectLink.click();
   await expect(page.getByTestId(`project-evidence-${evidenceId}`)).toContainText(statement);
   await page.getByTestId(`project-brain-adopt-${claimId}`).click();
   await page.getByTestId(`project-brain-adopt-rationale-${claimId}`).fill("把上线前的复核提前量纳入交付验收");
@@ -94,6 +101,10 @@ test("adopts project evidence, publishes the decision, and cites it in a separat
   await expect(page.getByTestId(`brain-org-claim-${publishedId}`)).toContainText(statement);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: info.outputPath("03-organization-knowledge-mobile.png") });
+  await page.getByRole("link", { name: "查看全部组织知识" }).click();
+  await page.getByRole("link", { name: "建立组织大脑" }).click();
+  await expect(page.getByText("当前组织中可查看 1 条共享知识。")).toBeVisible();
+  await page.screenshot({ path: info.outputPath("11-02-organization-setup-published-mobile.png") });
 
   await page.setViewportSize({ width: 1280, height: 1000 });
   await page.goto("/chat");
