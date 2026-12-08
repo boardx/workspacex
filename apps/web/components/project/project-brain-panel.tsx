@@ -193,6 +193,7 @@ export function ProjectBrainPanel({ projectId }: { projectId: string }) {
         error={drawer.error}
         onRetry={drawer.retry}
         onClose={drawer.close}
+        evidenceHref={(id) => evidenceHref(projectId, id)}
       />
     </section>
   );

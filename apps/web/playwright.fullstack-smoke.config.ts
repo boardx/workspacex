@@ -383,6 +383,7 @@ export default defineConfig({
         "fullstack-smoke.spec.ts",
         "chat-board-target-placement.spec.ts",
         "i18n-brain-navigation.spec.ts",
+        "chat-memory-recall-presentation.spec.ts",
         "i18n-public-design-share.spec.ts",
         "i18n-about-me.spec.ts",
         // Anonymous sharing layout/error regressions; real persistence uses its isolated API lane.
@@ -611,6 +612,7 @@ export default defineConfig({
         "board-feedback-20261005.spec.ts",
         // R09 owns disposable Boards/tenant and shares this existing isolated stack.
         "board-files-acceptance.spec.ts",
+        "board-file-mixed-preview.spec.ts",
       ],
       grepInvert: EMPTY_DB_TAG_RE,
       // Official imports must follow seeded empty-catalog checks and precede

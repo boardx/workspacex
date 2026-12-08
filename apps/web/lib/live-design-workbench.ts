@@ -95,9 +95,10 @@ export async function createProject(input: {
  * 就照什么顺序渲染，不要在组件里再 sort 一次。
  * 多个标签用逗号连成一个 query 参数（服务端两种形式都吃）。
  */
-export async function listMyProjects(q?: string, tags?: readonly string[]): Promise<ListMyProjectsOut> {
+export async function listMyProjects(q?: string, tags?: readonly string[], signal?: AbortSignal): Promise<ListMyProjectsOut> {
   const wanted = (tags ?? []).map((t) => t.trim()).filter((t) => t !== "");
   return apiRequest<ListMyProjectsOut>(designWorkbench.operations.listMyProjects.path, {
+    signal,
     query: {
       q: q !== undefined && q.trim() !== "" ? q.trim() : undefined,
       tags: wanted.length > 0 ? wanted.join(",") : undefined,
@@ -409,10 +410,22 @@ export async function planLocalThreeD(input: designWorkbench.ThreeDConversation)
 
 export async function searchSand3D(query: string) {
   const operation = designWorkbench.operations.threeDSearch;
-  return operation.out.parse(await apiRequest(operation.path, { method: operation.method, body: { query } }));
+  try {
+    return operation.out.parse(await apiRequest(operation.path, { method: operation.method, body: { query } }));
+  } catch (error) {
+    if (!(error instanceof TypeError) && !(error instanceof ApiError && error.status >= 500)) throw error;
+    const browser = await import("./sand3d-browser");
+    return operation.out.parse({ results: await browser.searchSand3D(query) });
+  }
 }
 
 export async function loadSand3D(locator: designWorkbench.Sand3DLocator) {
   const operation = designWorkbench.operations.threeDAsset;
-  return operation.out.parse(await apiRequest(operation.path, { method: operation.method, body: locator }));
+  try {
+    return operation.out.parse(await apiRequest(operation.path, { method: operation.method, body: locator }));
+  } catch (error) {
+    if (!(error instanceof TypeError) && !(error instanceof ApiError && error.status >= 500)) throw error;
+    const browser = await import("./sand3d-browser");
+    return operation.out.parse(await browser.loadSand3D(locator));
+  }
 }

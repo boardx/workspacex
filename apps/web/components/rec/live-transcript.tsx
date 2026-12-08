@@ -49,7 +49,19 @@ export function LiveTranscript({ state, carrier, view }: { state: UiState; carri
   }, [autoFollow, query]);
   const [currentTc, setCurrentTc] = React.useState<string | null>(null);
 
-  const filtered = TRANSCRIPT.filter((seg) => !query || seg.maskedText.includes(query) || (seg.original ?? "").includes(query));
+  const [quotedIds, setQuotedIds] = React.useState(() => new Set(TRANSCRIPT.filter(segment => segment.quote).map(segment => segment.id)));
+  function toggleQuote(id: string) {
+    setQuotedIds(previous => {
+      const next = new Set(previous);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+  const [markedIds, setMarkedIds] = React.useState<readonly string[]>([]);
+  const needle = query.trim();
+  const matcher = needle ? new RegExp(`(${needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "iu") : null;
+  const filtered = TRANSCRIPT.filter(seg => !matcher || seg.status !== "partial" && (matcher.test(seg.maskedText) || matcher.test(seg.original ?? "")));
 
   return (
     <div className="flex flex-col gap-3 p-4">
@@ -185,9 +197,10 @@ export function LiveTranscript({ state, carrier, view }: { state: UiState; carri
             </div>
           )}
 
+          {query.trim() && !filtered.length && <p role="status" data-testid="rec-search-empty" className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">{recT("rec.project.searchEmpty")}</p>}
           <ul ref={transcript} className="flex flex-col gap-2.5" data-testid="itv-transcript">
             {filtered.map((seg) => (
-              <SegmentRow key={seg.id} seg={seg} view={view} canWrite={canWrite && !readOnly} selected={currentTc === seg.anchor.tc} onSeek={() => setCurrentTc(seg.anchor.tc)} />
+              <SegmentRow quoted={quotedIds.has(seg.id)} onQuote={() => toggleQuote(seg.id)} marked={markedIds.includes(seg.id)} onMark={() => setMarkedIds(ids => ids.includes(seg.id) ? ids.filter(id => id !== seg.id) : [...ids, seg.id])} matcher={matcher} key={seg.id} seg={seg} view={view} canWrite={canWrite && !readOnly} selected={currentTc === seg.anchor.tc} onSeek={() => setCurrentTc(seg.anchor.tc)} />
             ))}
           </ul>
 
@@ -211,9 +224,14 @@ export function LiveTranscript({ state, carrier, view }: { state: UiState; carri
 /* ── 单条转录段 ──────────────────────────────────────────────── */
 
 function SegmentRow({
-  seg, view, canWrite, selected, onSeek,
+  seg, view, canWrite, selected, onSeek, matcher, marked, onMark, quoted, onQuote,
 }: {
   seg: TranscriptSegment;
+  quoted: boolean;
+  onQuote: () => void;
+  marked: boolean;
+  onMark: () => void;
+  matcher: RegExp | null;
   view: RecView;
   canWrite: boolean;
   selected: boolean;
@@ -251,6 +269,7 @@ function SegmentRow({
             <span className="text-11 font-medium">{speakerName}</span>
             <button
               type="button"
+              aria-current={selected ? "time" : undefined}
               onClick={onSeek}
               data-testid={`rec-tc-${seg.id}`}
               className="inline-flex items-center gap-0.5 rounded-sm px-1 font-mono text-10 text-primary transition-colors duration-200 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -263,13 +282,13 @@ function SegmentRow({
             {isLowConf && <Badge tone="warning" data-testid={`rec-lowconf-${seg.id}`}>{recT("rec.project.low.recognition.confidence.review.required")}</Badge>}
             {isPartial && <Badge tone="neutral" data-testid={`rec-partial-${seg.id}`}>{recT("rec.project.recognizing")}</Badge>}
             {seg.original && <Badge tone="neutral"><Languages aria-hidden className="h-2.5 w-2.5" />  {recT("rec.project.foreign.language")}</Badge>}
-            {seg.quote && <Badge tone="primary" data-testid={`rec-quote-${seg.id}`}><Quote aria-hidden className="h-2.5 w-2.5" />  {recT("rec.project.quoted")}{seg.quote.rq ? recT("rec.project.quoteSupport", { rq: seg.quote.rq }) : ""}</Badge>}
+            {quoted && <Badge tone="primary" data-testid={`rec-quote-${seg.id}`}><Quote aria-hidden className="h-2.5 w-2.5" />  {recT("rec.project.quoted")}{seg.quote?.rq ? recT("rec.project.quoteSupport", { rq: seg.quote.rq }) : ""}</Badge>}
             {seg.aiMoment && <Badge tone="ai" data-testid={`rec-aimoment-${seg.id}`}><MapPin aria-hidden className="h-2.5 w-2.5" /> {seg.aiMoment.agent}  {recT("rec.project.marked.")} {seg.aiMoment.label} {recT("rec.project.pending.confirmation")}</Badge>}
           </div>
 
           {/* 外语两行 */}
-          {seg.original && <p className="text-11 italic text-muted-foreground">{seg.original}</p>}
-          <p className={cn("text-13 leading-relaxed", (isPartial || isLowConf || isOverlap) && "text-muted-foreground")}>{seg.maskedText}</p>
+          {seg.original && <p className="text-11 italic text-muted-foreground">{highlight(seg.original, matcher)}</p>}
+          <p className={cn("text-13 leading-relaxed", (isPartial || isLowConf || isOverlap) && "text-muted-foreground")}>{highlight(seg.maskedText, matcher)}</p>
 
           {/* PII 遮盖就地说明（F72：查看原文需权限）*/}
           {seg.pii && seg.pii.length > 0 && (
@@ -294,10 +313,10 @@ function SegmentRow({
             </div>
           ) : (
             <div className="flex items-center gap-1.5 pt-0.5">
-              <Button size="xs" variant={seg.quote ? "primary" : "ghost"} disabled={!canWrite || !quotable} data-testid={`rec-mark-quote-${seg.id}`}>
-                <Quote aria-hidden className="h-3 w-3" /> {seg.quote ? recT("rec.project.quoted") : recT("rec.project.quote")}
+              <Button size="xs" variant={quoted ? "primary" : "ghost"} aria-pressed={quoted} onClick={onQuote} disabled={!canWrite || !quotable} data-testid={`rec-mark-quote-${seg.id}`}>
+                <Quote aria-hidden className="h-3 w-3" /> {quoted ? recT("rec.project.quoted") : recT("rec.project.quote")}
               </Button>
-              <Button size="xs" variant="ghost" disabled={!canWrite || isPartial} data-testid={`rec-mark-moment-${seg.id}`}>
+              <Button size="xs" variant={marked ? "primary" : "ghost"} aria-pressed={marked} onClick={onMark} disabled={!canWrite || isPartial} data-testid={`rec-mark-moment-${seg.id}`}>
                 <MapPin aria-hidden className="h-3 w-3" />  {recT("rec.project.mark.this.moment")}
               </Button>
               {isPartial && <span className="text-9 text-muted-foreground">{recT("rec.project.interim.text.cannot.be.quoted.or.searched")}</span>}
@@ -307,4 +326,9 @@ function SegmentRow({
       </div>
     </li>
   );
+}
+
+function highlight(text: string, matcher: RegExp | null) {
+  if (!matcher) return text;
+  return text.split(matcher).map((part, index) => index % 2 ? <mark key={index} className="rounded-sm bg-warning/20 text-inherit">{part}</mark> : part);
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { X, FileText, MessageSquare, ArrowUpRight, AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -22,6 +23,7 @@ export function ClaimSourceDrawer({
   open,
   onClose,
   onJumpTo,
+  evidenceHref,
   loading = false,
   error = null,
   onRetry,
@@ -30,6 +32,7 @@ export function ClaimSourceDrawer({
   open: boolean;
   onClose: () => void;
   onJumpTo?: (sourceKind: string, sourceRef: string) => void;
+  evidenceHref?: (evidenceId: string) => string;
   /** 正在读这一条的来源 */
   loading?: boolean;
   /** 读取失败时给人看的一句话（调用方已把错误码翻成人话）；null = 没有失败 */
@@ -131,16 +134,25 @@ export function ClaimSourceDrawer({
               ) : (
                 <>
                   <p className="text-11 leading-relaxed text-background-foreground">{ev.excerpt}</p>
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    className="mt-1"
-                    data-testid={`kg-evidence-jump-${ev.segmentId}`}
-                    onClick={() => onJumpTo?.(ev.sourceKind, ev.sourceRef)}
-                  >
-                    {t(ev.sourceKind === "attachment" ? "chatKnowledge.source.jumpFile" : "chatKnowledge.source.jumpMessage")}
-                    <ArrowUpRight aria-hidden className="ml-1 h-3 w-3" />
-                  </Button>
+                  {evidenceHref && ev.evidenceId ? (
+                    <Button asChild variant="ghost" size="xs" className="mt-1">
+                      <Link href={evidenceHref(ev.evidenceId)} onClick={onClose} data-testid={`kg-evidence-jump-${ev.segmentId}`}>
+                        {t("projectBrain.evidenceOpen")}
+                        <ArrowUpRight aria-hidden className="ml-1 h-3 w-3" />
+                      </Link>
+                    </Button>
+                  ) : onJumpTo ? (
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      className="mt-1"
+                      data-testid={`kg-evidence-jump-${ev.segmentId}`}
+                      onClick={() => onJumpTo(ev.sourceKind, ev.sourceRef)}
+                    >
+                      {t(ev.sourceKind === "attachment" ? "chatKnowledge.source.jumpFile" : "chatKnowledge.source.jumpMessage")}
+                      <ArrowUpRight aria-hidden className="ml-1 h-3 w-3" />
+                    </Button>
+                  ) : null}
                 </>
               )}
             </div>
