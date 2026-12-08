@@ -8,6 +8,8 @@ import { registerGuidedResearchBodyParsers } from "./interface/middleware/guided
 import { WHITEBOARD_COLLABORATION_STORE } from './application/whiteboard/collaboration-ports';
 import { WHITEBOARD_REPOSITORY } from './application/whiteboard/ports';
 import { attachWhiteboardGateway } from './interface/ws/whiteboard.gateway';
+import { attachWorkspaceMessagingGateway } from './interface/ws/workspace-messaging.gateway';
+import { WORKSPACE_PRESENCE_REGISTRY } from './application/workspace-messaging/presence-registry';
 import { PgWhiteboardPresenceIdentity } from './infrastructure/whiteboard/pg-whiteboard-presence-identity';
 /**
  * Process entry point (the other half of the composition root). See the note at the top of
@@ -223,6 +225,11 @@ export function attachStreamingSurfaces(app: NestExpressApplication, options: { 
     boards: app.get(WHITEBOARD_REPOSITORY),
     store: app.get(WHITEBOARD_COLLABORATION_STORE),
     identities:new PgWhiteboardPresenceIdentity(app.get(DATABASE_PORT)),
+  });
+  attachWorkspaceMessagingGateway(app.getHttpServer(), {
+    principals: app.get(PRINCIPAL_RESOLVER_PORT),
+    db: app.get(DATABASE_PORT),
+    presence: app.get(WORKSPACE_PRESENCE_REGISTRY),
   });
   attachAsrGateway(app.getHttpServer(), {
     principals: app.get(PRINCIPAL_RESOLVER_PORT),

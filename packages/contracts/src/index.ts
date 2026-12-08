@@ -188,3 +188,6 @@ export * as projectMemberChat from "./project-member-chat";
 export * as aidtRunContext from "./aidt-run-context";
 
 export * as workspaceMessaging from "./workspace-messaging";
+export * as workspaceMessagingAi from "./workspace-messaging-ai";
+export * as workspaceSpatial3d from "./workspace-spatial-3d";
+export * as steelcaseSpaces from "./steelcase-spaces";

@@ -1,0 +1,203 @@
+import { Body, Controller, Delete, Get, HttpException, Inject, Param, Patch, Post, Query } from "@nestjs/common";
+import { workspaceMessaging as C } from "@repo/contracts";
+import type { z } from "zod";
+import {
+  WORKSPACE_MESSAGING,
+  WorkspaceMessagingError,
+  type WorkspaceMessaging,
+  type WorkspaceMessagingErrorCode,
+} from "../../application/workspace-messaging/messaging";
+import type { Principal } from "../../domain/principal";
+import { CurrentPrincipal } from "../current-principal.decorator";
+import { ZodBodyPipe } from "../pipes/zod-body.pipe";
+
+const ops = C.operations;
+
+const statusByError: Record<WorkspaceMessagingErrorCode, number> = {
+  NO_ORGANIZATION_ACCESS: 403,
+  COLLEAGUE_NOT_FOUND: 404,
+  SELF_TARGET: 400,
+  ROOM_NOT_FOUND: 404,
+  MESSAGE_NOT_FOUND: 404,
+  MESSAGE_ID_CONFLICT: 409,
+  SEQUENCE_OUT_OF_RANGE: 400,
+  CHANNEL_NAME_CONFLICT: 409,
+  FORBIDDEN: 403,
+};
+
+@Controller()
+export class WorkspaceMessagingController {
+  constructor(@Inject(WORKSPACE_MESSAGING) private readonly messaging: WorkspaceMessaging) {}
+
+  @Get(ops.listDirectRooms.path)
+  listDirectRooms(@CurrentPrincipal() principal: Principal, @Query(new ZodBodyPipe(ops.listDirectRooms.in)) query: z.infer<typeof ops.listDirectRooms.in>) {
+    return this.respond(() => this.messaging.listDirectRooms(principal, query));
+  }
+
+  @Post(ops.openDirectRoom.path)
+  openDirectRoom(@CurrentPrincipal() principal: Principal, @Body(new ZodBodyPipe(ops.openDirectRoom.in)) body: z.infer<typeof ops.openDirectRoom.in>) {
+    return this.respond(() => this.messaging.openDirectRoom(principal, body.peerUserId));
+  }
+
+  @Get(ops.listChannels.path)
+  listChannels(@CurrentPrincipal() principal: Principal, @Query(new ZodBodyPipe(ops.listChannels.in)) query: z.infer<typeof ops.listChannels.in>) {
+    return this.respond(() => this.messaging.listChannels(principal, query));
+  }
+
+  @Post(ops.createChannel.path)
+  createChannel(@CurrentPrincipal() principal: Principal, @Body(new ZodBodyPipe(ops.createChannel.in)) body: z.infer<typeof ops.createChannel.in>) {
+    return this.respond(() => this.messaging.createChannel(principal, body));
+  }
+
+  @Patch(ops.updateChannel.path)
+  updateChannel(@CurrentPrincipal() principal: Principal, @Param("roomId") roomId: string, @Body() body: Record<string, unknown>) {
+    const parsed = ops.updateChannel.in.parse({ ...body, roomId });
+    return this.respond(() => this.messaging.updateChannel(principal, parsed));
+  }
+
+  @Post(ops.joinChannel.path)
+  joinChannel(@CurrentPrincipal() principal: Principal, @Param("roomId") roomId: string) {
+    const parsed = ops.joinChannel.in.parse({ roomId });
+    return this.respond(() => this.messaging.joinChannel(principal, parsed.roomId));
+  }
+
+  @Post(ops.leaveChannel.path)
+  leaveChannel(@CurrentPrincipal() principal: Principal, @Param("roomId") roomId: string) {
+    const parsed = ops.leaveChannel.in.parse({ roomId });
+    return this.respond(() => this.messaging.leaveChannel(principal, parsed.roomId));
+  }
+
+  @Get(ops.listChannelMembers.path)
+  listChannelMembers(@CurrentPrincipal() principal: Principal, @Param("roomId") roomId: string) {
+    const parsed = ops.listChannelMembers.in.parse({ roomId });
+    return this.respond(() => this.messaging.listChannelMembers(principal, parsed.roomId));
+  }
+
+  @Post(ops.inviteChannelMember.path)
+  inviteChannelMember(@CurrentPrincipal() principal: Principal, @Param("roomId") roomId: string, @Body() body: Record<string, unknown>) {
+    const parsed = ops.inviteChannelMember.in.parse({ ...body, roomId });
+    return this.respond(() => this.messaging.inviteChannelMember(principal, parsed));
+  }
+
+  @Post(ops.setRoomNotificationMode.path)
+  setRoomNotificationMode(@CurrentPrincipal() principal: Principal, @Param("roomId") roomId: string, @Body() body: Record<string, unknown>) {
+    const parsed = ops.setRoomNotificationMode.in.parse({ ...body, roomId });
+    return this.respond(() => this.messaging.setRoomNotificationMode(principal, parsed));
+  }
+
+  @Get(ops.listMessages.path)
+  listMessages(@CurrentPrincipal() principal: Principal, @Param("roomId") roomId: string, @Query() query: Record<string, unknown>) {
+    const parsed = ops.listMessages.in.parse({ ...query, roomId });
+    return this.respond(() => this.messaging.listMessages(principal, parsed));
+  }
+
+  @Post(ops.sendMessage.path)
+  sendMessage(@CurrentPrincipal() principal: Principal, @Param("roomId") roomId: string, @Body() body: Record<string, unknown>) {
+    const parsed = ops.sendMessage.in.parse({ ...body, roomId });
+    return this.respond(() => this.messaging.sendMessage(principal, parsed));
+  }
+
+  @Patch(ops.editMessage.path)
+  editMessage(
+    @CurrentPrincipal() principal: Principal,
+    @Param("roomId") roomId: string,
+    @Param("messageId") messageId: string,
+    @Body() body: Record<string, unknown>,
+  ) {
+    const parsed = ops.editMessage.in.parse({ ...body, roomId, messageId });
+    return this.respond(() => this.messaging.editMessage(principal, parsed));
+  }
+
+  @Delete(ops.deleteMessage.path)
+  deleteMessage(
+    @CurrentPrincipal() principal: Principal,
+    @Param("roomId") roomId: string,
+    @Param("messageId") messageId: string,
+  ) {
+    const parsed = ops.deleteMessage.in.parse({ roomId, messageId });
+    return this.respond(() => this.messaging.deleteMessage(principal, parsed));
+  }
+
+  @Post(ops.toggleReaction.path)
+  toggleReaction(
+    @CurrentPrincipal() principal: Principal,
+    @Param("roomId") roomId: string,
+    @Param("messageId") messageId: string,
+    @Body() body: Record<string, unknown>,
+  ) {
+    const parsed = ops.toggleReaction.in.parse({ ...body, roomId, messageId });
+    return this.respond(() => this.messaging.toggleReaction(principal, parsed));
+  }
+
+  @Post(ops.pinMessage.path)
+  pinMessage(
+    @CurrentPrincipal() principal: Principal,
+    @Param("roomId") roomId: string,
+    @Param("messageId") messageId: string,
+    @Body() body: Record<string, unknown>,
+  ) {
+    const parsed = ops.pinMessage.in.parse({ ...body, roomId, messageId });
+    return this.respond(() => this.messaging.pinMessage(principal, parsed));
+  }
+
+  @Post(ops.toggleSaveMessage.path)
+  toggleSaveMessage(
+    @CurrentPrincipal() principal: Principal,
+    @Param("roomId") roomId: string,
+    @Param("messageId") messageId: string,
+    @Body() body: Record<string, unknown>,
+  ) {
+    const parsed = ops.toggleSaveMessage.in.parse({ ...body, roomId, messageId });
+    return this.respond(() => this.messaging.toggleSaveMessage(principal, parsed));
+  }
+
+  @Get(ops.listSavedMessages.path)
+  listSavedMessages(@CurrentPrincipal() principal: Principal, @Query(new ZodBodyPipe(ops.listSavedMessages.in)) query: z.infer<typeof ops.listSavedMessages.in>) {
+    return this.respond(() => this.messaging.listSavedMessages(principal, query.limit));
+  }
+
+  @Get(ops.searchMessages.path)
+  searchMessages(@CurrentPrincipal() principal: Principal, @Query(new ZodBodyPipe(ops.searchMessages.in)) query: z.infer<typeof ops.searchMessages.in>) {
+    return this.respond(() => this.messaging.searchMessages(principal, query));
+  }
+
+  @Post(ops.markRead.path)
+  markRead(@CurrentPrincipal() principal: Principal, @Param("roomId") roomId: string, @Body() body: Record<string, unknown>) {
+    const parsed = ops.markRead.in.parse({ ...body, roomId });
+    return this.respond(() => this.messaging.markRead(principal, parsed));
+  }
+
+  @Post(ops.startOrJoinHuddle.path)
+  startOrJoinHuddle(@CurrentPrincipal() principal: Principal, @Param("roomId") roomId: string, @Body() body: Record<string, unknown>) {
+    const parsed = ops.startOrJoinHuddle.in.parse({ ...body, roomId });
+    return this.respond(() => this.messaging.startOrJoinHuddle(principal, parsed));
+  }
+
+  @Patch(ops.updateHuddleParticipant.path)
+  updateHuddleParticipant(@CurrentPrincipal() principal: Principal, @Param("roomId") roomId: string, @Body() body: Record<string, unknown>) {
+    const parsed = ops.updateHuddleParticipant.in.parse({ ...body, roomId });
+    return this.respond(() => this.messaging.updateHuddleParticipant(principal, parsed));
+  }
+
+  @Post(ops.leaveHuddle.path)
+  leaveHuddle(@CurrentPrincipal() principal: Principal, @Param("roomId") roomId: string) {
+    const parsed = ops.leaveHuddle.in.parse({ roomId });
+    return this.respond(() => this.messaging.leaveHuddle(principal, parsed.roomId));
+  }
+
+  @Get(ops.listActiveHuddles.path)
+  listActiveHuddles(@CurrentPrincipal() principal: Principal) {
+    return this.respond(() => this.messaging.listActiveHuddles(principal));
+  }
+
+  private async respond<T>(work: () => Promise<T>): Promise<T> {
+    try {
+      return await work();
+    } catch (error) {
+      if (error instanceof WorkspaceMessagingError) {
+        throw new HttpException({ reasonCode: error.reasonCode }, statusByError[error.reasonCode]);
+      }
+      throw error;
+    }
+  }
+}

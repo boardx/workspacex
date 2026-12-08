@@ -9,29 +9,107 @@ const cursor = z.string().min(1).max(512);
 const timestamp = z.string().datetime({ offset: true });
 const pageQuery = z.object({ cursor: cursor.optional(), limit: z.coerce.number().int().min(1).max(100).optional() });
 
-export const WorkspacePresence = z.enum(["online", "offline", "reconnecting"]);
+export const WorkspacePresence = z.enum(["online", "away", "busy", "dnd", "in_huddle", "offline", "reconnecting"]);
+export type WorkspacePresence = z.infer<typeof WorkspacePresence>;
+
+export const PresenceCustomStatus = z.object({
+  emoji: z.string().max(16).optional(),
+  text: z.string().max(120).optional(),
+  expiresAt: timestamp.nullable().optional(),
+}).strict();
+export type PresenceCustomStatus = z.infer<typeof PresenceCustomStatus>;
 
 export const Colleague = z.object({
   userId: memberId,
   displayName: z.string(),
   avatarUrl: z.string().nullable(),
   presence: WorkspacePresence,
+  statusEmoji: z.string().max(16).nullable().optional(),
+  statusText: z.string().max(120).nullable().optional(),
+  lastActiveAt: timestamp.nullable().optional(),
 }).strict();
+
+export const MessageReactionSummary = z.object({
+  emoji: z.string().min(1).max(32),
+  count: z.number().int().positive(),
+  userIds: z.array(memberId),
+}).strict();
+export type MessageReactionSummary = z.infer<typeof MessageReactionSummary>;
+
+export const MessageAttachmentCard = z.object({
+  kind: z.enum(["file", "link", "whiteboard", "huddle_note"]),
+  title: z.string().min(1).max(240),
+  url: z.string().max(2048).optional(),
+  subtitle: z.string().max(400).optional(),
+  boardId: z.string().max(200).optional(),
+}).strict();
+export type MessageAttachmentCard = z.infer<typeof MessageAttachmentCard>;
 
 export const WorkspaceMessage = z.object({
   messageId: resourceId,
   roomId: resourceId,
   authorUserId: memberId,
+  authorDisplayName: z.string().optional(),
+  authorAvatarUrl: z.string().nullable().optional(),
   sequence,
   text: z.string().min(1).max(10000),
   createdAt: timestamp,
+  editedAt: timestamp.nullable().optional(),
+  deletedAt: timestamp.nullable().optional(),
+  parentMessageId: resourceId.nullable().optional(),
+  replyCount: watermark.optional(),
+  lastReplyAt: timestamp.nullable().optional(),
+  pinnedAt: timestamp.nullable().optional(),
+  pinnedByUserId: memberId.nullable().optional(),
+  mentionedUserIds: z.array(memberId).optional(),
+  reactions: z.array(MessageReactionSummary).optional(),
+  attachments: z.array(MessageAttachmentCard).max(8).optional(),
+  saved: z.boolean().optional(),
 }).strict();
+export type WorkspaceMessage = z.infer<typeof WorkspaceMessage>;
+
+export const RoomKind = z.enum(["direct", "public_channel", "private_channel", "collaboration"]);
+export type RoomKind = z.infer<typeof RoomKind>;
+
+export const RoomNotificationMode = z.enum(["all", "mentions", "muted"]);
+export type RoomNotificationMode = z.infer<typeof RoomNotificationMode>;
+
+export const ChannelSummary = z.object({
+  roomId: resourceId,
+  kind: z.enum(["public_channel", "private_channel"]),
+  slug: z.string().min(1).max(80),
+  name: z.string().min(1).max(120),
+  topic: z.string().max(500).default(""),
+  description: z.string().max(1000).default(""),
+  archived: z.boolean().default(false),
+  memberCount: watermark,
+  isMember: z.boolean(),
+  notificationMode: RoomNotificationMode.default("all"),
+  lastMessage: WorkspaceMessage.nullable(),
+  unreadCount: watermark,
+  activeHuddleCount: watermark.default(0),
+  createdAt: timestamp,
+}).strict();
+export type ChannelSummary = z.infer<typeof ChannelSummary>;
+
+export const ChannelMember = z.object({
+  userId: memberId,
+  displayName: z.string(),
+  avatarUrl: z.string().nullable(),
+  presence: WorkspacePresence,
+  role: z.enum(["owner", "member"]),
+  joinedAt: timestamp,
+}).strict();
+export type ChannelMember = z.infer<typeof ChannelMember>;
 
 const directRoom = z.object({ roomId: resourceId, peer: Colleague }).strict();
 const directRoomSummary = directRoom.extend({
   lastMessage: WorkspaceMessage.nullable(),
   unreadCount: watermark,
+  notificationMode: RoomNotificationMode.optional(),
+  activeHuddleCount: watermark.optional(),
 }).strict();
+export type DirectRoomSummary = z.infer<typeof directRoomSummary>;
 
 export const FriendRelation = z.object({
   relationId: resourceId,
@@ -43,27 +121,141 @@ export const FriendRelation = z.object({
 
 const readState = z.object({ throughSequence: watermark, unreadCount: watermark, totalUnread: watermark }).strict();
 const collaborationRoom = z.object({ roomId: resourceId, boardId: BoardId }).strict();
+
+export const HuddleTheme = z.enum(["warm_studio", "glass_office", "dark_lounge"]);
+export type HuddleTheme = z.infer<typeof HuddleTheme>;
+
+export const HuddleParticipant = z.object({
+  userId: memberId,
+  displayName: z.string(),
+  avatarUrl: z.string().nullable().optional(),
+  color: z.string().max(32),
+  muted: z.boolean().default(true),
+  cameraOn: z.boolean().default(false),
+  screenSharing: z.boolean().default(false),
+  handRaised: z.boolean().default(false),
+  speaking: z.boolean().default(false),
+  seatIndex: z.number().int().min(0).max(15).default(0),
+  joinedAt: timestamp,
+}).strict();
+export type HuddleParticipant = z.infer<typeof HuddleParticipant>;
+
+export const HuddleSession = z.object({
+  huddleId: resourceId,
+  roomId: resourceId,
+  roomName: z.string().max(120),
+  title: z.string().max(160),
+  mode: z.enum(["audio", "video", "3d"]),
+  theme: HuddleTheme.default("warm_studio"),
+  active: z.boolean(),
+  startedByUserId: memberId,
+  startedAt: timestamp,
+  participants: z.array(HuddleParticipant),
+}).strict();
+export type HuddleSession = z.infer<typeof HuddleSession>;
+
 const historyQuery = z.union([
-  z.object({ roomId: resourceId, limit: pageQuery.shape.limit, beforeSequence: z.coerce.number().int().positive().optional() }).strict(),
-  z.object({ roomId: resourceId, limit: pageQuery.shape.limit, afterSequence: z.coerce.number().int().nonnegative() }).strict(),
+  z.object({
+    roomId: resourceId,
+    limit: pageQuery.shape.limit,
+    beforeSequence: z.coerce.number().int().positive().optional(),
+    parentMessageId: resourceId.optional(),
+    pinnedOnly: z.coerce.boolean().optional(),
+  }).strict(),
+  z.object({
+    roomId: resourceId,
+    limit: pageQuery.shape.limit,
+    afterSequence: z.coerce.number().int().nonnegative(),
+    parentMessageId: resourceId.optional(),
+  }).strict(),
 ]);
 
 const messageInput = z.object({
   roomId: resourceId,
   clientMessageId: resourceId,
   text: z.string().trim().min(1).max(10000),
+  parentMessageId: resourceId.optional(),
+  mentionedUserIds: z.array(memberId).max(32).optional(),
+  attachments: z.array(MessageAttachmentCard).max(8).optional(),
 }).strict();
+
 const messageHistory = z.object({ items: z.array(WorkspaceMessage), hasMore: z.boolean() }).strict();
 const roomReadErrors = ["UNAUTHENTICATED", "ROOM_NOT_FOUND"] as const;
 const roomSendErrors = [...roomReadErrors, "MESSAGE_ID_CONFLICT"] as const;
 
+export const WORKSPACE_MESSAGING_YJS_SYNC = {
+  path: "/messaging/yjs",
+  protocol: "workspacex.messaging.yjs.v1",
+  bearerSubprotocolPrefix: "workspacex.bearer.",
+  inboundFrameBytes: 256 * 1024,
+  presenceTtlMs: 35_000,
+  typingTtlMs: 6_000,
+} as const;
+
+export const WorkspaceYjsClientFrame = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("subscribe"), roomIds: z.array(resourceId).max(100) }).strict(),
+  z.object({ type: z.literal("unsubscribe"), roomIds: z.array(resourceId).max(100) }).strict(),
+  z.object({ type: z.literal("yjs-update"), scope: z.string().min(1).max(160), updateBase64: z.string().min(1).max(196_000) }).strict(),
+  z.object({
+    type: z.literal("presence-update"),
+    presence: z.enum(["online", "away", "busy", "dnd", "in_huddle"]),
+    statusEmoji: z.string().max(16).nullable().optional(),
+    statusText: z.string().max(120).nullable().optional(),
+    activeRoomId: resourceId.nullable().optional(),
+  }).strict(),
+  z.object({ type: z.literal("typing"), roomId: resourceId, isTyping: z.boolean() }).strict(),
+  z.object({
+    type: z.literal("huddle-signal"),
+    roomId: resourceId,
+    targetUserId: memberId.optional(),
+    signalType: z.enum(["offer", "answer", "ice", "reaction", "seat", "media"]),
+    payload: z.record(z.string(), z.unknown()),
+  }).strict(),
+  z.object({ type: z.literal("ping"), ts: z.number().int().nonnegative() }).strict(),
+]);
+export type WorkspaceYjsClientFrame = z.infer<typeof WorkspaceYjsClientFrame>;
+
 export const WorkspaceMessagingEvent = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("presence"), userId: memberId, presence: WorkspacePresence }).strict(),
+  z.object({
+    type: z.literal("presence"),
+    userId: memberId,
+    presence: WorkspacePresence,
+    statusEmoji: z.string().max(16).nullable().optional(),
+    statusText: z.string().max(120).nullable().optional(),
+  }).strict(),
+  z.object({ type: z.literal("presence-snapshot"), users: z.array(z.object({
+    userId: memberId,
+    displayName: z.string(),
+    presence: WorkspacePresence,
+    statusEmoji: z.string().max(16).nullable().optional(),
+    statusText: z.string().max(120).nullable().optional(),
+    activeRoomId: resourceId.nullable().optional(),
+  }).strict()) }).strict(),
+  z.object({ type: z.literal("yjs-sync"), scope: z.string().min(1).max(160), updateBase64: z.string().min(1) }).strict(),
   z.object({ type: z.literal("message-committed"), roomId: resourceId, throughSequence: sequence }).strict(),
+  z.object({ type: z.literal("message-updated"), roomId: resourceId, messageId: resourceId, action: z.enum(["edited", "deleted", "pinned", "unpinned", "reaction"]) }).strict(),
   z.object({ type: z.literal("collaboration-message-committed"), roomId: resourceId, throughSequence: sequence }).strict(),
   z.object({ type: z.literal("read-updated"), roomId: resourceId, state: readState }).strict(),
   z.object({ type: z.literal("friendship-updated"), relationId: resourceId, version: sequence }).strict(),
+  z.object({ type: z.literal("typing"), roomId: resourceId, userId: memberId, displayName: z.string(), isTyping: z.boolean() }).strict(),
+  z.object({ type: z.literal("huddle-updated"), roomId: resourceId, huddle: HuddleSession.nullable() }).strict(),
+  z.object({
+    type: z.literal("huddle-signal"),
+    roomId: resourceId,
+    fromUserId: memberId,
+    signalType: z.enum(["offer", "answer", "ice", "reaction", "seat", "media"]),
+    payload: z.record(z.string(), z.unknown()),
+  }).strict(),
+  z.object({
+    type: z.literal("notification-pushed"),
+    notificationId: resourceId.optional(),
+    kind: z.string().max(40),
+    title: z.string().max(500),
+    roomId: resourceId.nullable().optional(),
+  }).strict(),
+  z.object({ type: z.literal("pong"), ts: z.number().int().nonnegative() }).strict(),
 ]);
+export type WorkspaceMessagingEvent = z.infer<typeof WorkspaceMessagingEvent>;
 
 /** Organization and caller identity always come from the authenticated session. */
 export const operations = {
@@ -85,6 +277,66 @@ export const operations = {
     out: directRoom,
     err: ["UNAUTHENTICATED", "COLLEAGUE_NOT_FOUND", "SELF_TARGET"] as const,
   },
+  listChannels: {
+    method: "GET", path: "/messaging/channels",
+    in: z.object({ includeAllPublic: z.coerce.boolean().optional(), includeArchived: z.coerce.boolean().optional() }).strict(),
+    out: z.object({ items: z.array(ChannelSummary), totalUnread: watermark }).strict(),
+    err: ["UNAUTHENTICATED", "NO_ORGANIZATION_ACCESS"] as const,
+  },
+  createChannel: {
+    method: "POST", path: "/messaging/channels",
+    in: z.object({
+      name: z.string().trim().min(1).max(80),
+      kind: z.enum(["public_channel", "private_channel"]).default("public_channel"),
+      topic: z.string().trim().max(500).optional(),
+      description: z.string().trim().max(1000).optional(),
+      memberUserIds: z.array(memberId).max(50).optional(),
+    }).strict(),
+    out: ChannelSummary,
+    err: ["UNAUTHENTICATED", "NO_ORGANIZATION_ACCESS", "CHANNEL_NAME_CONFLICT"] as const,
+  },
+  updateChannel: {
+    method: "PATCH", path: "/messaging/channels/:roomId",
+    in: z.object({
+      roomId: resourceId,
+      name: z.string().trim().min(1).max(80).optional(),
+      topic: z.string().trim().max(500).optional(),
+      description: z.string().trim().max(1000).optional(),
+      archived: z.boolean().optional(),
+    }).strict(),
+    out: ChannelSummary,
+    err: ["UNAUTHENTICATED", "ROOM_NOT_FOUND", "FORBIDDEN"] as const,
+  },
+  joinChannel: {
+    method: "POST", path: "/messaging/channels/:roomId/join",
+    in: z.object({ roomId: resourceId }).strict(),
+    out: ChannelSummary,
+    err: ["UNAUTHENTICATED", "ROOM_NOT_FOUND", "FORBIDDEN"] as const,
+  },
+  leaveChannel: {
+    method: "POST", path: "/messaging/channels/:roomId/leave",
+    in: z.object({ roomId: resourceId }).strict(),
+    out: z.object({ ok: z.literal(true) }).strict(),
+    err: ["UNAUTHENTICATED", "ROOM_NOT_FOUND"] as const,
+  },
+  listChannelMembers: {
+    method: "GET", path: "/messaging/channels/:roomId/members",
+    in: z.object({ roomId: resourceId }).strict(),
+    out: z.object({ items: z.array(ChannelMember) }).strict(),
+    err: roomReadErrors,
+  },
+  inviteChannelMember: {
+    method: "POST", path: "/messaging/channels/:roomId/members",
+    in: z.object({ roomId: resourceId, userId: memberId }).strict(),
+    out: ChannelMember,
+    err: ["UNAUTHENTICATED", "ROOM_NOT_FOUND", "COLLEAGUE_NOT_FOUND", "FORBIDDEN"] as const,
+  },
+  setRoomNotificationMode: {
+    method: "POST", path: "/messaging/rooms/:roomId/notification-mode",
+    in: z.object({ roomId: resourceId, mode: RoomNotificationMode }).strict(),
+    out: z.object({ roomId: resourceId, mode: RoomNotificationMode }).strict(),
+    err: roomReadErrors,
+  },
   listMessages: {
     method: "GET", path: "/messaging/rooms/:roomId/messages",
     in: historyQuery,
@@ -97,11 +349,93 @@ export const operations = {
     out: WorkspaceMessage,
     err: roomSendErrors,
   },
+  editMessage: {
+    method: "PATCH", path: "/messaging/rooms/:roomId/messages/:messageId",
+    in: z.object({ roomId: resourceId, messageId: resourceId, text: z.string().trim().min(1).max(10000) }).strict(),
+    out: WorkspaceMessage,
+    err: ["UNAUTHENTICATED", "ROOM_NOT_FOUND", "MESSAGE_NOT_FOUND", "FORBIDDEN"] as const,
+  },
+  deleteMessage: {
+    method: "DELETE", path: "/messaging/rooms/:roomId/messages/:messageId",
+    in: z.object({ roomId: resourceId, messageId: resourceId }).strict(),
+    out: WorkspaceMessage,
+    err: ["UNAUTHENTICATED", "ROOM_NOT_FOUND", "MESSAGE_NOT_FOUND", "FORBIDDEN"] as const,
+  },
+  toggleReaction: {
+    method: "POST", path: "/messaging/rooms/:roomId/messages/:messageId/reactions",
+    in: z.object({ roomId: resourceId, messageId: resourceId, emoji: z.string().trim().min(1).max(32) }).strict(),
+    out: z.object({ messageId: resourceId, reactions: z.array(MessageReactionSummary) }).strict(),
+    err: ["UNAUTHENTICATED", "ROOM_NOT_FOUND", "MESSAGE_NOT_FOUND"] as const,
+  },
+  pinMessage: {
+    method: "POST", path: "/messaging/rooms/:roomId/messages/:messageId/pin",
+    in: z.object({ roomId: resourceId, messageId: resourceId, pinned: z.boolean() }).strict(),
+    out: WorkspaceMessage,
+    err: ["UNAUTHENTICATED", "ROOM_NOT_FOUND", "MESSAGE_NOT_FOUND"] as const,
+  },
+  toggleSaveMessage: {
+    method: "POST", path: "/messaging/rooms/:roomId/messages/:messageId/save",
+    in: z.object({ roomId: resourceId, messageId: resourceId, saved: z.boolean() }).strict(),
+    out: z.object({ messageId: resourceId, saved: z.boolean() }).strict(),
+    err: ["UNAUTHENTICATED", "ROOM_NOT_FOUND", "MESSAGE_NOT_FOUND"] as const,
+  },
+  listSavedMessages: {
+    method: "GET", path: "/messaging/saved-messages",
+    in: z.object({ limit: pageQuery.shape.limit }).strict(),
+    out: z.object({ items: z.array(WorkspaceMessage) }).strict(),
+    err: ["UNAUTHENTICATED", "NO_ORGANIZATION_ACCESS"] as const,
+  },
+  searchMessages: {
+    method: "GET", path: "/messaging/search",
+    in: z.object({ query: z.string().trim().min(1).max(160), roomId: resourceId.optional(), limit: pageQuery.shape.limit }).strict(),
+    out: z.object({ items: z.array(WorkspaceMessage.extend({ roomName: z.string().optional() })) }).strict(),
+    err: ["UNAUTHENTICATED", "NO_ORGANIZATION_ACCESS"] as const,
+  },
   markRead: {
     method: "POST", path: "/messaging/rooms/:roomId/read",
     in: z.object({ roomId: resourceId, throughSequence: watermark }).strict(),
     out: readState,
     err: ["UNAUTHENTICATED", "ROOM_NOT_FOUND", "SEQUENCE_OUT_OF_RANGE"] as const,
+  },
+  startOrJoinHuddle: {
+    method: "POST", path: "/messaging/rooms/:roomId/huddle/join",
+    in: z.object({
+      roomId: resourceId,
+      title: z.string().trim().max(160).optional(),
+      mode: z.enum(["audio", "video", "3d"]).optional(),
+      theme: HuddleTheme.optional(),
+      seatIndex: z.number().int().min(0).max(15).optional(),
+    }).strict(),
+    out: HuddleSession,
+    err: roomReadErrors,
+  },
+  updateHuddleParticipant: {
+    method: "PATCH", path: "/messaging/rooms/:roomId/huddle/me",
+    in: z.object({
+      roomId: resourceId,
+      muted: z.boolean().optional(),
+      cameraOn: z.boolean().optional(),
+      screenSharing: z.boolean().optional(),
+      handRaised: z.boolean().optional(),
+      speaking: z.boolean().optional(),
+      seatIndex: z.number().int().min(0).max(15).optional(),
+      mode: z.enum(["audio", "video", "3d"]).optional(),
+      theme: HuddleTheme.optional(),
+    }).strict(),
+    out: HuddleSession,
+    err: roomReadErrors,
+  },
+  leaveHuddle: {
+    method: "POST", path: "/messaging/rooms/:roomId/huddle/leave",
+    in: z.object({ roomId: resourceId }).strict(),
+    out: z.object({ roomId: resourceId, huddle: HuddleSession.nullable() }).strict(),
+    err: roomReadErrors,
+  },
+  listActiveHuddles: {
+    method: "GET", path: "/messaging/huddles",
+    in: z.object({}).strict(),
+    out: z.object({ items: z.array(HuddleSession) }).strict(),
+    err: ["UNAUTHENTICATED", "NO_ORGANIZATION_ACCESS"] as const,
   },
   listFriends: {
     method: "GET", path: "/messaging/friends",

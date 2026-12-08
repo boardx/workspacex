@@ -1,0 +1,631 @@
+"use client";
+
+import * as React from "react";
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import {
+  Camera,
+  Download,
+  Eye,
+  Gamepad2,
+  Monitor,
+  SlidersHorizontal,
+  Smile,
+  Sparkles,
+  UserCheck,
+  Users,
+} from "lucide-react";
+import { findSteelcaseSpace } from "@repo/contracts/steelcase-spaces";
+import type { AvatarConfig, SpatialOfficeConfig } from "@repo/contracts/workspace-spatial-3d";
+import { Button } from "@/components/ui/button";
+import {
+  createPreviewBoardProjection,
+  type PreviewBoardObject,
+} from "@/components/whiteboard/fabric-preview/board-fabric-surface";
+import { cn } from "@/lib/utils";
+import { renderMonitorCanvas, type LiveMonitorTelemetry } from "@/lib/workspace-messaging/monitor-wall-renderer";
+import {
+  buildCustomizableAvatar,
+  buildProceduralProp,
+  computeMonitorTransforms,
+  exportSpatialOfficeGlb,
+} from "@/lib/workspace-messaging/spatial-office-builder";
+import type { WorkspaceYjsClient } from "@/lib/workspace-messaging/yjs-client";
+
+export interface SpatialPeerState {
+  userId: string;
+  displayName: string;
+  x: number;
+  z: number;
+  yaw: number;
+  avatar: AvatarConfig;
+  speaking?: boolean;
+  handRaised?: boolean;
+  emote?: string | null;
+}
+
+const EMOTE_WHEEL = ["👋", "👏", "🎉", "💡", "☕", "🤔", "❤️", "👍"] as const;
+
+function disposeTree(root: THREE.Object3D): void {
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (mesh.geometry) mesh.geometry.dispose();
+    const mat = mesh.material;
+    if (Array.isArray(mat)) {
+      mat.forEach((m) => {
+        if ("map" in m && m.map instanceof THREE.Texture) m.map.dispose();
+        m.dispose();
+      });
+    } else if (mat) {
+      if ("map" in mat && mat.map instanceof THREE.Texture) mat.map.dispose();
+      mat.dispose();
+    }
+  });
+}
+
+export function SpatialOfficeView({
+  spaceConfig,
+  myAvatar,
+  selfUserId,
+  selfDisplayName,
+  peers,
+  boardObjects,
+  telemetry,
+  yjsClient,
+  roomId,
+  onOpenSpaceConfigurator,
+  onOpenAvatarStudio,
+}: {
+  spaceConfig: SpatialOfficeConfig;
+  myAvatar: AvatarConfig;
+  selfUserId: string;
+  selfDisplayName: string;
+  peers: readonly SpatialPeerState[];
+  boardObjects: readonly PreviewBoardObject[];
+  telemetry: LiveMonitorTelemetry;
+  yjsClient: WorkspaceYjsClient | null;
+  roomId: string;
+  onOpenSpaceConfigurator: () => void;
+  onOpenAvatarStudio: () => void;
+}) {
+  const hostRef = React.useRef<HTMLDivElement>(null);
+  const sceneRef = React.useRef<THREE.Scene | null>(null);
+  const cameraRef = React.useRef<THREE.PerspectiveCamera | null>(null);
+  const controlsRef = React.useRef<OrbitControls | null>(null);
+  const floorMeshRef = React.useRef<THREE.Mesh | null>(null);
+  const monitorMeshesRef = React.useRef<THREE.Mesh[]>([]);
+  const avatarsGroupRef = React.useRef<THREE.Group | null>(null);
+
+  const [cameraMode, setCameraMode] = React.useState<"orbit" | "third_person" | "first_person">("orbit");
+  const [showEmoteWheel, setShowEmoteWheel] = React.useState(false);
+  const [activeEmote, setActiveEmote] = React.useState<string | null>(null);
+  const [standupActive, setStandupActive] = React.useState(false);
+  const [standupSpeakerIdx, setStandupSpeakerIdx] = React.useState(0);
+  const [standupSeconds, setStandupSeconds] = React.useState(60);
+  const [focusedMonitor, setFocusedMonitor] = React.useState<string | null>(null);
+  const [failed, setFailed] = React.useState(false);
+
+  // Player live 3D position & smooth walk target (WASD + Click-to-Walk)
+  const playerPosRef = React.useRef({ x: 0, z: 2.2, yaw: Math.PI });
+  const walkTargetRef = React.useRef<{ x: number; z: number } | null>(null);
+  const keysRef = React.useRef<Set<string>>(new Set());
+  const [hudPos, setHudPos] = React.useState({ x: 0, z: 2.2 });
+
+  const tpl = React.useMemo(() => findSteelcaseSpace(spaceConfig.templateId), [spaceConfig.templateId]);
+
+  // Compute teammates within Steelcase social proximity radius
+  const nearbyPeers = React.useMemo(() => {
+    return peers.filter(
+      (p) =>
+        p.userId !== selfUserId &&
+        Math.hypot(p.x - hudPos.x, p.z - hudPos.z) <= spaceConfig.socialRadiusMeters,
+    );
+  }, [peers, selfUserId, hudPos.x, hudPos.z, spaceConfig.socialRadiusMeters]);
+
+  // AI 3D Standup countdown timer
+  React.useEffect(() => {
+    if (!standupActive) return;
+    const timer = setInterval(() => {
+      setStandupSeconds((s) => {
+        if (s <= 1) {
+          setStandupSpeakerIdx((idx) => (idx + 1) % Math.max(1, peers.length + 1));
+          return 60;
+        }
+        return s - 1;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [standupActive, peers.length]);
+
+  // WASD + E emote wheel keyboard listener
+  React.useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA") return;
+      const k = e.key.toLowerCase();
+      if (k === "e") {
+        setShowEmoteWheel((v) => !v);
+        return;
+      }
+      if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k)) {
+        keysRef.current.add(k);
+        walkTargetRef.current = null;
+      }
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      keysRef.current.delete(e.key.toLowerCase());
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+    };
+  }, []);
+
+  // Build 3D Steelcase Space + Multi-Monitor Wall + Sand3D Props
+  React.useEffect(() => {
+    const container = hostRef.current;
+    if (!container) return;
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "low-power" });
+    } catch {
+      setFailed(true);
+      return;
+    }
+
+    const scene = new THREE.Scene();
+    sceneRef.current = scene;
+
+    const lightingBg =
+      spaceConfig.ambientLighting === "night_focus"
+        ? 0x101421
+        : spaceConfig.ambientLighting === "neon_cyber"
+          ? 0x090d1a
+          : spaceConfig.ambientLighting === "warm_sunset"
+            ? 0x2c2028
+            : tpl.palette.bg;
+    scene.background = new THREE.Color(lightingBg);
+
+    const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 90);
+    camera.position.set(tpl.dimensions.width * 0.72, tpl.dimensions.height * 2.1, tpl.dimensions.depth * 1.15);
+    cameraRef.current = camera;
+
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = spaceConfig.ambientLighting === "daylight" ? 1.1 : 1.0;
+    renderer.domElement.className = "block h-full w-full touch-none";
+    renderer.domElement.setAttribute("aria-label", `${spaceConfig.customName} 3D 办公空间`);
+    container.innerHTML = "";
+    container.appendChild(renderer.domElement);
+
+    const { width: W, depth: D, height: H } = tpl.dimensions;
+    const addBox = (w: number, h: number, d: number, color: number, x: number, y: number, z: number, roughness = 0.72) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color, roughness }));
+      m.position.set(x, y, z);
+      scene.add(m);
+      return m;
+    };
+
+    // Architectural Shell: Floor, Back Wall, Left Wall, Rug, Center Table
+    const floor = addBox(W, 0.2, D, tpl.palette.floor, 0, -0.1, 0, 0.8);
+    floorMeshRef.current = floor;
+    addBox(W, H, 0.2, tpl.palette.wall, 0, H / 2, -D / 2, 0.85);
+    addBox(0.2, H, D, tpl.palette.wall, -W / 2, H / 2, 0, 0.85);
+    addBox(W * 0.68, 0.03, D * 0.62, tpl.palette.rug, 0, 0.015, 0.3, 0.92);
+
+    // Subtle floor grid (Sand3D architectural reference)
+    const grid = new THREE.GridHelper(Math.max(W, D), Math.round(Math.max(W, D)), tpl.palette.accent, tpl.palette.metal);
+    grid.position.y = 0.008;
+    const gridMat = grid.material as THREE.Material;
+    gridMat.transparent = true;
+    gridMat.opacity = 0.14;
+    scene.add(grid);
+
+    // Central Steelcase Collaboration Table
+    const tableW = Math.min(4.2, W * 0.34);
+    const tableD = Math.min(2.2, D * 0.24);
+    addBox(tableW, 0.14, tableD, tpl.palette.wood, 0, 0.92, 0.35, 0.55);
+    for (const lx of [-tableW / 2 + 0.25, tableW / 2 - 0.25]) {
+      for (const lz of [0.35 - tableD / 2 + 0.22, 0.35 + tableD / 2 - 0.22]) {
+        addBox(0.11, 0.9, 0.11, tpl.palette.metal, lx, 0.45, lz, 0.4);
+      }
+    }
+
+    // Multi-Monitor Data Visualization Wall (1 to 6 live monitors!)
+    monitorMeshesRef.current = [];
+    const monTransforms = computeMonitorTransforms(tpl, spaceConfig.monitors);
+    for (const entry of monTransforms) {
+      const bezel = new THREE.Mesh(
+        new THREE.BoxGeometry(entry.w + 0.16, entry.h + 0.16, 0.1),
+        new THREE.MeshStandardMaterial({ color: tpl.palette.metal, roughness: 0.35 }),
+      );
+      bezel.position.set(...entry.pos);
+      bezel.rotation.y = entry.ry;
+      scene.add(bezel);
+
+      const canvas = document.createElement("canvas");
+      canvas.width = 1024;
+      canvas.height = 512;
+      if (entry.monitor.source === "whiteboard") {
+        createPreviewBoardProjection(canvas).update(boardObjects);
+      } else {
+        renderMonitorCanvas(canvas, entry.monitor, telemetry);
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+
+      const screen = new THREE.Mesh(
+        new THREE.PlaneGeometry(entry.w, entry.h),
+        new THREE.MeshBasicMaterial({ map: tex }),
+      );
+      screen.position.set(0, 0, 0.06);
+      screen.userData = { monitorSlotId: entry.monitor.slotId, monitorTitle: entry.monitor.title, worldPos: entry.pos, ry: entry.ry };
+      bezel.add(screen);
+      monitorMeshesRef.current.push(screen);
+    }
+
+    // Sand3D & Steelcase Furniture Props
+    const propsGroup = new THREE.Group();
+    for (const prop of spaceConfig.props) {
+      propsGroup.add(buildProceduralProp(prop));
+    }
+    scene.add(propsGroup);
+
+    // Studio PBR Lighting (Sand3D 3-point light rig)
+    const hemiSky = spaceConfig.ambientLighting === "warm_sunset" ? 0xffd6a5 : spaceConfig.ambientLighting === "neon_cyber" ? 0x38bdf8 : 0xfff8eb;
+    const hemiGround = spaceConfig.ambientLighting === "night_focus" ? 0x1e293b : 0x8da099;
+    scene.add(new THREE.HemisphereLight(hemiSky, hemiGround, spaceConfig.ambientLighting === "daylight" ? 2.4 : 1.7));
+    const keyLight = new THREE.DirectionalLight(spaceConfig.ambientLighting === "warm_sunset" ? 0xffa96b : 0xfff4e7, 2.8);
+    keyLight.position.set(5, 9, 6);
+    scene.add(keyLight);
+    const rimLight = new THREE.DirectionalLight(0x93c5fd, 1.4);
+    rimLight.position.set(-5, 5, -5);
+    scene.add(rimLight);
+
+    // Dynamic Avatars Layer
+    const avatarsGroup = new THREE.Group();
+    scene.add(avatarsGroup);
+    avatarsGroupRef.current = avatarsGroup;
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controlsRef.current = controls;
+    controls.target.set(0, 1.1, 0);
+    controls.minDistance = 3.5;
+    controls.maxDistance = Math.max(W, D) * 2.2;
+    controls.maxPolarAngle = Math.PI / 2.03;
+    controls.enableDamping = true;
+    controls.update();
+
+    // Raycaster: Click floor to walk, click monitor to focus!
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    const onPointerClick = (ev: MouseEvent) => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+
+      const monHits = raycaster.intersectObjects(monitorMeshesRef.current, false);
+      if (monHits[0]) {
+        const ud = monHits[0].object.userData as { monitorTitle: string; worldPos: [number, number, number]; ry: number };
+        setFocusedMonitor(ud.monitorTitle);
+        const dist = 3.2;
+        camera.position.set(
+          ud.worldPos[0] + Math.sin(ud.ry) * dist,
+          ud.worldPos[1] + 0.25,
+          ud.worldPos[2] + Math.cos(ud.ry) * dist,
+        );
+        controls.target.set(ud.worldPos[0], ud.worldPos[1], ud.worldPos[2]);
+        controls.update();
+        return;
+      }
+
+      if (floorMeshRef.current) {
+        const floorHits = raycaster.intersectObject(floorMeshRef.current, false);
+        if (floorHits[0]) {
+          const pt = floorHits[0].point;
+          walkTargetRef.current = {
+            x: Math.max(-W / 2 + 0.9, Math.min(W / 2 - 0.9, pt.x)),
+            z: Math.max(-D / 2 + 0.9, Math.min(D / 2 - 0.9, pt.z)),
+          };
+          setFocusedMonitor(null);
+        }
+      }
+    };
+    renderer.domElement.addEventListener("dblclick", onPointerClick);
+
+    const resize = () => {
+      const cw = Math.max(container.clientWidth, 1);
+      const ch = Math.max(container.clientHeight, 1);
+      camera.aspect = cw / ch;
+      camera.updateProjectionMatrix();
+      renderer.setSize(cw, ch, false);
+    };
+    resize();
+    const ro = new ResizeObserver(resize);
+    ro.observe(container);
+
+    let raf = 0;
+    let lastTime = performance.now();
+    let lastSyncAt = 0;
+
+    const animate = (now: number) => {
+      raf = requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      // Spin AI pedestal orbs
+      propsGroup.traverse((obj) => {
+        if (obj.userData.spin) obj.rotation.y += dt * 1.4;
+      });
+
+      // WASD / Click-to-Walk smooth locomotion
+      const p = playerPosRef.current;
+      let dx = 0;
+      let dz = 0;
+      const speed = 3.6;
+      if (keysRef.current.has("w") || keysRef.current.has("arrowup")) dz -= 1;
+      if (keysRef.current.has("s") || keysRef.current.has("arrowdown")) dz += 1;
+      if (keysRef.current.has("a") || keysRef.current.has("arrowleft")) dx -= 1;
+      if (keysRef.current.has("d") || keysRef.current.has("arrowright")) dx += 1;
+
+      if (dx !== 0 || dz !== 0) {
+        const len = Math.hypot(dx, dz);
+        p.x = Math.max(-W / 2 + 0.8, Math.min(W / 2 - 0.8, p.x + (dx / len) * speed * dt));
+        p.z = Math.max(-D / 2 + 0.8, Math.min(D / 2 - 0.8, p.z + (dz / len) * speed * dt));
+        p.yaw = Math.atan2(dx, dz);
+      } else if (walkTargetRef.current) {
+        const tx = walkTargetRef.current.x - p.x;
+        const tz = walkTargetRef.current.z - p.z;
+        const dist = Math.hypot(tx, tz);
+        if (dist < 0.12) {
+          walkTargetRef.current = null;
+        } else {
+          p.x += (tx / dist) * speed * dt;
+          p.z += (tz / dist) * speed * dt;
+          p.yaw = Math.atan2(tx, tz);
+        }
+      }
+
+      const selfObj = avatarsGroup.getObjectByName("self-avatar");
+      if (selfObj) {
+        selfObj.position.set(p.x, 0, p.z);
+        selfObj.rotation.y = p.yaw;
+      }
+
+      if (cameraMode === "third_person") {
+        camera.position.lerp(new THREE.Vector3(p.x - Math.sin(p.yaw) * 4.2, 2.7, p.z - Math.cos(p.yaw) * 4.2), 0.12);
+        controls.target.lerp(new THREE.Vector3(p.x, 1.35, p.z), 0.15);
+      } else if (cameraMode === "first_person") {
+        camera.position.set(p.x, 1.55, p.z);
+        controls.target.set(p.x + Math.sin(p.yaw) * 3, 1.5, p.z + Math.cos(p.yaw) * 3);
+      }
+
+      if (now - lastSyncAt > 180) {
+        lastSyncAt = now;
+        setHudPos((prev) =>
+          Math.abs(prev.x - p.x) > 0.05 || Math.abs(prev.z - p.z) > 0.05 ? { x: p.x, z: p.z } : prev,
+        );
+        yjsClient?.sendHuddleSignal(roomId, "seat", { x: p.x, z: p.z, yaw: p.yaw });
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    };
+    raf = requestAnimationFrame(animate);
+
+    return () => {
+      cancelAnimationFrame(raf);
+      renderer.domElement.removeEventListener("dblclick", onPointerClick);
+      ro.disconnect();
+      controls.dispose();
+      disposeTree(scene);
+      renderer.dispose();
+      sceneRef.current = null;
+      avatarsGroupRef.current = null;
+      if (renderer.domElement.parentNode === container) container.removeChild(renderer.domElement);
+    };
+  }, [tpl, spaceConfig, boardObjects, telemetry, cameraMode, yjsClient, roomId]);
+
+  // Update dynamic 3D avatars (self + teammates + AI Spatial Host)
+  React.useEffect(() => {
+    const group = avatarsGroupRef.current;
+    if (!group) return;
+    while (group.children.length > 0) {
+      const child = group.children[0]!;
+      group.remove(child);
+      disposeTree(child);
+    }
+
+    const selfAvatarMesh = buildCustomizableAvatar(myAvatar, {
+      name: `${selfDisplayName} (我)`,
+      speaking: false,
+      inProximity: nearbyPeers.length > 0,
+    });
+    selfAvatarMesh.name = "self-avatar";
+    selfAvatarMesh.position.set(playerPosRef.current.x, 0, playerPosRef.current.z);
+    selfAvatarMesh.rotation.y = playerPosRef.current.yaw;
+    group.add(selfAvatarMesh);
+
+    for (const peer of peers) {
+      if (peer.userId === selfUserId) continue;
+      const inProx = Math.hypot(peer.x - playerPosRef.current.x, peer.z - playerPosRef.current.z) <= spaceConfig.socialRadiusMeters;
+      const peerMesh = buildCustomizableAvatar(peer.avatar, {
+        name: peer.displayName,
+        speaking: peer.speaking,
+        handRaised: peer.handRaised,
+        inProximity: inProx,
+      });
+      peerMesh.position.set(peer.x, 0, peer.z);
+      peerMesh.rotation.y = peer.yaw;
+      group.add(peerMesh);
+    }
+
+    if (spaceConfig.aiHostEnabled) {
+      const aiMesh = buildCustomizableAvatar(myAvatar, {
+        name: "✨ AI 空间向导",
+        speaking: standupActive,
+        isAi: true,
+      });
+      aiMesh.position.set(tpl.dimensions.width * 0.28, 0, -tpl.dimensions.depth * 0.24);
+      aiMesh.rotation.y = -0.5;
+      group.add(aiMesh);
+    }
+  }, [myAvatar, selfDisplayName, selfUserId, peers, nearbyPeers.length, spaceConfig.aiHostEnabled, spaceConfig.socialRadiusMeters, standupActive, tpl.dimensions]);
+
+  const triggerEmote = (emoji: string) => {
+    setActiveEmote(emoji);
+    setShowEmoteWheel(false);
+    yjsClient?.sendHuddleSignal(roomId, "reaction", { emoji });
+    setTimeout(() => setActiveEmote((cur) => (cur === emoji ? null : cur)), 2500);
+  };
+
+  if (failed) {
+    return (
+      <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
+        <p className="text-sm font-medium text-foreground">当前浏览器环境暂不支持 WebGL 3D 渲染</p>
+        <Button type="button" size="sm" variant="outline" onClick={onOpenSpaceConfigurator}>
+          查看空间配置
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="relative h-full w-full overflow-hidden bg-background" data-testid="steelcase-spatial-office-view">
+      <div ref={hostRef} className="h-full w-full" />
+
+      {/* Top-left Space Identity + Camera Modes */}
+      <div className="absolute left-3 top-3 flex flex-wrap items-center gap-1.5 rounded-xl border border-border/80 bg-background/90 px-2.5 py-1.5 shadow-sm backdrop-blur">
+        <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-semibold text-primary">{tpl.code}</span>
+        <span className="text-xs font-semibold text-foreground">{spaceConfig.customName}</span>
+        <span className="text-[11px] text-muted-foreground">({tpl.size} · {spaceConfig.monitors.filter((m) => m.enabled).length} 屏)</span>
+        <div className="mx-1 h-4 w-px bg-border" />
+        <Button type="button" size="sm" variant={cameraMode === "orbit" ? "secondary" : "ghost"} className="h-6 gap-1 px-2 text-[11px]" onClick={() => setCameraMode("orbit")}>
+          <Camera className="h-3 w-3" />自由视角
+        </Button>
+        <Button type="button" size="sm" variant={cameraMode === "third_person" ? "secondary" : "ghost"} className="h-6 gap-1 px-2 text-[11px]" onClick={() => setCameraMode("third_person")}>
+          <Gamepad2 className="h-3 w-3" />第三人称
+        </Button>
+        <Button type="button" size="sm" variant={cameraMode === "first_person" ? "secondary" : "ghost"} className="h-6 gap-1 px-2 text-[11px]" onClick={() => setCameraMode("first_person")}>
+          <Eye className="h-3 w-3" />第一人称
+        </Button>
+      </div>
+
+      {/* Top-right Studio Actions */}
+      <div className="absolute right-3 top-3 flex flex-wrap items-center gap-1.5 rounded-xl border border-border/80 bg-background/90 p-1.5 shadow-sm backdrop-blur">
+        <Button type="button" size="sm" variant={standupActive ? "primary" : "outline"} className="h-7 gap-1 text-xs" onClick={() => setStandupActive((v) => !v)}>
+          <Sparkles className="h-3.5 w-3.5" />{standupActive ? `AI 站会 ${standupSeconds}s` : "AI 主持站会"}
+        </Button>
+        <Button type="button" size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={onOpenAvatarStudio} data-testid="open-avatar-studio-btn">
+          <UserCheck className="h-3.5 w-3.5" />定制 Avatar
+        </Button>
+        <Button type="button" size="sm" variant="primary" className="h-7 gap-1 text-xs" onClick={onOpenSpaceConfigurator} data-testid="open-space-config-btn">
+          <SlidersHorizontal className="h-3.5 w-3.5" />20 空间 / 多屏配置
+        </Button>
+        <Button
+          type="button"
+          size="icon"
+          variant="ghost"
+          className="h-7 w-7"
+          title="导出 Sand3D GLB 模型"
+          aria-label="导出 Sand3D GLB 模型"
+          onClick={() => {
+            if (sceneRef.current) void exportSpatialOfficeGlb(sceneRef.current, `${tpl.templateId}.glb`);
+          }}
+        >
+          <Download className="h-3.5 w-3.5" />
+        </Button>
+      </div>
+
+      {/* Proximity Social Ring HUD */}
+      {nearbyPeers.length > 0 && (
+        <div className="absolute left-1/2 top-16 -translate-x-1/2 rounded-full border border-success/40 bg-background/90 px-3.5 py-1 text-xs font-medium text-success shadow-md backdrop-blur">
+          <span className="inline-flex items-center gap-1.5">
+            <Users className="h-3.5 w-3.5" />
+            近场社交圈（{spaceConfig.socialRadiusMeters}m）：正与 {nearbyPeers.map((p) => p.displayName).join("、")} 面对面交流
+          </span>
+        </div>
+      )}
+
+      {focusedMonitor && (
+        <div className="absolute left-1/2 top-16 -translate-x-1/2 rounded-full border border-primary/40 bg-background/90 px-3 py-1 text-xs text-foreground shadow-sm backdrop-blur">
+          <span className="inline-flex items-center gap-1.5">
+            <Monitor className="h-3.5 w-3.5 text-primary" />已聚焦数据屏：{focusedMonitor}（双击地面返回漫游）
+          </span>
+        </div>
+      )}
+
+      {/* Active Floating Emote Feedback */}
+      {activeEmote && (
+        <div className="pointer-events-none absolute left-1/2 top-1/3 -translate-x-1/2 animate-bounce text-5xl drop-shadow-md">
+          {activeEmote}
+        </div>
+      )}
+
+      {/* Bottom-left Tactical 2D Mini-Map Radar */}
+      <div className="absolute bottom-3 left-3 rounded-xl border border-border/80 bg-background/85 p-2 shadow-sm backdrop-blur">
+        <div className="mb-1 flex items-center justify-between text-[10px] font-semibold text-muted-foreground">
+          <span>空间雷达</span>
+          <span>{peers.length + 1} 人</span>
+        </div>
+        <div className="relative h-20 w-28 overflow-hidden rounded-md border border-border bg-muted/60">
+          {/* Self dot */}
+          <span
+            title="我"
+            style={{
+              left: `${Math.max(8, Math.min(92, ((hudPos.x + tpl.dimensions.width / 2) / tpl.dimensions.width) * 100))}%`,
+              top: `${Math.max(8, Math.min(92, ((hudPos.z + tpl.dimensions.depth / 2) / tpl.dimensions.depth) * 100))}%`,
+            }}
+            className="absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary ring-2 ring-background"
+          />
+          {peers.map((peer) => (
+            <span
+              key={peer.userId}
+              title={peer.displayName}
+              style={{
+                left: `${Math.max(8, Math.min(92, ((peer.x + tpl.dimensions.width / 2) / tpl.dimensions.width) * 100))}%`,
+                top: `${Math.max(8, Math.min(92, ((peer.z + tpl.dimensions.depth / 2) / tpl.dimensions.depth) * 100))}%`,
+              }}
+              className="absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-success"
+            />
+          ))}
+        </div>
+      </div>
+
+      {/* Bottom-center Gaming Controls Hint & Emote Wheel */}
+      <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full border border-border/80 bg-background/90 px-3 py-1.5 text-[11px] text-muted-foreground shadow-sm backdrop-blur">
+        <span>WASD 漫游 · 双击地面走动 · 双击大屏聚焦 · 按 E 表情</span>
+        <Button type="button" size="sm" variant={showEmoteWheel ? "primary" : "ghost"} className="h-6 gap-1 rounded-full px-2 text-xs" onClick={() => setShowEmoteWheel((v) => !v)}>
+          <Smile className="h-3.5 w-3.5" />表情
+        </Button>
+      </div>
+
+      {showEmoteWheel && (
+        <div className="absolute bottom-14 left-1/2 flex -translate-x-1/2 gap-1.5 rounded-full border border-border bg-popover px-3 py-1.5 shadow-lg">
+          {EMOTE_WHEEL.map((em) => (
+            <button
+              key={em}
+              type="button"
+              onClick={() => triggerEmote(em)}
+              className={cn("rounded-full p-1 text-xl transition-transform hover:scale-125 hover:bg-muted")}
+            >
+              {em}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {standupActive && (
+        <div className="absolute bottom-14 right-3 rounded-xl border border-primary/40 bg-popover p-3 text-xs shadow-lg">
+          <p className="font-semibold text-primary">✨ AI 3D 站会进行中</p>
+          <p className="mt-0.5 text-muted-foreground">
+            当前发言席位：#{standupSpeakerIdx + 1} · 剩余 {standupSeconds} 秒
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
