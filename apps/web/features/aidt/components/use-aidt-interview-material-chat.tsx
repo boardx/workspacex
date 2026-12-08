@@ -418,5 +418,5 @@ export function useAidtInterviewMaterialChat(options?: AidtInterviewMaterialChat
     {busy && <p role="status">正在保存{activity}材料…</p>}
     {error && <p role="alert">{error}</p>}
   </section> : null;
-  return { returnToRecording: () => setNotesRoute("record:" + scope), interview: state?.interview, discoveryPanel, interviewPhase, recordForm, notesPanel, handleMessage, attachChatDocument, attachChatPhoto, transcript, composerTools, busy, prompt, observation, hasTranscriptExcerpt: !!state?.transcript?.text.trim(), consentVersion: consent?.observedAt, restrictions };
+  return { returnToRecording: () => setNotesRoute("record:" + scope), savedFinding: consent?.notes ? finding : undefined, interview: state?.interview, discoveryPanel, interviewPhase, recordForm, notesPanel, handleMessage, attachChatDocument, attachChatPhoto, transcript, composerTools, busy, prompt, observation, hasTranscriptExcerpt: !!state?.transcript?.text.trim(), consentVersion: consent?.observedAt, restrictions };
 }

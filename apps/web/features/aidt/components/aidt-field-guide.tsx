@@ -422,6 +422,8 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
     field.id === "goal" ? { ...field, label: "想了解什么" } : field.id === "quote" ? { ...field, label: "一句原话" } : field) : fields;
   const interview = materials.interview;
   const confirmed = { ...state?.confirmed,
+    quote: materials.savedFinding?.quote || state?.confirmed.quote || "",
+    context: materials.savedFinding?.context || state?.confirmed.context || "",
     participant: state?.confirmed.participant || interview?.participantRole || interview?.displayName || "",
     goal: state?.confirmed.goal || interview?.goal || (interview?.guideConfirmed ? interview.adopted : ""),
   };

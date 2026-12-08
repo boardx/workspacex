@@ -33,6 +33,7 @@ function aidtReportSignature(report: AidtSharedStage["content"]["summaryReport"]
 }
 function workshopWriteError(error: unknown) {
   if (!(error instanceof ApiError)) return null;
+  if (error.reasonCode === "AIDT_STAGE_READONLY") return "本次修改未保存。服务器将这份材料标为只读，请核对材料来源和编辑权限。本页输入仍保留。";
   if (error.reasonCode === "AIDT_STAGE_PREREQUISITE") return "请返回工作坊总览，确认前序步骤后再试。本页内容已保留。";
   if (error.reasonCode === "AIDT_STAGE_SOURCE_STALE") return "参考资料的版本已变化。请重新读取并核对前序产物。本页内容已保留。";
   return null;
