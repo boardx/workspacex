@@ -54,6 +54,7 @@ import {
   auth,
   canvas,
   chat,
+  workspaceMessaging,
   designPrototype,
   designWorkbench,
   chatFileUpload,
@@ -458,6 +459,11 @@ function permissionReasonOf(exception: HttpException): { reasonCode?: string; cu
   // Runtime-only errors come from the operation contract, not a second enum.
   const guidedRuntimeError = research.operations.executeGuidedResearchRuntime.err.find((code) => code === raw);
   if (guidedRuntimeError) return { reasonCode: guidedRuntimeError };
+
+  const { listColleagues, listFriends, requestFriend, resolveFriendRequest } = workspaceMessaging.operations;
+  const friendError = [listColleagues, listFriends, requestFriend, resolveFriendRequest]
+    .flatMap((operation) => operation.err).find((code) => code === raw);
+  if (friendError) return { reasonCode: friendError };
 
   /**
    * F109: `chat.ChatError`, the NINTH closed enum —— 同一个 bug 第五次发生。

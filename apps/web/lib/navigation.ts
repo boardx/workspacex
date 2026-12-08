@@ -116,12 +116,14 @@ export interface NavViewer {
    * 而"多画了一个点进去就 403 的入口"正是本次要修的东西。
    */
   platformOperator?: boolean;
+  workspaceMessaging?: boolean;
 }
 
 /** 受可见性约束的一级入口；未列出的入口对所有人一视同仁。 */
 const SCOPED_NAV_KEYS: Record<string, (viewer: NavViewer) => boolean> = {
   admin: (v) => v.orgRole === "admin",
   "platform-admin": (v) => v.platformOperator === true,
+  "workspace-messaging": (v) => v.workspaceMessaging === true,
   // Temporarily hidden from the sidebar.
   tasks: () => false,
   workflows: () => false,
@@ -156,6 +158,7 @@ export const NAV_SEGMENTS: NavSegment[] = [
       { key: "home", label: "首页", href: "/home", icon: Home, ucRefs: [] },
       // 束: chat
       { key: "chat", label: "对话", href: "/chat", icon: MessagesSquare, ucRefs: ["08-chat/uc-8-1", "08-chat/uc-8-2"] },
+      { key: "workspace-messaging", label: "消息", href: "/workspace/messages", icon: UsersRound, ucRefs: ["22-desktop-collaboration/UC-COM-01", "22-desktop-collaboration/UC-COM-02"] },
     ],
   },
   {

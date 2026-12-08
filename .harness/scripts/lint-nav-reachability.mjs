@@ -312,6 +312,9 @@ export function lintNavReachability({
   }
   const navSource = readFileSync(navFile, "utf8");
   const navHrefs = [...new Set(extractNavHrefs(navSource))];
+  const declaredBundleRoutes = new Set(Object.entries(config)
+    .filter(([phase]) => !phase.startsWith("//"))
+    .flatMap(([, definition]) => Object.values(definition.bundleRoutes ?? {})));
 
   /* ── ⑤ 空集防线 ─────────────────────────────────────────────────────── */
   if (navHrefs.length === 0) {
@@ -379,10 +382,9 @@ export function lintNavReachability({
     }
 
     /* ── ③ 反向：导航 href 必须属某束或在白名单 ─────────────────────────── */
-    const bundleRouteSet = new Set(Object.values(bundleRoutes));
     const allowSet = new Set(allowRoutes);
     for (const href of navHrefs) {
-      if (bundleRouteSet.has(href) || allowSet.has(href)) continue;
+      if (declaredBundleRoutes.has(href) || allowSet.has(href)) continue;
       errors.push(
         `[导航指向非法屏] ${label}: navigation.ts 有一个导航项指向 ${href}，` +
         `它既不是任何契约束的现行路由，也不在 allowRoutes 白名单里。\n` +
