@@ -51,16 +51,7 @@ const SOURCE_ORDER: readonly SourceKind[] = PE.ProjectEvidenceSourceKind.options
 const sourceRank = (k: SourceKind): number => SOURCE_ORDER.indexOf(k);
 const sortKinds = (kinds: Iterable<SourceKind>): SourceKind[] => [...new Set(kinds)].sort((a, b) => sourceRank(a) - sourceRank(b));
 
-/** 「只有 X 支持，建议用 Y 验证」的 Y——按已有的那一类来源查表（单一事实源：改文案只改这里）。 */
-const SINGLE_SOURCE_ADVICE: Readonly<Record<SourceKind, string>> = {
-  chat_message: "访谈或问卷",
-  attachment: "访谈或问卷",
-  survey_response: "访谈",
-  interview_segment: "问卷",
-  transcript_segment: "访谈或问卷",
-  research_source: "访谈或问卷",
-  whiteboard_note: "访谈或问卷",
-};
+const VERIFICATION_METHOD_ZH = { interview: "访谈", survey: "问卷" } as const;
 
 const NO_EVIDENCE_ADVICE: Readonly<Record<"hypothesis" | "decision", string>> = {
   hypothesis: "还没有任何来源支持这条猜测，建议先用访谈或问卷验证。",
@@ -71,7 +62,7 @@ const NO_EVIDENCE_ADVICE: Readonly<Record<"hypothesis" | "decision", string>> = 
 export function gapSuggestion(kind: "hypothesis" | "decision", sourceKinds: readonly SourceKind[]): string {
   if (sourceKinds.length === 0) return NO_EVIDENCE_ADVICE[kind];
   const only = sourceKinds[0]!;
-  return `只有${PE.PROJECT_EVIDENCE_SOURCE_LABEL_ZH[only]}支持，建议用${SINGLE_SOURCE_ADVICE[only]}验证。`;
+  return `只有${PE.PROJECT_EVIDENCE_SOURCE_LABEL_ZH[only]}支持，建议用${PE.PROJECT_EVIDENCE_VERIFICATION_METHODS[only].map((method) => VERIFICATION_METHOD_ZH[method]).join("或")}验证。`;
 }
 
 /** 一条结论**自己的**有效支持证据：未撤回、stance = supporting。顺序按输入（读端口按 created_at 排好）。 */
@@ -109,9 +100,10 @@ function premisesOf(input: ProjectReasoningInput, byId: ReadonlyMap<string, Clai
 const evidenceIds = (anchors: readonly Anchor[]): string[] => [...new Set(anchors.flatMap((a) => (a.evidenceId === undefined ? [] : [a.evidenceId])))];
 
 export function computeProjectReasoning(input: ProjectReasoningInput): ProjectReasoning {
-  const byId = new Map(input.claims.map((c) => [c.id, c] as const));
+  const active = input.claims.filter((claim) => claim.expired !== true);
+  const byId = new Map(active.filter((claim) => claim.triState !== "conflict").map((c) => [c.id, c] as const));
   const nameOf = new Map(input.objects.map((o) => [o.id, o.name] as const));
-  const claims = [...input.claims].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+  const claims = active.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
 
   // ① 冲突：两两比对（先记下的在 A）。
   const conflicts: KG.KgReasoningConflict[] = [];
@@ -158,6 +150,9 @@ export function computeProjectReasoning(input: ProjectReasoningInput): ProjectRe
     }
     for (const a of own) {
       const text = a.excerpt.trim().length > 0 ? a.excerpt : `（${PE.PROJECT_EVIDENCE_SOURCE_LABEL_ZH[a.sourceKind]}）`;
+      // An adopted decision can inherit the same evidence already shown under its premise.
+      const evidenceId = a.evidenceId;
+      if (evidenceId && steps.some((step) => step.text.trim() === text.trim() && step.evidenceIds.includes(evidenceId))) continue;
       steps.push(a.evidenceId === undefined
         ? { kind: "premise", text, evidenceIds: [], sourceKinds: [a.sourceKind], claimId: c.id }
         : { kind: "premise", text, evidenceIds: [a.evidenceId], sourceKinds: [a.sourceKind] });

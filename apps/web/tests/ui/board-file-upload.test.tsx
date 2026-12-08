@@ -1,7 +1,7 @@
 import { webcrypto } from 'node:crypto';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { boardFileMetadata, boardFileTile, uploadBoardFile } from '@/components/whiteboard/board-file-upload';
+import { boardFileMetadata, boardFileTile, readVerifiedBoardFile, uploadBoardFile } from '@/components/whiteboard/board-file-upload';
 import { BoardContentObjectInspector } from '@/components/whiteboard/board-content-object-inspector';
 import type { WhiteboardObject } from '@repo/whiteboard-core';
 
@@ -48,4 +48,46 @@ it('keeps protected file metadata out of the structured field editor and allows 
   expect(screen.queryByTestId('board-structured-content-properties')).toBeNull();
   expect(screen.getByTestId('board-file-download')).toBeEnabled();
   fireEvent.click(screen.getByTestId('board-file-download')); expect(onDownloadFile).toHaveBeenCalledOnce();
+});
+
+it('rejects a same-length response if any byte changed', async () => {
+  const { bytes, metadata } = await fixture();
+  bytes[0] = bytes[0]! ^ 0xff;
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(bytes)));
+  await expect(readVerifiedBoardFile('board', metadata)).rejects.toThrow('FILE_ASSET_INTEGRITY');
+});
+it('cancels reading when response bytes exceed the authenticated size', async () => {
+  const { bytes, metadata } = await fixture();
+  const cancel = vi.fn();
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) { controller.enqueue(bytes); controller.enqueue(new Uint8Array([0])); },
+    cancel,
+  });
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(body)));
+  await expect(readVerifiedBoardFile('board', metadata)).rejects.toThrow('FILE_ASSET_INTEGRITY');
+  expect(cancel).toHaveBeenCalledOnce();
+});
+it('aborts a pending verified stream when the user closes the preview', async () => {
+  const { bytes, metadata } = await fixture();
+  const cancel = vi.fn();
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) { controller.enqueue(bytes.subarray(0, 2)); },
+    cancel,
+  });
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(body)));
+  const controller = new AbortController();
+  const result = expect(readVerifiedBoardFile('board', metadata, controller.signal)).rejects.toThrow();
+  await waitFor(() => expect(body.locked).toBe(true));
+  controller.abort();
+  await result;
+  expect(cancel).toHaveBeenCalledOnce();
+});
+it('does not start a download request when already cancelled', async () => {
+  const { metadata } = await fixture();
+  const fetcher = vi.fn();
+  vi.stubGlobal('fetch', fetcher);
+  const controller = new AbortController();
+  controller.abort();
+  await expect(readVerifiedBoardFile('board', metadata, controller.signal)).rejects.toThrow();
+  expect(fetcher).not.toHaveBeenCalled();
 });

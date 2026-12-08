@@ -7,6 +7,7 @@ import { aidtReportSourceLinks } from "../lib/aidt-report-source-links";
 import { AIDT_OUTPUTS, aidtUiStageSummary } from "../lib/aidt-ui-drafts";
 import { AIDT_STEPS, aidtHref } from "../lib/project-aidt";
 import { aidtReportChatHref, savedGroupReport } from "../lib/aidt-report-task";
+import { workshopProgressLabel } from "./aidt-workshop-overview";
 import { AidtSavedTextPrint } from "./aidt-saved-text-print";
 
 export function WorkshopStageResult({ stage, linkToStep = false }: { stage: AidtSharedStage; linkToStep?: boolean }) {
@@ -61,7 +62,7 @@ export function WorkshopReview({ projectId, stages, completed, reportConfirmed, 
   const next = AIDT_STEPS.find(step => !completed?.has(step.id));
   return <section className="mx-auto min-h-0 min-w-0 w-full max-w-5xl flex-1 space-y-5 overflow-y-auto break-words px-4 py-4 sm:px-6 sm:py-8" data-testid="aidt-workshop-review">
     <Link href={aidtHref(projectId)} className="inline-flex min-h-11 items-center gap-2 rounded-control px-2 text-13 transition-colors hover:bg-muted focus-visible:ring-2"><ArrowLeft aria-hidden size={16} />返回工作坊总览</Link>
-    <header className="space-y-2 border-b border-border pb-6"><p className="text-13 text-muted-foreground">{completed && !error ? `已确认 ${completed.size} / 6 步` : "小组成果"}</p><h1 className="text-3xl font-semibold">成果回顾</h1><p className="mt-1 text-14 text-muted-foreground">查看本轮已确认的成果与来源。</p></header>
+    <header className="space-y-2 border-b border-border pb-6"><p className="text-13 text-muted-foreground">{completed && !error ? workshopProgressLabel(completed.size, reportReady) : "小组成果"}</p><h1 className="text-3xl font-semibold">成果回顾</h1><p className="mt-1 text-14 text-muted-foreground">查看本轮已确认的成果与来源。</p></header>
     {error ? <div role="alert"><p>{error}</p><Button variant="outline" onClick={retry}>重新读取成果</Button></div>
       : !completed ? <p role="status">正在核对完成状态…</p> : completed.size === 0 ? <div className="space-y-3"><p>确认步骤成果后，就能在这里回顾。</p><Button asChild variant="primary"><Link href={aidtHref(projectId, 1)}>开始第 01 步</Link></Button></div>
       : <div className="grid gap-4 sm:grid-cols-2">{AIDT_STEPS.map(({ id }) => completed.has(id) && stages[id] ? <WorkshopStageResult key={id} stage={stages[id]!} linkToStep /> : null)}</div>}
