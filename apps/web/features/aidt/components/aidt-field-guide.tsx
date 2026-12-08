@@ -476,8 +476,8 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
         {phaseNames.map((name, index) => <li key={name} className="flex items-center gap-2" aria-current={index + 1 === materials.interviewPhase ? "step" : undefined}>
           {index > 0 && <span aria-hidden="true" className="text-muted-foreground">→</span>}
           <span className={"rounded-full border px-3 py-1 text-13 font-semibold " + (index + 1 === materials.interviewPhase
-            ? "border-[#19191c] bg-[#19191c] text-white" : index + 1 < materials.interviewPhase
-              ? "border-[#a9ddce] bg-[#edf8f4] text-[#17745e]" : "bg-white text-muted-foreground")}>
+            ? "border-inverse bg-inverse text-inverse-foreground" : index + 1 < materials.interviewPhase
+              ? "border-success bg-muted text-success" : "bg-white text-muted-foreground")}>
             {index + 1 < materials.interviewPhase ? "✓" : index + 1} {name}
           </span></li>)}
       </ol>}
