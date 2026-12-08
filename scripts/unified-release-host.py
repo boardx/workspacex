@@ -104,8 +104,13 @@ class Host:
   if self.c.get('environment')=='devapp' and marker is not None:
    need(marker==version['sourceRevision'],'DEVAPP_MARKER_SOURCE_MISMATCH')
    try:
-    engine.health({'url':'https://devapp.boardx.us/.well-known/workspacex-deployment',
-                   'expected':{'deploymentMarker':marker}})
+    response=subprocess.run(
+     ['/usr/bin/curl','--disable','--noproxy','*','--fail','--silent',
+      '--max-time','10','--max-filesize','65536','--write-out','\n%{http_code}',
+      'https://devapp.boardx.us/.well-known/workspacex-deployment'],
+     stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=12,check=True)
+    body,_,status=response.stdout.rpartition(b'\n')
+    need(status==b'200' and json.loads(body).get('deploymentMarker')==marker,'DEVAPP_PUBLIC_MARKER_MISMATCH')
    except Exception as error:
     raise ValueError('DEVAPP_PUBLIC_MARKER_MISMATCH') from error
  def verify_config(self,version):
