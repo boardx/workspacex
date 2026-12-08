@@ -1,3 +1,4 @@
+import type { DatabasePort } from "../../application/ports/database.port";
 import { ensureStandardSkillPacksSeeded } from "./ensure-standard-skill-packs";
 import { officeSkillPackage } from "../../../scripts/office-skill-packages";
 /**
@@ -297,5 +298,20 @@ export async function ensurePlatformSkillCatalogSeeded(): Promise<
     } finally { await db.close(); }
   } catch (error) {
     return { ok: false, error };
+  }
+}
+
+/** Hosted API containers use the application role. The platform org and service
+ * membership are provisioned separately, so standard-pack upgrades only need the
+ * existing permissions of that tenant and the importer's normal admin check. */
+export async function ensurePlatformSkillCatalogAtStartup(db: DatabasePort) {
+  if (process.env.NODE_ENV !== "production" || process.env.MIGRATION_DB_PASSWORD) {
+    return ensurePlatformSkillCatalogSeeded();
+  }
+  try {
+    const standardPacks = await ensureStandardSkillPacksSeeded(db, SERVICE_ACTOR_ID);
+    return { ok: true, report: { org: undefined, skills: undefined, standardPacks } } as const;
+  } catch (error) {
+    return { ok: false, error } as const;
   }
 }

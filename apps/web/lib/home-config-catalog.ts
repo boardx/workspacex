@@ -5,32 +5,29 @@ import { orgHomeConfigZhCN } from "./i18n/namespaces/org-home-config";
  * 键集合来自契约 `homeConfig.QuickActionKey` / `BannerPreset`：`Record<Key, …>` 漏一个
  * 编译不过，契约加键而这里没跟会当场变成 TS 错误，而不是悄悄少一个入口。
  */
-import {
-  AudioLines, Brain, ClipboardList, FolderKanban, ListTodo, MessagesSquare, Mic, PencilRuler, Search, Shapes,
-  type LucideIcon,
-} from "lucide-react";
+import { TOP_LEVEL_NAV_ITEMS, type NavItem } from "./navigation";
 import type { BannerPreset, QuickActionKey } from "./live-home-config";
 
-export interface QuickActionMeta {
-  readonly href: string;
-  readonly icon: LucideIcon;
-  readonly label: string;
-  readonly desc: string;
-}
-
-/** href 与 `lib/navigation.ts` 的一级入口逐个对应（`lint-nav-reachability` 守着导航侧）。 */
-export const QUICK_ACTION_CATALOG: Record<QuickActionKey, QuickActionMeta> = {
-  chat: { href: "/chat", icon: MessagesSquare, label: orgHomeConfigZhCN["action.chat.label"], desc: orgHomeConfigZhCN["action.chat.description"] },
-  projects: { href: "/projects", icon: FolderKanban, label: orgHomeConfigZhCN["action.projects.label"], desc: orgHomeConfigZhCN["action.projects.description"] },
-  research: { href: "/research", icon: Search, label: orgHomeConfigZhCN["action.research.label"], desc: orgHomeConfigZhCN["action.research.description"] },
-  interview: { href: "/itv", icon: Mic, label: orgHomeConfigZhCN["action.interview.label"], desc: orgHomeConfigZhCN["action.interview.description"] },
-  survey: { href: "/studio/survey", icon: ClipboardList, label: orgHomeConfigZhCN["action.survey.label"], desc: orgHomeConfigZhCN["action.survey.description"] },
-  recording: { href: "/rec", icon: AudioLines, label: orgHomeConfigZhCN["action.recording.label"], desc: orgHomeConfigZhCN["action.recording.description"] },
-  design: { href: "/studio/design-workbench", icon: PencilRuler, label: orgHomeConfigZhCN["action.design.label"], desc: orgHomeConfigZhCN["action.design.description"] },
-  brain: { href: "/brain", icon: Brain, label: orgHomeConfigZhCN["action.brain.label"], desc: orgHomeConfigZhCN["action.brain.description"] },
-  board: { href: "/studio/board", icon: Shapes, label: orgHomeConfigZhCN["action.board.label"], desc: orgHomeConfigZhCN["action.board.description"] },
-  tasks: { href: "/tasks", icon: ListTodo, label: orgHomeConfigZhCN["action.tasks.label"], desc: orgHomeConfigZhCN["action.tasks.description"] },
+const navigationKeys: Record<QuickActionKey, string> = {
+  chat: "chat",
+  projects: "projects",
+  research: "research",
+  interview: "interview",
+  survey: "survey",
+  recording: "recording",
+  design: "design-workbench",
+  brain: "brain",
+  board: "whiteboard",
+  tasks: "tasks",
 };
+
+export const QUICK_ACTION_CATALOG = Object.fromEntries(
+  Object.entries(navigationKeys).map(([key, navigationKey]) => {
+    const item = TOP_LEVEL_NAV_ITEMS.find((entry) => entry.key === navigationKey);
+    if (!item) throw new Error(`Missing navigation entry for home action: ${key}`);
+    return [key, item];
+  }),
+) as Record<QuickActionKey, NavItem>;
 
 /** 后台展示顺序（也是新建配置时入口 `order` 的依据）。 */
 export const QUICK_ACTION_ORDER: readonly QuickActionKey[] = [

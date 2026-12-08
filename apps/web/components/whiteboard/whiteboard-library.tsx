@@ -1,6 +1,6 @@
 'use client';
 import { useI18n } from "@/lib/i18n/provider";
-import { RESOURCE_GRID_CLASS, RESOURCE_PAGE_CLASS } from "@/components/ui/resource-card";
+import { RESOURCE_GRID_CLASS, RESOURCE_PAGE_CLASS, ResourcePageHeader } from "@/components/ui/resource-card";
 import { ResourceCard, ResourceCardTags } from '@/components/ui/resource-card';
 import { FormEvent, useCallback, useEffect, useRef, useState, useMemo } from 'react';
 import Link from 'next/link';
@@ -177,7 +177,11 @@ export function WhiteboardLibrary() {
   const mutationError = error && <div data-testid={error.kind === 'invalid' ? 'err-board-form' : RESERVED_STATE_TESTID[error.kind]} role="alert" className="flex items-center justify-between rounded-control bg-destructive p-3 text-13 text-destructive-foreground"><span>{error.message}</span><Button size="icon" variant="ghost" aria-label={t("englishCleanup.closeError")} onClick={() => setError(null)}><X className="size-4" /></Button></div>;
   return <main data-testid="whiteboard-library" className="min-h-full bg-background">
     <div className={`${RESOURCE_PAGE_CLASS} space-y-6`}>
-      <header className="flex flex-wrap items-end gap-4"><div className="min-w-0 flex-1"><h1 className="text-30 font-semibold tracking-tight">Board</h1><p className="mt-1 text-14 text-muted-foreground">{t("englishCleanup.boardIntro")}</p></div><Button ref={createInput} type="button" data-testid="board-create" variant="primary" disabled={busy} onClick={() => setShowCreate(true)}><Plus className="mr-1 size-4" aria-hidden />{t("englishCleanup.newBoard")}</Button></header>
+      <ResourcePageHeader title={t("navigation.whiteboard")} description={t("englishCleanup.boardIntro")} action={
+        <Button ref={createInput} type="button" data-testid="board-create" variant="primary" disabled={busy} onClick={() => setShowCreate(true)}>
+          <Plus className="size-4" aria-hidden />{t("englishCleanup.newBoard")}
+        </Button>
+      } />
       {!dialog && mutationError}
       {listError && <div data-testid="board-list-error" role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-control bg-destructive p-3 text-13 text-destructive-foreground"><span>{listError.message}</span><Button data-testid="board-list-retry" variant="outline" onClick={() => setReloadBoards(value => value + 1)}>{t("englishCleanup.retryBoard")}</Button></div>}
       {tagError && <div data-testid="board-tags-error" role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border p-3 text-13"><span>{t("englishCleanup.tagError")}</span><Button data-testid="board-tags-retry" variant="outline" onClick={() => setReloadTags(value => value + 1)}>{t("englishCleanup.retryTags")}</Button></div>}

@@ -124,6 +124,6 @@ it("uses an explicit HMW choice in the normal S4 creation dialog while an older 
   const session = JSON.parse(String(raw![1]));
   expect(session).toMatchObject({ title: "旧口味问题的独立发散轮", method: "free", source: { id: "hmw-taste", text: historicalQuestion, revision: 6 } });
   expect(JSON.stringify(session)).not.toContain(latestQuestion);
-  await waitFor(() => expect(mocks.push).toHaveBeenCalledWith(expect.stringContaining("entity=" + session.id)));
-  expect(mocks.push.mock.calls.at(-1)?.[0]).toContain("hmwRevision=6");
+  await waitFor(() => expect(new URLSearchParams(window.location.search).get("entity")).toBe(session.id));
+  expect(new URLSearchParams(window.location.search).get("hmwRevision")).toBe("6");
 });

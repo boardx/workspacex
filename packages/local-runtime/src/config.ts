@@ -80,7 +80,9 @@ export function preferredChatModel(input: {
   readonly memoryGb: number;
   readonly present: readonly string[];
   readonly appleSilicon?: boolean;
+  readonly preferredInstalled?: string;
 }): string {
+  if (input.preferredInstalled && input.present.includes(input.preferredInstalled)) return input.preferredInstalled;
   let chosen = input.configured;
   if (chosen === DEFAULT_CHAT_MODEL && input.memoryGb >= CHAT_MODEL_UPGRADE_MIN_MEMORY_GB && input.present.includes(UPGRADED_CHAT_MODEL)) {
     chosen = UPGRADED_CHAT_MODEL;
@@ -208,6 +210,7 @@ export const paths = {
   sessions: (c: PathsOf) => join(c.dataDir, "sessions.json"),
   models: (c: PathsOf) => join(c.dataDir, "models"),
   logs: (c: PathsOf) => join(c.dataDir, "logs"),
+  creditReceipts: (c: PathsOf) => resolve(c.dataDir, "credit-receipts"),
   usageSpool: (c: PathsOf) => resolve(c.dataDir, "usage-spool"),
   sandboxIn: (c: PathsOf) => join(c.dataDir, "sandbox", "in"),
   sandboxOut: (c: PathsOf) => join(c.dataDir, "sandbox", "out"),
@@ -275,6 +278,8 @@ export function modelEnv(c: LocalConfig): Env {
     KERNEL_MODEL_API_KEY: "ollama-local",
     KERNEL_MODEL_ID: c.chatModel,
     KERNEL_DEEP_AGENT_MODEL_ID: c.chatModel,
+    // The local 8K context leaves room for prompts and tools while bounding each model request.
+    KERNEL_MODEL_MAX_OUTPUT_TOKENS: "1536",
     KERNEL_DEFAULT_AGENT_MODEL_ID: c.chatModel,
     KERNEL_MODEL_VISION_IDS: c.chatModel,
     // A 4B model with thinking on is several times slower; the API already knows how to
@@ -335,8 +340,7 @@ export function apiEnv(c: LocalConfig): Env {
      * 一致性由 `test/deployment-edition-env.test.ts` 机械核对——不是靠人记得改两处。
      */
     WORKSPACEX_EDITION: "local",
-    // Windows uses its profile's durable journal across portable app upgrades.
-    ...(process.platform === "win32" ? { WORKSPACEX_CREDIT_RECEIPT_DIR: resolve(c.dataDir, "credit-receipts") } : {}),
+    WORKSPACEX_CREDIT_RECEIPT_DIR: paths.creditReceipts(c),
     // the platform catalog is seeded in the owner phase (seeds.ts); the API-side self-heal
     // would only hit RLS as app_rw and print 42501/23503 stacks on every boot
     KERNEL_PLATFORM_SKILL_SELFHEAL: "off",
@@ -539,6 +543,7 @@ export function ollamaEnv(c: LocalConfig): Env {
   return {
     OLLAMA_HOST: `127.0.0.1:${c.ports.ollama}`,
     OLLAMA_MODELS: paths.models(c),
+    OLLAMA_NO_CLOUD: "1",
     // Ollama's default slot is 4096 tokens and it truncates SILENTLY: a persona canvas measured
     // 2050 prompt + 1837 output = 3887 (Mac实测 2026-09-18). 8k costs ~0.5 GB more KV cache on a 4B.
     OLLAMA_CONTEXT_LENGTH: String(OLLAMA_CONTEXT_LENGTH),

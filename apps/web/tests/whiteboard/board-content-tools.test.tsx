@@ -649,11 +649,11 @@ it("retries a failed canvas drop at its original coordinates with the original f
  const file=new File([byteBuffer(png(40,30))],'retry-drop.png',{type:'image/png'}),drop=createEvent.drop(screen.getByTestId('collaborative-editor'));
  Object.defineProperties(drop,{clientX:{value:300},clientY:{value:240},dataTransfer:{value:{files:[file],items:[{kind:'file'}]}}});
  fireEvent(screen.getByTestId('collaborative-editor'),drop);
- await screen.findByTestId('board-image-retry');expect(readObjects(doc)).toHaveLength(0);
- fireEvent.click(screen.getByTestId('board-image-retry'));
+ const retry=await screen.findByRole('button',{name:'重试文件'});expect(readObjects(doc)).toHaveLength(0);
+ expect(screen.queryByTestId('board-image-upload-dialog')).toBeNull();fireEvent.click(retry);
  await waitFor(()=>expect(readObjects(doc)).toHaveLength(1));
  expect(readObjects(doc)[0]).toMatchObject({geometry:{x:140,y:120},extensionData:{contentObject:{fileName:'retry-drop.png',intrinsicWidth:40,intrinsicHeight:30}}});
- expect(screen.queryByTestId('board-image-retry')).toBeNull();doc.destroy();
+ expect(screen.queryByTestId('board-file-upload-status')).toBeNull();doc.destroy();
 });
 
 it("does not cancel the first upload when another entrypoint fires while it is busy",async()=>{

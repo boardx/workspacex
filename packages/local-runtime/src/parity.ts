@@ -73,6 +73,11 @@ export const BILLING_PAYMENT_ENV_KEYS: readonly string[] = [
 
 export const LOCAL_ENV_PARITY: readonly ParityGroup[] = [
   {
+    status: "default-ok",
+    reason: "The thumbnail renderer discovers local Chromium when the override is unset. If Chromium is unavailable, the optional thumbnail worker stays idle and the whiteboard remains usable.",
+    names: ["BOARD_THUMBNAIL_CHROMIUM"],
+  },
+  {
     status: "cloud-only",
     reason: "Global tariff activation uses a separately provisioned cloud PostgreSQL writer role. " +
       "Local PGlite does not provision this role or its credentials; when both values are absent, " +

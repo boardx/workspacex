@@ -366,13 +366,13 @@ export function parseInterviewReportAdjacentTableRows(markdown: string, paragrap
 
 /** One vocabulary for analysis generation, completeness checks, and the read-only UI. */
 export const INTERVIEW_ANALYSIS_SECTIONS = [
-  { kind: "goal", title: "研究目标", heading: /研究目标|访谈目标|研究问题/u },
-  { kind: "participants", title: "访谈对象与专家类型", heading: /专家类型|访谈对象|受访者/u },
-  { kind: "scope", title: "研究范围", heading: /研究范围|访谈范围|研究重点/u },
-  { kind: "criteria", title: "成功标准", heading: /成功标准|验收标准/u },
-  { kind: "recommendations", title: "研究建议", heading: /建议|下一步|访谈设计/u },
-  { kind: "hypotheses", title: "待验证假设", heading: /假设|待验证|待核实/u },
-  { kind: "boundaries", title: "适用边界", heading: /边界|局限|限制|不确定/u },
+  { kind: "goal", title: "研究目标", heading: /研究目标|访谈目标|研究问题|\b(?:research|interview) (?:goals?|objectives?|questions?)\b/iu },
+  { kind: "participants", title: "访谈对象与专家类型", heading: /专家类型|访谈对象|受访者|\b(?:participants?|expert types?|interviewees?)\b/iu },
+  { kind: "scope", title: "研究范围", heading: /研究范围|访谈范围|研究重点|\b(?:research |interview )?scope\b/iu },
+  { kind: "criteria", title: "成功标准", heading: /成功标准|验收标准|\b(?:success|acceptance) criteria\b/iu },
+  { kind: "recommendations", title: "研究建议", heading: /建议|下一步|访谈设计|\b(?:recommendations?|next steps?|interview design)\b/iu },
+  { kind: "hypotheses", title: "待验证假设", heading: /假设|待验证|待核实|\bhypothes(?:is|es)\b/iu },
+  { kind: "boundaries", title: "适用边界", heading: /边界|局限|限制|不确定|\b(?:boundaries|limitations?|uncertainties)\b/iu },
 ] as const;
 export const MIN_INTERVIEW_ANALYSIS_ACTIONS = 3;
 export type InterviewAnalysisSectionKind = typeof INTERVIEW_ANALYSIS_SECTIONS[number]["kind"];
