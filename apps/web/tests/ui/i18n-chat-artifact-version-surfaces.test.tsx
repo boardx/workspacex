@@ -1,7 +1,7 @@
 import * as React from "react";
 import { Blob } from "node:buffer";
 import { wave2Runtime } from "@repo/contracts";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { I18nProvider, useI18n } from "@/lib/i18n/provider";
 import { AgentArtifactVersionsPanel } from "@/components/chat/workbench/agent-artifact-versions-panel";
@@ -115,15 +115,16 @@ it("translates accepted continuation while its first progress read is pending", 
   act(() => setLocale("zh-CN")); expect(notice.isConnected).toBe(true); expect(input).toHaveValue("原始要求 {locale}");
   expect(continueAgentArtifact).toHaveBeenCalledTimes(1); expect(getAgentRun).toHaveBeenCalledTimes(1);
 });
-it("keeps progress failure until an explicit refresh without resubmitting", async () => {
+it("retries progress independently without resubmitting or reloading the artifacts", async () => {
   vi.mocked(getAgentRun).mockRejectedValue(new Error("private transport"));
   render(app(true)); fireEvent.change(await screen.findByTestId("artifact-edit-instruction"), { target: { value: "原始要求" } });
-  fireEvent.click(screen.getByTestId("artifact-continue")); const error = await screen.findByTestId("err-artifacts");
-  expect(error).toHaveTextContent("Unable to read modification progress. Refresh to continue viewing.");
-  act(() => setLocale("zh-CN")); expect(screen.getByTestId("err-artifacts")).toBe(error);
+  fireEvent.click(screen.getByTestId("artifact-continue")); const error = await screen.findByRole("alert");
+  expect(error).toHaveTextContent("Unable to read modification progress. Retrying.");
+  act(() => setLocale("zh-CN")); expect(screen.getByRole("alert")).toBe(error);
   expect(getAgentRun).toHaveBeenCalledTimes(1); expect(continueAgentArtifact).toHaveBeenCalledTimes(1);
-  fireEvent.click(screen.getByRole("button", { name: "刷新成果与修改进度" }));
+  fireEvent.click(within(error).getByRole("button", { name: "刷新成果与修改进度" }));
   await waitFor(() => expect(getAgentRun).toHaveBeenCalledTimes(2)); expect(continueAgentArtifact).toHaveBeenCalledTimes(1);
+  expect(listAgentArtifacts).toHaveBeenCalledTimes(1);
 });
 
 it("renders editable guidance without inserting authored text into the existing draft", async () => {
@@ -154,8 +155,8 @@ it("renders terminal edit recovery while retaining the failed instruction", asyn
   }));
   render(app(true)); const input = await screen.findByTestId("artifact-edit-instruction");
   fireEvent.change(input, { target: { value: "失败后仍保留 {locale}" } }); fireEvent.click(screen.getByTestId("artifact-continue"));
-  const error = await screen.findByTestId("err-artifacts");
+  const error = await screen.findByRole("alert");
   expect(error).toHaveTextContent("Adjust your instructions and submit the modification again.");
-  act(() => setLocale("zh-CN")); expect(screen.getByTestId("err-artifacts")).toBe(error); expect(input).toHaveValue("失败后仍保留 {locale}");
+  act(() => setLocale("zh-CN")); expect(screen.getByRole("alert")).toBe(error); expect(input).toHaveValue("失败后仍保留 {locale}");
   expect(continueAgentArtifact).toHaveBeenCalledTimes(1); expect(getAgentRun).toHaveBeenCalledTimes(1);
 });

@@ -97,7 +97,7 @@ export class WorkflowRuntimeController {
   @Get(C.listMyInstances.path)
   async list(
     @CurrentPrincipal() principal: Principal,
-    @Query() query: { status?: string | string[]; cursor?: string; limit?: string },
+    @Query() query: { status?: string | string[]; cursor?: string; limit?: string; projectId?: string },
     @Res() res: Response,
   ) {
     assertPrincipal(principal);
@@ -109,11 +109,11 @@ export class WorkflowRuntimeController {
 
   /** UC-WR-10：待我审批（`?includeDecided=true`）。 */
   @Get(C.listMyApprovals.path)
-  async approvals(@CurrentPrincipal() principal: Principal, @Query() query: { includeDecided?: string }, @Res() res: Response) {
+  async approvals(@CurrentPrincipal() principal: Principal, @Query() query: { includeDecided?: string; projectId?: string }, @Res() res: Response) {
     assertPrincipal(principal);
     try {
       const q = parseListApprovalsQuery(query);
-      res.status(200).json(C.listMyApprovals.out.parse(await this.runtime.listApprovals(principal.orgId, principal.userId, q.includeDecided)));
+      res.status(200).json(C.listMyApprovals.out.parse(await this.runtime.listApprovals(principal.orgId, principal.userId, q.includeDecided, q.projectId)));
     } catch (failure) { res.json(sendFailure(failure, res)); }
   }
 

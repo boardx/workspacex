@@ -19,22 +19,28 @@
  *    渲染出来——不是假装完成，是真的把持久化数据捞回来。
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { I18nProvider, useI18n } from "@/lib/i18n/provider";
 
 const copilotkitV2CssPath = vi.hoisted(() => require.resolve("@copilotkit/react-core/v2/styles.css"));
 vi.mock(copilotkitV2CssPath, () => ({}));
 
-const { listMessages, getAgentRun, createPersonalThread, listCapabilities } = vi.hoisted(() => ({
+const { observeTrace, readExecutionPage, listMessages, getAgentRun, createPersonalThread, listCapabilities, listThreadAttachments } = vi.hoisted(() => ({
+  observeTrace: vi.fn(),
+  readExecutionPage: vi.fn(async () => ({ events: [] as unknown[], nextSeq: null })),
   listMessages: vi.fn(),
+  listThreadAttachments: vi.fn(async () => ({ items: [] })),
   getAgentRun: vi.fn(),
   createPersonalThread: vi.fn(async () => ({ threadId: "thr-attach", version: 1 })),
   listCapabilities: vi.fn(async () => ({ items: [] })),
 }));
 
+vi.mock("@/lib/chat-workbench/execution-events-api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/chat-workbench/execution-events-api")>()), readExecutionPage,
+}));
 vi.mock("@/lib/live-chat", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/live-chat")>()),
-  listMessages, createPersonalThread,
+  listMessages, createPersonalThread, listThreadAttachments,
 }));
 vi.mock("@/lib/live-capabilities", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/live-capabilities")>()),
@@ -74,6 +80,14 @@ vi.mock("@/components/chat/markdown-message", () => ({
     return <div data-testid="markdown-message-probe">{props.text}</div>;
   },
 }));
+
+vi.mock("@/components/chat/copilotkit-v2-panel-view", async (importOriginal) => {
+  const { CopilotKitV2PanelView } = await importOriginal<typeof import("@/components/chat/copilotkit-v2-panel-view")>();
+  return { CopilotKitV2PanelView: (props: Parameters<typeof CopilotKitV2PanelView>[0]) => {
+    observeTrace(props.runTrace.events);
+    return <CopilotKitV2PanelView {...props} />;
+  } };
+});
 
 import { CopilotKit } from "@copilotkit/react-core/v2";
 import { ApiError, SESSION_TOKEN_STORAGE_KEY } from "@/lib/api-client";
@@ -136,11 +150,11 @@ function msg(
   };
 }
 
-function mount() {
+function mount(threadId = THREAD_ID) {
   return render(
     <CopilotKit runtimeUrl="/api/copilotkit" useSingleEndpoint={false}>
       <CopilotKitV2AgentSelectionProvider>
-        <CopilotKitV2Panel chatThreadId={THREAD_ID} archived={false} canGeneratePersona={false} />
+        <CopilotKitV2Panel chatThreadId={threadId} archived={false} canGeneratePersona={false} />
       </CopilotKitV2AgentSelectionProvider>
     </CopilotKit>,
   );
@@ -304,14 +318,58 @@ describe("copilotkit-v2 切会话再切回 ⇒ 未写回的 run 状态不丢失"
   });
 });
 
-it('revisiting renders verified history while a fresh authoritative read is pending', async () => {
-  listMessages.mockResolvedValue({ messages: [msg('cached-user', 'human', 'Visited thread content')], nextCursor: null });
+it("restores a recently visited session while refreshing changed messages", async () => {
+  listMessages.mockResolvedValue({ messages: [msg("cached-user", "human", "Visited thread content")], nextCursor: null });
   const first = mount();
-  await screen.findByText('Visited thread content');
+  await screen.findByText("Visited thread content");
   first.unmount();
-  listMessages.mockImplementation(() => new Promise(() => {}));
+  let finishAttachments!: () => void;
+  listThreadAttachments.mockImplementationOnce(() => new Promise(resolve => {
+    finishAttachments = () => resolve({ items: [] });
+  }));
+  listMessages.mockResolvedValue({ messages: [msg("cached-user", "human", "Updated thread content")], nextCursor: null });
+  const revisited = mount();
+  await screen.findByText("Visited thread content");
+  expect(screen.queryByText("Updated thread content")).toBeNull();
+  await act(async () => finishAttachments());
+  await screen.findByText("Updated thread content");
+  expect(screen.queryByText("Visited thread content")).toBeNull();
+
+  revisited.unmount();
+  listMessages.mockRejectedValue(new ApiError(404, null, null));
   mount();
-  await screen.findByText('Visited thread content');
-  expect(screen.queryByTestId('loading')).not.toBeInTheDocument();
-  expect(listMessages).toHaveBeenCalledTimes(2);
+  await screen.findByTestId("copilotkit-v2-history-error");
+  expect(screen.queryByText("Updated thread content")).toBeNull();
+});
+
+it("removes cached messages and execution panels when history revalidation returns 401", async () => {
+  const runId = "run-cached-unauthorized";
+  getAgentRun.mockResolvedValue({ runId, threadId: "thr-cached-unauthorized", status: "succeeded", resultMessageId: "cached-401-agent" });
+  listMessages.mockResolvedValue({ messages: [
+    msg("cached-401-user", "human", "Private question", { agentRunId: runId }),
+    msg("cached-401-agent", "agent", "Private reply", { agentRunId: runId, replyToMessageId: "cached-401-user" }),
+  ], nextCursor: null });
+  const base = { runId, attemptId: runId + ":1", emittedAt: "2026-08-30T00:00:00.000Z" };
+  readExecutionPage.mockResolvedValueOnce({ events: [
+    { ...base, seq: 0, kind: "tool_start", toolCallId: "private-call", toolName: "read_file", args: { path: "private-report" } },
+    { ...base, seq: 1, kind: "status", status: "succeeded" },
+  ], nextSeq: null });
+  const first = mount("thr-cached-unauthorized");
+  await screen.findByText("Private reply");
+  await screen.findByTestId("run-trace-toggle");
+  first.unmount();
+
+  let denyHistory!: () => void;
+  listMessages.mockImplementationOnce(() => new Promise((_, reject) => {
+    denyHistory = () => reject(new ApiError(401, "UNAUTHENTICATED", undefined));
+  }));
+  mount("thr-cached-unauthorized");
+  await screen.findByText("Private reply");
+  await screen.findByTestId("run-trace-toggle");
+
+  await act(async () => denyHistory());
+  await screen.findByTestId("copilotkit-v2-history-error");
+  expect(screen.queryByText("Private reply")).not.toBeInTheDocument();
+  expect(observeTrace.mock.lastCall?.[0]).not.toHaveProperty(runId);
+  expect(screen.queryByTestId("run-trace-toggle")).not.toBeInTheDocument();
 });

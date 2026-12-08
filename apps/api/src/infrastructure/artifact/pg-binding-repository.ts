@@ -23,6 +23,7 @@ import { guard, type Guarded } from "../../application/security/permission-filte
 import type {
   BackflowRow,
   BindingRepository,
+  DeliveryPinWriter,
   NewBinding,
   ReferenceSite,
   StoredBinding,
@@ -59,7 +60,7 @@ const toStored = (r: BindingRowShape): StoredBinding => ({
 const SELECT_BINDING = `SELECT id, artifact_id, project_id, agenda_segment_id, mode, pinned_version_id, created_by
                           FROM artifact_bindings`;
 
-export class PgBindingRepository implements BindingRepository {
+export class PgBindingRepository implements BindingRepository, DeliveryPinWriter {
   constructor(private readonly db: DatabasePort) {}
 
   async create(b: NewBinding): Promise<void> {
@@ -244,6 +245,41 @@ export class PgBindingRepository implements BindingRepository {
     });
   }
 
+  async pinProjectDelivery(input: Parameters<DeliveryPinWriter["pinProjectDelivery"]>[0]) {
+    return this.db.withTenant(input.orgId, async session => {
+      // Serialize replacements, including the first pin when no slot row exists yet.
+      const project = await session.query(
+        `SELECT p.id FROM general_projects g JOIN projects p ON p.id = g.id AND p.org_id = g.org_id
+          WHERE g.id = $1 AND g.org_id = $2 AND p.status <> 'archived' FOR UPDATE OF g`,
+        [input.projectId, input.orgId],
+      );
+      if (!project.rows.length) return "missing" as const;
+      const source = await session.query(
+        `SELECT v.id FROM artifact_versions v JOIN artifacts a ON a.id = v.artifact_id AND a.org_id = v.org_id
+          WHERE v.org_id = $1 AND v.id = $2 AND a.id = $3 AND a.project_id = $4`,
+        [input.orgId, input.versionId, input.artifactId, input.projectId],
+      );
+      if (!source.rows.length) return "missing" as const;
+      const active = (await session.query<{ id: string; artifact_version_id: string }>(
+        `SELECT id, artifact_version_id FROM project_delivery_pins
+          WHERE org_id = $1 AND project_id = $2 AND delivery_code = $3 AND superseded_at IS NULL`,
+        [input.orgId, input.projectId, input.deliveryCode],
+      )).rows[0];
+      if (active?.artifact_version_id === input.versionId) return { bindingId: active.id };
+      if ((active?.id ?? null) !== input.expectedBindingId) return "changed" as const;
+      if (active) await session.query(
+        `UPDATE project_delivery_pins SET superseded_at = now() WHERE org_id = $1 AND id = $2`,
+        [input.orgId, active.id],
+      );
+      await session.query(
+        `INSERT INTO project_delivery_pins (id, org_id, project_id, delivery_code, artifact_version_id, created_by)
+         VALUES ($1,$2,$3,$4,$5,$6)`,
+        [input.id, input.orgId, input.projectId, input.deliveryCode, input.versionId, input.actorId],
+      );
+      return { bindingId: input.id };
+    });
+  }
+
   async listForProject(
     orgId: OrgId,
     projectId: string,
@@ -253,6 +289,7 @@ export class PgBindingRepository implements BindingRepository {
       const r = await s.query<{
         id: string;
         artifact_id: string;
+        delivery_code: string | null;
         title: string;
         mode: string;
         pinned_version_id: string | null;
@@ -270,8 +307,8 @@ export class PgBindingRepository implements BindingRepository {
         //   live    take the artifact's highest version AT READ TIME. It moves, on purpose.
         //   draft   also resolved -- and then dropped by the use case, not by this WHERE
         //           clause, so "no drafts" stays distinguishable from "no rows".
-        `SELECT b.id, b.artifact_id, a.title, b.mode, b.pinned_version_id, b.created_by,
-                v.version_number, v.pinned_by, v.pinned_at
+        `SELECT b.id, b.artifact_id, NULL::text AS delivery_code, a.title, b.mode, b.pinned_version_id, b.created_by,
+                v.version_number, v.pinned_by, v.pinned_at, b.created_at
            FROM artifact_bindings b
            JOIN artifacts a ON a.id = b.artifact_id AND a.org_id = b.org_id
            LEFT JOIN LATERAL (
@@ -284,13 +321,21 @@ export class PgBindingRepository implements BindingRepository {
               LIMIT 1
            ) v ON true
           WHERE b.org_id = $1 AND b.project_id = $2 AND ($3::text IS NULL OR b.agenda_segment_id = $3)
-          ORDER BY b.created_at, b.id`,
+          UNION ALL
+         SELECT p.id, a.id, p.delivery_code, a.title, 'pinned', v.id, p.created_by,
+                v.version_number, v.pinned_by, v.pinned_at, p.created_at
+           FROM project_delivery_pins p
+           JOIN artifact_versions v ON v.id = p.artifact_version_id AND v.org_id = p.org_id
+           JOIN artifacts a ON a.id = v.artifact_id AND a.org_id = p.org_id AND a.project_id = p.project_id
+          WHERE p.org_id = $1 AND p.project_id = $2 AND p.superseded_at IS NULL AND $3::text IS NULL
+          ORDER BY created_at, id`,
         [orgId, projectId, agendaSegmentId ?? null],
       );
 
       return r.rows.map((row) => {
         const payload: BackflowRow = {
           bindingId: row.id,
+          ...(row.delivery_code ? { deliveryCode: row.delivery_code } : {}),
           artifactId: row.artifact_id,
           title: row.title,
           mode: row.mode as BindingModeName,

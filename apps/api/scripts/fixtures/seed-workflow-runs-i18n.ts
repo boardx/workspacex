@@ -23,19 +23,21 @@ export async function seedWorkflowRunsI18n(args: {
       await client.query(`INSERT INTO workflow_definition_versions(org_id,key,version,graph_ref,title,status,stages,input_schema,published_at)
         VALUES($1,$2,1,$3,'Read-only fixture','published','[]'::jsonb,'{}'::jsonb,now())`, [args.orgId, args.workflowKey, `${args.workflowKey}:1`]);
       const rows = [
-        { id: args.instanceId, owner: args.userId, status: "succeeded", goal: args.goal },
-        { id: `${args.instanceId}-failed`, owner: args.userId, status: "failed", goal: args.goal },
-        { id: `${args.instanceId}-peer`, owner: peer, status: "succeeded", goal: "Private peer goal" },
+        { id: args.instanceId, owner: args.userId, status: "succeeded", goal: args.goal, projectId: args.projectId },
+        { id: `${args.instanceId}-failed`, owner: args.userId, status: "failed", goal: args.goal, projectId: args.projectId },
+        { id: `${args.instanceId}-peer`, owner: peer, status: "succeeded", goal: "Private peer goal", projectId: args.projectId },
+        { id: `${args.instanceId}-other-project`, owner: args.userId, status: "succeeded", goal: "Other project goal", projectId: `${args.projectId}-other` },
+        { id: `${args.instanceId}-personal`, owner: args.userId, status: "succeeded", goal: "Personal run goal" },
       ];
       for (const row of rows) {
         await client.query(`INSERT INTO workflow_instances(id,org_id,workflow_key,definition_version,graph_ref,pinned_skills,agent_id,agent_version_id,initiator_user_id,trigger_kind,status,state_version)
           VALUES($1,$2,$3,1,$4,'[]'::jsonb,'read-only-fixture-agent','read-only-fixture-version',$5,'manual','running',1)`, [row.id,args.orgId,args.workflowKey,`${args.workflowKey}:1`,row.owner]);
-        await client.query(`INSERT INTO workflow_events(instance_id,org_id,seq,type,state_version,data) VALUES($1,$2,1,'instance_started',1,$3::jsonb)`, [row.id,args.orgId,JSON.stringify({input:{goal:row.goal}})]);
+        await client.query(`INSERT INTO workflow_events(instance_id,org_id,seq,type,state_version,data) VALUES($1,$2,1,'instance_started',1,$3::jsonb)`, [row.id,args.orgId,JSON.stringify({ input: { goal: row.goal, projectId: row.projectId } })]);
         await client.query("UPDATE workflow_instances SET status=$1,state_version=2,updated_at=now() WHERE id=$2 AND org_id=$3", [row.status,row.id,args.orgId]);
         await client.query(`INSERT INTO workflow_events(instance_id,org_id,seq,type,state_version,data) VALUES($1,$2,2,'status_changed',2,$3::jsonb)`, [row.id,args.orgId,JSON.stringify({status:row.status})]);
       }
       const count = await client.query<{ count: string }>("SELECT count(*) AS count FROM workflow_instances WHERE org_id=$1", [args.orgId]);
-      if (Number(count.rows[0]?.count) !== 3) throw new Error("Expected three isolated workflow precondition rows");
+      if (Number(count.rows[0]?.count) !== rows.length) throw new Error("Expected all isolated workflow precondition rows");
   });
-  process.stdout.write(`[workflow-runs-i18n-fixture] org=${args.orgId} persisted=3 actorOwned=2 execution=not-tested\n`);
+  process.stdout.write(`[workflow-runs-i18n-fixture] org=${args.orgId} persisted=5 actorOwned=4 execution=not-tested\n`);
 }

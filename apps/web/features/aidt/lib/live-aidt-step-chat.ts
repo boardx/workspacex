@@ -12,7 +12,7 @@ type Input = { orgId: string; userId: string; projectId: string; step: AidtStep;
 export class AidtStepChatChoiceError extends Error {
   constructor(public readonly choices: readonly { id: string; title: string }[]) { super("本组有多个本步对话，请共同选择要继续的一条。不会自动合并或删除。"); }
 }
-export type AidtStepChat = { threadId: string; defaultAgentId?: string; skillName: string; versionId: string; latestVersionId?: string };
+export type AidtStepChat = { threadId: string; defaultAgentId?: string; skillId?: string; skillName: string; versionId: string; latestVersionId?: string };
 /** Explicit action: preserve the source thread and create/recover a separate empty latest-version conversation. */
 export function createAidtStepChatWithLatest(input: Input & { thread: string; expectedLatestVersionId: string; expectedPinnedVersionId: string }): Promise<AidtStepChat> {
   return resolveAidtStepChat({ ...input, createLatest: { expectedLatestVersionId: input.expectedLatestVersionId, expectedPinnedVersionId: input.expectedPinnedVersionId } });
@@ -64,7 +64,7 @@ async function resolve({ orgId, userId, projectId, step, purpose, entityId, thre
     const wrongStep = active.some((entry) => aidtSkillIds.has(entry.skillId) && entry.skillId !== skill.skillId);
     return { detail, mounts, match, wrongStep };
   };
-  const result = (id: string, versionId: string) => ({ threadId: id, skillName: skill.name, versionId, latestVersionId: skill.currentVersionId! });
+  const result = (id: string, versionId: string) => ({ threadId: id, skillId: skill.skillId, skillName: skill.name, versionId, latestVersionId: skill.currentVersionId! });
   if (entityId) {
     const operation = aidtStages.entityThread;
     const path = operation.path.replace(":projectId", encodeURIComponent(projectId))
@@ -78,7 +78,7 @@ async function resolve({ orgId, userId, projectId, step, purpose, entityId, thre
       || !before.detail.capabilities.includes("composer.send") || before.wrongStep) {
       throw new Error("该产物的对话不可用。");
     }
-    if (before.match) return { threadId, ...(defaultAgentId && { defaultAgentId }), skillName: skill.name, versionId: before.match.versionId };
+    if (before.match) return { threadId, ...(defaultAgentId && { defaultAgentId }), skillId: skill.skillId, skillName: skill.name, versionId: before.match.versionId };
     let mountError: unknown;
     try {
       await mountSkills(threadId, projectId, { skillIds: [skill.skillId], expectedVersion: before.mounts.version }, sessionToken);
@@ -91,7 +91,7 @@ async function resolve({ orgId, userId, projectId, step, purpose, entityId, thre
     const bound = await resolveBinding();
     assertCurrent();
     if (bound.threadId !== threadId) throw new Error("卡片对话已变化，请重新打开卡片。");
-    return { ...bound, skillName: skill.name, versionId: saved.match.versionId };
+    return { ...bound, skillId: skill.skillId, skillName: skill.name, versionId: saved.match.versionId };
   }
   if (thread) {
     if (thread.startsWith(AIDT_ENTITY_THREAD_PREFIX)) throw new Error("请从产物列表打开这条对话。");

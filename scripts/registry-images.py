@@ -465,10 +465,11 @@ def release_run(tag):
     return int(tag.rsplit('-', 2)[-2]) if TAG.fullmatch(tag) else None
 
 
-def disk_pressure(root):
+def disk_pressure(root, reserved_bytes=0):
     fs = os.statvfs(root)
     used = fs.f_blocks - fs.f_bfree
-    return used * 100 > 95 * (used + fs.f_bavail)
+    reserved_blocks = (reserved_bytes + fs.f_frsize - 1) // fs.f_frsize
+    return (used + reserved_blocks) * 100 >= 90 * (used + fs.f_bavail)
 
 
 def build_lock(directory, run):
@@ -476,7 +477,7 @@ def build_lock(directory, run):
     return (directory / f'run-{run % 256}').open('a')
 
 
-def clean_build_images(prefix, tag, directory):
+def clean_build_images(prefix, tag, directory, reserved_bytes=0):
     import fcntl
 
     def docker_output(*args):
@@ -486,8 +487,8 @@ def clean_build_images(prefix, tag, directory):
         with (directory / 'cleanup').open('a') as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             root = docker_output('info', '--format', '{{.DockerRootDir}}')
-            if not disk_pressure(root):
-                print('Build disk usage at or below 95%; skipping image cleanup.', flush=True)
+            if not disk_pressure(root, reserved_bytes):
+                print('Build disk usage below 90%; skipping image cleanup.', flush=True)
                 return
             registry, namespace = prefix.split('/')
             prefixes = (prefix, vpc_registry(registry) + '/' + namespace)
@@ -501,7 +502,7 @@ def clean_build_images(prefix, tag, directory):
                 if repo in repos and run_id is not None and run_id < release_run(tag):
                     candidates.append((run_id, ref))
             for run_id, ref in sorted(candidates):
-                if not disk_pressure(root):
+                if not disk_pressure(root, reserved_bytes):
                     break
                 with build_lock(directory, run_id) as active:
                     try:
@@ -529,12 +530,42 @@ def build_with_disk_check(role, prefix, tag, output, source):
          and info.st_mode & 0o077 == 0, 'UNTRUSTED_BUILD_LOCK_DIRECTORY')
     with build_lock(directory, release_run(tag)) as active:
         fcntl.flock(active, fcntl.LOCK_SH)
-        check = threading.Thread(target=clean_build_images, args=(prefix, tag, directory))
-        check.start()
-        try:
+        root = subprocess.check_output(['docker', 'info', '--format', '{{.DockerRootDir}}'],
+                                       text=True, timeout=30).strip()
+        # Budget 4 GiB per concurrent build in addition to the 10% host reserve.
+        budget = 4 * 1024**3
+        deadline = time.monotonic() + 900
+        with tempfile.NamedTemporaryFile(dir=directory, prefix='reservation-') as ticket:
+            fcntl.flock(ticket, fcntl.LOCK_EX)
+            while True:
+                with (directory / 'admission').open('a') as gate:
+                    fcntl.flock(gate, fcntl.LOCK_EX)
+                    running = 0
+                    for path in directory.glob('reservation-*'):
+                        if str(path) == ticket.name:
+                            continue
+                        try:
+                            with path.open() as other:
+                                fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                                # An unlocked ticket is stale or has not requested admission yet.
+                        except BlockingIOError:
+                            try:
+                                running += int(path.stat().st_size > 0)
+                            except FileNotFoundError:
+                                pass
+                        except FileNotFoundError:
+                            continue
+                    reserved = (running + 1) * budget
+                    clean_build_images(prefix, tag, directory, reserved)
+                    if not any(disk_pressure(path, reserved)
+                               for path in (root, os.getcwd())):
+                        ticket.write(b'1')
+                        ticket.flush()
+                        break
+                need(time.monotonic() < deadline, 'BUILD_DISK_CAPACITY')
+                print(f'Waiting for build disk capacity: {running} active reservations', flush=True)
+                time.sleep(15)
             build(role, prefix, tag, output, source)
-        finally:
-            check.join()
 
 
 def build(role, prefix, tag, output, source):
@@ -572,9 +603,9 @@ def build(role, prefix, tag, output, source):
     # Package mirrors are shared with the existing producer's default contract.
     for name,key in {'NPM_REGISTRY':'npmRegistry','PYPI_INDEX_URL':'pypiIndexUrl','APT_MIRROR':'aptMirror','AGE_REPOSITORY':'ageRepository'}.items():
         value=hosted.DEFAULT_SOURCES[key]
-        # The Shanghai Sandbox and PostgreSQL cold builds must use the regional Debian mirror.
+        # Shanghai builds with Debian package dependencies must use the regional Debian mirror.
         # Keep Dockerfile package pins and APT signature verification unchanged.
-        if cn and role in ('sandbox', 'postgres') and name=='APT_MIRROR':
+        if cn and role in ('api', 'sandbox', 'postgres') and name=='APT_MIRROR':
             value='https://mirrors.aliyun.com'
         if cn and role in ('agent','sandbox') and name=='PYPI_INDEX_URL':
             value=os.environ.get('WSX_CN_PYPI_INDEX_URL') or value

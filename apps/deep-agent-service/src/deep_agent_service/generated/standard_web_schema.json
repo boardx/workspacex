@@ -28,6 +28,7 @@
             "unsupported_content",
             "no_content",
             "too_large",
+            "rate_limited",
             "unknown"
           ]
         },
@@ -52,6 +53,7 @@
       "unsupported_content": "The response was not HTML or UTF-8 text, so no content could be read. Do not cite this source; choose another authorized public source.",
       "no_content": "The site responded but no readable text could be extracted (often a script-only or interstitial page). Do not cite this source; choose another authorized public source.",
       "too_large": "The response exceeded the size limit and was discarded; no content confirmed. Do not cite this source; choose another authorized public source.",
+      "rate_limited": "Free web search is rate limited. Use results already obtained. Avoid immediate retries and preserve the free search mode.",
       "unknown": "Web source unavailable or refused; no content confirmed. Do not cite this failed source. You may choose another authorized public source."
     }
   },
@@ -112,6 +114,10 @@
               "timeRange": {
                 "type": "string",
                 "const": "all"
+              },
+              "mode": {
+                "type": "string",
+                "const": "free-multi-engine"
               }
             },
             "required": [
@@ -215,6 +221,10 @@
           "timeRange": {
             "type": "string",
             "const": "all"
+          },
+          "mode": {
+            "type": "string",
+            "const": "free-multi-engine"
           }
         },
         "required": [
@@ -254,6 +264,18 @@
                 "snippet": {
                   "type": "string",
                   "maxLength": 30000
+                },
+                "engines": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "duckduckgo",
+                      "mwmbl",
+                      "wikipedia"
+                    ]
+                  },
+                  "maxItems": 3
                 }
               },
               "required": [
@@ -273,7 +295,10 @@
           },
           "provider": {
             "type": "string",
-            "const": "boardx-google"
+            "enum": [
+              "boardx-google",
+              "builtin-free"
+            ]
           },
           "candidateLimit": {
             "type": "number",
@@ -286,6 +311,35 @@
           "contentKind": {
             "type": "string",
             "const": "search-snippet"
+          },
+          "unavailableEngines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "engine": {
+                  "type": "string",
+                  "enum": [
+                    "duckduckgo",
+                    "mwmbl",
+                    "wikipedia"
+                  ]
+                },
+                "reason": {
+                  "type": "string",
+                  "enum": [
+                    "rate_limited",
+                    "unavailable"
+                  ]
+                }
+              },
+              "required": [
+                "engine",
+                "reason"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 3
           }
         },
         "required": [

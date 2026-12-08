@@ -7,7 +7,7 @@ const listPath = `/__fullstack_api${C.listMyInstances.path}`;
 function listResponse(response: Response) { return new URL(response.url()).pathname === listPath && response.request().method() === "GET"; }
 
 test("My runs preserves persisted raw goals and own visibility while locale changes do not reread", async ({ page }, info) => {
-  await info.attach("verification-boundary", { body: Buffer.from("Real API/PG reads of three seeded precondition instances in a private org; two owned rows visible. No workflow execution, model quality or approval behavior claim."), contentType: "text/plain" });
+  await info.attach("verification-boundary", { body: Buffer.from("Real API/PG reads of five seeded precondition instances in a private org; two owned rows visible in the selected project. No workflow execution, model quality or approval behavior claim."), contentType: "text/plain" });
   const reads: string[] = [];
   page.on("request", (request) => { if (request.method() === "GET" && new URL(request.url()).pathname === listPath) reads.push(request.url()); });
   await page.setViewportSize({ width: 1280, height: 1000 });
@@ -18,6 +18,7 @@ test("My runs preserves persisted raw goals and own visibility while locale chan
   await expect(page).toHaveURL(/\/home$/);
   const [initial] = await Promise.all([page.waitForResponse(listResponse), page.goto(`/workflows/runs?projectId=${encodeURIComponent(F.workflowRunsProjectId)}`)]);
   expect(initial.status()).toBe(200);
+  expect(new URL(initial.url()).searchParams.get("projectId")).toBe(F.workflowRunsProjectId);
   const before = C.listMyInstances.out.parse(await initial.json());
   expect(before.items).toHaveLength(2);
   expect(before.items.every((item) => item.initiatorUserId === F.workflowRunsUserId)).toBe(true);
@@ -32,6 +33,8 @@ test("My runs preserves persisted raw goals and own visibility while locale chan
   await expect(list).toContainText(`Goal: ${F.workflowRunsGoal}`);
   await expect(list).toContainText(F.workflowRunsKey);
   await expect(list).not.toContainText("Private peer goal");
+  await expect(list).not.toContainText("Other project goal");
+  await expect(list).not.toContainText("Personal run goal");
   await setShellLocale(page, "zh-CN");
   await expect(page.getByTestId("workflow-page-title")).toHaveText("我的运行");
   await expect(list).toContainText("已完成"); await expect(list).toContainText("失败");
@@ -56,5 +59,30 @@ test("My runs preserves persisted raw goals and own visibility while locale chan
   const after = C.listMyInstances.out.parse(await reload.json());
   expect(after.items).toEqual(before.items);
   await expect(page.getByTestId("workflow-page-title")).toHaveText("My runs");
-  await expect(list.locator(`a[href="/workflows/runs/${encodeURIComponent(F.workflowRunsInstanceId)}"]`)).toBeVisible();
+  await expect(list.locator(`a[href="/workflows/runs/${encodeURIComponent(F.workflowRunsInstanceId)}?projectId=${encodeURIComponent(F.workflowRunsProjectId)}"]`)).toBeVisible();
+
+  const approvalPath = `/__fullstack_api${C.listMyApprovals.path}`;
+  const approvals = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname === approvalPath && url.searchParams.get("projectId") === F.workflowRunsProjectId
+      && url.searchParams.get("includeDecided") !== "true";
+  });
+  const history = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname === approvalPath && url.searchParams.get("projectId") === F.workflowRunsProjectId
+      && url.searchParams.get("includeDecided") === "true";
+  });
+  await page.getByTestId("workflow-nav-approvals").click();
+  for (const response of await Promise.all([approvals, history])) {
+    expect(C.listMyApprovals.out.parse(await response.json())).toEqual({ items: [] });
+  }
+  await expect(page.getByTestId("workflow-decided-empty")).toBeVisible();
+  await page.getByTestId("workflow-nav-runs").click();
+  await expect(list.locator("li")).toHaveCount(2);
+  await page.goto(`/workflows/runs?projectId=${encodeURIComponent(F.workflowRunsProjectId + "-empty")}`);
+  await expect(page.getByTestId("workflow-run-list-empty")).toBeVisible();
+  await page.goto("/workflows/runs");
+  await expect(list.locator("li")).toHaveCount(4);
+  await expect(list).toContainText("Other project goal");
+  await expect(list).toContainText("Personal run goal");
 });
