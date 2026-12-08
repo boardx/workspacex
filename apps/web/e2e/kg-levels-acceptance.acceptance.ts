@@ -61,7 +61,7 @@ for (const [mode, orgId] of [["cloud", MODE_EVAL.cloudOrgId], ["local", MODE_EVA
       await expect(page.getByTestId(/^project-brain-promote-org-result-/).first()).toContainText("已记到组织记忆");
       await page.goto("/brain");
       await page.getByTestId("brain-tab-shared").click();
-      await page.getByRole("button", { name: "查看组织记忆", exact: true }).click();
+      await page.getByRole("link", { name: "查看组织记忆", exact: true }).click();
       await expect(page.getByTestId("brain-org-content")).toContainText("王芳");
       await page.screenshot({ path: info.outputPath(`${mode}-levels-org-memory.png`), fullPage: true });
     }

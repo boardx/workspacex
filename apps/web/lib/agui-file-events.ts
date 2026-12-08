@@ -81,7 +81,7 @@ export function useAguiFileEvents(): {
    * 可能在同一次挂载里先后到达，谁先到都不该把后到的那份（内容更完整，例如
    * `content` 字段）冲掉。
    */
-  readonly hydrate: (files: readonly ActiveFile[]) => void;
+  readonly hydrate: (files: readonly ActiveFile[], replaceUris?: readonly string[]) => void;
 } {
   const [order, setOrder] = React.useState<readonly string[]>([]);
   const [byUri, setByUri] = React.useState<ReadonlyMap<string, ActiveFile>>(new Map());
@@ -135,19 +135,21 @@ export function useAguiFileEvents(): {
     setByUri(new Map());
   }, []);
 
-  const hydrate = React.useCallback((incoming: readonly ActiveFile[]) => {
-    if (incoming.length === 0) return;
+  const hydrate = React.useCallback((incoming: readonly ActiveFile[], replaceUris: readonly string[] = []) => {
+    if (incoming.length === 0 && replaceUris.length === 0) return;
+    const replaced = new Set(replaceUris);
     setByUri((prev) => {
-      const additions = incoming.filter((f) => !prev.has(f.uri));
-      if (additions.length === 0) return prev;
       const next = new Map(prev);
-      for (const file of additions) next.set(file.uri, file);
+      for (const uri of replaced) next.delete(uri);
+      for (const file of incoming) {
+        if (!next.has(file.uri)) next.set(file.uri, file);
+      }
       return next;
     });
     setOrder((prev) => {
-      const additions = incoming.filter((f) => !prev.includes(f.uri)).map((f) => f.uri);
-      if (additions.length === 0) return prev;
-      return [...prev, ...additions];
+      const retained = prev.filter(uri => !replaced.has(uri));
+      const existing = new Set(retained);
+      return [...retained, ...incoming.filter(file => !existing.has(file.uri)).map(file => file.uri)];
     });
   }, []);
 

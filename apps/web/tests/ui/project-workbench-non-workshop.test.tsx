@@ -3,7 +3,7 @@
  * （前身：#4584 研究项目 / 用户洞察的工作台；两类已并入 `general`。）
  *
  * 钉住：
- *   1. 每种容器一份显式 tab 清单：通用项目 = 概览 / 内容 / 大脑 / 成果 / 设置；工作坊仍是七个。
+ *   1. 每种容器一份显式 tab 清单：通用项目 = 概览 / 增长飞轮 / 内容 / 大脑 / 成果 / 设置；工作坊仍是七个。
  *   2. URL 上手敲工作坊专属 tab（`?tab=live`）⇒ 落回概览；`?tab=research&sub=…`（各 Studio 返回链接 /
  *      证据引用）⇒ 通用项目的「内容」对应筛选 /「大脑」。
  *   3. 概览：项目名、成员、各类内容数量、最近更新、项目大脑摘要（全部来自已有接口），不渲染工作坊卡片。
@@ -15,7 +15,7 @@
  */
 import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { I18nProvider } from "@/lib/i18n/provider";
 import { LanguageSwitcher } from "@/components/shell/language-switcher";
 import { ApiError, SESSION_TOKEN_STORAGE_KEY } from "@/lib/api-client";
@@ -37,6 +37,10 @@ const fetchProjectKnowledge = vi.fn();
 const fetchProjectReasoning = vi.fn();
 const pushMock = vi.fn();
 const listTasks = vi.fn();
+
+vi.mock("@/components/project/project-member-chat", () => ({
+  ProjectMemberChat: ({ projectId, active }: { projectId: string; active: boolean }) => <span data-testid="member-chat-fixture">{projectId}:{String(active)}</span>,
+}));
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/projects/p-rp", useRouter: () => ({ push: pushMock, replace: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/components/shell/app-shell", () => ({
@@ -116,17 +120,18 @@ const overviewOf = (kind: "workshop" | "general") => ({
   currentAgendaSegment: null, roleCounts: null, backflow: [], blueprint: null,
 });
 
-function renderWorkbench(tab: "overview" | "content" | "brain" | "results" | "research" | "live" | "todo" | "settings", sub: string | null = null) {
+function renderWorkbench(tab: "overview" | "growth" | "content" | "brain" | "results" | "research" | "live" | "todo" | "settings", sub: string | null = null) {
   return render(<ProjectWorkbench uiState="default" tab={tab} view="facilitator" sub={sub} qs={{}} projectId="p-rp" />);
 }
 
 describe("lib：每种容器一份显式 tab 清单", () => {
-  it("通用项目 = 概览 / 内容 / 大脑 / 成果 / 设置；工作坊与未知种类是七个；别名与回落", () => {
-    expect(tabDefsForKind("general").map((t) => t.label)).toEqual(["概览", "内容", "大脑", "成果", "设置"]);
-    expect(tabDefsForKind("general").map((t) => t.key)).toEqual(["overview", "content", "brain", "results", "settings"]);
+  it("通用项目 = 概览 / 增长飞轮 / 内容 / 大脑 / 成果 / 设置；工作坊与未知种类是七个；别名与回落", () => {
+    expect(tabDefsForKind("general").map((t) => t.label)).toEqual(["概览", "增长飞轮", "内容", "大脑", "成果", "设置"]);
+    expect(tabDefsForKind("general").map((t) => t.key)).toEqual(["overview", "growth", "content", "brain", "results", "settings"]);
     expect(tabDefsForKind("workshop")).toBe(TAB_DEFS_BY_KIND.workshop);
     expect(tabDefsForKind("workshop").map((t) => t.key)).toEqual(["overview", "research", "prep", "live", "results", "todo", "settings"]);
     expect(tabDefsForKind(null)).toHaveLength(7);
+    expect(resolveTabForKind("growth", "workshop")).toBe("overview");
     expect(resolveTabForKind("live", "general")).toBe("overview");
     expect(resolveTabForKind("settings", "general")).toBe("settings");
     expect(resolveTabForKind("research", "general", "survey")).toBe("content");
@@ -190,15 +195,180 @@ describe("#4615 通用项目的工作台", () => {
   });
   afterEach(() => {
     window.localStorage.clear();
+    vi.unstubAllEnvs();
   });
 
-  it("主标签：概览 / 内容 / 大脑 / 成果 / 设置，不含工作坊专属屏；类型标签「项目」", async () => {
+  it("宁越能源默认直达 A24，飞轮内可查证据并保留原生白板与成果链接", async () => {
+    const projectId = "prj-b7dcca5e-3ea9-406f-abf8-626d84c1153b";
+    const boardId = "a7dc0838-15ba-492a-8ff8-e9683e1b8c5c";
+    getProjectOverview.mockResolvedValue({ ...overviewOf("general"), projectId, name: "宁越能源" });
+    listProjectResources.mockResolvedValue({ ...RESOURCES, items: [res("whiteboard", boardId, "宁越能源 A24", "")] });
+    render(<ProjectWorkbench uiState="default" tab="overview" defaultTab view="facilitator" sub={null} qs={{}} projectId={projectId} />);
+    expect(await screen.findByRole("heading", { name: "在原范围续约并补证" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "咨询项目室" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "概览" })).toHaveAttribute("href", expect.stringContaining("tab=overview"));
+    expect(await screen.findByRole("link", { name: "继续白板共创" })).toHaveAttribute("href", expect.stringContaining(boardId));
+    expect(screen.getByRole("link", { name: /A24-T24/ })).toHaveAttribute("href", expect.stringContaining("sub=delivery-A24-T24"));
+    fireEvent.click(screen.getByText("增长飞轮", { exact: true }));
+    expect(screen.getByTestId("consulting-growth-details")).toHaveAttribute("open");
+    expect(screen.getByText(/EN-V1/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: /跨园区复用/ }));
+    expect(screen.getByText(/EN-P1/)).toBeVisible();
+    expect(screen.getByText(/取得新园区授权后/)).toBeVisible();
+  });
+
+  it("澄海零售从默认 A01 走到 A24，覆盖 24 步、33 项成果和正确纸型", async () => {
+    const projectId = "prj-5d1193ef-0cca-46ca-90da-de640aa768bc";
+    const boardId = "06f7aee4-a159-415b-8fe8-ec2958dcf0a5";
+    const maauId = "e81b0198-f3d1-4685-90a2-689737756426";
+    getProjectOverview.mockResolvedValue({ ...overviewOf("general"), projectId, name: "澄海零售" });
+    listProjectResources.mockResolvedValue({
+      ...RESOURCES, items: [res("whiteboard", boardId, "方案阶段白板", ""), res("whiteboard", maauId, "MAAU", "")],
+    });
+    const open = (step: number | null) => (
+      <ProjectWorkbench uiState="default" tab={step === null ? "overview" : "growth"} defaultTab={step === null}
+        view="facilitator" sub={step === null ? null : `consulting-A${String(step).padStart(2, "0")}`} qs={{}} projectId={projectId} />
+    );
+    const view = render(open(null));
+    expect(await screen.findByRole("heading", { name: /核定 CS-LOW 诊断投入/ })).toBeVisible();
+    expect(screen.getByRole("link", { name: "全部 33 项成果" })).toHaveAttribute("href", expect.stringContaining("sub=delivery"));
+    const outputLinks = new Set<string | null>();
+    for (let stage = 1; stage <= 24; stage += 1) {
+      view.rerender(open(stage));
+      const code = `A${String(stage).padStart(2, "0")}`;
+      expect(screen.getByRole("link", { name: new RegExp(`^${code} `) })).toHaveAttribute("aria-current", "step");
+      expect(screen.getByText("负责角色").nextElementSibling?.textContent).toBeTruthy();
+      for (const output of within(screen.getByRole("region", { name: "本步骤成果" })).getAllByRole("link")) {
+        expect(output).toHaveTextContent(output.textContent?.includes("A11-T11") ? "A1" : "A3");
+        outputLinks.add(output.getAttribute("href"));
+      }
+      if (stage === 11) {
+        expect(screen.getByRole("link", { name: /A11-T11/ })).toHaveTextContent("A1 · 案例待补证");
+        expect(await screen.findByRole("link", { name: "打开阶段协作白板" })).toHaveAttribute("href", expect.stringContaining(boardId));
+        expect(screen.getByRole("link", { name: "打开 A1 MAAU 共创画布" })).toHaveAttribute("href", expect.stringContaining(maauId));
+      }
+      if (stage === 20) expect(screen.getByRole("link", { name: /A20-T20/ })).toHaveTextContent("待补证");
+    }
+    expect(outputLinks.size).toBe(33);
+  });
+
+  it("在通用项目成果内打开七阶段交付清单并按完整编号搜索", async () => {
+    getProjectOverview.mockResolvedValue(overviewOf("general"));
+    const view = renderWorkbench("results");
+    expect(await screen.findByRole("link", { name: "客户交付评审" })).toHaveAttribute("href", expect.stringContaining("sub=delivery"));
+    view.unmount();
+
+    renderWorkbench("results", "delivery");
+    expect(await screen.findByRole("heading", { name: "七阶段交付清单" })).toBeVisible();
+    expect(screen.getByRole("link", { name: /价值复盘与扩围/ })).toHaveAttribute("href", expect.stringContaining("sub=delivery-7"));
+    fireEvent.change(screen.getByRole("searchbox", { name: "搜索阶段成果" }), { target: { value: "A19-D02" } });
+    expect(screen.getByRole("link", { name: /A19-D02.*生产发布决定单/ })).toHaveAttribute("href", expect.stringContaining("sub=delivery-A19-D02"));
+    expect(screen.queryByRole("link", { name: /试点去留决定单/ })).toBeNull();
+  });
+
+  it("交付清单只使用本项目明确匹配的固定版，保留待核对和待附状态", async () => {
+    const row = (version: number, title: string, mode: "pinned" | "live" = "pinned") => ({
+      bindingId: `binding-${title}-${version}`, artifactId: title, title, mode, badge: mode,
+      version, pinnedBy: "u-owner", pinnedAt: "2026-09-28T10:00:00.000Z",
+    });
+    getProjectOverview.mockResolvedValue({ ...overviewOf("general"), backflow: [
+      row(2, "A17-T17 试点回执"),
+      row(1, "A18-D02 去留"),
+      row(3, "A18-D02 去留"),
+      row(4, "A19-D02 发布草稿", "live"),
+      row(7, "访谈提及 A19-D02"),
+    ] });
+    renderWorkbench("results", "delivery-5");
+    expect(await screen.findByTestId("project-delivery-A17-T17")).toHaveTextContent("版本 2");
+    expect(screen.getByTestId("project-delivery-A18-D02")).toHaveTextContent("多个固定版待核对");
+    expect(screen.getByTestId("project-delivery-A19-D02")).toHaveTextContent("待附固定版");
+  });
+
+  it("参与者从真实项目打开未发送的建议，继续原项目对话，回看原生白板与成果", async () => {
+    getProjectOverview.mockResolvedValue(overviewOf("general"));
+    renderWorkbench("growth");
+    await screen.findByTestId("project-growth-workbench");
+    expect(screen.getByRole("heading", { name: "客户为什么会选择我们？" })).toBeInTheDocument();
+    expect(screen.queryByTestId("growth-facilitator-note")).toBeNull();
+    const chat = new URL(screen.getByTestId("growth-primary-action").getAttribute("href")!, "https://workspace.test");
+    expect(chat.pathname).toBe("/chat");
+    expect(chat.searchParams.get("projectId")).toBe("p-rp");
+    expect(chat.searchParams.get("prefill")).toContain("客户为什么会选择我们？");
+    expect(chat.searchParams.get("prefill")).toContain("待验证假设");
+    expect(screen.getByTestId("growth-step-experiment")).toHaveAttribute("href", expect.stringContaining("participate%3Aexperiment"));
+    expect(await screen.findByTestId("growth-recent-chat")).toHaveAttribute("href", "/chat/th1?projectId=p-rp");
+    fireEvent.click(await screen.findByTestId("growth-board"));
+    expect(pushMock).toHaveBeenCalledWith(expect.stringContaining("participate%3Acustomer%3Awb1"), { scroll: false });
+    expect(screen.getByTestId("growth-results")).toHaveAttribute("href", expect.stringContaining("tab=results"));
+    expect(screen.getByTestId("growth-evidence")).toHaveAttribute("href", expect.stringContaining("tab=brain"));
+    expect(listProjectResources).toHaveBeenCalledWith("p-rp");
+  });
+
+  it("引导师直接回到指定议题，画飞轮使用关联的项目白板", async () => {
+    getProjectOverview.mockResolvedValue(overviewOf("general"));
+    renderWorkbench("growth", "facilitate:loop");
+    expect(await screen.findByTestId("growth-facilitator-note")).toHaveTextContent("收入与成本");
+    expect(screen.getByTestId("growth-step-loop")).toHaveAttribute("aria-current", "step");
+    expect(screen.getByTestId("growth-mode-participate")).toHaveAttribute("href", expect.stringContaining("participate%3Aloop"));
+    const boardAction = screen.getByTestId("growth-primary-action");
+    await waitFor(() => expect(boardAction).toHaveTextContent("在白板上共创"));
+    fireEvent.click(boardAction);
+    expect(pushMock).toHaveBeenCalledWith(expect.stringContaining("facilitate%3Aloop%3Awb1"), { scroll: false });
+    fireEvent.click(screen.getByText("本环节要交付什么"));
+    expect(screen.getByText("增长飞轮与瓶颈")).toBeVisible();
+  });
+
+  it("组员打开同一项目链接时，只有已关联的白板能嵌入", async () => {
+    getProjectOverview.mockResolvedValue(overviewOf("general"));
+    renderWorkbench("growth", "participate:loop:wb1");
+    const embedded = await screen.findByTestId("growth-embedded-board");
+    expect(embedded).toHaveTextContent("用户旅程白板");
+    expect(screen.getByRole("link", { name: "全屏打开" })).toHaveAttribute("href", "/studio/board/wb1?projectId=p-rp");
+    expect(screen.getByTestId("growth-ai-chat")).toHaveAttribute("href", expect.stringContaining("projectId=p-rp"));
+  });
+
+  it("外来白板 ID 不会加载协作编辑器或取代已关联的白板", async () => {
+    getProjectOverview.mockResolvedValue(overviewOf("general"));
+    renderWorkbench("growth", "participate:loop:other-project");
+    expect(await screen.findByTestId("growth-board-unavailable")).toBeInTheDocument();
+    expect(screen.queryByTestId("growth-embedded-board")).toBeNull();
+    expect(getBoard).not.toHaveBeenCalledWith("other-project");
+  });
+
+  it("已启用的组员讨论使用同一项目，收起后停止活动但保留已挂载窗口", async () => {
+    vi.stubEnv("NEXT_PUBLIC_ENABLE_PROJECT_MEMBER_CHAT", "1");
+    getProjectOverview.mockResolvedValue(overviewOf("general"));
+    renderWorkbench("growth");
+    fireEvent.click(await screen.findByTestId("growth-team-chat"));
+    expect(await screen.findByTestId("member-chat-fixture")).toHaveTextContent("p-rp:true");
+    fireEvent.click(screen.getByRole("button", { name: "收起组员讨论" }));
+    expect(screen.getByTestId("member-chat-fixture")).toHaveTextContent("p-rp:false");
+    expect(screen.getByTestId("growth-team-discussion")).not.toBeVisible();
+  });
+
+  it("成果回看使用原生发布页，并且不伪造项目成果", async () => {
+    getProjectOverview.mockResolvedValue(overviewOf("general"));
+    renderWorkbench("growth", "facilitate:review");
+    expect(await screen.findByTestId("growth-primary-action")).toHaveAttribute("href", expect.stringContaining("tab=results"));
+    expect(screen.getByText("讨论或白板内容发布后，从项目成果查找正式版本。")).toBeInTheDocument();
+  });
+
+  it("归档项目不给出新对话入口，仍可跳到项目既有对话", async () => {
+    getProjectOverview.mockResolvedValue({ ...overviewOf("general"), status: "archived" });
+    renderWorkbench("growth", "participate:experiment");
+    const mainAction = await screen.findByTestId("growth-primary-action");
+    expect(mainAction).toHaveTextContent("打开项目对话");
+    await waitFor(() => expect(mainAction).toHaveAttribute("href", "/chat/th1?projectId=p-rp"));
+    expect(screen.queryByText("在项目对话开始")).toBeNull();
+  });
+
+  it("主标签：概览 / 增长飞轮 / 内容 / 大脑 / 成果 / 设置，不含工作坊专属屏；类型标签「项目」", async () => {
     getProjectOverview.mockResolvedValue(overviewOf("general"));
     renderWorkbench("overview");
     await waitFor(() => expect(screen.getByTestId("project-header-meta")).toHaveTextContent("项目"));
     expect(screen.queryByTestId("project-access-denied")).toBeNull();
     expect(screen.queryByTestId("project-preview-bar")).toBeNull();
-    for (const t of ["overview", "content", "brain", "results", "settings"]) expect(screen.getByTestId(`project-tab-${t}`)).toBeInTheDocument();
+    for (const t of ["overview", "growth", "content", "brain", "results", "settings"]) expect(screen.getByTestId(`project-tab-${t}`)).toBeInTheDocument();
     expect(screen.getByTestId("project-tab-content")).toHaveTextContent("内容");
     expect(screen.getByTestId("project-tab-content")).toHaveAttribute("href", expect.stringContaining("tab=content"));
     for (const t of ["research", "prep", "live", "todo"]) expect(screen.queryByTestId(`project-tab-${t}`)).toBeNull();

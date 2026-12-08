@@ -412,18 +412,17 @@ it("owned live run error and cause follow locale without another authority read"
   expect(getAgentRun).toHaveBeenCalledTimes(reads);
 });
 
-it("history owned HTTP404 is rendered in the current locale without refetch or raw-code leakage", async () => {
-  listMessages.mockRejectedValue(new ApiError(404, null, null));
+it.each([403, 404])("unavailable history (%s) renders one state without a composer", async (status) => {
+  listMessages.mockRejectedValue(new ApiError(status, null, null));
   mountHistoryLocale();
   const banner = await screen.findByTestId("copilotkit-v2-history-error");
-  await waitFor(() => expect(banner).toHaveTextContent("HTTP 404"));
-  expect(banner).not.toHaveTextContent("http_404");
-  expect(banner).toHaveTextContent("message history");
+  expect(banner).toHaveTextContent("Conversation unavailable");
+  expect(banner).not.toHaveTextContent(String(status));
+  expect(screen.queryByTestId("chat-task-workbench-composer")).toBeNull();
   const reads = listMessages.mock.calls.length;
   fireEvent.click(screen.getByRole("button", { name: "Change history test locale" }));
   expect(screen.getByTestId("copilotkit-v2-history-error")).toBe(banner);
-  expect(banner).toHaveTextContent("HTTP 404");
-  expect(banner).not.toHaveTextContent("message history");
+  expect(banner).not.toHaveTextContent("Conversation unavailable");
   expect(listMessages).toHaveBeenCalledTimes(reads);
 });
 

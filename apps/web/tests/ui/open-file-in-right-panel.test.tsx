@@ -17,7 +17,7 @@ import {
 } from "@/lib/chat-workbench/panel-document";
 
 vi.mock("@/components/chat/workbench/agent-artifact-versions-panel", () => ({
-  AgentArtifactVersionsPanel: () => null,
+  AgentArtifactVersionsView: () => null,
 }));
 /** 取字节走鉴权 fetch，这里只关心「摆在哪」，把取字节替身掉。 */
 vi.mock("@/lib/use-authed-image-src", () => ({
