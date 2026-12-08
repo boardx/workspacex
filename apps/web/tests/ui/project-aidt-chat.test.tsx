@@ -17,7 +17,7 @@ vi.mock("@/features/aidt/lib/aidt-chat-saved-context", async (original) => ({ ..
 vi.mock("@/features/aidt/lib/aidt-chat-shared-context", async (original) => ({ ...await original<typeof import("@/features/aidt/lib/aidt-chat-shared-context")>(), loadAidtSharedChatContext: mocks.loadSharedContext }));
 vi.mock("@/features/aidt/lib/aidt-chat-return-context", async (original) => ({ ...await original<typeof import("@/features/aidt/lib/aidt-chat-return-context")>(), loadAidtReturnChatContext: mocks.loadReturnContext }));
 vi.mock("@/features/aidt/lib/live-aidt-stages", async (original) => ({ ...await original<typeof import("@/features/aidt/lib/live-aidt-stages")>(), readAidtEntityIntake: mocks.loadIntake }));
-vi.mock("@/components/session/session-provider", () => ({ useSession: () => ({ session: mocks.session }) }));
+vi.mock("@/components/session/session-provider", () => ({ useOptionalSession: () => ({ session: mocks.session }), useSession: () => ({ session: mocks.session }) }));
 vi.mock("@copilotkit/react-core/v2", () => ({ useAgentContext: mocks.context }));
 vi.mock("@/features/aidt/components/aidt-run-context-receipt",()=>({AidtRunContextReceipt:(props:any)=>{mocks.receipt(props);return props.runId?<div data-testid="observed-run-receipt">{props.runId}</div>:null;}}));
 vi.mock("@/components/chat/copilotkit-v2-shell", () => ({ CopilotKitV2Shell: function NativeShellStub(props: Record<string, unknown>) { mocks.shell(props); const selection=useCopilotKitV2AgentSelection(); mocks.pickAgent = selection.setSelectedAgentId; React.useEffect(() => { if (selection.restoreAgentFromHistory && props.initialThreadId === "bound") selection.setSelectedAgentId("previous-agent"); }, [selection.restoreAgentFromHistory, props.initialThreadId]); const host=useHostRunContext({orgId:mocks.session.currentOrgId,userId:mocks.session.userId,sessionToken:mocks.session.sessionToken,projectId:props.projectId as string,threadId:props.initialThreadId as string}); try { const turn=host.capture();mocks.turn(turn);mocks.host(turn.forwardedProps); } catch { mocks.host(null); } mocks.returnHref(useChatHostReturnHref(props.projectId as string)); const conversation = React.useContext(ChatHostConversationContext); return <div data-testid="chat-shell"><textarea aria-label="native-unsent-input" defaultValue="" /><button type="button" onClick={() => selection.setSelectedAgentId("alternative")}>{selection.selectedAgentId ?? "选择 Agent"}</button>{mocks.messages.map(message => <p key={message.id}>{message.content}</p>)}{conversation?.render(mocks.messages, false, false)}</div>; } }));
@@ -476,10 +476,11 @@ it("opens a card in its own conversation with a separate route to the scoped nat
   window.history.replaceState(null, "", "/aidt/p?step=1&entity=card");
   mocks.resolve.mockResolvedValue({ threadId: "native", skillName: "理解", versionId: "v1" });
   render(<ChatHostConversationContext.Provider value={{ target: null, render: () => <div>旧版工具</div> }}>
-    <ProjectAidtChat projectId="p" step={AIDT_STEPS[0]} thread={null} entityId="card" guide={<p>卡片进度</p>} />
+    <ProjectAidtChat projectId="p" step={AIDT_STEPS[0]} thread={null} entityId="card" guide={<p>卡片进度</p>} renderProblemCandidates={() => <button>生成三个候选命题</button>} />
   </ChatHostConversationContext.Provider>);
   expect(await screen.findByText("卡片进度")).toBeVisible();
   expect(screen.getAllByRole("textbox")).toHaveLength(1);
+  expect(screen.getByRole("button", { name: "生成三个候选命题" })).toBeVisible();
   expect(screen.queryByText("旧版工具")).toBeNull();
   const href = new URL(screen.getByRole("link", { name: /工具与历史对话/ }).getAttribute("href")!, window.location.href);
   expect(href.searchParams.get("entity")).toBe("card");

@@ -2,7 +2,7 @@
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { test, expect, type Page, type Locator } from '@playwright/test';
-import { designHtmlPage } from '@repo/contracts';
+import { designHtmlPage, designPrototype, designWorkbench } from '@repo/contracts';
 import { DESIGN_PROJECTS, routeDrafts, routeInbox, routeDesignWorkbench } from '../scripts/lib/design-loop-fixtures.mjs';
 import { clickMore } from './support/design-more';
 test.use({ launchOptions: process.env.PW_EXECUTABLE ? { executablePath: process.env.PW_EXECUTABLE } : {}, acceptDownloads: true });
@@ -124,4 +124,46 @@ test('HTML structure response invalidates selected ref before next message', asy
   await expect.poll(() => posted.length).toBe(2);
   expect(posted[0]?.focusRef).toMatch(/^r\d+$/);
   expect(posted[1]?.focusRef).toBeUndefined();
+});
+
+test('imports verified HTML pages, saves once, and reads the links after reload', async ({ page }) => {
+  let saved = designWorkbench.DesignProject.parse(project);
+  let saveCount = 0;
+  await routeDrafts(page, { empty: false });
+  await routeInbox(page, { empty: false });
+  await routeDesignWorkbench(page, { extraProjects: [project] });
+  await page.route(url => /\/pm-designs$/.test(url.pathname), async route => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    return route.fulfill({ json: { items: [saved] } });
+  });
+  await page.route(url => /\/pm-designs\/eval-HTML\/prototype\/patch$/.test(url.pathname), async route => {
+    saveCount++;
+    const ops = designPrototype.DesignPrototypePatch.parse(route.request().postDataJSON().ops);
+    const screens = designPrototype.applyPrototypePatch(
+      saved.prototype.map((root, index) => ({ ...(root === null ? {} : { root }), frame: saved.frames[index] ?? '', links: saved.frameLinks?.[index] ?? [] })),
+      ops,
+    );
+    saved = { ...saved, frames: screens.map(screen => screen.frame), prototype: screens.map(screen => screen.root ?? null), frameLinks: screens.map(screen => [...screen.links]), updatedAt: new Date().toISOString() };
+    await route.fulfill({ json: { project: saved } });
+  });
+  await page.goto('/preview/feedback-design-loop?scene=detail-eval&case=HTML');
+  await page.getByTestId('design-detail').waitFor();
+  await page.getByTestId('design-detail-more').click();
+  await page.getByRole('menuitem', { name: '导入原型页面' }).click();
+  const start = designHtmlPage.sanitizeHtmlPage('<main><h1>待确认</h1><button data-goto="1">确认草稿</button></main>').html;
+  const end = designHtmlPage.sanitizeHtmlPage('<main><h1>草稿已确认</h1><p>0041 · 草稿已确认</p></main>').html;
+  const bundle = [start, end].map((html, i) => ({ frame: ['待确认', '已确认'][i], root: { id: 'import-' + i, type: 'html', props: { html } } }));
+  const dialog = page.getByRole('dialog', { name: '导入原型页面' });
+  await dialog.getByLabel('原型页面 JSON').setInputFiles({ name: 'pages.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(bundle)) });
+  await expect(dialog.getByText('pages.json · 2 页')).toBeVisible();
+  expect(saveCount).toBe(0);
+  await dialog.getByRole('button', { name: '保存到当前原型' }).click();
+  await expect(dialog).toBeHidden();
+  expect(saveCount).toBe(1);
+  await page.reload();
+  await page.getByTestId('design-detail-view-single').click();
+  await page.getByTestId('design-detail-mode-preview').click();
+  await clickHtml(page, frame(page).getByRole('button', { name: '确认草稿' }));
+  await expect(frame(page).getByRole('heading', { name: '草稿已确认' })).toBeVisible();
+  await expect(frame(page).getByText('0041 · 草稿已确认')).toBeVisible();
 });

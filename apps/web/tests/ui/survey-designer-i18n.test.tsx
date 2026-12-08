@@ -129,7 +129,9 @@ it("keeps the authored title editor, selection and canonical type/chapter across
 it("keeps a pending type confirmation and only changes canonical data after explicit confirmation", () => {
   const changed = vi.fn(); show(<ControlledEditor changed={changed} />);
   fireEvent.change(screen.getByRole("combobox", { name: "题型" }), { target: { value: "rating" } });
-  const dialog = screen.getByRole("alertdialog", { name: "确认切换题型" }); language("en");
+  const dialog = screen.getByRole("alertdialog", { name: "确认切换题型" });
+  expect(within(dialog).getByRole("button", {name:"取消切换"})).toHaveFocus();
+  language("en");
   expect(screen.getByRole("alertdialog", { name: "Confirm question type change" })).toBe(dialog);
   expect(dialog).toHaveTextContent("Star rating"); expect(dialog).toHaveTextContent("options (2)");
   expect(changed).not.toHaveBeenCalled();

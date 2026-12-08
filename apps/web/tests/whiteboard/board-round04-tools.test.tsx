@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { createWhiteboardDocument, readObjects, WhiteboardCommandOrigin } from '@repo/whiteboard-core';
+import { STICKY_COLOR_PRESETS, createWhiteboardDocument, readObjects, WhiteboardCommandOrigin } from '@repo/whiteboard-core';
 import { CollaborativeEditor } from '@/components/whiteboard/collaborative-editor';
 import type { BoardFabricSurfaceProps } from '@/components/whiteboard/fabric/board-fabric-surface';
 
@@ -70,7 +70,7 @@ it('previews real colors, shapes and typography with submenu cues', () => {
     fireEvent.click(screen.getByTestId('board-sticky-default-blue'));
     fireEvent.click(screen.getByTestId('board-sticky-circle'));
     expect(screen.getByTestId('board-add-sticky').querySelector('[data-sticky-variant="circle"]')).toBeInTheDocument();
-    expect(screen.getByTestId('board-sticky-square').querySelector('[data-sticky-variant="square"]')).toHaveStyle({ backgroundColor: '#C6DDFF' });
+    expect(screen.getByTestId('board-sticky-square').querySelector('[data-sticky-variant="square"]')).toHaveStyle({ backgroundColor: STICKY_COLOR_PRESETS.blue });
     fireEvent.click(screen.getByTestId('board-add-text'));
     expect(parseFloat(screen.getByTestId('board-text-title').querySelector('span')!.style.fontSize)).toBeGreaterThan(parseFloat(screen.getByTestId('board-text-body').querySelector('span')!.style.fontSize));
     fireEvent.click(screen.getByTestId('board-add-shape'));

@@ -36,7 +36,7 @@ describe("AIDT verified local prebuild", () => {
     const receipt = JSON.parse(readFileSync(receiptFile(c), "utf8")) as { publicEnv: Record<string, string> }; receipt.publicEnv.NEXT_PUBLIC_ENABLE_AIDT = "0";
     write(receiptFile(c), JSON.stringify(receipt)); expect(checkAidtWebBuild(c).usable).toBe(false);
   });
-  it.each(["apps/web/app/page.tsx", "packages/ui/src/button.tsx", "pnpm-lock.yaml", "apps/web/next.config.mjs", "apps/web/e2e/support/board-provider-receipt-build.mjs"])("detects changed source/dependency input %s", async (file) => {
+  it.each(["apps/web/app/page.tsx", "packages/ui/src/button.tsx", "pnpm-lock.yaml", "apps/web/next.config.mjs", "apps/web/scripts/board-provider-receipt-build.mjs"])("detects changed source/dependency input %s", async (file) => {
     const c = fixture(); write(join(c.repoRoot, file), "original build input"); build(c); await recordAidtWebBuild(c); write(join(c.repoRoot, file), "changed"); expect(checkAidtWebBuild(c).usable).toBe(false);
   });
   it.each([".env", ".env.local", ".env.production", ".env.production.local"])("invalidates a receipt when actual Next dotenv input %s changes, without retaining its values", async (name) => {
