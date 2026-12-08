@@ -148,6 +148,9 @@ const fixtureEnv = {
   FULLSTACK_E2E_ARTIFACT_ID: FULLSTACK_E2E.artifactId,
   FULLSTACK_E2E_BOARD_ARTIFACT_ID: FULLSTACK_E2E.boardArtifactId,
   FULLSTACK_E2E_SENTINEL_FILE: FULLSTACK_E2E.sentinelFile,
+  FULLSTACK_E2E_BRAIN_PUBLICATION_USER_ID: FULLSTACK_E2E.brainPublicationUserId,
+  FULLSTACK_E2E_BRAIN_PUBLICATION_EMAIL: FULLSTACK_E2E.brainPublicationEmail,
+  FULLSTACK_E2E_BRAIN_PUBLICATION_PASSWORD: FULLSTACK_E2E.brainPublicationPassword,
   FULLSTACK_E2E_BRAIN_EMAIL: FULLSTACK_E2E.brainEmail,
   FULLSTACK_E2E_BRAIN_PASSWORD: FULLSTACK_E2E.brainPassword,
   FULLSTACK_E2E_BRAIN_USER_ID: FULLSTACK_E2E.brainUserId,
@@ -383,6 +386,8 @@ export default defineConfig({
         "fullstack-smoke.spec.ts",
         "chat-board-target-placement.spec.ts",
         "i18n-brain-navigation.spec.ts",
+        "chat-memory-recall-presentation.spec.ts",
+        "organization-brain-publication-journey.spec.ts",
         "i18n-public-design-share.spec.ts",
         "i18n-about-me.spec.ts",
         // Anonymous sharing layout/error regressions; real persistence uses its isolated API lane.
@@ -611,6 +616,7 @@ export default defineConfig({
         "board-feedback-20261005.spec.ts",
         // R09 owns disposable Boards/tenant and shares this existing isolated stack.
         "board-files-acceptance.spec.ts",
+        "board-file-mixed-preview.spec.ts",
       ],
       grepInvert: EMPTY_DB_TAG_RE,
       // Official imports must follow seeded empty-catalog checks and precede
@@ -877,6 +883,7 @@ export default defineConfig({
       env: {
         ...process.env,
         LOOPBACK_DEEP_AGENT_PROVIDER_PORT: deepAgentProviderPort,
+        LOOPBACK_DEEP_AGENT_PUBLISHED_MEMORY_PREFIX: FULLSTACK_E2E.publishedMemoryFixturePrefix,
       },
     },
     {

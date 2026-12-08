@@ -1,9 +1,10 @@
 "use client";
-import { RESOURCE_GRID_CLASS, RESOURCE_PAGE_CLASS } from "@/components/ui/resource-card";
+import { RESOURCE_GRID_CLASS, RESOURCE_PAGE_CLASS, ResourcePageHeader } from "@/components/ui/resource-card";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@/components/ui/dialog";
 import * as React from "react";
 import { TagInput, commitDraft } from "@/components/ui/tag-input";
-import { Plus, Search, Pencil, Trash2, Check, Loader2, ShieldAlert, PlugZap, X, MoreHorizontal } from "lucide-react";
+import { Plus, Search, Pencil, Trash2, Check, Loader2, ShieldAlert, PlugZap, X, MoreHorizontal, ArrowUpRight, LayoutGrid, List } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ResourceCard, ResourceCardTags } from "@/components/ui/resource-card";
@@ -21,6 +22,7 @@ import { humanTime } from "@/lib/human-time";
 import { LinkBadge } from "./badges";
 import { useDialogFocus } from "./use-dialog-focus";
 import { RefImagePicker } from "./ref-image-picker";
+import { WorkbenchCover } from "./workbench-cover";
 import {
   createProject as apiCreateProject,
   deleteProject as apiDeleteProject,
@@ -80,6 +82,19 @@ type Load =
   | { kind: "failed"; reason: { error: unknown } };
 
 const SEARCH_DEBOUNCE_MS = 300;
+const PROJECTS_PER_BATCH = 18;
+const EMPTY_PROJECTS: readonly DesignProject[] = [];
+const VIEW_STORAGE_KEY = "workbench:design-project-view";
+
+const LOCAL_3D_TEMPLATE = "local-3d";
+
+function openLocal3D(name: string) {
+  const params = new URLSearchParams({
+    name,
+    from: window.location.pathname === "/platform-admin/design-workbench" ? "admin" : "studio",
+  });
+  window.location.assign(`/studio/design-workbench/local-3d#${params.toString()}`);
+}
 
 export function DesignWorkbenchHome({
   state = "default",
@@ -95,6 +110,9 @@ export function DesignWorkbenchHome({
   const [load, setLoad] = React.useState<Load>({ kind: "loading" });
   /** 手上已经有结果、但正在按新的筛选条件重取——这时保留旧结果，别把屏清空。 */
   const [refreshing, setRefreshing] = React.useState(false);
+  const [refreshError, setRefreshError] = React.useState<{ error: unknown } | null>(null);
+  const inFlight = React.useRef<AbortController | null>(null);
+  const [revision, invalidateProjects] = React.useReducer((current: number) => current + 1, 0);
   const [dialog, setDialog] = React.useState<
     | null
     | { mode: "create"; template: ProjectTemplate; brief?: { readonly name: string; readonly problem: string } }
@@ -112,6 +130,8 @@ export function DesignWorkbenchHome({
    * 这一屏是漏网的那个。记的是「要删哪一个」，不是一个布尔——一次只确认一件事。
    */
   const [confirmDelete, setConfirmDelete] = React.useState<DesignProject | null>(null);
+  const returnDeleteFocus = React.useRef<HTMLElement | null>(null);
+  const cancelDeleteButton = React.useRef<HTMLButtonElement>(null);
   /**
    * 迭代 13（delta §4）：选中的过滤标签（交集）。
    *
@@ -121,6 +141,26 @@ export function DesignWorkbenchHome({
    */
   const [selectedTags, setSelectedTags] = React.useState<readonly string[]>([]);
   const [vocabulary, setVocabulary] = React.useState<readonly string[]>([]);
+  const [category, setCategory] = React.useState("all");
+  const [statusFilter, setStatusFilter] = React.useState("all");
+  const [order, setOrder] = React.useState("recent");
+  const [layout, setLayout] = React.useState<"grid" | "list">("grid");
+  const [limit, setLimit] = React.useState(PROJECTS_PER_BATCH);
+
+  React.useEffect(() => {
+    try {
+      if (window.localStorage.getItem(VIEW_STORAGE_KEY) === "list") setLayout("list");
+    } catch { /* The view still works when browser storage is unavailable. */ }
+  }, []);
+
+  function chooseLayout(next: "grid" | "list") {
+    setLayout(next);
+    try {
+      window.localStorage.setItem(VIEW_STORAGE_KEY, next);
+    } catch { /* The selection still applies in this tab. */ }
+  }
+
+  React.useEffect(() => setLimit(PROJECTS_PER_BATCH), [query, selectedTags, category, statusFilter, order]);
 
   React.useEffect(() => {
     const t = window.setTimeout(() => setQuery(queryInput.trim()), SEARCH_DEBOUNCE_MS);
@@ -133,31 +173,54 @@ export function DesignWorkbenchHome({
      * 触发的，于是打字的人看到的是「我的项目一闪没了、又回来」。**已经有结果时保留结果**，
      * 只在上面挂一条「正在筛…」；真正空手的那一次（首屏、重试）才给骨架。
      */
+    inFlight.current?.abort();
+    const controller = new AbortController();
+    inFlight.current = controller;
     setLoad((prev) => (prev.kind === "ready" ? prev : { kind: "loading" }));
     setRefreshing(true);
+    setRefreshError(null);
     try {
-      const out = await listMyProjects(query === "" ? undefined : query, selectedTags);
+      const out = await listMyProjects(query === "" ? undefined : query, selectedTags, controller.signal);
+      if (controller.signal.aborted) return;
       setLoad({ kind: "ready", items: [...out.items] });
-      if (selectedTags.length === 0) {
+      if (query === "" && selectedTags.length === 0) {
         setVocabulary([...new Set(out.items.flatMap((p) => p.tags))].sort((a, b) => a.localeCompare(b, "zh-CN")));
       }
     } catch (err) {
-      setLoad({ kind: "failed", reason: { error: err } });
+      if (controller.signal.aborted) return;
+      setLoad((prev) => prev.kind === "ready" ? prev : { kind: "failed", reason: { error: err } });
+      setRefreshError({ error: err });
     } finally {
-      setRefreshing(false);
+      if (!controller.signal.aborted) setRefreshing(false);
     }
   }, [query, selectedTags]);
 
   React.useEffect(() => {
     if (state !== "default") return;
     void reload();
-  }, [reload, state]);
+    return () => inFlight.current?.abort();
+  }, [reload, revision, state]);
 
-  if (state === "loading" || (state === "default" && load.kind === "loading")) {
+  const loaded = load.kind === "ready" ? load.items : EMPTY_PROJECTS;
+  const items = React.useMemo(() => {
+    const matches = loaded.filter((project) =>
+      (category === "all" || project.template === category) &&
+      (statusFilter === "all" || project.pushed === (statusFilter === "pushed")));
+    return order === "name"
+      ? [...matches].sort((a, b) => a.name.localeCompare(b.name, locale, { numeric: true }))
+      : matches;
+  }, [loaded, category, statusFilter, order, locale]);
+  const knownTags = React.useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const project of loaded) for (const tag of project.tags) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+    return new Map([...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], locale)));
+  }, [loaded, locale]);
+
+  if (state === "loading") {
     return (
       <div className={`${RESOURCE_PAGE_CLASS} ${RESOURCE_GRID_CLASS}`} data-testid="loading">
         {[0, 1, 2, 3, 4, 5].map((n) => (
-          <div key={n} className="h-32 animate-pulse rounded-card bg-muted" />
+          <div key={n} className="h-32 motion-safe:animate-pulse rounded-card bg-muted" />
         ))}
       </div>
     );
@@ -182,25 +245,29 @@ export function DesignWorkbenchHome({
             ? t("workbenchHome.loadFailedReason", { reason: describeFailure(reason.error, locale) })
             : t("workbenchHome.loadFailedBody")}
         </p>
-        <Button size="sm" variant="outline" className="mt-1" onClick={() => void reload()} data-testid="workbench-retry">{t("workbenchHome.retry")}</Button>
+        <div className="mt-1 flex flex-wrap justify-center gap-2">
+          <Button size="sm" variant="outline" onClick={() => void reload()} data-testid="workbench-retry">{t("workbenchHome.retry")}</Button>
+          <Button size="sm" variant="primary" onClick={() => setDialog({ mode: "create", template: "mobile" })} data-testid="workbench-new">
+            <Plus aria-hidden className="h-3.5 w-3.5" /> {t("workbenchHome.newDesign")}
+          </Button>
+        </div>
+        {dialog?.mode === "create" && (
+          <ProjectDialog
+            initial={{ template: dialog.template }}
+            editing={false}
+            localOnly
+            busy={false}
+            knownTags={new Map()}
+            onClose={() => setDialog(null)}
+          />
+        )}
       </div>
     );
   }
 
-  const items = load.kind === "ready" ? load.items : [];
-  /** 迭代 23：当前有没有筛选条件——决定"空"该说哪一句话（见下方空态）。 */
-  const filtering = query !== "" || selectedTags.length > 0;
-  /**
-   * 已有标签及用量——候选来自真实数据，不是写死的枚举（同模板库那份的判据）。
-   * ⚠ 不用 `useMemo`：这一段在「读不到」的提前 return **之后**，套 hook 会违反
-   * hooks 调用顺序（eslint `rules-of-hooks` 当场判红）。项目列表是几十条的量级，
-   * 每次渲染直接数一遍比把 hook 挪上去改动更小、也更不容易出错。
-   */
-  const knownTags: ReadonlyMap<string, number> = (() => {
-    const counts = new Map<string, number>();
-    for (const p of items) for (const t of p.tags) counts.set(t, (counts.get(t) ?? 0) + 1);
-    return new Map([...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "zh-CN")));
-  })();
+  const filtering = query !== "" || selectedTags.length > 0 || category !== "all" || statusFilter !== "all";
+  const clearSearch = () => { setQueryInput(""); setQuery(""); };
+  const clearFilters = () => { clearSearch(); setSelectedTags([]); setCategory("all"); setStatusFilter("all"); };
 
   /**
    * 迭代 23：`brief` 是空工作台上「拿这个开头」那几张卡片预填进去的一句话。
@@ -268,6 +335,7 @@ export function DesignWorkbenchHome({
         prev.kind === "ready" ? { ...prev, items: prev.items.map((p) => (p.id === projectId ? project : p)) } : prev,
       );
       setDialog(null);
+      invalidateProjects();
     } catch (err) {
       setActionError({ kind: "save", error: err });
     } finally {
@@ -281,6 +349,7 @@ export function DesignWorkbenchHome({
     try {
       await apiDeleteProject(projectId);
       setLoad((prev) => (prev.kind === "ready" ? { ...prev, items: prev.items.filter((p) => p.id !== projectId) } : prev));
+      invalidateProjects();
     } catch (err) {
       setActionError({ kind: "delete", error: err });
     } finally {
@@ -304,15 +373,11 @@ export function DesignWorkbenchHome({
 
   return (
     <div className={`${RESOURCE_PAGE_CLASS} flex min-h-full flex-col`} data-testid="design-workbench">
-      <div className="border-b border-border pb-4">
-        <h1 className="text-30 font-semibold tracking-tight">{t("workbenchHome.title")}</h1>
-        {/*
-          * 迭代 23：这句话原文是「**从模板起一个设计**，或把收件箱里的反馈深化成方案」——
-          * 而三张模板卡片在迭代 13 就删掉了（理由见下面那段注释）。**首屏第一句话在指一条
-          * 已经不存在的路**，而且这是新用户看到的第一行字。改成现在真实的两条路。
-          */}
-        <p className="mt-0.5 text-12 text-muted-foreground">{t("workbenchHome.intro")}</p>
-      </div>
+      <ResourcePageHeader title={t("workbenchHome.title")} description={t("workbenchHome.intro")} action={
+        <Button variant="primary" size="md" onClick={() => startCreate("mobile")} data-testid="workbench-new">
+          <Plus aria-hidden className="size-4" />{t("workbenchHome.newDesign")}
+        </Button>
+      } />
 
       {/*
         * 迭代 39：这条提示原来 3 秒后自己消失（三处各挂一个 `setTimeout`，且卸载时都不清）。
@@ -333,27 +398,35 @@ export function DesignWorkbenchHome({
         </div>
       )}
 
-      {confirmDelete !== null && (
-        <div
-          className="mx-6 mt-3 flex flex-wrap items-center gap-2 rounded-card border border-destructive/40 bg-destructive/10 px-3 py-1.5 text-12"
-          data-testid="workbench-delete-confirm"
-          role="alertdialog"
-          aria-label={t("workbenchHome.deleteTitle")}
-        >
-          <span className="min-w-0 flex-1">
-            {t("workbenchHome.deleteBody", { name: confirmDelete.name })}
-          </span>
-          <Button variant="outline" size="sm" data-testid="workbench-delete-cancel" onClick={() => setConfirmDelete(null)}>
-            {t("workbenchHome.cancelDelete")}
-          </Button>
-          <Button
-            variant="destructive"
-            size="sm"
-            data-testid="workbench-delete-yes"
-            onClick={() => { void handleDelete(confirmDelete.id); }}
-          >
-            {t("workbenchHome.delete")}
-          </Button>
+      <Dialog open={confirmDelete !== null} onOpenChange={(open) => { if (!open) setConfirmDelete(null); }}>
+        <DialogContent role="alertdialog" hideClose data-testid="workbench-delete-confirm"
+          onOpenAutoFocus={(event) => { event.preventDefault(); cancelDeleteButton.current?.focus(); }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            const target = returnDeleteFocus.current;
+            if (target instanceof HTMLButtonElement && target.isConnected && !target.disabled) target.focus();
+            else document.getElementById("workbench-design-search")?.focus();
+            returnDeleteFocus.current = null;
+          }}>
+          <DialogTitle>{t("workbenchHome.deleteTitle")}</DialogTitle>
+          <DialogDescription>{t("workbenchHome.deleteBody", { name: confirmDelete?.name ?? "" })}</DialogDescription>
+          <DialogFooter>
+            <Button ref={cancelDeleteButton} variant="outline" size="md" data-testid="workbench-delete-cancel" onClick={() => setConfirmDelete(null)}>
+              {t("workbenchHome.cancelDelete")}
+            </Button>
+            <Button variant="destructive" size="md" data-testid="workbench-delete-yes"
+              onClick={() => { if (confirmDelete) void handleDelete(confirmDelete.id); }}>
+              {t("workbenchHome.delete")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {refreshError !== null && load.kind === "ready" && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-control border border-warning/40 bg-warning/10 p-3 text-12"
+          role="alert" data-testid="workbench-refresh-error">
+          <p>{t("workbenchHome.refreshFailed", { reason: describeFailure(refreshError.error, locale) })}</p>
+          <Button variant="outline" size="sm" onClick={() => void reload()} data-testid="workbench-retry-refresh">{t("workbenchHome.retry")}</Button>
         </div>
       )}
 
@@ -378,31 +451,39 @@ export function DesignWorkbenchHome({
        */}
 
       {/* 我的设计项目 */}
-      <div className="flex flex-wrap items-center justify-between gap-2 py-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 py-4">
         <h2 className="text-14 font-semibold">
           {t("workbenchHome.myProjects")}
+          <span className="ml-2 text-12 font-normal tabular-nums text-muted-foreground" data-testid="workbench-count" aria-live="polite">
+            {t("workbenchHome.resultCount", { count: items.length })}
+          </span>
           {refreshing && load.kind === "ready" && (
             <span className="ml-2 text-11 font-normal text-muted-foreground" data-testid="workbench-refreshing" role="status">
               {t("workbenchHome.refreshing")}
             </span>
           )}
         </h2>
-        <div className="flex items-center gap-2">
-          <div className="relative">
+        <div className="flex w-full min-w-0 flex-wrap items-center gap-3 sm:w-auto">
+          <div className="relative min-w-48 flex-1 sm:flex-none">
             <Search aria-hidden className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={queryInput}
               onChange={(e) => setQueryInput(e.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") setQuery(queryInput.trim());
+                if (event.key === "Escape") clearSearch();
+              }}
               placeholder={searchPlaceholder(t("workbenchHome.searchBusiness"), locale)}
               aria-label={t("workbenchHome.searchAria")}
+              id="workbench-design-search"
               data-testid="workbench-search"
-              className="h-8 w-48 pl-7 pr-7 text-12"
+              className="h-9 w-full pl-7 pr-8 text-13 sm:w-64"
             />
             {/* 清空搜索原来只有「全选再删」一条路，而清空是这里最常用的下一步。 */}
             {queryInput !== "" && (
               <button
                 type="button"
-                onClick={() => setQueryInput("")}
+                onClick={clearSearch}
                 aria-label={t("workbenchHome.clearSearch")}
                 data-testid="workbench-search-clear"
                 className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-control p-0.5 text-muted-foreground transition-colors duration-fast hover:text-background-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -411,26 +492,54 @@ export function DesignWorkbenchHome({
               </button>
             )}
           </div>
-          <Button variant="primary" size="sm" onClick={() => startCreate("mobile")} data-testid="workbench-new">
-            <Plus aria-hidden className="h-3.5 w-3.5" /> {t("workbenchHome.newDesign")}
-          </Button>
+          <Select data-testid="workbench-category-filter" aria-label={t("workbenchHome.category")}
+            className="h-9 min-w-0" value={category} onValueChange={setCategory}
+            options={[{ value: "all", label: t("workbenchHome.allCategories") },
+              ...PROJECT_TEMPLATE_OPTIONS.map((value) => ({ value, label: projectTemplateDisplayLabel(value, locale) }))]} />
+          <Select data-testid="workbench-status-filter" aria-label={t("workbenchHome.statusFilter")}
+            className="h-9 min-w-0" value={statusFilter} onValueChange={setStatusFilter}
+            options={[{ value: "all", label: t("workbenchHome.allStatuses") },
+              { value: "pushed", label: t("workbenchHome.pushed") },
+              { value: "draft", label: t("workbenchHome.notPushed") }]} />
+          <Select data-testid="workbench-sort" aria-label={t("workbenchHome.order")}
+            className="h-9 min-w-0" value={order} onValueChange={setOrder}
+            options={[{ value: "recent", label: t("workbenchHome.recentOrder") }, { value: "name", label: t("workbenchHome.nameOrder") }]} />
+          <div role="group" aria-label={t("workbenchHome.viewMode")} className="flex items-center gap-1 rounded-control border border-border p-0.5">
+            <Button type="button" variant={layout === "grid" ? "secondary" : "ghost"} size="icon"
+              aria-label={t("workbenchHome.gridView")} aria-pressed={layout === "grid"} data-testid="workbench-view-grid" onClick={() => chooseLayout("grid")}>
+              <LayoutGrid aria-hidden className="size-4" />
+            </Button>
+            <Button type="button" variant={layout === "list" ? "secondary" : "ghost"} size="icon"
+              aria-label={t("workbenchHome.listView")} aria-pressed={layout === "list"} data-testid="workbench-view-list" onClick={() => chooseLayout("list")}>
+              <List aria-hidden className="size-4" />
+            </Button>
+          </div>
         </div>
       </div>
 
-      {vocabulary.length > 0 && (
-        <div className="pb-4" data-testid="workbench-tag-filter">
-          <TagFilterBar
-            tags={vocabulary.map((tag) => ({ tag }))}
-            selected={selectedTags}
-            onChange={setSelectedTags}
-            prefix="workbench"
-            business={t("workbenchHome.business")}
-            match="all"
-          />
+      {(vocabulary.length > 0 || filtering) && (
+        <div className="flex flex-wrap items-center gap-2 pb-4" data-testid="workbench-tag-filter">
+          {vocabulary.length > 0 && (
+            <TagFilterBar
+              tags={vocabulary.map((tag) => ({ tag }))}
+              selected={selectedTags}
+              onChange={setSelectedTags}
+              prefix="workbench"
+              business={t("workbenchHome.business")}
+              match="all"
+            />
+          )}
+          {filtering && <Button variant="ghost" size="sm" data-testid="workbench-clear-filters" onClick={clearFilters}>
+            <X aria-hidden className="size-3.5" />{t("workbenchHome.clearFilters")}
+          </Button>}
         </div>
       )}
 
-      {items.length === 0 ? (
+      {load.kind === "loading" ? (
+        <div className={RESOURCE_GRID_CLASS} data-testid="loading" aria-busy="true">
+          {[0, 1, 2].map((index) => <div key={index} className="h-64 motion-safe:animate-pulse rounded-card bg-muted" />)}
+        </div>
+      ) : items.length === 0 ? (
         filtering ? (
           /*
            * 迭代 23：**筛空不等于没有**。此前搜索或选标签之后一条都不剩时，屏上照样说
@@ -441,10 +550,10 @@ export function DesignWorkbenchHome({
           <div className="flex flex-1 flex-col items-center justify-center gap-2 p-16 text-center" data-testid="empty-filtered">
             <p className="text-14 font-medium">{t("workbenchHome.filteredEmpty")}</p>
             <p className="text-12 text-muted-foreground">
-              {t(query !== "" && selectedTags.length > 0 ? "workbenchHome.filteredBoth" : query !== "" ? "workbenchHome.filteredSearch" : "workbenchHome.filteredTags")}
+              {t("workbenchHome.filteredHint")}
             </p>
             <Button variant="outline" size="sm" className="mt-1" data-testid="empty-clear-filter"
-              onClick={() => { setQueryInput(""); setSelectedTags([]); }}>
+              onClick={clearFilters}>
               {t("workbenchHome.clearFilters")}
             </Button>
           </div>
@@ -479,18 +588,31 @@ export function DesignWorkbenchHome({
           </div>
         )
       ) : (
-        <div className={RESOURCE_GRID_CLASS} data-testid="workbench-grid">
-          {items.map((p) => (
-            <ProjectCard
-              key={p.id}
-              project={p}
-              busy={busyId === p.id}
-              onOpen={() => onOpenProject?.(p.id)}
-              onEdit={() => setDialog({ mode: "edit", project: p })}
-              onDelete={() => { setActionError(null); setConfirmDelete(p); }}
-            />
-          ))}
-        </div>
+        <>
+          <div className={layout === "grid" ? RESOURCE_GRID_CLASS : "grid gap-2"} data-testid="workbench-grid" data-layout={layout} aria-busy={refreshing}>
+            {items.slice(0, limit).map((p) => (
+              <ProjectCard
+                key={p.id}
+                project={p}
+                layout={layout}
+                busy={busyId === p.id}
+                onOpen={() => onOpenProject?.(p.id)}
+                onEdit={() => setDialog({ mode: "edit", project: p })}
+                onDelete={() => {
+                  returnDeleteFocus.current = document.getElementById(`design-project-menu-${p.id}`);
+                  setActionError(null);
+                  setConfirmDelete(p);
+                }}
+              />
+            ))}
+          </div>
+          {limit < items.length && (
+            <Button variant="outline" size="md" className="mx-auto mt-4" data-testid="workbench-load-more"
+              onClick={() => setLimit((previous) => previous + PROJECTS_PER_BATCH)}>
+              {t("workbenchHome.showMore", { count: items.length - limit })}
+            </Button>
+          )}
+        </>
       )}
 
       {dialog !== null && (
@@ -514,9 +636,10 @@ export function DesignWorkbenchHome({
 }
 
 function ProjectCard({
-  project, busy, onOpen, onEdit, onDelete,
+  project, layout, busy, onOpen, onEdit, onDelete,
 }: {
   project: DesignProject;
+  layout: "grid" | "list";
   busy: boolean;
   onOpen: () => void;
   onEdit: () => void;
@@ -529,7 +652,13 @@ function ProjectCard({
       title={project.name}
       /* 「2026/9/23」是机器时间：他要判断的是「这是不是我刚才那个」。同 `human-time.ts` 单源。 */
       subtitle={projectTemplateDisplayLabel(project.template, locale)}
-      meta={<time dateTime={project.updatedAt}>{humanTime(project.updatedAt)}</time>}
+      layout={layout}
+      density={layout === "list" ? "compact" : "comfortable"}
+      media={layout === "grid" ? <WorkbenchCover project={project} /> : undefined}
+      description={layout === "grid" ? project.problem || undefined : undefined}
+      meta={<time dateTime={project.updatedAt} title={new Date(project.updatedAt).toLocaleString(locale)}>
+        {t("workbenchHome.updated", { time: humanTime(project.updatedAt, Date.now(), locale) })}
+      </time>}
       badges={
         <>
           {project.linkedFeedbackId !== null && <LinkBadge text={t("inbox.fromFeedback")} testid={`project-link-${project.id}`} />}
@@ -543,7 +672,7 @@ function ProjectCard({
       menu={
         <Menu>
           <MenuTrigger asChild>
-            <Button variant="ghost" size="icon" aria-label={t("workbenchHome.moreActions", { name: project.name })} disabled={busy} data-testid={`project-more-${project.id}`}>
+            <Button variant="ghost" size="icon" aria-label={t("workbenchHome.moreActions", { name: project.name })} disabled={busy} id={`design-project-menu-${project.id}`} data-testid={`project-more-${project.id}`}>
               {busy ? <Loader2 aria-hidden className="h-4 w-4 animate-spin" /> : <MoreHorizontal aria-hidden className="h-4 w-4" />}
             </Button>
           </MenuTrigger>
@@ -561,8 +690,8 @@ function ProjectCard({
       /* design-delta `novice-workbench-list`：首屏可操作控件有预算（人类签核），每张卡只留「打开」+「⋯」两个控件，
            所以标题是纯文字，「打开」由这颗主按钮承担（沿用 `project-open-*` testid，屏幕阅读器读到项目名）。 */
       actions={
-        <Button variant="primary" size="sm" onClick={onOpen} disabled={busy} data-testid={`project-open-${project.id}`}>
-          {t("workbenchHome.openDesign")}<span className="sr-only">{t("workbenchHome.namedProject", { name: project.name })}</span>
+        <Button variant="outline" size="sm" onClick={onOpen} disabled={busy} data-testid={`project-open-${project.id}`}>
+          {t("workbenchHome.openDesign")} <ArrowUpRight aria-hidden className="size-3.5" /><span className="sr-only">{t("workbenchHome.namedProject", { name: project.name })}</span>
         </Button>
       }
     />
@@ -570,22 +699,27 @@ function ProjectCard({
 }
 
 function ProjectDialog({
-  initial, editing, busy, knownTags, onClose, onCreate, onSave,
+  initial, editing, localOnly = false, busy, knownTags, onClose, onCreate, onSave,
 }: {
   initial: { name?: string; template: ProjectTemplate; problem?: string; tags?: readonly string[] };
   /** `标签 → 有多少个设计在用`，由调用方从真实项目列表聚合——本弹窗不持有标签清单。 */
   knownTags: ReadonlyMap<string, number>;
   editing: boolean;
+  localOnly?: boolean;
   busy: boolean;
   onClose: () => void;
-  onCreate: (input: { name: string; template: ProjectTemplate; problem: string; tags: readonly string[]; intake?: readonly IntakeAnswer[]; refFiles?: readonly File[] }) => void;
+  onCreate?: (input: { name: string; template: ProjectTemplate; problem: string; tags: readonly string[]; intake?: readonly IntakeAnswer[]; refFiles?: readonly File[] }) => void;
   /** 编辑走 `updateProject`（.strict()，没有 intake）——所以这里的入参**不含** intake，类型上就不给带。 */
-  onSave: (input: { name: string; template: ProjectTemplate; problem: string; tags: readonly string[] }) => void;
+  onSave?: (input: { name: string; template: ProjectTemplate; problem: string; tags: readonly string[] }) => void;
 }) {
   const { locale, t } = useI18n();
-  const templateOptions = PROJECT_TEMPLATE_OPTIONS.map((value) => ({ value, label: projectTemplateDisplayLabel(value, locale) }));
+  const templateOptions = localOnly ? [] : PROJECT_TEMPLATE_OPTIONS.map((value) => ({ value, label: projectTemplateDisplayLabel(value, locale) }));
+  const local3DOption = { value: LOCAL_3D_TEMPLATE, label: t("workbenchHome.local3DCategory") };
+  const categoryOptions = editing ? templateOptions : [...templateOptions, local3DOption];
   const [name, setName] = React.useState(initial.name ?? "");
   const [template, setTemplate] = React.useState<ProjectTemplate>(initial.template);
+  const [local3DSelected, setLocal3DSelected] = React.useState(false);
+  const local3D = !editing && (localOnly || local3DSelected);
   const [problem, setProblem] = React.useState(initial.problem ?? "");
   /**
    * 标签用**全仓共用的** `TagInput`（2026-09-09 人类指令「统一体验」）。
@@ -610,7 +744,7 @@ function ProjectDialog({
    * 评测集里这是新建流程唯一卡住人的一步。没起名时拿「想做什么」的第一句当默认名，
    * 进去以后随时能改；API 不变（仍然收到一个非空 name）。
    */
-  const effectiveName = name.trim() !== "" ? name.trim() : defaultProjectName(problem);
+  const effectiveName = name.trim() || (local3D ? t("workbenchHome.local3DDefaultName") : defaultProjectName(problem));
   const canSubmit = effectiveName !== "" && !busy;
 
   /*
@@ -720,7 +854,18 @@ function ProjectDialog({
           <>
             <div className="flex flex-col gap-1">
               <span className="text-11 font-medium text-muted-foreground">{t("workbenchHome.category")}</span>
-              <Select options={templateOptions} placeholder={t("workbenchHome.selectCategory")} aria-label={t("workbenchHome.category")} value={template} onValueChange={(v) => setTemplate(v as ProjectTemplate)} data-testid="project-dialog-template" />
+              <Select
+                options={categoryOptions}
+                placeholder={t("workbenchHome.selectCategory")}
+                aria-label={t("workbenchHome.category")}
+                value={local3D ? LOCAL_3D_TEMPLATE : template}
+                onValueChange={(value) => {
+                  const selected = PROJECT_TEMPLATE_OPTIONS.find((option) => option === value);
+                  setLocal3DSelected(value === LOCAL_3D_TEMPLATE);
+                  if (selected !== undefined) setTemplate(selected);
+                }}
+                data-testid="project-dialog-template"
+              />
             </div>
             <div className="flex flex-col gap-1">
               <label htmlFor="project-name" className="text-11 font-medium text-muted-foreground">{t("workbenchHome.name")}</label>
@@ -729,17 +874,25 @@ function ProjectDialog({
                 ? <p className="text-10 text-muted-foreground" data-testid="err-name">{t("workbenchHome.nameOptional")}</p>
                 : <p className="text-10 text-muted-foreground" data-testid="name-default">{t("workbenchHome.defaultName", { name: effectiveName })}</p>)}
             </div>
-            <div className="flex flex-col gap-1">
-              <label htmlFor="project-problem" className="text-11 font-medium text-muted-foreground">
-                {t(editing ? "workbenchHome.background" : "workbenchHome.brief")}
-              </label>
-              <Textarea
-                id="project-problem" value={problem} onChange={(e) => setProblem(e.target.value)} rows={3}
-                placeholder={t(editing ? "workbenchHome.backgroundPlaceholder" : "workbenchHome.briefPlaceholder")}
-                data-testid="project-dialog-problem"
-              />
-            </div>
-            {!editing && <RefImagePicker files={refFiles} onChange={setRefFiles} disabled={busy} />}
+            {local3D ? (
+              <p className="text-11 text-muted-foreground" data-testid="project-dialog-local-3d-note">
+                {t("workbenchHome.local3DNote")}
+              </p>
+            ) : (
+              <>
+                <div className="flex flex-col gap-1">
+                  <label htmlFor="project-problem" className="text-11 font-medium text-muted-foreground">
+                    {t(editing ? "workbenchHome.background" : "workbenchHome.brief")}
+                  </label>
+                  <Textarea
+                    id="project-problem" value={problem} onChange={(e) => setProblem(e.target.value)} rows={3}
+                    placeholder={t(editing ? "workbenchHome.backgroundPlaceholder" : "workbenchHome.briefPlaceholder")}
+                    data-testid="project-dialog-problem"
+                  />
+                </div>
+                {!editing && <RefImagePicker files={refFiles} onChange={setRefFiles} disabled={busy} />}
+              </>
+            )}
           </>
         )}
 
@@ -778,7 +931,7 @@ function ProjectDialog({
           </div>
         )}
 
-        {(editing || step === "brief" || step === "review") && (
+        {!local3D && (editing || step === "brief" || step === "review") && (
           <div className="flex flex-col gap-1">
             <span className="text-11 font-medium text-muted-foreground">
               {t("workbenchHome.tagsMax", { count: DESIGN_PROJECT_MAX_TAGS })}
@@ -824,11 +977,16 @@ function ProjectDialog({
             </Button>
           )}
           <Button variant="ghost" size="sm" onClick={requestClose}>{t("workbenchHome.cancel")}</Button>
-          {!editing && step === "brief" && (
+          {local3D && (
+            <Button variant="primary" size="sm" data-testid="project-dialog-open-3d" onClick={() => openLocal3D(effectiveName.slice(0, 200))}>
+              {t("workbenchHome.local3DOpen")}
+            </Button>
+          )}
+          {!local3D && !editing && step === "brief" && (
             <>
               {/* 整段跳过：引导是帮忙不是关卡，跳过之后不再拦（delta §3.3 / 取舍 ④=A）。 */}
               <Button variant="ghost" size="sm" disabled={!canSubmit} data-testid="intake-skip-all"
-                onClick={() => onCreate({ name: effectiveName, template, problem: problem.trim(), tags: submitTags(), refFiles })}>
+                onClick={() => onCreate?.({ name: effectiveName, template, problem: problem.trim(), tags: submitTags(), refFiles })}>
                 {t("workbenchHome.skip")}
               </Button>
               <Button variant="primary" size="sm" disabled={!canSubmit || asking} data-testid="intake-ask"
@@ -851,8 +1009,8 @@ function ProjectDialog({
                 editing
                   // ⚠ 编辑走 `updateProject`，它的入参是 .strict() 且**没有** intake——
                   // 把空数组也捎上会被服务端判 400（e2e 实测，2026-09-08）。
-                  ? onSave({ name: effectiveName, template, problem: problem.trim(), tags: submitTags() })
-                  : onCreate({ name: effectiveName, template, problem: problem.trim(), tags: submitTags(), intake: answered(), refFiles })
+                  ? onSave?.({ name: effectiveName, template, problem: problem.trim(), tags: submitTags() })
+                  : onCreate?.({ name: effectiveName, template, problem: problem.trim(), tags: submitTags(), intake: answered(), refFiles })
               }
             >
               {busy && <Loader2 aria-hidden className="h-3.5 w-3.5 animate-spin" />}

@@ -1,6 +1,6 @@
 ---
 name: trend-analysis
-version: 1.0.1
+version: 1.0.2
 capability_id: WX-WORK-S168
 metadata:
   work:
@@ -601,6 +601,12 @@ metadata:
 ## 这个 Skill 解决什么问题
 
 回答一个问题：「这条时间序列（或这组带日期的信号）在去掉日历、季节和口径变化之后，是否存在一个真实、持续的方向性变化？从什么时候开始、多大、有多确定、最多能说到什么程度？」
+
+## 用调整后的序列判断方向
+
+1. 先核验时间粒度、缺口和定义断点，再使用授权执行器做季节处理。保留执行器返回的 `seasonalMethod`、检验结果与 `slope.ci95`。若执行器采用经典移动平均分解，输出 `seasonalMethod = "classical-ma"`。
+2. 在数据足够、可比、未发现可支持的方向反转时，若调整后的趋势检验 p 值不低于显著性水平（默认 0.05），且最近观测段的斜率区间包含 0，设 `persistence = "no-trend"`、`allowedAssertion = "state-no-trend"`。说明观测值没有支持方向性变化，并保留报告中的斜率区间。数据不足或无法计算时用 `indeterminate`。
+3. 图表交接仅涵盖已观测的时间段及有证据的断点或标注。
 
 ## 输入 / 输出契约
 

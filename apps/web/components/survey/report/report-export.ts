@@ -2,7 +2,7 @@ import { surveyRuntimeMessages, surveyReportImageMissingMessage } from "@/lib/su
 import type { survey } from "@repo/contracts";
 import { surveyReportShareBlockedReason } from "@repo/contracts/survey-report";
 import { reportChartSvg } from "./report-chart";
-import { reportNumber } from "./report-document";
+import { reportFileTitle, reportNumber } from "./report-format";
 import { surveyInsightAction, surveySampleNotice } from "./report-sample-qualification";
 
 function loadImage(url: string): Promise<HTMLImageElement> {
@@ -150,6 +150,7 @@ export async function buildSurveyReportWord(
               new ImageRun({
                 type: "png",
                 data: image.data,
+                altText: { name: block.title, description: block.caption || block.title },
                 transformation: { width: image.width, height: image.height },
               }),
             ],
@@ -165,7 +166,7 @@ export async function buildSurveyReportWord(
         } else if (!block.rows.length) paragraph("暂无可展示数据");
         else if (block.type === "metric") {
           for (const row of block.rows) paragraph(`${[row.label, row.group].filter(Boolean).join(" · ")}：${reportNumber(row.value)}（有效样本 ${row.count}）`);
-        } else if (["table", "gap"].includes(block.type)) {
+        } else if (["table", "gap", "bar", "line", "radar"].includes(block.type)) {
           const values = [
             [
               "指标",
@@ -224,6 +225,7 @@ export async function buildSurveyReportWord(
   }
   return Packer.toBlob(
     new Document({
+      title: report.title,
       styles: {
         default: { document: { run: { font: "Noto Sans SC", size: 22 } } },
       },
@@ -248,7 +250,7 @@ export async function exportSurveyReportWord(
     url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = `${report.title.replace(/[\\/:*?"<>|]/g, "-") || "调研报告"}.docx`;
+  link.download = `${reportFileTitle(report.title)}.docx`;
   document.body.append(link);
   link.click();
   link.remove();

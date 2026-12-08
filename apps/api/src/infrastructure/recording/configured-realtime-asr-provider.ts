@@ -49,6 +49,8 @@ import {Logger} from "@nestjs/common";
 import type {AsrRequestAccounting,AsrAccountingContext} from "../../application/recording/asr-request-accounting";
 import { WebSocket } from "ws";
 import { randomUUID } from "node:crypto";
+import { isLoopbackBaseUrl } from "../agent-run/loopback-provider-aliases";
+import { readDeploymentEdition } from "../deployment/edition";
 import {
   AsrNotConfiguredError,
   type AsrAudioFormat,
@@ -184,6 +186,7 @@ function validTranscriptIdentity(value: unknown): value is string {
 
 export class ConfiguredRealtimeAsrProvider implements AsrProviderPort {
   private readonly config: ProviderConfig | null;
+  private readonly onDevice: boolean;
   private readonly pendingReceipts = new PendingCreditReceipts();
   private readonly logger=new Logger(ConfiguredRealtimeAsrProvider.name);
 
@@ -191,6 +194,8 @@ export class ConfiguredRealtimeAsrProvider implements AsrProviderPort {
     this.config = config !== null && config.turnDetectionSilenceMs === undefined
       ? { ...config, turnDetectionSilenceMs: DEFAULT_ASR_TURN_SILENCE_MS }
       : config;
+    this.onDevice = readDeploymentEdition() === "local"
+      && config?.provider === "local-gateway" && isLoopbackBaseUrl(config.baseUrl);
   }
 
   get modelRef(): string | undefined { return this.config?.model; }
@@ -214,16 +219,18 @@ export class ConfiguredRealtimeAsrProvider implements AsrProviderPort {
     // 就已经用这个参数（缺省时用一个这个账号未必有权限的默认模型）初始化了会话，
     // 之后再用 `session.update` 改模型已经太晚——连接可能已经因为默认模型不可用被关闭。
     const url = `${config.baseUrl}?model=${encodeURIComponent(config.model)}`;
-    if(this.productQuotaEnabled&&!this.nativeAdmission)throw new Error("ASR_NATIVE_ADMISSION_REQUIRED");
-    if((this.accounting||this.productQuotaEnabled)&&!options?.accountingContext)throw new Error("ASR_ACCOUNTING_CONTEXT_REQUIRED");
+    const requiresProductQuota = this.productQuotaEnabled && !this.onDevice;
+    if(requiresProductQuota&&!this.nativeAdmission)throw new Error("ASR_NATIVE_ADMISSION_REQUIRED");
+    if((this.accounting||requiresProductQuota)&&!options?.accountingContext)throw new Error("ASR_ACCOUNTING_CONTEXT_REQUIRED");
     options?.signal?.throwIfAborted();
     if (!await this.pendingReceipts.recover()) throw new Error("ASR_ACCOUNTING_REPAIR_REQUIRED");
     options?.signal?.throwIfAborted();
     const request={requestId:randomUUID(),modelProvider:config.provider,modelId:config.model,startedAt:new Date().toISOString()};
-    const admitted=this.productQuotaEnabled?await ("start" in this.nativeAdmission!
+    const admitted=requiresProductQuota?await ("start" in this.nativeAdmission!
       ?this.nativeAdmission!.start(options!.accountingContext!,{...request,audio})
       :prepareAsrAiAdmission(options!.accountingContext!,{...request,audio},this.nativeAdmission!)):undefined;
-    const receipt=admitted??(this.accounting?await this.accounting.start(options!.accountingContext!,request):undefined);
+    const accountingRequest = this.onDevice ? { ...request, onDevice: true as const } : request;
+    const receipt=admitted??(this.accounting?await this.accounting.start(options!.accountingContext!,accountingRequest):undefined);
     let queuedPcmBytes=0,wasCancelled=false,terminal:Promise<void>|undefined;
     const account=(outcome:'succeeded'|'failed')=>{
       if(receipt&&!terminal){

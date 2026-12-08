@@ -1,6 +1,6 @@
 ---
 name: account-planning
-version: 1.0.2
+version: 1.0.3
 capability_id: WX-WORK-S023
 metadata:
   work:
@@ -1048,6 +1048,14 @@ metadata:
 ## 这个 Skill 解决什么问题
 
 按七段顺序（snapshot → goals → where we are → stakeholder coverage → opportunity map → risks → action plan）产出单账户计划；转写/邮件内容只作提议不直接写回；MAP 三周未更新标记为陈旧。
+
+## 证据与拓展计划核对
+
+先建立计划中的购买单元、客户目标、角色覆盖、产品足迹和时点信号，再生成对应白区。`evidenceRefs`、`sourceRef` 只引用本次有权限读取的原始来源标识；`scoreBasis` 引用计划中可复算的目标、角色格、足迹或信号 ID。
+
+每个白区项的 `total` 为四个因子之和。目标关联以可核实的业务对应关系选证。来源允许时，直接指向本单元且不早于 90 天的 S021 信号计 3 分，时间范围内本单元的预算、招标或续约计 2 分，90 天内仅指向整个账户的 S021 信号计 1 分，无有效信号计 0 分。合作足迹、接触路径和时点分别选择满足实体文档档位的最高分来源。无已知接触路径时记 0，`coverageCell` 为 null，并省略该格的 `footprintId`。跨购买单元已核实的同产品足迹计 3 分，仅填写实际引用的 `footprintId`；只有依靠同购买单元跨产品的产品线档位时才填 `productLineRef`。核对分数与 `scoreBasis` 一致，并在 `whyNot` 写清还缺什么。
+
+拓展准入状态来自可读取的 S035 结果。已就绪且有可推进的白区时，提出指向该白区 ID 的 `handoff-to-s036` 动作；条件准入时写明待满足条件。阻塞时把白区全部标为 `parked`，动作只指向相应的阻塞项。每条行动保持 `proposed`，到期日在计划时间范围内，且 `linkedTo` 引用本计划中的对象。摘要逐条包含能回链的 `[对象ID]`。只有 `opportunity-framing` 模式输出 `framingProposal`。有重复的开放商机先提议归并，只有归并时才给出字符串 `mergeTarget`。提议 `create-new` 前须有客户侧入站或双向的需求证据，否则使用 `hold`。
 
 ## 输入 / 输出契约
 

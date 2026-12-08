@@ -551,6 +551,7 @@ export const ADMIN_NAV_COUNT_SOURCES: Record<AdminModuleKey, AdminNavCountSource
   // 只认 agent/skill 两项口径明确，其余一律「—」，这里延续同一处置：抛错＝取不到）。
   "org-agent": () => { throw new Error("catalog count unavailable"); },
   "org-skill": () => { throw new Error("catalog count unavailable"); },
+  "org-tools": () => { throw new Error("tool count unavailable"); },
   "org-members": () => {
     throw new Error("org-members is a screen entry, not a countable list source in this mock table");
   },

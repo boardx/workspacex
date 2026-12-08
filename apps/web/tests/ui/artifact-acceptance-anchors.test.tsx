@@ -28,7 +28,7 @@ import { ChatTaskInspector, type ChatTaskInspectorProps } from "@/components/cha
 import type { ListThreadArtifactsOut } from "@/lib/live-chat";
 
 vi.mock("@/components/chat/workbench/agent-artifact-versions-panel", () => ({
-  AgentArtifactVersionsPanel: () => null,
+  AgentArtifactVersionsView: () => null,
 }));
 vi.mock("@/lib/live-chat", async (orig) => ({
   ...(await orig<object>()),

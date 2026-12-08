@@ -61,6 +61,15 @@ export function TagInput({
   readonly emptyHint?: string;
 }) {
   const { t: translate } = useI18n();
+  const inputRef = React.useRef<HTMLInputElement>(null);
+  const returnFocus = React.useRef(false);
+  React.useLayoutEffect(() => {
+    if (!returnFocus.current) return;
+    returnFocus.current = false;
+    const input = inputRef.current;
+    if (input?.disabled) input.parentElement?.querySelector<HTMLButtonElement>("button:last-of-type")?.focus();
+    else input?.focus();
+  }, [value]);
   const composing = React.useRef(false);
   const [uncontrolled, setUncontrolled] = React.useState("");
   const text = onDraftChange === undefined ? uncontrolled : draft;
@@ -79,10 +88,12 @@ export function TagInput({
     // 忽略大小写去重：「Client」「client」是同一个标签（lib/tag-utils.ts）
     if (hasTag(value, t)) { setNotice({ kind: "duplicate", tag: t }); return; }
     setNotice(t.length < normalized.length ? { kind: "truncated", tag: t } : null);
+    returnFocus.current = true;
     onChange([...value, t]);
   }
 
   function remove(tag: string): void {
+    returnFocus.current = true;
     onChange(value.filter((t) => !sameTag(t, tag)));
   }
 
@@ -130,7 +141,7 @@ export function TagInput({
             {tag}
           </TagChip>
         ))}
-        <input
+        <input ref={inputRef}
           className="min-w-32 flex-1 rounded-control bg-transparent text-12 outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed"
           placeholder={full ? "" : value.length === 0 ? translate("tags.placeholder") : ""}
           value={text}
