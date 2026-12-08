@@ -51,7 +51,10 @@ export const PERSONAL_BILLING_ENTRY = { href: "/billing", label: "额度与订�
 
 export function isNavDestination(pathname: string, href: string): boolean {
   const path = href.split("?", 1)[0];
-  return pathname === path || pathname.startsWith(`${path}/`);
+  const root = path === "/admin" && (pathname === "/org-admin" || pathname.startsWith("/org-admin/"))
+    ? "/org-admin"
+    : path;
+  return pathname === root || pathname.startsWith(`${root}/`);
 }
 
 export interface NavItem {

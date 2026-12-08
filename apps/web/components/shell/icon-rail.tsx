@@ -44,7 +44,7 @@ export function IconRail({
   avatarInitial: string;
   onLogout?: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const pathname = usePathname();
   const scrollArea = useRef<HTMLDivElement>(null);
   const previewNavigation = usePreviewNavigation();
@@ -73,7 +73,7 @@ export function IconRail({
     } else if (activeBounds.top < viewportBounds.top) {
       viewport.scrollTop -= Math.ceil(viewportBounds.top - activeBounds.top);
     }
-  }, [pathname, access?.platformOperator, identity.orgRole, previewNavigation, workspaceMessaging]);
+  }, [pathname, access?.platformOperator, identity.orgRole, locale, previewNavigation, workspaceMessaging]);
 
   return (
     <TooltipProvider delayDuration={300}>
@@ -133,7 +133,7 @@ export function IconRail({
               i > 0 && "mt-2 border-t border-border-subtle pt-2",
             )}
           >
-            {seg.label && <span aria-hidden title={seg.label} className="truncate px-1 text-center text-10 font-medium text-muted-foreground">{seg.label}</span>}
+            {seg.label && <span aria-hidden title={seg.label} className="break-words px-1 text-center text-10 leading-tight font-medium text-muted-foreground">{seg.label}</span>}
             {items.map((item) => {
               const destination = previewNavigation?.destinations?.[item.key];
               const active = destination?.active ?? isNavDestination(pathname, item.href);
@@ -155,7 +155,7 @@ export function IconRail({
                       aria-current={active ? "page" : undefined}
                       aria-label={previewUnread ? `${item.label}，${previewUnread.unreadLabel}` : item.label}
                       className={cn(
-                        "relative flex h-11 w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-control px-1 transition-colors duration-base",
+                        "relative flex min-h-11 w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-control px-1 py-1 transition-colors duration-base",
                         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                         active
                           ? "bg-accent font-semibold text-accent-foreground"
@@ -163,7 +163,7 @@ export function IconRail({
                       )}
                     >
                       <Icon aria-hidden className="size-4 shrink-0" />
-                      <span aria-hidden className="block max-w-full truncate text-11">{item.label}</span>
+                      <span aria-hidden className="block max-w-full break-words text-center text-11 leading-tight">{item.label}</span>
                       {previewUnread && <NavigationUnreadBadge count={previewUnread.unread} label={previewUnread.unreadLabel} />}
                     </Link>
                   </TooltipTrigger>

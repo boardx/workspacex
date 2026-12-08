@@ -86,7 +86,7 @@ describe("#3246 铃铛在图标导航栏里", () => {
   it("沿用导航项的纯图标体例，且未读为 0 时图标仍在、只是不显角标", async () => {
     serve([], 0);
     renderRail();
-    await waitFor(() => expect(trigger()).toHaveAccessibleName("任务提醒，0 条未读"));
+    await waitFor(() => expect(trigger()).toHaveAccessibleName("通知，0 条未读"));
     expect(trigger()).toHaveTextContent("");
     expect(trigger().querySelector("svg")).not.toBeNull();
     // 入口稳定：0 未读时按钮仍在 DOM 里，只有角标消失。
@@ -98,7 +98,7 @@ describe("#3246 铃铛在图标导航栏里", () => {
     await waitFor(() => expect(screen.getByTestId("task-notifications-badge")).toHaveTextContent("2"));
     // 角标是图形：真实计数只走 trigger 的 aria-label，读屏不读两遍（#3226 原有纪律）。
     expect(screen.getByTestId("task-notifications-badge")).toHaveAttribute("aria-hidden", "true");
-    expect(trigger()).toHaveAccessibleName("任务提醒，2 条未读");
+    expect(trigger()).toHaveAccessibleName("通知，2 条未读");
   });
 
   it("三件功能都在新位置可达：未读计数 / 全部标为已读 / 最近已读；a11y 契约随之搬过来", async () => {

@@ -142,70 +142,72 @@ export function ProjectsScreen() {
         </Button>
       ) : undefined} />
 
-      <div className="flex flex-wrap justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center rounded-md border border-border p-0.5" role="group" aria-label={t("projects.statusFilter")}>
-            <Button size="sm" variant={status === "active" ? "primary" : "ghost"} aria-pressed={status === "active"} data-testid="projects-status-active" onClick={() => selectStatus("active")}>
-              {t("projects.activeList")}
+      <section aria-label={t("projects.filters")} className="space-y-3 border-b border-border-subtle pb-3">
+        <div className="flex flex-wrap justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center rounded-md border border-border p-0.5" role="group" aria-label={t("projects.statusFilter")}>
+              <Button size="sm" variant={status === "active" ? "primary" : "ghost"} aria-pressed={status === "active"} data-testid="projects-status-active" onClick={() => selectStatus("active")}>
+                {t("projects.activeList")}
+              </Button>
+              <Button size="sm" variant={status === "archived" ? "primary" : "ghost"} aria-pressed={status === "archived"} data-testid="projects-status-archived" onClick={() => selectStatus("archived")}>
+                {t("projects.archivedList")}
+              </Button>
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              data-testid="projects-refresh"
+              onClick={() => refresh(orgId)}
+              disabled={listBusy}
+            >
+              {listBusy ? t("ui.loading") : t("common.refresh")}
             </Button>
-            <Button size="sm" variant={status === "archived" ? "primary" : "ghost"} aria-pressed={status === "archived"} data-testid="projects-status-archived" onClick={() => selectStatus("archived")}>
-              {t("projects.archivedList")}
-            </Button>
+            <div className="flex items-center rounded-md border border-border p-0.5" role="group" aria-label={t("projects.viewSwitch")}>
+              <Button
+                size="icon"
+                variant={viewMode === "card" ? "primary" : "ghost"}
+                aria-pressed={viewMode === "card"}
+                data-testid="projects-view-toggle-card"
+                onClick={() => setView("card")}
+                className="h-7 w-7"
+              >
+                <LayoutGrid aria-hidden className="h-3.5 w-3.5" />
+                <span className="sr-only">{t("projects.cardView")}</span>
+              </Button>
+              <Button
+                size="icon"
+                variant={viewMode === "list" ? "primary" : "ghost"}
+                aria-pressed={viewMode === "list"}
+                data-testid="projects-view-toggle-list"
+                onClick={() => setView("list")}
+                className="h-7 w-7"
+              >
+                <ListIcon aria-hidden className="h-3.5 w-3.5" />
+                <span className="sr-only">{t("projects.listView")}</span>
+              </Button>
+            </div>
           </div>
-          <Button
-            size="sm"
-            variant="outline"
-            data-testid="projects-refresh"
-            onClick={() => refresh(orgId)}
-            disabled={listBusy}
-          >
-            {listBusy ? t("ui.loading") : t("common.refresh")}
-          </Button>
-          <div className="flex items-center rounded-md border border-border p-0.5" role="group" aria-label={t("projects.viewSwitch")}>
-            <Button
-              size="icon"
-              variant={viewMode === "card" ? "primary" : "ghost"}
-              aria-pressed={viewMode === "card"}
-              data-testid="projects-view-toggle-card"
-              onClick={() => setView("card")}
-              className="h-7 w-7"
-            >
-              <LayoutGrid aria-hidden className="h-3.5 w-3.5" />
-              <span className="sr-only">{t("projects.cardView")}</span>
-            </Button>
-            <Button
-              size="icon"
-              variant={viewMode === "list" ? "primary" : "ghost"}
-              aria-pressed={viewMode === "list"}
-              data-testid="projects-view-toggle-list"
-              onClick={() => setView("list")}
-              className="h-7 w-7"
-            >
-              <ListIcon aria-hidden className="h-3.5 w-3.5" />
-              <span className="sr-only">{t("projects.listView")}</span>
-            </Button>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <div className="relative min-w-0 flex-1 sm:flex-none">
+              <Search aria-hidden className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={searchPlaceholder(t("ui.projects"), locale)}
+                aria-label={t("projects.search")}
+                data-testid="projects-search"
+                className="h-9 w-full pl-7 sm:w-56"
+              />
+            </div>
           </div>
         </div>
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <div className="relative min-w-0 flex-1 sm:flex-none">
-            <Search aria-hidden className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={searchPlaceholder(t("ui.projects"), locale)}
-              aria-label={t("projects.search")}
-              data-testid="projects-search"
-              className="h-9 w-full pl-7 sm:w-56"
-            />
-          </div>
-        </div>
-      </div>
 
-      {tagOptions.length > 0 ? (
-        <div data-testid="projects-tag-filters">
-          <TagFilterBar tags={tagOptions} selected={activeTags} onChange={setActiveTags} prefix="projects" business={t("ui.projects")} />
-        </div>
-      ) : null}
+        {tagOptions.length > 0 ? (
+          <div data-testid="projects-tag-filters">
+            <TagFilterBar tags={tagOptions} selected={activeTags} onChange={setActiveTags} prefix="projects" business={t("ui.projects")} />
+          </div>
+        ) : null}
+      </section>
 
       {listError ? (
         <div data-testid="projects-list-error">
