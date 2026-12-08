@@ -184,3 +184,45 @@ test('Board library loads generated thumbnails, updates after ACK, and rejects u
   }
   if (failures.length) throw new AggregateError(failures, 'Thumbnail primary acceptance failure followed by any owned cleanup failures');
 });
+
+test('keeps empty and failed thumbnail previews distinct without resizing the card', async ({ page, request }) => {
+  const token = await boardLogin(page);
+  const name = `Thumbnail error acceptance ${randomUUID()}`;
+  const empty = await createAcceptanceBoard(request, token, `${name} empty`);
+  const broken = await createAcceptanceBoard(request, token, `${name} broken`);
+  let releaseResponse!: () => void;
+  const delayedResponse = new Promise<void>(resolve => { releaseResponse = resolve; });
+  try {
+    await page.route(`**/whiteboards/${broken}/thumbnail`, async route => {
+      const original = await route.fetch();
+      await delayedResponse;
+      await route.fulfill({
+        response: original,
+        status: 200,
+        contentType: 'image/png',
+        body: 'invalid image bytes',
+      });
+    });
+
+    await page.goto('/studio/board');
+    await expect(page.getByTestId(`board-thumbnail-empty-${empty}`)).toHaveText('空白白板');
+    const card = page.getByTestId(`board-thumbnail-${broken}`);
+    const message = page.getByTestId(`board-thumbnail-empty-${broken}`);
+    await expect(message).toHaveText('正在生成预览…');
+    const loadingBox = await card.boundingBox();
+    expect(loadingBox?.height).toBeGreaterThan(0);
+
+    releaseResponse();
+    await expect(message).toHaveText('预览暂时无法加载');
+    await expect(card.locator('img')).toHaveCount(0);
+    const errorBox = await card.boundingBox();
+    expect(errorBox?.height).toBe(loadingBox?.height);
+    expect(errorBox?.width).toBe(loadingBox?.width);
+  } finally {
+    releaseResponse();
+    await Promise.all([
+      deleteOwnedConnectorFixture(request, token, empty, F.userId, `${name} empty`),
+      deleteOwnedConnectorFixture(request, token, broken, F.userId, `${name} broken`),
+    ]);
+  }
+});

@@ -116,7 +116,7 @@ export function TaskNotifications({sessionToken,onOpenThread,onOpenMessage,onRef
       <span className="relative flex items-center justify-center">
         <Bell className="h-4 w-4"/>
         {total>0&&<span data-testid="task-notifications-badge" aria-hidden="true"
-          className="absolute -right-2 -top-1.5 min-w-4 rounded-full bg-destructive px-1 text-10 leading-4 text-destructive-foreground">{total}</span>}
+          className="absolute -right-2 -top-1.5 min-w-4 rounded-full bg-destructive px-1 text-10 leading-4 text-destructive-foreground">{total > 99 ? "99+" : total}</span>}
       </span>
       {/* 未读为 0 时图标仍在，只是不显角标——入口不许时有时无（#3246）。 */}
     </Button>

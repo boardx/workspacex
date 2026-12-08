@@ -1346,9 +1346,17 @@ export function CopilotKitV2Shell({
                  "你还没有对话"，正是这次要避免的那种谎。
                ⚠ 文案措辞也跟着改了：搜索现在查的是全部历史，不是手上这一页，
                  所以"没搜到"这次是真的没有。 */
-            <p className="px-1 py-2 text-11 text-muted-foreground" data-testid="chat-task-workbench-thread-search-empty">
-              {t("chatEntry.noSearchResults", { query: appliedQuery })}
-            </p>
+            <div className="flex flex-col items-start gap-2 px-1 py-2">
+              <p role="status" className="max-w-full break-words text-11 text-muted-foreground" data-testid="chat-task-workbench-thread-search-empty">
+                {t("chatEntry.noSearchResults", { query: appliedQuery })}
+              </p>
+              <Button size="sm" variant="outline" onClick={() => {
+                setQuery("");
+                searchRef.current?.focus();
+              }}>
+                {t("chatEntry.clearSearch")}
+              </Button>
+            </div>
           ) : cards.length === 0 ? (
             <p className="px-1 py-2 text-11 text-muted-foreground">{t("chatEntry.emptyList")}</p>
           ) : (

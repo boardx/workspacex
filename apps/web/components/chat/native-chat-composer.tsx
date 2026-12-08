@@ -6,6 +6,7 @@ import { useContext } from "react";
 import { cn } from "@/lib/utils";
 
 import { useI18n } from "@/lib/i18n/provider";
+import { ChatNoAgentsHint } from "./chat-no-agents-hint";
 import { ComposerStatusBar } from "./chat-composer-status-bar";
 import { QueuedMessagesPanel } from "@/components/chat/workbench/queued-messages-panel";
 import { QueueNextTurnAction } from "@/components/chat/workbench/queue-next-turn-action";
@@ -76,11 +77,7 @@ return (<div
               </span>
             ) : null}
             {agentOptions.status === "ready" && agentOptions.agents.length === 0 ? (
-              <span className="text-11 text-muted-foreground" data-testid="copilotkit-v2-no-agents-hint">
-                {t("chatComposer.noAgentsBefore")}
-                <a href="/platform-admin/agent" className="mx-1 text-primary underline">{t("chatComposer.createAgent")}</a>
-                {t("chatComposer.noAgentsAfter")}
-              </span>
+              <ChatNoAgentsHint testId="copilotkit-v2-no-agents-hint" />
             ) : null}
             {/*
               转录方式（设计稿）：文字实时流入输入框——已确认为深色，识别中为浅灰并带光标。

@@ -27,7 +27,7 @@ export function WorkbenchCover({ project }: { project: DesignProject }) {
   }, [hasPreview]);
 
   return (
-    <div ref={ref} className="relative flex h-36 items-center justify-center overflow-hidden bg-muted" data-testid={`workbench-cover-${project.id}`}>
+    <div ref={ref} className="relative flex aspect-[2/1] items-center justify-center overflow-hidden bg-muted" data-testid={`workbench-cover-${project.id}`}>
       {hasPreview ? (
         <div className="pointer-events-none absolute inset-0 select-none" inert aria-hidden>
           {nearViewport && <WorkbenchCoverCanvas project={project} frame={frame} />}

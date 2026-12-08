@@ -229,16 +229,6 @@ export function DesignLoopDraftsScreen({
       {drafts.length === 0 ? (
         <div className="flex min-h-48 flex-col items-center justify-center gap-2 rounded-card border border-dashed border-border px-4 py-6 text-center" data-testid="empty">
           <p className="text-14 font-medium">{t("englishCleanup.noDrafts")}</p>
-          {/*
-            * 迭代 34：原文是「或在快速反馈里选『存为草稿』」——而"快速反馈"在哪，这一屏上
-            * 一个字都没说。指向一个用户找不到的入口，等于没指。说这一屏自己能做的那件事。
-            */}
-          <p className="max-w-sm text-12 text-muted-foreground">
-            {t("englishCleanup.noDraftsHint")}
-          </p>
-          <Button variant="outline" size="sm" onClick={onNewDraft} className="mt-1">
-            <Plus aria-hidden className="h-3.5 w-3.5" /> {t("englishCleanup.newDraft")}
-          </Button>
         </div>
       ) : (
         <ul className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-1 pb-2" data-testid="drafts-list">

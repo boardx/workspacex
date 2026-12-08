@@ -38,6 +38,13 @@ export function HomeView({
   // 项目列表同时喂「继续你的工作」与「当前任务」，任一栏开着就要拉。
   const work = useHomeWork(orgId, showRecent || showTasks);
   const tasks = useHomeTasks(work.projects, showTasks);
+  const hasRecentWork = showRecent && [work.threads, work.projects, work.research, work.interviews, work.surveys]
+    .some((load) => load.status === "ready" && load.items.length > 0);
+  const sections = [
+    { key: "quick", content: <QuickActionsGrid actions={c.quickActions} /> },
+    { key: "recent", content: showRecent && <RecentWorkSection work={work} /> },
+  ];
+  if (hasRecentWork) sections.reverse();
   return (
     <div className="mx-auto flex w-full max-w-6xl min-w-0 flex-col gap-8 px-4 py-8 sm:px-8 lg:px-12 lg:py-10" style={homeThemeStyle(c.themeColors)} data-testid="home-screen">
       <HomeBanner
@@ -50,11 +57,10 @@ export function HomeView({
         color={c.bannerColor}
         imageUrl={c.bannerImageUrl}
       />
-      <AgentsStrip agents={c.recommendedAgents} />
-      <QuickActionsGrid actions={c.quickActions} />
-      <CapabilityRecommendations items={c.recommendedCapabilities} />
-      {showRecent ? <RecentWorkSection work={work} /> : null}
+      {sections.map(({ key, content }) => <React.Fragment key={key}>{content}</React.Fragment>)}
       {showTasks ? <CurrentTasksSection tasks={tasks} projects={work.projects} /> : null}
+      <AgentsStrip agents={c.recommendedAgents} />
+      <CapabilityRecommendations items={c.recommendedCapabilities} />
       <FeedbackRow />
     </div>
   );

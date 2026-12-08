@@ -487,8 +487,8 @@ export function ProjectWorkbench({
             <Button asChild size="sm" variant="outline" data-testid="project-back-to-list">
               <Link href="/projects"><ChevronLeft aria-hidden className="h-3.5 w-3.5" />{t("projectWorkbench.back")}</Link>
             </Button>
-            <div className="min-w-0 flex-1">
-              <h1 className={showWorkshopRoles ? "text-14 font-medium" : "text-20 font-semibold leading-tight tracking-tight"} data-testid="project-title">
+            <div className="min-w-0 basis-full sm:flex-1">
+              <h1 className={showWorkshopRoles ? "break-words text-14 font-medium" : "break-words text-20 font-semibold leading-tight tracking-tight"} data-testid="project-title">
                 {headerProject?.name ?? (liveOverviewLoading || liveLoading ? t("projectWorkbench.loading") : accessDenied ? t("projectWorkbench.inviteTitle") : t("projectWorkbench.unavailableTitle"))}
               </h1>
               {headerProject && (
@@ -546,7 +546,7 @@ export function ProjectWorkbench({
                   className={[
                     "flex h-9 shrink-0 items-center gap-1.5 border-b-2 px-3 text-13 font-medium transition-colors",
                     active ? "border-primary text-background-foreground" : "border-transparent text-muted-foreground hover:text-background-foreground",
-                    t.key === "settings" ? "ml-auto" : "",
+                    t.key === "settings" ? "ml-2" : "",
                   ].join(" ")}
                 >
                   {t.label}

@@ -645,8 +645,10 @@ function HistoryCard({
 
 function toHistoryItem(item: PersonalTranscriptionSummary): TranscriptionHistoryItem {
   const durationSeconds = Math.floor(item.durationMs / 1_000);
-  const minutes = Math.floor(durationSeconds / 60);
+  const hours = Math.floor(durationSeconds / 3_600);
+  const minutes = Math.floor(durationSeconds / 60) % 60;
   const seconds = durationSeconds % 60;
+  const parts = hours > 0 ? [hours, minutes, seconds] : [minutes, seconds];
   return {
     id: item.sessionId,
     title: item.name,
@@ -656,7 +658,7 @@ function toHistoryItem(item: PersonalTranscriptionSummary): TranscriptionHistory
     summary: item.durationMs > 0 ? "内容已保存，可随时进入并继续追加转录。" : "等待麦克风音频输入。",
     tags: item.tags,
     durationMs: item.durationMs,
-    duration: `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`,
+    duration: parts.map((part) => String(part).padStart(2, "0")).join(":"),
     updatedAt: item.updatedAt,
     status: item.status,
   };
