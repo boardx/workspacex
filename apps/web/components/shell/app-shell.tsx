@@ -471,6 +471,7 @@ export function ShellChrome({
           )}
         </div>
         {!fullscreen && <MobileTabs
+          viewer={{ orgName: identity.org.name, orgRole: identity.orgRole }}
           organization={<OrgMenu identity={identity} organizations={effectiveOrganizations}
             onSelect={handleSwitchOrganization} switching={switching} testIdSuffix="-mobile" />}
           account={<PersonalMenu avatarInitial={identity.displayName.slice(0, 1)} onLogout={onLogout} testIdSuffix="-mobile" />}

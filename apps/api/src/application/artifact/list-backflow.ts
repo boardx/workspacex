@@ -59,10 +59,8 @@ export interface ListBackflowInput {
   readonly agendaSegmentId?: string;
 }
 
-export async function listBackflow(
-  deps: BindingDeps,
-  input: ListBackflowInput,
-): Promise<BackflowEntryRecord[]> {
+/** Shared authorization for the list and reads starting from a project binding. */
+export async function visibleProjectBackflow(deps: Pick<BindingDeps, "bindings" | "auth">, input: ListBackflowInput) {
   const { bindings, auth } = deps;
   const { userId, orgId, projectId, agendaSegmentId } = input;
 
@@ -87,11 +85,16 @@ export async function listBackflow(
     items: guarded,
   });
 
+  return visible.map(({ payload }) => payload).filter(row => isProjectSideVisible(row.mode));
+}
+
+export async function listBackflow(
+  deps: BindingDeps,
+  input: ListBackflowInput,
+): Promise<BackflowEntryRecord[]> {
+  const rows = await visibleProjectBackflow(deps, input);
   const entries: BackflowEntryRecord[] = [];
-  for (const { payload } of visible) {
-    // I-12, applied to every requester alike -- the author of a draft does not see it here
-    // either, because this list is the PROJECT side and a draft is by definition not on it.
-    if (!isProjectSideVisible(payload.mode)) continue;
+  for (const payload of rows) {
     // A live binding whose artifact lost its head is not representable: `version` is
     // `positive()`. Binding refuses to create that state (`NoVersionToBindError`), so this
     // is unreachable today and skipped rather than fabricated -- emitting a `version: 0`
@@ -99,6 +102,7 @@ export async function listBackflow(
     if (payload.resolved === null) continue;
     entries.push({
       bindingId: payload.bindingId,
+      ...(payload.deliveryCode ? { deliveryCode: payload.deliveryCode } : {}),
       artifactId: payload.artifactId,
       title: payload.title,
       mode: payload.mode,
