@@ -1,5 +1,6 @@
 "use client";
 
+import { consultingDeliveryPaper } from "./delivery-paper";
 import { Canvas } from "fabric";
 import { fitToContent, renderToCanvas } from "@repo/fabric-markdown/canvas-io";
 import { getTemplate, templateToModel, type TemplateSpec } from "@repo/fabric-markdown/templates";
@@ -85,8 +86,8 @@ export default function DeliveryCanvas({ title, notes, code, zh }: {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState(false);
   const [printing, setPrinting] = useState(false);
-  const isMaau = code === "A11-T11";
-  const paper = isMaau ? "A1" : "A3";
+  const paper = consultingDeliveryPaper(code);
+  const isMaau = paper === "A1";
   const { widthMm, heightMm } = landscapePaper[paper];
   const model = useMemo(() => buildModel(title, notes, isMaau), [title, notes, isMaau]);
 

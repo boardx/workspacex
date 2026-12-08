@@ -41,6 +41,8 @@ import { TabPrep } from "./tab-prep";
 import { TabSettings } from "./tab-settings";
 import { TabGeneralOverview } from "./tab-general-overview";
 import { ProjectGrowthWorkbench } from "./growth/project-growth-workbench";
+import { ChenghaiConsultingRoom } from "./growth/chenghai-consulting-room";
+import { CHENGHAI_CONSULTING_PROJECT, isChenghaiConsultingStep } from "./growth/chenghai-consulting-case";
 import { NingyueConsultingRoom, NINGYUE_CONSULTING_PROJECT } from "./growth/ningyue-consulting-room";
 import { growthView } from "./growth/growth-worksheet";
 import { ProjectContent } from "./project-content";
@@ -231,7 +233,7 @@ export function ProjectWorkbench({
    */
   useBrowserTitle(headerProject?.name);
   const projectKind = headerProject?.kind ?? null;
-  const consultingRoom = projectKind === "general" && projectId === NINGYUE_CONSULTING_PROJECT;
+  const consultingRoom = projectKind === "general" && (projectId === NINGYUE_CONSULTING_PROJECT || projectId === CHENGHAI_CONSULTING_PROJECT);
   const standardTabs = localizedProjectTabs(projectKind, locale);
   const tabDefs = consultingRoom
     ? [{ key: "growth" as const, label: locale === "zh-CN" ? "咨询项目室" : "Consulting room" }, ...standardTabs.filter((item) => item.key !== "growth")]
@@ -755,6 +757,9 @@ function renderTab(
         />
       );
     case "growth":
+      if (projectId === CHENGHAI_CONSULTING_PROJECT && projectKind === "general" && (!sub || isChenghaiConsultingStep(sub))) {
+        return <ChenghaiConsultingRoom key={projectId} projectId={projectId} sub={sub} tabHref={tabHref} />;
+      }
       if (projectId === NINGYUE_CONSULTING_PROJECT && projectKind === "general" && !sub) {
         return <NingyueConsultingRoom projectId={projectId} tabHref={tabHref} />;
       }

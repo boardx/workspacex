@@ -1,5 +1,6 @@
 "use client";
 
+import { CHENGHAI_CONSULTING_PROJECT, chenghaiCaseEvidencePending } from "../growth/chenghai-consulting-case";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -142,6 +143,7 @@ export function ProjectDeliveryReview({
     sub === `delivery-${stage.id}` || stage.items.some(item => sub === `delivery-${item.code}`),
   );
   const activeItem = activeStage?.items.find(item => sub === `delivery-${item.code}`);
+  const isChenghai = overview?.projectId === CHENGHAI_CONSULTING_PROJECT;
   const itemPosition = activeItem ? deliveryItems.findIndex(item => item.code === activeItem.code) : -1;
   const previousItem = itemPosition > 0 ? deliveryItems[itemPosition - 1] : undefined;
   const nextItem = itemPosition >= 0 ? deliveryItems[itemPosition + 1] : undefined;
@@ -191,7 +193,11 @@ export function ProjectDeliveryReview({
         </Button>
         <div className="flex flex-wrap gap-2">
           <Button asChild size="sm" variant="outline"><Link href={tabHref("content")}>{copy.files}</Link></Button>
-          <Button asChild size="sm" variant="outline"><Link href={tabHref("growth")}>{copy.workbench}</Link></Button>
+          <Button asChild size="sm" variant="outline">
+            <Link href={tabHref("growth", isChenghai && activeItem ? `consulting-${activeItem.code.split("-")[0]}` : undefined)}>
+              {isChenghai ? (language === "zh" ? "返回咨询项目室" : "Back to consulting room") : copy.workbench}
+            </Link>
+          </Button>
           {overview && <Button asChild size="sm" variant="outline">
             <Link href={`/workflows/board?projectId=${encodeURIComponent(overview.projectId)}`}>{copy.workflow}</Link>
           </Button>}
@@ -261,6 +267,11 @@ export function ProjectDeliveryReview({
           {!missingData && overview && followthroughCode && <ConsultingFollowthroughPanel
             key={`${pilotKey}:${followthroughCode}`} projectId={overview.projectId} batchId={pilotBatchId} code={followthroughCode}
             zh={language === "zh"} readOnly={readOnly} href={code => tabHref("results", `delivery-${code}`)} onView={updateReleaseOverview} />}
+          {isChenghai && chenghaiCaseEvidencePending(activeItem.code) && (
+            <p className="rounded-control border border-border bg-muted/30 p-3 text-13">
+              {language === "zh" ? "案例待补证 · 签认与回执请查看本页固定版评审和运行记录。" : "Case evidence pending. See the fixed-version review and run records for sign-offs and receipts."}
+            </p>
+          )}
           <p className="text-13 text-muted-foreground">{copy.stickyGuide}</p>
           <DeliveryCanvas key={activeItem.code} title={canvasTitle} code={activeItem.code} notes={notes} zh={language === "zh"} />
         </section>

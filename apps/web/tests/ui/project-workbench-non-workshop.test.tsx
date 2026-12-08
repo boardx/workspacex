@@ -15,7 +15,7 @@
  */
 import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { I18nProvider } from "@/lib/i18n/provider";
 import { LanguageSwitcher } from "@/components/shell/language-switcher";
 import { ApiError, SESSION_TOKEN_STORAGE_KEY } from "@/lib/api-client";
@@ -215,6 +215,40 @@ describe("#4615 通用项目的工作台", () => {
     fireEvent.click(screen.getByRole("button", { name: /跨园区复用/ }));
     expect(screen.getByText(/EN-P1/)).toBeVisible();
     expect(screen.getByText(/取得新园区授权后/)).toBeVisible();
+  });
+
+  it("澄海零售从默认 A01 走到 A24，覆盖 24 步、33 项成果和正确纸型", async () => {
+    const projectId = "prj-5d1193ef-0cca-46ca-90da-de640aa768bc";
+    const boardId = "06f7aee4-a159-415b-8fe8-ec2958dcf0a5";
+    const maauId = "e81b0198-f3d1-4685-90a2-689737756426";
+    getProjectOverview.mockResolvedValue({ ...overviewOf("general"), projectId, name: "澄海零售" });
+    listProjectResources.mockResolvedValue({
+      ...RESOURCES, items: [res("whiteboard", boardId, "方案阶段白板", ""), res("whiteboard", maauId, "MAAU", "")],
+    });
+    const open = (step: number | null) => (
+      <ProjectWorkbench uiState="default" tab={step === null ? "overview" : "growth"} defaultTab={step === null}
+        view="facilitator" sub={step === null ? null : `consulting-A${String(step).padStart(2, "0")}`} qs={{}} projectId={projectId} />
+    );
+    const view = render(open(null));
+    expect(await screen.findByRole("heading", { name: /核定 CS-LOW 诊断投入/ })).toBeVisible();
+    expect(screen.getByRole("link", { name: "全部 33 项成果" })).toHaveAttribute("href", expect.stringContaining("sub=delivery"));
+    const outputLinks = new Set<string | null>();
+    for (let stage = 1; stage <= 24; stage += 1) {
+      view.rerender(open(stage));
+      const code = `A${String(stage).padStart(2, "0")}`;
+      expect(screen.getByRole("link", { name: new RegExp(`^${code} `) })).toHaveAttribute("aria-current", "step");
+      expect(screen.getByText("负责角色").nextElementSibling?.textContent).toBeTruthy();
+      for (const output of within(screen.getByRole("region", { name: "本步骤成果" })).getAllByRole("link")) {
+        expect(output).toHaveTextContent(output.textContent?.includes("A11-T11") ? "A1" : "A3");
+        outputLinks.add(output.getAttribute("href"));
+      }
+      if (stage === 11) {
+        expect(await screen.findByRole("link", { name: "打开阶段协作白板" })).toHaveAttribute("href", expect.stringContaining(boardId));
+        expect(screen.getByRole("link", { name: "打开 A1 MAAU 共创画布" })).toHaveAttribute("href", expect.stringContaining(maauId));
+      }
+      if (stage === 20) expect(screen.getByRole("link", { name: /A20-T20/ })).toHaveTextContent("待补证");
+    }
+    expect(outputLinks.size).toBe(33);
   });
 
   it("在通用项目成果内打开七阶段交付清单并按完整编号搜索", async () => {
