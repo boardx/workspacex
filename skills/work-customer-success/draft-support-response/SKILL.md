@@ -1,6 +1,6 @@
 ---
 name: draft-support-response
-version: 1.0.1
+version: 1.0.2
 capability_id: WX-WORK-S188
 description: 为客户工单或邮件起草带支持场景语境的回复草稿：按情境选结构、逐条回应所问、事实用槽位（未填就是未填）、承诺必须有来源、内部备注与正文分离。只出草稿，绝不发送。
 metadata:
@@ -369,9 +369,9 @@ D006 被问「帮我回这张工单/这封客户邮件」时，给出一份**带
 ## 方法
 
 1. **情境判定**：`situation ∈ {how-to, known-issue-update, outage-notice, bad-news, feature-decline, billing, post-escalation-progress, security-notice}`。`security-notice` 与 `outage-notice` 必须 `needsHumanReview=true`，披露程度不由本 Skill 决定（取自 `disclosureGuidance`）。
-2. **问题清点**：入站消息里每个问/请求列为 `asks[]`，各落到 `answered | cannot-answer-yet（原因+下次时间）| declined（原因）`。多问只答一问是失败。
+2. **问题清点**：按入站消息中问题或请求出现的顺序生成 `asks[]`。第一项的 `askId` 为 `A1`，第二项为 `A2`，依此编号。逐项写明 `answered`、`cannot-answer-yet`（写原因，只有已授权的更新时间才填 `nextTimeBy`）或 `declined`（写原因）。
 3. **事实槽**：正文每个事实陈述对应一个 `factSlot`，来源 `kb | triage | resolution-record | caller-supplied | unfilled`。`unfilled` 以 `[待补：…]` 占位，**不得用模型常识填充**产品行为、版本号、价格、修复时点。
-4. **SLA 承诺**：下次更新时间只能取 S187 `sla.nextUpdateDueAt`（或调用方显式给出的更新承诺）；缺失时只写「有进展时会告知你」，不写具体时点。
+4. **SLA 承诺**：仅查看本次输入显式指定的 `triageRef`。核实记录属于同一运行和客户、含有有效的 `policyRef`，且 `sla.nextUpdateDueAt` 尚未到期，再引用它作为更新时间。授权字段写 `{ kind: "sla-policy", ref: policyRef }`。其中 `policyRef` 是分诊结果里的政策引用，与 `triageRef` 各有用途。对暂时无法回答的问题，在 `asks[].nextTimeBy` 逐字写入已核准时间。仅确定了更新时间而没有核实故障状态或修复进展时，该问题仍应标 `cannot-answer-yet`。当前输入缺少 `triageRef` 时，即使资料中有分诊记录也不引用。没有核实到授权来源时，只写「有进展时会告知你」这类无具体时点的说明，对应的 `commitments` 留空。其他承诺也须逐项绑定本次核实的批准或处理记录。
 5. **渠道适配**：chat/in-app 每段 ≤ 120 字并拆段；email 保留称呼与签名槽；phone-script 输出口语要点而非整段文字。
 6. **KB 链接**：只插入 `visibility="public"` 的文章；`internal` 文章可指导措辞，但正文不得出现其链接**或标题**。
 7. **语气档**：`neutral | empathetic | firm-but-warm`。bad-news 与 feature-decline 先给结论再给原因与替代方案；zh-CN 的 bad-news 允许致歉句前置**一句**（与 en-US 的实质差异），en-US 先给结论。对愤怒客户，empathetic 只承认**可核事实的影响**，不评价客户情绪。

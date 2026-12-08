@@ -9,6 +9,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import re
 from typing import Annotated, Any
 
 from deepagents import create_deep_agent
@@ -44,6 +45,38 @@ class _BoundSkillsState(SkillsState):
     native_skills_binding: NotRequired[Annotated[str, PrivateStateAttr]]
 
 
+def _with_work_skill_description(content: bytes) -> bytes:
+    """Project an authored purpose into discovery metadata for older Work packs."""
+    text = content.decode("utf-8")
+    header = re.match(r"\A---\r?\n(.*?)\r?\n---[ \t]*\r?\n", text, re.DOTALL)
+    if header is None or re.search(r"^description[ \t]*:", header[1], re.MULTILINE):
+        return content
+    identity = re.search(r"^capability_id: WX-WORK-(S[0-9]{3})[ \t]*\r?$", header[1], re.MULTILINE)
+    if identity is None or not re.search(
+        rf"^metadata:\r?\n  work:\r?\n    stableId: {identity[1]}[ \t]*\r?$", header[1], re.MULTILINE
+    ):
+        return content
+    purpose = re.search(
+        r"^## (?:这个 Skill )?解决什么问题[ \t]*\r?\n(?:[ \t]*\r?\n)*[ \t]*([^#\s][^\r\n]*)",
+        text[header.end():],
+        re.MULTILINE,
+    )
+    if purpose is None:
+        return content
+    description = purpose[1].replace("**", "").replace("`", "").strip()
+    if not description:
+        return content
+    # Work execution schemas are consumed by their own loader. They are not
+    # Agent Skills discovery metadata and may use YAML anchors scoped differently.
+    discovery_header = re.sub(
+        r"(?ms)(^metadata:\r?\n)  work:\r?\n.*?(?=^(?:\S|  \S)|\Z)", r"\1", header[1], count=1
+    )
+    return (
+        text[:header.start(1)] + f"description: {json.dumps(description, ensure_ascii=False)}\n"
+        + discovery_header + text[header.end(1):]
+    ).encode("utf-8")
+
+
 def metadata_from_pins(pinned_skills):
     """Parse `skills_metadata` out of the trusted pin bytes -- zero sandbox round trips.
 
@@ -57,10 +90,11 @@ def metadata_from_pins(pinned_skills):
     22 round trips / 105 KB / ~3.1 s per run, on every first turn of every
     thread, including turns that call no tool at all.
 
+    Historical Work packs get a description from their own authored purpose.
     Parsing stays upstream's: the same `_skill_metadata_from_response` the
     official loader feeds its download responses to, and the same "key by
     frontmatter name, last one wins" collapse from `before_agent`. A drift
-    gate asserts this returns exactly what the official loader returns for the
+    gate asserts ordinary Skill metadata matches the official loader for the
     same mount (`test_pin_seeded_metadata_matches_official_loader`); if
     upstream changes how it parses, that test goes red rather than this
     silently serving a stale shape.
@@ -72,8 +106,9 @@ def metadata_from_pins(pinned_skills):
         path = f"{directory}/SKILL.md"
         # `package_mount_files` already refused any package without a SKILL.md.
         body = next(f for f in skill["package"]["files"] if f["path"] == "SKILL.md")
+        content = base64.b64decode(body["contentBase64"], validate=True)
         metadata = _skill_metadata_from_response(
-            FileDownloadResponse(path=path, content=base64.b64decode(body["contentBase64"], validate=True), error=None),
+            FileDownloadResponse(path=path, content=_with_work_skill_description(content), error=None),
             directory, path)
         if metadata is not None:
             by_name[metadata["name"]] = metadata

@@ -6,7 +6,7 @@ import type { FixtureDocument, FixtureToolbox } from "./fixture-tools";
 import type { LoopbackAgent, LoopbackCaseInput } from "./loopback-agents";
 import { deriveClaims, identifyDocument, injected, subjectRecord, unspecified,
   type Claim, type S010Kind, type Materiality, type RiskCause } from "./s010-identification";
-import { assessLoss, entrySchema, highest, order, resolvePolicy, riskLevel, type Band, type Risk } from "./s010-policy";
+import { assessLoss, entrySchema, highest, order, resolvePolicy, riskLevel, s171EvidenceBand, type Band, type Risk } from "./s010-policy";
 
 type Subject={projectId?:string;artifactId?:string;evidenceReviewReportId?:string};
 type Input={subjectKind:S010Kind;subjectRef:Subject;evidenceReviewReport?:{claims:Claim[]};
@@ -72,11 +72,10 @@ function facts(artifact:FixtureDocument|null) {
 function likelihoodOf(cause:RiskCause) {
   const claim=cause.claim;
   if (claim) {
-    const weak=claim.certainty==="insufficient"||claim.certainty==="very-low";
+    const evidence=s171EvidenceBand(claim.certainty,claim.independentSupportCount);
     const disconfirm=/(?:不影响|不会|无影响|does not affect|will not)/iu.test(claim.text);
-    const likelihood:Band=weak || disconfirm || claim.certainty==="low" ? "low" :
-      claim.certainty==="high" && claim.independentSupportCount>=2 ? "high" : "medium";
-    return {likelihood,epistemic:weak,likelihoodBasis:{kind:"evidence" as const,claimIds:[claim.claimId]}};
+    const likelihood:Band=disconfirm ? "low" : evidence.likelihood;
+    return {likelihood,epistemic:evidence.epistemic,likelihoodBasis:{kind:"evidence" as const,claimIds:[claim.claimId]}};
   }
   if (cause.frequency) {
     const {events,periods,sourceLabel}=cause.frequency;

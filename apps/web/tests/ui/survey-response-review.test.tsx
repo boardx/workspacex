@@ -55,3 +55,9 @@ it('selects visible response rows for Markdown export',()=>{
  expect(screen.getByText('已选择 1 项')).toBeInTheDocument();
  expect(screen.getByRole('button',{name:'导出所选 Markdown'})).toBeEnabled();
 });
+
+it('limits the exclusion reason to the size accepted by the review API',()=>{
+ render(<LiveResponseList responses={[answer]} questions={[question]} busy={false} onReview={vi.fn()} onAnalysis={vi.fn()}/>);
+ fireEvent.click(screen.getByRole('button',{name:'查看完整答卷'}));
+ expect(screen.getByRole('textbox',{name:'排除分析原因'})).toHaveAttribute('maxlength','1000');
+});

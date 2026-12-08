@@ -34,7 +34,7 @@ function savedInsights(document: interviewMarkdown.InterviewMarkdownDocument, pr
     if (!kind) continue;
     const markdown = document.markdown.slice(block.contentStart, block.end).trim();
     if (!markdown) continue;
-    const entries = projection.entries.filter((entry) => entry.headingId === block.headingId).length;
+    const entries = projection.entries.filter((entry) => entry.headingId === block.headingId && entry.listDepth === 1).length;
     insights.push({ kind, headingId: block.headingId, markdown, count: entries, expertId: activeExpert });
   }
   return insights;

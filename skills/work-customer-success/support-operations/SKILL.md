@@ -1,6 +1,6 @@
 ---
 name: support-operations
-version: 1.0.1
+version: 1.0.2
 capability_id: WX-WORK-S194
 description: 复盘支持队列的运转：积压账龄、按规则口径的 SLA 达成（分母排除未到期）、首响与解决时长分位数、重开率、CSAT（样本够才出均值）、来量-处理量-人手对账，并区分信号与噪声。口径由调用方传入，默认聚合到队列层，不评价个人。
 metadata:
@@ -480,7 +480,7 @@ metadata:
 1. **口径锁定**：读 `metricDefinitions`（首响是「首次人工回复」还是「首次任何回复」；解决时长是否排除「等待客户」；重开窗口天数）。任何指标无口径时输出 `definition-missing`，不回退默认；无 `metricDefinitionsRef` → `SUPPORT_OPS_DEFINITION_MISSING`。
 2. **积压账龄**：按 `ageBuckets` 给分布与 `oldestOpenTicketId`；区分「等我方 / 等客户 / 等第三方」，只有「等我方」计入我方责任账龄。
 3. **SLA 达成**：达成率 = 按策略计时（扣除暂停窗口）未违约的工单数 ÷ **已到期或已关闭**的工单数；**未到期工单不计入分母**（避免周初虚高）；按优先级与套餐分层，`n < minN` 的层只给计数，`rate="n-too-small"`。
-4. **时长分布**：P50/P90/P95 而非均值；超长尾工单单列（`longTail`）。解决时长按策略扣除「等客户」暂停窗口。
+4. **时长分布**：P50/P90/P95 而非均值；超长尾工单单列（`longTail`）。解决时长按已核验的 `metricDefinitions.resolutionExcludesStatuses` 去除暂停。对每个已结工单先按时间戳相减得到开单至结单的总毫秒数。排除状态从其状态变更时间开始，至下一次状态变更或结单时间结束，只扣除落在开单至结单之间的暂停时段。先扣完所有暂停时段，再除以 60,000 转为分钟，对每个工单的净时长计算分位数。解决时长使用实际经过的时间；仅在 SLA 指标按已授权策略使用工作时间。
 5. **CSAT**：`n < minN`（缺省 30）不输出均值，只输出计数与应答率，`note="n-below-min"`。
 6. **来量-处理量-人手**：按周 `inflow`、`closed`、`backlogDelta` 与排班 FTE 对账；高于历史 P90 的周标 `surge`，关联事件引用仅当提供；节假日周标 `holidayWeek`（CN 春节/调休、US 联邦节假日），不产生「需求崩塌」类误判。
 7. **异常与噪声判别**：周环比变动对照 `historyWeeks`（缺省 12）的历史分布；不足 8 周历史时 `significance="insufficient-history"`，不标「显著」。

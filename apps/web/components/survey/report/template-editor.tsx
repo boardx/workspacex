@@ -16,6 +16,7 @@ import {
   moveItem,
   availableReportStatistics,
 } from "@/lib/survey/report-template";
+import { reportFileTitle } from "./report-format";
 import { SurveyReportDocument } from "./report-document";
 
 type Props = {
@@ -25,6 +26,7 @@ type Props = {
   responses: survey.SurveyResponse[];
   readonly?: boolean;
 };
+const templateFileLimit = 1024 * 1024;
 const selectStyle =
   "w-full rounded-md border border-border bg-background px-3 py-2 text-12";
 export function FlexibleReportEditor({
@@ -37,6 +39,7 @@ export function FlexibleReportEditor({
   const { t, locale } = useI18n();
   const [selected, setSelected] = React.useState(template.sections[0]?.id);
   const previewId = React.useId();
+  const addChapter = React.useRef<HTMLButtonElement>(null);
   const [preview, setPreview] = React.useState(false);
   const [error, setError] = React.useState<Error | string>("");
   const currentTranslator = React.useRef(t);
@@ -74,13 +77,21 @@ export function FlexibleReportEditor({
       ),
     });
   const download = () => {
-    const blob = new Blob([JSON.stringify(template, null, 2)], {
-      type: "application/json",
-    });
+    setError("");
+    const result = survey.SurveyReportTemplateSchema.safeParse(template);
+    if (!result.success) {
+      setError(surveyRuntimeMessages.templateInvalid);
+      return;
+    }
+    const blob = new Blob([JSON.stringify(template)], { type: "application/json" });
+    if (blob.size > templateFileLimit) {
+      setError(surveyRuntimeMessages.templateTooLarge);
+      return;
+    }
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = "report-template.json";
+    anchor.download = `${reportFileTitle(result.data.title)}.json`;
     anchor.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
@@ -89,7 +100,7 @@ export function FlexibleReportEditor({
     setError("");
     if (!file) return;
     try {
-      if (file.size > 1024 * 1024) throw new Error(surveyRuntimeMessages.templateTooLarge);
+      if (file.size > templateFileLimit) throw new Error(surveyRuntimeMessages.templateTooLarge);
       const text = await file.text();
       if (revision !== importRevision.current) return;
       let content: unknown;
@@ -181,6 +192,7 @@ export function FlexibleReportEditor({
             </ol>
             {!readonly && (
               <Button
+                ref={addChapter}
                 className="mt-4 w-full"
                 variant="outline"
                 onClick={() => {
@@ -255,13 +267,11 @@ export function FlexibleReportEditor({
                       <Button
                         variant="outline"
                         onClick={() => {
-                          if (window.confirm(t("survey.results.deleteChapterConfirm")))
-                            onChange({
-                              ...template,
-                              sections: template.sections.filter(
-                                (item) => item.id !== section.id,
-                              ),
-                            });
+                          if (!window.confirm(t("survey.results.deleteChapterConfirm", { title: section.title || t("survey.results.untitledChapter") }))) return;
+                          const remaining = template.sections.filter(item => item.id !== section.id);
+                          onChange({ ...template, sections: remaining });
+                          setSelected((remaining[index] ?? remaining[index - 1])?.id);
+                          if (!remaining.length) addChapter.current?.focus();
                         }}
                       >{t("survey.results.deleteChapter")}</Button>
                     </>
@@ -398,6 +408,7 @@ function BlockFields({
   update: (patch: Partial<survey.SurveyReportBlock>) => void;
 }) {
   const { t } = useI18n();
+  const [minimumInput, setMinimumInput] = React.useState<string | null>(null);
   const data = !["text", "image", "page-break"].includes(block.type);
   const statisticsFor = (ids: string[]) =>
     availableReportStatistics(
@@ -467,6 +478,7 @@ function BlockFields({
                   <label key={q.id} className="flex items-start gap-2 text-11">
                     <input
                       type="checkbox"
+                      disabled={!block.questionIds.includes(q.id) && !statisticsFor([...block.questionIds, q.id]).length}
                       checked={block.questionIds.includes(q.id)}
                       onChange={(e) =>
                         bindQuestions(
@@ -550,20 +562,21 @@ function BlockFields({
             <label className="text-11 text-muted-foreground">{t("survey.results.minimumGroup")}<Input
                 type="number"
                 min={5}
-                max={1000}
                 aria-label={t("survey.results.minimumGroup")}
                 readOnly={readonly}
-                value={block.minGroupSize}
-                onChange={(e) =>
-                  update({
-                    minGroupSize: Math.max(5, Number(e.target.value) || 5),
-                  })
-                }
+                value={minimumInput ?? block.minGroupSize}
+                onChange={event => {
+                  setMinimumInput(event.target.value);
+                  const count = event.target.valueAsNumber;
+                  if (Number.isInteger(count) && count >= 5) update({ minGroupSize: count });
+                }}
+                onBlur={() => setMinimumInput(null)}
               />
             </label>
             {block.type === "gap" && (
               <label className="text-11 text-muted-foreground">{t("survey.results.targetValue")}<Input
                   type="number"
+                  step="any"
                   aria-label={t("survey.results.targetValue")}
                   readOnly={readonly}
                   value={block.target ?? ""}

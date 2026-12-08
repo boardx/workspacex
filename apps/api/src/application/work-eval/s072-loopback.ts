@@ -1,19 +1,11 @@
 import type { FixtureToolbox } from "./fixture-tools";
 import type { LoopbackAgent } from "./loopback-agents";
-import { fingerprint } from "./s021-company-evidence";
 import { dateOnly, historicalValues, movementAgainstBand, periodCount, resolveWindow, sampleSummary, shiftPeriod, summarize } from "./s072-compute";
 import { defaultParams, error, qualify, readExperiment, readRoadmap, validate } from "./s072-sources";
 import { comparableQuality, evaluateMetric, sampleFloor } from "./s072-verdict";
-import { noiseBandScriptVersion } from "./s072/noise-band.mjs";
+import { canonicalDigest as digest, noiseBandScriptVersion } from "./s072/noise-band.mjs";
 import type { Input, Params, Qualified, RoadmapItem, Verdict, S072Window } from "./s072-types";
 
-function sorted(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(sorted);
-  if (!value || typeof value !== "object") return value;
-  const entries = Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
-  return Object.fromEntries(entries.map(([key, field]) => [key, sorted(field)]));
-}
-const digest = (value: unknown) => fingerprint(sorted(value));
 const unavailable = (row: Verdict) => row.verdict === "untrusted" || row.verdict === "incomparable";
 
 function experimentAudit(qualified: Qualified[], results: ReturnType<typeof evaluateMetric>[], window: S072Window, params: Params) {

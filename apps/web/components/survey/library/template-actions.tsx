@@ -9,6 +9,7 @@ import {
   SurveyTemplateInputSchema,
   type SurveyLibraryTemplate,
 } from "@repo/contracts/survey-template-library";
+import { isSurveyPageElement } from "@repo/contracts/survey";
 import type { SurveyDraftInput } from "@repo/contracts/survey-runtime";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -340,7 +341,7 @@ export function SurveyTemplateActions({
               )}
               {source && (
                 <p className="text-12 text-muted-foreground">
-                  {t("survey.templates.counts", { questions: source.questions.length, sections: source.template.sections.length })}
+                  {t("survey.templates.counts", { questions: source.questions.filter(q => !isSurveyPageElement(q)).length, sections: source.template.sections.length })}
                   {source.id.startsWith("builtin-")
                     ? t("survey.templates.builtinIndependent")
                     : ""}
@@ -353,12 +354,14 @@ export function SurveyTemplateActions({
                   </legend>
                   {refs.map((id) => {
                     const question = source!.questions.find((q) => q.id === id);
+                    const candidates = draft.questions.filter(q => q.type === question?.type);
                     return (
                       <label key={id} className="block space-y-1 text-12">
                         {question?.title ?? t("survey.templates.invalidReference")}
                         <select
                           aria-label={t("survey.templates.match", { title: question?.title ?? id })}
                           className={selectStyle}
+                          disabled={!candidates.length}
                           value={bindings[id] ?? ""}
                           onChange={(event) =>
                             setBindings({
@@ -368,14 +371,13 @@ export function SurveyTemplateActions({
                           }
                         >
                           <option value="">{t("survey.templates.selectCurrent")}</option>
-                          {draft.questions
-                            .filter((q) => q.type === question?.type)
-                            .map((q) => (
-                              <option key={q.id} value={q.id}>
+                          {candidates.map((q) => (
+                              <option key={q.id} value={q.id} disabled={bindings[id] !== q.id && Object.values(bindings).includes(q.id)}>
                                 {q.order}. {q.title}
                               </option>
                             ))}
                         </select>
+                        {!candidates.length && <span className="block text-12 text-muted-foreground">{t("survey.templates.noTypeMatch")}</span>}
                       </label>
                     );
                   })}

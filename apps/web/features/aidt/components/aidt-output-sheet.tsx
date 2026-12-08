@@ -12,6 +12,7 @@ type SheetProps = {
   template?: AidtSheetTemplate;
   subtitle?: string;
   values: Record<string, string>;
+  draft?: boolean;
   version: number;
   editRevision: number;
   onEdit?: (key: string, text: string) => void;
@@ -31,7 +32,7 @@ function fieldStyle(section: TemplateSection): CSSProperties {
   };
 }
 
-export function AidtOutputSheet({ document: doc, template, subtitle, values, version, editRevision, onEdit, paperRef }: SheetProps) {
+export function AidtOutputSheet({ document: doc, template, subtitle, values, version, editRevision, draft, onEdit, paperRef }: SheetProps) {
   const extraKeys = template ? (doc.additionalKeys ?? []).filter(key => !template.sections.some(section => section.key === key)) : Object.keys(doc.values);
   const sections: readonly TemplateSection[] = [...(template?.sections ?? []), ...extraKeys.map((key, order) => ({
     key, name: doc.labels?.[key] ?? key, order, sectionId: key, required: false, capacity: null,
@@ -80,6 +81,6 @@ export function AidtOutputSheet({ document: doc, template, subtitle, values, ver
     <footer className={styles.footer}><span>{template?.footer ?? `WorkspaceX · AIDT · ${doc.code}`}</span>
       {onEdit ? <label>小组和轮次 <input value={values[groupCaptionKey] ?? ""} onChange={e => onEdit(groupCaptionKey, e.currentTarget.value)} /></label>
         : values[groupCaptionKey] && <span>{values[groupCaptionKey]}</span>}
-      <span data-testid={doc.code === "7-1" ? "aidt-report-save-state" : undefined}>{doc.code === "1-1" ? "方向已确认" : "已确认"} · V{version}{editRevision > 0 && ` · 编辑版 ${editRevision}`}</span></footer>
+      <span data-testid={doc.code === "7-1" ? "aidt-report-save-state" : undefined}>{draft ? "待核对" : doc.code === "1-1" ? "方向已确认" : "已确认"} · V{version}{editRevision > 0 && ` · 编辑版 ${editRevision}`}</span></footer>
   </article>;
 }

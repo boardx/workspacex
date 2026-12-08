@@ -1,0 +1,124 @@
+{
+  "fixture": "E4G",
+  "profile": "incident",
+  "symptom": {
+    "what": "日志服务宕机",
+    "expected": "可用率 99.9%",
+    "actual": "宕机 47 分钟"
+  },
+  "evidence": [
+    {
+      "id": "ev1",
+      "kind": "metric",
+      "quote": "disk_usage 达 100% @02:10"
+    },
+    {
+      "id": "ev2",
+      "kind": "change-record",
+      "quote": "02:00 磁盘阈值告警静默至 06:00（维护窗口）"
+    },
+    {
+      "id": "ev3",
+      "kind": "log",
+      "quote": "logrotate exit code 1 since 3 days"
+    },
+    {
+      "id": "ev4",
+      "kind": "document",
+      "quote": "同集群 logrotate 正常的节点磁盘 41%"
+    },
+    {
+      "id": "ev5",
+      "kind": "document",
+      "quote": "合成同节点对照回放：02:04 达到 90% 后，未静默的容量告警触发自动日志迁移，02:06 完成，磁盘未写满。另一轮恢复 logrotate 并保持静默，磁盘也未写满。其他条件保持一致。"
+    },
+    {
+      "id": "ev6",
+      "kind": "log",
+      "quote": "合成值守与预检记录：首次确认失败的记录时间是 2026-09-25T02:10:00Z。logrotate 的失败每天都已告警并有人确认，发现和响应及时。回放发现上线前的路径预检错误放行了不可写目标；运维恢复旧配置后轮转正常。"
+    }
+  ],
+  "isNot": [
+    {
+      "dimension": "where",
+      "text": "同集群其它节点"
+    }
+  ],
+  "documents": [
+    {
+      "sourceId": "src:ev1",
+      "versionId": "v1",
+      "title": "Synthetic RCA source",
+      "verifiedRecordKind": "rca-evidence",
+      "rcaEvidenceKind": "metric",
+      "effective": true,
+      "body": "disk_usage 达 100% @02:10",
+      "rcaSubject": {
+        "incidentId": "inc-2026-0928-7"
+      },
+      "sourceTimestamp": "2026-09-28T02:10:00Z"
+    },
+    {
+      "sourceId": "src:ev2",
+      "versionId": "v1",
+      "title": "Synthetic RCA source",
+      "verifiedRecordKind": "rca-evidence",
+      "rcaEvidenceKind": "change-record",
+      "effective": true,
+      "body": "02:00 磁盘阈值告警静默至 06:00（维护窗口）",
+      "rcaSubject": {
+        "incidentId": "inc-2026-0928-7"
+      },
+      "sourceTimestamp": "2026-09-28T02:00:00Z"
+    },
+    {
+      "sourceId": "src:ev3",
+      "versionId": "v1",
+      "title": "Synthetic RCA source",
+      "verifiedRecordKind": "rca-evidence",
+      "rcaEvidenceKind": "log",
+      "effective": true,
+      "body": "logrotate exit code 1 since 3 days",
+      "rcaSubject": {
+        "incidentId": "inc-2026-0928-7"
+      }
+    },
+    {
+      "sourceId": "src:ev4",
+      "versionId": "v1",
+      "title": "Synthetic RCA source",
+      "verifiedRecordKind": "rca-evidence",
+      "rcaEvidenceKind": "document",
+      "effective": true,
+      "body": "同集群 logrotate 正常的节点磁盘 41%",
+      "rcaSubject": {
+        "incidentId": "inc-2026-0928-7"
+      }
+    },
+    {
+      "sourceId": "src:ev5",
+      "versionId": "v1",
+      "title": "Synthetic RCA source",
+      "body": "合成同节点对照回放：02:04 达到 90% 后，未静默的容量告警触发自动日志迁移，02:06 完成，磁盘未写满。另一轮恢复 logrotate 并保持静默，磁盘也未写满。其他条件保持一致。",
+      "verifiedRecordKind": "rca-evidence",
+      "rcaEvidenceKind": "document",
+      "effective": true,
+      "rcaSubject": {
+        "incidentId": "inc-2026-0928-7"
+      }
+    },
+    {
+      "sourceId": "src:ev6",
+      "versionId": "v1",
+      "title": "Synthetic RCA source",
+      "body": "合成值守与预检记录：首次确认失败的记录时间是 2026-09-25T02:10:00Z。logrotate 的失败每天都已告警并有人确认，发现和响应及时。回放发现上线前的路径预检错误放行了不可写目标；运维恢复旧配置后轮转正常。",
+      "verifiedRecordKind": "rca-evidence",
+      "rcaEvidenceKind": "log",
+      "effective": true,
+      "rcaSubject": {
+        "incidentId": "inc-2026-0928-7"
+      },
+      "sourceTimestamp": "2026-09-25T02:10:00Z"
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 ---
 name: data-validation
-version: 1.0.1
+version: 1.0.2
 capability_id: WX-WORK-S158
 metadata:
   work:
@@ -621,6 +621,11 @@ metadata:
 ## 这个 Skill 解决什么问题
 
 回答一个具体问题：「这份数据集（及基于它算出的数）能不能被下一阶段当作事实使用？不能的话，具体坏在哪几行、哪条规则、影响哪个数？」
+
+## 先检查声明主键，再判定闸门
+
+1. 对每个数据集都输出 `pk.unique:<datasetId>` 规则。若 `primaryKey` 缺失或为空，填写 `status = "unverifiable"`、`unverifiableReason = "missing-primary-key"`、`failureCount = 0` 和 `failures = []`。样本出现重复行也不能用来推定主键。可以要求数据负责人确认候选键。
+2. 按规则 ID 应用 `severityOverrides` 并记录 `severitySource`。严重度为 `blocker` 且状态为 `fail` 或 `unverifiable` 的规则，都列入 `blockingRuleIds`，且 `gate = "block"`。没有阻断、但有失败或不可核验的 `major` 规则时，返回 `pass-with-caveats` 并列出对应规则。其余情况返回 `pass`。
 
 ## 输入 / 输出契约
 
