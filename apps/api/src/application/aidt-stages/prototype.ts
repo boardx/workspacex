@@ -1,6 +1,6 @@
 import { isAidtConfirmedHmwSource, type SharedStageValue } from "@repo/contracts/aidt-stages";
 import { AIDT_PROTOTYPE_TEXT_FIELDS, aidtPrototypeTextStorageKey } from "@repo/contracts/aidt-prototype-text";
-import { isAidtPrototypeHandoffConfirmed, readAidtPrototypeEntityDraft, readAidtPrototypeIdeaRounds, readAidtPrototypeInputSelection } from "@repo/contracts/aidt-workshop/aidt-prototype-handoff";
+import { studioSketchConfirmation, isAidtPrototypeHandoffConfirmed, readAidtPrototypeEntityDraft, readAidtPrototypeIdeaRounds, readAidtPrototypeInputSelection } from "@repo/contracts/aidt-workshop/aidt-prototype-handoff";
 import { readAidtPrototypeReference } from "@repo/contracts/aidt-workshop/aidt-prototype-reference";
 import { readAidtPrototypeTextConfirmation } from "@repo/contracts/aidt-workshop/aidt-prototype-text-state";
 import type { AidtUiStageDraft } from "@repo/contracts/aidt-workshop/types";
@@ -65,7 +65,7 @@ export async function requirePrototypeVersion(
   if (!reference || reference.designId !== id) throw new AidtStageError("AIDT_STAGE_INVALID");
   if (confirms) {
     const text = readAidtPrototypeTextConfirmation(draft);
-    if (!isAidtPrototypeHandoffConfirmed(draft) || text?.projectId !== projectId || text.designId !== id) throw new AidtStageError("AIDT_STAGE_INVALID");
+    if (!isAidtPrototypeHandoffConfirmed(draft) || (!studioSketchConfirmation(draft) && (text?.projectId !== projectId || text.designId !== id))) throw new AidtStageError("AIDT_STAGE_INVALID");
   }
   const version = await versionAt(reference.versionId);
   if (!version || !version.generatedFrameCount || version.seq !== reference.seq || version.source !== reference.source

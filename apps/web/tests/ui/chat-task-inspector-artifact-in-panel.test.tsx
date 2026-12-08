@@ -34,7 +34,7 @@ vi.mock("@/components/chat/chat-artifact-view", () => ({
   },
 }));
 vi.mock("@/components/chat/workbench/agent-artifact-versions-panel", () => ({
-  AgentArtifactVersionsPanel: () => null,
+  AgentArtifactVersionsView: () => null,
 }));
 
 const artifacts: ListThreadArtifactsOut = {

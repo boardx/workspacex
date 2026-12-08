@@ -70,7 +70,7 @@ async function loginAsFacilitator(page: Page): Promise<void> {
   await expect(page).toHaveURL(/\/home$/);
 }
 
-test("旅程⑤：转写内录音落库并挂入项目 → 项目线程里挂 skill 的 agent 生成回复 → 转录与标记不跨渠道漏进个人 chat", async ({ page }) => {
+test("旅程⑤：转写内录音落库并挂入项目 → 项目线程里挂 skill 的 agent 生成回复 → 转录与标记不跨渠道漏进个人 chat", async ({ page }, info) => {
   test.setTimeout(180_000);
   await loginAsFacilitator(page);
 
@@ -117,6 +117,8 @@ test("旅程⑤：转写内录音落库并挂入项目 → 项目线程里挂 sk
     timeout: 30_000,
   });
 
+  await page.screenshot({ path: info.outputPath("project-recording-restored.png") });
+
   /* ── 切到项目对话里种子预置的线程（转录不在线程里，这一步只是去挂 skill 的地方） ── */
   await page.goto(`/chat?projectId=${FULLSTACK_E2E.projectId}`);
   const threadList = page.getByTestId("copilotkit-v2-thread-list");
@@ -158,6 +160,7 @@ test("旅程⑤：转写内录音落库并挂入项目 → 项目线程里挂 sk
 
   const messageList = page.getByTestId("copilotkit-v2-messages");
   await expect(messageList).toContainText(marker);
+  await page.screenshot({ path: info.outputPath("project-agent-reply.png") });
 
   /* ── ③ 跨渠道验证：同一账号切到个人 chat（无 projectId 的独立渠道），
         项目的录音转录 / 项目线程里的消息标记都不该凭空出现在这里 ── */

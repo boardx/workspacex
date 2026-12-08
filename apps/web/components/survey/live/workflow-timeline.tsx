@@ -16,7 +16,7 @@ export function WorkflowTimeline({ steps, activeStep, onSelect }: WorkflowTimeli
   const { t } = useI18n();
   return (
     <nav aria-label={t("survey.workspace.workflow")} className="border-b border-border bg-card">
-      <div className="mx-auto flex max-w-4xl items-center overflow-x-auto px-5 py-2">
+      <div className="mx-auto flex max-w-4xl items-center px-2 py-2 sm:px-5">
         {steps.map(([id, label], index) => {
           const active = activeStep === id;
           const last = index === steps.length - 1;
@@ -27,14 +27,14 @@ export function WorkflowTimeline({ steps, activeStep, onSelect }: WorkflowTimeli
                 aria-label={`${index + 1}. ${label}`}
                 aria-current={active ? "step" : undefined}
                 onClick={() => onSelect(id)}
-                className={`flex min-w-32 shrink-0 items-center justify-center gap-2 rounded-control border-b-2 px-3 py-2 text-13 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-w-28 sm:flex-1 ${active ? "border-primary bg-muted font-semibold text-primary" : "border-transparent text-muted-foreground hover:bg-muted"}`}
+                className={`flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1 sm:gap-2 rounded-control border-b-2 px-1 py-2 sm:px-3 text-13 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-w-28 ${active ? "border-primary bg-muted font-semibold text-primary" : "border-transparent text-muted-foreground hover:bg-muted"}`}
               >
                 <span className="text-12 tabular-nums">
                   {index + 1}
                 </span>
                 {label}
               </button>
-              {!last && <span aria-hidden="true" className="mx-1 h-px min-w-5 flex-1 bg-border" />}
+              {!last && <span aria-hidden="true" className="mx-1 hidden h-px min-w-5 flex-1 bg-border sm:block" />}
             </React.Fragment>
           );
         })}

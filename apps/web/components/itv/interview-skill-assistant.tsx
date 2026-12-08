@@ -40,7 +40,7 @@ export function InterviewSkillAssistant({ draft, onSend, onApply, onUndo }: {
           {draft.pendingSuggestion && <div data-testid="itv-skill-suggestion" className="rounded-xl border border-primary/20 bg-primary/5 p-3 text-xs leading-5"><strong>{t("itv.skill.suggestion")}</strong><p className="mt-1">{draft.pendingSuggestion.text}</p><Button data-testid="itv-skill-apply" type="button" variant="primary" size="sm" className="mt-3" onClick={onApply} disabled={draft.pendingSuggestion.applied}>{t("itv.skill.apply")}</Button></div>}
         </div>
         {draft.undoSnapshot && <Button data-testid="itv-skill-undo" type="button" variant="outline" size="sm" className="mt-3 self-start" onClick={onUndo}><Undo2 className="size-3" aria-hidden />{t("itv.skill.undo")}</Button>}
-        <div className="mt-4 flex gap-2"><input data-testid="itv-skill-input" value={input} onChange={(event) => { setInput(event.target.value); setIntent(null); }} onKeyDown={(event) => { if (event.key === "Enter") send(); }} placeholder={t("itv.skill.placeholder")} className="h-10 min-w-0 flex-1 rounded-lg border border-input bg-background px-3 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30" /><Button data-testid="itv-skill-send" aria-label={t("itv.send")} type="button" variant="primary" size="icon" disabled={!input.trim()} onClick={() => send()}><Send className="size-4" aria-hidden /></Button></div>
+        <div className="mt-4 flex gap-2"><input data-testid="itv-skill-input" value={input} onChange={(event) => { setInput(event.target.value); setIntent(null); }} onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing && event.keyCode !== 229) send(); }} placeholder={t("itv.skill.placeholder")} className="h-10 min-w-0 flex-1 rounded-lg border border-input bg-background px-3 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30" /><Button data-testid="itv-skill-send" aria-label={t("itv.send")} type="button" variant="primary" size="icon" disabled={!input.trim()} onClick={() => send()}><Send className="size-4" aria-hidden /></Button></div>
         <p className="mt-3 text-[10px] text-muted-foreground">{t("itv.skill.mockBoundary")}</p>
       </div>
     </aside>
@@ -78,7 +78,7 @@ export function PersistentInterviewSkillAssistant({
     if (!value || sending) return;
     setSending(true);
     try {
-      if (await onSend(value)) setInput("");
+      if (await onSend(value)) setInput(current => current === text ? "" : current);
     } finally {
       setSending(false);
     }
@@ -104,7 +104,7 @@ export function PersistentInterviewSkillAssistant({
           {proposal.status === "stale" && <p className="mt-2 text-muted-foreground">{t("itv.skill.stale")}</p>}
         </div>)}
       </div>
-      <div className="mt-4 flex gap-2"><input data-testid="itv-skill-input" value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") void send(); }} placeholder={t("itv.skill.placeholder")} className="h-10 min-w-0 flex-1 rounded-lg border border-input bg-background px-3 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30" /><Button data-testid="itv-skill-send" aria-label={t("itv.send")} type="button" variant="primary" size="icon" disabled={!input.trim() || sending} onClick={() => void send()}><Send className="size-4" aria-hidden /></Button></div>
+      <div className="mt-4 flex gap-2"><input data-testid="itv-skill-input" value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing && event.keyCode !== 229) void send(); }} placeholder={t("itv.skill.placeholder")} className="h-10 min-w-0 flex-1 rounded-lg border border-input bg-background px-3 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30" /><Button data-testid="itv-skill-send" aria-label={t("itv.send")} type="button" variant="primary" size="icon" disabled={!input.trim() || sending} onClick={() => void send()}><Send className="size-4" aria-hidden /></Button></div>
       <p className="mt-3 text-[10px] text-muted-foreground">{t("itv.skill.persistentBoundary")}</p>
     </div>
   </aside>;
