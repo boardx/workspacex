@@ -22,14 +22,14 @@ describe("step-aligned research transitions", () => {
     await screen.findByTestId("research-execution-timeline");
     const researchLink = within(screen.getByRole("navigation",{name:"研究步骤"})).getByRole("button", { name: /生成报告/ });
     expect(researchLink).toHaveAttribute("aria-busy", "true");
-    fireEvent.click(screen.getByRole("button", { name: /研究计划/ }));
+    fireEvent.click(within(screen.getByTestId("research-flow-progress")).getByRole("button", { name: /研究计划/ }));
     await screen.findByTestId("guided-research-plan-panel");
     expect(window.location.pathname).toBe("/research/grs-live/plan");
     expect(screen.queryByTestId("research-step-loading")).not.toBeInTheDocument();
     fireEvent.click(within(screen.getByRole("navigation",{name:"研究步骤"})).getByRole("button", { name: /生成报告/ }));
     await screen.findByTestId("research-execution-timeline");
     expect(screen.queryByTestId("guided-research-plan-panel")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /研究计划/ }));
+    fireEvent.click(within(screen.getByTestId("research-flow-progress")).getByRole("button", { name: /研究计划/ }));
     await screen.findByTestId("guided-research-plan-panel");
     await act(async () => finish({ ...state, version: 5 }));
     expect(screen.getByTestId("guided-research-plan-panel")).toBeInTheDocument();
@@ -44,7 +44,7 @@ describe("step-aligned research transitions", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     render(<GuidedResearchLive sessionId="grs-live" onBack={vi.fn()} />);
     await screen.findByTestId("research-step-loading");
-    fireEvent.click(screen.getByRole("button", { name: /研究计划/ }));
+    fireEvent.click(within(screen.getByTestId("research-flow-progress")).getByRole("button", { name: /研究计划/ }));
     await screen.findByTestId("guided-research-plan-panel");
     vi.mocked(getResearchRuntime).mockResolvedValue({ ...state, busy: false, leaseUntil: null });
     vi.mocked(getResearchRuntimeProgress).mockResolvedValue({ ...state, busy: false, leaseUntil: null, stream: null });
@@ -63,7 +63,7 @@ describe("step-aligned research transitions", () => {
     fireEvent.click(await screen.findByRole("button", { name: "AI 助手" }));
     fireEvent.change(screen.getByLabelText("研究对话"), { target: { value: "更新检索内容" } });
     fireEvent.click(screen.getByRole("button", { name: "发送研究消息" }));
-    fireEvent.click(screen.getByRole("button", { name: /研究计划/ }));
+    fireEvent.click(within(screen.getByTestId("research-flow-progress")).getByRole("button", { name: /研究计划/ }));
     fireEvent.click(screen.getByRole("button", { name: "放弃修改并离开" }));
     await screen.findByTestId("guided-research-plan-panel");
     await act(async () => finish({ ...state, version: 5, errorCode: "RESEARCH_SEARCH_UNAVAILABLE" }));
@@ -81,7 +81,7 @@ describe("step-aligned research transitions", () => {
     fireEvent.click(screen.getByRole("button", { name: "AI 助手" }));
     fireEvent.change(screen.getByLabelText("研究对话"), { target: { value: "检查计划" } });
     fireEvent.click(screen.getByRole("button", { name: "发送研究消息" }));
-    expect(screen.getByRole("button", { name: /研究计划/ })).toHaveAttribute("aria-busy", "true");
+    expect(within(screen.getByTestId("research-flow-progress")).getByRole("button", { name: /研究计划/ })).toHaveAttribute("aria-busy", "true");
     expect(within(screen.getByRole("navigation", { name: "研究步骤" })).getByRole("button", { name: /生成报告/ })).not.toHaveAttribute("aria-busy", "true");
     expect(screen.getByLabelText("研究对话")).toBeInTheDocument();
     expect(screen.queryByTestId("research-step-loading")).not.toBeInTheDocument();
@@ -102,7 +102,7 @@ describe("step-aligned research transitions", () => {
   });
 
   it.each([
-    ["brief", "确认并继续", "plan", "正在生成研究计划"],
+    ["brief", "下一步：研究计划", "plan", "正在生成研究计划"],
     ["directions", "生成研究计划", "plan", "正在生成研究计划"],
     ["outline", "生成报告", "report", "正在获取资料"],
   ] as const)("moves %s to its destination before generation finishes", async (node, action, stage, loading) => {
@@ -133,11 +133,11 @@ describe("step-aligned research transitions", () => {
     vi.mocked(getResearchRuntime).mockResolvedValue(state);
     vi.mocked(executeResearchRuntime).mockImplementation(() => new Promise(() => undefined));
     render(<GuidedResearchLive sessionId="grs-live" onBack={vi.fn()} />);
-    fireEvent.click(await screen.findByRole("button", { name: "确认并继续" }));
+    fireEvent.click(await screen.findByRole("button", { name: "下一步：研究计划" }));
     await screen.findByTestId("research-step-loading");
     fireEvent.click(screen.getByRole("button", { name: /确认研究内容/ }));
     await screen.findByRole("textbox", { name: "研究需求" });
-    fireEvent.click(screen.getByRole("button", { name: /研究计划/ }));
+    fireEvent.click(within(screen.getByTestId("research-flow-progress")).getByRole("button", { name: /研究计划/ }));
     expect(await screen.findByTestId("research-step-loading")).toHaveTextContent("正在生成研究计划");
     expect(window.location.pathname).toBe("/research/grs-live/plan");
     expect(executeResearchRuntime).toHaveBeenCalledTimes(1);
@@ -237,7 +237,7 @@ describe("persisted topic confirmation while the plan generates", () => {
     vi.mocked(executeResearchRuntime).mockImplementation((_input, callback, controller) => { emit = callback; signal = controller; return new Promise((_resolve, reject) => { fail = reject; controller?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), { once: true }); }); });
     const view = render(<GuidedResearchLive sessionId={state.sessionId} onBack={vi.fn()} />);
     await act(async () => {});
-    fireEvent.click(screen.getByRole("button", { name: "确认并继续" }));
+    fireEvent.click(screen.getByRole("button", { name: "下一步：研究计划" }));
     await act(async () => {});
     return { state, view, emit: () => emit, signal: () => signal, fail: (error: unknown) => fail(error) };
   }

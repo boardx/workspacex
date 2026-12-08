@@ -84,50 +84,8 @@ export function TabGeneralOverview({ projectId, tabHref }: {
           </div>
         </Card>
       )}
-      <Card>
-        <div className="flex flex-col gap-3 p-4" data-testid="project-general-overview-head">
-          <h2 className="text-13 font-semibold tracking-tight">{t("projectOverview.members")}</h2>
-          <div className="flex flex-wrap items-center gap-2" data-testid="project-general-overview-members">
-            <Users aria-hidden className="h-3.5 w-3.5 text-muted-foreground" />
-            {members.error !== null ? (
-              <span className="text-12 text-muted-foreground" data-testid="project-general-overview-members-error">{members.error.cause instanceof ApiError ? httpFailureText(members.error.cause.status, locale) : t("projectOverview.membersUnavailable")}</span>
-            ) : members.items === null ? (
-              <span className="text-12 text-muted-foreground">{t("projectOverview.membersLoading")}</span>
-            ) : members.items.length === 0 ? (
-              <span className="text-12 text-muted-foreground">{t("projectOverview.membersEmpty")}</span>
-            ) : (
-              members.items.map((m) => (
-                <span key={m.userId} className="inline-flex items-center gap-1.5" data-testid={`project-general-overview-member-${m.userId}`}>
-                  <Avatar initials={m.displayName.slice(0, 1)} size="sm" />
-                  <span className="text-12">{m.displayName}</span>
-                  {m.role === "owner" && <Badge tone="outline">{t("projectOverview.owner")}</Badge>}
-                </span>
-              ))
-            )}
-          </div>
-        </div>
-      </Card>
-
       <section>
-        <SectionTitle meta={t("projectOverview.contentHint")}>{t("projectOverview.content")}</SectionTitle>
-        {contentError !== null && (
-          <p className="mb-2 text-12 text-destructive" data-testid="project-general-overview-content-error">{contentError}</p>
-        )}
-        <ModuleEntryGrid testId="project-general-overview-counts">
-          {CONTENT_FILTERS.filter((f) => f.key !== "all").map((f) => {
-            const key = f.key as Exclude<typeof f.key, "all">;
-            const actionKey = key === "conv" ? "chat" : key === "whiteboard" ? "board" : key === "itv" ? "interview" : key === "transcript" ? "recording" : key;
-            const Icon = QUICK_ACTION_CATALOG[actionKey].icon;
-            return <ModuleEntryCard key={key} href={tabHref("content", key)}
-              testId={`project-general-overview-count-${key}`} label={contentTypeLabel(key, locale)}
-              icon={<Icon aria-hidden className="h-4 w-4" />} description={t("projectOverview.moduleHint", { type: contentTypeLabel(key, locale) })}
-              count={index.ready ? index.counts[key] : "—"} />;
-          })}
-        </ModuleEntryGrid>
-      </section>
-
-      <section>
-        <SectionTitle meta={t("projectOverview.recentHint", { count: RECENT_LIMIT })}>{t("projectOverview.recent")}</SectionTitle>
+        <SectionTitle>{t("projectOverview.recent")}</SectionTitle>
         {!index.ready ? (
           <Card><p className="p-4 text-12 text-muted-foreground">{index.loading ? t("projectOverview.loading") : t("projectOverview.noData")}</p></Card>
         ) : recent.length === 0 ? (
@@ -155,6 +113,48 @@ export function TabGeneralOverview({ projectId, tabHref }: {
           </ul>
         )}
       </section>
+
+      <section>
+        <SectionTitle meta={t("projectOverview.contentHint")}>{t("projectOverview.content")}</SectionTitle>
+        {contentError !== null && (
+          <p className="mb-2 text-12 text-destructive" data-testid="project-general-overview-content-error">{contentError}</p>
+        )}
+        <ModuleEntryGrid testId="project-general-overview-counts">
+          {CONTENT_FILTERS.filter((f) => f.key !== "all").map((f) => {
+            const key = f.key as Exclude<typeof f.key, "all">;
+            const actionKey = key === "conv" ? "chat" : key === "whiteboard" ? "board" : key === "itv" ? "interview" : key === "transcript" ? "recording" : key;
+            const Icon = QUICK_ACTION_CATALOG[actionKey].icon;
+            return <ModuleEntryCard key={key} href={tabHref("content", key)}
+              testId={`project-general-overview-count-${key}`} label={contentTypeLabel(key, locale)}
+              icon={<Icon aria-hidden className="h-4 w-4" />}
+              count={index.ready ? index.counts[key] : "—"} />;
+          })}
+        </ModuleEntryGrid>
+      </section>
+
+      <Card>
+        <div className="flex flex-col gap-3 p-4" data-testid="project-general-overview-head">
+          <h2 className="text-13 font-semibold tracking-tight">{t("projectOverview.members")}</h2>
+          <div className="flex flex-wrap items-center gap-2" data-testid="project-general-overview-members">
+            <Users aria-hidden className="h-3.5 w-3.5 text-muted-foreground" />
+            {members.error !== null ? (
+              <span className="text-12 text-muted-foreground" data-testid="project-general-overview-members-error">{members.error.cause instanceof ApiError ? httpFailureText(members.error.cause.status, locale) : t("projectOverview.membersUnavailable")}</span>
+            ) : members.items === null ? (
+              <span className="text-12 text-muted-foreground">{t("projectOverview.membersLoading")}</span>
+            ) : members.items.length === 0 ? (
+              <span className="text-12 text-muted-foreground">{t("projectOverview.membersEmpty")}</span>
+            ) : (
+              members.items.map((m) => (
+                <span key={m.userId} className="inline-flex items-center gap-1.5" data-testid={`project-general-overview-member-${m.userId}`}>
+                  <Avatar initials={m.displayName.slice(0, 1)} size="sm" />
+                  <span className="text-12">{m.displayName}</span>
+                  {m.role === "owner" && <Badge tone="outline">{t("projectOverview.owner")}</Badge>}
+                </span>
+              ))
+            )}
+          </div>
+        </div>
+      </Card>
 
       <section>
         <SectionTitle meta={t("projectOverview.brainHint")}>{t("projectOverview.brain")}</SectionTitle>

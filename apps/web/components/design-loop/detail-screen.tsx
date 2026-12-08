@@ -19,6 +19,7 @@ import { VariantsPanel, type VariantsAsk, type VariantsState } from "./variants-
 import { changedNodeIds } from "@/lib/prototype-diff";
 import { RefImageStrip } from "./ref-image-strip";
 import { ImportThreadDialog } from "./import-thread-dialog";
+import { PrototypePageImportDialog } from "./prototype-page-import-dialog";
 import { PrototypeBoard } from "./prototype-board";
 import { PrototypeExportMenu } from "./prototype-export";
 import { ShareDialog } from "./share-dialog";
@@ -290,11 +291,21 @@ export function DesignDetailScreen({
    * 才调写入，这里拿到的 `project` 已经是写入之后的那一份（见 `import-thread-dialog.tsx`）。
    */
   const [importing, setImporting] = React.useState(false);
+  const [importingPages, setImportingPages] = React.useState(false);
   const [confirming, setConfirming] = React.useState(false);
   /** 迭代 22：发布与分享。 */
   const [sharing, setSharing] = React.useState(false);
-  /** 迭代 24：窄屏下右侧那栏（图层 / 属性 / 历史）要不要展开；md 及以上恒展开，见渲染处。 */
-  const [sideOpen, setSideOpen] = React.useState(false);
+  const [sideOpenPreference, setSideOpen] = React.useState<boolean | null>(null);
+  const [wideLayout, setWideLayout] = React.useState(false);
+  React.useEffect(() => {
+    const media = window.matchMedia?.("(min-width: 768px)");
+    if (!media) return;
+    const sync = () => setWideLayout(media.matches);
+    sync();
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, []);
+  const sideOpen = sideOpenPreference ?? (wideLayout && !contained);
   const [shareBusy, setShareBusy] = React.useState(false);
   const [shareError, setShareError] = React.useState<string | null>(null);
   const [pushBusy, setPushBusy] = React.useState(false);
@@ -1158,7 +1169,6 @@ export function DesignDetailScreen({
           {tab === "canvas" ? (
             <div className="flex min-h-0 flex-1 flex-col" data-testid="design-detail-canvas">
               <CanvasToolbar
-                contained={contained}
                 project={project} preview={preview} frame={frame} setFrame={setFrame}
                 canvasMode={canvasMode} setCanvasMode={setCanvasMode} viewMode={viewMode} setViewMode={setViewMode}
                 setBackStack={setBackStack} setSelectedId={setSelectedId} sideOpen={sideOpen} setSideOpen={setSideOpen}
@@ -1171,6 +1181,7 @@ export function DesignDetailScreen({
                 onOpenSpec={() => setTab("spec")}
                 onOpenExport={() => setExportOpen(true)}
                 onPush={() => setConfirming(true)}
+                onImportPages={requiresContext ? undefined : () => setImportingPages(true)}
                 onImportThread={() => {
                   if (requiresContext) setNotice("教学制作依据来自已确认文字设计稿，此处不从其他对话重新生成背景。");
                   else setImporting(true);
@@ -1391,7 +1402,8 @@ export function DesignDetailScreen({
                 </div>
                 <DetailSidePanel
                   contained={contained}
-                  historyOpen={historyOpen} codeOpen={codeOpen} preview={preview} canvasMode={canvasMode} focus={focus} sideOpen={sideOpen}
+                  historyOpen={historyOpen} codeOpen={codeOpen} preview={preview} canvasMode={canvasMode} focus={focus}
+                  sideOpen={sideOpen} showLayers={sideOpenPreference === true}
                   project={project} frame={frame} setFrame={setFrame} selectedId={selectedId} setSelectedId={setSelectedId}
                   runNodeOps={runNodeOps} comments={comments} sending={sending} send={send} setLoad={setLoad}
                   frameLinks={frameLinks} setPageLinks={setPageLinks} setPreview={setPreview}
@@ -1428,6 +1440,18 @@ export function DesignDetailScreen({
         <span className="ml-auto" data-testid="design-detail-statusbar-updated">{project.ownerName ?? "—"} · 更新于 {humanTime(project.updatedAt)}</span>
       </footer>
 
+      {importingPages && !requiresContext && (
+        <PrototypePageImportDialog project={project} onClose={() => setImportingPages(false)} onApply={async (ops, summary) => {
+          const applied = await runNodeOps(ops, summary);
+          if (applied) {
+            setFrame(0);
+            setBackStack([]);
+            setSelectedId(null);
+            setSelectedRef(null);
+          }
+          return applied;
+        }} />
+      )}
       {importing && !requiresContext && (
         <ImportThreadDialog
           projectId={project.id}

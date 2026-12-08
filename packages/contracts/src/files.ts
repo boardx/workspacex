@@ -1,3 +1,4 @@
+import { consultingDeliveryStages } from "./consulting-delivery-catalog";
 /**
  * 契约束 `files` — ③ API 契约（**唯一事实源**）
  *
@@ -406,6 +407,23 @@ export const DEFAULT_RETENTION_PARAMS: z.infer<typeof RetentionParams> = {
 
 /* ─────────────────────────── 操作 ─────────────────────────── */
 
+export const DeliveryReviewDecision = z.enum(["accepted", "changes_requested"]);
+const DeliveryReviewSlot = z.object({
+  projectId: z.string().min(1),
+  deliveryCode: z.string().regex(/^A(0[1-9]|1[0-9]|2[0-4])-[TDSP][0-9]{2}$/),
+});
+const DeliveryReview = z.object({
+  bindingId: z.string(),
+  artifactTitle: z.string(),
+  artifactVersion: z.number().int().positive(),
+  reviewerId: z.string(),
+  requestedBy: z.string(),
+  requestedAt: z.string(),
+  decision: DeliveryReviewDecision.nullable(),
+  note: z.string().nullable(),
+  decidedAt: z.string().nullable(),
+}).strict();
+
 export const operations = {
   /* ══ A 组 · 浏览与交付（uc-22-1）═══════════════════════════ */
 
@@ -502,6 +520,88 @@ export const operations = {
       })
       .strict(),
     err: ["NO_PROJECT_ROLE", "DEPENDENCY_UNAVAILABLE"] as const,
+  },
+
+  listProjectDeliveryReviews: {
+    method: "GET",
+    path: "/projects/:projectId/consulting-deliverables/:deliveryCode/reviews",
+    in: DeliveryReviewSlot.strict(),
+    out: z.object({ reviews: z.array(DeliveryReview) }).strict(),
+    err: ["ARTIFACT_NOT_FOUND", "DEPENDENCY_UNAVAILABLE"] as const,
+  },
+  requestProjectDeliveryReview: {
+    method: "POST",
+    path: "/projects/:projectId/consulting-deliverables/:deliveryCode/reviews",
+    in: DeliveryReviewSlot.extend({ bindingId: z.string().min(1), reviewerId: z.string().min(1) }).strict(),
+    out: DeliveryReview,
+    err: ["ARTIFACT_NOT_FOUND", "VERSION_CHANGED", "DEPENDENCY_UNAVAILABLE"] as const,
+  },
+  decideProjectDeliveryReview: {
+    method: "POST",
+    path: "/projects/:projectId/consulting-deliverables/:deliveryCode/reviews/:bindingId/decision",
+    in: DeliveryReviewSlot.extend({
+      bindingId: z.string().min(1),
+      decision: DeliveryReviewDecision,
+      note: z.string().trim().min(1).max(2000).optional(),
+    }).strict().refine(value => value.decision !== "changes_requested" || Boolean(value.note), {
+      path: ["note"], message: "A reason is required to request changes",
+    }),
+    out: DeliveryReview,
+    err: ["ARTIFACT_NOT_FOUND", "VERSION_CHANGED", "DEPENDENCY_UNAVAILABLE"] as const,
+  },
+
+  listProjectDeliverySourceVersions: {
+    method: "GET",
+    path: "/projects/:projectId/consulting-deliverables/source-versions/:artifactId",
+    in: z.object({ projectId: z.string().min(1), artifactId: z.string().min(1) }).strict(),
+    out: z.object({ versions: z.array(z.number().int().positive()) }).strict(),
+    err: ["ARTIFACT_NOT_FOUND"] as const,
+  },
+
+  pinProjectDeliverySource: {
+    method: "POST",
+    path: "/projects/:projectId/consulting-deliverables/:deliveryCode/pin",
+    in: z.object({
+      projectId: z.string().min(1),
+      deliveryCode: z.string().regex(/^A(0[1-9]|1[0-9]|2[0-4])-[TDSP][0-9]{2}$/),
+      artifactId: z.string().min(1),
+      version: z.number().int().positive(),
+      expectedBindingId: z.string().min(1).nullable(),
+    }).strict(),
+    out: z.object({ bindingId: z.string(), version: z.number().int().positive() }).strict(),
+    err: ["ARTIFACT_NOT_FOUND", "VERSION_CHANGED", "DEPENDENCY_UNAVAILABLE"] as const,
+  },
+
+  importProjectDeliverySource: {
+    method: "POST",
+    path: "/projects/:projectId/consulting-deliverables/:deliveryCode/import",
+    in: z.object({
+      projectId: z.string().min(1),
+      deliveryCode: z.string().refine(code => consultingDeliveryStages.some(stage => stage.items.some(item => item.code === code))),
+      markdown: z.string().trim().min(1).max(16000),
+    }).strict(),
+    out: z.object({ bindingId: z.string(), version: z.number().int().positive() }).strict(),
+    err: ["ARTIFACT_NOT_FOUND", "VERSION_CHANGED", "DEPENDENCY_UNAVAILABLE"] as const,
+  },
+
+  readPinnedProjectText: {
+    method: "GET",
+    path: "/projects/:projectId/backflow/:bindingId/text",
+    in: z.object({
+      projectId: z.string().min(1),
+      bindingId: z.string().min(1),
+      version: z.coerce.number().int().positive(),
+    }).strict(),
+    out: z.discriminatedUnion("kind", [
+      z.object({
+        kind: z.literal("text"),
+        version: z.number().int().positive(),
+        text: z.string(),
+        contentHash: z.string(),
+      }).strict(),
+      z.object({ kind: z.literal("unsupported") }).strict(),
+    ]),
+    err: ["ARTIFACT_NOT_FOUND", "VERSION_CHANGED", "INTEGRITY_CHECK_FAILED", "DEPENDENCY_UNAVAILABLE"] as const,
   },
 
   /**

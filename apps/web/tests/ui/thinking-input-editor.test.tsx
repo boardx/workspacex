@@ -107,4 +107,45 @@ describe("ThinkingInputEditor", () => {
     expect(input).toHaveStyle({ paddingLeft: "0px", paddingRight: "0px", paddingTop: "0px", borderRadius: "0px", transform: "rotate(17deg)", color: "#123456", fontSize: "20px", fontWeight: "700", fontStyle: "italic", textAlign: "right" });
     expect(input.style.fontFamily).toBe('"Noto Serif SC"');
   });
+  it.each([["Tab", "tab"], ["Enter", "enter"]] as const)(
+    "commits the focused mindmap title before creating with %s",
+    (key, reason) => {
+      const calls: string[] = [];
+      const onCommit = vi.fn((title: string) => { calls.push(title); return true; });
+      const continueTopic = vi.fn(() => calls.push("created"));
+      render(<ThinkingInputEditor object={object("sticky")} initialValue="原主题" viewport={viewport} readOnly={false}
+        mindmapTopic mindmapContinuation={{ [key]: continueTopic }} onLiveCommit={vi.fn()} onCommit={onCommit}
+        onCancel={vi.fn()} onContinue={vi.fn()} />);
+      const input = screen.getByTestId("board-thinking-editor");
+      fireEvent.change(input, { target: { value: "新名称" } });
+      expect(fireEvent.keyDown(input, { key, repeat: true })).toBe(false);
+      expect(onCommit).not.toHaveBeenCalled();
+      expect(fireEvent.keyDown(input, { key })).toBe(false);
+      expect(onCommit).toHaveBeenCalledWith("新名称", reason);
+      expect(calls).toEqual(["新名称", "created"]);
+      fireEvent.blur(input);
+      expect(onCommit).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("preserves composition, multiline editing, reverse tabbing and title-only commit", () => {
+    const onCommit = vi.fn(() => true);
+    const continueTopic = vi.fn();
+    render(<ThinkingInputEditor object={object("sticky")} initialValue="主题" viewport={viewport} readOnly={false}
+      mindmapTopic mindmapContinuation={{ Tab: continueTopic, Enter: continueTopic }}
+      onLiveCommit={vi.fn(() => true)} onCommit={onCommit} onCancel={vi.fn()} onContinue={vi.fn()} />);
+    const input = screen.getByTestId("board-thinking-editor");
+    fireEvent.compositionStart(input);
+    expect(fireEvent.keyDown(input, { key: "Enter" })).toBe(true);
+    expect(fireEvent.keyDown(input, { key: "Tab" })).toBe(true);
+    fireEvent.compositionEnd(input, { data: "主题" });
+    expect(fireEvent.keyDown(input, { key: "Enter", shiftKey: true })).toBe(true);
+    expect(fireEvent.keyDown(input, { key: "Tab", shiftKey: true })).toBe(true);
+    expect(onCommit).not.toHaveBeenCalled();
+    fireEvent.keyDown(input, { key: "Enter", ctrlKey: true });
+    expect(onCommit).toHaveBeenCalledWith("主题", "enter");
+    expect(onCommit).toHaveBeenCalledTimes(1);
+    expect(continueTopic).not.toHaveBeenCalled();
+  });
+
 });
