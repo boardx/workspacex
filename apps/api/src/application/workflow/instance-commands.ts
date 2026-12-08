@@ -37,7 +37,14 @@ import type {
   WorkflowRunDispatcher,
 } from "./workflow-runtime-ports";
 
+import { CONSULTING_PILOT_KEY, CONSULTING_VERIFICATION_KEY } from "@repo/contracts/workflow-runtime";
+import { consultingVerificationScope, type ConsultingVerification } from "./consulting-verification";
+
+import { parseConsultingPilotScope, type ConsultingPilot } from "./consulting-pilot";
+
 export interface InstanceCommandDeps {
+  consultingPilot?: ConsultingPilot;
+  consultingVerification?: ConsultingVerification;
   definitions: WorkflowDefinitionRepository;
   instances: WorkflowInstanceRepository;
   skills: SkillVersionResolverPort;
@@ -248,6 +255,20 @@ async function runStartCore(
       "trigger input invalid",
       { issues: inputIssues },
     );
+
+  if (args.key === CONSULTING_VERIFICATION_KEY) {
+    const scope = consultingVerificationScope(args.input);
+    if (args.triggerKind !== "manual" || !await deps.consultingVerification?.approvedSource(args.orgId, args.actorUserId, scope)) {
+      throw new WorkflowUseCaseError("workflow_not_allowed", "an active, accepted delivery revision is required");
+    }
+  }
+
+  if (args.key === CONSULTING_PILOT_KEY) {
+    const scope = parseConsultingPilotScope(args.input);
+    if (args.triggerKind !== "manual" || !await deps.consultingPilot?.eligible(args.orgId, args.actorUserId, scope)) {
+      throw new WorkflowUseCaseError("workflow_not_allowed", "an active A16 authorization with an independent reviewer is required");
+    }
+  }
 
   const instance = await createPinnedInstance(
     { ...deps, instances: withTriggerInput(deps.instances, args.input) },

@@ -27,7 +27,7 @@ export const SKILL_ENTRY_POINTS: readonly SkillEntryPoint[] = [
     id: "research-and-read",
     label: "查资料·读材料",
     promise: "丢进来文件、录音或问题，给你有出处的答案",
-    skillSlugs: ["web-research", "data-analysis", "meeting-minutes"],
+    skillSlugs: ["web-research", "free-web-search", "data-analysis", "meeting-minutes"],
   },
   {
     id: "user-and-business-insight",

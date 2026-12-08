@@ -23,6 +23,76 @@ describe("durable approval", () => {
     await waitFor(() => expect(calls.request).toHaveBeenCalledWith("/agent-runs/run/permission-requests/request-id/decision", expect.objectContaining({ body: { decision: "once" } })));
     await waitFor(() => expect(screen.queryByTestId("restored-run-approval")).toBeNull());
   });
+  it("restores a proposed plan with the exact pending request and a one-time decision", async () => {
+    calls.read.mockResolvedValueOnce({
+      status: "awaiting_tool_permission",
+      pendingApproval: {
+        permissionRequestId: "restored-plan-id",
+        toolName: "write_todos",
+        argsSummary: JSON.stringify({ todos: [
+          { content: "读取合成材料", status: "pending" },
+          { content: "比较结果", status: "pending" },
+        ] }),
+      },
+    }).mockResolvedValue({ status: "running", pendingApproval: null });
+    calls.request.mockResolvedValue({});
+    render(<RestoredRunApproval runId="run" bearer="token" />);
+
+    const dialog = await screen.findByRole("dialog", { name: "确认本次计划" });
+    expect(within(dialog).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "读取合成材料", "比较结果",
+    ]);
+    expect(within(dialog).queryByRole("button", { name: "以后都允许" })).toBeNull();
+    expect(within(dialog).queryByRole("button", { name: "本 run 内都允许" })).toBeNull();
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(calls.request).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "打开计划确认" }));
+    fireEvent.click(await screen.findByRole("button", { name: "确认执行" }));
+    await waitFor(() => expect(calls.request).toHaveBeenCalledWith(
+      "/agent-runs/run/permission-requests/restored-plan-id/decision",
+      expect.objectContaining({ body: { decision: "once" }, sessionToken: "token" }),
+    ));
+  });
+
+  it("keeps a restored plan read-only for observers", async () => {
+    calls.read.mockResolvedValue({
+      status: "awaiting_tool_permission",
+      pendingApproval: {
+        permissionRequestId: "restored-plan-id",
+        toolName: "write_todos",
+        argsSummary: '{"todos":[[TRUNCATED]',
+      },
+    });
+    render(<RestoredRunApproval runId="run" canWrite={false} />);
+    const dialog = await screen.findByRole("dialog", { name: "确认本次计划" });
+    expect(within(dialog).getByText(/计划步骤未完整显示/)).toBeVisible();
+    const confirm = within(dialog).getByRole("button", { name: "确认执行" });
+    const deny = within(dialog).getByRole("button", { name: "拒绝" });
+    expect(confirm).toBeDisabled();
+    expect(deny).toBeDisabled();
+    fireEvent.click(confirm);
+    fireEvent.click(deny);
+    expect(calls.request).not.toHaveBeenCalled();
+  });
+
+  it("rejects a restored plan through its existing permission decision endpoint", async () => {
+    calls.read.mockResolvedValueOnce({
+      status: "awaiting_tool_permission",
+      pendingApproval: { permissionRequestId: "restored-plan-id", toolName: "write_todos", argsSummary: null },
+    }).mockResolvedValue({ status: "running", pendingApproval: null });
+    calls.request.mockResolvedValue({});
+    render(<RestoredRunApproval runId="run" />);
+
+    const dialog = await screen.findByRole("dialog", { name: "确认本次计划" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "拒绝" }));
+    await waitFor(() => expect(calls.request).toHaveBeenCalledWith(
+      "/agent-runs/run/permission-requests/restored-plan-id/decision",
+      expect.objectContaining({ body: { decision: "deny" } }),
+    ));
+  });
+
   it("does not request approval for an ordinary running skill", async () => {
     calls.read.mockResolvedValue({ status: "running", pendingApproval: null });
     const { container } = render(<RestoredRunApproval runId="run" />);
