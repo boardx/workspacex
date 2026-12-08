@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useSession } from "@/components/session/session-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { RESOURCE_PAGE_CLASS, ResourcePageHeader } from "@/components/ui/resource-card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Avatar } from "@/components/ui/avatar";
@@ -312,14 +313,8 @@ export function TodayBoardLive() {
   if (data) for (const s of SECTION_META) for (const c of data.sections[s.key]) cardsById.set(c.id, c);
 
   return (
-    <div className="flex flex-col gap-5 p-5" data-testid="tasks-live-board">
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex flex-col gap-1">
-          <h1 className="text-20 font-semibold tracking-tight">{t("tasks.heading")}</h1>
-          <p className="text-12 text-muted-foreground">{t("tasks.subtitle")}</p>
-        </div>
-        {projectId && <NewTaskForm projectId={projectId} ownerUserId={session.userId} onCreated={refresh} />}
-      </header>
+    <div className={`${RESOURCE_PAGE_CLASS} flex flex-col gap-5`} data-testid="tasks-live-board">
+      <ResourcePageHeader title={t("tasks.heading")} description={t("tasks.subtitle")} action={projectId && <NewTaskForm projectId={projectId} ownerUserId={session.userId} onCreated={refresh} />} />
 
       {error && <p role="alert" className="text-12 text-destructive" data-testid="tasks-live-error">{error.kind === "load" ? describeFailure(error.cause, locale) : t(error.kind === "advance" ? "tasks.advanceFailure" : "tasks.backFailure", { error: describeFailure(error.cause, locale) })}</p>}
       {noProject && !loading && (
@@ -359,7 +354,7 @@ export function TodayBoardLive() {
                   {s.hint && <span className="text-11 text-muted-foreground">{t("tasks.hintWrapper", { hint: t(s.hint) })}</span>}
                 </div>
                 {cards.length === 0 ? (
-                  <p className="text-11 text-muted-foreground" data-testid={`tasks-live-section-empty-${s.key}`}>{t("tasks.emptySection")}</p>
+                  <p className="text-11 text-muted-foreground" data-testid={`tasks-live-section-empty-${s.key}`}>{t(`tasks.emptySection.${s.key}`)}</p>
                 ) : (
                   <div className="flex flex-col gap-2">
                     {cards.map((c) => (

@@ -20,6 +20,7 @@ import {
   detectCanvasTemplateKeys,
   entryTemplates,
   recommendTemplates,
+  recommendTemplatesForTurn,
   type RecommendableTemplate,
 } from "../../src/domain/canvas/template-recommendation";
 
@@ -32,6 +33,35 @@ const LIB: readonly RecommendableTemplate[] = [
 
 const fence = (key: string): string =>
   ["```canvas", `模板: ${key}`, "## 分区", "- 一条要点", "```"].join("\n");
+
+describe("canvas suggestions for the current turn", () => {
+  const published = [
+    ...LIB,
+    { key: "adlib", displayName: "价值主张宣言", recommendAfter: ["ai-bmc"] },
+    { key: "ai-bmc", displayName: "AI 商业模型画布", recommendAfter: ["ai-strategy"] },
+    { key: "ai-strategy", displayName: "AI 战略画布", recommendAfter: [] },
+  ];
+  const recommend = (request: string, drawnThisTurn: readonly string[] = [], drawnKeys = drawnThisTurn) =>
+    recommendTemplatesForTurn({ request, drawnThisTurn, drawnKeys, published, limit: 3 }).map(({ key }) => key);
+
+  it("shows no canvas suggestions for arithmetic, even in a thread that previously drew a canvas", () => {
+    expect(recommend("请用数字回答二加三等于")).toEqual([]);
+    expect(recommend("请用数字回答二加三等于几，只说结果。", [], ["adlib"])).toEqual([]);
+  });
+
+  it("recommends only matching business canvases for a business model discussion", () => {
+    expect(recommend("我们为小企业设计一个 AI 产品，请帮我梳理商业模式和价值主张").sort())
+      .toEqual(["adlib", "ai-bmc", "ai-strategy"]);
+  });
+
+  it("keeps the configured next step after a canvas was actually created in this turn", () => {
+    expect(recommend("请生成用户画像", ["persona"])).toEqual(["journey-map", "empathy"]);
+  });
+
+  it("respects an explicit request to skip canvases", () => {
+    expect(recommend("解释这个商业模式，不要生成画布，只用文字")).toEqual([]);
+  });
+});
 
 describe("detectCanvasTemplateKeys · 线程里画过哪些模板", () => {
   it("读 canvas 围栏的 `模板: <key>` 行；```persona 围栏的语言本身就是 key", () => {

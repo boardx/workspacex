@@ -9,6 +9,7 @@ import {
   SurveyTemplateInputSchema,
   type SurveyLibraryTemplate,
 } from "@repo/contracts/survey-template-library";
+import { isSurveyPageElement } from "@repo/contracts/survey";
 import type { SurveyDraftInput } from "@repo/contracts/survey-runtime";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -97,7 +98,9 @@ export function SurveyTemplateActions({
       active = false;
     };
   }, [mode, kind, attempt]);
-  const open = (next: "save" | "use") => {
+  const trigger = React.useRef<HTMLButtonElement | null>(null);
+  const open = (next: "save" | "use", opener: HTMLButtonElement) => {
+    trigger.current = opener;
     setName(kind === "question" ? draft.title : draft.template.title);
     setError("");
     setNotice(null);
@@ -187,7 +190,7 @@ export function SurveyTemplateActions({
         {!saveOnly && <Button
           variant="outline"
           disabled={disabled || locked}
-          onClick={() => open("use")}
+          onClick={event => open("use", event.currentTarget)}
         >
           {t("survey.templates.use", { label })}
         </Button>}
@@ -195,12 +198,12 @@ export function SurveyTemplateActions({
           variant="primary"
           className={saveOnly ? "w-full justify-start" : undefined}
           disabled={disabled}
-          onClick={() => open("save")}
+          onClick={event => open("save", event.currentTarget)}
         >
           {t("survey.templates.saveAs", { label })}
         </Button>
         {!saveOnly && <Link
-          className="px-2 text-12 text-muted-foreground underline"
+          className="inline-flex min-h-11 items-center rounded-md px-2 text-12 text-muted-foreground underline focus-visible:ring-2 focus-visible:ring-ring sm:min-h-9"
           href={`/studio/survey?tab=${kind === "question" ? "modules" : "reports"}`}
         >
           {t("survey.templates.manage")}
@@ -239,7 +242,9 @@ export function SurveyTemplateActions({
           if (!value && !busy) setMode(null);
         }}
       >
-        <DialogContent className={`max-h-[85vh] overflow-y-auto sm:max-w-xl ${saveOnly ? "[&_button:not(:disabled)]:bg-primary [&_button:not(:disabled)]:text-primary-foreground [&_button:not(:disabled):hover]:bg-primary-hover" : ""}`}>
+        <DialogContent onCloseAutoFocus={event => {
+          if (trigger.current?.isConnected) { event.preventDefault(); trigger.current.focus(); }
+        }} className={`max-h-[85vh] overflow-y-auto sm:max-w-xl ${saveOnly ? "[&_button:not(:disabled)]:bg-primary [&_button:not(:disabled)]:text-primary-foreground [&_button:not(:disabled):hover]:bg-primary-hover" : ""}`}>
           <DialogHeader>
             <DialogTitle>
               {t(mode === "save" ? "survey.templates.saveAs" : "survey.templates.use", { label })}
@@ -261,7 +266,10 @@ export function SurveyTemplateActions({
             </p>
           )}
           {mode === "save" ? (
-            <>
+            <form className="grid gap-4" onSubmit={event => {
+              event.preventDefault();
+              if (name.trim() && !busy && !disabled) void save();
+            }}>
               <label className="space-y-2 text-12">
                 {t("survey.templates.name")}
                 <Input
@@ -275,11 +283,11 @@ export function SurveyTemplateActions({
               <Button
                 variant="primary"
                 disabled={busy || disabled || !name.trim()}
-                onClick={() => void save()}
+                type="submit"
               >
                 {t(busy ? "survey.templates.saving" : "survey.templates.saveLibrary")}
               </Button>
-            </>
+            </form>
           ) : (
             <>
               {loading && <p role="status">{t("survey.templates.loadingMine")}</p>}
@@ -333,7 +341,7 @@ export function SurveyTemplateActions({
               )}
               {source && (
                 <p className="text-12 text-muted-foreground">
-                  {t("survey.templates.counts", { questions: source.questions.length, sections: source.template.sections.length })}
+                  {t("survey.templates.counts", { questions: source.questions.filter(q => !isSurveyPageElement(q)).length, sections: source.template.sections.length })}
                   {source.id.startsWith("builtin-")
                     ? t("survey.templates.builtinIndependent")
                     : ""}
@@ -346,12 +354,14 @@ export function SurveyTemplateActions({
                   </legend>
                   {refs.map((id) => {
                     const question = source!.questions.find((q) => q.id === id);
+                    const candidates = draft.questions.filter(q => q.type === question?.type);
                     return (
                       <label key={id} className="block space-y-1 text-12">
                         {question?.title ?? t("survey.templates.invalidReference")}
                         <select
                           aria-label={t("survey.templates.match", { title: question?.title ?? id })}
                           className={selectStyle}
+                          disabled={!candidates.length}
                           value={bindings[id] ?? ""}
                           onChange={(event) =>
                             setBindings({
@@ -361,14 +371,13 @@ export function SurveyTemplateActions({
                           }
                         >
                           <option value="">{t("survey.templates.selectCurrent")}</option>
-                          {draft.questions
-                            .filter((q) => q.type === question?.type)
-                            .map((q) => (
-                              <option key={q.id} value={q.id}>
+                          {candidates.map((q) => (
+                              <option key={q.id} value={q.id} disabled={bindings[id] !== q.id && Object.values(bindings).includes(q.id)}>
                                 {q.order}. {q.title}
                               </option>
                             ))}
                         </select>
+                        {!candidates.length && <span className="block text-12 text-muted-foreground">{t("survey.templates.noTypeMatch")}</span>}
                       </label>
                     );
                   })}

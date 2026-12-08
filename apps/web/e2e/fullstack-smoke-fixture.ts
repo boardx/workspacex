@@ -3,6 +3,10 @@ const scope = (process.env.WORKSPACEX_ISOLATION_ID ?? "fullstack-e2e")
   .slice(-24);
 
 export const FULLSTACK_E2E = {
+  publishedMemoryFixturePrefix: "灯塔交付准则",
+  brainPublicationEmail: `brain-publisher-${scope}@example.test`,
+  brainPublicationPassword: "Fullstack-E2E-brain-publisher!",
+  brainPublicationUserId: `user-brain-publisher-${scope}`,
   // Optional collaboration lane owns its identities; parallel seeded specs
   // must not invalidate one another's device sessions.
   collaborationOrgId: `org-collaboration-${scope}`,

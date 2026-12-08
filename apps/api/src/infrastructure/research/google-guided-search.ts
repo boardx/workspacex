@@ -5,7 +5,7 @@ import { research as C } from "@repo/contracts";
 import { ResearchRuntimeError, type GuidedSearchPort } from "../../application/research/guided-runtime-ports";
 
 const MAX_DOCUMENT_BYTES = 1_048_576;
-const MAX_DOCUMENT_TEXT = 60_000;
+export const MAX_DOCUMENT_TEXT = 60_000;
 const DOCUMENT_TYPES = new Set(["text/html", "text/plain", "text/markdown", "application/pdf"]);
 
 /** BoardX's existing Google Custom Search proxy returns excerpts, not full-page content. */
@@ -102,7 +102,7 @@ async function retryDelay(signal?: AbortSignal | null): Promise<void> {
   });
 }
 
-async function assertPublicDocumentUrl(url: URL, allowedLoopbackOrigin?: string): Promise<void> {
+export async function assertPublicDocumentUrl(url: URL, allowedLoopbackOrigin?: string): Promise<void> {
   if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) throw new Error("blocked");
   const hostname = url.hostname.replace(/^\[(.*)]$/, "$1").toLowerCase();
   if (!hostname) throw new Error("blocked");
@@ -166,7 +166,7 @@ function isPrivateIpv6(address: string): boolean {
   return lower === "::" || lower === "::1" || lower.startsWith("fc") || lower.startsWith("fd") || lower.startsWith("fe8") || lower.startsWith("fe9") || lower.startsWith("fea") || lower.startsWith("feb");
 }
 
-async function readLimitedBytes(response: Response, limit: number): Promise<Uint8Array> {
+export async function readLimitedBytes(response: Response, limit: number): Promise<Uint8Array> {
   if (!response.body) return new Uint8Array();
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];

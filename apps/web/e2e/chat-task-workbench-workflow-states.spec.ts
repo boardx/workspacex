@@ -121,9 +121,9 @@ test("TW-P0-3①：阶段指示器按态出现——需要决策时在、无 run
   await expect(indicator).toHaveAttribute("data-phase", new RegExp(`^(${SIX_PHASES.join("|")})$`));
 
   // 确认放行，让这条 run 跑完，别把一条停住的 run 留在替身上。
-  const permissionDialog = page.getByTestId("chat-tool-permission-dialog");
+  const permissionDialog = page.getByRole("dialog", { name: "确认本次计划" });
   await expect(permissionDialog).toBeVisible();
-  await permissionDialog.getByRole("button", { name: "仅本次允许", exact: true }).click();
+  await permissionDialog.getByRole("button", { name: "确认执行", exact: true }).click();
   await expect(indicator).toHaveAttribute("data-phase", "done", { timeout: 120_000 });
 
   // (c) 完成态（done）在折叠时不常驻，展开后仍可触达。
@@ -147,6 +147,43 @@ test("TW-P0-3①：阶段指示器按态出现——需要决策时在、无 run
       "裁决第 4 条：收起后仍要可触达，折叠头就是那个入口。",
     ].join("\n"),
   ).toHaveCount(1, { timeout: 15_000 });
+});
+
+test("刷新后审阅计划并确认同一暂停运行", async ({ page }) => {
+  await openFreshThread(page);
+  const pendingRun = page.waitForResponse(async (response) => {
+    if (response.request().method() !== "GET" || !response.ok()
+      || !/\/agent-runs\/[^/]+$/.test(new URL(response.url()).pathname)) return false;
+    const run = await response.json();
+    return run.status === "awaiting_tool_permission" && run.pendingApproval?.toolName === "write_todos";
+  });
+  await page.getByTestId("copilotkit-v2-input").fill(CHAT_READ_E2E.deepAgentPlanConfirmTrigger);
+  await page.getByTestId("copilotkit-v2-send").click();
+  const pendingResponse = await pendingRun;
+  const pending = await pendingResponse.json();
+  const requestId = pending.pendingApproval.permissionRequestId;
+  const expectedSteps = JSON.parse(pending.pendingApproval.argsSummary).todos.map((todo: { content: string }) => todo.content);
+
+  await page.reload({ waitUntil: "domcontentloaded" });
+  const dialog = page.getByRole("dialog", { name: "确认本次计划" });
+  await expect(dialog.getByRole("listitem")).toHaveText(expectedSteps);
+  await expect(dialog.getByRole("button", { name: "以后都允许", exact: true })).toHaveCount(0);
+
+  const decisionPath = new URL(pendingResponse.url()).pathname + `/permission-requests/${requestId}/decision`;
+  const accepted = page.waitForResponse(response =>
+    response.request().method() === "POST" && new URL(response.url()).pathname === decisionPath);
+  const completed = page.waitForResponse(async (response) => {
+    if (response.request().method() !== "GET" || !response.ok() || response.url() !== pendingResponse.url()) return false;
+    const run = await response.json();
+    return run.status === "succeeded" && run.runId === pending.runId && Boolean(run.resultMessageId);
+  });
+
+  await dialog.getByRole("button", { name: "确认执行", exact: true }).click();
+  const decision = await accepted;
+  expect(decision.ok()).toBe(true);
+  expect(decision.request().postDataJSON()).toEqual({ decision: "once" });
+  await completed;
+  await expect(page.getByText("计划已确认并执行完毕。", { exact: true })).toBeVisible();
 });
 
 test("TW-P0-3②③：计划面板文案面向用户，且可调顺序 / 删步骤 / 加约束", async ({ page }) => {

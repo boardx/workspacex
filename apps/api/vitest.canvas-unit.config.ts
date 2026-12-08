@@ -7,6 +7,7 @@ export default defineConfig({
     include: [
       "tests/canvas/normalize-fence*.test.ts",
       "tests/canvas/canvas-format-example.test.ts",
+      "tests/canvas/template-recommendation.test.ts",
       "tests/agent-runtime/canvas-template-guidance.test.ts",
     ],
   },

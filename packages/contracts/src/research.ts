@@ -1126,6 +1126,8 @@ export const GuidedResearchRuntimePatch = z.object({
   previousSourceIds: GuidedResearchPreviousSourceIds.optional(),
   removed: z.array(GuidedResearchRuntimeMutable.keyof()),
 }).strict();
+export const GuidedResearchMessageInput = z.string().trim().min(1).max(10_000);
+
 export const GuidedResearchRuntimeCommand = z.object({
   sessionId: z.string().min(1), node: ResearchNode,
   action: z.enum(["save", "save_chapters", "generate", "confirm", "start", "retry", "complete", "message", "apply", "add_source", "remove_source", "pause", "resume", "refine_scope", "refine_source_policy", "resolve_conflict", "prepare_plan", "generate_report"]),
@@ -1134,7 +1136,7 @@ export const GuidedResearchRuntimeCommand = z.object({
   compactSources: z.boolean().optional(),
   expectedRevision: z.number().int().nonnegative().optional(), idempotencyKey: z.string().min(1).max(200).optional(),
   intent: GuidedResearchIntent.optional(), sourcePolicy: GuidedResearchSourcePolicy.optional(),
-  draft: GuidedResearchRuntimeDraft.optional(), message: z.string().trim().min(1).max(10000).optional(),
+  draft: GuidedResearchRuntimeDraft.optional(), message: GuidedResearchMessageInput.optional(),
   proposalId: z.string().min(1).optional(),
   sourceUrl: z.string().trim().max(1000).url().refine((value) => {
     try {

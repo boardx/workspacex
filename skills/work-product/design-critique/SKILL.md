@@ -1,6 +1,6 @@
 ---
 name: design-critique
-version: 1.0.2
+version: 1.0.3
 capability_id: WX-WORK-S075
 metadata:
   work:
@@ -491,6 +491,10 @@ metadata:
 ## 这个 Skill 解决什么问题
 
 第一印象/可用性/视觉层级/一致性/无障碍五维度，0–4 档严重度，问题需定位到具体位置；不做浏览器截图（服务端没有浏览器）。
+
+对 `wx-prototype` 只读打开输入指定的项目、版本和画框，核对归属后将 `snapshot.ref` 写为 `projectId@versionId#frameIndex`。问题锚点引用该画框里的真实节点 ID。位置、字号和颜色齐全时，用测量结果排序首眼显著项，并把 `firstImpression.method` 标为 `computed`；只能使用显著性提示时标为 `inferred`。
+
+文字对比度以解析后的前景色和背景色计算。低于正常文字 4.5 或大文字 3 的阈值时，记录 `WCAG-1.4.3`，保留测得的比值和阈值。最终评审中主操作文字低于阈值时，问题严重度为 4。缺少精确颜色时把该检查列入 `unmeasured`，不要估造比值。
 
 ## 输入 / 输出契约
 
