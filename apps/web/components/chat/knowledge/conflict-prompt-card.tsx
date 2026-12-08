@@ -65,9 +65,11 @@ export function ConflictPromptCard({
   prompt,
   canResolve,
   onResolve,
+  onCancelChange,
 }: {
   prompt: KgConflictPrompt;
   canResolve: boolean;
+  onCancelChange?: () => void;
   onResolve: (resolution: ConflictResolution, conditions?: ConflictConditions) => Promise<void>;
 }) {
   const { t, locale } = useI18n();
@@ -130,11 +132,12 @@ export function ConflictPromptCard({
             <Button size="xs" variant="secondary" data-testid="kg-conflict-keep-new" disabled={busy} onClick={() => void run("keep_new")}>
               {t("chatKnowledge.conflict.replace")}
             </Button>
-            <Button size="xs" variant="outline" data-testid="kg-conflict-keep-both" disabled={busy} onClick={() => void run("keep_both")}>
-              {t("chatKnowledge.conflict.keepBothChange")}
+            <Button size="xs" variant="outline" data-testid="kg-conflict-keep-both" disabled={busy} onClick={onCancelChange ?? (() => void run("keep_both"))}>
+              {t(onCancelChange ? "common.cancel" : "chatKnowledge.conflict.keepBothChange")}
             </Button>
           </div>
         ) : null}
+        {busy ? <p role="status" className="text-11 text-muted-foreground">{t("chatKnowledge.memory.processing")}</p> : null}
         {error !== null ? (
           <p role="alert" className="text-10 text-destructive" data-testid="kg-conflict-error">
             {error.kind === "owned" ? describeHumanActionFailure(error.failure.failure, locale) : error.kind === "raw" ? error.text : t("chatKnowledge.conflict.failed")}

@@ -21,10 +21,10 @@ function renderRail() {
     <IconRail identity={IDENTITY} organizations={ORGS} onSwitchOrganization={() => undefined} avatarInitial="X" />,
   );
 }
-describe("IconRail 完整纯图标导航", () => {
+describe("IconRail 带名称的应用导航", () => {
   afterEach(() => { cleanup(); mockPath = "/chat"; });
 
-  it("全部有权一级入口直接唯一显示，文字只通过可访问名称和提示提供", () => {
+  it("全部有权一级入口直接唯一显示，可见名称与可访问名称一致", () => {
     renderRail();
     const rail = screen.getByTestId("rail-scroll");
     const items = navSegmentsForViewer({ orgName: "x", orgRole: "admin", platformOperator: false }).flatMap(s => s.items);
@@ -32,7 +32,7 @@ describe("IconRail 完整纯图标导航", () => {
       const link = within(rail).getByTestId(`rail-${item.key}`);
       expect(screen.getAllByTestId(`rail-${item.key}`)).toHaveLength(1);
       expect(link.getAttribute("aria-label")).toBeTruthy();
-      expect(link.textContent).toBe("");
+      expect(link.textContent).toBe(link.getAttribute("aria-label"));
       expect(link.querySelector("svg")).not.toBeNull();
     }
     for (const key of OVERFLOW_KEYS) expect(within(rail).getByTestId(`rail-${key}`)).toBeTruthy();

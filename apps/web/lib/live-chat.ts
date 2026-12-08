@@ -518,15 +518,26 @@ export type ListThreadAttachmentsOut = z.infer<typeof chatFileUpload.operations.
  * `projectId: null` = 个人线程（issue #1824）——不传这个 query 参数，controller 把缺失
  * 归一成 `null`，同 `listThreadArtifacts`/`resolveVisibility` 的个人线程分派规则。
  */
-export async function listThreadAttachments(
+const inFlightThreadAttachments = new Map<string, Promise<ListThreadAttachmentsOut>>();
+
+export function listThreadAttachments(
   threadId: string,
   projectId: string | null,
   sessionToken?: string,
 ): Promise<ListThreadAttachmentsOut> {
-  return apiRequest<ListThreadAttachmentsOut>(
+  const bearer = sessionToken ?? getStoredSessionToken();
+  const read = () => apiRequest<ListThreadAttachmentsOut>(
     chatFileUpload.operations.listThreadAttachments.path.replace(":threadId", encodeURIComponent(threadId)),
-    { method: "GET", query: { projectId: projectId ?? undefined }, sessionToken },
+    { method: "GET", query: { projectId: projectId ?? undefined }, sessionToken: bearer },
   );
+  if (!bearer) return read();
+
+  const key = JSON.stringify([bearer, projectId, threadId]);
+  const existing = inFlightThreadAttachments.get(key);
+  if (existing) return existing;
+  const request = read().finally(() => inFlightThreadAttachments.delete(key));
+  inFlightThreadAttachments.set(key, request);
+  return request;
 }
 
 export interface CreateThreadInput {
