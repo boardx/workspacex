@@ -105,6 +105,40 @@ export async function listArtifactFileVersions(
   );
 }
 
+export async function listProjectDeliverySourceVersions(projectId: string, artifactId: string) {
+  const operation = C.operations.listProjectDeliverySourceVersions;
+  const result = await apiRequest<unknown>(
+    operation.path.replace(":projectId", encodeURIComponent(projectId)).replace(":artifactId", encodeURIComponent(artifactId)),
+    { method: operation.method },
+  );
+  return operation.out.parse(result);
+}
+
+export async function pinProjectDeliverySource(input: z.input<typeof C.operations.pinProjectDeliverySource.in>) {
+  const operation = C.operations.pinProjectDeliverySource;
+  const result = await apiRequest<unknown>(
+    operation.path.replace(":projectId", encodeURIComponent(input.projectId)).replace(":deliveryCode", encodeURIComponent(input.deliveryCode)),
+    { method: operation.method, body: input },
+  );
+  return operation.out.parse(result);
+}
+
+export type PinnedProjectText = z.infer<typeof C.operations.readPinnedProjectText.out>;
+
+export async function readPinnedProjectText(
+  projectId: string,
+  bindingId: string,
+  version: number,
+  signal: AbortSignal,
+): Promise<PinnedProjectText> {
+  const operation = C.operations.readPinnedProjectText;
+  const result = await apiRequest<unknown>(
+    operation.path.replace(":projectId", encodeURIComponent(projectId)).replace(":bindingId", encodeURIComponent(bindingId)),
+    { method: operation.method, query: { version: String(version) }, signal },
+  );
+  return operation.out.parse(result);
+}
+
 /**
  * ⚠ Exported for a future caller that has a real `versionId`. Not called anywhere yet --
  * see the file header.

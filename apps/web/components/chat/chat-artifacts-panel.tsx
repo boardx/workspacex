@@ -47,7 +47,7 @@ export function ChatArtifactsPanel({
    * 是两块各自为政的面板上下叠放：`AgentArtifactVersionsPanel`（任务生成的文件 + 版本）
    * 一个标题、一个刷新、一句空态；本面板又一个标题、一句空态——同一个"还没有产物"
    * 说两遍，还用了内部词「线程」。传入 `versions` 时，两者合成一块：一个标题（总数）、
-   * 一个刷新、一个空态；版本面板只画自己的内容（`embedded`）。不传时行为不变。
+   * 一个刷新、一个空态；版本视图只画自己的内容（`embedded`）。不传时行为不变。
    */
   versions?: React.ReactNode;
   /** `versions` 里的条目数；`null` = 还在读，此时不下"没有产物"的结论。 */

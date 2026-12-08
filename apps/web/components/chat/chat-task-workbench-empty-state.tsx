@@ -22,8 +22,8 @@ import { cn } from "@/lib/utils";
  * - 「项目」「记忆范围」—— 这两项不要求 `data-source="live"`（判据原文只对材料/技能
  *   两项提出这条要求），但内容仍然是真实事实而非编造：本轨道（`/chat` 裸路径）管理的
  *   全部是**个人线程**（`createPersonalThread`，`projectId` 恒 `null`，见
- *   `copilotkit-v2-shell.tsx` 头注），因此「项目」如实显示「个人对话」；「记忆范围」
- *   全仓当前没有跨线程/长期记忆机制（已 grep 全仓确认零命中），如实显示「仅本对话」。
+ *   `copilotkit-v2-shell.tsx` 头注），因此「项目」如实显示「个人对话」。
+ *   记忆标签说明访问边界，实际检索及引用在回答生成后显示。
  */
 
 export type { TaskTemplate } from "@/lib/chat-task-templates";

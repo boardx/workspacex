@@ -9,6 +9,7 @@ import { readAidtResearchMaterial, uploadAidtResearchMaterial, type AidtMaterial
 
 /** Keep browser PCM below the original-file ingestion limit, including its WAV header. */
 const MAX_SAMPLES = (200 * 1024 * 1024 - 44) / 2;
+const INTERVIEW_DURATION_MS = 8 * 60_000;
 const MAX_TRANSCRIPT_CHARS = 1700;
 
 export type AidtRecordedInterview = {
@@ -31,6 +32,7 @@ type Attempt = {
   transcripts: { timeMs: number; text: string }[];
   asrFailed: boolean;
   stopping: boolean;
+  timer?: ReturnType<typeof setInterval>;
 };
 
 type Preview = {
@@ -51,7 +53,7 @@ function timestamp(milliseconds: number) {
 }
 
 export type AidtInterviewRecorderActions = {
-  start: (transcribe: boolean) => Promise<void>;
+  start: (transcribe: boolean, timed?: boolean) => Promise<void>;
   stop: () => Promise<void>;
   save: () => Promise<void>;
 };
@@ -72,6 +74,7 @@ export function AidtInterviewRecorder({ projectId, participantCode, sessionToken
   const url = React.useRef<string | null>(null);
   const mounted = React.useRef(false);
   const [phase, setPhase] = React.useState<"idle" | "starting" | "recording" | "stopping" | "saving">("idle");
+  const [remainingMs, setRemainingMs] = React.useState<number | null>(null);
   const [recordedSeconds, setRecordedSeconds] = React.useState(0);
   const [preview, setPreview] = React.useState<Preview | null>(null);
   const [asrSelected, setAsrSelected] = React.useState(false);
@@ -91,6 +94,7 @@ export function AidtInterviewRecorder({ projectId, participantCode, sessionToken
       mounted.current = false;
       const attempt = active.current;
       active.current = null;
+      clearInterval(attempt?.timer);
       attempt?.abort.abort();
       void attempt?.handle?.stop().catch(() => undefined);
       void attempt?.asr?.then(handle => handle?.stop()).catch(() => undefined);
@@ -103,6 +107,8 @@ export function AidtInterviewRecorder({ projectId, participantCode, sessionToken
     const attempt = active.current;
     if (!attempt || attempt.stopping || !attempt.handle) return;
     attempt.stopping = true;
+    clearInterval(attempt.timer);
+    setRemainingMs(null);
     setPhase("stopping");
     const finishedAt = new Date().toISOString();
     await attempt.handle.stop().catch(() => undefined);
@@ -128,7 +134,7 @@ export function AidtInterviewRecorder({ projectId, participantCode, sessionToken
     setMessage(transcriptionStatus === "incomplete" ? "转写服务未返回完整结果。请保存音频原件，之后可人工校对摘录。" : "录音已结束。可先回听，再保存原件。");
   }
 
-  async function start(transcribe = asrSelected) {
+  async function start(transcribe = asrSelected, timed = false) {
     if (disabled || active.current || preview || saving.current) return;
     setAsrSelected(asrAllowed && transcribe);
     const attempt: Attempt = {
@@ -193,6 +199,16 @@ export function AidtInterviewRecorder({ projectId, participantCode, sessionToken
           return null;
         });
       }
+      if (timed) {
+        const deadline = Date.now() + INTERVIEW_DURATION_MS;
+        setRemainingMs(INTERVIEW_DURATION_MS);
+        attempt.timer = setInterval(() => {
+          if (active.current !== attempt) return;
+          const remaining = Math.max(0, deadline - Date.now());
+          setRemainingMs(remaining);
+          if (!remaining) void stop();
+        }, 250);
+      }
       setPhase("recording");
     } catch {
       if (active.current !== attempt) return;
@@ -233,10 +249,12 @@ export function AidtInterviewRecorder({ projectId, participantCode, sessionToken
   return <section className={actionsRef ? "flex min-w-0 flex-wrap items-center gap-2" : "min-w-0 space-y-3 rounded-lg border border-border bg-card p-3"} aria-label={observation ? "当前观察录音" : "当前受访者录音"}>
     <div className="flex flex-wrap items-center justify-between gap-2">
       {!actionsRef && <h5 className="text-14 font-semibold">访谈录音 · {participantCode}</h5>}
-      {phase === "recording" && <span role="timer" aria-label="已录制时长" className="text-13 tabular-nums">{timestamp(recordedSeconds * 1000)}</span>}
+      {phase === "recording" && <span role="timer" aria-label={remainingMs === null ? "已录制时长" : "访谈剩余时间"} className="text-13 tabular-nums">{timestamp(remainingMs === null ? recordedSeconds * 1000 : Math.ceil(remainingMs / 1000) * 1000)}</span>}
     </div>
     {asrAllowed && !actionsRef && <label className="flex items-center gap-2 text-12"><input type="checkbox" checked={asrSelected} disabled={disabled || phase !== "idle" || !!preview} onChange={event => setAsrSelected(event.currentTarget.checked)} />本次录音同时请求实时转写</label>}
     {!conversationOnly && <div className="flex flex-wrap gap-2">
+      {!observation && !preview && phase === "idle" && <Button type="button" size="sm" disabled={disabled}
+        onClick={() => void start(actionsRef ? asrAllowed : asrSelected, true)}>8 分钟录音访谈</Button>}
       {!preview && <Button type="button" size="sm"
         disabled={disabled && phase === "idle"}
         aria-disabled={phase === "starting" || phase === "stopping"}

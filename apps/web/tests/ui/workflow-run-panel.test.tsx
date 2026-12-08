@@ -391,7 +391,7 @@ describe("列表与入口", () => {
     api.listMyWorkflowInstances.mockResolvedValue({ items: [s], nextCursor: null });
     render(<WorkflowRunList status={["failed"]} />);
     expect((await screen.findByTestId("workflow-run-list")).textContent).toContain("失败");
-    expect(api.listMyWorkflowInstances).toHaveBeenCalledWith(["failed"]);
+    expect(api.listMyWorkflowInstances).toHaveBeenCalledWith(["failed"], undefined);
     expect(screen.getByTestId("workflow-run-list").textContent).not.toContain("weekly-report@3");
   });
 
@@ -405,7 +405,7 @@ describe("列表与入口", () => {
     expect(list.querySelectorAll("li")).toHaveLength(1);
     expect(list.textContent).toContain("已同意");
     expect(list.textContent).not.toContain("problem-to-prd");
-    expect(api.listMyWorkflowApprovals).toHaveBeenCalledWith(true);
+    expect(api.listMyWorkflowApprovals).toHaveBeenCalledWith(true, undefined);
     unmount();
     api.listMyWorkflowApprovals.mockResolvedValueOnce({ items: [] });
     render(<WorkflowDecidedApprovalList />);
