@@ -545,10 +545,18 @@ export function ChatAttachmentDock({
   ctl, open, disabled, onClose,
 }: { ctl: ChatAttachmentsController; open: boolean; disabled?: boolean; onClose: () => void }) {
   const photoSlot = React.useContext(ChatPhotoUploadSlot);
+  const audioPicker = React.useRef<HTMLInputElement>(null);
   const photoPicker = React.useRef<HTMLInputElement>(null);
   return (
     <>
       {photoSlot && createPortal(<>
+        {photoSlot.dataset.interviewMaterials && <>
+          <Button type="button" size="sm" variant="outline" disabled={disabled || ctl.atLimit}
+            onClick={() => audioPicker.current?.click()}>上传访谈录音</Button>
+          <input ref={audioPicker} hidden type="file" accept={[".wav", ".mp3", ...ATTACHMENT_MIME_ALLOWLIST.filter(mime => mime.startsWith("audio/"))].join(",")}
+            aria-label="选择访谈录音（WAV 或 MP3）" disabled={disabled || ctl.atLimit}
+            onChange={event => { ctl.pickFiles(event.currentTarget.files); event.currentTarget.value = ""; }} />
+        </>}
         <Button type="button" size="sm" variant="outline" disabled={disabled || ctl.atLimit}
           onClick={() => photoPicker.current?.click()}>📷 上传白板/便利贴</Button>
         <input ref={photoPicker} hidden multiple type="file" accept="image/jpeg,image/png,image/webp"

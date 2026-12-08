@@ -89,6 +89,6 @@ export function WorkshopFacilitator({ stage, photoSlot, timer }: { stage: number
         onClick={() => setVoiceInterrupt(value => !value)}>开口打断：{voiceInterrupt ? "开" : "关"}</button>}
       <button type="button" disabled={!playing} onClick={stopSpeech}>静音打断</button></>}
       <button type="button" aria-controls={panelId} aria-expanded={expanded} onClick={() => setCollapsedStage(expanded ? stage : null)}>{expanded ? "收起" : "展开"}</button></div></div></div>
-    <div id={panelId} hidden={!expanded && stage !== 2} className={mac["table-action-card"]}><p>📌 桌面白板动作：{activity}</p>{stage !== 7 && <>{timer}<span ref={photoSlot} /> <AidtMethodLesson key={stage} stage={stage} /></>}</div>
+    <div id={panelId} hidden={!expanded && stage !== 2} className={mac["table-action-card"]}><p>📌 桌面白板动作：{activity}</p>{stage !== 7 && <>{timer}<span ref={photoSlot} data-interview-materials={stage === 2 || undefined} /> <AidtMethodLesson key={stage} stage={stage} /></>}</div>
   </section>;
 }
