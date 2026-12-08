@@ -50,6 +50,26 @@ export function readStoredObject(doc: Y.Doc, id: string): WhiteboardObject | und
   // endpoint geometry. Live canonical reads derive the merged relationship.
   return value ? (tombstones(doc).has(id) ? decode(id, value) : resolvedStoredConnector(decode(id, value), value, objectMap(doc))) : undefined;
 }
+/** Resolve inherited visibility consistently for full-board exports and their previews. */
+export function visibleWhiteboardObjects(objects: readonly WhiteboardObject[]): WhiteboardObject[] {
+  const byId = new Map(objects.map(object => [object.id, object]));
+  const visibility = new Map<string, boolean>();
+  return objects.filter(object => {
+    const chain = new Set<string>();
+    let current: WhiteboardObject | undefined = object;
+    let visible = true;
+    while (current) {
+      const known = visibility.get(current.id);
+      if (known !== undefined) { visible = known; break; }
+      if (current.hidden || chain.has(current.id)) { visible = false; break; }
+      chain.add(current.id);
+      current = current.parentId ? byId.get(current.parentId) : undefined;
+    }
+    for (const id of chain) visibility.set(id, visible);
+    return visible;
+  });
+}
+
 export function readObjects(doc: Y.Doc): WhiteboardObject[] {
   const alive = [...objectMap(doc)].filter(([id]) => !tombstones(doc).has(id)).map(([id, value]) => resolvedStoredConnector(decode(id, value), value, objectMap(doc)));
   const ids = new Set(alive.map(value => value.id));

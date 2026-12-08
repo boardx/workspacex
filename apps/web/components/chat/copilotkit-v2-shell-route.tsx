@@ -5,6 +5,7 @@ import { useParams, useSearchParams } from "next/navigation";
 import { CopilotKitV2Shell } from "./copilotkit-v2-shell";
 import { useCopilotKitV2AgentSelection } from "@/lib/copilotkit-v2-agent-selection";
 import { useOptionalSession } from "@/components/session/session-provider";
+import { OrganizationDecisionReferenceProvider } from "./organization-decision-reference";
 import { seedComposerDraft } from "@/lib/chat-workbench/use-composer-draft";
 
 /**
@@ -78,5 +79,15 @@ export function CopilotKitV2ShellRoute(): JSX.Element {
     seededPrefillRef.current = true;
     seedComposerDraft({ orgId: session.currentOrgId, userId: session.userId, projectId, threadId: null }, prefill.slice(0, 2000));
   }
-  return <CopilotKitV2Shell key={projectId ?? "personal"} initialThreadId={threadId} projectId={projectId} />;
+  const shell = <CopilotKitV2Shell key={projectId ?? "personal"} initialThreadId={threadId} projectId={projectId} />;
+  const decisionClaim = search.get("decisionClaim");
+  return (
+    <OrganizationDecisionReferenceProvider
+      claimId={threadId === null && !projectId ? decisionClaim : null}
+      orgId={session?.currentOrgId}
+      userId={session?.userId}
+    >
+      {shell}
+    </OrganizationDecisionReferenceProvider>
+  );
 }

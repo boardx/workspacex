@@ -1,5 +1,6 @@
 "use client";
 import { useI18n } from "@/lib/i18n/provider";
+import { navigationLabel } from "@/lib/i18n/navigation";
 import { projectWorkspaceHref } from "@/lib/project-aidt";
 import * as React from "react";
 import Link from "next/link";
@@ -40,13 +41,13 @@ export function QuickActionsGrid({ actions }: { actions: HomeConfig["quickAction
   const items = actions
     .filter((a) => a.enabled)
     .sort((a, b) => a.order - b.order)
-    .map((a) => ({ key: a.key, ...QUICK_ACTION_CATALOG[a.key] }));
+    .map(({ key }) => ({ key, item: QUICK_ACTION_CATALOG[key] }));
   if (items.length === 0) return null;
   return (
     <ModuleEntryGrid label={t("ui.quickActions")} testId="home-quick-actions">
-      {items.map(({ key, href, icon: Icon }) => (
+      {items.map(({ key, item: { href, icon: Icon, key: navigationKey, label } }) => (
         <ModuleEntryCard key={key} href={href} testId={`home-quick-action-${key}`}
-          icon={<Icon aria-hidden className="h-4 w-4" />} label={t(`action.${key}.label`)} description={t(`action.${key}.description`)} />
+          icon={<Icon aria-hidden className="h-4 w-4" />} label={navigationLabel(navigationKey, label, t)} description={t(`action.${key}.description`)} />
       ))}
     </ModuleEntryGrid>
   );

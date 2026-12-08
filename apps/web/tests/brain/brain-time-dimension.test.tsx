@@ -14,6 +14,7 @@ import { knowledgeGraph, type KgClaim } from "@repo/contracts/chat-knowledge-gra
 import { SESSION_TOKEN_STORAGE_KEY } from "@/lib/api-client";
 import type { BrainOverview, PersonalKnowledge } from "@/lib/knowledge-graph-api";
 import { KG_BANNED_USER_FACING_WORDS } from "@/lib/knowledge-graph-view";
+import { I18nProvider } from "@/lib/i18n/provider";
 import { BrainScreen } from "@/components/brain/brain-screen";
 import { ClaimTimeBadges } from "@/components/chat/knowledge/claim-time-badges";
 
@@ -121,7 +122,29 @@ describe("ClaimTimeBadges（面板与大脑页共用）", () => {
   it("没有时间维度 ⇒ 什么都不渲染；有效期没过 ⇒「有效到 M/D」（左闭右开，显示最后一天）", () => {
     const { container, rerender } = render(<ClaimTimeBadges claim={{}} />);
     expect(container.textContent).toBe("");
-    rerender(<ClaimTimeBadges claim={{ validUntil: new Date(2026, 9, 5).toISOString(), expired: false }} />);
+    rerender(<ClaimTimeBadges claim={{ validUntil: `${new Date().getFullYear()}-10-05T00:00:00+08:00`, expired: false }} />);
     expect(screen.getByTestId("kg-claim-valid-until").textContent).toBe("有效到 10/4");
   });
+});
+
+
+it("shows the future effective date, year, and an exact time with its calendar zone", () => {
+  const nextYear = new Date().getFullYear() + 1;
+  render(<ClaimTimeBadges claim={{ validFrom: `${nextYear}-03-05T15:30:00+08:00`, notYetEffective: true,
+    todoStatus: "open", dueAt: `${nextYear}-04-05T17:45:00+08:00`, expired: false }} />);
+  expect(screen.getByTestId("kg-claim-start")).toHaveTextContent(String(nextYear));
+  expect(screen.getByTestId("kg-claim-start")).toHaveTextContent("15:30");
+  expect(screen.getByTestId("kg-claim-start")).toHaveTextContent("UTC+8");
+  expect(screen.getByTestId("kg-todo-due")).toHaveTextContent("17:45");
+});
+
+
+it("shows replacement history in the selected language with its recorded timestamp", async () => {
+  const stamp = "2026-09-24T08:30:00Z";
+  personal = { ...PERSONAL, replaced: [{ ...PERSONAL.replaced[1]!, supersededAt: stamp }] };
+  render(<I18nProvider initialLocale="en"><BrainScreen /></I18nProvider>);
+  const version = await screen.findByTestId("brain-replaced");
+  expect(version).toHaveTextContent("Replaced: 改成关注 985 高校");
+  expect(within(version).getByTestId("brain-replaced-at")).toHaveAttribute("datetime", stamp);
+  expect(within(version).getByRole("button", { name: "Undo replacement" })).toBeVisible();
 });

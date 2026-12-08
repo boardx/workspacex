@@ -12,7 +12,7 @@ export type AidtCandidateAdopter<T> = (candidate: T, provenance: AidtCandidatePr
 export type AidtCandidateController<T> = {
   candidates: readonly T[]; selectedIndex: number | null; choose: (index: number) => void;
   pending: boolean; busy: boolean; status: string; active: boolean; canStart: boolean;
-  start: () => Promise<void>; cancel: () => void; adopt: (onAdopt: AidtCandidateAdopter<T>) => Promise<boolean>;
+  start: () => Promise<void>; cancel: () => void; adopt: (onAdopt: AidtCandidateAdopter<T>, index?: number) => Promise<boolean>;
 };
 type Request<T> = { id: string; scope: string; sourceKey: string; prompt: string; threadId: string; prior: ReadonlySet<string>; settled: boolean; parse: (text: string) => readonly T[] };
 type Preview<T> = { request: Request<T>; messageId: string; replyText: string; candidates: readonly T[] };
@@ -21,6 +21,7 @@ type Preview<T> = { request: Request<T>; messageId: string; replyText: string; c
 export function useAidtCandidateRequest<T>(options: {
   kind: AidtCandidateRequestKind; projectId: string; entityId: string; sourceKey: string | null;
   messages: readonly AidtCandidateTurn[]; loading: boolean; running: boolean; enabled: boolean;
+  onGenerationFailure?: (sourceKey: string) => void;
   disabledReason?: string; instruction: string; parseReply: (text: string) => readonly T[];
   readCurrentSource: (signal: AbortSignal) => Promise<string | null>;
 }): AidtCandidateController<T> {
@@ -48,7 +49,7 @@ export function useAidtCandidateRequest<T>(options: {
   }, []);
   const canStart = options.enabled && !!options.sourceKey && !!action?.threadId && action.projectId === options.projectId && action.available && !action.occupied && !action.running && !options.loading && !options.running && !owner.current && !busy;
   const start = async () => {
-    if (!canStart || !action?.threadId || !options.sourceKey) return;
+    if (owner.current || !canStart || !action?.threadId || !options.sourceKey) return;
     const id = crypto.randomUUID();
     const prompt = `${AIDT_CANDIDATE_ACTIONS[options.kind]}\n本次请求：${id}\n当前实体：${options.entityId}\n${options.instruction}\n以上仅请求可审阅候选；不保存、不确认，不替学生选择。未知内容明确保留，AI 建议不作为真实用户原话或已经验证的事实。`;
     const request: Request<T> = { id, scope, sourceKey: options.sourceKey, prompt, threadId: action.threadId, prior: new Set(options.messages.map(turn => turn.id)), settled: false, parse: options.parseReply };
@@ -67,7 +68,7 @@ export function useAidtCandidateRequest<T>(options: {
   React.useEffect(() => {
     const request = owner.current;
     if (!request?.settled || options.loading || options.running || action?.running || !owns(request)) return;
-    if (action?.failed) { clear(); setStatus("本轮对话未完成，请先处理聊天中的错误。"); return; }
+    if (action?.failed) { current.current.options.onGenerationFailure?.(request.sourceKey); clear(); setStatus("本轮对话未完成，请先处理聊天中的错误。"); return; }
     const turns = afterRequest(request);
     if (!turns) return;
     if (turns.some(turn => turn.role === "user")) { clear(); setStatus("对话已有新的学生输入，请重新生成当前候选。"); return; }
@@ -76,12 +77,12 @@ export function useAidtCandidateRequest<T>(options: {
     if (!reply || typeof reply.content !== "string") { setStatus("尚未取得完整候选。请查看对话，或取消后继续手写。"); return; }
     let candidates: readonly T[] = [];
     try { candidates = request.parse(reply.content); } catch { /* Invalid model text stays in Chat. */ }
-    if (!candidates.length || candidates.length > 24) { clear(); setStatus("回复中没有可采用的候选，请补充材料后重试或继续手写。"); return; }
+    if (!candidates.length || candidates.length > 24) { current.current.options.onGenerationFailure?.(request.sourceKey); clear(); setStatus("回复中没有可采用的候选，请补充材料后重试或继续手写。"); return; }
     setPreview({ request, messageId: reply.id, replyText: reply.content, candidates }); setStatus("");
   }, [options.messages, options.loading, options.running, action?.running, action?.failed, preview, pending, clear, owns, afterRequest]);
-  const adopt = async (onAdopt: AidtCandidateAdopter<T>) => {
-    if (!preview || selectedIndex === null || busy || !owns(preview.request)) return false;
-    const candidate = preview.candidates[selectedIndex];
+  const adopt = async (onAdopt: AidtCandidateAdopter<T>, index = selectedIndex) => {
+    if (!preview || index === null || busy || !owns(preview.request)) return false;
+    const candidate = preview.candidates[index];
     if (candidate === undefined) return false;
     const turns = afterRequest(preview.request);
     if (!turns || turns.some(turn => turn.role === "user") || !turns.some(turn => turn.id === preview.messageId && turn.role === "assistant" && turn.content === preview.replyText)) { clear(); setStatus("对话已改变，请重新核对候选。"); return false; }

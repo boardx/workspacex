@@ -16,6 +16,24 @@ describe("F03 快捷访谈独立页", () => {
     if (init?.method === "GET") return json(initial); throw new Error(u.pathname);
   })); });
   afterEach(()=>vi.unstubAllGlobals());
+
+  it("refreshes the conversation after a conflict and sends the same draft with the new version", async () => {
+    const fetch = vi.mocked(globalThis.fetch);
+    fetch.mockResolvedValueOnce(json(initial))
+      .mockResolvedValueOnce(json({ reasonCode: "CONCURRENT_MODIFICATION" }, 409))
+      .mockResolvedValueOnce(json({ ...initial, version: 2 }))
+      .mockResolvedValueOnce(json({ ...initial, version: 3 }));
+    render(<QuickDigitalInterview interviewId="q1" />);
+    const composer = await screen.findByRole("textbox");
+    fireEvent.change(composer, { target: { value: "Keep this draft" } });
+    const send = screen.getByRole("button", { name: "发送" });
+    fireEvent.click(send);
+    await screen.findByRole("alert");
+    expect(composer).toHaveValue("Keep this draft");
+    fireEvent.click(send);
+    await waitFor(() => expect(composer).toHaveValue(""));
+    expect(JSON.parse(String(fetch.mock.calls[3]?.[1]?.body))).toMatchObject({ expectedVersion: 2, text: "Keep this draft" });
+  });
   it("是完整页面，返回专家列表并可发送问题", async()=>{ render(<QuickDigitalInterview interviewId="q1"/>); expect(await screen.findByTestId("itv-quick-page")).toBeInTheDocument(); expect(screen.getByTestId("itv-quick-back")).toHaveAttribute("href","/itv?tab=experts"); const send=screen.getByRole("button",{name:"发送"}); expect(send).toBeDisabled(); fireEvent.change(screen.getByLabelText("访谈问题"),{target:{value:"谁否决？"}}); expect(send).toBeEnabled(); expect(send).toHaveClass("bg-primary", "text-primary-foreground"); fireEvent.click(send); expect(await screen.findByText("采购总监否决")).toBeInTheDocument(); expect(screen.getByText("探索性回答")).toBeInTheDocument(); });
   it("转为批量草稿后进入 setup", async()=>{ render(<QuickDigitalInterview interviewId="q1"/>); await screen.findByTestId("itv-quick-page"); fireEvent.click(screen.getByTestId("itv-convert-batch")); await waitFor(()=>expect(push).toHaveBeenCalledWith("/itv/batch1/setup")); });
   it("redirects an incomplete launcher without fetching a reserved ID", async () => {
