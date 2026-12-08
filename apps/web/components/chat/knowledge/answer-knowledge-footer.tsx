@@ -56,7 +56,8 @@ export function AnswerKnowledgeFooter({
   const chips = citedMemories(recalled, cited);
   const citedIds = cited === undefined ? null : new Set(cited);
   const rankById = new Map(recalled.map((memory, index) => [memory.claimId, index + 1] as const));
-  const originOf = (memory: KgRecalledMemory) => personalOriginLabel(memory, locale)
+  const orgHref = "/brain?tab=organization";
+  const originOf = (memory: KgRecalledMemory) => memory.scope === "org" ? t("chatKnowledge.recall.organization") : personalOriginLabel(memory, locale)
     ?? projectOriginLabel(memory, locale)
     ?? t("chatKnowledge.recall.currentConversation");
   const openMemory = open === null ? undefined : chips.find((m) => m.claimId === open);
@@ -83,6 +84,20 @@ export function AnswerKnowledgeFooter({
               </span>
               {chips.map((m) => {
                 const origin = personalOriginLabel(m, locale);
+                if (m.scope === "org") return (
+                  <Button key={m.claimId} asChild size="xs" variant="outline"
+                    className="h-auto max-w-full flex-wrap justify-start gap-1 py-0.5 text-11">
+                    <a href={orgHref} title={m.statement} data-testid={`kg-citation-${m.claimId}`}>
+                      <span className="text-muted-foreground">[{rankById.get(m.claimId)}]</span>
+                      <span className="shrink-0 text-muted-foreground" data-testid={`kg-cite-basis-${m.claimId}`}>
+                        {citedIds === null ? null : citationBasisPrefix(m, locale)}
+                        <span data-testid={`kg-cite-kind-${m.claimId}`}>{graphClaimKindLabel(m.kind, locale)}</span>
+                      </span>
+                      <span className="min-w-0 truncate">{truncateStatement(m.statement)}</span>
+                      <Badge tone="neutral">{originOf(m)}</Badge>
+                    </a>
+                  </Button>
+                );
                 return (
                   <Button
                     key={m.claimId}
@@ -175,9 +190,13 @@ export function AnswerKnowledgeFooter({
                         <p className="min-w-0 grow break-words text-11 text-background-foreground">
                           [{i + 1}] {m.statement}
                         </p>
-                        <Button size="xs" variant="ghost" onClick={() => onOpenSource(m.claimId)}>
-                          {t("chatKnowledge.recall.openSource")}
-                        </Button>
+                        {m.scope === "org" ? (
+                          <Button asChild size="xs" variant="ghost"><a href={orgHref}>{t("chatKnowledge.recall.openOrganization")}</a></Button>
+                        ) : (
+                          <Button size="xs" variant="ghost" onClick={() => onOpenSource(m.claimId)}>
+                            {t("chatKnowledge.recall.openSource")}
+                          </Button>
+                        )}
                       </div>
                       <div className="flex flex-wrap items-center gap-1">
                         <Badge tone="outline">{originOf(m)}</Badge>
