@@ -31,6 +31,7 @@ function monthDay(iso: string | null): string | null {
  * 徽标上，这里不重复日期；没有时间 ⇒「依据你的」。
  */
 export function citationBasisPrefix(m: Pick<KgRecalledMemory, "scope" | "saidAt">, locale: Locale = "zh-CN"): string {
+  if (m.scope === "project") return translate(locale, "chatKnowledge.citation.basisProject");
   const day = m.scope === "personal" ? null : monthDay(m.saidAt);
   return day === null ? translate(locale, "chatKnowledge.citation.basis") : translate(locale, "chatKnowledge.citation.basisDated", { date: day });
 }
@@ -41,11 +42,13 @@ export function citationBasisPrefix(m: Pick<KgRecalledMemory, "scope" | "saidAt"
  */
 export async function jumpToCitationSource(claimId: string, currentThreadId: string): Promise<boolean> {
   const sources = await fetchClaimSources(claimId);
-  const ev = sources.evidence.find((e) => e.sourceKind === "chat_message" && e.stance === "supporting")
-    ?? sources.evidence.find((e) => e.sourceKind === "chat_message");
+  const available = sources.evidence.filter((item) => !item.revoked);
+  const ev = available.find((e) => e.sourceKind === "chat_message" && e.stance === "supporting")
+    ?? available.find((e) => e.sourceKind === "chat_message");
   if (ev === undefined) return false;
-  const threadId = (await threadOfClaimSource(sources.claim)) ?? currentThreadId;
-  if (threadId === currentThreadId && highlightChatMessage(ev.sourceRef)) return true;
+  const threadId = await threadOfClaimSource(sources.claim);
+  if ((threadId === null || threadId === currentThreadId) && highlightChatMessage(ev.sourceRef)) return true;
+  if (threadId === null) return false;
   const projectId = threadId === currentThreadId ? new URLSearchParams(window.location.search).get("projectId") : null;
   window.location.assign(focusMessageHref({ threadId, messageId: ev.sourceRef, projectId }));
   return true;

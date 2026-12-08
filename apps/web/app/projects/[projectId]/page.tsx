@@ -42,7 +42,7 @@ export default function ProjectHomePage({
   params, searchParams,
 }: {
   params: { projectId: string };
-  searchParams: { state?: string; as?: string; org?: string; tab?: string; sub?: string; orgState?: string };
+  searchParams: { state?: string; as?: string; org?: string; tab?: string; sub?: string; evidence?: string; orgState?: string };
 }) {
   const uiState = resolvePreviewState(searchParams.state);
   const view = resolvePreviewRole(searchParams.as) ?? "facilitator";
@@ -57,6 +57,7 @@ export default function ProjectHomePage({
       defaultTab={searchParams.tab === undefined}
       view={view}
       sub={sub}
+      evidenceId={typeof searchParams.evidence === "string" ? searchParams.evidence : undefined}
       orgDisabled={orgDisabled}
       qs={{ org: searchParams.org }}
       projectId={params.projectId}

@@ -383,6 +383,7 @@ export default defineConfig({
         "fullstack-smoke.spec.ts",
         "chat-board-target-placement.spec.ts",
         "i18n-brain-navigation.spec.ts",
+        "chat-memory-recall-presentation.spec.ts",
         "i18n-public-design-share.spec.ts",
         "i18n-about-me.spec.ts",
         // Anonymous sharing layout/error regressions; real persistence uses its isolated API lane.

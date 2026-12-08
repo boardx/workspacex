@@ -75,7 +75,7 @@ import { TabBrain } from "./tab-brain";
  * ⚠ 组织停用（`?orgState=disabled`）时全项目只读：显示只读原因条，不隐藏内容（uc-00-1 V12）。
  */
 export function ProjectWorkbench({
-  identity, uiState, tab, view, sub, orgDisabled = false, qs, projectId, defaultTab = false,
+  identity, uiState, tab, view, sub, evidenceId, orgDisabled = false, qs, projectId, defaultTab = false,
 }: {
   /**
    * issue #1316：不再由页面层拼一份 mock 身份——省略时 `AppShell` 落到
@@ -88,6 +88,7 @@ export function ProjectWorkbench({
   defaultTab?: boolean;
   view: ProjectRole;
   sub: string | null;
+  evidenceId?: string;
   orgDisabled?: boolean;
   qs: { org?: string };
   /**
@@ -634,7 +635,7 @@ export function ProjectWorkbench({
                   <span className="h-24 animate-pulse rounded-lg bg-muted" />
                 </div>
               ) : renderTab(
-                shownTab, projectKind, (t, sb) => href({ tab: t, sub: sb }), view, sub, orgDisabled, projectId ?? "",
+                shownTab, projectKind, (t, sb) => href({ tab: t, sub: sb }), view, sub, evidenceId, orgDisabled, projectId ?? "",
                 liveProject, liveLoading, liveError,
                 liveOverview, liveOverviewLoading, liveOverviewError,
                 liveSegments, liveSegmentsLoading, liveSegmentsError, refreshSegments,
@@ -709,6 +710,7 @@ function renderTab(
   tabHref: (tab: string, sub?: string) => string,
   view: ProjectRole,
   sub: string | null,
+  evidenceId: string | undefined,
   orgDisabled: boolean,
   projectId: string,
   liveProject: ProjectListItem | null,
@@ -774,8 +776,8 @@ function renderTab(
         />
       );
     case "content": return <ProjectContent projectId={projectId} canWrite={ROLE_CAN_WRITE[view] && !orgDisabled} sub={sub} />;
-    case "brain": return <TabBrain projectId={projectId} />;
-    case "research": return <TabResearch view={view} readOnly={orgDisabled} sub={sub} projectId={projectId} />;
+    case "brain": return <TabBrain projectId={projectId} evidenceId={evidenceId} />;
+    case "research": return <TabResearch view={view} readOnly={orgDisabled} sub={sub} projectId={projectId} evidenceId={evidenceId} />;
     case "prep":
       return (
         <TabPrep
