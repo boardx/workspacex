@@ -471,7 +471,7 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
         }} />}
       {interviewFlow && <ol aria-label="访谈阶段" className="flex flex-wrap items-center gap-2 rounded-xl border p-3">
         {phaseNames.map((name, index) => <li key={name} aria-current={index + 1 === materials.interviewPhase ? "step" : undefined}
-          className={"rounded-full border px-3 py-1 text-13 font-semibold " + (index + 1 === materials.interviewPhase ? "bg-black text-white" : index + 1 < materials.interviewPhase ? "bg-emerald-50 text-emerald-800" : "bg-white")}>
+          className={"rounded-full border px-3 py-1 text-13 font-semibold " + (index + 1 === materials.interviewPhase ? "bg-foreground text-background" : index + 1 < materials.interviewPhase ? "bg-muted text-success" : "bg-background")}>
           {index + 1 < materials.interviewPhase ? "✓" : index + 1} {name}</li>)}
       </ol>}
       {outlinePending && (!conversationOnly || !!state.proposal || !!round || materials.observation) && <section aria-label={"核对" + outlineName} className="space-y-2">
