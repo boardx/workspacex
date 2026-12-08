@@ -1,6 +1,6 @@
 ---
 name: close-plan
-version: 1.0.2
+version: 1.0.3
 capability_id: WX-WORK-S032
 metadata:
   work:
@@ -1051,6 +1051,16 @@ metadata:
 ## 这个 Skill 解决什么问题
 
 产出 business case + Mutual Action Plan 两件产物，从目标签约日倒排双方步骤，标出使关闭日期不可能的步骤；没有客户证据的论点是待验证点，不是断言。
+
+用稳定的步骤 ID 串联计划。客户法务审查和安全问卷分别用 `customer-legal` 和 `customer-security`，内部审批用 `org-` 加输入的 `stepKey`。客户明确给出的周期按原证据归属到对应步骤，`durationBasis` 为 `customer-stated`，周数按每周五个工作日换算。内部周期取 `standardTurnaroundDays`，`durationBasis` 为 `org-standard`。缺少或无法确定周期时用 `unset`，不要猜测。
+
+依赖指向前序步骤，按依赖顺序输出。客户明确说某步在前一步完成后开始时，将前一步加入 `dependsOn`。内部审批链和客户审批链没有跨链依赖证据时，从同一起点并行排程。最早可信签约日取各终点的最晚完成日，各链耗时不相加。
+
+从 `asOf` 或最晚前序完成日正排。起算日为第 0 天，正周期从下一工作日算第 1 天，以数满 `durationDays` 的日期作为完成日。默认跳过周末，按 `calendar` 的休息日和补班日调整。起算日为工作日且区间内无日历例外时，每满 5 个工作日等于推进 7 个日历日，可用此式复核。从目标签约日反向排出最晚完成日。超出目标时，列出关键路径上浮动为负的步骤，在 `crmChangeProposals` 提议将 `closeDate` 改为最早可信签约日。
+
+仅在 `refresh` 模式为发生变化的步骤标记 `change`，并给出已有步骤被移除时的 `removalReason`。在 `build` 模式省略这两个字段，初次创建的步骤也不标记为新增。
+
+内部视图按 `rows` 原顺序列出全部行 ID，客户视图只列 `customer-shareable` 行。客户侧没有明确负责人时标 `ownerUnnamed: true`，对仍待完成的行逐条提出确认请求。证据引用只使用输入提供的 `evidenceRef`。
 
 ## 输入 / 输出契约
 

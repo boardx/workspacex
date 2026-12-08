@@ -1,5 +1,8 @@
 import asyncio
+import subprocess
+import sys
 from dataclasses import dataclass
+from textwrap import dedent
 
 import httpx
 import pytest
@@ -138,6 +141,43 @@ async def test_known_empty_thread_has_canonical_state_without_loading_a_graph():
             assert (await client.get("/threads/unknown/state")).status_code == 404
             assert (await client.get("/threads/unknown")).status_code == 404
             assert loads == []
+
+
+def test_graph_canvas_contract_loads_with_a_windows_ansi_default():
+    program = dedent("""
+        from pathlib import Path
+
+        original_read_text = Path.read_text
+
+        def read_using_windows_default(path, encoding=None, *args, **kwargs):
+            if path.name == "standard_canvas_schema.json" and encoding is None:
+                encoding = "cp1252"
+            return original_read_text(path, encoding, *args, **kwargs)
+
+        Path.read_text = read_using_windows_default
+
+        from deep_agent_service.native_factory import standard_canvas_tools
+        assert standard_canvas_tools(), "the bundled canvas contract must load"
+    """)
+    completed = subprocess.run([sys.executable, "-c", program], capture_output=True, timeout=30)
+    assert completed.returncode == 0, completed.stderr.decode("utf-8", errors="replace")
+
+
+@pytest.mark.anyio
+async def test_graph_decoding_error_returns_an_internal_server_error():
+    ledger = MemoryLedger()
+
+    def graph_load_error(*_args):
+        raise UnicodeDecodeError("cp1252", b"\x8f", 0, 1, "invalid canvas schema encoding")
+
+    app = create_app(Runtime(ledger, graph_load_error))
+    async with app.router.lifespan_context(app):
+        transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
+        async with httpx.AsyncClient(transport=transport, base_url="http://runtime") as client:
+            await client.post("/threads", json={"thread_id": "graph-read"})
+            assert (await client.post("/threads/graph-read/runs", json={"assistant_id": "missing"})).status_code == 404
+            assert (await client.post("/threads/graph-read/runs", json={"assistant_id": "Deep Agent"})).status_code == 500
+            assert ledger.runs == {}
 
 
 @pytest.mark.anyio
