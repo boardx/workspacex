@@ -20,7 +20,11 @@ import type { RealtimeAsrFlowState } from "@/lib/realtime-asr-flow";
 
 type PersonalTranscriptionDetail = z.infer<typeof C.PersonalTranscriptionDetail>;
 
-export function RealtimeTranscriptionWorkspace({
+export function RealtimeTranscriptionWorkspace(props: React.ComponentProps<typeof TranscriptionSession>) {
+  return <TranscriptionSession key={props.session.sessionId} {...props} />;
+}
+
+function TranscriptionSession({
   session,
   onBack,
   streamState = "idle",
@@ -31,6 +35,7 @@ export function RealtimeTranscriptionWorkspace({
   reconnectableError = false,
   reconnecting = false,
   connectionNotice,
+  projectLinkFailed = false,
   onStart,
   onStop,
   onSaveContent,
@@ -51,6 +56,7 @@ export function RealtimeTranscriptionWorkspace({
   reconnectableError?: boolean;
   reconnecting?: boolean;
   connectionNotice?: string | null;
+  projectLinkFailed?: boolean;
   onStart: () => void;
   onStop: () => void;
   onSaveContent?: (content: string) => Promise<void>;
@@ -77,11 +83,13 @@ export function RealtimeTranscriptionWorkspace({
   const selectedDevice = devices.find((device) => device.deviceId === selectedDeviceId);
   const inputDeviceName = selectedDeviceId === null
     ? devices.find((device) => device.deviceId === "default")?.label || t("rec.micCheck.defaultUnknown")
-    : selectedDevice?.label || t("rec.micCheck.unknown");
+    : selectedDevice ? selectedDevice.label || t("audioInput.anonymous", { count: devices.indexOf(selectedDevice) + 1 }) : t("rec.micCheck.unknown");
   const [renaming, setRenaming] = React.useState(false);
   const [nameDraft, setNameDraft] = React.useState(session.name);
   const [nameError, setNameError] = React.useState<MessageKey | null>(null);
   const [savingName, setSavingName] = React.useState(false);
+  const renameInput = React.useRef<HTMLInputElement>(null);
+  const renameErrorId = React.useId();
   const renamePending = React.useRef(false);
   const titleButtonRef = React.useRef<HTMLButtonElement>(null);
   const restoreTitleFocus = React.useRef(false);
@@ -92,7 +100,7 @@ export function RealtimeTranscriptionWorkspace({
     if (button?.isConnected && !button.disabled) button.focus();
   }, [renaming]);
   const beginRename = () => {
-    if (!onRename || renamePending.current || recording || busy) return;
+    if (!onRename || renamePending.current || recording || busy || editing) return;
     restoreTitleFocus.current = true;
     setNameDraft(session.name); setNameError(null); setRenaming(true);
   };
@@ -100,8 +108,9 @@ export function RealtimeTranscriptionWorkspace({
     const name = nameDraft.trim();
     if (!onRename || renamePending.current || recording || busy) return;
     if (!C.operations.updatePersonalTranscriptionMetadata.in.shape.name.safeParse(name).success) {
-      setNameError("rec.workspace.invalidName"); return;
+      setNameError("rec.workspace.invalidName"); renameInput.current?.focus(); return;
     }
+    if (name === session.name) { setRenaming(false); return; }
     renamePending.current = true; setSavingName(true); setNameError(null);
     try { await onRename(name); setRenaming(false); }
     catch { setNameError("rec.workspace.nameFailed"); }
@@ -129,48 +138,59 @@ export function RealtimeTranscriptionWorkspace({
     if (document.activeElement === document.body || document.activeElement === button) button.focus();
   }, [editing, recording, busy, onSaveContent, session.sessionId]);
   const [draft, setDraft] = React.useState(session.content);
+  const captureReturnBlocked = streamState === "recording" || streamState === "stopping";
+  const editOriginal = React.useRef(session.content);
+  const changedDuringEdit = editing && editOriginal.current !== session.content && draft !== session.content;
   const dirtyDraft = (editing && draft !== session.content) || (renaming && nameDraft !== session.name);
   React.useEffect(() => {
-    if (!dirtyDraft) return;
+    if (!dirtyDraft && !captureReturnBlocked) return;
     const protect = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = "";
     };
     window.addEventListener("beforeunload", protect);
     return () => window.removeEventListener("beforeunload", protect);
-  }, [dirtyDraft]);
+  }, [dirtyDraft, captureReturnBlocked]);
   const [saving, setSaving] = React.useState(false);
   const [saveError, setSaveError] = React.useState<MessageKey | null>(null);
-  const [copied, setCopied] = React.useState(false);
+  const [copiedText, setCopiedText] = React.useState<string | null>(null);
   const [copyError, setCopyError] = React.useState<MessageKey | null>(null);
   const [copying, setCopying] = React.useState(false);
-  const captureReturnBlocked = streamState === "recording" || streamState === "stopping";
   const returnBlocked = captureReturnBlocked || editing || renaming;
   const returnHint = captureReturnBlocked ? t("rec.workspace.stopBeforeBack")
     : saving ? t("rec.workspace.savingBeforeBack") : t("rec.workspace.editBeforeBack");
+  const reconnectOpener = React.useRef<HTMLElement | null>(null);
   const [errorDialogDismissed, setErrorDialogDismissed] = React.useState(false);
   React.useEffect(() => { if (!editing) setDraft(session.content); }, [editing, session.content]);
   const errorDialogIdentity = errorIdentity ?? errorMessage;
   React.useEffect(() => { if (errorDialogIdentity) setErrorDialogDismissed(false); }, [errorDialogIdentity]);
   const canStop = recording || streamState === "connecting";
-  const visibleContent = [session.content, interimSegment].filter(Boolean).join(session.content && interimSegment ? " " : "");
+  const activeInterim = streamState === "error" ? "" : interimSegment;
+  const visibleContent = [session.content, activeInterim].filter(Boolean).join(session.content && activeInterim ? " " : "");
   const copyText = editing ? draft : visibleContent;
+  const copied = copiedText === copyText;
+  React.useEffect(() => {
+    if (copiedText === null) return;
+    const timer = window.setTimeout(() => setCopiedText(null), 1500);
+    return () => window.clearTimeout(timer);
+  }, [copiedText]);
+  const followingRef = React.useRef(true);
+  React.useEffect(() => { followingRef.current = true; }, [session.sessionId]);
   const transcriptScrollRef = React.useRef<HTMLDivElement>(null);
   const followTranscript = streamState === "recording" || streamState === "stopping";
   React.useEffect(() => {
     const body = transcriptScrollRef.current;
-    if (followTranscript && body) body.scrollTop = body.scrollHeight;
+    if (followTranscript && followingRef.current && body) body.scrollTop = body.scrollHeight;
   }, [followTranscript, visibleContent, session.sessionId]);
 
   async function copyContent() {
     if (copying) return;
     setCopying(true);
-    setCopied(false);
+    setCopiedText(null);
     setCopyError(null);
     try {
       await navigator.clipboard.writeText(copyText);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1_500);
+      setCopiedText(copyText);
     } catch {
       setCopyError("rec.workspace.copyFailed");
     } finally {
@@ -179,7 +199,8 @@ export function RealtimeTranscriptionWorkspace({
   }
 
   async function saveContent() {
-    if (!onSaveContent) return;
+    if (!onSaveContent || changedDuringEdit) return;
+    if (draft === session.content) { setEditing(false); return; }
     setSaving(true);
     setSaveError(null);
     try {
@@ -203,18 +224,18 @@ export function RealtimeTranscriptionWorkspace({
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 {renaming ? <div className="flex flex-wrap items-center gap-2">
-                  <Input aria-label={t("rec.workspace.name")} autoFocus maxLength={C.operations.updatePersonalTranscriptionMetadata.in.shape.name.maxLength ?? undefined} disabled={savingName}
-                    value={nameDraft} onChange={(event) => setNameDraft(event.target.value)}
+                  <Input ref={renameInput} aria-invalid={nameError === "rec.workspace.invalidName" || undefined} aria-describedby={nameError ? renameErrorId : undefined} aria-label={t("rec.workspace.name")} autoFocus maxLength={C.operations.updatePersonalTranscriptionMetadata.in.shape.name.maxLength ?? undefined} readOnly={savingName}
+                    value={nameDraft} onChange={(event) => { setNameDraft(event.target.value); setNameError(null); }}
                     onKeyDown={(event) => {
-                      if (event.nativeEvent.isComposing) return;
+                      if (event.nativeEvent.isComposing || event.keyCode === 229) return;
                       if (event.key === "Enter") { event.preventDefault(); void saveName(); }
                       if (event.key === "Escape" && !savingName) { setRenaming(false); setNameError(null); }
                     }} className="min-w-0 max-w-full text-20" />
                   <Button size="icon" variant="ghost" aria-label={t("rec.workspace.saveName")} disabled={savingName} onClick={() => void saveName()}><Check aria-hidden className="h-4 w-4" /></Button>
                   <Button size="icon" variant="ghost" aria-label={t("rec.workspace.cancelName")} disabled={savingName} onClick={() => { setRenaming(false); setNameError(null); }}><X aria-hidden className="h-4 w-4" /></Button>
-                  {nameError && <p role="alert" className="text-12 text-destructive">{t(nameError)}</p>}
-                </div> : <h1 data-testid="rec-live-title" onDoubleClick={beginRename} className="min-w-0 truncate text-24 font-semibold tracking-tight md:text-30">
-                  {onRename ? <button ref={titleButtonRef} type="button" aria-label={t("rec.workspace.rename")} disabled={recording || busy}
+                  {nameError && <p id={renameErrorId} role="alert" className="text-12 text-destructive">{t(nameError)}</p>}
+                </div> : <h1 aria-label={session.name} data-testid="rec-live-title" onDoubleClick={beginRename} className="min-w-0 truncate text-24 font-semibold tracking-tight md:text-30">
+                  {onRename ? <button ref={titleButtonRef} type="button" aria-label={t("rec.workspace.rename")} disabled={recording || busy || editing}
                     title={recording || busy ? t("rec.workspace.stopBeforeRename") : t("rec.workspace.rename")}
                     className="max-w-full truncate rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     onClick={beginRename}>{session.name}</button> : session.name}
@@ -264,6 +285,7 @@ export function RealtimeTranscriptionWorkspace({
         {returnBlocked && <p id="rec-return-hint" className="text-12 text-muted-foreground">{returnHint}</p>}
         {copyError && <p role="alert" data-testid="rec-live-copy-error" className="rounded-md border border-destructive px-3 py-2 text-12 text-destructive">{t(copyError)}</p>}
         {(errorMessage || saveError) && <p role="alert" data-testid="rec-live-error" className="rounded-md border border-destructive px-3 py-2 text-12 text-destructive">{errorMessage || (saveError ? t(saveError) : null)}</p>}
+        {projectLinkFailed && <p role="alert" data-testid="rec-project-link-error" className="text-12 text-destructive">{t("rec.history.projectLinkFailed")}</p>}
         {connectionNotice && <p role="status" className="text-12 text-muted-foreground">{connectionNotice}</p>}
 
         <Card className={`flex min-w-0 flex-1 flex-col p-4 ${editing ? "min-h-80" : "min-h-64"}`} data-testid="rec-live-transcript">
@@ -277,7 +299,7 @@ export function RealtimeTranscriptionWorkspace({
                   {copied ? t("rec.workspace.copied") : t("rec.workspace.copy")}
                 </WorkflowActionButton>
                 {!editing && <WorkflowActionButton ref={editButtonRef} data-testid="rec-live-edit" type="button" variant="outline"
-                  disabled={recording || busy || !onSaveContent} onClick={() => { editSessionRef.current = session.sessionId; restoreEditFocus.current = true; setSaveError(null); setDraft(session.content); setEditing(true); }}>
+                  disabled={recording || busy || renaming || !onSaveContent} onClick={() => { editSessionRef.current = session.sessionId; restoreEditFocus.current = true; setSaveError(null); editOriginal.current = session.content; setDraft(session.content); setEditing(true); }}>
                   <Pencil aria-hidden className="h-4 w-4" />{t("rec.workspace.edit")}
                 </WorkflowActionButton>}
               </div>
@@ -286,23 +308,27 @@ export function RealtimeTranscriptionWorkspace({
 
           {editing ? (
             <div className="mt-4 flex min-h-0 flex-1 flex-col">
-              <Textarea autoFocus aria-label={t("rec.workspace.content")} data-testid="rec-live-editor" readOnly={saving} value={draft} onChange={(event) => setDraft(event.target.value)}
+              {changedDuringEdit && <p role="alert" className="text-sm text-destructive">{t("rec.workspace.editConflict")}</p>}
+              <Textarea autoFocus aria-label={t("rec.workspace.content")} data-testid="rec-live-editor" readOnly={saving} value={draft} onChange={(event) => { setSaveError(null); setDraft(event.target.value); }}
                 className="min-h-24 flex-1 text-14 leading-8" />
               <WorkflowActionBar placement="footer">
                 <WorkflowActionButton type="button" variant="outline" disabled={saving} onClick={() => { setSaveError(null); setEditing(false); }}>
                   <X aria-hidden className="h-4 w-4" />{t("common.cancel")}
                 </WorkflowActionButton>
-                <WorkflowActionButton data-testid="rec-live-save" type="button" variant="primary" disabled={saving} loading={saving}
+                <WorkflowActionButton data-testid="rec-live-save" type="button" variant="primary" disabled={saving || changedDuringEdit} loading={saving}
                   onClick={() => void saveContent()}>{saving ? t("rec.workspace.saving") : t("studio.save")}</WorkflowActionButton>
               </WorkflowActionBar>
             </div>
           ) : visibleContent ? (
-            <div ref={transcriptScrollRef} data-testid="rec-live-scroll" role="region"
+            <div ref={transcriptScrollRef} onScroll={event => {
+                const body = event.currentTarget;
+                followingRef.current = body.scrollHeight - body.clientHeight - body.scrollTop <= 4;
+              }} data-testid="rec-live-scroll" role="region"
               aria-label={t("rec.workspace.transcript")} tabIndex={0}
               className="mt-4 min-h-0 min-w-0 flex-1 overflow-y-auto rounded-lg bg-card p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
               <p data-testid="rec-live-content" className="w-full whitespace-pre-wrap text-left break-words text-14 leading-8 [overflow-wrap:anywhere]">{session.content}
-                {session.content && interimSegment ? " " : ""}
-                {interimSegment && <span data-testid="rec-live-interim" className="text-muted-foreground">{interimSegment}</span>}
+                {session.content && activeInterim ? " " : ""}
+                {activeInterim && <span data-testid="rec-live-interim" className="text-muted-foreground">{activeInterim}</span>}
               </p>
             </div>
           ) : (
@@ -318,7 +344,9 @@ export function RealtimeTranscriptionWorkspace({
         </Card>
       </div>
       <Dialog open={reconnectableError && Boolean(errorMessage) && !errorDialogDismissed} onOpenChange={(open) => { if (!open) setErrorDialogDismissed(true); }}>
-        <DialogContent data-testid="rec-live-reconnect-dialog" className="max-w-md">
+        <DialogContent onOpenAutoFocus={() => { reconnectOpener.current = window.document.activeElement as HTMLElement | null; }}
+          onCloseAutoFocus={event => { const target = reconnectOpener.current; if (target?.isConnected && !target.matches(":disabled")) { event.preventDefault(); target.focus(); } }}
+          data-testid="rec-live-reconnect-dialog" className="max-w-md">
           <DialogTitle>{t("rec.workspace.connectionError")}</DialogTitle>
           <DialogDescription>{t("rec.workspace.reconnectHint")}</DialogDescription>
           <WorkflowActionBar placement="footer">

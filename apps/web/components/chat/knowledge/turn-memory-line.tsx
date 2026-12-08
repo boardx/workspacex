@@ -237,7 +237,7 @@ export function TurnMemoryLine({ threadId, messageId }: { threadId: string; mess
   }, [threadId, messageId, reloadKey]);
 
   if (turn === null) return null;
-  const showFooter = turn.recalled.length > 0;
+  const showFooter = turn.recalled.length > 0 || turn.recallDegraded;
   const showCaptured = turn.pending || turn.captured.length > 0;
   if (!showFooter && !showCaptured && conflict === null && memoryCard === null && supersede === null) return null;
   return (
@@ -245,6 +245,8 @@ export function TurnMemoryLine({ threadId, messageId }: { threadId: string; mess
       {showFooter ? (
         <AnswerKnowledgeFooter
           recalled={turn.recalled}
+          recallDegraded={turn.recallDegraded}
+          degradedChannels={turn.degradedChannels}
           {...(turn.cited !== undefined ? { cited: turn.cited } : {})}
           canCorrect={canEdit && turn.canCorrect === true}
           onJump={jumpToSource}

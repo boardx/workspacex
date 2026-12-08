@@ -23,7 +23,7 @@ it("renders the English welcome and live context without changing supplied conte
   expect(screen.getByTestId("chat-task-workbench-context-chip-materials").textContent).toBe("Materials 3");
   expect(screen.getByTestId("chat-task-workbench-context-chip-skills").textContent).toBe("Skills 2");
   expect(screen.getByTestId("chat-task-workbench-context-chip-project").textContent).toBe("Project: This project");
-  expect(screen.getByTestId("chat-task-workbench-context-chip-memory").textContent).toBe("Memory: This conversation only");
+  expect(screen.getByTestId("chat-task-workbench-context-chip-memory").textContent).toBe("Memory retrieval respects access permissions");
   expect(screen.getByText("用户简报：保留原文")).toBeTruthy();
 });
 
