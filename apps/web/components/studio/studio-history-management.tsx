@@ -37,7 +37,7 @@ export function StudioMetadataDialog({ business, prefix, open, initialName, init
     catch { setFailed(true); }
     finally { busy.current = false; setSaving(false); }
   }
-  return <Dialog open={open} onOpenChange={value => { if (!busy.current) onOpenChange(value); }}><DialogContent onCloseAutoFocus={onCloseAutoFocus} data-testid={`${prefix}-edit-dialog`} className="w-[calc(100%-2rem)] max-w-md overflow-y-auto p-6">
+  return <Dialog open={open} onOpenChange={value => { if (!busy.current) onOpenChange(value); }}><DialogContent hideClose={saving} onCloseAutoFocus={onCloseAutoFocus} data-testid={`${prefix}-edit-dialog`} className="w-[calc(100%-2rem)] max-w-md overflow-y-auto p-6">
     <DialogTitle>{t("studio.editTitle", { business })}</DialogTitle><DialogDescription>{t("studio.editDescription")}</DialogDescription>
     <form onSubmit={save} className="mt-4 space-y-5">
       <div className="space-y-2"><Label htmlFor={`${prefix}-edit-name`}>{t("studio.name", { business })}</Label><Input autoFocus id={`${prefix}-edit-name`} data-testid={`${prefix}-edit-name`} maxLength={100} disabled={saving} value={name} onChange={event => { setFailed(false); setName(event.target.value); }} /></div>

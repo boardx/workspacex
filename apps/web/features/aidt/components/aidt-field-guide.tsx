@@ -1,7 +1,8 @@
 "use client";
 
 import { AidtMaterialProgress } from "./aidt-material-progress";
-import { DirectOutputContext } from "./aidt-card-layout";
+import { createPortal } from "react-dom";
+import { WorkshopMaterialsContext, DirectOutputContext } from "./aidt-card-layout";
 import { GuideSnapshotContext, rememberGuide } from "../lib/aidt-guide-cache";
 import * as React from "react";
 import Link from "next/link";
@@ -62,11 +63,12 @@ function GuideArchive({ exchanges }: { exchanges: NonNullable<AidtGuideState["ex
 }
 
 function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, artifactRevision, artifactConfirmed,
-  entityTitle, expectedOutput, interviewMaterials, onGenerate, onArtifactChanged, onProgressChanged,
+  expectedOutput, interviewMaterials, onGenerate, onArtifactChanged, onProgressChanged,
   verificationConfirmed, onConfirmVerification, workshopHref, testMaterialsConfirmed, onConfirmTestMaterials }: Props) {
   const actor = useOptionalSession()?.session;
   const scope = React.useMemo(() => ({ projectId, stageId, entityId, sessionToken }), [projectId, stageId, entityId, sessionToken]);
   const preflight = React.useContext(AidtMaterialPreflight);
+  const materialSlot = React.useContext(WorkshopMaterialsContext);
   const conversationOnly = stageId === 2 && !!preflight;
   const materials = useAidtInterviewMaterialChat(interviewMaterials, preflight?.restrictions, conversationOnly);
   const snapshots = React.useContext(GuideSnapshotContext);
@@ -276,13 +278,19 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
       if (!controller.signal.aborted) { operation.current = null; setBusy(false); }
     }
   }
-  async function saveDirectField(command: AidtGuideCommand) {
+  async function saveDirectField(command: AidtGuideCommand, confirmEntry = false) {
     const controller = new AbortController();
     operation.current = controller;
     activeRead.current?.abort();
     setBusy(true);
     try {
-      const next = await requestAidtGuide(scope, controller.signal, command);
+      let next = await requestAidtGuide(scope, controller.signal, command);
+      if (confirmEntry && command.action === "propose" && !controller.signal.aborted) {
+        if (next.proposal?.fieldId !== command.fieldId) throw new Error("当前任务已更新");
+        next = await requestAidtGuide(scope, controller.signal, {
+          action: "confirm", fieldId: command.fieldId, expectedRevision: next.revision, operationId: crypto.randomUUID(),
+        });
+      }
       if (!controller.signal.aborted) { rememberGuide(snapshots, snapshotKey, next); setState(next); }
     } catch (cause) {
       if (!controller.signal.aborted && cause instanceof ApiError && cause.status === 409) reload();
@@ -373,17 +381,26 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
     && (turnField?.id === "usage" || turnField?.id === "verificationGoal");
   const showTurn = !!turnField && !outlinePending && (!artifactConfirmed || pendingIdeaField) && !round && !state?.waitingFor
     && (!materialPrompt || (turnField.id === "quote" && materials.hasTranscriptExcerpt));
+  const progress = state && <AidtMaterialProgress state={state} fields={fields} showUpcoming={stageId === 1}
+    disabled={disabled} edit={!readOnly && (showTurn || outlinePending) ? async (field, value, revision) => {
+      if (operation.current || disabled || revision !== state.revision) throw new Error("任务已更新");
+      await saveDirectField({action: "propose", fieldId: field.id, value, expectedRevision: revision, operationId: crypto.randomUUID()}, true);
+      onArtifactChanged();
+    } : undefined} />;
   return <section data-testid="aidt-field-guide" aria-label="步骤进度" className="space-y-3 px-3 py-3 text-14">
-    {!conversationOnly && <header>
-      <h2 className="text-16 font-semibold">{entityTitle || step?.title || "总结归档"}</h2>
-      <p>{step?.summary ?? "回顾前六步确认的成果，整理团队分工、实施进展和研究证据。"}</p>
-      <p className="text-muted-foreground">{artifactConfirmed ? "已生成" + output : "本步产物：" + output}</p>
-    </header>}
+    {materialSlot ? createPortal(progress, materialSlot) : progress}
+    <header aria-label="本步引导" className="space-y-2">
+      <h2 className="flex items-center gap-2 text-16 font-semibold"><span aria-hidden className="rounded-full bg-primary/10 px-2 py-1 text-12 text-primary">AI</span>AIDT · {step?.title ?? "生成项目报告"}</h2>
+      <p>{step?.summary ?? "汇总前六步成果，完成项目报告。"}</p>
+      <p>{artifactConfirmed ? "已生成：" : "最终产出："}{output}</p>
+      <p>{step?.opening ?? "请逐章核对小组的项目报告，再确认并导出。"}</p>
+      {showTurn && turnField && <p className="text-12 text-muted-foreground">每轮只提示当前需要的一项。当前输入：<strong>{turnField.label}</strong>。</p>}
+    </header>
     {state && <>
-      {stageId > 1 && <AidtMaterialProgress state={state} fields={fields} />}
       {!!state.exchanges?.length && !reading && <GuideArchive exchanges={state.exchanges} />}
       {discoveryPrompt && !outlinePending && !artifactConfirmed && <p role="status">{discoveryPrompt}</p>}
-      {showTurn && turnField && <AidtGuideTurn key={JSON.stringify([turnField.id, state.revision])} field={turnField}
+      {showTurn && turnField && (!materialSlot || !!state.proposal) && <AidtGuideTurn key={JSON.stringify([turnField.id, state.revision])} field={turnField}
+        composerAvailable={!readOnly && !waitingForStepAgent && !!host?.available && !host.occupied && host.projectId === projectId}
         draftKey={actor?.userId && actor.currentOrgId ? JSON.stringify(["aidt-answer", actor.currentOrgId, actor.userId, projectId, stageId, entityId, turnField.id, state.revision]) : undefined}
         proposal={state.proposal?.value} suggestedValue={state.suggestedValue} readOnly={readOnly} disabled={disabled}
         ask={!waitingForStepAgent && host?.available && !host.occupied && host.projectId === projectId ? async () => {

@@ -99,7 +99,7 @@ function QuickInterviewSession({
   }
 
   async function convert() {
-    if (!quick || busy) return;
+    if (!quick || busy || question.trim()) return;
     sendFailed.current = false;
     setPendingAction("convert");
     setError("");
@@ -146,12 +146,14 @@ function QuickInterviewSession({
           <button
             data-testid="itv-convert-batch"
             aria-busy={pendingAction === "convert"}
-            disabled={busy}
+            disabled={busy || Boolean(question.trim())}
+            aria-describedby={question.trim() ? "quick-convert-draft-hint" : undefined}
             onClick={convert}
             className="whitespace-nowrap rounded-lg bg-primary px-5 py-3 text-sm font-medium text-primary-foreground shadow-sm disabled:bg-disabled disabled:text-disabled-foreground"
           >
             {pendingAction === "convert" ? t("itv.quick.converting") : t("itv.quick.convert")}
           </button>
+          {question.trim() && <p id="quick-convert-draft-hint" className="text-xs text-muted-foreground">{t("itv.quick.conversionDraft")}</p>}
         </div>
       </header>
 
