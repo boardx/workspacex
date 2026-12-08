@@ -67,6 +67,20 @@ export function useAidtInterviewMaterialChat(options?: AidtInterviewMaterialChat
     return () => { active.current?.abort(); active.current = null; };
   }, [scope]);
   const observation = state?.interview.kind === "observation";
+  const workshopInterview = conversationOnly && !observation;
+  const interviewId = state?.interview.id;
+  const projectId = options?.projectId;
+  const needsDefaultConsent = workshopInterview && state?.interview.guideConfirmed && !state.interview.consent && !options?.readOnly;
+  const initialized = React.useRef<string | null>(null);
+  React.useEffect(() => {
+    if (!needsDefaultConsent || !interviewId || !projectId || initialized.current === scope) return;
+    initialized.current = scope;
+    const settings = { notes: true, photos: true, audio: true, capture: true, asr: true, observedAt: new Date().toISOString() };
+    void latest.current.options?.saveDraft(draft => {
+      const current = interviewMaterialState(draft, interviewId, projectId)?.interview;
+      return current?.guideConfirmed && !current.consent ? writeAidtInterview(draft, { ...current, consent: settings }) : draft;
+    }).then(saved => { if (!saved && latest.current.scope === scope) setError(stale); }).catch(() => { if (latest.current.scope === scope) setError(stale); });
+  }, [needsDefaultConsent, interviewId, projectId, scope]);
   const activity = observation ? "观察" : "访谈";
   const consent = state?.interview.consent;
   React.useEffect(() => () => { uploading.current?.abort(); }, [scope, consent?.observedAt, state?.interview.guideConfirmed]);
@@ -230,7 +244,7 @@ export function useAidtInterviewMaterialChat(options?: AidtInterviewMaterialChat
         if (consent?.capture && !next?.capture || consent?.asr && !next?.asr) await recorder.current?.stop();
       }
       if (next !== consent) await execute(() => save((old, current) => {
-        let draft = writeAidtInterview(old, { ...current.interview, consent: next });
+        let draft = writeAidtInterview(old, { ...current.interview, consent: next ?? (workshopInterview ? {notes:false, photos:false, audio:false, capture:false, asr:false, observedAt:new Date().toISOString()} : null) });
         for (const item of current.materials) {
           if (!consentForMime(next, item.reference.mime)) draft = writeAidtInterviewMaterial(draft, id, item.key, "");
         }
@@ -322,7 +336,7 @@ export function useAidtInterviewMaterialChat(options?: AidtInterviewMaterialChat
     {conversationOnly && !observation && !state.transcript && !(consent?.audio && consent.capture && consent.asr) &&
       <Button type="button" variant="primary" disabled={busy} onClick={() => void handleMessage("开始录音并转写").catch(report)}>🎙 开始访谈录音（持续转录）</Button>}
     {conversationOnly && !observation && !consent?.capture && <span className="text-13 tabular-nums">00:00</span>}
-    <Button type="button" size="xs" variant="ghost" aria-expanded={showConsent} onClick={() => setShowConsent(value => !value)}>授权范围</Button>
+    {!workshopInterview && <Button type="button" size="xs" variant="ghost" aria-expanded={showConsent} onClick={() => setShowConsent(value => !value)}>授权范围</Button>}
     {!conversationOnly && <>
     {allowed && <><input aria-label={"附上" + activity + "原件"} type="file" ref={fileInput} className="sr-only" tabIndex={-1} accept={allowed} disabled={busy}
       onChange={event => {
@@ -393,7 +407,7 @@ export function useAidtInterviewMaterialChat(options?: AidtInterviewMaterialChat
       hash={state.transcript.nativeAudio.transcriptHash} name={state.transcript.nativeAudio.name} />}
     {state.source && <p className="whitespace-pre-wrap break-words">摘录来源：{state.source.reference.name}{state.transcript?.locator && " · " + state.transcript.locator}
       {state.transcript?.text && "\n" + state.transcript.text}{state.transcript?.checked && "\n已对照原件校对。"}</p>}
-    {showConsent && !options.readOnly && <fieldset disabled={busy} className="flex flex-wrap gap-3">
+    {!workshopInterview && showConsent && !options.readOnly && <fieldset disabled={busy} className="flex flex-wrap gap-3">
       <legend>按实际取得的授权选择</legend>
       {Object.entries(materialConsentScopes).map(([key, label]) => <label key={key} className="inline-flex items-center gap-1">
         <input type="checkbox" checked={!!consent?.[key as keyof typeof materialConsentScopes]}
@@ -404,5 +418,5 @@ export function useAidtInterviewMaterialChat(options?: AidtInterviewMaterialChat
     {busy && <p role="status">正在保存{activity}材料…</p>}
     {error && <p role="alert">{error}</p>}
   </section> : null;
-  return { interview: state?.interview, discoveryPanel, interviewPhase, recordForm, notesPanel, handleMessage, attachChatDocument, attachChatPhoto, transcript, composerTools, busy, prompt, observation, hasTranscriptExcerpt: !!state?.transcript?.text.trim(), consentVersion: consent?.observedAt, restrictions };
+  return { returnToRecording: () => setNotesRoute("record:" + scope), interview: state?.interview, discoveryPanel, interviewPhase, recordForm, notesPanel, handleMessage, attachChatDocument, attachChatPhoto, transcript, composerTools, busy, prompt, observation, hasTranscriptExcerpt: !!state?.transcript?.text.trim(), consentVersion: consent?.observedAt, restrictions };
 }

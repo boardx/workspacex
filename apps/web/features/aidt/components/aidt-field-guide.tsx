@@ -479,11 +479,11 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
       {interviewFlow && <ol aria-label="访谈阶段" className="sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded-xl border bg-card p-3">
         {phaseNames.map((name, index) => <li key={name} className="flex items-center gap-2" aria-current={index + 1 === materials.interviewPhase ? "step" : undefined}>
           {index > 0 && <span aria-hidden="true" className="text-muted-foreground">→</span>}
-          <span className={"rounded-full border px-3 py-1 text-13 font-semibold " + (index + 1 === materials.interviewPhase
+          {index === 1 && materials.interviewPhase === 3 ? <button type="button" disabled={materials.busy} onClick={materials.returnToRecording} className="rounded-full border bg-white px-3 py-1 text-13 font-semibold transition-colors hover:bg-muted">2 {name}</button> : <span className={"rounded-full border px-3 py-1 text-13 font-semibold " + (index + 1 === materials.interviewPhase
             ? "border-inverse bg-inverse text-inverse-foreground" : index + 1 < materials.interviewPhase
               ? "border-success bg-muted text-success" : "bg-white text-muted-foreground")}>
             {index + 1 < materials.interviewPhase ? "✓" : index + 1} {name}
-          </span></li>)}
+          </span>}</li>)}
       </ol>}
       {outlinePending && <section aria-label={"核对" + outlineName} className={interviewFlow ? "space-y-2 rounded-xl border border-border bg-white p-4 shadow-sm" : "space-y-2"}>
         {interviewFlow && <h3 className="font-semibold">阶段 1/3 · 制定访谈问题</h3>}
