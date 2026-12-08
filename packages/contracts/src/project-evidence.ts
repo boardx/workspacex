@@ -35,6 +35,17 @@ export const PROJECT_EVIDENCE_TO_AI_SOURCE = {
   whiteboard_note: "whiteboard",
 } as const satisfies Record<ProjectEvidenceSourceKind, "chat" | "whiteboard" | "transcript" | "survey" | "interview" | "research">;
 
+/** Independent ways to verify a claim supported by only one type of source. */
+export const PROJECT_EVIDENCE_VERIFICATION_METHODS = {
+  chat_message: ["interview", "survey"],
+  attachment: ["interview", "survey"],
+  survey_response: ["interview"],
+  interview_segment: ["survey"],
+  transcript_segment: ["interview", "survey"],
+  research_source: ["interview", "survey"],
+  whiteboard_note: ["interview", "survey"],
+} as const satisfies Record<ProjectEvidenceSourceKind, readonly ("interview" | "survey")[]>;
+
 export const PROJECT_EVIDENCE_SOURCE_LABEL_ZH: Record<ProjectEvidenceSourceKind, string> = {
   chat_message: "对话",
   attachment: "附件",

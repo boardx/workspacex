@@ -20,6 +20,16 @@ describe("preferredMetaModel (#3749 B2.2)", () => {
   });
 });
 
+describe("desktop model preference", () => {
+  it("uses the exact installed choice and falls back when its files are unavailable", () => {
+    const preferredInstalled = "qwen3.5:2b";
+    const base = { configured: DEFAULT_CHAT_MODEL, memoryGb: 32, appleSilicon: true, preferredInstalled };
+    const bundled = [DEFAULT_CHAT_MODEL, UPGRADED_CHAT_MODEL, `${UPGRADED_CHAT_MODEL}-mlx`];
+    expect(preferredChatModel({ ...base, present: [...bundled, preferredInstalled] })).toBe(preferredInstalled);
+    expect(preferredChatModel({ ...base, present: bundled })).toBe(`${UPGRADED_CHAT_MODEL}-mlx`);
+  });
+});
+
 describe("preferredChatModel: MLX runner (#3749 R9)", () => {
   const base = { memoryGb: 16, appleSilicon: true };
   it("prefers the -mlx build of whatever size was chosen, when it is in the store", () => {
