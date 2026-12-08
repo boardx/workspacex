@@ -7,6 +7,7 @@ import { formatSurveyAnswer, isSurveyPageElement } from "@repo/contracts/survey"
 import type { survey } from "@repo/contracts";
 import { Button } from "@/components/ui/button";
 import { downloadSurveyAttachment } from "@/lib/survey/runtime-client";
+import { SurveyResponseReviewInputSchema } from "@repo/contracts/survey-runtime";
 import { SurveyAttachmentMetadataSchema } from "@repo/contracts/survey";
 import { surveyRequest } from "@/lib/survey/runtime-client";
 import { surveyResponseMarkdown } from "@/lib/survey/response-markdown";
@@ -89,6 +90,9 @@ export function LiveResponseList({
       setExclusionReason("");
     }
   }, [item, selected]);
+  React.useEffect(() => {
+    if (item?.analysis === "excluded") setExclusionReason("");
+  }, [item?.analysis]);
   const selectedIndex = filtered.findIndex((r) => r.id === selected);
   const detailsTitle = React.useRef<HTMLHeadingElement>(null);
   const focusDetails = React.useRef(false);
@@ -102,6 +106,7 @@ export function LiveResponseList({
   const selectResponse = (id: string) => {
     const index = filtered.findIndex(response => response.id === id);
     if (index < 0) return;
+    focusDetails.current = true;
     setPage(Math.floor(index / PAGE_SIZE));
     setExclusionReason("");
     setSelected(id);
@@ -255,7 +260,7 @@ export function LiveResponseList({
           {item.analysis === "excluded" ? (
             <p className="mt-3 text-12 text-warning">{t("survey.results.reasonPrefix", { reason: item.exclusionReason ?? t("survey.results.notFilled") })}</p>
           ) : onAnalysis ? (
-            <label className="mt-3 grid gap-1 text-12">{t("survey.results.reasonLabel")}<Input aria-label={t("survey.results.reasonInput")} value={exclusionReason} onChange={(event) => setExclusionReason(event.target.value)} placeholder={t("survey.results.reasonPlaceholder")} />
+            <label className="mt-3 grid gap-1 text-12">{t("survey.results.reasonLabel")}<Input aria-label={t("survey.results.reasonInput")} maxLength={SurveyResponseReviewInputSchema.innerType().shape.exclusionReason.unwrap().maxLength ?? undefined} value={exclusionReason} onChange={(event) => setExclusionReason(event.target.value)} placeholder={t("survey.results.reasonPlaceholder")} />
             </label>
           ) : null}
           {(item.analysisHistory?.length ?? 0) > 0 && (

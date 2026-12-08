@@ -29,7 +29,7 @@ it("treats membership failure as retryable instead of an empty or fake course li
   mock.load.mockRejectedValueOnce(new Error("403")); render(<AidtHome />);
   await screen.findByTestId("aidt-home-error"); expect(screen.queryByTestId("aidt-home-empty")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "重试" })); await screen.findByTestId("aidt-project-g1");
-  expect(mock.load).toHaveBeenCalledWith(expect.objectContaining({ orgId: "org", userId: "student", sessionToken: "token", signal: expect.any(AbortSignal) }));
+  expect(mock.load).toHaveBeenCalledWith(expect.objectContaining({ orgId: "org", userId: "student", sessionToken: "token", signal: expect.any(AbortSignal) }), expect.any(Function));
 });
 it.each(["org", "user", "token", "aba"])("cancels and isolates a late group list after %s changes", async change => {
   let finish!: (value: readonly AidtCourseGroup[]) => void;

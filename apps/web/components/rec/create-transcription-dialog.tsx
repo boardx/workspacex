@@ -54,6 +54,9 @@ export function CreateTranscriptionDialog({
   const opener = React.useRef<HTMLElement | null>(null);
   const nameInput = React.useRef<HTMLInputElement | null>(null);
   const created = React.useRef(false);
+  React.useLayoutEffect(() => {
+    if (open && !nameTouched.current && nameInput.current === document.activeElement) nameInput.current?.select();
+  }, [open, name]);
 
   function reset() {
     nameTouched.current = false;
@@ -99,6 +102,7 @@ export function CreateTranscriptionDialog({
             created.current = false;
             opener.current = openerRef?.current ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
             nameInput.current?.focus();
+            if (!nameTouched.current) nameInput.current?.select();
           }}
           onCloseAutoFocus={(event) => {
             // This controlled dialog has no Radix Trigger. Cancel restores the
