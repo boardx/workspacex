@@ -20,7 +20,7 @@ afterEach(() => { cleanup(); vi.resetAllMocks(); });
 function setup() { const doc = createWhiteboardDocument(); render(<CollaborativeThinkingEditor boardId="board" clientId="web" doc={doc} readOnly={false} title="Board" status="已连接" />); return doc; }
 
 it("I opens the unified picker; one successful selection creates exactly one image", async () => {
-  const doc = setup(); fireEvent.keyDown(window, { key: "i" });
+  const doc = setup(); fireEvent.keyDown(screen.getByTestId("collaborative-editor"), { key: "i" });
   expect(screen.getByRole("dialog", { name: "添加图片" })).toBeVisible();
   fireEvent.change(screen.getByTestId("board-image-input"), { target: { files: [file] } });
   await waitFor(() => expect(readObjects(doc)).toHaveLength(1));
@@ -50,7 +50,7 @@ it("paste uses the same upload and upload failure leaves the document unchanged 
 it("closing during an in-flight asset upload prevents late creation even if transport ignores abort", async () => {
   let finish!: (value: typeof metadata) => void;
   probe.upload.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
-  const doc = setup(); fireEvent.keyDown(window, { key: "i" });
+  const doc = setup(); fireEvent.keyDown(screen.getByTestId("collaborative-editor"), { key: "i" });
   fireEvent.change(screen.getByTestId("board-image-input"), { target: { files: [file] } });
   await waitFor(() => expect(probe.upload).toHaveBeenCalledTimes(1));
   fireEvent.click(screen.getByTestId("board-image-close"));
@@ -61,7 +61,7 @@ it("closing during an in-flight asset upload prevents late creation even if tran
 });
 
 it("replacement preserves the original ID and geometry; a failure preserves original content", async () => {
-  const doc = setup(); fireEvent.keyDown(window, { key: "i" });
+  const doc = setup(); fireEvent.keyDown(screen.getByTestId("collaborative-editor"), { key: "i" });
   fireEvent.change(screen.getByTestId("board-image-input"), { target: { files: [file] } });
   await waitFor(() => expect(readObjects(doc)).toHaveLength(1));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -83,7 +83,7 @@ it.each(["board", "document", "user"])("cannot send a delayed verified image int
   const doc = createWhiteboardDocument(), nextDoc = createWhiteboardDocument();
   const props = { boardId: "board", clientId: "web", doc, currentUserId: "old-user", readOnly: false, title: "Board", status: "已连接" };
   const { rerender } = render(<CollaborativeThinkingEditor {...props} />);
-  fireEvent.keyDown(window, { key: "i" }); fireEvent.change(screen.getByTestId("board-image-input"), { target: { files: [file] } });
+  fireEvent.keyDown(screen.getByTestId("collaborative-editor"), { key: "i" }); fireEvent.change(screen.getByTestId("board-image-input"), { target: { files: [file] } });
   await waitFor(() => expect(probe.verify).toHaveBeenCalledTimes(1));
   rerender(<CollaborativeThinkingEditor {...props} boardId={identity === "board" ? "new-board" : props.boardId} doc={identity === "document" ? nextDoc : doc} currentUserId={identity === "user" ? "new-user" : props.currentUserId} />);
   finish({ blob: file });
@@ -92,7 +92,7 @@ it.each(["board", "document", "user"])("cannot send a delayed verified image int
 });
 
 it("rejects a replacement if a remote edit changes the target during upload", async () => {
-  const doc = setup(); fireEvent.keyDown(window, { key: "i" });
+  const doc = setup(); fireEvent.keyDown(screen.getByTestId("collaborative-editor"), { key: "i" });
   fireEvent.change(screen.getByTestId("board-image-input"), { target: { files: [file] } });
   await waitFor(() => expect(readObjects(doc)).toHaveLength(1)); await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   const original = readObjects(doc)[0]!, content = readContentObject(original)!;

@@ -1,4 +1,4 @@
-import {boardProviderReceiptBuild} from '../../e2e/support/board-provider-receipt-build.mjs';
+import {boardProviderReceiptBuild} from '../../scripts/board-provider-receipt-build.mjs';
 import {createWhiteboardReceiptObserver as privateReceiptAdapter} from '../../e2e/support/board-provider-receipt-adapter';
 import {createWhiteboardReceiptObserver as defaultReceiptObserver} from '../../lib/whiteboard-provider-observer';
 import {expect,it,vi} from 'vitest';

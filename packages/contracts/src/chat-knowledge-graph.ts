@@ -22,6 +22,9 @@ import { z } from "zod";
 import { ProjectEvidenceSourceKind } from "./project-evidence";
 import { ClaimStatus, FilterAction, RetrievalChannel } from "./context-pack";
 
+/** The editable decision draft puts its question in the opening paragraph. */
+export const CHAT_DECISION_QUESTION_PREFIX = { "zh-CN": "我需要决定：", en: "I need to decide: " } as const;
+
 type ClaimStatusValue = z.infer<typeof ClaimStatus>;
 
 /* ────────────────────────────────────────────────────────────────────── *
@@ -227,6 +230,9 @@ export const KgObject = z.object({
 }).strict();
 export type KgObject = z.infer<typeof KgObject>;
 
+/** Offset used for WorkspaceX knowledge calendar expressions and their display. */
+export const KG_CALENDAR_OFFSET_MINUTES = 8 * 60;
+
 export const KgClaim = z.object({
   id: z.string(),
   scope: KgScope,
@@ -250,6 +256,8 @@ export const KgClaim = z.object({
    * 抽取时由原话里的时间说法（「这周」「到年底」）换算。可选：旧客户端 / 不带时间维度的读口省略。
    */
   validUntil: z.string().nullable().optional(),
+  validFrom: z.string().nullable().optional(),
+  notYetEffective: z.boolean().optional(),
   /** issue #4363（S6）：服务端按读的那一刻算好的「已过期」（validUntil 已过）。过期的仍在列表里（标「已过期」），只是不再被召回。 */
   expired: z.boolean().optional(),
   /** issue #4363（S6）：待办状态（只有 kind = todo 有）；其余类别为 null。 */
@@ -401,9 +409,9 @@ export const KgRecalledMemory = z.object({
   /** issue #4343：引用 chip 上标类型（目标 / 偏好 / 决定 …）；库里 claim_kind 为空的旧行按 fact。 */
   kind: KgClaimKind,
   triState: KgTriState,
-  /** S10（#4367）起含 `project`：项目会话里用到的项目记忆（全体项目成员可见）。 */
-  scope: z.enum(["chat_session", "personal", "project"]),
-  /** 这条最早被说出来的时间（ISO）；个人空间的条目界面显示为「来自你 {日期} 的对话」 */
+  /** Published organization entries are visible only to current members of the active organization. */
+  scope: z.enum(["chat_session", "personal", "project", "org"]),
+  /** Earliest authorized conversation evidence, or the organization publication date, in ISO format. */
   saidAt: z.string().nullable(),
   /**
    * S10（#4367）：项目记忆里由某人从**个人记忆**分享来的那条 ⇒ 分享人的显示名（没有显示名为空串，界面说「项目成员」），
@@ -555,6 +563,7 @@ export const KgPersonalReplacedClaim = z.object({
   /** 取代它的那条（`getPersonalKnowledge.claims` 里活着的一条） */
   byClaimId: z.string(),
   replaces: z.object({ claimId: z.string(), statement: z.string() }).strict(),
+  supersededAt: z.string().optional(),
   /**
    * 能撤销时：说出改口的那个对话（查看者本人的个人对话）与那次取代的提示（`KgSupersedeNotice.noticeId`）——
    * 「撤销取代」= 在那个对话上 `applyHumanAction{undoSupersede, noticeId}`，与对话里那一行「撤销」同一个动作。

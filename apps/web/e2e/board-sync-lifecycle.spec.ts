@@ -165,7 +165,7 @@ test('S01-S03 independent processes and users prove pending ACK, offline converg
   const peerSocket=viewerTransport.snapshot().events.filter(event=>event.client==='peer'&&event.direction==='open').at(-1)?.socketId;expect(typeof peerSocket).toBe('number');
   // Navigate through the real SPA Back action: keep this renderer/CDP target
   // alive so the native WebSocket close from provider cleanup remains observable.
-  await peer.getByRole('button',{name:'返回白板',exact:true}).click();
+  await peer.getByRole('button',{name:'返回白板列表',exact:true}).click();
   await expect(peer).toHaveURL(/\/studio\/board(?:\?.*)?$/);
   await expect(peer.getByTestId('collaborative-editor')).toHaveCount(0);
   await expect.poll(()=>viewerTransport.snapshot().events.slice(readonlyEvents).some(event=>event.client==='peer'&&event.direction==='close'&&event.socketId===peerSocket)).toBe(true);
@@ -179,14 +179,14 @@ test('S01-S03 independent processes and users prove pending ACK, offline converg
   failureStage='OWNER_UNMOUNT';
   // Populate the real client-router cache through the user's navigation path.
   // A full page.goto while offline cannot load a new HTML document.
-  await owner.getByRole('button',{name:'返回白板',exact:true}).click();
+  await owner.getByRole('button',{name:'返回白板列表',exact:true}).click();
   await expect(owner).toHaveURL(/\/studio\/board(?:\?.*)?$/);
   await expect(owner.getByTestId(`board-open-${boardId}`)).toBeVisible();
   await owner.getByTestId(`board-open-${boardId}`).click();await expectBoardSynced(owner);
   const unmountBefore=await canonicalBoardSnapshot(api,ownerToken,boardId);await owner.context().setOffline(true);await cloud(owner,'offline','owner-before-unmount');
   await edit(owner,objectId,'Unsubmitted detached editor');const unmountEvents=transport.snapshot().events.length;
   expect(await owner.evaluate(()=>navigator.onLine)).toBe(false);
-  await owner.getByRole('button',{name:'返回白板',exact:true}).click();
+  await owner.getByRole('button',{name:'返回白板列表',exact:true}).click();
   await expect(owner).toHaveURL(/\/studio\/board(?:\?.*)?$/);
   await expect(owner.getByTestId('collaborative-editor')).toHaveCount(0);
   await expect(owner.getByTestId('whiteboard-library')).toBeVisible();

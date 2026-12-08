@@ -33,3 +33,29 @@ def test_gateway_failures_are_bounded_and_secret_free(monkeypatch,failure):
 def test_unsupported_time_filter_never_dispatches(monkeypatch):
  monkeypatch.setattr(web.httpx,'AsyncClient',lambda **_:pytest.fail('must not dispatch'))
  with pytest.raises(web.StandardWebError):asyncio.run(web._invoke('web_search',{'query':'a','timeRange':{'from':'2020'}},runtime()))
+
+
+def test_search_gateway_passes_free_mode_and_retains_original_result(monkeypatch):
+    seen = []
+    original_url = 'https://example.org/source?q=x#p'
+    output = {
+        'results': [{
+            'sourceId': 'web:' + 'a' * 64, 'url': original_url,
+            'title': 'Source', 'snippet': 'Result', 'contentHash': 'b' * 64,
+            'retrievedAt': '2026-12-05T00:00:00Z', 'engines': ['duckduckgo'],
+        }],
+        'truncated': True, 'provider': 'builtin-free', 'candidateLimit': 5,
+        'domainFilter': 'post-filter-provider-candidates', 'contentKind': 'search-snippet',
+        'unavailableEngines': [{'engine': 'mwmbl', 'reason': 'rate_limited'}],
+    }
+
+    def handle(request):
+        seen.append(json.loads(request.content))
+        return httpx.Response(200, stream=httpx.ByteStream(json.dumps(output).encode()))
+
+    original = httpx.AsyncClient
+    monkeypatch.setattr(web.httpx, 'AsyncClient', lambda **kwargs: original(transport=httpx.MockTransport(handle), **kwargs))
+    result = asyncio.run(web._invoke('web_search', {'query': 'needle', 'mode': 'free-multi-engine'}, runtime()))
+    assert seen[0]['toolArgs']['mode'] == 'free-multi-engine'
+    assert result['results'][0]['url'] == original_url
+    assert result['unavailableEngines'] == output['unavailableEngines']

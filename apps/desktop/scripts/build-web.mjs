@@ -36,7 +36,9 @@ if (!buildEnv.NEXT_PUBLIC_API_URL) {
 console.log(`build:web with ${Object.entries(buildEnv).map(([k, v]) => `${k}=${v}`).join(" ")}`);
 const r = spawnSync(process.execPath, [nextCli, "build"], {
   cwd: join(ROOT, "apps", "web"),
-  env: { ...process.env, ...buildEnv },
+  env: { ...process.env, ...buildEnv, WORKSPACEX_DESKTOP_WEB_BUILD: "1" },
   stdio: "inherit",
 });
+if (r.error) throw r.error;
+if (r.signal) console.error(`Next build terminated by ${r.signal}`);
 process.exit(r.status ?? 1);

@@ -45,7 +45,7 @@ it('immediately renders the active Sticky variant and retains it after switching
   render(<ControlledDock />);
   fireEvent.click(screen.getByTestId('board-add-sticky'));
   fireEvent.click(screen.getByTestId('board-sticky-circle'));
-  expect(screen.getByTestId('board-add-sticky').querySelector('span[aria-hidden="true"]')).toHaveStyle({ backgroundColor: '#C6DDFF', borderRadius: '50%' });
+  expect(screen.getByTestId('board-add-sticky').querySelector('span[aria-hidden="true"]')).toHaveStyle({ backgroundColor: STICKY_COLOR_PRESETS.blue, borderRadius: '50%' });
   fireEvent.click(screen.getByTestId('board-sticky-rectangle'));
   const preview = screen.getByTestId('board-add-sticky').querySelector('span[aria-hidden="true"]');
   expect(preview).toHaveStyle({ width: '30px', height: '19px' });
