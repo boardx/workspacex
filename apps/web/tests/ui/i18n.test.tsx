@@ -38,7 +38,7 @@ import { I18nText } from "@/lib/i18n/text";
 vi.mock("@/lib/use-authed-image-src", () => ({ useAuthedImageSrc: () => ({ src: null, failed: false }) }));
 it("translates home actions, mobile navigation and accessible agent labels while preserving API content", () => {
  render(<I18nProvider initialLocale="en"><QuickActionsGrid actions={[{key: "research", enabled: true, order: 0}]} /><AgentsStrip agents={[{agentId:"a1",name:"研究伙伴",roleLabel:null,note:"组织原文",avatarKey:null}]} /><MobileTabs /></I18nProvider>);
- expect(screen.getByTestId("home-quick-action-research")).toHaveTextContent("Deep research");
+ expect(screen.getByTestId("home-quick-action-research")).toHaveTextContent("Research");
  expect(screen.getByRole("link", {name: "Chat with 研究伙伴"})).toHaveTextContent("组织原文");
  expect(screen.getByTestId("mobile-tab-chat")).toHaveTextContent("Chats");
  expect(screen.getByTestId("mobile-tab-me")).toHaveTextContent("Me");

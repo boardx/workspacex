@@ -1,6 +1,6 @@
 ---
 name: renewal-radar
-version: 1.0.2
+version: 1.0.3
 capability_id: WX-WORK-S033
 metadata:
   work:
@@ -923,6 +923,14 @@ metadata:
 ## 这个 Skill 解决什么问题
 
 按合同不续约通知期倒排实际决策截止日（而非只看到期日）；默认窗口 120 天、企业客户 180 天；续约卫生检查（无续约商机/金额空/关闭日晚于到期日）；本身只读，写入走人工门。
+
+## 续约动作日核对
+
+按输入的自然日倒排。已知通知期时，先得到 `noticeDeadline = endDate − noticePeriodDays`。明确不自动续约时，用到期日减采购提前期，默认 CN 为 45 天，其余为 30 天。其余合同如缺通知期，保留未知并按到期日提前 90 天。通知期已知时，再减内部提前期，默认 30 天。已核实续约提醒未发送时，取通知期算法和采购算法中更早的动作日。
+
+在有权限的只读计算环境中，逐合同运行 `node scripts/renewal-deadline.mjs < timing.json`。输入核实后的 `endDate`、`asOf`、`noticePeriodDays`、`autoRenew` 及生效的 `jurisdiction`、`leadDays`。未知通知期和自动续约状态分别用 null。仅当有证据确认提醒漏发时设置 `reminderMissed: true`。用脚本的四个结果字段，按 `actionBy` 从早到晚排序，同日按合同 ID 排序。`daysToActionBy` 为动作日减基准日，逾期保留负数。
+
+风险只由有证据的信号触发。未读到相关数据时用 `notVisible`，没有证据证明信号不存在时不要标 `absent`。已过动作日的跟进建议以 `asOf` 为 `dueBy`，同时保留实际的逾期动作日。所有跟进均为提议。
 
 ## 输入 / 输出契约
 

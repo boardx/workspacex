@@ -34,11 +34,12 @@ export async function listProjectEvidence(input: {
   includeRevoked?: boolean;
   limit?: number;
   cursor?: string;
-}): Promise<ListProjectEvidenceOut> {
+}, signal?: AbortSignal): Promise<ListProjectEvidenceOut> {
   const op = projectEvidence.operations.listProjectEvidence;
   const parsed = op.in.parse(input);
   const raw = await apiRequest<unknown>(evidencePath(op.path, { projectId: parsed.projectId }), {
     method: op.method,
+    signal,
     query: {
       sourceKind: parsed.sourceKind,
       includeRevoked: parsed.includeRevoked === undefined ? undefined : String(parsed.includeRevoked),
@@ -49,9 +50,9 @@ export async function listProjectEvidence(input: {
   return op.out.parse(raw);
 }
 
-export async function getProjectEvidence(input: { projectId: string; evidenceId: string }): Promise<ProjectEvidenceItem> {
+export async function getProjectEvidence(input: { projectId: string; evidenceId: string }, signal?: AbortSignal): Promise<ProjectEvidenceItem> {
   const op = projectEvidence.operations.getProjectEvidence;
   const parsed = op.in.parse(input);
-  const raw = await apiRequest<unknown>(evidencePath(op.path, parsed), { method: op.method });
+  const raw = await apiRequest<unknown>(evidencePath(op.path, parsed), { method: op.method, signal });
   return op.out.parse(raw);
 }
