@@ -48,6 +48,21 @@ export interface BindingDeps {
 }
 
 export type BindingRecord = z.infer<typeof A.Binding>;
+export const DELIVERY_PIN_WRITER = Symbol("DeliveryPinWriter");
+
+export interface DeliveryPinWriter {
+  pinProjectDelivery(input: {
+    readonly orgId: OrgId;
+    readonly projectId: string;
+    readonly deliveryCode: string;
+    readonly artifactId: string;
+    readonly versionId: string;
+    readonly expectedBindingId: string | null;
+    readonly actorId: string;
+    readonly id: string;
+  }): Promise<{ bindingId: string } | "missing" | "changed">;
+}
+
 export type BackflowEntryRecord = z.infer<typeof A.BackflowEntry>;
 
 export interface NewBinding {
@@ -83,6 +98,7 @@ export interface StoredBinding extends BindingRecord {
  */
 export interface BackflowRow {
   readonly bindingId: string;
+  readonly deliveryCode?: string;
   readonly artifactId: string;
   readonly title: string;
   readonly mode: BindingModeName;

@@ -117,3 +117,27 @@ describe("F15: 本人其他个人对话里记下的，也在召回范围里", ()
     expect((await candidates(B)).map((c) => c.statement)).not.toContain("季度预算已经批下来了");
   });
 });
+
+
+it("keeps the newest effective duplicate from other personal conversations", async () => {
+  const statement = "先把客户试点计划交给广州团队";
+  await claim("clm-f15-period-a-retired", statement, "chat_session", A);
+  await claim("clm-f15-period-z-current", statement, "chat_session", C);
+  await asOwner((client) => client.query(`UPDATE claims SET
+    created_at = now() - interval '10 days', valid_from = now() - interval '10 days', valid_to = now() - interval '2 days' WHERE id = $1`, ["clm-f15-period-a-retired"]));
+  expect((await candidates(B)).filter((entry) => entry.statement === statement).map((entry) => entry.id))
+    .toEqual(["clm-f15-period-z-current"]);
+});
+
+it("does not let an expired original suppress its still-current personal copy", async () => {
+  const original = "clm-f15-expired-parent";
+  const copy = "clm-f15-live-child";
+  await claim(original, "验收讨论现在交给运营团队", "chat_session", A);
+  await claim(copy, "验收讨论由运营团队负责", "personal", "u-owner");
+  await asOwner(async (client) => {
+    await client.query("UPDATE claims SET valid_from = now() - interval '4 days', valid_to = now() - interval '2 days' WHERE id = $1", [original]);
+    await client.query(`INSERT INTO ontology_edges (id, org_id, src_kind, src_id, dst_kind, dst_id, relation, created_by, scope_kind, scope_id)
+      VALUES ('edg-f15-expired-parent',$1,'claim',$2,'claim',$3,'derived_from','human','personal','u-owner')`, [ORG, copy, original]);
+  });
+  expect((await candidates(A)).some((entry) => entry.id === copy)).toBe(true);
+});

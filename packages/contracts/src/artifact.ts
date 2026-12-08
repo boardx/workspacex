@@ -218,6 +218,7 @@ export const Binding = z.object({
  */
 export const BackflowEntry = z.object({
   bindingId: z.string(),
+  deliveryCode: z.string().optional(),
   artifactId: z.string(),
   title: z.string(),
   mode: BindingMode,

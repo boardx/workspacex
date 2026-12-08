@@ -179,6 +179,6 @@ it("translates the explicit delete confirmation without adding an implicit delet
   const row = await screen.findByTestId("survey-card-survey-raw");
   fireEvent.pointerDown(within(row).getByRole("button", { name: "More actions: 原始 survey {count}" }), { button: 0, ctrlKey: false });
   fireEvent.click(await screen.findByRole("menuitem", { name: "Delete survey" }));
-  expect(confirm).toHaveBeenCalledWith("Delete this survey, its responses and report? This cannot be undone.");
+  expect(confirm).toHaveBeenCalledWith("Delete “原始 survey {count}”, its responses and report? This cannot be undone.");
   expect(request).toHaveBeenCalledTimes(1);
 });

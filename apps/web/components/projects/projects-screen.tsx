@@ -1,5 +1,5 @@
 "use client";
-import { RESOURCE_GRID_CLASS, RESOURCE_PAGE_CLASS } from "@/components/ui/resource-card";
+import { RESOURCE_GRID_CLASS, RESOURCE_PAGE_CLASS, ResourcePageHeader } from "@/components/ui/resource-card";
 import * as React from "react";
 import { useI18n } from "@/lib/i18n/provider";
 import { translate } from "@/lib/i18n/messages";
@@ -136,12 +136,11 @@ export function ProjectsScreen() {
 
   return (
     <div className={`${RESOURCE_PAGE_CLASS} flex flex-col gap-6`} data-testid="projects-screen">
-      <header className="flex flex-col gap-1.5">
-        <h1 className="text-30 font-semibold leading-tight tracking-tight">{t("ui.projects")}</h1>
-        <p className="text-13 text-muted-foreground">
-          {t("projects.description")}
-        </p>
-      </header>
+      <ResourcePageHeader title={t("ui.projects")} description={t("projects.description")} action={status === "active" ? (
+        <Button variant="primary" data-testid="projects-new" onClick={openCreate}>
+          <Plus aria-hidden className="size-4" />{t("projects.new")}
+        </Button>
+      ) : undefined} />
 
       <div className="flex flex-wrap justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
@@ -199,12 +198,6 @@ export function ProjectsScreen() {
               className="h-9 w-full pl-7 sm:w-56"
             />
           </div>
-          {status === "active" && (
-            <Button variant="primary" size="sm" data-testid="projects-new" onClick={openCreate}>
-              <Plus aria-hidden className="h-3.5 w-3.5" />
-              {t("projects.new")}
-            </Button>
-          )}
         </div>
       </div>
 

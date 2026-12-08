@@ -190,14 +190,19 @@ export class PgWorkflowEventStore implements WorkflowEventStore, WorkflowInstanc
       const { rows } = await s.query<InstanceRow>(
         `SELECT id, org_id, workflow_key, definition_version, graph_ref, pinned_skills, agent_id, agent_version_id,
                 initiator_user_id, trigger_kind, status, state_version, reason_code, created_at, updated_at
-           FROM workflow_instances
+           FROM workflow_instances i
           WHERE org_id = $1
             AND ($2::text IS NULL OR initiator_user_id = $2)
             AND ($3::text[] IS NULL OR status = ANY($3::text[]))
             AND ($4::timestamptz IS NULL OR (date_trunc('milliseconds', updated_at), id) < ($4::timestamptz, $5::text))
+            AND ($7::text IS NULL OR EXISTS (
+              SELECT 1 FROM workflow_events e
+               WHERE e.org_id = i.org_id AND e.instance_id = i.id AND e.seq = 1 AND e.type = 'instance_started'
+                 AND e.data->'input'->'projectId' = to_jsonb($7::text)
+            ))
           ORDER BY date_trunc('milliseconds', updated_at) DESC, id DESC
           LIMIT $6`,
-        [orgId, q.initiatorUserId, q.statuses ? [...q.statuses] : null, q.before?.updatedAt ?? null, q.before?.instanceId ?? "", q.limit],
+        [orgId, q.initiatorUserId, q.statuses ? [...q.statuses] : null, q.before?.updatedAt ?? null, q.before?.instanceId ?? "", q.limit, q.projectId ?? null],
       );
       return rows.map(toInstance);
     });
@@ -220,16 +225,21 @@ export class PgWorkflowEventStore implements WorkflowEventStore, WorkflowInstanc
   }
 
   /** UC-WR-10：开过人工门的实例 id（新近优先）。 */
-  listGateInstanceIds(orgId: string, q: { openOnly: boolean; limit: number }): Promise<string[]> {
+  listGateInstanceIds(orgId: string, q: Parameters<WorkflowInstanceQueryPort["listGateInstanceIds"]>[1]): Promise<string[]> {
     return this.db.withTenant(toOrgId(orgId), async (s) => {
       const { rows } = await s.query<{ id: string }>(
         `SELECT i.id FROM workflow_instances i
           WHERE i.org_id = $1
             AND ($2::boolean IS FALSE OR i.status = 'awaiting_gate_decision')
             AND EXISTS (SELECT 1 FROM workflow_events e WHERE e.org_id = i.org_id AND e.instance_id = i.id AND e.type = 'gate_opened')
+            AND ($4::text IS NULL OR EXISTS (
+              SELECT 1 FROM workflow_events e
+               WHERE e.org_id = i.org_id AND e.instance_id = i.id AND e.seq = 1 AND e.type = 'instance_started'
+                 AND e.data->'input'->'projectId' = to_jsonb($4::text)
+            ))
           ORDER BY i.updated_at DESC, i.id DESC
           LIMIT $3`,
-        [orgId, q.openOnly, q.limit],
+        [orgId, q.openOnly, q.limit, q.projectId ?? null],
       );
       return rows.map((r) => r.id);
     });
