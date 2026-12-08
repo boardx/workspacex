@@ -4,10 +4,8 @@ import { fireEvent, render } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { WorkshopFacilitator } from "../features/aidt/components/aidt-workshop-facilitator";
 
-it("opens with readable tasks and speaks each new step after opt-in", () => {
-  const speak = vi.fn<(url: string) => Promise<void>>().mockResolvedValue(undefined);
 it("opens with readable tasks and speaks each new step unless switched off", () => {
-  const speak = vi.fn();
+  const speak = vi.fn<(url: string) => Promise<void>>().mockResolvedValue(undefined);
   const cancel = vi.fn();
   vi.stubGlobal("Audio", class {
     constructor(public src: string) {}
@@ -22,13 +20,6 @@ it("opens with readable tasks and speaks each new step unless switched off", () 
     expect(view.getByText(/📌 桌面白板动作/)).not.toBeVisible();
     fireEvent.click(view.getByRole("button", { name: "展开" }));
     expect(view.getByText(/📌 桌面白板动作/)).toBeVisible();
-    expect(speak).not.toHaveBeenCalled();
-    fireEvent.click(view.getByText("重播本步引导"));
-    expect(view.getByText("桌面白板动作")).toBeTruthy();
-    fireEvent.click(view.getByRole("button", { name: "收起任务说明" }));
-    expect(view.getByText("桌面白板动作")).not.toBeVisible();
-    fireEvent.click(view.getByRole("button", { name: "展开任务说明" }));
-    expect(view.getByText("桌面白板动作")).toBeVisible();
     expect(speak).toHaveBeenCalledTimes(1);
     fireEvent.click(view.getByText("重播本步引导"));
     expect(speak).toHaveBeenCalledTimes(2);
