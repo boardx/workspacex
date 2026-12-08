@@ -169,6 +169,9 @@ export interface KnowledgeThreadRef {
   readonly projectId: string | null;
 }
 
+/** Sources may be opened from a project without a linked conversation. */
+export type ClaimSourceLocation = KnowledgeThreadRef | { readonly projectId: string; readonly threadId?: never };
+
 /**
  * 知识的读口。每个返回内容的方法都返回 `Guarded`——内容只有交出可见性判定后才拿得到
  * （同 chat 的 findMessages，application/security/permission-filter 的守卫读路径）。
@@ -178,10 +181,10 @@ export interface KnowledgeReadPort {
   threadKnowledge(orgId: OrgId, userId: string, thread: KnowledgeThreadRef): Promise<Guarded<ThreadKnowledgeData>>;
   claimRoute(orgId: OrgId, userId: string, claimId: string): Promise<{ readonly scopeKind: KG.KgScopeKind; readonly scopeId: string } | null>;
   /**
-   * `onlyThreads`（F12，个人空间结论）：消息证据只取这些会话里的（调用方逐个判过可见性的）；
-   * 附件证据此时不返回（附件有自己的可见性判定，L1 抽屉暂不展示）。
+   * `onlyThreads` constrains conversation evidence to threads authorized by the caller.
+   * Project materials use the authorized project scope. Personal sources omit attachments.
    */
-  claimSources(orgId: OrgId, userId: string, claimId: string, thread: KnowledgeThreadRef, onlyThreads?: readonly string[]): Promise<Guarded<ClaimSourcesData> | null>;
+  claimSources(orgId: OrgId, userId: string, claimId: string, thread: ClaimSourceLocation, onlyThreads?: readonly string[]): Promise<Guarded<ClaimSourcesData> | null>;
   /** F12：一条结论的消息证据分布在哪些会话（只回会话 id，路由事实，不回内容）。 */
   claimEvidenceThreads(orgId: OrgId, userId: string, claimId: string): Promise<readonly string[]>;
   turnMemory(orgId: OrgId, userId: string, thread: KnowledgeThreadRef, messageId: string): Promise<Guarded<TurnMemoryData>>;
