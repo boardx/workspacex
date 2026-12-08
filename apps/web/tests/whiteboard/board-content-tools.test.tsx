@@ -452,8 +452,10 @@ it("validates HTTPS image MIME, size, and magic bytes before storing a durable a
   await waitFor(() => expect(readObjects(doc)).toHaveLength(1));
   expect(readObjects(doc)[0]?.extensionData?.contentObject).toMatchObject({ type: "image", status: "ready", sourceUrl: null, assetId: expect.stringMatching(/^board-image-/), mimeType: "image/png", byteSize: bytes.length, intrinsicWidth: 48, intrinsicHeight: 36, contentDigest: expect.stringMatching(/^sha256:[a-f0-9]{64}$/), magicMimeType: "image/png", persistence: "durable" });
   openAppearance();
-  fireEvent.change(screen.getByLabelText("图片裁剪宽度"), { target: { value: ".8" } });
-  fireEvent.change(screen.getByLabelText("图片裁剪高度"), { target: { value: ".8" } });
+  fireEvent.click(screen.getByRole("button", { name: "编辑裁剪" }));
+  fireEvent.change(screen.getByLabelText("宽度 (%)"), { target: { value: "80" } });
+  fireEvent.change(screen.getByLabelText("高度 (%)"), { target: { value: "80" } });
+  fireEvent.click(screen.getByRole("button", { name: "应用裁剪" }));
   fireEvent.change(screen.getByLabelText("图片透明度"), { target: { value: ".6" } });
   fireEvent.click(screen.getByRole("button", { name: "图片边框粗细 2px" }));
   fireEvent.click(screen.getByRole("button", { name: "图片圆角 20px" }));
@@ -647,11 +649,11 @@ it("retries a failed canvas drop at its original coordinates with the original f
  const file=new File([byteBuffer(png(40,30))],'retry-drop.png',{type:'image/png'}),drop=createEvent.drop(screen.getByTestId('collaborative-editor'));
  Object.defineProperties(drop,{clientX:{value:300},clientY:{value:240},dataTransfer:{value:{files:[file],items:[{kind:'file'}]}}});
  fireEvent(screen.getByTestId('collaborative-editor'),drop);
- await screen.findByTestId('board-image-retry');expect(readObjects(doc)).toHaveLength(0);
- fireEvent.click(screen.getByTestId('board-image-retry'));
+ const retry=await screen.findByRole('button',{name:'重试文件'});expect(readObjects(doc)).toHaveLength(0);
+ expect(screen.queryByTestId('board-image-upload-dialog')).toBeNull();fireEvent.click(retry);
  await waitFor(()=>expect(readObjects(doc)).toHaveLength(1));
  expect(readObjects(doc)[0]).toMatchObject({geometry:{x:140,y:120},extensionData:{contentObject:{fileName:'retry-drop.png',intrinsicWidth:40,intrinsicHeight:30}}});
- expect(screen.queryByTestId('board-image-retry')).toBeNull();doc.destroy();
+ expect(screen.queryByTestId('board-file-upload-status')).toBeNull();doc.destroy();
 });
 
 it("does not cancel the first upload when another entrypoint fires while it is busy",async()=>{
@@ -730,4 +732,403 @@ it("places one Shape per gesture then returns to Select and remembers the varian
  const setData=vi.fn();fireEvent.dragStart(screen.getByTestId("board-add-shape"),{dataTransfer:{setData,effectAllowed:""}});
  expect(setData).toHaveBeenCalledWith("application/x-workspacex-board-tool",JSON.stringify({kind:"shape",variant:"diamond"}));
  doc.destroy();
+});
+
+async function setupImageCrop() {
+  const doc = await setup();
+  fireEvent.change(openImagePicker(), { target: { files: [new File([byteBuffer(png(320, 240))], "crop.png", { type: "image/png" })] } });
+  await waitFor(() => expect(screen.queryByTestId("board-image-upload-dialog")).toBeNull());
+  const readCrop = () => (readObjects(doc)[0]?.extensionData?.contentObject as { crop: Record<string, number> }).crop;
+  const open = () => fireEvent.click(screen.getByRole("button", { name: "裁剪" }));
+  const apply = () => fireEvent.click(screen.getByRole("button", { name: "应用裁剪" }));
+  const set = (field: string, value: number) => fireEvent.change(screen.getByLabelText(field), { target: { value: String(value) } });
+  return { doc, open, apply, set, readCrop };
+}
+
+it("opens crop without changing the shared object", async () => {
+  const { open, readCrop } = await setupImageCrop();
+  open();
+  expect(readCrop()).toEqual({ x: 0, y: 0, width: 1, height: 1 });
+  expect(screen.getByRole("dialog", { name: "裁剪图片" })).toBeVisible();
+});
+
+it("uses the verified original image as the crop preview", async () => {
+  const { open } = await setupImageCrop();
+  open();
+  expect(screen.getByRole("img", { name: "crop.png" })).toHaveAttribute("src", "blob:verified-1");
+});
+
+it("allows horizontal crop positioning", async () => {
+  const { open, apply, set, readCrop } = await setupImageCrop();
+  open();
+  set("宽度 (%)", 60);
+  set("左侧 (%)", 25);
+  apply();
+  expect(readCrop()).toMatchObject({ x: .25, width: .6 });
+});
+
+it("allows vertical crop positioning", async () => {
+  const { open, apply, set, readCrop } = await setupImageCrop();
+  open();
+  set("高度 (%)", 55);
+  set("顶部 (%)", 40);
+  apply();
+  expect(readCrop()).toMatchObject({ y: .4, height: .55 });
+});
+
+it("accepts narrow crop sizes with finer than five percent increments", async () => {
+  const { open, apply, set, readCrop } = await setupImageCrop();
+  open();
+  set("宽度 (%)", 12.5);
+  set("高度 (%)", 8.25);
+  apply();
+  expect(readCrop()).toMatchObject({ width: .125, height: .0825 });
+});
+
+it("bounds positioned crops to the bottom and right edges", async () => {
+  const { open, apply, set, readCrop } = await setupImageCrop();
+  open();
+  set("宽度 (%)", 80);
+  set("高度 (%)", 75);
+  set("左侧 (%)", 99);
+  set("顶部 (%)", 99);
+  apply();
+  expect(readCrop()).toMatchObject({ x: .2, y: .25, width: .8, height: .75 });
+});
+
+it("restores the last applied crop in a reopened editor", async () => {
+  const { open, apply, set } = await setupImageCrop();
+  open();
+  set("宽度 (%)", 60);
+  apply();
+  open();
+  expect(screen.getByLabelText("宽度 (%)")).toHaveValue(60);
+});
+
+it("keeps crop changes private until apply and supports cancellation", async () => {
+  const { open, set, readCrop } = await setupImageCrop();
+  open();
+  set("宽度 (%)", 66);
+  expect(readCrop().width).toBe(1);
+  fireEvent.click(screen.getByRole("button", { name: "取消" }));
+  expect(readCrop().width).toBe(1);
+});
+
+it("resets the crop draft without overwriting the applied crop", async () => {
+  const { open, apply, set, readCrop } = await setupImageCrop();
+  open();
+  set("宽度 (%)", 60);
+  apply();
+  open();
+  fireEvent.click(screen.getByRole("button", { name: "重置裁剪" }));
+  expect(screen.getByLabelText("宽度 (%)")).toHaveValue(100);
+  expect(readCrop().width).toBe(.6);
+});
+
+it("leaves the apply button disabled when the crop is unchanged", async () => {
+  const { open } = await setupImageCrop();
+  open();
+  expect(screen.getByRole("button", { name: "应用裁剪" })).toBeDisabled();
+});
+
+it.each([
+  { name: "keeps vertical scale during a width-only trim", width: 50, height: 100, x: 0, y: 0, rotation: 0, expected: [0, 0, 160, 240] },
+  { name: "keeps horizontal scale during a height-only trim", width: 100, height: 50, x: 0, y: 0, rotation: 0, expected: [0, 0, 320, 120] },
+  { name: "anchors remaining pixels after trimming the left edge", width: 75, height: 100, x: 25, y: 0, rotation: 0, expected: [80, 0, 240, 240] },
+  { name: "anchors remaining pixels after trimming the top edge", width: 100, height: 75, x: 0, y: 25, rotation: 0, expected: [0, 60, 320, 180] },
+  { name: "maps a left trim through a clockwise quarter-turn", width: 75, height: 100, x: 25, y: 0, rotation: 90, expected: [0, 80, 240, 240] },
+  { name: "maps a top trim through a counterclockwise quarter-turn", width: 100, height: 75, x: 0, y: 25, rotation: -90, expected: [60, 0, 320, 180] },
+  { name: "maps both axes through a half-turn", width: 75, height: 75, x: 25, y: 25, rotation: 180, expected: [-80, -60, 240, 180] },
+  { name: "keeps the part of the image selected by a fractional crop", width: 32.5, height: 33.75, x: 12.5, y: 12.5, rotation: 0, expected: [40, 30, 104, 81] },
+])("crop $name", async ({ width, height, x, y, rotation, expected }) => {
+  const { doc, open, apply, set } = await setupImageCrop();
+  const original = readObjects(doc)[0]!;
+  act(() => executeCommands(doc, [{ type: "geometry", id: original.id, geometry: { ...original.geometry, x: 0, y: 0, rotation } }], "fixture-position"));
+  open();
+  set("宽度 (%)", width);
+  set("高度 (%)", height);
+  set("左侧 (%)", x);
+  set("顶部 (%)", y);
+  apply();
+  const geometry = readObjects(doc)[0]!.geometry;
+  expect([geometry.x, geometry.y, geometry.width, geometry.height]).toEqual(expected);
+  expect(geometry.rotation).toBe(rotation);
+});
+
+it("crop undo and redo restore both the object bounds and the crop in one step", async () => {
+  const { doc, open, apply, set, readCrop } = await setupImageCrop();
+  const before = readObjects(doc)[0]!.geometry;
+  open();
+  set("宽度 (%)", 50);
+  apply();
+  const after = readObjects(doc)[0]!.geometry;
+  expect(after.width).toBe(before.width / 2);
+  fireEvent.click(screen.getByRole("button", { name: "撤销" }));
+  expect(readCrop().width).toBe(1);
+  expect(readObjects(doc)[0]!.geometry).toEqual(before);
+  fireEvent.click(screen.getByRole("button", { name: "重做" }));
+  expect(readCrop().width).toBe(.5);
+  expect(readObjects(doc)[0]!.geometry).toEqual(after);
+});
+
+it("crop reset restores the full source bounds after multiple crops", async () => {
+  const { doc, open, apply, set } = await setupImageCrop();
+  const before = readObjects(doc)[0]!.geometry;
+  open();
+  set("宽度 (%)", 50);
+  set("左侧 (%)", 25);
+  apply();
+  expect(readObjects(doc)[0]!.geometry.width).toBe(before.width / 2);
+  open();
+  set("高度 (%)", 50);
+  set("顶部 (%)", 25);
+  apply();
+  expect(readObjects(doc)[0]!.geometry.height).toBe(before.height / 2);
+  open();
+  fireEvent.click(screen.getByRole("button", { name: "重置裁剪" }));
+  apply();
+  expect(readObjects(doc)[0]!.geometry).toEqual(before);
+});
+
+it.each([
+  ["a valid image with missing MIME metadata", "unknown.PNG", "", "unknown.PNG"],
+  ["an image with a generic MIME metadata value", "generic.png", "application/octet-stream", "generic.png"],
+  ["an image with portable PNG aliases", "legacy.png", "image/x-png", "legacy.png"],
+  ["a file without a usable name", "   ", "image/png", "图片.png"],
+  ["a name rejected by the canonical filename validator", "..", "image/png", "图片.png"],
+  ["a long generated name", `${"long".repeat(140)}.png`, "image/png", `${"long".repeat(62)}lon.png`],
+])("uploads %s using a canonical image name", async (_label, name, mime, expected) => {
+  const doc = await setup();
+  fireEvent.change(openImagePicker(), { target: { files: [new File([byteBuffer(png())], name, { type: mime })] } });
+  await waitFor(() => expect(readObjects(doc)[0]?.extensionData?.contentObject).toMatchObject({ fileName: expected }));
+});
+
+it("routes a pasted image with no MIME through the Board image uploader", async () => {
+  const doc = await setup();
+  fireEvent.paste(screen.getByTestId("collaborative-editor"), {
+    clipboardData: { files: [new File([byteBuffer(png())], "clipboard.PNG")], getData: () => "" },
+  });
+  await waitFor(() => expect(readObjects(doc)[0]?.kind).toBe("image"));
+});
+
+it("routes a dropped image with no MIME through the Board image uploader", async () => {
+  const doc = await setup();
+  const drop = createEvent.drop(screen.getByTestId("collaborative-editor"), { clientX: 30, clientY: 40 });
+  Object.defineProperty(drop, "dataTransfer", { value: { files: [new File([byteBuffer(png())], "dropped.PNG")], types: ["Files"] } });
+  Object.defineProperties(drop, { clientX: { value: 30 }, clientY: { value: 40 } });
+  fireEvent(screen.getByTestId("collaborative-editor"), drop);
+  await waitFor(() => expect(readObjects(doc)[0]?.kind).toBe("image"));
+});
+
+it("uses the human-readable basename from an encoded image URL", async () => {
+  const originalFetch = fetch;
+  vi.stubGlobal("fetch", vi.fn((url: RequestInfo | URL, init?: RequestInit) =>
+    String(url).startsWith("https://example.com/") ?
+      Promise.resolve(new Response(byteBuffer(png()), { headers: { "content-type": "image/png" } })) :
+      originalFetch(url, init)));
+  const doc = await setup();
+  openImagePicker();
+  fireEvent.change(screen.getByTestId("board-image-url"), { target: { value: "https://example.com/my%20photo.png" } });
+  fireEvent.click(screen.getByTestId("board-image-url-apply"));
+  await waitFor(() => expect(readObjects(doc)[0]?.extensionData?.contentObject).toMatchObject({ fileName: "my photo.png" }));
+});
+
+it("keeps URL query values out of the upload queue display", async () => {
+  vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+  await setup();
+  openImagePicker();
+  fireEvent.change(screen.getByTestId("board-image-url"), { target: { value: "https://example.com/photo.png?download=abc123" } });
+  fireEvent.click(screen.getByTestId("board-image-url-apply"));
+  const queue = screen.getByRole("list", { name: "图片上传进度" });
+  expect(queue).toHaveTextContent("photo.png");
+  expect(queue).not.toHaveTextContent("abc123");
+});
+
+it.each([[1200, 120], [120, 1200]])("inserts a %i×%i image without stretching its natural ratio", async (width, height) => {
+  const doc = await setup();
+  fireEvent.change(openImagePicker(), { target: { files: [new File([byteBuffer(png(width, height))], "wide-or-tall.png", { type: "image/png" })] } });
+  await waitFor(() => expect(readObjects(doc)).toHaveLength(1));
+  const geometry = readObjects(doc)[0]!.geometry;
+  expect(geometry.width / geometry.height).toBeCloseTo(width / height);
+});
+
+function replaceFixtureImage(width: number, height: number) {
+  openAppearance();
+  fireEvent.click(screen.getByRole("button", { name: "替换" }));
+  fireEvent.change(screen.getByLabelText("上传图片"), {
+    target: { files: [new File([byteBuffer(png(width, height))], "new-file.png", { type: "image/png" })] },
+  });
+}
+
+it.each([
+  ["opacity", ".6", .6],
+  ["borderWidth", "2", 2],
+  ["borderColor", "#3355CC", "#3355CC"],
+  ["cornerRadius", "20", 20],
+] as const)("preserves image %s during replacement", async (field, _label, value) => {
+  const { doc } = await setupImageCrop();
+  const original = readObjects(doc)[0]!;
+  act(() => executeCommands(doc, [{
+    type: "extension", id: original.id, key: "contentObject",
+    value: { ...(original.extensionData!.contentObject as object), [field]: value },
+  }], "fixture-style"));
+  replaceFixtureImage(160, 120);
+  await waitFor(() => expect(readObjects(doc)[0]?.extensionData?.contentObject).toMatchObject({ fileName: "new-file.png", [field]: value }));
+});
+
+it.each([[120, 480, 0], [480, 120, 90]])("centers a %i×%i replacement inside its previous rotated footprint", async (width, height, rotation) => {
+  const { doc } = await setupImageCrop();
+  const original = readObjects(doc)[0]!;
+  act(() => executeCommands(doc, [{ type: "geometry", id: original.id, geometry: { width: 320, height: 240, x: 100, y: 200, rotation } }], "fixture-orientation"));
+  replaceFixtureImage(width, height);
+  await waitFor(() => expect(readObjects(doc)[0]?.extensionData?.contentObject).toMatchObject({ fileName: "new-file.png" }));
+  const geometry = readObjects(doc)[0]!.geometry;
+  expect(geometry.width / geometry.height).toBeCloseTo(width / height);
+  expect(geometry.rotation).toBe(rotation);
+  const center = rotation ? [geometry.x - geometry.height / 2, geometry.y + geometry.width / 2] :
+    [geometry.x + geometry.width / 2, geometry.y + geometry.height / 2];
+  expect(center).toEqual(rotation ? [-20, 360] : [260, 320]);
+});
+
+it("keeps a crop when replacing with identical pixels under a different name", async () => {
+  const { doc, open, apply, set, readCrop } = await setupImageCrop();
+  open();
+  set("宽度 (%)", 60);
+  apply();
+  replaceFixtureImage(320, 240);
+  await waitFor(() => expect(readObjects(doc)[0]?.extensionData?.contentObject).toMatchObject({ fileName: "new-file.png" }));
+  expect(readCrop().width).toBe(.6);
+});
+
+it("updates the default object title when the source filename changes", async () => {
+  const { doc } = await setupImageCrop();
+  expect(readObjects(doc)[0]?.text).toBe("crop.png");
+  replaceFixtureImage(160, 120);
+  await waitFor(() => expect(readObjects(doc)[0]?.text).toBe("new-file.png"));
+});
+
+function seedBoardImage(doc: ReturnType<typeof createWhiteboardDocument>, id: string, size: number, hidden = false) {
+  const bytes = png(size, 120);
+  const hash = createHash("sha256").update(bytes).digest("hex");
+  const assetId = "board-image-" + hash;
+  act(() => executeCommands(doc, [{ type: "create", object: {
+    id, schemaVersion: 1, kind: "image", text: id, hidden, style: {}, parentId: null, orderKey: id,
+    geometry: { x: 100, y: 50, width: 200, height: 150, rotation: 0 },
+    extensionData: { contentObject: {
+      version: 1, type: "image", status: "ready", assetId, sourceUrl: null, fileName: id + ".png",
+      intrinsicWidth: size, intrinsicHeight: 120, mimeType: "image/png", magicMimeType: "image/png",
+      byteSize: bytes.length, contentDigest: "sha256:" + hash, persistence: "durable",
+      crop: { x: 0, y: 0, width: 1, height: 1 }, opacity: 1, borderColor: "#FFFFFF", borderWidth: 0,
+      cornerRadius: 0, replacementOf: null, failureCode: null,
+    } },
+  } }], "fixture-image-" + id));
+  return { assetId, response: () => new Response(byteBuffer(bytes), { headers: { "content-type": "image/png" } }) };
+}
+
+const holdImageRequests = () => {
+  const fetcher = vi.fn<typeof fetch>(() => new Promise(() => {}));
+  vi.stubGlobal("fetch", fetcher);
+  return fetcher;
+};
+
+it("does not load hidden Board images until they become visible", async () => {
+  const fetcher = holdImageRequests();
+  const doc = await setup();
+  const { assetId } = seedBoardImage(doc, "hidden", 160, true);
+  expect(fetcher.mock.calls.some(([url]) => String(url).includes(assetId))).toBe(false);
+  act(() => executeCommands(doc, [{ type: "state", id: "hidden", hidden: false }], "unhide"));
+  expect(fetcher.mock.calls.some(([url]) => String(url).includes(assetId))).toBe(true);
+});
+
+it("does not let duplicate references occupy all image download slots", async () => {
+  const fetcher = holdImageRequests();
+  const doc = await setup();
+  let last!: ReturnType<typeof seedBoardImage>;
+  act(() => {
+    for (let index = 0; index < 8; index++) seedBoardImage(doc, "dupe-" + index, 160);
+    last = seedBoardImage(doc, "independent", 170);
+  });
+  expect(fetcher.mock.calls.some(([url]) => String(url).includes(last.assetId))).toBe(true);
+});
+
+it("aborts the image request when the final referencing object is deleted", async () => {
+  const fetcher = holdImageRequests();
+  const doc = await setup();
+  const { assetId } = seedBoardImage(doc, "removed", 160);
+  const call = fetcher.mock.calls.find(([url]) => String(url).includes(assetId));
+  expect(call).toBeDefined();
+  act(() => executeCommands(doc, [{ type: "delete", id: "removed" }], "delete"));
+  expect(call?.[1]?.signal?.aborted).toBe(true);
+});
+
+it("aborts an obsolete image request when the last reference is hidden", async () => {
+  const fetcher = holdImageRequests();
+  const doc = await setup();
+  const { assetId } = seedBoardImage(doc, "hidden-during-download", 160);
+  const call = fetcher.mock.calls.find(([url]) => String(url).includes(assetId));
+  expect(call).toBeDefined();
+  act(() => executeCommands(doc, [{ type: "state", id: "hidden-during-download", hidden: true }], "hide"));
+  expect(call?.[1]?.signal?.aborted).toBe(true);
+});
+
+it("keeps the image load indicator attached to the selected object", async () => {
+  holdImageRequests();
+  const doc = await setup();
+  seedBoardImage(doc, "pending", 160);
+  fireEvent.click(screen.getByTestId("select-first"));
+  openAppearance();
+  expect(screen.getByRole("status", { name: "图片加载状态" })).toHaveTextContent("正在加载");
+});
+
+async function setupFailedImage() {
+  let calls = 0;
+  let success = false;
+  let image!: ReturnType<typeof seedBoardImage>;
+  const fetcher = vi.fn<typeof fetch>(async input => {
+    if (!String(input).includes("/assets/")) return new Response(null, { status: 404 });
+    calls++;
+    return success ? image.response() : new Response(null, { status: 503 });
+  });
+  vi.stubGlobal("fetch", fetcher);
+  const doc = await setup();
+  image = seedBoardImage(doc, "recoverable", 160);
+  await waitFor(() => expect(calls).toBe(1));
+  await act(async () => {});
+  fireEvent.click(screen.getByTestId("select-first"));
+  openAppearance();
+  return { doc, getCalls: () => calls, enableRecovery: () => { success = true; } };
+}
+
+it("does not retry a failed asset on unrelated whiteboard edits", async () => {
+  const { doc, getCalls } = await setupFailedImage();
+  const object = readObjects(doc)[0]!;
+  act(() => executeCommands(doc, [{ type: "geometry", id: object.id, geometry: { ...object.geometry, x: 245 } }], "move"));
+  await act(async () => {});
+  expect(getCalls()).toBe(1);
+});
+
+it("shows the specific failed image's loading state in its inspector", async () => {
+  await setupFailedImage();
+  expect(screen.getByRole("status", { name: "图片加载状态" })).toHaveTextContent("加载失败");
+});
+
+it("offers retry for a failed download without asking the user to upload again", async () => {
+  await setupFailedImage();
+  expect(screen.getByRole("button", { name: "重新加载图片" })).toBeEnabled();
+});
+
+it("restores the verified image preview when a download retry succeeds", async () => {
+  const { enableRecovery } = await setupFailedImage();
+  enableRecovery();
+  fireEvent.click(screen.getByRole("button", { name: "重新加载图片" }));
+  await waitFor(() => expect(screen.getByTestId("image-preview")).toHaveTextContent(/^blob:/));
+});
+
+it("keeps canonical data unchanged on a download retry", async () => {
+  const { doc, enableRecovery } = await setupFailedImage();
+  const before = readObjects(doc);
+  enableRecovery();
+  fireEvent.click(screen.getByRole("button", { name: "重新加载图片" }));
+  await waitFor(() => expect(screen.getByTestId("image-preview")).toHaveTextContent(/^blob:/));
+  expect(readObjects(doc)).toEqual(before);
 });

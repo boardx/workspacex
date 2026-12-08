@@ -115,8 +115,13 @@ def create_app(runtime: Runtime | None = None) -> Starlette:
         thread_id = request.path_params["thread_id"]
         if await rt(request).ledger.get_thread(thread_id) is None: return JSONResponse({"detail": "not found"}, status_code=404)
         body = await request.json()
-        try: run_id = await rt(request).create_run(thread_id, body)
-        except ValueError: return JSONResponse({"detail": "assistant not found"}, status_code=404)
+        try:
+            run_id = await rt(request).create_run(thread_id, body)
+        except UnicodeError:
+            # The graph loader reads bundled contracts before a run exists.
+            raise
+        except ValueError:
+            return JSONResponse({"detail": "assistant not found"}, status_code=404)
         return JSONResponse({"run_id": run_id})
 
     async def read_run(request: Request):

@@ -1,4 +1,6 @@
 "use client";
+import { useId } from "react";
+import { displaySurveyRuntimeError } from "@/lib/survey/display-runtime-error";
 import { surveyRuntimeMessages } from "@/lib/survey/runtime-error-copy";
 import { useI18n } from "@/lib/i18n/provider";
 import { SURVEY_COLLECTION_DEFAULT_DAYS } from "@repo/contracts/survey-collection-window";
@@ -19,15 +21,27 @@ export function collectionScheduleInput(starts: string, expires: string): { star
   return schedule;
 }
 
-export function CollectionScheduleFields({ starts, expires, onStartChange, onEndChange, disabled }: {
-  starts: string; expires: string; onStartChange: (value: string) => void; onEndChange: (value: string) => void; disabled: boolean;
+export function collectionScheduleError(starts: string, expires: string): Error | undefined {
+  if (!starts && !expires) return;
+  try {
+    collectionScheduleInput(starts, expires);
+  } catch (cause) {
+    return cause instanceof Error ? cause : new Error(surveyRuntimeMessages.invalidDates);
+  }
+}
+
+export function CollectionScheduleFields({ starts, expires, onStartChange, onEndChange, disabled, error }: {
+  starts: string; expires: string; onStartChange: (value: string) => void; onEndChange: (value: string) => void; disabled: boolean; error?: Error;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const errorId = useId();
   return <fieldset disabled={disabled} aria-label={t("survey.workspace.schedule")} className="grid gap-3 sm:grid-cols-2">
     <label className="block text-12">{t("survey.workspace.startLabel")}<Input aria-label={t("survey.workspace.startTime")} type="datetime-local" value={starts} onChange={event => onStartChange(event.target.value)} />
     </label>
     <label className="block text-12">{t("survey.workspace.endLabel", { days: SURVEY_COLLECTION_DEFAULT_DAYS })}
-      <Input aria-label={t("survey.workspace.endTime")} type="datetime-local" value={expires} onChange={event => onEndChange(event.target.value)} />
+      <Input aria-label={t("survey.workspace.endTime")} aria-invalid={error ? true : undefined} aria-describedby={error ? errorId : undefined} type="datetime-local" value={expires} onChange={event => onEndChange(event.target.value)} />
     </label>
+    <p className="text-12 text-muted-foreground sm:col-span-2">{t("survey.workspace.scheduleTimezone", { zone: Intl.DateTimeFormat().resolvedOptions().timeZone })}</p>
+    {error && <p id={errorId} role="alert" className="text-12 text-destructive sm:col-span-2">{displaySurveyRuntimeError(error, t, locale)}</p>}
   </fieldset>;
 }

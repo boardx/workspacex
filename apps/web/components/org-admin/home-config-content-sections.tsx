@@ -1,8 +1,9 @@
 "use client";
 import * as React from "react";
 import { useI18n } from "@/lib/i18n/provider";
+import { navigationLabel } from "@/lib/i18n/navigation";
 import { Checkbox } from "@/components/ui/checkbox";
-import { QUICK_ACTION_ORDER } from "@/lib/home-config-catalog";
+import { QUICK_ACTION_CATALOG, QUICK_ACTION_ORDER } from "@/lib/home-config-catalog";
 import type { HomeConfigFormState } from "./home-config-form-model";
 
 type Props = { form: HomeConfigFormState; onChange: (next: HomeConfigFormState) => void };
@@ -16,16 +17,17 @@ export function QuickActionsSection({ form, onChange }: Props) {
       <h2 className="text-13 font-semibold text-card-foreground">{t("homeConfig.quickActions")}</h2>
       <p className="text-11 text-muted-foreground">{t("homeConfig.quickActionsHelp")}</p>
       <div className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3">
-        {QUICK_ACTION_ORDER.map((key) => (
-          <Checkbox
+        {QUICK_ACTION_ORDER.map((key) => {
+          const item = QUICK_ACTION_CATALOG[key];
+          return <Checkbox
             key={key}
-            label={t(`action.${key}.label`)}
+            label={navigationLabel(item.key, item.label, t)}
             description={t(`action.${key}.description`)}
             checked={form.quickActionEnabled[key]}
             onChange={(e) => onChange({ ...form, quickActionEnabled: { ...form.quickActionEnabled, [key]: e.target.checked } })}
             data-testid={`home-config-quick-action-${key}`}
-          />
-        ))}
+          />;
+        })}
       </div>
     </section>
   );

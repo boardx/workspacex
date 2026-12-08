@@ -46,6 +46,7 @@ export interface BoardFabricStickyAppearance {
   sizingMode: "auto-height" | "fixed" | "auto-size";
   /** Imported diagram notes retain the source renderer text fit. */
   artifactTextFit?: boolean;
+  textPadding?: number;
 }
 
 export interface BoardFabricPanelAppearance {
@@ -90,6 +91,7 @@ export interface BoardFabricObject {
   sticky?: BoardFabricStickyAppearance;
   /** Validated content-object payload. Never contains unvalidated extension data. */
   boardContent?: BoardContentData;
+  fileThumbnail?: HTMLCanvasElement;
   /** Verified browser-local bytes. Fabric must never fall back to boardContent.sourceUrl. */
   imageAssetUrl?: string;
   panel?: BoardFabricPanelAppearance;

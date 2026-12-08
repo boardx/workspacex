@@ -167,6 +167,7 @@ export function applyGuideField(stageId: AidtGuideStage, draft: AidtUiStageDraft
       answer = JSON.stringify([...new Set(sources)]);
     }
     const apply = (old: AidtUiStageDraft) => {
+      if (field === "whyWorthStudying" || field === "sourceUncertainty") return change(old, field);
       const changedProblem = field === "initial" && old.fields.initial && old.fields.initial !== answer;
       return { ...old, fields: { ...old.fields, [field]: answer, problemReflectionConfirmed: "", roundCompletion: "",
         ...(changedProblem && { rewrittenTheme: "", problemDirectionId: "" }) } };
