@@ -5,7 +5,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { getClaimSources, type KnowledgeReadDeps } from "../../src/application/knowledge-graph/read-thread-knowledge";
-import type { ClaimSourcesData, KnowledgeThreadRef } from "../../src/application/knowledge-graph/ports";
+import type { ClaimSourceLocation, ClaimSourcesData } from "../../src/application/knowledge-graph/ports";
 import type { NonWorkshopStandingRow } from "../../src/application/identity/ports";
 import { guard } from "../../src/application/security/permission-filter";
 import { FakeRoleViewRepository } from "../support/role-view-fakes";
@@ -41,9 +41,11 @@ function deps(members: ConstructorParameters<typeof FakeRoleViewRepository>[0], 
     knowledge: {
       claimRoute: async () => ({ scopeKind: "project", scopeId: PROJECT }),
       claimEvidenceThreads: async () => Object.keys(threads),
-      claimSources: async (_o: unknown, _u: string, _c: string, ref: KnowledgeThreadRef, only?: readonly string[]) => {
+      claimSources: async (_o: unknown, _u: string, _c: string, ref: ClaimSourceLocation, only?: readonly string[]) => {
         calls.push(only);
-        return guard({ kind: "project", id: ref.projectId ?? "" }, SOURCES);
+        return guard({ kind: "project", id: ref.projectId ?? "" }, {
+          ...SOURCES, evidence: only?.length ? SOURCES.evidence : [],
+        });
       },
     } as never,
   };
@@ -96,8 +98,11 @@ describe("R9 getClaimSources · 项目记忆结论", () => {
     expect(calls).toEqual([]);
   });
 
-  it("证据会话对这个成员不可见（member-private 且不是创建者）⇒ 一条可见会话都没有 ⇒ KG_CLAIM_NOT_FOUND", async () => {
-    await expect(getClaimSources(deps({ "u-x": { orgRole: "consultant", projectRole: "member", groupId: null } }, { "t-1": { projectId: PROJECT, scope: "member-private" } }), { userId: "u-x", orgId: ORG, claimId: CLAIM }))
-      .rejects.toMatchObject({ code: "KG_CLAIM_NOT_FOUND" });
+  it("returns project knowledge without exposing evidence from an unreadable conversation", async () => {
+    const reader = deps({ "u-x": { orgRole: "consultant", projectRole: "member", groupId: null } },
+      { "t-1": { projectId: PROJECT, scope: "member-private" } });
+    const output = await getClaimSources(reader, { userId: "u-x", orgId: ORG, claimId: CLAIM });
+    expect(output.claim.id).toBe(CLAIM);
+    expect(output.evidence).toEqual([]);
   });
 });

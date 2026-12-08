@@ -67,6 +67,14 @@ export class WhiteboardController {
     assertPrincipal(p); try { const result=await this.repo.update(p,id,input); if (!result) throw new NotFoundException(); return result; }
     catch (error) { resourceError(error); }
   }
+  @Put(':boardId/cover')
+  async updateCover(@CurrentPrincipal() p: Principal, @Param('boardId', new ParseUUIDPipe()) id: string,
+    @Body(new ZodBodyPipe(C.UpdateBoardCover)) input: { region: C.BoardCoverRegion | null }) {
+    assertPrincipal(p);
+    const board = await this.repo.updateCover(p, id, input.region);
+    if (!board) throw new NotFoundException();
+    return board;
+  }
   @Post(':boardId/duplicates')
   async duplicate(@CurrentPrincipal() p: Principal, @Param('boardId',new ParseUUIDPipe()) id: string,
     @Body(new ZodBodyPipe(C.DuplicateBoard)) input: DuplicateBoard) {

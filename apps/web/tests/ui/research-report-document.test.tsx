@@ -1,7 +1,7 @@
 import * as React from "react";
 import { describe, expect, it } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { researchReportDocument, researchReportMarkdown } from "@/lib/research-report-document";
+import { reportSectionHeadings, researchReportCharacterCount, researchReportDocument, researchReportMarkdown } from "@/lib/research-report-document";
 import { research as C } from "@repo/contracts";
 import { GuidedResearchReportDocument } from "@/components/research-studio/guided-research-report-document";
 import { GuidedResearchReportPreview } from "@/components/research-studio/guided-research-report-preview";
@@ -75,7 +75,7 @@ describe("research chapter document", () => {
     render(<GuidedResearchReportDocument document={document} />);
     expect(screen.queryByTestId("research-inline-citation")).not.toBeInTheDocument();
     expect(screen.getAllByRole("link").every((link) => link.getAttribute("href")?.startsWith("#"))).toBe(true);
-    expect(screen.getByText(/来源不可用/)).toBeInTheDocument();
+    expect(screen.getByText(/Source unavailable/)).toBeInTheDocument();
   });
   it("keeps legacy section source IDs as superscripts and exports the exact same numbering", () => {
     const document = researchReportDocument({ title: "报告", summary: "摘要", sections: [{ sectionId: "o1", body: "旧版结论", sourceIds: ["source1", "alias", "excluded", "second"] }] }, sources, runtime.outline);
@@ -116,4 +116,12 @@ describe("research chapter document", () => {
     expect(screen.queryByText("草稿")).not.toBeInTheDocument();
     expect(screen.getByTestId("research-report-preview-text")).not.toHaveTextContent("草稿");
   });
+});
+
+it("counts referenced footnotes and omits unpublished headings and nested definitions", () => {
+  const base = "Body.";
+  const unused = "> [^unused]: Hidden content";
+  expect(researchReportCharacterCount(base + "\n\n" + unused)).toBe(researchReportCharacterCount(base));
+  expect(researchReportCharacterCount("A[^n]\n\n[^n]: Note")).toBe(5);
+  expect(reportSectionHeadings("[^n]:\n    ## Hidden\n\n## Published")).toEqual([{ index: 0, title: "Published" }]);
 });

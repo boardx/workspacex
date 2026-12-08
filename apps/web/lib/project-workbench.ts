@@ -52,11 +52,11 @@ export const PROJECT_SURFACES: ProjectSurface[] = [
 /* ─────────────────────── 标签页（= 工作台的「屏」） ─────────────────────── */
 
 export type ProjectTab =
-  | "overview" | "content" | "brain" | "research" | "prep" | "live" | "results" | "todo" | "settings";
+  | "overview" | "growth" | "content" | "brain" | "research" | "prep" | "live" | "results" | "todo" | "settings";
 
 /** 全部 tab 键（两种容器的并集）；`?tab=` 只认这些，其余落回概览。 */
 export const PROJECT_TABS: ProjectTab[] = [
-  "overview", "content", "brain", "research", "prep", "live", "results", "todo", "settings",
+  "overview", "growth", "content", "brain", "research", "prep", "live", "results", "todo", "settings",
 ];
 
 /** 容器种类（契约 `ProjectKind`：`workshop | general`）；`null` = 还没读到。 */
@@ -68,7 +68,7 @@ type TabDef = { key: ProjectTab; label: string };
  * #4615（PROP-PROJECT-WORKSPACE-001 §3.4）：**每种容器一份显式的主标签清单**——本表是 tab 结构的唯一事实源
  * （取代原来「全量 7 个 − WORKSHOP_ONLY_TABS」的减法）。
  *   - 工作坊：保持现状 7 个 tab（筹备 / 现场协作 / 待办背后的议程、分组、`project_memberships` 只属工作坊）。
- *   - 通用项目：概览 / 内容 / 大脑 / 成果 / 设置——按「内容」组织，不再按工作坊阶段组织。
+ *   - 通用项目：概览 / 增长飞轮 / 内容 / 大脑 / 成果 / 设置——按「内容」组织，不再按工作坊阶段组织。
  */
 export const TAB_DEFS_BY_KIND: Record<ProjectContainerKind, readonly TabDef[]> = {
   workshop: [
@@ -82,6 +82,7 @@ export const TAB_DEFS_BY_KIND: Record<ProjectContainerKind, readonly TabDef[]> =
   ],
   general: [
     { key: "overview", label: "概览" },
+    { key: "growth", label: "增长飞轮" },
     { key: "content", label: "内容" },
     { key: "brain", label: "大脑" },
     { key: "results", label: "成果" },
@@ -253,6 +254,7 @@ export const NEW_PROJECT_OPTIONS = {
 /* ─────────────────────── 每屏 UC 溯源（供 README 与 sign-off 回溯） ─────────────────────── */
 
 export const TAB_UC: Record<ProjectTab, string> = {
+  growth: "#7500 通用项目 · 增长飞轮与原生交接",
   overview: "uc-00-2 R3（项目概览）· uc-1-4 R5（多视角）",
   content: "#4615 PROP-PROJECT-WORKSPACE-001 §3.4（通用项目 · 内容统一列表）",
   brain: "#4615 PROP-PROJECT-WORKSPACE-001 §3.4（通用项目 · 来源 + 推演）",

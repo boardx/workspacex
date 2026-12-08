@@ -844,7 +844,7 @@ test("AIDT Step 7 opens after six confirmed stages and persists the reviewed Mar
   expect(persisted.data.stage.content.draft.fields.reflection).toBe(snapshots[5]!.reflection);
 
   const opened = page.waitForEvent("popup");
-  await page.getByRole("link", { name: /工具与历史对话/ }).click();
+    await page.getByRole("link", { name: /工具与历史对话/ }).click();
   const toolsPage = await opened;
   const actions = toolsPage.getByTestId("aidt-report-chat-actions");
   await actions.getByRole("button", { name: "编辑 Markdown" }).click();

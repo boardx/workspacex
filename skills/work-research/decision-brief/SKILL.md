@@ -1,6 +1,6 @@
 ---
 name: decision-brief
-version: 1.0.2
+version: 1.0.3
 capability_id: WX-WORK-S012
 metadata:
   work:
@@ -904,6 +904,14 @@ metadata:
 ## 这个 Skill 解决什么问题
 
 S012 回答的问题是：「谁要在什么时候、在哪几个互斥方案之间做一个什么样的选择，每个方案凭什么证据好或不好，如果现在就要拍板我们建议哪个、有多大把握，什么信息会改变这个建议」。产出是一份 `DecisionBrief`，交给有权做决定的人。
+
+## 生成建议前核对
+
+逐格核对评分与依据。缺少可引用依据时使用 `rating: unknown` 与 `basis: {kind: unknown}`，两者成对。假设只能引用 `assumptions` 中实际列出的条目，未经证实的假设也不能写成已知事实。
+
+计算建议上限时，只看推荐所依赖的承重依据，取其中最低确定性。把该确定性写入 `recommendation.ceilingApplied.minLoadBearingCertainty`，在同一对象写入 `reversibility` 和按实体文档第 4 节上限表取得的 `maxAllowedKind`。确定性为 high 或 moderate 时均可给直接建议；为 low 时，只有可逆方案可以给直接建议，其余至多给条件建议。承重依据很弱或只有假设时，可逆与高成本可逆均至多给条件建议，不可逆则延后。承重依据未知时，从可逆到不可逆分别至多给条件建议、延后、不给建议。如果有值得等待的承重验证，再把建议压到延后或更弱。
+
+条件建议用 `condition` 点明要核实的承重信息和能改变选择的结果。用 `strongestCaseAgainst` 为仍可行的其他方案写出最强的有据理由，`optionId` 指向该备选。没有上一份简报时省略 `revisionOf`；方案没有停止条件时省略方案内的 `killCriteria`。如果填写这两个字段，用字符串。
 
 ## 输入 / 输出契约
 

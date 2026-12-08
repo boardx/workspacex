@@ -39,11 +39,12 @@ describe("native AIDT project workspace", () => {
     expect(screen.getByTestId("aidt-step-2")).toHaveAttribute("href", "/aidt/p%2F1?step=2");
     expect(screen.queryByText(/100%|已完成/)).toBeNull();
   });
-  it("opens the problem directory by default without the legacy workspace link", async () => {
+  it("opens the explicit problem directory without the legacy workspace link", async () => {
     vi.stubEnv("NEXT_PUBLIC_ENABLE_AIDT", "true");
     const stages = await import("@/features/aidt/lib/live-aidt-stages");
     const read = vi.spyOn(stages, "readAidtStage").mockResolvedValue({ stage: null });
     try {
+      mocks.search = "step=1&view=problems";
       render(<ProjectAidt projectId="p1" sub="aidt-1" canWrite />);
       expect(await screen.findByTestId("aidt-problem-directory")).toBeVisible();
       expect(screen.queryByRole("link", { name: "打开早期阶段对话" })).not.toBeInTheDocument();
@@ -66,6 +67,7 @@ describe("native AIDT project workspace", () => {
       return { stage: saved, replayed: false };
     });
     try {
+      mocks.search = "step=1&view=problems";
       const view = render(<ProjectAidt projectId="p1" sub="aidt-1" canWrite />);
       expect(await screen.findByRole("heading", { name: "先新建一个问题" })).toBeVisible();
       expect(screen.queryByTestId("aidt-shared-save")).toBeNull();
@@ -94,8 +96,8 @@ describe("native AIDT project workspace", () => {
       mocks.search = href!.split("?")[1]!;
       view.rerender(<ProjectAidt projectId="p1" sub="aidt-1" canWrite activeEntityId={new URLSearchParams(mocks.search).get("entity")!} />);
       expect(await screen.findByRole("heading", { name: "图书馆自习空间" }, { timeout: 5000 })).toBeInTheDocument();
-      expect(screen.getByRole("link", { name: "返回问题列表" })).toHaveAttribute("href", "/aidt/p1?step=1");
-      mocks.search = "";
+      expect(screen.getByRole("link", { name: "返回问题列表" })).toHaveAttribute("href", "/aidt/p1?step=1&view=problems");
+      mocks.search = "step=1&view=problems";
       view.rerender(<ProjectAidt projectId="p1" sub="aidt-1" canWrite />);
       fireEvent.click(screen.getByRole("button", { name: "删除问题 图书馆自习空间" }));
       fireEvent.click(screen.getByRole("button", { name: "取消" }));
@@ -144,7 +146,7 @@ describe("native AIDT project workspace", () => {
       ...directory, revision: 7, sourceStageRevisions: input.sourceStageRevisions, content: input.content,
     }, replayed: false }));
     try {
-      mocks.search = pinned ? `step=2&problemEntity=${problemId}&problemRevision=${topicRevision}` : "step=2";
+      mocks.search = pinned ? `step=2&problemEntity=${problemId}&problemRevision=${topicRevision}&view=directory` : "step=2&view=directory";
       render(<ProjectAidt projectId="p1" sub="aidt-2" canWrite />);
       const create = await screen.findByTestId("aidt-new-entity-card");
       await waitFor(() => expect(create).toBeEnabled());
@@ -195,7 +197,7 @@ describe("native AIDT project workspace", () => {
       return { stage: saved, replayed: false };
     });
     try {
-      mocks.search = "step=2";
+      mocks.search = "step=2&view=directory";
       const view = render(<ProjectAidt projectId="p1" sub="aidt-2" canWrite />);
       expect(await screen.findByText("原名")).toBeVisible();
       expect(screen.queryByTestId("aidt-shared-save")).toBeNull();
@@ -297,7 +299,7 @@ describe("native AIDT project workspace", () => {
     const stages = await import("@/features/aidt/lib/live-aidt-stages");
     const read = vi.spyOn(stages, "readAidtStage").mockResolvedValue({ stage: null });
     try {
-      mocks.search = String(query);
+      mocks.search = String(query) + (stageId === 1 ? "&view=problems" : "&view=directory");
       render(<ProjectAidt projectId="p1" sub={`aidt-${stageId}`} canWrite />);
       expect(await screen.findByTestId("aidt-step-entity-directory")).toBeVisible();
       expect(screen.queryByRole("complementary", { name: "本步产物" })).toBeNull();
@@ -306,7 +308,7 @@ describe("native AIDT project workspace", () => {
       if (String(query).includes("summary=1")) expect(await screen.findByRole("link", { name: "打开小组研究报告" })).toHaveAttribute("href", "/aidt/p1?step=6&summary=1&entity=group-report");
     } finally { read.mockRestore(); }
   });
-  it("opens the report directory from the Step 7 workshop link", async () => {
+  it("resumes the group report from the Step 7 workshop link", async () => {
     const stages = await import("@/features/aidt/lib/live-aidt-stages");
     const summaries = [1, 2, 3, 4, 5, 6].map(stageId => ({
       stageId: stageId as 1 | 2 | 3 | 4 | 5 | 6,
@@ -323,7 +325,7 @@ describe("native AIDT project workspace", () => {
     try {
       mocks.search = "step=6&tool=report&summary=1";
       render(<ProjectAidt projectId="p1" sub="aidt-6" canWrite />);
-      expect(await screen.findByRole("link", { name: "打开小组研究报告" })).toHaveAttribute("href", "/aidt/p1?step=6&summary=1&entity=group-report");
+      await waitFor(() => expect(new URLSearchParams(window.location.search).get("entity")).toBe("group-report"));
       expect(screen.queryByTestId("aidt-report-preview")).toBeNull();
       expect(screen.queryByRole("complementary", { name: "本步产物" })).toBeNull();
     } finally {

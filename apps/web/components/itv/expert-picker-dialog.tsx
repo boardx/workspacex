@@ -37,28 +37,33 @@ export function ExpertPickerDialog({
   description?: string;
 }) {
  const { t, locale } = useI18n();
+  const pickerId = React.useId();
   const searchRef = React.useRef<HTMLInputElement>(null);
   const [query, setQuery] = React.useState("");
   const [category, setCategory] = React.useState<string | null>(null);
   const [pendingIds, setPendingIds] = React.useState<readonly string[]>(selectedExpertIds);
 
+  const selectionKey = JSON.stringify(selectedExpertIds);
   React.useEffect(() => {
     if (!open) return;
-    setPendingIds(selectedExpertIds);
+    setPendingIds(JSON.parse(selectionKey) as string[]);
     setQuery("");
     setCategory(null);
-  }, [open, selectedExpertIds]);
+  }, [open, selectionKey]);
 
   const normalizedQuery = query.trim().toLocaleLowerCase("zh-CN");
+  const categories = Array.from(new Set(experts.map(expert => expert.category)));
+  const activeCategory = category && categories.includes(category) ? category : null;
   const filteredExperts = experts.filter((expert) => {
-    if (category && expert.category !== category) return false;
+    if (activeCategory && expert.category !== activeCategory) return false;
     if (!normalizedQuery) return true;
-    return `${expert.displayName} ${expert.role} ${expert.bio}`.toLocaleLowerCase("zh-CN").includes(normalizedQuery);
+    return `${expert.displayName} ${expert.role} ${expert.bio} ${interviewCategoryText(expert.category, locale)}`.toLocaleLowerCase("zh-CN").includes(normalizedQuery);
   });
-  const categories = Array.from(new Set(experts.map((expert) => expert.category)));
-  const selected = new Set(pendingIds);
   const original = new Set(selectedExpertIds);
-  const addedCount = pendingIds.filter((expertId) => !original.has(expertId)).length;
+  const available = new Set(experts.map(expert => expert.expertId));
+  const currentIds = pendingIds.filter(id => original.has(id) || available.has(id));
+  const selected = new Set(currentIds);
+  const addedCount = currentIds.filter((expertId) => !original.has(expertId)).length;
 
   function toggle(expertId: string, checked: boolean) {
     if (original.has(expertId)) return;
@@ -99,15 +104,16 @@ export function ExpertPickerDialog({
               <Input ref={searchRef} aria-label={t("itv.picker.search")} data-testid="itv-expert-picker-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("itv.picker.placeholder")} className="h-10 pl-9" />
             </label>
             <div className="flex gap-2 overflow-x-auto pb-1">
-              <CategoryButton active={category === null} onClick={() => setCategory(null)}>{t("itv.picker.all")}</CategoryButton>
-              {categories.map((value) => <CategoryButton key={value} active={category === value} onClick={() => setCategory(value)}>{interviewCategoryText(value, locale)}</CategoryButton>)}
+              <CategoryButton active={activeCategory === null} onClick={() => setCategory(null)}>{t("itv.picker.all")}</CategoryButton>
+              {categories.map((value) => <CategoryButton key={value} active={activeCategory === value} onClick={() => setCategory(value)}>{interviewCategoryText(value, locale)}</CategoryButton>)}
             </div>
             <div className="min-h-0 overflow-y-auto rounded-xl border border-border">
               {filteredExperts.length ? <ul className="divide-y divide-border">{filteredExperts.map((expert) => {
                 const isOriginal = original.has(expert.expertId);
                 const isChecked = selected.has(expert.expertId);
-                return <li key={expert.expertId} className="flex items-start gap-3 p-4 transition-colors hover:bg-muted/40">
+                return <li key={expert.expertId} style={{ overflowWrap: "anywhere" }} className="flex items-start gap-3 p-4 transition-colors hover:bg-muted/40">
                   <Checkbox
+                    id={`${pickerId}-${expert.expertId}`}
                     aria-label={t("itv.picker.select", { name: expert.displayName })}
                     checked={isChecked}
                     disabled={isOriginal}
@@ -115,7 +121,7 @@ export function ExpertPickerDialog({
                   />
                   <ExpertAvatarEditor expertId={expert.expertId} displayName={expert.displayName} compact />
                   <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2"><strong>{expert.displayName}</strong><span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] text-primary">{interviewCategoryText(expert.category, locale)}</span>{isOriginal && <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Check className="size-3" aria-hidden />{t("itv.picker.added")}</span>}</div>
+                    <div className="flex flex-wrap items-center gap-2"><label htmlFor={`${pickerId}-${expert.expertId}`} className="cursor-pointer font-bold">{expert.displayName}</label><span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] text-primary">{interviewCategoryText(expert.category, locale)}</span>{isOriginal && <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Check className="size-3" aria-hidden />{t("itv.picker.added")}</span>}</div>
                     <p className="mt-1 text-xs text-muted-foreground">{expert.role}</p>
                     <p className="mt-2 line-clamp-2 text-xs leading-5 text-muted-foreground">{expert.bio}</p>
                   </div>
@@ -126,7 +132,7 @@ export function ExpertPickerDialog({
 
           <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-6 py-4">
             <p className="text-xs text-muted-foreground">{t("itv.picker.count", { current: selectedExpertIds.length, added: addedCount })}</p>
-            <div className="flex gap-3"><Button type="button" variant="outline" onClick={close}>{t("itv.cancel")}</Button><Button data-testid="itv-expert-picker-confirm" type="button" variant="primary" disabled={!addedCount} onClick={() => { onConfirm(pendingIds); close(); }}>{t("itv.picker.confirm")}</Button></div>
+            <div className="flex gap-3"><Button type="button" variant="outline" onClick={close}>{t("itv.cancel")}</Button><Button data-testid="itv-expert-picker-confirm" type="button" variant="primary" disabled={!addedCount} onClick={() => { onConfirm(currentIds); close(); }}>{t("itv.picker.confirm")}</Button></div>
           </footer>
         </Dialog.Content>
       </Dialog.Portal>
