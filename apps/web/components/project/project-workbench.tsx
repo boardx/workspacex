@@ -34,11 +34,17 @@ import { queryProvenance, type QueryProvenanceOut } from "@/lib/live-provenance"
 import { TabOverview } from "./tab-overview";
 import { TabLive } from "./tab-live";
 import { TabResults } from "./tab-results";
+import { deliveryOverviewSub, isDeliveryReviewSub, ProjectDeliveryReview } from "./delivery/project-delivery-review";
 import { TabTodo } from "./tab-todo";
 import { TabResearch } from "./tab-research";
 import { TabPrep } from "./tab-prep";
 import { TabSettings } from "./tab-settings";
 import { TabGeneralOverview } from "./tab-general-overview";
+import { ProjectGrowthWorkbench } from "./growth/project-growth-workbench";
+import { ChenghaiConsultingRoom } from "./growth/chenghai-consulting-room";
+import { CHENGHAI_CONSULTING_PROJECT, isChenghaiConsultingStep } from "./growth/chenghai-consulting-case";
+import { NingyueConsultingRoom, NINGYUE_CONSULTING_PROJECT } from "./growth/ningyue-consulting-room";
+import { growthView } from "./growth/growth-worksheet";
 import { ProjectContent } from "./project-content";
 import { TabBrain } from "./tab-brain";
 
@@ -69,7 +75,7 @@ import { TabBrain } from "./tab-brain";
  * ⚠ 组织停用（`?orgState=disabled`）时全项目只读：显示只读原因条，不隐藏内容（uc-00-1 V12）。
  */
 export function ProjectWorkbench({
-  identity, uiState, tab, view, sub, orgDisabled = false, qs, projectId,
+  identity, uiState, tab, view, sub, evidenceId, orgDisabled = false, qs, projectId, defaultTab = false,
 }: {
   /**
    * issue #1316：不再由页面层拼一份 mock 身份——省略时 `AppShell` 落到
@@ -79,8 +85,10 @@ export function ProjectWorkbench({
   identity?: Identity;
   uiState: UiState;
   tab: ProjectTab;
+  defaultTab?: boolean;
   view: ProjectRole;
   sub: string | null;
+  evidenceId?: string;
   orgDisabled?: boolean;
   qs: { org?: string };
   /**
@@ -226,8 +234,12 @@ export function ProjectWorkbench({
    */
   useBrowserTitle(headerProject?.name);
   const projectKind = headerProject?.kind ?? null;
-  const tabDefs = localizedProjectTabs(projectKind, locale);
-  const shownTab = resolveTabForKind(tab, projectKind, sub);
+  const consultingRoom = projectKind === "general" && (projectId === NINGYUE_CONSULTING_PROJECT || projectId === CHENGHAI_CONSULTING_PROJECT);
+  const standardTabs = localizedProjectTabs(projectKind, locale);
+  const tabDefs = consultingRoom
+    ? [{ key: "growth" as const, label: locale === "zh-CN" ? "咨询项目室" : "Consulting room" }, ...standardTabs.filter((item) => item.key !== "growth")]
+    : standardTabs;
+  const shownTab = resolveTabForKind(consultingRoom && defaultTab && !sub ? "growth" : tab, projectKind, sub);
   /** 种类未落定时不挂通用项目没有的 tab 内容（见 `overviewSettled` 注释）。 */
   /**
    * #4743：四个工作坊角色名（引导师/组长/组员/观察者）只属于工作坊——通用项目里不出视角切换器、
@@ -451,7 +463,7 @@ export function ProjectWorkbench({
     const p = new URLSearchParams();
     if (qs.org) p.set("org", qs.org);
     if (orgDisabled) p.set("orgState", "disabled");
-    const t = o.tab ?? shownTab; if (t && t !== "overview") p.set("tab", t);
+    const t = o.tab ?? shownTab; if (t && (t !== "overview" || consultingRoom)) p.set("tab", t);
     const as = o.as ?? view; if (as) p.set("as", as);
     const st = o.state ?? uiState; if (st && st !== "default") p.set("state", st);
     const sb = "sub" in o ? o.sub : sub; if (sb) p.set("sub", sb);
@@ -623,7 +635,7 @@ export function ProjectWorkbench({
                   <span className="h-24 animate-pulse rounded-lg bg-muted" />
                 </div>
               ) : renderTab(
-                shownTab, projectKind, (t, sb) => href({ tab: t, sub: sb }), view, sub, orgDisabled, projectId ?? "",
+                shownTab, projectKind, (t, sb) => href({ tab: t, sub: sb }), view, sub, evidenceId, orgDisabled, projectId ?? "",
                 liveProject, liveLoading, liveError,
                 liveOverview, liveOverviewLoading, liveOverviewError,
                 liveSegments, liveSegmentsLoading, liveSegmentsError, refreshSegments,
@@ -632,6 +644,7 @@ export function ProjectWorkbench({
                 liveViewerOptions,
                 liveCheckin, liveCheckinLoading, liveCheckinError,
                 liveAudit, liveAuditLoading, liveAuditError,
+                () => setOverviewReloadKey(k => k + 1),
               )}
             </StateShell>
             )}
@@ -697,6 +710,7 @@ function renderTab(
   tabHref: (tab: string, sub?: string) => string,
   view: ProjectRole,
   sub: string | null,
+  evidenceId: string | undefined,
   orgDisabled: boolean,
   projectId: string,
   liveProject: ProjectListItem | null,
@@ -724,6 +738,7 @@ function renderTab(
   liveAudit: QueryProvenanceOut | null,
   liveAuditLoading: boolean,
   liveAuditError: string | null,
+  refreshOverview: () => void,
 ) {
   switch (tab) {
     case "overview":
@@ -743,9 +758,26 @@ function renderTab(
           liveOverviewError={liveOverviewError}
         />
       );
+    case "growth":
+      if (projectId === CHENGHAI_CONSULTING_PROJECT && projectKind === "general" && (!sub || isChenghaiConsultingStep(sub))) {
+        return <ChenghaiConsultingRoom key={projectId} projectId={projectId} sub={sub} tabHref={tabHref} />;
+      }
+      if (projectId === NINGYUE_CONSULTING_PROJECT && projectKind === "general" && !sub) {
+        return <NingyueConsultingRoom projectId={projectId} tabHref={tabHref} />;
+      }
+      return (
+        <ProjectGrowthWorkbench
+          key={projectId}
+          projectId={projectId}
+          tabHref={tabHref}
+          {...growthView(sub)}
+          readOnly={orgDisabled || (liveOverview?.status ?? liveProject?.status) !== "active"}
+          hasResults={(liveOverview?.backflow.length ?? 0) > 0}
+        />
+      );
     case "content": return <ProjectContent projectId={projectId} canWrite={ROLE_CAN_WRITE[view] && !orgDisabled} sub={sub} />;
-    case "brain": return <TabBrain projectId={projectId} />;
-    case "research": return <TabResearch view={view} readOnly={orgDisabled} sub={sub} projectId={projectId} />;
+    case "brain": return <TabBrain projectId={projectId} evidenceId={evidenceId} canAdopt={ROLE_CAN_WRITE[view] && !orgDisabled} />;
+    case "research": return <TabResearch view={view} readOnly={orgDisabled} sub={sub} projectId={projectId} evidenceId={evidenceId} />;
     case "prep":
       return (
         <TabPrep
@@ -785,9 +817,24 @@ function renderTab(
           onAdvanced={refreshSegments}
         />
       );
-    case "results":
+    case "results": {
+      const consultingProject = projectKind === "general";
+      if (consultingProject && sub && isDeliveryReviewSub(sub)) {
+        return (
+          <ProjectDeliveryReview
+            sub={sub}
+            tabHref={tabHref}
+            overview={liveOverview?.projectId === projectId ? liveOverview : null}
+            loading={liveOverviewLoading}
+            unavailable={Boolean(liveOverviewError)}
+            readOnly={orgDisabled}
+            refreshOverview={refreshOverview}
+          />
+        );
+      }
       return (
         <TabResults
+          deliveryHref={consultingProject ? tabHref("results", deliveryOverviewSub) : undefined}
           view={view}
           readOnly={orgDisabled}
           liveOverview={liveOverview}
@@ -798,6 +845,7 @@ function renderTab(
           liveAuditError={liveAuditError}
         />
       );
+    }
     case "todo": return <TabTodo view={view} readOnly={orgDisabled} projectId={projectId} />;
     case "settings":
       // B3-T5：容器种类决定成员面板走哪组契约（`/members` vs `/collaborators`），取「先到的那份」同页头。

@@ -6,6 +6,39 @@ import { CHAT_READ_E2E } from "./chat-read-fixture";
 import { imageEvidenceConnectionConfig } from "./support/board-durable-images-storage";
 import { selectWorkbenchAgent, submitWorkbenchRun } from "./support/workbench-run-evidence";
 
+test("canvas recommendations follow the latest chat topic @desktop-core", async ({ page }, testInfo) => {
+  test.setTimeout(180_000);
+  await page.goto("/login");
+  await page.getByTestId("login-email").fill(CHAT_READ_E2E.email);
+  await page.getByTestId("login-password").fill(CHAT_READ_E2E.password);
+  await page.getByTestId("login-submit").click();
+  await expect(page).toHaveURL(/\/home$/, { timeout: 60_000 });
+  await page.goto("/chat");
+  await selectWorkbenchAgent(page, CHAT_READ_E2E.agentId);
+
+  const input = page.getByTestId("copilotkit-v2-input");
+  const suggestions = page.getByTestId("copilotkit-v2-suggestions");
+  const business = `请用「${CHAT_READ_E2E.canvasTemplateDisplayName}」梳理这款 AI 产品的商业模式和价值主张。`;
+  await input.fill(business);
+  await submitWorkbenchRun(page, "");
+  const canvasButtons = suggestions.locator('button[data-testid^="chat-template-suggestion-"]:not([data-testid$="-dismiss"])');
+  await expect(canvasButtons.first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId("copilotkit-v2-messages")).toContainText(business);
+  await page.screenshot({ path: testInfo.outputPath("desktop-chat-business-suggestions.png") });
+
+  const arithmetic = "请用数字回答二加三等于几，只说结果。";
+  const updated = page.waitForResponse((response) =>
+    response.request().method() === "GET" && new URL(response.url()).pathname.endsWith("/canvas-template-recommendations"));
+  await input.fill(arithmetic);
+  await submitWorkbenchRun(page, "");
+  const recommendation = await updated;
+  expect(recommendation.ok()).toBe(true);
+  expect(await recommendation.json()).toEqual({ items: [] });
+  await expect(canvasButtons).toHaveCount(0);
+  await expect(page.getByTestId("copilotkit-v2-messages")).toContainText(arithmetic);
+  await page.screenshot({ path: testInfo.outputPath("desktop-chat-arithmetic-suggestions.png") });
+});
+
 test("chat generates and settles follow-up suggestions only once for a completed reply", async ({ page }) => {
   test.setTimeout(150_000);
   await page.goto("/login");

@@ -52,11 +52,12 @@ export function AidtInterviewOutput({ projectId, entityId, draft, savedDraft = d
   const headline = quote || summary;
   const noteAccess = notesAllowed && (!(transcript?.nativeAudio || material?.reference.mime.startsWith("audio/")) || audioAllowed);
   const hasFinding = noteAccess && Boolean(interview.consent?.notes) && hasAidtInterviewFinding(draft, interview);
-  const photo = photoAllowed ? readAidtInterviewPhoto(draft, interview, projectId) : undefined;
+  const selectedPhoto = readAidtInterviewPhoto(draft, interview, projectId);
+  const photo = photoAllowed ? selectedPhoto : undefined;
   const chatPhoto = photoAllowed && interview.consent?.photos ? finding.photoAttachment : undefined;
   const photoKey = JSON.stringify([projectId, entityId, photo?.reference, chatPhoto]);
   const photoState = image?.key === photoKey ? image.state : undefined;
-  const confirmed = noteAccess && savedFinding && (!guided || observation || synthetic || Boolean(quote && (diagram || (!photo && !chatPhoto) || (photoState?.src && !photoState.failed))));
+  const confirmed = noteAccess && savedFinding && (!guided || observation || synthetic || Boolean(quote && (diagram || (!selectedPhoto && !finding.photoAttachment) || (photoState?.src && !photoState.failed))));
   const onImageState = (state: AidtImageAttachmentState) => setImage(previous =>
     previous?.key === photoKey && previous.state.src === state.src && previous.state.failed === state.failed
       ? previous : { key: photoKey, state },

@@ -24,7 +24,7 @@ describe("human confirmation in the durable model-backed workflow", () => {
     vi.mocked(getResearchRuntime).mockResolvedValue(state);
     render(<GuidedResearchLive sessionId="grs-live" onBack={vi.fn()} />);
     await screen.findByRole("textbox", { name: "研究需求" });
-    expect(screen.getByRole("button", { name: "确认并继续" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "下一步：研究计划" })).toBeDisabled();
     expect(executeResearchRuntime).not.toHaveBeenCalled();
   });
   it("rejects an empty outline and confirms a complete edited outline", async () => {
