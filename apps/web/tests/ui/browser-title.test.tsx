@@ -1,6 +1,6 @@
 import * as React from "react";
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MobileTabs } from "@/components/shell/mobile-tabs";
 import { I18nProvider } from "@/lib/i18n/provider";
 import { BrowserTitleProvider, useBrowserTitle } from "@/components/system/browser-title";
@@ -63,4 +63,22 @@ it("keeps AIDT independently reachable in mobile navigation", () => {
   expect(screen.getByTestId("mobile-tab-aidt")).toHaveAttribute("href", "/aidt");
   expect(screen.getByTestId("mobile-tab-aidt")).toHaveAttribute("aria-current", "page");
   expect(screen.getByTestId("mobile-tab-projects")).toHaveAttribute("href", "/projects");
+});
+
+
+it("presents permitted apps in the mobile directory and identifies the current nested page", () => {
+  route.pathname = "/studio/board/example";
+  render(<I18nProvider initialLocale="zh-CN"><MobileTabs viewer={{ orgName: "远洋", orgRole: "member" }} /></I18nProvider>);
+  fireEvent.click(screen.getByRole("button", { name: "应用" }));
+  const directory = within(screen.getByRole("dialog", { name: "工作区应用" }));
+  expect(directory.getByRole("link", { name: "白板" })).toHaveAttribute("aria-current", "page");
+  expect(directory.getByRole("link", { name: "访谈" })).toHaveAttribute("href", "/itv");
+  expect(directory.queryByRole("link", { name: "组织后台" })).toBeNull();
+  expect(directory.queryByRole("link", { name: "平台后台" })).toBeNull();
+});
+
+it("uses the same recording name in the app directory and browser title", () => {
+  route.pathname = "/rec";
+  render(app());
+  expect(document.title).toBe("录音转写");
 });

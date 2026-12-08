@@ -1,9 +1,10 @@
-import {afterEach,describe,it,expect} from 'vitest';
+import {afterEach,describe,it,expect,vi} from 'vitest';
 import https from 'node:https';
 import dns from 'node:dns';
 import {createHash} from 'node:crypto';
-import {WebSearchInput,FetchUrlInput,STANDARD_WEB_LIMITS as L} from '@repo/contracts/standard-web-tools';
+import {WebSearchInput,FetchUrlInput,FREE_WEB_SEARCH_ENGINES,STANDARD_WEB_LIMITS as L} from '@repo/contracts/standard-web-tools';
 import {createStandardWebFetch} from '../../src/infrastructure/agent-run/standard-web-fetch';
+import {BuiltinWebSearch} from '../../src/infrastructure/agent-run/builtin-web-search';
 import {DefaultStandardWebService} from '../../src/infrastructure/agent-run/standard-web-service';
 import {extractStandardWebHtml} from '../../src/infrastructure/agent-run/standard-web-extractor';
 import {GoogleGuidedSearch} from '../../src/infrastructure/research/google-guided-search';
@@ -179,5 +180,65 @@ describe('issue #3204 ② fetch_url 的失败原因可分辨',()=>{
   try{await service(localFetch()).fetch({url});}catch(error){const f=classifyStandardWebFailure(error);text=JSON.stringify({reason:f.reason,upstreamStatus:f.upstreamStatus,message:f.message});}
   expect(text).not.toContain('upstream-sensitive-content');
   expect(text).not.toContain('upstream-sensitive-header');
+ });
+});
+
+describe('API-native free multi-engine search', () => {
+ const classifyHost = (url: RequestInfo | URL) => new URL(String(url)).hostname;
+ const original = 'https://example.org/source?lang=zh#section';
+ const duckHtml = `<article class="result"><a class="result__a" href="//duckduckgo.com/l/?uddg=${encodeURIComponent(original)}">Original</a><div class="result__snippet">Public evidence</div></article>`;
+
+ it('keeps the original destination, deduplicates links, and reports partial throttling', async () => {
+  const request = vi.fn<typeof fetch>(async (url, options) => {
+   expect(options?.redirect).toBe('error');
+   expect(String(url)).toContain('q=');
+   const host = classifyHost(url);
+   if (host === 'html.duckduckgo.com') return new Response(duckHtml);
+   if (host === 'api.mwmbl.org') return Response.json({ results: [{url: original.split('#')[0], title:'Duplicate',content:'Other engine'}] });
+   expect(host).toBe('zh.wikipedia.org');
+   return new Response(null, {status:429,headers:{'Retry-After':'10'}});
+  });
+  const legacy = { search: vi.fn(async () => []) };
+  const service = new DefaultStandardWebService(legacy, request, undefined, new BuiltinWebSearch(request));
+  const output = await service.search({ query: '中文搜索', mode: 'free-multi-engine' });
+  expect(output).toMatchObject({
+   provider: 'builtin-free', truncated: true,
+   unavailableEngines: [{engine:'wikipedia',reason:'rate_limited'}],
+   results: [{url:original,engines:['duckduckgo','mwmbl']}],
+  });
+  expect(output.results).toHaveLength(1);
+  expect(request).toHaveBeenCalledTimes(3);
+  expect(legacy.search).not.toHaveBeenCalled();
+ });
+
+ it('honors Retry-After without retrying a throttled engine or calling a paid fallback', async () => {
+  let now = 1_000;
+  const request = vi.fn<typeof fetch>(async () => new Response(null, {status:429,headers:{'Retry-After':'10'}}));
+  const legacy = {search: vi.fn(async () => [])};
+  const service = new DefaultStandardWebService(legacy, request, undefined, new BuiltinWebSearch(request, () => now));
+  const query = {query:'English',mode:'free-multi-engine' as const};
+  await expect(service.search(query)).rejects.toMatchObject({reason:'rate_limited',upstreamStatus:429});
+  now += 9_000;
+  await expect(service.search(query)).rejects.toMatchObject({reason:'rate_limited'});
+  expect(request).toHaveBeenCalledTimes(FREE_WEB_SEARCH_ENGINES.length);
+  now += 1_001;
+  await expect(service.search(query)).rejects.toMatchObject({reason:'rate_limited'});
+  expect(request).toHaveBeenCalledTimes(FREE_WEB_SEARCH_ENGINES.length * 2);
+  expect(legacy.search).not.toHaveBeenCalled();
+ });
+
+ it('treats a search challenge as unavailable and keeps healthy results', async () => {
+  const request = vi.fn<typeof fetch>(async url => {
+   const host = classifyHost(url);
+   if (host === 'html.duckduckgo.com') return new Response('<div class="anomaly-modal">Challenge</div>');
+   if (host === 'api.mwmbl.org') return Response.json({results:[]});
+   return Response.json({pages:[{key:'Original_page',title:'Original page',excerpt:'<b>Original</b> evidence'}]});
+  });
+  const result = await new BuiltinWebSearch(request).search({query:'English'});
+  expect(result).toMatchObject({
+   results:[{url:'https://en.wikipedia.org/wiki/Original_page',snippet:'Original evidence'}],
+   unavailableEngines:[{engine:'duckduckgo',reason:'unavailable'}],
+  });
+  expect(request).toHaveBeenCalledTimes(3);
  });
 });

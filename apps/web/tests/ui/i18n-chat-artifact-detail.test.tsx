@@ -11,7 +11,7 @@ vi.mock("@/components/chat/chat-artifact-view", () => ({ ChatArtifactView: (p: {
   }, [artifactId, onLoaded]);
   return <div data-testid="actual-detail-source-boundary">{p.artifactId}</div>;
 } }));
-vi.mock("@/components/chat/workbench/agent-artifact-versions-panel", () => ({ AgentArtifactVersionsPanel: () => null }));
+vi.mock("@/components/chat/workbench/agent-artifact-versions-panel", () => ({ AgentArtifactVersionsView: () => null }));
 import { I18nProvider, useI18n } from "@/lib/i18n/provider";
 import { ChatTaskInspector, type ChatTaskInspectorProps } from "@/components/chat/chat-task-inspector";
 function LocaleControl() { const { setLocale } = useI18n(); return <button onClick={() => setLocale("zh-CN")}>switch language</button>; }

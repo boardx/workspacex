@@ -107,8 +107,13 @@ test('real thirty-note Board keeps compact chrome and intentional connection han
    if(!await button.isVisible())continue;
    const bounds=await button.boundingBox();expect(bounds).not.toBeNull();expect(bounds!.x).toBeGreaterThanOrEqual(0);expect(bounds!.x+bounds!.width).toBeLessThanOrEqual(390);
   }
-  await page.getByRole('button',{name:'更多白板操作',exact:true}).click();
-  await expect(page.getByRole('region',{name:'在线成员',exact:true})).toBeVisible();
+  for(const button of [mobileHeader.getByRole('button',{name:'更多白板操作',exact:true}),mobileHeader.getByTestId('board-help-open')]){
+   await expect(button.locator('svg.submenu')).toHaveCount(0);
+  }
+  const presence=mobileHeader.getByTestId('board-presence-open');
+  await expect(presence).toHaveAccessibleName(/在线成员 [1-9]/);
+  await presence.click();
+  await expect(page.getByRole('region',{name:'在线成员',exact:true}).getByRole('listitem')).not.toHaveCount(0);
   await captureReference(page,info,'reference-mobile-390');
   await page.keyboard.press('Escape');await page.setViewportSize({width:1536,height:1024});
   // Hidden creation entries do not remove selected-object connection handles.

@@ -7,6 +7,7 @@ import WebSocket, { type RawData } from 'ws';
 import * as Y from 'yjs';
 import { WHITEBOARD_SYNC, WhiteboardClientMessage, WhiteboardServerMessage, type WhiteboardServerMessage as ServerMessage } from '@repo/contracts/whiteboard-sync';
 import { createWhiteboardDocument, executeCommands, readObjects } from '@repo/whiteboard-core';
+import { WHITEBOARD_COLLABORATION_LIMITS } from '@repo/contracts/whiteboard-collaboration';
 import { WhiteboardCollaborationError, type WhiteboardCollaborationStore } from '../../src/application/whiteboard/collaboration-ports';
 import type { WhiteboardRepository } from '../../src/application/whiteboard/ports';
 import { toOrgId } from '../../src/domain/org-id';
@@ -41,7 +42,7 @@ it('queues ten same-board writers before the store and broadcasts every committe
     get: async () => ({id: boardId, name: 'concurrent', ownerId: 'owner', role: 'editor', archived: false,
       lifecycleRevision: 0, tagIds: [], tagsRevision: 0, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString()}),
     mentionableMembers: async () => [], list: async () => ({items: [], nextCursor: null}), create: async () => { throw new Error('unused'); },
-    update: async () => null, permanentlyDelete: async () => null, members: async () => null,
+    update: async () => null, updateCover: async () => null, permanentlyDelete: async () => null, members: async () => null,
     putMember: async () => false, removeMember: async () => false,
   };
   const server = createServer(); servers.push(server);
@@ -106,7 +107,7 @@ it('fills an external seq gap and isolates an observer whose access was revoked'
   const boards: WhiteboardRepository = {
     mentionableMembers: async () => [],
     get: async () => ({ id: boardId, name: 'gap', ownerId: principal.userId, role: 'owner', archived: false, lifecycleRevision: 0, tagIds: [], tagsRevision: 0, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }),
-    list: async () => ({items:[],nextCursor:null}), create: async () => { throw new Error('unused'); }, update: async () => null, permanentlyDelete: async () => null,
+    list: async () => ({items:[],nextCursor:null}), create: async () => { throw new Error('unused'); }, update: async () => null, updateCover: async () => null, permanentlyDelete: async () => null,
     members: async () => null, putMember: async () => false, removeMember: async () => false,
   };
   const server = createServer(); servers.push(server);
@@ -156,7 +157,7 @@ it('rejects an oversized inbound frame in transport before JSON or Zod parsing',
   const boards: WhiteboardRepository = {
     mentionableMembers: async () => [],
     get: async () => ({ id: boardId, name: 'frame', ownerId: principal.userId, role: 'owner', archived: false, lifecycleRevision: 0, tagIds: [], tagsRevision: 0, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }),
-    list: async () => ({items:[],nextCursor:null}), create: async () => { throw new Error('unused'); }, update: async () => null, permanentlyDelete: async () => null,
+    list: async () => ({items:[],nextCursor:null}), create: async () => { throw new Error('unused'); }, update: async () => null, updateCover: async () => null, permanentlyDelete: async () => null,
     members: async () => null, putMember: async () => false, removeMember: async () => false,
   };
   const parse = vi.spyOn(WhiteboardClientMessage, 'parse'), server = createServer(); servers.push(server);
@@ -173,7 +174,7 @@ it('classifies resume safely and publishes bounded editing presence without pers
   const boardId=randomUUID(),principal={orgId:toOrgId('gateway-resume-test'),userId:'grace'},doc=createWhiteboardDocument();
   let appendCalls=0;
   const store:WhiteboardCollaborationStore={loadInTransaction:async()=>{throw new Error('unused')},head:async()=>({epoch:4,seq:8,role:'editor',archived:false}),load:async()=>({epoch:4,seq:8,role:'editor',archived:false,update:Y.encodeStateAsUpdate(doc)}),append:async()=>{appendCalls++;throw new Error('unused')},writeCommands:async()=>{throw new Error('unused')},writeCommandsInTransaction:async()=>{throw new Error('unused')}};
-  const boards:WhiteboardRepository={mentionableMembers:async()=>[],get:async()=>({id:boardId,name:'resume',ownerId:'owner',role:'editor',archived:false,lifecycleRevision:0,tagIds:[],tagsRevision:0,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()}),list:async()=>({items:[],nextCursor:null}),permanentlyDelete:async()=>null,create:async()=>{throw new Error('unused')},update:async()=>null,members:async()=>null,putMember:async()=>false,removeMember:async()=>false};
+  const boards:WhiteboardRepository={mentionableMembers:async()=>[],get:async()=>({id:boardId,name:'resume',ownerId:'owner',role:'editor',archived:false,lifecycleRevision:0,tagIds:[],tagsRevision:0,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()}),list:async()=>({items:[],nextCursor:null}),permanentlyDelete:async()=>null,create:async()=>{throw new Error('unused')},update:async()=>null,updateCover:async()=>null,members:async()=>null,putMember:async()=>false,removeMember:async()=>false};
   const server=createServer();servers.push(server);attachWhiteboardGateway(server,{store,boards,principals:{resolve:async()=>principal},identities:{resolve:async()=>({displayName:'Grace',avatarUrl:'https://assets.example/grace.png',principalKind:'user'})}});await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
   const ws=new WebSocket(`ws://127.0.0.1:${(server.address() as AddressInfo).port}/whiteboards/${boardId}/sync`,[WHITEBOARD_SYNC.protocol,`${WHITEBOARD_SYNC.bearerSubprotocolPrefix}token`]);
   const messages:ServerMessage[]=[];ws.on('message',(raw:RawData)=>messages.push(WhiteboardServerMessage.parse(JSON.parse(raw.toString()))));await new Promise<void>((resolve,reject)=>{ws.once('open',resolve);ws.once('error',reject)});
@@ -186,6 +187,94 @@ it('classifies resume safely and publishes bounded editing presence without pers
   expect(appendCalls).toBe(0);ws.close();doc.destroy();
 });
 
+
+it('keeps an idle connection online after the cursor expires', async () => {
+  const {connect, dispose} = await presenceFixture();
+  try {
+    const observer = await connect('observer');
+    const editor = await connect('editor');
+    editor.awareness('note', 3);
+    await expect.poll(() => observer.members()).toContainEqual(expect.objectContaining({
+      actorId: 'editor', cursor: {x: 3, y: 3}, editingObjectId: 'note',
+    }));
+
+    const advanced = Date.now() + WHITEBOARD_COLLABORATION_LIMITS.presenceTtlMs + 1;
+    const now = vi.spyOn(Date, 'now').mockReturnValue(advanced);
+    try {
+      observer.awareness('observer-note', 1);
+      await expect.poll(() => observer.members()).toContainEqual(expect.objectContaining({
+        actorId: 'editor', cursor: null, editingObjectId: 'note',
+      }));
+    } finally { now.mockRestore(); }
+  } finally { dispose(); }
+});
+
+it('aggregates by participant and falls back to the remaining tab without mixing session state', async () => {
+  const {connect, dispose} = await presenceFixture();
+  try {
+    const observer = await connect('observer');
+    const first = await connect('editor.first');
+    const second = await connect('editor.second');
+    first.awareness('first-note', 12);
+    await expect.poll(() => observer.members().filter(peer => peer.actorId === 'editor')).toMatchObject([
+      {editingObjectId: 'first-note', selected: ['first-note'], viewport: {revision: 12}},
+    ]);
+    second.awareness('second-note', 1);
+    await expect.poll(() => observer.members().filter(peer => peer.actorId === 'editor')).toMatchObject([
+      {editingObjectId: 'second-note', selected: ['second-note'], viewport: {revision: 1}},
+    ]);
+    second.ws.close();
+    await expect.poll(() => observer.members().filter(peer => peer.actorId === 'editor')).toMatchObject([
+      {editingObjectId: 'first-note', selected: ['first-note'], viewport: {revision: 12}},
+    ]);
+    first.ws.close();
+    await expect.poll(() => observer.members().map(peer => peer.actorId)).toEqual(['observer']);
+  } finally { dispose(); }
+});
+
+async function presenceFixture() {
+  const boardId = randomUUID(), orgId = toOrgId('presence-fixture');
+  const server = createServer();
+  servers.push(server);
+  const head = {epoch: 1, seq: 0, role: 'editor' as const, archived: false};
+  const unused = async (): Promise<never> => { throw new Error('Presence must not write board content'); };
+  const store: WhiteboardCollaborationStore = {
+    head: async () => head,
+    load: async () => ({...head, update: Uint8Array.of(0, 0)}),
+    loadInTransaction: unused, append: unused, writeCommands: unused, writeCommandsInTransaction: unused,
+  };
+  const boards: WhiteboardRepository = {
+    get: async () => ({id: boardId, name: 'Presence', ownerId: 'owner', role: head.role, archived: head.archived, lifecycleRevision: 0, tagIds: [], tagsRevision: 0, createdAt: '', updatedAt: ''}),
+    mentionableMembers: async () => [], list: async () => ({items: [], nextCursor: null}),
+    permanentlyDelete: unused, create: unused, update: unused, updateCover: unused, members: unused, putMember: unused, removeMember: unused,
+  };
+  attachWhiteboardGateway(server, {
+    store, boards,
+    principals: {resolve: async headers => ({orgId, userId: String(headers.authorization).slice('Bearer '.length).split('.')[0]!})},
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  const sockets: WebSocket[] = [];
+  return {
+    dispose: () => { for (const socket of sockets) socket.terminate(); },
+    async connect(token: string) {
+      const ws = new WebSocket(`ws://127.0.0.1:${(server.address() as AddressInfo).port}/whiteboards/${boardId}/sync`, [WHITEBOARD_SYNC.protocol, WHITEBOARD_SYNC.bearerSubprotocolPrefix + token]);
+      sockets.push(ws);
+      const messages: ServerMessage[] = [];
+      ws.on('message', (raw: RawData) => messages.push(WhiteboardServerMessage.parse(JSON.parse(raw.toString()))));
+      await new Promise<void>((resolve, reject) => { ws.once('open', resolve); ws.once('error', reject); });
+      ws.send(JSON.stringify({type: 'hello', stateVector: 'AA=='}));
+      await expect.poll(() => messages.some(message => message.type === 'sync')).toBe(true);
+      return {
+        ws,
+        members: () => messages.filter(message => message.type === 'presence').at(-1)?.peers ?? [],
+        awareness: (id: string, revision: number) => ws.send(JSON.stringify({
+          type: 'awareness', cursor: {x: revision, y: revision}, selected: [id], editingObjectId: id,
+          viewport: {centerX: revision, centerY: revision, zoom: 1, revision},
+        })),
+      };
+    },
+  };
+}
 
 it.each([
   ['NOT_FOUND', 'ACCESS_REVOKED', false],
@@ -200,7 +289,7 @@ it.each([
     loadInTransaction:async()=>({epoch:1,seq:0,role:'viewer',archived:false,update:Y.encodeStateAsUpdate(doc)}),
     append:async()=>{throw new Error('unused');},writeCommands:async()=>{throw new Error('unused');},writeCommandsInTransaction:async()=>{throw new Error('unused');},
   };
-  const boards:WhiteboardRepository={mentionableMembers:async()=>[],get:async()=>({id:boardId,name:'monitor',ownerId:'owner',role:'viewer',archived:false,lifecycleRevision:0,tagIds:[],tagsRevision:0,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()}),list:async()=>({items:[],nextCursor:null}),permanentlyDelete:async()=>null,create:async()=>{throw new Error('unused');},update:async()=>null,members:async()=>null,putMember:async()=>false,removeMember:async()=>false};
+  const boards:WhiteboardRepository={mentionableMembers:async()=>[],get:async()=>({id:boardId,name:'monitor',ownerId:'owner',role:'viewer',archived:false,lifecycleRevision:0,tagIds:[],tagsRevision:0,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()}),list:async()=>({items:[],nextCursor:null}),permanentlyDelete:async()=>null,create:async()=>{throw new Error('unused');},update:async()=>null,updateCover:async()=>null,members:async()=>null,putMember:async()=>false,removeMember:async()=>false};
   const server=createServer();servers.push(server);attachWhiteboardGateway(server,{store,boards,principals:{resolve:async()=>principal}});
   await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
   const ws=new WebSocket(`ws://127.0.0.1:${(server.address() as AddressInfo).port}/whiteboards/${boardId}/sync`,[WHITEBOARD_SYNC.protocol,`${WHITEBOARD_SYNC.bearerSubprotocolPrefix}token`]);

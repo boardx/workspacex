@@ -30,6 +30,7 @@ export {
 
 export { etaSeconds, humanBytes as humanImportBytes, humanEta, digestFromBlobPath, copyBlobVerified, sha256File, type ImportProgress } from "./model-import";
 export { planImport, importModels, type ImportPlan } from "./model-bundle";
+export { pullModelWithProgress } from "./pull-progress";
 export {
   UPDATE_MANIFEST, BUNDLE_VERSION_FILE, compareVersions, inspectUpdate, verifyUpdatePayload,
   rollbackTargetOf, readBundleVersion, bundleVersionMarker,
