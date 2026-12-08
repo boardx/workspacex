@@ -316,6 +316,10 @@ const ALLOWLIST = new Map([
     "Workspace messaging (direct rooms, channels, messages, reactions, bookmarks, read watermarks, and huddles): not Artifact/Segment ACL-governed content. Every query runs inside withTenant(actor.orgId) against FORCE ROW LEVEL SECURITY tables, and every room read/write enforces requireMembership or requireRoomAccess (caller must be a member of workspace_room_members for direct/private rooms, or an org member for public channels; non-members receive ROOM_NOT_FOUND).",
   ],
   [
+    "src/infrastructure/workspace-messaging/pg-workspace-messaging-ai.ts",
+    "Workspace messaging AI-native digests, action items, scheduled messages, and team polls: not Artifact/Segment ACL-governed content. Every query runs inside withTenant(actor.orgId) against FORCE ROW LEVEL SECURITY tables and checks requireRoomAccess before reading or mutating any room-scoped record.",
+  ],
+  [
     "src/infrastructure/notifications/pg-notification-preferences.ts",
     "Per-user notification preferences (DND, desktop push, sound, muted kinds): user-scoped preference settings, not Artifact/Segment content. Every query runs inside withTenant(viewer.orgId) and binds WHERE org_id = $1 AND user_id = $2 strictly to the authenticated viewer on a FORCE ROW LEVEL SECURITY table.",
   ],

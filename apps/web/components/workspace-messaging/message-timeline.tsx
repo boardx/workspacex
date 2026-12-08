@@ -4,11 +4,16 @@ import * as React from "react";
 import {
   ArrowDown,
   Bookmark,
+  Check,
+  Copy,
   ExternalLink,
+  Languages,
+  ListTodo,
   MessageSquareText,
   Pencil,
   Pin,
   Presentation,
+  Quote,
   RotateCcw,
   SmilePlus,
   Trash2,
@@ -129,7 +134,11 @@ export const MessageTimeline = React.memo(function MessageTimeline({
   onToggleSave,
   onRetryOutbox,
   onSelectAuthor,
+  onQuoteMessage,
+  onTranslateMessage,
+  onConvertToAction,
   highlightedMessageId,
+  externalEditMessageId,
 }: {
   messages: readonly WorkspaceMessage[];
   outbox?: readonly OutboxMessage[];
@@ -146,13 +155,28 @@ export const MessageTimeline = React.memo(function MessageTimeline({
   onToggleSave: (messageId: string, saved: boolean) => void;
   onRetryOutbox?: (item: OutboxMessage) => void;
   onSelectAuthor?: (userId: string, displayName: string) => void;
+  onQuoteMessage?: (message: WorkspaceMessage) => void;
+  onTranslateMessage?: (text: string) => Promise<string>;
+  onConvertToAction?: (message: WorkspaceMessage) => void;
   highlightedMessageId?: string | null;
+  externalEditMessageId?: string | null;
 }) {
   const scrollerRef = React.useRef<HTMLDivElement>(null);
   const [atBottom, setAtBottom] = React.useState(true);
   const [editingId, setEditingId] = React.useState<string | null>(null);
   const [editDraft, setEditDraft] = React.useState("");
   const [emojiPickerFor, setEmojiPickerFor] = React.useState<string | null>(null);
+  const [translations, setTranslations] = React.useState<Record<string, string>>({});
+  const [copiedId, setCopiedId] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (!externalEditMessageId) return;
+    const target = messages.find((m) => m.messageId === externalEditMessageId);
+    if (target && !target.deletedAt) {
+      setEditingId(target.messageId);
+      setEditDraft(target.text);
+    }
+  }, [externalEditMessageId, messages]);
 
   const scrollToBottom = React.useCallback((smooth = false) => {
     const el = scrollerRef.current;
@@ -301,6 +325,11 @@ export const MessageTimeline = React.memo(function MessageTimeline({
                         {msg.editedAt && !isDeleted && (
                           <span className="ml-1.5 text-[11px] text-muted-foreground">(已编辑)</span>
                         )}
+                        {translations[msg.messageId] && (
+                          <p className="mt-1.5 rounded-md border border-border bg-muted/40 px-2.5 py-1.5 text-xs text-muted-foreground">
+                            {translations[msg.messageId]}
+                          </p>
+                        )}
                       </div>
                     )}
 
@@ -391,6 +420,64 @@ export const MessageTimeline = React.memo(function MessageTimeline({
                         className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                       >
                         <MessageSquareText className="h-3.5 w-3.5" />
+                      </button>
+                      {onQuoteMessage && (
+                        <button
+                          type="button"
+                          aria-label="引用回复"
+                          title="引用回复"
+                          onClick={() => onQuoteMessage(msg)}
+                          className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                        >
+                          <Quote className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                      {onTranslateMessage && (
+                        <button
+                          type="button"
+                          aria-label="AI 翻译"
+                          title="AI 翻译"
+                          onClick={() => {
+                            if (translations[msg.messageId]) {
+                              setTranslations((prev) => {
+                                const next = { ...prev };
+                                delete next[msg.messageId];
+                                return next;
+                              });
+                              return;
+                            }
+                            void onTranslateMessage(msg.text).then((tr) =>
+                              setTranslations((prev) => ({ ...prev, [msg.messageId]: tr })),
+                            );
+                          }}
+                          className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                        >
+                          <Languages className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                      {onConvertToAction && (
+                        <button
+                          type="button"
+                          aria-label="转为待办"
+                          title="转为待办"
+                          onClick={() => onConvertToAction(msg)}
+                          className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                        >
+                          <ListTodo className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        aria-label="复制文本"
+                        title="复制文本"
+                        onClick={() => {
+                          void navigator.clipboard?.writeText(msg.text).catch(() => {});
+                          setCopiedId(msg.messageId);
+                          setTimeout(() => setCopiedId((cur) => (cur === msg.messageId ? null : cur)), 1500);
+                        }}
+                        className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                      >
+                        {copiedId === msg.messageId ? <Check className="h-3.5 w-3.5 text-success" /> : <Copy className="h-3.5 w-3.5" />}
                       </button>
                       <button
                         type="button"

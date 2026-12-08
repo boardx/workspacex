@@ -6,7 +6,7 @@ import { useI18n } from "@/lib/i18n/provider";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { orgAdmin } from "@repo/contracts";
-import { Bell, BellOff, SlidersHorizontal, Volume2, VolumeX, X } from "lucide-react";
+import { Bell, BellOff, SlidersHorizontal, Sparkles, Volume2, VolumeX, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useIntervalFocusRefresh } from "@/lib/chat-workbench/use-interval-focus-refresh";
@@ -69,6 +69,7 @@ export function TaskNotifications({
   const [open, setOpen] = React.useState(false);
   const [tab, setTab] = React.useState<FilterTab>("all");
   const [showPrefs, setShowPrefs] = React.useState(false);
+  const [showAiDigest, setShowAiDigest] = React.useState(false);
   const [detail, setDetail] = React.useState<Pick<Notification, "title" | "body" | "inboxInviteId"> | null>(null);
   React.useEffect(() => setDetail(null), [sessionToken]);
   const triggerRef = React.useRef<HTMLButtonElement | null>(null);
@@ -226,38 +227,82 @@ export function TaskNotifications({
             ) : (
               <span className="px-1 text-xs font-semibold">{t("notifications.title")}</span>
             )}
-            <Button
-              type="button"
-              size="icon"
-              variant={showPrefs ? "secondary" : "ghost"}
-              className="h-7 w-7"
-              aria-label="通知偏好设置"
-              title="勿扰 / 声音 / 桌面通知设置"
-              onClick={() => setShowPrefs((v) => !v)}
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5" />
-            </Button>
+            <div className="flex items-center gap-0.5">
+              {unread.length > 0 && (
+                <Button
+                  type="button"
+                  size="icon"
+                  variant={showAiDigest ? "secondary" : "ghost"}
+                  className="h-7 w-7"
+                  aria-label="AI 通知摘要"
+                  title="AI 一键总结未读通知"
+                  onClick={() => setShowAiDigest((v) => !v)}
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-primary" />
+                </Button>
+              )}
+              <Button
+                type="button"
+                size="icon"
+                variant={showPrefs ? "secondary" : "ghost"}
+                className="h-7 w-7"
+                aria-label="通知偏好设置"
+                title="勿扰 / 声音 / 桌面通知设置"
+                onClick={() => setShowPrefs((v) => !v)}
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+              </Button>
+            </div>
           </div>
+
+          {/* Inline AI Notification Digest */}
+          {showAiDigest && unread.length > 0 && (
+            <div className="space-y-1 rounded-lg border border-primary/30 bg-primary/5 p-2 text-[11px]">
+              <p className="font-semibold text-primary">✨ AI 未读摘要（{unread.length} 类提醒）</p>
+              <p className="text-muted-foreground">
+                紧急事项（@提及/会议/好友）：{unread.filter((u) => u.head.kind === "mention" || u.head.kind === "huddle" || u.head.kind === "friend_request").length} 条 ·
+                常规消息/任务：{unread.filter((u) => u.head.kind === "message" || u.head.kind === "task").length} 条
+              </p>
+            </div>
+          )}
 
           {/* Inline Notification Preferences Panel */}
           {showPrefs && (
             <div className="space-y-2 rounded-lg border border-border bg-muted/40 p-2 text-xs">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-1">
                 <span>勿扰模式 (DND)</span>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={center.preferences.dndEnabled ? "primary" : "outline"}
-                  className="h-6 px-2 text-[11px]"
-                  onClick={() =>
-                    void center.updatePreferences({
-                      ...center.preferences,
-                      dndEnabled: !center.preferences.dndEnabled,
-                    })
-                  }
-                >
-                  {center.preferences.dndEnabled ? "已开启" : "已关闭"}
-                </Button>
+                <div className="flex items-center gap-1">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-6 px-1.5 text-[10px]"
+                    onClick={() =>
+                      void center.updatePreferences({
+                        ...center.preferences,
+                        dndEnabled: true,
+                        dndUntil: new Date(Date.now() + 30 * 60_000).toISOString(),
+                      })
+                    }
+                  >
+                    30m
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={center.preferences.dndEnabled ? "primary" : "outline"}
+                    className="h-6 px-2 text-[11px]"
+                    onClick={() =>
+                      void center.updatePreferences({
+                        ...center.preferences,
+                        dndEnabled: !center.preferences.dndEnabled,
+                        dndUntil: null,
+                      })
+                    }
+                  >
+                    {center.preferences.dndEnabled ? "已开启" : "已关闭"}
+                  </Button>
+                </div>
               </div>
               <div className="flex items-center justify-between">
                 <span className="flex items-center gap-1">

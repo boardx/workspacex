@@ -306,7 +306,9 @@ export class WorkspaceYjsClient {
 
   private scheduleReconnect(): void {
     this.setState("reconnecting");
-    const delay = Math.min(15_000, 800 * 2 ** Math.min(this.reconnectAttempt, 5));
+    const base = Math.min(15_000, 800 * 2 ** Math.min(this.reconnectAttempt, 5));
+    // Add randomized jitter (0.75x - 1.25x) to avoid thundering-herd reconnect spikes
+    const delay = Math.round(base * (0.75 + Math.random() * 0.5));
     this.reconnectAttempt++;
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;

@@ -471,12 +471,15 @@ import { AuthOrgController } from "./interface/controllers/auth-org.controller";
 import { OrgAdminScopeController } from "./interface/controllers/org-admin-scope.controller";
 import { WorkspaceFriendsController } from "./interface/controllers/workspace-friends.controller";
 import { WorkspaceMessagingController } from "./interface/controllers/workspace-messaging.controller";
+import { WorkspaceMessagingAiController } from "./interface/controllers/workspace-messaging-ai.controller";
 import { NotificationPreferencesController } from "./interface/controllers/notification-preferences.controller";
 import { WORKSPACE_FRIENDS } from "./application/workspace-messaging/friends";
-import { WORKSPACE_MESSAGING } from "./application/workspace-messaging/messaging";
+import { WORKSPACE_MESSAGING, type WorkspaceMessaging } from "./application/workspace-messaging/messaging";
+import { WORKSPACE_MESSAGING_AI } from "./application/workspace-messaging/ai-assistant";
 import { WORKSPACE_PRESENCE_REGISTRY, WorkspacePresenceRegistry } from "./application/workspace-messaging/presence-registry";
 import { PgWorkspaceFriends } from "./infrastructure/workspace-messaging/pg-workspace-friends";
 import { PgWorkspaceMessaging } from "./infrastructure/workspace-messaging/pg-workspace-messaging";
+import { PgWorkspaceMessagingAi } from "./infrastructure/workspace-messaging/pg-workspace-messaging-ai";
 import { NOTIFICATION_PREFERENCES, RealtimeNotificationCenter, type NotificationPreferencesStore } from "./application/notifications/preferences";
 import { PgNotificationPreferences } from "./infrastructure/notifications/pg-notification-preferences";
 // F80 (phase-01 · 06-itv): 访谈范围模型。project_id 可空 + 两种权限投影 + 服务端过滤。
@@ -1346,6 +1349,7 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     OrgAdminScopeController,
     WorkspaceFriendsController,
     WorkspaceMessagingController,
+    WorkspaceMessagingAiController,
     NotificationPreferencesController,
     InterviewMarkdownAttachmentController,
     InterviewExpertLibraryController,
@@ -1586,6 +1590,7 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     { provide: NOTIFICATION_PREFERENCES, useFactory: (db: DatabasePort) => new PgNotificationPreferences(db), inject: [DATABASE_PORT] },
     { provide: WORKSPACE_FRIENDS, useFactory: (db: DatabasePort, presence: WorkspacePresenceRegistry, notifications: NotificationPublisher) => new PgWorkspaceFriends(db, presence, notifications), inject: [DATABASE_PORT, WORKSPACE_PRESENCE_REGISTRY, NOTIFICATION_CENTER] },
     { provide: WORKSPACE_MESSAGING, useFactory: (db: DatabasePort, presence: WorkspacePresenceRegistry, notifications: NotificationPublisher) => new PgWorkspaceMessaging(db, presence, notifications), inject: [DATABASE_PORT, WORKSPACE_PRESENCE_REGISTRY, NOTIFICATION_CENTER] },
+    { provide: WORKSPACE_MESSAGING_AI, useFactory: (db: DatabasePort, messaging: WorkspaceMessaging, presence: WorkspacePresenceRegistry, notifications: NotificationPublisher) => new PgWorkspaceMessagingAi(db, messaging, presence, notifications), inject: [DATABASE_PORT, WORKSPACE_MESSAGING, WORKSPACE_PRESENCE_REGISTRY, NOTIFICATION_CENTER] },
     /* ── #548 模型池 ───────────────────────────────────────────────────────── */
     {
       provide: MODEL_POOL_REPOSITORY,

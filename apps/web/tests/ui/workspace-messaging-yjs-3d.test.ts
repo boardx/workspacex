@@ -10,6 +10,11 @@ describe("Workspace messaging slash commands, spatial audio, and Yjs CRDT conver
       onSetStatus: vi.fn(),
       onToggleDnd: vi.fn(),
       onMuteRoom: vi.fn(),
+      onAskAi: vi.fn(),
+      onSummarize: vi.fn(),
+      onExtractActions: vi.fn(),
+      onCreatePoll: vi.fn(),
+      onRemind: vi.fn(),
     };
 
     expect(parseSlashCommand("/3d", handlers)).toEqual({ handled: true });
@@ -26,6 +31,21 @@ describe("Workspace messaging slash commands, spatial audio, and Yjs CRDT conver
 
     expect(parseSlashCommand("/mute", handlers)).toEqual({ handled: true });
     expect(handlers.onMuteRoom).toHaveBeenCalledTimes(1);
+
+    expect(parseSlashCommand("/ai 总结风险", handlers)).toEqual({ handled: true });
+    expect(handlers.onAskAi).toHaveBeenCalledWith("总结风险");
+
+    expect(parseSlashCommand("/summary", handlers)).toEqual({ handled: true });
+    expect(handlers.onSummarize).toHaveBeenCalledTimes(1);
+
+    expect(parseSlashCommand("/actions", handlers)).toEqual({ handled: true });
+    expect(handlers.onExtractActions).toHaveBeenCalledTimes(1);
+
+    expect(parseSlashCommand("/poll 评审时间 | 周三 | 周四", handlers)).toEqual({ handled: true });
+    expect(handlers.onCreatePoll).toHaveBeenCalledWith("评审时间", ["周三", "周四"]);
+
+    expect(parseSlashCommand("/remind 提交验收报告", handlers)).toEqual({ handled: true });
+    expect(handlers.onRemind).toHaveBeenCalledWith("提交验收报告");
 
     expect(parseSlashCommand("/shrug 好的", handlers)).toEqual({
       handled: false,

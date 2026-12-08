@@ -4,6 +4,7 @@ import * as React from "react";
 import dynamic from "next/dynamic";
 import {
   Box,
+  Captions,
   FileText,
   Hand,
   Mic,
@@ -12,6 +13,7 @@ import {
   PhoneOff,
   Presentation,
   Smile,
+  Sparkles,
   Users,
   Video,
   VideoOff,
@@ -59,6 +61,7 @@ export function HuddleStage({
   onUpdateMe,
   onLeave,
   onMinimize,
+  onGenerateMeetingRecap,
 }: {
   session: HuddleSession;
   selfUserId: string;
@@ -75,6 +78,7 @@ export function HuddleStage({
   }) => Promise<void>;
   onLeave: () => Promise<void>;
   onMinimize: () => void;
+  onGenerateMeetingRecap?: (notesText: string) => Promise<void>;
 }) {
   const [stageView, setStageView] = React.useState<"3d" | "2d" | "grid">(session.mode === "3d" ? "3d" : "grid");
   const [boardTool, setBoardTool] = React.useState<BoardPreviewTool>("select");
@@ -84,6 +88,48 @@ export function HuddleStage({
   const [reactions, setReactions] = React.useState<SpatialReactionBurst[]>([]);
   const [audioLevel, setAudioLevel] = React.useState(0);
   const [mediaNotice, setMediaNotice] = React.useState<string | null>(null);
+  const [aiFacilitatorEnabled, setAiFacilitatorEnabled] = React.useState(true);
+  const [captionsOn, setCaptionsOn] = React.useState(false);
+  const [elapsedSec, setElapsedSec] = React.useState(0);
+  const [recapBusy, setRecapBusy] = React.useState(false);
+
+  // Live Zoom-style meeting duration timer
+  React.useEffect(() => {
+    const startMs = Date.parse(session.startedAt) || Date.now();
+    const update = () => setElapsedSec(Math.max(0, Math.floor((Date.now() - startMs) / 1000)));
+    update();
+    const timer = setInterval(update, 1000);
+    return () => clearInterval(timer);
+  }, [session.startedAt]);
+
+  const formattedElapsed = `${String(Math.floor(elapsedSec / 60)).padStart(2, "0")}:${String(elapsedSec % 60).padStart(2, "0")}`;
+
+  const effectiveParticipants = React.useMemo(() => {
+    if (!aiFacilitatorEnabled) return session.participants;
+    const usedSeats = new Set(session.participants.map((p) => p.seatIndex));
+    let aiSeat = 3;
+    if (usedSeats.has(aiSeat)) {
+      for (let i = 0; i < 8; i++) {
+        if (!usedSeats.has(i)) { aiSeat = i; break; }
+      }
+    }
+    return [
+      ...session.participants,
+      {
+        userId: "wsx-ai-facilitator",
+        displayName: "✨ AI 记录员",
+        avatarUrl: null,
+        color: "#0ea5e9",
+        muted: !captionsOn,
+        cameraOn: false,
+        screenSharing: false,
+        handRaised: false,
+        speaking: captionsOn || recapBusy,
+        seatIndex: aiSeat,
+        joinedAt: session.startedAt,
+      },
+    ];
+  }, [session.participants, session.startedAt, aiFacilitatorEnabled, captionsOn, recapBusy]);
 
   const localVideoRef = React.useRef<HTMLVideoElement>(null);
   const localStreamRef = React.useRef<MediaStream | null>(null);
@@ -233,7 +279,7 @@ export function HuddleStage({
           <div className="min-w-0">
             <h2 className="truncate text-sm font-semibold text-foreground">{session.title}</h2>
             <p className="text-[11px] text-muted-foreground">
-              {session.participants.length} 人在线 · Yjs 空间同步
+              {session.participants.length} 人在线 · {formattedElapsed} · Yjs 空间同步
             </p>
           </div>
         </div>
@@ -281,6 +327,24 @@ export function HuddleStage({
           <Button
             type="button"
             size="sm"
+            variant={aiFacilitatorEnabled ? "secondary" : "outline"}
+            className="h-7 gap-1 text-xs"
+            onClick={() => setAiFacilitatorEnabled((v) => !v)}
+          >
+            <Sparkles className="h-3.5 w-3.5" aria-hidden />AI 助手入席
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant={captionsOn ? "primary" : "outline"}
+            className="h-7 gap-1 text-xs"
+            onClick={() => setCaptionsOn((v) => !v)}
+          >
+            <Captions className="h-3.5 w-3.5" aria-hidden />{captionsOn ? "实时字幕开" : "实时字幕"}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
             variant={showNotes ? "secondary" : "outline"}
             className="h-7 gap-1 text-xs"
             onClick={() => setShowNotes((v) => !v)}
@@ -299,7 +363,7 @@ export function HuddleStage({
           {stageView === "3d" && (
             <SpatialMeetingScene
               objects={boardObjects}
-              participants={session.participants}
+              participants={effectiveParticipants}
               selfUserId={selfUserId}
               theme={session.theme}
               reactions={reactions}
@@ -418,11 +482,27 @@ export function HuddleStage({
           )}
         </div>
 
-        {/* Y.Text Live Collaborative Meeting Notes Drawer */}
+        {/* Y.Text Live Collaborative Meeting Notes Drawer + AI Meeting Scribe */}
         {showNotes && (
           <aside className="flex w-full flex-col border-l border-border bg-panel p-3 lg:w-80">
-            <h3 className="mb-1 text-xs font-semibold text-foreground">实时共享会议纪要（Yjs Y.Text）</h3>
-            <p className="mb-2 text-[11px] text-muted-foreground">所有参会者输入实时合并，无需手动保存。</p>
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <h3 className="text-xs font-semibold text-foreground">实时共享会议纪要（Yjs Y.Text）</h3>
+              {onGenerateMeetingRecap && (
+                <Button
+                  type="button"
+                  size="sm"
+                  className="h-6 gap-1 px-2 text-[11px]"
+                  disabled={recapBusy}
+                  onClick={() => {
+                    setRecapBusy(true);
+                    void onGenerateMeetingRecap(sharedNotes).finally(() => setRecapBusy(false));
+                  }}
+                >
+                  <Sparkles className="h-3 w-3" />{recapBusy ? "生成中…" : "AI 纪要"}
+                </Button>
+              )}
+            </div>
+            <p className="mb-2 text-[11px] text-muted-foreground">所有参会者输入实时合并，一键生成 AI 决议与待办。</p>
             <textarea
               value={sharedNotes}
               onChange={(e) => setSharedNotes(e.target.value)}

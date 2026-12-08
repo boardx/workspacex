@@ -9,12 +9,15 @@ import {
   Hash,
   Headphones,
   Info,
+  ListTodo,
   Lock,
   MessageSquarePlus,
   Pin,
   Plus,
   RefreshCw,
   Search,
+  Sparkles,
+  Star,
   UsersRound,
   Video,
 } from "lucide-react";
@@ -74,6 +77,32 @@ import { MessageComposer } from "./message-composer";
 import { ThreadAndDetailsDrawer, type RightDrawerView } from "./thread-and-details-drawer";
 import { HuddleStage } from "./huddle-stage";
 import { CreateChannelDialog, QuickSwitcherDialog } from "./quick-switcher-dialog";
+import { AiCopilotPanel, type AiPanelTab } from "./ai-copilot-panel";
+import {
+  askRoomAiAgent,
+  cancelScheduledRoomMessage,
+  createRoomActionItem,
+  createRoomPoll,
+  extractRoomActionsWithAi,
+  listRoomActionItems,
+  listRoomPolls,
+  listScheduledMessages,
+  readStarredRooms,
+  rewriteDraftWithAi,
+  scheduleRoomMessage,
+  STARTER_CHANNEL_TEMPLATES,
+  suggestSmartReplies,
+  summarizeRoomWithAi,
+  translateMessageWithAi,
+  updateRoomActionItem,
+  voteInRoomPoll,
+  writeStarredRooms,
+  type SmartReplyOption,
+  type WorkspaceActionItem,
+  type WorkspaceAiDigest,
+  type WorkspacePoll,
+  type WorkspaceScheduledMessage,
+} from "@/lib/workspace-messaging/ai-api";
 
 type ActiveTarget =
   | { kind: "channel"; roomId: string }
@@ -143,6 +172,18 @@ function WorkspaceMessagingHub({
 
   // Right drawer & dialogs
   const [drawer, setDrawer] = React.useState<RightDrawerView | null>(null);
+  const [aiPanelTab, setAiPanelTab] = React.useState<AiPanelTab | null>(null);
+  const [aiDigest, setAiDigest] = React.useState<WorkspaceAiDigest | null>(null);
+  const [aiDigestLoading, setAiDigestLoading] = React.useState(false);
+  const [aiThinking, setAiThinking] = React.useState(false);
+  const [actionItems, setActionItems] = React.useState<WorkspaceActionItem[]>([]);
+  const [roomPolls, setRoomPolls] = React.useState<WorkspacePoll[]>([]);
+  const [scheduledMsgs, setScheduledMsgs] = React.useState<WorkspaceScheduledMessage[]>([]);
+  const [smartReplies, setSmartReplies] = React.useState<SmartReplyOption[]>([]);
+  const [quotedMessage, setQuotedMessage] = React.useState<WorkspaceMessage | null>(null);
+  const [externalEditMessageId, setExternalEditMessageId] = React.useState<string | null>(null);
+  const [starredRoomIds, setStarredRoomIds] = React.useState<string[]>(() => readStarredRooms());
+  const roomMessageCacheRef = React.useRef<Map<string, WorkspaceMessage[]>>(new Map());
   const [threadReplies, setThreadReplies] = React.useState<WorkspaceMessage[]>([]);
   const [pinnedMessages, setPinnedMessages] = React.useState<WorkspaceMessage[]>([]);
   const [channelMembers, setChannelMembers] = React.useState<ChannelMember[]>([]);
@@ -253,29 +294,78 @@ function WorkspaceMessagingHub({
     void refreshRooms();
   }, [refreshRooms, revision]);
 
-  // Load messages for active room
+  // Load messages for active room (0ms instant paint from in-memory cache + SWR refresh)
   const refreshActiveMessages = React.useCallback(async (roomId: string) => {
     try {
       const page = await listRoomMessages(sessionToken, roomId, { limit: 50 });
+      roomMessageCacheRef.current.set(roomId, page.items);
       setMessages(page.items);
       setHasMoreMessages(page.hasMore);
       const last = page.items.at(-1);
       if (last) {
         void markRoomRead(sessionToken, roomId, last.sequence).catch(() => {});
+        if (last.authorUserId !== selfUserId) {
+          void suggestSmartReplies(sessionToken, roomId, last.text)
+            .then((res) => setSmartReplies(res.suggestions))
+            .catch(() => {});
+        } else {
+          setSmartReplies([]);
+        }
+      } else {
+        setSmartReplies([]);
       }
     } catch {
       // keep existing messages
     }
-  }, [sessionToken]);
+  }, [sessionToken, selfUserId]);
 
   React.useEffect(() => {
     if (!activeRoomId) {
       setMessages([]);
       setHasMoreMessages(false);
+      setActionItems([]);
+      setRoomPolls([]);
+      setScheduledMsgs([]);
+      setAiDigest(null);
+      setSmartReplies([]);
+      setQuotedMessage(null);
       return;
     }
+    const cached = roomMessageCacheRef.current.get(activeRoomId);
+    if (cached) setMessages(cached);
+    setQuotedMessage(null);
+    setExternalEditMessageId(null);
     void refreshActiveMessages(activeRoomId);
-  }, [activeRoomId, refreshActiveMessages]);
+    void Promise.allSettled([
+      listRoomActionItems(sessionToken, activeRoomId),
+      listRoomPolls(sessionToken, activeRoomId),
+      listScheduledMessages(sessionToken, activeRoomId),
+    ]).then(([actRes, pollRes, schRes]) => {
+      if (actRes.status === "fulfilled") setActionItems(actRes.value.items);
+      if (pollRes.status === "fulfilled") setRoomPolls(pollRes.value.items);
+      if (schRes.status === "fulfilled") setScheduledMsgs(schRes.value.items);
+    });
+  }, [activeRoomId, refreshActiveMessages, sessionToken]);
+
+  const toggleStarRoom = React.useCallback((roomId: string) => {
+    setStarredRoomIds((prev) => {
+      const next = prev.includes(roomId) ? prev.filter((id) => id !== roomId) : [...prev, roomId];
+      writeStarredRooms(next);
+      return next;
+    });
+  }, []);
+
+  const bootstrapStarterChannels = React.useCallback(async () => {
+    setBusy(true);
+    try {
+      for (const tpl of STARTER_CHANNEL_TEMPLATES) {
+        await createChannel(sessionToken, tpl).catch(() => {});
+      }
+      await refreshRooms();
+    } finally {
+      setBusy(false);
+    }
+  }, [sessionToken, refreshRooms]);
 
   // Load saved messages when viewing saved tab
   React.useEffect(() => {
@@ -568,17 +658,28 @@ function WorkspaceMessagingHub({
               </div>
             </div>
             {channels.length === 0 ? (
-              <button
-                type="button"
-                onClick={() => setCreateChannelOpen(true)}
-                className="flex w-full items-center gap-2 rounded-lg border border-dashed border-border px-2.5 py-2 text-xs text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground"
-              >
-                <Plus className="h-3.5 w-3.5" />创建第一个团队频道
-              </button>
+              <div className="space-y-1.5">
+                <button
+                  type="button"
+                  onClick={() => setCreateChannelOpen(true)}
+                  className="flex w-full items-center gap-2 rounded-lg border border-dashed border-border px-2.5 py-2 text-xs text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground"
+                >
+                  <Plus className="h-3.5 w-3.5" />创建第一个团队频道
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void bootstrapStarterChannels()}
+                  className="flex w-full items-center gap-2 rounded-lg border border-primary/30 bg-primary/5 px-2.5 py-2 text-xs font-medium text-primary transition-colors hover:bg-primary/10"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />一键初始化 Slack 常用频道
+                </button>
+              </div>
             ) : (
               <ul className="space-y-0.5">
-                {channels.map((ch) => {
+                {[...channels].sort((a, b) => Number(starredRoomIds.includes(b.roomId)) - Number(starredRoomIds.includes(a.roomId))).map((ch) => {
                   const selected = target?.kind === "channel" && target.roomId === ch.roomId;
+                  const starred = starredRoomIds.includes(ch.roomId);
                   return (
                     <li key={ch.roomId}>
                       <div className="flex items-center gap-1">
@@ -595,7 +696,9 @@ function WorkspaceMessagingHub({
                           )}
                         >
                           <span className="flex min-w-0 items-center gap-1.5">
-                            {ch.kind === "private_channel" ? (
+                            {starred ? (
+                              <Star className="h-3 w-3 shrink-0 fill-warning text-warning" />
+                            ) : ch.kind === "private_channel" ? (
                               <Lock className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                             ) : (
                               <Hash className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
@@ -610,6 +713,14 @@ function WorkspaceMessagingHub({
                               </span>
                             )}
                           </span>
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={starred ? "取消星标" : "置顶星标"}
+                          onClick={() => toggleStarRoom(ch.roomId)}
+                          className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-warning"
+                        >
+                          <Star className={cn("h-3 w-3", starred && "fill-warning text-warning")} />
                         </button>
                         {!ch.isMember && (
                           <Button
@@ -833,6 +944,27 @@ function WorkspaceMessagingHub({
               setHuddleExpanded(false);
             }}
             onMinimize={() => setHuddleExpanded(false)}
+            onGenerateMeetingRecap={async (notesText) => {
+              const digest = await summarizeRoomWithAi(sessionToken, joinedHuddle.roomId, {
+                kind: "meeting_recap",
+                notesText,
+              });
+              setAiDigest(digest);
+              await sendRoomMessage(sessionToken, joinedHuddle.roomId, {
+                clientMessageId: crypto.randomUUID(),
+                text: `✨ AI 会议纪要（${joinedHuddle.title}）\n${digest.summary}`,
+                attachments: [
+                  {
+                    kind: "huddle_note",
+                    title: `${joinedHuddle.title} · AI 纪要`,
+                    subtitle: `${digest.decisions.length} 项决策 · ${digest.suggestedActions.length} 项待办`,
+                  },
+                ],
+              });
+              await extractRoomActionsWithAi(sessionToken, joinedHuddle.roomId, { notesText, persist: true });
+              const refreshed = await listRoomActionItems(sessionToken, joinedHuddle.roomId);
+              setActionItems(refreshed.items);
+            }}
           />
         ) : target?.kind === "channel" || target?.kind === "direct" ? (
           <>
@@ -873,6 +1005,31 @@ function WorkspaceMessagingHub({
               </div>
 
               <div className="flex items-center gap-1.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={aiPanelTab === "digest" ? "secondary" : "outline"}
+                  className="h-8 gap-1 text-xs"
+                  onClick={() => {
+                    setDrawer(null);
+                    setAiPanelTab((cur) => (cur === "digest" ? null : "digest"));
+                  }}
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-primary" aria-hidden />AI 副驾
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={aiPanelTab === "actions" ? "secondary" : "ghost"}
+                  className="h-8 gap-1 text-xs"
+                  onClick={() => {
+                    setDrawer(null);
+                    setAiPanelTab((cur) => (cur === "actions" ? null : "actions"));
+                  }}
+                >
+                  <ListTodo className="h-3.5 w-3.5" aria-hidden />
+                  <span>{actionItems.filter((a) => a.status === "open").length}</span>
+                </Button>
                 <Button
                   type="button"
                   size="sm"
@@ -968,10 +1125,32 @@ function WorkspaceMessagingHub({
                 setOutbox((prev) => prev.filter((o) => o.clientMessageId !== item.clientMessageId));
                 void handleSendMessage({ text: item.text, mentionedUserIds: [], attachments: [] });
               }}
-              onSelectAuthor={(userId, displayName) => setDrawer({ kind: "profile", userId, displayName })}
+              onSelectAuthor={(userId, displayName) => {
+                setAiPanelTab(null);
+                setDrawer({ kind: "profile", userId, displayName });
+              }}
+              onQuoteMessage={(msg) => setQuotedMessage(msg)}
+              onTranslateMessage={async (text) => {
+                const hasCjk = /[\u4e00-\u9fff]/.test(text);
+                const res = await translateMessageWithAi(sessionToken, text, hasCjk ? "en" : "zh");
+                return res.translated;
+              }}
+              onConvertToAction={(msg) => {
+                if (!activeRoomId) return;
+                void createRoomActionItem(sessionToken, activeRoomId, {
+                  title: msg.text.slice(0, 200),
+                  sourceMessageId: msg.messageId,
+                }).then((created) => {
+                  setActionItems((prev) => [created, ...prev]);
+                  setDrawer(null);
+                  setAiPanelTab("actions");
+                });
+              }}
+              externalEditMessageId={externalEditMessageId}
             />
 
             <MessageComposer
+              roomId={activeRoomId ?? undefined}
               placeholder={
                 target.kind === "direct"
                   ? `发消息给 ${target.peer.displayName}…`
@@ -979,10 +1158,33 @@ function WorkspaceMessagingHub({
               }
               candidates={mentionCandidates}
               typingNames={typingNames}
+              aiThinking={aiThinking}
+              smartReplies={smartReplies}
+              quotedMessage={quotedMessage}
+              scheduledMessages={scheduledMsgs}
+              onClearQuote={() => setQuotedMessage(null)}
               onTyping={(isTyping) => {
                 if (activeRoomId) yjsClient?.sendTyping(activeRoomId, isTyping);
               }}
               onSend={(payload) => void handleSendMessage(payload)}
+              onScheduleSend={async (text, sendAt) => {
+                if (!activeRoomId) return;
+                const created = await scheduleRoomMessage(sessionToken, activeRoomId, text, sendAt);
+                setScheduledMsgs((prev) => [...prev, created]);
+              }}
+              onCancelScheduled={async (scheduledId) => {
+                if (!activeRoomId) return;
+                await cancelScheduledRoomMessage(sessionToken, activeRoomId, scheduledId);
+                setScheduledMsgs((prev) => prev.filter((s) => s.scheduledId !== scheduledId));
+              }}
+              onRewriteDraft={async (text, tone) => {
+                const res = await rewriteDraftWithAi(sessionToken, text, tone);
+                return res.rewritten;
+              }}
+              onEditLastOwnMessage={() => {
+                const lastMine = [...messages].reverse().find((m) => m.authorUserId === selfUserId && !m.deletedAt);
+                if (lastMine) setExternalEditMessageId(lastMine.messageId);
+              }}
               onSlashCommand={{
                 onStartHuddle: (mode) => {
                   if (activeRoomId) void handleStartOrJoinHuddle(activeRoomId, mode);
@@ -1001,6 +1203,43 @@ function WorkspaceMessagingHub({
                 },
                 onMuteRoom: () => {
                   if (activeRoomId) void setRoomNotificationMode(sessionToken, activeRoomId, "muted").then(() => refreshRooms());
+                },
+                onAskAi: (prompt) => {
+                  if (!activeRoomId) return;
+                  setAiThinking(true);
+                  void askRoomAiAgent(sessionToken, activeRoomId, prompt)
+                    .then(() => refreshActiveMessages(activeRoomId))
+                    .finally(() => setAiThinking(false));
+                },
+                onSummarize: () => {
+                  if (!activeRoomId) return;
+                  setDrawer(null);
+                  setAiPanelTab("digest");
+                  setAiDigestLoading(true);
+                  void summarizeRoomWithAi(sessionToken, activeRoomId, { kind: "catchup" })
+                    .then(setAiDigest)
+                    .finally(() => setAiDigestLoading(false));
+                },
+                onExtractActions: () => {
+                  if (!activeRoomId) return;
+                  setDrawer(null);
+                  setAiPanelTab("actions");
+                  void extractRoomActionsWithAi(sessionToken, activeRoomId, { persist: true })
+                    .then((res) => setActionItems((prev) => [...res.items, ...prev]));
+                },
+                onCreatePoll: (question, options) => {
+                  if (!activeRoomId) return;
+                  setDrawer(null);
+                  setAiPanelTab("polls");
+                  void createRoomPoll(sessionToken, activeRoomId, question, options)
+                    .then((poll) => setRoomPolls((prev) => [poll, ...prev]));
+                },
+                onRemind: (title) => {
+                  if (!activeRoomId) return;
+                  setDrawer(null);
+                  setAiPanelTab("actions");
+                  void createRoomActionItem(sessionToken, activeRoomId, { title })
+                    .then((item) => setActionItems((prev) => [item, ...prev]));
                 },
               }}
             />
@@ -1103,6 +1342,54 @@ function WorkspaceMessagingHub({
           </section>
         )}
       </main>
+
+      {/* Right AI Copilot / Action Items / Polls / Shortcuts Drawer */}
+      {aiPanelTab && activeRoomId && !drawer && (
+        <AiCopilotPanel
+          activeTab={aiPanelTab}
+          onTabChange={setAiPanelTab}
+          digest={aiDigest}
+          digestLoading={aiDigestLoading}
+          actionItems={actionItems}
+          polls={roomPolls}
+          selfUserId={selfUserId}
+          onGenerateDigest={async () => {
+            setAiDigestLoading(true);
+            try {
+              const res = await summarizeRoomWithAi(sessionToken, activeRoomId, { kind: "catchup" });
+              setAiDigest(res);
+            } finally {
+              setAiDigestLoading(false);
+            }
+          }}
+          onExtractActions={async () => {
+            const res = await extractRoomActionsWithAi(sessionToken, activeRoomId, { persist: true });
+            setActionItems((prev) => [...res.items, ...prev]);
+            setAiPanelTab("actions");
+          }}
+          onCreateAction={async (title, dueDate) => {
+            const created = await createRoomActionItem(sessionToken, activeRoomId, { title, dueDate: dueDate ?? null });
+            setActionItems((prev) => [created, ...prev]);
+          }}
+          onToggleAction={async (actionId, status) => {
+            const updated = await updateRoomActionItem(sessionToken, activeRoomId, actionId, { status });
+            setActionItems((prev) => prev.map((a) => (a.actionId === actionId ? updated : a)));
+          }}
+          onJumpToMessage={(messageId) => {
+            setHighlightedMessageId(messageId);
+            setTimeout(() => setHighlightedMessageId(null), 4_000);
+          }}
+          onCreatePoll={async (question, options) => {
+            const created = await createRoomPoll(sessionToken, activeRoomId, question, options);
+            setRoomPolls((prev) => [created, ...prev]);
+          }}
+          onVotePoll={async (pollId, optionId) => {
+            const updated = await voteInRoomPoll(sessionToken, activeRoomId, pollId, optionId);
+            setRoomPolls((prev) => prev.map((p) => (p.pollId === pollId ? updated : p)));
+          }}
+          onClose={() => setAiPanelTab(null)}
+        />
+      )}
 
       {/* Right Thread / Pins / Channel Governance / Profile Drawer */}
       {drawer && (

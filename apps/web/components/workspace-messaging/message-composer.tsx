@@ -1,12 +1,34 @@
 "use client";
 
 import * as React from "react";
-import { AtSign, Bold, Code, Italic, Link2, Presentation, Quote, SendHorizontal, Video, X } from "lucide-react";
+import {
+  AtSign,
+  Bold,
+  Clock,
+  Code,
+  Italic,
+  Link2,
+  Mic,
+  MicOff,
+  Presentation,
+  Quote,
+  SendHorizontal,
+  Sparkles,
+  Video,
+  X,
+} from "lucide-react";
 import type { WorkspacePresence } from "@repo/contracts/workspace-messaging";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import type { MessageAttachmentCard } from "@/lib/workspace-messaging/api";
+import type { MessageAttachmentCard, WorkspaceMessage } from "@/lib/workspace-messaging/api";
+import {
+  readRoomDraft,
+  writeRoomDraft,
+  type AiRewriteTone,
+  type SmartReplyOption,
+  type WorkspaceScheduledMessage,
+} from "@/lib/workspace-messaging/ai-api";
 import { UserPresenceAvatar } from "./presence-badge";
 
 export interface MentionCandidate {
@@ -27,6 +49,11 @@ export function parseSlashCommand(
     onSetStatus: (text: string) => void;
     onToggleDnd: () => void;
     onMuteRoom: () => void;
+    onAskAi?: (prompt: string) => void;
+    onSummarize?: () => void;
+    onExtractActions?: () => void;
+    onCreatePoll?: (question: string, options: string[]) => void;
+    onRemind?: (title: string) => void;
   },
 ): SlashCommandResult {
   const trimmed = raw.trim();
@@ -49,6 +76,38 @@ export function parseSlashCommand(
     case "/mute":
       handlers.onMuteRoom();
       return { handled: true };
+    case "/ai":
+      if (arg && handlers.onAskAi) {
+        handlers.onAskAi(arg);
+        return { handled: true };
+      }
+      return { handled: false };
+    case "/summary":
+      if (handlers.onSummarize) {
+        handlers.onSummarize();
+        return { handled: true };
+      }
+      return { handled: false };
+    case "/actions":
+      if (handlers.onExtractActions) {
+        handlers.onExtractActions();
+        return { handled: true };
+      }
+      return { handled: false };
+    case "/poll": {
+      const parts = arg.split("|").map((p) => p.trim()).filter(Boolean);
+      if (parts.length >= 3 && handlers.onCreatePoll) {
+        handlers.onCreatePoll(parts[0]!, parts.slice(1));
+        return { handled: true };
+      }
+      return { handled: false };
+    }
+    case "/remind":
+      if (arg && handlers.onRemind) {
+        handlers.onRemind(arg);
+        return { handled: true };
+      }
+      return { handled: false };
     case "/shrug":
       return { handled: false, transformedText: `${arg ? `${arg} ` : ""}¯\\_(ツ)_/¯` };
     default:
@@ -56,37 +115,88 @@ export function parseSlashCommand(
   }
 }
 
+const TONE_OPTIONS: readonly { id: AiRewriteTone; label: string }[] = [
+  { id: "professional", label: "更专业" },
+  { id: "concise", label: "更简洁" },
+  { id: "friendly", label: "更亲和" },
+  { id: "bilingual", label: "中英双语" },
+  { id: "bullets", label: "结构化要点" },
+];
+
 export function MessageComposer({
+  roomId,
   placeholder,
   candidates,
   typingNames,
+  aiThinking,
+  smartReplies = [],
+  quotedMessage,
+  scheduledMessages = [],
   disabled,
+  onClearQuote,
   onTyping,
   onSend,
+  onScheduleSend,
+  onCancelScheduled,
+  onRewriteDraft,
+  onEditLastOwnMessage,
   onSlashCommand,
 }: {
+  roomId?: string;
   placeholder: string;
   candidates: readonly MentionCandidate[];
   typingNames: readonly string[];
+  aiThinking?: boolean;
+  smartReplies?: readonly SmartReplyOption[];
+  quotedMessage?: WorkspaceMessage | null;
+  scheduledMessages?: readonly WorkspaceScheduledMessage[];
   disabled?: boolean;
+  onClearQuote?: () => void;
   onTyping: (isTyping: boolean) => void;
   onSend: (payload: { text: string; mentionedUserIds: string[]; attachments: MessageAttachmentCard[] }) => void;
+  onScheduleSend?: (text: string, sendAtIso: string) => Promise<void>;
+  onCancelScheduled?: (scheduledId: string) => Promise<void>;
+  onRewriteDraft?: (text: string, tone: AiRewriteTone) => Promise<string>;
+  onEditLastOwnMessage?: () => void;
   onSlashCommand: {
     onStartHuddle: (mode: "audio" | "3d") => void;
     onSetStatus: (text: string) => void;
     onToggleDnd: () => void;
     onMuteRoom: () => void;
+    onAskAi?: (prompt: string) => void;
+    onSummarize?: () => void;
+    onExtractActions?: () => void;
+    onCreatePoll?: (question: string, options: string[]) => void;
+    onRemind?: (title: string) => void;
   };
 }) {
-  const [text, setText] = React.useState("");
+  const [text, setText] = React.useState(() => (roomId ? readRoomDraft(roomId) : ""));
   const [mentionedIds, setMentionedIds] = React.useState<Set<string>>(() => new Set());
   const [mentionQuery, setMentionQuery] = React.useState<string | null>(null);
   const [attachments, setAttachments] = React.useState<MessageAttachmentCard[]>([]);
   const [addingLink, setAddingLink] = React.useState(false);
   const [linkTitle, setLinkTitle] = React.useState("");
   const [linkUrl, setLinkUrl] = React.useState("");
+  const [showRewrite, setShowRewrite] = React.useState(false);
+  const [rewriting, setRewriting] = React.useState(false);
+  const [showSchedule, setShowSchedule] = React.useState(false);
+  const [dictating, setDictating] = React.useState(false);
+  const recognitionRef = React.useRef<{ stop: () => void } | null>(null);
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
   const typingTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Restore saved draft when switching rooms
+  React.useEffect(() => {
+    setText(roomId ? readRoomDraft(roomId) : "");
+    setMentionQuery(null);
+    setShowRewrite(false);
+    setShowSchedule(false);
+  }, [roomId]);
+
+  // Persist draft per room
+  React.useEffect(() => {
+    if (roomId) writeRoomDraft(roomId, text);
+  }, [roomId, text]);
 
   const filteredCandidates = React.useMemo(() => {
     if (mentionQuery === null) return [];
@@ -104,6 +214,7 @@ export function MessageComposer({
 
   React.useEffect(() => () => {
     if (typingTimer.current) clearTimeout(typingTimer.current);
+    recognitionRef.current?.stop();
   }, []);
 
   const wrapSelection = (prefix: string, suffix = prefix) => {
@@ -128,28 +239,86 @@ export function MessageComposer({
     textareaRef.current?.focus();
   };
 
+  const toggleVoiceDictation = () => {
+    if (dictating) {
+      recognitionRef.current?.stop();
+      recognitionRef.current = null;
+      setDictating(false);
+      return;
+    }
+    const win = window as unknown as {
+      SpeechRecognition?: new () => {
+        lang: string;
+        interimResults: boolean;
+        onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+        onerror: (() => void) | null;
+        onend: (() => void) | null;
+        start: () => void;
+        stop: () => void;
+      };
+      webkitSpeechRecognition?: new () => {
+        lang: string;
+        interimResults: boolean;
+        onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+        onerror: (() => void) | null;
+        onend: (() => void) | null;
+        start: () => void;
+        stop: () => void;
+      };
+    };
+    const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
+    if (!SpeechRec) return;
+    const rec = new SpeechRec();
+    rec.lang = "zh-CN";
+    rec.interimResults = false;
+    rec.onresult = (event) => {
+      const transcript = event.results[event.results.length - 1]?.[0]?.transcript ?? "";
+      if (transcript) setText((prev) => `${prev}${prev ? " " : ""}${transcript}`);
+    };
+    rec.onerror = () => setDictating(false);
+    rec.onend = () => setDictating(false);
+    recognitionRef.current = rec;
+    setDictating(true);
+    rec.start();
+  };
+
   const submit = () => {
     const trimmed = text.trim();
     if (!trimmed || disabled) return;
 
+    // @AI invocation directly from composer
+    if (/^@ai\s+/i.test(trimmed) && onSlashCommand.onAskAi) {
+      onSlashCommand.onAskAi(trimmed.replace(/^@ai\s+/i, "").trim());
+      setText("");
+      if (roomId) writeRoomDraft(roomId, "");
+      onTyping(false);
+      return;
+    }
+
     const slash = parseSlashCommand(trimmed, onSlashCommand);
     if (slash.handled) {
       setText("");
+      if (roomId) writeRoomDraft(roomId, "");
       setMentionQuery(null);
       onTyping(false);
       return;
     }
 
-    const finalText = slash.transformedText ?? trimmed;
+    const quotePrefix = quotedMessage
+      ? `> ${quotedMessage.authorDisplayName ?? quotedMessage.authorUserId}：${quotedMessage.text.slice(0, 100)}\n`
+      : "";
+    const finalText = `${quotePrefix}${slash.transformedText ?? trimmed}`;
     onSend({
       text: finalText,
       mentionedUserIds: [...mentionedIds],
       attachments,
     });
     setText("");
+    if (roomId) writeRoomDraft(roomId, "");
     setMentionedIds(new Set());
     setAttachments([]);
     setMentionQuery(null);
+    onClearQuote?.();
     onTyping(false);
   };
 
@@ -160,15 +329,83 @@ export function MessageComposer({
     setMentionQuery(match ? match[1]! : null);
   };
 
+  const scheduleAt = async (offsetMinutes: number) => {
+    if (!text.trim() || !onScheduleSend) return;
+    const sendAt = new Date(Date.now() + offsetMinutes * 60_000).toISOString();
+    await onScheduleSend(text.trim(), sendAt);
+    setText("");
+    if (roomId) writeRoomDraft(roomId, "");
+    setShowSchedule(false);
+  };
+
   return (
     <div className="shrink-0 border-t border-border bg-background px-4 pb-3 pt-2">
+      {/* Scheduled Messages Strip */}
+      {scheduledMessages.length > 0 && (
+        <div className="mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/40 px-2.5 py-1.5 text-xs">
+          <Clock className="h-3.5 w-3.5 text-primary" aria-hidden />
+          <span className="font-medium">已排期 {scheduledMessages.length} 条消息</span>
+          {scheduledMessages.slice(0, 2).map((s) => (
+            <span key={s.scheduledId} className="inline-flex items-center gap-1 rounded bg-background px-2 py-0.5 text-[11px]">
+              <span className="max-w-36 truncate">{s.text}</span>
+              <span className="text-muted-foreground">({new Date(s.sendAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })})</span>
+              {onCancelScheduled && (
+                <button
+                  type="button"
+                  aria-label="取消定时发送"
+                  onClick={() => void onCancelScheduled(s.scheduledId)}
+                  className="text-muted-foreground transition-colors hover:text-destructive"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              )}
+            </span>
+          ))}
+        </div>
+      )}
+
+      {/* AI Smart Reply Suggestions */}
+      {smartReplies.length > 0 && !text && (
+        <div className="mb-2 flex flex-wrap items-center gap-1.5" data-testid="ai-smart-replies">
+          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-primary">
+            <Sparkles className="h-3 w-3" aria-hidden />AI 建议回复：
+          </span>
+          {smartReplies.map((opt) => (
+            <button
+              key={opt.label}
+              type="button"
+              onClick={() => {
+                if (opt.intent === "huddle") {
+                  onSlashCommand.onStartHuddle("3d");
+                } else {
+                  setText(opt.text);
+                  textareaRef.current?.focus();
+                }
+              }}
+              className="rounded-full border border-primary/30 bg-primary/5 px-2.5 py-0.5 text-[11px] text-foreground transition-colors hover:bg-primary/15"
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Quote-Reply Banner */}
+      {quotedMessage && (
+        <div className="mb-2 flex items-center justify-between gap-2 rounded-lg border-l-2 border-primary bg-muted/50 px-3 py-1.5 text-xs">
+          <div className="min-w-0 flex-1">
+            <span className="font-semibold text-foreground">引用 {quotedMessage.authorDisplayName ?? quotedMessage.authorUserId}：</span>
+            <span className="ml-1 truncate text-muted-foreground">{quotedMessage.text.slice(0, 120)}</span>
+          </div>
+          <button type="button" aria-label="取消引用" onClick={onClearQuote} className="text-muted-foreground transition-colors hover:text-foreground">
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
       {/* Mention Autocomplete Popover */}
       {mentionQuery !== null && filteredCandidates.length > 0 && (
-        <div
-          role="listbox"
-          aria-label="选择要提及的同事"
-          className="mb-2 max-h-48 overflow-y-auto rounded-lg border border-border bg-popover p-1 shadow-md"
-        >
+        <div role="listbox" aria-label="选择要提及的同事" className="mb-2 max-h-48 overflow-y-auto rounded-lg border border-border bg-popover p-1 shadow-md">
           {filteredCandidates.map((c) => (
             <button
               key={c.userId}
@@ -183,14 +420,55 @@ export function MessageComposer({
         </div>
       )}
 
+      {/* AI Rewrite Popover */}
+      {showRewrite && onRewriteDraft && (
+        <div className="mb-2 flex flex-wrap items-center gap-1.5 rounded-lg border border-primary/30 bg-popover p-2 text-xs shadow-sm">
+          <span className="font-medium text-primary">AI 润色：</span>
+          {TONE_OPTIONS.map((opt) => (
+            <Button
+              key={opt.id}
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={rewriting || !text.trim()}
+              className="h-6 px-2 text-[11px]"
+              onClick={() => {
+                setRewriting(true);
+                void onRewriteDraft(text, opt.id)
+                  .then((next) => {
+                    setText(next);
+                    setShowRewrite(false);
+                  })
+                  .finally(() => setRewriting(false));
+              }}
+            >
+              {opt.label}
+            </Button>
+          ))}
+        </div>
+      )}
+
+      {/* Schedule Popover */}
+      {showSchedule && onScheduleSend && (
+        <div className="mb-2 flex flex-wrap items-center gap-1.5 rounded-lg border border-border bg-popover p-2 text-xs shadow-sm">
+          <span className="font-medium">定时发送：</span>
+          <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-[11px]" disabled={!text.trim()} onClick={() => void scheduleAt(30)}>
+            30 分钟后
+          </Button>
+          <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-[11px]" disabled={!text.trim()} onClick={() => void scheduleAt(60)}>
+            1 小时后
+          </Button>
+          <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-[11px]" disabled={!text.trim()} onClick={() => void scheduleAt(60 * 12)}>
+            明天上午
+          </Button>
+        </div>
+      )}
+
       {/* Pending Attachments */}
       {attachments.length > 0 && (
         <div className="mb-2 flex flex-wrap gap-1.5">
           {attachments.map((att, idx) => (
-            <span
-              key={`${att.title}-${idx}`}
-              className="inline-flex items-center gap-1.5 rounded-md border border-border bg-muted/60 px-2 py-1 text-xs"
-            >
+            <span key={`${att.title}-${idx}`} className="inline-flex items-center gap-1.5 rounded-md border border-border bg-muted/60 px-2 py-1 text-xs">
               <span>{att.title}</span>
               <button
                 type="button"
@@ -207,28 +485,15 @@ export function MessageComposer({
 
       {addingLink && (
         <div className="mb-2 flex flex-wrap items-center gap-1.5 rounded-lg border border-border bg-muted/40 p-2">
-          <Input
-            value={linkTitle}
-            onChange={(e) => setLinkTitle(e.target.value)}
-            placeholder="卡片标题（如：评审白板 / 设计文档）"
-            className="h-7 min-w-36 flex-1 text-xs"
-          />
-          <Input
-            value={linkUrl}
-            onChange={(e) => setLinkUrl(e.target.value)}
-            placeholder="https://..."
-            className="h-7 min-w-44 flex-1 text-xs"
-          />
+          <Input value={linkTitle} onChange={(e) => setLinkTitle(e.target.value)} placeholder="卡片标题" className="h-7 min-w-36 flex-1 text-xs" />
+          <Input value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)} placeholder="https://..." className="h-7 min-w-44 flex-1 text-xs" />
           <Button
             type="button"
             size="sm"
             className="h-7 text-xs"
             onClick={() => {
               if (!linkTitle.trim()) return;
-              setAttachments((prev) => [
-                ...prev,
-                { kind: "link", title: linkTitle.trim(), url: linkUrl.trim() || undefined },
-              ]);
+              setAttachments((prev) => [...prev, { kind: "link", title: linkTitle.trim(), url: linkUrl.trim() || undefined }]);
               setLinkTitle("");
               setLinkUrl("");
               setAddingLink(false);
@@ -236,16 +501,14 @@ export function MessageComposer({
           >
             添加
           </Button>
-          <Button type="button" size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setAddingLink(false)}>
-            取消
-          </Button>
+          <Button type="button" size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setAddingLink(false)}>取消</Button>
         </div>
       )}
 
       <div className="rounded-xl border border-border bg-card focus-within:border-primary/60 focus-within:ring-1 focus-within:ring-primary/30">
-        {/* Formatting Toolbar */}
-        <div className="flex items-center gap-0.5 border-b border-border/60 px-2 py-1">
-          <Button type="button" size="icon" variant="ghost" className="h-7 w-7" title="加粗" aria-label="加粗" onClick={() => wrapSelection("**")}>
+        {/* Formatting & AI Toolbar */}
+        <div className="flex flex-wrap items-center gap-0.5 border-b border-border/60 px-2 py-1">
+          <Button type="button" size="icon" variant="ghost" className="h-7 w-7" title="加粗" aria-label="加粗" onClick={() => wrapSelection("*".repeat(2))}>
             <Bold className="h-3.5 w-3.5" />
           </Button>
           <Button type="button" size="icon" variant="ghost" className="h-7 w-7" title="斜体" aria-label="斜体" onClick={() => wrapSelection("*")}>
@@ -258,26 +521,10 @@ export function MessageComposer({
             <Quote className="h-3.5 w-3.5" />
           </Button>
           <div className="mx-1 h-4 w-px bg-border" />
-          <Button
-            type="button"
-            size="icon"
-            variant="ghost"
-            className="h-7 w-7"
-            title="提及同事 (@)"
-            aria-label="提及同事"
-            onClick={() => handleChange(`${text}${text.endsWith(" ") || !text ? "" : " "}@`)}
-          >
+          <Button type="button" size="icon" variant="ghost" className="h-7 w-7" title="提及同事 (@)" aria-label="提及同事" onClick={() => handleChange(`${text}${text.endsWith(" ") || !text ? "" : " "}@`)}>
             <AtSign className="h-3.5 w-3.5" />
           </Button>
-          <Button
-            type="button"
-            size="icon"
-            variant="ghost"
-            className="h-7 w-7"
-            title="插入链接卡片"
-            aria-label="插入链接卡片"
-            onClick={() => setAddingLink((v) => !v)}
-          >
+          <Button type="button" size="icon" variant="ghost" className="h-7 w-7" title="插入链接卡片" aria-label="插入链接卡片" onClick={() => setAddingLink((v) => !v)}>
             <Link2 className="h-3.5 w-3.5" />
           </Button>
           <Button
@@ -288,14 +535,33 @@ export function MessageComposer({
             title="附加协作白板卡片"
             aria-label="附加协作白板卡片"
             onClick={() =>
-              setAttachments((prev) => [
-                ...prev,
-                { kind: "whiteboard", title: "3D 讨论室共享白板", subtitle: "点击右侧 Huddle / 3D 空间实时协同" },
-              ])
+              setAttachments((prev) => [...prev, { kind: "whiteboard", title: "3D 讨论室共享白板", subtitle: "点击右侧 Huddle / 3D 空间实时协同" }])
             }
           >
             <Presentation className="h-3.5 w-3.5" />
           </Button>
+          <Button
+            type="button"
+            size="icon"
+            variant={dictating ? "primary" : "ghost"}
+            className="h-7 w-7"
+            title="语音听写转文字"
+            aria-label="语音听写转文字"
+            onClick={toggleVoiceDictation}
+          >
+            {dictating ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
+          </Button>
+          {onRewriteDraft && (
+            <Button
+              type="button"
+              size="sm"
+              variant={showRewrite ? "secondary" : "ghost"}
+              className="h-7 gap-1 px-2 text-xs text-primary transition-colors hover:text-primary/80"
+              onClick={() => setShowRewrite((v) => !v)}
+            >
+              <Sparkles className="h-3.5 w-3.5" aria-hidden />AI 润色
+            </Button>
+          )}
           <div className="flex-1" />
           <Button
             type="button"
@@ -316,6 +582,11 @@ export function MessageComposer({
             disabled={disabled}
             onChange={(e) => handleChange(e.target.value)}
             onKeyDown={(e) => {
+              if (e.key === "ArrowUp" && !text && onEditLastOwnMessage) {
+                e.preventDefault();
+                onEditLastOwnMessage();
+                return;
+              }
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
                 submit();
@@ -328,6 +599,20 @@ export function MessageComposer({
               "max-h-36 min-h-[2.5rem] flex-1 resize-none rounded-md bg-transparent px-1 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring placeholder:text-muted-foreground",
             )}
           />
+          {onScheduleSend && (
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              className="h-8 w-8 shrink-0"
+              disabled={disabled || !text.trim()}
+              title="定时发送"
+              aria-label="定时发送"
+              onClick={() => setShowSchedule((v) => !v)}
+            >
+              <Clock className="h-3.5 w-3.5" />
+            </Button>
+          )}
           <Button
             type="button"
             size="sm"
@@ -342,10 +627,14 @@ export function MessageComposer({
         </div>
       </div>
 
-      {/* Typing Indicator & Slash Hint */}
+      {/* Typing & AI Thinking Indicator */}
       <div className="mt-1 flex min-h-4 items-center justify-between px-1 text-[11px] text-muted-foreground">
         <span aria-live="polite">
-          {typingNames.length > 0 ? `${typingNames.slice(0, 3).join("、")} 正在输入…` : "Enter 发送 · Shift+Enter 换行 · 支持 /3d /huddle /status /dnd"}
+          {aiThinking
+            ? "✨ WorkspaceX AI 正在分析上下文并生成回复…"
+            : typingNames.length > 0
+              ? `${typingNames.slice(0, 3).join("、")} 正在输入…`
+              : "支持 @AI 提问 · /summary /actions /poll /3d · 空输入框按 ↑ 编辑上一条"}
         </span>
         {text.length > 8000 && <span>{text.length}/10000</span>}
       </div>
