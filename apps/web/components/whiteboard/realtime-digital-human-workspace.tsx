@@ -1,13 +1,14 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { Mic, PhoneOff, Volume2, VolumeX } from "lucide-react";
 import { CopilotKitV2Panel } from "@/components/chat/copilotkit-v2-panel";
 import { Button } from "@/components/ui/button";
 import { LiveBoard } from "./live-board";
 import { describeOmniStartFailure, openOmniConversation, type OmniConversationHandle } from "@/lib/live-omni-conversation";
 
-export function RealtimeDigitalHumanWorkspace({ boardId }: { boardId: string }): JSX.Element {
+export function RealtimeDigitalHumanWorkspace({ boardId, returnTo }: { boardId: string; returnTo?: string }): JSX.Element {
   const [selectedObjectIds, setSelectedObjectIds] = useState<string[]>([]);
   const [speechEnabled, setSpeechEnabled] = useState(true);
   const [avatarState, setAvatarState] = useState<"idle" | "listening" | "thinking" | "speaking">("idle");
@@ -16,6 +17,17 @@ export function RealtimeDigitalHumanWorkspace({ boardId }: { boardId: string }):
   const [userTranscript, setUserTranscript] = useState("");
   const [assistantTranscript, setAssistantTranscript] = useState("");
   const liveHandle = useRef<OmniConversationHandle | null>(null);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      const handle = liveHandle.current;
+      liveHandle.current = null;
+      if (handle) void handle.stop();
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    };
+  }, []);
 
   const speak = useCallback((text: string) => {
     if (!speechEnabled || typeof window === "undefined" || !("speechSynthesis" in window)) return;
@@ -33,7 +45,8 @@ export function RealtimeDigitalHumanWorkspace({ boardId }: { boardId: string }):
     setAvatarState("idle");
   }, []);
 
-  const stateLabel = { idle: "在线待命", listening: "正在聆听", thinking: "正在思考", speaking: "正在回答" }[avatarState];
+  const stateLabel = liveStatus === "connecting" ? "正在连接" : liveStatus === "idle" && avatarState === "idle" ? "通话未开始" :
+    { idle: "通话已连接", listening: "正在聆听", thinking: "正在思考", speaking: "正在回答" }[avatarState];
 
   const toggleLiveConversation = useCallback(async () => {
     if (liveHandle.current) {
@@ -45,13 +58,16 @@ export function RealtimeDigitalHumanWorkspace({ boardId }: { boardId: string }):
       return;
     }
     setLiveError(null);
-    setUserTranscript("");
-    setAssistantTranscript("");
     setLiveStatus("connecting");
     stopSpeech();
     try {
-      liveHandle.current = await openOmniConversation(boardId, {
-        onReady: () => setLiveStatus("live"),
+      const handle = await openOmniConversation(boardId, {
+        onReady: () => {
+          if (!mounted.current) return;
+          setUserTranscript("");
+          setAssistantTranscript("");
+          setLiveStatus("live");
+        },
         onUserSpeech: (speaking) => setAvatarState(speaking ? "listening" : "thinking"),
         onUserTranscript: (text, final) => setUserTranscript((current) => final ? text : text || current),
         onAssistantTranscript: (text, final) => setAssistantTranscript((current) => final ? text : `${current}${text}`),
@@ -59,6 +75,8 @@ export function RealtimeDigitalHumanWorkspace({ boardId }: { boardId: string }):
         onError: (message) => { setLiveError(message); setAvatarState("idle"); },
         onClosed: () => { liveHandle.current = null; setLiveStatus("idle"); setAvatarState("idle"); },
       });
+      if (!mounted.current) await handle.stop();
+      else liveHandle.current = handle;
     } catch (error) {
       setLiveStatus("idle");
       setAvatarState("idle");
@@ -67,13 +85,13 @@ export function RealtimeDigitalHumanWorkspace({ boardId }: { boardId: string }):
   }, [boardId, stopSpeech]);
 
   return (
-    <div className="grid h-screen min-h-0 grid-cols-[minmax(0,1fr)_420px] bg-background">
-      <div className="min-w-0"><LiveBoard boardId={boardId} onSelectionChange={setSelectedObjectIds} /></div>
-      <aside className="flex min-h-0 flex-col border-l border-border bg-card" data-testid="realtime-digital-human-panel">
+    <div className="grid min-h-svh min-w-0 bg-background lg:h-svh lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_23rem]">
+      <div className="h-[48svh] min-h-72 min-w-0 lg:h-auto"><LiveBoard boardId={boardId} onSelectionChange={setSelectedObjectIds} /></div>
+      <aside className="flex min-h-0 min-w-0 flex-col border-t border-border bg-card lg:border-l lg:border-t-0" data-testid="realtime-digital-human-panel">
         <header className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
           <div>
-            <h1 className="text-14 font-semibold">实时数字人 POC</h1>
-            <p className="text-11 text-muted-foreground">本地 ASR · Agent Runtime · 当前白板选区</p>
+            <h1 className="text-16 font-semibold">白板语音协作</h1>
+            {returnTo && <Link href={returnTo} className="text-12 text-primary underline">返回项目室</Link>}
           </div>
           <Button
             size="sm"
@@ -84,40 +102,29 @@ export function RealtimeDigitalHumanWorkspace({ boardId }: { boardId: string }):
             {speechEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
           </Button>
         </header>
-        <section className="relative overflow-hidden border-b border-border bg-gradient-to-b from-primary/10 via-background to-background px-4 py-5" data-testid="digital-human-avatar" data-state={avatarState}>
-          <div className="pointer-events-none absolute inset-x-8 top-7 h-28 rounded-full bg-primary/15 blur-3xl" />
-          <div className="relative mx-auto flex w-fit flex-col items-center gap-3">
-            <div className={`relative flex h-36 w-36 items-center justify-center rounded-full border border-primary/30 bg-card shadow-xl ${avatarState === "speaking" ? "animate-pulse" : ""}`}>
-              <div className={`absolute inset-2 rounded-full border-2 border-primary/20 ${avatarState === "thinking" ? "animate-spin border-t-primary" : ""}`} />
-              <svg viewBox="0 0 160 160" className="h-32 w-32" role="img" aria-label={`数字人 Avatar，${stateLabel}`}>
-                <defs><linearGradient id="avatar-skin" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#f8d9c5"/><stop offset="1" stopColor="#dcae96"/></linearGradient><linearGradient id="avatar-shirt" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#7c3aed"/><stop offset="1" stopColor="#2563eb"/></linearGradient></defs>
-                <path d="M26 150c4-31 22-45 54-45s50 14 54 45" fill="url(#avatar-shirt)"/>
-                <ellipse cx="80" cy="67" rx="42" ry="49" fill="url(#avatar-skin)"/>
-                <path d="M39 65c-2-35 19-52 43-52 25 0 44 17 42 52-9-8-16-20-18-31-17 17-40 25-67 31Z" fill="#27272a"/>
-                <g className={avatarState === "listening" ? "animate-pulse" : ""} fill="currentColor"><ellipse cx="63" cy="70" rx="4" ry="5"/><ellipse cx="97" cy="70" rx="4" ry="5"/></g>
-                <path d="M69 91q11 9 22 0" fill="none" stroke="#9f4f55" strokeWidth="3" strokeLinecap="round"/>
-                {avatarState === "speaking" ? <ellipse cx="80" cy="93" rx="9" ry="6" fill="#9f4f55" /> : null}
-                <circle cx="119" cy="43" r="7" fill="#22c55e" stroke="white" strokeWidth="3"/>
-              </svg>
-              {avatarState === "speaking" ? <div className="absolute -bottom-2 flex h-8 items-center gap-1 rounded-full border bg-background px-3 shadow" aria-hidden>{[1,2,3,4,5].map((bar) => <span key={bar} className="w-1 animate-pulse rounded-full bg-primary" style={{ height: `${8 + (bar % 3) * 5}px`, animationDelay: `${bar * 90}ms` }} />)}</div> : null}
-            </div>
-            <div className="text-center"><p className="text-16 font-semibold">WorkspaceX 数字人</p><p className="mt-1 text-12 text-muted-foreground" role="status">{stateLabel}</p></div>
+        <div className="flex items-center gap-3 border-b border-border bg-accent/40 px-4 py-3" data-testid="digital-human-avatar" data-state={avatarState}>
+          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-card text-primary"><Mic aria-hidden className="size-4" /></span>
+          <div>
+            <p className="text-14 font-semibold">WorkspaceX 数字人</p>
+            <p className="text-12 text-muted-foreground" role="status">{stateLabel}</p>
           </div>
-        </section>
-        <div className="flex items-center justify-between border-b border-border-subtle px-4 py-2 text-11 text-muted-foreground">
-          <span>Board: {boardId}</span><span>已选 {selectedObjectIds.length} 个对象</span>
+          {selectedObjectIds.length > 0 && <p className="ml-auto text-12 text-muted-foreground">已选 {selectedObjectIds.length} 项</p>}
         </div>
-        <section className="space-y-2 border-b border-border px-4 py-3" aria-label="Qwen 实时语音通话">
+        <section className="space-y-2 border-b border-border px-4 py-3" aria-label="实时语音通话">
           <Button className="w-full" variant={liveStatus === "live" ? "destructive" : "primary"} onClick={() => void toggleLiveConversation()} disabled={liveStatus === "connecting"}>
             {liveStatus === "live" ? <PhoneOff className="mr-2 h-4 w-4" /> : <Mic className="mr-2 h-4 w-4" />}
-            {liveStatus === "connecting" ? "正在连接 Qwen Realtime…" : liveStatus === "live" ? "结束实时通话" : "开始实时对话"}
+            {liveStatus === "connecting" ? "正在连接…" : liveStatus === "live" ? "结束实时通话" : liveError ? "重试实时对话" : "开始实时对话"}
           </Button>
-          {liveStatus === "live" ? <p className="text-11 text-primary" role="status">已连接 Qwen Realtime · 四月 Maia，自然对话中，可随时打断</p> : null}
+          {liveStatus === "live" && <p className="text-12 text-muted-foreground">你可以随时打断。通话转写在当前页面查看。</p>}
           {userTranscript ? <p className="text-12"><span className="font-medium">你：</span>{userTranscript}</p> : null}
           {assistantTranscript ? <p className="text-12"><span className="font-medium">数字人：</span>{assistantTranscript}</p> : null}
-          {liveError ? <p className="text-12 text-destructive" role="alert">{liveError}</p> : null}
+          {liveError && <div className="rounded-md border border-border bg-muted/40 p-3 text-12" role="alert">
+            <p className="font-medium">{liveError}</p>
+            <p className="mt-1 text-muted-foreground">{returnTo ? "回到项目室，可把任务转为文字并共享给组员。" : "你可以在下方继续输入文字。"}</p>
+            {returnTo && <Link href={returnTo} className="mt-2 inline-block text-primary underline">回项目室交代任务</Link>}
+          </div>}
         </section>
-        <div className="min-h-0 flex-1">
+        <div className="min-h-64 flex-1 overflow-auto">
           <CopilotKitV2Panel
             realtimeContext={{ boardId, selectedObjectIds }}
             onAssistantText={speak}

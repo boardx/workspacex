@@ -18,7 +18,7 @@ describe("confirm and generate the next research step", () => {
     vi.mocked(getResearchRuntime).mockResolvedValue(before);
     vi.mocked(executeResearchRuntime).mockImplementationOnce((_input, callback) => { emit = callback; return new Promise(resolve => { confirm = resolve; }); });
     render(<GuidedResearchLive sessionId={before.sessionId} onBack={vi.fn()} />);
-    fireEvent.click(await screen.findByRole("button", { name: from === "directions" ? "生成研究计划" : from === "outline" ? "生成报告" : "确认并继续" }));
+    fireEvent.click(await screen.findByRole("button", { name: from === "directions" ? "生成研究计划" : from === "outline" ? "生成报告" : "下一步：研究计划" }));
     if (from === "outline") {
       const destination = within(screen.getByRole("navigation", {name:"研究步骤"})).getByRole("button", {name:/生成报告/});
       expect(destination).toHaveAttribute("aria-current", "step");
@@ -41,7 +41,7 @@ describe("confirm and generate the next research step", () => {
     vi.mocked(getResearchRuntime).mockResolvedValue(before);
     vi.mocked(executeResearchRuntime).mockResolvedValue({ ...before, version: 5, errorCode: "RESEARCH_WORKFLOW_UNAVAILABLE" });
     render(<GuidedResearchLive sessionId={before.sessionId} onBack={vi.fn()} />);
-    fireEvent.click(await screen.findByRole("button", { name: "确认并继续" }));
+    fireEvent.click(await screen.findByRole("button", { name: "下一步：研究计划" }));
     await waitFor(() => expect(screen.queryByTestId("research-step-loading")).not.toBeInTheDocument());
     expect(screen.getByTestId("research-flow-brief")).toBeInTheDocument();
     expect(executeResearchRuntime).toHaveBeenCalledTimes(1);
@@ -52,7 +52,7 @@ describe("confirm and generate the next research step", () => {
     vi.mocked(executeResearchRuntime).mockResolvedValueOnce({ ...after, version: 5, errorCode: "RESEARCH_WORKFLOW_UNAVAILABLE" })
       .mockResolvedValueOnce({ ...runtimeFixture("outline"), version: 7 });
     render(<GuidedResearchLive sessionId={before.sessionId} onBack={vi.fn()} />);
-    fireEvent.click(await screen.findByRole("button", { name: "确认并继续" }));
+    fireEvent.click(await screen.findByRole("button", { name: "下一步：研究计划" }));
     await screen.findByRole("alert");
     expect(screen.getByTestId("research-flow-directions")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "重新生成本步骤" })).not.toBeInTheDocument();
@@ -66,7 +66,7 @@ describe("confirm and generate the next research step", () => {
       .mockResolvedValueOnce(runtimeFixture("brief", "second"));
     vi.mocked(executeResearchRuntime).mockImplementation(() => new Promise(resolve => { confirm = resolve; }));
     const view = render(<GuidedResearchLive sessionId="first" onBack={vi.fn()} />);
-    fireEvent.click(await screen.findByRole("button", { name: "确认并继续" }));
+    fireEvent.click(await screen.findByRole("button", { name: "下一步：研究计划" }));
     view.rerender(<GuidedResearchLive sessionId="second" onBack={vi.fn()} />);
     await screen.findByDisplayValue("储能研究");
     await act(async () => { confirm({ ...runtimeFixture("directions", "first"), version: 5 }); });
@@ -84,7 +84,7 @@ it("does not auto-generate from a newer collaborator snapshot", async () => {
   vi.useFakeTimers();
   try {
     await act(async () => { render(<GuidedResearchLive sessionId={before.sessionId} onBack={vi.fn()} />); });
-    fireEvent.click(screen.getByRole("button", { name: "确认并继续" }));
+    fireEvent.click(screen.getByRole("button", { name: "下一步：研究计划" }));
     await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
     await act(async () => { confirm({ ...runtimeFixture("directions"), version: 5 }); });
     expect(executeResearchRuntime).toHaveBeenCalledTimes(1);
@@ -98,7 +98,7 @@ it("does not resume an old confirmation after switching away and back to the sam
     .mockResolvedValueOnce(runtimeFixture("brief", "second")).mockResolvedValueOnce(runtimeFixture("brief", "first"));
   vi.mocked(executeResearchRuntime).mockImplementation(() => new Promise(resolve => { confirm = resolve; }));
   const view = render(<GuidedResearchLive sessionId="first" onBack={vi.fn()} />);
-  fireEvent.click(await screen.findByRole("button", { name: "确认并继续" }));
+  fireEvent.click(await screen.findByRole("button", { name: "下一步：研究计划" }));
   view.rerender(<GuidedResearchLive sessionId="second" onBack={vi.fn()} />);
   await screen.findByDisplayValue("储能研究");
   view.rerender(<GuidedResearchLive sessionId="first" onBack={vi.fn()} />);
@@ -114,7 +114,7 @@ it("restores the next step without a redundant conflict panel when there is no l
   vi.mocked(getResearchRuntime).mockResolvedValueOnce(before).mockResolvedValue(next);
   vi.mocked(executeResearchRuntime).mockRejectedValueOnce(new Error("disconnected"));
   render(<GuidedResearchLive sessionId={before.sessionId} onBack={vi.fn()} />);
-  fireEvent.click(await screen.findByRole("button", { name: "确认并继续" }));
+  fireEvent.click(await screen.findByRole("button", { name: "下一步：研究计划" }));
   await waitFor(() => expect(screen.queryByTestId("research-step-loading")).not.toBeInTheDocument());
   expect(screen.getByTestId("research-flow-directions")).toBeInTheDocument();
   expect(screen.queryByTestId("research-recovery")).not.toBeInTheDocument();
@@ -129,7 +129,7 @@ it.each(["brief", "directions", "outline"] as const)("reconfirms an available hi
   let finish!: (value: GuidedResearchRuntime) => void;
   vi.mocked(executeResearchRuntime).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
   render(<GuidedResearchLive sessionId={current.sessionId} initialNode={node} onBack={vi.fn()} />);
-  const confirm = await screen.findByRole("button", { name: node === "directions" ? "生成研究计划" : node === "outline" ? "生成报告" : "确认并继续" });
+  const confirm = await screen.findByRole("button", { name: node === "directions" ? "生成研究计划" : node === "outline" ? "生成报告" : "下一步：研究计划" });
   expect(confirm).toBeEnabled();
   fireEvent.click(confirm);
   expect(screen.getByTestId("research-step-loading")).toBeInTheDocument();

@@ -21,6 +21,7 @@ export interface ChatHostPanel {
 /** Optional workspace controls powered by the native Chat timeline. */
 export const ChatHostConversationContext = createContext<{
   target?: HTMLElement | null;
+  visibleMessageIds?: (messages: readonly { id: string; role: string; content?: unknown }[]) => Set<string>;
   render: (messages: readonly { id: string; role: string; content?: unknown }[], loading: boolean, running: boolean) => ReactNode;
 } | null>(null);
 

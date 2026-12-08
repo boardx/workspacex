@@ -5,8 +5,8 @@ import { NAV_SEGMENTS } from "@/lib/navigation";
 
 describe("Studio Board UI contract", () => {
   it("has a top-level Studio entry", () => {
-    expect(NAV_SEGMENTS.find((s) => s.label === "STUDIO")?.items)
-      .toEqual(expect.arrayContaining([expect.objectContaining({ key: "whiteboard", label: "Board", href: "/studio/board" })]));
+    expect(NAV_SEGMENTS.find((s) => s.key === "studio")?.items)
+      .toEqual(expect.arrayContaining([expect.objectContaining({ key: "whiteboard", label: "白板", href: "/studio/board" })]));
   });
   it("creates and edits a sticky, and undoes creation without fake persistence", () => {
     render(<WhiteboardScreen state="empty" />);

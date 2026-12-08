@@ -51,12 +51,24 @@ export function InterviewExpertsStep({ document, directory, directoryStatus = "r
   const [savingExpert, setSavingExpert] = React.useState(false);
   const readyToSave = (() => { try { renderVirtualExpertMarkdown(fields); return true; } catch { return false; } })();
   function editField(field: keyof VirtualExpertFields, value: string) { setFields((current) => ({ ...current, [field]: value })); }
+  const suggestionRequest = React.useRef(0);
+  function closeExpertDialog() {
+    ++suggestionRequest.current;
+    setSuggestPending(false);
+    setOpen(false);
+  }
   async function suggestVirtual() {
     if (!onSuggestVirtual || !description.trim() || suggestPending) return;
+    const request = ++suggestionRequest.current;
     setSuggestPending(true); setSuggestError("");
-    try { setFields(parseVirtualExpertProposal(await onSuggestVirtual(description.trim()))); }
-    catch { setSuggestError("itv.experts.error.suggestFailed"); }
-    finally { setSuggestPending(false); }
+    try {
+      const proposal = await onSuggestVirtual(description.trim());
+      if (request === suggestionRequest.current) setFields(parseVirtualExpertProposal(proposal));
+    } catch {
+      if (request === suggestionRequest.current) setSuggestError("itv.experts.error.suggestFailed");
+    } finally {
+      if (request === suggestionRequest.current) setSuggestPending(false);
+    }
   }
   const projection = interviewMarkdown.parseInterviewMarkdown(document);
   const selected = projection.blocks.flatMap((block) => {
@@ -102,7 +114,10 @@ export function InterviewExpertsStep({ document, directory, directoryStatus = "r
     const second = selected[Math.max(index, index + delta)]?.block;
     if (!first || !second) return;
     const raw = document.markdown;
-    onChange(raw.slice(0, first.start) + raw.slice(second.start, second.end) + raw.slice(first.end, second.start) + raw.slice(first.start, first.end) + raw.slice(second.end));
+    const firstBody = raw.slice(first.start, first.end).replace(/(?:\r?\n)+$/u, "");
+    const secondBody = raw.slice(second.start, second.end).replace(/(?:\r?\n)+$/u, "");
+    onChange(raw.slice(0, first.start) + secondBody + raw.slice(first.start + firstBody.length, second.start)
+      + firstBody + raw.slice(second.start + secondBody.length));
   }
   return <div data-testid="itv-markdown-experts">
     <InterviewStepHeader title={t("itv.analysis.next")} />
@@ -120,7 +135,7 @@ export function InterviewExpertsStep({ document, directory, directoryStatus = "r
     {showRecoveryContext && document.markdown.trim() ? <section data-testid="itv-expert-draft-context" className="mt-4 rounded-lg border border-border bg-muted/20 px-4 py-3 text-sm text-muted-foreground"><h3 className="font-semibold text-foreground">{t("itv.experts.recoveryTitle")}</h3><p className="mt-1">{t("itv.experts.recoveryHint")}</p><pre className="mt-3 max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-md bg-background p-3 font-mono text-xs leading-6">{document.markdown}</pre></section> : !selected.length && document.markdown.trim() ? <p data-testid="itv-expert-draft-context" className="mt-4 rounded-lg border border-border bg-muted/20 px-4 py-3 text-sm text-muted-foreground">{t("itv.experts.savedDraft", { content: document.markdown.slice(0, 160) })}</p> : null}
     {suggestError && !open && <p role="alert" className="mt-3 text-sm text-destructive">{t(suggestError)}</p>}
     <InterviewStepActions><ActionButton variant="outline" icon={<Plus className="size-4" aria-hidden />} disabled={pending} onClick={() => { setEditingId(null); setDescription(""); setFields(emptyVirtualExpert()); setSuggestError(""); dialogBase.current = currentDocumentStamp; setOpen(true); }}>{t("itv.experts.addVirtual")}</ActionButton><ActionButton variant="primary" loading={loading} icon={<ArrowRight className="size-4" aria-hidden />} disabled={pending || !selected.length} onClick={onConfirm}>{t("itv.experts.confirm")}</ActionButton></InterviewStepActions>
-    <Dialog open={open} onOpenChange={(value) => { if (!savingExpert) setOpen(value); }}><DialogContent className="max-h-[90vh] max-w-5xl overflow-y-auto p-6">
+    <Dialog open={open} onOpenChange={(value) => { if (!value && !savingExpert) closeExpertDialog(); }}><DialogContent className="max-h-[90vh] max-w-5xl overflow-y-auto p-6">
       <div className="flex items-center gap-4"><ExpertAvatar expertId="virtual-preview" displayName={fields.name || t("itv.experts.virtual")} /><div><DialogTitle className="text-2xl">{editingId ? t("itv.experts.editVirtual") : t("itv.experts.addVirtual")}</DialogTitle><DialogDescription className="mt-1 text-sm leading-6">{t("itv.experts.virtualDescription")}</DialogDescription></div></div>
       <div className="mt-5 grid items-start gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(280px,1fr)]">
         <section className="space-y-4 rounded-xl border border-border p-5">
@@ -138,7 +153,7 @@ export function InterviewExpertsStep({ document, directory, directoryStatus = "r
           <p className="mt-5 border-t border-border pt-4 text-xs leading-5 text-muted-foreground">{t("itv.experts.boundaryHint")}</p>
         </aside>
       </div>
-      <div className="mt-4 flex justify-end gap-2"><Button variant="outline" disabled={savingExpert} onClick={() => setOpen(false)}>{t("itv.cancel")}</Button><Button variant="primary" disabled={pending || savingExpert || suggestPending || !readyToSave} onClick={() => void saveExpert()}>{savingExpert ? t("studio.saving") : editingId ? t("itv.experts.saveEdits") : t("itv.experts.saveAdd")}</Button></div>
+      <div className="mt-4 flex justify-end gap-2"><Button variant="outline" disabled={savingExpert} onClick={closeExpertDialog}>{t("itv.cancel")}</Button><Button variant="primary" disabled={pending || savingExpert || suggestPending || !readyToSave} onClick={() => void saveExpert()}>{savingExpert ? t("studio.saving") : editingId ? t("itv.experts.saveEdits") : t("itv.experts.saveAdd")}</Button></div>
     </DialogContent></Dialog>
   </div>;
 }
