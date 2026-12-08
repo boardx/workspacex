@@ -39,3 +39,17 @@ class HostTests(unittest.TestCase):
    version={'compose':str(path),'composeSha256':m.engine.sha_file(path),'images':{'api':'sha256:abc'}}
    with patch.object(m.consumer,'trusted'),patch.object(m.engine,'verify_runtime') as verify:host.verify(version)
    self.assertEqual(verify.call_args.args[1][0],'compose')
+ def test_devapp_requires_the_published_candidate_marker(self):
+  source='a'*40
+  with tempfile.TemporaryDirectory() as d:
+   path=Path(d)/'compose.json';path.write_text('{}');path.chmod(0o600)
+   host=m.Host({'environment':'devapp','project':'app','services':{'web':'web'}},d,d)
+   version={'compose':str(path),'composeSha256':m.engine.sha_file(path),'images':{'web':'sha256:abc'},'sourceRevision':source}
+   with patch.object(m.consumer,'trusted'),patch.object(m.engine,'verify_runtime'),patch.object(m.engine,'health') as public:
+    host.verify(version)
+    public.assert_not_called()
+    version['publicDeploymentMarker']=source
+    host.verify(version)
+    self.assertEqual(public.call_args.args[0]['expected'],{'deploymentMarker':source})
+    public.side_effect=m.engine.Rejected('HEALTH_BODY')
+    with self.assertRaisesRegex(ValueError,'DEVAPP_PUBLIC_MARKER_MISMATCH'):host.verify(version)
