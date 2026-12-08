@@ -39,7 +39,7 @@ function session(stageId: AidtGuideStage, partial = false) {
     return true;
   });
   const generate = vi.fn().mockResolvedValue(undefined);
-  const draw = (turn: number) => <ChatHostTextActionContext.Provider value={{ projectId: "p", threadId: "bound", available: true,
+  const draw = (turn: number, available = true) => <ChatHostTextActionContext.Provider value={{ projectId: "p", threadId: "bound", available,
     running: false, occupied: false, failed: false, sendText }}>
     <AidtNativeTurnContext.Provider value={turn}><AidtFieldGuide {...scope} stageId={stageId} readOnly={false}
       onGenerate={generate} onArtifactChanged={vi.fn()} /></AidtNativeTurnContext.Provider>
@@ -251,7 +251,7 @@ it.each([1, 2, 3, 4, 5, 6, 7] as const)("step %i lets the group revise a proposa
       confirmed: { [first.id]: state.proposal!.value }, proposal: null };
     return state;
   });
-  render(flow.draw(0));
+  render(flow.draw(0, false));
   fireEvent.click(await screen.findByRole("button", {name:"填写这一项"}));
   fireEvent.change(screen.getByLabelText("小组回答"), {target:{value:"初稿"}});
   fireEvent.click(screen.getByRole("button", {name:"提交核对"}));
@@ -267,10 +267,11 @@ it.each([1, 2, 3, 4, 5, 6, 7] as const)("step %i lets the group revise a proposa
 
 it("asks the active step coach about the current field without confirming a group answer", async () => {
   const flow = session(1, true);
-  render(flow.draw(0));
+  const view = render(flow.draw(0, false));
   fireEvent.click(await screen.findByRole("button", {name:"填写这一项"}));
   fireEvent.change(screen.getByLabelText("小组回答"), {target: {value: "尚在讨论的想法"}});
-  fireEvent.click(screen.getByRole("button", {name:"请引导师解释"}));
+  view.rerender(flow.draw(0));
+  fireEvent.click(await screen.findByRole("button", {name:"请引导师解释"}));
   expect(screen.getByLabelText("小组回答")).toHaveValue("尚在讨论的想法");
   expect(flow.sendText).toHaveBeenCalledWith(expect.stringContaining(flow.initialState.currentField!.label));
   expect(request.mock.calls.map(call => call[2]).filter(Boolean)).toEqual([]);
@@ -292,7 +293,7 @@ it("limits the verification question to the length accepted by the proposal comm
   const flow = session(5, true);
   const field = AIDT_GUIDE_FIELDS[5].find(item => item.id === "verificationQuestion")!;
   request.mockResolvedValue({ ...flow.initialState, currentField: field });
-  render(flow.draw(0));
+  render(flow.draw(0, false));
   fireEvent.click(await screen.findByRole("button", { name: "填写这一项" }));
   expect(screen.getByLabelText("小组回答")).toHaveAttribute("maxlength", "2000");
 });

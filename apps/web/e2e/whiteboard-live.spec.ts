@@ -227,23 +227,26 @@ test('comments anchor ACL',async({browser,request:api,baseURL})=>{
   }finally{try{if(boardId&&ownerToken)await archiveBoard(api,ownerToken,boardId);}finally{await Promise.all([ownerContext.close(),commenterContext.close()]);}}
 });
 
-test('undo offline reconnect recovery',async({browser,request:api,baseURL})=>{
+test('undo offline reconnect recovery',async({browser,request:api,baseURL},info)=>{
   const context=await browser.newContext({baseURL}),owner=await context.newPage();let boardId:string|undefined,token:string|undefined;
   owner.setDefaultTimeout(15_000);
   try{
     token=await login(owner,'OWNER');const created=await request(api,token,'POST','/whiteboards',{requestId:randomUUID(),name:`Offline undo ${randomUUID()}`});boardId=(await created.json() as {id:string}).id;
-    const geometry={x:100,y:100,width:180,height:140,rotation:0},object=(id:string,text:string)=>({id,schemaVersion:1,kind:'sticky',geometry,text,style:{},parentId:null,orderKey:id});
+    const object=(id:string,text:string,x:number)=>({id,schemaVersion:1,kind:'sticky',geometry:{x,y:180,width:220,height:140,rotation:0},text,style:{},parentId:null,orderKey:id});
     await request(api,token,'POST',`/whiteboards/${boardId}/commands`,{requestId:randomUUID(),epoch:1,commands:[
-      {type:'create',object:object('undo-target','offline target')},{type:'create',object:object('undo-peer','reference peer')},
-      {type:'create',object:{...object('undo-edge','reference edge'),kind:'connector',connector:{from:'undo-target',to:'undo-peer',semanticRelation:'references'}}},
+      {type:'create',object:object('undo-target','offline target',120)},{type:'create',object:object('undo-peer','reference peer',440)},
+      {type:'create',object:{...object('undo-edge','reference edge',120),kind:'connector',connector:{from:'undo-target',to:'undo-peer',semanticRelation:'references'}}},
     ]});
     await owner.goto(`/studio/board/${boardId}`);await synced(owner);
     await expect(owner.getByTestId('board-a11y-object-undo-target')).toBeVisible();await expect(owner.getByTestId('board-a11y-object-undo-edge')).toBeAttached();
     await context.setOffline(true);await expect(owner.getByText(/连接中断/)).toBeVisible({timeout:20_000});
     const target=owner.getByTestId('board-a11y-object-undo-target');await target.focus();await target.press('Enter');await owner.getByLabel('对象文字',{exact:true}).press('Escape');await owner.getByRole('button',{name:'删除对象'}).click();await expect(target).toHaveCount(0);await expect(owner.getByTestId('board-a11y-object-undo-edge')).toHaveCount(0);
     await owner.getByRole('button',{name:'撤销',exact:true}).click();await expect(owner.getByTestId('board-a11y-object-undo-target')).toBeAttached();await expect(owner.getByTestId('board-a11y-object-undo-edge')).toBeAttached();await expect(owner.getByText('撤销已在本地应用，正在等待服务器确认')).toBeVisible();
-    await context.setOffline(false);await owner.getByTestId('board-retry-sync').click();await expect(owner.getByText(/撤销已由服务器确认 · 序列/)).toBeVisible({timeout:30_000});
+    await owner.screenshot({path:info.outputPath('whiteboard-offline-edit.png')});
+    await context.setOffline(false);
+    await expect(owner.getByText(/撤销已由服务器确认 · 序列/)).toBeVisible({timeout:30_000});
     await owner.reload();await synced(owner);await expect(owner.getByTestId('board-a11y-object-undo-target')).toBeAttached();await expect(owner.getByTestId('board-a11y-object-undo-edge')).toBeAttached();
+    await owner.screenshot({path:info.outputPath('whiteboard-reconnected.png')});
     const baseCheckpoint=await request(api,token,'POST',`/whiteboards/${boardId}/checkpoints`,{requestId:randomUUID()}),baseManifest=(await baseCheckpoint.json() as {manifest:{checkpointId:string;epoch:number;seq:number}}).manifest;
     await request(api,token,'POST',`/whiteboards/${boardId}/commands`,{requestId:randomUUID(),epoch:baseManifest.epoch,commands:[{type:'style',id:'undo-target',style:{fill:'#fde68a'}}]});
     const corruptCheckpoint=await request(api,token,'POST',`/whiteboards/${boardId}/checkpoints`,{requestId:randomUUID()}),corruptManifest=(await corruptCheckpoint.json() as {manifest:{checkpointId:string;epoch:number;seq:number;objectKey:string}}).manifest;
@@ -255,7 +258,7 @@ test('undo offline reconnect recovery',async({browser,request:api,baseURL})=>{
 });
 
 
-test('multi-user undo redo preserves the other editor and survives reload', async ({browser, request: api, baseURL}) => {
+test('multi-user undo redo preserves the other editor and survives reload', async ({browser, request: api, baseURL}, info) => {
   const ownerContext = await browser.newContext({baseURL}), editorContext = await browser.newContext({baseURL});
   const owner = await ownerContext.newPage(), editor = await editorContext.newPage();
   let boardId: string | undefined, token: string | undefined;
@@ -264,7 +267,7 @@ test('multi-user undo redo preserves the other editor and survives reload', asyn
     boardId = (await (await request(api, token, 'POST', '/whiteboards', {requestId: randomUUID(), name: `Independent undo ${randomUUID()}`})).json() as {id: string}).id;
     await request(api, token, 'PUT', `/whiteboards/${boardId}/members`, {userId: required('WHITEBOARD_EDITOR_USER_ID'), role: 'editor'});
     await request(api, token, 'POST', `/whiteboards/${boardId}/commands`, {requestId: randomUUID(), epoch: 1, commands: ['owner', 'editor'].map((actor, index) => ({type: 'create', object: {
-      id: `${actor}-note`, schemaVersion: 1, kind: 'sticky', geometry: {x: 120 + index * 240, y: 180, width: 180, height: 140, rotation: 0},
+      id: `${actor}-note`, schemaVersion: 1, kind: 'sticky', geometry: {x: 120 + index * 300, y: 180, width: 240, height: 140, rotation: 0},
       text: `${actor} original`, style: {}, parentId: null, orderKey: actor,
     }}))});
     await Promise.all([owner, editor].map(async page => {await page.goto(`/studio/board/${boardId}`); await synced(page);}));
@@ -293,6 +296,10 @@ test('multi-user undo redo preserves the other editor and survives reload', asyn
     await assertBoth('owner changed', 'editor changed');
     await Promise.all([owner, editor].map(async page => {await page.reload(); await synced(page);}));
     await assertBoth('owner changed', 'editor changed');
+    await Promise.all([
+      owner.screenshot({path: info.outputPath('whiteboard-owner.png')}),
+      editor.screenshot({path: info.outputPath('whiteboard-editor.png')}),
+    ]);
   } finally {
     try {if (boardId && token) await archiveBoard(api, token, boardId);}
     finally {await Promise.all([ownerContext.close(), editorContext.close()]);}

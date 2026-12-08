@@ -12,7 +12,7 @@ export function DigitalInterviewReadiness({ quality, pending, onDecide }:
  const { t, locale } = useI18n();
   const status = quality.readiness?.status ?? "blocking";
   const issues = quality.readiness?.issues ?? [];
-  const assessment = JSON.stringify([status, issues]);
+  const assessment = JSON.stringify([status, issues.map(issue => JSON.stringify([issue.code, issue.severity, issue.message, issue.objectId])).sort()]);
   const [draft, setDraft] = React.useState({ assessment, text: "" });
   const rationale = draft.assessment === assessment ? draft.text : "";
   return <section data-testid="itv-readiness" className="mt-5 rounded-xl border border-border p-4"><h3 className="font-semibold">{t("itv.readiness.title")}</h3>
