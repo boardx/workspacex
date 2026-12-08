@@ -13,12 +13,22 @@ function legacyDevelopmentDirectory(): string {
     encodeURIComponent(process.env.WORKSPACEX_ISOLATION_ID ?? "default"));
 }
 /** Shared private receipt directory; root replay uses its own independent transactions. */
-export function creditUsageMeter(db:DatabasePort):DurableCreditUsageMeter{
- let meter=meters.get(db);if(!meter){
-  const directory=process.env.WORKSPACEX_CREDIT_RECEIPT_DIR??(process.env.NODE_ENV==="production"?undefined:legacyDevelopmentDirectory());
-  meter=new DurableCreditUsageMeter(new PgTokenUsageRepository(db),{directory,retainUntilReplay:true,requireExplicitDirectory:process.env.NODE_ENV==="production"});meters.set(db,meter);
- }
- return meter;
+export function creditUsageMeter(db: DatabasePort): DurableCreditUsageMeter {
+  let meter = meters.get(db);
+  if (meter) return meter;
+
+  const windowsDesktop = process.platform === "win32" && readDeploymentEdition() === "local";
+  const requireExplicitDirectory = windowsDesktop || process.env.NODE_ENV === "production";
+  const directory = process.env.WORKSPACEX_CREDIT_RECEIPT_DIR
+    ?? (requireExplicitDirectory ? undefined : legacyDevelopmentDirectory());
+  meter = new DurableCreditUsageMeter(new PgTokenUsageRepository(db), {
+    directory,
+    retainUntilReplay: true,
+    requireExplicitDirectory,
+    ...(windowsDesktop ? { storage: "sqlite" as const } : {}),
+  });
+  meters.set(db, meter);
+  return meter;
 }
 
 /** Only recover earlier installations that still expose their private journal. */
