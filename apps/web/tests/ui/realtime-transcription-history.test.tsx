@@ -195,7 +195,7 @@ describe("实时转录历史工作台", () => {
 
   it("persists a title rename without replacing live transcript content or tags", async () => {
     renderHistory();
-    expect(document.title).toBe("语音转录");
+    expect(document.title).toBe("录音转写");
     fireEvent.click(await screen.findByTestId("rec-history-open-europe-entry"));
     await waitFor(() => expect(document.title).toBe(EUROPE.name));
     fireEvent.doubleClick(await screen.findByTestId("rec-live-title"));
@@ -207,7 +207,7 @@ describe("实时转录历史工作台", () => {
     expect(screen.getByTestId("rec-live-content")).toHaveTextContent("这是数据库中保存的真实逐字稿。");
     expect(document.title).toBe("改名后的录音");
     fireEvent.click(screen.getByTestId("rec-live-back"));
-    expect(document.title).toBe("语音转录");
+    expect(document.title).toBe("录音转写");
   });
 
   it("offers manual reconnect after five failed retries and stops retrying", async () => {

@@ -466,7 +466,7 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
     return () => request.abort();
   }, [initialSessionId, sessionToken]);
 
-  useBrowserTitle(activeSession?.name || t("rec.tabTitle"));
+  useBrowserTitle(activeSession?.name || t("navigation.recording"));
 
   if (activeSession) {
     return <RealtimeTranscriptionWorkspace projectLinkFailed={operationError === "PROJECT_LINK_FAILED"} session={activeSession} streamState={streamState}
@@ -502,7 +502,7 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
     <section ref={historyRef} data-testid="rec-history-page" className="min-h-full bg-background">
       <div className={`${RESOURCE_PAGE_CLASS} flex flex-col gap-4`}>
         <ProjectBreadcrumb projectId={projectId} sub="transcript" className="" />
-        <StudioHistoryHeader business={t("rec.business")} title={t("rec.history.title")} description={t("rec.history.description")} count={loading || loadError || partialList ? undefined : items.length} countTestId="rec-history-count" createTestId="rec-create-open" onCreate={openCreate} />
+        <StudioHistoryHeader business={t("rec.business")} title={t("navigation.recording")} description={t("rec.history.description")} count={loading || loadError || partialList ? undefined : items.length} countTestId="rec-history-count" createTestId="rec-create-open" onCreate={openCreate} />
         <StudioHistoryFilters business={t("rec.businessPlural")} prefix="rec-history" tags={tags} selectedTags={activeTag === undefined ? [] : [activeTag]} onTagsChange={(next) => setActiveTag(next[0])} tagMode="single" query={query} onQueryChange={setQuery} sort={sort} onSortChange={setSort} />
 
         {partialList && <div role="alert" className="flex items-center gap-3 text-sm">{t("rec.history.partial")}<Button variant="outline" onClick={() => setListRevision(value => value + 1)}>{t("rec.history.reload")}</Button></div>}

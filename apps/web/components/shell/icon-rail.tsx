@@ -3,7 +3,8 @@ import { useI18n } from "@/lib/i18n/provider";
 import { localizeNavigation } from "@/lib/i18n/navigation";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { navSegmentsForViewer } from "@/lib/navigation";
+import { useEffect, useRef } from "react";
+import { isNavDestination, navSegmentsForViewer } from "@/lib/navigation";
 import { usePlatformAccess } from "@/lib/live-platform-access";
 import { useOptionalSession } from "@/components/session/session-provider";
 import type { Identity } from "@/lib/identity";
@@ -16,12 +17,7 @@ import { NavigationUnreadBadge, usePreviewNavigation } from "./preview-navigatio
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 /**
- * 图标栏 —— 实测宽度 76px，底色 --rail，右侧一道 --border 分隔。
- *
- * ⚠ 这里**只渲染 `NavSegment.items`（一级）**，永不渲染 `item.children`（二级）——
- *   这是一级/二级的机械分界（issue #593）。二级由后台左栏 `components/admin/admin-nav.tsx`
- *   渲染。想让某个入口回到一级，去 `lib/navigation.ts` 把它挪出 children，
- *   不要在这里加一条渲染 children 的分支——那会让同一个入口在两处出现。
+ * 桌面应用导航。一级入口来自共享导航树，应用内部的二级入口由各应用渲染。
  *
  * ⚠ 左上角（2026-08-11 信息架构调整，人类直接要求）：原黑底 `X` logo（点击直跳
  *   `/org-admin`）换成**组织菜单触发器**（`org-menu.tsx`）——组织头像/首字标识，
@@ -49,6 +45,7 @@ export function IconRail({
 }) {
   const { t } = useI18n();
   const pathname = usePathname();
+  const scrollArea = useRef<HTMLDivElement>(null);
   const previewNavigation = usePreviewNavigation();
   // 一级入口按当前登录者过滤（「组织后台」只对组织管理员、「平台后台」只对平台运维，
   // 2026-09-20 人类要求）。
@@ -61,6 +58,20 @@ export function IconRail({
     orgRole: identity.orgRole,
     platformOperator: access?.platformOperator,
   }), t);
+  useEffect(() => {
+    const viewport = scrollArea.current;
+    const active = viewport?.querySelector('[aria-current="page"]');
+    if (!viewport || !active) return;
+
+    const viewportBounds = viewport.getBoundingClientRect();
+    const activeBounds = active.getBoundingClientRect();
+    if (activeBounds.bottom > viewportBounds.bottom) {
+      viewport.scrollTop += Math.ceil(activeBounds.bottom - viewportBounds.bottom);
+    } else if (activeBounds.top < viewportBounds.top) {
+      viewport.scrollTop -= Math.ceil(viewportBounds.top - activeBounds.top);
+    }
+  }, [pathname, access?.platformOperator, identity.orgRole, previewNavigation]);
+
   return (
     <TooltipProvider delayDuration={300}>
     <nav
@@ -85,8 +96,7 @@ export function IconRail({
         rail 分三段——① 顶部组织菜单（shrink-0，永远可见）② 中段一级导航（min-h-0 +
         flex-1 + overflow-y-auto，高度不够时在段内滚动，滚动条隐藏、上下留渐隐提示）
         ③ 底部反馈 + 个人菜单（shrink-0，永远钉在左下角，rubric 硬性锚点）。
-        所有一级入口始终显示纯图标，不再收进「更多」。名称由 aria-label 和
-        Radix tooltip 提供，hover / 键盘 focus 均可触发。保持焦点环在滚动区内。
+        一级入口显示图标及名称，完整名称可通过 tooltip 查阅。保持焦点环在滚动区内。
       */}
       <div className="mb-2 shrink-0" data-testid="rail-top">
         <OrgMenu
@@ -100,7 +110,8 @@ export function IconRail({
 
       <div
         data-testid="rail-scroll"
-        className="scrollbar-none flex min-h-0 w-full flex-1 flex-col items-center overflow-y-auto overscroll-contain [mask-image:linear-gradient(to_bottom,transparent,black_10px,black_calc(100%-10px),transparent)]"
+        ref={scrollArea}
+        className="scrollbar-none flex min-h-0 w-full flex-1 flex-col items-center overflow-y-auto overscroll-contain px-1.5 py-1"
       >
       {segments.map((seg, i) => {
         const candidates = previewNavigation
@@ -110,18 +121,19 @@ export function IconRail({
         if (items.length === 0) return null;
         return (
           <div
-            key={seg.label ?? `seg-${String(i)}`}
+            key={seg.key ?? "top"}
+            role="group"
+            aria-label={seg.label ?? undefined}
             data-segment={seg.label ?? "top"}
             className={cn(
-              "flex w-full shrink-0 flex-col items-center",
-              // 段与段之间一条细分隔线（取代原来的小字分组标题），第一段不画
-              i > 0 && "mt-2 border-t border-border-subtle pt-1",
+              "flex w-full shrink-0 flex-col gap-0.5",
+              i > 0 && "mt-2 border-t border-border-subtle pt-2",
             )}
           >
+            {seg.label && <span aria-hidden title={seg.label} className="truncate px-1 text-center text-10 font-medium text-muted-foreground">{seg.label}</span>}
             {items.map((item) => {
               const destination = previewNavigation?.destinations?.[item.key];
-              const itemPath = item.href.split("?")[0]!;
-              const active = destination?.active ?? (pathname === itemPath || pathname.startsWith(itemPath + "/"));
+              const active = destination?.active ?? isNavDestination(pathname, item.href);
               const Icon = item.icon;
               const previewUnread = previewNavigation?.item.key === item.key && previewNavigation.unread > 0
                 ? previewNavigation
@@ -140,14 +152,15 @@ export function IconRail({
                       aria-current={active ? "page" : undefined}
                       aria-label={previewUnread ? `${item.label}，${previewUnread.unreadLabel}` : item.label}
                       className={cn(
-                        "relative mt-1 flex h-9 w-14 shrink-0 items-center justify-center rounded-md transition-colors duration-base",
+                        "relative flex h-11 w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-control px-1 transition-colors duration-base",
                         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                         active
-                          ? "bg-accent text-accent-foreground"
+                          ? "bg-accent font-semibold text-accent-foreground"
                           : "text-muted-foreground hover:bg-muted hover:text-background-foreground",
                       )}
                     >
-                      <Icon aria-hidden className="h-[18px] w-[18px]" />
+                      <Icon aria-hidden className="size-4 shrink-0" />
+                      <span aria-hidden className="block max-w-full truncate text-11">{item.label}</span>
                       {previewUnread && <NavigationUnreadBadge count={previewUnread.unread} label={previewUnread.unreadLabel} />}
                     </Link>
                   </TooltipTrigger>
