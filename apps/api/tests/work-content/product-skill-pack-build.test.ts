@@ -97,6 +97,28 @@ describe("CT04 · 产品线 Skill 包作者化与导入（work-product starter-p
     }
   });
 
+  it("S072 publishes the API evaluator's computation script and can hash a report from the mounted bytes", () => {
+    const pack = buildWorkProductPack();
+    const skill = pack.skills.find((entry) => entry.name === "S072")!;
+    const script = skill.files.find((entry) => entry.path === "scripts/noise-band.mjs");
+    expect(script).toBeDefined();
+    const bytes = Buffer.from(script!.contentBase64, "base64");
+    expect(bytes).toEqual(readFileSync(resolve(__dirname, "../../src/application/work-eval/s072/noise-band.mjs")));
+
+    const scratch = mkdtempSync(join(tmpdir(), "s072-packed-compute-"));
+    try {
+      const scriptPath = join(scratch, "noise-band.mjs");
+      const inputPath = join(scratch, "report.json");
+      writeFileSync(scriptPath, bytes);
+      writeFileSync(inputPath, '{"z":0,"a":[{"z":1,"a":2}]}');
+      const run = spawnSync(process.execPath, [scriptPath, "digest", inputPath], { encoding: "utf8" });
+      expect(run.status, run.stderr).toBe(0);
+      expect(JSON.parse(run.stdout)).toEqual({ sha256: sha256(Buffer.from('{"a":[{"a":2,"z":1}],"z":0}')) });
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+
   it("每个文件的 digest 都是其字节内容的 sha256（每份构建产物独立核验，不信任脚本自称）", () => {
     const pack = buildWorkProductPack();
     for (const skill of pack.skills) {

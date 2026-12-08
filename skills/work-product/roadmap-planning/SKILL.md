@@ -1,6 +1,6 @@
 ---
 name: roadmap-planning
-version: 1.0.2
+version: 1.0.3
 capability_id: WX-WORK-S069
 metadata:
   work:
@@ -814,6 +814,12 @@ metadata:
 ## 这个 Skill 解决什么问题
 
 Now/Next/Later 三段置信度、五类依赖分类与容量扣减；超容量就砍范围，不假设人能多干；不做打分（归 S068）。
+
+先读取运行日期、Now 窗口、指定日历和 S068 排序。按实际工作日计算团队人日，扣掉请假和已知开销，再乘计划工作比例并按五个工作日折为人周。分别核对 feature 与 health 的容量，buffer 不装入举措。根据实际装入两桶的人周重算 `nowLoad`，最大为 1。只有 `nowLoad > 0.9` 时填 `loadWarning: "tight"`，其他情况省略该字段。
+
+装不下的举措降到 Next、缩减后重算，或明确放入 `notDoing`。降级时输出该条目的 `adjustments`，`rule` 用 `C3`，以该条目的稳定 `itemId` 关联。所有输入举措必须恰好出现一次。确定性排程结果中的容量和调整原样保留，无上一版可对比时将 `changeLog` 设为空数组。
+
+始终返回 `internal-detailed` 和 `external-safe` 两个视图。外部视图只列已宣布且符合对外条件的 Now 或 Next 条目。只有输入举措明确设置 `announced: true` 才算已宣布；缺少该字段时留在内部视图。没有对外条目时，`external-safe.itemIds` 为空数组。
 
 ## 输入 / 输出契约
 

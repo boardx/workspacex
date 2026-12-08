@@ -1,6 +1,6 @@
 ---
 name: strategy-review
-version: 1.0.2
+version: 1.0.3
 capability_id: WX-WORK-S195
 metadata:
   work:
@@ -583,6 +583,7 @@ metadata:
 1. **战略内核检查**：抽取 diagnosis / guidingPolicy / coherentActions，各判 `present | weak | missing` 并附原文锚点；**方针没有「明确放弃什么」就判 weak**（没有取舍只是愿望清单）；文本里没有就写 missing，不代写。
 2. **选择级联自洽**：逐层对照（在哪玩、如何赢、能力、管理系统），只列上下层矛盾及双侧引用。
 3. **宣称 vs 实际（revealed）**：对 `statedPriorities`（前 3–5 项，缺省从文本抽取并标 `extracted=true`）与 `revealedAllocation` 给每项的份额与 gap。**数据不可见写 `not-visible`，绝不说成「未投入」**；gap 取 under/over-resourced 需至少 2 个可见维度，否则 `cannot-assess`。
+   - 对已核实的战略优先级和授权投入来源中出现的优先级 ID 取并集。仅在投入来源出现的 ID 也逐项列入 `statedVsRevealed`，设置 `declared: false`、`extracted: false`，以零作为声明目标份额。仍按两个可见投入维度的统一判据判断偏差。
 4. **假设台账**：type ∈ {market, customer, competitor, capability, economics, regulatory}；evidenceState ∈ {supported, contradicted, untested}；证据等级引用 S171 语义，不自行打分；**contradicted 必须带证据引用并指向它所支撑的行动**。
 5. **押注与终止条件**：每个押注检查 leadingIndicator / killCriterion / reviewDate / owner，缺项进 `betHygiene`。
 6. **未决选择**：`decisionsNeeded[]`——必须由高管层（人）作出的选择，每条带 whyNow 与 costOfNotDeciding，建议走 W009/W003；**不给选项倾向**。

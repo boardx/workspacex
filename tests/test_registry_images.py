@@ -222,6 +222,8 @@ class Producer(unittest.TestCase):
             ('skills/aidt-methods-candidates/1.4.1/aidt-understand/starter.json', ['web']),
             ('skills/aidt-methods/aidt-empathize/starter.json', ['web']),
             ('apps/skill-sandbox/src/main.ts', ['api', 'sandbox']),
+            ('skills/work-research/risk-assessment/references/risk-scoring.json', ['api']),
+            ('skills/work-research/executive-briefing/scripts/measure-brief.mjs', ['api']),
             ('packages/contracts/index.ts', ['api', 'web']),
             ('scripts/registry-images.py', list(m.SERVICES)),
             ('docs/example.md', []),

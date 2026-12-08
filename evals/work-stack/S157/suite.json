@@ -37,5 +37,5 @@
   ],
   "caseTimeoutMs": 60000,
   "llmJudge": null,
-  "graderVersion": "s157-disclosure-rules-1"
+  "graderVersion": "s157-disclosure-rules-2"
 }

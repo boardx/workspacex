@@ -1,6 +1,6 @@
 ---
 name: work-item-management
-version: 1.0.1
+version: 1.0.2
 capability_id: WX-WORK-S142
 metadata:
   work:
@@ -591,6 +591,12 @@ metadata:
 ## 这个 Skill 解决什么问题
 
 只出建卡/流转/更新/依赖提议，不自行写入；建卡前必须重跑一次读取判重；changeSetId/proposalId 由输入哈希派生保证幂等重放。
+
+## 核实建卡提议的字段
+
+1. 通过只读能力获取指定项目的看板和成员，生成建卡提议前再次对照可读任务与来源。按 `candidateId` 分别处理承诺。候选的内部人类负责人已在看板成员中核实时，沿用其 `principalId`；待核实或缺失的负责人进入 `needsOwner`，由用户确认。
+2. 对未重复且有标题和已核实负责人的候选创建 `kind = "create"` 提议。`fields.status` 固定为 `todo`，`originRefs` 保留候选来源，整体 `effectState` 为 `proposed-not-applied`。写接口名只是执行方参考。
+3. 用 `anchorAt` 在 `timeZone` 下的日期解释没有写年份的月日，并在该月日已早于锚点时取下一年。「某月某日前」和「by 某日」在工作项期限中含明确写出的当日，直接使用该月日。只有日期时，`dueAt` 写该地的 `23:59:59` 并带该日的 UTC 偏移，`dueDerivation` 保留原文和 `absolute`。输出字面格式为 `YYYY-MM-DDT23:59:59±HH:MM`，保留本地年月日和时区偏移。例如上海本地的 2027 年 4 月 12 日写成 `2027-04-12T23:59:59+08:00`。若期限早于 `asOf`，仍保留原期限和建卡提议。无法解析则留空并提出确认问题。
 
 ## 输入 / 输出契约
 
