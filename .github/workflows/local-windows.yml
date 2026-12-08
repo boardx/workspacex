@@ -114,6 +114,9 @@ jobs:
       # 构建机绝对路径；electron-builder 原样搬进包里，7-Zip 跟进去打不完（实测 80+ 分钟），
       # 打完了在用户机器上也指向不存在的地方（#4315）。
       - run: pnpm install --frozen-lockfile --config.node-linker=hoisted
+      - name: Test Rust service supervisor
+        working-directory: apps/desktop/native-supervisor
+        run: cargo test --locked
       - uses: astral-sh/setup-uv@v7.0.0
 
       - name: assets — Ollama (Windows)
@@ -138,7 +141,7 @@ jobs:
       # tail 缓着的输出一行都没留下，连卡在哪一步都不知道（#4315）。
       - name: dist:win — main + web + build info
         working-directory: apps/desktop
-        run: pnpm run build:main && pnpm run build:web && pnpm run build:info
+        run: pnpm run build:main && pnpm run build:web && pnpm run build:info && pnpm run stage:node && pnpm run stage:supervisor
       - name: dist:win — materialize remaining links (workspace @repo/*)
         run: node scripts/local-bundle/materialize-links.mjs
       - name: dist:win — electron-builder (zip, store)

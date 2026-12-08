@@ -5,7 +5,7 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SectionTitle, ObserverNotice, StatChip } from "./parts";
-import { observerHidden, type ProjectRole } from "@/lib/project-workbench";
+import { ROLE_CAN_WRITE, observerHidden, type ProjectRole } from "@/lib/project-workbench";
 import { ProjectBrainPanel } from "./project-brain-panel";
 import { ApiError, getStoredSessionToken } from "@/lib/api-client";
 import { useOptionalSession } from "@/components/session/session-provider";
@@ -119,7 +119,7 @@ export function ResearchOverview({ view, readOnly = false, projectId }: {
         本屏汇总的是本项目的项目记忆——在项目对话的知识面板里「记到项目大脑」的内容。访谈 / 问卷 / 深度研究的产出尚未挂到项目上。
       </p>
 
-      {projectId ? <ProjectBrainPanel projectId={projectId} /> : null}
+      {projectId ? <ProjectBrainPanel projectId={projectId} canAdopt={ROLE_CAN_WRITE[view] && !readOnly} /> : null}
 
       {error !== null ? (
         <div className="flex items-center gap-2 rounded-md border border-border bg-panel px-3 py-2">

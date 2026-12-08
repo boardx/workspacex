@@ -9,7 +9,7 @@ import { ResourceCard } from "@/components/ui/resource-card";
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Copy, FileText, Plus, Search, Trash2 } from "lucide-react";
+import { Copy, FileText, Plus, Search, Trash2, X } from "lucide-react";
 import {
   SurveyLibraryTemplateSchema,
   SurveyTemplateInputSchema,
@@ -175,17 +175,20 @@ export function SurveyTemplateLibrary({ kind }: { kind: Kind }) {
               ref={searchInput}
               aria-label={t("survey.templates.search")}
               placeholder={t("survey.templates.searchPlaceholder")}
-              className="w-full pl-9"
+              className="w-full pl-9 pr-10"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />
+            {query && <Button type="button" size="icon" variant="ghost" className="absolute right-0 top-0" aria-label={t("survey.templates.clearSearch")} onClick={() => {
+              setQuery(""); searchInput.current?.focus();
+            }}><X aria-hidden className="size-4" /></Button>}
           </div>
           <Button
             variant="outline"
             disabled={loading || busy}
             onClick={() => void refresh()}
           >
-            {t("survey.templates.refresh")}
+            {t(loading ? "survey.templates.loadingShort" : "survey.templates.refresh")}
           </Button>
           <WorkflowActionButton variant="primary" disabled={busy} onClick={() => router.push(`${base}/new`)}>
             <Plus className="h-4 w-4" aria-hidden />
@@ -286,17 +289,14 @@ export function SurveyTemplateLibrary({ kind }: { kind: Kind }) {
             aria-hidden
           />
           <p className="text-16 font-medium">
-            {query.trim() ? t("survey.templates.noMatches") : t("survey.templates.none", { label })}
+            {query.trim() ? t(builtins.length ? "survey.templates.noPersonalMatches" : "survey.templates.noMatches") : t("survey.templates.none", { label })}
           </p>
           <p className="mt-2 text-13 text-muted-foreground">
             {query.trim()
               ? t("survey.templates.otherKeywords")
               : t("survey.templates.emptyHint")}
           </p>
-          {query.trim() && <Button variant="outline" className="mt-3" onClick={() => {
-            setQuery("");
-            searchInput.current?.focus();
-          }}>{t("survey.templates.clearSearch")}</Button>}
+
         </div>
       )}
         </section>
