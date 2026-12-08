@@ -6,7 +6,7 @@
  */
 import * as React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ApiError, SESSION_TOKEN_STORAGE_KEY } from "@/lib/api-client";
 import { KG_BANNED_USER_FACING_WORDS } from "@/lib/knowledge-graph-view";
 
@@ -91,9 +91,12 @@ describe("B3-T4 采纳为项目决策", () => {
     expect(await screen.findByTestId("project-brain-adopt-result-f1")).toHaveTextContent("已采纳为项目决策");
     await waitFor(() => expect(fetchProjectKnowledge).toHaveBeenCalledTimes(2));
     const from = await screen.findByTestId("project-brain-adopted-from-act-1-g");
-    expect(from).toHaveTextContent("采纳自「并网周期是首要阻碍」");
+    expect(from).toHaveTextContent("采纳自项目知识中的同一条陈述");
+    expect(from.querySelector("time")).toHaveAttribute("dateTime", "2026-09-28T00:00:00Z");
     expect(from).toHaveTextContent("理由：访谈和转写都指向它");
     expect(from).toHaveTextContent("由 李四 采纳");
+    expect(screen.getByRole("link", { name: "查看这项决定" })).toHaveAttribute("href", "#project-brain-decision-act-1-g");
+    expect(screen.getByTestId("project-brain-claim-act-1-g")).toHaveAttribute("id", "project-brain-decision-act-1-g");
     // 新决定在「决定」组里；来源那条按钮收起（已采纳）
     expect(screen.getByTestId("project-brain-group-decision")).toContainElement(screen.getByTestId("project-brain-claim-act-1-g"));
     expect(screen.queryByTestId("project-brain-adopt-f1")).toBeNull();
@@ -116,4 +119,41 @@ describe("B3-T4 采纳为项目决策", () => {
     expect(screen.queryByTestId("project-brain-adopted-from-d0")).toBeNull();
     expect(fetchProjectKnowledge).toHaveBeenCalledTimes(1);
   });
+});
+
+
+describe("reliable project decision actions", () => {
+  beforeEach(() => {
+    window.localStorage.setItem(SESSION_TOKEN_STORAGE_KEY, "tok");
+    fetchProjectKnowledge.mockReset().mockResolvedValue(base());
+    adoptProjectDecision.mockReset();
+  });
+
+  it("submits once in StrictMode, hides a diagnostic and lets the user retry the same draft", async () => {
+    adoptProjectDecision.mockRejectedValue(new Error("database diagnostics"));
+    render(<React.StrictMode><ProjectBrainPanel projectId="p1" /></React.StrictMode>);
+    fireEvent.click(await screen.findByTestId("project-brain-adopt-f1"));
+    fireEvent.change(screen.getByTestId("project-brain-adopt-rationale-f1"), { target: { value: "  原始理由  " } });
+    fireEvent.click(screen.getByTestId("project-brain-adopt-confirm-f1"));
+    const failure = await screen.findByTestId("project-brain-adopt-result-f1");
+    expect(failure).toHaveTextContent("没采纳上，请稍后重试。");
+    expect(failure).not.toHaveTextContent("database diagnostics");
+    expect(adoptProjectDecision).toHaveBeenCalledTimes(1);
+    expect(adoptProjectDecision).toHaveBeenCalledWith("p1", "f1", "原始理由");
+    fireEvent.click(screen.getByTestId("project-brain-adopt-f1"));
+    expect(screen.getByTestId("project-brain-adopt-rationale-f1")).toHaveValue("  原始理由  ");
+  });
+});
+
+it("shows durable decision links and hides adoption in the read-only project view", async () => {
+  window.localStorage.setItem(SESSION_TOKEN_STORAGE_KEY, "tok");
+  fetchProjectKnowledge.mockResolvedValue(afterAdopt());
+  render(<ProjectBrainPanel projectId="p1" canAdopt={false} />);
+  expect(await screen.findByRole("heading", { name: "项目决策" })).toBeVisible();
+  expect(screen.getByRole("link", { name: "打开项目决策：并网周期是首要阻碍" })).toHaveAttribute(
+    "href", "/projects/p1?tab=brain#project-brain-decision-act-1-g",
+  );
+  expect(screen.queryByTestId("project-brain-adopt-f1")).toBeNull();
+  expect(screen.getByText(/请项目协作者或负责人采纳决策/)).toBeVisible();
+  expect(within(screen.getByTestId("project-brain-claim-act-1-g")).getByText("已确认")).toBeVisible();
 });

@@ -150,7 +150,7 @@ it("does not let a delayed navigation read overwrite a newer explicit command", 
   const result = { ...runtimeFixture("outline"), version: state.version + 1 };
   vi.mocked(executeResearchRuntime).mockResolvedValue(result);
   render(<GuidedResearchLive sessionId={state.sessionId} initialNode="brief" onBack={vi.fn()} />);
-  fireEvent.click(screen.getByRole("button", { name: "确认并继续" }));
+  fireEvent.click(screen.getByRole("button", { name: "下一步：研究计划" }));
   await screen.findByTestId("guided-research-plan-panel");
   await act(async () => finish({ type: "patch", sessionId: state.sessionId, version: state.version, revision: state.revision, changes: { brief: { ...state.brief, goal: "旧需求" } }, removed: [] }));
   expect(screen.getByTestId("guided-research-plan-panel")).toBeInTheDocument();

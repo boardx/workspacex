@@ -54,7 +54,11 @@ vi.mock("@/lib/live-chat", async (importOriginal) => ({
 }));
 vi.mock("@/lib/live-capabilities", () => ({ listCapabilities }));
 vi.mock("@/components/chat/copilotkit-v2-panel", () => ({
-  CopilotKitV2Panel: ({ canWrite, canDecide }: { canWrite: boolean; canDecide: boolean }) => <div data-testid="stub-copilotkit-v2-panel" data-can-write={String(canWrite)} data-can-decide={String(canDecide)} />,
+  CopilotKitV2Panel: ({ canWrite, canDecide, chatThreadId, onLeaveUnavailableThread }: {
+    canWrite: boolean; canDecide: boolean; chatThreadId: string | null; onLeaveUnavailableThread: () => void;
+  }) => <div data-testid="stub-copilotkit-v2-panel" data-can-write={String(canWrite)} data-can-decide={String(canDecide)}>
+    {chatThreadId && <button onClick={onLeaveUnavailableThread}>Leave unavailable conversation</button>}
+  </div>,
 }));
 vi.mock("@/components/chat/chat-roster-panel", () => ({ RosterPanel: () => null }));
 vi.mock("@/components/chat/chat-task-inspector", () => ({ ChatTaskInspector: () => null }));
@@ -62,6 +66,7 @@ vi.mock("@/components/chat/chat-artifact-preview-dialog", () => ({ ChatArtifactP
 
 import { I18nProvider } from "@/lib/i18n/provider";
 import { CopilotKitV2Shell } from "@/components/chat/copilotkit-v2-shell";
+import { CHAT_SESSION_WIDTH, panelWidthStorageKey } from "@/lib/chat-workbench/panel-width";
 
 const THREAD_A = { id: "thr-a", title: "对话 A", subtitle: "", badges: [], status: "done" as const, artifactCount: 0, lastActivityAt: "2026-08-27T00:00:00.000Z", visibilityScope: "private" as const };
 const THREAD_B = { id: "thr-b", title: "对话 B", subtitle: "", badges: [], status: "done" as const, artifactCount: 0, lastActivityAt: "2026-08-27T00:00:00.000Z", visibilityScope: "private" as const };
@@ -706,4 +711,41 @@ it("places the existing owner-only share button in the host header", async () =>
   render(<Host />);
   expect(await within(screen.getByTestId("outer-header")).findByRole("button", { name: "分享" })).toBeVisible();
   expect(screen.queryByTestId("copilotkit-v2-thread-topbar")).toBeNull();
+});
+
+it("clears the unavailable conversation before the route finishes navigating", () => {
+  render(<CopilotKitV2Shell initialThreadId={THREAD_A.id} />);
+  const panel = screen.getByTestId("stub-copilotkit-v2-panel");
+  fireEvent.click(screen.getByRole("button", { name: "Leave unavailable conversation" }));
+  expect(push).toHaveBeenLastCalledWith("/chat");
+  expect(screen.queryByRole("button", { name: "Leave unavailable conversation" })).toBeNull();
+  expect(screen.getByTestId("stub-copilotkit-v2-panel")).not.toBe(panel);
+});
+
+it("restores the adjusted session width and collapsed state after remounting", async () => {
+  const widthKey = panelWidthStorageKey(CHAT_SESSION_WIDTH.id);
+  const collapsedKey = "chat.sessionListCollapsed";
+  const first = render(<CopilotKitV2Shell initialThreadId={null} />);
+  try {
+    await screen.findByTestId("chat-thread-thr-a");
+    const splitter = screen.getByTestId("chat-session-resize");
+    fireEvent.keyDown(splitter, { key: "ArrowLeft", shiftKey: true });
+    const adjusted = CHAT_SESSION_WIDTH.reset - 5;
+    expect(splitter).toHaveAttribute("aria-valuenow", String(adjusted));
+    expect(window.localStorage.getItem(widthKey)).toBe(String(adjusted));
+    fireEvent.click(screen.getByTestId("chat-session-list-toggle"));
+    expect(screen.getByTestId("copilotkit-v2-thread-sidebar")).toHaveClass("md:hidden");
+    first.unmount();
+
+    render(<CopilotKitV2Shell initialThreadId={null} />);
+    await screen.findByTestId("chat-thread-thr-a");
+    const toggle = screen.getByTestId("chat-session-list-toggle");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByTestId("chat-session-resize")).toHaveAttribute("aria-valuenow", String(adjusted));
+  } finally {
+    window.localStorage.removeItem(widthKey);
+    window.localStorage.removeItem(collapsedKey);
+  }
 });

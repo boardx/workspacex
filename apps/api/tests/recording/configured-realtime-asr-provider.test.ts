@@ -15,11 +15,17 @@
  */
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WebSocket, WebSocketServer, type WebSocket as WsWebSocket } from "ws";
+import { DEPLOYMENT_EDITION_ENV } from "@repo/contracts/deployment";
 import { ConfiguredRealtimeAsrProvider, realtimeAudioBacklogExceeded, resolveRecordingTurnSilenceMs, upstreamAudioFlowState } from "../../src/infrastructure/recording/configured-realtime-asr-provider";
+import { PgAsrRequestAccounting } from "../../src/infrastructure/auth/pg-asr-request-accounting";
 import { toOrgId } from "../../src/domain/org-id";
+import type { IdentityRepository } from "../../src/application/identity/ports";
+import type { DatabasePort, TenantSession } from "../../src/application/ports/database.port";
 import type { AsrAudioFormat, AsrSessionHandlers } from "../../src/application/recording/asr-ports";
+import type { RecordingUnitOfWork } from "../../src/application/recording/session-lifecycle-ports";
 
 const AUDIO: AsrAudioFormat = { sampleRate: 16_000, channels: 1, encoding: "pcm16le" };
 const MODEL = "qwen3-asr-flash-realtime";
@@ -85,6 +91,64 @@ afterEach(async () => {
 });
 
 describe("ConfiguredRealtimeAsrProvider -- real dashscope realtime protocol shape", () => {
+  it("transcribes on the bundled desktop gateway with a broken credit spool and still checks membership", async () => {
+    vi.stubEnv(DEPLOYMENT_EDITION_ENV, "local");
+    vi.stubEnv("WORKSPACEX_CREDIT_RECEIPT_DIR", fileURLToPath(import.meta.url));
+    upstream = await startFakeUpstream((frame, ws) => {
+      if (frame.type === "input_audio_buffer.append") ws.send(JSON.stringify({
+        type: "conversation.item.input_audio_transcription.completed", transcript: "本机录音已转写",
+      }));
+      if (frame.type === "session.finish") ws.send(JSON.stringify({ type: "session.finished" }));
+    });
+
+    const orgId = toOrgId("desktop-local-org");
+    const query = vi.fn();
+    const db: DatabasePort = {
+      withTenant: async (_orgId, work) => work({ query } as unknown as TenantSession),
+      withoutTenant: async () => { throw new Error("Missing tenant scope"); },
+      close: async () => {},
+    };
+    const findOrgMembership = vi.fn(async (userId: string) => userId === "local-owner" ? { userId, orgId } : null);
+    const accounting = new PgAsrRequestAccounting(db, () => ({
+      identities: { findOrgMembership } as unknown as IdentityRepository,
+      recording: {} as RecordingUnitOfWork,
+    }));
+    const provider = new ConfiguredRealtimeAsrProvider({
+      provider: "local-gateway", baseUrl: `ws://127.0.0.1:${upstream.port}`, apiKey: "local", model: MODEL,
+    }, accounting);
+    const handlers = recordingHandlers();
+
+    await expect(provider.open(handlers, AUDIO, {
+      accountingContext: { kind: "draft", orgId, userId: "not-a-member" },
+    })).rejects.toThrow("ASR_ACCOUNTING_OWNER_DENIED");
+    expect(upstream.seenUrl.value).toBe("");
+
+    const session = await provider.open(handlers, AUDIO, {
+      accountingContext: { kind: "draft", orgId, userId: "local-owner" },
+    });
+    try {
+      session.pushAudio(new Uint8Array(3200));
+      await expect.poll(() => handlers.finals).toEqual(["本机录音已转写"]);
+      await session.finish();
+      expect(query).not.toHaveBeenCalled();
+      expect(findOrgMembership.mock.calls).toEqual([["not-a-member", orgId], ["local-owner", orgId]]);
+    } finally { session.abort(); }
+  });
+
+  it.each([
+    ["cloud", "local-gateway", "ws://127.0.0.1:3320"],
+    ["local", "local-gateway", "wss://asr.example.invalid"],
+    ["local", "dashscope", "ws://127.0.0.1:3320"],
+  ])("keeps cloud admission for edition %s, provider %s, endpoint %s", async (edition, provider, baseUrl) => {
+    vi.stubEnv(DEPLOYMENT_EDITION_ENV, edition);
+    const start = vi.fn(async () => { throw new Error("cloud-credit-admission"); });
+    const instance = new ConfiguredRealtimeAsrProvider({ provider, baseUrl, apiKey: "test", model: MODEL }, { start });
+    await expect(instance.open(recordingHandlers(), AUDIO, {
+      accountingContext: { kind: "draft", orgId: toOrgId("org-test"), userId: "user-test" },
+    })).rejects.toThrow("cloud-credit-admission");
+    expect(start).toHaveBeenCalledWith(expect.anything(), expect.not.objectContaining({ onDevice: true }));
+  });
+
   it("finishes default draft VAD without committing, retaining the tail until session.finished", async () => {
     upstream = await startFakeUpstream((frame, ws) => {
       if (frame.type === "session.update") ws.send(JSON.stringify({

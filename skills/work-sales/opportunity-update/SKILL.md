@@ -1,6 +1,6 @@
 ---
 name: opportunity-update
-version: 1.0.2
+version: 1.0.3
 capability_id: WX-WORK-S029
 metadata:
   work:
@@ -771,6 +771,12 @@ metadata:
 ## 这个 Skill 解决什么问题
 
 写前必读当前值，产出 before/after 变更集（只列被请求或被接受的字段），条件写入防止批准等待期间被他人覆盖；写入本身是 Workflow 阶段的外部写效果，经 effect-gateway 执行，不是本 Skill 的依赖。
+
+## 生成可重算的变更摘要
+
+先完成并核实 `target` 和 `fields`。只有已读取 CRM 当前值且状态为 `writable` 的行带写前条件。保持条件中的 `expected` 等于已读原值，`baselineReadAt` 与本次基线一致。`no-op` 行保留在展示字段内，省略其写前条件，不放进人工检查清单。内容来源触发的逐字段确认约束也要在摘要计算前定稿。
+
+在有权限的只读计算环境中，对最终提议运行 `node scripts/digest-change-set.mjs < plan.json`。将脚本输出的 `changeSetDigest`、`changeSetId` 和 `writableCount` 填回提议。摘要包含目标及按字段名排序的可写行，并保留各行的原始审批约束和来源类型。可写字段、目标或写前条件改变时重新计算。无法执行脚本时说明摘要尚未生成，等待可重算结果，不用自造摘要代替。
 
 ## 输入 / 输出契约
 

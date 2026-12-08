@@ -1,6 +1,6 @@
 ---
 name: pipeline-review
-version: 1.0.2
+version: 1.0.3
 capability_id: WX-WORK-S030
 metadata:
   work:
@@ -1066,6 +1066,14 @@ metadata:
 ## 这个 Skill 解决什么问题
 
 按组织自有阶段名汇总管道、用阶段进入历史算停留时长（无历史退回创建日期并说明）、用近两季已关闭商机做转化基线；资格框架逐要素标 confirmed/assumed/unknown 并各带引用。
+
+阶段字段前移后，只有至少一个被跨越阶段的退出条件有可引用的 `confirmed` 证据，才能标记 `advancing`。没有这类证据的前移用 `stalled`，并在 `movementBasis` 加入 `stage-claim-unsupported`。到期日和活动活跃度分别记录，不替代阶段证据。每条已确认条件保留证据 ID 及对应引文。
+
+从定稿的 `deals` 重算 `stageFlow`：每阶段一行，阶段行数合计等于商机数；空金额单独计数，其余金额按原币种求和。两种阶段停留时长来源并存时用 `mixed-split` 分开列示，总体 P50/P90 填 `null`。
+
+从停滞、倒退、延期、缺证据或有已核对过期活动标记的商机中生成 `focusList`。只有输入明确提供 `period` 时才以该期间内到期优先；用于判断阶段变化的 `window` 不用于此排序。剩余顺序为非空金额优先、币种升序和同币种金额降序、证据缺口数量降序、稳定商机 ID 升序。按排序取前 `focusLimit` 条（默认 10），名次从 1 连续编号。
+
+使用确定性评审结果时，按商机 ID 保留参与排序和入选的原字段，尤其是 `movement`、`evidenceGap`、`hygieneVerdict`、`amount` 和 `closeDate`。只有先更新商机明细并重新计算清单，才能更改这些字段。没有证据缺口时用空数组，不能把待补的一般背景自行当成当前阶段的退出条件缺口。
 
 ## 输入 / 输出契约
 

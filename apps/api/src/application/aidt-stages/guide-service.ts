@@ -99,7 +99,12 @@ export async function useAidtGuide(tx: StageTransaction, disclose: <T>(r: Guarde
       if (problemValues[id]?.trim()) confirmed[id] = problemValues[id]!;
       else delete confirmed[id];
     }
-    record = { ...record, confirmed };
+    const supplemental = ["whyWorthStudying", "sourceUncertainty"];
+    for (const id of supplemental) if (problemValues[id]?.trim()) confirmed[id] = problemValues[id]!;
+    const reopen = record.round && supplemental.some(id => !confirmed[id]) &&
+      ["people", "scene", "initial"].every(id => confirmed[id]) &&
+      !!guideSuggestion(current!, 1, entityId, "rewrittenTheme");
+    record = { ...record, confirmed, ...(reopen && { round: undefined }) };
   }
   const interview = stageId === 2 && entityId && current
     ? readAidtInterviews(current.content.draft.fields).find(item => item.id === entityId) : undefined;
