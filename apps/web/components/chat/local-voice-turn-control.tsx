@@ -147,7 +147,7 @@ export function LocalVoiceTurnControl({ enabled, disabled, inputDraft, voice, se
         type="button"
         onClick={act}
         disabled={buttonDisabled}
-        className="inline-flex min-h-8 items-center gap-1.5 rounded-control border border-border px-2 text-11 font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+        className="inline-flex min-h-8 items-center gap-1.5 rounded-control border border-border px-2 text-11 font-medium transition-colors duration-fast enabled:hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:bg-disabled disabled:text-disabled-foreground"
       >
         <AudioLines aria-hidden className="h-4 w-4" />
         {t(label[state])}
@@ -156,7 +156,7 @@ export function LocalVoiceTurnControl({ enabled, disabled, inputDraft, voice, se
         <button
           type="button"
           onClick={() => { voice.discard(); setState("idle"); }}
-          className="rounded-control px-2 text-11 text-muted-foreground hover:bg-muted hover:text-foreground"
+          className="rounded-control px-2 text-11 text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-foreground"
         >
           {t("chatComposer.localVoice.discard")}
         </button>
