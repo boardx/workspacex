@@ -23,6 +23,10 @@ import { FsObjectStore } from "../../src/infrastructure/storage/fs-object-store"
 import { PgWhiteboardCollaborationStore } from "../../src/infrastructure/whiteboard/pg-collaboration-store";
 import { PgWhiteboardRepository } from "../../src/infrastructure/whiteboard/pg-whiteboard-repository";
 
+import { KG_PROJECT_INGESTION_ACTION_TYPE } from "../../src/domain/knowledge-graph/extraction";
+import { getClaimSources } from "../../src/application/knowledge-graph/read-thread-knowledge";
+import { PgChatRepository } from "../../src/infrastructure/chat/pg-chat-repository";
+import { PgKnowledgeRead } from "../../src/infrastructure/knowledge-graph/pg-knowledge-read";
 import { applyOntologyBatch } from "../../src/application/knowledge-graph/apply-ontology-batch";
 import { collectProjectEvidence } from "../../src/application/project/collect-project-evidence";
 import { authorizeProjectEvidenceAccess, listProjectEvidence } from "../../src/application/project/list-project-evidence";
@@ -388,4 +392,42 @@ describe("chat 消息证据回填 evidence_id（kg_apply_batch）", () => {
     ));
     expect(anchors.rows.map((r) => r.evidence_id)).toEqual([null]);
   });
+});
+
+
+it("reads current project evidence for a material-only claim and excludes a withdrawn excerpt", async () => {
+  const claimId = `${P_A}-source-integrity`;
+  const note = await repo.upsert(cmd("board:current-note", {
+    sourceKind: "whiteboard_note", resourceId: "board-current", excerpt: "Current note",
+  }));
+  const interview = await repo.upsert(cmd("current-interview", {
+    sourceKind: "interview_segment", resourceId: "interview-current", excerpt: "Current interview", locator: { startMs: 12_000 },
+  }));
+  const batch: OntologyBatch = {
+    actionId: `action-${claimId}`, scope: { kind: "project", id: P_A }, actor: { kind: "model", id: "kg-extractor" },
+    actionType: KG_PROJECT_INGESTION_ACTION_TYPE, sourceRef: note.id, pipelineVersion: "kg-extract@1", objects: [], edges: [],
+    claims: [{ id: claimId, claimKind: "hypothesis", statement: "当前用户研究发现", status: "proposed", confidence: 0.8,
+      evidence: [
+        { evidenceId: note.id, sourceKind: "whiteboard_note", sourceRef: "board:current-note", excerpt: "Old note", stance: "supporting" },
+        { evidenceId: interview.id, sourceKind: "interview_segment", sourceRef: "current-interview", excerpt: "Old interview", stance: "supporting" },
+      ] }],
+  };
+  expect((await applyOntologyBatch(new PgOntologyStore(db), ORG_ID, null, batch)).outcome).toBe("accepted");
+  const knowledge = new PgKnowledgeRead(db, true);
+  const read = { ...deps.auth, chat: new PgChatRepository(db), knowledge };
+  const input = { userId: OBSERVER, orgId: ORG_ID, claimId };
+  const preview = await getClaimSources(read, input);
+  expect(preview.evidence).toEqual(expect.arrayContaining([
+    expect.objectContaining({ evidenceId: note.id, sourceKind: "whiteboard_note", excerpt: "Current note" }),
+    expect.objectContaining({ evidenceId: interview.id, excerpt: "Current interview", locator: { startMs: 12_000 } }),
+  ]));
+  expect(preview.claim.supportingCount).toBe(2);
+  const decision = await authorizeProjectEvidenceAccess(deps, asUser(OBSERVER));
+  const project = discloseDecided(await knowledge.projectClaimEvidence(ORG_ID, OBSERVER, P_A), decision);
+  expect(isDisclosed(project) ? project.payload[claimId] : null).toEqual(preview.evidence);
+
+  expect(await repo.revokeBySource(ORG_ID, "interview_segment", "interview-current")).toBe(1);
+  const withdrawn = await getClaimSources(read, input);
+  expect(withdrawn.claim.supportingCount).toBe(1);
+  expect(withdrawn.evidence.find((anchor) => anchor.evidenceId === interview.id)).toMatchObject({ excerpt: "", locator: null, revoked: true });
 });

@@ -29,19 +29,20 @@ const legendFormatter = (block: survey.CompiledSurveyBlock, locale: Locale) => (
     ? translate(locale, "survey.results.chartData") : name;
 export function reportChartOptions(block: survey.CompiledSurveyBlock, locale: Locale = "zh-CN"): echarts.EChartsCoreOption {
   const labels = reportChartLabels(block);
+  const formatValue = (value: number) => `${reportNumber(value, locale)}${block.statistic === "percentage" ? "%" : ""}`;
   const base = {
     animation: false,
     color: REPORT_COLORS,
     textStyle: { fontFamily: "sans-serif", fontSize: 12 },
     aria: { enabled: true },
-    tooltip: { trigger: "item", renderMode: "richText", valueFormatter: (value: unknown) => typeof value === "number" ? reportNumber(value, locale) : Array.isArray(value) ? value.map(item => typeof item === "number" ? reportNumber(item, locale) : "—").join(locale === "en" ? ", " : "、") : "—" },
+    tooltip: { trigger: "item", renderMode: "richText", valueFormatter: (value: unknown) => typeof value === "number" ? formatValue(value) : Array.isArray(value) ? value.map(item => typeof item === "number" ? formatValue(item) : "—").join(locale === "en" ? ", " : "、") : "—" },
   };
   if (block.type === "bar") return {
     ...base,
     grid: { left: 12, right: 55, top: 12, bottom: 24, containLabel: true },
     xAxis: { type: "value", minInterval: ["distribution", "count"].includes(block.statistic) ? 1 : undefined, splitLine: { lineStyle: { color: "#e8eeec" } } },
-    yAxis: { type: "category", inverse: true, data: labels, axisTick: { show: false }, axisLine: { show: false }, axisLabel: { formatter: wrap, color: "#405450", lineHeight: 18 } },
-    series: [{ type: "bar", colorBy: ["distribution", "percentage"].includes(block.statistic) ? "data" : "series", data: block.rows.map(row => row.value), barMaxWidth: 22, itemStyle: { borderRadius: 3 }, label: { show: true, position: "right", formatter: (params: { value: unknown }) => typeof params.value === "number" ? reportNumber(params.value, locale) : "" } }],
+    yAxis: { type: "category", inverse: true, data: labels, axisTick: { show: false }, axisLine: { show: false }, axisLabel: { formatter: wrap, color: "currentColor", lineHeight: 18 } },
+    series: [{ type: "bar", colorBy: ["distribution", "percentage"].includes(block.statistic) ? "data" : "series", data: block.rows.map(row => row.value), barMaxWidth: 22, itemStyle: { borderRadius: 3 }, label: { show: true, position: "right", formatter: (params: { value: unknown }) => typeof params.value === "number" ? formatValue(params.value) : "" } }],
   };
   const categories = [...new Set(block.rows.map(row => row.label))];
   const groups = [...new Set(block.rows.map(row => row.group ?? SURVEY_CHART_DEFAULT_SERIES))];
@@ -49,7 +50,7 @@ export function reportChartOptions(block: survey.CompiledSurveyBlock, locale: Lo
   if (block.type === "radar") return {
     ...base,
     legend: { bottom: 0, type: "scroll", ...(locale === "en" ? { formatter: legendFormatter(block, locale) } : {}) },
-    radar: { radius: "58%", indicator: categories.map(name => ({ name: wrap(name), min: Math.min(0, ...block.rows.map(row => row.value)), max: Math.max(1, ...block.rows.map(row => row.value)) })), axisName: { color: "#405450" } },
+    radar: { radius: "58%", indicator: categories.map(name => ({ name: wrap(name), min: Math.min(0, ...block.rows.map(row => row.value)), max: Math.max(1, ...block.rows.map(row => row.value)) })), axisName: { color: "currentColor" } },
     series: [{ type: "radar", data: series.map(item => ({ name: item.name, value: item.values })), areaStyle: { opacity: 0.08 } }],
   };
   return {

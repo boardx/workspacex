@@ -44,6 +44,8 @@ import { designWorkbench as C } from "@repo/contracts";
 import { randomUUID } from "node:crypto";
 import { createProject } from "../../application/design-workbench/create-project";
 import { generateIntakeQuestions } from "../../application/design-workbench/intake-questions";
+import { planThreeD, ThreeDModelUnavailable } from "../../application/design-workbench/three-d-conversation";
+import { loadSand3D, searchSand3D } from "../../application/design-workbench/sand3d";
 import {
   DesignThreadSummaryUnavailableError,
   importThread,
@@ -271,6 +273,51 @@ export class DesignWorkbenchController {
       mail: this.mail,
       logger: this.logger,
     };
+  }
+
+  @Post("/pm-designs/3d-conversation")
+  @HttpCode(HttpStatus.OK)
+  async threeDConversation(
+    @CurrentPrincipal() principal: Principal,
+    @Body(new ZodBodyPipe(C.operations.threeDConversation.in)) body: C.ThreeDConversation,
+  ) {
+    assertPrincipal(principal);
+    try {
+      return await planThreeD(this.modelCall, this.chatModel, body);
+    } catch (error) {
+      if (error instanceof ThreeDModelUnavailable) {
+        throw new ServiceUnavailableException({ reasonCode: "DEPENDENCY_UNAVAILABLE" });
+      }
+      throw error;
+    }
+  }
+
+  @Post("/pm-designs/3d-search")
+  @HttpCode(HttpStatus.OK)
+  async threeDSearch(
+    @CurrentPrincipal() principal: Principal,
+    @Body(new ZodBodyPipe(C.operations.threeDSearch.in)) body: { query: string },
+  ) {
+    assertPrincipal(principal);
+    try {
+      return { results: await searchSand3D(body.query) };
+    } catch {
+      throw new ServiceUnavailableException({ reasonCode: "DEPENDENCY_UNAVAILABLE" });
+    }
+  }
+
+  @Post("/pm-designs/3d-asset")
+  @HttpCode(HttpStatus.OK)
+  async threeDAsset(
+    @CurrentPrincipal() principal: Principal,
+    @Body(new ZodBodyPipe(C.operations.threeDAsset.in)) body: C.Sand3DLocator,
+  ) {
+    assertPrincipal(principal);
+    try {
+      return await loadSand3D(body);
+    } catch {
+      throw new ServiceUnavailableException({ reasonCode: "DEPENDENCY_UNAVAILABLE" });
+    }
   }
 
   /**
