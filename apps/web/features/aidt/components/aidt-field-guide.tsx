@@ -506,7 +506,7 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
       {materials.recordForm}
       {interviewFlow && materials.interviewPhase === 2 ? <section className="space-y-3 rounded-xl border bg-white p-4 shadow-sm">
         <h3 className="font-semibold">阶段 2/3 · 执行录音访谈</h3>
-        <p>请带着右侧已确认的访谈提纲采访真实用户。可以录音并实时转写，也可以直接粘贴访谈笔记。</p>
+        <p>按右侧提纲开展访谈。现场访谈可录音并实时转写；已有录音可作为对话附件发送并转写。已有文字笔记可直接粘贴到下方。</p>
         {materials.composerTools}{materials.notesPanel}{materials.transcript}
       </section> : <>{materials.transcript}{materials.composerTools}</>}
 

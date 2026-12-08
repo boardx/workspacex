@@ -244,6 +244,7 @@ function InterviewDetail({ interview, draft, update, projectId, readOnly, onBack
   );
 
   const recordingPanel = surface === "recording";
+  const uploadKinds = recordingPanel ? allowedKinds.filter(kind => kind === "audio") : allowedKinds;
   const canCapture = interview.consent?.audio && interview.consent.capture;
   return <div className="space-y-4">
     {surface === "legacy" && <><div className="flex flex-wrap items-center justify-between gap-2">
@@ -329,9 +330,9 @@ function InterviewDetail({ interview, draft, update, projectId, readOnly, onBack
           update(old => writeAidtInterviewAudio(old, id, key, source, metadata));
         }}
       />}
-      {!recordingPanel && interview.consent && !!allowedKinds.length && <AidtResearchMaterialControl
-        projectId={projectId} label={`${code}研究原件`} readOnly={readOnly || Object.keys(draft.fields).length >= 95}
-        allowedKinds={allowedKinds}
+      {interview.consent && !!uploadKinds.length && <AidtResearchMaterialControl
+        projectId={projectId} label={recordingPanel ? `${code}上传访谈录音` : `${code}研究原件`} readOnly={readOnly || Object.keys(draft.fields).length >= 95}
+        allowedKinds={uploadKinds}
         onlyLocalMaterials selectionScope={interview.consent.observedAt} localMaterials={materials.map(item => item.reference)}
         onChange={reference => {
           if (!reference || !isAllowed(reference.mime)) return;
