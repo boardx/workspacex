@@ -44,6 +44,7 @@ export function SpeakerAssign({ state, view }: { state: UiState; view: RecView }
 
   const [pickedBySegment, setPickedBySegment] = React.useState<Record<string, string>>({});
   const [clip, setClip] = React.useState<{ channel: string; time: string } | null>(null);
+  const [drafts, setDrafts] = React.useState<Record<string, string | null>>({});
   const [corrections, setCorrections] = React.useState<Record<string, string>>({});
   const assignedCount = Object.values(assign).filter(Boolean).length;
   const pending = TRANSCRIPT.filter((s) => s.status === "low-confidence" || s.status === "pending-manual");
@@ -69,7 +70,7 @@ export function SpeakerAssign({ state, view }: { state: UiState; view: RecView }
           <Trash2 aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
           <p className="text-10 text-muted-foreground">
             {recordingVoiceprintNotice(recT)}  {recT("rec.project.current.session")} {" "}
-            <strong className="font-medium text-background-foreground">{VOICEPRINT.allAssigned ? recT("rec.project.all.assigned.embeddings.destroyed") : recT("rec.project.voiceprintFallback", { day: VOICEPRINT.fallbackDay })}</strong>。
+            <strong className="font-medium text-background-foreground">{assignedCount === ANON_CHANNELS.length ? recT("rec.project.assignedPreview") : recT("rec.project.voiceprintFallback", { day: VOICEPRINT.fallbackDay })}</strong>。
           </p>
         </div>
       </header>
@@ -134,7 +135,7 @@ export function SpeakerAssign({ state, view }: { state: UiState; view: RecView }
                         data-testid={`rec-assign-${ch.channel}-${sp.id}`}
                         title={sp.authComplete ? recT("rec.project.assign.entire.channel") : recT("rec.project.consent.is.incomplete.this.person.is.excluded")}
                       >
-                        <UserPlus aria-hidden className="h-3 w-3" /> {sp.alias ?? sp.realName}
+                        <UserPlus aria-hidden className="h-3 w-3" /> {view === "observer" ? recordingSpeakerDisplay(recT, sp.id, view) : sp.alias ?? sp.realName}
                         {!sp.authComplete && recT("rec.project.no.consent")}
                       </Button>
                     ))}
@@ -174,7 +175,7 @@ export function SpeakerAssign({ state, view }: { state: UiState; view: RecView }
             {shownPending.length === 0 ? (
               <p className="rounded-md border border-dashed border-border py-8 text-center text-11 text-muted-foreground" data-testid="rec-pending-empty">{recT("rec.project.no.segments.need.action.for.this.filter")}</p>
             ) : (
-              shownPending.map((seg) => <PendingRow key={seg.id} seg={seg} view={view} canWrite={canWrite} corrected={corrections[seg.id]} onCorrect={value => setCorrections(current => ({ ...current, [seg.id]: value }))} picked={pickedBySegment[seg.id]} setPicked={value => setPickedBySegment(current => ({ ...current, [seg.id]: value }))} />)
+              shownPending.map((seg) => <PendingRow key={seg.id} seg={seg} view={view} canWrite={canWrite} draft={drafts[seg.id] ?? null} setDraft={value => setDrafts(current => ({ ...current, [seg.id]: value }))} corrected={corrections[seg.id]} onCorrect={value => setCorrections(current => ({ ...current, [seg.id]: value }))} picked={pickedBySegment[seg.id]} setPicked={value => setPickedBySegment(current => ({ ...current, [seg.id]: value }))} />)
             )}
           </section>
         </div>
@@ -183,9 +184,9 @@ export function SpeakerAssign({ state, view }: { state: UiState; view: RecView }
   );
 }
 
-function PendingRow({ seg, view, canWrite, picked, setPicked, corrected, onCorrect }: { seg: TranscriptSegment; view: RecView; canWrite: boolean; corrected?: string; onCorrect: (value: string) => void; picked?: string; setPicked: (value: string) => void }) {
+function PendingRow({ seg, view, canWrite, picked, setPicked, corrected, onCorrect, draft, setDraft }: { draft: string | null; setDraft: (value: string | null) => void; seg: TranscriptSegment; view: RecView; canWrite: boolean; corrected?: string; onCorrect: (value: string) => void; picked?: string; setPicked: (value: string) => void }) {
   const { t: recT } = useI18n();
-  const [draft, setDraft] = React.useState<string | null>(null);
+  const [showSplit, setShowSplit] = React.useState(false);
   const isOverlap = seg.status === "pending-manual";
   return (
     <div data-testid={`rec-pending-${seg.id}`} className={cn("flex flex-col gap-2 rounded-md border p-2.5", isOverlap ? "border-warning/40 bg-warning/5" : "border-warning/30 bg-warning/5")}>
@@ -205,14 +206,15 @@ function PendingRow({ seg, view, canWrite, picked, setPicked, corrected, onCorre
             {(seg.overlapCandidates ?? []).map((cid) => (
               <Button key={cid} size="xs" aria-pressed={picked === cid} variant={picked === cid ? "primary" : "outline"} disabled={!canWrite} onClick={() => setPicked(cid)} data-testid={`rec-overlap-pick-${seg.id}-${cid}`}>
 
-                {recT("rec.project.assign.to")} {speakerById(cid)?.alias ?? recordingSpeakerDisplay(recT, cid, view)}
+                {recT("rec.project.assign.to")} {view === "observer" ? recordingSpeakerDisplay(recT, cid, view) : speakerById(cid)?.alias ?? recordingSpeakerDisplay(recT, cid, view)}
               </Button>
             ))}
-            <Button size="xs" variant="ghost" disabled={!canWrite} data-testid={`rec-overlap-split-${seg.id}`}>
+            <Button size="xs" variant="ghost" disabled={!canWrite} aria-expanded={showSplit} onClick={() => setShowSplit(value => !value)} data-testid={`rec-overlap-split-${seg.id}`}>
               <Split aria-hidden className="h-3 w-3" />  {recT("rec.project.split.into.two.segments")}
             </Button>
             <Button size="xs" variant={picked === "pending" ? "primary" : "ghost"} aria-pressed={picked === "pending"} disabled={!canWrite} onClick={() => setPicked("pending")} data-testid={`rec-overlap-keep-${seg.id}`}>{recT("rec.project.leave.unassigned")}</Button>
           </div>
+          {showSplit && <p role="status" data-testid={`rec-split-preview-${seg.id}`} className="text-11 text-muted-foreground">{recT("rec.project.splitPreview", { time: seg.anchor.tc })}</p>}
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-1.5">

@@ -49,6 +49,11 @@ import {
 /** Personal account navigation; rendered once in PersonalMenu, independent of channel configuration. */
 export const PERSONAL_BILLING_ENTRY = { href: "/billing", label: "额度与订阅", icon: CreditCard };
 
+export function isNavDestination(pathname: string, href: string): boolean {
+  const path = href.split("?", 1)[0];
+  return pathname === path || pathname.startsWith(`${path}/`);
+}
+
 export interface NavItem {
   key: string;
   label: string;
@@ -158,7 +163,7 @@ export const NAV_SEGMENTS: NavSegment[] = [
   },
   {
     key: "work",
-    label: "编排",
+    label: "协作",
     items: [
       // 束: project（列表 /projects → 工作台 /projects/[projectId]）
       ...(isAidtModuleEnabled() ? [{ key: "aidt", label: "AIDT", href: "/aidt", icon: Workflow, ucRefs: [] }] : []),
@@ -169,10 +174,10 @@ export const NAV_SEGMENTS: NavSegment[] = [
   },
   {
     key: "studio",
-    label: "STUDIO",
+    label: "创作工具",
     items: [
       // #3902: 独立白板入口，不替代后台画布模板管理。
-      { key: "whiteboard", label: "Board", href: "/studio/board", icon: Shapes, ucRefs: [], isPrototype: true },
+      { key: "whiteboard", label: "白板", href: "/studio/board", icon: Shapes, ucRefs: [], isPrototype: true },
       // 束: research（研究 Studio · M24）—— 重指到本束现行屏 /research（顶层）。
       //   旧值 /studio/research 渲染的是 UC-0.2 Context Pack（语义不同），二者共用一条路由
       //   是 requirements/24-research/OPEN-QUESTIONS.md 的 Q-2（阻塞级·未裁）。此处只做**最小可逆**
@@ -182,7 +187,7 @@ export const NAV_SEGMENTS: NavSegment[] = [
       // 束: interview —— 重指到 v2 现行屏 /itv（label/icon 不变，像素不变；旧 /studio/interview 已重定向）
       { key: "interview", label: "访谈", href: "/itv", icon: UsersRound, ucRefs: ["06-itv/uc-6-1", "06-itv/uc-6-3"] },
       // 束: recording —— 现场录音转写，此前只能敲 /rec
-      { key: "recording", label: "录音", href: "/rec", icon: AudioLines, ucRefs: ["05-rec/uc-5-1", "05-rec/uc-5-2"] },
+      { key: "recording", label: "录音转写", href: "/rec", icon: AudioLines, ucRefs: ["05-rec/uc-5-1", "05-rec/uc-5-2"] },
       { key: "survey", label: "问卷", href: "/studio/survey", icon: ClipboardList, ucRefs: ["12-survey/uc-12-1"] },
       // 束: canvas —— 2026-08-09 人类裁决：移出一级，见下方「治理 → 后台 children」处的 canvas 条目。
       //   本文件自己的权威注释早已记录矛盾：measured 序列把「原型」摆在 STUDIO 一级，

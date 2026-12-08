@@ -24,7 +24,7 @@ import { reportInStage } from "./aidt-report-versions";
 import { definitionDocuments } from "./aidt-output-documents-definition";
 import { interviewDocuments } from "./aidt-output-documents-interview";
 import { OutputImage, OutputNotes } from "./aidt-output-documents-media";
-import { outputDocument, type AidtOutputDocument, type AidtOutputDocumentInput } from "./aidt-output-documents-model";
+import { outputDocument, problemDirectionDocument, type AidtOutputDocument, type AidtOutputDocumentInput } from "./aidt-output-documents-model";
 import { testDocuments } from "./aidt-output-documents-test";
 export type { AidtOutputDocument, AidtOutputDocumentInput } from "./aidt-output-documents-model";
 
@@ -34,8 +34,7 @@ function problemDocuments({ stage, entityId }: AidtOutputDocumentInput) {
   const directions = readAidtProblemDirections(fields.problemDirections);
   const selected = directions.find(item => item.id === fields.problemDirectionId);
   const sources = readProblemSources(fields.problemSources).selected;
-  return [outputDocument("1-1", "问题方向卡", { people: fields.people, scene: fields.scene, initial: original || fields.rewrittenTheme,
-    why_worth_studying: fields.whyWorthStudying, source_uncertainty: fields.sourceUncertainty }, {
+  return [problemDirectionDocument({ ...fields, initial: original || fields.rewrittenTheme }, {
     footnote: selected?.title || fields.rewrittenTheme,
     details: <OutputNotes title="研究方向与来源" rows={[["问题来源", PROBLEM_SOURCE_OPTIONS.filter(item => sources.includes(item.value)).map(item => item.label).join("、")],
       ["来源依据", fields.sourceDetails], ["已知情况", fields.known], ["候选方向", directions.map(item => item.title).join("\n")]]} />,

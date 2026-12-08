@@ -580,7 +580,13 @@ function contextEcho(body: CreateRunBody): string {
   const retrieval = process.env.LOOPBACK_MODEL_RETRIEVAL_ECHO_PREFIX;
   const kinds = FILE_RETRIEVAL_SOURCE_KINDS.filter(kind => messages.some(content =>
     content.startsWith(FILE_CONTEXT_MESSAGE_HEADER_PREFIX) && content.includes(kind)));
+  const publishedMemoryPrefix = process.env.LOOPBACK_DEEP_AGENT_PUBLISHED_MEMORY_PREFIX;
+  const publicationSuffix = "（来自组织记忆，已发布）";
+  const organizationalMemory = publishedMemoryPrefix ? (body.input?.messages ?? []).flatMap(({ role, content }) =>
+    role === "user" && typeof content === "string" && content.startsWith("【用户背景参考材料】") ? content.split("\n") : [],
+  ).find((line) => line.startsWith(`- [组织已发布] ${publishedMemoryPrefix}`) && line.includes(publicationSuffix)) : undefined;
   return [
+    organizationalMemory?.replace(/^- \[组织已发布\] /, "").split(publicationSuffix)[0] ?? "",
     summary && summaryMessage ? summary : "",
     factPrefix && factSentinel && summaryMessage?.includes(factSentinel) ? factPrefix + factSentinel : "",
     trace && traceSentinel && messages.some(content =>

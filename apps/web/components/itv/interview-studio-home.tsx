@@ -1,5 +1,5 @@
 "use client";
-import { RESOURCE_GRID_CLASS, RESOURCE_PAGE_CLASS } from "@/components/ui/resource-card";
+import { RESOURCE_GRID_CLASS, RESOURCE_PAGE_CLASS, ResourcePageHeader } from "@/components/ui/resource-card";
 import { interviewCategoryText } from "@/lib/interview-category-text";
 import { useI18n } from "@/lib/i18n/provider";
 import { INTERVIEW_STATUS_LABEL } from "@/lib/interview-status-copy";
@@ -63,6 +63,7 @@ export function InterviewStudioHome({
   const [sort, setSort] = React.useState<HistorySort>("recent");
   const [notice, setNotice] = React.useState(false);
   const [revision, setRevision] = React.useState(0);
+  const [libraryDomains, setLibraryDomains] = React.useState<string[]>([]);
   const [libraryCount,setLibraryCount] = React.useState(0);
   const [expertRevision, setExpertRevision] = React.useState(0);
   const [tab, setTab] = React.useState<Tab>(initialTab);
@@ -131,8 +132,8 @@ export function InterviewStudioHome({
     [experts],
   );
   const expertDomains = React.useMemo(
-    () => Array.from(new Set([...INTERVIEW_PERSONA_CATEGORIES, ...expertItems.flatMap((expert) => expert.domains)])),
-    [expertItems],
+    () => Array.from(new Set([...INTERVIEW_PERSONA_CATEGORIES, ...libraryDomains, ...expertItems.flatMap((expert) => expert.domains)])),
+    [expertItems, libraryDomains],
   );
   const visibleExperts = domain === undefined
     ? expertItems
@@ -146,17 +147,13 @@ export function InterviewStudioHome({
     <main className="min-w-0 flex-1 overflow-y-auto bg-background">
       <div data-testid="itv-home-page" className={RESOURCE_PAGE_CLASS}>
         <ProjectBreadcrumb projectId={projectId} sub="itv" className="mb-3" />
-        <header className="flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0">
-
-            <h1 className="text-30 font-semibold tracking-tight text-foreground">{t("itv.title")}</h1>
-
-          </div>
-          <div className="ml-auto flex items-center gap-3">
-            {history.kind === "ready" && <span className="text-sm text-muted-foreground">{t("itv.history.count", { count: history.items.length })}</span>}
-            <ActionButton type="button" variant="primary" data-testid="itv-create" onClick={createInterview}><Plus className="size-4" aria-hidden />{t("itv.new")}</ActionButton>
-          </div>
-        </header>
+        <ResourcePageHeader
+          title={t("itv.title")}
+          meta={history.kind === "ready" ? t("itv.history.count", { count: history.items.length }) : undefined}
+          action={<ActionButton type="button" variant="primary" data-testid="itv-create" onClick={createInterview}>
+            <Plus className="size-4" aria-hidden />{t("itv.new")}
+          </ActionButton>}
+        />
 
         <Tabs value={tab} onValueChange={changeTab}>
         <TabsList aria-label={t("itv.tabs")} className="mt-4 flex gap-4">
@@ -172,7 +169,7 @@ export function InterviewStudioHome({
           <TabsContent value="history" aria-label={t("itv.history")} className="pt-4">
             <StudioHistoryFilters business={t("itv.history.business")} prefix="itv-history" tags={availableTags} selectedTags={selectedTags} onTagsChange={setSelectedTags} query={query} onQueryChange={setQuery} sort={sort} onSortChange={setSort} />
             {notice && <p role="status" data-testid="itv-history-saved" className="mt-4 text-12 text-success">{t("itv.saved")}</p>}
-            <div className="mt-4"><HistoryContent state={history.kind === "ready" ? { kind: "ready", items: visibleHistoryItems } : history} onChanged={refreshHistory} filtered={Boolean(query.trim() || selectedTags.length > 0)} onClearFilters={() => { setQuery(""); setSelectedTags([]); }} onRetry={() => setRevision(value => value + 1)} /></div>
+            <div className="mt-4"><HistoryContent projectId={projectId} state={history.kind === "ready" ? { kind: "ready", items: visibleHistoryItems } : history} onChanged={refreshHistory} filtered={Boolean(query.trim() || selectedTags.length > 0)} onClearFilters={() => { setQuery(""); setSelectedTags([]); }} onRetry={() => setRevision(value => value + 1)} /></div>
           </TabsContent>
         ) : (
           <TabsContent value="experts" aria-label={t("itv.experts")} className="pt-4">
@@ -188,7 +185,7 @@ export function InterviewStudioHome({
                 {t("itv.experts.count", { count: visibleExperts.length + (includeMockPreviews ? 0 : libraryCount) })}
               </p>
             </div>
-            {!includeMockPreviews && <div className="mb-4"><InterviewExpertLibrary domain={domain} onCount={setLibraryCount}/></div>}
+            {!includeMockPreviews && <div className="mb-4"><InterviewExpertLibrary domain={domain} onCount={setLibraryCount} onDomains={setLibraryDomains}/></div>}
             <ExpertContent projectId={projectId}
               state={experts.kind === "ready" ? { kind: "ready", items: visibleExperts } : experts}
               preview={includeMockPreviews}
@@ -263,26 +260,26 @@ function FilterButton({ active, onClick, children }: {
   );
 }
 
-function HistoryContent({ state, onChanged, filtered, onClearFilters, onRetry }: { state: LoadState<DigitalInterviewHistoryRow>; onChanged: () => void; filtered: boolean; onClearFilters: () => void; onRetry: () => void }) {
+function HistoryContent({ state, onChanged, filtered, onClearFilters, onRetry, projectId }: { projectId: string | null; state: LoadState<DigitalInterviewHistoryRow>; onChanged: () => void; filtered: boolean; onClearFilters: () => void; onRetry: () => void }) {
   const { t } = useI18n();
   if (state.kind === "loading") return <StatePanel>{t("itv.history.loading")}</StatePanel>;
   if (state.kind === "error") return <StatePanel testId="itv-history-error"><p>{t("itv.history.error")}</p><ActionButton variant="outline" className="mt-4" onClick={onRetry}>{t("itv.history.retry")}</ActionButton></StatePanel>;
   if (state.items.length === 0) return <StatePanel testId="itv-history-empty"><p>{filtered ? t("itv.history.filterEmpty") : t("itv.history.empty")}</p>{filtered ? <ActionButton variant="outline" className="mt-4" onClick={onClearFilters}>{t("itv.clearFilters")}</ActionButton> : null}</StatePanel>;
   return (
     <div className={RESOURCE_GRID_CLASS}>
-      {state.items.map((item) => <HistoryCard key={item.interviewId} item={item} onChanged={onChanged} />)}
+      {state.items.map((item) => <HistoryCard projectId={projectId} key={item.interviewId} item={item} onChanged={onChanged} />)}
     </div>
   );
 }
 
-function HistoryCard({ item, onChanged }: { item: DigitalInterviewHistoryRow; onChanged: () => void }) {
+function HistoryCard({ item, onChanged, projectId }: { projectId: string | null; item: DigitalInterviewHistoryRow; onChanged: () => void }) {
   const { t, locale } = useI18n();
   const action = historyPrimaryAction(item, t);
   const completion = item.expertCount > 0 ? Math.min(100, Math.round(item.completedExpertCount / item.expertCount * 100)) : null;
   return <StudioHistoryCard testId={`itv-history-card-${item.interviewId}`} title={item.name}
     status={<Badge tone="neutral">{t(INTERVIEW_STATUS_LABEL[item.status])}</Badge>} description={item.topic} tags={item.tags}
     metadata={<><span className="inline-flex items-center gap-1.5"><Users className="size-4" aria-hidden />{item.expertCount > 0 ? t("itv.experts.completed", { completed: item.completedExpertCount, total: item.expertCount }) : t("itv.experts.noneSelected")}</span><time dateTime={item.updatedAt} className="inline-flex items-center gap-1.5"><CalendarDays className="size-4" aria-hidden />{new Date(item.updatedAt).toLocaleDateString(locale)}</time></>}
-    primaryAction={<ActionButton asChild variant="primary"><Link href={action.href}>{action.label}<ArrowRight className="size-4" aria-hidden /></Link></ActionButton>}
+    primaryAction={<ActionButton asChild variant="primary"><Link href={withProjectId(action.href, projectId)}>{action.label}<ArrowRight className="size-4" aria-hidden /></Link></ActionButton>}
     management={<InterviewHistoryCardActions item={item} onChanged={onChanged} />}>
     {completion !== null && item.status !== "completed" && <div className="flex items-center gap-3">
       <div role="progressbar" aria-label={t("itv.experts.progress")} aria-valuemin={0} aria-valuemax={item.expertCount} aria-valuenow={Math.min(item.completedExpertCount, item.expertCount)} aria-valuetext={t("itv.experts.completed", { completed: item.completedExpertCount, total: item.expertCount })} className="h-2 flex-1 overflow-hidden rounded-full bg-muted">

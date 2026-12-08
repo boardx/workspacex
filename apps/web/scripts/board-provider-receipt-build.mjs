@@ -1,4 +1,4 @@
-/** Admission for the private observer only; this does not assign resource identity. */
+/** Admission for the private observer only. */
 export function boardProviderReceiptBuild(env){
  const opted=env.FULLSTACK_E2E_BOARD_RECEIPTS;
  if(opted===undefined||opted==='0')return undefined;

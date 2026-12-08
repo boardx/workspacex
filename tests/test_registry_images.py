@@ -87,7 +87,7 @@ class Producer(unittest.TestCase):
             ('sandbox', '1', 'devapp', 'https://mirrors.aliyun.com'),
             ('sandbox', '0', 'cn', 'https://mirrors.aliyun.com'),
             ('sandbox', '0', 'devapp', 'https://deb.debian.org'),
-            ('api', '1', 'devapp', 'https://deb.debian.org'),
+            ('api', '1', 'devapp', 'https://mirrors.aliyun.com'),
             ('web', '1', 'devapp', 'https://deb.debian.org'),
             ('agent', '1', 'devapp', 'https://deb.debian.org'),
             ('postgres', '1', 'devapp', 'https://mirrors.aliyun.com'),

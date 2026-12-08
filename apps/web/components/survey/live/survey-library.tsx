@@ -1,5 +1,5 @@
 "use client";
-import { RESOURCE_GRID_CLASS, RESOURCE_PAGE_CLASS } from "@/components/ui/resource-card";
+import { RESOURCE_GRID_CLASS, RESOURCE_PAGE_CLASS, ResourcePageHeader } from "@/components/ui/resource-card";
 
 import * as React from "react";
 import Link from "next/link";
@@ -191,30 +191,22 @@ export function LiveSurveyLibrary({ projectId = null, initialCreateOpen = false 
   return (
     <main className={`${RESOURCE_PAGE_CLASS} space-y-6`}>
       <ProjectBreadcrumb projectId={projectId} sub="survey" className="" />
-      <header className="flex flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">
-        <div>
-          <h1 className="text-30 font-semibold tracking-tight">{t("survey.library.title")}</h1>
-        </div>
-        <div className="flex w-full flex-col gap-2 sm:flex-row xl:w-auto">
-          <div className="relative min-w-0 sm:w-72">
-            <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-            <Input
-              ref={searchControl}
-              className="w-full pl-9"
-              aria-label={t("survey.library.search")}
-              placeholder={searchPlaceholder(t("survey.library.business"), locale)}
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-            />
-          </div>
-          <Button ref={createControl} variant="primary" data-testid="survey-create-primary" onClick={() => setCreating(true)}><Plus aria-hidden="true" className="h-4 w-4" />{t("survey.create.title")}</Button>
-        </div>
-      </header>
+      <ResourcePageHeader title={t("survey.library.title")} action={
+        <Button ref={createControl} variant="primary" data-testid="survey-create-primary" onClick={() => setCreating(true)}>
+          <Plus aria-hidden className="size-4" />{t("survey.create.title")}
+        </Button>
+      } />
 
       <div className="flex flex-col gap-6">
         <SurveyLibraryNav active="surveys" />
 
         <section className="min-w-0 space-y-5" aria-label={t("survey.library.myList")} aria-busy={busy}>
+          <div className="relative w-full sm:max-w-md">
+            <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input ref={searchControl} className="w-full pl-9" aria-label={t("survey.library.search")}
+              placeholder={searchPlaceholder(t("survey.library.business"), locale)}
+              value={query} onChange={(event) => setQuery(event.target.value)} />
+          </div>
           <div className="flex flex-wrap items-center gap-2">
             <TagFilterBar tags={[...tagMap.entries()].map(([tag, count]) => ({ tag, count }))} selected={selectedTags} onChange={setSelectedTags} prefix="survey" business={t("survey.library.business")} maxVisible={7} />
             {!busy && !error && <span role="status" aria-label={t("survey.library.countLabel")} className="ml-auto text-12 text-muted-foreground">

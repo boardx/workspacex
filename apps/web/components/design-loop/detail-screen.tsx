@@ -19,6 +19,7 @@ import { VariantsPanel, type VariantsAsk, type VariantsState } from "./variants-
 import { changedNodeIds } from "@/lib/prototype-diff";
 import { RefImageStrip } from "./ref-image-strip";
 import { ImportThreadDialog } from "./import-thread-dialog";
+import { PrototypePageImportDialog } from "./prototype-page-import-dialog";
 import { PrototypeBoard } from "./prototype-board";
 import { PrototypeExportMenu } from "./prototype-export";
 import { ShareDialog } from "./share-dialog";
@@ -290,6 +291,7 @@ export function DesignDetailScreen({
    * 才调写入，这里拿到的 `project` 已经是写入之后的那一份（见 `import-thread-dialog.tsx`）。
    */
   const [importing, setImporting] = React.useState(false);
+  const [importingPages, setImportingPages] = React.useState(false);
   const [confirming, setConfirming] = React.useState(false);
   /** 迭代 22：发布与分享。 */
   const [sharing, setSharing] = React.useState(false);
@@ -1179,6 +1181,7 @@ export function DesignDetailScreen({
                 onOpenSpec={() => setTab("spec")}
                 onOpenExport={() => setExportOpen(true)}
                 onPush={() => setConfirming(true)}
+                onImportPages={requiresContext ? undefined : () => setImportingPages(true)}
                 onImportThread={() => {
                   if (requiresContext) setNotice("教学制作依据来自已确认文字设计稿，此处不从其他对话重新生成背景。");
                   else setImporting(true);
@@ -1437,6 +1440,18 @@ export function DesignDetailScreen({
         <span className="ml-auto" data-testid="design-detail-statusbar-updated">{project.ownerName ?? "—"} · 更新于 {humanTime(project.updatedAt)}</span>
       </footer>
 
+      {importingPages && !requiresContext && (
+        <PrototypePageImportDialog project={project} onClose={() => setImportingPages(false)} onApply={async (ops, summary) => {
+          const applied = await runNodeOps(ops, summary);
+          if (applied) {
+            setFrame(0);
+            setBackStack([]);
+            setSelectedId(null);
+            setSelectedRef(null);
+          }
+          return applied;
+        }} />
+      )}
       {importing && !requiresContext && (
         <ImportThreadDialog
           projectId={project.id}

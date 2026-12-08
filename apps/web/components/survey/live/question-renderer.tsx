@@ -23,6 +23,7 @@ type Props = {
   errors?: string[];
   upload?: SurveyUpload;
   removeUpload?: SurveyRemoveUpload;
+  attachmentNames?: Record<string, string>;
   shuffleSeed?: string;
   showDescription?: boolean;
   showTitle?: boolean;
@@ -36,11 +37,12 @@ export function SurveyQuestionRenderer({
   errors = [],
   upload,
   removeUpload,
+  attachmentNames,
   shuffleSeed = "preview",
   showDescription = true,
   showTitle = true,
 }: Props) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const config = q.config ?? {};
   const choices = surveyChoices(q);
   const scalar = typeof value === "string" ? value : "";
@@ -96,16 +98,17 @@ export function SurveyQuestionRenderer({
         : next,
     );
   }
-  function reorder(id: string, target: number) {
+  function reorder(id: string, target: number, row?: HTMLElement | null) {
     const current =
       Array.isArray(value) && value.length
         ? [...value]
-        : choices.map((choice) => choice.id);
+        : orderedChoices.map((choice) => choice.id);
     const index = current.indexOf(id);
     if (index < 0 || target < 0 || target >= current.length) return;
     current.splice(index, 1);
     current.splice(target, 0, id);
     onChange(current);
+    if (row) requestAnimationFrame(() => row.focus());
   }
   let control: React.ReactNode;
   if (q.type === "description" || q.type === "page_break")
@@ -227,10 +230,12 @@ export function SurveyQuestionRenderer({
           >
             <legend className="px-1 text-13">
               {row.label}
-              {row.required ? " *" : ""}
+              {(row.required ?? q.required) ? " *" : ""}
             </legend>
             {q.type === "matrix_input" ? (
               <Input
+                minLength={config.minLength}
+                maxLength={config.maxLength}
                 aria-label={t("survey.design.fieldLabel", { title: label, field: row.label })}
                 value={
                   typeof record[row.id] === "string"
@@ -312,8 +317,11 @@ export function SurveyQuestionRenderer({
         {(config.fields ?? []).map((field) => (
           <label key={field.id} className="text-13">
             {field.label}
-            {field.required ? " *" : ""}
+            {(field.required ?? q.required) ? " *" : ""}
             <Input
+              id={`answer-${q.id}-${field.id}`}
+              minLength={config.minLength}
+              maxLength={config.maxLength}
               aria-label={t("survey.design.fieldLabel", { title: label, field: field.label })}
               value={
                 typeof record[field.id] === "string"
@@ -351,7 +359,7 @@ export function SurveyQuestionRenderer({
               <select
                 className={controlClass}
                 aria-label={t("survey.design.levelLabel", { title: label, index: level + 1 })}
-                disabled={level > path.length}
+                disabled={level > path.length || !options.length}
                 value={path[level] ?? ""}
                 onChange={(event) =>
                   onChange([
@@ -460,7 +468,7 @@ export function SurveyQuestionRenderer({
     const ids =
       Array.isArray(value) && value.length
         ? value
-        : choices.map((choice) => choice.id);
+        : orderedChoices.map((choice) => choice.id);
     control = (
       <div className="space-y-2">
         <p className="text-12 text-muted-foreground">
@@ -475,15 +483,17 @@ export function SurveyQuestionRenderer({
               aria-label={t("survey.design.rankingPosition", { label: choices.find((choice) => choice.id === id)?.label ?? "", index: index + 1 })}
               className="flex flex-wrap items-center gap-2 rounded-md border border-border p-3 text-13 focus-visible:ring-2 focus-visible:ring-ring"
               onDragStart={() => setDragged(id)}
+              onDragEnd={() => setDragged(undefined)}
               onDragOver={(event) => event.preventDefault()}
               onDrop={(event) => {
                 event.preventDefault();
                 if (dragged) reorder(dragged, index);
+                setDragged(undefined);
               }}
               onKeyDown={(event) => {
                 if (event.key === "ArrowUp" || event.key === "ArrowDown") {
                   event.preventDefault();
-                  reorder(id, index + (event.key === "ArrowUp" ? -1 : 1));
+                  reorder(id, index + (event.key === "ArrowUp" ? -1 : 1), event.currentTarget);
                 }
               }}
             >
@@ -496,7 +506,7 @@ export function SurveyQuestionRenderer({
                 size="sm"
                 aria-label={t("survey.design.moveUpLabel", { label: choices.find((choice) => choice.id === id)?.label ?? "" })}
                 disabled={!index}
-                onClick={() => reorder(id, index - 1)}
+                onClick={(event) => reorder(id, index - 1, event.currentTarget.closest("li"))}
               >
                 {t("survey.design.moveUp")}
               </Button>
@@ -506,7 +516,7 @@ export function SurveyQuestionRenderer({
                 size="sm"
                 aria-label={t("survey.design.moveDownLabel", { label: choices.find((choice) => choice.id === id)?.label ?? "" })}
                 disabled={index === ids.length - 1}
-                onClick={() => reorder(id, index + 1)}
+                onClick={(event) => reorder(id, index + 1, event.currentTarget.closest("li"))}
               >
                 {t("survey.design.moveDown")}
               </Button>
@@ -528,6 +538,10 @@ export function SurveyQuestionRenderer({
           : 0),
       0,
     );
+    const allocated = Number(total.toPrecision(15));
+    const remaining = (config.total ?? 100) - allocated;
+    const formatter = new Intl.NumberFormat(locale, { maximumSignificantDigits: 15 });
+    const quantity = (amount: number) => `${formatter.format(amount)}${config.unit ?? ""}`;
     control = (
       <div className="space-y-3">
         {choices.map((choice) => (
@@ -535,7 +549,9 @@ export function SurveyQuestionRenderer({
             {choice.label}
             <Input
               type="number"
-              min={0}
+              min={Math.max(0, config.min ?? 0)}
+              max={config.max}
+              step={config.step ?? "any"}
               aria-label={t("survey.design.fieldLabel", { title: label, field: choice.label })}
               value={
                 typeof record[choice.id] === "string"
@@ -547,7 +563,7 @@ export function SurveyQuestionRenderer({
           </label>
         ))}
         <p aria-live="polite" className="text-13">
-          {t("survey.design.allocationStatus", { total, remaining: (config.total ?? 100) - total })}
+          {t(remaining < 0 ? "survey.design.allocationOver" : "survey.design.allocationStatus", { total: quantity(allocated), remaining: quantity(Math.abs(remaining)) })}
         </p>
       </div>
     );
@@ -560,6 +576,7 @@ export function SurveyQuestionRenderer({
         onChange={onChange}
         upload={upload}
         removeUpload={removeUpload}
+        attachmentNames={attachmentNames}
         maxFiles={config.maxFiles ?? (q.type === "signature" ? 1 : 3)}
         maxBytes={config.maxFileBytes}
         accept={config.allowedExtensions
@@ -596,7 +613,7 @@ export function SurveyQuestionRenderer({
           value={scalar}
           min={config.min}
           max={config.max}
-          step={config.step}
+          step={config.step ?? (type === "number" ? "any" : undefined)}
           maxLength={config.maxLength}
           onChange={(event) => onChange(event.target.value)}
         />
@@ -608,6 +625,7 @@ export function SurveyQuestionRenderer({
     <fieldset
       id={`answer-${q.id}`}
       tabIndex={-1}
+      aria-invalid={errors.length ? true : undefined}
       aria-describedby={errors.length ? `error-${q.id}` : undefined}
       className="min-w-0 space-y-3"
     >
@@ -621,6 +639,11 @@ export function SurveyQuestionRenderer({
         </p>
       )}
       {control}
+      {["scale", "matrix_scale"].includes(q.type) && (config.lowLabel || config.highLabel) && (
+        <div className="flex justify-between gap-3 text-12 text-muted-foreground">
+          <span>{config.lowLabel}</span><span>{config.highLabel}</span>
+        </div>
+      )}
       {errors.length > 0 && (
         <ul id={`error-${q.id}`} className="space-y-1 text-12 text-destructive">
           {errors.map((message, index) => (

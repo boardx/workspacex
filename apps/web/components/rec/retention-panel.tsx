@@ -37,7 +37,15 @@ export function RetentionPanel({ state, view }: { state: UiState; view: RecView 
   const [days, setDays] = React.useState(String(RETENTION_PARAM.projectOverrideDays ?? ""));
   const override = Number(days);
   const hasOverride = Number.isSafeInteger(override) && override > 0;
-  const eff = hasOverride ? override : RETENTION_PARAM.orgDefaultDays;
+  const invalidDays = days !== "" && !hasOverride;
+  const [effectiveDays, setEffectiveDays] = React.useState(RETENTION_PARAM.projectOverrideDays ?? RETENTION_PARAM.orgDefaultDays);
+  function changeDays(value: string) {
+    setDays(value);
+    const parsed = Number(value);
+    if (value === "") setEffectiveDays(RETENTION_PARAM.orgDefaultDays);
+    else if (Number.isSafeInteger(parsed) && parsed > 0) setEffectiveDays(parsed);
+  }
+  const eff = effectiveDays;
 
   // 受访者视角：只看自己的授权告知（同意书渲染实例）
   if (view === "interviewee") return <IntervieweeConsentView eff={eff} />;
@@ -75,14 +83,14 @@ export function RetentionPanel({ state, view }: { state: UiState; view: RecView 
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="ret-days">{recT("rec.project.material.retention.project.override")}</Label>
                 <div className="flex items-center gap-2">
-                  <Input id="ret-days" type="number" min={1} step={1} value={days} onChange={event => setDays(event.target.value)} disabled={!canWrite} className="w-24" data-testid="rec-retention-days" />
+                  <Input id="ret-days" type="number" min={1} step={1} value={days} aria-invalid={invalidDays} aria-describedby={invalidDays ? "ret-days-error" : undefined} onChange={event => changeDays(event.target.value)} disabled={!canWrite} className="w-24" data-testid="rec-retention-days" />
                   <span className="text-11 text-muted-foreground">{recT("rec.project.days")}</span>
                 </div>
-                <p className="text-9 text-muted-foreground" data-testid="rec-retention-resolution">
+                {invalidDays ? <p id="ret-days-error" role="alert" className="text-11 text-destructive">{recT("rec.project.retention.invalidDays")}</p> : <p className="text-9 text-muted-foreground" data-testid="rec-retention-resolution">
 
                   {recT("rec.project.effective.value")} <strong className="font-medium text-background-foreground">{eff}  {recT("rec.project.days")}</strong> {recT("rec.project.from")} {" "}
                   {hasOverride ? recT("rec.project.project.override") : recT("rec.project.organization.default")}{recT("rec.project.organization.defaultSuffix")} {RETENTION_PARAM.orgDefaultDays}  {recT("rec.project.days.the.resolved.value.and.its.basis")}
-                </p>
+                </p>}
               </div>
               <div className="flex flex-col gap-1.5">
                 <span className="text-13 font-medium">{recT("rec.project.do.not.use.for.training")}</span>

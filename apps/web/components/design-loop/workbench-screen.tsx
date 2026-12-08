@@ -1,5 +1,5 @@
 "use client";
-import { RESOURCE_GRID_CLASS, RESOURCE_PAGE_CLASS } from "@/components/ui/resource-card";
+import { RESOURCE_GRID_CLASS, RESOURCE_PAGE_CLASS, ResourcePageHeader } from "@/components/ui/resource-card";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@/components/ui/dialog";
 import * as React from "react";
@@ -373,15 +373,11 @@ export function DesignWorkbenchHome({
 
   return (
     <div className={`${RESOURCE_PAGE_CLASS} flex min-h-full flex-col`} data-testid="design-workbench">
-      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4">
-        <div className="min-w-0">
-          <h1 className="text-30 font-semibold tracking-tight">{t("workbenchHome.title")}</h1>
-          <p className="mt-1 max-w-2xl text-13 text-muted-foreground">{t("workbenchHome.intro")}</p>
-        </div>
+      <ResourcePageHeader title={t("workbenchHome.title")} description={t("workbenchHome.intro")} action={
         <Button variant="primary" size="md" onClick={() => startCreate("mobile")} data-testid="workbench-new">
-          <Plus aria-hidden className="size-4" /> {t("workbenchHome.newDesign")}
+          <Plus aria-hidden className="size-4" />{t("workbenchHome.newDesign")}
         </Button>
-      </header>
+      } />
 
       {/*
         * 迭代 39：这条提示原来 3 秒后自己消失（三处各挂一个 `setTimeout`，且卸载时都不清）。

@@ -1,10 +1,12 @@
-import {boardProviderReceiptBuild} from './e2e/support/board-provider-receipt-build.mjs';
+import {boardProviderReceiptBuild} from './scripts/board-provider-receipt-build.mjs';
 import { cpSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { prepareDesign3DAssets } from "./scripts/prepare-design-3d-assets.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
+const releaseBuild = process.env.WORKSPACEX_RELEASE_BUILD === "1";
+const desktopBuild = process.env.WORKSPACEX_DESKTOP_WEB_BUILD === "1";
 
 /**
  * #1884：Monaco Editor 自托管（不接 CDN）——与仓库既有的 `mermaid`/`fabric` 走同一条路子：
@@ -41,8 +43,10 @@ const nextConfig = {
   // Serve original images without the optional sharp/libvips optimizer.
   images: { unoptimized: true },
   // Only release images use a traced runtime; dev/e2e keep their current output.
-  ...(process.env.WORKSPACEX_RELEASE_BUILD === "1" ? {
+  ...(releaseBuild ? {
     output: "standalone",
+  } : {}),
+  ...(releaseBuild || desktopBuild ? {
     // E2E fixtures reference server workspaces absent from the Web builder.
     // Development/CI still typecheck the full tsconfig.json, including tests.
     typescript: { tsconfigPath: "tsconfig.release.json" },
@@ -81,9 +85,11 @@ const nextConfig = {
     proxyTimeout: 300_000,
     // The release builder shares constrained hosts with provisioning verification.
     // Keep compilers/traces sequential and static generation on one worker.
-    ...(process.env.WORKSPACEX_RELEASE_BUILD === "1" ? {
+    ...(releaseBuild ? {
       // Next 14 traces workspace packages and pnpm links from the monorepo root.
       outputFileTracingRoot: join(__dirname, "../.."),
+    } : {}),
+    ...(releaseBuild || desktopBuild ? {
       cpus: 1,
       webpackBuildWorker: true,
       parallelServerCompiles: false,

@@ -407,7 +407,7 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { conv
             计划面板/错误横幅/追问 chips/附件区/页脚这一整段本来就靠外层列的
             `max-w-3xl` 收窄；外层列让出这条上限之后，这里用同一个 Tailwind
             刻度单独补上，不是新造一条阅读宽度判据，只是换了承担它的容器。 */}
-        <div className="mx-auto flex w-full min-w-0 max-w-3xl shrink-0 flex-col gap-3 pb-3">
+        <div data-composer-dock className="mx-auto flex w-full min-w-0 max-w-3xl shrink-0 flex-col gap-3 pb-3">
         {/* issue #3416 —— 「确认并执行」/「恢复」/「重试」起的 run 走 queued/tick 通路，
             对 AG-UI 事件流完全不可见（见该组件 `onRunDispatched` 的头注）。把契约回的
             真实 runId 接到 `pendingRunId` 上，交给既有的权威读去判断它现在是什么状态

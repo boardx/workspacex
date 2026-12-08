@@ -1,3 +1,5 @@
+import { ReleaseErrorCode } from "@repo/contracts/consulting-release";
+import { PilotErrorCode } from "@repo/contracts/consulting-pilot";
 import { AidtContextErrorCode } from "@repo/contracts/aidt-run-context";
 import { CourseError as AidtCourseErrorCode } from "@repo/contracts/aidt-courses";
 import { MemberCreditQuotaError } from "@repo/contracts/member-credit-quota";
@@ -151,6 +153,10 @@ function permissionReasonOf(exception: HttpException): { reasonCode?: string; cu
   const body = exception.getResponse();
   if (typeof body !== "object" || body === null) return {};
   const raw = (body as { reasonCode?: unknown }).reasonCode;
+  const release = ReleaseErrorCode.safeParse(raw);
+  if (release.success) return { reasonCode: release.data };
+  const pilot = PilotErrorCode.safeParse(raw);
+  if (pilot.success) return { reasonCode: pilot.data };
   const aidtContext = AidtContextErrorCode.safeParse(raw);
   if (aidtContext.success) return { reasonCode: aidtContext.data };
   const aidtCourse = AidtCourseErrorCode.safeParse(raw);
