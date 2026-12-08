@@ -10,6 +10,7 @@ type Port = { prepare?: (sender: HostRunSenderScope, input: HostSendInput) => Pr
 export const HOST_RUN_CONTEXT_UNAVAILABLE = "本次材料或访问范围尚未就绪，请重新核对后发送；草稿已保留。";
 export const HOST_RUN_BUSY = "当前讨论还在运行，请完成后再发送；草稿已保留。";
 const Context = React.createContext<Port | null>(null);
+export const HostMountedSkillIdContext = React.createContext<string | null>(null);
 export const GuidedComposerContext = React.createContext<string | null>(null);
 const scopeKeys = ["orgId", "userId", "sessionToken", "projectId", "threadId"] as const;
 const sameSender = (a: HostRunSenderScope, b: HostRunSenderScope) => scopeKeys.every(key => a[key] === b[key]);

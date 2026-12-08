@@ -177,3 +177,40 @@ describe("推理链", () => {
     expect(two).toEqual(one);
   });
 });
+
+it("keeps expired claims and unresolved premises out of current reasoning", () => {
+  const expiredFact = claim("f-old", "fact", "德国 9/29 上线", { expired: true });
+  const currentFact = claim("f-current", "fact", "德国 改到 10/1 上线");
+  const expiredDecision = claim("d-old", "decision", "先做欧洲", { expired: true });
+  const contested = claim("f-contested", "fact", "预算已通过", { status: "contested", triState: "conflict" });
+  const current = claim("d-current", "decision", "先做德国工商业", { derivedFromClaimId: expiredFact.id });
+  const out = computeProjectReasoning(input({
+    claims: [expiredFact, currentFact, expiredDecision, contested, current],
+    edges: [edge("e-review", current.id, contested.id, "supported_by")],
+    evidence: {
+      [expiredFact.id]: [anchor("survey_response", { evidenceId: "past" })],
+      [contested.id]: [anchor("interview_segment", { evidenceId: "contested" })],
+      [expiredDecision.id]: [anchor("attachment", { evidenceId: "old-decision" })],
+    },
+  }));
+  expect(out.conflicts).toEqual([]);
+  expect(out.chains).toEqual([]);
+  expect(out.gaps.map(({ claimId, kind }) => ({ claimId, kind }))).toEqual([{ claimId: current.id, kind: "no_evidence" }]);
+});
+
+it("does not repeat copied evidence already cited by a decision premise", () => {
+  const statement = "上线前两个工作日需要复核";
+  const fact = claim("fact", "fact", statement);
+  const decision = claim("decision", "decision", statement);
+  const shared = anchor("whiteboard_note", { evidenceId: "original", excerpt: statement });
+  const independent = anchor("interview_segment", { evidenceId: "interview", excerpt: statement });
+  const result = computeProjectReasoning(input({
+    claims: [fact, decision],
+    edges: [edge("copied", "decision", "fact", "derived_from")],
+    evidence: { fact: [shared], decision: [shared, independent] },
+  }));
+  expect(result.chains[0]?.steps.map((step) => step.evidenceIds)).toEqual([
+    ["original"], ["interview"], ["original", "interview"],
+  ]);
+  expect(result.gaps).toEqual([]);
+});

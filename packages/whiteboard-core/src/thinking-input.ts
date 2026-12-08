@@ -5,12 +5,12 @@ import {
 import type { BoardCommandEnvelope } from './command-port';
 
 export const STICKY_COLOR_PRESETS = {
-  yellow: '#FFE99A',
-  pink: '#FBC9DF',
-  blue: '#C6DDFF',
-  green: '#BDE5C8',
-  purple: '#D9CDF7',
-  orange: '#F8C38D',
+  yellow: '#FFF18A',
+  pink: '#FFA8CB',
+  blue: '#A9DFFF',
+  green: '#C9ED95',
+  purple: '#D8B9F3',
+  orange: '#FFC48A',
   gray: '#D8D8D4',
   white: '#FFFFFF',
 } as const;

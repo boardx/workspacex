@@ -10,11 +10,13 @@ import { ApiError, SESSION_TOKEN_STORAGE_KEY } from "@/lib/api-client";
 
 const fetchProjectKnowledge = vi.fn();
 const promoteToOrg = vi.fn();
+const fetchOrgKnowledge = vi.fn();
 vi.mock("next/navigation", () => ({ usePathname: () => "/projects/p1", useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
 vi.mock("@/lib/knowledge-graph-api", async (orig) => ({
   ...(await orig<typeof import("@/lib/knowledge-graph-api")>()),
   fetchProjectKnowledge: (...a: unknown[]) => fetchProjectKnowledge(...a),
   promoteToOrg: (...a: unknown[]) => promoteToOrg(...a),
+  fetchOrgKnowledge: (...a: unknown[]) => fetchOrgKnowledge(...a),
 }));
 
 import { ProjectBrainPanel } from "@/components/project/project-brain-panel";
@@ -33,6 +35,7 @@ describe("B2-S4 记到组织记忆", () => {
     window.localStorage.setItem(SESSION_TOKEN_STORAGE_KEY, "tok");
     fetchProjectKnowledge.mockReset();
     promoteToOrg.mockReset();
+    fetchOrgKnowledge.mockReset().mockResolvedValue({ scope: { kind: "org", id: "org-test" }, claims: [{ id: "g-9", statement: "组织已有的相近结论" }] });
   });
 
   it("旧响应没有 canPromoteToOrg、或为 false ⇒ 没有按钮", async () => {
@@ -55,11 +58,14 @@ describe("B2-S4 记到组织记忆", () => {
     render(<ProjectBrainPanel projectId="p1" />);
     await screen.findByTestId("project-brain-groups");
     fireEvent.click(screen.getByTestId("project-brain-promote-org-c1"));
+    fireEvent.click(screen.getByTestId("project-brain-publish-confirm-c1"));
     await waitFor(() => expect(promoteToOrg).toHaveBeenCalledWith("p1", ["c1"], undefined));
     expect(await screen.findByTestId("project-brain-promote-org-result-c1")).toHaveTextContent("已记到组织记忆");
+    expect(screen.getByRole("link", { name: "查看组织记忆" })).toHaveAttribute("href", "/brain?tab=organization&claim=g-1");
     expect(screen.queryByTestId("project-brain-promote-org-c1")).toBeNull();
     expect(screen.getByTestId("project-brain-promote-org-c2")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("project-brain-promote-org-c2"));
+    fireEvent.click(screen.getByTestId("project-brain-publish-confirm-c2"));
     expect(await screen.findByTestId("project-brain-promote-org-result-c2")).toHaveTextContent("已有同一条，已合并");
   });
 
@@ -71,7 +77,8 @@ describe("B2-S4 记到组织记忆", () => {
     render(<ProjectBrainPanel projectId="p1" />);
     await screen.findByTestId("project-brain-groups");
     fireEvent.click(screen.getByTestId("project-brain-promote-org-c1"));
-    expect(await screen.findByTestId("project-brain-promote-org-result-c1")).toHaveTextContent("相近");
+    fireEvent.click(screen.getByTestId("project-brain-publish-confirm-c1"));
+    expect(await screen.findByTestId("project-brain-promote-org-result-c1")).toHaveTextContent("组织已有的相近结论");
     fireEvent.click(screen.getByTestId("project-brain-promote-org-merge-c1"));
     await waitFor(() => expect(promoteToOrg).toHaveBeenLastCalledWith("p1", ["c1"], [{ claimId: "c1", choice: "merge" }]));
     expect(await screen.findByText("组织记忆里已有同一条，已合并。")).toBeInTheDocument();
@@ -83,7 +90,37 @@ describe("B2-S4 记到组织记忆", () => {
     render(<ProjectBrainPanel projectId="p1" />);
     await screen.findByTestId("project-brain-groups");
     fireEvent.click(screen.getByTestId("project-brain-promote-org-c1"));
+    fireEvent.click(screen.getByTestId("project-brain-publish-confirm-c1"));
     expect(await screen.findByTestId("project-brain-promote-org-result-c1")).toHaveTextContent("只有组织负责人或管理员");
-    expect(screen.getByTestId("project-brain-promote-org-c1")).toBeInTheDocument();
+    expect(screen.getByTestId("project-brain-publish-retry-c1")).toBeInTheDocument();
   });
+
+  it("requires review, allows cancel, and retries a failed merge with the same choice", async () => {
+    fetchProjectKnowledge.mockResolvedValue(knowledge({ canPromoteToOrg: true }));
+    promoteToOrg
+      .mockResolvedValueOnce({ results: [{ claimId: "c1", outcome: "needs_choice", existingPersonalClaimId: "g-9" }] })
+      .mockRejectedValueOnce(new Error("internal server trace"))
+      .mockResolvedValueOnce({ results: [{ claimId: "c1", outcome: "merged_into_existing", personalClaimId: "g-9" }] });
+    render(<ProjectBrainPanel projectId="p1" />);
+    fireEvent.click(await screen.findByTestId("project-brain-promote-org-c1"));
+    expect(screen.getByTestId("project-brain-publish-review-c1")).toHaveTextContent("打开项目原材料仍需项目权限");
+    expect(promoteToOrg).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("project-brain-publish-cancel-c1"));
+    expect(screen.queryByTestId("project-brain-publish-review-c1")).toBeNull();
+    fireEvent.click(screen.getByTestId("project-brain-promote-org-c1"));
+    const confirm = screen.getByTestId("project-brain-publish-confirm-c1");
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+    fireEvent.click(await screen.findByTestId("project-brain-promote-org-merge-c1"));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("没记上，请稍后重试");
+    expect(alert).not.toHaveTextContent("internal server trace");
+    fireEvent.click(screen.getByRole("button", { name: "重试合并" }));
+    expect(await screen.findByText("组织记忆里已有同一条，已合并。")).toBeInTheDocument();
+    expect(promoteToOrg.mock.calls).toEqual([
+      ["p1", ["c1"], undefined], ["p1", ["c1"], [{ claimId: "c1", choice: "merge" }]],
+      ["p1", ["c1"], [{ claimId: "c1", choice: "merge" }]],
+    ]);
+  });
+
 });
