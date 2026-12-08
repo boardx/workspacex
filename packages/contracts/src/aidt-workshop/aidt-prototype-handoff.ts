@@ -92,9 +92,21 @@ export function aidtPrototypePreparationError(draft: AidtUiStageDraft): string |
   return null;
 }
 
+/** A studio sketch is based on the two approved guide materials and the pinned idea round. */
+export function studioSketchConfirmation(draft: AidtUiStageDraft): string | null {
+  const reference = readAidtPrototypeReference(draft);
+  const selection = readAidtPrototypeInputSelection(draft);
+  if (draft.fields.prototypeArchived === "true" || draft.fields.prototypeTextDesign ||
+      !selection?.brainstormId || reference?.source !== "user" || !reference.generatedFrameCount ||
+      !reference.summary.startsWith("AIDT 图片原型 · ") || !draft.fields.situation?.trim() || !draft.fields.requirements?.trim()) return null;
+  return JSON.stringify([selection, reference.designId, reference.versionId, draft.fields.situation, draft.fields.requirements]);
+}
+
 function prototypeConfirmation(draft: AidtUiStageDraft): string | null {
   const selection = readAidtPrototypeInputSelection(draft);
   const reference = readAidtPrototypeReference(draft);
+  const sketch = studioSketchConfirmation(draft);
+  if (sketch && draft.fields.studioSelectedVersion === reference?.versionId) return sketch;
   if (aidtPrototypePreparationError(draft) || !selection || !reference?.generatedFrameCount) return null;
   if ((draft.fields.prototypeTextRequired === "true" || draft.fields.prototypeTextDesign !== undefined) && !aidtPrototypeOutputMatchesText(draft, reference.designId, reference.versionId)) return null;
   return JSON.stringify({
@@ -187,7 +199,7 @@ export function listAidtConfirmedPrototypeEntities(stageDraft: AidtUiStageDraft)
 /** Selecting a handoff is a student action, separate from merely opening a candidate. */
 export function confirmAidtPrototypeEntityHandoff(stageDraft: AidtUiStageDraft, id: string): AidtUiStageDraft {
   const draft = readAidtPrototypeEntityDraft(stageDraft, id);
-  const confirmed = draft && readAidtPrototypeInputSelection(draft)?.brainstormId && isAidtPrototypeTextConfirmed(draft) && confirmAidtPrototypeHandoff(draft);
+  const confirmed = draft && readAidtPrototypeInputSelection(draft)?.brainstormId && (isAidtPrototypeTextConfirmed(draft) || studioSketchConfirmation(draft)) && confirmAidtPrototypeHandoff(draft);
   if (!confirmed) return stageDraft;
   const next = updateAidtPrototypeEntityDraft(stageDraft, id, () => confirmed);
   return { ...next, fields: { ...next.fields, prototypeHandoffEntity: id } };

@@ -15,7 +15,7 @@ import type { TurnMemory } from "@/lib/knowledge-graph-api";
 import { AnswerKnowledgeFooter } from "@/components/chat/knowledge/answer-knowledge-footer";
 import { TurnMemoryLine } from "@/components/chat/knowledge/turn-memory-line";
 import { publishKnowledgeSnapshot } from "@/lib/knowledge-graph-events";
-import { citationBasisPrefix, citedMemories } from "@/lib/knowledge-graph-citation";
+import { citationBasisPrefix, citedMemories, jumpToCitationSource } from "@/lib/knowledge-graph-citation";
 
 const THREAD = "thr-s7";
 
@@ -45,6 +45,28 @@ describe("chip 只画服务端对账后的引用", () => {
     expect(screen.getByTestId("kg-recall-reason-c-unused")).toBeInTheDocument();
   });
 
+  it("keeps citation numbering aligned with retrieval order and opens uncited source details", () => {
+    const open = vi.fn();
+    render(<AnswerKnowledgeFooter recalled={[UNUSED, DECIDE]} cited={[DECIDE.claimId]} onOpenSource={open} />);
+    expect(screen.getByTestId("kg-citation-c-db")).toHaveTextContent("[2]");
+    const toggle = screen.getByTestId("kg-why-recall-toggle");
+    fireEvent.click(toggle);
+    const unused = screen.getByTestId("kg-recall-reason-c-unused");
+    expect(unused).toHaveTextContent("未引用");
+    expect(unused).toHaveTextContent("来自本对话");
+    fireEvent.click(within(unused).getByRole("button", { name: "查看出处" }));
+    expect(open).toHaveBeenCalledWith(UNUSED.claimId);
+    expect(screen.getByTestId("kg-recall-reason-c-db")).toHaveTextContent("[2]");
+  });
+
+  it("does not label matches as used when an older response has no citation data", () => {
+    render(<AnswerKnowledgeFooter recalled={[DECIDE]} />);
+    const chips = screen.getByTestId("kg-citation-chips");
+    expect(chips).toHaveTextContent("检索到的记忆");
+    expect(chips).not.toHaveTextContent("本轮引用");
+    expect(chips).not.toHaveTextContent("依据");
+  });
+
   it("cited 里有 recalled 之外的 id（不该发生）⇒ 照样不画：chip 只从召回集合里出", () => {
     render(<AnswerKnowledgeFooter recalled={[DECIDE]} cited={["c-db", "c-invented"]} onOpenSource={() => {}} />);
     expect(within(screen.getByTestId("kg-citation-chips")).getAllByRole("button")).toHaveLength(1);
@@ -58,7 +80,7 @@ describe("chip 只画服务端对账后的引用", () => {
   });
 
   it("chip 写「依据你 {M/D} 的决定」；长期记忆的写「依据你的目标」（日期在「来自你…的对话」上）", () => {
-    render(<AnswerKnowledgeFooter recalled={[DECIDE, GOAL]} onOpenSource={() => {}} />);
+    render(<AnswerKnowledgeFooter recalled={[DECIDE, GOAL]} cited={[DECIDE.claimId, GOAL.claimId]} onOpenSource={() => {}} />);
     expect(screen.getByTestId("kg-cite-basis-c-db")).toHaveTextContent(`依据你 ${localMonthDay(DECIDE.saidAt!)} 的决定`);
     expect(screen.getByTestId("kg-cite-basis-p-goal")).toHaveTextContent("依据你的目标");
     expect(citationBasisPrefix({ scope: "chat_session", saidAt: null })).toBe("依据你的");
@@ -80,6 +102,7 @@ describe("点开一条引用：原话 + 跳到原消息 + 纠正", () => {
     // 再点一次收起
     fireEvent.click(chip);
     expect(screen.queryByTestId("kg-cite-detail-c-db")).not.toBeInTheDocument();
+    expect(onOpenSource).toHaveBeenCalledTimes(1);
   });
 
   it("原话找不到（onJump ⇒ false）：如实说，不假装跳了", async () => {
@@ -193,6 +216,27 @@ describe("TurnMemoryLine：服务端的 cited → chip；纠正走 correctCitati
   afterEach(() => {
     vi.unstubAllGlobals();
     act(() => publishKnowledgeSnapshot(null));
+  });
+
+  it("shows failed retrieval channels even when no memories were returned", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json(turn({ recallDegraded: true, degradedChannels: ["graph"] }))));
+    render(<TurnMemoryLine threadId={THREAD} messageId="msg-9" />);
+    const notice = await screen.findByTestId("kg-recall-degraded");
+    expect(notice).toHaveTextContent("部分记忆未能完成检索（关联）");
+    expect(screen.queryByTestId("kg-citation-chips")).not.toBeInTheDocument();
+  });
+
+  it("does not jump to a revoked chat source", async () => {
+    const claim = {
+      id: DECIDE.claimId, scope: { kind: "chat_session", id: THREAD }, kind: "decision", statement: DECIDE.statement,
+      status: "accepted", triState: "confirmed", confidence: 1, createdBy: "human", reviewedBy: "me",
+      supersedesClaimId: null, derivedFromClaimId: null, aboutObjectIds: [], supportingCount: 0,
+      contradictingCount: 0, createdAt: "2026-09-20T00:00:00Z",
+    };
+    vi.stubGlobal("fetch", vi.fn(async () => json({ claim, evidence: [
+      { segmentId: "deleted", stance: "supporting", sourceKind: "chat_message", sourceRef: "deleted", excerpt: "", locator: null, revoked: true },
+    ], provenance: [] })));
+    await expect(jumpToCitationSource(DECIDE.claimId, THREAD)).resolves.toBe(false);
   });
 
   it("只画 cited 那一条；所有者点「已过时」⇒ POST correction {kind: expired}", async () => {

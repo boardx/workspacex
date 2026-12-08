@@ -39,6 +39,7 @@ describe("RealtimeTranscriptionWorkspace", () => {
     render(<RealtimeTranscriptionWorkspace session={SESSION} onBack={vi.fn()} onStart={vi.fn()} onStop={vi.fn()}
       onSaveContent={() => new Promise<void>((_, reject) => { rejectSave = reject; })} />);
     fireEvent.click(screen.getByTestId("rec-live-edit"));
+    fireEvent.change(screen.getByTestId("rec-live-editor"), {target: {value: "待保存的修订"}});
     fireEvent.click(screen.getByTestId("rec-live-save"));
     expect(screen.getByTestId("rec-live-toggle")).toBeDisabled();
     rejectSave(new Error("save failed"));
@@ -85,6 +86,7 @@ describe("RealtimeTranscriptionWorkspace", () => {
     render(<RealtimeTranscriptionWorkspace session={SESSION} onBack={onBack} onStart={vi.fn()} onStop={vi.fn()}
       onSaveContent={onSaveContent} />);
     fireEvent.click(screen.getByTestId("rec-live-edit"));
+    fireEvent.change(screen.getByTestId("rec-live-editor"), {target: {value: "待保存的修订"}});
     fireEvent.click(screen.getByTestId("rec-live-save"));
     expect(screen.getByTestId("rec-live-back")).toBeDisabled();
     expect(screen.getByTestId("rec-live-back")).toHaveAccessibleDescription(/保存/);
@@ -210,6 +212,7 @@ describe("RealtimeTranscriptionWorkspace", () => {
     render(<RealtimeTranscriptionWorkspace session={SESSION} onBack={vi.fn()}
       onStart={vi.fn()} onStop={vi.fn()} onSaveContent={vi.fn().mockRejectedValue(new Error("offline"))} />);
     fireEvent.click(screen.getByTestId("rec-live-edit"));
+    fireEvent.change(screen.getByTestId("rec-live-editor"), {target: {value: "待保存的修订"}});
     fireEvent.click(screen.getByTestId("rec-live-save"));
     await vi.waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("正文保存失败"));
     fireEvent.click(screen.getByRole("button", { name: /^取消$/ }));
@@ -387,4 +390,15 @@ it("follows interim and confirmed text inside the live transcript only while cap
   scroll.scrollTop = 20;
   view.rerender(<RealtimeTranscriptionWorkspace {...props} session={updated} streamState="idle" />);
   expect(scroll.scrollTop).toBe(20);
+});
+
+it("preserves the local correction when newer transcript content arrives", () => {
+  const props = {onBack: vi.fn(), onStart: vi.fn(), onStop: vi.fn(), onSaveContent: vi.fn()};
+  const view = render(<RealtimeTranscriptionWorkspace {...props} session={SESSION}/>);
+  fireEvent.click(screen.getByTestId("rec-live-edit"));
+  fireEvent.change(screen.getByTestId("rec-live-editor"), {target: {value: "我的校对"}});
+  view.rerender(<RealtimeTranscriptionWorkspace {...props} session={{...SESSION, content: "另一项已保存的校对"}}/>);
+  expect(screen.getByTestId("rec-live-save")).toBeDisabled();
+  expect(screen.getByTestId("rec-live-editor")).toHaveValue("我的校对");
+  expect(props.onSaveContent).not.toHaveBeenCalled();
 });

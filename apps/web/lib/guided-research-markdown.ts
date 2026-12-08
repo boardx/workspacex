@@ -50,20 +50,21 @@ export type GuidedResearchMarkdownParseInput = {
 const briefHeadings = ["研究主题", "研究目标", "时间与地区", "重点关注"] as const;
 
 export function researchPlanTitle(title: string): string {
-  return title.replace(/^\s*(?:(?:第\s*)?[一二三四五六七八九十百千万]+\s*[.、．)）:]\s*|\d+\s*[、．)）:]\s*|\d+\s*\.\s+)/, "").trim();
+  return title.replace(/^\s*(?:(?:第\s*)?[一二三四五六七八九十百千万]+\s*[.、．)）:]\s*|\d+\s*(?:[、．)）]|:(?!\d))\s*|\d+\s*\.\s+)/, "").trim() || title.trim();
 }
 
-export function researchQuestionsForTitle(title: string): string[] {
+export function researchQuestionsForTitle(title: string, language: "English" | "Chinese" = "Chinese"): string[] {
+  if (language === "English") return [`What key facts, drivers and actionable conclusions are relevant to “${researchPlanTitle(title)}”?`];
   return [`「${researchPlanTitle(title)}」有哪些关键事实、影响因素和可执行结论？`];
 }
 
 /** Only new items derive questions; existing research design remains untouched. */
-export function prepareResearchOutline(items: GuidedResearchOutlineSection[], original: GuidedResearchOutlineSection[]): GuidedResearchOutlineSection[] {
+export function prepareResearchOutline(items: GuidedResearchOutlineSection[], original: GuidedResearchOutlineSection[], language: "English" | "Chinese" = "Chinese"): GuidedResearchOutlineSection[] {
   return items.map((item) => {
     const saved = original.find((entry) => entry.id === item.id);
-    return { ...item, questions: saved ? item.questions : researchQuestionsForTitle(item.title),
+    return { ...item, questions: saved ? item.questions : researchQuestionsForTitle(item.title, language),
       ...(item.subsections ? { subsections: item.subsections.map((sub) => ({ ...sub,
-        questions: saved?.subsections?.some((entry) => entry.id === sub.id) ? sub.questions : researchQuestionsForTitle(sub.title),
+        questions: saved?.subsections?.some((entry) => entry.id === sub.id) ? sub.questions : researchQuestionsForTitle(sub.title, language),
       })) } : {}),
     };
   });

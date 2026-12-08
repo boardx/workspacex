@@ -1,11 +1,11 @@
 'use client';
-import { Archive, Copy, MoreHorizontal, Pencil, RotateCcw, Tags, Trash2 } from 'lucide-react';
+import { Archive, Copy, ImageIcon, MoreHorizontal, Pencil, RotateCcw, Tags, Trash2 } from 'lucide-react';
 import { useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/components/ui/menu';
 import type { Board } from '@/lib/live-whiteboard';
 
-export type BoardCardAction = 'rename' | 'tags' | 'duplicate' | 'archive' | 'restore' | 'delete';
+export type BoardCardAction = 'rename' | 'cover' | 'tags' | 'duplicate' | 'archive' | 'restore' | 'delete';
 
 export function BoardCardMenu({ board, disabled, onAction }: { board: Board; disabled: boolean; onAction: (action: BoardCardAction, trigger: HTMLElement) => void }) {
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -18,6 +18,7 @@ export function BoardCardMenu({ board, disabled, onAction }: { board: Board; dis
     <MenuContent align="end" onClick={event => event.stopPropagation()}>
       {board.role === 'owner' && <MenuItem data-testid={`board-action-rename-${board.id}`} onSelect={choose('rename')}><Pencil className="mr-2 size-4" aria-hidden />重命名</MenuItem>}
       {board.role === 'owner' && <MenuItem data-testid={`board-action-tags-${board.id}`} onSelect={choose('tags')}><Tags className="mr-2 size-4" aria-hidden />管理标签</MenuItem>}
+      {!board.archived && (board.role === 'owner' || board.role === 'editor') && <MenuItem data-testid={`board-action-cover-${board.id}`} onSelect={choose('cover')}><ImageIcon className="mr-2 size-4" aria-hidden />设置封面</MenuItem>}
       {board.role !== 'viewer' && <MenuItem data-testid={`board-action-duplicate-${board.id}`} onSelect={choose('duplicate')}><Copy className="mr-2 size-4" aria-hidden />创建副本</MenuItem>}
       {board.role === 'owner' && <><MenuSeparator />{board.archived
         ? <MenuItem data-testid={`board-action-restore-${board.id}`} onSelect={choose('restore')}><RotateCcw className="mr-2 size-4" aria-hidden />恢复</MenuItem>
