@@ -15,7 +15,8 @@ import { readKgRecallEvaluationMode } from "./kg-recall-evaluation-config";
 import type { DatabasePort } from "../../application/ports/database.port";
 import type { KnowledgeRecallPort, TurnRecallRecord } from "../../application/knowledge-graph/ports";
 import type { EmbeddingPort, RetrievalAccountingContext } from "../../application/retrieval/ports";
-import type { GraphHit, GraphHop, RecallClaim, RecallObject, VectorHit } from "../../domain/knowledge-graph/recall";
+import { recallable, type GraphHit, type GraphHop, type RecallClaim, type RecallObject, type VectorHit } from "../../domain/knowledge-graph/recall";
+import { normalizeName } from "../../domain/knowledge-graph/extraction";
 import type { OrgId } from "../../domain/org-id";
 import { annOrder, annThenExact, exactOrder, prepareAnn } from "../retrieval/hnsw-ann";
 
@@ -35,7 +36,7 @@ export class PgKnowledgeRecall implements KnowledgeRecallPort {
   /** `embeddings`：部署的嵌入模型（F10 同一个 EMBEDDING_PORT）；null ⇒ 向量通道未配置（S9，#4366）。 */
   constructor(private readonly db: DatabasePort, private readonly embeddings: EmbeddingPort | null = null, _requestAccounting=true) {}
 
-  async candidates(orgId: OrgId, userId: string, threadId: string) {
+  async candidates(orgId: OrgId, userId: string, threadId: string, orgQuery?: string) {
     return this.db.withTenant(orgId, async (s) => {
       await s.query("SELECT set_config('app.current_user_id', $1, true)", [userId]);
       type Row = {
@@ -114,6 +115,24 @@ export class PgKnowledgeRecall implements KnowledgeRecallPort {
                  AND src.revoked_at IS NULL AND src.status <> 'superseded')`,
         [orgId, threadId, projectId],
       );
+      // The query is only supplied for answering. Personal memory cards request their existing scope.
+      const organization = !withL1 || !orgQuery?.trim() ? { rows: [] as Row[] } : await s.query<Row>(
+        `SELECT c.id, c.statement, c.status, c.claim_kind, c.valid_to, c.todo_state,
+                c.created_at AS said_at, NULL::text AS shared_by FROM claims c
+          WHERE c.org_id = $1 AND c.scope_kind = 'org' AND c.scope_id = $1 AND c.status = 'accepted'
+            AND c.revoked_at IS NULL AND NOT coalesce(c.valid_to <= now(), false)
+            AND EXISTS (SELECT 1 FROM org_memberships member WHERE member.org_id = $1 AND member.user_id = $2)
+          ORDER BY coalesce(ts_rank(c.tsv, wsx_tsquery($3)), 0) DESC, c.updated_at DESC, c.id LIMIT 192`,
+        [orgId, userId, orgQuery],
+      );
+      const organizationObjects = organization.rows.length === 0 ? { rows: [] as RecallObject[] } : await s.query<RecallObject>(
+        `SELECT o.id, o.name, o.aliases FROM ontology_objects o
+          WHERE o.org_id = $1 AND o.scope_kind = 'org' AND o.scope_id = $1 AND o.merged_into IS NULL
+            AND EXISTS (SELECT 1 FROM org_memberships member WHERE member.org_id = $1 AND member.user_id = $2)
+            AND EXISTS (SELECT 1 FROM ontology_edges e WHERE e.org_id = $1 AND e.scope_kind = 'org' AND e.scope_id = $1
+              AND e.src_kind = 'claim' AND e.src_id = ANY($3::text[]) AND e.dst_kind = 'object' AND e.dst_id = o.id AND e.status = 'active')`,
+        [orgId, userId, organization.rows.map(({ id }) => id)],
+      );
       const objects = await s.query<{ id: string; name: string; aliases: string[] }>(
         `SELECT id, name, aliases FROM ontology_objects
           WHERE org_id = $1 AND scope_kind = 'chat_session' AND scope_id = $2 AND merged_into IS NULL`,
@@ -149,13 +168,18 @@ export class PgKnowledgeRecall implements KnowledgeRecallPort {
       // S10（#4367）：本人分享到这个项目的那条，在本人自己提问时会同时以 L1 原件和 L2 副本出现——同一句话只留项目那份
       // （全体成员看到的是同一条、同一个出处标签）。只按「分享来的项目副本」的说法去重，从项目对话记进来的不牵动 L1。
       const sharedStatements = new Set(project.rows.filter((c) => c.shared_by !== null).map((c) => c.statement));
+      const projectClaims = project.rows.flatMap(toClaim("project"));
+      const now = new Date();
+      const alreadyLocal = new Set(projectClaims.filter((claim) => claim.triState === "confirmed" && recallable(claim, now))
+        .map((claim) => normalizeName(claim.statement)));
       const out: { claims: RecallClaim[]; objects: RecallObject[] } = {
         claims: [
           ...session.rows.flatMap(toClaim("chat_session")), ...personal.rows.filter((c) => !sharedStatements.has(c.statement)).flatMap(toClaim("personal")),
-          ...project.rows.flatMap(toClaim("project")),
+          ...projectClaims,
+          ...organization.rows.filter((c) => !alreadyLocal.has(normalizeName(c.statement))).flatMap(toClaim("org")),
           ...ownOther.rows.filter((c, i, all) => all.findIndex((o) => o.basis === c.basis) === i).flatMap(toClaim("personal")),
         ],
-        objects: [...objects.rows, ...personalObjects.rows, ...projectObjects.rows, ...ownOtherObjects.rows].map((o) => ({ id: o.id, name: o.name, aliases: o.aliases })),
+        objects: [...objects.rows, ...personalObjects.rows, ...projectObjects.rows, ...ownOtherObjects.rows, ...organizationObjects.rows].map((o) => ({ id: o.id, name: o.name, aliases: o.aliases })),
       };
       return out;
     });

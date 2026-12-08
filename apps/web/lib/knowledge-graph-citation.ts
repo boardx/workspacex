@@ -31,6 +31,7 @@ function monthDay(iso: string | null): string | null {
  * 徽标上，这里不重复日期；没有时间 ⇒「依据你的」。
  */
 export function citationBasisPrefix(m: Pick<KgRecalledMemory, "scope" | "saidAt">, locale: Locale = "zh-CN"): string {
+  if (m.scope === "org") return translate(locale, "chatKnowledge.citation.basisOrganization");
   if (m.scope === "project") return translate(locale, "chatKnowledge.citation.basisProject");
   const day = m.scope === "personal" ? null : monthDay(m.saidAt);
   return day === null ? translate(locale, "chatKnowledge.citation.basis") : translate(locale, "chatKnowledge.citation.basisDated", { date: day });
