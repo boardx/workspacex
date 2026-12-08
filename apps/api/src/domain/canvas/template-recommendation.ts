@@ -116,6 +116,7 @@ export function recommendTemplates(input: {
    * 不该被拖进一个 canvas 领域的纯函数里。
    */
   readonly drawnKeys: readonly string[];
+  readonly sourceKeys?: readonly string[];
   readonly published: readonly RecommendableTemplate[];
   /** chip 最多几条——契约 `out.items` 的上限（`.max(4)`）由调用方传，本函数不硬编码。 */
   readonly limit: number;
@@ -166,7 +167,7 @@ export function recommendTemplates(input: {
 
   // 梯队①：已画过的模板各自明确配的下一步，按被推荐次数（多个模板都指向它 ⇒ 更该画）。
   const votes = new Map<string, number>();
-  for (const key of already) {
+  for (const key of new Set(input.sourceKeys ?? input.drawnKeys)) {
     const source = byKey.get(key);
     if (source === undefined) continue; // 画过一个已停用/已不可见的模板——它没有下一步可查。
     for (const next of source.recommendAfter) {
@@ -187,6 +188,43 @@ export function recommendTemplates(input: {
   if (ranked.length < input.limit) for (const t of undrawn) push(t);
 
   return ranked.slice(0, input.limit);
+}
+
+const businessTemplates = new Set(["adlib", "bmc", "ai-bmc", "ai-strategy"]);
+const businessTopic = /价值主张|商业模[式型]|商业策略|商业战略|AI\s*战略|\b(?:value proposition|business model|business strategy|ai strategy)\b/iu;
+const canvasRequest = /画布|模板|画像|旅程图|\b(?:canvas|template|persona|journey map)\b/iu;
+const declineCanvas = /(?:不要|无需|不需要|不用|不必)[^，。；,.;]*?(?:画布|模板)|\b(?:no|without|do not)\b[^.!?]*\b(?:canvas|templates?)\b/iu;
+
+export function recommendTemplatesForTurn(input: {
+  readonly request: string;
+  readonly drawnThisTurn: readonly string[];
+  readonly drawnKeys: readonly string[];
+  readonly published: readonly RecommendableTemplate[];
+  readonly limit: number;
+}): readonly TemplateRecommendation[] {
+  if (declineCanvas.test(input.request)) return [];
+  const request = input.request.normalize("NFKC").toLowerCase().replace(/\s+/gu, "");
+  const business = businessTopic.test(input.request);
+  const mentioned = input.published.filter(({ displayName }) => {
+    const name = displayName.normalize("NFKC").toLowerCase().replace(/\s+/gu, "");
+    return name.length >= 2 && request.includes(name);
+  });
+  if (!business && !canvasRequest.test(input.request) && mentioned.length === 0) return [];
+
+  const current = new Set(input.drawnThisTurn);
+  const eligible = new Set(mentioned.map(({ key }) => key));
+  for (const template of input.published) {
+    if (business && businessTemplates.has(template.key)) eligible.add(template.key);
+    if (!current.has(template.key)) continue;
+    eligible.add(template.key);
+    for (const next of template.recommendAfter) eligible.add(next);
+  }
+  return recommendTemplates({
+    drawnKeys: input.drawnKeys,
+    sourceKeys: input.drawnThisTurn,
+    published: input.published.filter(({ key }) => eligible.has(key)),
+    limit: input.limit,
+  });
 }
 
 /**

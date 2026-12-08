@@ -13,6 +13,7 @@
  */
 import { AttachmentExtractionNotice } from "./attachment-extraction-notice";
 import * as React from "react";
+import { ChatPhotoUploadSlot } from "./chat-photo-upload-slot";
 import { createPortal } from "react-dom";
 import {
   AlertCircle, File as FileIcon, FileImage, FileSpreadsheet, FileText, Loader2, Paperclip,
@@ -543,8 +544,17 @@ export function ChatAttachmentList({
 export function ChatAttachmentDock({
   ctl, open, disabled, onClose,
 }: { ctl: ChatAttachmentsController; open: boolean; disabled?: boolean; onClose: () => void }) {
+  const photoSlot = React.useContext(ChatPhotoUploadSlot);
+  const photoPicker = React.useRef<HTMLInputElement>(null);
   return (
     <>
+      {photoSlot && createPortal(<>
+        <Button type="button" size="sm" variant="outline" disabled={disabled || ctl.atLimit}
+          onClick={() => photoPicker.current?.click()}>📷 上传白板/便利贴</Button>
+        <input ref={photoPicker} hidden multiple type="file" accept="image/jpeg,image/png,image/webp"
+          aria-label="选择白板或便利贴照片" disabled={disabled || ctl.atLimit}
+          onChange={event => { ctl.pickFiles(event.currentTarget.files); event.currentTarget.value = ""; }} />
+      </>, photoSlot)}
       <input
         ref={ctl.fileInputRef}
         type="file"

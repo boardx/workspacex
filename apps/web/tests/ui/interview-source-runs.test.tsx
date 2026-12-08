@@ -1,5 +1,5 @@
 import * as React from "react";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { interviewExpertDisplayNames, interviewTranscriptDisplay } from "@/components/itv/interview-transcript-display";
 import { InterviewRunsStep } from "@/components/itv/interview-runs-step";
@@ -117,7 +117,7 @@ it("projects compact simulated records without changing the saved source", () =>
 it.each(["persona-68ecb1285cee2aeada7537e9", "virtual-095b8b15-8a25-454e-ad94-a83828ed2ef6"])("uses readable expert attribution and hides only technical record headers (%s)", (id) => {
   const markdown = `## [${id}](#expert-${id})\n\n${id.startsWith("virtual-") ? `# 王志远（${id}）访谈记录` : `# 访谈回答：王志远（${id}）`}\n\n身份声明：本内容为基于模拟画像库生成的专家视角推演，需真人验证。\n\n问题：[上线时如何使用 ${id}？](#question-q7)\n\n回答：保留 ${id} 作为回答中的参照。`;
   render(<InterviewRunsStep runs={[{ expertId: id, displayName: "王志远", status: "completed", completedQuestions: 1, totalQuestions: 1 }]} document={{ documentId: "technical", step: "runs", version: 1, contentHash: "c".repeat(64), evidenceMode: "simulated", references: [], markdown }} pending={false} onGenerateReport={vi.fn()} />);
-  expect(screen.getByRole("heading", { name: "王志远", level: 2 })).toBeVisible();
+  expect(within(screen.getByTestId("itv-source-runs-markdown")).getByRole("heading", { name: "王志远", level: 4 })).toBeVisible();
   expect(screen.queryByRole("heading", { name: /访谈回答/u })).not.toBeInTheDocument();
   expect(screen.queryByText(/^身份声明：/u)).not.toBeInTheDocument();
   expect(screen.getByText(`回答：保留 ${id} 作为回答中的参照。`)).toBeVisible();
@@ -267,4 +267,9 @@ it("does not hide the current expert's answer when two saved profiles share a di
   ]);
   expect(display).toContain("第二位专家的有效回答。");
   expect(display).toContain("1. 如何验证？");
+});
+
+it("keeps header-like lines inside a code sample containing a fence with an info string", () => {
+  const markdown = ["~~~md", "~~~example", "## 模拟访谈回答", "~~~"].join("\n");
+  expect(interviewTranscriptDisplay(markdown, true)).toBe(markdown);
 });

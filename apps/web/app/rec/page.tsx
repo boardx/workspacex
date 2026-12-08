@@ -7,7 +7,7 @@ import { readLocale } from "@/lib/i18n/server";
 import { translate } from "@/lib/i18n/messages";
 
 export function generateMetadata() {
-  return { title: translate(readLocale(), "rec.tabTitle") };
+  return { title: translate(readLocale(), "navigation.recording") };
 }
 
 /**
