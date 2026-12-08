@@ -4,6 +4,8 @@ import type { BoardFabricObject, BoardFabricKind, BoardFabricStickyAppearance, B
 import { readBoardContent } from "./board-content-adapter";
 import { getBoardSessionImageAsset } from "./board-session-image-assets";
 
+import { MINDMAP_TOPIC_PADDING, mindmapFabricStyles } from "./board-mindmap-appearance";
+
 const SUPPORTED_KINDS = new Set<WhiteboardObject["kind"]>(["sticky", "text", "rectangle", "ellipse", "frame", "group", "connector"]);
 
 function projectionRevision(object: Omit<BoardFabricObject, "revision">): number {
@@ -89,6 +91,7 @@ function projectedTextStyle(object: WhiteboardObject): Partial<BoardFabricStyle>
 /** Pure adapter: derives disposable renderer input from whiteboard-core canonical objects. */
 export function toBoardFabricObjects(objects: readonly WhiteboardObject[], imageUrl?: (assetId: string | null) => string | undefined): BoardFabricObject[] {
   const byId = new Map(objects.map((object) => [object.id, object]));
+  const mindmapStyles = mindmapFabricStyles(objects);
   return objects.map((object) => {
     const content = readBoardContent(object);
     const contentKind: BoardFabricKind | undefined = content?.type === "shape" ? "shape" : content?.type === "drawing" ? "drawing" : content?.type === "image" ? "image" : content ? "card" : undefined;
@@ -111,6 +114,8 @@ export function toBoardFabricObjects(objects: readonly WhiteboardObject[], image
         verticalAlignment: content?.type === "shape" ? content.verticalAlign : undefined,
         fontSize: object.style.fontSize,
         ...projectedTextStyle(object),
+        ...mindmapStyles.get(object.id),
+        ...(object.kind === "connector" && object.style.stroke ? { stroke: object.style.stroke } : {}),
       } : {
         fill: "#FEF2F2",
         textColor: "#991B1B",
@@ -120,7 +125,7 @@ export function toBoardFabricObjects(objects: readonly WhiteboardObject[], image
       content: supported
         ? { text: object.text }
         : { text: `暂不支持“${object.kind}”对象，内容已安全保留。` },
-      sticky: supported ? sticky?.appearance : undefined,
+      sticky: sticky && supported ? { ...sticky.appearance, ...(mindmapStyles.has(object.id) ? { textPadding: MINDMAP_TOPIC_PADDING } : {}) } : undefined,
       boardContent: content,
       imageAssetUrl: content?.type === "image" ? (content.persistence === "local-session" ? getBoardSessionImageAsset(content.assetId)?.objectUrl : imageUrl?.(content.assetId)) : undefined,
       panel: object.kind === "frame" ? (() => {
@@ -135,7 +140,7 @@ export function toBoardFabricObjects(objects: readonly WhiteboardObject[], image
         const end = to ? rotatedAnchorPoint(to, toAnchor, object.connector!.toOffset) : object.connector!.toPoint;
         if (!start || !end) return undefined;
         return {
-          ...(object.connector!.strokeWidth !== undefined ? { strokeWidth: object.connector!.strokeWidth } : {}),
+          strokeWidth: object.connector!.strokeWidth ?? mindmapStyles.get(object.id)?.strokeWidth,
           ...(object.connector!.route ? { route: object.connector!.route } : {}),
           ...(object.connector!.labelPosition ? { labelPosition: object.connector!.labelPosition } : {}),
           ...(from ? { from: from.id } : {}), ...(to ? { to: to.id } : {}), fromAnchor, toAnchor,

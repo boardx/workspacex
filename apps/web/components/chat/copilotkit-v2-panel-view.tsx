@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { NativeChatComposer } from "./native-chat-composer";
 import { renderChatDisplayText, renderChatPhase } from "@/lib/chat-runtime-display";
 import { useI18n } from "@/lib/i18n/provider";
@@ -48,7 +49,7 @@ import { ChatHostToolPermission } from "@/components/chat/chat-host-tool-permiss
 import type { CopilotKitV2PanelViewProps } from "./copilotkit-v2-panel-body";
 
 /** Presentation only. The stable controller owns every session, hook and callback. */
-export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { conversationControls?: React.ReactNode }): JSX.Element {
+export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { conversationControls?: React.ReactNode; onLeaveUnavailableThread?: (() => void) | undefined }): JSX.Element {
   const {
     EMPTY_INPUT_REASON,
     RECORDING_SEND_REASON,
@@ -126,6 +127,30 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { conv
     visibleAttachmentOptions,
   } = props;
   const { t, locale } = useI18n();
+  const historyCause = historyError?.cause;
+  if (historyCause instanceof ApiError && (historyCause.status === 403 || historyCause.status === 404)) {
+    return (
+      <section role="status" data-testid="copilotkit-v2-history-error"
+        className="grid min-h-0 flex-1 place-items-center px-6 py-8 text-center">
+        <div className="flex max-w-sm flex-col items-center gap-3">
+          <AlertTriangle aria-hidden className="h-5 w-5 text-muted-foreground" />
+          <h2 className="text-16 font-semibold">{t("chatComposer.unavailableTitle")}</h2>
+          <p className="text-13 text-muted-foreground">{t("chatComposer.unavailableDescription")}</p>
+          <Link href={projectId ? `/chat?projectId=${encodeURIComponent(projectId)}` : "/chat"}
+            onClick={(event) => {
+              if (!props.onLeaveUnavailableThread || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              event.preventDefault();
+              props.onLeaveUnavailableThread();
+            }}
+            className="rounded-control border border-border-subtle px-3 py-2 text-13 transition-colors duration-fast hover:bg-muted">
+            {t("chatComposer.backToChat")}
+          </Link>
+        </div>
+      </section>
+    );
+  }
+  const showComposerError = error !== null && !(planStepRecoveryOffered &&
+    typeof error === "object" && "kind" in error && error.kind === "owned-run-error");
   return (
     <div className="flex h-full min-h-0 w-full gap-3">
       {/* DA-13 -- 左栏：流式对话与决策过程，不变；右栏（下方，条件渲染）是新增的活动
@@ -382,7 +407,7 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { conv
             计划面板/错误横幅/追问 chips/附件区/页脚这一整段本来就靠外层列的
             `max-w-3xl` 收窄；外层列让出这条上限之后，这里用同一个 Tailwind
             刻度单独补上，不是新造一条阅读宽度判据，只是换了承担它的容器。 */}
-        <div className="mx-auto flex w-full min-w-0 max-w-3xl shrink-0 flex-col gap-3 pb-3">
+        <div data-composer-dock className="mx-auto flex w-full min-w-0 max-w-3xl shrink-0 flex-col gap-3 pb-3">
         {/* issue #3416 —— 「确认并执行」/「恢复」/「重试」起的 run 走 queued/tick 通路，
             对 AG-UI 事件流完全不可见（见该组件 `onRunDispatched` 的头注）。把契约回的
             真实 runId 接到 `pendingRunId` 上，交给既有的权威读去判断它现在是什么状态
@@ -405,7 +430,7 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { conv
             <span className="min-w-0 flex-1">{renderChatDisplayText(notice, locale)}</span>
           </div>
         ) : null}
-        {error !== null ? (
+        {showComposerError && error !== null ? (
           <div
             role="alert"
             data-testid="copilotkit-v2-error"
@@ -467,7 +492,7 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { conv
             这条门也覆盖下面 `templateSuggestions`——取推荐的那个 effect 已经
             单独判过 `!archived`（归档线程直接清空推荐列表），这里不是重复的第二道
             门，只是两处共用同一次渲染判断。 */}
-        {archived ? null : (
+        {archived || historyLoading || historyError !== null || planStepRecoveryOffered ? null : (
           <FollowUpSuggestions
             suggestions={followUpSuggestions.texts}
             isLoading={followUpSuggestions.loading}

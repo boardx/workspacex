@@ -8,20 +8,22 @@ import { WorkflowActionButton } from "@/components/research-studio/research-work
 import { Input } from "@/components/ui/input";
 import { TagFilterBar } from "@/components/ui/tag-filter-bar";
 import { searchPlaceholder } from "@/lib/tag-utils";
-import { ResourceCard, ResourceCardTags } from "@/components/ui/resource-card";
+import { ResourceCard, ResourceCardTags, ResourcePageHeader } from "@/components/ui/resource-card";
 
 export type HistorySort = "recent" | "oldest";
 
-export function StudioHistoryHeader({ business, title, count, createTestId, countTestId, onCreate }: {
+export function StudioHistoryHeader({ business, title, description, count, createTestId, countTestId, onCreate }: {
   business: string; title?: string; description: string; count?: number; createTestId: string; countTestId?: string; onCreate: React.MouseEventHandler<HTMLButtonElement>;
 }) {
   const { t } = useI18n();
-  return <header className="flex flex-col gap-5 md:flex-row md:items-start md:justify-between">
-    <div className="min-w-0 space-y-2">
-      <div className="flex items-center gap-2"><h1 className="text-30 font-semibold tracking-tight">{title ?? t("studio.history.title", { business })}</h1>{count !== undefined && <span data-testid={countTestId} className="text-18 text-muted-foreground">· {count}</span>}</div>
-    </div>
-    <WorkflowActionButton type="button" variant="primary" data-testid={createTestId} onClick={onCreate}><Plus className="size-4" aria-hidden />{t("studio.history.create", { business })}</WorkflowActionButton>
-  </header>;
+  return <ResourcePageHeader
+    title={title ?? t("studio.history.title", { business })}
+    description={description}
+    meta={count !== undefined ? <span data-testid={countTestId}>{count}</span> : undefined}
+    action={<WorkflowActionButton type="button" variant="primary" data-testid={createTestId} onClick={onCreate}>
+      <Plus className="size-4" aria-hidden />{t("studio.history.create", { business })}
+    </WorkflowActionButton>}
+  />;
 }
 
 /**

@@ -657,6 +657,10 @@ export function validateSurveyQuestions(
   );
   return errors;
 }
+export function canTriggerSurveyCondition(question: SurveyWorkflowQuestion): boolean {
+  return !isSurveyPageElement(question) && !question.type.startsWith("matrix_")
+    && !["multiple_text", "address", "allocation", "file", "signature"].includes(question.type);
+}
 export function validateSurveyQuestionLogic(
   q: SurveyWorkflowQuestion,
   index: number,
@@ -676,16 +680,7 @@ export function validateSurveyQuestionLogic(
       continue;
     }
     const trigger = questions[previous]!;
-    if (
-      trigger.type.startsWith("matrix_") ||
-      [
-        "multiple_text",
-        "address",
-        "allocation",
-        "file",
-        "signature",
-      ].includes(trigger.type)
-    )
+    if (!canTriggerSurveyCondition(trigger))
       errors.push("显示条件不支持引用结构化字段或附件");
     const choices = surveyChoices(trigger);
     if (
