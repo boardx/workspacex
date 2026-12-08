@@ -6,13 +6,14 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useSession } from "@/components/session/session-provider";
-import { isScopeOpen, countByKind } from "@/lib/brain-view";
+import { isScopeOpen, countByKind, ORGANIZATION_BRAIN_HREF } from "@/lib/brain-view";
 import { useI18n } from "@/lib/i18n/provider";
 import { fetchOrgKnowledge, knowledgeGraphErrorCode, type OrgKnowledge } from "@/lib/knowledge-graph-api";
+import { ClaimTimeBadges } from "@/components/chat/knowledge/claim-time-badges";
 import { graphClaimKindLabel, graphTriStateLabel } from "@/lib/knowledge-graph-copy";
 import type { KgClaimKind } from "@repo/contracts/chat-knowledge-graph";
 
-export function OrganizationMemoryScreen() {
+export function OrganizationMemoryScreen({ claimId }: { claimId?: string } = {}) {
   const { t } = useI18n();
   const { identity, session } = useSession();
   const orgId = session?.currentOrgId;
@@ -32,7 +33,7 @@ export function OrganizationMemoryScreen() {
         </Button>
       </header>
       {session && orgId && isScopeOpen("org") ? (
-        <OrganizationMemory key={JSON.stringify([session.userId, orgId])} orgId={orgId} />
+        <OrganizationMemory key={JSON.stringify([session.userId, orgId])} orgId={orgId} claimId={claimId} />
       ) : (
         <p className="text-12 text-muted-foreground">{t("brain.layer.org.denied")}</p>
       )}
@@ -44,7 +45,7 @@ type OrganizationResult =
   | { status: "loading" | "failed" | "denied" }
   | { status: "ready"; knowledge: OrgKnowledge };
 
-export function OrganizationMemory({ orgId }: { orgId: string }) {
+export function OrganizationMemory({ orgId, claimId }: { orgId: string; claimId?: string }) {
   const { locale, t } = useI18n();
   const [state, setState] = React.useState<OrganizationResult>({ status: "loading" });
   const [attempt, setAttempt] = React.useState(0);
@@ -90,7 +91,8 @@ export function OrganizationMemory({ orgId }: { orgId: string }) {
   const { claims, objects } = state.knowledge;
   const objectById = new Map(objects.map((object) => [object.id, object]));
   const q = query.trim().toLocaleLowerCase(locale);
-  const filtered = claims.filter((claim) => (kind === null || claim.kind === kind) && (
+  const focused = claimId ? claims.find((claim) => claim.id === claimId) : undefined;
+  const filtered = claimId ? (focused ? [focused] : []) : claims.filter((claim) => (kind === null || claim.kind === kind) && (
     q === "" || claim.statement.toLocaleLowerCase(locale).includes(q) ||
     claim.aboutObjectIds.some((id) => {
       const object = objectById.get(id);
@@ -98,11 +100,17 @@ export function OrganizationMemory({ orgId }: { orgId: string }) {
     })
   ));
 
-  if (claims.length === 0) {
+  if (claims.length === 0 && !claimId) {
     return <p data-testid="brain-org-content" className="rounded-lg border border-border p-4 text-12 text-muted-foreground">{t("brain.layer.org.empty")}</p>;
   }
   return (
     <section className="flex flex-col gap-3" aria-label={t("brain.organization.title")} data-testid="brain-org-content">
+      {claimId ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button asChild size="sm" variant="outline"><Link href={ORGANIZATION_BRAIN_HREF}>{t("brain.organization.viewAll")}</Link></Button>
+          {focused ? <p className="text-12 text-muted-foreground">{t("brain.organization.focused")}</p> : null}
+        </div>
+      ) : (<>
       <div className="flex flex-wrap items-center gap-2">
         <Input type="search" className="max-w-sm" value={query}
           aria-label={t("brain.organization.search")} placeholder={t("brain.organization.search")}
@@ -122,19 +130,15 @@ export function OrganizationMemory({ orgId }: { orgId: string }) {
       <p role="status" className="text-12 text-muted-foreground">
         {t("brain.organization.summary", { shown: filtered.length, total: claims.length })}
       </p>
-      {filtered.length === 0 ? <p className="text-12 text-muted-foreground">{t("brain.organization.noMatches")}</p> : (
+      </>)}
+      {filtered.length === 0 ? <p role="status" className="text-12 text-muted-foreground">{t(claimId ? "brain.organization.missingClaim" : "brain.organization.noMatches")}</p> : (
         <ul className="divide-y divide-border rounded-lg border border-border bg-card px-4">
           {filtered.map((claim) => (
             <li key={claim.id} className="flex flex-col gap-2 py-3" data-testid={`brain-org-claim-${claim.id}`}>
               <div className="flex flex-wrap items-center gap-1.5">
                 <Badge tone="outline">{graphClaimKindLabel(claim.kind, locale)}</Badge>
                 <Badge tone={claim.triState === "conflict" ? "warning" : "neutral"}>{claim.triState === "confirmed" ? t("brain.organization.state.confirmed") : graphTriStateLabel(claim.triState, locale)}</Badge>
-                {claim.expired ? <Badge tone="warning">{t("brain.organization.expired")}</Badge> : null}
-                {claim.validUntil && !Number.isNaN(Date.parse(claim.validUntil)) ? (
-                  <time dateTime={claim.validUntil} className="text-12 text-muted-foreground">
-                    {t("brain.organization.expires", { date: new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(claim.validUntil)) })}
-                  </time>
-                ) : null}
+                <ClaimTimeBadges claim={claim} />
               </div>
               <p className="break-words text-14 leading-relaxed">{claim.statement}</p>
               <div className="flex flex-wrap gap-1.5">

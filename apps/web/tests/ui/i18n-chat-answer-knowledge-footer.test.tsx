@@ -19,9 +19,9 @@ it("links organizational citations and retrieval details to organization memory"
   const onOpenSource = vi.fn();
   render(app({ recalled: [{ ...memory, scope: "org", triState: "confirmed" }], cited: [memory.claimId], onOpenSource }));
   const citation = screen.getByTestId(`kg-citation-${memory.claimId}`);
-  expect(citation).toHaveAttribute("href", "/brain?tab=organization");
+  expect(citation).toHaveAttribute("href", "/brain?tab=organization&claim=raw-memory");
   expect(citation).toHaveTextContent("From organization memory");
   fireEvent.click(screen.getByTestId("kg-why-recall-toggle"));
-  expect(screen.getByRole("link", { name: "View organization memory" })).toHaveAttribute("href", "/brain?tab=organization");
+  expect(screen.getByRole("link", { name: "View organization memory" })).toHaveAttribute("href", "/brain?tab=organization&claim=raw-memory");
   expect(onOpenSource).not.toHaveBeenCalled();
 });
