@@ -53,7 +53,7 @@ import {
 } from "./application/recording/session-lifecycle-ports";
 import { PERSONAL_TRANSCRIPTION_REPOSITORY } from "./application/recording/personal-transcription-ports";
 import { ASR_USAGE_METER, REALTIME_ASR_TICKET_STORE } from "./application/recording/personal-realtime-asr";
-import { ensurePlatformSkillCatalogSeeded } from "./infrastructure/skill/ensure-platform-skill-catalog";
+import { ensurePlatformSkillCatalogAtStartup } from "./infrastructure/skill/ensure-platform-skill-catalog";
 import { seedPlatformAidtSheetTemplates } from "./infrastructure/canvas/pg-canvas-template-repository";
 import { DATABASE_PORT } from "./application/ports/database.port";
 import { sweepExpiredErrorLogs } from "./infrastructure/logging/pg-error-log-writer";
@@ -307,7 +307,7 @@ export async function startApi(options: {
    *
    * 放在 `app.listen()` 之后：不阻塞服务开始接受流量——两个函数各自只有几条
    * `ON CONFLICT DO NOTHING` 的 INSERT，几毫秒内收敛，早几毫秒还是晚几毫秒
-   * 开始接受请求不影响正确性。`ensurePlatformSkillCatalogSeeded` 自己的契约是
+   * 开始接受请求不影响正确性。`ensurePlatformSkillCatalogAtStartup` 自己的契约是
    * 「从不 throw」，这里仍然只记日志、不让这段自愈逻辑的失败拖累已经成功启动的
    * 服务——一次数据库抖动不该把「skill 目录暂时没种上」变成「API 打不开」。
    */
@@ -317,13 +317,15 @@ export async function startApi(options: {
   if (process.env.KERNEL_PLATFORM_SKILL_SELFHEAL === "off") {
     process.stdout.write("platform skill catalog self-heal: skipped (KERNEL_PLATFORM_SKILL_SELFHEAL=off)\n");
   } else {
-    const seed = await ensurePlatformSkillCatalogSeeded();
+    const seed = await ensurePlatformSkillCatalogAtStartup(app.get(DATABASE_PORT));
     if (seed.ok) {
       const { org, skills, standardPacks } = seed.report;
-      process.stdout.write(
-        `platform skill catalog: org ${org.orgCreated ? "created" : "already existed"}, ` +
-        `skills created=[${skills.created.join(",")}] alreadyExisted=[${skills.alreadyExisted.join(",")}]\n`,
-      );
+      if (org && skills) {
+        process.stdout.write(
+          `platform skill catalog: org ${org.orgCreated ? "created" : "already existed"}, ` +
+          `skills created=[${skills.created.join(",")}] alreadyExisted=[${skills.alreadyExisted.join(",")}]\n`,
+        );
+      }
       /**
        * 单包隔离（`ensureStandardSkillPacksSeeded`）让一个包的失败不再掀翻其余八个，
        * 但那也意味着它**不再冒泡到 `seed.ok === false`**。若这里不显式把失败的包打

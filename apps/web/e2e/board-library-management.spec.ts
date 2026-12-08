@@ -226,7 +226,7 @@ test("Board navigation retains shell in library and only editor is fullscreen", 
     expect(editor).toEqual(bounds);
   }).toPass({ timeout: 5000 });
   await page.screenshot({ path: testInfo.outputPath("board-editor-fullscreen.png") });
-  await page.getByRole("button", { name: "返回白板", exact: true }).click();
+  await page.getByRole("button", { name: "返回白板列表", exact: true }).click();
   await expect(page).toHaveURL(/\/studio\/board$/);
   await expect(page.getByTestId("rail-whiteboard")).toBeVisible();
   await expect(page.getByTestId(`board-card-${board.id}`)).toBeVisible();

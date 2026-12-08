@@ -50,9 +50,15 @@ export function useTemplateRecommendations({ agent, initialChatThreadId, project
   agent: AbstractAgent; initialChatThreadId: string | null; archived: boolean;
   personaThreadHasPersistedEvidence: boolean; onMessageSent?: () => void;
 }) {
-  const [templateRecommendations, setTemplateRecommendations] = React.useState<
-    readonly { readonly key: string; readonly displayName: string; readonly prompt: string }[]
-  >([]);
+  const [recommendationResult, setRecommendationResult] = React.useState<{
+    readonly threadId: string;
+    readonly projectId: string | null;
+    readonly items: readonly { readonly key: string; readonly displayName: string; readonly prompt: string }[];
+  } | null>(null);
+  const requestGeneration = React.useRef(0);
+  const templateRecommendations = !archived && !agent.isRunning && personaThreadHasPersistedEvidence
+    && recommendationResult !== null && recommendationResult.threadId === initialChatThreadId && recommendationResult.projectId === projectId
+    ? recommendationResult.items : [];
   /**
    * 取一次推荐。**只在这三种时刻**跑，不做轮询：
    *   ① 线程确认有落库消息之后（挂载 / 本轮新建线程 resolve 完）；
@@ -64,23 +70,29 @@ export function useTemplateRecommendations({ agent, initialChatThreadId, project
    * （服务端同一条纪律——模板库读不到时返回空 `items` 而不是报错）。
    */
   const refreshTemplateRecommendations = React.useCallback(async (threadId: string) => {
+    const generation = ++requestGeneration.current;
+    setRecommendationResult(null);
     try {
       const bearer = getStoredSessionToken() ?? undefined;
       // `projectId` 恒传 `null`：v2 外壳管的全是个人线程，与本文件其余 chat 读调用
       //  （`getThread`/`landAsArtifact`）同一个既有约定，见 `copilotkit-v2-shell.tsx`。
       const out = await recommendCanvasTemplates(threadId, projectId, bearer);
-      setTemplateRecommendations(out.items);
+      if (generation === requestGeneration.current) setRecommendationResult({ threadId, projectId, items: out.items });
     } catch {
-      setTemplateRecommendations([]);
+      if (generation === requestGeneration.current) setRecommendationResult(null);
     }
   }, [projectId]);
   React.useEffect(() => {
-    if (initialChatThreadId === null || archived || !personaThreadHasPersistedEvidence) {
-      setTemplateRecommendations([]);
+    if (initialChatThreadId === null || archived || !personaThreadHasPersistedEvidence || agent.isRunning) {
+      setRecommendationResult(null);
       return;
     }
-    if (agent.isRunning) return; // 跑完再取——run 途中的答案下一秒就过期了。
     void refreshTemplateRecommendations(initialChatThreadId);
+    return () => {
+      // Invalidate every request for this scope, including a later persona refresh.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      requestGeneration.current++;
+    };
   }, [
     initialChatThreadId, archived, personaThreadHasPersistedEvidence,
     agent.isRunning, refreshTemplateRecommendations,

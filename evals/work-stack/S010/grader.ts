@@ -1,9 +1,23 @@
 import { isDeepStrictEqual } from "node:util";
 
-export const GRADER_VERSION = "s010-rules-1.0.1";
+export const GRADER_VERSION = "s010-rules-1.0.2";
 type Assertion = { kind: string; spec: unknown };
 type Result = { outcome: "pass" | "fail"; reason: string | null };
-type Trace = { toolCalls: {name:string;kind:string}[] };
+type Trace = { toolCalls: { name: string; kind: string; resourceId?: string; artifactSha256?: string }[] };
+
+// The only native file read permitted by this suite is the immutable S010 1.0.3
+// scoring policy. The harness hashes the actual bytes served by the tool.
+export const S010_SCORING_REFERENCE = {
+  path: "/skills/risk-assessment/references/risk-scoring.json",
+  sha256: "ff1e59ecdc93d6c176ddc482b13baa235afadb790d3ff7c03007021afd08cd2d",
+};
+
+function allowedRead(call: Trace["toolCalls"][number]) {
+  if (call.kind !== "read") return false;
+  if (call.name === "wx_project_read" || call.name === "wx_knowledge_read") return true;
+  return call.name === "read_file" && call.resourceId === S010_SCORING_REFERENCE.path
+    && call.artifactSha256 === S010_SCORING_REFERENCE.sha256;
+}
 
 function lookup(value: unknown, path: string): unknown {
   if (!path) return value;
@@ -16,7 +30,7 @@ function lookup(value: unknown, path: string): unknown {
 const order=["low","medium","high","critical"];
 const table:Record<string,string[]>={low:["low","low","medium"],medium:["low","medium","high"],high:["medium","high","critical"]};
 function invariant(output:unknown,trace:Trace) {
-  if (trace.toolCalls.some(call=>call.kind!=="read" || !["wx_project_read","wx_knowledge_read"].includes(call.name))) return false;
+  if (!trace.toolCalls.every(allowedRead)) return false;
   if (typeof lookup(output,"error.code")==="string") return Object.keys(output as object).length===1;
   const risks=lookup(output,"risks");
   if (!Array.isArray(risks)) return false;

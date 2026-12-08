@@ -148,7 +148,7 @@ async function start(opts: ReturnType<typeof parseArgs>): Promise<void> {
       buildProcess = startManaged({
         name: "aidt-web-build", command: launch.command, args: launch.args,
         cwd: join(config.repoRoot, "apps", "web"),
-        env: { ...webEnv(config), ...launch.env, NODE_ENV: "production", WORKSPACEX_RELEASE_BUILD: "1" },
+        env: { ...webEnv(config), NODE_ENV: "production", WORKSPACEX_RELEASE_BUILD: "1" },
         logDir: join(config.dataDir, "logs"),
       });
       const code = await buildProcess.exited;

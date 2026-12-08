@@ -15,6 +15,18 @@ async function requireProjectDesignLink(input: { projectId: string; designId: st
   if (!resources.items.some(resource => resource.kind === "design" && resource.id === input.designId)) throw new Error("AIDT_PROTOTYPE_UNAVAILABLE");
 }
 
+/** For a pre-confirmation sketch, use only the two materials confirmed in this group. */
+export async function loadAidtPrototypeSketchMaterials(input: Parameters<typeof requireProjectDesignLink>[0]) {
+  await requireProjectDesignLink(input);
+  const { stage } = await readAidtStage(input.projectId, 5, input.sessionToken, input.signal);
+  if (stage?.projectId !== input.projectId || stage.stageId !== 5) throw new Error("AIDT_PROTOTYPE_UNAVAILABLE");
+  const draft = readAidtPrototypeEntityDraft(stage.content.draft, input.designId);
+  if (draft?.fields.prototypeArchived === "true") throw new Error("AIDT_PROTOTYPE_UNAVAILABLE");
+  const { purpose, visualBrief } = readAidtGuideMaterials(stage, 5, input.designId);
+  if (!purpose || !visualBrief) throw new Error("AIDT_PROTOTYPE_MATERIALS_REQUIRED");
+  return [purpose, visualBrief].join("\n");
+}
+
 /** Re-read server state at each explicit output action. A local confirmation,
  * cached context or a previously readable interview never authorizes generation. */
 export async function loadAidtConfirmedPrototypeText(input: { projectId: string; designId: string; sessionToken: string; signal?: AbortSignal }) {

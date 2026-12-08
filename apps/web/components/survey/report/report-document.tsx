@@ -3,6 +3,7 @@ import { displaySurveyReportIssue } from "@/lib/survey/display-report-issue";
 import { useI18n } from "@/lib/i18n/provider";
 
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
 import { SurveyReportChart } from "./report-chart";
 export { SurveyReportChart } from "./report-chart";
 import type { survey } from "@repo/contracts";
@@ -15,24 +16,27 @@ const rowLabel = (row: survey.SurveyReportRow) =>
 
 function ReportImage({ block }: { block: survey.CompiledSurveyBlock }) {
   const { t } = useI18n();
-  const [failed, setFailed] = useState(false);
+  const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   // Report images retain their original URLs for isolated print and Word export.
   return (
     <figure>
-      {block.imageUrl && !failed ? (
+      {block.imageUrl && state === "loading" && <p data-report-ui role="status" className="text-12 text-muted-foreground print:hidden">{t("survey.results.imageLoading")}</p>}
+      {block.imageUrl && state !== "error" ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
           src={block.imageUrl}
-          alt={block.caption ?? block.title}
+          alt={block.caption?.trim() || block.title}
           referrerPolicy="no-referrer"
-          onError={() => setFailed(true)}
+          onLoad={() => setState("ready")}
+          onError={() => setState("error")}
           className="max-w-full"
         />
       ) : (
         <p role="status" data-report-image-error="true">
-          {failed ? t("survey.results.imageFailed") : t("survey.results.imageMissing")}
+          {state === "error" ? t("survey.results.imageFailed") : t("survey.results.imageMissing")}
         </p>
       )}
+      {block.imageUrl && state === "error" && <Button variant="outline" size="sm" className="mt-2 print:hidden" onClick={() => setState("loading")}>{t("survey.results.retryImage")}</Button>}
       {block.caption && (
         <figcaption className="mt-2 text-12 text-muted-foreground">
           {block.caption}
@@ -104,7 +108,7 @@ export function SurveyReportDocument({
   return (
     <article
       data-testid="survey-report-document"
-      className="mx-auto max-w-5xl border border-border bg-card p-6 font-sans text-card-foreground shadow-sm sm:p-10"
+      className="mx-auto max-w-5xl [overflow-wrap:anywhere] border border-border bg-card p-6 font-sans text-card-foreground shadow-sm sm:p-10"
     >
       <h1 className="mb-10 border-b border-border pb-6 text-24 font-bold leading-relaxed">{report.title}</h1>
       {report.sampleSummary && <p className="mb-6 text-12 text-muted-foreground" data-testid="survey-report-sample-summary">
@@ -125,7 +129,7 @@ export function SurveyReportDocument({
           data-section-id={section.id}
           className="mb-10 scroll-mt-4"
         >
-          <h2 style={{ color: REPORT_COLORS[sectionIndex % REPORT_COLORS.length], borderLeftColor: REPORT_COLORS[sectionIndex % REPORT_COLORS.length] }} className="mb-6 border-l-2 border-primary pl-4 text-20 font-semibold">{section.title}</h2>
+          <h2 style={{ borderLeftColor: REPORT_COLORS[sectionIndex % REPORT_COLORS.length] }} className="mb-6 border-l-2 border-primary pl-4 text-20 font-semibold">{section.title}</h2>
           {!!section.analysis?.length && (
             <div className="mb-6 space-y-4" data-testid="survey-section-analysis">
               {section.analysis.map((insight, index) => {

@@ -299,6 +299,7 @@ export function CopilotKitV2Panel({
   projectId = null,
   onThreadResolved,
   onMessageSent,
+  onLeaveUnavailableThread,
   onArtifactLanded,
   onPlanTodosChange,
   onRunStateChange,
@@ -334,6 +335,7 @@ export function CopilotKitV2Panel({
    * 外壳借此刷新右栏「材料」/「产物」计数（与旧轨道 `onMessageSent` 同名同义）。
    */
   onMessageSent?: () => void;
+  onLeaveUnavailableThread?: (() => void) | undefined;
   /**
    * issue #2050 —— 一条消息被「落地为产物」之后触发，外壳据此重读右栏「产物」。
    * 与 `onMessageSent` 分开而不是复用它：那个是"发了一条消息"，这个是"多了一条产物"，
@@ -427,7 +429,7 @@ export function CopilotKitV2Panel({
 
   if (privacy.denied) return <p role="status">当前账号无法读取此对话。</p>;
   return (
-    <div className="flex h-full w-full flex-col gap-2 p-4">
+    <div data-chat-panel-body className="flex h-full w-full flex-col gap-2 p-4">
       {/* issue #2020 —— Provider 包住 AgentPicker（Body 内）与 ChatSkillMountPanel 的
           共同父层：两者的浮层共享「同一时刻只开一个」互斥（`useChatPopoverSlot`），
           与旧轨道 `chat-read-screen.tsx` 同一挂法（issue #1803 gap #3）。 */}
@@ -478,6 +480,7 @@ export function CopilotKitV2Panel({
           projectId={projectId}
           onThreadResolved={onThreadResolved}
           onMessageSent={onMessageSent}
+          onLeaveUnavailableThread={onLeaveUnavailableThread}
           onPlanTodosChange={onPlanTodosChange}
           onRunStateChange={onRunStateChange}
           onPendingMaterialsChange={onPendingMaterialsChange}
