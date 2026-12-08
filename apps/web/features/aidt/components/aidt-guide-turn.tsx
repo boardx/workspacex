@@ -32,11 +32,13 @@ export function AidtGuideTurn({ composerAvailable, draftKey, field, proposal, su
   const maxLength = Math.min(field.maxLength, AIDT_GUIDE_MESSAGE_LIMIT);
   const valid = Boolean(text.trim()) && text.trim().length <= maxLength && (!field.choices || Object.hasOwn(field.choices, text));
   const coachButton = ask && <Button type="button" size="sm" variant="ghost" disabled={disabled} onClick={() => void ask()}>{proposal ? "请引导师点评" : "请引导师解释"}</Button>;
-  if (composerAvailable && !proposal && !editing && !field.choices && !suggestedValue) {
-    return <section aria-label="本轮任务" className="space-y-2">
-      <p className="whitespace-pre-wrap break-words">{field.prompt}</p>
-      <p className="text-12 text-muted-foreground">当前输入：{field.label}</p>
-    </section>;
+  if (!proposal && !editing && !field.choices && !suggestedValue && (composerAvailable || readOnly)) return null;
+  if (!proposal && !editing && !field.choices && !readOnly) {
+    return <details aria-label="本轮任务" className="text-13 text-muted-foreground">
+      <summary className="cursor-pointer">{field.prompt}</summary>
+      <Button size="sm" variant="outline" disabled={disabled} onClick={() => { setText(suggestedValue ?? ""); setEditing(true); }}>填写这一项</Button>
+      {coachButton}
+    </details>;
   }
   return <section aria-label="本轮任务" className="space-y-3 rounded-xl border border-border bg-card p-4">
     <p className="text-12 text-muted-foreground">{proposal ? "待核对" : "当前讨论"} · {field.label}</p>
