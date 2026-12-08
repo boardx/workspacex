@@ -284,7 +284,7 @@ it("keeps the image edit menu as the single floating inspector for selected imag
   expect(panel.style.left).toMatch(/px$/);
   openProperties();
   expect(screen.getByTestId("board-image-properties")).toBeVisible();
-  expect(screen.getByRole("slider", { name: "图片裁剪宽度" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "编辑裁剪" })).toBeVisible();
   doc.destroy();
 });
 

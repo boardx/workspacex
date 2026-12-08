@@ -1,10 +1,12 @@
+import { useState } from "react";
 import { useI18n } from "@/lib/i18n/provider";
 import type { GuidedResearchRuntime } from "@/lib/guided-research-api";
 import { researchReportDocument } from "@/lib/research-report-document";
 import { researchReportPreview } from "@/lib/research-report-preview";
 import { GuidedResearchReportDocument } from "./guided-research-report-document";
 export function GuidedResearchReportHistory({ state }: { state: GuidedResearchRuntime }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const [choice, setChoice] = useState<{ version: string; open: boolean } | null>(null);
   const previous = state.reportPrevious;
   if (!previous) return null;
   const streamed = researchReportPreview(previous.text);
@@ -15,13 +17,19 @@ export function GuidedResearchReportHistory({ state }: { state: GuidedResearchRu
   const currentHasContent = Boolean(state.report || state.reportDraft || state.reportCheckpoint?.chapters.length || current.summary || current.introduction || current.conclusion || current.sections.some((section) => section.body));
   const expired = Boolean(state.leaseUntil && Date.parse(state.leaseUntil) <= Date.now());
   const fallback = !currentHasContent || (!state.report && !state.reportDraft && (Boolean(state.errorCode) || expired));
-  return <details key={fallback ? "fallback" : "archive"} open={fallback} className="rounded-xl border border-border bg-muted/20 p-4" data-testid="research-report-history">
-    <summary className="cursor-pointer text-13 font-semibold">{t("research.history.summary")}</summary>
-    <div className="mt-4 space-y-3"><p className="text-12 text-muted-foreground">{t("research.history.savedAt")}<time dateTime={previous.createdAt}>{previous.createdAt}</time></p>
+  const open = choice?.version === previous.createdAt ? choice.open : fallback;
+  const savedAt = new Date(previous.createdAt);
+  const label = Number.isNaN(savedAt.getTime()) ? null : savedAt.toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
+  return <details open={open} onToggle={event => {
+    const actual = event.currentTarget.open;
+    if (actual !== open) setChoice({ version: previous.createdAt, open: actual });
+  }} className="rounded-xl border border-border bg-muted/20 p-4" data-testid="research-report-history">
+    <summary onClick={event => { event.preventDefault(); setChoice({ version: previous.createdAt, open: !(event.currentTarget.parentElement as HTMLDetailsElement).open }); }} className="cursor-pointer text-13 font-semibold">{t("research.history.summary")}</summary>
+    <div className="mt-4 min-w-0 space-y-3 break-words"><p className="text-12 text-muted-foreground">{t("research.history.savedAt")}{label ? <time dateTime={previous.createdAt}>{label}</time> : t("research.history.unknownTime")}</p>
       {previous.partial && <p className="text-12 text-muted-foreground" data-testid="previous-report-evidence-gap">{t("research.history.partial")}</p>}
       {!!previous.evidenceWarnings?.filter(warning => warning.reason === "invalid_model_evidence").length && <p className="text-12 text-muted-foreground" data-testid="previous-report-evidence-warning">{t("research.history.invalid", { count: previous.evidenceWarnings.filter(warning => warning.reason === "invalid_model_evidence").length })}</p>}
       {previous.evidenceWarnings?.some(warning => warning.reason === "batch_provider_content_rejected") && <p className="text-12 text-muted-foreground">{t("research.history.rejected")}</p>}
-      {!!previous.qualityWarnings?.length && <p className="text-12 text-muted-foreground">{t("research.history.quality", { count: previous.qualityWarnings.length })}</p>}
+      {!!previous.qualityWarnings?.length && <p className="text-12 text-muted-foreground">{t("research.history.quality", { count: new Set(previous.qualityWarnings.map(warning => warning.sectionId)).size })}</p>}
       <GuidedResearchReportDocument document={document} provisional={!previous.report} historical idPrefix="previous-" />
       {!!document.unresolvedReferences && <p className="text-12 text-muted-foreground">{t("research.history.references", { count: document.unresolvedReferences! })}</p>}
     </div>

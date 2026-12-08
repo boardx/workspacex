@@ -9,11 +9,11 @@ export async function surveyResponseMarkdown(responses:SurveyResponse[],question
     value=(await Promise.all(answer.value.map(async id=>{
      const file=await readAttachment(response.id,id);
      return `- ${escape(file.name)} · ${file.sizeBytes} bytes · ${escape(file.mime)} · 附件 ID: ${escape(id)}`;
-    }))).join('\n');
+    }))).join('\n') || '未填写';
    }
-   return `### ${q.title}\n\n${value}`;
+   return `### ${q.title.replace(/[\r\n]+/g, ' ').trim()}\n\n${value}`;
   }));
-  return [`## 答卷 ${response.id}`,`提交时间：${response.submittedAt}`,`用时：${response.durationSeconds} 秒`,`分析状态：${response.analysis==='excluded'?'已排除':'纳入分析'}`,...answers].join('\n\n');
+  return [`## 答卷 ${response.id}`,`提交时间：${response.submittedAt}`,`用时：${response.durationSeconds} 秒`,`质量状态：${response.quality === 'review' ? '待复核' : '正常'}`,`分析状态：${response.analysis==='excluded'?'已排除':'纳入分析'}`,...answers].join('\n\n');
  }));
  return ['# 问卷答卷',...rows].join('\n\n');
 }
