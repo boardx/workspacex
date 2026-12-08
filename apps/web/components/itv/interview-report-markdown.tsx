@@ -39,12 +39,13 @@ const headingComponents: Record<string, ComponentType<HeadingProps>> = Object.fr
 );
 
 /** Report markdown is model output, so raw HTML and unsafe URLs are always sanitized. */
-export function InterviewReportMarkdown({ markdown, testId, document, longForm = false }: { readonly markdown: string; readonly testId: string; readonly document?: interviewMarkdown.InterviewMarkdownDocument; readonly longForm?: boolean }) {
+export function InterviewReportMarkdown({ markdown, testId, document, headingIdPrefix = "", longForm = false }: { readonly markdown: string; readonly testId: string; readonly document?: interviewMarkdown.InterviewMarkdownDocument; readonly headingIdPrefix?: string; readonly longForm?: boolean }) {
   const blocks = document ? interviewMarkdown.parseInterviewMarkdown(document).blocks : [];
   const components = document ? Object.fromEntries(HEADING_TAGS.map((Tag) => [Tag,
     ({ node, ...props }: HeadingProps & { node?: { position?: { start: { offset?: number } } } }) => {
       const block = blocks.find((candidate) => candidate.start === node?.position?.start.offset);
-      return <Tag {...props} id={block?.headingId} className="scroll-mt-8" />;
+      const Heading = headingComponents[Tag]!;
+      return <Heading {...props} id={block?.headingId ? headingIdPrefix + block.headingId : undefined} style={{ scrollMarginTop: "calc(var(--itv-header-height, 8rem) + 1rem)" }} />;
     },
   ])) : headingComponents;
   return (
@@ -56,9 +57,11 @@ export function InterviewReportMarkdown({ markdown, testId, document, longForm =
           const anchor = href?.startsWith("#") ? href.slice(1) : undefined;
           const located = document?.references.some(reference => reference.anchor === anchor && reference.locator);
           return <a {...props} href={located ? `#itv-source-${anchor}` : href} onClick={located ? (event) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
             const target = window.document.getElementById(`itv-source-${anchor}`);
             if (!target) return;
             event.preventDefault();
+            if (window.location.hash !== `#${target.id}`) window.history.pushState(window.history.state, "", `#${target.id}`);
             target.scrollIntoView({ block: "start" });
             target.focus({ preventScroll: true });
           } : undefined}>{children}</a>;

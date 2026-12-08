@@ -1,3 +1,4 @@
+import { readAidtGuideMaterials } from "@repo/contracts/aidt-workshop/guide";
 import { readAidtInterviewMaterials, interviewDocumentText, interviewAudioText, readAidtInterviewTranscript, readAidtInterviews } from "@repo/contracts/aidt-workshop/aidt-interviews";
 import { AidtOutputEditTarget, AidtOutputEditCommand } from "@repo/contracts/aidt-workshop/output-edits";
 import { useOutputEdits } from "./output-edits";
@@ -519,6 +520,11 @@ export class AidtStagesService {
           if (confirms || selectsVersion) {
             if (owner !== actor.userId) throw new AidtStageError("AIDT_STAGE_NOT_FOUND");
             if (!tx.prototypeVersion) throw new AidtStageError("AIDT_STAGE_UNAVAILABLE");
+            if (draft.fields.studioSelectedVersion) {
+              const materials = readAidtGuideMaterials(current, 5, id);
+              if (!materials.purpose || !materials.visualBrief || materials.purpose !== draft.fields.situation ||
+                  materials.visualBrief !== draft.fields.requirements) throw new AidtStageError("AIDT_STAGE_SOURCE_STALE");
+            }
             const readVersion = tx.prototypeVersion;
             await requirePrototypeVersion(draft, actor.projectId, id, confirms, async versionId => unwrap(await readVersion(id, versionId), d));
           }

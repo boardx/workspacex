@@ -6,8 +6,8 @@
  * 迁移就 `spawn …\.bin\tsx ENOENT`，整个栈起不来（CI 实测）。直接用当前的 Node 可执行文件
  * 跑包里的 JS 入口，两边一个样子。
  *
- * ⚠ 桌面版里 `process.execPath` 是 Electron 本体：不带 ELECTRON_RUN_AS_NODE=1 起的是一个
- *   GUI，退出码 0、什么都不做（技能沙箱正是这么「成功」了几个月，#4306）。所以这里一并带上。
+ * Electron 内置的 Node 与桌面安装包中为服务提供的独立 Node 版本可以不同。
+ * 桌面外壳将随包的 Node 放到 PATH 前面，命令行继续沿用启动它的 Node。
  */
 import { createRequire } from "node:module";
 import { join } from "node:path";
@@ -15,11 +15,10 @@ import { join } from "node:path";
 export interface NodeLaunch {
   readonly command: string;
   readonly args: string[];
-  readonly env: Record<string, string>;
 }
 
-export function nodeEnv(): Record<string, string> {
-  return process.versions.electron ? { ELECTRON_RUN_AS_NODE: "1" } : {};
+function nodeExecutable(): string {
+  return process.versions.electron ? "node" : process.execPath;
 }
 
 /**
@@ -32,9 +31,9 @@ function resolveFrom(pkgDir: string, specifier: string): string {
 }
 
 export function tsxLaunch(repoRoot: string, args: readonly string[]): NodeLaunch {
-  return { command: process.execPath, args: [resolveFrom(repoRoot, "tsx/cli"), ...args], env: nodeEnv() };
+  return { command: nodeExecutable(), args: [resolveFrom(repoRoot, "tsx/cli"), ...args] };
 }
 
 export function nextLaunch(repoRoot: string, args: readonly string[]): NodeLaunch {
-  return { command: process.execPath, args: [resolveFrom(join(repoRoot, "apps", "web"), "next/dist/bin/next"), ...args], env: nodeEnv() };
+  return { command: nodeExecutable(), args: [resolveFrom(join(repoRoot, "apps", "web"), "next/dist/bin/next"), ...args] };
 }

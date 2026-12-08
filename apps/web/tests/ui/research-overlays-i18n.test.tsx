@@ -26,12 +26,15 @@ it("keeps assistant focus and raw draft while localizing labels and prefilling t
   const input = screen.getByRole("textbox", { name: "Research conversation" });
   expect(input).toHaveValue("原消息 {count}");
   fireEvent.click(screen.getByRole("button", { name: "Improve the report summary and conclusions using the existing evidence, retaining citations" }));
-  expect(changeMessage).toHaveBeenCalledWith("Improve the report summary and conclusions using the existing evidence, retaining citations");
+  const expectedDraft = "原消息 {count}\nImprove the report summary and conclusions using the existing evidence, retaining citations";
+  expect(changeMessage).toHaveBeenCalledWith(expectedDraft);
   expect(send).not.toHaveBeenCalled();
-  expect(input).toHaveValue("Improve the report summary and conclusions using the existing evidence, retaining citations");
+  expect(input).toHaveValue(expectedDraft);
   fireEvent.change(input, { target: { value: "原消息 {count}" } });
   change("zh-CN"); change("en"); expect(input).toHaveValue("原消息 {count}");
   fireEvent.compositionStart(input); fireEvent.keyDown(input, { key: "Enter" }); expect(send).not.toHaveBeenCalled();
+  fireEvent.keyDown(input, { key: "Escape", isComposing: true, keyCode: 229 });
+  expect(toggle).not.toHaveBeenCalled();
   fireEvent.compositionEnd(input); fireEvent.click(screen.getByRole("button", { name: "Send research message" }));
   expect(send).toHaveBeenCalledWith("原消息 {count}");
   fireEvent.keyDown(screen.getByRole("complementary", { name: "Research assistant" }), { key: "Escape" });

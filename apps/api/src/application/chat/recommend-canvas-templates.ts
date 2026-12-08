@@ -6,7 +6,7 @@
  * ## 这个文件自己只做取数与判权，判定全在纯函数里
  *
  * 「推荐哪几个」的全部规则在 `domain/canvas/template-recommendation.ts`
- * （`recommendTemplates`）——那是一个不碰 I/O 的纯函数，「画完画像该推荐旅程图」
+ * （`recommendTemplatesForTurn`）——那是一个不碰 I/O 的纯函数，「画完画像该推荐旅程图」
  * 这类断言不需要起数据库。本文件负责的是三件取数：
  *
  * ① **判权 + 读线程正文**——与 `getThread` 逐字同一条守卫读路径
@@ -37,7 +37,7 @@ import { chat as C } from "@repo/contracts";
 import {
   buildRecommendationPrompt,
   detectCanvasTemplateKeys,
-  recommendTemplates,
+  recommendTemplatesForTurn,
   type RecommendableTemplate,
 } from "../../domain/canvas/template-recommendation";
 import { listTemplates, type ListTemplatesDeps } from "../canvas/list-templates";
@@ -85,9 +85,17 @@ export async function recommendCanvasTemplates(
   const disclosed = discloseDecided(guarded, outcome.base);
   if (!isDisclosed(disclosed)) throw new ThreadNotVisibleError();
 
-  // 只需要"这条线程里出现过哪些 canvas 围栏"，顺序无关紧要（`detectCanvasTemplateKeys`
-  // 去重后只保留出现过与否）——所以不排序，直接拼。
-  const threadText = disclosed.payload.map((m) => m.body).join("\n\n");
+  // 消息仓库按时间和 ID 升序返回。当前轮用最近的用户请求及其后的助手消息。
+  const messages = disclosed.payload;
+  const latestHumanIndex = messages.map(({ authorKind }) => authorKind).lastIndexOf("human");
+  const latestHuman = messages[latestHumanIndex];
+  if (!latestHuman) return { items: [] };
+  const threadText = messages.map((m) => m.body).join("\n\n");
+  const currentReplies = messages.slice(latestHumanIndex + 1).filter((m) => m.authorKind === "agent");
+  const drawnThisTurn = [
+    ...detectCanvasTemplateKeys(currentReplies.map((m) => m.body).join("\n\n")),
+    ...(currentReplies.some((m) => m.authorId === C.PERSONA_SUMMARY_AUTHOR_ID) ? ["persona"] : []),
+  ];
 
   /*
    * 「已经画过 persona」有**第二个**来源，不认它就会推荐一件已经做过的事：
@@ -123,7 +131,7 @@ export async function recommendCanvasTemplates(
   }
 
   return {
-    items: recommendTemplates({ drawnKeys, published, limit: MAX_RECOMMENDATIONS })
+    items: recommendTemplatesForTurn({ request: latestHuman.body, drawnThisTurn, drawnKeys, published, limit: MAX_RECOMMENDATIONS })
       .map((t) => ({ ...t, prompt: buildRecommendationPrompt(t) })),
   };
 }

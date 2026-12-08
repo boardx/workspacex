@@ -9,7 +9,7 @@
  * Night 0 scope (PROP §4): unsigned macOS build, web served by `next start` from a prior
  * `next build` inside the bundle. Auto-update, tray, Windows: R1.
  */
-import { app, BrowserWindow, dialog, Menu, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, shell, type IpcMainInvokeEvent } from "electron";
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
@@ -21,6 +21,10 @@ import {
 } from "@repo/local-runtime";
 import { SHUTDOWN_TIMEOUT_MS, shutdownNoticeDataUrl } from "./shutdown-notice";
 import { welcomeDataUrl } from "./welcome";
+import { readModelSettings } from "./workspace-model-settings";
+import { createWorkspaceModels } from "./workspace-models";
+import { CANCEL_LOCAL_SPEECH, CHECK_LOCAL_VOICE, isLocalModelWindowOrigin, OPEN_LOCAL_MODELS, SPEAK_LOCALLY } from "./workspace-model-navigation";
+import { localSpeechEngine, localSpeechText, synthesizeLocalSpeech } from "./workspace-local-speech";
 import { progressState, STARTUP_STEPS } from "./startup-progress";
 
 let stack: RunningStack | null = null;
@@ -149,26 +153,15 @@ function progressHtml(lines: string[], state: { startedAt: number; failed: boole
 </body></html>`;
 }
 
-/**
- * A GUI app on macOS starts with PATH=/usr/bin:/bin:/usr/sbin:/sbin -- no `node`. Everything
- * local-runtime spawns from the bundle (`node_modules/.bin/tsx`, `next`) is a `#!/usr/bin/env
- * node` script, so on a machine without a system Node the first migration run died with
- * `exec: node: not found` and the window sat behind a modal error (Mac实测 2026-09-17, DMG
- * launched from Finder). Electron ships Node: expose it as `node` through a tiny shim and put
- * the shim first on PATH. Children inherit PATH (processes.ts baseEnv), so `tsx` -> `node`
- * -> this shim -> Electron-as-Node.
- */
-function ensureNodeOnPath(): void {
-  const shimDir = join(app.getPath("userData"), "bin");
-  mkdirSync(shimDir, { recursive: true });
-  // Windows（#4315）：sh 脚本在那里不是可执行文件，要 node.cmd；PATH 分隔符是 `;`——
-  // 写死 `:` 会把 shimDir 和原 PATH 的第一项粘成一个不存在的目录，两个都丢。
-  if (process.platform === "win32") {
-    writeFileSync(join(shimDir, "node.cmd"), `@echo off\r\nset ELECTRON_RUN_AS_NODE=1\r\n"${process.execPath}" %*\r\n`);
-  } else {
-    writeFileSync(join(shimDir, "node"), `#!/bin/sh\nexport ELECTRON_RUN_AS_NODE=1\nexec "${process.execPath}" "$@"\n`, { mode: 0o755 });
+/** Point packaged services at the Node staged by the release build. */
+function configureNodeRuntime(): void {
+  if (!app.isPackaged) return;
+  const bundled = bundleBinDir();
+  const executable = process.platform === "win32" ? "node.exe" : "node";
+  if (!bundled || !existsSync(join(bundled, executable))) {
+    throw new Error("安装包缺少 Node 运行时，请重新安装完整的 WorkspaceX。");
   }
-  process.env.PATH = `${shimDir}${delimiter}${process.env.PATH ?? "/usr/bin:/bin"}`;
+  process.env.PATH = `${bundled}${delimiter}${process.env.PATH ?? ""}`;
 }
 
 /** The alpha DMGs were named "WorkspaceX Local"; keep those users' data when the product name changed (2026-09-17). */
@@ -180,7 +173,21 @@ function migrateLegacyDataDir(dataDir: string): void {
 }
 
 async function boot(): Promise<void> {
-  ensureNodeOnPath();
+  try {
+    configureNodeRuntime();
+  } catch (error) {
+    dialog.showErrorBox("无法启动 WorkspaceX", error instanceof Error ? error.message : String(error));
+    app.quit();
+    return;
+  }
+  const nativeServiceSupervisor = app.isPackaged
+    ? join(process.resourcesPath, "bin", process.platform === "win32" ? "workspacex-supervisor.exe" : "workspacex-supervisor")
+    : undefined;
+  if (nativeServiceSupervisor && !existsSync(nativeServiceSupervisor)) {
+    dialog.showErrorBox("无法启动 WorkspaceX", "安装包缺少本机服务监管程序，请重新安装完整的 WorkspaceX。");
+    app.quit();
+    return;
+  }
   const repoRoot = bundleRoot();
   const dataDir = join(app.getPath("userData"), "local");
   migrateLegacyDataDir(dataDir);
@@ -191,7 +198,10 @@ async function boot(): Promise<void> {
     return;
   }
 
-  win = new BrowserWindow({ width: 1280, height: 860, show: true, title: "WorkspaceX", webPreferences: { contextIsolation: true } });
+  win = new BrowserWindow({
+    width: 1280, height: 860, show: true, title: "WorkspaceX",
+    webPreferences: { contextIsolation: true, sandbox: true, preload: join(__dirname, "workspace-model-preload.cjs") },
+  });
   const lines: string[] = [];
   const progress = { startedAt: Date.now(), failed: false };
   let pageLoaded = false;
@@ -220,6 +230,8 @@ async function boot(): Promise<void> {
   render();
 
   const config = resolveLocalConfig({ repoRoot, dataDir });
+  const selectedModel = readModelSettings(dataDir).selected;
+  if (nativeServiceSupervisor) log("[runtime] Rust 进程监管已启用");
   // ⚠ 「产物存在」不等于「产物能用」：NEXT_PUBLIC_* 是构建期内联的，按另一个端口烘焙的
   //   产物会让页面正常打开、每个 API 请求打向旧地址、一个报错也没有。所以判据是
   //   checkWebBuild，不是 BUILD_ID 是否存在；退回 dev 时把原因写进启动日志，不静默。
@@ -228,7 +240,10 @@ async function boot(): Promise<void> {
   try {
     stack = await up({
       config, log, webMode: webCheck.usable ? "start" : "dev",
+      pullModel: false,
+      ...(selectedModel ? { preferredInstalledChatModel: selectedModel } : {}),
       bundleBinDir: bundleBinDir(), bundlePythonDir: bundlePythonDir(),
+      ...(nativeServiceSupervisor ? { nativeServiceSupervisor } : {}),
       bundleModelsDir: bundleModelsDir(), bundleAsrModelsDir: bundleAsrModelsDir(),
       /*
         起来之后再崩的服务，用户遇到它的形式是「聊天框卡住」「转写没反应」。
@@ -332,7 +347,48 @@ async function boot(): Promise<void> {
     warnings: stack.warnings,
     dataDir,
   });
-  installMenu();
+  const localWindow = win;
+  const localWebUrl = stack.urls.web;
+  const speechRoot = app.isPackaged ? localSpeechEngine(process.resourcesPath) : null;
+  const speechReady = speechRoot !== null && stack.urls.asr !== null
+    && stack.capabilities.some((capability) => capability.id === "chat-model" && capability.available);
+  let speechRequest: AbortController | null = null;
+  const trustedLocalPage = (event: IpcMainInvokeEvent): boolean => {
+    const frame = event.senderFrame;
+    return frame !== null && event.sender === localWindow.webContents
+      && frame === event.sender.mainFrame && isLocalModelWindowOrigin(frame.url, localWebUrl);
+  };
+  const openModels = createWorkspaceModels(localWindow, stack, dataDir, speechReady);
+  ipcMain.handle(OPEN_LOCAL_MODELS, (event) => {
+    if (!trustedLocalPage(event)) return false;
+    openModels();
+    return true;
+  });
+  ipcMain.handle(CHECK_LOCAL_VOICE, (event) => trustedLocalPage(event) && speechReady);
+  ipcMain.handle(SPEAK_LOCALLY, async (event, value: unknown) => {
+    if (!trustedLocalPage(event) || !speechRoot || !speechReady) return null;
+    const text = localSpeechText(value);
+    if (!text) return null;
+    speechRequest?.abort();
+    const request = new AbortController();
+    speechRequest = request;
+    try {
+      return await synthesizeLocalSpeech(speechRoot, text, request.signal);
+    } finally {
+      if (speechRequest === request) speechRequest = null;
+    }
+  });
+  ipcMain.handle(CANCEL_LOCAL_SPEECH, (event) => {
+    if (trustedLocalPage(event)) speechRequest?.abort();
+  });
+  localWindow.once("closed", () => {
+    speechRequest?.abort();
+    ipcMain.removeHandler(OPEN_LOCAL_MODELS);
+    ipcMain.removeHandler(CHECK_LOCAL_VOICE);
+    ipcMain.removeHandler(SPEAK_LOCALLY);
+    ipcMain.removeHandler(CANCEL_LOCAL_SPEECH);
+  });
+  installMenu(openModels);
   // 自动登录失败时 target 退回登录页；那种情况下先给用户看账号密码屏，否则他无从登录。
   await win.loadURL(target === stack.urls.web ? welcomeUrl : target);
 }
@@ -626,7 +682,7 @@ async function runRollback(): Promise<void> {
   app.exit(0);
 }
 
-function installMenu(): void {
+function installMenu(openModelSettings: () => void): void {
   const template = Menu.getApplicationMenu()?.items.map((item) => item) ?? [];
   const help = {
     label: "帮助",
@@ -659,10 +715,37 @@ function installMenu(): void {
       },
     ],
   };
-  Menu.setApplicationMenu(Menu.buildFromTemplate([...template, help]));
+  const local = { label: "本机", submenu: [{ label: "管理本机模型…", click: openModelSettings }] };
+  Menu.setApplicationMenu(Menu.buildFromTemplate([...template, local, help]));
 }
 
-app.whenReady().then(() => void boot());
+const collaborationPreview = !app.isPackaged && process.argv.includes("--desktop-collaboration-preview");
+if (collaborationPreview) {
+  app.setName("WorkspaceX 协作原型");
+  app.setPath("userData", join(app.getPath("temp"), "workspacex-collaboration-preview"));
+}
+
+async function openCollaborationPreview(): Promise<void> {
+  const url = "http://127.0.0.1:3197/preview/desktop-collaboration";
+  win = new BrowserWindow({
+    width: 1360, height: 860, minWidth: 760, minHeight: 560, title: "WorkspaceX 桌面协作原型",
+    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
+  });
+  win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  win.webContents.on("will-navigate", (event, destination) => {
+    const target = new URL(destination);
+    if (target.origin + target.pathname !== url) event.preventDefault();
+  });
+  await win.loadURL(url);
+}
+
+app.whenReady().then(() => {
+  if (!collaborationPreview) return boot();
+  return openCollaborationPreview().catch(() => {
+    dialog.showErrorBox("无法打开协作原型", "请先在端口 3197 启动 WorkspaceX Web 开发服务。");
+    app.quit();
+  });
+});
 app.on("window-all-closed", () => app.quit());
 // 注销 / 重启 / `kill` 发的是信号，不是「退出」菜单。没有这几行时 Node 的默认行为是当场退出：
 // before-quit 不走、PGlite 不收尾，api/web/deep-agent/ollama 全成孤儿占着端口，下次打开就

@@ -66,7 +66,7 @@ it('syncs fifty distinct same-tenant WebSocket sessions and rechecks fresh revoc
   const boards: WhiteboardRepository = {
     mentionableMembers: async () => [],
     get: async principal => database({id:boardId,name:'admission',ownerId:principal.userId,role:'owner' as const,archived:false,lifecycleRevision:0,tagIds:[],tagsRevision:0,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()}),
-    list: unused, create: unused, update: unused, permanentlyDelete: unused, members: unused, putMember: unused, removeMember: unused,
+    list: unused, create: unused, update: unused, updateCover: unused, permanentlyDelete: unused, members: unused, putMember: unused, removeMember: unused,
   };
   const store: WhiteboardCollaborationStore = {
     head: async () => database(state),

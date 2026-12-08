@@ -8,6 +8,7 @@ import {
   Point,
   Rect,
   Shadow,
+  StaticCanvas,
   Textbox,
   type FabricObject,
   type TPointerEventInfo,
@@ -24,6 +25,7 @@ export interface PreviewBoardObject {
   width: number;
   height: number;
   fill: string;
+  angle?: number;
 }
 
 const INITIAL_OBJECTS: readonly PreviewBoardObject[] = [
@@ -36,6 +38,8 @@ const INITIAL_OBJECTS: readonly PreviewBoardObject[] = [
 
 interface BoardFabricSurfaceProps {
   tool: BoardPreviewTool;
+  initialObjects?: readonly PreviewBoardObject[];
+  externalObjects?: readonly PreviewBoardObject[];
   zoom: number;
   onZoomChange: (zoom: number) => void;
   onSelectionChange: (object: PreviewBoardObject | null) => void;
@@ -47,11 +51,12 @@ interface BoardFabricSurfaceProps {
 type TaggedObject = FabricObject & { data?: { boardObjectId?: string; kind?: PreviewBoardObject["kind"] } };
 
 function toFabricObject(item: PreviewBoardObject): FabricObject {
-  const common = { left: item.x, top: item.y, fill: item.fill };
+  const common = { left: item.x, top: item.y, fill: item.fill, angle: item.angle ?? 0 };
   if (item.kind === "text") {
     return new Textbox(item.label, {
       ...common,
       width: item.width,
+      splitByGrapheme: true,
       fontFamily: "Noto Sans SC, sans-serif",
       fontSize: 30,
       fontWeight: 650,
@@ -61,13 +66,13 @@ function toFabricObject(item: PreviewBoardObject): FabricObject {
   if (item.kind === "ellipse") {
     return new Group([
       new Circle({ radius: Math.min(item.width, item.height) / 2, fill: item.fill, originX: "center", originY: "center" }),
-      new Textbox(item.label, { width: item.width - 48, fontFamily: "Noto Sans SC, sans-serif", fontSize: 22, textAlign: "center", originX: "center", originY: "center", fill: "#21372A" }),
+      new Textbox(item.label, { splitByGrapheme: true, width: item.width - 48, fontFamily: "Noto Sans SC, sans-serif", fontSize: 22, textAlign: "center", originX: "center", originY: "center", fill: "#21372A" }),
     ], { ...common, fill: undefined });
   }
   const radius = item.kind === "sticky" ? 6 : 18;
   return new Group([
     new Rect({ width: item.width, height: item.height, rx: radius, ry: radius, fill: item.fill, stroke: item.kind === "sticky" ? "#D0AD3D" : "#8572B9", strokeWidth: 1.5, originX: "center", originY: "center", shadow: item.kind === "sticky" ? new Shadow({ color: "rgba(40,35,20,.14)", blur: 22, offsetY: 12 }) : undefined }),
-    new Textbox(item.label, { width: item.width - 48, fontFamily: "Noto Sans SC, sans-serif", fontSize: 22, lineHeight: 1.35, originX: "center", originY: "center", fill: "#29261E" }),
+    new Textbox(item.label, { splitByGrapheme: true, width: item.width - 48, fontFamily: "Noto Sans SC, sans-serif", fontSize: 22, lineHeight: 1.35, originX: "center", originY: "center", fill: "#29261E" }),
   ], { ...common, fill: undefined });
 }
 
@@ -80,6 +85,8 @@ function tagObject(object: FabricObject, item: PreviewBoardObject): TaggedObject
 function readObject(object: TaggedObject, fallback: PreviewBoardObject): PreviewBoardObject {
   return {
     ...fallback,
+    label: object instanceof Textbox ? object.text : fallback.label,
+    angle: object.angle,
     x: Math.round(object.left),
     y: Math.round(object.top),
     width: Math.round((object.width ?? fallback.width) * object.scaleX),
@@ -87,13 +94,44 @@ function readObject(object: TaggedObject, fallback: PreviewBoardObject): Preview
   };
 }
 
-export function BoardFabricSurface({ tool, zoom, onZoomChange, onSelectionChange, onObjectsChange, fitSignal, selectionRequest }: BoardFabricSurfaceProps) {
+function fitPreviewObjects(canvas: StaticCanvas, padding: number, maximumZoom: number): number {
+  const bounds = canvas.getObjects().map((object) => object.getBoundingRect());
+  if (bounds.length === 0) return 1;
+  const left = Math.min(...bounds.map((value) => value.left));
+  const top = Math.min(...bounds.map((value) => value.top));
+  const width = Math.max(1, Math.max(...bounds.map((value) => value.left + value.width)) - left);
+  const height = Math.max(1, Math.max(...bounds.map((value) => value.top + value.height)) - top);
+  const scale = Math.max(.01, Math.min(maximumZoom, (canvas.getWidth() - padding) / width, (canvas.getHeight() - padding) / height));
+  canvas.setViewportTransform([
+    scale, 0, 0, scale,
+    (canvas.getWidth() - width * scale) / 2 - left * scale,
+    (canvas.getHeight() - height * scale) / 2 - top * scale,
+  ]);
+  return scale;
+}
+
+export function createPreviewBoardProjection(element: HTMLCanvasElement) {
+  const projection = new StaticCanvas(element, {
+    width: element.width, height: element.height, enableRetinaScaling: false,
+    renderOnAddRemove: false, backgroundColor: "#fbf9f2",
+  });
+  return {
+    update(objects: readonly PreviewBoardObject[]) {
+      projection.remove(...projection.getObjects());
+      projection.add(...objects.map(toFabricObject));
+      fitPreviewObjects(projection, 64, 2);
+      projection.renderAll();
+    },
+    dispose: () => void projection.dispose(),
+  };
+}
+
+export function BoardFabricSurface({ tool, initialObjects = INITIAL_OBJECTS, externalObjects, zoom, onZoomChange, onSelectionChange, onObjectsChange, fitSignal, selectionRequest }: BoardFabricSurfaceProps) {
   const hostRef = React.useRef<HTMLDivElement>(null);
   const elementRef = React.useRef<HTMLCanvasElement>(null);
   const canvasRef = React.useRef<Canvas | null>(null);
   const toolRef = React.useRef(tool);
-  const objectsRef = React.useRef<PreviewBoardObject[]>([...INITIAL_OBJECTS]);
-  const sequenceRef = React.useRef(0);
+  const objectsRef = React.useRef<readonly PreviewBoardObject[]>(initialObjects);
   toolRef.current = tool;
 
   React.useEffect(() => {
@@ -148,10 +186,9 @@ export function BoardFabricSurface({ tool, zoom, onZoomChange, onSelectionChange
       }
       if (toolRef.current === "select" || event.target) return;
       const point = canvas.getScenePoint(event.e);
-      sequenceRef.current += 1;
       const kind = toolRef.current as PreviewBoardObject["kind"];
       const next: PreviewBoardObject = {
-        id: `preview-${kind}-${sequenceRef.current}`,
+        id: `preview-${kind}-${crypto.randomUUID()}`,
         kind,
         label: kind === "sticky" ? "新的想法" : kind === "text" ? "输入文字" : kind === "rectangle" ? "主题" : "想法簇",
         x: point.x,
@@ -196,6 +233,22 @@ export function BoardFabricSurface({ tool, zoom, onZoomChange, onSelectionChange
 
   React.useEffect(() => {
     const canvas = canvasRef.current;
+    if (!canvas || !externalObjects || externalObjects === objectsRef.current) return;
+    const selectedId = (canvas.getActiveObject() as TaggedObject | undefined)?.data?.boardObjectId;
+    canvas.remove(...canvas.getObjects());
+    objectsRef.current = externalObjects;
+    for (const entry of externalObjects) {
+      const projected = tagObject(toFabricObject(entry), entry);
+      const selectable = toolRef.current === "select";
+      projected.set({ selectable, evented: selectable });
+      canvas.add(projected);
+      if (selectedId === entry.id && selectable) canvas.setActiveObject(projected);
+    }
+    canvas.requestRenderAll();
+  }, [externalObjects]);
+
+  React.useEffect(() => {
+    const canvas = canvasRef.current;
     if (!canvas) return;
     canvas.selection = tool === "select";
     canvas.defaultCursor = tool === "hand" ? "grab" : tool === "select" ? "default" : "crosshair";
@@ -213,14 +266,7 @@ export function BoardFabricSurface({ tool, zoom, onZoomChange, onSelectionChange
   React.useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || fitSignal === 0 || canvas.getObjects().length === 0) return;
-    const bounds = canvas.getObjects().map((object) => object.getBoundingRect());
-    const left = Math.min(...bounds.map((value) => value.left));
-    const top = Math.min(...bounds.map((value) => value.top));
-    const right = Math.max(...bounds.map((value) => value.left + value.width));
-    const bottom = Math.max(...bounds.map((value) => value.top + value.height));
-    const next = Math.min(1.25, Math.max(0.05, Math.min((canvas.getWidth() - 96) / (right - left), (canvas.getHeight() - 96) / (bottom - top))));
-    canvas.setViewportTransform([next, 0, 0, next, (canvas.getWidth() - (right - left) * next) / 2 - left * next, (canvas.getHeight() - (bottom - top) * next) / 2 - top * next]);
-    onZoomChange(next);
+    onZoomChange(fitPreviewObjects(canvas, 96, 1.25));
     canvas.requestRenderAll();
   }, [fitSignal, onZoomChange]);
 

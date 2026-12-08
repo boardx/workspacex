@@ -35,6 +35,10 @@ export async function deleteBoardTag(tagId: string, input: DeleteBoardTagInput) 
 export async function createBoard(input: CreateBoardInput) { return C.Board.parse(await apiRequest(ops.createBoard.path, { method: ops.createBoard.method, body: C.CreateBoard.parse(input) })); }
 export async function getBoard(id: string) { return C.Board.parse(await apiRequest(boardPath(ops.getBoard.path, id), { method: ops.getBoard.method })); }
 export async function updateBoard(id: string, input: UpdateBoardInput) { return C.Board.parse(await apiRequest(boardPath(ops.updateBoard.path, id), { method: ops.updateBoard.method, body: C.UpdateBoard.parse(input) })); }
+export async function updateBoardCover(id: string, region: C.BoardCoverRegion | null) {
+  const op = ops.updateBoardCover;
+  return op.out.parse(await apiRequest(boardPath(op.path, id), { method: op.method, body: op.in.parse({ region }) }));
+}
 export async function duplicateBoard(id: string, input: DuplicateBoardInput) { return ops.duplicateBoard.out.parse(await apiRequest(boardPath(ops.duplicateBoard.path, id), { method: ops.duplicateBoard.method, body: C.DuplicateBoard.parse(input) })); }
 export async function deleteBoard(id: string, input: z.infer<typeof C.DeleteBoard>) { return ops.deleteBoard.out.parse(await apiRequest(boardPath(ops.deleteBoard.path, id), { method: ops.deleteBoard.method, body: C.DeleteBoard.parse(input) })); }
 export async function listBoardMembers(id: string) { return ops.listMembers.out.parse(await apiRequest(boardPath(ops.listMembers.path, id), { method: ops.listMembers.method })).items; }

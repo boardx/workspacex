@@ -16,11 +16,11 @@ import { WhiteboardCursorCodec } from './whiteboard-cursor';
 import { NO_PROJECT_WHITEBOARD_ACCESS, type WhiteboardProjectAccess } from '../../application/whiteboard/project-access';
 import { unionWhiteboardRole } from '../../domain/whiteboard/access-decision';
 
-type Row = { id: string; name: string; owner_id: string; role: string; archived: boolean; lifecycle_revision: number; tags_revision: number; tag_ids: string[]; created_at: Date; updated_at: Date };
+type Row = { id: string; name: string; owner_id: string; role: string; archived: boolean; lifecycle_revision: number; tags_revision: number; tag_ids: string[]; cover_region?: C.BoardCoverRegion | null; created_at: Date; updated_at: Date };
 const tagIds = `COALESCE(ARRAY(SELECT bt.tag_id FROM whiteboard_tag_bindings bt
   JOIN whiteboard_tags t ON t.org_id=bt.org_id AND t.id=bt.tag_id AND t.deleted_at IS NULL
   WHERE bt.org_id=b.org_id AND bt.board_id=b.id ORDER BY bt.tag_id), ARRAY[]::uuid[]) AS tag_ids`;
-const columns = `b.id,b.name,b.owner_id,b.archived,b.lifecycle_revision,b.tags_revision,b.created_at,b.updated_at,${tagIds},
+const columns = `b.id,b.name,b.owner_id,b.archived,b.lifecycle_revision,b.tags_revision,b.cover_region,b.created_at,b.updated_at,${tagIds},
   CASE WHEN b.owner_id=$2 THEN 'owner' ELSE m.role END AS role`;
 const membership = `LEFT JOIN whiteboard_members m ON m.org_id=b.org_id AND m.board_id=b.id AND m.user_id=$2`;
 const visible = `(b.owner_id=$2 OR m.user_id IS NOT NULL)`;
@@ -28,7 +28,7 @@ const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(valu
 const escapeLike = (value: string) => value.replace(/[\\%_]/g, match => `\\${match}`);
 function view(row: Row): C.Board {
   return C.Board.parse({ id: row.id, name: row.name, ownerId: row.owner_id, role: row.role, archived: row.archived,
-    lifecycleRevision: row.lifecycle_revision, tagIds: row.tag_ids, tagsRevision: row.tags_revision,
+    coverRegion: row.cover_region ?? undefined, lifecycleRevision: row.lifecycle_revision, tagIds: row.tag_ids, tagsRevision: row.tags_revision,
     createdAt: new Date(row.created_at).toISOString(), updatedAt: new Date(row.updated_at).toISOString() });
 }
 
@@ -113,6 +113,22 @@ export class PgWhiteboardRepository implements WhiteboardRepository {
       const updated = await session.query<Row>(`SELECT ${columns} FROM whiteboards b ${membership}
         WHERE b.org_id=$1 AND b.owner_id=$2 AND b.id=$3`, [p.orgId,p.userId,id]);
       return updated.rows[0] ? view(updated.rows[0]) : null;
+    });
+  }
+
+  async updateCover(p: Principal, id: string, region: C.BoardCoverRegion | null): Promise<C.Board | null> {
+    return this.db.withTenant(p.orgId, async session => {
+      const updated = await session.query(`UPDATE whiteboards b SET cover_region=$4::jsonb
+        WHERE b.org_id=$1 AND b.id=$3 AND NOT b.archived AND (
+          b.owner_id=$2 OR EXISTS (
+            SELECT 1 FROM whiteboard_members m
+            WHERE m.org_id=b.org_id AND m.board_id=b.id AND m.user_id=$2 AND m.role='editor'
+          )
+        ) RETURNING b.id`, [p.orgId, p.userId, id, region === null ? null : JSON.stringify(region)]);
+      if (!updated.rows[0]) return null;
+      const result = await session.query<Row>(`SELECT ${columns} FROM whiteboards b ${membership}
+        WHERE b.org_id=$1 AND b.id=$3 AND ${visible}`, [p.orgId, p.userId, id]);
+      return result.rows[0] ? view(result.rows[0]) : null;
     });
   }
 

@@ -18,7 +18,7 @@ describe("workshop round graph", () => {
     }
   });
   it.each([
-    [1, "scene", "sourceDetails"], [2, "goal", "quote"], [3, "hmwText", "observation"],
+    [1, "scene", "sourceUncertainty"], [2, "goal", "quote"], [3, "hmwText", "observation"],
     [4, "usage", "selectedIdea"], [5, "task", "verificationBasis"], [6, "testGoal", "feedback"], [7, "reflection", "impact"],
   ] as const)("keeps inferred stage %s plans separate from facts, including blocked fields", async (stageId, planned, factual) => {
     const record = { revision: 0, sourceKey: "source", confirmed: {}, proposal: null };

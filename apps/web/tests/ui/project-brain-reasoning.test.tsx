@@ -4,8 +4,9 @@
  */
 import * as React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { ApiError, SESSION_TOKEN_STORAGE_KEY } from "@/lib/api-client";
+import { I18nProvider } from "@/lib/i18n/provider";
 import { KG_BANNED_USER_FACING_WORDS } from "@/lib/knowledge-graph-view";
 
 const fetchProjectKnowledge = vi.fn();
@@ -66,8 +67,8 @@ describe("B3-T3 项目大脑：跨来源推理三区", () => {
     expect(conflicts).toHaveTextContent("德国 9/29 上线");
     expect(conflicts).toHaveTextContent("问卷答卷");
     const link = within(conflicts).getByTestId("project-brain-cross-conflict-conflict:a:b-B-evidence-ev-b1");
-    expect(link).toHaveAttribute("href", "/projects/p1?tab=research&sub=sources&evidence=ev-b1");
-    expect(evidenceHref("p/1", "ev 1")).toBe("/projects/p%2F1?tab=research&sub=sources&evidence=ev%201");
+    expect(link).toHaveAttribute("href", "/projects/p1?tab=brain&evidence=ev-b1");
+    expect(evidenceHref("p/1", "ev 1")).toBe("/projects/p%2F1?tab=brain&evidence=ev%201");
 
     const gaps = screen.getByTestId("project-brain-gaps");
     expect(within(gaps).getByTestId("project-brain-gap-h1-suggestion")).toHaveTextContent("只有对话支持，建议用访谈或问卷验证。");
@@ -78,7 +79,7 @@ describe("B3-T3 项目大脑：跨来源推理三区", () => {
     expect(steps).toHaveLength(3);
     expect(steps[0]).toContain("前提");
     expect(steps[2]).toContain("推论");
-    expect(within(chains).getByTestId("project-brain-chain-d1-step-0-cite-evidence-ev-f")).toHaveAttribute("href", "/projects/p1?tab=research&sub=sources&evidence=ev-f");
+    expect(within(chains).getByTestId("project-brain-chain-d1-step-0-cite-evidence-ev-f")).toHaveAttribute("href", "/projects/p1?tab=brain&evidence=ev-f");
   });
 
   it("没有 evidenceId 的引用回退到来源抽屉（按 claimId 取来源）", async () => {
@@ -116,4 +117,25 @@ describe("B3-T3 项目大脑：跨来源推理三区", () => {
     const section = await screen.findByTestId("project-brain-cross-reasoning");
     for (const word of KG_BANNED_USER_FACING_WORDS) expect(section.textContent ?? "").not.toContain(word);
   });
+});
+
+
+it("localizes reasoning advice and discards late project responses after navigation", async () => {
+  window.localStorage.setItem(SESSION_TOKEN_STORAGE_KEY, "tok");
+  let finishKnowledge: (value: typeof KNOWLEDGE) => void = () => {};
+  let finishReasoning: (value: typeof REASONING) => void = () => {};
+  fetchProjectKnowledge.mockImplementation((id: string) => id === "p1"
+    ? new Promise(resolve => { finishKnowledge = resolve; })
+    : Promise.resolve({ ...KNOWLEDGE, scope: { kind: "project", id }, claims: [claim("fresh", "fact", "Current project statement")] }));
+  fetchProjectReasoning.mockImplementation((id: string) => id === "p1"
+    ? new Promise(resolve => { finishReasoning = resolve; })
+    : Promise.resolve({ ...REASONING, conflicts: [], chains: [] }));
+  const panel = (id: string) => <I18nProvider initialLocale="en"><ProjectBrainPanel projectId={id} /></I18nProvider>;
+  const { rerender } = render(panel("p1"));
+  rerender(panel("p2"));
+  expect(await screen.findByText("Current project statement")).toBeInTheDocument();
+  expect(await screen.findByTestId("project-brain-gap-h1-suggestion")).toHaveTextContent("Verify it with interviews or surveys.");
+  await act(async () => { finishKnowledge(KNOWLEDGE); finishReasoning(REASONING); });
+  expect(screen.getByText("Current project statement")).toBeInTheDocument();
+  expect(screen.queryByTestId("project-brain-cross-conflicts")).not.toBeInTheDocument();
 });

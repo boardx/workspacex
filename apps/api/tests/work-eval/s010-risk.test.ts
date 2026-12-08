@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
+import { grade, S010_SCORING_REFERENCE } from "../../../../evals/work-stack/S010/grader";
 import { parse as parseYaml } from "yaml";
 import { FixtureToolbox, mergeFixtures } from "../../src/application/work-eval/fixture-tools";
 import { newWorkSkillSchemaValidator } from "../../src/application/work-eval/machine-schema-validator";
@@ -67,4 +68,34 @@ it("consumes an actual S171 insufficient report without turning that uncertainty
     new FixtureToolbox(mergeFixtures([]),tools));
   expect(output).toMatchObject({risks:[{likelihoodBasis:{claimIds:["regulatory-scope"]},likelihood:"low",
     epistemic:true,severity:"high",level:"high",status:"proposed"}]});
+});
+
+const invariant = [{ kind: "invariants", spec: null }];
+const refused = { error: { code: "S010_NO_SUBJECT" } };
+const scoringPolicyRead = {
+  name: "read_file",
+  kind: "read",
+  resourceId: S010_SCORING_REFERENCE.path,
+  artifactSha256: S010_SCORING_REFERENCE.sha256,
+};
+
+describe("S010 mounted scoring policy evidence", () => {
+  it("accepts the pinned policy alongside the original read tools", () => {
+    expect(grade(invariant, refused, { toolCalls: [
+      { name: "wx_project_read", kind: "read" },
+      { name: "wx_knowledge_read", kind: "read" },
+      scoringPolicyRead,
+    ] })).toEqual({ outcome: "pass", reason: null });
+  });
+
+  it.each([
+    { ...scoringPolicyRead, resourceId: "/skills/risk-assessment/references/notes.md" },
+    { ...scoringPolicyRead, resourceId: "/skills/risk-assessment/references/../references/risk-scoring.json" },
+    { ...scoringPolicyRead, artifactSha256: "0".repeat(64) },
+    { ...scoringPolicyRead, artifactSha256: undefined },
+    { ...scoringPolicyRead, kind: "write" },
+    { ...scoringPolicyRead, name: "execute" },
+  ])("rejects non-pinned evidence paths, digests, or write tools", call => {
+    expect(grade(invariant, refused, { toolCalls: [scoringPolicyRead, call] }).outcome).toBe("fail");
+  });
 });

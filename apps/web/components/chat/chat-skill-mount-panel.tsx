@@ -1,5 +1,6 @@
 "use client";
 
+import { HostMountedSkillIdContext } from "@/lib/chat/host-run-context";
 import * as React from "react";
 import { useI18n } from "@/lib/i18n/provider";
 import type { MessageKey } from "@/lib/i18n/messages";
@@ -145,6 +146,7 @@ export function ChatSkillMountPanel({
     skillNames: ReadonlyMap<string, string>,
   ) => void;
 }) {
+  const hostSkillId = React.useContext(HostMountedSkillIdContext);
   const { t, locale } = useI18n();
   const [mounts, setMounts] = React.useState<readonly ThreadSkillMount[]>([]);
   const roleScopeKey = JSON.stringify([orgId, threadId, bearer, actingAgentId ?? null]);
@@ -621,7 +623,7 @@ export function ChatSkillMountPanel({
         data-testid="chat-skill-mount-panel"
         data-mounted-count={scopedMounts.length}
       >
-        {scopedMounts.map(mountedChip)}
+        {scopedMounts.filter(entry => entry.skillId !== hostSkillId).map(mountedChip)}
         {picker}
         {failureBanner}
       </div>

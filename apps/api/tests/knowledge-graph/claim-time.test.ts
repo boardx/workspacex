@@ -1,3 +1,4 @@
+import { recallable } from "../../src/domain/knowledge-graph/recall";
 /**
  * Issue #4363（S6）—— 时间维度的纯函数：时间说法 → 区间（claim-time.ts）、抽取产物带上有效期 / 截止（extraction.ts）、
  * 召回排除过期与「不做了」的待办、同一主题新的优先（recall.ts）、链式取代历史（supersede-chain.ts）。
@@ -203,4 +204,13 @@ describe("链式取代历史：211 → 985 → 清华", () => {
     ];
     expect(chainReplaced(loop, live)).toEqual([]);
   });
+});
+
+
+it("uses a half-open validity interval when selecting current memory", () => {
+  const validFrom = "2026-12-07T10:00:00Z";
+  const validUntil = "2026-12-07T11:00:00Z";
+  expect(recallable({ validFrom, validUntil }, new Date("2026-12-07T09:59:59Z"))).toBe(false);
+  expect(recallable({ validFrom, validUntil }, new Date(validFrom))).toBe(true);
+  expect(recallable({ validFrom, validUntil }, new Date(validUntil))).toBe(false);
 });
