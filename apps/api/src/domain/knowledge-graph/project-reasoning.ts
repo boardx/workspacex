@@ -150,6 +150,9 @@ export function computeProjectReasoning(input: ProjectReasoningInput): ProjectRe
     }
     for (const a of own) {
       const text = a.excerpt.trim().length > 0 ? a.excerpt : `（${PE.PROJECT_EVIDENCE_SOURCE_LABEL_ZH[a.sourceKind]}）`;
+      // An adopted decision can inherit the same evidence already shown under its premise.
+      const evidenceId = a.evidenceId;
+      if (evidenceId && steps.some((step) => step.text.trim() === text.trim() && step.evidenceIds.includes(evidenceId))) continue;
       steps.push(a.evidenceId === undefined
         ? { kind: "premise", text, evidenceIds: [], sourceKinds: [a.sourceKind], claimId: c.id }
         : { kind: "premise", text, evidenceIds: [a.evidenceId], sourceKinds: [a.sourceKind] });
