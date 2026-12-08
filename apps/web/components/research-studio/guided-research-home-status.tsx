@@ -36,18 +36,18 @@ export function guidedResearchHomePresentation(session: GuidedResearchSession, l
     step: completed ? 3 : stage.step,
     action: t(completed ? "research.action.report" : failed ? "research.action.recover" : stage.action),
     attention: failed || missingEvidence,
-    attentionLabel: missingEvidence ? t("research.status.gap") : failed ? t("research.status.interrupted") : null,
+    attentionLabel: failed ? t("research.status.interrupted") : missingEvidence ? t("research.status.gap") : null,
     statusLabel: t(completed ? "ui.completed" : failed ? "research.status.failed" : stage.label),
     statusTone: "neutral" as const,
     evidenceLabel: missingEvidence
       ? t("research.evidence.missing")
-      : evidenceRequired && session.sourceCount === 0 ? t("research.evidence.collecting")
+      : !failed && evidenceRequired && session.sourceCount === 0 ? t("research.evidence.collecting")
       : evidenceRequired || completed ? translate(locale, "research.evidence.count", { count: session.sourceCount }) : t("research.evidence.design"),
   };
 }
 
 export function guidedResearchMatchesHomeFilter(session: GuidedResearchSession, filter: GuidedResearchHomeFilter | undefined) {
-  if (filter === "active") return session.status !== "completed";
+  if (filter === "active") return session.status === "active";
   if (filter === "attention") return guidedResearchHomePresentation(session).attention;
   if (filter === "completed") return session.status === "completed";
   return true;
@@ -59,7 +59,7 @@ export function GuidedResearchHomeSummary({ sessions, selectedFilter, onFilterCh
   onFilterChange: (filter: GuidedResearchHomeFilter | undefined) => void;
 }) {
   const { t } = useI18n();
-  const active = sessions.filter((session) => session.status !== "completed").length;
+  const active = sessions.filter((session) => guidedResearchMatchesHomeFilter(session, "active")).length;
   const attention = sessions.filter((session) => guidedResearchHomePresentation(session).attention).length;
   const completed = sessions.filter((session) => session.status === "completed").length;
   const items = [

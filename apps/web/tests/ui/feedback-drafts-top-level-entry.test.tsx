@@ -15,7 +15,7 @@ afterEach(() => cleanup());
 
 describe("issue #3339：反馈草稿顶层入口", () => {
   it("① STUDIO 段声明「反馈草稿」一级导航项，指向独立路由", () => {
-    const studio = NAV_SEGMENTS.find((s) => s.label === "STUDIO");
+    const studio = NAV_SEGMENTS.find((s) => s.key === "studio");
     expect(studio).toBeTruthy();
     const item = studio!.items.find((i) => i.key === "feedback-drafts");
     expect(item).toBeTruthy();

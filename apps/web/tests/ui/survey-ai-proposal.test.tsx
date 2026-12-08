@@ -79,3 +79,15 @@ it('uses an accessible keyboard-focusable upload trigger for the native file cho
  expect(choose).toHaveBeenCalledTimes(1);
  expect(input).toHaveAttribute('accept','.md,.markdown,.txt,.pdf,.docx');
 });
+it('loads older eligible recordings when the first page only contains active sessions', async () => {
+  recordings.mockResolvedValueOnce({ items: [{sessionId:'active', name:'正在录制', status:'recording'}], nextCursor:'older' })
+    .mockResolvedValueOnce({ items: [{sessionId:'saved', name:'访谈录音', status:'idle'}], nextCursor:null });
+  render(<SurveyAiProposal locked={false} onApply={vi.fn()}/>);
+  fireEvent.click(screen.getByRole('button', {name:'选择已保存录音'}));
+  const more = await screen.findByRole('button', {name:'加载更多录音'});
+  expect(screen.queryByText('暂无已保存录音')).not.toBeInTheDocument();
+  fireEvent.click(more);
+  fireEvent.click(await screen.findByRole('button', {name:'访谈录音'}));
+  expect(recordings).toHaveBeenLastCalledWith({cursor:'older'});
+  expect(screen.getByRole('button', {name:'移除录音 访谈录音'})).toBeInTheDocument();
+});

@@ -41,7 +41,8 @@ it("updates the actual route heading/nav/list while preserving raw values, links
   expect(screen.getByTestId("workflow-run-goal")).toHaveTextContent("目标：原文 {goal}");
   expect(screen.getByTestId("workflow-run-initiator")).toHaveTextContent("原文 {name}（我）");
   locale("en");
-  expect(screen.getByTestId("workflow-run-list").querySelector("a")).toHaveAttribute("href", "/workflows/runs/wi-original");
+  expect(screen.getByTestId("workflow-run-list").querySelector("a")).toHaveAttribute("href", "/workflows/runs/wi-original?" + new URLSearchParams({ projectId: "项目 {id}" }));
+  expect(api.list).toHaveBeenCalledWith(undefined, "项目 {id}");
   expect(api.list).toHaveBeenCalledTimes(1); expect(api.members).toHaveBeenCalledTimes(1);
 });
 it("retains wire status filters and the admin-only grant URL across locale changes", async () => {
@@ -49,7 +50,7 @@ it("retains wire status filters and the admin-only grant URL across locale chang
   show(<WorkflowRunList status={filters} />); await screen.findByTestId("workflow-run-list");
   expect(screen.getByTestId("workflow-run-blocked-grant-link")).toHaveAttribute("href", "/org-admin/workflow-grants?workflow=problem-to-prd");
   locale("zh-CN"); locale("en");
-  expect(api.list).toHaveBeenCalledTimes(1); expect(api.list).toHaveBeenCalledWith(filters);
+  expect(api.list).toHaveBeenCalledTimes(1); expect(api.list).toHaveBeenCalledWith(filters, undefined);
   expect(screen.queryByTestId("workflow-run-blocked-contact-admin")).toBeNull();
 });
 it("retranslates an existing contract failure without replaying the read or showing private details", async () => {
@@ -62,7 +63,7 @@ it("retranslates an existing contract failure without replaying the read or show
 it("updates loading and empty calls to action without a second request", async () => {
   let finish!: (value: ReturnType<typeof W.workflowRuntime.listMyInstances.out.parse>) => void;
   api.list.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
-  show(); expect(screen.getByText("Loading…")).toBeTruthy();
+  show(<MyRunsPage />); expect(screen.getByText("Loading…")).toBeTruthy();
   locale("zh-CN"); expect(screen.getByText("加载中…")).toBeTruthy();
   await act(async () => { finish({ items: [], nextCursor: null }); });
   locale("en");
@@ -78,4 +79,13 @@ it("uses structured built-in keys and preserves unknown names and raw member tex
   expect(memberLabel("me", "me", new Map([["me", "原文 {name}"]]), "en")).toBe("原文 {name} (me)");
   expect(memberLabel("former", "me", new Map(), "en")).toBe("Former organization member");
   expect(memberLabel("former", "me", new Map())).toBe("已离开组织的成员");
+});
+
+
+it("describes an empty project scope without replacing it with personal entry points", async () => {
+  api.list.mockResolvedValue({ items: [], nextCursor: null });
+  show();
+  expect(await screen.findByTestId("workflow-run-list-empty")).toHaveTextContent("There are no visible runs in this project.");
+  expect(screen.queryByTestId("workflow-run-list-empty-chat")).not.toBeInTheDocument();
+  expect(api.list).toHaveBeenCalledWith(undefined, "项目 {id}");
 });

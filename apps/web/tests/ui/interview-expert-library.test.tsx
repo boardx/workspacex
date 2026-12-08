@@ -48,14 +48,14 @@ it('shows the full original built-in profile rather than a shortened biography',
  fireEvent.click(screen.getByRole('button',{name:`查看画像 ${persona.name}`}));
  const dialog=screen.getByRole('dialog');
  for(const value of [persona.personality.locations,String(persona.personality.age),persona.personality.occupation,...persona.goals,...persona.interests,...persona.pain_points,...persona.motivations,...persona.influences,persona.service_value,persona.typical_advice])expect(dialog).toHaveTextContent(value);
- expect(dialog).not.toHaveTextContent('局限与材料边界');expect(dialog).not.toHaveTextContent('背景与建议未经独立验证');
+ expect(dialog).toHaveTextContent('局限与材料边界');expect(dialog).toHaveTextContent('背景与建议未经独立验证');
  for(const label of ['内向—外向','分析—创造','忙碌—时间充裕'])expect(dialog).toHaveTextContent(label);
 });
-it('shows custom profile details without the retired boundary section and marks missing data as unfilled',async()=>{
+it('shows custom profile details with its evidence boundaries and marks missing data as unfilled',async()=>{
  api.loadCustomInterviewExperts.mockResolvedValueOnce({items:[profile]});render(<InterviewExpertLibrary includeBuiltins={false}/>);
  fireEvent.click(await screen.findByRole('button',{name:'查看画像 采购顾问'}));
  const dialog=screen.getByRole('dialog');for(const [key,value] of Object.entries(profile.fields))if(key!=='limits')expect(dialog).toHaveTextContent(value);
- expect(dialog).not.toHaveTextContent('局限与材料边界');expect(dialog).not.toHaveTextContent(profile.fields.limits);
+ expect(dialog).toHaveTextContent('局限与材料边界');expect(dialog).toHaveTextContent(profile.fields.limits);
  expect(dialog).toHaveTextContent('所在地');expect(dialog).toHaveTextContent('未填写');
 });
 it('offers the same full profile fields when creating a private expert',async()=>{
@@ -79,4 +79,22 @@ it('shows real pending state only during a save and preserves the editable profi
  const pending=await screen.findByRole('button',{name:'保存中…'});expect(pending).toBeDisabled();expect(pending).toHaveAttribute('aria-busy','true');fireEvent.click(pending);expect(api.createCustomInterviewExpert).toHaveBeenCalledOnce();
  await act(async()=>rejectSave(new Error('unavailable')));expect(await screen.findByRole('alert')).toHaveTextContent('输入已保留');
  expect(screen.getByLabelText('名称',{exact:true})).toHaveValue(profile.fields.name);expect(screen.getByRole('button',{name:'保存专家'})).not.toHaveAttribute('aria-busy','true');
+});
+
+it('reuses the operation ID when an unchanged failed submission is reopened', async () => {
+ api.createCustomInterviewExpert.mockRejectedValueOnce(new Error('response unavailable'));
+ render(<InterviewExpertLibrary/>);
+ const add = screen.getByTestId('itv-add-library-expert');
+ fireEvent.click(add);
+ for (const [field,value] of Object.entries(profile.fields)) {
+   fireEvent.change(screen.getByRole('dialog').querySelector('[name="'+field+'"]')!, {target:{value}});
+ }
+ fireEvent.click(screen.getByRole('button',{name:'保存专家'}));
+ await screen.findByRole('alert');
+ fireEvent.keyDown(document.activeElement!, {key:'Escape'});
+ await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
+ fireEvent.click(add);
+ fireEvent.click(screen.getByRole('button',{name:'保存专家'}));
+ await screen.findByTestId('itv-library-'+profile.expertId);
+ expect(api.createCustomInterviewExpert.mock.calls[1]?.[1]).toBe(api.createCustomInterviewExpert.mock.calls[0]?.[1]);
 });
