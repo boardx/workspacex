@@ -160,3 +160,40 @@ it("shows only the linked organization record and explains a missing one", async
   expect(screen.getByText(/This entry is unavailable/)).toBeVisible();
   expect(screen.queryByTestId("brain-org-claim-procedure")).not.toBeInTheDocument();
 });
+
+it("reviews current, scheduled, expired and disputed knowledge with stable record links", async () => {
+  const source = sampleOrganization();
+  const current = source.claims[0]!;
+  const response = { ...source, claims: [
+    ...source.claims,
+    { ...current, id: "planned", statement: "Future schedule", notYetEffective: true, createdAt: "2026-10-02T05:00:00Z" },
+    { ...current, id: "disputed", statement: "Disputed schedule", status: "contested", triState: "conflict", createdAt: "2026-10-04T05:00:00Z" },
+  ] };
+  vi.stubGlobal("fetch", vi.fn(async () => json(response)));
+  show(<OrganizationMemory orgId="org" />);
+  const period = await screen.findByLabelText("Use status");
+  expect(screen.getAllByRole("listitem")[0]).toHaveTextContent("Disputed schedule");
+  fireEvent.change(screen.getByLabelText("Sort"), { target: { value: "oldest" } });
+  expect(screen.getAllByRole("listitem").at(-1)).toHaveTextContent("Disputed schedule");
+  for (const [value, expected] of [["current", "Publish from org"], ["future", "Future schedule"], ["expired", "Retired schedule"], ["review", "Disputed schedule"]] as const) {
+    fireEvent.change(period, { target: { value } });
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    expect(screen.getAllByRole("listitem")[0]).toHaveTextContent(expected);
+  }
+  expect(screen.getByRole("link", { name: "Open knowledge record: Disputed schedule" })).toHaveAttribute("href", "/brain?tab=organization&claim=disputed");
+  expect(screen.getByText("First published").querySelector("time")).toHaveAttribute("dateTime", "2026-10-04T05:00:00Z");
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "not present" } });
+  fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
+  expect(screen.getAllByRole("listitem")).toHaveLength(4);
+});
+
+it("refreshes a direct link after withdrawal without continuing to show the old record", async () => {
+  const source = sampleOrganization();
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(json(source)).mockResolvedValueOnce(json({ ...source, claims: [] })));
+  show(<OrganizationMemory orgId="org" claimId="procedure" />);
+  expect(await screen.findByText(/original project materials requires project access/)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+  expect(screen.queryByText("Publish from org")).toBeNull();
+  expect(await screen.findByText(/This entry is unavailable/)).toBeVisible();
+  expect(screen.getByRole("link", { name: "View all organization knowledge" })).toBeVisible();
+});
