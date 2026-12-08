@@ -3,6 +3,7 @@ import { useI18n } from "@/lib/i18n/provider";
 
 import * as React from "react";
 import { useInterviewRevalidation, useInterviewSessionValue } from "./interview-session-provider";
+import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api-client";
 import { loadDigitalInterview, type DigitalInterviewWorkflowView } from "@/lib/interview-api";
 import type { MockDigitalInterviewDraft } from "@/lib/mock/digital-interview-drafts";
@@ -14,7 +15,8 @@ export function DigitalInterviewSetup({ interviewId, initialWorkbenchStep, repor
   const { cache, value: cachedIdentity } = useInterviewSessionValue<DigitalInterviewWorkflowView | MockDigitalInterviewDraft>(`identity/${interviewId}`);
   const [draft, setDraft] = React.useState<MockDigitalInterviewDraft | null>(null);
   const [workflow, setWorkflow] = React.useState<DigitalInterviewWorkflowView | null>(null);
-  const [error, setError] = React.useState("");
+  const [error, setError] = React.useState<{ id: string; detail: string } | null>(null);
+  const [attempt, setAttempt] = React.useState(0);
 
   const refreshIdentity = React.useCallback(() => cache ? cache.read<DigitalInterviewWorkflowView | MockDigitalInterviewDraft>(`identity/${interviewId}`, () => loadDigitalInterview(interviewId)) : loadDigitalInterview(interviewId), [cache, interviewId]);
   useInterviewRevalidation(`identity/${interviewId}`, refreshIdentity);
@@ -26,17 +28,17 @@ export function DigitalInterviewSetup({ interviewId, initialWorkbenchStep, repor
         if (loaded.interviewId.startsWith("mock-batch-")) setDraft(loaded as MockDigitalInterviewDraft);
         else setWorkflow(loaded as DigitalInterviewWorkflowView);
       },
-      (cause) => active && setError(cause instanceof ApiError ? cause.reasonCode ?? cause.message : cause instanceof Error ? cause.message : "DEPENDENCY_UNAVAILABLE"),
+      (cause) => active && setError({ id: interviewId, detail: cause instanceof ApiError ? cause.reasonCode ?? cause.message : cause instanceof Error ? cause.message : "DEPENDENCY_UNAVAILABLE" }),
     );
     return () => { active = false; };
-  }, [interviewId, refreshIdentity]);
+  }, [interviewId, refreshIdentity, attempt]);
   const currentWorkflow = (cachedIdentity && !cachedIdentity.interviewId.startsWith("mock-batch-") ? cachedIdentity as DigitalInterviewWorkflowView : null) ?? (workflow?.interviewId === interviewId ? workflow : null);
 
-  if (error && !currentWorkflow) return <State text={t("itv.setup.failure", { detail: error })} />;
+  if (error?.id === interviewId && !currentWorkflow) return <main className="flex flex-1 flex-col items-center justify-center gap-3 p-10 text-sm"><p role="alert">{t("itv.setup.failure", { detail: error.detail })}</p><Button variant="outline" onClick={() => { setError(null); setAttempt(value => value + 1); }}>{t("itv.retry")}</Button></main>;
   if (currentWorkflow && initialWorkbenchStep) return <InterviewMarkdownWorkbench identity={currentWorkflow} step={initialWorkbenchStep} reportPin={reportPin} />;
   if (currentWorkflow && canonicalNewInterview && currentWorkflow.currentStep === "topic") return <InterviewMarkdownWorkbench identity={currentWorkflow} step="intake" />;
   if (currentWorkflow) return <PersistentDigitalInterviewWorkflow initialView={currentWorkflow} />;
-  if (!draft) return <State text={t("itv.setup.loading")} />;
+  if (!draft || draft.interviewId !== interviewId) return <State text={t("itv.setup.loading")} />;
   return <DigitalInterviewWorkflow initialDraft={draft} />;
 }
 

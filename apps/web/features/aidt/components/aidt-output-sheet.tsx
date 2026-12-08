@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode, Ref } from "react";
 import { MarkdownProse } from "@/components/chat/markdown-prose";
-import { WorkspaceXWordmark } from "@/components/shell/workspacex-logo";
+import { AidtSheetBrand } from "./aidt-sheet-brand";
 import { TONE_COLORS } from "@/lib/canvas/explicit-template-layout";
 import type { AidtSheetTemplate } from "@repo/contracts/aidt-sheet-templates";
 import type { TemplateSection } from "@/lib/live-canvas";
@@ -12,6 +12,7 @@ type SheetProps = {
   template?: AidtSheetTemplate;
   subtitle?: string;
   values: Record<string, string>;
+  draft?: boolean;
   version: number;
   editRevision: number;
   onEdit?: (key: string, text: string) => void;
@@ -31,7 +32,7 @@ function fieldStyle(section: TemplateSection): CSSProperties {
   };
 }
 
-export function AidtOutputSheet({ document: doc, template, subtitle, values, version, editRevision, onEdit, paperRef }: SheetProps) {
+export function AidtOutputSheet({ document: doc, template, subtitle, values, version, editRevision, draft, onEdit, paperRef }: SheetProps) {
   const extraKeys = template ? (doc.additionalKeys ?? []).filter(key => !template.sections.some(section => section.key === key)) : Object.keys(doc.values);
   const sections: readonly TemplateSection[] = [...(template?.sections ?? []), ...extraKeys.map((key, order) => ({
     key, name: doc.labels?.[key] ?? key, order, sectionId: key, required: false, capacity: null,
@@ -39,7 +40,7 @@ export function AidtOutputSheet({ document: doc, template, subtitle, values, ver
   const observation = (doc.code === "2-1" || doc.code === "2-2") && doc.title.includes("观察");
   const title = observation ? doc.title : template?.title ? template.title + (doc.id === "6-2:blank" ? " · 现场填写稿" : "") : doc.title;
   return <article ref={paperRef} aria-label={doc.code === "7-1" ? "报告正文" : doc.title} data-aidt-sheet={doc.code} data-template-version={template?.version} className={styles.paper}>
-    <header className={styles.heading}><WorkspaceXWordmark />
+    <header className={styles.heading}><AidtSheetBrand />
       <div><h3>{title}</h3>{subtitle && !observation && <p>{subtitle}</p>}</div>
     </header>
     <hr className={styles.rule} />
@@ -80,6 +81,6 @@ export function AidtOutputSheet({ document: doc, template, subtitle, values, ver
     <footer className={styles.footer}><span>{template?.footer ?? `WorkspaceX · AIDT · ${doc.code}`}</span>
       {onEdit ? <label>小组和轮次 <input value={values[groupCaptionKey] ?? ""} onChange={e => onEdit(groupCaptionKey, e.currentTarget.value)} /></label>
         : values[groupCaptionKey] && <span>{values[groupCaptionKey]}</span>}
-      <span data-testid={doc.code === "7-1" ? "aidt-report-save-state" : undefined}>{doc.code === "1-1" ? "方向已确认" : "已确认"} · V{version}{editRevision > 0 && ` · 编辑版 ${editRevision}`}</span></footer>
+      <span data-testid={doc.code === "7-1" ? "aidt-report-save-state" : undefined}>{draft ? "待核对" : doc.code === "1-1" ? "方向已确认" : "已确认"} · V{version}{editRevision > 0 && ` · 编辑版 ${editRevision}`}</span></footer>
   </article>;
 }

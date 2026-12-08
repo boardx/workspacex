@@ -59,7 +59,7 @@ it("keeps saved persona synthetic origin through its actual template output, pri
   const [printed, , options] = mocks.pdf.mock.calls[0]!;
   expect(printed as HTMLElement).toHaveTextContent(/非真人/);
   expect((printed as HTMLElement).querySelector("img")).toHaveAttribute("alt", "用户画像画布完整内容");
-  expect(options).toMatchObject({ defaultPaper: "A1", layout: "flow" });
+  expect(options).toMatchObject({ defaultPaper: "A1", orientation: "landscape", layout: "flow" });
   expect(options.isCurrent()).toBe(true);
   const all = emptyAidtUiDrafts(); all[3] = draft;
   for (const text of [aidtEntityReportLines(3, draft, [], projectId).join("\n"), aidtUiStageMarkdown(3, draft), aidtUiReportMarkdown(all)]) {
@@ -76,7 +76,7 @@ it("preserves the ordinary canvas print layout when no synthetic source notice i
   const [printed, , options] = mocks.pdf.mock.calls[0]!;
   expect((printed as HTMLElement).querySelectorAll("img")).toHaveLength(1);
   expect(printed as HTMLElement).not.toHaveTextContent(/非真人/);
-  expect(options).toMatchObject({ defaultPaper: "A1", layout: "canvas", canvasSize: { width: 1200, height: 800 } });
+  expect(options).toMatchObject({ defaultPaper: "A1", orientation: "landscape", layout: "canvas", canvasSize: { width: 1200, height: 800 } });
 });
 
 it("does not print a prepared image after its source notice changes", async () => {

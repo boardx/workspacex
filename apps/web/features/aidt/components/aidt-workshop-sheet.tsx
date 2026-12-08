@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { WorkspaceXWordmark } from "@/components/shell/workspacex-logo";
+import { AidtSheetBrand } from "./aidt-sheet-brand";
 
 const sheets = {
   "2-1": ["访谈提纲", "Interview Guide"],
@@ -18,8 +18,8 @@ export function AidtWorkshopSheet({ code, children, note, confirmed = true }: {
 }) {
   const [title, subtitle] = sheets[code];
   return <article aria-label={confirmed ? title : undefined} data-aidt-sheet={confirmed ? code : undefined} className={confirmed ? "[container-type:inline-size] min-w-0 space-y-4 rounded-container border border-border bg-card p-4 shadow-sm" : "min-w-0"}>
-    {confirmed && <header className="flex flex-wrap items-center gap-4 border-b-2 border-primary pb-3">
-      <span data-aidt-sheet-wordmark aria-hidden="true"><WorkspaceXWordmark className="h-5 w-auto" /></span>
+    {confirmed && <header className="flex flex-wrap items-center justify-between gap-4 border-b-2 border-primary pb-3">
+      <AidtSheetBrand />
       <div><h3 className="font-serif text-20 font-semibold">{title}</h3><p className="text-12 text-muted-foreground">{subtitle}</p></div>
     </header>}
     <div className="space-y-3">{children}</div>

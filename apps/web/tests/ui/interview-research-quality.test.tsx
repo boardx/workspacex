@@ -29,3 +29,15 @@ describe("digital interview research quality", () => {
     expect(decide).toHaveBeenCalledWith("warning_accepted", "已确认单一视角风险，并安排真人访谈补证。");
   });
 });
+
+it("preserves the rationale when the same warnings are returned in another order", () => {
+  const issue = warningQuality.readiness.issues[0]!;
+  const issues = [issue, {...issue, objectId: "goal-2"}];
+  const show = (reverse: boolean) => <DigitalInterviewReadiness onDecide={vi.fn()} quality={{
+    ...warningQuality, readiness: {...warningQuality.readiness, issues: reverse ? [...issues].reverse() : issues},
+  }} />;
+  const view = render(show(false));
+  fireEvent.change(screen.getByRole("textbox"), {target: {value: "A considered decision"}});
+  view.rerender(show(true));
+  expect(screen.getByRole("textbox")).toHaveValue("A considered decision");
+});
