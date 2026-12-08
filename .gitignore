@@ -57,6 +57,8 @@ phases/requirements/oldcode/
 **/playwright-report/
 .claude/worktrees/
 .worktrees/
+.local-worktrees/
+deploy/aliyun/evidence/session-continuity-*/
 
 # evidence 日志必须入库（AGENTS.md 完成定义：没有证据 = 没有完成）
 !phases/**/evidence/*.log

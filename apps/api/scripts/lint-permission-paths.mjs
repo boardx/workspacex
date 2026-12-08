@@ -312,6 +312,14 @@ const ALLOWLIST = new Map([
     "F01 #7856: object ACLs govern artifacts and project content. This repository only reads organization roster identities and the authenticated member's own friendship rows. Every query uses withTenant(actor.orgId). Roster reads first check the caller's live membership, requests lock both memberships before writing, and relation reads include the caller in the participant predicate. The RLS table has composite foreign keys to both memberships. e2e/workspace-friends.spec.ts asserts that an outside member is absent from the directory, a nonparticipant in the same organization and an outsider both receive 404, and only the intended pair can read and persist the shared relation. This exemption is limited to org_memberships and workspace_friendships; content reads or withoutTenant require a different guarded path.",
   ],
   [
+    "src/infrastructure/workspace-messaging/pg-workspace-messaging.ts",
+    "Workspace messaging (direct rooms, channels, messages, reactions, bookmarks, read watermarks, and huddles): not Artifact/Segment ACL-governed content. Every query runs inside withTenant(actor.orgId) against FORCE ROW LEVEL SECURITY tables, and every room read/write enforces requireMembership or requireRoomAccess (caller must be a member of workspace_room_members for direct/private rooms, or an org member for public channels; non-members receive ROOM_NOT_FOUND).",
+  ],
+  [
+    "src/infrastructure/notifications/pg-notification-preferences.ts",
+    "Per-user notification preferences (DND, desktop push, sound, muted kinds): user-scoped preference settings, not Artifact/Segment content. Every query runs inside withTenant(viewer.orgId) and binds WHERE org_id = $1 AND user_id = $2 strictly to the authenticated viewer on a FORCE ROW LEVEL SECURITY table.",
+  ],
+  [
     "src/infrastructure/auth/pg-token-usage-repository.ts",
     "F159 token 计量的唯一写入点：`Guarded<T>` 护的是 DISCLOSURE，而这个文件**没有任何读方法**——`record()` 是唯一导出，里面只有一条 INSERT，返回 `void`。同 `pg-quarantine-repository.ts` 的形状与理由。一次模型调用烧了多少 token 也不是 UC-0.3 R7 propagation 覆盖的那种内容（没有 artifact / segment / embedding / context pack 与之关联），它是一条计费事实；这条流水要被读出来的地方是 `pg-token-quota-repository.ts`（下一条），读的授权在 controller 的 admin 门里。⚠ 豁免仅在本文件保持 INSERT-only 时有效，所以它不是一句声明：tests/auth/token-usage-single-write-path.test.ts 解析本文件，出现任何 SELECT/UPDATE/DELETE 即失败；同一文件还断言那条 INSERT 在整个 apps/api/src 里只出现这一处。这两条测试若被删，本条必须一起删。",
   ],

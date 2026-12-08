@@ -470,8 +470,15 @@ import { AuthOrgController } from "./interface/controllers/auth-org.controller";
 //   逐字写着这一条是 identity 的调用契约，不是第二个实现。
 import { OrgAdminScopeController } from "./interface/controllers/org-admin-scope.controller";
 import { WorkspaceFriendsController } from "./interface/controllers/workspace-friends.controller";
+import { WorkspaceMessagingController } from "./interface/controllers/workspace-messaging.controller";
+import { NotificationPreferencesController } from "./interface/controllers/notification-preferences.controller";
 import { WORKSPACE_FRIENDS } from "./application/workspace-messaging/friends";
+import { WORKSPACE_MESSAGING } from "./application/workspace-messaging/messaging";
+import { WORKSPACE_PRESENCE_REGISTRY, WorkspacePresenceRegistry } from "./application/workspace-messaging/presence-registry";
 import { PgWorkspaceFriends } from "./infrastructure/workspace-messaging/pg-workspace-friends";
+import { PgWorkspaceMessaging } from "./infrastructure/workspace-messaging/pg-workspace-messaging";
+import { NOTIFICATION_PREFERENCES, RealtimeNotificationCenter, type NotificationPreferencesStore } from "./application/notifications/preferences";
+import { PgNotificationPreferences } from "./infrastructure/notifications/pg-notification-preferences";
 // F80 (phase-01 · 06-itv): 访谈范围模型。project_id 可空 + 两种权限投影 + 服务端过滤。
 import { INTERVIEW_SCOPE_REPOSITORY } from "./application/interview/ports";
 import { INTERVIEW_ATTACHMENT_REPOSITORY } from "./application/interview/attachment-ports";
@@ -1338,6 +1345,8 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     AuthOrgController,
     OrgAdminScopeController,
     WorkspaceFriendsController,
+    WorkspaceMessagingController,
+    NotificationPreferencesController,
     InterviewMarkdownAttachmentController,
     InterviewExpertLibraryController,
     DigitalInterviewController,
@@ -1573,7 +1582,10 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     // E4: what the user sees as 「本次启动出网 N 次」 -- read from the same patched chokepoint.
     { provide: EGRESS_LEDGER, useFactory: () => new ProcessEgressLedger(readDeploymentEdition()) },
     { provide: LOCAL_MODEL_RUNTIME, useFactory: (repo:IdentityRepository,meter:TokenUsageMeterPort) => new HttpLocalModelRuntime(localRuntimeEndpoint(),localRuntimeModelId(),new PgLocalRequestAccounting(repo,meter),process.env.KERNEL_AI_PRODUCT_QUOTA_ENABLED==="1"),inject:[IDENTITY_REPOSITORY,TOKEN_USAGE_METER] },
-    { provide: WORKSPACE_FRIENDS, useFactory: (db: DatabasePort) => new PgWorkspaceFriends(db), inject: [DATABASE_PORT] },
+    { provide: WORKSPACE_PRESENCE_REGISTRY, useFactory: () => new WorkspacePresenceRegistry() },
+    { provide: NOTIFICATION_PREFERENCES, useFactory: (db: DatabasePort) => new PgNotificationPreferences(db), inject: [DATABASE_PORT] },
+    { provide: WORKSPACE_FRIENDS, useFactory: (db: DatabasePort, presence: WorkspacePresenceRegistry, notifications: NotificationPublisher) => new PgWorkspaceFriends(db, presence, notifications), inject: [DATABASE_PORT, WORKSPACE_PRESENCE_REGISTRY, NOTIFICATION_CENTER] },
+    { provide: WORKSPACE_MESSAGING, useFactory: (db: DatabasePort, presence: WorkspacePresenceRegistry, notifications: NotificationPublisher) => new PgWorkspaceMessaging(db, presence, notifications), inject: [DATABASE_PORT, WORKSPACE_PRESENCE_REGISTRY, NOTIFICATION_CENTER] },
     /* ── #548 模型池 ───────────────────────────────────────────────────────── */
     {
       provide: MODEL_POOL_REPOSITORY,
@@ -2313,8 +2325,9 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     /** 全局通知中心（contracts/notifications.ts）：任何模块 publish，前端 list/markRead。 */
     {
       provide: NOTIFICATION_CENTER,
-      useFactory: (db: DatabasePort) => new PgNotificationCenter(db),
-      inject: [DATABASE_PORT],
+      useFactory: (db: DatabasePort, presence: WorkspacePresenceRegistry, prefs: NotificationPreferencesStore) =>
+        new RealtimeNotificationCenter(new PgNotificationCenter(db), presence, prefs),
+      inject: [DATABASE_PORT, WORKSPACE_PRESENCE_REGISTRY, NOTIFICATION_PREFERENCES],
     },
     {
       provide: RUN_EVENT_BUS,
