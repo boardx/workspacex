@@ -56,6 +56,12 @@ describe("不挡首屏的就绪等待", () => {
     expect(probe).toBeGreaterThan(choose);
   });
 
+  it("未安装聊天模型时显示导入路径而不探测缺失模型", () => {
+    expect(src).toContain("const chatModelInstalled = present.includes(c.chatModel)");
+    expect(src).toMatch(/if \(ollamaUrl && !chatModelInstalled\) \{\s*warnings\.push\(`尚未安装本机聊天模型/);
+    expect(src).toMatch(/if \(ollamaUrl !== null && chatModelInstalled && opts\.probeModels !== false\) \{[\s\S]{0,500}probeChatModel\(/);
+  });
+
   it("延后的等待一登记就有人接——否则早失败会把整个 up() 进程打死（#3872 R23）", () => {
     // 实测：--no-pull 且库里没有模型，模型探测几十毫秒就 404，真正的处理器还没挂上，
     // Node 以 unhandled rejection 退出，api/数据库一起没了。

@@ -102,7 +102,7 @@
   flex-shrink: 0;
   align-items: center;
   gap: 8px;
-  padding: 4px max(16px, calc((100% - var(--workshop-width)) / 2 + 20px));
+  padding: 8px clamp(12px, 1.4vw, 24px);
   border-bottom: 1px solid hsl(var(--border));
 }
 
@@ -132,9 +132,9 @@
 .rail li[aria-current=step] { background: #202020; color: white; }
 .rail li[data-done=true] { background: #e0f2eb; color: #17664d; }
 .tile { min-height: 165px; padding: 18px; }
-.facilitator { flex: 0 1 auto; max-height: 32dvh; overflow: auto; margin: 8px; border-radius: 12px; background: #fff7dc; color: #423823; font-size: 13px; }
-.facilitator p { margin: 8px 14px; }
-.voice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 14px; background: #262324; color: white; }
+.facilitator { flex: 0 1 auto; max-height: 32dvh; overflow: auto; margin: 0; border-radius: 12px; background: transparent; color: #423823; font-size: 13px; }
+.facilitator p { margin: 0 0 8px; }
+.voice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 14px; border-radius: 12px; background: #262324; color: white; }
 .voice strong { margin-right: auto; }
 .voice button { min-height: 44px; display: inline-flex; align-items: center; gap: 5px; padding: 5px 8px; border: 1px solid #777; border-radius: 6px; }
 .navigation { margin-left: auto; display: flex; flex-wrap: wrap; gap: 4px; font-size: 13px; }
@@ -180,7 +180,20 @@
   .group-count strong { display: inline; margin-inline-end: 6px; font-size: inherit; }
 }
 
-.problem-progress { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 16px 8px; margin: 0; list-style: none; }
-.problem-progress li { padding: 3px 10px; border: 1px dashed #bcb7ae; border-radius: 999px; font-size: 13px; }
+.problem-progress { display: flex; flex-wrap: wrap; gap: 8px; padding: 2px 0 10px; margin: 0; list-style: none; }
+.problem-progress li button { padding: 4px 10px; font-weight: 600; }
+.problem-progress li { border: 1px dashed #bcb7ae; border-radius: 999px; font-size: 13px; }
 .problem-progress li[data-complete="true"] { background: #edf7f3; border: 1px solid #a6d4c7; color: #006755; }
 .problem-progress li[aria-current="step"] { background: #fff5f3; border-color: #d28784; color: #a32b31; }
+
+.academy-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.25rem;
+  border: 1px solid #ecd3d1;
+  border-radius: 14px;
+  color: #272320;
+  background: linear-gradient(110deg, #fff8f6, #faf9f5);
+}

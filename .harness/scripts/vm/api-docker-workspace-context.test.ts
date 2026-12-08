@@ -51,6 +51,15 @@ function missingWorkspaceDirectories(packages: WorkspacePackage[], dockerfile: s
 }
 
 describe("API image dependency context", () => {
+  it("copies the S010 scoring policy into the sources stage shared by the API runtime", () => {
+    const dockerfile = readFileSync(resolve(root, "deploy/aliyun/images/api.Dockerfile"), "utf8");
+    const sources = dockerfile.split("FROM sources AS build")[0]!;
+    const policy = "skills/work-research/risk-assessment/references/risk-scoring.json";
+    expect(existsSync(resolve(root, policy))).toBe(true);
+    expect(sources.split("\n")).toContain(`COPY --chown=node:node ${policy} ./${policy}`);
+    expect(dockerfile).toContain("FROM sources AS runtime");
+  });
+
   it("copies every direct and transitive workspace package before pnpm installs API", () => {
     const dockerfile = readFileSync(resolve(root, "deploy/aliyun/images/api.Dockerfile"), "utf8");
     expect(missingWorkspaceDirectories(packagesAt(root), dockerfile)).toEqual([]);

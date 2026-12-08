@@ -2,6 +2,8 @@ import { WITHDRAWAL_FLOW, WITHDRAWAL_SLA_SUMMARY } from "@/lib/withdrawal-flow";
 
 /** Fixed display copy shared by dictionaries and preview fixtures; no mock/runtime imports. */
 export const RECORDING_DISPLAY_ZH = {
+  "rec.project.verify.previewCommit": "已在本页预览校对确认，未写入证据库。",
+  "rec.project.retention.invalidDays": "请输入正整数天数，或清空以使用组织默认值。",
   "rec.project.verify.uncertainSpeaker": "不确定",
   "rec.project.verify.overlapHint": "发言人不确定 · 两人重叠",
   "rec.project.verify.painMarker": "痛点",
@@ -69,6 +71,8 @@ export const RECORDING_DISPLAY_ZH = {
   "rec.project.tabs.insight": "洞察",
   "rec.project.tabs.artifact": "产物",
   "rec.project.tabs.material": "材料",
+  "rec.project.splitPreview": "{time} 的重叠语音需对照录音确定分割点。本预览未提供这一段音频，原段保持不变。",
+  "rec.project.clipUnavailable": "此预览没有可播放的音频。代表片段开始于 {time}。",
   "rec.project.correction.listen": "听这一段",
   "rec.project.correction.replace": "改为「合同文本」",
   "rec.project.correction.keep": "保留原词",
@@ -87,6 +91,7 @@ export const RECORDING_DISPLAY_ZH = {
   "rec.project.unit.days": "天",
   "rec.project.unit.immediate": "即时",
   "rec.project.unit.human": "需人工",
+  "rec.project.assignedPreview": "本地预览已指派全部声道。服务端声纹清理状态未知。",
   "rec.project.voiceprintFallback": "尚未全部指派 → 兜底任务将于本场结束第 {day} 天无条件销毁",
   "rec.project.anonymousSpeaker": "说话人 {channel}",
   "rec.project.quoteSupport": " · 支持 {rq}",
@@ -228,7 +233,7 @@ export const RECORDING_DISPLAY_ZH = {
   "rec.project.consent.is.incomplete.this.person.is.excluded": "授权未完成，不会被录音或转写，不能作为候选",
   "rec.project.no.consent": "· 未授权",
   "rec.project.undo.assignment": "撤销指派",
-  "rec.project.the.whole.channel.is.assigned.quotes.insights": "整条声道已指派：全量回填到引述/洞察/报告/图谱（指向同一条映射记录，非复制副本）；撤销后同步退回「出处待补」，不留脏数据。",
+  "rec.project.the.whole.channel.is.assigned.quotes.insights": "当前预览已更新该声道的归属。",
   "rec.project.candidates.come.only.from.this.sessions.attendance": "候选只来自本场在场名单（",
   "rec.project.people.present.with.consent": "人在场且已授权），",
   "rec.project.no.voiceprint.matching.across.sessions.is.performed": "无任何跨场次声纹比对",
@@ -304,6 +309,7 @@ export const RECORDING_DISPLAY_ZH = {
   "rec.project.the.notice.shown.at.submission.is": "——当时告知了什么，就是证据。",
   "rec.project.within.retention.period": "在保留期内",
   "rec.project.expiring.soon": "即将到期",
+  "rec.project.deletion.previewReceipt": "已生成删除预览回执，原始材料仍保留。",
   "rec.project.deletion.queue": "待删除队列",
   "rec.project.expired.but.blocked.from.deletion": "到期但删不掉",
   "rec.project.stored": "· 落库",

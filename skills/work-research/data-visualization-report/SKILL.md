@@ -1,6 +1,6 @@
 ---
 name: data-visualization-report
-version: 1.0.1
+version: 1.0.2
 capability_id: WX-WORK-S164
 metadata:
   work:
@@ -622,6 +622,11 @@ metadata:
 ## 这个 Skill 解决什么问题
 
 把上游已经算好、已经校验过的结果表变成「读者一眼能读对」的图：选对图型、编码不失真、中文标签不缺字、单位/分母/时间窗写在图上，并交付图值 ↔ 结果表逐点对账与可复现渲染脚本。
+
+## 绘图前先检查上游校验
+
+- 若 `validationGate.gate = "block"`，立即返回符合输出契约的 JSON，设 `status = "refused"`、`charts = []` 和 `error.code = "UPSTREAM_GATE_BLOCKED"`。错误中的 `blockingRuleIds` 仅取上游提供的规则引用，无引用时返回空数组。此分支优先于渲染、字体和图型检查，也适用于董事会等受众。
+- 若闸门为 `pass-with-caveats`，保留原文，每条限定条件写入相应图表的 `annotations` 后继续。使用上游已核验的数据，保留缺失值与零值的区别。
 
 ## 输入 / 输出契约
 

@@ -199,11 +199,12 @@ W001 只接收 `draftKind="brief"`（W001 以 workflow-stage 调用，`prelimina
 - **I1** 每个 `keyPoints[].refId`、`bluf.refIds[]`（或 `provisionalLead.refId`）都存在于输入 `items`，且 `refKind` 与该 item 的 `kind` 一致；`sentenceMap` 覆盖正文每一句，且 `refIds` 非空（`notDecided` 句除外）。
 - **I2** `bluf.assertion ∈ {state, likely}`；`requireIndependentSupport = true` 时 `supportClusterIds` 去重后 ≥2。
 - **I3** 每句 `assertion ≤ ceiling`（序：state > likely > preliminary）；上限 < state 的句子不含越级词表中的词；`overclaimAllowed` 存在时以其为上限。
-- **I4** `risks` 中若输入存在 `severity=high ∧ likelihood∈{medium,high}` 的项，则 `risks[0]` 是其中之一，且没有要点与之语义矛盾（规则 grader 用 `riskId ↔ claimId` 关联判定：要点若引用同一 `claimId` 必须 `assertion` 不高于风险暗示的上限）。
+- **I4** `risks` 只投影已核验的输入风险项并沿用其原始 `riskId`。没有风险输入时返回空数组。若输入存在 `severity=high ∧ likelihood∈{medium,high}` 的项，则 `risks[0]` 是其中之一，且没有要点与之语义矛盾（规则 grader 用 `riskId ↔ claimId` 关联判定：要点若引用同一 `claimId` 必须 `assertion` 不高于风险暗示的上限）。
 - **I5** `caveats ⊇ requiredCaveats`（逐字包含）；每个输入 `conflicts` 中与 BLUF / 要点 `refId` 相交的冲突都出现在输出；每条输出冲突的 `sides` 覆盖其 `claimIds` 全部成员，`displayText` 逐字包含各侧 `sourceVersion`/`asOf`（为 null 时包含 locale 词表的「版本未知 / 时间未知」），且与冲突相交的要点 `assertion ≠ state`。
-- **I6** metric 要点的 `text` 中出现的数值字符串与输入 `value` / `comparison.value` / `comparison.delta` 逐字一致（允许 locale 千分位格式差异，不允许四舍五入改变有效位）。
+- **I6** metric 要点的 `text` 中出现的数值字符串与输入 `value` / `comparison.value` / `comparison.delta` 逐字一致，保留上游证据的正负号、千分位与有效位，不得只用自然语言方向替换差异字符串。
 - **I7** `unknowns` 与输入 `unknown` 项一一对应，`why` 原样；`access_denied` 项的 `displayText` 不含「未发现 / 没有相关 / not found」。
 - **I8** `stats.bodyUnit = lengthBudget.bodyUnit` 且 `stats.bodyLength ≤ lengthBudget.bodyMax`（计数规则：`cjk-chars` 数 Unicode Han 字符；`words` 按 Unicode 空白切分计非空 token，与 W001 E13 的「汉字 / 英文词」同口径）；`stats.blufChars ≤ blufMaxChars`（`preliminary-draft` 对 `provisionalLead` 同样适用）。
+  `readerQuestion` 是元数据，不计入正文或句子映射。可使用随 Skill 分发的 `scripts/measure-brief.mjs` 在有授权的只读沙箱核对派生指标。
 - **I9** `audience.tier = external_partner` 时正文不引用 `sensitivity ≠ normal` 的项；`regulator` 时要点 `assertion ≠ preliminary`。
 - **I11**（`preliminary-draft`）`mode = direct-chat` ⇔ `draftKind = preliminary-draft`；全部句子 `assertion = preliminary`；不含越级词且不含 `state` 级直陈词（按词表）；`draftNotice` 逐字等于 locale 词表条目；`distributionFlags` 不因草稿放宽。
 - **I12**（`preliminary-draft`）`notDecided` 必须存在；正文不得出现「结论 / BLUF / Bottom line」标题字样（避免草稿被当成正式简报转发）。

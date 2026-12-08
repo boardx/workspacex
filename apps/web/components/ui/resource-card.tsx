@@ -28,6 +28,26 @@ export const RESOURCE_PAGE_CLASS = "mx-auto w-full max-w-7xl p-4 sm:p-6";
 
 export const RESOURCE_GRID_CLASS = "grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3";
 
+export function ResourcePageHeader({ title, description, meta, action }: {
+  title: string;
+  description?: React.ReactNode;
+  meta?: React.ReactNode;
+  action?: React.ReactNode;
+}) {
+  return (
+    <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 border-b border-border-subtle pb-4">
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+          <h1 className="break-words text-30 font-semibold leading-tight tracking-tight">{title}</h1>
+          {meta != null && <div className="text-13 text-muted-foreground">{meta}</div>}
+        </div>
+        {description && <p className="mt-1 max-w-2xl text-13 text-muted-foreground">{description}</p>}
+      </div>
+      {action && <div className="ml-auto shrink-0">{action}</div>}
+    </header>
+  );
+}
+
 export function ResourceGrid({ as: Tag = "div", className, ...props }: React.HTMLAttributes<HTMLElement> & { as?: "div" | "ul" }) {
   return <Tag {...props} className={cn(RESOURCE_GRID_CLASS, className)} />;
 }

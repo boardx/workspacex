@@ -429,7 +429,7 @@ export function CopilotKitV2Panel({
 
   if (privacy.denied) return <p role="status">当前账号无法读取此对话。</p>;
   return (
-    <div className="flex h-full w-full flex-col gap-2 p-4">
+    <div data-chat-panel-body className="flex h-full w-full flex-col gap-2 p-4">
       {/* issue #2020 —— Provider 包住 AgentPicker（Body 内）与 ChatSkillMountPanel 的
           共同父层：两者的浮层共享「同一时刻只开一个」互斥（`useChatPopoverSlot`），
           与旧轨道 `chat-read-screen.tsx` 同一挂法（issue #1803 gap #3）。 */}

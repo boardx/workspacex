@@ -1,6 +1,6 @@
 import { useI18n } from "@/lib/i18n/provider";
 import { research as C } from "@repo/contracts";
-import { useRef, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { researchWorkspaceStyle } from "./research-workspace-style";
 import { cn } from "@/lib/utils";
 import { WorkflowActionButton as Button, WorkflowActionBar } from "./research-workflow-actions";
@@ -14,19 +14,25 @@ export { reportSectionHeadings };
 
 export function ResearchReportMarkdown({ text, references, headingPrefix, anchorPrefix = "" }: { text: string; references: ReportReference[]; headingPrefix?: string; anchorPrefix?: string }) {
   const { t } = useI18n();
+  const footnotePrefix = useId();
+  const scopedFootnote = (id: string) => footnotePrefix + "-" + id.replace(/^user-content-/, "");
   let headingIndex = 0;
   const headingId = () => headingPrefix ? `${headingPrefix}-subsection-${headingIndex++}` : undefined;
   return <div className="chat-markdown min-w-0 break-words text-16 leading-8 [&_p]:text-16 [&_li]:text-16">
-    <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeSanitize]} skipHtml components={{
+    <ReactMarkdown remarkRehypeOptions={{ clobberPrefix: "", footnoteLabel: t("research.report.footnotes"), footnoteBackLabel: (index) => t("research.report.backToFootnote", { number: index + 1 }) }} remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeSanitize]} skipHtml components={{
       p: ({ children }) => <p className="my-4 leading-8">{children}</p>,
       h1: ({ children }) => <h4 id={headingId()} className="mb-3 mt-7 scroll-mt-6 text-18 font-semibold">{children}</h4>,
-      h2: ({ children }) => <h4 id={headingId()} className="mb-3 mt-7 scroll-mt-6 text-18 font-semibold">{children}</h4>,
+      h2: ({ children, id }) => id === "user-content-footnote-label" ? <h4 id={scopedFootnote(id)} className="mt-6 font-semibold">{children}</h4> : <h4 id={headingId()} className="mb-3 mt-7 scroll-mt-6 text-18 font-semibold">{children}</h4>,
       h3: ({ children }) => <h4 id={headingId()} className="mb-3 mt-6 scroll-mt-6 text-16 font-semibold">{children}</h4>,
       h4: ({ children }) => <h5 id={headingId()} className="mb-2 mt-5 scroll-mt-6 text-14 font-semibold">{children}</h5>,
       h5: ({ children }) => <h6 id={headingId()} className="mb-2 mt-4 scroll-mt-6 text-14 font-semibold">{children}</h6>,
       h6: ({ children }) => <h6 id={headingId()} className="mb-2 mt-4 scroll-mt-6 text-12 font-semibold">{children}</h6>,
-      li: ({ children }) => <li className="my-2 leading-8">{children}</li>,
-      a: ({ href, children }) => {
+      li: ({ children, id }) => <li id={id ? scopedFootnote(id) : undefined} className="my-2 leading-8">{children}</li>,
+      a: ({ href, children, node, id, "aria-label": label }) => {
+        if (href && (node?.properties.dataFootnoteRef !== undefined || node?.properties.dataFootnoteBackref !== undefined)) {
+          return <a href={`#${scopedFootnote(href.slice(1))}`} id={id ? scopedFootnote(id) : undefined}
+            aria-label={label} aria-describedby={id ? scopedFootnote("footnote-label") : undefined} className="text-primary underline">{children}</a>;
+        }
         const citation = references.find((item) => citationHref(item.number) === href);
         if (citation) return <sup className="ml-0.5 align-super text-11 leading-none"><a href={citation.url} target="_blank" rel="noopener noreferrer" title={citation.title} aria-label={t("research.report.citation", { number: citation.number, title: citation.title })} className="text-primary underline decoration-primary/30 underline-offset-2 transition-colors hover:decoration-primary" data-testid="research-inline-citation">{citation.number}</a></sup>;
         if (href && /^#research-report-[a-z0-9-]+$/.test(href)) return <a href={`#${anchorPrefix}${href.slice(1)}`} className="text-primary underline">{children}</a>;
@@ -40,7 +46,7 @@ export function ResearchReportMarkdown({ text, references, headingPrefix, anchor
 }
 
 export function chapterBody(body: string, title: string) {
-  const heading = /^\s*#{1,6}\s+([^\n]+)(?:\n+|$)/.exec(body) ?? /^\s*([^\n]+)\r?\n {0,3}(?:=+|-+)[ \t]*(?:\r?\n+|$)/.exec(body);
+  const heading = /^(?:[ \t]*\r?\n)* {0,3}#{1,6}[ \t]+([^\n]+)(?:\n+|$)/.exec(body) ?? /^(?:[ \t]*\r?\n)* {0,3}(\S[^\n]*)\r?\n {0,3}(?:=+|-+)[ \t]*(?:\r?\n+|$)/.exec(body);
   return heading && heading[1]!.trim() === title.trim() ? body.slice(heading[0].length) : body;
 }
 
@@ -67,5 +73,5 @@ export function GuidedResearchReportDocument({ document, provisional = false, hi
     {document.conclusion && <section id={anchorId("research-report-conclusion")} className="scroll-mt-6 space-y-3 border-t border-border pt-8" data-testid="research-report-conclusion"><h3 className="text-20 font-semibold">{headings.conclusion}</h3><ResearchReportMarkdown anchorPrefix={idPrefix} text={document.conclusion} references={document.references} /></section>}
     {document.references.length > 0 && <section id={anchorId("research-report-references")} className="scroll-mt-6 space-y-3 border-t border-border pt-8" aria-label={headings.references} data-testid="research-report-references"><h3 className="text-18 font-semibold">{headings.references}</h3><ol className="list-decimal space-y-3 pl-5 text-12 leading-relaxed">{document.references.map((reference) => <li key={reference.number} id={anchorId(`research-reference-${reference.number}`)}><a href={reference.url} target="_blank" rel="noopener noreferrer" className="break-words text-primary underline underline-offset-2 transition-colors hover:decoration-primary">{reference.title}</a><p className="mt-1 break-all text-muted-foreground">{reference.url}</p></li>)}</ol></section>}
     </div>
-  </article>{!historical && <><WorkflowActionBar placement="footer" data-testid="research-report-actions"><DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline" aria-label={t("research.report.more")} data-testid="research-report-more-actions">{t("research.report.more")}</Button></DropdownMenuTrigger><DropdownMenuContent align="end">{moreActions && <>{moreActions}<DropdownMenuSeparator /></>}{onRegenerate && <><DropdownMenuItem disabled={regenerateDisabled} onSelect={onRegenerate}>{t("research.report.regenerate")}</DropdownMenuItem><DropdownMenuSeparator /></>}</DropdownMenuContent></DropdownMenu>{fileActions}{actions}</WorkflowActionBar></>}</div>;
+  </article>{!historical && <><WorkflowActionBar placement="footer" data-testid="research-report-actions"><DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline" aria-label={t("research.report.more")} data-testid="research-report-more-actions">{t("research.report.more")}</Button></DropdownMenuTrigger><DropdownMenuContent align="end">{moreActions}{moreActions && onRegenerate && <DropdownMenuSeparator />}{onRegenerate && <DropdownMenuItem disabled={regenerateDisabled} onSelect={onRegenerate}>{t("research.report.regenerate")}</DropdownMenuItem>}</DropdownMenuContent></DropdownMenu>{fileActions}{actions}</WorkflowActionBar></>}</div>;
 }

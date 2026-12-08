@@ -89,7 +89,7 @@ test("CK-P6：真实线程上生成用户画像 → mindmap 消息落库，刷�
   await warmUpCopilotRuntimeRoute(page);
   await page.goto("/chat");
 
-  const marker = `CK-P6-画像-${Date.now()}`;
+  const marker = `请根据本次访谈整理用户画像。访谈编号 ${Date.now()}。`;
   const threadUrl = await sendFirstTurn(page, marker);
 
   /*
@@ -181,29 +181,20 @@ test("issue #2825：建议行按上下文推荐后台画布模板；点一条 �
   await warmUpCopilotRuntimeRoute(page);
   await page.goto("/chat");
 
-  const marker = `TPL-推荐-${Date.now()}`;
-  await sendFirstTurn(page, marker);
+  const templateName = CHAT_READ_E2E.canvasTemplateDisplayName;
+  const recommendation = page.waitForResponse(response =>
+    response.request().method() === "GET" && new URL(response.url()).pathname.endsWith("/canvas-template-recommendations"));
+  await sendFirstTurn(page, `请使用「${templateName}」梳理访谈发现。编号 ${Date.now()}。`);
+  const response = await recommendation;
+  expect(response.ok()).toBe(true);
+  const { items } = await response.json() as { items: { key: string; prompt: string }[] };
+  const item = items.find(({ key }) => key === CHAT_READ_E2E.canvasTemplateKey);
+  expect(item?.prompt).toContain(templateName);
 
-  // 服务端算出来的推荐（空线程 ⇒ 起点模板）。`data-testid` 里的 key 与 chip 文案都
-  // 来自模板库那一行，不是前端写死的——用"能不能找到至少一条"而不是钉死某个 key，
-  // 因为组织可以在 template-admin 里改推荐关系（那正是本次要支持的事）。
-  const chips = page.locator('[data-testid^="chat-template-suggestion-"]');
-  const personaChip = page.getByTestId("chat-persona-summary-trigger");
-  await expect
-    .poll(async () => (await chips.count()) + (await personaChip.count()), { timeout: 60_000 })
-    .toBeGreaterThan(0);
-
-  // 非 persona 的那条：点下去 = 发一条普通用户消息（服务端拼的 prompt）。
-  if (await chips.count() > 0) {
-    const first = chips.first();
-    const label = (await first.textContent())?.trim() ?? "";
-    expect(label.length).toBeGreaterThan(0);
-    await first.click();
-    // 那句 prompt 里必定含模板显示名（见 `buildRecommendationPrompt`）——它作为一条
-    // 用户消息进了消息区，这就是"服务端给的正文原样发出去了"的可见证据。
-    const displayName = label.replace(/^生成/, "");
-    await expect(page.getByTestId("copilotkit-v2-messages")).toContainText(displayName, { timeout: 60_000 });
-  }
+  const chip = page.getByTestId(`chat-template-suggestion-${CHAT_READ_E2E.canvasTemplateKey}`);
+  await expect(chip).toBeVisible({ timeout: 60_000 });
+  await chip.click();
+  await expect(page.getByTestId("copilotkit-v2-messages").getByText(item!.prompt, { exact: true })).toBeVisible({ timeout: 60_000 });
 });
 
 test("CK-P8：getThread 真实响应的 archived=true ⇒ composer 全部写入口禁用 + 只读说明", async ({ page }) => {

@@ -1,6 +1,6 @@
 ---
 name: problem-framing
-version: 1.2.1
+version: 1.2.2
 capability_id: WX-WORK-S064
 metadata:
   work:
@@ -379,6 +379,12 @@ metadata:
 ## 这个 Skill 解决什么问题
 
 把一个入口（功能名/问题陈述/用户请求/模糊想法）写成与解法无关的问题陈述，含受影响主体、频率、不解决的代价与证据引用。
+
+## 未决问题与版本核对
+
+收到功能请求时，按原文登记 `strippedSolution.original`，再列出可能对应的实际困难。若多个候选都没有足以区分的证据，保留候选并返回 `needs-choice`。问题陈述写清仍待验证的困难，不带入原功能名，不把推测标成已有证据。非 `draft` 状态的 `handoff` 是空对象；只有框定为 `draft` 才把同一份陈述交给三个下游阶段。
+
+在有权限的只读计算环境中，对原始输入运行 `node scripts/frame-id.mjs < frame-input.json`。文件包含 `input`，修订时另包含服务端已核实的 `previousFrame`。若重入时指定候选，使用该上一版记录的原始功能请求，保留候选索引和版本链。按计算结果填写 `frameId`，不从改写后的陈述生成 ID。
 
 ## 输入 / 输出契约
 

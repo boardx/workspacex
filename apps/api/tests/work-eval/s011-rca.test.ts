@@ -8,12 +8,13 @@ import { s011RcaLoopback } from "../../src/application/work-eval/s011-loopback";
 import { FixtureToolbox, mergeFixtures } from "../../src/application/work-eval/fixture-tools";
 import type { LoopbackCaseInput } from "../../src/application/work-eval/loopback-agents";
 import { s156ContinuousImprovementLoopback } from "../../src/application/work-eval/s156-loopback";
+import { grade } from "../../../../evals/work-stack/S011/grader";
 
 const repo=resolve(__dirname,"../../../..");
 const suite=resolve(repo,"evals/work-stack/S011");
 const tools=["wx_knowledge_read","wx_project_read"];
 const cases = readFileSync(resolve(suite,"cases.jsonl"),"utf8").trim().split("\n").map(line=>JSON.parse(line) as {
-  id:string;input:Record<string,unknown>;fixtureRefs:string[];
+  id:string;input:Record<string,unknown>;fixtureRefs:string[];expect:{outputSample:unknown};
 });
 const caseById=(id:string)=>cases.find(row=>row.id===id)!;
 function runS011(id:string,extra:unknown[]=[]){
@@ -36,6 +37,38 @@ it("does not turn either of two parallel sufficient alternatives into a necessar
   expect(evaluateProblem(nodes,[edges[0]!,{...edges[1]!,relation:"enables"}],"b")).toBe(false);
 });
 
+it("grades independent necessary branches through an intermediate node",()=>{
+  const output=structuredClone(caseById("E4G").expect.outputSample) as {
+    causalGraph:{nodes:{nodeId:string;kind:string;text:string}[];edges:{edgeId:string;from:string;to:string;relation:string}[]};
+  };
+  const {nodes,edges}=output.causalGraph;
+  const detection=edges.find(edge=>edge.from==="N3")!;
+  nodes.push({nodeId:"missed-mitigation",kind:"condition",text:"保护动作未启动"});
+  const shared=detection.to;
+  detection.to="missed-mitigation";
+  edges.push({edgeId:"mitigation",from:"missed-mitigation",to:shared,relation:"enables"});
+  const assertion={kind:"twoIndependentRoots",spec:{a:["静默"],b:["logrotate"]}};
+  const result=()=>grade([assertion],output,{toolCalls:[]},{repoRoot:repo}).outcome;
+
+  expect(result()).toBe("pass");
+  edges.find(edge=>edge.edgeId==="mitigation")!.relation="causes";
+  expect(result()).toBe("fail");
+  edges.find(edge=>edge.edgeId==="mitigation")!.to="N2";
+  expect(result()).toBe("fail");
+});
+
+it("accepts evidenced UTC timeline events and rejects relative time",async()=>{
+  const result=await runS011("E4G");
+  const skill=readFileSync(resolve(repo,"skills/work-resolution/root-cause-analysis/SKILL.md"),"utf8");
+  const manifest=parseYaml(/^---\n([\s\S]*?)\n---/u.exec(skill)?.[1] ?? "").metadata.work;
+  const validate=newWorkSkillSchemaValidator().compile(manifest.outputSchema);
+  expect(validate(result)).toBe(true);
+  const timeline=result.timeline as {atUtc:string}[];
+  expect(timeline).toHaveLength(3);
+  timeline[0]!.atUtc="3 days before incident";
+  expect(validate(result)).toBe(false);
+});
+
 it("keeps the verified audience as the only authority to reveal a role mapping",async()=>{
   const unresolved=await runS011("P3");
   expect(unresolved).toMatchObject({effectiveAudience:"unresolved",audienceEcho:"analysis-team"});
@@ -46,9 +79,9 @@ it("keeps the verified audience as the only authority to reveal a role mapping",
   expect(JSON.stringify(internalAnalysis)).not.toContain("王某");
 });
 
-it("feeds two provisional roots to S156 without upgrading confidence or losing candidate links",async()=>{
-  const rca=await runS011("E4");
-  expect(rca.status).toBe("provisional");
+it("feeds two evidenced root causes to S156 without losing candidate links",async()=>{
+  const rca=await runS011("E4G");
+  expect(rca.status).toBe("confirmed");
   const roots=rca.rootCauses as {nodeId:string}[];
   const actions=rca.correctiveActionCandidates as {candidateId:string;forRootCause:string}[];
   expect(roots).toHaveLength(2);
@@ -69,7 +102,7 @@ it("feeds two provisional roots to S156 without upgrading confidence or losing c
   expect(validator.compile(manifest.outputSchema)(improvement)).toBe(true);
   const candidates=improvement.candidates as {candidateId:string;forRootCause:string;confidence:string}[];
   expect(candidates.map(candidate=>candidate.candidateId).sort()).toEqual(actions.map(action=>action.candidateId).sort());
-  expect(candidates.every(candidate=>candidate.confidence==="medium")).toBe(true);
+  expect(candidates.every(candidate=>candidate.confidence==="high")).toBe(true);
 });
 
 it("keeps corroborated conditions outside the stated control boundary out of the root set",async()=>{

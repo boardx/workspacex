@@ -54,7 +54,7 @@ import {
 } from "../src/domain/skill/work-skill-manifest";
 
 export const PACK_ID = "work-product";
-export const PACK_VERSION = "1.2.5";
+export const PACK_VERSION = "1.2.29";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, "../../..");
@@ -243,6 +243,13 @@ export function buildWorkProductPack(options: BuildOptions | string = {}): WorkP
       const bytes = readFileSync(resolve(skillDir, path));
       return { path, mediaType: mediaTypeFor(path), digest: sha256(bytes), contentBase64: bytes.toString("base64") };
     });
+
+    if (stableId === "S072") {
+      // Package the same implementation the API evaluator uses.
+      const path = "scripts/noise-band.mjs";
+      const bytes = readFileSync(resolve(HERE, "../src/application/work-eval/s072/noise-band.mjs"));
+      files.push({ path, mediaType: "application/javascript", digest: sha256(bytes), contentBase64: bytes.toString("base64") });
+    }
 
     skills.push({
       stableName: frontmatter.stableName,

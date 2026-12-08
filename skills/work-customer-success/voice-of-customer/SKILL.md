@@ -1,6 +1,6 @@
 ---
 name: voice-of-customer
-version: 1.0.1
+version: 1.0.2
 capability_id: WX-WORK-S193
 description: 把分散在工单、通话、邮件、调研、流失访谈里的客户表达归并为主题：只数客户逐字证据、按去重账户数定层级、趋势用占比、必列反例，并区分客户说的与我方转述的。样本不足就说样本不足。
 metadata:
@@ -410,7 +410,7 @@ metadata:
 
 1. **取证范围与去重**：按 `accountId × sourceKind × themeId` 去重——一个抱怨 10 封邮件的账户不是 10 个客户。
 2. **语义层级过滤**：仅 `speakerSide="customer"` 且 `evidenceKind ∈ {verbatim-spoken, verbatim-written}` 的片段计数；CSM 转述（`reported-speech`）、模型推断（`inferred`）只进 `hypotheses[]`，并计入 `coverage.excluded`。`speakerSide="unknown"` 不计数。
-3. **开放编码 → 主题**：先给短标签再归并；每个主题 ≥ 2 条互相独立的逐字片段（`account` 模式可放宽到 1 条但标 `anecdote`），并列出**反例**片段（`counterExamples`）；主题用客户语言命名，不用内部模块名。
+3. **开放编码 → 主题**：先给短标签再归并；每个主题 ≥ 2 条互相独立的逐字片段（`account` 模式可放宽到 1 条但标 `anecdote`），并列出**反例**片段（`counterExamples`）；主题用客户语言写简短、稳定的 `label`，保留对象与具体问题，去掉程度副词、语气词和情绪描述，逐字引文则保留原措辞。同一问题的不同语言表达按同一主题归并，标签使用请求的 `locale`。例如导出等待过长、导出缓慢或 slow export 归入同一主题，zh-CN 标签用「导出慢」，en-US 标签用「Slow exports」。把导出难用和导出速度慢保留为不同主题。
 4. **阈值**：`portfolio` 模式 ≥ `minAccounts`（缺省 3）个不同账户为 `established`，2 个为 `emerging`，1 个为 `anecdote`。**账户数为主权重，不用提及次数**。
 5. **驱动因素**：`driver ∈ {price, product-gap, product-quality, service-support, competitor, business-change, onboarding, other}`，须有证据，`other` 需文字说明。
 6. **趋势**：与上一窗口比较**账户占比**（不是绝对数，避免客户基数变化造成假趋势）；样本 < `minTrendN`（缺省 20 账户）时 `insufficient-data`。

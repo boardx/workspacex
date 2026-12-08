@@ -11,11 +11,13 @@
  * 图路只拿 id（kg_graph_neighbors），回到候选集求交，图里别的会话 / 别人的 id 不会漏出来。
  */
 import { knowledgeGraph as KG } from "@repo/contracts";
+import { claimExpired, claimNotYetEffective } from "../../domain/knowledge-graph/claim-time";
 import { readKgRecallEvaluationMode } from "./kg-recall-evaluation-config";
 import type { DatabasePort } from "../../application/ports/database.port";
 import type { KnowledgeRecallPort, TurnRecallRecord } from "../../application/knowledge-graph/ports";
 import type { EmbeddingPort, RetrievalAccountingContext } from "../../application/retrieval/ports";
-import type { GraphHit, GraphHop, RecallClaim, RecallObject, VectorHit } from "../../domain/knowledge-graph/recall";
+import { recallable, type GraphHit, type GraphHop, type RecallClaim, type RecallObject, type VectorHit } from "../../domain/knowledge-graph/recall";
+import { normalizeName } from "../../domain/knowledge-graph/extraction";
 import type { OrgId } from "../../domain/org-id";
 import { annOrder, annThenExact, exactOrder, prepareAnn } from "../retrieval/hnsw-ann";
 
@@ -26,7 +28,7 @@ const LIVE = "c.revoked_at IS NULL AND c.status <> 'superseded'";
  * `shared_by`（S10，#4367）：项目记忆里由成员从个人记忆分享来的 ⇒ 分享人显示名（数据库函数只回名字，
  * 不回原件；项目成员按 RLS 本来读不到别人的个人空间）；别的结论 ⇒ NULL。
  */
-const CLAIM_COLUMNS = `c.id, c.statement, c.status, c.claim_kind, c.valid_to, c.todo_state,
+const CLAIM_COLUMNS = `c.id, c.statement, c.status, c.claim_kind, c.valid_from, c.valid_to, c.todo_state,
   (SELECT min(m.created_at) FROM claim_message_evidence e JOIN chat_messages m ON m.id = e.message_id AND m.org_id = e.org_id
     WHERE e.claim_id = c.id AND e.stance = 'supporting') AS said_at, kg_share_author_name(c.id) AS shared_by`;
 
@@ -35,12 +37,12 @@ export class PgKnowledgeRecall implements KnowledgeRecallPort {
   /** `embeddings`：部署的嵌入模型（F10 同一个 EMBEDDING_PORT）；null ⇒ 向量通道未配置（S9，#4366）。 */
   constructor(private readonly db: DatabasePort, private readonly embeddings: EmbeddingPort | null = null, _requestAccounting=true) {}
 
-  async candidates(orgId: OrgId, userId: string, threadId: string) {
+  async candidates(orgId: OrgId, userId: string, threadId: string, orgQuery?: string) {
     return this.db.withTenant(orgId, async (s) => {
       await s.query("SELECT set_config('app.current_user_id', $1, true)", [userId]);
       type Row = {
         id: string; statement: string; status: string; claim_kind: RecallClaim["kind"] | null; said_at: Date | null;
-        valid_to: Date | null; todo_state: RecallClaim["todoStatus"]; shared_by: string | null;
+        valid_from: Date | null; valid_to: Date | null; todo_state: RecallClaim["todoStatus"]; shared_by: string | null;
       };
       const session = await s.query<Row>(
         `SELECT ${CLAIM_COLUMNS} FROM claims c
@@ -68,7 +70,9 @@ export class PgKnowledgeRecall implements KnowledgeRecallPort {
               SELECT 1 FROM ontology_edges d JOIN claims src ON src.id = d.dst_id AND src.org_id = d.org_id
                WHERE d.org_id = c.org_id AND d.src_kind = 'claim' AND d.src_id = c.id AND d.relation = 'derived_from'
                  AND d.status = 'active' AND src.scope_kind = 'chat_session' AND src.scope_id = $2
-                 AND src.revoked_at IS NULL AND src.status <> 'superseded')`,
+                 AND src.revoked_at IS NULL AND src.status <> 'superseded'
+                 AND NOT coalesce(src.valid_from > now(), false) AND NOT coalesce(src.valid_to <= now(), false)
+                 AND src.todo_state IS DISTINCT FROM 'dropped')`,
         [orgId, threadId, userId],
       );
       // F15（06-UX R2 M1 / R3-1「零负担获益」、E1）：本人**其他个人对话**里记下的也算个人空间（S0-2=A：个人空间 = 同一用户
@@ -100,7 +104,7 @@ export class PgKnowledgeRecall implements KnowledgeRecallPort {
               SELECT 1 FROM claims x JOIN chat_threads tx ON tx.org_id = x.org_id AND tx.id = x.scope_id
                WHERE x.org_id = c.org_id AND x.scope_kind = 'chat_session' AND kg_claim_basis(x.statement) = kg_claim_basis(c.statement)
                  AND tx.project_id IS NULL AND tx.created_by = $3 AND NOT (x.revoked_at IS NULL AND x.status <> 'superseded'))
-          ORDER BY c.id`,
+          ORDER BY c.created_at DESC, c.id`,
         [orgId, threadId, userId],
       );
       // L2：已从本会话晋升到项目记忆、而本会话的原结论还在的，不再重复一份（同上面 L1 的处理）。
@@ -111,8 +115,28 @@ export class PgKnowledgeRecall implements KnowledgeRecallPort {
               SELECT 1 FROM ontology_edges d JOIN claims src ON src.id = d.dst_id AND src.org_id = d.org_id
                WHERE d.org_id = c.org_id AND d.src_kind = 'claim' AND d.src_id = c.id AND d.relation = 'derived_from'
                  AND d.status = 'active' AND src.scope_kind = 'chat_session' AND src.scope_id = $2
-                 AND src.revoked_at IS NULL AND src.status <> 'superseded')`,
+                 AND src.revoked_at IS NULL AND src.status <> 'superseded'
+                 AND NOT coalesce(src.valid_from > now(), false) AND NOT coalesce(src.valid_to <= now(), false)
+                 AND src.todo_state IS DISTINCT FROM 'dropped')`,
         [orgId, threadId, projectId],
+      );
+      // The query is only supplied for answering. Personal memory cards request their existing scope.
+      const organization = !withL1 || !orgQuery?.trim() ? { rows: [] as Row[] } : await s.query<Row>(
+        `SELECT c.id, c.statement, c.status, c.claim_kind, c.valid_from, c.valid_to, c.todo_state,
+                c.created_at AS said_at, NULL::text AS shared_by FROM claims c
+          WHERE c.org_id = $1 AND c.scope_kind = 'org' AND c.scope_id = $1 AND c.status = 'accepted'
+            AND c.revoked_at IS NULL AND NOT coalesce(c.valid_to <= now(), false)
+            AND EXISTS (SELECT 1 FROM org_memberships member WHERE member.org_id = $1 AND member.user_id = $2)
+          ORDER BY coalesce(ts_rank(c.tsv, wsx_tsquery($3)), 0) DESC, c.updated_at DESC, c.id LIMIT 192`,
+        [orgId, userId, orgQuery],
+      );
+      const organizationObjects = organization.rows.length === 0 ? { rows: [] as RecallObject[] } : await s.query<RecallObject>(
+        `SELECT o.id, o.name, o.aliases FROM ontology_objects o
+          WHERE o.org_id = $1 AND o.scope_kind = 'org' AND o.scope_id = $1 AND o.merged_into IS NULL
+            AND EXISTS (SELECT 1 FROM org_memberships member WHERE member.org_id = $1 AND member.user_id = $2)
+            AND EXISTS (SELECT 1 FROM ontology_edges e WHERE e.org_id = $1 AND e.scope_kind = 'org' AND e.scope_id = $1
+              AND e.src_kind = 'claim' AND e.src_id = ANY($3::text[]) AND e.dst_kind = 'object' AND e.dst_id = o.id AND e.status = 'active')`,
+        [orgId, userId, organization.rows.map(({ id }) => id)],
       );
       const objects = await s.query<{ id: string; name: string; aliases: string[] }>(
         `SELECT id, name, aliases FROM ontology_objects
@@ -141,7 +165,7 @@ export class PgKnowledgeRecall implements KnowledgeRecallPort {
         return tri === null ? [] : [{
           id: c.id, statement: c.statement, kind: c.claim_kind ?? "fact", triState: tri, saidAt: c.said_at?.toISOString() ?? null, scope,
           // issue #4363（S6）：过期 / 「不做了」由 fuseRecall 的 recallable 统一排除（判定只有一处，SQL 里不另写一份）
-          validUntil: c.valid_to?.toISOString() ?? null, todoStatus: c.todo_state ?? null,
+          validFrom: c.valid_from?.toISOString() ?? null, validUntil: c.valid_to?.toISOString() ?? null, todoStatus: c.todo_state ?? null,
           ...(c.thread_id === undefined ? {} : { originThreadId: c.thread_id }),
           ...(scope === "project" && c.shared_by !== null ? { sharedByName: c.shared_by } : {}),
         }];
@@ -149,13 +173,22 @@ export class PgKnowledgeRecall implements KnowledgeRecallPort {
       // S10（#4367）：本人分享到这个项目的那条，在本人自己提问时会同时以 L1 原件和 L2 副本出现——同一句话只留项目那份
       // （全体成员看到的是同一条、同一个出处标签）。只按「分享来的项目副本」的说法去重，从项目对话记进来的不牵动 L1。
       const sharedStatements = new Set(project.rows.filter((c) => c.shared_by !== null).map((c) => c.statement));
+      const projectClaims = project.rows.flatMap(toClaim("project"));
+      const now = new Date();
+      const alreadyLocal = new Set(projectClaims.filter((claim) => claim.triState === "confirmed" && recallable(claim, now))
+        .map((claim) => normalizeName(claim.statement)));
+      const nowForOtherThreads = new Date();
+      const availableOther = ownOther.rows.filter((row) => row.todo_state !== "dropped"
+        && !claimNotYetEffective(row.valid_from?.toISOString(), nowForOtherThreads)
+        && !claimExpired(row.valid_to?.toISOString(), nowForOtherThreads));
       const out: { claims: RecallClaim[]; objects: RecallObject[] } = {
         claims: [
           ...session.rows.flatMap(toClaim("chat_session")), ...personal.rows.filter((c) => !sharedStatements.has(c.statement)).flatMap(toClaim("personal")),
-          ...project.rows.flatMap(toClaim("project")),
-          ...ownOther.rows.filter((c, i, all) => all.findIndex((o) => o.basis === c.basis) === i).flatMap(toClaim("personal")),
+          ...projectClaims,
+          ...organization.rows.filter((c) => !alreadyLocal.has(normalizeName(c.statement))).flatMap(toClaim("org")),
+          ...availableOther.filter((c, i, all) => all.findIndex((o) => o.basis === c.basis) === i).flatMap(toClaim("personal")),
         ],
-        objects: [...objects.rows, ...personalObjects.rows, ...projectObjects.rows, ...ownOtherObjects.rows].map((o) => ({ id: o.id, name: o.name, aliases: o.aliases })),
+        objects: [...objects.rows, ...personalObjects.rows, ...projectObjects.rows, ...ownOtherObjects.rows, ...organizationObjects.rows].map((o) => ({ id: o.id, name: o.name, aliases: o.aliases })),
       };
       return out;
     });

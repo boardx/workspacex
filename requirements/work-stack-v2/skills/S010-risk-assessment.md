@@ -71,11 +71,7 @@ SKILL.md 的 `references/upstream.md` 要按 Apache-2.0 §4 记录 NOTICE，并�
    - `safety` 维度只要非 low，整条风险的 severity 至少是 `medium`。
 6. **查表定级，不做乘法。** `level` 由固定 3×3 查找表给出（决策 1）：
 
-   | likelihood \ severity | low | medium | high |
-   |---|---|---|---|
-   | high | medium | high | critical |
-   | medium | low | medium | high |
-   | low | low | low | medium |
+   查找表随 S010 的 [risk-scoring.json](../../../skills/work-research/risk-assessment/references/risk-scoring.json) 交付。
 
    另有例外规则 X1，写成确定性函数：`level = (epistemic && severity==="high") ? max(table(likelihood,severity), "high") : table(likelihood,severity)`，其中 `max` 按 `low<medium<high<critical` 取序。即只会把表值 medium 抬到 high；表值已是 critical 时保持 critical，**不降**。理由是后果严重而我们不知道似然，不能因为「似然 low」被压成 medium。
 7. **给处置提案和触发信号。**
@@ -206,7 +202,7 @@ const RiskAssessment = z.object({
 - **决策 2：似然必须挂依据；纯判断的似然最高只能是 medium。** WorkspaceX 已经有 S171 的证据分级。如果 S010 允许无依据地判 high，下游 Brief 的首屏风险就可能完全来自模型臆测。反过来，「证据弱」不等于「似然低」，所以另设 `epistemic` 标志和例外规则 X1，防止无知被当成安全。
 - **决策 3：一个 Skill 覆盖 13 个 Workflow，用 `subjectKind` 分派识别线索，不拆成 13 个领域风险 Skill。** 定级、依据、触发信号、复评、授权这五件事在所有消费者之间都相同。拆开会让查找表和不变量出现多份副本（AGENTS.md 明令禁止同一事实两处声明）。领域差异只在步骤 2 的识别线索和 §11 的法域注记。法律特权问题见 §13 提议 1，留给图的 owner 判断。
 - **决策 4：S010 永远只输出 `proposed`；接受风险、关闭风险都是人的动作。** kwp operations 上游的登记表把 `Accepted/Closed` 当成普通字段。在 WorkspaceX 里，接受风险相当于一次授权决策，必须经过 Workflow 的人类门或风险 owner 的操作。S010 只写 `acceptanceAuthority`，也就是「应该由谁来接受」。
-- **决策 5：风险偏好由服务端提供，调用方只能收紧。** 如果阈值可以由调用方传入，就可以通过「把 high 的门槛调高」让风险消失。在组织策略存储落地之前，使用平台默认表并显式写 `APPETITE_DEFAULTED`。平台默认的比例阈值是：financial 占 `materialityBasis` 的 <1% 为 low，1–5% 为 medium，>5% 为 high。这组数值只在本节声明一次，实现时写进 SKILL.md 的 `references/risk-policy-default.md`，并由测试引用该文件。
+- **决策 5：风险偏好由服务端提供，调用方只能收紧。** 如果阈值可以由调用方传入，就可以通过「把 high 的门槛调高」让风险消失。在组织策略存储落地之前，使用平台默认表并显式写 `APPETITE_DEFAULTED`。平台默认财务比例阈值由 S010 包的 [risk-scoring.json](../../../skills/work-research/risk-assessment/references/risk-scoring.json) 提供，两个阈值的边界都计入 medium。
 - **决策 6：复评必须显式交代每条旧风险的去向。** W053 每周都会跑。如果每次都从零评估，旧风险会在措辞变化中悄悄消失。不变量 I7 和错误码 `S010_REASSESS_BASE_MISSING` 把「不许消失」变成可以机械校验的规则。
 
 ## 11. CN / US 差异（只列实质性的）

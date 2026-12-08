@@ -1,6 +1,6 @@
 ---
 name: prioritization
-version: 1.0.2
+version: 1.0.3
 capability_id: WX-WORK-S068
 metadata:
   work:
@@ -907,6 +907,12 @@ metadata:
 ## 这个 Skill 解决什么问题
 
 RICE/MoSCoW/ICE 打分与装箱，改序必须回答「什么变了、为腾位挤掉了什么」，不做 backlog 的写删除（那是 S142 的写动作）。
+
+## 评分前选定框架
+
+1. 先排除钉住的候选和缺少有效 Effort 的候选。用剩余候选总数作分母，分子为具有可溯源 Reach 的候选数。一项候选只计一次。用授权指标查询或合同证据确认 Reach；指标查询结果优先于调用方填写的数值。
+2. 只有 Reach 覆盖率达到 80% 才能使用 RICE。显式请求 RICE 仍受此门槛约束。低于门槛时保留 `framework.requested = "RICE"`，在常规排名中设 `framework.used = "ICE"`，并设置 `frameworkDowngrade.reason = "reach-unsourced"`、`sourcedShare` 为原始计数格式 `分子/分母`。`scope-cut` 使用 MoSCoW 并在档内按可用模型排序。
+3. ICE 按 Impact、Confidence、Ease 三项的算术均值计分。保留输入中的证据类型，在每个 `bands[].members[].factors` 中省略 `reach`，并在展示中省略覆盖人数。原有 Effort 仍可用于投入核算。
 
 ## 输入 / 输出契约
 

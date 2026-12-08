@@ -142,7 +142,8 @@ export class PgPromotion implements PromotionPort {
   async adoptionSource(orgId: OrgId, userId: string, projectId: string, claimId: string) {
     const rows = await this.asUser(orgId, userId, (s) => s.query<{ id: string; kind: KG.KgClaimKind; status: string }>(
       `SELECT c.id, coalesce(c.claim_kind, 'fact') AS kind, c.status FROM claims c
-        WHERE c.org_id = $1 AND c.scope_kind = 'project' AND c.scope_id = $2 AND c.id = $3 AND ${LIVE}`,
+        WHERE c.org_id = $1 AND c.scope_kind = 'project' AND c.scope_id = $2 AND c.id = $3 AND ${LIVE}
+          AND NOT coalesce(c.valid_from > now(), false) AND NOT coalesce(c.valid_to <= now(), false)`,
       [orgId, projectId, claimId],
     ));
     return guard({ kind: "project", id: projectId }, rows.rows[0] ?? null);

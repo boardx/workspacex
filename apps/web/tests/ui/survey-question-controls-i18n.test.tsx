@@ -44,6 +44,17 @@ it("keeps a bulk option draft and stable option IDs while localizing its control
   expect(changed.mock.calls[0]![0]).toMatchObject({ options: ["用户选项 {count}", "Second raw option"], config: { optionIds: ["raw-a", "raw-b"] } });
 });
 
+it("keeps a reordered choice associated with its stable ID", () => {
+  const changed = vi.fn();
+  show(<Settings initial={question({ options: ["甲", "乙"] })} changed={changed} />);
+  fireEvent.click(screen.getByText("批量粘贴选项"));
+  const field = screen.getByRole("textbox", { name: "批量选项，每行一个" });
+  expect(field).toHaveValue("甲\n乙");
+  fireEvent.change(field, { target: { value: "乙\n甲" } });
+  fireEvent.click(screen.getByRole("button", { name: "应用选项" }));
+  expect(changed.mock.calls[0]![0].config.optionIds).toEqual(["raw-b", "raw-a"]);
+});
+
 it("keeps raw matrix labels and adds only a new current-language row on explicit action", () => {
   vi.spyOn(crypto, "randomUUID").mockReturnValue("00000000-0000-4000-8000-000000000001");
   const changed = vi.fn();
@@ -53,6 +64,16 @@ it("keeps raw matrix labels and adds only a new current-language row on explicit
   expect(changed).not.toHaveBeenCalled(); fireEvent.click(screen.getByRole("button", { name: "Add matrix row" }));
   expect(changed.mock.calls[0]![0].config.rows).toEqual([{ id: "row-raw", label: "原矩阵行 {count}", required: true }, { id: "00000000-0000-4000-8000-000000000001", label: "New matrix row", required: true }]);
   language("zh-CN"); expect(changed).toHaveBeenCalledTimes(1);
+});
+
+it("creates distinct option jumps and stops when no option is left", () => {
+  const changed = vi.fn();
+  show(<Settings initial={question()} after={[question({id:"after"})]} changed={changed} />);
+  fireEvent.click(screen.getByText("高级规则"));
+  const add = screen.getByRole("button", {name:"添加跳转"});
+  fireEvent.click(add); fireEvent.click(add);
+  expect(changed.mock.lastCall![0].config.jumpTo.map((rule: {optionId:string}) => rule.optionId)).toEqual(["raw-a", "raw-b"]);
+  expect(add).toBeDisabled();
 });
 
 it("localizes rule operators without changing raw references, answers or jump enums", () => {
