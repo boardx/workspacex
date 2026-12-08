@@ -12,6 +12,7 @@ import { fetchOrgKnowledge, knowledgeGraphErrorCode, type OrgKnowledge } from "@
 import { ClaimTimeBadges } from "@/components/chat/knowledge/claim-time-badges";
 import { graphClaimKindLabel, graphTriStateLabel } from "@/lib/knowledge-graph-copy";
 import { OrganizationBrainSetup } from "./organization-brain-setup";
+import { knowledgePeriod, OrganizationKnowledgeRecord, OrganizationKnowledgeReview, type KnowledgePeriod } from "./organization-knowledge-review";
 import type { KgClaimKind } from "@repo/contracts/chat-knowledge-graph";
 
 export function OrganizationMemoryScreen({ claimId, setup }: { claimId?: string; setup?: boolean } = {}) {
@@ -57,6 +58,13 @@ export function OrganizationMemory({ orgId, claimId, setup, canPublish = false }
   const [query, setQuery] = React.useState("");
   const [kind, setKind] = React.useState<KgClaimKind | null>(null);
 
+  const [period, setPeriod] = React.useState<KnowledgePeriod>("all");
+  const [order, setOrder] = React.useState<"newest" | "oldest">("newest");
+  const refresh = () => {
+    setState({ status: "loading" });
+    setAttempt((previous) => previous + 1);
+  };
+
   React.useEffect(() => {
     const controller = new AbortController();
     fetchOrgKnowledge(controller.signal).then(
@@ -85,10 +93,7 @@ export function OrganizationMemory({ orgId, claimId, setup, canPublish = false }
     return (
       <div className="flex flex-wrap items-center gap-2">
         <p role="alert" className="text-12">{t("brain.layer.org.failed")}</p>
-        <Button size="xs" variant="outline" onClick={() => {
-          setState({ status: "loading" });
-          setAttempt((previous) => previous + 1);
-        }}>{t("ui.retry")}</Button>
+        <Button size="xs" variant="outline" onClick={refresh}>{t("ui.retry")}</Button>
       </div>
     );
   }
@@ -99,19 +104,26 @@ export function OrganizationMemory({ orgId, claimId, setup, canPublish = false }
   const objectById = new Map(objects.map((object) => [object.id, object]));
   const q = query.trim().toLocaleLowerCase(locale);
   const focused = claimId ? claims.find((claim) => claim.id === claimId) : undefined;
-  const filtered = claimId ? (focused ? [focused] : []) : claims.filter((claim) => (kind === null || claim.kind === kind) && (
+  const filtered = claimId ? (focused ? [focused] : []) : claims.filter((claim) => (kind === null || claim.kind === kind) &&
+    (period === "all" || knowledgePeriod(claim) === period) && (
     q === "" || claim.statement.toLocaleLowerCase(locale).includes(q) ||
     claim.aboutObjectIds.some((id) => {
       const object = objectById.get(id);
       return object && [object.name, ...object.aliases].some((term) => term.toLocaleLowerCase(locale).includes(q));
     })
-  ));
+  )).sort((a, b) => {
+    const byDate = (Date.parse(a.createdAt) || 0) - (Date.parse(b.createdAt) || 0);
+    return (order === "oldest" ? byDate : -byDate) || a.id.localeCompare(b.id);
+  });
 
   if (claims.length === 0 && !claimId) {
     return (
       <div data-testid="brain-org-content" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-4">
         <p className="text-12 text-muted-foreground">{t("brain.layer.org.empty")}</p>
-        <Button asChild size="sm" variant="outline"><Link href={ORGANIZATION_BRAIN_SETUP_HREF}>{t("brain.setup.title")}</Link></Button>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild size="sm" variant="outline"><Link href={ORGANIZATION_BRAIN_SETUP_HREF}>{t("brain.setup.title")}</Link></Button>
+          <Button size="sm" variant="ghost" onClick={refresh}>{t("brain.refresh")}</Button>
+        </div>
       </div>
     );
   }
@@ -120,11 +132,13 @@ export function OrganizationMemory({ orgId, claimId, setup, canPublish = false }
       {claimId ? (
         <div className="flex flex-wrap items-center gap-2">
           <Button asChild size="sm" variant="outline"><Link href={ORGANIZATION_BRAIN_HREF}>{t("brain.organization.viewAll")}</Link></Button>
+          <Button size="sm" variant="ghost" onClick={refresh}>{t("brain.refresh")}</Button>
           {focused ? <p className="text-12 text-muted-foreground">{t("brain.organization.focused")}</p> : null}
         </div>
       ) : (<>
       <div className="flex flex-wrap items-center gap-2">
         <Button asChild size="sm" variant="outline"><Link href={ORGANIZATION_BRAIN_SETUP_HREF}>{t("brain.setup.title")}</Link></Button>
+        <Button size="sm" variant="ghost" onClick={refresh}>{t("brain.refresh")}</Button>
         <Input type="search" className="max-w-sm" value={query}
           aria-label={t("brain.organization.search")} placeholder={t("brain.organization.search")}
           onChange={(event) => setQuery(event.target.value)} />
@@ -140,11 +154,21 @@ export function OrganizationMemory({ orgId, claimId, setup, canPublish = false }
           </Button>
         ))}
       </div>
+      <OrganizationKnowledgeReview period={period} order={order} onPeriod={setPeriod} onOrder={setOrder} />
       <p role="status" className="text-12 text-muted-foreground">
         {t("brain.organization.summary", { shown: filtered.length, total: claims.length })}
       </p>
       </>)}
-      {filtered.length === 0 ? <p role="status" className="text-12 text-muted-foreground">{t(claimId ? "brain.organization.missingClaim" : "brain.organization.noMatches")}</p> : (
+      {filtered.length === 0 ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <p role="status" className="text-12 text-muted-foreground">{t(claimId ? "brain.organization.missingClaim" : "brain.organization.noMatches")}</p>
+          {claimId ? null : <Button size="sm" variant="outline" onClick={() => {
+            setQuery("");
+            setKind(null);
+            setPeriod("all");
+          }}>{t("brain.review.clear")}</Button>}
+        </div>
+      ) : (
         <ul className="divide-y divide-border rounded-lg border border-border bg-card px-4">
           {filtered.map((claim) => (
             <li key={claim.id} className="flex flex-col gap-2 py-3" data-testid={`brain-org-claim-${claim.id}`}>
@@ -160,6 +184,7 @@ export function OrganizationMemory({ orgId, claimId, setup, canPublish = false }
                   return object ? <Badge key={id} tone="outline">{object.name}</Badge> : null;
                 })}
               </div>
+              <OrganizationKnowledgeRecord claim={claim} focused={Boolean(claimId)} />
             </li>
           ))}
         </ul>
