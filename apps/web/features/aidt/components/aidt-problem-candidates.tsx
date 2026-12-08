@@ -144,6 +144,8 @@ export function AidtProblemCandidates({ projectId, entityId, stage, sessionToken
   };
   const local = fallback?.source === source ? fallback : null;
   const choices = picker.candidates.length ? picker.candidates : local?.items ?? [];
+  const retry = local?.error || (readyKey && requested.current === readyKey && !local && !controller.active && !choices.length && controller.status);
+  const showGenerate = !readyKey || (current.fields.rewrittenTheme && !choices.length && !local && !retry);
   if (current.fields.roundCompletion) return <p><strong>已选命题：</strong>{current.fields.rewrittenTheme}</p>;
   if ((!source && !(needsSupplement && current.fields.initial) && !canSupplement && !edit && !supplementPending && !supplementStatus)) return null;
   return <div className="space-y-3">
@@ -156,8 +158,8 @@ export function AidtProblemCandidates({ projectId, entityId, stage, sessionToken
           else if (source) void save({source, direction:theme.slice(0,120), theme:theme.slice(0,650)}, true);
         }}>选用命题 {index + 1}</Button>
       </article>)}
-      {!readyKey && <Button type="button" size="sm" variant="outline" disabled={!picker.canStart} onClick={() => void picker.start()}>{picker.pending ? "整理中…" : "AI 提供命题候选"}</Button>}
-      {(local?.error || (readyKey && requested.current === readyKey && !local && !controller.active && !choices.length && controller.status)) ? <Button type="button" disabled={!controller.canStart} onClick={() => { setFallback(null); void controller.start(); }}>重新生成候选命题</Button>
+      {showGenerate && <Button type="button" size="sm" variant="outline" disabled={!picker.canStart} onClick={() => void picker.start()}>{picker.pending ? "整理中…" : "AI 提供命题候选"}</Button>}
+      {retry ? <Button type="button" disabled={!controller.canStart} onClick={() => { setFallback(null); void controller.start(); }}>重新生成候选命题</Button>
         : local && !local.items ? <p role="status">全局模型未返回可用候选，正在使用本地模型。</p>
         : !choices.length && picker.status && <p role="status">{picker.status}</p>}
     </section>}

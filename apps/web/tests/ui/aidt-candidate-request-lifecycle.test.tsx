@@ -193,3 +193,38 @@ it("coalesces concurrent starts and invokes fallback only after the global run f
   rerender();
   expect(onGenerationFailure).toHaveBeenCalledOnce();
 });
+
+it("lets students request AI candidates after reopening a saved unconfirmed problem", async () => {
+  const stage = SharedStage.parse({
+    ...definitionStage,
+    stageId: 1,
+    sourceStageRevisions: [],
+    content: {
+      schemaVersion: 1,
+      draft: {
+        fields: {
+          ["problemEntity:" + sourceId]: JSON.stringify({ id: sourceId, title: "午休点单", archived: false }),
+          ["problemDraft:" + sourceId]: JSON.stringify({ rewrittenTheme: "午休时如何决定排队？" }),
+        },
+        ideas: [],
+        selectedIdeaId: "",
+      },
+      guideMaterials: {
+        [JSON.stringify([1, sourceId])]: {
+          people: "学生",
+          scene: "食堂",
+          initial: "午休点单",
+          whyWorthStudying: "午休时间有限",
+          sourceUncertainty: "排队原因待验证",
+        },
+      },
+    },
+  });
+  mocks.api.mockResolvedValueOnce({ stage });
+  render(<Wrapper><AidtProblemCandidates stage={stage} projectId={stage.projectId} entityId={sourceId}
+    sessionToken="qa-token" messages={initialMessages} loading={false} running={false} onRefresh={vi.fn()} /></Wrapper>);
+  expect(action.sendText).not.toHaveBeenCalled();
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "AI 提供命题候选" })));
+  expect(action.sendText).toHaveBeenCalledOnce();
+  expect(mocks.api).toHaveBeenCalledOnce();
+});

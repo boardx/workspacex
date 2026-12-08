@@ -20,11 +20,12 @@ export function AidtWhiteboardTimer(props: Parameters<typeof useAidtCardTimer>[0
     };
   }, []);
   useEffect(() => {
-    if (clock.timer && !clock.seconds && recorder.current?.state === "recording") recorder.current.stop();
-  }, [clock.timer, clock.seconds]);
+    // Check again when microphone permission arrives after the shared timer has closed.
+    if (clock.seconds === 0 && recorder.current?.state === "recording") recorder.current.stop();
+  }, [clock.seconds, notice]);
 
   async function start() {
-    if (pending.current) return;
+    if (pending.current || recorder.current) return;
     pending.current = true;
     try {
       if (!await clock.send({ action: "start", durationMs: minutes * 60000 }) || !mounted.current) return;
