@@ -38,7 +38,7 @@ function controls(current = materials, view: Record<string, unknown> = {}) {
     <AidtPrototypeImage projectId="project" designId="design" textConfirmation={basis} questionConfirmation={draft.fields.verificationQuestionConfirmation} materials={current} onSaved={saved} />
   </ChatHostActionsBridge>;
 }
-const generate = () => screen.getByRole("button", { name: "按确认图稿生成一张主图" });
+const generate = () => screen.getByRole("button", { name: "生成原型图（V1）" });
 beforeEach(() => {
   vi.resetAllMocks();
   api.confirmed.mockResolvedValue({ draft, confirmation: basis, guideMaterials: materials, hashes });
@@ -48,12 +48,13 @@ afterEach(() => vi.unstubAllGlobals());
 
 it("sends one explicit native request with all nine approved captions, then requires student selection of the published image", async () => {
   const mounted = render(controls());
-  fireEvent.click(screen.getByText("用图片制作静态原型"));
+
+  fireEvent.click(screen.getByRole("button", {name: "📐 工业设计渲染"}));
   expect(send).not.toHaveBeenCalled();
   fireEvent.click(generate()); fireEvent.click(generate());
   await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
   const prompt = send.mock.calls[0]![0] as string;
-  for (const fragment of [materials.purpose, materials.visualBrief, materials.prototypeType, basis.text, draft.fields.verificationQuestion, draft.fields.beforeTestBelief, "调用一次 wx_image_generate", "wx_artifact_publish", "3×3", "无字幕"]) expect(prompt).toContain(fragment);
+  for (const fragment of ["工业设计渲染", "Storyboard 故事板", materials.purpose, materials.visualBrief, materials.prototypeType, basis.text, draft.fields.verificationQuestion, draft.fields.beforeTestBelief, "调用一次 wx_image_generate", "wx_artifact_publish", "3×3", "无字幕"]) expect(prompt).toContain(fragment);
   expect(prompt.match(/^\d\. .+$/gmu)).toEqual(captions.map((text, i) => `${i + 1}. ${text}`));
   expect(api.confirmed).toHaveBeenCalledTimes(1);
   expect(api.confirmed).toHaveBeenCalledWith({ projectId: "project", designId: "design", sessionToken: "test-token", signal: expect.any(AbortSignal) });
@@ -70,7 +71,7 @@ it("sends one explicit native request with all nine approved captions, then requ
 
 it("keeps incomplete storyboards, occupied drafts and mismatched threads out of the native sender", () => {
   const mounted = render(controls({ ...materials, storyboard: "单行" }));
-  fireEvent.click(screen.getByText("用图片制作静态原型"));
+
   expect(generate()).toBeDisabled();
   mounted.rerender(controls(materials, { inputDraft: "未发的学生文本" })); expect(generate()).toBeDisabled();
   mounted.rerender(controls(materials, { resolvedChatThreadId: "another-thread" })); expect(generate()).toBeDisabled();
@@ -81,7 +82,7 @@ it.each(["撤回来源", "历史图稿内容不同", "验证问题已修改"])("
   if (reason === "撤回来源") api.confirmed.mockRejectedValue(new Error("AIDT_PROTOTYPE_SOURCE_REVOKED"));
   else if (reason === "验证问题已修改") api.confirmed.mockResolvedValue({ draft: { ...draft, fields: { ...draft.fields, verificationQuestion: "已改题" } }, confirmation: basis, guideMaterials: materials, hashes });
   else api.confirmed.mockResolvedValue({ draft, confirmation: basis, guideMaterials: { ...materials, visualBrief: "别的图稿" }, hashes });
-  render(controls()); fireEvent.click(screen.getByText("用图片制作静态原型")); fireEvent.click(generate());
+  render(controls());  fireEvent.click(generate());
   expect(await screen.findByText(/当前无法核对已确认图稿或来源/)).toBeVisible();
   expect(send).not.toHaveBeenCalled();
 });
@@ -89,7 +90,7 @@ it.each(["撤回来源", "历史图稿内容不同", "验证问题已修改"])("
 it("sends a single UI main image without stale storyboard scenes for a different confirmed form", async () => {
   const ui = { ...materials, prototypeType: "界面示意" };
   api.confirmed.mockResolvedValue({ draft, confirmation: basis, guideMaterials: ui, hashes });
-  render(controls(ui)); fireEvent.click(screen.getByText("用图片制作静态原型")); fireEvent.click(generate());
+  render(controls(ui));  fireEvent.click(generate());
   await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
   expect(send.mock.calls[0]![0]).toContain("制作一张完整主图");
   expect(send.mock.calls[0]![0]).not.toContain(captions[3]);

@@ -1,7 +1,12 @@
 import { canonicalResearchStage, type GuidedResearchVisualStage } from "./guided-research-six-step";
 
+export function researchStageHref(sessionId: string, stage: GuidedResearchVisualStage): string {
+  const href = `/research/${encodeURIComponent(sessionId)}/${stage}`;
+  return href;
+}
+
 export function guidedResearchRoute(sessionId: string, stage: GuidedResearchVisualStage): string {
-  return `/research/${encodeURIComponent(sessionId)}/${canonicalResearchStage(stage)}`;
+  return researchStageHref(sessionId, canonicalResearchStage(stage));
 }
 
 export const RESEARCH_STAGE_NODES = {

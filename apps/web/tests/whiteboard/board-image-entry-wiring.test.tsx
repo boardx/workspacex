@@ -45,7 +45,7 @@ function mount(readOnly = false) {
 }
 
 for (const entry of ['dock', 'keyboard'] as const) {
-  const open = () => entry === 'dock' ? fireEvent.click(screen.getByTestId('image-dock-entry')) : fireEvent.keyDown(window, { key: 'i' });
+  const open = () => entry === 'dock' ? fireEvent.click(screen.getByTestId('image-dock-entry')) : fireEvent.keyDown(screen.getByTestId('collaborative-editor'), { key: 'i' });
   it(`${entry} clears prior image error and retry request before opening`, () => {
     upload.error = 'Prior upload failed'; upload.lastRequest = 'prior-file.png';
     const doc = mount();
@@ -80,12 +80,12 @@ for (const entry of ['dock', 'keyboard'] as const) {
 
 it('image shortcut ignores modified keys and editable targets', () => {
   const doc = mount();
-  for (const modifier of ['altKey', 'ctrlKey', 'metaKey']) fireEvent.keyDown(window, { key: 'i', [modifier]: true });
+  for (const modifier of ['altKey', 'ctrlKey', 'metaKey']) fireEvent.keyDown(screen.getByTestId('collaborative-editor'), { key: 'i', [modifier]: true });
   const input = document.createElement('input'); document.body.append(input);
   fireEvent.keyDown(input, { key: 'i' }); input.remove();
   expect(upload.clear).not.toHaveBeenCalled();
   expect(screen.queryByTestId('image-entry-dialog')).toBeNull();
-  fireEvent.keyDown(window, { key: 'I' });
+  fireEvent.keyDown(screen.getByTestId('collaborative-editor'), { key: 'I' });
   expect(screen.getByTestId('image-entry-dialog')).toBeVisible();
   expect(upload.clear).toHaveBeenCalledTimes(1);
   doc.destroy();

@@ -4,7 +4,11 @@ import { useBoardImageUpload } from "@/components/whiteboard/use-board-image-upl
 import { BoardImageUploadDialog } from "@/components/whiteboard/board-image-upload-dialog";
 
 const inspect = vi.hoisted(() => ({ file: vi.fn(), url: vi.fn() }));
-vi.mock("@/components/whiteboard/board-content-adapter", () => ({ verifyBoardImageBytes: inspect.file, inspectRemoteImageUrl: inspect.url }));
+vi.mock("@/components/whiteboard/board-content-adapter", async importOriginal => ({
+  ...await importOriginal<typeof import("@/components/whiteboard/board-content-adapter")>(),
+  verifyBoardImageBytes: inspect.file,
+  inspectRemoteImageUrl: inspect.url,
+}));
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
 const file = new File(["bytes"], "photo.png", { type: "image/png" });
 const verified = { blob: file, url: "https://example.com/photo.png" };

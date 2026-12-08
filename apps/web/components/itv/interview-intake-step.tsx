@@ -40,18 +40,21 @@ export function InterviewIntakeStep({ markdown, onChange, onConfirm, pending, on
   const confirming = pending || operation === "confirm";
   const [voiceBusy, setVoiceBusy] = React.useState(false);
   const [voicePreview, setVoicePreview] = React.useState("");
+  const currentMarkdown = React.useRef(markdown);
+  currentMarkdown.current = markdown;
   const fileInput = React.useRef<HTMLInputElement>(null);
   const busy = pending || working || voiceBusy;
   async function perform(kind: "file" | "voice" | "confirm", action: () => Promise<void>) {
     if (busy) return;
     setOperation(kind); setError(null);
     try { await action(); }
-    catch (cause) { setError({ detail: cause instanceof Error ? cause.message : "" }); }
+    catch (cause) { setError({ detail: cause instanceof Error && !(cause instanceof TypeError) ? cause.message : "" }); }
     finally { setOperation(null); }
   }
   function append(text: string) {
     if (!text.trim()) throw new Error("EMPTY_IMPORTED_TEXT");
-    onChange(markdown ? `${markdown}\n\n${text}` : text);
+    const current = currentMarkdown.current;
+    onChange(current ? `${current}\n\n${text}` : text);
   }
   return <div data-testid="itv-markdown-intake" className="flex flex-1 flex-col">
     <InterviewStepHeader title={t("itv.intake.title")} />

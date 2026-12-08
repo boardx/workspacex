@@ -9,6 +9,7 @@
  * 并触发一次 `getInstance` 重读。断线 → `reconnecting`，带 Last-Event-ID 续传；
  * 连续失败超过上限 → 降级 `polling`（getInstance 轮询）。终态停止订阅。
  */
+import { scopedWorkflowHref } from "@/lib/workflow-navigation";
 import { AlertTriangle } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -39,6 +40,7 @@ type LogEntry = Extract<WorkflowSseEnvelope, { type: "delta" }>;
 
 export interface WorkflowRunPanelProps {
   readonly instanceId: string;
+  readonly projectId?: string | null;
   readonly initial?: WorkflowInstanceProjection;
   /** 断线后重连前的等待（ms）。 */
   readonly reconnectDelayMs?: number;
@@ -187,7 +189,7 @@ export function WorkflowRunPanel(props: WorkflowRunPanelProps) {
             <p className="text-13 font-medium">{loadError}</p>
             <p className="text-12 text-muted-foreground">链接可能已失效，或这次运行不在你可见的范围内。可以回到运行列表重新找，或稍后重试。</p>
             <div className="flex items-center gap-2">
-              <a href="/workflows/runs" data-testid="workflow-run-load-error-back" className="rounded-md border border-border bg-card px-3 py-1.5 text-12 font-medium transition-colors duration-base hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">返回我的运行</a>
+              <a href={scopedWorkflowHref("/workflows/runs", props.projectId)} data-testid="workflow-run-load-error-back" className="rounded-md border border-border bg-card px-3 py-1.5 text-12 font-medium transition-colors duration-base hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">返回我的运行</a>
               <button type="button" onClick={() => void refresh()} className="rounded-md px-3 py-1.5 text-12 text-muted-foreground transition-colors duration-base hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">重试</button>
             </div>
           </div>
@@ -340,7 +342,7 @@ export function WorkflowRunPanel(props: WorkflowRunPanelProps) {
               <ul className="mt-1">
                 {s.outputs.map((o) => (
                   <li key={o.outputId}>
-                    <a data-testid={`workflow-output-${o.outputId}`} href={workflowOutputHref(p.instanceId, o.outputId)} className="rounded-sm text-12 text-primary underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">查看{outputDisplayLabel(o.label, stageNames.get(s.stageId) ?? "这一步")}</a>
+                    <a data-testid={`workflow-output-${o.outputId}`} href={workflowOutputHref(p.instanceId, o.outputId, props.projectId)} className="rounded-sm text-12 text-primary underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">查看{outputDisplayLabel(o.label, stageNames.get(s.stageId) ?? "这一步")}</a>
                   </li>
                 ))}
               </ul>
@@ -353,6 +355,27 @@ export function WorkflowRunPanel(props: WorkflowRunPanelProps) {
           );
         })}
       </ol>
+
+      {p.consultingVerification && <ConsultingReceipt receipt={p.consultingVerification} orgId={p.orgId}
+        reviewer={memberLabel(p.consultingVerification.reviewDecidedBy, sessionCtx?.session?.userId, memberNames)} />}
+
+      {p.consultingPilot && <section aria-label="隔离试点开通回执" className="space-y-2 rounded-lg border border-border bg-card p-3 text-13">
+        <h2 className="font-semibold">隔离试点开通回执</h2>
+        <p>{p.consultingPilot.queue} · 样本上限 {p.consultingPilot.sampleLimit}</p>
+        <p className="text-muted-foreground">
+          {memberLabel(p.consultingPilot.approvedBy, sessionCtx?.session?.userId, memberNames)} 已批准 · {formatDateTime(p.consultingPilot.openedAt)}
+        </p>
+        <dl className="space-y-1">
+          <dt className="text-muted-foreground">隔离批次</dt>
+          <dd className="break-all font-mono">{p.consultingPilot.batchId}</dd>
+        </dl>
+        <a className="text-primary underline underline-offset-2"
+          href={`/projects/${encodeURIComponent(p.consultingPilot.projectId)}?${new URLSearchParams({
+            org: p.orgId, tab: "results", sub: "delivery-A17-T17", pilotBatch: p.consultingPilot.batchId,
+          })}`}>
+          查看 A17 试点记录
+        </a>
+      </section>}
 
       {p.openGate ? (
         <WorkflowApprovalDrawer
@@ -417,4 +440,24 @@ export function WorkflowRunPanel(props: WorkflowRunPanelProps) {
       </details>
     </section>
   );
+}
+
+
+function ConsultingReceipt({ receipt, orgId, reviewer }: {
+  receipt: NonNullable<WorkflowInstanceProjection["consultingVerification"]>;
+  orgId: string;
+  reviewer: string;
+}) {
+  const href = `/projects/${encodeURIComponent(receipt.projectId)}?${new URLSearchParams({
+    org: orgId, tab: "results", sub: `delivery-${receipt.deliveryCode}`,
+  })}`;
+  return <section aria-label="固定版核验回执" className="space-y-2 rounded-lg border border-border bg-card p-3 text-13">
+    <h2 className="font-semibold">固定版核验回执</h2>
+    <a className="text-primary underline underline-offset-2" href={href}>{receipt.deliveryCode} · v{receipt.version}</a>
+    <p className="text-muted-foreground">评审人 {reviewer} · {formatDateTime(receipt.reviewDecidedAt)}</p>
+    <dl className="space-y-1">
+      <dt className="text-muted-foreground">原件 SHA-256</dt>
+      <dd className="break-all font-mono">{receipt.sha256}</dd>
+    </dl>
+  </section>;
 }

@@ -116,7 +116,7 @@ describe("AnswerKnowledgeFooter：引用 chip 标类型（issue #4343）", () =>
   it("每个 chip 标出类型：目标 / 偏好 / 决定；title 仍是原文（不混进类型字）", () => {
     const goal = mem({ claimId: "p-goal", statement: "我的目标是探索未来教育", kind: "goal", scope: "personal", channels: ["claim"] });
     const pref = mem({ claimId: "p-pref", statement: "我更喜欢简洁的回答", kind: "preference", scope: "personal", channels: ["claim"] });
-    render(<AnswerKnowledgeFooter recalled={[goal, pref, { ...DECIDE, kind: "decision" }]} onOpenSource={() => {}} />);
+    render(<AnswerKnowledgeFooter recalled={[goal, pref, { ...DECIDE, kind: "decision" }]} cited={[goal.claimId, pref.claimId, DECIDE.claimId]} onOpenSource={() => {}} />);
     expect(screen.getByTestId("kg-cite-kind-p-goal")).toHaveTextContent("目标");
     expect(screen.getByTestId("kg-cite-kind-p-pref")).toHaveTextContent("偏好");
     expect(screen.getByTestId("kg-cite-kind-c-decide")).toHaveTextContent("决定");
