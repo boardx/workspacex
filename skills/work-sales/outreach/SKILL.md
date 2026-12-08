@@ -1,6 +1,6 @@
 ---
 name: outreach
-version: 1.0.2
+version: 1.0.3
 capability_id: WX-WORK-S026
 metadata:
   work:
@@ -532,6 +532,8 @@ metadata:
 ## 这个 Skill 解决什么问题
 
 起草外联文案草稿（三段式结构），收件人只能来自用户指定或 CRM；美国 CAN-SPAM/TCPA 与中国个保法/短信规定的机械合规检查；不自动发送。
+
+外联资格以组织抑制名单的服务端结果为准。输入中的 `suppressionStatus: "checked"` 只记录为 `suppressionVerified: "caller-declared"`。缺少服务端核验、核验不可用或只有调用方声明时，每个外联步骤均返回 `verdict: "blocked"`，在 `blockReasons` 中加入 `SUPPRESSION_UNCHECKED`。即使具备正文和收件人所需字段，这道检查仍适用。
 
 ## 输入 / 输出契约
 

@@ -9,6 +9,11 @@ export const WORKSHOP_TILES = [...AIDT_STEPS, {
   id: 7, task: "逐章核对前六步的证据与成果，补充小组结论，确认后导出报告。", outcome: "附有来源版本的小组项目报告。", title: "生成项目报告", summary: "汇总已确认成果，按六章编辑并导出 PDF。",
 }] as const;
 
+export function workshopProgressLabel(count: number, reportConfirmed?: boolean) {
+  const stagesComplete = count === AIDT_STEPS.length;
+  return `已确认 ${count + Number(stagesComplete && Boolean(reportConfirmed))} / ${WORKSHOP_TILES.length} 步`;
+}
+
 type Tile = (typeof WORKSHOP_TILES)[number];
 type TileProps = {
   step: Tile;
@@ -44,7 +49,7 @@ export function WorkshopOverview({ action, feedback, children, projectName, prog
   return <section className={styles.overview} aria-label="AIDT 设计思维" data-testid={testId}>
     <p className={styles.eyebrow}>AIDT · 设计思维</p>
     <header className={styles.hero}>
-      <div><h1>设计思维七步工作坊</h1>{projectName && <strong>当前小组 · {projectName}</strong>}<p>从现场观察到项目报告{progress !== undefined && ` · 已确认 ${progress} / 6 步`}</p></div>
+      <div><h1>设计思维七步工作坊</h1>{projectName && <strong>当前小组 · {projectName}</strong>}<p>从现场观察到项目报告{progress !== undefined && ` · ${workshopProgressLabel(progress, reportConfirmed)}`}</p></div>
       {action}
     </header>
     {feedback}

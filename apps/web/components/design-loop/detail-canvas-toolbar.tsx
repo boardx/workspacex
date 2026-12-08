@@ -19,10 +19,9 @@ export function CanvasToolbar({
   project, preview, frame, setFrame, canvasMode, setCanvasMode, viewMode, setViewMode, setBackStack, setSelectedId,
   sideOpen, setSideOpen, renamePage, addPage, duplicatePage, removePage, pageCount, comments, undoLast, undoing, redo,
   redoStack, askVariants, sending, variants, variantScreen, historyOpen, setHistoryOpen, setPreview, appearance, codeOpen, setCodeOpen, onPresent,
-  onOpenAppearance, onOpenSpec, onOpenExport, onPush, onImportThread, deviceControls, contained = false,
+  onOpenAppearance, onOpenSpec, onOpenExport, onPush, onImportThread, onImportPages, deviceControls,
 }: {
   readonly project: DesignProject;
-  readonly contained?: boolean;
   readonly preview: PrototypeVersion | null;
   readonly frame: number;
   readonly setFrame: Setter<number>;
@@ -33,7 +32,7 @@ export function CanvasToolbar({
   readonly setBackStack: Setter<readonly number[]>;
   readonly setSelectedId: Setter<string | null>;
   readonly sideOpen: boolean;
-  readonly setSideOpen: Setter<boolean>;
+  readonly setSideOpen: (open: boolean) => void;
   readonly renamePage: (name: string) => void;
   readonly addPage: () => void;
   readonly duplicatePage: () => void;
@@ -67,7 +66,11 @@ export function CanvasToolbar({
   readonly onOpenExport: () => void;
   readonly onPush: () => void;
   readonly onImportThread: () => void;
+  readonly onImportPages?: () => void;
 }) {
+  const sideUnavailable = canvasMode === "preview" && !historyOpen && !codeOpen;
+  const sideLabel = sideOpen ? "收起右侧面板" : "显示右侧面板";
+
   return (
     <>
       {/*
@@ -151,20 +154,19 @@ export function CanvasToolbar({
           </button>
         )}
         {appearance}
-        {/* 迭代 24：窄屏才有的「图层」开关——md 及以上那一栏一直在，不需要这个按钮。 */}
         <button
           type="button"
-          onClick={() => setSideOpen((v) => !v)}
+          onClick={() => setSideOpen(!sideOpen)}
           aria-pressed={sideOpen}
+          disabled={sideUnavailable}
           data-testid="design-detail-side-toggle"
-          title="图层与属性"
+          title={sideLabel}
           className={cn(
-            "inline-flex items-center gap-1 rounded-control px-2 py-1 text-11 transition-colors duration-fast",
-            !contained && "md:hidden",
+            "inline-flex items-center gap-1 rounded-control px-2 py-1 text-11 transition-colors duration-fast disabled:bg-disabled disabled:text-disabled-foreground",
             sideOpen ? "bg-card text-card-foreground" : "text-muted-foreground hover:bg-card/60",
           )}
         >
-          <Layers aria-hidden className="h-3 w-3" /> 图层
+          <Layers aria-hidden className="h-3 w-3" /> 右栏
         </button>
         {/* 迭代 16：一键撤销。此前要开历史面板、找条目、点恢复——三步。 */}
         <button
@@ -235,8 +237,8 @@ export function CanvasToolbar({
             <MenuItem data-testid="design-detail-redo" disabled={undoing || preview !== null || redoStack.length === 0} onSelect={() => void redo()}>
               <Redo2 aria-hidden className="h-3.5 w-3.5" /> 重做（⌘⇧Z）
             </MenuItem>
-            <MenuItem data-testid="design-detail-more-structure" onSelect={() => setSideOpen((v) => !v)}>
-              <Layers aria-hidden className="h-3.5 w-3.5" /> {sideOpen ? "收起页面结构" : "显示页面结构"}
+            <MenuItem data-testid="design-detail-more-structure" disabled={sideUnavailable} onSelect={() => setSideOpen(!sideOpen)}>
+              <Layers aria-hidden className="h-3.5 w-3.5" /> {sideLabel}
             </MenuItem>
             {canvasMode === "edit" && preview === null && (
               <>
@@ -271,6 +273,11 @@ export function CanvasToolbar({
             <MenuItem data-testid="design-detail-push" onSelect={onPush}>
               <Upload aria-hidden className="h-3.5 w-3.5" /> {project.pushed ? "已交给开发排期" : "交给开发排期"}
             </MenuItem>
+            {onImportPages && canvasMode === "edit" && preview === null && (
+              <MenuItem disabled={sending} onSelect={onImportPages}>
+                <Upload aria-hidden className="h-3.5 w-3.5" /> 导入原型页面
+              </MenuItem>
+            )}
             <MenuItem data-testid="design-detail-import-thread" onSelect={onImportThread}>
               <Users aria-hidden className="h-3.5 w-3.5" /> 从一段已有对话导入背景
             </MenuItem>

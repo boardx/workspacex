@@ -12,6 +12,8 @@ import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { knowledgeGraph, type KgHumanAction, type KgMemoryCard } from "@repo/contracts/chat-knowledge-graph";
+import { KnowledgeGraphError } from "@/lib/knowledge-graph-api";
+import { HumanActionDisplayError } from "@/lib/knowledge-graph-failure";
 import { SESSION_TOKEN_STORAGE_KEY } from "@/lib/api-client";
 import { MemoryCard } from "@/components/chat/knowledge/memory-card";
 import { TurnMemoryLine } from "@/components/chat/knowledge/turn-memory-line";
@@ -41,7 +43,7 @@ describe("MemoryCard：记住卡", () => {
     expect(screen.getByTestId("kg-card-remember-text")).toHaveValue("客户A的对接人是王经理");
     fireEvent.click(screen.getByTestId("kg-card-accept"));
     const done = await screen.findByTestId("kg-card-done");
-    expect(done).toHaveTextContent("已记住");
+    expect(done).toHaveTextContent("已存入个人长期记忆");
     expect(within(done).getByTestId("kg-card-undo")).toBeInTheDocument();
     expect(onAct).toHaveBeenCalledWith("accept", {});
   });
@@ -66,7 +68,7 @@ describe("MemoryCard：记住卡", () => {
   });
 
   it("撤销：交出刚记下的那条 id，成功后说「已撤销」、不再给撤销；失败给人话", async () => {
-    const onUndo = vi.fn().mockRejectedValueOnce(new Error("内容已变化，已为你刷新到最新，请再操作一次。")).mockResolvedValueOnce("undone");
+    const onUndo = vi.fn().mockRejectedValueOnce(new HumanActionDisplayError(new KnowledgeGraphError("KG_REVISION_CHANGED", 409))).mockResolvedValueOnce("undone");
     render(<MemoryCard card={{ ...REMEMBER, state: "done", items: [{ claimId: "c-new", statement: "x" }] }} canAct onAct={vi.fn()} onUndo={onUndo} />);
     fireEvent.click(screen.getByTestId("kg-card-undo"));
     expect(await screen.findByTestId("kg-card-error")).toHaveTextContent("内容已变化");
@@ -89,7 +91,7 @@ describe("MemoryCard：记住卡", () => {
 
   it("已记住、但服务端没给 claimId（用的是原来就有的那条 / 并进了长期记忆里原来就有的那条）⇒ 只说「已记住」、不给撤销", () => {
     render(<MemoryCard card={{ ...REMEMBER, state: "done" }} canAct onAct={vi.fn()} onUndo={vi.fn()} />);
-    expect(screen.getByTestId("kg-card-done")).toHaveTextContent("已记住");
+    expect(screen.getByTestId("kg-card-done")).toHaveTextContent("已存入个人长期记忆");
     expect(screen.getByTestId("kg-card-done")).not.toHaveTextContent("撤销");
     expect(screen.queryByTestId("kg-card-undo")).not.toBeInTheDocument();
   });
@@ -101,7 +103,7 @@ describe("MemoryCard：记住卡", () => {
 
   it("不是对话创建者：已记住的卡上没有撤销", () => {
     render(<MemoryCard card={{ ...REMEMBER, state: "done", items: [{ claimId: "c-new", statement: "x" }] }} canAct={false} onAct={vi.fn()} onUndo={vi.fn()} />);
-    expect(screen.getByTestId("kg-card-done")).toHaveTextContent("已记住");
+    expect(screen.getByTestId("kg-card-done")).toHaveTextContent("已存入个人长期记忆");
     expect(screen.queryByTestId("kg-card-undo")).not.toBeInTheDocument();
     expect(screen.queryAllByRole("button")).toEqual([]);
   });
@@ -109,13 +111,14 @@ describe("MemoryCard：记住卡", () => {
   it("失败：卡片上给那句人话，按钮恢复可以再试；处理中不连发", async () => {
     let finish: (c: KgMemoryCard) => void = () => {};
     const onAct = vi.fn()
-      .mockRejectedValueOnce(new Error("只有对话创建者能管理记忆。"))
+      .mockRejectedValueOnce(new Error("internal diagnostic"))
       .mockImplementationOnce(() => new Promise<KgMemoryCard>((r) => { finish = r; }));
     render(<MemoryCard card={REMEMBER} canAct onAct={onAct} />);
     fireEvent.click(screen.getByTestId("kg-card-accept"));
-    expect(await screen.findByTestId("kg-card-error")).toHaveTextContent("只有对话创建者能管理记忆。");
+    expect(await screen.findByTestId("kg-card-error")).toHaveTextContent("没能完成这次操作，请稍后重试。");
     expect(screen.getByTestId("kg-card-accept")).toBeEnabled();
     fireEvent.click(screen.getByTestId("kg-card-accept"));
+    expect(screen.getByRole("status")).toHaveTextContent("正在处理记忆");
     await waitFor(() => expect(screen.getByTestId("kg-card-accept")).toBeDisabled());
     fireEvent.click(screen.getByTestId("kg-card-accept"));
     fireEvent.click(screen.getByTestId("kg-card-dismiss"));
@@ -131,6 +134,17 @@ describe("MemoryCard：记住卡", () => {
     expect(within(card).getByTestId("kg-card-remember-readonly")).toHaveTextContent("客户A的对接人是王经理");
     expect(within(card).queryAllByRole("button")).toEqual([]);
     expect(within(card).queryByRole("textbox")).toBeNull();
+    expect(card).toHaveTextContent("仅对话创建者可操作这张记忆卡");
+  });
+
+  it("honors a refreshed terminal state for the same card", () => {
+    const onAct = vi.fn();
+    const { rerender } = render(<MemoryCard card={REMEMBER} canAct onAct={onAct} />);
+    expect(screen.getByTestId("kg-card-accept")).toBeEnabled();
+    rerender(<MemoryCard card={{ ...REMEMBER, state: "dismissed" }} canAct onAct={onAct} />);
+    expect(screen.getByTestId("kg-card-dismissed")).toBeVisible();
+    expect(screen.queryByTestId("kg-card-accept")).not.toBeInTheDocument();
+    expect(onAct).not.toHaveBeenCalled();
   });
 
   it("过期（E2）：只提示「内容已经变了」，没有按钮", () => {
@@ -154,7 +168,10 @@ describe("MemoryCard：忘掉卡", () => {
   it("取消勾选一条 ⇒ 只交出还勾着的；全部取消 ⇒「忘掉」不可点", async () => {
     const onAct = vi.fn(async () => ({ ...FORGET, state: "done" as const, items: FORGET.items.filter((i) => i.claimId !== "c-2") }));
     render(<MemoryCard card={FORGET} canAct onAct={onAct} />);
-    for (const id of ["c-1", "c-2", "c-3"]) fireEvent.click(screen.getByTestId(`kg-card-forget-check-${id}`));
+    expect(screen.getByTestId("kg-card-forget")).toHaveTextContent("原对话仍可查看");
+    fireEvent.click(screen.getByText("客户A的对接人是王经理"));
+    expect(screen.getByTestId("kg-card-forget-check-c-2")).not.toBeChecked();
+    for (const id of ["c-1", "c-3"]) fireEvent.click(screen.getByTestId(`kg-card-forget-check-${id}`));
     expect(screen.getByTestId("kg-card-accept")).toBeDisabled();
     expect(screen.getByTestId("kg-card-accept")).toHaveTextContent("忘掉（0）");
     fireEvent.click(screen.getByTestId("kg-card-forget-check-c-1"));
@@ -262,7 +279,7 @@ describe("TurnMemoryLine：本轮的「记住 / 忘掉」卡", () => {
     render(<TurnMemoryLine threadId={THREAD} messageId="msg-5" />);
     fireEvent.change(await screen.findByTestId("kg-card-remember-text"), { target: { value: "客户A的对接人是王经理，电话找他" } });
     fireEvent.click(screen.getByTestId("kg-card-accept"));
-    expect(await screen.findByTestId("kg-card-done")).toHaveTextContent("已记住");
+    expect(await screen.findByTestId("kg-card-done")).toHaveTextContent("已存入个人长期记忆");
     expect(server.cardCalls).toEqual([{ cardId: "card-r1", body: { decision: "accept", editedStatement: "客户A的对接人是王经理，电话找他" } }]);
     expect(reloads).toEqual([THREAD]);
     off();

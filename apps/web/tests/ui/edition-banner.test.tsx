@@ -5,14 +5,30 @@
  *   ③ 能力差异清单逐字来自契约，不是界面自己编的一句安慰。
  */
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { CAPABILITY_AVAILABILITY_LABEL, LOCAL_EGRESS_FACTS, capabilitiesMissingIn } from "@repo/contracts/deployment";
 import { EditionProvider } from "@/lib/edition";
 import { EditionBanner } from "@/components/shell/edition-banner";
 
+afterEach(() => vi.unstubAllGlobals());
+
 it("renders nothing in the cloud edition", () => {
+  vi.stubGlobal("workspaceXDesktop", { openLocalModels: vi.fn() });
   render(<EditionProvider edition="cloud"><EditionBanner /></EditionProvider>);
   expect(screen.queryByTestId("edition-banner")).toBeNull();
+});
+
+it("opens the installed desktop's model manager from the local banner", () => {
+  const openLocalModels = vi.fn().mockResolvedValue(true);
+  vi.stubGlobal("workspaceXDesktop", { openLocalModels });
+  render(<EditionProvider edition="local"><EditionBanner /></EditionProvider>);
+  fireEvent.click(screen.getByRole("button", { name: "本机模型" }));
+  expect(openLocalModels).toHaveBeenCalledOnce();
+});
+
+it("leaves the native-only action out of a normal local browser session", () => {
+  render(<EditionProvider edition="local"><EditionBanner /></EditionProvider>);
+  expect(screen.queryByRole("button", { name: "本机模型" })).toBeNull();
 });
 
 it("is always present in the local edition, with no responsive hiding", () => {

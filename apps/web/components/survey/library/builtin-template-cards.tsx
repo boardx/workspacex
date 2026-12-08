@@ -46,14 +46,14 @@ export function BuiltinTemplateCards({
             description={item.description}
             actions={
               <>
-                <Button asChild size="sm" variant="outline">
-                  <Link href={`${base}/${encodeURIComponent(item.id)}`}>{t("survey.templates.viewEdit")}</Link>
+                <Button asChild size="sm" className="min-h-11 sm:min-h-0" variant="outline">
+                  <Link aria-label={`${t("survey.templates.viewEdit")} · ${item.title}`} href={`${base}/${encodeURIComponent(item.id)}`}>{t("survey.templates.viewEdit")}</Link>
                 </Button>
-                <Button size="sm" variant="primary" disabled={busy} onClick={() => onCopy(item)}>
+                <Button size="sm" className="min-h-11 sm:min-h-0" variant="primary" disabled={busy} onClick={() => onCopy(item)}>
                   {t("survey.templates.saveMine")}
                 </Button>
                 {item.kind === "question" && (
-                  <Button size="sm" disabled={busy} onClick={() => onCreate(item)}>
+                  <Button size="sm" className="min-h-11 sm:min-h-0" disabled={busy} onClick={() => onCreate(item)}>
                     {t("survey.templates.useCreate")}
                   </Button>
                 )}

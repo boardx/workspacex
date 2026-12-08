@@ -1,7 +1,7 @@
 /** Read only string values at known report paths from an unfinished JSON document.
  * Never turn model text into HTML, links, or a validated report. */
 export function researchReportPreview(text: string, chapterRoot = false): { title: string; summary: string; introduction?: string; conclusion?: string; sections: { sectionId: string; body: string }[] } {
-  text = text.replace(/^\s*```(?:json)?\s*/i, "");
+  text = text.replace(/^\s*```[ \t]*(?:json)?\s*/i, "");
   if (chapterRoot) text = '{"sections":[' + text;
   let at = 0;
   const whitespace = () => { while (/\s/.test(text[at] ?? "") && at < text.length) at++; };
@@ -32,7 +32,9 @@ export function researchReportPreview(text: string, chapterRoot = false): { titl
     if (text[at] === "{") {
       at++; const result: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
       while (at < text.length) {
-        whitespace(); if (text[at] !== '"') break;
+        whitespace();
+        if (text[at] === "}") { at++; break; }
+        if (text[at] !== '"') break;
         const key = string(); whitespace(); if (text[at++] !== ":") break;
         result[key] = value(depth + 1); whitespace(); if (text[at++] !== ",") break;
       }
@@ -58,7 +60,7 @@ export function researchReportPreview(text: string, chapterRoot = false): { titl
     const section = object(item);
     // Question-bound author output is still unvalidated prose, just like the
     // legacy body. Show its live strings without exposing binding metadata.
-    const body = typeof section.body === "string" ? section.body : Array.isArray(section.paragraphs)
+    const body = typeof section.body === "string" && section.body.trim() ? section.body : Array.isArray(section.paragraphs)
       ? section.paragraphs.map((paragraph) => field(object(paragraph).body)).filter(Boolean).join("\n\n") : "";
     return { sectionId: field(section.sectionId), body };
   }) : [];

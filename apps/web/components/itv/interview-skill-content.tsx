@@ -31,7 +31,7 @@ export function InterviewSkillContent({ patch, view, compareExpertIds }: {
         const change = compareExpertIds ? removed.includes(id) ? t("itv.skill.remove") : compareExpertIds.includes(id) ? t("itv.skill.keep") : t("itv.skill.add") : null;
         return <div key={id} className="rounded-lg border border-border p-2">
           {change && <span className="mr-2 text-muted-foreground">{change}</span>}
-          <strong>{expert?.role ?? t("itv.skill.unavailableExpert")}</strong>
+          <strong>{expert ? [expert.displayName, expert.role].filter(Boolean).join(" · ") : t("itv.skill.unavailableExpert")}</strong>
           {expert && <p className="mt-1 text-muted-foreground">{expert.bio}</p>}
         </div>;
       })}

@@ -1,6 +1,6 @@
 ---
 name: scenario-analysis
-version: 1.0.0
+version: 1.0.1
 capability_id: WX-WORK-S013
 metadata:
   work:
@@ -721,6 +721,12 @@ metadata:
 8. **signpost**：每个情景至少 2 个可观察、有阈值、有观察来源的信号（「市场变差」不合格）。
 9. **稳健性矩阵**：方案 × 情景 `strong / adequate / weak / fails`；只做描述性标注：`robustAcrossAll`（fails=0 且 strong+adequate ≥ ceil(情景数/2)）与 `regretIfWrong`（最佳情景之外出现 fails）。不排序、不推荐。
 10. **概率纪律**：默认 `probability: null`；只有带来源的 `probabilityEvidence` 才能填，总和须为 1 ± 0.01。
+
+## 情景输出核对
+
+先固定已确定驱动的取值，再组合不确定轴。`axes` 只列用来区分情景的轴，但每条 `assignment` 是完整映射，既要包含所选轴的取值，也要为每个 `predetermined` 驱动写入它的 `fixedValue`，这个值在全部情景中保持一致。每个情景使用唯一 ID，2×2 方法应覆盖四种组合且恰好各出现一次，形态法的任意两条结果至少有两个轴的取值不同。
+
+指标区间内的值必须有限，并满足 `low ≤ mid ≤ high`。只有拿到本次真实沙箱计算的回执 ID，才使用 `derivationKind: computed` 并填入该 ID。调用失败或无法运行时用 `judgement`，说明判断依据；情景本身也需有至少两条可观察的前导信号。以可核对的基线判断下行情景。缺少证据支持下行情景时按契约返回告警或压力测试错误。没有覆盖全部情景且总和合规的概率证据时，将每条 `probability` 置为 null。
 
 ## 输入 / 输出契约
 

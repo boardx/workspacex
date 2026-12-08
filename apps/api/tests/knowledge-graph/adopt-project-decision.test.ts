@@ -185,3 +185,20 @@ describe("B3-T4 采纳为项目决策", () => {
     await expect(direct("u-mem", "   ")).rejects.toThrow(/^KG_INVALID_REQUEST/);
   });
 });
+
+
+it.each([
+  ["expired", -4, -2],
+  ["scheduled", 2, 4],
+])("rejects adoption at both layers when project knowledge is %s", async (_kind, from, until) => {
+  const source = await projectClaim("并网周期是首要阻碍", "fact");
+  await sql("UPDATE claims SET valid_from = now() + make_interval(days => $3), valid_to = now() + make_interval(days => $4) WHERE org_id = $1 AND id = $2", [ORG, source.id, from, until]);
+  try {
+    await expect(adopt("u-mem", source.id)).rejects.toMatchObject({ code: "KG_CLAIM_NOT_FOUND" });
+    await expect(deps.promotion.adoptProjectDecision(ORG_ID, "u-mem", {
+      actionId: `act-${ORG}-not-current`, projectId: PROJECT, claimId: source.id, rationale: "只采纳生效的记录",
+    })).rejects.toMatchObject({ code: "KG_CLAIM_NOT_FOUND" });
+  } finally {
+    await sql("UPDATE claims SET valid_from = NULL, valid_to = NULL WHERE org_id = $1 AND id = $2", [ORG, source.id]);
+  }
+});
