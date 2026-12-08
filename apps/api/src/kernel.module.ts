@@ -472,14 +472,17 @@ import { OrgAdminScopeController } from "./interface/controllers/org-admin-scope
 import { WorkspaceFriendsController } from "./interface/controllers/workspace-friends.controller";
 import { WorkspaceMessagingController } from "./interface/controllers/workspace-messaging.controller";
 import { WorkspaceMessagingAiController } from "./interface/controllers/workspace-messaging-ai.controller";
+import { WorkspaceSpatial3dController } from "./interface/controllers/workspace-spatial-3d.controller";
 import { NotificationPreferencesController } from "./interface/controllers/notification-preferences.controller";
 import { WORKSPACE_FRIENDS } from "./application/workspace-messaging/friends";
 import { WORKSPACE_MESSAGING, type WorkspaceMessaging } from "./application/workspace-messaging/messaging";
 import { WORKSPACE_MESSAGING_AI } from "./application/workspace-messaging/ai-assistant";
+import { WORKSPACE_SPATIAL_3D } from "./application/workspace-messaging/spatial-3d";
 import { WORKSPACE_PRESENCE_REGISTRY, WorkspacePresenceRegistry } from "./application/workspace-messaging/presence-registry";
 import { PgWorkspaceFriends } from "./infrastructure/workspace-messaging/pg-workspace-friends";
 import { PgWorkspaceMessaging } from "./infrastructure/workspace-messaging/pg-workspace-messaging";
 import { PgWorkspaceMessagingAi } from "./infrastructure/workspace-messaging/pg-workspace-messaging-ai";
+import { PgWorkspaceSpatial3d } from "./infrastructure/workspace-messaging/pg-workspace-spatial-3d";
 import { NOTIFICATION_PREFERENCES, RealtimeNotificationCenter, type NotificationPreferencesStore } from "./application/notifications/preferences";
 import { PgNotificationPreferences } from "./infrastructure/notifications/pg-notification-preferences";
 // F80 (phase-01 · 06-itv): 访谈范围模型。project_id 可空 + 两种权限投影 + 服务端过滤。
@@ -1350,6 +1353,7 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     WorkspaceFriendsController,
     WorkspaceMessagingController,
     WorkspaceMessagingAiController,
+    WorkspaceSpatial3dController,
     NotificationPreferencesController,
     InterviewMarkdownAttachmentController,
     InterviewExpertLibraryController,
@@ -1591,6 +1595,7 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     { provide: WORKSPACE_FRIENDS, useFactory: (db: DatabasePort, presence: WorkspacePresenceRegistry, notifications: NotificationPublisher) => new PgWorkspaceFriends(db, presence, notifications), inject: [DATABASE_PORT, WORKSPACE_PRESENCE_REGISTRY, NOTIFICATION_CENTER] },
     { provide: WORKSPACE_MESSAGING, useFactory: (db: DatabasePort, presence: WorkspacePresenceRegistry, notifications: NotificationPublisher) => new PgWorkspaceMessaging(db, presence, notifications), inject: [DATABASE_PORT, WORKSPACE_PRESENCE_REGISTRY, NOTIFICATION_CENTER] },
     { provide: WORKSPACE_MESSAGING_AI, useFactory: (db: DatabasePort, messaging: WorkspaceMessaging, presence: WorkspacePresenceRegistry, notifications: NotificationPublisher) => new PgWorkspaceMessagingAi(db, messaging, presence, notifications), inject: [DATABASE_PORT, WORKSPACE_MESSAGING, WORKSPACE_PRESENCE_REGISTRY, NOTIFICATION_CENTER] },
+    { provide: WORKSPACE_SPATIAL_3D, useFactory: (db: DatabasePort, presence: WorkspacePresenceRegistry) => new PgWorkspaceSpatial3d(db, presence), inject: [DATABASE_PORT, WORKSPACE_PRESENCE_REGISTRY] },
     /* ── #548 模型池 ───────────────────────────────────────────────────────── */
     {
       provide: MODEL_POOL_REPOSITORY,

@@ -1,10 +1,12 @@
 "use client";
 
 import * as React from "react";
+import dynamic from "next/dynamic";
 import {
   ArrowLeft,
   Bookmark,
   Box,
+  Building2,
   Compass,
   Hash,
   Headphones,
@@ -18,6 +20,7 @@ import {
   Search,
   Sparkles,
   Star,
+  UserCheck,
   UsersRound,
   Video,
 } from "lucide-react";
@@ -78,6 +81,31 @@ import { ThreadAndDetailsDrawer, type RightDrawerView } from "./thread-and-detai
 import { HuddleStage } from "./huddle-stage";
 import { CreateChannelDialog, QuickSwitcherDialog } from "./quick-switcher-dialog";
 import { AiCopilotPanel, type AiPanelTab } from "./ai-copilot-panel";
+import { AvatarCustomizerDialog } from "./avatar-customizer";
+import { SpaceConfiguratorDrawer } from "./space-configurator";
+import {
+  aiDesignSpatialOffice,
+  readMyAvatar,
+  readSpaceConfig,
+  saveMyAvatar,
+  saveSpaceConfig,
+  type AvatarConfig,
+  type SpatialOfficeConfig,
+} from "@/lib/workspace-messaging/spatial-3d-api";
+import { workspaceSpatial3d as S } from "@repo/contracts";
+import { useYjsHuddleWhiteboard } from "@/lib/workspace-messaging/use-workspace-yjs";
+
+const SpatialOfficeView = dynamic(
+  () => import("./spatial-office-view").then((m) => m.SpatialOfficeView),
+  {
+    ssr: false,
+    loading: () => (
+      <div role="status" className="grid h-full place-items-center text-sm text-muted-foreground">
+        正在载入 Steelcase 3D 办公空间…
+      </div>
+    ),
+  },
+);
 import {
   askRoomAiAgent,
   cancelScheduledRoomMessage,
@@ -108,6 +136,7 @@ type ActiveTarget =
   | { kind: "channel"; roomId: string }
   | { kind: "direct"; roomId: string; peer: WorkspaceColleague }
   | { kind: "colleague"; peer: WorkspaceColleague }
+  | { kind: "spatial_office"; scopeKind: "personal" | "room"; scopeId: string; title: string }
   | { kind: "saved" };
 
 export function WorkspaceFriendsScreen() {
@@ -193,6 +222,26 @@ function WorkspaceMessagingHub({
   // Huddle / 3D Room state
   const [joinedHuddle, setJoinedHuddle] = React.useState<HuddleSession | null>(null);
   const [huddleExpanded, setHuddleExpanded] = React.useState(false);
+
+  // 3D Steelcase Spatial Office & Personal Avatar state
+  const [myAvatar, setMyAvatar] = React.useState<AvatarConfig>(() => S.AvatarConfig.parse({}));
+  const [avatarDialogOpen, setAvatarDialogOpen] = React.useState(false);
+  const [spaceConfig, setSpaceConfig] = React.useState<SpatialOfficeConfig | null>(null);
+  const [spaceConfigOpen, setSpaceConfigOpen] = React.useState(false);
+  const spatialScopeId = target?.kind === "spatial_office" ? target.scopeId : selfUserId;
+  const spatialScopeKind = target?.kind === "spatial_office" ? target.scopeKind : "personal";
+  const { objects: spatialBoardObjects } = useYjsHuddleWhiteboard(yjsClient, spatialScopeId);
+
+  React.useEffect(() => {
+    void readMyAvatar(sessionToken).then(setMyAvatar).catch(() => {});
+  }, [sessionToken]);
+
+  React.useEffect(() => {
+    if (target?.kind !== "spatial_office") return;
+    void readSpaceConfig(sessionToken, target.scopeKind, target.scopeId)
+      .then(setSpaceConfig)
+      .catch(() => {});
+  }, [sessionToken, target]);
 
   const activeRoomId = target && (target.kind === "channel" || target.kind === "direct") ? target.roomId : null;
   const typingNames = useRoomTypingIndicators(yjsClient, activeRoomId, selfUserId);
@@ -585,6 +634,33 @@ function WorkspaceMessagingHub({
               }}
             >
               <Bookmark className="h-3 w-3" aria-hidden />已收藏
+            </Button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-1.5">
+            <Button
+              type="button"
+              size="sm"
+              variant={target?.kind === "spatial_office" && target.scopeKind === "personal" && target.scopeId === selfUserId ? "primary" : "outline"}
+              className="h-7 gap-1 px-2 text-[11px]"
+              data-testid="open-my-3d-office-btn"
+              onClick={() => {
+                setHuddleExpanded(false);
+                setDrawer(null);
+                setAiPanelTab(null);
+                setTarget({ kind: "spatial_office", scopeKind: "personal", scopeId: selfUserId, title: "我的 3D 办公空间" });
+              }}
+            >
+              <Building2 className="h-3.5 w-3.5" aria-hidden />我的 3D 空间
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-7 gap-1 px-2 text-[11px]"
+              onClick={() => setAvatarDialogOpen(true)}
+            >
+              <UserCheck className="h-3.5 w-3.5" aria-hidden />定制 Avatar
             </Button>
           </div>
 
@@ -1244,6 +1320,54 @@ function WorkspaceMessagingHub({
               }}
             />
           </>
+        ) : target?.kind === "spatial_office" && spaceConfig ? (
+          <div className="flex h-full min-h-0 flex-1">
+            <div className="min-w-0 flex-1">
+              <SpatialOfficeView
+                spaceConfig={spaceConfig}
+                myAvatar={myAvatar}
+                selfUserId={selfUserId}
+                selfDisplayName={selfDisplayName}
+                peers={catalog.slice(0, 6).map((col, idx) => ({
+                  userId: col.userId,
+                  displayName: col.displayName,
+                  x: Math.cos(idx * 1.1) * 2.4,
+                  z: Math.sin(idx * 1.1) * 1.8,
+                  yaw: -idx * 1.1,
+                  avatar: S.AvatarConfig.parse({ outfitColor: ["#2563eb", "#0f766e", "#b45309", "#4f46e5", "#be123c", "#3b6e66"][idx % 6] }),
+                  speaking: presenceFor(col.userId) === "in_huddle",
+                }))}
+                boardObjects={spatialBoardObjects}
+                telemetry={{
+                  onlineCount: Math.max(1, [...presenceMap.values()].filter((p) => p.presence !== "offline").length),
+                  activeChannels: channels.length,
+                  openActions: actionItems.filter((a) => a.status === "open").length,
+                  completedActions: actionItems.filter((a) => a.status === "done").length,
+                  unreadTotal: channels.reduce((s, c) => s + c.unreadCount, 0) + directRooms.reduce((s, d) => s + d.unreadCount, 0),
+                  aiSummaryText: aiDigest?.summary,
+                }}
+                yjsClient={yjsClient}
+                roomId={target.scopeId}
+                onOpenSpaceConfigurator={() => setSpaceConfigOpen((v) => !v)}
+                onOpenAvatarStudio={() => setAvatarDialogOpen(true)}
+              />
+            </div>
+            {spaceConfigOpen && (
+              <SpaceConfiguratorDrawer
+                config={spaceConfig}
+                onSave={async (next) => {
+                  const saved = await saveSpaceConfig(sessionToken, next);
+                  setSpaceConfig(saved);
+                }}
+                onAiDesign={async (prompt) => {
+                  const res = await aiDesignSpatialOffice(sessionToken, spatialScopeKind, spatialScopeId, prompt);
+                  setSpaceConfig(res.config);
+                  return res;
+                }}
+                onClose={() => setSpaceConfigOpen(false)}
+              />
+            )}
+          </div>
         ) : target?.kind === "colleague" ? (
           <section className="flex-1 p-6">
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
@@ -1263,6 +1387,22 @@ function WorkspaceMessagingHub({
               <div className="flex flex-wrap items-center gap-2">
                 <Button type="button" size="sm" onClick={() => void handleOpenDm(target.peer)}>
                   <MessageSquarePlus className="mr-1.5 h-4 w-4" />发私聊
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setHuddleExpanded(false);
+                    setTarget({
+                      kind: "spatial_office",
+                      scopeKind: "personal",
+                      scopeId: target.peer.userId,
+                      title: `${target.peer.displayName} 的 3D 办公室`,
+                    });
+                  }}
+                >
+                  <Building2 className="mr-1.5 h-4 w-4" />拜访 3D 办公室
                 </Button>
                 <Button
                   type="button"
@@ -1489,6 +1629,16 @@ function WorkspaceMessagingHub({
           await refreshRooms();
           setTarget({ kind: "channel", roomId: created.roomId });
           setHuddleExpanded(false);
+        }}
+      />
+
+      <AvatarCustomizerDialog
+        open={avatarDialogOpen}
+        onOpenChange={setAvatarDialogOpen}
+        avatar={myAvatar}
+        onSave={async (next) => {
+          const saved = await saveMyAvatar(sessionToken, next);
+          setMyAvatar(saved);
         }}
       />
     </div>

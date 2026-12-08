@@ -320,6 +320,10 @@ const ALLOWLIST = new Map([
     "Workspace messaging AI-native digests, action items, scheduled messages, and team polls: not Artifact/Segment ACL-governed content. Every query runs inside withTenant(actor.orgId) against FORCE ROW LEVEL SECURITY tables and checks requireRoomAccess before reading or mutating any room-scoped record.",
   ],
   [
+    "src/infrastructure/workspace-messaging/pg-workspace-spatial-3d.ts",
+    "Workspace 3D spatial office configurations and personal 3D avatars: user/room UI layout preferences, not Artifact/Segment ACL-governed content. Every query runs inside withTenant(actor.orgId) against FORCE ROW LEVEL SECURITY tables.",
+  ],
+  [
     "src/infrastructure/notifications/pg-notification-preferences.ts",
     "Per-user notification preferences (DND, desktop push, sound, muted kinds): user-scoped preference settings, not Artifact/Segment content. Every query runs inside withTenant(viewer.orgId) and binds WHERE org_id = $1 AND user_id = $2 strictly to the authenticated viewer on a FORCE ROW LEVEL SECURITY table.",
   ],
