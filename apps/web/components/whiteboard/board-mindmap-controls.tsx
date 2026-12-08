@@ -16,6 +16,8 @@ interface MindmapControlsProps {
   selectedId: string | null;
   position: { x: number; y: number };
   disabled: boolean;
+  addTopicDisabled?: boolean;
+  editing?: boolean;
   busy: boolean;
   onAction: (action: MindmapAction) => Promise<boolean>;
   onRename?: (id: string) => void;
@@ -29,7 +31,7 @@ const menuRow = 'h-auto min-h-10 w-full justify-start gap-2 whitespace-normal px
 const quickButton = 'h-11 shrink-0 px-2.5';
 const shortcutClass = 'ml-auto rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-11 text-muted-foreground';
 
-export function BoardMindmapControls({ objects, selectedId, position, disabled, busy, onAction, onRename, onFit, onViewText, topicToolbar }: MindmapControlsProps) {
+export function BoardMindmapControls({ objects, selectedId, position, disabled, busy, addTopicDisabled = disabled || busy, editing, onAction, onRename, onFit, onViewText, topicToolbar }: MindmapControlsProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [sourceOpen, setSourceOpen] = useState(false);
   const [sourceText, setSourceText] = useState('');
@@ -55,7 +57,9 @@ export function BoardMindmapControls({ objects, selectedId, position, disabled, 
   const foldLabel = collapsed ? `展开分支（${hiddenCount} 个主题）` : '折叠分支';
   const FoldIcon = collapsed ? ChevronRight : ChevronDown;
   const blocked = disabled || busy || parsing;
-  const treeBlocked = blocked || Boolean(tree && [...tree.nodes.values(), ...tree.edges.values()].some(object => object.locked));
+  const treeLocked = Boolean(tree && [...tree.nodes.values(), ...tree.edges.values()].some(object => object.locked));
+  const treeBlocked = blocked || treeLocked;
+  const addBlocked = addTopicDisabled || parsing || treeLocked;
 
   const [layout, setLayout] = useState({ left: BOARD_CHROME_SPACING.edge, top: 80, maxWidth: 288 });
   useLayoutEffect(() => {
@@ -111,9 +115,9 @@ export function BoardMindmapControls({ objects, selectedId, position, disabled, 
           {node && tree && <div className="mt-1 grid gap-1 border-t border-border pt-2">
             <p className="break-words px-2.5 pb-1 text-12 font-medium text-muted-foreground">{node.text || '未命名主题'}</p>
             {onViewText && <Button variant="ghost" className={menuRow} onClick={() => { setMenuOpen(false); onViewText(); }}>查看完整主题文字</Button>}
-            <Button variant="ghost" className={menuRow} data-testid="board-mindmap-child" disabled={treeBlocked} onClick={() => add('add-child')}><Plus aria-hidden className="size-4 shrink-0" />新增子主题<kbd className={shortcutClass}>Tab</kbd></Button>
-            {!isRoot && <Button variant="ghost" className={menuRow} data-testid="board-mindmap-sibling" disabled={treeBlocked} onClick={() => add('add-sibling')}><Plus aria-hidden className="size-4 shrink-0" />新增同级主题<kbd className={shortcutClass}>Enter</kbd></Button>}
-            {onRename && <Button variant="ghost" className={menuRow} data-testid="board-mindmap-menu-rename" disabled={blocked || node.locked} onClick={() => { setMenuOpen(false); onRename(node.id); }}><Pencil aria-hidden className="size-4 shrink-0" />编辑主题<kbd className={shortcutClass}>F2</kbd></Button>}
+            <Button variant="ghost" className={menuRow} data-testid="board-mindmap-child" disabled={addBlocked} onClick={() => add('add-child')}><Plus aria-hidden className="size-4 shrink-0" />新增子主题<kbd className={shortcutClass}>Tab</kbd></Button>
+            {!isRoot && <Button variant="ghost" className={menuRow} data-testid="board-mindmap-sibling" disabled={addBlocked} onClick={() => add('add-sibling')}><Plus aria-hidden className="size-4 shrink-0" />新增同级主题<kbd className={shortcutClass}>Enter</kbd></Button>}
+            {onRename && <Button variant="ghost" className={menuRow} data-testid="board-mindmap-menu-rename" disabled={blocked || editing || node.locked} onClick={() => { setMenuOpen(false); onRename(node.id); }}><Pencil aria-hidden className="size-4 shrink-0" />编辑主题<kbd className={shortcutClass}>F2</kbd></Button>}
             <p className="flex items-center gap-2 px-2.5 pb-1 text-12 text-muted-foreground"><kbd className="rounded border border-border bg-muted px-1.5 font-mono">← ↑ ↓ →</kbd>在主题间移动</p>
             <Button variant="ghost" className={menuRow} data-testid="board-mindmap-collapse" disabled={treeBlocked || !childIds.length} onClick={toggleFold}><FoldIcon aria-hidden className="size-4 shrink-0" />{foldLabel}</Button>
             {onFit && <Button variant="ghost" className={menuRow} data-testid="board-mindmap-fit" onClick={() => { setMenuOpen(false); onFit(tree.root.id); }}><Focus aria-hidden className="size-4 shrink-0" />查看整张导图</Button>}
@@ -137,9 +141,9 @@ export function BoardMindmapControls({ objects, selectedId, position, disabled, 
     {node && tree && topicToolbar && <div data-testid="board-mindmap-topic-toolbar" data-board-selection-toolbar role="group" aria-label="主题操作"
       ref={topicToolbar.ref as RefObject<HTMLDivElement>} style={topicToolbar.style}
       className="absolute z-30 flex max-w-full flex-wrap items-center gap-1 rounded-lg border border-border bg-card p-1 shadow-md">
-      <Button variant="ghost" className={quickButton} data-testid="board-mindmap-quick-child" disabled={treeBlocked} aria-keyshortcuts="Tab" title="新增子主题 (Tab)" onClick={() => add('add-child')}><Plus aria-hidden className="size-4" />子主题</Button>
-      {!isRoot && <Button variant="ghost" className={quickButton} data-testid="board-mindmap-quick-sibling" disabled={treeBlocked} aria-keyshortcuts="Enter" title="新增同级主题 (Enter)" onClick={() => add('add-sibling')}>同级</Button>}
-      {onRename && <Button variant="ghost" className="size-11" data-testid="board-mindmap-rename" disabled={blocked || node.locked} aria-label="编辑主题" aria-keyshortcuts="F2" title="编辑主题 (F2)" onClick={() => onRename(node.id)}><Pencil aria-hidden className="size-4" /></Button>}
+      <Button variant="ghost" className={quickButton} data-testid="board-mindmap-quick-child" disabled={addBlocked} aria-keyshortcuts="Tab" title="新增子主题 (Tab)" onClick={() => add('add-child')}><Plus aria-hidden className="size-4" />子主题</Button>
+      {!isRoot && <Button variant="ghost" className={quickButton} data-testid="board-mindmap-quick-sibling" disabled={addBlocked} aria-keyshortcuts="Enter" title="新增同级主题 (Enter)" onClick={() => add('add-sibling')}>同级</Button>}
+      {onRename && <Button variant="ghost" className="size-11" data-testid="board-mindmap-rename" disabled={blocked || editing || node.locked} aria-label="编辑主题" aria-keyshortcuts="F2" title="编辑主题 (F2)" onClick={() => onRename(node.id)}><Pencil aria-hidden className="size-4" /></Button>}
       {!!childIds.length && <Button variant="ghost" className={quickButton} data-testid="board-mindmap-quick-collapse" disabled={treeBlocked} aria-label={foldLabel} aria-expanded={!collapsed} title={foldLabel} onClick={toggleFold}><FoldIcon aria-hidden className="size-4" />{collapsed && hiddenCount}</Button>}
     </div>}
     <Dialog open={sourceOpen} onOpenChange={setSourceOpen}>

@@ -21,7 +21,8 @@
     "up": "tsx src/cli.ts up",
     "doctor": "tsx src/cli.ts doctor",
     "start": "tsx src/cli.ts up",
-    "aidt": "tsx src/aidt-cli.ts"
+    "aidt": "tsx src/aidt-cli.ts",
+    "meeting": "cargo run --locked --manifest-path ../../apps/local-meeting/Cargo.toml"
   },
   "dependencies": {
     "@electric-sql/pglite": "0.5.8",

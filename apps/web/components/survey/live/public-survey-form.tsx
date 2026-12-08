@@ -1,4 +1,5 @@
 "use client";
+import { surveyQuestionPages } from "@/lib/survey/question-pages";
 import { useI18n } from "@/lib/i18n/provider";
 import { LanguageSwitcher } from "@/components/shell/language-switcher";
 import { displaySurveyRuntimeError } from "@/lib/survey/display-runtime-error";
@@ -6,6 +7,7 @@ import { displaySurveyMessage, type SurveyDisplayMessage } from "@/lib/survey/di
 import { displaySurveyAnswerMessage } from "@/lib/survey/display-answer-message";
 import * as React from "react";
 import type { survey } from "@repo/contracts";
+import { SurveySubmissionInputSchema } from "@repo/contracts/survey-runtime";
 import {
   validateSurveyAnswer,
   visibleSurveyQuestions,
@@ -37,11 +39,17 @@ export function PublicSurveyForm({ token }: { token: string }) {
   const [busy, setBusy] = React.useState(false);
   const [pendingMaterialOperations, setPendingMaterialOperations] = React.useState(0);
   const [done, setDone] = React.useState(false);
+  const submittedHere = React.useRef(false);
+  const confirmation = React.useRef<HTMLElement>(null);
+  React.useEffect(() => {
+    if (done && submittedHere.current) confirmation.current?.focus();
+  }, [done]);
   const [page, setPage] = React.useState(0);
   const [submissionId] = React.useState(() => crypto.randomUUID());
   const uploadSession = React.useRef<Promise<string>>();
   const uploadToken = React.useRef<string>();
-  const started = React.useRef(Date.now());
+  const [attachmentNames, setAttachmentNames] = React.useState<Record<string, string>>({});
+  const started = React.useRef(0);
   const locked = React.useRef(false);
   const [loadAttempt, setLoadAttempt] = React.useState(0);
   React.useEffect(() => {
@@ -51,7 +59,11 @@ export function PublicSurveyForm({ token }: { token: string }) {
       { sessionToken: null },
     )
       .then((value) => {
-        if (active) { setData(value); setDone(!!value.alreadySubmitted); }
+        if (active) {
+          started.current = performance.now();
+          setData(value);
+          setDone(!!value.alreadySubmitted);
+        }
       })
       .catch((e) => {
         if (active) setError(e instanceof Error ? e : { key: "survey.runtimeError.network" });
@@ -61,13 +73,7 @@ export function PublicSurveyForm({ token }: { token: string }) {
     };
   }, [token, loadAttempt]);
   const visible = visibleSurveyQuestions(data?.questions ?? [], answers);
-  const pages: survey.SurveyWorkflowQuestion[][] = [[]];
-  for (const question of visible) {
-    if (question.type === "page_break") {
-      if (pages[pages.length - 1]!.length) pages.push([]);
-    } else pages[pages.length - 1]!.push(question);
-  }
-  if (pages.length > 1 && !pages.at(-1)?.length) pages.pop();
+  const pages = surveyQuestionPages(visible);
   const hasValidationErrors = visible.some(question => errors[question.id]?.length);
   const currentPage = Math.min(page, pages.length - 1);
   const pageIndicator = React.useRef<HTMLParagraphElement>(null);
@@ -117,6 +123,7 @@ export function PublicSurveyForm({ token }: { token: string }) {
         attachmentId: string;
         name: string;
       };
+      setAttachmentNames(current => ({ ...current, [result.attachmentId]: result.name }));
       return { id: result.attachmentId, name: result.name };
     } finally {
       setPendingMaterialOperations((n) => n - 1);
@@ -151,12 +158,17 @@ export function PublicSurveyForm({ token }: { token: string }) {
       if (targetPage >= 0) setPage(targetPage);
       requestAnimationFrame(() => {
         const question = questions.find((item) => item.id === first);
-        const row = question?.config?.rows?.find((item) =>
-          next[first]?.some((message) => message.includes(item.label)),
-        );
-        const element = document.getElementById(
-          row ? `answer-${first}-${row.id}` : `answer-${first}`,
-        );
+        if (!question) return;
+        const key = question.type.startsWith("matrix_") ? "rows" : "fields";
+        const value = answers[first];
+        const parts = value && typeof value === "object" && !Array.isArray(value) ? value : {};
+        const invalid = question.config?.[key]?.find(field => {
+          const part = parts[field.id];
+          const isolated = { ...question, required: field.required ?? question.required,
+            config: { ...question.config, [key]: [field] } };
+          return validateSurveyAnswer(isolated, part === undefined ? {} : { [field.id]: part }).length > 0;
+        });
+        const element = document.getElementById(invalid ? `answer-${first}-${invalid.id}` : `answer-${first}`);
         element?.scrollIntoView?.({ behavior: "smooth", block: "center" });
         element?.focus();
       });
@@ -195,10 +207,14 @@ export function PublicSurveyForm({ token }: { token: string }) {
             answers: Object.entries(answers)
               .filter(([id]) => ids.has(id))
               .map(([questionId, value]) => ({ questionId, value })),
-            durationSeconds: Math.floor((Date.now() - started.current) / 1000),
+            durationSeconds: Math.min(
+              SurveySubmissionInputSchema.shape.durationSeconds.removeDefault().maxValue ?? Infinity,
+              Math.max(0, Math.floor((performance.now() - started.current) / 1000)),
+            ),
           },
         },
       );
+      submittedHere.current = true;
       setDone(true);
     } catch (err) {
       setError(err instanceof Error ? err : { key: "survey.public.submitFailed" });
@@ -224,7 +240,7 @@ export function PublicSurveyForm({ token }: { token: string }) {
           }}>{t("survey.public.retry")}</Button>
         )}
         {done ? (
-          <section role="status" className="py-12 text-center text-16">
+          <section ref={confirmation} tabIndex={-1} role="status" className="py-12 text-center text-16">
             <SurveySuccessMarkdown markdown={data?.successMessageMarkdown ?? t("survey.public.success")}/>
           </section>
         ) : data ? (
@@ -246,6 +262,7 @@ export function PublicSurveyForm({ token }: { token: string }) {
                   value={answers[question.id]}
                   errors={errors[question.id]?.map(message => displaySurveyAnswerMessage(question, message, t))}
                   upload={upload}
+                  attachmentNames={attachmentNames}
                   removeUpload={removeUpload}
                   onChange={(value) => {
                     setAnswers((current) => ({
@@ -259,7 +276,7 @@ export function PublicSurveyForm({ token }: { token: string }) {
                   }}
                 />
               ))}
-              <div className="flex flex-wrap gap-3">
+              <div className="flex flex-wrap gap-3 max-sm:[&_button]:min-h-11">
                 {currentPage > 0 && (
                   <Button
                     type="button"
@@ -274,7 +291,7 @@ export function PublicSurveyForm({ token }: { token: string }) {
                     {t("survey.public.next")}
                   </Button>
                 ) : (
-                  <Button variant="primary" type="submit" disabled={busy || !!pendingMaterialOperations}>
+                  <Button variant="primary" type="submit" aria-busy={busy} disabled={busy || !!pendingMaterialOperations}>
                     {busy ? t("survey.public.submitting") : t("survey.public.submit")}
                   </Button>
                 )}

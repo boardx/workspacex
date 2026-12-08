@@ -8,6 +8,7 @@ import { useBoardMenuRef } from "./use-board-menu-avoidance";
 import {DropdownMenu,DropdownMenuTrigger,DropdownMenuContent,DropdownMenuItem} from '@/components/ui/dropdown-menu';
 import {BoardToolPopover} from './board-tool-popover';
 import {BoardHelp} from './board-help';
+import {BoardHeaderPresence,type BoardHeaderPresenceProps} from './board-header-presence';
 import {BoardShareDialog} from './board-share-dialog';
 import {BoardSyncIndicator,type BoardSyncVisualState,type BoardSyncPhase} from './board-sync-indicator';
 function mediaStore(query: string) {
@@ -24,7 +25,7 @@ function mediaStore(query: string) {
 const compactHeader = mediaStore('(max-width: 1279px)');
 const narrowHeader = mediaStore('(max-width: 639px)');
 const serverMatches = () => false;
-export function BoardEditorHeader({boardId,canManageSharing,title,status,readOnly,syncState,syncPhase,syncDetails,onRetrySync,onBack,backLabel="返回白板列表",onImport,onTitleChange,history,peers,following,more,userAvatar,shortcutScope}:{boardId:string;canManageSharing?:boolean;title:string;status:string;readOnly:boolean;syncState?:BoardSyncVisualState;syncPhase?:BoardSyncPhase;syncDetails?:string;onRetrySync?:()=>void;onBack?:()=>void;backLabel?:string;onImport?:()=>void;onTitleChange?:(value:string)=>void;history:ReactNode;peers:ReactNode;following?:{name:string;stop:()=>void};presentation?:ReactNode;more:ReactNode;userAvatar?:ReactNode;shortcutScope?:RefObject<HTMLElement>}){
+export function BoardEditorHeader({boardId,canManageSharing,title,status,readOnly,syncState,syncPhase,syncDetails,onRetrySync,onBack,backLabel="返回白板列表",onImport,onTitleChange,history,presence,following,more,userAvatar,shortcutScope}:{boardId:string;canManageSharing?:boolean;title:string;status:string;readOnly:boolean;syncState?:BoardSyncVisualState;syncPhase?:BoardSyncPhase;syncDetails?:string;onRetrySync?:()=>void;onBack?:()=>void;backLabel?:string;onImport?:()=>void;onTitleChange?:(value:string)=>void;history:ReactNode;presence?:BoardHeaderPresenceProps;following?:{name:string;stop:()=>void};presentation?:ReactNode;more:ReactNode;userAvatar?:ReactNode;shortcutScope?:RefObject<HTMLElement>}){
  const moreButtonRef=useRef<HTMLButtonElement>(null);
  const [draftTitle,setDraftTitle]=useState(title);
  const [renaming,setRenaming]=useState(false);
@@ -60,16 +61,15 @@ export function BoardEditorHeader({boardId,canManageSharing,title,status,readOnl
   {!narrow && <div className="flex shrink-0 items-center gap-1 border-l border-border pl-2 max-sm:hidden [&_button]:min-h-10 [&_button]:min-w-10 [&_button]:rounded-xl [&_button]:px-2">{history}</div>}
   <BoardSyncIndicator status={status} readOnly={readOnly} syncState={syncState} syncPhase={syncPhase} syncDetails={syncDetails} onRetry={onRetrySync}/>
   <div className="ml-auto flex shrink-0 items-center gap-0 min-[360px]:gap-1 sm:gap-2">
-   {!compact && peers}
+   {presence && <BoardHeaderPresence compact={compact} {...presence} />}
    <BoardShareDialog boardId={boardId} canManage={canManageSharing}/>
-   <BoardToolPopover label="白板操作" trigger={
+   <BoardToolPopover label="白板操作" showChevron={false} trigger={
     <Button ref={moreButtonRef} data-board-global-actions variant="ghost" size="icon" aria-label="更多白板操作" title="更多白板操作" className="min-h-11 min-w-11 rounded-xl"><MoreHorizontal style={{width:20,height:20}}/></Button>
    }>
     {narrow && history && <section aria-label="编辑历史" className="mb-4">
      <h3 className="mb-2 text-13 font-medium">编辑历史</h3>
      <div className="flex gap-1">{history}</div>
     </section>}
-    {compact && <section aria-label="在线成员" className="mb-4 space-y-2"><h3 className="text-13 font-medium">在线成员</h3>{peers}</section>}
     {more}
    </BoardToolPopover>
    <BoardHelp shortcutScope={shortcutScope}/>
