@@ -176,7 +176,9 @@ function OutputWithActions({ document: doc, target, token, canEdit, template, su
       <Button type="button" size="xs" variant="outline" disabled={!saved || !templateReady || printing} onClick={() => void print()}><Printer aria-hidden className="size-3.5" />{printLabel}</Button>
     </div>;
   return <section data-output-id={doc.id} data-testid={finding ? "aidt-interview-finding" : doc.code === "2-1" ? "aidt-interview-question-list" : undefined} className="min-w-0 space-y-2">
-    {controls}
+    {doc.code === "2-1" ? <header className="flex flex-wrap items-center justify-between gap-3 py-3">
+      <h3 className="font-semibold">{doc.title}</h3>{controls}
+    </header> : controls}
     {saved && <AidtOutputSheet {...sheetProps} paperRef={sheet} />}
     {saved && doc.details}
     {!mode && <>{message && <p role="status" className="text-13">{message}</p>}

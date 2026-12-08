@@ -509,13 +509,16 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
             }}>编辑问题</Button>}</div>}
       </div>}
       {!showTurn && !round && !outlinePending && !artifactConfirmed && !state.proposal && !materialPrompt && <p>{state.waitingFor || state.currentField?.prompt}</p>}
-      {state.confirmed.interviewQuestions && stageId === 2 && <details data-testid="aidt-approved-outline"><summary>已确认的{materials.observation ? "观察计划" : "访谈提纲"}</summary>
+      {!interviewFlow && state.confirmed.interviewQuestions && stageId === 2 && <details data-testid="aidt-approved-outline"><summary>已确认的{materials.observation ? "观察计划" : "访谈提纲"}</summary>
         <AidtInterviewQuestionList adopted={state.confirmed.interviewQuestions} observation={materials.observation} /></details>}
       {materials.recordForm}
       {interviewFlow && materials.interviewPhase === 2 ? <section className="space-y-3 rounded-xl border bg-white p-4 shadow-sm">
         <h3 className="font-semibold">阶段 2/3 · 执行录音访谈（实时转录）</h3>
         <p>按右侧提纲开展访谈。现场访谈可录音并实时转写；已有录音可作为对话附件发送并转写。已有文字笔记可直接粘贴到下方。</p>
         {materials.composerTools}{materials.notesPanel}{materials.transcript}
+      </section> : interviewFlow && materials.interviewPhase === 3 ? <section className="space-y-3 rounded-xl border bg-white p-4 shadow-sm">
+        <h3 className="font-semibold">阶段 3/3 · 制作人物发现卡（2–2）</h3>
+        {materials.notesPanel}{materials.transcript}
       </section> : <>{materials.transcript}{materials.composerTools}</>}
 
       {!interviewFlow && !round && !!Object.keys(state.confirmed).length && !artifactConfirmed && <details className="text-13"><summary className="cursor-pointer">已核对的材料（{Object.keys(state.confirmed).length}）</summary><dl className="mt-2 space-y-2">{Object.entries(state.confirmed).map(([id, value]) => <div key={id}><dt className="font-medium">{label(id)}</dt><dd className="whitespace-pre-wrap break-words">{aidtGuideDisplayValue(id, value)}</dd></div>)}</dl></details>}
