@@ -44,11 +44,17 @@ class Host:
    core.atomic(attempt/'missing-config.json',{'missing':missing});raise ValueError('REQUIRED_CONFIG_MISSING')
   for service,role in self.c['services'].items():
    s=model['services'][service];s['image']=images[role]['imageId'];s.pop('build',None);s['pull_policy']='never'
+  source_revision=next(iter(sources))
+  candidate_marker=self.c['environment']=='devapp'
+  if candidate_marker:
+   web=next(service for service,role in self.c['services'].items() if role=='web')
+   model['services'][web].setdefault('environment',{})['WORKSPACEX_DEPLOYMENT_MARKER']=source_revision
   # Compose config JSON has already escaped literal dollars for another Compose read.
   release_config=self.root/'config/releases'/attempt.name;release_config.mkdir(mode=0o700,parents=True)
   model,config_refs=configuration.freeze(model,self.c.get('configurationMounts',[]),release_config/'files')
   path=release_config/'compose.json';core.atomic(path,model)
-  candidate={'tag':tag,'sourceRevision':next(iter(sources)),'images':{s:images[r]['imageId'] for s,r in self.c['services'].items()},'compose':str(path),'composeSha256':engine.sha_file(path),'apiImage':images['api']['imageId'],'externalConfiguration':config_refs}
+  candidate={'tag':tag,'sourceRevision':source_revision,'images':{s:images[r]['imageId'] for s,r in self.c['services'].items()},'compose':str(path),'composeSha256':engine.sha_file(path),'apiImage':images['api']['imageId'],'externalConfiguration':config_refs}
+  if candidate_marker:candidate['publicDeploymentMarker']=source_revision
   self.run(self.compose(candidate)+['config','--quiet']);return candidate
  def baseline(self,attempt):
   state=self.root/'config/versions.json'
@@ -94,6 +100,14 @@ class Host:
   consumer.trusted(version['compose'],private=True)
   engine.trusted_file(version['compose'],version['composeSha256'])
   engine.verify_runtime(self.d,self.compose(version)[1:],self.c['services'],version['images'],{**self.c,'verificationCommand':None})
+  marker=version.get('publicDeploymentMarker')
+  if self.c.get('environment')=='devapp' and marker is not None:
+   need(marker==version['sourceRevision'],'DEVAPP_MARKER_SOURCE_MISMATCH')
+   try:
+    engine.health({'url':'https://devapp.boardx.us/.well-known/workspacex-deployment',
+                   'expected':{'deploymentMarker':marker}})
+   except Exception as error:
+    raise ValueError('DEVAPP_PUBLIC_MARKER_MISMATCH') from error
  def verify_config(self,version):
   command=self.compose(version)[1:]
   rendered=self.d.json(command+['config','--format','json'])
