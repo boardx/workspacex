@@ -420,7 +420,10 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
   const progressFields = interviewFlow ? fields.filter(field => !["interviewQuestions", "observationFinding"].includes(field.id)).map(field =>
     field.id === "goal" ? { ...field, label: "想了解什么" } : field.id === "quote" ? { ...field, label: "一句原话" } : field) : fields;
   const interview = materials.interview;
-  const confirmed = { participant: interview?.participantRole || interview?.displayName || "", goal: interview?.goal || "", ...state?.confirmed };
+  const confirmed = { ...state?.confirmed,
+    participant: state?.confirmed.participant || interview?.participantRole || interview?.displayName || "",
+    goal: state?.confirmed.goal || interview?.goal || (interview?.guideConfirmed ? interview.adopted : ""),
+  };
   const progressState = state && interviewFlow ? { ...state, confirmed, currentField: progressFields.find(field => !confirmed[field.id as keyof typeof confirmed]) ?? null } : state;
   const progress = progressState && state && <AidtMaterialProgress state={progressState} fields={progressFields} showUpcoming={stageId === 1 || interviewFlow}
     disabled={disabled} edit={!readOnly && (showTurn || outlinePending) ? async (field, value, revision) => {
@@ -472,7 +475,7 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
             return true;
           } catch (cause) { setError(guideError(cause, "本轮回答未保存，请核对后重试。")); }
         }} />}
-      {interviewFlow && <ol aria-label="访谈阶段" className="flex flex-wrap items-center gap-2 rounded-xl border p-3">
+      {interviewFlow && <ol aria-label="访谈阶段" className="sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded-xl border bg-card p-3">
         {phaseNames.map((name, index) => <li key={name} className="flex items-center gap-2" aria-current={index + 1 === materials.interviewPhase ? "step" : undefined}>
           {index > 0 && <span aria-hidden="true" className="text-muted-foreground">→</span>}
           <span className={"rounded-full border px-3 py-1 text-13 font-semibold " + (index + 1 === materials.interviewPhase
