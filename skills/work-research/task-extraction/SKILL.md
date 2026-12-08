@@ -1,6 +1,6 @@
 ---
 name: task-extraction
-version: 1.0.1
+version: 1.0.2
 capability_id: WX-WORK-S017
 metadata:
   work:
@@ -616,6 +616,12 @@ metadata:
 机器契约由本文件 frontmatter 的 `metadata.work` 提供。业务规则与跨字段校验见实体文档：
 - 输入契约：`requirements/work-stack-v2/skills/S017-task-extraction.md` 「输入契约」一节
 - 输出契约：`requirements/work-stack-v2/skills/S017-task-extraction.md` 「输出契约」一节
+
+### 先校验会议纪要来源
+
+在 `meeting-commitments` 模式中，先通过本次已授权的读取取得 S006 记录，核对记录的 `recordId`。记录 ID 无法核对或来源无法读取时，返回 `S017_SOURCE_FORBIDDEN`，不提取任务。调用方提供的纪要内容不能代替授权读取。
+
+提取前逐字比较读回记录的 `materialRef.contentDigest` 与输入的 `meetingRecordRef.contentDigest`。摘要不符时，立即返回 `{"error":{"code":"S017_SOURCE_DIGEST_MISMATCH"}}`，不输出 `taskCandidates` 或其他部分结果。禁止用输入中的摘要覆盖读回摘要。
 
 ## 依赖（能力分类，ADR-120）
 

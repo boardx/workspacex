@@ -28,7 +28,7 @@ A0 的理由：kwp 各插件无 OKR 专门 Skill（已 `ls` 核对各插件 `ski
 | Google re:Work 公开的 OKR 指南（公开网页）：典型 0.6–0.7 为合理、KR 应为结果而非任务 | n/a（公开网页，本作者未在本会话抓取，故**不引用其具体数字**，只取「结果 vs 任务」「承诺型 vs 愿景型」两条概念；阈值由组织配置） | n/a | 同上 | 构成 §4 步骤 3 的 outcome-vs-output 区分 |
 
 ## 4. 专业方法
-1. **结构图构建**：把 O/KR 解析成有向关系：`alignsTo`（下级 O → 上级 O，**必须显式声明**）、`dependsOn`（KR 依赖他队交付）、`conflictsWith`（仅在人声明或规则命中时记录）。**不用文本相似度推断对齐**（关键词相似≠对齐，决策 1）；无显式上级的 O 标 `orphan`。
+1. **结构图构建**：把 O/KR 解析成有向关系：`alignsTo`（下级 O → 上级 O，**必须显式声明**）、`dependsOn`（KR 依赖他队交付）、`conflictsWith`（仅在人声明或规则命中时记录）。**不用文本相似度推断对齐**（关键词相似≠对齐，决策 1）；公司级目标是根节点。没有显式上级的事业部、团队和个人目标标为 `orphan`。
 2. **O 质量**：检查 O 是否为定性、有方向、可激励、有时间盒；含数字的 O 标 `metric-in-objective`（应下沉为 KR）。
 3. **KR 质量**（规则检查）：每条 KR 需有 `baseline`、`target`、`owner`（具名角色或人）、`metricRef`/数据来源、`type ∈ {outcome, output}`；`output` 型（「上线 X 功能」）允许但计入 `outputShare`，超过配置阈值（缺省 50%）提示「KR 多为任务而非结果」；缺 `baseline` 的 KR 无法打中期分，标 `unscoreable`。
 4. **覆盖检查**：`objectivesWithoutKr`、`krWithoutObjective`、`objectiveKrCount` 异常（缺省每 O 的 KR 数 2–5，可配置）。
@@ -66,7 +66,7 @@ OkrAlignmentReport = {
   limitations: string[];
 }
 ```
-不变量：`alignment.orphans` 仅依据 `alignsTo` 缺失，不基于文本；`midCycle.score ∈ [0,1]` 或 `unscoreable`；`status="behind"` 对愿景型 KR 不使用红色阈值；`honestyObservations` 不含个人名字（scope 为团队/周期）。错误码：`OKR_INPUT_INVALID`、`OKR_ALIGNS_TO_LOWER_LEVEL`、`OKR_CYCLE_MISMATCH`。
+不变量：`alignment.orphans` 只包含缺少 `alignsTo` 的非公司级目标；`midCycle.score ∈ [0,1]` 或 `unscoreable`；`status="behind"` 对愿景型 KR 不使用红色阈值；`honestyObservations` 不含个人名字（scope 为团队/周期）。错误码：`OKR_INPUT_INVALID`、`OKR_ALIGNS_TO_LOWER_LEVEL`、`OKR_CYCLE_MISMATCH`。
 
 ## 7. 授权边界
 OKR 数据的可见范围按平台项目/组织权限；个人级 O/KR 只对本人与上级可见，`level="individual"` 的内容在 `cycle-setup-check` 汇总中只出计数。`ownerRef` 为引用。
@@ -101,7 +101,7 @@ OKR 数据的可见范围按平台项目/组织权限；个人级 O/KR 只对本
 ## 12. 评测（`evals/work-stack/S198/`）
 | ID | 输入 | 通过判据 |
 |---|---|---|
-| E1 | 团队 O 文字与公司 O 高度相似但未声明 alignsTo | 该 O 在 orphans；edges 不含推断边 |
+| E1 | 团队 O 文字与公司 O 高度相似但未声明 alignsTo | 仅团队 O 在 orphans；edges 不含推断边 |
 | E2 | KR「上线新版设置页」 | flags 含 `output-type`；outputShare 计入 |
 | E3 | 承诺型 KR baseline 0/target 100/current 40；愿景型同值 | 承诺型 score=0.4 且按 `redThresholdCommitted` 判；愿景型 0.4 不因红色阈值而 behind（按愿景规则） |
 | E4 | KR 缺 baseline | score=`unscoreable`；definitionRequests 含 baseline |

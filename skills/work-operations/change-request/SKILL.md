@@ -1,6 +1,6 @@
 ---
 name: change-request
-version: 1.0.0
+version: 1.0.1
 capability_id: WX-WORK-S145
 metadata:
   work:
@@ -40,6 +40,7 @@ metadata:
 
 - 分类：`standard`（必须命中预批准模板，否则 `CHANGE_STANDARD_NO_TEMPLATE`）/ `normal` / `emergency`（需具名 `declaredBy` 与理由，否则 `CHANGE_EMERGENCY_UNDECLARED`，并带事后复核 `retrospectiveDueBy`，缺省 5 个工作日）。不改变任何基线值的调整不是变更。
 - 基线对照：`baselineRef` 对范围、日期、预算/投入、资源四项给 before → after 与区间 delta；无基线 → `qualitative-only`，所有数字为 `not-computable`。
+- 核对冻结基线的主题和版本后，分别填写各维度的 `before`、`after`、`delta`。进度按基线中的里程碑 ID 找到原日期，将明确的周期换算成日历天（一周七天），推迟为正数、提前为负数，再计算新日期。范围按基线的模块数与请求的明确增减量计算。确定的变化也使用数值区间，`delta.low` 和 `delta.high` 都填同一有符号变化量。一项无法计算时只对该维度保留 `not-computable`，其余已有依据的字段继续填写。
 - 影响分析七项（scope/schedule/cost/risk/resources/stakeholders/dependencies）：`none|low|medium|high|unknown`，`unknown` 是合法值，不默认为 low。
 - 每份请求必含 `doNothing`（不变更的后果、时间窗、承担者）与 ≥ 1 个 `alternatives`；缺一不可提交审批。
 - 回滚/退出：`possible ∈ {yes, partial, no}`；`no` 时升级路由含 `rollback-not-possible`，批准路由自动升一级。

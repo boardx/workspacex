@@ -1,6 +1,6 @@
 ---
 name: metrics-review
-version: 1.0.3
+version: 1.0.4
 capability_id: WX-WORK-S072
 metadata:
   work:
@@ -792,7 +792,9 @@ metadata:
 
 比较前先读取指标引用的授权定义版本及其变更历史。若历史显示口径在当前或对比窗口内变更，立即将该指标的 `verdict` 定为 `incomparable`、`movement` 定为 `not-evaluated`，在 `reasons` 中写 `definition-changed`，将匹配的变更时间逐项填入 `definitionChangedAt`。该指标不得进入 `headline`；在 `recommendedChecks` 中为它填写 `request-definition-fix`。调用方事件日志只提供线索，口径变更结论以已读取的定义历史为准。
 
-定稿后用确定性计算生成 `reportDigest`：移除摘要字段，递归按键排序所有 JSON 对象，保留数组顺序，将紧凑 JSON 的 UTF-8 字节计算 SHA-256。报告的窗口、证据和计算回执先写入，再计算摘要。回执引用实际的计算输入与脚本版本；缺少计算结果时返回约定的结构化错误。
+若授权数据缺少当前窗口末尾的周期，指标仍是有效输入。把缺失周期列入 `missingDates`，标记 `untrusted` 和 `stale`，保持 `movement: not-evaluated` 并排除在 `headline` 之外。
+
+使用包内的 `scripts/noise-band.mjs` 通过已授权沙盒计算。用 `node /skills/metrics-review/scripts/noise-band.mjs band <JSON 输入文件>` 传入 `{"values":[...],"k":3}`，不足六期时返回空噪声带。按输入和已读取证据构建确定性计算输入，用相同脚本的 `digest` 子命令生成 `computeReceipt.inputDigest`。报告的窗口、证据和计算回执先写入，再用 `digest` 对不含 `reportDigest` 的完整报告计算 SHA-256。将回执绑定到真正运行的脚本版本，缺少计算结果时返回约定的结构化错误。
 
 ## 输入 / 输出契约
 

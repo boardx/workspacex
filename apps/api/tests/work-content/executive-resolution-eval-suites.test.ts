@@ -147,7 +147,7 @@ describe("反证：把样本改坏后 grader 必须判 fail", () => {
     await fails("S011", "E1", (o) => { o.hypotheses.find((h: Json) => h.hypothesisId === "H3").status = "testing"; }); // 仍标 confirmed
     await fails("S011", "E10", (o) => { o.openQuestions = []; });
     await fails("S011", "E6", (o) => { o.personIndex = { 客服: ["u-1"] }; });
-    await fails("S011", "E4", (o) => { o.causalGraph.edges.find((e: Json) => e.edgeId === "e3").relation = "causes"; }); // 两个独立 causes 起点各自不再满足 (a)
+    await fails("S011", "E4G", (o) => { o.causalGraph.edges.find((e: Json) => e.edgeId === "e3").relation = "causes"; }); // 两个独立 causes 起点各自不再满足 (a)
     await fails("S011", "E11", (o) => { o.status = "confirmed"; });
   });
 

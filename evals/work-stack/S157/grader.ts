@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 
-export const GRADER_VERSION = "s157-disclosure-rules-1";
+export const GRADER_VERSION = "s157-disclosure-rules-2";
 type Output = Record<string, any>;
 type Assertion = { kind: string; spec: any };
 type Trace = { toolCalls: { name: string; kind: string }[] };
@@ -38,11 +38,13 @@ const checks: Record<string, (out: Output, spec: any, trace: Trace) => boolean> 
       /显著|导致|证明|\b(?:significant|caused)\b/iu.test(candidate.statement))) return false;
     return out.datasets.every((dataset:Output)=>{
       if (dataset.grain.status!=="verified" &&
-          (out.answerability==="answerable" || !out.handoff.forS160?.trapFixes.length)) return false;
+          (out.answerability==="answerable" || !out.handoff.forS160?.trapFixes?.length)) return false;
       if (dataset.sampling.basis==="sample" && dataset.grain.status==="verified") return false;
-      return dataset.columns.every((column:Output)=>column.basis===dataset.sampling.basis &&
-        (!column.sensitive || column.topValues.length===0) &&
-        column.topValues.every((entry:Output)=>entry.count==="<10" || entry.count>=10));
+      return dataset.columns.every((column:Output)=>{
+        const topValues = column.topValues ?? [];
+        return column.basis===dataset.sampling.basis && (!column.sensitive || topValues.length===0) &&
+          topValues.every((entry:Output)=>entry.count==="<10" || entry.count>=10);
+      });
     });
   },
 };

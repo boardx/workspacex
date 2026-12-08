@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, it } from "vitest";
@@ -6,6 +7,7 @@ import type { LoopbackCaseInput } from "../../src/application/work-eval/loopback
 import type { BriefingInput, Claim, Report } from "../../src/application/work-eval/s020-briefing-types";
 import { s020ExecutiveBriefingLoopback } from "../../src/application/work-eval/s020-loopback";
 import { s171EvidenceReviewLoopback } from "../../src/application/work-eval/s171-loopback";
+import { grade } from "../../../../evals/work-stack/S020/grader";
 
 const root = resolve(__dirname, "../../../../evals/work-stack");
 type Case = { id: string; input: LoopbackCaseInput; fixtureRefs: string[] };
@@ -20,6 +22,45 @@ function setup(id: string, caseId: string) {
   const { toolsUnderTest } = JSON.parse(readFileSync(resolve(dir, "suite.json"), "utf8")) as { toolsUnderTest: string[] };
   return { input: testCase.input, fixture, tools: () => new FixtureToolbox(fixture, toolsUnderTest) };
 }
+
+it("measures the packaged brief body without counting reader metadata", () => {
+  const script = resolve(__dirname, "../../../../skills/work-research/executive-briefing/scripts/measure-brief.mjs");
+  const measure = (bodyUnit: string, draft: object) => {
+    const output = spawnSync(process.execPath, [script], {
+      input: JSON.stringify({ bodyUnit, draft }),
+      encoding: "utf8",
+    });
+    expect(output.status, output.stderr).toBe(0);
+    return JSON.parse(output.stdout) as Record<string, unknown>;
+  };
+  const defaults = { keyPoints: [], conflicts: [], unknowns: [], risks: [], caveats: [] };
+  expect(measure("cjk-chars", {
+    ...defaults, draftKind: "brief", bluf: { text: "毛利下降。预算待核。" },
+    readerQuestion: "这里不应计入正文吗？", keyPoints: [{ text: "预算差异-1,284.6万元。" }],
+    caveats: ["仅供审阅。"], notDecided: "尚未决定。",
+  })).toMatchObject({
+    bodyLength: 22, blufChars: 10,
+    countsBySection: { bluf: 2, keyPoints: 1, caveats: 1, notDecided: 1 },
+  });
+  expect(measure("words", {
+    ...defaults, draftKind: "preliminary-draft", draftNotice: "Draft only.",
+    provisionalLead: { text: "Margin fell. Check again." }, notDecided: "No decision.",
+    readerQuestion: "Is spending on track?",
+  })).toMatchObject({
+    bodyLength: 8, blufChars: 25,
+    countsBySection: { provisionalLead: 2, draftNotice: 1, notDecided: 1 },
+  });
+});
+
+it("rejects a risk reference absent from the verified briefing inputs", async () => {
+  const local = setup("S020", "E4");
+  const input = local.input as unknown as BriefingInput;
+  const accepted = await run(input, local.tools());
+  const assertions = [{ kind: "briefInvariants", spec: input }];
+  expect(grade(assertions, accepted, { toolCalls: [] }).outcome).toBe("pass");
+  const fabricated = { ...accepted, risks: [{ riskId: "invented-risk", text: "未经核验的风险。" }] };
+  expect(grade(assertions, fabricated, { toolCalls: [] }).reason).toContain("I4 risk reference");
+});
 
 it("rejects a modified conflict timestamp, while accepting a corroborated side whose timestamp is unknown", async () => {
   const local = setup("S020", "E6B");
