@@ -42,7 +42,7 @@ async function apiScript(c: LocalConfig, rel: string, args: string[], env: Recor
     command: launch.command,
     args: launch.args,
     cwd: apiDir,
-    env: { ...env, ...launch.env },
+    env,
   });
   for (const line of `${r.stdout}${r.stderr}`.split("\n")) if (line.trim()) log(`[${rel}] ${line}`);
   if (r.code !== 0) throw new Error(`${rel} exited ${String(r.code)}`);

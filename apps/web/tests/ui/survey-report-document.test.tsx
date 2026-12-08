@@ -16,9 +16,11 @@ describe('survey report document',()=>{
   expect(screen.queryByText('page-break 图注')).not.toBeInTheDocument();
   // Image bytes are verified separately; here verify that print keeps the rendered caption text.
   const root=container.querySelector('article')!.cloneNode(true) as HTMLElement;
+  expect(root.textContent).toContain('正在加载图片');
   root.querySelector('img')!.remove();
   const printing=printSurveyReport(root),frame=document.querySelector('iframe')!;
   frame.contentWindow!.print=vi.fn();frame.contentWindow!.focus=vi.fn();
+  expect(frame.contentDocument!.body.textContent).not.toContain('正在加载图片');
   for(const type of types.filter(type=>type!=='page-break')) expect(frame.contentDocument!.body.textContent).toContain(`${type} 图注`);
   await printing;frame.contentWindow!.dispatchEvent(new Event('afterprint'));
  });
@@ -78,15 +80,18 @@ describe('survey report document',()=>{
   expect(blob.size).toBeGreaterThan(1000);
   expect(blob.type).toContain('wordprocessingml');
   const bytes = Buffer.from(await new Promise<ArrayBuffer>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result as ArrayBuffer);reader.onerror=()=>reject(reader.error);reader.readAsArrayBuffer(blob);}));
-  let xml='';
+  let xml='', properties='';
   for(let offset=0;offset<bytes.length-46;offset++) {
     if(bytes.readUInt32LE(offset)!==0x02014b50) continue;
     const nameLength=bytes.readUInt16LE(offset+28),name=bytes.subarray(offset+46,offset+46+nameLength).toString();
-    if(name!=='word/document.xml') continue;
+    if(!['word/document.xml','docProps/core.xml'].includes(name)) continue;
     const local=bytes.readUInt32LE(offset+42),start=local+30+bytes.readUInt16LE(local+26)+bytes.readUInt16LE(local+28);
     const compressed=bytes.subarray(start,start+bytes.readUInt32LE(offset+20));
-    xml=(bytes.readUInt16LE(offset+10)===8 ? inflateRawSync(compressed) : compressed).toString();break;
+    const contents=(bytes.readUInt16LE(offset+10)===8 ? inflateRawSync(compressed) : compressed).toString();
+    if(name==='word/document.xml') xml=contents;
+    else properties=contents;
   }
+  expect(properties).toContain(`<dc:title>${report.title}</dc:title>`);
   for(const type of ['text','gap','table']) expect(xml).toContain(`${type} 图注`);
   expect(xml).not.toContain('page-break 图注');
   expect(xml).toContain('仅反映该受访者反馈');expect(xml).toContain('建议验证：核对具体经历');

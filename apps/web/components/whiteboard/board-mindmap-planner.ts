@@ -11,7 +11,7 @@ export type MindmapAction =
   | { action: 'layout'; treeId: string; selectedId?: string }
   | { action: 'delete-subtree'; nodeId: string }
   | { action: 'import-mermaid'; model: DiagramModel; ids: Record<string, string>; edgeIds: Record<string, string>; position: { x: number; y: number } };
-export interface MindmapPlan { action: MindmapAction['action']; treeId: string; commands: WhiteboardCommand[]; selectedId: string | null }
+export interface MindmapPlan { action: MindmapAction['action']; treeId: string; commands: WhiteboardCommand[]; selectedId: string | null; objects: WhiteboardObject[] }
 const metadata = (treeId: string, collapsed = false) => ({ version: 1 as const, role: 'node' as const, treeId, collapsed });
 function sticky(id: string, treeId: string, text: string, position: { x: number; y: number }, parentId?: string): WhiteboardObject {
   const size = parentId === undefined ? MINDMAP_TOPIC_SIZE.root : parentId === treeId ? MINDMAP_TOPIC_SIZE.branch : MINDMAP_TOPIC_SIZE.topic;
@@ -116,7 +116,7 @@ export function planBoardMindmap(objects: readonly WhiteboardObject[], input: Mi
   }
   if (!commands.length) { const root = byId.get(treeId)!; commands.push({ type: 'geometry', id: treeId, geometry: root.geometry }); }
   if (commands.length > 200) throw new Error('MINDMAP_OPERATION_LIMIT');
-  return { action: input.action, treeId, selectedId, commands };
+  return { action: input.action, treeId, selectedId, commands, objects: [...byId.values()] };
 }
 
 /** Structural moves affect the layout of the whole tree. */
