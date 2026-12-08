@@ -11,6 +11,10 @@ import { KG_CLAIM_KIND_ORDER } from "@/lib/knowledge-graph-view";
 
 export const ORGANIZATION_BRAIN_HREF = "/brain?tab=organization";
 
+export function organizationClaimHref(claimId: string): string {
+  return `${ORGANIZATION_BRAIN_HREF}&claim=${encodeURIComponent(claimId)}`;
+}
+
 type Claim = PersonalKnowledge["claims"][number];
 export type PersonalClaimOrigin = BrainOverview["personalOrigins"][number];
 export type PersonalReplaced = PersonalKnowledge["replaced"][number];

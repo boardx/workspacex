@@ -13,6 +13,7 @@ import {
   retrievalReasonLabels,
   truncateStatement,
 } from "@/lib/knowledge-graph-recall";
+import { organizationClaimHref } from "@/lib/brain-view";
 import { requestOpenClaimSources } from "@/lib/knowledge-graph-events";
 import { graphClaimKindLabel, graphTriStateLabel } from "@/lib/knowledge-graph-copy";
 import { useI18n } from "@/lib/i18n/provider";
@@ -56,7 +57,6 @@ export function AnswerKnowledgeFooter({
   const chips = citedMemories(recalled, cited);
   const citedIds = cited === undefined ? null : new Set(cited);
   const rankById = new Map(recalled.map((memory, index) => [memory.claimId, index + 1] as const));
-  const orgHref = "/brain?tab=organization";
   const originOf = (memory: KgRecalledMemory) => memory.scope === "org" ? t("chatKnowledge.recall.organization") : personalOriginLabel(memory, locale)
     ?? projectOriginLabel(memory, locale)
     ?? t("chatKnowledge.recall.currentConversation");
@@ -87,7 +87,7 @@ export function AnswerKnowledgeFooter({
                 if (m.scope === "org") return (
                   <Button key={m.claimId} asChild size="xs" variant="outline"
                     className="h-auto max-w-full flex-wrap justify-start gap-1 py-0.5 text-11">
-                    <a href={orgHref} title={m.statement} data-testid={`kg-citation-${m.claimId}`}>
+                    <a href={organizationClaimHref(m.claimId)} title={m.statement} data-testid={`kg-citation-${m.claimId}`}>
                       <span className="text-muted-foreground">[{rankById.get(m.claimId)}]</span>
                       <span className="shrink-0 text-muted-foreground" data-testid={`kg-cite-basis-${m.claimId}`}>
                         {citedIds === null ? null : citationBasisPrefix(m, locale)}
@@ -191,7 +191,7 @@ export function AnswerKnowledgeFooter({
                           [{i + 1}] {m.statement}
                         </p>
                         {m.scope === "org" ? (
-                          <Button asChild size="xs" variant="ghost"><a href={orgHref}>{t("chatKnowledge.recall.openOrganization")}</a></Button>
+                          <Button asChild size="xs" variant="ghost"><a href={organizationClaimHref(m.claimId)}>{t("chatKnowledge.recall.openOrganization")}</a></Button>
                         ) : (
                           <Button size="xs" variant="ghost" onClick={() => onOpenSource(m.claimId)}>
                             {t("chatKnowledge.recall.openSource")}

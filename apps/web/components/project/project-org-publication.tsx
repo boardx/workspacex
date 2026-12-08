@@ -8,6 +8,7 @@ import type { MessageKey } from "@/lib/i18n/messages";
 import {
   fetchOrgKnowledge, knowledgeGraphErrorCode, promoteToOrg, type PromotionChoice, type PromotionResults,
 } from "@/lib/knowledge-graph-api";
+import { organizationClaimHref } from "@/lib/brain-view";
 import { ApiError } from "@/lib/api-client";
 import { httpFailureText } from "@/lib/http-failure-text";
 import type { KgClaim } from "@repo/contracts/chat-knowledge-graph";
@@ -22,7 +23,7 @@ type PublicationState =
   | { readonly kind: "busy" }
   | { readonly kind: "compare"; readonly existing: Comparison }
   | { readonly kind: "failed"; readonly failure: Failure; readonly retry?: Choice; readonly existing?: Comparison }
-  | { readonly kind: "saved"; readonly outcome: Outcome };
+  | { readonly kind: "saved"; readonly outcome: Outcome; readonly claimId: string };
 
 const SUCCESS_MESSAGES = {
   promoted: "projectBrain.reason.promoted",
@@ -60,7 +61,6 @@ function PublishAction({ projectId, claim, orgId, orgName }: { projectId: string
   const inFlight = React.useRef(false);
   const claimId = claim.id;
   const testId = `project-brain-promote-org-${claimId}`;
-  const orgHref = "/brain?tab=organization";
   const send = async (choice?: Choice, existing?: Comparison) => {
     if (inFlight.current) return;
     inFlight.current = true;
@@ -80,7 +80,7 @@ function PublishAction({ projectId, claim, orgId, orgName }: { projectId: string
           : null;
         setState({ kind: "compare", existing: { id, statement } });
       } else {
-        setState({ kind: "saved", outcome: result.outcome });
+        setState({ kind: "saved", outcome: result.outcome, claimId: result.personalClaimId });
       }
     } catch (cause) {
       setState({ kind: "failed", failure: { cause }, retry: choice, existing });
@@ -97,7 +97,7 @@ function PublishAction({ projectId, claim, orgId, orgName }: { projectId: string
   if (state.kind === "saved") return (
     <div role="status" className="flex flex-wrap items-center gap-2 text-11 text-muted-foreground" data-testid={resultId}>
       {t(SUCCESS_MESSAGES[state.outcome])}
-      <Button asChild size="xs" variant="ghost"><a href={orgHref}>{t("projectBrain.publishOpenOrg")}</a></Button>
+      <Button asChild size="xs" variant="ghost"><a href={organizationClaimHref(state.claimId)}>{t("projectBrain.publishOpenOrg")}</a></Button>
     </div>
   );
   const comparison = state.kind === "compare" ? state.existing : state.kind === "failed" ? state.existing : undefined;

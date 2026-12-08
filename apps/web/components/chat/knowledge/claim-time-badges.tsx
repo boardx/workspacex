@@ -47,7 +47,7 @@ export function ClaimTimeBadges({ claim }: { claim: Pick<KgClaim, "validFrom" | 
       </Badge>,
     );
     if (due !== null && claim.todoStatus === "open") {
-      parts.push(<span key="due" className="text-10 text-muted-foreground" data-testid="kg-todo-due">{t("chatKnowledge.time.due", { date: due })}</span>);
+      parts.push(<time key="due" dateTime={claim.dueAt ?? undefined} className="text-10 text-muted-foreground" data-testid="kg-todo-due">{t("chatKnowledge.time.due", { date: due })}</time>);
     }
   }
   if (starts !== null) {
@@ -58,11 +58,12 @@ export function ClaimTimeBadges({ claim }: { claim: Pick<KgClaim, "validFrom" | 
   if (claim.expired) {
     parts.push(
       <Badge key="expired" tone="outline" data-testid="kg-claim-expired">
-        {t("chatKnowledge.time.expired")}{until !== null ? t("chatKnowledge.time.expiredUntil", { date: until }) : ""}
+        {t("chatKnowledge.time.expired")}
+        {until !== null ? <time dateTime={claim.validUntil ?? undefined}>{t("chatKnowledge.time.expiredUntil", { date: until })}</time> : null}
       </Badge>,
     );
   } else if (until !== null) {
-    parts.push(<span key="until" className="text-10 text-muted-foreground" data-testid="kg-claim-valid-until">{t("chatKnowledge.time.until", { date: until })}</span>);
+    parts.push(<time key="until" dateTime={claim.validUntil ?? undefined} className="text-10 text-muted-foreground" data-testid="kg-claim-valid-until">{t("chatKnowledge.time.until", { date: until })}</time>);
   }
   if (parts.length === 0) return null;
   return <span className="inline-flex flex-wrap items-center gap-1" data-testid="kg-claim-time">{parts}</span>;

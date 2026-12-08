@@ -3,11 +3,11 @@ import { BrainScreen } from "@/components/brain/brain-screen";
 import { OrganizationMemoryScreen } from "@/components/brain/organization-memory";
 import { resolvePreviewRole } from "@/lib/identity";
 
-export default function BrainPage({ searchParams }: { searchParams: { as?: string; tab?: string } }) {
+export default function BrainPage({ searchParams }: { searchParams: { as?: string; tab?: string; claim?: string } }) {
   const previewRole = resolvePreviewRole(searchParams.as);
   return (
     <AppShell previewRole={previewRole}>
-      {searchParams.tab === "organization" ? <OrganizationMemoryScreen /> : <BrainScreen />}
+      {searchParams.tab === "organization" ? <OrganizationMemoryScreen claimId={typeof searchParams.claim === "string" ? searchParams.claim : undefined} /> : <BrainScreen />}
     </AppShell>
   );
 }

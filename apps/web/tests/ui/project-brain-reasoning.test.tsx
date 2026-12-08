@@ -67,8 +67,8 @@ describe("B3-T3 项目大脑：跨来源推理三区", () => {
     expect(conflicts).toHaveTextContent("德国 9/29 上线");
     expect(conflicts).toHaveTextContent("问卷答卷");
     const link = within(conflicts).getByTestId("project-brain-cross-conflict-conflict:a:b-B-evidence-ev-b1");
-    expect(link).toHaveAttribute("href", "/projects/p1?tab=research&sub=sources&evidence=ev-b1");
-    expect(evidenceHref("p/1", "ev 1")).toBe("/projects/p%2F1?tab=research&sub=sources&evidence=ev%201");
+    expect(link).toHaveAttribute("href", "/projects/p1?tab=brain&evidence=ev-b1");
+    expect(evidenceHref("p/1", "ev 1")).toBe("/projects/p%2F1?tab=brain&evidence=ev%201");
 
     const gaps = screen.getByTestId("project-brain-gaps");
     expect(within(gaps).getByTestId("project-brain-gap-h1-suggestion")).toHaveTextContent("只有对话支持，建议用访谈或问卷验证。");
@@ -79,7 +79,7 @@ describe("B3-T3 项目大脑：跨来源推理三区", () => {
     expect(steps).toHaveLength(3);
     expect(steps[0]).toContain("前提");
     expect(steps[2]).toContain("推论");
-    expect(within(chains).getByTestId("project-brain-chain-d1-step-0-cite-evidence-ev-f")).toHaveAttribute("href", "/projects/p1?tab=research&sub=sources&evidence=ev-f");
+    expect(within(chains).getByTestId("project-brain-chain-d1-step-0-cite-evidence-ev-f")).toHaveAttribute("href", "/projects/p1?tab=brain&evidence=ev-f");
   });
 
   it("没有 evidenceId 的引用回退到来源抽屉（按 claimId 取来源）", async () => {

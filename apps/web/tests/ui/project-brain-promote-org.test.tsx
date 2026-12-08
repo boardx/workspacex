@@ -61,7 +61,7 @@ describe("B2-S4 记到组织记忆", () => {
     fireEvent.click(screen.getByTestId("project-brain-publish-confirm-c1"));
     await waitFor(() => expect(promoteToOrg).toHaveBeenCalledWith("p1", ["c1"], undefined));
     expect(await screen.findByTestId("project-brain-promote-org-result-c1")).toHaveTextContent("已记到组织记忆");
-    expect(screen.getByRole("link", { name: "查看组织记忆" })).toHaveAttribute("href", "/brain?tab=organization");
+    expect(screen.getByRole("link", { name: "查看组织记忆" })).toHaveAttribute("href", "/brain?tab=organization&claim=g-1");
     expect(screen.queryByTestId("project-brain-promote-org-c1")).toBeNull();
     expect(screen.getByTestId("project-brain-promote-org-c2")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("project-brain-promote-org-c2"));

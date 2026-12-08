@@ -105,8 +105,8 @@ it("labels organization knowledge and searches subject aliases within the select
  expect(screen.getByRole("heading", { name: "Organization brain" })).toBeVisible();
  expect(screen.getByText("Current organization: Team org")).toBeVisible();
  const historical = await screen.findByTestId("brain-org-claim-historical");
- expect(within(historical).getByText("Expired")).toBeVisible();
- expect(within(historical).getByText(/Valid until/)).toHaveAttribute("dateTime", "2026-10-01T00:00:00.000Z");
+ expect(within(historical).getByTestId("kg-claim-expired")).toHaveTextContent("Expired");
+ expect(within(historical).getByText(/through/)).toHaveAttribute("dateTime", "2026-10-01T00:00:00.000Z");
  const procedure = screen.getByTestId("brain-org-claim-procedure");
  expect(within(procedure).getByText("Confirmed", { exact: true })).toBeVisible();
  expect(within(procedure).getByText("Service platform")).toBeVisible();
@@ -146,4 +146,17 @@ it("suppresses results when the response identifies a different organization", a
  show(<OrganizationMemoryScreen />);
  expect(await screen.findByRole("alert")).toHaveTextContent("permission");
  expect(screen.queryByText("Publish from org-other")).toBeNull();
+});
+
+
+it("shows only the linked organization record and explains a missing one", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => json(sampleOrganization("org"))));
+  const wrapper = (claimId: string) => <I18nProvider initialLocale="en"><OrganizationMemoryScreen claimId={claimId} /></I18nProvider>;
+  const view = render(wrapper("procedure"));
+  expect(await screen.findByTestId("brain-org-claim-procedure")).toBeVisible();
+  expect(screen.queryByTestId("brain-org-claim-historical")).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "View all organization knowledge" })).toHaveAttribute("href", "/brain?tab=organization");
+  view.rerender(wrapper("not-in-organization"));
+  expect(screen.getByText(/This entry is unavailable/)).toBeVisible();
+  expect(screen.queryByTestId("brain-org-claim-procedure")).not.toBeInTheDocument();
 });

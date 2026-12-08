@@ -268,7 +268,7 @@ export function reasoningView(claims: readonly KgClaim[]): { conflicts: KgClaim[
 
 /** 来源页的深链：T1 的「研究洞察 › 来源」读 `evidence=` 参数定位到那条证据。这里只负责生成链接。 */
 export function evidenceHref(projectId: string, evidenceId: string): string {
-  return `/projects/${encodeURIComponent(projectId)}?tab=research&sub=sources&evidence=${encodeURIComponent(evidenceId)}`;
+  return `/projects/${encodeURIComponent(projectId)}?tab=brain&evidence=${encodeURIComponent(evidenceId)}`;
 }
 
 const sourceLabels = (kinds: readonly ProjectEvidenceSourceKind[], locale: Locale = "zh-CN"): string => kinds.map((k) => projectEvidenceKindLabel(k, locale)).join(" / ");

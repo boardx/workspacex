@@ -1,0 +1,111 @@
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { expect, test, type Page } from "@playwright/test";
+import { knowledgeGraph } from "@repo/contracts/chat-knowledge-graph";
+import { FULLSTACK_E2E as F } from "./fullstack-smoke-fixture";
+import { setShellLocale } from "./shell-locale";
+
+const statement = `${F.publishedMemoryFixturePrefix}要求交付团队提前两个工作日完成上线复核`;
+const question = `按照${F.publishedMemoryFixturePrefix}，上线复核要提前多久完成？`;
+const title = "灯塔交付材料";
+
+async function createProject(page: Page): Promise<string> {
+  const creation = await page.evaluate(async ({ orgId, name }) => {
+    const response = await fetch("/__fullstack_api/projects", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${window.localStorage.getItem("wsx.sessionToken")}` },
+      body: JSON.stringify({ orgId, name, kind: "general", blueprintVersionId: null }),
+    });
+    return { status: response.status, data: await response.json() } as { status: number; data: { id: string } };
+  }, { orgId: F.orgId, name: title });
+  expect(creation.status).toBe(201);
+  return creation.data.id;
+}
+
+function seedBoardKnowledge(projectId: string, evidenceId: string, claimId: string): void {
+  const database = process.env.PGDATABASE ?? "";
+  const stack = process.env.COMPOSE_PROJECT_NAME ?? "";
+  if (!/^wsx_[0-9a-f]+$/.test(database) || stack !== database.replace("_", "-")) {
+    throw new Error("This fixture requires its own full-stack test database");
+  }
+  execFileSync("docker", ["compose", "-f", "../api/docker-compose.dev.yml", "-p", stack, "exec", "-T", "postgres",
+    "psql", "-U", "postgres", "-d", database, "-v", "ON_ERROR_STOP=1",
+    "-v", `org=${F.orgId}`, "-v", `owner=${F.brainPublicationUserId}`, "-v", `project=${projectId}`,
+    "-v", `evidence=${evidenceId}`, "-v", `claim=${claimId}`, "-v", `statement=${statement}`, "-v", `title=${title}`,
+  ], { input: `
+    BEGIN;
+    INSERT INTO project_evidence (id, org_id, project_id, source_kind, resource_id, source_ref, excerpt, locator, resource_title)
+    VALUES (:'evidence', :'org', :'project', 'whiteboard_note', :'evidence', :'evidence' || ':note', :'statement', '{"ordinal":4}', :'title');
+    INSERT INTO claims (id, org_id, scope_kind, scope_id, status, statement, tsv, claim_kind, created_by, reviewed_by)
+    VALUES (:'claim', :'org', 'project', :'project', 'accepted', :'statement', wsx_tsvector(:'statement'), 'fact', 'human', :'owner');
+    INSERT INTO claim_project_evidence (claim_id, org_id, evidence_id, stance, source_kind, source_ref, excerpt)
+    VALUES (:'claim', :'org', :'evidence', 'supporting', 'whiteboard_note', :'evidence' || ':note', :'statement');
+    COMMIT;
+  ` });
+}
+
+test("adopts project evidence, publishes the decision, and cites it in a separate Chat", async ({ page }, info) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await page.goto("/login");
+  await page.getByTestId("login-email").fill(F.brainPublicationEmail);
+  await page.getByTestId("login-password").fill(F.brainPublicationPassword);
+  await page.getByTestId("login-submit").click();
+  await expect(page).toHaveURL(/\/home$/);
+  await setShellLocale(page, "zh-CN");
+
+  const projectId = await createProject(page);
+  const evidenceId = `ev_${randomUUID()}`;
+  const claimId = `clm-${randomUUID()}`;
+  seedBoardKnowledge(projectId, evidenceId, claimId);
+  await page.goto(`/projects/${projectId}?tab=brain`);
+  await expect(page.getByTestId(`project-evidence-${evidenceId}`)).toContainText(statement);
+  await page.getByTestId(`project-brain-adopt-${claimId}`).click();
+  await page.getByTestId(`project-brain-adopt-rationale-${claimId}`).fill("把上线前的复核提前量纳入交付验收");
+  const [adoption] = await Promise.all([
+    page.waitForResponse((response) => response.url().endsWith(`/knowledge-graph/projects/${projectId}/decisions`) && response.request().method() === "POST"),
+    page.getByTestId(`project-brain-adopt-confirm-${claimId}`).click(),
+  ]);
+  expect(adoption.ok()).toBe(true);
+  const { decisionClaimId } = knowledgeGraph.adoptProjectDecision.out.parse(await adoption.json());
+  const decisionGroup = page.getByTestId("project-brain-group-decision");
+  await expect(decisionGroup.getByTestId(`project-brain-adopted-from-${decisionClaimId}`)).toContainText("把上线前的复核提前量纳入交付验收");
+  await decisionGroup.getByTestId(`project-brain-sources-${decisionClaimId}`).click();
+  const sourceLink = page.getByTestId(`kg-evidence-jump-${evidenceId}`);
+  await expect(sourceLink).toHaveAttribute("href", `/projects/${projectId}?tab=brain&evidence=${evidenceId}`);
+  await sourceLink.click();
+  await expect(page.getByTestId("project-evidence-reference-item")).toContainText(statement);
+  await page.getByTestId("project-evidence-reference").scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath("01-project-decision-evidence.png") });
+
+  const launch = page.getByTestId(`project-brain-promote-org-${decisionClaimId}`);
+  await launch.click();
+  await expect(page.getByTestId(`project-brain-publish-review-${decisionClaimId}`)).toContainText("打开项目原材料仍需项目权限");
+  await page.screenshot({ path: info.outputPath("02-organization-publication-review.png") });
+  const [publication] = await Promise.all([
+    page.waitForResponse((response) => response.url().endsWith(`/knowledge-graph/projects/${projectId}/promote-to-org`) && response.request().method() === "POST"),
+    page.getByTestId(`project-brain-publish-confirm-${decisionClaimId}`).click(),
+  ]);
+  expect(publication.ok()).toBe(true);
+  const [result] = knowledgeGraph.promoteToOrg.out.parse(await publication.json()).results;
+  if (result?.outcome !== "promoted") throw new Error(`Expected a new publication, received ${result?.outcome}`);
+  const publishedId = result.personalClaimId;
+  await page.getByRole("link", { name: "查看组织记忆" }).click();
+  await expect(page.getByTestId(`brain-org-claim-${publishedId}`)).toContainText(statement);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: info.outputPath("03-organization-knowledge-mobile.png") });
+
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await page.goto("/chat");
+  await page.getByTestId("copilotkit-v2-input").fill(question);
+  await page.getByTestId("copilotkit-v2-send").click();
+  const citation = page.getByTestId(`kg-citation-${publishedId}`);
+  await expect(citation).toBeVisible({ timeout: 35_000 });
+  await expect(citation).toHaveAttribute("href", `/brain?tab=organization&claim=${publishedId}`);
+  await expect(page.getByTestId("chat-ai-markdown").getByText(`${statement} 根据查询结果回答你`, { exact: false })).toBeVisible();
+  await page.getByTestId("kg-why-recall-toggle").click();
+  await expect(page.getByTestId(`kg-recall-reason-${publishedId}`)).toContainText("来自组织记忆");
+  await page.screenshot({ path: info.outputPath("04-chat-organization-citation.png") });
+  await citation.click();
+  await expect(page.getByTestId(`brain-org-claim-${publishedId}`)).toContainText(statement);
+});
