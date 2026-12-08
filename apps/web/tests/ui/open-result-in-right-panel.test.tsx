@@ -20,7 +20,7 @@ import {
 } from "@/lib/chat-workbench/panel-document";
 
 vi.mock("@/components/chat/workbench/agent-artifact-versions-panel", () => ({
-  AgentArtifactVersionsPanel: () => null,
+  AgentArtifactVersionsView: () => null,
 }));
 
 const LONG = "网页正文".repeat(80);

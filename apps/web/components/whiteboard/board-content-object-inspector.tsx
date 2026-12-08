@@ -6,7 +6,7 @@ import { BoardInspectorOpacity } from "./board-inspector-opacity";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import type { CanonicalContentObject, WhiteboardObject } from "@repo/whiteboard-core";
-import type { ReactNode } from "react";
+import type { MouseEventHandler, ReactNode } from "react";
 import { getBoardSessionImageAsset } from "./board-session-image-assets";
 import { boardFileMetadata } from "./board-file-upload";
 
@@ -16,6 +16,10 @@ type Props = {
   readOnly: boolean;
   onChange: (content: CanonicalContentObject) => void;
   onReplaceImage: () => void;
+  onCropImage?: MouseEventHandler<HTMLButtonElement>;
+  cropDisabled?: boolean;
+  imageLoadStatus?: "loading" | "failed";
+  onRetryImageLoad?: () => void;
   onEditText: () => void;
   onEditStructured: () => void;
   onDuplicate: () => void;
@@ -26,7 +30,7 @@ type Props = {
 };
 
 /** Type-specific properties stay close to the selected object, with a compact common action footer. */
-export function BoardContentObjectInspector({ object, content, readOnly, onChange, onReplaceImage, onEditText, onEditStructured, onDuplicate, onDelete, onDownloadFile, imageDownloadUrl, actions }: Props) {
+export function BoardContentObjectInspector({ object, content, readOnly, onChange, onReplaceImage, onCropImage, cropDisabled, imageLoadStatus, onRetryImageLoad, onEditText, onEditStructured, onDuplicate, onDelete, onDownloadFile, imageDownloadUrl, actions }: Props) {
   const disabled = readOnly || object.locked === true;
   const file = boardFileMetadata(content);
   const drawingOpacities = content.type === "drawing" ? content.strokes.filter(stroke => stroke.tool !== "eraser").map(stroke => stroke.opacity) : [];
@@ -49,14 +53,14 @@ export function BoardContentObjectInspector({ object, content, readOnly, onChang
           <h3 className="text-13 font-semibold leading-snug [overflow-wrap:anywhere]">{content.fileName || "图片"}</h3>
           <div className="mt-1 flex flex-wrap items-center gap-1.5">
             {content.status !== "ready" && <span role="status" data-testid="board-image-transfer-status" className={cn("rounded-md px-1.5 py-0.5 text-11 font-medium", content.status === "failed" ? "bg-destructive/10 text-destructive" : "bg-muted text-muted-foreground")}>{content.status === "failed" ? "上传失败" : "上传中"}</span>}
+            {imageLoadStatus ? <span role="status" aria-label="图片加载状态" className="text-11 text-muted-foreground">{imageLoadStatus === "failed" ? "加载失败" : "正在加载"}</span> : null}
             <span data-testid="board-image-dimensions" className="text-11 tabular-nums text-muted-foreground">{content.intrinsicWidth > 0 && content.intrinsicHeight > 0 ? content.intrinsicWidth + " × " + content.intrinsicHeight : "尺寸未知"}</span>
           </div>
         </div>
         <Button variant="secondary" size="sm" className="min-h-11 min-w-11 shrink-0" disabled={disabled} onClick={onReplaceImage}>替换</Button>
       </div>
-      <div className="flex items-center justify-between gap-2"><h3 className="text-12 font-semibold">裁剪</h3><Button variant="ghost" size="sm" disabled={disabled || (content.crop.x === 0 && content.crop.y === 0 && content.crop.width === 1 && content.crop.height === 1)} onClick={() => onChange({ ...content, crop: { x: 0, y: 0, width: 1, height: 1 } })}>重置</Button></div>
-      <label className="grid gap-2 text-12">裁剪宽度<span className="flex items-center gap-3"><input aria-label="图片裁剪宽度" type="range" min="0.2" max="1" step="0.05" disabled={disabled} value={content.crop.width} onChange={(event) => { const width = Number(event.target.value); onChange({ ...content, crop: { ...content.crop, x: Math.min(content.crop.x, 1 - width), width } }); }} style={{ accentColor: "hsl(var(--primary))" }} className="min-w-0 flex-1 accent-primary" /><output>{Math.round(content.crop.width * 100)}%</output></span></label>
-      <label className="grid gap-2 text-12">裁剪高度<span className="flex items-center gap-3"><input aria-label="图片裁剪高度" type="range" min="0.2" max="1" step="0.05" disabled={disabled} value={content.crop.height} onChange={(event) => { const height = Number(event.target.value); onChange({ ...content, crop: { ...content.crop, y: Math.min(content.crop.y, 1 - height), height } }); }} style={{ accentColor: "hsl(var(--primary))" }} className="min-w-0 flex-1 accent-primary" /><output>{Math.round(content.crop.height * 100)}%</output></span></label>
+      {imageLoadStatus === "failed" && onRetryImageLoad ? <Button variant="secondary" size="sm" onClick={onRetryImageLoad}>重新加载图片</Button> : null}
+      <Button variant="secondary" size="sm" disabled={disabled || cropDisabled} onClick={onCropImage}>编辑裁剪</Button>
       <label className="grid gap-2 text-12">透明度<span className="flex items-center gap-3"><input aria-label="图片透明度" type="range" min="0.1" max="1" step="0.05" disabled={disabled} value={content.opacity} onChange={(event) => onChange({ ...content, opacity: Number(event.target.value) })} style={{ accentColor: "hsl(var(--primary))" }} className="min-w-0 flex-1 accent-primary" /><output>{Math.round(content.opacity * 100)}%</output></span></label>
       <div className="space-y-1"><p className="text-11 font-medium text-muted-foreground">边框颜色</p><BoardColorSwatches label="图片边框颜色" value={content.borderColor} disabled={disabled} onChange={(borderColor) => onChange({ ...content, borderColor })} /></div>
       <div className="space-y-1"><p className="text-11 font-medium text-muted-foreground">圆角</p><BoardRadiusPresets label="图片圆角" value={content.cornerRadius} disabled={disabled} onChange={(cornerRadius) => onChange({ ...content, cornerRadius })} /></div>

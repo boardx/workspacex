@@ -7,7 +7,7 @@ import httpx
 from jsonschema import Draft7Validator,FormatChecker
 from langchain.tools import ToolRuntime
 from langchain_core.tools import StructuredTool
-_SCHEMA=json.loads((Path(__file__).parent/'generated/standard_canvas_schema.json').read_text())
+_SCHEMA=json.loads((Path(__file__).parent/'generated/standard_canvas_schema.json').read_text(encoding="utf-8"))
 class StandardCanvasError(RuntimeError):pass
 async def _invoke(name,args,runtime):
     try:

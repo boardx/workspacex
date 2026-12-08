@@ -22,6 +22,7 @@ import { DEPLOYMENT_EDITION_LABEL, useEdition, useMissingCapabilities } from "@/
 import { cn } from "@/lib/utils";
 import { EditionSwitch } from "./edition-switch";
 import { EgressLedgerIndicator } from "./egress-ledger-indicator";
+import { LocalModelManagerButton } from "./local-model-manager-button";
 
 export function EditionBanner({ className }: { className?: string }): React.ReactElement | null {
   const edition = useEdition();
@@ -51,6 +52,7 @@ export function EditionBanner({ className }: { className?: string }): React.Reac
         <span className="text-11">模型与数据都在这台电脑上；只有你让它读网页或搜索时才会出网</span>
         {/* E4：上面那句是声明，这一格是实测——API 进程在连接咽喉上数到的出网次数。 */}
         <EgressLedgerIndicator />
+        <LocalModelManagerButton />
         <button
           type="button"
           data-testid="edition-banner-toggle"

@@ -23,6 +23,7 @@ import {
  */
 export function QuoteAnnotate({ state, view }: { state: UiState; view: RecView }) {
   const { t: recT } = useI18n();
+  const [bindings, setBindings] = React.useState<Record<string, string>>({});
   const reviewHref = useRecScreenHref("assign");
   const readOnly = isReadOnlyRec(view);
   const canWrite = canWriteRec(view) && !readOnly;
@@ -59,7 +60,7 @@ export function QuoteAnnotate({ state, view }: { state: UiState; view: RecView }
                   <Badge tone="primary"><Quote aria-hidden className="h-2.5 w-2.5" />  {recT("rec.project.quote.130")}</Badge>
                   <span className="font-mono text-10 text-primary"><Play aria-hidden className="inline h-2.5 w-2.5" /> {s.anchor.tc}</span>
                   <span className="text-10 text-muted-foreground">· {recordingSpeakerDisplay(recT, s.assignedTo, view)}</span>
-                  {s.quote?.rq && <Badge tone="ai" data-testid={`rec-quote-rq-${s.id}`}><Link2 aria-hidden className="h-2.5 w-2.5" />  {recT("rec.project.supports")} {s.quote.rq}</Badge>}
+                  {(bindings[s.id] ?? s.quote?.rq) && <Badge tone="ai" data-testid={`rec-quote-rq-${s.id}`}><Link2 aria-hidden className="h-2.5 w-2.5" />  {recT("rec.project.supports")} {bindings[s.id] ?? s.quote?.rq}</Badge>}
                   <Badge tone="outline" data-testid={`rec-quote-nature-${s.id}`}>{recT(({ personal: "rec.project.evidenceNature.personal", secondhand: "rec.project.evidenceNature.secondhand", opinion: "rec.project.evidenceNature.opinion" } as const)[s.quote!.nature])}</Badge>
                 </div>
                 <p className="text-12">{s.maskedText}</p>
@@ -67,7 +68,7 @@ export function QuoteAnnotate({ state, view }: { state: UiState; view: RecView }
                 <div className="flex flex-wrap items-center gap-1">
                   <span className="text-9 text-muted-foreground">{recT("rec.project.change.rq.link")}</span>
                   {RESEARCH_QUESTIONS.map((rq) => (
-                    <Button key={rq.id} size="xs" variant={s.quote?.rq === rq.id ? "primary" : "outline"} disabled={!canWrite} data-testid={`rec-bind-${s.id}-${rq.id}`} title={rq.label}>{rq.id}</Button>
+                    <Button key={rq.id} size="xs" onClick={() => setBindings(current => ({ ...current, [s.id]: rq.id }))} aria-pressed={(bindings[s.id] ?? s.quote?.rq) === rq.id} variant={(bindings[s.id] ?? s.quote?.rq) === rq.id ? "primary" : "outline"} disabled={!canWrite} data-testid={`rec-bind-${s.id}-${rq.id}`} title={rq.label}>{rq.id}</Button>
                   ))}
                 </div>
               </div>
@@ -84,7 +85,7 @@ export function QuoteAnnotate({ state, view }: { state: UiState; view: RecView }
                 <span className="font-mono text-10 text-muted-foreground">{s.anchor.tc}</span>
                 <Badge tone="warning">{s.status === "partial" ? recT("rec.project.recognizing.135") : s.status === "low-confidence" ? recT("rec.project.review.required") : recT("rec.project.assignment.required")}</Badge>
                 <span className="text-10 text-warning">{recT("rec.project.quoting.rejected.uncertain.text.cannot.become.evidence")}</span>
-                <Button asChild size="xs" variant="outline"><a href={reviewHref}>{recT("rec.project.review.")}</a></Button>
+                {s.status !== "partial" && <Button asChild size="xs" variant="outline"><a href={reviewHref}>{recT("rec.project.review.")}</a></Button>}
               </div>
             ))}
           </section>
@@ -106,8 +107,26 @@ export function QuoteAnnotate({ state, view }: { state: UiState; view: RecView }
 function AiMomentCard({ m, canWrite }: { m: AiMomentCandidate; canWrite: boolean }) {
   const { t: recT } = useI18n();
   const [showBasis, setShowBasis] = React.useState(false);
+  const [editedLabel, setEditedLabel] = React.useState<string | null>(null);
+  const [draftLabel, setDraftLabel] = React.useState<string | null>(null);
+  const editRef = React.useRef<HTMLButtonElement>(null);
+  function cancelEdit() {
+    setDraftLabel(null);
+    requestAnimationFrame(() => editRef.current?.focus());
+  }
+  const undoRef = React.useRef<HTMLButtonElement>(null);
+  const confirmRef = React.useRef<HTMLButtonElement>(null);
+  const ignoreRef = React.useRef<HTMLButtonElement>(null);
   const [decision, setDecision] = React.useState<"none" | "confirmed" | "ignored">("none");
 
+  const previousDecision = React.useRef(decision);
+  React.useLayoutEffect(() => {
+    if (previousDecision.current !== decision) {
+      const target = decision !== "none" ? undoRef : previousDecision.current === "ignored" ? ignoreRef : confirmRef;
+      target.current?.focus();
+      previousDecision.current = decision;
+    }
+  }, [decision]);
   if (m.invalidated) {
     return (
       <div data-testid={`rec-aimoment-${m.id}`} className="flex flex-col gap-1 rounded-md border border-border-subtle bg-muted p-2.5 opacity-100">
@@ -125,7 +144,7 @@ function AiMomentCard({ m, canWrite }: { m: AiMomentCandidate; canWrite: boolean
   return (
     <div data-testid={`rec-aimoment-${m.id}`} className={cn("flex flex-col gap-2 rounded-md border p-2.5", decision === "confirmed" ? "border-success/40 bg-success/5" : decision === "ignored" ? "border-border-subtle bg-muted" : "border-ai/30 bg-ai-tint/40")}>
       <div className="flex flex-wrap items-center gap-1.5">
-        <Badge tone="ai" data-testid={`rec-aimoment-badge-${m.id}`}><Sparkles aria-hidden className="h-2.5 w-2.5" /> {m.agent}  {recT("rec.project.marked.as")} {m.label}</Badge>
+        <Badge tone="ai" data-testid={`rec-aimoment-badge-${m.id}`}><Sparkles aria-hidden className="h-2.5 w-2.5" /> {m.agent}  {recT("rec.project.marked.as")} {editedLabel ?? m.label}</Badge>
         <span className="font-mono text-10 text-muted-foreground">{m.tc}</span>
         {decision === "none" && <Badge tone="warning">{recT("rec.project.candidate.unconfirmed")}</Badge>}
         {decision === "confirmed" && <Badge tone="primary" data-testid={`rec-aimoment-confirmed-${m.id}`}>{recT("rec.project.confirmed.in.evidence.library")}</Badge>}
@@ -134,18 +153,28 @@ function AiMomentCard({ m, canWrite }: { m: AiMomentCandidate; canWrite: boolean
       <p className="text-12">{m.snippet}</p>
 
       <div className="flex flex-wrap items-center gap-1.5">
-        <Button size="xs" variant="ghost" onClick={() => setShowBasis((v) => !v)} data-testid={`rec-aimoment-basis-${m.id}`}>
+        <Button size="xs" variant="ghost" aria-expanded={showBasis} onClick={() => setShowBasis((v) => !v)} data-testid={`rec-aimoment-basis-${m.id}`}>
           <Eye aria-hidden className="h-3 w-3" />  {recT("rec.project.view.supporting.insight")}
         </Button>
-        {decision === "none" && (
+        {draftLabel !== null && canWrite && <form className="flex flex-wrap gap-2" onSubmit={event => {
+          event.preventDefault();
+          if (!draftLabel.trim()) return;
+          setEditedLabel(draftLabel.trim()); setDraftLabel(null); setDecision("confirmed");
+        }}>
+          <input autoFocus value={draftLabel} aria-label={recT("rec.project.edit.and.confirm")} onChange={event => setDraftLabel(event.target.value)}
+            onKeyDown={event => { if (event.key === "Escape" && !event.nativeEvent.isComposing) cancelEdit(); }} className="rounded-md border border-input px-2" />
+          <Button size="xs" type="submit" disabled={!draftLabel.trim()}>{recT("rec.project.confirm")}</Button>
+          <Button size="xs" type="button" onClick={cancelEdit}>{recT("rec.project.cancel")}</Button>
+        </form>}
+        {decision === "none" && (draftLabel === null || !canWrite) && (
           <>
-            <Button size="xs" variant="primary" disabled={!canWrite} onClick={() => setDecision("confirmed")} data-testid={`rec-aimoment-confirm-${m.id}`}><Check aria-hidden className="h-3 w-3" />  {recT("rec.project.confirm")}</Button>
-            <Button size="xs" variant="primary" disabled={!canWrite} data-testid={`rec-aimoment-edit-${m.id}`}><Pencil aria-hidden className="h-3 w-3" />  {recT("rec.project.edit.and.confirm")}</Button>
-            <Button size="xs" variant="ghost" disabled={!canWrite} onClick={() => setDecision("ignored")} data-testid={`rec-aimoment-ignore-${m.id}`}><X aria-hidden className="h-3 w-3" />  {recT("rec.project.ignore")}</Button>
+            <Button ref={confirmRef} size="xs" variant="primary" disabled={!canWrite} onClick={() => setDecision("confirmed")} data-testid={`rec-aimoment-confirm-${m.id}`}><Check aria-hidden className="h-3 w-3" />  {recT("rec.project.confirm")}</Button>
+            <Button ref={editRef} size="xs" variant="primary" disabled={!canWrite} onClick={() => setDraftLabel(editedLabel ?? m.label)} data-testid={`rec-aimoment-edit-${m.id}`}><Pencil aria-hidden className="h-3 w-3" />  {recT("rec.project.edit.and.confirm")}</Button>
+            <Button ref={ignoreRef} size="xs" variant="ghost" disabled={!canWrite} onClick={() => setDecision("ignored")} data-testid={`rec-aimoment-ignore-${m.id}`}><X aria-hidden className="h-3 w-3" />  {recT("rec.project.ignore")}</Button>
           </>
         )}
         {decision !== "none" && (
-          <Button size="xs" variant="ghost" onClick={() => setDecision("none")} data-testid={`rec-aimoment-undo-${m.id}`}>{recT("rec.project.undo.this.decision")}</Button>
+          <Button ref={undoRef} size="xs" variant="ghost" disabled={!canWrite} onClick={() => { setEditedLabel(null); setDecision("none"); }} data-testid={`rec-aimoment-undo-${m.id}`}>{recT("rec.project.undo.this.decision")}</Button>
         )}
       </div>
 
