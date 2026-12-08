@@ -43,12 +43,15 @@ test("same-run S2 plan continuation: review current scratch todos once, preserve
   const initialReceipt = validateAidtV2Receipt(firstReceipt.data, { selector, runId: proof.runId, skillVersionId: pending.skillVersionIds[0]! });
   await page.goto(`/aidt/${entry.projectId}?step=2&tool=chat&thread=${entry.threadId}`, { waitUntil: "domcontentloaded" });
   await page.getByTestId("aidt-step-skill").waitFor({ state: "visible" });
-  const dialog = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "审批高风险操作", exact: true }) });
-  await expect(dialog).toBeVisible(); await expect(dialog.getByText("调用工具 write_todos", { exact: true })).toBeVisible();
-  expect(JSON.parse(await dialog.locator("code").innerText())).toEqual(expectedArgs);
+  const dialog = page.getByRole("dialog", { name: "确认本次计划", exact: true });
+  await expect(dialog).toBeVisible();
+  const steps = dialog.getByRole("listitem");
+  await expect(steps).toHaveText(expectedArgs.todos.map(todo => todo.content));
+  expect(await steps.evaluateAll(items => items.map(item => item.getAttribute("data-plan-status"))))
+    .toEqual(expectedArgs.todos.map(todo => todo.status));
   const path = planPermissions.operations.decidePermissionRequest.path.replace(":runId", proof.runId).replace(":permissionRequestId", proof.permissionRequestId);
   const decisionResponse = page.waitForResponse(value => value.request().method() === "POST" && new URL(value.url()).pathname === apiPath(path));
-  await dialog.getByRole("button", { name: "仅本次允许", exact: true }).click();
+  await dialog.getByRole("button", { name: "确认执行", exact: true }).click();
   const decision = await decisionResponse; expect(decision.status()).toBe(200); expect(decision.request().postDataJSON()).toEqual({ decision: "once" });
   let completed = pending;
   await expect.poll(async () => {
@@ -155,12 +158,15 @@ test("same-run S6 plan continuation: review current scratch todos once, preserve
   const initialReceipt = validateAidtV2Receipt(firstReceipt.data, { selector, runId: proof.runId, skillVersionId: pending.skillVersionIds[0]! });
   await page.goto(`/aidt/${entry.projectId}?step=6&tool=chat&thread=${entry.threadId}`, { waitUntil: "domcontentloaded" });
   await page.getByTestId("aidt-step-skill").waitFor({ state: "visible" });
-  const dialog = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "审批高风险操作", exact: true }) });
-  await expect(dialog).toBeVisible(); await expect(dialog.getByText("调用工具 write_todos", { exact: true })).toBeVisible();
-  expect(JSON.parse(await dialog.locator("code").innerText())).toEqual(expectedArgs);
+  const dialog = page.getByRole("dialog", { name: "确认本次计划", exact: true });
+  await expect(dialog).toBeVisible();
+  const steps = dialog.getByRole("listitem");
+  await expect(steps).toHaveText(expectedArgs.todos.map(todo => todo.content));
+  expect(await steps.evaluateAll(items => items.map(item => item.getAttribute("data-plan-status"))))
+    .toEqual(expectedArgs.todos.map(todo => todo.status));
   const path = planPermissions.operations.decidePermissionRequest.path.replace(":runId", proof.runId).replace(":permissionRequestId", proof.permissionRequestId);
   const decisionResponse = page.waitForResponse(value => value.request().method() === "POST" && new URL(value.url()).pathname === apiPath(path));
-  await dialog.getByRole("button", { name: "仅本次允许", exact: true }).click();
+  await dialog.getByRole("button", { name: "确认执行", exact: true }).click();
   const decision = await decisionResponse; expect(decision.status()).toBe(200); expect(decision.request().postDataJSON()).toEqual({ decision: "once" });
   let completed = pending;
   await expect.poll(async () => {
@@ -253,12 +259,15 @@ test("same-run SUM plan continuation: review current scratch todos once, preserv
   const initialReceipt = validateAidtV2Receipt(firstReceipt.data, { selector, runId: proof.runId, skillVersionId: pending.skillVersionIds[0]! });
   await page.goto(`/aidt/${entry.projectId}?step=6&tool=chat&summary=1&summaryThread=${entry.threadId}`, { waitUntil: "domcontentloaded" });
   await page.getByTestId("aidt-step-skill").waitFor({ state: "visible" });
-  const dialog = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "审批高风险操作", exact: true }) });
-  await expect(dialog).toBeVisible(); await expect(dialog.getByText("调用工具 write_todos", { exact: true })).toBeVisible();
-  expect(JSON.parse(await dialog.locator("code").innerText())).toEqual(expectedArgs);
+  const dialog = page.getByRole("dialog", { name: "确认本次计划", exact: true });
+  await expect(dialog).toBeVisible();
+  const steps = dialog.getByRole("listitem");
+  await expect(steps).toHaveText(expectedArgs.todos.map(todo => todo.content));
+  expect(await steps.evaluateAll(items => items.map(item => item.getAttribute("data-plan-status"))))
+    .toEqual(expectedArgs.todos.map(todo => todo.status));
   const path = planPermissions.operations.decidePermissionRequest.path.replace(":runId", proof.runId).replace(":permissionRequestId", proof.permissionRequestId);
   const decisionResponse = page.waitForResponse(value => value.request().method() === "POST" && new URL(value.url()).pathname === apiPath(path));
-  await dialog.getByRole("button", { name: "仅本次允许", exact: true }).click();
+  await dialog.getByRole("button", { name: "确认执行", exact: true }).click();
   const decision = await decisionResponse; expect(decision.status()).toBe(200); expect(decision.request().postDataJSON()).toEqual({ decision: "once" });
   let completed = pending;
   await expect.poll(async () => {

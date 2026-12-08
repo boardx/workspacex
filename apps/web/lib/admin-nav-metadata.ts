@@ -38,7 +38,7 @@ export type AdminModuleKey =
   // href 仍各自是 `/org-admin/*`（不是 `/admin/org-members` 等）——这几个屏是 session
   // 驱动的真实数据页，不经过 `app/admin/[module]/page.tsx` 那套 `SCREENS`/`REDIRECTS`
   // 分发，见该文件头注对已合并模块的既有处置（`blueprint`/`skill`/`canvasadmin` 同理）。
-  | "org-members" | "org-invites" | "org-profile" | "org-agent" | "org-skill"
+  | "org-members" | "org-invites" | "org-profile" | "org-agent" | "org-skill" | "org-tools"
   // 组织首页配置（ad-hoc，Refs #4634）：登录后第一落点（`/home`）的横幅/快捷入口/组织推荐，
   // 由本组织 admin 在这里配置。归在「组织」组、紧跟 `org-profile`——同样是「本组织自己的东西」，
   // 与 `org-profile` 同一个授权面（组织 admin），不是新开一面。
@@ -141,6 +141,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { key: "overview", label: adminNavigationZhCN["adminNavigation.item.overview"], href: "/admin", ucRefs: ["17-gov/uc-17-1", "17-gov/uc-17-7"] },
       { key: "org-agent", label: adminNavigationZhCN["adminNavigation.item.org-agent"], href: "/org-admin/agent", ucRefs: [] },
       { key: "org-skill", label: adminNavigationZhCN["adminNavigation.item.org-skill"], href: "/org-admin/skill", ucRefs: [] },
+      { key: "org-tools", label: adminNavigationZhCN["adminNavigation.item.org-tools"], href: "/org-admin/tools", ucRefs: [] },
       // 见上方 `AdminModuleKey.org-members`/`org-invites`/`org-profile` 长注：原「组织管理」
       // 单一入口（团队/成员/邀请/组织资料四个标签页）已拆平为三个与 `overview` 同层级的项，
       // 位于同一组织导航列表——没有"团队"这一项（issue #2615 裁决②：团队是项目里的概念）。

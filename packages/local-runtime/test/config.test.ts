@@ -26,6 +26,11 @@ describe("local config", () => {
     expect(() => resolveLocalConfig({ repoRoot: tmp(), dataDir: tmp() })).toThrow(/lacks apps\/api/);
   });
 
+  it("puts API model receipts under the writable local profile", () => {
+    const c = resolveLocalConfig({ repoRoot: REPO_ROOT, dataDir: join(tmp(), "profile") });
+    expect(apiEnv(c).WORKSPACEX_CREDIT_RECEIPT_DIR).toBe(join(c.dataDir, "credit-receipts"));
+  });
+
   it("points every service at loopback and at the same model endpoint", () => {
     const c = resolveLocalConfig({ repoRoot: REPO_ROOT, dataDir: join(tmp(), "d"), ports: { api: 4200, web: 4100, ollama: 41434 } });
     const api = apiEnv(c);
@@ -33,6 +38,8 @@ describe("local config", () => {
     expect(api.KERNEL_MODEL_BASE_URL).toBe("http://127.0.0.1:41434/v1");
     expect(py.KERNEL_MODEL_BASE_URL).toBe(api.KERNEL_MODEL_BASE_URL);
     expect(py.KERNEL_MODEL_API_KEY).toBe(api.KERNEL_MODEL_API_KEY);
+    expect(api.KERNEL_MODEL_MAX_OUTPUT_TOKENS).toBe("1536");
+    expect(py.KERNEL_MODEL_MAX_OUTPUT_TOKENS).toBe(api.KERNEL_MODEL_MAX_OUTPUT_TOKENS);
     expect(api.KERNEL_MODEL_ID).toBe("qwen3.5:4b");
     expect(api.LOCAL_RUNTIME_ENDPOINT).toBe("http://127.0.0.1:41434");
     expect(api.KERNEL_SESSION_STORE).toBe("file");
@@ -88,6 +95,10 @@ describe("resolveAsrModelDir", () => {
 
 /** 与本文件其它用例同一套构造方式：真实 repo root + 临时数据目录。 */
 const cfg = () => resolveLocalConfig({ repoRoot: REPO_ROOT, dataDir: join(tmp(), "ka") });
+
+it("disables Ollama cloud inference on the managed local server", () => {
+  expect(ollamaEnv(cfg()).OLLAMA_NO_CLOUD).toBe("1");
+});
 
 describe("模型保活策略（#3872 R1）", () => {
   it("不是 24 小时——那会让每请求涨 70 MB 的占用一整天不释放", () => {

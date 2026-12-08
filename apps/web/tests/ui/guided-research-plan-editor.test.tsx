@@ -123,3 +123,17 @@ it("keeps typing spaces and composing Enter, then returns focus on commit", () =
   fireEvent.keyDown(editor, { key: "Enter" });
   expect(screen.getByRole("button", { name: /编辑计划 1：energy storage/ })).toHaveFocus();
 });
+
+it("preserves displayed order when deleting and appending to a sparse stored outline", async () => {
+  const base = runtimeFixture("outline").outline[0]!;
+  const value = [{ ...base, id: "c", title: "C", order: 30 }, { ...base, id: "a", title: "A", order: 10 }, { ...base, id: "b", title: "B", order: 20 }];
+  const save = vi.fn().mockResolvedValue(true);
+  render(<GuidedResearchPlanEditor value={value} disabled={false} onSave={save} />);
+  fireEvent.click(screen.getByRole("button", { name: "新增计划" }));
+  expect(screen.getByRole("textbox", { name: "计划 4" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /删除计划 1/ }));
+  fireEvent.click(screen.getByRole("button", { name: "保存计划" }));
+  fireEvent.click(screen.getByRole("button", { name: "确认保存" }));
+  await waitFor(() => expect(save).toHaveBeenCalled());
+  expect(save.mock.calls[0]![0].slice(0, 2).map((item: typeof base) => item.id)).toEqual(["b", "c"]);
+});
