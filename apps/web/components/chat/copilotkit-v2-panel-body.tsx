@@ -1677,6 +1677,7 @@ function useCopilotKitV2PanelController({
     composerFooterVisible,
     composerInputRef,
     composerMirrorRef,
+    decisionDraftScope: hostTextKey,
     emptySendHint,
     error,
     flashEmptySendHint,

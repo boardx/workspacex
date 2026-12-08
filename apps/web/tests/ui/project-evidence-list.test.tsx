@@ -7,7 +7,7 @@
  */
 import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { SESSION_TOKEN_STORAGE_KEY } from "@/lib/api-client";
 import { httpFailureText } from "@/lib/http-failure-text";
 
@@ -160,6 +160,59 @@ describe("B3-T1 研究洞察 › 来源：项目证据库", () => {
     fireEvent.click(screen.getByTestId("project-evidence-retry"));
     await screen.findByTestId("project-evidence-list");
     expect(screen.queryByTestId("project-evidence-error")).toBeNull();
+  });
+
+  it("a late response for the previous filter cannot replace the selected source", async () => {
+    let respondToAll: (response: Response) => void = () => {};
+    stubFetch((url) => {
+      if (url.pathname.endsWith("/ai-settings")) return json(AI);
+      const kind = url.searchParams.get("sourceKind");
+      if (kind === "interview_segment") return json({ ...PAGE, items: [PAGE.items[1]] });
+      if (kind === "survey_response") return json({ ...PAGE, items: [PAGE.items[0]] });
+      return new Promise((resolve) => { respondToAll = resolve; });
+    });
+    render(<TabResearch view="member" sub="sources" projectId="p1" />);
+    expect(screen.getByTestId("project-evidence-loading")).toBeInTheDocument();
+    respondToAll(json(PAGE));
+    await screen.findByTestId("project-evidence-list");
+
+    fireEvent.click(screen.getByTestId("project-evidence-filter-interview_segment"));
+    await waitFor(() => expect(screen.queryByTestId("project-evidence-ev_1")).toBeNull());
+    fireEvent.click(screen.getByTestId("project-evidence-filter-all"));
+    fireEvent.click(screen.getByTestId("project-evidence-filter-survey_response"));
+    await screen.findByTestId("project-evidence-ev_1");
+    await act(async () => { respondToAll(json(PAGE)); });
+    expect(screen.getByText("已显示 1 / 2 条证据")).toBeInTheDocument();
+    expect(screen.queryByTestId("project-evidence-ev_2")).toBeNull();
+  });
+
+  it("retries the same cursor and keeps the already loaded evidence", async () => {
+    let cursorAttempts = 0;
+    const fetchMock = stubFetch((url) => {
+      if (url.pathname.endsWith("/ai-settings")) return json(AI);
+      if (!url.searchParams.has("cursor")) return json({ ...PAGE, items: PAGE.items.slice(0, 1), nextCursor: "c1" });
+      cursorAttempts += 1;
+      return cursorAttempts === 1 ? json({}, 500) : json({ ...PAGE, items: PAGE.items.slice(1) });
+    });
+    render(<TabResearch view="member" sub="sources" projectId="p1" />);
+    fireEvent.click(await screen.findByTestId("project-evidence-more"));
+    await screen.findByTestId("project-evidence-error");
+    expect(screen.getByTestId("project-evidence-ev_1")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("project-evidence-retry"));
+    await screen.findByTestId("project-evidence-ev_4");
+    expect(evidenceCalls(fetchMock).map((url) => url.searchParams.get("cursor"))).toEqual([null, "c1", "c1"]);
+  });
+
+  it("fetches a citation outside the first page and omits a speaker for a whiteboard note", async () => {
+    stubFetch((url) => {
+      if (url.pathname.endsWith("/ai-settings")) return json(AI);
+      if (url.pathname.endsWith("/evidence/ev_late")) return json(item("ev_late", "whiteboard_note", { revoked: true }));
+      return json(PAGE);
+    });
+    render(<TabResearch view="member" sub="sources" projectId="p1" evidenceId="ev_late" />);
+    expect(await screen.findByTestId("project-evidence-reference-item")).toHaveTextContent("源已撤回");
+    expect(screen.queryByTestId("project-evidence-reference-item-speaker")).toBeNull();
+    expect(screen.getByTestId("project-evidence-reference")).toHaveFocus();
   });
 
   it("formatLocator：题号 / 页码 / 时间各自成句，空定位为空串", () => {
