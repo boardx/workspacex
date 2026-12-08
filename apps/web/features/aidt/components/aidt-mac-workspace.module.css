@@ -9,7 +9,7 @@
   top: 0;
   z-index: 5;
   background: #fff;
-  border-bottom: 1px solid var(--border-subtle);
+  border-bottom: 1px solid #e3e0d9;
   margin: 0 -18px 14px;
   padding: 13px 18px;
   font-weight: 700;
@@ -32,7 +32,8 @@
 .facilitator-top {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
+  align-items: flex-start;
   gap: 12px;
   flex-wrap: wrap;
 }
@@ -132,16 +133,38 @@
 }
 .chat-panel {
   background: #fff;
-  padding: 12px 16px 14px;
+  padding: 12px 16px 4px;
   height: 100%;
   overflow: hidden;
 }
 .chat-panel {
   scroll-behavior: smooth;
   background: linear-gradient(180deg, #faf9f6 0%, #f6f4ef 100%);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid #e3e0d9;
   border-radius: 14px;
 }
 @media (max-height: 860px) {
-  .chat-panel { padding: 8px 12px 10px; }
+  .chat-panel { padding: 8px 12px 4px; }
 }
+
+/* Match the desktop transcript without changing the WorkspaceX composer below it. */
+.chat-panel :global(.overflow-y-auto):has(> :global(.max-w-3xl) [data-testid="aidt-field-guide"]) {
+  background: #f8f7f4;
+  border-radius: 14px;
+  padding: 16px clamp(12px, 2vw, 36px);
+}
+.chat-panel :global(.max-w-3xl):has([data-testid="aidt-field-guide"]) {
+  max-width: none;
+}
+.chat-panel [data-testid="aidt-field-guide"] {
+  padding: 6px 0;
+  font-size: 15px;
+  line-height: 1.55;
+}
+.chat-panel [aria-label="本步引导"] h2 span {
+  background: #fcf1f0;
+  color: #c4383b;
+}
+
+.chat-panel [data-chat-panel-body],
+.chat-panel [data-composer-dock] { padding-bottom: 0; }

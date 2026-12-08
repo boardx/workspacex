@@ -179,3 +179,17 @@ it("requests only missing problem reflection as editable chat suggestions", asyn
   expect(prompt).toContain("待验证猜测");
   expect(mocks.api).not.toHaveBeenCalled();
 });
+
+it("coalesces concurrent starts and invokes fallback only after the global run fails", async () => {
+  const onGenerationFailure = vi.fn();
+  const options = { ...base(), onGenerationFailure };
+  const { result, rerender } = renderHook(() => useAidtCandidateRequest(options), { wrapper: Wrapper });
+  await act(async () => { await Promise.all([result.current.start(), result.current.start()]); });
+  expect(action.sendText).toHaveBeenCalledOnce();
+  expect(onGenerationFailure).not.toHaveBeenCalled();
+  action = { ...action, failed: true };
+  rerender();
+  await waitFor(() => expect(onGenerationFailure).toHaveBeenCalledWith("source-v1"));
+  rerender();
+  expect(onGenerationFailure).toHaveBeenCalledOnce();
+});

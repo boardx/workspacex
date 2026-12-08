@@ -5,8 +5,9 @@ import { readAidtGuideMaterials } from "@repo/contracts/aidt-workshop/guide";
 import { StageContent } from "@repo/contracts/aidt-stages";
 import { ChatHostTextActionContext } from "@/components/chat/chat-host-panel";
 import { Button } from "@/components/ui/button";
-import { AidtCandidatePicker } from "./aidt-candidate-picker";
+
 import { useAidtCandidateRequest, type AidtCandidateProvenance, type AidtCandidateTurn } from "../lib/use-aidt-candidate-request";
+import { confirmAidtProblemSelection } from "../lib/aidt-guide-artifact";
 import { problemReflectionMissingFields } from "../lib/aidt-problem-reflection";
 import { listAidtProblems, readAidtProblemEntityDraft, updateAidtProblemEntity } from "../lib/aidt-problem-entities";
 import { readAidtProblemDirections } from "../lib/aidt-problem-directions";
@@ -39,15 +40,43 @@ export function AidtProblemCandidates({ projectId, entityId, stage, sessionToken
   const savingRequest = React.useRef<AbortController | null>(null);
   React.useEffect(() => { live.current = true; return () => { live.current = false; savingRequest.current?.abort(); }; }, []);
   const latest = React.useRef({ source, stage }); latest.current = { source, stage };
+  const [fallback, setFallback] = React.useState<{source: string; items?: string[]; error?: boolean} | null>(null);
+  const localRequest = React.useRef<AbortController | null>(null);
+  React.useEffect(() => () => { localRequest.current?.abort(); localRequest.current = null; }, [source, sessionToken]);
+  const useLocalModel = async (failedSource: string) => {
+    if (latest.current.source !== failedSource || localRequest.current) return;
+    const abort = new AbortController();
+    localRequest.current = abort;
+    setFallback({source: failedSource});
+    try {
+      const response = await fetch("/api/aidt/local-problem-candidates", {
+        method: "POST", signal: abort.signal, headers: {Authorization: "Bearer " + sessionToken, "Content-Type":"application/json"},
+        body: JSON.stringify({projectId, entityId, revision:stage.revision})
+      });
+      if (!response.ok) throw new Error("local generation failed");
+      const {candidates} = await response.json();
+      if (!abort.signal.aborted) setFallback({source:failedSource, items:candidates});
+    } catch { if (!abort.signal.aborted) setFallback({source:failedSource, error:true}); }
+    finally { if (localRequest.current === abort) localRequest.current = null; }
+  };
+  const materials = readAidtGuideMaterials(stage, 1, entityId);
   const controller = useAidtCandidateRequest<string>({ kind: "problem", projectId, entityId, sourceKey: source, messages, loading, running,
-    enabled: !!source && !edit && !saving, disabledReason: edit ? "先保存或放弃当前独立草稿，再开始下一轮 AI 候选。" : "先用自己的话保存原始命题、选题理由和观察／抱怨／猜测来源，再请 AI 协助聚焦。",
-    instruction: "请依据小组已经保存的目标用户、场景和问题，提供 3 个不同角度的可研究命题。可引用小组实际填写的选题理由和来源反思。不要替我编写选题理由、用户证据或 HMW，不宣布问题已证实。按顺序使用候选1、候选2、候选3，每项独立一行，格式为‘候选1：命题表达’，不超过 500 字。只给候选，等待我比较方向、修订和确认。",
+    onGenerationFailure: useLocalModel, enabled: !!source && !edit && !saving, disabledReason: edit ? "先保存或放弃当前独立草稿，再开始下一轮 AI 候选。" : "先用自己的话保存原始命题、选题理由和观察／抱怨／猜测来源，再请 AI 协助聚焦。",
+    instruction: "请依据小组已经保存的目标用户、场景和问题，提供 3 个不同角度的可研究命题。可引用小组实际填写的选题理由和来源反思。不要替我编写选题理由、用户证据或 HMW，不宣布问题已证实。按顺序使用候选1、候选2、候选3，每项独立一行，格式为‘候选1：命题表达’，不超过 500 字。只给候选，等待我比较方向、修订和确认。\n小组材料：" + JSON.stringify({目标用户:materials.people,具体场景:materials.scene,遇到的问题:materials.initial}),
     parseReply: reply => {
       const candidates = readInterviewDiscoveryCandidates(reply);
       return candidates.length === 3 ? candidates : [];
     },
     readCurrentSource: async signal => { const { stage: saved } = await readAidtStage(projectId, 1, sessionToken, signal); return saved ? sourceKey(saved, entityId) : null; },
   });
+  const readyKey = materials.people && materials.scene && materials.initial && materials.whyWorthStudying && materials.sourceUncertainty
+    ? JSON.stringify([projectId, entityId, materials.people, materials.scene, materials.initial]) : null;
+  const requested = React.useRef<string | null>(null);
+  React.useEffect(() => {
+    if (!readyKey || requested.current === readyKey || !controller.canStart || current.fields.rewrittenTheme || current.fields.roundCompletion) return;
+    requested.current = readyKey;
+    void controller.start();
+  }, [readyKey, controller, current.fields.rewrittenTheme, current.fields.roundCompletion]);
   const needsSupplement = !source && missing.length > 0 && listAidtProblems(stage.content.draft).some(item => item.id === entityId && !item.archived);
   const canSupplement = needsSupplement && messages.some(turn => turn.role === "user")
     && !!action?.threadId && action.projectId === projectId && action.available
@@ -83,10 +112,11 @@ export function AidtProblemCandidates({ projectId, entityId, stage, sessionToken
   } : controller;
   const adopt = (theme: string, provenance: AidtCandidateProvenance) => {
     if (!latest.current.source || provenance.sourceKey !== latest.current.source) throw new Error("AIDT_CANDIDATE_SOURCE_CHANGED");
-    setEdit({ source: provenance.sourceKey, provenance, direction: theme.length <= 120 ? theme : "", theme }); setStatus("");
+    return save({ source: provenance.sourceKey, provenance, direction: theme.slice(0, 120), theme }, true);
   };
-  const save = async () => {
-    if (!edit || saving || running || edit.source !== source || !edit.direction.trim() || !edit.theme.trim()) return;
+  const save = async (choice = edit, confirm = false) => {
+    const edit = choice;
+    if (!edit || saving || (!confirm && running) || edit.source !== source || !edit.direction.trim() || !edit.theme.trim()) return;
     setSaving(true); setStatus("");
     const abort = new AbortController(); savingRequest.current = abort;
     try {
@@ -97,7 +127,7 @@ export function AidtProblemCandidates({ projectId, entityId, stage, sessionToken
       const next = updateAidtProblemEntity(saved.content.draft, entityId, old => {
         const directions = readAidtProblemDirections(old.fields.problemDirections);
         const fields: Record<string, string> = { ...old.fields, rewrittenTheme: edit.theme.trim(), focus: edit.direction.trim(), problemDirectionId: directionId,
-          problemDirections: JSON.stringify([...directions.filter(item => item.id !== directionId), { id: directionId, title: edit.direction.trim(), source: edit.provenance ? "ai" : "group" }]),
+          problemDirections: JSON.stringify([...directions.filter(item => item.id !== directionId), { id: directionId, title: edit.direction.trim(), source: edit.provenance || (confirm && local?.items?.includes(edit.theme)) ? "ai" : "group" }]),
         };
         if (edit.provenance) fields[AIDT_PROBLEM_CANDIDATE_SOURCE_FIELD] = JSON.stringify({ rewrittenTheme: edit.theme.trim(), messageId: edit.provenance.messageId, threadId: edit.provenance.threadId, requestId: edit.provenance.requestId, kind: "ai-assisted-student-edited" });
         else delete fields[AIDT_PROBLEM_CANDIDATE_SOURCE_FIELD];
@@ -105,14 +135,32 @@ export function AidtProblemCandidates({ projectId, entityId, stage, sessionToken
         return { ...old, fields };
       });
       if ((next.fields["problemDraft:" + entityId]?.length ?? 0) > 6000) { setStatus("当前问题记录已接近容量，请先精简候选和反思；本地文字保留。"); return; }
-      await saveAidtStage({ projectId, stageId: 1, expectedRevision: saved.revision, operationId: crypto.randomUUID(), content: StageContent.parse({ ...saved.content, draft: next }), sourceStageRevisions: saved.sourceStageRevisions }, sessionToken, abort.signal);
+      const draft = confirm ? await confirmAidtProblemSelection({ ...saved, content: StageContent.parse({ ...saved.content, draft: next }) }, entityId) : next;
+      await saveAidtStage({ projectId, stageId: 1, expectedRevision: saved.revision, operationId: crypto.randomUUID(), content: StageContent.parse({ ...saved.content, draft }), sourceStageRevisions: saved.sourceStageRevisions }, sessionToken, abort.signal);
       if (!live.current || abort.signal.aborted) return;
-      setEdit(null); setStatus("问题草稿已保存，尚未确认本轮。请核对方向与反思，再使用本轮确认操作。"); onRefresh();
+      setEdit(null); setStatus(confirm ? "本步已确认" : "问题草稿已保存，尚未确认本轮。请核对方向与反思，再使用本轮确认操作。"); onRefresh();
     } catch { if (live.current && !abort.signal.aborted) setStatus("草稿未保存，文字仍保留。请核对权限或版本冲突后重试。"); }
     finally { if (live.current) setSaving(false); }
   };
+  const local = fallback?.source === source ? fallback : null;
+  const choices = picker.candidates.length ? picker.candidates : local?.items ?? [];
+  if (current.fields.roundCompletion) return <p><strong>已选命题：</strong>{current.fields.rewrittenTheme}</p>;
+  if ((!source && !(needsSupplement && current.fields.initial) && !canSupplement && !edit && !supplementPending && !supplementStatus)) return null;
   return <div className="space-y-3">
-    <AidtCandidatePicker title="聚焦本轮研究命题" actionLabel="AI 提供命题候选" controller={picker} renderCandidate={value => <p className="whitespace-pre-wrap break-words">{value}</p>} hasExisting={!!(edit?.theme || current.fields.rewrittenTheme)} onAdopt={adopt} />
+    {!edit && <section aria-label="聚焦本轮研究命题" className="space-y-3">
+      {choices.length > 0 && <p>可以从三个角度研究。请比较后点选一个作为本轮命题。</p>}
+      {choices.map((theme, index) => <article key={index} className="space-y-3 rounded-xl border border-border bg-card p-4 shadow-sm">
+        <p className="whitespace-pre-wrap break-words"><strong>候选命题 {index + 1}：</strong>{theme}</p>
+        <Button type="button" size="sm" disabled={saving || (picker.candidates.length > 0 && picker.busy)} onClick={() => {
+          if (picker.candidates.length) void picker.adopt(adopt, index);
+          else if (source) void save({source, direction:theme.slice(0,120), theme:theme.slice(0,650)}, true);
+        }}>选用命题 {index + 1}</Button>
+      </article>)}
+      {!readyKey && <Button type="button" size="sm" variant="outline" disabled={!picker.canStart} onClick={() => void picker.start()}>{picker.pending ? "整理中…" : "AI 提供命题候选"}</Button>}
+      {(local?.error || (readyKey && requested.current === readyKey && !local && !controller.active && !choices.length && controller.status)) ? <Button type="button" disabled={!controller.canStart} onClick={() => { setFallback(null); void controller.start(); }}>重新生成候选命题</Button>
+        : local && !local.items ? <p role="status">全局模型未返回可用候选，正在使用本地模型。</p>
+        : !choices.length && picker.status && <p role="status">{picker.status}</p>}
+    </section>}
     {source && !edit && <Button type="button" size="sm" variant="outline" onClick={() => {
       setEdit({ source, direction: "", theme: current.fields.initial ?? "" }); setStatus("");
     }}>自拟研究命题</Button>}

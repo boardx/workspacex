@@ -1,5 +1,7 @@
 "use client";
 
+import { isAidtProblemControlText } from "@repo/contracts/aidt-stages";
+import { isAidtCandidateRequest } from "@repo/contracts/aidt-candidate-request";
 import { AidtMaterialProgress } from "./aidt-material-progress";
 import { createPortal } from "react-dom";
 import { WorkshopMaterialsContext, DirectOutputContext } from "./aidt-card-layout";
@@ -10,7 +12,7 @@ import { ChatHostTextActionContext } from "@/components/chat/chat-host-panel";
 import { useCopilotKitV2RunRestore } from "@/lib/copilotkit-v2-run-restore";
 import { readAidtStage } from "../lib/live-aidt-stages";
 import { interviewDirectCommand, consentForMime, interviewMaterialState, isAidtProtectiveMaterialCommand, isAidtRawMaterialCommand, parseMaterialConsent, updateMaterialConsent } from "../lib/aidt-interview-material-dialogue";
-import { AidtMaterialPreflight, AidtMaterialTurnContext, AidtNativeTurnContext, AidtStepAgentContext } from "./aidt-native-turn-context";
+import { GuideLabelledAnswerContext, AidtMaterialPreflight, AidtMaterialTurnContext, AidtNativeTurnContext, AidtStepAgentContext } from "./aidt-native-turn-context";
 import { AIDT_GUIDE_FIELDS, aidtObservationGuideField, aidtGuideDisplayValue, type AidtGuideCommand, type AidtGuideState } from "@repo/contracts/aidt-workshop/guide";
 import { useOptionalCopilotKitV2AgentSelection } from "@/lib/copilotkit-v2-agent-selection";
 import { ReadonlyChatMessages } from "@/components/chat/shared-chat-messages";
@@ -24,6 +26,20 @@ import { requestsInterviewOutline } from "@repo/contracts/aidt-workshop/intervie
 import { AidtGuideTurn } from "./aidt-guide-turn";
 import { AidtInterviewQuestionList } from "./aidt-interview-guide-export";
 import { useAidtInterviewMaterialChat, type AidtInterviewMaterialChatOptions } from "./use-aidt-interview-material-chat";
+
+import { AidtOutputSheet } from "./aidt-output-sheet";
+import { useAidtSheetTemplate } from "../lib/aidt-sheet-template";
+import { problemDirectionDocument } from "../lib/aidt-output-documents-model";
+import { AIDT_SHEET_SUBTITLES } from "@repo/contracts/aidt-sheet-templates";
+
+function ProblemDirectionPreview({ fields, revision }: { fields: Record<string, string>; revision: number }) {
+  const result = useAidtSheetTemplate("1-1");
+  if (result.status === "loading") return <p>正在读取问题方向卡模板…</p>;
+  if (!result.template) return <button onClick={result.status === "error" ? result.retry : undefined}>重新读取问题方向卡模板</button>;
+  const doc = problemDirectionDocument(fields);
+  return <AidtOutputSheet document={doc} template={result.template} subtitle={AIDT_SHEET_SUBTITLES["1-1"]}
+    values={doc.values} version={revision} editRevision={0} draft />;
+}
 
 type Props = AidtGuideScope & {
   readOnly: boolean;
@@ -68,6 +84,7 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
   const actor = useOptionalSession()?.session;
   const scope = React.useMemo(() => ({ projectId, stageId, entityId, sessionToken }), [projectId, stageId, entityId, sessionToken]);
   const preflight = React.useContext(AidtMaterialPreflight);
+  const labelledAnswer = React.useContext(GuideLabelledAnswerContext);
   const materialSlot = React.useContext(WorkshopMaterialsContext);
   const conversationOnly = stageId === 2 && !!preflight;
   const materials = useAidtInterviewMaterialChat(interviewMaterials, preflight?.restrictions, conversationOnly);
@@ -204,20 +221,21 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
 
   const step = AIDT_STEPS.find(item => item.id === stageId);
   const output = expectedOutput || aidtOutputNames[stageId];
-  const round = state?.round;
+  const round = stageId === 1 && artifactConfirmed ? undefined : state?.round;
   const fields = AIDT_GUIDE_FIELDS[stageId].map(field => materials.observation ? aidtObservationGuideField(field) : field);
   const label = (id: string) => fields.find(field => field.id === id)?.label || id;
   const publishOutput = React.useContext(DirectOutputContext);
   const partialRows = round?.phase === "closed" && round.mode === "direct" && !artifactConfirmed && state
     ? JSON.stringify([...Object.entries(state.confirmed).map(([id, value]) => [label(id), aidtGuideDisplayValue(id, value)]),
       ...round.missing.map(id => [label(id), "待补充"])]) : null;
+  const problemPreview = stageId === 1 && partialRows ? JSON.stringify(state?.confirmed) : null;
   React.useEffect(() => {
     if (!publishOutput || !partialRows) return;
     const rows: [string, string][] = JSON.parse(partialRows);
-    publishOutput(<article className="space-y-3"><h2 className="font-semibold">{output}</h2><p>按本轮材料生成 · 待核对</p>
+    publishOutput(problemPreview ? <ProblemDirectionPreview fields={JSON.parse(problemPreview)} revision={artifactRevision ?? 0} /> : <article className="space-y-3"><h2 className="font-semibold">{output}</h2><p>按本轮材料生成 · 待核对</p>
       <dl>{rows.map(([name, value], index) => <div key={index} className="mb-3"><dt className="font-medium">{name}</dt><dd className="whitespace-pre-wrap">{value}</dd></div>)}</dl></article>);
     return () => publishOutput(null);
-  }, [publishOutput, partialRows, output]);
+  }, [publishOutput, partialRows, output, problemPreview, artifactRevision]);
 
   const eligible = state?.phase === "ready" && !state.waitingFor && !round?.missing.length && !round?.blockers.length;
   const needsTestMaterials = stageId === 6 && onConfirmTestMaterials && !testMaterialsConfirmed
@@ -299,6 +317,22 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
       if (!controller.signal.aborted) { operation.current = null; setBusy(false); }
     }
   }
+  React.useLayoutEffect(() => {
+    if (!labelledAnswer || (stageId !== 1 && stageId !== 5)) return;
+    labelledAnswer.current = async text => {
+      const field = state?.currentField;
+      const match = /^([^：:\n]+)[：:]\s*(.+)$/su.exec(text);
+      if (!field || !state || (artifactConfirmed && stageId !== 1) || (match && field.label !== match[1]?.trim()) ||
+          (!match && (stageId !== 1 || isAidtProblemControlText(text) || isAidtCandidateRequest(text, "problem") || /^(?:请解释|请针对|确认生成产物|结束本轮|继续补充)/u.test(text))) ||
+          state.round || state.proposal || readOnly || waitingForStepAgent) return false;
+      if (disabled || operation.current) throw new Error("请等当前材料保存完成后再发送。");
+      await saveDirectField({action: "propose", fieldId: field.id, value: (match?.[2] ?? text).trim(),
+        expectedRevision: state.revision, operationId: crypto.randomUUID()}, true);
+      onArtifactChanged();
+      return true;
+    };
+    return () => { labelledAnswer.current = null; };
+  });
   directCommand.current = async text => {
     if (stageId === 2 && !materials.observation && !waitingForStepAgent && !artifactConfirmed &&
       !state?.round && !state?.proposal && state?.currentField?.id === "interviewQuestions" && requestsInterviewOutline(text)) {
@@ -379,7 +413,7 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
   // A reviewed idea sheet may still have unfinished discussion fields that block its brainstorm round.
   const pendingIdeaField = stageId === 4 && (state?.revision ?? 0) > 0
     && (turnField?.id === "usage" || turnField?.id === "verificationGoal");
-  const showTurn = !!turnField && !outlinePending && (!artifactConfirmed || pendingIdeaField) && !round && !state?.waitingFor
+  const showTurn = !!turnField && !outlinePending && (!artifactConfirmed || pendingIdeaField || stageId === 1) && !round && !state?.waitingFor
     && (!materialPrompt || (turnField.id === "quote" && materials.hasTranscriptExcerpt));
   const progress = state && <AidtMaterialProgress state={state} fields={fields} showUpcoming={stageId === 1}
     disabled={disabled} edit={!readOnly && (showTurn || outlinePending) ? async (field, value, revision) => {
@@ -394,6 +428,12 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
       <p>{step?.summary ?? "汇总前六步成果，完成项目报告。"}</p>
       <p>{artifactConfirmed ? "已生成：" : "最终产出："}{output}</p>
       <p>{step?.opening ?? "请逐章核对小组的项目报告，再确认并导出。"}</p>
+      {stageId === 1 && state && fields.filter(field => state.confirmed[field.id]).map(field =>
+        <div key={field.id} className="space-y-2">
+          <p>{field.prompt}</p>
+          <p className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-xl bg-muted px-3 py-2">{state.confirmed[field.id]}</p>
+        </div>)}
+      {stageId === 1 && showTurn && turnField && <p>{turnField.prompt}</p>}
       {showTurn && turnField && <p className="text-12 text-muted-foreground">每轮只提示当前需要的一项。当前输入：<strong>{turnField.label}</strong>。</p>}
     </header>
     {state && <>
@@ -471,8 +511,8 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
         {round.blockers.map(value => <p key={value}>{value}</p>)}
       </section>}
       {stageId === 2 && round && !artifactConfirmed && <p>{round.phase === "choosing" ? "回复「直接结束」查看现有材料，或说「帮我推理补充」。" : round.phase === "review" ? "回复「确认发现卡」保存本轮摘要，或说「继续补充」返回修改。" : "已保存本轮摘要。回复「继续补充」可回到访谈。"}</p>}
-      {!readOnly && !conversationOnly && !outlinePending && <div className="flex flex-wrap gap-2">
-        {!round && <Button size="sm" disabled={disabled} onClick={() => void act(canGenerate ? "endDirect" : "requestEnd")}>结束本轮</Button>}
+      {!(stageId === 1 && artifactConfirmed) && !readOnly && !conversationOnly && !outlinePending && <div className="flex flex-wrap gap-2">
+        {!round && (!materialSlot || Object.keys(state.confirmed).length > 0) && <Button size="sm" disabled={disabled} onClick={() => void act(canGenerate ? "endDirect" : "requestEnd")}>结束本轮</Button>}
         {round?.phase === "choosing" && waitingForStepAgent && (stepAgent && selection
           ? <Button size="sm" disabled={disabled} onClick={() => selection.setSelectedAgentId(stepAgent)}>切回本步骤 Agent 以推理补充</Button>
           : <p role="status">推理补充需要本步骤的 Agent，当前可直接结束。</p>)}
