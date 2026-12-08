@@ -139,10 +139,3 @@ phases:
     status: not_started
     depends_on: []
     has_ui: true
-  - id: "22"
-    slug: desktop-collaboration
-    name: WorkspaceX 桌面沟通与协作
-    goal: "交付 macOS 和 Windows 客户端的本机模型、同组织好友及实时私聊、项目与私聊入口的共享 2D 和 3D 白板。"
-    status: not_started
-    depends_on: []
-    has_ui: true

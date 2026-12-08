@@ -112,8 +112,5 @@
   "phase-21-billing-payment": {
     "billing-credits": "ui-preview/billing-credits",
     "billing-subscription": "ui-preview/billing-subscription"
-  },
-  "phase-22-desktop-collaboration": {
-    "workspace-messaging": "ui-preview/workspace-messaging"
   }
 }
