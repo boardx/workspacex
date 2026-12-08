@@ -2,7 +2,7 @@
 import { matchesAidtGroup } from "../lib/aidt-group-search";
 import * as React from "react";
 import { project } from "@repo/contracts";
-import Image from "next/image";
+import { AidtSheetBrand } from "./aidt-sheet-brand";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -63,6 +63,10 @@ export function AidtHome() {
       .catch(() => { if (active) setLoad({ key, projects: null, error: true }); });
     return () => { active = false; cancellation.abort(); };
   }, [enabled, orgId, userId, bearer, hasIdentity, key, revision]);
+  React.useEffect(() => {
+    const step = Number(new URLSearchParams(window.location.search).get("step"));
+    if (step >= 1 && step <= 7 && Number.isInteger(step)) select({ scope: key, destination: step });
+  }, [key]);
   const current = load?.key === key ? load : null;
   const visibleGroups = current?.projects?.filter(group => matchesAidtGroup(group, groupQuery)) ?? [];
   const courseTags = [...new Set((current?.projects ?? []).flatMap(group => project.readAidtCourseTags(group.project.tags)))].sort((a, b) => a.localeCompare(b, "zh-CN"));
@@ -76,15 +80,17 @@ export function AidtHome() {
         <ArrowLeft aria-hidden className="h-4 w-4" />返回 WorkspaceX
       </Link>
       <span className="border-l border-border-subtle pl-3 text-14 font-semibold sm:pl-5">AIDT</span>
-      <Image src="/aidt/design-thinking-school.png" width={760} height={250} alt="中国传媒大学设计思维学院" className="h-auto w-24 sm:w-28" priority />
+      <AidtSheetBrand />
       <nav aria-label="工作坊导航" className={styles.navigation}>
         <a href="#aidt-groups" aria-current="page">小组大厅</a>
         <button type="button" onClick={event => choose("overview", event.currentTarget)}>项目总览</button>
         <button type="button" onClick={event => choose("review", event.currentTarget)}>成果回顾</button>
+        <a href="/aidt/academy/index.html">📚 学习中心</a>
       </nav>
     </header>
     <div className={`${styles.groups} space-y-6`} id="aidt-groups">
       <header className={styles["lobby-hero"]}><p className={styles.eyebrow}>AIDT · 七步工作坊</p><h1>小组与项目工作台</h1>{current?.projects && <span className={styles["group-count"]}><strong>{current.projects.length}</strong>{current.partial ? "个小组已就绪，继续加载中…" : "可进入的小组"}</span>}<p>选择学习小组，继续本组的设计任务、查看成果或整理项目报告。</p></header>
+      <a className={styles["academy-banner"]} href="/aidt/academy/index.html"><strong>📚 设计思维学习中心</strong><span>开始学习 →</span></a>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-24 font-semibold tracking-tight">已有小组与项目</h2>
         {canCreate && <Button variant="primary" onClick={() => setCreationScope(key)} data-testid="aidt-new">新建小组空间</Button>}

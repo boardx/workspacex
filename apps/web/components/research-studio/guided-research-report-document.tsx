@@ -1,6 +1,6 @@
 import { useI18n } from "@/lib/i18n/provider";
 import { research as C } from "@repo/contracts";
-import { useRef, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { researchWorkspaceStyle } from "./research-workspace-style";
 import { cn } from "@/lib/utils";
 import { WorkflowActionButton as Button, WorkflowActionBar } from "./research-workflow-actions";
@@ -12,24 +12,31 @@ import { citationHref, reportSectionHeadings, researchReferenceUrl, type ReportD
 
 export { reportSectionHeadings };
 
-export function ResearchReportMarkdown({ text, references, headingPrefix }: { text: string; references: ReportReference[]; headingPrefix?: string }) {
+export function ResearchReportMarkdown({ text, references, headingPrefix, anchorPrefix = "" }: { text: string; references: ReportReference[]; headingPrefix?: string; anchorPrefix?: string }) {
   const { t } = useI18n();
+  const footnotePrefix = useId();
+  const scopedFootnote = (id: string) => footnotePrefix + "-" + id.replace(/^user-content-/, "");
   let headingIndex = 0;
   const headingId = () => headingPrefix ? `${headingPrefix}-subsection-${headingIndex++}` : undefined;
   return <div className="chat-markdown min-w-0 break-words text-16 leading-8 [&_p]:text-16 [&_li]:text-16">
-    <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeSanitize]} skipHtml components={{
+    <ReactMarkdown remarkRehypeOptions={{ clobberPrefix: "", footnoteLabel: t("research.report.footnotes"), footnoteBackLabel: (index) => t("research.report.backToFootnote", { number: index + 1 }) }} remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeSanitize]} skipHtml components={{
       p: ({ children }) => <p className="my-4 leading-8">{children}</p>,
       h1: ({ children }) => <h4 id={headingId()} className="mb-3 mt-7 scroll-mt-6 text-18 font-semibold">{children}</h4>,
-      h2: ({ children }) => <h4 id={headingId()} className="mb-3 mt-7 scroll-mt-6 text-18 font-semibold">{children}</h4>,
+      h2: ({ children, id }) => id === "user-content-footnote-label" ? <h4 id={scopedFootnote(id)} className="mt-6 font-semibold">{children}</h4> : <h4 id={headingId()} className="mb-3 mt-7 scroll-mt-6 text-18 font-semibold">{children}</h4>,
       h3: ({ children }) => <h4 id={headingId()} className="mb-3 mt-6 scroll-mt-6 text-16 font-semibold">{children}</h4>,
       h4: ({ children }) => <h5 id={headingId()} className="mb-2 mt-5 scroll-mt-6 text-14 font-semibold">{children}</h5>,
       h5: ({ children }) => <h6 id={headingId()} className="mb-2 mt-4 scroll-mt-6 text-14 font-semibold">{children}</h6>,
       h6: ({ children }) => <h6 id={headingId()} className="mb-2 mt-4 scroll-mt-6 text-12 font-semibold">{children}</h6>,
-      li: ({ children }) => <li className="my-2 leading-8">{children}</li>,
-      a: ({ href, children }) => {
+      li: ({ children, id }) => <li id={id ? scopedFootnote(id) : undefined} className="my-2 leading-8">{children}</li>,
+      a: ({ href, children, node, id, "aria-label": label }) => {
+        if (href && (node?.properties.dataFootnoteRef !== undefined || node?.properties.dataFootnoteBackref !== undefined)) {
+          return <a href={`#${scopedFootnote(href.slice(1))}`} id={id ? scopedFootnote(id) : undefined}
+            aria-label={label} aria-describedby={id ? scopedFootnote("footnote-label") : undefined} className="text-primary underline">{children}</a>;
+        }
         const citation = references.find((item) => citationHref(item.number) === href);
         if (citation) return <sup className="ml-0.5 align-super text-11 leading-none"><a href={citation.url} target="_blank" rel="noopener noreferrer" title={citation.title} aria-label={t("research.report.citation", { number: citation.number, title: citation.title })} className="text-primary underline decoration-primary/30 underline-offset-2 transition-colors hover:decoration-primary" data-testid="research-inline-citation">{citation.number}</a></sup>;
-        const url = href && researchReferenceUrl(href);
+        if (href && /^#research-report-[a-z0-9-]+$/.test(href)) return <a href={`#${anchorPrefix}${href.slice(1)}`} className="text-primary underline">{children}</a>;
+        const url = href && researchReferenceUrl(href) ? href : null;
         return url ? <a href={url} target="_blank" rel="noopener noreferrer" className="text-primary underline transition-colors hover:decoration-primary">{children}</a> : <span>{children}</span>;
       },
       img: ({ alt }) => <span>{alt}</span>,
@@ -39,7 +46,7 @@ export function ResearchReportMarkdown({ text, references, headingPrefix }: { te
 }
 
 export function chapterBody(body: string, title: string) {
-  const heading = /^\s*#{1,6}\s+([^\n]+)\n+/.exec(body);
+  const heading = /^(?:[ \t]*\r?\n)* {0,3}#{1,6}[ \t]+([^\n]+)(?:\n+|$)/.exec(body) ?? /^(?:[ \t]*\r?\n)* {0,3}(\S[^\n]*)\r?\n {0,3}(?:=+|-+)[ \t]*(?:\r?\n+|$)/.exec(body);
   return heading && heading[1]!.trim() === title.trim() ? body.slice(heading[0].length) : body;
 }
 
@@ -57,14 +64,14 @@ export function GuidedResearchReportDocument({ document, provisional = false, hi
     ...(document.references.length ? [{ id: "research-report-references", title: headings.references }] : []),
   ];
   return <div className="space-y-6">{historical && <p className="text-12 text-muted-foreground">{t("research.report.history")}</p>}<article ref={root} className={cn(researchWorkspaceStyle.report, "mx-auto w-full")} data-testid={anchorId(provisional ? "research-report-preview-text" : "research-report-document")}>
-    <header className="border-b border-border pb-6 pt-3 xl:col-start-2"><h2 className="text-24 font-semibold leading-relaxed tracking-tight sm:text-30">{document.title || t("research.node.report")}</h2>{!provisional && limitations && <p className="mt-3 rounded-md border border-destructive/40 bg-muted p-3 text-sm text-background-foreground" data-testid="research-report-limitations">{limitations}</p>}</header>
+    <header className="min-w-0 break-words border-b border-border pb-6 pt-3 xl:col-start-2"><h2 className="text-24 font-semibold leading-relaxed tracking-tight sm:text-30">{document.title || t("research.node.report")}</h2>{!provisional && limitations && <p className="mt-3 rounded-md border border-destructive/40 bg-muted p-3 text-sm text-background-foreground" data-testid="research-report-limitations">{limitations}</p>}</header>
     {anchors.length > 0 && <nav aria-label={t("research.report.contentsLabel")} className="min-w-0 border-b border-border pb-5 xl:sticky xl:top-6 xl:col-start-1 xl:row-start-2 xl:max-h-[calc(100vh-5rem)] xl:self-start xl:overflow-y-auto xl:border-b-0 xl:border-r xl:pr-5"><div className="flex items-center justify-between"><h3 className="text-14 font-semibold">{t("research.report.contents")}</h3><button type="button" data-report-ui aria-expanded={contentsOpen} aria-controls={anchorId("research-report-contents")} onClick={() => setContentsOpen(!contentsOpen)} className="rounded-sm px-2 py-1 text-12 text-muted-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring xl:hidden">{t(contentsOpen ? "research.report.collapse" : "research.report.expand")}</button></div><ol id={anchorId("research-report-contents")} className={`${contentsOpen ? "block" : "hidden"} mt-4 space-y-2 text-12 leading-relaxed xl:block`}>{anchors.map((anchor) => <li key={anchor.id}><a href={`#${anchorId(anchor.id)}`} className={`block rounded-sm text-muted-foreground transition-colors hover:text-background-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring ${"subsection" in anchor ? "pl-3 text-11" : ""}`}>{anchor.title}</a></li>)}</ol></nav>}
     <div className="min-w-0 space-y-10 xl:col-start-2 xl:row-start-2">
-    {document.summary && <section id={anchorId("research-report-summary")} className="scroll-mt-6 space-y-3 border-l-2 border-primary pl-5"><h3 className="text-18 font-semibold">{headings.summary}</h3><ResearchReportMarkdown text={document.summary} references={document.references} /></section>}
-    {document.introduction && <section id={anchorId("research-report-introduction")} className="scroll-mt-6 space-y-3" data-testid="research-report-introduction"><h3 className="text-20 font-semibold">{headings.introduction}</h3><ResearchReportMarkdown text={document.introduction} references={document.references} /></section>}
-    {document.sections.map((section, index) => <section id={anchorId(`research-report-section-${index}`)} key={`${section.sectionId}-${index}`} className="min-w-0 scroll-mt-6 space-y-4 border-t border-border pt-8" data-testid="research-report-chapter"><h3 className="text-20 font-semibold leading-relaxed">{index + 1}. {section.title}</h3><ResearchReportMarkdown text={chapterBody(section.body, section.title)} references={document.references} headingPrefix={anchorId(`research-report-section-${index}`)} /></section>)}
-    {document.conclusion && <section id={anchorId("research-report-conclusion")} className="scroll-mt-6 space-y-3 border-t border-border pt-8" data-testid="research-report-conclusion"><h3 className="text-20 font-semibold">{headings.conclusion}</h3><ResearchReportMarkdown text={document.conclusion} references={document.references} /></section>}
+    {document.summary && <section id={anchorId("research-report-summary")} className="scroll-mt-6 space-y-3 border-l-2 border-primary pl-5"><h3 className="text-18 font-semibold">{headings.summary}</h3><ResearchReportMarkdown anchorPrefix={idPrefix} text={document.summary} references={document.references} /></section>}
+    {document.introduction && <section id={anchorId("research-report-introduction")} className="scroll-mt-6 space-y-3" data-testid="research-report-introduction"><h3 className="text-20 font-semibold">{headings.introduction}</h3><ResearchReportMarkdown anchorPrefix={idPrefix} text={document.introduction} references={document.references} /></section>}
+    {document.sections.map((section, index) => <section id={anchorId(`research-report-section-${index}`)} key={`${section.sectionId}-${index}`} className="min-w-0 scroll-mt-6 space-y-4 border-t border-border pt-8" data-testid="research-report-chapter"><h3 className="text-20 font-semibold leading-relaxed">{index + 1}. {section.title}</h3><ResearchReportMarkdown anchorPrefix={idPrefix} text={chapterBody(section.body, section.title)} references={document.references} headingPrefix={anchorId(`research-report-section-${index}`)} /></section>)}
+    {document.conclusion && <section id={anchorId("research-report-conclusion")} className="scroll-mt-6 space-y-3 border-t border-border pt-8" data-testid="research-report-conclusion"><h3 className="text-20 font-semibold">{headings.conclusion}</h3><ResearchReportMarkdown anchorPrefix={idPrefix} text={document.conclusion} references={document.references} /></section>}
     {document.references.length > 0 && <section id={anchorId("research-report-references")} className="scroll-mt-6 space-y-3 border-t border-border pt-8" aria-label={headings.references} data-testid="research-report-references"><h3 className="text-18 font-semibold">{headings.references}</h3><ol className="list-decimal space-y-3 pl-5 text-12 leading-relaxed">{document.references.map((reference) => <li key={reference.number} id={anchorId(`research-reference-${reference.number}`)}><a href={reference.url} target="_blank" rel="noopener noreferrer" className="break-words text-primary underline underline-offset-2 transition-colors hover:decoration-primary">{reference.title}</a><p className="mt-1 break-all text-muted-foreground">{reference.url}</p></li>)}</ol></section>}
     </div>
-  </article>{!historical && <><WorkflowActionBar placement="footer" data-testid="research-report-actions"><DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline" aria-label={t("research.report.more")} data-testid="research-report-more-actions">{t("research.report.more")}</Button></DropdownMenuTrigger><DropdownMenuContent align="end">{moreActions && <>{moreActions}<DropdownMenuSeparator /></>}{onRegenerate && <><DropdownMenuItem disabled={regenerateDisabled} onSelect={onRegenerate}>{t("research.report.regenerate")}</DropdownMenuItem><DropdownMenuSeparator /></>}</DropdownMenuContent></DropdownMenu>{fileActions}{actions}</WorkflowActionBar></>}</div>;
+  </article>{!historical && <><WorkflowActionBar placement="footer" data-testid="research-report-actions"><DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline" aria-label={t("research.report.more")} data-testid="research-report-more-actions">{t("research.report.more")}</Button></DropdownMenuTrigger><DropdownMenuContent align="end">{moreActions}{moreActions && onRegenerate && <DropdownMenuSeparator />}{onRegenerate && <DropdownMenuItem disabled={regenerateDisabled} onSelect={onRegenerate}>{t("research.report.regenerate")}</DropdownMenuItem>}</DropdownMenuContent></DropdownMenu>{fileActions}{actions}</WorkflowActionBar></>}</div>;
 }

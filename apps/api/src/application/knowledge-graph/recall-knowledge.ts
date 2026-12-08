@@ -31,18 +31,23 @@ export async function recallThreadKnowledge(
   },
   log: (message: string, detail: Record<string, unknown>) => void,
 ): Promise<KnowledgeRecall> {
+  // The decision brief contains presentation instructions. Rank knowledge on the question.
+  const prefix = Object.values(KG.CHAT_DECISION_QUESTION_PREFIX).find((value) => input.query.startsWith(value));
+  const question = prefix ? input.query.slice(prefix.length).split(/\r?\n\s*\r?\n/, 1)[0]?.trim() : undefined;
+  const query = question || input.query;
   // S9（#4366）：向量通道只检索有资格的候选 id。
-  const candidates = port.candidates(input.orgId, input.userId, input.threadId);
+  const orgQuery = detectMemoryIntent(query) === null ? query : undefined;
+  const candidates = port.candidates(input.orgId, input.userId, input.threadId, orgQuery);
   // issue #4363（S6）：过期 / 不做了的不交给向量通道——否则它们会占掉 top-k 的名额，把还算数的挤出去。
   const now = new Date();
   const ids = candidates.then((c) => c.claims.filter((x) => recallable(x, now)).map((x) => x.id));
-  const vectorP = vectorChannel(port, input, ids, log);
+  const vectorP = vectorChannel(port, { ...input, query }, ids, log);
   // 候选集读失败时这两个派生的 Promise 也会失败：它们的结果不再有人等，吞掉以免成为未处理的拒绝
   //（召回整体失败由 await candidates 抛出、调用方降级）。
   ids.catch(() => undefined);
   vectorP.catch(() => undefined);
   const { claims, objects } = await candidates;
-  const seeds = graphSeeds(input.query, objects);
+  const seeds = graphSeeds(query, objects);
   const graphChannel = async (): Promise<Awaited<ReturnType<KnowledgeRecallPort["graphNeighbors"]>> | null> => {
     if (port.evaluationMode === "vector_only" || seeds.length === 0) return [];
     try {
@@ -56,7 +61,7 @@ export async function recallThreadKnowledge(
   };
   // S9（#4366）：两路并行，一轮的等待是较慢的那一路，不是两路相加。
   const [graph, vector] = await Promise.all([graphChannel(), vectorP]);
-  const recall = fuseRecall({ query: input.query, claims, objects, graph, ...(vector === undefined ? {} : { vector }), limit: KG_RECALL_LIMIT, now, evaluationMode: port.evaluationMode });
+  const recall = fuseRecall({ query, claims, objects, graph, ...(vector === undefined ? {} : { vector }), limit: KG_RECALL_LIMIT, now, evaluationMode: port.evaluationMode });
   // issue #4360 / S6：画像摘要同样只看「这一轮还算数」的（没过期、不是不做了的待办）——与召回候选同一个 recallable 判定。
   return input.personalThread === true && port.evaluationMode === undefined ? withProfileSummary(recall, claims.filter((c) => recallable(c, now))) : recall;
 }
