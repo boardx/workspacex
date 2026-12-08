@@ -341,6 +341,7 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
         expectedArtifactRevision: state.artifactRevision, operationId: crypto.randomUUID() });
       return true;
     }
+    if (stageId === 2 && /^一句原话[：:]/u.test(text.trim()) && await materialAction.current(text)) return true;
     const command = interviewDirectCommand(text);
     if (!command || waitingForStepAgent) return false;
     if (command === "recording") return materialAction.current(text);
@@ -521,7 +522,7 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
         {materials.composerTools}{materials.notesPanel}{materials.transcript}
       </section> : interviewFlow && materials.interviewPhase === 3 ? <section className="space-y-3 rounded-xl border bg-white p-4 shadow-sm">
         <h3 className="font-semibold">阶段 3/3 · 制作人物发现卡（2–2）</h3>
-        {materials.notesPanel}{materials.transcript}
+        {materials.discoveryPanel}
       </section> : <>{materials.transcript}{materials.composerTools}</>}
 
       {!interviewFlow && !round && !!Object.keys(state.confirmed).length && !artifactConfirmed && <details className="text-13"><summary className="cursor-pointer">已核对的材料（{Object.keys(state.confirmed).length}）</summary><dl className="mt-2 space-y-2">{Object.entries(state.confirmed).map(([id, value]) => <div key={id}><dt className="font-medium">{label(id)}</dt><dd className="whitespace-pre-wrap break-words">{aidtGuideDisplayValue(id, value)}</dd></div>)}</dl></details>}

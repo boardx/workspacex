@@ -1,6 +1,8 @@
 "use client";
 
 import * as React from "react";
+import { AidtNotesDiscovery } from "./aidt-notes-discovery";
+import { getAidtInterviewFinding } from "../lib/aidt-interviews";
 import { AidtNativeTranscript } from "./aidt-native-transcript";
 import { AidtSituationDiagram } from "./aidt-situation-diagram";
 import { readAidtSituationDiagram, setAidtSituationDiagram } from "@repo/contracts/aidt-workshop/aidt-situation-diagram";
@@ -120,6 +122,7 @@ export function useAidtInterviewMaterialChat(options?: AidtInterviewMaterialChat
       if (permitted.asr && recording) excerpt.text = recording.draftTranscript;
       return writeAidtInterviewTranscript(linked, id, excerpt, projectId);
     });
+    if (recording || pasted) setNotesRoute(scope);
   }
 
   async function upload(file: File, signal: AbortSignal, pasted?: string) {
@@ -179,10 +182,26 @@ export function useAidtInterviewMaterialChat(options?: AidtInterviewMaterialChat
     return true;
   }
 
+  async function persistFinding(patch: Parameters<typeof writeAidtInterviewFinding>[2]) {
+    if (!consent?.notes && !window.confirm("已获得受访者授权，在小组内共享文字记录吗？")) throw new Error("尚未保存。");
+    await execute(() => save((old, current) => {
+      const interview = current.interview;
+      if (!interview.guideConfirmed) throw new Error(stale);
+      const withConsent = interview.consent?.notes ? old : writeAidtInterview(old, {...interview, consent: {...interview.consent, notes:true, audio:!!interview.consent?.audio, photos:!!interview.consent?.photos, observedAt:new Date().toISOString()}});
+      return writeAidtInterviewFinding(withConsent, interview, patch);
+    }));
+  }
+
   async function handleMessage(message: string, timed = false) {
     if (!options || !state || options.readOnly) return false;
     const { entityId: id, projectId } = options;
     const text = message.trim();
+    const manualQuote = /^一句原话[：:]\s*(.+)$/su.exec(text)?.[1];
+    if (manualQuote && interviewPhase === 3 && state.interview.guideConfirmed) {
+      if (manualQuote.length > 800) throw new Error("请选择 800 字以内的一句原话。");
+      await persistFinding({quote:manualQuote});
+      return true;
+    }
     if (isAidtInterviewOutlineEdit(text)) return false;
     if (conversationOnly && !observation && state.interview.guideConfirmed && ["上传访谈录音", "开始录音", "开始录音并转写"].includes(text)) {
       const start = text !== "上传访谈录音";
@@ -317,20 +336,41 @@ export function useAidtInterviewMaterialChat(options?: AidtInterviewMaterialChat
       onAttached={recording => execute(() => attach(recording.source, recording))} />}
   </div> : null;
 
-  const interviewPhase = !state?.interview.guideConfirmed ? 1 : state.source || state.recognized || notesRoute === scope ? 3 : 2;
+  const interviewPhase = !state?.interview.guideConfirmed ? 1 : notesRoute === "record:" + scope ? 2 : state.source || state.recognized || notesRoute === scope ? 3 : 2;
   const recordForm = options && !options.readOnly && !observation && state?.interview.guideConfirmed &&
     <form id={"aidt-interview-record-" + options.entityId} onSubmit={event => {
       event.preventDefault();
       if (busy) return;
       void handleMessage("开始录音并转写", true).catch(report);
     }} />;
-  const notesPanel = options && !options.readOnly && (interviewPhase === 2 || (notesRoute === scope && !state?.source && !state?.recognized)) && <div className="space-y-3">
+  const finding = state && options && getAidtInterviewFinding(options.draft, state.interview);
+  const discoveryPanel = state && options && finding && <AidtNotesDiscovery key={scope + Boolean(consent?.notes)}
+    scene={consent?.notes ? finding.context : ""} behavior={consent?.notes && finding.headlineKind === "student-summary" ? finding.headline : ""}
+    quote={consent?.notes ? finding.quote : ""} excerpt={consent?.notes ? state.transcript?.text ?? "" : ""} disabled={options.readOnly || busy}
+    returnToRecording={() => setNotesRoute("record:" + scope)}
+    save={(scene, behavior, quote) => persistFinding({context:scene, headline:behavior, headlineKind:"student-summary", ...(quote !== undefined && {quote})})} uploadPhoto={async file => {
+      if (!consent?.photos && !window.confirm("已获得受访者授权，在小组内共享现场照片吗？")) throw new Error("尚未上传。");
+      await execute(async signal => {
+        const ctx = {projectId:options.projectId, sessionToken:options.sessionToken, signal};
+        const receipt = await uploadAidtResearchMaterial(ctx, file, "use-existing");
+        const {reference} = await readAidtResearchMaterial(ctx, receipt);
+        signal.throwIfAborted();
+        await save((old, current) => {
+          const interview = current.interview;
+          if (!interview.guideConfirmed || reference.projectId !== options.projectId || !reference.mime.startsWith("image/")) throw new Error(stale);
+          const withConsent = interview.consent?.photos ? old : writeAidtInterview(old, {...interview, consent:{...interview.consent, photos:true, notes:!!interview.consent?.notes, audio:!!interview.consent?.audio, observedAt:new Date().toISOString()}});
+          const key = aidtInterviewMaterialKey(interview.id, encodeURIComponent(reference.artifactId) + ":" + encodeURIComponent(reference.versionId));
+          return setAidtInterviewPhoto(writeAidtInterviewMaterial(withConsent, interview.id, key, JSON.stringify(reference)), interview.id, key, options.projectId);
+        });
+      });
+    }} />;
+  const notesPanel = options && !options.readOnly && interviewPhase === 2 && <div className="space-y-3">
     <textarea aria-label="访谈记录" rows={5} className="block w-full rounded-lg border bg-white p-3" value={notes}
       placeholder="直接输入或粘贴访谈记录…" onChange={event => setNotes(event.target.value)} disabled={busy} />
     <Button type="button" variant="primary" disabled={!notes.trim() || busy} onClick={() => {
       if (!consent?.notes) { setShowConsent(true); setFeedback("请先核对共享文字记录的授权。"); return; }
       void handleMessage("原文：" + notes).then(saved => { if (saved) setNotes(""); }).catch(report);
-    }}>{interviewPhase === 3 ? "提交笔记并提炼原话" : "提交访谈记录并提炼原话 → 进入阶段 3"}</Button>
+    }}>提交访谈记录并提炼原话 → 进入阶段 3</Button>
     {conversationOnly && !observation && <Button type="button" variant="outline" disabled={busy} onClick={() => setNotesRoute(interviewPhase === 2 ? scope : null)}>{interviewPhase === 2 ? "已有访谈笔记，直接去阶段 3 制作发现卡 →" : "返回录音访谈"}</Button>}
   </div>;
   const generatedDiagram = state?.interview.photoChoice === "diagram" && options && readAidtSituationDiagram(options.draft, options.entityId);
@@ -364,5 +404,5 @@ export function useAidtInterviewMaterialChat(options?: AidtInterviewMaterialChat
     {busy && <p role="status">正在保存{activity}材料…</p>}
     {error && <p role="alert">{error}</p>}
   </section> : null;
-  return { interview: state?.interview, interviewPhase, recordForm, notesPanel, handleMessage, attachChatDocument, attachChatPhoto, transcript, composerTools, busy, prompt, observation, hasTranscriptExcerpt: !!state?.transcript?.text.trim(), consentVersion: consent?.observedAt, restrictions };
+  return { interview: state?.interview, discoveryPanel, interviewPhase, recordForm, notesPanel, handleMessage, attachChatDocument, attachChatPhoto, transcript, composerTools, busy, prompt, observation, hasTranscriptExcerpt: !!state?.transcript?.text.trim(), consentVersion: consent?.observedAt, restrictions };
 }
