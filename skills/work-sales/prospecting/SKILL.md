@@ -1,6 +1,6 @@
 ---
 name: prospecting
-version: 1.0.2
+version: 1.0.3
 capability_id: WX-WORK-S024
 metadata:
   work:
@@ -618,6 +618,8 @@ metadata:
 ## 这个 Skill 解决什么问题
 
 产出可解释、可去重、可合规交接的候选目标公司名单（intake/net-new 两模式），只交付公司 + 目标角色槽位，不产出个人联系方式，不判定线索资格，不做深度情报。
+
+为每个角色用原样复制的 ICP 条件 ID（从 `icpEcho.criteria` 中的 `id` 取值）或 `signals` 中从零开始的下标字符串填 `anchoredTo`。`why` 写出关联理由，`anchoredTo` 只放该 ID 或下标。输出前逐个检查引用能够在对应画像条件或该公司的信号中解析。
 
 ## 输入 / 输出契约
 
