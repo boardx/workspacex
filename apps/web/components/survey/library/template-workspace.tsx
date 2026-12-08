@@ -67,7 +67,8 @@ export function SurveyTemplateWorkspace({
   const [localBaseline, setLocalBaseline] =
     React.useState<SurveyTemplateInput | null>(null);
   const [loading, setLoading] = React.useState(true);
-  const [busy, setBusy] = React.useState(false);
+  const [saving, setSaving] = React.useState<"original" | "copy" | null>(null);
+  const busy = saving !== null;
   const [error, setError] = React.useState<Error | string>("");
   const [notice, setNotice] = React.useState<MessageKey | null>(null);
   const [tab, setTab] = React.useState<"questions" | "report">(
@@ -147,7 +148,7 @@ export function SurveyTemplateWorkspace({
   const save = async (asCopy = false) => {
     if (lock.current || !draft) return;
     lock.current = true;
-    setBusy(true);
+    setSaving(asCopy ? "copy" : "original");
     setError("");
     setNotice(null);
     const current = generation.current;
@@ -189,7 +190,7 @@ export function SurveyTemplateWorkspace({
         );
     } finally {
       lock.current = false;
-      setBusy(false);
+      setSaving(null);
     }
   };
   const back = () => {
@@ -236,19 +237,20 @@ export function SurveyTemplateWorkspace({
                 {t("survey.templates.refresh")}
               </Button>
               <Button
-                variant="primary"
-                disabled={busy || loading || !draft}
+                variant="outline"
+                aria-busy={saving === "copy"}
+                disabled={busy || loading || !draft?.title.trim()}
                 onClick={() => void save(true)}
               >
-                {t("survey.templates.saveCopy")}
+                {t(saving === "copy" ? "survey.templates.saving" : "survey.templates.saveCopy")}
               </Button>
             </>
           )}
-          <Button variant="primary"
-            disabled={busy || loading || !draft || (!dirty && !!saved)}
+          <Button variant="primary" aria-busy={saving === "original"}
+            disabled={busy || loading || !draft?.title.trim() || (!dirty && !!saved)}
             onClick={() => void save()}
           >
-            {t(busy ? "survey.templates.saving" : isBuiltin ? "survey.templates.saveAsMine" : "survey.templates.save")}
+            {t(saving === "original" ? "survey.templates.saving" : isBuiltin ? "survey.templates.saveAsMine" : "survey.templates.save")}
           </Button>
         </div>
         {isBuiltin && draft && (
@@ -263,6 +265,7 @@ export function SurveyTemplateWorkspace({
               <Input
                 aria-label={t("survey.templates.name")}
                 maxLength={200}
+                required
                 disabled={busy || loading}
                 value={draft.title}
                 onChange={(event) =>

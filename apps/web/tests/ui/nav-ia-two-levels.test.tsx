@@ -70,8 +70,8 @@ describe("§1 一级只留原型圈定的项，五项降为「后台」的二级
     expect(secondLevelKeysOf(NAV_SEGMENTS, "admin").length).toBeGreaterThan(0);
   });
 
-  it("一级「编排」组包含 AIDT 和项目", () => {
-    const orchestration = NAV_SEGMENTS.find((s) => s.label === "编排");
+  it("一级「协作」组包含 AIDT 和项目", () => {
+    const orchestration = NAV_SEGMENTS.find((s) => s.key === "work");
     expect(orchestration?.items.map((i) => i.key)).toEqual(["aidt", "projects"]);
   });
 
@@ -92,18 +92,18 @@ describe("§1 一级只留原型圈定的项，五项降为「后台」的二级
 /** 深拷贝一份可改的结构（icon 是函数引用，浅拷到 items 层即可）。 */
 function cloneSegments(): NavSegment[] {
   return NAV_SEGMENTS.map((s) => ({
-    label: s.label,
+    ...s,
     items: s.items.map((i) => ({ ...i, children: i.children ? i.children.map((c) => ({ ...c })) : undefined })),
   }));
 }
 
 describe("§2 反证套件", () => {
-  it("R-1 把「蓝本」放回一级「编排」（＝还原本次改动）⇒ 红，且点名 templates 仍在一级", () => {
+  it("R-1 把「蓝本」放回一级「协作」（＝还原本次改动）⇒ 红，且点名 templates 仍在一级", () => {
     const segs = cloneSegments();
     const admin = segs.flatMap((s) => s.items).find((i) => i.key === "admin")!;
     const tpl = admin.children!.find((c) => c.key === "templates")!;
     admin.children = admin.children!.filter((c) => c.key !== "templates");
-    segs.find((s) => s.label === "编排")!.items.push(tpl);
+    segs.find((s) => s.key === "work")!.items.push(tpl);
 
     const errors = diffNavIa({ segments: segs, parentKey: "admin", mustBeSecondLevel: MUST_BE_UNDER_ADMIN });
     expect(errors.some((e) => e.includes("[仍在一级]") && e.includes("templates"))).toBe(true);

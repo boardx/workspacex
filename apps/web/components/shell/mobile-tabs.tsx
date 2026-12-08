@@ -1,33 +1,78 @@
 "use client";
 import { useI18n } from "@/lib/i18n/provider";
-import { navigationLabel } from "@/lib/i18n/navigation";
+import { localizeNavigation, navigationLabel } from "@/lib/i18n/navigation";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { MessagesSquare, FolderKanban, ListTodo, User } from "lucide-react";
-import { PERSONAL_BILLING_ENTRY, TOP_LEVEL_NAV_ITEMS } from "@/lib/navigation";
+import { LayoutGrid, ListTodo, User } from "lucide-react";
+import { isNavDestination, navSegmentsForViewer, PERSONAL_BILLING_ENTRY, TOP_LEVEL_NAV_ITEMS, type NavViewer } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
+import { useOptionalSession } from "@/components/session/session-provider";
+import { usePlatformAccess } from "@/lib/live-platform-access";
+import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { NavigationUnreadBadge, usePreviewNavigation } from "./preview-navigation";
 
-/**
- * 移动端一级 tab —— 实测原型「同一信息架构，三栏折叠为三层」：
- *   一级 tab（对话 / 项目 / 智能体 / 任务 / 我）＋ 二级列表 ＋ 全屏推入 ＋ 抽屉
- * 只在 <md 显示；≥md 由 IconRail 承担导航。
- */
 const TABS = [
-  { key: "chat", label: "对话", href: "/chat", icon: MessagesSquare },
-  ...TOP_LEVEL_NAV_ITEMS.filter((item) => item.key === "aidt"),
-  { key: "projects", label: "项目", href: "/projects", icon: FolderKanban },
-  ...TOP_LEVEL_NAV_ITEMS.filter((item) => item.key === "agents"),
+  ...TOP_LEVEL_NAV_ITEMS.filter((item) => ["chat", "aidt", "projects"].includes(item.key)),
   { key: "tasks", label: "任务", href: "/tasks", icon: ListTodo },
   { key: "me", label: "我", href: "/profile", icon: User },
 ];
 
-export function MobileTabs({ organization, account, feedback }: {
+const TAB_CLASS = "relative flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 transition-colors duration-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
+const TAB_ACTIVE = "bg-accent font-semibold text-accent-foreground";
+const TAB_IDLE = "text-muted-foreground hover:bg-muted hover:text-background-foreground";
+
+function MobileAppDirectory({ viewer, pathname }: { viewer: NavViewer; pathname: string }) {
+  const { t } = useI18n();
+  const session = useOptionalSession();
+  const access = usePlatformAccess(session?.session?.userId ?? null);
+  const groups = localizeNavigation(navSegmentsForViewer({ ...viewer, platformOperator: access?.platformOperator }), t);
+
+  return (
+    <nav aria-label={t("ui.workspaceApps")} className="min-h-0 space-y-3 overflow-y-auto">
+      {groups.map((group) => (
+        <div key={group.key ?? "top"} role="group" aria-label={group.label ?? undefined}>
+          {group.label && <p className="px-2 pb-1 text-11 font-semibold text-muted-foreground">{group.label}</p>}
+          {group.items.map(({ key, label, href, icon: Icon }) => {
+            const active = isNavDestination(pathname, href);
+            return (
+              <DialogClose asChild key={key}>
+                <Link
+                  href={href}
+                  data-testid={`mobile-app-${key}`}
+                  aria-current={active ? "page" : undefined}
+                  className={cn("flex min-h-11 items-center gap-3 rounded-control px-2 text-13 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring", active ? TAB_ACTIVE : TAB_IDLE)}
+                >
+                  <Icon aria-hidden className="size-4 shrink-0" />
+                  {label}
+                </Link>
+              </DialogClose>
+            );
+          })}
+        </div>
+      ))}
+    </nav>
+  );
+}
+
+export function MobileTabs({ organization, account, feedback, viewer }: {
   organization?: React.ReactNode;
   account?: React.ReactNode;
   feedback?: React.ReactNode;
+  viewer?: NavViewer;
 }) {
   const { t: translate } = useI18n();
   const pathname = usePathname();
+  const previewNavigation = usePreviewNavigation();
+  const tabs = previewNavigation
+    ? TABS.flatMap((item) => item.key === previewNavigation.afterKey ? [item, previewNavigation.item] : [item])
+    : TABS;
+  const visibleTabs = tabs.filter((tab) => !previewNavigation?.visibleKeys || previewNavigation.visibleKeys.includes(tab.key));
+  const activeTab = visibleTabs.find((tab) =>
+    previewNavigation?.destinations?.[tab.key]?.active ?? (isNavDestination(pathname, tab.href)
+      || (tab.key === "me" && isNavDestination(pathname, PERSONAL_BILLING_ENTRY.href))));
+  const directoryViewer = previewNavigation?.visibleKeys ? undefined : viewer;
+  const directoryActive = directoryViewer && !activeTab && navSegmentsForViewer(directoryViewer)
+    .some((group) => group.items.some((item) => isNavDestination(pathname, item.href)));
   return (
     <nav
       data-testid="shell-mobile-tabs"
@@ -35,26 +80,53 @@ export function MobileTabs({ organization, account, feedback }: {
       className="flex h-14 shrink-0 items-stretch border-t border-border bg-card md:hidden"
     >
       {organization && <div className="flex flex-1 items-center justify-center">{organization}</div>}
-      {TABS.map((t) => {
-        const active = pathname === t.href || pathname.startsWith(t.href + "/")
-          || (t.key === "me" && (pathname === PERSONAL_BILLING_ENTRY.href || pathname.startsWith(PERSONAL_BILLING_ENTRY.href + "/")));
+      {visibleTabs.map((t) => {
+        const destination = previewNavigation?.destinations?.[t.key];
+        const active = activeTab?.key === t.key;
         const Icon = t.icon;
+        const label = navigationLabel(t.key, t.label, translate);
+        const previewUnread = previewNavigation?.item.key === t.key && previewNavigation.unread > 0
+          ? previewNavigation
+          : null;
         return (
           <Link
             key={t.key}
-            href={t.href}
+            href={destination?.href ?? t.href}
+            onClick={destination ? (event) => {
+              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              event.preventDefault();
+              destination.open();
+            } : undefined}
             data-testid={`mobile-tab-${t.key}`}
             aria-current={active ? "page" : undefined}
+            aria-label={previewUnread ? `${label}，${previewUnread.unreadLabel}` : undefined}
             className={cn(
-              "flex flex-1 flex-col items-center justify-center gap-0.5 transition-all duration-200",
-              active ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:text-background-foreground",
+              TAB_CLASS,
+              // Keep the fixed shortcut on roomy mobile screens, and keep the full directory available on phones.
+              directoryViewer && t.key === "aidt" && "max-sm:hidden",
+              active ? TAB_ACTIVE : TAB_IDLE,
             )}
           >
             <Icon aria-hidden className="h-5 w-5" />
-            <span className="text-10">{navigationLabel(t.key, t.label, translate)}</span>
+            <span className="text-10">{label}</span>
+            {previewUnread && <NavigationUnreadBadge count={previewUnread.unread} label={previewUnread.unreadLabel} />}
           </Link>
         );
       })}
+      {directoryViewer && (
+        <Dialog>
+          <DialogTrigger asChild>
+            <button type="button" data-testid="mobile-apps" className={cn(TAB_CLASS, directoryActive ? TAB_ACTIVE : cn(TAB_IDLE, activeTab?.key === "aidt" && "max-sm:bg-accent max-sm:font-semibold max-sm:text-accent-foreground"))}>
+              <LayoutGrid aria-hidden className="size-5" />
+              <span className="text-10">{translate("ui.workspaceAppsShort")}</span>
+            </button>
+          </DialogTrigger>
+          <DialogContent data-testid="mobile-app-directory" aria-describedby={undefined}>
+            <DialogTitle>{translate("ui.workspaceApps")}</DialogTitle>
+            <MobileAppDirectory viewer={directoryViewer} pathname={pathname} />
+          </DialogContent>
+        </Dialog>
+      )}
       {account && <div className="flex flex-1 items-center justify-center">{account}</div>}
       {feedback && <div className="flex flex-1 items-center justify-center">{feedback}</div>}
     </nav>

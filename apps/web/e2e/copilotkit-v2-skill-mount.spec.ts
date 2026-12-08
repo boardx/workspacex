@@ -63,11 +63,11 @@ async function warmUpCopilotRuntimeRoute(page: Page): Promise<void> {
  * 期间导航不提交、地址栏不更新，`waitForURL` 的 30s 刚好被这次编译 + 高负载挤爆
  * （网络层证据：`POST /chat/threads/mutate` 本身 80ms 就 200 了，随后 30s 零网络
  * 活动，页面在超时那一刻才 mount）。先用一次直接 `goto` 把这个路由段编译出来，
- * 后面的计时步骤量的才是产品行为，不是 dev 编译器。线程 id 用一个不存在的占位值
- * ——路由编译与 id 无关，页面对不存在的线程如实报错，不影响焐热目的。
+ * 后面的计时步骤量的才是产品行为，不是 dev 编译器。用已种入的专用 Skill 挂载线程
+ * 验证输入框就绪，实际发送仍由各用例独立创建会话。
  */
 async function warmUpThreadRoute(page: Page): Promise<void> {
-  await page.goto("/chat/warmup-route-compile-only");
+  await page.goto(`/chat/${CHAT_READ_E2E.skillMountThreadId}?projectId=${CHAT_READ_E2E.restructureProjectId}`);
   await expect(page.getByTestId("copilotkit-v2-input")).toBeVisible({ timeout: 120_000 });
 }
 

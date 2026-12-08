@@ -9,6 +9,7 @@ export interface TranscriptionHistoryItem {
   readonly summary: string;
   readonly tags: readonly string[];
   readonly duration: string;
+  readonly durationMs?: number;
   readonly updatedAt: string;
   readonly status: "idle" | "recording" | "completed" | "failed";
 }
