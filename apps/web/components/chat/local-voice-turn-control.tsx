@@ -42,6 +42,8 @@ export function LocalVoiceTurnControl({ enabled, disabled, inputDraft, voice, se
     }).catch(() => undefined);
     return () => {
       canceled = true;
+      // Invalidate the active turn, which can start after this effect.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
       generation.current++;
       player.current?.pause();
       void desktopVoice()?.cancelLocalSpeech?.().catch(() => undefined);
