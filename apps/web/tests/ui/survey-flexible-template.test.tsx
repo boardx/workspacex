@@ -26,6 +26,12 @@ function Harness({ readonly = false }: { readonly?: boolean }) {
   );
 }
 describe("flexible report template", () => {
+  it("shows an error instead of exporting a template with a missing title", () => {
+    render(<Harness />);
+    fireEvent.change(screen.getByLabelText("报告标题"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "导出模板" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("模板格式");
+  });
   it("adds, copies and reorders independent chapters", () => {
     render(<Harness />);
     fireEvent.click(screen.getByRole("button", { name: "新增章节" }));

@@ -17,7 +17,35 @@ export async function signInLocal(apiUrl: string, login: { email: string; passwo
     signal: AbortSignal.timeout(10_000),
   });
   if (!res.ok) throw new Error(`local sign-in failed: HTTP ${res.status}`);
-  return (await res.json()) as unknown;
+  const session = await res.json() as { sessionToken?: string; orgs?: string[] };
+  if (typeof session.sessionToken !== "string" || !Array.isArray(session.orgs)) {
+    throw new Error("local sign-in returned an invalid session");
+  }
+
+  // Cloud login can prefer a team workspace. Desktop local mode should open the account's own
+  // personal-local organization, and the bearer session and URL handoff must agree on its id.
+  const authorization = { authorization: `Bearer ${session.sessionToken}` };
+  const local = await fetch(`${apiUrl}/identity/local-org`, {
+    headers: authorization,
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!local.ok) throw new Error(`local organization lookup failed: HTTP ${local.status}`);
+  const { org } = await local.json() as { org?: { id?: string } };
+  if (typeof org?.id !== "string" || !session.orgs.includes(org.id)) {
+    throw new Error("local organization is missing from the session");
+  }
+  if (session.orgs[0] === org.id) return session;
+
+  const switched = await fetch(`${apiUrl}/auth/switch-org`, {
+    method: "POST",
+    headers: { ...authorization, "content-type": "application/json" },
+    body: JSON.stringify({ toOrgId: org.id }),
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!switched.ok) throw new Error(`local organization switch failed: HTTP ${switched.status}`);
+  const { org: active } = await switched.json() as { org?: { id?: string } };
+  if (active?.id !== org.id) throw new Error("the active session did not switch to the local organization");
+  return { ...session, orgs: [org.id, ...session.orgs.filter((id) => id !== org.id)] };
 }
 
 export function localSessionUrl(webUrl: string, loginOut: unknown): string {

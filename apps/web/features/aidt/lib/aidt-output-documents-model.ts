@@ -36,3 +36,8 @@ export interface AidtOutputDocumentInput {
 export function outputDocument(code: string, title: string, fields: Record<string, string | undefined>, extra?: Partial<AidtOutputDocument>): AidtOutputDocument {
   return { code, id: code, title, values: Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, value ?? ""])), ...extra };
 }
+
+export function problemDirectionDocument(fields: Record<string, string | undefined>, extra?: Partial<AidtOutputDocument>) {
+  return outputDocument("1-1", "问题方向卡", { people: fields.people, scene: fields.scene, initial: fields.initial,
+    why_worth_studying: fields.whyWorthStudying, source_uncertainty: fields.sourceUncertainty }, extra);
+}

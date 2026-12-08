@@ -1,7 +1,7 @@
 import {expect,it,vi} from 'vitest';
 import {act,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {BoardEditorHeader} from '@/components/whiteboard/board-editor-header';
-const props={boardId:'board',title:'原名称',status:'已连接',readOnly:false,history:null,peers:null,more:null};
+const props={boardId:'board',title:'原名称',status:'已连接',readOnly:false,history:null,more:null};
 function open(){fireEvent.pointerDown(screen.getByTestId('board-title-menu'),{button:0,ctrlKey:false,pointerType:'mouse'});return screen.getByRole('textbox',{name:'白板名称'});}
 it('cancels Escape followed by blur without saving',()=>{
  const save=vi.fn();render(<BoardEditorHeader {...props} onTitleChange={save}/>);

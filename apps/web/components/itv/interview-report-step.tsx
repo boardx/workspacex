@@ -28,19 +28,20 @@ export function InterviewReportStep({ interviewId, revisionId, reportStatus, doc
   const { t } = useI18n();
   const projection = interviewMarkdown.parseInterviewMarkdown(document);
   const selectedExperts = expertsDocument ? interviewMarkdown.projectInterviewMarkdownExperts(expertsDocument) : [];
-  const [shareStatus, setShareStatus] = React.useState<"copied" | "failed" | null>(null);
+  const [shareResult, setShareResult] = React.useState<{ url: string; status: "copied" | "failed" } | null>(null);
+  const shareStatus = shareResult?.url === shareUrl ? shareResult?.status : null;
   const [tocExpanded, setTocExpanded] = React.useState(false);
   async function share() {
     if (!shareUrl) return;
-    try { await navigator.clipboard.writeText(new URL(shareUrl, window.location.origin).href); setShareStatus("copied"); }
-    catch { setShareStatus("failed"); }
+    try { await navigator.clipboard.writeText(new URL(shareUrl, window.location.origin).href); setShareResult({ url: shareUrl, status: "copied" }); }
+    catch { setShareResult({ url: shareUrl, status: "failed" }); }
   }
   return <div data-testid="itv-source-report">
     <InterviewStepHeader title={t("itv.report.title")} />
 
     <div className={researchWorkspaceStyle.report}>
-      <nav aria-label={t("itv.report.contentsAria")} className="min-w-0 border-b border-border pb-5 print:hidden xl:sticky xl:top-52 xl:max-h-[calc(100dvh-14rem)] xl:overflow-y-auto xl:border-b-0 xl:border-r xl:pr-5"><div className="mb-4 flex items-center justify-between gap-2"><h3 className="text-sm font-semibold">{t("itv.report.contents")}</h3><Button variant="ghost" size="sm" className="xl:hidden" aria-expanded={tocExpanded} aria-controls="itv-report-toc" onClick={() => setTocExpanded((value) => !value)}>{tocExpanded ? t("itv.report.collapse") : t("itv.report.expand")}</Button></div><ol id="itv-report-toc" className={`space-y-2 ${tocExpanded ? "block" : "hidden"} xl:block`}>{projection.headings.map((heading) => <li key={heading.id}><a className="block break-words text-xs leading-relaxed text-muted-foreground transition-colors hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring" href={`#${heading.id}`}>{heading.text}</a></li>)}</ol></nav>
-      <article id="itv-source-report-print" className="min-w-0">
+      {projection.headings.length > 0 && <nav aria-label={t("itv.report.contentsAria")} className="min-w-0 border-b border-border pb-5 print:hidden xl:sticky xl:top-52 xl:max-h-[calc(100dvh-14rem)] xl:overflow-y-auto xl:border-b-0 xl:border-r xl:pr-5"><div className="mb-4 flex items-center justify-between gap-2"><h3 className="text-sm font-semibold">{t("itv.report.contents")}</h3><Button variant="ghost" size="sm" className="xl:hidden" aria-expanded={tocExpanded} aria-controls="itv-report-toc" onClick={() => setTocExpanded((value) => !value)}>{tocExpanded ? t("itv.report.collapse") : t("itv.report.expand")}</Button></div><ol id="itv-report-toc" className={`space-y-2 ${tocExpanded ? "block" : "hidden"} xl:block`}>{projection.headings.map((heading) => <li key={heading.id}><a className="block break-words text-xs leading-relaxed text-muted-foreground transition-colors hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring" href={`#${heading.id}`}>{heading.text}</a></li>)}</ol></nav>}
+      <article id="itv-source-report-print" className={projection.headings.length ? "min-w-0" : "col-span-full min-w-0"}>
         <p data-testid="itv-report-print-version" className="hidden print:block mb-4 break-all text-sm">{t("itv.report.version", { version: document.version, hash: document.contentHash })}</p>
         <div data-testid="itv-report-print-provenance" className="hidden print:block mb-4 text-sm">
           {document.evidenceMode === "simulated" && <p>{t("itv.report.simulated")}</p>}
