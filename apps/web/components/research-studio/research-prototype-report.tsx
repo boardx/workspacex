@@ -13,6 +13,7 @@ import { chapterBody, ResearchReportMarkdown } from "./guided-research-report-do
 export function ResearchPrototypeReport({ document, sources, limitations, actions, fileActions, moreActions, onRegenerate, disabled }: { document: ReportDocument; sources: number; limitations?: string; actions?: React.ReactNode; fileActions?: React.ReactNode; moreActions?: React.ReactNode; onRegenerate: () => void; disabled: boolean }) {
   const { t, locale } = useI18n();
   const root = React.useRef<HTMLElement>(null);
+  const requestedReading = React.useRef(false);
   const headings = document.headings ?? C.guidedResearchReportFraming({ topic: document.title, goal: document.summary, focus: document.introduction ?? "" }).headings;
   const words = React.useMemo(() => [
     document.summary, document.introduction ?? "", ...document.sections.map(section => chapterBody(section.body, section.title)), document.conclusion ?? "",
@@ -31,6 +32,15 @@ export function ResearchPrototypeReport({ document, sources, limitations, action
       {!!document.references.length && <section id="research-report-references" className="scroll-mt-80 space-y-4 border-t pt-7" data-testid="research-report-references"><h3 className="text-2xl font-bold">{headings.references}</h3><ol className="list-inside list-decimal space-y-3 text-base">{document.references.map((reference) => <li key={reference.number}><a className="underline underline-offset-4" href={reference.url} target="_blank" rel="noopener noreferrer">{reference.title}</a></li>)}</ol></section>}
       {limitations && <p className="rounded-lg border border-destructive/40 p-4 text-base" data-testid="research-report-limitations">{limitations}</p>}
     </article>
-    <WorkflowActionBar placement="footer" data-testid="research-report-actions"><DropdownMenu><DropdownMenuTrigger asChild><WorkflowActionButton variant="outline" aria-label={t("research.report.more")} data-testid="research-report-more-actions">{t("research.report.more")}</WorkflowActionButton></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuItem onSelect={() => root.current?.querySelector("section[id]")?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "start" })}><Eye className="mr-2 size-4" />{t("research.report.online")}</DropdownMenuItem>{moreActions}{moreActions && <DropdownMenuSeparator />}<DropdownMenuItem disabled={disabled} onSelect={onRegenerate}>{t("research.report.regenerate")}</DropdownMenuItem></DropdownMenuContent></DropdownMenu>{fileActions}{actions}</WorkflowActionBar>
+    <WorkflowActionBar placement="footer" data-testid="research-report-actions"><DropdownMenu><DropdownMenuTrigger asChild><WorkflowActionButton variant="outline" aria-label={t("research.report.more")} data-testid="research-report-more-actions">{t("research.report.more")}</WorkflowActionButton></DropdownMenuTrigger><DropdownMenuContent align="end" onCloseAutoFocus={event => {
+      if (!requestedReading.current) return;
+      requestedReading.current = false;
+      const section = root.current?.querySelector<HTMLElement>("section[id]");
+      if (!section) return;
+      event.preventDefault();
+      section.tabIndex = -1;
+      section.focus({ preventScroll: true });
+      section.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "start" });
+    }}><DropdownMenuItem onSelect={() => { requestedReading.current = true; }}><Eye className="mr-2 size-4" />{t("research.report.online")}</DropdownMenuItem>{moreActions}{moreActions && <DropdownMenuSeparator />}<DropdownMenuItem disabled={disabled} onSelect={onRegenerate}>{t("research.report.regenerate")}</DropdownMenuItem></DropdownMenuContent></DropdownMenu>{fileActions}{actions}</WorkflowActionBar>
   </div>;
 }

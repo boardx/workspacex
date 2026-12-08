@@ -30,6 +30,9 @@ export function InterviewMarkdownResultsStep({ interviewId, step, runs, legacySe
   const [pending, setPending] = React.useState(false);
   const generatingReport = session?.step === "report" && session.status === "running" && Boolean(source && session.revisionId === source.revisionId);
   const [error, setError] = React.useState<import("@/lib/i18n/messages").MessageKey | "">("");
+  const [reloading, setReloading] = React.useState(false);
+  const reloadController = React.useRef<AbortController | null>(null);
+  React.useEffect(() => () => reloadController.current?.abort(), [interviewId]);
   const [pausing, setPausing] = React.useState(false);
   const pauseRequest = React.useRef(false);
   const dispatching = React.useRef(false);
@@ -198,12 +201,32 @@ export function InterviewMarkdownResultsStep({ interviewId, step, runs, legacySe
       }
     } finally { if (mounted.current) setPending(false); }
   }
+  async function reloadResults() {
+    if (reloadController.current && !reloadController.current.signal.aborted) return;
+    const request = new AbortController();
+    reloadController.current = request;
+    setReloading(true);
+    try {
+      const next = await loadInterviewMarkdown(interviewId, request.signal);
+      if (request.signal.aborted) return;
+      receive(next);
+      setVerifiedRevision(next.revisionId);
+      setError("");
+    } catch {
+      if (!request.signal.aborted) setError("itv.results.reloadFailed");
+    } finally {
+      if (reloadController.current === request) {
+        reloadController.current = null;
+        if (mounted.current) setReloading(false);
+      }
+    }
+  }
   if (!source && !error) return <><InterviewStepHeader title={step === "runs" ? t("itv.runs.title") : t("itv.report.title")} /><p role="status" className="animate-pulse rounded-xl border border-border p-8 text-sm text-muted-foreground">{step === "runs" ? t("itv.results.loadingRuns") : t("itv.results.loadingReport")}</p></>;
   if (step === "report" && generatingReport && session && !document) return <InterviewReportGeneration session={session} />;
   const reportRetry = step === "report" && !generatingReport && (!document || state?.status === "failed" || error) ? <ActionButton variant="primary" loading={pending} disabled={pending || !sourceRuns.length || sourceRuns.some((run) => run.status !== "completed")} onClick={() => void generateReport()}>{t("itv.results.continueReport")}</ActionButton> : null;
   return <div>
     {step === "report" && generatingReport && session && document && <InterviewReportGeneration session={session} />}
-    {error && <div role="alert" className="mb-4 rounded-lg border border-destructive/20 p-4 text-sm text-destructive"><p>{t(error)}</p><ActionButton variant="outline" className="mt-3" disabled={pending} onClick={() => void loadInterviewMarkdown(interviewId).then((next) => { receive(next); setVerifiedRevision(next.revisionId); setError(""); }).catch(() => setError("itv.results.reloadFailed"))}>{t("itv.results.reload")}</ActionButton></div>}
+    {error && <div role="alert" className="mb-4 rounded-lg border border-destructive/20 p-4 text-sm text-destructive"><p>{t(error)}</p><ActionButton variant="outline" className="mt-3" loading={reloading} disabled={pending || reloading} onClick={() => void reloadResults()}>{t("itv.results.reload")}</ActionButton></div>}
     {state?.status === "failed" && !error && <p role="alert" className="mb-4 text-sm text-destructive">{t(interviewReportFailureKey(state.failure?.code))}{t("itv.results.incompleteReport")}</p>}
     {step === "runs" ? <InterviewRunsStep runs={sourceRuns} taskProgress={Boolean(execution)} document={document} pending={pending} generatingReport={generatingReport} onGenerateReport={() => void generateReport()} actions={<>
       {!execution && <ActionButton variant="primary" loading={pending} disabled={pending || !source} onClick={() => void execute("start")}>{t("itv.results.start")}</ActionButton>}
