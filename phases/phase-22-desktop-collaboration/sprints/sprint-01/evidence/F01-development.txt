@@ -1,0 +1,13 @@
+2026-12-06 Phase 22 / F01
+Signed design base: a838a96e478684dd1b574ec024b29df5c59cab57
+GitHub tracker: https://github.com/boardx/workspacex/issues/7856
+Scope: Chromium browser contexts, real isolated PostgreSQL API, development Web server. Production Web build is a separate verification.
+
+Baseline isolated API: GET /healthz 200. GET /messaging/colleagues 404 before implementation.
+Implemented isolated API: authenticated directory 200 with 2 members. Anonymous request 401. Query overriding orgId 400.
+Actual browser test after repairing the same-origin proxy:
+F01 verified: real directory filter, shared relation, concurrent requests, refresh, and authorization
+workspace-friends.spec.ts: 1 passed (37.8s test, 1m33s isolated command and cleanup).
+
+PGlite repository check: replaying the migration succeeded. Directory, canonical pair, cross-organization refusal, third-party refusal, optimistic version conflict passed.
+Scoped Phase 22 navigation and UI material gates passed. The canonical API contract-source, tenant permission-path and architecture-dependency checks passed.

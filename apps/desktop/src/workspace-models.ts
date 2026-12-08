@@ -102,11 +102,16 @@ export function createWorkspaceModels(parent: BrowserWindow, stack: RunningStack
     };
   }
 
+  function inventoryPending(): boolean {
+    return installed === null || installed.some(({ capability }) => capability === undefined);
+  }
+
   function recommendations() {
     const models = installed ?? [];
     return recommendLocalModels({
       platform: process.platform, arch: process.arch, memoryBytes, freeDiskBytes,
       installedRefs: new Set(models.map(({ name }) => name)),
+      inventoryPending: inventoryPending(),
       unconfirmedInstalledRefs: new Set(models.filter(({ capability }) => capability !== "chat").map(({ name }) => name)),
     });
   }
@@ -138,6 +143,7 @@ export function createWorkspaceModels(parent: BrowserWindow, stack: RunningStack
     const pending = canRestart();
     const { recommended, models } = recommendations();
     const recommendationNote = !ollama ? "本机 Ollama 就绪后可以下载。"
+      : inventoryPending() ? (installed === null && status ? "暂时无法确认已安装模型，请刷新重试。" : "正在检查已安装模型及其用途…")
       : recommended?.installed ? "这款模型适合这台电脑，可从下方状态查看是否已启用。"
         : recommended && freeDiskBytes !== null
           ? `适合 ${memory} 内存。下载后模型盘预计剩余 ${humanImportBytes(freeDiskBytes - recommended.model.downloadBytes)}。`

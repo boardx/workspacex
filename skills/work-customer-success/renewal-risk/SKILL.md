@@ -1,6 +1,6 @@
 ---
 name: renewal-risk
-version: 1.0.0
+version: 1.0.1
 capability_id: WX-WORK-S192
 description: 对已被 S033 判为风险的续约，给出按原因分解的挽留方案：风险原因（带证据）、续约决策网络（未知不等于中立）、至少两个可比打法与所需批准、以 S033 actionBy 倒排的时间线。引用而不改写 S033 的判定，让步只提议不带价格。
 metadata:
@@ -343,7 +343,7 @@ S033 回答「哪些合同何时必须动作、是否有风险」。本 Skill �
 
 ## 方法
 
-1. **锁定输入事实**：读同运行 S033 `renewals[contractId]`（`verdict`、`verdictTriggers`、`actionBy`）与 S035、S189、S193；缺哪个就写进 `limitations[]`，不补造。`verdict = on-track` 拒绝生成挽留方案（`SAVE_PLAN_NOT_INDICATED`）。
+1. **锁定输入事实**：先从受信任的执行上下文读取当前运行 ID（`supportContext.runId`），再按 `s033Ref` 原值读取唯一报告。对照报告的 `runId`。若与当前运行不一致，立即只返回 `SAVE_PLAN_S033_REF_FOREIGN`，即使账户和合同一致也按此处理。当前运行 ID 缺失时也拒绝。查询时保留原引用，不得改用快照中另一份看似匹配的报告。通过运行核验后再读取报告内各合同。报告可同时包含多条合同记录。引用路径最后一段有时只是报告名称，合同号以报告内容为准。用当前输入的 `accountRef` 和 `contractId` 同时匹配 `renewals[]`，只采用唯一匹配条目的 `verdict`、`verdictTriggers` 和 `actionBy`。引用不可读、运行不符、条目匹配有误或日期无效时返回 `SAVE_PLAN_S033_REF_FOREIGN`。若核实的条目为 `on-track`，立即返回 `SAVE_PLAN_NOT_INDICATED`，结束挽留方案生成。其余情形再读取 S035、S189 和 S193，缺少的资料记录到 `limitations[]`。
 2. **风险原因分解**（封闭枚举，可多选，每项必须有证据）：`value-not-realized`、`unresolved-product-issue`、`executive-sponsor-gone`、`budget-or-price`、`competitor-displacement`、`consolidation-or-restructure`、`low-adoption`、`relationship-gap`、`unknown`。`verdictTriggers` → 原因的映射只是**建议表**，不是推导（例如 `open-escalation` 倾向 `unresolved-product-issue`，仍需 S189 记录内容佐证）。
 3. **续约决策网络**：经济买家、预算责任人（CN 缺省要求列出）、使用者代表、技术把关、采购、潜在阻断者；每个角色 `stance ∈ {champion, supportive, neutral, skeptic, unknown}` 与证据。**`unknown` 不得写成 `neutral`**。只写角色不写个人评价，联系人引用记录 ID。
 4. **打法选项**（封闭枚举）：`exec-sponsor-touch`、`success-plan-reset`、`issue-closeout-commitment`（需工程书面确认的修复时点作为承诺来源）、`adoption-rescue`、`commercial-concession-proposal`、`multi-year-incentive-proposal`、`managed-exit-planning`。**至少给两种可比选项**；当 `competitor-displacement` 或 `consolidation-or-restructure` 有证据支持时必须含 `managed-exit-planning`（有序退出，保护数据交接与品牌）。

@@ -80,8 +80,9 @@ export function LocalVoiceTurnControl({ enabled, disabled, inputDraft, voice, se
         const timeline = messages();
         const user = timeline.findIndex(message => message.id === id && message.role === "user");
         if (user < 0) return;
-        const answer = timeline.slice(user + 1).find(message => message.role === "user" || message.role === "assistant");
-        if (answer?.role !== "assistant" || typeof answer.content !== "string" || !answer.content.trim()) return;
+        const answer = timeline.slice(user + 1).find(message => message.role === "user"
+          || (message.role === "assistant" && typeof message.content === "string" && message.content.trim() !== ""));
+        if (answer?.role !== "assistant" || typeof answer.content !== "string") return;
         const wav = await desktopVoice()?.speakLocally?.(answer.content);
         if (turn !== generation.current) return;
         if (!wav) {

@@ -8,6 +8,7 @@ import { isNavDestination, navSegmentsForViewer, PERSONAL_BILLING_ENTRY, TOP_LEV
 import { cn } from "@/lib/utils";
 import { useOptionalSession } from "@/components/session/session-provider";
 import { usePlatformAccess } from "@/lib/live-platform-access";
+import { useEdition } from "@/lib/edition";
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { NavigationUnreadBadge, usePreviewNavigation } from "./preview-navigation";
 
@@ -63,14 +64,18 @@ export function MobileTabs({ organization, account, feedback, viewer }: {
   const { t: translate } = useI18n();
   const pathname = usePathname();
   const previewNavigation = usePreviewNavigation();
-  const tabs = previewNavigation
-    ? TABS.flatMap((item) => item.key === previewNavigation.afterKey ? [item, previewNavigation.item] : [item])
-    : TABS;
+  const workspaceMessaging = useEdition() === "cloud" && !previewNavigation;
+  const messaging = navSegmentsForViewer({ orgName: viewer?.orgName ?? null, workspaceMessaging })
+    .flatMap((segment) => segment.items)
+    .find((item) => item.key === "workspace-messaging");
+  const extraTab = previewNavigation?.item ?? messaging;
+  const afterKey = previewNavigation?.afterKey ?? "chat";
+  const tabs = extraTab ? TABS.flatMap((item) => item.key === afterKey ? [item, extraTab] : [item]) : TABS;
   const visibleTabs = tabs.filter((tab) => !previewNavigation?.visibleKeys || previewNavigation.visibleKeys.includes(tab.key));
   const activeTab = visibleTabs.find((tab) =>
     previewNavigation?.destinations?.[tab.key]?.active ?? (isNavDestination(pathname, tab.href)
       || (tab.key === "me" && isNavDestination(pathname, PERSONAL_BILLING_ENTRY.href))));
-  const directoryViewer = previewNavigation?.visibleKeys ? undefined : viewer;
+  const directoryViewer = previewNavigation?.visibleKeys || !viewer ? undefined : { ...viewer, workspaceMessaging };
   const directoryActive = directoryViewer && !activeTab && navSegmentsForViewer(directoryViewer)
     .some((group) => group.items.some((item) => isNavDestination(pathname, item.href)));
   return (

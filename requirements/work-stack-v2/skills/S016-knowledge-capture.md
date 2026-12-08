@@ -106,7 +106,7 @@ KnowledgeCaptureProposal = {
   captureContext: CaptureContext;
   maxLayer: "personal" | "project" | "org";        // C0 结论
   records: Array<CaptureRecord>;                    // ≤ maxRecords
-  dropped: Array<{ unitRef: string; reason: "no-verbatim-support" | "sensitive-not-capturable" | "not-durable" | "opinion-only" | "source-not-readable" }>;
+  dropped: Array<{ unitRef: string; reason: "no-verbatim-support" | "sensitive-not-capturable" | "not-durable" | "opinion-only" | "source-not-readable" }>; // 匿名来源引用或提案内序号，格式见 SKILL.md 的机器 Schema
   gaps: Array<{ question: string; askedIn: { sourceId: string; anchor: string }; reason: "no-authoritative-answer" | "answer-contradicted" }>; // onboarding/sweep
   blockers: Array<{ recordId?: string; code: CaptureErrorCode; detail: string }>;
   generatedAt: string;

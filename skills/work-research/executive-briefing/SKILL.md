@@ -1,6 +1,6 @@
 ---
 name: executive-briefing
-version: 1.0.2
+version: 1.0.4
 capability_id: WX-WORK-S020
 metadata:
   work:
@@ -10,7 +10,8 @@ metadata:
     dependencies:
       required:
         - knowledge.read
-      optional: []
+      optional:
+        - sandbox.exec
     provenance:
       - repo: "anthropics/knowledge-work-plugins"
         path: "product-management/skills/stakeholder-update/SKILL.md"
@@ -1068,6 +1069,20 @@ metadata:
 
 S020 只做一件事：把已经判定过可说到什么程度的材料（S171 审过的主张、S010 的风险注、S007 的状态项、S085 等给出的指标值及 S162 的指标判定）压成一份面向具体读者的简报正文——结论先行（BLUF）、3–5 个要点、冲突、限定语、未知项、风险、以及「本简报不替你做的决定」。
 
+## 简报定稿检查
+
+每个输入 `kind: unknown` 在 `unknowns` 有且仅有一条对应记录。保留原始 `itemId` 和 `why`，只在 `displayText` 撰写适合读者的说明。领句、要点和其他需归因的句子都使用实际可见来源的原始引用 ID。引用与该句的内容和类型要相符。
+
+正文措辞全部定稿后再生成 `sentenceMap`。逐句列出领句、要点、冲突、风险、未知项、限定语、未做决定及预览提示中适用的句子。换行、中文句末标点、英文问号或叹号及句点后的新句构成句界；同一条目有两句就登记两条。每条的 `section` 要与实际字段一致，`sentenceIndex` 从 0 连续编号。除 `notDecided` 外，每条应有可核对的引用。避免为减少映射数量而合并不同来源的主张。
+
+`stats` 以最终正文各显示段落为准，包含领句、要点、冲突、风险、未知项、限定语、未做决定及适用的预览提示。`cjk-chars` 只统计汉字；英文词数按空白分隔。`blufChars` 数实际领句的 Unicode 字符，包括标点。正文超过预算时先压缩，再重计长度和重建句子映射。
+
+读者问题 `readerQuestion` 是元数据，不进入正文长度或句子映射。限定语需要实际来源引用。`risks` 仅投影已核验的输入 `kind: risk` 条目，逐字沿用其 `riskId`；没有此类条目时必须返回空数组。证据不足的限定语可放在 caveats，不生成新的风险编号。
+
+含对照的指标要点必须逐字包含本期值、对照值和差异值三个已核验字符串，保留正负号、千分位及小数位。可写「差异 <delta>」，不要用「低」「减少」替换差异字符串中的负号。
+
+具备只读计算权限时，把最终简报 JSON 和输入的 `lengthBudget.bodyUnit` 作为 `{draft, bodyUnit}`，从标准输入交给随包提供的 `node scripts/measure-brief.mjs`。使用返回的 `bodyLength`、`blufChars`、`countsBySection` 核对 stats 与每一节的映射条数。正文有改动时重新度量。不要把正文或引用插入可执行命令，脚本只处理读入数据。无法可靠重算时返回 `S020_INVARIANT_VIOLATION`，不填推测的统计值。
+
 ## 输入 / 输出契约
 
 机器契约由本文件 frontmatter 的 `metadata.work` 提供。业务规则与跨字段校验见实体文档：
@@ -1077,6 +1092,7 @@ S020 只做一件事：把已经判定过可说到什么程度的材料（S171 �
 ## 依赖（能力分类，ADR-120）
 
 - required：knowledge.read
+- optional：sandbox.exec（用于只读度量正文）
 - 完整依赖与授权边界见实体文档对应章节。
 
 ## 溯源（G1）

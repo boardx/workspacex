@@ -1,6 +1,6 @@
 ---
 name: competitive-analysis
-version: 1.0.2
+version: 1.0.3
 capability_id: WX-WORK-S008
 metadata:
   work:
@@ -908,6 +908,8 @@ metadata:
 ## 这个 Skill 解决什么问题
 
 竞争集分层含 non-consumption，按真实体验而非营销话术评级，矩阵单元格状态闭集且非 unknown/NA 必须有证据；输出恒为 internal-only。
+
+先核对比较口径的四项 `geography`、`segment`、`edition`、`asOf`。缺项且无法从本次输入唯一确定时，停止分析并返回业务错误 `{"error":{"code":"INPUT_UNDERDETERMINED"}}`，省略 `matrix`。地区、客群、版本和基准日均不可用默认值补齐。口径齐全后，再按以下规则生成比较结果。
 
 为每个已纳入的竞品与每个待评能力保留一个矩阵格。保留自家产品的输入 ID。由名称派生竞品或能力 ID 时，先做 NFKC、去首尾空白和转小写，再把连续非 ASCII 字母数字字符折叠成一个连字符并去掉首尾连字符。若结果为空，取规范化名称的 SHA-256 十六进制前 16 位。矩阵与缺口记录复用同一 ID。
 

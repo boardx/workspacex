@@ -6,6 +6,8 @@ import type {TokenUsageMeterPort,TokenUsageRecord} from "../../application/agent
 import type {OrgId} from "../../domain/org-id";
 import {toOrgId} from "../../domain/org-id";
 import {CreditConsumptionError} from "../../application/billing/credit-consumption";
+import {SqliteCreditReceipts} from "./sqlite-credit-receipts";
+import {ensureWindowsCreditDirectory} from "./windows-credit-directory";
 type Start=Parameters<NonNullable<TokenUsageMeterPort["startRequest"]>>[1];
 type Receipt={version:1;orgId:OrgId;usage:TokenUsageRecord};
 const canonical=(value:unknown):string=>JSON.stringify(value,(_key,v)=>typeof v==="bigint"?{$creditBigint:v.toString()}:v&&typeof v==="object"&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a.localeCompare(b))):v);
@@ -94,11 +96,13 @@ export class DurableCreditUsageMeter implements TokenUsageMeterPort {
  private readonly retainUntilReplay:boolean;
  private readonly requireExplicitDirectory:boolean;
  private readonly explicitlyConfigured:boolean;
- constructor(private readonly delegate:TokenUsageMeterPort,options:{directory?:string;maxPending?:number;retainUntilReplay?:boolean;requireExplicitDirectory?:boolean}={}){
+ private readonly sqlite?:SqliteCreditReceipts;
+ constructor(private readonly delegate:TokenUsageMeterPort,options:{directory?:string;maxPending?:number;retainUntilReplay?:boolean;requireExplicitDirectory?:boolean;storage?:"sqlite"}={}){
   const configured=options.directory??process.env.WORKSPACEX_CREDIT_RECEIPT_DIR;
   this.explicitlyConfigured=typeof configured==="string"&&configured.trim().length>0;
   this.requireExplicitDirectory=options.requireExplicitDirectory??false;
   this.directory=resolve(configured??join(process.cwd(),".harness/state/.cache/credit-receipts"));
+  if(options.storage==="sqlite")this.sqlite=new SqliteCreditReceipts(this.directory);
   this.maximum=options.maxPending??10000;
   this.retainUntilReplay=options.retainUntilReplay??true;
   if(!Number.isSafeInteger(this.maximum)||this.maximum<1)throw new Error("invalid_credit_spool_capacity");
@@ -107,6 +111,7 @@ export class DurableCreditUsageMeter implements TokenUsageMeterPort {
  private unavailable(org:OrgId,message="credit_receipt_store_unavailable"){return new CreditConsumptionError("credit_accounting_unavailable","team",org,message);}
  private async directoryReady(){
   if(this.requireExplicitDirectory&&!this.explicitlyConfigured)throw new Error("credit_receipt_persistent_directory_unconfigured");
+  if(this.sqlite&&process.platform==="win32")return ensureWindowsCreditDirectory(this.directory);
   await mkdir(this.directory,{recursive:true,mode:0o700});
   const stat=await lstat(this.directory);
   if(!stat.isDirectory()||stat.isSymbolicLink()||(stat.mode&0o077)!==0)throw new Error("credit_spool_directory_not_private");
@@ -119,24 +124,34 @@ export class DurableCreditUsageMeter implements TokenUsageMeterPort {
   try{try{await link(temp,path);}catch(error){if((error as NodeJS.ErrnoException).code!=="EEXIST")throw error;if(await readFile(path,"utf8")!==contents)throw new Error("credit_spool_replay_mismatch");}await this.syncDirectory();}
   finally{await unlink(temp).catch(()=>undefined);}
  }
+ private startSubject(orgId:OrgId,input:Start){
+  // Bounds and prices remain authoritative in PostgreSQL.
+  return canonical({orgId,userId:input.userId,requestId:input.requestId,modelProvider:input.modelProvider,modelId:input.modelId});
+ }
  async prepareStart(orgId:OrgId,input:Start):Promise<void>{
-  const slot=join(this.directory,`${this.key(input.requestId)}.reserved`),lock=join(this.directory,".admission-lock");
+  const key=this.key(input.requestId),slot=join(this.directory,`${key}.reserved`),lock=join(this.directory,".admission-lock");
   let locked=false;
   try{
    await this.directoryReady();
+   if(this.sqlite)return await this.sqlite.reserve(key,this.startSubject(orgId,input),this.maximum);
    const deadline=Date.now()+5000;
    while(!locked){try{await mkdir(lock,{mode:0o700});locked=true;}catch(error){if((error as NodeJS.ErrnoException).code!=="EEXIST"||Date.now()>=deadline)throw error;await delay(20);}}
    const names=await readdir(this.directory),keys=new Set(names.filter(n=>/^[a-f0-9]{64}\.reserved$/.test(n)||receiptName.test(n)).map(n=>n.slice(0,64)));
-   if(!keys.has(this.key(input.requestId))&&keys.size>=this.maximum)throw new Error("credit_spool_capacity_exhausted");
-   // Minimal immutable subject; bounds and prices are authoritative in PostgreSQL.
-   await this.atomicFile(slot,canonical({orgId,userId:input.userId,requestId:input.requestId,modelProvider:input.modelProvider,modelId:input.modelId}));
+   if(!keys.has(key)&&keys.size>=this.maximum)throw new Error("credit_spool_capacity_exhausted");
+   await this.atomicFile(slot,this.startSubject(orgId,input));
   }catch{throw this.unavailable(orgId);}finally{if(locked)await rmdir(lock).catch(()=>undefined);}
  }
  /** Only a confirmed nondispatch path may discard its local admission slot. */
  async discardPreparedStart(orgId:OrgId,input:Start):Promise<void>{
   const key=this.key(input.requestId),slot=join(this.directory,`${key}.reserved`);
+  const expected=this.startSubject(orgId,input);
+  if(this.sqlite){
+   await this.directoryReady();
+   if(!await this.sqlite.discard(key,expected))throw this.unavailable(orgId,"credit_spool_start_identity_mismatch");
+   return;
+  }
   if((await readdir(this.directory)).some(name=>name.startsWith(key)&&receiptName.test(name)))return;
-  try{const expected=canonical({orgId,userId:input.userId,requestId:input.requestId,modelProvider:input.modelProvider,modelId:input.modelId});if(await readFile(slot,"utf8")!==expected)throw this.unavailable(orgId,"credit_spool_start_identity_mismatch");await unlink(slot);await this.syncDirectory();}catch(error){if((error as NodeJS.ErrnoException).code!=="ENOENT")throw error;}
+  try{if(await readFile(slot,"utf8")!==expected)throw this.unavailable(orgId,"credit_spool_start_identity_mismatch");await unlink(slot);await this.syncDirectory();}catch(error){if((error as NodeJS.ErrnoException).code!=="ENOENT")throw error;}
  }
  async startRequest(orgId:OrgId,input:Start):Promise<void>{
   await this.prepareStart(orgId,input);
@@ -154,18 +169,26 @@ export class DurableCreditUsageMeter implements TokenUsageMeterPort {
    ...(usage.billingReceipt?{billingReceipt:{id:usage.billingReceipt.id,final:usage.billingReceipt.final}}:{}),
    ...(usage.totalSource!==undefined?{totalSource:usage.totalSource}:{}),...(usage.nativeUsage?{nativeUsage:{unit:usage.nativeUsage.unit,quantity:usage.nativeUsage.quantity,source:usage.nativeUsage.source}}:{}),
    ...(usage.costMicros!==undefined?{costMicros:usage.costMicros,currency:usage.currency,priceVersion:usage.priceVersion}:{}),...(usage.projectId!==undefined?{projectId:usage.projectId}:{}),...(usage.threadId!==undefined?{threadId:usage.threadId}:{}),...(usage.agentId!==undefined?{agentId:usage.agentId}:{}),...(usage.callPurpose!==undefined?{callPurpose:usage.callPurpose}:{}),...(usage.executionAttemptId!==undefined?{executionAttemptId:usage.executionAttemptId}:{}),...(usage.subtaskId!==undefined?{subtaskId:usage.subtaskId}:{}),...(usage.requestStartedAt!==undefined?{requestStartedAt:usage.requestStartedAt}:{}),...(usage.requestEndedAt!==undefined?{requestEndedAt:usage.requestEndedAt}:{}),...(usage.cacheInputTokens!==undefined?{cacheInputTokens:usage.cacheInputTokens}:{}),...(usage.reasoningOutputTokens!==undefined?{reasoningOutputTokens:usage.reasoningOutputTokens}:{})};
-  const incoming:Receipt={version:1,orgId,usage:safe},acknowledge:string[]=[];let batch:Receipt[]=[];
+  const incoming:Receipt={version:1,orgId,usage:safe};let acknowledge:string[]=[];let batch:Receipt[]=[];
+  const mergeVersions=(versions:Receipt[])=>{
+   batch=settlementBatch([...versions,incoming]);
+   return batch.map(receipt=>{
+    const contents=canonical(receipt);if(Buffer.byteLength(contents)>65536)throw new Error("credit_spool_receipt_too_large");parse(contents);
+    return {name:`${key}.${createHash("sha256").update(contents).digest("hex")}.json`,contents};
+   });
+  };
   try{
    await this.directoryReady();
-   const versions:Receipt[]=[];
-   for(const name of (await readdir(this.directory)).filter(name=>name.startsWith(key)&&receiptName.test(name))){
-    try{versions.push(parse(await readFile(join(this.directory,name),"utf8")));acknowledge.push(name);}catch(error){if((error as NodeJS.ErrnoException).code!=="ENOENT")throw error;}
-   }
-   versions.push(incoming);batch=settlementBatch(versions);
-   for(const receipt of batch){
-    const contents=canonical(receipt);if(Buffer.byteLength(contents)>65536)throw new Error("credit_spool_receipt_too_large");parse(contents);
-    const name=`${key}.${createHash("sha256").update(contents).digest("hex")}.json`;
-    await this.atomicFile(join(this.directory,name),contents);acknowledge.push(name);
+   if(this.sqlite){
+    acknowledge=await this.sqlite.append(key,previous=>mergeVersions(previous.map(version=>parse(version.contents))));
+   }else{
+    const versions:Receipt[]=[];
+    for(const name of (await readdir(this.directory)).filter(name=>name.startsWith(key)&&receiptName.test(name))){
+     try{versions.push(parse(await readFile(join(this.directory,name),"utf8")));acknowledge.push(name);}catch(error){if((error as NodeJS.ErrnoException).code!=="ENOENT")throw error;}
+    }
+    for(const {name,contents} of mergeVersions(versions)){
+     await this.atomicFile(join(this.directory,name),contents);acknowledge.push(name);
+    }
    }
   }catch{throw this.unavailable(orgId);}
   // A failure leaves all fsynced versions for replay, never re-executes the model.
@@ -175,6 +198,10 @@ export class DurableCreditUsageMeter implements TokenUsageMeterPort {
   if(!this.retainUntilReplay)await this.acknowledge(key,acknowledge);
  }
  private async acknowledge(key:string,files:readonly string[]){
+  if(this.sqlite){
+   await this.directoryReady();
+   return this.sqlite.acknowledge(key,files);
+  }
   for(const file of files)await unlink(join(this.directory,file)).catch(error=>{if((error as NodeJS.ErrnoException).code!=="ENOENT")throw error;});
   if(!(await readdir(this.directory)).some(name=>name.startsWith(key)&&receiptName.test(name)))await unlink(join(this.directory,`${key}.reserved`)).catch(error=>{if((error as NodeJS.ErrnoException).code!=="ENOENT")throw error;});
   await this.syncDirectory();
@@ -184,15 +211,19 @@ export class DurableCreditUsageMeter implements TokenUsageMeterPort {
   let settled=0,pending=0;
   try{
    await this.directoryReady();
-   const groups=new Map<string,string[]>();
-   for(const file of (await readdir(this.directory)).filter(n=>receiptName.test(n))){const key=file.slice(0,64);groups.set(key,[...(groups.get(key)??[]),file]);}
+   const snapshot=this.sqlite?await this.sqlite.pending():(await readdir(this.directory)).filter(n=>receiptName.test(n)).map(name=>({name,key:name.slice(0,64),contents:undefined}));
+   const groups=new Map<string,(typeof snapshot)[number][]>();
+   for(const version of snapshot){
+    const existing=groups.get(version.key);
+    if(existing)existing.push(version);else groups.set(version.key,[version]);
+   }
    for(const [key,files]of groups){
     try{
      const versions:Receipt[]=[];
-     for(const file of files){try{const receipt=parse(await readFile(join(this.directory,file),"utf8"));if(this.key(receipt.usage.eventId!)!==key)throw new Error("credit_spool_filename_mismatch");versions.push(receipt);}catch(error){if((error as NodeJS.ErrnoException).code!=="ENOENT")throw error;}}
+     for(const file of files){try{const receipt=parse(file.contents??await readFile(join(this.directory,file.name),"utf8"));if(this.key(receipt.usage.eventId!)!==key)throw new Error("credit_spool_filename_mismatch");versions.push(receipt);}catch(error){if((error as NodeJS.ErrnoException).code!=="ENOENT")throw error;}}
      if(!versions.length)continue;
      for(const receipt of settlementBatch(versions))await this.delegate.record(receipt.orgId,receipt.usage);
-     await this.acknowledge(key,files);settled++;
+     await this.acknowledge(key,files.map(file=>file.name));settled++;
     }catch{pending++;}
    }
    return {settled,pending};

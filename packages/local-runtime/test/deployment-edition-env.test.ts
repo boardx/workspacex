@@ -6,7 +6,7 @@
  * 变量名或版次枚举值哪天在契约里改了名，这里当场红，而不是等到本地版悄悄按 cloud 跑。
  */
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { expect, it } from "vitest";
 import { apiEnv, webEnv, type LocalConfig } from "../src/config";
 
@@ -40,6 +40,10 @@ it("hands the API exactly the edition variable the contract declares", () => {
   expect(name).toBe("WORKSPACEX_EDITION");
   expect(env[name]).toBe("local");
   expect(editions()).toContain(env[name]);
+});
+
+it.runIf(process.platform === "win32")("keeps the API's credit journal under the desktop profile", () => {
+  expect(apiEnv(fakeConfig).WORKSPACEX_CREDIT_RECEIPT_DIR).toBe(resolve(fakeConfig.dataDir, "credit-receipts"));
 });
 
 it("marks the web process as the local edition too", () => {

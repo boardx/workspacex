@@ -37,6 +37,9 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
 
+      - name: verify the Windows desktop credit journal
+        run: pnpm --filter api exec vitest run --config vitest.credit-receipts-unit.config.ts
+
       - name: local-runtime unit tests
         id: unit
         continue-on-error: true

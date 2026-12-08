@@ -213,5 +213,21 @@
       "/billing",
       "/preview/billing"
     ]
+  },
+  "phase-22-desktop-collaboration": {
+    "bundleRoutes": {
+      "workspace-messaging": "/workspace/messages"
+    },
+    "allowRoutes": [
+      "/home",
+      "/aidt",
+      "/studio/board",
+      "/studio/survey",
+      "/brain",
+      "/tasks",
+      "/workflows",
+      "/admin",
+      "/preview/billing"
+    ]
   }
 }

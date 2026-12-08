@@ -1,6 +1,6 @@
 ---
 name: project-planning
-version: 1.0.0
+version: 1.0.1
 capability_id: WX-WORK-S141
 metadata:
   work:
@@ -39,6 +39,8 @@ metadata:
 ## 方法要点
 
 - 先归类再章程：`requestClass ∈ {new-project, change-to-existing(→S145), bau-task(→S142), duplicate-of-active, not-a-project}`；判据（明确结果、有边界、多人协作、跨周期、需预算/容量决策）满足阈值（缺省 ≥ 3，可配置）才是 `new-project`；重复项必须给 `matchBasis`。
+- 有明确、可独立排队的小范围改动，且没有跨团队、跨周期、预算或容量决策时，归为 `bau-task`。例如更新某个界面的图片、图标或文案。如果授权记录表明请求会改变在途项目基线，归为 `change-to-existing`，沿用该项目的引用。
+- `bau-task` 返回 `readiness = "not-a-project"`、`redirect.to = "S142"`，并提供一句转交理由。将 `scope.inScope`、`scope.outOfScope`、`scope.deliverables` 和 `proposals` 保持为空。`not-a-project` 也可表示还无法判断的泛泛请求；对于已经能独立安排的改动，保留明确的 `bau-task` 分类。
 - 信息完备性逐项判 `present | vague | missing`（problem、desiredOutcome、sponsor、budgetEnvelope、deadlineDriver、stakeholders、constraints、dependencies）；「尽快」「领导很重视」一律 `vague`，期限须有日期或事件触发。
 - 范围陈述：`inScope/outOfScope/deliverables`，每条追溯到请求原文片段（`quoteRef`）；请求中没有的不代写，进 `openQuestions`；`outOfScope` 为空则 `scopeNotBounded=true`。
 - 成功标准必须可测（metric/baseline/target）；不可测的标 `unmeasurable` 并给 `howToMeasure`。
