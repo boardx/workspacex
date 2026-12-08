@@ -40,7 +40,7 @@ async function writeUntil(dataDir: string, port: number, minCommits: number): Pr
   const launch = tsxLaunch(join(HERE, "..", "..", ".."), [
     join(HERE, "fixtures", "crash-writer.mjs"), dataDir, String(port), "20",
   ]);
-  const child = spawn(launch.command, launch.args, { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ...launch.env } });
+  const child = spawn(launch.command, launch.args, { stdio: ["ignore", "pipe", "pipe"], env: process.env });
   let committed = 0;
   let out = "";
   await new Promise<void>((resolve, reject) => {

@@ -12,8 +12,9 @@
  * 以后按用户设置的时区切，只改 `KG_CALENDAR_OFFSET_MINUTES` 的来源。
  */
 
-/** 切日历用的时区偏移（分钟，东正西负）。 */
-export const KG_CALENDAR_OFFSET_MINUTES = 8 * 60;
+import { KG_CALENDAR_OFFSET_MINUTES } from "@repo/contracts/chat-knowledge-graph";
+
+export { KG_CALENDAR_OFFSET_MINUTES };
 
 export interface ClaimTimeRange {
   /** 从什么时候开始成立（ISO）。说法只给了终点（「到年底」）⇒ 就是说话的时刻。 */
@@ -95,4 +96,9 @@ export function claimExpired(validUntil: string | null | undefined, now: Date): 
   if (validUntil === null || validUntil === undefined) return false;
   const t = Date.parse(validUntil);
   return Number.isFinite(t) && t <= now.getTime();
+}
+
+
+export function claimNotYetEffective(validFrom: string | null | undefined, now: Date): boolean {
+  return validFrom != null && Date.parse(validFrom) > now.getTime();
 }

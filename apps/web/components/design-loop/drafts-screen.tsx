@@ -4,6 +4,7 @@ import { FeedbackTagsInput, commitFeedbackTags } from "@/components/feedback/fee
 import * as React from "react";
 import { Plus, X, Trash2, MessageSquare, Paperclip, Send, ShieldAlert, PlugZap, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { RESOURCE_PAGE_CLASS, ResourcePageHeader } from "@/components/ui/resource-card";
 import { Textarea } from "@/components/ui/textarea";
 import { Select } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
@@ -179,16 +180,12 @@ export function DesignLoopDraftsScreen({
   const refining = drafts.find((d) => d.id === refineId) ?? null;
 
   return (
-    <div className="flex h-full flex-col" data-testid="design-loop-drafts">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
-        <div>
-          <h1 className="text-16 font-semibold">{t("englishCleanup.drafts")}</h1>
-          <p className="text-11 text-muted-foreground">{t("englishCleanup.draftsIntro")}</p>
-        </div>
-        <Button variant="primary" size="sm" onClick={onNewDraft} data-testid="drafts-new">
-          <Plus aria-hidden className="h-3.5 w-3.5" /> {t("englishCleanup.newDraft")}
+    <div className={cn(RESOURCE_PAGE_CLASS, "flex h-full flex-col gap-4")} data-testid="design-loop-drafts">
+      <ResourcePageHeader title={t("englishCleanup.drafts")} description={t("englishCleanup.draftsIntro")} action={
+        <Button variant="primary" onClick={onNewDraft} data-testid="drafts-new">
+          <Plus aria-hidden className="size-4" />{t("englishCleanup.newDraft")}
         </Button>
-      </div>
+      } />
 
       {actionError !== null && (
         <div
@@ -230,7 +227,7 @@ export function DesignLoopDraftsScreen({
       )}
 
       {drafts.length === 0 ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-2 p-16 text-center" data-testid="empty">
+        <div className="flex min-h-48 flex-col items-center justify-center gap-2 rounded-card border border-dashed border-border px-4 py-6 text-center" data-testid="empty">
           <p className="text-14 font-medium">{t("englishCleanup.noDrafts")}</p>
           {/*
             * 迭代 34：原文是「或在快速反馈里选『存为草稿』」——而"快速反馈"在哪，这一屏上
@@ -244,7 +241,7 @@ export function DesignLoopDraftsScreen({
           </Button>
         </div>
       ) : (
-        <ul className="flex flex-1 flex-col gap-2 overflow-y-auto p-4" data-testid="drafts-list">
+        <ul className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-1 pb-2" data-testid="drafts-list">
           {drafts.map((draft) => (
             <DraftCard
               key={draft.id}

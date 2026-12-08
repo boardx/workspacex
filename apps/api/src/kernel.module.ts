@@ -73,6 +73,11 @@ import { PgWhiteboardCollaborationStore } from './infrastructure/whiteboard/pg-c
 import { PgWhiteboardCommentStore } from './infrastructure/whiteboard/pg-whiteboard-comment-store';
 import { PgWhiteboardRecoveryAdapter } from './infrastructure/whiteboard/pg-whiteboard-recovery';
 import { WorkerWhiteboardUpdateValidator } from './infrastructure/whiteboard/update-validator';
+import { BoardThumbnailController } from './interface/controllers/board-thumbnail.controller';
+import { BOARD_THUMBNAIL_JOBS, BOARD_THUMBNAIL_RENDERER, BOARD_THUMBNAIL_SERVICE, BoardThumbnailService, type BoardThumbnailJobs } from './application/whiteboard/board-thumbnail';
+import { BoardThumbnailWorker } from './application/whiteboard/board-thumbnail-worker';
+import { PgBoardThumbnailJobs } from './infrastructure/whiteboard/pg-board-thumbnail-jobs';
+import { ChromiumBoardThumbnailRenderer } from './infrastructure/whiteboard/chromium-board-thumbnail-renderer';
 import { WhiteboardController, WhiteboardTagController } from './interface/controllers/whiteboard.controller';
 import { WHITEBOARD_REPOSITORY, WHITEBOARD_TAG_REPOSITORY } from './application/whiteboard/ports';
 import { DUPLICATE_BOARD_SERVICE } from './application/whiteboard/ports';
@@ -225,7 +230,7 @@ import { GUIDED_RUNTIME_STORE, GUIDED_SEARCH_PORT, GUIDED_RUNTIME_SERVICE, type 
 import { GuidedRuntimeService } from "./application/research/guided-runtime-service";
 import { PgGuidedRuntimeStore } from "./infrastructure/research/pg-guided-runtime-store";
 import { PgGuidedInternalSourceAccess } from "./infrastructure/research/pg-guided-internal-source-access";
-import { GoogleGuidedSearch } from "./infrastructure/research/google-guided-search";
+import { createGuidedResearchSearch } from "./infrastructure/research/firecrawl-local-reader";
 /**
  * Composition root -- deliberately NOT part of any layer.
  *
@@ -395,7 +400,7 @@ import { ProvenanceController } from "./interface/controllers/provenance.control
 import { ArtifactBindingController } from "./interface/controllers/artifact-binding.controller";
 import { ArtifactReferenceController } from "./interface/controllers/artifact-reference.controller";
 import { ARTIFACT_REPOSITORY, ID_FACTORY, type ArtifactRepository, type IdFactory } from "./application/artifact/ports";
-import { BINDING_REPOSITORY } from "./application/artifact/binding-ports";
+import { BINDING_REPOSITORY, DELIVERY_PIN_WRITER } from "./application/artifact/binding-ports";
 import { DOWNSTREAM_REFERENCE_REPOSITORY } from "./application/artifact/reference-ports";
 import { PgArtifactRepository } from "./infrastructure/artifact/pg-artifact-repository";
 import { PgBindingRepository } from "./infrastructure/artifact/pg-binding-repository";
@@ -960,6 +965,8 @@ import {
 } from "./application/files/download-ports";
 import { PgDownloadGrantRepository } from "./infrastructure/files/pg-download-grant-repository";
 import { IsolatedDownloadUrlBuilder } from "./infrastructure/files/isolated-download-url-builder";
+import { DELIVERY_REVIEWS } from "./application/files/project-delivery-reviews";
+import { PgProjectDeliveryReviewRepository } from "./infrastructure/artifact/pg-project-delivery-review-repository";
 import { FilesDeliveryController } from "./interface/controllers/files-delivery.controller";
 import { ArtifactFileVersionsController } from "./interface/controllers/artifact-file-versions.controller";
 // F33 (files bundle): 批量 zip 导出。⚠ Reads through the SAME `wsx_visible_artifacts()` F31/F32
@@ -1258,6 +1265,16 @@ import { WorkflowRuntimeController } from "./interface/controllers/workflow-runt
 import { BoardRunCardsController } from "./interface/controllers/board-run-cards.controller";
 import { BOARD_RUN_CARDS_DEPS, type ListBoardRunCardsDeps } from "./application/board/list-board-run-cards";
 import { PgBoardRunSource } from "./infrastructure/board/pg-board-run-source";
+import { buildConsultingPilot } from "./application/workflow/consulting-pilot";
+import { CONSULTING_RELEASE } from "./application/workflow/consulting-release";
+import { PgConsultingRelease } from "./infrastructure/workflow/pg-consulting-release";
+import { ConsultingReleaseController } from "./interface/controllers/consulting-release.controller";
+import { PgConsultingPilotEvents } from "./infrastructure/workflow/pg-consulting-pilot-events";
+import { CONSULTING_PILOT_EVENTS } from "./application/workflow/consulting-pilot-events";
+import { ConsultingPilotController } from "./interface/controllers/consulting-pilot.controller";
+import { PgConsultingPilotBatches } from "./infrastructure/workflow/pg-consulting-pilot-batches";
+import { buildConsultingVerification } from "./application/workflow/consulting-verification";
+import { pgApprovedDeliverySource } from "./infrastructure/workflow/pg-approved-delivery-source";
 import { WORKFLOW_RUNTIME_SERVICE, type WorkflowRuntimeService } from "./application/workflow/workflow-runtime-service";
 import { ModelContentSkillRunner } from "./application/work-content/content-skill-runner";
 import { PgContentSkillInstructions } from "./infrastructure/work-content/pg-content-skill-instructions";
@@ -1281,6 +1298,8 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     AiCatalogAdminController,
     WhiteboardFilesController,
     WorkflowRuntimeController,
+    ConsultingPilotController,
+    ConsultingReleaseController,
     BoardRunCardsController,
     KnowledgeGraphController,
     KnowledgeShareController,
@@ -1402,6 +1421,7 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     InboxController,
     DesignWorkbenchController,
     WhiteboardController,
+    BoardThumbnailController,
     WhiteboardOperationController,
     ...(BOARD_AGENT_API_ACCEPTANCE ? [WhiteboardServiceActorController] : []),
     WhiteboardImportController,
@@ -1432,22 +1452,35 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     SurveySubmissionRateLimitGuard, SurveyUploadCapabilityGuard, SurveyAttachmentRateLimitGuard,
     { provide: SURVEY_ATTACHMENT_SERVICE, inject: [DATABASE_PORT, OBJECT_STORE, PHYSICAL_PURGE_PORT], useFactory: (db: DatabasePort, store: ObjectStore, purge: PhysicalPurgePort) => new SurveyAttachmentService(new PgSurveyAttachmentRepository(db), store, purge) },
     { provide: SURVEY_REPOSITORY, inject: [DATABASE_PORT], useFactory: (db: DatabasePort) => new PgSurveyRepository(db) },
+    {
+      provide: CONSULTING_RELEASE, inject: [DATABASE_PORT, IDENTITY_REPOSITORY, DECISION_ID_FACTORY],
+      useFactory: (db: DatabasePort, repo: IdentityRepository, ids: DecisionIdFactory) => new PgConsultingRelease(db, { repo, ids }),
+    },
+    {
+      provide: CONSULTING_PILOT_EVENTS, inject: [DATABASE_PORT, IDENTITY_REPOSITORY, DECISION_ID_FACTORY],
+      useFactory: (db: DatabasePort, repo: IdentityRepository, ids: DecisionIdFactory) => new PgConsultingPilotEvents(db, { repo, ids }),
+    },
     // WF03：Workflow 运行时（start/cancel/resume/SSE + 进程内 worker）；checkpoint 走唯一工厂与独立共享池。
     {
-      provide: WORKFLOW_RUNTIME_SERVICE, inject: [DATABASE_PORT, LOGGER_PORT, MODEL_CALL_PORT, NOTIFICATION_CENTER, OBJECT_STORE, ARTIFACT_REPOSITORY, ID_FACTORY],
-      useFactory: (db: DatabasePort, logger: LoggerPort, model: ModelCallPort, notifications: NotificationPublisher, store: ObjectStore, repo: ArtifactRepository, ids: IdFactory) => createProductionWorkflowRuntime(db, () => new pgModule.Pool({ ...appConfig(), max: 3 }), {
-        // CT06：Skill 版本从本组织 Work Skill 目录解析；内容线 Skill 以发起 Agent 固定版本的模型执行，
-        // PRD 经 effect-gateway 发布并通知发起人（W029）。
-        skills: new PgSkillCatalogVersionResolver(db),
-        content: { skills: new ModelContentSkillRunner(model, new PgWorkflowAccess(db), new PgContentSkillInstructions(db)), notifications, materialization: { store, repo, ids } },
-        onRunError: (instanceId, err) => logger.error("workflow.run_failed", { traceId: `workflow:${instanceId}`, instanceId, err }),
-        // 阶段业务失败（含重试）落日志：只带 name/code/reason 与 failureKind，不带 message / 模型原文。
-        onStageFailure: (f) => logger.error(f.final ? "workflow.stage_failed" : "workflow.stage_retried", {
-          traceId: `workflow:${f.instanceId}`, instanceId: f.instanceId, stageId: f.stageId, attempt: f.attempt, failureKind: f.failureKind,
-          err: { ...f.error, stageId: f.stageId, attempt: f.attempt, failureKind: f.failureKind },
-        }),
-        replayWindow: Number(process.env.KERNEL_WORKFLOW_SSE_REPLAY_WINDOW ?? "1000"),
-      }),
+      provide: WORKFLOW_RUNTIME_SERVICE, inject: [DATABASE_PORT, LOGGER_PORT, MODEL_CALL_PORT, NOTIFICATION_CENTER, OBJECT_STORE, ARTIFACT_REPOSITORY, ID_FACTORY, IDENTITY_REPOSITORY, DECISION_ID_FACTORY, DOWNLOAD_GRANT_REPOSITORY],
+      useFactory: (db: DatabasePort, logger: LoggerPort, model: ModelCallPort, notifications: NotificationPublisher, store: ObjectStore, repo: ArtifactRepository, ids: IdFactory, identities: IdentityRepository, decisionIds: DecisionIdFactory, grants: PgDownloadGrantRepository) => {
+        const consultingVerification = buildConsultingVerification(pgApprovedDeliverySource(db, { repo: identities, ids: decisionIds, grants }), store);
+        return createProductionWorkflowRuntime(db, () => new pgModule.Pool({ ...appConfig(), max: 3 }), {
+          // CT06：Skill 版本从本组织 Work Skill 目录解析；内容线 Skill 以发起 Agent 固定版本的模型执行，
+          // PRD 经 effect-gateway 发布并通知发起人（W029）。
+          skills: new PgSkillCatalogVersionResolver(db),
+          consultingVerification,
+          consultingPilot: buildConsultingPilot(consultingVerification, new PgConsultingPilotBatches(db, { repo: identities, ids: decisionIds })),
+          content: { skills: new ModelContentSkillRunner(model, new PgWorkflowAccess(db), new PgContentSkillInstructions(db)), notifications, materialization: { store, repo, ids } },
+          onRunError: (instanceId, err) => logger.error("workflow.run_failed", { traceId: `workflow:${instanceId}`, instanceId, err }),
+          // 阶段业务失败（含重试）落日志：只带 name/code/reason 与 failureKind，不带 message / 模型原文。
+          onStageFailure: (f) => logger.error(f.final ? "workflow.stage_failed" : "workflow.stage_retried", {
+            traceId: `workflow:${f.instanceId}`, instanceId: f.instanceId, stageId: f.stageId, attempt: f.attempt, failureKind: f.failureKind,
+            err: { ...f.error, stageId: f.stageId, attempt: f.attempt, failureKind: f.failureKind },
+          }),
+          replayWindow: Number(process.env.KERNEL_WORKFLOW_SSE_REPLAY_WINDOW ?? "1000"),
+        });
+      },
     },
     // CT10：Board 运行卡读模型（候选运行 PG 读 + WF03 角色解析；权限过滤在应用层）。
     {
@@ -2014,6 +2047,8 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
       useFactory: (db: DatabasePort) => new PgBindingRepository(db),
       inject: [DATABASE_PORT],
     },
+    { provide: DELIVERY_REVIEWS, useFactory: (db: DatabasePort) => new PgProjectDeliveryReviewRepository(db), inject: [DATABASE_PORT] },
+    { provide: DELIVERY_PIN_WRITER, useExisting: BINDING_REPOSITORY },
     // F07. The single door every downstream citation passes through -- see 0010's header
     // and coverage gap ③: the five consumers live in other bundles, so the gate is a table
     // with a trigger rather than a check inside one use case.
@@ -2981,7 +3016,7 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
       inject: [],
     },
     { provide: GUIDED_RUNTIME_STORE, useFactory: (db: DatabasePort) => new PgGuidedRuntimeStore(db), inject: [DATABASE_PORT] },
-    { provide: GUIDED_SEARCH_PORT, useFactory: () => new GoogleGuidedSearch() },
+    { provide: GUIDED_SEARCH_PORT, useFactory: () => createGuidedResearchSearch() },
     { provide: GUIDED_RUNTIME_SERVICE,
       useFactory: (store: GuidedRuntimeStore, model: ModelCallPort, search: GuidedSearchPort, db: DatabasePort, identities: IdentityRepository, decisions: DecisionIdFactory, debugTrace: DebugTracePort) => {
         const config = readModelProviderConfig();
@@ -3585,6 +3620,14 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
       provide: WHITEBOARD_REPOSITORY,
       useFactory: (db: DatabasePort) => new PgWhiteboardRepository(db, undefined, new PgWhiteboardProjectAccess()),
       inject: [DATABASE_PORT],
+    },
+    BoardThumbnailWorker,
+    { provide: BOARD_THUMBNAIL_JOBS, useFactory: (db: DatabasePort) => new PgBoardThumbnailJobs(db), inject: [DATABASE_PORT] },
+    { provide: BOARD_THUMBNAIL_RENDERER, useFactory: () => new ChromiumBoardThumbnailRenderer() },
+    {
+      provide: BOARD_THUMBNAIL_SERVICE,
+      useFactory: (boards: PgWhiteboardRepository, jobs: BoardThumbnailJobs) => new BoardThumbnailService(boards, jobs),
+      inject: [WHITEBOARD_REPOSITORY, BOARD_THUMBNAIL_JOBS],
     },
     {
       provide: WHITEBOARD_SECURE_OBJECT_STORE,

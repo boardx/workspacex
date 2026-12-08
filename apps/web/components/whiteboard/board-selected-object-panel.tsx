@@ -6,7 +6,7 @@ import { ChevronDown, MoveDiagonal2, SlidersHorizontal, X, MoveHorizontal, MoveV
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { BOARD_MENU_SURFACE } from "./board-menu-appearance";
+import { BOARD_MENU_SURFACE, BOARD_TOOLBAR_FOCUS } from "./board-menu-appearance";
 import type { WhiteboardGeometry, WhiteboardObject } from "@repo/whiteboard-core";
 
 const WIDTH_MIN = 288;
@@ -157,7 +157,7 @@ export function BoardSelectedObjectPanel({ title, typeLabel, object, readOnly, o
   };
 
   const menuRef = useBoardMenuRef(panelRef);
-  return <aside ref={menuRef} data-testid="board-context-toolbar" data-board-selection-toolbar data-board-selected-object-panel="true" data-expanded={expanded} aria-label={`${typeLabel}${expanded ? "属性" : "快捷工具"}`} className={cn(BOARD_MENU_SURFACE, expanded ? "absolute z-40 flex h-[min(var(--board-inspector-height),var(--board-inspector-max-height))] max-h-[var(--board-inspector-max-height)] w-[min(var(--board-inspector-width),var(--board-inspector-max-width))] flex-col overflow-clip max-sm:w-[min(var(--board-inspector-width),var(--board-inspector-max-width))]" : "absolute z-40 w-fit max-w-[min(27rem,calc(100vw-2rem))] overflow-hidden px-1",className)} style={expanded ? { ...responsiveFloatingStyle, "--board-inspector-width": `${fittedWidth}px`, "--board-inspector-height": `${requestedHeight}px`, "--board-inspector-max-width": `${maxWidth}px`, "--board-inspector-max-height": `${maxHeight}px` } as CSSProperties : responsiveFloatingStyle}>
+  return <aside ref={menuRef} data-testid="board-context-toolbar" data-board-selection-toolbar data-board-selected-object-panel="true" data-expanded={expanded} aria-label={`${typeLabel}${expanded ? "属性" : "快捷工具"}`} className={cn(BOARD_MENU_SURFACE, BOARD_TOOLBAR_FOCUS, expanded ? "absolute z-40 flex h-[min(var(--board-inspector-height),var(--board-inspector-max-height))] max-h-[var(--board-inspector-max-height)] w-[min(var(--board-inspector-width),var(--board-inspector-max-width))] flex-col overflow-clip max-sm:w-[min(var(--board-inspector-width),var(--board-inspector-max-width))]" : "absolute z-40 w-fit max-w-[min(27rem,calc(100vw-2rem))] overflow-hidden px-1",className)} style={expanded ? { ...responsiveFloatingStyle, "--board-inspector-width": `${fittedWidth}px`, "--board-inspector-height": `${requestedHeight}px`, "--board-inspector-max-width": `${maxWidth}px`, "--board-inspector-max-height": `${maxHeight}px` } as CSSProperties : responsiveFloatingStyle}>
     {!expanded ? <div className="flex min-h-[44px] max-w-full items-center gap-0.5 overflow-hidden">
       <div className="min-w-0 flex-1 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">{compactActions ?? <span role="img" aria-label={typeLabel} className="grid size-11 place-items-center text-card-foreground"><SlidersHorizontal aria-hidden className="size-5" /></span>}</div>
       {collapsedControls ? <><Button type="button" variant="ghost" size="icon" className="min-h-11 min-w-11" ref={expandControl} data-testid="board-inspector-expand" aria-label={`编辑${typeLabel}属性`} title="打开详细属性" aria-expanded={false} onClick={() => toggleExpanded(true)}><SlidersHorizontal className="h-4 w-4" /></Button>

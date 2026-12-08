@@ -5,6 +5,7 @@
  * 路径、方法、形状全部取自契约，不在这里另写一份。服务端 projection 是唯一权威——
  * 本文件不合成状态，失败体原样交给调用方按 `WorkflowErrorCode` 渲染。
  */
+import { scopedWorkflowHref } from "./workflow-navigation";
 import { workContent, workflowRuntime } from "@repo/contracts";
 import type { z } from "zod";
 import { ApiError, apiRequest, apiUrl, getStoredSessionToken } from "./api-client";
@@ -52,17 +53,16 @@ export function getWorkflowInstanceOutput(instanceId: string): Promise<WorkflowI
 }
 
 /** 运行面板里阶段产出链接指向的前端页面（API 的 `/outputs/:id` 不是可访问路由）。 */
-export function workflowOutputHref(instanceId: string, outputId?: string): string {
-  const base = `/workflows/runs/${encodeURIComponent(instanceId)}/result`;
-  return outputId ? `${base}?output=${encodeURIComponent(outputId)}` : base;
+export function workflowOutputHref(instanceId: string, outputId?: string, projectId?: string | null): string {
+  return scopedWorkflowHref(`/workflows/runs/${encodeURIComponent(instanceId)}/result`, projectId, outputId);
 }
 
-export function listMyWorkflowInstances(status?: readonly WorkflowInstanceStatus[]): Promise<z.infer<typeof C.listMyInstances.out>> {
-  return apiRequest(C.listMyInstances.path, { query: { status: status && status.length > 0 ? status.join(",") : undefined } });
+export function listMyWorkflowInstances(status?: readonly WorkflowInstanceStatus[], projectId?: string | null): Promise<z.infer<typeof C.listMyInstances.out>> {
+  return apiRequest(C.listMyInstances.path, { query: { status: status && status.length > 0 ? status.join(",") : undefined, projectId: projectId ?? undefined } });
 }
 
-export function listMyWorkflowApprovals(includeDecided = false): Promise<z.infer<typeof C.listMyApprovals.out>> {
-  return apiRequest(C.listMyApprovals.path, { query: { includeDecided: includeDecided ? "true" : undefined } });
+export function listMyWorkflowApprovals(includeDecided = false, projectId?: string | null): Promise<z.infer<typeof C.listMyApprovals.out>> {
+  return apiRequest(C.listMyApprovals.path, { query: { includeDecided: includeDecided ? "true" : undefined, projectId: projectId ?? undefined } });
 }
 
 export function listRunnableWorkflows(agentId: string): Promise<z.infer<typeof C.listRunnableWorkflows.out>> {

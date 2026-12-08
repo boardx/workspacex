@@ -503,6 +503,27 @@
   /* END GENERATED wx-light */
 }
 
+/* Keep the saved research document and its layout ancestors in browser printouts. */
+@media print {
+  [data-print-research-report] .chat-markdown pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    overflow: visible;
+  }
+  [data-print-research-report] .chat-markdown table {
+    table-layout: fixed;
+    overflow-wrap: anywhere;
+  }
+  [data-print-research-report] #research-report-references a[href]::after {
+    content: " (" attr(href) ")";
+    overflow-wrap: anywhere;
+  }
+  [data-layout="deep-research-desktop"]:has([data-print-research-report])
+    :not(:has([data-print-research-report])):not([data-print-research-report], [data-print-research-report] *) {
+    display: none !important;
+  }
+}
+
 @media print {
   /*
    * The report root can be nested inside AppShell's `h-dvh overflow-hidden`
@@ -776,4 +797,9 @@
 :is([data-confirm-action], [data-wsx-button="primary"]):not(:disabled):not([aria-disabled="true"]) {
   background-color: #000;
   color: #fff;
+}
+
+/* Fragment links land below the research header only while it is sticky. */
+[data-layout="deep-research-desktop"] [id^="research-report-"] {
+  scroll-margin-top: calc(var(--research-anchor-header, 0px) + 1.5rem);
 }

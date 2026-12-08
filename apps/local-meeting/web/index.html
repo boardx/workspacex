@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>虚拟工作空间 · WorkspaceX Local</title>
+  <link rel="stylesheet" href="/room.css">
+  <script type="module" src="/room.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="identity"><span class="mark" aria-hidden="true">✳</span> WorkspaceX Local</div>
+    <output id="count">0 / 10 在场</output>
+  </header>
+  <main>
+    <nav class="catalog" aria-label="空间选择">
+      <button id="catalog-toggle" type="button" aria-controls="catalog" aria-expanded="false">选择空间</button>
+      <h2>选择空间</h2>
+      <div id="catalog"></div>
+    </nav>
+    <section class="stage" aria-label="虚拟工作空间">
+      <div class="stage-heading"><h1 id="space-title">项目工作室</h1><p id="space-use"></p></div>
+      <div id="room-context" class="room-context" hidden>
+        <span id="room-layout" role="status"></span>
+        <div id="preview-actions" class="preview-actions" hidden>
+          <span>仅你在预览。白板与对话仍属于当前会议。</span>
+          <button id="return-room" type="button">返回会议空间</button>
+          <button id="apply-space" class="primary" type="button">同步到会议</button>
+        </div>
+      </div>
+      <div class="view-tabs" role="group" aria-label="工作区视图">
+        <button id="show-space" type="button" aria-pressed="true">3D 空间</button>
+        <button id="show-board" type="button" aria-pressed="false">共享白板</button>
+      </div>
+      <figure class="space-view" id="space-view">
+        <canvas id="space-canvas" width="720" height="400" tabindex="0" aria-label="3D 空间，拖动或用方向键旋转"></canvas>
+        <figcaption>
+          <span>拖动或用方向键旋转</span>
+          <div class="view-actions" role="group" aria-label="三维视角">
+            <button id="work-view" type="button" aria-pressed="false">工作面视角</button>
+            <button id="reset-view" type="button">回到全景</button>
+          </div>
+        </figcaption>
+      </figure>
+      <section class="board" id="board-view" hidden>
+        <div class="board-title"><span>共享白板</span><span id="board-hint">加入后可画</span></div>
+        <canvas id="board-canvas" aria-label="共享白板" width="1000" height="550" data-strokes="0"></canvas>
+      </section>
+      <section class="presence" id="presence" aria-label="在场参与者" hidden>
+        <div id="seats" class="seats"></div>
+        <div id="hands" class="hands" aria-live="polite" hidden>
+          <span class="hands-title">举手顺序</span><ol id="hand-list"></ol>
+        </div>
+      </section>
+      <div class="controls" id="controls" hidden>
+        <button id="mic" class="primary" type="button">开启麦克风</button>
+        <button id="raise" type="button">举手</button>
+        <button id="camera" type="button" title="摄像头只在本机用于追踪表情">开启表情跟随</button>
+        <button id="leave" type="button">离开</button>
+      </div>
+      <form id="join" class="join">
+        <label for="name">你的名字</label><input id="name" maxlength="24" required autocomplete="nickname" placeholder="怎么称呼你">
+        <div class="model-fields">
+          <label>角色<select id="form"><option value="0">经典</option><option value="1">帽子</option><option value="2">圆润</option></select></label>
+          <label>服饰<select id="coat"><option value="0">青瓷</option><option value="1">赭石</option><option value="2">墨蓝</option><option value="3">橄榄</option><option value="4">浅紫</option><option value="5">琥珀</option></select></label>
+          <label>肤色<select id="skin"><option value="0">蜜桃</option><option value="1">麦色</option><option value="2">暖棕</option><option value="3">深棕</option></select></label>
+        </div>
+        <button class="primary">加入会议</button>
+      </form>
+      <output id="status" role="status">摄像头默认关闭</output>
+    </section>
+    <aside class="chat" aria-label="会议文字">
+      <h2>空间对话</h2>
+      <ol id="messages" aria-live="polite"></ol>
+      <form id="chat-form">
+        <label class="sr-only" for="chat-input">发消息</label>
+        <input id="chat-input" maxlength="280" placeholder="留一句话…" disabled required>
+        <button id="send" class="primary" disabled>发送</button>
+      </form>
+    </aside>
+  </main>
+</body>
+</html>

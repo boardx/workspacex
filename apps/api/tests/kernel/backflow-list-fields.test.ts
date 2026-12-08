@@ -3,8 +3,11 @@ process.env.KERNEL_QUIET = "1";
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { rm } from "node:fs/promises";
+import { createHash, randomUUID } from "node:crypto";
 import type { NestExpressApplication } from "@nestjs/platform-express";
-import { artifact as C, identity as identityContract } from "@repo/contracts";
+import { artifact as C, files, identity as identityContract } from "@repo/contracts";
+import { OBJECT_STORE, type ObjectStore } from "../../src/application/artifact/ports";
+import { addBrowserArtifact } from "../support/files-db";
 import {
   addBinding,
   addOrgMember,
@@ -21,6 +24,7 @@ import { bindToProjectStep } from "../../src/application/artifact/bind-to-projec
 import { listBackflow } from "../../src/application/artifact/list-backflow";
 import { NoProjectRoleError } from "../../src/application/artifact/binding-errors";
 import { pinVersion } from "../../src/application/artifact/pin-version";
+import { uploadNewVersion } from "../../src/application/artifact/upload-new-version";
 
 /**
  * F06 -- 「已回流的产出与版本」: the four fields, and what a zod parse cannot tell you (V3/AC3).
@@ -333,5 +337,164 @@ describe("GET /projects/:projectId/backflow conforms to the contract", () => {
         },
       ]).success,
     ).toBe(false);
+  });
+});
+
+
+describe("fixed project source", () => {
+  async function bindText(body: string, mime = "text/markdown", storedBody = body) {
+    const artifactId = `f06b-text-${randomUUID()}`;
+    const bytes = Buffer.from(body);
+    const contentHash = createHash("sha256").update(bytes).digest("hex");
+    await addBrowserArtifact({ orgId: ORG, projectId: PROJECT, id: artifactId, mime,
+      sizeBytes: bytes.length, contentHash, creator: { kind: "user", id: AUTHOR } });
+    const versionId = `${artifactId}-v1`;
+    const key = `${ORG}/artifacts/${artifactId}/v1/${versionId}`;
+    await app.get<ObjectStore>(OBJECT_STORE).putOnce(key, Buffer.from(storedBody), mime);
+    const binding = await bindToProjectStep(h.deps, {
+      userId: AUTHOR, orgId: org(), artifactId, projectId: PROJECT,
+      agendaSegmentId: "f06b-step-pinned", mode: "pinned", sourceVersionId: versionId,
+    });
+    return { binding, contentHash };
+  }
+
+  const read = (binding: string, version: number, projectId = PROJECT, user = AUTHOR) =>
+    fetch(`${BASE}/projects/${projectId}/backflow/${binding}/text?version=${version}`, {
+      headers: { "x-kernel-test-principal": `${user}:${ORG}` },
+    });
+
+  it("reads the pinned Markdown with digest, and refuses a different requested revision, project or member", async () => {
+    const body = "## 数据与证据\n- E01 样本为 20 条合成工单\n";
+    const { binding, contentHash } = await bindText(body);
+    const next = await uploadNewVersion(
+      { store: app.get<ObjectStore>(OBJECT_STORE), repo: h.deps.artifacts, ids: h.ids },
+      { orgId: org(), artifactId: binding.artifactId, actorId: AUTHOR, expectedHeadVersion: 1,
+        filename: "newer.txt", bytes: Buffer.from("The head has changed.") },
+    );
+    expect(next.versionNumber).toBe(2);
+    const response = await read(binding.id, 1);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(files.operations.readPinnedProjectText.out.parse(await response.json())).toEqual({
+      kind: "text", version: 1, text: body, contentHash,
+    });
+    const stale = await read(binding.id, 2);
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({ reasonCode: "VERSION_CHANGED" });
+    for (const inaccessible of [
+      await read(binding.id, 1, OTHER_PROJECT),
+      await read(binding.id, 1, PROJECT, OUTSIDER),
+      await read("missing", 1),
+    ]) {
+      expect(inaccessible.status).toBe(404);
+      expect(await inaccessible.text()).not.toContain(body.trim());
+    }
+    const { live } = await seedTwoEntries();
+    expect((await read(live.id, 1)).status).toBe(404);
+  });
+
+  it("refuses corrupted bytes and handles unsupported media without returning bytes", async () => {
+    const corrupt = await bindText("real", "text/plain", "fake");
+    const response = await read(corrupt.binding.id, 1);
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ reasonCode: "INTEGRITY_CHECK_FAILED" });
+    const html = await bindText("<script>not shown</script>", "text/html");
+    const unsupported = await read(html.binding.id, 1);
+    expect(unsupported.status).toBe(200);
+    expect(await unsupported.json()).toEqual({ kind: "unsupported" });
+  });
+});
+
+describe("general-project source pins", () => {
+  it("requires the owner, sets one active version, and rejects stale replacement", async () => {
+    const projectId = "f06b-general";
+    await h.db.withTenant(org(), async session => {
+      await session.query("INSERT INTO projects (id, org_id, name, kind) VALUES ($1,$2,'Consulting','general')", [projectId, ORG]);
+      await session.query("INSERT INTO general_projects (id, org_id) VALUES ($1,$2)", [projectId, ORG]);
+      await session.query(`INSERT INTO general_project_members (user_id, project_id, org_id, role)
+          VALUES ($1,$3,$4,'owner'), ($2,$3,$4,'collaborator')`, [AUTHOR, OUTSIDER, projectId, ORG]);
+    });
+    const importOperation = files.operations.importProjectDeliverySource;
+    const authored = "evidence: pending\n\n## 数据与证据\n- 20 条合成工单";
+    const importSource = (user: string, markdown: string, code = "A11-T11") => fetch(
+      BASE + importOperation.path.replace(":projectId", projectId).replace(":deliveryCode", code),
+      { method: importOperation.method, headers: { "content-type": "application/json", "x-kernel-test-principal": `${user}:${ORG}` },
+        body: JSON.stringify({ markdown }) },
+    );
+    expect((await importSource(OUTSIDER, authored)).status).toBe(404);
+    expect((await importSource(AUTHOR, authored, "A11-D99")).status).toBe(400);
+    const imported = await importSource(AUTHOR, authored);
+    expect(imported.status).toBe(201);
+    const importedPin = importOperation.out.parse(await imported.json());
+    expect(await importSource(AUTHOR, authored).then(response => response.json())).toEqual(importedPin);
+    expect((await importSource(AUTHOR, "Other version")).status).toBe(409);
+    const readImported = await fetch(`${BASE}/projects/${projectId}/backflow/${importedPin.bindingId}/text?version=1`, {
+      headers: { "x-kernel-test-principal": `${OUTSIDER}:${ORG}` },
+    });
+    expect(files.operations.readPinnedProjectText.out.parse(await readImported.json())).toMatchObject({ kind: "text", text: authored });
+    const importedReviews = await fetch(`${BASE}/projects/${projectId}/consulting-deliverables/A11-T11/reviews`, {
+      headers: { "x-kernel-test-principal": `${AUTHOR}:${ORG}` },
+    });
+    expect(files.operations.listProjectDeliveryReviews.out.parse(await importedReviews.json()).reviews).toEqual([]);
+    const artifactId = `pin-route-${randomUUID()}`;
+    await addBrowserArtifact({ orgId: ORG, projectId, id: artifactId, title: "E01.md", creator: { kind: "user", id: AUTHOR } });
+    const replacementId = `pin-route-${randomUUID()}`;
+    await addBrowserArtifact({ orgId: ORG, projectId, id: replacementId, title: "Revised E01.md", creator: { kind: "user", id: AUTHOR } });
+    const operation = files.operations.pinProjectDeliverySource;
+    const pin = (userId: string, id: string, expectedBindingId: string | null) => fetch(
+      BASE + operation.path.replace(":projectId", projectId).replace(":deliveryCode", "A14-T14"),
+      { method: operation.method, headers: { "content-type": "application/json", "x-kernel-test-principal": `${userId}:${ORG}` },
+        body: JSON.stringify({ artifactId: id, version: 1, expectedBindingId }) },
+    );
+    expect((await pin(OUTSIDER, artifactId, null)).status).toBe(404);
+    const initial = await pin(AUTHOR, artifactId, null);
+    expect(initial.status).toBe(201);
+    const first = operation.out.parse(await initial.json());
+    expect(await pin(AUTHOR, artifactId, null).then(r => r.json())).toEqual(first);
+    const reviewPath = `/projects/${projectId}/consulting-deliverables/A14-T14/reviews`;
+    const review = (method: string, path: string, userId: string, body?: object) => fetch(BASE + path, {
+      method, headers: { "content-type": "application/json", "x-kernel-test-principal": `${userId}:${ORG}` },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    const outcome = (bindingId: string, userId: string, decision: string, note?: string) =>
+      review("POST", `${reviewPath}/${bindingId}/decision`, userId, { decision, note });
+    expect((await review("POST", reviewPath, AUTHOR, { bindingId: first.bindingId, reviewerId: AUTHOR })).status).toBe(404);
+    expect((await review("POST", reviewPath, OUTSIDER, { bindingId: first.bindingId, reviewerId: AUTHOR })).status).toBe(404);
+    const request = await review("POST", reviewPath, AUTHOR, { bindingId: first.bindingId, reviewerId: OUTSIDER });
+    expect(request.status).toBe(201);
+    expect(files.operations.requestProjectDeliveryReview.out.parse(await request.json())).toMatchObject({
+      bindingId: first.bindingId, reviewerId: OUTSIDER, requestedBy: AUTHOR, decision: null,
+    });
+    expect((await outcome(first.bindingId, AUTHOR, "accepted")).status).toBe(404);
+    expect((await outcome(first.bindingId, OUTSIDER, "changes_requested")).status).toBe(400);
+    const accepted = await outcome(first.bindingId, OUTSIDER, "accepted");
+    expect(accepted.status).toBe(201);
+
+    const stale = await pin(AUTHOR, replacementId, null);
+    expect(stale.status).toBe(409);
+    const next = await pin(AUTHOR, replacementId, first.bindingId);
+    expect(next.status).toBe(201);
+    const second = operation.out.parse(await next.json());
+    expect(second.bindingId).not.toBe(first.bindingId);
+    expect((await outcome(first.bindingId, OUTSIDER, "accepted")).status).toBe(409);
+    const history = files.operations.listProjectDeliveryReviews.out.parse(
+      await review("GET", reviewPath, OUTSIDER).then(r => r.json()),
+    );
+    expect(history.reviews).toMatchObject([{ bindingId: first.bindingId, decision: "accepted" }]);
+    expect((await review("POST", reviewPath, AUTHOR, { bindingId: second.bindingId, reviewerId: OUTSIDER })).status).toBe(201);
+    expect((await outcome(second.bindingId, OUTSIDER, "changes_requested", "补实际试点回执")).status).toBe(201);
+    expect((await outcome(second.bindingId, OUTSIDER, "accepted")).status).toBe(409);
+    expect((await outcome(second.bindingId, OUTSIDER, "changes_requested", "补实际试点回执")).status).toBe(201);
+
+    expect(await listAs(OUTSIDER, projectId)).toEqual([
+      expect.objectContaining({ bindingId: importedPin.bindingId, deliveryCode: "A11-T11" }),
+      expect.objectContaining({ bindingId: second.bindingId, artifactId: replacementId, deliveryCode: "A14-T14" }),
+    ]);
+    await h.db.withTenant(org(), async session => {
+      const history = await session.query<{ id: string }>(
+        "SELECT id FROM project_delivery_pins WHERE org_id=$1 AND project_id=$2 AND superseded_at IS NOT NULL", [ORG, projectId],
+      );
+      expect(history.rows).toEqual([{ id: first.bindingId }]);
+    });
   });
 });
