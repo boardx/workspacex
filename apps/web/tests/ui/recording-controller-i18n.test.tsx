@@ -21,7 +21,7 @@ beforeEach(() => {
   api.open.mockImplementation(async (_id: string, options: { handlers: AsrHandlers }) => { api.handlers = options.handlers; options.handlers.onState("recording"); return { captureId: "capture-raw", stop: api.stopAsr }; });
 });
 it("localizes the real history and preserves its raw query without locale-driven reads", async () => {
-  show(<TranscriptionHistory uiState="default" />); expect(await screen.findByRole("heading", { name: "Transcription history" })).toBeVisible();
+  show(<TranscriptionHistory uiState="default" />); expect(await screen.findByRole("heading", { name: "Recordings" })).toBeVisible();
   const input = screen.getByRole("textbox", { name: "Search transcriptions" }); fireEvent.change(input, { target: { value: "用户查询 {count}" } });
   await waitFor(() => expect(api.list.mock.calls.some(([value]) => value.query === "用户查询 {count}")).toBe(true)); const reads = api.list.mock.calls.length; swap(); expect(input).toHaveValue("用户查询 {count}"); expect(api.list).toHaveBeenCalledTimes(reads);
 });

@@ -38,12 +38,15 @@ export async function reviewAidtCurrentPlanOnce(page: Page, projectId: string, t
   console.info(`[aidt-v2] ROOT_REVIEW_REQUIRED ${pendingFile}`);
   await expect.poll(() => existsSync(proofFile), { timeout: 180_000, intervals: [500, 1_000] }).toBe(true);
   validateAidtPlanReview(request, JSON.parse(readFileSync(proofFile, "utf8")));
-  const dialog = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "审批高风险操作", exact: true }) });
-  await expect(dialog).toBeVisible(); await expect(dialog.getByText("调用工具 write_todos", { exact: true })).toBeVisible();
-  expect(JSON.parse(await dialog.locator("code").innerText())).toEqual(args);
+  const dialog = page.getByRole("dialog", { name: "确认本次计划", exact: true });
+  await expect(dialog).toBeVisible();
+  const steps = dialog.getByRole("listitem");
+  await expect(steps).toHaveText(args.todos.map(todo => todo.content));
+  expect(await steps.evaluateAll(items => items.map(item => item.getAttribute("data-plan-status"))))
+    .toEqual(args.todos.map(todo => todo.status));
   const path = planPermissions.operations.decidePermissionRequest.path.replace(":runId", runId).replace(":permissionRequestId", permissionRequestId);
   const response = page.waitForResponse(value => value.request().method() === "POST" && new URL(value.url()).pathname === apiPath(path));
-  await dialog.getByRole("button", { name: "仅本次允许", exact: true }).click();
+  await dialog.getByRole("button", { name: "确认执行", exact: true }).click();
   const decided = await response; expect(decided.status()).toBe(200); expect(decided.request().postDataJSON()).toEqual({ decision: "once" });
   return { ...request, decision: "once", proofFile, newStudentMessage: false, newReservation: false };
 }
