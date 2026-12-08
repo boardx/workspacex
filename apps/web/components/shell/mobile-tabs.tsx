@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { MessagesSquare, FolderKanban, ListTodo, User } from "lucide-react";
 import { PERSONAL_BILLING_ENTRY, TOP_LEVEL_NAV_ITEMS } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
+import { NavigationUnreadBadge, usePreviewNavigation } from "./preview-navigation";
 
 /**
  * 移动端一级 tab —— 实测原型「同一信息架构，三栏折叠为三层」：
@@ -28,6 +29,10 @@ export function MobileTabs({ organization, account, feedback }: {
 }) {
   const { t: translate } = useI18n();
   const pathname = usePathname();
+  const previewNavigation = usePreviewNavigation();
+  const tabs = previewNavigation
+    ? TABS.flatMap((item) => item.key === previewNavigation.afterKey ? [item, previewNavigation.item] : [item])
+    : TABS;
   return (
     <nav
       data-testid="shell-mobile-tabs"
@@ -35,23 +40,35 @@ export function MobileTabs({ organization, account, feedback }: {
       className="flex h-14 shrink-0 items-stretch border-t border-border bg-card md:hidden"
     >
       {organization && <div className="flex flex-1 items-center justify-center">{organization}</div>}
-      {TABS.map((t) => {
-        const active = pathname === t.href || pathname.startsWith(t.href + "/")
-          || (t.key === "me" && (pathname === PERSONAL_BILLING_ENTRY.href || pathname.startsWith(PERSONAL_BILLING_ENTRY.href + "/")));
+      {tabs.filter((tab) => !previewNavigation?.visibleKeys || previewNavigation.visibleKeys.includes(tab.key)).map((t) => {
+        const destination = previewNavigation?.destinations?.[t.key];
+        const active = destination?.active ?? (pathname === t.href || pathname.startsWith(t.href + "/")
+          || (t.key === "me" && (pathname === PERSONAL_BILLING_ENTRY.href || pathname.startsWith(PERSONAL_BILLING_ENTRY.href + "/"))));
         const Icon = t.icon;
+        const label = navigationLabel(t.key, t.label, translate);
+        const previewUnread = previewNavigation?.item.key === t.key && previewNavigation.unread > 0
+          ? previewNavigation
+          : null;
         return (
           <Link
             key={t.key}
-            href={t.href}
+            href={destination?.href ?? t.href}
+            onClick={destination ? (event) => {
+              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              event.preventDefault();
+              destination.open();
+            } : undefined}
             data-testid={`mobile-tab-${t.key}`}
             aria-current={active ? "page" : undefined}
+            aria-label={previewUnread ? `${label}，${previewUnread.unreadLabel}` : undefined}
             className={cn(
-              "flex flex-1 flex-col items-center justify-center gap-0.5 transition-all duration-200",
+              "relative flex flex-1 flex-col items-center justify-center gap-0.5 transition-all duration-base",
               active ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:text-background-foreground",
             )}
           >
             <Icon aria-hidden className="h-5 w-5" />
-            <span className="text-10">{navigationLabel(t.key, t.label, translate)}</span>
+            <span className="text-10">{label}</span>
+            {previewUnread && <NavigationUnreadBadge count={previewUnread.unread} label={previewUnread.unreadLabel} />}
           </Link>
         );
       })}
