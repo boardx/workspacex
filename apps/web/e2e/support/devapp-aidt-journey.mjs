@@ -1731,7 +1731,6 @@ ${JSON.stringify(studentInputs)}`);
     const generatedVersion = JSON.parse((await readPrototype()).prototypeReference ?? '{}');
     if (!generatedVersion.versionId || !generatedVersion.generatedFrameCount) fail('S5_NATIVE_DESIGN_VERSION_REQUIRED');
     if (typeof armDesignImage !== 'function') fail('S5_SYNTHETIC_IMAGE_GUARD_REQUIRED');
-    await disclosure('用图片制作静态原型');
     const fileName = `qa-${scope.runId}-prototype.png`;
     const bytes = schematicPng(unique, 5);
     await actions.getByLabel('上传原型图片').setInputFiles({ name: fileName, mimeType: 'image/png', buffer: bytes });

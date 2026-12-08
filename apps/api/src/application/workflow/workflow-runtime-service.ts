@@ -100,13 +100,13 @@ export class WorkflowRuntimeService {
   }
 
   /** UC-WR-5。 */
-  listInstances(orgId: string, userId: string, query: { status?: WorkflowInstanceStatus[]; cursor?: string; limit: number }): Promise<ListInstancesResponse> {
+  listInstances(orgId: string, userId: string, query: { status?: WorkflowInstanceStatus[]; cursor?: string; limit: number; projectId?: string }): Promise<ListInstancesResponse> {
     return listMyInstances(this.queryDeps(), { orgId, userId, query });
   }
 
   /** UC-WR-10。 */
-  listApprovals(orgId: string, userId: string, includeDecided: boolean): Promise<{ items: ApprovalItem[] }> {
-    return listMyApprovals(this.queryDeps(), { orgId, userId, includeDecided });
+  listApprovals(orgId: string, userId: string, includeDecided: boolean, projectId?: string): Promise<{ items: ApprovalItem[] }> {
+    return listMyApprovals(this.queryDeps(), { orgId, userId, includeDecided, projectId });
   }
 
   /** UC-WR-9（见 instance-queries.ts：运行时尚无重试执行路径，诚实返回 stage_not_retryable）。 */

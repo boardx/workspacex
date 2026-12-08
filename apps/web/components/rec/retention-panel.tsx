@@ -34,7 +34,18 @@ export function RetentionPanel({ state, view }: { state: UiState; view: RecView 
   const { t: recT } = useI18n();
   const readOnly = isReadOnlyRec(view);
   const canWrite = canWriteRec(view) && !readOnly;
-  const eff = RETENTION_PARAM.effectiveDays;
+  const [days, setDays] = React.useState(String(RETENTION_PARAM.projectOverrideDays ?? ""));
+  const override = Number(days);
+  const hasOverride = Number.isSafeInteger(override) && override > 0;
+  const invalidDays = days !== "" && !hasOverride;
+  const [effectiveDays, setEffectiveDays] = React.useState(RETENTION_PARAM.projectOverrideDays ?? RETENTION_PARAM.orgDefaultDays);
+  function changeDays(value: string) {
+    setDays(value);
+    const parsed = Number(value);
+    if (value === "") setEffectiveDays(RETENTION_PARAM.orgDefaultDays);
+    else if (Number.isSafeInteger(parsed) && parsed > 0) setEffectiveDays(parsed);
+  }
+  const eff = effectiveDays;
 
   // 受访者视角：只看自己的授权告知（同意书渲染实例）
   if (view === "interviewee") return <IntervieweeConsentView eff={eff} />;
@@ -72,19 +83,19 @@ export function RetentionPanel({ state, view }: { state: UiState; view: RecView 
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="ret-days">{recT("rec.project.material.retention.project.override")}</Label>
                 <div className="flex items-center gap-2">
-                  <Input id="ret-days" type="number" defaultValue={RETENTION_PARAM.projectOverrideDays ?? ""} disabled={!canWrite} className="w-24" data-testid="rec-retention-days" />
+                  <Input id="ret-days" type="number" min={1} step={1} value={days} aria-invalid={invalidDays} aria-describedby={invalidDays ? "ret-days-error" : undefined} onChange={event => changeDays(event.target.value)} disabled={!canWrite} className="w-24" data-testid="rec-retention-days" />
                   <span className="text-11 text-muted-foreground">{recT("rec.project.days")}</span>
                 </div>
-                <p className="text-9 text-muted-foreground" data-testid="rec-retention-resolution">
+                {invalidDays ? <p id="ret-days-error" role="alert" className="text-11 text-destructive">{recT("rec.project.retention.invalidDays")}</p> : <p className="text-9 text-muted-foreground" data-testid="rec-retention-resolution">
 
                   {recT("rec.project.effective.value")} <strong className="font-medium text-background-foreground">{eff}  {recT("rec.project.days")}</strong> {recT("rec.project.from")} {" "}
-                  {RETENTION_PARAM.resolvedFrom === "project-override" ? recT("rec.project.project.override") : recT("rec.project.organization.default")}{recT("rec.project.organization.defaultSuffix")} {RETENTION_PARAM.orgDefaultDays}  {recT("rec.project.days.the.resolved.value.and.its.basis")}
-                </p>
+                  {hasOverride ? recT("rec.project.project.override") : recT("rec.project.organization.default")}{recT("rec.project.organization.defaultSuffix")} {RETENTION_PARAM.orgDefaultDays}  {recT("rec.project.days.the.resolved.value.and.its.basis")}
+                </p>}
               </div>
               <div className="flex flex-col gap-1.5">
                 <span className="text-13 font-medium">{recT("rec.project.do.not.use.for.training")}</span>
                 <div className="flex items-center gap-2">
-                  <Toggle checked={RETENTION_PARAM.noTraining} onCheckedChange={() => {}} label={recT("rec.project.do.not.use.for.training")} data-testid="rec-no-training" />
+                  <Toggle disabled checked={RETENTION_PARAM.noTraining} onCheckedChange={() => {}} label={recT("rec.project.do.not.use.for.training")} data-testid="rec-no-training" />
                   <span className="text-11 text-muted-foreground">{recT("rec.project.an.independent.setting.that.applies.throughout.the")}</span>
                 </div>
                 <p className="inline-flex items-center gap-1 text-9 text-muted-foreground"><Info aria-hidden className="h-3 w-3" />  {recT("rec.project.compliance.has.yet.to.narrow.the.range")}</p>{" "}
@@ -130,6 +141,13 @@ export function RetentionPanel({ state, view }: { state: UiState; view: RecView 
 function MaterialRowView({ m, canWrite }: { m: MaterialRow; canWrite: boolean }) {
   const { t: recT } = useI18n();
   const [confirming, setConfirming] = React.useState(false);
+  const actionRef = React.useRef<HTMLButtonElement>(null);
+  const previousConfirming = React.useRef(false);
+  React.useLayoutEffect(() => {
+    if (previousConfirming.current !== confirming) actionRef.current?.focus();
+    previousConfirming.current = confirming;
+  }, [confirming]);
+  const [previewReceipt, setPreviewReceipt] = React.useState(false);
   const [ack, setAck] = React.useState(false);
   const blocked = m.status === "delete-blocked";
   const statusBadge =
@@ -172,10 +190,11 @@ function MaterialRowView({ m, canWrite }: { m: MaterialRow; canWrite: boolean })
       )}
 
       {/* 到期删除的危险动作：二次确认 + 影响范围（仅对可删的到期材料）*/}
-      {m.status === "expiring" && !blocked && (
+      {previewReceipt && <p tabIndex={-1} role="status" data-testid={`rec-delete-receipt-${m.id}`}>{recT("rec.project.deletion.previewReceipt")}</p>}
+      {m.status === "expiring" && !blocked && !previewReceipt && (
         confirming ? (
           <div className="flex flex-col gap-2 rounded-md border border-destructive/40 bg-card p-2.5" data-testid={`rec-delete-confirm-${m.id}`}>
-            <button type="button" onClick={() => { setConfirming(false); setAck(false); }} className="inline-flex items-center gap-1 self-start text-11 text-muted-foreground transition-colors duration-200 hover:text-background-foreground" data-testid={`rec-delete-back-${m.id}`}>
+            <button ref={actionRef} type="button" onClick={() => { setConfirming(false); setAck(false); }} className="inline-flex items-center gap-1 self-start text-11 text-muted-foreground transition-colors duration-base hover:text-background-foreground" data-testid={`rec-delete-back-${m.id}`}>
               <ArrowLeft aria-hidden className="h-3 w-3" />  {recT("rec.project.keep.for.now")}
             </button>
             <p className="inline-flex items-center gap-1 text-11 font-medium text-destructive"><AlertTriangle aria-hidden className="h-3.5 w-3.5" />  {recT("rec.project.scope.of.expiry.deletion")}</p>
@@ -187,12 +206,12 @@ function MaterialRowView({ m, canWrite }: { m: MaterialRow; canWrite: boolean })
             </ul>
             <Checkbox checked={ack} onChange={(e) => setAck(e.currentTarget.checked)} label={recT("rec.project.i.understand.the.scope.and.confirm.deletion")} data-testid={`rec-delete-ack-${m.id}`} />
             <div className="flex items-center gap-1.5">
-              <Button size="xs" variant="destructive" disabled={!ack} data-testid={`rec-delete-commit-${m.id}`}><Trash2 aria-hidden className="h-3 w-3" />  {recT("rec.project.confirm.deletion.and.generate.receipt")}</Button>
+              <Button size="xs" variant="destructive" disabled={!ack || !canWrite} onClick={() => setPreviewReceipt(true)} data-testid={`rec-delete-commit-${m.id}`}><Trash2 aria-hidden className="h-3 w-3" />  {recT("rec.project.confirm.deletion.and.generate.receipt")}</Button>
               <Button size="xs" variant="ghost" onClick={() => { setConfirming(false); setAck(false); }} data-testid={`rec-delete-cancel-${m.id}`}>{recT("rec.project.cancel")}</Button>
             </div>
           </div>
         ) : (
-          <Button size="sm" variant="outline" className="self-start" disabled={!canWrite} onClick={() => setConfirming(true)} data-testid={`rec-delete-${m.id}`}>
+          <Button ref={actionRef} size="sm" variant="outline" className="self-start" disabled={!canWrite} onClick={() => setConfirming(true)} data-testid={`rec-delete-${m.id}`}>
             <Ban aria-hidden className="h-3.5 w-3.5" />  {recT("rec.project.delete.expired.materials")}
           </Button>
         )
@@ -255,11 +274,10 @@ function IntervieweeConsentView({ eff }: { eff: number }) {
           <p className="text-12 font-semibold">{recT("rec.project.what.happens.after.withdrawal")}</p>
           <span className="text-10 text-muted-foreground">{recT("rec.project.withdrawal.summary", { logical: recordingSla(recT, WITHDRAWAL_SLA_SUMMARY.logical), physical: recordingSla(recT, WITHDRAWAL_SLA_SUMMARY.physical) })}</span>
         </div>
-        {!withdrawing ? (
-          <Button size="sm" variant="outline" className="self-start" onClick={() => setWithdrawing(true)} data-testid="rec-interviewee-withdraw-open">
-            <Undo2 aria-hidden className="h-3.5 w-3.5" />  {recT("rec.project.view.the.effects.of.withdrawal")}
+          <Button aria-expanded={withdrawing} size="sm" variant="outline" className="self-start" onClick={() => setWithdrawing(open => !open)} data-testid="rec-interviewee-withdraw-open">
+            <Undo2 aria-hidden className="h-3.5 w-3.5" />  {recT(withdrawing ? "rec.project.hideWithdrawalEffects" : "rec.project.view.the.effects.of.withdrawal")}
           </Button>
-        ) : (
+        {withdrawing && (
           <ol className="flex flex-col gap-1.5" data-testid="rec-interviewee-withdraw-flow">
             {WITHDRAWAL_FLOW.map((s) => (
               <li

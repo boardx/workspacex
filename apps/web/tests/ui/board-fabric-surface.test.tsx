@@ -1,6 +1,7 @@
 import { act, createEvent, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Canvas } from "fabric";
+import { boardFileTile } from "@/components/whiteboard/board-file-upload";
 import { BOARD_FABRIC_VISUAL } from "@/components/whiteboard/fabric/board-fabric-visual";
 import { drawingToolStyle } from "@/components/whiteboard/drawing-tool-style";
 import type { BoardFabricObject, BoardViewport } from "@/components/whiteboard/fabric/board-fabric-object";
@@ -662,6 +663,27 @@ describe("BoardFabricSurface", () => {
     expect(probe.objects.find((object) => object.data?.boardObjectId === "shape")?.children?.[0]).toMatchObject({ strokeUniform: true });
     expect(probe.objects.find((object) => object.data?.boardObjectId === "image")?.children?.[0]).toMatchObject({ fill: "#FFFFFF", strokeUniform: true, rx: 10 });
     expect(probe.objects.find((object) => object.data?.boardObjectId === "tile")?.children?.[0]).toMatchObject({ strokeUniform: true, rx: 12 });
+  });
+
+  it("shows a file-format glyph and updates the card when a local thumbnail arrives", () => {
+    const content = boardFileTile({
+      assetId: `board-file-${"a".repeat(64)}`, contentDigest: `sha256:${"a".repeat(64)}`,
+      fileName: "report.pdf", mimeType: "application/pdf", byteSize: 26, persistence: "durable",
+    });
+    const object: BoardFabricObject = {
+      ...OBJECTS[0]!, id: "file", kind: "card", geometry: { x: 0, y: 0, width: 280, height: 170, rotation: 0 },
+      content: { text: "report.pdf" }, boardContent: content,
+    };
+    const view = renderSurface({ objects: [object] });
+    expect(probe.primitiveKinds).toContain("Path");
+    expect(probe.primitiveKinds).not.toContain("Image");
+    expect(probe.objects[0]?.children).toHaveLength(6);
+    const thumbnail = document.createElement("canvas");
+    thumbnail.width = 80;
+    thumbnail.height = 100;
+    view.rerender(<BoardFabricSurface objects={[{ ...object, fileThumbnail: thumbnail }]} tool="select" viewport={VIEWPORT} selectedObjectIds={[]} readOnly={false} onSelectionChange={vi.fn()} onObjectTransform={vi.fn()} onViewportChange={vi.fn()} />);
+    expect(probe.primitiveKinds).toContain("Image");
+    expect(probe.objects[0]?.children).toHaveLength(7);
   });
 
   it("renders canonical Panel shapes and non-interactive template guides with legacy defaults", () => {

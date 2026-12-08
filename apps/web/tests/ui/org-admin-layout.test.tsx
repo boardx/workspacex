@@ -27,6 +27,7 @@ afterEach(() => {
 describe("organization administration layout", () => {
   it.each([
     ["/org-admin/members", "/home"],
+    ["/org-admin/tools", "/home"],
     ["/org-admin/agent/agent-id", "/home"],
     ["/org-admin/agent", "/agent"],
     ["/org-admin/skill", "/skill"],
