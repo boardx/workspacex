@@ -4,7 +4,7 @@ import type { KgClaim } from "@repo/contracts/chat-knowledge-graph";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { formatClaimDate } from "@/components/chat/knowledge/claim-time-badges";
-import { organizationClaimHref } from "@/lib/brain-view";
+import { canUseOrganizationDecision, organizationClaimHref, organizationDecisionHref } from "@/lib/brain-view";
 import { useI18n } from "@/lib/i18n/provider";
 
 export type KnowledgePeriod = "all" | "current" | "future" | "expired" | "review";
@@ -56,6 +56,9 @@ export function OrganizationKnowledgeRecord({ claim, focused }: { claim: KgClaim
         {published ? <p>{t("brain.review.published")} <time dateTime={claim.createdAt}>{published}</time></p> : null}
         {focused ? <p>{t("brain.review.visibility")}</p> : null}
       </div>
+      {focused && canUseOrganizationDecision(claim) ? (
+        <Button asChild size="sm" variant="outline"><Link href={organizationDecisionHref(claim.id)}>{t("chatDecision.start")}</Link></Button>
+      ) : null}
       {focused ? null : (
         <Button asChild size="xs" variant="ghost">
           <Link href={organizationClaimHref(claim.id)} aria-label={t("brain.review.openNamed", { statement: claim.statement })}>

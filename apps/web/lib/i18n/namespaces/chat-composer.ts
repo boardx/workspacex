@@ -6,6 +6,12 @@ const historyFailureZh = `${readHistoryZh}失败`;
 const historyFailureEn = "Could not load message history";
 
 export const chatComposerZhCN = {
+  "chatDecision.referenceLoading": "正在核对组织知识…",
+  "chatDecision.referenceUnavailable": "这条组织知识当前不可用于决策。你仍可输入自己的问题。",
+  "chatDecision.referenceFailed": "暂时读不到关联的组织知识。",
+  "chatDecision.referenceReady": "已关联组织知识。",
+  "chatDecision.referenceQuestion": "如何把这条组织知识用到我的选择里？{statement}",
+  "chatDecision.referenceUse": "用这条知识起草问题",
   "chatDecision.start": "帮我做决策",
   "chatDecision.description": "整理问题、备选方案和约束，检查草稿后再发送。",
   "chatDecision.question": "你要决定什么？",
@@ -171,6 +177,12 @@ export const chatComposerZhCN = {
   "chatComposer.runtime.skillNamed": phaseLabelForCallSkillArgs("{name}"),
 } as const;
 export const chatComposerEn: Record<keyof typeof chatComposerZhCN, string> = {
+  "chatDecision.referenceLoading": "Checking the organization knowledge…",
+  "chatDecision.referenceUnavailable": "This organization knowledge is currently unavailable for a decision. You can still enter your own question.",
+  "chatDecision.referenceFailed": "Could not load the linked organization knowledge.",
+  "chatDecision.referenceReady": "Organization knowledge linked.",
+  "chatDecision.referenceQuestion": "How should this organization knowledge inform my choice? {statement}",
+  "chatDecision.referenceUse": "Start my question from this entry",
   "chatDecision.start": "Help me decide",
   "chatDecision.description": "Organize your question, options and constraints, then review the draft before sending.",
   "chatDecision.question": "What are you deciding?",
