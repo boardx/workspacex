@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useState, type CSSProperties, type Ref, type ReactNode } from "react";
-import { Bold, Italic, AlignLeft, ChevronDown, Copy, Trash2, Link2, MessageCircle, MoreHorizontal, Plus, Tag, X, Eye, Type, Palette, PaintBucket, SlidersHorizontal, Square, StickyNote, Shapes, Image, Frame, Group, Pencil, Box } from "lucide-react";
+import { Check, Bold, Italic, AlignLeft, ChevronDown, Copy, Trash2, Link2, MessageCircle, MoreHorizontal, Plus, Tag, X, Eye, Type, Palette, PaintBucket, SlidersHorizontal, Square, StickyNote, Shapes, Image, Frame, Group, Pencil, Box } from "lucide-react";
 import { STICKY_COLOR_PRESETS, type StickyVariant, type TextAttributes, type TextStylePreset, type WhiteboardObject } from "@repo/whiteboard-core";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
+import { readableTextOn } from "@/lib/home-config-catalog";
 import { useI18n } from "@/lib/i18n/provider";
 import { BOARD_FILL_COLORS } from "./board-color-palette";
 import { BoardColorSwatches } from "./board-appearance-controls";
@@ -58,6 +60,25 @@ const OBJECT_ICONS = { sticky: StickyNote, text: Type, rectangle: Shapes, ellips
 
 const OBJECT_LABELS: Record<WhiteboardObject["kind"], string> = { sticky: "便利贴", text: "文字", rectangle: "形状", ellipse: "形状", frame: "Frame", group: "组合", connector: "连接线", image: "图片", drawing: "绘图", extension: "对象" };
 
+function StickyColorSwatches({ value, disabled, compact = false, onChange }: {
+  value: unknown;
+  disabled: boolean;
+  compact?: boolean;
+  onChange: (color: string) => void;
+}) {
+  const selectedColor = typeof value === "string" ? value.toUpperCase() : undefined;
+  return Object.entries(STICKY_COLOR_PRESETS).map(([name, color]) => {
+    const selected = selectedColor === color;
+    return <button key={name} type="button" data-testid={`sticky-quick-color-${name}`}
+      aria-label={`便利贴颜色 ${name}`} aria-pressed={selected} disabled={disabled} onClick={() => onChange(color)}
+      className={cn("grid shrink-0 place-items-center border border-border shadow-sm transition-transform focus-visible:ring-2 focus-visible:ring-ring disabled:bg-disabled",
+        compact ? "size-8 rounded-full hover:scale-110" : "size-11 rounded-xl hover:scale-105")}
+      style={{ backgroundColor: color }}>
+      {selected && <Check aria-hidden className="size-4" strokeWidth={2.5} style={{ color: readableTextOn(color) === "light" ? "#fff" : "#000" }} />}
+    </button>;
+  });
+}
+
 export function ObjectContextToolbar({ editing=false,object, readOnly, objectActionsDisabled=readOnly, actorId, onStickyChange, onTextChange, onStyleChange, onExperienceChange, onGeometryChange, onClose, onViewText, onFutureAction, actions, onDuplicate, onDelete, panelRef, floatingStyle }: ObjectContextToolbarProps) {
   const { t } = useI18n();
   const thinking = record(object.extensionData?.thinkingInput), text = record(thinking.text);
@@ -94,7 +115,7 @@ export function ObjectContextToolbar({ editing=false,object, readOnly, objectAct
       {onViewText&&<Button data-testid="board-sticky-text-view" size="icon" variant="ghost" className="h-11 w-11" aria-label="查看便利贴全文" title="查看便利贴全文" onClick={onViewText}><Eye className="h-4 w-4"/></Button>}
       <BoardToolPopover label="便利贴样式" icon={Palette} trigger={<Button data-testid="board-sticky-style-open" size="icon" variant="ghost" className="h-11 w-11" aria-label="便利贴样式" title="便利贴样式"><span aria-hidden="true" className="grid size-6 place-items-center rounded-md border border-border text-primary" style={{backgroundColor:typeof sticky.color === "string" ? sticky.color : STICKY_COLOR_PRESETS.yellow}}><PaintBucket className="size-4" /></span></Button>}>
         <section data-testid="board-sticky-inspector-style" aria-label="便利贴快捷样式" className="space-y-3">
-          <div role="group" aria-label="便利贴颜色" className="flex flex-wrap items-center gap-1">{Object.entries(STICKY_COLOR_PRESETS).slice(0, 7).map(([name, color]) => <button key={name} type="button" data-testid={`sticky-quick-color-${name}`} aria-label={`便利贴颜色 ${name}`} aria-pressed={sticky.color === color} disabled={locked} onClick={() => onStickyChange({ color })} className="h-11 w-11 shrink-0 rounded-lg border border-border/70 motion-safe:transition-transform motion-safe:hover:scale-105 aria-pressed:ring-2 aria-pressed:ring-card-foreground aria-pressed:ring-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:bg-disabled" style={{ backgroundColor: color }} />)}</div>
+          <div role="group" aria-label="便利贴颜色" className="flex flex-wrap items-center gap-1"><StickyColorSwatches value={sticky.color} disabled={locked} onChange={(color) => onStickyChange({ color })} /></div>
           <div role="group" aria-label="便利贴形状" className="flex items-center gap-1">{(["square", "rectangle", "circle"] as const).map((variant) => <Button key={variant} size="icon" className={sticky.variant === variant ? BOARD_MENU_SELECTED : "size-11"} variant="ghost" aria-pressed={sticky.variant === variant} disabled={locked} data-testid={`context-sticky-${variant}`} aria-label={({ square: "方形便利贴", rectangle: "长方形便利贴", circle: "圆形便利贴" })[variant]} title={({ square: "方形", rectangle: "长方形", circle: "圆形" })[variant]} onClick={() => onStickyChange({ variant })}>{variant === "circle" ? <span className="inline-block h-4 w-4 rounded-full border-2 border-current" /> : variant === "rectangle" ? <span className="inline-block h-3 w-5 rounded-sm border-2 border-current" /> : <span className="inline-block h-4 w-4 rounded-sm border-2 border-current" />}</Button>)}</div>
         </section>
       </BoardToolPopover>
@@ -111,7 +132,7 @@ export function ObjectContextToolbar({ editing=false,object, readOnly, objectAct
     <div role="toolbar" aria-label="对象快捷操作" data-testid="board-object-quick-actions" className="border-b border-border/70 pb-2.5">
       <div data-testid="board-widget-quick-format" className="flex flex-wrap items-center gap-1.5">
       {object.kind === "sticky" ? <section data-testid="board-sticky-inspector-style" aria-label="便利贴快捷样式" className="grid w-full gap-3">
-        <div role="group" aria-label="便利贴颜色" className="flex flex-wrap items-center gap-1">{Object.entries(STICKY_COLOR_PRESETS).slice(0, 7).map(([name, color]) => <button key={name} type="button" data-testid={`sticky-quick-color-${name}`} aria-label={`便利贴颜色 ${name}`} aria-pressed={sticky.color === color} disabled={locked} onClick={() => onStickyChange({ color })} className="h-8 w-8 shrink-0 rounded-full border border-border shadow-sm transition-transform hover:scale-110 aria-pressed:ring-2 aria-pressed:ring-card-foreground aria-pressed:ring-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:bg-disabled" style={{ backgroundColor: color }} />)}
+        <div role="group" aria-label="便利贴颜色" className="flex flex-wrap items-center gap-1"><StickyColorSwatches value={sticky.color} disabled={locked} compact onChange={(color) => onStickyChange({ color })} />
           <input data-testid="sticky-custom-color" aria-label="便利贴自定义颜色" type="color" disabled={locked} value={typeof sticky.color === "string" ? sticky.color : STICKY_COLOR_PRESETS.yellow} onChange={(event) => onStickyChange({ color: event.target.value.toUpperCase() })} className="h-8 w-9 cursor-pointer rounded-lg border border-border bg-card p-0.5" />
         </div>
 

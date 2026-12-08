@@ -1,4 +1,5 @@
 "use client";
+import * as React from "react";
 import { recordingFixedDisplay } from "./recording-project-display";
 import { useRecordingNotice } from "./use-recording-notice";
 import { useI18n } from "@/lib/i18n/provider";
@@ -26,7 +27,8 @@ export function RecVerify({ state, view }: { state: UiState; view: RecView }) {
   const { t: recT } = useI18n();
   const readOnly = isReadOnlyRec(view);
   const canWrite = canWriteRec(view) && !readOnly;
-  const hasPendingReview = state === "default" || state === "invalid";
+  const [committed, setCommitted] = React.useState(false);
+  const hasPendingReview = !committed && (state === "default" || state === "invalid");
   const fixedCaptionKeys = {
     speakers: { uncertain: "rec.project.verify.uncertainSpeaker" },
     markers: { quote: "rec.project.quote.130", pain: "rec.project.verify.painMarker" },
@@ -42,7 +44,7 @@ export function RecVerify({ state, view }: { state: UiState; view: RecView }) {
         <h1 className="text-18 font-semibold tracking-tight">{recT("rec.project.verify.title")}</h1>
         {hasPendingReview && <Badge tone="warning" data-testid="rec-verify-pending-badge">{recT("rec.project.verify.pending")}</Badge>}
         <div className="flex-1" />
-        <Button size="sm" variant="primary" disabled={!canWrite || state !== "default"} onClick={() => setToast({ key: "rec.project.14.items.confirmed.the.transcript.is.added" })} data-testid="rec-verify-commit">
+        <Button size="sm" variant="primary" disabled={!canWrite || committed || state !== "default"} onClick={() => { setCommitted(true); setToast({ key: "rec.project.verify.previewCommit" }); }} data-testid="rec-verify-commit">
           {recT("rec.project.verify.commit")}
         </Button>
       </header>
@@ -165,7 +167,7 @@ export function RecVerify({ state, view }: { state: UiState; view: RecView }) {
                           key={a}
                           size="xs"
                           variant="outline"
-                          disabled={!canWrite}
+                          disabled={!canWrite || committed}
                           onClick={() => setToast({ key: "rec.project.actionNotice", translatedParams: { action: ([correctionKeys.weber, correctionKeys.kraus, correctionKeys.split] as const)[i] ?? correctionKeys.split } })}
                           data-testid={`rec-verify-speaker-${it.id}-${i}`}
                         >
@@ -197,7 +199,7 @@ export function RecVerify({ state, view }: { state: UiState; view: RecView }) {
                 {t.actions && (
                   <div className="mt-2 flex gap-1.5">
                     {t.actions.map((a, i) => (
-                      <Button key={a} size="xs" variant={i === 0 ? "primary" : "outline"} disabled={!canWrite} onClick={() => setToast({ key: "rec.project.themeNotice", params: { name: t.name }, translatedParams: { action: i === 0 ? correctionKeys.confirm : correctionKeys.rename } })} data-testid={`rec-verify-theme-action-${t.id}-${i}`}>
+                      <Button key={a} size="xs" variant={i === 0 ? "primary" : "outline"} disabled={!canWrite || committed} onClick={() => setToast({ key: "rec.project.themeNotice", params: { name: t.name }, translatedParams: { action: i === 0 ? correctionKeys.confirm : correctionKeys.rename } })} data-testid={`rec-verify-theme-action-${t.id}-${i}`}>
                         {recT(i === 0 ? correctionKeys.confirm : correctionKeys.rename)}
                       </Button>
                     ))}
