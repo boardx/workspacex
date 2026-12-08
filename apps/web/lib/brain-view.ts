@@ -5,7 +5,7 @@
  * 用词守 `requirements/06-user-experience.md` R5（`KG_BANNED_USER_FACING_WORDS`）：
  * 界面说「长期记忆 / 记下的一条 / 人和事」，不说内部术语。
  */
-import { KG_SCOPES_ENABLED_PHASE_18, type KgClaimKind, type KgScopeKind } from "@repo/contracts/chat-knowledge-graph";
+import { KG_SCOPES_ENABLED_PHASE_18, type KgClaim, type KgClaimKind, type KgScopeKind } from "@repo/contracts/chat-knowledge-graph";
 import type { BrainOverview, PersonalKnowledge } from "@/lib/knowledge-graph-api";
 import { KG_CLAIM_KIND_ORDER } from "@/lib/knowledge-graph-view";
 
@@ -15,6 +15,15 @@ export const ORGANIZATION_BRAIN_SETUP_HREF = `${ORGANIZATION_BRAIN_HREF}&setup=1
 
 export function organizationClaimHref(claimId: string): string {
   return `${ORGANIZATION_BRAIN_HREF}&claim=${encodeURIComponent(claimId)}`;
+}
+
+export function organizationDecisionHref(claimId: string): string {
+  return `/chat?decisionClaim=${encodeURIComponent(claimId)}`;
+}
+
+export function canUseOrganizationDecision(claim: Pick<KgClaim, "scope" | "triState" | "expired" | "notYetEffective" | "todoStatus">): boolean {
+  return claim.scope.kind === "org" && claim.triState === "confirmed" && !claim.expired &&
+    !claim.notYetEffective && claim.todoStatus !== "dropped";
 }
 
 type Claim = PersonalKnowledge["claims"][number];

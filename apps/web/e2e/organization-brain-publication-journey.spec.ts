@@ -22,7 +22,7 @@ async function createProject(page: Page): Promise<string> {
   return creation.data.id;
 }
 
-function seedBoardKnowledge(projectId: string, evidenceId: string, claimId: string): void {
+function executeJourneySql(variables: Record<string, string>, sql: string): void {
   const database = process.env.PGDATABASE ?? "";
   const stack = process.env.COMPOSE_PROJECT_NAME ?? "";
   if (!/^wsx_[0-9a-f]+$/.test(database) || stack !== database.replace("_", "-")) {
@@ -30,9 +30,13 @@ function seedBoardKnowledge(projectId: string, evidenceId: string, claimId: stri
   }
   execFileSync("docker", ["compose", "-f", "../api/docker-compose.dev.yml", "-p", stack, "exec", "-T", "postgres",
     "psql", "-U", "postgres", "-d", database, "-v", "ON_ERROR_STOP=1",
-    "-v", `org=${F.orgId}`, "-v", `owner=${F.brainPublicationUserId}`, "-v", `project=${projectId}`,
-    "-v", `evidence=${evidenceId}`, "-v", `claim=${claimId}`, "-v", `statement=${statement}`, "-v", `title=${title}`,
-  ], { input: `
+    "-v", `org=${F.orgId}`,
+    ...Object.entries(variables).flatMap(([key, value]) => ["-v", `${key}=${value}`]),
+  ], { input: sql });
+}
+
+function seedBoardKnowledge(projectId: string, evidenceId: string, claimId: string): void {
+  executeJourneySql({ project: projectId, evidence: evidenceId, claim: claimId, owner: F.brainPublicationUserId, statement, title }, `
     BEGIN;
     INSERT INTO project_evidence (id, org_id, project_id, source_kind, resource_id, source_ref, excerpt, locator, resource_title)
     VALUES (:'evidence', :'org', :'project', 'whiteboard_note', :'evidence', :'evidence' || ':note', :'statement', '{"ordinal":4}', :'title');
@@ -41,18 +45,22 @@ function seedBoardKnowledge(projectId: string, evidenceId: string, claimId: stri
     INSERT INTO claim_project_evidence (claim_id, org_id, evidence_id, stance, source_kind, source_ref, excerpt)
     VALUES (:'claim', :'org', :'evidence', 'supporting', 'whiteboard_note', :'evidence' || ':note', :'statement');
     COMMIT;
-  ` });
+  `);
 }
 
-test("adopts project evidence, publishes the decision, and cites it in a separate Chat", async ({ page }, info) => {
-  test.setTimeout(90_000);
-  await page.setViewportSize({ width: 1280, height: 1000 });
+async function login(page: Page, email: string, password: string) {
   await page.goto("/login");
-  await page.getByTestId("login-email").fill(F.brainPublicationEmail);
-  await page.getByTestId("login-password").fill(F.brainPublicationPassword);
+  await page.getByTestId("login-email").fill(email);
+  await page.getByTestId("login-password").fill(password);
   await page.getByTestId("login-submit").click();
   await expect(page).toHaveURL(/\/home$/);
   await setShellLocale(page, "zh-CN");
+}
+
+test("adopts project evidence, publishes the decision, and cites it in a separate Chat", async ({ page, browser }, info) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await login(page, F.brainPublicationEmail, F.brainPublicationPassword);
 
   const projectId = await createProject(page);
   const evidenceId = `ev_${randomUUID()}`;
@@ -123,11 +131,19 @@ test("adopts project evidence, publishes the decision, and cites it in a separat
   await page.screenshot({ path: info.outputPath("11-02-organization-setup-published-mobile.png") });
 
   await page.setViewportSize({ width: 1280, height: 1000 });
-  await page.goto("/chat");
+  const organizationUrl = `/brain?tab=organization&claim=${publishedId}`;
+  await page.goto(organizationUrl);
+  const handoff = page.getByRole("link", { name: "帮我做决策" });
+  await expect(handoff).toHaveAttribute("href", `/chat?decisionClaim=${publishedId}`);
+  await page.screenshot({ path: info.outputPath("15-01-organization-decision-handoff.png") });
+  await handoff.click();
+  await expect(page.getByText("已关联组织知识。")).toBeVisible();
   const composer = page.getByTestId("copilotkit-v2-input");
   await composer.fill("我的复核安排要兼顾交付时间。");
   await page.getByRole("button", { name: "帮我做决策" }).click();
   const decisionBrief = page.getByRole("dialog", { name: "帮我做决策" });
+  await decisionBrief.getByRole("button", { name: "用这条知识起草问题" }).click();
+  await expect(decisionBrief.getByLabel("你要决定什么？")).toHaveValue(new RegExp(statement));
   await decisionBrief.getByLabel("你要决定什么？").fill(question);
   await decisionBrief.getByLabel("备选方案（可选）").fill("提前两个工作日，或在上线当天复核");
   await decisionBrief.getByLabel("目标和约束（可选）").fill("按团队准则安排，保留可调时间");
@@ -146,4 +162,35 @@ test("adopts project evidence, publishes the decision, and cites it in a separat
   await page.screenshot({ path: info.outputPath("13-02-personal-decision-citation.png") });
   await citation.click();
   await expect(page.getByTestId(`brain-org-claim-${publishedId}`)).toContainText(statement);
+
+  const member = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const outsider = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  try {
+    await login(member, F.brainEmail, F.brainPassword);
+    await member.goto(organizationUrl);
+    await expect(member.getByTestId(`brain-org-claim-${publishedId}`)).toBeVisible();
+    await member.getByRole("link", { name: "帮我做决策" }).click();
+    await expect(member.getByText("已关联组织知识。")).toBeVisible();
+    await expect(member.getByTestId("chat-task-workbench-context-chip-memory")).toHaveText("记忆按访问权限检索");
+    await member.screenshot({ path: info.outputPath("15-02-member-handoff-mobile.png") });
+
+    await login(outsider, F.workflowRunsEmail, F.workflowRunsPassword);
+    await outsider.goto(`/chat?decisionClaim=${publishedId}`);
+    await expect(outsider.getByText(/这条组织知识当前不可用于决策/)).toBeVisible();
+    await expect(outsider.getByText(statement)).toHaveCount(0);
+
+    executeJourneySql({ claim: publishedId }, `
+      UPDATE claims SET revoked_at = now(), status = 'superseded'
+       WHERE org_id = :'org' AND scope_kind = 'org' AND id = :'claim';
+    `);
+    await page.getByRole("button", { name: "刷新" }).click();
+    await expect(page.getByText(/当前组织中找不到这条知识/)).toBeVisible();
+    await expect(page.getByText(statement)).toHaveCount(0);
+    await member.reload();
+    await expect(member.getByText(/这条组织知识当前不可用于决策/)).toBeVisible();
+    await member.screenshot({ path: info.outputPath("15-03-withdrawn-handoff-mobile.png") });
+  } finally {
+    await member.close();
+    await outsider.close();
+  }
 });
