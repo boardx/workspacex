@@ -13,6 +13,7 @@
 export interface ReplacedLink {
   readonly oldClaimId: string;
   readonly oldStatement: string;
+  readonly supersededAt?: string;
   /** 直接取代它的那条（查看者个人空间里的）。 */
   readonly successorId: string;
   /** 撤销这一次取代的入口（R9 的规则在读口判好：提示所在对话是本人的个人对话、新决定还活着）。 */
@@ -22,6 +23,7 @@ export interface ReplacedLink {
 export interface ChainedReplaced {
   readonly byClaimId: string;
   readonly replaces: { readonly claimId: string; readonly statement: string };
+  readonly supersededAt?: string;
   readonly undo: { readonly threadId: string; readonly noticeId: string } | null;
   /** 只在 step ≥ 2 时出现（step 1 省略，契约 KgPersonalReplacedClaim 注释：省略 = 1）。 */
   readonly step?: number;
@@ -54,6 +56,7 @@ export function chainReplaced(links: readonly ReplacedLink[], live: ReadonlyMap<
     out.push({
       byClaimId: cur,
       replaces: { claimId: link.oldClaimId, statement: link.oldStatement },
+      ...(link.supersededAt === undefined ? {} : { supersededAt: link.supersededAt }),
       // 只有直接挂在活记忆下的那一环能撤销（同 R9）
       undo: step === 1 ? link.undo : null,
       ...(step === 1 ? {} : {

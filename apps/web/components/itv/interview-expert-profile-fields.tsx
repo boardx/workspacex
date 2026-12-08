@@ -13,6 +13,6 @@ export function ExpertProfileInputs({draft,onChange}:{draft:ExpertProfileDraft;o
 }
 export function ExpertProfileDetails({fields}:{fields:InterviewExpertFields}){
  const { t } = useI18n();
- const rows=[[t("itv.field.domains"),fields.domains],[t("itv.field.focus"),fields.focus],[t("itv.field.style"),fields.style],[t("itv.field.bio"),fields.bio],...EXPERT_PROFILE_FIELDS.map(([key,,kind])=>[t(profileLabelKeys[key]),profileValue(fields.profile,key)+(kind==='trait'&&profileValue(fields.profile,key)?' / 10':'')])];
+ const rows=[[t("itv.field.domains"),fields.domains],[t("itv.field.focus"),fields.focus],[t("itv.field.style"),fields.style],[t("itv.field.bio"),fields.bio],[t("itv.field.limits"),fields.limits],...EXPERT_PROFILE_FIELDS.map(([key,,kind])=>[t(profileLabelKeys[key]),profileValue(fields.profile,key)+(kind==='trait'&&profileValue(fields.profile,key)?' / 10':'')])];
  return <dl className="space-y-3 text-sm">{rows.map(([label,value])=><div key={label} className="space-y-1"><dt className="font-medium">{label}</dt><dd className="whitespace-pre-wrap break-words leading-6 text-muted-foreground">{value||t("itv.profile.missing")}</dd></div>)}</dl>;
 }

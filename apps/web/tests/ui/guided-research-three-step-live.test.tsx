@@ -26,7 +26,7 @@ it("restores a legacy research link into the report step without replay, then st
   expect(execute).not.toHaveBeenCalled();
   expect(progress.getAllByRole("listitem")).toHaveLength(3);
   expect(progress.queryByText("资料研究")).toBeNull();
-  expect(screen.queryByRole("button", { name: "确认并继续" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "下一步：研究计划" })).toBeNull();
   fireEvent.click(screen.getByTestId("research-report-primary-action"));
   await waitFor(() => expect(execute).toHaveBeenCalledTimes(1));
   expect(execute.mock.calls[0]?.[0]).toMatchObject({ node: "research", action: "generate_report" });

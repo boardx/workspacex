@@ -16,7 +16,7 @@ const code = strip(readFileSync(join(API, REPO), "utf8"));
 /** 源码里的全部字符串字面量（反引号 / 双引号 / 单引号）。 */
 const strings = [...code.matchAll(/`([^`]*)`|"([^"]*)"|'([^']*)'/g)].map((m) => m[1] ?? m[2] ?? m[3] ?? "");
 const sqls = strings.filter((q) => /\b(?:SELECT|FROM|JOIN)\b/i.test(q));
-const TENANT = ["claims", "claim_message_evidence", "chat_messages", "chat_threads", "ontology_objects", "ontology_edges", "object_embeddings"];
+const TENANT = ["claims", "claim_message_evidence", "chat_messages", "chat_threads", "ontology_objects", "ontology_edges", "object_embeddings", "org_memberships"];
 
 function walk(dir: string): string[] {
   return readdirSync(dir).flatMap((n) => {
@@ -41,7 +41,7 @@ describe("F08 会话记忆召回读取的豁免前提", () => {
     expect(code).not.toMatch(/withoutTenant/);
   });
 
-  it("(c) 结论与实体只有四种来源：本会话（scope_id = threadId）、发起人本人的个人空间（scope_id = userId）、发起人本人的其他个人对话（F15）、本项目的项目记忆（项目中枢 R7，只在项目会话里）；读之前设 app.current_user_id = 发起人", () => {
+  it("(c) 结论与实体的原有范围和发布组织范围：本会话（scope_id = threadId）、发起人本人的个人空间（scope_id = userId）、发起人本人的其他个人对话（F15）、本项目的项目记忆（项目中枢 R7，只在项目会话里）；读之前设 app.current_user_id = 发起人", () => {
     expect(code).toMatch(/FROM claims c\s+WHERE c\.org_id = \$1 AND c\.scope_kind = 'chat_session' AND c\.scope_id = \$2 AND \$\{LIVE\}`,\s*\[orgId, threadId\]/);
     expect(code).toMatch(/FROM claims c\s+WHERE c\.org_id = \$1 AND c\.scope_kind = 'personal' AND c\.scope_id = \$3 AND \$\{LIVE\}[^`]*`,\s*\[orgId, threadId, userId\]/);
     expect(code).toMatch(/FROM ontology_objects\s+WHERE org_id = \$1 AND scope_kind = 'chat_session' AND scope_id = \$2 AND merged_into IS NULL`,\s*\[orgId, threadId\]/);
@@ -56,18 +56,30 @@ describe("F08 会话记忆召回读取的豁免前提", () => {
     expect(code).toMatch(/const projectId = here\?\.personal === false \? here\.project_id : null;/);
     expect(code).toMatch(/const project = projectId === null \? \{ rows: \[\] as Row\[\] \} : await s\.query<Row>\(\s*`SELECT \$\{CLAIM_COLUMNS\} FROM claims c\s+WHERE c\.org_id = \$1 AND c\.scope_kind = 'project' AND c\.scope_id = \$3 AND \$\{LIVE\}[^`]*`,\s*\[orgId, threadId, projectId\]/);
     expect(code).toMatch(/const projectObjects = projectId === null \? \{ rows: \[\] as \{ id: string; name: string; aliases: string\[\] \}\[\] \} : await s\.query[^`]*`SELECT id, name, aliases FROM ontology_objects\s+WHERE org_id = \$1 AND scope_kind = 'project' AND scope_id = \$2 AND merged_into IS NULL`,\s*\[orgId, projectId\]/);
-    expect(code.match(/FROM claims c\b/g)).toHaveLength(4);
-    expect(code.match(/FROM ontology_objects\b/g)).toHaveLength(4);
+    expect(code.match(/FROM claims c\b/g)).toHaveLength(5);
+    expect(code.match(/FROM ontology_objects\b/g)).toHaveLength(5);
     // 另外只允许去重子查询里的 `JOIN claims src`（L1 / L2 各一次）/ `JOIN claims l1` / `FROM claims p`（判断「长期记忆里有没有它」，不取任何列）
     expect(code.match(/\bclaims\s+(?!c\b)\w+/g)).toEqual(["claims src", "claims l1", "claims p", "claims x", "claims x", "claims src"]);
     // 改过的说了算：本会话里有同一件事、或本人哪个个人对话里把它忘掉 / 取代了 ⇒ 不从别的对话再拿（只判存在，不取列）
     expect(code).toMatch(/NOT EXISTS \(\s*SELECT 1 FROM claims x\s+WHERE x\.org_id = c\.org_id AND x\.scope_kind = 'chat_session' AND x\.scope_id = \$2\s+AND kg_claim_basis\(x\.statement\) = kg_claim_basis\(c\.statement\)\)/);
     expect(code).toMatch(/NOT EXISTS \(\s*SELECT 1 FROM claims x JOIN chat_threads tx ON tx\.org_id = x\.org_id AND tx\.id = x\.scope_id\s+WHERE x\.org_id = c\.org_id AND x\.scope_kind = 'chat_session' AND kg_claim_basis\(x\.statement\) = kg_claim_basis\(c\.statement\)\s+AND tx\.project_id IS NULL AND tx\.created_by = \$3 AND NOT \(x\.revoked_at IS NULL AND x\.status <> 'superseded'\)\)/);
     expect(code).toMatch(/NOT EXISTS \(\s*SELECT 1 FROM claims p\s+WHERE p\.org_id = c\.org_id AND p\.scope_kind = 'personal' AND p\.scope_id = \$3\s+AND kg_claim_basis\(p\.statement\) = kg_claim_basis\(c\.statement\)\)/);
-    expect(code.match(/\bontology_edges\b/g)).toHaveLength(3);
+    expect(code.match(/\bontology_edges\b/g)).toHaveLength(4);
     expect(code).toMatch(/NOT EXISTS \(\s*SELECT 1 FROM ontology_edges d JOIN claims src/);
     expect(code).toMatch(/NOT EXISTS \(\s*SELECT 1 FROM ontology_edges d JOIN claims l1 ON l1\.id = d\.src_id AND l1\.org_id = d\.org_id\s+WHERE d\.org_id = c\.org_id AND d\.dst_kind = 'claim' AND d\.dst_id = c\.id AND d\.relation = 'derived_from'\s+AND l1\.scope_kind = 'personal' AND l1\.scope_id = \$3\)/);
-    expect(code).toMatch(/async candidates\(orgId: OrgId, userId: string, threadId: string\) \{\s*return this\.db\.withTenant\(orgId, async \(s\) => \{\s*await s\.query\("SELECT set_config\('app\.current_user_id', \$1, true\)", \[userId\]\);/);
+    expect(code).toMatch(/async candidates\(orgId: OrgId, userId: string, threadId: string, orgQuery\?: string\) \{\s*return this\.db\.withTenant\(orgId, async \(s\) => \{\s*await s\.query\("SELECT set_config\('app\.current_user_id', \$1, true\)", \[userId\]\);/);
+  });
+
+  it("organization recall checks current membership and limits entities to related published candidates", () => {
+    const membership = /EXISTS \(SELECT 1 FROM org_memberships member WHERE member\.org_id = \$1 AND member\.user_id = \$2\)/g;
+    const orgSqls = sqls.filter(query => query.includes("scope_kind = 'org'"));
+    expect(orgSqls).toHaveLength(2);
+    expect(code.match(membership)).toHaveLength(2);
+    expect(orgSqls[0]).toMatch(/c\.org_id = \$1 AND c\.scope_kind = 'org' AND c\.scope_id = \$1 AND c\.status = 'accepted'/);
+    expect(orgSqls[0]).toMatch(/c\.revoked_at IS NULL AND NOT coalesce\(c\.valid_to <= now\(\), false\)/);
+    expect(orgSqls[0]).toContain("LIMIT 192");
+    expect(orgSqls[1]).toContain("e.src_id = ANY($3::text[])");
+    expect(code).toContain("[orgId, userId, organization.rows.map(({ id }) => id)]");
   });
 
   it("(c4) 本人其他个人对话（F15）只进发起人自己的个人线程；L1 进本人的个人线程与项目会话（issue #4284），别人的个人线程两样都不进", () => {
@@ -140,13 +152,13 @@ describe("F08 会话记忆召回读取的豁免前提", () => {
     const lint = readFileSync(join(API, "scripts/lint-permission-paths.mjs"), "utf8");
     const entry = lint.slice(lint.indexOf('"src/infrastructure/knowledge-graph/pg-knowledge-recall.ts"'));
     const text = entry.slice(0, entry.indexOf("\n  ],"));
-    expect(text).toContain("召回只读四种来源");
+    expect(text).toContain("召回只读五种来源");
     expect(text).toContain("`chat_threads` 恰好出现四次");
-    expect(text).toContain("`claims` 与 `ontology_objects` 的取行各恰好四条");
+    expect(text).toContain("`claims` 与 `ontology_objects` 的取行各恰好五条");
     expect(text).toContain("tests/retrieval/kg-own-personal-threads-recall.test.ts");
     expect(code.match(/\bchat_threads\b/g)).toHaveLength(4);
-    expect(code.match(/FROM claims c\b/g)).toHaveLength(4);
-    expect(code.match(/FROM ontology_objects\b/g)).toHaveLength(4);
+    expect(code.match(/FROM claims c\b/g)).toHaveLength(5);
+    expect(code.match(/FROM ontology_objects\b/g)).toHaveLength(5);
   });
 
   it("(e) 类成员只有端口要求的方法和只读验收模式——不能悄悄多出一个读全组织的方法（不论 async / 修饰符 / 箭头属性 / getter / 缩进）", () => {
@@ -171,8 +183,9 @@ describe("F08 会话记忆召回读取的豁免前提", () => {
     expect(code).toMatch(/const claimIds = await candidateIds;\s*if \(claimIds\.length === 0\) return \[\];[\s\S]*?this\.embeddings\.embed\(query,\s*accounting\)/);
     // recall-knowledge.ts 交进来的候选 id 就是同一轮 candidates 的结果
     const rk = strip(readFileSync(join(API, "src/application/knowledge-graph/recall-knowledge.ts"), "utf8"));
+    expect(rk).toMatch(/const orgQuery = detectMemoryIntent\(input\.query\) === null \? input\.query : undefined;/);
     // issue #4363（S6）：只可能再**收窄**（过期 / 不做了的不交给向量通道），不能换成别的来源
-    expect(rk).toMatch(/const candidates = port\.candidates\(input\.orgId, input\.userId, input\.threadId\);\s*const now = new Date\(\);\s*const ids = candidates\.then\(\(c\) => c\.claims\.filter\(\(x\) => recallable\(x, now\)\)\.map\(\(x\) => x\.id\)\);/);
+    expect(rk).toMatch(/const candidates = port\.candidates\(input\.orgId, input\.userId, input\.threadId, orgQuery\);\s*const now = new Date\(\);\s*const ids = candidates\.then\(\(c\) => c\.claims\.filter\(\(x\) => recallable\(x, now\)\)\.map\(\(x\) => x\.id\)\);/);
   });
 
   it("(f) kg_turn_recalls 只写不读：一条 INSERT … ON CONFLICT (run_id)，写的是调用方给的这一个 run", () => {
