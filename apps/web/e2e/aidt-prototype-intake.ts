@@ -128,7 +128,7 @@ export async function verifyAidtPrototypeIntake({ page, dialog, projectId, sourc
   await verificationDetails.click();
   await expect(questionEditor).toHaveValue(editedQuestion);
 
-  await workbench.getByText("用图片制作静态原型", { exact: true }).click();
+  await expect(workbench.getByRole("region", { name: "原型共创工作台" })).toBeVisible();
   // Existing synthetic QA art, uploaded through native Design as student material.
   const imageName = "I2-同伴指路.png";
   await workbench.getByLabel("上传原型图片", { exact: true }).setInputFiles(resolve("e2e/fixtures/aidt-v2", imageName));

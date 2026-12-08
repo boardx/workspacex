@@ -53,7 +53,7 @@ function timestamp(milliseconds: number) {
 }
 
 export type AidtInterviewRecorderActions = {
-  start: (transcribe: boolean) => Promise<void>;
+  start: (transcribe: boolean, timed?: boolean) => Promise<void>;
   stop: () => Promise<void>;
   save: () => Promise<void>;
 };
