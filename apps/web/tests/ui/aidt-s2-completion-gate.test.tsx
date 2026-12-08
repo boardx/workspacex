@@ -66,7 +66,7 @@ async function actualParent(draft: AidtUiStageDraft, complete: boolean) {
     expect(mark).toHaveTextContent(complete ? "已完成" : "草稿");
   });
   overview.unmount();
-  mocks.search = "step=2";
+  mocks.search = "step=2&view=directory";
   render(<ProjectAidt projectId={projectId} sub="aidt-2" canWrite />);
   await screen.findByRole("region", { name: /^访谈工作区$/ });
   if (draft.fields["interviewRecord:15c7b5e2-9d0e-4b10-bc47-000000000001"]) {
