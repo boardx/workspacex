@@ -54,6 +54,8 @@ import type { AgentArtifactDeliverySource } from "./agent-artifact-delivery-sour
  * reported here rather than silently widened.
  */
 import { files as C } from "@repo/contracts";
+import { consultingDeliveryStages } from "@repo/contracts/consulting-delivery-catalog";
+import { materializeArtifact } from "../artifact/materialize-artifact";
 import type { z } from "zod";
 import {
   decidePreview,
@@ -61,10 +63,15 @@ import {
 } from "../../domain/files/preview-kind";
 import { downloadExpiry, mintDownloadToken } from "../../domain/files/download-grant";
 import { originalDownloadable } from "../../domain/files/ingestion-visibility";
+import { sniffKind } from "../../domain/files/mime-sniff";
+import { computeContentHash, versionContentHash } from "../../domain/artifact/content-hash";
 import type { OrgId } from "../../domain/org-id";
 import { authorize, type AuthorizeDeps } from "../identity/authorize";
 import type { PermissionDecision } from "../../domain/identity/permission-decision";
-import type { IdFactory } from "../artifact/ports";
+import type { ArtifactRepository, IdFactory, ObjectStore } from "../artifact/ports";
+import type { BindingDeps, DeliveryPinWriter } from "../artifact/binding-ports";
+import { NoProjectRoleError } from "../artifact/binding-errors";
+import { visibleProjectBackflow } from "../artifact/list-backflow";
 import type { ProvenanceWriter } from "../provenance/ports";
 import { discloseDecided, isDisclosed, type Disclosed } from "../security/permission-filter";
 import type { ObjectIntegrityChecker, ObjectStoreProbe } from "./ports";
@@ -156,8 +163,8 @@ async function resolveVisible(
  * see the version must stop working once the artifact is deleted or the requester's access is
  * revoked (FF-102). Same function, not a second judgement.
  */
-async function resolveVisibleFile(
-  deps: DeliveryDeps,
+export async function resolveVisibleFile(
+  deps: Pick<DeliveryDeps, "repo" | "ids" | "grants">,
   input: DeliveryInput,
 ): Promise<{ version: DeliverableVersion; decision: PermissionDecision }> {
   const membership = await deps.repo.findOrgMembership(input.userId, input.orgId);
@@ -183,6 +190,151 @@ async function resolveVisibleFile(
   const disclosed = discloseDecided(found.version, decision);
   if (!isDisclosed(disclosed)) throw new FilesDeliveryError("ARTIFACT_NOT_FOUND");
   return { version: (disclosed as Disclosed<DeliverableVersion>).payload, decision };
+}
+
+type ReadPinnedProjectTextResult = z.infer<typeof C.operations.readPinnedProjectText.out>;
+
+export class PinnedProjectVersionChangedError extends Error {}
+
+export async function listProjectDeliverySourceVersions(
+  deps: DeliveryDeps,
+  artifacts: Pick<ArtifactRepository, "listVersions">,
+  input: z.output<typeof C.operations.listProjectDeliverySourceVersions.in> & Pick<DeliveryInput, "orgId" | "userId">,
+) {
+  const rows = await artifacts.listVersions(input.orgId, input.artifactId);
+  const head = rows[0];
+  if (!head) throw new FilesDeliveryError("ARTIFACT_NOT_FOUND");
+  const { version } = await resolveVisibleFile(deps, { ...input, versionId: head.versionId });
+  if (version.projectId !== input.projectId) throw new FilesDeliveryError("ARTIFACT_NOT_FOUND");
+  return { versions: rows.map(row => row.versionNumber) };
+}
+
+export async function pinProjectDeliverySource(
+  deps: DeliveryDeps,
+  bindings: Pick<BindingDeps["bindings"], "findVersionIdByNumber">,
+  writer: DeliveryPinWriter,
+  input: z.output<typeof C.operations.pinProjectDeliverySource.in> & Pick<DeliveryInput, "orgId" | "userId">,
+): Promise<z.output<typeof C.operations.pinProjectDeliverySource.out>> {
+  const decision = await authorize(deps, {
+    userId: input.userId,
+    orgId: input.orgId,
+    projectId: input.projectId,
+    object: { kind: "project", id: input.projectId },
+    action: "settings.manage",
+  });
+  if (!decision.allowed) throw new FilesDeliveryError("ARTIFACT_NOT_FOUND");
+  const versionId = await bindings.findVersionIdByNumber(input.orgId, input.artifactId, input.version);
+  if (!versionId) throw new FilesDeliveryError("ARTIFACT_NOT_FOUND");
+  const { version } = await resolveVisible(deps, { ...input, versionId });
+  if (version.projectId !== input.projectId) throw new FilesDeliveryError("ARTIFACT_NOT_FOUND");
+  const result = await writer.pinProjectDelivery({
+    ...input, versionId, actorId: input.userId, id: deps.idFactory.next("delivery"),
+  });
+  if (result === "missing") throw new FilesDeliveryError("ARTIFACT_NOT_FOUND");
+  if (result === "changed") throw new PinnedProjectVersionChangedError();
+  return { bindingId: result.bindingId, version: input.version };
+}
+
+/** Import authored project material; the pin is independent of signatures and approvals. */
+export async function importProjectDeliverySource(
+  deps: DeliveryDeps,
+  ports: {
+    readonly bindings: BindingDeps["bindings"];
+    readonly writer: DeliveryPinWriter;
+    readonly artifacts: ArtifactRepository;
+    readonly store: ObjectStore;
+  },
+  input: z.output<typeof C.operations.importProjectDeliverySource.in> & Pick<DeliveryInput, "orgId" | "userId">,
+): Promise<z.output<typeof C.operations.importProjectDeliverySource.out>> {
+  const { orgId, userId, projectId, deliveryCode, markdown } = input;
+  const decision = await authorize(deps, {
+    userId, orgId, projectId, object: { kind: "project", id: projectId }, action: "settings.manage",
+  });
+  if (!decision.allowed) throw new FilesDeliveryError("ARTIFACT_NOT_FOUND");
+  const current = (await visibleProjectBackflow({ bindings: ports.bindings, auth: deps }, input))
+    .find(row => row.deliveryCode === deliveryCode && row.mode === "pinned");
+  if (current?.resolved) {
+    const source = await readPinnedProjectText(deps, { bindings: ports.bindings, auth: deps }, ports.store, {
+      ...input, bindingId: current.bindingId, version: current.resolved.versionNumber,
+    });
+    if (source.kind === "text" && source.text === markdown) {
+      return { bindingId: current.bindingId, version: source.version };
+    }
+    throw new PinnedProjectVersionChangedError();
+  }
+  const item = consultingDeliveryStages.flatMap(stage => [...stage.items]).find(row => row.code === deliveryCode);
+  if (!item) throw new FilesDeliveryError("ARTIFACT_NOT_FOUND");
+
+  const stored = await materializeArtifact({ store: ports.store, repo: ports.artifacts, ids: deps.idFactory }, {
+    orgId, projectId, source: "upload", actorId: userId, versionChangeSource: "upload",
+    title: `${deliveryCode} ${item.title.zh}.md`,
+    parts: { original: new TextEncoder().encode(markdown) },
+  }).catch(() => { throw new FilesDeliveryError("DEPENDENCY_UNAVAILABLE"); });
+  return pinProjectDeliverySource(deps, ports.bindings, ports.writer, {
+    orgId, userId, projectId, deliveryCode, artifactId: stored.artifactId, version: stored.versionNumber, expectedBindingId: null,
+  });
+}
+
+const maxPreviewBytes = 64 * 1024;
+
+/** Render bounded UTF-8 source as text after both binding visibility and file delivery authorization. */
+export async function readPinnedProjectText(
+  deps: DeliveryDeps,
+  bindingDeps: Pick<BindingDeps, "bindings" | "auth">,
+  objects: ObjectStore,
+  input: Pick<DeliveryInput, "userId" | "orgId"> & {
+    readonly projectId: string;
+    readonly bindingId: string;
+    readonly version: number;
+  },
+): Promise<ReadPinnedProjectTextResult> {
+  const rows = await visibleProjectBackflow(bindingDeps, input).catch((error: unknown) => {
+    if (error instanceof NoProjectRoleError) throw new FilesDeliveryError("ARTIFACT_NOT_FOUND");
+    throw error;
+  });
+  const binding = rows.find(row => row.bindingId === input.bindingId);
+  if (binding?.mode !== "pinned" || !binding.pinnedVersionId || !binding.resolved) {
+    throw new FilesDeliveryError("ARTIFACT_NOT_FOUND");
+  }
+  const { version, sourceKind } = await resolveVisible(deps, {
+    ...input,
+    artifactId: binding.artifactId,
+    versionId: binding.pinnedVersionId,
+  });
+  if (version.projectId !== input.projectId) throw new FilesDeliveryError("ARTIFACT_NOT_FOUND");
+  if (binding.resolved.versionNumber !== input.version) throw new PinnedProjectVersionChangedError();
+  const mime = version.mime.split(";", 1)[0]?.trim().toLowerCase();
+  // Upload materialization records octet-stream for old and new originals. A text filename
+  // only enables the bounded, byte-sniffed plaintext view, never inline MIME rendering.
+  const uploadedText = sourceKind === "file" && mime === "application/octet-stream" && /\.(?:txt|md)$/i.test(binding.title);
+  if ((!uploadedText && mime !== "text/markdown" && mime !== "text/plain") || version.sizeBytes > maxPreviewBytes) {
+    return { kind: "unsupported" };
+  }
+  const metadata = await objects.head(version.objectKey).catch(() => {
+    throw new FilesDeliveryError("DEPENDENCY_UNAVAILABLE");
+  });
+  if (!metadata || metadata.sizeBytes !== version.sizeBytes) {
+    throw new FilesDeliveryError("INTEGRITY_CHECK_FAILED");
+  }
+  const bytes = await objects.get(version.objectKey).catch(() => {
+    throw new FilesDeliveryError("DEPENDENCY_UNAVAILABLE");
+  });
+  const byteHash = bytes ? computeContentHash(bytes) : null;
+  // Agent/file staging may store the raw digest. Legacy materialization stores the ordered
+  // digest of the part hashes. This preview shows only a verified single-part original.
+  const matches = byteHash !== null && (byteHash === version.contentHash
+    || (sourceKind === "file" && versionContentHash([byteHash]) === version.contentHash));
+  if (!bytes || bytes.length !== version.sizeBytes || !matches) {
+    throw new FilesDeliveryError("INTEGRITY_CHECK_FAILED");
+  }
+  if (uploadedText && sniffKind(bytes) !== "text") return { kind: "unsupported" };
+  let text: string;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return { kind: "unsupported" };
+  }
+  return { kind: "text", version: input.version, text, contentHash: version.contentHash };
 }
 
 export async function previewArtifactVersion(

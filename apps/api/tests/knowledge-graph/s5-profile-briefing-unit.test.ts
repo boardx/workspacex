@@ -66,6 +66,8 @@ describe("#4360 画像摘要（每轮带上，有界）", () => {
     const claims = [
       claim("s1", "我是一名中学语文老师", "fact", { scope: "chat_session" }),
       claim("o1", "我是一名中学数学老师", "fact", { originThreadId: "thr-x" }),
+      claim("org-1", "我是一名大学老师", "fact", { scope: "org", triState: "confirmed" }),
+      claim("org-2", "我决定先调研三所实验学校", "decision", { scope: "org", triState: "confirmed" }),
     ];
     expect(withProfileSummary(base(claims), claims).items).toEqual([]);
   });

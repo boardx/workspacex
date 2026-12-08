@@ -25,7 +25,7 @@ import type { CanvasMode } from "./detail-canvas-toolbar";
 type Setter<T> = React.Dispatch<React.SetStateAction<T>>;
 
 export function DetailSidePanel({
-  historyOpen, codeOpen, preview, canvasMode, focus, sideOpen, project, frame, setFrame, selectedId, setSelectedId,
+  historyOpen, codeOpen, preview, canvasMode, focus, sideOpen, showLayers, project, frame, setFrame, selectedId, setSelectedId,
   runNodeOps, comments, sending, send, setLoad, frameLinks, setPageLinks, setPreview, contained = false,
 }: {
   readonly contained?: boolean;
@@ -35,6 +35,7 @@ export function DetailSidePanel({
   readonly canvasMode: CanvasMode;
   readonly focus: ReturnType<typeof findPrototypeNodePath>;
   readonly sideOpen: boolean;
+  readonly showLayers: boolean;
   readonly project: DesignProject;
   readonly frame: number;
   readonly setFrame: Setter<number>;
@@ -51,25 +52,11 @@ export function DetailSidePanel({
 }) {
   return (
     <>
-      {/* 迭代 5：右栏——选中节点时顶部是属性面板（预览态不显示），下方按需是版本历史 */}
-      {/* md 以下：右栏盖在画布上（absolute），不把 375px 撑出横向溢出（B6.5 同一纪律）；md 及以上并排 */}
-      {/* 迭代 15：编辑态下侧栏常驻（图层面板），不再只有选中时才出现 */}
       {(historyOpen || codeOpen || (preview === null && canvasMode !== "preview") || (focus !== null && preview === null)) && (
-        /*
-         * 迭代 24：窄屏下这块**默认收起**。
-         *
-         * 它此前是 `absolute inset-y-0 right-0 w-64 max-w-[85%]`，而显示条件基本等于
-         * 「编辑态」——也就是默认状态。结果：在手机上打开一个设计，画布被这块盖掉 85%，
-         * 而且**原型里的任何东西都点不到**（点击落在面板上）。里面装的又恰好是
-         * 「纵向布局 / 横向布局 / 卡片」这类只有做过设计的人才懂的词。
-         *
-         * 所以窄屏改成"要看才打开"，由工具条上的「图层」按钮开关；md 及以上**一个像素都不变**
-         * （那里它是并排的一栏，不挡任何东西）。
-         */
         <div
           className={cn(
             "absolute inset-y-0 right-0 z-10 w-64 max-w-[85%] shrink-0 flex-col border-l border-border bg-card/95",
-            !contained && "md:static md:flex md:max-w-none md:bg-card/40",
+            !contained && "md:static md:max-w-none md:bg-card/40",
             sideOpen ? "flex" : "hidden",
           )}
           data-testid="design-detail-side"
@@ -87,16 +74,14 @@ export function DetailSidePanel({
             * 此前编辑态一打开就是一整棵「页面结构 / 纵向布局 / 横向布局 / 卡片」——普通用户评测集量出
             * 详情页首屏 57 个可操作控件，约 30 个来自这里，「页面结构」「纵向布局」「节点」也全来自这里。
             *
-            * ⚠ 这一栏本身的位置**不动**（桌面端仍并排常驻），只换里面的内容。第一版把整栏藏起来、
-            *   选中时才出现，结果选中那一下画布变窄重排，双击改字的第二下落到了别处——
-            *   design-parity R7 就是这么红的，真实用户同样会碰到。
+            * 选中元素只更新栏内内容，避免双击编辑时画布宽度突然变化。
             */}
-          {preview === null && canvasMode === "edit" && focus === null && !sideOpen && !historyOpen && !codeOpen && (
+          {preview === null && canvasMode === "edit" && focus === null && !showLayers && !historyOpen && !codeOpen && (
             <p className="px-3 py-4 text-12 leading-relaxed text-muted-foreground" data-testid="design-detail-side-hint">
               点画布上的任意一处，这里会出现能改的地方。也可以直接在左边说你想怎么改。
             </p>
           )}
-          {preview === null && canvasMode === "edit" && (focus !== null || sideOpen) && (
+          {preview === null && canvasMode === "edit" && (focus !== null || showLayers) && (
             <PrototypeLayers
               root={project.prototype[Math.min(frame, project.frames.length - 1)] ?? null}
               selectedId={selectedId}

@@ -202,11 +202,21 @@ export function PrototypeBoard({
     });
   }, []);
 
-  const zoomFromWheel = React.useCallback((deltaY: number, clientX: number, clientY: number) => {
+  const pan = React.useCallback((dx: number, dy: number) => {
+    if (dx === 0 && dy === 0) return;
+    touched.current = true;
+    setView((v) => ({ ...v, x: v.x + dx, y: v.y + dy }));
+  }, []);
+
+  const handleWheel = React.useCallback((deltaX: number, deltaY: number, zoom: boolean, clientX: number, clientY: number) => {
+    if (!zoom) {
+      pan(-deltaX, -deltaY);
+      return;
+    }
     const rect = viewportRef.current?.getBoundingClientRect();
     if (!rect || deltaY === 0) return;
     zoomAt(deltaY < 0 ? STEP : 1 / STEP, clientX - rect.left, clientY - rect.top);
-  }, [zoomAt]);
+  }, [pan, zoomAt]);
 
   React.useEffect(() => {
     const viewport = viewportRef.current;
@@ -214,16 +224,11 @@ export function PrototypeBoard({
     // React delegates wheel events through a passive listener in Chromium.
     const onWheel = (event: WheelEvent) => {
       event.preventDefault();
-      if (event.ctrlKey || event.metaKey) {
-        zoomFromWheel(event.deltaY, event.clientX, event.clientY);
-      } else {
-        touched.current = true;
-        setView((v) => ({ ...v, x: v.x - event.deltaX, y: v.y - event.deltaY }));
-      }
+      handleWheel(event.deltaX, event.deltaY, event.ctrlKey || event.metaKey, event.clientX, event.clientY);
     };
     viewport.addEventListener("wheel", onWheel, { passive: false });
     return () => viewport.removeEventListener("wheel", onWheel);
-  }, [zoomFromWheel]);
+  }, [handleWheel]);
 
   const onPointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
@@ -242,10 +247,6 @@ export function PrototypeBoard({
 
   /** 迭代 32：方向键平移。此前键盘只能缩放——聚焦到画板之后，想看右边那几页只能回去摸鼠标。 */
   const PAN = 80;
-  const pan = (dx: number, dy: number) => {
-    touched.current = true;
-    setView((v) => ({ ...v, x: v.x + dx, y: v.y + dy }));
-  };
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "=" || e.key === "+") { e.preventDefault(); zoomAt(STEP); }
     else if (e.key === "-") { e.preventDefault(); zoomAt(1 / STEP); }
@@ -296,8 +297,8 @@ export function PrototypeBoard({
             </button>
             <div className={cn("rounded-container transition-shadow duration-fast", i === activeFrame && "ring-2 ring-primary/50 ring-offset-2 ring-offset-background")}>
               <PrototypeCanvas
-              theme={theme}
-                onBoardZoom={zoomFromWheel}
+                theme={theme}
+                onBoardWheel={handleWheel}
                 label={label}
                 root={prototype[i] ?? null}
                 selectedId={selectedId}

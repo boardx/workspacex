@@ -66,7 +66,7 @@ for(const viewport of viewports){
   test.setTimeout(180_000);await page.setViewportSize(viewport);
   const source=runtimeSourceIdentity(),chunks=observeRuntimeChunks(page),records:unknown[]=[];
   let token='',boardId='',primary:unknown;const secondary:unknown[]=[];
-  const title=`#5668 Board menu ${viewport.width}`;
+  const title="白板菜单验收";
   try{
    let posts=0;page.on('request',r=>{if(new URL(r.url()).pathname.endsWith('/auth/login')&&r.method()==='POST')posts++;});
    const response=page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/auth/login')&&r.request().method()==='POST');
@@ -195,7 +195,7 @@ for(const viewport of viewports){
   test.setTimeout(180_000);
   await page.setViewportSize(viewport);
   const source=runtimeSourceIdentity(),chunks=observeRuntimeChunks(page);
-  const token=await boardLogin(page),title=`Shared sticky appearance ${viewport.width}`;
+  const token=await boardLogin(page),title="便利贴样式验收";
   const boardId=await createAcceptanceBoard(api,token,title);
   const notes=[
    {...object('shared-a','sticky',100,180,'Shared A',140,100),style:{fill:STICKY_COLOR_PRESETS.pink}},

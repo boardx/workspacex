@@ -15,10 +15,11 @@
  * deny：不交给 worker 执行门阶段——该阶段不会产生 effect receipt（I-17）；onDenyStageId 前向 → 实例继续
  *   running，worker 把门阶段到目标之间的阶段记 skipped；null（或回退，需 WF08 的新 attempt）→ 实例 rejected。
  */
-import { workflowRuntime, type WorkflowInstanceStatus } from "@repo/contracts/workflow-runtime";
-import { deriveGates, forwardDenyTarget, gateEligibility, gateView, humanGateOf, type WorkflowGateView } from "./human-gate-state";
+import { CONSULTING_PILOT_KEY, workflowRuntime, type WorkflowInstanceStatus } from "@repo/contracts/workflow-runtime";
+import { deriveGates, forwardDenyTarget, gateEligibility, gateView, gateDefinitionFor, type WorkflowGateView } from "./human-gate-state";
 import { fingerprint, idempotent, latestProjectionFor, WorkflowCommandShapeError, type InstanceCommandDeps } from "./instance-commands";
 import { loadVisibleProjection, resolveActor } from "./instance-projection";
+import { parseConsultingPilotScope } from "./consulting-pilot";
 import { WorkflowUseCaseError } from "./workflow-errors";
 import type { WorkflowActor, WorkflowLease, WorkflowReceiptKey } from "./workflow-ports";
 
@@ -62,7 +63,7 @@ async function loadGate(deps: InstanceCommandDeps, cmd: GateCommand, actor: Work
   const definition = await deps.definitions.findVersion(cmd.orgId, snap.instance.workflowKey, snap.instance.definitionVersion);
   if (!definition) throw new WorkflowUseCaseError("workflow_not_found", "pinned definition version missing");
   const gate = deriveGates(snap.events).get(cmd.gateId);
-  const gateDef = gate ? humanGateOf(definition, gate.stageId) : null;
+  const gateDef = gate ? gateDefinitionFor(definition, gate) : null;
   if (!gate || !gateDef) throw new WorkflowUseCaseError("gate_not_open", "gate is not open");
   const eligibility = gateEligibility(gateDef, actor, snap.instance.initiatorUserId);
   if (!eligibility.ok) throw new WorkflowUseCaseError(eligibility.code, eligibility.code);
@@ -104,6 +105,12 @@ async function decide(deps: InstanceCommandDeps, op: Op, cmd: GateCommand): Prom
       if (gate.decision) throw await alreadyDecided();
       if (snap.instance.stateVersion !== body.expectedStateVersion) throw await stale();
       if (snap.instance.status !== "awaiting_gate_decision") throw new WorkflowUseCaseError("gate_not_open", "gate is not open");
+      if (op === "approve" && snap.instance.workflowKey === CONSULTING_PILOT_KEY) {
+        const scope = parseConsultingPilotScope(snap.events.find(event => event.type === "instance_started")?.data.input);
+        if (!await deps.consultingPilot?.eligible(cmd.orgId, snap.instance.initiatorUserId, scope)) {
+          throw new WorkflowUseCaseError("gate_not_open", "the current pilot authorization changed");
+        }
+      }
 
       const denyTarget = op === "deny" ? forwardDenyTarget(definition, gate.stageId) : null;
       const nextStatus: WorkflowInstanceStatus = op === "approve" || denyTarget ? "running" : "rejected";

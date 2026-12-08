@@ -23,6 +23,7 @@ const ICONS: Record<AdminModuleKey, LucideIcon> = {
   agent: Bot,
   "org-agent": Bot,
   "org-skill": Boxes,
+  "org-tools": Plug,
   skill: Boxes,
   model: Cpu,
   mcp: Plug,
