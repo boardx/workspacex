@@ -91,12 +91,12 @@ export const LOCAL_ENV_PARITY: readonly ParityGroup[] = [
       "它不是 API 专用配置，本地无需覆盖宿主 PATH 或另造一份可执行文件搜索路径。",
     names: ["PATH"],
   },
-  ...(process.platform === "win32" ? [] : [{
+  {
     status: "default-ok",
-    reason: "POSIX 本地 API 沿用 development 模式下的私有缓存收据目录。" +
-      "沿用既有 durable meter 的目录校验及持久化约束，不关闭计费；生产仍要求显式配置目录。",
-    names: ["WORKSPACEX_CREDIT_RECEIPT_DIR"],
-  }] satisfies ParityGroup[]),
+    reason: "Omitting this opt-in endpoint keeps the existing guided research reader. " +
+      "The desktop bundle does not start a Firecrawl Local service.",
+    names: ["KERNEL_GUIDED_FIRECRAWL_LOCAL_URL"],
+  },
   {
     status: "default-ok",
     reason: "The API uses the existing Credit tariff at 100% when no environment rate is configured.",
@@ -159,7 +159,7 @@ export const LOCAL_ENV_PARITY: readonly ParityGroup[] = [
       "KERNEL_DESIGN_CHAT_TIMEOUT_MS", "KERNEL_KEEP_LOGS",
       // 默认走完整 HTML 页面；仅显式 0 回到组件树，本地无需重复配置默认值。
       "DESIGN_HTML_PAGES",
-      "KERNEL_MODEL_MAX_OUTPUT_TOKENS", "KERNEL_MODEL_TIMEOUT_MS",
+      "KERNEL_MODEL_TIMEOUT_MS",
       "KERNEL_STANDARD_SCHEDULER", // 云端同样不开（仓库里没有任何部署设它）
       "PGSTATEMENT_TIMEOUT_MS", "STANDARD_SQL_BINDINGS",
     ],
