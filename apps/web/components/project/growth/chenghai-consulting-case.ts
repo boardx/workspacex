@@ -47,8 +47,9 @@ export const chenghaiActivities = activities.map(([title, owner, next], index) =
 // Evidence missing in the delivered case packet. The linked fixed-version review
 // and Workflow ledger show any subsequently recorded approval or receipt.
 const pendingDeliveries = new Set([
-  "A03-T03", "A11-D01", "A16-T16", "A17-T17", "A18-T18", "A18-D02",
-  "A19-T19", "A19-D02", "A20-T20", "A21-T21", "A22-T22", "A22-D03", "A24-D03",
+  "A03-T03", "A06-T06", "A09-S02", "A11-T11", "A11-D01", "A12-T12", "A15-T15",
+  "A16-T16", "A17-T17", "A18-T18", "A18-D02", "A19-T19", "A19-D02",
+  "A20-T20", "A21-T21", "A22-T22", "A22-D03", "A23-S02", "A24-D03",
 ]);
 
 export function chenghaiCaseEvidencePending(code: string) {

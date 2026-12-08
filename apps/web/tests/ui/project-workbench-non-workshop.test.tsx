@@ -243,6 +243,7 @@ describe("#4615 通用项目的工作台", () => {
         outputLinks.add(output.getAttribute("href"));
       }
       if (stage === 11) {
+        expect(screen.getByRole("link", { name: /A11-T11/ })).toHaveTextContent("A1 · 案例待补证");
         expect(await screen.findByRole("link", { name: "打开阶段协作白板" })).toHaveAttribute("href", expect.stringContaining(boardId));
         expect(screen.getByRole("link", { name: "打开 A1 MAAU 共创画布" })).toHaveAttribute("href", expect.stringContaining(maauId));
       }
