@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { createWhiteboardDocument, executeCommands, readObjects, WhiteboardCommandOrigin, type WhiteboardObject } from "@repo/whiteboard-core";
+import { STICKY_COLOR_PRESETS, createWhiteboardDocument, executeCommands, readObjects, WhiteboardCommandOrigin, type WhiteboardObject } from "@repo/whiteboard-core";
 import { CollaborativeEditor } from "@/components/whiteboard/collaborative-editor";
 import type { BoardFabricObject } from "@/components/whiteboard/fabric/board-fabric-object";
 
@@ -188,7 +188,7 @@ it("exposes three sticky shapes and five text presets from the touch dock", () =
   expect(screen.getByTestId("board-sticky-circle")).toBeVisible();
   const setData = vi.fn();
   fireEvent.dragStart(screen.getByTestId("board-sticky-circle"), { dataTransfer: { setData, effectAllowed: "" } });
-  expect(setData).toHaveBeenCalledWith("application/x-workspacex-board-tool", JSON.stringify({ kind: "sticky", variant: "circle", color: "#FFE99A" }));
+  expect(setData).toHaveBeenCalledWith("application/x-workspacex-board-tool", JSON.stringify({ kind: "sticky", variant: "circle", color: STICKY_COLOR_PRESETS.yellow }));
   fireEvent.click(screen.getByTestId("board-add-text"));
   for (const preset of ["title", "heading", "subheading", "body", "caption"]) expect(screen.getByTestId(`board-text-${preset}`)).toBeVisible();
   fireEvent.click(screen.getByTestId("board-text-title"));
@@ -279,10 +279,10 @@ it("edits sticky appearance through canonical commands while preserving future e
   fireEvent.change(screen.getByTestId("sticky-sizing"), { target: { value: "fixed" } });
   const updated = readObjects(doc)[0]!;
   expect(updated.geometry).toMatchObject({ width: 180, height: 180 });
-  expect(updated.style.fill).toBe("#C6DDFF");
+  expect(updated.style.fill).toBe(STICKY_COLOR_PRESETS.blue);
   expect(updated.extensionData).toMatchObject({
     plugin: { keep: true },
-    thinkingInput: { future: "root", sticky: { future: "sticky", variant: "circle", sizing: "fixed", color: "#C6DDFF" } },
+    thinkingInput: { future: "root", sticky: { future: "sticky", variant: "circle", sizing: "fixed", color: STICKY_COLOR_PRESETS.blue } },
   });
   doc.destroy();
 });

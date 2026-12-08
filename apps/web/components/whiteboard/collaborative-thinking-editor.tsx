@@ -48,7 +48,7 @@ import { BoardSelectionLayoutPanel } from "./board-selection-layout-panel";
 import { BoardMultiSelectionQuickActions } from "./board-multi-selection-quick-actions";
 import { BoardSelectionSharedStyle } from "./board-selection-shared-style";
 import { stickyStyleCommands, textStyleCommands, type StickyStylePatch } from "./board-object-style-commands";
-import { BOARD_MENU_SURFACE } from "./board-menu-appearance";
+import { BOARD_MENU_SURFACE, BOARD_TOOLBAR_FOCUS } from "./board-menu-appearance";
 import { boardObjectPortsVisible } from "./screen-control-visibility";
 import { useBoardPersistedViewport } from "./use-board-persisted-viewport";
 import { BoardViewportControls } from "./board-viewport-controls";
@@ -145,6 +145,7 @@ export function CollaborativeThinkingEditor({ artifactFocus, organizeFitRequest,
   const contentPort = useMemo(() => new ContentObjectCommandPort(doc), [doc]);
   const spatialPort = useMemo(() => new SpatialRelationshipCommandPort(doc), [doc]);
   const imageScope = useMemo(() => ({ boardId, doc, currentUserId }), [boardId, doc, currentUserId]);
+  const [fileThumbnails, setFileThumbnails] = useState<{ scope: typeof imageScope; tiles: Map<string, HTMLCanvasElement> } | null>(null);
   const { queue: imageQueue, imageSession, imageRevision } = useBoardImageLoading(boardId, imageScope, model.objects);
   const [selected, setSelected] = useState<string[]>([]), [tool, setTool] = useState<BoardFabricTool>("select"), [creationTool, setCreationTool] = useState<BoardCreationTool>(null);
   const selectedIds = useMemo(() => new Set(selected), [selected]);
@@ -242,7 +243,17 @@ export function CollaborativeThinkingEditor({ artifactFocus, organizeFitRequest,
     onTopicTitles: commitTopicTitles, onTopicDrafts: preserveTopicDrafts });
   const projectedObjects = mindmap.projectedObjects ?? model.objects;
   const hiddenMindmapIds = useMemo(() => mindmapHiddenIds(projectedObjects), [projectedObjects]);
-  const objects = useMemo(() => { void imageRevision; return toBoardFabricObjects(projectedObjects.filter(object => !hiddenMindmapIds.has(object.id)), id => imageSession?.get(id)?.objectUrl); }, [projectedObjects, hiddenMindmapIds, imageSession, imageRevision]);
+  const objects = useMemo(() => {
+    void imageRevision;
+    const projected = toBoardFabricObjects(projectedObjects.filter(object => !hiddenMindmapIds.has(object.id)), id => imageSession?.get(id)?.objectUrl);
+    if (fileThumbnails?.scope !== imageScope) return projected;
+    return projected.map(object => {
+      if (object.boardContent?.type !== "tile" || object.boardContent.tileType !== "file") return object;
+      const asset = boardFileMetadata(object.boardContent);
+      const fileThumbnail = asset && fileThumbnails.tiles.get(asset.assetId);
+      return fileThumbnail ? { ...object, fileThumbnail } : object;
+    });
+  }, [projectedObjects, hiddenMindmapIds, imageSession, imageRevision, fileThumbnails, imageScope]);
   const visibleObjectIds = useMemo(() => new Set(objects.map((object) => object.id)), [objects]);
   const visibleObjectIdKey = useMemo(() => [...visibleObjectIds].join("\u0000"), [visibleObjectIds]);
   const { run: runMindmap } = mindmap;
@@ -1010,6 +1021,20 @@ export function CollaborativeThinkingEditor({ artifactFocus, organizeFitRequest,
     if (content && metadata) setFilePreview({ scope: imageScope, id: object.id, content, metadata, origin });
   };
   const currentFilePreview = filePreview?.scope === imageScope ? filePreview : null;
+  const captureFileThumbnail = useCallback((thumbnail: HTMLCanvasElement) => {
+    if (!currentFilePreview || imageScopeRef.current !== currentFilePreview.scope) return;
+    setFileThumbnails(previous => {
+      const tiles = new Map(previous?.scope === currentFilePreview.scope ? previous.tiles : undefined);
+      tiles.delete(currentFilePreview.metadata.assetId);
+      tiles.set(currentFilePreview.metadata.assetId, thumbnail);
+      if (tiles.size > 32) {
+        const oldest = tiles.keys().next();
+        if (!oldest.done) tiles.delete(oldest.value);
+      }
+      return { scope: currentFilePreview.scope, tiles };
+    });
+  }, [currentFilePreview]);
+  useEffect(() => { setFileThumbnails(null); }, [imageScope]);
   useEffect(() => {
     if (!filePreview) return;
     const current = readStoredObject(doc, filePreview.id);
@@ -1286,7 +1311,7 @@ export function CollaborativeThinkingEditor({ artifactFocus, organizeFitRequest,
       topicToolbar={selectedMindmapTopic && !creationOverlayActive && !activeContext ? selectionToolbarPosition : undefined} />
     <BoardViewportControls key={boardId} shortcutScope={chromeHost} camera={viewport} onRestoreCamera={camera=>handleViewportChange({...viewport,...camera,fitMode:"none"},"pan")} minimap={<BoardMinimap objects={chromeObjects} viewport={viewport} frame={frame.size} onViewportChange={next=>handleViewportChange(next,"pan")}/>} editing={Boolean(editing)} zoom={viewport.zoom} hasSelection={selected.length>0} onZoom={zoom=>handleViewportChange({...viewport,zoom:clampBoardZoom(zoom)},"wheel")} onFitBoard={()=>setViewport(current=>({...current,fitMode:"board",fitRequest:current.fitRequest+1}))} onFitSelection={()=>setViewport(current=>({...current,fitMode:"selection",fitRequest:current.fitRequest+1}))}/>
 
-    {!creationOverlayActive&&selected.length >= 2 ? <div role="toolbar" aria-label="多选工具" data-testid="board-selection-layout-toolbar" data-board-selection-toolbar ref={selectionLayoutRef} style={selectionToolbarPosition.style} className={`absolute z-30 flex max-w-[calc(100vw-2rem)] flex-wrap items-center justify-center gap-1 p-1 ${BOARD_MENU_SURFACE}`}>
+    {!creationOverlayActive&&selected.length >= 2 ? <div role="toolbar" aria-label="多选工具" data-testid="board-selection-layout-toolbar" data-board-selection-toolbar ref={selectionLayoutRef} style={selectionToolbarPosition.style} className={`absolute z-30 flex max-w-[calc(100vw-2rem)] flex-wrap items-center justify-center gap-1 p-1 ${BOARD_MENU_SURFACE} ${BOARD_TOOLBAR_FOCUS}`}>
       <BoardSelectionSharedStyle objects={selectedObjects} disabled={mutationBlocked || selectionLocked} onApply={applySharedStyle} />
       <BoardMultiSelectionQuickActions itemCount={selectedLayoutObjects.length} layoutDisabled={selectionLayoutDisabled}
         groupDisabled={groupSelectionDisabled} onAlignLeft={() => arrangeSelection("align-left")}
@@ -1332,7 +1357,7 @@ export function CollaborativeThinkingEditor({ artifactFocus, organizeFitRequest,
           { type: "extension", id: latest.id, key: "contentObject", value: { ...content, crop } },
         ]);
       }} /> : null}
-    {currentFilePreview ? <BoardFilePreviewDialog key={currentFilePreview.id} boardId={boardId} metadata={currentFilePreview.metadata}
+    {currentFilePreview ? <BoardFilePreviewDialog key={currentFilePreview.id} boardId={boardId} metadata={currentFilePreview.metadata} onThumbnail={captureFileThumbnail}
       onClose={() => setFilePreview(null)} onCloseAutoFocus={event => restoreBoardDialogOrigin(event, currentFilePreview.origin)}
       onDownload={signal => downloadBoardFile(boardId, currentFilePreview.content, signal)} /> : null}
     <BoardImageUploadDialog key={imageDialog ? `image-${imageDialog.targetId ?? "new"}` : "image-closed"} open={imageDialog !== null && !mutationBlocked} replacing={Boolean(imageDialog?.targetId)} busy={imageUpload.busy} error={imageUpload.error} items={imageUpload.items} onFiles={(files) => importImages(files, centerPoint(viewport))} onClose={() => { imageUpload.cancel(); setImageDialog(null); }} onCloseAutoFocus={event => restoreBoardDialogOrigin(event, imageDialog?.origin)} onFile={(file) => importImage(file, centerPoint(viewport), imageDialog?.targetId)} onUrl={(source) => void imageUpload.upload({ source, point: centerPoint(viewport), targetId: imageDialog?.targetId, targetState: imageDialog?.targetId ? JSON.stringify(readObjects(doc).find(object => object.id === imageDialog.targetId)) : undefined })} onRetry={imageUpload.retry} />

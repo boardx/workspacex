@@ -46,7 +46,8 @@ test("mixed Board drop persists six file types and opens previews after a reload
     await page.screenshot({ path: info.outputPath("mixed-board-after-reload.png") });
 
     for (const name of ["白板.pdf", "会议.docx", "演示.pptx", "录音.wav", "视频.webm"]) {
-      await page.getByTestId("board-a11y-mirror").locator(`li[data-object-text="${name}"]`).getByRole("button").press("Enter");
+      const card = page.getByTestId("board-a11y-mirror").locator(`li[data-object-text="${name}"]`);
+      await card.getByRole("button").press("Enter");
       await page.getByRole("button", { name: "预览", exact: true }).click();
       const dialog = page.getByRole("dialog");
       await expect(dialog.getByRole("heading", { name, exact: true })).toBeVisible();
@@ -81,9 +82,11 @@ test("mixed Board drop persists six file types and opens previews after a reload
         await media.evaluate(element => (element as HTMLMediaElement).play());
         await expect.poll(() => media.evaluate(element => (element as HTMLMediaElement).currentTime)).toBeGreaterThan(0);
       }
+      if (!name.endsWith(".wav")) await expect(card).toHaveAttribute("data-file-thumbnail", "ready");
       await page.keyboard.press("Escape");
       await expect(dialog).toHaveCount(0);
     }
+    await page.screenshot({ path: info.outputPath("board-file-thumbnails.png") });
   } finally {
     await archiveAcceptanceBoard(request, owner, board);
   }
