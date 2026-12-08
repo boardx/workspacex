@@ -3,7 +3,10 @@ import {expectBoardSynced} from './support/board-sync-status';
 import { writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { expect, test, type Page, type APIRequestContext } from '@playwright/test';
+import { WHITEBOARD_COLLABORATION_LIMITS } from '@repo/contracts/whiteboard-collaboration';
+import { WHITEBOARD_SYNC, type WhiteboardClientMessage, type WhiteboardServerMessage } from '@repo/contracts/whiteboard-sync';
 import { SESSION_TOKEN_STORAGE_KEY } from '../lib/api-client';
 import { resolveObjectPath } from '../../api/src/infrastructure/storage/object-store-path';
 import { FULLSTACK_E2E } from './fullstack-smoke-fixture';
@@ -43,6 +46,121 @@ async function archiveBoard(api: APIRequestContext, token: string, boardId: stri
   if (!current.archived) await request(api, token, 'PATCH', `/whiteboards/${boardId}`, {archived: true, expectedLifecycleRevision: current.lifecycleRevision});
 }
 async function synced(page:Page){await expect(page.getByTestId('collaborative-editor')).toBeVisible({timeout:30_000});await expectBoardSynced(page,30_000,true);}
+
+function observePresence(page: Page, boardId: string, actorId: string) {
+  const syncPath = WHITEBOARD_SYNC.path.replace(':boardId', boardId);
+  type Peer = Extract<WhiteboardServerMessage, { type: 'presence' }>['peers'][number];
+  let actorPeers: Peer[] = [];
+  let presenceFrames = 0;
+  let maximumActorEntries = 0;
+  let lastAwareness = 0;
+  page.on('websocket', socket => {
+    if (new URL(socket.url()).pathname !== syncPath) return;
+    socket.on('framereceived', ({ payload }) => {
+      const frame = JSON.parse(payload.toString()) as WhiteboardServerMessage;
+      if (frame.type !== 'presence') return;
+      actorPeers = frame.peers.filter(peer => peer.actorId === actorId);
+      maximumActorEntries = Math.max(maximumActorEntries, actorPeers.length);
+      presenceFrames++;
+    });
+    socket.on('framesent', ({ payload }) => {
+      const frame = JSON.parse(payload.toString()) as WhiteboardClientMessage;
+      if (frame.type === 'awareness') lastAwareness = Date.now();
+    });
+  });
+  return {
+    peers: () => actorPeers,
+    presenceFrames: () => presenceFrames,
+    maximumActorEntries: () => maximumActorEntries,
+    lastAwareness: () => lastAwareness,
+  };
+}
+
+async function movePointerToBoardCenter(page: Page) {
+  const surface = await page.getByTestId('board-live-surface').boundingBox();
+  if (!surface) throw new Error('The whiteboard surface is not visible');
+  await page.mouse.move(surface.x + surface.width / 2, surface.y + surface.height / 2);
+}
+
+test('idle collaborators stay online and two tabs share one presence entry', async ({ browser, request: api, baseURL }) => {
+  test.setTimeout(180_000);
+  const [ownerSession, editorSession] = await Promise.all([
+    browser.newContext({ baseURL, locale: 'zh-CN' }),
+    browser.newContext({ baseURL, locale: 'zh-CN' }),
+  ]);
+  let ownerToken: string | undefined;
+  let boardId: string | undefined;
+  try {
+    const owner = await ownerSession.newPage();
+    const editor = await editorSession.newPage();
+    const [authenticatedOwner, authenticatedEditor] = await Promise.all([login(owner, 'OWNER'), login(editor, 'EDITOR')]);
+    ownerToken = authenticatedOwner;
+    expect(authenticatedEditor).not.toBe(ownerToken);
+
+    const created = await request(api, ownerToken, 'POST', '/whiteboards', {
+      requestId: randomUUID(), name: `Presence regression ${randomUUID()}`,
+    });
+    boardId = (await created.json() as { id: string }).id;
+    const editorId = required('WHITEBOARD_EDITOR_USER_ID');
+    await request(api, ownerToken, 'PUT', `/whiteboards/${boardId}/members`, { userId: editorId, role: 'editor' });
+
+    const observing = observePresence(owner, boardId, editorId);
+    const sending = observePresence(editor, boardId, editorId);
+    const route = `/studio/board/${boardId}`;
+    await Promise.all([owner.goto(route), editor.goto(route)]);
+    await Promise.all([synced(owner), synced(editor)]);
+    await expect.poll(() => observing.peers()).toHaveLength(1);
+    const displayName = observing.peers()[0]!.displayName;
+    const remoteMember = owner.getByRole('button', { name: `跟随${displayName}（成员）`, exact: true });
+    await expect(remoteMember).toHaveCount(1);
+
+    await test.step('two connected tabs for the editor share one participant entry', async () => {
+      const duplicate = await editorSession.newPage();
+      const duplicateWire = observePresence(duplicate, boardId!, editorId);
+      const previousFrame = observing.presenceFrames();
+      await duplicate.goto(route);
+      await synced(duplicate);
+      await expect.poll(duplicateWire.presenceFrames).toBeGreaterThan(0);
+      await expect.poll(observing.presenceFrames).toBeGreaterThan(previousFrame);
+      await expect.soft(remoteMember).toHaveCount(1);
+      expect.soft(observing.maximumActorEntries(), 'both tabs appear as a single actor on the wire').toBe(1);
+      await duplicate.close();
+    });
+
+    await test.step('cursor expires while the idle editor stays visible', async () => {
+      await movePointerToBoardCenter(editor);
+      await expect.poll(() => observing.peers().some(peer => peer.cursor !== null)).toBe(true);
+      await expect.poll(sending.lastAwareness).toBeGreaterThan(0);
+
+      const ttl = WHITEBOARD_COLLABORATION_LIMITS.presenceTtlMs;
+      const deadline = Date.now() + ttl + 6_000;
+      while (Date.now() < deadline) {
+        expect(observing.peers()).toHaveLength(1);
+        expect(await remoteMember.count()).toBe(1);
+        await sleep(2_000);
+      }
+      expect(Date.now() - sending.lastAwareness()).toBeGreaterThan(ttl);
+      // A fresh presence broadcast after the TTL rules out a stale participant list.
+      const previousFrame = observing.presenceFrames();
+      await movePointerToBoardCenter(owner);
+      await expect.poll(observing.presenceFrames).toBeGreaterThan(previousFrame);
+      expect(observing.peers(), 'the latest presence still includes the idle editor').toMatchObject([{ cursor: null }]);
+      await expect(remoteMember).toHaveCount(1);
+    });
+
+    await test.step('the editor goes offline after the last tab closes', async () => {
+      await editor.close();
+      await expect.poll(observing.peers).toHaveLength(0);
+      await expect(remoteMember).toHaveCount(0);
+    });
+  } finally {
+    try {
+      if (boardId && ownerToken) await archiveBoard(api, ownerToken, boardId);
+    } finally {
+      await Promise.all([ownerSession.close(), editorSession.close()]);
+    }
+  }
+});
 
 test('realtime presence field convergence',async({browser,request:api,baseURL})=>{
   const ownerContext=await browser.newContext({baseURL}),editorContext=await browser.newContext({baseURL}),viewerContext=await browser.newContext({baseURL});
