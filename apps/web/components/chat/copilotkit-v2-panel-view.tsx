@@ -49,7 +49,7 @@ import { ChatHostToolPermission } from "@/components/chat/chat-host-tool-permiss
 import type { CopilotKitV2PanelViewProps } from "./copilotkit-v2-panel-body";
 
 /** Presentation only. The stable controller owns every session, hook and callback. */
-export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { conversationControls?: React.ReactNode; onLeaveUnavailableThread?: (() => void) | undefined }): JSX.Element {
+export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { workshopGuide?: React.ReactNode; conversationControls?: React.ReactNode; onLeaveUnavailableThread?: (() => void) | undefined }): JSX.Element {
   const {
     EMPTY_INPUT_REASON,
     RECORDING_SEND_REASON,
@@ -149,7 +149,8 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { conv
       </section>
     );
   }
-  const showComposerError = error !== null && !(planStepRecoveryOffered &&
+  const restoredWorkshop = Boolean(props.workshopGuide) && !lastSentRef.current && !agent.isRunning;
+  const showComposerError = !(restoredWorkshop && typeof error === "object" && error && "kind" in error && error.kind === "owned-run-error") && error !== null && !(planStepRecoveryOffered &&
     typeof error === "object" && "kind" in error && error.kind === "owned-run-error");
   return (
     <div className="flex h-full min-h-0 w-full gap-3">
@@ -276,7 +277,7 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { conv
               历史回读中 = 骨架屏；无消息 = 引导空态（此前是一整片空白）；
               有消息 = 框架消息列表。空态只在真的没有任何消息时出现，不伪装历史。 */}
           {historyLoading || !isRegisteredAgentReady ? (
-            <div data-testid="loading" className="flex animate-pulse flex-col gap-3" aria-hidden>
+            props.workshopGuide || <div data-testid="loading" className="flex animate-pulse flex-col gap-3" aria-hidden>
               <div className="h-10 w-2/3 rounded-lg bg-muted" />
               <div className="ml-auto h-8 w-1/2 rounded-lg bg-muted" />
               <div className="h-14 w-3/4 rounded-lg bg-muted" />
@@ -412,7 +413,7 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { conv
             对 AG-UI 事件流完全不可见（见该组件 `onRunDispatched` 的头注）。把契约回的
             真实 runId 接到 `pendingRunId` 上，交给既有的权威读去判断它现在是什么状态
             ——这条 run 撞上工具权限门时，审批卡才有机会挂出来。 */}
-        <CopilotKitV2PlanControl preferInlinePlan projectId={projectId} canWrite={canWrite} threadId={resolvedChatThreadId} refetchSignal={planLedgerRefetchTick} requestScope={JSON.stringify([orgId, resolvedChatThreadId])} onRunDispatchStart={beginRunDispatch} onStepRecoveryOfferedChange={setPlanStepRecoveryOffered} onLivePlanChange={setLivePlan} />
+        <CopilotKitV2PlanControl collapseRestoredFailure={restoredWorkshop} preferInlinePlan projectId={projectId} canWrite={canWrite} threadId={resolvedChatThreadId} refetchSignal={planLedgerRefetchTick} requestScope={JSON.stringify([orgId, resolvedChatThreadId])} onRunDispatchStart={beginRunDispatch} onStepRecoveryOfferedChange={setPlanStepRecoveryOffered} onLivePlanChange={setLivePlan} />
         {/* issue #2039（第 2 轮 gap #3，uiux-standards U3/6c）——错误此前是一行裸红字
             浮在 composer 上方，无背景/图标/层级。改成结构化 alert 卡；文案与状态机
             一行未动，只动展示层。 */}

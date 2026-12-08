@@ -1789,7 +1789,7 @@ export function CopilotKitV2PanelBody(props: Parameters<typeof useCopilotKitV2Pa
   const messages = visibleIds ? view.projectedMessages.filter(message => visibleIds.has(message.id)) : view.projectedMessages;
   const streamSlots = visibleIds ? { ...view.streamSlots, lead: <>{view.streamSlots.lead}{contribution}</>, emptyState: undefined } : timeline ? { ...view.streamSlots, tail: <>{view.streamSlots.tail}{contribution}</> } : view.streamSlots;
   return <>
-    <CopilotKitV2PanelView {...view} projectedMessages={messages} onLeaveUnavailableThread={props.onLeaveUnavailableThread} streamSlots={streamSlots} conversationControls={timeline || conversation?.target ? undefined : contribution} />
+    <CopilotKitV2PanelView {...view} workshopGuide={timeline && view.resolvedChatThreadId?.startsWith("thr_aidt_") ? contribution : undefined} projectedMessages={messages} onLeaveUnavailableThread={props.onLeaveUnavailableThread} streamSlots={streamSlots} conversationControls={timeline || conversation?.target ? undefined : contribution} />
     {conversation?.target && createPortal(contribution, conversation.target)}
   </>;
 }

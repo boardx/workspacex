@@ -79,7 +79,7 @@ export function WorkshopFacilitator({ stage, photoSlot, timer }: { stage: number
   }
   return <section className={styles.facilitator} aria-label="现场引导师">
     <div className={`${mac["facilitator-bar"]} ${expanded ? "" : mac["is-compact"]}`}><div className={mac["facilitator-top"]}><div className={mac["facilitator-status"]}><div aria-hidden className={mac["voice-meter"]}>{[0,1,2,3,4].map(i => <span key={i}/>)}</div><div><strong>现场引导师 · Kokoro v1.1-zh 开源神经音色</strong><div hidden={!expanded || (supported !== false && !status)} role="status">{supported === false ? "此浏览器无法播报，请阅读下方任务。" : status}</div></div></div><div className={mac["facilitator-controls"]}>
-      <button type="button" disabled={!supported} onClick={replay}><Volume2 size={15}/>重播本步引导</button>
+      {(expanded || stage !== 2) && <><button type="button" disabled={!supported} onClick={replay}><Volume2 size={15}/>重播本步引导</button>
       <button type="button" disabled={!supported} aria-pressed={enabled} onClick={() => toggle(!enabled)}>自动开场：{enabled ? "开" : "关"}</button>
       {expanded && stage !== 7 && <button type="button" disabled={!supported} onClick={() => {
         rateRef.current = rate === 0.92 ? 1 : rate === 1 ? 1.15 : 0.92;
@@ -87,8 +87,8 @@ export function WorkshopFacilitator({ stage, photoSlot, timer }: { stage: number
       }}>语速：{rate === 0.92 ? "从容" : rate === 1 ? "标准" : "轻快"}</button>}
       {stage !== 7 && <button type="button" disabled={!supported} aria-pressed={voiceInterrupt}
         onClick={() => setVoiceInterrupt(value => !value)}>开口打断：{voiceInterrupt ? "开" : "关"}</button>}
-      <button type="button" disabled={!playing} onClick={stopSpeech}>静音打断</button>
+      <button type="button" disabled={!playing} onClick={stopSpeech}>静音打断</button></>}
       <button type="button" aria-controls={panelId} aria-expanded={expanded} onClick={() => setCollapsedStage(expanded ? stage : null)}>{expanded ? "收起" : "展开"}</button></div></div></div>
-    <div id={panelId} hidden={!expanded} className={mac["table-action-card"]}><p>📌 桌面白板动作：{activity}</p>{stage !== 7 && <>{timer}<span ref={photoSlot} /> <AidtMethodLesson key={stage} stage={stage} /></>}</div>
+    <div id={panelId} hidden={!expanded && stage !== 2} className={mac["table-action-card"]}><p>📌 桌面白板动作：{activity}</p>{stage !== 7 && <>{timer}<span ref={photoSlot} data-interview-materials={stage === 2 || undefined} /> <AidtMethodLesson key={stage} stage={stage} /></>}</div>
   </section>;
 }

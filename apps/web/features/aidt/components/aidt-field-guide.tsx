@@ -341,6 +341,7 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
         expectedArtifactRevision: state.artifactRevision, operationId: crypto.randomUUID() });
       return true;
     }
+    if (stageId === 2 && /^一句原话[：:]/u.test(text.trim()) && await materialAction.current(text)) return true;
     const command = interviewDirectCommand(text);
     if (!command || waitingForStepAgent) return false;
     if (command === "recording") return materialAction.current(text);
@@ -420,7 +421,10 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
   const progressFields = interviewFlow ? fields.filter(field => !["interviewQuestions", "observationFinding"].includes(field.id)).map(field =>
     field.id === "goal" ? { ...field, label: "想了解什么" } : field.id === "quote" ? { ...field, label: "一句原话" } : field) : fields;
   const interview = materials.interview;
-  const confirmed = { participant: interview?.participantRole || interview?.displayName || "", goal: interview?.goal || "", ...state?.confirmed };
+  const confirmed = { ...state?.confirmed,
+    participant: state?.confirmed.participant || interview?.participantRole || interview?.displayName || "",
+    goal: state?.confirmed.goal || interview?.goal || (interview?.guideConfirmed ? interview.adopted : ""),
+  };
   const progressState = state && interviewFlow ? { ...state, confirmed, currentField: progressFields.find(field => !confirmed[field.id as keyof typeof confirmed]) ?? null } : state;
   const progress = progressState && state && <AidtMaterialProgress state={progressState} fields={progressFields} showUpcoming={stageId === 1 || interviewFlow}
     disabled={disabled} edit={!readOnly && (showTurn || outlinePending) ? async (field, value, revision) => {
@@ -430,7 +434,10 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
     } : undefined} />;
   return <section data-testid="aidt-field-guide" aria-label="步骤进度" className="space-y-3 px-3 py-3 text-14">
     {materialSlot ? createPortal(progress, materialSlot) : progress}
-    <header aria-label="本步引导" className="space-y-2">
+    {interviewFlow ? <p aria-label="访谈提示">{materials.interviewPhase === 1
+      ? "请明确访谈对象和想了解什么，再核对访谈提纲（2–1）。"
+      : materials.interviewPhase === 2 ? "访谈提纲（2–1）已确认。现在可以开始录音或提交访谈笔记。"
+      : "请选取受访者原话并补充当时情境，制作人物发现卡（2–2）。"}</p> : <header aria-label="本步引导" className="space-y-2">
       <h2 className="flex items-center gap-2 text-16 font-semibold"><span aria-hidden className="rounded-full bg-primary/10 px-2 py-1 text-12 text-primary">AI</span>AIDT · {step?.title ?? "生成项目报告"}</h2>
       <p>{step?.summary ?? "汇总前六步成果，完成项目报告。"}</p>
       <p>{artifactConfirmed ? "已生成：" : "最终产出："}{output}</p>
@@ -442,7 +449,7 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
         </div>)}
       {stageId === 1 && showTurn && turnField && <p>{turnField.prompt}</p>}
       {showTurn && turnField && <p className="text-12 text-muted-foreground">每轮只提示当前需要的一项。当前输入：<strong>{turnField.label}</strong>。</p>}
-    </header>
+    </header>}
     {state && <>
       {!!state.exchanges?.length && !reading && <GuideArchive exchanges={state.exchanges} />}
       {discoveryPrompt && !outlinePending && !artifactConfirmed && <p role="status">{discoveryPrompt}</p>}
@@ -469,12 +476,17 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
             return true;
           } catch (cause) { setError(guideError(cause, "本轮回答未保存，请核对后重试。")); }
         }} />}
-      {interviewFlow && <ol aria-label="访谈阶段" className="flex flex-wrap items-center gap-2 rounded-xl border p-3">
-        {phaseNames.map((name, index) => <li key={name} aria-current={index + 1 === materials.interviewPhase ? "step" : undefined}
-          className={"rounded-full border px-3 py-1 text-13 font-semibold " + (index + 1 === materials.interviewPhase ? "bg-foreground text-background" : index + 1 < materials.interviewPhase ? "bg-muted text-success" : "bg-background")}>
-          {index + 1 < materials.interviewPhase ? "✓" : index + 1} {name}</li>)}
+      {interviewFlow && <ol aria-label="访谈阶段" className="flex flex-wrap items-center gap-2 rounded-xl border bg-card p-3">
+        {phaseNames.map((name, index) => <li key={name} className="flex items-center gap-2" aria-current={index + 1 === materials.interviewPhase ? "step" : undefined}>
+          {index > 0 && <span aria-hidden="true" className="text-muted-foreground">→</span>}
+          {index === 1 && materials.interviewPhase === 3 ? <button type="button" disabled={materials.busy} onClick={materials.returnToRecording} className="rounded-full border bg-white px-3 py-1 text-13 font-semibold transition-colors hover:bg-muted">2 {name}</button> : <span className={"rounded-full border px-3 py-1 text-13 font-semibold " + (index + 1 === materials.interviewPhase
+            ? "border-inverse bg-inverse text-inverse-foreground" : index + 1 < materials.interviewPhase
+              ? "border-success bg-muted text-success" : "bg-white text-muted-foreground")}>
+            {index + 1 < materials.interviewPhase ? "✓" : index + 1} {name}
+          </span>}</li>)}
       </ol>}
-      {outlinePending && (!conversationOnly || !!state.proposal || !!round || materials.observation) && <section aria-label={"核对" + outlineName} className="space-y-2">
+      {outlinePending && <section aria-label={"核对" + outlineName} className={interviewFlow ? "space-y-2 rounded-xl border border-border bg-white p-4 shadow-sm" : "space-y-2"}>
+        {interviewFlow && <h3 className="font-semibold">阶段 1/3 · 制定访谈问题</h3>}
         <h3 className="font-medium">{state.proposal ? "核对" + outlineName : materials.observation ? "准备观察计划" : "你们最想问受访者什么？"}</h3>
         {state.proposal?.fieldId === "interviewQuestions" && <AidtInterviewQuestionList adopted={state.proposal.value} observation={materials.observation} />}
         <p>{round ? "回复「继续补充」返回提纲。" : state.proposal ? "可以说想改哪一题，或回复「确认」采用。" : "写下你们想问的问题，也可以说「帮我拟几个」。"}</p>
@@ -501,13 +513,16 @@ function GuideSession({ projectId, stageId, entityId, sessionToken, readOnly, ar
             }}>编辑问题</Button>}</div>}
       </div>}
       {!showTurn && !round && !outlinePending && !artifactConfirmed && !state.proposal && !materialPrompt && <p>{state.waitingFor || state.currentField?.prompt}</p>}
-      {state.confirmed.interviewQuestions && stageId === 2 && <details data-testid="aidt-approved-outline"><summary>已确认的{materials.observation ? "观察计划" : "访谈提纲"}</summary>
+      {!interviewFlow && state.confirmed.interviewQuestions && stageId === 2 && <details data-testid="aidt-approved-outline"><summary>已确认的{materials.observation ? "观察计划" : "访谈提纲"}</summary>
         <AidtInterviewQuestionList adopted={state.confirmed.interviewQuestions} observation={materials.observation} /></details>}
       {materials.recordForm}
       {interviewFlow && materials.interviewPhase === 2 ? <section className="space-y-3 rounded-xl border bg-white p-4 shadow-sm">
-        <h3 className="font-semibold">阶段 2/3 · 执行录音访谈</h3>
-        <p>请带着右侧已确认的访谈提纲采访真实用户。可以录音并实时转写，也可以直接粘贴访谈笔记。</p>
+        <h3 className="font-semibold">阶段 2/3 · 执行录音访谈（实时转录）</h3>
+        <p>按右侧提纲开展访谈。现场访谈可录音并实时转写；已有录音可作为对话附件发送并转写。已有文字笔记可直接粘贴到下方。</p>
         {materials.composerTools}{materials.notesPanel}{materials.transcript}
+      </section> : interviewFlow && materials.interviewPhase === 3 ? <section className="space-y-3 rounded-xl border bg-white p-4 shadow-sm">
+        <h3 className="font-semibold">阶段 3/3 · 制作人物发现卡（2–2）</h3>
+        {materials.discoveryPanel}
       </section> : <>{materials.transcript}{materials.composerTools}</>}
 
       {!interviewFlow && !round && !!Object.keys(state.confirmed).length && !artifactConfirmed && <details className="text-13"><summary className="cursor-pointer">已核对的材料（{Object.keys(state.confirmed).length}）</summary><dl className="mt-2 space-y-2">{Object.entries(state.confirmed).map(([id, value]) => <div key={id}><dt className="font-medium">{label(id)}</dt><dd className="whitespace-pre-wrap break-words">{aidtGuideDisplayValue(id, value)}</dd></div>)}</dl></details>}
