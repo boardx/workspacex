@@ -9,6 +9,10 @@
  *   · 读侧：`getProjectKnowledge.canPromoteToOrg` 只对 lead / admin 为 true；`getOrgKnowledge` 任何组织成员可读，外人 KG_NOT_VISIBLE。
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { applyOntologyBatch } from "../../src/application/knowledge-graph/apply-ontology-batch";
+import { KG_PROJECT_INGESTION_ACTION_TYPE } from "../../src/domain/knowledge-graph/extraction";
+import { PgOntologyStore } from "../../src/infrastructure/knowledge-graph/pg-ontology-store";
+import { PgProjectEvidenceRepository } from "../../src/infrastructure/project/pg-project-evidence-repository";
 import { runExtractionTick } from "../../src/application/knowledge-graph/extract-message-knowledge";
 import { newKgId } from "../../src/application/knowledge-graph/ids";
 import type { PromotionDeps } from "../../src/application/knowledge-graph/promote-to-personal";
@@ -140,4 +144,43 @@ describe("B2-S4 记到组织记忆", () => {
     expect(k.revision).toBeGreaterThanOrEqual(3);
     await expect(getOrgKnowledge(deps, { userId: "u-stranger", orgId: ORG_ID })).rejects.toMatchObject({ code: "KG_NOT_VISIBLE" });
   });
+});
+
+
+it("publishes a statement supported by current project material and rejects withdrawn material", async () => {
+  const evidence = new PgProjectEvidenceRepository(db);
+  const statement = "一线白板记录表明验收需验证托运流程";
+  const withdrawnStatement = "访谈记载的企划预算下限为 20 万元";
+  const valid = await evidence.upsert({
+    orgId: ORG_ID, projectId: PROJECT, sourceKind: "whiteboard_note", resourceId: "test-board-kg-b2-org",
+    sourceRef: "test-board-kg-b2-org:note", excerpt: statement, locator: {}, resourceTitle: "测试白板", speakerLabel: null,
+  });
+  const withdrawn = await evidence.upsert({
+    orgId: ORG_ID, projectId: PROJECT, sourceKind: "interview_segment", resourceId: "test-interview-kg-b2-org",
+    sourceRef: "test-interview-kg-b2-org:segment", excerpt: withdrawnStatement, locator: {}, resourceTitle: "测试访谈", speakerLabel: null,
+  });
+  const candidate = (id: string, statement: string, evidenceId: string, kind: "whiteboard_note" | "interview_segment", ref: string) => ({
+    id, claimKind: "fact" as const, statement, status: "proposed" as const, confidence: 0.9,
+    evidence: [{ evidenceId, sourceKind: kind, sourceRef: ref, excerpt: statement, stance: "supporting" as const }],
+  });
+  const claimed = await applyOntologyBatch(new PgOntologyStore(db), ORG_ID, null, {
+    actionId: "act-kg-b2-org-material-test", scope: { kind: "project", id: PROJECT },
+    actor: { kind: "model", id: "kg-extractor" }, actionType: KG_PROJECT_INGESTION_ACTION_TYPE,
+    sourceRef: valid.id, pipelineVersion: "kg-test@1", objects: [], edges: [],
+    claims: [candidate("kg-b2-org-current", statement, valid.id, "whiteboard_note", "test-board-kg-b2-org:note"),
+      candidate("kg-b2-org-withdrawn", withdrawnStatement, withdrawn.id, "interview_segment", "test-interview-kg-b2-org:segment")],
+  });
+  expect(claimed.outcome).toBe("accepted");
+  expect(await evidence.revokeBySource(ORG_ID, "interview_segment", "test-interview-kg-b2-org")).toBe(1);
+  const result = await promoteToOrg(deps, { orgId: ORG_ID, userId: "u-admin", projectId: PROJECT,
+    claimIds: ["kg-b2-org-current", "kg-b2-org-withdrawn"] });
+  expect(result.results).toMatchObject([
+    { claimId: "kg-b2-org-current", outcome: "promoted" },
+    { claimId: "kg-b2-org-withdrawn", outcome: "rejected", code: "KG_EVIDENCE_REVOKED" },
+  ]);
+  const organization = await getOrgKnowledge(deps, { orgId: ORG_ID, userId: "u-mem" });
+  expect(organization.claims).toEqual(expect.arrayContaining([
+    expect.objectContaining({ statement, derivedFromClaimId: "kg-b2-org-current" }),
+  ]));
+  expect(organization.claims.some((entry) => entry.statement === withdrawnStatement)).toBe(false);
 });

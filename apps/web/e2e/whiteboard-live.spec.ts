@@ -3,7 +3,10 @@ import {expectBoardSynced} from './support/board-sync-status';
 import { writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { expect, test, type Page, type APIRequestContext } from '@playwright/test';
+import { WHITEBOARD_COLLABORATION_LIMITS } from '@repo/contracts/whiteboard-collaboration';
+import { WHITEBOARD_SYNC, type WhiteboardClientMessage, type WhiteboardServerMessage } from '@repo/contracts/whiteboard-sync';
 import { SESSION_TOKEN_STORAGE_KEY } from '../lib/api-client';
 import { resolveObjectPath } from '../../api/src/infrastructure/storage/object-store-path';
 import { FULLSTACK_E2E } from './fullstack-smoke-fixture';
@@ -43,6 +46,121 @@ async function archiveBoard(api: APIRequestContext, token: string, boardId: stri
   if (!current.archived) await request(api, token, 'PATCH', `/whiteboards/${boardId}`, {archived: true, expectedLifecycleRevision: current.lifecycleRevision});
 }
 async function synced(page:Page){await expect(page.getByTestId('collaborative-editor')).toBeVisible({timeout:30_000});await expectBoardSynced(page,30_000,true);}
+
+function observePresence(page: Page, boardId: string, actorId: string) {
+  const syncPath = WHITEBOARD_SYNC.path.replace(':boardId', boardId);
+  type Peer = Extract<WhiteboardServerMessage, { type: 'presence' }>['peers'][number];
+  let actorPeers: Peer[] = [];
+  let presenceFrames = 0;
+  let maximumActorEntries = 0;
+  let lastAwareness = 0;
+  page.on('websocket', socket => {
+    if (new URL(socket.url()).pathname !== syncPath) return;
+    socket.on('framereceived', ({ payload }) => {
+      const frame = JSON.parse(payload.toString()) as WhiteboardServerMessage;
+      if (frame.type !== 'presence') return;
+      actorPeers = frame.peers.filter(peer => peer.actorId === actorId);
+      maximumActorEntries = Math.max(maximumActorEntries, actorPeers.length);
+      presenceFrames++;
+    });
+    socket.on('framesent', ({ payload }) => {
+      const frame = JSON.parse(payload.toString()) as WhiteboardClientMessage;
+      if (frame.type === 'awareness') lastAwareness = Date.now();
+    });
+  });
+  return {
+    peers: () => actorPeers,
+    presenceFrames: () => presenceFrames,
+    maximumActorEntries: () => maximumActorEntries,
+    lastAwareness: () => lastAwareness,
+  };
+}
+
+async function movePointerToBoardCenter(page: Page) {
+  const surface = await page.getByTestId('board-live-surface').boundingBox();
+  if (!surface) throw new Error('The whiteboard surface is not visible');
+  await page.mouse.move(surface.x + surface.width / 2, surface.y + surface.height / 2);
+}
+
+test('idle collaborators stay online and two tabs share one presence entry', async ({ browser, request: api, baseURL }) => {
+  test.setTimeout(180_000);
+  const [ownerSession, editorSession] = await Promise.all([
+    browser.newContext({ baseURL, locale: 'zh-CN' }),
+    browser.newContext({ baseURL, locale: 'zh-CN' }),
+  ]);
+  let ownerToken: string | undefined;
+  let boardId: string | undefined;
+  try {
+    const owner = await ownerSession.newPage();
+    const editor = await editorSession.newPage();
+    const [authenticatedOwner, authenticatedEditor] = await Promise.all([login(owner, 'OWNER'), login(editor, 'EDITOR')]);
+    ownerToken = authenticatedOwner;
+    expect(authenticatedEditor).not.toBe(ownerToken);
+
+    const created = await request(api, ownerToken, 'POST', '/whiteboards', {
+      requestId: randomUUID(), name: `Presence regression ${randomUUID()}`,
+    });
+    boardId = (await created.json() as { id: string }).id;
+    const editorId = required('WHITEBOARD_EDITOR_USER_ID');
+    await request(api, ownerToken, 'PUT', `/whiteboards/${boardId}/members`, { userId: editorId, role: 'editor' });
+
+    const observing = observePresence(owner, boardId, editorId);
+    const sending = observePresence(editor, boardId, editorId);
+    const route = `/studio/board/${boardId}`;
+    await Promise.all([owner.goto(route), editor.goto(route)]);
+    await Promise.all([synced(owner), synced(editor)]);
+    await expect.poll(() => observing.peers()).toHaveLength(1);
+    const displayName = observing.peers()[0]!.displayName;
+    const remoteMember = owner.getByRole('button', { name: `跟随${displayName}（成员）`, exact: true });
+    await expect(remoteMember).toHaveCount(1);
+
+    await test.step('two connected tabs for the editor share one participant entry', async () => {
+      const duplicate = await editorSession.newPage();
+      const duplicateWire = observePresence(duplicate, boardId!, editorId);
+      const previousFrame = observing.presenceFrames();
+      await duplicate.goto(route);
+      await synced(duplicate);
+      await expect.poll(duplicateWire.presenceFrames).toBeGreaterThan(0);
+      await expect.poll(observing.presenceFrames).toBeGreaterThan(previousFrame);
+      await expect.soft(remoteMember).toHaveCount(1);
+      expect.soft(observing.maximumActorEntries(), 'both tabs appear as a single actor on the wire').toBe(1);
+      await duplicate.close();
+    });
+
+    await test.step('cursor expires while the idle editor stays visible', async () => {
+      await movePointerToBoardCenter(editor);
+      await expect.poll(() => observing.peers().some(peer => peer.cursor !== null)).toBe(true);
+      await expect.poll(sending.lastAwareness).toBeGreaterThan(0);
+
+      const ttl = WHITEBOARD_COLLABORATION_LIMITS.presenceTtlMs;
+      const deadline = Date.now() + ttl + 6_000;
+      while (Date.now() < deadline) {
+        expect(observing.peers()).toHaveLength(1);
+        expect(await remoteMember.count()).toBe(1);
+        await sleep(2_000);
+      }
+      expect(Date.now() - sending.lastAwareness()).toBeGreaterThan(ttl);
+      // A fresh presence broadcast after the TTL rules out a stale participant list.
+      const previousFrame = observing.presenceFrames();
+      await movePointerToBoardCenter(owner);
+      await expect.poll(observing.presenceFrames).toBeGreaterThan(previousFrame);
+      expect(observing.peers(), 'the latest presence still includes the idle editor').toMatchObject([{ cursor: null }]);
+      await expect(remoteMember).toHaveCount(1);
+    });
+
+    await test.step('the editor goes offline after the last tab closes', async () => {
+      await editor.close();
+      await expect.poll(observing.peers).toHaveLength(0);
+      await expect(remoteMember).toHaveCount(0);
+    });
+  } finally {
+    try {
+      if (boardId && ownerToken) await archiveBoard(api, ownerToken, boardId);
+    } finally {
+      await Promise.all([ownerSession.close(), editorSession.close()]);
+    }
+  }
+});
 
 test('realtime presence field convergence',async({browser,request:api,baseURL})=>{
   const ownerContext=await browser.newContext({baseURL}),editorContext=await browser.newContext({baseURL}),viewerContext=await browser.newContext({baseURL});
@@ -227,23 +345,26 @@ test('comments anchor ACL',async({browser,request:api,baseURL})=>{
   }finally{try{if(boardId&&ownerToken)await archiveBoard(api,ownerToken,boardId);}finally{await Promise.all([ownerContext.close(),commenterContext.close()]);}}
 });
 
-test('undo offline reconnect recovery',async({browser,request:api,baseURL})=>{
+test('undo offline reconnect recovery',async({browser,request:api,baseURL},info)=>{
   const context=await browser.newContext({baseURL}),owner=await context.newPage();let boardId:string|undefined,token:string|undefined;
   owner.setDefaultTimeout(15_000);
   try{
     token=await login(owner,'OWNER');const created=await request(api,token,'POST','/whiteboards',{requestId:randomUUID(),name:`Offline undo ${randomUUID()}`});boardId=(await created.json() as {id:string}).id;
-    const geometry={x:100,y:100,width:180,height:140,rotation:0},object=(id:string,text:string)=>({id,schemaVersion:1,kind:'sticky',geometry,text,style:{},parentId:null,orderKey:id});
+    const object=(id:string,text:string,x:number)=>({id,schemaVersion:1,kind:'sticky',geometry:{x,y:180,width:220,height:140,rotation:0},text,style:{},parentId:null,orderKey:id});
     await request(api,token,'POST',`/whiteboards/${boardId}/commands`,{requestId:randomUUID(),epoch:1,commands:[
-      {type:'create',object:object('undo-target','offline target')},{type:'create',object:object('undo-peer','reference peer')},
-      {type:'create',object:{...object('undo-edge','reference edge'),kind:'connector',connector:{from:'undo-target',to:'undo-peer',semanticRelation:'references'}}},
+      {type:'create',object:object('undo-target','offline target',120)},{type:'create',object:object('undo-peer','reference peer',440)},
+      {type:'create',object:{...object('undo-edge','reference edge',120),kind:'connector',connector:{from:'undo-target',to:'undo-peer',semanticRelation:'references'}}},
     ]});
     await owner.goto(`/studio/board/${boardId}`);await synced(owner);
     await expect(owner.getByTestId('board-a11y-object-undo-target')).toBeVisible();await expect(owner.getByTestId('board-a11y-object-undo-edge')).toBeAttached();
     await context.setOffline(true);await expect(owner.getByText(/连接中断/)).toBeVisible({timeout:20_000});
     const target=owner.getByTestId('board-a11y-object-undo-target');await target.focus();await target.press('Enter');await owner.getByLabel('对象文字',{exact:true}).press('Escape');await owner.getByRole('button',{name:'删除对象'}).click();await expect(target).toHaveCount(0);await expect(owner.getByTestId('board-a11y-object-undo-edge')).toHaveCount(0);
     await owner.getByRole('button',{name:'撤销',exact:true}).click();await expect(owner.getByTestId('board-a11y-object-undo-target')).toBeAttached();await expect(owner.getByTestId('board-a11y-object-undo-edge')).toBeAttached();await expect(owner.getByText('撤销已在本地应用，正在等待服务器确认')).toBeVisible();
-    await context.setOffline(false);await owner.getByTestId('board-retry-sync').click();await expect(owner.getByText(/撤销已由服务器确认 · 序列/)).toBeVisible({timeout:30_000});
+    await owner.screenshot({path:info.outputPath('whiteboard-offline-edit.png')});
+    await context.setOffline(false);
+    await expect(owner.getByText(/撤销已由服务器确认 · 序列/)).toBeVisible({timeout:30_000});
     await owner.reload();await synced(owner);await expect(owner.getByTestId('board-a11y-object-undo-target')).toBeAttached();await expect(owner.getByTestId('board-a11y-object-undo-edge')).toBeAttached();
+    await owner.screenshot({path:info.outputPath('whiteboard-reconnected.png')});
     const baseCheckpoint=await request(api,token,'POST',`/whiteboards/${boardId}/checkpoints`,{requestId:randomUUID()}),baseManifest=(await baseCheckpoint.json() as {manifest:{checkpointId:string;epoch:number;seq:number}}).manifest;
     await request(api,token,'POST',`/whiteboards/${boardId}/commands`,{requestId:randomUUID(),epoch:baseManifest.epoch,commands:[{type:'style',id:'undo-target',style:{fill:'#fde68a'}}]});
     const corruptCheckpoint=await request(api,token,'POST',`/whiteboards/${boardId}/checkpoints`,{requestId:randomUUID()}),corruptManifest=(await corruptCheckpoint.json() as {manifest:{checkpointId:string;epoch:number;seq:number;objectKey:string}}).manifest;
@@ -255,7 +376,7 @@ test('undo offline reconnect recovery',async({browser,request:api,baseURL})=>{
 });
 
 
-test('multi-user undo redo preserves the other editor and survives reload', async ({browser, request: api, baseURL}) => {
+test('multi-user undo redo preserves the other editor and survives reload', async ({browser, request: api, baseURL}, info) => {
   const ownerContext = await browser.newContext({baseURL}), editorContext = await browser.newContext({baseURL});
   const owner = await ownerContext.newPage(), editor = await editorContext.newPage();
   let boardId: string | undefined, token: string | undefined;
@@ -264,7 +385,7 @@ test('multi-user undo redo preserves the other editor and survives reload', asyn
     boardId = (await (await request(api, token, 'POST', '/whiteboards', {requestId: randomUUID(), name: `Independent undo ${randomUUID()}`})).json() as {id: string}).id;
     await request(api, token, 'PUT', `/whiteboards/${boardId}/members`, {userId: required('WHITEBOARD_EDITOR_USER_ID'), role: 'editor'});
     await request(api, token, 'POST', `/whiteboards/${boardId}/commands`, {requestId: randomUUID(), epoch: 1, commands: ['owner', 'editor'].map((actor, index) => ({type: 'create', object: {
-      id: `${actor}-note`, schemaVersion: 1, kind: 'sticky', geometry: {x: 120 + index * 240, y: 180, width: 180, height: 140, rotation: 0},
+      id: `${actor}-note`, schemaVersion: 1, kind: 'sticky', geometry: {x: 120 + index * 300, y: 180, width: 240, height: 140, rotation: 0},
       text: `${actor} original`, style: {}, parentId: null, orderKey: actor,
     }}))});
     await Promise.all([owner, editor].map(async page => {await page.goto(`/studio/board/${boardId}`); await synced(page);}));
@@ -293,6 +414,10 @@ test('multi-user undo redo preserves the other editor and survives reload', asyn
     await assertBoth('owner changed', 'editor changed');
     await Promise.all([owner, editor].map(async page => {await page.reload(); await synced(page);}));
     await assertBoth('owner changed', 'editor changed');
+    await Promise.all([
+      owner.screenshot({path: info.outputPath('whiteboard-owner.png')}),
+      editor.screenshot({path: info.outputPath('whiteboard-editor.png')}),
+    ]);
   } finally {
     try {if (boardId && token) await archiveBoard(api, token, boardId);}
     finally {await Promise.all([ownerContext.close(), editorContext.close()]);}

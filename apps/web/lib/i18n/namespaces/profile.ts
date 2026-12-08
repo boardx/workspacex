@@ -2,7 +2,7 @@
 export const profileZhCN = {
   "profile.title": "个人资料",
   "profile.logout": "退出",
-  "profile.brainTitle": "我的 Brain",
+  "profile.brainTitle": "我的记忆",
   "profile.brainHint": "长期记忆 / 对话里记下的",
   "profile.billingHint": "个人额度、订阅与支付渠道",
   "profile.nameRequired": "姓名不能为空",
@@ -51,7 +51,7 @@ export const profileZhCN = {
 export const profileEn: Record<keyof typeof profileZhCN, string> = {
   "profile.title": "Profile",
   "profile.logout": "Sign out",
-  "profile.brainTitle": "My Brain",
+  "profile.brainTitle": "My memory",
   "profile.brainHint": "Long-term memory / Saved from conversations",
   "profile.billingHint": "Personal credits, subscription and payment methods",
   "profile.nameRequired": "Name cannot be empty",

@@ -5,6 +5,8 @@ import * as React from "react";
 import { useI18n } from "@/lib/i18n/provider";
 import { displaySurveyMessage, type SurveyDisplayMessage } from "@/lib/survey/display-message";
 import { displaySurveyDiagnostic } from "@/lib/survey/display-diagnostic";
+import { SurveyQuestionRenderer } from "./question-renderer";
+import { isSurveyPageElement } from "@repo/contracts/survey";
 import { parseSurveyDesignMarkdown } from "@repo/contracts/survey-source";
 import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogTrigger } from "@/components/ui/dialog";
 
@@ -66,15 +68,16 @@ export function MarkdownSurveyEditor({ value, locked, onChange, onPreview }: {
             <DialogTitle>{t("survey.design.markdownReview")}</DialogTitle>
             <DialogDescription>{t("survey.design.markdownReviewHint")}</DialogDescription>
             <div className="grid gap-5 md:grid-cols-2">
-              <textarea aria-label={t("survey.design.reviewMarkdown")} readOnly={locked} value={value} onChange={(event) => editText(event.target.value)} className="min-h-80 rounded-md border border-border p-4 font-mono text-13" />
-              <section aria-label={t("survey.design.renderedPreview")} className="space-y-4 rounded-md border border-border p-4">
+              <textarea aria-label={t("survey.design.reviewMarkdown")} readOnly={locked} value={value} onChange={(event) => editText(event.target.value)} className="min-h-80 min-w-0 w-full rounded-md border border-border p-4 font-mono text-13" />
+              <section aria-label={t("survey.design.renderedPreview")} className="min-w-0 space-y-4 break-words rounded-md border border-border p-4">
                 {parsed.ok ? <>
                   <h2 className="text-18 font-semibold">{parsed.draft.title}</h2>
-                  <p className="text-12 text-muted-foreground">{t("survey.design.markdownCount", { count: parsed.draft.questions.length })}</p>
-                  {parsed.draft.questions.map((question, index) => <article key={question.id} className="space-y-2 border-t border-border pt-3">
-                    <h3>{index + 1}. {question.title}{question.required ? " *" : ""}</h3>
-                    {question.options?.map((option, i) => <p key={i} className="text-13 text-muted-foreground">○ {option}</p>)}
-                  </article>)}
+                  <p className="text-12 text-muted-foreground">{t("survey.design.markdownCount", { count: parsed.draft.questions.filter(question => !isSurveyPageElement(question)).length })}</p>
+                  {parsed.draft.questions.map(question => (
+                    <fieldset key={question.id} disabled className="min-w-0 border-t border-border pt-3">
+                      <SurveyQuestionRenderer question={question} onChange={() => undefined} />
+                    </fieldset>
+                  ))}
                 </> : <div role="alert">{parsed.diagnostics.map((entry, index) => <p key={index}>{t("survey.design.diagnosticLine", { line: entry.line, message: displaySurveyDiagnostic(entry.message, t) })}</p>)}</div>}
               </section>
             </div>

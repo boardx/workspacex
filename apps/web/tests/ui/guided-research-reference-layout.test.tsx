@@ -35,6 +35,20 @@ describe("guided research reference layout", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("待保存");
   });
+  it("keeps the first visible chapter selected when moving an unsorted outline twice", () => {
+    const state = runtimeFixture("report");
+    state.outline = [30, 10, 20].map(order => ({
+      ...state.outline[0]!, id: String(order), title: `Chapter ${order}`, order,
+    }));
+    render(<ResearchChaptersWorkspace runtime={state} disabled={false} onSave={vi.fn()} onOptimize={vi.fn()} />);
+    const move = screen.getByRole("button", { name: "章节下移" });
+    for (const position of [1, 2]) {
+      expect(screen.getByRole("button", { name: `${position}. Chapter 10` })).toHaveAttribute("aria-pressed", "true");
+      fireEvent.click(move);
+    }
+    expect(screen.getByRole("button", { name: "3. Chapter 10" })).toHaveAttribute("aria-pressed", "true");
+    expect(move).toBeDisabled();
+  });
   it("lists report chapters with their subsections", () => {
     const state = runtimeFixture("report");
     state.outline[0]!.subsections = [{ id: "sub1", title: "准入政策", questions: ["有哪些要求？"] }];
@@ -156,7 +170,7 @@ describe("guided research reference layout", () => {
     expect(screen.queryByRole("button", { name: "上传文件" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "录音" })).not.toBeInTheDocument();
     expect(screen.queryByText("草稿与重新生成")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "确认并继续" }));
+    fireEvent.click(screen.getByRole("button", { name: "下一步：研究计划" }));
     expect(onContinue).toHaveBeenCalledOnce();
   });
 
