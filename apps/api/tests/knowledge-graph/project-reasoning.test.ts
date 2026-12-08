@@ -197,3 +197,20 @@ it("keeps expired claims and unresolved premises out of current reasoning", () =
   expect(out.chains).toEqual([]);
   expect(out.gaps.map(({ claimId, kind }) => ({ claimId, kind }))).toEqual([{ claimId: current.id, kind: "no_evidence" }]);
 });
+
+it("does not repeat copied evidence already cited by a decision premise", () => {
+  const statement = "上线前两个工作日需要复核";
+  const fact = claim("fact", "fact", statement);
+  const decision = claim("decision", "decision", statement);
+  const shared = anchor("whiteboard_note", { evidenceId: "original", excerpt: statement });
+  const independent = anchor("interview_segment", { evidenceId: "interview", excerpt: statement });
+  const result = computeProjectReasoning(input({
+    claims: [fact, decision],
+    edges: [edge("copied", "decision", "fact", "derived_from")],
+    evidence: { fact: [shared], decision: [shared, independent] },
+  }));
+  expect(result.chains[0]?.steps.map((step) => step.evidenceIds)).toEqual([
+    ["original"], ["interview"], ["original", "interview"],
+  ]);
+  expect(result.gaps).toEqual([]);
+});
