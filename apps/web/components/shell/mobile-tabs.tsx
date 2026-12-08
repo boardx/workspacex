@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { useOptionalSession } from "@/components/session/session-provider";
 import { usePlatformAccess } from "@/lib/live-platform-access";
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { NavigationUnreadBadge, usePreviewNavigation } from "./preview-navigation";
 
 const TABS = [
   ...TOP_LEVEL_NAV_ITEMS.filter((item) => ["chat", "aidt", "projects"].includes(item.key)),
@@ -16,7 +17,7 @@ const TABS = [
   { key: "me", label: "我", href: "/profile", icon: User },
 ];
 
-const TAB_CLASS = "flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 transition-colors duration-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
+const TAB_CLASS = "relative flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 transition-colors duration-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
 const TAB_ACTIVE = "bg-accent font-semibold text-accent-foreground";
 const TAB_IDLE = "text-muted-foreground hover:bg-muted hover:text-background-foreground";
 
@@ -61,9 +62,16 @@ export function MobileTabs({ organization, account, feedback, viewer }: {
 }) {
   const { t: translate } = useI18n();
   const pathname = usePathname();
-  const activeTab = TABS.find((tab) => isNavDestination(pathname, tab.href))
-    ?? (isNavDestination(pathname, PERSONAL_BILLING_ENTRY.href) ? TABS.find((tab) => tab.key === "me") : undefined);
-  const directoryActive = viewer && !activeTab && navSegmentsForViewer(viewer)
+  const previewNavigation = usePreviewNavigation();
+  const tabs = previewNavigation
+    ? TABS.flatMap((item) => item.key === previewNavigation.afterKey ? [item, previewNavigation.item] : [item])
+    : TABS;
+  const visibleTabs = tabs.filter((tab) => !previewNavigation?.visibleKeys || previewNavigation.visibleKeys.includes(tab.key));
+  const activeTab = visibleTabs.find((tab) =>
+    previewNavigation?.destinations?.[tab.key]?.active ?? (isNavDestination(pathname, tab.href)
+      || (tab.key === "me" && isNavDestination(pathname, PERSONAL_BILLING_ENTRY.href))));
+  const directoryViewer = previewNavigation?.visibleKeys ? undefined : viewer;
+  const directoryActive = directoryViewer && !activeTab && navSegmentsForViewer(directoryViewer)
     .some((group) => group.items.some((item) => isNavDestination(pathname, item.href)));
   return (
     <nav
@@ -72,28 +80,40 @@ export function MobileTabs({ organization, account, feedback, viewer }: {
       className="flex h-14 shrink-0 items-stretch border-t border-border bg-card md:hidden"
     >
       {organization && <div className="flex flex-1 items-center justify-center">{organization}</div>}
-      {TABS.map((t) => {
+      {visibleTabs.map((t) => {
+        const destination = previewNavigation?.destinations?.[t.key];
         const active = activeTab?.key === t.key;
         const Icon = t.icon;
+        const label = navigationLabel(t.key, t.label, translate);
+        const previewUnread = previewNavigation?.item.key === t.key && previewNavigation.unread > 0
+          ? previewNavigation
+          : null;
         return (
           <Link
             key={t.key}
-            href={t.href}
+            href={destination?.href ?? t.href}
+            onClick={destination ? (event) => {
+              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              event.preventDefault();
+              destination.open();
+            } : undefined}
             data-testid={`mobile-tab-${t.key}`}
             aria-current={active ? "page" : undefined}
+            aria-label={previewUnread ? `${label}，${previewUnread.unreadLabel}` : undefined}
             className={cn(
               TAB_CLASS,
               // Keep the fixed shortcut on roomy mobile screens, and keep the full directory available on phones.
-              viewer && t.key === "aidt" && "max-sm:hidden",
+              directoryViewer && t.key === "aidt" && "max-sm:hidden",
               active ? TAB_ACTIVE : TAB_IDLE,
             )}
           >
             <Icon aria-hidden className="h-5 w-5" />
-            <span className="text-10">{navigationLabel(t.key, t.label, translate)}</span>
+            <span className="text-10">{label}</span>
+            {previewUnread && <NavigationUnreadBadge count={previewUnread.unread} label={previewUnread.unreadLabel} />}
           </Link>
         );
       })}
-      {viewer && (
+      {directoryViewer && (
         <Dialog>
           <DialogTrigger asChild>
             <button type="button" data-testid="mobile-apps" className={cn(TAB_CLASS, directoryActive ? TAB_ACTIVE : cn(TAB_IDLE, activeTab?.key === "aidt" && "max-sm:bg-accent max-sm:font-semibold max-sm:text-accent-foreground"))}>
@@ -103,7 +123,7 @@ export function MobileTabs({ organization, account, feedback, viewer }: {
           </DialogTrigger>
           <DialogContent data-testid="mobile-app-directory" aria-describedby={undefined}>
             <DialogTitle>{translate("ui.workspaceApps")}</DialogTitle>
-            <MobileAppDirectory viewer={viewer} pathname={pathname} />
+            <MobileAppDirectory viewer={directoryViewer} pathname={pathname} />
           </DialogContent>
         </Dialog>
       )}

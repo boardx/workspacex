@@ -476,10 +476,11 @@ it("opens a card in its own conversation with a separate route to the scoped nat
   window.history.replaceState(null, "", "/aidt/p?step=1&entity=card");
   mocks.resolve.mockResolvedValue({ threadId: "native", skillName: "理解", versionId: "v1" });
   render(<ChatHostConversationContext.Provider value={{ target: null, render: () => <div>旧版工具</div> }}>
-    <ProjectAidtChat projectId="p" step={AIDT_STEPS[0]} thread={null} entityId="card" guide={<p>卡片进度</p>} />
+    <ProjectAidtChat projectId="p" step={AIDT_STEPS[0]} thread={null} entityId="card" guide={<p>卡片进度</p>} renderProblemCandidates={() => <button>生成三个候选命题</button>} />
   </ChatHostConversationContext.Provider>);
   expect(await screen.findByText("卡片进度")).toBeVisible();
   expect(screen.getAllByRole("textbox")).toHaveLength(1);
+  expect(screen.getByRole("button", { name: "生成三个候选命题" })).toBeVisible();
   expect(screen.queryByText("旧版工具")).toBeNull();
   const href = new URL(screen.getByRole("link", { name: /工具与历史对话/ }).getAttribute("href")!, window.location.href);
   expect(href.searchParams.get("entity")).toBe("card");

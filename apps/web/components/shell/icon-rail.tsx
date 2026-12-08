@@ -13,6 +13,7 @@ import { PersonalMenu } from "./personal-menu";
 import { cn } from "@/lib/utils";
 import { FeedbackButton } from "@/components/feedback/feedback-button";
 import { RailNotifications } from "./rail-notifications";
+import { NavigationUnreadBadge, usePreviewNavigation } from "./preview-navigation";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 /**
@@ -45,6 +46,7 @@ export function IconRail({
   const { t } = useI18n();
   const pathname = usePathname();
   const scrollArea = useRef<HTMLDivElement>(null);
+  const previewNavigation = usePreviewNavigation();
   // 一级入口按当前登录者过滤（「组织后台」只对组织管理员、「平台后台」只对平台运维，
   // 2026-09-20 人类要求）。
   // 判定不写在这里——`navSegmentsForViewer` 是单一事实源，见 `lib/navigation.ts`。
@@ -68,7 +70,7 @@ export function IconRail({
     } else if (activeBounds.top < viewportBounds.top) {
       viewport.scrollTop -= Math.ceil(viewportBounds.top - activeBounds.top);
     }
-  }, [pathname, access?.platformOperator, identity.orgRole]);
+  }, [pathname, access?.platformOperator, identity.orgRole, previewNavigation]);
 
   return (
     <TooltipProvider delayDuration={300}>
@@ -112,7 +114,10 @@ export function IconRail({
         className="scrollbar-none flex min-h-0 w-full flex-1 flex-col items-center overflow-y-auto overscroll-contain px-1.5 py-1"
       >
       {segments.map((seg, i) => {
-        const items = seg.items;
+        const candidates = previewNavigation
+          ? seg.items.flatMap((item) => item.key === previewNavigation.afterKey ? [item, previewNavigation.item] : [item])
+          : seg.items;
+        const items = candidates.filter((item) => !previewNavigation?.visibleKeys || previewNavigation.visibleKeys.includes(item.key));
         if (items.length === 0) return null;
         return (
           <div
@@ -127,18 +132,27 @@ export function IconRail({
           >
             {seg.label && <span aria-hidden title={seg.label} className="truncate px-1 text-center text-10 font-medium text-muted-foreground">{seg.label}</span>}
             {items.map((item) => {
-              const active = isNavDestination(pathname, item.href);
+              const destination = previewNavigation?.destinations?.[item.key];
+              const active = destination?.active ?? isNavDestination(pathname, item.href);
               const Icon = item.icon;
+              const previewUnread = previewNavigation?.item.key === item.key && previewNavigation.unread > 0
+                ? previewNavigation
+                : null;
               return (
                 <Tooltip key={item.key}>
                   <TooltipTrigger asChild>
                     <Link
-                      href={item.href}
+                      href={destination?.href ?? item.href}
+                      onClick={destination ? (event) => {
+                        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                        event.preventDefault();
+                        destination.open();
+                      } : undefined}
                       data-testid={`rail-${item.key}`}
                       aria-current={active ? "page" : undefined}
-                      aria-label={item.label}
+                      aria-label={previewUnread ? `${item.label}，${previewUnread.unreadLabel}` : item.label}
                       className={cn(
-                        "flex h-11 w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-control px-1 transition-colors duration-base",
+                        "relative flex h-11 w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-control px-1 transition-colors duration-base",
                         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                         active
                           ? "bg-accent font-semibold text-accent-foreground"
@@ -147,10 +161,11 @@ export function IconRail({
                     >
                       <Icon aria-hidden className="size-4 shrink-0" />
                       <span aria-hidden className="block max-w-full truncate text-11">{item.label}</span>
+                      {previewUnread && <NavigationUnreadBadge count={previewUnread.unread} label={previewUnread.unreadLabel} />}
                     </Link>
                   </TooltipTrigger>
                   <TooltipContent side="right" data-testid={`rail-tooltip-${item.key}`}>
-                    {item.label}
+                    {previewUnread ? `${item.label} · ${previewUnread.unreadLabel}` : item.label}
                   </TooltipContent>
                 </Tooltip>
               );

@@ -17,7 +17,7 @@
  */
 import type { PinnedSkillVersion, WorkflowInstanceStatus } from "@repo/contracts/workflow-runtime";
 import { EffectInFlightError, EffectPermissionBlockedError, type EffectGateway } from "./effect-gateway";
-import { defaultGatePreview, deriveGates, gateIdOf, skippedByDenial, type GateEffectPreview } from "./human-gate-state";
+import { defaultGatePreview, WORKFLOW_ASSIGNED_APPROVER_ROLE, deriveGates, gateIdOf, skippedByDenial, type GateEffectPreview } from "./human-gate-state";
 import { isTerminal } from "./instance-projection";
 import { WorkflowLeaseLostError } from "./workflow-errors";
 import type { PinnedWorkflowInstance, WorkflowDefinitionRepository, WorkflowInstanceRepository, WorkflowLease, WorkflowLeaseStore } from "./workflow-ports";
@@ -37,9 +37,17 @@ export interface StageExecution {
 
 /** 阶段可选的门预览（gate_opened 事件内容）；不得含密钥/凭证（I-15）。 */
 export type StageGatePreview = (exec: Omit<StageExecution, "approval">) => GateEffectPreview | Promise<GateEffectPreview>;
+export type StageGateSetup = (exec: Omit<StageExecution, "approval">) => Promise<{
+  effectPreview: GateEffectPreview;
+  assignedUserId: string;
+}>;
+export interface StageRunnerOptions {
+  gatePreview?: StageGatePreview;
+  gateSetup?: StageGateSetup;
+}
 
 export type StageWork = (exec: StageExecution) => Promise<{ label: string; content: Record<string, unknown> }>;
-export type StageRunner = (stageId: string, work: StageWork, opts?: { gatePreview?: StageGatePreview }) => Promise<{ outputId: string }>;
+export type StageRunner = (stageId: string, work: StageWork, opts?: StageRunnerOptions) => Promise<{ outputId: string }>;
 
 /** 图驱动端口：按实例冻结的 graphRef 执行；有 checkpoint 则从 checkpoint 续跑。 */
 export interface WorkflowGraphDriver {
@@ -157,7 +165,7 @@ export async function runInstance(deps: RunInstanceDeps, lease: WorkflowLease): 
   const skipped = skippedByDenial(definition, gates.values());
 
   /** WF05：返回审批决定（可继续）；门未开 → 开门并挂起；门未决 → 挂起。 */
-  const passGate = async (stageId: string, attempt: number, gatePreview?: StageGatePreview) => {
+  const passGate = async (stageId: string, attempt: number, options?: StageRunnerOptions) => {
     const stageDef = definition.stages.find((s) => s.stageId === stageId);
     if (!stageDef?.humanGate) return null;
     const gateId = gateIdOf(stageId, attempt);
@@ -165,9 +173,14 @@ export async function runInstance(deps: RunInstanceDeps, lease: WorkflowLease): 
     if (current?.decision === "approved") return { gateId, decidedBy: current.decidedBy ?? "" };
     if (!current) {
       const base = { instanceId, stageId, attempt, input, pinnedSkills: pinnedOf(stageId), lease };
-      const effectPreview = gatePreview ? await gatePreview(base) : defaultGatePreview(stageDef);
+      const hasDynamicAssignee = stageDef.humanGate.approverRoles.includes(WORKFLOW_ASSIGNED_APPROVER_ROLE);
+      const assignment = hasDynamicAssignee ? await options?.gateSetup?.(base) : undefined;
+      if (hasDynamicAssignee && (!assignment?.assignedUserId || assignment.assignedUserId === instance.initiatorUserId)) {
+        throw new Error("WORKFLOW_ASSIGNED_APPROVER_REQUIRED");
+      }
+      const effectPreview = assignment?.effectPreview ?? await options?.gatePreview?.(base) ?? defaultGatePreview(stageDef);
       await append(
-        { type: "gate_opened", stageId, reasonCode: null, data: { gateId, attempt, effectPreview } },
+        { type: "gate_opened", stageId, reasonCode: null, data: { gateId, attempt, effectPreview, ...(assignment ? { assignedUserId: assignment.assignedUserId } : {}) } },
         { status: "awaiting_gate_decision", reasonCode: null },
       );
     }
@@ -185,7 +198,7 @@ export async function runInstance(deps: RunInstanceDeps, lease: WorkflowLease): 
       }
       return { outputId: "" };
     }
-    const approval = await passGate(stageId, attempt, opts?.gatePreview);
+    const approval = await passGate(stageId, attempt, opts);
     if (!(await logged(stageId, attempt, "stage_started"))) {
       await append({ type: "stage_started", stageId, reasonCode: null, data: { attempt } });
     }

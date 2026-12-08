@@ -48,7 +48,7 @@ import { BoardSelectionLayoutPanel } from "./board-selection-layout-panel";
 import { BoardMultiSelectionQuickActions } from "./board-multi-selection-quick-actions";
 import { BoardSelectionSharedStyle } from "./board-selection-shared-style";
 import { stickyStyleCommands, textStyleCommands, type StickyStylePatch } from "./board-object-style-commands";
-import { BOARD_MENU_SURFACE } from "./board-menu-appearance";
+import { BOARD_MENU_SURFACE, BOARD_TOOLBAR_FOCUS } from "./board-menu-appearance";
 import { boardObjectPortsVisible } from "./screen-control-visibility";
 import { useBoardPersistedViewport } from "./use-board-persisted-viewport";
 import { BoardViewportControls } from "./board-viewport-controls";
@@ -103,7 +103,7 @@ type StructuredDraft = { objectId: string; original: StructuredContent } | null;
 type PendingConnector = { objectId: string; anchor: ConnectorAnchor } | null;
 type SmartLayoutSuggestion = "grid" | "cards" | "cluster" | "journey" | "flow" | "timeline";
 const SMART_LAYOUTS: readonly [SmartLayoutSuggestion, string][] = [["grid", "Grid"], ["cards", "Cards"], ["cluster", "Cluster"], ["journey", "Journey"], ["flow", "Flow"], ["timeline", "Timeline"]];
-export interface CollaborativeThinkingEditorProps { artifactFocus?: BoardArtifactFocusRequest|null; organizeFitRequest?: BoardOrganizeFitRequest|null; dockExtension?: React.ReactNode; presentationControls?: React.ReactNode; boardId: string; clientId: string; doc: Y.Doc; readOnly: boolean; commentsReadOnly?:boolean; role?: "owner" | "editor" | "commenter" | "viewer"; title: string; status: string; syncState?: BoardSyncVisualState; syncPhase?: BoardSyncPhase; syncDetails?: string; onRetrySync?: () => void; serverRevision?:{epoch:number;seq:number}|null; readCommandRevision?:()=>{epoch:number;seq:number}|null; lastAckSequence?:number|null; lastAckReceipt?:WhiteboardConnectionState["lastAckReceipt"]; onTitleChange?: (title: string) => void; onBack?: () => void; backLabel?: string; onImport?: () => void; onSelectionChange?: (ids: string[]) => void; onAwareness?: (cursor: Point | null, ids: string[], editingObjectId: string | null, collaboration:{viewport:{centerX:number;centerY:number;zoom:number;revision:number};presenting:boolean;followingActorId:string|null}, pointer?:{pointerType:'mouse'|'touch'|'pen';pressure:number;tiltX:number;tiltY:number;roomIdentity:null;reconnectToken:null}) => void; peers?: WhiteboardConnectionState["peers"]; currentUserId?: string; followViewport?: {x:number;y:number;zoom:number}|null; onViewportObserved?: (viewport:{x:number;y:number;zoom:number})=>void; onManualViewportChange?:()=>void; }
+export interface CollaborativeThinkingEditorProps { stickyDraft?: { id: string; text: string }; artifactFocus?: BoardArtifactFocusRequest|null; organizeFitRequest?: BoardOrganizeFitRequest|null; dockExtension?: React.ReactNode; presentationControls?: React.ReactNode; boardId: string; clientId: string; doc: Y.Doc; readOnly: boolean; commentsReadOnly?:boolean; role?: "owner" | "editor" | "commenter" | "viewer"; title: string; status: string; syncState?: BoardSyncVisualState; syncPhase?: BoardSyncPhase; syncDetails?: string; onRetrySync?: () => void; serverRevision?:{epoch:number;seq:number}|null; readCommandRevision?:()=>{epoch:number;seq:number}|null; lastAckSequence?:number|null; lastAckReceipt?:WhiteboardConnectionState["lastAckReceipt"]; onTitleChange?: (title: string) => void; onBack?: () => void; backLabel?: string; onImport?: () => void; onSelectionChange?: (ids: string[]) => void; onAwareness?: (cursor: Point | null, ids: string[], editingObjectId: string | null, collaboration:{viewport:{centerX:number;centerY:number;zoom:number;revision:number};presenting:boolean;followingActorId:string|null}, pointer?:{pointerType:'mouse'|'touch'|'pen';pressure:number;tiltX:number;tiltY:number;roomIdentity:null;reconnectToken:null}) => void; peers?: WhiteboardConnectionState["peers"]; currentUserId?: string; followViewport?: {x:number;y:number;zoom:number}|null; onViewportObserved?: (viewport:{x:number;y:number;zoom:number})=>void; onManualViewportChange?:()=>void; }
 
 const stickySize = (variant: StickyVariant) => variant === "rectangle" ? { width: 240, height: 150 } : { width: 180, height: 180 };
 const FRAME_SIZE_PRESETS = [{ id: "s", label: "S", width: 640, height: 480 }, { id: "m", label: "M", width: 960, height: 640 }, { id: "l", label: "L", width: 1280, height: 800 }] as const;
@@ -136,7 +136,7 @@ function panelForFrameChoice(choice: BoardFrameChoice, mode: PanelMetadata["mode
   return { version:1, mode, autoExpand:true, clipContent:false, padding:24, gap:24, columns:template==="section"?2:template==="grid"?2:3, flowDirection:template==="timeline"?"horizontal":"vertical", shape, template };
 }
 
-export function CollaborativeThinkingEditor({ artifactFocus, organizeFitRequest, dockExtension, presentationControls, boardId, clientId, doc, readOnly, commentsReadOnly=false, role="viewer", title, status, syncState, syncPhase, syncDetails, onRetrySync, serverRevision=null, readCommandRevision, lastAckSequence=null, lastAckReceipt=null, onTitleChange, onBack, backLabel, onImport, onSelectionChange, onAwareness, peers = [], currentUserId, followViewport, onViewportObserved, onManualViewportChange }: CollaborativeThinkingEditorProps) {
+export function CollaborativeThinkingEditor({ stickyDraft, artifactFocus, organizeFitRequest, dockExtension, presentationControls, boardId, clientId, doc, readOnly, commentsReadOnly=false, role="viewer", title, status, syncState, syncPhase, syncDetails, onRetrySync, serverRevision=null, readCommandRevision, lastAckSequence=null, lastAckReceipt=null, onTitleChange, onBack, backLabel, onImport, onSelectionChange, onAwareness, peers = [], currentUserId, followViewport, onViewportObserved, onManualViewportChange }: CollaborativeThinkingEditorProps) {
   const { t } = useI18n();
   const frame=useBoardFrame();
   const centerPoint=useCallback((value:BoardViewport):Point=>boardFrameCenter(frame.size,value),[frame.size]);
@@ -145,6 +145,7 @@ export function CollaborativeThinkingEditor({ artifactFocus, organizeFitRequest,
   const contentPort = useMemo(() => new ContentObjectCommandPort(doc), [doc]);
   const spatialPort = useMemo(() => new SpatialRelationshipCommandPort(doc), [doc]);
   const imageScope = useMemo(() => ({ boardId, doc, currentUserId }), [boardId, doc, currentUserId]);
+  const [fileThumbnails, setFileThumbnails] = useState<{ scope: typeof imageScope; tiles: Map<string, HTMLCanvasElement> } | null>(null);
   const { queue: imageQueue, imageSession, imageRevision } = useBoardImageLoading(boardId, imageScope, model.objects);
   const [selected, setSelected] = useState<string[]>([]), [tool, setTool] = useState<BoardFabricTool>("select"), [creationTool, setCreationTool] = useState<BoardCreationTool>(null);
   const selectedIds = useMemo(() => new Set(selected), [selected]);
@@ -242,7 +243,17 @@ export function CollaborativeThinkingEditor({ artifactFocus, organizeFitRequest,
     onTopicTitles: commitTopicTitles, onTopicDrafts: preserveTopicDrafts });
   const projectedObjects = mindmap.projectedObjects ?? model.objects;
   const hiddenMindmapIds = useMemo(() => mindmapHiddenIds(projectedObjects), [projectedObjects]);
-  const objects = useMemo(() => { void imageRevision; return toBoardFabricObjects(projectedObjects.filter(object => !hiddenMindmapIds.has(object.id)), id => imageSession?.get(id)?.objectUrl); }, [projectedObjects, hiddenMindmapIds, imageSession, imageRevision]);
+  const objects = useMemo(() => {
+    void imageRevision;
+    const projected = toBoardFabricObjects(projectedObjects.filter(object => !hiddenMindmapIds.has(object.id)), id => imageSession?.get(id)?.objectUrl);
+    if (fileThumbnails?.scope !== imageScope) return projected;
+    return projected.map(object => {
+      if (object.boardContent?.type !== "tile" || object.boardContent.tileType !== "file") return object;
+      const asset = boardFileMetadata(object.boardContent);
+      const fileThumbnail = asset && fileThumbnails.tiles.get(asset.assetId);
+      return fileThumbnail ? { ...object, fileThumbnail } : object;
+    });
+  }, [projectedObjects, hiddenMindmapIds, imageSession, imageRevision, fileThumbnails, imageScope]);
   const visibleObjectIds = useMemo(() => new Set(objects.map((object) => object.id)), [objects]);
   const visibleObjectIdKey = useMemo(() => [...visibleObjectIds].join("\u0000"), [visibleObjectIds]);
   const { run: runMindmap } = mindmap;
@@ -314,6 +325,12 @@ export function CollaborativeThinkingEditor({ artifactFocus, organizeFitRequest,
   const previewCancelButton = useRef<HTMLButtonElement>(null);
   const displayObjects = useMemo(() => layoutPreview ? objects.map((object) => { const geometry = layoutPreview.geometries.get(object.id); return geometry ? { ...object, geometry, revision: object.revision + 1 } : object; }) : objects, [layoutPreview, objects]);
   const mutationBlocked = readOnly || Boolean(layoutPreview) || mindmap.busy;
+  const shownStickyDraft = useRef<string>();
+  useEffect(() => {
+    if (mutationBlocked || bulk !== null || !stickyDraft || shownStickyDraft.current === stickyDraft.id) return;
+    shownStickyDraft.current = stickyDraft.id;
+    setBulk(stickyDraft.text);
+  }, [bulk, mutationBlocked, stickyDraft]);
   const imageMutationBlocked = useRef(mutationBlocked); imageMutationBlocked.current = mutationBlocked;
   const imageScopeRef = useRef(imageScope); imageScopeRef.current = imageScope;
   useEffect(() => { setImageDialog(null); }, [imageScope]);
@@ -1010,6 +1027,20 @@ export function CollaborativeThinkingEditor({ artifactFocus, organizeFitRequest,
     if (content && metadata) setFilePreview({ scope: imageScope, id: object.id, content, metadata, origin });
   };
   const currentFilePreview = filePreview?.scope === imageScope ? filePreview : null;
+  const captureFileThumbnail = useCallback((thumbnail: HTMLCanvasElement) => {
+    if (!currentFilePreview || imageScopeRef.current !== currentFilePreview.scope) return;
+    setFileThumbnails(previous => {
+      const tiles = new Map(previous?.scope === currentFilePreview.scope ? previous.tiles : undefined);
+      tiles.delete(currentFilePreview.metadata.assetId);
+      tiles.set(currentFilePreview.metadata.assetId, thumbnail);
+      if (tiles.size > 32) {
+        const oldest = tiles.keys().next();
+        if (!oldest.done) tiles.delete(oldest.value);
+      }
+      return { scope: currentFilePreview.scope, tiles };
+    });
+  }, [currentFilePreview]);
+  useEffect(() => { setFileThumbnails(null); }, [imageScope]);
   useEffect(() => {
     if (!filePreview) return;
     const current = readStoredObject(doc, filePreview.id);
@@ -1286,7 +1317,7 @@ export function CollaborativeThinkingEditor({ artifactFocus, organizeFitRequest,
       topicToolbar={selectedMindmapTopic && !creationOverlayActive && !activeContext ? selectionToolbarPosition : undefined} />
     <BoardViewportControls key={boardId} shortcutScope={chromeHost} camera={viewport} onRestoreCamera={camera=>handleViewportChange({...viewport,...camera,fitMode:"none"},"pan")} minimap={<BoardMinimap objects={chromeObjects} viewport={viewport} frame={frame.size} onViewportChange={next=>handleViewportChange(next,"pan")}/>} editing={Boolean(editing)} zoom={viewport.zoom} hasSelection={selected.length>0} onZoom={zoom=>handleViewportChange({...viewport,zoom:clampBoardZoom(zoom)},"wheel")} onFitBoard={()=>setViewport(current=>({...current,fitMode:"board",fitRequest:current.fitRequest+1}))} onFitSelection={()=>setViewport(current=>({...current,fitMode:"selection",fitRequest:current.fitRequest+1}))}/>
 
-    {!creationOverlayActive&&selected.length >= 2 ? <div role="toolbar" aria-label="多选工具" data-testid="board-selection-layout-toolbar" data-board-selection-toolbar ref={selectionLayoutRef} style={selectionToolbarPosition.style} className={`absolute z-30 flex max-w-[calc(100vw-2rem)] flex-wrap items-center justify-center gap-1 p-1 ${BOARD_MENU_SURFACE}`}>
+    {!creationOverlayActive&&selected.length >= 2 ? <div role="toolbar" aria-label="多选工具" data-testid="board-selection-layout-toolbar" data-board-selection-toolbar ref={selectionLayoutRef} style={selectionToolbarPosition.style} className={`absolute z-30 flex max-w-[calc(100vw-2rem)] flex-wrap items-center justify-center gap-1 p-1 ${BOARD_MENU_SURFACE} ${BOARD_TOOLBAR_FOCUS}`}>
       <BoardSelectionSharedStyle objects={selectedObjects} disabled={mutationBlocked || selectionLocked} onApply={applySharedStyle} />
       <BoardMultiSelectionQuickActions itemCount={selectedLayoutObjects.length} layoutDisabled={selectionLayoutDisabled}
         groupDisabled={groupSelectionDisabled} onAlignLeft={() => arrangeSelection("align-left")}
@@ -1305,7 +1336,7 @@ export function CollaborativeThinkingEditor({ artifactFocus, organizeFitRequest,
     <BoardBottomDock connectorEnabled editing={Boolean(editing)} stickyColor={stickyColor} onStickyColorChange={setStickyColor} extension={selected.length<2?dockExtension:null} activeTool={tool} creationTool={creationTool} readOnly={mutationBlocked} onToolChange={(next)=>{setTool(next);if(next.startsWith("draw-")){const choice=next.slice(5) as BoardDrawChoice;setDrawChoice(choice);setDrawAppearance(drawingChoiceStyle(choice));}else if(next==="erase"){setDrawChoice("eraser");setDrawAppearance(drawingChoiceStyle("eraser"));}}} onCreationToolChange={(next)=>{if(next?.kind==="panel"){setSelected([]);setFrameChoice("rectangle");}setCreationTool(next);}} onQuickCreate={(requested) => { if (requested.kind === "sticky") createStickyAt(centerPoint(viewport), requested.variant, "写下一个想法"); else if (requested.kind === "text") createTextAt(centerPoint(viewport), requested.preset); else if (requested.kind === "shape") createShapeAt(centerPoint(viewport), requested.variant); else if (requested.kind === "content") createStructuredAt(centerPoint(viewport), requested.contentType); }} onBulkSticky={() => setBulk("")} onImageRequest={openImageDialog} />
     {conflictedDraft !== null ? <aside className="absolute right-4 top-20 z-30 w-72 rounded-xl border border-border bg-card p-3 shadow-xl"><label className="text-12">未应用的输入草稿<Textarea aria-label="未应用的输入草稿" readOnly value={conflictedDraft} /></label><Button onClick={() => setConflictedDraft(null)}>关闭草稿</Button></aside> : null}{notice ? <p role="status" style={boardCanvasStatusLayout(chromeInsets)} className={`pointer-events-none absolute z-20 min-h-5 whitespace-normal break-words rounded-lg bg-background/90 px-3 text-center text-12 ${editing ? "sr-only" : ""}`}>{notice}</p> : null}
     {commentObjectId ? <aside data-testid="board-comments-panel" aria-label="对象评论" className="absolute right-4 top-20 z-40 flex max-h-[calc(100%-7rem)] w-80 flex-col gap-3 overflow-auto rounded-2xl border border-border bg-card/95 p-4 shadow-xl backdrop-blur"><div className="flex items-center justify-between"><h2 className="text-16 font-semibold">对象评论</h2><Button onClick={() => setCommentObjectId(null)}>关闭</Button></div><BoardCommentThreadList key={commentObjectId} threads={objectThreads} renderThread={(thread) => <article key={thread.id} className="space-y-2 rounded-xl border border-border p-3" data-testid={`board-comment-thread-${thread.id}`}><div className="flex justify-between text-11 text-muted-foreground"><span>{thread.status === "resolved" ? "已解决" : "讨论中"}</span><span>#{thread.revision}</span></div>{thread.comments.filter((comment) => !comment.deletedAt).map((comment) => <p key={comment.id} className="text-13"><strong>{peers.find((peer) => peer.actorId === comment.authorId)?.displayName ?? (comment.authorId === actorId ? "我" : mentionMembers.find(member => member.userId === comment.authorId)?.displayName ?? "成员信息暂不可用")}</strong>：{comment.body}{comment.mentions.length ? <span className="ml-1 text-primary">{comment.mentions.map((item) => `@${mentionMembers.find(member => member.userId === item.userId)?.displayName ?? "成员信息暂不可用"}`).join(" ")}</span> : null}</p>)}<div className="flex gap-2"><Button disabled={commentReadOnly || commentPending || thread.status === "resolved" || !commentBody.trim()} onClick={() => void commentAction({ type: "reply", requestId: crypto.randomUUID(), commentId: crypto.randomUUID(), threadId: thread.id, body: commentBody, mentions: mentions(), expectedRevision: thread.revision })}>回复</Button><Button disabled={commentReadOnly || commentPending} onClick={() => void commentAction({ type: "resolve", requestId: crypto.randomUUID(), threadId: thread.id, resolved: thread.status !== "resolved", expectedRevision: thread.revision })}>{thread.status === "resolved" ? "重新打开" : "标记解决"}</Button></div></article>}/><Textarea aria-label="评论内容" value={commentBody} maxLength={4000} onChange={(event) => { const body = event.target.value; updateCommentDraft(draft => ({ ...draft, body })); }} placeholder="写评论或回复…"/><BoardMentionPicker members={mentionMembers} selected={mentionIds} onChange={ids => updateCommentDraft(draft => ({ ...draft, mentionIds: ids }))} disabled={commentReadOnly || commentPending} loading={mentionLoading} error={mentionError} onRetry={() => setMentionRetry(value => value + 1)}/><Button variant="primary" disabled={commentReadOnly || commentPending || !commentBody.trim()} onClick={() => void commentAction({ type: "create-comment", requestId: crypto.randomUUID(), threadId: crypto.randomUUID(), commentId: crypto.randomUUID(), objectId: commentObjectId, worldPosition: null, body: commentBody, mentions: mentions(), expectedRevision: 0 })}>发布评论</Button></aside> : null}
-    <Dialog open={bulk !== null} onOpenChange={(open) => { if (!open) setBulk(null); }}><DialogContent closeTestId="board-bulk-close"><DialogTitle>批量创建便利贴</DialogTitle><DialogDescription>每行一个想法，单次最多 100 行；整批只产生一个可协作操作。</DialogDescription><Textarea autoFocus data-testid="board-bulk-text" aria-label="批量便利贴文字" rows={10} value={bulk ?? ""} onChange={(event) => setBulk(event.target.value)} /><div className="flex justify-end gap-2"><Button onClick={() => setBulk(null)}>取消</Button><Button variant="primary" data-testid="board-bulk-apply" onClick={() => { try { createStickyBatch(parseBulkStickyLines(bulk ?? ""), centerPoint(viewport)); setBulk(null); } catch (error) { setNotice(error instanceof Error && error.message === "BULK_STICKY_LIMIT_EXCEEDED" ? "一次最多创建 100 张便利贴。" : "请输入至少一行内容。"); } }}>创建便利贴</Button></div></DialogContent></Dialog>
+    <Dialog open={bulk !== null} onOpenChange={(open) => { if (!open) setBulk(null); }}><DialogContent closeTestId="board-bulk-close"><DialogTitle>批量创建便利贴</DialogTitle><DialogDescription>每行一个想法，单次最多 100 行；整批只产生一个可协作操作。</DialogDescription><Textarea autoFocus data-testid="board-bulk-text" aria-label="批量便利贴文字" rows={10} value={bulk ?? ""} onChange={(event) => setBulk(event.target.value)} /><div className="flex justify-end gap-2"><Button onClick={() => setBulk(null)}>取消</Button><Button variant="primary" disabled={mutationBlocked} data-testid="board-bulk-apply" onClick={() => { try { createStickyBatch(parseBulkStickyLines(bulk ?? ""), centerPoint(viewport)); setBulk(null); } catch (error) { setNotice(error instanceof Error && error.message === "BULK_STICKY_LIMIT_EXCEEDED" ? "一次最多创建 100 张便利贴。" : "请输入至少一行内容。"); } }}>创建便利贴</Button></div></DialogContent></Dialog>
     <Dialog open={pasteChoice !== null} onOpenChange={(open) => { if (!open) setPasteChoice(null); }}><DialogContent closeTestId="board-paste-close" onCloseAutoFocus={event => {
       const origin = pasteDialogOrigin.current;
       pasteDialogOrigin.current = null;
@@ -1332,7 +1363,7 @@ export function CollaborativeThinkingEditor({ artifactFocus, organizeFitRequest,
           { type: "extension", id: latest.id, key: "contentObject", value: { ...content, crop } },
         ]);
       }} /> : null}
-    {currentFilePreview ? <BoardFilePreviewDialog key={currentFilePreview.id} boardId={boardId} metadata={currentFilePreview.metadata}
+    {currentFilePreview ? <BoardFilePreviewDialog key={currentFilePreview.id} boardId={boardId} metadata={currentFilePreview.metadata} onThumbnail={captureFileThumbnail}
       onClose={() => setFilePreview(null)} onCloseAutoFocus={event => restoreBoardDialogOrigin(event, currentFilePreview.origin)}
       onDownload={signal => downloadBoardFile(boardId, currentFilePreview.content, signal)} /> : null}
     <BoardImageUploadDialog key={imageDialog ? `image-${imageDialog.targetId ?? "new"}` : "image-closed"} open={imageDialog !== null && !mutationBlocked} replacing={Boolean(imageDialog?.targetId)} busy={imageUpload.busy} error={imageUpload.error} items={imageUpload.items} onFiles={(files) => importImages(files, centerPoint(viewport))} onClose={() => { imageUpload.cancel(); setImageDialog(null); }} onCloseAutoFocus={event => restoreBoardDialogOrigin(event, imageDialog?.origin)} onFile={(file) => importImage(file, centerPoint(viewport), imageDialog?.targetId)} onUrl={(source) => void imageUpload.upload({ source, point: centerPoint(viewport), targetId: imageDialog?.targetId, targetState: imageDialog?.targetId ? JSON.stringify(readObjects(doc).find(object => object.id === imageDialog.targetId)) : undefined })} onRetry={imageUpload.retry} />

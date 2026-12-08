@@ -1784,9 +1784,11 @@ export function CopilotKitV2PanelBody(props: Parameters<typeof useCopilotKitV2Pa
   const conversation = React.useContext(ChatHostConversationContext);
   const contribution = conversation && <ChatHostActionsBridge view={view}>{conversation.render(view.projectedMessages, view.historyLoading, view.agent.isRunning)}</ChatHostActionsBridge>;
   const timeline = conversation?.target === null;
-  const streamSlots = timeline ? { ...view.streamSlots, tail: <>{view.streamSlots.tail}{contribution}</> } : view.streamSlots;
+  const visibleIds = conversation?.visibleMessageIds?.(view.projectedMessages);
+  const messages = visibleIds ? view.projectedMessages.filter(message => visibleIds.has(message.id)) : view.projectedMessages;
+  const streamSlots = visibleIds ? { ...view.streamSlots, lead: <>{view.streamSlots.lead}{contribution}</>, emptyState: undefined } : timeline ? { ...view.streamSlots, tail: <>{view.streamSlots.tail}{contribution}</> } : view.streamSlots;
   return <>
-    <CopilotKitV2PanelView {...view} onLeaveUnavailableThread={props.onLeaveUnavailableThread} streamSlots={streamSlots} conversationControls={timeline || conversation?.target ? undefined : contribution} />
+    <CopilotKitV2PanelView {...view} projectedMessages={messages} onLeaveUnavailableThread={props.onLeaveUnavailableThread} streamSlots={streamSlots} conversationControls={timeline || conversation?.target ? undefined : contribution} />
     {conversation?.target && createPortal(contribution, conversation.target)}
   </>;
 }

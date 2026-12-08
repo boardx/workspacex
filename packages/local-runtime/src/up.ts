@@ -25,7 +25,7 @@ import { chooseOllama, ollamaBinaryVersion, runningOllamaVersion } from "./ollam
 import { ensureDatabaseExists, startPgliteServer, type PgliteHandle } from "./pglite-server";
 import { clearLedger, reapLedger, recordChild, startedAt } from "./child-ledger";
 import { relocateInternalPorts } from "./internal-ports";
-import { nextLaunch, nodeEnv, tsxLaunch } from "./node-launch";
+import { nextLaunch, tsxLaunch } from "./node-launch";
 import {
   assertPortFree, stopListenerOnPort, killTree, startManaged, portInUse, type SpawnSpec,
   waitForHttp, waitForHttpOrExit, runToCompletion, type Managed,
@@ -49,6 +49,8 @@ export interface UpOptions {
   /** `dev` = `next dev` (no build step, slow first paint); `start` = `next start` on a prior `next build`. */
   readonly webMode?: "dev" | "start" | "none";
   readonly bundleBinDir?: string;
+  /** Packaged desktop process manager. The CLI keeps using Node to launch services. */
+  readonly nativeServiceSupervisor?: string;
   /** Relocatable Python runtime shipped in the bundle (scripts/local-bundle/bundle-python.sh); preferred over apps/deep-agent-service/.venv. */
   readonly bundlePythonDir?: string;
   /** Ollama models shipped in the bundle (scripts/local-bundle/fetch-models.sh); imported into the store the running Ollama uses. */
@@ -57,6 +59,7 @@ export interface UpOptions {
   readonly bundleAsrModelsDir?: string;
   /** Skip pulling the model even if Ollama is up (tests, offline). */
   readonly pullModel?: boolean;
+  readonly preferredInstalledChatModel?: string;
   /** Skip the real model round-trip (tests, offline). Default is to probe. */
   readonly probeModels?: boolean;
   /** Opt out when a caller cannot prove ownership of an alternate Ollama listener. */
@@ -73,6 +76,8 @@ export interface RunningStack {
   readonly capabilities: readonly CapabilityStatus[];
   readonly urls: { web: string; api: string; ollama: string | null; deepAgent: string | null; asr: string | null };
   readonly login: { email: string; password: string };
+  readonly chatModel: string;
+  readonly managedOllamaStore: string | null;
   readonly warnings: readonly string[];
   /**
    * 把用户的不可再生数据备份到 `destRoot` 下的一个带时间戳的目录里，并**立刻重读校验**。
@@ -102,6 +107,7 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
   const log = opts.log ?? ((l: string) => process.stdout.write(`${l}\n`));
   const warnings: string[] = [];
   const managed: Managed[] = [];
+  let managedOllamaStore: string | null = null;
   /** 每个子进程的启动规格——重启时要用同一份，不能现编。 */
   const specs: SpawnSpec[] = [];
   const ledgerFile = join(c.dataDir, "run", "children.json");
@@ -134,7 +140,7 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
   /** 起一个被记录在案的子进程；规格留着，重启时要用同一份。 */
   /** 起子进程并记进台账：主进程被硬杀时它会变成孤儿，下一次启动凭这一笔替它收尸（child-ledger.ts）。 */
   const startRecorded = (spec: SpawnSpec): Managed => {
-    const m = startManaged(spec, log);
+    const m = startManaged(spec, log, opts.nativeServiceSupervisor);
     const pid = m.child.pid;
     const started = pid === undefined ? null : startedAt(pid);
     if (pid !== undefined && started !== null) recordChild(ledgerFile, { name: spec.name, pid, started });
@@ -162,7 +168,11 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
   // the children must not outlive it: an orphaned sandbox/API keeps its port and the next
   // start fails with EADDRINUSE. `exit` is synchronous, so only signal here, no awaiting.
   const killChildrenOnExit = (): void => {
-    for (const m of managed) if (m.child.exitCode === null) killTree(m.child, "SIGTERM");
+    for (const m of managed) {
+      if (m.child.exitCode !== null) continue;
+      if (opts.nativeServiceSupervisor) m.child.stdin?.destroy();
+      else killTree(m.child, "SIGTERM");
+    }
   };
   process.once("exit", killChildrenOnExit);
 
@@ -246,12 +256,14 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
           if (r.imported.length) log(`[ollama] imported bundled model(s) into ${store}: ${r.imported.join(", ")}`);
           else log(`[ollama] bundled model(s) already in ${store}: ${r.skipped.join(", ")}`);
         } catch (e) {
-          warnings.push(`随包模型导入失败（将回退到联网拉取）：${e instanceof Error ? e.message : String(e)}`);
+          const nextStep = opts.pullModel === false ? "可以在模型设置中重新导入" : "将回退到联网拉取";
+          warnings.push(`随包模型导入失败（${nextStep}）：${e instanceof Error ? e.message : String(e)}`);
         }
       }
       if (!already) {
         spawn({ name: "ollama", command: ollamaBin, args: ["serve"], cwd: c.dataDir, env: ollamaEnv(c), logDir: paths.logs(c) });
         await waitForHttpOrExit(`${ollamaUrl}/api/tags`, { timeoutMs: 30_000 }, managed[managed.length - 1]!);
+        managedOllamaStore = paths.models(c);
       } else {
         log("[ollama] already running, reusing");
       }
@@ -307,13 +319,15 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
       await assertPortFree(port, what);
     }
 
+    const present = ollamaUrl ? await listModels(ollamaUrl) : [];
     // #3749 B2.3：机器带得动且 9B 已在库里 ⇒ 用 9B；否则保持配置的模型。只换 c，后面的 env 都从 c 派生。
     if (ollamaUrl) {
-      const present = await listModels(ollamaUrl);
       const memoryGb = totalmem() / 1024 ** 3;
-      const chosen = preferredChatModel({ configured: c.chatModel, memoryGb, present });
+      const chosen = preferredChatModel({
+        configured: c.chatModel, memoryGb, present, preferredInstalled: opts.preferredInstalledChatModel,
+      });
       if (chosen !== c.chatModel) {
-        log(`[ollama] ${String(Math.round(memoryGb))} GB RAM and ${chosen} present: serving ${chosen} instead of ${c.chatModel}`);
+        log(`[ollama] serving installed ${chosen} instead of ${c.chatModel}`);
         c = { ...c, chatModel: chosen };
       }
       // #3749 R9：MLX 构建更快，但「库里有这个标签」不等于「这台机器能跑它」。预热就是
@@ -355,7 +369,11 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
     // #3749 R1：把聊天模型预加载进显存。冷加载实测 11.7 s（4B，Apple Silicon），而用户的第一条
     // 消息正好付这笔钱；`keep_alive` 只防卸载，防不了首次加载。不 await——启动不因此变慢，
     // 模型在用户还在看启动页时就位；失败只是没预热，不影响任何功能。
-    if (ollamaUrl) {
+    const chatModelInstalled = present.includes(c.chatModel);
+    if (ollamaUrl && !chatModelInstalled) {
+      warnings.push(`尚未安装本机聊天模型 ${c.chatModel}。可导入离线模型包或按需下载，选用后重启 WorkspaceX。`);
+    }
+    if (ollamaUrl && chatModelInstalled) {
       const url = ollamaUrl;
       if (!c.chatModel.endsWith(MLX_SUFFIX)) {
         void warmModel(url, c.chatModel).then((ms) => {
@@ -378,15 +396,14 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
         发出第一条消息，这段时间正好用来把权重装进内存。失败走和崩溃同一条
         健康通道（说人话、带影响），不是在日志里躺着。
 
-      跳过探测时（测试/离线）退回「找到了二进制」这条较弱的证据，而不是谎报不可用。
+      已安装的模型可做后台探测；未安装时提示导入，避免把预期的 404 当成加载故障。
 
       ⚠ **它必须放在选模型之后**（#3872 R21）。原先它在 `preferredChatModel` 前面，
         于是探的是配置里的 `qwen3.5:4b`，而 mac-arm64 包里只有 `qwen3.5:4b-mlx`——
         模型明明已经加载好在回话，每次启动十秒后都报一条「模型起不来」（实机日志
         00:19:02.919 探测起、.925 才换成 MLX）。
     */
-    const chatModelAnswers = ollamaBin !== null;
-    if (ollamaUrl !== null && opts.probeModels !== false) {
+    if (ollamaUrl !== null && chatModelInstalled && opts.probeModels !== false) {
       const modelBase = `${ollamaUrl}/v1`;
       log(`[model] 正在后台装载 ${c.chatModel}（不挡界面；首次加载权重可能要一分钟）`);
       deferredReady.push({
@@ -402,16 +419,16 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
       });
     }
 
+    const serviceLaunch = tsxLaunch(c.repoRoot, ["src/main.ts"]);
     // ── skill sandbox (L0, loopback child process) ─────────────────────────────
     if (!sandboxModulesDir(c)) {
       warnings.push("skill 沙箱没有预装模块目录：pptx / docx / xlsx / pdf 生成类 skill 会以 MODULE_NOT_FOUND 失败（运行 scripts/local-bundle/prepare-sandbox-modules.sh 后重启）");
     }
     spawn({
       name: "skill-sandbox",
-      command: process.execPath,
-      args: tsxLaunch(c.repoRoot, ["src/main.ts"]).args,
+      ...serviceLaunch,
       cwd: join(c.repoRoot, "apps", "skill-sandbox"),
-      env: { ...sandboxEnv(c), ...nodeEnv() },
+      env: sandboxEnv(c),
       logDir: paths.logs(c),
     });
     deferredReady.push({
@@ -426,10 +443,9 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
       asrUrl = `ws://127.0.0.1:${c.ports.asr}`;
       spawn({
         name: "asr-gateway",
-        command: process.execPath,
-        args: tsxLaunch(c.repoRoot, ["src/main.ts"]).args,
+        ...serviceLaunch,
         cwd: join(c.repoRoot, "apps", "local-asr-gateway"),
-        env: { ...asrGatewayEnv(c, asrModelDir), ...nodeEnv() },
+        env: asrGatewayEnv(c, asrModelDir),
         logDir: paths.logs(c),
       });
       deferredReady.push({
@@ -441,10 +457,9 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
     // ── API ───────────────────────────────────────────────────────────────────
     spawn({
       name: "api",
-      command: process.execPath,
-      args: tsxLaunch(c.repoRoot, ["src/main.ts"]).args,
+      ...serviceLaunch,
       cwd: join(c.repoRoot, "apps", "api"),
-      env: { ...apiEnv(c), ...(asrUrl ? asrEnv(c) : {}), ...nodeEnv() },
+      env: { ...apiEnv(c), ...(asrUrl ? asrEnv(c) : {}) },
       logDir: paths.logs(c),
     });
     const apiUrl = `http://127.0.0.1:${c.ports.api}`;
@@ -485,10 +500,9 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
       // pnpm does not hoist: `next` lives in apps/web's own node_modules/.bin, not the root's.
       spawn({
         name: "web",
-        command: process.execPath,
-        args: nextLaunch(c.repoRoot, [webMode, "-p", String(c.ports.web), "-H", "127.0.0.1"]).args,
+        ...nextLaunch(c.repoRoot, [webMode, "-p", String(c.ports.web), "-H", "127.0.0.1"]),
         cwd: join(c.repoRoot, "apps", "web"),
-        env: { ...webProcessEnv, ...nodeEnv() },
+        env: webProcessEnv,
         logDir: paths.logs(c),
       });
       await waitForHttpOrExit(webUrl, { timeoutMs: 300_000 }, managed[managed.length - 1]!);
@@ -501,7 +515,7 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
     // ⚠ 这里**不要**再单独挂一份 `m.exited` 监听：那会和监督各说各话，
     //   而同一件事实声明在两处是本仓的头号病。
     /*
-      ⚠ 这里传的是「找到了 Ollama 二进制」这条**较弱**的证据。
+      ⚠ 这里传的是「当前聊天模型已安装」这条较弱的证据。
 
         R15 之前传的是「模型真的回了话」——那条更强，但代价是在关键路径上等 18 秒
         把权重装进内存。现在装载延后了，`up()` 返回的时刻还没有那条更强的证据，
@@ -511,7 +525,7 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
         **不要**在这里等延后项来凑那条强证据——那等于把 18 秒又加回来。
     */
     const capabilities = localCapabilities(c, {
-      chatModel: chatModelAnswers,
+      chatModel: chatModelInstalled,
       // 随包 python / 随包转写模型的部署里，「有没有」不等于 `.venv` 或数据目录里有没有——
       // 用这次启动真正解析到的东西回答。
       toolsAndSkills: launch !== null,
@@ -625,6 +639,8 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
       capabilities,
       urls: { web: webUrl, api: apiUrl, ollama: ollamaUrl, deepAgent: deepAgentUrl, asr: asrUrl },
       login: { email: LOCAL_ADMIN_EMAIL, password: c.secrets.adminPassword },
+      chatModel: c.chatModel,
+      managedOllamaStore,
       // 本次启动里真出了问题的事（拉模型失败之类）＋ 缺件/缺能力的统一清单。
       warnings: [...warnings, ...capabilityNotices(capabilities)],
       async backup(destRoot: string, appVersion: string) {

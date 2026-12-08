@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 const browserFiles = {
@@ -19,9 +19,12 @@ const browserFiles = {
 export function prepareDesign3DAssets(webRoot) {
   for (const [packageName, { directory, files }] of Object.entries(browserFiles)) {
     for (const file of files) {
+      const source = join(webRoot, "node_modules", packageName, file);
       const target = join(webRoot, "public/design-3d/vendor", directory, file);
+      // next start also loads the config, including from a read-only desktop image.
+      if (existsSync(target) && readFileSync(source).equals(readFileSync(target))) continue;
       mkdirSync(dirname(target), { recursive: true });
-      copyFileSync(join(webRoot, "node_modules", packageName, file), target);
+      copyFileSync(source, target);
     }
   }
 }
