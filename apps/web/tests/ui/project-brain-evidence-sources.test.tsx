@@ -5,7 +5,7 @@
  */
 import * as React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { SESSION_TOKEN_STORAGE_KEY } from "@/lib/api-client";
 import { PROJECT_EVIDENCE_SOURCE_LABEL_ZH, type ProjectEvidenceSourceKind } from "@repo/contracts/project-evidence";
 
@@ -78,6 +78,9 @@ describe("B3-T2 项目大脑面板：证据来源类型标签", () => {
     expect(fetchClaimSources).toHaveBeenCalledWith("c1");
     expect(fetchClaimSources).toHaveBeenCalledWith("c2");
     expect(getProjectAiSettings).toHaveBeenCalledWith("p1");
+    fireEvent.click(screen.getByTestId("project-brain-sources-c1"));
+    const evidence = await screen.findByTestId("kg-evidence-jump-c1-ev0");
+    expect(evidence).toHaveAttribute("href", "/projects/p1?tab=research&sub=sources&evidence=c1-ev0");
   });
 
   it("来源被 AI 权限关掉：那类标签标灰、title「来源已关闭」；结论本身仍在，其它来源不受影响", async () => {
