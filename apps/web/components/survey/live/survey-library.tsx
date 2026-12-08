@@ -1,5 +1,5 @@
 "use client";
-import { RESOURCE_GRID_CLASS, RESOURCE_PAGE_CLASS } from "@/components/ui/resource-card";
+import { RESOURCE_GRID_CLASS, RESOURCE_PAGE_CLASS, ResourcePageHeader } from "@/components/ui/resource-card";
 
 import * as React from "react";
 import Link from "next/link";
@@ -128,6 +128,8 @@ export function LiveSurveyLibrary({ projectId = null, initialCreateOpen = false 
   const [items, setItems] = React.useState<SurveyRuntime[]>([]);
   const [busy, setBusy] = React.useState(true);
   const [error, setError] = React.useState<SurveyDisplayMessage | null>(null);
+  const [deleteError, setDeleteError] = React.useState<{ title: string; reason: SurveyDisplayMessage } | null>(null);
+  const [deleting, setDeleting] = React.useState(false);
   const [query, setQuery] = React.useState("");
   const [selectedTags, setSelectedTags] = React.useState<readonly string[]>([]);
   const [creating, setCreating] = React.useState(initialCreateOpen);
@@ -155,6 +157,7 @@ export function LiveSurveyLibrary({ projectId = null, initialCreateOpen = false 
     try {
       setItems(await surveyRequest<SurveyRuntime[]>("/surveys"));
       setError(null);
+      setDeleteError(null);
       if (restoreFocus) searchControl.current?.focus();
     }
     catch (reason) { setError(surveyErrorMessage(reason, "survey.library.loadFailed")); }
@@ -164,16 +167,17 @@ export function LiveSurveyLibrary({ projectId = null, initialCreateOpen = false 
   React.useEffect(() => { void refresh(); }, [refresh]);
 
   const remove = async (item: SurveyRuntime) => {
-    if (!window.confirm(t("survey.library.deleteConfirm"))) return;
-    setBusy(true);
+    if (deleting || !window.confirm(t("survey.library.deleteConfirm", { name: item.title }))) return;
+    setDeleting(true);
+    setDeleteError(null);
     try {
       await surveyRequest(`/surveys/${encodeURIComponent(item.id)}`, {
         method: "DELETE",
         query: { expectedVersion: String(item.version) },
       });
       await refresh();
-    } catch (reason) { setError(surveyErrorMessage(reason, "survey.library.loadFailed")); }
-    finally { setBusy(false); }
+    } catch (reason) { setDeleteError({ title: item.title, reason: surveyErrorMessage(reason, "survey.library.deleteFailed") }); }
+    finally { setDeleting(false); }
   };
 
   const destination = (item: SurveyRuntime) => {
@@ -187,30 +191,22 @@ export function LiveSurveyLibrary({ projectId = null, initialCreateOpen = false 
   return (
     <main className={`${RESOURCE_PAGE_CLASS} space-y-6`}>
       <ProjectBreadcrumb projectId={projectId} sub="survey" className="" />
-      <header className="flex flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">
-        <div>
-          <h1 className="text-30 font-semibold tracking-tight">{t("survey.library.title")}</h1>
-        </div>
-        <div className="flex w-full flex-col gap-2 sm:flex-row xl:w-auto">
-          <div className="relative min-w-0 sm:w-72">
-            <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-            <Input
-              ref={searchControl}
-              className="w-full pl-9"
-              aria-label={t("survey.library.search")}
-              placeholder={searchPlaceholder(t("survey.library.business"), locale)}
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-            />
-          </div>
-          <Button ref={createControl} variant="primary" data-testid="survey-create-primary" onClick={() => setCreating(true)}><Plus aria-hidden="true" className="h-4 w-4" />{t("survey.create.title")}</Button>
-        </div>
-      </header>
+      <ResourcePageHeader title={t("survey.library.title")} action={
+        <Button ref={createControl} variant="primary" data-testid="survey-create-primary" onClick={() => setCreating(true)}>
+          <Plus aria-hidden className="size-4" />{t("survey.create.title")}
+        </Button>
+      } />
 
       <div className="flex flex-col gap-6">
         <SurveyLibraryNav active="surveys" />
 
         <section className="min-w-0 space-y-5" aria-label={t("survey.library.myList")} aria-busy={busy}>
+          <div className="relative w-full sm:max-w-md">
+            <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input ref={searchControl} className="w-full pl-9" aria-label={t("survey.library.search")}
+              placeholder={searchPlaceholder(t("survey.library.business"), locale)}
+              value={query} onChange={(event) => setQuery(event.target.value)} />
+          </div>
           <div className="flex flex-wrap items-center gap-2">
             <TagFilterBar tags={[...tagMap.entries()].map(([tag, count]) => ({ tag, count }))} selected={selectedTags} onChange={setSelectedTags} prefix="survey" business={t("survey.library.business")} maxVisible={7} />
             {!busy && !error && <span role="status" aria-label={t("survey.library.countLabel")} className="ml-auto text-12 text-muted-foreground">
@@ -222,6 +218,11 @@ export function LiveSurveyLibrary({ projectId = null, initialCreateOpen = false 
             <div className="min-w-0 break-words"><p className="font-medium">{t("survey.library.loadFailed")}</p><p className="mt-1 text-muted-foreground">{displaySurveyMessage(error, t, locale)}</p></div>
             <Button variant="outline" className="shrink-0" disabled={busy} onClick={() => void refresh(true)}>{t(busy ? "survey.library.reloading" : "survey.library.reload")}</Button>
           </div>}
+          {deleteError && <div role="alert" className="space-y-2 rounded-lg border border-destructive bg-card p-4 text-13">
+            <p className="break-words font-medium">{t("survey.library.deleteFailedFor", { name: deleteError.title })}</p>
+            <p className="text-muted-foreground">{displaySurveyMessage(deleteError.reason, t, locale)}</p>
+            <Button variant="outline" disabled={busy || deleting} onClick={() => void refresh(true)}>{t("survey.library.reload")}</Button>
+          </div>}
           {busy && <LibraryLoading />}
           {!busy && !error && (
             <div className={RESOURCE_GRID_CLASS}>
@@ -229,7 +230,7 @@ export function LiveSurveyLibrary({ projectId = null, initialCreateOpen = false 
                 <SurveyCard
                   key={item.id}
                   item={item}
-                  busy={busy}
+                  busy={busy || deleting}
                   href={destination(item)}
                   onOpen={() => router.push(destination(item))}
                   onRemove={(value) => void remove(value)}

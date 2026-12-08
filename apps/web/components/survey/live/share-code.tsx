@@ -20,7 +20,7 @@ export function SurveyShareCode({link}: {link:string}) {
       {/* A local data URL keeps respondent links out of third-party QR services. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={code.image} alt={t("survey.workspace.qrAlt")} width={160} height={160}/>
-      <a href={code.image} download="survey-qr.png" className="text-13 underline">{t("survey.workspace.downloadQr")}</a>
+      <a href={code.image} download="survey-qr.png" className="inline-flex min-h-11 items-center rounded-control px-2 text-13 underline focus-visible:ring-2 focus-visible:ring-ring">{t("survey.workspace.downloadQr")}</a>
     </div>}
   </section>;
 }

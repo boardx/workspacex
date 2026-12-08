@@ -50,3 +50,33 @@ it('discovers the background PDF on a fresh page without requesting another conv
   expect(await screen.findByRole('button', { name: '下载 PDF' })).toBeEnabled();
   expect(vi.mocked(apiRequest).mock.calls.every(([path]) => path !== '/report-files')).toBe(true);
 });
+
+it('recovers a stalled source lookup and returns keyboard focus to a generated-file action', async () => {
+  const source = { kind: 'research', id: 'my-research', reportVersion: 3, reportHash: 'a'.repeat(64), title: 'Report', notices: [] };
+  let signal: AbortSignal | undefined;
+  vi.mocked(apiRequest)
+    .mockImplementationOnce((_path, init) => {
+      signal = init?.signal ?? undefined;
+      return new Promise(() => {});
+    })
+    .mockResolvedValueOnce(source);
+  vi.useFakeTimers();
+  try {
+    render(<ResearchReportFileActions sessionId={source.id} reportVersion={3} />);
+    await act(async () => { vi.advanceTimersByTime(25000); });
+    expect(signal?.aborted).toBe(true);
+    const retry = screen.getByRole('button', { name: '重新同步报告文件' });
+    retry.focus();
+    await act(async () => { fireEvent.click(retry); });
+    expect(screen.getByRole('button', { name: '生成 PDF' })).toHaveFocus();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('offers a retry for a successful response bound to another report', async () => {
+  vi.mocked(apiRequest).mockResolvedValue({ kind: 'research', id: 'previous', reportVersion: 3, reportHash: 'a'.repeat(64), title: 'Report', notices: [] });
+  render(<ResearchReportFileActions sessionId="current" reportVersion={3} />);
+  expect(await screen.findByRole('button', { name: '重新同步报告文件' })).toBeEnabled();
+  expect(screen.queryByRole('button', { name: '生成 PDF' })).toBeNull();
+});

@@ -45,6 +45,8 @@ describe("发布脚本", () => {
       expect(s, `${target} 没有构建 web 产物，会把工作树里碰巧存在的 .next 打进去`).toContain("build:web");
       // 顺序也要对：构建必须在 electron-builder 之前，否则打进去的还是旧的
       expect(s.indexOf("build:web")).toBeLessThan(s.indexOf("electron-builder"));
+      expect(s).toContain("stage:node");
+      expect(s.indexOf("stage:node")).toBeLessThan(s.indexOf("electron-builder"));
     });
   }
 

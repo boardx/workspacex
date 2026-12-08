@@ -15,7 +15,7 @@ import { confirmAidtBrainstormCompletion, readAidtBrainstormSelectionForSession,
 import { canConfirmAidtIdeaText, confirmAidtIdeaFromChat, isAidtIdeaChatConfirmed } from "./aidt-idea-chat";
 import { confirmAidtPrototypeEntityHandoff, listAidtConfirmedPrototypeEntities } from "./aidt-prototype-handoff";
 import { isAidtTestGroupConfirmed, readAidtTestGroups } from "./aidt-test-groups";
-import type { AidtGuideState } from "@repo/contracts/aidt-workshop/guide";
+import { readAidtGuideMaterials, type AidtGuideState } from "@repo/contracts/aidt-workshop/guide";
 import type { AidtSharedStage } from "./live-aidt-stages";
 import type { AidtUiStageDraft } from "./aidt-ui-drafts";
 
@@ -60,30 +60,37 @@ export async function hasAidtGuideArtifact(stage: AidtSharedStage, step: number,
   }
 }
 
+export async function confirmAidtProblemSelection(stage: AidtSharedStage, id: string) {
+  const draft = stage.content.draft;
+  const problem = readAidtProblemEntityDraft(draft, id);
+  const directions = readAidtProblemDirections(problem.fields.problemDirections);
+  const selected = directions.find(direction => direction.id === problem.fields.problemDirectionId);
+  const theme = problem.fields.rewrittenTheme?.trim() || selected?.title;
+  if (!theme) throw new Error("请先选用一个候选命题，或保存小组自拟命题。");
+  const fields: Record<string, string> = { ...problem.fields, rewrittenTheme: theme, problemReflectionConfirmed: "true" };
+  if (directions.length && !selected) {
+    // Preserve existing candidates and use the group's reviewed wording for this round.
+    const own = directions.find(direction => direction.title === theme) ?? { id: crypto.randomUUID(), title: theme, source: "group" as const };
+    fields.problemDirections = JSON.stringify(directions.some(direction => direction.id === own.id) ? directions : [...directions, own]);
+    fields.problemDirectionId = own.id;
+  }
+  const materials = readAidtGuideMaterials(stage, 1, id);
+  for (const key of ["people", "scene", "initial"]) {
+    if (materials[key]?.trim()) fields[key] = materials[key].trim();
+  }
+  const reviewed = { ...problem, fields };
+  const missing = aidtRoundMissingOutput(1, reviewed);
+  if (missing) throw new Error(missing);
+  const digest = await aidtRoundDigest(aidtRoundPayload(stage.projectId, 1, reviewed, stage.sourceStageRevisions));
+  return updateAidtProblemEntity(draft, id, () => ({ ...reviewed, fields: { ...fields, roundCompletion: aidtRoundConfirmation(stage.projectId, 1, digest) } }));
+}
+
 /** Build only the active card's formal result against the same revision the student reviewed. */
 export async function confirmAidtGuideArtifact(stage: AidtSharedStage, id: string, guide: AidtGuideState, token: string, interviews?: AidtSharedStage, signal?: AbortSignal): Promise<AidtUiStageDraft> {
   const draft = stage.content.draft;
   const answers = guide.confirmed;
   switch (stage.stageId) {
-    case 1: {
-      const problem = readAidtProblemEntityDraft(draft, id);
-      const directions = readAidtProblemDirections(problem.fields.problemDirections);
-      const selected = directions.find(direction => direction.id === problem.fields.problemDirectionId);
-      const theme = problem.fields.rewrittenTheme?.trim() || selected?.title || answers.initial;
-      if (!theme) throw new Error("请在对话中说明想研究的问题。");
-      const fields: Record<string, string> = { ...problem.fields, rewrittenTheme: theme, problemReflectionConfirmed: "true" };
-      if (directions.length && !selected) {
-        // Preserve existing candidates and use the group's reviewed wording for this round.
-        const own = directions.find(direction => direction.title === theme) ?? { id: crypto.randomUUID(), title: theme, source: "group" as const };
-        fields.problemDirections = JSON.stringify(directions.some(direction => direction.id === own.id) ? directions : [...directions, own]);
-        fields.problemDirectionId = own.id;
-      }
-      const reviewed = { ...problem, fields };
-      const missing = aidtRoundMissingOutput(1, reviewed);
-      if (missing) throw new Error(missing);
-      const digest = await aidtRoundDigest(aidtRoundPayload(stage.projectId, 1, reviewed, stage.sourceStageRevisions));
-      return updateAidtProblemEntity(draft, id, () => ({ ...reviewed, fields: { ...fields, roundCompletion: aidtRoundConfirmation(stage.projectId, 1, digest) } }));
-    }
+    case 1: return confirmAidtProblemSelection(stage, id);
     case 2: {
       const interview = readAidtInterviews(draft.fields).find(item => item.id === id);
       if (!interview || isAidtInterviewArchived(draft.fields, id)) throw new Error("找不到这张研究卡。");

@@ -16,13 +16,14 @@ def module():
     return value
 
 class Producer(unittest.TestCase):
-    def test_disk_threshold_is_strict(self):
+    def test_disk_threshold_includes_ninety_percent(self):
         from types import SimpleNamespace
         m = module()
-        for available, expected in [(6, False), (5, False), (4, True)]:
-            fs = SimpleNamespace(f_blocks=100, f_bfree=available, f_bavail=available)
+        for available, expected in [(11, False), (10, True), (9, True)]:
+            fs = SimpleNamespace(f_blocks=100, f_frsize=1, f_bfree=available, f_bavail=available)
             with patch.object(m.os, 'statvfs', return_value=fs):
                 self.assertEqual(m.disk_pressure('/docker'), expected)
+                self.assertTrue(m.disk_pressure('/docker', reserved_bytes=1))
 
     def test_cleanup_filters_repositories_tags_active_runs_and_containers(self):
         import fcntl
@@ -86,7 +87,7 @@ class Producer(unittest.TestCase):
             ('sandbox', '1', 'devapp', 'https://mirrors.aliyun.com'),
             ('sandbox', '0', 'cn', 'https://mirrors.aliyun.com'),
             ('sandbox', '0', 'devapp', 'https://deb.debian.org'),
-            ('api', '1', 'devapp', 'https://deb.debian.org'),
+            ('api', '1', 'devapp', 'https://mirrors.aliyun.com'),
             ('web', '1', 'devapp', 'https://deb.debian.org'),
             ('agent', '1', 'devapp', 'https://deb.debian.org'),
             ('postgres', '1', 'devapp', 'https://mirrors.aliyun.com'),

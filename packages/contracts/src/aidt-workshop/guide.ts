@@ -25,9 +25,8 @@ export const AIDT_GUIDE_FIELDS = {
     field("people", "目标用户", "你们想研究哪一类人？", 650),
     field("scene", "具体场景", "他们在什么地点、时刻或任务中遇到问题？", 650),
     field("initial", "遇到的问题", "他们在这个场景里遇到了什么具体阻碍？", 650),
-    field("whyWorthStudying", "选题理由", "为什么这个问题值得小组继续研究？", 650),
-    field("problemSources", "问题来源", "是亲自观察、听到抱怨还是你们的猜测？多个来源可以用顿号分开。", 120),
-    field("sourceDetails", "来源描述", "请记录在哪里看到、听到或怎样想到这个问题。", 650),
+    field("whyWorthStudying", "为什么值得研究", "这个问题会影响他们的哪些决定？为什么值得深入研究？", 650),
+    field("sourceUncertainty", "仍需了解什么", "哪些情况还不清楚，希望在接下来的访谈中弄明白？", 650),
   ],
   2: [
     field("participant", "访谈对象", "你们要访问什么角色？", 80),
