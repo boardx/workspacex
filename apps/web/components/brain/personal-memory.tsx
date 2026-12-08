@@ -6,7 +6,7 @@ import { translate } from "@/lib/i18n/messages";
 import Link from "next/link";
 import { History, Lock, MessageSquare, Search } from "lucide-react";
 import { KG_TODO_STATUS_LABEL_ZH, KgTodoStatus as KgTodoStatusEnum, type KgClaimKind, type KgTodoStatus } from "@repo/contracts/chat-knowledge-graph";
-import { ClaimTimeBadges } from "@/components/chat/knowledge/claim-time-badges";
+import { ClaimTimeBadges, formatClaimDate } from "@/components/chat/knowledge/claim-time-badges";
 import { ClaimTriStateBadge } from "@/components/chat/knowledge/claim-tri-state-badge";
 import { StateShell } from "@/components/state/state-shell";
 import { ShareToProject } from "@/components/brain/share-to-project";
@@ -48,7 +48,7 @@ export function PersonalMemory({
   /** 改过之后静默重读两份数据（use-brain-data 的 refresh），返回重读到的长期记忆 */
   onChanged: () => Promise<PersonalKnowledge>;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [query, setQuery] = React.useState("");
   const [kind, setKind] = React.useState<KgClaimKind | null>(null);
   const [pending, setPending] = React.useState<Pending | null>(null);
@@ -197,7 +197,10 @@ export function PersonalMemory({
                               <History aria-hidden className="h-3 w-3 shrink-0" />
                               {/* issue #4363（S6）：链式历史，从新到旧；step ≥ 2 是被「取代了它的那条」再取代的更早一环 */}
                               <span className="min-w-0 flex-1" data-testid="brain-replaced-text" data-step={r.step ?? 1}>
-                                {(r.step ?? 1) > 1 ? "更早是：" : "取代了："}{r.replaces.statement}
+                                {t((r.step ?? 1) > 1 ? "chatKnowledge.history.earlier" : "chatKnowledge.history.replaced", { statement: r.replaces.statement })}
+                                {r.supersededAt ? <time dateTime={r.supersededAt} className="ml-2" data-testid="brain-replaced-at">
+                                  {formatClaimDate(r.supersededAt, locale)}
+                                </time> : null}
                               </span>
                               {r.undo !== null ? (
                                 <Button
@@ -207,7 +210,7 @@ export function PersonalMemory({
                                   onClick={() => undoSupersede(c, r)}
                                   data-testid="brain-undo-supersede"
                                 >
-                                  撤销取代
+                                  {t("chatKnowledge.history.undo")}
                                 </Button>
                               ) : null}
                             </div>

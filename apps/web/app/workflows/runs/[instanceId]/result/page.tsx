@@ -8,14 +8,15 @@ export default function WorkflowRunOutputPage({
   searchParams,
 }: {
   params: { instanceId: string };
-  searchParams?: { output?: string | string[] };
+  searchParams?: { output?: string | string[]; projectId?: string | string[] };
 }) {
   const raw = searchParams?.output;
+  const projectId = typeof searchParams?.projectId === "string" ? searchParams.projectId.trim() || null : null;
   const outputId = typeof raw === "string" && raw.length > 0 ? raw : null;
   return (
-    <AppShell previewRole={null} left={<WorkflowNav active="runs" />}>
-      <WorkflowPage>
-        <WorkflowOutputViewer instanceId={decodeURIComponent(params.instanceId)} outputId={outputId} />
+    <AppShell previewRole={null} left={<WorkflowNav active="runs" projectId={projectId} />}>
+      <WorkflowPage active="runs" projectId={projectId}>
+        <WorkflowOutputViewer instanceId={decodeURIComponent(params.instanceId)} outputId={outputId} projectId={projectId} />
       </WorkflowPage>
     </AppShell>
   );

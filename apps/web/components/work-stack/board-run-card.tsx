@@ -6,6 +6,7 @@
  * （`draggable=false`，无拖拽手柄），点击跳实例详情 `href`。无权限的运行在服务端投影前已被
  * 过滤——本组件拿不到就不渲染，列计数也不含它（无占位）。
  */
+import { scopedWorkflowHref } from "@/lib/workflow-navigation";
 import * as React from "react";
 import type { z } from "zod";
 import type { BoardRunBadge, BoardWorkflowRunCard } from "@repo/contracts/work-content";
@@ -165,5 +166,5 @@ export function LiveBoardRunColumns({
       </div>
     );
   }
-  return <BoardRunColumns cards={cards} />;
+  return <BoardRunColumns cards={cards} onOpen={projectId ? href => window.location.assign(scopedWorkflowHref(href, projectId)) : undefined} />;
 }
