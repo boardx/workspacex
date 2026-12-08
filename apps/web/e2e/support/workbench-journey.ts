@@ -77,6 +77,15 @@ export async function createNamedWorkbenchThread(
 }
 
 export async function openWorkbenchRoster(page: Page): Promise<void> {
-  await page.getByTestId("chat-task-workbench-inspector-tab-roster").click();
+  const tab = page.getByTestId("chat-task-workbench-inspector-tab-roster");
+  const expand = page.getByTestId("chat-task-workbench-inspector-expand");
+  const overview = page.getByTestId("chat-session-overview").getByRole("button", { name: /^(助手|Assistants)(?:\s|$)/u });
+  await expect(tab.or(expand).or(overview).first()).toBeVisible();
+  if (await expand.isVisible() && !await tab.isVisible()) {
+    await expand.click();
+  }
+  await expect(tab.or(overview).first()).toBeVisible();
+  if (await overview.isVisible()) await overview.click();
+  else await tab.click();
   await expect(page.getByTestId("chat-roster-edit")).toBeVisible();
 }

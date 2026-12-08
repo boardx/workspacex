@@ -19,19 +19,44 @@ test("brain shell and session/shared views retain real empty API state across lo
  await expect(page.getByTestId("brain-sessions")).toContainText("No conversation memories yet");
  const count=reads.length; await setShellLocale(page, "zh-CN"); await expect(page.getByTestId("brain-tab-sessions")).toHaveAttribute("data-state","active"); await setShellLocale(page, "en"); expect(reads).toHaveLength(count);
  await page.getByTestId("brain-tab-shared").click();
- const [orgResponse]=await Promise.all([page.waitForResponse(responseFor(C.getOrgKnowledge.path)),page.getByRole("button",{name:"View organization memory"}).click()]);
- expect(orgResponse.status()).toBe(200); const org=C.getOrgKnowledge.out.parse(await orgResponse.json());
- for(const claim of org.claims) await expect(page.getByTestId("brain-org-content")).toContainText(claim.statement);
- const orgCount=reads.length; await setShellLocale(page, "zh-CN"); await setShellLocale(page, "en"); expect(reads).toHaveLength(orgCount);
- for(const width of [1280,375]) {
-  await page.setViewportSize({width,height:1000});
-  for(const element of [page.getByTestId("brain-tabs"),page.getByTestId("brain-tab-personal"),page.getByTestId("brain-tab-sessions"),page.getByTestId("brain-tab-shared"),page.getByRole("button",{name:"View organization memory"})]) {
-   const box=await element.boundingBox(); expect(box!.x).toBeGreaterThanOrEqual(0); expect(box!.x+box!.width).toBeLessThanOrEqual(width); await expect(element).toBeInViewport({ratio:1});
-  }
-  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
-  await page.screenshot({path:info.outputPath(`brain-shared-${width}-en.png`)});
+ await expect(page.getByRole("link", { name: "View organization memory" })).toHaveAttribute("href", "/brain?tab=organization");
+ const beforeOrganization = reads.length;
+ const [orgResponse] = await Promise.all([
+  page.waitForResponse(responseFor(C.getOrgKnowledge.path)),
+  page.getByRole("link", { name: "View organization memory" }).click(),
+ ]);
+ await expect(page).toHaveURL(/\/brain\?tab=organization$/);
+ expect(orgResponse.status()).toBe(200);
+ const org = C.getOrgKnowledge.out.parse(await orgResponse.json());
+ expect(org.scope.kind).toBe("org");
+ await expect(page.getByRole("heading", { name: "Organization brain" })).toBeVisible();
+ expect(reads.slice(beforeOrganization)).toEqual([`/__fullstack_api${C.getOrgKnowledge.path}`]);
+ if (org.claims.length === 0) {
+  await expect(page.getByText("No organization memories yet.", { exact: false })).toBeVisible();
+ } else {
+  for (const claim of org.claims) await expect(page.getByTestId(`brain-org-claim-${claim.id}`)).toContainText(claim.statement);
  }
- await page.setViewportSize({width:1280,height:1000});
- const [reloaded]=await Promise.all([page.waitForResponse(responseFor(C.getBrainOverview.path)),page.reload()]); expect(C.getBrainOverview.out.parse(await reloaded.json())).toEqual(overview);
- await expect(page.getByRole("heading",{name:"Brain",exact:true})).toBeVisible(); await page.getByTestId("brain-tab-sessions").click(); await expect(page.getByTestId("brain-sessions")).toContainText("No conversation memories yet");
+ const orgCount = reads.length;
+ await setShellLocale(page, "zh-CN");
+ await expect(page.getByRole("heading", { name: "组织大脑" })).toBeVisible();
+ await setShellLocale(page, "en");
+ expect(reads).toHaveLength(orgCount);
+
+ for (const width of [1280, 375]) {
+  await page.setViewportSize({ width, height: 1000 });
+  for (const element of [page.getByRole("heading", { name: "Organization brain" }), page.getByRole("link", { name: "Back to my brain" })]) {
+   const box = await element.boundingBox();
+   expect(box!.x).toBeGreaterThanOrEqual(0);
+   expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+   await expect(element).toBeInViewport({ ratio: 1 });
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: info.outputPath(`brain-organization-${width}-en.png`) });
+ }
+ await page.setViewportSize({ width: 1280, height: 1000 });
+ const [reloaded] = await Promise.all([page.waitForResponse(responseFor(C.getOrgKnowledge.path)), page.reload()]);
+ expect(C.getOrgKnowledge.out.parse(await reloaded.json())).toEqual(org);
+ await expect(page.getByRole("heading", { name: "Organization brain" })).toBeVisible();
+ await page.getByRole("link", { name: "Back to my brain" }).click();
+ await expect(page.getByRole("heading", { name: "Brain", exact: true })).toBeVisible();
 });

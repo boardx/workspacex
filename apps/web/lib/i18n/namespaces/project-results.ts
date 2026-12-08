@@ -11,6 +11,7 @@ export const projectResultsBackflowEn: Record<BackflowEntry["badge"], string> = 
 };
 
 export const projectResultsZhCN = {
+  "projectResults.deliveryReview": "客户交付评审",
   "projectResults.destinations": "成果去向",
   "projectResults.audit": "审计与反馈",
   "projectResults.soon": "即将开放",
@@ -39,6 +40,7 @@ export const projectResultsZhCN = {
 } as const;
 
 export const projectResultsEn: Record<keyof typeof projectResultsZhCN, string> = {
+  "projectResults.deliveryReview": "Client delivery review",
   "projectResults.destinations": "Output destinations",
   "projectResults.audit": "Audit and feedback",
   "projectResults.soon": "Coming soon",

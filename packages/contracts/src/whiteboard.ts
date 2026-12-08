@@ -14,10 +14,20 @@ export const BoardTag = z.object({
   createdAt: z.string().datetime(), updatedAt: z.string().datetime(),
 }).strict();
 export type BoardTag = z.infer<typeof BoardTag>;
+export const BOARD_COVER_RATIO = 16 / 9;
+export const BoardCoverRegion = z.object({
+  x: z.number().finite().min(-2_000_000).max(2_000_000),
+  y: z.number().finite().min(-2_000_000).max(2_000_000),
+  width: z.number().finite().positive().max(4_000_000),
+  height: z.number().finite().positive().max(4_000_000),
+}).strict().refine(region => Math.abs(region.width / region.height - BOARD_COVER_RATIO) < 0.0001, 'Cover region must use the card aspect ratio');
+export type BoardCoverRegion = z.infer<typeof BoardCoverRegion>;
+export const UpdateBoardCover = z.object({ region: BoardCoverRegion.nullable() }).strict();
 export const Board = z.object({
   id: BoardId, name: z.string().trim().min(1).max(200),
   ownerId: z.string().min(1), role: BoardRole, archived: z.boolean(),
   lifecycleRevision: LifecycleRevision,
+  coverRegion: BoardCoverRegion.nullable().optional(),
   tagIds: BoardTagIds, tagsRevision: z.number().int().nonnegative(),
   createdAt: z.string().datetime(), updatedAt: z.string().datetime(),
 }).strict();
@@ -76,6 +86,7 @@ export const operations = {
   createBoard: { method: 'POST', path: '/whiteboards', in: CreateBoard, out: Board },
   getBoard: { method: 'GET', path: '/whiteboards/:boardId', in: z.object({ boardId: BoardId }).strict(), out: Board },
   updateBoard: { method: 'PATCH', path: '/whiteboards/:boardId', in: UpdateBoard, out: Board },
+  updateBoardCover: { method: 'PUT', path: '/whiteboards/:boardId/cover', in: UpdateBoardCover, out: Board },
   duplicateBoard: { method: 'POST', path: '/whiteboards/:boardId/duplicates', in: DuplicateBoard, out: DuplicateBoardResult },
   deleteBoard: { method: 'DELETE', path: '/whiteboards/:boardId', in: DeleteBoard, out: DeleteBoardReceipt },
   listMembers: { method: 'GET', path: '/whiteboards/:boardId/members', in: z.object({ boardId: BoardId }).strict(), out: z.object({ items: z.array(Member) }).strict() },
