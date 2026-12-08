@@ -59,6 +59,22 @@ export const whiteboardPermissionBoundaries = new Map([
     forbidden: [/SELECT \*/, /return landing\b/, /object_storage_key/, /payload/, /markdown/],
   }],
   ...whiteboardStoragePermissionBoundaries,
+  ['src/infrastructure/whiteboard/pg-board-thumbnail-jobs.ts', {
+    tables: ['whiteboard_thumbnails','whiteboard_documents','whiteboards'],
+    reason: 'Board previews inherit current Board read authority through BoardThumbnailService before enqueue and before pixel delivery. Background work can only claim a routing envelope globally; input and publication are scoped to the exact organization, Board, generation and lease.',
+    globalCall: "this.db.withoutTenant(session => session.query<{ job_org: string; job_board: string; job_generation: string; }>('SELECT * FROM claim_whiteboard_thumbnail($1)', [claim]));",
+    checks: [
+      /this\.db\.withTenant\(principal\.orgId/,
+      /WHERE org_id=\$1 AND board_id=\$2/,
+      /WHERE t\.org_id=\$1 AND t\.board_id=\$2 AND t\.generation=\$3 AND t\.claim=\$4/,
+      /ready_generation=CASE WHEN generation=\$3 THEN generation ELSE ready_generation END/,
+      /WHERE org_id=\$1 AND board_id=\$2 AND claim=\$4/,
+    ],
+    linkedChecks: [
+      ['src/application/whiteboard/board-thumbnail.ts', /boards\.get\(principal, boardId\)[\s\S]*jobs\.readOrEnqueue\(principal, boardId\)[\s\S]*boards\.get\(principal, boardId\)/],
+      ['src/interface/controllers/board-thumbnail.controller.ts', /assertPrincipal\(principal\);[\s\S]*this\.service\.read\(principal, boardId\)[\s\S]*if \(!result\) throw new NotFoundException/],
+    ],
+  }],
   ['src/infrastructure/whiteboard/pg-board-backup.ts', {
     tables: ['org_memberships','whiteboards','whiteboard_members','whiteboard_tags','whiteboard_tag_bindings','whiteboard_documents','whiteboard_image_assets','whiteboard_asset_refs','whiteboard_comment_threads','whiteboard_backups','whiteboard_backup_pins','whiteboard_backup_restores'],
     reason: '#4255 Board backup is owner-only, rechecks tenant membership/source ownership before capture/read/retry/restore; blobs precede pointer publication, durable pins share GC fences. Unit and real storage acceptance cover failure boundaries.',
@@ -126,7 +142,11 @@ export function verifyWhiteboardPermissionBoundaries(read, tenantTables) {
       const table = match[1].toLowerCase();
       if (tenantTables.has(table) && !rule.tables.includes(table)) failures.push(`${path}: unexpected tenant table ${table}`);
     }
-    if (source.includes('.withoutTenant(')) failures.push(`${path}: global read is forbidden`);
+    const otherSource = rule.globalCall ? source.replace(/\s+/g, ' ').replace(rule.globalCall, '') : source;
+    if (otherSource.includes('.withoutTenant(')) failures.push(`${path}: global read is forbidden outside the approved scheduler call`);
+    for (const [relatedPath, pattern] of rule.linkedChecks ?? []) {
+      if (!pattern.test(read(relatedPath))) failures.push(`${relatedPath}: linked authority invariant missing (${pattern})`);
+    }
     for (const pattern of rule.checks) if (!pattern.test(source)) failures.push(`${path}: authority invariant missing (${pattern})`);
     for (const pattern of rule.forbidden ?? []) if (pattern.test(source)) failures.push(`${path}: forbidden copy path present (${pattern})`);
   }

@@ -7,13 +7,13 @@ import { ProjectEvidenceSection } from "./project-evidence-section";
  * 采纳为决策，`ProjectBrainPanel`）在上，来源（证据库，`ProjectEvidenceSection`）在下。
  * 两块原样搬自工作坊的「研究洞察 › 研究总览 / 来源」，testid 不变。
  */
-export function TabBrain({ projectId }: { projectId: string }) {
+export function TabBrain({ projectId, evidenceId, canAdopt }: { projectId: string; evidenceId?: string; canAdopt: boolean }) {
   return (
     <div className="flex flex-col" data-testid="project-brain-tab">
       <div className="mx-auto w-full max-w-5xl px-4 pt-4 sm:px-6 sm:pt-6">
-        <ProjectBrainPanel projectId={projectId} />
+        <ProjectBrainPanel projectId={projectId} canAdopt={canAdopt} />
       </div>
-      <ProjectEvidenceSection projectId={projectId} />
+      <ProjectEvidenceSection projectId={projectId} evidenceId={evidenceId} />
     </div>
   );
 }

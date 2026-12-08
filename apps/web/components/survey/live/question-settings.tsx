@@ -4,6 +4,7 @@ import { useI18n } from "@/lib/i18n/provider";
 import {
   SURVEY_UPLOAD_ALLOWED_EXTENSIONS,
   surveyChoices,
+  canTriggerSurveyCondition,
   type SurveyWorkflowQuestion,
 } from "@repo/contracts/survey-question-types";
 import { Input } from "@/components/ui/input";
@@ -28,7 +29,10 @@ export function SurveyQuestionSettings({
 }) {
   const { t } = useI18n();
   const config = q.config ?? {};
-  const [bulk, setBulk] = React.useState("");
+  const focusField = React.useRef<string | null>(null);
+  const addField = React.useRef<HTMLButtonElement>(null);
+  const [bulk, setBulk] = React.useState<string | null>(null);
+  const bulkText = bulk ?? q.options.join("\n");
   const patch = (next: Partial<Config>) =>
     onChange({ ...q, config: { ...config, ...next } });
   const choices = surveyChoices(q);
@@ -103,6 +107,12 @@ export function SurveyQuestionSettings({
       {(config[key] ?? []).map((field, index) => (
         <div key={field.id} className="flex flex-wrap gap-2">
           <Input
+            ref={input => {
+              if (input && focusField.current === field.id) {
+                focusField.current = null;
+                input.focus();
+              }
+            }}
             className="min-w-0 flex-1"
             aria-label={t("survey.design.fieldNumber", { title, index: index + 1 })}
             value={field.label}
@@ -119,6 +129,7 @@ export function SurveyQuestionSettings({
           <label className="flex items-center gap-1 text-12">
             <input
               type="checkbox"
+              aria-label={t("survey.design.requireField", { title, index: index + 1, name: field.label })}
               checked={field.required ?? q.required}
               onChange={(event) =>
                 patch({
@@ -136,11 +147,12 @@ export function SurveyQuestionSettings({
             type="button"
             variant="outline"
             aria-label={t("survey.design.deleteField", { title, index: index + 1 })}
-            onClick={() =>
-              patch({
-                [key]: config[key]!.filter((item) => item.id !== field.id),
-              })
-            }
+            onClick={() => {
+              const remaining = config[key]!.filter(item => item.id !== field.id);
+              focusField.current = (remaining[index] ?? remaining[index - 1])?.id ?? null;
+              patch({ [key]: remaining });
+              if (!remaining.length) addField.current?.focus();
+            }}
           >
             {t("survey.design.delete")}
           </Button>
@@ -149,18 +161,21 @@ export function SurveyQuestionSettings({
       <Button
         type="button"
         variant="outline"
-        onClick={() =>
+        ref={addField}
+        onClick={() => {
+          const id = crypto.randomUUID();
+          focusField.current = id;
           patch({
             [key]: [
               ...(config[key] ?? []),
               {
-                id: crypto.randomUUID(),
+                id,
                 label: t(key === "rows" ? "survey.design.newRow" : "survey.design.newField"),
                 required: q.required,
               },
             ],
-          })
-        }
+          });
+        }}
       >
         {t(key === "rows" ? "survey.design.addRow" : "survey.design.addField")}
       </Button>
@@ -243,24 +258,28 @@ export function SurveyQuestionSettings({
             <summary className="cursor-pointer py-2">{t("survey.design.bulkOptions")}</summary>
             <Textarea
               aria-label={t("survey.design.bulkOptionsInput")}
-              value={bulk}
+              value={bulkText}
               onChange={(event) => setBulk(event.target.value)}
             />
             <Button
               type="button"
               variant="outline"
+              disabled={!bulkText.trim()}
               onClick={() => {
-                const labels = bulk
-                  .split(/\r?\n/)
-                  .map((value) => value.trim())
-                  .filter(Boolean);
-                if (labels.length)
-                  options(
-                    labels,
-                    labels.map(
-                      (_, index) => choices[index]?.id ?? crypto.randomUUID(),
-                    ),
-                  );
+                const labels = bulkText.split(/\r?\n/).map(value => value.trim()).filter(Boolean);
+                const used = new Set<string>();
+                const matched = labels.map(label => {
+                  const choice = choices.find(item => item.label === label && !used.has(item.id));
+                  if (choice) used.add(choice.id);
+                  return choice?.id;
+                });
+                const ids = matched.map((match, index) => {
+                  if (match) return match;
+                  const previous = choices[index]?.id;
+                  return previous && !used.has(previous) ? previous : crypto.randomUUID();
+                });
+                options(labels, ids);
+                setBulk(null);
               }}
             >
               {t("survey.design.applyOptions")}
@@ -505,8 +524,10 @@ function RuleSettings({
     index = questions.findIndex((item) => item.id === q.id),
     previous = questions
       .slice(0, index)
-      .filter((item) => !["description", "page_break"].includes(item.type)),
+      .filter(canTriggerSurveyCondition),
     following = questions.slice(index + 1);
+  const choices = surveyChoices(q);
+  const available = choices.filter(choice => !config.jumpTo?.some(rule => rule.optionId === choice.id));
   const selectClass =
     "min-w-0 rounded-md border border-border bg-background p-2 text-12";
   return (
@@ -518,15 +539,14 @@ function RuleSettings({
             aria-label={t("survey.design.conditionQuestion", { index: index + 1 })}
             className={selectClass}
             value={rule.questionId}
-            onChange={(event) =>
-              patch({
-                visibleWhen: config.visibleWhen!.map((item, i) =>
-                  i === index
-                    ? { ...item, questionId: event.target.value, value: "" }
-                    : item,
-                ),
-              })
-            }
+            onChange={(event) => {
+              const trigger = previous.find(question => question.id === event.target.value);
+              if (trigger) patch({
+                visibleWhen: config.visibleWhen!.map((item, i) => i === index
+                  ? { ...item, questionId: trigger.id, value: surveyChoices(trigger)[0]?.id ?? "" }
+                  : item),
+              });
+            }}
           >
             {previous.map((item) => (
               <option key={item.id} value={item.id}>
@@ -618,8 +638,8 @@ function RuleSettings({
                   })
                 }
               >
-                {surveyChoices(q).map((item) => (
-                  <option key={item.id} value={item.id}>
+                {choices.map((item) => (
+                  <option key={item.id} value={item.id} disabled={item.id !== rule.optionId && !available.includes(item)}>
                     {item.label}
                   </option>
                 ))}
@@ -660,13 +680,13 @@ function RuleSettings({
           <Button
             type="button"
             variant="outline"
-            disabled={!following.length}
+            disabled={!following.length || !available.length}
             onClick={() =>
               patch({
                 jumpTo: [
                   ...(config.jumpTo ?? []),
                   {
-                    optionId: surveyChoices(q)[0]!.id,
+                    optionId: available[0]!.id,
                     targetId: following[0]!.id,
                   },
                 ],

@@ -1,4 +1,4 @@
-import { WHITEBOARD_ASSET_LIMITS } from '@repo/contracts/whiteboard-asset';
+import { WHITEBOARD_ASSET_LIMITS, WhiteboardImageMime } from '@repo/contracts/whiteboard-asset';
 import { readContentObject, type CanonicalContentObject, type DrawingTool, type ShapeVariant, type WhiteboardObject } from "@repo/whiteboard-core";
 import type { BoardImageMime } from "./board-session-image-assets";
 
@@ -12,10 +12,48 @@ export function readBoardContent(object: WhiteboardObject): BoardContentData | u
   return readContentObject(object) ?? undefined;
 }
 
-const IMAGE_MIME = new Set(["image/jpeg", "image/png", "image/webp", "image/gif", "image/svg+xml"]);
+const IMAGE_MIME = new Set<string>(WhiteboardImageMime.options);
+const imageMimeByExtension: Readonly<Record<string, BoardImageMime>> = {
+  jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif", svg: "image/svg+xml",
+};
+const imageMimeAliases: Readonly<Record<string, BoardImageMime>> = {
+  "image/jpg": "image/jpeg", "image/pjpeg": "image/jpeg", "image/x-png": "image/png",
+};
+
+export function boardImageFileMime(file: Pick<File, "name" | "type">): BoardImageMime | undefined {
+  const declared = file.type.trim().toLowerCase();
+  if (IMAGE_MIME.has(declared)) return declared as BoardImageMime;
+  if (Object.hasOwn(imageMimeAliases, declared)) return imageMimeAliases[declared];
+  if (declared && declared !== "application/octet-stream") return undefined;
+  const extension = file.name.match(/\.([a-z]+)$/i)?.[1]?.toLowerCase();
+  return extension && Object.hasOwn(imageMimeByExtension, extension) ? imageMimeByExtension[extension] : undefined;
+}
+
+export function isBoardImageFile(file: File): boolean {
+  return file.type.startsWith("image/") || Boolean(boardImageFileMime(file));
+}
+
+export function boardImageFileName(source: File | string, mime?: BoardImageMime): string {
+  let base = typeof source === "string" ? "" : source.name;
+  if (typeof source === "string") {
+    try {
+      base = new URL(source).pathname.split("/").filter(Boolean).at(-1) ?? "";
+      base = decodeURIComponent(base);
+    } catch { /* Use the available basename or the default label. */ }
+  }
+  base = base.replace(/[/\\\x00-\x1f]/g, "_").trim();
+  if (!base || base === "." || base === "..") {
+    const suffix = Object.entries(imageMimeByExtension).find(([, type]) => type === mime)?.[0];
+    return suffix ? `图片.${suffix}` : "图片";
+  }
+  const suffix = base.match(/\.[a-z0-9]{1,8}$/i)?.[0] ?? "";
+  return base.length <= 255 ? base : base.slice(0, 255 - suffix.length).replace(/[\uD800-\uDBFF]$/, "") + suffix;
+}
 const MAX_IMAGE_BYTES = WHITEBOARD_ASSET_LIMITS.bytes;
 
-export async function readBoundedBytes(source: Pick<Response, "body" | "arrayBuffer"> | Blob, limit: number): Promise<Uint8Array> {
+export async function readBoundedBytes(source: Pick<Response, "body" | "arrayBuffer"> | Blob, limit: number, signal?: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
+  const checkAbort = () => { if (signal?.aborted) throw new Error("IMAGE_READ_ABORTED"); };
+  checkAbort();
   if (!("body" in source) || !source.body) {
     if ("size" in source && source.size > limit) throw new Error("IMAGE_TOO_LARGE");
     const buffer = typeof source.arrayBuffer === "function" ? await source.arrayBuffer() : await new Promise<ArrayBuffer>((resolve, reject) => {
@@ -24,6 +62,7 @@ export async function readBoundedBytes(source: Pick<Response, "body" | "arrayBuf
       reader.onload = () => reader.result instanceof ArrayBuffer ? resolve(reader.result) : reject(new Error("IMAGE_READ_FAILED"));
       reader.readAsArrayBuffer(source as Blob);
     });
+    checkAbort();
     const bytes = new Uint8Array(buffer);
     if (bytes.length > limit) throw new Error("IMAGE_TOO_LARGE");
     return bytes;
@@ -31,12 +70,23 @@ export async function readBoundedBytes(source: Pick<Response, "body" | "arrayBuf
   const reader = source.body.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > limit) { await reader.cancel(); throw new Error("IMAGE_TOO_LARGE"); }
-    chunks.push(value);
+  const cancel = () => { void reader.cancel().catch(() => {}); };
+  signal?.addEventListener("abort", cancel, { once: true });
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      checkAbort();
+      if (done) break;
+      size += value.byteLength;
+      if (size > limit) {
+        cancel();
+        throw new Error("IMAGE_TOO_LARGE");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    signal?.removeEventListener("abort", cancel);
+    reader.releaseLock();
   }
   const bytes = new Uint8Array(size);
   let offset = 0;
@@ -111,21 +161,30 @@ export type BoardRasterDecoder = (blob: Blob, signal?: AbortSignal) => Promise<{
 const MAX_IMAGE_DIMENSION = WHITEBOARD_ASSET_LIMITS.dimension;
 const MAX_IMAGE_PIXELS = WHITEBOARD_ASSET_LIMITS.pixels;
 const IMAGE_DECODE_TIMEOUT_MS = 15_000;
+const IMAGE_FETCH_TIMEOUT_MS = 30_000;
 
 export async function browserRasterDecoder(blob: Blob, signal?: AbortSignal): Promise<{ width: number; height: number; close?: () => void }> {
   if (signal?.aborted) throw new Error("IMAGE_DECODE_ABORTED");
   if (typeof createImageBitmap === "function") {
-    const bitmap = createImageBitmap(blob);
-    if (!signal) return bitmap;
     return new Promise((resolve, reject) => {
       let settled = false;
-      const abort = () => { if (settled) return; settled = true; reject(new Error("IMAGE_DECODE_ABORTED")); };
-      signal.addEventListener("abort", abort, { once: true });
-      void bitmap.then((decoded) => {
-        signal.removeEventListener("abort", abort);
-        if (settled) { decoded.close(); return; }
-        settled = true; resolve(decoded);
-      }, (error) => { signal.removeEventListener("abort", abort); if (!settled) { settled = true; reject(error); } });
+      const finish = (action: () => void) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeout);
+        signal?.removeEventListener("abort", abort);
+        action();
+      };
+      const abort = () => finish(() => reject(new Error("IMAGE_DECODE_ABORTED")));
+      const timeout = setTimeout(() => finish(() => reject(new Error("IMAGE_DECODE_TIMEOUT"))), IMAGE_DECODE_TIMEOUT_MS);
+      signal?.addEventListener("abort", abort, { once: true });
+      void createImageBitmap(blob).then((decoded) => {
+        if (settled) {
+          decoded.close();
+          return;
+        }
+        finish(() => resolve(decoded));
+      }, (error) => finish(() => reject(error)));
     });
   }
   return new Promise((resolve, reject) => {
@@ -160,7 +219,7 @@ export interface VerifiedBoardImage {
 
 export async function verifyBoardImageBytes(source: Blob, declaredMime: string, decodeRaster: BoardRasterDecoder = browserRasterDecoder, signal?: AbortSignal): Promise<VerifiedBoardImage> {
   if (!IMAGE_MIME.has(declaredMime)) throw new Error("IMAGE_MIME_INVALID");
-  let bytes = await readBoundedBytes(source, MAX_IMAGE_BYTES);
+  let bytes: Uint8Array = await readBoundedBytes(source, MAX_IMAGE_BYTES, signal);
   const mimeType = declaredMime as BoardImageMime;
   const text = new TextDecoder().decode(bytes.subarray(0, Math.min(bytes.length, 4096))).trimStart();
   const valid = mimeType === "image/png" ? bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47
@@ -180,7 +239,10 @@ export async function verifyBoardImageBytes(source: Blob, declaredMime: string, 
     safeDimensions(claimed.width, claimed.height);
     let decoded: Awaited<ReturnType<BoardRasterDecoder>>;
     try { decoded = await decodeRaster(new Blob([new Uint8Array(bytes)], { type: mimeType }), signal); }
-    catch { throw new Error("IMAGE_DECODE_FAILED"); }
+    catch (error) {
+      if (error instanceof Error && ["IMAGE_DECODE_ABORTED", "IMAGE_DECODE_TIMEOUT"].includes(error.message)) throw error;
+      throw new Error("IMAGE_DECODE_FAILED");
+    }
     try {
       dimensions = safeDimensions(decoded.width, decoded.height);
       if (claimed && (claimed.width !== dimensions.width || claimed.height !== dimensions.height)) throw new Error("IMAGE_DIMENSIONS_MISMATCH");
@@ -196,18 +258,34 @@ export async function inspectRemoteImageUrl(raw: string, fetcher: typeof fetch =
   let url: URL;
   try { url = new URL(raw); } catch { throw new Error("IMAGE_URL_INVALID"); }
   if (url.protocol !== "https:" || url.username || url.password) throw new Error("IMAGE_URL_INVALID");
-  const safeInit: RequestInit = { cache: "no-store", credentials: "omit", redirect: "error", referrerPolicy: "no-referrer", signal };
-  const response = await fetcher(url.toString(), { ...safeInit, headers: { Range: `bytes=0-${MAX_IMAGE_BYTES - 1}` } });
-  if (!response.ok || response.redirected) throw new Error("IMAGE_FETCH_FAILED");
-  const contentRange = response.headers.get("content-range");
-  const parsedRange = contentRange?.match(/^bytes (\d+)-(\d+)\/(\d+)$/i);
-  if (response.status === 206 && (!parsedRange || Number(parsedRange[1]) !== 0 || Number(parsedRange[2]) >= MAX_IMAGE_BYTES || Number(parsedRange[2]) + 1 !== Number(parsedRange[3]))) throw new Error("IMAGE_RANGE_INVALID");
-  const rangeTotal = parsedRange?.[3];
-  const contentLength = Number(rangeTotal ?? response.headers.get("content-length") ?? 0);
-  if (Number.isFinite(contentLength) && contentLength > MAX_IMAGE_BYTES) throw new Error("IMAGE_TOO_LARGE");
-  const mimeType = (response.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
-  if (!IMAGE_MIME.has(mimeType)) throw new Error("IMAGE_MIME_INVALID");
-  const bytes = await readBoundedBytes(response, MAX_IMAGE_BYTES);
-  if ((contentLength && bytes.length !== contentLength) || (parsedRange && bytes.length !== Number(parsedRange[2]) + 1)) throw new Error("IMAGE_SIZE_MISMATCH");
-  return { url: url.toString(), ...await verifyBoardImageBytes(new Blob([new Uint8Array(bytes)], { type: mimeType }), mimeType, browserRasterDecoder, signal) };
+  const timeoutController = new AbortController();
+  const fetchSignal = signal ? AbortSignal.any([signal, timeoutController.signal]) : timeoutController.signal;
+  const timeout = setTimeout(() => timeoutController.abort(new Error("IMAGE_FETCH_TIMEOUT")), IMAGE_FETCH_TIMEOUT_MS);
+  let response: Response | undefined;
+  let bytes: Uint8Array<ArrayBuffer>;
+  let mimeType: string;
+  try {
+    response = await fetcher(url.toString(), {
+      cache: "no-store", credentials: "omit", redirect: "error", referrerPolicy: "no-referrer",
+      signal: fetchSignal, headers: { Range: `bytes=0-${MAX_IMAGE_BYTES - 1}` },
+    });
+    if (!response.ok || response.redirected) throw new Error("IMAGE_FETCH_FAILED");
+    const parsedRange = response.headers.get("content-range")?.match(/^bytes (\d+)-(\d+)\/(\d+)$/i);
+    if (response.status === 206 && (!parsedRange || Number(parsedRange[1]) !== 0 || Number(parsedRange[2]) >= MAX_IMAGE_BYTES || Number(parsedRange[2]) + 1 !== Number(parsedRange[3]))) throw new Error("IMAGE_RANGE_INVALID");
+    const encoding = response.headers.get("content-encoding")?.trim().toLowerCase();
+    const comparableLength = !encoding || encoding === "identity";
+    const contentLength = Number(parsedRange?.[3] ?? response.headers.get("content-length") ?? 0);
+    if (Number.isFinite(contentLength) && contentLength > MAX_IMAGE_BYTES) throw new Error("IMAGE_TOO_LARGE");
+    mimeType = (response.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
+    if (!IMAGE_MIME.has(mimeType)) throw new Error("IMAGE_MIME_INVALID");
+    bytes = await readBoundedBytes(response, MAX_IMAGE_BYTES, fetchSignal);
+    if (comparableLength && contentLength && bytes.length !== contentLength) throw new Error("IMAGE_SIZE_MISMATCH");
+  } catch (error) {
+    if (response?.body && !response.bodyUsed) void response.body.cancel().catch(() => {});
+    if (timeoutController.signal.aborted && !signal?.aborted) throw timeoutController.signal.reason;
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
+  return { url: url.toString(), ...await verifyBoardImageBytes(new Blob([bytes], { type: mimeType }), mimeType, browserRasterDecoder, signal) };
 }

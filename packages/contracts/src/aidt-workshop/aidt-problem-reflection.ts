@@ -25,6 +25,7 @@ import type { AidtUiStageDraft } from "./types";
 /** Shared by the editor and exports so a stale raw flag cannot confirm incomplete material. */
 export function problemReflectionMissingFields(draft: AidtUiStageDraft): string[] {
   const fields = draft.fields;
+  if ([fields.people, fields.scene, fields.initial].every(value => value?.trim() && !isAidtProblemControlText(value))) return [];
   const sources = readProblemSources(fields.problemSources);
   return [
     (!fields.initial?.trim() || isAidtProblemControlText(fields.initial)) && "原始命题",

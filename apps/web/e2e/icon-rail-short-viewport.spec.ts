@@ -12,7 +12,7 @@ import { test, expect, type Page } from "@playwright/test";
  *   3. 每一个一级入口都可达（滚到它就在视口内）；
  *   4. 键盘 Tab / Shift+Tab 走遍入口：焦点元素自动滚入视口、有可见焦点环（浅色 + 深色）；
  *      Enter 真的导航；
- *   5. 所有高度纯图标，hover / focus 显示 tooltip；
+ *   5. 所有高度同时显示应用图标和名称，hover / focus 显示 tooltip；
  *   6. 底部个人菜单在最矮视口也能打开且弹层在视口内。
  * 最后一条是反证：把中段的 overflow 撤掉，头像就掉出视口——证明上面的断言不是空转。
  */
@@ -122,10 +122,10 @@ test.describe("IconRail 短视口三段布局", () => {
       await page.waitForURL((u) => u.pathname === href, { timeout: 30_000 });
     });
 
-    test(`高度 ${height}px：纯图标、hover 和键盘 focus 均显示提示`, async ({ page }, testInfo) => {
+    test(`高度 ${height}px：显示名称、hover 和键盘 focus 均显示提示`, async ({ page }, testInfo) => {
       await gotoRail(page, height);
       const chat = page.getByTestId("rail-chat");
-      await expect(chat).toHaveText("");
+      await expect(chat).toHaveText("对话");
       await expect(chat).toHaveAttribute("aria-label", "对话");
       await chat.hover();
       await expect(page.getByTestId("rail-tooltip-chat")).toBeVisible();
@@ -136,12 +136,12 @@ test.describe("IconRail 短视口三段布局", () => {
       await expect(page.getByTestId("rail-more")).toHaveCount(0);
       await expect(page.getByTestId("rail-agent-directory")).toHaveCount(0);
       await expect(page.getByTestId("rail-work-skill-catalog")).toHaveCount(0);
-      if (height === 900) await page.screenshot({ path: testInfo.outputPath("icon-only-navigation.png") });
+      if (height === 900) await page.screenshot({ path: testInfo.outputPath("labeled-navigation.png") });
       for (const key of ["whiteboard", "recording", "survey", "design-workbench", "feedback-drafts"]) {
         const link = page.getByTestId(`rail-${key}`);
         await link.scrollIntoViewIfNeeded();
         await expect(link).toBeInViewport();
-        await expect(link).toHaveText("");
+        await expect(link).toHaveText((await link.getAttribute("aria-label"))!);
       }
     });
   }

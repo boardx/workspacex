@@ -31,6 +31,16 @@ it("retains the selected chapter and authored body, focus and selection without 
   expect(screen.getByRole("textbox", { name: "Body" })).toBe(field); expect(field).toHaveValue("用户原正文 {count}"); expect(field).toHaveFocus(); expect([field.selectionStart, field.selectionEnd]).toEqual([2, 6]);
   expect(screen.getByRole("button", { name: /^2\. 原第二章/ })).toHaveAttribute("aria-current", "true"); expect(screen.getByRole("textbox", { name: "Report title" })).toHaveValue(template.title); expect(value()).toEqual(before); expect(changed).toHaveBeenCalledTimes(calls);
 });
+it("only commits valid whole sample sizes while the author types", () => {
+  const { value } = showEditor();
+  const field = screen.getByRole("spinbutton", { name:"最小分组样本" });
+  fireEvent.change(field, { target:{value:"1"} });
+  expect(field).toHaveValue(1);
+  expect(value().sections[0]!.blocks[0]!.minGroupSize).toBe(5);
+  fireEvent.change(field, { target:{value:"12"} });
+  fireEvent.blur(field);
+  expect(value().sections[0]!.blocks[0]!.minGroupSize).toBe(12);
+});
 it("keeps canonical statistic, grouping and sample-policy values while translating their controls", () => {
   const { value, changed } = showEditor(); const block = screen.getByTestId("template-block-raw-data"), statistic = within(block).getByRole("combobox", { name: "统计口径" }); language("en");
   expect(within(block).getByRole("combobox", { name: "Statistic" })).toBe(statistic); expect(statistic).toHaveValue("mean"); expect(within(block).getByRole("option", { name: "Mean" })).toHaveValue("mean");
@@ -77,14 +87,14 @@ it("retains the original template file-size limit and translates its local refus
   await act(async () => fireEvent.change(screen.getByLabelText("导入模板文件"), { target: { files: [file] } })); expect(screen.getByRole("alert")).toHaveTextContent("模板文件不能超过 1 MB"); language("en");
   expect(screen.getByRole("alert")).toHaveTextContent("Template files must be 1 MB or smaller."); expect(text).not.toHaveBeenCalled(); expect(changed).not.toHaveBeenCalled(); expect(value()).toEqual(template);
 });
-it("exports the exact raw template JSON and canonical filename in both languages", async () => {
+it("exports identical compact JSON and the authored filename in both languages", async () => {
   const descriptors = { create: Object.getOwnPropertyDescriptor(URL, "createObjectURL"), revoke: Object.getOwnPropertyDescriptor(URL, "revokeObjectURL") }, blobs: Blob[] = [], names: string[] = [];
   Object.defineProperty(URL, "createObjectURL", { configurable: true, value: vi.fn((blob: Blob) => { blobs.push(blob); return "blob:raw-template"; }) }); Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
   vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { names.push(this.download); });
   const read = (blob: Blob) => new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(reader.error); reader.readAsText(blob); });
   try {
-    const { changed } = showEditor(); vi.useFakeTimers(); fireEvent.click(screen.getByRole("button", { name: "导出模板" })); act(() => vi.runAllTimers()); vi.useRealTimers(); expect(await read(blobs[0]!)).toBe(JSON.stringify(template, null, 2)); language("en");
-    vi.useFakeTimers(); fireEvent.click(screen.getByRole("button", { name: "Export template" })); act(() => vi.runAllTimers()); vi.useRealTimers(); expect(await read(blobs[1]!)).toBe(JSON.stringify(template, null, 2)); expect(names).toEqual(["report-template.json", "report-template.json"]); expect(changed).not.toHaveBeenCalled();
+    const { changed } = showEditor(); vi.useFakeTimers(); fireEvent.click(screen.getByRole("button", { name: "导出模板" })); act(() => vi.runAllTimers()); vi.useRealTimers(); expect(await read(blobs[0]!)).toBe(JSON.stringify(template)); language("en");
+    vi.useFakeTimers(); fireEvent.click(screen.getByRole("button", { name: "Export template" })); act(() => vi.runAllTimers()); vi.useRealTimers(); expect(await read(blobs[1]!)).toBe(JSON.stringify(template)); expect(names).toEqual([`${template.title}.json`, `${template.title}.json`]); expect(changed).not.toHaveBeenCalled();
   } finally {
     vi.useRealTimers(); if (descriptors.create) Object.defineProperty(URL, "createObjectURL", descriptors.create); else delete (URL as unknown as { createObjectURL?: unknown }).createObjectURL;
     if (descriptors.revoke) Object.defineProperty(URL, "revokeObjectURL", descriptors.revoke); else delete (URL as unknown as { revokeObjectURL?: unknown }).revokeObjectURL;

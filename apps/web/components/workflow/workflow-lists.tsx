@@ -2,6 +2,7 @@
 /**
  * WF08 —— 「我的运行」「待我审批」列表与「运行 Workflow」入口按钮。
  */
+import { scopedWorkflowHref } from "@/lib/workflow-navigation";
 import { useEffect, useState } from "react";
 import { useI18n } from "@/lib/i18n/provider";
 import {
@@ -25,7 +26,7 @@ import { gateDisplayTitle, workflowDisplayName } from "@/lib/workflow-display-co
 import { workflowInstanceStatusText, describeWorkflowError } from "./workflow-copy";
 import { WorkflowStartForm, requiredTriggerFields } from "./workflow-start-form";
 
-export function WorkflowRunList(props: { readonly status?: readonly WorkflowInstanceStatus[]; readonly hrefFor?: (id: string) => string }) {
+export function WorkflowRunList(props: { readonly status?: readonly WorkflowInstanceStatus[]; readonly projectId?: string | null; readonly hrefFor?: (id: string) => string }) {
   const { locale, t } = useI18n();
   const [items, setItems] = useState<WorkflowInstanceSummary[] | null>(null);
   const [error, setError] = useState<{ code: WorkflowErrorCode | null } | null>(null);
@@ -35,27 +36,27 @@ export function WorkflowRunList(props: { readonly status?: readonly WorkflowInst
   const canManageGrants = sessionCtx?.identity?.orgRole === "admin";
   useEffect(() => {
     let live = true;
-    listMyWorkflowInstances(props.status)
+    listMyWorkflowInstances(props.status, props.projectId)
       .then((r) => live && setItems(r.items))
       .catch((e) => live && setError({ code: workflowErrorCode(e) }));
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, [key, props.projectId]);
   if (error) return <p role="alert" data-testid="workflow-run-list-error">{describeWorkflowError(error.code, locale)}</p>;
   if (items === null) return <p>{t("workflows.loading")}</p>;
   if (items.length === 0) {
     return (
       <div data-testid="workflow-run-list-empty" className="rounded-lg border border-dashed border-border px-6 py-10 text-center">
         <p className="text-13 font-medium">{t("workflows.emptyHeading")}</p>
-        <p className="mt-1 text-12 text-muted-foreground">{t("workflows.emptyDescription")}</p>
-        <div className="mt-4 flex justify-center gap-2">
+        <p className="mt-1 text-12 text-muted-foreground">{t(props.projectId ? "workflows.projectRunsEmpty" : "workflows.emptyDescription")}</p>
+        {!props.projectId && <div className="mt-4 flex justify-center gap-2">
           <a href="/agents" data-testid="workflow-run-list-empty-agents" className="rounded-md bg-primary px-3 py-1.5 text-12 font-medium text-primary-foreground">{t("workflows.startAgents")}</a>
           <a href="/chat" data-testid="workflow-run-list-empty-chat" className="rounded-md border border-border px-3 py-1.5 text-12">{t("workflows.startChat")}</a>
-        </div>
+        </div>}
       </div>
     );
   }
-  const href = props.hrefFor ?? ((id: string) => `/workflows/runs/${encodeURIComponent(id)}`);
+  const href = props.hrefFor ?? ((id: string) => scopedWorkflowHref(`/workflows/runs/${encodeURIComponent(id)}`, props.projectId));
   return (
     <ul data-testid="workflow-run-list" className="flex flex-col gap-2">
       {items.map((i) => {
@@ -100,18 +101,19 @@ const RUN_TONE: Record<WorkflowInstanceStatus, string> = {
   needs_attention: "bg-warning/15 text-warning",
 };
 
-export function WorkflowApprovalList(props: { readonly includeDecided?: boolean }) {
+export function WorkflowApprovalList(props: { readonly includeDecided?: boolean; readonly projectId?: string | null }) {
+  const { t } = useI18n();
   const [items, setItems] = useState<WorkflowApprovalItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   useEffect(() => {
     let live = true;
-    listMyWorkflowApprovals(props.includeDecided ?? false)
+    listMyWorkflowApprovals(props.includeDecided ?? false, props.projectId)
       .then((r) => live && setItems(r.items))
       .catch((e) => live && setError(describeWorkflowError(workflowErrorCode(e))));
     return () => { live = false; };
-  }, [props.includeDecided, reloadKey]);
+  }, [props.includeDecided, props.projectId, reloadKey]);
   // 裁决后以服务端为准：关抽屉并重读列表（已裁决项从「待我审批」消失）。
   const onDecided = () => {
     setOpen(null);
@@ -122,7 +124,7 @@ export function WorkflowApprovalList(props: { readonly includeDecided?: boolean 
   if (items.length === 0) {
     return (
       <div data-testid="workflow-run-list-empty" className="rounded-lg border border-dashed border-border px-6 py-8 text-center">
-        <p className="text-13 font-medium">没有待你审批的事项。</p>
+        <p className="text-13 font-medium">{props.projectId ? t("workflows.projectApprovalsEmpty") : "没有待你审批的事项。"}</p>
         <p className="mt-1 text-12 text-muted-foreground">工作流走到需要你拍板的一步（例如对外发布、写入外部系统）时，会出现在这里，并通知你。处理过的记录见下方「已处理」。</p>
       </div>
     );
@@ -157,16 +159,16 @@ export function WorkflowApprovalList(props: { readonly includeDecided?: boolean 
 const DECISION_TEXT: Record<string, string> = { approved: "已同意", denied: "已拒绝" };
 
 /** 「已处理」历史：待我审批页下方，列出我处理过的审批（只读，点进对应运行）。 */
-export function WorkflowDecidedApprovalList() {
+export function WorkflowDecidedApprovalList({ projectId }: { readonly projectId?: string | null }) {
   const [items, setItems] = useState<WorkflowApprovalItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
-    listMyWorkflowApprovals(true)
+    listMyWorkflowApprovals(true, projectId)
       .then((r) => live && setItems(r.items.filter((i) => i.gate.decision !== null)))
       .catch((e) => live && setError(describeWorkflowError(workflowErrorCode(e))));
     return () => { live = false; };
-  }, []);
+  }, [projectId]);
   if (error) return <p role="alert" className="text-12 text-muted-foreground">{error}</p>;
   if (items === null) return <p className="text-12 text-muted-foreground">加载中…</p>;
   if (items.length === 0) return <p data-testid="workflow-decided-empty" className="text-12 text-muted-foreground">还没有处理过的审批。</p>;
@@ -176,7 +178,7 @@ export function WorkflowDecidedApprovalList() {
         const t = gateDisplayTitle({ stageId: i.gate.stageId, summary: i.gate.effectPreview.summary }, i.workflowKey);
         return (
           <li key={`${i.instanceId}-${i.gate.gateId}`} className="flex items-center gap-3 px-3 py-2 text-12">
-            <a href={`/workflows/runs/${encodeURIComponent(i.instanceId)}`} className="flex-1 truncate transition-colors duration-base hover:underline">
+            <a href={scopedWorkflowHref(`/workflows/runs/${encodeURIComponent(i.instanceId)}`, projectId)} className="flex-1 truncate transition-colors duration-base hover:underline">
               {`${t.stage}${t.workflow ? ` · ${t.workflow}` : ""}`}
             </a>
             <span className="text-muted-foreground">{DECISION_TEXT[String(i.gate.decision)] ?? "已处理"}</span>

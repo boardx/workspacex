@@ -4,6 +4,8 @@ import { AIDT_GUIDE_FIELDS, type AidtGuideStage, type AidtGuideState } from "@re
 import { CopilotKitV2AgentSelectionProvider } from "@/lib/copilotkit-v2-agent-selection";
 import { ChatHostTextActionContext } from "@/components/chat/chat-host-panel";
 import { AidtGuideTurn } from "@/features/aidt/components/aidt-guide-turn";
+import { AidtCardLayout } from "@/features/aidt/components/aidt-card-layout";
+import { GuideSnapshotContext, type GuideSnapshots } from "@/features/aidt/lib/aidt-guide-cache";
 import { AidtFieldGuide } from "@/features/aidt/components/aidt-field-guide";
 import { StageDraft } from "@repo/contracts/aidt-stages";
 import type { HostSendInput } from "@/lib/chat/host-run-context";
@@ -37,7 +39,7 @@ function session(stageId: AidtGuideStage, partial = false) {
     return true;
   });
   const generate = vi.fn().mockResolvedValue(undefined);
-  const draw = (turn: number) => <ChatHostTextActionContext.Provider value={{ projectId: "p", threadId: "bound", available: true,
+  const draw = (turn: number, available = true) => <ChatHostTextActionContext.Provider value={{ projectId: "p", threadId: "bound", available,
     running: false, occupied: false, failed: false, sendText }}>
     <AidtNativeTurnContext.Provider value={turn}><AidtFieldGuide {...scope} stageId={stageId} readOnly={false}
       onGenerate={generate} onArtifactChanged={vi.fn()} /></AidtNativeTurnContext.Provider>
@@ -249,7 +251,7 @@ it.each([1, 2, 3, 4, 5, 6, 7] as const)("step %i lets the group revise a proposa
       confirmed: { [first.id]: state.proposal!.value }, proposal: null };
     return state;
   });
-  render(flow.draw(0));
+  render(flow.draw(0, false));
   fireEvent.click(await screen.findByRole("button", {name:"填写这一项"}));
   fireEvent.change(screen.getByLabelText("小组回答"), {target:{value:"初稿"}});
   fireEvent.click(screen.getByRole("button", {name:"提交核对"}));
@@ -265,10 +267,11 @@ it.each([1, 2, 3, 4, 5, 6, 7] as const)("step %i lets the group revise a proposa
 
 it("asks the active step coach about the current field without confirming a group answer", async () => {
   const flow = session(1, true);
-  render(flow.draw(0));
+  const view = render(flow.draw(0, false));
   fireEvent.click(await screen.findByRole("button", {name:"填写这一项"}));
   fireEvent.change(screen.getByLabelText("小组回答"), {target: {value: "尚在讨论的想法"}});
-  fireEvent.click(screen.getByRole("button", {name:"请引导师解释"}));
+  view.rerender(flow.draw(0));
+  fireEvent.click(await screen.findByRole("button", {name:"请引导师解释"}));
   expect(screen.getByLabelText("小组回答")).toHaveValue("尚在讨论的想法");
   expect(flow.sendText).toHaveBeenCalledWith(expect.stringContaining(flow.initialState.currentField!.label));
   expect(request.mock.calls.map(call => call[2]).filter(Boolean)).toEqual([]);
@@ -290,7 +293,7 @@ it("limits the verification question to the length accepted by the proposal comm
   const flow = session(5, true);
   const field = AIDT_GUIDE_FIELDS[5].find(item => item.id === "verificationQuestion")!;
   request.mockResolvedValue({ ...flow.initialState, currentField: field });
-  render(flow.draw(0));
+  render(flow.draw(0, false));
   fireEvent.click(await screen.findByRole("button", { name: "填写这一项" }));
   expect(screen.getByLabelText("小组回答")).toHaveAttribute("maxlength", "2000");
 });
@@ -309,4 +312,32 @@ it("recovers an unsent answer only for the same draft and clears it on cancellat
   expect(screen.getByLabelText("小组回答")).toHaveValue("课间借书");
   fireEvent.click(screen.getByText("取消"));
   expect(sessionStorage.getItem("group-a")).toBeNull();
+});
+
+it("renders the partial direction card in the output panel after direct closure and after reopening", async () => {
+  const flow = session(1, true);
+  const draw = () => render(<AidtCardLayout stage={1} title="本步产物" artifact={null}>{flow.draw(0)}</AidtCardLayout>);
+  const view = draw();
+  fireEvent.click(await screen.findByRole("button", { name: "结束本轮" }));
+  fireEvent.click(await screen.findByRole("button", { name: "直接结束" }));
+  fireEvent.click(await screen.findByTestId("aidt-guide-confirm"));
+  expect(await screen.findByTestId("aidt-card-artifacts")).toHaveTextContent("待补充");
+  view.unmount();
+  draw();
+  expect(await screen.findByTestId("aidt-card-artifacts")).toHaveTextContent("问题方向卡");
+});
+
+it("restores a recent guide while checking the server and replaces it with the newer round", async () => {
+  const flow = session(1);
+  const cache: GuideSnapshots = new Map();
+  const draw = () => render(<GuideSnapshotContext.Provider value={cache}>{flow.draw(0)}</GuideSnapshotContext.Provider>);
+  const first = draw();
+  await screen.findByRole("button", { name: "结束本轮" });
+  first.unmount();
+  let finish!: (value: AidtGuideState) => void;
+  request.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  draw();
+  expect(screen.getByRole("button", { name: "结束本轮" })).toBeDisabled();
+  await act(async () => finish({ ...flow.initialState, revision: 3, round: { phase: "closed", mode: "direct", missing: [], blockers: [], suggestions: [] } }));
+  expect(await screen.findByText("本轮已结束")).toBeVisible();
 });

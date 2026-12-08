@@ -28,6 +28,19 @@ const FORBIDDEN = [
 const app = process.argv[2] ?? "release/mac-arm64/WorkspaceX.app";
 // mac：WorkspaceX.app/Contents/Resources；Windows：win-unpacked/resources（#4315）。
 const resources = app.endsWith(".app") ? join(app, "Contents/Resources") : join(app, "resources");
+const nodeFilename = app.endsWith(".app") ? "node" : "node.exe";
+for (const required of [nodeFilename, "NODE_LICENSE"]) {
+  if (!existsSync(join(resources, "bin", required))) {
+    console.error(`安装包缺少 Node 运行时文件 bin/${required}`);
+    process.exit(1);
+  }
+}
+
+const supervisor = app.endsWith(".app") ? "workspacex-supervisor" : "workspacex-supervisor.exe";
+if (!existsSync(join(resources, "bin", supervisor))) {
+  console.error(`安装包缺少本机服务监管程序 bin/${supervisor}`);
+  process.exit(1);
+}
 const pnpmDir = join(resources, "bundle/node_modules/.pnpm");
 const flatDir = join(resources, "bundle/node_modules");
 // Windows 打包用 hoisted 布局（扁平 node_modules，没有 .pnpm；#4315），mac 用 pnpm 默认布局。
@@ -62,6 +75,22 @@ const REQUIRED = ["pptxgenjs", "docx", "exceljs", "pdf-lib"].map(
   (m) => `apps/skill-sandbox/preinstalled/node_modules/${m}/package.json`,
 );
 const bundle = join(resources, "bundle");
+const startupFiles = [
+  "apps/api/src/application/research/skills/research-acquisition/SKILL.md",
+  "apps/web/scripts/board-provider-receipt-build.mjs",
+  "skills/localizations/work-stack-v2.json",
+  "skills/work-resolution/response-drafting/references/commitment-lexicon.json",
+  "shared/canvas/org-template-spec.ts",
+  "shared/canvas/auto-template-layout.ts",
+  "shared/canvas/explicit-template-layout.ts",
+];
+const missingStartupFiles = startupFiles.filter((file) => !existsSync(join(bundle, file)));
+if (missingStartupFiles.length > 0) {
+  console.error("安装包缺少启动资源：");
+  for (const file of missingStartupFiles) console.error(`   ${file}`);
+  process.exit(1);
+}
+
 // 产物不许把自己装进自己（#4315：Windows junction 让 @repo/desktop → apps/desktop/release 被一圈圈跟进去）。
 for (const selfRef of ["node_modules/.pnpm/node_modules/@repo/desktop", "node_modules/@repo/desktop"]) {
   // lstat 而不是 existsSync：mac 上它是一个在 bundle 里悬空的符号链接，existsSync 跟过去说「不存在」。

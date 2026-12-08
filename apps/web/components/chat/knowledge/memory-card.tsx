@@ -55,7 +55,9 @@ export function MemoryCard(props: {
   onUndoForget?: () => Promise<KgMemoryCard>;
 }) {
   if (props.card.kind === "overview") return <MemoryOverviewCard card={props.card} />;
-  return <ConfirmMemoryCard {...props} />;
+  // A refreshed card is authoritative, including a transition made in another tab.
+  const serverVersion = JSON.stringify([props.card.cardId, props.card.state, props.card.items]);
+  return <ConfirmMemoryCard key={serverVersion} {...props} />;
 }
 
 function ConfirmMemoryCard({
@@ -75,13 +77,15 @@ function ConfirmMemoryCard({
   const isRemember = card.kind === "remember";
   const [current, setCurrent] = React.useState<KgMemoryCard>(card);
   const [undone, setUndone] = React.useState<UndoOutcome | null>(null);
+  const inFlight = React.useRef(false);
   const [busy, setBusy] = React.useState(false);
-  const [error, setError] = React.useState<{ owned: HumanActionDisplayError | MemoryCardDisplayError } | { raw: string } | { fallback: true } | null>(null);
-  const errorText = error === null ? null : "owned" in error
-    ? error.owned instanceof MemoryCardDisplayError
-      ? describeMemoryCardFailure(error.owned.failure, locale)
-      : describeHumanActionFailure(error.owned.failure, locale)
-    : "raw" in error ? error.raw : t("chatKnowledge.memory.failed");
+  const [error, setError] = React.useState<HumanActionDisplayError | MemoryCardDisplayError | "unknown" | null>(null);
+  const errorText = error === null ? null : error === "unknown"
+    ? t("chatKnowledge.memory.failed")
+    : error instanceof MemoryCardDisplayError
+      ? describeMemoryCardFailure(error.failure, locale)
+      : describeHumanActionFailure(error.failure, locale);
+  const busyStatus = busy ? <p role="status" className="text-11 text-muted-foreground">{t("chatKnowledge.memory.processing")}</p> : null;
   const original = card.items[0]?.statement ?? "";
   const [text, setText] = React.useState(original);
   const [checked, setChecked] = React.useState<Record<string, boolean>>(() =>
@@ -91,14 +95,16 @@ function ConfirmMemoryCard({
   const rootTestId = isRemember ? "kg-card-remember" : "kg-card-forget";
 
   const run = async (fn: () => Promise<void>): Promise<void> => {
-    if (busy) return;
+    if (!canAct || inFlight.current) return;
+    inFlight.current = true;
     setBusy(true);
     setError(null);
     try {
       await fn();
     } catch (e) {
-      setError(e instanceof HumanActionDisplayError || e instanceof MemoryCardDisplayError ? { owned: e } : e instanceof Error && e.message !== "" ? { raw: e.message } : { fallback: true });
+      setError(e instanceof HumanActionDisplayError || e instanceof MemoryCardDisplayError ? e : "unknown");
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   };
@@ -165,6 +171,7 @@ function ConfirmMemoryCard({
             </>
           ) : null}
         </p>
+        {busyStatus}
         {error !== null ? (
           <p role="alert" className="text-10 text-destructive" data-testid="kg-card-error">
             {errorText}
@@ -221,15 +228,16 @@ function ConfirmMemoryCard({
               <li key={key} className="flex items-start gap-2" data-testid={`kg-card-forget-item-${key}`}>
                 {canAct && it.claimId !== null ? (
                   <Checkbox
-                    className="mt-0.5"
+                    label={it.statement}
                     checked={checked[it.claimId] ?? false}
                     disabled={busy}
                     onChange={(e) => setChecked((s) => ({ ...s, [key]: e.target.checked }))}
                     aria-label={t("chatKnowledge.memory.forgetItem", { statement: it.statement })}
                     data-testid={`kg-card-forget-check-${key}`}
                   />
-                ) : null}
-                <span className="text-11 text-background-foreground">{it.statement}</span>
+                ) : (
+                  <span className="text-11 text-background-foreground">{it.statement}</span>
+                )}
               </li>
             );
           })}
@@ -251,8 +259,11 @@ function ConfirmMemoryCard({
             {t("chatKnowledge.memory.dismiss")}
           </Button>
         </div>
-      ) : null}
+      ) : (
+        <p className="text-11 text-muted-foreground">{t("chatKnowledge.memory.readOnly")}</p>
+      )}
 
+      {busyStatus}
       {error !== null ? (
         <p role="alert" className="text-10 text-destructive" data-testid="kg-card-error">
           {errorText}

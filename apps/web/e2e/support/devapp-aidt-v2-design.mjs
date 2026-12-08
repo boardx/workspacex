@@ -27,7 +27,6 @@ export async function produceV2PrototypeVersions({ui,prototype,runNativeOperatio
   for(const kind of kinds) {
     if(ui.route(5).entityId!==id||ui.route(5).threadId!==prototype.target.threadId)fail('V2_PROTOTYPE_CURRENT_OWNED_ENTITY_REQUIRED');const beforeVersions=new Set((await list()).map(row=>row.id));
     if(kind==='image') {
-      await ui.expand('用图片制作静态原型');
       const input=page.getByLabel('上传原型图片',{exact:true});await expect(input).toBeVisible();
       if(studentImage && (studentImage.caseId!=='AIDT-E2E-01'||!Buffer.isBuffer(studentImage.bytes)||studentImage.bytes.length<512||studentImage.bytes.length>16384||studentImage.filename!==`qa-${ui.scope.runId}-prototype.png`))fail('CASE01_STUDENT_IMAGE_INVALID');
       const png=studentImage?.bytes??schematicPng(String(ui.scope.runId),73),filename=studentImage?.filename??`qa-${ui.scope.runId}-prototype.png`;

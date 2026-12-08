@@ -262,6 +262,47 @@ export const WorkflowEffectProvenance = z
   })
   .strict();
 
+export const CONSULTING_VERIFICATION_KEY = "consulting-delivery-verification";
+export const CONSULTING_VERIFICATION_STAGE = "verify-source";
+
+export const ConsultingVerificationScope = z.object({
+  projectId: z.string().min(1),
+  deliveryCode: z.string().regex(/^A(0[1-9]|1[0-9]|2[0-4])-[TDSP][0-9]{2}$/),
+  bindingId: z.string().min(1),
+}).strict();
+
+export const ConsultingVerificationReceipt = ConsultingVerificationScope.extend({
+  artifactId: z.string().min(1),
+  artifactVersionId: z.string().min(1),
+  version: z.number().int().positive(),
+  reviewDecidedBy: z.string().min(1),
+  reviewDecidedAt: z.string().datetime(),
+  sha256: z.string().regex(/^[a-f0-9]{64}$/),
+  sizeBytes: z.number().int().nonnegative(),
+  result: z.literal("verified"),
+});
+export type ConsultingVerificationReceipt = z.infer<typeof ConsultingVerificationReceipt>;
+
+export const CONSULTING_PILOT_KEY = "consulting-isolated-pilot";
+export const CONSULTING_PILOT_STAGE = "open-isolated-batch";
+export const ConsultingPilotScope = ConsultingVerificationScope.extend({
+  deliveryCode: z.literal("A16-T16"),
+  queue: z.string().trim().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,39}$/),
+  sampleLimit: z.number().int().min(1).max(100),
+});
+export type ConsultingPilotScope = z.infer<typeof ConsultingPilotScope>;
+
+export const ConsultingPilotReceipt = ConsultingPilotScope.extend({
+  batchId: z.string().min(1),
+  originRunId: z.string().min(1),
+  approvedBy: z.string().min(1),
+  artifactVersionId: z.string().min(1),
+  sourceSha256: z.string().regex(/^[a-f0-9]{64}$/),
+  openedAt: z.string().datetime(),
+  environment: z.literal("isolated"),
+});
+export type ConsultingPilotReceipt = z.infer<typeof ConsultingPilotReceipt>;
+
 export const WorkflowInstanceProjection = z
   .object({
     instanceId: z.string().min(1),
@@ -278,6 +319,8 @@ export const WorkflowInstanceProjection = z
     /** 发起输入里第一条有意义的文本（目标摘录，服务端截到 200 字内；无文本输入为 null）。 */
     goal: z.string().max(200).nullable().default(null),
     stages: z.array(WorkflowStageView),
+    consultingVerification: ConsultingVerificationReceipt.optional(),
+    consultingPilot: ConsultingPilotReceipt.optional(),
     openGate: WorkflowGateView.nullable(),
     effects: z.array(WorkflowEffectProvenance),
     lastSeq: z.number().int().nonnegative(),
@@ -461,6 +504,7 @@ export const workflowRuntime = {
     in: z
       .object({
         status: z.array(WorkflowInstanceStatus).optional(),
+        projectId: z.string().trim().min(1).optional(),
         cursor: z.string().optional(),
         limit: z.number().int().min(1).max(100).default(20),
       })
@@ -524,7 +568,7 @@ export const workflowRuntime = {
   listMyApprovals: {
     method: "GET",
     path: "/workflow-approvals",
-    in: z.object({ includeDecided: z.boolean().default(false) }).strict(),
+    in: z.object({ includeDecided: z.boolean().default(false), projectId: z.string().trim().min(1).optional() }).strict(),
     out: z
       .object({
         items: z.array(
