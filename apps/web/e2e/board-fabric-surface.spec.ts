@@ -328,8 +328,22 @@ test("selected object inspector adapts to each widget and a narrow editor", asyn
   await expect(inspector).toHaveAttribute("aria-label", "图片属性");
   await expect(inspector).toContainText("图片");
   await expect(page.getByTestId("board-image-properties")).toBeVisible();
-  await expect(inspector.getByRole("slider", { name: "图片裁剪宽度", exact: true })).toBeVisible();
+  const editCrop = inspector.getByRole("button", { name: "编辑裁剪", exact: true });
+  await expect(editCrop).toBeEnabled();
   await capture("selected-image-inspector");
+  const imageId = await imageObject.getAttribute("data-object-id");
+  await editCrop.click();
+  const cropDialog = page.getByRole("dialog", { name: "裁剪图片", exact: true });
+  await expect(cropDialog.getByRole("img", { name: "inspector.png" })).toBeVisible();
+  await cropDialog.getByRole("spinbutton", { name: "宽度 (%)", exact: true }).fill("75");
+  expect((await canonicalBoardSnapshot(api, token, board.id)).objects.find(object => object.id === imageId)?.extensionData?.contentObject)
+    .toMatchObject({ crop: { x: 0, y: 0, width: 1, height: 1 } });
+  await cropDialog.getByRole("button", { name: "应用裁剪", exact: true }).click();
+  await expect(cropDialog).toBeHidden();
+  await expectBoardSynced(page, 30_000);
+  await expect.poll(async () => (await canonicalBoardSnapshot(api, token, board.id)).objects
+    .find(object => object.id === imageId)?.extensionData?.contentObject)
+    .toMatchObject({ crop: { x: 0, y: 0, width: .75, height: 1 } });
   await page.getByTestId("board-inspector-close").click();
 
   const objectsBeforeFrame = await objectIds();

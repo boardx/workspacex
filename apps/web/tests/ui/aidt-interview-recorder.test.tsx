@@ -93,3 +93,21 @@ it("shows in-progress transcription and saves only finalized text for review", a
     draftTranscript: "[00:01] 学生先看排队人数",
   })));
 });
+
+it("stops a timed interview once and preserves the audio for review", async () => {
+  vi.useFakeTimers();
+  try {
+    render(<AidtInterviewRecorder projectId="p" participantCode="U01" sessionToken="s" asrAllowed={false} disabled={false} onAttached={vi.fn()} />);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "8 分钟录音访谈" })); });
+    expect(screen.getByRole("timer")).toHaveTextContent("08:00");
+    act(() => feed(new Int16Array(16000)));
+    await act(async () => { await vi.advanceTimersByTimeAsync(479_000); });
+    expect(screen.getByRole("timer")).toHaveTextContent("00:01");
+    expect(mocks.stop).not.toHaveBeenCalled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+    expect(mocks.stop).toHaveBeenCalledOnce();
+    expect(screen.getByLabelText("本页录音预览")).toBeVisible();
+  } finally {
+    vi.useRealTimers();
+  }
+});

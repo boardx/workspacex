@@ -477,8 +477,8 @@ function WorkflowArtifactPanel({ artifacts, workbenchStep, topic }: { readonly a
   const { t } = useI18n();
   const artifact = (artifacts ?? []).find((candidate) => candidate.step === workbenchStep);
   const fallbackMarkdown = workbenchStep === "analysis" ? analysisMarkdown(topic) : "";
-  const markdown = artifact?.markdown || fallbackMarkdown;
-  if (!markdown) return null;
+  const markdown = artifact?.markdown ?? fallbackMarkdown;
+  if (!markdown && artifact?.status !== "failed") return null;
   const evidenceLabel = artifact
     ? artifact.evidenceMode === "simulated" ? t("itv.legacy.artifact.simulated") : artifact.evidenceMode === "mixed" ? t("itv.legacy.artifact.mixed") : t("itv.legacy.artifact.participant")
     : t("itv.legacy.artifact.confirmed");
