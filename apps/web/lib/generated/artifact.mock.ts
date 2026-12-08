@@ -64,6 +64,7 @@ export const upgradeBindingErrors = ["CANNOT_DOWNGRADE","VERSION_CHANGED","PROJE
 export const listBackflowMock: z.infer<typeof artifact.operations.listBackflow.out> = [
   {
     "bindingId": "bindingId-1",
+    "deliveryCode": "deliveryCode-1",
     "artifactId": "artifactId-1",
     "title": "title-1",
     "mode": "draft",

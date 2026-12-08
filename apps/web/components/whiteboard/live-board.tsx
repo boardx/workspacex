@@ -19,12 +19,18 @@ import { Button } from '@/components/ui/button';
 import {BoardAIProposalPanel} from './board-ai-proposal-panel';import{BoardPresentationControls}from'./board-presentation-controls';import{cancelAIProposal,clearBoardUndoReceipt,confirmAIProposal,joinBoardRoom,readAIProposal,readBoardUndoReceipt,readPresentation,recordBoardUndoReceipt,updatePresentation,type BoardAIUndoTarget}from'@/lib/whiteboard-operation-client';
 import { BoardImportPanel } from './board-import-panel';
 const initial: WhiteboardConnectionState = { phase: 'connecting', pending: 0, role: 'viewer', archived: false, epoch: null, peers: [], reason: null, retryAttempt: 0, duplicateAcks: 0, lastAckSequence: null, lastAckReceipt:null };
-export function LiveBoard({ boardId, onSelectionChange }: { boardId: string; onSelectionChange?: (ids: string[]) => void }) {
+export function LiveBoard({ boardId, stickyDraft, onSelectionChange, onExit }: {
+  boardId: string;
+  stickyDraft?: { id: string; text: string };
+  onSelectionChange?: (ids: string[]) => void;
+  /** Embedded hosts own navigation and keep their document title. */
+  onExit?: () => void;
+}) {
   const { locale, t } = useI18n();
   const english = locale === "en";
   const router = useRouter();
   const search=useSearchParams();
-  const artifactFocus=readBoardArtifactFocus(search);
+  const artifactFocus=onExit ? null : readBoardArtifactFocus(search);
   const session = useOptionalSession();
   const providerRef = useRef<WhiteboardProvider | null>(null);
   const readCommandRevision = useCallback(() => providerRef.current?.commandRevision() ?? null, []);
@@ -46,10 +52,11 @@ export function LiveBoard({ boardId, onSelectionChange }: { boardId: string; onS
   const [board, setBoard] = useState<Board | null>(null), [doc, setDoc] = useState<Y.Doc | null>(null);
   const [state, setState] = useState(initial), [failed, setFailed] = useState(false);
   const [connectionAttempt, setConnectionAttempt] = useState(0);
-  useBrowserTitle(failed || state.phase === "blocked" ? null : board?.name);
+  useBrowserTitle(onExit || failed || state.phase === "blocked" ? null : board?.name);
   const [proposal,setProposal]=useState<WhiteboardAIProposal|null>(null),[proposalBusy,setProposalBusy]=useState(false),[presentation,setPresentation]=useState<WhiteboardPresentationState|null>(null),[roomActorId,setRoomActorId]=useState<string|null>(null),[roomReconnectToken,setRoomReconnectToken]=useState<string|null>(null);
   const presentationRef=useRef<WhiteboardPresentationState|null>(null),dispatchTail=useRef(Promise.resolve()),viewportTimer=useRef<ReturnType<typeof setTimeout>|null>(null),pendingViewport=useRef<{x:number;y:number;zoom:number}|null>(null);
-  const roomId=search.get('room')??'default',proposalId=search.get('proposal'),deviceId=search.get('device');
+  const roomId=onExit ? 'default' : search.get('room')??'default';
+  const proposalId=onExit ? null : search.get('proposal'),deviceId=onExit ? null : search.get('device');
   useEffect(()=>{let active=true;if(proposalId)void readAIProposal(boardId,proposalId).then(value=>{if(active)setProposal(value)}).catch(()=>{});return()=>{active=false};},[boardId,proposalId]);
   useEffect(()=>{
     const controller=new AbortController();let inFlight=false;
@@ -76,8 +83,8 @@ export function LiveBoard({ boardId, onSelectionChange }: { boardId: string; onS
   }, [boardId, connectionAttempt]);
   const projectId = search.get('projectId');
   const backHref = projectId ? projectResearchHref(projectId, 'whiteboard') : '/studio/board';
-  const backLabel = projectId ? t('workflows.back') : english ? 'Back to boards' : '返回白板列表';
-  const back = () => router.push(backHref);
+  const backLabel = onExit ? (english ? 'Close board' : '收起白板') : projectId ? t('workflows.back') : english ? 'Back to boards' : '返回白板列表';
+  const back = onExit ?? (() => router.push(backHref));
   const serverRevision = whiteboardCommandRevision(state);
   const status = state.phase === 'connecting' ? '正在连接' : state.phase === 'offline' ? `连接中断 · 第 ${state.retryAttempt} 次重连 · ${state.pending} 项修改待确认` : state.pending ? `${state.pending} 项修改等待服务器确认` : !serverRevision ? '正在同步服务器已确认的修改' : `已同步${state.lastAckSequence === null ? '' : ` · 序列 ${state.lastAckSequence}`}`;
   // Commit the input guard before the presentation readiness attributes become observable.
@@ -102,5 +109,5 @@ export function LiveBoard({ boardId, onSelectionChange }: { boardId: string; onS
     data-presentation-board={presentation?.boardId??''} data-presentation-room={presentation?.roomId??''}
     data-presentation-revision={presentation?.revision??''} data-presentation-actor={actorId}
     data-presentation-presenter={presentation?.presenterId??''}
-    data-presentation-following={String(!followSuppressed&&Boolean(presentation?.followers.includes(actorId)))} className="relative min-h-0 flex-1 overflow-hidden"><CollaborativeEditor artifactFocus={artifactFocus} presentationControls={presentation?<BoardPresentationControls inline state={presentation} actorId={actorId} canPresent={!state.archived&&['owner','editor'].includes(state.role)} handoffTargetActorId={deviceId?undefined:displayActorId} onClaim={()=>void dispatchPresentation({type:'claim-presenter'})} onRelease={()=>void dispatchPresentation({type:'release-presenter'})} onFollow={()=>{setFollowSuppressed(false);dispatchPresentation({type:'follow'});}} onLeave={leaveRoomFollow} onHandoff={toActorId=>void dispatchPresentation({type:'handoff',toActorId})}/>:null} organizeFitRequest={organizeFitRequest} dockExtension={<BoardOrganizeControls doc={doc} boardId={boardId} selectedIds={selectedIds} readOnly={state.phase!=='online' || !['owner','editor'].includes(state.role) || state.archived} onProposal={setProposal} undo={aiUndo} onUndone={()=>{if(aiUndo)clearBoardUndoReceipt(boardId,aiUndo.operationId);setAIUndo(null);setOrganizeFitRequest(null);}}/>} boardId={boardId} clientId={`yjs-${doc.clientID.toString(36)}`} doc={doc} onSelectionChange={handleSelectionChange} title={board.name} onTitleChange={renameBoard} status={status} syncPhase={syncPhase} syncDetails={syncDetails} onRetrySync={()=>providerRef.current?.retryNow()} serverRevision={serverRevision} readCommandRevision={readCommandRevision} lastAckSequence={state.lastAckSequence} lastAckReceipt={state.lastAckReceipt} role={state.role} commentsReadOnly={state.phase!=='online'||state.role==='viewer'||state.archived} readOnly={state.phase === 'connecting' || !['owner','editor'].includes(state.role) || state.archived} onBack={back} backLabel={backLabel} onImport={()=>setImportOpen(true)} currentUserId={session?.session?.userId} peers={state.peers} onAwareness={awareness} followViewport={!followSuppressed&&presentation?.followers.includes(actorId)?presentation.viewport:null} onViewportObserved={observeViewport} onManualViewportChange={leaveRoomFollow}/></div>{proposalError?<p role="alert" className="fixed right-4 top-12 z-50 rounded-lg bg-card p-2">{proposalError}</p>:null}{proposal?<BoardAIProposalPanel proposal={proposal} busy={proposalBusy} onConfirm={()=>void applyProposal()} onCancel={()=>void rejectProposal()}/>:null}</div>;
+    data-presentation-following={String(!followSuppressed&&Boolean(presentation?.followers.includes(actorId)))} className="relative min-h-0 flex-1 overflow-hidden"><CollaborativeEditor stickyDraft={stickyDraft} artifactFocus={artifactFocus} presentationControls={presentation?<BoardPresentationControls inline state={presentation} actorId={actorId} canPresent={!state.archived&&['owner','editor'].includes(state.role)} handoffTargetActorId={deviceId?undefined:displayActorId} onClaim={()=>void dispatchPresentation({type:'claim-presenter'})} onRelease={()=>void dispatchPresentation({type:'release-presenter'})} onFollow={()=>{setFollowSuppressed(false);dispatchPresentation({type:'follow'});}} onLeave={leaveRoomFollow} onHandoff={toActorId=>void dispatchPresentation({type:'handoff',toActorId})}/>:null} organizeFitRequest={organizeFitRequest} dockExtension={<BoardOrganizeControls doc={doc} boardId={boardId} selectedIds={selectedIds} readOnly={state.phase!=='online' || !['owner','editor'].includes(state.role) || state.archived} onProposal={setProposal} undo={aiUndo} onUndone={()=>{if(aiUndo)clearBoardUndoReceipt(boardId,aiUndo.operationId);setAIUndo(null);setOrganizeFitRequest(null);}}/>} boardId={boardId} clientId={`yjs-${doc.clientID.toString(36)}`} doc={doc} onSelectionChange={handleSelectionChange} title={board.name} onTitleChange={renameBoard} status={status} syncPhase={syncPhase} syncDetails={syncDetails} onRetrySync={()=>providerRef.current?.retryNow()} serverRevision={serverRevision} readCommandRevision={readCommandRevision} lastAckSequence={state.lastAckSequence} lastAckReceipt={state.lastAckReceipt} role={state.role} commentsReadOnly={state.phase!=='online'||state.role==='viewer'||state.archived} readOnly={state.phase === 'connecting' || !['owner','editor'].includes(state.role) || state.archived} onBack={back} backLabel={backLabel} onImport={()=>setImportOpen(true)} currentUserId={session?.session?.userId} peers={state.peers} onAwareness={awareness} followViewport={!followSuppressed&&presentation?.followers.includes(actorId)?presentation.viewport:null} onViewportObserved={observeViewport} onManualViewportChange={leaveRoomFollow}/></div>{proposalError?<p role="alert" className="fixed right-4 top-12 z-50 rounded-lg bg-card p-2">{proposalError}</p>:null}{proposal?<BoardAIProposalPanel proposal={proposal} busy={proposalBusy} onConfirm={()=>void applyProposal()} onCancel={()=>void rejectProposal()}/>:null}</div>;
 }

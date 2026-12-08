@@ -19,7 +19,7 @@ export function CanvasToolbar({
   project, preview, frame, setFrame, canvasMode, setCanvasMode, viewMode, setViewMode, setBackStack, setSelectedId,
   sideOpen, setSideOpen, renamePage, addPage, duplicatePage, removePage, pageCount, comments, undoLast, undoing, redo,
   redoStack, askVariants, sending, variants, variantScreen, historyOpen, setHistoryOpen, setPreview, appearance, codeOpen, setCodeOpen, onPresent,
-  onOpenAppearance, onOpenSpec, onOpenExport, onPush, onImportThread, deviceControls,
+  onOpenAppearance, onOpenSpec, onOpenExport, onPush, onImportThread, onImportPages, deviceControls,
 }: {
   readonly project: DesignProject;
   readonly preview: PrototypeVersion | null;
@@ -66,6 +66,7 @@ export function CanvasToolbar({
   readonly onOpenExport: () => void;
   readonly onPush: () => void;
   readonly onImportThread: () => void;
+  readonly onImportPages?: () => void;
 }) {
   const sideUnavailable = canvasMode === "preview" && !historyOpen && !codeOpen;
   const sideLabel = sideOpen ? "收起右侧面板" : "显示右侧面板";
@@ -272,6 +273,11 @@ export function CanvasToolbar({
             <MenuItem data-testid="design-detail-push" onSelect={onPush}>
               <Upload aria-hidden className="h-3.5 w-3.5" /> {project.pushed ? "已交给开发排期" : "交给开发排期"}
             </MenuItem>
+            {onImportPages && canvasMode === "edit" && preview === null && (
+              <MenuItem disabled={sending} onSelect={onImportPages}>
+                <Upload aria-hidden className="h-3.5 w-3.5" /> 导入原型页面
+              </MenuItem>
+            )}
             <MenuItem data-testid="design-detail-import-thread" onSelect={onImportThread}>
               <Users aria-hidden className="h-3.5 w-3.5" /> 从一段已有对话导入背景
             </MenuItem>

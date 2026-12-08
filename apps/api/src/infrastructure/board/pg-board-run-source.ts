@@ -32,6 +32,7 @@ interface RunRow {
   initiator_user_id: string;
   agent_id: string;
   workflow_name: string;
+  workflow_key: string;
   project_id: string | null;
   subject_label: string | null;
   input: unknown;
@@ -71,7 +72,7 @@ export class PgBoardRunSource implements BoardRunSource {
   listRuns(orgId: string, projectId: string | null, initiatorUserId: string | null): Promise<VisibleRunSummary[]> {
     return this.db.withTenant(toOrgId(orgId), async (s) => {
       const { rows } = await s.query<RunRow>(
-        `SELECT i.id, i.status, i.initiator_user_id, i.agent_id,
+        `SELECT i.id, i.status, i.initiator_user_id, i.agent_id, i.workflow_key,
                 v.title AS workflow_name,
                 e.data->'input'->>'projectId' AS project_id,
                 COALESCE(e.data->'input'->>'subjectLabel', e.data->'input'->>'title') AS subject_label,
@@ -79,9 +80,9 @@ export class PgBoardRunSource implements BoardRunSource {
            FROM workflow_instances i
            JOIN workflow_definition_versions v
              ON v.org_id = i.org_id AND v.key = i.workflow_key AND v.version = i.definition_version
-           LEFT JOIN workflow_events e ON e.org_id = i.org_id AND e.instance_id = i.id AND e.seq = 1
+           LEFT JOIN workflow_events e ON e.org_id = i.org_id AND e.instance_id = i.id AND e.seq = 1 AND e.type = 'instance_started'
           WHERE i.org_id = $1
-            AND ($2::text IS NULL OR e.data->'input'->>'projectId' = $2)
+            AND ($2::text IS NULL OR e.data->'input'->'projectId' = to_jsonb($2::text))
             AND ($3::text IS NULL OR i.initiator_user_id = $3)
           ORDER BY i.created_at DESC, i.id
           LIMIT 500`,
@@ -120,7 +121,7 @@ export class PgBoardRunSource implements BoardRunSource {
         instanceId: r.id,
         workflowName: r.workflow_name,
         subjectLabel: r.subject_label,
-        goal: goalFromTriggerInput(r.input),
+        goal: goalFromTriggerInput(r.input, r.workflow_key),
         createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : String(r.created_at),
         status: r.status,
         initiatorUserId: r.initiator_user_id,
