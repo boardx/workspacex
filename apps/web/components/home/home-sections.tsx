@@ -44,7 +44,7 @@ export function QuickActionsGrid({ actions }: { actions: HomeConfig["quickAction
     .map(({ key }) => ({ key, item: QUICK_ACTION_CATALOG[key] }));
   if (items.length === 0) return null;
   return (
-    <ModuleEntryGrid label={t("ui.quickActions")} testId="home-quick-actions">
+    <ModuleEntryGrid label={t("ui.quickActions")} testId="home-quick-actions" compact>
       {items.map(({ key, item: { href, icon: Icon, key: navigationKey, label } }) => (
         <ModuleEntryCard key={key} href={href} testId={`home-quick-action-${key}`}
           icon={<Icon aria-hidden className="h-4 w-4" />} label={navigationLabel(navigationKey, label, t)} description={t(`action.${key}.description`)} />

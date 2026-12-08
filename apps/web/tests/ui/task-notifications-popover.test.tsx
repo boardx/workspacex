@@ -48,13 +48,21 @@ describe("#3223 通知收成图标 + 角标，正文只在弹层里",()=>{
   it("角标未读数对读屏可读，且随标已读更新",async()=>{
     serve([notice("1","task","Report · 已完成","t"),notice("2","email","邮件：重置密码",null)]);
     render(<TaskNotifications sessionToken="token" onOpenThread={vi.fn()}/>);
-    await waitFor(()=>expect(trigger()).toHaveAccessibleName("任务提醒，2 条未读"));
+    await waitFor(()=>expect(trigger()).toHaveAccessibleName("通知，2 条未读"));
     expect(screen.getByTestId("task-notifications-badge")).toHaveTextContent("2");
     fireEvent.click(trigger());
     fireEvent.click(await screen.findByText("全部标为已读"));
-    await waitFor(()=>expect(trigger()).toHaveAccessibleName("任务提醒，0 条未读"));
+    await waitFor(()=>expect(trigger()).toHaveAccessibleName("通知，0 条未读"));
     // 归零后角标不再占位（结构事实，不是样式断言）。
     expect(screen.queryByTestId("task-notifications-badge")).toBeNull();
+  });
+
+  it("三位数未读使用短角标，并为读屏保留准确数量", async () => {
+    serve([notice("1", "task", "Report · 已完成", "t")], 123);
+    render(<TaskNotifications sessionToken="token" onOpenThread={vi.fn()} />);
+
+    await waitFor(() => expect(trigger()).toHaveAccessibleName("通知，123 条未读"));
+    expect(screen.getByTestId("task-notifications-badge")).toHaveTextContent(/^99\+$/);
   });
 
   it("键盘可开关：Escape 关闭弹层且焦点回到图标按钮（TW-A11Y-5）",async()=>{
@@ -76,7 +84,7 @@ describe("#3224 同一任务的重复完成提醒合并呈现，不掩盖发生�
   it("三条逐字相同的完成提醒合并成一条并注明 3 次，未读数仍是 3",async()=>{
     serve(triple);
     render(<TaskNotifications sessionToken="token" onOpenThread={vi.fn()}/>);
-    await waitFor(()=>expect(trigger()).toHaveAccessibleName("任务提醒，3 条未读"));
+    await waitFor(()=>expect(trigger()).toHaveAccessibleName("通知，3 条未读"));
     fireEvent.click(trigger());
     const popover=await screen.findByTestId("task-notifications-popover");
     const items=within(popover).getAllByTestId("notification-item");

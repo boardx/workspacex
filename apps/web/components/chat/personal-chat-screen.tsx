@@ -16,6 +16,7 @@ import {
   NewThreadButton, ThreadCardButton, ThreadListHeader,
 } from "@/components/chat/thread-list-shell";
 import { AppShell } from "@/components/shell/app-shell";
+import { ChatNoAgentsHint } from "./chat-no-agents-hint";
 import { useSession } from "@/components/session/session-provider";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -585,16 +586,10 @@ function PersonalThreadDetail({
         </div>
       ) : null}
       {agentOptions.status === "ready" && agentOptions.agents.length === 0 ? (
-        <p
-          className="border-b border-border-subtle px-4 py-2 text-11 text-muted-foreground"
-          data-testid="personal-chat-no-agents-hint"
-        >
-          这个组织还没有可用的 Agent，先去
-          <a href="/platform-admin/agent" className="mx-1 text-primary underline">
-            后台创建一个 Agent
-          </a>
-          才能发消息。
-        </p>
+        <ChatNoAgentsHint
+          className="border-b border-border-subtle px-4 py-2"
+          testId="personal-chat-no-agents-hint"
+        />
       ) : null}
       {/*
         issue #1803 gap #3 —— 同 `chat-read-screen.tsx`：`ChatLiveMessagePanel`

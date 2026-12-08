@@ -253,6 +253,7 @@ describe("④ B1：草稿列表三态", () => {
     expect(screen.getByTestId("loading")).toBeTruthy();
     resolve({ items: [] });
     expect(await screen.findByTestId("empty")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "新建反馈草稿" })).toHaveLength(1);
     expect(screen.queryByTestId("dep-failed")).toBeNull();
     expect(callsTo("/feedback/drafts", "GET")).toHaveLength(1);
   });

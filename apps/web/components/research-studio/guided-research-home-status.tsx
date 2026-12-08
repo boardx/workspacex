@@ -67,7 +67,7 @@ export function GuidedResearchHomeSummary({ sessions, selectedFilter, onFilterCh
     { id: "attention" as const, label: t("research.summary.attention"), value: attention, icon: AlertTriangle },
     { id: "completed" as const, label: t("ui.completed"), value: completed, icon: CheckCircle2 },
   ];
-  return <section data-testid="research-home-summary" aria-label={t("research.summary.label")} className="grid gap-3 sm:grid-cols-3">
+  return <section data-testid="research-home-summary" aria-label={t("research.summary.label")} className="flex flex-wrap items-center gap-2">
     {items.map(({ id, label, value, icon: Icon }) => <button
       key={id}
       type="button"
@@ -75,12 +75,12 @@ export function GuidedResearchHomeSummary({ sessions, selectedFilter, onFilterCh
       aria-pressed={selectedFilter === id}
       onClick={() => onFilterChange(selectedFilter === id ? undefined : id)}
       className={cn(
-        "flex items-center gap-3 rounded-lg border bg-card px-4 py-3 text-left shadow-sm transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+        "flex min-h-9 items-center gap-2 rounded-control border bg-card px-2.5 py-1 text-left text-12 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
         selectedFilter === id ? "border-primary bg-accent" : "border-border",
       )}
     >
-      <span className="flex size-8 items-center justify-center rounded-full bg-muted text-muted-foreground"><Icon className="size-4" aria-hidden /></span>
-      <div><p className="text-11 text-muted-foreground">{label}</p><p className="text-18 font-semibold">{value}</p></div>
+      <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+      <span>{label}</span><span className="font-semibold tabular-nums">{value}</span>
     </button>)}
   </section>;
 }

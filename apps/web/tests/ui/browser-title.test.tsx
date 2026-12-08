@@ -82,3 +82,12 @@ it("uses the same recording name in the app directory and browser title", () => 
   render(app());
   expect(document.title).toBe("录音转写");
 });
+
+it("keeps organization settings within the administration destination for administrators", () => {
+  route.pathname = "/org-admin/profile";
+  render(<I18nProvider initialLocale="zh-CN"><MobileTabs viewer={{ orgName: "测试组织", orgRole: "admin" }} /></I18nProvider>);
+  fireEvent.click(screen.getByRole("button", { name: "应用" }));
+  const directory = within(screen.getByRole("dialog", { name: "工作区应用" }));
+  expect(directory.getByRole("link", { name: "组织后台" })).toHaveAttribute("aria-current", "page");
+  expect(directory.queryByRole("link", { name: "平台后台" })).toBeNull();
+});

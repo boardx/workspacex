@@ -305,11 +305,13 @@ export function ThreadCardButton({
     );
   }
 
+  const title = displayConversationTitle(card.title, t("chatEntry.untitled")) ?? t("chatEntry.untitled");
   return (
     <div className="group relative" data-testid={canMutate ? "chat-thread-selection-actions" : undefined}>
       <button
         type="button"
         data-testid={`chat-thread-${card.id}`}
+        title={title}
         aria-current={selected ? "page" : undefined}
         /* issue #2075（TW-P2-6「选中态」）—— `aria-current="page"` 是给辅助技术的，
            但它的值是 `"page"`，机械判定"哪一条被选中"时不能拿它当布尔量。
@@ -319,7 +321,8 @@ export function ThreadCardButton({
         onClick={onSelect}
         onDoubleClick={canMutate ? startEdit : undefined}
         className={[
-          "flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 pr-14 text-left transition-colors duration-base hover:bg-muted active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          "flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left transition-colors duration-base hover:bg-muted active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          onTogglePin !== undefined ? "pr-14" : canMutate ? "pr-9" : "",
           // issue #2476：原来是 `border-primary bg-muted`——跟下面"改标题"表单的
           // `border-primary bg-muted` 逐字同款，选中态和"正在编辑"这个完全不同的
           // 动作在视觉上没有区分度，且 `--primary` 近黑 + `--muted` 浅灰在小字号
@@ -343,7 +346,7 @@ export function ThreadCardButton({
             不是整张卡：断言读的是标题文本,不会被副行的状态/时间冲淡——副行现在
             整段是 `sr-only`,连视觉上都不会再出现,这条注释的前提更稳固了。 */}
         <span data-testid="chat-task-workbench-thread-title" className="min-w-0 flex-1 truncate text-12 font-medium">
-          {displayConversationTitle(card.title, t("chatEntry.untitled")) ?? t("chatEntry.untitled")}
+          {title}
         </span>
         <ThreadMeta card={card} />
       </button>

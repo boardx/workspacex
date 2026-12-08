@@ -29,7 +29,7 @@ describe("global notification center",()=>{
   it("shows nothing from a previous session token",async()=>{
     request.mockImplementation(async(path:string)=>path==="/notifications"?{notifications:[notice("1","task","Old · 已完成","t")],unreadCount:1}:{notifications:[]});
     const view=render(<TaskNotifications sessionToken="first" onOpenThread={vi.fn()}/>);
-    await waitFor(()=>expect(screen.getByTestId("task-notifications-trigger")).toHaveAccessibleName("任务提醒，1 条未读"));
+    await waitFor(()=>expect(screen.getByTestId("task-notifications-trigger")).toHaveAccessibleName("通知，1 条未读"));
     fireEvent.click(screen.getByTestId("task-notifications-trigger"));
     await screen.findByText("Old · 已完成");
     view.rerender(<TaskNotifications sessionToken={undefined} onOpenThread={vi.fn()}/>);
