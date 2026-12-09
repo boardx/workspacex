@@ -122,6 +122,10 @@ function EnabledAidtChat({ projectId, step, thread, returnRevision, returnEntity
     }
     if (!guidedInterview) return;
     if (!input.attachmentMimes.length && outputCommand(input.text)) return Promise.resolve("handled" as const);
+    if (!input.attachmentMimes.length && /^一句原话[：:]/u.test(input.text.trim())) {
+      if (input.whileRunning || !preflight.current) throw new Error("请等待当前访谈操作完成后再保存原话。");
+      return preflight.current(input);
+    }
     const protective = isAidtProtectiveMaterialCommand(input.text);
     if (!protective && (input.whileRunning || (!isAidtRawMaterialCommand(input.text) && !interviewDirectCommand(input.text) && !input.attachmentMimes.length))) return;
     if (!preflight.current) throw new Error("请等待当前访谈授权状态读取后再发送。");
