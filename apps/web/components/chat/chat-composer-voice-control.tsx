@@ -6,9 +6,6 @@ import { SILENCE_HINT_AFTER_SECONDS, SILENCE_AUTO_PAUSE_AFTER_SECONDS, type Comp
 
 import * as React from "react";
 import { AlertTriangle, Check, ChevronDown, Loader2, Mic, Pause, Play, Square, Undo2, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@/components/ui/dialog";
-import { Select } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useChatPopoverSlot } from "@/components/chat/chat-popover-coordinator";
 import { voiceErrorStatus } from "@/components/chat/chat-composer-status-bar";
@@ -17,7 +14,7 @@ import type { AsrDraftStatus } from "@/lib/use-asr-draft";
 /**
  * 2026-09-02 composer 重设计——**一个按钮承载全部语音状态**的分段胶囊：
  *   语音（描边）→ 连接中（旋转）→ 停止（赭红实底：■ + 音量条 + 计时）→ 继续（赭红描边）
- *   → 出错时「重试」。聊天的设备和静音选项放在录音设置对话框里。
+ *   → 出错时「重试」。聊天使用系统默认麦克风，直接开始采音。
  *   反馈入口使用右侧箭头打开设备和静音选项。
  *
  * 唯一麦克风入口（TW-P0-5⑤）仍是 `chat-task-workbench-composer-mic`；
@@ -98,13 +95,13 @@ export function ComposerVoiceControl({
   onStop,
   onResume,
   onRequireSession,
-  devices,
-  selectedDeviceId,
+  devices = [],
+  selectedDeviceId = null,
   onSelectDevice,
   autoPause,
   onAutoPauseChange,
   deviceMenuRequest = 0,
-  setupBeforeRecording = false,
+  hideDeviceMenu = false,
   inline,
 }: {
   readonly status: AsrDraftStatus;
@@ -117,19 +114,18 @@ export function ComposerVoiceControl({
   readonly onStop: () => void;
   readonly onResume: () => void;
   readonly onRequireSession: () => boolean;
-  readonly devices: readonly ComposerVoiceDevice[];
-  readonly selectedDeviceId: string | null;
-  readonly onSelectDevice: (deviceId: string | null) => void;
+  readonly devices?: readonly ComposerVoiceDevice[];
+  readonly selectedDeviceId?: string | null;
+  readonly onSelectDevice?: (deviceId: string | null) => void;
   readonly autoPause: boolean;
-  readonly onAutoPauseChange: (on: boolean) => void;
+  readonly onAutoPauseChange?: (on: boolean) => void;
   /** 外部（状态栏「换麦克风」）请求打开设备菜单的计数。 */
   readonly deviceMenuRequest?: number;
-  readonly setupBeforeRecording?: boolean;
+  readonly hideDeviceMenu?: boolean;
   readonly inline?: InlineDictation;
 }): JSX.Element {
   const { locale, t } = useI18n();
   const [menuOpen, setMenuOpen] = useChatPopoverSlot("chat-composer-mic-devices");
-  const [setupOpen, setSetupOpen] = React.useState(false);
   const containerRef = React.useRef<HTMLDivElement>(null);
   const micRef = React.useRef<HTMLButtonElement>(null);
   const [errorDismissed, setErrorDismissed] = React.useState(false);
@@ -183,10 +179,9 @@ export function ComposerVoiceControl({
   );
   const openRecording = () => {
     if (!onRequireSession()) return;
-    if (setupBeforeRecording) setSetupOpen(true);
-    else onStart();
+    onStart();
   };
-  const error = inline && phase === "error" && !errorDismissed && !menuOpen && !setupOpen
+  const error = inline && phase === "error" && !errorDismissed && !menuOpen
     ? voiceErrorStatus({ status, error: inline.error, errorReason: inline.errorReason }, {
       onRetry: () => { micRef.current?.focus(); openRecording(); },
       retryTestId: "chat-task-workbench-composer-mic-retry",
@@ -276,7 +271,6 @@ export function ComposerVoiceControl({
             aria-pressed={listening}
             aria-busy={busy}
             aria-label={ariaLabel}
-            aria-haspopup={setupBeforeRecording && !canStop && !paused && !busy ? "dialog" : undefined}
             aria-disabled={inline && busy ? true : undefined}
             disabled={(disabled && !(inline && canStop)) || (!inline && busy)}
             onClick={() => {
@@ -293,7 +287,7 @@ export function ComposerVoiceControl({
               inline ? `justify-center gap-1 ${canStop ? "shrink-0 rounded-pill px-2"
                 : showTimer || done ? "w-7 shrink-0 rounded-pill"
                 : "rounded-pill px-2.5"}`
-                : `gap-2 ${setupBeforeRecording ? "rounded-pill" : "rounded-l-pill"} pl-3.5 pr-3`
+                : `gap-2 ${hideDeviceMenu ? "rounded-pill" : "rounded-l-pill"} pl-3.5 pr-3`
             }`}
           >
             {busy ? (
@@ -354,7 +348,7 @@ export function ComposerVoiceControl({
           <Undo2 aria-hidden className="h-3.5 w-3.5" />
         </button>
       ) : null}
-      {!setupBeforeRecording && (
+      {!hideDeviceMenu && (
         <>
           <span aria-hidden className={`my-1.5 w-px ${divider}`} />
           <button
@@ -408,7 +402,7 @@ export function ComposerVoiceControl({
           ) : null}
         </div>
       ) : null}
-      {!setupBeforeRecording && menuOpen ? (
+      {!hideDeviceMenu && menuOpen ? (
         <div
           role="menu"
           aria-label={t("chatComposer.deviceMenu")}
@@ -422,7 +416,7 @@ export function ComposerVoiceControl({
             role="menuitemradio"
             aria-checked={selectedDeviceId === null}
             disabled={canStop || busy}
-            onClick={() => { onSelectDevice(null); setMenuOpen(false); }}
+            onClick={() => { onSelectDevice?.(null); setMenuOpen(false); }}
             className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-12 transition-colors duration-fast hover:bg-muted disabled:text-disabled-foreground"
           >
             <Check aria-hidden className={`h-3 w-3 shrink-0 ${selectedDeviceId === null ? "" : "invisible"}`} />
@@ -435,7 +429,7 @@ export function ComposerVoiceControl({
               role="menuitemradio"
               aria-checked={device.deviceId === selectedDeviceId}
               disabled={canStop || busy}
-              onClick={() => { onSelectDevice(device.deviceId); setMenuOpen(false); }}
+              onClick={() => { onSelectDevice?.(device.deviceId); setMenuOpen(false); }}
               className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-12 transition-colors duration-fast hover:bg-muted disabled:text-disabled-foreground"
             >
               <Check aria-hidden className={`h-3 w-3 shrink-0 ${device.deviceId === selectedDeviceId ? "" : "invisible"}`} />
@@ -448,7 +442,7 @@ export function ComposerVoiceControl({
             role="menuitemcheckbox"
             aria-checked={autoPause}
             data-testid="chat-task-workbench-composer-mic-silence-autopause"
-            onClick={() => onAutoPauseChange(!autoPause)}
+            onClick={() => onAutoPauseChange?.(!autoPause)}
             className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-12 transition-colors duration-fast hover:bg-muted"
           >
             <Check aria-hidden className={`h-3 w-3 shrink-0 ${autoPause ? "" : "invisible"}`} />
@@ -457,52 +451,6 @@ export function ComposerVoiceControl({
           </button>
         </div>
       ) : null}
-      {setupBeforeRecording && <Dialog open={setupOpen} onOpenChange={setSetupOpen}>
-        <DialogContent
-          data-testid="chat-composer-recording-setup"
-          onCloseAutoFocus={event => { event.preventDefault(); micRef.current?.focus(); }}
-        >
-          <DialogTitle>{t("chatComposer.deviceMenu")}</DialogTitle>
-          <DialogDescription>{t("chatComposer.voiceSetupDescription")}</DialogDescription>
-          <div className="flex min-w-0 flex-col gap-2">
-            <span className="text-13 font-medium">{t("chatComposer.inputDevice")}</span>
-            <Select
-              aria-label={t("chatComposer.inputDevice")}
-              value={devices.find(device => device.deviceId === selectedDeviceId)?.deviceId ?? ""}
-              onValueChange={id => onSelectDevice(id || null)}
-              options={[
-                { value: "", label: t("chatComposer.deviceDefault") },
-                ...devices.map((device, index) => ({
-                  value: device.deviceId,
-                  label: device.label || t("chatComposer.deviceAnonymous", { index: index + 1 }),
-                })),
-              ]}
-            />
-          </div>
-          <Button type="button" variant="outline" role="checkbox" aria-checked={autoPause}
-            data-testid="chat-task-workbench-composer-mic-silence-autopause"
-            onClick={() => onAutoPauseChange(!autoPause)} className="justify-between gap-2">
-            <span className="flex items-center gap-2">
-              <Check aria-hidden className={`h-3.5 w-3.5 ${autoPause ? "" : "invisible"}`} />
-              {t("chatComposer.autoPause")}
-            </span>
-            <span className="text-12 text-muted-foreground">{t("chatComposer.autoPauseDelay", {
-              seconds: SILENCE_HINT_AFTER_SECONDS + SILENCE_AUTO_PAUSE_AFTER_SECONDS,
-            })}</span>
-          </Button>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setSetupOpen(false)}>{t("common.cancel")}</Button>
-            <Button type="button" data-testid="chat-composer-recording-start" disabled={disabled || busy || canStop || paused}
-              onClick={() => {
-                if (!onRequireSession()) return;
-                setSetupOpen(false);
-                onStart();
-              }}>
-              {t("chatComposer.voiceStart")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>}
     </div>
   );
 }

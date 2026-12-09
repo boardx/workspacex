@@ -132,7 +132,6 @@ test("capture chat main screen — personal conversation", async ({ page }) => {
 
   const mic = page.getByTestId("chat-task-workbench-composer-mic");
   await mic.click();
-  await page.getByTestId("chat-composer-recording-start").click();
   await expect(mic).toHaveAttribute("data-voice-phase", "listening", { timeout: 15_000 });
   await shoot(page, "chat-main-personal-mic-listening.png", "chat-task-workbench-composer-recording-timer");
   await expect(page.getByTestId("chat-task-workbench-composer-live-transcript")).toContainText(CHAT_READ_E2E.asrTranscriptPrefix, { timeout: 15_000 });

@@ -52,7 +52,6 @@ test("DA-19g 真实实测：copilotkit-v2 面板麦克风实时转录进输入�
 
   // ── ① 点击麦克风 → "正在听……" 可见（真实 getUserMedia + WS 握手，非 0 秒）──
   await micButton.click();
-  await page.getByTestId("chat-composer-recording-start").click();
   await expect(page.getByTestId("chat-mic-listening")).toBeVisible({ timeout: 15_000 });
   await expect(micButton).toHaveAttribute("data-mic-status", "listening");
 
