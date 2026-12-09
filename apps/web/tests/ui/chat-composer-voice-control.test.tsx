@@ -196,3 +196,24 @@ describe("ComposerStatusBar：说明文字折行，不被省略号吃掉", () =>
     expect(text.textContent).toContain("请手动输入");
   });
 });
+
+it("opens recording settings from the only idle voice button before capturing audio", () => {
+  const onSelectDevice = vi.fn();
+  const { onStart } = renderCtl({ setupBeforeRecording: true, inline: inlineDictation, onSelectDevice });
+  const mic = screen.getByTestId("chat-task-workbench-composer-mic");
+  expect(screen.queryByTestId("chat-task-workbench-composer-mic-devices")).not.toBeInTheDocument();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  fireEvent.click(mic);
+  expect(screen.getByRole("dialog")).toHaveAccessibleName("输入设备与录音选项");
+  fireEvent.keyDown(screen.getByRole("button", { name: "输入设备" }), { key: "ArrowDown" });
+  fireEvent.click(screen.getByRole("menuitemradio", { name: "USB 麦克风" }));
+  expect(onSelectDevice).toHaveBeenCalledWith("dev-1");
+  expect(onStart).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "取消" }));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(onStart).not.toHaveBeenCalled();
+  fireEvent.click(mic);
+  fireEvent.click(screen.getByTestId("chat-composer-recording-start"));
+  expect(onStart).toHaveBeenCalledOnce();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});

@@ -137,13 +137,13 @@ test("TW-P0-5⑤：麦克风入口全局唯一（审计实测当前有两个）"
       `实测命中：${micEntries.join(" / ")}`,
       "审计原话：删除重复的麦克风入口（当前有两个），设备选择降为语音按钮的二级菜单。",
       "锚点待实现为 data-testid=chat-task-workbench-composer-mic（唯一入口）",
-      "+ data-testid=chat-task-workbench-composer-mic-devices（其二级菜单）。",
+      "输入设备在打开录音设置后选择。",
       `判据见 ${ACCEPTANCE_DOC} 的 TW-P0-5 一节。`,
     ].join("\n"),
   ).toHaveLength(1);
 });
 
-test("TW-P0-5⑥：设备选择是语音按钮的二级菜单，录音时显示计时/音量/取消/确认", async ({ page }) => {
+test("TW-P0-5⑥：打开录音后才能选择设备，录音时显示计时/音量/取消/确认", async ({ page }) => {
   await openFreshThread(page, CHAT_READ_E2E.recordingControlsEmail);
 
   const mic = await expectAnchor(
@@ -154,16 +154,11 @@ test("TW-P0-5⑥：设备选择是语音按钮的二级菜单，录音时显示�
     30_000,
   );
 
-  // 设备选择必须挂在语音按钮下面（二级菜单）：语音胶囊右侧的小箭头，不是并列控件。
-  await expectAnchor(
-    page,
-    "chat-task-workbench-composer-mic-devices",
-    "TW-P0-5⑥",
-    "设备选择没有降级为语音按钮的二级菜单（当前 chat-mic-device-select 与麦克风按钮并列在顶层）",
-    15_000,
-  );
-  await page.getByTestId("chat-task-workbench-composer-mic-devices").click();
-  await expectAnchor(page, "chat-task-workbench-composer-mic-devices-listbox", "TW-P0-5⑥", "小箭头点开后没有设备列表", 10_000);
+  await expect(page.getByTestId("chat-task-workbench-composer-mic-devices")).toHaveCount(0);
+  await expect(page.getByTestId("chat-composer-recording-setup")).toHaveCount(0);
+  await mic.click();
+  await expect(page.getByTestId("chat-composer-recording-setup")).toBeVisible();
+  await expect(mic).toHaveAttribute("data-voice-phase", "idle");
   const autoPause = await expectAnchor(page, "chat-task-workbench-composer-mic-silence-autopause", "TW-P0-5⑥", "设备菜单里没有静音自动暂停开关", 10_000);
   // The CI microphone can be silent. Keep this recording under manual control
   // so the test can observe the listening controls before invoking pause.
@@ -190,6 +185,7 @@ test("TW-P0-5⑥：设备选择是语音按钮的二级菜单，录音时显示�
 
   // 录音态四件：计时 + 音量条在语音胶囊上；正在听 → 暂停 / 停止；暂停 → 丢弃 / 继续 / 完成。
   await mic.click();
+  await page.getByTestId("chat-composer-recording-start").click();
   await expect(mic).toHaveAttribute("data-voice-phase", "listening", { timeout: 30_000 });
   await expect(mic).toHaveAccessibleName("停止语音输入");
   expect(await composerChromeHeight()).toBeCloseTo(initialChromeHeight);

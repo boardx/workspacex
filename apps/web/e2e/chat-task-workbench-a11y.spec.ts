@@ -191,6 +191,7 @@ test("TW-A11Y-6：语音状态不能只靠颜色（须并存文本或图标差�
   await expect(micButton).toHaveAttribute("aria-pressed", "false");
 
   await micButton.click();
+  await page.getByTestId("chat-composer-recording-start").click();
 
   /*
    * ⚠ 判的是「**任何**非闲置语音状态」，不是特指 `listening`（issue #2075 第四轮实测
