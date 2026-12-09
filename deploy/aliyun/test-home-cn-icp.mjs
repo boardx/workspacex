@@ -44,6 +44,27 @@ const base = `http://127.0.0.1:${server.address().port}`;
 const browser = await chromium.launch({ headless: true, ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}) });
 let checks = 0;
 try {
+  const visitor = await browser.newContext({ locale: 'zh-CN' });
+  let home = await visitor.newPage();
+  await home.goto(base);
+  for (const [choice, expected] of [['en', 'en'], ['zh-Hans', 'zh-Hans']]) {
+    await home.locator('.langswitch__btn[hreflang="' + choice + '"]').click();
+    await home.waitForFunction(lang => document.documentElement.lang === lang, expected);
+    assert.equal(new URL(home.url()).pathname, '/');
+    await home.close();
+    home = await visitor.newPage();
+    await home.goto(base);
+    await home.waitForFunction(lang => document.documentElement.lang === lang, expected);
+    assert.equal(new URL(home.url()).pathname, '/');
+  }
+  for (const [path, choice, expected] of [['/zh/', 'en', 'en'], ['/en/', 'zh-Hans', 'zh-Hans']]) {
+    await home.goto(base + path);
+    await home.locator('.langswitch__btn[hreflang="' + choice + '"]').click();
+    await home.waitForURL(url => url.pathname === (choice === 'en' ? '/en/' : '/zh/'));
+    await home.goto(base);
+    await home.waitForFunction(lang => document.documentElement.lang === lang, expected);
+  }
+  await visitor.close();
   for (const javaScriptEnabled of [true, false]) {
     for (const width of [320, 390, 768, 1440]) {
       const context = await browser.newContext({ javaScriptEnabled, viewport: { width, height: 900 } });
