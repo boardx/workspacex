@@ -211,9 +211,11 @@ export function useAidtInterviewMaterialChat(options?: AidtInterviewMaterialChat
     const { entityId: id, projectId } = options;
     const text = message.trim();
     const manualQuote = /^一句原话[：:]\s*(.+)$/su.exec(text)?.[1];
-    if (manualQuote && interviewPhase === 3 && state.interview.guideConfirmed) {
+    if (manualQuote && !observation) {
+      if (!state.interview.guideConfirmed) throw new Error("请先确认访谈提纲，再保存受访者原话。");
       if (manualQuote.length > 800) throw new Error("请选择 800 字以内的一句原话。");
       await persistFinding({quote:manualQuote});
+      setNotesRoute(scope);
       return true;
     }
     if (isAidtInterviewOutlineEdit(text)) return false;
