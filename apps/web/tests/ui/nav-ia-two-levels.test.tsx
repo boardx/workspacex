@@ -26,7 +26,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, cleanup } from "@testing-library/react";
 import { QueryClientTestWrapper } from "../render-with-query";
-import { NAV_SEGMENTS, ADMIN_SECOND_LEVEL, TOP_LEVEL_NAV_ITEMS, type NavSegment } from "@/lib/navigation";
+import { ALL_NAV_ITEMS, PERSONAL_BILLING_ENTRY, NAV_SEGMENTS, ADMIN_SECOND_LEVEL, TOP_LEVEL_NAV_ITEMS, type NavSegment } from "@/lib/navigation";
 import { diffNavIa, topLevelKeys, secondLevelKeysOf, segmentLabelOf } from "@/lib/nav-ia";
 
 // `IconRail` 底部挂了 `RailNotifications`（#3246），它用 `useRouter` 做跳转。
@@ -37,6 +37,12 @@ vi.mock("next/navigation", () => ({
 }));
 
 afterEach(() => cleanup());
+
+it("gives each navigation destination a distinct icon", () => {
+  const icons = [...ALL_NAV_ITEMS, PERSONAL_BILLING_ENTRY].map(({ icon }) => icon);
+  expect(new Set(icons).size).toBe(icons.length);
+});
+
 
 /**
  * 判定为「后台模块」的六项（前五项依据见 navigation.ts 底部 #593 长注 ①②③；

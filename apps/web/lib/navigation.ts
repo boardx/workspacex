@@ -1,9 +1,9 @@
 import { isAidtModuleEnabled } from "@/lib/aidt-module-config";
 import type { LucideIcon } from "lucide-react";
 import {
-  MessagesSquare, FolderKanban, Search, UsersRound, ClipboardList, LayoutTemplate,
-  Brain, ListTodo, Settings2, FileText, AudioLines, Shapes, Puzzle, Bot, Users, Boxes,
-  MessageSquareWarning, ListChecks, Globe, Cpu, PencilRuler, Home, Workflow, CreditCard,
+  AudioLines, BookOpenCheck, Bot, BotMessageSquare, Boxes, Brain, CirclePause, ClipboardList, Cpu,
+  CreditCard, FilePenLine, FileText, FolderKanban, Frame, Globe, House, LayoutTemplate, ListChecks,
+  ListTodo, ListTree, MicVocal, Network, PenTool, Presentation, Puzzle, ReceiptText, Send, ShieldCheck, Users, Workflow,
 } from "lucide-react";
 
 /**
@@ -158,10 +158,10 @@ export const NAV_SEGMENTS: NavSegment[] = [
       // 本轮只做导航项 + 真实页面框架（真实组织名 + 静态文案 + 链到真实路由的快捷入口）；
       // 后台可配置的 banner/logo/公告等仍是 docs/design/org-home-page/README.md
       // 记录的后续 feature，不在本轮范围。
-      { key: "home", label: "首页", href: "/home", icon: Home, ucRefs: [] },
+      { key: "home", label: "首页", href: "/home", icon: House, ucRefs: [] },
       // 束: chat
-      { key: "chat", label: "对话", href: "/chat", icon: MessagesSquare, ucRefs: ["08-chat/uc-8-1", "08-chat/uc-8-2"] },
-      { key: "workspace-messaging", label: "消息", href: "/workspace/messages", icon: UsersRound, ucRefs: ["22-desktop-collaboration/UC-COM-01", "22-desktop-collaboration/UC-COM-02"] },
+      { key: "chat", label: "对话", href: "/chat", icon: BotMessageSquare, ucRefs: ["08-chat/uc-8-1", "08-chat/uc-8-2"] },
+      { key: "workspace-messaging", label: "消息", href: "/workspace/messages", icon: Send, ucRefs: ["22-desktop-collaboration/UC-COM-01", "22-desktop-collaboration/UC-COM-02"] },
     ],
   },
   {
@@ -169,7 +169,7 @@ export const NAV_SEGMENTS: NavSegment[] = [
     label: "协作",
     items: [
       // 束: project（列表 /projects → 工作台 /projects/[projectId]）
-      ...(isAidtModuleEnabled() ? [{ key: "aidt", label: "AIDT", href: "/aidt", icon: Workflow, ucRefs: [] }] : []),
+      ...(isAidtModuleEnabled() ? [{ key: "aidt", label: "AIDT", href: "/aidt", icon: ListTree, ucRefs: [] }] : []),
       { key: "projects", label: "项目", href: "/projects", icon: FolderKanban, ucRefs: ["00-project/uc-0-2", "02-tpl/uc-2-2"] },
       // ⚠ 蓝本已于 #593 移出本组 —— 原型的一级「编排」只有「项目」一项，
       //   「项目蓝本」是**后台模块**（原型后台左栏 AI 能力组）。见文件底部 #593 长注。
@@ -180,15 +180,15 @@ export const NAV_SEGMENTS: NavSegment[] = [
     label: "创作工具",
     items: [
       // #3902: 独立白板入口，不替代后台画布模板管理。
-      { key: "whiteboard", label: "白板", href: "/studio/board", icon: Shapes, ucRefs: [], isPrototype: true },
+      { key: "whiteboard", label: "白板", href: "/studio/board", icon: Presentation, ucRefs: [], isPrototype: true },
       // 束: research（研究 Studio · M24）—— 重指到本束现行屏 /research（顶层）。
       //   旧值 /studio/research 渲染的是 UC-0.2 Context Pack（语义不同），二者共用一条路由
       //   是 requirements/24-research/OPEN-QUESTIONS.md 的 Q-2（阻塞级·未裁）。此处只做**最小可逆**
       //   的一步：把「研究」一级导航指向真正的研究 Studio（与原型 IA 一致——研究是一级导航、
       //   Context Pack 不是）；Context Pack 页面仍在 /studio/research 直达。Q-2 的最终归并留给人类。
-      { key: "research", label: "研究", href: "/research", icon: Search, ucRefs: ["24-research/uc-24-1", "24-research/uc-24-2", "24-research/uc-24-3", "24-research/uc-24-4", "24-research/uc-24-5", "24-research/uc-24-6"] },
+      { key: "research", label: "研究", href: "/research", icon: BookOpenCheck, ucRefs: ["24-research/uc-24-1", "24-research/uc-24-2", "24-research/uc-24-3", "24-research/uc-24-4", "24-research/uc-24-5", "24-research/uc-24-6"] },
       // 束: interview —— 重指到 v2 现行屏 /itv（label/icon 不变，像素不变；旧 /studio/interview 已重定向）
-      { key: "interview", label: "访谈", href: "/itv", icon: UsersRound, ucRefs: ["06-itv/uc-6-1", "06-itv/uc-6-3"] },
+      { key: "interview", label: "访谈", href: "/itv", icon: MicVocal, ucRefs: ["06-itv/uc-6-1", "06-itv/uc-6-3"] },
       // 束: recording —— 现场录音转写，此前只能敲 /rec
       { key: "recording", label: "录音转写", href: "/rec", icon: AudioLines, ucRefs: ["05-rec/uc-5-1", "05-rec/uc-5-2"] },
       { key: "survey", label: "问卷", href: "/studio/survey", icon: ClipboardList, ucRefs: ["12-survey/uc-12-1"] },
@@ -205,7 +205,7 @@ export const NAV_SEGMENTS: NavSegment[] = [
       //   `DesignWorkbenchHome`）；`AdminNav` 里 `/platform-admin/design-workbench`
       //   本身不下线，平台运维仍从后台管理它——STUDIO 这条是新增的独立入口，不是去重场景，
       //   因此不适用本文件其余条目「同一事实只留一个入口」的先例。
-      { key: "design-workbench", label: "设计", href: "/studio/design-workbench", icon: PencilRuler, ucRefs: ["17-gov/uc-17-8"] },
+      { key: "design-workbench", label: "设计", href: "/studio/design-workbench", icon: PenTool, ucRefs: ["17-gov/uc-17-8"] },
       // 束: feedback-drafts —— issue #3339 人类反馈：反馈草稿此前只挂在「平台后台」
       //   （`/platform-admin/feedback-drafts`），但草稿的 API/契约本就是「owner 私有」
       //   （`packages/contracts/src/feedback-loop.ts` 头注），后端从未有 admin-only
@@ -214,7 +214,7 @@ export const NAV_SEGMENTS: NavSegment[] = [
       //   不套 `AdminNav`，复用同一个真栈组件 `DesignLoopDraftsScreen`），让全体终端用户
       //   都能新建/保存/修改自己的草稿。`AdminNav` 里 `/platform-admin/feedback-drafts`
       //   本身不下线，平台运维仍从后台看全部草稿——这条是新增的独立入口，不是去重场景。
-      { key: "feedback-drafts", label: "反馈草稿", href: "/studio/feedback-drafts", icon: MessageSquareWarning, ucRefs: ["17-gov/uc-17-8"] },
+      { key: "feedback-drafts", label: "反馈草稿", href: "/studio/feedback-drafts", icon: FilePenLine, ucRefs: ["17-gov/uc-17-8"] },
     ],
   },
   {
@@ -245,7 +245,7 @@ export const NAV_SEGMENTS: NavSegment[] = [
         key: "admin",
         label: "组织后台",
         href: "/admin",
-        icon: Settings2,
+        icon: ShieldCheck,
         ucRefs: ["17-gov/uc-17-1"],
         /**
          * **后台模块（二级）** —— 原型一级「治理」只有「后台」一项，
@@ -337,7 +337,7 @@ export const NAV_SEGMENTS: NavSegment[] = [
           //   接线落地后这一行应改指向 `/chat`（同 chat/chat-file-upload 先例），非遗漏。
           // ucRefs 如实留空：本束是纯契约束（无 requirements/ 锚点，见 design-signoff.md），
           // 不像 asset-governance 有一份真实 UC 文档可引——编一个假引用比留空更糟。
-          { key: "agent-interrupts", label: "中断卡预览", href: "/preview/agent-interrupts", icon: MessageSquareWarning, ucRefs: [], isPrototype: true },
+          { key: "agent-interrupts", label: "中断卡预览", href: "/preview/agent-interrupts", icon: CirclePause, ucRefs: [], isPrototype: true },
           // 束: plan-control（TW-P0-3 六态工作流与可编辑计划，#2116 已签核）。
           // ⚠ 同上：本轮只出契约（`packages/contracts/src/plan-control.ts`），未接实现——
           //   落地后计划面板挂在 `/chat` 任务工作台里，不是独立页面。
@@ -363,7 +363,7 @@ export const NAV_SEGMENTS: NavSegment[] = [
           //   `/preview/chat-knowledge-graph` 是签核用的静态原型屏（ui-prototyper 交付，
           //   `phases/phase-18-org-brain-knowledge-graph/ui-preview/chat-knowledge-graph/` 21 张截图），
           //   供 lint-nav-reachability 判可达用；接线落地后这一行应改指向 /chat，非遗漏。
-          { key: "chat-knowledge-graph", label: "知识图谱预览", href: "/preview/chat-knowledge-graph", icon: Brain, ucRefs: ["uc-18-3"], isPrototype: true },
+          { key: "chat-knowledge-graph", label: "知识图谱预览", href: "/preview/chat-knowledge-graph", icon: Network, ucRefs: ["uc-18-3"], isPrototype: true },
           // 束: canvas（画布 hub，六屏切换，默认落在 `template-admin`）
           // ✅ 已从后台导航移除（与「画布模板」`/admin/canvasadmin` 去重）。原型本来的设计
           //   就说"画布从议程进，不占一级"——即它天然应该是**项目内上下文入口**，不是全局
@@ -386,7 +386,7 @@ export const NAV_SEGMENTS: NavSegment[] = [
           //   template-admin`），不是指向整个 hub 默认屏（`/canvas` 不带 `screen` 参数也会
           //   落在 `template-admin`，两者等价）。这一条本身（`ADMIN_SECOND_LEVEL` 里的
           //   `canvas` 项，指向裸 `/canvas`）不受影响，仍是去重后不再渲染的重复入口。
-          { key: "canvas", label: "画布", href: "/canvas", icon: Shapes, ucRefs: ["07-canvas/uc-7-1", "07-canvas/uc-7-3"] },
+          { key: "canvas", label: "画布", href: "/canvas", icon: Frame, ucRefs: ["07-canvas/uc-7-1", "07-canvas/uc-7-3"] },
           // 束: billing-credits / billing-subscription（phase-21 billing-payment 两束，2026-10-01 建）。
           // 静态签核材料仍保留在后台预览；正式个人账户入口由 PERSONAL_BILLING_ENTRY
           //   在 PersonalMenu 单独渲染，渠道和账户状态使用真实 API，充值写路径仍待接入。
@@ -395,7 +395,7 @@ export const NAV_SEGMENTS: NavSegment[] = [
           //   预览材料；它不等同于可支付入口。可达性门的两束现行入口已指向 /billing。
           // ucRefs 如实留空：本 phase 判据单一事实源是 requirements/*.md 的 R12（见各束 coverage.md），
           // 不是 UC 文档编号体系，编一个假引用比留空更糟。
-          { key: "billing-preview", label: "计费预览", href: "/preview/billing", icon: CreditCard, ucRefs: [], isPrototype: true },
+          { key: "billing-preview", label: "计费预览", href: "/preview/billing", icon: ReceiptText, ucRefs: [], isPrototype: true },
         ],
       },
       // 平台后台（见上方 2026-09-02 注）：全平台账号名册 + 反馈与迭代。地球图标与
