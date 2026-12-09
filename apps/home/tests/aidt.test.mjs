@@ -32,7 +32,7 @@ try {
       await page.locator('.aidt-hero a[href="#download"]').click();
       assert.equal(new URL(page.url()).hash, '#download');
       assert.ok(await page.locator('#aidt-download-title').isVisible());
-      for (const installer of ['AIDT-2.2.22-arm64.dmg', 'AIDT-Setup-2.2.22-x64.exe']) {
+      for (const installer of ['AIDT-2.2.23-arm64.dmg', 'AIDT-Setup-2.2.23-x64.exe']) {
         assert.equal(await page.locator(`#download a[href$="/${installer}"]`).count(), 1);
         assert.equal(await page.locator(`#download a[href$="/${installer}.sha256"]`).count(), 1);
       }
