@@ -121,6 +121,12 @@ def build_cn_package(source, destination):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(transform_html(pages[name], '/' + name, '/en' + canonical, en_paths))
         (destination / name).write_text(transform_html(pages[chinese], '/' + chinese, canonical, en_paths))
+    homepage = destination / 'index.html'
+    homepage.write_text(homepage.read_text().replace(
+        '<script type="module" src="/assets/js/site.js">',
+        '<script type="module" src="/assets/js/cn-home-language.js">'))
+    shutil.copyfile(Path(__file__).with_name('cn-home-language.js'),
+                    destination / 'assets/js/cn-home-language.js')
     # ESA static hosting need not interpret Cloudflare's _redirects. Supply a
     # real page at both common login paths, with a no-JS fallback and visible link.
     login = ('<!doctype html><html lang="zh-Hans"><head><meta charset="utf-8">'
