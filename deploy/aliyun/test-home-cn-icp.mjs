@@ -57,6 +57,13 @@ try {
     await home.waitForFunction(lang => document.documentElement.lang === lang, expected);
     assert.equal(new URL(home.url()).pathname, '/');
   }
+  for (const [path, choice, expected] of [['/zh/', 'en', 'en'], ['/en/', 'zh-Hans', 'zh-Hans']]) {
+    await home.goto(base + path);
+    await home.locator('.langswitch__btn[hreflang="' + choice + '"]').click();
+    await home.waitForURL(url => url.pathname === (choice === 'en' ? '/en/' : '/zh/'));
+    await home.goto(base);
+    await home.waitForFunction(lang => document.documentElement.lang === lang, expected);
+  }
   await visitor.close();
   for (const javaScriptEnabled of [true, false]) {
     for (const width of [320, 390, 768, 1440]) {

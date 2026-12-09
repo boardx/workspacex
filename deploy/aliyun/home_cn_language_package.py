@@ -121,10 +121,11 @@ def build_cn_package(source, destination):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(transform_html(pages[name], '/' + name, '/en' + canonical, en_paths))
         (destination / name).write_text(transform_html(pages[chinese], '/' + chinese, canonical, en_paths))
-    homepage = destination / 'index.html'
-    homepage.write_text(homepage.read_text().replace(
-        '<script type="module" src="/assets/js/site.js">',
-        '<script type="module" src="/assets/js/cn-home-language.js">'))
+    for relative in ('index.html', 'en/index.html', 'zh/index.html'):
+        homepage = destination / relative
+        homepage.write_text(homepage.read_text().replace(
+            '<script type="module" src="/assets/js/site.js">',
+            '<script type="module" src="/assets/js/cn-home-language.js">'))
     shutil.copyfile(Path(__file__).with_name('cn-home-language.js'),
                     destination / 'assets/js/cn-home-language.js')
     # ESA static hosting need not interpret Cloudflare's _redirects. Supply a

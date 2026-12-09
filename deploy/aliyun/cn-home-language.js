@@ -1,10 +1,11 @@
 // The CN homepage is static Chinese HTML. Load the English document only for
 // visitors who explicitly selected it, keeping the public homepage URL stable.
 const preference = 'wsx.home.language';
+const rootHomepage = ['/', '/index.html'].includes(location.pathname);
 let preferred;
 try { preferred = localStorage.getItem(preference); } catch { /* storage unavailable */ }
 
-if (preferred === 'en') {
+if (rootHomepage && preferred === 'en') {
   try {
     const response = await fetch('/en/');
     if (!response.ok) throw new Error('English homepage unavailable');
@@ -23,6 +24,7 @@ document.addEventListener('click', event => {
   const language = link.hreflang || link.closest('[lang]')?.lang;
   try { localStorage.setItem(preference, language === 'en' ? 'en' : 'zh'); }
   catch { return; } // The ordinary link still works.
+  if (!rootHomepage) return;
   event.preventDefault();
   if (link.hash) history.replaceState(null, '', location.pathname + location.search + link.hash);
   location.reload();
