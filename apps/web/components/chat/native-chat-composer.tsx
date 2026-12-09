@@ -275,6 +275,7 @@ return (<div
                 />
                 */}
                 <ComposerVoiceControl
+                  setupBeforeRecording
                   status={speech.status}
                   phase={voice.phase}
                   reconnecting={speech.reconnecting}

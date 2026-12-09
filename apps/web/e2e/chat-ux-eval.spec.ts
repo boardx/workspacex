@@ -172,6 +172,7 @@ test.describe("chat 体验评测集", () => {
     }
 
     await mic.click();
+    await page.getByTestId("chat-composer-recording-start").click();
     let listening = true;
     try {
       await expect(page.getByTestId("chat-mic-listening")).toBeVisible({ timeout: 20_000 });
