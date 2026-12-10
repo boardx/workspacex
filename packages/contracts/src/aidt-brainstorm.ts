@@ -16,6 +16,12 @@ export const AIDT_SCAMPER_DIMENSIONS = {
 export const AidtScamperDimension = z.enum(["S", "C", "A", "M", "P", "E", "R"]);
 export type AidtScamperDimension = z.infer<typeof AidtScamperDimension>;
 
+export function aidtScamperPrompt(dimension: AidtScamperDimension, seedTitle?: string) {
+  const prompt = AIDT_SCAMPER_DIMENSIONS[dimension].prompt;
+  return seedTitle ? `以「${seedTitle}」为起点，${prompt}` : prompt;
+}
+
+
 /** Teaching labels, first prompts and method-specific limits share this registry. */
 export const AIDT_BRAINSTORM_METHOD_REGISTRY = {
   [AIDT_GUIDED_BRAINSTORM_METHOD]: { label: "Crazy 8s + SCAMPER", description: "围绕同一 HMW，每人限时八分钟速写。分享后选择一个点子作为起点，再用 SCAMPER 改造并进行选择。", startPrompt: "请先各自画八格，每分钟一格。分享时记录自己最想尝试的想法。" },

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { parseVfsUriString } from "@repo/contracts/agui-state-events";
-import { parseAidtStoryboard } from "@repo/contracts/aidt-workshop/guide";
+import { isAidtStoryboardType, parseAidtStoryboard } from "@repo/contracts/aidt-workshop/guide";
 import { ChatHostTextActionContext } from "@/components/chat/chat-host-panel";
 import { ProducedFilesCtx } from "@/components/chat/copilotkit-v2-assistant-message";
 import { useOptionalSession } from "@/components/session/session-provider";
@@ -47,9 +47,17 @@ export function AidtPrototypeImage({ projectId, designId, textConfirmation, mate
   const { files, threadId } = React.useContext(ProducedFilesCtx);
   const host = React.useContext(ChatHostTextActionContext);
   const brief = textConfirmation ? aidtPrototypeImageBrief(materials) : materials?.purpose && materials.visualBrief ? [materials.purpose, materials.visualBrief].join("\n") : null;
-  const [scenario, setScenario] = React.useState(materials?.storyboard && materials.prototypeType?.includes("故事板") ? scenarios[0]! : scenarios[1]!);
+  const type = materials?.prototypeType;
+  const defaultScenario = isAidtStoryboardType(type) ? scenarios[0]!
+    : /设施|空间|线下/u.test(type ?? "") ? scenarios[3]! : scenarios[1]!;
+  const scenarioKey = JSON.stringify([projectId, designId, type]);
+  const [scenarioChoice, setScenarioChoice] = React.useState<{ key: string; value: string } | null>(null);
+  const scenario = scenarioChoice?.key === scenarioKey ? scenarioChoice.value : defaultScenario;
+  const setScenario = (value: string) => setScenarioChoice({ key: scenarioKey, value });
   const [style, setStyle] = React.useState(visualStyles[1]!);
-  const [sdAvailable, setSdAvailable] = React.useState(false);
+  const [localImageReady, setLocalImageReady] = React.useState(false);
+  const hosted = Boolean(host);
+  const sdAvailable = !hosted && localImageReady;
   const [steps, setSteps] = React.useState(6);
   const [size, setSize] = React.useState("auto");
   const [guidance, setGuidance] = React.useState(2);
@@ -59,13 +67,13 @@ export function AidtPrototypeImage({ projectId, designId, textConfirmation, mate
   const galleryScope = JSON.stringify([session?.currentOrgId, session?.userId, projectId, designId, materials?.purpose, materials?.visualBrief]);
   const galleryUrls = React.useRef<string[]>([]);
   React.useEffect(() => {
-    if (process.env.NODE_ENV !== "development") return;
+    if (hosted || process.env.NODE_ENV !== "development") return;
     const abort = new AbortController();
     void fetch("/api/aidt/local-image", {signal: abort.signal})
-      .then(response => response.json()).then(result => { if (!abort.signal.aborted) setSdAvailable(result.available === true); })
+      .then(response => response.json()).then(result => { if (!abort.signal.aborted) setLocalImageReady(result.available === true); })
       .catch(() => {});
     return () => abort.abort();
-  }, []);
+  }, [hosted]);
   React.useEffect(() => {
     let active = true;
     setGallery([]); setRevisionNote("");

@@ -30,8 +30,21 @@ export type GuideDialogueContext = Pick<AidtGuideState, "currentField" | "confir
 };
 export type GuideDialogueInterpreter = (actor: StageActor, context: GuideDialogueContext) => Promise<GuideDialogueResult>;
 
+export function deferReportDetail(stageId: AidtGuideStage, currentField: AidtGuideField | null, message: string): GuideDialogueResult | undefined {
+  if (stageId !== 7 || !currentField) return undefined;
+  const value = /^(?:标为)?(待补充?|暂无)[。！!]?$/u.exec(message.trim())?.[1];
+  if (!value) return undefined;
+  return {
+    intent: "answer",
+    answers: [{ fieldId: currentField.id, value }],
+    reply: `「${currentField.label}」已标为待补充。报告会保留这个缺口。`,
+  };
+}
+
 export function guideDialogueInterpreter(model: ModelCallPort, modelProvider: string, configuredModelId: string, orgModels?: OrgAgentModelReader): GuideDialogueInterpreter {
   return async (actor, context) => {
+    const deferred = deferReportDetail(context.stageId, context.currentField, context.message);
+    if (deferred) return deferred;
     const modelId = configuredModelId || (await orgModels?.findAnyPublished(actor.orgId))?.modelId;
     if (!modelId || !modelProvider) throw new Error("AIDT_GUIDE_MODEL_NOT_CONFIGURED");
     const { message, ...historicalContext } = context;

@@ -14,9 +14,10 @@ export type AidtHmwCandidate = {
 };
 export const aidtHmwCandidateSourceKey = (id: string) => "definitionHmwCandidate:" + id;
 
-export function aidtHmwGenerationPrompt(cards: readonly AidtDiscoveryCardDraft[], personas: readonly AidtDefinitionPersona[], requested: number) {
+export function aidtHmwGenerationPrompt(cards: readonly AidtDiscoveryCardDraft[], personas: readonly AidtDefinitionPersona[], requested: number, original = "") {
   return [AIDT_CANDIDATE_ACTIONS.hmw,
     `请基于以下获准访谈发现、本组研讨与已确认画像，提出最多${Number.isFinite(requested) ? Math.max(1, Math.floor(requested)) : 1}个有差异的“我们如何……”（HMW）候选。证据只支持一个就只输出一个。`,
+    ...(original.trim() ? ["学生提供的 HMW 原稿仅作为改写材料，由学生决定保留原稿或采用候选。", JSON.stringify(original.trim())] : []),
     "明确帮助谁、改善什么体验，保留不同解决路径，不提前锁定App或某个方案。不把AI建议写成小组已确认结论。",
     "每个候选输出一个独立aidt-definition JSON围栏，kind为hmw，字段沿用text、rationale、cardIds、personaIds、surpriseIds。无需画布。学生会预览、选择和修改，再明确加入；本轮不要保存、发布或确认产物。",
     "已确认画像：", ...personas.map(persona => JSON.stringify(persona)),
@@ -53,25 +54,35 @@ export async function collectAidtHmwCandidates(input: {
   return candidates;
 }
 
-export function addAidtHmwCandidate(draft: AidtUiStageDraft, candidate: AidtHmwCandidate, cards: readonly AidtDiscoveryCardDraft[], revision?: number): AidtUiStageDraft {
-  if (parseAidtDefinitionProposal(candidate.proposal)?.kind !== "hmw" || !candidate.proposal.text.trim()) return draft;
-  if (!revision || revision !== candidate.source.revision || !isAidtSurpriseConfirmed(draft, cards, revision) || draft.fields[aidtHmwCandidateSourceKey(candidate.id)]) return draft;
-  const pinned = readAidtDefinitionEvidenceRevision(draft.fields);
-  if (pinned !== null && pinned !== revision) return draft;
+export function addAidtStudentHmwDraft(draft: AidtUiStageDraft, input: {
+  id: string; text: string; rationale?: string; surpriseIds?: readonly string[];
+  revision: number; cardIds: readonly string[]; personaIds: readonly string[];
+}, cards: readonly AidtDiscoveryCardDraft[]) {
+  const text = input.text.trim();
   const available = new Set(cards.map(card => card.id));
-  const selectedCards = [...new Set(candidate.source.cardIds)];
-  const personas = readAidtDefinition(draft.fields).personas.filter(persona => persona.confirmed && !persona.archived);
-  const selectedPersonas = [...new Set(candidate.personaIds)];
-  if (!selectedCards.length || selectedCards.some(id => !available.has(id)) || !selectedPersonas.length || selectedPersonas.some(id => !personas.some(persona => persona.id === id))) return draft;
-  let next = addAidtDefinitionEntity(draft, "hmw", candidate.id, { name: candidate.proposal.text.slice(0, 80), personaIds: selectedPersonas,
-    source: { revision, cardIds: selectedCards, available } });
+  const pinned = readAidtDefinitionEvidenceRevision(draft.fields);
+  if (!text || text.length > 220 || !input.cardIds.length || !input.personaIds.length
+    || (pinned !== null && pinned !== input.revision)
+    || !isAidtSurpriseConfirmed(draft, cards, input.revision)) return draft;
+  const next = addAidtDefinitionEntity(draft, "hmw", input.id, { name: text.slice(0, 80),
+    personaIds: input.personaIds, source: { revision: input.revision, cardIds: input.cardIds, available } });
   if (next === draft) return draft;
-  const entity = readAidtDefinition(next.fields).hmws.find(item => item.id === candidate.id);
+  const entity = readAidtDefinition(next.fields).hmws.find(item => item.id === input.id);
   if (!entity) return draft;
   const surprises = new Set(confirmedAidtDefinitionSurprises(draft.fields).map(item => item.id));
-  next = saveAidtDefinitionHmw(next, { ...entity, text: candidate.proposal.text, rationale: candidate.proposal.rationale ?? "",
-    surpriseIds: (candidate.proposal.surpriseIds ?? []).filter(id => surprises.has(id)), confirmed: false,
-  }, revision);
+  const saved = saveAidtDefinitionHmw(next, { ...entity, text, rationale: input.rationale ?? "",
+    surpriseIds: input.surpriseIds?.filter(id => surprises.has(id)) ?? [], confirmed: false }, input.revision);
+  return saved === next ? draft : saved;
+}
+
+export function addAidtHmwCandidate(draft: AidtUiStageDraft, candidate: AidtHmwCandidate, cards: readonly AidtDiscoveryCardDraft[], revision?: number): AidtUiStageDraft {
+  if (parseAidtDefinitionProposal(candidate.proposal)?.kind !== "hmw" || !revision || revision !== candidate.source.revision
+    || draft.fields[aidtHmwCandidateSourceKey(candidate.id)]) return draft;
+  const selectedCards = [...new Set(candidate.source.cardIds)];
+  const selectedPersonas = [...new Set(candidate.personaIds)];
+  const next = addAidtStudentHmwDraft(draft, { id: candidate.id, text: candidate.proposal.text, rationale: candidate.proposal.rationale,
+    surpriseIds: candidate.proposal.surpriseIds, revision, cardIds: selectedCards, personaIds: selectedPersonas }, cards);
+  if (next === draft) return draft;
   const fields = { ...next.fields, [aidtHmwCandidateSourceKey(candidate.id)]: JSON.stringify({
     orgId: candidate.source.orgId, projectId: candidate.source.projectId, sourceRevision: revision, definitionRevision: candidate.source.definitionRevision, cardIds: selectedCards, syntheticCardIds: candidate.source.syntheticCardIds,
     personaIds: selectedPersonas, threadId: candidate.threadId, messageId: candidate.messageId,

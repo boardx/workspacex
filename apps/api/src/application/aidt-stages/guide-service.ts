@@ -12,7 +12,7 @@ import { readAidtDefinitionEvidenceRevision } from "@repo/contracts/aidt-worksho
 import { readAidtBrainstorm } from "@repo/contracts/aidt-brainstorm";
 import { isAidtConfirmedHmwSource } from "@repo/contracts/aidt-stages";
 import { AidtStageError } from "../../domain/aidt-stages/errors";
-import { explicitInterviewTurn, recoverInterviewOutline, resumeInterviewGuide, reviewInterviewQuestions, studentQuestionList, suggestInterviewQuestions } from "./guide-interview";
+import { explicitInterviewSectionEdit, explicitInterviewTurn, recoverInterviewOutline, resumeInterviewGuide, reviewInterviewQuestions, studentQuestionList, suggestInterviewQuestions } from "./guide-interview";
 import { checkedInterviewExcerpt, interviewSyntheticAsrContext } from "./interview-skill-draft";
 import { clearGuideTestRound, evidenceBoundGuideFields, liveGuideEvidence, sensitiveGuideFields } from "./guide-evidence";
 import { confirmedScopes } from "./guide-enrollment";
@@ -21,7 +21,7 @@ import { aidtSavedEntityTitle, isAidtPrototypeEntityArchived } from "./entity-th
 import { forTestBasis, navigateDiscovery, selectedInterviewQuote, type GuideRecord } from "./guide-workflow";
 import { runAidtGuide } from "./save-workflow";
 import { applyGuideField, emptyGuideDraft, guideConfig, guideSuggestion, hasNativeDirectory } from "./guide-artifacts";
-import type { GuideDialogueContext, GuideDialogueResult } from "./guide-dialogue";
+import { deferReportDetail, type GuideDialogueContext, type GuideDialogueResult } from "./guide-dialogue";
 import type { StageTransaction, StageActor } from "./ports";
 import type { Guarded } from "../security/permission-filter";
 
@@ -233,10 +233,21 @@ export async function useAidtGuide(tx: StageTransaction, disclose: <T>(r: Guarde
   }
   let interpreted = change?.action === "message" && dialogue && "result" in dialogue ? dialogue.result : undefined;
   if (native && interpreted && change?.action === "message") {
+    if (stageId === 7) {
+      const { view } = await runAidtGuide({ stageId, config, record, artifactRevision: before });
+      interpreted = deferReportDetail(stageId, view.currentField, change.value) ?? interpreted;
+    }
     if (fieldInterview?.guideConfirmed && pastedAidtInterviewOriginal(change.value) !== undefined) {
       // The material workflow owns this submission. Speaker names and quoted
       // instructions are source text, never edits to the approved interview.
       interpreted = { intent: "clarify", answers: [], reply: "请在本次访谈中核对原文保存状态，再选择需要引用的一句话。" };
+    }
+    if (fieldInterview) {
+      const edited = explicitInterviewSectionEdit({
+        message: change.value, proposal: record.proposal, confirmed: record.confirmed,
+        observation: fieldInterview.kind === "observation" ? true : undefined,
+      });
+      if (edited) interpreted = edited;
     }
     const literal = roundInstruction(change.value);
     let action = literal ?? interpreted.roundAction;

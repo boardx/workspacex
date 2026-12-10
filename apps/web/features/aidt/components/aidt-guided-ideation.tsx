@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
-import { AIDT_CRAZY_EIGHTS_DURATION_MS, AIDT_SCAMPER_DIMENSIONS, type AidtBrainstorm, type AidtGuidedBrainstorm, type AidtScamperDimension } from "@repo/contracts/aidt-brainstorm";
+import { aidtScamperPrompt, AIDT_CRAZY_EIGHTS_DURATION_MS, AIDT_SCAMPER_DIMENSIONS, type AidtBrainstorm, type AidtGuidedBrainstorm, type AidtScamperDimension } from "@repo/contracts/aidt-brainstorm";
 import { Button } from "@/components/ui/button";
 import type { AidtGuidedBrainstormAction } from "../lib/aidt-brainstorm";
 import { useAidtCardTimer } from "./aidt-card-timer";
@@ -95,7 +95,7 @@ export function AidtGuidedIdeation({ projectId, sessionToken, session, ideas, di
           {Object.entries(AIDT_SCAMPER_DIMENSIONS).map(([id, dimension]) => <option key={id} value={id}>{id} · {dimension.label}</option>)}
         </select>
       </label>
-      {guided.dimension && <p>{AIDT_SCAMPER_DIMENSIONS[guided.dimension].prompt}</p>}
+      {guided.dimension && <p>{aidtScamperPrompt(guided.dimension, seed?.title)}</p>}
       {guided.variants.length > 0 && <ul className="list-disc space-y-1 pl-5">{guided.variants.map(variant => {
         const idea = ideas.find(item => item.id === variant.ideaId);
         return idea && <li key={variant.ideaId}>{idea.title} · {variant.dimension} {AIDT_SCAMPER_DIMENSIONS[variant.dimension].label}</li>;

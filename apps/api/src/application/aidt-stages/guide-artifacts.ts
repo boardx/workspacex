@@ -1,5 +1,5 @@
 import { aidtObservationGuideField, AIDT_GUIDE_FIELDS, isAidtStoryboardType, type AidtGuideStage } from "@repo/contracts/aidt-workshop/guide";
-import { AIDT_SCAMPER_DIMENSIONS, readAidtBrainstorm, readAidtBrainstormSelection } from "@repo/contracts/aidt-brainstorm";
+import { aidtScamperPrompt, AIDT_SCAMPER_DIMENSIONS, readAidtBrainstorm, readAidtBrainstormSelection } from "@repo/contracts/aidt-brainstorm";
 import { type SharedStageValue } from "@repo/contracts/aidt-stages";
 import { aidtDefinitionEntityKind } from "@repo/contracts/aidt-workshop/aidt-definition-chat";
 import { AIDT_PRIMARY_SURPRISE_ID, readAidtDefinition, saveAidtDefinitionPersona, saveAidtDefinitionHmw, saveAidtDefinitionSurprise, invalidateAidtDefinitionSurpriseLinks } from "@repo/contracts/aidt-workshop/aidt-definition";
@@ -105,19 +105,21 @@ export function guideConfig(stageId: AidtGuideStage, stage: SharedStageValue | n
   }
   if (stageId === 5 && !isAidtStoryboardType(confirmed.prototypeType)) questions = questions.filter(f => f.id !== "storyboard");
   if (stageId === 4 && session?.guided) {
-    const titles = draft.ideas.filter(idea => session.candidates.includes(idea.id)).map(idea => idea.title);
-    questions = questions.map(f => f.id === "seedIdea" && titles.length ? { ...f, prompt: "请从已分享点子中选一个改造起点：" + titles.join("、") }
-      : f.id === "dimension" ? { ...f, prompt: "选择一个 SCAMPER 维度：" + Object.values(AIDT_SCAMPER_DIMENSIONS).map(d => d.label).join("、") }
-      : f.id === "scamperIdea" && session.guided?.dimension ? { ...f, prompt: AIDT_SCAMPER_DIMENSIONS[session.guided.dimension].prompt } : f);
     const guided = session.guided;
     const active = new Set(readAidtIdeaDirectory(draft).filter(idea => !idea.archived).map(idea => idea.id));
     const candidates = draft.ideas.filter(idea => session.candidates.includes(idea.id) && active.has(idea.id));
     const variants = new Set(guided.variants.map(variant => variant.ideaId));
+    const sketches = candidates.filter(idea => !variants.has(idea.id));
+    const seed = sketches.find(idea => idea.id === guided.seedIdeaId);
+    const titles = sketches.map(idea => idea.title);
+    questions = questions.map(f => f.id === "seedIdea" && titles.length ? { ...f, prompt: "请从已分享点子中选一个改造起点：" + titles.join("、") }
+      : f.id === "dimension" ? { ...f, prompt: "选择一个 SCAMPER 维度：" + Object.values(AIDT_SCAMPER_DIMENSIONS).map(d => d.label).join("、") }
+      : f.id === "scamperIdea" && guided.dimension ? { ...f, prompt: aidtScamperPrompt(guided.dimension, seed?.title) } : f);
     const selected = readAidtBrainstormSelectionForSession(draft, session.id)?.selectedIds ?? [];
     const titleChoices = (ideas: typeof candidates) => Object.fromEntries(ideas.map(idea => [idea.title, idea.title]));
     questions = questions.map(f => {
-      if (f.id === "seedIdea") return { ...f, choices: titleChoices(candidates.filter(idea => !variants.has(idea.id))) };
-      if (f.id === "sketchIdea" && guided.phase !== "sharing") return { ...f, choices: titleChoices(candidates.filter(idea => !variants.has(idea.id))) };
+      if (f.id === "seedIdea") return { ...f, choices: titleChoices(sketches) };
+      if (f.id === "sketchIdea" && guided.phase !== "sharing") return { ...f, choices: titleChoices(sketches) };
       if (f.id === "scamperIdea" && guided.phase !== "scamper") return { ...f, choices: titleChoices(candidates.filter(idea => variants.has(idea.id))) };
       if (f.id === "selectedIdea" && selected.length) return { ...f, choices: titleChoices(candidates.filter(idea => selected.includes(idea.id))) };
       if (f.id === "dimension") return { ...f, choices: Object.fromEntries(Object.entries(AIDT_SCAMPER_DIMENSIONS)

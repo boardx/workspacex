@@ -96,6 +96,19 @@ it("sends a single UI main image without stale storyboard scenes for a different
   expect(send.mock.calls[0]![0]).not.toContain(captions[3]);
 });
 
+it("uses the confirmed facility form after changing away from a storyboard", async () => {
+  const mounted = render(controls());
+  expect(screen.getByRole("button", { name: /Storyboard 故事板/ })).toHaveAttribute("aria-pressed", "true");
+  const facility = { ...materials, prototypeType: "设施概念示意" };
+  api.confirmed.mockResolvedValue({ draft, confirmation: basis, guideMaterials: facility, hashes });
+  mounted.rerender(controls(facility));
+  expect(screen.getByRole("button", { name: /线下服务与空间/ })).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(generate());
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+  expect(send.mock.calls[0]![0]).toContain("线下服务与空间");
+  expect(send.mock.calls[0]![0]).not.toContain(captions[3]);
+});
+
 it("lays the same nine numbered captions on the verified main image and drops them when access is revoked", async () => {
   api.preview.mockResolvedValue({ src: "data:image/png;base64,verified", alt: "小组确认主图" }); api.sources.mockResolvedValue({});
   const mounted = render(<AidtPrototypeImagePreview projectId="project" reference={reference} binding={binding} board storyboard={materials.storyboard} />);

@@ -62,6 +62,28 @@ export function resumeInterviewGuide(record: GuideRecord, interview: AidtIntervi
   return { ...record, confirmed, proposal };
 }
 
+/** Apply an explicit edit to the named section without depending on model output. */
+export function explicitInterviewSectionEdit(context: Pick<GuideDialogueContext, "observation" | "message" | "proposal" | "confirmed">): GuideDialogueResult | undefined {
+  const value = context.message.trim();
+  const outline = context.proposal?.fieldId === fieldId ? context.proposal.value : context.confirmed.interviewQuestions;
+  const sectionEdit = !context.observation && /^(?:请)?(修改|增加|追加|补充)(主要问题|扩展问题)[：:]\s*([\s\S]+)$/u.exec(value);
+  if (sectionEdit && outline) {
+    const [, operation, target, supplied] = sectionEdit;
+    // Parse student-supplied questions as text, never as headings that can
+    // replace a second section. Reject compound edits for the interpreter.
+    const suppliedColumns = interviewQuestionColumns(supplied!);
+    const questions = suppliedColumns[0]!.items;
+    if (questions.length && !suppliedColumns[1]!.items.length && !/^\s*(?:【|\[|#{1,6}\s+)?(?:主要问题|扩展问题)(?:】|\])?(?:[：:]|\s*$)/mu.test(supplied!)) {
+      const revised = interviewQuestionColumns(outline).map(({ label, items }) => {
+        const edited = label === target ? (operation === "修改" ? questions : [...new Set([...items, ...questions])]) : items;
+        return [label, ...edited.map((question, index) => `${index + 1}、${question}`)].join("\n");
+      }).join("\n");
+      if (revised.length > 1000) return { intent: "clarify", answers: [], reply: "修改后的提纲超过 1000 字，请缩短这次提交的问题，其余问题已保留。" };
+      return { intent: "correct", answers: [{ fieldId, value: revised }], reply: reviewInterviewQuestions(revised) };
+    }
+  }
+}
+
 /** Only an unambiguous response to a displayed proposal adopts it. Ordinary questions and
  * corrections go through the dialogue interpreter, whose outline output is always provisional. */
 export function explicitInterviewTurn(context: GuideDialogueContext): GuideDialogueResult | undefined {
@@ -69,6 +91,8 @@ export function explicitInterviewTurn(context: GuideDialogueContext): GuideDialo
   const value = context.message.trim();
   const count = !context.observation && requestedInterviewGroupSize(value);
   const outline = context.proposal?.fieldId === fieldId ? context.proposal.value : context.confirmed.interviewQuestions;
+  const edited = explicitInterviewSectionEdit(context);
+  if (edited) return edited;
   if (count && outline) {
     const goal = context.confirmed.goal || context.interviewTopic;
     const additions = [
@@ -132,5 +156,5 @@ export function suggestInterviewQuestions(goal: string, observation = false, ori
 
 export function reviewInterviewQuestions(questions: string, observation = false) {
   if (observation) return `请核对这份观察计划：\n${questions}\n\n可以告诉我哪些关注点要改，或回复“确认观察计划”采用它。`;
-  return `请核对这份访谈提纲：\n${questions}\n\n可以告诉我哪一题要改，或回复“确认提纲”采用这份清单。`;
+  return `请核对这份访谈提纲：\n${questions}\n\n可以告诉我哪一题要改，也可以发送“修改主要问题：…”或“追加扩展问题：…”。满意后回复“确认提纲”。`;
 }
