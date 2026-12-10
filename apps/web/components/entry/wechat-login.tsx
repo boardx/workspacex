@@ -33,7 +33,7 @@ export function WechatLogin({ appId, next }: { appId: string; next?: string }) {
   }, [session]);
 
   return <div>
-    <Button type="button" variant="outline" className="h-11 w-full gap-2 rounded-lg border-emerald-200 bg-emerald-50/50 text-foreground hover:border-emerald-400 hover:bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/30 dark:hover:bg-emerald-950" onClick={() => {
+    <Button type="button" variant="outline" className="h-11 w-full gap-2 rounded-lg border-success/30 bg-success/5 text-foreground transition-colors hover:border-success/50 hover:bg-success/10" onClick={() => {
       const state = crypto.randomUUID();
       sessionStorage.setItem(storageKey, JSON.stringify({ state, next, expiresAt: Date.now() + 600000 }));
       const url = new URL("https://open.weixin.qq.com/connect/qrconnect");
