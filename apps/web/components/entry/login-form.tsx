@@ -44,7 +44,7 @@ import { sanitizeReturnTo } from "@/lib/return-to";
  */
 
 
-export function LoginForm({ state, next }: { state: UiState; next?: string }) {
+export function LoginForm({ state, next, children }: { state: UiState; next?: string; children?: React.ReactNode }) {
   const { t } = useI18n();
   const session = useSession();
   // SSR controls must not accept edits before React can preserve their values.
@@ -277,6 +277,7 @@ export function LoginForm({ state, next }: { state: UiState; next?: string }) {
       )}
 
       {/* ── 分隔 · 第三方（D-02：保留视觉位但 disabled，phase-1 只走邮箱 + 密码）── */}
+      {children}
       <div className="flex items-center gap-3 py-1">
         <Separator className="flex-1" />
         <span className="text-11 text-muted-foreground">{t("ui.otherSignInOptionsComingSoon")}</span>

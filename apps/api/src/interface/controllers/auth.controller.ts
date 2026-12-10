@@ -32,6 +32,11 @@ import {
 } from "@nestjs/common";
 import { FIRST_VALUE_RECORDER, recordFirstValue, type FirstValueRecorder } from "../../application/first-value/first-value-recorder";
 import { auth as C } from "@repo/contracts";
+import { z } from "zod";
+import { issueAuthenticatedSession } from "../../application/auth/issue-authenticated-session";
+import { DATABASE_PORT, type DatabasePort } from "../../application/ports/database.port";
+import { findOrCreateWechatAccount } from "../../infrastructure/auth/wechat-account";
+import { resolveWechatProfile } from "../../infrastructure/auth/wechat-profile";
 import { login } from "../../application/auth/login";
 import {
   completePasswordReset,
@@ -76,7 +81,28 @@ export class AuthController {
     @Inject(IDENTITY_REPOSITORY) private readonly identity: IdentityRepository,
     // E3：首次登录（计时起点）。可选注入：手工构造的控制器没有它时埋点即 no-op。
     @Optional() @Inject(FIRST_VALUE_RECORDER) private readonly firstValue?: FirstValueRecorder,
+    @Optional() @Inject(DATABASE_PORT) private readonly db?: DatabasePort,
   ) {}
+
+  @Public()
+  @HttpCode(HttpStatus.OK)
+  @Post("/auth/wechat/login")
+  async wechatLogin(
+    @Body(new ZodBodyPipe(z.object({ code: z.string().min(1).max(512) }).strict())) body: { code: string },
+    @Req() req: RequestLike,
+  ) {
+    if (!this.db) throw new ServiceUnavailableException();
+    const profile = await resolveWechatProfile(body.code);
+    const userId = await findOrCreateWechatAccount(this.db, profile.unionId, profile.displayName);
+    try {
+      return await issueAuthenticatedSession(
+        { identity: this.identity, sessions: this.sessions, tokens: this.tokens },
+        userId, this.clock.now(), deviceContextOf(req),
+      );
+    } catch (error) {
+      throw toHttp(error);
+    }
+  }
 
   private get resetDeps(): PasswordResetDeps {
     return {
