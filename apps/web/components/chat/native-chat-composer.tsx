@@ -25,9 +25,9 @@ import { LocalVoiceTurnControl } from "./local-voice-turn-control";
 import { PersonalDecisionDraft } from "./personal-decision-draft";
 import type { CopilotKitV2PanelViewProps } from "@/components/chat/copilotkit-v2-panel-body";
 
-export type NativeChatComposerProps = Pick<CopilotKitV2PanelViewProps, "EMPTY_INPUT_REASON" | "actingAgentId" | "agent" | "agentOptions" | "archived" | "attach" | "attachDisabled" | "attachOpen" | "canWrite" | "cancellation" | "composerInputRef" | "composerMirrorRef" | "decisionDraftScope" | "emptySendHint" | "flashEmptySendHint" | "initialChatThreadId" | "inputDraft" | "interjectPending" | "micDevices" | "onComposerScroll" | "onSelectAgent" | "onSkillMentionMounted" | "orgId" | "projectId" | "recomputeMention" | "runIsRunning" | "selectedAgentId" | "send" | "sendDisabled" | "sendDisabledReason" | "sendWhileRunning" | "serverQueue" | "sessionToken" | "setAttachOpen" | "setEmptySendHint" | "setError" | "setInputDraft" | "setMountedSkillsCount" | "setSkillOpenRequest" | "setSkillTrigger" | "skillMention" | "skillOpenRequest" | "skillTrigger" | "speech" | "threadId" | "voice">;
+export type NativeChatComposerProps = Pick<CopilotKitV2PanelViewProps, "EMPTY_INPUT_REASON" | "actingAgentId" | "agent" | "agentOptions" | "archived" | "attach" | "attachDisabled" | "attachOpen" | "canWrite" | "cancellation" | "composerInputRef" | "composerMirrorRef" | "decisionDraftScope" | "emptySendHint" | "flashEmptySendHint" | "initialChatThreadId" | "inputDraft" | "interjectPending" | "onComposerScroll" | "onSelectAgent" | "onSkillMentionMounted" | "orgId" | "projectId" | "recomputeMention" | "runIsRunning" | "selectedAgentId" | "send" | "sendDisabled" | "sendDisabledReason" | "sendWhileRunning" | "serverQueue" | "sessionToken" | "setAttachOpen" | "setEmptySendHint" | "setError" | "setInputDraft" | "setMountedSkillsCount" | "setSkillOpenRequest" | "setSkillTrigger" | "skillMention" | "skillOpenRequest" | "skillTrigger" | "speech" | "threadId" | "voice">;
 
-export function NativeChatComposer({EMPTY_INPUT_REASON, actingAgentId, agent, agentOptions, archived, attach, attachDisabled, attachOpen, canWrite, cancellation, composerInputRef, composerMirrorRef, decisionDraftScope, emptySendHint, flashEmptySendHint, initialChatThreadId, inputDraft, interjectPending, micDevices, onComposerScroll, onSelectAgent, onSkillMentionMounted, orgId, projectId, recomputeMention, runIsRunning, selectedAgentId, send, sendDisabled, sendDisabledReason, sendWhileRunning, serverQueue, sessionToken, setAttachOpen, setEmptySendHint, setError, setInputDraft, setMountedSkillsCount, setSkillOpenRequest, setSkillTrigger, skillMention, skillOpenRequest, skillTrigger, speech, threadId, voice}: NativeChatComposerProps): JSX.Element {
+export function NativeChatComposer({EMPTY_INPUT_REASON, actingAgentId, agent, agentOptions, archived, attach, attachDisabled, attachOpen, canWrite, cancellation, composerInputRef, composerMirrorRef, decisionDraftScope, emptySendHint, flashEmptySendHint, initialChatThreadId, inputDraft, interjectPending, onComposerScroll, onSelectAgent, onSkillMentionMounted, orgId, projectId, recomputeMention, runIsRunning, selectedAgentId, send, sendDisabled, sendDisabledReason, sendWhileRunning, serverQueue, sessionToken, setAttachOpen, setEmptySendHint, setError, setInputDraft, setMountedSkillsCount, setSkillOpenRequest, setSkillTrigger, skillMention, skillOpenRequest, skillTrigger, speech, threadId, voice}: NativeChatComposerProps): JSX.Element {
   const focusedSkill = useContext(FocusedSkillNameContext);
   const { t } = useI18n();
   const edition = useEdition();
@@ -275,7 +275,7 @@ return (<div
                 />
                 */}
                 <ComposerVoiceControl
-                  setupBeforeRecording
+                  hideDeviceMenu
                   status={speech.status}
                   phase={voice.phase}
                   reconnecting={speech.reconnecting}
@@ -292,11 +292,7 @@ return (<div
                     }
                     return true;
                   }}
-                  devices={micDevices.devices}
-                  selectedDeviceId={micDevices.selectedDeviceId}
-                  onSelectDevice={micDevices.select}
                   autoPause={voice.autoPause}
-                  onAutoPauseChange={voice.setAutoPause}
                   inline={{
                     pause: voice.pause,
                     discard: voice.discard,

@@ -74,7 +74,7 @@ function readAutoPause(): boolean {
 
 export function useComposerVoiceSession(
   speech: UseAsrDraftResult,
-  opts: { readonly setDraft: (text: string) => void; readonly getDraft: () => string },
+  opts: { readonly disableAutoPause?: boolean; readonly setDraft: (text: string) => void; readonly getDraft: () => string },
 ): ComposerVoiceSession {
   const [autoPause, setAutoPauseState] = React.useState(false);
   React.useEffect(() => { setAutoPauseState(readAutoPause()); }, []);
@@ -195,9 +195,9 @@ export function useComposerVoiceSession(
     return () => window.clearInterval(timer);
   }, [speech.listening]);
   React.useEffect(() => {
-    if (!speech.listening || !autoPause) return;
+    if (!speech.listening || opts.disableAutoPause || !autoPause) return;
     if (silentSeconds >= SILENCE_HINT_AFTER_SECONDS + SILENCE_AUTO_PAUSE_AFTER_SECONDS) pause();
-  }, [silentSeconds, speech.listening, autoPause, pause]);
+  }, [silentSeconds, speech.listening, opts.disableAutoPause, autoPause, pause]);
 
   const phase: ComposerVoicePhase = speech.status === "connecting"
     ? "connecting"
@@ -221,7 +221,7 @@ export function useComposerVoiceSession(
     transcribedChars: phase === "listening" || phase === "stopping" || phase === "connecting" ? carriedChars + liveChars : carriedChars,
     silentSeconds,
     silenceHint: phase === "listening" && silentSeconds >= SILENCE_HINT_AFTER_SECONDS,
-    autoPause,
+    autoPause: !opts.disableAutoPause && autoPause,
     setAutoPause,
     start,
     pause,

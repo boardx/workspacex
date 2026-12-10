@@ -66,7 +66,6 @@ import { useAguiFileEvents } from "@/lib/agui-file-events";
 import { useAguiPlanTodos } from "@/lib/agui-plan-todos";
 import type { PlanTodo } from "@/components/chat/agent-plan-panel";
 import { useAsrDraft } from "@/lib/use-asr-draft";
-import { useAudioInputDevices } from "@/lib/use-audio-input-devices";
 
 
 
@@ -982,19 +981,18 @@ function useCopilotKitV2PanelController({
       submit: (message) => void landing.submit(message),
     };
   }, [resolvedChatThreadId, sessionToken, landing]);
-  const micDevices = useAudioInputDevices();
   const speech = useAsrDraft({
     getBaseText: () => inputDraftRef.current,
     onTranscript: (fullText) => setInputDraft(fullText),
     sessionToken: sessionToken ?? "",
     autoReconnect: true,
-    deviceId: micDevices.selectedDeviceId ?? undefined,
   });
   /*
     2026-09-02 composer 重设计——语音的 composer 级会话（暂停/继续/完成/丢弃/撤销 +
     静音提示 + 自动暂停），见 `lib/use-composer-voice-session.ts` 头注。
   */
   const voiceOpts = React.useMemo(() => ({
+    disableAutoPause: true,
     setDraft: (text: string) => setInputDraft(text),
     getDraft: () => inputDraftRef.current,
   }), [setInputDraft]);
@@ -1701,7 +1699,6 @@ function useCopilotKitV2PanelController({
     messageIdentity,
     messagesContainerRef,
     messagesContentRef,
-    micDevices,
     mountedSkillsCount,
     notice,
     onComposerScroll,

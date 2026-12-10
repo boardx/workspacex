@@ -143,7 +143,8 @@ test("TW-P0-5⑤：麦克风入口全局唯一（审计实测当前有两个）"
   ).toHaveLength(1);
 });
 
-test("TW-P0-5⑥：打开录音后才能选择设备，录音时显示计时/音量/取消/确认", async ({ page }) => {
+test("TW-P0-5⑥：直接用默认设备录音，录音时显示计时/音量/取消/确认", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("workspacex.composer.silence-auto-pause", "0"));
   await openFreshThread(page, CHAT_READ_E2E.recordingControlsEmail);
 
   const mic = await expectAnchor(
@@ -155,17 +156,6 @@ test("TW-P0-5⑥：打开录音后才能选择设备，录音时显示计时/音
   );
 
   await expect(page.getByTestId("chat-task-workbench-composer-mic-devices")).toHaveCount(0);
-  await expect(page.getByTestId("chat-composer-recording-setup")).toHaveCount(0);
-  await mic.click();
-  await expect(page.getByTestId("chat-composer-recording-setup")).toBeVisible();
-  await expect(mic).toHaveAttribute("data-voice-phase", "idle");
-  const autoPause = await expectAnchor(page, "chat-task-workbench-composer-mic-silence-autopause", "TW-P0-5⑥", "设备菜单里没有静音自动暂停开关", 10_000);
-  // The CI microphone can be silent. Keep this recording under manual control
-  // so the test can observe the listening controls before invoking pause.
-  if (await autoPause.getAttribute("aria-checked") === "true") await autoPause.click();
-  await expect(autoPause).toHaveAttribute("aria-checked", "false");
-  await page.keyboard.press("Escape");
-
   const composer = page.getByTestId("chat-task-workbench-composer");
   const composerChromeHeight = () => composer.evaluate((card) => {
     const draft = card.querySelector("textarea")!;
@@ -185,9 +175,9 @@ test("TW-P0-5⑥：打开录音后才能选择设备，录音时显示计时/音
 
   // 录音态四件：计时 + 音量条在语音胶囊上；正在听 → 暂停 / 停止；暂停 → 丢弃 / 继续 / 完成。
   await mic.click();
-  await page.getByTestId("chat-composer-recording-start").click();
   await expect(mic).toHaveAttribute("data-voice-phase", "listening", { timeout: 30_000 });
   await expect(mic).toHaveAccessibleName("停止语音输入");
+  await expect(page.getByTestId("chat-composer-recording-setup")).toHaveCount(0);
   expect(await composerChromeHeight()).toBeCloseTo(initialChromeHeight);
   for (const [suffix, what] of [
     ["timer", "录音计时"],

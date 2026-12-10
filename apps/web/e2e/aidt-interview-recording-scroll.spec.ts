@@ -49,7 +49,6 @@ for (const width of [1280, 390]) {
     await expect(page.getByRole("link", { name: /工具与历史对话/ })).toHaveCount(0);
     const microphone = page.getByTestId("chat-task-workbench-composer-mic");
     await microphone.click();
-    await page.getByTestId("chat-composer-recording-start").click();
     await expect(page.getByTestId("chat-mic-listening")).toBeVisible();
     await expect(page.getByTestId("chat-task-workbench-composer-recording-timer")).not.toHaveText("00:00");
     await microphone.click();
