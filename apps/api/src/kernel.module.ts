@@ -293,6 +293,9 @@ import { fileSessionStoreFromEnv, sessionStoreKindFromEnv } from "./infrastructu
 import { SessionTokenPrincipalResolver } from "./infrastructure/auth/session-token-principal-resolver";
 import { SystemClock, UuidTokenFactory } from "./infrastructure/auth/system-clock";
 import { DeliveringPasswordMailer } from "./infrastructure/auth/delivering-password-mailer";
+import { WECHAT_IDENTITY, type ResolveWechatUser } from "./application/auth/wechat-identity";
+import { findOrCreateWechatAccount } from "./infrastructure/auth/wechat-account";
+import { resolveWechatProfile } from "./infrastructure/auth/wechat-profile";
 import { AuthController } from "./interface/controllers/auth.controller";
 import type { Clock } from "./application/auth/ports";
 
@@ -1461,6 +1464,14 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     ModelController,
   ],
   providers: [
+    {
+      provide: WECHAT_IDENTITY,
+      inject: [DATABASE_PORT],
+      useFactory: (db: DatabasePort): ResolveWechatUser => async (code) => {
+        const profile = await resolveWechatProfile(code);
+        return findOrCreateWechatAccount(db, profile.unionId, profile.displayName);
+      },
+    },
     { provide: AI_CATALOG_ADMIN_SERVICE, useFactory: (storage: AiCatalogStorage, db: DatabasePort, identities: IdentityRepository, organizations: PlatformOrganizationRepository) => new AiCatalogAdminService(storage, db, identities, organizations), inject: [AI_CATALOG_STORAGE, DATABASE_PORT, IDENTITY_REPOSITORY, PLATFORM_ORGANIZATION_REPOSITORY] },
     { provide: AI_CATALOG_STORAGE, useFactory: (): AiCatalogStorage => ({ catalogIdempotency, catalogTargetExists, catalogAudit, catalogMarkManaged, catalogMarkPublished, catalogPublications, catalogPublicationExists, catalogEnabledOrigins, catalogLockOrganization, catalogFindEnablement, catalogRecordEnablement, catalogDefinition, catalogEntries, catalogWrite, catalogPublish, catalogDisable, readPublishedCatalogAgent, copyPublishedCatalogAgent, readPublishedCatalogSkill, copyPublishedCatalogSkill }) },
     ...enterpriseManagementProviders,
