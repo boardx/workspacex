@@ -59,7 +59,13 @@ export function AidtDashboard({ projectName, href, drafts, shared, completed = n
   const report = savedGroupReport(shared?.stages[6]);
   const reportConfirmed = confirmedReport ?? Boolean(report?.confirmedAtRevision);
   return <WorkshopOverview projectName={projectName} progress={progressReady ? completed.size : undefined} completed={completed} current={nextTask?.id ?? (allComplete ? 7 : undefined)} reportConfirmed={reportConfirmed && (reportUnlocked ?? allComplete)}
+    stepHref={id => {
+      if (!progressReady) return undefined;
+      if (id === 7) return (reportUnlocked ?? allComplete) ? reportHref : undefined;
+      return (!unlocked || unlocked.has(id)) ? href(id) : undefined;
+    }}
     action={<div className="flex flex-wrap gap-2">
+      <Link className={styles.continue} href="/aidt">切换小组 / 项目</Link>
       {nextTask && (!unlocked || unlocked.has(nextTask.id)) && <Link className={styles.continue} href={href(nextTask.id)}>{firstStart ? "开始" : "继续"}第 {String(nextTask.id).padStart(2, "0")} 步 →</Link>}
       {allComplete && reportHref && (reportUnlocked ?? true) && <Link className={styles.continue} href={reportHref}>进入项目报告 →</Link>}
       {(reviewHref || allComplete) && <WorkshopReviewLink href={reviewHref ?? href(6)} />}

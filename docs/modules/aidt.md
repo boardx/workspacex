@@ -1,6 +1,6 @@
 # AIDT 教学模块
 
-WorkspaceX 七步工作坊、离线桌面交付与验收。
+WorkspaceX 七步工作坊、项目模型与验收。
 
 ## 七步工作坊参考流程
 
@@ -18,28 +18,11 @@ WorkspaceX 七步工作坊、离线桌面交付与验收。
 
 参考流程以已确认的成果交接。打开下一步时可看到上一环节确认的成果。上游确认版本发生变化时，下游保留旧稿并回到待复核，待复核通过后继续。第七步在前六步全部确认后开放。这些是与参考仓库对齐时的验收行为。
 
-## 离线桌面版
+## WorkspaceX 运行方式
 
-桌面交付使用参考仓库的独立应用。WorkspaceX 的账号、小组、对话和成果保存在 WorkspaceX，桌面应用在本机保存工作坊与报告。项目数据目前各自保存。
+在 WorkspaceX 的 /aidt 中运行七步工作坊，沿用现有账号、小组、项目权限、对话记录与项目模型配置。工作坊的引导和报告使用 WorkspaceX 当前已配置的模型服务及计费方式。参考仓库里的 Ollama、MiniCPM-o 和桌面打包是独立应用的运行方式，本次 WorkspaceX 改版沿用现有模型、录音和转写服务。
 
-### 从固定版本构建
-
-```sh
-git clone https://github.com/boardx/aidt.git aidt-desktop
-cd aidt-desktop
-git checkout --detach 0a81fb44a3b10f1b9ce4b053d8728436bd1e07da
-npm ci
-npm run build
-npm start
-```
-
-源码版默认绑定本机 127.0.0.1:3456。端口已占用时用 AIDT_PORT=3457 npm start。桌面安装包请参考 [AIDT Releases](https://github.com/boardx/aidt/releases)。在 Apple Silicon Mac 上，安装好 Rust、Xcode 命令行工具和 Python Pillow 后，可执行 bash macos/build-dmg.sh 构建 DMG。
-
-### 本地模型与语音
-
-首次使用需要准备本地 Ollama 模型。默认端口为 11434，可在桌面端的模型设置中切换已下载的模型。下载模型后，桌面工作坊可通过回环地址访问模型。
-
-MiniCPM-o 语音引导师是可选本地服务。先按 [语音运行说明](https://github.com/boardx/aidt/blob/0a81fb44a3b10f1b9ce4b053d8728436bd1e07da/voice/README.md) 准备 Python 依赖和模型权重，再把服务绑定到 127.0.0.1:8088。首次验收需分别确认模型连通、麦克风采音和播报。涉及离线承诺的课堂，应断网实测所选语音引擎及备选模式。
+下面的本机试用命令用于开发或验收 WorkspaceX，正常使用已有实例时从 /aidt 进入即可。
 
 ## 在自己的电脑试用 AIDT
 

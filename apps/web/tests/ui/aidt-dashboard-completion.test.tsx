@@ -279,10 +279,15 @@ it("shows saved downstream work as awaiting review while the prerequisite is loc
 
 it("renders locked stages without navigation and opens the next card when the server unlocks it", () => {
   const href = (id: number) => `/aidt/group-test?step=${id}`;
-  const view = render(<AidtDashboard href={href} unlocked={new Set([1])} />);
+  const shared = { phase: "ready" as const, stages: {} };
+  const completed = new Set<number>();
+  const view = render(<AidtDashboard href={href} unlocked={new Set([1])} shared={shared} completed={completed} />);
+  expect(screen.getByRole("progressbar", { name: "七步确认进度" })).toHaveAttribute("value", "0");
+  expect(screen.queryByRole("link", { name: /流程导航 · 02/ })).toBeNull();
   expect(screen.getByTestId("aidt-step-2")).toHaveAttribute("aria-disabled", "true");
   expect(screen.getByTestId("aidt-step-2")).not.toHaveAttribute("href");
-  view.rerender(<AidtDashboard href={href} unlocked={new Set([1, 2])} />);
+  view.rerender(<AidtDashboard href={href} unlocked={new Set([1, 2])} shared={shared} completed={completed} />);
+  expect(screen.getByRole("link", { name: /流程导航 · 02/ })).toHaveAttribute("href", href(2));
   expect(screen.getByTestId("aidt-step-2")).toHaveAttribute("href", href(2));
   expect(screen.getByTestId("aidt-step-3")).toHaveAttribute("aria-disabled", "true");
 });

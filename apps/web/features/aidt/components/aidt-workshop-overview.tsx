@@ -42,18 +42,27 @@ export function WorkshopStepTile({ step, status, locked, href, onSelect, actionI
   return <button {...attrs} type="button" onClick={event => onSelect?.(event.currentTarget)}>{content}</button>;
 }
 
-export function WorkshopOverview({ action, feedback, children, projectName, progress, completed, current, reportConfirmed, testId = "aidt-dashboard" }: {
+export function WorkshopOverview({ action, feedback, children, projectName, progress, completed, current, reportConfirmed, stepHref, testId = "aidt-dashboard" }: {
   projectName?: string; progress?: number; completed?: ReadonlySet<number> | null; current?: number; reportConfirmed?: boolean;
+  stepHref?: (step: number) => string | undefined;
   action: ReactNode; feedback?: ReactNode; children: ReactNode; testId?: string;
 }) {
+  const confirmedCount = progress === undefined ? undefined : progress + Number(progress === AIDT_STEPS.length && Boolean(reportConfirmed));
   return <section className={styles.overview} aria-label="AIDT 设计思维" data-testid={testId}>
     <p className={styles.eyebrow}>AIDT · 设计思维</p>
     <header className={styles.hero}>
-      <div><h1>设计思维七步工作坊</h1>{projectName && <strong>当前小组 · {projectName}</strong>}<p>从现场观察到项目报告{progress !== undefined && ` · ${workshopProgressLabel(progress, reportConfirmed)}`}</p></div>
+      <div><h1>设计思维七步工作坊</h1>{projectName && <strong>当前小组 · {projectName}</strong>}<p>从现场观察到项目报告{progress !== undefined && ` · ${workshopProgressLabel(progress, reportConfirmed)}`}</p>{confirmedCount !== undefined && <progress className={styles.progress} aria-label="七步确认进度" max={WORKSHOP_TILES.length} value={confirmedCount} />}</div>
       {action}
     </header>
     {feedback}
-    <ol className={styles.rail} aria-label="七步进度">{WORKSHOP_TILES.map(s => <li key={s.id} data-done={s.id === 7 ? reportConfirmed : completed?.has(s.id)} aria-current={s.id === current ? "step" : undefined}>{String(s.id).padStart(2,"0")} {s.title}</li>)}</ol>
+    <ol className={styles.rail} aria-label="七步进度">{WORKSHOP_TILES.map((step) => {
+      const href = stepHref?.(step.id);
+      const title = `${String(step.id).padStart(2, "0")} ${step.title}`;
+      return <li key={step.id} data-done={step.id === 7 ? reportConfirmed : completed?.has(step.id)}
+        aria-current={step.id === current ? "step" : undefined}>
+        {href ? <Link href={href} aria-label={`流程导航 · ${title}`}>{title}</Link> : <span>{title}</span>}
+      </li>;
+    })}</ol>
     <div className={styles.tiles}>{children}</div>
   </section>;
 }
