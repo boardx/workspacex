@@ -992,6 +992,7 @@ function useCopilotKitV2PanelController({
     静音提示 + 自动暂停），见 `lib/use-composer-voice-session.ts` 头注。
   */
   const voiceOpts = React.useMemo(() => ({
+    disableAutoPause: true,
     setDraft: (text: string) => setInputDraft(text),
     getDraft: () => inputDraftRef.current,
   }), [setInputDraft]);
