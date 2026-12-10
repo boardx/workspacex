@@ -1,13 +1,13 @@
 import * as React from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ProjectAidt } from "@/features/aidt/components/project-aidt";
 import { confirmAidtVerificationQuestion } from "@/features/aidt/lib/aidt-verification-loop";
 import { chooseAidtDefinitionHmw, saveAidtDefinitionHmw, saveAidtDefinitionPersona } from "@/features/aidt/lib/aidt-definition";
 import { emptyAidtUiDrafts } from "@/features/aidt/lib/aidt-ui-drafts";
 import { SharedStage } from "@repo/contracts/aidt-stages";
 vi.mock("@/features/aidt/lib/aidt-module-config", () => ({isAidtModuleEnabled:()=>true}));
-const mocks = vi.hoisted(() => ({ search: "", push: vi.fn(), list: vi.fn(), chat: vi.fn(), rec: vi.fn(), design: vi.fn(), resources: vi.fn(), read:vi.fn(), readRevision:vi.fn(), save:vi.fn() }));
+const mocks = vi.hoisted(() => ({ search: "", push: vi.fn(), list: vi.fn(), stages: vi.fn(), chat: vi.fn(), rec: vi.fn(), design: vi.fn(), resources: vi.fn(), read:vi.fn(), readRevision:vi.fn(), save:vi.fn() }));
 vi.mock("@/components/session/session-provider", () => ({ useOptionalSession: () => ({ session: { currentOrgId: "org-test", userId: "student-test", sessionToken: "token-test" } }) }));
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(mocks.search), useRouter: () => ({ push: mocks.push }) }));
 vi.mock("next/dynamic", () => ({ default: (load: () => Promise<{ default: React.ComponentType<any> }>) => {
@@ -27,12 +27,23 @@ vi.mock("@/components/project/project-resource-section", () => ({
   projectResourceHref: (_kind: string, id: string, project: string) => `/studio/board/${id}?projectId=${project}`,
 }));
 
-vi.mock("@/features/aidt/lib/live-aidt-stages", async original => ({...await original<typeof import("@/features/aidt/lib/live-aidt-stages")>(),readAidtStage:mocks.read,readAidtStageRevision:mocks.readRevision,saveAidtStage:mocks.save,listAidtStages:async()=>({items:[]})}));
+vi.mock("@/features/aidt/lib/live-aidt-stages", async original => ({...await original<typeof import("@/features/aidt/lib/live-aidt-stages")>(),readAidtStage:mocks.read,readAidtStageRevision:mocks.readRevision,saveAidtStage:mocks.save,listAidtStages:mocks.stages}));
 const drafts=emptyAidtUiDrafts();
 function saved(stageId:number,revision:number,fields:Record<string,string>={},sourceStageRevisions:{stageId:number;revision:number}[]=[]){return SharedStage.parse({projectId:"p",stageId,revision,content:{schemaVersion:1,draft:{...drafts[stageId]!,fields}},sourceStageRevisions,updatedBy:"student",updatedAt:"2026-11-16T00:00:00Z"});}
-beforeEach(()=>{vi.clearAllMocks();mocks.search="history=1&tool=chat";mocks.list.mockResolvedValue({items:[]});});
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+  mocks.search = "history=1&tool=chat";
+  mocks.list.mockResolvedValue({ items: [] });
+  mocks.stages.mockResolvedValue({ items: [] });
+});
 const initialUrl = window.location.href;
-afterEach(() => window.history.replaceState(null, "", initialUrl));
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  window.history.replaceState(null, "", initialUrl);
+});
 function returnToChat() {
   const back = screen.getByRole("link", { name: "返回对话" }) as HTMLAnchorElement;
   window.history.replaceState(null, "", new URL(back.href).pathname + "?" + mocks.search);
@@ -40,6 +51,23 @@ function returnToChat() {
   expect(new URL(window.location.href).searchParams.get("tool")).toBe("chat");
   mocks.search = window.location.search.slice(1);
 }
+it("shows the confirmed prior-stage revision above a current chat", async () => {
+  const second = saved(2, 4);
+  const third = saved(3, 6, {}, [{ stageId: 2, revision: 4 }]);
+  mocks.search = "";
+  mocks.read.mockImplementation(async (_p, id) => ({ stage: id === 2 ? second : id === 3 ? third : null }));
+  mocks.stages.mockResolvedValue({
+    items: [1, 2, 3, 4, 5, 6].map(stageId => ({
+      stageId, revision: stageId === 2 ? 4 : stageId === 3 ? 6 : 0,
+      confirmed: stageId <= 2, unlocked: stageId <= 3,
+    })),
+    reportUnlocked: false,
+  });
+  render(<ProjectAidt projectId="p" sub="aidt-3" activeEntityId="current" canWrite />);
+  const handoff = await screen.findByTestId("aidt-previous-step-handoff");
+  expect(handoff).toHaveTextContent("上一步已确认成果 · V4");
+});
+
 it("actual S6 parent and shared-stage controller send the frozen S5 revision instead of its newer head",async()=>{
  const snapshot={schemaVersion:1,question:"旧轮被测问题",beforeTestBelief:"旧看法",verificationBasis:"学生记录",verificationLimits:"待真实测试",prototypeRef:"旧原型",sourceStageRevision:2};
  const fifth=saved(5,3,{verificationQuestion:"head新版问题，不应替换旧轮"}),sixth=saved(6,7,{questionSnapshot:JSON.stringify(snapshot)},[{stageId:5,revision:2}]);mocks.read.mockImplementation(async(_p,id)=>({stage:id===5?fifth:id===6?sixth:null}));

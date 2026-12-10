@@ -74,7 +74,7 @@ import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuIte
 import { AIDT_STEPS, aidtHref, aidtStep } from "@/features/aidt/lib/project-aidt";
 import { listProjectResources, type ProjectResourceKind } from "@/lib/live-project-resources";
 import { AidtEvidenceGuide } from "@/features/aidt/components/aidt-learning-guide";
-import { WorkshopReview, WorkshopShareStep } from "./aidt-workshop-review";
+import { WorkshopReview, WorkshopShareStep, WorkshopStageResult } from "./aidt-workshop-review";
 import workshopStyles from "./aidt-workshop.module.css";
 import { ChatPhotoUploadSlot } from "@/components/chat/chat-photo-upload-slot";
 import { WorkshopFacilitator } from "./aidt-workshop-facilitator";
@@ -765,6 +765,13 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
       <details className="text-12"><summary className="cursor-pointer text-muted-foreground">个人保存记录</summary><AidtPersonalCheckpointPanel key={personal.key} stageNumber={step.id} controller={personal} readOnly={!canWrite} onShare={sharePersonalCheckpoint} sharedCheckpointKey={savedContextRefs[0] ? JSON.stringify([savedContextRefs[0].artifactId, savedContextRefs[0].expectedImmutableRevision]) : undefined} /></details>
     </div>}
   </>;
+  const handoffStage = shared.previousStage;
+  const pinnedHandoffRevision = sourceProblem?.revision
+    ?? (handoffStage && shared.sourceStageRevisions.find(source => source.stageId === handoffStage.stageId)?.revision);
+  const showHandoff = tool === "chat" && !reportMode && handoffStage
+    && workflow.route?.completed.has(handoffStage.stageId)
+    && (pinnedHandoffRevision === undefined || pinnedHandoffRevision === handoffStage.revision)
+    && !staleGuidedHmw;
   const showLeftTools = !guideEntityId || tool === "design";
   const leftToolActive = showLeftTools && tool !== "chat";
   const confirmedOutput = stagesReady && guideStageId && guideEntityId && currentStage
@@ -805,6 +812,10 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
             <ChatPhotoUploadSlot.Provider value={photoSlot}><AidtCardLayout key={threadResolutionScope} stage={guideStageId ?? step.id} title={step.id === 2 ? "访谈产物" : "本步产物"} expectedOutput={expectedOutput} artifact={confirmedOutput}>
               <WorkshopFacilitator timer={activeEntityId && checkpointScope?.sessionToken && !reportMode && (interviewCard && activeInterview?.kind !== "observation" ? <button type="submit" form={"aidt-interview-record-" + activeEntityId} disabled={!canWrite || !activeInterview?.guideConfirmed} className="rounded-lg bg-destructive px-3 py-2 font-semibold text-destructive-foreground disabled:bg-disabled disabled:text-disabled-foreground">🎙 8 分钟录音访谈（实时转录保存）</button> : <AidtWhiteboardTimer key={threadResolutionScope} projectId={projectId} stageId={step.id} entityId={activeEntityId} sessionToken={checkpointScope.sessionToken} />)} photoSlot={canWrite ? setPhotoSlot : undefined} stage={reportMode ? 7 : step.id} />
               <WorkshopMaterialsSlot />
+              {showHandoff && <details className="mx-4 my-2 max-h-[30vh] shrink-0 overflow-auto rounded-control border border-border px-3 py-2" data-testid="aidt-previous-step-handoff">
+                <summary className="cursor-pointer text-13 font-medium">上一步已确认成果 · V{handoffStage.revision}</summary>
+                <div className="mt-2"><WorkshopStageResult stage={handoffStage} linkToStep /></div>
+              </details>}
               {showLeftTools && <div className={leftToolActive ? "flex h-full flex-col overflow-y-auto" : "shrink-0"}>
                 {leftToolActive && <Link href={href("chat")} className="border-b border-border-subtle px-4 py-2 text-12">返回对话</Link>}
                 {workspaceTools}

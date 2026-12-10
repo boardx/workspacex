@@ -58,7 +58,7 @@ export function AidtDashboard({ projectName, href, drafts, shared, completed = n
   const allComplete = progressReady && !editedStage && AIDT_STEPS.every(({ id }) => completed.has(id));
   const report = savedGroupReport(shared?.stages[6]);
   const reportConfirmed = confirmedReport ?? Boolean(report?.confirmedAtRevision);
-  return <WorkshopOverview projectName={projectName} progress={progressReady ? completed.size : undefined} completed={completed} current={nextTask?.id ?? (allComplete ? 7 : undefined)} reportConfirmed={reportConfirmed}
+  return <WorkshopOverview projectName={projectName} progress={progressReady ? completed.size : undefined} completed={completed} current={nextTask?.id ?? (allComplete ? 7 : undefined)} reportConfirmed={reportConfirmed && (reportUnlocked ?? allComplete)}
     action={<div className="flex flex-wrap gap-2">
       {nextTask && (!unlocked || unlocked.has(nextTask.id)) && <Link className={styles.continue} href={href(nextTask.id)}>{firstStart ? "开始" : "继续"}第 {String(nextTask.id).padStart(2, "0")} 步 →</Link>}
       {allComplete && reportHref && (reportUnlocked ?? true) && <Link className={styles.continue} href={reportHref}>进入项目报告 →</Link>}
@@ -73,13 +73,13 @@ export function AidtDashboard({ projectName, href, drafts, shared, completed = n
       if (step.id === 7) {
         if (!reportHref) return null;
         const locked = !(reportUnlocked ?? allComplete);
-        const state = !progressReady ? null : locked ? "待前六步全部确认后解锁" : reportConfirmed ? "✓ 已确认" : report ? "待确认" : "可生成报告";
+        const state = !progressReady ? null : locked ? `${report ? "已保存的报告待复核 · " : ""}待前六步全部确认后解锁` : reportConfirmed ? "✓ 已确认" : report ? "待确认" : "可生成报告";
         return <WorkshopStepTile key={step.id} step={step} locked={locked} label="打开项目报告" href={reportHref} status={state} />;
       }
       const locked = unlocked !== undefined && !unlocked.has(step.id);
       const done = progressReady && Boolean(shared.stages[step.id]) && completed.has(step.id) && !hasChanges(step.id);
       const status = locked && (progressReady || !shared)
-        ? `待第 ${String(step.id - 1).padStart(2, "0")} 步确认后解锁`
+        ? `${shared?.stages[step.id]?.revision ? "已保存内容待复核 · " : ""}待第 ${String(step.id - 1).padStart(2, "0")} 步确认后解锁`
         : stageState(step.id) ?? (progressReady ? (firstStart && step.id === 1 ? "可开始" : "待确认") : null);
       const next = nextTask?.id === step.id;
       return <WorkshopStepTile key={step.id} step={step} locked={locked} href={href(step.id)}

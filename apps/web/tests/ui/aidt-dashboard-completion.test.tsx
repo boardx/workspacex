@@ -270,6 +270,13 @@ it("changes the selected problem only after the other entity is explicitly confi
   expect((persisted.mock.calls[1]![0] as AidtSharedStage).content.draft.fields.problemHandoffEntity).toBe(problemB);
 });
 
+it("shows saved downstream work as awaiting review while the prerequisite is locked", () => {
+  render(<AidtDashboard href={id => `/aidt/group-test?step=${id}`} unlocked={new Set([1])}
+    completed={new Set()} shared={{ phase: "ready", stages: { 2: stage(2) } }} />);
+  expect(screen.getByTestId("aidt-step-2")).toHaveAttribute("aria-disabled", "true");
+  expect(screen.getByTestId("aidt-stage-save-2")).toHaveTextContent("已保存内容待复核");
+});
+
 it("renders locked stages without navigation and opens the next card when the server unlocks it", () => {
   const href = (id: number) => `/aidt/group-test?step=${id}`;
   const view = render(<AidtDashboard href={href} unlocked={new Set([1])} />);
