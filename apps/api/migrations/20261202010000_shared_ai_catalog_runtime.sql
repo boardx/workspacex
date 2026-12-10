@@ -36,10 +36,14 @@ CREATE POLICY agent_versions_catalog_release_read ON agent_versions FOR SELECT U
 CREATE OR REPLACE FUNCTION ai_catalog_work_skill_is_verified(
   release_skill text, release_version text, release_digest text
 ) RETURNS boolean
-LANGUAGE sql STABLE
+LANGUAGE plpgsql STABLE
 SET search_path = pg_catalog, public, pg_temp
-SET app.current_org = 'org-platform'
 AS $$
+DECLARE
+  previous_org text := current_setting('app.current_org', true);
+  eligible boolean;
+BEGIN
+  PERFORM set_config('app.current_org', 'org-platform', true);
   SELECT EXISTS (
     SELECT 1 FROM public.ai_catalog_publications p
     JOIN public.skill_catalog_entries e ON e.org_id = 'org-platform' AND e.skill_id = p.entity_id
@@ -51,7 +55,10 @@ AS $$
       AND g.status->>'subjectVersionDigest' = g.subject_version_digest
       AND g.status->>'stableId' = e.stable_id
       AND g.status->'gates' @> '[{"gate":"G5","outcome":"pass"}]'::jsonb
-  );
+  ) INTO eligible;
+  PERFORM set_config('app.current_org', coalesce(previous_org, ''), true);
+  RETURN eligible;
+END;
 $$;
 REVOKE ALL ON FUNCTION ai_catalog_work_skill_is_verified(text, text, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION ai_catalog_work_skill_is_verified(text, text, text) TO app_rw;
