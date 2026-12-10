@@ -124,8 +124,12 @@ it.each(["allowed", "revoked", "missing"])("rechecks current authorization at ex
   render(<AidtHmwCandidates projectId={projectId} draft={snapshot} savedDraft={snapshot} cards={[historicalCard]} revision={2} definitionRevision={7} disabled={false} host={host} onCreate={create} initialOpen />);
   fireEvent.click(screen.getByRole("checkbox", { name: "合成测试画像" }));
   fireEvent.click(screen.getByRole("checkbox", { name: `U01 · ${oldBody}` }));
+  const original = "我们如何让学生比较窗口排队时间？";
+  fireEvent.change(screen.getByLabelText("小组 HMW 原稿（可选）"), { target: { value: original } });
   fireEvent.click(screen.getByRole("button", { name: "生成 HMW 候选" }));
   fireEvent.click(await screen.findByRole("radio", { name: hmwText }));
+  expect(host.generate).toHaveBeenCalledWith(expect.objectContaining({ prompt: expect.stringContaining(original) }));
+  expect(screen.getByRole("button", { name: "保留原稿" })).toBeVisible();
   if (mode !== "allowed") current = stage(3, false, mode === "missing");
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: "将此问题加入产物" })); });
   const hmws = readAidtDefinition(snapshot.fields).hmws;
@@ -133,6 +137,29 @@ it.each(["allowed", "revoked", "missing"])("rechecks current authorization at ex
     expect(hmws).toHaveLength(1); expect(hmws[0]).toMatchObject({ text: hmwText, confirmed: false, cardIds: [interviewId] });
     expect(snapshot.fields.definitionEvidenceRevision).toBe("2");
   } else { expect(hmws).toEqual([]); expect(create).not.toHaveBeenCalled(); }
+});
+
+it.each(["allowed", "revoked"])("keeps an unchanged student HMW as an unconfirmed draft only with readable evidence: %s", async mode => {
+  let snapshot = confirmedPersonaDraft();
+  const original = "我们如何让午休学生看清每个取餐窗口的等待时间？";
+  const host = { generate: vi.fn(async () => hmwReply()) };
+  const create = vi.fn(async (_id: string, change: (value: AidtUiStageDraft) => AidtUiStageDraft) => { snapshot = change(snapshot); return true; });
+  render(<AidtHmwCandidates projectId={projectId} draft={snapshot} savedDraft={snapshot} cards={[historicalCard]} revision={2} definitionRevision={7} disabled={false} host={host} onCreate={create} initialOpen />);
+  fireEvent.click(screen.getByRole("checkbox", { name: "合成测试画像" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: `U01 · ${oldBody}` }));
+  fireEvent.change(screen.getByLabelText("小组 HMW 原稿（可选）"), { target: { value: original } });
+  expect(screen.getByLabelText("候选数量")).toHaveValue(3);
+  if (mode === "revoked") current = stage(3, false);
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "保留原稿" })); });
+  expect(host.generate).not.toHaveBeenCalled();
+  const { hmws } = readAidtDefinition(snapshot.fields);
+  if (mode === "allowed") {
+    expect(hmws).toHaveLength(1);
+    expect(hmws[0]).toMatchObject({ text: original, confirmed: false, cardIds: [interviewId], personaIds: [entityId] });
+  } else {
+    expect(hmws).toEqual([]);
+    expect(create).not.toHaveBeenCalled();
+  }
 });
 
 it("drops a late HMW candidate after the signed-in actor changes", async () => {

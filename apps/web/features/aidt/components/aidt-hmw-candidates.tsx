@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { AIDT_DEFINITION_EVIDENCE_LIMIT, AIDT_DEFINITION_ITEM_LIMIT, readAidtDefinition } from "../lib/aidt-definition";
-import { addAidtHmwCandidate, aidtHmwCandidateSourceKey, aidtHmwGenerationPrompt, collectAidtHmwCandidates, type AidtHmwCandidate } from "../lib/aidt-hmw-candidates";
+import { addAidtHmwCandidate, addAidtStudentHmwDraft, aidtHmwCandidateSourceKey, aidtHmwGenerationPrompt, collectAidtHmwCandidates, type AidtHmwCandidate } from "../lib/aidt-hmw-candidates";
 import type { AidtPersonaCandidatesProps } from "./aidt-persona-candidates";
 import { loadAidtAuthorizedDefinitionEvidence, aidtDefinitionCardTextIdentity, sameAidtDefinitionSyntheticSources, AIDT_DEFINITION_SYNTHETIC_NOTICE } from "../lib/aidt-definition-current-evidence";
 import { previewAidtText } from "../lib/aidt-print-preview";
@@ -26,7 +26,9 @@ function HmwCandidates(props: AidtPersonaCandidatesProps) {
   const [open, setOpen] = React.useState(Boolean(props.initialOpen));
   const [selectedCards, setSelectedCards] = React.useState<string[]>([]);
   const [selectedPersonas, setSelectedPersonas] = React.useState<string[]>([]);
-  const [requested, setRequested] = React.useState(1);
+  const [requested, setRequested] = React.useState(3);
+  const [original, setOriginal] = React.useState("");
+  const originalSave = React.useRef<{ key: string; id: string } | null>(null);
   const [candidates, setCandidates] = React.useState<AidtHmwCandidate[]>([]);
   const [selected, setSelected] = React.useState("");
   const [busy, setBusy] = React.useState(false);
@@ -48,23 +50,58 @@ function HmwCandidates(props: AidtPersonaCandidatesProps) {
   React.useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const canGenerate = !props.disabled && !busy && Boolean(orgId && session?.sessionToken && props.revision && selectedCards.length && selectedPersonas.length);
   const choose = (values: string[], setter: (values: string[]) => void) => { if (values.length > AIDT_DEFINITION_EVIDENCE_LIMIT) return; setter(values); setCandidates([]); setSelected(""); setFailure(""); };
-  async function generate() {
+  function generationSource() {
     if (!canGenerate || !orgId || !props.revision || running.current) return;
     const selectedProfiles = personas.filter(persona => selectedPersonas.includes(persona.id));
     const cardIds = [...new Set([...selectedCards, ...selectedProfiles.flatMap(persona => persona.cardIds)])];
     const cards = props.cards.filter(card => cardIds.includes(card.id));
     if (cards.length !== cardIds.length || cardIds.length > AIDT_DEFINITION_EVIDENCE_LIMIT || selectedProfiles.length !== selectedPersonas.length) { setFailure("所选材料或画像已变化，请重新选择。"); return; }
     const source = { orgId, projectId: props.projectId, revision: props.revision, definitionRevision: props.definitionRevision, cardIds };
+    return { source, cards, selectedProfiles };
+  }
+  async function generate() {
+    const input = generationSource();
+    if (!input) return;
+    const { source, cards, selectedProfiles } = input;
     const id = ++request.current; const requestScope = scope;
     running.current = true; setBusy(true); setFailure("");
     try {
-      const result = await props.host.generate({ kind: "hmw", source, cards, personaIds: [...selectedPersonas], prompt: aidtHmwGenerationPrompt(cards, selectedProfiles, requested) });
+      const result = await props.host.generate({ kind: "hmw", source, cards, personaIds: [...selectedPersonas], prompt: aidtHmwGenerationPrompt(cards, selectedProfiles, requested, original) });
       const values = await collectAidtHmwCandidates({ source: { ...source, syntheticCardIds: result.syntheticCardIds }, personaIds: [...selectedPersonas], ...result });
       if (request.current !== id || latest.current !== requestScope) return;
       setCandidates(values); setSelected("");
       if (!values.length) setFailure("本次回复还没有完整HMW候选。可继续在对话中修订，或手动创建问题。");
     } catch { if (request.current === id && latest.current === requestScope) setFailure("HMW生成未完成，请核对本步对话状态，已有材料仍保留。"); }
     finally { if (request.current === id && latest.current === requestScope) { running.current = false; setBusy(false); } }
+  }
+  async function keepOriginal() {
+    const input = generationSource();
+    const text = original.trim();
+    if (!input || !text || !session?.sessionToken || !props.onCreate) return;
+    const { source } = input;
+    const key = JSON.stringify([scope, text, source.cardIds, selectedPersonas]);
+    const operation = originalSave.current?.key === key ? originalSave.current : { key, id: crypto.randomUUID() };
+    originalSave.current = operation;
+    const { id } = operation;
+    running.current = true; setBusy(true); setFailure("");
+    try {
+      const evidence = await loadAidtAuthorizedDefinitionEvidence({ projectId: props.projectId, revision: source.revision,
+        sessionToken: session.sessionToken, cardIds: source.cardIds });
+      if (latest.current !== scope) return;
+      const change = (draft: typeof props.draft) => addAidtStudentHmwDraft(draft, {
+        id, text, revision: evidence.revision, cardIds: source.cardIds, personaIds: selectedPersonas,
+      }, evidence.cards);
+      if (change(props.draft) === props.draft) throw new Error("来源或画像确认状态已变化。");
+      const saved = await props.onCreate(id, change);
+      if (latest.current === scope) {
+        if (saved) setOpen(false);
+        else setFailure("原稿尚未保存。请核对共享保存状态后重试。");
+      }
+    } catch {
+      if (latest.current === scope) setFailure("原稿尚未保存。请核对画像和访谈来源后重试。");
+    } finally {
+      if (latest.current === scope) { running.current = false; setBusy(false); }
+    }
   }
   async function apply() {
     if (!active || busy || running.current || props.disabled || !props.onCreate || imported || active.source.orgId !== orgId || active.source.projectId !== props.projectId) return;
@@ -90,6 +127,8 @@ function HmwCandidates(props: AidtPersonaCandidatesProps) {
       {!candidates.length && <div className="space-y-4">
         <fieldset disabled={busy} className="space-y-2"><legend className="text-13 font-medium">来源画像</legend>{personas.map(persona => <label key={persona.id} className="flex gap-2 text-13"><input type="checkbox" checked={selectedPersonas.includes(persona.id)} onChange={event => choose(event.target.checked ? [...selectedPersonas, persona.id] : selectedPersonas.filter(id => id !== persona.id), setSelectedPersonas)} />{persona.name}</label>)}</fieldset>
         <fieldset disabled={busy} className="space-y-2"><legend className="text-13 font-medium">来源访谈</legend>{props.cards.map(card => <label key={card.id} className="flex gap-2 text-13"><input type="checkbox" checked={selectedCards.includes(card.id)} onChange={event => choose(event.target.checked ? [...selectedCards, card.id] : selectedCards.filter(id => id !== card.id), setSelectedCards)} />{card.participantCode} · {card.headline}</label>)}</fieldset>
+        <label className="block text-13">小组 HMW 原稿（可选）<Textarea value={original} maxLength={220} disabled={busy}
+          onChange={event => setOriginal(event.target.value)} /></label>
         <label className="block max-w-48 text-13">候选数量<Input type="number" min={1} max={AIDT_DEFINITION_ITEM_LIMIT} disabled={busy} value={requested} onChange={event => setRequested(Math.max(1, Math.min(AIDT_DEFINITION_ITEM_LIMIT, Number(event.target.value) || 1)))} /></label>
         <Button type="button" disabled={!canGenerate} onClick={() => void generate()}>{busy ? "正在构思…" : "生成 HMW 候选"}</Button>
       </div>}
@@ -101,6 +140,10 @@ function HmwCandidates(props: AidtPersonaCandidatesProps) {
           const captured = printKey;
           void previewAidtText(`${active.source.syntheticCardIds?.length ? AIDT_DEFINITION_SYNTHETIC_NOTICE + "\n\n" : ""}${active.proposal.text}\n\n选择理由：${active.proposal.rationale || "待补充"}\n\n来源：第2步 V${props.revision}；AI候选，尚未作为小组结论确认。`, `HMW 候选 · 访谈 V${props.revision}`, { isCurrent: () => alive.current && printScope.current === captured, defaultPaper: "A4" }).catch(() => { if (alive.current && printScope.current === captured) setFailure("打印预览未打开，请重试。"); });
         }}>打印问题</Button><Button type="button" variant="ghost" disabled={busy} onClick={() => { setCandidates([]); setSelected(""); }}>重新选择来源</Button><Button type="button" disabled={!active?.proposal.text.trim() || busy || props.disabled || !props.onCreate || imported} onClick={() => void apply()}>{imported ? "已加入问题" : busy ? "正在加入…" : "将此问题加入产物"}</Button></div>
+      </div>}
+      {original.trim() && <div className="flex flex-wrap items-center gap-2">
+        {candidates.length > 0 && <p className="text-13">小组原稿 · {original}</p>}
+        <Button type="button" variant="outline" disabled={!canGenerate || !props.onCreate} onClick={() => void keepOriginal()}>保留原稿</Button>
       </div>}
       {failure && <p role="alert" className="text-13">{failure}</p>}
       <div className="flex justify-end"><Button type="button" variant="ghost" onClick={() => setOpen(false)}>{busy ? "查看对话" : "关闭"}</Button></div>

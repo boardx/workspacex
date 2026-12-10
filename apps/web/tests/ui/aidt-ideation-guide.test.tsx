@@ -77,6 +77,7 @@ it("records a participant’s own sketch and opens an empty variant field", asyn
   rerender(<AidtGuidedIdeation {...props} session={guidedSession({ phase: "scamper", variants: [], seedIdeaId: sketch.id, dimension: "C" }, [sketch.id])} ideas={[sketch]} />);
   expect(screen.queryByLabelText("速写点子")).toBeNull();
   expect(screen.getByLabelText("改造点子")).toHaveValue("");
+  expect(screen.getByText("以「共享供电窗口时间轴」为起点，可以把哪两种做法结合起来？")).toBeVisible();
   expect(screen.queryByRole("button", { name: "结束改造，进入筛选" })).toBeNull();
 });
 

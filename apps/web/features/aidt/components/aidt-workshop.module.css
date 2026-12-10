@@ -127,6 +127,9 @@
 .lobby-hero h1, .hero h1 { font-size: clamp(28px, 3vw, 40px); font-weight: 700; letter-spacing: -.035em; }
 .eyebrow { display: inline-block; padding: 4px 10px; background: #fff1f1; color: #a32e37; border-radius: 20px; font-weight: 650; }
 .groups { padding-top: 18px; }
+.progress { display: block; width: min(100%, 24rem); height: 8px; margin-top: 12px; accent-color: hsl(var(--primary)); }
+.rail a { border-radius: inherit; outline-offset: 3px; }
+.rail a:hover { text-decoration: underline; }
 .rail { display: flex; overflow-x: auto; gap: 6px; margin: 20px 0; padding: 12px; background: hsl(var(--muted)); border-radius: 14px; }
 .rail li { flex: 1 0 auto; padding: 6px; border-radius: 20px; font-size: 12px; text-align: center; }
 .rail li[aria-current=step] { background: #202020; color: white; }

@@ -17,6 +17,7 @@ import { updateAidtPrototypeReference } from "@repo/contracts/aidt-workshop/aidt
 import { confirmAidtVerificationQuestion } from "@repo/contracts/aidt-workshop/aidt-verification-loop";
 import { CreditConsumptionError } from "../../src/application/billing/credit-consumption";
 import { guideConfig, guideSuggestion } from "../../src/application/aidt-stages/guide-artifacts";
+import { explicitInterviewTurn } from "../../src/application/aidt-stages/guide-interview";
 import { guideDialogueInterpreter } from "../../src/application/aidt-stages/guide-dialogue";
 import { AidtStagesService } from "../../src/application/aidt-stages/service";
 import { aidtEntityThreadId, aidtSavedEntityContext } from "../../src/application/aidt-stages/entity-thread";
@@ -290,7 +291,7 @@ describe("AIDT shared stage transaction behavior (in-memory ports, not PG eviden
       await reader.saveWorkshopStage(actor, first);
       const people = "北京退休人员";
       const guesses = { scene: "前往社区服务站办理业务", initial: "办事者可能难以提前判断需要携带哪些材料",
-        whyWorthStudying: "了解材料准备环节能帮助识别值得访谈的困难" };
+        whyWorthStudying: "了解材料准备环节能帮助识别值得访谈的困难", sourceUncertainty: "还需核实申请人平时通过什么渠道查询材料" };
       const complete = vi.fn().mockResolvedValueOnce({ text: JSON.stringify({ intent: "answer",
         answers: [{ fieldId: "people", value: people }], reply: "他们在什么场景遇到问题？" }) })
         .mockResolvedValueOnce({ text: JSON.stringify({ ...guesses, people: "上海上班族", problemSources: "听到抱怨",
@@ -312,18 +313,18 @@ describe("AIDT shared stage transaction behavior (in-memory ports, not PG eviden
       const review = await service.guide(actor, 1, id, command);
       expect(review).toMatchObject({ phase: "ready", currentField: null, waitingFor: null, confirmed: { people,
         scene: "待验证假设：" + guesses.scene, initial: "待验证假设：" + guesses.initial,
-        whyWorthStudying: "待验证假设：" + guesses.whyWorthStudying, problemSources: "我们的猜测" } });
-      expect(review.confirmed.sourceDetails).toContain("假设");
-      expect(review.confirmed.sourceDetails).not.toContain("受访者亲口说过");
+        whyWorthStudying: "待验证假设：" + guesses.whyWorthStudying, sourceUncertainty: "待验证假设：" + guesses.sourceUncertainty } });
+      expect(review.confirmed.problemSources).toBeUndefined();
+      expect(review.confirmed.sourceDetails).toBeUndefined();
       const request = complete.mock.calls[1]![0];
       expect(request.responseSchema.name).toBe("aidt_problem_assumptions");
       expect(JSON.parse(request.user)).toMatchObject({ known: { people }, title: "社区服务办理体验" });
-      expect(Object.keys(request.responseSchema.schema.properties)).toEqual(["scene", "initial", "whyWorthStudying"]);
+      expect(Object.keys(request.responseSchema.schema.properties)).toEqual(["scene", "initial", "whyWorthStudying", "sourceUncertainty"]);
       expect(await reader.guide(actor, 1, id, command)).toEqual(review);
       expect(await reader.guide(actor, 1, id)).toEqual(review);
       const saved = (await reader.get(actor, 1)).stage!;
       const draft = JSON.parse(saved.content.draft.fields["problemDraft:" + id]!);
-      expect(draft).toMatchObject({ people, initial: review.confirmed.initial, problemSources: '["guess"]', roundCompletion: "" });
+      expect(draft).toMatchObject({ people, initial: review.confirmed.initial, sourceUncertainty: review.confirmed.sourceUncertainty, roundCompletion: "" });
       expect((await reader.list(actor)).items[1]?.unlocked).toBe(false);
       expect(complete).toHaveBeenCalledTimes(2);
     });
@@ -334,7 +335,7 @@ describe("AIDT shared stage transaction behavior (in-memory ports, not PG eviden
     const prepare = input();
     prepare.content.draft.fields = {
       ["problemEntity:" + id]: JSON.stringify({ id, title: "社区服务", archived: false }),
-      [key]: JSON.stringify({ sourceDetails, whyWorthStudying: "核实办理流程", initial: "是否难以找到办理窗口", scene: "申请业务" }),
+      [key]: JSON.stringify({ sourceDetails, sourceUncertainty: "不清楚窗口位置", whyWorthStudying: "核实办理流程", initial: "是否难以找到办理窗口", scene: "申请业务" }),
     };
     const { stage } = await reader.saveWorkshopStage(actor, prepare);
     const complete = vi.fn().mockResolvedValueOnce({ text: JSON.stringify({ intent: "answer",
@@ -354,12 +355,12 @@ describe("AIDT shared stage transaction behavior (in-memory ports, not PG eviden
     expect(reopened.currentField?.id).toBe("people");
     expect(reopened.confirmed.people).toBeUndefined();
     const review = AidtGuideState.parse(await send("直接确认，不够的信息直接推理", 1));
-    expect(review).toMatchObject({ phase: "ready", confirmed: { sourceDetails, people: "待验证假设：前来办理业务的人" } });
+    expect(review).toMatchObject({ phase: "ready", confirmed: { sourceUncertainty: "不清楚窗口位置", people: "待验证假设：前来办理业务的人" } });
     const request = JSON.parse(complete.mock.calls[1]![0].user);
     expect(request.known.people).toBe("");
     expect(request.fields.map((field: { id: string }) => field.id)).toEqual(["people"]);
     const stored = (await reader.get(actor, 1)).stage!;
-    expect(readAidtGuideMaterials(stored, 1, id).sourceDetails).toBe(sourceDetails);
+    expect(readAidtGuideMaterials(stored, 1, id).sourceDetails).toBeUndefined();
     expect(JSON.parse(stored.content.draft.fields[key]!)).toMatchObject({ sourceDetails, people: review.confirmed.people });
     await expect(reader.guide(actor, 1, id, { action: "propose", fieldId: "sourceDetails", operationId: randomUUID(),
       expectedRevision: review.revision, value: "新".repeat(651) })).rejects.toMatchObject({ reasonCode: "AIDT_STAGE_INVALID" });
@@ -375,7 +376,7 @@ describe("AIDT shared stage transaction behavior (in-memory ports, not PG eviden
       .mockResolvedValueOnce(modelDecision("draft", "你来推断"))
       .mockResolvedValueOnce(modelDecision("draft", "其他资料你来推断"))
       .mockResolvedValueOnce(modelDecision("draft", "其他资料你来推断"))
-      .mockResolvedValueOnce({ text: JSON.stringify({ people: "使用社区服务的居民", scene: "去服务站办理业务", whyWorthStudying: "核实办事流程中的阻碍" }) });
+      .mockResolvedValueOnce({ text: JSON.stringify({ people: "使用社区服务的居民", scene: "去服务站办理业务", whyWorthStudying: "核实办事流程中的阻碍", sourceUncertainty: "不清楚哪一步最耗时" }) });
     const service = new AidtStagesService(repo, () => true, guideDialogueInterpreter({ complete }, "workshop", "text"));
     const send = (value: string, expectedRevision: number) => service.guide(actor, 1, undefined, {
       action: "message", operationId: randomUUID(), value, expectedRevision,
@@ -392,7 +393,7 @@ describe("AIDT shared stage transaction behavior (in-memory ports, not PG eviden
     const { service, repo } = fixture();
     const complete = vi.fn().mockResolvedValueOnce({ text: JSON.stringify({ intent: "clarify", answers: [], reply: "拟定草稿。",
       problemAction: { kind: "draft", studentWords: "信息不够的你直接推理" } }) })
-      .mockResolvedValueOnce({ text: JSON.stringify({ people: "学生", scene: "分享小组提案", whyWorthStudying: "核实提案中的未解问题" }) });
+      .mockResolvedValueOnce({ text: JSON.stringify({ people: "学生", scene: "分享小组提案", whyWorthStudying: "核实提案中的未解问题", sourceUncertainty: "还不清楚学生最难解释的环节" }) });
     const withModel = new AidtStagesService(repo, () => true, guideDialogueInterpreter({ complete }, "workshop", "text"));
     await service.saveWorkshopStage(actor, input());
     let view = await service.guide(actor, 1);
@@ -425,6 +426,28 @@ describe("AIDT shared stage transaction behavior (in-memory ports, not PG eviden
     expect(request.system).toContain("reply 只能对本轮 answers 实际包含的字段声称已记录或已修改");
     expect(request.system).toContain("不能断言学生都赶时间");
     expect(request.system).toContain("不能自加下一阶段任务当必填");
+  });
+  it("applies explicit outline section edits verbatim and keeps them provisional", () => {
+    const outline = "主要问题\n1、上次怎样取餐？\n扩展问题\n1、那次有什么例外？";
+    const field = AIDT_GUIDE_FIELDS[2].find(item => item.id === "interviewQuestions")!;
+    const context = {
+      stageId: 2 as const, fields: [field], currentField: field,
+      confirmed: { interviewQuestions: outline }, proposal: null, waitingFor: null,
+    };
+    const replaced = explicitInterviewTurn({ ...context, message: "修改主要问题：你在取餐时先做了什么？" });
+    expect(replaced).toMatchObject({ intent: "correct", answers: [{
+      fieldId: "interviewQuestions",
+      value: "主要问题\n1、你在取餐时先做了什么？\n扩展问题\n1、那次有什么例外？",
+    }] });
+    expect(replaced?.approveInterviewQuestions).toBeUndefined();
+    expect(explicitInterviewTurn({ ...context, message: "追加扩展问题：那次是谁帮忙的？" })?.answers).toEqual([{
+      fieldId: "interviewQuestions",
+      value: outline + "\n2、那次是谁帮忙的？",
+    }]);
+    expect(explicitInterviewTurn({ ...context, message: "修改扩展问题：" + "甲".repeat(1000) })).toMatchObject({
+      intent: "clarify", answers: [],
+    });
+    expect(explicitInterviewTurn({ ...context, observation: true, message: "修改扩展问题：换一题" })).toBeUndefined();
   });
   it("keeps requested interview expansions under the existing outline section headings", async () => {
     const outline = "主要问题\n1、上次怎样取餐？\n扩展问题\n1、那次有什么例外？";
@@ -970,6 +993,17 @@ describe("AIDT shared stage transaction behavior (in-memory ports, not PG eviden
     expect(await cursor()).toEqual({ revision: 2, phase: "reviewing", nextField: null });
     expect((await service.get(actor, 2)).stage?.content.draft.discoveryCards).toBeUndefined();
     expect((await service.list(actor)).items[2]?.unlocked).toBe(false);
+
+    const savedGuide = await service.guide(actor, 2, entityId);
+    const revised = await service.guideNative(actor, 2, entityId, {
+      message: "追加扩展问题：交付期限改变时怎么办？",
+      expectedRevision: savedGuide.revision, expectedArtifactRevision: savedGuide.artifactRevision,
+      chatMessageId: randomUUID(), runId: randomUUID(), operationId: randomUUID(),
+      interpreted: { intent: "clarify", answers: [], reply: "请再说明要怎么改。" },
+    });
+    expect(revised.proposal?.value).toBe("主要问题\n1、能改期的依据是什么？\n扩展问题\n1、交付期限改变时怎么办？");
+    expect(revised.confirmed.interviewQuestions).toBe("能改期的依据是什么？");
+    expect(await service.get(actor, 2)).toEqual(prior);
   });
 
   it("guides each Step 3 card separately and keeps confirmation tied to current saved evidence", async () => {

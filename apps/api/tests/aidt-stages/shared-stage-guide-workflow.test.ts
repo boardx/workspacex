@@ -12,7 +12,7 @@ import { authorizedProblemAction, problemGuideInstruction } from "../../src/appl
 import { explicitInterviewTurn, recoverInterviewOutline } from "../../src/application/aidt-stages/guide-interview";
 import type { AidtInterview } from "@repo/contracts/aidt-workshop/aidt-interviews";
 import { navigateDiscovery, selectedInterviewQuote, type GuideRecord } from "../../src/application/aidt-stages/guide-workflow";
-import { guideDialogueInterpreter } from "../../src/application/aidt-stages/guide-dialogue";
+import { deferReportDetail, guideDialogueInterpreter } from "../../src/application/aidt-stages/guide-dialogue";
 import { toOrgId } from "../../src/domain/org-id";
 import { confirmAidtVerificationQuestion, isVerificationQuestionConfirmed } from "@repo/contracts/aidt-workshop/aidt-verification-loop";
 import { aidtPrototypePreparationError, readAidtPrototypeEntityDraft, updateAidtPrototypeEntityDraft } from "@repo/contracts/aidt-workshop/aidt-prototype-handoff";
@@ -22,6 +22,14 @@ import { runAidtGuide } from "../../src/application/aidt-stages/save-workflow";
 
 const ninePanels = Array.from({ length: 9 }, (_, index) => `${index + 1}. 午休找餐位的第 ${index + 1} 个场景`).join("\n");
 describe("configured workshop graphs", () => {
+  it("defers only the current report detail on an explicit student request", () => {
+    const team = AIDT_GUIDE_FIELDS[7][0];
+    expect(deferReportDetail(7, team, "标为待补。")?.answers).toEqual([{ fieldId: "team", value: "待补" }]);
+    expect(deferReportDetail(7, team, "可以标为待补吗？")).toBeUndefined();
+    expect(deferReportDetail(7, null, "标为待补")).toBeUndefined();
+    expect(deferReportDetail(6, team, "标为待补")).toBeUndefined();
+  });
+
   it("accepts only the student-selected sentence of the current transcript", () => {
     const transcript = "我以前走西门。后来我绕了远路。";
     expect(selectedInterviewQuote("选第二句", "后来我绕了远路。", transcript)).toBe(true);
