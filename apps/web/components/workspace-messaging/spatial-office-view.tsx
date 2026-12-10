@@ -27,6 +27,7 @@ import { renderMonitorCanvas, type LiveMonitorTelemetry } from "@/lib/workspace-
 import {
   buildCustomizableAvatar,
   buildProceduralProp,
+  buildSteelcaseArchitecture,
   computeMonitorTransforms,
   exportSpatialOfficeGlb,
 } from "@/lib/workspace-messaging/spatial-office-builder";
@@ -73,6 +74,8 @@ export function SpatialOfficeView({
   telemetry,
   yjsClient,
   roomId,
+  selfSpeaking = false,
+  onSelfPositionChange,
   onOpenSpaceConfigurator,
   onOpenAvatarStudio,
 }: {
@@ -85,6 +88,8 @@ export function SpatialOfficeView({
   telemetry: LiveMonitorTelemetry;
   yjsClient: WorkspaceYjsClient | null;
   roomId: string;
+  selfSpeaking?: boolean;
+  onSelfPositionChange?: (pos: { x: number; z: number; yaw: number }) => void;
   onOpenSpaceConfigurator: () => void;
   onOpenAvatarStudio: () => void;
 }) {
@@ -103,6 +108,12 @@ export function SpatialOfficeView({
   const [standupSpeakerIdx, setStandupSpeakerIdx] = React.useState(0);
   const [standupSeconds, setStandupSeconds] = React.useState(60);
   const [focusedMonitor, setFocusedMonitor] = React.useState<string | null>(null);
+  const [seated, setSeated] = React.useState(false);
+  const seatedRef = React.useRef(seated);
+  seatedRef.current = seated;
+  const onSelfPositionChangeRef = React.useRef(onSelfPositionChange);
+  onSelfPositionChangeRef.current = onSelfPositionChange;
+  const seatPointsRef = React.useRef<{ x: number; z: number; ry: number }[]>([]);
   const [failed, setFailed] = React.useState(false);
 
   // Player live 3D position & smooth walk target (WASD + Click-to-Walk)
@@ -147,9 +158,39 @@ export function SpatialOfficeView({
         setShowEmoteWheel((v) => !v);
         return;
       }
-      if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k)) {
+      if (k === "v") {
+        setCameraMode((cur) => (cur === "orbit" ? "third_person" : cur === "third_person" ? "first_person" : "orbit"));
+        return;
+      }
+      if (k === "f") {
+        setSeated((wasSeated) => {
+          if (!wasSeated && seatPointsRef.current.length > 0) {
+            const p = playerPosRef.current;
+            let best = seatPointsRef.current[0]!;
+            let bestDist = Infinity;
+            for (const s of seatPointsRef.current) {
+              const d = Math.hypot(s.x - p.x, s.z - p.z);
+              if (d < bestDist) {
+                bestDist = d;
+                best = s;
+              }
+            }
+            p.x = best.x;
+            p.z = best.z;
+            p.yaw = best.ry;
+            walkTargetRef.current = null;
+            return true;
+          }
+          return false;
+        });
+        return;
+      }
+      if (["w", "a", "s", "d", "shift", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k)) {
         keysRef.current.add(k);
-        walkTargetRef.current = null;
+        if (k !== "shift") {
+          walkTargetRef.current = null;
+          setSeated(false);
+        }
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
@@ -266,6 +307,10 @@ export function SpatialOfficeView({
       monitorMeshesRef.current.push(screen);
     }
 
+    // Sand3D & Steelcase Architecture (slat wall, glass partition, ceiling beams, ergonomic chairs)
+    const { seatPoints } = buildSteelcaseArchitecture(scene, tpl);
+    seatPointsRef.current = seatPoints;
+
     // Sand3D & Steelcase Furniture Props
     const propsGroup = new THREE.Group();
     for (const prop of spaceConfig.props) {
@@ -361,17 +406,20 @@ export function SpatialOfficeView({
         if (obj.userData.spin) obj.rotation.y += dt * 1.4;
       });
 
-      // WASD / Click-to-Walk smooth locomotion
+      // WASD / Shift-to-Sprint / Click-to-Walk smooth locomotion + articulated limb swing
       const p = playerPosRef.current;
       let dx = 0;
       let dz = 0;
-      const speed = 3.6;
+      const sprinting = keysRef.current.has("shift");
+      const speed = sprinting ? 6.2 : 3.6;
       if (keysRef.current.has("w") || keysRef.current.has("arrowup")) dz -= 1;
       if (keysRef.current.has("s") || keysRef.current.has("arrowdown")) dz += 1;
       if (keysRef.current.has("a") || keysRef.current.has("arrowleft")) dx -= 1;
       if (keysRef.current.has("d") || keysRef.current.has("arrowright")) dx += 1;
 
+      let isMoving = false;
       if (dx !== 0 || dz !== 0) {
+        isMoving = true;
         const len = Math.hypot(dx, dz);
         p.x = Math.max(-W / 2 + 0.8, Math.min(W / 2 - 0.8, p.x + (dx / len) * speed * dt));
         p.z = Math.max(-D / 2 + 0.8, Math.min(D / 2 - 0.8, p.z + (dz / len) * speed * dt));
@@ -383,6 +431,7 @@ export function SpatialOfficeView({
         if (dist < 0.12) {
           walkTargetRef.current = null;
         } else {
+          isMoving = true;
           p.x += (tx / dist) * speed * dt;
           p.z += (tz / dist) * speed * dt;
           p.yaw = Math.atan2(tx, tz);
@@ -390,10 +439,32 @@ export function SpatialOfficeView({
       }
 
       const selfObj = avatarsGroup.getObjectByName("self-avatar");
+      const tSec = now / 1000;
+      const isSeated = seatedRef.current;
       if (selfObj) {
-        selfObj.position.set(p.x, 0, p.z);
+        selfObj.position.set(p.x, isSeated ? -0.18 : 0, p.z);
         selfObj.rotation.y = p.yaw;
+        const swing = isMoving ? Math.sin(tSec * (sprinting ? 14 : 9)) * 0.45 : 0;
+        const leftLeg = selfObj.getObjectByName("leftLeg");
+        const rightLeg = selfObj.getObjectByName("rightLeg");
+        const leftArm = selfObj.getObjectByName("leftArm");
+        const rightArm = selfObj.getObjectByName("rightArm");
+        if (leftLeg) leftLeg.rotation.x = isSeated ? -1.1 : swing;
+        if (rightLeg) rightLeg.rotation.x = isSeated ? -1.1 : -swing;
+        if (leftArm) leftArm.rotation.x = -swing * 0.7;
+        if (rightArm) rightArm.rotation.x = swing * 0.7;
       }
+
+      // Animate 3D expanding voice ripples on speaking avatars
+      avatarsGroup.traverse((obj) => {
+        if (obj.name === "voiceRipple") {
+          const mat = (obj as THREE.Mesh).material as THREE.MeshBasicMaterial;
+          if (mat.opacity > 0.01) {
+            const pulse = 1 + ((tSec * 1.8) % 0.75);
+            obj.scale.set(pulse, pulse, 1);
+          }
+        }
+      });
 
       if (cameraMode === "third_person") {
         camera.position.lerp(new THREE.Vector3(p.x - Math.sin(p.yaw) * 4.2, 2.7, p.z - Math.cos(p.yaw) * 4.2), 0.12);
@@ -408,6 +479,7 @@ export function SpatialOfficeView({
         setHudPos((prev) =>
           Math.abs(prev.x - p.x) > 0.05 || Math.abs(prev.z - p.z) > 0.05 ? { x: p.x, z: p.z } : prev,
         );
+        onSelfPositionChangeRef.current?.({ x: p.x, z: p.z, yaw: p.yaw });
         yjsClient?.sendHuddleSignal(roomId, "seat", { x: p.x, z: p.z, yaw: p.yaw });
       }
 
@@ -441,7 +513,7 @@ export function SpatialOfficeView({
 
     const selfAvatarMesh = buildCustomizableAvatar(myAvatar, {
       name: `${selfDisplayName} (我)`,
-      speaking: false,
+      speaking: selfSpeaking,
       inProximity: nearbyPeers.length > 0,
     });
     selfAvatarMesh.name = "self-avatar";
@@ -473,7 +545,7 @@ export function SpatialOfficeView({
       aiMesh.rotation.y = -0.5;
       group.add(aiMesh);
     }
-  }, [myAvatar, selfDisplayName, selfUserId, peers, nearbyPeers.length, spaceConfig.aiHostEnabled, spaceConfig.socialRadiusMeters, standupActive, tpl.dimensions]);
+  }, [myAvatar, selfDisplayName, selfUserId, selfSpeaking, peers, nearbyPeers.length, spaceConfig.aiHostEnabled, spaceConfig.socialRadiusMeters, standupActive, tpl.dimensions]);
 
   const triggerEmote = (emoji: string) => {
     setActiveEmote(emoji);
@@ -565,13 +637,27 @@ export function SpatialOfficeView({
         </div>
       )}
 
-      {/* Bottom-left Tactical 2D Mini-Map Radar */}
+      {/* Bottom-left Interactive Click-to-Teleport 2D Mini-Map Radar */}
       <div className="absolute bottom-3 left-3 rounded-xl border border-border/80 bg-background/85 p-2 shadow-sm backdrop-blur">
         <div className="mb-1 flex items-center justify-between text-[10px] font-semibold text-muted-foreground">
-          <span>空间雷达</span>
+          <span>战术雷达（点击移动）</span>
           <span>{peers.length + 1} 人</span>
         </div>
-        <div className="relative h-20 w-28 overflow-hidden rounded-md border border-border bg-muted/60">
+        <button
+          type="button"
+          aria-label="点击小地图快速移动"
+          onClick={(ev) => {
+            const rect = ev.currentTarget.getBoundingClientRect();
+            const nx = (ev.clientX - rect.left) / rect.width;
+            const nz = (ev.clientY - rect.top) / rect.height;
+            walkTargetRef.current = {
+              x: (nx - 0.5) * (tpl.dimensions.width - 1.6),
+              z: (nz - 0.5) * (tpl.dimensions.depth - 1.6),
+            };
+            setSeated(false);
+          }}
+          className="relative block h-20 w-28 overflow-hidden rounded-md border border-border bg-muted/60 transition-colors hover:border-primary/60"
+        >
           {/* Self dot */}
           <span
             title="我"
@@ -592,12 +678,12 @@ export function SpatialOfficeView({
               className="absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-success"
             />
           ))}
-        </div>
+        </button>
       </div>
 
       {/* Bottom-center Gaming Controls Hint & Emote Wheel */}
       <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full border border-border/80 bg-background/90 px-3 py-1.5 text-[11px] text-muted-foreground shadow-sm backdrop-blur">
-        <span>WASD 漫游 · 双击地面走动 · 双击大屏聚焦 · 按 E 表情</span>
+        <span>WASD/Shift 疾跑 · F 入座 · V 视角 · E 表情 · 双击大屏聚焦</span>
         <Button type="button" size="sm" variant={showEmoteWheel ? "primary" : "ghost"} className="h-6 gap-1 rounded-full px-2 text-xs" onClick={() => setShowEmoteWheel((v) => !v)}>
           <Smile className="h-3.5 w-3.5" />表情
         </Button>

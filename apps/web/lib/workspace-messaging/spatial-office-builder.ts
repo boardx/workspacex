@@ -101,21 +101,45 @@ export function buildCustomizableAvatar(
     return m;
   };
 
-  // Legs
-  part(new THREE.CapsuleGeometry(0.085, 0.35, 4, 10), 0x262c3a, -0.11, 0.32, 0);
-  part(new THREE.CapsuleGeometry(0.085, 0.35, 4, 10), 0x262c3a, 0.11, 0.32, 0);
+  // Articulated Legs (tagged for game-style walk swing & seated pose)
+  const leftLeg = part(new THREE.CapsuleGeometry(0.085, 0.35, 4, 10), 0x262c3a, -0.11, 0.32, 0);
+  leftLeg.name = "leftLeg";
+  const rightLeg = part(new THREE.CapsuleGeometry(0.085, 0.35, 4, 10), 0x262c3a, 0.11, 0.32, 0);
+  rightLeg.name = "rightLeg";
 
   // Torso (outfit)
   const torso = part(new THREE.CapsuleGeometry(0.22 * scaleX, 0.34, 6, 14), options.isAi ? "#0ea5e9" : avatar.outfitColor, 0, 0.92, 0, options.isAi ? 0x0284c7 : undefined);
   torso.scale.set(1, 1, 0.86);
+  torso.name = "torso";
 
   // Accent collar / tie / hood detail
   part(new THREE.TorusGeometry(0.14 * scaleX, 0.035, 8, 18), avatar.accentColor, 0, 1.18, 0.02);
 
-  // Arms
-  part(new THREE.CapsuleGeometry(0.065, 0.28, 4, 10), options.isAi ? "#38bdf8" : avatar.outfitColor, -0.29 * scaleX, 0.92, 0);
+  // Articulated Arms
+  const leftArm = part(new THREE.CapsuleGeometry(0.065, 0.28, 4, 10), options.isAi ? "#38bdf8" : avatar.outfitColor, -0.29 * scaleX, 0.92, 0);
+  leftArm.name = "leftArm";
   const rightArm = part(new THREE.CapsuleGeometry(0.065, 0.28, 4, 10), options.isAi ? "#38bdf8" : avatar.outfitColor, 0.29 * scaleX, options.handRaised ? 1.32 : 0.92, 0.05);
+  rightArm.name = "rightArm";
   if (options.handRaised) rightArm.rotation.z = -0.35;
+
+  // Soft ground shadow disc for grounded 3D realism
+  const shadow = new THREE.Mesh(
+    new THREE.CircleGeometry(0.34, 24),
+    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.2 }),
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.set(0, 0.025, 0);
+  root.add(shadow);
+
+  // Animated 3D Voice Sound-Wave Ripple Ring (pulses in render loop when speaking)
+  const voiceRipple = new THREE.Mesh(
+    new THREE.RingGeometry(0.48, 0.56, 36),
+    new THREE.MeshBasicMaterial({ color: 0x10b981, side: THREE.DoubleSide, transparent: true, opacity: options.speaking ? 0.85 : 0 }),
+  );
+  voiceRipple.name = "voiceRipple";
+  voiceRipple.rotation.x = -Math.PI / 2;
+  voiceRipple.position.set(0, 0.045, 0);
+  root.add(voiceRipple);
 
   // Head
   part(new THREE.SphereGeometry(0.185, 22, 16), options.isAi ? "#e0f2fe" : avatar.skinTone, 0, 1.44, 0.02);
@@ -221,6 +245,99 @@ export function computeMonitorTransforms(
     monitor,
     ...slots[idx]!,
   }));
+}
+
+/**
+ * Builds high-detail Steelcase architectural elements (ergonomic task chairs,
+ * glass curtain wall partitions with mullions, vertical acoustic timber slats,
+ * and recessed ceiling beams) so every 3D space feels like an authentic, serious workplace.
+ */
+export function buildSteelcaseArchitecture(scene: THREE.Scene, tpl: SpatialTemplateSpec): { seatPoints: { x: number; z: number; ry: number }[] } {
+  const { width: W, depth: D, height: H } = tpl.dimensions;
+  const seatPoints: { x: number; z: number; ry: number }[] = [];
+
+  // Vertical Acoustic Wood Slat Feature Wall (left wall)
+  const slatMat = new THREE.MeshStandardMaterial({ color: tpl.palette.wood, roughness: 0.6 });
+  const slatCount = Math.min(18, Math.floor(D * 1.4));
+  for (let i = 0; i < slatCount; i++) {
+    const z = -D / 2 + 0.9 + i * 0.55;
+    if (z > D / 2 - 0.8) break;
+    const slat = new THREE.Mesh(new THREE.BoxGeometry(0.06, H * 0.78, 0.14), slatMat);
+    slat.position.set(-W / 2 + 0.14, H * 0.44, z);
+    scene.add(slat);
+  }
+
+  // Architectural Glass Partition & Mullions (right perimeter accent)
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: 0xdbeafe,
+    transparent: true,
+    opacity: 0.16,
+    roughness: 0.1,
+    metalness: 0.2,
+  });
+  const mullionMat = new THREE.MeshStandardMaterial({ color: tpl.palette.metal, roughness: 0.35, metalness: 0.6 });
+  const glassWall = new THREE.Mesh(new THREE.BoxGeometry(0.06, H * 0.88, D * 0.65), glassMat);
+  glassWall.position.set(W / 2 - 0.08, H * 0.44, -D * 0.12);
+  scene.add(glassWall);
+  for (const offsetZ of [-D * 0.44, -D * 0.12, D * 0.2]) {
+    const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.09, H * 0.92, 0.09), mullionMat);
+    mullion.position.set(W / 2 - 0.08, H * 0.46, offsetZ);
+    scene.add(mullion);
+  }
+
+  // Overhead Architectural Timber Beams & Warm Light Strips
+  const beamMat = new THREE.MeshStandardMaterial({ color: tpl.palette.wood, roughness: 0.7 });
+  const lightStripMat = new THREE.MeshBasicMaterial({ color: 0xfff7ed });
+  for (const bz of [-D * 0.25, 0.2, D * 0.28]) {
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(W * 0.86, 0.12, 0.18), beamMat);
+    beam.position.set(0, H - 0.15, bz);
+    scene.add(beam);
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(W * 0.55, 0.03, 0.05), lightStripMat);
+    strip.position.set(0, H - 0.22, bz);
+    scene.add(strip);
+  }
+
+  // Multi-part Ergonomic Steelcase Task Chairs around the central table
+  const tableW = Math.min(4.2, W * 0.34);
+  const tableD = Math.min(2.2, D * 0.24);
+  const chairCoords = [
+    { x: -tableW / 2 - 0.55, z: 0.35, ry: Math.PI / 2 },
+    { x: tableW / 2 + 0.55, z: 0.35, ry: -Math.PI / 2 },
+    { x: -tableW * 0.26, z: 0.35 + tableD / 2 + 0.55, ry: Math.PI },
+    { x: tableW * 0.26, z: 0.35 + tableD / 2 + 0.55, ry: Math.PI },
+    { x: -tableW * 0.26, z: 0.35 - tableD / 2 - 0.55, ry: 0 },
+    { x: tableW * 0.26, z: 0.35 - tableD / 2 - 0.55, ry: 0 },
+  ].slice(0, Math.min(6, Math.max(2, tpl.capacity)));
+
+  const seatMat = new THREE.MeshStandardMaterial({ color: tpl.palette.accent, roughness: 0.75 });
+  const frameMat = new THREE.MeshStandardMaterial({ color: tpl.palette.metal, roughness: 0.35, metalness: 0.5 });
+  for (const c of chairCoords) {
+    seatPoints.push(c);
+    const chair = new THREE.Group();
+    chair.position.set(c.x, 0, c.z);
+    chair.rotation.y = c.ry;
+    // Pedestal base & stem
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.3, 0.05, 16), frameMat);
+    base.position.y = 0.03;
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.045, 0.42, 10), frameMat);
+    stem.position.y = 0.24;
+    // Contoured seat cushion
+    const cushion = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.08, 0.48), seatMat);
+    cushion.position.y = 0.48;
+    // Ergonomic lumbar backrest
+    const back = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.54, 0.07), seatMat);
+    back.position.set(0, 0.78, -0.22);
+    back.rotation.x = -0.1;
+    // Dual armrests
+    const armL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.2, 0.32), frameMat);
+    armL.position.set(-0.27, 0.62, -0.02);
+    const armR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.2, 0.32), frameMat);
+    armR.position.set(0.27, 0.62, -0.02);
+    chair.add(base, stem, cushion, back, armL, armR);
+    scene.add(chair);
+  }
+
+  return { seatPoints };
 }
 
 

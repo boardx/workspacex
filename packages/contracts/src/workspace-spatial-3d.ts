@@ -8,6 +8,16 @@ const timestamp = z.string().datetime({ offset: true });
 export const SteelcaseZone = z.enum(["focus", "collaborate", "social", "learn", "rejuvenate"]);
 export type SteelcaseZone = z.infer<typeof SteelcaseZone>;
 
+/** 4 Core Enterprise Work Scenarios (经营 / 创新 / 项目管理 / 运营) */
+export const BusinessWorkScenario = z.enum(["executive", "innovation", "project_management", "operations"]);
+export type BusinessWorkScenario = z.infer<typeof BusinessWorkScenario>;
+
+export const SteelcasePosture = z.enum(["seated", "standing", "lounge", "hybrid"]);
+export type SteelcasePosture = z.infer<typeof SteelcasePosture>;
+
+export const SteelcasePrivacy = z.enum(["open", "semi_private", "enclosed"]);
+export type SteelcasePrivacy = z.infer<typeof SteelcasePrivacy>;
+
 export const SpaceSizeTier = z.enum(["S", "M", "L", "XL"]);
 export type SpaceSizeTier = z.infer<typeof SpaceSizeTier>;
 
@@ -81,6 +91,9 @@ export const SpatialTemplateSpec = z.object({
   name: z.string().min(1).max(80),
   englishName: z.string().min(1).max(80),
   steelcaseZone: SteelcaseZone,
+  businessScenario: BusinessWorkScenario.default("project_management"),
+  posture: SteelcasePosture.default("seated"),
+  privacy: SteelcasePrivacy.default("semi_private"),
   size: SpaceSizeTier,
   capacity: z.number().int().min(1).max(32),
   styleLabel: z.string().min(1).max(60),
