@@ -40,8 +40,8 @@ export const WORKSPACEX_FALLBACK_DOWNLOADS: WorkspaceXUpdateManifest["platforms"
   },
   windows: {
     version: WORKSPACEX_CURRENT_VERSION,
-    filename: `WorkspaceX-${WORKSPACEX_CURRENT_VERSION}-win-x64.zip`,
-    url: `${WORKSPACEX_FILES_BASE_URL}/WorkspaceX-${WORKSPACEX_CURRENT_VERSION}-win-x64.zip`,
+    filename: `WorkspaceX-Setup-${WORKSPACEX_CURRENT_VERSION}-x64.exe`,
+    url: `${WORKSPACEX_FILES_BASE_URL}/WorkspaceX-Setup-${WORKSPACEX_CURRENT_VERSION}-x64.exe`,
     sha256: "",
   },
 };
