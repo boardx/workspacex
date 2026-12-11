@@ -29,7 +29,7 @@ let initialized = false;
 
 function ensureInit(): void {
   if (initialized) return;
-  mermaid.initialize({ startOnLoad: false, securityLevel: 'loose', theme: 'neutral' });
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'neutral' });
   initialized = true;
 }
 

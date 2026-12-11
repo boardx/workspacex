@@ -209,16 +209,38 @@ async function runOnce(options: ExecuteScriptOptions, paths: Paths): Promise<Exe
     },
     stdio: ["ignore", "pipe", "pipe"],
     // 自成进程组，超时时可以整组杀掉，不给"起了孙进程就杀不干净"留缝。
-    detached: true,
+    detached: process.platform !== "win32",
+    windowsHide: true,
   });
 
+  const maxCaptureBytes = OUTPUT_CAPTURE_LIMIT_BYTES + 1;
   const stdoutChunks: Buffer[] = [];
   const stderrChunks: Buffer[] = [];
-  child.stdout.on("data", (c: Buffer) => stdoutChunks.push(c));
-  child.stderr.on("data", (c: Buffer) => stderrChunks.push(c));
+  let stdoutBytes = 0;
+  let stderrBytes = 0;
+  child.stdout.on("data", (c: Buffer) => {
+    if (stdoutBytes >= maxCaptureBytes) return;
+    const take = c.subarray(0, maxCaptureBytes - stdoutBytes);
+    stdoutChunks.push(take);
+    stdoutBytes += take.length;
+  });
+  child.stderr.on("data", (c: Buffer) => {
+    if (stderrBytes >= maxCaptureBytes) return;
+    const take = c.subarray(0, maxCaptureBytes - stderrBytes);
+    stderrChunks.push(take);
+    stderrBytes += take.length;
+  });
 
   let timedOut = false;
   const kill = () => {
+    if (process.platform === "win32" && child.pid) {
+      try {
+        spawn("taskkill", ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true });
+      } catch {
+        child.kill("SIGKILL");
+      }
+      return;
+    }
     try { process.kill(-child.pid!, "SIGKILL"); } catch { child.kill("SIGKILL"); }
   };
   const abort = () => kill();

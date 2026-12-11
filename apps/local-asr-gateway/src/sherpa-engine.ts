@@ -39,8 +39,10 @@ export interface SherpaEngineOptions {
 }
 
 function pick(dir: string, prefix: string): string {
-  const hit = readdirSync(dir).find((f) => f.startsWith(prefix) && f.endsWith(".onnx") && !f.includes("int8"))
-    ?? readdirSync(dir).find((f) => f.startsWith(prefix) && f.endsWith(".onnx"));
+  const entries = readdirSync(dir);
+  // Prefer int8 quantized ONNX on CPU (2-4x faster, ~50% smaller RAM); fall back to fp32.
+  const hit = entries.find((f) => f.startsWith(prefix) && f.endsWith(".int8.onnx"))
+    ?? entries.find((f) => f.startsWith(prefix) && f.endsWith(".onnx"));
   if (!hit) throw new Error(`no ${prefix}*.onnx in ${dir}`);
   return join(dir, hit);
 }
@@ -74,14 +76,16 @@ export class SherpaEngine implements Engine {
 
   createSession(sampleRate: number): EngineSession {
     const r = this.recognizer;
-    let stream = r.createStream();
+    let stream: OnlineStream | null = r.createStream();
     let lastText = "";
     return {
       accept(samples) {
+        if (!stream) return;
         // sherpa resamples internally when sampleRate differs from featConfig.sampleRate
         stream.acceptWaveform({ samples, sampleRate });
       },
       decode() {
+        if (!stream) return { stable: "", tail: "" };
         while (r.isReady(stream)) r.decode(stream);
         lastText = r.getResult(stream).text;
         // Greedy transducer output only appends; the last token may still change with more audio.
@@ -89,9 +93,10 @@ export class SherpaEngine implements Engine {
         return { stable: lastText.slice(0, cut), tail: lastText.slice(cut) };
       },
       endpointReached() {
-        return r.isEndpoint(stream);
+        return stream ? r.isEndpoint(stream) : false;
       },
       finalizeSegment() {
+        if (!stream) return "";
         while (r.isReady(stream)) r.decode(stream);
         const text = r.getResult(stream).text.trim();
         r.reset(stream);
@@ -99,8 +104,10 @@ export class SherpaEngine implements Engine {
         return text;
       },
       close() {
+        if (!stream) return;
         stream.inputFinished();
-        stream = r.createStream();
+        stream = null;
+        lastText = "";
       },
     };
   }

@@ -1550,11 +1550,13 @@ version = "0.3.14"
 dependencies = [
  "axum",
  "bytes",
+ "futures-util",
  "http-body-util",
  "reqwest",
  "serde",
  "serde_json",
  "tokio",
+ "tokio-tungstenite",
  "tower",
  "tower-http",
 ]

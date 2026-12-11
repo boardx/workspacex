@@ -11,46 +11,103 @@
       background: #0b0e14; color: #e6edf3; display: grid; place-items: center; min-height: 100vh;
     }
     .card {
-      max-width: 520px; padding: 32px; border-radius: 16px;
+      width: min(540px, 92vw); padding: 32px; border-radius: 16px;
       background: #131822; border: 1px solid #242c3d; box-shadow: 0 20px 50px rgba(0,0,0,.45);
     }
-    h1 { margin: 0 0 8px; font-size: 22px; }
+    .header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+    h1 { margin: 0; font-size: 22px; }
+    .ver { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: #1e293b; color: #93c5fd; font-family: ui-monospace, monospace; }
     p { margin: 0 0 18px; color: #9aa7bd; font-size: 14px; line-height: 1.6; }
-    code { background: #1c2433; padding: 2px 6px; border-radius: 6px; color: #7ee787; }
+    .pills { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; }
+    .pill { font-size: 12px; padding: 5px 10px; border-radius: 8px; background: #1c2433; color: #9aa7bd; }
+    .pill.ok { background: #122b1e; color: #7ee787; }
     .actions { display: flex; gap: 10px; flex-wrap: wrap; }
     button {
       border: 0; border-radius: 10px; padding: 10px 16px; font-size: 14px; font-weight: 600;
       cursor: pointer; background: #3b82f6; color: #fff;
     }
     button.secondary { background: #222b3d; color: #dbe5f5; }
-    #status { margin-top: 16px; font-size: 12px; color: #7ee787; font-family: ui-monospace, monospace; }
+    #status { margin-top: 16px; font-size: 12px; color: #7ee787; font-family: ui-monospace, monospace; word-break: break-all; }
+    #update { margin-top: 8px; font-size: 12px; color: #93c5fd; }
   </style>
 </head>
 <body>
   <main class="card">
-    <h1>WorkspaceX · Tauri 2 + Rust Core</h1>
-    <p>本地 Rust 网关已就绪，同时支持 <strong>macOS / Windows 原生桌面端</strong> 与 <strong>浏览器直接访问</strong>。</p>
+    <div class="header">
+      <h1>WorkspaceX · Rust Core</h1>
+      <span id="ver" class="ver">v0.3.14</span>
+    </div>
+    <p>本地 Rust 网关（Axum + WebSocket 双向代理）已启动，同时支持 <strong>macOS / Windows 原生桌面端</strong> 与 <strong>浏览器直接访问</strong>。</p>
+    <div class="pills">
+      <span id="pill-core" class="pill ok">Rust Core ✓</span>
+      <span id="pill-api" class="pill">API 检测中…</span>
+      <span id="pill-web" class="pill">Web UI 检测中…</span>
+    </div>
     <div class="actions">
       <button id="open-app">进入本地 WorkspaceX</button>
       <button id="open-browser" class="secondary">在浏览器中打开</button>
+      <button id="check-update" class="secondary">检查更新</button>
     </div>
     <div id="status">正在连接 workspacex-core…</div>
+    <div id="update"></div>
   </main>
   <script>
     (async () => {
       const statusEl = document.getElementById("status");
+      const updateEl = document.getElementById("update");
+      const verEl = document.getElementById("ver");
+      const pillApi = document.getElementById("pill-api");
+      const pillWeb = document.getElementById("pill-web");
       const tauri = window.__TAURI__;
       let gatewayUrl = window.location.origin;
+
       if (tauri?.core?.invoke) {
         const info = await tauri.core.invoke("get_desktop_info");
         gatewayUrl = info.gateway_url;
-        statusEl.textContent = `v${info.version} · ${info.engine} · ${gatewayUrl}`;
+        verEl.textContent = `v${info.version}`;
+        statusEl.textContent = `${info.engine} · ${gatewayUrl}`;
         document.getElementById("open-browser").onclick = () => tauri.core.invoke("open_in_browser");
       } else {
         statusEl.textContent = `Browser mode · ${gatewayUrl}`;
         document.getElementById("open-browser").onclick = () => window.open(gatewayUrl, "_blank");
       }
+
       document.getElementById("open-app").onclick = () => { window.location.href = gatewayUrl; };
+
+      const runUpdateCheck = async () => {
+        updateEl.textContent = "正在检查更新…";
+        try {
+          const r = await fetch(`${gatewayUrl}/_core/update-check`).then(x => x.json());
+          if (!r.ok) {
+            updateEl.textContent = `更新检查暂不可用（${r.error || "离线"}）`;
+          } else if (r.update_available) {
+            updateEl.textContent = `发现新版本 v${r.latest_version}（当前 v${r.current_version}）`;
+          } else {
+            updateEl.textContent = `已是最新版本 v${r.current_version}`;
+          }
+        } catch {
+          updateEl.textContent = "离线模式";
+        }
+      };
+      document.getElementById("check-update").onclick = runUpdateCheck;
+
+      let redirected = false;
+      const poll = async () => {
+        try {
+          const st = await fetch(`${gatewayUrl}/_core/status`).then(x => x.json());
+          pillApi.className = st.api_reachable ? "pill ok" : "pill";
+          pillApi.textContent = st.api_reachable ? "API 就绪 ✓" : "API 等待中…";
+          pillWeb.className = st.web_reachable ? "pill ok" : "pill";
+          pillWeb.textContent = st.web_reachable ? `Web UI (${st.web_mode}) ✓` : "Web UI 等待中…";
+          if (st.boot_stage === "ready" && !redirected && window.location.origin !== gatewayUrl) {
+            redirected = true;
+            window.location.href = gatewayUrl;
+          }
+        } catch { /* retry */ }
+      };
+      poll();
+      setInterval(poll, 1000);
+      runUpdateCheck();
     })();
   </script>
 </body>
