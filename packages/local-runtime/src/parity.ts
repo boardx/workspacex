@@ -189,6 +189,8 @@ export const LOCAL_ENV_PARITY: readonly ParityGroup[] = [
       "WORKSPACEX_BOARD_OBJECT_SSE", "WORKSPACEX_BOARD_OBJECT_KMS_KEY_ID",
       "WHITEBOARD_GC_SCHEDULER", "WHITEBOARD_GC_INTERVAL_MS", "WHITEBOARD_GC_TENANTS",
       "WORKSPACEX_BOARD_DOWNLOAD_SIGNING_KEY",
+      // 微信扫码登录 OAuth 凭据（仅云端线上登录使用，本地桌面单人模式无微信扫码登录）
+      "WECHAT_APP_ID", "WECHAT_APP_SECRET",
     ],
   },
   {

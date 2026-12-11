@@ -151,14 +151,14 @@ mac:
   category: public.app-category.productivity
   identity: null
 win:
-  # 先出**便携包**（zip：解压即用），不出 NSIS 安装程序（#4315）。
-  # NSIS 有 2 GB 硬上限（electron-builder#2086/#8399），而本包带着模型约 7 GB。
-  # 绕开它的现成办法是换一个第三方编的 NSISBI 二进制、在构建机上下载执行——
-  # 没审计过的东西不进发布链。真要安装程序时二选一：审计后用 NSISBI，
-  # 或「小安装程序 + 模型包首启导入」（model-import.ts 已经会从目录导入）。
-  # 不压缩：包里大头是 GGUF 权重与 onnx，本身几乎压不动；默认压缩在 windows-latest 上把
-  # dist:win 拖到一小时以上（实测），换来的体积差可以忽略。
-  compression: store
+  # 已移除预置 LLM 权重（qwen3.5:4b 等改为客户端按需下载），包体降至 2 GB 以内，
+  # 直接产出标准 NSIS `.exe` 安装程序（不再使用 zip 便携包）。
+  compression: normal
   target:
-    - target: zip
+    - target: nsis
       arch: [x64]
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  artifactName: "${productName}-Setup-${version}-${arch}.${ext}"
