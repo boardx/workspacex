@@ -9,6 +9,11 @@
 # resources/models: the chat + embedding models, placed there by scripts/local-bundle/fetch-models.sh.
 appId: com.workspacex.local
 productName: WorkspaceX
+compression: maximum
+electronLanguages:
+  - en
+  - zh-CN
+  - zh-TW
 directories:
   output: release
   buildResources: build
@@ -46,9 +51,17 @@ extraResources:
       - "!**/release/win-unpacked/**"
       - "!**/release/mac-arm64/**"
       - "!**/*.test.ts"
+      - "!**/*.spec.ts"
+      - "!**/*.test.tsx"
+      - "!**/*.spec.tsx"
       - "!**/tests/**"
       - "!**/e2e/**"
       - "!**/evidence/**"
+      - "!**/__fixtures__/**"
+      - "!**/tsconfig.tsbuildinfo"
+      - "!apps/web/playwright*.config.ts"
+      - "!**/*.pdb"
+      - "!**/*.a"
       - "!apps/web/.next/cache/**"
       # e2e lanes build into sibling dirs (.next-e2e, .next-fullstack-e2e, ...): 5 GB of stale
       # output on a dev machine that must never ride into the DMG (Mac实测 2026-09-17).
@@ -125,6 +138,57 @@ extraResources:
       - "!**/node_modules/echarts/**"   # hoisted 布局（Windows 打包用，#4315）
       - "!node_modules/.pnpm/lucide-react@*/**"
       - "!**/node_modules/lucide-react/**"   # hoisted 布局（Windows 打包用，#4315）
+      # ── Phase 1 瘦身：零运行时引用的开发/构建/Cloudflare/仅浏览器端大件 ──────────
+      # 均已逐条核对 apps/api、apps/skill-sandbox、apps/local-asr-gateway、
+      # packages/local-runtime 及 apps/web/app/api 零运行时引用。
+      - "!node_modules/.pnpm/miniflare@*/**"
+      - "!**/node_modules/miniflare/**"
+      - "!node_modules/.pnpm/wrangler@*/**"
+      - "!**/node_modules/wrangler/**"
+      - "!node_modules/.pnpm/@turbo+*/**"
+      - "!**/node_modules/@turbo/**"
+      - "!node_modules/.pnpm/vitest@*/**"
+      - "!**/node_modules/vitest/**"
+      - "!node_modules/.pnpm/@vitest+*/**"
+      - "!**/node_modules/@vitest/**"
+      - "!node_modules/.pnpm/jsdom@*/**"
+      - "!**/node_modules/jsdom/**"
+      - "!node_modules/.pnpm/eslint@*/**"
+      - "!**/node_modules/eslint/**"
+      - "!node_modules/.pnpm/@eslint+*/**"
+      - "!**/node_modules/@eslint/**"
+      - "!node_modules/.pnpm/7zip-bin@*/**"
+      - "!**/node_modules/7zip-bin/**"
+      - "!node_modules/.pnpm/ts-morph@*/**"
+      - "!**/node_modules/ts-morph/**"
+      - "!node_modules/.pnpm/@ts-morph+*/**"
+      - "!**/node_modules/@ts-morph/**"
+      - "!node_modules/.pnpm/vercel@*/**"
+      - "!**/node_modules/vercel/**"
+      - "!node_modules/.pnpm/@vercel+*/**"
+      - "!**/node_modules/@vercel/**"
+      - "!node_modules/.pnpm/electron-builder@*/**"
+      - "!**/node_modules/electron-builder/**"
+      - "!node_modules/.pnpm/builder-util@*/**"
+      - "!**/node_modules/builder-util/**"
+      - "!node_modules/.pnpm/dmg-builder@*/**"
+      - "!**/node_modules/dmg-builder/**"
+      - "!node_modules/.pnpm/app-builder-lib@*/**"
+      - "!**/node_modules/app-builder-lib/**"
+      - "!node_modules/.pnpm/sharp@*/**"
+      - "!**/node_modules/sharp/**"
+      - "!node_modules/.pnpm/@img+sharp-*/**"
+      - "!**/node_modules/@img/sharp-*/**"
+      - "!node_modules/.pnpm/lucide@*/**"
+      - "!**/node_modules/lucide/**"
+      - "!node_modules/.pnpm/three@*/**"
+      - "!**/node_modules/three/**"
+      - "!node_modules/.pnpm/fabric@*/**"
+      - "!**/node_modules/fabric/**"
+      - "!node_modules/.pnpm/jspdf@*/**"
+      - "!**/node_modules/jspdf/**"
+      - "!node_modules/.pnpm/pdfjs-dist@*/**"
+      - "!**/node_modules/pdfjs-dist/**"
   - from: build/logo.png
     to: logo.png
   # commit short SHA + build time, shown on the startup page next to the version (#3749)
@@ -150,6 +214,8 @@ mac:
       arch: [arm64]
   category: public.app-category.productivity
   identity: null
+dmg:
+  format: ULFO
 win:
   # 已移除预置 LLM 权重（qwen3.5:4b 等改为客户端按需下载），包体降至 2 GB 以内，
   # 直接产出标准 NSIS `.exe` 安装程序（不再使用 zip 便携包）。

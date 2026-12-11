@@ -21,6 +21,12 @@ it("copies the runtime skill and canvas resources into the bundle", () => {
   expect(configuration).toMatch(/^\s*- "skills\/\*\*"/m);
   expect(configuration).toMatch(/^\s*- "shared\/canvas\/\*\*"/m);
   expect(configuration).not.toMatch(/^\s*- "!\*\*\/\*\.md"/m);
+  expect(configuration).toMatch(/^compression:\s*maximum/m);
+  expect(configuration).toMatch(/^electronLanguages:/m);
+  expect(configuration).toMatch(/^\s*format:\s*ULFO/m);
+  const iss = readFileSync(new URL("../windows/workspacex-installer.iss", import.meta.url), "utf8");
+  expect(iss).toMatch(/^Compression=lzma2\/normal/m);
+  expect(iss).toMatch(/^SolidCompression=yes/m);
 });
 
 it.each(["mac", "win"])("rejects a %s bundle with missing startup resources", (platform) => {
