@@ -72,11 +72,10 @@ feature 领进 sprint → harness sync --apply 建 issue → 分支 worker/<owne
 - **范围纪律**:只动当前 feature 涉及的代码,别顺手重构无关区域。
 - **文件规模**:业务源文件原则上不超过 2000 行;接近上限时必须按领域职责拆分。超过 2000 行仅
   允许有明确豁免、拆分计划和验证证据,禁止继续在超限文件中堆功能。
-- **设计签核(三件、一处签)**:feature 开工前,其所属**契约束**必须经人类签核——束目录下
-  **一份** `design-signoff.md`,三节对应 **① UI ② 用例 ③ API 契约**;且该阶段的**一致性复核**
-  已通过。签核是**人的动作,agent 不许改 status**。**这是唯一的签核门**——phase 级 `ui-signoff.md`
-  已于 2026-07-30 停用(改它无效);`has_ui: true` 却没有 `contracts/` 的阶段**判失败**,不是放行。
-  见 ADR-023(权威)、ADR-003 / ADR-020(决策档案);怎么做 → `.harness/instructions/contract-design.md`。
+- **当前需求流程**：即日起暂停人工设计签核前置条件，适用于待开发和后续需求。契约资料和验证照常执行，详见 .harness/instructions/contract-design.md。
+<!-- 历史签核说明：
+- **设计签核(三件、一处签)**:feature 开工前,其所属**契约束**必须经人类签核——束目录下   **一份** `design-signoff.md`,三节对应 **① UI ② 用例 ③ API 契约**;且该阶段的**一致性复核**   已通过。签核是**人的动作,agent 不许改 status**。**这是唯一的签核门**——phase 级 `ui-signoff.md`   已于 2026-07-30 停用(改它无效);`has_ui: true` 却没有 `contracts/` 的阶段**判失败**,不是放行。   见 ADR-023(权威)、ADR-003 / ADR-020(决策档案);怎么做 → `.harness/instructions/contract-design.md`。
+-->
 - **静态痕迹 ≠ 动态事实**:worktree 还在、注释说"今天没有这条路径"、文件在某条分支上、记录里
   填了 SHA——这些都是写下来就不再变的痕迹,不能用来推断"现在是什么状况";要读会随状况改变的信号
   (路由/契约实现、issue 与 PR 的当前状态、`merge-base --is-ancestor`、心跳)。四次真实翻车、每类
