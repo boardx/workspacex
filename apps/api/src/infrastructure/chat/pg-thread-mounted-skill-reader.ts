@@ -44,6 +44,7 @@
  * ⚠ 顺序 `mounted_at, mount_id` 升序（先挂的在前）：`skillVersionIds` 的顺序是语义
  *   属性（`execute-run.ts` 的 `buildSystemPrompt` 头注），所以它必须是确定的。
  */
+import { SKILL_LISTING_JOIN, SKILL_VISIBILITY_COLUMNS, visibleSkillVersionIds, type SkillListingVisibility } from "../skill/wave2-skill-visibility";
 import type { DatabasePort } from "../../application/ports/database.port";
 import type { OrgId } from "../../domain/org-id";
 import { guard } from "../../application/security/permission-filter";
@@ -54,19 +55,20 @@ export class PgThreadMountedSkillReader implements ThreadMountedSkillReader {
 
   async activeMountedSkillVersionIds(
     orgId: OrgId,
-    input: { projectId: string | null; threadId: string },
+    input: { projectId: string | null; threadId: string; requesterTeamId?: string | null },
   ) {
     const versionIds = await this.db.withTenant(orgId, async (s) => {
-      const { rows } = await s.query<{ version_id: string }>(
+      const { rows } = await s.query<SkillListingVisibility & { version_id: string }>(
         // ⚠ `sk.id = m.skill_id` 那一条不是多余的：它把「挂载记的 skill」与「这个版本
         //   真正属于的 skill」钉成同一个。#1534 删掉库级外键时说的「引用完整性归应用层」
         //   指的就是这一句——少了它，一条 skill_id 与 version_id 对不上的挂载会被
         //   当作有效注入，而没有任何东西会红。
         //
-        `SELECT m.version_id
+        `SELECT m.version_id, ${SKILL_VISIBILITY_COLUMNS}
            FROM thread_skill_mounts m
            JOIN skill_versions v ON v.id = m.version_id
            JOIN skills sk ON sk.id = v.skill_id AND sk.id = m.skill_id
+           ${SKILL_LISTING_JOIN}
           WHERE m.org_id = $1 AND m.thread_id = $2 AND m.removed_at IS NULL AND v.published AND sk.status='enabled'
             AND (ai_catalog_legacy_version_runnable('skill',sk.id,v.id) OR EXISTS (
               SELECT 1 FROM ai_catalog_publications pub
@@ -75,7 +77,7 @@ export class PgThreadMountedSkillReader implements ThreadMountedSkillReader {
           ORDER BY m.mounted_at ASC, m.mount_id ASC`,
         [orgId, input.threadId],
       );
-      return rows.map((row) => row.version_id) as readonly string[];
+      return visibleSkillVersionIds(rows, input.requesterTeamId ?? null);
     });
     // #594 的先例：`ref.id` 只是 `Guarded` 的描述性元数据（`discloseDecided` 不查它），
     // 个人线程没有真实 projectId 时用一个恒无绑定行的合成 id，同

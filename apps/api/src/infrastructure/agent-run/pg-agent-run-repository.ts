@@ -1,3 +1,5 @@
+import type { SkillExecutionViewer } from "../../application/agent-run/ports";
+import { SKILL_LISTING_JOIN, SKILL_VISIBILITY_COLUMNS, skillRequesterTeam, visibleSkillVersionIds, type SkillListingVisibility } from "../skill/wave2-skill-visibility";
 import { chatPrivacyVisible, runPrivacyVisible } from "../chat/aidt-chat-privacy";
 import {CreditRequiredBody} from "@repo/contracts/billing-consumption";
 import type { AidtRunContextSnapshotStore } from "../../application/aidt-run-context/ports";
@@ -306,6 +308,7 @@ export class PgAgentRunRepository implements AgentRunStore {
   readPinnedSkills(
     orgId: OrgId,
     versionIds: readonly string[],
+    viewer?: SkillExecutionViewer,
   ): Promise<readonly PinnedSkillContent[]> {
     return this.db.withTenant(orgId, async (s) => {
       if (versionIds.length === 0) return [];
@@ -313,22 +316,30 @@ export class PgAgentRunRepository implements AgentRunStore {
       // `tool-definitions.ts` builds from a pinned Skill. Same join shape as before, one
       // more table (`skills`) for the two extra columns.
       //
-      const result = await s.query<{
+      const requesterTeamId = await skillRequesterTeam(s, orgId, viewer);
+      const result = await s.query<SkillListingVisibility & {
         version_id: string; skill_id: string; content: Buffer; stable_name: string; name: string;
         path: string; media_type: string; digest: string;
       }>(
-        `SELECT f.version_id, f.content, sk.id AS skill_id, sk.stable_name, sk.name,
+        `SELECT f.version_id, f.content, sk.id AS skill_id, sk.stable_name, sk.name, ${SKILL_VISIBILITY_COLUMNS},
                 f.path, f.media_type, f.digest
            FROM skill_version_files f
            JOIN skill_versions v ON v.id=f.version_id
            JOIN skills sk ON sk.id=v.skill_id
+           ${SKILL_LISTING_JOIN}
           WHERE f.version_id = ANY($1::text[])
             AND v.published AND sk.status = 'enabled'
+            AND (ai_catalog_legacy_version_runnable('skill',sk.id,v.id) OR EXISTS (
+              SELECT 1 FROM ai_catalog_publications p WHERE p.kind='skill' AND p.entity_id=sk.id AND p.version_id=v.id
+                AND ((v.manifest->'work') IS NULL OR ai_catalog_work_skill_is_verified(sk.id,v.id,v.content_digest))
+            ))
           ORDER BY f.version_id, f.path`,
         [versionIds],
       );
+      const visible = new Set(visibleSkillVersionIds(result.rows, requesterTeamId));
       const rowsByVersion = new Map<string, typeof result.rows>();
       for (const row of result.rows) {
+        if (!visible.has(row.version_id)) continue;
         const rows = rowsByVersion.get(row.version_id) ?? [];
         rows.push(row);
         rowsByVersion.set(row.version_id, rows);

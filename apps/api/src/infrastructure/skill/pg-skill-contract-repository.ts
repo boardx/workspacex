@@ -12,6 +12,7 @@
  *   本文件没有 `withoutTenant` —— 业务仓储用它等于关掉 RLS 后读到「没有数据」而不是报错。
  * ⚠ 每个 WHERE 仍然带 `org_id = $1`，即使 RLS 已经在挡。第二道防线，同既有仓储。
  */
+import { SKILL_LISTING_JOIN, SKILL_VISIBILITY_COLUMNS, type SkillListingVisibility } from "./wave2-skill-visibility";
 import { WorkSkillStableId } from "@repo/contracts/work-skill-meta";
 import { createHash, randomUUID } from "node:crypto";
 import type { DatabasePort, TenantSession } from "../../application/ports/database.port";
@@ -319,14 +320,15 @@ export class ScopedPgSkillContractRepository
         `SELECT ${ROW_COLUMNS} FROM skill_contracts WHERE org_id IS NULL AND current_setting('app.current_org',true) = $1 ORDER BY created_at DESC, id`,
         [orgId],
       );
-      const wave2Rows = await s.query<{ id: string; name: string; platform_release: boolean; stable_name: string | null; task_description: string | null; work_skill_id?: string | null; current_version_id: string | null }>(
-        `SELECT sk.id, sk.name, p.version_id IS NOT NULL AS platform_release, sk.stable_name,
+      const wave2Rows = await s.query<SkillListingVisibility & { id: string; name: string; platform_release: boolean; stable_name: string | null; task_description: string | null; work_skill_id?: string | null; current_version_id: string | null }>(
+        `SELECT sk.id, sk.name, ${SKILL_VISIBILITY_COLUMNS}, p.version_id IS NOT NULL AS platform_release, sk.stable_name,
                 COALESCE(sce.stable_id, CASE WHEN p.version_id IS NOT NULL OR EXISTS (
                   SELECT 1 FROM ai_catalog_enablements ae
                    WHERE ae.org_id=$1 AND ae.kind='skill' AND ae.local_id=sk.id AND ae.local_version_id=sv.id
                 ) THEN sv.manifest#>>'{work,stableId}' END) AS work_skill_id,
                 sv.manifest->>'description' AS task_description, sv.id AS current_version_id
            FROM skills sk
+           ${SKILL_LISTING_JOIN}
            LEFT JOIN skill_catalog_entries sce ON sce.org_id=$2 AND sce.skill_id=sk.id
            LEFT JOIN LATERAL (
              SELECT sv.id, sv.manifest FROM skill_versions sv
@@ -360,8 +362,8 @@ export class ScopedPgSkillContractRepository
         duty: WAVE2_ROW_DUTY,
         source: "自建",
         status: "已启用",
-        visibility: "org-wide",
-        owner_team_id: null,
+        visibility: raw.visibility,
+        owner_team_id: raw.owner_team_id,
         current_version_id: raw.current_version_id,
         // G5：wave2（`skills` 表）行没有声明式契约表单，恒 `[]`——见 contract.md §2。
         tags: [],
@@ -482,8 +484,8 @@ export class ScopedPgSkillContractRepository
       // design-delta `platform-owned-skills` —— 挂载判定也要认得平台行，否则
       // `listAll()` 里能看到的官方 skill 一挂就 `SKILL_NOT_FOUND`（能看到但挂不上，
       // 比"看不到"更让人困惑）。
-      const wave2 = await s.query<{ id: string; name: string; current_version_id: string | null }>(
-        `SELECT sk.id, sk.name,
+      const wave2 = await s.query<SkillListingVisibility & { id: string; name: string; current_version_id: string | null }>(
+        `SELECT sk.id, sk.name, ${SKILL_VISIBILITY_COLUMNS},
                 (SELECT sv.id FROM skill_versions sv
                   WHERE sv.skill_id = sk.id AND sv.published
                     AND (ai_catalog_legacy_version_runnable('skill',sk.id,sv.id) OR EXISTS (
@@ -492,6 +494,7 @@ export class ScopedPgSkillContractRepository
                     ))
                   ORDER BY sv.created_at DESC, sv.id DESC LIMIT 1) AS current_version_id
            FROM skills sk
+           ${SKILL_LISTING_JOIN}
           WHERE sk.id = $1 AND sk.status = 'enabled'`,
         [skillId],
       );
@@ -503,8 +506,8 @@ export class ScopedPgSkillContractRepository
         duty: WAVE2_ROW_DUTY,
         source: "自建",
         status: "已启用",
-        visibility: "org-wide",
-        owner_team_id: null,
+        visibility: w.visibility,
+        owner_team_id: w.owner_team_id,
         current_version_id: w.current_version_id,
         tags: [],
       }));

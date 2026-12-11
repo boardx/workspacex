@@ -6,6 +6,7 @@ import { PLATFORM_ORG_ID, toOrgId } from "../../../src/domain/org-id";
 import { insertAgentVersionFromDraft } from "../../../src/infrastructure/agent/agent-version-insert";
 import { PgAidtNativeAgentRepository } from "../../../src/infrastructure/agent/pg-aidt-native-agent-repository";
 import { catalogMarkPublished } from "../../../src/infrastructure/ai-catalog/catalog-publication-ledger";
+import { PgEscalationStore } from "../../../src/infrastructure/agent-interrupts/pg-escalation-store";
 import { addChatMessage } from "../../support/chat-db";
 import { asApp } from "../../support/db";
 import { createBridgePgFixture } from "./real-pg-fixture";
@@ -35,9 +36,10 @@ export async function assertNativeAgentPins(db: DatabasePort) {
       const frozen = version.rows[0]!.id;
       const message = randomUUID();
       await addChatMessage({orgId:f.orgId, id:message, threadId:f.threadId, authorId:f.studentId, body:"Pinned AIDT step"});
+      const runId = randomUUID();
       await asApp(f.orgId, s => s.query(
         "INSERT INTO agent_runs(id,org_id,thread_id,input_message_id,agent_id,agent_version_id,skill_version_ids,model_provider,model_id,status) VALUES($1,$2,$3,$4,$5,$6,'[]','deep-agent','test','queued')",
-        [randomUUID(), f.orgId, f.threadId, message, first, frozen],
+        [runId, f.orgId, f.threadId, message, first, frozen],
       ));
       const platform = toOrgId(PLATFORM_ORG_ID);
       const next = randomUUID();
@@ -63,6 +65,19 @@ export async function assertNativeAgentPins(db: DatabasePort) {
         await session.query("UPDATE agents SET published_version_id=$2 WHERE id=$1 AND org_id IS NULL", [first, next]);
         assert.equal(await staged.accepts(f.orgId, first!), false);
         assert.equal(await staged.accepts(f.orgId, first!, frozen), true);
+        if (stageId === 1) {
+          const interrupt = randomUUID();
+          await inside.withTenant(f.orgId, scoped => scoped.query(
+            "UPDATE agent_runs SET status='awaiting_tool_permission',pending_permission_request_id=$2,pending_tool_name='escalate_matter' WHERE id=$1",
+            [runId, interrupt],
+          ));
+          const store = new PgEscalationStore(inside);
+          const pending = await store.findPendingByInterruptId(f.orgId, interrupt);
+          assert.equal(pending?.runId, runId);
+          const expected = await session.query<{ policy: unknown }>("SELECT escalation_policy AS policy FROM agent_versions WHERE id=$1", [frozen]);
+          assert.deepEqual(pending?.escalationPolicy, expected.rows[0]!.policy);
+          assert.equal(await store.findPendingByInterruptId(f.otherOrgId, interrupt), null);
+        }
         await session.query("UPDATE agents SET published_version_id=NULL WHERE id=$1 AND org_id IS NULL", [first]);
         assert.equal(await staged.accepts(f.orgId, first!, frozen), false);
         throw rollback;

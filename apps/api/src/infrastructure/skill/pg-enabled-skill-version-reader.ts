@@ -24,6 +24,7 @@
  *   结构，理由逐字同 `pg-thread-mounted-skill-reader.ts`）。
  * ⚠ `withTenant` 恰好一次，WHERE 仍显式带 `org_id`——第二道防线。
  */
+import { SKILL_LISTING_JOIN, SKILL_VISIBILITY_COLUMNS, visibleSkillVersionIds, type SkillListingVisibility } from "./wave2-skill-visibility";
 import type { DatabasePort } from "../../application/ports/database.port";
 import type { OrgId } from "../../domain/org-id";
 import { guard } from "../../application/security/permission-filter";
@@ -34,12 +35,13 @@ export class PgEnabledSkillVersionReader implements EnabledSkillVersionReader {
 
   async currentEnabledSkillVersionIds(
     orgId: OrgId,
-    input: { projectId: string | null; threadId: string },
+    input: { projectId: string | null; threadId: string; requesterTeamId?: string | null },
   ) {
     const versionIds = await this.db.withTenant(orgId, async (s) => {
-      const { rows } = await s.query<{ version_id: string }>(
-        `SELECT current.version_id
+      const { rows } = await s.query<SkillListingVisibility & { version_id: string }>(
+        `SELECT current.version_id, ${SKILL_VISIBILITY_COLUMNS}
            FROM skills sk
+           ${SKILL_LISTING_JOIN}
            CROSS JOIN LATERAL (
              SELECT sv.id AS version_id
                FROM skill_versions sv
@@ -53,7 +55,7 @@ export class PgEnabledSkillVersionReader implements EnabledSkillVersionReader {
           WHERE sk.status = 'enabled'
           ORDER BY sk.created_at ASC, sk.id ASC`,
       );
-      return rows.map((row) => row.version_id) as readonly string[];
+      return visibleSkillVersionIds(rows, input.requesterTeamId ?? null);
     });
     // 同 `pg-thread-mounted-skill-reader.ts`：`ref.id` 只是描述性元数据，个人线程用合成 id。
     return guard({ kind: "project", id: input.projectId ?? `personal:${input.threadId}` }, versionIds);

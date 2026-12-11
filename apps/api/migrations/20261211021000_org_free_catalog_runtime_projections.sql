@@ -61,7 +61,7 @@ FROM (
   SELECT 'agent'::text,a.id,COALESCE(cl.org_id,g.org_id,'org-platform'),a.name,a.source_locale,a.updated_at,v.id,
          NULL::text,cl.duty,a.role_label,
          CASE WHEN jsonb_typeof(visible_avatar.value->'alt')='string' THEN visible_avatar.value->>'alt' ELSE NULL END,
-         COALESCE(cl.scope,a.visibility,'org-wide'),cl.owner_team_id
+         COALESCE(cl.scope,CASE WHEN a.visibility='仅某组' THEN 'team-only' ELSE 'org-wide' END),cl.owner_team_id
     FROM agents a
     LEFT JOIN agent_versions v ON v.id=a.published_version_id AND v.agent_id=a.id
     -- A published NULL avatar is intentional; never disclose a newer draft fallback.

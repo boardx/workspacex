@@ -13,6 +13,7 @@
  * 一个 `toolWhitelist` 恒为空、`发布` 都还没提交的 草稿态 agent 不应该出现在那张表里
  * （否则会在未来某条 `listAgents`/能力目录读取路径上让一个不可用的 agent 看起来可用）。
  */
+import { CAPABILITY_GRAPH_VISIBLE_HEAD } from "./capability-graph-visible-head";
 import { readPublishedSkillPins } from "./pg-agent-directory-repository";
 import { PendingSkillBinding } from "@repo/contracts/agent-role";
 import type { DatabasePort } from "../../application/ports/database.port";
@@ -170,11 +171,12 @@ export class PgCreateAgentRepository implements CreateAgentRepository, ListAgent
   async findForCapabilityGraph(orgId: string, agentId: string): Promise<AgentCapabilityGraphRow | null> {
     return this.db.withTenant(toOrgId(orgId), async (session) => {
       const found = await session.query<CapabilityGraphColumnsRow>(
-        `SELECT a.id, a.name, a.role_label, a.skill_mounts, a.tool_whitelist, v.id AS published_version_id, v.skill_version_ids, v.pending_skill_bindings
-           FROM agents a LEFT JOIN agent_versions v
-             ON v.id=a.published_version_id AND v.agent_id=a.id AND v.org_id=a.org_id
-          WHERE a.id = $1 AND a.org_id = $2`,
-        [agentId, orgId],
+        `SELECT a.id, a.name, a.role_label,
+                CASE WHEN g.entity_id IS NOT NULL OR managed.entity_id IS NOT NULL THEN a.skill_mounts ELSE '[]'::jsonb END AS skill_mounts,
+                CASE WHEN g.entity_id IS NOT NULL OR managed.entity_id IS NOT NULL THEN a.tool_whitelist ELSE '[]'::jsonb END AS tool_whitelist,
+                v.id AS published_version_id, v.skill_version_ids, v.pending_skill_bindings
+           ${CAPABILITY_GRAPH_VISIBLE_HEAD}`,
+        [orgId, agentId],
       );
       const row = found.rows[0];
       if (row === undefined) return null;

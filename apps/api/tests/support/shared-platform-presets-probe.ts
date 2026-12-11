@@ -1,6 +1,9 @@
 // @global-scope-fixture table:auth_bootstrap_state: The calling PGlite test destroys its private database after the probe.
 // @global-scope-fixture table:credentials: the migration test removes its disposable PGlite directory in finally.
+import { assertSharedSkillFiles } from "./shared-skill-files-probe";
 import { assertNativeAgentPins } from "../aidt-run-context/support/assert-native-agent";
+import { verifyWorkflowSkillCoordinates } from "./workflow-platform-skills-probe";
+import { verifyCatalogConsumerReads } from "./catalog-consumer-reads-probe";
 import assert from "node:assert/strict";
 import * as storage from "../../src/infrastructure/ai-catalog/catalog-storage";
 import pg from "pg";
@@ -29,13 +32,14 @@ async function main() {
   };
   const userId = "shared-platform-presets-test";
   try {
-    const password = "Valid-Preset-Fixture-12!";
+    const password = randomUUID();
     const passwordHash = await bcrypt.hash(password, 12);
     await owner.withoutTenant(s => s.query(
       "INSERT INTO credentials(user_id,email,display_name,password_hash,email_verified_at) VALUES($1,'preset@local.test','Preset test',$2,now())", [userId, passwordHash],
     ));
     const repo = new PgOrganizationCreationRepository(app);
     const versions = new Set<string>();
+    let presetId: string | undefined;
     const workflow = new PgWorkflowAccess(app);
     for (const orgName of ["First organization", "Second organization"]) {
       const requestId = randomUUID();
@@ -48,6 +52,8 @@ async function main() {
       ));
       assert.equal(result.rows.length, 1);
       const {id, version} = result.rows[0]!;
+      presetId = id;
+      if (versions.size === 0) await assertSharedSkillFiles(app, owner, orgId);
       versions.add(version);
       assert.equal(await workflow.runnableAgentVersion(orgId, userId, id, ""), version);
       assert.equal((await workflow.agentVersionModel(orgId, version))?.modelProvider, "deep-agent");
@@ -89,6 +95,8 @@ async function main() {
         assert.equal((await entry()).enabled, false);
       }
     });
+    await verifyWorkflowSkillCoordinates(owner, app);
+    await verifyCatalogConsumerReads(app,presetId!);
     await assertNativeAgentPins(app);
   } finally {
     await owner.close();

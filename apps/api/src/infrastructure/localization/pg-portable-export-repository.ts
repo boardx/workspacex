@@ -37,11 +37,12 @@ export class PgPortableExportRepository implements PortableExportRepository {
       if (input.kind === "skill") {
         const row = (await s.query<{ stable_name: string; semantic_label: string; content_digest: string; manifest: Record<string, unknown> }>(
           `SELECT sk.stable_name,v.semantic_label,v.manifest,v.content_digest FROM skills sk
-           JOIN skill_versions v ON v.org_id=sk.org_id AND v.skill_id=sk.id AND v.id=$3 AND v.published
-           WHERE sk.org_id=$1 AND sk.id=$2`, [input.orgId,input.entityId,source.versionId])).rows[0];
+           JOIN skill_versions v ON v.org_id IS NULL AND v.skill_id=sk.id AND v.id=$2 AND v.published
+           WHERE sk.org_id IS NULL AND sk.id=$1 AND ($3='org-platform' OR ai_catalog_legacy_version_runnable('skill',sk.id,v.id)
+             OR EXISTS (SELECT 1 FROM ai_catalog_publications p WHERE p.kind='skill' AND p.entity_id=sk.id AND p.version_id=v.id))`, [input.entityId,source.versionId,input.orgId])).rows[0];
         if (!row) return null;
         const files = await s.query<{ path: string; content: Buffer; media_type: string; digest: string }>(
-          "SELECT path,content,media_type,digest FROM skill_version_files WHERE org_id=$1 AND version_id=$2 ORDER BY path", [input.orgId,source.versionId]);
+          "SELECT path,content,media_type,digest FROM skill_version_files WHERE org_id IS NULL AND version_id=$1 ORDER BY path", [source.versionId]);
         const representation = (await s.query<{ representation: string }>(
           "SELECT representation FROM skill_execution_representations WHERE org_id=$1 AND version_id=$2",[input.orgId,source.versionId])).rows[0]?.representation ?? null;
         const definition = restoreSkillExecution({ representation,contentDigest: row.content_digest,manifest: row.manifest,
@@ -55,11 +56,14 @@ export class PgPortableExportRepository implements PortableExportRepository {
       const row = (await s.query<Record<string, unknown> & { stable_name: string; skill_version_ids: string[] }>(
         `SELECT a.stable_name,v.semantic_label,v.instructions,v.instruction_digest,v.model_provider,v.model_id,v.tool_policy,v.skill_version_ids,
          ${Object.values(AGENT_ROLE_COLUMN_OF).map(column => `v.${column}`).join(",")}
-         FROM agents a JOIN agent_versions v ON v.org_id=a.org_id AND v.agent_id=a.id AND v.id=$3
-         WHERE a.org_id=$1 AND a.id=$2`, [input.orgId,input.entityId,source.versionId])).rows[0];
+         FROM agents a JOIN agent_versions v ON v.org_id IS NULL AND v.agent_id=a.id AND v.id=$2 AND v.published_at IS NOT NULL
+         WHERE a.org_id IS NULL AND a.id=$1 AND ($3='org-platform' OR ai_catalog_legacy_version_runnable('agent',a.id,v.id)
+           OR EXISTS (SELECT 1 FROM ai_catalog_publications p WHERE p.kind='agent' AND p.entity_id=a.id AND p.version_id=v.id))`, [input.entityId,source.versionId,input.orgId])).rows[0];
       if (!row) return null;
       const pins = await s.query<{ id: string; content_digest: string }>(
-        "SELECT id,content_digest FROM skill_versions WHERE org_id=$1 AND id=ANY($2::text[]) AND published", [input.orgId,row.skill_version_ids]);
+        `SELECT v.id,v.content_digest FROM skill_versions v WHERE v.org_id IS NULL AND v.id=ANY($2::text[]) AND v.published
+           AND ($1='org-platform' OR ai_catalog_legacy_version_runnable('skill',v.skill_id,v.id)
+             OR EXISTS (SELECT 1 FROM ai_catalog_publications p WHERE p.kind='skill' AND p.entity_id=v.skill_id AND p.version_id=v.id))`, [input.orgId,row.skill_version_ids]);
       const byId = new Map(pins.rows.map(pin => [pin.id, pin.content_digest]));
       // Fail closed on an unavailable pinned dependency; never silently drop a pin.
       if (row.skill_version_ids.some(id => !byId.has(id))) return null;

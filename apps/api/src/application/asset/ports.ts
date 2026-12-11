@@ -30,14 +30,7 @@ export interface AssetDirectoryRecord {
    * `FixtureAssetFileRepository`，没有版本概念，恒为 `null`。
    */
   readonly currentVersionId: string | null;
-  /**
-   * `true` when this snapshot was resolved from the platform-owned org (`org-platform`)
-   * rather than the caller's own org -- see `AssetDirectoryRecord`'s use in
-   * `PgAssetFileRepository` for why this exists (platform skills are read-visible to every
-   * org but writable by none, same rule as every other platform-skill read path). Always
-   * `false` for fixture-backed kinds (`agent`, #787) -- that fixture never distinguished
-   * caller org in the first place.
-   */
+  /** Shared Skill snapshots are read-only through organization asset routes. */
   readonly readOnly: boolean;
 }
 
@@ -70,9 +63,9 @@ export interface AssetRenamedFileRecord extends AssetFileContentRecord {
  */
 export interface AssetFileRepository {
   /** `null` = this (kind, assetId) has no directory -- unknown asset, or a kind out of scope. */
-  getDirectory(orgId: OrgId, assetKind: AssetKind, assetId: string): Promise<AssetDirectoryRecord | null>;
+  getDirectory(orgId: OrgId, assetKind: AssetKind, assetId: string, actorId?: string): Promise<AssetDirectoryRecord | null>;
   /** `null` = the asset has no directory, or the directory has no such path. One outcome for both. */
-  readFile(orgId: OrgId, assetKind: AssetKind, assetId: string, path: string): Promise<AssetFileContentRecord | null>;
+  readFile(orgId: OrgId, assetKind: AssetKind, assetId: string, path: string, actorId?: string): Promise<AssetFileContentRecord | null>;
   /**
    * `WriteAssetFile` (F142) -- persists `body` at `path`, returning the new size. `null` is the
    * SAME collapsed outcome as `readFile`: unknown (kind, assetId), or the directory has no such
@@ -196,7 +189,7 @@ export const REVIEW_CLOCK_REPOSITORY = Symbol("ReviewClockRepository");
  */
 export interface AssetRuntimeLoaderPort {
   /** `null` = same collapsed not-found outcome as `AssetFileRepository.getDirectory`. */
-  loadedFilePaths(orgId: OrgId, assetKind: AssetKind, assetId: string): Promise<readonly string[] | null>;
+  loadedFilePaths(orgId: OrgId, assetKind: AssetKind, assetId: string, actorId?: string): Promise<readonly string[] | null>;
 }
 
 export const ASSET_RUNTIME_LOADER_PORT = Symbol("AssetRuntimeLoaderPort");

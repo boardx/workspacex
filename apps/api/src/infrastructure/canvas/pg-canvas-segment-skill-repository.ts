@@ -57,8 +57,18 @@ export class PgCanvasSegmentSkillRepository implements CanvasSegmentSkillReposit
                 b.run_mode,
                 b.last_run_at
            FROM canvas_segment_skill_bindings b
-           LEFT JOIN skills sk
-             ON sk.org_id = b.org_id AND sk.stable_name = b.skill_key
+           LEFT JOIN LATERAL (
+             SELECT candidate.name FROM skills candidate WHERE candidate.stable_name=b.skill_key
+               AND candidate.org_id IS NULL AND EXISTS (
+                 SELECT 1 FROM skill_versions v WHERE v.skill_id=candidate.id AND v.published AND
+                   (ai_catalog_legacy_version_runnable('skill',candidate.id,v.id) OR EXISTS (
+                     SELECT 1 FROM ai_catalog_publications pub WHERE pub.kind='skill' AND pub.entity_id=candidate.id AND pub.version_id=v.id
+                   ))
+               )
+             ORDER BY EXISTS (SELECT 1 FROM ai_catalog_legacy_access g WHERE g.org_id=b.org_id
+               AND g.kind='skill' AND g.entity_id=candidate.id AND g.version_id IS NULL) DESC, candidate.id
+             LIMIT 1
+           ) sk ON true
           WHERE b.org_id = $1 AND b.agenda_segment_id = $2
           ORDER BY b.skill_key`,
         [orgId, agendaSegmentId],

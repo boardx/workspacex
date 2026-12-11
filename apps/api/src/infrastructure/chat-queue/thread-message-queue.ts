@@ -42,7 +42,7 @@ export class ThreadMessageQueue implements OnModuleInit, OnModuleDestroy {
       return project(row);
     }
     const agentId=input.agentId ?? await this.deps.defaultAgents.resolveDefaultAgentId(orgId);
-    if(!agentId || !await this.deps.publishedAgents.resolvePublished(orgId,agentId)) throw new AgentNotPublishedError();
+    if(!agentId || !await this.deps.publishedAgents.resolvePublished(orgId,agentId,userId)) throw new AgentNotPublishedError();
     const item=await this.deps.db.withTenant(orgId,async s => {
       await s.query(`SELECT id FROM chat_threads WHERE org_id=$1 AND id=$2 FOR UPDATE`,[orgId,threadId]);
       const capacity=await s.query(`SELECT id FROM thread_message_queue WHERE org_id=$1 AND thread_id=$2 AND actor_id=$3 AND status='pending' LIMIT 100`,[orgId,threadId,userId]);

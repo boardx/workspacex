@@ -204,7 +204,8 @@ export async function acceptHumanMessage(
     return { ...existing, reused: true };
   }
 
-  const agentSnapshot = await deps.publishedAgents.resolvePublished(input.orgId, input.agentId);
+  const requesterTeamId = visibility.base.orgLayer?.teamId ?? null;
+  const agentSnapshot = await deps.publishedAgents.resolvePublished(input.orgId, input.agentId, input.userId);
   if (agentSnapshot === null) throw new AgentNotPublishedError();
   // Only persisted server catalog identity can grant the general skill pool.
   const explicitAgent = agentSnapshot.skillScope !== "general";
@@ -212,7 +213,7 @@ export async function acceptHumanMessage(
   // #1559：挂载读在**判权之后、写 run 之前**——判权已在上面 `authorize` 做完，
   // 这里读的是同一条线程的挂载，不构成第二条取数越权面。
   const guardedMounts = await deps.threadMounts.activeMountedSkillVersionIds(input.orgId, {
-    projectId: visibility.thread.projectId, threadId: input.threadId,
+    projectId: visibility.thread.projectId, threadId: input.threadId, requesterTeamId,
   });
   const disclosedMounts = discloseDecided(guardedMounts, visibility.base);
   if (!isDisclosed(disclosedMounts)) throw new MessageThreadNotVisibleError();
@@ -220,7 +221,7 @@ export async function acceptHumanMessage(
   let orgEnabled: readonly string[] = [];
   if (!explicitAgent && agentSnapshot.skillVersionIds.length === 0) {
     const guardedEnabled = await deps.enabledSkills.currentEnabledSkillVersionIds(input.orgId, {
-      projectId: visibility.thread.projectId, threadId: input.threadId,
+      projectId: visibility.thread.projectId, threadId: input.threadId, requesterTeamId,
     });
     const disclosedEnabled = discloseDecided(guardedEnabled, visibility.base);
     if (!isDisclosed(disclosedEnabled)) throw new MessageThreadNotVisibleError();

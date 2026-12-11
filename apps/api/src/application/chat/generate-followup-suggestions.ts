@@ -184,7 +184,7 @@ export async function generateFollowUpSuggestions(
   // 存在性/授权校验：agentId 必须是这个 org 里一个真的已发布的 Agent。
   // 快照的 modelProvider/modelId **不**转给下面的 complete()——见本文件头注
   // 「用哪个 provider 调用」：追问建议固定走 deps.followUpModel。
-  const snapshot = await deps.publishedAgents.resolvePublished(input.orgId, input.agentId);
+  const snapshot = await deps.publishedAgents.resolvePublished(input.orgId, input.agentId, input.userId);
   if (snapshot === null) {
     throw new FollowUpSuggestionsDependencyFailedError("agent has no published version");
   }

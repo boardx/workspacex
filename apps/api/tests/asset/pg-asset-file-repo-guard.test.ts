@@ -24,7 +24,7 @@ const USE_CASES = {
 const repoSource = readFileSync(REPO, "utf8");
 
 /** 本仓储**允许**命名的租户表。多一张就说明这个文件长出了新的读面。 */
-const ALLOWED_TABLES = new Set(["skills", "skill_versions", "skill_version_files"]);
+const ALLOWED_TABLES = new Set(["skills", "skill_versions", "skill_version_files", "ai_catalog_publications", "org_memberships", "visible"]);
 
 function tablesNamedIn(source: string): Set<string> {
   const found = new Set<string>();
@@ -37,9 +37,17 @@ function tablesNamedIn(source: string): Set<string> {
 }
 
 describe("白名单条目的前提：仓储侧", () => {
-  it("只命名允许的三张租户表", () => {
+  it("只查询 Skill 文件、版本和发布记录", () => {
     const unexpected = [...tablesNamedIn(repoSource)].filter((t) => !ALLOWED_TABLES.has(t));
     expect(unexpected).toEqual([]);
+  });
+
+  it("binds both the skill and selected version to an eligible publication or the caller's surviving grant", () => {
+    expect(repoSource).toContain("sk.id=$1");
+    expect(repoSource).toContain("$2::text IS NULL OR v.id=$2");
+    expect(repoSource).toContain("ai_catalog_legacy_version_runnable('skill',sk.id,v.id)");
+    expect(repoSource).toContain("p.kind='skill' AND p.entity_id=sk.id AND p.version_id=v.id");
+    expect(repoSource).toContain("ai_catalog_work_skill_is_verified(sk.id,v.id,v.content_digest)");
   });
 
   /** 正样本：尺子有效——它确实认得出表名，不是恒返回空集。 */

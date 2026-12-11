@@ -1,3 +1,5 @@
+import { isSkillVisibleTo } from "../../domain/skill/visibility-scope";
+import { SKILL_LISTING_JOIN, SKILL_VISIBILITY_COLUMNS, skillRequesterTeam, visibleSkillVersionIds, type SkillListingVisibility } from "../skill/wave2-skill-visibility";
 import { chatPrivacyVisible, chatPrivacyState } from "./aidt-chat-privacy";
 import type {AidtNativeAgents} from "../../application/agent/aidt-native-agent";
 import {attachmentExtractionPresentation} from "../../application/chat/attachment-extraction-presentation";
@@ -360,27 +362,43 @@ export class PgPublishedAgentReader implements PublishedAgentReader, DefaultAgen
     this.schema = schema;
   }
 
-  resolvePublished(orgId: OrgId, agentId: string): Promise<PublishedAgentSnapshot | null> {
+  resolvePublished(orgId: OrgId, agentId: string, viewerUserId?: string): Promise<PublishedAgentSnapshot | null> {
     return this.db.withTenant(orgId, async (s) => {
       const tables = await s.query<{ ready: boolean }>(
         "SELECT to_regclass($1) IS NOT NULL AND to_regclass($2) IS NOT NULL AS ready",
         [`${this.schema}.agents`, `${this.schema}.agent_versions`],
       );
       if (!tables.rows[0]?.ready) return null;
-      const result = await s.query<{
+      const result = await s.query<SkillListingVisibility & {
         agent_id: string; agent_version_id: string; skill_version_ids: unknown;
         model_provider: string; model_id: string; instructions: string; stable_name: string | null;
       }>(
         `SELECT a.id AS agent_id, v.id AS agent_version_id, v.skill_version_ids,
-                v.model_provider, v.model_id, v.instructions, a.stable_name
+                v.model_provider, v.model_id, v.instructions, a.stable_name,
+                COALESCE(cl.scope,CASE WHEN a.visibility='仅某组' THEN 'team-only' ELSE 'org-wide' END) AS visibility,
+                cl.owner_team_id
            FROM "${this.schema}".agents a JOIN "${this.schema}".agent_versions v
              ON ${PUBLISHED_AGENT_VERSION_MATCH}
-          WHERE ${PUBLISHED_AGENT_IN_SCOPE} AND a.id=$2 AND ${PUBLISHED_AGENT_ENABLED}`,
+           LEFT JOIN capability_listings cl ON cl.kind='agent' AND cl.id=a.id AND cl.org_id=$1
+          WHERE ${PUBLISHED_AGENT_IN_SCOPE} AND a.id=$2 AND ${PUBLISHED_AGENT_ENABLED} AND COALESCE(cl.enabled,true)`,
         [orgId, agentId],
       );
       const row = result.rows[0];
       if (!row || !Array.isArray(row.skill_version_ids) ||
           !row.skill_version_ids.every((id) => typeof id === "string")) return null;
+      const teamId = row.visibility === "team-only" || row.skill_version_ids.length > 0
+        ? await skillRequesterTeam(s, orgId, viewerUserId) : null;
+      if (!isSkillVisibleTo({ visibility: row.visibility, ownerTeamId: row.owner_team_id, requesterTeamId: teamId })) return null;
+      if (row.skill_version_ids.length > 0) {
+        const pins = await s.query<SkillListingVisibility & { version_id: string }>(
+          `SELECT v.id AS version_id, ${SKILL_VISIBILITY_COLUMNS}
+             FROM "${this.schema}".skill_versions v JOIN "${this.schema}".skills sk ON sk.id=v.skill_id
+             ${SKILL_LISTING_JOIN}
+            WHERE v.id=ANY($1::text[])`, [row.skill_version_ids],
+        );
+        const visible = new Set(visibleSkillVersionIds(pins.rows, teamId));
+        if (row.skill_version_ids.some(id => !visible.has(id))) return null;
+      }
       return {
         agentId: row.agent_id, agentVersionId: row.agent_version_id,
         skillVersionIds: row.skill_version_ids as string[],

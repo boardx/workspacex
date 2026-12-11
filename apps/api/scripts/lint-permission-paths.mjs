@@ -449,7 +449,7 @@ const ALLOWLIST = new Map([
   ],
   [
     "src/infrastructure/asset/pg-asset-file-repository.ts",
-    "#785 GetAssetDirectory/ReadAssetFile/WriteAssetFile/DeleteAssetFile/RenameAssetFile (uc-23-3, `skill` kind): NOT a case of skill content reaching a requester with no decision attached -- it is F141/F142/F143's OWN signed-off gate, unchanged by this file, and DIFFERENT in kind from the `acl_bindings`-governed Artifact/Segment content R7 is about. `get-asset-directory.ts`'s own header states the design explicitly: 'The org-membership check is the WHOLE requester gate here, deliberately' -- the contract's `err` union for these five operations is exactly `[\"ORG_SCOPE_DENIED\", ...]`, with no finer-grained permission code, because uc-23-3 is a back-office maintainer tool (browse/edit an asset's own file tree), not the general content-disclosure surface `decideCapabilityVisibility`/`discloseDecided` gates for `getSkillDetail`. Every one of the five use cases (`get-asset-directory.ts`/`read-asset-file.ts`/`write-asset-file.ts`/`delete-asset-file.ts`/`rename-asset-file.ts`) calls `IdentityRepository.findOrgMembership` and throws `AssetOrgScopeDeniedError` BEFORE this repository is ever reached -- same ordering as the F119/F124/F125 entries above, just against org membership instead of a project role, because that is the whole of what this contract was signed off to check. `writeFile`/`deleteFile`/`renameFile` additionally sit behind their own `editableBy`/root-file gates in the use case, also before this repository runs. What changed in #785 versus F141 is only WHERE the bytes for `skill` live (real `skill_versions`/`skill_version_files` instead of an in-memory fixture) -- not who may ask for them, which this PR does not touch. ⚠ The exemption is valid ONLY while (a) this file names no tenant table other than `skills`/`skill_versions`/`skill_version_files`, (b) it never calls `withoutTenant`, and (c) all five use cases still call `findOrgMembership` before their first call into this repository -- so it is not left as a claim: `tests/asset/pg-asset-file-repo-guard.test.ts` parses all six files and fails on a fifth table, on `withoutTenant`, or on the org-membership check disappearing or moving after the repository call in any of the five use cases. If that test is ever deleted, this entry must go with it.",
+    "#785 Member asset routes check org membership before accessing Skill snapshots. The reader uses caller RLS, requires a surviving historical grant or an eligible exact platform publication, and reads bytes by version ID. Tenant writes are denied. tests/asset/pg-asset-file-repo-guard.test.ts checks the SQL and membership boundaries; shared-skill-files-probe exercises published, unpublished and withdrawn versions.",
   ],
   [
     "src/infrastructure/agent-run/pg-file-retrieval.ts",
@@ -602,6 +602,10 @@ const ALLOWLIST = new Map([
   [
     "src/infrastructure/telemetry/pg-telemetry-facts.ts",
     "D9 客户实例运行信号（S2 契约 D27 签核，#4068）：这里经 `kernel_queue_depth_for_report()` 只为得到**一个实例级计数**（待处理队列深度：函数体内对 `ingestion_outbox` 做 `count(*)`；该表 RLS FORCE，withoutTenant 直读恒 0，#4225），从不返回任何行、任何列值或任何组织可识别的信息；`JOIN organizations ... kind = 'organization'` 是排除 personal-local 组织（契约要求）的判定本身，不是披露。没有 actor、没有 ObjectRef 可推——这是实例对运营面的健康信号，不是任何成员对内容的读取，`guard()` 表达不了、也不该表达。⚠ 豁免仅在以下同时成立时有效：(a) 本文件只出现 `TELEMETRY_FACT_TABLES` 列出的表（两张非租户表 `service_uptime_checks` / `_kernel_migrations` + E3 的 `kernel_first_value_facts_for_report()`、benchmark 的 `kernel_benchmark_counts_for_report()`、usage 的 `kernel_usage_counts_for_report()` 与 queueDepth 的 `kernel_queue_depth_for_report()` 四个函数）；(b) 每条租户表 SQL 只做聚合计数；(c) 按组织的 SQL 必带 `kind='organization'` 连接；(d) E3 第一个价值时刻事实只经 `kernel_first_value_facts_for_report()` 读——函数体内限定 `org_kind = 'organization'`、SELECT 列表不含 `org_id`（只回 dense_rank 序号），本文件不直接读 `first_value_facts`，取回的事实只在内存里经契约 `aggregateFirstValueFunnel`/`firstValueMedianMinutes` 折成计数后才进报告。(e) benchmark 的 `runsPerSeatPerWeek` 只经 `kernel_benchmark_counts_for_report(start, end)` 读——函数体内每个子查询都 JOIN organizations 限定 `kind = 'organization'`、只回 `count(*)` / `count(DISTINCT user_id)` 两个计数，本文件不直接读 `agent_runs` / `org_memberships`（`tests/telemetry/telemetry-benchmark-facts.test.ts` 逐条断言并配反例）。(f) usage 分节只经 `kernel_usage_counts_for_report(start, end)` 读（#4226）——函数体内每个子查询都 JOIN organizations 限定 `kind = 'organization'`、只回 count / sum / 按能力编号分组的计数，本文件不直接读 `agent_runs` / `token_usage_events` / `skill_versions`（`tests/telemetry/telemetry-usage-facts.test.ts` 逐条断言并配反例）。(g) `queueDepth` 只经 `kernel_queue_depth_for_report()` 读——函数体只有一个 JOIN organizations 限定 `kind = 'organization'` 的 `count(*)`，本文件不直接读 `ingestion_outbox`（`tests/telemetry/telemetry-queue-depth-facts.test.ts` 断言并配反例）。`tests/telemetry/telemetry-no-content-tables.test.ts` 逐条解析本文件与该迁移断言这些，并用反例（读 `chat_messages`、函数回 `org_id`）证明会红。那个测试若被删除，本条目必须一并删除。",
+  ],
+  [
+    "src/infrastructure/agent/capability-graph-visible-head.ts",
+    "A shared FROM/WHERE fragment for the graph and pin readers. It opens no connection and selects no payload. Both callers bind the tenant and exact agent ID inside withTenant; the fragment enforces an exact published head, a historical tenant entitlement, or operational platform management. The table set and grant conditions are checked in tests/agent-runtime/create-agent-repo-guard.test.ts, with app_rw behavior in tests/support/catalog-consumer-reads-probe.ts.",
   ],
   [
     "src/infrastructure/agent/pg-agent-directory-repository.ts",
@@ -831,6 +835,20 @@ for (const root of ROOTS) {
     }
     // #3249: like the admin model-pool GET, this is administrator governance,
     // not ACL visibility. The exact exception is conditional on mechanical checks.
+    if (rel === "src/infrastructure/skill/wave2-skill-visibility.ts") {
+      const refs = [...body.matchAll(SQL_REF)].map(match => match[1].toLowerCase());
+      const permitted = ["capability_listings", "org_memberships", "agent_runs", "chat_messages"];
+      if (refs.some(table => !permitted.includes(table)) || /withoutTenant|\b(?:INSERT|UPDATE|DELETE)\s/i.test(body)
+        || !body.includes("skill_listing.org_id=current_setting('app.current_org',true)")
+        || !body.includes("membership.org_id=$1 AND membership.user_id=COALESCE")
+        || !body.includes("m.org_id=r.org_id AND m.id=r.input_message_id")
+        || !body.includes("WHERE r.org_id=$1 AND r.id=$3 AND m.author_kind='human'")
+        || !body.includes("isSkillVisibleTo({") || !existsSync(join(API, "tests/support/team-skill-visibility-probe.ts"))) {
+        console.error(`✗ ${rel}: Skill scope projection or trusted actor lookup exceeds its tenant-bound metadata contract`);
+        fail++;
+      }
+      continue;
+    }
     if (rel === SKILL_FILE_EDIT_PATH) {
       const errors = checkSkillFileEditBoundary(body, readFileSync(join(API, "src/application/skill/edit-skill-files.ts"), "utf8"));
       if (!existsSync(join(API, "scripts/tests/skill-file-edit-boundary.test.mjs"))) errors.push("permission counterexamples missing");

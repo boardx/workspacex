@@ -95,6 +95,9 @@ it("preserves cross-tenant namesakes and pinned IDs while only exposing released
         ('b','agent-a','ai','bob','[]','{}','{}',true);
     `);
     await db.exec(migration("20261211021000_org_free_catalog_runtime_projections"));
+    const referenceGuard = migration("20261211022000_catalog_tenant_reference_authorization");
+    await db.exec(referenceGuard);
+    await db.exec(referenceGuard);
 
     await db.exec("RESET ROLE; SET ROLE app_rw; SET app.current_org = 'org-platform'");
     expect((await db.query("SELECT agent_id,input FROM ai_catalog_agent_drafts")).rows)
@@ -120,12 +123,28 @@ it("preserves cross-tenant namesakes and pinned IDs while only exposing released
     await expect(db.exec("INSERT INTO skills VALUES ('new',NULL,'new','new','enabled','user',now(),now())"))
       .rejects.toThrow(/row-level security/);
     await db.exec("SET app.current_org = 'a'");
+    const mount = (id: string, skill: string, version: string) => db.query(
+      `INSERT INTO skill_mounts(id,org_id,target_kind,target_id,skill_id,skill_version_id,mount_path,enabled,mounted_by)
+       VALUES($1,'a','repository','a',$2,$3,$4,true,'u')`, [id, skill, version, "/skills/" + id],
+    );
+    await mount("shared","skill-org-platform","v-org-platform");
+    await mount("local","skill-a","v-a");
+    await expect(mount("unrelated","skill-b","v-b")).rejects.toThrow(/outside the active organization/);
+    await expect(db.exec("UPDATE skill_mounts SET skill_id='skill-b',skill_version_id='v-b' WHERE id='shared'"))
+      .rejects.toThrow(/outside the active organization/);
+    await expect(db.exec(`INSERT INTO skill_contract_reviews(id,org_id,skill_id,version_id,submitter_id,reviewer_id,decision,reason,risk_acks)
+      VALUES('unrelated-review','a','contract-b','cv-b','u','r','approve','review','[]')`))
+      .rejects.toThrow(/outside the active organization/);
     const runnable = "SELECT ai_catalog_legacy_version_runnable('skill','skill-a','v-a') AS allowed";
     expect((await db.query(runnable)).rows).toEqual([{ allowed: true }]);
     await db.exec("SET app.current_org = 'org-platform'");
     await db.exec("UPDATE skills SET status='disabled' WHERE id='skill-org-platform'");
     await db.exec("SET app.current_org = 'a'");
     expect((await db.query(runnable)).rows).toEqual([{ allowed: false }]);
+    await expect(mount("withdrawn","skill-a","v-a")).rejects.toThrow(/outside the active organization/);
+    await db.exec("UPDATE skill_mounts SET enabled=false WHERE id='shared'");
+    expect((await db.query("SELECT skill_version_id FROM skill_mounts WHERE id='shared'")).rows)
+      .toEqual([{ skill_version_id: "v-org-platform" }]);
     expect((await db.query("SELECT id FROM skill_versions WHERE id='v-a'")).rows).toEqual([{ id: "v-a" }]);
     expect((await db.query("SELECT ai_catalog_legacy_version_runnable('agent','agent-a','av-a') AS allowed")).rows)
       .toEqual([{ allowed: true }]);

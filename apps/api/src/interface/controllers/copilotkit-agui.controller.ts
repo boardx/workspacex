@@ -697,12 +697,13 @@ export class CopilotkitAguiController {
     orgId: OrgId,
     agentIdParam: string | undefined,
     agentIdSource: string | undefined,
+    viewerUserId: string,
   ): Promise<string> {
     const requested = agentIdParam?.trim();
     const isEnvDefault = agentIdSource?.trim() === "env-default";
     if (requested !== undefined && requested !== "" && !isEnvDefault) return requested;
     if (requested !== undefined && requested !== "" && isEnvDefault) {
-      const resolved = await this.publishedAgents.resolvePublished(orgId, requested);
+      const resolved = await this.publishedAgents.resolvePublished(orgId, requested, viewerUserId);
       if (resolved !== null) return requested;
       this.logger.info(
         "copilotkit-v2: COPILOTKIT_V2_AGENT_ID 配置有误——该值在本 org 下解析不到已发布 agent"
@@ -725,7 +726,7 @@ export class CopilotkitAguiController {
   ): Promise<void> {
     assertPrincipal(principal);
     const agentId = await this.resolveEffectiveAgentId(
-      toOrgId(principal.orgId), agentIdParam, agentIdSourceParam,
+      toOrgId(principal.orgId), agentIdParam, agentIdSourceParam, principal.userId,
     );
 
     const requestedExplicitAgent = Boolean(agentIdParam?.trim()) && agentIdSourceParam?.trim() !== "env-default";

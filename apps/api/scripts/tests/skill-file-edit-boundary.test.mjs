@@ -6,9 +6,9 @@ const repo = readFileSync(new URL('../../src/infrastructure/skill/pg-skill-file-
 const app = readFileSync(new URL('../../src/application/skill/edit-skill-files.ts', import.meta.url), 'utf8');
 test('reviewed administrator read/write boundary passes', () => assert.deepEqual(checkSkillFileEditBoundary(repo, app), []));
 for (const [name, before, after] of [
- ['other table', 'FROM skill_versions', 'FROM credentials'],
- ['cross tenant', 'AND org_id=$2 ORDER BY path', 'ORDER BY path'],
- ['false tenant argument', '[version.id, version.org_id]', '[version.id, input.actorId]'],
+ ['wrong source', '../asset/pg-asset-file-repository', './some-other-reader'],
+ ['unbound version', 'session, input.skillId, input.versionId', 'session, input.skillId'],
+ ['unexpected write', 'throw new SkillFileEditError("EDIT_READ_ONLY")', 'return this.db.withTenant(input.orgId)'],
  ['unscoped session', 'this.db.withTenant', 'this.db.withoutTenant'],
  ['new read method', '  async read(', '  async leak() { return []; }\n  async read('],
  ['getter database escape', '  async read(', '  get unguardedDatabase() { return this.db; }\n  async read('],

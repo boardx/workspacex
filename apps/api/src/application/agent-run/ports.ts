@@ -427,6 +427,8 @@ export interface PendingWriteback {
   readonly citations?: readonly NewAssistantCitation[];
 }
 
+export type SkillExecutionViewer = string | { readonly parentRunId: string } | null;
+
 export interface AgentRunStore {
   /** #4227 —— `wx_cite` 的 run 引用账本，语义见 `standard-cite.ts` 的 `RunCitationLedger`。 */
   appendRunCitations?(orgId: OrgId, runId: string, items: readonly RunCitation[]): Promise<readonly string[] | null>;
@@ -457,6 +459,7 @@ export interface AgentRunStore {
   readPinnedSkills(
     orgId: OrgId,
     versionIds: readonly string[],
+    viewer?: SkillExecutionViewer,
   ): Promise<readonly PinnedSkillContent[]>;
 
   appendStep(orgId: OrgId, step: AppendedRunStep): Promise<void>;

@@ -28,7 +28,7 @@ export interface PublishedAgentSnapshot {
 
 /** Consumer boundary implemented by the durable Agent catalog from #417. */
 export interface PublishedAgentReader {
-  resolvePublished(orgId: OrgId, agentId: string): Promise<PublishedAgentSnapshot | null>;
+  resolvePublished(orgId: OrgId, agentId: string, viewerUserId?: string): Promise<PublishedAgentSnapshot | null>;
 }
 
 export const PUBLISHED_AGENT_READER = Symbol("PublishedAgentReader");
@@ -100,10 +100,11 @@ export interface ThreadMountedSkillReader {
    *
    * `projectId` 与本文件其余读口一样只是 `Guarded` 的描述性元数据；个人线程
    *   （`projectId === null`）用合成 id，同 `findAccepted` 的先例。
+   *   requesterTeamId 来自服务端线程授权的组织成员身份。缺失时只允许 org-wide。
    */
   activeMountedSkillVersionIds(
     orgId: OrgId,
-    input: { projectId: string | null; threadId: string },
+    input: { projectId: string | null; threadId: string; requesterTeamId?: string | null },
   ): Promise<Guarded<readonly string[]>>;
 }
 
@@ -136,7 +137,7 @@ export const THREAD_MOUNTED_SKILL_READER = Symbol("ThreadMountedSkillReader");
 export interface EnabledSkillVersionReader {
   currentEnabledSkillVersionIds(
     orgId: OrgId,
-    input: { projectId: string | null; threadId: string },
+    input: { projectId: string | null; threadId: string; requesterTeamId?: string | null },
   ): Promise<Guarded<readonly string[]>>;
 }
 

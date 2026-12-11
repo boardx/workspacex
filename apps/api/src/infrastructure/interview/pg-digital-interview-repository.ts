@@ -273,12 +273,15 @@ export class PgDigitalInterviewRepository implements DigitalInterviewRepository 
                 p.material_context_pack_id, p.material_version
            FROM agents a
            JOIN agent_versions v
-             ON v.org_id=a.org_id AND v.agent_id=a.id AND v.id=a.published_version_id
+             ON v.org_id IS NULL AND v.agent_id=a.id AND v.id=a.published_version_id AND v.published_at IS NOT NULL
            JOIN capability_listings c
-             ON c.org_id = a.org_id AND c.id = a.id AND c.kind = 'agent'
+             ON c.org_id = $1 AND c.id = a.id AND c.kind = 'agent'
            JOIN digital_expert_profiles p
-             ON p.org_id = a.org_id AND p.agent_id = a.id
-          WHERE a.org_id = $1 AND a.status = 'enabled' AND a.publish_state = '运行中'
+             ON p.org_id = c.org_id AND p.agent_id = a.id
+          WHERE a.org_id IS NULL AND a.status = 'enabled' AND a.publish_state = '运行中'
+            AND (ai_catalog_legacy_version_runnable('agent',a.id,v.id) OR EXISTS (
+              SELECT 1 FROM ai_catalog_publications pub WHERE pub.kind='agent' AND pub.entity_id=a.id AND pub.version_id=v.id
+            ))
             AND c.enabled = true
             AND ($3::text IS NULL OR $3 = ANY(p.domains))
             AND (c.scope = 'org-wide' OR c.owner_team_id = (

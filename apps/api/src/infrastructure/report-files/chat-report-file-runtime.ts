@@ -43,7 +43,7 @@ export class ChatReportFileRuntime implements ReportFileChatRuntime {
     if (!visible?.currentVersionId) throw new ReportFileError('SKILL_UNAVAILABLE');
     // Only the authorized catalog's current official version is read; acceptance additionally
     // checks it against the actual General Agent's existing authorized version pool.
-    const [selected] = await this.deps.runs.readPinnedSkills(actor.orgId, [visible.currentVersionId]);
+    const [selected] = await this.deps.runs.readPinnedSkills(actor.orgId, [visible.currentVersionId], actor.userId);
     const digest = selected?.package?.files.find(file => file.path === 'SKILL.md')?.digest;
     if (selected?.stableName !== stableName || selected.package?.skillId !== official.skillId || !digest)
       throw new ReportFileError('SKILL_UNAVAILABLE');
@@ -53,7 +53,7 @@ export class ChatReportFileRuntime implements ReportFileChatRuntime {
     const actor = record.actor;
     const agentId = await this.deps.agents.resolveDefaultAgentId(actor.orgId);
     if (!agentId) throw new ReportFileError('SKILL_UNAVAILABLE');
-    const published = await this.deps.messages.publishedAgents.resolvePublished(actor.orgId, agentId);
+    const published = await this.deps.messages.publishedAgents.resolvePublished(actor.orgId, agentId, actor.userId);
     if (!published || published.skillScope !== 'general' || published.modelProvider !== 'deep-agent') throw new ReportFileError('SKILL_UNAVAILABLE');
     const threadId = record.threadId ?? (await mutateThread(this.deps.threads, {
       ...actor, op: 'create', projectId: null, threadId: null, groupId: null,
