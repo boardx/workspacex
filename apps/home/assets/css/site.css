@@ -1568,6 +1568,7 @@ p, .lead, .keyline { hanging-punctuation: first last; }
 }
 .door__then { font-size: var(--t-small); color: var(--fg-dim); }
 .door__then em { font-style: normal; color: var(--fg-soft); }
+.download__actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 0.85rem; }
 @media (min-width: 53.75rem) {
   .doors { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
