@@ -446,7 +446,7 @@ export default {
   'download.mac.checksum': 'SHA-256 校验',
   'download.win.tag': 'Windows · 64 位 x64',
   'download.win.title': 'WorkspaceX Windows 版（v0.3.14）',
-  'download.win.req': '适用于 64 位 Windows 10 或 11 轻量便携包，解压运行 WorkspaceX.exe，大模型按需下载。',
+  'download.win.req': '适用于 64 位 Windows 10 或 11，标准安装程序一键安装，大模型在应用内按需下载。',
   'download.win.action': '下载 Windows 安装包',
   'download.win.checksum': 'SHA-256 校验',
   'footer.download': '下载桌面版',
