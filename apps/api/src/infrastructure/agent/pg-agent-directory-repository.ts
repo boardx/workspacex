@@ -45,10 +45,15 @@ const SELECT = `
     FROM agents a
     JOIN agent_versions v
       ON v.id = a.published_version_id AND v.agent_id = a.id
-    JOIN capability_listings cl
-      ON cl.id = a.id
-   WHERE cl.org_id IN ($1,$2) AND a.status = 'enabled' AND cl.kind = 'agent'
-     AND cl.scope = 'org-wide' AND cl.enabled = true`;
+    LEFT JOIN capability_listings cl
+      ON cl.id = a.id AND cl.org_id IN ($1,$2) AND cl.kind = 'agent'
+   WHERE a.status = 'enabled' AND v.published_at IS NOT NULL AND (
+     (a.publish_state='运行中' AND a.visibility='全组织可用' AND EXISTS (
+       SELECT 1 FROM ai_catalog_publications pub
+       WHERE pub.kind='agent' AND pub.entity_id=a.id AND pub.version_id=v.id
+     ))
+     OR (cl.scope='org-wide' AND cl.enabled AND ai_catalog_legacy_version_runnable('agent',a.id,v.id))
+   )`;
 
 /** `agents.skill_mounts` 是 `[{skillId, skillVersion}]` jsonb；形状不对的元素直接跳过（容错读，不抛）。 */
 function skillIdsOf(raw: unknown): string[] {

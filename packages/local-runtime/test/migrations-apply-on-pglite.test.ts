@@ -28,9 +28,10 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import pgClient from "pg";
 import { PGlite } from "@electric-sql/pglite";
-import { DB_NAME, DB_OWNER_ROLE, resolveLocalConfig } from "../src/config";
+import { DB_NAME, DB_OWNER_ROLE, databaseEnv, resolveLocalConfig } from "../src/config";
 import { ensureDatabaseExists, startPgliteServer, type PgliteHandle } from "../src/pglite-server";
-import { verifyFreshPlatformPresets } from "./shared-platform-presets";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { runMigrations } from "../src/seeds";
 
 const REPO_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
@@ -67,7 +68,10 @@ describe("全新安装的数据库", () => {
       await ensureDatabaseExists(join(dataDir, "pgdata"));
       pg = await startPgliteServer({ dataDir: join(dataDir, "pgdata"), port, username: DB_OWNER_ROLE });
       await runMigrations(c, (l) => lines.push(l));
-      await verifyFreshPlatformPresets(c);
+      await promisify(execFile)("pnpm", ["exec", "tsx", "--tsconfig", "tsconfig.json", "tests/support/shared-platform-presets-probe.ts"], {
+        cwd: join(REPO_ROOT, "apps/api"),
+        env: { ...process.env, ...databaseEnv(c) },
+      });
       // Community/local mode must still create accounts after billing migrations,
       // with the online accounting epoch dormant. Exercise the actual INSERT trigger.
       const client = new pgClient.Client({host:"127.0.0.1",port,user:DB_OWNER_ROLE,password:"local",database:DB_NAME});
@@ -78,35 +82,6 @@ describe("全新安装的数据库", () => {
         await client.query("INSERT INTO credentials(user_id,email,display_name,password_hash) VALUES($1,'billing-probe@local.test','Local billing probe','$2b$12$test-fixture-already-hashed')",[userId]);
         const wallets=await client.query("SELECT count(*)::int AS n FROM credit_wallets WHERE owner_type='user' AND owner_id=$1",[userId]);
         expect(wallets.rows[0].n).toBe(0);
-        await client.query("INSERT INTO organizations(id,name,kind,status,model_policy) VALUES('org-platform','Platform','platform','active','any') ON CONFLICT DO NOTHING");
-        await client.query("SET LOCAL ROLE app_rw");
-        await client.query("SET LOCAL app.current_org='org-platform'");
-        const sql = {
-          query: async <R>(statement: string, params?: readonly unknown[]) => ({
-            rows: (await client.query(statement, params ? [...params] : undefined)).rows as R[],
-          }),
-        };
-        const storage = await import("../../../apps/api/src/infrastructure/ai-catalog/catalog-storage");
-        const definitions = [
-          { kind: "agent" as const, input: { name: "Catalog probe", description: "Probe", instructions: "Assist with work", modelId: null } },
-          { kind: "skill" as const, input: { name: "Catalog probe", stableName: "probe-test", description: "Probe", content: "# Probe" } },
-        ];
-        for (const definition of definitions) {
-          const { kind } = definition;
-          const scope = "org-platform";
-          const { id } = await storage.catalogWrite(sql, scope, userId, definition);
-          const entry = async () => (await storage.catalogEntries(sql, scope, kind, 1, 0, id))[0]!;
-          await storage.catalogMarkManaged(sql, kind, id);
-          expect((await entry()).orgId).toBeNull();
-          await storage.catalogWrite(sql, scope, userId, definition, id);
-          const release = await storage.catalogPublish(sql, scope, userId, kind, id);
-          await storage.catalogMarkPublished(sql, kind, id, release.versionId, userId);
-          const row = await entry();
-          expect(row.published).toBe(true);
-          expect((await storage.catalogDefinition(sql, scope, row)).input.name).toBe("Catalog probe");
-          await storage.catalogDisable(sql, scope, kind, id);
-          expect((await entry()).enabled).toBe(false);
-        }
         await client.query("ROLLBACK");
       } finally { await client.end(); }
 

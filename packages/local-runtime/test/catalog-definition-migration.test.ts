@@ -71,6 +71,7 @@ it("preserves cross-tenant namesakes and pinned IDs while only exposing released
     // Exercise the read-only inventory including the SELECTs psql's gexec would run.
     const inventory = readFileSync(new URL("../../../apps/api/scripts/catalog-ownership-inventory.sql", import.meta.url), "utf8");
     const [queries, end] = inventory.split("\\gexec");
+    if (!queries || !end) throw new Error("Inventory must include a gexec section and transaction close");
     await db.exec("RESET ROLE");
     const report = await db.exec(queries);
     const references = report.at(-1)?.rows as { format: string }[];
@@ -81,6 +82,20 @@ it("preserves cross-tenant namesakes and pinned IDs while only exposing released
     const upgrade = migration("20261211020000_org_free_catalog_definitions");
     await db.exec(upgrade);
     await db.exec(upgrade);
+    // Board delegation is tenant-scoped even when the pinned definition is shared.
+    await db.exec(`
+      ALTER TABLE agents ADD source_locale text DEFAULT 'en', ADD role_label text, ADD avatar jsonb;
+      ALTER TABLE agent_versions ADD avatar jsonb;
+      ALTER TABLE skills ADD source_locale text DEFAULT 'en';
+      ALTER TABLE capability_listings ADD duty text, ADD owner_team_id text;
+      CREATE TABLE whiteboard_actor_identities(org_id text,actor_id text,kind text,delegated_by text,
+        scopes jsonb,model_snapshot jsonb,skill_snapshot jsonb,enabled boolean);
+      INSERT INTO whiteboard_actor_identities VALUES
+        ('a','agent-a','ai','alice','[]','{}','{}',true),
+        ('b','agent-a','ai','bob','[]','{}','{}',true);
+    `);
+    await db.exec(migration("20261211021000_org_free_catalog_runtime_projections"));
+
     await db.exec("RESET ROLE; SET ROLE app_rw; SET app.current_org = 'org-platform'");
     expect((await db.query("SELECT agent_id,input FROM ai_catalog_agent_drafts")).rows)
       .toEqual([{ agent_id: "agent-a", input: { name: "pending" } }]);
@@ -88,6 +103,9 @@ it("preserves cross-tenant namesakes and pinned IDs while only exposing released
     expect((await db.query("SELECT id FROM skill_versions WHERE org_id IS NULL AND published")).rows).toHaveLength(3);
     await expect(db.exec("UPDATE skills SET org_id='a' WHERE id='skill-a'")).rejects.toThrow(/catalog_unowned/);
     await db.exec("SET app.current_org = 'a'");
+    const boardPin = "SELECT whiteboard_lock_ai_runtime($1,'agent-a',$2)->>'agentVersionId' AS version";
+    expect((await db.query(boardPin, ["a","alice"])).rows).toEqual([{ version: "av-a" }]);
+    expect((await db.query("SELECT current_setting('app.current_org') AS org")).rows).toEqual([{ org: "a" }]);
     expect((await db.query("SELECT id,state,org_id FROM skill_contract_versions")).rows)
       .toEqual([{ id: "cv-a", state: "待审核", org_id: null }]);
     expect((await db.query("SELECT id,org_id,version_id FROM skill_contract_reviews")).rows)
@@ -121,6 +139,7 @@ it("preserves cross-tenant namesakes and pinned IDs while only exposing released
     await db.exec("SET app.current_org = 'b'");
     expect((await db.query("SELECT id FROM skill_contracts WHERE id='contract-a'")).rows).toEqual([{ id: "contract-a" }]);
     expect((await db.query("SELECT id FROM agent_versions WHERE id='av-old'")).rows).toEqual([]);
+    expect((await db.query(boardPin, ["b","bob"])).rows).toEqual([{ version: null }]);
   } finally {
     await db.close();
   }

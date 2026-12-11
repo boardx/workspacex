@@ -44,11 +44,14 @@ export class PgEnabledSkillVersionReader implements EnabledSkillVersionReader {
              SELECT sv.id AS version_id
                FROM skill_versions sv
               WHERE sv.skill_id = sk.id AND sv.published
+            AND (ai_catalog_legacy_version_runnable('skill',sk.id,sv.id) OR EXISTS (
+              SELECT 1 FROM ai_catalog_publications pub
+              WHERE pub.kind='skill' AND pub.entity_id=sk.id AND pub.version_id=sv.id
+            ))
               ORDER BY sv.created_at DESC LIMIT 1
            ) AS current
           WHERE sk.status = 'enabled'
           ORDER BY sk.created_at ASC, sk.id ASC`,
-
       );
       return rows.map((row) => row.version_id) as readonly string[];
     });

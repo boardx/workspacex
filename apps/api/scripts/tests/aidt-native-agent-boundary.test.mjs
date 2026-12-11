@@ -9,7 +9,9 @@ test("only scoped Agent trust metadata after entity authorization is admitted", 
   assert.deepEqual(checkAidtNativeAgent(source, controller), []);
 });
 for (const [name, before, after] of [
-  ["cross tenant", "v.org_id=a.org_id", "true"],
+  ["cross tenant", "v.org_id IS NOT DISTINCT FROM a.org_id", "true"],
+  ["unpublished Skill", "pub.version_id=v.id", "true"],
+  ["wrong tenant mount", "m.version_id = ANY(v.skill_version_ids)", "true"],
   ["wrong pinned Agent", "v.agent_id=a.id", "true"],
   ["unpublished Agent", "a.published_version_id IS NOT NULL", "true"],
   ["cross thread", "m.thread_id=$2", "true"],

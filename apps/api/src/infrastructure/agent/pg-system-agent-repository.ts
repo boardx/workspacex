@@ -9,6 +9,10 @@ import { insertAgentVersionFromDraft } from "./agent-version-insert";
 
 const sha256 = (value: string): string => createHash("sha256").update(value).digest("hex");
 
+export function systemAgentId(stableName: string): string {
+  return `agent-system-${sha256(stableName)}`;
+}
+
 /** Server-authored preset used for the shared catalog definition and its frozen version. */
 export interface SystemAgentTemplate {
   readonly stableName: string;
@@ -51,7 +55,7 @@ export async function ensureSystemAgent(
 ): Promise<EnsureSystemAgentResult> {
   // Only server-authored templates enter this path. Historical tenant definitions can
   // share a stable name, so never adopt or publish an existing row by name.
-  const agentId = `agent-system-${sha256(template.stableName)}`;
+  const agentId = systemAgentId(template.stableName);
   const author = "system:platform-presets";
   const platform = toOrgId(PLATFORM_ORG_ID);
   const existingPlatform = await db.withTenant(platform, s =>
@@ -87,42 +91,6 @@ export async function ensureSystemAgent(
     await catalogMarkManaged(s, "agent", agentId);
     await catalogMarkPublished(s, "agent", agentId, versionId, author);
     return { agentId, created: true };
-  });
-}
-
-/**
- * 追认修好一个已存在但 `model_provider` 已过期（部署态 env 是后配的，或者干脆改了）
- * 的系统 agent——同 `backfill-default-agents.ts` 的"第二遍：repair"那一段，抽成通用
- * 函数以便 deep-research 的 backfill 复用同一份写路径。发布新版本，不 UPDATE
- * 已存在的 `agent_versions` 行（该表对 app_rw 只 GRANT SELECT,INSERT，见
- * `wave2_agent_starter_import.sql`——版本不可变，靠发布新版本修正）。
- */
-export async function republishSystemAgentVersion(
-  db: DatabasePort,
-  template: Pick<SystemAgentTemplate, "instructions">,
-  input: {
-    readonly orgId: string;
-    readonly agentId: string;
-    readonly creatorId: string;
-    readonly provider: string;
-    readonly modelId: string;
-    readonly semanticLabel: string;
-    readonly now: Date;
-  },
-): Promise<void> {
-  const versionId = `agent-version-${randomUUID()}`;
-  const nowIso = input.now.toISOString();
-  const instructionDigest = sha256(template.instructions);
-  await db.withTenant(toOrgId(input.orgId), async (s) => {
-    await insertAgentVersionFromDraft(s, {
-      versionId, orgId: input.orgId, agentId: input.agentId, semanticLabel: input.semanticLabel,
-      instructionDigest, instructions: template.instructions, skillVersionIds: [],
-      modelProvider: input.provider, modelId: input.modelId, toolPolicy: [], creatorId: input.creatorId, at: nowIso,
-    });
-    await s.query(
-      "UPDATE agents SET published_version_id=$3, updated_at=$4 WHERE id=$1 AND org_id=$2",
-      [input.agentId, input.orgId, versionId, nowIso],
-    );
   });
 }
 

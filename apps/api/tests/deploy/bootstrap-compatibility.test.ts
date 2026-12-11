@@ -2,12 +2,13 @@ import { describe, expect, it } from "vitest";
 import { BOOTSTRAP_RELATIONS, guardBootstrapReadOnly, initialBootstrapResult, parseBootstrapCompatibilityOutput, probeBootstrapCompatibility, type BootstrapProbeInput, type ReadOnlyClient } from "../../src/infrastructure/deploy/bootstrap-compatibility";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { systemAgentId } from "../../src/infrastructure/agent/pg-system-agent-repository";
 import { DEFAULT_AGENT_TEMPLATE } from "../../src/infrastructure/agent/pg-default-agent-repository";
 import { DEEP_RESEARCH_AGENT_TEMPLATE } from "../../src/infrastructure/agent/pg-deep-research-agent-repository";
 import { IMAGE_GEN_AGENT_TEMPLATE } from "../../src/infrastructure/agent/pg-image-gen-agent-repository";
 
 const input: BootstrapProbeInput = { sourceSha: "a".repeat(40), phase: "prebuild", email: "admin@example.test", password: "A-valid-Password-123!", displayName: "Administrator", orgName: "Production" };
-type Options = { guard?: string; missingColumn?: boolean; missingConstraint?: boolean; permission?: boolean; markers?: number; credentials?: number; duplicateAgent?: boolean; existingAgent?: boolean; wrongProvider?: boolean; rollbackFailure?: boolean; sequencePermission?: boolean; migrationChecksum?: string; missingMigration?: boolean };
+type Options = { guard?: string; missingColumn?: boolean; missingConstraint?: boolean; permission?: boolean; markers?: number; credentials?: number; duplicateAgent?: boolean; existingAgent?: boolean; wrongProvider?: boolean; missingPublication?: boolean; rollbackFailure?: boolean; sequencePermission?: boolean; migrationChecksum?: string; missingMigration?: boolean };
 function fake(options: Options = {}): ReadOnlyClient & { statements: string[] } {
   const statements: string[] = [];
   return { statements, async query(sql, args = []) {
@@ -31,10 +32,11 @@ function fake(options: Options = {}): ReadOnlyClient & { statements: string[] } 
     if (sql.includes("LEFT JOIN")) {
       if (options.duplicateAgent) return { rows: [{}, {}] };
       if (!options.existingAgent) return { rows: [] };
-      const template = [DEFAULT_AGENT_TEMPLATE, DEEP_RESEARCH_AGENT_TEMPLATE, IMAGE_GEN_AGENT_TEMPLATE].find(t => t.stableName === args[1])!;
-      return { rows: [{ id: "agent-private", org_id: "org-private", agent_id: "agent-private", version_org: "org-private",
-        model_provider: options.wrongProvider ? "wrong-provider" : template.resolveModel().provider,
-        published_at: new Date(), listing_id: "agent-private", listing_org: "org-private", listing_kind: "agent" }] };
+      const template = [DEFAULT_AGENT_TEMPLATE, DEEP_RESEARCH_AGENT_TEMPLATE, IMAGE_GEN_AGENT_TEMPLATE].find(t => systemAgentId(t.stableName) === args[0])!;
+      return { rows: [{ id: args[0], org_id: null, version_org: null, stable_name: template.stableName,
+        managed_id: args[0], version_id: "preset-v1", publication_version: options.missingPublication ? null : "preset-v1",
+        status: "enabled", visibility: "全组织可用", publish_state: "运行中",
+        model_provider: options.wrongProvider ? "wrong-provider" : template.resolveModel().provider, published_at: new Date() }] };
     }
     if (sql.includes("AS collision")) return { rows: [{ collision: false }] };
     return { rows: [] };
@@ -60,6 +62,7 @@ describe("read-only bootstrap compatibility", () => {
     [{ sequencePermission: false }, "BOOTSTRAP_DB_PERMISSION_INCOMPATIBLE"],
     [{ markers: 0 }, "BOOTSTRAP_STATE_CONFLICT"],
     [{ duplicateAgent: true }, "BOOTSTRAP_AGENT_SEED_INCOMPATIBLE"],
+    [{ existingAgent: true, missingPublication: true }, "BOOTSTRAP_AGENT_SEED_INCOMPATIBLE"],
     [{ existingAgent: true, wrongProvider: true }, "BOOTSTRAP_AGENT_SEED_INCOMPATIBLE"],
     [{ rollbackFailure: true }, "BOOTSTRAP_READ_ONLY_GUARD_FAILED"],
   ] as const)("fails closed and always rolls back for %j", async (options, code) => {

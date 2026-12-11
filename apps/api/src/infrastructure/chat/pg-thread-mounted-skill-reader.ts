@@ -67,7 +67,11 @@ export class PgThreadMountedSkillReader implements ThreadMountedSkillReader {
            FROM thread_skill_mounts m
            JOIN skill_versions v ON v.id = m.version_id
            JOIN skills sk ON sk.id = v.skill_id AND sk.id = m.skill_id
-          WHERE m.org_id = $1 AND m.thread_id = $2 AND m.removed_at IS NULL
+          WHERE m.org_id = $1 AND m.thread_id = $2 AND m.removed_at IS NULL AND v.published AND sk.status='enabled'
+            AND (ai_catalog_legacy_version_runnable('skill',sk.id,v.id) OR EXISTS (
+              SELECT 1 FROM ai_catalog_publications pub
+              WHERE pub.kind='skill' AND pub.entity_id=sk.id AND pub.version_id=v.id
+            ))
           ORDER BY m.mounted_at ASC, m.mount_id ASC`,
         [orgId, input.threadId],
       );
