@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect } from "vitest";
+import assert from "node:assert/strict";
 import type { DatabasePort } from "../../../src/application/ports/database.port";
 import { aidtNativeAgentStep } from "../../../src/application/agent/aidt-native-agent";
 import { PLATFORM_ORG_ID, toOrgId } from "../../../src/domain/org-id";
@@ -14,21 +14,23 @@ export async function assertNativeAgentPins(db: DatabasePort) {
   const f = await createBridgePgFixture(db);
   const repo = new PgAidtNativeAgentRepository(db);
   try {
-    expect(await repo.ensure(f.actor, { threadId: f.threadId, stageId: 1 })).toBeUndefined();
+    assert.equal(await repo.ensure(f.actor, { threadId: f.threadId, stageId: 1 }), undefined);
     const ids = new Set<string>();
     for (const stageId of [1, 2, 3, 4, 5, 6, 7] as const) {
       const pin = await f.mountApprovedSkill(stageId === 7 ? "aidt-project-summary" : "aidt-methods",
         stageId === 7 ? "1.0.4" : "1.4.2", aidtNativeAgentStep(stageId).skill);
       const [first, second] = await Promise.all([repo.ensure(f.actor, { threadId: f.threadId, stageId }), repo.ensure(f.actor, { threadId: f.threadId, stageId })]);
-      expect(first).toBeTruthy(); expect(second).toBe(first); ids.add(first!);
-      expect(await repo.accepts(f.orgId, first!)).toBe(true);
-      expect(await repo.accepts(f.otherOrgId, first!)).toBe(false);
+      assert.ok(first); assert.equal(second, first); ids.add(first!);
+      assert.equal(await repo.accepts(f.orgId, first!), true);
+      assert.equal(await repo.accepts(f.otherOrgId, first!), false);
       const version = await asApp(f.orgId, s => s.query<{ id: string; skill_version_ids: string[]; catalog_source: string; publication: string }>(
         `SELECT v.id,v.skill_version_ids,v.catalog_source,p.entity_id AS publication FROM agents a JOIN agent_versions v ON v.id=a.published_version_id
          JOIN ai_catalog_publications p ON p.kind='agent' AND p.entity_id=a.id AND p.version_id=v.id WHERE a.org_id IS NULL AND a.id=$1`, [first]));
-      expect(version.rows[0]).toMatchObject({ skill_version_ids: [pin.versionId], catalog_source: "official", publication: first });
-      expect(await repo.accepts(f.orgId, first!, version.rows[0]!.id)).toBe(true);
-      expect(await repo.accepts(f.orgId, first!, "unrelated-version")).toBe(false);
+      assert.deepEqual(version.rows[0]?.skill_version_ids, [pin.versionId]);
+      assert.equal(version.rows[0]?.catalog_source, "official");
+      assert.equal(version.rows[0]?.publication, first);
+      assert.equal(await repo.accepts(f.orgId, first!, version.rows[0]!.id), true);
+      assert.equal(await repo.accepts(f.orgId, first!, "unrelated-version"), false);
       // A queued run attests its immutable version even if publication advances.
       const frozen = version.rows[0]!.id;
       const message = randomUUID();
@@ -49,16 +51,16 @@ export async function assertNativeAgentPins(db: DatabasePort) {
           await catalogMarkPublished(session,"agent",first!,next,"aidt-fixture");
           await session.query("UPDATE agents SET published_version_id=$2 WHERE id=$1 AND org_id IS NULL", [first,next]);
         });
-        expect(await repo.accepts(f.orgId, first!)).toBe(false);
-        expect(await repo.accepts(f.orgId, first!, frozen)).toBe(true);
+        assert.equal(await repo.accepts(f.orgId, first!), false);
+        assert.equal(await repo.accepts(f.orgId, first!, frozen), true);
         await db.withTenant(platform, s => s.query("UPDATE agents SET published_version_id=NULL WHERE id=$1 AND org_id IS NULL", [first]));
-        expect(await repo.accepts(f.orgId, first!, frozen)).toBe(false);
+        assert.equal(await repo.accepts(f.orgId, first!, frozen), false);
       } finally {
         await db.withTenant(platform, s => s.query("UPDATE agents SET published_version_id=$2 WHERE id=$1 AND org_id IS NULL", [first,frozen]));
       }
     }
-    expect(ids.size).toBe(7);
+    assert.equal(ids.size, 7);
     const ordinary = await f.publishAgent([]);
-    expect(await repo.accepts(f.orgId, ordinary.agentId)).toBe(false);
+    assert.equal(await repo.accepts(f.orgId, ordinary.agentId), false);
   } finally { await f.cleanup(); }
 }

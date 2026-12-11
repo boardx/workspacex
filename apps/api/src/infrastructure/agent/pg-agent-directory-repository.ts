@@ -52,7 +52,7 @@ const SELECT = `
        SELECT 1 FROM ai_catalog_publications pub
        WHERE pub.kind='agent' AND pub.entity_id=a.id AND pub.version_id=v.id
      ))
-     OR (cl.scope='org-wide' AND cl.enabled AND ai_catalog_legacy_version_runnable('agent',a.id,v.id))
+     OR (cl.scope = 'org-wide' AND cl.enabled AND ai_catalog_legacy_version_runnable('agent',a.id,v.id))
    )`;
 
 /** `agents.skill_mounts` 是 `[{skillId, skillVersion}]` jsonb；形状不对的元素直接跳过（容错读，不抛）。 */
@@ -122,7 +122,10 @@ export async function readPublishedSkillPins(session: TenantSession, orgId: stri
   const result = await session.query<{ skill_id: string; version_id: string }>(
     `SELECT sk.id AS skill_id, sv.id AS version_id
        FROM skill_versions sv JOIN skills sk ON sk.id=sv.skill_id
-      WHERE sv.id=ANY($1::text[]) AND sv.published`,
+      WHERE sv.id=ANY($1::text[]) AND sv.published
+        AND (ai_catalog_legacy_version_runnable('skill',sk.id,sv.id) OR EXISTS (
+          SELECT 1 FROM ai_catalog_publications pub WHERE pub.kind='skill' AND pub.entity_id=sk.id AND pub.version_id=sv.id
+        ))`,
     [versions],
   );
   const byVersion = new Map(result.rows.map(pin => [pin.version_id, pin.skill_id]));

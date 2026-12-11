@@ -1,3 +1,5 @@
+// @global-scope-fixture table:credentials: the migration test removes its disposable PGlite directory in finally.
+import { assertNativeAgentPins } from "../aidt-run-context/support/assert-native-agent";
 import assert from "node:assert/strict";
 import * as storage from "../../src/infrastructure/ai-catalog/catalog-storage";
 import { randomUUID } from "node:crypto";
@@ -67,6 +69,7 @@ async function main() {
         assert.equal((await entry()).enabled, false);
       }
     });
+    await assertNativeAgentPins(app);
   } finally {
     await owner.close();
   }

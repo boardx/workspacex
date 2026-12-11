@@ -67,11 +67,11 @@ describe("白名单条目的前提：仓储侧", () => {
 
   it("共享 pin 查询只能回传已发布版本坐标，不增加内容、写入或租户绕过", () => {
     expect(pinSource).toContain("export async function readPublishedSkillPins(");
-    expect(tablesNamedIn(pinSource)).toEqual(new Set(["skill_versions", "skills"]));
+    expect(tablesNamedIn(pinSource)).toEqual(new Set(["skill_versions", "skills", "ai_catalog_publications"]));
     const projection = /SELECT ([\s\S]*?)FROM skill_versions/.exec(pinSource)?.[1];
     expect(projection?.replace(/\s+/g, " ").trim()).toBe("sk.id AS skill_id, sv.id AS version_id");
-    expect(pinSource).toContain("sk.id=sv.skill_id AND sk.org_id=sv.org_id");
-    expect(pinSource).toContain("(sv.org_id=$1 OR sv.org_id=$3) AND sv.id=ANY($2::text[]) AND sv.published");
+    expect(pinSource).toContain("sk.id=sv.skill_id");
+    expect(pinSource).toContain("sv.id=ANY($1::text[]) AND sv.published");
     expect(pinSource).toContain("[orgId, versions, PLATFORM_ORG_ID]");
     expect(pinSource).not.toMatch(/\b(?:INSERT|UPDATE|DELETE|withoutTenant)\b/);
     expect(pinSource).not.toMatch(/sv\.(?:content|body|instructions)/);

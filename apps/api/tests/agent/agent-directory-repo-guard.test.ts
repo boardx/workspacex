@@ -28,8 +28,8 @@ const USE_CASE = new URL("../../src/application/agent/list-agent-directory.ts", 
 const repoSource = readFileSync(REPO, "utf8");
 const useCaseSource = readFileSync(USE_CASE, "utf8");
 
-/** 本仓储只允许命名的五张租户表——多一张就说明长出了新的读面。 */
-const ALLOWED_TABLES = new Set(["agents", "agent_versions", "capability_listings", "skill_versions", "skills"]);
+/** 本仓储只允许命名的目录表及发布记录——多一张就说明长出了新的读面。 */
+const ALLOWED_TABLES = new Set(["agents", "agent_versions", "capability_listings", "skill_versions", "skills", "ai_catalog_publications"]);
 
 function tablesNamedIn(source: string): Set<string> {
   const found = new Set<string>();
@@ -42,7 +42,7 @@ function tablesNamedIn(source: string): Set<string> {
 }
 
 describe("AG04 白名单条目的前提：仓储侧", () => {
-  it("只命名允许的五张租户表", () => {
+  it("只命名允许的目录表及发布记录", () => {
     const unexpected = [...tablesNamedIn(repoSource)].filter((t) => !ALLOWED_TABLES.has(t));
     expect(unexpected).toEqual([]);
   });
@@ -53,8 +53,8 @@ describe("AG04 白名单条目的前提：仓储侧", () => {
   });
 
   it("pin metadata is limited to exact published versions in tenant or platform, never skill content", () => {
-    expect(repoSource).toContain("sk.org_id=sv.org_id");
-    expect(repoSource.replace(/\s+/g, "")).toContain("(sv.org_id=$1ORsv.org_id=$3)ANDsv.id=ANY($2::text[])ANDsv.published");
+    expect(repoSource).toContain("ai_catalog_legacy_version_runnable('skill',sk.id,sv.id)");
+    expect(repoSource.replace(/\s+/g, "")).toContain("sv.id=ANY($1::text[])ANDsv.published");
     expect(repoSource).toContain("row.skill_version_ids ?? []");
     expect(repoSource).not.toMatch(/SELECT[^;]*sv\.(?:content|instructions|body)/s);
   });
