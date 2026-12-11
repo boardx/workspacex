@@ -1,7 +1,11 @@
+// @global-scope-fixture table:auth_bootstrap_state: The calling PGlite test destroys its private database after the probe.
 // @global-scope-fixture table:credentials: the migration test removes its disposable PGlite directory in finally.
 import { assertNativeAgentPins } from "../aidt-run-context/support/assert-native-agent";
 import assert from "node:assert/strict";
 import * as storage from "../../src/infrastructure/ai-catalog/catalog-storage";
+import pg from "pg";
+import bcrypt from "bcryptjs";
+import { probeBootstrapCompatibility } from "../../src/infrastructure/deploy/bootstrap-compatibility";
 import { randomUUID } from "node:crypto";
 import { toOrgId } from "../../src/domain/org-id";
 import { PgDatabase } from "../../src/infrastructure/db/pg-database";
@@ -25,8 +29,10 @@ async function main() {
   };
   const userId = "shared-platform-presets-test";
   try {
+    const password = "Valid-Preset-Fixture-12!";
+    const passwordHash = await bcrypt.hash(password, 12);
     await owner.withoutTenant(s => s.query(
-      "INSERT INTO credentials(user_id,email,display_name,password_hash,email_verified_at) VALUES($1,'preset@local.test','Preset test','$2b$12$test-fixture-already-hashed',now())", [userId],
+      "INSERT INTO credentials(user_id,email,display_name,password_hash,email_verified_at) VALUES($1,'preset@local.test','Preset test',$2,now())", [userId, passwordHash],
     ));
     const repo = new PgOrganizationCreationRepository(app);
     const versions = new Set<string>();
@@ -47,6 +53,20 @@ async function main() {
       assert.equal((await workflow.agentVersionModel(orgId, version))?.modelProvider, "deep-agent");
     }
     assert.equal(versions.size, 1);
+    await owner.withoutTenant(s => s.query("INSERT INTO auth_bootstrap_state(singleton) VALUES(true) ON CONFLICT DO NOTHING"));
+    const probe = new pg.Client(migrationConfig());
+    await probe.connect();
+    try {
+      await probe.query("SET ROLE app_rw");
+      const result = await probeBootstrapCompatibility(probe, {sourceSha:"a".repeat(40),phase:"prebuild",
+        email:"preset@local.test", password, displayName:"Preset test", orgName:"First organization"});
+      assert.equal(result.ready, true, JSON.stringify(result.blockers));
+      assert.equal(result.stateClass, "matching-existing");
+      assert.equal(result.readOnlyTransaction, true);
+    } finally {
+      try { await probe.query("RESET ROLE"); } finally { await probe.end(); }
+    }
+
     await app.withTenant(toOrgId("org-platform"), async sql => {
       const definitions = [
         { kind: "agent" as const, input: { name: "Catalog probe", description: "Probe", instructions: "Assist with work", modelId: null } },
