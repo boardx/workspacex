@@ -275,18 +275,11 @@ test("AIDT native entity entry and explicit history tools: durable Chat, mobile,
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.screenshot({ path: test.info().outputPath("aidt-teaching-mobile-start.png"), fullPage: true });
   if (isProjectMemberChatEnabled()) {
-    // The human conversation remains usable above the mobile AI panel.
-    await page.getByTestId("global-member-chat-open").click();
-    await expect(page.getByTestId("project-member-input")).toBeInViewport({ ratio: 0.8 });
-    await page.getByTestId("project-member-input").fill("与AI草稿分开的成员讨论草稿");
-    expect(await page.getByTestId("project-member-input").evaluate((node) => {
-      const rect = node.getBoundingClientRect();
-      const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
-      return hit === node || node.contains(hit);
-    })).toBe(true);
-    await page.screenshot({ path: test.info().outputPath("aidt-mobile-ai-with-member-chat.png"), fullPage: true });
-    await page.keyboard.press("Escape");
-    await expect(page.getByTestId("global-member-chat-panel")).not.toBeVisible();
+    // AIDT no longer mounts the root-level floating discussion entry. This keeps
+    // the mobile AI composer unobstructed; project workbench collaboration has
+    // its own contextual entry and is covered in the member-collaboration lane.
+    await expect(page.getByTestId("global-member-chat-open")).toHaveCount(0);
+    await expect(page.getByTestId("global-member-chat-panel")).toHaveCount(0);
     await expect(page.getByTestId("aidt-assistant-panel")).toBeVisible();
     await expect(page.getByTestId("copilotkit-v2-input")).toHaveValue("尚未发送的移动端对话草稿");
   }

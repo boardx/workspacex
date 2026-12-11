@@ -72,6 +72,7 @@ test("existing collaboration accounts exchange real member texts and reject an u
     const result = await acceptAidtExistingMemberPair({ owner: page, member: second, projectId, privateProjectId, apiOrigin: new URL(apiPath("/"), REAL_MODEL_SMOKE.baseUrl).href.replace(/\/$/, "") });
     await info.attach("member-topic-real-browser", { contentType: "image/png", body: await page.screenshot({ animations: "disabled" }) });
     await page.getByTestId("project-member-topic-close").click();
+    await page.goto(`/aidt/${projectId}?step=1&tool=outcome`, { waitUntil: "domcontentloaded" });
     const drafts = await acceptAidtMemberText({ page, projectId, toStep: 2, request: (path, method, body) => aidtV2Api(page, path, method, body),
       checkpoint: async (name, current) => { await info.attach(`member-${name}-real-browser`, { contentType: "image/png", body: await current.screenshot({ animations: "disabled" }) }); } });
     phases.push("two-browser-channel-topic-and-isolation-complete"); expect(blocked).toEqual([]);
