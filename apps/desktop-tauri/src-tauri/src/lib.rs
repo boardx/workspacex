@@ -1,12 +1,17 @@
 use serde::Serialize;
+use std::path::PathBuf;
 use std::sync::Mutex;
 use tauri::{Manager, State};
 use tauri_plugin_opener::OpenerExt;
-use workspacex_core::{start_gateway, CoreConfig, GatewayHandle};
+use workspacex_core::{
+    start_gateway, CoreConfig, GatewayHandle, LocalStackOrchestrator, UpdateCheckResult,
+};
 
 struct AppCoreState {
     gateway_url: String,
+    manifest_url: String,
     _handle: Mutex<Option<GatewayHandle>>,
+    _stack: Mutex<Option<LocalStackOrchestrator>>,
 }
 
 #[derive(Serialize)]
@@ -16,6 +21,7 @@ struct DesktopBridgeInfo {
     gateway_url: String,
     supports_desktop: bool,
     supports_browser: bool,
+    supports_websocket_proxy: bool,
 }
 
 #[tauri::command]
@@ -26,6 +32,7 @@ fn get_desktop_info(state: State<'_, AppCoreState>) -> DesktopBridgeInfo {
         gateway_url: state.gateway_url.clone(),
         supports_desktop: true,
         supports_browser: true,
+        supports_websocket_proxy: true,
     }
 }
 
@@ -37,27 +44,54 @@ fn open_in_browser(app: tauri::AppHandle, state: State<'_, AppCoreState>) -> Res
     Ok(state.gateway_url.clone())
 }
 
+#[tauri::command]
+async fn check_for_update(state: State<'_, AppCoreState>) -> Result<UpdateCheckResult, String> {
+    let client = reqwest::Client::new();
+    Ok(workspacex_core::check_for_update(
+        &client,
+        &state.manifest_url,
+        env!("CARGO_PKG_VERSION"),
+    )
+    .await)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let rt = tokio::runtime::Runtime::new().expect("failed to create tokio runtime");
     let config = CoreConfig::from_env();
+    let manifest_url = config.update_manifest_url.clone();
     let handle = rt
         .block_on(start_gateway(config))
         .expect("failed to start workspacex-core local gateway");
     let gateway_url = handle.url.clone();
 
+    let stack = if std::env::var("WORKSPACEX_AUTO_START_STACK").ok().as_deref() == Some("1") {
+        std::env::var("WORKSPACEX_RUNTIME_ROOT")
+            .ok()
+            .map(PathBuf::from)
+            .and_then(|root| {
+                let web_mode = std::env::var("WORKSPACEX_WEB_MODE").unwrap_or_else(|_| "start".to_string());
+                LocalStackOrchestrator::start(root, &web_mode).ok()
+            })
+    } else {
+        None
+    };
+
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .manage(AppCoreState {
             gateway_url: gateway_url.clone(),
+            manifest_url,
             _handle: Mutex::new(Some(handle)),
+            _stack: Mutex::new(stack),
         })
-        .invoke_handler(tauri::generate_handler![get_desktop_info, open_in_browser])
+        .invoke_handler(tauri::generate_handler![
+            get_desktop_info,
+            open_in_browser,
+            check_for_update
+        ])
         .setup(move |app| {
-            // If an explicit live web upstream or static SPA is configured, navigate the main window directly.
-            if std::env::var("WORKSPACEX_STATIC_WEB_DIR").is_ok()
-                || std::env::var("WORKSPACEX_WEB_UPSTREAM").is_ok()
-            {
+            if std::env::var("WORKSPACEX_STATIC_WEB_DIR").is_ok() {
                 if let Some(win) = app.get_webview_window("main") {
                     if let Ok(parsed) = gateway_url.parse() {
                         let _ = win.navigate(parsed);

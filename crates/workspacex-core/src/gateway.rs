@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use axum::body::Body;
-use axum::extract::{Request, State};
+use axum::extract::{FromRequestParts, Request, State, WebSocketUpgrade};
 use axum::http::{HeaderName, HeaderValue, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
@@ -19,6 +19,8 @@ use tower_http::services::{ServeDir, ServeFile};
 
 use crate::config::CoreConfig;
 use crate::health::CoreStatus;
+use crate::updater::check_for_update;
+use crate::ws_proxy::bridge_websocket;
 
 struct GatewayState {
     config: CoreConfig,
@@ -75,6 +77,16 @@ fn is_api_path(path: &str) -> bool {
         || path == "/v1"
         || path.starts_with("/v1/")
         || path.starts_with("/socket.io/")
+        || path.starts_with("/ws/")
+        || path.starts_with("/yjs/")
+}
+
+fn is_websocket_upgrade(req: &Request) -> bool {
+    req.headers()
+        .get(axum::http::header::UPGRADE)
+        .and_then(|v| v.to_str().ok())
+        .map(|v| v.eq_ignore_ascii_case("websocket"))
+        .unwrap_or(false)
 }
 
 async fn core_health(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
@@ -84,8 +96,19 @@ async fn core_health(State(state): State<Arc<GatewayState>>) -> impl IntoRespons
         "version": state.config.app_version,
         "supports_desktop": true,
         "supports_browser": true,
+        "supports_websocket_proxy": true,
         "gateway_url": state.gateway_url,
     }))
+}
+
+async fn core_update_check(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
+    let result = check_for_update(
+        &state.client,
+        &state.config.update_manifest_url,
+        &state.config.app_version,
+    )
+    .await;
+    Json(result)
 }
 
 async fn core_status(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
@@ -99,10 +122,29 @@ async fn core_status(State(state): State<Arc<GatewayState>>) -> impl IntoRespons
         .map(|r| r.status().is_success())
         .unwrap_or(false);
 
-    let web_mode = match (&state.config.static_web_dir, &state.config.web_upstream) {
-        (Some(dir), _) if dir.exists() => "static-spa",
-        (_, Some(_)) => "upstream-proxy",
-        _ => "api-only",
+    let (web_mode, web_reachable) = match (&state.config.static_web_dir, &state.config.web_upstream)
+    {
+        (Some(dir), _) if dir.exists() => ("static-spa", true),
+        (_, Some(web_url)) => {
+            let ok = state
+                .client
+                .get(web_url)
+                .timeout(Duration::from_millis(800))
+                .send()
+                .await
+                .map(|r| r.status().as_u16() < 500)
+                .unwrap_or(false);
+            ("upstream-proxy", ok)
+        }
+        _ => ("api-only", false),
+    };
+
+    let boot_stage = if api_reachable && web_reachable {
+        "ready"
+    } else if api_reachable || web_reachable {
+        "starting"
+    } else {
+        "waiting-services"
     };
 
     Json(CoreStatus {
@@ -112,9 +154,12 @@ async fn core_status(State(state): State<Arc<GatewayState>>) -> impl IntoRespons
         gateway_url: state.gateway_url.clone(),
         api_upstream: state.config.api_upstream.clone(),
         api_reachable,
+        web_reachable,
+        boot_stage: boot_stage.to_string(),
         web_mode: web_mode.to_string(),
         supports_desktop: true,
         supports_browser: true,
+        supports_websocket_proxy: true,
         update_manifest_url: state.config.update_manifest_url.clone(),
         uptime_secs: state.started_at.elapsed().as_secs(),
     })
@@ -206,8 +251,31 @@ async fn dispatch_fallback(
     State(state): State<Arc<GatewayState>>,
     req: Request,
 ) -> Response {
-    let path = req.uri().path();
-    if is_api_path(path) {
+    let path = req.uri().path().to_string();
+    let path_and_query = req
+        .uri()
+        .path_and_query()
+        .map(|pq| pq.as_str().to_string())
+        .unwrap_or_else(|| "/".to_string());
+
+    if is_websocket_upgrade(&req) {
+        let upstream = if is_api_path(&path) {
+            state.config.api_upstream.clone()
+        } else if let Some(web) = &state.config.web_upstream {
+            web.clone()
+        } else {
+            state.config.api_upstream.clone()
+        };
+        let (mut parts, _body) = req.into_parts();
+        return match WebSocketUpgrade::from_request_parts(&mut parts, &state).await {
+            Ok(ws) => ws.on_upgrade(move |socket| async move {
+                bridge_websocket(socket, &upstream, &path_and_query).await;
+            }),
+            Err(err) => err.into_response(),
+        };
+    }
+
+    if is_api_path(&path) {
         return proxy_request(&state.client, &state.config.api_upstream, req).await;
     }
 
@@ -266,6 +334,7 @@ pub async fn start_gateway(config: CoreConfig) -> io::Result<GatewayHandle> {
     let app = Router::new()
         .route("/_core/health", get(core_health))
         .route("/_core/status", get(core_status))
+        .route("/_core/update-check", get(core_update_check))
         .fallback(dispatch_fallback)
         .with_state(state)
         .layer(cors);
