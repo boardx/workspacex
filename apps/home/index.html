@@ -196,6 +196,7 @@
         <span data-i18n="hero.cta1">Open WorkspaceX</span>
         <svg class="btn__arrow" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </a>
+      <a class="btn btn--ghost btn--lg" href="#download" data-i18n="hero.download">Download desktop</a>
       <a class="btn btn--ghost btn--lg" href="#demo" data-i18n="hero.cta2">View the demo</a>
       <a class="btn btn--ghost btn--lg" href="/aidt/" data-i18n="nav.aidt">Design Thinking + AI</a>
     </div>
@@ -970,6 +971,43 @@
 </section>
 
 <!-- ======================================================================
+     Download WorkspaceX Desktop (macOS & Windows)
+     ====================================================================== -->
+<section class="section" id="download" aria-labelledby="download-title">
+  <div class="wrap">
+    <header class="section__head" data-reveal>
+      <span class="chip">
+        <span class="chip__dot" aria-hidden="true"></span>
+        <span data-i18n="download.chip">Desktop app · v0.3.13</span>
+      </span>
+      <h2 id="download-title" data-i18n="download.title">Download WorkspaceX for macOS and Windows</h2>
+      <p class="lead" data-i18n="download.lead">Install WorkspaceX on your computer for local-first boards, voice collaboration, and built-in automatic update checks.</p>
+    </header>
+
+    <ul class="doors" role="list" data-stagger>
+      <li class="door" style="--i:0">
+        <span class="door__who" data-i18n="download.mac.tag">macOS · Apple silicon</span>
+        <b class="door__step" data-i18n="download.mac.title">WorkspaceX for macOS (v0.3.13)</b>
+        <span class="door__then" data-i18n="download.mac.req">For Macs with Apple silicon running macOS 13 or later. Unzip and drag WorkspaceX.app into Applications.</span>
+        <div class="download__actions">
+          <a class="btn btn--primary" href="https://files.workspacex.cn/workspacex/WorkspaceX-0.3.13-arm64.zip" rel="noopener" data-i18n="download.mac.action">Download for macOS</a>
+          <a class="btn btn--ghost" href="https://files.workspacex.cn/workspacex/WorkspaceX-0.3.13-arm64.zip.sha256" rel="noopener" data-i18n="download.mac.checksum">SHA-256</a>
+        </div>
+      </li>
+      <li class="door" style="--i:1">
+        <span class="door__who" data-i18n="download.win.tag">Windows · 64-bit x64</span>
+        <b class="door__step" data-i18n="download.win.title">WorkspaceX for Windows (v0.3.13)</b>
+        <span class="door__then" data-i18n="download.win.req">For Windows 10 or 11 on 64-bit x64. Portable package ready to unzip and launch WorkspaceX.exe.</span>
+        <div class="download__actions">
+          <a class="btn btn--primary" href="https://files.workspacex.cn/workspacex/WorkspaceX-0.3.13-win-x64.zip" rel="noopener" data-i18n="download.win.action">Download for Windows</a>
+          <a class="btn btn--ghost" href="https://files.workspacex.cn/workspacex/WorkspaceX-0.3.13-win-x64.zip.sha256" rel="noopener" data-i18n="download.win.checksum">SHA-256</a>
+        </div>
+      </li>
+    </ul>
+  </div>
+</section>
+
+<!-- ======================================================================
      CTA
      ====================================================================== -->
 <section class="cta" id="contact">
@@ -1037,6 +1075,7 @@
       <div class="footer__col">
         <h3 class="footer__h" data-i18n="footer.h1">Product</h3>
         <ul>
+          <li><a href="#download" data-i18n="footer.download">Download desktop</a></li>
           <li><a href="#demo" data-i18n="footer.l18">Try the demo</a></li>
           <li><a href="#loop" data-i18n="footer.l1">The Loop</a></li>
           <li><a href="#capabilities" data-i18n="footer.l9">Inside</a></li>

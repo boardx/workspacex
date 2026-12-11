@@ -23,7 +23,15 @@ import { SHUTDOWN_TIMEOUT_MS, shutdownNoticeDataUrl } from "./shutdown-notice";
 import { welcomeDataUrl } from "./welcome";
 import { readModelSettings } from "./workspace-model-settings";
 import { createWorkspaceModels } from "./workspace-models";
-import { CANCEL_LOCAL_SPEECH, CHECK_LOCAL_VOICE, isLocalModelWindowOrigin, OPEN_LOCAL_MODELS, SPEAK_LOCALLY } from "./workspace-model-navigation";
+import {
+  CANCEL_LOCAL_SPEECH,
+  CHECK_DESKTOP_UPDATE,
+  CHECK_LOCAL_VOICE,
+  GET_DESKTOP_VERSION,
+  isLocalModelWindowOrigin,
+  OPEN_LOCAL_MODELS,
+  SPEAK_LOCALLY,
+} from "./workspace-model-navigation";
 import { localSpeechEngine, localSpeechText, synthesizeLocalSpeech } from "./workspace-local-speech";
 import { progressState, STARTUP_STEPS } from "./startup-progress";
 
@@ -90,6 +98,114 @@ const LOGO_DATA_URL = (() => {
   }
   return null;
 })();
+
+const WORKSPACEX_UPDATE_MANIFEST_URL = "https://files.workspacex.cn/workspacex/latest.json";
+
+function parseSemverTuple(raw: string): [number, number, number] {
+  const parts = raw.replace(/^v/i, "").split(".").map((n) => Number.parseInt(n, 10));
+  return [parts[0] || 0, parts[1] || 0, parts[2] || 0];
+}
+
+function isNewerVersion(latest: string, current: string): boolean {
+  const a = parseSemverTuple(latest);
+  const b = parseSemverTuple(current);
+  for (let i = 0; i < 3; i += 1) {
+    if (a[i]! !== b[i]!) return a[i]! > b[i]!;
+  }
+  return false;
+}
+
+interface DesktopUpdateCheckResult {
+  currentVersion: string;
+  label: string;
+  platform: "macos" | "windows";
+  latestVersion: string;
+  hasUpdate: boolean;
+  notes: string;
+  releaseDate: string;
+  downloadUrl: string;
+  sha256: string;
+  error?: string;
+}
+
+async function checkOnlineUpdate(): Promise<DesktopUpdateCheckResult> {
+  const currentVersion = app.getVersion();
+  const label = buildLabel();
+  const platform: "macos" | "windows" = process.platform === "win32" ? "windows" : "macos";
+  try {
+    const res = await fetch(WORKSPACEX_UPDATE_MANIFEST_URL, {
+      headers: { "cache-control": "no-cache" },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = (await res.json()) as {
+      version?: string;
+      releaseDate?: string;
+      notes?: string;
+      platforms?: Record<string, { version?: string; url?: string; sha256?: string }>;
+    };
+    const plat = data.platforms?.[platform];
+    const latestVersion = plat?.version || data.version || currentVersion;
+    return {
+      currentVersion,
+      label,
+      platform,
+      latestVersion,
+      hasUpdate: isNewerVersion(latestVersion, currentVersion),
+      notes: data.notes || "",
+      releaseDate: data.releaseDate || "",
+      downloadUrl: plat?.url || "https://files.workspacex.cn/workspacex/",
+      sha256: plat?.sha256 || "",
+    };
+  } catch (err) {
+    return {
+      currentVersion,
+      label,
+      platform,
+      latestVersion: currentVersion,
+      hasUpdate: false,
+      notes: "",
+      releaseDate: "",
+      downloadUrl: "https://files.workspacex.cn/workspacex/",
+      sha256: "",
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
+async function runCheckOnlineUpdateDialog(): Promise<void> {
+  const result = await checkOnlineUpdate();
+  if (result.error) {
+    await dialog.showMessageBox({
+      type: "warning",
+      title: "检查更新失败",
+      message: `当前版本：v${result.label}`,
+      detail: `无法连接到更新服务器（${result.error}）。请稍后重试或前往 https://workspacex.us/#download 下载。`,
+    });
+    return;
+  }
+  if (!result.hasUpdate) {
+    await dialog.showMessageBox({
+      type: "info",
+      title: "已是最新版本",
+      message: `WorkspaceX v${result.label} 已是最新版本`,
+      detail: result.notes || "当前已是最新发布的桌面版本。",
+    });
+    return;
+  }
+  const picked = await dialog.showMessageBox({
+    type: "info",
+    title: `发现新版本 v${result.latestVersion}`,
+    message: `WorkspaceX v${result.latestVersion} 已发布（当前 v${result.currentVersion}）`,
+    detail: result.notes || "点击下方按钮下载最新安装包。",
+    buttons: ["立即下载更新", "稍后再说"],
+    defaultId: 0,
+    cancelId: 1,
+  });
+  if (picked.response === 0) {
+    await shell.openExternal(result.downloadUrl);
+  }
+}
 
 /** `0.2.0 (8c11c8d)`: version from package.json, SHA from build-info.json (dev: git). */
 function buildLabel(): string {
@@ -381,12 +497,26 @@ async function boot(): Promise<void> {
   ipcMain.handle(CANCEL_LOCAL_SPEECH, (event) => {
     if (trustedLocalPage(event)) speechRequest?.abort();
   });
+  ipcMain.handle(GET_DESKTOP_VERSION, (event) => {
+    if (!trustedLocalPage(event)) return null;
+    return {
+      version: app.getVersion(),
+      label: buildLabel(),
+      platform: process.platform === "win32" ? "windows" : "macos",
+    };
+  });
+  ipcMain.handle(CHECK_DESKTOP_UPDATE, async (event) => {
+    if (!trustedLocalPage(event)) return null;
+    return checkOnlineUpdate();
+  });
   localWindow.once("closed", () => {
     speechRequest?.abort();
     ipcMain.removeHandler(OPEN_LOCAL_MODELS);
     ipcMain.removeHandler(CHECK_LOCAL_VOICE);
     ipcMain.removeHandler(SPEAK_LOCALLY);
     ipcMain.removeHandler(CANCEL_LOCAL_SPEECH);
+    ipcMain.removeHandler(GET_DESKTOP_VERSION);
+    ipcMain.removeHandler(CHECK_DESKTOP_UPDATE);
   });
   installMenu(openModels);
   // 自动登录失败时 target 退回登录页；那种情况下先给用户看账号密码屏，否则他无从登录。
@@ -705,6 +835,10 @@ function installMenu(openModelSettings: () => void): void {
         click: () => { void openDataDir(); },
       },
       { type: "separator" as const },
+      {
+        label: `检查更新…（当前 v${app.getVersion()}）`,
+        click: () => { void runCheckOnlineUpdateDialog(); },
+      },
       {
         label: "安装离线更新包…",
         click: () => { void runUpdate(); },

@@ -1,5 +1,6 @@
 "use client";
 import { LanguageSwitcher } from "./language-switcher";
+import { VersionUpdatePill } from "./version-update-pill";
 import { useI18n } from "@/lib/i18n/provider";
 import * as React from "react";
 import { Building2, FolderKanban, Lock, ShieldCheck } from "lucide-react";
@@ -282,7 +283,10 @@ export function TopBar({
           {t("ui.outsideAProjectProjectRolesDoNotApply")}</p>
       )}
 
-      <div className="ml-auto shrink-0"><LanguageSwitcher /></div>
+      <div className="ml-auto flex shrink-0 items-center gap-2">
+        <VersionUpdatePill />
+        <LanguageSwitcher />
+      </div>
     </header>
   );
 }

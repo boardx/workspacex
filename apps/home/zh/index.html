@@ -197,6 +197,7 @@
         <span data-i18n="hero.cta1">打开 WorkspaceX</span>
         <svg class="btn__arrow" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </a>
+      <a class="btn btn--ghost btn--lg" href="#download" data-i18n="hero.download">下载桌面版</a>
       <a class="btn btn--ghost btn--lg" href="#demo" data-i18n="hero.cta2">查看演示</a>
       <a class="btn btn--ghost btn--lg" href="/zh/aidt/" data-i18n="nav.aidt">设计思维 + AI</a>
     </div>
@@ -971,6 +972,43 @@
 </section>
 
 <!-- ======================================================================
+     Download WorkspaceX Desktop (macOS & Windows)
+     ====================================================================== -->
+<section class="section" id="download" aria-labelledby="download-title">
+  <div class="wrap">
+    <header class="section__head" data-reveal>
+      <span class="chip">
+        <span class="chip__dot" aria-hidden="true"></span>
+        <span data-i18n="download.chip">桌面客户端 · v0.3.13</span>
+      </span>
+      <h2 data-phrase id="download-title" data-i18n="download.title">下载 WorkspaceX 桌面​版（macOS / Windows）</h2>
+      <p class="lead" data-i18n="download.lead">在本地电脑安装 WorkspaceX，获得本地优先白板、语音协作与内置自动更新检测。</p>
+    </header>
+
+    <ul class="doors" role="list" data-stagger>
+      <li class="door" style="--i:0">
+        <span class="door__who" data-i18n="download.mac.tag">macOS · Apple 芯片</span>
+        <b class="door__step" data-i18n="download.mac.title">WorkspaceX macOS 版（v0.3.13）</b>
+        <span class="door__then" data-i18n="download.mac.req">适用于搭载 Apple 芯片并运行 macOS 13 及以上版本的 Mac，解压后拖入应用程序即可启动。</span>
+        <div class="download__actions">
+          <a class="btn btn--primary" href="https://files.workspacex.cn/workspacex/WorkspaceX-0.3.13-arm64.zip" rel="noopener" data-i18n="download.mac.action">下载 macOS 安装包</a>
+          <a class="btn btn--ghost" href="https://files.workspacex.cn/workspacex/WorkspaceX-0.3.13-arm64.zip.sha256" rel="noopener" data-i18n="download.mac.checksum">SHA-256 校验</a>
+        </div>
+      </li>
+      <li class="door" style="--i:1">
+        <span class="door__who" data-i18n="download.win.tag">Windows · 64 位 x64</span>
+        <b class="door__step" data-i18n="download.win.title">WorkspaceX Windows 版（v0.3.13）</b>
+        <span class="door__then" data-i18n="download.win.req">适用于 64 位 Windows 10 或 11，解压便携包后运行 WorkspaceX.exe 即可使用。</span>
+        <div class="download__actions">
+          <a class="btn btn--primary" href="https://files.workspacex.cn/workspacex/WorkspaceX-0.3.13-win-x64.zip" rel="noopener" data-i18n="download.win.action">下载 Windows 安装包</a>
+          <a class="btn btn--ghost" href="https://files.workspacex.cn/workspacex/WorkspaceX-0.3.13-win-x64.zip.sha256" rel="noopener" data-i18n="download.win.checksum">SHA-256 校验</a>
+        </div>
+      </li>
+    </ul>
+  </div>
+</section>
+
+<!-- ======================================================================
      CTA
      ====================================================================== -->
 <section class="cta" id="contact">
@@ -1038,6 +1076,7 @@
       <div class="footer__col">
         <h3 class="footer__h" data-i18n="footer.h1">产品</h3>
         <ul>
+          <li><a href="#download" data-i18n="footer.download">下载桌面版</a></li>
           <li><a href="#demo" data-i18n="footer.l18">试用演示</a></li>
           <li><a href="#loop" data-i18n="footer.l1">工作闭环</a></li>
           <li><a href="#capabilities" data-i18n="footer.l9">有什么</a></li>
