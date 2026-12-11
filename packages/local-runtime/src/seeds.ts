@@ -7,7 +7,7 @@
  * completion in `seed-state.json` so a second start only replays migrations (cheap, and
  * the migrator itself skips applied files).
  */
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import pg from "pg";
 import { databaseEnv, apiEnv, paths, provisionAdminEnv, DB_APP_ROLE, DB_NAME, type LocalConfig } from "./config";
@@ -24,11 +24,19 @@ export interface SeedState {
 
 export function readSeedState(c: LocalConfig): SeedState {
   const p = paths.seedState(c);
-  return existsSync(p) ? (JSON.parse(readFileSync(p, "utf8")) as SeedState) : {};
+  if (!existsSync(p)) return {};
+  try {
+    return JSON.parse(readFileSync(p, "utf8")) as SeedState;
+  } catch {
+    return {};
+  }
 }
 
 function writeSeedState(c: LocalConfig, s: SeedState): void {
-  writeFileSync(paths.seedState(c), JSON.stringify(s, null, 2));
+  const p = paths.seedState(c);
+  const tmp = `${p}.tmp.${process.pid}`;
+  writeFileSync(tmp, JSON.stringify(s, null, 2));
+  renameSync(tmp, p);
 }
 
 

@@ -173,10 +173,34 @@ export function HuddleStage({
   // Clean up local media tracks on unmount
   React.useEffect(() => {
     return () => {
+      if (micRafRef.current !== null) {
+        cancelAnimationFrame(micRafRef.current);
+        micRafRef.current = null;
+      }
+      void micAudioCtxRef.current?.close().catch(() => {});
+      micAudioCtxRef.current = null;
       localStreamRef.current?.getTracks().forEach((t) => t.stop());
+      localStreamRef.current = null;
       screenStreamRef.current?.getTracks().forEach((t) => t.stop());
+      screenStreamRef.current = null;
     };
   }, []);
+
+  const micAudioCtxRef = React.useRef<AudioContext | null>(null);
+  const micRafRef = React.useRef<number | null>(null);
+
+  const stopMicMeter = () => {
+    if (micRafRef.current !== null) {
+      cancelAnimationFrame(micRafRef.current);
+      micRafRef.current = null;
+    }
+    if (micAudioCtxRef.current) {
+      void micAudioCtxRef.current.close().catch(() => {});
+      micAudioCtxRef.current = null;
+    }
+    localStreamRef.current?.getAudioTracks().forEach((t) => t.stop());
+    localStreamRef.current = null;
+  };
 
   // Mic toggle with optional real Web Audio meter
   const toggleMic = async () => {
@@ -184,33 +208,34 @@ export function HuddleStage({
     setMediaNotice(null);
     if (!nextMuted && typeof navigator !== "undefined" && navigator.mediaDevices?.getUserMedia) {
       try {
+        stopMicMeter();
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
         localStreamRef.current = stream;
         const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
         if (AudioCtx) {
           const ctx = new AudioCtx();
+          micAudioCtxRef.current = ctx;
           const source = ctx.createMediaStreamSource(stream);
           const analyser = ctx.createAnalyser();
           analyser.fftSize = 256;
           source.connect(analyser);
           const data = new Uint8Array(analyser.frequencyBinCount);
           const sample = () => {
-            if (!localStreamRef.current) {
-              void ctx.close().catch(() => {});
+            if (!localStreamRef.current || micAudioCtxRef.current !== ctx) {
               return;
             }
             analyser.getByteFrequencyData(data);
             const avg = data.reduce((a, b) => a + b, 0) / data.length;
             setAudioLevel(Math.min(100, Math.round(avg * 1.4)));
-            requestAnimationFrame(sample);
+            micRafRef.current = requestAnimationFrame(sample);
           };
-          requestAnimationFrame(sample);
+          micRafRef.current = requestAnimationFrame(sample);
         }
       } catch {
         setMediaNotice("未检测到麦克风权限，已切换为静音状态模拟发言。");
       }
     } else if (nextMuted) {
-      localStreamRef.current?.getAudioTracks().forEach((t) => t.stop());
+      stopMicMeter();
       setAudioLevel(0);
     }
     await onUpdateMe({ muted: nextMuted, speaking: !nextMuted });

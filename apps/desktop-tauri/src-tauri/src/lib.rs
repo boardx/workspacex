@@ -10,6 +10,7 @@ use workspacex_core::{
 struct AppCoreState {
     gateway_url: String,
     manifest_url: String,
+    http_client: reqwest::Client,
     _handle: Mutex<Option<GatewayHandle>>,
     _stack: Mutex<Option<LocalStackOrchestrator>>,
 }
@@ -46,9 +47,8 @@ fn open_in_browser(app: tauri::AppHandle, state: State<'_, AppCoreState>) -> Res
 
 #[tauri::command]
 async fn check_for_update(state: State<'_, AppCoreState>) -> Result<UpdateCheckResult, String> {
-    let client = reqwest::Client::new();
     Ok(workspacex_core::check_for_update(
-        &client,
+        &state.http_client,
         &state.manifest_url,
         env!("CARGO_PKG_VERSION"),
     )
@@ -82,6 +82,7 @@ pub fn run() {
         .manage(AppCoreState {
             gateway_url: gateway_url.clone(),
             manifest_url,
+            http_client: reqwest::Client::new(),
             _handle: Mutex::new(Some(handle)),
             _stack: Mutex::new(stack),
         })

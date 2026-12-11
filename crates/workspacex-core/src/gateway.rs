@@ -14,13 +14,13 @@ use serde_json::json;
 use tokio::net::TcpListener;
 use tokio::sync::oneshot;
 use tower::ServiceExt;
-use tower_http::cors::{Any, CorsLayer};
+use tower_http::cors::{AllowOrigin, Any, CorsLayer};
 use tower_http::services::{ServeDir, ServeFile};
 
 use crate::config::CoreConfig;
 use crate::health::CoreStatus;
 use crate::updater::check_for_update;
-use crate::ws_proxy::bridge_websocket;
+use crate::ws_proxy::{bridge_websocket, WsForwardHeaders};
 
 struct GatewayState {
     config: CoreConfig,
@@ -79,6 +79,23 @@ fn is_api_path(path: &str) -> bool {
         || path.starts_with("/socket.io/")
         || path.starts_with("/ws/")
         || path.starts_with("/yjs/")
+        || path.starts_with("/messaging/")
+        || path == "/notifications"
+        || path.starts_with("/notifications/")
+        || path.starts_with("/recording/")
+}
+
+fn is_allowed_local_origin(origin: &HeaderValue) -> bool {
+    let Ok(s) = origin.to_str() else {
+        return false;
+    };
+    s.starts_with("http://127.0.0.1:")
+        || s == "http://127.0.0.1"
+        || s.starts_with("http://localhost:")
+        || s == "http://localhost"
+        || s == "tauri://localhost"
+        || s == "http://tauri.localhost"
+        || s == "https://tauri.localhost"
 }
 
 fn is_websocket_upgrade(req: &Request) -> bool {
@@ -113,31 +130,36 @@ async fn core_update_check(State(state): State<Arc<GatewayState>>) -> impl IntoR
 
 async fn core_status(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
     let api_health_url = format!("{}/healthz", state.config.api_upstream);
-    let api_reachable = state
-        .client
-        .get(&api_health_url)
-        .timeout(Duration::from_millis(800))
-        .send()
-        .await
-        .map(|r| r.status().is_success())
-        .unwrap_or(false);
-
-    let (web_mode, web_reachable) = match (&state.config.static_web_dir, &state.config.web_upstream)
-    {
-        (Some(dir), _) if dir.exists() => ("static-spa", true),
-        (_, Some(web_url)) => {
-            let ok = state
-                .client
-                .get(web_url)
-                .timeout(Duration::from_millis(800))
-                .send()
-                .await
-                .map(|r| r.status().as_u16() < 500)
-                .unwrap_or(false);
-            ("upstream-proxy", ok)
-        }
-        _ => ("api-only", false),
+    let api_fut = async {
+        state
+            .client
+            .get(&api_health_url)
+            .timeout(Duration::from_millis(800))
+            .send()
+            .await
+            .map(|r| r.status().is_success())
+            .unwrap_or(false)
     };
+
+    let web_fut = async {
+        match (&state.config.static_web_dir, &state.config.web_upstream) {
+            (Some(dir), _) if dir.exists() => ("static-spa", true),
+            (_, Some(web_url)) => {
+                let ok = state
+                    .client
+                    .get(web_url)
+                    .timeout(Duration::from_millis(800))
+                    .send()
+                    .await
+                    .map(|r| r.status().as_u16() < 500)
+                    .unwrap_or(false);
+                ("upstream-proxy", ok)
+            }
+            _ => ("api-only", false),
+        }
+    };
+
+    let (api_reachable, (web_mode, web_reachable)) = tokio::join!(api_fut, web_fut);
 
     let boot_stage = if api_reachable && web_reachable {
         "ready"
@@ -191,10 +213,10 @@ async fn proxy_request(
 
     let body_bytes = match req.into_body().collect().await {
         Ok(collected) => collected.to_bytes(),
-        Err(err) => {
+        Err(_) => {
             return (
                 StatusCode::BAD_GATEWAY,
-                format!("workspacex-core failed reading request body: {err}"),
+                Json(json!({ "error": "REQUEST_BODY_UNREADABLE" })),
             )
                 .into_response();
         }
@@ -205,14 +227,10 @@ async fn proxy_request(
 
     let upstream_resp = match builder.send().await {
         Ok(resp) => resp,
-        Err(err) => {
+        Err(_) => {
             return (
                 StatusCode::BAD_GATEWAY,
-                Json(json!({
-                    "error": "UPSTREAM_UNAVAILABLE",
-                    "target": target_url,
-                    "detail": err.to_string(),
-                })),
+                Json(json!({ "error": "UPSTREAM_UNAVAILABLE" })),
             )
                 .into_response();
         }
@@ -221,16 +239,6 @@ async fn proxy_request(
     let status =
         StatusCode::from_u16(upstream_resp.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
     let headers = upstream_resp.headers().clone();
-    let resp_bytes = match upstream_resp.bytes().await {
-        Ok(b) => b,
-        Err(err) => {
-            return (
-                StatusCode::BAD_GATEWAY,
-                format!("workspacex-core failed reading upstream body: {err}"),
-            )
-                .into_response();
-        }
-    };
 
     let mut out = Response::builder().status(status);
     for (name, value) in headers.iter() {
@@ -243,7 +251,9 @@ async fn proxy_request(
             }
         }
     }
-    out.body(Body::from(resp_bytes))
+    // Stream upstream response chunk-by-chunk (preserves SSE chat / research / interview streams).
+    let stream = upstream_resp.bytes_stream();
+    out.body(Body::from_stream(stream))
         .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
 }
 
@@ -266,11 +276,45 @@ async fn dispatch_fallback(
         } else {
             state.config.api_upstream.clone()
         };
+        let forward = WsForwardHeaders {
+            protocol: req
+                .headers()
+                .get("sec-websocket-protocol")
+                .and_then(|v| v.to_str().ok())
+                .map(|s| s.to_string()),
+            cookie: req
+                .headers()
+                .get("cookie")
+                .and_then(|v| v.to_str().ok())
+                .map(|s| s.to_string()),
+            authorization: req
+                .headers()
+                .get("authorization")
+                .and_then(|v| v.to_str().ok())
+                .map(|s| s.to_string()),
+            origin: req
+                .headers()
+                .get("origin")
+                .and_then(|v| v.to_str().ok())
+                .map(|s| s.to_string()),
+        };
+        let first_protocol = forward
+            .protocol
+            .as_deref()
+            .and_then(|p| p.split(',').next())
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+
         let (mut parts, _body) = req.into_parts();
         return match WebSocketUpgrade::from_request_parts(&mut parts, &state).await {
-            Ok(ws) => ws.on_upgrade(move |socket| async move {
-                bridge_websocket(socket, &upstream, &path_and_query).await;
-            }),
+            Ok(mut ws) => {
+                if let Some(proto) = first_protocol {
+                    ws = ws.protocols([proto]);
+                }
+                ws.on_upgrade(move |socket| async move {
+                    bridge_websocket(socket, &upstream, &path_and_query, forward).await;
+                })
+            }
             Err(err) => err.into_response(),
         };
     }
@@ -315,6 +359,7 @@ pub async fn start_gateway(config: CoreConfig) -> io::Result<GatewayHandle> {
     let gateway_url = format!("http://127.0.0.1:{}", addr.port());
 
     let client = reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(5))
         .redirect(reqwest::redirect::Policy::none())
         .build()
         .map_err(io::Error::other)?;
@@ -326,8 +371,11 @@ pub async fn start_gateway(config: CoreConfig) -> io::Result<GatewayHandle> {
         gateway_url: gateway_url.clone(),
     });
 
+    // Restrict CORS strictly to loopback & Tauri origins (prevents localhost hijacking from external websites).
     let cors = CorsLayer::new()
-        .allow_origin(Any)
+        .allow_origin(AllowOrigin::predicate(|origin, _| {
+            is_allowed_local_origin(origin)
+        }))
         .allow_methods(Any)
         .allow_headers(Any);
 
