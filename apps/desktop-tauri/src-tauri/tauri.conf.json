@@ -25,7 +25,8 @@
     "active": true,
     "targets": ["dmg", "nsis"],
     "icon": [
-      "icons/icon.png"
+      "icons/icon.png",
+      "icons/icon.ico"
     ],
     "macOS": {
       "minimumSystemVersion": "12.0"
