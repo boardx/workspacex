@@ -4,7 +4,7 @@
   "version": "0.3.14",
   "identifier": "com.workspacex.local",
   "build": {
-    "frontendDist": "../dist"
+    "frontendDist": "../shell-ui"
   },
   "app": {
     "windows": [

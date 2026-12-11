@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>WorkspaceX · Rust Hybrid Core</title>
+  <style>
+    :root { color-scheme: dark; }
+    body {
+      margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #0b0e14; color: #e6edf3; display: grid; place-items: center; min-height: 100vh;
+    }
+    .card {
+      max-width: 520px; padding: 32px; border-radius: 16px;
+      background: #131822; border: 1px solid #242c3d; box-shadow: 0 20px 50px rgba(0,0,0,.45);
+    }
+    h1 { margin: 0 0 8px; font-size: 22px; }
+    p { margin: 0 0 18px; color: #9aa7bd; font-size: 14px; line-height: 1.6; }
+    code { background: #1c2433; padding: 2px 6px; border-radius: 6px; color: #7ee787; }
+    .actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    button {
+      border: 0; border-radius: 10px; padding: 10px 16px; font-size: 14px; font-weight: 600;
+      cursor: pointer; background: #3b82f6; color: #fff;
+    }
+    button.secondary { background: #222b3d; color: #dbe5f5; }
+    #status { margin-top: 16px; font-size: 12px; color: #7ee787; font-family: ui-monospace, monospace; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1>WorkspaceX · Tauri 2 + Rust Core</h1>
+    <p>本地 Rust 网关已就绪，同时支持 <strong>macOS / Windows 原生桌面端</strong> 与 <strong>浏览器直接访问</strong>。</p>
+    <div class="actions">
+      <button id="open-app">进入本地 WorkspaceX</button>
+      <button id="open-browser" class="secondary">在浏览器中打开</button>
+    </div>
+    <div id="status">正在连接 workspacex-core…</div>
+  </main>
+  <script>
+    (async () => {
+      const statusEl = document.getElementById("status");
+      const tauri = window.__TAURI__;
+      let gatewayUrl = window.location.origin;
+      if (tauri?.core?.invoke) {
+        const info = await tauri.core.invoke("get_desktop_info");
+        gatewayUrl = info.gateway_url;
+        statusEl.textContent = `v${info.version} · ${info.engine} · ${gatewayUrl}`;
+        document.getElementById("open-browser").onclick = () => tauri.core.invoke("open_in_browser");
+      } else {
+        statusEl.textContent = `Browser mode · ${gatewayUrl}`;
+        document.getElementById("open-browser").onclick = () => window.open(gatewayUrl, "_blank");
+      }
+      document.getElementById("open-app").onclick = () => { window.location.href = gatewayUrl; };
+    })();
+  </script>
+</body>
+</html>
