@@ -1,0 +1,287 @@
+use std::io;
+use std::net::SocketAddr;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use axum::body::Body;
+use axum::extract::{Request, State};
+use axum::http::{HeaderName, HeaderValue, StatusCode, Uri};
+use axum::response::{IntoResponse, Response};
+use axum::routing::get;
+use axum::{Json, Router};
+use http_body_util::BodyExt;
+use serde_json::json;
+use tokio::net::TcpListener;
+use tokio::sync::oneshot;
+use tower::ServiceExt;
+use tower_http::cors::{Any, CorsLayer};
+use tower_http::services::{ServeDir, ServeFile};
+
+use crate::config::CoreConfig;
+use crate::health::CoreStatus;
+
+struct GatewayState {
+    config: CoreConfig,
+    client: reqwest::Client,
+    started_at: Instant,
+    gateway_url: String,
+}
+
+pub struct GatewayHandle {
+    pub addr: SocketAddr,
+    pub url: String,
+    shutdown_tx: Option<oneshot::Sender<()>>,
+    task: Option<tokio::task::JoinHandle<()>>,
+}
+
+impl GatewayHandle {
+    pub async fn shutdown(mut self) {
+        if let Some(tx) = self.shutdown_tx.take() {
+            let _ = tx.send(());
+        }
+        if let Some(task) = self.task.take() {
+            let _ = task.await;
+        }
+    }
+}
+
+impl Drop for GatewayHandle {
+    fn drop(&mut self) {
+        if let Some(tx) = self.shutdown_tx.take() {
+            let _ = tx.send(());
+        }
+    }
+}
+
+fn is_hop_by_hop(name: &str) -> bool {
+    matches!(
+        name.to_ascii_lowercase().as_str(),
+        "connection"
+            | "keep-alive"
+            | "proxy-authenticate"
+            | "proxy-authorization"
+            | "te"
+            | "trailers"
+            | "transfer-encoding"
+            | "upgrade"
+            | "host"
+    )
+}
+
+fn is_api_path(path: &str) -> bool {
+    path == "/healthz"
+        || path == "/api"
+        || path.starts_with("/api/")
+        || path == "/v1"
+        || path.starts_with("/v1/")
+        || path.starts_with("/socket.io/")
+}
+
+async fn core_health(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
+    Json(json!({
+        "ok": true,
+        "engine": "workspacex-core-rust",
+        "version": state.config.app_version,
+        "supports_desktop": true,
+        "supports_browser": true,
+        "gateway_url": state.gateway_url,
+    }))
+}
+
+async fn core_status(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
+    let api_health_url = format!("{}/healthz", state.config.api_upstream);
+    let api_reachable = state
+        .client
+        .get(&api_health_url)
+        .timeout(Duration::from_millis(800))
+        .send()
+        .await
+        .map(|r| r.status().is_success())
+        .unwrap_or(false);
+
+    let web_mode = match (&state.config.static_web_dir, &state.config.web_upstream) {
+        (Some(dir), _) if dir.exists() => "static-spa",
+        (_, Some(_)) => "upstream-proxy",
+        _ => "api-only",
+    };
+
+    Json(CoreStatus {
+        ok: true,
+        engine: "workspacex-core-rust".to_string(),
+        version: state.config.app_version.clone(),
+        gateway_url: state.gateway_url.clone(),
+        api_upstream: state.config.api_upstream.clone(),
+        api_reachable,
+        web_mode: web_mode.to_string(),
+        supports_desktop: true,
+        supports_browser: true,
+        update_manifest_url: state.config.update_manifest_url.clone(),
+        uptime_secs: state.started_at.elapsed().as_secs(),
+    })
+}
+
+async fn proxy_request(
+    client: &reqwest::Client,
+    upstream_base: &str,
+    req: Request,
+) -> Response {
+    let method = req.method().clone();
+    let uri: Uri = req.uri().clone();
+    let path_and_query = uri
+        .path_and_query()
+        .map(|pq| pq.as_str())
+        .unwrap_or("/");
+    let target_url = format!("{}{}", upstream_base.trim_end_matches('/'), path_and_query);
+
+    let mut builder = client.request(
+        reqwest::Method::from_bytes(method.as_str().as_bytes()).unwrap_or(reqwest::Method::GET),
+        &target_url,
+    );
+
+    for (name, value) in req.headers() {
+        if !is_hop_by_hop(name.as_str()) {
+            builder = builder.header(name.as_str(), value.as_bytes());
+        }
+    }
+
+    let body_bytes = match req.into_body().collect().await {
+        Ok(collected) => collected.to_bytes(),
+        Err(err) => {
+            return (
+                StatusCode::BAD_GATEWAY,
+                format!("workspacex-core failed reading request body: {err}"),
+            )
+                .into_response();
+        }
+    };
+    if !body_bytes.is_empty() {
+        builder = builder.body(body_bytes);
+    }
+
+    let upstream_resp = match builder.send().await {
+        Ok(resp) => resp,
+        Err(err) => {
+            return (
+                StatusCode::BAD_GATEWAY,
+                Json(json!({
+                    "error": "UPSTREAM_UNAVAILABLE",
+                    "target": target_url,
+                    "detail": err.to_string(),
+                })),
+            )
+                .into_response();
+        }
+    };
+
+    let status =
+        StatusCode::from_u16(upstream_resp.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
+    let headers = upstream_resp.headers().clone();
+    let resp_bytes = match upstream_resp.bytes().await {
+        Ok(b) => b,
+        Err(err) => {
+            return (
+                StatusCode::BAD_GATEWAY,
+                format!("workspacex-core failed reading upstream body: {err}"),
+            )
+                .into_response();
+        }
+    };
+
+    let mut out = Response::builder().status(status);
+    for (name, value) in headers.iter() {
+        if !is_hop_by_hop(name.as_str()) {
+            if let (Ok(hn), Ok(hv)) = (
+                HeaderName::from_bytes(name.as_str().as_bytes()),
+                HeaderValue::from_bytes(value.as_bytes()),
+            ) {
+                out = out.header(hn, hv);
+            }
+        }
+    }
+    out.body(Body::from(resp_bytes))
+        .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+}
+
+async fn dispatch_fallback(
+    State(state): State<Arc<GatewayState>>,
+    req: Request,
+) -> Response {
+    let path = req.uri().path();
+    if is_api_path(path) {
+        return proxy_request(&state.client, &state.config.api_upstream, req).await;
+    }
+
+    if let Some(dir) = &state.config.static_web_dir {
+        if dir.exists() {
+            let index = dir.join("index.html");
+            let svc = ServeDir::new(dir).not_found_service(ServeFile::new(index));
+            return match svc.oneshot(req).await {
+                Ok(resp) => resp.into_response(),
+                Err(err) => (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    format!("static spa error: {err}"),
+                )
+                    .into_response(),
+            };
+        }
+    }
+
+    if let Some(web_upstream) = &state.config.web_upstream {
+        return proxy_request(&state.client, web_upstream, req).await;
+    }
+
+    (
+        StatusCode::SERVICE_UNAVAILABLE,
+        Json(json!({
+            "error": "WEB_UPSTREAM_NOT_CONFIGURED",
+            "hint": "Configure WORKSPACEX_STATIC_WEB_DIR or WORKSPACEX_WEB_UPSTREAM"
+        })),
+    )
+        .into_response()
+}
+
+pub async fn start_gateway(config: CoreConfig) -> io::Result<GatewayHandle> {
+    let bind_addr = format!("{}:{}", config.bind_host, config.bind_port);
+    let listener = TcpListener::bind(&bind_addr).await?;
+    let addr = listener.local_addr()?;
+    let gateway_url = format!("http://127.0.0.1:{}", addr.port());
+
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(io::Error::other)?;
+
+    let state = Arc::new(GatewayState {
+        config,
+        client,
+        started_at: Instant::now(),
+        gateway_url: gateway_url.clone(),
+    });
+
+    let cors = CorsLayer::new()
+        .allow_origin(Any)
+        .allow_methods(Any)
+        .allow_headers(Any);
+
+    let app = Router::new()
+        .route("/_core/health", get(core_health))
+        .route("/_core/status", get(core_status))
+        .fallback(dispatch_fallback)
+        .with_state(state)
+        .layer(cors);
+
+    let (shutdown_tx, shutdown_rx) = oneshot::channel::<()>();
+    let task = tokio::spawn(async move {
+        let server = axum::serve(listener, app).with_graceful_shutdown(async {
+            let _ = shutdown_rx.await;
+        });
+        let _ = server.await;
+    });
+
+    Ok(GatewayHandle {
+        addr,
+        url: gateway_url,
+        shutdown_tx: Some(shutdown_tx),
+        task: Some(task),
+    })
+}

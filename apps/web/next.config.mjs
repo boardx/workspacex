@@ -42,8 +42,8 @@ const nextConfig = {
   reactStrictMode: true,
   // Serve original images without the optional sharp/libvips optimizer.
   images: { unoptimized: true },
-  // Only release images use a traced runtime; dev/e2e keep their current output.
-  ...(releaseBuild ? {
+  // Both release images and desktop builds use a traced standalone runtime; dev/e2e keep their current output.
+  ...(releaseBuild || desktopBuild ? {
     output: "standalone",
   } : {}),
   ...(releaseBuild || desktopBuild ? {
@@ -85,7 +85,7 @@ const nextConfig = {
     proxyTimeout: 300_000,
     // The release builder shares constrained hosts with provisioning verification.
     // Keep compilers/traces sequential and static generation on one worker.
-    ...(releaseBuild ? {
+    ...(releaseBuild || desktopBuild ? {
       // Next 14 traces workspace packages and pnpm links from the monorepo root.
       outputFileTracingRoot: join(__dirname, "../.."),
     } : {}),

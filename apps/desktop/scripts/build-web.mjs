@@ -12,6 +12,7 @@
  *   - 真的跑 `next build`（生产构建），不是捡工作树里碰巧存在的 .next。
  */
 import { execFileSync, spawnSync } from "node:child_process";
+import { cpSync, existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -41,4 +42,17 @@ const r = spawnSync(process.execPath, [nextCli, "build"], {
 });
 if (r.error) throw r.error;
 if (r.signal) console.error(`Next build terminated by ${r.signal}`);
+if ((r.status ?? 1) === 0) {
+  const webDir = join(ROOT, "apps", "web");
+  const standaloneWebDir = join(webDir, ".next", "standalone", "apps", "web");
+  if (existsSync(join(standaloneWebDir, "server.js"))) {
+    const staticSrc = join(webDir, ".next", "static");
+    const staticDest = join(standaloneWebDir, ".next", "static");
+    if (existsSync(staticSrc)) cpSync(staticSrc, staticDest, { recursive: true, force: true });
+    const publicSrc = join(webDir, "public");
+    const publicDest = join(standaloneWebDir, "public");
+    if (existsSync(publicSrc)) cpSync(publicSrc, publicDest, { recursive: true, force: true });
+    console.log(`[build:web] staged standalone assets into ${standaloneWebDir}`);
+  }
+}
 process.exit(r.status ?? 1);

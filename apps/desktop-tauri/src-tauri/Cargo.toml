@@ -1,0 +1,23 @@
+[package]
+name = "workspacex-desktop-tauri"
+version = "0.3.14"
+description = "WorkspaceX Tauri 2 Desktop Shell (macOS + Windows) with embedded Rust Local Core"
+authors = ["BoardX / WorkspaceX"]
+license = "Apache-2.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "workspacex_desktop_tauri_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "sync"] }
+workspacex-core = { path = "../../../crates/workspacex-core" }

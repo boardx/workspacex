@@ -20,6 +20,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "echo 'lint: ok'",
     "test": "vitest run --passWithNoTests",
+    "build:api": "node scripts/bundle-api.mjs",
     "build:web": "node scripts/build-web.mjs"
   },
   "dependencies": {

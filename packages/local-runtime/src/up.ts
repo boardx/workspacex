@@ -25,7 +25,7 @@ import { chooseOllama, ollamaBinaryVersion, runningOllamaVersion } from "./ollam
 import { ensureDatabaseExists, startPgliteServer, type PgliteHandle } from "./pglite-server";
 import { clearLedger, reapLedger, recordChild, startedAt } from "./child-ledger";
 import { relocateInternalPorts } from "./internal-ports";
-import { nextLaunch, tsxLaunch } from "./node-launch";
+import { apiLaunch, nextLaunch, standaloneWebLaunch, tsxLaunch } from "./node-launch";
 import {
   assertPortFree, stopListenerOnPort, killTree, startManaged, portInUse, type SpawnSpec,
   waitForHttp, waitForHttpOrExit, runToCompletion, type Managed,
@@ -457,7 +457,7 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
     // ── API ───────────────────────────────────────────────────────────────────
     spawn({
       name: "api",
-      ...serviceLaunch,
+      ...apiLaunch(c.repoRoot),
       cwd: join(c.repoRoot, "apps", "api"),
       env: { ...apiEnv(c), ...(asrUrl ? asrEnv(c) : {}) },
       logDir: paths.logs(c),
@@ -497,12 +497,15 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
         const check = checkWebBuild(join(c.repoRoot, "apps", "web"), webProcessEnv.NEXT_PUBLIC_API_URL!, webProcessEnv.NEXT_DIST_DIR);
         if (!check.usable) throw new Error(`无法用已构建的 Web 产物启动：\n  ${check.reason ?? ""}`);
       }
-      // pnpm does not hoist: `next` lives in apps/web's own node_modules/.bin, not the root's.
+      // Prefer Next.js standalone server when built (minimal traced runtime); fallback to `next start`.
+      const standalone = webMode === "start" ? standaloneWebLaunch(c.repoRoot, webProcessEnv.NEXT_DIST_DIR || ".next") : null;
       spawn({
         name: "web",
-        ...nextLaunch(c.repoRoot, [webMode, "-p", String(c.ports.web), "-H", "127.0.0.1"]),
+        ...(standalone ?? nextLaunch(c.repoRoot, [webMode, "-p", String(c.ports.web), "-H", "127.0.0.1"])),
         cwd: join(c.repoRoot, "apps", "web"),
-        env: webProcessEnv,
+        env: standalone
+          ? { ...webProcessEnv, PORT: String(c.ports.web), HOSTNAME: "127.0.0.1" }
+          : webProcessEnv,
         logDir: paths.logs(c),
       });
       await waitForHttpOrExit(webUrl, { timeoutMs: 300_000 }, managed[managed.length - 1]!);
