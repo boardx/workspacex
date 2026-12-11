@@ -23,6 +23,9 @@ const FORBIDDEN = [
   "electron@", "app-builder-bin@", "workerd@", "@cloudflare+workerd-", "typescript@",
   // 只在构建期用到；每条的实测判据见 electron-builder.yml 里对应的注释（R18）
   "monaco-editor@", "@next+swc-", "mermaid@", "echarts@", "lucide-react@",
+  // Phase 1 瘦身：零运行时引用的开发/测试/构建/Cloudflare/仅浏览器端大件
+  "miniflare@", "wrangler@", "@turbo+", "vitest@", "eslint@", "7zip-bin@",
+  "sharp@", "@img+sharp-", "lucide@", "three@", "fabric@", "jspdf@", "pdfjs-dist@",
 ];
 
 const app = process.argv[2] ?? "release/mac-arm64/WorkspaceX.app";
