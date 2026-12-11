@@ -6,13 +6,16 @@ import { PgOrganizationCreationRepository, organizationCreationId } from "../../
 import type { CredentialRepository } from "../../src/application/auth/ports";
 import type { DatabasePort, TenantSession } from "../../src/application/ports/database.port";
 const input = { userId: "creator", orgName: "新组织", requestId: "b9895d9f-e385-46c8-aa29-484dfda7cb02" };
-function database({ receipt, failAt }: { receipt?: string; failAt?: string } = {}) {
+function database({ receipt, failAt, seeded = true }: { receipt?: string; failAt?: string; seeded?: boolean } = {}) {
   const statements: string[] = [];
   const query = vi.fn(async (sql: string, _params?: readonly unknown[]) => {
     statements.push(sql);
     if (failAt && sql.includes(failAt)) throw new Error("injected failure");
     if (sql.includes("SELECT email_verified_at")) return { rows: [{ email_verified_at: new Date() }] };
-    if (sql.includes("INSERT INTO agent_versions")) return { rows: [{ id: "version" }] };
+
+    if (sql.includes("SELECT id FROM organizations")) return { rows: [{ id: "org-platform" }] };
+    if (sql.includes("SELECT id FROM agents")) return { rows: seeded ? [{ id: "existing-preset" }] : [] };
+    if (sql.includes("INSERT INTO agent_versions")) return { rows: [{ id: "new-version" }] };
     if (sql.includes("SELECT org_name")) return { rows: receipt ? [{ org_name: receipt }] : [] };
     return { rows: [] };
   });
@@ -47,17 +50,33 @@ describe("existing account organization creation", () => {
     }
     expect(repo.create).not.toHaveBeenCalled();
   });
-  it("uses one transaction for membership, standard agents and receipt without copying a tenant", async () => {
+  it("uses one transaction for membership and receipt without copying a tenant", async () => {
     const { db, tenant, statements, query } = database();
     const result = await createOrganization({ credentials: { findByUserId: async () => ({ emailVerifiedAt: new Date() }) } as unknown as CredentialRepository, repo: new PgOrganizationCreationRepository(db) }, input);
-    expect(result.orgName).toBe(input.orgName); expect(tenant).toHaveBeenCalledTimes(1);
+    expect(result.orgName).toBe(input.orgName); expect(tenant.mock.calls.slice(1).every(c => c[0] === "org-platform")).toBe(true);
     expect(tenant.mock.calls[0]![0]).toBe(result.orgId);
     expect(query.mock.calls.find(c => c[0].includes("SELECT org_name"))?.[1]).toEqual([result.orgId, input.userId, input.requestId]);
-    expect(statements.filter(s => s.includes("INSERT INTO agents"))).toHaveLength(3);
+    expect(statements.filter(s => s.includes("INSERT INTO agents"))).toHaveLength(0);
     expect(statements.some(s => s.includes("INSERT INTO credentials"))).toBe(false);
-    expect(statements.some(s => /(?:FROM|JOIN) (?:organizations|org_memberships)/i.test(s))).toBe(false);
+    expect(statements.some(s => /(?:FROM|JOIN) (?:organizations|org_memberships)/i.test(s) && s !== "SELECT id FROM organizations WHERE id=$1")).toBe(false);
     expect(statements.some(s => /INSERT INTO (?:organization_plans|org_token_budget|organization_core_models)/.test(s))).toBe(false);
-    expect(statements.at(-1)).toContain("INSERT INTO organization_creation_requests");
+    expect(statements.filter(s => s.includes("INSERT")).at(-1)).toContain("INSERT INTO organization_creation_requests");
+  });
+  it("seeds exactly the server-authored presets and records each immutable version", async () => {
+    const { db, query } = database({ seeded: false });
+    await new PgOrganizationCreationRepository(db).create(input);
+    const inserts = query.mock.calls.filter(([sql]) => sql.includes("INSERT INTO agents"));
+    const versions = query.mock.calls.filter(([sql]) => sql.includes("INSERT INTO agent_versions"));
+    const publications = query.mock.calls.filter(([sql]) => sql.includes("INSERT INTO ai_catalog_publications"));
+    expect(inserts).toHaveLength(3);
+    expect(versions).toHaveLength(3);
+    expect(publications).toHaveLength(3);
+    for (const [index, [, args]] of inserts.entries()) {
+      const id = args?.[0];
+      expect(id).toMatch(/^agent-system-[a-f0-9]{64}$/);
+      expect(versions[index]?.[1]?.[2]).toBe(id);
+      expect(publications[index]?.[1]).toEqual(["agent", id, versions[index]?.[1]?.[0], "system:platform-presets"]);
+    }
   });
   it("replays receipts without writes and rejects reuse for a different name", async () => {
     const { db, statements } = database({ receipt: input.orgName });
@@ -67,7 +86,7 @@ describe("existing account organization creation", () => {
     await expect(new PgOrganizationCreationRepository(other.db).create(input)).rejects.toBeInstanceOf(OrganizationCreationConflict);
   });
   it("propagates initialization failure out of the transaction rather than committing a partial result", async () => {
-    const { db, statements } = database({ failAt: "INSERT INTO agent_versions" });
+    const { db, statements } = database({ failAt: "INSERT INTO org_memberships" });
     await expect(new PgOrganizationCreationRepository(db).create(input)).rejects.toThrow("injected failure");
     expect(statements.some(s => s.includes("INSERT INTO organization_creation_requests"))).toBe(false);
   });

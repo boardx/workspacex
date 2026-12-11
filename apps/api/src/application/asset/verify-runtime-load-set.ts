@@ -22,6 +22,7 @@ export interface VerifyRuntimeLoadSetDeps {
 
 export interface VerifyRuntimeLoadSetInput {
   readonly orgId: OrgId;
+  readonly actorId?: string;
   readonly assetKind: AssetKind;
   readonly assetId: string;
 }
@@ -30,10 +31,10 @@ export async function verifyRuntimeLoadSet(
   deps: VerifyRuntimeLoadSetDeps,
   input: VerifyRuntimeLoadSetInput,
 ): Promise<RuntimeLoadSetDiff> {
-  const directory = await deps.assets.getDirectory(input.orgId, input.assetKind, input.assetId);
+  const directory = await deps.assets.getDirectory(input.orgId, input.assetKind, input.assetId, input.actorId);
   if (directory === null) throw new AssetRuntimeLoadSetNotFoundError();
 
-  const runtimePaths = await deps.runtime.loadedFilePaths(input.orgId, input.assetKind, input.assetId);
+  const runtimePaths = await deps.runtime.loadedFilePaths(input.orgId, input.assetKind, input.assetId, input.actorId);
   if (runtimePaths === null) throw new AssetRuntimeLoadSetNotFoundError();
 
   const directoryPaths = directory.entries.map((e) => e.path);

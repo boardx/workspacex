@@ -8,7 +8,6 @@ import { WorkSkillStableId } from "@repo/contracts/work-skill-meta";
 import type { z } from "zod";
 import type { DatabasePort } from "../ports/database.port";
 import type { IdentityRepository } from "../identity/ports";
-import type { PlatformOrganizationRepository } from "../system/platform-organization-ports";
 import { PLATFORM_ORG_ID, isOrgId, toOrgId } from "../../domain/org-id";
 import { assertPrincipal, type Principal } from "../../domain/principal";
 import type { AiCatalogStorage, PublishedSkillSnapshot } from "./storage-port";
@@ -19,11 +18,7 @@ export class AiCatalogAdminService {
     private readonly storage: AiCatalogStorage,
     private readonly db: DatabasePort,
     private readonly identities: IdentityRepository,
-    private readonly organizations: PlatformOrganizationRepository,
   ) {}
-  async assertReviewTarget(orgId: string): Promise<void> {
-    await this.transaction(orgId, async () => undefined);
-  }
   private async transaction<T>(
     orgId: string,
     fn: (
@@ -65,40 +60,20 @@ export class AiCatalogAdminService {
       ...raw,
       limit: raw.limit ? Number(raw.limit) : 50,
     });
-    let state: { orgCursor?: string; offset: number; publicDone?: boolean } = {
-      offset: 0,
-    };
+    let offset = 0;
     if (q.cursor) {
       try {
-        state = JSON.parse(Buffer.from(q.cursor, "base64url").toString("utf8"));
-        if (!Number.isSafeInteger(state.offset) || state.offset < 0)
-          throw new Error();
+        offset = JSON.parse(Buffer.from(q.cursor, "base64url").toString("utf8")).offset;
+        if (!Number.isSafeInteger(offset) || offset < 0) throw new Error();
       } catch {
         throw new ConflictException("INVALID_CURSOR");
       }
     }
-    const publicPage = !q.orgId && !state.publicDone;
-    const page =
-      q.orgId || publicPage
-        ? null
-        : await this.organizations.list(
-            { search: "", cursor: state.orgCursor, limit: 1 },
-            p.userId,
-          );
-    const orgId =
-      q.orgId ?? (publicPage ? PLATFORM_ORG_ID : page?.organizations[0]?.orgId);
-    if (!orgId) return C.Page.parse({ entries: [], nextCursor: null });
+    const orgId = q.orgId ?? PLATFORM_ORG_ID;
     const rows = await this.transaction(orgId, (s) =>
-      this.storage.catalogEntries(s, orgId, q.kind, q.limit + 1, state.offset),
+      this.storage.catalogEntries(s, orgId, q.kind, q.limit + 1, offset),
     );
-    const next =
-      rows.length > q.limit
-        ? { ...state, offset: state.offset + q.limit }
-        : publicPage
-          ? { publicDone: true, offset: 0 }
-          : page?.nextCursor
-            ? { publicDone: true, orgCursor: page.nextCursor, offset: 0 }
-            : null;
+    const next = rows.length > q.limit ? { offset: offset + q.limit } : null;
     return C.Page.parse({
       entries: rows.slice(0, q.limit),
       nextCursor: next
@@ -131,6 +106,7 @@ export class AiCatalogAdminService {
     return C.Detail.parse({ entry: row, definition });
   }
   async create(p: Principal, orgId: string, body: z.infer<typeof C.Write>) {
+    if (orgId !== PLATFORM_ORG_ID) throw new ConflictException({ reasonCode: "CATALOG_PLATFORM_WRITE_REQUIRED" });
     return this.transaction(orgId, async (s) => {
       const out = await this.storage.catalogWrite(s, orgId, p.userId, body);
       await this.storage.catalogAudit(
@@ -198,7 +174,8 @@ export class AiCatalogAdminService {
         id,
       );
       await this.storage.catalogAudit(s, orgId, p.userId, "publish", kind, id);
-      if (orgId === PLATFORM_ORG_ID)
+      if (orgId === PLATFORM_ORG_ID) {
+        await this.storage.catalogMarkManaged(s, kind, id);
         await this.storage.catalogMarkPublished(
           s,
           kind,
@@ -206,6 +183,7 @@ export class AiCatalogAdminService {
           out.versionId,
           p.userId,
         );
+      }
       return (
         await this.storage.catalogEntries(s, orgId, kind, 1, 0, id, kind)
       ).find((r) => r.id === id);
@@ -247,7 +225,7 @@ export class AiCatalogAdminService {
               const manifest = snapshot.manifest as { description?: unknown; work?: { stableId?: unknown } } | null;
               const workSkillId = WorkSkillStableId.safeParse(manifest?.work?.stableId);
               rows.push(C.Entry.parse({
-                orgId: PLATFORM_ORG_ID, id: snapshot.id, kind: "skill", entityType: "skill",
+                orgId: null, id: snapshot.id, kind: "skill", entityType: "skill",
                 name: snapshot.name, description: typeof manifest?.description === "string" ? manifest.description : "",
                 ...(workSkillId.success ? { workSkillId: workSkillId.data } : {}),
                 avatarUrl: null, versionId: snapshot.versionId, scope: "public", published: true, enabled: snapshot.directlyAvailable,
@@ -276,16 +254,8 @@ export class AiCatalogAdminService {
         return { entries: rows, hasMore: pub.length > q.limit };
       },
     );
-    const legacyEnablements = result.entries.some((entry) => !entry.enabled)
-      ? await this.transaction(orgId, (s) => this.storage.catalogEnabledOrigins(s, orgId, q.kind))
-      : [];
     return C.Page.parse({
-      entries: result.entries.map((entry) => ({
-        ...entry,
-        enabled: entry.enabled || legacyEnablements.some(
-          (legacy) => legacy.origin_id === entry.id && legacy.origin_version_id === entry.versionId,
-        ),
-      })),
+      entries: result.entries,
       nextCursor: result.hasMore ? String(offset + q.limit) : null,
     });
   }
@@ -352,20 +322,11 @@ export class AiCatalogAdminService {
           originVersionId: old.origin_version_id,
         });
       }
-      const local =
-        body.kind === "agent"
-          ? await this.storage.copyPublishedCatalogAgent(
-              s,
-              orgId,
-              p.userId,
-              source as Record<string, unknown>,
-            )
-          : await this.storage.copyPublishedCatalogSkill(
-              s,
-              orgId,
-              p.userId,
-              source as PublishedSkillSnapshot,
-            );
+      // A new receipt references the shared release. Historical receipts keep
+      // their original local IDs so replay remains stable across the migration.
+      if (body.kind === "skill" && !(source as PublishedSkillSnapshot).directlyAvailable)
+        throw new ConflictException({ reasonCode: "CATALOG_PUBLISH_REJECTED" });
+      const local = { id: body.id, versionId: body.versionId };
       await this.storage.catalogRecordEnablement(
         s,
         orgId,

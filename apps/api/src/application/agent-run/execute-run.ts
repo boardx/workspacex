@@ -546,7 +546,7 @@ async function executeClaimed(
   const isDeepAgentRun = run.modelProvider === DEEP_AGENT_PROVIDER_NAME;
   try {
     assertFrozenAgentSkillScope(run);
-    const skills = await deps.runs.readPinnedSkills(orgId, run.skillVersionIds);
+    const skills = await deps.runs.readPinnedSkills(orgId, run.skillVersionIds, run.requesterUserId);
     if (skills.length !== run.skillVersionIds.length || (isAidtTurn && skills.length !== 1)) {
       // Fail closed. A run that quietly proceeds with two of its three pinned Skills has
       // produced an answer from a configuration nobody ever approved.

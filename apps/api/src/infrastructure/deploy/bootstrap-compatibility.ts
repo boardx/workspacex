@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import { auth } from "@repo/contracts";
 import bcrypt from "bcryptjs";
+import { systemAgentId } from "../agent/pg-system-agent-repository";
+import { PLATFORM_ORG_ID } from "../../domain/org-id";
 import { DEFAULT_AGENT_TEMPLATE } from "../agent/pg-default-agent-repository";
 import { DEEP_RESEARCH_AGENT_TEMPLATE } from "../agent/pg-deep-research-agent-repository";
 import { IMAGE_GEN_AGENT_TEMPLATE } from "../agent/pg-image-gen-agent-repository";
@@ -52,11 +54,12 @@ export const BOOTSTRAP_RELATIONS = {
   credentials: { columns: W.credential, privileges: ["SELECT", "INSERT"] },
   organizations: { columns: W.personalLocal, privileges: ["SELECT", "INSERT"] },
   org_memberships: { columns: W.membership, privileges: ["SELECT", "INSERT"] },
-  agents: { columns: [...W.agentInsertColumns, ...Object.values(AGENT_ROLE_COLUMN_OF)], privileges: ["SELECT", "INSERT", "UPDATE"] },
+  agents: { columns: [...W.agentInsertColumns, "initials", "role", "visibility", "instructions", "model_id", "source", "publish_state", ...Object.values(AGENT_ROLE_COLUMN_OF)], privileges: ["SELECT", "INSERT", "UPDATE"] },
   agent_versions: { columns: [...W.version, ...Object.values(AGENT_ROLE_COLUMN_OF)], privileges: ["SELECT", "INSERT"] },
-  capability_listings: { columns: W.listing, privileges: ["SELECT", "INSERT"] },
+  ai_catalog_managed: { columns: ["kind", "entity_id"], privileges: ["SELECT", "INSERT"] },
+  ai_catalog_publications: { columns: ["kind", "entity_id", "version_id", "published_by"], privileges: ["INSERT"] },
 } as const;
-const constraints = ["credentials_email_uniq", "agents_stable_name_uniq", "agent_versions_semantic_uniq", "capability_listings_uniq"];
+const constraints = ["credentials_email_uniq", "agents_pkey", "catalog_agent_version_label", "ai_catalog_managed_pkey", "ai_catalog_publications_pkey"];
 const seeds = [DEFAULT_AGENT_TEMPLATE, DEEP_RESEARCH_AGENT_TEMPLATE, IMAGE_GEN_AGENT_TEMPLATE];
 const fail = (result: BootstrapCompatibilityResult, code: string): void => { result.blockers.push(code); };
 
@@ -147,20 +150,23 @@ export async function probeBootstrapCompatibility(client: ReadOnlyClient, input:
       if (org.rows[0]?.name === input.orgName && org.rows[0]?.kind === "organization") matches.push(membership.org_id);
     }
     if (matches.length !== 1) { result.stateClass = "conflict"; fail(result, "BOOTSTRAP_EXISTING_ADMIN_MISMATCH"); return result; }
-    await client.query("SELECT set_config('app.current_org',$1,true)", [matches[0]]);
+    await client.query("SELECT set_config('app.current_org',$1,true)", [PLATFORM_ORG_ID]);
     for (const template of seeds) {
-      const agents = await client.query("SELECT a.id,a.org_id,a.published_version_id,v.agent_id,v.org_id AS version_org,v.model_provider,v.published_at,c.id AS listing_id,c.org_id AS listing_org,c.kind AS listing_kind FROM agents a LEFT JOIN agent_versions v ON v.id=a.published_version_id AND v.org_id=a.org_id LEFT JOIN capability_listings c ON c.id=a.id WHERE a.org_id=$1 AND a.stable_name=$2", [matches[0], template.stableName]);
-      if (agents.rows.length > 1) { fail(result, "BOOTSTRAP_AGENT_SEED_INCOMPATIBLE"); return result; }
-      if (agents.rows.length === 1) {
-        const a = agents.rows[0]!;
-        if (a.org_id !== matches[0] || a.agent_id !== a.id || a.version_org !== matches[0]
-          || a.model_provider !== template.resolveModel().provider || !a.published_at
-          || a.listing_id !== a.id || a.listing_org !== matches[0] || a.listing_kind !== "agent") {
-          fail(result, "BOOTSTRAP_AGENT_SEED_INCOMPATIBLE"); return result;
-        }
-      } else {
-        const collision = await client.query("SELECT (EXISTS(SELECT 1 FROM agents WHERE org_id=$1 AND lower(name)=lower($2)) OR EXISTS(SELECT 1 FROM capability_listings WHERE org_id=$1 AND kind='agent' AND name=$2)) AS collision", [matches[0], template.name]);
-        if (collision.rows[0]?.collision !== false) { fail(result, "BOOTSTRAP_AGENT_SEED_INCOMPATIBLE"); return result; }
+      const id = systemAgentId(template.stableName);
+      const agents = await client.query(`SELECT a.id,a.org_id,a.stable_name,a.status,a.visibility,a.publish_state,
+          v.id AS version_id,v.org_id AS version_org,v.model_provider,v.published_at,
+          m.entity_id AS managed_id,p.version_id AS publication_version
+        FROM agents a LEFT JOIN agent_versions v ON v.id=a.published_version_id AND v.agent_id=a.id
+        LEFT JOIN ai_catalog_managed m ON m.kind='agent' AND m.entity_id=a.id
+        LEFT JOIN ai_catalog_publications p ON p.kind='agent' AND p.entity_id=a.id AND p.version_id=v.id
+        WHERE a.id=$1`, [id]);
+      const row = agents.rows[0];
+      if (agents.rows.length > 1 || (row && (row.org_id !== null || row.version_org !== null
+        || row.id !== id || row.stable_name !== template.stableName || row.status !== "enabled"
+        || row.visibility !== "全组织可用" || row.publish_state !== "运行中" || row.managed_id !== id
+        || !row.version_id || row.publication_version !== row.version_id || !row.published_at
+        || row.model_provider !== template.resolveModel().provider))) {
+        fail(result, "BOOTSTRAP_AGENT_SEED_INCOMPATIBLE"); return result;
       }
     }
     result.stateClass = "matching-existing"; result.checks.agentSeedContract = true; result.ready = true;

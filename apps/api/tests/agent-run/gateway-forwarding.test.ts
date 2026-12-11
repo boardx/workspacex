@@ -120,7 +120,7 @@ describe("Phase 14 F01 -- 网关转发到内核（gateway → kernel forwarding�
     await executeQueuedRuns(deps(store, { complete: async () => { throw new Error("kernel path expected"); }, completeWithProgress }), { orgId: ORG });
     expect(store.failedWith).toBeNull();
     expect(store.output?.text).toBe("scoped answer");
-    expect(readPinnedSkills).toHaveBeenCalledWith(ORG, [versionId]);
+    expect(readPinnedSkills).toHaveBeenCalledWith(ORG, [versionId], "user-1");
     expect(completeWithProgress).toHaveBeenCalledTimes(1);
   });
 

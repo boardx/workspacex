@@ -12,6 +12,7 @@
  *   本文件没有 `withoutTenant` —— 业务仓储用它等于关掉 RLS 后读到「没有数据」而不是报错。
  * ⚠ 每个 WHERE 仍然带 `org_id = $1`，即使 RLS 已经在挡。第二道防线，同既有仓储。
  */
+import { SKILL_LISTING_JOIN, SKILL_VISIBILITY_COLUMNS, type SkillListingVisibility } from "./wave2-skill-visibility";
 import { WorkSkillStableId } from "@repo/contracts/work-skill-meta";
 import { createHash, randomUUID } from "node:crypto";
 import type { DatabasePort, TenantSession } from "../../application/ports/database.port";
@@ -228,7 +229,7 @@ export class ScopedPgSkillContractRepository
           `INSERT INTO skill_contracts
              (id, org_id, name, duty, source, status, visibility, owner_team_id,
               current_version_id, archived, created_by, tags)
-           VALUES ($1,$2,$3,$4,$5,'草稿',$6,$7,NULL,false,$8,$9)`,
+           VALUES ($1,NULLIF($2::text,'org-platform'),$3,$4,$5,'草稿',$6,$7,NULL,false,$8,$9)`,
           [
             skillId,
             input.orgId,
@@ -249,7 +250,7 @@ export class ScopedPgSkillContractRepository
              (id, org_id, skill_id, version_number, state, prompt_template, input_schema,
               output_schema, data_scope, reads_raw_transcript, fallback_declaration,
               model_ref, content_hash, created_by)
-           VALUES ($1,$2,$3,1,'草稿',$4,$5,$6,$7::jsonb,$8,$9,$10,$11,$12)`,
+           VALUES ($1,NULLIF($2::text,'org-platform'),$3,1,'草稿',$4,$5,$6,$7::jsonb,$8,$9,$10,$11,$12)`,
           [
             versionId,
             input.orgId,
@@ -316,28 +317,31 @@ export class ScopedPgSkillContractRepository
   async listAll(orgId: string): Promise<readonly GuardedSkillContract[]> {
     return this.db.withTenant(toOrgId(orgId), async (s) => {
       const contractRows = await s.query<SkillContractDbRow>(
-        `SELECT ${ROW_COLUMNS} FROM skill_contracts WHERE org_id = $1 ORDER BY created_at DESC, id`,
+        `SELECT ${ROW_COLUMNS} FROM skill_contracts WHERE org_id IS NULL AND current_setting('app.current_org',true) = $1 ORDER BY created_at DESC, id`,
         [orgId],
       );
-      // design-delta `platform-owned-skills` —— 官方四个 skill 活在 `org_id =
-      // PLATFORM_ORG_ID` 的行里，任何组织都要能在自己的目录里看到它们，不需要
-      // 逐个导入（RLS 侧的对应放行是 `skill_versions_platform_read` 等四条
-      // `_platform_read` 策略）。
-      const wave2Rows = await s.query<{ id: string; name: string; org_id: string; stable_name: string | null; task_description: string | null; work_skill_id?: string | null; current_version_id: string | null }>(
-        `SELECT sk.id, sk.name, sk.org_id, sk.stable_name,
-                COALESCE(sce.stable_id, CASE WHEN sk.org_id=$2 OR EXISTS (
+      const wave2Rows = await s.query<SkillListingVisibility & { id: string; name: string; platform_release: boolean; stable_name: string | null; task_description: string | null; work_skill_id?: string | null; current_version_id: string | null }>(
+        `SELECT sk.id, sk.name, ${SKILL_VISIBILITY_COLUMNS}, p.version_id IS NOT NULL AS platform_release, sk.stable_name,
+                COALESCE(sce.stable_id, CASE WHEN p.version_id IS NOT NULL OR EXISTS (
                   SELECT 1 FROM ai_catalog_enablements ae
-                   WHERE ae.org_id=sk.org_id AND ae.kind='skill' AND ae.local_id=sk.id AND ae.local_version_id=sv.id
+                   WHERE ae.org_id=$1 AND ae.kind='skill' AND ae.local_id=sk.id AND ae.local_version_id=sv.id
                 ) THEN sv.manifest#>>'{work,stableId}' END) AS work_skill_id,
                 sv.manifest->>'description' AS task_description, sv.id AS current_version_id
            FROM skills sk
-           LEFT JOIN skill_catalog_entries sce ON sce.org_id=sk.org_id AND sce.skill_id=sk.id
+           ${SKILL_LISTING_JOIN}
+           LEFT JOIN skill_catalog_entries sce ON sce.org_id=$2 AND sce.skill_id=sk.id
            LEFT JOIN LATERAL (
-             SELECT id, manifest FROM skill_versions
-              WHERE org_id=sk.org_id AND skill_id=sk.id AND published
+             SELECT sv.id, sv.manifest FROM skill_versions sv
+              WHERE sv.skill_id=sk.id AND sv.published
+                AND (ai_catalog_legacy_version_runnable('skill',sk.id,sv.id) OR EXISTS (
+                  SELECT 1 FROM ai_catalog_publications published
+                   WHERE published.kind='skill' AND published.entity_id=sk.id AND published.version_id=sv.id
+                     AND (sv.manifest->'work' IS NULL OR ai_catalog_work_skill_is_verified(sk.id,sv.id,sv.content_digest))
+                ))
               ORDER BY created_at DESC, id DESC LIMIT 1
            ) sv ON true
-          WHERE (sk.org_id = $1 OR (sk.org_id = $2 AND sv.id IS NOT NULL)) AND sk.status = 'enabled'
+          LEFT JOIN ai_catalog_publications p ON p.kind='skill' AND p.entity_id=sk.id AND p.version_id=sv.id
+          WHERE sk.status = 'enabled' AND sv.id IS NOT NULL
           ORDER BY sk.created_at DESC, sk.id`,
         [orgId, PLATFORM_ORG_ID],
       );
@@ -358,8 +362,8 @@ export class ScopedPgSkillContractRepository
         duty: WAVE2_ROW_DUTY,
         source: "自建",
         status: "已启用",
-        visibility: "org-wide",
-        owner_team_id: null,
+        visibility: raw.visibility,
+        owner_team_id: raw.owner_team_id,
         current_version_id: raw.current_version_id,
         // G5：wave2（`skills` 表）行没有声明式契约表单，恒 `[]`——见 contract.md §2。
         tags: [],
@@ -367,7 +371,7 @@ export class ScopedPgSkillContractRepository
       // backlog E6：只有平台行带 stable_name，前端据此按 `skill-entry-points.ts` 分入口。
       taskDescription: raw.task_description ?? undefined,
       workSkillId: WorkSkillStableId.safeParse(raw.work_skill_id).data,
-      platformStableName: raw.org_id === PLATFORM_ORG_ID ? raw.stable_name : null,
+      platformStableName: raw.platform_release ? raw.stable_name : null,
       }));
       return [...fromContracts, ...fromWave2];
     });
@@ -385,7 +389,7 @@ export class ScopedPgSkillContractRepository
 
     return this.db.withTenant(toOrgId(orgId), async (s) => {
       const skill = await s.query<SkillContractDbRow>(
-        `SELECT ${ROW_COLUMNS} FROM skill_contracts WHERE org_id = $1 AND id = $2`,
+        `SELECT ${ROW_COLUMNS} FROM skill_contracts WHERE org_id IS NULL AND current_setting('app.current_org',true) = $1 AND id = $2`,
         [orgId, skillId],
       );
       const row = skill.rows[0];
@@ -403,7 +407,7 @@ export class ScopedPgSkillContractRepository
         `SELECT id, prompt_template, input_schema, output_schema, data_scope,
                 reads_raw_transcript, fallback_declaration
            FROM skill_contract_versions
-          WHERE org_id = $1 AND skill_id = $2
+          WHERE org_id IS NULL AND current_setting('app.current_org',true) = $1 AND skill_id = $2
           ORDER BY version_number DESC
           LIMIT 1`,
         [orgId, skillId],
@@ -438,7 +442,7 @@ export class ScopedPgSkillContractRepository
     if (orgId === null) return null;
     return this.db.withTenant(toOrgId(orgId), async (s) => {
       const result = await s.query<{ status: string }>(
-        `SELECT status FROM skill_contracts WHERE org_id = $1 AND id = $2`,
+        `SELECT status FROM skill_contracts WHERE org_id IS NULL AND current_setting('app.current_org',true) = $1 AND id = $2`,
         [orgId, skillId],
       );
       const status = result.rows[0]?.status;
@@ -471,7 +475,7 @@ export class ScopedPgSkillContractRepository
     const { orgId } = this;
     return this.db.withTenant(toOrgId(orgId), async (s) => {
       const contract = await s.query<SkillContractDbRow>(
-        `SELECT ${ROW_COLUMNS} FROM skill_contracts WHERE org_id = $1 AND id = $2`,
+        `SELECT ${ROW_COLUMNS} FROM skill_contracts WHERE org_id IS NULL AND current_setting('app.current_org',true) = $1 AND id = $2`,
         [orgId, skillId],
       );
       const row = contract.rows[0];
@@ -480,25 +484,30 @@ export class ScopedPgSkillContractRepository
       // design-delta `platform-owned-skills` —— 挂载判定也要认得平台行，否则
       // `listAll()` 里能看到的官方 skill 一挂就 `SKILL_NOT_FOUND`（能看到但挂不上，
       // 比"看不到"更让人困惑）。
-      const wave2 = await s.query<{ id: string; name: string; current_version_id: string | null }>(
-        `SELECT sk.id, sk.name,
+      const wave2 = await s.query<SkillListingVisibility & { id: string; name: string; current_version_id: string | null }>(
+        `SELECT sk.id, sk.name, ${SKILL_VISIBILITY_COLUMNS},
                 (SELECT sv.id FROM skill_versions sv
-                  WHERE sv.skill_id = sk.id AND sv.org_id = sk.org_id AND sv.published
+                  WHERE sv.skill_id = sk.id AND sv.published
+                    AND (ai_catalog_legacy_version_runnable('skill',sk.id,sv.id) OR EXISTS (
+                      SELECT 1 FROM ai_catalog_publications p WHERE p.kind='skill' AND p.entity_id=sk.id AND p.version_id=sv.id
+                        AND (sv.manifest->'work' IS NULL OR ai_catalog_work_skill_is_verified(sk.id,sv.id,sv.content_digest))
+                    ))
                   ORDER BY sv.created_at DESC, sv.id DESC LIMIT 1) AS current_version_id
            FROM skills sk
-          WHERE (sk.org_id = $1 OR sk.org_id = $3) AND sk.id = $2 AND sk.status = 'enabled'`,
-        [orgId, skillId, PLATFORM_ORG_ID],
+           ${SKILL_LISTING_JOIN}
+          WHERE sk.id = $1 AND sk.status = 'enabled'`,
+        [skillId],
       );
       const w = wave2.rows[0];
-      if (w === undefined) return null;
+      if (!w?.current_version_id) return null;
       return toGuarded(toRow({
         id: w.id,
         name: w.name,
         duty: WAVE2_ROW_DUTY,
         source: "自建",
         status: "已启用",
-        visibility: "org-wide",
-        owner_team_id: null,
+        visibility: w.visibility,
+        owner_team_id: w.owner_team_id,
         current_version_id: w.current_version_id,
         tags: [],
       }));
@@ -524,7 +533,7 @@ export class ScopedPgSkillContractRepository
       const updated = await s.query<{ id: string }>(
         `UPDATE skill_contracts
             SET status = $3, archived = $4, updated_at = now()
-          WHERE org_id = $1 AND id = $2 AND status = $5
+          WHERE org_id IS NULL AND $1::text='org-platform' AND id = $2 AND status = $5
         RETURNING id`,
         [orgId, input.skillId, input.to, input.archived, input.from],
       );
@@ -748,7 +757,7 @@ export class ScopedPgSkillContractRepository
         `SELECT id, skill_id, version_number, state, created_by, prompt_template, input_schema,
                 output_schema, data_scope, reads_raw_transcript, fallback_declaration
            FROM skill_contract_versions
-          WHERE org_id = $1 AND id = $2`,
+          WHERE org_id IS NULL AND current_setting('app.current_org',true) = $1 AND id = $2`,
         [orgId, versionId],
       );
       const row = result.rows[0];
@@ -792,13 +801,13 @@ export class ScopedPgSkillContractRepository
    *   `skill-mount.controller.ts` 对 `currentVersionId === null` 折成 `SKILL_NOT_FOUND`，
    *   于是一个刚刚被批准的 skill 会以「不存在」的样子挂不上去。
    */
-  async releaseVersion(versionId: string): Promise<{ readonly changed: boolean }> {
+  async releaseVersion(versionId: string, reviewerId: string): Promise<{ readonly changed: boolean }> {
     const { orgId } = this;
     return this.db.withTenant(toOrgId(orgId), async (s) => {
       const updated = await s.query<{ skill_id: string }>(
         `UPDATE skill_contract_versions
             SET state = '已生效'
-          WHERE org_id = $1 AND id = $2 AND state = '待审核'
+          WHERE org_id IS NULL AND $1::text='org-platform' AND id = $2 AND state = '待审核'
         RETURNING skill_id`,
         [orgId, versionId],
       );
@@ -808,8 +817,15 @@ export class ScopedPgSkillContractRepository
       await s.query(
         `UPDATE skill_contracts
             SET current_version_id = $3, updated_at = now()
-          WHERE org_id = $1 AND id = $2`,
+          WHERE org_id IS NULL AND $1::text='org-platform' AND id = $2`,
         [orgId, skillId, versionId],
+      );
+      await s.query(
+        `INSERT INTO ai_catalog_publications(kind, entity_id, version_id, published_by)
+         SELECT 'skill-contract', id, current_version_id, $3 FROM skill_contracts
+          WHERE id=$1 AND current_version_id=$2 AND visibility='org-wide' AND status='已启用'
+         ON CONFLICT DO NOTHING`,
+        [skillId, versionId, reviewerId],
       );
       return { changed: true };
     });
@@ -960,7 +976,7 @@ export class ScopedPgSkillContractRepository
       const updated = await s.query<{ id: string }>(
         `UPDATE skill_contract_versions
             SET state = $4
-          WHERE org_id = $1 AND id = $2 AND state = $3
+          WHERE org_id IS NULL AND $1::text='org-platform' AND id = $2 AND state = $3
         RETURNING id`,
         [orgId, versionId, from, to],
       );
@@ -980,7 +996,7 @@ export class ScopedPgSkillContractRepository
     const { orgId } = this;
     return this.db.withTenant(toOrgId(orgId), async (s: TenantSession) => {
       const result = await s.query<{ org_id: string }>(
-        `SELECT org_id FROM skill_contracts WHERE org_id = $1 AND id = $2`,
+        `SELECT $1::text AS org_id FROM skill_contracts WHERE org_id IS NULL AND current_setting('app.current_org',true) = $1 AND id = $2`,
         [orgId, skillId],
       );
       return result.rows[0]?.org_id ?? null;

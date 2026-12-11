@@ -14,12 +14,10 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 export function PlatformLegacySkillActions({
-  orgId,
   versionId,
   versionState,
   onChanged,
 }: {
-  orgId: string;
   versionId: string;
   versionState: string | null;
   onChanged: () => void;
@@ -45,17 +43,17 @@ export function PlatformLegacySkillActions({
     setError(null);
     try {
       if (action === "scan") {
-        const out = await scanPlatformLegacySkill(orgId, versionId);
+        const out = await scanPlatformLegacySkill(versionId);
         if (mounted.current) {
           setScan(out);
           setRiskAcks([]);
         }
       } else if (action === "submit") {
         if (!versionState) return;
-        await submitPlatformLegacySkill(orgId, versionId, versionState);
+        await submitPlatformLegacySkill(versionId, versionState);
         if (mounted.current) onChanged();
       } else {
-        await reviewPlatformLegacySkill(orgId, {
+        await reviewPlatformLegacySkill({
           versionId,
           decision: action,
           reason,

@@ -46,7 +46,7 @@ export async function deleteAssetFile(
   const membership = await deps.repo.findOrgMembership(input.userId, input.orgId);
   if (membership === null) throw new AssetOrgScopeDeniedError();
 
-  const directory = await deps.assets.getDirectory(input.orgId, input.assetKind, input.assetId);
+  const directory = await deps.assets.getDirectory(input.orgId, input.assetKind, input.assetId, input.userId);
   if (directory === null) throw new AssetNotFoundError();
 
   // I-7 -- checked before editableBy: not deletable by ANYONE, not even the owner.

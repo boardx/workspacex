@@ -13,7 +13,6 @@ import { readConfirmedAidtReturn } from "@repo/contracts/aidt-return-reflection"
 import type { SharedStageValue } from "@repo/contracts/aidt-stages";
 import { readAidtPrototypeEntityDraft } from "@repo/contracts/aidt-workshop/aidt-prototype-handoff";
 import type { OrgId } from "../../domain/org-id";
-import { PLATFORM_ORG_ID } from "../../domain/org-id";
 import type { PermissionDecision } from "../../domain/identity/permission-decision";
 import type { DatabasePort, TenantSession } from "../../application/ports/database.port";
 import type { SkillStarterPackSource } from "../../application/skill-import/ports";
@@ -83,12 +82,12 @@ export class PgAidtRunContextProvider implements AidtMessageAcceptancePort,AidtR
   return {row,payload:{trust:"untrusted-student-material",evidenceStatus:"not-verified",reviewStatus:"editor-confirmed",targetStage:reflection.targetStage,questionSourceStageRevision:reflection.snapshot.sourceStageRevision,fields:reflection.fields}};
  }
  private async focusIn(session:TenantSession,actor:AidtContextActor,selector:AidtContextSelector,pins:readonly string[],db:DatabasePort){
-  const rows=await session.query<{skill_id:string;version_id:string;stable_name:string|null}>(`SELECT m.skill_id,m.version_id,sk.stable_name FROM thread_skill_mounts m LEFT JOIN skill_versions v ON v.id=m.version_id AND (v.org_id=m.org_id OR v.org_id=$3) LEFT JOIN skills sk ON sk.id=m.skill_id AND sk.id=v.skill_id AND sk.org_id=v.org_id WHERE m.org_id=$1 AND m.thread_id=$2 AND m.removed_at IS NULL ORDER BY m.mounted_at,m.mount_id LIMIT 257 FOR SHARE OF m`,[actor.orgId,actor.threadId,PLATFORM_ORG_ID]);
+  const rows=await session.query<{skill_id:string;version_id:string;stable_name:string|null}>(`SELECT m.skill_id,m.version_id,sk.stable_name FROM thread_skill_mounts m LEFT JOIN skill_versions v ON v.id=m.version_id AND v.org_id IS NULL AND v.published LEFT JOIN skills sk ON sk.id=m.skill_id AND sk.id=v.skill_id AND sk.org_id IS NULL WHERE m.org_id=$1 AND m.thread_id=$2 AND m.removed_at IS NULL ORDER BY m.mounted_at,m.mount_id LIMIT 257 FOR SHARE OF m`,[actor.orgId,actor.threadId]);
   if(rows.rows.length>256||rows.rows.some(row=>row.stable_name===null))return unavailable();
   const known=new Set<string>([...AIDT_STAGE_IDENTITIES.map(s=>s.skill),AIDT_SUMMARY_STABLE_NAME]),actual=rows.rows.filter(row=>known.has(row.stable_name!));if(actual.length!==1)return unavailable();
   const expected=selector.purpose==="summary"?AIDT_SUMMARY_STABLE_NAME:AIDT_STAGE_IDENTITIES.find(s=>s.id===selector.stageId)!.skill,mount=actual[0]!;
   if(mount.stable_name!==expected||!pins.includes(mount.version_id))return unavailable();
-  const read=await new PgAgentRunRepository(db).readPinnedSkills(actor.orgId,[mount.version_id]),skill=read[0];if(read.length!==1||!skill?.package||skill.versionId!==mount.version_id||skill.package.skillId!==mount.skill_id||skill.stableName!==expected)return unavailable();
+  const read=await new PgAgentRunRepository(db).readPinnedSkills(actor.orgId,[mount.version_id],actor.userId),skill=read[0];if(read.length!==1||!skill?.package||skill.versionId!==mount.version_id||skill.package.skillId!==mount.skill_id||skill.stableName!==expected)return unavailable();
   await verifyAidtPinnedSkill(skill,this.packs);
   return {skillId:mount.skill_id,skillVersionId:mount.version_id,skillStableName:expected,title:selector.purpose==="summary"?skill.name:AIDT_STAGE_IDENTITIES.find(s=>s.id===selector.stageId)!.title};
  }
@@ -239,7 +238,7 @@ export class PgAidtRunContextProvider implements AidtMessageAcceptancePort,AidtR
   validateStoredAidtContext(stored);if(stored.orgId!==actor.orgId||stored.projectId!==actor.projectId||stored.threadId!==actor.threadId||stored.requestedBy!==actor.userId)return unavailable();
   const selector=stored.snapshot.selector;
   const focus=stored.snapshot.focus,expected=selector.purpose==="summary"?AIDT_SUMMARY_STABLE_NAME:AIDT_STAGE_IDENTITIES.find(s=>s.id===selector.stageId)!.skill;
-  const skills=await new PgAgentRunRepository(scope.db).readPinnedSkills(actor.orgId,[focus.skillVersionId]),skill=skills[0];if(skills.length!==1||!skill?.package||skill.versionId!==focus.skillVersionId||skill.package.skillId!==focus.skillId||skill.stableName!==expected||focus.skillStableName!==expected)return unavailable();await verifyAidtPinnedSkill(skill,this.packs);
+  const skills=await new PgAgentRunRepository(scope.db).readPinnedSkills(actor.orgId,[focus.skillVersionId],actor.userId),skill=skills[0];if(skills.length!==1||!skill?.package||skill.versionId!==focus.skillVersionId||skill.package.skillId!==focus.skillId||skill.stableName!==expected||focus.skillStableName!==expected)return unavailable();await verifyAidtPinnedSkill(skill,this.packs);
   const pinned = new Map<string,SharedStageValue>();
   for (const pin of stored.snapshot.evidencePins ?? []) {
    const row = await this.exact(scope.stages, actor, pin.stageId, pin.revision);

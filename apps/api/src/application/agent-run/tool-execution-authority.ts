@@ -53,7 +53,7 @@ export class ToolExecutionAuthority {
         if(reportFile.published&&!REPORT_FILE_POST_PUBLISH_TOOLS.some(name=>name===input.toolName))return {allowed:false,reason:"report_output_published",reportFile};
         if(input.toolName===NATIVE_ARTIFACT_TOOL&&toolArgumentsDigest(input.toolArgs)!==toolArgumentsDigest(reportFile.publication))return {allowed:false,reason:"report_output_mismatch"};
       }
-      const skills = input.toolName === "call_skill" ? await this.runs.readPinnedSkills(input.orgId, snapshot.skillVersionIds) : [];
+      const skills = input.toolName === "call_skill" ? await this.runs.readPinnedSkills(input.orgId, snapshot.skillVersionIds, { parentRunId: input.parentRunId }) : [];
       const actualSkill = input.toolArgs && typeof input.toolArgs === "object" && !Array.isArray(input.toolArgs)
         ? (input.toolArgs as Record<string, unknown>).skill_stable_name : undefined;
       if (input.toolName === "call_skill" && (typeof actualSkill !== "string"

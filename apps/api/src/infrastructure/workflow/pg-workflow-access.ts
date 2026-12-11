@@ -12,7 +12,7 @@ import type { DatabasePort } from "../../application/ports/database.port";
 import type { WorkflowAccessPort, WorkflowNotAllowlistedHintT } from "../../application/workflow/workflow-runtime-ports";
 import { contentWorkflowIdOf, workflowAllowlistRefusal } from "../../domain/agent/workflow-allowlist";
 import { toOrgId } from "../../domain/org-id";
-import { PUBLISHED_AGENT_ENABLED, PUBLISHED_AGENT_VERSION_MATCH } from "../agent/published-agent-sql";
+import { PUBLISHED_AGENT_IN_SCOPE, PUBLISHED_AGENT_ENABLED, PUBLISHED_AGENT_VERSION_MATCH } from "../agent/published-agent-sql";
 
 export class PgWorkflowAccess implements WorkflowAccessPort {
   constructor(private readonly db: DatabasePort) {}
@@ -34,7 +34,7 @@ export class PgWorkflowAccess implements WorkflowAccessPort {
       const { rows } = await s.query<{ version_id: string }>(
         `SELECT v.id AS version_id
            FROM agents a JOIN agent_versions v ON ${PUBLISHED_AGENT_VERSION_MATCH}
-          WHERE a.org_id = $1 AND a.id = $2 AND ${PUBLISHED_AGENT_ENABLED}
+          WHERE ${PUBLISHED_AGENT_IN_SCOPE} AND a.id = $2 AND ${PUBLISHED_AGENT_ENABLED}
             AND EXISTS (SELECT 1 FROM org_memberships m WHERE m.org_id = $1 AND m.user_id = $3)`,
         [orgId, agentId, userId],
       );
@@ -48,7 +48,7 @@ export class PgWorkflowAccess implements WorkflowAccessPort {
       const { rows } = await s.query<{ workflow_allowlist: string[] }>(
         `SELECT v.workflow_allowlist
            FROM agents a JOIN agent_versions v ON ${PUBLISHED_AGENT_VERSION_MATCH}
-          WHERE a.org_id = $1 AND a.id = $2 AND ${PUBLISHED_AGENT_ENABLED}
+          WHERE ${PUBLISHED_AGENT_IN_SCOPE} AND a.id = $2 AND ${PUBLISHED_AGENT_ENABLED}
             AND EXISTS (SELECT 1 FROM org_memberships m WHERE m.org_id = $1 AND m.user_id = $3)`,
         [orgId, agentId, userId],
       );
@@ -67,7 +67,10 @@ export class PgWorkflowAccess implements WorkflowAccessPort {
   agentVersionModel(orgId: string, agentVersionId: string): Promise<{ modelProvider: string; modelId: string } | null> {
     return this.db.withTenant(toOrgId(orgId), async (s) => {
       const { rows } = await s.query<{ model_provider: string; model_id: string }>(
-        "SELECT model_provider, model_id FROM agent_versions WHERE org_id = $1 AND id = $2",
+        `SELECT v.model_provider, v.model_id FROM agent_versions v
+         JOIN agents a ON a.id = v.agent_id
+         WHERE v.id = $2 AND v.org_id IS NOT DISTINCT FROM a.org_id AND v.published_at IS NOT NULL
+           AND ${PUBLISHED_AGENT_ENABLED} AND ${PUBLISHED_AGENT_IN_SCOPE}`,
         [orgId, agentVersionId],
       );
       return rows[0] ? { modelProvider: rows[0].model_provider, modelId: rows[0].model_id } : null;

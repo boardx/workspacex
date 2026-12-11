@@ -1,31 +1,42 @@
-/**
- * CT06 —— `SkillVersionResolverPort` 的 PostgreSQL 适配器：按 Skill 稳定 ID（S0xx）+ 固定版本在**本组织**
- * Work Skill 目录里解析（ADR-118 #9；契约束 work-skill-meta SkillCatalogEntry）。
- *
- * 判据：目录行存在且通道不是 deprecated，且该 Skill 有 `semantic_label` 恰为请求版本的 **published**
- * `skill_versions` 行。门状态（G0–G2）在 pack 构建 / 导入时已机械门控（UC-WC-I1 E1：引用未 PASS 的实体
- * 不产出 pack），所以能进本组织目录的版本即已过门。解析不到 → null（start 诚实地得到 skill_version_unresolved）。
- *
- * 只返回版本号，不返回任何 Skill 内容。
- */
-import type { DatabasePort } from "../../application/ports/database.port";
+import type { DatabasePort, TenantSession } from "../../application/ports/database.port";
 import type { SkillVersionResolverPort } from "../../application/workflow/workflow-ports";
 import { toOrgId } from "../../domain/org-id";
+
+/** Existing instances retain their tenant catalog coordinate after deprecation.
+ * A tenant entry reserves its stable ID even if its pinned version is unavailable.
+ */
+export async function workflowSkillVersion(
+  session: TenantSession, orgId: string, stableId: string, version: string, allowDeprecated: boolean,
+): Promise<{ id: string; semantic_label: string } | null> {
+  const { rows } = await session.query<{ id: string; semantic_label: string }>(
+    `WITH tenant_entry AS (
+       SELECT skill_id,channel FROM skill_catalog_entries WHERE org_id=$1 AND stable_id=$2
+     )
+     SELECT v.id,v.semantic_label FROM skill_versions v JOIN skills sk ON sk.id=v.skill_id
+     WHERE v.org_id IS NULL AND sk.org_id IS NULL AND v.semantic_label=$3 AND v.published AND sk.status='enabled'
+       AND (
+         EXISTS (SELECT 1 FROM tenant_entry e WHERE e.skill_id=sk.id AND ($4 OR e.channel <> 'deprecated'))
+         OR (NOT EXISTS (SELECT 1 FROM tenant_entry) AND v.manifest#>>'{work,stableId}'=$2)
+       )
+       AND (
+         (EXISTS (SELECT 1 FROM tenant_entry e WHERE e.skill_id=sk.id)
+          AND ai_catalog_legacy_version_runnable('skill',sk.id,v.id))
+         OR (EXISTS (SELECT 1 FROM ai_catalog_publications p WHERE p.kind='skill'
+                       AND p.entity_id=sk.id AND p.version_id=v.id)
+             AND (v.manifest->'work' IS NULL OR ai_catalog_work_skill_is_verified(sk.id,v.id,v.content_digest)))
+       )
+     LIMIT 2`,
+    [orgId, stableId, version, allowDeprecated],
+  );
+  return rows.length === 1 ? rows[0]! : null;
+}
 
 export class PgSkillCatalogVersionResolver implements SkillVersionResolverPort {
   constructor(private readonly db: DatabasePort) {}
 
   resolve(orgId: string, stableId: string, versionRange: string): Promise<string | null> {
-    return this.db.withTenant(toOrgId(orgId), async (s) => {
-      const { rows } = await s.query<{ semantic_label: string }>(
-        `SELECT sv.semantic_label
-           FROM skill_catalog_entries e
-           JOIN skill_versions sv ON sv.skill_id = e.skill_id AND sv.org_id = e.org_id AND sv.published
-          WHERE e.org_id = $1 AND e.stable_id = $2 AND e.channel <> 'deprecated' AND sv.semantic_label = $3
-          LIMIT 1`,
-        [orgId, stableId, versionRange],
-      );
-      return rows[0]?.semantic_label ?? null;
-    });
+    return this.db.withTenant(toOrgId(orgId), async session =>
+      (await workflowSkillVersion(session, orgId, stableId, versionRange, false))?.semantic_label ?? null,
+    );
   }
 }

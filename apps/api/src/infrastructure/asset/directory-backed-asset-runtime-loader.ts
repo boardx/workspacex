@@ -15,8 +15,8 @@ import type { OrgId } from "../../domain/org-id";
 export class DirectoryBackedAssetRuntimeLoader implements AssetRuntimeLoaderPort {
   constructor(private readonly assets: AssetFileRepository) {}
 
-  async loadedFilePaths(orgId: OrgId, assetKind: AssetKind, assetId: string): Promise<readonly string[] | null> {
-    const directory = await this.assets.getDirectory(orgId, assetKind, assetId);
+  async loadedFilePaths(orgId: OrgId, assetKind: AssetKind, assetId: string, actorId?: string): Promise<readonly string[] | null> {
+    const directory = await this.assets.getDirectory(orgId, assetKind, assetId, actorId);
     if (directory === null) return null;
     return directory.entries.map((e) => e.path);
   }

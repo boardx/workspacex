@@ -17,7 +17,7 @@ export async function readPrivateChildSources(db:DatabasePort,subject:ChildSdkSu
  const state={run,executionAttemptId:subject.attemptId,leaseEpoch:subject.leaseEpoch,remoteRunId:null,remoteThreadId:null};
  const parent=await readPublishedSubtaskInstructions(db,subject.orgId,run);
  if(!parent)throw new Error("AI_CHILD_SOURCE_IDENTITY_MISMATCH");
- const skills=await new PgAgentRunRepository(db).readPinnedSkills(subject.orgId,run.snapshot.skillVersionIds);
+ const skills=await new PgAgentRunRepository(db).readPinnedSkills(subject.orgId,run.snapshot.skillVersionIds,subject.userId);
  const unresolvedNativeContext=Boolean(run.context?.startsWith(NATIVE_SUBTASK_CONTEXT_PREFIX));
  const context=unresolvedNativeContext?null:run.context;
  const input=assembleChildSourceInput({modelProvider:run.snapshot.modelProvider,modelId:run.snapshot.modelId,

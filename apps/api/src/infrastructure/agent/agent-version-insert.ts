@@ -109,13 +109,13 @@ export async function insertAgentVersionFromDraft(
   const inserted = await session.query<{ id: string }>(
     `INSERT INTO agent_versions
        (${BOOTSTRAP_WRITE_COLUMNS.version.join(", ")}, ${AGENT_ROLE_COLUMNS}, pending_skill_bindings)
-     SELECT $1::text, $2::text, $3::text, $4::text, $5::text, $6::text,
+     SELECT $1::text, NULLIF($2::text,'org-platform'), $3::text, $4::text, $5::text, $6::text,
             $7::text[], $8::text, $9::text, $10::jsonb, $11::text,
             $12::timestamptz, $12::timestamptz, ${draftCols}, ${v.roleFromVersionId === undefined ? "COALESCE($13::jsonb, '[]'::jsonb)" : "COALESCE($13::jsonb, d.pending_skill_bindings)"}
        FROM ${v.roleFromVersionId === undefined ? "agents" : "agent_versions"} d
       WHERE ${v.roleFromVersionId === undefined
-        ? "d.id = $3 AND d.org_id = $2"
-        : "d.id = $14 AND d.org_id = $2 AND d.agent_id = $3"}
+        ? "d.id = $3 AND d.org_id IS NOT DISTINCT FROM NULLIF($2::text,'org-platform')"
+        : "d.id = $14 AND d.org_id IS NOT DISTINCT FROM NULLIF($2::text,'org-platform') AND d.agent_id = $3"}
   RETURNING id`,
     [
       v.versionId, v.orgId, v.agentId, v.semanticLabel, v.instructionDigest, v.instructions,

@@ -43,7 +43,7 @@ export async function renameAssetFile(
   const membership = await deps.repo.findOrgMembership(input.userId, input.orgId);
   if (membership === null) throw new AssetOrgScopeDeniedError();
 
-  const directory = await deps.assets.getDirectory(input.orgId, input.assetKind, input.assetId);
+  const directory = await deps.assets.getDirectory(input.orgId, input.assetKind, input.assetId, input.userId);
   if (directory === null) throw new AssetNotFoundError();
 
   // I-7 -- renaming the root file is treated as deleting it. Checked before editableBy, same

@@ -25,10 +25,12 @@ const repoSource = readFileSync(REPO, "utf8");
 const useCaseSource = readFileSync(USE_CASE, "utf8");
 
 /** 本仓储**允许**命名的租户表。多一张就说明这个文件长出了新的读面。 */
-const ALLOWED_TABLES = new Set(["agents", "agent_versions"]);
+const ALLOWED_TABLES = new Set(["agents", "agent_versions", "ai_catalog_legacy_access", "ai_catalog_managed", "ai_catalog_publications"]);
 const graphStart = repoSource.indexOf("  async findForCapabilityGraph(");
 const graphEnd = repoSource.indexOf("  async list(", graphStart);
-const graphSource = repoSource.slice(graphStart, graphEnd);
+const headSource = readFileSync(new URL("../../src/infrastructure/agent/capability-graph-visible-head.ts", import.meta.url), "utf8");
+const headSql = /`([\s\S]*)`;/.exec(headSource)![1]!;
+const graphSource = repoSource.slice(graphStart, graphEnd).replace("${CAPABILITY_GRAPH_VISIBLE_HEAD}", headSql);
 const nonGraphSource = repoSource.slice(0, graphStart) + repoSource.slice(graphEnd);
 const directorySource = readFileSync(new URL("../../src/infrastructure/agent/pg-agent-directory-repository.ts", import.meta.url), "utf8");
 const pinSource = directorySource.slice(directorySource.indexOf("export async function readPublishedSkillPins("));
@@ -52,27 +54,31 @@ describe("白名单条目的前提：仓储侧", () => {
   it("新增版本读取只属于能力图；创建、克隆、列表与指令写路径仍只允许 agents", () => {
     expect(graphStart).toBeGreaterThan(-1);
     expect(graphEnd).toBeGreaterThan(graphStart);
-    expect(tablesNamedIn(graphSource)).toEqual(new Set(["agents", "agent_versions"]));
+    expect(tablesNamedIn(graphSource)).toEqual(new Set(["agents", "agent_versions", "ai_catalog_legacy_access", "ai_catalog_managed", "ai_catalog_publications"]));
     expect(tablesNamedIn(nonGraphSource)).toEqual(new Set(["agents"]));
   });
 
   it("能力图只选当前发布元数据，agent/version/org 三个关联均不可省略", () => {
     expect(graphSource).toContain("this.db.withTenant(toOrgId(orgId)");
-    expect(graphSource).toContain("v.id=a.published_version_id AND v.agent_id=a.id AND v.org_id=a.org_id");
-    expect(graphSource).toContain("WHERE a.id = $1 AND a.org_id = $2");
-    expect(graphSource).toContain("[agentId, orgId]");
+    expect(graphSource).toContain("v.id=a.published_version_id AND v.agent_id=a.id AND v.org_id IS NULL AND v.published_at IS NOT NULL");
+    expect(graphSource).toContain("WHERE a.id=$2 AND a.org_id IS NULL");
+    expect(graphSource).toContain("g.org_id=$1 AND g.kind='agent' AND g.entity_id=a.id AND g.version_id IS NULL");
+    expect(graphSource).toContain("ai_catalog_legacy_version_runnable('agent',a.id,v.id)");
+    expect(graphSource).toContain("pub.entity_id=a.id AND pub.version_id=v.id");
+    expect(graphSource).toContain("[orgId, agentId]");
     const projection = /SELECT ([\s\S]*?)FROM agents/.exec(graphSource)?.[1];
-    expect(projection?.replace(/\s+/g, " ").trim()).toBe("a.id, a.name, a.role_label, a.skill_mounts, a.tool_whitelist, v.id AS published_version_id, v.skill_version_ids, v.pending_skill_bindings");
+    expect(projection?.replace(/\s+/g, " ").trim()).toBe("a.id, a.name, a.role_label, CASE WHEN g.entity_id IS NOT NULL OR managed.entity_id IS NOT NULL THEN a.skill_mounts ELSE '[]'::jsonb END AS skill_mounts, CASE WHEN g.entity_id IS NOT NULL OR managed.entity_id IS NOT NULL THEN a.tool_whitelist ELSE '[]'::jsonb END AS tool_whitelist, v.id AS published_version_id, v.skill_version_ids, v.pending_skill_bindings");
   });
 
   it("共享 pin 查询只能回传已发布版本坐标，不增加内容、写入或租户绕过", () => {
     expect(pinSource).toContain("export async function readPublishedSkillPins(");
-    expect(tablesNamedIn(pinSource)).toEqual(new Set(["skill_versions", "skills"]));
+    expect(tablesNamedIn(pinSource)).toEqual(new Set(["skill_versions", "skills", "ai_catalog_publications"]));
     const projection = /SELECT ([\s\S]*?)FROM skill_versions/.exec(pinSource)?.[1];
     expect(projection?.replace(/\s+/g, " ").trim()).toBe("sk.id AS skill_id, sv.id AS version_id");
-    expect(pinSource).toContain("sk.id=sv.skill_id AND sk.org_id=sv.org_id");
-    expect(pinSource).toContain("(sv.org_id=$1 OR sv.org_id=$3) AND sv.id=ANY($2::text[]) AND sv.published");
-    expect(pinSource).toContain("[orgId, versions, PLATFORM_ORG_ID]");
+    expect(pinSource).toContain("sk.id=sv.skill_id");
+    expect(pinSource).toContain("sv.id=ANY($1::text[]) AND sv.published");
+    expect(pinSource).toContain("ai_catalog_legacy_version_runnable('skill',sk.id,sv.id)");
+    expect(pinSource).toContain("pub.entity_id=sk.id AND pub.version_id=sv.id");
     expect(pinSource).not.toMatch(/\b(?:INSERT|UPDATE|DELETE|withoutTenant)\b/);
     expect(pinSource).not.toMatch(/sv\.(?:content|body|instructions)/);
   });

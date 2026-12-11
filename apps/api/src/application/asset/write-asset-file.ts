@@ -64,7 +64,7 @@ export async function writeAssetFile(
   const membership = await deps.repo.findOrgMembership(input.userId, input.orgId);
   if (membership === null) throw new AssetOrgScopeDeniedError();
 
-  const directory = await deps.assets.getDirectory(input.orgId, input.assetKind, input.assetId);
+  const directory = await deps.assets.getDirectory(input.orgId, input.assetKind, input.assetId, input.userId);
   if (directory === null) throw new AssetNotFoundError();
 
   // ① editableBy gate -- server-side, independent of whatever the UI renders (uc-23-3 E7).

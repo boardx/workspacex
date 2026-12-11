@@ -28,8 +28,10 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import pgClient from "pg";
 import { PGlite } from "@electric-sql/pglite";
-import { DB_NAME, DB_OWNER_ROLE, resolveLocalConfig } from "../src/config";
+import { DB_NAME, DB_OWNER_ROLE, databaseEnv, resolveLocalConfig } from "../src/config";
 import { ensureDatabaseExists, startPgliteServer, type PgliteHandle } from "../src/pglite-server";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { runMigrations } from "../src/seeds";
 
 const REPO_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
@@ -66,6 +68,10 @@ describe("全新安装的数据库", () => {
       await ensureDatabaseExists(join(dataDir, "pgdata"));
       pg = await startPgliteServer({ dataDir: join(dataDir, "pgdata"), port, username: DB_OWNER_ROLE });
       await runMigrations(c, (l) => lines.push(l));
+      await promisify(execFile)("pnpm", ["exec", "tsx", "--tsconfig", "tsconfig.json", "tests/support/shared-platform-presets-probe.ts"], {
+        cwd: join(REPO_ROOT, "apps/api"),
+        env: { ...process.env, ...databaseEnv(c) },
+      });
       // Community/local mode must still create accounts after billing migrations,
       // with the online accounting epoch dormant. Exercise the actual INSERT trigger.
       const client = new pgClient.Client({host:"127.0.0.1",port,user:DB_OWNER_ROLE,password:"local",database:DB_NAME});

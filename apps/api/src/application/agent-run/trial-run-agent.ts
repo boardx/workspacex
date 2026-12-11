@@ -108,12 +108,12 @@ export async function trialRunAgent(
     throw new TrialRunAgentRoleInsufficientError();
   }
 
-  const snapshot = await deps.agents.resolvePublished(input.orgId, input.agentId);
+  const snapshot = await deps.agents.resolvePublished(input.orgId, input.agentId, input.actorId);
   if (snapshot === null) {
     throw new TrialRunAgentDependencyFailedError("agent has no published version");
   }
 
-  const skills = await deps.runs.readPinnedSkills(input.orgId, snapshot.skillVersionIds);
+  const skills = await deps.runs.readPinnedSkills(input.orgId, snapshot.skillVersionIds, input.actorId);
   if (skills.length !== snapshot.skillVersionIds.length) {
     throw new TrialRunAgentDependencyFailedError(
       `pinned ${snapshot.skillVersionIds.length}, retrieved ${skills.length}`,

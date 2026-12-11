@@ -16,6 +16,8 @@
  * 用 `pg_advisory_xact_lock` 把同一个 agent 的并发 pin 串行化（与 URL 导入对同组织
  * 串行化同一形状），再在锁内一次性 `SELECT ... FOR UPDATE` 拿到权威快照。
  */
+import { CAPABILITY_GRAPH_VISIBLE_HEAD } from "./capability-graph-visible-head";
+import { readPublishedSkillPins } from "./pg-agent-directory-repository";
 import { randomUUID } from "node:crypto";
 import type { DatabasePort } from "../../application/ports/database.port";
 import { toOrgId } from "../../domain/org-id";
@@ -46,15 +48,11 @@ export class PgAgentSkillPinsRepository implements AgentSkillPinsRepository {
       // mix a new head with an old pin array. Mapping below uses these exact version IDs.
       const head = (await session.query<{ published_version_id: string | null; version_id: string | null; skill_version_ids: string[] | null }>(
         `SELECT a.published_version_id, v.id AS version_id, v.skill_version_ids
-         FROM agents a LEFT JOIN agent_versions v
-           ON v.id=a.published_version_id AND v.agent_id=a.id AND v.org_id=a.org_id AND v.published_at IS NOT NULL
-         WHERE a.org_id=$1 AND a.id=$2`, [input.orgId, input.agentId])).rows[0];
+         ${CAPABILITY_GRAPH_VISIBLE_HEAD}`, [input.orgId, input.agentId])).rows[0];
       if (!head) return { kind: "agent-not-found" as const };
       if (!head.published_version_id || !head.version_id || !Array.isArray(head.skill_version_ids)) return { kind: "agent-not-published" as const };
-      const versions = (await session.query<{ id: string; skill_id: string }>(
-        "SELECT id,skill_id FROM skill_versions WHERE org_id=$1 AND id=ANY($2::text[]) AND published=true",
-        [input.orgId, head.skill_version_ids])).rows;
-      const mapping = new Map(versions.map(version => [version.id, version.skill_id]));
+      const versions = await readPublishedSkillPins(session, input.orgId, head.skill_version_ids);
+      const mapping = new Map(versions.map(pin => [pin.versionId, pin.skillId]));
       // Never truncate an invalid pin: doing so would cause an eventual whole-list write
       // to silently discard a binding which this reader could not safely resolve.
       if (head.skill_version_ids.some(id => !mapping.has(id))) return { kind: "skill-version-not-found" as const };

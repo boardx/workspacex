@@ -153,7 +153,7 @@ describe("approved AIDT bridge: real database to actual adapter without supplier
     expect(applied.application.assembledContextHash).toBe(digest(actual.content));
     const row = await asApp(fixture.orgId, s => s.query<{ body: string }>("SELECT body FROM chat_messages WHERE org_id=$1 AND id=$2", [fixture.orgId, request.messageId]));
     expect(row.rows[0]?.body).toBe(humanText);
-    evidence.push({ name: "CTX-P01/N01/I03", facts: { sourceRevisions: applied.stageRevisions, snapshotHash: applied.snapshotHash, actualMessageHash: digest(actual.content), sourceMarkerInActualSlot: true, forgedAndPrivateExcluded: true, humanExact: true, transportSubmissions: 1, ownTenantApprovedPackImport: pinned.ownTenantImport, platformLineageClaimed: false } });
+    evidence.push({ name: "CTX-P01/N01/I03", facts: { sourceRevisions: applied.stageRevisions, snapshotHash: applied.snapshotHash, actualMessageHash: digest(actual.content), sourceMarkerInActualSlot: true, forgedAndPrivateExcluded: true, humanExact: true, transportSubmissions: 1, platformPublishedPackImport: pinned.platformPublishedPackImport } });
   });
 
   it.each(["project", "org", "member", "admin-not-group-member", "revision", "stage", "pin", "pin-missing", "archived"] as const)("CTX-N02/N03/N04: %s rejection rolls back human/run/snapshot before any ModelCall", async problem => {

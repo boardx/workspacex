@@ -28,7 +28,7 @@ export class WhiteboardProposalService{
   });
  }
  private async verifyRuntime(session:TenantSession,principal:Principal,boardId:string,actorId:string,pin:NonNullable<Proposal['runtimePin']>){
-  const registered=await this.audit.resolveActor(session,principal,boardId,actorId),snapshot=await this.agents?.resolvePublished(principal.orgId,actorId);
+  const registered=await this.audit.resolveActor(session,principal,boardId,actorId),snapshot=await this.agents?.resolvePublished(principal.orgId,actorId,principal.userId);
   if(!registered||registered.model!==pin.model||registered.skill!==pin.skill||!snapshot||snapshot.agentVersionId!==pin.agentVersionId||`${snapshot.modelProvider}/${snapshot.modelId}`!==pin.model||!snapshot.skillVersionIds.includes(pin.skill))throw new WhiteboardOperationError('STALE_REVISION');
  }
  private async required(session:TenantSession,principal:Principal,boardId:string,proposalId:string){if(!await this.audit.lockHead(session,principal,boardId))throw new WhiteboardOperationError('NOT_FOUND');const stored=await this.proposals.lock(session,principal,boardId,proposalId);if(!stored||stored.ownerUserId!==principal.userId)throw new WhiteboardOperationError('NOT_FOUND');return stored;}

@@ -33,7 +33,7 @@ export class WhiteboardOrganizeService {
   private async runtime(principal:Principal,boardId:string,actorId:string){
     const registered=await this.db.withTenant(principal.orgId,s=>this.audit.resolveActor(s,principal,boardId,actorId));
     if(!registered||registered.kind!=='ai'||!registered.scopes.includes('board:read')||!registered.scopes.includes('board:write')||!registered.model||!registered.skill)throw new WhiteboardOperationError('FORBIDDEN');
-    const snapshot=await this.agents.resolvePublished(principal.orgId,actorId);
+    const snapshot=await this.agents.resolvePublished(principal.orgId,actorId,principal.userId);
     if(!snapshot||`${snapshot.modelProvider}/${snapshot.modelId}`!==registered.model||!snapshot.skillVersionIds.includes(registered.skill))throw new WhiteboardOperationError('DEPENDENCY_UNAVAILABLE');
     return{registered,snapshot};
   }
@@ -51,7 +51,7 @@ export class WhiteboardOrganizeService {
     if(state.epoch!==head.epoch||state.seq!==head.seq)throw new WhiteboardOperationError('STALE_REVISION');
     const doc=new Y.Doc();let objects:WhiteboardObject[];try{Y.applyUpdate(doc,state.update);objects=readObjects(doc).filter(object=>input.objectIds.includes(object.id));}finally{doc.destroy();}
     if(objects.length!==input.objectIds.length||objects.some(object=>object.kind!=='sticky'||object.locked))throw new WhiteboardOperationError('VALIDATION_FAILED');
-    const skills=await this.skills.readPinnedSkills(principal.orgId,[registered.skill!]);
+    const skills=await this.skills.readPinnedSkills(principal.orgId,[registered.skill!],principal.userId);
     if(skills.length!==1||skills[0]!.versionId!==registered.skill)throw new WhiteboardOperationError('DEPENDENCY_UNAVAILABLE');
     const user=JSON.stringify({task:'Cluster every selected sticky exactly once by meaning and name each group in the language of the notes.',notes:objects.map(object=>({id:object.id,text:object.text}))});
     if(Buffer.byteLength(user)>120_000)throw new WhiteboardOperationError('VALIDATION_FAILED');

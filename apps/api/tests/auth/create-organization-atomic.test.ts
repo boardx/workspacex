@@ -1,3 +1,4 @@
+import { agentDefaults } from "@repo/contracts";
 import { createOrganization, type CreateOrganizationInput } from "../../src/application/auth/create-organization";
 import type { CredentialRepository } from "../../src/application/auth/ports";
 // @global-scope-fixture table:credentials: only org-create-5494-* users; removed in afterAll.
@@ -30,7 +31,7 @@ function input() {
   orgs.push(organizationCreationId(value.userId, value.requestId)); return value;
 }
 describe("real PostgreSQL organization creation", () => {
-  it("concurrent retries create one organization, one owner and three standard agents; no account or tenant data copied", async () => {
+  it("concurrent retries create one organization, one owner and zero tenant agent copies; no account or tenant data copied", async () => {
     const value = input(); const repo = new PgOrganizationCreationRepository(db);
     const results = await Promise.all(Array.from({ length: 4 }, () => create(repo, value)));
     expect(new Set(results.map(r => r.orgId)).size).toBe(1);
@@ -38,7 +39,15 @@ describe("real PostgreSQL organization creation", () => {
       const org = results[0]!.orgId;
       expect((await c.query("SELECT id FROM organizations WHERE id=$1", [org])).rowCount).toBe(1);
       expect((await c.query("SELECT user_id,org_role,team_id FROM org_memberships WHERE org_id=$1", [org])).rows).toEqual([{ user_id: userId, org_role: "admin", team_id: null }]);
-      expect((await c.query("SELECT id FROM agents WHERE org_id=$1", [org])).rowCount).toBe(3);
+      expect((await c.query("SELECT id FROM agents WHERE org_id=$1", [org])).rowCount).toBe(0);
+      const shared = await db.withTenant(organizationCreationId(value.userId, value.requestId), s => s.query(
+        `SELECT a.stable_name FROM agents a JOIN agent_versions v ON v.id=a.published_version_id
+         JOIN ai_catalog_publications p ON p.kind='agent' AND p.entity_id=a.id AND p.version_id=v.id
+         WHERE a.stable_name=ANY($1::text[]) AND a.org_id IS NULL AND v.org_id IS NULL
+           AND v.catalog_source='official' AND a.status='enabled'`,
+        [[agentDefaults.DEFAULT_AGENT_STABLE_NAME, agentDefaults.DEEP_RESEARCH_AGENT_STABLE_NAME, agentDefaults.IMAGE_GEN_AGENT_STABLE_NAME]],
+      ));
+      expect(shared.rows).toHaveLength(3);
       expect((await c.query("SELECT user_id FROM credentials WHERE user_id=$1", [userId])).rowCount).toBe(1);
       for (const table of ["projects", "organization_plans", "organization_core_models", "org_token_budget"]) {
         expect((await c.query(`SELECT * FROM ${table} WHERE org_id=$1`, [org])).rowCount).toBe(0);
@@ -50,16 +59,16 @@ describe("real PostgreSQL organization creation", () => {
     });
     await expect(create(repo, { ...value, orgName: "different" })).rejects.toThrow();
   });
-  it("agent initialization failure rolls back all writes; identical request succeeds on retry", async () => {
+  it("membership initialization failure rolls back all writes; identical request succeeds on retry", async () => {
     const value = input();
     const failing: DatabasePort = {
-      withTenant: (org, fn) => db.withTenant(org, s => fn({ query: async (sql, params) => {
-        if (sql.includes("INSERT INTO agent_versions")) throw new Error("injected agent failure");
+      withTenant: (org, fn) => db.withTenant(organizationCreationId(value.userId, value.requestId), s => fn({ query: async (sql, params) => {
+        if (sql.includes("INSERT INTO org_memberships")) throw new Error("injected membership failure");
         return s.query(sql, params);
       } })),
       withoutTenant: fn => db.withoutTenant(fn), close: async () => {},
     };
-    await expect(new PgOrganizationCreationRepository(failing).create(value)).rejects.toThrow("injected agent failure");
+    await expect(new PgOrganizationCreationRepository(failing).create(value)).rejects.toThrow("injected membership failure");
     await asOwner(async c => {
       expect((await c.query("SELECT id FROM organizations WHERE id=$1", [organizationCreationId(value.userId, value.requestId)])).rowCount).toBe(0);
     });

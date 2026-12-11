@@ -150,7 +150,7 @@ export async function trialRunSkill(
   const modelId = orgModelUsable ? orgModel!.modelId : deps.modelId;
   if (modelId === "") throw new TrialRunSkillError("MODEL_UNAVAILABLE");
 
-  const skills = await deps.runs.readPinnedSkills(input.orgId, [input.versionId]);
+  const skills = await deps.runs.readPinnedSkills(input.orgId, [input.versionId], input.actorId);
   if (skills.length !== 1) {
     throw new TrialRunSkillError("DEPENDENCY_UNAVAILABLE");
   }

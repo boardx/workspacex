@@ -11,6 +11,7 @@
  *    未命中 policy ⇒ 不挂起，以 `approve` 原样放行（工具体告诉 Agent「未升级」）。
  * 5. `pg-escalation-store.ts` 的豁免条件（lint-permission-paths 条目）。
  */
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { HttpException } from "@nestjs/common";
@@ -33,6 +34,16 @@ import { sweepOrphanedRuns } from "../../src/infrastructure/agent-run/sweep-orph
 import { EscalationDecisionController } from "../../src/interface/controllers/escalation-decision.controller";
 import { addOrgMember, addProjectMember, asApp, asOwner, ensureDatabase, migrateOnce, resetOrgs, seedOrg } from "../support/db";
 import { addChatMessage, addChatThread } from "../support/chat-db";
+
+async function seedEscalationVersion(org: string, agent: string, version: string, provider: string, model: string) {
+  await asOwner(async c => {
+    await c.query("INSERT INTO agents(id,stable_name,name,status,creator_id,created_at,updated_at) VALUES($1,$1,$1,'enabled','u',now(),now())", [agent]);
+    await c.query(`INSERT INTO agent_versions(id,agent_id,semantic_label,instruction_digest,instructions,skill_version_ids,
+      model_provider,model_id,tool_policy,creator_id,escalation_policy,created_at,published_at)
+      VALUES($1,$2,'1.0.0',$3,'i','{}',$4,$5,'[]','u',$6,now(),now())`, [version, agent, "a".repeat(64), provider, model, JSON.stringify(POLICY)]);
+    await c.query("INSERT INTO ai_catalog_legacy_access(org_id,kind,entity_id,version_id) VALUES($1,'agent',$2,NULL),($1,'agent',$2,$3)", [org,agent,version]);
+  });
+}
 
 const PENDING = { kind: "escalate" as const, requestId: "esc-1" };
 const RESOLVE = JSON.stringify({ decision: "resolve", decisionText: "同意追加预算" });
@@ -86,8 +97,8 @@ const THREAD = "thread-ag06-escalate";
 const REQUESTER = "u-ag06-requester";
 const OWNER = "u-ag06-owner";
 const MEMBER = "u-ag06-member";
-const AGENT = "agt-ag06";
-const VERSION = "agv-ag06";
+const AGENT = `agt-ag06-${randomUUID()}`;
+const VERSION = `agv-ag06-${randomUUID()}`;
 const POLICY = { rules: [{ matter: "budget_overrun", target: "project_owner" }] };
 
 describe("AG06 escalate end-to-end (real DB, real route)", () => {
@@ -109,16 +120,7 @@ describe("AG06 escalate end-to-end (real DB, real route)", () => {
     await addProjectMember(ORG, PROJECT, MEMBER, "member", null);
     await addProjectMember(ORG, PROJECT, OWNER, "facilitator", null, true);
     await addChatThread({ orgId: ORG, id: THREAD, projectId: PROJECT, visibilityScope: "plenary", createdBy: REQUESTER });
-    await asOwner(async (c) => {
-      await c.query(
-        `INSERT INTO agents (id,org_id,stable_name,name,status,creator_id,created_at,updated_at)
-         VALUES ($1,$2,$1,$1,'enabled','u',now(),now())`, [AGENT, ORG]);
-      await c.query(
-        `INSERT INTO agent_versions (id,org_id,agent_id,semantic_label,instruction_digest,instructions,
-           skill_version_ids,model_provider,model_id,tool_policy,creator_id,escalation_policy,created_at,published_at)
-         VALUES ($1,$2,$3,'1.0.0',$4,'i','{}','p','m','[]','u',$5::jsonb,now(),now())`,
-        [VERSION, ORG, AGENT, "a".repeat(64), JSON.stringify(POLICY)]);
-    });
+    await seedEscalationVersion(ORG, AGENT, VERSION, "p", "m");
   });
 
   afterAll(async () => {
@@ -265,7 +267,8 @@ describe("AG06 production wiring: real executor raises and resumes escalate_matt
   const ORG2 = toOrgId("org-ag06-escalate-exec");
   const PROJECT2 = "proj-ag06-escalate-exec";
   const THREAD2 = "thread-ag06-escalate-exec";
-  const VERSION2 = "agv-ag06-exec";
+  const AGENT = `agt-ag06-exec-${randomUUID()}`;
+  const VERSION2 = `agv-ag06-exec-${randomUUID()}`;
   let db: PgDatabase;
   let runs: PgAgentRunRepository;
   let controller: EscalationDecisionController;
@@ -291,16 +294,7 @@ describe("AG06 production wiring: real executor raises and resumes escalate_matt
     for (const u of [REQUESTER, OWNER]) await addOrgMember(ORG2, u, "consultant", null);
     await addProjectMember(ORG2, PROJECT2, REQUESTER, "member", null);
     await addProjectMember(ORG2, PROJECT2, OWNER, "facilitator", null, true);
-    await asOwner(async (c) => {
-      await c.query(
-        `INSERT INTO agents (id,org_id,stable_name,name,status,creator_id,created_at,updated_at)
-         VALUES ($1,$2,$1,$1,'enabled','u',now(),now())`, [AGENT, ORG2]);
-      await c.query(
-        `INSERT INTO agent_versions (id,org_id,agent_id,semantic_label,instruction_digest,instructions,
-           skill_version_ids,model_provider,model_id,tool_policy,creator_id,escalation_policy,created_at,published_at)
-         VALUES ($1,$2,$3,'1.0.0',$4,'i','{}','deep-agent','deep-agent','[]','u',$5::jsonb,now(),now())`,
-        [VERSION2, ORG2, AGENT, "a".repeat(64), JSON.stringify(POLICY)]);
-    });
+    await seedEscalationVersion(ORG2, AGENT, VERSION2, "deep-agent", "deep-agent");
   });
 
   afterAll(async () => {

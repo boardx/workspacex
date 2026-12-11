@@ -11,7 +11,7 @@ import { toOrgId } from "../../src/domain/org-id";
 
 const orgId = toOrgId("aidt-acceptance-org");
 const ref = { kind: "project" as const, id: "project" };
-const decision = { allowed: true, decisionId: "authorized" } as never;
+const decision = { allowed: true, decisionId: "authorized", orgLayer: { role: "consultant", teamId: "authorized-team", passed: true } } as never;
 const selector = { schemaVersion: 1, projectId: "project", purpose: "stage", stageId: 1, stageRevisions: [] };
 const snapshot: PublishedAgentSnapshot = {
   agentId: "agent", agentVersionId: "agent-version", skillScope: "general",
@@ -109,6 +109,18 @@ describe("application selector identity and transaction replay", () => {
     const f = application(null);
     await expect(acceptHumanMessage(f.deps, { ...appInput, aidtContext: raw } as never)).rejects.toMatchObject({ reasonCode: "AIDT_CONTEXT_INVALID" });
     expect(f.commands.accept).not.toHaveBeenCalled();
+  });
+
+  it("binds both Skill collections to the team from the authenticated Chat decision", async () => {
+    const f = application(null);
+    const agent = vi.spyOn(f.deps.publishedAgents, "resolvePublished").mockResolvedValue({ ...snapshot, skillVersionIds: [] });
+    const mounted = vi.spyOn(f.deps.threadMounts, "activeMountedSkillVersionIds");
+    const enabled = vi.spyOn(f.deps.enabledSkills, "currentEnabledSkillVersionIds");
+    await acceptHumanMessage(f.deps, appInput);
+    const scope = { projectId: "project", threadId: appInput.threadId, requesterTeamId: "authorized-team" };
+    expect(mounted).toHaveBeenCalledWith(orgId, scope);
+    expect(enabled).toHaveBeenCalledWith(orgId, scope);
+    expect(agent).toHaveBeenCalledWith(orgId, "agent", appInput.userId);
   });
 
   it("keeps ordinary fresh acceptance and its bounded recovery wake-ups", async () => {

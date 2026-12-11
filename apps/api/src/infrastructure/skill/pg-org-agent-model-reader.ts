@@ -73,12 +73,12 @@ export class PgOrgAgentModelReader implements OrgAgentModelReader {
       const result = await session.query<Row>(
         `SELECT v.model_provider, v.model_id
            FROM agents a JOIN agent_versions v
-             ON v.id = a.published_version_id AND v.agent_id = a.id AND v.org_id = a.org_id
-          WHERE a.org_id = $1 AND a.status = 'enabled' AND v.published_at IS NOT NULL
-            AND v.model_provider = $2
+             ON v.id = a.published_version_id AND v.agent_id = a.id
+          WHERE a.status = 'enabled' AND v.published_at IS NOT NULL
+            AND v.model_provider = $1
           ORDER BY v.published_at DESC
           LIMIT 1`,
-        [orgId, this.genericProvider],
+        [this.genericProvider],
       );
       const row = result.rows[0];
       if (row === undefined) return null;

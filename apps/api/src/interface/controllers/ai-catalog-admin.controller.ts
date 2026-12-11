@@ -44,55 +44,55 @@ export class AiCatalogAdminController {
     return this.service.list(p, raw);
   }
   @UseGuards(PlatformOperatorGuard)
-  @Get("/platform/organizations/:orgId/ai-catalog/:kind/:id")
+  @Get([C.operations.detail.path, C.operations.detailPlatform.path])
   async detail(
-    @Param("orgId") orgId: string,
+    @Param("orgId") orgId: string | undefined,
     @Param("kind", new ZodBodyPipe(C.Kind)) raw: string,
     @Param("id") id: string,
     @Query(new ZodBodyPipe(C.operations.detail.in))
     query: z.infer<typeof C.operations.detail.in>,
   ) {
-    return this.service.detail(orgId, raw, id, query);
+    return this.service.detail(orgId ?? C.PLATFORM_CATALOG_ORG_ID, raw, id, query);
   }
   @UseGuards(PlatformOperatorGuard)
-  @Post("/platform/organizations/:orgId/ai-catalog")
+  @Post([C.operations.create.path, C.operations.createPlatform.path])
   async create(
     @CurrentPrincipal() p: Principal,
-    @Param("orgId") orgId: string,
+    @Param("orgId") orgId: string | undefined,
     @Body(new ZodBodyPipe(C.Write)) body: z.infer<typeof C.Write>,
   ) {
-    return this.service.create(p, orgId, body);
+    return this.service.create(p, orgId ?? C.PLATFORM_CATALOG_ORG_ID, body);
   }
   @UseGuards(PlatformOperatorGuard)
-  @Patch("/platform/organizations/:orgId/ai-catalog/:kind/:id")
+  @Patch([C.operations.update.path, C.operations.updatePlatform.path])
   async update(
     @CurrentPrincipal() p: Principal,
-    @Param("orgId") orgId: string,
+    @Param("orgId") orgId: string | undefined,
     @Param("kind", new ZodBodyPipe(C.Kind)) kind: string,
     @Param("id") id: string,
     @Body(new ZodBodyPipe(C.Write)) body: z.infer<typeof C.Write>,
   ) {
-    return this.service.update(p, orgId, kind, id, body);
+    return this.service.update(p, orgId ?? C.PLATFORM_CATALOG_ORG_ID, kind, id, body);
   }
   @UseGuards(PlatformOperatorGuard)
-  @Post("/platform/organizations/:orgId/ai-catalog/:kind/:id/publish")
+  @Post([C.operations.publish.path, C.operations.publishPlatform.path])
   async publish(
     @CurrentPrincipal() p: Principal,
-    @Param("orgId") orgId: string,
+    @Param("orgId") orgId: string | undefined,
     @Param("kind", new ZodBodyPipe(C.Kind)) raw: string,
     @Param("id") id: string,
   ) {
-    return this.service.publish(p, orgId, raw, id);
+    return this.service.publish(p, orgId ?? C.PLATFORM_CATALOG_ORG_ID, raw, id);
   }
   @UseGuards(PlatformOperatorGuard)
-  @Post("/platform/organizations/:orgId/ai-catalog/:kind/:id/disable")
+  @Post([C.operations.disable.path, C.operations.disablePlatform.path])
   async disable(
     @CurrentPrincipal() p: Principal,
-    @Param("orgId") orgId: string,
+    @Param("orgId") orgId: string | undefined,
     @Param("kind", new ZodBodyPipe(C.Kind)) raw: string,
     @Param("id") id: string,
   ) {
-    return this.service.disable(p, orgId, raw, id);
+    return this.service.disable(p, orgId ?? C.PLATFORM_CATALOG_ORG_ID, raw, id);
   }
   @Get("/organizations/:orgId/public-ai-catalog")
   async publicList(

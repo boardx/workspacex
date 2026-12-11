@@ -34,11 +34,14 @@ describe("pinned method references", () => {
     const reads: unknown[][] = [];
     const session = { query: async (sql: string, params: unknown[]) => {
       reads.push(params);
-      expect(sql).toContain('v.semantic_label = $3 AND v.published');
-      const [org, id, version, path = 'SKILL.md'] = params;
-      const body = org === 'org-method' && id === 'S064' && version === '1.1.0'
-        ? path === 'SKILL.md' ? '[method](references/a.md)' : 'PINNED_METHOD_DO_NOT_INVENT' : undefined;
-      return { rows: body ? [{ content: Buffer.from(body) }] : [] };
+      if (sql.includes("WITH tenant_entry")) {
+        const [org, id, version] = params;
+        const valid = org === "org-method" && id === "S064" && version === "1.1.0";
+        return {rows: valid ? [{id:"pinned-version",semantic_label:version}] : []};
+      }
+      const [version, path] = params;
+      expect(version).toBe("pinned-version");
+      return { rows: [{ content: Buffer.from(path === "SKILL.md" ? "[method](references/a.md)" : "PINNED_METHOD_DO_NOT_INVENT") }] };
     } } as unknown as TenantSession;
     const db = { withTenant: async (org: string, fn: (s: TenantSession) => Promise<unknown>) => {
       expect(['org-method', 'org-other']).toContain(org); return fn(session);
@@ -50,7 +53,7 @@ describe("pinned method references", () => {
     await runner.run({ orgId: 'org-method', instanceId: 'i', agentVersionId: 'av', workflowId: 'W029', stageId: 'frame', skillId: 'S064', skillVersion: '1.1.0', input: {}, prior: {} });
     expect(system).toContain('PINNED_METHOD_DO_NOT_INVENT');
     expect(system).toContain('Skill S064@1.1.0 source: references/a.md');
-    expect(reads).toEqual([['org-method', 'S064', '1.1.0'], ['org-method', 'S064', '1.1.0', 'references/a.md']]);
+    expect(reads).toEqual([['org-method', 'S064', '1.1.0', true], ['pinned-version', 'SKILL.md'], ['pinned-version', 'references/a.md']]);
     expect(await skills.skillInstructions('org-other', 'S064', '1.1.0')).toBeNull();
     expect(await skills.skillInstructions('org-method', 'S064', '2.0.0')).toBeNull();
   });

@@ -185,7 +185,7 @@ async function runOnce(
   const modelId = usable ? orgModel.modelId : deps.modelId;
   if (modelId === "") throw new TerminalFailure("MODEL_UNAVAILABLE", "no model configured", 0);
 
-  const skills = await deps.runs.readPinnedSkills(orgId, [run.versionId]);
+  const skills = await deps.runs.readPinnedSkills(orgId, [run.versionId], run.actorId);
   if (skills.length !== 1) {
     throw new TerminalFailure("DEPENDENCY_UNAVAILABLE", `skill version ${run.versionId} not readable`, 0);
   }

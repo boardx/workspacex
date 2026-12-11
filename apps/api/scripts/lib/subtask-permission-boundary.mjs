@@ -33,7 +33,7 @@ export function checkSubtaskPermissionBoundary(path, source, controller, authori
           }
           if (executor && (
             !/v\.id\s*=\s*\$3\s+AND\s+v\.id\s*=\s*r\.agent_version_id\s+AND\s+v\.agent_id\s*=\s*r\.agent_id/i.test(sql.text)
-            || !/AND\s*\(v\.org_id\s*=\s*r\.org_id\s+OR\s+v\.org_id\s*=\s*'org-platform'\)/i.test(sql.text)
+            || !/WHERE\s+r\.org_id\s*=\s*\$1\s+AND\s+r\.id\s*=\s*\$2\s+AND\s+v\.published_at\s+IS\s+NOT\s+NULL/i.test(sql.text)
             || !source.includes("run.snapshot.agentVersionId")
           )) {
             errors.push("parent version join must be pinned and tenant-matched");

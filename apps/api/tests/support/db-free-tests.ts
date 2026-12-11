@@ -17,6 +17,12 @@ import { join, relative, sep } from "node:path";
 // Explicit work-eval files, not the whole `tests/work-eval/` directory: EV04's gate-status write-back
 // test lives there too and needs PostgreSQL. An entry ending in `/` is a directory prefix, otherwise a file.
 export const DB_FREE_TEST_PREFIXES = [
+  "tests/agent-run/gateway-forwarding.test.ts",
+  "tests/asset/pg-asset-file-repo-guard.test.ts",
+  "tests/agent/agent-directory-repo-guard.test.ts",
+  "tests/agent-runtime/create-agent-repo-guard.test.ts",
+  "tests/agent/published-capability-graph-pins.test.ts",
+  "tests/auth/create-organization-repository.test.ts",
   "tests/aidt-stages/problem-skill-draft.test.ts",
   "tests/aidt-stages/interview-skill-draft.test.ts",
   // Pure create-profile orchestration/schema/fingerprint checks; PG atomicity has its own DB-backed file.
@@ -56,9 +62,11 @@ export const DB_FREE_TEST_PREFIXES = [
   "tests/research/google-guided-search.test.ts",
   "tests/research/guided-runtime-diagnostics.test.ts",
   "tests/workflow/effect-projection.test.ts",
+  "tests/work-content/pinned-method-files.test.ts",
   "tests/contract-single-source.test.ts",
   "tests/agent-runtime/starter-import-org-scope.test.ts",
   "tests/agent/agent-directory-controller-http.test.ts",
+  "tests/asset/pg-asset-file-repo-guard.test.ts",
   "tests/agent/agent-directory-repo-guard.test.ts",
   "tests/agent/list-agent-directory.test.ts",
   "tests/agent/official-role-authorship.test.ts",

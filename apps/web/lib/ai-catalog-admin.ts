@@ -20,14 +20,12 @@ export async function listPublicAiCatalog(
 }
 export async function listPlatformAiCatalog(
   kind: AiCatalogKind,
-  orgId?: string,
   cursor?: string,
 ): Promise<AiCatalogPage> {
   return C.Page.parse(
     await apiRequest<unknown>(C.operations.listPlatform.path, {
       query: {
         kind,
-        ...(orgId ? { orgId } : {}),
         ...(cursor ? { cursor } : {}),
       },
     }),
@@ -54,16 +52,16 @@ export async function enablePublicAiCatalog(
 export type AiCatalogDetail = z.infer<typeof C.Detail>;
 const entityPath = (
   path: string,
-  row: Pick<AiCatalogEntry, "orgId" | "kind" | "id">,
+  row: Pick<AiCatalogEntry, "kind" | "id">,
 ) =>
-  orgPath(path, row.orgId)
+  path
     .replace(":kind", row.kind)
     .replace(":id", encodeURIComponent(row.id));
 export async function getPlatformAiCatalogEntry(
   row: AiCatalogEntry,
 ): Promise<AiCatalogDetail> {
   const detail = C.Detail.parse(
-    await apiRequest<unknown>(entityPath(C.operations.detail.path, row), {
+    await apiRequest<unknown>(entityPath(C.operations.detailPlatform.path, row), {
       query: row.entityType ? { entityType: row.entityType } : {},
     }),
   );
@@ -77,11 +75,10 @@ export async function getPlatformAiCatalogEntry(
   return detail;
 }
 export async function createPlatformAiCatalogEntry(
-  orgId: string,
   definition: AiCatalogWrite,
 ): Promise<AiCatalogEntry> {
   return C.Entry.parse(
-    await apiRequest<unknown>(orgPath(C.operations.create.path, orgId), {
+    await apiRequest<unknown>(C.operations.createPlatform.path, {
       method: "POST",
       body: C.Write.parse(definition),
     }),
@@ -92,7 +89,7 @@ export async function updatePlatformAiCatalogEntry(
   definition: AiCatalogWrite,
 ): Promise<AiCatalogEntry> {
   return C.Entry.parse(
-    await apiRequest<unknown>(entityPath(C.operations.update.path, row), {
+    await apiRequest<unknown>(entityPath(C.operations.updatePlatform.path, row), {
       method: "PATCH",
       body: C.Write.parse(definition),
     }),
@@ -103,20 +100,19 @@ export async function setPlatformAiCatalogState(
   action: "publish" | "disable",
 ): Promise<AiCatalogEntry> {
   return C.Entry.parse(
-    await apiRequest<unknown>(entityPath(C.operations[action].path, row), {
+    await apiRequest<unknown>(entityPath(C.operations[action === "publish" ? "publishPlatform" : "disablePlatform"].path, row), {
       method: "POST",
       body: {},
     }),
   );
 }
 export async function scanPlatformLegacySkill(
-  orgId: string,
   versionId: string,
 ) {
   const operation = C.legacySkillOperations.scan;
   return operation.out.parse(
     await apiRequest<unknown>(
-      orgPath(operation.path, orgId).replace(
+      operation.path.replace(
         ":versionId",
         encodeURIComponent(versionId),
       ),
@@ -125,14 +121,13 @@ export async function scanPlatformLegacySkill(
   );
 }
 export async function submitPlatformLegacySkill(
-  orgId: string,
   versionId: string,
   expectedVersion: string,
 ) {
   const operation = C.legacySkillOperations.submit;
   return operation.out.parse(
     await apiRequest<unknown>(
-      orgPath(operation.path, orgId).replace(
+      operation.path.replace(
         ":versionId",
         encodeURIComponent(versionId),
       ),
@@ -144,13 +139,12 @@ export async function submitPlatformLegacySkill(
   );
 }
 export async function reviewPlatformLegacySkill(
-  orgId: string,
   input: z.infer<typeof C.legacySkillOperations.review.in>,
 ) {
   const operation = C.legacySkillOperations.review;
   return operation.out.parse(
     await apiRequest<unknown>(
-      orgPath(operation.path, orgId).replace(
+      operation.path.replace(
         ":versionId",
         encodeURIComponent(input.versionId),
       ),

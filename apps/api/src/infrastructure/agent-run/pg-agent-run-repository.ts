@@ -1,3 +1,5 @@
+import type { SkillExecutionViewer } from "../../application/agent-run/ports";
+import { SKILL_LISTING_JOIN, SKILL_VISIBILITY_COLUMNS, skillRequesterTeam, visibleSkillVersionIds, type SkillListingVisibility } from "../skill/wave2-skill-visibility";
 import { chatPrivacyVisible, runPrivacyVisible } from "../chat/aidt-chat-privacy";
 import {CreditRequiredBody} from "@repo/contracts/billing-consumption";
 import type { AidtRunContextSnapshotStore } from "../../application/aidt-run-context/ports";
@@ -39,7 +41,6 @@ import { ExecutionEvent, type ExecutionEventInput } from "@repo/contracts/execut
 import { createHash, randomUUID } from "node:crypto";
 import { standardCapabilities as SC } from "@repo/contracts";
 import type { DatabasePort } from "../../application/ports/database.port";
-import { PLATFORM_ORG_ID } from "../../domain/org-id";
 import type { OrgId } from "../../domain/org-id";
 import { guard, type Guarded } from "../../application/security/permission-filter";
 import { numberRunCitations, type RunCitation } from "../../application/agent-run/standard-cite";
@@ -220,7 +221,7 @@ export class PgAgentRunRepository implements AgentRunStore {
            FROM agent_runs r
            JOIN chat_threads t ON t.id=r.thread_id AND t.org_id=r.org_id
            JOIN chat_messages m ON m.id=r.input_message_id AND m.org_id=r.org_id
-           JOIN agent_versions v ON v.id=r.agent_version_id AND (v.org_id = r.org_id OR v.org_id = 'org-platform') AND v.agent_id=r.agent_id
+           JOIN agent_versions v ON v.id=r.agent_version_id AND v.agent_id=r.agent_id
           WHERE r.org_id=$1 AND r.id = ANY($2::text[])`,
         [orgId, ids],
       );
@@ -307,6 +308,7 @@ export class PgAgentRunRepository implements AgentRunStore {
   readPinnedSkills(
     orgId: OrgId,
     versionIds: readonly string[],
+    viewer?: SkillExecutionViewer,
   ): Promise<readonly PinnedSkillContent[]> {
     return this.db.withTenant(orgId, async (s) => {
       if (versionIds.length === 0) return [];
@@ -314,32 +316,30 @@ export class PgAgentRunRepository implements AgentRunStore {
       // `tool-definitions.ts` builds from a pinned Skill. Same join shape as before, one
       // more table (`skills`) for the two extra columns.
       //
-      // design-delta `platform-owned-skills` -- `f.org_id = $1 OR f.org_id = PLATFORM_
-      // ORG_ID`, not just `$1`. This is the ONE query that actually reads a Skill's
-      // executable content for a run (`execute-run.ts`'s `buildSystemPrompt` call) --
-      // every other platform-visibility change (`listAll`/`loadMountableRow`/capability
-      // listing) only affects whether a Skill can be SEEN or MOUNTED. Missing this one
-      // specific OR clause produces the most confusing failure mode in the whole delta:
-      // an org can see the Skill in its catalog, mount it onto a thread successfully,
-      // and then have every run against it fail `SKILL_VERSION_UNAVAILABLE` ("pinned 1,
-      // retrieved 0") the moment it actually tries to use it -- contract.md §4③ calls
-      // this out by name as the easiest spot to forget.
-      const result = await s.query<{
+      const requesterTeamId = await skillRequesterTeam(s, orgId, viewer);
+      const result = await s.query<SkillListingVisibility & {
         version_id: string; skill_id: string; content: Buffer; stable_name: string; name: string;
         path: string; media_type: string; digest: string;
       }>(
-        `SELECT f.version_id, f.content, sk.id AS skill_id, sk.stable_name, sk.name,
+        `SELECT f.version_id, f.content, sk.id AS skill_id, sk.stable_name, sk.name, ${SKILL_VISIBILITY_COLUMNS},
                 f.path, f.media_type, f.digest
            FROM skill_version_files f
-           JOIN skill_versions v ON v.id=f.version_id AND v.org_id=f.org_id
-           JOIN skills sk ON sk.id=v.skill_id AND sk.org_id=v.org_id
-          WHERE (f.org_id=$1 OR f.org_id=$3) AND f.version_id = ANY($2::text[])
+           JOIN skill_versions v ON v.id=f.version_id
+           JOIN skills sk ON sk.id=v.skill_id
+           ${SKILL_LISTING_JOIN}
+          WHERE f.version_id = ANY($1::text[])
             AND v.published AND sk.status = 'enabled'
+            AND (ai_catalog_legacy_version_runnable('skill',sk.id,v.id) OR EXISTS (
+              SELECT 1 FROM ai_catalog_publications p WHERE p.kind='skill' AND p.entity_id=sk.id AND p.version_id=v.id
+                AND ((v.manifest->'work') IS NULL OR ai_catalog_work_skill_is_verified(sk.id,v.id,v.content_digest))
+            ))
           ORDER BY f.version_id, f.path`,
-        [orgId, versionIds, PLATFORM_ORG_ID],
+        [versionIds],
       );
+      const visible = new Set(visibleSkillVersionIds(result.rows, requesterTeamId));
       const rowsByVersion = new Map<string, typeof result.rows>();
       for (const row of result.rows) {
+        if (!visible.has(row.version_id)) continue;
         const rows = rowsByVersion.get(row.version_id) ?? [];
         rows.push(row);
         rowsByVersion.set(row.version_id, rows);
@@ -416,7 +416,7 @@ export class PgAgentRunRepository implements AgentRunStore {
       const { rows } = await s.query<{ escalation_policy: unknown }>(
         `SELECT v.escalation_policy
            FROM agent_runs r
-           JOIN agent_versions v ON v.id=r.agent_version_id AND (v.org_id = r.org_id OR v.org_id = 'org-platform')
+           JOIN agent_versions v ON v.id=r.agent_version_id
           WHERE r.org_id=$1 AND r.id=$2`,
         [orgId, runId],
       );
@@ -434,7 +434,7 @@ export class PgAgentRunRepository implements AgentRunStore {
         `SELECT r.agent_id, r.agent_version_id, v.workflow_allowlist, m.author_id,
                 jsonb_array_length(coalesce(to_jsonb(v.skill_version_ids),'[]'::jsonb))::int AS pinned_skill_count
            FROM agent_runs r
-           JOIN agent_versions v ON v.id=r.agent_version_id AND (v.org_id = r.org_id OR v.org_id = 'org-platform') AND v.agent_id=r.agent_id
+           JOIN agent_versions v ON v.id=r.agent_version_id AND v.agent_id=r.agent_id
            LEFT JOIN chat_messages m ON m.id=r.input_message_id AND m.org_id=r.org_id
                 AND m.author_kind='human' AND m.thread_id=r.thread_id
           WHERE r.org_id=$1 AND r.id=$2`,

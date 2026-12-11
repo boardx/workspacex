@@ -22,7 +22,7 @@ export class PgEscalationStore implements EscalationStore {
         `SELECT r.id, r.pending_tool_name, r.pending_args_summary, v.escalation_policy, m.author_id, t.project_id
            FROM agent_runs r
            JOIN chat_threads t ON t.id = r.thread_id AND t.org_id = r.org_id
-           LEFT JOIN agent_versions v ON v.id = r.agent_version_id AND (v.org_id = r.org_id OR v.org_id = 'org-platform')
+           JOIN agent_versions v ON v.id = r.agent_version_id AND v.agent_id = r.agent_id
            LEFT JOIN chat_messages m ON m.id = r.input_message_id AND m.org_id = r.org_id
           WHERE r.org_id = $1 AND r.status = 'awaiting_tool_permission'
             AND r.pending_permission_request_id::text = $2`,

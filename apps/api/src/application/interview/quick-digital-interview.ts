@@ -86,9 +86,9 @@ export async function appendQuick(
   const stored = await deps.repo.loadQuick(input.orgId, input.interviewId);
   if (!stored) throw new NoInterviewAccessError(input.interviewId);
 
-  const snapshot = await deps.agents.resolvePublished(input.orgId, current.expert.expertId);
+  const snapshot = await deps.agents.resolvePublished(input.orgId, current.expert.expertId, input.actorId);
   if (!snapshot) throw new DigitalInterviewDependencyUnavailableError();
-  const skills = await deps.runs.readPinnedSkills(input.orgId, snapshot.skillVersionIds);
+  const skills = await deps.runs.readPinnedSkills(input.orgId, snapshot.skillVersionIds, input.actorId);
   if (skills.length !== snapshot.skillVersionIds.length) {
     throw new DigitalInterviewDependencyUnavailableError();
   }

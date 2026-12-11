@@ -1,3 +1,4 @@
+import { catalogMarkManaged, catalogMarkPublished } from "../ai-catalog/catalog-publication-ledger";
 import type { DatabasePort } from "../../application/ports/database.port";
 import { ensureStandardSkillPacksSeeded } from "./ensure-standard-skill-packs";
 import { officeSkillPackage } from "../../../scripts/office-skill-packages";
@@ -149,127 +150,137 @@ export interface PlatformSkillsBackfillReport {
  *  `organizations.id`，顺序反过来会被外键诚实拒绝，不是这个函数自己校验）。 */
 export async function ensurePlatformSkillsSeeded(): Promise<PlatformSkillsBackfillReport> {
   const db = new PgDatabase(migrationConfig());
-  const created: string[] = [];
-  const alreadyExisted: string[] = [];
   try {
-    // ⚠ `withoutTenant` 在这里不够——`skill_version_files` 有一条显式触发器
-    // （`wave2_skill_file_insert_before_publish`）直接读 `current_setting
-    // ('app.current_org', true)` 校验，不经过 RLS。改用 `withTenant` 显式把
-    // 租户设成 `PLATFORM_ORG_ID`。
-    await db.withTenant(toOrgId(PLATFORM_ORG_ID), async (s) => {
-      for (const spec of OFFICIAL_SKILLS) {
-        const bundle = officeSkillPackage(spec);
-        const now = new Date().toISOString();
-
-        // issue（后台「编辑」打开 PDF/Word/Excel/演示文稿四个官方 skill 报「找不到
-        // Skill」）—— 根因：`skill-content-editor.tsx` 把目录页展示的
-        // `capability_listings.id` 原样当 `AgSkillEditor` 的 `assetId` 传下去，
-        // 而 `PgAssetFileRepository`（#785）用它去查 `skills`/`skill_versions` 时
-        // 当成的是 `skills.id`——这条假设对 URL-import/starter-import 的 skill 成立
-        // （同一事务里两张表写同一个生成 id，见 `pg-skill-url-import-repository.ts`
-        // 头注），但这四行从一开始就没有满足它：这里曾经用 `cap-${spec.skillId}`
-        // 单独铸了一个 capability_listings id，与 `skills.id`（`spec.skillId`，不带
-        // `cap-` 前缀）不是同一个字符串，于是 `getAssetDirectory("skill",
-        // "cap-skill-platform-pdf-create")` 在 `skills` 表里什么都查不到，恒 404。
-        //
-        // ⚠ 这一段必须放在下面 `skillInsert.rows.length === 0 ⇒ continue` **之前**：
-        // 已经跑过一次 backfill 的环境（这是常态——本函数每次 API 进程启动都调一次，
-        // 见文件头注）此后 `skills` 行恒已存在，若把这段留在 `continue` 之后，
-        // 已经带着错误 id 落库的环境会永远自愈不到，"进程重启自愈"这条就只对
-        // 从未 seed 过的全新库成立。
-        //
-        // 把 capability_listings.id 改成与 skills.id 相同的字符串，让"两张表同一个
-        // id"这条各处（含本文件下方 `skill_versions`/`skill_version_files` 那几行）都
-        // 在依赖的假设变回真的——不需要给两张表之间另建一条映射；`UPDATE` 先把
-        // 已经用旧 id（`cap-${spec.skillId}`）落库的行原地改名，`INSERT ON CONFLICT
-        // DO NOTHING` 再兜底"这个库从没 seed 过"的路径。
-        await s.query(
-          `UPDATE capability_listings SET id = $1
-             WHERE org_id = $2 AND id = $3
-               AND NOT EXISTS (SELECT 1 FROM capability_listings WHERE id = $1)`,
-          [spec.skillId, PLATFORM_ORG_ID, `cap-${spec.skillId}`],
-        );
-        await s.query(
-          `INSERT INTO capability_listings (id, org_id, kind, name, scope, owner_team_id, enabled, endpoint)
-           VALUES ($1,$2,'skill',$3,'org-wide',NULL,true,NULL)
-           ON CONFLICT (id) DO NOTHING`,
-          [spec.skillId, PLATFORM_ORG_ID, spec.displayName],
-        );
-
-        /**
-         * 反证：如果 `spec.skillId` 这个 id 在 UPDATE 之前就已经被**别的**
-         * `capability_listings` 行占用（`NOT EXISTS` 判 false ⇒ 上面那条
-         * `UPDATE` 是空操作，旧 `cap-${spec.skillId}` 行原样留着），上面的
-         * `INSERT ... ON CONFLICT (id) DO NOTHING` 也会静默成功——`created`/
-         * `alreadyExisted` 两个报告字段都看不出任何异常，而 `cap-${spec.skillId}`
-         * 那条损坏的旧行永远留在目录里，`/admin/skill` 编辑页对它仍然 404。
-         * 这正是"种子逻辑报告成功，但目录状态其实是坏的"这类问题最难查的形态——
-         * 明确读回这一行、核对它确实是**这个官方 skill 自己的**记录
-         * （`org_id`/`kind`/`name` 三者都对得上），对不上就显式抛错、不静默吞掉。
-         * `ensurePlatformSkillCatalogSeeded()` 的外层 `catch` 已经把这类失败收敛成
-         * `{ ok: false, error }`（见该函数头注：不让一次性失败拖垮整个 API 进程），
-         * 这里只需要保证"失败"这件事本身不会在没人抛错的情况下悄悄变成"成功"。
-         */
-        const target = await s.query<{ org_id: string; kind: string; name: string }>(
-          `SELECT org_id, kind, name FROM capability_listings WHERE id = $1`,
-          [spec.skillId],
-        );
-        const targetRow = target.rows[0];
-        if (
-          targetRow === undefined
-          || targetRow.org_id !== PLATFORM_ORG_ID
-          || targetRow.kind !== "skill"
-          || targetRow.name !== spec.displayName
-        ) {
-          throw new Error(
-            `ensurePlatformSkillsSeeded: capability_listings.id=${spec.skillId} 未能安全落地——` +
-            (targetRow === undefined
-              ? "UPDATE/INSERT 之后这一行仍不存在"
-              : `已被另一行占用（org_id=${targetRow.org_id}, kind=${targetRow.kind}, name=${targetRow.name}），` +
-                `疑似历史遗留的 cap-${spec.skillId} 行未能改名、且这个新 id 又被别的记录抢先占用`) +
-            "。需要人工核对这条冲突记录，本函数不会静默留下损坏的目录状态。",
-          );
-        }
-
-        const skillInsert = await s.query(
-          `INSERT INTO skills (id, org_id, stable_name, name, status, creator_id, created_at, updated_at)
-           VALUES ($1,$2,$3,$4,'enabled',$5,$6,$6)
-           ON CONFLICT (id) DO NOTHING
-           RETURNING id`,
-          [spec.skillId, PLATFORM_ORG_ID, spec.stableName, spec.displayName, SERVICE_ACTOR_ID, now],
-        );
-        // Serialize package publication; immutable historical pins remain untouched.
-        await s.query("SELECT id FROM skills WHERE org_id=$1 AND id=$2 FOR UPDATE", [PLATFORM_ORG_ID,spec.skillId]);
-        const latest = await s.query<{ creator_id: string; content_digest: string }>(
-          "SELECT creator_id,content_digest FROM skill_versions WHERE org_id=$1 AND skill_id=$2 AND published=true ORDER BY created_at DESC,id DESC LIMIT 1",
-          [PLATFORM_ORG_ID,spec.skillId]);
-        const existing = await s.query("SELECT id FROM skill_versions WHERE org_id=$1 AND skill_id=$2 AND content_digest=$3 AND published=true",[PLATFORM_ORG_ID,spec.skillId,bundle.digest]);
-        if (existing.rows.length || (latest.rows[0] && latest.rows[0].creator_id !== SERVICE_ACTOR_ID)) {
-          alreadyExisted.push(spec.stableName);
-          continue;
-        }
-        const versionId = skillInsert.rows.length ? `${spec.skillId}-v1` : bundle.package.versionId;
-        await s.query(
-          `INSERT INTO skill_versions
-             (id, org_id, skill_id, semantic_label, content_digest, manifest, creator_id, created_at, published)
-           VALUES ($1,$2,$3,$7,$4,'{}'::jsonb,$5,$6,false)
-           ON CONFLICT (id) DO NOTHING`,
-          [versionId, PLATFORM_ORG_ID, spec.skillId, bundle.digest, SERVICE_ACTOR_ID, now, `pkg-${bundle.digest}`],
-        );
-        for (const file of bundle.package.files) await s.query(
-          `INSERT INTO skill_version_files (org_id,version_id,path,content,media_type,digest)
-           VALUES ($1,$2,$3,$4::bytea,$5,$6) ON CONFLICT (version_id,path) DO NOTHING`,
-          [PLATFORM_ORG_ID,versionId,file.path,Buffer.from(file.contentBase64,"base64"),file.mediaType,file.digest]);
-        // 与真实发布用例走同一个数据库函数——不在这里手写第二份"怎样发布一个版本"。
-        await s.query("SELECT wave2_publish_skill_version($1,$2)", [PLATFORM_ORG_ID, versionId]);
-
-        created.push(spec.stableName);
-      }
-    });
-    return { created, alreadyExisted };
+    return await seedOfficeSkills(db);
   } finally {
     await db.close();
   }
+}
+
+async function seedOfficeSkills(db: DatabasePort): Promise<PlatformSkillsBackfillReport> {
+  const created: string[] = [];
+  const alreadyExisted: string[] = [];
+  // ⚠ `withoutTenant` 在这里不够——`skill_version_files` 有一条显式触发器
+  // （`wave2_skill_file_insert_before_publish`）直接读 `current_setting
+  // ('app.current_org', true)` 校验，不经过 RLS。改用 `withTenant` 显式把
+  // 租户设成 `PLATFORM_ORG_ID`。
+  await db.withTenant(toOrgId(PLATFORM_ORG_ID), async (s) => {
+    for (const spec of OFFICIAL_SKILLS) {
+      const bundle = officeSkillPackage(spec);
+      const now = new Date().toISOString();
+
+      // issue（后台「编辑」打开 PDF/Word/Excel/演示文稿四个官方 skill 报「找不到
+      // Skill」）—— 根因：`skill-content-editor.tsx` 把目录页展示的
+      // `capability_listings.id` 原样当 `AgSkillEditor` 的 `assetId` 传下去，
+      // 而 `PgAssetFileRepository`（#785）用它去查 `skills`/`skill_versions` 时
+      // 当成的是 `skills.id`——这条假设对 URL-import/starter-import 的 skill 成立
+      // （同一事务里两张表写同一个生成 id，见 `pg-skill-url-import-repository.ts`
+      // 头注），但这四行从一开始就没有满足它：这里曾经用 `cap-${spec.skillId}`
+      // 单独铸了一个 capability_listings id，与 `skills.id`（`spec.skillId`，不带
+      // `cap-` 前缀）不是同一个字符串，于是 `getAssetDirectory("skill",
+      // "cap-skill-platform-pdf-create")` 在 `skills` 表里什么都查不到，恒 404。
+      //
+      // ⚠ 这一段必须放在下面 `skillInsert.rows.length === 0 ⇒ continue` **之前**：
+      // 已经跑过一次 backfill 的环境（这是常态——本函数每次 API 进程启动都调一次，
+      // 见文件头注）此后 `skills` 行恒已存在，若把这段留在 `continue` 之后，
+      // 已经带着错误 id 落库的环境会永远自愈不到，"进程重启自愈"这条就只对
+      // 从未 seed 过的全新库成立。
+      //
+      // 把 capability_listings.id 改成与 skills.id 相同的字符串，让"两张表同一个
+      // id"这条各处（含本文件下方 `skill_versions`/`skill_version_files` 那几行）都
+      // 在依赖的假设变回真的——不需要给两张表之间另建一条映射；`UPDATE` 先把
+      // 已经用旧 id（`cap-${spec.skillId}`）落库的行原地改名，`INSERT ON CONFLICT
+      // DO NOTHING` 再兜底"这个库从没 seed 过"的路径。
+      await s.query(
+        `UPDATE capability_listings SET id = $1
+           WHERE org_id = $2 AND id = $3
+             AND NOT EXISTS (SELECT 1 FROM capability_listings WHERE id = $1)`,
+        [spec.skillId, PLATFORM_ORG_ID, `cap-${spec.skillId}`],
+      );
+      await s.query(
+        `INSERT INTO capability_listings (id, org_id, kind, name, scope, owner_team_id, enabled, endpoint)
+         VALUES ($1,$2,'skill',$3,'org-wide',NULL,true,NULL)
+         ON CONFLICT (id) DO NOTHING`,
+        [spec.skillId, PLATFORM_ORG_ID, spec.displayName],
+      );
+
+      /**
+       * 反证：如果 `spec.skillId` 这个 id 在 UPDATE 之前就已经被**别的**
+       * `capability_listings` 行占用（`NOT EXISTS` 判 false ⇒ 上面那条
+       * `UPDATE` 是空操作，旧 `cap-${spec.skillId}` 行原样留着），上面的
+       * `INSERT ... ON CONFLICT (id) DO NOTHING` 也会静默成功——`created`/
+       * `alreadyExisted` 两个报告字段都看不出任何异常，而 `cap-${spec.skillId}`
+       * 那条损坏的旧行永远留在目录里，`/admin/skill` 编辑页对它仍然 404。
+       * 这正是"种子逻辑报告成功，但目录状态其实是坏的"这类问题最难查的形态——
+       * 明确读回这一行、核对它确实是**这个官方 skill 自己的**记录
+       * （`org_id`/`kind`/`name` 三者都对得上），对不上就显式抛错、不静默吞掉。
+       * `ensurePlatformSkillCatalogSeeded()` 的外层 `catch` 已经把这类失败收敛成
+       * `{ ok: false, error }`（见该函数头注：不让一次性失败拖垮整个 API 进程），
+       * 这里只需要保证"失败"这件事本身不会在没人抛错的情况下悄悄变成"成功"。
+       */
+      const target = await s.query<{ org_id: string; kind: string; name: string }>(
+        `SELECT org_id, kind, name FROM capability_listings WHERE id = $1`,
+        [spec.skillId],
+      );
+      const targetRow = target.rows[0];
+      if (
+        targetRow === undefined
+        || targetRow.org_id !== PLATFORM_ORG_ID
+        || targetRow.kind !== "skill"
+        || targetRow.name !== spec.displayName
+      ) {
+        throw new Error(
+          `ensurePlatformSkillsSeeded: capability_listings.id=${spec.skillId} 未能安全落地——` +
+          (targetRow === undefined
+            ? "UPDATE/INSERT 之后这一行仍不存在"
+            : `已被另一行占用（org_id=${targetRow.org_id}, kind=${targetRow.kind}, name=${targetRow.name}），` +
+              `疑似历史遗留的 cap-${spec.skillId} 行未能改名、且这个新 id 又被别的记录抢先占用`) +
+          "。需要人工核对这条冲突记录，本函数不会静默留下损坏的目录状态。",
+        );
+      }
+
+      const skillInsert = await s.query(
+        `INSERT INTO skills (id, org_id, stable_name, name, status, creator_id, created_at, updated_at)
+         VALUES ($1,NULL,$2,$3,'enabled',$4,$5,$5)
+         ON CONFLICT (id) DO NOTHING
+         RETURNING id`,
+        [spec.skillId, spec.stableName, spec.displayName, SERVICE_ACTOR_ID, now],
+      );
+      // Serialize package publication; immutable historical pins remain untouched.
+      await s.query("SELECT id FROM skills WHERE org_id IS NULL AND id=$1 FOR UPDATE", [spec.skillId]);
+      const latest = await s.query<{ creator_id: string; content_digest: string }>(
+        "SELECT creator_id,content_digest FROM skill_versions WHERE org_id IS NULL AND skill_id=$1 AND published=true ORDER BY created_at DESC,id DESC LIMIT 1",
+        [spec.skillId]);
+      const existing = await s.query<{id:string}>("SELECT id FROM skill_versions WHERE org_id IS NULL AND skill_id=$1 AND content_digest=$2 AND published=true",[spec.skillId,bundle.digest]);
+      if (existing.rows.length || (latest.rows[0] && latest.rows[0].creator_id !== SERVICE_ACTOR_ID)) {
+        if (existing.rows[0] && latest.rows[0]?.content_digest === bundle.digest) {
+          await catalogMarkManaged(s, "skill", spec.skillId);
+          await catalogMarkPublished(s, "skill", spec.skillId, existing.rows[0].id, SERVICE_ACTOR_ID);
+        }
+        alreadyExisted.push(spec.stableName);
+        continue;
+      }
+      const versionId = skillInsert.rows.length ? `${spec.skillId}-v1` : bundle.package.versionId;
+      await s.query(
+        `INSERT INTO skill_versions
+           (id, org_id, skill_id, semantic_label, content_digest, manifest, creator_id, created_at, published)
+         VALUES ($1,NULL,$2,$6,$3,'{}'::jsonb,$4,$5,false)
+         ON CONFLICT (id) DO NOTHING`,
+        [versionId, spec.skillId, bundle.digest, SERVICE_ACTOR_ID, now, `pkg-${bundle.digest}`],
+      );
+      for (const file of bundle.package.files) await s.query(
+        `INSERT INTO skill_version_files (org_id,version_id,path,content,media_type,digest)
+         VALUES (NULL,$1,$2,$3::bytea,$4,$5) ON CONFLICT (version_id,path) DO NOTHING`,
+        [versionId,file.path,Buffer.from(file.contentBase64,"base64"),file.mediaType,file.digest]);
+      // 与真实发布用例走同一个数据库函数——不在这里手写第二份"怎样发布一个版本"。
+      await s.query("SELECT wave2_publish_skill_version($1,$2)", [PLATFORM_ORG_ID, versionId]);
+
+      await catalogMarkManaged(s, "skill", spec.skillId);
+      await catalogMarkPublished(s, "skill", spec.skillId, versionId, SERVICE_ACTOR_ID);
+      created.push(spec.stableName);
+    }
+  });
+  return { created, alreadyExisted };
 }
 
 export interface PlatformSkillCatalogSeedReport {
@@ -309,8 +320,9 @@ export async function ensurePlatformSkillCatalogAtStartup(db: DatabasePort) {
     return ensurePlatformSkillCatalogSeeded();
   }
   try {
+    const skills = await seedOfficeSkills(db);
     const standardPacks = await ensureStandardSkillPacksSeeded(db, SERVICE_ACTOR_ID);
-    return { ok: true, report: { org: undefined, skills: undefined, standardPacks } } as const;
+    return { ok: true, report: { org: undefined, skills, standardPacks } } as const;
   } catch (error) {
     return { ok: false, error } as const;
   }

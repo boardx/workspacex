@@ -2,36 +2,24 @@ import { loadPinnedMethodFiles } from "./pinned-method-files";
 import type { ContentSkillInstructionsPort } from "../../application/work-content/content-skill-runner";
 import type { DatabasePort } from "../../application/ports/database.port";
 import { toOrgId } from "../../domain/org-id";
+import { workflowSkillVersion } from "../workflow/pg-skill-catalog-version-resolver";
 
-/** Existing instances keep their pinned published version even when a newer version is imported. */
 export class PgContentSkillInstructions implements ContentSkillInstructionsPort {
   constructor(private readonly db: DatabasePort) {}
 
   skillInstructions(orgId: string, stableId: string, semanticVersion: string): Promise<string | null> {
-    return this.db.withTenant(toOrgId(orgId), async (s) => {
-      const { rows } = await s.query<{ content: Buffer }>(
-        `SELECT f.content
-           FROM skill_catalog_entries e
-           JOIN skill_versions v ON v.org_id = e.org_id AND v.skill_id = e.skill_id
-           JOIN skill_version_files f ON f.org_id = v.org_id AND f.version_id = v.id
-          WHERE e.org_id = $1 AND e.stable_id = $2
-            AND v.semantic_label = $3 AND v.published AND f.path = 'SKILL.md'`,
-        [orgId, stableId, semanticVersion],
-      );
-      const root = rows[0]?.content.toString("utf8") ?? null;
-      if (!root?.trim()) return root;
-      return loadPinnedMethodFiles(root, `${stableId}@${semanticVersion}`, async (path) => {
-        const result = await s.query<{ content: Buffer }>(
-          `SELECT f.content
-             FROM skill_catalog_entries e
-             JOIN skill_versions v ON v.org_id = e.org_id AND v.skill_id = e.skill_id
-             JOIN skill_version_files f ON f.org_id = v.org_id AND f.version_id = v.id
-            WHERE e.org_id = $1 AND e.stable_id = $2
-              AND v.semantic_label = $3 AND v.published AND f.path = $4`,
-          [orgId, stableId, semanticVersion, path],
+    return this.db.withTenant(toOrgId(orgId), async session => {
+      const version = await workflowSkillVersion(session, orgId, stableId, semanticVersion, true);
+      if (!version) return null;
+      const file = async (path: string) => {
+        const { rows } = await session.query<{ content: Buffer }>(
+          "SELECT content FROM skill_version_files WHERE org_id IS NULL AND version_id=$1 AND path=$2",
+          [version.id, path],
         );
-        return result.rows[0]?.content.toString("utf8") ?? null;
-      });
+        return rows[0]?.content.toString("utf8") ?? null;
+      };
+      const root = await file("SKILL.md");
+      return root?.trim() ? loadPinnedMethodFiles(root, `${stableId}@${semanticVersion}`, file) : root;
     });
   }
 }

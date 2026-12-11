@@ -65,14 +65,14 @@ describe("ensurePlatformSkillCatalogSeeded（issue #2343）", () => {
     );
   }, 30_000);
 
-  it("种下的四个 skill 真的是 status='enabled' 且挂在 PLATFORM_ORG_ID 下（不是伪造的报告数字）", async () => {
+  it("四个官方 Skill 均已启用且没有组织归属", async () => {
     ensureDatabase();
     await migrateOnce();
     await ensurePlatformSkillCatalogSeeded();
 
     const rows = await asApp(PLATFORM_ORG_ID, (c) => c.query<{ stable_name: string; status: string }>(
-      "SELECT stable_name, status FROM skills WHERE org_id = $1 AND stable_name = ANY($2::text[])",
-      [PLATFORM_ORG_ID, OFFICIAL_SKILLS.map((s) => s.stableName)],
+      "SELECT stable_name, status FROM skills WHERE org_id IS NULL AND id = ANY($1::text[])",
+      [OFFICIAL_SKILLS.map((s) => s.skillId)],
     ));
     expect(rows.rows.length).toBe(OFFICIAL_SKILLS.length);
     for (const row of rows.rows) expect(row.status).toBe("enabled");

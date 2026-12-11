@@ -44,11 +44,16 @@ const SELECT = `
          a.skill_mounts, v.skill_version_ids, v.pending_skill_bindings, ${roleCols}
     FROM agents a
     JOIN agent_versions v
-      ON v.id = a.published_version_id AND v.agent_id = a.id AND v.org_id = a.org_id
-    JOIN capability_listings cl
-      ON cl.id = a.id AND cl.org_id = a.org_id
-   WHERE (a.org_id = $1 OR a.org_id = $2) AND a.status = 'enabled' AND cl.kind = 'agent'
-     AND cl.scope = 'org-wide' AND cl.enabled = true`;
+      ON v.id = a.published_version_id AND v.agent_id = a.id
+    LEFT JOIN capability_listings cl
+      ON cl.id = a.id AND cl.org_id IN ($1,$2) AND cl.kind = 'agent'
+   WHERE a.status = 'enabled' AND v.published_at IS NOT NULL AND (
+     (a.publish_state='运行中' AND a.visibility='全组织可用' AND EXISTS (
+       SELECT 1 FROM ai_catalog_publications pub
+       WHERE pub.kind='agent' AND pub.entity_id=a.id AND pub.version_id=v.id
+     ))
+     OR (cl.scope = 'org-wide' AND cl.enabled AND ai_catalog_legacy_version_runnable('agent',a.id,v.id))
+   )`;
 
 /** `agents.skill_mounts` 是 `[{skillId, skillVersion}]` jsonb；形状不对的元素直接跳过（容错读，不抛）。 */
 function skillIdsOf(raw: unknown): string[] {
@@ -116,9 +121,12 @@ export async function readPublishedSkillPins(session: TenantSession, orgId: stri
   if (!versions.length) return [];
   const result = await session.query<{ skill_id: string; version_id: string }>(
     `SELECT sk.id AS skill_id, sv.id AS version_id
-       FROM skill_versions sv JOIN skills sk ON sk.id=sv.skill_id AND sk.org_id=sv.org_id
-      WHERE (sv.org_id=$1 OR sv.org_id=$3) AND sv.id=ANY($2::text[]) AND sv.published`,
-    [orgId, versions, PLATFORM_ORG_ID],
+       FROM skill_versions sv JOIN skills sk ON sk.id=sv.skill_id
+      WHERE sv.id=ANY($1::text[]) AND sv.published
+        AND (ai_catalog_legacy_version_runnable('skill',sk.id,sv.id) OR EXISTS (
+          SELECT 1 FROM ai_catalog_publications pub WHERE pub.kind='skill' AND pub.entity_id=sk.id AND pub.version_id=sv.id
+        ))`,
+    [versions],
   );
   const byVersion = new Map(result.rows.map(pin => [pin.version_id, pin.skill_id]));
   return versions.flatMap(versionId => {

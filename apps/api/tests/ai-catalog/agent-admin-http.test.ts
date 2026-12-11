@@ -4,12 +4,9 @@ import { DATABASE_PORT } from "../../src/application/ports/database.port";
 import { PgPublishedAgentReader } from "../../src/infrastructure/chat/pg-chat-message-command-repository";
 import { PgWorkflowAccess } from "../../src/infrastructure/workflow/pg-workflow-access";
 import { toOrgId } from "../../src/domain/org-id";
-import { readFileSync } from "node:fs";
 import type {
   DatabasePort,
-  TenantSession,
 } from "../../src/application/ports/database.port";
-import { PLATFORM_ORGANIZATION_REPOSITORY } from "../../src/application/system/platform-organization-ports";
 import { beforeAll, afterAll, it, expect } from "vitest";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import {
@@ -45,39 +42,6 @@ beforeAll(async () => {
   app = await createApp();
   await app.listen(0, "127.0.0.1");
   base = await app.getUrl();
-  await asOwner((c) =>
-    c.query(
-      readFileSync(
-        new URL("../../provisioning/platform-org-catalog.sql", import.meta.url),
-        "utf8",
-      ),
-    ),
-  );
-  const catalog: DatabasePort = {
-    withTenant: async () => {
-      throw new Error("catalog no tenant access");
-    },
-    withoutTenant: async (fn) =>
-      asOwner(async (c) => {
-        await c.query("BEGIN");
-        await c.query("SET LOCAL ROLE app_platform_org_catalog_ro");
-        try {
-          const out = await fn({
-            query: async <R>(sql: string, params?: readonly unknown[]) => ({
-              rows: (await c.query(sql, params ? [...params] : undefined))
-                .rows as R[],
-            }),
-          });
-          await c.query("COMMIT");
-          return out;
-        } catch (e) {
-          await c.query("ROLLBACK");
-          throw e;
-        }
-      }),
-    close: async () => {},
-  };
-  Object.assign(app.get(PLATFORM_ORGANIZATION_REPOSITORY), { catalog });
 }, 240000);
 afterAll(async () => {
   await app?.close();
@@ -100,31 +64,47 @@ const input = {
   instructions: "You are a helpful work partner.",
   modelId: null,
 };
-it("platform nonmember manages organization definitions; ordinary administrators cannot use platform routes", async () => {
+it("operators cannot assign an organization owner and ordinary administrators cannot use platform routes", async () => {
   const path = `/platform/organizations/${OTHER}/ai-catalog`;
   expect((await call(ADMIN, path, { kind: "agent", input })).status).toBe(403);
   const r = await call(OPS, path, { kind: "agent", input });
-  expect(r.status).toBe(201);
-  const entry = await r.json();
-  expect(entry.orgId).toBe(OTHER);
-  expect(
-    (
-      await call(
-        OPS,
-        `/platform/organizations/${ORG}/ai-catalog/agent/${entry.id}`,
-      )
-    ).status,
-  ).toBe(404);
-  expect(
-    (
-      await asApp(ORG, (s) =>
-        s.query("SELECT id FROM agents WHERE id=$1", [entry.id]),
-      )
-    ).rows,
-  ).toHaveLength(0);
+  expect(r.status).toBe(409);
+  expect(await r.json()).toMatchObject({reasonCode:"CATALOG_PLATFORM_WRITE_REQUIRED"});
+
+});
+it("platform operators create, edit and publish organization-free catalog definitions", async () => {
+  const path = "/platform/ai-catalog";
+  const suffix = Date.now().toString();
+  for (const definition of [
+    { kind: "agent", input: { ...input, name: `Shared agent ${suffix}` } },
+    { kind: "skill", input: { name: `Shared skill ${suffix}`, stableName: `shared-${suffix}`, description: "Shared skill", content: "# Shared skill" } },
+  ]) {
+    const created = await call(OPS, path, definition);
+    expect(created.status).toBe(201);
+    const entry = await created.json();
+    expect(entry.orgId).toBeNull();
+    const target = `${path}/${definition.kind}/${entry.id}`;
+    expect((await call(OPS, target)).status).toBe(200);
+    const edited = await fetch(base + target, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", "x-kernel-test-principal": `${OPS}:${ORG}` },
+      body: JSON.stringify({ ...definition, input: { ...definition.input, description: "Updated shared definition" } }),
+    });
+    expect(edited.status).toBe(200);
+    const release = await call(OPS, target + "/publish", {});
+    expect(release.status).toBe(201);
+    const published = await release.json();
+    expect(published.versionId).toBeTruthy();
+    const versions = definition.kind === "agent" ? "agent_versions" : "skill_versions";
+    const stored = await asOwner(c => c.query(`SELECT org_id FROM ${versions} WHERE id=$1`, [published.versionId]));
+    expect(stored.rows).toEqual([{ org_id: null }]);
+    expect((await call(OPS, target + "/disable", {})).status).toBe(201);
+  }
 });
 it("published public Agent requires administrator enablement and becomes a real member-directory candidate; disabled originals cannot be newly enabled", async () => {
-  const path = `/platform/organizations/${PUBLIC}/ai-catalog`;
+  const path = "/platform/ai-catalog";
+  expect((await call(MEMBER, path, { kind: "agent", input })).status).toBe(403);
+  expect((await call(OPS, path, { kind: "agent", input, orgId: OTHER })).status).toBe(400);
   const created = await call(OPS, path, { kind: "agent", input });
   expect(created.status).toBe(201);
   const source = await created.json();
@@ -207,8 +187,8 @@ it("published public Agent requires administrator enablement and becomes a real 
     (
       await asApp(ORG, (s) =>
         s.query(
-          "SELECT id FROM agent_versions WHERE org_id=$1 AND id=$2 AND instructions=$3",
-          [ORG, local.versionId, input.instructions],
+          "SELECT id FROM agent_versions WHERE org_id IS NULL AND id=$1 AND instructions=$2",
+          [local.versionId, input.instructions],
         ),
       )
     ).rows,
@@ -220,15 +200,7 @@ it("published public Agent requires administrator enablement and becomes a real 
   expect(
     await workflow.runnableAgentVersion(ORG, MEMBER, local.id, "fixture"),
   ).toBe(local.versionId);
-  expect(
-    (
-      await call(
-        OPS,
-        `/platform/organizations/${ORG}/ai-catalog/agent/${local.id}/disable`,
-        {},
-      )
-    ).status,
-  ).toBe(201);
+  expect((await call(OPS, `${path}/agent/${source.id}/disable`, {})).status).toBe(201);
   expect(await reader.resolvePublished(toOrgId(ORG), local.id)).toBeNull();
   expect(
     await workflow.runnableAgentVersion(ORG, MEMBER, local.id, "fixture"),
@@ -259,7 +231,7 @@ it("published public Agent requires administrator enablement and becomes a real 
   });
 });
 it("draft edits preserve executable instructions, bounded pagination and real actor audit; invalid definitions do not publish", async () => {
-  const path = `/platform/organizations/${OTHER}/ai-catalog`;
+  const path = `/platform/ai-catalog`;
   const draftResponse = await call(OPS, path, {
     kind: "agent",
     input: { ...input, name: "Editable draft", instructions: "" },
@@ -291,7 +263,7 @@ it("draft edits preserve executable instructions, bounded pagination and real ac
   });
   const pageResponse = await call(
     OPS,
-    `/platform/ai-catalog?kind=agent&orgId=${OTHER}&limit=1`,
+    `/platform/ai-catalog?kind=agent&limit=1`,
   );
   expect(pageResponse.status).toBe(200);
   const page = await pageResponse.json();
@@ -299,14 +271,14 @@ it("draft edits preserve executable instructions, bounded pagination and real ac
   expect(page.nextCursor).toBeTruthy();
   const second = await call(
     OPS,
-    `/platform/ai-catalog?kind=agent&orgId=${OTHER}&limit=1&cursor=${encodeURIComponent(page.nextCursor)}`,
+    `/platform/ai-catalog?kind=agent&limit=1&cursor=${encodeURIComponent(page.nextCursor)}`,
   );
   expect(second.status).toBe(200);
   expect((await second.json()).entries[0].id).not.toBe(page.entries[0].id);
-  const audit = await asApp(OTHER, (s) =>
+  const audit = await asApp(PUBLIC, (s) =>
     s.query<{ actor_id: string; action: string }>(
       "SELECT actor_id,action FROM ai_catalog_changes WHERE org_id=$1 AND entity_id=$2 ORDER BY id",
-      [OTHER, draft.id],
+      [PUBLIC, draft.id],
     ),
   );
   expect(audit.rows).toEqual([
@@ -314,10 +286,10 @@ it("draft edits preserve executable instructions, bounded pagination and real ac
     { actor_id: OPS, action: "update" },
   ]);
 });
-it("all-organization pagination includes public and continues across empty organizations; private entries remain absent from member public catalogs", async () => {
+it("platform pagination includes unpublished drafts which member catalogs cannot see", async () => {
   const privateResponse = await call(
     OPS,
-    `/platform/organizations/${OTHER}/ai-catalog`,
+    `/platform/ai-catalog`,
     { kind: "agent", input: { ...input, name: "Private only" } },
   );
   expect(privateResponse.status).toBe(201);
@@ -338,7 +310,7 @@ it("all-organization pagination includes public and continues across empty organ
   } while (cursor);
   expect(seen.has(privateEntry.id)).toBe(true);
   const sourceIds = await asApp(PUBLIC, (s) =>
-    s.query<{ id: string }>("SELECT id FROM agents WHERE org_id=$1", [PUBLIC]),
+    s.query<{ id: string }>("SELECT id FROM agents WHERE org_id IS NULL"),
   );
   for (const row of sourceIds.rows) expect(seen.has(row.id)).toBe(true);
   const offers = await call(
@@ -351,11 +323,11 @@ it("all-organization pagination includes public and continues across empty organ
   ).toBe(404);
   const disabled = await call(
     OPS,
-    `/platform/organizations/${OTHER}/ai-catalog/agent/${privateEntry.id}/disable`,
+    `/platform/ai-catalog/agent/${privateEntry.id}/disable`,
     {},
   );
   expect(disabled.status).toBe(201);
-  const audit = await asApp(OTHER, (s) =>
+  const audit = await asApp(PUBLIC, (s) =>
     s.query<{ actor_id: string; action: string }>(
       "SELECT actor_id,action FROM ai_catalog_changes WHERE entity_id=$1 ORDER BY id",
       [privateEntry.id],
@@ -367,7 +339,7 @@ it("all-organization pagination includes public and continues across empty organ
   ]);
 });
 it("editing a published Agent stages a new revision without changing the running immutable version", async () => {
-  const path = `/platform/organizations/${OTHER}/ai-catalog`;
+  const path = `/platform/ai-catalog`;
   const created = await call(OPS, path, {
     kind: "agent",
     input: { ...input, name: "Versioned Agent" },
@@ -427,10 +399,10 @@ it("editing a published Agent stages a new revision without changing the running
   expect(
     (await reader.resolvePublished(toOrgId(OTHER), agent.id))?.instructions,
   ).toBe(revised.instructions);
-  const immutable = await asApp(OTHER, (s) =>
+  const immutable = await asApp(PUBLIC, (s) =>
     s.query<{ id: string; instructions: string }>(
-      "SELECT id,instructions FROM agent_versions WHERE org_id=$1 AND agent_id=$2 ORDER BY id",
-      [OTHER, agent.id],
+      "SELECT id,instructions FROM agent_versions WHERE org_id IS NULL AND agent_id=$1 ORDER BY id",
+      [agent.id],
     ),
   );
   expect(immutable.rows).toEqual(
@@ -441,7 +413,7 @@ it("editing a published Agent stages a new revision without changing the running
   );
 });
 it("frozen dependencies in an imported base cannot be silently dropped by an empty draft definition", async () => {
-  const path = `/platform/organizations/${OTHER}/ai-catalog`;
+  const path = `/platform/ai-catalog`;
   const created = await call(OPS, path, {
     kind: "agent",
     input: { ...input, name: "Imported runtime base" },
@@ -456,10 +428,10 @@ it("frozen dependencies in an imported base cannot be silently dropped by an emp
   );
   const base = (await reader.resolvePublished(toOrgId(OTHER), agent.id))!;
   const importedVersion = `agent-version-imported-${agent.id}`;
-  await asApp(OTHER, async (s) => {
+  await asApp(PUBLIC, async (s) => {
     await insertAgentVersionFromDraft(s, {
       versionId: importedVersion,
-      orgId: OTHER,
+      orgId: PUBLIC,
       agentId: agent.id,
       semanticLabel: "imported-frozen-capabilities",
       instructionDigest: createHash("sha256")
@@ -474,14 +446,14 @@ it("frozen dependencies in an imported base cannot be silently dropped by an emp
       at: new Date().toISOString(),
     });
     await s.query(
-      "UPDATE agents SET published_version_id=$3 WHERE org_id=$1 AND id=$2",
-      [OTHER, agent.id, importedVersion],
+      "UPDATE agents SET published_version_id=$2 WHERE org_id IS NULL AND id=$1",
+      [agent.id, importedVersion],
     );
   });
-  const raw = await asApp(OTHER, (s) =>
+  const raw = await asApp(PUBLIC, (s) =>
     s.query<{ skill_mounts: unknown[]; tool_whitelist: unknown[] }>(
-      "SELECT skill_mounts,tool_whitelist FROM agents WHERE org_id=$1 AND id=$2",
-      [OTHER, agent.id],
+      "SELECT skill_mounts,tool_whitelist FROM agents WHERE org_id IS NULL AND id=$1",
+      [agent.id],
     ),
   );
   expect(raw.rows[0]).toMatchObject({ skill_mounts: [], tool_whitelist: [] });
@@ -502,6 +474,7 @@ it("frozen dependencies in an imported base cannot be silently dropped by an emp
   expect(await published.json()).toMatchObject({
     reasonCode: "CATALOG_DEPENDENCIES_REQUIRE_INSTALLATION",
   });
+  await asApp(PUBLIC,s=>s.query("INSERT INTO ai_catalog_publications(kind,entity_id,version_id,published_by) VALUES('agent',$1,$2,$3)",[agent.id,importedVersion,OPS]));
   const after = await reader.resolvePublished(toOrgId(OTHER), agent.id);
   expect(after).toMatchObject({
     agentVersionId: importedVersion,
@@ -513,8 +486,8 @@ it("frozen dependencies in an imported base cannot be silently dropped by an emp
 function baseUrl(path: string, id: string) {
   return `${base}${path}/agent/${id}`;
 }
-it("enabling a newer public Agent version upgrades the same local identity and rejects a private fork or disabled installation", async () => {
-  const path = `/platform/organizations/${PUBLIC}/ai-catalog`;
+it("enabling a newer public Agent version upgrades the same local identity and rejects a private fork or a withdrawn release", async () => {
+  const path = "/platform/ai-catalog";
   const content = {
     ...input,
     name: "Upgradeable public Agent",
@@ -560,10 +533,10 @@ it("enabling a newer public Agent version upgrades the same local identity and r
   const upgraded = await second.json();
   expect(upgraded.id).toBe(installed.id);
   expect(upgraded.versionId).not.toBe(installed.versionId);
-  const snapshots = await asApp(ORG, (s) =>
+  const snapshots = await asApp(PUBLIC, (s) =>
     s.query<{ id: string; instructions: string }>(
-      "SELECT id,instructions FROM agent_versions WHERE org_id=$1 AND agent_id=$2",
-      [ORG, installed.id],
+      "SELECT id,instructions FROM agent_versions WHERE org_id IS NULL AND agent_id=$1",
+      [installed.id],
     ),
   );
   expect(snapshots.rows).toEqual(
@@ -592,28 +565,11 @@ it("enabling a newer public Agent version upgrades the same local identity and r
       }),
     },
   );
-  expect(fork.status).toBe(200);
+  expect(fork.status).toBe(404);
   const v3 = await sourcePublish("Published public v3");
-  const rejected = await enable(v3.versionId, "upgrade-agent-v3-fork");
-  expect(rejected.status).toBe(409);
-  expect(await rejected.json()).toMatchObject({
-    reasonCode: "CATALOG_VERSION_CONFLICT",
-  });
-  expect(
-    (await reader.resolvePublished(toOrgId(ORG), installed.id))?.agentVersionId,
-  ).toBe(upgraded.versionId);
-  expect(
-    (
-      await call(
-        OPS,
-        `/platform/organizations/${ORG}/ai-catalog/agent/${installed.id}/disable`,
-        {},
-      )
-    ).status,
-  ).toBe(201);
-  const disabled = await enable(v3.versionId, "upgrade-agent-v3-disabled");
-  expect(disabled.status).toBe(409);
-  expect(await disabled.json()).toMatchObject({
-    reasonCode: "CATALOG_VERSION_CONFLICT",
-  });
+  const next = await enable(v3.versionId, "upgrade-agent-v3");
+  expect(next.status).toBe(201);
+  expect(await next.json()).toMatchObject({ id: source.id, versionId: v3.versionId });
+  expect((await call(OPS, `${path}/agent/${source.id}/disable`, {})).status).toBe(201);
+  expect((await enable(v3.versionId, "upgrade-agent-v3-disabled")).status).toBe(404);
 });

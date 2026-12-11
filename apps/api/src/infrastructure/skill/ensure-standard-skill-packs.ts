@@ -1,4 +1,5 @@
 import { AIDT_OPT_IN_SKILL_PACKS, isAidtModuleEnabled } from '../aidt/aidt-module';
+import { catalogMarkManaged, catalogMarkPublished } from '../ai-catalog/catalog-publication-ledger';
 import type { DatabasePort } from '../../application/ports/database.port';
 import { importSkillStarterPack } from '../../application/skill-import/import-skill-starter-pack';
 import { PLATFORM_ORG_ID, toOrgId } from '../../domain/org-id';
@@ -85,6 +86,14 @@ export async function ensureStandardSkillPacksSeeded(
         orgId: toOrgId(PLATFORM_ORG_ID),
         ...pack,
         idempotencyKey: `platform-builtin:${pack.packId}:${pack.packVersion}`,
+      });
+      await db.withTenant(toOrgId(PLATFORM_ORG_ID), async (session) => {
+        for (const [index, skillId] of outcome.result.skillIds.entries()) {
+          const versionId = outcome.result.versionIds[index];
+          if (!versionId) throw new Error("platform_pack_version_missing");
+          await catalogMarkManaged(session, "skill", skillId);
+          await catalogMarkPublished(session, "skill", skillId, versionId, actorId);
+        }
       });
       reports.push({ ...pack, ok: true, ...outcome });
     } catch (error) {
