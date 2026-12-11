@@ -11,7 +11,7 @@
 export const WORKSPACEX_FILES_BASE_URL = "https://files.workspacex.cn/workspacex";
 export const WORKSPACEX_UPDATE_MANIFEST_URL = `${WORKSPACEX_FILES_BASE_URL}/latest.json`;
 export const WORKSPACEX_CURRENT_VERSION =
-  process.env.NEXT_PUBLIC_APP_VERSION?.trim() || "0.3.13";
+  process.env.NEXT_PUBLIC_APP_VERSION?.trim() || "0.3.14";
 
 export interface PlatformDownloadInfo {
   version: string;
@@ -34,9 +34,9 @@ export interface WorkspaceXUpdateManifest {
 export const WORKSPACEX_FALLBACK_DOWNLOADS: WorkspaceXUpdateManifest["platforms"] = {
   macos: {
     version: WORKSPACEX_CURRENT_VERSION,
-    filename: `WorkspaceX-${WORKSPACEX_CURRENT_VERSION}-arm64.zip`,
-    url: `${WORKSPACEX_FILES_BASE_URL}/WorkspaceX-${WORKSPACEX_CURRENT_VERSION}-arm64.zip`,
-    sha256: "bf13861eb0ef3aa2691feb540a63a195203859b3288c4ee22c5745b7bba030ab",
+    filename: `WorkspaceX-${WORKSPACEX_CURRENT_VERSION}-arm64.dmg`,
+    url: `${WORKSPACEX_FILES_BASE_URL}/WorkspaceX-${WORKSPACEX_CURRENT_VERSION}-arm64.dmg`,
+    sha256: "",
   },
   windows: {
     version: WORKSPACEX_CURRENT_VERSION,

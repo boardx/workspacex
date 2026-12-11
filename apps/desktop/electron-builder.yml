@@ -135,11 +135,9 @@ extraResources:
   # Relocatable CPython + site-packages for deep-agent-service (scripts/local-bundle/bundle-python.sh).
   - from: python
     to: python
-  # Ollama models (manifests + blobs) exported by scripts/local-bundle/fetch-models.sh; imported
-  # into the running Ollama's store on first start so no download is needed (人类决策 2026-09-17).
-  - from: models
-    to: models
-  # Streaming ASR model (sherpa-onnx zipformer, fp32 only) exported by scripts/local-bundle/bundle-asr-model.sh.
+  # LLM & embedding weights (qwen3.5:4b, qwen3-embedding:0.6b, etc.) are NEVER pre-bundled in the
+  # installer; users download their hardware-recommended models on demand in the in-app Model Manager.
+  # Bundled voice models aligned with AIDT: SenseVoice-Small INT8 (~165 MB) + Qwen3-TTS Q5_K (~200 MB).
   - from: asr-models
     to: asr-models
   - from: speech-output
