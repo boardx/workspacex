@@ -67,6 +67,7 @@ export async function assertNativeAgentPins(db: DatabasePort) {
         assert.equal(await staged.accepts(f.orgId, first!, frozen), true);
         if (stageId === 1) {
           const interrupt = randomUUID();
+          await inside.withTenant(f.orgId, scoped => scoped.query("UPDATE agent_runs SET status='running',started_at=now() WHERE id=$1", [runId]));
           await inside.withTenant(f.orgId, scoped => scoped.query(
             "UPDATE agent_runs SET status='awaiting_tool_permission',pending_permission_request_id=$2,pending_tool_name='escalate_matter' WHERE id=$1",
             [runId, interrupt],
