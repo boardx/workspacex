@@ -41,23 +41,32 @@ export async function assertNativeAgentPins(db: DatabasePort) {
       ));
       const platform = toOrgId(PLATFORM_ORG_ID);
       const next = randomUUID();
-      try {
-        await db.withTenant(platform, async session => {
-          await insertAgentVersionFromDraft(session, {
-            versionId: next, orgId:platform, agentId:first!, semanticLabel:next, instructionDigest:"0".repeat(64),
-            instructions:"Changed guide", skillVersionIds:[], modelProvider:"deep-agent", modelId:"test", toolPolicy:[],
-            creatorId:"aidt-fixture", at:new Date().toISOString(),
-          });
-          await catalogMarkPublished(session,"agent",first!,next,"aidt-fixture");
-          await session.query("UPDATE agents SET published_version_id=$2 WHERE id=$1 AND org_id IS NULL", [first,next]);
+      // Run temporary publication changes in an uncommitted transaction. Other
+      // suites can mount the same immutable official pack while this check runs.
+      const rollback = new Error("ROLLBACK_TEST_PUBLICATION");
+      await assert.rejects(db.withTenant(platform, async session => {
+        const inside: DatabasePort = {
+          async withTenant(scope, run) {
+            await session.query("SELECT set_config('app.current_org',$1,true)", [scope]);
+            try { return await run(session); }
+            finally { await session.query("SELECT set_config('app.current_org',$1,true)", [platform]); }
+          },
+          withoutTenant: () => { throw new Error("Unscoped test query"); }, close: async () => {},
+        };
+        const staged = new PgAidtNativeAgentRepository(inside);
+        await insertAgentVersionFromDraft(session, {
+          versionId: next, orgId: platform, agentId: first!, semanticLabel: next, instructionDigest: "0".repeat(64),
+          instructions: "Changed guide", skillVersionIds: [], modelProvider: "deep-agent", modelId: "test", toolPolicy: [],
+          creatorId: "aidt-fixture", at: new Date().toISOString(),
         });
-        assert.equal(await repo.accepts(f.orgId, first!), false);
-        assert.equal(await repo.accepts(f.orgId, first!, frozen), true);
-        await db.withTenant(platform, s => s.query("UPDATE agents SET published_version_id=NULL WHERE id=$1 AND org_id IS NULL", [first]));
-        assert.equal(await repo.accepts(f.orgId, first!, frozen), false);
-      } finally {
-        await db.withTenant(platform, s => s.query("UPDATE agents SET published_version_id=$2 WHERE id=$1 AND org_id IS NULL", [first,frozen]));
-      }
+        await catalogMarkPublished(session, "agent", first!, next, "aidt-fixture");
+        await session.query("UPDATE agents SET published_version_id=$2 WHERE id=$1 AND org_id IS NULL", [first, next]);
+        assert.equal(await staged.accepts(f.orgId, first!), false);
+        assert.equal(await staged.accepts(f.orgId, first!, frozen), true);
+        await session.query("UPDATE agents SET published_version_id=NULL WHERE id=$1 AND org_id IS NULL", [first]);
+        assert.equal(await staged.accepts(f.orgId, first!, frozen), false);
+        throw rollback;
+      }), error => error === rollback);
     }
     assert.equal(ids.size, 7);
     const ordinary = await f.publishAgent([]);

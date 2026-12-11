@@ -72,7 +72,8 @@ describe("白名单条目的前提：仓储侧", () => {
     expect(projection?.replace(/\s+/g, " ").trim()).toBe("sk.id AS skill_id, sv.id AS version_id");
     expect(pinSource).toContain("sk.id=sv.skill_id");
     expect(pinSource).toContain("sv.id=ANY($1::text[]) AND sv.published");
-    expect(pinSource).toContain("[orgId, versions, PLATFORM_ORG_ID]");
+    expect(pinSource).toContain("ai_catalog_legacy_version_runnable('skill',sk.id,sv.id)");
+    expect(pinSource).toContain("pub.entity_id=sk.id AND pub.version_id=sv.id");
     expect(pinSource).not.toMatch(/\b(?:INSERT|UPDATE|DELETE|withoutTenant)\b/);
     expect(pinSource).not.toMatch(/sv\.(?:content|body|instructions)/);
   });
