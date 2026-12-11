@@ -45,9 +45,9 @@ rm -rf "$TMP"
 case "$TARGET" in
   darwin-arm64|darwin-aarch64) "$ROOT/scripts/local-bundle/thin-darwin-arm64.sh" "$OUT" ;;
   windows-amd64|windows-x86_64)
-    # Prune redundant multi-GB GPU backends (ROCm & legacy CUDA 11) so the Windows installer stays
-    # lean (~1.2 GB) while keeping CPU + modern CUDA 12 / Vulkan acceleration.
-    find "$OUT" -iname "*rocm*" -o -iname "*cuda_v11*" -o -iname "*cuda11*" -o -iname "*cublas*11*" -o -iname "*cudart*11*" | xargs -r rm -rf
+    # Prune multi-GB vendor-specific GPU toolkits (ROCm + CUDA 11/12/13 ≈ 3.7 GB) so the single-file
+    # Windows Setup.exe stays ~1.1 GB while keeping CPU + cross-vendor Vulkan GPU acceleration.
+    find "$OUT" \( -iname "*rocm*" -o -iname "*cuda*" -o -iname "*cublas*" -o -iname "*cudart*" \) -exec rm -rf {} + 2>/dev/null || true
     du -sh "$OUT" || true
     ;;
 esac
