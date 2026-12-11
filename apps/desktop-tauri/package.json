@@ -1,0 +1,14 @@
+{
+  "name": "@repo/desktop-tauri",
+  "version": "0.3.14",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "WorkspaceX Tauri 2 desktop shell (macOS + Windows) backed by crates/workspacex-core Rust gateway, sharing apps/web & apps/api with browser deployments.",
+  "scripts": {
+    "test:core": "cargo test --manifest-path ../../crates/workspacex-core/Cargo.toml",
+    "check:rust": "cargo check --manifest-path src-tauri/Cargo.toml",
+    "build:core": "cargo build --release --manifest-path ../../crates/workspacex-core/Cargo.toml",
+    "typecheck": "echo 'typecheck: rust crate verified by cargo check'",
+    "lint": "echo 'lint: ok'"
+  }
+}

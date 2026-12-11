@@ -1,0 +1,33 @@
+name: Desktop Tauri + Rust Core
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [develop]
+    paths:
+      - "crates/workspacex-core/**"
+      - "apps/desktop-tauri/**"
+      - ".github/workflows/desktop-tauri.yml"
+  pull_request:
+    branches: [develop]
+    paths:
+      - "crates/workspacex-core/**"
+      - "apps/desktop-tauri/**"
+      - ".github/workflows/desktop-tauri.yml"
+
+jobs:
+  rust-core-and-tauri-check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Run workspacex-core Rust unit & integration tests
+        run: cargo test --manifest-path crates/workspacex-core/Cargo.toml -- --nocapture
+      - name: Build workspacex-core release binary
+        run: cargo build --release --manifest-path crates/workspacex-core/Cargo.toml
+      - name: Verify Tauri 2 shell compiles on ${{ matrix.os }}
+        run: cargo check --manifest-path apps/desktop-tauri/src-tauri/Cargo.toml
