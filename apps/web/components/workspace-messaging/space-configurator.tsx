@@ -4,12 +4,21 @@ import * as React from "react";
 import { Box, Building2, Monitor, Plus, Sparkles, Sun, Trash2, X } from "lucide-react";
 import { STEELCASE_20_SPACES } from "@repo/contracts/steelcase-spaces";
 import type {
+  BusinessWorkScenario,
   MonitorDataSource,
   SpaceSizeTier,
   SpatialOfficeConfig,
   SpatialPropPlacement,
   SteelcaseZone,
 } from "@repo/contracts/workspace-spatial-3d";
+
+const SCENARIO_LABELS: Record<BusinessWorkScenario | "all", string> = {
+  all: "全部业务场景",
+  executive: "经营决策",
+  innovation: "创新共创",
+  project_management: "项目管理",
+  operations: "日常运营",
+};
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -57,6 +66,7 @@ export function SpaceConfiguratorDrawer({
   const [tab, setTab] = React.useState<"spaces" | "monitors" | "props" | "ai">("spaces");
   const [draft, setDraft] = React.useState<SpatialOfficeConfig>(config);
   const [zoneFilter, setZoneFilter] = React.useState<SteelcaseZone | "all">("all");
+  const [scenarioFilter, setScenarioFilter] = React.useState<BusinessWorkScenario | "all">("all");
   const [sizeFilter, setSizeFilter] = React.useState<SpaceSizeTier | "all">("all");
   const [aiPrompt, setAiPrompt] = React.useState("");
   const [aiRationale, setAiRationale] = React.useState<string | null>(null);
@@ -69,9 +79,12 @@ export function SpaceConfiguratorDrawer({
   const filteredSpaces = React.useMemo(
     () =>
       STEELCASE_20_SPACES.filter(
-        (s) => (zoneFilter === "all" || s.steelcaseZone === zoneFilter) && (sizeFilter === "all" || s.size === sizeFilter),
+        (s) =>
+          (zoneFilter === "all" || s.steelcaseZone === zoneFilter) &&
+          (scenarioFilter === "all" || s.businessScenario === scenarioFilter) &&
+          (sizeFilter === "all" || s.size === sizeFilter),
       ),
-    [zoneFilter, sizeFilter],
+    [zoneFilter, scenarioFilter, sizeFilter],
   );
 
   const applySave = async (next: SpatialOfficeConfig = draft) => {
@@ -173,6 +186,21 @@ export function SpaceConfiguratorDrawer({
 
         {tab === "spaces" && (
           <div className="space-y-3">
+            <div className="flex flex-wrap gap-1">
+              {(Object.keys(SCENARIO_LABELS) as (BusinessWorkScenario | "all")[]).map((sc) => (
+                <button
+                  key={sc}
+                  type="button"
+                  onClick={() => setScenarioFilter(sc)}
+                  className={cn(
+                    "rounded-full px-2 py-0.5 text-[11px] transition-colors",
+                    scenarioFilter === sc ? "bg-primary font-medium text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {SCENARIO_LABELS[sc]}
+                </button>
+              ))}
+            </div>
             <div className="flex flex-wrap gap-1">
               {(Object.keys(ZONE_LABELS) as (SteelcaseZone | "all")[]).map((z) => (
                 <button

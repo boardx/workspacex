@@ -13,9 +13,11 @@ import {
   Info,
   ListTodo,
   Lock,
+  MessageSquare,
   MessageSquarePlus,
   Pin,
   Plus,
+  Presentation,
   RefreshCw,
   Search,
   Sparkles,
@@ -83,6 +85,24 @@ import { CreateChannelDialog, QuickSwitcherDialog } from "./quick-switcher-dialo
 import { AiCopilotPanel, type AiPanelTab } from "./ai-copilot-panel";
 import { AvatarCustomizerDialog } from "./avatar-customizer";
 import { SpaceConfiguratorDrawer } from "./space-configurator";
+import { RoomVoicePill } from "./room-voice-pill";
+import { LocalFirstBoardStage } from "./local-first-board-stage";
+import {
+  appendLocalMessage,
+  buildFallbackLocalSpaceConfig,
+  readLocalAvatar,
+  readLocalBoard,
+  readLocalChannels,
+  readLocalMessages,
+  readLocalSpaceConfig,
+  writeLocalAvatar,
+  writeLocalBoard,
+  writeLocalChannels,
+  writeLocalMessages,
+  writeLocalSpaceConfig,
+  type LocalSyncState,
+} from "@/lib/workspace-messaging/local-first-store";
+import { WebRtcVoiceMesh, type VoiceMeshState } from "@/lib/workspace-messaging/webrtc-voice-mesh";
 import {
   aiDesignSpatialOffice,
   readMyAvatar,
@@ -142,15 +162,14 @@ type ActiveTarget =
 export function WorkspaceFriendsScreen() {
   const edition = useEdition();
   const session = useOptionalSession()?.session;
-  const { t } = useI18n();
-  if (edition === "local") return <p className="p-6 text-muted-foreground">{t("workspaceFriends.onlineRequired")}</p>;
-  if (!session) return null;
+  const isLocalOnly = edition === "local" || !session;
   return (
     <WorkspaceMessagingHub
-      key={`${session.currentOrgId}:${session.userId}`}
-      sessionToken={session.sessionToken}
-      selfUserId={session.userId}
-      selfDisplayName={session.userId}
+      key={session ? `${session.currentOrgId}:${session.userId}` : "local-first:workspace"}
+      sessionToken={session?.sessionToken ?? ""}
+      selfUserId={session?.userId ?? "local-user"}
+      selfDisplayName={session?.userId ?? "本地用户 (Local-First)"}
+      localOnly={isLocalOnly}
     />
   );
 }
@@ -159,13 +178,32 @@ function WorkspaceMessagingHub({
   sessionToken,
   selfUserId,
   selfDisplayName,
+  localOnly = false,
 }: {
   sessionToken: string;
   selfUserId: string;
   selfDisplayName: string;
+  localOnly?: boolean;
 }) {
   const { t } = useI18n();
-  const { client: yjsClient, connectionState, presenceMap } = useWorkspaceYjs(sessionToken);
+  const { client: yjsClient, connectionState, presenceMap } = useWorkspaceYjs(localOnly ? null : sessionToken);
+  const [roomViewMode, setRoomViewMode] = React.useState<"chat" | "board" | "3d">("chat");
+  const [localSyncState, setLocalSyncState] = React.useState<LocalSyncState>(localOnly ? "local_only" : "synced");
+  const voiceMeshRef = React.useRef<WebRtcVoiceMesh | null>(null);
+  const [voiceState, setVoiceState] = React.useState<VoiceMeshState>({
+    joined: false,
+    muted: true,
+    speaking: false,
+    audioLevel: 0,
+    spatialAudioEnabled: true,
+    pushToTalkActive: false,
+    inputDeviceId: null,
+    availableInputs: [],
+    quality: "offline",
+    rttMs: 0,
+    peerCount: 0,
+    errorMessage: null,
+  });
 
   // Sidebar & Directory State
   const [query, setQuery] = React.useState("");
@@ -224,26 +262,75 @@ function WorkspaceMessagingHub({
   const [huddleExpanded, setHuddleExpanded] = React.useState(false);
 
   // 3D Steelcase Spatial Office & Personal Avatar state
+  const activeRoomId = target && (target.kind === "channel" || target.kind === "direct") ? target.roomId : null;
   const [myAvatar, setMyAvatar] = React.useState<AvatarConfig>(() => S.AvatarConfig.parse({}));
   const [avatarDialogOpen, setAvatarDialogOpen] = React.useState(false);
   const [spaceConfig, setSpaceConfig] = React.useState<SpatialOfficeConfig | null>(null);
   const [spaceConfigOpen, setSpaceConfigOpen] = React.useState(false);
-  const spatialScopeId = target?.kind === "spatial_office" ? target.scopeId : selfUserId;
-  const spatialScopeKind = target?.kind === "spatial_office" ? target.scopeKind : "personal";
-  const { objects: spatialBoardObjects } = useYjsHuddleWhiteboard(yjsClient, spatialScopeId);
+  const spatialScopeId = target?.kind === "spatial_office" ? target.scopeId : activeRoomId ?? selfUserId;
+  const spatialScopeKind = target?.kind === "spatial_office" ? target.scopeKind : activeRoomId ? "room" : "personal";
+  const { objects: yjsBoardObjects, setBoardObjects: setYjsBoardObjects } = useYjsHuddleWhiteboard(yjsClient, spatialScopeId);
+  const [localBoardObjects, setLocalBoardObjects] = React.useState(yjsBoardObjects);
+
+  // Local-First board hydration & dual-write (IndexedDB + Yjs Y.Map)
+  React.useEffect(() => {
+    void readLocalBoard(spatialScopeId).then((saved) => {
+      if (saved.length > 0) setLocalBoardObjects(saved);
+    });
+  }, [spatialScopeId]);
+
+  const spatialBoardObjects = localOnly ? localBoardObjects : yjsBoardObjects;
+  const updateRoomBoardObjects = React.useCallback(
+    (next: typeof yjsBoardObjects) => {
+      setLocalBoardObjects(next);
+      void writeLocalBoard(spatialScopeId, next);
+      if (!localOnly) setYjsBoardObjects(next);
+    },
+    [spatialScopeId, localOnly, setYjsBoardObjects],
+  );
+
+  // WebRTC Voice Mesh lifecycle per active room (stays alive across Chat | Board | 3D!)
+  React.useEffect(() => {
+    const roomKey = activeRoomId ?? spatialScopeId;
+    const mesh = new WebRtcVoiceMesh(roomKey, selfUserId, yjsClient);
+    voiceMeshRef.current = mesh;
+    const unsub = mesh.subscribe(setVoiceState);
+    return () => {
+      unsub();
+      mesh.leave();
+      if (voiceMeshRef.current === mesh) voiceMeshRef.current = null;
+    };
+  }, [activeRoomId, spatialScopeId, selfUserId, yjsClient]);
 
   React.useEffect(() => {
-    void readMyAvatar(sessionToken).then(setMyAvatar).catch(() => {});
-  }, [sessionToken]);
+    void readLocalAvatar(selfUserId).then((localAv) => {
+      if (localAv) setMyAvatar(localAv);
+    });
+    if (!localOnly) {
+      void readMyAvatar(sessionToken).then((remoteAv) => {
+        setMyAvatar(remoteAv);
+        void writeLocalAvatar(selfUserId, remoteAv);
+      }).catch(() => {});
+    }
+  }, [sessionToken, selfUserId, localOnly]);
 
   React.useEffect(() => {
-    if (target?.kind !== "spatial_office") return;
-    void readSpaceConfig(sessionToken, target.scopeKind, target.scopeId)
-      .then(setSpaceConfig)
-      .catch(() => {});
-  }, [sessionToken, target]);
+    const needsSpace = target?.kind === "spatial_office" || (activeRoomId && roomViewMode === "3d");
+    if (!needsSpace) return;
+    void readLocalSpaceConfig(spatialScopeKind, spatialScopeId).then((localCfg) => {
+      if (localCfg) setSpaceConfig(localCfg);
+      else setSpaceConfig(buildFallbackLocalSpaceConfig(spatialScopeKind, spatialScopeId));
+    });
+    if (!localOnly) {
+      void readSpaceConfig(sessionToken, spatialScopeKind, spatialScopeId)
+        .then((remoteCfg) => {
+          setSpaceConfig(remoteCfg);
+          void writeLocalSpaceConfig(remoteCfg);
+        })
+        .catch(() => {});
+    }
+  }, [sessionToken, target, activeRoomId, roomViewMode, spatialScopeKind, spatialScopeId, localOnly]);
 
-  const activeRoomId = target && (target.kind === "channel" || target.kind === "direct") ? target.roomId : null;
   const typingNames = useRoomTypingIndicators(yjsClient, activeRoomId, selfUserId);
 
   const presenceFor = React.useCallback(
@@ -327,27 +414,52 @@ function WorkspaceMessagingHub({
     return () => controller.abort();
   }, [revision, sessionToken]);
 
-  // Load channels, direct rooms, active huddles
+  // Load channels, direct rooms, active huddles (Local-First: immediate local hydration + cloud sync)
   const refreshRooms = React.useCallback(async () => {
+    if (localOnly) {
+      const localChs = await readLocalChannels();
+      setChannels(localChs);
+      setLocalSyncState("local_only");
+      if (!target && localChs[0]) {
+        setTarget({ kind: "channel", roomId: localChs[0].roomId });
+      }
+      return;
+    }
     const [chRes, dmRes, hudRes] = await Promise.allSettled([
       listChannels(sessionToken, { includeAllPublic: showPublicDirectory }),
       listDirectRooms(sessionToken),
       listActiveHuddles(sessionToken),
     ]);
-    if (chRes.status === "fulfilled") setChannels(chRes.value.items);
+    if (chRes.status === "fulfilled") {
+      setChannels(chRes.value.items);
+      void writeLocalChannels(chRes.value.items);
+      setLocalSyncState("synced");
+    } else {
+      const fallback = await readLocalChannels();
+      setChannels(fallback);
+      setLocalSyncState("offline_queued");
+    }
     if (dmRes.status === "fulfilled") setDirectRooms(dmRes.value.items);
     if (hudRes.status === "fulfilled") setActiveHuddles(hudRes.value.items);
-  }, [sessionToken, showPublicDirectory]);
+  }, [sessionToken, showPublicDirectory, localOnly, target]);
 
   React.useEffect(() => {
     void refreshRooms();
   }, [refreshRooms, revision]);
 
-  // Load messages for active room (0ms instant paint from in-memory cache + SWR refresh)
+  // Load messages for active room (Local-First: 0ms paint from cache/IndexedDB + cloud SWR)
   const refreshActiveMessages = React.useCallback(async (roomId: string) => {
+    if (localOnly) {
+      const localMsgs = await readLocalMessages(roomId);
+      roomMessageCacheRef.current.set(roomId, localMsgs);
+      setMessages(localMsgs);
+      setHasMoreMessages(false);
+      return;
+    }
     try {
       const page = await listRoomMessages(sessionToken, roomId, { limit: 50 });
       roomMessageCacheRef.current.set(roomId, page.items);
+      void writeLocalMessages(roomId, page.items);
       setMessages(page.items);
       setHasMoreMessages(page.hasMore);
       const last = page.items.at(-1);
@@ -364,9 +476,10 @@ function WorkspaceMessagingHub({
         setSmartReplies([]);
       }
     } catch {
-      // keep existing messages
+      const localMsgs = await readLocalMessages(roomId);
+      if (localMsgs.length > 0) setMessages(localMsgs);
     }
-  }, [sessionToken, selfUserId]);
+  }, [sessionToken, selfUserId, localOnly]);
 
   React.useEffect(() => {
     if (!activeRoomId) {
@@ -532,6 +645,32 @@ function WorkspaceMessagingHub({
   const handleSendMessage = async (payload: { text: string; mentionedUserIds: string[]; attachments: MessageAttachmentCard[] }) => {
     if (!activeRoomId) return;
     const clientMessageId = crypto.randomUUID();
+    if (localOnly) {
+      const localMsg: WorkspaceMessage = {
+        messageId: clientMessageId,
+        roomId: activeRoomId,
+        authorUserId: selfUserId,
+        authorDisplayName: selfDisplayName,
+        authorAvatarUrl: null,
+        sequence: messages.length + 1,
+        text: payload.text,
+        createdAt: new Date().toISOString(),
+        editedAt: null,
+        deletedAt: null,
+        parentMessageId: null,
+        replyCount: 0,
+        lastReplyAt: null,
+        pinnedAt: null,
+        pinnedByUserId: null,
+        mentionedUserIds: payload.mentionedUserIds,
+        reactions: [],
+        attachments: payload.attachments,
+        saved: false,
+      };
+      const updated = await appendLocalMessage(activeRoomId, localMsg);
+      setMessages(updated);
+      return;
+    }
     const outboxItem: OutboxMessage = {
       clientMessageId,
       roomId: activeRoomId,
@@ -547,6 +686,7 @@ function WorkspaceMessagingHub({
         attachments: payload.attachments,
       });
       setOutbox((prev) => prev.filter((o) => o.clientMessageId !== clientMessageId));
+      void appendLocalMessage(activeRoomId, sent);
       setMessages((prev) => (prev.some((m) => m.messageId === sent.messageId) ? prev : [...prev, sent]));
       void refreshRooms();
     } catch {
@@ -1080,7 +1220,58 @@ function WorkspaceMessagingHub({
                 </div>
               </div>
 
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {/* Unified Room Stage Switcher: Chat | Local-First Board | 3D Steelcase Space */}
+                <div className="flex items-center gap-0.5 rounded-full border border-border bg-muted/60 p-0.5" role="tablist" aria-label="房间模式切换">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={roomViewMode === "chat"}
+                    onClick={() => setRoomViewMode("chat")}
+                    className={cn(
+                      "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition-colors",
+                      roomViewMode === "chat" ? "bg-background text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    <MessageSquare className="h-3.5 w-3.5" aria-hidden />聊天
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={roomViewMode === "board"}
+                    onClick={() => setRoomViewMode("board")}
+                    className={cn(
+                      "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition-colors",
+                      roomViewMode === "board" ? "bg-background text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    <Presentation className="h-3.5 w-3.5" aria-hidden />本地白板
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={roomViewMode === "3d"}
+                    onClick={() => setRoomViewMode("3d")}
+                    className={cn(
+                      "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition-colors",
+                      roomViewMode === "3d" ? "bg-background text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    <Building2 className="h-3.5 w-3.5" aria-hidden />3D 空间
+                  </button>
+                </div>
+
+                {/* Persistent Live WebRTC Voice Pill (works seamlessly across Chat | Board | 3D) */}
+                <RoomVoicePill
+                  roomName={target.kind === "direct" ? target.peer.displayName : activeChannel?.name ?? "房间语音"}
+                  voiceState={voiceState}
+                  onJoin={() => void voiceMeshRef.current?.join(catalog.map((c) => c.userId))}
+                  onToggleMute={() => void voiceMeshRef.current?.setMuted(!voiceState.muted)}
+                  onToggleSpatial={() => voiceMeshRef.current?.setSpatialAudioEnabled(!voiceState.spatialAudioEnabled)}
+                  onSelectInput={(id) => void voiceMeshRef.current?.switchInputDevice(id)}
+                  onLeave={() => voiceMeshRef.current?.leave()}
+                />
+
                 <Button
                   type="button"
                   size="sm"
@@ -1144,6 +1335,82 @@ function WorkspaceMessagingHub({
               </div>
             </header>
 
+            {roomViewMode === "board" ? (
+              <LocalFirstBoardStage
+                roomName={target.kind === "direct" ? target.peer.displayName : activeChannel?.name ?? "本地白板"}
+                objects={spatialBoardObjects}
+                syncState={localSyncState}
+                onObjectsChange={updateRoomBoardObjects}
+              />
+            ) : roomViewMode === "3d" && spaceConfig ? (
+              <div className="flex min-h-0 flex-1">
+                <div className="min-w-0 flex-1">
+                  <SpatialOfficeView
+                    spaceConfig={spaceConfig}
+                    myAvatar={myAvatar}
+                    selfUserId={selfUserId}
+                    selfDisplayName={selfDisplayName}
+                    selfSpeaking={voiceState.speaking}
+                    onSelfPositionChange={(pos) => {
+                      const peerPosMap = new Map(
+                        catalog.slice(0, 6).map((c, idx) => [c.userId, { x: Math.cos(idx * 1.1) * 2.4, z: Math.sin(idx * 1.1) * 1.8 }]),
+                      );
+                      voiceMeshRef.current?.updateSpatialPositions(pos, peerPosMap, spaceConfig.socialRadiusMeters);
+                    }}
+                    peers={catalog.slice(0, 6).map((col, idx) => ({
+                      userId: col.userId,
+                      displayName: col.displayName,
+                      x: Math.cos(idx * 1.1) * 2.4,
+                      z: Math.sin(idx * 1.1) * 1.8,
+                      yaw: -idx * 1.1,
+                      avatar: S.AvatarConfig.parse({ outfitColor: ["#2563eb", "#0f766e", "#b45309", "#4f46e5", "#be123c", "#3b6e66"][idx % 6] }),
+                      speaking: presenceFor(col.userId) === "in_huddle",
+                    }))}
+                    boardObjects={spatialBoardObjects}
+                    telemetry={{
+                      onlineCount: Math.max(1, [...presenceMap.values()].filter((p) => p.presence !== "offline").length),
+                      activeChannels: channels.length,
+                      openActions: actionItems.filter((a) => a.status === "open").length,
+                      completedActions: actionItems.filter((a) => a.status === "done").length,
+                      unreadTotal: channels.reduce((s, c) => s + c.unreadCount, 0) + directRooms.reduce((s, d) => s + d.unreadCount, 0),
+                      aiSummaryText: aiDigest?.summary,
+                    }}
+                    yjsClient={yjsClient}
+                    roomId={target.roomId}
+                    onOpenSpaceConfigurator={() => setSpaceConfigOpen((v) => !v)}
+                    onOpenAvatarStudio={() => setAvatarDialogOpen(true)}
+                  />
+                </div>
+                {spaceConfigOpen && (
+                  <SpaceConfiguratorDrawer
+                    config={spaceConfig}
+                    onSave={async (next) => {
+                      const full: SpatialOfficeConfig = { ...next };
+                      setSpaceConfig(full);
+                      void writeLocalSpaceConfig(full);
+                      if (!localOnly) {
+                        const saved = await saveSpaceConfig(sessionToken, next);
+                        setSpaceConfig(saved);
+                      }
+                    }}
+                    onAiDesign={async (prompt) => {
+                      if (localOnly) {
+                        const fallback = buildFallbackLocalSpaceConfig("room", target.roomId);
+                        setSpaceConfig(fallback);
+                        void writeLocalSpaceConfig(fallback);
+                        return { config: fallback, rationale: "Local-First 本地模式已为你切换空间模板。" };
+                      }
+                      const res = await aiDesignSpatialOffice(sessionToken, "room", target.roomId, prompt);
+                      setSpaceConfig(res.config);
+                      void writeLocalSpaceConfig(res.config);
+                      return res;
+                    }}
+                    onClose={() => setSpaceConfigOpen(false)}
+                  />
+                )}
+              </div>
+            ) : (
+            <>
             <MessageTimeline
               messages={messages}
               outbox={roomOutbox}
@@ -1319,6 +1586,8 @@ function WorkspaceMessagingHub({
                 },
               }}
             />
+            </>
+            )}
           </>
         ) : target?.kind === "spatial_office" && spaceConfig ? (
           <div className="flex h-full min-h-0 flex-1">
