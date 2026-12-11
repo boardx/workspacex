@@ -16,21 +16,12 @@ const mocks = vi.hoisted(() => ({
   create: vi.fn(),
   update: vi.fn(),
   state: vi.fn(),
-  organizations: vi.fn(),
-  organization: vi.fn(),
-  currentOrgId: "org-a",
 }));
 vi.mock("@/components/session/session-provider", () => ({
-  useSession: () => ({
-    session: { currentOrgId: mocks.currentOrgId, userId: "operator", sessionToken: "t" },
-  }),
+  useSession: () => ({ session: { userId: "operator", sessionToken: "t", currentOrgId: null } }),
 }));
 vi.mock("@/lib/live-platform-access", () => ({
   usePlatformAccess: () => ({ platformOperator: mocks.allowed }),
-}));
-vi.mock("@/lib/live-platform-organizations", () => ({
-  listPlatformOrganizations: mocks.organizations,
-  getPlatformOrganization: mocks.organization,
 }));
 vi.mock("@/lib/ai-catalog-admin", () => ({
   listPlatformAiCatalog: mocks.list,
@@ -41,11 +32,11 @@ vi.mock("@/lib/ai-catalog-admin", () => ({
 }));
 import { PlatformAiCatalog } from "@/components/admin/platform-ai-catalog";
 const row = {
-  orgId: "org-b",
+  orgId: PLATFORM_CATALOG_ORG_ID,
   kind: "agent" as const,
   id: "agent-other",
   versionId: null,
-  name: "Other organization agent",
+  name: "Platform agent",
   description: "A concise description",
   avatarUrl: null,
   scope: "organization" as const,
@@ -56,15 +47,9 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   mocks.allowed = true;
-  mocks.currentOrgId = "org-a";
 });
 function setup() {
-  mocks.organizations.mockResolvedValue({
-    organizations: [{ orgId: "org-b", name: "Other organization" }],
-    nextCursor: null,
-  });
   mocks.list.mockResolvedValue({ entries: [row], nextCursor: null });
-  mocks.organization.mockResolvedValue({ organization: { name: "Third organization" } });
 }
 it("shows the authored title and purpose for a platform Work Skill with generic metadata", async () => {
   setup();
@@ -83,7 +68,7 @@ it("shows the authored title and purpose for a platform Work Skill with generic 
 it("preserves an organization Skill name that coincides with a built-in identifier", async () => {
   setup();
   mocks.list.mockResolvedValue({
-    entries: [{ ...row, kind: "skill", name: "S020", description: "租户自定义用途" }],
+    entries: [{ ...row, kind: "skill", orgId: "org-b", name: "S020", description: "租户自定义用途" }],
     nextCursor: null,
   });
   render(<PlatformAiCatalog kind="skill" />);
@@ -99,7 +84,7 @@ describe("explicit platform capability target", () => {
     expect(mocks.list).not.toHaveBeenCalled();
     expect(screen.getByRole("status")).toBeTruthy();
   });
-  it("disables creation for all organizations and creates public content under the public target", async () => {
+  it("creates a platform draft without selecting an organization", async () => {
     setup();
     mocks.create.mockResolvedValue({ ...row, orgId: PLATFORM_CATALOG_ORG_ID });
     render(<PlatformAiCatalog kind="agent" />);
@@ -107,17 +92,7 @@ describe("explicit platform capability target", () => {
       name: "新建",
     }) as HTMLButtonElement;
     expect(create.disabled).toBe(false);
-    fireEvent.change(screen.getByLabelText("管理范围"), { target: { value: "" } });
-    expect(create.disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText("管理范围"), {
-      target: { value: PLATFORM_CATALOG_ORG_ID },
-    });
-    await waitFor(() =>
-      expect(mocks.list).toHaveBeenLastCalledWith(
-        "agent",
-        PLATFORM_CATALOG_ORG_ID,
-      ),
-    );
+    await waitFor(() => expect(mocks.list).toHaveBeenCalledWith("agent"));
     fireEvent.click(create);
     fireEvent.change(screen.getByLabelText("名称"), {
       target: { value: "Public assistant" },
@@ -127,7 +102,7 @@ describe("explicit platform capability target", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
     await waitFor(() =>
-      expect(mocks.create).toHaveBeenCalledWith(PLATFORM_CATALOG_ORG_ID, {
+      expect(mocks.create).toHaveBeenCalledWith({
         kind: "agent",
         input: {
           name: "Public assistant",
@@ -138,7 +113,7 @@ describe("explicit platform capability target", () => {
       }),
     );
   });
-  it("loads and preserves the real definition when editing another organization", async () => {
+  it("loads and preserves the real definition when editing a platform entry", async () => {
     setup();
     mocks.detail.mockResolvedValue({
       entry: row,
@@ -180,7 +155,7 @@ describe("explicit platform capability target", () => {
     setup();
     render(<PlatformAiCatalog kind="agent" />);
     await screen.findByText(row.name);
-    const card = screen.getByTestId(`platform-agent-row-org-b:agent:${row.id}`);
+    const card = screen.getByTestId(`platform-agent-row-agent:${row.id}`);
     expect(within(card).queryByText(row.id)).toBeNull();
     expect(within(card).queryByRole("button", { name: "停用" })).toBeNull();
     fireEvent.click(card);
@@ -192,11 +167,11 @@ it("requires scoped confirmation before disabling and allows retry after failure
   setup();
   mocks.state.mockRejectedValueOnce(new Error("Request failed")).mockResolvedValueOnce(undefined);
   render(<PlatformAiCatalog kind="agent" />);
-  fireEvent.click(await screen.findByTestId(`platform-agent-row-org-b:agent:${row.id}`));
+  fireEvent.click(await screen.findByTestId(`platform-agent-row-agent:${row.id}`));
   fireEvent.click(screen.getByRole("button", { name: "停用" }));
   const confirm = () => within(screen.getByTestId("ai-catalog-disable-confirmation"));
   expect(confirm().getByText(row.name)).toBeTruthy();
-  expect(confirm().getByText("Other organization")).toBeTruthy();
+  expect(confirm().queryByText(row.orgId)).toBeNull();
   fireEvent.click(confirm().getByRole("button", { name: "取消" }));
   expect(mocks.state).not.toHaveBeenCalled();
 
@@ -207,8 +182,8 @@ it("requires scoped confirmation before disabling and allows retry after failure
   fireEvent.click(confirm().getByRole("button", { name: "确认停用" }));
   await waitFor(() => expect(screen.queryByTestId("ai-catalog-disable-confirmation")).toBeNull());
   expect(mocks.state).toHaveBeenCalledTimes(2);
-  expect(mocks.state).toHaveBeenLastCalledWith(expect.objectContaining({ orgId: "org-b", id: row.id }), "disable");
-  fireEvent.click(await screen.findByTestId(`platform-agent-row-org-b:agent:${row.id}`));
+  expect(mocks.state).toHaveBeenLastCalledWith(expect.objectContaining({ id: row.id }), "disable");
+  fireEvent.click(await screen.findByTestId(`platform-agent-row-agent:${row.id}`));
   expect(await screen.findByText("已停用")).toBeTruthy();
   expect(screen.getByText("已发布")).toBeTruthy();
 });
@@ -248,30 +223,6 @@ it("shows legacy Skill contracts as explicitly read-only definitions", async () 
   expect(within(editor).getByText("Legacy instructions")).toBeTruthy();
 });
 
-it("preserves the explicit organization target when organization search results change", async () => {
-  setup();
-  render(<PlatformAiCatalog kind="agent" />);
-  await screen.findByRole("option", { name: "Other organization" });
-  fireEvent.change(screen.getByLabelText("管理范围"), {
-    target: { value: "org-b" },
-  });
-  mocks.organizations.mockResolvedValue({
-    organizations: [{ orgId: "org-c", name: "Third organization" }],
-    nextCursor: null,
-  });
-  fireEvent.change(screen.getByLabelText("搜索组织"), {
-    target: { value: "Third" },
-  });
-  fireEvent.click(screen.getByRole("button", { name: "搜索" }));
-  await screen.findByRole("option", { name: "Third organization" });
-  expect((screen.getByLabelText("管理范围") as HTMLSelectElement).value).toBe(
-    "org-b",
-  );
-  expect(
-    screen.getByRole("option", { name: "Other organization" }),
-  ).toBeTruthy();
-});
-
 it("disables pending pagination, deduplicates rows and stops repeated cursors", async () => {
   setup();
   let finish!: (value: unknown) => void;
@@ -284,45 +235,19 @@ it("disables pending pagination, deduplicates rows and stops repeated cursors", 
   fireEvent.click(more);
   expect(more).toBeDisabled();
   expect(mocks.list).toHaveBeenCalledTimes(2);
+  expect(mocks.list).toHaveBeenLastCalledWith("agent", "page-2");
   finish({ entries: [row], nextCursor: "page-2" });
   await waitFor(() => expect(screen.queryByRole("button", { name: "加载更多" })).toBeNull());
   expect(screen.getAllByText(row.name)).toHaveLength(1);
 });
 
-it.each(["agent", "skill"] as const)(
-  "defaults to the current organization and groups paginated %s entries by ownership",
-  async (kind) => {
-    setup();
-    const publicRow = { ...row, kind, orgId: PLATFORM_CATALOG_ORG_ID, name: "Shared name" };
-    const other = { ...publicRow, orgId: "org-b" };
-    const third = { ...publicRow, orgId: "org-c" };
-    mocks.list.mockImplementation(async (_kind, orgId, cursor) => ({
-      entries: orgId ? [{ ...row, kind, orgId, name: "Current content" }]
-        : cursor ? [publicRow, other, other, third] : [publicRow],
-      nextCursor: !orgId && !cursor ? "page-2" : null,
-    }));
-    const view = render(<PlatformAiCatalog kind={kind} />);
-    const scope = screen.getByRole("combobox", { name: "管理范围" });
-    expect(scope).toHaveValue("org-a");
-    await screen.findByText("Current content");
-    expect(mocks.list).toHaveBeenCalledWith(kind, "org-a");
-
-    fireEvent.change(scope, { target: { value: "" } });
-    expect(screen.queryByText("Current content")).not.toBeInTheDocument();
-    const publicGroup = await screen.findByRole("region", { name: /平台公共/ });
-    fireEvent.click(await screen.findByRole("button", { name: "加载更多" }));
-    const otherGroup = await screen.findByRole("region", { name: "Other organization" });
-    const thirdGroup = await screen.findByRole("region", { name: "Third organization" });
-    expect(within(publicGroup).getAllByText("Shared name")).toHaveLength(1);
-    expect(within(otherGroup).getAllByText("Shared name")).toHaveLength(1);
-    expect(within(thirdGroup).getAllByText("Shared name")).toHaveLength(1);
-    expect(mocks.organization).toHaveBeenCalledWith("org-c");
-    expect(screen.queryByRole("button", { name: "加载更多" })).not.toBeInTheDocument();
-
-    mocks.currentOrgId = "org-b";
-    view.rerender(<PlatformAiCatalog kind={kind} />);
-    expect(screen.getByRole("combobox", { name: "管理范围" })).toHaveValue("org-b");
-    await screen.findByText("Current content");
-    expect(mocks.list).toHaveBeenLastCalledWith(kind, "org-b");
-  },
-);
+it.each(["agent", "skill"] as const)("lists platform %s entries without organization controls", async (kind) => {
+  setup();
+  mocks.list.mockResolvedValue({ entries: [{ ...row, kind }], nextCursor: null });
+  render(<PlatformAiCatalog kind={kind} />);
+  await screen.findByText(row.name);
+  expect(mocks.list).toHaveBeenCalledWith(kind);
+  expect(screen.queryByLabelText("管理范围")).toBeNull();
+  expect(screen.queryByLabelText("搜索组织")).toBeNull();
+  expect(screen.queryByRole("region", { name: /平台公共/ })).toBeNull();
+});

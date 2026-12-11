@@ -44,7 +44,7 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 import type { DatabasePort } from "../../application/ports/database.port";
-import { toOrgId } from "../../domain/org-id";
+import { PLATFORM_ORG_ID, toOrgId } from "../../domain/org-id";
 import type { AgentDefinition } from "../../domain/agent/definition";
 import type { SelfPublishAgentRepository } from "../../application/agent/self-publish-toolless-agent";
 import {
@@ -74,7 +74,7 @@ export class PgSelfPublishAgentRepository
       const found = await session.query<AgentDefinitionRow>(
         `SELECT ${AGENT_DEFINITION_COLUMNS}
            FROM agents
-          WHERE id = $1 AND org_id = $2`,
+          WHERE id = $1 AND org_id IS NOT DISTINCT FROM NULLIF($2::text,'org-platform')`,
         [agentId, orgId],
       );
       const row = found.rows[0];
@@ -98,7 +98,7 @@ export class PgSelfPublishAgentRepository
       const found = await session.query<AgentDefinitionRow>(
         `SELECT ${AGENT_DEFINITION_COLUMNS}
            FROM agents
-          WHERE id = $1 AND org_id = $2
+          WHERE id = $1 AND org_id IS NOT DISTINCT FROM NULLIF($2::text,'org-platform')
           FOR UPDATE`,
         [input.agentId, input.orgId],
       );
@@ -142,7 +142,7 @@ export class PgSelfPublishAgentRepository
       const updated = await session.query<{ id: string }>(
         `UPDATE agents
             SET publish_state = '运行中', published_version_id = $3, updated_at = $4
-          WHERE id = $1 AND org_id = $2 AND publish_state = '草稿'
+          WHERE id = $1 AND org_id IS NOT DISTINCT FROM NULLIF($2::text,'org-platform') AND publish_state = '草稿'
       RETURNING id`,
         [input.agentId, input.orgId, versionId, nowIso],
       );
@@ -169,6 +169,9 @@ export class PgSelfPublishAgentRepository
       //    `ensureSystemAgent`，那条已经带了 `role_label`）。漏了这一列，`agents`
       //    有真实头衔而面板永远拿不到，只能悄悄回退到 `duty`——不是报错，
       //    是一个不会自己暴露的功能缺口。
+      // The platform catalog projects global releases from the publication ledger.
+      // Legacy tenant listing IDs can already exist for a migrated definition.
+      if (input.orgId === PLATFORM_ORG_ID) return { agentVersionId: versionId };
       const listing = await session.query<{ id: string }>(
         `INSERT INTO capability_listings
            (id,org_id,kind,name,abbr,duty,scope,owner_team_id,enabled,endpoint,

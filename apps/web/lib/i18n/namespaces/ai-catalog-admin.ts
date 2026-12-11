@@ -77,7 +77,7 @@ export const aiCatalogAdminZhCN = {
   "aiCatalog.modelChange":
     "此版本固定使用原模型；更换模型需要重新完成模型校验。",
   "aiCatalog.operationDone": "操作已完成",
-  "aiCatalog.platformIntro": "管理平台公共内容及各组织的 Agent 与 Skill。",
+  "aiCatalog.platformIntro": "管理平台目录中的 Agent 与 Skill。",
   "aiCatalog.enableDone": "已为本组织启用，可在本组织目录使用。",
 } as const;
 export const aiCatalogAdminEn: {
@@ -176,7 +176,7 @@ export const aiCatalogAdminEn: {
     "This version uses its pinned model. A model change requires validation.",
   "aiCatalog.operationDone": "Operation completed",
   "aiCatalog.platformIntro":
-    "Manage public capabilities and organization Agents and Skills.",
+    "Manage Agents and Skills in the platform catalog.",
   "aiCatalog.enableDone":
     "Enabled for this organization. Find it in the organization directory.",
 };

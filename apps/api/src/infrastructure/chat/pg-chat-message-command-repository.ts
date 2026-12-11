@@ -3,7 +3,7 @@ import type {AidtNativeAgents} from "../../application/agent/aidt-native-agent";
 import {attachmentExtractionPresentation} from "../../application/chat/attachment-extraction-presentation";
 import { agentSkillScopeForStableName } from "../../domain/agent/skill-scope";
 import { sameRunSkillScope } from "../../application/chat/agent-skill-scope";
-import { PUBLISHED_AGENT_ENABLED, PUBLISHED_AGENT_VERSION_MATCH } from "../agent/published-agent-sql";
+import { PUBLISHED_AGENT_IN_SCOPE, PUBLISHED_AGENT_ENABLED, PUBLISHED_AGENT_VERSION_MATCH } from "../agent/published-agent-sql";
 import { QueuedMessageNotReadyError, prepareAidtMessageSelector, sameAcceptedMessagePayload } from "../../application/chat/message-command-ports";
 import type { AidtContextSelector } from "@repo/contracts/aidt-run-context";
 import type { AidtContextActor, AidtMessageAcceptancePort } from "../../application/aidt-run-context/ports";
@@ -12,7 +12,6 @@ import type { ArtifactContinuationContext } from "@repo/contracts/artifacts-stee
 import { createHash, randomUUID } from "node:crypto";
 import type { DatabasePort, TenantSession } from "../../application/ports/database.port";
 import type { OrgId } from "../../domain/org-id";
-import { PLATFORM_ORG_ID } from "../../domain/org-id";
 import { guard } from "../../application/security/permission-filter";
 import type {
   AcceptedHumanMessage, AcceptMessageOutcome, ChatMessageCommandRepository, MessageAttachment,
@@ -376,8 +375,8 @@ export class PgPublishedAgentReader implements PublishedAgentReader, DefaultAgen
                 v.model_provider, v.model_id, v.instructions, a.stable_name
            FROM "${this.schema}".agents a JOIN "${this.schema}".agent_versions v
              ON ${PUBLISHED_AGENT_VERSION_MATCH}
-          WHERE (a.org_id=$1 OR a.org_id=$3) AND a.id=$2 AND ${PUBLISHED_AGENT_ENABLED}`,
-        [orgId, agentId, PLATFORM_ORG_ID],
+          WHERE ${PUBLISHED_AGENT_IN_SCOPE} AND a.id=$2 AND ${PUBLISHED_AGENT_ENABLED}`,
+        [orgId, agentId],
       );
       const row = result.rows[0];
       if (!row || !Array.isArray(row.skill_version_ids) ||
@@ -409,7 +408,7 @@ export class PgPublishedAgentReader implements PublishedAgentReader, DefaultAgen
         `SELECT a.id AS agent_id
            FROM "${this.schema}".agents a JOIN "${this.schema}".agent_versions v
              ON ${PUBLISHED_AGENT_VERSION_MATCH}
-          WHERE a.org_id=$1 AND ${PUBLISHED_AGENT_ENABLED}
+          WHERE ${PUBLISHED_AGENT_IN_SCOPE} AND ${PUBLISHED_AGENT_ENABLED}
           ORDER BY COALESCE(a.stable_name = $2, false) DESC,
                    COALESCE(v.model_provider = $3, false) DESC,
                    a.created_at ASC, a.id ASC

@@ -8,7 +8,7 @@ const Id = z.string().min(1).max(255);
 export const Kind = z.enum(["agent", "skill"]);
 export const Entry = z
   .object({
-    orgId: Id,
+    orgId: Id.nullable(),
     id: Id,
     kind: Kind,
     entityType: z.enum(["agent", "skill", "skill-contract"]).optional(),
@@ -93,7 +93,7 @@ export const LegacySkillDefinition = z
 export const Detail = z
   .object({ entry: Entry, definition: z.union([Write, LegacySkillDefinition]) })
   .strict();
-export const operations = {
+const scopedOperations = {
   listPlatform: {
     method: "GET",
     path: "/platform/ai-catalog",
@@ -147,7 +147,16 @@ export const operations = {
     out: Entry,
   },
 } as const;
+export const operations = {
+  ...scopedOperations,
+  detailPlatform: { ...scopedOperations.detail, path: "/platform/ai-catalog/:kind/:id" },
+  createPlatform: { ...scopedOperations.create, path: "/platform/ai-catalog" },
+  updatePlatform: { ...scopedOperations.update, path: "/platform/ai-catalog/:kind/:id" },
+  publishPlatform: { ...scopedOperations.publish, path: "/platform/ai-catalog/:kind/:id/publish" },
+  disablePlatform: { ...scopedOperations.disable, path: "/platform/ai-catalog/:kind/:id/disable" },
+} as const;
 export const ErrorCode = z.enum([
+  "CATALOG_PLATFORM_WRITE_REQUIRED",
   "CATALOG_ENTRY_NOT_FOUND",
   "CATALOG_VERSION_CONFLICT",
   "CATALOG_MODEL_CHANGE_REQUIRES_VALIDATION",
@@ -166,14 +175,14 @@ export const ErrorBody = z.object({ reasonCode: ErrorCode }).strict();
 export const legacySkillOperations = {
   scan: {
     ...skillOperations.runSecurityScan,
-    path: "/platform/organizations/:orgId/skill-versions/:versionId/security-scan",
+    path: "/platform/skill-versions/:versionId/security-scan",
   },
   submit: {
     ...skillOperations.submitSkillForReview,
-    path: "/platform/organizations/:orgId/skill-versions/:versionId/submit",
+    path: "/platform/skill-versions/:versionId/submit",
   },
   review: {
     ...skillOperations.reviewSkillVersion,
-    path: "/platform/organizations/:orgId/skill-versions/:versionId/review",
+    path: "/platform/skill-versions/:versionId/review",
   },
 } as const;

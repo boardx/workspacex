@@ -28,7 +28,7 @@ async function currentVersionG5(session: TenantSession, orgId: string, skillId: 
   const rec = await session.query<{ status: unknown; content_digest: string }>(
     `SELECT g.status, cur.content_digest
        FROM (SELECT sv.id, sv.content_digest FROM skill_versions sv
-              WHERE sv.org_id = $1 AND sv.skill_id = $2 AND sv.published
+              WHERE sv.skill_id = $2 AND sv.published
               ORDER BY sv.created_at DESC, sv.id DESC LIMIT 1) AS cur
        JOIN skill_gate_records g ON g.org_id = $1 AND g.skill_id = $2 AND g.skill_version_id = cur.id`,
     [orgId, skillId],
@@ -57,11 +57,11 @@ const SELECT_ROWS = `
   SELECT e.skill_id, sk.name, e.stable_id, e.domain, e.channel, e.successor_skill_id,
          cur.id AS version_id, cur.semantic_label, cur.manifest
     FROM skill_catalog_entries e
-    JOIN skills sk ON sk.id = e.skill_id AND sk.org_id = e.org_id
+    JOIN skills sk ON sk.id = e.skill_id
     CROSS JOIN LATERAL (
       SELECT sv.id, sv.semantic_label, sv.manifest
         FROM skill_versions sv
-       WHERE sv.skill_id = e.skill_id AND sv.org_id = e.org_id AND sv.published
+       WHERE sv.skill_id = e.skill_id AND sv.published
        ORDER BY sv.created_at DESC, sv.id DESC LIMIT 1
     ) AS cur`;
 
@@ -150,9 +150,9 @@ export class PgWorkSkillCatalogRepository implements WorkSkillCatalogRepository 
       if (!row) return null;
       const versions = await session.query<{ id: string; semantic_label: string; created_at: Date; manifest: RowShape["manifest"] }>(
         `SELECT id, semantic_label, created_at, manifest FROM skill_versions
-          WHERE org_id = $1 AND skill_id = $2 AND published
+          WHERE skill_id = $1 AND published
           ORDER BY created_at DESC, id DESC`,
-        [orgId, skillId],
+        [skillId],
       );
       const selected = versionId === undefined
         ? versions.rows.find((v) => v.id === row.version_id)
@@ -162,7 +162,7 @@ export class PgWorkSkillCatalogRepository implements WorkSkillCatalogRepository 
       if (row.successor_skill_id) {
         const s = await session.query<{ skill_id: string; name: string; stable_id: string }>(
           `SELECT e.skill_id, sk.name, e.stable_id FROM skill_catalog_entries e
-             JOIN skills sk ON sk.id = e.skill_id AND sk.org_id = e.org_id
+             JOIN skills sk ON sk.id = e.skill_id
             WHERE e.org_id = $1 AND e.skill_id = $2`,
           [orgId, row.successor_skill_id],
         );

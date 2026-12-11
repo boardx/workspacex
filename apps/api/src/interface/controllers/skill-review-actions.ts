@@ -213,7 +213,7 @@ export class SkillReviewActions {
 
       const moved =
         body.decision === "approve"
-          ? await repository.releaseVersion(versionId)
+          ? await repository.releaseVersion(versionId, principal.userId)
           : await repository.returnVersionToDraft(versionId);
       if (!moved.changed) throw new ConflictException({ reasonCode: "SKILL_VERSION_CHANGED" });
     }

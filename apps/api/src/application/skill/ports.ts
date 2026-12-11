@@ -595,7 +595,7 @@ export interface SkillVersionLifecyclePort {
   /** 提交进人工门禁：版本 `草稿 → 待审核`。⚠ 带 `from`，同 `applyTransition` 的乐观并发。 */
   markVersionSubmitted(versionId: string): Promise<{ readonly changed: boolean }>;
   /** approve：版本 `待审核 → 已生效` ＋ 该 skill 的当前生效版本指向它。 */
-  releaseVersion(versionId: string): Promise<{ readonly changed: boolean }>;
+  releaseVersion(versionId: string, reviewerId: string): Promise<{ readonly changed: boolean }>;
   /** reject：版本 `待审核 → 草稿`（`rejectedToDraftLosesDistinction()` 的代价在这条边上）。 */
   returnVersionToDraft(versionId: string): Promise<{ readonly changed: boolean }>;
 }

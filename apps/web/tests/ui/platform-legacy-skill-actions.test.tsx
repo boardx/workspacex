@@ -28,7 +28,6 @@ it("submits the actual version state under the explicit target organization", as
   const changed = vi.fn();
   render(
     <PlatformLegacySkillActions
-      orgId="org-target"
       versionId="v-contract"
       versionState="草稿"
       onChanged={changed}
@@ -36,7 +35,7 @@ it("submits the actual version state under the explicit target organization", as
   );
   fireEvent.click(screen.getByRole("button", { name: "提交审核" }));
   await waitFor(() =>
-    expect(api.submit).toHaveBeenCalledWith("org-target", "v-contract", "草稿"),
+    expect(api.submit).toHaveBeenCalledWith("v-contract", "草稿"),
   );
   expect(changed).toHaveBeenCalledOnce();
 });
@@ -59,7 +58,6 @@ it("requires a review reason and sends only explicitly acknowledged risks", asyn
   render(
     <React.StrictMode>
       <PlatformLegacySkillActions
-        orgId="org-target"
         versionId="v-contract"
         versionState="待审核"
         onChanged={() => {}}
@@ -77,7 +75,7 @@ it("requires a review reason and sends only explicitly acknowledged risks", asyn
   });
   fireEvent.click(screen.getByRole("button", { name: "审核通过" }));
   await waitFor(() =>
-    expect(api.review).toHaveBeenCalledWith("org-target", {
+    expect(api.review).toHaveBeenCalledWith({
       versionId: "v-contract",
       decision: "approve",
       reason: "Checked the source",
@@ -92,7 +90,6 @@ it("shows real reviewer-function denial without reporting success", async () => 
   const changed = vi.fn();
   render(
     <PlatformLegacySkillActions
-      orgId="org-target"
       versionId="v-contract"
       versionState="待审核"
       onChanged={changed}

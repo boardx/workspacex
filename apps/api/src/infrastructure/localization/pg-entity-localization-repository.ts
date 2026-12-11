@@ -81,7 +81,7 @@ export class PgEntityLocalizationRepository implements EntityLocalizationReposit
 
   private async lockSource(session: TenantSession, input: Omit<AuthorizedLocalizationRequest, "locale">): Promise<Source | null> {
     const parent = LOCALIZATION_TABLES[input.kind].parent;
-    const locked = await session.query(`SELECT id FROM ${parent} WHERE org_id=$1 AND id=$2 FOR UPDATE`, [input.orgId, input.entityId]);
+    const locked = await session.query(`SELECT id FROM ${parent} WHERE org_id IS NULL AND id=$1 FOR UPDATE`, [input.entityId]);
     return locked.rows.length ? discloseSource((await localizationSources(session, input.orgId, input.kind, [input.entityId]))[0], input.authorize) : null;
   }
 
@@ -121,7 +121,7 @@ export class PgEntityLocalizationRepository implements EntityLocalizationReposit
       const source = await this.lockSource(session, input);
       if (!source) return { kind: "not-found" };
       if (source.revision !== input.body.expectedSourceRevision) return { kind: "source-changed" };
-      await session.query(`UPDATE ${LOCALIZATION_TABLES[input.kind].parent} SET source_locale=$3,updated_at=clock_timestamp() WHERE org_id=$1 AND id=$2`, [input.orgId, input.entityId, input.body.locale]);
+      await session.query(`UPDATE ${LOCALIZATION_TABLES[input.kind].parent} SET source_locale=$2,updated_at=clock_timestamp() WHERE org_id IS NULL AND id=$1`, [input.entityId, input.body.locale]);
       const next = discloseSource((await localizationSources(session, input.orgId, input.kind, [input.entityId]))[0], input.authorize);
       if (!next) throw new Error("localization source disappeared within locked transaction");
       return { kind: "ok", view: next };

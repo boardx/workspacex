@@ -2,21 +2,14 @@ import { BOOTSTRAP_WRITE_COLUMNS } from "../deploy/bootstrap-write-columns";
 import { createHash, randomUUID } from "node:crypto";
 import type { DatabasePort } from "../../application/ports/database.port";
 import type { OrgId } from "../../domain/org-id";
-import { toOrgId } from "../../domain/org-id";
+import { PLATFORM_ORG_ID, toOrgId } from "../../domain/org-id";
+import { ensurePlatformOrgSeeded } from "../skill/ensure-platform-skill-catalog";
+import { catalogMarkManaged, catalogMarkPublished } from "../ai-catalog/catalog-publication-ledger";
 import { insertAgentVersionFromDraft } from "./agent-version-insert";
 
 const sha256 = (value: string): string => createHash("sha256").update(value).digest("hex");
 
-/**
- * 一个"系统预置、一落地即已发布"的 agent 长什么样——`ensureDefaultAgent`（#662）与
- * `ensureDeepResearchAgent`（本次新增）共用同一份落库逻辑，只是模板不同。
- *
- * ⚠ 这不是重构成"更优雅代码"：`ensure-default-agent.ts` 头注写过一次的教训
- * （"同一事实不得声明在两处"）——两个 agent 的落库形状是**同一个事实**（advisory lock
- * 用同一个 key 空间避免撞名、`capability_listings.id = agentId` 这条前端选择器依赖的
- * 关系、"一落地即已发布"而不是走 `createAgent` 的草稿路径），只有内容（名字/说明/
- * provider）不同。第二次实现这套逻辑而不是复用，正是本仓已经踩过五次的漂移形状。
- */
+/** Server-authored preset used for the shared catalog definition and its frozen version. */
 export interface SystemAgentTemplate {
   readonly stableName: string;
   readonly name: string;
@@ -56,42 +49,43 @@ export async function ensureSystemAgent(
   template: SystemAgentTemplate,
   input: { readonly orgId: string; readonly actorId: string; readonly now: Date },
 ): Promise<EnsureSystemAgentResult> {
-  return db.withTenant(toOrgId(input.orgId), async (s) => {
-    // 组织内串行化：两条注册路径（bootstrap / redeem-invite）都可能触发一次 ensure，
-    // advisory lock 保证并发调用不会各自判断"不存在"后都插入一行，撞
-    // `agents_stable_name_uniq`。
-    await s.query("SELECT pg_advisory_xact_lock(hashtextextended($1, $2))", [input.orgId, template.lockKey]);
+  // Only server-authored templates enter this path. Historical tenant definitions can
+  // share a stable name, so never adopt or publish an existing row by name.
+  const agentId = `agent-system-${sha256(template.stableName)}`;
+  const author = "system:platform-presets";
+  const platform = toOrgId(PLATFORM_ORG_ID);
+  const existingPlatform = await db.withTenant(platform, s =>
+    s.query("SELECT id FROM organizations WHERE id=$1", [platform]),
+  );
+  if (existingPlatform.rows.length === 0) await ensurePlatformOrgSeeded();
+  return db.withTenant(platform, async (s) => {
+    await s.query("SELECT pg_advisory_xact_lock(hashtextextended($1, $2))", [agentId, template.lockKey]);
     const existing = await s.query<{ id: string }>(
-      "SELECT id FROM agents WHERE org_id=$1 AND stable_name=$2",
-      [input.orgId, template.stableName],
+      "SELECT id FROM agents WHERE org_id IS NULL AND id=$1", [agentId],
     );
-    const found = existing.rows[0];
-    if (found) return { agentId: found.id, created: false };
+    if (existing.rows.length) return { agentId, created: false };
 
-    const agentId = `agent-${randomUUID()}`;
     const versionId = `agent-version-${randomUUID()}`;
     const nowIso = input.now.toISOString();
     const instructionDigest = sha256(template.instructions);
     const { provider, modelId } = template.resolveModel();
 
     await s.query(
-      `INSERT INTO agents (${BOOTSTRAP_WRITE_COLUMNS.agentInsertColumns.join(",")}) VALUES ($1,$2,$3,$4,'enabled',$5,$6,$6,NULL,$7,false)`,
-      [agentId, input.orgId, template.stableName, template.name, input.actorId, nowIso, template.roleLabel],
+      `INSERT INTO agents (${BOOTSTRAP_WRITE_COLUMNS.agentInsertColumns.join(",")},catalog_source,initials,role,visibility,instructions,model_id,source)
+       VALUES ($1,NULL,$2,$3,'enabled',$4,$5,$5,NULL,$6,false,'official',$7,$8,'全组织可用',$9,$10,'self')`,
+      [agentId, template.stableName, template.name, author, nowIso, template.roleLabel, template.abbr, template.duty, template.instructions, modelId],
     );
-    if (template.catalogSource) await s.query("UPDATE agents SET catalog_source=$3 WHERE org_id=$1 AND id=$2", [input.orgId, agentId, template.catalogSource]);
     await insertAgentVersionFromDraft(s, {
-      versionId, orgId: input.orgId, agentId, semanticLabel: "v1", instructionDigest,
+      versionId, orgId: PLATFORM_ORG_ID, agentId, semanticLabel: "v1", instructionDigest,
       instructions: template.instructions, skillVersionIds: template.skillVersionIds ?? [], modelProvider: provider, modelId,
-      toolPolicy: [], creatorId: input.actorId, at: nowIso,
+      toolPolicy: [], creatorId: author, at: nowIso,
     });
     await s.query(
-      "UPDATE agents SET published_version_id=$3, updated_at=$4 WHERE id=$1 AND org_id=$2",
-      [agentId, input.orgId, versionId, nowIso],
+      "UPDATE agents SET published_version_id=$2, publish_state='运行中' WHERE id=$1 AND org_id IS NULL",
+      [agentId, versionId],
     );
-    await s.query(
-      `INSERT INTO capability_listings (${BOOTSTRAP_WRITE_COLUMNS.listing.join(",")}) VALUES ($1,$2,'agent',$3,$4,$5,'org-wide',NULL,true,NULL,$6,false)`,
-      [agentId, input.orgId, template.name, template.abbr, template.duty, template.roleLabel],
-    );
+    await catalogMarkManaged(s, "agent", agentId);
+    await catalogMarkPublished(s, "agent", agentId, versionId, author);
     return { agentId, created: true };
   });
 }

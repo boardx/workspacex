@@ -32,30 +32,30 @@ export async function catalogEntries(
   const result =
     kind === "agent"
       ? await s.query<Record<string, unknown>>(
-          `SELECT id,name,avatar,EXISTS(SELECT 1 FROM ai_catalog_agent_drafts d WHERE d.org_id=agents.org_id AND d.agent_id=agents.id) AS has_draft,role AS description,published_version_id AS version_id,publish_state='运行中' AS published,status='enabled' AS enabled FROM agents WHERE org_id=$1 AND ($4::text IS NULL OR id=$4) ORDER BY id LIMIT $2 OFFSET $3`,
+          `SELECT id,name,avatar,EXISTS(SELECT 1 FROM ai_catalog_agent_drafts d WHERE d.org_id=$1 AND d.agent_id=agents.id) AS has_draft,role AS description,published_version_id AS version_id,(publish_state='运行中' AND EXISTS (SELECT 1 FROM ai_catalog_publications p WHERE p.kind='agent' AND p.entity_id=agents.id AND p.version_id=agents.published_version_id)) AS published,status='enabled' AS enabled FROM agents WHERE org_id IS NOT DISTINCT FROM NULLIF($1::text,'org-platform') AND ($4::text IS NULL OR id=$4) ORDER BY id LIMIT $2 OFFSET $3`,
           [orgId, limit, offset, id ?? null],
         )
       : await s.query<Record<string, unknown>>(
           `SELECT * FROM (
              SELECT sk.id, sk.name, COALESCE(v.manifest->>'description','') AS description,
-                    v.id AS version_id, COALESCE(v.published,false) AS published, sk.status='enabled' AS enabled,
-                    COALESCE(sce.stable_id, CASE WHEN v.published AND (sk.org_id=$6 OR EXISTS (
+                    v.id AS version_id, (COALESCE(v.published,false) AND EXISTS (SELECT 1 FROM ai_catalog_publications p WHERE p.kind='skill' AND p.entity_id=sk.id AND p.version_id=v.id)) AS published, sk.status='enabled' AS enabled,
+                    COALESCE(sce.stable_id, CASE WHEN v.published AND (sk.org_id IS NULL AND $1=$6 OR EXISTS (
                       SELECT 1 FROM ai_catalog_enablements ae
                        WHERE ae.org_id=sk.org_id AND ae.kind='skill' AND ae.local_id=sk.id AND ae.local_version_id=v.id
                     )) THEN v.manifest#>>'{work,stableId}' END) AS work_skill_id,
                     'skill'::text AS entity_type
                FROM skills sk
-               LEFT JOIN skill_catalog_entries sce ON sce.org_id=sk.org_id AND sce.skill_id=sk.id
+               LEFT JOIN skill_catalog_entries sce ON sce.org_id=$1 AND sce.skill_id=sk.id
                LEFT JOIN LATERAL (
                  SELECT id, manifest, published FROM skill_versions
-                  WHERE org_id=sk.org_id AND skill_id=sk.id ORDER BY created_at DESC, id DESC LIMIT 1
+                  WHERE org_id IS NOT DISTINCT FROM sk.org_id AND skill_id=sk.id ORDER BY created_at DESC, id DESC LIMIT 1
                ) v ON true
-              WHERE sk.org_id=$1 AND ($4::text IS NULL OR sk.id=$4)
+              WHERE sk.org_id IS NOT DISTINCT FROM NULLIF($1::text,'org-platform') AND ($4::text IS NULL OR sk.id=$4)
              UNION ALL
              SELECT id, name, duty AS description, current_version_id AS version_id,
                     status='已启用' AS published, status='已启用' AS enabled,
                     NULL AS work_skill_id, 'skill-contract'::text AS entity_type
-               FROM skill_contracts WHERE org_id=$1 AND ($4::text IS NULL OR id=$4)
+               FROM skill_contracts WHERE org_id IS NOT DISTINCT FROM NULLIF($1::text,'org-platform') AND ($4::text IS NULL OR id=$4)
            ) entries WHERE ($5::text IS NULL OR entity_type=$5)
            ORDER BY id, entity_type LIMIT $2 OFFSET $3`,
           [orgId, limit, offset, id ?? null, entityType ?? null, PLATFORM_CATALOG_ORG_ID],
@@ -63,7 +63,7 @@ export async function catalogEntries(
   return result.rows.map((r) => {
     const workSkillId = WorkSkillStableId.safeParse(r.work_skill_id);
     return Entry.parse({
-      orgId,
+      orgId: orgId === PLATFORM_CATALOG_ORG_ID ? null : orgId,
       id: r.id,
       kind,
       entityType: r.entity_type ?? kind,
@@ -110,7 +110,7 @@ export async function catalogPublish(
   if (kind === "agent") return publishCatalogAgent(s, orgId, actorId, id);
   const v = (
     await s.query<{ id: string }>(
-      "SELECT id FROM skill_versions WHERE org_id=$1 AND skill_id=$2 ORDER BY created_at DESC,id DESC LIMIT 1",
+      "SELECT id FROM skill_versions WHERE org_id IS NOT DISTINCT FROM NULLIF($1::text,'org-platform') AND skill_id=$2 ORDER BY created_at DESC,id DESC LIMIT 1",
       [orgId, id],
     )
   ).rows[0];
@@ -151,28 +151,7 @@ export async function catalogAudit(
     [orgId, actor, action, kind, id],
   );
 }
-export async function catalogMarkManaged(
-  s: TenantSession,
-  kind: string,
-  id: string,
-) {
-  await s.query(
-    "INSERT INTO ai_catalog_managed(kind,entity_id) VALUES($1,$2)",
-    [kind, id],
-  );
-}
-export async function catalogMarkPublished(
-  s: TenantSession,
-  kind: string,
-  id: string,
-  version: string,
-  actor: string,
-) {
-  await s.query(
-    "INSERT INTO ai_catalog_publications(kind,entity_id,version_id,published_by) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING",
-    [kind, id, version, actor],
-  );
-}
+export { catalogMarkManaged, catalogMarkPublished } from "./catalog-publication-ledger";
 export async function catalogPublications(
   s: TenantSession,
   kind: string,
@@ -200,18 +179,6 @@ export async function catalogPublicationExists(
       )
     ).rows.length > 0
   );
-}
-export async function catalogEnabledOrigins(
-  s: TenantSession,
-  orgId: string,
-  kind: string,
-) {
-  return (
-    await s.query<{ origin_id: string; origin_version_id: string }>(
-      "SELECT origin_id,origin_version_id FROM ai_catalog_enablements WHERE org_id=$1 AND kind=$2",
-      [orgId, kind],
-    )
-  ).rows;
 }
 export async function catalogLockOrganization(s: TenantSession, orgId: string) {
   await s.query("SELECT id FROM organizations WHERE id=$1 FOR UPDATE", [orgId]);
@@ -271,7 +238,7 @@ export async function catalogDefinition(
       return { kind: "agent" as const, input: AgentWrite.parse(pending.input) };
     const r = (
       await s.query<{ instructions: string; model_id: string | null }>(
-        "SELECT instructions,model_id FROM agents WHERE org_id=$1 AND id=$2",
+        "SELECT instructions,model_id FROM agents WHERE org_id IS NOT DISTINCT FROM NULLIF($1::text,'org-platform') AND id=$2",
         [orgId, row.id],
       )
     ).rows[0];
@@ -302,7 +269,7 @@ export async function catalogDefinition(
         reads_raw_transcript: boolean | null;
         fallback_declaration: string | null;
       }>(
-        `SELECT sk.name,sk.duty,sk.source,sk.status,v.id AS current_version_id,v.model_ref,v.state AS version_state,v.prompt_template,v.input_schema,v.output_schema,v.data_scope,v.reads_raw_transcript,v.fallback_declaration FROM skill_contracts sk LEFT JOIN LATERAL (SELECT * FROM skill_contract_versions WHERE org_id=sk.org_id AND skill_id=sk.id ORDER BY (id=sk.current_version_id) DESC NULLS LAST,version_number DESC LIMIT 1) v ON true WHERE sk.org_id=$1 AND sk.id=$2`,
+        `SELECT sk.name,sk.duty,sk.source,sk.status,v.id AS current_version_id,v.model_ref,v.state AS version_state,v.prompt_template,v.input_schema,v.output_schema,v.data_scope,v.reads_raw_transcript,v.fallback_declaration FROM skill_contracts sk LEFT JOIN LATERAL (SELECT * FROM skill_contract_versions WHERE org_id IS NOT DISTINCT FROM sk.org_id AND skill_id=sk.id ORDER BY (id=sk.current_version_id) DESC NULLS LAST,version_number DESC LIMIT 1) v ON true WHERE sk.org_id IS NOT DISTINCT FROM NULLIF($1::text,'org-platform') AND sk.id=$2`,
         [orgId, row.id],
       )
     ).rows[0];
@@ -333,7 +300,7 @@ export async function catalogDefinition(
   }
   const r = (
     await s.query<{ stable_name: string; content: Buffer }>(
-      `SELECT sk.stable_name,f.content FROM skills sk LEFT JOIN skill_catalog_entries sce ON sce.org_id=sk.org_id AND sce.skill_id=sk.id LEFT JOIN LATERAL (SELECT id FROM skill_versions WHERE org_id=sk.org_id AND skill_id=sk.id ORDER BY created_at DESC,id DESC LIMIT 1) v ON true LEFT JOIN skill_version_files f ON f.org_id=sk.org_id AND f.version_id=v.id AND f.path='SKILL.md' WHERE sk.org_id=$1 AND sk.id=$2`,
+      `SELECT sk.stable_name,f.content FROM skills sk LEFT JOIN skill_catalog_entries sce ON sce.org_id=$1 AND sce.skill_id=sk.id LEFT JOIN LATERAL (SELECT id FROM skill_versions WHERE org_id IS NOT DISTINCT FROM sk.org_id AND skill_id=sk.id ORDER BY created_at DESC,id DESC LIMIT 1) v ON true LEFT JOIN skill_version_files f ON f.org_id IS NOT DISTINCT FROM sk.org_id AND f.version_id=v.id AND f.path='SKILL.md' WHERE sk.org_id IS NOT DISTINCT FROM NULLIF($1::text,'org-platform') AND sk.id=$2`,
       [orgId, row.id],
     )
   ).rows[0];

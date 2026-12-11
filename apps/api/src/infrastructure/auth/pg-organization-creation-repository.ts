@@ -1,6 +1,6 @@
 import { guard } from "../../application/security/permission-filter";
 import { createHash } from "node:crypto";
-import type { DatabasePort, TenantSession } from "../../application/ports/database.port";
+import type { DatabasePort } from "../../application/ports/database.port";
 import { AuthError } from "../../application/auth/errors";
 import { OrganizationCreationConflict, type CreateOrganizationInput, type OrganizationCreationReceipt, type OrganizationCreationRepository } from "../../application/auth/create-organization";
 import { toOrgId, type OrgId } from "../../domain/org-id";
@@ -14,22 +14,11 @@ import { IMAGE_GEN_AGENT_TEMPLATE } from "../agent/pg-image-gen-agent-repository
 export function organizationCreationId(userId: string, requestId: string): OrgId {
   return toOrgId(`org-${createHash("sha256").update(JSON.stringify([userId, requestId])).digest("hex").slice(0, 48)}`);
 }
-/** Reuse standard initialization with the SAME transaction; reject tenant escapes. */
-function transactionDatabase(orgId: OrgId, session: TenantSession): DatabasePort {
-  return {
-    withTenant: async (target, fn) => {
-      if (target !== orgId) throw new Error("organization initialization changed tenant");
-      return fn(session);
-    },
-    withoutTenant: async () => { throw new Error("organization initialization requires tenant"); },
-    close: async () => {},
-  };
-}
 export class PgOrganizationCreationRepository implements OrganizationCreationRepository {
   constructor(private readonly db: DatabasePort) {}
   async create(input: CreateOrganizationInput): Promise<OrganizationCreationReceipt> {
     const orgId = organizationCreationId(input.userId, input.requestId);
-    return this.db.withTenant(orgId, async (s) => {
+    const receipt = await this.db.withTenant(orgId, async (s) => {
       await s.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 5494))", [orgId]);
       const credentials = await s.query<{ email_verified_at: Date | null }>(
         "SELECT email_verified_at FROM credentials WHERE user_id=$1 FOR SHARE", [input.userId],
@@ -53,17 +42,16 @@ export class PgOrganizationCreationRepository implements OrganizationCreationRep
         `INSERT INTO org_memberships (${BOOTSTRAP_WRITE_COLUMNS.membership.join(", ")}) VALUES ($1,$2,'admin',NULL)`,
         [input.userId, orgId],
       );
-      // Preserve the plan contract: absent plan/budget remains unconfigured. No inherited
-      // enterprise plan, private model credentials, budgets or quotas are granted.
-      const db = transactionDatabase(orgId, s);
-      for (const template of [DEFAULT_AGENT_TEMPLATE, DEEP_RESEARCH_AGENT_TEMPLATE, IMAGE_GEN_AGENT_TEMPLATE]) {
-        await ensureSystemAgent(db, template, { orgId, actorId: input.userId, now: new Date() });
-      }
       await s.query(
         "INSERT INTO organization_creation_requests (org_id,user_id,request_id,org_name) VALUES ($1,$2,$3,$4)",
         [orgId, input.userId, input.requestId, input.orgName],
       );
       return { creatorId: input.userId, requestId: input.requestId, result: guard({ kind: "organization", id: orgId }, { orgId, orgName: input.orgName }) };
     });
+    // Idempotent provisioning retries after the tenant transaction releases its lock.
+    for (const template of [DEFAULT_AGENT_TEMPLATE, DEEP_RESEARCH_AGENT_TEMPLATE, IMAGE_GEN_AGENT_TEMPLATE]) {
+      await ensureSystemAgent(this.db, template, { orgId, actorId: input.userId, now: new Date() });
+    }
+    return receipt;
   }
 }

@@ -1,5 +1,5 @@
 import { WorkSkillStableId } from "@repo/contracts/work-skill-meta";
-import { PUBLISHED_AGENT_ENABLED, PUBLISHED_AGENT_VERSION_MATCH } from "../agent/published-agent-sql";
+import { PUBLISHED_AGENT_IN_SCOPE, PUBLISHED_AGENT_ENABLED, PUBLISHED_AGENT_VERSION_MATCH } from "../agent/published-agent-sql";
 /**
  * PostgreSQL implementation of `CapabilityRepository`.
  *
@@ -66,26 +66,46 @@ const LISTING_WITH_ORCHESTRATION = `
   WITH listings AS (
     SELECT ${COLUMNS} FROM capability_listings
     UNION ALL
-    SELECT sk.id, sk.org_id, 'skill', sk.name, 'org-wide', NULL, true,
+    SELECT a.id, '${PLATFORM_ORG_ID}', 'agent', a.name, 'org-wide', NULL, true,
+           NULL, a.initials, a.role
+      FROM agents a
+     WHERE a.org_id IS NULL AND a.status='enabled' AND a.visibility='全组织可用'
+       AND a.publish_state='运行中'
+       AND EXISTS (SELECT 1 FROM ai_catalog_publications p WHERE p.kind='agent'
+         AND p.entity_id=a.id AND p.version_id=a.published_version_id)
+       AND NOT EXISTS (SELECT 1 FROM capability_listings cl WHERE cl.id=a.id)
+    UNION ALL
+    SELECT sc.id, '${PLATFORM_ORG_ID}', 'skill', sc.name, 'org-wide', NULL, true,
+           NULL, NULL, sc.duty
+      FROM skill_contracts sc
+     WHERE sc.org_id IS NULL AND sc.status='已启用' AND sc.visibility='org-wide'
+       AND EXISTS (SELECT 1 FROM ai_catalog_publications p WHERE p.kind='skill-contract'
+         AND p.entity_id=sc.id AND p.version_id=sc.current_version_id)
+       AND NOT EXISTS (SELECT 1 FROM capability_listings cl WHERE cl.id=sc.id)
+    UNION ALL
+    SELECT sk.id, '${PLATFORM_ORG_ID}', 'skill', sk.name, 'org-wide', NULL, true,
            NULL, NULL, NULL
       FROM skills sk
-     WHERE sk.org_id = '${PLATFORM_ORG_ID}' AND sk.status = 'enabled'
+     WHERE sk.org_id IS NULL AND sk.status = 'enabled'
        AND EXISTS (
          SELECT 1 FROM ai_catalog_managed m WHERE m.kind = 'skill' AND m.entity_id = sk.id
        )
        AND EXISTS (
          SELECT 1 FROM skill_versions v
          JOIN ai_catalog_publications p ON p.kind = 'skill' AND p.entity_id = sk.id AND p.version_id = v.id
-         WHERE v.org_id = sk.org_id AND v.skill_id = sk.id AND v.published
+         WHERE v.org_id IS NULL AND v.skill_id = sk.id AND v.published
        )
        AND NOT EXISTS (SELECT 1 FROM capability_listings cl WHERE cl.id = sk.id)
   )
-  SELECT cl.id, cl.org_id, cl.kind, cl.name, cl.scope, cl.owner_team_id, cl.enabled,
+  SELECT cl.id, cl.org_id, cl.kind, cl.name, cl.scope, cl.owner_team_id,
+         (cl.enabled AND (cl.kind <> 'skill' OR sv.id IS NOT NULL OR NOT EXISTS (
+           SELECT 1 FROM skills sk WHERE sk.id=cl.id
+         ))) AS enabled,
          cl.endpoint, cl.abbr, cl.duty,
          CASE WHEN cl.kind = 'skill' THEN COALESCE(
            NULLIF(btrim(sv.manifest->>'description'), ''),
            (SELECT sc.duty FROM skill_contracts sc
-             WHERE sc.org_id = cl.org_id AND sc.id = cl.id
+             WHERE sc.org_id IS NULL AND sc.id = cl.id
                AND sc.visibility = cl.scope
                AND sc.owner_team_id IS NOT DISTINCT FROM cl.owner_team_id)
          ) END AS task_description,
@@ -98,13 +118,18 @@ const LISTING_WITH_ORCHESTRATION = `
          END AS skill_orchestration
     FROM listings cl
     LEFT JOIN LATERAL (
-      SELECT manifest FROM skill_versions
-       WHERE org_id = cl.org_id AND skill_id = cl.id AND published
+      SELECT ver.manifest, ver.id FROM skill_versions ver
+       WHERE ver.org_id IS NULL AND ver.skill_id = cl.id AND ver.published
+         AND (ai_catalog_legacy_version_runnable('skill',cl.id,ver.id) OR EXISTS (
+           SELECT 1 FROM ai_catalog_publications pub
+            WHERE pub.kind='skill' AND pub.entity_id=cl.id AND pub.version_id=ver.id
+              AND (ver.manifest->'work' IS NULL OR ai_catalog_work_skill_is_verified(cl.id,ver.id,ver.content_digest))
+         ))
        ORDER BY created_at DESC, id DESC LIMIT 1
     ) sv ON cl.kind = 'skill'
     LEFT JOIN skill_catalog_entries sce ON cl.kind = 'skill' AND sce.org_id = cl.org_id AND sce.skill_id = cl.id
-    LEFT JOIN agents a ON a.id = cl.id AND a.org_id = cl.org_id AND ${PUBLISHED_AGENT_ENABLED}
-    LEFT JOIN agent_versions v ON ${PUBLISHED_AGENT_VERSION_MATCH}`;
+    LEFT JOIN agents a ON a.id = cl.id AND a.org_id IS NULL AND ${PUBLISHED_AGENT_ENABLED}
+    LEFT JOIN agent_versions v ON ${PUBLISHED_AGENT_VERSION_MATCH} AND ${PUBLISHED_AGENT_IN_SCOPE}`;
 
 function toGuarded(row: Row): GuardedCapability {
   const workSkillId = WorkSkillStableId.safeParse(row.work_skill_id);

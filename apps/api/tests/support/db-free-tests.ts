@@ -17,6 +17,7 @@ import { join, relative, sep } from "node:path";
 // Explicit work-eval files, not the whole `tests/work-eval/` directory: EV04's gate-status write-back
 // test lives there too and needs PostgreSQL. An entry ending in `/` is a directory prefix, otherwise a file.
 export const DB_FREE_TEST_PREFIXES = [
+  "tests/auth/create-organization-repository.test.ts",
   "tests/aidt-stages/problem-skill-draft.test.ts",
   "tests/aidt-stages/interview-skill-draft.test.ts",
   // Pure create-profile orchestration/schema/fingerprint checks; PG atomicity has its own DB-backed file.

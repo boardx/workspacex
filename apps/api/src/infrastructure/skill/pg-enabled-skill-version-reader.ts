@@ -25,7 +25,6 @@
  * ⚠ `withTenant` 恰好一次，WHERE 仍显式带 `org_id`——第二道防线。
  */
 import type { DatabasePort } from "../../application/ports/database.port";
-import { PLATFORM_ORG_ID } from "../../domain/org-id";
 import type { OrgId } from "../../domain/org-id";
 import { guard } from "../../application/security/permission-filter";
 import type { EnabledSkillVersionReader } from "../../application/chat/message-command-ports";
@@ -44,12 +43,12 @@ export class PgEnabledSkillVersionReader implements EnabledSkillVersionReader {
            CROSS JOIN LATERAL (
              SELECT sv.id AS version_id
                FROM skill_versions sv
-              WHERE sv.skill_id = sk.id AND sv.org_id = sk.org_id AND sv.published
+              WHERE sv.skill_id = sk.id AND sv.published
               ORDER BY sv.created_at DESC LIMIT 1
            ) AS current
-          WHERE (sk.org_id = $1 OR sk.org_id = $2) AND sk.status = 'enabled'
+          WHERE sk.status = 'enabled'
           ORDER BY sk.created_at ASC, sk.id ASC`,
-        [orgId, PLATFORM_ORG_ID],
+
       );
       return rows.map((row) => row.version_id) as readonly string[];
     });

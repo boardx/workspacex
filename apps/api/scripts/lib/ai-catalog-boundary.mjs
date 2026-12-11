@@ -3,11 +3,16 @@ import { join } from "node:path";
 /** The catalog's narrowly exempted configuration stores are callable only through this audited boundary. */
 export function verifyAiCatalogBoundary(root) {
   const read = (p) => readFileSync(join(root, p), "utf8");
+  const scope = read("src/infrastructure/agent/published-agent-sql.ts").replace(/\s/g, "");
+  if (!scope.includes("ai_catalog_legacy_version_runnable('agent',a.id,v.id)") ||
+      !scope.includes("pub.kind='agent'ANDpub.entity_id=a.idANDpub.version_id=v.id") ||
+      scope.includes(".query("))
+    throw new Error("ai_catalog_unbound_agent_grant");
   const controller = read(
     "src/interface/controllers/ai-catalog-admin.controller.ts",
   );
   const platformRoutes = [
-    ...controller.matchAll(/@(?:Get|Post|Patch)\(['"]\/platform[^'"]*['"]\)/g),
+    ...controller.matchAll(/@(?:Get|Post|Patch)\((?:['"]\/platform[^'"]*['"]|\[C\.operations\.\w+\.path, C\.operations\.\w+Platform\.path\])\)/g),
   ];
   if (
     platformRoutes.length !==
@@ -59,9 +64,9 @@ export function verifyAiCatalogBoundary(root) {
   if (!review.includes("@UseGuards(PlatformOperatorGuard)@Controller()exportclassPlatformSkillReviewController"))
     throw new Error("ai_catalog_unguarded_legacy_review");
   for (const method of ["scan", "submit", "review"]) {
-    const body = review.slice(review.indexOf(`async${method}(`));
-    if (body.indexOf("awaitthis.catalog.assertReviewTarget(orgId)") < 0 ||
-        body.indexOf("awaitthis.catalog.assertReviewTarget(orgId)") > body.indexOf(`this.actions.${method}(`))
+    if (!review.includes(`@Post(O.${method}.path)${method}(`) ||
+        !review.includes(`returnthis.actions.${method}(p,id,body,PLATFORM_CATALOG_ORG_ID);`) ||
+        review.includes('@Param("orgId")'))
       throw new Error(`ai_catalog_legacy_target_gate:${method}`);
   }
   const allowed = new Set([
