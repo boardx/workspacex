@@ -42,6 +42,14 @@ cp -R "$(dirname "$BIN")/." "$OUT/"
 chmod +x "$OUT"/ollama* "$OUT"/llama-* 2>/dev/null || true
 [ -f "$OUT/llama-server" ] || [ -f "$OUT/lib/ollama/llama-server" ] || { echo "archive layout changed: llama-server not found" >&2; exit 1; }
 rm -rf "$TMP"
-case "$TARGET" in darwin-arm64|darwin-aarch64) "$ROOT/scripts/local-bundle/thin-darwin-arm64.sh" "$OUT" ;; esac
+case "$TARGET" in
+  darwin-arm64|darwin-aarch64) "$ROOT/scripts/local-bundle/thin-darwin-arm64.sh" "$OUT" ;;
+  windows-amd64|windows-x86_64)
+    # Prune redundant multi-GB GPU backends (ROCm & legacy CUDA 11) so the Windows installer stays
+    # lean (~1.2 GB) while keeping CPU + modern CUDA 12 / Vulkan acceleration.
+    find "$OUT" -iname "*rocm*" -o -iname "*cuda_v11*" -o -iname "*cuda11*" -o -iname "*cublas*11*" -o -iname "*cudart*11*" | xargs -r rm -rf
+    du -sh "$OUT" || true
+    ;;
+esac
 "$OUT/ollama" --version 2>/dev/null || "$OUT/ollama.exe" --version
 echo "ollama placed in $OUT"
