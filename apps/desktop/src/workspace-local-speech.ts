@@ -6,8 +6,15 @@ import { join } from "node:path";
 
 export function localSpeechEngine(resources: string): string | null {
   const root = join(resources, "speech-output");
+  const qwenBin = process.platform === "win32" ? "speech.exe" : "speech";
+  // Primary (AIDT-aligned): Qwen3-TTS Q5_K (`speech` + `model.gguf`, Apache 2.0)
+  if (existsSync(join(root, qwenBin)) && existsSync(join(root, "model.gguf"))) {
+    return root;
+  }
+  // Fallback: Kokoro ONNX (`futurelab-kokoro` or `aidt-kokoro` + `model/model.int8.onnx`)
+  const kokoroBin = existsSync(join(root, "aidt-kokoro")) ? "aidt-kokoro" : "futurelab-kokoro";
   return process.platform === "darwin" && process.arch === "arm64"
-    && existsSync(join(root, "futurelab-kokoro")) && existsSync(join(root, "model", "model.int8.onnx"))
+    && existsSync(join(root, kokoroBin)) && existsSync(join(root, "model", "model.int8.onnx"))
     ? root : null;
 }
 
@@ -17,25 +24,46 @@ export function localSpeechText(input: unknown): string | null {
   return [...plain].slice(0, 280).join("") || null;
 }
 
+function isPredominantlyEnglish(text: string): boolean {
+  const latin = (text.match(/[A-Za-z]/g) ?? []).length;
+  const han = (text.match(/\p{Script=Han}/gu) ?? []).length;
+  return latin > han * 2;
+}
+
 export async function synthesizeLocalSpeech(root: string, text: string, signal: AbortSignal): Promise<ArrayBuffer> {
   signal.throwIfAborted();
   const directory = await mkdtemp(join(tmpdir(), "workspacex-voice-"));
   const output = join(directory, "reply.wav");
   try {
+    const qwenBin = join(root, process.platform === "win32" ? "speech.exe" : "speech");
+    const qwenModel = join(root, "model.gguf");
+    const useQwen = existsSync(qwenBin) && existsSync(qwenModel);
+
     await new Promise<void>((resolve, reject) => {
-      const child = spawn(join(root, "futurelab-kokoro"), [output, "0.96"], {
-        cwd: root, signal, timeout: 30_000, stdio: ["pipe", "ignore", "ignore"],
-      });
+      let child;
+      if (useQwen) {
+        const language = isPredominantlyEnglish(text) ? "en" : "zh";
+        child = spawn(
+          qwenBin,
+          ["tts", qwenModel, "--voice", "Vivian", "--language", language, "--seed", "42", "-o", output, "--", text],
+          { cwd: root, signal, timeout: 30_000, stdio: ["ignore", "ignore", "ignore"] },
+        );
+      } else {
+        const kokoroBin = existsSync(join(root, "aidt-kokoro")) ? "aidt-kokoro" : "futurelab-kokoro";
+        child = spawn(join(root, kokoroBin), [output, "0.96"], {
+          cwd: root, signal, timeout: 30_000, stdio: ["pipe", "ignore", "ignore"],
+        });
+      }
       // Synthesis failure can close the input pipe while the utterance is being written.
       let failure: Error | undefined;
-      child.stdin.on("error", error => { failure = error; });
+      child.stdin?.on("error", error => { failure = error; });
       child.once("error", error => { failure = error; });
       child.once("close", (code) => {
         if (failure) reject(failure);
         else if (code === 0) resolve();
         else reject(new Error("本机语音合成未完成"));
       });
-      child.stdin.end(text, "utf8");
+      if (!useQwen) child.stdin?.end(text, "utf8");
     });
     signal.throwIfAborted();
     const wav = await readFile(output);

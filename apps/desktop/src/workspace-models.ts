@@ -154,7 +154,7 @@ export function createWorkspaceModels(parent: BrowserWindow, stack: RunningStack
       device: `${platform} · ${cpu} · ${availableParallelism()} 个可用逻辑核心 · 内存 ${memory} · ${disk}`,
       active,
       speechInput,
-      voiceDialogue: speechReady && transcriptionAvailable ? "可用 · 本机转写、对话与 Kokoro 播报" : "需要本机转写、聊天模型和语音播报引擎",
+      voiceDialogue: speechReady && transcriptionAvailable ? "可用 · 本机离线识别、对话与 Qwen3-TTS 语音播报" : "需要本机转写、聊天模型和语音播报引擎",
       status,
       canImport: store !== null && !busy,
       canRestart: pending && !busy,
