@@ -57,6 +57,7 @@ jobs:
       - name: Upload .exe, .sha256, and latest.json to Aliyun OSS (files.workspacex.cn)
         env:
           VERSION: ${{ inputs.version }}
+          ALIBABA_CLOUD_REGION_ID: cn-hangzhou
         run: |
           set -euo pipefail
           EXE="$(find "$RUNNER_TEMP/win-release" -maxdepth 2 -name '*Setup*.exe' | head -1)"
@@ -67,8 +68,8 @@ jobs:
           echo "$SHA  $FILENAME" > "$RUNNER_TEMP/${FILENAME}.sha256"
           echo "Publishing $FILENAME (size=$SIZE, sha256=$SHA)"
 
-          aliyun oss cp "$EXE" "oss://cn-boardx/workspacex/${FILENAME}" --endpoint oss-cn-hangzhou.aliyuncs.com -f
-          aliyun oss cp "$RUNNER_TEMP/${FILENAME}.sha256" "oss://cn-boardx/workspacex/${FILENAME}.sha256" --endpoint oss-cn-hangzhou.aliyuncs.com -f
+          aliyun oss cp "$EXE" "oss://cn-boardx/workspacex/${FILENAME}" --region cn-hangzhou --endpoint oss-cn-hangzhou.aliyuncs.com -f
+          aliyun oss cp "$RUNNER_TEMP/${FILENAME}.sha256" "oss://cn-boardx/workspacex/${FILENAME}.sha256" --region cn-hangzhou --endpoint oss-cn-hangzhou.aliyuncs.com -f
 
           curl -fsS https://files.workspacex.cn/workspacex/latest.json -o "$RUNNER_TEMP/latest.json"
           python3 - "$RUNNER_TEMP/latest.json" "$VERSION" "$FILENAME" "$SHA" "$SIZE" <<'PY'
@@ -88,7 +89,7 @@ jobs:
               json.dump(data, f, ensure_ascii=False, indent=2)
               f.write("\n")
           PY
-          aliyun oss cp "$RUNNER_TEMP/latest.json" "oss://cn-boardx/workspacex/latest.json" --endpoint oss-cn-hangzhou.aliyuncs.com -f
+          aliyun oss cp "$RUNNER_TEMP/latest.json" "oss://cn-boardx/workspacex/latest.json" --region cn-hangzhou --endpoint oss-cn-hangzhou.aliyuncs.com -f
 
       - name: Verify public HTTP 200 on files.workspacex.cn
         env:
