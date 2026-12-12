@@ -431,19 +431,22 @@ def sandbox_dependency_cache_key(context, args):
     return digest.hexdigest()
 
 
-def postgres_dependency_cache_key(context, args):
+def system_dependency_cache_key(dockerfile, args):
     # The AGE build has no COPY inputs: the Dockerfile pins AGE, and the
     # producer supplies the pgvector digest and dependency mirrors.
     pins = [args[i+1] for i, arg in enumerate(args) if arg == '--build-arg'
             and not args[i+1].startswith('SOURCE_REVISION=')]
     inputs = [sorted(pins), os.environ.get('BUILDKIT_IMAGE', '')]
     digest = hashlib.sha256(json.dumps(inputs).encode())
-    digest.update((Path(context) / 'Dockerfile').read_bytes())
+    digest.update(Path(dockerfile).read_bytes())
     return digest.hexdigest()
 
 
 def registry_dependency_cache_args(role, prefix, repository, context, args):
-    key = (sandbox_dependency_cache_key if role == 'sandbox' else postgres_dependency_cache_key)(context, args)
+    if role == 'sandbox':
+        key = sandbox_dependency_cache_key(context, args)
+    else:
+        key = system_dependency_cache_key(SERVICES[role][1], args)
     reference=prefix+'/'+repository+':deps-linux-amd64-v1-'+key
     probe=subprocess.run(['docker','buildx','imagetools','inspect','--raw',reference],
                          capture_output=True,text=True,timeout=60)
@@ -617,7 +620,7 @@ def build(role, prefix, tag, output, source):
     if cn and role=='agent' and cache_repository:
         need(re.fullmatch(r'[a-z0-9]+(?:[._-][a-z0-9]+)*',cache_repository),'INVALID_AGENT_CACHE_REPOSITORY')
         cache_ref=prefix+'/'+cache_repository+':buildkit-linux-amd64'
-    elif use_vpc and role in ('sandbox', 'postgres'):
+    elif use_vpc and role in ('api', 'sandbox', 'postgres'):
         args+=registry_dependency_cache_args(role,prefix,repository,context,args)
         cache_ref=None
     else:
