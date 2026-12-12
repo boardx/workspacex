@@ -163,6 +163,9 @@ async function runMemberTextAcceptance(options: MemberTextAcceptanceOptions) {
   expect(topic.root).toEqual(root.receipt.message);
   expect(topic.items.filter(message => message.clientMessageId === reply.request.clientMessageId)).toEqual([reply.receipt.message]);
 
+  await page.getByTestId("project-member-topic-close").click();
+  await expect(page.getByTestId("project-member-input")).toHaveValue(channelDraft);
+
   // Reopening the topic again also proves the two drafts do not overwrite one
   // another. Clear only these generated drafts so later native steps stay clean.
   await page.getByTestId(`project-member-topic-${root.receipt.message.id}`).click();
