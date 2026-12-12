@@ -111,8 +111,8 @@ async function probePlatformLibrary(c: LocalConfig): Promise<PlatformLibraryProb
   try {
     const r = await client.query<{ org: string; skills: string; canvas: string }>(
       `SELECT (SELECT count(*) FROM organizations WHERE id = $1) AS org,
-              (SELECT count(*) FROM skills WHERE org_id = $1) AS skills,
-              (SELECT count(*) FROM canvas_templates WHERE org_id = $1) AS canvas`,
+              (SELECT count(*) FROM skills WHERE org_id IS NULL OR org_id = $1) AS skills,
+              (SELECT count(*) FROM canvas_templates WHERE org_id IS NULL OR org_id = $1) AS canvas`,
       [PLATFORM_ORG_ID],
     );
     const row = r.rows[0]!;

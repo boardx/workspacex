@@ -48,7 +48,7 @@ export function IconRail({
   const pathname = usePathname();
   const scrollArea = useRef<HTMLDivElement>(null);
   const previewNavigation = usePreviewNavigation();
-  const workspaceMessaging = useEdition() === "cloud" && !previewNavigation;
+  const workspaceMessaging = !previewNavigation;
   // 一级入口按当前登录者过滤（「组织后台」只对组织管理员、「平台后台」只对平台运维，
   // 2026-09-20 人类要求）。
   // 判定不写在这里——`navSegmentsForViewer` 是单一事实源，见 `lib/navigation.ts`。
@@ -114,7 +114,7 @@ export function IconRail({
       <div
         data-testid="rail-scroll"
         ref={scrollArea}
-        className="scrollbar-none flex min-h-0 w-full flex-1 flex-col items-center overflow-y-auto overscroll-contain px-1.5 py-1"
+        className="scrollbar-none flex min-h-0 w-full flex-1 flex-col items-center overflow-y-auto overscroll-contain px-1.5 pb-4 pt-1"
       >
       {segments.map((seg, i) => {
         const candidates = previewNavigation

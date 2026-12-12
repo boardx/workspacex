@@ -15,12 +15,15 @@
       background: #131822; border: 1px solid #242c3d; box-shadow: 0 20px 50px rgba(0,0,0,.45);
     }
     .header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+    .header-meta { display: flex; align-items: center; gap: 8px; }
     h1 { margin: 0; font-size: 22px; }
     .ver { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: #1e293b; color: #93c5fd; font-family: ui-monospace, monospace; }
+    .lang-btn { border: 1px solid #334155; background: #161e2e; color: #cbd5e1; border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 600; cursor: pointer; }
     p { margin: 0 0 18px; color: #9aa7bd; font-size: 14px; line-height: 1.6; }
     .pills { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; }
     .pill { font-size: 12px; padding: 5px 10px; border-radius: 8px; background: #1c2433; color: #9aa7bd; }
     .pill.ok { background: #122b1e; color: #7ee787; }
+    .pill.warn { background: #2b2112; color: #f6c177; }
     .actions { display: flex; gap: 10px; flex-wrap: wrap; }
     button {
       border: 0; border-radius: 10px; padding: 10px 16px; font-size: 14px; font-weight: 600;
@@ -30,15 +33,20 @@
     button.secondary { background: #222b3d; color: #dbe5f5; }
     #status { margin-top: 16px; font-size: 12px; color: #7ee787; font-family: ui-monospace, monospace; word-break: break-all; }
     #update { margin-top: 8px; font-size: 12px; color: #93c5fd; }
+    #diag { display: none; margin-top: 14px; padding: 12px 14px; border-radius: 10px; background: #1a2130; border: 1px solid #334155; font-size: 12px; color: #cbd5e1; line-height: 1.55; }
+    #diag code { color: #93c5fd; font-family: ui-monospace, monospace; }
   </style>
 </head>
 <body>
   <main class="card">
     <div class="header">
       <h1>WorkspaceX · Rust Core</h1>
-      <span id="ver" class="ver">v0.3.14</span>
+      <div class="header-meta">
+        <button id="lang-toggle" class="lang-btn" type="button">EN</button>
+        <span id="ver" class="ver">v0.3.14</span>
+      </div>
     </div>
-    <p>本地 Rust 网关（Axum + WebSocket 双向代理）已启动，同时支持 <strong>macOS / Windows 原生桌面端</strong> 与 <strong>浏览器直接访问</strong>。</p>
+    <p id="subtitle">本地 Rust 网关（Axum + WebSocket 双向代理）已启动，同时支持 <strong>macOS / Windows 原生桌面端</strong> 与 <strong>浏览器直接访问</strong>。</p>
     <div class="pills">
       <span id="pill-core" class="pill ok">Rust Core ✓</span>
       <span id="pill-api" class="pill">API 检测中…</span>
@@ -48,65 +56,119 @@
       <button id="open-app" disabled>等待本地服务就绪…</button>
       <button id="open-browser" class="secondary">在浏览器中打开</button>
       <button id="check-update" class="secondary">检查更新</button>
+      <button id="retry-probe" class="secondary" style="display:none">重新检测</button>
     </div>
     <div id="status">正在连接 workspacex-core…</div>
     <div id="update"></div>
+    <div id="diag"></div>
   </main>
   <script>
     (async () => {
+      const subtitleEl = document.getElementById("subtitle");
       const statusEl = document.getElementById("status");
       const updateEl = document.getElementById("update");
+      const diagEl = document.getElementById("diag");
       const verEl = document.getElementById("ver");
+      const langToggleBtn = document.getElementById("lang-toggle");
       const pillApi = document.getElementById("pill-api");
       const pillWeb = document.getElementById("pill-web");
       const openAppBtn = document.getElementById("open-app");
       const openBrowserBtn = document.getElementById("open-browser");
       const checkUpdateBtn = document.getElementById("check-update");
-      const isZh = (navigator.language || "zh").toLowerCase().startsWith("zh");
-      const L = isZh ? {
-        waitBtn: "等待本地服务就绪…",
-        enterBtn: "进入本地 WorkspaceX",
-        browserBtn: "在浏览器中打开",
-        updateBtn: "检查更新",
-        apiReady: "API 就绪 ✓",
-        apiWait: "API 等待中…",
-        webWait: "Web UI 等待中…",
-        checking: "正在检查更新…",
-        offline: "离线模式",
-        latest: (v) => `已是最新版本 v${v}`,
-        found: (n, c) => `发现新版本 v${n}（当前 v${c}）`,
-      } : {
-        waitBtn: "Waiting for local services…",
-        enterBtn: "Open WorkspaceX",
-        browserBtn: "Open in Browser",
-        updateBtn: "Check Updates",
-        apiReady: "API Ready ✓",
-        apiWait: "Waiting for API…",
-        webWait: "Waiting for Web UI…",
-        checking: "Checking for updates…",
-        offline: "Offline mode",
-        latest: (v) => `Up to date (v${v})`,
-        found: (n, c) => `Update available: v${n} (current v${c})`,
+      const retryProbeBtn = document.getElementById("retry-probe");
+
+      const I18N = {
+        zh: {
+          toggle: "EN",
+          subtitle: '本地 Rust 网关（Axum + WebSocket 双向代理）已启动，同时支持 <strong>macOS / Windows 原生桌面端</strong> 与 <strong>浏览器直接访问</strong>。',
+          waitBtn: "等待本地服务就绪…",
+          enterBtn: "进入本地 WorkspaceX",
+          browserBtn: "在浏览器中打开",
+          updateBtn: "检查更新",
+          retryBtn: "重新检测",
+          apiReady: "API 就绪 ✓",
+          apiWait: "API 启动中…",
+          webWait: "Web UI 等待中…",
+          checking: "正在检查更新…",
+          offline: "离线模式",
+          browserMode: "浏览器模式",
+          latest: (v) => `已是最新版本 v${v}`,
+          found: (n, c) => `发现新版本 v${n}（当前 v${c}）`,
+          diag: (u) => `本地 API 尚未就绪（已等待超过 5 秒）。若为开发/独立模式，请确认 <code>pnpm --filter @repo/local-runtime up</code> 已启动，或点击「重新检测」刷新状态（网关：<code>${u}</code>）。`,
+        },
+        en: {
+          toggle: "中文",
+          subtitle: 'Local Rust gateway (Axum + bidirectional WebSocket proxy) is active for both <strong>native macOS / Windows desktop</strong> and <strong>browser access</strong>.',
+          waitBtn: "Waiting for local services…",
+          enterBtn: "Open WorkspaceX",
+          browserBtn: "Open in Browser",
+          updateBtn: "Check Updates",
+          retryBtn: "Retry Probe",
+          apiReady: "API Ready ✓",
+          apiWait: "Waiting for API…",
+          webWait: "Waiting for Web UI…",
+          checking: "Checking for updates…",
+          offline: "Offline mode",
+          browserMode: "Browser mode",
+          latest: (v) => `Up to date (v${v})`,
+          found: (n, c) => `Update available: v${n} (current v${c})`,
+          diag: (u) => `Local API has not responded yet (>5s). In standalone/dev mode, ensure <code>pnpm --filter @repo/local-runtime up</code> is running, or click Retry Probe (gateway: <code>${u}</code>).`,
+        },
       };
-      openAppBtn.textContent = L.waitBtn;
-      openBrowserBtn.textContent = L.browserBtn;
-      checkUpdateBtn.textContent = L.updateBtn;
+
+      const savedLang = (() => { try { return localStorage.getItem("wsx_shell_lang"); } catch { return null; } })();
+      let lang = savedLang === "en" || savedLang === "zh"
+        ? savedLang
+        : ((navigator.language || "zh").toLowerCase().startsWith("zh") ? "zh" : "en");
+      let L = I18N[lang];
 
       const tauri = window.__TAURI__;
       let gatewayUrl = window.location.origin;
+      let engineLabel = null;
+      let lastStatus = null;
+      let waitingTicks = 0;
+
+      const applyLang = () => {
+        L = I18N[lang];
+        document.documentElement.lang = lang === "zh" ? "zh-Hans" : "en";
+        langToggleBtn.textContent = L.toggle;
+        subtitleEl.innerHTML = L.subtitle;
+        openBrowserBtn.textContent = L.browserBtn;
+        checkUpdateBtn.textContent = L.updateBtn;
+        retryProbeBtn.textContent = L.retryBtn;
+        if (!engineLabel) {
+          statusEl.textContent = `${L.browserMode} · ${gatewayUrl}`;
+        }
+        if (lastStatus) {
+          renderStatus(lastStatus);
+        } else {
+          openAppBtn.textContent = L.waitBtn;
+          pillApi.textContent = L.apiWait;
+          pillWeb.textContent = L.webWait;
+        }
+        if (diagEl.style.display === "block") {
+          diagEl.innerHTML = L.diag(gatewayUrl);
+        }
+      };
+
+      langToggleBtn.onclick = () => {
+        lang = lang === "zh" ? "en" : "zh";
+        try { localStorage.setItem("wsx_shell_lang", lang); } catch {}
+        applyLang();
+      };
 
       if (tauri?.core?.invoke) {
         const info = await tauri.core.invoke("get_desktop_info");
         gatewayUrl = info.gateway_url;
+        engineLabel = info.engine;
         verEl.textContent = `v${info.version}`;
         statusEl.textContent = `${info.engine} · ${gatewayUrl}`;
         openBrowserBtn.onclick = () => tauri.core.invoke("open_in_browser");
       } else {
-        statusEl.textContent = `Browser mode · ${gatewayUrl}`;
-        openBrowserBtn.onclick = () => window.open(gatewayUrl, "_blank");
+        openBrowserBtn.onclick = () => window.open(`${gatewayUrl}/home`, "_blank", "noopener");
       }
 
-      openAppBtn.onclick = () => { if (!openAppBtn.disabled) window.location.href = gatewayUrl; };
+      openAppBtn.onclick = () => { if (!openAppBtn.disabled) window.location.href = `${gatewayUrl}/home`; };
 
       const runUpdateCheck = async () => {
         updateEl.textContent = L.checking;
@@ -125,23 +187,43 @@
       };
       checkUpdateBtn.onclick = runUpdateCheck;
 
+      const renderStatus = (st) => {
+        lastStatus = st;
+        pillApi.className = st.api_reachable ? "pill ok" : (waitingTicks >= 5 ? "pill warn" : "pill");
+        pillApi.textContent = st.api_reachable ? L.apiReady : L.apiWait;
+        pillWeb.className = st.web_reachable ? "pill ok" : "pill";
+        pillWeb.textContent = st.web_reachable ? `Web UI (${st.web_mode}) ✓` : L.webWait;
+        const isReady = st.boot_stage === "ready";
+        openAppBtn.disabled = !isReady;
+        openAppBtn.textContent = isReady ? L.enterBtn : L.waitBtn;
+        if (isReady) {
+          waitingTicks = 0;
+          diagEl.style.display = "none";
+          retryProbeBtn.style.display = "none";
+        } else if (waitingTicks >= 5) {
+          diagEl.innerHTML = L.diag(gatewayUrl);
+          diagEl.style.display = "block";
+          retryProbeBtn.style.display = "inline-block";
+        }
+      };
+
       let redirected = false;
       const poll = async () => {
         try {
           const st = await fetch(`${gatewayUrl}/_core/status`).then(x => x.json());
-          pillApi.className = st.api_reachable ? "pill ok" : "pill";
-          pillApi.textContent = st.api_reachable ? L.apiReady : L.apiWait;
-          pillWeb.className = st.web_reachable ? "pill ok" : "pill";
-          pillWeb.textContent = st.web_reachable ? `Web UI (${st.web_mode}) ✓` : L.webWait;
-          const isReady = st.boot_stage === "ready";
-          openAppBtn.disabled = !isReady;
-          openAppBtn.textContent = isReady ? L.enterBtn : L.waitBtn;
-          if (isReady && !redirected && window.location.origin !== gatewayUrl) {
+          if (st.boot_stage !== "ready") waitingTicks += 1;
+          renderStatus(st);
+          if (st.boot_stage === "ready" && !redirected && window.location.origin !== gatewayUrl) {
             redirected = true;
-            window.location.href = gatewayUrl;
+            window.location.href = `${gatewayUrl}/home`;
           }
-        } catch { /* retry */ }
+        } catch {
+          waitingTicks += 1;
+        }
       };
+      retryProbeBtn.onclick = () => { waitingTicks = 0; poll(); };
+
+      applyLang();
       poll();
       setInterval(poll, 1000);
       runUpdateCheck();

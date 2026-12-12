@@ -102,6 +102,8 @@ export function SpatialOfficeView({
   const avatarsGroupRef = React.useRef<THREE.Group | null>(null);
 
   const [cameraMode, setCameraMode] = React.useState<"orbit" | "third_person" | "first_person">("orbit");
+  const cameraModeRef = React.useRef(cameraMode);
+  cameraModeRef.current = cameraMode;
   const [showEmoteWheel, setShowEmoteWheel] = React.useState(false);
   const [activeEmote, setActiveEmote] = React.useState<string | null>(null);
   const [standupActive, setStandupActive] = React.useState(false);
@@ -116,11 +118,57 @@ export function SpatialOfficeView({
   const seatPointsRef = React.useRef<{ x: number; z: number; ry: number }[]>([]);
   const [failed, setFailed] = React.useState(false);
 
-  // Player live 3D position & smooth walk target (WASD + Click-to-Walk)
+  // Player live 3D position, smooth velocity, jump physics & walk target (Camera-relative WASD + Click-to-Walk)
   const playerPosRef = React.useRef({ x: 0, z: 2.2, yaw: Math.PI });
+  const playerVelRef = React.useRef({ vx: 0, vz: 0, y: 0, vy: 0 });
   const walkTargetRef = React.useRef<{ x: number; z: number } | null>(null);
   const keysRef = React.useRef<Set<string>>(new Set());
   const [hudPos, setHudPos] = React.useState({ x: 0, z: 2.2 });
+
+  const toggleSeat = React.useCallback(() => {
+    setSeated((wasSeated) => {
+      if (!wasSeated && seatPointsRef.current.length > 0) {
+        const p = playerPosRef.current;
+        let best = seatPointsRef.current[0]!;
+        let bestDist = Infinity;
+        for (const s of seatPointsRef.current) {
+          const d = Math.hypot(s.x - p.x, s.z - p.z);
+          if (d < bestDist) {
+            bestDist = d;
+            best = s;
+          }
+        }
+        p.x = best.x;
+        p.z = best.z;
+        p.yaw = best.ry;
+        playerVelRef.current.vx = 0;
+        playerVelRef.current.vz = 0;
+        walkTargetRef.current = null;
+        return true;
+      }
+      return false;
+    });
+  }, []);
+
+  const triggerJump = React.useCallback(() => {
+    setSeated(false);
+    if (playerVelRef.current.y <= 0.01) {
+      playerVelRef.current.vy = 5.4;
+    }
+  }, []);
+
+  const resetCamera = React.useCallback(() => {
+    setCameraMode("orbit");
+    setFocusedMonitor(null);
+    const cam = cameraRef.current;
+    const ctrl = controlsRef.current;
+    const p = playerPosRef.current;
+    if (cam && ctrl) {
+      cam.position.set(p.x, 4.6, p.z + 6.2);
+      ctrl.target.set(p.x, 1.2, p.z);
+      ctrl.update();
+    }
+  }, []);
 
   const tpl = React.useMemo(() => findSteelcaseSpace(spaceConfig.templateId), [spaceConfig.templateId]);
 
@@ -171,31 +219,17 @@ export function SpatialOfficeView({
         return;
       }
       if (k === "f") {
-        setSeated((wasSeated) => {
-          if (!wasSeated && seatPointsRef.current.length > 0) {
-            const p = playerPosRef.current;
-            let best = seatPointsRef.current[0]!;
-            let bestDist = Infinity;
-            for (const s of seatPointsRef.current) {
-              const d = Math.hypot(s.x - p.x, s.z - p.z);
-              if (d < bestDist) {
-                bestDist = d;
-                best = s;
-              }
-            }
-            p.x = best.x;
-            p.z = best.z;
-            p.yaw = best.ry;
-            walkTargetRef.current = null;
-            return true;
-          }
-          return false;
-        });
+        toggleSeat();
         return;
       }
-      if (["w", "a", "s", "d", "shift", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k)) {
+      if (k === " " || e.code === "Space") {
+        e.preventDefault();
+        triggerJump();
+        return;
+      }
+      if (["w", "a", "s", "d", "q", "r", "shift", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k)) {
         keysRef.current.add(k);
-        if (k !== "shift") {
+        if (k !== "shift" && k !== "q" && k !== "r") {
           walkTargetRef.current = null;
           setSeated(false);
         }
@@ -204,13 +238,18 @@ export function SpatialOfficeView({
     const onKeyUp = (e: KeyboardEvent) => {
       keysRef.current.delete(e.key.toLowerCase());
     };
+    const onWindowBlur = () => {
+      keysRef.current.clear();
+    };
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", onWindowBlur);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onWindowBlur);
     };
-  }, []);
+  }, [toggleSeat, triggerJump]);
 
   // Build 3D Steelcase Space + Multi-Monitor Wall + Sand3D Props
   React.useEffect(() => {
@@ -357,6 +396,57 @@ export function SpatialOfficeView({
     // Raycaster: Click floor to walk, click monitor to focus!
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
+    // Animated glowing floor waypoint ring for click-to-walk destination feedback
+    const waypointRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.24, 0.36, 32),
+      new THREE.MeshBasicMaterial({ color: 0x3b82f6, side: THREE.DoubleSide, transparent: true, opacity: 0.85 }),
+    );
+    waypointRing.rotation.x = -Math.PI / 2;
+    waypointRing.position.y = 0.03;
+    waypointRing.visible = false;
+    scene.add(waypointRing);
+
+    const clampAndAvoidTable = (x: number, z: number) => {
+      let nx = Math.max(-W / 2 + 0.75, Math.min(W / 2 - 0.75, x));
+      let nz = Math.max(-D / 2 + 0.75, Math.min(D / 2 - 0.75, z));
+      const tableHalfX = Math.min(W * 0.22, 1.55) + 0.35;
+      const tableHalfZ = Math.min(D * 0.14, 0.85) + 0.35;
+      if (Math.abs(nx) < tableHalfX && Math.abs(nz) < tableHalfZ) {
+        const pushX = tableHalfX - Math.abs(nx);
+        const pushZ = tableHalfZ - Math.abs(nz);
+        if (pushX < pushZ) {
+          nx = nx >= 0 ? tableHalfX : -tableHalfX;
+        } else {
+          nz = nz >= 0 ? tableHalfZ : -tableHalfZ;
+        }
+      }
+      return { x: nx, z: nz };
+    };
+
+    let pointerDownPos: { x: number; y: number } | null = null;
+    const onPointerDown = (ev: PointerEvent) => {
+      if (ev.button === 0) pointerDownPos = { x: ev.clientX, y: ev.clientY };
+    };
+    const onPointerUp = (ev: PointerEvent) => {
+      if (!pointerDownPos || ev.button !== 0) return;
+      const moveDist = Math.hypot(ev.clientX - pointerDownPos.x, ev.clientY - pointerDownPos.y);
+      pointerDownPos = null;
+      if (moveDist > 6) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      if (floorMeshRef.current) {
+        const floorHits = raycaster.intersectObject(floorMeshRef.current, false);
+        if (floorHits[0]) {
+          const pt = floorHits[0].point;
+          walkTargetRef.current = clampAndAvoidTable(pt.x, pt.z);
+          setSeated(false);
+          setFocusedMonitor(null);
+        }
+      }
+    };
+
     const onPointerClick = (ev: MouseEvent) => {
       const rect = renderer.domElement.getBoundingClientRect();
       pointer.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
@@ -382,14 +472,14 @@ export function SpatialOfficeView({
         const floorHits = raycaster.intersectObject(floorMeshRef.current, false);
         if (floorHits[0]) {
           const pt = floorHits[0].point;
-          walkTargetRef.current = {
-            x: Math.max(-W / 2 + 0.9, Math.min(W / 2 - 0.9, pt.x)),
-            z: Math.max(-D / 2 + 0.9, Math.min(D / 2 - 0.9, pt.z)),
-          };
+          walkTargetRef.current = clampAndAvoidTable(pt.x, pt.z);
+          setSeated(false);
           setFocusedMonitor(null);
         }
       }
     };
+    renderer.domElement.addEventListener("pointerdown", onPointerDown);
+    renderer.domElement.addEventListener("pointerup", onPointerUp);
     renderer.domElement.addEventListener("dblclick", onPointerClick);
 
     const resize = () => {
@@ -406,6 +496,9 @@ export function SpatialOfficeView({
     let raf = 0;
     let lastTime = performance.now();
     let lastSyncAt = 0;
+    const tmpDir = new THREE.Vector3();
+    const tmpCamTarget = new THREE.Vector3();
+    const tmpLookTarget = new THREE.Vector3();
 
     const animate = (now: number) => {
       raf = requestAnimationFrame(animate);
@@ -421,45 +514,112 @@ export function SpatialOfficeView({
         if (obj.userData.spin) obj.rotation.y += dt * 1.4;
       });
 
-      // WASD / Shift-to-Sprint / Click-to-Walk smooth locomotion + articulated limb swing
+      // Camera-relative WASD + Shift-to-Sprint + smooth inertia + shortest-angle yaw + Space jump
       const p = playerPosRef.current;
-      let dx = 0;
-      let dz = 0;
-      const sprinting = keysRef.current.has("shift");
-      const speed = sprinting ? 6.2 : 3.6;
-      if (keysRef.current.has("w") || keysRef.current.has("arrowup")) dz -= 1;
-      if (keysRef.current.has("s") || keysRef.current.has("arrowdown")) dz += 1;
-      if (keysRef.current.has("a") || keysRef.current.has("arrowleft")) dx -= 1;
-      if (keysRef.current.has("d") || keysRef.current.has("arrowright")) dx += 1;
+      const vel = playerVelRef.current;
+      const mode = cameraModeRef.current;
 
-      let isMoving = false;
-      if (dx !== 0 || dz !== 0) {
-        isMoving = true;
-        const len = Math.hypot(dx, dz);
-        p.x = Math.max(-W / 2 + 0.8, Math.min(W / 2 - 0.8, p.x + (dx / len) * speed * dt));
-        p.z = Math.max(-D / 2 + 0.8, Math.min(D / 2 - 0.8, p.z + (dz / len) * speed * dt));
-        p.yaw = Math.atan2(dx, dz);
+      if (keysRef.current.has("q")) p.yaw += dt * 2.4;
+      if (keysRef.current.has("r")) p.yaw -= dt * 2.4;
+
+      let inputFwd = 0;
+      let inputRight = 0;
+      const sprinting = keysRef.current.has("shift");
+      const maxSpeed = sprinting ? 6.4 : 3.8;
+      if (keysRef.current.has("w") || keysRef.current.has("arrowup")) inputFwd += 1;
+      if (keysRef.current.has("s") || keysRef.current.has("arrowdown")) inputFwd -= 1;
+      if (keysRef.current.has("d") || keysRef.current.has("arrowright")) inputRight += 1;
+      if (keysRef.current.has("a") || keysRef.current.has("arrowleft")) inputRight -= 1;
+
+      let targetVx = 0;
+      let targetVz = 0;
+      let desiredYaw: number | null = null;
+
+      if (inputFwd !== 0 || inputRight !== 0) {
+        let fwdX = 0;
+        let fwdZ = -1;
+        if (mode === "first_person") {
+          fwdX = Math.sin(p.yaw);
+          fwdZ = Math.cos(p.yaw);
+        } else {
+          camera.getWorldDirection(tmpDir);
+          const flatLen = Math.hypot(tmpDir.x, tmpDir.z);
+          if (flatLen > 0.001) {
+            fwdX = tmpDir.x / flatLen;
+            fwdZ = tmpDir.z / flatLen;
+          }
+        }
+        const rightX = -fwdZ;
+        const rightZ = fwdX;
+        const moveX = fwdX * inputFwd + rightX * inputRight;
+        const moveZ = fwdZ * inputFwd + rightZ * inputRight;
+        const len = Math.hypot(moveX, moveZ) || 1;
+        targetVx = (moveX / len) * maxSpeed;
+        targetVz = (moveZ / len) * maxSpeed;
+        if (mode !== "first_person") {
+          desiredYaw = Math.atan2(targetVx, targetVz);
+        }
       } else if (walkTargetRef.current) {
         const tx = walkTargetRef.current.x - p.x;
         const tz = walkTargetRef.current.z - p.z;
         const dist = Math.hypot(tx, tz);
-        if (dist < 0.12) {
+        if (dist < 0.14) {
           walkTargetRef.current = null;
         } else {
-          isMoving = true;
-          p.x += (tx / dist) * speed * dt;
-          p.z += (tz / dist) * speed * dt;
-          p.yaw = Math.atan2(tx, tz);
+          const approachSpeed = Math.min(maxSpeed, Math.max(1.2, dist * 3.2));
+          targetVx = (tx / dist) * approachSpeed;
+          targetVz = (tz / dist) * approachSpeed;
+          desiredYaw = Math.atan2(tx, tz);
         }
+      }
+
+      const accel = (targetVx !== 0 || targetVz !== 0) ? 14 : 11;
+      const blend = Math.min(1, dt * accel);
+      vel.vx += (targetVx - vel.vx) * blend;
+      vel.vz += (targetVz - vel.vz) * blend;
+      const speedMag = Math.hypot(vel.vx, vel.vz);
+      const isMoving = speedMag > 0.08;
+
+      if (isMoving) {
+        const next = clampAndAvoidTable(p.x + vel.vx * dt, p.z + vel.vz * dt);
+        p.x = next.x;
+        p.z = next.z;
+      }
+
+      if (desiredYaw !== null) {
+        const diff = Math.atan2(Math.sin(desiredYaw - p.yaw), Math.cos(desiredYaw - p.yaw));
+        p.yaw += diff * Math.min(1, dt * 13);
+      }
+
+      // Jump gravity
+      if (vel.y > 0 || vel.vy !== 0) {
+        vel.y += vel.vy * dt;
+        vel.vy -= 18 * dt;
+        if (vel.y <= 0) {
+          vel.y = 0;
+          vel.vy = 0;
+        }
+      }
+
+      // Waypoint ring pulse
+      if (walkTargetRef.current) {
+        waypointRing.visible = true;
+        waypointRing.position.set(walkTargetRef.current.x, 0.03, walkTargetRef.current.z);
+        const ringPulse = 0.85 + Math.sin(now * 0.008) * 0.2;
+        waypointRing.scale.set(ringPulse, ringPulse, 1);
+      } else {
+        waypointRing.visible = false;
       }
 
       const selfObj = avatarsGroup.getObjectByName("self-avatar");
       const tSec = now / 1000;
       const isSeated = seatedRef.current;
       if (selfObj) {
-        selfObj.position.set(p.x, isSeated ? -0.18 : 0, p.z);
+        selfObj.visible = mode !== "first_person";
+        const bob = isMoving && vel.y === 0 ? Math.abs(Math.sin(tSec * (sprinting ? 14 : 9))) * 0.05 : 0;
+        selfObj.position.set(p.x, (isSeated ? -0.18 : 0) + vel.y + bob, p.z);
         selfObj.rotation.y = p.yaw;
-        const swing = isMoving ? Math.sin(tSec * (sprinting ? 14 : 9)) * 0.45 : 0;
+        const swing = isMoving ? Math.sin(tSec * (sprinting ? 14 : 9)) * Math.min(0.55, speedMag * 0.12) : 0;
         const leftLeg = selfObj.getObjectByName("leftLeg");
         const rightLeg = selfObj.getObjectByName("rightLeg");
         const leftArm = selfObj.getObjectByName("leftArm");
@@ -481,12 +641,14 @@ export function SpatialOfficeView({
         }
       });
 
-      if (cameraMode === "third_person") {
-        camera.position.lerp(new THREE.Vector3(p.x - Math.sin(p.yaw) * 4.2, 2.7, p.z - Math.cos(p.yaw) * 4.2), 0.12);
-        controls.target.lerp(new THREE.Vector3(p.x, 1.35, p.z), 0.15);
-      } else if (cameraMode === "first_person") {
-        camera.position.set(p.x, 1.55, p.z);
-        controls.target.set(p.x + Math.sin(p.yaw) * 3, 1.5, p.z + Math.cos(p.yaw) * 3);
+      if (mode === "third_person") {
+        tmpCamTarget.set(p.x - Math.sin(p.yaw) * 4.2, 2.6 + vel.y * 0.5, p.z - Math.cos(p.yaw) * 4.2);
+        tmpLookTarget.set(p.x, 1.35 + vel.y * 0.5, p.z);
+        camera.position.lerp(tmpCamTarget, Math.min(1, dt * 8));
+        controls.target.lerp(tmpLookTarget, Math.min(1, dt * 10));
+      } else if (mode === "first_person") {
+        camera.position.set(p.x, 1.55 + vel.y, p.z);
+        controls.target.set(p.x + Math.sin(p.yaw) * 3, 1.5 + vel.y, p.z + Math.cos(p.yaw) * 3);
       }
 
       if (now - lastSyncAt > 180) {
@@ -515,6 +677,8 @@ export function SpatialOfficeView({
 
     return () => {
       cancelAnimationFrame(raf);
+      renderer.domElement.removeEventListener("pointerdown", onPointerDown);
+      renderer.domElement.removeEventListener("pointerup", onPointerUp);
       renderer.domElement.removeEventListener("dblclick", onPointerClick);
       renderer.domElement.removeEventListener("webglcontextlost", onContextLost);
       renderer.domElement.removeEventListener("webglcontextrestored", onContextRestored);
@@ -527,7 +691,7 @@ export function SpatialOfficeView({
       avatarsGroupRef.current = null;
       if (renderer.domElement.parentNode === container) container.removeChild(renderer.domElement);
     };
-  }, [tpl, spaceConfig, boardObjects, telemetry, cameraMode, yjsClient, roomId]);
+  }, [tpl, spaceConfig, boardObjects, telemetry, yjsClient, roomId]);
 
   // Update dynamic 3D avatars (self + teammates + AI Spatial Host)
   React.useEffect(() => {
@@ -569,7 +733,7 @@ export function SpatialOfficeView({
         speaking: standupActive,
         isAi: true,
       });
-      aiMesh.position.set(tpl.dimensions.width * 0.28, 0, -tpl.dimensions.depth * 0.24);
+      aiMesh.position.set(tpl.dimensions.width * 0.28, 0, -tpl.dimensions.depth * 0.12);
       aiMesh.rotation.y = -0.5;
       group.add(aiMesh);
     }
@@ -709,9 +873,20 @@ export function SpatialOfficeView({
         </button>
       </div>
 
-      {/* Bottom-center Gaming Controls Hint & Emote Wheel */}
-      <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full border border-border/80 bg-background/90 px-3 py-1.5 text-[11px] text-muted-foreground shadow-sm backdrop-blur">
-        <span>WASD/Shift 疾跑 · F 入座 · V 视角 · E 表情 · 双击大屏聚焦</span>
+      {/* Bottom-center Gaming Controls Hint & Quick Avatar Actions */}
+      <div className="absolute bottom-3 left-1/2 flex max-w-[92%] -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full border border-border/80 bg-background/90 px-3 py-1.5 text-[11px] text-muted-foreground shadow-sm backdrop-blur">
+        <span className="hidden 2xl:inline">单击地面走动 · WASD/Shift 疾跑 · Space 跳 · F 入座 · V 视角 · Q/R 转向</span>
+        <span className="hidden lg:inline 2xl:hidden">单击走动 · WASD · Space 跳 · F 座</span>
+        <div className="mx-0.5 hidden h-3.5 w-px bg-border lg:block" />
+        <Button type="button" size="sm" variant={seated ? "secondary" : "ghost"} className="h-6 rounded-full px-2 text-xs" onClick={toggleSeat}>
+          {seated ? "起身" : "入座"}
+        </Button>
+        <Button type="button" size="sm" variant="ghost" className="h-6 rounded-full px-2 text-xs" onClick={triggerJump}>
+          跳跃
+        </Button>
+        <Button type="button" size="sm" variant="ghost" className="h-6 rounded-full px-2 text-xs" onClick={resetCamera}>
+          重置视角
+        </Button>
         <Button type="button" size="sm" variant={showEmoteWheel ? "primary" : "ghost"} className="h-6 gap-1 rounded-full px-2 text-xs" onClick={() => setShowEmoteWheel((v) => !v)}>
           <Smile className="h-3.5 w-3.5" />表情
         </Button>

@@ -23,7 +23,7 @@ export const STEELCASE_20_SPACES: readonly SpatialTemplateSpec[] = [
     size: "S",
     capacity: 2,
     styleLabel: "声学微空间 · 极简专注",
-    description: "借鉴 Steelcase Brody WorkLounge，包裹式声学隔断配双屏数据台，适合深度编码与 1v1 静谧对齐。",
+    description: "包裹式声学隔断配双屏数据台，隔绝视觉与听觉干扰，适合深度编码与 1v1 静谧对齐。",
     dimensions: { width: 8, depth: 7, height: 3.1 },
     palette: { bg: 0xe6ecea, floor: 0xd5ccc0, wall: 0xf2ede4, wood: 0x9b6f4e, accent: 0x3b6e66, rug: 0x9eb2aa, metal: 0x34383d },
     defaultMonitors: [
@@ -112,7 +112,7 @@ export const STEELCASE_20_SPACES: readonly SpatialTemplateSpec[] = [
     templateId: "sc-05-campfires-huddle",
     code: "SC-05",
     name: "Campfire 篝火快闪室",
-    englishName: "Steelcase Campfire Huddle",
+    englishName: "Campfire Huddle Lounge",
     steelcaseZone: "collaborate",
     businessScenario: "project_management",
     posture: "seated",
@@ -120,7 +120,7 @@ export const STEELCASE_20_SPACES: readonly SpatialTemplateSpec[] = [
     size: "M",
     capacity: 4,
     styleLabel: "暖色围坐 · 高频互动",
-    description: "源自 Steelcase Campfire 系列：围绕核心屏幕短距围坐，让 4 人小队在 10 分钟内达成共识。",
+    description: "围绕核心屏幕短距围坐的围炉式布局，让 4 人小队在 10 分钟内达成共识。",
     dimensions: { width: 10.5, depth: 8.5, height: 3.3 },
     palette: { bg: 0xede8e1, floor: 0xdccbb8, wall: 0xf7f1e8, wood: 0xb67b50, accent: 0xd97706, rug: 0xa3b1a8, metal: 0x3b332e },
     defaultMonitors: [
@@ -144,7 +144,7 @@ export const STEELCASE_20_SPACES: readonly SpatialTemplateSpec[] = [
     size: "M",
     capacity: 6,
     styleLabel: "信息平权 · 四屏联动",
-    description: "Steelcase 经典 Media:Scape 空间理念：每位成员直面高密度信息大屏，消除信息不对称。",
+    description: "多屏信息平权协同岛：每位成员直面高密度信息大屏，消除信息不对称。",
     dimensions: { width: 11.5, depth: 9, height: 3.4 },
     palette: { bg: 0xe5edf5, floor: 0xcbd5e1, wall: 0xf1f5f9, wood: 0x7c8a99, accent: 0x2563eb, rug: 0x94a3b8, metal: 0x1e293b },
     defaultMonitors: [
@@ -262,7 +262,7 @@ export const STEELCASE_20_SPACES: readonly SpatialTemplateSpec[] = [
     templateId: "sc-11-workcafe-bistro",
     code: "SC-11",
     name: "WorkCafé 咖啡社交吧",
-    englishName: "Steelcase WorkCafe Bistro",
+    englishName: "WorkCafe Social Bistro",
     steelcaseZone: "social",
     businessScenario: "operations",
     posture: "lounge",
@@ -270,7 +270,7 @@ export const STEELCASE_20_SPACES: readonly SpatialTemplateSpec[] = [
     size: "M",
     capacity: 6,
     styleLabel: "社交催化 · 咖啡厅氛围",
-    description: "Steelcase 标志性 WorkCafé 理论：把咖啡吧台与轻协作区融合，激发跨团队偶遇与非正式创新。",
+    description: "将咖啡吧台与轻协作区自然融合，激发跨团队偶遇与非正式创新灵感。",
     dimensions: { width: 12.5, depth: 9.5, height: 3.5 },
     palette: { bg: 0xf4ece2, floor: 0xdcc7ae, wall: 0xf9f3ea, wood: 0xa66a42, accent: 0xc2410c, rug: 0xc5a889, metal: 0x3b2f2a },
     defaultMonitors: [
@@ -473,7 +473,7 @@ export const STEELCASE_20_SPACES: readonly SpatialTemplateSpec[] = [
     size: "M",
     capacity: 4,
     styleLabel: "低刺激 · 恢复心流",
-    description: "Steelcase Rejuvenate 恢复区理念：柔和灯光与舒适沙发，帮助高强度脑力工作后快速恢复精力。",
+    description: "静谧恢复区设计：柔和灯光与舒适沙发，帮助高强度脑力工作后快速恢复精力。",
     dimensions: { width: 11, depth: 8.5, height: 3.3 },
     palette: { bg: 0xebe8e1, floor: 0xcfc5b7, wall: 0xf5f2eb, wood: 0x8b6244, accent: 0x6b705c, rug: 0xa5a58d, metal: 0x3a3632 },
     defaultMonitors: [
