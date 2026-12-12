@@ -1336,6 +1336,7 @@ const step = (label, fn) => {
 };
 
 const boot = () => {
+  step('regional app links', syncRegionalAppLinks);
   step('diagrams', () => renderDiagrams(pageLang()));
   step('headline', () => splitWords(document.querySelector('[data-split]')));
 
@@ -1361,6 +1362,24 @@ const boot = () => {
   step('language hint', initLangHint);
   step('demo', armDemo);
 };
+
+function syncRegionalAppLinks() {
+  const host = (window.location.hostname || '').toLowerCase();
+  const isCn = host === 'workspacex.cn'
+    || host.endsWith('.workspacex.cn')
+    || host === 'boardx.com.cn'
+    || host.endsWith('.boardx.com.cn');
+  const targetOrigin = isCn ? 'https://app.workspacex.cn' : 'https://app.workspacex.us';
+  document.querySelectorAll('a[href]').forEach((anchor) => {
+    const href = anchor.getAttribute('href');
+    if (!href) return;
+    if (isCn && /^https:\/\/app\.(workspacex\.us|boardx\.com\.cn)(\/|$)/i.test(href)) {
+      anchor.setAttribute('href', href.replace(/^https:\/\/app\.(workspacex\.us|boardx\.com\.cn)/i, targetOrigin));
+    } else if (!isCn && /^https:\/\/app\.(workspacex\.cn|boardx\.com\.cn)(\/|$)/i.test(href)) {
+      anchor.setAttribute('href', href.replace(/^https:\/\/app\.(workspacex\.cn|boardx\.com\.cn)/i, targetOrigin));
+    }
+  });
+}
 
 function armDemo() {
   const host = document.querySelector('[data-demo]');
