@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { reviewAuditSql } from "./author-storage";
 import { WorkSkillStableId } from "@repo/contracts/work-skill-meta";
 import type { z } from "zod";
@@ -234,6 +235,22 @@ export async function catalogMissingAgentSkills(
 }
 export async function catalogLockOrganization(s: TenantSession, orgId: string) {
   await s.query("SELECT id FROM organizations WHERE id=$1 FOR UPDATE", [orgId]);
+}
+/** Idempotent bootstrap for a server-selected chat or AIDT Agent release. */
+export async function catalogEnsureRequiredAgent(
+  s: TenantSession, orgId: string, agentId: string, version: string, actor: string,
+) {
+  await catalogLockOrganization(s, orgId);
+  // An earlier receipt preserves the administrator's subsequent disable or upgrade.
+  const previous = await s.query(
+    "SELECT 1 FROM ai_catalog_enablement_receipts WHERE org_id=$1 AND kind='agent' AND origin_id=$2 LIMIT 1",
+    [orgId,agentId],
+  );
+  if (previous.rows.length || !await catalogPublicationExists(s,"agent",agentId,version)) return;
+  await catalogRecordEnablement(s,orgId,"agent",agentId,version,agentId,version,actor,randomUUID());
+  if ((await catalogMissingAgentSkills(s,agentId,version)).unsatisfied) {
+    throw new Error("CATALOG_DEPENDENCIES_REQUIRE_INSTALLATION");
+  }
 }
 export async function catalogFindEnablement(
   s: TenantSession,

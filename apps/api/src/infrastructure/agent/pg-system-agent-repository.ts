@@ -5,7 +5,7 @@ import type { OrgId } from "../../domain/org-id";
 import { PLATFORM_ORG_ID, toOrgId } from "../../domain/org-id";
 import { ensurePlatformOrgSeeded } from "../skill/ensure-platform-skill-catalog";
 import { catalogMarkManaged, catalogMarkPublished } from "../ai-catalog/catalog-publication-ledger";
-import { catalogLockOrganization, catalogPublicationExists, catalogRecordEnablement, catalogMissingAgentSkills } from "../ai-catalog/catalog-storage";
+import { catalogEnsureRequiredAgent } from "../ai-catalog/catalog-storage";
 import { insertAgentVersionFromDraft } from "./agent-version-insert";
 
 const sha256 = (value: string): string => createHash("sha256").update(value).digest("hex");
@@ -97,19 +97,9 @@ export async function ensureSystemAgent(
   });
   if (template.requiredForConsumer && input.orgId !== platform && release.versionId) {
     const version = release.versionId;
-    await db.withTenant(toOrgId(input.orgId), async session => {
-      await catalogLockOrganization(session, input.orgId);
-      // A replay must respect an administrator's subsequent disable or upgrade.
-      const previous = await session.query(
-        "SELECT 1 FROM ai_catalog_enablement_receipts WHERE org_id=$1 AND kind='agent' AND origin_id=$2 LIMIT 1",
-        [input.orgId, agentId],
-      );
-      if (previous.rows.length || !await catalogPublicationExists(session, "agent", agentId, version)) return;
-      await catalogRecordEnablement(session,input.orgId,"agent",agentId,version,agentId,version,author,randomUUID());
-      if ((await catalogMissingAgentSkills(session, agentId, version)).unsatisfied) {
-        throw new Error("CATALOG_DEPENDENCIES_REQUIRE_INSTALLATION");
-      }
-    });
+    await db.withTenant(toOrgId(input.orgId), s =>
+      catalogEnsureRequiredAgent(s, input.orgId, agentId, version, author),
+    );
   }
   return { agentId, created: release.created };
 }

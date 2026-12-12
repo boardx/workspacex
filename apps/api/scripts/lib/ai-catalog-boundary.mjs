@@ -98,9 +98,13 @@ export function verifyAiCatalogBoundary(root) {
     )
       throw new Error(`ai_catalog_unguarded_service_consumer:${path}`);
 
+    // The canonical default-chat and authorized AIDT bootstrap use only this narrow operation.
+    const catalogImports = path === "src/infrastructure/agent/pg-system-agent-repository.ts"
+      ? text.replace('import { catalogEnsureRequiredAgent } from "../ai-catalog/catalog-storage";', "")
+      : text;
     if (
       /from ["'][^"']*(?:ai-catalog\/author-storage|ai-catalog\/catalog-storage|ai-catalog\/agent-adapter|skill\/ai-catalog-skill-storage)["']/.test(
-        text,
+        catalogImports,
       ) &&
       !allowed.has(path)
     )
