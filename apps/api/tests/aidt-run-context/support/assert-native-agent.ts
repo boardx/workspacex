@@ -1,4 +1,3 @@
-import { catalogRecordEnablement } from "../../../src/infrastructure/ai-catalog/catalog-storage";
 import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import type { DatabasePort } from "../../../src/application/ports/database.port";
@@ -21,15 +20,14 @@ export async function assertNativeAgentPins(db: DatabasePort) {
     for (const stageId of [1, 2, 3, 4, 5, 6, 7] as const) {
       const pin = await f.mountApprovedSkill(stageId === 7 ? "aidt-project-summary" : "aidt-methods",
         stageId === 7 ? "1.0.4" : "1.4.2", aidtNativeAgentStep(stageId).skill);
-      await assert.rejects(repo.ensure(f.actor,{threadId:f.threadId,stageId}),{message:"AIDT_STAGE_UNAVAILABLE"});
-      const release=await db.withTenant(toOrgId(PLATFORM_ORG_ID), async s => (await s.query<{id:string;version:string}>(
-        "SELECT a.id,v.id AS version FROM agents a JOIN agent_versions v ON v.id=a.published_version_id WHERE a.stable_name LIKE $1 AND v.skill_version_ids=ARRAY[$2]::text[]",
-        [`aidt-guide-v1-${stageId}-%`,pin.versionId])).rows[0]!);
-      await db.withTenant(toOrgId(f.orgId),s=>catalogRecordEnablement(s,f.orgId,"agent",release.id,release.version,release.id,release.version,f.importerId,randomUUID()));
       const [first, second] = await Promise.all([repo.ensure(f.actor, { threadId: f.threadId, stageId }), repo.ensure(f.actor, { threadId: f.threadId, stageId })]);
       assert.ok(first); assert.equal(second, first); ids.add(first!);
       assert.equal(await repo.accepts(f.orgId, first!), true);
       assert.equal(await repo.accepts(f.otherOrgId, first!), false);
+      const enabled = await asApp(f.orgId,s=>s.query(
+        "SELECT e.origin_version_id FROM ai_catalog_enablements e JOIN agents a ON a.id=e.origin_id WHERE e.org_id=$1 AND e.kind='agent' AND e.origin_id=$2 AND e.origin_version_id=a.published_version_id",
+        [f.orgId,first]));
+      assert.equal(enabled.rows.length, 1);
       const version = await asApp(f.orgId, s => s.query<{ id: string; skill_version_ids: string[]; catalog_source: string; publication: string }>(
         `SELECT v.id,v.skill_version_ids,v.catalog_source,p.entity_id AS publication FROM agents a JOIN agent_versions v ON v.id=a.published_version_id
          JOIN ai_catalog_publications p ON p.kind='agent' AND p.entity_id=a.id AND p.version_id=v.id WHERE a.org_id IS NULL AND a.id=$1`, [first]));

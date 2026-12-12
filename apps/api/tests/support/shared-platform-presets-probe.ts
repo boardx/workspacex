@@ -1,5 +1,6 @@
 // @global-scope-fixture table:auth_bootstrap_state: The calling PGlite test destroys its private database after the probe.
 // @global-scope-fixture table:credentials: the migration test removes its disposable PGlite directory in finally.
+import { PgPublishedAgentReader } from "../../src/infrastructure/chat/pg-chat-message-command-repository";
 import { verifyCatalogAuthoring } from "./catalog-authoring-probe";
 import { assertSharedSkillFiles } from "./shared-skill-files-probe";
 import { assertNativeAgentPins } from "../aidt-run-context/support/assert-native-agent";
@@ -48,15 +49,16 @@ async function main() {
       const orgId = organizationCreationId(userId, requestId);
       await repo.create({ userId, requestId, orgName });
       orgs.push(orgId);
-      // Listing an offer reveals release metadata. Member runtime access starts at enablement.
+      await repo.create({userId,requestId,orgName});
+      const defaultId = await new PgPublishedAgentReader(app).resolveDefaultAgentId(orgId);
+      assert.ok(defaultId);
       await app.withTenant(orgId, async s => {
-        const offers = await s.query<{entity_id:string;version_id:string}>(
-          "SELECT entity_id,version_id FROM ai_catalog_offers('agent') WHERE available");
-        assert.ok(offers.rows.length > 0);
-        for (const row of offers.rows) {
-          assert.equal(await s.query("SELECT 1 FROM agent_versions WHERE id=$1",[row.version_id]).then(r=>r.rows.length),0);
-          await storage.catalogRecordEnablement(s, orgId, "agent", row.entity_id,row.version_id,row.entity_id,row.version_id,userId,randomUUID());
-        }
+        const enabled = await s.query<{origin_id:string}>("SELECT origin_id FROM ai_catalog_enablements WHERE org_id=$1 AND kind='agent'",[orgId]);
+        assert.deepEqual(enabled.rows,[{origin_id:defaultId}]);
+        assert.equal((await s.query("SELECT 1 FROM ai_catalog_enablement_receipts WHERE org_id=$1 AND origin_id=$2",[orgId,defaultId])).rows.length,1);
+        const offers=await s.query<{entity_id:string;version_id:string}>("SELECT entity_id,version_id FROM ai_catalog_offers('agent') WHERE available AND entity_id<>$1",[defaultId]);
+        assert.ok(offers.rows.length>0);
+        for (const row of offers.rows) assert.equal((await s.query("SELECT 1 FROM agent_versions WHERE id=$1",[row.version_id])).rows.length,0);
       });
       const result = await app.withTenant(orgId, s => s.query<{id:string; version:string}>(
         `SELECT a.id, v.id AS version FROM agents a JOIN agent_versions v ON v.id=a.published_version_id

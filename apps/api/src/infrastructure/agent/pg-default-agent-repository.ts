@@ -56,6 +56,7 @@ export function resolveDeepAgentModel(): { readonly provider: string; readonly m
 
 export const DEFAULT_AGENT_TEMPLATE: SystemAgentTemplate = {
   stableName: DEFAULT_AGENT_STABLE_NAME,
+  requiredForConsumer: true,
   name: DEFAULT_AGENT_NAME,
   abbr: "通用",
   duty: "通用对话与任务协助，新组织的默认可聊 agent",

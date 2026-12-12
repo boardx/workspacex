@@ -34,7 +34,7 @@ export class PgAidtNativeAgentRepository implements AidtNativeAgents {
       stableName: stableName(input.stageId, versionId), name: `AIDT · ${step.title}`, abbr: "AIDT",
       duty: `引导完成${step.title}，由步骤状态图保留信息与收轮决定`, roleLabel: "设计思维引导师",
       instructions: aidtNativeAgentInstructions(input.stageId), lockKey: 727000 + input.stageId,
-      skillVersionIds: [versionId], catalogSource: "official", resolveModel: DEFAULT_AGENT_TEMPLATE.resolveModel,
+      requiredForConsumer: true, skillVersionIds: [versionId], catalogSource: "official", resolveModel: DEFAULT_AGENT_TEMPLATE.resolveModel,
     }, { orgId: actor.orgId, actorId: actor.userId, now: new Date() });
     if (!await this.accepts(actor.orgId, result.agentId)) throw new AidtStageError("AIDT_STAGE_UNAVAILABLE");
     return result.agentId;

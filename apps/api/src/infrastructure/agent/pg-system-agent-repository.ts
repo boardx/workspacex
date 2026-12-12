@@ -5,6 +5,7 @@ import type { OrgId } from "../../domain/org-id";
 import { PLATFORM_ORG_ID, toOrgId } from "../../domain/org-id";
 import { ensurePlatformOrgSeeded } from "../skill/ensure-platform-skill-catalog";
 import { catalogMarkManaged, catalogMarkPublished } from "../ai-catalog/catalog-publication-ledger";
+import { catalogLockOrganization, catalogPublicationExists, catalogRecordEnablement, catalogMissingAgentSkills } from "../ai-catalog/catalog-storage";
 import { insertAgentVersionFromDraft } from "./agent-version-insert";
 
 const sha256 = (value: string): string => createHash("sha256").update(value).digest("hex");
@@ -16,6 +17,8 @@ export function systemAgentId(stableName: string): string {
 /** Server-authored preset used for the shared catalog definition and its frozen version. */
 export interface SystemAgentTemplate {
   readonly stableName: string;
+  /** Only presets required by normal chat or the authorized AIDT stage bootstrap. */
+  readonly requiredForConsumer?: true;
   readonly name: string;
   /**
    * roster 展示用的缩写与职责（#619 收敛后 `capability_listings` 的
@@ -62,12 +65,12 @@ export async function ensureSystemAgent(
     s.query("SELECT id FROM organizations WHERE id=$1", [platform]),
   );
   if (existingPlatform.rows.length === 0) await ensurePlatformOrgSeeded();
-  return db.withTenant(platform, async (s) => {
+  const release = await db.withTenant(platform, async (s) => {
     await s.query("SELECT pg_advisory_xact_lock(hashtextextended($1, $2))", [agentId, template.lockKey]);
-    const existing = await s.query<{ id: string }>(
-      "SELECT id FROM agents WHERE org_id IS NULL AND id=$1", [agentId],
+    const existing = await s.query<{ id: string; published_version_id: string | null }>(
+      "SELECT id,published_version_id FROM agents WHERE org_id IS NULL AND id=$1", [agentId],
     );
-    if (existing.rows.length) return { agentId, created: false };
+    if (existing.rows.length) return { versionId: existing.rows[0]!.published_version_id, created: false };
 
     const versionId = `agent-version-${randomUUID()}`;
     const nowIso = input.now.toISOString();
@@ -90,8 +93,25 @@ export async function ensureSystemAgent(
     );
     await catalogMarkManaged(s, "agent", agentId);
     await catalogMarkPublished(s, "agent", agentId, versionId, author);
-    return { agentId, created: true };
+    return { versionId, created: true };
   });
+  if (template.requiredForConsumer && input.orgId !== platform && release.versionId) {
+    const version = release.versionId;
+    await db.withTenant(toOrgId(input.orgId), async session => {
+      await catalogLockOrganization(session, input.orgId);
+      // A replay must respect an administrator's subsequent disable or upgrade.
+      const previous = await session.query(
+        "SELECT 1 FROM ai_catalog_enablement_receipts WHERE org_id=$1 AND kind='agent' AND origin_id=$2 LIMIT 1",
+        [input.orgId, agentId],
+      );
+      if (previous.rows.length || !await catalogPublicationExists(session, "agent", agentId, version)) return;
+      await catalogRecordEnablement(session,input.orgId,"agent",agentId,version,agentId,version,author,randomUUID());
+      if ((await catalogMissingAgentSkills(session, agentId, version)).unsatisfied) {
+        throw new Error("CATALOG_DEPENDENCIES_REQUIRE_INSTALLATION");
+      }
+    });
+  }
+  return { agentId, created: release.created };
 }
 
 /** Re-exported so callers don't need a second import just for the type. */
