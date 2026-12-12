@@ -5,7 +5,7 @@ import { projectWorkspaceHref } from "@/lib/project-aidt";
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Bot, MessageSquarePlus, Sparkles } from "lucide-react";
+import { ArrowRight, Bot, MessageSquarePlus, Presentation, Send, Sparkles } from "lucide-react";
 import { DigitalHumanPortrait } from "./digital-human-portrait";
 import { useOptionalFeedback } from "@/components/feedback/feedback-provider";
 import { QUICK_ACTION_CATALOG } from "@/lib/home-config-catalog";
@@ -48,6 +48,47 @@ export function QuickActionsGrid({ actions }: { actions: HomeConfig["quickAction
       {items.map(({ key, item: { href, icon: Icon, key: navigationKey, label } }) => (
         <ModuleEntryCard key={key} href={href} testId={`home-quick-action-${key}`}
           icon={<Icon aria-hidden className="h-4 w-4" />} label={navigationLabel(navigationKey, label, t)} description={t(`action.${key}.description`)} />
+      ))}
+    </ModuleEntryGrid>
+  );
+}
+
+/** Direct workspace shortcuts for Canvas whiteboard & Workspace Messaging / 3D Space when not already enabled in quickActions. */
+export function CollaborationQuickEntries({ actions }: { actions: HomeConfig["quickActions"] }) {
+  const { locale } = useI18n();
+  const hasBoard = actions.some((a) => a.enabled && a.key === "board");
+  const isZh = locale === "zh-CN";
+  const entries = [
+    ...(!hasBoard
+      ? [{
+          key: "canvas",
+          href: "/canvas",
+          testId: "home-quick-entry-canvas",
+          icon: <Presentation aria-hidden className="h-4 w-4" />,
+          label: isZh ? "白板" : "Whiteboard",
+          description: isZh ? "自由画布、推演白板与流程图协作" : "Visual whiteboard & collaborative diagram canvas",
+        }]
+      : []),
+    {
+      key: "messages",
+      href: "/workspace/messages",
+      testId: "home-quick-entry-messages",
+      icon: <Send aria-hidden className="h-4 w-4" />,
+      label: isZh ? "消息与 3D 空间" : "Messages & 3D Space",
+      description: isZh ? "工作区即时消息、语音房间与 3D 办公空间" : "Workspace messaging, voice huddles & 3D office space",
+    },
+  ];
+  return (
+    <ModuleEntryGrid label={isZh ? "协作直达" : "Workspace Shortcuts"} testId="home-collab-quick-entries" compact>
+      {entries.map((entry) => (
+        <ModuleEntryCard
+          key={entry.key}
+          href={entry.href}
+          testId={entry.testId}
+          icon={entry.icon}
+          label={entry.label}
+          description={entry.description}
+        />
       ))}
     </ModuleEntryGrid>
   );

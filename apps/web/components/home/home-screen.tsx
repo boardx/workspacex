@@ -8,7 +8,7 @@ import { homeThemeStyle } from "@/lib/home-theme";
 import { HomeBanner } from "./home-banner";
 import { useHomeTasks, useHomeWork } from "./use-home-work";
 import {
-  AgentsStrip, CapabilityRecommendations, CurrentTasksSection, FeedbackRow, QuickActionsGrid, RecentWorkSection,
+  AgentsStrip, CapabilityRecommendations, CollaborationQuickEntries, CurrentTasksSection, FeedbackRow, QuickActionsGrid, RecentWorkSection,
 } from "./home-sections";
 
 /**
@@ -41,7 +41,15 @@ export function HomeView({
   const hasRecentWork = showRecent && [work.threads, work.projects, work.research, work.interviews, work.surveys]
     .some((load) => load.status === "ready" && load.items.length > 0);
   const sections = [
-    { key: "quick", content: <QuickActionsGrid actions={c.quickActions} /> },
+    {
+      key: "quick",
+      content: (
+        <div className="flex flex-col gap-3">
+          <QuickActionsGrid actions={c.quickActions} />
+          <CollaborationQuickEntries actions={c.quickActions} />
+        </div>
+      ),
+    },
     { key: "recent", content: showRecent && <RecentWorkSection work={work} /> },
   ];
   if (hasRecentWork) sections.reverse();
