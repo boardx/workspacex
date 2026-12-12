@@ -131,7 +131,8 @@ def create_app(runtime: Runtime | None = None) -> Starlette:
     async def state(request: Request):
         thread_id = request.path_params["thread_id"]
         try: snapshot, latest = await thread_snapshot(request, thread_id)
-        except Exception: return JSONResponse({"detail": "not found"}, status_code=404)
+        except (LookupError, KeyError): return JSONResponse({"detail": "not found"}, status_code=404)
+        except Exception as exc: return JSONResponse({"detail": f"state_unavailable: {type(exc).__name__}"}, status_code=500)
         tasks = [{"id": getattr(task, "id", None), "interrupts": _wire(getattr(task, "interrupts", ())) } for task in (getattr(snapshot, "tasks", ()) or ())]
         return JSONResponse({"values": _wire(getattr(snapshot, "values", {})), "next": list(getattr(snapshot, "next", ()) or ()), "tasks": tasks,
             "metadata": {"run_id": latest["run_id"], "langgraph_run_id": latest["run_id"]} if latest else {}})

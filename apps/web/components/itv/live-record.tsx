@@ -1,3 +1,6 @@
+"use client";
+
+import * as React from "react";
 import { CheckCircle2, CircleDot, Circle, ShieldOff, Sparkles, AlertTriangle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -19,6 +22,7 @@ import {
  *   AI 副驾驶给追问建议/偏见提醒，但「勾选权在你」——确认后才进正式证据库。
  */
 export function LiveRecord({ state, view }: { state: UiState; view: ItvView }) {
+  const [followupsAdded, setFollowupsAdded] = React.useState(false);
   const cp = RECORD_COPILOT;
   return (
     <section className="flex flex-col gap-3 p-5" data-testid="itv-live-record">
@@ -126,8 +130,14 @@ export function LiveRecord({ state, view }: { state: UiState; view: ItvView }) {
                     <span className="text-10 text-background-foreground">{f}</span>
                   </div>
                 ))}
-                <Button size="xs" variant="outline" className="mt-2" disabled={view !== "researcher"}>
-                  把这 2 条加入提纲 v5
+                <Button
+                  size="xs"
+                  variant={followupsAdded ? "secondary" : "outline"}
+                  className="mt-2"
+                  disabled={view !== "researcher" || followupsAdded}
+                  onClick={() => setFollowupsAdded(true)}
+                >
+                  {followupsAdded ? "已加入提纲 v5 ✓" : "把这 2 条加入提纲 v5"}
                 </Button>
               </div>
               <p className="rounded-md border border-border-subtle bg-panel px-2 py-1.5 text-10 text-muted-foreground">
