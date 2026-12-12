@@ -76,10 +76,55 @@ interface WorkspaceXDesktopBridge {
   } | null>;
 }
 
+interface TauriGlobalBridge {
+  core?: {
+    invoke?: <T = unknown>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
+  };
+}
+
 function getDesktopBridge(): WorkspaceXDesktopBridge | null {
   if (typeof window === "undefined") return null;
-  const w = window as unknown as { workspaceXDesktop?: WorkspaceXDesktopBridge };
-  return w.workspaceXDesktop ?? null;
+  const w = window as unknown as {
+    workspaceXDesktop?: WorkspaceXDesktopBridge;
+    __TAURI__?: TauriGlobalBridge;
+  };
+  if (w.workspaceXDesktop) return w.workspaceXDesktop;
+  const invoke = w.__TAURI__?.core?.invoke;
+  if (!invoke) return null;
+  const platform = detectClientPlatform();
+  return {
+    getDesktopVersion: async () => {
+      const info = await invoke<{ version: string; engine: string }>("get_desktop_info").catch(() => null);
+      if (!info?.version) return null;
+      return { version: info.version, label: `v${info.version}`, platform };
+    },
+    checkDesktopUpdate: async () => {
+      const r = await invoke<{
+        ok: boolean;
+        current_version: string;
+        latest_version?: string | null;
+        update_available: boolean;
+        download_url?: string | null;
+        sha256?: string | null;
+        release_date?: string | null;
+        notes?: string | null;
+        error?: string | null;
+      }>("check_for_update").catch(() => null);
+      if (!r) return null;
+      return {
+        currentVersion: r.current_version,
+        label: `v${r.current_version}`,
+        platform,
+        latestVersion: r.latest_version ?? r.current_version,
+        hasUpdate: r.update_available,
+        notes: r.notes ?? "",
+        releaseDate: r.release_date ?? "",
+        downloadUrl: r.download_url ?? "",
+        sha256: r.sha256 ?? "",
+        error: r.error ?? undefined,
+      };
+    },
+  };
 }
 
 export function parseSemver(raw: string): [number, number, number] {

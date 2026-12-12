@@ -398,6 +398,10 @@ export function SpatialOfficeView({
 
     const animate = (now: number) => {
       raf = requestAnimationFrame(animate);
+      if (typeof document !== "undefined" && document.hidden) {
+        lastTime = now;
+        return;
+      }
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
 

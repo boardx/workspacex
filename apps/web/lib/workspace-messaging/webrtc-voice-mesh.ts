@@ -33,10 +33,27 @@ interface PeerChannel {
   pannerNode: StereoPannerNode | null;
 }
 
-const DEFAULT_ICE_SERVERS: RTCIceServer[] = [
-  { urls: "stun:stun.l.google.com:19302" },
-  { urls: "stun:stun1.l.google.com:19302" },
-];
+function resolveDefaultIceServers(): RTCIceServer[] {
+  const custom = typeof process !== "undefined" ? process.env.NEXT_PUBLIC_WEBRTC_ICE_SERVERS : undefined;
+  if (custom) {
+    try {
+      const parsed = JSON.parse(custom);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed as RTCIceServer[];
+    } catch {
+      // ignore malformed env override
+    }
+  }
+  return [
+    // CN-accessible STUN servers first (Google STUN is blocked in mainland China)
+    { urls: "stun:stun.miwifi.com:3478" },
+    { urls: "stun:stun.qq.com:3478" },
+    { urls: "stun:stun.cloudflare.com:3478" },
+    { urls: "stun:stun.l.google.com:19302" },
+    { urls: "stun:stun1.l.google.com:19302" },
+  ];
+}
+
+const DEFAULT_ICE_SERVERS: RTCIceServer[] = resolveDefaultIceServers();
 
 /**
  * Computes realistic 3D spatial audio gain & stereo pan from two world (x, z) positions
@@ -154,6 +171,31 @@ export class WebRtcVoiceMesh {
     }
 
     this.statsTimer = setInterval(() => void this.sampleStats(), 3_000);
+  }
+
+  /**
+   * Synchronize active peer connections when participants join or leave a room/huddle
+   * after initial join, ensuring late joiners establish audio cleanly.
+   */
+  syncPeers(currentPeerIds: readonly string[]): void {
+    if (!this.state.joined) return;
+    const active = new Set(currentPeerIds.filter((id) => id && id !== this.selfUserId));
+    for (const [peerId, ch] of this.peers.entries()) {
+      if (!active.has(peerId)) {
+        try { ch.pc.close(); } catch { /* ignore */ }
+        if (ch.audioEl) {
+          ch.audioEl.srcObject = null;
+          ch.audioEl.remove();
+        }
+        this.peers.delete(peerId);
+      }
+    }
+    for (const peerId of active) {
+      if (!this.peers.has(peerId) && this.selfUserId < peerId) {
+        void this.initiateOffer(peerId);
+      }
+    }
+    this.emit({ peerCount: this.peers.size });
   }
 
   async setMuted(muted: boolean): Promise<void> {

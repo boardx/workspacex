@@ -15,7 +15,8 @@ import { toOrgId } from "../../domain/org-id";
 const CANONICAL_PATH=/^\/recording\/realtime-asr\/sessions\/([^/?]+)\/captures\/([^/?]+)\/stream$/;
 const ROUTED_ALIAS_PATH=/^\/recording\/sessions\/([^/?]+)\/asr-stream$/;
 type Frame=typeof C.RealtimeAsrServerEvent._type;
-const MAX_PROVIDER_STARTUP_AUDIO_BYTES=32_000;
+// 6s startup buffer (16kHz PCM16 mono = 32 KB/s) to absorb WAN latency or local ASR cold start.
+const MAX_PROVIDER_STARTUP_AUDIO_BYTES=192_000;
 export interface PersonalRealtimeAsrObservation {
   readonly captureId:string; readonly outcome:"completed"|"failed";
   readonly providerOpenMs:number|null; readonly firstAudioMs:number|null;
