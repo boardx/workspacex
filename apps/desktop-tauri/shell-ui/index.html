@@ -32,7 +32,10 @@
     button:disabled { opacity: 0.45; cursor: not-allowed; }
     button.secondary { background: #222b3d; color: #dbe5f5; }
     #status { margin-top: 16px; font-size: 12px; color: #7ee787; font-family: ui-monospace, monospace; word-break: break-all; }
-    #update { margin-top: 8px; font-size: 12px; color: #93c5fd; }
+    #update { margin-top: 8px; font-size: 12px; color: #93c5fd; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    #update a, #release-info a { color: #60a5fa; text-decoration: underline; text-underline-offset: 2px; font-weight: 600; }
+    #release-info { display: none; margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: #161e2e; border: 1px solid #2b3a55; font-size: 12px; color: #cbd5e1; line-height: 1.55; }
+    #release-notes { margin-top: 4px; white-space: pre-wrap; color: #9aa7bd; }
     #diag { display: none; margin-top: 14px; padding: 12px 14px; border-radius: 10px; background: #1a2130; border: 1px solid #334155; font-size: 12px; color: #cbd5e1; line-height: 1.55; }
     #diag code { color: #93c5fd; font-family: ui-monospace, monospace; }
   </style>
@@ -60,6 +63,10 @@
     </div>
     <div id="status">正在连接 workspacex-core…</div>
     <div id="update"></div>
+    <div id="release-info">
+      <div id="release-header"></div>
+      <div id="release-notes"></div>
+    </div>
     <div id="diag"></div>
   </main>
   <script>
@@ -67,6 +74,9 @@
       const subtitleEl = document.getElementById("subtitle");
       const statusEl = document.getElementById("status");
       const updateEl = document.getElementById("update");
+      const releaseInfoEl = document.getElementById("release-info");
+      const releaseHeaderEl = document.getElementById("release-header");
+      const releaseNotesEl = document.getElementById("release-notes");
       const diagEl = document.getElementById("diag");
       const verEl = document.getElementById("ver");
       const langToggleBtn = document.getElementById("lang-toggle");
@@ -94,6 +104,9 @@
           browserMode: "浏览器模式",
           latest: (v) => `已是最新版本 v${v}`,
           found: (n, c) => `发现新版本 v${n}（当前 v${c}）`,
+          downloadNew: (n) => `下载 v${n} 安装包`,
+          downloadCenter: "客户端下载页",
+          notesTitle: "更新日志摘要：",
           diag: (u) => `本地 API 尚未就绪（已等待超过 5 秒）。若为开发/独立模式，请确认 <code>pnpm --filter @repo/local-runtime up</code> 已启动，或点击「重新检测」刷新状态（网关：<code>${u}</code>）。`,
         },
         en: {
@@ -112,6 +125,9 @@
           browserMode: "Browser mode",
           latest: (v) => `Up to date (v${v})`,
           found: (n, c) => `Update available: v${n} (current v${c})`,
+          downloadNew: (n) => `Download v${n}`,
+          downloadCenter: "Downloads",
+          notesTitle: "Release notes:",
           diag: (u) => `Local API has not responded yet (>5s). In standalone/dev mode, ensure <code>pnpm --filter @repo/local-runtime up</code> is running, or click Retry Probe (gateway: <code>${u}</code>).`,
         },
       };
@@ -122,11 +138,59 @@
         : ((navigator.language || "zh").toLowerCase().startsWith("zh") ? "zh" : "en");
       let L = I18N[lang];
 
+      const DOWNLOAD_PORTAL = "https://files.workspacex.cn/workspacex/";
       const tauri = window.__TAURI__;
       let gatewayUrl = window.location.origin;
       let engineLabel = null;
       let lastStatus = null;
+      let lastUpdate = null;
       let waitingTicks = 0;
+
+      const renderUpdate = (r) => {
+        updateEl.textContent = "";
+        releaseInfoEl.style.display = "none";
+        releaseHeaderEl.textContent = "";
+        releaseNotesEl.textContent = "";
+        const msg = document.createElement("span");
+        const portalLink = document.createElement("a");
+        portalLink.href = DOWNLOAD_PORTAL;
+        portalLink.target = "_blank";
+        portalLink.rel = "noopener noreferrer";
+        portalLink.textContent = L.downloadCenter;
+
+        if (!r) {
+          msg.textContent = L.offline;
+          updateEl.append(msg, portalLink);
+          return;
+        }
+        if (!r.ok) {
+          msg.textContent = `${L.offline} (${r.error || "offline"})`;
+          updateEl.append(msg, portalLink);
+          return;
+        }
+        if (r.update_available) {
+          msg.textContent = L.found(r.latest_version, r.current_version);
+          const dlLink = document.createElement("a");
+          dlLink.href = r.download_url || DOWNLOAD_PORTAL;
+          dlLink.target = "_blank";
+          dlLink.rel = "noopener noreferrer";
+          dlLink.textContent = L.downloadNew(r.latest_version);
+          updateEl.append(msg, dlLink, portalLink);
+          if (r.notes || r.release_date) {
+            releaseHeaderEl.textContent = r.release_date ? `${L.notesTitle} (${r.release_date})` : L.notesTitle;
+            releaseNotesEl.textContent = r.notes || "";
+            releaseInfoEl.style.display = "block";
+          }
+          return;
+        }
+        msg.textContent = L.latest(r.current_version);
+        updateEl.append(msg, portalLink);
+        if (r.notes) {
+          releaseHeaderEl.textContent = r.release_date ? `${L.notesTitle} (${r.release_date})` : L.notesTitle;
+          releaseNotesEl.textContent = r.notes;
+          releaseInfoEl.style.display = "block";
+        }
+      };
 
       const applyLang = () => {
         L = I18N[lang];
@@ -148,6 +212,9 @@
         }
         if (diagEl.style.display === "block") {
           diagEl.innerHTML = L.diag(gatewayUrl);
+        }
+        if (lastUpdate !== null) {
+          renderUpdate(lastUpdate);
         }
       };
 
@@ -174,15 +241,11 @@
         updateEl.textContent = L.checking;
         try {
           const r = await fetch(`${gatewayUrl}/_core/update-check`).then(x => x.json());
-          if (!r.ok) {
-            updateEl.textContent = `${L.offline} (${r.error || "offline"})`;
-          } else if (r.update_available) {
-            updateEl.textContent = L.found(r.latest_version, r.current_version);
-          } else {
-            updateEl.textContent = L.latest(r.current_version);
-          }
+          lastUpdate = r;
+          renderUpdate(r);
         } catch {
-          updateEl.textContent = L.offline;
+          lastUpdate = false;
+          renderUpdate(null);
         }
       };
       checkUpdateBtn.onclick = runUpdateCheck;
