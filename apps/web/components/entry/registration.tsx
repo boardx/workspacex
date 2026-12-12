@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AuthShell } from "@/components/entry/auth-shell";
+import { readPendingOutbox } from "@/lib/workspace-messaging/local-sync-outbox";
 
 /**
  * open-self-serve-registration delta（issue #1929，design-signoff 已裁①②③④⑤）——
@@ -78,6 +79,15 @@ export function Registration() {
   const [resending, setResending] = React.useState(false);
   const [cooling, setCooling] = React.useState(false);
   const [resendFailed, setResendFailed] = React.useState(false);
+  const [pendingClaimCount, setPendingClaimCount] = React.useState(0);
+  const [fromClaimFlow, setFromClaimFlow] = React.useState(false);
+
+  React.useEffect(() => {
+    setPendingClaimCount(readPendingOutbox().length);
+    if (typeof window !== "undefined") {
+      setFromClaimFlow(new URLSearchParams(window.location.search).get("claim") === "1");
+    }
+  }, []);
 
   React.useEffect(() => {
     if (!cooling) return;
@@ -216,6 +226,19 @@ export function Registration() {
       }
       footer={
         <div className="flex flex-col gap-2">
+          {(fromClaimFlow || pendingClaimCount > 0) && (
+            <div
+              data-testid="registration-guest-claim-banner"
+              className="rounded-lg border border-primary/30 bg-primary/10 px-3 py-2 text-12 text-foreground"
+            >
+              <strong className="font-semibold text-primary">本地创作安全保留</strong>
+              <p className="mt-0.5 text-11 text-muted-foreground">
+                {pendingClaimCount > 0
+                  ? `检测到本机暂存的 ${pendingClaimCount} 项离线创作，注册并登录后可一键认领同步到云端账号。`
+                  : "注册并登录后，你在免登录本地模式下的白板、3D 空间与草稿均可无缝认领到云端。"}
+              </p>
+            </div>
+          )}
           <p>
             {t("account.register.haveAccount")}{" "}
             <a href="/login" className="font-medium text-primary underline-offset-4 transition-colors duration-base hover:underline">{t("ui.backToSignIn")}</a>
