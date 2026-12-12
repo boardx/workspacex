@@ -141,11 +141,12 @@ for (const kind of ["agent", "skill"] as const) {
     async ({ browser, baseURL }, info) => {
       const contexts: BrowserContext[] = [];
       try {
-        const [author, colleague, reviewer, tenant] = await Promise.all(
-          (["AUTHOR", "COLLEAGUE", "REVIEWER", "TENANT"] as const).map(
-            (actor) => login(browser, contexts, baseURL!, actor),
-          ),
-        );
+        const [author, colleague, reviewer, tenant] = await Promise.all([
+          login(browser, contexts, baseURL!, "AUTHOR"),
+          login(browser, contexts, baseURL!, "COLLEAGUE"),
+          login(browser, contexts, baseURL!, "REVIEWER"),
+          login(browser, contexts, baseURL!, "TENANT"),
+        ]);
         expect(
           new Set([
             author.userId,
@@ -289,11 +290,11 @@ for (const kind of ["agent", "skill"] as const) {
     async ({ browser, baseURL }) => {
       const contexts: BrowserContext[] = [];
       try {
-        const [operator, selected, excluded] = await Promise.all(
-          (["REVIEWER", "TENANT", "AUTHOR"] as const).map((actor) =>
-            login(browser, contexts, baseURL!, actor),
-          ),
-        );
+        const [operator, selected, excluded] = await Promise.all([
+          login(browser, contexts, baseURL!, "REVIEWER"),
+          login(browser, contexts, baseURL!, "TENANT"),
+          login(browser, contexts, baseURL!, "AUTHOR"),
+        ]);
         expect(selected.currentOrgId).not.toBe(excluded.currentOrgId);
         const name = "qa-platform-" + kind + "-" + randomUUID().slice(0, 12);
         const prefix = "platform-" + kind;
