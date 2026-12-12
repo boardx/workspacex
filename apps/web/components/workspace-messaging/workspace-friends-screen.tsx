@@ -121,7 +121,7 @@ const SpatialOfficeView = dynamic(
     ssr: false,
     loading: () => (
       <div role="status" className="grid h-full place-items-center text-sm text-muted-foreground">
-        正在载入 Steelcase 3D 办公空间…
+        正在载入 3D 智能办公空间…
       </div>
     ),
   },

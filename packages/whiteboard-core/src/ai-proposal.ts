@@ -54,8 +54,10 @@ export class WhiteboardAIProposalManager {
     if (Date.parse(proposal.expiresAt) <= this.now().getTime()) throw new Error('BOARD_AI_PROPOSAL_EXPIRED');
     const current = new Map(this.kernel.objects().map(object => [object.id, digestWhiteboardObject(object)]));
     for (const [objectId, digest] of Object.entries(proposal.baseObjectDigests)) if (current.get(objectId) !== digest) throw new Error('BOARD_AI_PROPOSAL_CONFLICT');
+    // Rebase onto current revision when all referenced target objects are unmodified
+    // (avoids rejecting AI proposals due to unrelated concurrent edits elsewhere on the board).
     const receipt = this.kernel.dispatch({ apiVersion: '2026-09-01', requestId, boardId: proposal.boardId,
-      expectedRevision: proposal.baseRevision, actor: approver ?? proposal.createdBy, commands: proposal.action.commands,
+      expectedRevision: this.kernel.revision(), actor: approver ?? proposal.createdBy, commands: proposal.action.commands,
       provenance: proposal.provenance });
     proposal.status = 'confirmed'; this.proposals.set(proposalId, proposal);
     return { proposal: structuredClone(proposal), receipt };

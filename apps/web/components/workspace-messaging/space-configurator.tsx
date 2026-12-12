@@ -114,7 +114,7 @@ export function SpaceConfiguratorDrawer({
     >
       <header className="flex shrink-0 items-center justify-between border-b border-border px-4 py-3">
         <div className="flex items-center gap-2 text-sm font-semibold">
-          <Building2 className="h-4 w-4 text-primary" />Steelcase 3D 空间配置
+          <Building2 className="h-4 w-4 text-primary" />3D 办公空间配置
         </div>
         <Button type="button" size="icon" variant="ghost" className="h-7 w-7" onClick={onClose} aria-label="关闭空间配置">
           <X className="h-4 w-4" />
@@ -149,7 +149,7 @@ export function SpaceConfiguratorDrawer({
         {tab === "ai" && (
           <div className="space-y-3">
             <p className="text-muted-foreground">
-              用一句话描述你的团队规模、工作模式与数据屏需求，AI 空间架构师会依据 Steelcase 五大空间理论自动匹配并布置 3D 办公空间。
+              用一句话描述你的团队规模、工作模式与数据屏需求，AI 空间架构师会依据现代五大工作空间理论自动匹配并布置 3D 办公空间。
             </p>
             <textarea
               rows={3}
@@ -370,7 +370,7 @@ export function SpaceConfiguratorDrawer({
 
         {tab === "props" && (
           <div className="space-y-3">
-            <p className="font-medium">添加 Sand3D 原型与 Steelcase 空间道具</p>
+            <p className="font-medium">添加 3D 原型与办公空间道具</p>
             <div className="grid grid-cols-2 gap-1.5">
               {PROP_TEMPLATES.map((tpl) => (
                 <Button

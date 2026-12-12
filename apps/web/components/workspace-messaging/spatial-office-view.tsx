@@ -151,9 +151,17 @@ export function SpatialOfficeView({
   // WASD + E emote wheel keyboard listener
   React.useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA") return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON" || target?.isContentEditable) return;
+      if (typeof document !== "undefined" && document.querySelector('[role="dialog"]')) return;
       const k = e.key.toLowerCase();
+      if (k === "escape") {
+        setShowEmoteWheel(false);
+        setFocusedMonitor(null);
+        return;
+      }
       if (k === "e") {
         setShowEmoteWheel((v) => !v);
         return;
@@ -277,6 +285,7 @@ export function SpatialOfficeView({
     // Multi-Monitor Data Visualization Wall (1 to 6 live monitors!)
     monitorMeshesRef.current = [];
     const monTransforms = computeMonitorTransforms(tpl, spaceConfig.monitors);
+    const boardProjections: { dispose: () => void }[] = [];
     for (const entry of monTransforms) {
       const bezel = new THREE.Mesh(
         new THREE.BoxGeometry(entry.w + 0.16, entry.h + 0.16, 0.1),
@@ -290,7 +299,9 @@ export function SpatialOfficeView({
       canvas.width = 1024;
       canvas.height = 512;
       if (entry.monitor.source === "whiteboard") {
-        createPreviewBoardProjection(canvas).update(boardObjects);
+        const proj = createPreviewBoardProjection(canvas);
+        proj.update(boardObjects);
+        boardProjections.push(proj);
       } else {
         renderMonitorCanvas(canvas, entry.monitor, telemetry);
       }
@@ -492,9 +503,22 @@ export function SpatialOfficeView({
     };
     raf = requestAnimationFrame(animate);
 
+    const onContextLost = (e: Event) => {
+      e.preventDefault();
+      setFailed(true);
+    };
+    const onContextRestored = () => {
+      setFailed(false);
+    };
+    renderer.domElement.addEventListener("webglcontextlost", onContextLost);
+    renderer.domElement.addEventListener("webglcontextrestored", onContextRestored);
+
     return () => {
       cancelAnimationFrame(raf);
       renderer.domElement.removeEventListener("dblclick", onPointerClick);
+      renderer.domElement.removeEventListener("webglcontextlost", onContextLost);
+      renderer.domElement.removeEventListener("webglcontextrestored", onContextRestored);
+      for (const proj of boardProjections) proj.dispose();
       ro.disconnect();
       controls.dispose();
       disposeTree(scene);
