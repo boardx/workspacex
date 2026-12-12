@@ -96,9 +96,10 @@ export function CanvasHub({
   );
 }
 
-/** 预览控制条（仅 dev；生产 NODE_ENV=production 不渲染，与其它屏一致）*/
+/** 预览控制条（仅显式带 ?state= 或 ?as= 预览参数且非生产环境时渲染，避免常规访问暴露内部七态调试栏）*/
 function PreviewControlBar({ screen, state, role }: { screen: CanvasScreen; state: UiState; role: ProjectRole | null }) {
   if (process.env.NODE_ENV === "production") return null;
+  if (state === "default" && role === null) return null;
   // 「视角」「七态」是同一屏内的正交状态，留在 query（相对路径，pathname 里已经
   // 带着屏 id）；「屏」是换页面，2026-08-30 路由复盘后走真实路径段——见
   // `lib/canvas-screens.ts` 头注。

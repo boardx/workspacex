@@ -23,6 +23,7 @@ import { cn } from "@/lib/utils";
 import { EditionSwitch } from "./edition-switch";
 import { EgressLedgerIndicator } from "./egress-ledger-indicator";
 import { LocalModelManagerButton } from "./local-model-manager-button";
+import { VersionUpdatePill } from "./version-update-pill";
 
 export function EditionBanner({ className }: { className?: string }): React.ReactElement | null {
   const edition = useEdition();
@@ -53,6 +54,7 @@ export function EditionBanner({ className }: { className?: string }): React.Reac
         {/* E4：上面那句是声明，这一格是实测——API 进程在连接咽喉上数到的出网次数。 */}
         <EgressLedgerIndicator />
         <LocalModelManagerButton />
+        <VersionUpdatePill />
         <button
           type="button"
           data-testid="edition-banner-toggle"
