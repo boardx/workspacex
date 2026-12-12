@@ -141,23 +141,6 @@ export async function verifyCatalogAuthoring(
     },
   });
   assert.ok(target);
-  await service.publish(operator, PLATFORM_ORG_ID, "skill", target.id, {
-    audience: "organizations",
-    targetOrgIds: [consumer.orgId],
-  });
-  for (const [viewer, visible] of [
-    [author, false],
-    [consumer, true],
-  ] as const) {
-    const offers = await service.publicList(viewer, viewer.orgId, {
-      kind: "skill",
-      limit: 100,
-    });
-    assert.equal(
-      offers.entries.some((row) => row.id === target.id),
-      visible,
-    );
-  }
   const pinnedAgent = await service.create(operator, PLATFORM_ORG_ID, {
     kind: "agent",
     input: {
@@ -189,6 +172,32 @@ export async function verifyCatalogAuthoring(
       [pinnedAgent.id, pinnedVersion],
     );
   });
+  await assert.rejects(
+    service.publish(operator, PLATFORM_ORG_ID, "agent", pinnedAgent.id, {
+      audience: "organizations",
+      targetOrgIds: [consumer.orgId],
+    }),
+    (error: unknown) =>
+      (error as { response?: { reasonCode?: string } }).response?.reasonCode ===
+      "CATALOG_DEPENDENCIES_REQUIRE_INSTALLATION",
+  );
+  await service.publish(operator, PLATFORM_ORG_ID, "skill", target.id, {
+    audience: "organizations",
+    targetOrgIds: [consumer.orgId],
+  });
+  for (const [viewer, visible] of [
+    [author, false],
+    [consumer, true],
+  ] as const) {
+    const offers = await service.publicList(viewer, viewer.orgId, {
+      kind: "skill",
+      limit: 100,
+    });
+    assert.equal(
+      offers.entries.some((row) => row.id === target.id),
+      visible,
+    );
+  }
   await assert.rejects(
     service.publish(operator, PLATFORM_ORG_ID, "agent", pinnedAgent.id, {
       audience: "all",

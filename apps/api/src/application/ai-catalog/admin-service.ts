@@ -185,6 +185,19 @@ export class AiCatalogAdminService {
     input?: z.infer<typeof C.Publish>,
   ) {
     const kind = C.Kind.parse(raw);
+    const audience =
+      input?.audience ?? (orgId === PLATFORM_ORG_ID ? "all" : "internal");
+    if (audience === "organizations") {
+      if (orgId !== PLATFORM_ORG_ID) throw new ForbiddenException();
+      for (const target of new Set(input?.targetOrgIds)) {
+        if (target === PLATFORM_ORG_ID || !isOrgId(target))
+          throw new NotFoundException();
+        const exists = await this.db.withTenant(target, (s) =>
+          this.storage.catalogTargetExists(s, target),
+        );
+        if (!exists) throw new NotFoundException();
+      }
+    }
     return this.transaction(orgId, async (s) => {
       await this.storage.catalogSetActor(s, p.userId);
       await this.storage.catalogRequireAuthor(s, orgId, kind, id, p.userId);
@@ -196,10 +209,6 @@ export class AiCatalogAdminService {
         id,
       );
       await this.storage.catalogAudit(s, orgId, p.userId, "publish", kind, id);
-      const audience =
-        input?.audience ?? (orgId === PLATFORM_ORG_ID ? "all" : "internal");
-      if (orgId !== PLATFORM_ORG_ID && audience === "organizations")
-        throw new ForbiddenException();
       if (orgId !== PLATFORM_ORG_ID && audience === "all") {
         const row = (
           await this.storage.catalogEntries(s, orgId, kind, 1, 0, id, kind)
@@ -218,13 +227,6 @@ export class AiCatalogAdminService {
           definition,
         );
       } else {
-        for (const target of input?.targetOrgIds ?? []) {
-          if (
-            target === PLATFORM_ORG_ID ||
-            !(await this.storage.catalogTargetExists(s, target))
-          )
-            throw new NotFoundException();
-        }
         if (orgId === PLATFORM_ORG_ID)
           await this.storage.catalogMarkManaged(s, kind, id);
         await this.storage.catalogMarkPublished(
@@ -248,7 +250,11 @@ export class AiCatalogAdminService {
       entries: await this.storage.catalogReviews(s),
     }));
   }
-  async review(p: Principal, id: string, decision: z.infer<typeof C.ReviewDecision>) {
+  async review(
+    p: Principal,
+    id: string,
+    decision: z.infer<typeof C.ReviewDecision>,
+  ) {
     return this.transaction(PLATFORM_ORG_ID, async (s) => {
       const row = await this.storage.catalogDecide(s, id, p.userId, decision);
       if (decision.decision === "approve")
