@@ -122,6 +122,15 @@ class DependencyCache(unittest.TestCase):
         self.assertIn('type=registry,ref=' + ref, warm)
         self.assertNotIn('--cache-to', warm)
 
+    def test_api_apt_layer_reused_across_fresh_builders(self):
+        dockerfile = (ROOT / 'deploy/aliyun/images/api.Dockerfile').read_text()
+        self.assertLess(dockerfile.index('apt-get install'), dockerfile.index('COPY '))
+        cold = self.build_args(role='api')
+        warm = self.build_args(role='api', exists=True)
+        ref = cold[cold.index('--cache-to') + 1].split('ref=')[1]
+        self.assertIn('type=registry,ref=' + ref, warm)
+        self.assertNotIn('--cache-to', warm)
+
     def test_authentication_error_is_not_treated_as_an_absent_cache(self):
         for error in ('unauthorized: authentication required', 'lookup registry.example: host not found'):
             with self.subTest(error=error), self.assertRaisesRegex(ValueError, 'DEPENDENCY_CACHE_UNVERIFIED'):

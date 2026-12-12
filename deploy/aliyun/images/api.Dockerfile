@@ -1,6 +1,14 @@
 # Build from repository root. NODE_IMAGE must be a reviewed digest-pinned image.
 ARG NODE_IMAGE
 FROM ${NODE_IMAGE} AS sources
+ARG APT_MIRROR=https://deb.debian.org
+RUN set -eu; \
+    apt_host="${APT_MIRROR#*://}"; apt_host="${apt_host%%/*}"; \
+    case "$apt_host" in ''|*[!a-zA-Z0-9.-]*) exit 2;; esac; \
+    sed -Ei "s#//deb\.debian\.org#//${apt_host}#g" /etc/apt/sources.list.d/debian.sources; \
+    apt-get update; \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends chromium fonts-noto-cjk; \
+    rm -rf /var/lib/apt/lists/*
 ARG NPM_REGISTRY=https://registry.npmjs.org
 WORKDIR /opt/workspacex
 RUN corepack enable && npm_config_registry="$NPM_REGISTRY" corepack prepare pnpm@9.15.0 --activate
@@ -33,14 +41,6 @@ RUN --network=none pnpm --filter @repo/contracts exec tsc -p tsconfig.release.js
  && printf typechecked > /api-typecheck.ok
 # Only production dependencies enter the distributed runtime layers.
 FROM sources AS runtime
-ARG APT_MIRROR=https://deb.debian.org
-RUN set -eu; \
-    apt_host="${APT_MIRROR#*://}"; apt_host="${apt_host%%/*}"; \
-    case "$apt_host" in ''|*[!a-zA-Z0-9.-]*) exit 2;; esac; \
-    sed -Ei "s#//deb\.debian\.org#//${apt_host}#g" /etc/apt/sources.list.d/debian.sources; \
-    apt-get update; \
-    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends chromium fonts-noto-cjk; \
-    rm -rf /var/lib/apt/lists/*
 ARG ENABLE_AIDT_MODULE=1
 ARG ENABLE_PROJECT_MEMBER_CHAT=1
 RUN case "$ENABLE_AIDT_MODULE" in 0|1) ;; *) exit 1;; esac \
