@@ -284,10 +284,7 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
         <Separator className="flex-1" />
       </div>
       <div
-        className={cn(
-          "grid gap-2",
-          locale === "zh-CN" ? "grid-cols-3" : "grid-cols-2",
-        )}
+        className={locale === "zh-CN" ? "grid grid-cols-3 gap-2" : "grid grid-cols-2 gap-2"}
         data-testid="login-providers"
       >
         {AUTH_PROVIDERS_LATER.filter((p) => locale === "zh-CN" || p.id !== "feishu").map((p) => (
