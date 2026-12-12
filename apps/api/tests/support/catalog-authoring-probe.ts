@@ -1,3 +1,4 @@
+import { insertAgentVersionFromDraft } from "../../src/infrastructure/agent/agent-version-insert";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import type { DatabasePort } from "../../src/application/ports/database.port";
@@ -67,7 +68,7 @@ export async function verifyCatalogAuthoring(
       (await offers()).some((row) => row.id === id),
       false,
     );
-    await service.review(operator, review.id, {decision:"approve"});
+    await service.review(operator, review.id, { decision: "approve" });
     const offer = (await offers()).find((row) => row.id === id);
     assert.ok(offer);
     assert.equal(offer.enabled, false);
@@ -105,11 +106,16 @@ export async function verifyCatalogAuthoring(
       (await offers()).find((row) => row.id === id)?.description,
       definition.input.description,
     );
-    const nextReview=(await service.reviews()).entries.find(row=>row.entityId===id && row.status==="pending");
+    const nextReview = (await service.reviews()).entries.find(
+      (row) => row.entityId === id && row.status === "pending",
+    );
     assert.ok(nextReview);
-    const rejected=await service.review(operator,nextReview.id,{decision:"return",reason:"Please revise."});
-    assert.equal(rejected.status,"rejected");
-    assert.equal(rejected.rejectionReason,"Please revise.");
+    const rejected = await service.review(operator, nextReview.id, {
+      decision: "return",
+      reason: "Please revise.",
+    });
+    assert.equal(rejected.status, "rejected");
+    assert.equal(rejected.rejectionReason, "Please revise.");
     const enable = {
       kind,
       id,
@@ -152,4 +158,60 @@ export async function verifyCatalogAuthoring(
       visible,
     );
   }
+  const pinnedAgent = await service.create(operator, PLATFORM_ORG_ID, {
+    kind: "agent",
+    input: {
+      name: "Scoped dependency",
+      description: "Pinned skill",
+      instructions: "Use the exact skill",
+      modelId: null,
+    },
+  });
+  assert.ok(pinnedAgent && target.versionId);
+  const pinnedVersion = randomUUID();
+  await db.withTenant(operator.orgId, async (s) => {
+    await insertAgentVersionFromDraft(s, {
+      orgId: operator.orgId,
+      agentId: pinnedAgent.id,
+      versionId: pinnedVersion,
+      semanticLabel: "1",
+      instructionDigest: "0".repeat(64),
+      instructions: "Use the exact skill",
+      skillVersionIds: [target.versionId!],
+      modelProvider: "deep-agent",
+      modelId: "test",
+      toolPolicy: [],
+      creatorId: operator.userId,
+      at: new Date().toISOString(),
+    });
+    await s.query(
+      "UPDATE agents SET published_version_id=$2,publish_state='运行中' WHERE id=$1",
+      [pinnedAgent.id, pinnedVersion],
+    );
+  });
+  await assert.rejects(
+    service.publish(operator, PLATFORM_ORG_ID, "agent", pinnedAgent.id, {
+      audience: "all",
+    }),
+    (error: unknown) =>
+      (error as { response?: { reasonCode?: string } }).response?.reasonCode ===
+      "CATALOG_DEPENDENCIES_REQUIRE_INSTALLATION",
+  );
+  await assert.rejects(
+    service.publish(operator, PLATFORM_ORG_ID, "agent", pinnedAgent.id, {
+      audience: "organizations",
+      targetOrgIds: [author.orgId],
+    }),
+  );
+  assert.ok(
+    (
+      await service.publish(
+        operator,
+        PLATFORM_ORG_ID,
+        "agent",
+        pinnedAgent.id,
+        { audience: "organizations", targetOrgIds: [consumer.orgId] },
+      )
+    )?.published,
+  );
 }

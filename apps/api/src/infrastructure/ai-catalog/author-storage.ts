@@ -34,11 +34,19 @@ export async function catalogSubmit(
   actor: string,
   definition: z.infer<typeof C.Write>,
 ) {
-  await s.query(
+  const submitted = await s.query(
     `INSERT INTO ai_catalog_submissions(id,org_id,kind,entity_id,version_id,submitted_by,status,definition)
-    VALUES($1,$2,$3,$4,$5,$6,'pending',$7::jsonb)`,
+    VALUES($1,$2,$3,$4,$5,$6,'pending',$7::jsonb) ON CONFLICT(org_id,kind,entity_id,version_id) DO NOTHING RETURNING id`,
     [randomUUID(), org, kind, id, version, actor, JSON.stringify(definition)],
   );
+  if (!submitted.rows.length) {
+    const previous = await s.query<{ status: string }>(
+      "SELECT status FROM ai_catalog_submissions WHERE org_id=$1 AND kind=$2 AND entity_id=$3 AND version_id=$4",
+      [org, kind, id, version],
+    );
+    if (previous.rows[0]?.status !== "pending")
+      throw new Error("CATALOG_VERSION_CONFLICT");
+  }
 }
 export async function catalogReviews(s: TenantSession) {
   return (

@@ -95,19 +95,7 @@ export class AiCatalogAdminController {
   @UseGuards(PlatformOperatorGuard)
   @Post([C.operations.publish.path, C.operations.publishPlatform.path])
   async publish(
-    @Body(
-      new ZodBodyPipe(
-        z.preprocess(
-          (value) =>
-            typeof value === "object" &&
-            value !== null &&
-            !Object.keys(value).length
-              ? undefined
-              : value,
-          C.Publish.optional(),
-        ),
-      ),
-    )
+    @Body(new ZodBodyPipe(C.PlatformPublish))
     input: z.infer<typeof C.Publish> | undefined,
     @CurrentPrincipal() p: Principal,
     @Param("orgId") orgId: string | undefined,

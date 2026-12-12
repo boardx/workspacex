@@ -81,6 +81,10 @@ const SUBTASK_BOUNDARIES = new Set([
 verifyAiCatalogBoundary(new URL('../', import.meta.url).pathname);
 const ALLOWLIST = new Map([
   [
+    "src/infrastructure/ai-catalog/catalog-publication-ledger.ts",
+    "#8230 Publication dependency validation reads only the specified published Agent version and its pinned Skill releases, inside an authorized publication transaction. Returns a boolean for admission and exposes no content. catalog-authoring-probe covers global and targeted release denial.",
+  ],
+  [
     "src/infrastructure/agent/published-agent-sql.ts",
     "#8230 SQL predicates only. verifyAiCatalogBoundary enforces the pinned tenant enablement lookup and prohibits query execution; authorization is evaluated in the calling repository's tenant transaction.",
   ],

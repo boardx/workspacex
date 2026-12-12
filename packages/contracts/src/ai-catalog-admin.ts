@@ -116,6 +116,8 @@ export const Publish = z
       ? Boolean(value.targetOrgIds?.length)
       : !value.targetOrgIds?.length,
   );
+/** Legacy platform clients send an empty object to publish to every organization. */
+export const PlatformPublish = z.union([Publish, z.object({}).strict().transform(() => undefined)]).optional();
 export const ReviewDecision = z.discriminatedUnion("decision", [
   z.object({decision:z.literal("approve")}).strict(),
   z.object({decision:z.literal("return"),reason:z.string().trim().min(1).max(2000)}).strict(),
@@ -174,7 +176,7 @@ const scopedOperations = {
   publish: {
     method: "POST",
     path: "/platform/organizations/:orgId/ai-catalog/:kind/:id/publish",
-    in: Publish.optional(),
+    in: PlatformPublish,
     out: Entry,
   },
   disable: {
@@ -210,6 +212,7 @@ export const operations = {
   },
   orgPublish: {
     ...scopedOperations.publish,
+    in: Publish,
     path: "/organizations/:orgId/ai-catalog/:kind/:id/publish",
   },
   reviews: {

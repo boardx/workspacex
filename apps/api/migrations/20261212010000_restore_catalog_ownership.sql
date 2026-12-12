@@ -439,6 +439,38 @@ CREATE POLICY tenant_contract_version_author ON skill_contract_versions AS RESTR
  WITH CHECK(org_id IS NULL OR EXISTS(SELECT 1 FROM skill_contracts c WHERE c.id=skill_contract_versions.skill_id
  AND c.org_id=skill_contract_versions.org_id AND c.created_by=current_setting('app.current_user_id',true)));
 
+-- Restored definitions use ordinary creator and publication policies. A historical
+-- audience must never make a restored draft runnable.
+CREATE OR REPLACE FUNCTION ai_catalog_legacy_version_runnable(release_kind text, local_entity text, local_version text)
+RETURNS boolean LANGUAGE sql STABLE SECURITY INVOKER SET search_path=pg_catalog,public AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.ai_catalog_legacy_access g
+    WHERE g.org_id=current_setting('app.current_org',true) AND g.kind=release_kind
+      AND g.entity_id=local_entity AND g.version_id=local_version
+      AND CASE g.kind
+        WHEN 'agent' THEN EXISTS(SELECT 1 FROM public.agents a WHERE a.id=g.entity_id AND a.org_id IS NULL)
+        WHEN 'skill' THEN EXISTS(SELECT 1 FROM public.skills s WHERE s.id=g.entity_id AND s.org_id IS NULL)
+        WHEN 'skill-contract' THEN EXISTS(SELECT 1 FROM public.skill_contracts c WHERE c.id=g.entity_id AND c.org_id IS NULL)
+        ELSE false END
+  ) AND NOT EXISTS (
+    SELECT 1 FROM public.ai_catalog_enablements e
+    WHERE e.org_id=current_setting('app.current_org',true) AND e.kind=release_kind
+      AND e.local_id=local_entity AND e.local_version_id=local_version
+      AND NOT EXISTS (
+        SELECT 1 FROM public.ai_catalog_publications p
+        WHERE p.kind=e.kind AND p.entity_id=e.origin_id AND p.version_id=e.origin_version_id
+          AND ((p.kind='agent' AND EXISTS (
+            SELECT 1 FROM public.agents a WHERE a.id=p.entity_id AND a.published_version_id=p.version_id
+              AND a.status='enabled' AND a.publish_state='运行中' AND a.visibility='全组织可用'
+          )) OR (p.kind='skill' AND EXISTS (
+            SELECT 1 FROM public.skill_versions v JOIN public.skills s ON s.id=v.skill_id
+            WHERE v.id=p.version_id AND v.skill_id=p.entity_id AND v.published AND s.status='enabled'
+              AND ((v.manifest->'work') IS NULL OR public.ai_catalog_work_skill_is_verified(v.skill_id,v.id,v.content_digest))
+          )))
+      )
+  );
+$$;
+
 CREATE OR REPLACE FUNCTION whiteboard_lock_ai_runtime(p_org text,p_actor text,p_delegator text)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE published jsonb; registered jsonb; pin text; definition_org text; author text;

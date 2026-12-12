@@ -69,7 +69,8 @@ export async function assertNativeAgentPins(db: DatabasePort) {
         });
         await catalogMarkPublished(session, "agent", first!, next, "aidt-fixture");
         await session.query("UPDATE agents SET published_version_id=$2 WHERE id=$1 AND org_id IS NULL", [first, next]);
-        assert.equal(await staged.accepts(f.orgId, first!), false);
+        assert.equal(await staged.accepts(f.orgId, first!), true);
+        assert.equal(await staged.accepts(f.orgId, first!, next), false);
         assert.equal(await staged.accepts(f.orgId, first!, frozen), true);
         if (stageId === 1) {
           const interrupt = randomUUID();
