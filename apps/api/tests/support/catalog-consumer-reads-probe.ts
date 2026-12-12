@@ -1,3 +1,4 @@
+import { catalogRecordEnablement } from "../../src/infrastructure/ai-catalog/catalog-storage";
 import assert from "node:assert/strict";
 import type { DatabasePort } from "../../src/application/ports/database.port";
 import { discloseDecided, isDisclosed } from "../../src/application/security/permission-filter";
@@ -17,6 +18,12 @@ export async function verifyCatalogConsumerReads(app: DatabasePort, presetId: st
   const segment = "consumer-read-segment";
   await seedOrg({orgId:org,projectId:workshop});
   await seedAgendaSegment(org,workshop,segment);
+  await app.withTenant(org,async s=>{
+    for(const [kind,id] of [["agent",presetId],["skill","workflow-public"]]){
+      const release=(await s.query<{version_id:string}>("SELECT version_id FROM ai_catalog_offers($1) WHERE entity_id=$2 ORDER BY published_at DESC LIMIT 1",[kind,id])).rows[0]!;
+      await catalogRecordEnablement(s,org,kind!,id!,release.version_id,id!,release.version_id,"fixture",release.version_id);
+    }
+  });
   const graph = new PgCreateAgentRepository(app);
   assert.equal((await graph.findForCapabilityGraph(org,presetId))?.agentId,presetId);
   assert.equal((await new PgAgentSkillPinsRepository(app).readPins({orgId:org,agentId:presetId})).kind,"ok");

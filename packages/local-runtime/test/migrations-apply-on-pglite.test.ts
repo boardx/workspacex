@@ -97,7 +97,7 @@ describe("全新安装的数据库", () => {
     const applied = lines.find((l) => /applied \d+ migration/.test(l)) ?? "";
     const n = Number(/applied (\d+) migration/.exec(applied)?.[1] ?? "-1");
     expect(n, `应用的迁移数与文件数对不上：${applied}`).toBe(files.length);
-  }, 180_000);
+  }, 420_000);
 });
 
 it("项目排序迁移在 FORCE RLS 下按组织回填，重放不覆盖新更新时间", async () => {

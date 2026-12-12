@@ -4,7 +4,7 @@ import type { DatabasePort } from "../../application/ports/database.port";
 import { aidtNativeAgentInstructions, aidtNativeAgentStep, type AidtNativeAgents } from "../../application/agent/aidt-native-agent";
 import type { AidtGuideStage } from "@repo/contracts/aidt-workshop/guide";
 import { AidtStageError } from "../../domain/aidt-stages/errors";
-import { PUBLISHED_AGENT_ENABLED, PUBLISHED_AGENT_IN_SCOPE } from "./published-agent-sql";
+import { ACTIVE_AGENT_VERSION, PUBLISHED_AGENT_ENABLED, PUBLISHED_AGENT_IN_SCOPE } from "./published-agent-sql";
 import { DEFAULT_AGENT_TEMPLATE } from "./pg-default-agent-repository";
 import { ensureSystemAgent } from "./pg-system-agent-repository";
 
@@ -34,7 +34,7 @@ export class PgAidtNativeAgentRepository implements AidtNativeAgents {
       stableName: stableName(input.stageId, versionId), name: `AIDT · ${step.title}`, abbr: "AIDT",
       duty: `引导完成${step.title}，由步骤状态图保留信息与收轮决定`, roleLabel: "设计思维引导师",
       instructions: aidtNativeAgentInstructions(input.stageId), lockKey: 727000 + input.stageId,
-      skillVersionIds: [versionId], catalogSource: "official", resolveModel: DEFAULT_AGENT_TEMPLATE.resolveModel,
+      requiredForConsumer: true, skillVersionIds: [versionId], catalogSource: "official", resolveModel: DEFAULT_AGENT_TEMPLATE.resolveModel,
     }, { orgId: actor.orgId, actorId: actor.userId, now: new Date() });
     if (!await this.accepts(actor.orgId, result.agentId)) throw new AidtStageError("AIDT_STAGE_UNAVAILABLE");
     return result.agentId;
@@ -45,7 +45,7 @@ export class PgAidtNativeAgentRepository implements AidtNativeAgents {
         `SELECT a.stable_name,v.catalog_source,v.instruction_digest,v.skill_version_ids FROM agents a
          JOIN agent_versions v ON v.agent_id=a.id AND v.org_id IS NOT DISTINCT FROM a.org_id
          WHERE ${PUBLISHED_AGENT_IN_SCOPE} AND a.id=$2 AND ${PUBLISHED_AGENT_ENABLED}
-           AND a.published_version_id IS NOT NULL AND v.id=COALESCE($3,a.published_version_id) AND v.published_at IS NOT NULL
+           AND a.published_version_id IS NOT NULL AND v.id=COALESCE($3,${ACTIVE_AGENT_VERSION}) AND v.published_at IS NOT NULL
            AND EXISTS (SELECT 1 FROM thread_skill_mounts m WHERE m.org_id=$1 AND m.removed_at IS NULL
                        AND m.version_id = ANY(v.skill_version_ids))`, [orgId, agentId, agentVersionId ?? null]);
       const row = result.rows[0];

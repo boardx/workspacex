@@ -5,6 +5,7 @@ import type { OrgId } from "../../domain/org-id";
 import { PLATFORM_ORG_ID, toOrgId } from "../../domain/org-id";
 import { ensurePlatformOrgSeeded } from "../skill/ensure-platform-skill-catalog";
 import { catalogMarkManaged, catalogMarkPublished } from "../ai-catalog/catalog-publication-ledger";
+import { catalogEnsureRequiredAgent } from "../ai-catalog/catalog-storage";
 import { insertAgentVersionFromDraft } from "./agent-version-insert";
 
 const sha256 = (value: string): string => createHash("sha256").update(value).digest("hex");
@@ -16,6 +17,8 @@ export function systemAgentId(stableName: string): string {
 /** Server-authored preset used for the shared catalog definition and its frozen version. */
 export interface SystemAgentTemplate {
   readonly stableName: string;
+  /** Only presets required by normal chat or the authorized AIDT stage bootstrap. */
+  readonly requiredForConsumer?: true;
   readonly name: string;
   /**
    * roster 展示用的缩写与职责（#619 收敛后 `capability_listings` 的
@@ -62,12 +65,12 @@ export async function ensureSystemAgent(
     s.query("SELECT id FROM organizations WHERE id=$1", [platform]),
   );
   if (existingPlatform.rows.length === 0) await ensurePlatformOrgSeeded();
-  return db.withTenant(platform, async (s) => {
+  const release = await db.withTenant(platform, async (s) => {
     await s.query("SELECT pg_advisory_xact_lock(hashtextextended($1, $2))", [agentId, template.lockKey]);
-    const existing = await s.query<{ id: string }>(
-      "SELECT id FROM agents WHERE org_id IS NULL AND id=$1", [agentId],
+    const existing = await s.query<{ id: string; published_version_id: string | null }>(
+      "SELECT id,published_version_id FROM agents WHERE org_id IS NULL AND id=$1", [agentId],
     );
-    if (existing.rows.length) return { agentId, created: false };
+    if (existing.rows.length) return { versionId: existing.rows[0]!.published_version_id, created: false };
 
     const versionId = `agent-version-${randomUUID()}`;
     const nowIso = input.now.toISOString();
@@ -90,8 +93,15 @@ export async function ensureSystemAgent(
     );
     await catalogMarkManaged(s, "agent", agentId);
     await catalogMarkPublished(s, "agent", agentId, versionId, author);
-    return { agentId, created: true };
+    return { versionId, created: true };
   });
+  if (template.requiredForConsumer && input.orgId !== platform && release.versionId) {
+    const version = release.versionId;
+    await db.withTenant(toOrgId(input.orgId), s =>
+      catalogEnsureRequiredAgent(s, input.orgId, agentId, version, author),
+    );
+  }
+  return { agentId, created: release.created };
 }
 
 /** Re-exported so callers don't need a second import just for the type. */

@@ -183,6 +183,10 @@ describe("#662 直接后续：/auth/register-open（开放自助注册建组织�
     expect(defaultAgent).toBeDefined();
     expect(defaultAgent!.enabled).toBe(true);
     const agentId = defaultAgent!.id;
+    const required = await databasePort.withTenant(toOrgId(orgId), s=>s.query<{origin_id:string}>(
+      "SELECT e.origin_id FROM ai_catalog_enablements e JOIN agents a ON a.id=e.origin_id AND a.published_version_id=e.origin_version_id WHERE e.org_id=$1 AND e.kind='agent'",
+      [orgId]));
+    expect(required.rows).toEqual([{origin_id:agentId}]);
 
     /* ── ③ 建一个个人对话线程 ── */
     const threadRes = await fetch(`${base}/chat/threads/mutate`, {

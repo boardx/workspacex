@@ -1,11 +1,16 @@
 "use client";
-import { skillCatalogDescription, skillCatalogTitle } from "@/lib/skill-catalog-copy";
+import {
+  skillCatalogDescription,
+  skillCatalogTitle,
+} from "@/lib/skill-catalog-copy";
 import { aiCatalogFailureText } from "@/lib/ai-catalog-failure";
 import * as React from "react";
 import { useSession } from "@/components/session/session-provider";
 import { usePlatformAccess } from "@/lib/live-platform-access";
 import { useI18n } from "@/lib/i18n/provider";
 import {
+  authorCatalog,
+  type CatalogAudience,
   createPlatformAiCatalogEntry,
   getPlatformAiCatalogEntry,
   listPlatformAiCatalog,
@@ -17,6 +22,11 @@ import {
   type AiCatalogPage,
   type AiCatalogWrite,
 } from "@/lib/ai-catalog-admin";
+import { CatalogOrganizationPicker } from "./catalog-organization-picker";
+import {
+  CatalogPublicationReviews,
+  CatalogReviewAudit,
+} from "./catalog-publication-reviews";
 import { EntityCatalog } from "./entity-catalog";
 import { AdminModal } from "./panel";
 import { PlatformLegacySkillActions } from "./platform-legacy-skill-actions";
@@ -43,14 +53,24 @@ export function PlatformAiCatalog({ kind }: { kind: AiCatalogKind }) {
     />
   );
 }
-function PlatformCatalogScope({
+export function PlatformCatalogScope({
+  orgId,
   kind,
   token,
 }: {
   kind: AiCatalogKind;
   token: string;
+  orgId?: string;
 }) {
   const { t } = useI18n();
+  const author = React.useMemo(
+    () => (orgId ? authorCatalog(orgId) : null),
+    [orgId],
+  );
+  const [audience, setAudience] = React.useState<CatalogAudience["audience"]>(
+    orgId ? "internal" : "all",
+  );
+  const [targets, setTargets] = React.useState<string[]>([]);
   const [page, setPage] = React.useState<AiCatalogPage>({
     entries: [],
     nextCursor: null,
@@ -59,17 +79,21 @@ function PlatformCatalogScope({
     "loading",
   );
   const [error, setError] = React.useState<string | null>(null);
-  const [notice, setNotice] = React.useState<{
-    saved: boolean;
-  } | null>(null);
+  const [notice, setNotice] = React.useState<
+    "aiCatalog.saved" | "aiCatalog.operationDone" | "aiCatalog.submitted" | null
+  >(null);
   const [selected, setSelected] = React.useState<string | null>(null);
   const [editing, setEditing] = React.useState<AiCatalogDetail | null>(null);
-  const [disableEntry, setDisableEntry] = React.useState<AiCatalogEntry | null>(null);
+  const [disableEntry, setDisableEntry] = React.useState<AiCatalogEntry | null>(
+    null,
+  );
   const [creating, setCreating] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [refresh, setRefresh] = React.useState(0);
   const generation = React.useRef(0);
-  const invalidateRequests = React.useCallback(() => { generation.current++; }, []);
+  const invalidateRequests = React.useCallback(() => {
+    generation.current++;
+  }, []);
   const keyOf = (row: AiCatalogEntry) =>
     `${row.entityType ?? row.kind}:${row.id}`;
   React.useEffect(() => {
@@ -80,7 +104,7 @@ function PlatformCatalogScope({
     setCreating(false);
     setBusy(false);
     setError(null);
-    void listPlatformAiCatalog(kind).then(
+    void (author?.list ?? listPlatformAiCatalog)(kind).then(
       (result) => {
         if (request === generation.current) {
           setPage(result);
@@ -99,19 +123,22 @@ function PlatformCatalogScope({
   }, [kind, token, refresh]);
   const moreRequest = React.useRef<number | null>(null);
   async function more() {
-    if (!page.nextCursor || busy || moreRequest.current === generation.current) return;
+    if (!page.nextCursor || busy || moreRequest.current === generation.current)
+      return;
     const cursor = page.nextCursor;
     moreRequest.current = generation.current;
     const request = generation.current;
     setBusy(true);
     try {
-      const result = await listPlatformAiCatalog(
+      const result = await (author?.list ?? listPlatformAiCatalog)(
         kind,
         page.nextCursor,
       );
       if (request === generation.current)
         setPage((current) => {
-          const entries = new Map(current.entries.map((row) => [keyOf(row), row]));
+          const entries = new Map(
+            current.entries.map((row) => [keyOf(row), row]),
+          );
           for (const row of result.entries) entries.set(keyOf(row), row);
           return {
             entries: [...entries.values()],
@@ -131,7 +158,7 @@ function PlatformCatalogScope({
     setBusy(true);
     setError(null);
     try {
-      const result = await getPlatformAiCatalogEntry(row);
+      const result = await (author?.detail ?? getPlatformAiCatalogEntry)(row);
       if (request === generation.current) setEditing(result);
     } catch (failure) {
       if (request === generation.current)
@@ -149,12 +176,15 @@ function PlatformCatalogScope({
     setError(null);
     try {
       if (current)
-        await updatePlatformAiCatalogEntry(current.entry, definition);
-      else await createPlatformAiCatalogEntry(definition);
+        await (author?.update ?? updatePlatformAiCatalogEntry)(
+          current.entry,
+          definition,
+        );
+      else await (author?.create ?? createPlatformAiCatalogEntry)(definition);
       if (request !== generation.current) return;
       setEditing(null);
       setCreating(false);
-      setNotice({ saved: true });
+      setNotice("aiCatalog.saved");
       setRefresh((n) => n + 1);
     } catch (failure) {
       if (request === generation.current)
@@ -172,10 +202,21 @@ function PlatformCatalogScope({
     setBusy(true);
     setError(null);
     try {
-      await setPlatformAiCatalogState(row, action);
+      const publication = {
+        audience,
+        ...(audience === "organizations" ? { targetOrgIds: targets } : {}),
+      };
+      if (author) await author.publish(row, publication);
+      else if (action === "publish")
+        await setPlatformAiCatalogState(row, action, publication);
+      else await setPlatformAiCatalogState(row, action);
       if (request === generation.current) {
         if (action === "disable") setDisableEntry(null);
-        setNotice({ saved: false });
+        setNotice(
+          orgId && audience === "all"
+            ? "aiCatalog.submitted"
+            : "aiCatalog.operationDone",
+        );
         setRefresh((n) => n + 1);
       }
     } catch (failure) {
@@ -188,11 +229,11 @@ function PlatformCatalogScope({
   return (
     <div className="space-y-5 p-4 md:p-6">
       <EntityCatalog
-        prefix={`platform-${kind}`}
+        prefix={`${orgId ? "org-author" : "platform"}-${kind}`}
         title={t(
           kind === "agent" ? "aiCatalog.agentTitle" : "aiCatalog.skillTitle",
         )}
-        description={t("aiCatalog.platformIntro")}
+        description={orgId ? undefined : t("aiCatalog.platformIntro")}
         status={
           status === "error"
             ? { kind: "error", message: error ?? t("aiCatalog.failed") }
@@ -200,34 +241,40 @@ function PlatformCatalogScope({
         }
         rows={page.entries}
         keyOf={keyOf}
-        searchTextOf={(row) => `${row.name} ${kind === "skill" ? skillCatalogTitle(row.name, row.workSkillId) : ""} ${kind === "skill" ? skillCatalogDescription(row.workSkillId, row.description) ?? "" : row.description}`}
+        searchTextOf={(row) =>
+          `${row.name} ${kind === "skill" ? skillCatalogTitle(row.name, row.workSkillId) : ""} ${kind === "skill" ? (skillCatalogDescription(row.workSkillId, row.description) ?? "") : row.description}`
+        }
         tagsOf={() => []}
         selectedKey={selected}
-        onSelect={setSelected}
+        onSelect={(key) => {
+          setSelected(key);
+          setTargets([]);
+          setAudience(orgId ? "internal" : "all");
+        }}
         onRefresh={() => setRefresh((n) => n + 1)}
         emptyState={<p>{t("aiCatalog.empty")}</p>}
         headerActions={
-          <Button
-            onClick={() => setCreating(true)}
-          >
+          <Button onClick={() => setCreating(true)}>
             {t("aiCatalog.new")}
           </Button>
         }
         notices={
           <>
             {error && !disableEntry ? <p role="alert">{error}</p> : null}
-            {notice ? (
-              <p role="status">
-                {t(
-                  notice.saved ? "aiCatalog.saved" : "aiCatalog.operationDone",
-                )}
-              </p>
-            ) : null}
+            {notice ? <p role="status">{t(notice)}</p> : null}
           </>
         }
         renderCard={(row) => ({
-          title: kind === "skill" ? skillCatalogTitle(row.name, row.workSkillId) : row.name,
-          description: kind === "skill" ? skillCatalogDescription(row.workSkillId, row.description) : row.description.trim().toLowerCase() === kind ? undefined : row.description || undefined,
+          title:
+            kind === "skill"
+              ? skillCatalogTitle(row.name, row.workSkillId)
+              : row.name,
+          description:
+            kind === "skill"
+              ? skillCatalogDescription(row.workSkillId, row.description)
+              : row.description.trim().toLowerCase() === kind
+                ? undefined
+                : row.description || undefined,
           leading:
             row.avatarUrl || isAvatarKey(row.avatarKey ?? null) ? (
               <Avatar
@@ -238,10 +285,18 @@ function PlatformCatalogScope({
               />
             ) : undefined,
         })}
-        detailTitle={(row) => kind === "skill" ? skillCatalogTitle(row.name, row.workSkillId) : row.name}
+        detailTitle={(row) =>
+          kind === "skill"
+            ? skillCatalogTitle(row.name, row.workSkillId)
+            : row.name
+        }
         renderDetail={(row) => (
           <div className="space-y-4">
-            <p>{kind === "skill" ? skillCatalogDescription(row.workSkillId, row.description) : row.description}</p>
+            <p>
+              {kind === "skill"
+                ? skillCatalogDescription(row.workSkillId, row.description)
+                : row.description}
+            </p>
             <dl className="text-12 text-muted-foreground">
               <dt>{t("aiCatalog.publicationStatus")}</dt>
               <dd>
@@ -250,52 +305,115 @@ function PlatformCatalogScope({
                   <span className="ml-2">{t("aiCatalog.pendingVersion")}</span>
                 ) : null}
               </dd>
+              {row.reviewStatus && (
+                <>
+                  <dt>{t("aiCatalog.reviews")}</dt>
+                  <dd>
+                    {t(
+                      row.reviewStatus === "pending"
+                        ? "aiCatalog.pending"
+                        : row.reviewStatus === "approved"
+                          ? "aiCatalog.approved"
+                          : "aiCatalog.returned",
+                    )}
+                  </dd>
+                </>
+              )}
               <dt>{t("aiCatalog.availabilityStatus")}</dt>
-              <dd>{t(row.enabled ? "aiCatalog.stateEnabled" : "aiCatalog.stateDisabled")}</dd>
+              <dd>
+                {t(
+                  row.enabled
+                    ? "aiCatalog.stateEnabled"
+                    : "aiCatalog.stateDisabled",
+                )}
+              </dd>
               <dt>{t("aiCatalog.id")}</dt>
               <dd>{row.id}</dd>
               <dt>{t("aiCatalog.version")}</dt>
               <dd>{row.versionId}</dd>
             </dl>
-            <div className="flex flex-wrap gap-2">
-              <Button
-                variant="outline"
-                disabled={busy}
-                onClick={() => void edit(row)}
-              >
-                {t(
-                  row.entityType === "skill-contract"
-                    ? "aiCatalog.details"
-                    : "aiCatalog.edit",
-                )}
-              </Button>
-              {row.entityType !== "skill-contract" ? (
-                <>
-                  <Button
-                    disabled={
-                      busy || !row.enabled || (row.published && !row.hasDraft)
-                    }
-                    onClick={() => void changeState(row, "publish")}
-                  >
-                    {t("aiCatalog.publish")}
-                  </Button>
-                  {row.enabled ? (
-                    <Button
-                      variant="outline"
-                      disabled={busy}
-                      onClick={() => {
-                        setError(null);
-                        setDisableEntry(row);
-                      }}
+            {row.reviewAudit && <CatalogReviewAudit audit={row.reviewAudit} />}
+            {(row.authoredByMe !== false ||
+              row.entityType === "skill-contract") && (
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => void edit(row)}
+                >
+                  {t(
+                    row.entityType === "skill-contract"
+                      ? "aiCatalog.details"
+                      : "aiCatalog.edit",
+                  )}
+                </Button>
+                {row.entityType !== "skill-contract" ? (
+                  <>
+                    <select
+                      aria-label={t("aiCatalog.target")}
+                      value={audience}
+                      onChange={(event) =>
+                        setAudience(
+                          event.target.value as CatalogAudience["audience"],
+                        )
+                      }
                     >
-                      {t("aiCatalog.disable")}
+                      {orgId && (
+                        <option value="internal">
+                          {t("aiCatalog.organization")}
+                        </option>
+                      )}
+                      <option value="all">
+                        {t(
+                          orgId
+                            ? "aiCatalog.submitGlobal"
+                            : "aiCatalog.allOrganizations",
+                        )}
+                      </option>
+                      {!orgId && (
+                        <option value="organizations">
+                          {t("aiCatalog.selectedOrgs")}
+                        </option>
+                      )}
+                    </select>
+                    {audience === "organizations" && (
+                      <CatalogOrganizationPicker
+                        value={targets}
+                        onChange={setTargets}
+                      />
+                    )}
+                    <Button
+                      disabled={
+                        busy ||
+                        !row.enabled ||
+                        (audience === "organizations" && !targets.length)
+                      }
+                      onClick={() => void changeState(row, "publish")}
+                    >
+                      {t(
+                        orgId && audience === "all"
+                          ? "aiCatalog.submitGlobal"
+                          : "aiCatalog.publish",
+                      )}
                     </Button>
-                  ) : null}
-                </>
-              ) : (
-                <p>{t("aiCatalog.legacy")}</p>
-              )}
-            </div>
+                    {!orgId && row.enabled ? (
+                      <Button
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() => {
+                          setError(null);
+                          setDisableEntry(row);
+                        }}
+                      >
+                        {t("aiCatalog.disable")}
+                      </Button>
+                    ) : null}
+                  </>
+                ) : (
+                  <p>{t("aiCatalog.legacy")}</p>
+                )}
+              </div>
+            )}
           </div>
         )}
       />
@@ -304,6 +422,7 @@ function PlatformCatalogScope({
           {t("aiCatalog.more")}
         </Button>
       ) : null}
+      {!orgId && <CatalogPublicationReviews kind={kind} />}
       {disableEntry ? (
         <AdminModal
           title={t("aiCatalog.confirmDisableTitle")}
@@ -327,19 +446,31 @@ function PlatformCatalogScope({
               >
                 {t("aiCatalog.cancel")}
               </Button>
-              <Button variant="primary" disabled={busy} onClick={() => void changeState(disableEntry, "disable")}>
+              <Button
+                variant="primary"
+                disabled={busy}
+                onClick={() => void changeState(disableEntry, "disable")}
+              >
                 {t("aiCatalog.confirmDisable")}
               </Button>
             </>
           }
         >
           <p className="font-medium">
-            {kind === "skill" ? skillCatalogTitle(disableEntry.name, disableEntry.workSkillId) : disableEntry.name}
+            {kind === "skill"
+              ? skillCatalogTitle(disableEntry.name, disableEntry.workSkillId)
+              : disableEntry.name}
           </p>
           {disableEntry.versionId ? (
-            <p>{t("aiCatalog.version")}: {disableEntry.versionId}</p>
+            <p>
+              {t("aiCatalog.version")}: {disableEntry.versionId}
+            </p>
           ) : null}
-          {error ? <p role="alert" className="mt-3 text-destructive">{error}</p> : null}
+          {error ? (
+            <p role="alert" className="mt-3 text-destructive">
+              {error}
+            </p>
+          ) : null}
         </AdminModal>
       ) : null}
       {creating || editing ? (
@@ -364,14 +495,14 @@ function PlatformCatalogScope({
             <div className="space-y-3">
               <p>{t("aiCatalog.legacy")}</p>
               <p>{editing.definition.input.description}</p>
-              {editing.definition.input.versionId ? (
+              {!orgId && editing.definition.input.versionId ? (
                 <PlatformLegacySkillActions
                   key={editing.definition.input.versionId}
                   versionId={editing.definition.input.versionId}
                   versionState={editing.definition.input.versionState ?? null}
                   onChanged={() => {
                     setEditing(null);
-                    setNotice({ saved: false });
+                    setNotice("aiCatalog.operationDone");
                     setRefresh((value) => value + 1);
                   }}
                 />

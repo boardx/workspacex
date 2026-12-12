@@ -43,6 +43,7 @@ export async function assertSharedSkillFiles(db: DatabasePort, fixtureOwner: Dat
   assert.equal((await snapshot())?.versionId, versionId);
   assert.equal(await assets.getDirectory(toOrgId("unrelated-reader"), "skill", id), null);
   await db.withTenant(platform, s => catalog.catalogMarkPublished(s, "skill", id, versionId, actorId));
+  await db.withTenant(reader,s=>catalog.catalogRecordEnablement(s,reader,"skill",id,versionId,id,versionId,actorId,"shared-file-enabled"));
   await assertTeamSkillVisibility(db, reader, id, versionId, actorId, outsider);
   assert.equal((await directory())?.currentVersionId, versionId);
   assert.equal((await directory())?.readOnly, true);

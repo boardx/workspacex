@@ -14,6 +14,7 @@ const state = vi.hoisted(() => ({
   role: "admin",
   list: vi.fn(),
   enable: vi.fn(),
+  disable: vi.fn(),
 }));
 vi.mock("@/components/session/session-provider", () => ({
   useSession: () => ({
@@ -24,6 +25,7 @@ vi.mock("@/components/session/session-provider", () => ({
 vi.mock("@/lib/ai-catalog-admin", () => ({
   listPublicAiCatalog: state.list,
   enablePublicAiCatalog: state.enable,
+  disableTenantEntry: state.disable,
 }));
 import { PublicAiCatalog } from "@/components/admin/public-ai-catalog";
 const page = (name = "Public agent", enabled = false): AiCatalogPage => ({
@@ -92,4 +94,54 @@ describe("public capability enablement", () => {
     await act(async () => resolve(page("Old organization")));
     expect(screen.queryByText("Old organization")).toBeNull();
   });
+});
+
+it("offers upgrade and disable for an older enabled version", async () => {
+  const older = page();
+  older.entries[0]!.tenantEnabled = true;
+  state.list.mockResolvedValue(older);
+  render(<PublicAiCatalog kind="agent" />);
+  fireEvent.click(await screen.findByText("Public agent"));
+  expect(
+    screen.getByRole("button", { name: "升级到此版本" }),
+  ).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "停用" }));
+  await waitFor(() =>
+    expect(state.disable).toHaveBeenCalledWith("org-a", older.entries[0]),
+  );
+  expect(
+    await screen.findByRole("button", { name: "为本组织启用" }),
+  ).toBeInTheDocument();
+});
+
+it("enables an offered exact Skill dependency on explicit request before retrying the Agent", async () => {
+  const { ApiError } = await import("@/lib/api-client");
+  state.list.mockResolvedValue(page());
+  state.enable
+    .mockRejectedValueOnce(
+      new ApiError(409, "CATALOG_DEPENDENCIES_REQUIRE_INSTALLATION", {
+        missingSkills: [
+          { id: "skill", versionId: "old", name: "Required skill" },
+        ],
+      }),
+    )
+    .mockResolvedValue({});
+  render(<PublicAiCatalog kind="agent" />);
+  fireEvent.click(await screen.findByText("Public agent"));
+  fireEvent.click(screen.getByRole("button", { name: "为本组织启用" }));
+  expect(await screen.findByText("Required skill · old")).toBeVisible();
+  expect(state.enable).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("button", { name: "启用此 Skill 版本" }));
+  await waitFor(() =>
+    expect(screen.queryByText("Required skill · old")).toBeNull(),
+  );
+  expect(state.enable).toHaveBeenNthCalledWith(
+    2,
+    "org-a",
+    { kind: "skill", id: "skill", versionId: "old" },
+    expect.any(String),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "为本组织启用" }));
+  expect(await screen.findByText("本组织已启用")).toBeVisible();
+  expect(state.enable.mock.calls[2]?.[2]).toBe(state.enable.mock.calls[0]?.[2]);
 });

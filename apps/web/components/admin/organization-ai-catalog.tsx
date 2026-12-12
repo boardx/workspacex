@@ -3,7 +3,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/shell/app-shell";
 import { AdminNav } from "./admin-nav";
-import { AgentScreen } from "./agent-screen";
+import { PlatformCatalogScope } from "./platform-ai-catalog";
 import { CapabilityCatalogScreen } from "./capability-catalog-screen";
 import { PublicAiCatalog } from "./public-ai-catalog";
 import { AgentDirectoryWorkspace } from "@/components/agent/agent-directory-workspace";
@@ -35,32 +35,31 @@ export function OrganizationAiCatalog({
         ? "work-catalog"
         : initialScreen === "public"
           ? "public"
-          : initialScreen === "manage" && kind === "agent" ? "manage" : "organization";
+          : initialScreen === "manage"
+            ? "manage"
+            : "organization";
   const [view, setView] = React.useState<View>(initial);
-  React.useEffect(()=>setView(initial),[initial]);
+  React.useEffect(() => setView(initial), [initial]);
   const canManage = !standalone && identity?.orgRole === "admin";
   const active = view === "manage" && !canManage ? "organization" : view;
   const tabs: { id: View; label: string }[] = [
     { id: "organization", label: t("aiCatalog.organization") },
     { id: "public", label: t("aiCatalog.public") },
-    ...(kind === "agent"
-      ? canManage
-        ? [{ id: "manage" as const, label: t("aiCatalog.manage") }]
-        : []
-      : [
-          { id: "catalog" as const, label: t("aiCatalog.directory") },
-          { id: "work-catalog" as const, label: t("aiCatalog.workSkills") },
-        ]),
+    ...(canManage
+      ? [{ id: "manage" as const, label: t("aiCatalog.manage") }]
+      : []),
   ];
   return (
     <AppShell
       previewRole={null}
-      left={standalone ? undefined : (
-        <AdminNav
-          active={kind === "agent" ? "org-agent" : "org-skill"}
-          scope="org"
-        />
-      )}
+      left={
+        standalone ? undefined : (
+          <AdminNav
+            active={kind === "agent" ? "org-agent" : "org-skill"}
+            scope="org"
+          />
+        )
+      }
     >
       <div
         className="mx-auto w-full max-w-screen-2xl space-y-5 p-4 md:p-6"
@@ -76,7 +75,18 @@ export function OrganizationAiCatalog({
             <Button
               key={tab.id}
               variant={active === tab.id ? "primary" : "outline"}
-              onClick={()=>{setView(tab.id);const query=new URLSearchParams(window.location.search);query.set("screen",tab.id === "organization" ? "library" : tab.id);router.replace(`${standalone ? "" : "/org-admin"}/${kind}?${query}`,{scroll:false});}}
+              onClick={() => {
+                setView(tab.id);
+                const query = new URLSearchParams(window.location.search);
+                query.set(
+                  "screen",
+                  tab.id === "organization" ? "library" : tab.id,
+                );
+                router.replace(
+                  `${standalone ? "" : "/org-admin"}/${kind}?${query}`,
+                  { scroll: false },
+                );
+              }}
               aria-pressed={active === tab.id}
             >
               {tab.label}
@@ -85,16 +95,18 @@ export function OrganizationAiCatalog({
         </div>
         {active === "public" ? (
           <PublicAiCatalog kind={kind} />
+        ) : active === "manage" && session ? (
+          <PlatformCatalogScope
+            orgId={session.currentOrgId}
+            token={session.sessionToken}
+            kind={kind}
+          />
         ) : kind === "agent" ? (
-          active === "manage" ? (
-            <AgentScreen state="default" />
-          ) : (
-            <AgentDirectoryWorkspace
-              onStartChat={(id, prefill) =>
-                router.push(agentChatHref(id, prefill))
-              }
-            />
-          )
+          <AgentDirectoryWorkspace
+            onStartChat={(id, prefill) =>
+              router.push(agentChatHref(id, prefill))
+            }
+          />
         ) : active === "catalog" ? (
           <CapabilityCatalogScreen kind="skill" />
         ) : active === "work-catalog" ? (

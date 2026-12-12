@@ -1,10 +1,17 @@
 "use client";
-import { skillCatalogDescription, skillCatalogTitle } from "@/lib/skill-catalog-copy";
+import {
+  skillCatalogDescription,
+  skillCatalogTitle,
+} from "@/lib/skill-catalog-copy";
+import { MissingSkill } from "@repo/contracts/ai-catalog-admin";
+import type { z } from "zod";
+import { ApiError } from "@/lib/api-client";
 import { aiCatalogFailureText } from "@/lib/ai-catalog-failure";
 import * as React from "react";
 import { useSession } from "@/components/session/session-provider";
 import { useI18n } from "@/lib/i18n/provider";
 import {
+  disableTenantEntry,
   enablePublicAiCatalog,
   listPublicAiCatalog,
   type AiCatalogEntry,
@@ -50,11 +57,17 @@ function PublicCatalogScope({
   );
   const [selected, setSelected] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  const [dependencies, setDependencies] = React.useState<{
+    agent: string;
+    pins: z.infer<typeof MissingSkill>[];
+  } | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [notice, setNotice] = React.useState(false);
   const [refresh, setRefresh] = React.useState(0);
   const generation = React.useRef(0);
-  const invalidateRequests = React.useCallback(() => { generation.current++; }, []);
+  const invalidateRequests = React.useCallback(() => {
+    generation.current++;
+  }, []);
   const keys = React.useRef(new Map<string, string>());
   const keyOf = (row: AiCatalogEntry) =>
     `${row.orgId}:${row.entityType ?? row.kind}:${row.id}`;
@@ -62,6 +75,7 @@ function PublicCatalogScope({
     const request = ++generation.current;
     setStatus("loading");
     setSelected(null);
+    setDependencies(null);
     setError(null);
     setNotice(false);
     setBusy(false);
@@ -109,8 +123,8 @@ function PublicCatalogScope({
       if (request === generation.current) setBusy(false);
     }
   }
-  async function enable(row: AiCatalogEntry) {
-    if (!canEnable || !row.versionId || row.enabled || busy) return;
+  async function enable(row: AiCatalogEntry, disable = false) {
+    if (!canEnable || !row.versionId || busy) return;
     const request = generation.current;
     setBusy(true);
     setError(null);
@@ -121,15 +135,68 @@ function PublicCatalogScope({
       keys.current.set(operation, idempotencyKey);
     }
     try {
-      await enablePublicAiCatalog(orgId, row, idempotencyKey);
+      if (disable) await disableTenantEntry(orgId, row);
+      else await enablePublicAiCatalog(orgId, row, idempotencyKey);
+      keys.current.delete(operation);
       if (request !== generation.current) return;
       setPage((current) => ({
         ...current,
         entries: current.entries.map((entry) =>
-          keyOf(entry) === keyOf(row) ? { ...entry, enabled: true } : entry,
+          keyOf(entry) === keyOf(row)
+            ? { ...entry, enabled: !disable, tenantEnabled: !disable }
+            : entry,
         ),
       }));
+      setDependencies(null);
       setNotice(true);
+    } catch (failure) {
+      if (request !== generation.current) return;
+      if (
+        !disable &&
+        row.kind === "agent" &&
+        failure instanceof ApiError &&
+        failure.reasonCode === "CATALOG_DEPENDENCIES_REQUIRE_INSTALLATION"
+      ) {
+        const pins = MissingSkill.array().safeParse(
+          (failure.raw as { missingSkills?: unknown } | null)?.missingSkills,
+        );
+        if (pins.success && pins.data.length) {
+          setDependencies({ agent: keyOf(row), pins: pins.data });
+          setNotice(false);
+          return;
+        }
+      }
+      setDependencies(null);
+      setError(aiCatalogFailureText(failure, t));
+    } finally {
+      if (request === generation.current) setBusy(false);
+    }
+  }
+  async function enableDependency(pin: z.infer<typeof MissingSkill>) {
+    if (!canEnable || busy) return;
+    const request = generation.current;
+    setBusy(true);
+    setError(null);
+    const operation = JSON.stringify(["skill", pin.id, pin.versionId]);
+    const key = keys.current.get(operation) ?? crypto.randomUUID();
+    keys.current.set(operation, key);
+    try {
+      await enablePublicAiCatalog(
+        orgId,
+        { kind: "skill", id: pin.id, versionId: pin.versionId },
+        key,
+      );
+      if (request !== generation.current) return;
+      keys.current.delete(operation);
+      setDependencies(
+        (current) =>
+          current && {
+            ...current,
+            pins: current.pins.filter(
+              (row) => row.id !== pin.id || row.versionId !== pin.versionId,
+            ),
+          },
+      );
     } catch (failure) {
       if (request === generation.current)
         setError(aiCatalogFailureText(failure, t));
@@ -152,7 +219,9 @@ function PublicCatalogScope({
         }
         rows={page.entries}
         keyOf={keyOf}
-        searchTextOf={(row) => `${row.name} ${kind === "skill" ? skillCatalogTitle(row.name, row.workSkillId) : ""} ${kind === "skill" ? skillCatalogDescription(row.workSkillId, row.description) ?? "" : row.description}`}
+        searchTextOf={(row) =>
+          `${row.name} ${kind === "skill" ? skillCatalogTitle(row.name, row.workSkillId) : ""} ${kind === "skill" ? (skillCatalogDescription(row.workSkillId, row.description) ?? "") : row.description}`
+        }
         tagsOf={() => []}
         selectedKey={selected}
         onSelect={setSelected}
@@ -161,12 +230,20 @@ function PublicCatalogScope({
         notices={
           <>
             {error && status !== "error" ? <p role="alert">{error}</p> : null}
-            {notice ? <p role="status">{t("aiCatalog.enableDone")}</p> : null}
+            {notice ? (
+              <p role="status">{t("aiCatalog.operationDone")}</p>
+            ) : null}
           </>
         }
         renderCard={(row) => ({
-          title: kind === "skill" ? skillCatalogTitle(row.name, row.workSkillId) : row.name,
-          description: kind === "skill" ? skillCatalogDescription(row.workSkillId, row.description) : row.description || kind,
+          title:
+            kind === "skill"
+              ? skillCatalogTitle(row.name, row.workSkillId)
+              : row.name,
+          description:
+            kind === "skill"
+              ? skillCatalogDescription(row.workSkillId, row.description)
+              : row.description || kind,
           leading:
             row.avatarUrl || isAvatarKey(row.avatarKey ?? null) ? (
               <Avatar
@@ -177,14 +254,45 @@ function PublicCatalogScope({
               />
             ) : undefined,
         })}
-        detailTitle={(row) => kind === "skill" ? skillCatalogTitle(row.name, row.workSkillId) : row.name}
+        detailTitle={(row) =>
+          kind === "skill"
+            ? skillCatalogTitle(row.name, row.workSkillId)
+            : row.name
+        }
         renderDetail={(row) => (
           <div className="space-y-4">
-            <p>{kind === "skill" ? skillCatalogDescription(row.workSkillId, row.description) : row.description}</p>
+            <p>
+              {kind === "skill"
+                ? skillCatalogDescription(row.workSkillId, row.description)
+                : row.description}
+            </p>
             <dl className="text-12 text-muted-foreground">
               <dt>{t("aiCatalog.version")}</dt>
               <dd>{row.versionId}</dd>
             </dl>
+            {canEnable &&
+              dependencies?.agent === keyOf(row) && (
+                <div className="space-y-2">
+                  <p role="status">{t(dependencies.pins.length ? "aiCatalog.enableRequiredSkills" : "aiCatalog.pinsReady")}</p>
+                  {dependencies.pins.map((pin) => (
+                    <div
+                      key={pin.versionId}
+                      className="flex flex-wrap items-center gap-2"
+                    >
+                      <span>
+                        {pin.name} · {pin.versionId}
+                      </span>
+                      <Button
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() => void enableDependency(pin)}
+                      >
+                        {t("aiCatalog.enablePinnedSkill")}
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              )}
             {row.enabled ? (
               <p>{t("aiCatalog.enabled")}</p>
             ) : canEnable ? (
@@ -192,10 +300,25 @@ function PublicCatalogScope({
                 disabled={busy || !row.versionId}
                 onClick={() => void enable(row)}
               >
-                {t(busy ? "aiCatalog.enabling" : "aiCatalog.enable")}
+                {t(
+                  busy
+                    ? "aiCatalog.enabling"
+                    : row.tenantEnabled
+                      ? "aiCatalog.upgrade"
+                      : "aiCatalog.enable",
+                )}
               </Button>
             ) : (
               <p>{t("aiCatalog.adminEnable")}</p>
+            )}
+            {canEnable && (row.tenantEnabled || row.enabled) && (
+              <Button
+                variant="outline"
+                disabled={busy}
+                onClick={() => void enable(row, true)}
+              >
+                {t("aiCatalog.disable")}
+              </Button>
             )}
           </div>
         )}

@@ -1,3 +1,4 @@
+import { ACTIVE_AGENT_VERSION } from "./published-agent-sql";
 import { agentSkillScopeForStableName } from "../../domain/agent/skill-scope";
 import { PendingSkillBinding } from "@repo/contracts/agent-role";
 /**
@@ -44,14 +45,11 @@ const SELECT = `
          a.skill_mounts, v.skill_version_ids, v.pending_skill_bindings, ${roleCols}
     FROM agents a
     JOIN agent_versions v
-      ON v.id = a.published_version_id AND v.agent_id = a.id
+      ON v.id = ${ACTIVE_AGENT_VERSION} AND v.agent_id = a.id
     LEFT JOIN capability_listings cl
       ON cl.id = a.id AND cl.org_id IN ($1,$2) AND cl.kind = 'agent'
    WHERE a.status = 'enabled' AND v.published_at IS NOT NULL AND (
-     (a.publish_state='运行中' AND a.visibility='全组织可用' AND EXISTS (
-       SELECT 1 FROM ai_catalog_publications pub
-       WHERE pub.kind='agent' AND pub.entity_id=a.id AND pub.version_id=v.id
-     ))
+     (a.publish_state='运行中' AND a.visibility='全组织可用' AND catalog_release_enabled('agent',a.id,v.id))
      OR (cl.scope = 'org-wide' AND cl.enabled AND ai_catalog_legacy_version_runnable('agent',a.id,v.id))
    )`;
 

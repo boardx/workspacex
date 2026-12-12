@@ -24,6 +24,10 @@ export async function assertNativeAgentPins(db: DatabasePort) {
       assert.ok(first); assert.equal(second, first); ids.add(first!);
       assert.equal(await repo.accepts(f.orgId, first!), true);
       assert.equal(await repo.accepts(f.otherOrgId, first!), false);
+      const enabled = await asApp(f.orgId,s=>s.query(
+        "SELECT e.origin_version_id FROM ai_catalog_enablements e JOIN agents a ON a.id=e.origin_id WHERE e.org_id=$1 AND e.kind='agent' AND e.origin_id=$2 AND e.origin_version_id=a.published_version_id",
+        [f.orgId,first]));
+      assert.equal(enabled.rows.length, 1);
       const version = await asApp(f.orgId, s => s.query<{ id: string; skill_version_ids: string[]; catalog_source: string; publication: string }>(
         `SELECT v.id,v.skill_version_ids,v.catalog_source,p.entity_id AS publication FROM agents a JOIN agent_versions v ON v.id=a.published_version_id
          JOIN ai_catalog_publications p ON p.kind='agent' AND p.entity_id=a.id AND p.version_id=v.id WHERE a.org_id IS NULL AND a.id=$1`, [first]));
@@ -63,7 +67,8 @@ export async function assertNativeAgentPins(db: DatabasePort) {
         });
         await catalogMarkPublished(session, "agent", first!, next, "aidt-fixture");
         await session.query("UPDATE agents SET published_version_id=$2 WHERE id=$1 AND org_id IS NULL", [first, next]);
-        assert.equal(await staged.accepts(f.orgId, first!), false);
+        assert.equal(await staged.accepts(f.orgId, first!), true);
+        assert.equal(await staged.accepts(f.orgId, first!, next), false);
         assert.equal(await staged.accepts(f.orgId, first!, frozen), true);
         if (stageId === 1) {
           const interrupt = randomUUID();

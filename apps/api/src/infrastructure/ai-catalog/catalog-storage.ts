@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import { reviewAuditSql } from "./author-storage";
 import { WorkSkillStableId } from "@repo/contracts/work-skill-meta";
 import type { z } from "zod";
 import {
@@ -32,12 +34,12 @@ export async function catalogEntries(
   const result =
     kind === "agent"
       ? await s.query<Record<string, unknown>>(
-          `SELECT id,name,avatar,EXISTS(SELECT 1 FROM ai_catalog_agent_drafts d WHERE d.org_id=$1 AND d.agent_id=agents.id) AS has_draft,role AS description,published_version_id AS version_id,(publish_state='运行中' AND EXISTS (SELECT 1 FROM ai_catalog_publications p WHERE p.kind='agent' AND p.entity_id=agents.id AND p.version_id=agents.published_version_id)) AS published,status='enabled' AS enabled FROM agents WHERE org_id IS NOT DISTINCT FROM NULLIF($1::text,'org-platform') AND ($4::text IS NULL OR id=$4) ORDER BY id LIMIT $2 OFFSET $3`,
+          `SELECT id,name,avatar,(SELECT ${reviewAuditSql} || jsonb_build_object('status',status) FROM ai_catalog_submissions submission WHERE submission.kind='agent' AND submission.org_id=$1 AND submission.entity_id=agents.id AND submission.version_id=agents.published_version_id) AS review_status,(creator_id=current_setting('app.current_user_id',true) OR (creator_id IS NULL AND $1='org-platform')) AS authored_by_me,EXISTS(SELECT 1 FROM ai_catalog_agent_drafts d WHERE d.org_id=$1 AND d.agent_id=agents.id) AS has_draft,role AS description,published_version_id AS version_id,(publish_state='运行中' AND EXISTS (SELECT 1 FROM ai_catalog_publications p WHERE p.kind='agent' AND p.entity_id=agents.id AND p.version_id=agents.published_version_id)) AS published,status='enabled' AS enabled FROM agents WHERE org_id IS NOT DISTINCT FROM NULLIF($1::text,'org-platform') AND (NULLIF(current_setting('app.current_user_id',true),'') IS NULL OR creator_id=current_setting('app.current_user_id',true) OR (EXISTS(SELECT 1 FROM ai_catalog_publications p WHERE p.kind='agent' AND p.entity_id=agents.id AND p.version_id=agents.published_version_id) AND NOT EXISTS(SELECT 1 FROM ai_catalog_agent_drafts d WHERE d.agent_id=agents.id))) AND ($4::text IS NULL OR id=$4) ORDER BY id LIMIT $2 OFFSET $3`,
           [orgId, limit, offset, id ?? null],
         )
       : await s.query<Record<string, unknown>>(
           `SELECT * FROM (
-             SELECT sk.id, sk.name, COALESCE(v.manifest->>'description','') AS description,
+             SELECT sk.id, sk.name, (SELECT ${reviewAuditSql} || jsonb_build_object('status',status) FROM ai_catalog_submissions submission WHERE submission.kind='skill' AND submission.org_id=$1 AND submission.entity_id=sk.id AND submission.version_id=v.id) AS review_status, (sk.creator_id=current_setting('app.current_user_id',true) OR (sk.creator_id IS NULL AND $1='org-platform')) AS authored_by_me, COALESCE(v.manifest->>'description','') AS description,
                     v.id AS version_id, (COALESCE(v.published,false) AND EXISTS (SELECT 1 FROM ai_catalog_publications p WHERE p.kind='skill' AND p.entity_id=sk.id AND p.version_id=v.id)) AS published, sk.status='enabled' AS enabled,
                     COALESCE(sce.stable_id, CASE WHEN v.published AND (sk.org_id IS NULL AND $1=$6 OR EXISTS (
                       SELECT 1 FROM ai_catalog_enablements ae
@@ -50,15 +52,22 @@ export async function catalogEntries(
                  SELECT id, manifest, published FROM skill_versions
                   WHERE org_id IS NOT DISTINCT FROM sk.org_id AND skill_id=sk.id ORDER BY created_at DESC, id DESC LIMIT 1
                ) v ON true
-              WHERE sk.org_id IS NOT DISTINCT FROM NULLIF($1::text,'org-platform') AND ($4::text IS NULL OR sk.id=$4)
+              WHERE sk.org_id IS NOT DISTINCT FROM NULLIF($1::text,'org-platform') AND (NULLIF(current_setting('app.current_user_id',true),'') IS NULL OR sk.creator_id=current_setting('app.current_user_id',true) OR (v.published AND EXISTS(SELECT 1 FROM ai_catalog_publications p WHERE p.kind='skill' AND p.entity_id=sk.id AND p.version_id=v.id))) AND ($4::text IS NULL OR sk.id=$4)
              UNION ALL
-             SELECT id, name, duty AS description, current_version_id AS version_id,
+             SELECT id, name, NULL AS review_status, false AS authored_by_me, duty AS description, current_version_id AS version_id,
                     status='已启用' AS published, status='已启用' AS enabled,
                     NULL AS work_skill_id, 'skill-contract'::text AS entity_type
                FROM skill_contracts WHERE org_id IS NOT DISTINCT FROM NULLIF($1::text,'org-platform') AND ($4::text IS NULL OR id=$4)
            ) entries WHERE ($5::text IS NULL OR entity_type=$5)
            ORDER BY id, entity_type LIMIT $2 OFFSET $3`,
-          [orgId, limit, offset, id ?? null, entityType ?? null, PLATFORM_CATALOG_ORG_ID],
+          [
+            orgId,
+            limit,
+            offset,
+            id ?? null,
+            entityType ?? null,
+            PLATFORM_CATALOG_ORG_ID,
+          ],
         );
   return result.rows.map((r) => {
     const workSkillId = WorkSkillStableId.safeParse(r.work_skill_id);
@@ -81,6 +90,12 @@ export async function catalogEntries(
       hasDraft:
         r.has_draft === true ||
         (r.entity_type === "skill" && r.published !== true),
+      ...(r.review_status &&
+      typeof r.review_status === "object" &&
+      "status" in r.review_status
+        ? { reviewStatus: r.review_status.status, reviewAudit: r.review_status }
+        : {}),
+      authoredByMe: r.authored_by_me === true,
       enabled: r.enabled === true,
     });
   });
@@ -151,7 +166,10 @@ export async function catalogAudit(
     [orgId, actor, action, kind, id],
   );
 }
-export { catalogMarkManaged, catalogMarkPublished } from "./catalog-publication-ledger";
+export {
+  catalogMarkManaged,
+  catalogMarkPublished,
+} from "./catalog-publication-ledger";
 export async function catalogPublications(
   s: TenantSession,
   kind: string,
@@ -159,8 +177,20 @@ export async function catalogPublications(
   offset: number,
 ) {
   return (
-    await s.query<{ entity_id: string; version_id: string }>(
-      "SELECT entity_id,version_id FROM (SELECT DISTINCT ON(entity_id) entity_id,version_id,published_at FROM ai_catalog_publications WHERE kind=$1 ORDER BY entity_id,published_at DESC,version_id DESC) latest ORDER BY published_at DESC,entity_id,version_id LIMIT $2 OFFSET $3",
+    await s.query<{
+      entity_id: string;
+      version_id: string;
+      name: string;
+      description: string;
+      work_skill_id: string | null;
+      enabled: boolean;
+      tenant_enabled: boolean;
+    }>(
+      `WITH latest AS (SELECT DISTINCT ON(entity_id) * FROM ai_catalog_offers($1) WHERE available ORDER BY entity_id,published_at DESC,version_id DESC)
+       SELECT latest.*,EXISTS(SELECT 1 FROM ai_catalog_enablements e WHERE e.kind=$1 AND e.org_id=current_setting('app.current_org',true)
+         AND e.origin_id=latest.entity_id AND e.origin_version_id=latest.version_id) AS enabled,
+         EXISTS(SELECT 1 FROM ai_catalog_enablements e WHERE e.kind=$1 AND e.org_id=current_setting('app.current_org',true) AND e.origin_id=latest.entity_id) AS tenant_enabled
+       FROM latest ORDER BY published_at DESC,entity_id,version_id LIMIT $2 OFFSET $3`,
       [kind, limit, offset],
     )
   ).rows;
@@ -174,14 +204,53 @@ export async function catalogPublicationExists(
   return (
     (
       await s.query(
-        "SELECT 1 FROM ai_catalog_publications WHERE kind=$1 AND entity_id=$2 AND version_id=$3",
+        "SELECT 1 FROM (SELECT version_id FROM ai_catalog_offers($1) WHERE available AND entity_id=$2 ORDER BY published_at DESC,version_id DESC LIMIT CASE WHEN $1='skill' THEN NULL ELSE 1 END) latest WHERE version_id=$3",
         [kind, id, version],
       )
     ).rows.length > 0
   );
 }
+/** Check after staging the Agent entitlement so its frozen pins are readable under consumer RLS. */
+export async function catalogMissingAgentSkills(
+  s: TenantSession,
+  id: string,
+  version: string,
+) {
+  const result = await s.query<{
+    missing: { id: string; versionId: string; name: string }[];
+    unsatisfied: boolean;
+  }>(
+    `SELECT EXISTS(SELECT 1 FROM unnest(v.skill_version_ids) AS pin(id)
+         WHERE NOT EXISTS(SELECT 1 FROM skill_versions sv JOIN skills sk ON sk.id=sv.skill_id
+           WHERE sv.id=pin.id AND sv.published AND sk.status='enabled'
+             AND catalog_release_enabled('skill',sv.skill_id,sv.id))) AS unsatisfied,
+       coalesce((SELECT jsonb_agg(jsonb_build_object('id',offer.entity_id,'versionId',offer.version_id,'name',offer.name))
+         FROM ai_catalog_offers('skill') offer
+         WHERE offer.available AND offer.version_id=ANY(v.skill_version_ids)
+           AND NOT catalog_release_enabled('skill',offer.entity_id,offer.version_id)), '[]'::jsonb) AS missing
+     FROM agent_versions v WHERE v.id=$2 AND v.agent_id=$1`,
+    [id, version],
+  );
+  return result.rows[0] ?? { unsatisfied: true, missing: [] };
+}
 export async function catalogLockOrganization(s: TenantSession, orgId: string) {
   await s.query("SELECT id FROM organizations WHERE id=$1 FOR UPDATE", [orgId]);
+}
+/** Idempotent bootstrap for a server-selected chat or AIDT Agent release. */
+export async function catalogEnsureRequiredAgent(
+  s: TenantSession, orgId: string, agentId: string, version: string, actor: string,
+) {
+  await catalogLockOrganization(s, orgId);
+  // An earlier receipt preserves the administrator's subsequent disable or upgrade.
+  const previous = await s.query(
+    "SELECT 1 FROM ai_catalog_enablement_receipts WHERE org_id=$1 AND kind='agent' AND origin_id=$2 LIMIT 1",
+    [orgId,agentId],
+  );
+  if (previous.rows.length || !await catalogPublicationExists(s,"agent",agentId,version)) return;
+  await catalogRecordEnablement(s,orgId,"agent",agentId,version,agentId,version,actor,randomUUID());
+  if ((await catalogMissingAgentSkills(s,agentId,version)).unsatisfied) {
+    throw new Error("CATALOG_DEPENDENCIES_REQUIRE_INSTALLATION");
+  }
 }
 export async function catalogFindEnablement(
   s: TenantSession,
@@ -206,6 +275,18 @@ export async function catalogFindEnablement(
     ).rows[0] ?? null
   );
 }
+export async function catalogClearEnablement(
+  s: TenantSession,
+  orgId: string,
+  kind: string,
+  id: string,
+) {
+  const result = await s.query(
+    "DELETE FROM ai_catalog_enablements WHERE org_id=$1 AND kind=$2 AND origin_id=$3 RETURNING origin_id",
+    [orgId, kind, id],
+  );
+  return result.rows.length > 0;
+}
 export async function catalogRecordEnablement(
   s: TenantSession,
   orgId: string,
@@ -217,9 +298,14 @@ export async function catalogRecordEnablement(
   actor: string,
   key: string,
 ) {
+  const params = [orgId, kind, origin, originVersion, id, version, actor, key];
   await s.query(
-    "INSERT INTO ai_catalog_enablements(org_id,kind,origin_id,origin_version_id,local_id,local_version_id,enabled_by,idempotency_key) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",
-    [orgId, kind, origin, originVersion, id, version, actor, key],
+    "INSERT INTO ai_catalog_enablement_receipts(org_id,kind,origin_id,origin_version_id,local_id,local_version_id,enabled_by,idempotency_key) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",
+    params,
+  );
+  await s.query(
+    "INSERT INTO ai_catalog_enablements(org_id,kind,origin_id,origin_version_id,local_id,local_version_id,enabled_by,idempotency_key) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(org_id,kind,origin_id,origin_version_id) DO NOTHING",
+    params,
   );
 }
 export async function catalogDefinition(
@@ -328,7 +414,7 @@ export async function catalogIdempotency(
         local_id: string;
         local_version_id: string;
       }>(
-        "SELECT kind,origin_id,origin_version_id,local_id,local_version_id FROM ai_catalog_enablements WHERE org_id=$1 AND idempotency_key=$2",
+        "SELECT kind,origin_id,origin_version_id,local_id,local_version_id FROM ai_catalog_enablement_receipts WHERE org_id=$1 AND idempotency_key=$2",
         [orgId, key],
       )
     ).rows[0] ?? null

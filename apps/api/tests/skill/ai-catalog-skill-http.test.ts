@@ -49,7 +49,7 @@ function request(user: string, path: string, body?: unknown) {
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 }
-it("public Skill is directly available after publication and legacy installations still work", async () => {
+it("public Skill requires an active organization enablement for its exact version", async () => {
   const path = `/platform/organizations/${PLATFORM}/ai-catalog`;
   expect(
     (
@@ -101,7 +101,7 @@ it("public Skill is directly available after publication and legacy installation
   expect(
     (await offer()).entries.find((x: { id: string }) => x.id === source.id)
       ?.enabled,
-  ).toBe(true);
+  ).toBe(false);
   const body = {
     kind: "skill",
     id: source.id,
@@ -132,37 +132,22 @@ it("public Skill is directly available after publication and legacy installation
   expect(repeated.status).toBe(201);
   expect((await repeated.json()).id).toBe(local.id);
   expect(local.originVersionId).toBe(out.versionId);
-  expect(local.id).not.toBe(source.id);
-  expect(
-    (
-      await asApp(ORG, (s) =>
-        s.query(
-          "SELECT id FROM skill_versions WHERE org_id=$1 AND id=$2 AND published",
-          [ORG, local.versionId],
-        ),
-      )
-    ).rows,
-  ).toHaveLength(1);
-  expect(
-    (
-      await asApp(ORG, (s) =>
-        s.query("SELECT content FROM skill_version_files WHERE version_id=$1", [
-          out.versionId,
-        ]),
-      )
-    ).rows,
-  ).toHaveLength(1);
+  expect(local.id).toBe(source.id);
+  expect((await offer()).entries.find((row:{id:string})=>row.id===source.id)).toMatchObject({enabled:true,tenantEnabled:true});
   const draft2=await fetch(base+`${path}/skill/${source.id}`,{method:'PATCH',headers:{'content-type':'application/json','x-kernel-test-principal':`${OPS}:${ORG}`},body:JSON.stringify({kind:'skill',input:{name:'Public HTTP Skill',stableName:'public-http-skill',description:'Second draft description',content:'# Second immutable version'}})});expect(draft2.status).toBe(200);
   expect((await offer()).entries.find((x:{id:string})=>x.id===source.id)).toMatchObject({versionId:out.versionId,description:'Public short description'});
   const pub2=await request(OPS,`${path}/skill/${source.id}/publish`,{});expect(pub2.status).toBe(201);const version2=await pub2.json();
   const upgrade=await request(ADMIN,`/organizations/${ORG}/public-ai-catalog/enable`,{...body,versionId:version2.versionId,idempotencyKey:'skill-enable-v2'});expect(upgrade.status).toBe(201);const upgraded=await upgrade.json();expect(upgraded.id).toBe(local.id);expect(upgraded.versionId).not.toBe(local.versionId);
-  const bytes=await asApp(ORG,s=>s.query<{content:Buffer}>('SELECT content FROM skill_version_files WHERE version_id=$1',[local.versionId]));expect(bytes.rows[0]?.content.toString()).toContain('# Public HTTP Skill');
-  const privateDraft=await fetch(base+`/platform/organizations/${ORG}/ai-catalog/skill/${local.id}`,{method:'PATCH',headers:{'content-type':'application/json','x-kernel-test-principal':`${OPS}:${ORG}`},body:JSON.stringify({kind:'skill',input:{name:'Private fork',stableName:'local-fork',description:'Local edits',content:'# Local protected edits'}})});expect(privateDraft.status).toBe(200);
-  const draft3=await fetch(base+`${path}/skill/${source.id}`,{method:'PATCH',headers:{'content-type':'application/json','x-kernel-test-principal':`${OPS}:${ORG}`},body:JSON.stringify({kind:'skill',input:{name:'Public HTTP Skill',stableName:'public-http-skill',description:'Third',content:'# Third public'}})});expect(draft3.status).toBe(200);
-  const pub3=await request(OPS,`${path}/skill/${source.id}/publish`,{});expect(pub3.status).toBe(201);const version3=await pub3.json();
-  const conflict=await request(ADMIN,`/organizations/${ORG}/public-ai-catalog/enable`,{...body,versionId:version3.versionId,idempotencyKey:'skill-enable-v3'});expect(conflict.status).toBe(409);expect(await conflict.json()).toMatchObject({reasonCode:'CATALOG_VERSION_CONFLICT'});
-  const privateBytes=await asApp(ORG,s=>s.query<{content:Buffer}>(`SELECT f.content FROM skill_versions v JOIN skill_version_files f ON f.version_id=v.id AND f.org_id=v.org_id WHERE v.org_id=$1 AND v.skill_id=$2 ORDER BY v.created_at DESC LIMIT 1`,[ORG,local.id]));expect(privateBytes.rows[0]?.content.toString()).toBe('# Local protected edits');
-
+  expect((await offer()).entries.find((row:{id:string})=>row.id===source.id)).toMatchObject({versionId:version2.versionId,enabled:true});
+  const disableBody={kind:"skill",id:source.id,versionId:version2.versionId};
+  const disablePath=`/organizations/${ORG}/public-ai-catalog/disable`;
+  expect((await request(MEMBER,disablePath,disableBody)).status).toBe(403);
+  expect(await (await request(ADMIN,disablePath,disableBody)).json()).toEqual({disabled:true});
+  expect(await (await request(ADMIN,disablePath,disableBody)).json()).toEqual({disabled:false});
+  expect((await request(ADMIN,`/organizations/${ORG}/public-ai-catalog/enable`,body)).status).toBe(201);
+  expect((await offer()).entries.find((row:{id:string})=>row.id===source.id)).toMatchObject({enabled:false,tenantEnabled:false});
+  const versions=await asApp(ORG,s=>s.query("SELECT id FROM skill_versions WHERE id=$1",[version2.versionId]));
+  expect(versions.rows).toEqual([]);
 
 });
 
@@ -180,12 +165,12 @@ it("requires a verified exact G5 result for direct Work Skill use and preserves 
       `INSERT INTO skill_versions (id,org_id,skill_id,semantic_label,content_digest,manifest,creator_id,created_at,published)
        SELECT $3,org_id,skill_id,semantic_label || '-work',content_digest,manifest || $4::jsonb,creator_id,
               GREATEST(now(), created_at + interval '1 millisecond'),false
-         FROM skill_versions WHERE org_id=$1 AND id=$2`,
+         FROM skill_versions WHERE org_id IS NOT DISTINCT FROM NULLIF($1::text,'org-platform') AND id=$2`,
       [PLATFORM, source.versionId, workVersionId, JSON.stringify({ work: { stableId: "S020" } })],
     );
     await s.query(
       `INSERT INTO skill_version_files (org_id,version_id,path,content,media_type,digest)
-       SELECT org_id,$3,path,content,media_type,digest FROM skill_version_files WHERE org_id=$1 AND version_id=$2`,
+       SELECT org_id,$3,path,content,media_type,digest FROM skill_version_files WHERE org_id IS NOT DISTINCT FROM NULLIF($1::text,'org-platform') AND version_id=$2`,
       [PLATFORM, source.versionId, workVersionId],
     );
   });
@@ -195,7 +180,7 @@ it("requires a verified exact G5 result for direct Work Skill use and preserves 
   const offer = await request(MEMBER, `/organizations/${ORG}/public-ai-catalog?kind=skill`);
   expect(offer.status).toBe(200);
   expect((await offer.json()).entries.find((row: { id: string }) => row.id === source.id))
-    .toMatchObject({ workSkillId: "S020", versionId, enabled: false });
+    .toBeUndefined();
   const sharedVersionAndGate = () => asApp(ORG, async s => ({
     versions: (await s.query("SELECT id FROM skill_versions WHERE id=$1", [versionId])).rows,
     privateGate: (await s.query("SELECT skill_version_id FROM skill_gate_records WHERE skill_version_id=$1", [versionId])).rows,
@@ -210,9 +195,7 @@ it("requires a verified exact G5 result for direct Work Skill use and preserves 
   await asApp(PLATFORM, s => s.query(
     "UPDATE skill_catalog_entries SET channel='verified' WHERE org_id=$1 AND skill_id=$2", [PLATFORM, source.id],
   ));
-  expect(await sharedVersionAndGate()).toEqual({ versions: [{ id: versionId }], privateGate: [] });
-  await seedGateRecord(PLATFORM, source.id, "S020", "tie", OPS);
-  expect(await sharedVersionAndGate()).toEqual({ versions: [], privateGate: [] });
+  expect(await sharedVersionAndGate()).toEqual({versions:[],privateGate:[]});
   const enabled = await request(ADMIN, `/organizations/${ORG}/public-ai-catalog/enable`, {
     kind: "skill", id: source.id, versionId, idempotencyKey: "work-skill-enable",
   });
@@ -225,11 +208,14 @@ it("requires a verified exact G5 result for direct Work Skill use and preserves 
   expect(library.status).toBe(200);
   expect((await library.json()).items.find((row: { skillId: string }) => row.skillId === localId))
     .toMatchObject({ workSkillId: "S020" });
+  expect(await sharedVersionAndGate()).toEqual({versions:[{id:versionId}],privateGate:[]});
+  await seedGateRecord(PLATFORM, source.id, "S020", "tie", OPS);
+  expect(await sharedVersionAndGate()).toEqual({versions:[],privateGate:[]});
 });
 
-it('platform operator reads a private legacy contract without acquiring organization membership',async()=>{
- await asApp(ORG,s=>s.query(`INSERT INTO skill_contracts(id,org_id,name,duty,source,status,visibility,created_by) VALUES('legacy-http-private',$1,'Private legacy','Private definition','自建','草稿','org-wide',$2)`,[ORG,ADMIN]));
+it("platform operator cannot read another creator's private legacy contract",async()=>{
+ await asApp(ORG,async s=>{ await s.query("SELECT set_config('app.current_user_id',$1,true)",[ADMIN]); return s.query(`INSERT INTO skill_contracts(id,org_id,name,duty,source,status,visibility,created_by) VALUES('legacy-http-private',$1,'Private legacy','Private definition','自建','草稿','org-wide',$2)`,[ORG,ADMIN]);});
  const path=`/platform/organizations/${ORG}/ai-catalog/skill/legacy-http-private?entityType=skill-contract`;
  expect((await request(MEMBER,path)).status).toBe(403);
- const detail=await request(OPS,path);expect(detail.status).toBe(200);expect(await detail.json()).toMatchObject({entry:{entityType:'skill-contract',name:'Private legacy'},definition:{kind:'skill-contract',input:{status:'草稿',source:'自建'}}});
+ expect((await request(OPS,path)).status).toBe(404);
 });

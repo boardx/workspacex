@@ -88,6 +88,7 @@ export class PgSelfPublishAgentRepository
     readonly actorId: string;
     readonly now: Date;
     readonly semanticLabel?: string;
+    readonly catalogRelease?: boolean;
     readonly frozenModel?: { provider: string; modelId: string };
     readonly frozenRoleFromVersionId?: string;
   }): Promise<{ readonly agentVersionId: string }> {
@@ -171,7 +172,7 @@ export class PgSelfPublishAgentRepository
       //    是一个不会自己暴露的功能缺口。
       // The platform catalog projects global releases from the publication ledger.
       // Legacy tenant listing IDs can already exist for a migrated definition.
-      if (input.orgId === PLATFORM_ORG_ID) return { agentVersionId: versionId };
+      if (input.catalogRelease || input.orgId === PLATFORM_ORG_ID) return { agentVersionId: versionId };
       const listing = await session.query<{ id: string }>(
         `INSERT INTO capability_listings
            (id,org_id,kind,name,abbr,duty,scope,owner_team_id,enabled,endpoint,

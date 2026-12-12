@@ -25,7 +25,7 @@ export function checkAidtNativeAgent(source, controller) {
     const node = call.arguments[0];
     if (ts.isStringLiteralLike(node)) return node.text.replace(/\s+/gu, " ").trim();
     if (!ts.isTemplateExpression(node) || node.templateSpans.some(span =>
-      !ts.isIdentifier(span.expression) || !["PUBLISHED_AGENT_IN_SCOPE", "PUBLISHED_AGENT_ENABLED"].includes(span.expression.text))) return "";
+      !ts.isIdentifier(span.expression) || !["PUBLISHED_AGENT_IN_SCOPE", "PUBLISHED_AGENT_ENABLED", "ACTIVE_AGENT_VERSION"].includes(span.expression.text))) return "";
     return node.getText(ast).slice(1,-1).replace(/\s+/gu, " ").trim();
   });
   if (!sql[0]?.startsWith("SELECT m.version_id FROM thread_skill_mounts m JOIN skill_versions v")
@@ -35,7 +35,7 @@ export function checkAidtNativeAgent(source, controller) {
   if (!sql[1]?.startsWith("SELECT a.stable_name,v.catalog_source,v.instruction_digest,v.skill_version_ids FROM agents a")
     || !sql[1].includes("v.agent_id=a.id AND v.org_id IS NOT DISTINCT FROM a.org_id")
     || !sql[1].includes("WHERE ${PUBLISHED_AGENT_IN_SCOPE} AND a.id=$2 AND ${PUBLISHED_AGENT_ENABLED} AND a.published_version_id IS NOT NULL")
-    || !sql[1].includes("v.id=COALESCE($3,a.published_version_id) AND v.published_at IS NOT NULL")
+    || !sql[1].includes("v.id=COALESCE($3,${ACTIVE_AGENT_VERSION}) AND v.published_at IS NOT NULL")
     || !sql[1].includes("m.org_id=$1 AND m.removed_at IS NULL AND m.version_id = ANY(v.skill_version_ids)")
     || compact(queries[1]?.arguments[1]) !== "[orgId,agentId,agentVersionId??null]") errors.push("published Agent identity and pinned version required");
   if (sql.some(text => /\b(?:UNION|SELECT\s+\*)\b/iu.test(text))) errors.push("no expanded row disclosure");

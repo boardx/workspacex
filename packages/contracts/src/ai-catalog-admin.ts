@@ -6,6 +6,13 @@ import { DeclarativeContract } from "./skills";
 export const PLATFORM_CATALOG_ORG_ID = "org-platform";
 const Id = z.string().min(1).max(255);
 export const Kind = z.enum(["agent", "skill"]);
+export const CatalogPublicationReviewStatus = z.enum(["pending","approved","rejected"]);
+export const ReviewAudit = z.object({
+  submittedAt: z.string().datetime({offset:true}),
+  reviewedAt: z.string().datetime({offset:true}).nullable(),
+  reviewedBy: Id.nullable(),
+  rejectionReason: z.string().nullable(),
+});
 export const Entry = z
   .object({
     orgId: Id.nullable(),
@@ -20,6 +27,10 @@ export const Entry = z
     versionId: Id.nullable(),
     scope: z.enum(["organization", "public"]),
     published: z.boolean(),
+    reviewStatus: CatalogPublicationReviewStatus.optional(),
+    reviewAudit: ReviewAudit.optional(),
+    authoredByMe: z.boolean().optional(),
+    tenantEnabled: z.boolean().optional(),
     hasDraft: z.boolean().optional(),
     enabled: z.boolean(),
   })
@@ -43,6 +54,8 @@ export const Enable = z
     idempotencyKey: z.string().min(1).max(128),
   })
   .strict();
+export const DisableTenant = Enable.omit({ idempotencyKey: true });
+export const MissingSkill = z.object({id:Id,versionId:Id,name:z.string()}).strict();
 export const EnableResult = z
   .object({
     kind: Kind,
@@ -93,6 +106,33 @@ export const LegacySkillDefinition = z
 export const Detail = z
   .object({ entry: Entry, definition: z.union([Write, LegacySkillDefinition]) })
   .strict();
+export const Publish = z
+  .object({
+    audience: z.enum(["all", "organizations", "internal"]),
+    targetOrgIds: z.array(Id).max(1000).optional(),
+  })
+  .strict()
+  .refine((value) =>
+    value.audience === "organizations"
+      ? Boolean(value.targetOrgIds?.length)
+      : !value.targetOrgIds?.length,
+  );
+/** Legacy platform clients send an empty object to publish to every organization. */
+export const PlatformPublish = z.union([Publish, z.object({}).strict().transform(() => undefined)]).optional();
+export const ReviewDecision = z.discriminatedUnion("decision", [
+  z.object({decision:z.literal("approve")}).strict(),
+  z.object({decision:z.literal("return"),reason:z.string().trim().min(1).max(2000)}).strict(),
+]);
+export const Review = ReviewAudit.extend({
+  id: Id,
+  orgId: Id,
+  kind: Kind,
+  entityId: Id,
+  versionId: Id,
+  submittedBy: Id,
+  status: CatalogPublicationReviewStatus,
+  definition: Write,
+});
 const scopedOperations = {
   listPlatform: {
     method: "GET",
@@ -137,7 +177,7 @@ const scopedOperations = {
   publish: {
     method: "POST",
     path: "/platform/organizations/:orgId/ai-catalog/:kind/:id/publish",
-    in: z.object({}).strict(),
+    in: PlatformPublish,
     out: Entry,
   },
   disable: {
@@ -149,11 +189,62 @@ const scopedOperations = {
 } as const;
 export const operations = {
   ...scopedOperations,
-  detailPlatform: { ...scopedOperations.detail, path: "/platform/ai-catalog/:kind/:id" },
+  disableTenant: {
+    method: "POST",
+    path: "/organizations/:orgId/public-ai-catalog/disable",
+    in: DisableTenant,
+    out: z.object({ disabled: z.boolean() }),
+  },
+  orgList: {
+    ...scopedOperations.listPlatform,
+    path: "/organizations/:orgId/ai-catalog",
+  },
+  orgCreate: {
+    ...scopedOperations.create,
+    path: "/organizations/:orgId/ai-catalog",
+  },
+  orgDetail: {
+    ...scopedOperations.detail,
+    path: "/organizations/:orgId/ai-catalog/:kind/:id",
+  },
+  orgUpdate: {
+    ...scopedOperations.update,
+    path: "/organizations/:orgId/ai-catalog/:kind/:id",
+  },
+  orgPublish: {
+    ...scopedOperations.publish,
+    in: Publish,
+    path: "/organizations/:orgId/ai-catalog/:kind/:id/publish",
+  },
+  reviews: {
+    method: "GET",
+    path: "/platform/ai-catalog/reviews",
+    in: z.object({}),
+    out: z.object({ entries: z.array(Review) }),
+  },
+  review: {
+    method: "POST",
+    path: "/platform/ai-catalog/reviews/:reviewId",
+    in: ReviewDecision,
+    out: Review,
+  },
+  detailPlatform: {
+    ...scopedOperations.detail,
+    path: "/platform/ai-catalog/:kind/:id",
+  },
   createPlatform: { ...scopedOperations.create, path: "/platform/ai-catalog" },
-  updatePlatform: { ...scopedOperations.update, path: "/platform/ai-catalog/:kind/:id" },
-  publishPlatform: { ...scopedOperations.publish, path: "/platform/ai-catalog/:kind/:id/publish" },
-  disablePlatform: { ...scopedOperations.disable, path: "/platform/ai-catalog/:kind/:id/disable" },
+  updatePlatform: {
+    ...scopedOperations.update,
+    path: "/platform/ai-catalog/:kind/:id",
+  },
+  publishPlatform: {
+    ...scopedOperations.publish,
+    path: "/platform/ai-catalog/:kind/:id/publish",
+  },
+  disablePlatform: {
+    ...scopedOperations.disable,
+    path: "/platform/ai-catalog/:kind/:id/disable",
+  },
 } as const;
 export const ErrorCode = z.enum([
   "CATALOG_PLATFORM_WRITE_REQUIRED",

@@ -66,13 +66,13 @@ const LISTING_WITH_ORCHESTRATION = `
   WITH listings AS (
     SELECT ${COLUMNS} FROM capability_listings
     UNION ALL
-    SELECT a.id, '${PLATFORM_ORG_ID}', 'agent', a.name, 'org-wide', NULL, true,
+    SELECT a.id, CASE WHEN a.org_id=$1 THEN $1 ELSE '${PLATFORM_ORG_ID}' END, 'agent', a.name, 'org-wide', NULL, true,
            NULL, a.initials, a.role
       FROM agents a
-     WHERE a.org_id IS NULL AND a.status='enabled' AND a.visibility='全组织可用'
+     WHERE a.status='enabled' AND a.visibility='全组织可用'
        AND a.publish_state='运行中'
        AND EXISTS (SELECT 1 FROM ai_catalog_publications p WHERE p.kind='agent'
-         AND p.entity_id=a.id AND p.version_id=a.published_version_id)
+         AND p.entity_id=a.id AND catalog_release_enabled('agent',a.id,p.version_id))
        AND NOT EXISTS (SELECT 1 FROM capability_listings cl WHERE cl.id=a.id)
     UNION ALL
     SELECT sc.id, '${PLATFORM_ORG_ID}', 'skill', sc.name, 'org-wide', NULL, true,
@@ -83,17 +83,14 @@ const LISTING_WITH_ORCHESTRATION = `
          AND p.entity_id=sc.id AND p.version_id=sc.current_version_id)
        AND NOT EXISTS (SELECT 1 FROM capability_listings cl WHERE cl.id=sc.id)
     UNION ALL
-    SELECT sk.id, '${PLATFORM_ORG_ID}', 'skill', sk.name, 'org-wide', NULL, true,
+    SELECT sk.id, CASE WHEN sk.org_id=$1 THEN $1 ELSE '${PLATFORM_ORG_ID}' END, 'skill', sk.name, 'org-wide', NULL, true,
            NULL, NULL, NULL
       FROM skills sk
-     WHERE sk.org_id IS NULL AND sk.status = 'enabled'
-       AND EXISTS (
-         SELECT 1 FROM ai_catalog_managed m WHERE m.kind = 'skill' AND m.entity_id = sk.id
-       )
+     WHERE sk.status = 'enabled'
        AND EXISTS (
          SELECT 1 FROM skill_versions v
          JOIN ai_catalog_publications p ON p.kind = 'skill' AND p.entity_id = sk.id AND p.version_id = v.id
-         WHERE v.org_id IS NULL AND v.skill_id = sk.id AND v.published
+         WHERE v.org_id IS NOT DISTINCT FROM sk.org_id AND v.skill_id = sk.id AND v.published AND catalog_release_enabled('skill',sk.id,v.id)
        )
        AND NOT EXISTS (SELECT 1 FROM capability_listings cl WHERE cl.id = sk.id)
   )
@@ -119,7 +116,7 @@ const LISTING_WITH_ORCHESTRATION = `
     FROM listings cl
     LEFT JOIN LATERAL (
       SELECT ver.manifest, ver.id FROM skill_versions ver
-       WHERE ver.org_id IS NULL AND ver.skill_id = cl.id AND ver.published
+       WHERE ver.skill_id = cl.id AND ver.published
          AND (ai_catalog_legacy_version_runnable('skill',cl.id,ver.id) OR EXISTS (
            SELECT 1 FROM ai_catalog_publications pub
             WHERE pub.kind='skill' AND pub.entity_id=cl.id AND pub.version_id=ver.id
@@ -128,7 +125,7 @@ const LISTING_WITH_ORCHESTRATION = `
        ORDER BY created_at DESC, id DESC LIMIT 1
     ) sv ON cl.kind = 'skill'
     LEFT JOIN skill_catalog_entries sce ON cl.kind = 'skill' AND sce.org_id = cl.org_id AND sce.skill_id = cl.id
-    LEFT JOIN agents a ON a.id = cl.id AND a.org_id IS NULL AND ${PUBLISHED_AGENT_ENABLED}
+    LEFT JOIN agents a ON a.id = cl.id AND ${PUBLISHED_AGENT_ENABLED}
     LEFT JOIN agent_versions v ON ${PUBLISHED_AGENT_VERSION_MATCH} AND ${PUBLISHED_AGENT_IN_SCOPE}`;
 
 function toGuarded(row: Row): GuardedCapability {

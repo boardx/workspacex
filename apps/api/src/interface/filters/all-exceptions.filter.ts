@@ -6,7 +6,7 @@ import { MemberCreditQuotaError } from "@repo/contracts/member-credit-quota";
 import { StageError as AidtStageErrorCode, SharedStage as AidtSharedStage } from "@repo/contracts/aidt-stages";
 import { Reason as ProjectMemberChatReason } from "@repo/contracts/project-member-chat";
 import type { SharedStageValue } from "@repo/contracts/aidt-stages";
-import { ErrorCode as AiCatalogErrorCode } from "@repo/contracts/ai-catalog-admin";
+import { ErrorCode as AiCatalogErrorCode, MissingSkill } from "@repo/contracts/ai-catalog-admin";
 import {TeamBillingHttpException} from "../controllers/team-billing-http-exception";
 import {EnterpriseHttpException,ENTERPRISE_CACHE_CONTROL} from "../controllers/enterprise-http-exception";
 import {operations as enterpriseOperations,TeamBillingErrorCode} from "@repo/contracts/billing-team";
@@ -149,7 +149,7 @@ const CODE_BY_STATUS: Readonly<Record<number, string>> = {
  * no matter what an exception carries. Adding a third enum here should be a deliberate act;
  * adding a free string must never be one.
  */
-function permissionReasonOf(exception: HttpException): { reasonCode?: string; currentVersionId?: string; current?: SharedStageValue | null; detail?: unknown; remainingTokens?: number; allocated?: number } {
+function permissionReasonOf(exception: HttpException): { reasonCode?: string; missingSkills?: {id:string;versionId:string;name:string}[]; currentVersionId?: string; current?: SharedStageValue | null; detail?: unknown; remainingTokens?: number; allocated?: number } {
   const body = exception.getResponse();
   if (typeof body !== "object" || body === null) return {};
   const raw = (body as { reasonCode?: unknown }).reasonCode;
@@ -174,7 +174,13 @@ function permissionReasonOf(exception: HttpException): { reasonCode?: string; cu
   const memberChat = ProjectMemberChatReason.safeParse(raw);
   if (memberChat.success) return { reasonCode: memberChat.data };
   const aiCatalog = AiCatalogErrorCode.safeParse(raw);
-  if(aiCatalog.success)return {reasonCode:aiCatalog.data};
+  if(aiCatalog.success) {
+    if (aiCatalog.data==="CATALOG_DEPENDENCIES_REQUIRE_INSTALLATION"){
+      const pins=MissingSkill.array().safeParse((body as {missingSkills?:unknown}).missingSkills);
+      if(pins.success)return {reasonCode:aiCatalog.data,missingSkills:pins.data};
+    }
+    return {reasonCode:aiCatalog.data};
+  }
   const skillFileEdit = SkillFileEditError.safeParse(raw);
   if (skillFileEdit.success) {
     // Project only the reviewed conflict fields. SQL/debug/other exception data never leaks.
