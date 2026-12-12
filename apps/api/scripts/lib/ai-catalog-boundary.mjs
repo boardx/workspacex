@@ -4,15 +4,16 @@ import { join } from "node:path";
 export function verifyAiCatalogBoundary(root) {
   const read = (p) => readFileSync(join(root, p), "utf8");
   const scope = read("src/infrastructure/agent/published-agent-sql.ts").replace(/\s/g, "");
-  if (!scope.includes("ai_catalog_legacy_version_runnable('agent',a.id,v.id)") ||
-      !scope.includes("pub.kind='agent'ANDpub.entity_id=a.idANDpub.version_id=v.id") ||
+  if (!scope.includes("catalog_release_enabled('agent',a.id,v.id)") ||
+      !scope.includes("e.org_id=$1ANDe.kind='agent'ANDe.origin_id=a.id") ||
       scope.includes(".query("))
     throw new Error("ai_catalog_unbound_agent_grant");
   const controller = read(
     "src/interface/controllers/ai-catalog-admin.controller.ts",
   );
+  const normalizedController = controller.replace(/\s/g, "");
   const platformRoutes = [
-    ...controller.matchAll(/@(?:Get|Post|Patch)\((?:['"]\/platform[^'"]*['"]|\[C\.operations\.\w+\.path, C\.operations\.\w+Platform\.path\])\)/g),
+    ...normalizedController.matchAll(/@(?:Get|Post|Patch)\((?:['"]\/platform[^'"]*['"]|\[C\.operations\.\w+\.path,C\.operations\.\w+Platform\.path\]|C\.operations\.reviews?\.path)\)/g),
   ];
   if (
     platformRoutes.length !==
@@ -26,6 +27,8 @@ export function verifyAiCatalogBoundary(root) {
     "update",
     "publish",
     "disable",
+    "reviews",
+    "review",
   ]) {
     const pattern = new RegExp(
       "@UseGuards\\(PlatformOperatorGuard\\)[\\s\\S]*?async " + method + "\\(",
@@ -54,9 +57,11 @@ export function verifyAiCatalogBoundary(root) {
   for (const [method, gate] of [
     ["publicList", "orgMember(p,orgId)"],
     ["enable", "orgMember(p,orgId,true)"],
+    ["disableTenant","orgMember(p,orgId,true)"],
   ]) {
-    const body = service.slice(service.indexOf(`async${method}(`));
-    if (body.indexOf(gate) < 0 || body.indexOf(gate) > body.indexOf("this.db."))
+    const body = service.split(`async${method}(`)[1]?.split(/}async\w+\(/)[0] ?? "";
+    const transaction = body.indexOf("this.transaction(");
+    if (body.indexOf(gate) < 0 || transaction < body.indexOf(gate))
       throw new Error(`ai_catalog_gate_order:${method}`);
   }
   const reviewPath = "src/interface/controllers/platform-skill-review.controller.ts";
@@ -94,7 +99,7 @@ export function verifyAiCatalogBoundary(root) {
       throw new Error(`ai_catalog_unguarded_service_consumer:${path}`);
 
     if (
-      /from ["'][^"']*(?:ai-catalog\/catalog-storage|ai-catalog\/agent-adapter|skill\/ai-catalog-skill-storage)["']/.test(
+      /from ["'][^"']*(?:ai-catalog\/author-storage|ai-catalog\/catalog-storage|ai-catalog\/agent-adapter|skill\/ai-catalog-skill-storage)["']/.test(
         text,
       ) &&
       !allowed.has(path)
@@ -103,6 +108,7 @@ export function verifyAiCatalogBoundary(root) {
   }
   for (const path of [
     "src/infrastructure/ai-catalog/catalog-storage.ts",
+    "src/infrastructure/ai-catalog/author-storage.ts",
     "src/infrastructure/ai-catalog/agent-adapter.ts",
     "src/infrastructure/skill/ai-catalog-skill-storage.ts",
   ]) {

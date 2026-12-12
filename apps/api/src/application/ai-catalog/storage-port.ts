@@ -47,7 +47,7 @@ export interface AiCatalogStorage {
     s: TenantSession,
     id: string,
     actor: string,
-    decision: "approve" | "return",
+    decision: z.infer<typeof import("@repo/contracts/ai-catalog-admin").ReviewDecision>,
   ): Promise<z.infer<typeof import("@repo/contracts/ai-catalog-admin").Review>>;
   catalogIdempotency(
     s: TenantSession,

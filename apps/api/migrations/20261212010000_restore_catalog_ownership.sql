@@ -13,8 +13,10 @@ DECLARE t text;
 BEGIN
   FOREACH t IN ARRAY ARRAY['agents','agent_versions','skills','skill_versions','skill_version_files','skill_contracts','skill_contract_versions'] LOOP
     EXECUTE format('ALTER TABLE %I NO FORCE ROW LEVEL SECURITY',t);
-    EXECUTE format('ALTER TABLE %I DROP CONSTRAINT catalog_unowned',t);
-    EXECUTE format('ALTER TABLE %I ADD FOREIGN KEY (org_id) REFERENCES organizations(id) ON DELETE CASCADE',t);
+    EXECUTE format('ALTER TABLE %I DROP CONSTRAINT IF EXISTS catalog_unowned',t);
+    IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid=t::regclass AND conname=t||'_org_id_fkey') THEN
+      EXECUTE format('ALTER TABLE %I ADD FOREIGN KEY (org_id) REFERENCES organizations(id) ON DELETE CASCADE',t);
+    END IF;
   END LOOP;
 END $$;
 ALTER TABLE ai_catalog_enablements NO FORCE ROW LEVEL SECURITY;
@@ -77,13 +79,15 @@ BEGIN
     EXECUTE format('UPDATE %I p SET org_id=o.org_id FROM catalog_restored o WHERE o.kind=$1 AND o.entity_id=p.id',r.parent) USING r.kind;
     EXECUTE format('UPDATE %I v SET org_id=o.org_id FROM catalog_restored o JOIN ai_catalog_legacy_access g USING(kind,entity_id,org_id)
       WHERE o.kind=$1 AND o.entity_id=v.%I AND g.version_id=v.id',r.versions,r.parent_key) USING r.kind;
-    EXECUTE format('ALTER TABLE %I ADD FOREIGN KEY (%I,org_id) REFERENCES %I(id,org_id) ON DELETE CASCADE',r.versions,r.parent_key,r.parent);
+    EXECUTE format('ALTER TABLE %I DROP CONSTRAINT IF EXISTS catalog_owned_parent',r.versions);
+    EXECUTE format('ALTER TABLE %I ADD CONSTRAINT catalog_owned_parent FOREIGN KEY (%I,org_id) REFERENCES %I(id,org_id) ON DELETE CASCADE',r.versions,r.parent_key,r.parent);
   END LOOP;
 END $$;
 ALTER TABLE ai_catalog_enablements FORCE ROW LEVEL SECURITY;
 ALTER TABLE ai_catalog_managed FORCE ROW LEVEL SECURITY;
 UPDATE skill_version_files f SET org_id=v.org_id FROM skill_versions v WHERE f.version_id=v.id AND v.org_id IS NOT NULL;
-ALTER TABLE skill_version_files ADD FOREIGN KEY(version_id,org_id) REFERENCES skill_versions(id,org_id) ON DELETE CASCADE;
+ALTER TABLE skill_version_files DROP CONSTRAINT IF EXISTS catalog_owned_parent;
+ALTER TABLE skill_version_files ADD CONSTRAINT catalog_owned_parent FOREIGN KEY(version_id,org_id) REFERENCES skill_versions(id,org_id) ON DELETE CASCADE;
 UPDATE ai_catalog_agent_drafts d SET org_id=o.org_id FROM catalog_restored o
  JOIN ai_catalog_legacy_access g USING(kind,entity_id,org_id)
  WHERE o.kind='agent' AND d.agent_id=o.entity_id AND d.org_id='org-platform' AND g.version_id=d.base_version_id
@@ -94,11 +98,13 @@ ALTER TABLE agent_versions ENABLE TRIGGER agent_versions_immutable_trg;
 ALTER TABLE skill_versions ENABLE TRIGGER skill_versions_immutable_trg;
 ALTER TABLE skill_version_files ENABLE TRIGGER skill_version_files_immutable_trg;
 ALTER TABLE ai_catalog_publications
- ADD COLUMN publisher_org_id text NOT NULL DEFAULT 'org-platform' REFERENCES organizations(id),
- ADD COLUMN audience text NOT NULL DEFAULT 'all' CHECK(audience IN ('all','organizations','internal')),
- ADD COLUMN target_org_ids text[] NOT NULL DEFAULT '{}',
- ADD CHECK ((audience='organizations')=(cardinality(target_org_ids)>0)),
- ADD CHECK (publisher_org_id='org-platform' OR audience='internal');
+ ADD COLUMN IF NOT EXISTS publisher_org_id text NOT NULL DEFAULT 'org-platform' REFERENCES organizations(id),
+ ADD COLUMN IF NOT EXISTS audience text NOT NULL DEFAULT 'all' CHECK(audience IN ('all','organizations','internal')),
+ ADD COLUMN IF NOT EXISTS target_org_ids text[] NOT NULL DEFAULT '{}',
+ DROP CONSTRAINT IF EXISTS catalog_target_scope,
+ ADD CONSTRAINT catalog_target_scope CHECK ((audience='organizations')=(cardinality(target_org_ids)>0)),
+ DROP CONSTRAINT IF EXISTS catalog_publisher_scope,
+ ADD CONSTRAINT catalog_publisher_scope CHECK (publisher_org_id='org-platform' OR audience='internal');
 ALTER TABLE ai_catalog_publications DROP CONSTRAINT ai_catalog_publications_pkey,
  ADD PRIMARY KEY(kind,entity_id,version_id,publisher_org_id);
 GRANT UPDATE(audience,target_org_ids) ON ai_catalog_publications TO app_rw;
@@ -107,13 +113,14 @@ CREATE POLICY ai_catalog_public_read ON ai_catalog_publications FOR SELECT USING
  publisher_org_id=current_setting('app.current_org',true) OR audience='all'
  OR (audience='organizations' AND current_setting('app.current_org',true)=ANY(target_org_ids))
 );
+DROP POLICY IF EXISTS catalog_internal_publish ON ai_catalog_publications;
 CREATE POLICY catalog_internal_publish ON ai_catalog_publications FOR ALL
  USING(publisher_org_id=current_setting('app.current_org',true) AND audience='internal')
  WITH CHECK(publisher_org_id=current_setting('app.current_org',true) AND audience='internal'
 );
 -- Check the version in a trigger so publication and definition SELECT policies
 -- do not form a recursive rewrite dependency during an upsert.
-CREATE FUNCTION catalog_check_internal_version() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION catalog_check_internal_version() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
  IF NEW.publisher_org_id='org-platform' THEN RETURN NEW; END IF;
  IF NOT (CASE NEW.kind
@@ -123,22 +130,51 @@ BEGIN
  ELSE false END) THEN RAISE EXCEPTION 'Catalog version outside publishing organization'; END IF;
  RETURN NEW;
 END $$;
+DROP TRIGGER IF EXISTS catalog_internal_version ON ai_catalog_publications;
 CREATE TRIGGER catalog_internal_version BEFORE INSERT OR UPDATE ON ai_catalog_publications
  FOR EACH ROW EXECUTE FUNCTION catalog_check_internal_version();
-CREATE TABLE ai_catalog_submissions(
+CREATE TABLE IF NOT EXISTS ai_catalog_submissions(
  id text PRIMARY KEY, org_id text NOT NULL REFERENCES organizations(id), kind text NOT NULL CHECK(kind IN('agent','skill','skill-contract')),
  entity_id text NOT NULL, version_id text NOT NULL, definition jsonb NOT NULL, submitted_by text NOT NULL, submitted_at timestamptz NOT NULL DEFAULT now(),
  status text NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')), reviewed_by text, reviewed_at timestamptz,
  UNIQUE(org_id,kind,entity_id,version_id)
 );
+ALTER TABLE ai_catalog_submissions ADD COLUMN IF NOT EXISTS rejection_reason text;
+ALTER TABLE ai_catalog_submissions DROP CONSTRAINT IF EXISTS catalog_submission_rejection_reason;
+ALTER TABLE ai_catalog_submissions ADD CONSTRAINT catalog_submission_rejection_reason CHECK (
+ (status='rejected' AND rejection_reason IS NOT NULL AND length(btrim(rejection_reason)) BETWEEN 1 AND 2000)
+ OR (status<>'rejected' AND rejection_reason IS NULL)
+) NOT VALID;
 ALTER TABLE ai_catalog_submissions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE ai_catalog_submissions FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS submissions_read ON ai_catalog_submissions;
 CREATE POLICY submissions_read ON ai_catalog_submissions FOR SELECT USING(current_setting('app.current_org',true)='org-platform' OR (org_id=current_setting('app.current_org',true) AND submitted_by=current_setting('app.current_user_id',true)));
+DROP POLICY IF EXISTS submissions_create ON ai_catalog_submissions;
 CREATE POLICY submissions_create ON ai_catalog_submissions FOR INSERT WITH CHECK(org_id=current_setting('app.current_org',true)
  AND submitted_by=current_setting('app.current_user_id',true) AND status='pending' AND reviewed_by IS NULL AND reviewed_at IS NULL);
+DROP POLICY IF EXISTS submissions_review ON ai_catalog_submissions;
 CREATE POLICY submissions_review ON ai_catalog_submissions FOR UPDATE USING(current_setting('app.current_org',true)='org-platform' AND status='pending')
  WITH CHECK(current_setting('app.current_org',true)='org-platform' AND status IN('approved','rejected'));
-GRANT SELECT,INSERT,UPDATE(status,reviewed_by,reviewed_at) ON ai_catalog_submissions TO app_rw;
+GRANT SELECT,INSERT,UPDATE(status,reviewed_by,reviewed_at,rejection_reason) ON ai_catalog_submissions TO app_rw;
+-- A disabled enablement still consumes its original idempotency key.
+CREATE TABLE IF NOT EXISTS ai_catalog_enablement_receipts (
+ LIKE ai_catalog_enablements INCLUDING DEFAULTS INCLUDING CONSTRAINTS,
+ PRIMARY KEY(org_id,idempotency_key), FOREIGN KEY(org_id) REFERENCES organizations(id) ON DELETE CASCADE
+);
+ALTER TABLE ai_catalog_enablements NO FORCE ROW LEVEL SECURITY;
+ALTER TABLE ai_catalog_enablement_receipts NO FORCE ROW LEVEL SECURITY;
+INSERT INTO ai_catalog_enablement_receipts SELECT * FROM ai_catalog_enablements ON CONFLICT DO NOTHING;
+ALTER TABLE ai_catalog_enablements FORCE ROW LEVEL SECURITY;
+ALTER TABLE ai_catalog_enablement_receipts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ai_catalog_enablement_receipts FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS receipts_read ON ai_catalog_enablement_receipts;
+CREATE POLICY receipts_read ON ai_catalog_enablement_receipts FOR SELECT USING(org_id=current_setting('app.current_org',true));
+DROP POLICY IF EXISTS receipts_create ON ai_catalog_enablement_receipts;
+CREATE POLICY receipts_create ON ai_catalog_enablement_receipts FOR INSERT
+ WITH CHECK(org_id=current_setting('app.current_org',true) AND kernel_org_is_writable(org_id));
+GRANT SELECT,INSERT ON ai_catalog_enablement_receipts TO app_rw;
+GRANT DELETE ON ai_catalog_enablements TO app_rw;
+SELECT kernel_apply_org_freeze_policies();
 DO $$
 DECLARE r record; tenant text; author text;
 BEGIN
@@ -227,6 +263,7 @@ BEGIN
  ('skills','skill','entity_id'),('skill_versions','skill','version_id'),
  ('skill_contracts','skill-contract','entity_id'),('skill_contract_versions','skill-contract','version_id'))
  AS rows(t,kind,ref) LOOP
+   EXECUTE format('DROP POLICY IF EXISTS catalog_submission_review ON %I',r.t);
    EXECUTE format('CREATE POLICY catalog_submission_review ON %I FOR SELECT USING(current_setting(''app.current_org'',true)=''org-platform''
      AND EXISTS(SELECT 1 FROM ai_catalog_submissions s WHERE s.org_id=%I.org_id AND s.kind=%L AND s.%I=%I.id))',r.t,r.t,r.kind,r.ref,r.t);
  END LOOP;
@@ -313,7 +350,7 @@ $$;
 
 GRANT SELECT(publisher_org_id,audience,target_org_ids) ON ai_catalog_publications TO app_rw;
 -- Limit the metadata projection to published, exact version coordinates.
-CREATE FUNCTION ai_catalog_offers(request_kind text)
+CREATE OR REPLACE FUNCTION ai_catalog_offers(request_kind text)
 RETURNS TABLE(entity_id text,version_id text,name text,description text,work_skill_id text,published_at timestamptz,available boolean)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public AS $$
 DECLARE consumer text:=current_setting('app.current_org',true);
@@ -341,7 +378,7 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION ai_catalog_offers(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION ai_catalog_offers(text) TO app_rw;
-CREATE FUNCTION catalog_release_enabled(k text,entity text,version text)
+CREATE OR REPLACE FUNCTION catalog_release_enabled(k text,entity text,version text)
 RETURNS boolean LANGUAGE sql STABLE SECURITY INVOKER SET search_path=pg_catalog,public AS $$
  SELECT EXISTS(
   SELECT 1 FROM public.ai_catalog_publications p WHERE p.kind=k AND p.entity_id=entity AND p.version_id=version
@@ -365,14 +402,18 @@ ALTER POLICY skill_contracts_release_read ON skill_contracts USING(status='已�
 ALTER POLICY skill_contract_versions_release_read ON skill_contract_versions USING(state='已生效'
  AND catalog_release_enabled('skill-contract',skill_id,id) AND EXISTS(SELECT 1 FROM skill_contracts s
  WHERE s.id=skill_contract_versions.skill_id AND s.status='已启用' AND s.visibility='org-wide' AND NOT s.archived));
+DROP POLICY IF EXISTS catalog_internal_writable ON ai_catalog_publications;
 CREATE POLICY catalog_internal_writable ON ai_catalog_publications AS RESTRICTIVE FOR INSERT
  WITH CHECK(kernel_org_is_writable(publisher_org_id));
+DROP POLICY IF EXISTS catalog_internal_update_writable ON ai_catalog_publications;
 CREATE POLICY catalog_internal_update_writable ON ai_catalog_publications AS RESTRICTIVE FOR UPDATE
  WITH CHECK(kernel_org_is_writable(publisher_org_id));
+DROP POLICY IF EXISTS submissions_writable ON ai_catalog_submissions;
 CREATE POLICY submissions_writable ON ai_catalog_submissions AS RESTRICTIVE FOR INSERT WITH CHECK(kernel_org_is_writable(org_id));
+DROP POLICY IF EXISTS submissions_review_writable ON ai_catalog_submissions;
 CREATE POLICY submissions_review_writable ON ai_catalog_submissions AS RESTRICTIVE FOR UPDATE WITH CHECK(kernel_org_is_writable(org_id));
 -- A submission can only pin an existing version its author can read.
-CREATE FUNCTION catalog_check_submission_version() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION catalog_check_submission_version() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
  IF NOT (CASE NEW.kind
  WHEN 'agent' THEN EXISTS(SELECT 1 FROM agent_versions v WHERE v.id=NEW.version_id AND v.agent_id=NEW.entity_id AND v.org_id=NEW.org_id AND v.creator_id=NEW.submitted_by)
@@ -381,30 +422,19 @@ BEGIN
  ELSE false END) THEN RAISE EXCEPTION 'Submission version does not belong to creator'; END IF;
  RETURN NEW;
 END $$;
+DROP TRIGGER IF EXISTS catalog_submission_version ON ai_catalog_submissions;
 CREATE TRIGGER catalog_submission_version BEFORE INSERT ON ai_catalog_submissions
  FOR EACH ROW EXECUTE FUNCTION catalog_check_submission_version();
--- A disabled enablement still consumes its original idempotency key.
-CREATE TABLE ai_catalog_enablement_receipts (
- LIKE ai_catalog_enablements INCLUDING DEFAULTS INCLUDING CONSTRAINTS,
- PRIMARY KEY(org_id,idempotency_key), FOREIGN KEY(org_id) REFERENCES organizations(id) ON DELETE CASCADE
-);
-ALTER TABLE ai_catalog_enablements NO FORCE ROW LEVEL SECURITY;
-INSERT INTO ai_catalog_enablement_receipts SELECT * FROM ai_catalog_enablements;
-ALTER TABLE ai_catalog_enablements FORCE ROW LEVEL SECURITY;
-ALTER TABLE ai_catalog_enablement_receipts ENABLE ROW LEVEL SECURITY;
-ALTER TABLE ai_catalog_enablement_receipts FORCE ROW LEVEL SECURITY;
-CREATE POLICY receipts_read ON ai_catalog_enablement_receipts FOR SELECT USING(org_id=current_setting('app.current_org',true));
-CREATE POLICY receipts_create ON ai_catalog_enablement_receipts FOR INSERT
- WITH CHECK(org_id=current_setting('app.current_org',true) AND kernel_org_is_writable(org_id));
-GRANT SELECT,INSERT ON ai_catalog_enablement_receipts TO app_rw;
-GRANT DELETE ON ai_catalog_enablements TO app_rw;
 -- Authoring a version also requires ownership of the parent definition.
+DROP POLICY IF EXISTS tenant_agent_version_author ON agent_versions;
 CREATE POLICY tenant_agent_version_author ON agent_versions AS RESTRICTIVE FOR INSERT
  WITH CHECK(org_id IS NULL OR EXISTS(SELECT 1 FROM agents a WHERE a.id=agent_versions.agent_id
  AND a.org_id=agent_versions.org_id AND a.creator_id=current_setting('app.current_user_id',true)));
+DROP POLICY IF EXISTS tenant_skill_version_author ON skill_versions;
 CREATE POLICY tenant_skill_version_author ON skill_versions AS RESTRICTIVE FOR INSERT
  WITH CHECK(org_id IS NULL OR EXISTS(SELECT 1 FROM skills s WHERE s.id=skill_versions.skill_id
  AND s.org_id=skill_versions.org_id AND s.creator_id=current_setting('app.current_user_id',true)));
+DROP POLICY IF EXISTS tenant_contract_version_author ON skill_contract_versions;
 CREATE POLICY tenant_contract_version_author ON skill_contract_versions AS RESTRICTIVE FOR INSERT
  WITH CHECK(org_id IS NULL OR EXISTS(SELECT 1 FROM skill_contracts c WHERE c.id=skill_contract_versions.skill_id
  AND c.org_id=skill_contract_versions.org_id AND c.created_by=current_setting('app.current_user_id',true)));

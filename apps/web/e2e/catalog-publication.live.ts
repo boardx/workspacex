@@ -88,6 +88,34 @@ async function findEntry(
   } else await expect(card).toHaveCount(0);
 }
 
+async function available(
+  page: Page,
+  kind: Kind,
+  name: string,
+  visible: boolean,
+) {
+  const endpoint = kind === "agent" ? "/agents/directory" : "/skills";
+  const ready = page.waitForResponse(
+    (r) =>
+      new URL(r.url()).pathname.endsWith(endpoint) &&
+      r.request().method() === "GET",
+  );
+  await page.goto("/org-admin/" + kind);
+  expect((await ready).ok()).toBe(true);
+  const search = page.getByTestId(
+    kind === "agent" ? "agent-directory-search" : "skill-catalog-search",
+  );
+  await search.fill(name);
+  const matches = page.getByText(name, { exact: true });
+  if (visible) await expect(matches.first()).toBeVisible();
+  else {
+    const loading =
+      kind === "agent" ? "agent-directory-loading" : "skill-catalog-loading";
+    await expect(page.getByTestId(loading)).toBeHidden();
+    await expect(matches).toHaveCount(0);
+  }
+}
+
 async function createDraft(
   page: Page,
   kind: Kind,
@@ -153,6 +181,8 @@ for (const kind of ["agent", "skill"] as const) {
         await expect(
           colleague.page.getByText("操作已完成", { exact: true }),
         ).toBeVisible();
+        await available(author.page, kind, internalName, true);
+        await openCatalog(author.page, kind, "manage");
         await findEntry(author.page, prefix, name, true);
         const publicPrefix = await openCatalog(tenant.page, kind, "public");
         await findEntry(tenant.page, publicPrefix, internalName, false);
@@ -198,6 +228,7 @@ for (const kind of ["agent", "skill"] as const) {
         await expect(
           tenant.page.getByText("本组织已启用", { exact: true }),
         ).toBeVisible();
+        await available(tenant.page, kind, name, true);
         await openCatalog(tenant.page, kind, "public");
         await findEntry(tenant.page, publicPrefix, name, true);
         await tenant.page
@@ -211,6 +242,7 @@ for (const kind of ["agent", "skill"] as const) {
         await expect(
           tenant.page.getByRole("button", { name: "为本组织启用" }),
         ).toBeVisible();
+        await available(tenant.page, kind, name, false);
         // The author's later edit is a separate submission that can be returned.
         await openCatalog(author.page, kind, "manage");
         await findEntry(author.page, prefix, name, true);
@@ -225,6 +257,9 @@ for (const kind of ["agent", "skill"] as const) {
         await expect(
           review.getByText("Unsubmitted change " + name, { exact: true }),
         ).toBeVisible();
+        const reason = "Clarify the intended audience of "+name;
+        await expect(review.getByRole("button",{name:"退回",exact:true})).toBeDisabled();
+        await review.getByLabel("审核理由（必填）").fill(reason);
         await review.getByRole("button", { name: "退回", exact: true }).click();
         await expect(review).toHaveCount(0);
         await reviewer.page
@@ -233,6 +268,10 @@ for (const kind of ["agent", "skill"] as const) {
         await expect(
           review.getByText("Unsubmitted change " + name, { exact: true }),
         ).toBeVisible();
+        await expect(review.getByText(reason,{exact:true})).toBeVisible();
+        await openCatalog(author.page,kind,"manage");
+        await findEntry(author.page,prefix,name,true);
+        await expect(author.page.getByText(reason,{exact:true})).toBeVisible();
       } finally {
         await Promise.all(contexts.map((c) => c.close()));
       }

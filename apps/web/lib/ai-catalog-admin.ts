@@ -195,6 +195,8 @@ export function disableTenantEntry(orgId: string, row: AiCatalogEntry) {
   }).then((result) => op.out.parse(result));
 }
 
+export type ReviewAudit = z.infer<typeof C.ReviewAudit>;
+export type ReviewDecision = z.infer<typeof C.ReviewDecision>;
 export type PublicationReview = z.infer<typeof C.Review>;
 export async function listPublicationReviews() {
   const op = C.operations.reviews;
@@ -202,13 +204,13 @@ export async function listPublicationReviews() {
 }
 export async function decidePublicationReview(
   id: string,
-  decision: "approve" | "return",
+  decision: ReviewDecision,
 ) {
   const op = C.operations.review;
   return op.out.parse(
     await apiRequest(op.path.replace(":reviewId", encodeURIComponent(id)), {
       method: "POST",
-      body: { decision },
+      body: op.in.parse(decision),
     }),
   );
 }

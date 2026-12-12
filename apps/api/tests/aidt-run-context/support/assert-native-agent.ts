@@ -25,7 +25,7 @@ export async function assertNativeAgentPins(db: DatabasePort) {
       const release=await db.withTenant(toOrgId(PLATFORM_ORG_ID), async s => (await s.query<{id:string;version:string}>(
         "SELECT a.id,v.id AS version FROM agents a JOIN agent_versions v ON v.id=a.published_version_id WHERE a.stable_name LIKE $1 AND v.skill_version_ids=ARRAY[$2]::text[]",
         [`aidt-guide-v1-${stageId}-%`,pin.versionId])).rows[0]!);
-      await db.withTenant(toOrgId(f.orgId),s=>catalogRecordEnablement(s,f.orgId,"agent",release.id,release.version,release.id,release.version,f.owner.userId,randomUUID()));
+      await db.withTenant(toOrgId(f.orgId),s=>catalogRecordEnablement(s,f.orgId,"agent",release.id,release.version,release.id,release.version,f.importerId,randomUUID()));
       const [first, second] = await Promise.all([repo.ensure(f.actor, { threadId: f.threadId, stageId }), repo.ensure(f.actor, { threadId: f.threadId, stageId })]);
       assert.ok(first); assert.equal(second, first); ids.add(first!);
       assert.equal(await repo.accepts(f.orgId, first!), true);

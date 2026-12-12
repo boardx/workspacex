@@ -248,10 +248,10 @@ export class AiCatalogAdminService {
       entries: await this.storage.catalogReviews(s),
     }));
   }
-  async review(p: Principal, id: string, decision: "approve" | "return") {
+  async review(p: Principal, id: string, decision: z.infer<typeof C.ReviewDecision>) {
     return this.transaction(PLATFORM_ORG_ID, async (s) => {
       const row = await this.storage.catalogDecide(s, id, p.userId, decision);
-      if (decision === "approve")
+      if (decision.decision === "approve")
         await this.storage.catalogMarkPublished(
           s,
           row.kind,

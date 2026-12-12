@@ -91,7 +91,12 @@ it("keeps org drafts private and returns the submitted skill version for platfor
   expect(review).toMatchObject({versionId,definition:draft,status:"pending"});
   const decision = `/platform/ai-catalog/reviews/${review.id}`;
   expect((await call(ADMIN,decision,{decision:"approve"})).status).toBe(403);
-  expect((await call(OPS,decision,{decision:"return"})).status).toBe(201);
+  expect((await call(OPS,decision,{decision:"return",reason:"  "})).status).toBe(400);
+  const returned = await call(OPS,decision,{decision:"return",reason:"  Explain expected output.  "});
+  expect(returned.status).toBe(201);
+  const audit = {submittedAt:review.submittedAt,reviewedAt:expect.any(String),reviewedBy:OPS,rejectionReason:"Explain expected output."};
+  expect(await returned.json()).toMatchObject(audit);
+  expect((await (await call(ADMIN,entityPath)).json()).entry.reviewAudit).toMatchObject(audit);
   expect((await call(OPS,decision,{decision:"approve"})).status).toBe(409);
 });
 it("platform operators create, edit and publish organization-free catalog definitions", async () => {

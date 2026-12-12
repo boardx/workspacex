@@ -196,7 +196,7 @@ export class AiCatalogAdminController {
     @Body(new ZodBodyPipe(C.ReviewDecision))
     body: z.infer<typeof C.ReviewDecision>,
   ) {
-    return this.service.review(p, id, body.decision);
+    return this.service.review(p, id, body);
   }
   @Get("/organizations/:orgId/public-ai-catalog")
   async publicList(

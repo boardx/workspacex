@@ -1,3 +1,4 @@
+import { reviewAuditSql } from "./author-storage";
 import { WorkSkillStableId } from "@repo/contracts/work-skill-meta";
 import type { z } from "zod";
 import {
@@ -32,12 +33,12 @@ export async function catalogEntries(
   const result =
     kind === "agent"
       ? await s.query<Record<string, unknown>>(
-          `SELECT id,name,avatar,creator_id=current_setting('app.current_user_id',true) AS authored_by_me,EXISTS(SELECT 1 FROM ai_catalog_agent_drafts d WHERE d.org_id=$1 AND d.agent_id=agents.id) AS has_draft,role AS description,published_version_id AS version_id,(publish_state='运行中' AND EXISTS (SELECT 1 FROM ai_catalog_publications p WHERE p.kind='agent' AND p.entity_id=agents.id AND p.version_id=agents.published_version_id)) AS published,status='enabled' AS enabled FROM agents WHERE org_id IS NOT DISTINCT FROM NULLIF($1::text,'org-platform') AND (NULLIF(current_setting('app.current_user_id',true),'') IS NULL OR creator_id=current_setting('app.current_user_id',true) OR (published_version_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM ai_catalog_agent_drafts d WHERE d.agent_id=agents.id))) AND ($4::text IS NULL OR id=$4) ORDER BY id LIMIT $2 OFFSET $3`,
+          `SELECT id,name,avatar,(SELECT ${reviewAuditSql} || jsonb_build_object('status',status) FROM ai_catalog_submissions submission WHERE submission.kind='agent' AND submission.org_id=$1 AND submission.entity_id=agents.id AND submission.version_id=agents.published_version_id) AS review_status,(creator_id=current_setting('app.current_user_id',true) OR (creator_id IS NULL AND $1='org-platform')) AS authored_by_me,EXISTS(SELECT 1 FROM ai_catalog_agent_drafts d WHERE d.org_id=$1 AND d.agent_id=agents.id) AS has_draft,role AS description,published_version_id AS version_id,(publish_state='运行中' AND EXISTS (SELECT 1 FROM ai_catalog_publications p WHERE p.kind='agent' AND p.entity_id=agents.id AND p.version_id=agents.published_version_id)) AS published,status='enabled' AS enabled FROM agents WHERE org_id IS NOT DISTINCT FROM NULLIF($1::text,'org-platform') AND (NULLIF(current_setting('app.current_user_id',true),'') IS NULL OR creator_id=current_setting('app.current_user_id',true) OR (EXISTS(SELECT 1 FROM ai_catalog_publications p WHERE p.kind='agent' AND p.entity_id=agents.id AND p.version_id=agents.published_version_id) AND NOT EXISTS(SELECT 1 FROM ai_catalog_agent_drafts d WHERE d.agent_id=agents.id))) AND ($4::text IS NULL OR id=$4) ORDER BY id LIMIT $2 OFFSET $3`,
           [orgId, limit, offset, id ?? null],
         )
       : await s.query<Record<string, unknown>>(
           `SELECT * FROM (
-             SELECT sk.id, sk.name, sk.creator_id=current_setting('app.current_user_id',true) AS authored_by_me, COALESCE(v.manifest->>'description','') AS description,
+             SELECT sk.id, sk.name, (SELECT ${reviewAuditSql} || jsonb_build_object('status',status) FROM ai_catalog_submissions submission WHERE submission.kind='skill' AND submission.org_id=$1 AND submission.entity_id=sk.id AND submission.version_id=v.id) AS review_status, (sk.creator_id=current_setting('app.current_user_id',true) OR (sk.creator_id IS NULL AND $1='org-platform')) AS authored_by_me, COALESCE(v.manifest->>'description','') AS description,
                     v.id AS version_id, (COALESCE(v.published,false) AND EXISTS (SELECT 1 FROM ai_catalog_publications p WHERE p.kind='skill' AND p.entity_id=sk.id AND p.version_id=v.id)) AS published, sk.status='enabled' AS enabled,
                     COALESCE(sce.stable_id, CASE WHEN v.published AND (sk.org_id IS NULL AND $1=$6 OR EXISTS (
                       SELECT 1 FROM ai_catalog_enablements ae
@@ -50,9 +51,9 @@ export async function catalogEntries(
                  SELECT id, manifest, published FROM skill_versions
                   WHERE org_id IS NOT DISTINCT FROM sk.org_id AND skill_id=sk.id ORDER BY created_at DESC, id DESC LIMIT 1
                ) v ON true
-              WHERE sk.org_id IS NOT DISTINCT FROM NULLIF($1::text,'org-platform') AND (NULLIF(current_setting('app.current_user_id',true),'') IS NULL OR sk.creator_id=current_setting('app.current_user_id',true) OR v.published) AND ($4::text IS NULL OR sk.id=$4)
+              WHERE sk.org_id IS NOT DISTINCT FROM NULLIF($1::text,'org-platform') AND (NULLIF(current_setting('app.current_user_id',true),'') IS NULL OR sk.creator_id=current_setting('app.current_user_id',true) OR (v.published AND EXISTS(SELECT 1 FROM ai_catalog_publications p WHERE p.kind='skill' AND p.entity_id=sk.id AND p.version_id=v.id))) AND ($4::text IS NULL OR sk.id=$4)
              UNION ALL
-             SELECT id, name, false AS authored_by_me, duty AS description, current_version_id AS version_id,
+             SELECT id, name, NULL AS review_status, false AS authored_by_me, duty AS description, current_version_id AS version_id,
                     status='已启用' AS published, status='已启用' AS enabled,
                     NULL AS work_skill_id, 'skill-contract'::text AS entity_type
                FROM skill_contracts WHERE org_id IS NOT DISTINCT FROM NULLIF($1::text,'org-platform') AND ($4::text IS NULL OR id=$4)
@@ -88,6 +89,7 @@ export async function catalogEntries(
       hasDraft:
         r.has_draft === true ||
         (r.entity_type === "skill" && r.published !== true),
+      ...(r.review_status && typeof r.review_status==="object" && "status" in r.review_status ? {reviewStatus:r.review_status.status,reviewAudit:r.review_status} : {}),
       authoredByMe: r.authored_by_me === true,
       enabled: r.enabled === true,
     });

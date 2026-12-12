@@ -21,8 +21,10 @@ export async function catalogRequireAuthor(
   );
   if (!rows.rows.length) throw new Error("CATALOG_ENTRY_NOT_FOUND");
 }
+// JSON timestamp serialization preserves timezone offsets for API clients.
+export const reviewAuditSql = `jsonb_build_object('submittedAt',submitted_at,'reviewedAt',reviewed_at,'reviewedBy',reviewed_by,'rejectionReason',rejection_reason)`;
 const fields =
-  'id,org_id AS "orgId",kind,entity_id AS "entityId",version_id AS "versionId",submitted_by AS "submittedBy",status,definition';
+  'id,org_id AS "orgId",kind,entity_id AS "entityId",version_id AS "versionId",submitted_by AS "submittedBy",status,definition, to_jsonb(submitted_at) AS "submittedAt",to_jsonb(reviewed_at) AS "reviewedAt",reviewed_by AS "reviewedBy",rejection_reason AS "rejectionReason"';
 export async function catalogSubmit(
   s: TenantSession,
   org: string,
@@ -49,13 +51,13 @@ export async function catalogDecide(
   s: TenantSession,
   id: string,
   actor: string,
-  decision: "approve" | "return",
+  decision: z.infer<typeof C.ReviewDecision>,
 ) {
   const row = (
     await s.query<z.infer<typeof C.Review>>(
-      `UPDATE ai_catalog_submissions SET reviewed_at=now(),reviewed_by=$2,status=$3
+      `UPDATE ai_catalog_submissions SET reviewed_at=now(),reviewed_by=$2,status=$3,rejection_reason=$4
     WHERE id=$1 AND status='pending' RETURNING ${fields}`,
-      [id, actor, decision === "approve" ? "approved" : "rejected"],
+      [id, actor, decision.decision === "approve" ? "approved" : "rejected", decision.decision === "return" ? decision.reason : null],
     )
   ).rows[0];
   if (!row) throw new Error("CATALOG_VERSION_CONFLICT");

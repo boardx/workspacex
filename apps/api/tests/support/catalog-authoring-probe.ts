@@ -71,6 +71,40 @@ export async function verifyCatalogAuthoring(
     const offer = (await offers()).find((row) => row.id === id);
     assert.ok(offer);
     assert.equal(offer.enabled, false);
+    const edited = {
+      ...definition,
+      input: { ...definition.input, description: "Unreviewed changes" },
+    };
+    await service.update(
+      author,
+      author.orgId,
+      kind,
+      id,
+      definition.kind === "agent"
+        ? {
+            kind: "agent",
+            input: {
+              ...definition.input,
+              description: edited.input.description,
+            },
+          }
+        : {
+            kind: "skill",
+            input: {
+              ...definition.input,
+              description: edited.input.description,
+            },
+          },
+    );
+    await service.publish(author, author.orgId, kind, id, { audience: "all" });
+    assert.equal(
+      (await offers()).find((row) => row.id === id)?.versionId,
+      review.versionId,
+    );
+    assert.equal(
+      (await offers()).find((row) => row.id === id)?.description,
+      definition.input.description,
+    );
     const enable = {
       kind,
       id,
@@ -84,6 +118,33 @@ export async function verifyCatalogAuthoring(
     assert.equal(
       (await offers()).find((row) => row.id === id)?.tenantEnabled,
       false,
+    );
+  }
+  const target = await service.create(operator, PLATFORM_ORG_ID, {
+    kind: "skill",
+    input: {
+      name: "Scoped offer",
+      stableName: "scoped-" + randomUUID(),
+      description: "Single organization",
+      content: "# Scoped",
+    },
+  });
+  assert.ok(target);
+  await service.publish(operator, PLATFORM_ORG_ID, "skill", target.id, {
+    audience: "organizations",
+    targetOrgIds: [consumer.orgId],
+  });
+  for (const [viewer, visible] of [
+    [author, false],
+    [consumer, true],
+  ] as const) {
+    const offers = await service.publicList(viewer, viewer.orgId, {
+      kind: "skill",
+      limit: 100,
+    });
+    assert.equal(
+      offers.entries.some((row) => row.id === target.id),
+      visible,
     );
   }
 }

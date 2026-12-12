@@ -9,6 +9,7 @@ export const PUBLISHED_AGENT_VERSION_MATCH =
 export const PUBLISHED_AGENT_ENABLED = "a.status='enabled'";
 export const PUBLISHED_AGENT_IN_SCOPE = `(
   catalog_release_enabled('agent',a.id,v.id)
+  OR (a.org_id IS NULL AND ai_catalog_legacy_version_runnable('agent',a.id,v.id))
   OR (a.org_id=$1 AND v.id=a.published_version_id AND EXISTS (
     SELECT 1 FROM capability_listings own WHERE own.org_id=$1 AND own.kind='agent' AND own.id=a.id AND own.enabled
   ))

@@ -6,6 +6,13 @@ import { DeclarativeContract } from "./skills";
 export const PLATFORM_CATALOG_ORG_ID = "org-platform";
 const Id = z.string().min(1).max(255);
 export const Kind = z.enum(["agent", "skill"]);
+export const ReviewStatus = z.enum(["pending","approved","rejected"]);
+export const ReviewAudit = z.object({
+  submittedAt: z.string().datetime({offset:true}),
+  reviewedAt: z.string().datetime({offset:true}).nullable(),
+  reviewedBy: Id.nullable(),
+  rejectionReason: z.string().nullable(),
+});
 export const Entry = z
   .object({
     orgId: Id.nullable(),
@@ -20,6 +27,8 @@ export const Entry = z
     versionId: Id.nullable(),
     scope: z.enum(["organization", "public"]),
     published: z.boolean(),
+    reviewStatus: ReviewStatus.optional(),
+    reviewAudit: ReviewAudit.optional(),
     authoredByMe: z.boolean().optional(),
     tenantEnabled: z.boolean().optional(),
     hasDraft: z.boolean().optional(),
@@ -107,17 +116,18 @@ export const Publish = z
       ? Boolean(value.targetOrgIds?.length)
       : !value.targetOrgIds?.length,
   );
-export const ReviewDecision = z
-  .object({ decision: z.enum(["approve", "return"]) })
-  .strict();
-export const Review = z.object({
+export const ReviewDecision = z.discriminatedUnion("decision", [
+  z.object({decision:z.literal("approve")}).strict(),
+  z.object({decision:z.literal("return"),reason:z.string().trim().min(1).max(2000)}).strict(),
+]);
+export const Review = ReviewAudit.extend({
   id: Id,
   orgId: Id,
   kind: Kind,
   entityId: Id,
   versionId: Id,
   submittedBy: Id,
-  status: z.enum(["pending", "approved", "rejected"]),
+  status: ReviewStatus,
   definition: Write,
 });
 const scopedOperations = {

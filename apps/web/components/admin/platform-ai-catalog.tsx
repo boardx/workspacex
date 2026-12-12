@@ -23,7 +23,7 @@ import {
   type AiCatalogWrite,
 } from "@/lib/ai-catalog-admin";
 import { CatalogOrganizationPicker } from "./catalog-organization-picker";
-import { CatalogPublicationReviews } from "./catalog-publication-reviews";
+import { CatalogPublicationReviews, CatalogReviewAudit } from "./catalog-publication-reviews";
 import { EntityCatalog } from "./entity-catalog";
 import { AdminModal } from "./panel";
 import { PlatformLegacySkillActions } from "./platform-legacy-skill-actions";
@@ -302,6 +302,20 @@ export function PlatformCatalogScope({
                   <span className="ml-2">{t("aiCatalog.pendingVersion")}</span>
                 ) : null}
               </dd>
+              {row.reviewStatus && (
+                <>
+                  <dt>{t("aiCatalog.reviews")}</dt>
+                  <dd>
+                    {t(
+                      row.reviewStatus === "pending"
+                        ? "aiCatalog.pending"
+                        : row.reviewStatus === "approved"
+                          ? "aiCatalog.approved"
+                          : "aiCatalog.returned",
+                    )}
+                  </dd>
+                </>
+              )}
               <dt>{t("aiCatalog.availabilityStatus")}</dt>
               <dd>
                 {t(
@@ -315,7 +329,9 @@ export function PlatformCatalogScope({
               <dt>{t("aiCatalog.version")}</dt>
               <dd>{row.versionId}</dd>
             </dl>
-            {(!orgId || row.authoredByMe !== false) && (
+            {row.reviewAudit && <CatalogReviewAudit audit={row.reviewAudit}/>}
+            {(row.authoredByMe !== false ||
+              row.entityType === "skill-contract") && (
               <div className="flex flex-wrap gap-2">
                 <Button
                   variant="outline"

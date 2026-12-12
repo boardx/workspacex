@@ -259,6 +259,7 @@ it.each(["agent", "skill"] as const)("lists platform %s entries without organiza
 it("reviews the submitted immutable version and refreshes the review queue", async () => {
   setup();
   const submission = {
+    submittedAt:"2026-12-12T00:00:00Z",reviewedAt:null,reviewedBy:null,rejectionReason:null,
     id: "review-1", kind: "agent", versionId: "frozen-version", entityId: "original-agent",
     orgId:"tenant", status:"pending", definition:{kind:"agent",input:{name:"Submitted name",description:"Submitted description",instructions:"Frozen prompt"}}
   };
@@ -266,7 +267,7 @@ it("reviews the submitted immutable version and refreshes the review queue", asy
   render(<PlatformAiCatalog kind="agent" />);
   expect(await screen.findByText("Frozen prompt")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button",{name:"审核通过"}));
-  await waitFor(()=>expect(mocks.decide).toHaveBeenCalledWith("review-1","approve"));
+  await waitFor(()=>expect(mocks.decide).toHaveBeenCalledWith("review-1",{decision:"approve"}));
   await waitFor(()=>expect(screen.queryByText("Frozen prompt")).toBeNull());
   fireEvent.click(screen.getByRole("button",{name:"已通过"}));
   expect(await screen.findByText("Frozen prompt")).toBeInTheDocument();
