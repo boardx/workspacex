@@ -50,6 +50,7 @@ const READY_FOR_QUERY = 0x5a; // 'Z'
 export class SessionAwareQueryQueue {
   private queue: QueueItem[] = [];
   private processing = false;
+  private pendingRollbackBeforeNext = false;
   private stopping = false;
   private stopPromise: Promise<void> | undefined;
   private finishProcessing: (() => void) | undefined;
@@ -138,8 +139,10 @@ export class SessionAwareQueryQueue {
       const midExchange = this.ownerAwaitingReady || this.pendingUnnamedParse.has(this.owner) || this.db.isInTransaction();
       if (midExchange && Date.now() - this.ownerSince < this.ownerIdleMs) return null;
       if (midExchange) {
-        const why = [this.ownerAwaitingReady ? "awaitingReady" : "", this.pendingUnnamedParse.has(this.owner) ? "unnamedParsePending" : "", this.db.isInTransaction() ? "inTransaction" : ""].filter(Boolean).join("+");
-        this.onIdleRelease({ handlerId: this.owner, heldMs: Date.now() - this.ownerSince, inTransaction: this.db.isInTransaction(), lastSql: this.ownerLastSql, why, lastTypes: this.ownerTypes.slice(-12).join("") });
+        const wasInTx = this.db.isInTransaction();
+        const why = [this.ownerAwaitingReady ? "awaitingReady" : "", this.pendingUnnamedParse.has(this.owner) ? "unnamedParsePending" : "", wasInTx ? "inTransaction" : ""].filter(Boolean).join("+");
+        this.onIdleRelease({ handlerId: this.owner, heldMs: Date.now() - this.ownerSince, inTransaction: wasInTx, lastSql: this.ownerLastSql, why, lastTypes: this.ownerTypes.slice(-12).join("") });
+        if (wasInTx) this.pendingRollbackBeforeNext = true;
       }
       this.releaseOwner();
     }
@@ -161,6 +164,10 @@ export class SessionAwareQueryQueue {
           // an owner is mid-exchange with nothing queued: poll briefly for its next message
           if (this.owner !== null && this.queue.length > 0) { await sleep(2); continue; }
           break;
+        }
+        if (this.pendingRollbackBeforeNext) {
+          this.pendingRollbackBeforeNext = false;
+          await this.db.exec("ROLLBACK").catch(() => undefined);
         }
         const waited = Date.now() - item.enqueuedAt;
         if (waited > this.longWaitMs) this.onLongWait({ handlerId: item.handlerId, waitedMs: waited, busyHandlerId: this.lastRunHandler, busySql: this.lastRunSql, queued: this.queue.length });

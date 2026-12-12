@@ -37,21 +37,25 @@ export class WhiteboardAIProposalManager {
     this.proposalInputs.set(proposal.proposalId,inputDigest);
     return structuredClone(proposal); // Preview is deliberately a zero-write operation.
   }
-  cancel(proposalId: string, actorId: string): Proposal {
+  cancel(proposalId: string, actorId: string, approver?: WhiteboardOperationActor): Proposal {
     const proposal = this.required(proposalId);
-    if (proposal.createdBy.actorId !== actorId) throw new Error('BOARD_AI_PROPOSAL_FORBIDDEN');
+    const authorized = proposal.createdBy.actorId === actorId
+      || (approver !== undefined && approver.actorId === actorId && approver.scopes.includes('board:write'));
+    if (!authorized) throw new Error('BOARD_AI_PROPOSAL_FORBIDDEN');
     if (proposal.status !== 'preview') throw new Error('BOARD_AI_PROPOSAL_FINAL');
     proposal.status = 'cancelled'; this.proposals.set(proposalId, proposal); return structuredClone(proposal);
   }
-  confirm(proposalId: string, requestId: string, actorId: string): { proposal: Proposal; receipt: WhiteboardOperationReceipt } {
+  confirm(proposalId: string, requestId: string, actorId: string, approver?: WhiteboardOperationActor): { proposal: Proposal; receipt: WhiteboardOperationReceipt } {
     const proposal = this.required(proposalId);
-    if (proposal.createdBy.actorId !== actorId) throw new Error('BOARD_AI_PROPOSAL_FORBIDDEN');
+    const authorized = proposal.createdBy.actorId === actorId
+      || (approver !== undefined && approver.actorId === actorId && approver.scopes.includes('board:write'));
+    if (!authorized) throw new Error('BOARD_AI_PROPOSAL_FORBIDDEN');
     if (proposal.status !== 'preview') throw new Error('BOARD_AI_PROPOSAL_FINAL');
     if (Date.parse(proposal.expiresAt) <= this.now().getTime()) throw new Error('BOARD_AI_PROPOSAL_EXPIRED');
     const current = new Map(this.kernel.objects().map(object => [object.id, digestWhiteboardObject(object)]));
     for (const [objectId, digest] of Object.entries(proposal.baseObjectDigests)) if (current.get(objectId) !== digest) throw new Error('BOARD_AI_PROPOSAL_CONFLICT');
     const receipt = this.kernel.dispatch({ apiVersion: '2026-09-01', requestId, boardId: proposal.boardId,
-      expectedRevision: proposal.baseRevision, actor: proposal.createdBy, commands: proposal.action.commands,
+      expectedRevision: proposal.baseRevision, actor: approver ?? proposal.createdBy, commands: proposal.action.commands,
       provenance: proposal.provenance });
     proposal.status = 'confirmed'; this.proposals.set(proposalId, proposal);
     return { proposal: structuredClone(proposal), receipt };

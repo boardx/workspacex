@@ -148,21 +148,26 @@ export async function restoreIntoDataDir(opts: {
 }): Promise<RestoreResult> {
   const { ensureDatabaseExists, restoreDatabaseDump, startPgliteServer } = await import("./pglite-server");
   const pgDataDir = join(opts.dataDir, "pgdata");
-  return restoreBackup({
-    backupDir: opts.backupDir,
-    dataDir: opts.dataDir,
-    log: opts.log,
-    writeDatabase: (dir, dump) => restoreDatabaseDump(dir, dump),
-    countRows: async (table) => {
-      // 每次开一次、数一张表、再关掉。慢，但**一次恢复只做一次**，
-      // 而换来的是「不需要在恢复流程里维护一个长连接」——那正是单会话所有权最容易出事的地方。
-      await ensureDatabaseExists(pgDataDir);
-      const h = await startPgliteServer({ dataDir: pgDataDir, port: opts.postgresPort, username: "postgres" });
-      try {
-        return await h.countRows(table);
-      } finally {
-        await h.stop();
-      }
-    },
-  });
+  const verifyRef: { current: Awaited<ReturnType<typeof startPgliteServer>> | null } = { current: null };
+  try {
+    return await restoreBackup({
+      backupDir: opts.backupDir,
+      dataDir: opts.dataDir,
+      log: opts.log,
+      writeDatabase: (dir, dump) => restoreDatabaseDump(dir, dump),
+      countRows: async (table) => {
+        // Open PGlite once across all receipt table checks (avoids 18x WASM cold boots)
+        // and guarantee cleanup in the outer finally block.
+        if (!verifyRef.current) {
+          await ensureDatabaseExists(pgDataDir);
+          verifyRef.current = await startPgliteServer({ dataDir: pgDataDir, port: opts.postgresPort, username: "postgres" });
+        }
+        return verifyRef.current.countRows(table);
+      },
+    });
+  } finally {
+    if (verifyRef.current) {
+      await verifyRef.current.stop().catch(() => undefined);
+    }
+  }
 }

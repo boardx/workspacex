@@ -24,7 +24,9 @@ export class PgDatabase implements DatabasePort {
   private readonly connectionErrors = new WeakMap<pg.PoolClient, Error>();
 
   constructor(cfg: PgConfig, private readonly logger: LoggerPort = new ConsoleLogger()) {
-    this.pool = new pg.Pool({ ...cfg, max: 5 });
+    const rawMax = Number.parseInt(process.env.PG_POOL_MAX ?? "", 10);
+    const max = Number.isFinite(rawMax) && rawMax >= 1 ? Math.min(rawMax, 50) : 5;
+    this.pool = new pg.Pool({ ...cfg, max });
     // Install once at creation, before checkout/BEGIN; keep it through release and
     // socket teardown. pg removes its own idle listener while a client is borrowed.
     this.pool.on("connect", client => client.on("error", error => {
