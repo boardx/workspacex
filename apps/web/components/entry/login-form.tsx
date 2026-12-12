@@ -2,7 +2,7 @@
 import { useI18n } from "@/lib/i18n/provider";
 import type { MessageKey } from "@/lib/i18n/messages";
 import * as React from "react";
-import { Eye, EyeOff, ArrowLeft } from "lucide-react";
+import { Eye, EyeOff, ArrowLeft, Download, Globe } from "lucide-react";
 import { StateShell } from "@/components/state/state-shell";
 import type { UiState } from "@/lib/ui-state";
 import { Button } from "@/components/ui/button";
@@ -326,6 +326,34 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
         <p className="text-12 text-muted-foreground" data-testid="login-invited-hint">
           {t("auth.invited")}
         </p>
+      </div>
+
+      <div
+        className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-3 text-11 text-muted-foreground"
+        data-testid="login-region-desktop-footer"
+      >
+        <span className="inline-flex items-center gap-1" data-testid="login-region-indicator">
+          <Globe aria-hidden className="h-3.5 w-3.5" />
+          {(() => {
+            const host = hydrated && typeof window !== "undefined" ? window.location.hostname : "";
+            const isCn = host.endsWith(".cn") || (!host && locale === "zh-CN");
+            const isLocal = host === "localhost" || host === "127.0.0.1";
+            if (locale === "zh-CN") {
+              return `当前区域：${isLocal ? "本地" : isCn ? "中国区" : "国际区"}`;
+            }
+            return `Region: ${isLocal ? "Local" : isCn ? "China" : "Global"}`;
+          })()}
+        </span>
+        <a
+          href="https://files.workspacex.cn/workspacex/"
+          target="_blank"
+          rel="noopener noreferrer"
+          data-testid="login-desktop-download"
+          className="inline-flex items-center gap-1 font-medium text-brand-ink underline-offset-4 transition-colors duration-base hover:underline"
+        >
+          <Download aria-hidden className="h-3.5 w-3.5" />
+          {locale === "zh-CN" ? "下载桌面客户端" : "Download Desktop App"}
+        </a>
       </div>
     </div>
   );

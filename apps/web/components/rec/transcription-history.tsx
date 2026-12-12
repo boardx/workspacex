@@ -4,7 +4,7 @@ import { RESOURCE_GRID_CLASS, RESOURCE_PAGE_CLASS } from "@/components/ui/resour
 
 import * as React from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { Clock3, MoreHorizontal, Pencil, Square, Trash2 } from "lucide-react";
+import { Clock3, Mic, MoreHorizontal, Pencil, Square, Trash2 } from "lucide-react";
 import { WorkflowActionButton } from "@/components/research-studio/research-workflow-actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -62,7 +62,34 @@ function replaceTranscriptionLocation(sessionId: string | null) {
 export function TranscriptionHistory({ uiState, projectId = null, initialCreateOpen = false, initialSessionId = null }: {
   uiState: UiState; projectId?: string | null; initialCreateOpen?: boolean; initialSessionId?: string | null;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const [micPermission, setMicPermission] = React.useState<"granted" | "denied" | "prompt" | "unknown">("unknown");
+  React.useEffect(() => {
+    if (typeof navigator === "undefined" || !navigator.permissions?.query) return;
+    let active = true;
+    let permStatus: PermissionStatus | null = null;
+    const handleChange = () => {
+      if (!active || !permStatus) return;
+      if (permStatus.state === "granted" || permStatus.state === "denied" || permStatus.state === "prompt") {
+        setMicPermission(permStatus.state);
+      }
+    };
+    void navigator.permissions
+      .query({ name: "microphone" as PermissionName })
+      .then((status) => {
+        if (!active) return;
+        permStatus = status;
+        handleChange();
+        status.addEventListener?.("change", handleChange);
+      })
+      .catch(() => {
+        // Browsers that do not support microphone permission queries fall back cleanly.
+      });
+    return () => {
+      active = false;
+      permStatus?.removeEventListener?.("change", handleChange);
+    };
+  }, []);
   const sessionContext = useOptionalSession();
   /**
    * #1057 —— bearer 只有一条来源：真实 SessionProvider 的会话。
@@ -503,6 +530,30 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
       <div className={`${RESOURCE_PAGE_CLASS} flex flex-col gap-4`}>
         <ProjectBreadcrumb projectId={projectId} sub="transcript" className="" />
         <StudioHistoryHeader business={t("rec.business")} title={t("navigation.recording")} description={t("rec.history.description")} count={loading || loadError || partialList ? undefined : items.length} countTestId="rec-history-count" createTestId="rec-create-open" onCreate={openCreate} />
+        <div
+          data-testid="rec-mic-readiness-banner"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border-subtle bg-muted/40 px-3 py-2 text-12 text-muted-foreground"
+        >
+          <span className="inline-flex items-center gap-2">
+            <Mic aria-hidden className="h-3.5 w-3.5 shrink-0 text-primary" />
+            <span>
+              {micPermission === "denied"
+                ? (locale === "zh-CN"
+                    ? "麦克风权限已被拒绝，请在浏览器地址栏或系统设置中开启麦克风权限后再开始实时转写。"
+                    : "Microphone permission is blocked. Allow microphone access in browser or system settings to start realtime transcription.")
+                : micDevices.devices.some((d) => d.label.trim().length > 0)
+                  ? (locale === "zh-CN"
+                      ? `本地/实时转写已就绪 · 已检测到 ${micDevices.devices.length} 个可用麦克风输入设备`
+                      : `Realtime transcription ready · ${micDevices.devices.length} microphone input device(s) detected`)
+                  : (locale === "zh-CN"
+                      ? "本地/实时语音转写已就绪 · 开始录音前请确认已连接麦克风并允许浏览器访问权限"
+                      : "Realtime transcription ready · Connect a microphone and allow browser access before recording")}
+            </span>
+          </span>
+          <Button type="button" size="xs" variant="ghost" onClick={micDevices.refresh} data-testid="rec-mic-refresh">
+            {locale === "zh-CN" ? "检测麦克风" : "Check mic"}
+          </Button>
+        </div>
         <StudioHistoryFilters business={t("rec.businessPlural")} prefix="rec-history" tags={tags} selectedTags={activeTag === undefined ? [] : [activeTag]} onTagsChange={(next) => setActiveTag(next[0])} tagMode="single" query={query} onQueryChange={setQuery} sort={sort} onSortChange={setSort} />
 
         {partialList && <div role="alert" className="flex items-center gap-3 text-sm">{t("rec.history.partial")}<Button variant="outline" onClick={() => setListRevision(value => value + 1)}>{t("rec.history.reload")}</Button></div>}
