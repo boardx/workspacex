@@ -45,7 +45,7 @@ import { sanitizeReturnTo } from "@/lib/return-to";
 
 
 export function LoginForm({ state, next, children }: { state: UiState; next?: string; children?: React.ReactNode }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const session = useSession();
   // SSR controls must not accept edits before React can preserve their values.
   const [hydrated, setHydrated] = React.useState(false);
@@ -283,8 +283,14 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
         <span className="text-11 text-muted-foreground">{t("ui.otherSignInOptionsComingSoon")}</span>
         <Separator className="flex-1" />
       </div>
-      <div className="grid grid-cols-3 gap-2" data-testid="login-providers">
-        {AUTH_PROVIDERS_LATER.map((p) => (
+      <div
+        className={cn(
+          "grid gap-2",
+          locale === "zh-CN" ? "grid-cols-3" : "grid-cols-2",
+        )}
+        data-testid="login-providers"
+      >
+        {AUTH_PROVIDERS_LATER.filter((p) => locale === "zh-CN" || p.id !== "feishu").map((p) => (
           <Button
             key={p.id}
             variant="outline"
