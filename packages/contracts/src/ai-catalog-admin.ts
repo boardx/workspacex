@@ -55,6 +55,7 @@ export const Enable = z
   })
   .strict();
 export const DisableTenant = Enable.omit({ idempotencyKey: true });
+export const MissingSkill = z.object({id:Id,versionId:Id,name:z.string()}).strict();
 export const EnableResult = z
   .object({
     kind: Kind,

@@ -223,4 +223,79 @@ export async function verifyCatalogAuthoring(
       )
     )?.published,
   );
+  const enableAgent = {
+    kind: "agent" as const,
+    id: pinnedAgent.id,
+    versionId: pinnedVersion,
+    idempotencyKey: randomUUID(),
+  };
+  const requiredSkill = {
+    id: target.id,
+    versionId: target.versionId!,
+    name: target.name,
+  };
+  await assert.rejects(
+    service.enable(consumer, consumer.orgId, enableAgent),
+    (error: unknown) => {
+      const response = (
+        error as { response: { reasonCode: string; missingSkills: unknown } }
+      ).response;
+      assert.equal(
+        response.reasonCode,
+        "CATALOG_DEPENDENCIES_REQUIRE_INSTALLATION",
+      );
+      assert.deepEqual(response.missingSkills, [requiredSkill]);
+      return true;
+    },
+  );
+  assert.equal(
+    (
+      await service.publicList(consumer, consumer.orgId, {
+        kind: "agent",
+        limit: 100,
+      })
+    ).entries.find((entry) => entry.id === pinnedAgent.id)?.tenantEnabled,
+    false,
+  );
+  await service.update(operator, PLATFORM_ORG_ID, "skill", target.id, {
+    kind: "skill",
+    input: {
+      name: target.name,
+      stableName: "unused-after-create",
+      description: "Newer Skill",
+      content: "# Next",
+    },
+  });
+  const newer = await service.publish(
+    operator,
+    PLATFORM_ORG_ID,
+    "skill",
+    target.id,
+    { audience: "organizations", targetOrgIds: [consumer.orgId] },
+  );
+  assert.ok(newer?.versionId && newer.versionId !== target.versionId);
+  const enableSkill = (versionId: string) =>
+    service.enable(consumer, consumer.orgId, {
+      kind: "skill",
+      id: target.id,
+      versionId,
+      idempotencyKey: randomUUID(),
+    });
+  await enableSkill(newer.versionId);
+  await assert.rejects(
+    service.enable(consumer, consumer.orgId, enableAgent),
+    (error: unknown) => {
+      assert.deepEqual(
+        (error as { response: { missingSkills: unknown } }).response
+          .missingSkills,
+        [requiredSkill],
+      );
+      return true;
+    },
+  );
+  await enableSkill(target.versionId!);
+  assert.equal(
+    (await service.enable(consumer, consumer.orgId, enableAgent)).versionId,
+    pinnedVersion,
+  );
 }

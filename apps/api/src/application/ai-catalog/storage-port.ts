@@ -47,7 +47,9 @@ export interface AiCatalogStorage {
     s: TenantSession,
     id: string,
     actor: string,
-    decision: z.infer<typeof import("@repo/contracts/ai-catalog-admin").ReviewDecision>,
+    decision: z.infer<
+      typeof import("@repo/contracts/ai-catalog-admin").ReviewDecision
+    >,
   ): Promise<z.infer<typeof import("@repo/contracts/ai-catalog-admin").Review>>;
   catalogIdempotency(
     s: TenantSession,
@@ -102,6 +104,14 @@ export interface AiCatalogStorage {
     id: string,
     version: string,
   ): Promise<boolean>;
+  catalogMissingAgentSkills(
+    s: TenantSession,
+    id: string,
+    version: string,
+  ): Promise<{
+    unsatisfied: boolean;
+    missing: { id: string; versionId: string; name: string }[];
+  }>;
   catalogLockOrganization(s: TenantSession, orgId: string): Promise<void>;
   catalogFindEnablement(
     s: TenantSession,

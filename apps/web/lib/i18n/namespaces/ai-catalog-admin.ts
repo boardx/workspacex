@@ -1,6 +1,8 @@
 export const aiCatalogAdminZhCN = {
   "aiCatalog.submitGlobal": "提交全平台审核",
   "aiCatalog.selectedOrgs": "指定组织",
+  "aiCatalog.enableRequiredSkills": "请先启用以下 Skill 版本，再重试启用此 Agent。",
+  "aiCatalog.enablePinnedSkill": "启用此 Skill 版本",
   "aiCatalog.upgrade": "升级到此版本",
   "aiCatalog.reviews": "发布审核",
   "aiCatalog.pending": "待审核",
@@ -9,6 +11,7 @@ export const aiCatalogAdminZhCN = {
   "aiCatalog.permissionDenied": "无权执行此操作，请检查登录及管理员权限。",
   "aiCatalog.notFound": "内容不存在或当前范围不可访问。",
   "aiCatalog.notDraft": "仅草稿可修改，请使用版本编辑流程创建新版本。",
+  "aiCatalog.pinsReady": "所需技能版本已启用，可以重试启用此 Agent。",
   "aiCatalog.dependencies":
     "此版本包含技能、工具或工作流依赖，需要通过完整的依赖安装与发布流程处理。",
   "aiCatalog.versionConflict": "内容已有新版本，请刷新后重新编辑。",
@@ -100,6 +103,8 @@ export const aiCatalogAdminEn: {
 
   "aiCatalog.submitGlobal": "Submit for platform review",
   "aiCatalog.selectedOrgs": "Selected organizations",
+  "aiCatalog.enableRequiredSkills": "Enable the required Skill versions, then retry enabling this Agent.",
+  "aiCatalog.enablePinnedSkill": "Enable this Skill version",
   "aiCatalog.upgrade": "Upgrade to this version",
   "aiCatalog.reviews": "Publication reviews",
   "aiCatalog.pending": "Pending",
@@ -110,6 +115,7 @@ export const aiCatalogAdminEn: {
   "aiCatalog.notFound": "This content is unavailable in the selected scope.",
   "aiCatalog.notDraft":
     "Only drafts can be edited. Use the version editor to create a new version.",
+  "aiCatalog.pinsReady": "The required Skill versions are enabled. Retry enabling this Agent.",
   "aiCatalog.dependencies":
     "This version has skill, tool or workflow dependencies and requires the complete installation and publication workflow.",
   "aiCatalog.nameConflict":

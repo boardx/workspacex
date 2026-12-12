@@ -372,6 +372,18 @@ export class AiCatalogAdminService {
         p.userId,
         body.idempotencyKey,
       );
+      if (body.kind === "agent") {
+        const dependencies = await this.storage.catalogMissingAgentSkills(
+          s,
+          body.id,
+          body.versionId,
+        );
+        if (dependencies.unsatisfied)
+          throw new ConflictException({
+            reasonCode: "CATALOG_DEPENDENCIES_REQUIRE_INSTALLATION",
+            missingSkills: dependencies.missing,
+          });
+      }
       await this.storage.catalogAudit(
         s,
         orgId,

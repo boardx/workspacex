@@ -3,6 +3,9 @@ import {
   skillCatalogDescription,
   skillCatalogTitle,
 } from "@/lib/skill-catalog-copy";
+import { MissingSkill } from "@repo/contracts/ai-catalog-admin";
+import type { z } from "zod";
+import { ApiError } from "@/lib/api-client";
 import { aiCatalogFailureText } from "@/lib/ai-catalog-failure";
 import * as React from "react";
 import { useSession } from "@/components/session/session-provider";
@@ -54,6 +57,10 @@ function PublicCatalogScope({
   );
   const [selected, setSelected] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  const [dependencies, setDependencies] = React.useState<{
+    agent: string;
+    pins: z.infer<typeof MissingSkill>[];
+  } | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [notice, setNotice] = React.useState(false);
   const [refresh, setRefresh] = React.useState(0);
@@ -68,6 +75,7 @@ function PublicCatalogScope({
     const request = ++generation.current;
     setStatus("loading");
     setSelected(null);
+    setDependencies(null);
     setError(null);
     setNotice(false);
     setBusy(false);
@@ -139,7 +147,56 @@ function PublicCatalogScope({
             : entry,
         ),
       }));
+      setDependencies(null);
       setNotice(true);
+    } catch (failure) {
+      if (request !== generation.current) return;
+      if (
+        !disable &&
+        row.kind === "agent" &&
+        failure instanceof ApiError &&
+        failure.reasonCode === "CATALOG_DEPENDENCIES_REQUIRE_INSTALLATION"
+      ) {
+        const pins = MissingSkill.array().safeParse(
+          (failure.raw as { missingSkills?: unknown } | null)?.missingSkills,
+        );
+        if (pins.success && pins.data.length) {
+          setDependencies({ agent: keyOf(row), pins: pins.data });
+          setNotice(false);
+          return;
+        }
+      }
+      setDependencies(null);
+      setError(aiCatalogFailureText(failure, t));
+    } finally {
+      if (request === generation.current) setBusy(false);
+    }
+  }
+  async function enableDependency(pin: z.infer<typeof MissingSkill>) {
+    if (!canEnable || busy) return;
+    const request = generation.current;
+    setBusy(true);
+    setError(null);
+    const operation = JSON.stringify(["skill", pin.id, pin.versionId]);
+    const key = keys.current.get(operation) ?? crypto.randomUUID();
+    keys.current.set(operation, key);
+    try {
+      await enablePublicAiCatalog(
+        orgId,
+        { kind: "skill", id: pin.id, versionId: pin.versionId },
+        key,
+      );
+      if (request !== generation.current) return;
+      keys.current.delete(operation);
+      setDependencies(
+        (current) =>
+          current && {
+            ...current,
+            pins: current.pins.filter(
+              (row) => row.id !== pin.id || row.versionId !== pin.versionId,
+            ),
+          },
+      );
     } catch (failure) {
       if (request === generation.current)
         setError(aiCatalogFailureText(failure, t));
@@ -213,6 +270,29 @@ function PublicCatalogScope({
               <dt>{t("aiCatalog.version")}</dt>
               <dd>{row.versionId}</dd>
             </dl>
+            {canEnable &&
+              dependencies?.agent === keyOf(row) && (
+                <div className="space-y-2">
+                  <p role="status">{t(dependencies.pins.length ? "aiCatalog.enableRequiredSkills" : "aiCatalog.pinsReady")}</p>
+                  {dependencies.pins.map((pin) => (
+                    <div
+                      key={pin.versionId}
+                      className="flex flex-wrap items-center gap-2"
+                    >
+                      <span>
+                        {pin.name} · {pin.versionId}
+                      </span>
+                      <Button
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() => void enableDependency(pin)}
+                      >
+                        {t("aiCatalog.enablePinnedSkill")}
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              )}
             {row.enabled ? (
               <p>{t("aiCatalog.enabled")}</p>
             ) : canEnable ? (

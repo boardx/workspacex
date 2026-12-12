@@ -33,7 +33,7 @@ export async function listPlatformAiCatalog(
 }
 export async function enablePublicAiCatalog(
   orgId: string,
-  entry: AiCatalogEntry,
+  entry: Pick<AiCatalogEntry, "kind" | "id" | "versionId">,
   idempotencyKey: string,
 ) {
   const body = C.Enable.parse({

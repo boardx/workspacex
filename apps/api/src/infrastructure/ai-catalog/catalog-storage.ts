@@ -89,7 +89,11 @@ export async function catalogEntries(
       hasDraft:
         r.has_draft === true ||
         (r.entity_type === "skill" && r.published !== true),
-      ...(r.review_status && typeof r.review_status==="object" && "status" in r.review_status ? {reviewStatus:r.review_status.status,reviewAudit:r.review_status} : {}),
+      ...(r.review_status &&
+      typeof r.review_status === "object" &&
+      "status" in r.review_status
+        ? { reviewStatus: r.review_status.status, reviewAudit: r.review_status }
+        : {}),
       authoredByMe: r.authored_by_me === true,
       enabled: r.enabled === true,
     });
@@ -199,11 +203,34 @@ export async function catalogPublicationExists(
   return (
     (
       await s.query(
-        "SELECT 1 FROM (SELECT version_id FROM ai_catalog_offers($1) WHERE available AND entity_id=$2 ORDER BY published_at DESC,version_id DESC LIMIT 1) latest WHERE version_id=$3",
+        "SELECT 1 FROM (SELECT version_id FROM ai_catalog_offers($1) WHERE available AND entity_id=$2 ORDER BY published_at DESC,version_id DESC LIMIT CASE WHEN $1='skill' THEN NULL ELSE 1 END) latest WHERE version_id=$3",
         [kind, id, version],
       )
     ).rows.length > 0
   );
+}
+/** Check after staging the Agent entitlement so its frozen pins are readable under consumer RLS. */
+export async function catalogMissingAgentSkills(
+  s: TenantSession,
+  id: string,
+  version: string,
+) {
+  const result = await s.query<{
+    missing: { id: string; versionId: string; name: string }[];
+    unsatisfied: boolean;
+  }>(
+    `SELECT EXISTS(SELECT 1 FROM unnest(v.skill_version_ids) AS pin(id)
+         WHERE NOT EXISTS(SELECT 1 FROM skill_versions sv JOIN skills sk ON sk.id=sv.skill_id
+           WHERE sv.id=pin.id AND sv.published AND sk.status='enabled'
+             AND catalog_release_enabled('skill',sv.skill_id,sv.id))) AS unsatisfied,
+       coalesce((SELECT jsonb_agg(jsonb_build_object('id',offer.entity_id,'versionId',offer.version_id,'name',offer.name))
+         FROM ai_catalog_offers('skill') offer
+         WHERE offer.available AND offer.version_id=ANY(v.skill_version_ids)
+           AND NOT catalog_release_enabled('skill',offer.entity_id,offer.version_id)), '[]'::jsonb) AS missing
+     FROM agent_versions v WHERE v.id=$2 AND v.agent_id=$1`,
+    [id, version],
+  );
+  return result.rows[0] ?? { unsatisfied: true, missing: [] };
 }
 export async function catalogLockOrganization(s: TenantSession, orgId: string) {
   await s.query("SELECT id FROM organizations WHERE id=$1 FOR UPDATE", [orgId]);
