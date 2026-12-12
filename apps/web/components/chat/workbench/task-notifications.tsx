@@ -6,7 +6,7 @@ import { useI18n } from "@/lib/i18n/provider";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { orgAdmin } from "@repo/contracts";
-import { Bell, BellOff, SlidersHorizontal, Sparkles, Volume2, VolumeX, X } from "lucide-react";
+import { Bell, BellOff, CheckCheck, SlidersHorizontal, Sparkles, Volume2, VolumeX, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useIntervalFocusRefresh } from "@/lib/chat-workbench/use-interval-focus-refresh";
@@ -53,7 +53,7 @@ export function mergeNotifications(items: readonly Notification[]): MergedNotice
   return order;
 }
 
-type FilterTab = "all" | "messaging" | "huddle" | "task";
+type FilterTab = "all" | "unread" | "messaging" | "huddle" | "task";
 
 export function TaskNotifications({
   sessionToken,
@@ -91,6 +91,7 @@ export function TaskNotifications({
 
   const matchesTab = React.useCallback((item: Notification) => {
     if (tab === "all") return true;
+    if (tab === "unread") return item.readAt === null;
     if (tab === "messaging") return item.kind === "message" || item.kind === "mention" || item.kind === "friend_request";
     if (tab === "huddle") return item.kind === "huddle";
     return item.kind === "task" || item.kind === "email" || item.kind === "system";
@@ -228,6 +229,21 @@ export function TaskNotifications({
               <span className="px-1 text-xs font-semibold">{t("notifications.title")}</span>
             )}
             <div className="flex items-center gap-0.5">
+              {(center.unreadCount > 0 || unread.length > 0) && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 gap-1 px-1.5 text-[11px] text-muted-foreground hover:text-foreground"
+                  data-testid="notifications-mark-all-read-header"
+                  disabled={center.busy}
+                  title={t("notifications.markAllRead")}
+                  onClick={() => void center.markRead()}
+                >
+                  <CheckCheck className="h-3.5 w-3.5" />
+                  <span>{locale === "zh-CN" ? "全部标为已读" : "Mark all read"}</span>
+                </Button>
+              )}
               {unread.length > 0 && (
                 <Button
                   type="button"
@@ -347,16 +363,18 @@ export function TaskNotifications({
           )}
 
           {/* Category Filter Pills */}
-          <div className="flex flex-wrap gap-1">
+          <div className="flex flex-wrap gap-1" data-testid="notifications-filter-pills">
             {([
-              { id: "all", label: "全部" },
-              { id: "messaging", label: "消息/@" },
-              { id: "huddle", label: "会议" },
-              { id: "task", label: "任务/系统" },
+              { id: "all", label: locale === "zh-CN" ? "全部" : "All" },
+              { id: "unread", label: locale === "zh-CN" ? "未读" : "Unread" },
+              { id: "messaging", label: locale === "zh-CN" ? "提及与消息" : "Mentions & Chat" },
+              { id: "huddle", label: locale === "zh-CN" ? "会议" : "Huddle" },
+              { id: "task", label: locale === "zh-CN" ? "任务/系统" : "Tasks" },
             ] as const).map((item) => (
               <button
                 key={item.id}
                 type="button"
+                data-testid={`notifications-filter-${item.id}`}
                 onClick={() => setTab(item.id)}
                 className={cn(
                   "rounded-full px-2 py-0.5 text-[11px] transition-colors",

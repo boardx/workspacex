@@ -125,7 +125,18 @@ export function PersonalMemory({
       {claims.length === 0 ? (
         <div className="flex flex-col gap-2" data-testid="brain-personal-empty">
           <StateShell state="empty" emptyHint={t("englishCleanup.memoryEmpty")}>{null}</StateShell>
-          <div className="flex justify-center">
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <Button asChild size="sm" variant="primary" data-testid="brain-personal-start-chat">
+              <Link
+                href={`/chat?prompt=${encodeURIComponent(
+                  locale === "zh-CN"
+                    ? "请记住我的工作偏好：我更喜欢结论先行、结构化的回复，并帮我记录今天最重要的三项工作目标。"
+                    : "Please remember my work preference: I prefer concise, structured answers with conclusions first, and help me note my top three goals for today.",
+                )}`}
+              >
+                {locale === "zh-CN" ? "在对话中记录第一条记忆" : "Record your first memory in Chat"}
+              </Link>
+            </Button>
             <Button size="sm" variant="outline" onClick={onShowSessions} data-testid="brain-personal-go-sessions">
               {t("englishCleanup.sessionMemories")}
             </Button>
