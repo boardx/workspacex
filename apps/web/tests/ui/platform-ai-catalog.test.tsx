@@ -272,3 +272,25 @@ it("reviews the submitted immutable version and refreshes the review queue", asy
   fireEvent.click(screen.getByRole("button",{name:"已通过"}));
   expect(await screen.findByText("Frozen prompt")).toBeInTheDocument();
 });
+
+it("shows the returned reason and the reviewer's decision after reload", async () => {
+  setup();
+  const pending = {
+    id:"changes",orgId:"org-a",entityId:"draft",kind:"agent",status:"pending",versionId:"frozen",
+    submittedBy:"author",submittedAt:"2026-12-12T10:00:00Z",reviewedAt:null,reviewedBy:null,rejectionReason:null,
+    definition:{kind:"agent",input:{name:"Review this",description:"Definition",instructions:"Frozen prompt"}},
+  };
+  const returned = {...pending,status:"rejected",reviewedAt:"2026-12-13T11:00:00Z",reviewedBy:"reviewer-b",rejectionReason:"Clarify intended use"};
+  mocks.reviews.mockResolvedValueOnce([pending]).mockResolvedValueOnce([returned]);
+  render(<PlatformAiCatalog kind="agent"/>);
+  const reject=await screen.findByRole("button",{name:"退回"});
+  expect(reject).toBeDisabled();
+  fireEvent.change(screen.getByRole("textbox",{name:"审核理由（必填）"}),{target:{value:" Clarify intended use "}});
+  fireEvent.click(reject);
+  await waitFor(()=>expect(mocks.decide).toHaveBeenCalledWith("changes",{decision:"return",reason:"Clarify intended use"}));
+  await waitFor(()=>expect(screen.queryByText("Frozen prompt")).toBeNull());
+  fireEvent.click(screen.getByRole("button",{name:"已退回"}));
+  expect(await screen.findByText("Clarify intended use")).toBeVisible();
+  expect(screen.getByText("reviewer-b")).toBeVisible();
+  expect(document.querySelector('time[datetime="2026-12-13T11:00:00Z"]')).toBeTruthy();
+});

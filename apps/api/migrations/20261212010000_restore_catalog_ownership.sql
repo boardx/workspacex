@@ -142,7 +142,7 @@ CREATE TABLE IF NOT EXISTS ai_catalog_submissions(
 ALTER TABLE ai_catalog_submissions ADD COLUMN IF NOT EXISTS rejection_reason text;
 ALTER TABLE ai_catalog_submissions DROP CONSTRAINT IF EXISTS catalog_submission_rejection_reason;
 ALTER TABLE ai_catalog_submissions ADD CONSTRAINT catalog_submission_rejection_reason CHECK (
- (status='rejected' AND rejection_reason IS NOT NULL AND length(btrim(rejection_reason)) BETWEEN 1 AND 2000)
+ (status='rejected' AND rejection_reason IS NOT NULL AND rejection_reason ~ '[^[:space:]]' AND length(rejection_reason) <= 2000)
  OR (status<>'rejected' AND rejection_reason IS NULL)
 ) NOT VALID;
 ALTER TABLE ai_catalog_submissions ENABLE ROW LEVEL SECURITY;

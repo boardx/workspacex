@@ -57,7 +57,12 @@ export async function catalogDecide(
     await s.query<z.infer<typeof C.Review>>(
       `UPDATE ai_catalog_submissions SET reviewed_at=now(),reviewed_by=$2,status=$3,rejection_reason=$4
     WHERE id=$1 AND status='pending' RETURNING ${fields}`,
-      [id, actor, decision.decision === "approve" ? "approved" : "rejected", decision.decision === "return" ? decision.reason : null],
+      [
+        id,
+        actor,
+        decision.decision === "approve" ? "approved" : "rejected",
+        decision.decision === "return" ? decision.reason : null,
+      ],
     )
   ).rows[0];
   if (!row) throw new Error("CATALOG_VERSION_CONFLICT");

@@ -67,7 +67,7 @@ export async function verifyCatalogAuthoring(
       (await offers()).some((row) => row.id === id),
       false,
     );
-    await service.review(operator, review.id, "approve");
+    await service.review(operator, review.id, {decision:"approve"});
     const offer = (await offers()).find((row) => row.id === id);
     assert.ok(offer);
     assert.equal(offer.enabled, false);
@@ -105,6 +105,11 @@ export async function verifyCatalogAuthoring(
       (await offers()).find((row) => row.id === id)?.description,
       definition.input.description,
     );
+    const nextReview=(await service.reviews()).entries.find(row=>row.entityId===id && row.status==="pending");
+    assert.ok(nextReview);
+    const rejected=await service.review(operator,nextReview.id,{decision:"return",reason:"Please revise."});
+    assert.equal(rejected.status,"rejected");
+    assert.equal(rejected.rejectionReason,"Please revise.");
     const enable = {
       kind,
       id,

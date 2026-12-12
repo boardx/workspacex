@@ -91,3 +91,9 @@ it("sends the selected organization set when publishing from the platform", asyn
   await setPlatformAiCatalogState(skill,"publish",audience);
   expect(request).toHaveBeenCalledWith("/platform/ai-catalog/skill/same-id/publish",{method:"POST",body:audience});
 });
+
+it("requires a reason when returning a submitted version", async () => {
+  const { decidePublicationReview } = await import("@/lib/ai-catalog-admin");
+  await expect(decidePublicationReview("submitted", {decision:"return",reason:"  "})).rejects.toThrow();
+  expect(request).not.toHaveBeenCalled();
+});

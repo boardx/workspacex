@@ -23,7 +23,10 @@ import {
   type AiCatalogWrite,
 } from "@/lib/ai-catalog-admin";
 import { CatalogOrganizationPicker } from "./catalog-organization-picker";
-import { CatalogPublicationReviews, CatalogReviewAudit } from "./catalog-publication-reviews";
+import {
+  CatalogPublicationReviews,
+  CatalogReviewAudit,
+} from "./catalog-publication-reviews";
 import { EntityCatalog } from "./entity-catalog";
 import { AdminModal } from "./panel";
 import { PlatformLegacySkillActions } from "./platform-legacy-skill-actions";
@@ -329,7 +332,7 @@ export function PlatformCatalogScope({
               <dt>{t("aiCatalog.version")}</dt>
               <dd>{row.versionId}</dd>
             </dl>
-            {row.reviewAudit && <CatalogReviewAudit audit={row.reviewAudit}/>}
+            {row.reviewAudit && <CatalogReviewAudit audit={row.reviewAudit} />}
             {(row.authoredByMe !== false ||
               row.entityType === "skill-contract") && (
               <div className="flex flex-wrap gap-2">

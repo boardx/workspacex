@@ -257,8 +257,10 @@ for (const kind of ["agent", "skill"] as const) {
         await expect(
           review.getByText("Unsubmitted change " + name, { exact: true }),
         ).toBeVisible();
-        const reason = "Clarify the intended audience of "+name;
-        await expect(review.getByRole("button",{name:"退回",exact:true})).toBeDisabled();
+        const reason = "Clarify the intended audience of " + name;
+        await expect(
+          review.getByRole("button", { name: "退回", exact: true }),
+        ).toBeDisabled();
         await review.getByLabel("审核理由（必填）").fill(reason);
         await review.getByRole("button", { name: "退回", exact: true }).click();
         await expect(review).toHaveCount(0);
@@ -268,10 +270,12 @@ for (const kind of ["agent", "skill"] as const) {
         await expect(
           review.getByText("Unsubmitted change " + name, { exact: true }),
         ).toBeVisible();
-        await expect(review.getByText(reason,{exact:true})).toBeVisible();
-        await openCatalog(author.page,kind,"manage");
-        await findEntry(author.page,prefix,name,true);
-        await expect(author.page.getByText(reason,{exact:true})).toBeVisible();
+        await expect(review.getByText(reason, { exact: true })).toBeVisible();
+        await openCatalog(author.page, kind, "manage");
+        await findEntry(author.page, prefix, name, true);
+        await expect(
+          author.page.getByText(reason, { exact: true }),
+        ).toBeVisible();
       } finally {
         await Promise.all(contexts.map((c) => c.close()));
       }
