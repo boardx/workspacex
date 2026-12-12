@@ -1,5 +1,10 @@
 import type { z } from "zod";
-import type { Detail, Entry, Kind, Write } from "@repo/contracts/ai-catalog-admin";
+import type {
+  Detail,
+  Entry,
+  Kind,
+  Write,
+} from "@repo/contracts/ai-catalog-admin";
 import type { TenantSession } from "../ports/database.port";
 
 export const AI_CATALOG_STORAGE = Symbol("AI_CATALOG_STORAGE");
@@ -16,6 +21,34 @@ export interface PublishedSkillSnapshot {
 }
 /** Storage only; caller supplies an authorized tenant transaction and real actor. */
 export interface AiCatalogStorage {
+  catalogSetActor(s: TenantSession, actor: string): Promise<void>;
+  catalogRequireAuthor(
+    s: TenantSession,
+    org: string,
+    kind: string,
+    id: string,
+    actor: string,
+  ): Promise<void>;
+  catalogSubmit(
+    s: TenantSession,
+    org: string,
+    kind: string,
+    id: string,
+    version: string,
+    actor: string,
+    definition: z.infer<typeof Write>,
+  ): Promise<void>;
+  catalogReviews(
+    s: TenantSession,
+  ): Promise<
+    z.infer<typeof import("@repo/contracts/ai-catalog-admin").Review>[]
+  >;
+  catalogDecide(
+    s: TenantSession,
+    id: string,
+    actor: string,
+    decision: "approve" | "return",
+  ): Promise<z.infer<typeof import("@repo/contracts/ai-catalog-admin").Review>>;
   catalogIdempotency(
     s: TenantSession,
     orgId: string,
@@ -43,13 +76,26 @@ export interface AiCatalogStorage {
     id: string,
     version: string,
     actor: string,
+    org?: string,
+    audience?: "all" | "organizations" | "internal",
+    targets?: string[],
   ): Promise<void>;
   catalogPublications(
     s: TenantSession,
     kind: string,
     limit: number,
     offset: number,
-  ): Promise<{ entity_id: string; version_id: string }[]>;
+  ): Promise<
+    {
+      entity_id: string;
+      version_id: string;
+      name: string;
+      description: string;
+      work_skill_id: string | null;
+      enabled: boolean;
+      tenant_enabled: boolean;
+    }[]
+  >;
   catalogPublicationExists(
     s: TenantSession,
     kind: string,
@@ -71,6 +117,12 @@ export interface AiCatalogStorage {
     origin_id: string;
     origin_version_id: string;
   } | null>;
+  catalogClearEnablement(
+    s: TenantSession,
+    orgId: string,
+    kind: string,
+    id: string,
+  ): Promise<boolean>;
   catalogRecordEnablement(
     s: TenantSession,
     orgId: string,

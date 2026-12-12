@@ -16,6 +16,8 @@ const mocks = vi.hoisted(() => ({
   create: vi.fn(),
   update: vi.fn(),
   state: vi.fn(),
+  reviews: vi.fn(async () => [] as unknown[]),
+  decide: vi.fn(),
 }));
 vi.mock("@/components/session/session-provider", () => ({
   useSession: () => ({ session: { userId: "operator", sessionToken: "t", currentOrgId: null } }),
@@ -24,6 +26,8 @@ vi.mock("@/lib/live-platform-access", () => ({
   usePlatformAccess: () => ({ platformOperator: mocks.allowed }),
 }));
 vi.mock("@/lib/ai-catalog-admin", () => ({
+  listPublicationReviews: mocks.reviews,
+  decidePublicationReview: mocks.decide,
   listPlatformAiCatalog: mocks.list,
   getPlatformAiCatalogEntry: mocks.detail,
   createPlatformAiCatalogEntry: mocks.create,
@@ -250,4 +254,20 @@ it.each(["agent", "skill"] as const)("lists platform %s entries without organiza
   expect(screen.queryByLabelText("管理范围")).toBeNull();
   expect(screen.queryByLabelText("搜索组织")).toBeNull();
   expect(screen.queryByRole("region", { name: /平台公共/ })).toBeNull();
+});
+
+it("reviews the submitted immutable version and refreshes the review queue", async () => {
+  setup();
+  const submission = {
+    id: "review-1", kind: "agent", versionId: "frozen-version", entityId: "original-agent",
+    orgId:"tenant", status:"pending", definition:{kind:"agent",input:{name:"Submitted name",description:"Submitted description",instructions:"Frozen prompt"}}
+  };
+  mocks.reviews.mockResolvedValueOnce([submission]).mockResolvedValueOnce([{...submission,status:"approved"}]);
+  render(<PlatformAiCatalog kind="agent" />);
+  expect(await screen.findByText("Frozen prompt")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button",{name:"审核通过"}));
+  await waitFor(()=>expect(mocks.decide).toHaveBeenCalledWith("review-1","approve"));
+  await waitFor(()=>expect(screen.queryByText("Frozen prompt")).toBeNull());
+  fireEvent.click(screen.getByRole("button",{name:"已通过"}));
+  expect(await screen.findByText("Frozen prompt")).toBeInTheDocument();
 });

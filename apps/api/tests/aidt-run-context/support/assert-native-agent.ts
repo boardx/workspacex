@@ -1,3 +1,4 @@
+import { catalogRecordEnablement } from "../../../src/infrastructure/ai-catalog/catalog-storage";
 import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import type { DatabasePort } from "../../../src/application/ports/database.port";
@@ -20,6 +21,11 @@ export async function assertNativeAgentPins(db: DatabasePort) {
     for (const stageId of [1, 2, 3, 4, 5, 6, 7] as const) {
       const pin = await f.mountApprovedSkill(stageId === 7 ? "aidt-project-summary" : "aidt-methods",
         stageId === 7 ? "1.0.4" : "1.4.2", aidtNativeAgentStep(stageId).skill);
+      await assert.rejects(repo.ensure(f.actor,{threadId:f.threadId,stageId}),{message:"AIDT_STAGE_UNAVAILABLE"});
+      const release=await db.withTenant(toOrgId(PLATFORM_ORG_ID), async s => (await s.query<{id:string;version:string}>(
+        "SELECT a.id,v.id AS version FROM agents a JOIN agent_versions v ON v.id=a.published_version_id WHERE a.stable_name LIKE $1 AND v.skill_version_ids=ARRAY[$2]::text[]",
+        [`aidt-guide-v1-${stageId}-%`,pin.versionId])).rows[0]!);
+      await db.withTenant(toOrgId(f.orgId),s=>catalogRecordEnablement(s,f.orgId,"agent",release.id,release.version,release.id,release.version,f.owner.userId,randomUUID()));
       const [first, second] = await Promise.all([repo.ensure(f.actor, { threadId: f.threadId, stageId }), repo.ensure(f.actor, { threadId: f.threadId, stageId })]);
       assert.ok(first); assert.equal(second, first); ids.add(first!);
       assert.equal(await repo.accepts(f.orgId, first!), true);

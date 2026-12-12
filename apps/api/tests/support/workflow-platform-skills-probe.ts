@@ -1,3 +1,4 @@
+import { catalogRecordEnablement } from "../../src/infrastructure/ai-catalog/catalog-storage";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import type { DatabasePort } from "../../src/application/ports/database.port";
@@ -45,6 +46,10 @@ export async function verifyWorkflowSkillCoordinates(owner: DatabasePort, app: D
         }
       });
     }
+  }
+  assert.equal(await resolver.resolve(b,"S981","2.0.0"),null);
+  for(const version of ["workflow-public-1.0.0","workflow-public-2.0.0"]){
+    await app.withTenant(b,s=>catalogRecordEnablement(s,b,"skill","workflow-public",version,"workflow-public",version,"fixture",version));
   }
   assert.equal(await resolver.resolve(b,"S981","2.0.0"),"2.0.0");
   assert.match((await instructions.skillInstructions(b,"S981","1.0.0"))!,/workflow-public-1\.0\.0/);

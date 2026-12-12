@@ -1,0 +1,63 @@
+import type { TenantSession } from "../../application/ports/database.port";
+import type { z } from "zod";
+import * as C from "@repo/contracts/ai-catalog-admin";
+import { randomUUID } from "node:crypto";
+
+export async function catalogSetActor(s: TenantSession, actor: string) {
+  await s.query("SELECT set_config('app.current_user_id',$1,true)", [actor]);
+}
+export async function catalogRequireAuthor(
+  s: TenantSession,
+  org: string,
+  kind: string,
+  id: string,
+  actor: string,
+) {
+  const table = kind === "agent" ? "agents" : "skills";
+  const rows = await s.query(
+    `SELECT id FROM ${table} WHERE org_id IS NOT DISTINCT FROM NULLIF($1,'org-platform') AND id=$2
+      AND (creator_id=$3 OR (creator_id IS NULL AND $1='org-platform')) FOR UPDATE`,
+    [org, id, actor],
+  );
+  if (!rows.rows.length) throw new Error("CATALOG_ENTRY_NOT_FOUND");
+}
+const fields =
+  'id,org_id AS "orgId",kind,entity_id AS "entityId",version_id AS "versionId",submitted_by AS "submittedBy",status,definition';
+export async function catalogSubmit(
+  s: TenantSession,
+  org: string,
+  kind: string,
+  id: string,
+  version: string,
+  actor: string,
+  definition: z.infer<typeof C.Write>,
+) {
+  await s.query(
+    `INSERT INTO ai_catalog_submissions(id,org_id,kind,entity_id,version_id,submitted_by,status,definition)
+    VALUES($1,$2,$3,$4,$5,$6,'pending',$7::jsonb)`,
+    [randomUUID(), org, kind, id, version, actor, JSON.stringify(definition)],
+  );
+}
+export async function catalogReviews(s: TenantSession) {
+  return (
+    await s.query<z.infer<typeof C.Review>>(
+      `SELECT ${fields} FROM ai_catalog_submissions ORDER BY (status='pending') DESC,submitted_at DESC,id`,
+    )
+  ).rows;
+}
+export async function catalogDecide(
+  s: TenantSession,
+  id: string,
+  actor: string,
+  decision: "approve" | "return",
+) {
+  const row = (
+    await s.query<z.infer<typeof C.Review>>(
+      `UPDATE ai_catalog_submissions SET reviewed_at=now(),reviewed_by=$2,status=$3
+    WHERE id=$1 AND status='pending' RETURNING ${fields}`,
+      [id, actor, decision === "approve" ? "approved" : "rejected"],
+    )
+  ).rows[0];
+  if (!row) throw new Error("CATALOG_VERSION_CONFLICT");
+  return row;
+}

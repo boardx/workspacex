@@ -91,6 +91,7 @@ test("organization and platform catalogs use concise cards and reachable details
         platformAdmin: true,
         platformSuperuser: false,
       };
+    else if (url.pathname === "/platform/ai-catalog/reviews") body = { entries: [] };
     else if (url.pathname === "/platform/organizations")
       body = {
         organizations: [
@@ -183,7 +184,7 @@ test("organization and platform catalogs use concise cards and reachable details
       path: resolve(output, `organization-${kind}.png`),
       fullPage: true,
     });
-    await page.getByRole("button", { name: "平台公共", exact: true }).click();
+    await page.getByRole("button", { name: "平台目录", exact: true }).click();
     await expect(
       page.getByText(titleOf(kind), { exact: true }).first(),
     ).toBeVisible();
@@ -214,20 +215,19 @@ test("organization and platform catalogs use concise cards and reachable details
       releasePage?.();
       await expect(more).toHaveCount(0);
       await expect(page.getByText(titleOf(kind), { exact: true })).toHaveCount(1);
-      // Start a fresh unfiltered generation, then change scope while its page is pending.
-      await page.getByLabel("管理范围").selectOption(PLATFORM_CATALOG_ORG_ID);
-      await page.getByLabel("管理范围").selectOption("");
+      // Refresh the catalog while another page is in flight.
+      const refresh = page.getByTestId("platform-agent-refresh");
+      await refresh.click();
       await more.click();
       await expect.poll(() => paginationRequests).toBe(2);
-      await page.getByLabel("管理范围").selectOption(PLATFORM_CATALOG_ORG_ID);
-      await expect(page.getByText("团队协作助手", { exact: true })).toBeVisible();
+      await refresh.click();
+      await expect(more).toBeEnabled();
       const staleResponse = page.waitForResponse((response) => new URL(response.url()).searchParams.has("cursor"));
       releasePage?.();
       await staleResponse;
-      await expect(page.getByText("团队协作助手", { exact: true })).toBeVisible();
+      await expect(more).toBeVisible();
       await expect(page.getByText(titleOf(kind), { exact: true })).toHaveCount(1);
     }
-    await page.getByLabel("管理范围").selectOption(PLATFORM_CATALOG_ORG_ID);
     await page.screenshot({
       path: resolve(output, `platform-${kind}.png`),
       fullPage: true,

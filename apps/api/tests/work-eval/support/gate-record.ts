@@ -33,7 +33,7 @@ export function gateStatus(stableId: string, digest: string, g5: G5Outcome) {
 export async function currentVersion(orgId: string, skillId: string): Promise<{ id: string; digest: string }> {
   return asApp(orgId, async (c) => {
     const row = (await c.query<{ id: string; content_digest: string }>(
-      `SELECT id, content_digest FROM skill_versions WHERE org_id=$1 AND skill_id=$2 AND published
+      `SELECT id, content_digest FROM skill_versions WHERE org_id IS NOT DISTINCT FROM NULLIF($1::text,'org-platform') AND skill_id=$2 AND published
         ORDER BY created_at DESC, id DESC LIMIT 1`, [orgId, skillId])).rows[0]!;
     return { id: row.id, digest: `sha256:${row.content_digest}` };
   });

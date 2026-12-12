@@ -37,6 +37,7 @@ export async function assertTeamSkillVisibility(
     await catalog.catalogMarkPublished(s, "agent", draft.id, versionId, insider);
     return draft.id;
   });
+  await db.withTenant(org,s=>catalog.catalogRecordEnablement(s,org,"agent",agentId,"team-pin-agent-version",agentId,"team-pin-agent-version",insider,"team-pin-agent"));
   const published = new PgPublishedAgentReader(db);
   const runs = new PgAgentRunRepository(db);
   for (const [viewer, team, allowed] of [[insider, "shared-file-team", true], [outsider, "shared-file-other", false]] as const) {

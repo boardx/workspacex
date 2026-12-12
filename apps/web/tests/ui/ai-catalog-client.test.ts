@@ -75,3 +75,19 @@ it.each(["publish", "disable"] as const)("uses the platform endpoint to %s an en
   await setPlatformAiCatalogState(skill, action);
   expect(request).toHaveBeenCalledWith(`/platform/ai-catalog/skill/same-id/${action}`, { method: "POST", body: {} });
 });
+
+it.each(["internal", "all"] as const)("publishes from the author organization to %s", async audience => {
+  const {authorCatalog} = await import("@/lib/ai-catalog-admin");
+  const skill = {...entry, entityType:"skill" as const};
+  request.mockResolvedValue(skill);
+  await authorCatalog("org-b").publish(skill,{audience});
+  expect(request).toHaveBeenCalledWith("/organizations/org-b/ai-catalog/skill/same-id/publish",{method:"POST",body:{audience}});
+});
+
+it("sends the selected organization set when publishing from the platform", async () => {
+  const skill = {...entry,entityType:"skill" as const};
+  const audience = {audience:"organizations" as const,targetOrgIds:["org-b","org-c"]};
+  request.mockResolvedValue(skill);
+  await setPlatformAiCatalogState(skill,"publish",audience);
+  expect(request).toHaveBeenCalledWith("/platform/ai-catalog/skill/same-id/publish",{method:"POST",body:audience});
+});

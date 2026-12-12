@@ -10,7 +10,7 @@ import type { DatabasePort } from "../ports/database.port";
 import type { IdentityRepository } from "../identity/ports";
 import { PLATFORM_ORG_ID, isOrgId, toOrgId } from "../../domain/org-id";
 import { assertPrincipal, type Principal } from "../../domain/principal";
-import type { AiCatalogStorage, PublishedSkillSnapshot } from "./storage-port";
+import type { AiCatalogStorage } from "./storage-port";
 export const AI_CATALOG_ADMIN_SERVICE = Symbol("AI_CATALOG_ADMIN_SERVICE");
 /** Authorization and catalog orchestration; SQL lives behind the named storage port. */
 export class AiCatalogAdminService {
@@ -54,6 +54,11 @@ export class AiCatalogAdminService {
     if (!m) throw new NotFoundException();
     if (write && m.orgRole !== "admin") throw new ForbiddenException();
   }
+  async authorizeAuthoring(p: Principal, orgId: string) {
+    if (orgId === PLATFORM_ORG_ID || !isOrgId(orgId))
+      throw new NotFoundException();
+    await this.orgMember(p, orgId, true);
+  }
   async list(p: Principal, raw: Record<string, unknown>) {
     assertPrincipal(p);
     const q = C.List.parse({
@@ -63,16 +68,19 @@ export class AiCatalogAdminService {
     let offset = 0;
     if (q.cursor) {
       try {
-        offset = JSON.parse(Buffer.from(q.cursor, "base64url").toString("utf8")).offset;
+        offset = JSON.parse(
+          Buffer.from(q.cursor, "base64url").toString("utf8"),
+        ).offset;
         if (!Number.isSafeInteger(offset) || offset < 0) throw new Error();
       } catch {
         throw new ConflictException("INVALID_CURSOR");
       }
     }
     const orgId = q.orgId ?? PLATFORM_ORG_ID;
-    const rows = await this.transaction(orgId, (s) =>
-      this.storage.catalogEntries(s, orgId, q.kind, q.limit + 1, offset),
-    );
+    const rows = await this.transaction(orgId, async (s) => {
+      await this.storage.catalogSetActor(s, p.userId);
+      return this.storage.catalogEntries(s, orgId, q.kind, q.limit + 1, offset);
+    });
     const next = rows.length > q.limit ? { offset: offset + q.limit } : null;
     return C.Page.parse({
       entries: rows.slice(0, q.limit),
@@ -86,28 +94,32 @@ export class AiCatalogAdminService {
     raw: string,
     id: string,
     query: z.infer<typeof C.operations.detail.in> = {},
+    actor?: string,
   ) {
-    const rows = await this.transaction(orgId, (s) =>
-      this.storage.catalogEntries(
-        s,
-        orgId,
-        C.Kind.parse(raw),
-        1,
-        0,
-        id,
-        query.entityType ?? C.Kind.parse(raw),
-      ),
-    );
-    const row = rows.find((r) => r.id === id);
-    if (!row) throw new NotFoundException();
-    const definition = await this.transaction(orgId, (s) =>
-      this.storage.catalogDefinition(s, orgId, row),
-    );
-    return C.Detail.parse({ entry: row, definition });
+    return this.transaction(orgId, async (s) => {
+      if (actor) await this.storage.catalogSetActor(s, actor);
+      const kind = C.Kind.parse(raw);
+      const row = (
+        await this.storage.catalogEntries(
+          s,
+          orgId,
+          kind,
+          1,
+          0,
+          id,
+          query.entityType ?? kind,
+        )
+      )[0];
+      if (!row) throw new NotFoundException();
+      return C.Detail.parse({
+        entry: row,
+        definition: await this.storage.catalogDefinition(s, orgId, row),
+      });
+    });
   }
   async create(p: Principal, orgId: string, body: z.infer<typeof C.Write>) {
-    if (orgId !== PLATFORM_ORG_ID) throw new ConflictException({ reasonCode: "CATALOG_PLATFORM_WRITE_REQUIRED" });
     return this.transaction(orgId, async (s) => {
+      await this.storage.catalogSetActor(s, p.userId);
       const out = await this.storage.catalogWrite(s, orgId, p.userId, body);
       await this.storage.catalogAudit(
         s,
@@ -141,6 +153,8 @@ export class AiCatalogAdminService {
   ) {
     if (body.kind !== kind) throw new NotFoundException();
     return this.transaction(orgId, async (s) => {
+      await this.storage.catalogSetActor(s, p.userId);
+      await this.storage.catalogRequireAuthor(s, orgId, kind, id, p.userId);
       await this.storage.catalogWrite(s, orgId, p.userId, body, id);
       await this.storage.catalogAudit(
         s,
@@ -163,9 +177,17 @@ export class AiCatalogAdminService {
       ).find((r) => r.id === id);
     });
   }
-  async publish(p: Principal, orgId: string, raw: string, id: string) {
+  async publish(
+    p: Principal,
+    orgId: string,
+    raw: string,
+    id: string,
+    input?: z.infer<typeof C.Publish>,
+  ) {
     const kind = C.Kind.parse(raw);
     return this.transaction(orgId, async (s) => {
+      await this.storage.catalogSetActor(s, p.userId);
+      await this.storage.catalogRequireAuthor(s, orgId, kind, id, p.userId);
       const out = await this.storage.catalogPublish(
         s,
         orgId,
@@ -174,14 +196,46 @@ export class AiCatalogAdminService {
         id,
       );
       await this.storage.catalogAudit(s, orgId, p.userId, "publish", kind, id);
-      if (orgId === PLATFORM_ORG_ID) {
-        await this.storage.catalogMarkManaged(s, kind, id);
+      const audience =
+        input?.audience ?? (orgId === PLATFORM_ORG_ID ? "all" : "internal");
+      if (orgId !== PLATFORM_ORG_ID && audience === "organizations")
+        throw new ForbiddenException();
+      if (orgId !== PLATFORM_ORG_ID && audience === "all") {
+        const row = (
+          await this.storage.catalogEntries(s, orgId, kind, 1, 0, id, kind)
+        )[0];
+        if (!row) throw new NotFoundException();
+        const definition = C.Write.parse(
+          await this.storage.catalogDefinition(s, orgId, row),
+        );
+        await this.storage.catalogSubmit(
+          s,
+          orgId,
+          kind,
+          id,
+          out.versionId,
+          p.userId,
+          definition,
+        );
+      } else {
+        for (const target of input?.targetOrgIds ?? []) {
+          if (
+            target === PLATFORM_ORG_ID ||
+            !(await this.storage.catalogTargetExists(s, target))
+          )
+            throw new NotFoundException();
+        }
+        if (orgId === PLATFORM_ORG_ID)
+          await this.storage.catalogMarkManaged(s, kind, id);
         await this.storage.catalogMarkPublished(
           s,
           kind,
           id,
           out.versionId,
           p.userId,
+          orgId,
+          audience,
+          input?.targetOrgIds,
         );
       }
       return (
@@ -189,9 +243,32 @@ export class AiCatalogAdminService {
       ).find((r) => r.id === id);
     });
   }
+  async reviews() {
+    return this.transaction(PLATFORM_ORG_ID, async (s) => ({
+      entries: await this.storage.catalogReviews(s),
+    }));
+  }
+  async review(p: Principal, id: string, decision: "approve" | "return") {
+    return this.transaction(PLATFORM_ORG_ID, async (s) => {
+      const row = await this.storage.catalogDecide(s, id, p.userId, decision);
+      if (decision === "approve")
+        await this.storage.catalogMarkPublished(
+          s,
+          row.kind,
+          row.entityId,
+          row.versionId,
+          p.userId,
+          PLATFORM_ORG_ID,
+          "all",
+        );
+      return row;
+    });
+  }
   async disable(p: Principal, orgId: string, raw: string, id: string) {
     const kind = C.Kind.parse(raw);
     return this.transaction(orgId, async (s) => {
+      await this.storage.catalogSetActor(s, p.userId);
+      await this.storage.catalogRequireAuthor(s, orgId, kind, id, p.userId);
       await this.storage.catalogDisable(s, orgId, kind, id);
       await this.storage.catalogAudit(s, orgId, p.userId, "disable", kind, id);
       return (
@@ -208,97 +285,65 @@ export class AiCatalogAdminService {
     const offset = q.cursor ? Number(q.cursor) : 0;
     if (!Number.isSafeInteger(offset) || offset < 0)
       throw new ConflictException("INVALID_CURSOR");
-    const result = await this.db.withTenant(
-      toOrgId(PLATFORM_ORG_ID),
-      async (s) => {
-        const pub = await this.storage.catalogPublications(
-          s,
-          q.kind,
-          q.limit + 1,
-          offset,
-        );
-        const rows = [];
-        for (const p of pub.slice(0, q.limit)) {
-          if (q.kind === "skill") {
-            const snapshot = await this.storage.readPublishedCatalogSkill(s, p.entity_id, p.version_id);
-            if (snapshot) {
-              const manifest = snapshot.manifest as { description?: unknown; work?: { stableId?: unknown } } | null;
-              const workSkillId = WorkSkillStableId.safeParse(manifest?.work?.stableId);
-              rows.push(C.Entry.parse({
-                orgId: null, id: snapshot.id, kind: "skill", entityType: "skill",
-                name: snapshot.name, description: typeof manifest?.description === "string" ? manifest.description : "",
-                ...(workSkillId.success ? { workSkillId: workSkillId.data } : {}),
-                avatarUrl: null, versionId: snapshot.versionId, scope: "public", published: true, enabled: snapshot.directlyAvailable,
-              }));
-            }
-            continue;
-          }
-          const row = (
-            await this.storage.catalogEntries(
-              s,
-              PLATFORM_ORG_ID,
-              q.kind,
-              1,
-              0,
-              p.entity_id,
-            )
-          )[0];
-          if (
-            row &&
-            row.enabled &&
-            row.published &&
-            row.versionId === p.version_id
-          )
-            rows.push(row);
-        }
-        return { entries: rows, hasMore: pub.length > q.limit };
-      },
+    const rows = await this.transaction(orgId, (s) =>
+      this.storage.catalogPublications(s, q.kind, q.limit + 1, offset),
     );
+    const entries = rows.slice(0, q.limit).map((row) => {
+      const workSkillId = WorkSkillStableId.safeParse(row.work_skill_id);
+      return C.Entry.parse({
+        orgId: null,
+        id: row.entity_id,
+        kind: q.kind,
+        entityType: q.kind,
+        name: row.name,
+        description: row.description,
+        avatarUrl: null,
+        versionId: row.version_id,
+        scope: "public",
+        published: true,
+        enabled: row.enabled,
+        tenantEnabled: row.tenant_enabled,
+        ...(workSkillId.success ? { workSkillId: workSkillId.data } : {}),
+      });
+    });
     return C.Page.parse({
-      entries: result.entries,
-      nextCursor: result.hasMore ? String(offset + q.limit) : null,
+      entries,
+      nextCursor: rows.length > q.limit ? String(offset + q.limit) : null,
     });
   }
   async enable(p: Principal, orgId: string, body: z.infer<typeof C.Enable>) {
     await this.orgMember(p, orgId, true);
-    const replay = await this.transaction(orgId, (s) =>
-      this.storage.catalogIdempotency(s, orgId, body.idempotencyKey),
-    );
-    if (replay) {
-      if (
-        replay.kind !== body.kind ||
-        replay.origin_id !== body.id ||
-        replay.origin_version_id !== body.versionId
-      )
-        throw new ConflictException();
-      return C.EnableResult.parse({
-        kind: body.kind,
-        id: replay.local_id,
-        versionId: replay.local_version_id,
-        originId: replay.origin_id,
-        originVersionId: replay.origin_version_id,
-      });
-    }
-    const source = await this.db.withTenant(
-      toOrgId(PLATFORM_ORG_ID),
-      async (s) => {
-        if (
-          !(await this.storage.catalogPublicationExists(
-            s,
-            body.kind,
-            body.id,
-            body.versionId,
-          ))
-        )
-          throw new NotFoundException();
-        return body.kind === "agent"
-          ? this.storage.readPublishedCatalogAgent(s, body.id, body.versionId)
-          : this.storage.readPublishedCatalogSkill(s, body.id, body.versionId);
-      },
-    );
-    if (!source) throw new NotFoundException();
     return this.transaction(orgId, async (s) => {
       await this.storage.catalogLockOrganization(s, orgId);
+      const receipt = await this.storage.catalogIdempotency(
+        s,
+        orgId,
+        body.idempotencyKey,
+      );
+      if (receipt) {
+        if (
+          receipt.kind !== body.kind ||
+          receipt.origin_id !== body.id ||
+          receipt.origin_version_id !== body.versionId
+        )
+          throw new ConflictException();
+        return C.EnableResult.parse({
+          kind: receipt.kind,
+          id: receipt.local_id,
+          versionId: receipt.local_version_id,
+          originId: receipt.origin_id,
+          originVersionId: receipt.origin_version_id,
+        });
+      }
+      if (
+        !(await this.storage.catalogPublicationExists(
+          s,
+          body.kind,
+          body.id,
+          body.versionId,
+        ))
+      )
+        throw new NotFoundException();
       const old = await this.storage.catalogFindEnablement(
         s,
         orgId,
@@ -307,34 +352,17 @@ export class AiCatalogAdminService {
         body.id,
         body.versionId,
       );
-      if (old) {
-        if (
-          old.kind !== body.kind ||
-          old.origin_id !== body.id ||
-          old.origin_version_id !== body.versionId
-        )
-          throw new ConflictException();
-        return C.EnableResult.parse({
-          kind: body.kind,
-          id: old.local_id,
-          versionId: old.local_version_id,
-          originId: old.origin_id,
-          originVersionId: old.origin_version_id,
-        });
-      }
-      // A new receipt references the shared release. Historical receipts keep
-      // their original local IDs so replay remains stable across the migration.
-      if (body.kind === "skill" && !(source as PublishedSkillSnapshot).directlyAvailable)
-        throw new ConflictException({ reasonCode: "CATALOG_PUBLISH_REJECTED" });
-      const local = { id: body.id, versionId: body.versionId };
+      const id = old?.local_id ?? body.id;
+      const version = old?.local_version_id ?? body.versionId;
+      await this.storage.catalogClearEnablement(s, orgId, body.kind, body.id);
       await this.storage.catalogRecordEnablement(
         s,
         orgId,
         body.kind,
         body.id,
         body.versionId,
-        local.id,
-        local.versionId,
+        id,
+        version,
         p.userId,
         body.idempotencyKey,
       );
@@ -344,15 +372,41 @@ export class AiCatalogAdminService {
         p.userId,
         "enable",
         body.kind,
-        local.id,
+        id,
       );
       return C.EnableResult.parse({
         kind: body.kind,
-        id: local.id,
-        versionId: local.versionId,
+        id,
+        versionId: version,
         originId: body.id,
         originVersionId: body.versionId,
       });
+    });
+  }
+  async disableTenant(
+    p: Principal,
+    orgId: string,
+    body: z.infer<typeof C.DisableTenant>,
+  ) {
+    await this.orgMember(p, orgId, true);
+    return this.transaction(orgId, async (s) => {
+      await this.storage.catalogLockOrganization(s, orgId);
+      const disabled = await this.storage.catalogClearEnablement(
+        s,
+        orgId,
+        body.kind,
+        body.id,
+      );
+      if (disabled)
+        await this.storage.catalogAudit(
+          s,
+          orgId,
+          p.userId,
+          "disable",
+          body.kind,
+          body.id,
+        );
+      return { disabled };
     });
   }
 }

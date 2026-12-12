@@ -191,6 +191,7 @@ export async function publishCatalogAgent(
   ).publish({
     orgId,
     agentId: id,
+    catalogRelease: true,
     actorId,
     now: new Date(),
     ...(frozenModel ? { frozenModel } : {}),

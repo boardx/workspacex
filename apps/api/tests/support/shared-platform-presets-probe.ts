@@ -1,5 +1,6 @@
 // @global-scope-fixture table:auth_bootstrap_state: The calling PGlite test destroys its private database after the probe.
 // @global-scope-fixture table:credentials: the migration test removes its disposable PGlite directory in finally.
+import { verifyCatalogAuthoring } from "./catalog-authoring-probe";
 import { assertSharedSkillFiles } from "./shared-skill-files-probe";
 import { assertNativeAgentPins } from "../aidt-run-context/support/assert-native-agent";
 import { verifyWorkflowSkillCoordinates } from "./workflow-platform-skills-probe";
@@ -38,6 +39,7 @@ async function main() {
       "INSERT INTO credentials(user_id,email,display_name,password_hash,email_verified_at) VALUES($1,'preset@local.test','Preset test',$2,now())", [userId, passwordHash],
     ));
     const repo = new PgOrganizationCreationRepository(app);
+    const orgs: ReturnType<typeof organizationCreationId>[] = [];
     const versions = new Set<string>();
     let presetId: string | undefined;
     const workflow = new PgWorkflowAccess(app);
@@ -45,6 +47,17 @@ async function main() {
       const requestId = randomUUID();
       const orgId = organizationCreationId(userId, requestId);
       await repo.create({ userId, requestId, orgName });
+      orgs.push(orgId);
+      // Listing an offer reveals release metadata. Member runtime access starts at enablement.
+      await app.withTenant(orgId, async s => {
+        const offers = await s.query<{entity_id:string;version_id:string}>(
+          "SELECT entity_id,version_id FROM ai_catalog_offers('agent') WHERE available");
+        assert.ok(offers.rows.length > 0);
+        for (const row of offers.rows) {
+          assert.equal(await s.query("SELECT 1 FROM agent_versions WHERE id=$1",[row.version_id]).then(r=>r.rows.length),0);
+          await storage.catalogRecordEnablement(s, orgId, "agent", row.entity_id,row.version_id,row.entity_id,row.version_id,userId,randomUUID());
+        }
+      });
       const result = await app.withTenant(orgId, s => s.query<{id:string; version:string}>(
         `SELECT a.id, v.id AS version FROM agents a JOIN agent_versions v ON v.id=a.published_version_id
          JOIN ai_catalog_publications p ON p.kind='agent' AND p.entity_id=a.id AND p.version_id=v.id
@@ -97,6 +110,7 @@ async function main() {
     });
     await verifyWorkflowSkillCoordinates(owner, app);
     await verifyCatalogConsumerReads(app,presetId!);
+    await verifyCatalogAuthoring(app,{userId,orgId:orgs[0]!},{userId,orgId:orgs[1]!});
     await assertNativeAgentPins(app);
   } finally {
     await owner.close();

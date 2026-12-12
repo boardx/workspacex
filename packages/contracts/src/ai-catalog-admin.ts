@@ -20,6 +20,8 @@ export const Entry = z
     versionId: Id.nullable(),
     scope: z.enum(["organization", "public"]),
     published: z.boolean(),
+    authoredByMe: z.boolean().optional(),
+    tenantEnabled: z.boolean().optional(),
     hasDraft: z.boolean().optional(),
     enabled: z.boolean(),
   })
@@ -43,6 +45,7 @@ export const Enable = z
     idempotencyKey: z.string().min(1).max(128),
   })
   .strict();
+export const DisableTenant = Enable.omit({ idempotencyKey: true });
 export const EnableResult = z
   .object({
     kind: Kind,
@@ -93,6 +96,30 @@ export const LegacySkillDefinition = z
 export const Detail = z
   .object({ entry: Entry, definition: z.union([Write, LegacySkillDefinition]) })
   .strict();
+export const Publish = z
+  .object({
+    audience: z.enum(["all", "organizations", "internal"]),
+    targetOrgIds: z.array(Id).max(1000).optional(),
+  })
+  .strict()
+  .refine((value) =>
+    value.audience === "organizations"
+      ? Boolean(value.targetOrgIds?.length)
+      : !value.targetOrgIds?.length,
+  );
+export const ReviewDecision = z
+  .object({ decision: z.enum(["approve", "return"]) })
+  .strict();
+export const Review = z.object({
+  id: Id,
+  orgId: Id,
+  kind: Kind,
+  entityId: Id,
+  versionId: Id,
+  submittedBy: Id,
+  status: z.enum(["pending", "approved", "rejected"]),
+  definition: Write,
+});
 const scopedOperations = {
   listPlatform: {
     method: "GET",
@@ -137,7 +164,7 @@ const scopedOperations = {
   publish: {
     method: "POST",
     path: "/platform/organizations/:orgId/ai-catalog/:kind/:id/publish",
-    in: z.object({}).strict(),
+    in: Publish.optional(),
     out: Entry,
   },
   disable: {
@@ -149,11 +176,61 @@ const scopedOperations = {
 } as const;
 export const operations = {
   ...scopedOperations,
-  detailPlatform: { ...scopedOperations.detail, path: "/platform/ai-catalog/:kind/:id" },
+  disableTenant: {
+    method: "POST",
+    path: "/organizations/:orgId/public-ai-catalog/disable",
+    in: DisableTenant,
+    out: z.object({ disabled: z.boolean() }),
+  },
+  orgList: {
+    ...scopedOperations.listPlatform,
+    path: "/organizations/:orgId/ai-catalog",
+  },
+  orgCreate: {
+    ...scopedOperations.create,
+    path: "/organizations/:orgId/ai-catalog",
+  },
+  orgDetail: {
+    ...scopedOperations.detail,
+    path: "/organizations/:orgId/ai-catalog/:kind/:id",
+  },
+  orgUpdate: {
+    ...scopedOperations.update,
+    path: "/organizations/:orgId/ai-catalog/:kind/:id",
+  },
+  orgPublish: {
+    ...scopedOperations.publish,
+    path: "/organizations/:orgId/ai-catalog/:kind/:id/publish",
+  },
+  reviews: {
+    method: "GET",
+    path: "/platform/ai-catalog/reviews",
+    in: z.object({}),
+    out: z.object({ entries: z.array(Review) }),
+  },
+  review: {
+    method: "POST",
+    path: "/platform/ai-catalog/reviews/:reviewId",
+    in: ReviewDecision,
+    out: Review,
+  },
+  detailPlatform: {
+    ...scopedOperations.detail,
+    path: "/platform/ai-catalog/:kind/:id",
+  },
   createPlatform: { ...scopedOperations.create, path: "/platform/ai-catalog" },
-  updatePlatform: { ...scopedOperations.update, path: "/platform/ai-catalog/:kind/:id" },
-  publishPlatform: { ...scopedOperations.publish, path: "/platform/ai-catalog/:kind/:id/publish" },
-  disablePlatform: { ...scopedOperations.disable, path: "/platform/ai-catalog/:kind/:id/disable" },
+  updatePlatform: {
+    ...scopedOperations.update,
+    path: "/platform/ai-catalog/:kind/:id",
+  },
+  publishPlatform: {
+    ...scopedOperations.publish,
+    path: "/platform/ai-catalog/:kind/:id/publish",
+  },
+  disablePlatform: {
+    ...scopedOperations.disable,
+    path: "/platform/ai-catalog/:kind/:id/disable",
+  },
 } as const;
 export const ErrorCode = z.enum([
   "CATALOG_PLATFORM_WRITE_REQUIRED",

@@ -72,6 +72,28 @@ it("operators cannot assign an organization owner and ordinary administrators ca
   expect(await r.json()).toMatchObject({reasonCode:"CATALOG_PLATFORM_WRITE_REQUIRED"});
 
 });
+it("keeps org drafts private and returns the submitted skill version for platform review", async () => {
+  const secondAdmin = "catalog-second-admin";
+  await addOrgMember(ORG, secondAdmin, "admin", null);
+  const path = `/organizations/${ORG}/ai-catalog`;
+  const draft = { kind: "skill", input: { name: "Private skill", stableName: `private-${Date.now()}`, description: "Initial submission", content: "# Private instructions" } };
+  expect((await call(MEMBER, path, draft)).status).toBe(403);
+  const created = await call(ADMIN, path, draft);
+  expect(created.status).toBe(201);
+  const {id, versionId} = await created.json();
+  const entityPath = `${path}/skill/${id}`;
+  expect((await call(secondAdmin,entityPath)).status).toBe(404);
+  expect((await call(secondAdmin,entityPath + "/publish",{audience:"internal"})).status).toBe(404);
+  expect((await call(ADMIN,entityPath + "/publish",{audience:"all"})).status).toBe(201);
+  const queue = await call(OPS,"/platform/ai-catalog/reviews");
+  expect(queue.status).toBe(200);
+  const review = (await queue.json()).entries.find((item:{entityId:string}) => item.entityId === id);
+  expect(review).toMatchObject({versionId,definition:draft,status:"pending"});
+  const decision = `/platform/ai-catalog/reviews/${review.id}`;
+  expect((await call(ADMIN,decision,{decision:"approve"})).status).toBe(403);
+  expect((await call(OPS,decision,{decision:"return"})).status).toBe(201);
+  expect((await call(OPS,decision,{decision:"approve"})).status).toBe(409);
+});
 it("platform operators create, edit and publish organization-free catalog definitions", async () => {
   const path = "/platform/ai-catalog";
   const suffix = Date.now().toString();

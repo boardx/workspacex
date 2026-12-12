@@ -50,20 +50,18 @@ export async function enablePublicAiCatalog(
   );
 }
 export type AiCatalogDetail = z.infer<typeof C.Detail>;
-const entityPath = (
-  path: string,
-  row: Pick<AiCatalogEntry, "kind" | "id">,
-) =>
-  path
-    .replace(":kind", row.kind)
-    .replace(":id", encodeURIComponent(row.id));
+const entityPath = (path: string, row: Pick<AiCatalogEntry, "kind" | "id">) =>
+  path.replace(":kind", row.kind).replace(":id", encodeURIComponent(row.id));
 export async function getPlatformAiCatalogEntry(
   row: AiCatalogEntry,
 ): Promise<AiCatalogDetail> {
   const detail = C.Detail.parse(
-    await apiRequest<unknown>(entityPath(C.operations.detailPlatform.path, row), {
-      query: row.entityType ? { entityType: row.entityType } : {},
-    }),
+    await apiRequest<unknown>(
+      entityPath(C.operations.detailPlatform.path, row),
+      {
+        query: row.entityType ? { entityType: row.entityType } : {},
+      },
+    ),
   );
   if (
     detail.entry.orgId !== row.orgId ||
@@ -89,33 +87,40 @@ export async function updatePlatformAiCatalogEntry(
   definition: AiCatalogWrite,
 ): Promise<AiCatalogEntry> {
   return C.Entry.parse(
-    await apiRequest<unknown>(entityPath(C.operations.updatePlatform.path, row), {
-      method: "PATCH",
-      body: C.Write.parse(definition),
-    }),
+    await apiRequest<unknown>(
+      entityPath(C.operations.updatePlatform.path, row),
+      {
+        method: "PATCH",
+        body: C.Write.parse(definition),
+      },
+    ),
   );
 }
 export async function setPlatformAiCatalogState(
   row: AiCatalogEntry,
   action: "publish" | "disable",
+  audience?: CatalogAudience,
 ): Promise<AiCatalogEntry> {
   return C.Entry.parse(
-    await apiRequest<unknown>(entityPath(C.operations[action === "publish" ? "publishPlatform" : "disablePlatform"].path, row), {
-      method: "POST",
-      body: {},
-    }),
+    await apiRequest<unknown>(
+      entityPath(
+        C.operations[
+          action === "publish" ? "publishPlatform" : "disablePlatform"
+        ].path,
+        row,
+      ),
+      {
+        method: "POST",
+        body: audience ?? {},
+      },
+    ),
   );
 }
-export async function scanPlatformLegacySkill(
-  versionId: string,
-) {
+export async function scanPlatformLegacySkill(versionId: string) {
   const operation = C.legacySkillOperations.scan;
   return operation.out.parse(
     await apiRequest<unknown>(
-      operation.path.replace(
-        ":versionId",
-        encodeURIComponent(versionId),
-      ),
+      operation.path.replace(":versionId", encodeURIComponent(versionId)),
       { method: "POST", body: operation.in.parse({ versionId }) },
     ),
   );
@@ -127,10 +132,7 @@ export async function submitPlatformLegacySkill(
   const operation = C.legacySkillOperations.submit;
   return operation.out.parse(
     await apiRequest<unknown>(
-      operation.path.replace(
-        ":versionId",
-        encodeURIComponent(versionId),
-      ),
+      operation.path.replace(":versionId", encodeURIComponent(versionId)),
       {
         method: "POST",
         body: operation.in.parse({ versionId, expectedVersion }),
@@ -144,11 +146,69 @@ export async function reviewPlatformLegacySkill(
   const operation = C.legacySkillOperations.review;
   return operation.out.parse(
     await apiRequest<unknown>(
-      operation.path.replace(
-        ":versionId",
-        encodeURIComponent(input.versionId),
-      ),
+      operation.path.replace(":versionId", encodeURIComponent(input.versionId)),
       { method: "POST", body: operation.in.parse(input) },
     ),
+  );
+}
+
+export type CatalogAudience = z.infer<typeof C.Publish>;
+export function authorCatalog(orgId: string) {
+  const item = (path: string, row: AiCatalogEntry) =>
+    entityPath(orgPath(path, orgId), row);
+  return {
+    list: async (kind: AiCatalogKind, cursor?: string) =>
+      C.Page.parse(
+        await apiRequest(orgPath(C.operations.orgList.path, orgId), {
+          query: { kind, ...(cursor ? { cursor } : {}) },
+        }),
+      ),
+    detail: async (row: AiCatalogEntry) =>
+      C.Detail.parse(await apiRequest(item(C.operations.orgDetail.path, row))),
+    create: async (definition: AiCatalogWrite) =>
+      C.Entry.parse(
+        await apiRequest(orgPath(C.operations.orgCreate.path, orgId), {
+          method: "POST",
+          body: C.Write.parse(definition),
+        }),
+      ),
+    update: async (row: AiCatalogEntry, definition: AiCatalogWrite) =>
+      C.Entry.parse(
+        await apiRequest(item(C.operations.orgUpdate.path, row), {
+          method: "PATCH",
+          body: C.Write.parse(definition),
+        }),
+      ),
+    publish: (row: AiCatalogEntry, body: CatalogAudience) =>
+      apiRequest(item(C.operations.orgPublish.path, row), {
+        method: "POST",
+        body: C.Publish.parse(body),
+      }),
+  };
+}
+
+export function disableTenantEntry(orgId: string, row: AiCatalogEntry) {
+  const op = C.operations.disableTenant;
+  return apiRequest(orgPath(op.path, orgId), {
+    method: op.method,
+    body: op.in.parse({ kind: row.kind, id: row.id, versionId: row.versionId }),
+  }).then((result) => op.out.parse(result));
+}
+
+export type PublicationReview = z.infer<typeof C.Review>;
+export async function listPublicationReviews() {
+  const op = C.operations.reviews;
+  return op.out.parse(await apiRequest(op.path)).entries;
+}
+export async function decidePublicationReview(
+  id: string,
+  decision: "approve" | "return",
+) {
+  const op = C.operations.review;
+  return op.out.parse(
+    await apiRequest(op.path.replace(":reviewId", encodeURIComponent(id)), {
+      method: "POST",
+      body: { decision },
+    }),
   );
 }

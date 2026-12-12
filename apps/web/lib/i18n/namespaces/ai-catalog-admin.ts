@@ -1,4 +1,11 @@
 export const aiCatalogAdminZhCN = {
+  "aiCatalog.submitGlobal": "提交全平台审核",
+  "aiCatalog.selectedOrgs": "指定组织",
+  "aiCatalog.upgrade": "升级到此版本",
+  "aiCatalog.reviews": "发布审核",
+  "aiCatalog.pending": "待审核",
+  "aiCatalog.approved": "已通过",
+  "aiCatalog.returned": "已退回",
   "aiCatalog.permissionDenied": "无权执行此操作，请检查登录及管理员权限。",
   "aiCatalog.notFound": "内容不存在或当前范围不可访问。",
   "aiCatalog.notDraft": "仅草稿可修改，请使用版本编辑流程创建新版本。",
@@ -29,9 +36,9 @@ export const aiCatalogAdminZhCN = {
   "aiCatalog.reviewerFunction":
     "此操作需要方法论审核职能，平台管理权限不能替代审核职能。",
   "aiCatalog.reviewGate": "请先完成安全扫描和全部风险确认。",
-  "aiCatalog.organization": "本组织",
-  "aiCatalog.public": "平台公共",
-  "aiCatalog.manage": "管理",
+  "aiCatalog.organization": "组织可用",
+  "aiCatalog.public": "平台目录",
+  "aiCatalog.manage": "创作与发布",
   "aiCatalog.library": "Skill 库",
   "aiCatalog.directory": "目录条目",
   "aiCatalog.workSkills": "工作技能",
@@ -72,7 +79,8 @@ export const aiCatalogAdminZhCN = {
   "aiCatalog.stateEnabled": "已启用",
   "aiCatalog.stateDisabled": "已停用",
   "aiCatalog.draft": "草稿",
-  "aiCatalog.saved": "草稿已保存，发布后生效。",
+  "aiCatalog.saved": "私有草稿已保存，仅你可见。",
+  "aiCatalog.submitted": "此版本已提交平台审核。",
   "aiCatalog.pendingVersion": "新版本待发布",
   "aiCatalog.modelChange":
     "此版本固定使用原模型；更换模型需要重新完成模型校验。",
@@ -86,6 +94,13 @@ export const aiCatalogAdminEn: {
   "aiCatalog.versionConflict":
     "A newer version is available. Refresh before editing.",
 
+  "aiCatalog.submitGlobal": "Submit for platform review",
+  "aiCatalog.selectedOrgs": "Selected organizations",
+  "aiCatalog.upgrade": "Upgrade to this version",
+  "aiCatalog.reviews": "Publication reviews",
+  "aiCatalog.pending": "Pending",
+  "aiCatalog.approved": "Approved",
+  "aiCatalog.returned": "Returned",
   "aiCatalog.permissionDenied":
     "You do not have permission. Check your session and administrator access.",
   "aiCatalog.notFound": "This content is unavailable in the selected scope.",
@@ -125,9 +140,9 @@ export const aiCatalogAdminEn: {
     "The methodology reviewer function is required; platform administration does not replace it.",
   "aiCatalog.reviewGate":
     "Complete the security scan and acknowledge all risks first.",
-  "aiCatalog.organization": "Organization",
-  "aiCatalog.public": "Public catalog",
-  "aiCatalog.manage": "Manage",
+  "aiCatalog.organization": "Available to organization",
+  "aiCatalog.public": "Platform catalog",
+  "aiCatalog.manage": "Create and publish",
   "aiCatalog.library": "Skill library",
   "aiCatalog.directory": "Catalog entries",
   "aiCatalog.workSkills": "Work skills",
@@ -170,7 +185,8 @@ export const aiCatalogAdminEn: {
   "aiCatalog.stateEnabled": "Enabled",
   "aiCatalog.stateDisabled": "Disabled",
   "aiCatalog.draft": "Draft",
-  "aiCatalog.saved": "Draft saved. Publish it to make the changes available.",
+  "aiCatalog.saved": "Private draft saved. Only you can see it.",
+  "aiCatalog.submitted": "This version was submitted for platform review.",
   "aiCatalog.pendingVersion": "New version awaiting publication",
   "aiCatalog.modelChange":
     "This version uses its pinned model. A model change requires validation.",

@@ -60,7 +60,8 @@
     ".next-aidt-local/types/**/*.ts",
     ".next-aidt-real-model/types/**/*.ts",
     ".next-aidt-real-final/types/**/*.ts",
-    ".next-aidt7161-debug/types/**/*.ts"
+    ".next-aidt7161-debug/types/**/*.ts",
+    ".next-ai-catalog-6418/types/**/*.ts"
   ],
   "exclude": [
     "node_modules",

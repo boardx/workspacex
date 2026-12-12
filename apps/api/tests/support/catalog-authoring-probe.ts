@@ -1,0 +1,89 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import type { DatabasePort } from "../../src/application/ports/database.port";
+import { AiCatalogAdminService } from "../../src/application/ai-catalog/admin-service";
+import * as catalogStorage from "../../src/infrastructure/ai-catalog/catalog-storage";
+import * as authorStorage from "../../src/infrastructure/ai-catalog/author-storage";
+import { readPublishedCatalogAgent } from "../../src/infrastructure/ai-catalog/agent-adapter";
+import { readPublishedCatalogSkill } from "../../src/infrastructure/skill/ai-catalog-skill-storage";
+import { PgIdentityRepository } from "../../src/infrastructure/identity/pg-identity-repository";
+import type { Principal } from "../../src/domain/principal";
+import { PLATFORM_ORG_ID, toOrgId } from "../../src/domain/org-id";
+
+/** Exercise the service using the same restricted transactions as the API. */
+export async function verifyCatalogAuthoring(
+  db: DatabasePort,
+  author: Principal,
+  consumer: Principal,
+) {
+  const service = new AiCatalogAdminService(
+    {
+      ...catalogStorage,
+      ...authorStorage,
+      readPublishedCatalogAgent,
+      readPublishedCatalogSkill,
+    },
+    db,
+    new PgIdentityRepository(db),
+  );
+  const operator = { userId: author.userId, orgId: toOrgId(PLATFORM_ORG_ID) };
+  for (const definition of [
+    {
+      kind: "agent" as const,
+      input: {
+        name: "Reviewed agent",
+        description: "A private draft",
+        instructions: "Help",
+        modelId: null,
+      },
+    },
+    {
+      kind: "skill" as const,
+      input: {
+        name: "Reviewed skill",
+        stableName: "reviewed-" + randomUUID(),
+        description: "A private draft",
+        content: "# Help",
+      },
+    },
+  ]) {
+    await service.authorizeAuthoring(author, author.orgId);
+    const draft = await service.create(author, author.orgId, definition);
+    assert.ok(draft);
+    const id = draft.id,
+      kind = definition.kind;
+    await assert.rejects(
+      service.detail(author.orgId, kind, id, {}, "another-admin"),
+    );
+    await service.publish(author, author.orgId, kind, id, { audience: "all" });
+    const reviews = await service.reviews();
+    const review = reviews.entries.find((row) => row.entityId === id);
+    assert.ok(review);
+    assert.equal(review.definition.input.name, definition.input.name);
+    const offers = async () =>
+      (await service.publicList(consumer, consumer.orgId, { kind, limit: 100 }))
+        .entries;
+    assert.equal(
+      (await offers()).some((row) => row.id === id),
+      false,
+    );
+    await service.review(operator, review.id, "approve");
+    const offer = (await offers()).find((row) => row.id === id);
+    assert.ok(offer);
+    assert.equal(offer.enabled, false);
+    const enable = {
+      kind,
+      id,
+      versionId: review.versionId,
+      idempotencyKey: randomUUID(),
+    };
+    await service.enable(consumer, consumer.orgId, enable);
+    assert.equal((await offers()).find((row) => row.id === id)?.enabled, true);
+    await service.disableTenant(consumer, consumer.orgId, enable);
+    await service.enable(consumer, consumer.orgId, enable);
+    assert.equal(
+      (await offers()).find((row) => row.id === id)?.tenantEnabled,
+      false,
+    );
+  }
+}

@@ -1,3 +1,4 @@
+import { catalogRecordEnablement } from "../../../src/infrastructure/ai-catalog/catalog-storage";
 import { createHash, randomUUID } from "node:crypto";
 import type { SaveStageInput, SharedStageValue } from "@repo/contracts/aidt-stages";
 import { aidtRoundConfirmation, aidtRoundDigest, aidtRoundPayload } from "@repo/contracts/aidt-workshop/aidt-round-completion";
@@ -90,6 +91,7 @@ export async function createBridgePgFixture(db: DatabasePort) {
       await catalogMarkPublished(session, "skill", row.skill_id, row.version_id, SERVICE_ACTOR_ID);
       return row;
     });
+    await db.withTenant(orgId,s=>catalogRecordEnablement(s,orgId,"skill",pin.skill_id,pin.version_id,pin.skill_id,pin.version_id,ownerId,randomUUID()));
     const mountId = `${prefix}-mount-${randomUUID()}`;
     await asApp(orgId, session => session.query("INSERT INTO thread_skill_mounts(mount_id,org_id,thread_id,skill_id,version_id,mounted_at) VALUES($1,$2,$3,$4,$5,now())", [mountId, orgId, targetThreadId, pin.skill_id, pin.version_id]));
     return { skillId: pin.skill_id, versionId: pin.version_id, contentDigest: pin.content_digest, mountId,

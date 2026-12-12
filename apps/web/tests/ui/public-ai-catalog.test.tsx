@@ -14,6 +14,7 @@ const state = vi.hoisted(() => ({
   role: "admin",
   list: vi.fn(),
   enable: vi.fn(),
+  disable: vi.fn(),
 }));
 vi.mock("@/components/session/session-provider", () => ({
   useSession: () => ({
@@ -24,6 +25,7 @@ vi.mock("@/components/session/session-provider", () => ({
 vi.mock("@/lib/ai-catalog-admin", () => ({
   listPublicAiCatalog: state.list,
   enablePublicAiCatalog: state.enable,
+  disableTenantEntry: state.disable,
 }));
 import { PublicAiCatalog } from "@/components/admin/public-ai-catalog";
 const page = (name = "Public agent", enabled = false): AiCatalogPage => ({
@@ -92,4 +94,16 @@ describe("public capability enablement", () => {
     await act(async () => resolve(page("Old organization")));
     expect(screen.queryByText("Old organization")).toBeNull();
   });
+});
+
+it("offers upgrade and disable for an older enabled version", async () => {
+  const older = page();
+  older.entries[0]!.tenantEnabled = true;
+  state.list.mockResolvedValue(older);
+  render(<PublicAiCatalog kind="agent" />);
+  fireEvent.click(await screen.findByText("Public agent"));
+  expect(screen.getByRole("button", {name:"升级到此版本"})).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", {name:"停用"}));
+  await waitFor(() => expect(state.disable).toHaveBeenCalledWith("org-a", older.entries[0]));
+  expect(await screen.findByRole("button", {name:"为本组织启用"})).toBeInTheDocument();
 });
