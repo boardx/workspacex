@@ -103,12 +103,12 @@ try {
       }
       // Intercept only the verified app destination: exercise the actual generated
       // static login page and navigation, without touching application state.
-      await context.route('https://app.boardx.com.cn/login**', route =>
+      await context.route('https://app.workspacex.cn/login**', route =>
         route.fulfill({ contentType: 'text/html', body: '<html lang="zh-CN"><body>登录</body></html>' }));
       for (const path of ['/login', '/login/']) {
         const suffix = '?next=%2Fhome&source=legacy#continue';
         await page.goto(base + path + suffix);
-        const target = 'https://app.boardx.com.cn/login' + (javaScriptEnabled ? suffix : '');
+        const target = 'https://app.workspacex.cn/login' + (javaScriptEnabled ? suffix : '');
         await page.waitForURL(target);
         assert.equal(page.url(), target, 'login reaches app directly without a marketing loop');
         checks++;
