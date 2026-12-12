@@ -45,8 +45,9 @@
     <div class="header">
       <h1>WorkspaceX · Rust Core</h1>
       <div class="header-meta">
+        <button id="region-toggle" class="lang-btn" type="button" title="切换云端区域">中国区 CN</button>
         <button id="lang-toggle" class="lang-btn" type="button">EN</button>
-        <span id="ver" class="ver">v0.3.14</span>
+        <span id="ver" class="ver">v0.3.15</span>
       </div>
     </div>
     <p id="subtitle">本地 Rust 网关（Axum + WebSocket 双向代理）已启动，同时支持 <strong>macOS / Windows 原生桌面端</strong> 与 <strong>浏览器直接访问</strong>。</p>
@@ -56,7 +57,8 @@
       <span id="pill-web" class="pill">Web UI 检测中…</span>
     </div>
     <div class="actions">
-      <button id="open-app" disabled>等待本地服务就绪…</button>
+      <button id="open-cloud">进入云端全功能版</button>
+      <button id="open-app" class="secondary" disabled>等待本地离线服务…</button>
       <button id="open-browser" class="secondary">在浏览器中打开</button>
       <button id="check-update" class="secondary">检查更新</button>
       <button id="retry-probe" class="secondary" style="display:none">重新检测</button>
@@ -79,13 +81,36 @@
       const releaseNotesEl = document.getElementById("release-notes");
       const diagEl = document.getElementById("diag");
       const verEl = document.getElementById("ver");
+      const regionToggleBtn = document.getElementById("region-toggle");
       const langToggleBtn = document.getElementById("lang-toggle");
       const pillApi = document.getElementById("pill-api");
       const pillWeb = document.getElementById("pill-web");
+      const openCloudBtn = document.getElementById("open-cloud");
       const openAppBtn = document.getElementById("open-app");
       const openBrowserBtn = document.getElementById("open-browser");
       const checkUpdateBtn = document.getElementById("check-update");
       const retryProbeBtn = document.getElementById("retry-probe");
+
+      const savedRegion = (() => { try { return localStorage.getItem("wsx_cloud_region"); } catch { return null; } })();
+      let cloudRegion = savedRegion === "us" ? "us" : "cn";
+      const cloudOrigin = () => (cloudRegion === "us" ? "https://app.workspacex.us" : "https://app.workspacex.cn");
+      const syncRegionBtn = () => {
+        regionToggleBtn.textContent = cloudRegion === "us" ? "国际区 US" : "中国区 CN";
+      };
+      syncRegionBtn();
+      regionToggleBtn.onclick = () => {
+        cloudRegion = cloudRegion === "cn" ? "us" : "cn";
+        try { localStorage.setItem("wsx_cloud_region", cloudRegion); } catch {}
+        syncRegionBtn();
+        fetch(`${gatewayUrl}/_core/mode`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ mode: "cloud-online", cloud_region: cloudRegion }),
+        }).catch(() => {});
+      };
+      openCloudBtn.onclick = () => {
+        window.location.href = `${cloudOrigin()}/home`;
+      };
 
       const I18N = {
         zh: {
