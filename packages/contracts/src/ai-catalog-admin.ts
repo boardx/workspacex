@@ -6,7 +6,7 @@ import { DeclarativeContract } from "./skills";
 export const PLATFORM_CATALOG_ORG_ID = "org-platform";
 const Id = z.string().min(1).max(255);
 export const Kind = z.enum(["agent", "skill"]);
-export const ReviewStatus = z.enum(["pending","approved","rejected"]);
+export const CatalogPublicationReviewStatus = z.enum(["pending","approved","rejected"]);
 export const ReviewAudit = z.object({
   submittedAt: z.string().datetime({offset:true}),
   reviewedAt: z.string().datetime({offset:true}).nullable(),
@@ -27,7 +27,7 @@ export const Entry = z
     versionId: Id.nullable(),
     scope: z.enum(["organization", "public"]),
     published: z.boolean(),
-    reviewStatus: ReviewStatus.optional(),
+    reviewStatus: CatalogPublicationReviewStatus.optional(),
     reviewAudit: ReviewAudit.optional(),
     authoredByMe: z.boolean().optional(),
     tenantEnabled: z.boolean().optional(),
@@ -129,7 +129,7 @@ export const Review = ReviewAudit.extend({
   entityId: Id,
   versionId: Id,
   submittedBy: Id,
-  status: ReviewStatus,
+  status: CatalogPublicationReviewStatus,
   definition: Write,
 });
 const scopedOperations = {
