@@ -26,9 +26,13 @@ export class SurveySubmissionRateLimitGuard implements CanActivate {
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
     const req = ctx.switchToHttp().getRequest<Request>();
     const peer = req.socket?.remoteAddress ?? req.ip ?? "unknown";
-    const localIngress = ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(peer);
+    const extraTrusted = (process.env.TRUSTED_PROXY_IPS ?? "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const trustedIngress = ["127.0.0.1", "::1", "::ffff:127.0.0.1", ...extraTrusted].includes(peer);
     const realIp = req.headers?.["x-real-ip"];
-    const respondent = localIngress && typeof realIp === "string" && isIP(realIp)
+    const respondent = trustedIngress && typeof realIp === "string" && isIP(realIp)
       ? realIp : peer;
     const publication = createHash("sha256").update(String(req.params?.token ?? "unknown")).digest("hex");
     const verdict = await this.limiter.hit(`survey-submission:${publication}:${respondent}`);

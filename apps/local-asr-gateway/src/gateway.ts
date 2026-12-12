@@ -55,7 +55,7 @@ export async function startGateway(opts: GatewayOptions): Promise<GatewayHandle>
     if (req.url === "/healthz") { res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify({ ok: true, engine: opts.engine.name })); return; }
     res.writeHead(404); res.end();
   });
-  const wss = new WebSocketServer({ server: http });
+  const wss = new WebSocketServer({ server: http, maxPayload: 256 * 1024 });
   wss.on("connection", (socket, req) => {
     const url = new URL(req.url ?? "/", "http://localhost");
     handleConnection(socket, opts.engine, { model: url.searchParams.get("model") ?? "", tickMs: opts.tickMs ?? 200, log });
@@ -103,15 +103,20 @@ function handleConnection(socket: WebSocket, engine: Engine, ctx: { model: strin
   const tick = (): void => {
     if (!session || !pendingAudio) return;
     pendingAudio = false;
-    const { stable, tail } = session.decode();
-    const partial = `${stable}${tail}`;
-    if (partial !== "" && partial !== lastPartial) {
-      lastPartial = partial;
-      send({ type: "conversation.item.input_audio_transcription.text", text: stable, stash: tail });
-    }
-    if (!manual && session.endpointReached()) {
-      const text = session.finalizeSegment();
-      if (text !== "") emitFinal(text);
+    try {
+      const { stable, tail } = session.decode();
+      const partial = `${stable}${tail}`;
+      if (partial !== "" && partial !== lastPartial) {
+        lastPartial = partial;
+        send({ type: "conversation.item.input_audio_transcription.text", text: stable, stash: tail });
+      }
+      if (!manual && session.endpointReached()) {
+        const text = session.finalizeSegment();
+        if (text !== "") emitFinal(text);
+      }
+    } catch (err) {
+      ctx.log(`[local-asr-gateway] decode error: ${err instanceof Error ? err.message : String(err)}`);
+      sendError("asr decode failed");
     }
   };
   const closeSegmentOnCommit = (): void => {
@@ -130,10 +135,22 @@ function handleConnection(socket: WebSocket, engine: Engine, ctx: { model: strin
         const s = (frame as Extract<Frame, { type: "session.update" }>).session ?? {};
         const fmt = (s.input_audio_format ?? "pcm").toLowerCase();
         if (!/^pcm/.test(fmt)) { sendError(`unsupported input_audio_format ${fmt}: only pcm16le is accepted`); return; }
-        sampleRate = typeof s.sample_rate === "number" && s.sample_rate > 0 ? s.sample_rate : 16_000;
+        const requestedRate = s.sample_rate;
+        if (requestedRate !== undefined && (typeof requestedRate !== "number" || !Number.isFinite(requestedRate) || requestedRate < 8_000 || requestedRate > 48_000)) {
+          sendError("sample_rate must be a finite number between 8000 and 48000");
+          return;
+        }
+        sampleRate = typeof requestedRate === "number" ? Math.round(requestedRate) : 16_000;
         manual = "turn_detection" in s && s.turn_detection === null;
-        session?.close();
-        session = engine.createSession(sampleRate);
+        try {
+          session?.close();
+          session = engine.createSession(sampleRate);
+        } catch (err) {
+          session = null;
+          ctx.log(`[local-asr-gateway] createSession error: ${err instanceof Error ? err.message : String(err)}`);
+          sendError("failed to initialize asr session");
+          return;
+        }
         if (!timer) timer = setInterval(tick, ctx.tickMs);
         send({ type: "session.updated", session: { input_audio_format: "pcm", sample_rate: sampleRate, model: ctx.model, engine: engine.name } });
         return;
@@ -142,8 +159,13 @@ function handleConnection(socket: WebSocket, engine: Engine, ctx: { model: strin
         if (!session) { sendError("session.update must precede input_audio_buffer.append"); return; }
         const b64 = (frame as Extract<Frame, { type: "input_audio_buffer.append" }>).audio;
         if (typeof b64 !== "string") { sendError("audio must be a base64 string"); return; }
-        session.accept(pcm16leToFloat32(Buffer.from(b64, "base64")));
-        pendingAudio = true;
+        try {
+          session.accept(pcm16leToFloat32(Buffer.from(b64, "base64")));
+          pendingAudio = true;
+        } catch (err) {
+          ctx.log(`[local-asr-gateway] accept error: ${err instanceof Error ? err.message : String(err)}`);
+          sendError("failed to process audio chunk");
+        }
         return;
       }
       case "input_audio_buffer.commit":
