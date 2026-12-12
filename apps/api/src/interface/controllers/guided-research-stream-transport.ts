@@ -57,11 +57,11 @@ export function createResearchStreamWriter(request: Pick<IncomingMessage, "heade
   response.setHeader("Content-Encoding", encoding);
   response.removeHeader("Content-Length");
   const stream = encoding === "br" ? createBrotliCompress({ params: {
-    [constants.BROTLI_PARAM_QUALITY]: 6,
-    // The previous attempt may repeat a multi-MB source snapshot. The window
-    // remains bounded, but can find repetitions beyond gzip's 32 KiB window.
-    [constants.BROTLI_PARAM_LGWIN]: 24,
-  } }) : createGzip({ level: 6 });
+    [constants.BROTLI_PARAM_QUALITY]: 3,
+    // 256 KiB window (LGWIN=18) keeps per-stream native memory ~60x smaller than LGWIN=24 (16 MiB)
+    // while still compressing repeated SSE JSON envelopes efficiently.
+    [constants.BROTLI_PARAM_LGWIN]: 18,
+  } }) : createGzip({ level: 3 });
   let closed = false;
   let ending = false;
   let queuedBytes = 0;

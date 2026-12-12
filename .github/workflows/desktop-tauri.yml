@@ -2,14 +2,21 @@ name: Desktop Tauri + Rust Core
 
 on:
   workflow_dispatch:
+    inputs:
+      build_bundles:
+        description: "Build native macOS (.dmg) & Windows (NSIS .exe) Tauri 2 installers"
+        required: false
+        type: boolean
+        default: true
   push:
-    branches: [develop]
+    branches: [main, develop]
+    tags: ["v*"]
     paths:
       - "crates/workspacex-core/**"
       - "apps/desktop-tauri/**"
       - ".github/workflows/desktop-tauri.yml"
   pull_request:
-    branches: [develop]
+    branches: [main, develop]
     paths:
       - "crates/workspacex-core/**"
       - "apps/desktop-tauri/**"
@@ -27,6 +34,19 @@ jobs:
         run: cargo build --release --manifest-path crates/workspacex-core/Cargo.toml
       - name: Verify Tauri 2 shell compiles (macOS)
         run: cargo check --manifest-path apps/desktop-tauri/src-tauri/Cargo.toml
+      - name: Build Tauri 2 macOS .dmg installer (on release dispatch/tag)
+        if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
+        run: |
+          cargo install tauri-cli --version "^2" --locked
+          cd apps/desktop-tauri && cargo tauri build --bundles dmg
+          ls -lh src-tauri/target/release/bundle/dmg/*.dmg
+      - name: Upload macOS Tauri .dmg artifact
+        if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
+        uses: actions/upload-artifact@v4
+        with:
+          name: WorkspaceX-Tauri-macOS-dmg
+          path: apps/desktop-tauri/src-tauri/target/release/bundle/dmg/*.dmg
+          compression-level: 0
 
   windows-rust-tauri:
     runs-on: windows-latest
@@ -39,3 +59,17 @@ jobs:
         run: cargo build --release --manifest-path crates/workspacex-core/Cargo.toml
       - name: Verify Tauri 2 shell compiles (Windows)
         run: cargo check --manifest-path apps/desktop-tauri/src-tauri/Cargo.toml
+      - name: Build Tauri 2 Windows NSIS .exe installer (on release dispatch/tag)
+        if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
+        shell: bash
+        run: |
+          cargo install tauri-cli --version "^2" --locked
+          cd apps/desktop-tauri && cargo tauri build --bundles nsis
+          ls -lh src-tauri/target/release/bundle/nsis/*.exe
+      - name: Upload Windows Tauri .exe artifact
+        if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
+        uses: actions/upload-artifact@v4
+        with:
+          name: WorkspaceX-Tauri-Windows-exe
+          path: apps/desktop-tauri/src-tauri/target/release/bundle/nsis/*.exe
+          compression-level: 0
