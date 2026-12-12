@@ -790,7 +790,9 @@ export const UI = {
   },
 };
 
-const APP = 'https://app.workspacex.us/home';
+const IS_CN_HOST = typeof window !== 'undefined'
+  && /(^|\.)(workspacex\.cn|boardx\.com\.cn)$/i.test(window.location.hostname || '');
+const APP = IS_CN_HOST ? 'https://app.workspacex.cn/home' : 'https://app.workspacex.us/home';
 const STEP_MS = 1100;
 
 /* A tiny element builder: the markup is small enough that a template engine
