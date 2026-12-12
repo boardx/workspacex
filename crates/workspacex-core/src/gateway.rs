@@ -71,6 +71,9 @@ fn is_hop_by_hop(name: &str) -> bool {
 }
 
 fn is_api_path(path: &str) -> bool {
+    if path.starts_with("/api/copilotkit") || path.starts_with("/api/aidt") {
+        return false;
+    }
     path == "/healthz"
         || path == "/api"
         || path.starts_with("/api/")

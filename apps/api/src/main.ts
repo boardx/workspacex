@@ -96,8 +96,24 @@ export async function createApp(): Promise<NestExpressApplication> {
   // `credentials: "include"` (registration/verification cookies), so the allowlist must be
   // exact origins (it is) and the credentials flag must be on.
   const corsOrigins = (process.env.KERNEL_CORS_ORIGINS ?? "").split(",").map((o) => o.trim()).filter(Boolean);
+  const localLoopbackAllowed = corsOrigins.length > 0
+    && corsOrigins.every((o) => /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(o));
   if (corsOrigins.length > 0) app.enableCors({
-    origin: corsOrigins, credentials: true, maxAge: 600,
+    origin: localLoopbackAllowed
+      ? (origin: string | undefined, cb: (err: Error | null, allow?: boolean) => void) => {
+          if (
+            !origin
+            || corsOrigins.includes(origin)
+            || /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin)
+            || /^(tauri|https?):\/\/tauri\.localhost$/.test(origin)
+          ) {
+            cb(null, true);
+          } else {
+            cb(null, false);
+          }
+        }
+      : corsOrigins,
+    credentials: true, maxAge: 600,
     // The local supervisor serves Web/API on different loopback ports. Expose only
     // the authenticated file receipt headers needed to verify the returned bytes;
     // this retains the existing origin allowlist and all resource authorization.

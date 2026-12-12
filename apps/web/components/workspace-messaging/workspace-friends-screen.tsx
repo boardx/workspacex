@@ -168,7 +168,11 @@ export function WorkspaceFriendsScreen() {
       key={session ? `${session.currentOrgId}:${session.userId}` : "local-first:workspace"}
       sessionToken={session?.sessionToken ?? ""}
       selfUserId={session?.userId ?? "local-user"}
-      selfDisplayName={session?.userId ?? "本地用户 (Local-First)"}
+      selfDisplayName={
+        session?.userId && !/^u-[0-9a-f]{8,}/i.test(session.userId)
+          ? session.userId
+          : "本地用户"
+      }
       localOnly={isLocalOnly}
     />
   );
