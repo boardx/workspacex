@@ -10,9 +10,10 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
 use http_body_util::BodyExt;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tokio::net::TcpListener;
-use tokio::sync::oneshot;
+use tokio::sync::{oneshot, RwLock};
 use tower::ServiceExt;
 use tower_http::cors::{AllowOrigin, Any, CorsLayer};
 use tower_http::services::{ServeDir, ServeFile};
@@ -22,11 +23,25 @@ use crate::health::CoreStatus;
 use crate::updater::check_for_update;
 use crate::ws_proxy::{bridge_websocket, WsForwardHeaders};
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct RuntimeModeState {
+    mode: String,
+    cloud_region: String,
+    cloud_origin: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct UpdateModeRequest {
+    mode: Option<String>,
+    cloud_region: Option<String>,
+}
+
 struct GatewayState {
     config: CoreConfig,
     client: reqwest::Client,
     started_at: Instant,
     gateway_url: String,
+    runtime_mode: RwLock<RuntimeModeState>,
 }
 
 pub struct GatewayHandle {
@@ -129,6 +144,47 @@ async fn core_update_check(State(state): State<Arc<GatewayState>>) -> impl IntoR
     )
     .await;
     Json(result)
+}
+
+async fn core_get_mode(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
+    let current = state.runtime_mode.read().await.clone();
+    Json(json!({
+        "ok": true,
+        "mode": current.mode,
+        "cloud_region": current.cloud_region,
+        "cloud_origin": current.cloud_origin,
+        "regions": {
+            "cn": "https://app.workspacex.cn",
+            "us": "https://app.workspacex.us"
+        }
+    }))
+}
+
+async fn core_set_mode(
+    State(state): State<Arc<GatewayState>>,
+    Json(body): Json<UpdateModeRequest>,
+) -> impl IntoResponse {
+    let mut guard = state.runtime_mode.write().await;
+    if let Some(m) = body.mode {
+        if matches!(m.as_str(), "guest-offline" | "cloud-offline" | "cloud-online") {
+            guard.mode = m;
+        }
+    }
+    if let Some(r) = body.cloud_region {
+        if r == "us" {
+            guard.cloud_region = "us".to_string();
+            guard.cloud_origin = "https://app.workspacex.us".to_string();
+        } else if r == "cn" {
+            guard.cloud_region = "cn".to_string();
+            guard.cloud_origin = "https://app.workspacex.cn".to_string();
+        }
+    }
+    Json(json!({
+        "ok": true,
+        "mode": guard.mode,
+        "cloud_region": guard.cloud_region,
+        "cloud_origin": guard.cloud_origin,
+    }))
 }
 
 async fn core_status(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
@@ -372,6 +428,11 @@ pub async fn start_gateway(config: CoreConfig) -> io::Result<GatewayHandle> {
         client,
         started_at: Instant::now(),
         gateway_url: gateway_url.clone(),
+        runtime_mode: RwLock::new(RuntimeModeState {
+            mode: "cloud-online".to_string(),
+            cloud_region: "cn".to_string(),
+            cloud_origin: "https://app.workspacex.cn".to_string(),
+        }),
     });
 
     // Restrict CORS strictly to loopback & Tauri origins (prevents localhost hijacking from external websites).
@@ -386,6 +447,7 @@ pub async fn start_gateway(config: CoreConfig) -> io::Result<GatewayHandle> {
         .route("/_core/health", get(core_health))
         .route("/_core/status", get(core_status))
         .route("/_core/update-check", get(core_update_check))
+        .route("/_core/mode", get(core_get_mode).post(core_set_mode))
         .fallback(dispatch_fallback)
         .with_state(state)
         .layer(cors);

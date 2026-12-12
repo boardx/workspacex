@@ -326,6 +326,17 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
         <p className="text-12 text-muted-foreground" data-testid="login-invited-hint">
           {t("auth.invited")}
         </p>
+        <div className="pt-1">
+          <a
+            href="/workspace/messages?guest=1"
+            data-testid="login-guest-offline-btn"
+            className="inline-flex items-center gap-1.5 rounded-control border border-border bg-panel px-3 py-1.5 text-12 font-medium text-foreground transition-colors duration-base hover:bg-muted"
+          >
+            {locale === "zh-CN"
+              ? "免登录 · 本地离线体验（2D 白板 / 3D 空间）→"
+              : "Continue Offline as Guest (2D Board / 3D Space) →"}
+          </a>
+        </div>
       </div>
 
       <div

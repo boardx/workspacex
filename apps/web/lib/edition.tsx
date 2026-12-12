@@ -17,8 +17,15 @@
 
 import * as React from "react";
 import {
-  DEPLOYMENT_EDITION_LABEL, EDITION_CAPABILITIES, capabilitiesMissingIn,
+  CLOUD_REGION_ORIGINS,
+  CONNECTION_MODE_LABEL,
+  DEPLOYMENT_EDITION_LABEL,
+  EDITION_CAPABILITIES,
+  capabilitiesMissingIn,
+  resolveEffectiveCapabilities,
+  type ConnectionModeValue,
   type DeploymentEditionValue,
+  type HostKindValue,
 } from "@repo/contracts/deployment";
 
 interface EditionContextValue {
@@ -59,4 +66,54 @@ export function useMissingCapabilities(): ReturnType<typeof capabilitiesMissingI
   return React.useMemo(() => capabilitiesMissingIn(edition), [edition]);
 }
 
-export { DEPLOYMENT_EDITION_LABEL, EDITION_CAPABILITIES };
+/** 宿主形态检测：Tauri 桌面端 / Electron 桌面端 / 本地版回环端口 ⇒ `desktop`，其余 ⇒ `browser`。 */
+export function useHostKind(): HostKindValue {
+  const edition = useEdition();
+  const [hostKind, setHostKind] = React.useState<HostKindValue>(edition === "local" ? "desktop" : "browser");
+  React.useEffect(() => {
+    if (typeof window === "undefined") return;
+    const w = window as unknown as { __TAURI__?: unknown; workspaceXDesktop?: unknown };
+    if (edition === "local" || Boolean(w.__TAURI__) || Boolean(w.workspaceXDesktop)) {
+      setHostKind("desktop");
+    } else {
+      setHostKind("browser");
+    }
+  }, [edition]);
+  return hostKind;
+}
+
+/** 动态连接态：响应在线/离线与登录态，支持桌面端成为浏览器端 100% 超集。 */
+export function useConnectionMode(authenticated: boolean): ConnectionModeValue {
+  const edition = useEdition();
+  const [online, setOnline] = React.useState<boolean>(() =>
+    typeof navigator === "undefined" ? true : navigator.onLine,
+  );
+  React.useEffect(() => {
+    const onOnline = () => setOnline(true);
+    const onOffline = () => setOnline(false);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+    };
+  }, []);
+
+  if (!authenticated) return "guest-offline";
+  if (!online) return "cloud-offline";
+  return edition === "cloud" ? "cloud-online" : "cloud-offline";
+}
+
+export function useIsDesktopSuperset(authenticated: boolean): boolean {
+  const hostKind = useHostKind();
+  const mode = useConnectionMode(authenticated);
+  return hostKind === "desktop" && mode === "cloud-online";
+}
+
+export {
+  CLOUD_REGION_ORIGINS,
+  CONNECTION_MODE_LABEL,
+  DEPLOYMENT_EDITION_LABEL,
+  EDITION_CAPABILITIES,
+  resolveEffectiveCapabilities,
+};

@@ -536,3 +536,71 @@ export function capabilitiesMissingIn(
   const rank: Record<CapabilityAvailabilityValue, number> = { absent: 0, limited: 1, full: 2 };
   return EDITION_CAPABILITIES.filter((c) => rank[c[edition]] < rank[c[other]]);
 }
+
+/* ───────────── Phase A: 正交运行态（桌面超集 + 免登录访客态 + 断网续写） ───────────── */
+
+/** 宿主形态：桌面原生端（含本地 Ollama / ASR / PGlite / Rust 网关）vs 浏览器端。 */
+export const HostKind = z.enum(["desktop", "browser"]);
+export type HostKindValue = z.infer<typeof HostKind>;
+
+/**
+ * 动态连接与身份态：
+ * - `guest-offline`：未登录本地访客态（免注册直接用本地模型、2D 白板、3D 空间、本地技能）
+ * - `cloud-offline`：已登录用户处于飞行/断网模式（本地续写，联网后自动同步）
+ * - `cloud-online`：已登录且联网（桌面端此时成为浏览器端的 100% 功能超集）
+ */
+export const ConnectionMode = z.enum(["guest-offline", "cloud-offline", "cloud-online"]);
+export type ConnectionModeValue = z.infer<typeof ConnectionMode>;
+
+export const CloudRegion = z.enum(["cn", "us"]);
+export type CloudRegionValue = z.infer<typeof CloudRegion>;
+
+export const CLOUD_REGION_ORIGINS: Record<CloudRegionValue, string> = {
+  cn: "https://app.workspacex.cn",
+  us: "https://app.workspacex.us",
+};
+
+export const CONNECTION_MODE_LABEL: Record<ConnectionModeValue, string> = {
+  "guest-offline": "免登录本地离线模式",
+  "cloud-offline": "已登录 · 离线暂存模式",
+  "cloud-online": "已登录 · 云端全功能超集",
+};
+
+/**
+ * 根据正交的 `(hostKind, connectionMode)` 计算每一项能力的实时可用性：
+ * - `desktop + cloud-online`：取 `max(cloud, local)` —— **桌面端 = 浏览器端 100% 超集 + 本地离线能力**。
+ * - `desktop + guest-offline / cloud-offline`：按 `local` 能力矩阵运行（离线零出网）。
+ * - `browser + cloud-online`：按 `cloud` 能力矩阵运行。
+ */
+export function resolveEffectiveCapabilities(input: {
+  readonly hostKind: HostKindValue;
+  readonly connectionMode: ConnectionModeValue;
+}): ReadonlyArray<{
+  readonly id: EditionCapabilityId;
+  readonly capability: string;
+  readonly availability: CapabilityAvailabilityValue;
+  readonly why: string;
+}> {
+  const rank: Record<CapabilityAvailabilityValue, number> = { absent: 0, limited: 1, full: 2 };
+  const fromRank = (r: number): CapabilityAvailabilityValue =>
+    r >= 2 ? "full" : r === 1 ? "limited" : "absent";
+
+  return EDITION_CAPABILITIES.map((row) => {
+    let availability: CapabilityAvailabilityValue;
+    if (input.hostKind === "desktop" && input.connectionMode === "cloud-online") {
+      availability = fromRank(Math.max(rank[row.cloud], rank[row.local]));
+    } else if (input.connectionMode === "cloud-online") {
+      availability = row.cloud;
+    } else if (input.hostKind === "desktop") {
+      availability = row.local;
+    } else {
+      availability = "absent";
+    }
+    return {
+      id: row.id,
+      capability: row.capability,
+      availability,
+      why: row.why,
+    };
+  });
+}
