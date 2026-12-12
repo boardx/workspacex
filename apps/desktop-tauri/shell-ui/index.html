@@ -3,317 +3,513 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>WorkspaceX · Rust Hybrid Core</title>
+  <title>WorkspaceX</title>
   <style>
-    :root { color-scheme: dark; }
+    :root {
+      color-scheme: light dark;
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --card-muted: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #ec4899;
+      --accent-2: #f97316;
+      --ok-bg: #ecfdf5;
+      --ok-fg: #047857;
+      --shadow: 0 24px 60px rgba(15, 23, 42, 0.08);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b0e14;
+        --card: #131822;
+        --card-muted: #1a2130;
+        --border: #242c3d;
+        --text: #f1f5f9;
+        --muted: #94a3b8;
+        --ok-bg: #122b1e;
+        --ok-fg: #7ee787;
+        --shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+      }
+    }
+    * { box-sizing: border-box; }
     body {
-      margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      background: #0b0e14; color: #e6edf3; display: grid; place-items: center; min-height: 100vh;
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif;
+      background:
+        radial-gradient(600px 320px at 20% 10%, rgba(249, 115, 22, 0.10), transparent 70%),
+        radial-gradient(600px 320px at 85% 90%, rgba(236, 72, 153, 0.12), transparent 70%),
+        var(--bg);
+      color: var(--text);
+      display: grid;
+      place-items: center;
+      min-height: 100vh;
+      padding: 20px;
     }
     .card {
-      width: min(540px, 92vw); padding: 32px; border-radius: 16px;
-      background: #131822; border: 1px solid #242c3d; box-shadow: 0 20px 50px rgba(0,0,0,.45);
+      width: min(640px, 96vw);
+      padding: 32px;
+      border-radius: 20px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
     }
-    .header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
-    .header-meta { display: flex; align-items: center; gap: 8px; }
-    h1 { margin: 0; font-size: 22px; }
-    .ver { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: #1e293b; color: #93c5fd; font-family: ui-monospace, monospace; }
-    .lang-btn { border: 1px solid #334155; background: #161e2e; color: #cbd5e1; border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 600; cursor: pointer; }
-    p { margin: 0 0 18px; color: #9aa7bd; font-size: 14px; line-height: 1.6; }
-    .pills { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; }
-    .pill { font-size: 12px; padding: 5px 10px; border-radius: 8px; background: #1c2433; color: #9aa7bd; }
-    .pill.ok { background: #122b1e; color: #7ee787; }
-    .pill.warn { background: #2b2112; color: #f6c177; }
-    .actions { display: flex; gap: 10px; flex-wrap: wrap; }
-    button {
-      border: 0; border-radius: 10px; padding: 10px 16px; font-size: 14px; font-weight: 600;
-      cursor: pointer; background: #3b82f6; color: #fff;
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 20px;
     }
-    button:disabled { opacity: 0.45; cursor: not-allowed; }
-    button.secondary { background: #222b3d; color: #dbe5f5; }
-    #status { margin-top: 16px; font-size: 12px; color: #7ee787; font-family: ui-monospace, monospace; word-break: break-all; }
-    #update { margin-top: 8px; font-size: 12px; color: #93c5fd; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-    #update a, #release-info a { color: #60a5fa; text-decoration: underline; text-underline-offset: 2px; font-weight: 600; }
-    #release-info { display: none; margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: #161e2e; border: 1px solid #2b3a55; font-size: 12px; color: #cbd5e1; line-height: 1.55; }
-    #release-notes { margin-top: 4px; white-space: pre-wrap; color: #9aa7bd; }
-    #diag { display: none; margin-top: 14px; padding: 12px 14px; border-radius: 10px; background: #1a2130; border: 1px solid #334155; font-size: 12px; color: #cbd5e1; line-height: 1.55; }
-    #diag code { color: #93c5fd; font-family: ui-monospace, monospace; }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .logo {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, var(--accent-2), var(--accent));
+      color: #fff;
+      font-weight: 800;
+      font-size: 16px;
+      display: grid;
+      place-items: center;
+      letter-spacing: -0.5px;
+    }
+    .brand-title { font-size: 18px; font-weight: 700; margin: 0; }
+    .brand-sub { font-size: 12px; color: var(--muted); }
+    .meta-controls { display: flex; align-items: center; gap: 6px; }
+    .chip-btn {
+      border: 1px solid var(--border);
+      background: var(--card-muted);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .ver {
+      font-size: 11px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: var(--card-muted);
+      color: var(--muted);
+      font-family: ui-monospace, monospace;
+    }
+    .hero-title {
+      margin: 0 0 8px;
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .hero-desc {
+      margin: 0 0 22px;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.6;
+    }
+    .choices {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .choice {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      width: 100%;
+      text-align: left;
+      padding: 16px 18px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: var(--card-muted);
+      color: var(--text);
+      cursor: pointer;
+      transition: transform 0.12s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .choice:hover { transform: translateY(-1px); border-color: var(--accent); }
+    .choice.primary {
+      background: linear-gradient(135deg, var(--accent-2), var(--accent));
+      border-color: transparent;
+      color: #fff;
+      box-shadow: 0 10px 24px rgba(236, 72, 153, 0.24);
+    }
+    .choice.primary .choice-desc { color: rgba(255, 255, 255, 0.88); }
+    .choice-title { font-size: 15px; font-weight: 700; margin-bottom: 3px; }
+    .choice-desc { font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+    .choice-arrow { font-size: 18px; font-weight: 700; opacity: 0.9; flex-shrink: 0; }
+    .choice:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
+    .prefs-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .prefs-row label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+    .link-btn {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12px;
+      cursor: pointer;
+      padding: 4px 6px;
+      border-radius: 6px;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+    .link-btn:hover { color: var(--text); }
+    #auto-banner {
+      display: none;
+      margin-bottom: 14px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: var(--ok-bg);
+      color: var(--ok-fg);
+      font-size: 12.5px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    #update-bar {
+      margin-top: 12px;
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    #update-bar a { color: var(--accent); font-weight: 600; text-decoration: none; }
+    #update-bar a:hover { text-decoration: underline; }
+    #advanced-drawer {
+      display: none;
+      margin-top: 12px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: var(--card-muted);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+    .pill-row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
+    .pill {
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: var(--card);
+      border: 1px solid var(--border);
+    }
+    .pill.ok { background: var(--ok-bg); color: var(--ok-fg); border-color: transparent; }
   </style>
 </head>
 <body>
   <main class="card">
-    <div class="header">
-      <h1>WorkspaceX · Rust Core</h1>
-      <div class="header-meta">
-        <button id="region-toggle" class="lang-btn" type="button" title="切换云端区域">中国区 CN</button>
-        <button id="lang-toggle" class="lang-btn" type="button">EN</button>
-        <span id="ver" class="ver">v0.3.15</span>
+    <div class="topbar">
+      <div class="brand">
+        <div class="logo" aria-hidden="true">WX</div>
+        <div>
+          <h1 class="brand-title">WorkspaceX</h1>
+          <div id="brand-sub" class="brand-sub">AI 原生协作与知识工作空间</div>
+        </div>
+      </div>
+      <div class="meta-controls">
+        <button id="region-toggle" class="chip-btn" type="button" title="切换云端服务器区域">中国区 CN</button>
+        <button id="lang-toggle" class="chip-btn" type="button">EN</button>
+        <span id="ver" class="ver">v0.3.16</span>
       </div>
     </div>
-    <p id="subtitle">本地 Rust 网关（Axum + WebSocket 双向代理）已启动，同时支持 <strong>macOS / Windows 原生桌面端</strong> 与 <strong>浏览器直接访问</strong>。</p>
-    <div class="pills">
-      <span id="pill-core" class="pill ok">Rust Core ✓</span>
-      <span id="pill-api" class="pill">API 检测中…</span>
-      <span id="pill-web" class="pill">Web UI 检测中…</span>
+
+    <div id="auto-banner">
+      <span id="auto-text">正在为你打开上次使用的工作台…</span>
+      <button id="cancel-auto" class="link-btn" type="button">留在此页选择</button>
     </div>
-    <div class="actions">
-      <button id="open-cloud">进入云端全功能版</button>
-      <button id="open-app" class="secondary" disabled>等待本地离线服务…</button>
-      <button id="open-browser" class="secondary">在浏览器中打开</button>
-      <button id="check-update" class="secondary">检查更新</button>
-      <button id="retry-probe" class="secondary" style="display:none">重新检测</button>
+
+    <h2 id="hero-title" class="hero-title">欢迎使用 WorkspaceX</h2>
+    <p id="hero-desc" class="hero-desc">选择最适合你当前场景的方式，10 秒即可开始创作与协作，随时无缝切换。</p>
+
+    <div class="choices">
+      <button id="btn-cloud" class="choice primary" type="button">
+        <div>
+          <div id="c1-title" class="choice-title">进入工作台（云端全功能 · 推荐）</div>
+          <div id="c1-desc" class="choice-desc">登录或免费注册，解锁 AI 对话、2D 白板、3D 办公空间、语音会议与跨设备实时同步。</div>
+        </div>
+        <span class="choice-arrow" aria-hidden="true">→</span>
+      </button>
+
+      <button id="btn-guest" class="choice" type="button">
+        <div>
+          <div id="c2-title" class="choice-title">免登录先体验（2D 白板 · 3D 空间）</div>
+          <div id="c2-desc" class="choice-desc">无需注册账号，60 秒立即体验；离线创作自动暂存本机，日后注册可一键认领上云。</div>
+        </div>
+        <span class="choice-arrow" aria-hidden="true">→</span>
+      </button>
+
+      <button id="btn-local" class="choice" type="button" disabled>
+        <div>
+          <div id="c3-title" class="choice-title">离线本地工作台（检测本机引擎中…）</div>
+          <div id="c3-desc" class="choice-desc">飞机或无网环境下完全在本机运行，支持本地大模型与 Yjs 本地持久化。</div>
+        </div>
+        <span class="choice-arrow" aria-hidden="true">→</span>
+      </button>
     </div>
-    <div id="status">正在连接 workspacex-core…</div>
-    <div id="update"></div>
-    <div id="release-info">
-      <div id="release-header"></div>
-      <div id="release-notes"></div>
+
+    <div class="prefs-row">
+      <label>
+        <input id="remember-choice" type="checkbox" />
+        <span id="remember-label">记住我的选择，下次打开自动进入</span>
+      </label>
+      <div>
+        <button id="open-browser" class="link-btn" type="button">在浏览器中打开</button>
+        <button id="toggle-advanced" class="link-btn" type="button">运行状态</button>
+      </div>
     </div>
-    <div id="diag"></div>
+
+    <div id="update-bar">
+      <span id="update-text">正在检测最新版本…</span>
+      <button id="check-update" class="link-btn" type="button">检查更新</button>
+    </div>
+
+    <div id="advanced-drawer">
+      <div class="pill-row">
+        <span class="pill ok">桌面引擎就绪 ✓</span>
+        <span id="pill-api" class="pill">本地服务检测中…</span>
+        <span id="pill-web" class="pill">本地界面检测中…</span>
+      </div>
+      <div id="adv-detail">正在连接本机网关…</div>
+    </div>
   </main>
+
   <script>
     (async () => {
-      const subtitleEl = document.getElementById("subtitle");
-      const statusEl = document.getElementById("status");
-      const updateEl = document.getElementById("update");
-      const releaseInfoEl = document.getElementById("release-info");
-      const releaseHeaderEl = document.getElementById("release-header");
-      const releaseNotesEl = document.getElementById("release-notes");
-      const diagEl = document.getElementById("diag");
-      const verEl = document.getElementById("ver");
-      const regionToggleBtn = document.getElementById("region-toggle");
-      const langToggleBtn = document.getElementById("lang-toggle");
-      const pillApi = document.getElementById("pill-api");
-      const pillWeb = document.getElementById("pill-web");
-      const openCloudBtn = document.getElementById("open-cloud");
-      const openAppBtn = document.getElementById("open-app");
-      const openBrowserBtn = document.getElementById("open-browser");
-      const checkUpdateBtn = document.getElementById("check-update");
-      const retryProbeBtn = document.getElementById("retry-probe");
+      const $ = (id) => document.getElementById(id);
+      const regionToggle = $("region-toggle");
+      const langToggle = $("lang-toggle");
+      const verEl = $("ver");
+      const btnCloud = $("btn-cloud");
+      const btnGuest = $("btn-guest");
+      const btnLocal = $("btn-local");
+      const rememberBox = $("remember-choice");
+      const openBrowserBtn = $("open-browser");
+      const toggleAdvBtn = $("toggle-advanced");
+      const advDrawer = $("advanced-drawer");
+      const advDetail = $("adv-detail");
+      const pillApi = $("pill-api");
+      const pillWeb = $("pill-web");
+      const updateText = $("update-text");
+      const checkUpdateBtn = $("check-update");
+      const autoBanner = $("auto-banner");
+      const autoText = $("auto-text");
+      const cancelAutoBtn = $("cancel-auto");
 
-      const savedRegion = (() => { try { return localStorage.getItem("wsx_cloud_region"); } catch { return null; } })();
-      let cloudRegion = savedRegion === "us" ? "us" : "cn";
+      const tauri = window.__TAURI__;
+      let gatewayUrl = window.location.origin;
+      let localReady = false;
+
+      const getStore = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
+      const setStore = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+
+      let cloudRegion = getStore("wsx_cloud_region", (navigator.language || "zh").toLowerCase().startsWith("zh") ? "cn" : "us");
+      let lang = getStore("wsx_shell_lang", (navigator.language || "zh").toLowerCase().startsWith("zh") ? "zh" : "en");
+      rememberBox.checked = getStore("wsx_remember_entry", "0") === "1";
+
       const cloudOrigin = () => (cloudRegion === "us" ? "https://app.workspacex.us" : "https://app.workspacex.cn");
-      const syncRegionBtn = () => {
-        regionToggleBtn.textContent = cloudRegion === "us" ? "国际区 US" : "中国区 CN";
+
+      const I18N = {
+        zh: {
+          toggle: "EN",
+          brandSub: "AI 原生协作与知识工作空间",
+          heroTitle: "欢迎使用 WorkspaceX",
+          heroDesc: "选择最适合你当前场景的方式，10 秒即可开始创作与协作，随时无缝切换。",
+          c1Title: "进入工作台（云端全功能 · 推荐）",
+          c1Desc: "登录或免费注册，解锁 AI 对话、2D 白板、3D 办公空间、语音会议与跨设备实时同步。",
+          c2Title: "免登录先体验（2D 白板 · 3D 空间）",
+          c2Desc: "无需注册账号，60 秒立即体验；离线创作自动暂存本机，日后注册可一键认领上云。",
+          c3Ready: "进入离线本地工作台（已就绪 ✓）",
+          c3Wait: "离线本地工作台（未检测到本机服务）",
+          c3DescReady: "本机服务已启动，支持断网创作与本地大模型，联网后可同步上云。",
+          c3DescWait: "当前可直接点上方「进入工作台」或「免登录先体验」；若需完全断网运行，请先在应用内安装本地引擎。",
+          remember: "记住我的选择，下次打开自动进入",
+          browser: "在浏览器中打开",
+          advanced: "运行状态",
+          checkUpdate: "检查更新",
+          checking: "正在检测最新版本…",
+          latest: (v) => `已是最新版本 v${v}`,
+          found: (n, c) => `发现新版本 v${n}（当前 v${c}）`,
+          offline: "离线模式（联网后可检查更新）",
+          autoMsg: "已记住你的偏好，正在打开 WorkspaceX…",
+        },
+        en: {
+          toggle: "中文",
+          brandSub: "AI-Native Collaborative Workspace",
+          heroTitle: "Welcome to WorkspaceX",
+          heroDesc: "Pick how you want to start — be productive in 10 seconds and switch anytime.",
+          c1Title: "Open Workspace (Cloud Full-Feature · Recommended)",
+          c1Desc: "Sign in or sign up free for AI Chat, 2D Whiteboard, 3D Office, Voice Meetings & live sync.",
+          c2Title: "Try Without Sign-Up (2D Whiteboard · 3D Space)",
+          c2Desc: "Start in seconds with zero account needed; local drafts sync cleanly when you register.",
+          c3Ready: "Open Offline Local Workspace (Ready ✓)",
+          c3Wait: "Offline Local Workspace (Local Engine Not Running)",
+          c3DescReady: "Local engine is active for airplane-mode work and local AI models.",
+          c3DescWait: "Use Cloud or Try Without Sign-Up above right away, or start the local runtime for full offline mode.",
+          remember: "Remember my choice and open automatically next time",
+          browser: "Open in Browser",
+          advanced: "Status",
+          checkUpdate: "Check Updates",
+          checking: "Checking for updates…",
+          latest: (v) => `Up to date (v${v})`,
+          found: (n, c) => `Update available: v${n} (current v${c})`,
+          offline: "Offline mode",
+          autoMsg: "Opening your saved WorkspaceX mode…",
+        },
       };
-      syncRegionBtn();
-      regionToggleBtn.onclick = () => {
+
+      const renderCopy = () => {
+        const L = I18N[lang] || I18N.zh;
+        document.documentElement.lang = lang === "zh" ? "zh-Hans" : "en";
+        langToggle.textContent = L.toggle;
+        regionToggle.textContent = cloudRegion === "us" ? "国际区 US" : "中国区 CN";
+        $("brand-sub").textContent = L.brandSub;
+        $("hero-title").textContent = L.heroTitle;
+        $("hero-desc").textContent = L.heroDesc;
+        $("c1-title").textContent = L.c1Title;
+        $("c1-desc").textContent = L.c1Desc;
+        $("c2-title").textContent = L.c2Title;
+        $("c2-desc").textContent = L.c2Desc;
+        $("c3-title").textContent = localReady ? L.c3Ready : L.c3Wait;
+        $("c3-desc").textContent = localReady ? L.c3DescReady : L.c3DescWait;
+        $("remember-label").textContent = L.remember;
+        openBrowserBtn.textContent = L.browser;
+        toggleAdvBtn.textContent = L.advanced;
+        checkUpdateBtn.textContent = L.checkUpdate;
+        autoText.textContent = L.autoMsg;
+      };
+
+      const goTarget = (mode) => {
+        if (rememberBox.checked) {
+          setStore("wsx_remember_entry", "1");
+          setStore("wsx_last_entry", mode);
+        } else {
+          setStore("wsx_remember_entry", "0");
+        }
+        if (mode === "local" && localReady) {
+          window.location.href = `${gatewayUrl}/home`;
+          return;
+        }
+        if (mode === "guest") {
+          window.location.href = `${cloudOrigin()}/workspace/messages?guest=1`;
+          return;
+        }
+        window.location.href = `${cloudOrigin()}/home`;
+      };
+
+      btnCloud.onclick = () => goTarget("cloud");
+      btnGuest.onclick = () => goTarget("guest");
+      btnLocal.onclick = () => { if (localReady) goTarget("local"); };
+
+      regionToggle.onclick = () => {
         cloudRegion = cloudRegion === "cn" ? "us" : "cn";
-        try { localStorage.setItem("wsx_cloud_region", cloudRegion); } catch {}
-        syncRegionBtn();
+        setStore("wsx_cloud_region", cloudRegion);
+        renderCopy();
         fetch(`${gatewayUrl}/_core/mode`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ mode: "cloud-online", cloud_region: cloudRegion }),
         }).catch(() => {});
       };
-      openCloudBtn.onclick = () => {
-        window.location.href = `${cloudOrigin()}/home`;
-      };
 
-      const I18N = {
-        zh: {
-          toggle: "EN",
-          subtitle: '本地 Rust 网关（Axum + WebSocket 双向代理）已启动，同时支持 <strong>macOS / Windows 原生桌面端</strong> 与 <strong>浏览器直接访问</strong>。',
-          waitBtn: "等待本地服务就绪…",
-          enterBtn: "进入本地 WorkspaceX",
-          browserBtn: "在浏览器中打开",
-          updateBtn: "检查更新",
-          retryBtn: "重新检测",
-          apiReady: "API 就绪 ✓",
-          apiWait: "API 启动中…",
-          webWait: "Web UI 等待中…",
-          checking: "正在检查更新…",
-          offline: "离线模式",
-          browserMode: "浏览器模式",
-          latest: (v) => `已是最新版本 v${v}`,
-          found: (n, c) => `发现新版本 v${n}（当前 v${c}）`,
-          downloadNew: (n) => `下载 v${n} 安装包`,
-          downloadCenter: "客户端下载页",
-          notesTitle: "更新日志摘要：",
-          diag: (u) => `本地 API 尚未就绪（已等待超过 5 秒）。若为开发/独立模式，请确认 <code>pnpm --filter @repo/local-runtime up</code> 已启动，或点击「重新检测」刷新状态（网关：<code>${u}</code>）。`,
-        },
-        en: {
-          toggle: "中文",
-          subtitle: 'Local Rust gateway (Axum + bidirectional WebSocket proxy) is active for both <strong>native macOS / Windows desktop</strong> and <strong>browser access</strong>.',
-          waitBtn: "Waiting for local services…",
-          enterBtn: "Open WorkspaceX",
-          browserBtn: "Open in Browser",
-          updateBtn: "Check Updates",
-          retryBtn: "Retry Probe",
-          apiReady: "API Ready ✓",
-          apiWait: "Waiting for API…",
-          webWait: "Waiting for Web UI…",
-          checking: "Checking for updates…",
-          offline: "Offline mode",
-          browserMode: "Browser mode",
-          latest: (v) => `Up to date (v${v})`,
-          found: (n, c) => `Update available: v${n} (current v${c})`,
-          downloadNew: (n) => `Download v${n}`,
-          downloadCenter: "Downloads",
-          notesTitle: "Release notes:",
-          diag: (u) => `Local API has not responded yet (>5s). In standalone/dev mode, ensure <code>pnpm --filter @repo/local-runtime up</code> is running, or click Retry Probe (gateway: <code>${u}</code>).`,
-        },
-      };
-
-      const savedLang = (() => { try { return localStorage.getItem("wsx_shell_lang"); } catch { return null; } })();
-      let lang = savedLang === "en" || savedLang === "zh"
-        ? savedLang
-        : ((navigator.language || "zh").toLowerCase().startsWith("zh") ? "zh" : "en");
-      let L = I18N[lang];
-
-      const DOWNLOAD_PORTAL = "https://files.workspacex.cn/workspacex/";
-      const tauri = window.__TAURI__;
-      let gatewayUrl = window.location.origin;
-      let engineLabel = null;
-      let lastStatus = null;
-      let lastUpdate = null;
-      let waitingTicks = 0;
-
-      const renderUpdate = (r) => {
-        updateEl.textContent = "";
-        releaseInfoEl.style.display = "none";
-        releaseHeaderEl.textContent = "";
-        releaseNotesEl.textContent = "";
-        const msg = document.createElement("span");
-        const portalLink = document.createElement("a");
-        portalLink.href = DOWNLOAD_PORTAL;
-        portalLink.target = "_blank";
-        portalLink.rel = "noopener noreferrer";
-        portalLink.textContent = L.downloadCenter;
-
-        if (!r) {
-          msg.textContent = L.offline;
-          updateEl.append(msg, portalLink);
-          return;
-        }
-        if (!r.ok) {
-          msg.textContent = `${L.offline} (${r.error || "offline"})`;
-          updateEl.append(msg, portalLink);
-          return;
-        }
-        if (r.update_available) {
-          msg.textContent = L.found(r.latest_version, r.current_version);
-          const dlLink = document.createElement("a");
-          dlLink.href = r.download_url || DOWNLOAD_PORTAL;
-          dlLink.target = "_blank";
-          dlLink.rel = "noopener noreferrer";
-          dlLink.textContent = L.downloadNew(r.latest_version);
-          updateEl.append(msg, dlLink, portalLink);
-          if (r.notes || r.release_date) {
-            releaseHeaderEl.textContent = r.release_date ? `${L.notesTitle} (${r.release_date})` : L.notesTitle;
-            releaseNotesEl.textContent = r.notes || "";
-            releaseInfoEl.style.display = "block";
-          }
-          return;
-        }
-        msg.textContent = L.latest(r.current_version);
-        updateEl.append(msg, portalLink);
-        if (r.notes) {
-          releaseHeaderEl.textContent = r.release_date ? `${L.notesTitle} (${r.release_date})` : L.notesTitle;
-          releaseNotesEl.textContent = r.notes;
-          releaseInfoEl.style.display = "block";
-        }
-      };
-
-      const applyLang = () => {
-        L = I18N[lang];
-        document.documentElement.lang = lang === "zh" ? "zh-Hans" : "en";
-        langToggleBtn.textContent = L.toggle;
-        subtitleEl.innerHTML = L.subtitle;
-        openBrowserBtn.textContent = L.browserBtn;
-        checkUpdateBtn.textContent = L.updateBtn;
-        retryProbeBtn.textContent = L.retryBtn;
-        if (!engineLabel) {
-          statusEl.textContent = `${L.browserMode} · ${gatewayUrl}`;
-        }
-        if (lastStatus) {
-          renderStatus(lastStatus);
-        } else {
-          openAppBtn.textContent = L.waitBtn;
-          pillApi.textContent = L.apiWait;
-          pillWeb.textContent = L.webWait;
-        }
-        if (diagEl.style.display === "block") {
-          diagEl.innerHTML = L.diag(gatewayUrl);
-        }
-        if (lastUpdate !== null) {
-          renderUpdate(lastUpdate);
-        }
-      };
-
-      langToggleBtn.onclick = () => {
+      langToggle.onclick = () => {
         lang = lang === "zh" ? "en" : "zh";
-        try { localStorage.setItem("wsx_shell_lang", lang); } catch {}
-        applyLang();
+        setStore("wsx_shell_lang", lang);
+        renderCopy();
+      };
+
+      toggleAdvBtn.onclick = () => {
+        advDrawer.style.display = advDrawer.style.display === "block" ? "none" : "block";
       };
 
       if (tauri?.core?.invoke) {
-        const info = await tauri.core.invoke("get_desktop_info");
-        gatewayUrl = info.gateway_url;
-        engineLabel = info.engine;
-        verEl.textContent = `v${info.version}`;
-        statusEl.textContent = `${info.engine} · ${gatewayUrl}`;
-        openBrowserBtn.onclick = () => tauri.core.invoke("open_in_browser");
+        try {
+          const info = await tauri.core.invoke("get_desktop_info");
+          gatewayUrl = info.gateway_url;
+          verEl.textContent = `v${info.version}`;
+          advDetail.textContent = `桌面引擎：${info.engine} · 本机网关：${gatewayUrl}`;
+          openBrowserBtn.onclick = () =>
+            tauri.core.invoke("open_in_browser", {
+              url: localReady ? `${gatewayUrl}/home` : `${cloudOrigin()}/home`,
+            });
+        } catch {
+          openBrowserBtn.onclick = () => window.open(`${cloudOrigin()}/home`, "_blank", "noopener");
+        }
       } else {
-        openBrowserBtn.onclick = () => window.open(`${gatewayUrl}/home`, "_blank", "noopener");
+        openBrowserBtn.onclick = () => window.open(`${cloudOrigin()}/home`, "_blank", "noopener");
       }
 
-      openAppBtn.onclick = () => { if (!openAppBtn.disabled) window.location.href = `${gatewayUrl}/home`; };
-
       const runUpdateCheck = async () => {
-        updateEl.textContent = L.checking;
+        const L = I18N[lang] || I18N.zh;
+        updateText.textContent = L.checking;
         try {
-          const r = await fetch(`${gatewayUrl}/_core/update-check`).then(x => x.json());
-          lastUpdate = r;
-          renderUpdate(r);
+          const r = await fetch(`${gatewayUrl}/_core/update-check`).then((x) => x.json());
+          if (!r || !r.ok) {
+            updateText.textContent = L.offline;
+            return;
+          }
+          if (r.update_available) {
+            updateText.innerHTML = `${L.found(r.latest_version, r.current_version)} · <a href="${r.download_url || "https://workspacex.cn/#download"}" target="_blank" rel="noopener">立即下载</a>`;
+          } else {
+            updateText.textContent = L.latest(r.current_version);
+          }
         } catch {
-          lastUpdate = false;
-          renderUpdate(null);
+          updateText.textContent = L.offline;
         }
       };
       checkUpdateBtn.onclick = runUpdateCheck;
 
-      const renderStatus = (st) => {
-        lastStatus = st;
-        pillApi.className = st.api_reachable ? "pill ok" : (waitingTicks >= 5 ? "pill warn" : "pill");
-        pillApi.textContent = st.api_reachable ? L.apiReady : L.apiWait;
-        pillWeb.className = st.web_reachable ? "pill ok" : "pill";
-        pillWeb.textContent = st.web_reachable ? `Web UI (${st.web_mode}) ✓` : L.webWait;
-        const isReady = st.boot_stage === "ready";
-        openAppBtn.disabled = !isReady;
-        openAppBtn.textContent = isReady ? L.enterBtn : L.waitBtn;
-        if (isReady) {
-          waitingTicks = 0;
-          diagEl.style.display = "none";
-          retryProbeBtn.style.display = "none";
-        } else if (waitingTicks >= 5) {
-          diagEl.innerHTML = L.diag(gatewayUrl);
-          diagEl.style.display = "block";
-          retryProbeBtn.style.display = "inline-block";
-        }
-      };
-
-      let redirected = false;
-      const poll = async () => {
+      const probeLocal = async () => {
         try {
-          const st = await fetch(`${gatewayUrl}/_core/status`).then(x => x.json());
-          if (st.boot_stage !== "ready") waitingTicks += 1;
-          renderStatus(st);
-          if (st.boot_stage === "ready" && !redirected && window.location.origin !== gatewayUrl) {
-            redirected = true;
-            window.location.href = `${gatewayUrl}/home`;
-          }
+          const st = await fetch(`${gatewayUrl}/_core/status`).then((x) => x.json());
+          pillApi.className = st.api_reachable ? "pill ok" : "pill";
+          pillApi.textContent = st.api_reachable ? "本地 API ✓" : "本地 API 未启动";
+          pillWeb.className = st.web_reachable ? "pill ok" : "pill";
+          pillWeb.textContent = st.web_reachable ? `本地界面 ✓` : "本地界面未启动";
+          localReady = st.boot_stage === "ready";
+          btnLocal.disabled = !localReady;
+          renderCopy();
         } catch {
-          waitingTicks += 1;
+          localReady = false;
+          btnLocal.disabled = true;
+          renderCopy();
         }
       };
-      retryProbeBtn.onclick = () => { waitingTicks = 0; poll(); };
 
-      applyLang();
-      poll();
-      setInterval(poll, 1000);
+      // 若用户勾选了“记住我的选择”，1.8 秒后自动进入（可点击“留在此页选择”取消）
+      let autoTimer = null;
+      const savedEntry = getStore("wsx_last_entry", "");
+      if (rememberBox.checked && (savedEntry === "cloud" || savedEntry === "guest")) {
+        autoBanner.style.display = "flex";
+        autoTimer = setTimeout(() => goTarget(savedEntry), 1800);
+        cancelAutoBtn.onclick = () => {
+          if (autoTimer) clearTimeout(autoTimer);
+          autoBanner.style.display = "none";
+          rememberBox.checked = false;
+          setStore("wsx_remember_entry", "0");
+        };
+      }
+
+      renderCopy();
+      probeLocal();
+      setInterval(probeLocal, 3000);
       runUpdateCheck();
     })();
   </script>

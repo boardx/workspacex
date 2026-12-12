@@ -446,6 +446,8 @@ const nextConfig = {
       // 少任一条都会被 Next 接成 404 HTML（`lint-rewrite-coverage` 门控实测抓到）。
       { source: `${prefix}/notifications`, destination: `${apiOrigin}/notifications` },
       { source: `${prefix}/notifications/:path*`, destination: `${apiOrigin}/notifications/:path*` },
+      // Phase C: Local-First 访客资产认领与离线 Outbox 同步路由（local-sync.controller.ts）
+      { source: `${prefix}/sync/:path*`, destination: `${apiOrigin}/sync/:path*` },
       // ⚠ 2026-08-25（issue #2021 实测抓到）：这里原来是一条 `/chat/:path*` 兜底——
       // Next 的 afterFiles rewrites 在**动态路由之前**匹配（官方文档明写的顺序：
       // afterFiles = after pages/public files, BEFORE dynamic routes），于是新增的
