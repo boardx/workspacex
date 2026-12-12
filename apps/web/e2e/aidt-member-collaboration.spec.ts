@@ -290,9 +290,10 @@ test("pure human project chat: two authors, durable topic replies, idempotency a
     expect(nextPage.threadUpdates).toContainEqual(expect.objectContaining({ rootMessageId: root.message.id, replyCount: 1 }));
     const roots = memberChat.operations.listMessages.out.parse((await request(page, path)).data);
     expect(roots.items).toEqual([root.message]);
-    await page.goto(`/projects/${projectId}`);
-    await page.getByTestId("global-member-chat-open").click();
-    await expect(page.getByTestId("global-member-chat-project")).toHaveValue(projectId);
+    await page.goto(`/projects/${projectId}?tab=growth`);
+    await page.getByTestId("growth-team-chat").click();
+    await expect(page.getByTestId("growth-team-discussion")).toBeVisible();
+    await expect(page.getByTestId("global-member-chat-open")).toHaveCount(0);
     const uiText = "界面测试：请组员校对访谈提纲，不是AI任务。";
     await page.getByTestId("project-member-input").fill(uiText);
     const uiSending = page.waitForResponse(response => response.request().method() === "POST" && response.url().includes(path));
@@ -301,8 +302,10 @@ test("pure human project chat: two authors, durable topic replies, idempotency a
     expect(uiSentResponse.ok()).toBe(true);
     const uiRoot = memberChat.operations.postMessage.out.parse(await uiSentResponse.json()).message;
     await expect(page.getByTestId("project-member-message").filter({ hasText: uiText })).toBeVisible();
-    await member.goto(`/projects/${projectId}`);
-    await member.getByTestId("global-member-chat-open").click();
+    await member.goto(`/projects/${projectId}?tab=growth`);
+    await member.getByTestId("growth-team-chat").click();
+    await expect(member.getByTestId("growth-team-discussion")).toBeVisible();
+    await expect(member.getByTestId("global-member-chat-open")).toHaveCount(0);
     await expect(member.getByTestId("project-member-message").filter({ hasText: uiText })).toBeVisible();
     await member.getByTestId(`project-member-topic-${uiRoot.id}`).click();
     const longReply = ["组员界面回复：我会先标出诱导式问题。", ...Array.from({ length: 14 }, (_, index) => `长回复滚动测试 ${index + 1}：讨论还需回到原话题的提问，不能丢失正在回复的上下文。`)].join("\n\n");
@@ -324,13 +327,13 @@ test("pure human project chat: two authors, durable topic replies, idempotency a
       topicGeometry.push({ width, root: await exposedGeometry(rootSummary), input: await exposedGeometry(member.getByTestId("project-member-input")) });
       await member.screenshot({ path: test.info().outputPath(width === 1280 ? "project-human-member-topic-real.png" : "project-human-member-topic-375.png"), fullPage: true });
     }
-    const unsentDraft = "跨页面保留的未发送讨论草稿";
-    await page.getByTestId("project-member-input").fill(unsentDraft);
     await page.getByTestId("rail-research").click();
     await expect(page).toHaveURL(/\/research$/);
-    await expect(page.getByTestId("project-member-input")).toHaveValue(unsentDraft);
-    await expect(page.getByTestId("global-member-chat-project")).toHaveValue(projectId);
-    await page.screenshot({ path: test.info().outputPath("project-human-chat-global-draft-retained.png"), fullPage: true });
+    // The root-level discussion drawer is intentionally absent on every route;
+    // project collaboration remains available from its project workbench only.
+    await expect(page.getByTestId("global-member-chat-open")).toHaveCount(0);
+    await expect(page.getByTestId("global-member-chat-panel")).toHaveCount(0);
+    await page.screenshot({ path: test.info().outputPath("research-without-global-team-discussion.png"), fullPage: true });
     // The channel counter and message insert must commit together. Race ten
     // unique sends and a retry of one of them, then consume a late old-topic reply.
     const concurrentInputs = Array.from({ length: 10 }, (_, index) => ({ projectId, clientMessageId: randomUUID(), text: `并发测试消息 ${index + 1}，不是访谈证据。` }));

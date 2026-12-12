@@ -189,7 +189,7 @@ export function ProjectGrowthWorkbench({ projectId, tabHref, mode, step, boardId
           className={`h-96 flex-col overflow-hidden rounded-container border border-border bg-card ${teamOpen ? "flex" : "hidden"}`} data-testid="growth-team-discussion">
           <div className="flex items-center justify-between border-b border-border p-3">
             <h3 ref={teamHeading} tabIndex={-1} id={`${discussionId}-title`} className="text-14 font-semibold">{c.teamChat}</h3>
-            <Button type="button" size="sm" variant="ghost" onClick={closeDiscussion}>{c.closeTeamChat}</Button>
+            <Button type="button" size="sm" variant="ghost" onClick={closeDiscussion} data-testid="growth-team-chat-close">{c.closeTeamChat}</Button>
           </div>
           <TeamDiscussion projectId={projectId} active={teamOpen} compact />
         </section>

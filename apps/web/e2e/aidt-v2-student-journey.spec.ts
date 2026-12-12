@@ -14,6 +14,7 @@ import { reviewAidtSyntheticIntent } from "./support/aidt-v2-intent-review";
 import { SESSION_STORAGE_KEY } from "../components/session/session-provider";
 import { aidtResearchContentPath, parseAidtResearchMaterial } from "../features/aidt/lib/aidt-research-materials";
 import { V2_SEND_WIRE } from "./chat-v2-send";
+import * as memberChat from "@repo/contracts/project-member-chat";
 import { acceptAidtMemberText } from "./support/aidt-member-text-acceptance";
 import {
   aidtV2Api, aidtV2Bytes, askAidtV2Agent, assertAidtV2Target, copySaveInput, createAidtV2Group,
@@ -362,7 +363,7 @@ test("shared boundary: real CAS conflict keeps student text, explicit retry succ
   }
 });
 
-test("FR11 global member text: one stored channel/topic and two drafts remain available across dashboard, all six steps, sources, report and native Design", async ({ page }, info) => {
+test("FR11 member text remains stored while the global floating entry stays hidden across AIDT surfaces", async ({ page }, info) => {
   test.setTimeout(240_000);
   expect(process.env.AIDT_V2_ACCOUNT_ROLE).not.toBe("funded-admin-technical");
   await loginAidtV2(page);
@@ -402,21 +403,18 @@ test("FR11 global member text: one stored channel/topic and two drafts remain av
   for (const scene of scenes) {
     await page.goto(scene.path, { waitUntil: "domcontentloaded" });
     await page.getByTestId(scene.ready).waitFor({ state: "visible" });
-    if (await page.getByTestId("global-member-chat-open").getAttribute("aria-expanded") !== "true") await page.getByTestId("global-member-chat-open").click();
-    await expect(page.getByTestId("global-member-chat-panel")).toBeVisible();
-    const picker = page.getByTestId("global-member-chat-project");
-    if (await picker.inputValue() !== projectId) await picker.selectOption(projectId);
-    await expect(picker).toHaveValue(projectId);
-    await expect(page.getByTestId("project-member-input")).toBeEnabled();
-    await expect(page.getByTestId("project-member-message").and(page.locator(`[data-message-id="${memberText.root.id}"]`))).toHaveCount(1);
-    await page.getByTestId("global-member-chat-close").click();
-    await expect(page.getByTestId("global-member-chat-panel")).not.toBeVisible();
+    await expect(page.getByTestId("global-member-chat-open")).toHaveCount(0);
+    await expect(page.getByTestId("global-member-chat-panel")).toHaveCount(0);
+    const channelResponse = await aidtV2Api(page, `/projects/${projectId}/member-chat/messages?limit=100`);
+    expect(channelResponse.status).toBe(200);
+    const channel = memberChat.operations.listMessages.out.parse(channelResponse.data);
+    expect(channel.items.find(message => message.id === memberText.root.id)).toEqual(memberText.root);
     reached.push(scene.name);
-    console.info(`[aidt-v2] member text visible · ${scene.name}`);
+    console.info(`[aidt-v2] persisted member text; global entry hidden · ${scene.name}`);
   }
   expect(generationRequests).toEqual([]);
   expect(await Promise.all([1, 2, 3, 4, 5, 6].map(step => readAidtV2Stage(page, projectId, step)))).toEqual(beforeWalk);
-  await info.attach("FR11-global-member-text-all-surfaces", { contentType: "application/json", body: Buffer.from(JSON.stringify({
+  await info.attach("FR11-hidden-global-entry-member-text-persisted", { contentType: "application/json", body: Buffer.from(JSON.stringify({
     projectId, reached, memberText, emptyDesignId: design.id, explicitStudentQuestionSetup: explicitSetup, actualDesignGenerated: false,
     nativeGenerationRequests: generationRequests, stageDraftsAutomaticallySaved: false,
     authorizationRoleCoverage: "setup actor; student/nonmember roles verified separately",

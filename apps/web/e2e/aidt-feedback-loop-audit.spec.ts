@@ -23,10 +23,10 @@ test("fresh native teaching audit and bounded loopback session", async ({ page }
     await writeFile(join(output,"observations.json"),JSON.stringify(observations,null,2));
     if(verify && (label.includes("outcome")||label.includes("welcome")||label.includes("populated-answer"))) expect(record.state.probes.slice(0,3).every(point=>point.exposed),JSON.stringify(record)).toBe(true);
   }
-  async function focusByTab(id:string, reverse=false) {
-    for(let count=0;count<120;count++) {
-      if(await page.evaluate(()=>document.activeElement?.getAttribute("data-testid"))===id)return count;
-      await page.keyboard.press(reverse?"Shift+Tab":"Tab");
+  async function focusByTab(id: string, reverse = false) {
+    for (let count = 0; count < 120; count++) {
+      if (await page.evaluate(() => document.activeElement?.getAttribute("data-testid")) === id) return count;
+      await page.keyboard.press(reverse ? "Shift+Tab" : "Tab");
     }
     throw new Error(`Keyboard could not reach ${id}`);
   }
@@ -104,7 +104,16 @@ test("fresh native teaching audit and bounded loopback session", async ({ page }
       }
     }
     await page.goto(`/aidt/${projectId}?step=1`);
-    await page.getByTestId("global-member-chat-open").click();
+    await expect(page.getByTestId("global-member-chat-open")).toHaveCount(0);
+    await expect(page.getByTestId("global-member-chat-panel")).toHaveCount(0);
+    await page.goto(`/projects/${encodeURIComponent(projectId)}?tab=growth`, { waitUntil: "domcontentloaded" });
+    const workbench = page.getByTestId("project-growth-workbench");
+    await expect(workbench).toBeVisible();
+    await expect(page.getByTestId("global-member-chat-open")).toHaveCount(0);
+    const trigger = page.getByTestId("growth-team-chat");
+    const panel = page.getByTestId("growth-team-discussion");
+    await trigger.click();
+    await expect(panel).toBeVisible();
     await expect(page.getByTestId("project-member-input")).toBeVisible();
     await shot(`09-team-empty-${width}`);
     const humanText=`本机体验讨论 ${width}：先明确分工；这不是访谈证据。`;
@@ -113,15 +122,16 @@ test("fresh native teaching audit and bounded loopback session", async ({ page }
     await expect(page.getByTestId("project-member-message").filter({hasText:humanText}).first()).toHaveAttribute("data-delivery","stored");
     await metric(`team-input-${width}`,page.getByTestId("project-member-input"));
     await shot(`10-team-stored-${width}`);
-    await page.getByTestId("global-member-chat-close").click();
-    await page.keyboard.press("Shift+Tab");
-    const tabs=await focusByTab("global-member-chat-open");
+    await page.getByTestId("growth-team-chat-close").click();
+    await expect(panel).not.toBeVisible();
+    await expect(trigger).toBeFocused();
+    await workbench.getByTestId("growth-mode-participate").focus();
+    const tabs = await focusByTab("growth-team-chat");
+    expect(tabs).toBeGreaterThan(0);
     await page.keyboard.press("Enter");
-    await expect(page.getByTestId("global-member-chat-project")).toBeFocused();
-    observations.push({label:`team-keyboard-open-${width}`,tabs,active:await page.evaluate(()=>document.activeElement?.getAttribute("data-testid"))});
-    await focusByTab("aidt-open-output",true);
-    await page.keyboard.press("Escape");
-    await expect(page.getByTestId("global-member-chat-panel")).toBeVisible();
+    await expect(panel).toBeVisible();
+    await expect(panel.getByRole("heading").first()).toBeFocused();
+    observations.push({label:`team-keyboard-open-${width}`,tabs,active:await page.evaluate(()=>document.activeElement?.tagName.toLowerCase())});
     await focusByTab("project-member-input");
     const postsBefore=memberPosts;
     await page.keyboard.type("draft line 1");
@@ -129,14 +139,19 @@ test("fresh native teaching audit and bounded loopback session", async ({ page }
     await page.keyboard.type("draft line 2");
     await expect(page.getByTestId("project-member-input")).toHaveValue("draft line 1\ndraft line 2");
     expect(memberPosts).toBe(postsBefore);
-    await shot(`11-team-keyboard-${width}`);
     await page.keyboard.press("Escape");
-    await expect(page.getByTestId("global-member-chat-panel")).not.toBeVisible();
-    await expect(page.getByTestId("global-member-chat-open")).toBeFocused();
-    await page.keyboard.press("Space");
+    await expect(panel).toBeVisible();
     await expect(page.getByTestId("project-member-input")).toHaveValue("draft line 1\ndraft line 2");
-    observations.push({label:`team-keyboard-escape-${width}`,draftRetained:true,outsideEscapeRetainsPanel:true,shiftEnterDoesNotSend:true,ime:"not tested with a real input method"});
-    await page.keyboard.press("Escape");
+    await shot(`11-team-keyboard-${width}`);
+    await page.getByTestId("growth-team-chat-close").focus();
+    await page.keyboard.press("Enter");
+    await expect(panel).not.toBeVisible();
+    await expect(trigger).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(panel).toBeVisible();
+    await expect(page.getByTestId("project-member-input")).toHaveValue("draft line 1\ndraft line 2");
+    observations.push({label:`team-keyboard-close-reopen-${width}`,draftRetained:true,shiftEnterDoesNotSend:true,ime:"not tested with a real input method"});
+    await page.getByTestId("growth-team-chat-close").click();
   }
   await page.goto(`/aidt/${projectId}?step=1`);
   await expect(page.getByTestId("aidt-chat-welcome")).toBeVisible({timeout:15000});

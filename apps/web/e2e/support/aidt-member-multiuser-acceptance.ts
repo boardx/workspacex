@@ -45,12 +45,11 @@ async function actor(page: Page) {
 }
 async function openChannel(page: Page, projectId: string) {
   await page.bringToFront();
-  const trigger = page.getByTestId("global-member-chat-open");
-  if (await trigger.getAttribute("aria-expanded") !== "true") await trigger.click();
-  await expect(page.getByTestId("global-member-chat-panel")).toBeVisible();
-  const select = page.getByTestId("global-member-chat-project");
-  if (await select.inputValue() !== projectId) await select.selectOption(projectId);
-  await expect(select).toHaveValue(projectId);
+  await page.goto(`/projects/${encodeURIComponent(projectId)}?tab=growth`, { waitUntil: "domcontentloaded" });
+  await expect(page.getByTestId("project-growth-workbench")).toBeVisible();
+  await expect(page.getByTestId("global-member-chat-open")).toHaveCount(0);
+  await page.getByTestId("growth-team-chat").click();
+  await expect(page.getByTestId("growth-team-discussion")).toBeVisible();
   await expect(page.getByTestId("project-member-topic-close")).toHaveCount(0);
   await expect(page.getByTestId("project-member-input")).toBeEnabled();
   await expect(page.getByTestId("project-member-input")).toHaveValue("");
@@ -308,7 +307,7 @@ export async function acceptAidtMemberMultiuser(options: MemberMultiuserOptions)
     expect(memberChat.operations.listMessages.out.parse(privateRead.data).items).toEqual([privateMessage]);
     await owner.bringToFront();
     await owner.getByTestId("project-member-topic-close").click();
-    await owner.getByTestId("global-member-chat-close").click();
+    await owner.getByTestId("growth-team-chat-close").click();
     expect(generationRequests).toEqual([]);
     return { projectId, orgId: ownerActor.orgId, authors: [ownerActor.userId, activated.userId],
       messages: sent.map(item => item.value.message), oneRecordPerClientIdForBothReaders: true,

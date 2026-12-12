@@ -677,7 +677,11 @@ test("native local start/save/stop/restart preserves AIDT and human text without
     expect(generationRequests).toEqual([]);
     evidence.v2 = { ...v2, generationRequests };
     const humanText = `纯成员文字持久验收 ${randomUUID()}`;
-    await page.getByTestId("global-member-chat-open").click();
+    await page.goto(`/projects/${projectId}?tab=growth`, { waitUntil: "domcontentloaded" });
+    await expect(page.getByTestId("project-growth-workbench")).toBeVisible();
+    await expect(page.getByTestId("global-member-chat-open")).toHaveCount(0);
+    await page.getByTestId("growth-team-chat").click();
+    await expect(page.getByTestId("growth-team-discussion")).toBeVisible();
     await page.getByTestId("project-member-input").fill(humanText);
     await page.getByTestId("project-member-send").click();
     await expect(page.getByTestId("project-member-message").filter({ hasText: humanText }).first()).toHaveAttribute("data-delivery", "stored");
@@ -686,8 +690,8 @@ test("native local start/save/stop/restart preserves AIDT and human text without
     expect(initialMessages.data.items.filter((m: { text: string }) => m.text === humanText)).toHaveLength(1);
     expect(generationRequests).toEqual([]);
     await page.screenshot({ path: join(output, "native-member-stored.png"), fullPage: true });
-    await page.getByTestId("global-member-chat-close").click();
     await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(`/aidt/${projectId}?step=1`, { waitUntil: "domcontentloaded" });
     const memberTextNavigation = await acceptAidtMemberText({ page, projectId, toStep: 1,
       request: (path, method, body) => api(page, path, method, body),
       checkpoint: async (name, checkpointPage) => { await checkpointPage.screenshot({ path: join(output, `native-member-${name}.png`), fullPage: true }); },
@@ -780,7 +784,10 @@ test("native local start/save/stop/restart preserves AIDT and human text without
       evidence.memberMultiuserRestoredAfterRestart = true;
       await fresh.setViewportSize({ width: 375, height: 812 });
       await fresh.screenshot({ path: join(output, "native-stage-after-restart-375.png"), fullPage: true });
-      await fresh.getByTestId("global-member-chat-open").click();
+      await expect(fresh.getByTestId("global-member-chat-open")).toHaveCount(0);
+      await fresh.goto(`/projects/${projectId}?tab=growth`, { waitUntil: "domcontentloaded" });
+      await expect(fresh.getByTestId("project-growth-workbench")).toBeVisible();
+      await fresh.getByTestId("growth-team-chat").click();
       await expect(fresh.getByTestId("project-member-message").filter({ hasText: humanText }).first()).toHaveAttribute("data-delivery", "stored");
       const continuedHumanText = `重启后继续讨论 ${randomUUID()}：先核对旧轮次，再由学生决定下一步。`;
       await fresh.getByTestId("project-member-input").fill(continuedHumanText);

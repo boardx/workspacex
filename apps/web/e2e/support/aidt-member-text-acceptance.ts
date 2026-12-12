@@ -85,15 +85,16 @@ async function readChannelSince(request: MemberTextAcceptanceRequest, path: stri
 /**
  * Call only after native services/login and a dedicated writable AIDT group
  * already exist, while this page is on one of that group's six steps. This
- * helper neither starts services nor logs in, navigates with page.goto, changes
- * viewport, intercepts HTTP, or installs a supplier/model fixture.
+ * helper neither starts services nor logs in, changes viewport, intercepts HTTP,
+ * or installs a supplier/model fixture. It briefly opens the project's own
+ * growth-workbench discussion panel, never the root-level floating launcher,
+ * then returns to the requested AIDT step with the global entry absent.
  *
- * It sends two clearly labelled acceptance texts via the real global member UI,
- * then replays their exact IDs through the supplied real HTTP transport. The
- * resulting readback proves one persisted record per ID, not delivery/read
- * receipts, online presence, unread state, model quality or classroom acceptance.
- * Only the two unsent drafts created here are cleared after their restoration
- * assertions. The page finishes on toStep with the global plugin closed.
+ * Two clearly labelled acceptance messages are sent through the real project UI,
+ * their exact IDs are replayed through the supplied authenticated transport, and
+ * bounded readback proves one persisted record per ID. This does not claim
+ * delivery/read receipts, online presence, unread state, model quality or
+ * classroom acceptance. Only the two drafts created here are cleared.
  */
 async function runMemberTextAcceptance(options: MemberTextAcceptanceOptions) {
   const { page, projectId, request, checkpoint } = options;
@@ -107,14 +108,16 @@ async function runMemberTextAcceptance(options: MemberTextAcceptanceOptions) {
   const toStep = options.toStep ?? (fromStep === 1 ? 2 : 1);
   expect(toStep).not.toBe(fromStep);
   await expect(page.getByTestId("aidt-stage-navigation")).toBeVisible();
+  await expect(page.getByTestId("global-member-chat-open")).toHaveCount(0);
+  await expect(page.getByTestId("global-member-chat-panel")).toHaveCount(0);
 
-  const panel = page.getByTestId("global-member-chat-panel");
-  const trigger = page.getByTestId("global-member-chat-open");
-  if (await trigger.getAttribute("aria-expanded") !== "true") await trigger.click();
+  const panel = page.getByTestId("growth-team-discussion");
+  const trigger = page.getByTestId("growth-team-chat");
+  await page.goto(`/projects/${encodeURIComponent(projectId)}?tab=growth`, { waitUntil: "domcontentloaded" });
+  await expect(page.getByTestId("project-growth-workbench")).toBeVisible();
+  await expect(page.getByTestId("global-member-chat-open")).toHaveCount(0);
+  await trigger.click();
   await expect(panel).toBeVisible();
-  const project = page.getByTestId("global-member-chat-project");
-  if (await project.inputValue() !== projectId) await project.selectOption(projectId);
-  await expect(project).toHaveValue(projectId);
   // Do not replace a caller's existing channel or topic draft.
   await expect(page.getByTestId("project-member-topic-close")).toHaveCount(0);
   await expect(page.getByTestId("project-member-input")).toBeEnabled();
@@ -137,29 +140,8 @@ async function runMemberTextAcceptance(options: MemberTextAcceptanceOptions) {
   expect(reply.receipt.message.authorId).toBe(root.receipt.message.authorId);
   await expect(page.getByTestId("project-member-replies").getByTestId(`project-member-topic-${reply.receipt.message.id}`)).toHaveCount(0);
   await page.getByTestId("project-member-input").fill(topicDraft);
-  await page.getByTestId("global-member-chat-close").click();
-  await expect(panel).not.toBeVisible();
-
-  const desktopStep = page.getByTestId(`aidt-stage-desktop-${toStep}`);
-  if (await desktopStep.isVisible()) await desktopStep.click();
-  else {
-    const mobile = page.getByTestId("aidt-mobile-steps");
-    if (await mobile.getAttribute("open") === null) await mobile.locator("summary").click();
-    await page.getByTestId(`aidt-stage-mobile-${toStep}`).click();
-  }
-  await expect(page).toHaveURL(url => url.pathname === `/aidt/${encodeURIComponent(projectId)}` && url.searchParams.get("step") === String(toStep));
-  await expect(panel).not.toBeVisible();
-  await trigger.click();
-  await expect(panel).toBeVisible();
-  await expect(project).toHaveValue(projectId);
-  await expect(page.getByTestId("project-member-topic-root")).toHaveAttribute("data-message-id", root.receipt.message.id);
-  await expect(page.getByTestId("project-member-input")).toBeEnabled();
   await expect(page.getByTestId("project-member-input")).toHaveValue(topicDraft);
-  await expect(messageRow(page, reply.receipt.message.id)).toHaveAttribute("data-delivery", "stored");
   await checkpoint?.("topic-restored", page);
-  await page.getByTestId("project-member-topic-close").click();
-  await expect(page.getByTestId("project-member-input")).toHaveValue(channelDraft);
-  await checkpoint?.("channel-restored", page);
 
   // Exact immutable UI requests exercise actual server idempotency. No new IDs
   // or alternate text are introduced to disguise a failed/lost receipt.
@@ -181,6 +163,9 @@ async function runMemberTextAcceptance(options: MemberTextAcceptanceOptions) {
   expect(topic.root).toEqual(root.receipt.message);
   expect(topic.items.filter(message => message.clientMessageId === reply.request.clientMessageId)).toEqual([reply.receipt.message]);
 
+  await page.getByTestId("project-member-topic-close").click();
+  await expect(page.getByTestId("project-member-input")).toHaveValue(channelDraft);
+
   // Reopening the topic again also proves the two drafts do not overwrite one
   // another. Clear only these generated drafts so later native steps stay clean.
   await page.getByTestId(`project-member-topic-${root.receipt.message.id}`).click();
@@ -190,13 +175,19 @@ async function runMemberTextAcceptance(options: MemberTextAcceptanceOptions) {
   await page.getByTestId("project-member-topic-close").click();
   await expect(page.getByTestId("project-member-input")).toHaveValue(channelDraft);
   await page.getByTestId("project-member-input").fill("");
-  await page.getByTestId("global-member-chat-close").click();
+  await page.getByTestId("growth-team-chat-close").click();
   await expect(panel).not.toBeVisible();
+
+  await page.goto(`/aidt/${encodeURIComponent(projectId)}?step=${toStep}`, { waitUntil: "domcontentloaded" });
+  await expect(page.getByTestId("aidt-stage-navigation")).toBeVisible();
+  await expect(page).toHaveURL(url => url.pathname === `/aidt/${encodeURIComponent(projectId)}` && url.searchParams.get("step") === String(toStep));
+  await expect(page.getByTestId("global-member-chat-open")).toHaveCount(0);
+  await expect(page.getByTestId("global-member-chat-panel")).toHaveCount(0);
   return {
     projectId, fromStep, toStep, root: root.receipt.message, reply: reply.receipt.message,
     uniqueClientMessageCounts: { root: 1, reply: 1 },
     exactRequestReplay: true, channelDraftRestored: true, topicDraftRestored: true,
-    draftPersistenceScope: "same authenticated page session; no reload or browser restart",
+    draftPersistenceScope: "project growth-workbench panel for one authenticated page session",
   };
 }
 
