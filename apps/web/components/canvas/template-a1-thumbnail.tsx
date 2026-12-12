@@ -33,8 +33,8 @@ import { PAPER_SIZE_MM, A1_MARGIN_MM } from "@/lib/canvas/explicit-template-layo
  * 颜色」——绝对定位的色块就够了。
  */
 
-/** 文本类区块（短文本/长文本）用浅灰——它们不是贴纸，没有 tone 语义。 */
-const TEXT_BLOCK_COLOR = "#FAF9F6";
+/** 文本类区块（短文本/长文本）用暖灰——保证在白底缩略图上具备清晰层级与辨识度。 */
+const TEXT_BLOCK_COLOR = "#EFECE6";
 
 interface ThumbBox {
   readonly key: string;
@@ -69,7 +69,7 @@ export function TemplateA1Thumbnail({ template }: { readonly template: CanvasTem
         {boxes.map((b) => (
           <div
             key={b.key}
-            className="absolute rounded-control border border-border-subtle"
+            className="absolute overflow-hidden rounded-control border border-border/75 shadow-[inset_0_2px_0_rgba(15,23,42,0.08)]"
             style={{
               left: `${b.leftPct}%`,
               top: `${b.topPct}%`,

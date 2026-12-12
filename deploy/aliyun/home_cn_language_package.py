@@ -151,7 +151,27 @@ def build_cn_package(source, destination):
     css.write_text('.cn-icp { margin: 1rem auto; padding: 0 1rem; text-align: center; '
                    'font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }\n'
                    '.cn-icp a { display: inline-flex; align-items: center; '
-                   'min-height: 44px; max-width: 100%; color: inherit; }\n')
+                   'min-height: 44px; max-width: 100%; color: inherit; }\n'
+                   '.lang-hint { left: auto !important; right: 16px !important; '
+                   'bottom: 14px !important; transform: none !important; max-width: calc(100vw - 32px); }\n')
+    well_known = destination / '.well-known'
+    well_known.mkdir(parents=True, exist_ok=True)
+    release_marker = well_known / 'workspacex-release.json'
+    if not release_marker.exists():
+        import datetime, subprocess
+        try:
+            git_sha = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True, stderr=subprocess.DEVNULL).strip()
+        except Exception:
+            git_sha = 'unknown'
+        release_marker.write_text(
+            json.dumps({
+                'commit': git_sha,
+                'sourceCommit': git_sha,
+                'origin': ORIGIN,
+                'appOrigin': APP_ORIGIN,
+                'builtAt': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
+            }, ensure_ascii=False, indent=2) + '\n'
+        )
     redirects = destination / '_redirects'
     lines = redirects.read_text().splitlines()
     lines = [line for line in lines if not re.match(r'^/en(?:\s|/\*)', line)]

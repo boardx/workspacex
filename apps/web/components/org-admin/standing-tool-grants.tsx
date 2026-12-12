@@ -4,6 +4,7 @@ import * as React from "react";
 import { useI18n } from "@/lib/i18n/provider";
 import { ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { StateShell, type UiState } from "@/components/state/state-shell";
 import { ApiError } from "@/lib/api-client";
 import {
@@ -37,6 +38,17 @@ export function StandingToolGrantsSection(): JSX.Element {
   const [rows, setRows] = React.useState<StandingToolGrantsOut>([]);
   const [busyId, setBusyId] = React.useState<string | null>(null);
   const [error, setError] = React.useState<"missing" | "failed" | null>(null);
+  const [searchQuery, setSearchQuery] = React.useState("");
+
+  const filteredRows = React.useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return rows;
+    return rows.filter(
+      (r) =>
+        r.toolName.toLowerCase().includes(q)
+        || (r.grantedByUserId ?? "").toLowerCase().includes(q),
+    );
+  }, [rows, searchQuery]);
 
   const load = React.useCallback(async () => {
     setState("loading");
@@ -88,8 +100,19 @@ export function StandingToolGrantsSection(): JSX.Element {
             {t("orgProfile.grantsEmpty")}
           </p>
         ) : (
-          <ul className="flex flex-col gap-2">
-            {rows.map((row) => (
+          <div className="flex flex-col gap-2.5">
+            {rows.length > 3 && (
+              <Input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={locale === "zh-CN" ? "按工具名或授权人搜索…" : "Filter by tool or approver…"}
+                aria-label={locale === "zh-CN" ? "搜索长期工具授权" : "Filter standing tool grants"}
+                data-testid="standing-tool-grants-search"
+                className="max-w-xs"
+              />
+            )}
+            <ul className="flex flex-col gap-2">
+            {filteredRows.map((row) => (
               <li
                 key={row.grantId}
                 data-testid="standing-tool-grant-row"
@@ -113,6 +136,7 @@ export function StandingToolGrantsSection(): JSX.Element {
               </li>
             ))}
           </ul>
+          </div>
         )}
         {error ? <p role="alert" className="text-12 text-destructive">{t(error === "missing" ? "orgProfile.grantMissing" : "orgProfile.revokeFailed")}</p> : null}
       </StateShell>

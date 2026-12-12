@@ -234,7 +234,7 @@ export function TaskNotifications({
                   type="button"
                   size="sm"
                   variant="ghost"
-                  className="h-7 gap-1 px-1.5 text-[11px] text-muted-foreground hover:text-foreground"
+                  className="h-7 gap-1 px-1.5 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
                   data-testid="notifications-mark-all-read-header"
                   disabled={center.busy}
                   title={t("notifications.markAllRead")}
