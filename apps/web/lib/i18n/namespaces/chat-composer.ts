@@ -76,7 +76,7 @@ export const chatComposerZhCN = {
   "chatComposer.escapeRecording": "按 Esc 停止录音",
   "chatComposer.empty": "请先输入任务目标",
   "chatComposer.recording": "正在录音，请先点「停止」再发送",
-  "chatComposer.permission": "发送权限尚未确认或不可用",
+  "chatComposer.permission": "正在确认发送权限，或当前对话环境尚未就绪（本地版可在顶部「模型管理」确认模型）",
   "chatComposer.uploadingSend": "附件正在上传，请等待上传完成后再发送",
   "chatComposer.voiceConnecting": "正在连接语音识别",
   "chatComposer.voiceConnectingHint": "请稍候，正在申请麦克风并建立连接",

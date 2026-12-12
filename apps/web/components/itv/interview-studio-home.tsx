@@ -264,7 +264,21 @@ function HistoryContent({ state, onChanged, filtered, onClearFilters, onRetry, p
   const { t } = useI18n();
   if (state.kind === "loading") return <StatePanel>{t("itv.history.loading")}</StatePanel>;
   if (state.kind === "error") return <StatePanel testId="itv-history-error"><p>{t("itv.history.error")}</p><ActionButton variant="outline" className="mt-4" onClick={onRetry}>{t("itv.history.retry")}</ActionButton></StatePanel>;
-  if (state.items.length === 0) return <StatePanel testId="itv-history-empty"><p>{filtered ? t("itv.history.filterEmpty") : t("itv.history.empty")}</p>{filtered ? <ActionButton variant="outline" className="mt-4" onClick={onClearFilters}>{t("itv.clearFilters")}</ActionButton> : null}</StatePanel>;
+  if (state.items.length === 0) return (
+    <StatePanel testId="itv-history-empty">
+      <p>{filtered ? t("itv.history.filterEmpty") : t("itv.history.empty")}</p>
+      {filtered ? (
+        <ActionButton variant="outline" className="mt-4" onClick={onClearFilters}>{t("itv.clearFilters")}</ActionButton>
+      ) : (
+        <ActionButton asChild variant="primary" className="mt-4">
+          <Link href={withProjectId("/itv/new", projectId)}>
+            <Plus className="size-4" aria-hidden />
+            {t("itv.new")}
+          </Link>
+        </ActionButton>
+      )}
+    </StatePanel>
+  );
   return (
     <div className={RESOURCE_GRID_CLASS}>
       {state.items.map((item) => <HistoryCard projectId={projectId} key={item.interviewId} item={item} onChanged={onChanged} />)}

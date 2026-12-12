@@ -166,7 +166,10 @@ function SessionAppShell({
 function SessionState({ testId, children }: { testId: string; children: React.ReactNode }) {
   return (
     <div data-testid={testId} className="flex h-dvh items-center justify-center bg-background p-6 text-13 text-muted-foreground">
-      <div className="flex flex-col items-center gap-3">{children}</div>
+      <div className="flex w-full max-w-xs flex-col items-center gap-3 rounded-2xl border border-border/60 bg-card/70 px-6 py-7 shadow-sm backdrop-blur">
+        <div className="h-8 w-8 animate-pulse rounded-xl bg-primary/15 ring-1 ring-primary/25" aria-hidden />
+        <div className="flex flex-col items-center gap-2 text-center">{children}</div>
+      </div>
     </div>
   );
 }

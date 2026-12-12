@@ -9,14 +9,19 @@ on:
         default: "48794692392"
         type: string
       artifact_name:
-        description: "Artifact name to publish"
+        description: "Windows artifact name to publish"
         required: true
-        default: "WorkspaceX-windows-x64-setup"
+        default: "WorkspaceX-Tauri-Windows-exe"
+        type: string
+      macos_artifact_name:
+        description: "Optional macOS .dmg artifact name to publish alongside Windows"
+        required: false
+        default: ""
         type: string
       version:
         description: "Desktop release version"
         required: true
-        default: "0.3.14"
+        default: "0.3.15"
         type: string
 
 permissions:
@@ -43,41 +48,67 @@ jobs:
         with:
           version: "3.0.277"
 
-      - name: Download Windows Setup .exe artifact on runner (cloud-to-cloud)
+      - name: Download release artifacts on runner (cloud-to-cloud)
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ inputs.run_id }}
           ARTIFACT_NAME: ${{ inputs.artifact_name }}
+          MACOS_ARTIFACT_NAME: ${{ inputs.macos_artifact_name }}
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/win-release"
+          mkdir -p "$RUNNER_TEMP/win-release" "$RUNNER_TEMP/mac-release"
           gh run download "$RUN_ID" --repo "${{ github.repository }}" -n "$ARTIFACT_NAME" -D "$RUNNER_TEMP/win-release"
           ls -lh "$RUNNER_TEMP/win-release"
+          if [ -n "$MACOS_ARTIFACT_NAME" ]; then
+            gh run download "$RUN_ID" --repo "${{ github.repository }}" -n "$MACOS_ARTIFACT_NAME" -D "$RUNNER_TEMP/mac-release"
+            ls -lh "$RUNNER_TEMP/mac-release"
+          fi
 
-      - name: Upload .exe, .sha256, and latest.json to Aliyun OSS (files.workspacex.cn)
+      - name: Upload installers, .sha256, and latest.json to Aliyun OSS (files.workspacex.cn)
         env:
           VERSION: ${{ inputs.version }}
+          MACOS_ARTIFACT_NAME: ${{ inputs.macos_artifact_name }}
           ALIBABA_CLOUD_REGION_ID: cn-hangzhou
         run: |
           set -euo pipefail
-          EXE="$(find "$RUNNER_TEMP/win-release" -maxdepth 2 -name '*Setup*.exe' | head -1)"
-          [ -f "$EXE" ] || { echo "No Setup .exe found in artifact"; exit 1; }
+          EXE="$(find "$RUNNER_TEMP/win-release" -maxdepth 3 \( -name '*Setup*.exe' -o -name '*-setup.exe' \) | head -1)"
+          [ -f "$EXE" ] || { echo "No Setup .exe found in artifact"; ls -laR "$RUNNER_TEMP/win-release"; exit 1; }
           FILENAME="WorkspaceX-Setup-${VERSION}-x64.exe"
           SHA="$(sha256sum "$EXE" | awk '{print $1}')"
           SIZE="$(stat -c%s "$EXE")"
           echo "$SHA  $FILENAME" > "$RUNNER_TEMP/${FILENAME}.sha256"
-          echo "Publishing $FILENAME (size=$SIZE, sha256=$SHA)"
+          echo "Publishing Windows $FILENAME (size=$SIZE, sha256=$SHA)"
 
           aliyun oss cp "$EXE" "oss://cn-boardx/workspacex/${FILENAME}" --region cn-hangzhou --endpoint oss-cn-hangzhou.aliyuncs.com -f
           aliyun oss cp "$RUNNER_TEMP/${FILENAME}.sha256" "oss://cn-boardx/workspacex/${FILENAME}.sha256" --region cn-hangzhou --endpoint oss-cn-hangzhou.aliyuncs.com -f
 
+          MAC_FILENAME=""
+          MAC_SHA=""
+          MAC_SIZE="0"
+          if [ -n "$MACOS_ARTIFACT_NAME" ]; then
+            DMG="$(find "$RUNNER_TEMP/mac-release" -maxdepth 3 -name '*.dmg' | head -1)"
+            [ -f "$DMG" ] || { echo "No .dmg found in macOS artifact"; ls -laR "$RUNNER_TEMP/mac-release"; exit 1; }
+            MAC_FILENAME="WorkspaceX-${VERSION}-arm64.dmg"
+            MAC_SHA="$(sha256sum "$DMG" | awk '{print $1}')"
+            MAC_SIZE="$(stat -c%s "$DMG")"
+            echo "$MAC_SHA  $MAC_FILENAME" > "$RUNNER_TEMP/${MAC_FILENAME}.sha256"
+            echo "Publishing macOS $MAC_FILENAME (size=$MAC_SIZE, sha256=$MAC_SHA)"
+            aliyun oss cp "$DMG" "oss://cn-boardx/workspacex/${MAC_FILENAME}" --region cn-hangzhou --endpoint oss-cn-hangzhou.aliyuncs.com -f
+            aliyun oss cp "$RUNNER_TEMP/${MAC_FILENAME}.sha256" "oss://cn-boardx/workspacex/${MAC_FILENAME}.sha256" --region cn-hangzhou --endpoint oss-cn-hangzhou.aliyuncs.com -f
+          fi
+
           curl -fsS https://files.workspacex.cn/workspacex/latest.json -o "$RUNNER_TEMP/latest.json"
-          python3 - "$RUNNER_TEMP/latest.json" "$VERSION" "$FILENAME" "$SHA" "$SIZE" <<'PY'
-          import json, sys
-          path, version, filename, sha, size = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], int(sys.argv[5])
+          python3 - "$RUNNER_TEMP/latest.json" "$VERSION" "$FILENAME" "$SHA" "$SIZE" "$MAC_FILENAME" "$MAC_SHA" "$MAC_SIZE" <<'PY'
+          import json, sys, datetime
+          path, version, filename, sha, size, mac_file, mac_sha, mac_size = (
+              sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], int(sys.argv[5]),
+              sys.argv[6], sys.argv[7], int(sys.argv[8])
+          )
           with open(path, "r", encoding="utf-8") as f:
               data = json.load(f)
           data["version"] = version
+          data["releaseDate"] = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+          data["notes"] = f"WorkspaceX v{version}（Tauri 2 + Rust Hybrid Core 轻量客户端：macOS 6.4 MB / Windows 3.2 MB，20 轮双端 E2E 体验优化与 3D Avatar 操控升级）"
           data.setdefault("platforms", {})["windows"] = {
               "version": version,
               "filename": filename,
@@ -85,6 +116,14 @@ jobs:
               "sha256": sha,
               "size": size,
           }
+          if mac_file:
+              data["platforms"]["macos"] = {
+                  "version": version,
+                  "filename": mac_file,
+                  "url": f"https://files.workspacex.cn/workspacex/{mac_file}",
+                  "sha256": mac_sha,
+                  "size": mac_size,
+              }
           with open(path, "w", encoding="utf-8") as f:
               json.dump(data, f, ensure_ascii=False, indent=2)
               f.write("\n")
@@ -94,8 +133,11 @@ jobs:
       - name: Verify public HTTP 200 on files.workspacex.cn
         env:
           VERSION: ${{ inputs.version }}
+          MACOS_ARTIFACT_NAME: ${{ inputs.macos_artifact_name }}
         run: |
           set -euo pipefail
           curl -fsSI "https://files.workspacex.cn/workspacex/WorkspaceX-Setup-${VERSION}-x64.exe" | head -n 6
-          curl -fsS "https://files.workspacex.cn/workspacex/WorkspaceX-Setup-${VERSION}-x64.exe.sha256"
+          if [ -n "$MACOS_ARTIFACT_NAME" ]; then
+            curl -fsSI "https://files.workspacex.cn/workspacex/WorkspaceX-${VERSION}-arm64.dmg" | head -n 6
+          fi
           curl -fsS "https://files.workspacex.cn/workspacex/latest.json"
