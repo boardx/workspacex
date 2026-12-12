@@ -28,6 +28,7 @@ import { cn } from "@/lib/utils";
 import type { HuddleSession, HuddleTheme } from "@/lib/workspace-messaging/api";
 import type { WorkspaceYjsClient } from "@/lib/workspace-messaging/yjs-client";
 import { useWorkspaceYjsEvent, useYjsHuddleWhiteboard, useYjsSharedNotes } from "@/lib/workspace-messaging/use-workspace-yjs";
+import { WebRtcVoiceMesh } from "@/lib/workspace-messaging/webrtc-voice-mesh";
 import { computeSpatialAudioGain } from "@/lib/workspace-messaging/audio-cues";
 import type { SpatialReactionBurst } from "./spatial-meeting-scene";
 import { UserPresenceAvatar } from "./presence-badge";
@@ -188,6 +189,41 @@ export function HuddleStage({
 
   const micAudioCtxRef = React.useRef<AudioContext | null>(null);
   const micRafRef = React.useRef<number | null>(null);
+  const voiceMeshRef = React.useRef<WebRtcVoiceMesh | null>(null);
+
+  // Connect real multi-party WebRtcVoiceMesh for 3D Huddle audio & keep peers synced
+  React.useEffect(() => {
+    if (!yjsClient) return;
+    const mesh = new WebRtcVoiceMesh(
+      session.roomId,
+      selfUserId,
+      yjsClient,
+      (speaking) => {
+        void onUpdateMe({ speaking });
+      },
+    );
+    const unsub = mesh.subscribe((st) => {
+      setAudioLevel(st.audioLevel);
+      if (st.errorMessage) setMediaNotice(st.errorMessage);
+    });
+    voiceMeshRef.current = mesh;
+    const peerIds = session.participants.map((p) => p.userId).filter((id) => id !== selfUserId);
+    void mesh.join(peerIds, { startMuted: muted });
+    return () => {
+      unsub();
+      voiceMeshRef.current = null;
+      mesh.leave();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session.roomId, selfUserId, yjsClient]);
+
+  const participantKey = session.participants.map((p) => p.userId).sort().join(",");
+  React.useEffect(() => {
+    if (!voiceMeshRef.current) return;
+    const peerIds = session.participants.map((p) => p.userId).filter((id) => id !== selfUserId);
+    voiceMeshRef.current.syncPeers(peerIds);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [participantKey, selfUserId]);
 
   const stopMicMeter = () => {
     if (micRafRef.current !== null) {
@@ -202,10 +238,16 @@ export function HuddleStage({
     localStreamRef.current = null;
   };
 
-  // Mic toggle with optional real Web Audio meter
+  // Mic toggle backed by WebRtcVoiceMesh (with local Web Audio meter fallback when mesh is unavailable)
   const toggleMic = async () => {
     const nextMuted = !muted;
     setMediaNotice(null);
+    if (voiceMeshRef.current) {
+      await voiceMeshRef.current.setMuted(nextMuted);
+      if (nextMuted) setAudioLevel(0);
+      await onUpdateMe({ muted: nextMuted, speaking: !nextMuted });
+      return;
+    }
     if (!nextMuted && typeof navigator !== "undefined" && navigator.mediaDevices?.getUserMedia) {
       try {
         stopMicMeter();

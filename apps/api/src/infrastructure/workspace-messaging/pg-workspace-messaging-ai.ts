@@ -73,6 +73,42 @@ function projectAction(row: ActionRow): z.infer<typeof AI.WorkspaceActionItem> {
   };
 }
 
+async function callConfiguredMessagingLlm(systemPrompt: string, userPrompt: string): Promise<string | null> {
+  const baseUrl = (
+    process.env.KERNEL_MODEL_BASE_URL
+    || process.env.OPENAI_BASE_URL
+    || (process.env.OLLAMA_HOST ? `${process.env.OLLAMA_HOST.replace(/\/$/, "")}/v1` : "")
+  ).replace(/\/$/, "");
+  const model = process.env.KERNEL_MODEL_ID || process.env.OLLAMA_CHAT_MODEL || "";
+  if (!baseUrl || !model) return null;
+  const apiKey = process.env.KERNEL_MODEL_API_KEY || process.env.OPENAI_API_KEY || "ollama";
+  try {
+    const res = await fetch(`${baseUrl}/chat/completions`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      signal: AbortSignal.timeout(8_000),
+      body: JSON.stringify({
+        model,
+        temperature: 0.3,
+        max_tokens: 600,
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userPrompt },
+        ],
+      }),
+    });
+    if (!res.ok) return null;
+    const json = (await res.json()) as { choices?: { message?: { content?: string } }[] };
+    const content = json.choices?.[0]?.message?.content?.trim();
+    return content && content.length > 0 ? content : null;
+  } catch {
+    return null;
+  }
+}
+
 export class PgWorkspaceMessagingAi implements WorkspaceMessagingAiService {
   constructor(
     private readonly db: DatabasePort,
@@ -199,11 +235,27 @@ export class PgWorkspaceMessagingAi implements WorkspaceMessagingAiService {
   }
 
   async rewriteDraft(input: z.infer<typeof AI.aiOperations.rewriteDraft.in>) {
-    return { rewritten: rewriteDraftText(input.text, input.tone), tone: input.tone };
+    const toneGuide: Record<z.infer<typeof AI.AiRewriteTone>, string> = {
+      professional: "Rewrite in a clear, concise, professional business tone in the same language.",
+      concise: "Shorten to the core conclusion in 1-2 crisp sentences in the same language.",
+      friendly: "Rewrite in a warm, collaborative team tone in the same language.",
+      bilingual: "Output the original message followed by a natural, accurate English/Chinese bilingual translation.",
+      bullets: "Rewrite as concise bullet points (• ...) in the same language.",
+    };
+    const llm = await callConfiguredMessagingLlm(
+      `${toneGuide[input.tone]} Return ONLY the rewritten message text with no preamble.`,
+      input.text,
+    );
+    return { rewritten: llm ?? rewriteDraftText(input.text, input.tone), tone: input.tone };
   }
 
   async translateText(input: z.infer<typeof AI.aiOperations.translateText.in>) {
-    return { translated: translateMessageText(input.text, input.targetLang), targetLang: input.targetLang };
+    const targetName = input.targetLang === "en" ? "natural English" : "natural Simplified Chinese";
+    const llm = await callConfiguredMessagingLlm(
+      `Translate the user's message accurately into ${targetName}. Preserve technical terms, URLs, and @mentions. Return ONLY the translated text.`,
+      input.text,
+    );
+    return { translated: llm ?? translateMessageText(input.text, input.targetLang), targetLang: input.targetLang };
   }
 
   async askRoomAgent(actor: Principal, input: z.infer<typeof AI.aiOperations.askRoomAgent.in>) {
@@ -211,7 +263,15 @@ export class PgWorkspaceMessagingAi implements WorkspaceMessagingAiService {
       await this.requireRoomAccess(session, actor, input.roomId);
       return this.loadRecentContext(session, actor.orgId, input.roomId, 50);
     });
-    const answer = synthesizeRoomAgentAnswer(input.prompt, ctx);
+    const transcript = ctx
+      .slice(-25)
+      .map((m) => `${m.authorDisplayName}: ${m.text.slice(0, 300)}`)
+      .join("\n");
+    const llm = await callConfiguredMessagingLlm(
+      "You are WorkspaceX AI assistant inside a team room. Answer concisely and accurately grounded strictly in the provided room messages. Reply in the same language as the user prompt.",
+      `Room messages:\n${transcript || "(no prior messages)"}\n\nQuestion: ${input.prompt}`,
+    );
+    const answer = llm ? `✨ ${llm}` : synthesizeRoomAgentAnswer(input.prompt, ctx);
     const posted = await this.messaging.sendMessage(actor, {
       roomId: input.roomId,
       clientMessageId: randomUUID(),
