@@ -150,9 +150,9 @@ export function SkillUrlImportPanel({ onImported }: { onImported(): Promise<bool
 
   return (
     <Card data-testid="skill-url-import-panel">
-      <CardHeader className="pb-2">
+      <CardHeader className="px-4 py-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-col gap-1">
+          <div className="flex flex-col gap-0.5">
             <CardTitle className="text-13">从 URL 导入 Skill</CardTitle>
             <CardDescription className="text-11">
               服务端会抓取该地址并落成一个新 skill 版本；出站地址受 SSRF 门限制，失败会如实告诉你原因。
@@ -166,12 +166,12 @@ export function SkillUrlImportPanel({ onImported }: { onImported(): Promise<bool
             onClick={() => setOpen((v) => !v)}
           >
             <Link2 aria-hidden className="h-3.5 w-3.5" />
-            从 URL 导入
+            {open ? "收起导入" : "从 URL 导入"}
           </Button>
         </div>
       </CardHeader>
       {open ? (
-        <CardContent className="flex flex-col gap-3 pt-0">
+        <CardContent className="flex flex-col gap-2 px-4 pb-3 pt-0">
           <div className="flex items-center gap-1" role="tablist" aria-label="导入模式">
             <Button
               size="sm"

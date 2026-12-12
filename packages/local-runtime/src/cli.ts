@@ -62,7 +62,8 @@ if (cmd === "doctor") {
   const bundleAsrModelsDir = flag("asr-bundle");
   const bundleBinDir = flag("bundle-bin");
   const bundlePythonDir = flag("bundle-python");
-  const stack = await up({ config: c, webMode, pullModel: !process.argv.includes("--no-pull"), ...(bundleModelsDir ? { bundleModelsDir: resolve(bundleModelsDir) } : {}), ...(bundleAsrModelsDir ? { bundleAsrModelsDir: resolve(bundleAsrModelsDir) } : {}), ...(bundleBinDir ? { bundleBinDir: resolve(bundleBinDir) } : {}), ...(bundlePythonDir ? { bundlePythonDir: resolve(bundlePythonDir) } : {}) });
+  const pullModel = process.argv.includes("--pull") && !process.argv.includes("--no-pull");
+  const stack = await up({ config: c, webMode, pullModel, ...(bundleModelsDir ? { bundleModelsDir: resolve(bundleModelsDir) } : {}), ...(bundleAsrModelsDir ? { bundleAsrModelsDir: resolve(bundleAsrModelsDir) } : {}), ...(bundleBinDir ? { bundleBinDir: resolve(bundleBinDir) } : {}), ...(bundlePythonDir ? { bundlePythonDir: resolve(bundlePythonDir) } : {}) });
   console.log("\n✅ WorkspaceX Local 已启动");
   console.log(`   打开：${stack.urls.web}`);
   console.log(`   登录：${stack.login.email} / ${stack.login.password}`);

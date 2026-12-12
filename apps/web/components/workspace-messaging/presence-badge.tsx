@@ -5,6 +5,7 @@ import { Wifi, WifiOff, RefreshCw, Sparkles, Circle } from "lucide-react";
 import type { WorkspacePresence } from "@repo/contracts/workspace-messaging";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useEdition } from "@/lib/edition";
 import { cn } from "@/lib/utils";
 import type { YjsConnectionState } from "@/lib/workspace-messaging/yjs-client";
 
@@ -108,6 +109,8 @@ export function YjsConnectionBadge({
   state: YjsConnectionState;
   onReconnect: () => void;
 }) {
+  const isLocalEdition = useEdition() === "local";
+  const isLocalStandby = isLocalEdition && state === "offline";
   const label =
     state === "connected"
       ? "Yjs 实时同步"
@@ -115,7 +118,9 @@ export function YjsConnectionBadge({
         ? "正在连接…"
         : state === "reconnecting"
           ? "正在重连…"
-          : "离线模式";
+          : isLocalStandby
+            ? "本地优先模式"
+            : "离线模式";
 
   return (
     <div className="flex items-center gap-1.5" data-testid="yjs-connection-badge" data-state={state}>
@@ -124,9 +129,11 @@ export function YjsConnectionBadge({
           "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium",
           state === "connected"
             ? "bg-success/10 text-success"
-            : state === "offline"
-              ? "bg-destructive/10 text-destructive"
-              : "bg-warning/10 text-warning",
+            : isLocalStandby
+              ? "bg-primary/10 text-primary"
+              : state === "offline"
+                ? "bg-destructive/10 text-destructive"
+                : "bg-warning/10 text-warning",
         )}
       >
         {state === "connected" ? (
