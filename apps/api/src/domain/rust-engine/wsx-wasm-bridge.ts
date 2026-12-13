@@ -239,7 +239,7 @@ export async function loadWsxRustEngine(options?: {
 
   const defaultWasmPath = resolve(
     process.cwd(),
-    "../../packages/rust-engine/dist/wsx_engine.wasm",
+    "../../packages/rust-engine/wasm/wsx_engine.wasm",
   );
   const targetPath = options?.wasmPath ?? defaultWasmPath;
 
