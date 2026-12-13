@@ -45,12 +45,14 @@ export interface ProjectLayerInput {
   /** One facilitator instance among several may hold final say (O-03) */
   readonly isHost?: boolean;
   /**
-   * #4584：这个项目层身份来自哪一类容器。省略 = `workshop`（本字段出现之前的全部调用方）。
+   * #4584: which container kind this project-layer identity comes from. Omitted = `workshop`
+   * (all callers prior to this field).
    *
-   * 非工作坊（`general`）容器的两档身份被映射到四角色里的某一行（`role`），但**只**在
-   * `NON_WORKSHOP_CONTAINER_ACTIONS` 白名单之内生效——议程、分组、现场参与、工作坊名单
-   * 对它们恒关（`project-role-matrix.ts` 的 `containerAllows`）。容器种类写在输入上、在
-   * 这里统一判，就不必在每个用例里写 `kind === "general"` 分叉。
+   * Non-workshop (`general`) container tiers map to a row in the four-role matrix (`role`),
+   * but ONLY take effect within the `NON_WORKSHOP_CONTAINER_ACTIONS` whitelist — agenda,
+   * grouping, live participation, and workshop roster actions are always closed for them
+   * (`containerAllows` in `project-role-matrix.ts`). Carrying `containerKind` on the input
+   * and evaluating it centrally avoids scattering `kind === "general"` branches across use cases.
    */
   readonly containerKind?: ContainerKind;
 }
@@ -145,9 +147,10 @@ export function decide(input: DecisionInput): PermissionDecision {
 }
 
 /**
- * 项目层「这个身份能不能做这个动作」的唯一表达：有角色 ∧ 动作已声明 ∧ 角色矩阵允许 ∧
- * 容器种类允许（#4584）。`decide()` 用它；不经 `decide()` 的两层 OR 门
- * （`application/project/member-authorization.ts`）也用它，而不是自己再拼一遍 `roleAllows`。
+ * Single expression for whether a project-layer identity may perform an action: has role AND
+ * action is known AND role matrix allows AND container kind allows (#4584). Used by `decide()`
+ * as well as two-layer OR gates outside `decide()` (`application/project/member-authorization.ts`),
+ * rather than re-assembling `roleAllows` separately.
  */
 export function projectLayerAllows(project: ProjectLayerInput, action: string): boolean {
   return (
