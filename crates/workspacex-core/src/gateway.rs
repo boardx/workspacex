@@ -124,6 +124,189 @@ fn is_websocket_upgrade(req: &Request) -> bool {
         .unwrap_or(false)
 }
 
+#[derive(serde::Deserialize)]
+struct ModelPullRequest {
+    model: String,
+}
+
+#[derive(serde::Deserialize)]
+struct LocalChatMessage {
+    role: String,
+    content: String,
+}
+
+#[derive(serde::Deserialize)]
+struct LocalChatRequest {
+    model: Option<String>,
+    messages: Vec<LocalChatMessage>,
+}
+
+const RECOMMENDED_LOCAL_MODEL: &str = "qwen3.5:4b";
+
+fn ollama_base_url() -> String {
+    std::env::var("OLLAMA_HOST")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .map(|s| {
+            if s.starts_with("http://") || s.starts_with("https://") {
+                s.trim_end_matches('/').to_string()
+            } else {
+                format!("http://{}", s.trim_end_matches('/'))
+            }
+        })
+        .unwrap_or_else(|| "http://127.0.0.1:11434".to_string())
+}
+
+async fn core_models_status(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
+    let base = ollama_base_url();
+    let url = format!("{base}/api/tags");
+    match state
+        .client
+        .get(&url)
+        .timeout(Duration::from_secs(2))
+        .send()
+        .await
+    {
+        Ok(resp) if resp.status().is_success() => {
+            let parsed = resp.json::<serde_json::Value>().await.unwrap_or_else(|_| json!({}));
+            let models: Vec<String> = parsed
+                .get("models")
+                .and_then(|v| v.as_array())
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|m| m.get("name").and_then(|n| n.as_str()).map(|s| s.to_string()))
+                        .collect()
+                })
+                .unwrap_or_default();
+            let has_recommended = models
+                .iter()
+                .any(|m| m == RECOMMENDED_LOCAL_MODEL || m.starts_with("qwen"));
+            Json(json!({
+                "ok": true,
+                "ollama_running": true,
+                "ollama_url": base,
+                "models": models,
+                "recommended_model": RECOMMENDED_LOCAL_MODEL,
+                "has_recommended": has_recommended,
+            }))
+        }
+        _ => Json(json!({
+            "ok": true,
+            "ollama_running": false,
+            "ollama_url": base,
+            "models": [],
+            "recommended_model": RECOMMENDED_LOCAL_MODEL,
+            "has_recommended": false,
+        })),
+    }
+}
+
+async fn core_models_pull(
+    State(state): State<Arc<GatewayState>>,
+    Json(body): Json<ModelPullRequest>,
+) -> impl IntoResponse {
+    let model = body.model.trim().to_string();
+    if model.is_empty() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": "model is required" })),
+        )
+            .into_response();
+    }
+    let url = format!("{}/api/pull", ollama_base_url());
+    match state
+        .client
+        .post(&url)
+        .timeout(Duration::from_secs(600))
+        .json(&json!({ "name": model, "stream": false }))
+        .send()
+        .await
+    {
+        Ok(resp) if resp.status().is_success() => Json(json!({
+            "ok": true,
+            "model": model,
+            "status": "installed"
+        }))
+        .into_response(),
+        Ok(resp) => (
+            StatusCode::BAD_GATEWAY,
+            Json(json!({
+                "ok": false,
+                "error": format!("ollama returned HTTP {}", resp.status().as_u16())
+            })),
+        )
+            .into_response(),
+        Err(e) => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({
+                "ok": false,
+                "error": format!("无法连接本机 Ollama 服务: {e}")
+            })),
+        )
+            .into_response(),
+    }
+}
+
+async fn core_models_chat(
+    State(state): State<Arc<GatewayState>>,
+    Json(body): Json<LocalChatRequest>,
+) -> impl IntoResponse {
+    let model = body
+        .model
+        .filter(|m| !m.trim().is_empty())
+        .unwrap_or_else(|| RECOMMENDED_LOCAL_MODEL.to_string());
+    let messages: Vec<serde_json::Value> = body
+        .messages
+        .into_iter()
+        .map(|m| json!({ "role": m.role, "content": m.content }))
+        .collect();
+    let url = format!("{}/api/chat", ollama_base_url());
+    match state
+        .client
+        .post(&url)
+        .timeout(Duration::from_secs(120))
+        .json(&json!({
+            "model": model,
+            "messages": messages,
+            "stream": false
+        }))
+        .send()
+        .await
+    {
+        Ok(resp) if resp.status().is_success() => {
+            let parsed = resp.json::<serde_json::Value>().await.unwrap_or_else(|_| json!({}));
+            let reply = parsed
+                .get("message")
+                .and_then(|m| m.get("content"))
+                .and_then(|c| c.as_str())
+                .unwrap_or("")
+                .to_string();
+            Json(json!({
+                "ok": true,
+                "model": model,
+                "reply": reply,
+            }))
+            .into_response()
+        }
+        Ok(resp) => (
+            StatusCode::BAD_GATEWAY,
+            Json(json!({
+                "ok": false,
+                "error": format!("本地模型返回 HTTP {}", resp.status().as_u16())
+            })),
+        )
+            .into_response(),
+        Err(e) => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({
+                "ok": false,
+                "error": format!("本地模型暂不可用: {e}")
+            })),
+        )
+            .into_response(),
+    }
+}
+
 async fn core_health(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
     Json(json!({
         "ok": true,
@@ -448,6 +631,9 @@ pub async fn start_gateway(config: CoreConfig) -> io::Result<GatewayHandle> {
         .route("/_core/status", get(core_status))
         .route("/_core/update-check", get(core_update_check))
         .route("/_core/mode", get(core_get_mode).post(core_set_mode))
+        .route("/_core/models/status", get(core_models_status))
+        .route("/_core/models/pull", axum::routing::post(core_models_pull))
+        .route("/_core/models/chat", axum::routing::post(core_models_chat))
         .fallback(dispatch_fallback)
         .with_state(state)
         .layer(cors);
