@@ -312,6 +312,12 @@ export class PgAgentRunRepository implements AgentRunStore {
   ): Promise<readonly PinnedSkillContent[]> {
     return this.db.withTenant(orgId, async (s) => {
       if (versionIds.length === 0) return [];
+      // Set app.current_user_id when a requester user is known so org-owned
+      // skills governed by skills_tenant RLS (creator_id = app.current_user_id)
+      // remain readable during chat runs and tool execution.
+      if (typeof viewer === "string" && viewer.trim().length > 0) {
+        await s.query("SELECT set_config('app.current_user_id', $1, true)", [viewer]);
+      }
       // #725: also read the Skill's `stable_name`/`name` -- the tool identity/description
       // `tool-definitions.ts` builds from a pinned Skill. Same join shape as before, one
       // more table (`skills`) for the two extra columns.

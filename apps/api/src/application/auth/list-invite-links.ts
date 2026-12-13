@@ -1,22 +1,24 @@
 /**
- * 管理面读：链接清单（含**使用者记录**）与名单条目。
+ * Admin-side read: invite link list (including **usage records**) and roster entries.
  *
- * ## 为什么这一条必须存在，而不是「等界面来了再说」
+ * ## Why this must exist now rather than "wait until the UI arrives"
  *
- * F15 的 `user_visible_behavior` 里有「`invite_link.used_by` 记录使用者与时间」。
- * 只写一列没人读得出来，等于没记：`used_by` 可以从头到尾是 NULL 而全部写路径都绿。
- * ⇒ 「能查出**是谁用的哪一条**」是这个用例，`invite-onetime-used-by.test.ts` 断言它。
+ * F15's `user_visible_behavior` includes "`invite_link.used_by` records the user and timestamp".
+ * Writing a column nobody can read is equivalent to not recording it: `used_by` could stay NULL
+ * forever while every write-path test stays green.
+ * ⇒ "Being able to query **who used which link**" is this use case, asserted by `invite-onetime-used-by.test.ts`.
  *
- * ⚠ 「呈现位置」（名单行内 / 链接卡片下 / 只落审计流水）是 domain.md `[待定 E]`，
- *   **未裁决**，而且它只影响界面、不影响数据模型（O-06 已闭合落点）。
- *   这里给的是**数据**，不是那个裁决。
+ * ⚠ "Display location" (in roster row / under link card / audit log only) is `[TBD E]` in `domain.md`,
+ *   **undecided**, and affects only the UI, not the data model (O-06 already closed the storage point).
+ *   This returns the **data**, not that UI decision.
  *
- * ## 为什么走 `discloseDecided` 而不是 `disclose`
+ * ## Why `discloseDecided` instead of `disclose`
  *
- * 与 `exportOrganization` 同型：一条邀请链接没有 `acl_bindings` 行，`authorize` 找不到绑定
- * 就退回宽松默认 scope，看见非空的组织角色，于是给**组织里的每一个人**放行——
- * 包括根本不在这个项目里的顾问，而清单里带着令牌明文。规则在 domain
- * （`decideInviteLinkManagement`），载荷经 `discloseDecided` 取出。
+ * Same shape as `exportOrganization`: an invite link has no `acl_bindings` row, so `authorize`
+ * finds no binding, falls back to the permissive default scope, sees a non-null org role, and
+ * allows **everyone in the org** -- including consultants not in the project, while the list
+ * contains plaintext tokens. The rule lives in domain (`decideInviteLinkManagement`), and the
+ * payload is unwrapped via `discloseDecided`.
  */
 import { decideInviteLinkManagement } from "../../domain/auth/invite-link";
 import type { OrgId } from "../../domain/org-id";
@@ -55,7 +57,7 @@ function decisionFor(deps: { ids: DecisionIdFactory }, input: ListInviteLinksInp
   });
 }
 
-/** 拒绝时把 domain 的 reasonCode 原样变成契约里的码——不在这里重新发明一遍。 */
+/** On denial, map the domain reasonCode verbatim to the contract code -- do not reinvent it here. */
 function denied(reasonCode: string | null): never {
   throw new OrgAdminError(
     reasonCode === "NO_ORG_MEMBERSHIP"
@@ -94,10 +96,11 @@ export async function listParticipantRoster(
 }
 
 /**
- * 「9 / 12 已确认」的两个数。
+ * The two numbers for "9 / 12 confirmed".
  *
- * ⚠ 分子分母都从**同一次读**里算，不是两次 count。两次 count 之间有人进场，
- *   界面上会出现 `13 / 12`——而那正是「随邀请与进场实时刷新」这句话最容易翻车的地方。
+ * ⚠ Both numerator and denominator are computed from the **same read**, not two separate counts.
+ *   If someone joins between two counts, the UI could display `13 / 12` -- the exact failure mode
+ *   of "refreshes in real time with invitations and attendance".
  */
 export function confirmedCounts(rows: readonly ParticipantRow[]): {
   readonly confirmed: number;

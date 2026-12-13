@@ -58,7 +58,19 @@ const LAYERS = Object.keys(ALLOWED);
  */
 // Localization has a small DI-only module so new wiring does not accumulate in KernelModule.
 // Enterprise composition is constrained by the dedicated financial-boundary checker.
-const COMPOSITION_ROOT = new Set(["main.ts", "kernel.module.ts", "billing.module.ts", "localization.module.ts", "enterprise-management.wiring.ts"]);
+const COMPOSITION_ROOT = new Set([
+  "main.ts",
+  "kernel.module.ts",
+  "kernel/kernel-identity.providers.ts",
+  "kernel/kernel-project-chat.providers.ts",
+  "kernel/kernel-agent-skill.providers.ts",
+  "kernel/kernel-research-interview.providers.ts",
+  "kernel/kernel-asset-canvas.providers.ts",
+  "kernel/kernel-knowledge-retrieval.providers.ts",
+  "billing.module.ts",
+  "localization.module.ts",
+  "enterprise-management.wiring.ts"
+]);
 
 /** Why a given dependency is forbidden -- written for the person reading the error. */
 const WHY = {

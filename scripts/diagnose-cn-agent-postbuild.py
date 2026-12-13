@@ -23,7 +23,7 @@ def execute(raw, source, output, env, command=d.run, save_command=d.run):
     p = c.validate_diagnostic_plan(a.decode(raw))
     a.require(p['controlRevision']==env.get('GITHUB_SHA'), 'DIAGNOSTIC_CONTROL_BINDING')
     d.phase('POSTBUILD_CONTROL')
-    for name in ('scripts/diagnose-cn-agent-postbuild.py', '.github/workflows/diagnose-cn-agent-postbuild.yml'):
+    for name in ('scripts/diagnose-cn-agent-postbuild.py',):
         a.require((ROOT/name).read_bytes()==command(['git','show',p['controlRevision']+':'+name],ROOT), 'DIAGNOSTIC_SCRIPT_BYTES')
     completed = {}
 

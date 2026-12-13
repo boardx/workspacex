@@ -1,5 +1,5 @@
 /**
- * `RunPreflightChecks` (F136) -- `uc-23-4` R3 第四项, domain I-22.
+ * `RunPreflightChecks` (F136) -- `uc-23-4` R3 item 4, domain I-22.
  *
  * Reads whatever governance has actually been persisted for `(assetKind, assetId)` (never a
  * default record -- an asset that has never been governed at all reads as "all four fields

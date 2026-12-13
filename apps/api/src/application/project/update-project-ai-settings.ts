@@ -1,14 +1,17 @@
 /**
- * B2-S5 `updateProjectAiSettings`（#4429）—— 整体替换一个项目的「AI 权限」来源集合。
+ * B2-S5 `updateProjectAiSettings` (#4429) -- Replace a project's entire set of "AI permission" sources.
  *
- * 写门复用 `authorizeManageMembers`（本项目引导师，或组织 lead / admin）——契约把这条操作的
- * 失败面列成与 `addProjectMember` 完全相同的四个码，就是这个判定的直接证据；不新造一个
- * 「能不能改 AI 权限」的判据（同 `update-project-tags.ts` 复用 `canManageProjectLifecycle` 的理由）。
- * #4584：同一个门，项目层动作换成 `settings.manage`（facilitator 同一行）——研究项目 / 用户洞察的
- * 负责人借用 facilitator 行，能过这一条，却过不了工作坊名单的 `member.manage`（容器白名单）。
+ * Write gate reuses `authorizeManageMembers` (project facilitator, or org lead / admin) -- the
+ * contract lists the exact same four error codes as `addProjectMember`, which is direct evidence of
+ * this rule; do not invent a new "can edit AI settings" predicate (same rationale as
+ * `update-project-tags.ts` reusing `canManageProjectLifecycle`).
+ * #4584: same gate, project-layer action changed to `settings.manage` (same facilitator row) --
+ * research/insight project owners share the facilitator row, passing this gate while still being
+ * blocked from workshop roster `member.manage` (container allowlist).
  *
- * ⚠ 整体替换语义：`allowedSources` 是替换后的全集，不是增量；空数组是合法值（全部关掉）。
- *   去重 + 按契约枚举顺序归一，落库与回显都是同一个规范形状。
+ * ⚠ Full-replacement semantics: `allowedSources` is the complete new set, not a delta; an empty
+ *   array is valid (disable all). Deduplicated and normalized into contract enum order so storage
+ *   and response share the same canonical shape.
  */
 import type { OrgId } from "../../domain/org-id";
 import type { IdentityRepository } from "../identity/ports";
@@ -29,7 +32,7 @@ export interface UpdateProjectAiSettingsInput {
   readonly allowedSources: readonly ProjectAiSourceKind[];
 }
 
-/** 去重并按契约枚举顺序排列——落库 / 回显 / 前端渲染三处同一个顺序。 */
+/** Deduplicate and sort in contract enum order -- storage, response, and frontend render all share one order. */
 export function normalizeAiSources(sources: readonly ProjectAiSourceKind[]): ProjectAiSourceKind[] {
   const wanted = new Set(sources);
   return ALL_PROJECT_AI_SOURCES.filter((k) => wanted.has(k));
@@ -55,8 +58,8 @@ export async function updateProjectAiSettings(
     case "upserted":
       return toProjectAiSettingsOutput(input.projectId, outcome.row);
     case "not-found":
-      // 组织 lead / admin 走路径②时不查项目角色，容器不存在只能在这里发现；
-      // 「没有这个项目」与「没有角色」必须不可分辨（`permission-decision.ts` 文件头）。
+      // Org lead / admin takes path #2 without checking project roles, so a missing container is only discovered here;
+      // "no such project" and "no role" must remain indistinguishable (see `permission-decision.ts` header).
       throw new ProjectError("NO_PROJECT_ROLE");
   }
 }

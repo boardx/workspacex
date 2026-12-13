@@ -66,7 +66,17 @@ describe("lint-arch-deps", () => {
     const list = /const COMPOSITION_ROOT = new Set\(\[([^\]]*)\]\)/.exec(src)?.[1] ?? "";
     const entries = JSON.parse(`[${list}]`) as string[];
     expect(entries.sort(), "every composition exemption requires explicit review").toEqual([
-      "billing.module.ts", "enterprise-management.wiring.ts", "kernel.module.ts", "localization.module.ts", "main.ts",
+      "billing.module.ts",
+      "enterprise-management.wiring.ts",
+      "kernel.module.ts",
+      "kernel/kernel-agent-skill.providers.ts",
+      "kernel/kernel-asset-canvas.providers.ts",
+      "kernel/kernel-identity.providers.ts",
+      "kernel/kernel-knowledge-retrieval.providers.ts",
+      "kernel/kernel-project-chat.providers.ts",
+      "kernel/kernel-research-interview.providers.ts",
+      "localization.module.ts",
+      "main.ts",
     ]);
   });
 });

@@ -1,17 +1,18 @@
 /**
- * 项目中枢 B2-S5（#4429）—— 设置页「AI 权限」的仓储口：哪些来源允许进入项目大脑。
+ * Project Hub B2-S5 (#4429) -- repository port for the settings page "AI Permissions": which sources may enter the project brain.
  *
- * 独立文件、独立 provider（同 `retention-policy-ports.ts` / `PROJECT_TAGS_REPOSITORY` 的做法）：
- * 侧表 `project_ai_settings` 一个项目至多一行，**没有行不是错误**——用例把它读成「默认全部允许」，
- * 仓储不替用例编一行默认值出来（那会让「谁在什么时候设过」这个事实消失）。
+ * Separate file and provider (same pattern as `retention-policy-ports.ts` / `PROJECT_TAGS_REPOSITORY`): side table
+ * `project_ai_settings` has at most one row per project, and **no row is not an error** -- the use case interprets it as
+ * "all allowed by default", while the repository does not fabricate a default row (which would erase the fact of "who
+ * configured it and when").
  *
- * ## 为什么 `find` 回 `Guarded<…>` 而 `upsert` 回裸行
+ * ## Why `find` returns `Guarded<...>` while `upsert` returns a bare row
  *
- *   · 读：这是一次向人披露租户数据的读路径，走 `permission-filter` 的正门——用例拿
- *     `authorize(read.published)` 的决策去 `discloseDecided`，忘了判权就是类型错误。
- *   · 写：返回值是**调用者自己刚提交的集合**加上 `updated_by = 调用者自己`（同
- *     `pg-project-tags-repository.ts` 「echo of the caller's own request」那条论证），
- *     不披露任何别人的内容；写权限由 `authorizeManageMembers` 在用例里先判，它抛错、不产决策对象。
+ *   - Read: discloses tenant data to a user, so it goes through `permission-filter` -- the use case unwraps via
+ *     `discloseDecided` using the `authorize(read.published)` decision, making forgotten authorization a type error.
+ *   - Write: returns the **caller's own submitted set** plus `updated_by = caller` (same "echo of the caller's own
+ *     request" argument as `pg-project-tags-repository.ts`), disclosing nothing owned by others; write authorization
+ *     runs first in the use case via `authorizeManageMembers`, which throws rather than returning a decision object.
  */
 import type { project } from "@repo/contracts";
 import type { z } from "zod";
@@ -37,11 +38,11 @@ export interface UpsertProjectAiSettingsCommand {
 
 export type UpsertProjectAiSettingsOutcome =
   | { readonly kind: "upserted"; readonly row: ProjectAiSettingsRow }
-  /** 容器不存在（或不属于这个组织）——用例映射成 `NO_PROJECT_ROLE`，与「没有角色」不可分辨。 */
+  /** Container does not exist (or does not belong to this org) -- use case maps to `NO_PROJECT_ROLE`, indistinguishable from having no role. */
   | { readonly kind: "not-found" };
 
 export interface ProjectAiSettingsRepository {
-  /** 没有行 ⇒ `null` 载荷（仍然经 guard 出门，由用例决定默认值）。 */
+  /** No row => `null` payload (still exits through guard; default values are decided by the use case). */
   find(orgId: OrgId, projectId: string): Promise<Guarded<ProjectAiSettingsRow | null>>;
   upsert(cmd: UpsertProjectAiSettingsCommand): Promise<UpsertProjectAiSettingsOutcome>;
 }

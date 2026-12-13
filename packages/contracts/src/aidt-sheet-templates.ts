@@ -11,9 +11,9 @@ type Field = readonly [
   type?: Section["type"],
 ];
 
-// Blank layouts transcribed from AIDT 六步工作坊 UI 确认稿 002. Coordinates are
-// the platform designer's 1-based 12 × 8 grid. Group, revision and field values
-// belong to each generated output and are never stored in the template library.
+// Blank layouts transcribed from the AIDT 6-step workshop UI confirmation draft 002. Coordinates
+// are on the platform designer's 1-based 12 × 8 grid. Group, revision, and field values belong to
+// each generated output and are never stored in the template library.
 const sheets = {
   "1-1": ["问题方向卡", "Problem Direction", [
     ["people", "目标用户", 1, 1, 4, 5], ["scene", "具体场景", 5, 1, 4, 5], ["initial", "遇到的问题", 9, 1, 4, 5],

@@ -271,6 +271,9 @@ export class PgSkillUrlImportRepository implements SkillUrlImportRepository {
     input: Parameters<SkillUrlImportRepository["persist"]>[0],
   ): Promise<ImportSkillFromUrlResult> {
     return this.db.withTenant(toOrgId(input.orgId), async (session) => {
+      // Set app.current_user_id so skills_tenant RLS (creator_id = app.current_user_id)
+      // admits tenant-authored skill imports.
+      await session.query("SELECT set_config('app.current_user_id', $1, true)", [input.actorId]);
       /**
        * 与 starter-pack 导入同一把锁：并发的同组织导入必须串行，
        * 否则两笔都查不到对方、都插入，唯一约束只能拦住其中一笔而另一笔已建了 skill。
@@ -394,6 +397,16 @@ export class PgSkillUrlImportRepository implements SkillUrlImportRepository {
       }
       // 见文件头：唯一合法的发布路径。
       await session.query("SELECT wave2_publish_skill_version($1, $2)", [input.orgId, versionId]);
+      // Register an internal org-scoped publication so the imported skill is
+      // immediately runnable in Chat (`readPinnedSkills` checks ai_catalog_publications).
+      await session.query(
+        `INSERT INTO ai_catalog_publications
+           (kind, entity_id, version_id, publisher_org_id, audience, target_org_ids, published_by)
+         SELECT 'skill', $1, $2, $3, 'internal', '{}', $4
+          WHERE EXISTS (SELECT 1 FROM organizations WHERE id = 'org-platform')
+         ON CONFLICT DO NOTHING`,
+        [skillId, versionId, input.orgId, input.actorId],
+      );
 
       // 见文件头 2026-08-07 补注：同一事务里补上目录行——`pg-skill-starter-import
       // -repository.ts` 早就有这一步，这是它的姊妹路径，此前漏写。UI 不可能看到

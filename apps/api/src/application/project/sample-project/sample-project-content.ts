@@ -1,26 +1,29 @@
 /**
- * backlog E2 —— 内置脱敏示例项目的**内容单源**。
+ * backlog E2 -- **single source of content** for the built-in sanitized sample project.
  *
- * 首次价值时刻漏斗里「在示例项目上拿到一条带引用的回答」那一步需要：新组织一落地就有
- * 一个可以立刻提问的项目，里面有几份短材料。本文件就是那几份材料，**全部虚构**：
- *   · 公司「青禾茶饮」、人物（以「示例人员甲/乙/丙」「受访者 A3」代称）、数字均为编造；
- *   · 不含任何真实公司/人名/联系方式；每份文档开头都有「示例材料（虚构）」声明。
+ * Needed for the first-value-moment funnel step "get a cited answer on the sample project":
+ * every new org gets a ready-to-query project with a few short materials right out of the box.
+ * This file holds those materials, **all fictional**:
+ *   · Company "Qinghe Tea", people (referred to as "Sample Person A/B/C", "Interviewee A3"), and figures are fabricated;
+ *   · Contains no real companies, names, or contact info; every document starts with a "Sample Material (Fictional)" notice.
  *
- * ⚠ 这里的文字由 `domain/project/sample-content-pii.ts` 的 `scanForPii` 门控
- *   （`tests/project/sample-project-pii-gate.test.ts`）：出现手机号/座机/邮箱/身份证号/
- *   银行卡号形状即红。要改内容就改这里，并让那条测试保持绿——不要在别处放第二份副本。
+ * ⚠ Text here is gated by `scanForPii` in `domain/project/sample-content-pii.ts`
+ *   (`tests/project/sample-project-pii-gate.test.ts`): anything shaped like a phone number,
+ *   landline, email, national ID, or bank card number fails the gate. Edit content here and keep
+ *   that test green -- never keep a second copy elsewhere.
  */
 
-/** 项目名。带「示例」「可删除」字样，用户在项目列表里一眼可辨。 */
+/** Project name. Includes "Sample" and "Deletable" wording so users recognize it immediately in the project list. */
 export const SAMPLE_PROJECT_NAME = "【示例】青禾茶饮新品调研（虚构数据，可删除）";
 
 /**
- * 标记示例项目的标签（`project_tags`）。幂等判据：本组织已有带这个标签的项目（含已归档）
- * ⇒ 不再种。用户归档该项目即「删除」，之后补种脚本不会把它种回来。
+ * Tag marking the sample project (`project_tags`). Idempotency criterion: if the org already has
+ * a project with this tag (including archived) ⇒ do not re-seed. Archiving the project counts as
+ * "deleting" it, and backfill scripts will not re-create it.
  */
 export const SAMPLE_PROJECT_TAG = "内置示例";
 
-/** 容器类型：通用项目（材料 + 提问，#4615 起原研究项目并入 general），不是工作坊（不需要议程）。 */
+/** Container kind: general project (materials + Q&A; research projects merged into general as of #4615), not a workshop (no agenda needed). */
 export const SAMPLE_PROJECT_KIND = "general" as const;
 
 export interface SampleDocument {

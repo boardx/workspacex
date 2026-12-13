@@ -14,7 +14,7 @@
  * ## Why `actionEndpointsFor("observer")` is `[]` while the matrix's observer row is not
  *
  * The matrix's observer row is `["read.published"]` -- not empty, because observers ARE
- * allowed one read. AC3 ("观察者按钮集为空集") is a claim about BUTTONS (write affordances),
+ * allowed one read. AC3 ("observer button set is empty") is a claim about BUTTONS (write affordances),
  * not about the role's entire action set. Filtering to non-`read.*` actions is what turns
  * "one read action" into "zero buttons" without those two true statements contradicting one
  * another.

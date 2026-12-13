@@ -1,12 +1,12 @@
 /**
- * Chat 语音模式（实时数字人）的角色人设——纯函数，无 I/O。
+ * Role persona configuration for Chat voice mode (realtime digital human) -- pure, no I/O.
  *
- * ADR-121 决策 1：只有一个共享实时运行时，角色只贡献配置。这里就是「角色 → 实时会话配置」的
- * 唯一映射：指令（instructions）与音色（voice）都由服务端按已发布角色推导，客户端不能指定。
+ * ADR-121 Decision 1: one shared realtime runtime where roles only supply configuration.
+ * Instructions and voice are derived server-side from published roles; clients cannot override them.
  *
- * 音色绑定遵循 CONTRACT.md §15「Role voice semantics are resolved to provider voice bindings by
- * deployment policy」：部署侧用一份 JSON 映射（`KERNEL_OMNI_REALTIME_VOICE_MAP`）把角色绑到供应商
- * 音色，键按 agentId → 头像 key（dh-*）→ roleCategory 的优先级匹配，未命中回落默认音色。
+ * Voice binding follows CONTRACT.md §15 ("Role voice semantics are resolved to provider voice
+ * bindings by deployment policy"): `KERNEL_OMNI_REALTIME_VOICE_MAP` JSON maps roles to provider
+ * voices in precedence order `agentId -> avatarKey (dh-*) -> roleCategory -> default`.
  */
 
 export const DEFAULT_REALTIME_VOICE = "Maia";
@@ -23,7 +23,7 @@ export interface RealtimeVoiceRole {
 
 export type RealtimeVoiceMap = Readonly<Record<string, string>>;
 
-/** 供应商音色名只允许字母数字、空格与 `-_`（官方音色含 Theo Calm 等名称），非法条目整条忽略（不让一条坏配置拖垮所有会话）。 */
+/** Provider voice names allow only alphanumerics, spaces, and `-_` (e.g. "Theo Calm"); invalid entries are ignored. */
 const VOICE_NAME = /^[A-Za-z0-9][A-Za-z0-9 _-]{0,63}$/;
 
 export function parseRealtimeVoiceMap(raw: string | undefined): RealtimeVoiceMap {

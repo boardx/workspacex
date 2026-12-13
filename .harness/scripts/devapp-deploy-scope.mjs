@@ -10,7 +10,6 @@ export const CONTROL_PATHS = new Set([
   '.github/workflows/export-cn-image-archives.yml',
   '.github/workflows/archive-bridge-tests.yml',
   '.github/workflows/build-cn-release-artifacts.yml',
-  '.github/workflows/prepare-cn-release.yml',
   '.github/workflows/release-cn.yml',
   '.github/workflows/CLOUD-BUILD-ONLY.md',
   '.github/workflows/RELEASE-DRAFT.md',

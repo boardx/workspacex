@@ -1,30 +1,30 @@
 /**
- * `summarizeErrorLog`（2026-09-02，人类要求）—— 把一条系统异常的原始字段（`msg` +
- * 已脱敏的 `detail`）整理成一句标题 + 一段面向人类工程师的说明，供后台「反馈与迭代 →
- * 系统异常」页展示成跟反馈卡片一样"人能看懂、能决定怎么处理"的样子。
+ * `summarizeErrorLog` (2026-09-02, human request) -- Turns raw fields of a system exception (`msg` +
+ * redacted `detail`) into a one-line title + human-engineer explanation, so the admin "Feedback & Iteration →
+ * System Errors" page renders actionable cards readable like feedback items.
  *
- * ## 与 `structure-feedback-draft.ts` 同一套骨架
+ * ## Same skeleton as `structure-feedback-draft.ts`
  *
- * 固定走注入的 `summaryModel` 配置（不是被选中 Agent 的快照——这是一次元任务）；
- * `Promise.race` 包硬超时；模型输出用宽松 JSON 提取（可能带解释性文字/代码块标记）。
- * 与反馈整理**不同**的一点：反馈整理失败会让用户"点了没反应"，所以那里抛出去让
- * 控制器映射 503；这里的调用方（`PgErrorLogWriter`）是 fire-and-forget 的后台任务，
- * 失败只需要让 `aiTitle`/`aiSummary` 保持 `null`，不需要一个专门的错误类。
+ * Always uses the injected `summaryModel` config (not the selected agent's snapshot -- this is a meta-task);
+ * hard timeout via `Promise.race`; loose JSON extraction for model output (which may include prose/code fences).
+ * **Difference** from feedback structuring: a structuring failure leaves the user clicking with no response,
+ * so it throws for the controller to map to 503; here the caller (`PgErrorLogWriter`) is a fire-and-forget
+ * background task where failure simply leaves `aiTitle`/`aiSummary` as `null` without a dedicated error class.
  *
- * ## 为什么不喂原始未脱敏的字段（`msg` 与 `detail` 都算，2026-09-03 更新）
+ * ## Why raw unredacted fields are never fed (both `msg` and `detail`, updated 2026-09-03)
  *
- * 调用方必须传入**已经过 `error-log.port.ts` 脱敏**的 `msg`（`redactErrorMessage`）和
- * `detail`（`redactErrorDetail`）——异常里常见的连接串/token/JWT 不能因为多了一步"发给
- * 模型整理"就多一条泄露路径。独立评审 finding #2（2026-09-03）：初版只脱敏了 `detail`，
- * `msg` 被原样传给模型——`SystemErrorLogController.report()` 那条分支的 `msg` 直接含
- * 客户端上报文本的前 200 字，同样可能带敏感内容。这里不重新做一次脱敏，是因为脱敏的
- * 单一事实源在 `error-log.port.ts`，这里假定调用方已经处理，不是本函数的职责。
+ * Callers must pass `msg` (`redactErrorMessage`) and `detail` (`redactErrorDetail`) **already redacted
+ * via `error-log.port.ts`** -- connection strings, tokens, and JWTs in errors must not gain a new leak path
+ * just because a model summarizes them. Independent review finding #2 (2026-09-03): the initial version only
+ * redacted `detail` and passed `msg` verbatim -- `SystemErrorLogController.report()` puts the first 200 chars
+ * of client-reported text in `msg`, which may also contain secrets. Redaction is not repeated here because
+ * `error-log.port.ts` is the single source of truth; this function assumes the caller already redacted.
  */
 import type { ModelCallPort } from "../agent-run/ports";
 import { ModelCallError } from "../agent-run/ports";
 
-/** 同 `FeedbackStructureModelConfig` 的既有先例——接口形状声明在这里，唯一实现
- *  （`infrastructure/logging/error-log-summary-model-config.ts`）由组合根注入。 */
+/** Follows `FeedbackStructureModelConfig` precedent -- interface declared here; sole implementation
+ *  (`infrastructure/logging/error-log-summary-model-config.ts`) is injected by the composition root. */
 export interface ErrorLogSummaryModelConfig {
   readonly provider: string;
   readonly modelId: string;
@@ -39,9 +39,9 @@ export interface SummarizeErrorLogDeps {
 }
 
 export interface SummarizeErrorLogInput {
-  /** 已脱敏（`redactErrorMessage`）——见文件头"为什么不喂原始未脱敏的字段"。 */
+  /** Already redacted (`redactErrorMessage`) -- see header "Why raw unredacted fields are never fed". */
   readonly redactedMsg: string;
-  /** 已脱敏（`redactErrorDetail`）——同上。 */
+  /** Already redacted (`redactErrorDetail`) -- same as above. */
   readonly redactedDetail: unknown;
 }
 
@@ -62,7 +62,7 @@ const SYSTEM_PROMPT =
   '面向要决定怎么处理这条异常的人，不要逐字复述 stack"}。' +
   "看不出具体原因时如实说「看不出明确原因，需要结合 traceId 查更多上下文」，不要编造。";
 
-/** 同 `structure-feedback-draft.ts` 的既有先例：模型偶尔会在 JSON 前后加解释性文字。 */
+/** Follows `structure-feedback-draft.ts` precedent: models occasionally wrap JSON in explanatory text. */
 function extractJsonObject(text: string): unknown {
   const start = text.indexOf("{");
   const end = text.lastIndexOf("}");
@@ -80,14 +80,14 @@ export async function summarizeErrorLog(
 ): Promise<SummarizeErrorLogResult | null> {
   const user = JSON.stringify({ msg: input.redactedMsg, detail: input.redactedDetail });
 
-  // ⚠ 独立评审 finding #4（2026-09-03）：`setTimeout` 的句柄如果不在模型先赢的那条路径上
-  // `clearTimeout`，定时器会一直挂到 30 秒后才触发+被回收——高并发下这是可观的悬挂句柄
-  // 数量。这里保留句柄，`finally` 里无条件清掉（模型赢或超时赢都清，重复 clear 是安全的
-  // no-op）。**没有做的**：真正取消/abort 掉还在跑的模型请求本身——`ModelCallPort.complete`
-  // 目前完全没有 signal/abort 形状的入参（`generate-thread-title.ts` / `structure-feedback-
-  // draft.ts` / `generate-followup-suggestions.ts` 这几个同骨架的元任务调用点都是同样的
-  // 限制，不是本文件独有），要补这个得改端口接口 + 每个 provider 实现，是比这一个用例大得多
-  // 的改动，登记为独立 issue，不在本次顺手做。
+  // ⚠ Independent review finding #4 (2026-09-03): if the `setTimeout` handle is not cleared via `clearTimeout`
+  // when the model wins the race, timers stay pending for 30s before firing and being GC'd -- a sizable leak
+  // of dangling handles under high concurrency. Keep the handle and unconditionally clear it in `finally`
+  // (safe no-op whether the model or timeout won). **Not done here**: actually aborting the in-flight model
+  // request itself -- `ModelCallPort.complete` currently has no `signal`/abort parameter (a shared limitation
+  // across `generate-thread-title.ts`, `structure-feedback-draft.ts`, and `generate-followup-suggestions.ts`,
+  // not unique to this file). Adding abort support requires changing the port interface and every provider
+  // implementation -- a much larger change tracked as a separate issue rather than bundled here.
   let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
   let completion: { readonly text: string };
   try {
@@ -95,8 +95,8 @@ export async function summarizeErrorLog(
       deps.model.complete({
         modelProvider: deps.summaryModel.provider,
         modelId: deps.summaryModel.modelId,
-        // ⚠ 不传 threadId——同 generate-thread-title.ts / structure-feedback-draft.ts
-        // 的既有先例，避免被当成要接续的真实会话。
+        // ⚠ Omit `threadId` -- follows `generate-thread-title.ts` / `structure-feedback-draft.ts`
+        // precedent so this is not treated as a real conversation to continue.
         system: SYSTEM_PROMPT,
         user,
         outputTokenLimit: 512,
@@ -114,8 +114,8 @@ export async function summarizeErrorLog(
     });
     return null;
   } finally {
-    // 模型赢：句柄还没触发，清掉避免悬挂到 30 秒后。超时赢：句柄已经触发过，`clearTimeout`
-    // 在一个已触发的句柄上是安全的 no-op——两条路径都过这一行，不需要分别处理。
+    // Model won: handle has not fired yet, clear it to avoid hanging for 30s. Timeout won: handle already fired,
+    // and `clearTimeout` on a fired handle is a safe no-op -- both paths go through here without branching.
     if (timeoutHandle !== undefined) clearTimeout(timeoutHandle);
   }
 

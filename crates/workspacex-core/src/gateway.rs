@@ -524,14 +524,34 @@ async fn v1_capabilities_catalog() -> impl IntoResponse {
     }
 }
 
+async fn v1_runtime_policy(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
+    let hw = crate::runtime_v2::detect_hardware_profile();
+    Json(json!({
+        "ok": true,
+        "supportedModes": ["local-only", "hybrid-ai", "private-ai", "cloud-only"],
+        "defaultMode": "local-only",
+        "cloudEndpointConfigured": state.config.cloud_base_url.is_some(),
+        "cloudApiKeyConfigured": state.config.cloud_api_key.is_some(),
+        "privateAiEndpointConfigured": state.config.private_ai_base_url.is_some(),
+        "hardwareTier": hw.tier,
+        "hardware": hw,
+    }))
+}
+
 async fn v1_capabilities_invoke(
     State(state): State<Arc<GatewayState>>,
     Json(payload): Json<crate::runtime_v2::CapabilityInvokePayload>,
 ) -> impl IntoResponse {
+    let ollama_base = state
+        .config
+        .ollama_base_url
+        .clone()
+        .unwrap_or_else(ollama_base_url);
     let res = crate::runtime_v2::invoke_capability(
         &state.client,
-        &ollama_base_url(),
+        &ollama_base,
         &state.memory,
+        &state.config,
         payload,
     )
     .await;
@@ -658,6 +678,35 @@ async fn core_status(State(state): State<Arc<GatewayState>>) -> impl IntoRespons
         update_manifest_url: state.config.update_manifest_url.clone(),
         uptime_secs: state.started_at.elapsed().as_secs(),
     })
+}
+
+async fn v1_mcp_tools() -> Json<serde_json::Value> {
+    let tools = crate::local_mcp::list_local_mcp_tools();
+    Json(json!({
+        "ok": true,
+        "egressScope": "local",
+        "tools": tools
+    }))
+}
+
+async fn v1_runtime_adapters() -> Json<serde_json::Value> {
+    let adapters = crate::native_adapters::native_adapter_registry();
+    Json(json!({
+        "ok": true,
+        "storageScheme": "B",
+        "localVectorEngine": "lancedb-columnar-compat",
+        "adapters": adapters
+    }))
+}
+
+async fn v1_mcp_invoke(
+    State(state): State<Arc<GatewayState>>,
+    Json(req): Json<crate::local_mcp::LocalMcpInvokeRequest>,
+) -> Json<crate::local_mcp::LocalMcpInvokeResponse> {
+    Json(crate::local_mcp::invoke_local_mcp_tool(
+        &state.knowledge,
+        &req,
+    ))
 }
 
 async fn proxy_request(
@@ -887,6 +936,11 @@ pub async fn start_gateway(config: CoreConfig) -> io::Result<GatewayHandle> {
         .route("/v1/benchmark/summary", get(v1_benchmark_summary))
         .route("/v1/runtime/memory", get(v1_runtime_memory))
         .route("/v1/runtime/unload", axum::routing::post(v1_runtime_unload))
+        .route("/v1/runtime/adapters", get(v1_runtime_adapters))
+        .route("/v1/mcp/tools", get(v1_mcp_tools))
+        .route("/v1/mcp/invoke", axum::routing::post(v1_mcp_invoke))
+        .route("/v1/runtime/execute", axum::routing::post(v1_capabilities_invoke))
+        .route("/v1/runtime/policy", get(v1_runtime_policy))
         .fallback(dispatch_fallback)
         .with_state(state)
         .layer(cors);

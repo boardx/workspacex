@@ -16,25 +16,28 @@ export const StandardWebInvocation=z.discriminatedUnion('toolName',[
  identity.extend({toolName:z.literal('fetch_url'),toolArgs:FetchUrlInput}).strict(),
 ]);
 /**
- * issue #3204 ② —— 失败原因必须可分辨。
+ * issue #3204 (item 2) — failure reasons must be distinguishable.
  *
- * 人类实测 `fetch_url https://openai.com/index/navier-stokes-solution/`，工具只回一句
- * 「Web source unavailable or refused; no content confirmed.」。实测取证（curl 直连，
- * 默认 UA 与浏览器 UA 各一次）：上游是 `HTTP/2 403` + `cf-mitigated: challenge` +
- * `server: cloudflare` —— **上游真拒绝**，产品行为正确。但那句话把三件完全不同的事
- * （被拒 / 不可达 / 超时 / 被出站策略挡下）压成同一句，agent 与用户都无法判断
- * 「该不该换源」「该不该重试」。
+ * Manual testing of `fetch_url https://openai.com/index/navier-stokes-solution/` returned only
+ * "Web source unavailable or refused; no content confirmed." Direct curl checks (default UA and
+ * browser UA) showed upstream `HTTP/2 403` + `cf-mitigated: challenge` + `server: cloudflare` —
+ * a genuine upstream refusal, so refusing was correct, but collapsing refused / unreachable /
+ * timeout / blocked-by-policy into one message prevented both agent and user from deciding whether
+ * to switch sources or retry.
  *
- * 原因此前被压平了三次：`standard-web-fetch` 丢掉状态码、控制器一个 `catch{}` 吞掉
- * 所有成因、Python 侧把任意 503 映射成同一句话。这个枚举是那三处共用的**单一**来源，
- * 经 `generated/standard_web_schema.json` 下发给 Python，不留第二份措辞。
+ * The cause had been flattened in three places: `standard-web-fetch` dropped the status code, a
+ * controller `catch{}` swallowed all causes, and the Python side mapped any 503 to the same string.
+ * This enum is the **single** shared source across all three places, distributed to Python via
+ * `generated/standard_web_schema.json` with no duplicate copy.
  *
- * ⚠ 只回枚举 + 数字状态码，**绝不**回上游正文或响应头——`test_standard_web_unavailable.py`
- *   钉着"上游敏感内容不得出现在 ToolMessage 里"，这条纪律不因可分辨而放宽。
- * ⚠ 这里没有放宽任何出站策略：`blocked_by_policy` 只是把"被我们自己的门挡下"如实说出来。
+ * WARNING: Return only the enum + numeric status code, **never** the upstream body or headers —
+ * `test_standard_web_unavailable.py` enforces that sensitive upstream content must not leak into
+ * ToolMessage, and that rule is not relaxed here.
+ * WARNING: No outbound policy is relaxed here: `blocked_by_policy` simply reports honestly that
+ * our own gate blocked the request.
  */
 export const StandardWebFailureReason=z.enum(['upstream_refused','upstream_unreachable','timeout','blocked_by_policy','unsupported_content','no_content','too_large','rate_limited','unknown']);
-/** 给模型看的措辞——单一事实源，Python 侧只做 `{status}` 替换，不另写一份。 */
+/** Model-facing guidance strings — single source of truth; Python only substitutes `{status}` without maintaining a second copy. */
 export const STANDARD_WEB_FAILURE_GUIDANCE={
  upstream_refused:'The site returned HTTP {status}; no content was confirmed. This status alone does not establish why access failed or whether a later request could succeed. Do not cite this failed source; choose another authorized public source.',
  upstream_unreachable:'The site could not be reached (DNS or connection failure); no response was received. Do not cite this source; choose another authorized public source.',

@@ -99,10 +99,11 @@ export interface ResolvedIdentity {
    */
   readonly displayName: string;
   /**
-   * #638 delta，迭代 2——同 Addendum A 对 `displayName` 的处置：`updateOwnProfile` 现在有
-   * 真实的头像写路径（`avatarArtifactId` → `credentials.avatar_url`），如果不在这里补上
-   * 配套的读路径，会重现 Addendum A 修的同一类缺陷——"头像已上传"的提示出现了，但
-   * 界面所有读头像的地方（比如刷新页面后的头像块）都读不到新值。
+   * #638 delta, iter 2 -- same treatment as Addendum A for `displayName`: `updateOwnProfile` now
+   * has a real avatar write path (`avatarArtifactId` -> `credentials.avatar_url`); without adding
+   * the matching read path here, we would reproduce the exact defect Addendum A fixed -- the
+   * "avatar uploaded" toast appears, yet every UI surface reading the avatar (e.g., after page
+   * refresh) fails to see the new value.
    */
   readonly avatarUrl: string | null;
 }

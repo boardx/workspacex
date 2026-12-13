@@ -1,47 +1,45 @@
 /**
- * `generateFollowUpSuggestions` —— UIUX gap #2（CopilotKit 对标清单）：
- * `chat-live-message-panel.tsx` 的 `computeFollowUpSuggestions` 此前是纯前端确定性
- * 规则（见该文件头注、issue #712），不是真实模型推荐。这里补上真实推理调用。
+ * `generateFollowUpSuggestions` -- UIUX gap #2 (CopilotKit benchmark checklist):
+ * `computeFollowUpSuggestions` in `chat-live-message-panel.tsx` was previously a pure frontend deterministic rule
+ * (see its header and issue #712), not real model recommendations. This adds the real inference call.
  *
- * ## 复用点：`trialRunAgent` 的最小形状，不是 `agent_runs` 整条状态机
+ * ## Reuse pattern: minimal shape of `trialRunAgent`, not the full `agent_runs` state machine
  *
- * 与 `trial-run-agent.ts` 头注同一个判断：这次调用**不需要**写回某条 Chat 消息，
- * 不需要 `queued → running → succeeded` 那条状态机，只需要「读线程正文 → 拼一段
- * 简短 system prompt → 调一次 `ModelCallPort.complete`」。
+ * Same judgment as `trial-run-agent.ts` header: this call does **not** need to write back a Chat message or go through
+ * the `queued -> running -> succeeded` state machine; it only needs "read thread content -> build a brief system prompt ->
+ * call `ModelCallPort.complete` once".
  *
- * `agentId` 由调用方（前端 composer）传入，同 `acceptHumanMessage.in.agentId`
- * 一样的信任级别——是这条线程当前选中的 Agent，不是本用例自己去猜的。
- * `resolvePublished` 仍然会解析它，但**只用于存在性/授权校验**（agentId 必须是这个
- * org 里一个真的已发布的 Agent）——见下方「用哪个 provider 调用」。
+ * `agentId` is passed by the caller (frontend composer) with the same trust level as `acceptHumanMessage.in.agentId` --
+ * the currently selected Agent for this thread, not guessed by this use case.
+ * `resolvePublished` still resolves it, **solely for existence/authorization verification** (`agentId` must be a real
+ * published Agent in this org) -- see "Which provider to call" below.
  *
- * ## 用哪个 provider 调用：固定的 `deps.followUpModel`，不是被选中 Agent 的快照
+ * ## Which provider to call: fixed `deps.followUpModel`, not the selected Agent's snapshot
  *
- * ⚠ 曾经直接把 `resolvePublished` 拿到的快照 `modelProvider`/`modelId` 转给
- * `ModelCallPort.complete`——这对 `ConfiguredModelProvider`（dashscope）没问题，但对
- * `deep-agent` provider 是一个可见 bug（deep-agent 线程追问建议仍是模板 的根因）：
- * `DeepAgentModelProvider` 会把这次调用的 `threadId` 当作真实 chat 线程 id，按 DA-04
- * 确定性派生并复用**同一个远端 LangGraph thread**，把这段「生成追问建议」的假对话
- * 追加进真实会话的持久化历史；且它的 `complete()` 是完整的「建 run → 轮询到终态」
- * 执行，天然比前端 8s 的等待预算慢，于是永远触发前端兜底模板。
+ * ⚠ Previously, the resolved snapshot's `modelProvider`/`modelId` was forwarded directly to `ModelCallPort.complete` --
+ *   fine for `ConfiguredModelProvider` (dashscope), but a visible bug for `deep-agent` (root cause of deep-agent
+ *   follow-up suggestions falling back to templates): `DeepAgentModelProvider` treats the call's `threadId` as a real
+ *   chat thread ID, deterministically deriving and reusing the **same remote LangGraph thread** per DA-04 and appending
+ *   this synthetic "generate follow-up suggestions" turn into the real conversation's persisted history; furthermore,
+ *   its `complete()` runs a full "create run -> poll to terminal state" cycle, inherently slower than the frontend's 8s
+ *   wait budget and therefore always triggering the frontend fallback template.
  *
- * 修法：追问建议是「读最近几轮对话提两三句追问」的轻量元任务，不需要被选中 Agent 的
- * 推理/工具能力，固定走 `deps.followUpModel`（这个部署配置的标准单次补全 provider，
- * `readFollowUpSuggestionsModelConfig` 的唯一事实源），并且**不传 `threadId`**——
- * 同 `trial-run-agent.ts` 的既有先例（「A trial run has no thread」），避免任何一个
- * provider 把这次调用误当成要接续的真实会话。这仍然是一次真实模型调用，不是回退。
+ * Fix: follow-up suggestions are a lightweight meta-task ("read recent turns and propose 2-3 follow-ups") that does not
+ * need the selected Agent's reasoning/tool capabilities. Always route through `deps.followUpModel` (this deployment's
+ * standard single-completion provider, single source in `readFollowUpSuggestionsModelConfig`), and **omit `threadId`** --
+ * following `trial-run-agent.ts` precedent ("A trial run has no thread") so no provider mistakes this call for a real
+ * conversation to continue. This is still a real model call, not a fallback.
  *
- * ## 可见性
+ * ## Visibility
  *
- * 与 `summarizePersonaFromThread` 同一条判权路径：`resolveVisibility` 通过后才
- * `findMessages`，未通过一律 404（`ThreadNotVisibleError`，I-3：不存在与不可见
- * 用同一个出口）。
+ * Same authorization path as `summarizePersonaFromThread`: `findMessages` runs only after `resolveVisibility` succeeds;
+ * failures always return 404 (`ThreadNotVisibleError`, I-3: nonexistent and invisible share one exit).
  *
- * ## 失败即优雅降级，不是本函数的责任
+ * ## Graceful degradation on failure is not this function's responsibility
  *
- * 本函数对模型调用失败/解析失败一律抛 `FollowUpSuggestionsDependencyFailedError`
- * （503）。前端在这一失败上退回既有的确定性规则兜底——降级逻辑刻意留在前端
- * （`computeFollowUpSuggestions`），因为「没有真实建议时该说什么」是一个 UI 决定，
- * 不是这个用例该管的事。
+ * On model call or parse failure, this function always throws `FollowUpSuggestionsDependencyFailedError` (503).
+ * The frontend falls back to its existing deterministic rules on this error -- degradation logic intentionally lives
+ * on the frontend (`computeFollowUpSuggestions`) because "what to show when real suggestions are unavailable" is a UI decision.
  */
 import type { OrgId } from "../../domain/org-id";
 import { discloseDecided, isDisclosed } from "../security/permission-filter";
@@ -52,7 +50,7 @@ import type { PublishedAgentReader } from "./message-command-ports";
 import type { ModelCallPort, ThreadHistoryMessage } from "../agent-run/ports";
 import { ModelCallError } from "../agent-run/ports";
 
-/** 依赖方（选定的 Agent 未发布 / 模型调用失败 / 回复解析不出任何建议）一律走这一档。 */
+/** All dependency failures (selected Agent unpublished / model call failed / no suggestions parsed from reply) map here. */
 export class FollowUpSuggestionsDependencyFailedError extends Error {
   constructor(readonly detail: string) {
     super("FOLLOWUP_SUGGESTIONS_DEPENDENCY_FAILED");
@@ -61,21 +59,20 @@ export class FollowUpSuggestionsDependencyFailedError extends Error {
 }
 
 /**
- * 追问建议固定使用的 provider/modelId——不是被选中 Agent 的快照。唯一实现是
- * `readFollowUpSuggestionsModelConfig`（`infrastructure/chat/followup-suggestions-
- * model-config.ts`），这里只声明接口形状（洋葱架构：应用层不反向 import 基础设施层），
- * 由调用方（controller）在组装 `GenerateFollowUpSuggestionsDeps` 时注入。见本文件头注
- * 「用哪个 provider 调用」一节。
+ * Fixed provider/modelId used for follow-up suggestions -- not the selected Agent's snapshot. The sole implementation
+ * is `readFollowUpSuggestionsModelConfig` (`infrastructure/chat/followup-suggestions-model-config.ts`). Only the interface
+ * shape is declared here (onion architecture: application layer never imports infrastructure), and the caller (controller)
+ * injects it when assembling `GenerateFollowUpSuggestionsDeps`. See "Which provider to call" in the file header.
  */
 export interface FollowUpModelConfig {
   readonly provider: string;
   readonly modelId: string;
 }
 
-/** DI token for `FollowUpModelConfig`——composition root (`kernel.module.ts`) binds it
+/** DI token for `FollowUpModelConfig` -- composition root (`kernel.module.ts`) binds it
  * to `readFollowUpSuggestionsModelConfig()`'s result; the controller injects it by this
- * token instead of importing the infra reader directly (interface 层不得直接 import
- * infrastructure，见 `lint-arch-deps.mjs` 的 onion architecture 门控）。 */
+ * token instead of importing the infra reader directly (interface layer must not directly import
+ * infrastructure; see `lint-arch-deps.mjs` onion architecture gate). */
 export const FOLLOWUP_MODEL_CONFIG = Symbol("FollowUpModelConfig");
 
 export interface GenerateFollowUpSuggestionsDeps extends ResolveVisibilityDeps {
@@ -90,7 +87,7 @@ export interface GenerateFollowUpSuggestionsInput {
   readonly userId: string;
   readonly orgId: OrgId;
   readonly threadId: string;
-  /** 用来生成建议的 Agent——同 `acceptHumanMessage.in.agentId`，composer 当前选中的那个。 */
+  /** Agent used for generating suggestions -- same as `acceptHumanMessage.in.agentId`, the one currently selected in the composer. */
   readonly agentId: string;
 }
 
@@ -98,14 +95,14 @@ export interface GenerateFollowUpSuggestionsResult {
   readonly suggestions: readonly string[];
 }
 
-/** 只取最近这么多轮进 prompt——追问建议不需要整条线程，且要控制 prompt 体积。 */
+/** Only include this many recent turns in the prompt -- follow-up suggestions do not need the full thread, and prompt size must stay bounded. */
 const HISTORY_TURN_LIMIT = 8;
 
 /**
- * 导出只为 `scripts/loopback-model-provider.ts` 的取证分支——同 `RUN_SCRIPT_PROTOCOL_PROMPT`
- * 的既有先例（该文件头注：不新写第二份，从产品源码 import），loopback 靠这段文字**逐字匹配**
- * 系统 prompt 来识别「这是一次追问建议请求」，回显它在 history 里真的看到的对话正文——
- * 证明的是「这条 HTTP 调用真的带着线程正文」，不是伪造一条看起来对的回复。
+ * Exported solely for `scripts/loopback-model-provider.ts`'s evidence branch -- following `RUN_SCRIPT_PROTOCOL_PROMPT`
+ * precedent (header: do not duplicate; import from product source). Loopback matches this system prompt **verbatim**
+ * to recognize a follow-up suggestion request and echoes back the actual conversation content it received in history --
+ * proving that this HTTP call really carries thread content rather than fabricating a plausible reply.
  */
 export const FOLLOWUP_SUGGESTIONS_SYSTEM_PROMPT =
   "你是一个对话助手的“追问建议”生成器。根据用户提供的最近对话内容，生成 2 到 3 条简短、" +
@@ -114,10 +111,10 @@ export const FOLLOWUP_SUGGESTIONS_SYSTEM_PROMPT =
   "串，不要输出任何数组之外的文字、不要用 markdown 代码块包裹。";
 
 /**
- * 把模型回复解析成建议列表。模型偶尔不会老实只回 JSON（多余的说明文字、代码块围栏），
- * 所以先试着找出文本里第一个 `[...]` 片段再解析，而不是要求整段严格是 JSON——但
- * **不**做「按行猜」的宽松兜底：猜不出结构就是没有建议，交给上层判失败，而不是把模型
- * 说的某一行文字硬当成建议塞给用户（那会是编造，不是真实解析）。
+ * Parse the model reply into a list of suggestions. Models occasionally wrap JSON in extra commentary or code fences,
+ * so we first locate the first `[...]` slice before parsing rather than requiring the entire output to be strict JSON --
+ * but we do **not** fall back to loose line-by-line guessing: if no valid structure is found, yield no suggestions and
+ * let the caller treat it as failure rather than fabricating a suggestion from an arbitrary line of model text.
  */
 /** Schema handed to providers that enforce output shape (#3749 B1.4); parser accepts both forms. */
 export const FOLLOWUP_SUGGESTIONS_RESPONSE_SCHEMA = {
@@ -181,9 +178,9 @@ export async function generateFollowUpSuggestions(
     content: message.body,
   }));
 
-  // 存在性/授权校验：agentId 必须是这个 org 里一个真的已发布的 Agent。
-  // 快照的 modelProvider/modelId **不**转给下面的 complete()——见本文件头注
-  // 「用哪个 provider 调用」：追问建议固定走 deps.followUpModel。
+  // Existence/authorization check: `agentId` must be a real published Agent in this org.
+  // The snapshot's `modelProvider`/`modelId` are **not** passed to `complete()` below -- see the file header
+  // section "Which provider to call": follow-up suggestions always use `deps.followUpModel`.
   const snapshot = await deps.publishedAgents.resolvePublished(input.orgId, input.agentId, input.userId);
   if (snapshot === null) {
     throw new FollowUpSuggestionsDependencyFailedError("agent has no published version");
@@ -194,10 +191,10 @@ export async function generateFollowUpSuggestions(
     completion = await deps.model.complete({
       modelProvider: deps.followUpModel.provider,
       modelId: deps.followUpModel.modelId,
-      // ⚠ 不传 input.threadId：同 trial-run-agent.ts 的先例（「A trial run has no
-      // thread」）。传真实 chat threadId 会让 DeepAgentModelProvider 把这次「生成
-      // 追问建议」的调用误当成要接续的真实会话（DA-04 的确定性 thread 派生+复用），
-      // 把假的 system/user turn 写进真实会话的持久化历史——这里是独立的一次性调用。
+      // ⚠ Omit `input.threadId`: same precedent as `trial-run-agent.ts` ("A trial run has no
+      // thread"). Passing a real chat `threadId` causes `DeepAgentModelProvider` to treat this
+      // follow-up suggestion call as a continuation of the real session (DA-04 deterministic thread derivation + reuse),
+      // writing synthetic system/user turns into the real conversation's persisted history -- this is an independent one-off call.
       system: FOLLOWUP_SUGGESTIONS_SYSTEM_PROMPT,
       user: "请基于以上对话生成追问建议。只输出 JSON 数组。",
       history,

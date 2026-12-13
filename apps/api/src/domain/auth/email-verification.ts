@@ -3,7 +3,7 @@
  *
  * O-28 fixed the parameters: **link valid 24 hours, single use**, resend throttled to
  * 60s / 5 per day. UC-1.5 R9 says this policy is shared with UC-1.1's reset flow and
- * "不得各写一套" -- so the window is declared once, here, and both flows read it.
+ * must not be duplicated -- so the window is declared once, here, and both flows read it.
  *
  * Wave 2 enforces resend throttling at 60 seconds / 5 per rolling day in PostgreSQL.
  */
@@ -20,7 +20,7 @@ export interface VerificationTokenState {
  * Why expiry and re-use collapse into one boolean.
  *
  * Same anti-enumeration reasoning as `INVITE_CODE_INVALID`, and the same reasoning the
- * contract applies to `RESET_TOKEN_INVALID` ("过期与伪造共用一个码"): telling a caller
+ * contract applies to `RESET_TOKEN_INVALID` (expired and forged tokens share one error code): telling a caller
  * "this token is real but expired" confirms the token existed, which is the only bit an
  * attacker holding a guessed token is missing.
  *

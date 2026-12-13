@@ -25,3 +25,61 @@ export function combinedFlowState(
 ): RealtimeAsrFlowState {
   return browser === "slow" || upstream === "slow" ? "slow" : "normal";
 }
+
+export const MAX_RECONNECT_ATTEMPTS = 6;
+const RECONNECT_BASE_MS = 500;
+const RECONNECT_CAP_MS = 8_000;
+
+/** Bounded exponential reconnect backoff; returns null once the retry budget is exhausted. */
+export function computeReconnectBackoffMs(
+  attempt: number,
+  maxAttempts = MAX_RECONNECT_ATTEMPTS,
+): number | null {
+  if (!Number.isInteger(attempt) || attempt < 0 || attempt >= maxAttempts) return null;
+  return Math.min(RECONNECT_CAP_MS, RECONNECT_BASE_MS * Math.pow(2, attempt));
+}
+
+export interface BackpressureObservation {
+  readonly state: RealtimeAsrFlowState;
+  readonly queuedMs: number;
+  readonly terminal: boolean;
+}
+
+export interface BackpressureSummary {
+  readonly currentState: RealtimeAsrFlowState;
+  readonly peakQueuedMs: number;
+  readonly slowTransitions: number;
+  readonly terminalReached: boolean;
+}
+
+/** Tracks browser-to-gateway PCM backlog transitions and enforces the 1s AUDIO_BACKPRESSURE ceiling. */
+export function createAudioBackpressureTracker() {
+  let state: RealtimeAsrFlowState = "normal";
+  let peakQueuedMs = 0;
+  let slowTransitions = 0;
+  let terminalReached = false;
+  return {
+    observe(bufferedBytes: number): BackpressureObservation {
+      const next = browserAudioFlowState(state, bufferedBytes);
+      if (state === "normal" && next.state === "slow") slowTransitions++;
+      state = next.state;
+      if (next.queuedMs > peakQueuedMs) peakQueuedMs = next.queuedMs;
+      const terminal = next.queuedMs >= BROWSER_TERMINAL_BACKLOG_MS;
+      if (terminal) terminalReached = true;
+      return { state, queuedMs: next.queuedMs, terminal };
+    },
+    summary(): BackpressureSummary {
+      return { currentState: state, peakQueuedMs, slowTransitions, terminalReached };
+    },
+  };
+}
+
+/** Format recording duration as MM:SS or HH:MM:SS for tabular live clocks. */
+export function formatRecordingElapsed(ms: number): string {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const hours = Math.floor(totalSec / 3600);
+  const minutes = Math.floor((totalSec % 3600) / 60);
+  const seconds = totalSec % 60;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return hours > 0 ? `${pad(hours)}:${pad(minutes)}:${pad(seconds)}` : `${pad(minutes)}:${pad(seconds)}`;
+}

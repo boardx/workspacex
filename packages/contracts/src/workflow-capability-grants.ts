@@ -1,42 +1,43 @@
 /**
- * Workflow 能力授权（组织管理员面）—— `workflow_capability_grants` 的查看 / 授予 / 撤销。
+ * Workflow capability grants (org-admin surface) — view / grant / revoke `workflow_capability_grants`.
  *
- * ## 为什么需要
+ * ## Why this is needed
  *
- * WF04 的执行前权限重查（`effect-permission-recheck.ts`）按 (org, capabilityCategory) 读
- * `workflow_capability_grants`：没有配置行 ⇒ 默认只读（`read` 封顶，ADR-120 决策 #2）。
- * 内置 Workflow 的写阶段（如 W029 的 `persist` 需要 `artifact.write`、`notify` 需要
- * `notify.inapp`）因此一律停在 `blocked_permission`，而仓里没有任何入口能写这张表。
- * 本束补齐那个入口；**默认只读不变**——撤销 = 删除配置行 = 回到默认只读。
+ * WF04's pre-execution permission recheck (`effect-permission-recheck.ts`) reads
+ * `workflow_capability_grants` by `(org, capabilityCategory)`: no row means default read-only
+ * (`read` cap, ADR-120 decision #2). Built-in workflow write stages (e.g., W029's `persist`
+ * needing `artifact.write` or `notify` needing `notify.inapp`) therefore stayed in
+ * `blocked_permission` with no way to configure the table. This bundle provides that admin entry
+ * while preserving default read-only semantics (revoke = delete row = return to default read-only).
  *
- * ## 授权粒度
+ * ## Grant granularity
  *
- * 表按 (org, capabilityCategory) 存，不按 Workflow 存：给 `artifact.write` 授 `write` 就是给
- * 本组织所有用到它的 Workflow 授 `write`。清单按 Workflow 展开只是为了让管理员看清
- * 「这一项授权会影响哪些 Workflow 的哪些阶段」，不是第二套按 Workflow 的授权。
+ * Grants are stored per `(org, capabilityCategory)`, not per workflow: granting `write` to
+ * `artifact.write` authorizes every workflow in the org that uses it. The per-workflow catalog
+ * breakdown only shows admins which workflow stages are affected; it is not a second per-workflow
+ * grant layer.
  *
- * 只允许授予内置 Workflow 目录里出现过的副作用能力分类（`UNKNOWN_CAPABILITY`），
- * 管理员不能凭空造一个分类名。
- *
- * 每次授予 / 撤销都写 `provenance_events`（`capability-updated` / `capability-disabled`，
- * target = `capability` / `workflow-capability:<分类>`），与写入同一事务。
+ * Only side-effect capability categories present in the built-in workflow catalog may be granted
+ * (`UNKNOWN_CAPABILITY` otherwise). Every grant/revoke writes a `provenance_events` record
+ * (`capability-updated` / `capability-disabled`, target = `capability` /
+ * `workflow-capability:<category>`) in the same transaction.
  */
 import { z } from "zod";
 import { WorkflowSideEffectClass } from "./workflow-runtime";
 
-/** 管理员可授予的上限（`none` 没有授予意义；撤销走 DELETE 回到默认 `read`）。 */
+/** Maximum side-effect cap an admin can grant (`none` is not grantable; use DELETE to revoke back to default `read`). */
 export const GrantableSideEffectCap = z.enum(["read", "write", "external_send"]);
 
-/** 审计目标 id 的前缀——读写两侧同一处拼接，不各写一遍。 */
+/** Prefix for audit target IDs — shared by both read and write sides. */
 export const WORKFLOW_CAPABILITY_AUDIT_TARGET_PREFIX = "workflow-capability:";
 
 export const WorkflowCapabilityGrantError = z.enum(["NOT_ORG_ADMIN", "UNKNOWN_CAPABILITY", "DEPENDENCY_UNAVAILABLE"]);
 
-/** 一个能力分类在本组织的当前授权状态。 */
+/** Current grant status for one capability category in the organization. */
 export const WorkflowCapabilityGrant = z
   .object({
     capabilityCategory: z.string().min(1),
-    /** false = 没有配置行，按默认只读处理。 */
+    /** `false` = no configured row; treated as default read-only. */
     configured: z.boolean(),
     authorized: z.boolean(),
     sideEffectCap: WorkflowSideEffectClass,
@@ -45,11 +46,11 @@ export const WorkflowCapabilityGrant = z
   })
   .strict();
 
-/** 某个内置 Workflow 需要的一个副作用能力（聚合其所有阶段）。 */
+/** A side-effect capability required by a built-in workflow (aggregated across all its stages). */
 export const WorkflowCapabilityNeed = z
   .object({
     capabilityCategory: z.string().min(1),
-    /** 该 Workflow 用到此能力的阶段里最高的副作用等级。 */
+    /** Highest side-effect level among stages of this workflow that use this capability. */
     requiredCap: WorkflowSideEffectClass,
     stageIds: z.array(z.string()),
   })
@@ -77,7 +78,7 @@ export const WorkflowCapabilityAuditEntry = z
   .strict();
 
 export const operations = {
-  /** 仅组织 admin。内置 Workflow 目录 + 本组织授权现状 + 最近的变更记录。 */
+  /** Org admin only. Built-in workflow catalog, current org grants, and recent audit entries. */
   listWorkflowCapabilityGrants: {
     method: "GET",
     path: "/workflow-capability-grants",
@@ -92,7 +93,7 @@ export const operations = {
     err: ["NOT_ORG_ADMIN", "DEPENDENCY_UNAVAILABLE"] as const,
   },
 
-  /** 仅组织 admin。授予（或调整）某能力分类的副作用上限。 */
+  /** Org admin only. Grant or adjust the side-effect cap for a capability category. */
   setWorkflowCapabilityGrant: {
     method: "PUT",
     path: "/workflow-capability-grants/:capabilityCategory",
@@ -101,7 +102,7 @@ export const operations = {
     err: ["NOT_ORG_ADMIN", "UNKNOWN_CAPABILITY", "DEPENDENCY_UNAVAILABLE"] as const,
   },
 
-  /** 仅组织 admin。撤销 = 删除配置行，回到默认只读。 */
+  /** Org admin only. Revoke = delete configured row, returning to default read-only. */
   revokeWorkflowCapabilityGrant: {
     method: "DELETE",
     path: "/workflow-capability-grants/:capabilityCategory",

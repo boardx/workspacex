@@ -43,3 +43,15 @@ export { stopListenerOnPort } from "./processes";
 export { dataDirAdvice, dataDirAdviceBody, type DataDirAdvice } from "./data-dir-advice";
 
 export { gatekeeperAccepted, isAdhoc, releaseVerdict, type ReleaseVerdict, type SigningFacts } from "./releasable";
+export {
+  UnifiedRuntimeExecutor,
+  evaluateExecutionPolicy,
+  type ExecutionMode,
+  type ExecutionTarget,
+  type ExecutionProvenance,
+  type ExecutionPolicyDecision,
+  type ExecutionPolicyReason,
+  type UnifiedCapabilityInvokeRequest,
+  type UnifiedCapabilityInvokeResponse,
+  type UnifiedRuntimeExecutorOptions,
+} from "./unified-executor";

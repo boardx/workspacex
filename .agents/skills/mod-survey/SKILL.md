@@ -49,3 +49,5 @@ description: 问卷创建、模板、题目编辑、发布、填写和结果分�
 - #6420：项目新建问卷入口使用 `/studio/survey?create=1&projectId=…`，由问卷页面打开组织同款创建方式弹窗；不能直接跳 `/studio/survey/new` 而跳过方式选择。验证：project-resource-section 与 survey-live-library 的真实页面初始化回归。
 
 - #6431：题型工具箱与题目大纲分开；设计器顶部按钮打开单实例大纲弹层，选择后关闭并把焦点交给对应画布题目，Escape 返回触发按钮。保持同一搜索/排序状态及禁用、只读边界；验证见 survey-outline-popup 与原设计器回归。
+
+- 2026-12-14：20 轮 9.3/10 升级沉淀了独立无副作用领域引擎与体验套件：`apps/api/src/domain/survey/survey-logic-engine.ts`（31 题型校验、AND/OR 跳题 DAG 与环路/回跳检查、单遍防 XSS `{{q1}}` 管道引用、种子随机化、不可变发布快照 diff）、`survey-collection-guard.ts`（多维配额与 90% 预警、0–100 反作弊质量评分、HMAC-SHA256 续填 token 与 webhook 签名、匿名模式 PII 剥离）、`survey-analytics-engine.ts`（NPS/CSAT/CES、Borda 排序、交叉表 + k-匿名遮蔽 + 卡方检验、流失漏斗、防公式注入 UTF-8 BOM CSV 与 Markdown 报告）以及 `apps/web/components/survey/survey-experience-kit.tsx`（对话式/经典双模式填写器与多组织隔离洞察面板）。证据：`docs/testing/survey-20-round-benchmark.md`，220/220 用例全绿。

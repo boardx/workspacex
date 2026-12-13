@@ -6,7 +6,74 @@ import { ResearchRuntimeError, type GuidedSearchPort } from "../../application/r
 
 const MAX_DOCUMENT_BYTES = 1_048_576;
 export const MAX_DOCUMENT_TEXT = 60_000;
-const DOCUMENT_TYPES = new Set(["text/html", "text/plain", "text/markdown", "application/pdf"]);
+const DOCUMENT_TYPES = new Set([
+  "text/html",
+  "application/xhtml+xml",
+  "text/plain",
+  "text/markdown",
+  "text/csv",
+  "application/pdf",
+]);
+
+const TRACKING_PARAM_NAMES = new Set([
+  "fbclid", "gclid", "dclid", "msclkid", "mc_cid", "mc_eid",
+  "spm", "ref", "ref_src", "igshid", "_hsenc", "_hsmi", "yclid",
+]);
+
+/** Canonicalize a research URL for deduplication: strip fragments & ad/tracking params, sort query keys. */
+export function canonicalizeResearchUrl(rawUrl: string): string {
+  const url = new URL(rawUrl);
+  url.hash = "";
+  const kept: Array<[string, string]> = [];
+  for (const [key, value] of url.searchParams.entries()) {
+    const lower = key.toLowerCase();
+    if (lower.startsWith("utm_") || TRACKING_PARAM_NAMES.has(lower)) continue;
+    kept.push([key, value]);
+  }
+  kept.sort((a, b) => a[0].localeCompare(b[0]) || a[1].localeCompare(b[1]));
+  url.search = "";
+  for (const [k, v] of kept) url.searchParams.append(k, v);
+  return url.href;
+}
+
+const NAMED_HTML_ENTITIES: Record<string, string> = {
+  amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", nbsp: " ",
+  mdash: "—", ndash: "–", ldquo: "\"", rdquo: "\"", lsquo: "'", rsquo: "'", hellip: "...",
+};
+
+function decodeHtmlEntities(input: string): string {
+  return input.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (match, entity: string) => {
+    const lower = entity.toLowerCase();
+    if (lower in NAMED_HTML_ENTITIES) return NAMED_HTML_ENTITIES[lower]!;
+    if (lower.startsWith("#x")) {
+      const code = Number.parseInt(lower.slice(2), 16);
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match;
+    }
+    if (lower.startsWith("#")) {
+      const code = Number.parseInt(lower.slice(1), 10);
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match;
+    }
+    return match;
+  });
+}
+
+/** Semantic HTML-to-text extractor: removes boilerplate chrome, decodes entities, preserves paragraph structure. */
+export function extractReadableHtmlText(html: string): string {
+  const stripped = html
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<(script|style|noscript|svg|iframe|nav|footer|aside)\b[^>]*>[\s\S]*?<\/\1>/gi, "\n")
+    .replace(/<head\b[^>]*>[\s\S]*?<\/head>/gi, "\n")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(p|div|section|article|main|h[1-6]|li|tr|blockquote|pre)>/gi, "\n\n")
+    .replace(/<(h[1-6]|li|tr|blockquote)\b[^>]*>/gi, "\n")
+    .replace(/<[^>]+>/g, " ");
+  const decoded = decodeHtmlEntities(stripped);
+  const paragraphs = decoded
+    .split(/\n{2,}/)
+    .map((block) => block.replace(/[ \t\r\n]+/g, " ").trim())
+    .filter(Boolean);
+  return paragraphs.join("\n\n");
+}
 
 /** BoardX's existing Google Custom Search proxy returns excerpts, not full-page content. */
 export class GoogleGuidedSearch implements GuidedSearchPort {
@@ -37,8 +104,8 @@ export class GoogleGuidedSearch implements GuidedSearchPort {
         }
         const content = hit.snippet.trim().slice(0, 30000);
         if (!content) continue;
-        sourceUrl.hash = "";
-        if (!usable.has(sourceUrl.href)) usable.set(sourceUrl.href, { title: hit.title, url: sourceUrl.href, content });
+        const canonical = canonicalizeResearchUrl(sourceUrl.href);
+        if (!usable.has(canonical)) usable.set(canonical, { title: hit.title, url: canonical, content });
       }
       if (hits.length && !usable.size) throw new ResearchRuntimeError("RESEARCH_SEARCH_CONTENT_EMPTY");
       return [...usable.values()].slice(0, 10);
@@ -67,10 +134,15 @@ export class GoogleGuidedSearch implements GuidedSearchPort {
       const type = response.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase() ?? "";
       if (!DOCUMENT_TYPES.has(type)) throw new Error("unsupported");
       const bytes = await readLimitedBytes(response, MAX_DOCUMENT_BYTES);
-      const text = type === "application/pdf" ? extractPdfText(bytes) : new TextDecoder().decode(bytes).replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ");
-      const clean = text.replace(/\s+/g, " ").trim().slice(0, MAX_DOCUMENT_TEXT);
+      const isHtml = type === "text/html" || type === "application/xhtml+xml";
+      const text = type === "application/pdf"
+        ? extractPdfText(bytes)
+        : isHtml
+          ? extractReadableHtmlText(new TextDecoder().decode(bytes))
+          : new TextDecoder().decode(bytes);
+      const clean = (isHtml ? text : text.replace(/[ \t]+/g, " ").replace(/\r\n/g, "\n")).trim().slice(0, MAX_DOCUMENT_TEXT);
       if (!clean) throw new Error("empty");
-      return { text: clean, contentKind: type === "application/pdf" ? "pdf" as const : type === "text/plain" || type === "text/markdown" ? "text" as const : "html" as const, truncated: text.length > MAX_DOCUMENT_TEXT };
+      return { text: clean, contentKind: type === "application/pdf" ? "pdf" as const : isHtml ? "html" as const : "text" as const, truncated: text.length > MAX_DOCUMENT_TEXT };
     } catch (error) {
       if (error instanceof ResearchRuntimeError) throw error;
       throw new ResearchRuntimeError(`RESEARCH_DOCUMENT_${error instanceof Error ? error.message.toUpperCase() : "UNAVAILABLE"}`);
@@ -89,15 +161,20 @@ async function transientFetch(fetcher: typeof fetch, url: string, options: Reque
       continue;
     }
     if (attempt || ![429, 502, 503, 504].includes(response.status)) return response;
+    const retryAfterSec = Number(response.headers.get("retry-after"));
+    const delayMs = Number.isFinite(retryAfterSec) && retryAfterSec >= 0
+      ? Math.min(1500, Math.round(retryAfterSec * 1000))
+      : 250;
     await response.body?.cancel();
-    await retryDelay(options.signal);
+    await retryDelay(options.signal, delayMs);
   }
 }
-async function retryDelay(signal?: AbortSignal | null): Promise<void> {
+async function retryDelay(signal?: AbortSignal | null, ms = 250): Promise<void> {
   signal?.throwIfAborted();
+  if (ms <= 0) return;
   await new Promise<void>((resolve, reject) => {
     const abort = () => { clearTimeout(timer); reject(signal?.reason); };
-    const timer = setTimeout(() => { signal?.removeEventListener("abort", abort); resolve(); }, 250);
+    const timer = setTimeout(() => { signal?.removeEventListener("abort", abort); resolve(); }, ms);
     signal?.addEventListener("abort", abort, { once: true });
   });
 }

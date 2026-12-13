@@ -95,11 +95,12 @@ class PackageTest(unittest.TestCase):
         self.assertEqual(ICP_NUMBER, '粤ICP备2021115740号-2')
         for host in ['boardx.com.cn', 'www.boardx.com.cn']:
             self.assertEqual(CONFIG['domains'][host]['destination'], CONFIG['marketingOrigin'])
+        login_url = CONFIG['appLoginUrl']
         for name in ['login.html', 'login/index.html']:
             html = (self.output / name).read_text()
-            self.assertIn('0;url=https://app.boardx.com.cn/login', html)
-            self.assertIn('href="https://app.boardx.com.cn/login"', html)
-        self.assertIn('/login https://app.boardx.com.cn/login 302',
+            self.assertIn(f'0;url={login_url}', html)
+            self.assertIn(f'href="{login_url}"', html)
+        self.assertIn(f'/login {login_url} 302',
                       (self.output / '_redirects').read_text())
         self.assertIn('location.search + location.hash',
                       (self.output / 'assets/js/cn-login.js').read_text())

@@ -1,5 +1,5 @@
 /**
- * The two "空转" failure codes `bindToProjectStep` was signed off to throw and could never
+ * The two previously-noop failure codes `bindToProjectStep` was signed off to throw and could never
  * evaluate (0008-f06-binding-modes.sql:26-30: "there is no `steps` table anywhere in
  * phase-00"). F118 gave a step an entity (`agenda_segments`) and a foreign key; this file is
  * the judgement itself -- pure, so both directions of both codes are assertable without a

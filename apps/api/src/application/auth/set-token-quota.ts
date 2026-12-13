@@ -1,13 +1,14 @@
 /**
- * F160 —— 两条写用例：设某人的月度额度 / 设组织月度额度。
+ * F160 -- two write use cases: set a member's monthly quota / set the org's monthly quota.
  *
- * 两条都极薄：真正的判定（I-Q1 逐人之和 ≤ 组织额度、以及调低组织额度不得低于已分配）
- * 必须与写在**同一个事务**里，所以住在仓储的 `SELECT ... FOR UPDATE` 里，不在这一层。
- * 把校验搬上来会得到一个「读一次、算一算、再写」的经典竞态：两个管理员同时提额双双
- * 通过、合计超发，而且两次请求各自看起来完全正常。
+ * Both are intentionally thin: the real invariants (I-Q1 sum of member quotas <= org quota, and
+ * lowering org quota cannot go below already allocated) must run inside the **same transaction**
+ * as the write, so they live in the repository's `SELECT ... FOR UPDATE`, not in this layer.
+ * Lifting validation up here would create a classic read-check-write race where two admins raising
+ * quotas concurrently both pass, over-allocating while each request looks completely normal.
  *
- * 这一层负责的是**顺序**：先确认目标是本组织成员，再写。给一个外人设额度应当是
- * `MEMBER_NOT_FOUND`，而不是往表里插一行没有主人的额度。
+ * This layer enforces **ordering**: verify the target is a member of this org before writing.
+ * Setting a quota for an outsider must return `MEMBER_NOT_FOUND` rather than inserting an orphan row.
  */
 import type { OrgId } from "../../domain/org-id";
 import { MemberNotFoundError, type TokenQuotaRepository } from "./token-quota-ports";

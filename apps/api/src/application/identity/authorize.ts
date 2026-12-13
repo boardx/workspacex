@@ -80,7 +80,7 @@ export async function authorizeBatch(
   // undefined projectId => no project context at all => projectLayer is null (I-11).
   // Present projectId with no membership => context exists, role is null. The
   // difference matters: the first is "not a project screen", the second is "denied".
-  // #4584：项目层经 `resolveProjectLayer` 组装——工作坊行，或研究项目 / 用户洞察的两档身份。
+  // #4584: project layer assembled via `resolveProjectLayer`—workshop row, or the two identity tiers for research project / user insight.
   const project =
     projectId === undefined
       ? null

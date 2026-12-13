@@ -1,24 +1,26 @@
 /**
- * #1560 · P1 —— `AttachmentVisionPort`：把**图片字节**变成「文字转录 + 视觉描述」markdown 的能力边界。
+ * #1560 / P1 -- `AttachmentVisionPort`: capability boundary turning **image bytes** into "text transcription +
+ * visual description" markdown.
  *
- * 供应商失败形状与 `AttachmentToMarkdownPort` 同型（`{ok:true,...} | {ok:false, code}`）；
- * 计费准入错误保持 CreditConsumptionError，由 worker 记录可操作的额度错误，不能伪装成供应商网络故障。
- * 这样抽取核心 `extractAttachment` 对两条路径的处理是同一套：拿到 markdown → putOnce 全文 →
- * recordExtracted（excerpt 进 DB）。图片抽取**不新开字段、不新开落库路径**（#1560 交付契约）。
+ * Provider failure shape matches `AttachmentToMarkdownPort` (`{ ok: true, ... } | { ok: false, code }`);
+ * billing admission errors remain `CreditConsumptionError` so the worker can record an actionable quota error
+ * rather than disguising it as a provider network failure. Thus the extraction core `extractAttachment` handles
+ * both paths identically: receive markdown -> `putOnce` full text -> `recordExtracted` (excerpt to DB).
+ * Image extraction **adds no new columns and no new persistence path** (#1560 delivery contract).
  *
- * 具体的 VLM（阿里云百炼 Qwen-VL）只出现在 infrastructure 实现里；提问协议与产物结构在 domain
- * （`domain/chat/attachment-vision.ts`）。
+ * The concrete VLM (Alibaba Cloud Bailian Qwen-VL) appears only in infrastructure; the prompt protocol and output
+ * structure live in domain (`domain/chat/attachment-vision.ts`).
  */
 
 /**
- * 视觉抽取失败码——**封闭枚举**，如实落进 `chat_message_attachments.extraction_error`。
- * 每一条都对应一种「模型没给出内容」的真实原因，绝不存在「假装抽到了」的第五种可能。
+ * Vision extraction failure codes -- **closed enum**, persisted verbatim into `chat_message_attachments.extraction_error`.
+ * Each entry corresponds to a real reason the model produced no content; there is never a fifth "pretend it succeeded" option.
  *
- * - `visionNotConfigured` 本部署没有视觉能力（`KERNEL_MODEL_API_KEY` 未设置 / 未接 vision port）。
- * - `visionModelUnavailable` 上游明确说模型名不存在或无权访问（如百炼 "Model not exist"）。
- * - `visionImageTooLarge` 图片字节超过视觉模型的单图上限（本地判定，没发出去就先诚实拒了）。
- * - `visionRejected`   上游受理了但没给出可用内容（内容安全拦截、空回复等）。
- * - `visionTransport`  网络/5xx/超时等**可重试**故障——不是终态，由 outbox 重试窗口兜。
+ * - `visionNotConfigured`: this deployment has no vision capability (`KERNEL_MODEL_API_KEY` unset / no vision port wired).
+ * - `visionModelUnavailable`: upstream explicitly reports the model does not exist or access is denied (e.g. Bailian "Model not exist").
+ * - `visionImageTooLarge`: image bytes exceed the vision model's per-image limit (checked locally and rejected honestly before sending).
+ * - `visionRejected`: upstream accepted the request but returned no usable content (safety filter, empty reply, etc.).
+ * - `visionTransport`: **retryable** network / 5xx / timeout failure -- not terminal; handled by the outbox retry window.
  */
 export type VisionErrorCode =
   | "visionNotConfigured"
@@ -27,7 +29,7 @@ export type VisionErrorCode =
   | "visionRejected"
   | "visionTransport";
 
-/** `visionTransport` 是唯一可重试的一类；其余是确定性失败，重试没有意义。 */
+/** `visionTransport` is the only retryable category; all others are deterministic failures where retrying is pointless. */
 export function isRetryableVisionError(code: VisionErrorCode): boolean {
   return code === "visionTransport";
 }
@@ -35,17 +37,18 @@ export function isRetryableVisionError(code: VisionErrorCode): boolean {
 export type VisionResult =
   | {
       readonly ok: true;
-      /** 已合成好的产物 markdown（domain `composeVisionMarkdown`）。 */
+      /** Composed output markdown (domain `composeVisionMarkdown`). */
       readonly markdown: string;
-      /** 真实使用的模型名（含版本），如实来自配置，不写 stub。 */
+      /** Actual model name (with version) taken verbatim from config; never a stub. */
       readonly modelId: string;
     }
   | { readonly ok: false; readonly code: VisionErrorCode };
 
 export interface AttachmentVisionPort {
   /**
-   * 对 `bytes`（`mime` 为 png/jpeg/webp）做视觉理解。供应商失败收敛成 `{ ok:false, code }`；计费准入错误保持结构化异常。
-   * 实现**不得**在失败时返回空 markdown 冒充成功。
+   * Run visual understanding on `bytes` (`mime` is png/jpeg/webp). Provider failures converge to `{ ok: false, code }`;
+   * billing admission errors remain structured exceptions. Implementations **must not** return empty markdown on failure
+   * to masquerade as success.
    */
   describeImage(bytes: Uint8Array, mime: string): Promise<VisionResult>;
 }

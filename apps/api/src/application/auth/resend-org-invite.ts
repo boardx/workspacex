@@ -1,25 +1,25 @@
 /**
- * `ResendOrgInvite`（#363 / I-6）—— 编排。不知道 HTTP，不知道 PostgreSQL。
+ * `ResendOrgInvite` (#363 / I-6) -- orchestration. Agnostic to HTTP and PostgreSQL.
  *
- * ## 这条用例的业务规则不是我发明的，逐条给出处
+ * ## Business rules are not invented here; sources for each:
  *
- * 本 feature 只是把一个**孤儿契约操作**接到路由上（契约 `org-admin.ts:334` 早就存在，
- * controller 里零命中）。规则全部已经写在仓库里，这里只是把它们接起来：
+ * This feature simply wires an **orphan contract operation** to a route (contract `org-admin.ts:334` already existed
+ * with zero controller hits). All rules already live in the repo; this file just connects them:
  *
- * · 「重发 = 签发新令牌 + 作废旧令牌，**不幂等**」 → `packages/contracts/src/org-admin.ts`
- *   `resendOrgInvite` 的注释，逐字；以及迁移 0022 的 `org_invite_tokens_live_uniq`
- *   注释（「否则重发之后旧链接仍然能激活，而 I-6 的整个意义就是它不能」）。
- * · 阈值 `resendCooldownSeconds` / `resendDailyMax` → 同一段契约注释点名，
- *   值在 `AUTH_POLICY`（phase-00 契约，**全仓唯一一份**）。这里**读**它，不抄它。
- * · 令牌规格与有效期 → `domain/auth/org-invite.ts` 的 `newOrgInviteToken` /
- *   `ORG_INVITE_LINK_VALIDITY_MS`。与初次邀请、与复核批准**同一个生成器、同一个常量**。
+ * - "Resend = issue new token + invalidate old token, **non-idempotent**" -> `packages/contracts/src/org-admin.ts`
+ *   `resendOrgInvite` comment verbatim, plus migration 0022 `org_invite_tokens_live_uniq` comment
+ *   ("otherwise the old link could still activate after resend, defeating the entire purpose of I-6").
+ * - Thresholds `resendCooldownSeconds` / `resendDailyMax` -> named in the same contract comment,
+ *   with values in `AUTH_POLICY` (phase-00 contract, **single source across the repo**). Read it here; do not duplicate.
+ * - Token format and TTL -> `newOrgInviteToken` / `ORG_INVITE_LINK_VALIDITY_MS` in `domain/auth/org-invite.ts`.
+ *   Same generator and constant as initial invite and review approval.
  *
- * ## 一处**没有**出处、因此如实标成裁定的地方
+ * ## One explicit decision with no prior source
  *
- * 契约的 `err` 里有 `MAIL_UNAVAILABLE`，而**投递不在本仓当前范围内**——
- * `invite-org-member.ts` 的文件头已经写明「把令牌拼进邮件不在 F10 范围内」。
- * ⇒ 本用例**永远不会**产生 `MAIL_UNAVAILABLE`。它不是被忘了，是这条链上还没有
- *   会失败的发信步骤；将来接上投递时，那个码的抛出点在投递适配器，不在这里。
+ * Contract `err` lists `MAIL_UNAVAILABLE`, but **email delivery is out of scope for this repo currently** --
+ * `invite-org-member.ts` header states "embedding the token into an email is outside F10 scope".
+ * => This use case **never** produces `MAIL_UNAVAILABLE`. It is not forgotten; there is simply no failing mail-sending step
+ *    on this path yet. Once delivery is wired, that code will be thrown by the delivery adapter, not here.
  */
 import { auth as C } from "@repo/contracts";
 import { newOrgInviteToken, ORG_INVITE_LINK_VALIDITY_MS } from "../../domain/auth/org-invite";
@@ -34,22 +34,23 @@ export interface ResendOrgInviteDeps {
 
 export interface ResendOrgInviteInputUc {
   readonly orgId: OrgId;
-  /** 已由 Guard 认证过的调用者。绝不从请求体取。 */
+  /** Caller already authenticated by Guard. Never read from the request body. */
   readonly actorId: string;
-  /** 调用者在**本组织**的角色，由 interface 层从库里读出来传进来。 */
+  /** Caller's role in **this organization**, loaded from DB by the interface layer and passed in. */
   readonly actorOrgRole: string;
   readonly inviteId: string;
 }
 
 export interface ResendOrgInviteOutput {
-  /** ⚠ 恒为 true：走到这里就意味着新令牌已经写进库了。false 是不可达的谎。 */
+  /** ⚠ Always `true`: reaching here means the new token is already persisted. `false` would be an unreachable lie. */
   readonly newTokenIssued: boolean;
-  /** 下一次可重发前还要等多少秒。 */
+  /** Seconds to wait before the next resend is allowed. */
   readonly cooldownSec: number;
   /**
-   * 新签发的令牌明文（invite-link-and-reads delta ①，coord-main 2026-08-11 裁决 A）。
-   * **只在这一次响应里出现**：旧令牌在同一事务里已作废（I-6），列表与重放都拿不到它。
-   * 调用方（admin）把它拼成激活链接转交受邀人，或者丢掉；不得回存。
+   * Plaintext newly issued token (invite-link-and-reads delta 1, coord-main 2026-08-11 decision A).
+   * **Appears only in this single response**: the old token was invalidated in the same transaction (I-6),
+   * and neither lists nor replays can retrieve it. The caller (admin) assembles the activation link for the invitee
+   * or discards it; never re-persist.
    */
   readonly activationToken: string;
 }
@@ -58,17 +59,17 @@ export async function resendOrgInvite(
   deps: ResendOrgInviteDeps,
   input: ResendOrgInviteInputUc,
 ): Promise<ResendOrgInviteOutput> {
-  // 🔴 授权。与 `reviewAdminInvite` / `inviteOrgMember` 判的是同一层身份（组织角色）。
+  // Authorization. Checks the same identity layer (org role) as `reviewAdminInvite` / `inviteOrgMember`.
   //
-  // ⚠ 它**必须在任何一次按 inviteId 的查库之前**：放到后面，一个非管理员就能靠
-  //   「INVITE_NOT_FOUND 还是 PROJECT_ROLE_INSUFFICIENT」把别人组织的邀请 id 一个个试出来。
-  //   防枚举不是错误码长得像，是**判定顺序**。
+  // ⚠ **Must run before any DB lookup by `inviteId`**: placing it afterwards would let a non-admin enumerate
+  //   invite IDs of other orgs by distinguishing `INVITE_NOT_FOUND` vs `PROJECT_ROLE_INSUFFICIENT`.
+  //   Anti-enumeration relies on **check order**, not merely matching error codes.
   if (input.actorOrgRole !== "admin") throw new OrgAdminError("PROJECT_ROLE_INSUFFICIENT");
 
   const now = (deps.now ?? (() => new Date()))();
 
-  // 令牌在这里生成、写库后**由本次响应带出一次**（delta ①）——不是从库里读回来：
-  // 仓储的返回值里刻意没有 token 字段，可再读的地方一个也没有增加。
+  // Token is generated here, persisted, and **returned once in this response** (delta 1) -- not read back from DB:
+  // the repository return value intentionally omits `token`, adding zero re-readable paths.
   const token = newOrgInviteToken();
 
   const result = await deps.repo.resendOrgInvite({
@@ -84,14 +85,14 @@ export async function resendOrgInvite(
   if (!result.ok) {
     if (result.reason === "rate-limited") throw new OrgAdminError("RATE_LIMITED");
     if (result.reason === "not-found") throw new OrgAdminError("INVITE_NOT_FOUND");
-    // `not-resendable`：邀请**存在**，只是状态已经翻过去了（待复核 / 已撤销 / 已用）。
-    // 与 `reviewAdminInvite` 的 `already-decided` 同一处置，同一条理由。
+    // `not-resendable`: the invite **exists**, but its state has already moved on (pending review / revoked / used).
+    // Handled the same way and for the same reason as `already-decided` in `reviewAdminInvite`.
     throw new OrgAdminError("VERSION_CHANGED");
   }
 
-  // ⚠ 裁决 A（invite-link-and-reads delta ①）改写了旧的「令牌不进返回值」：这一次
-  //   响应是令牌唯一一次离开签发路径——重发者本来就是刚触发签发的 admin，回传一次
-  //   不产生任何「随时可再读」的路径（仓储返回值依旧没有 token 字段，列表也没有）。
+  // ⚠ Decision A (invite-link-and-reads delta 1) supersedes the old "token never in return value" rule: this single
+  //   response is the only time the token leaves the issuance path -- the resender is the admin who just triggered issuance,
+  //   so returning it once creates no "re-read anytime" path (repo return values and lists still omit `token`).
   return {
     newTokenIssued: result.newTokenIssued,
     cooldownSec: result.cooldownSec,

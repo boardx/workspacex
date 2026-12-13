@@ -11,7 +11,8 @@ import type { OrgId } from "../../domain/org-id";
  * ⚠ There is no `fallbackEndpoint`, no `preferLocal` flag and no second implementation that
  * "tries local first". Every one of those is a shape in which a cloud call can happen while
  * the code still reads as local-first, and the feature's own acceptance says the failure must
- * be VISIBLE: "本地运行时没起来时显示依赖失败态并给出启动指引，绝不偷偷改用云端".
+ * be VISIBLE: "when the local runtime is down, show a dependency-failure state with startup
+ * guidance; never silently fall back to the cloud".
  * A port that cannot express a fallback is how that survives the next refactor.
  */
 export interface LocalModelRuntime {
