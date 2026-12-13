@@ -16,6 +16,7 @@ function sourceDb(run:SubtaskRun){
  const query=vi.fn(async(sql:string)=>{
   if(sql.includes("SELECT v.instructions"))return {rows:[{instructions:"published instructions"}]};
   if(sql.includes("SELECT * FROM subtask_runs"))return {rows:[{id:run.id,parent_run_id:run.parentRunId,description:run.description,context:run.context,status:run.status,agent_version_id:run.snapshot.agentVersionId,skill_version_ids:run.snapshot.skillVersionIds,model_provider:"route",model_id:"actual",artifact_refs:[],result:null,error:null,created_at:new Date(0),updated_at:new Date(0),cancel_requested_at:null,cancellation_state:null}]};
+  if(sql.includes("FROM org_memberships"))return {rows:[{team_id:null}]};
   if(sql.includes("FROM skill_version_files"))return {rows:[{version_id:"skill-version",skill_id:"skill",content:Buffer.from("real pinned skill"),stable_name:"skill",name:"fixture",path:"SKILL.md",media_type:"text/markdown",digest:createHash("sha256").update("real pinned skill").digest("hex")}]};
   throw new Error("unexpected source SQL");
  });
