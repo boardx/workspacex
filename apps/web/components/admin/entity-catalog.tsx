@@ -201,7 +201,7 @@ export function EntityCatalog<T>({
           const card = renderCard(row);
           if (rowList) return (
             <button type="button" key={key} data-testid={cardTestId ? cardTestId(row) : `${prefix}-row-${key}`}
-              onClick={() => onSelect(key)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-muted focus-visible:bg-muted">
+              onClick={() => onSelect(key)} className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted focus-visible:bg-muted">
               {card.leading}
               <span className="min-w-0 flex-1"><strong>{card.title}</strong>
                 {card.description && <span className="block truncate text-12 text-muted-foreground">{card.description}</span>}
