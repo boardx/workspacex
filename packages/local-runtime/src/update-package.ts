@@ -1,32 +1,36 @@
 /**
- * 离线更新:把一个更新包装进来、能回滚、拒绝降级(#3872 R20)。
+ * Offline updates: apply an update package, support rollback, and reject downgrades (#3872 R20).
  *
- * ## 为什么必须有这个,以及为什么它不等证书
+ * ## Why we need this, and why it does not wait on code-signing certificates
  *
- * 评分卡维度 8(更新、回滚与可访问性)此前是 **4 分**,而规则是「任一维 ≤5,整体不得
- * 高于 6」——也就是说其余九维做到满分总分仍然是 6。它是唯一的封顶项。
+ * Scorecard dim 8 (updates, rollback, accessibility) previously scored **4**, and the rule "any
+ * dimension <=5 caps the overall score at 6" made it the sole ceiling even if all other nine
+ * dimensions scored 10.
  *
- * 我先前把它整条归给「卡签名」,那个结论太快了。拆开看:
- *   · **自动更新通道**要验代码签名 —— 是,没有证书做不了
- *   · **离线更新包 / 版本号前进式回滚 / 不打断生成 / 全键盘可达** —— 都不需要证书
+ * Blaming the entire dimension on "blocked by signing" was too hasty. Breaking it down:
+ *   · **Auto-update channel** requires signature verification — yes, needs a certificate.
+ *   · **Offline update package / forward-versioned rollback / non-interrupting updates / keyboard
+ *     accessibility** — none of these require a certificate.
  *
- * ## 更新的单位是 `Resources/bundle`,不是整个 .app
+ * ## Unit of update is `Resources/bundle`, not the entire `.app`
  *
- * 换整个 Electron 外壳等于重装,必然要过 Gatekeeper——那条路确实要证书。
- * 而 `bundle/`(apps/* 与 packages/* 的源码 + node_modules)是我们自己每次迭代都在改的
- * 部分,占产物约 30%,且**运行时是被 tsx 读起来的**,换掉它不触碰签名覆盖的可执行文件。
+ * Replacing the Electron shell equals a reinstall and triggers Gatekeeper (which requires signing).
+ * `bundle/` (source + `node_modules` for `apps/*` and `packages/*`) is what we iterate on every
+ * release (~30% of artifact size), is **read at runtime by tsx**, and swapping it does not touch
+ * signed executables.
  *
- * 代价要说清:**Electron 外壳、Ollama 二进制、随包模型这三样这条路换不了**,
- * 它们变了仍然要重装。所以这不是「完整的自动更新」,是「应用逻辑的离线更新」。
- * 界面上必须这么说,不能让用户以为所有更新都能这样装。
+ * Trade-off to state plainly: **Electron shell, Ollama binary, and bundled models cannot be
+ * updated via this path** — changes to those still require reinstalling. This is therefore an
+ * "offline app-logic update", not a full auto-updater, and the UI must say so honestly.
  *
- * ## 三条不变量
+ * ## Three invariants
  *
- * 1. **拒绝降级**,除非走显式回滚。版本比较用语义化版本,不是字符串。
- * 2. **装之前先验**:清单里的每个文件都要摘要对得上,验不过一个字节都不动。
- * 3. **上一版留着**:装新版前把当前 bundle 挪到 `bundle.prev-<版本>`,
- *    回滚就是把它换回来——**回滚也是一次前进**(记一条新的 applied 记录),
- *    而不是把状态倒回去,这样历史是可读的。
+ * 1. **Reject downgrades** unless explicitly rolling back. Compare semver numerically, not lexicographically.
+ * 2. **Verify before touching disk**: every file in the manifest must match its sha256; zero bytes
+ *    change on verification failure.
+ * 3. **Keep the previous version**: before swapping in the new version, move the current bundle to
+ *    `bundle.prev-<version>`. Rollback swaps it back and **records a new forward `applied` entry**
+ *    rather than erasing history, keeping the audit trail readable.
  */
 import { createHash } from "node:crypto";
 import { createReadStream, cpSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, mkdirSync } from "node:fs";
@@ -34,23 +38,23 @@ import { readFile } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { pipeline } from "node:stream/promises";
 
-/** 更新包根目录里的清单文件名。 */
+/** Manifest filename at the root of an update package. */
 export const UPDATE_MANIFEST = "workspacex-update.json";
 
 export interface UpdateManifest {
   readonly formatVersion: 1;
-  /** 语义化版本,必须严格大于当前版本才允许装。 */
+  /** Semver version; must be strictly greater than current to install. */
   readonly version: string;
   readonly createdAt: string;
-  /** 这个包替换的是哪一部分。目前只有 bundle。 */
+  /** Which part this package replaces. Currently only `bundle`. */
   readonly payload: "bundle";
-  /** 相对路径 → sha256。装之前逐个核对。 */
+  /** Relative path -> sha256 digest. Verified per file before installation. */
   readonly files: Readonly<Record<string, string>>;
-  /** 给用户看的一句话:这一版改了什么。 */
+  /** One-sentence user-facing summary of what changed in this version. */
   readonly summary?: string;
 }
 
-/** 语义化版本比较:-1 / 0 / 1。非法输入返回 null,不猜。 */
+/** Semver comparison: -1 / 0 / 1. Returns null on invalid input without guessing. */
 export function compareVersions(a: string, b: string): -1 | 0 | 1 | null {
   const parse = (v: string): number[] | null => {
     const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(v.trim());
@@ -71,10 +75,10 @@ export type UpdateVerdict =
   | { readonly ok: false; readonly reason: string };
 
 /**
- * 读清单并判断能不能装。**只读,不动任何文件。**
+ * Read the manifest and check whether it can be installed. **Read-only; touches no files.**
  *
- * 「能不能装」和「装」分开,是因为用户要先看到「这是什么、有多大、会不会丢东西」
- * 再决定——R1/R5 的备份恢复也是同一条纪律(先验、再说清代价、最后才动数据)。
+ * Checking and applying are separate so the user can see what the update is, how big it is, and
+ * whether data is affected before confirming — same discipline as backup/restore.
  */
 export async function inspectUpdate(dir: string, currentVersion: string): Promise<UpdateVerdict> {
   let manifest: UpdateManifest;
@@ -114,8 +118,8 @@ export async function sha256File(path: string): Promise<string> {
 }
 
 /**
- * 清单里的相对路径是否安全：不是绝对路径，且**没有任何一段**恰好是 `..`。
- * `[[...slug]]`、`...rest`、`a..b` 这些是合法的文件/目录名，不是穿越。
+ * Check whether a relative manifest path is safe: not absolute, and **no segment** equals `..`.
+ * Names like `[[...slug]]`, `...rest`, and `a..b` are legitimate file/dir names, not traversal.
  */
 export function isSafeRelativePath(rel: string): boolean {
   if (rel === "" || rel.startsWith("/") || rel.startsWith("\\") || /^[A-Za-z]:[\\/]/.test(rel)) return false;
@@ -124,25 +128,26 @@ export function isSafeRelativePath(rel: string): boolean {
 
 export interface VerifyResult {
   readonly ok: boolean;
-  /** 对不上的文件:路径 → 出了什么问题。空表示全部通过。 */
+  /** Mismatched files: path -> problem description. Empty means all passed. */
   readonly bad: Readonly<Record<string, string>>;
   readonly checked: number;
 }
 
 /**
- * 逐个文件核对摘要。**验不过一个字节都不动**——这是备份恢复那条纪律的同一条。
+ * Verify sha256 of every file in the manifest. **If anything fails, zero bytes are touched** —
+ * same discipline as backup/restore.
  */
 export async function verifyUpdatePayload(dir: string, manifest: UpdateManifest): Promise<VerifyResult> {
   const bad: Record<string, string> = {};
   let checked = 0;
   for (const [rel, want] of Object.entries(manifest.files)) {
-    // 路径穿越：更新包是外来数据，不能让它写到 bundle 之外去。
+    // Path traversal guard: update packages are untrusted input and must not write outside bundle.
     //
-    // ⚠ 按**路径段**判断，不能用 `rel.includes("..")` 这种子串匹配。第一版就是子串匹配，
-    //   真机往返时它拒掉了**每一个真实的更新包**：Next.js 的可选全匹配路由目录名是
-    //   `[[...slug]]`，里面有 `...`，于是
-    //   `apps/web/.next/server/app/api/copilotkit/[[...slug]]/route.js` 被判成穿越。
-    //   单测用的全是简单路径，产生不出这种目录名——只有真实构建产物才有。
+    // ⚠ Check by **path segment**, never substring `rel.includes("..")`. V1 used substring matching
+    //   and rejected **every real update package** during device testing: Next.js optional catch-all
+    //   routes use directory names like `[[...slug]]` (containing `...`), falsely flagging
+    //   `apps/web/.next/server/app/api/copilotkit/[[...slug]]/route.js` as traversal.
+    //   Unit tests only used simple paths and missed this until tested on a real build.
     if (!isSafeRelativePath(rel)) { bad[rel] = "清单里的路径不合法（绝对路径或含 .. 这一段）"; continue; }
     try {
       const got = await sha256File(join(dir, "payload", rel));
@@ -155,7 +160,7 @@ export async function verifyUpdatePayload(dir: string, manifest: UpdateManifest)
   return { ok: Object.keys(bad).length === 0, bad, checked };
 }
 
-/** 装过的每一步都记一条——包括回滚。回滚是前进，不是把状态倒回去。 */
+/** Every applied step is recorded — including rollbacks. Rollback moves forward rather than erasing history. */
 export interface AppliedRecord {
   readonly at: string;
   readonly from: string;
@@ -173,40 +178,41 @@ export function rollbackTargetOf(history: readonly AppliedRecord[]): string | nu
 }
 
 /**
- * ## 版本号必须由**被更新的那一份**自己带（#3872 R20 真机验证发现的设计缺陷）
+ * ## Version must be carried by **the updated artifact itself** (#3872 R20 device-test finding)
  *
- * 第一版我拿 `app.getVersion()` 当「当前版本」——它读的是
- * `Contents/Resources/app/package.json`，而更新替换的是 `Contents/Resources/bundle/`。
- * **两个位置不是一回事**，`bundle/package.json` 是 monorepo 根文件、连 version 字段都没有。
+ * V1 used `app.getVersion()` as "current version" — which reads
+ * `Contents/Resources/app/package.json`, whereas updates replace `Contents/Resources/bundle/`.
+ * **Those are two different places**, and `bundle/package.json` is the monorepo root without a
+ * `version` field.
  *
- * 后果在真机上是三重的，而单测全绿看不出来：
- *   1. 装完 0.3.0，应用仍然报 0.2.0，用户看不到任何变化；
- *   2. 同一个包**可以反复装**（当前版本永远是 0.2.0），而每次装都把当前 bundle 挪到
- *      `bundle.prev-0.2.0` —— **第二次就覆盖掉真正的原始版本**；
- *   3. 「拒绝降级」和「版本号前进式回滚」比较的是一个永不变化的值，整个机制空转。
+ * On a real device this caused three bugs invisible to unit tests:
+ *   1. After installing 0.3.0, the app still reported 0.2.0;
+ *   2. The same package could be **installed repeatedly** (current stayed 0.2.0), moving bundle to
+ *      `bundle.prev-0.2.0` each time — **the second install overwrote the true original**;
+ *   3. Downgrade rejection and forward rollback compared against an unchanging value and broke.
  *
- * 所以 bundle 自己带一个版本标记，更新时由包里的清单写进去。读不到就退回外壳版本
- * （首次安装的正常状态），**不猜、不编**。
+ * Therefore the bundle carries its own version marker written during update. If absent (fresh
+ * install), fall back to `shellVersion` without guessing.
  */
 export const BUNDLE_VERSION_FILE = "workspacex-bundle.json";
 
 export interface BundleVersionMarker {
   readonly version: string;
-  /** 这一份是怎么来的：随安装包来的，还是某次离线更新装上去的。 */
+  /** How this bundle arrived: original installer, offline update, or rollback. */
   readonly origin: "installed" | "offline-update" | "rollback";
   readonly at: string;
 }
 
 /**
- * 当前 bundle 的版本。`shellVersion` 是没有标记时的退路——那表示这份 bundle
- * 还是安装包原装的，它的版本就等于外壳版本。
+ * Current bundle version. `shellVersion` is the fallback when no marker exists — indicating the
+ * bundle is still the original installer copy matching the shell version.
  */
 export async function readBundleVersion(bundleDir: string, shellVersion: string): Promise<string> {
   try {
     const m = JSON.parse(await readFile(join(bundleDir, BUNDLE_VERSION_FILE), "utf8")) as BundleVersionMarker;
     return typeof m.version === "string" && compareVersions(m.version, "0.0.0") !== null ? m.version : shellVersion;
   } catch {
-    return shellVersion;   // 没有标记 = 原装
+    return shellVersion;   // No marker = original installed copy
   }
 }
 
@@ -216,20 +222,20 @@ export function bundleVersionMarker(version: string, origin: BundleVersionMarker
 
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 应用与回滚的核心：桌面菜单和 CLI 共用这一份（#3872 R20 第 2 步）
+// Core apply & rollback logic: shared by the desktop menu and CLI (#3872 R20 step 2)
 //
-// 抽出来有两个理由：
-//   1. 真机验证要能不点对话框就跑一遍往返——R14 的备份恢复也是这么做的；
-//   2. 第一版写在 main.ts 里的应用逻辑有个真缺陷：`cpSync` 拷到一半失败时，
-//      bundle 目录已经存在（半新半旧），而还原条件是「bundle 不存在才搬回旧的」，
-//      于是**不还原**——弹窗却说「已还原到更新前」。界面承诺了代码没做的事。
-//      给它写的门只检查源码里有那句 renameSync，从没让拷贝真的中途失败过。
+// Extracted for two reasons:
+//   1. Real-device tests need to run a full round-trip without clicking dialogs (same as R14);
+//   2. V1 in `main.ts` had a real bug: when `cpSync` failed mid-copy, `bundle/` already existed
+//      (half-new, half-old), while the restore check only ran if `bundle/` did not exist — so it
+//      **did not restore** yet showed a dialog claiming "restored to previous version". The test
+//      only grepped for `renameSync` and never simulated a mid-copy failure.
 //
-// 修法：先拷到暂存目录，全部成功后用两次改名交换（同一文件系统上改名是原子的）。
-// 拷贝失败只删暂存目录（那是我们自己刚建的），bundle 一个字节都没动过。
+// Fix: copy into a staging directory first, then swap via two atomic renames on the same
+// filesystem. A failed copy only deletes our staging dir; `bundle/` is untouched.
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** 目标路径已存在时加时间戳，**从不覆盖**一份保留的旧版本。 */
+/** Append a timestamp when target already exists so a kept previous version is **never overwritten**. */
 function uniqueAside(base: string, now: Date): string {
   if (!existsSync(base)) return base;
   return `${base}-${now.toISOString().replace(/[:.]/g, "-")}`;
@@ -255,7 +261,7 @@ export async function applyUpdate(o: {
   readonly shellVersion: string;
   readonly historyPath: string;
   readonly now?: Date;
-  /** 测试缝：模拟拷到一半失败。生产用 cpSync。 */
+  /** Test seam: simulate a mid-copy failure. Production uses `cpSync`. */
   readonly copy?: (from: string, to: string) => void;
 }): Promise<ApplyResult> {
   const now = o.now ?? new Date();
@@ -273,11 +279,11 @@ export async function applyUpdate(o: {
     (o.copy ?? ((a, b) => cpSync(a, b, { recursive: true })))(join(o.packageDir, "payload"), staging);
     writeFileSync(join(staging, BUNDLE_VERSION_FILE), bundleVersionMarker(v.manifest.version, "offline-update"));
   } catch (e) {
-    rmSync(staging, { recursive: true, force: true });   // 只删我们自己刚建的暂存目录
+    rmSync(staging, { recursive: true, force: true });   // Only remove the staging dir we just created
     return { ok: false, reason: `拷贝更新包失败，应用没有被改动：${e instanceof Error ? e.message : String(e)}`, touched: false };
   }
 
-  // 暂存已完整，交换：两次改名。第一次失败时什么都没动；第二次失败时把旧的搬回来。
+  // Staging is complete; swap via two renames. If the first fails nothing moved; if the second fails restore the old bundle.
   const keptAt = uniqueAside(`${o.bundleDir}.prev-${current}`, now);
   renameSync(o.bundleDir, keptAt);
   try {
@@ -296,10 +302,11 @@ export type RollbackResult =
   | { readonly ok: false; readonly reason: string };
 
 /**
- * 回滚到最近一次「留了上一版、且那一份还在」的更新之前。
+ * Roll back to the most recent update whose preserved previous bundle still exists.
  *
- * 用**历史记录里写的那个路径**，不按版本号拼路径——上一版可能因为重名被加了时间戳。
- * 回滚也是一次前进：当前版本同样被保留，并追加一条 kind=rollback 的记录。
+ * Uses the **exact path recorded in history** rather than reconstructing from version — the
+ * previous copy may have had a timestamp appended to avoid collision. Rollback moves forward: the
+ * current version is also preserved and a `kind=rollback` record is appended.
  */
 export async function rollbackBundle(o: {
   readonly bundleDir: string;
@@ -332,8 +339,9 @@ export async function rollbackBundle(o: {
 }
 
 /**
- * 把一个目录打成更新包：`<out>/payload/**` + 清单（逐文件 sha256）。发布工具与测试共用。
- * 版本标记文件不进清单——它由应用那一侧写，不该从包里带过来覆盖。
+ * Package a directory into an update bundle: `<out>/payload/**` + manifest (per-file sha256).
+ * Shared by release tooling and tests. The version marker file is excluded — it is written by the
+ * app side and must not be overwritten by the package.
  */
 export async function makeUpdatePackage(o: {
   readonly fromDir: string;
@@ -349,9 +357,9 @@ export async function makeUpdatePackage(o: {
   const walk = async (d: string): Promise<void> => {
     for (const e of readdirSync(d, { withFileTypes: true })) {
       const p = join(d, e.name);
-      if (e.isSymbolicLink()) continue;          // 软链不进清单：它的目标可能在包外
+      if (e.isSymbolicLink()) continue;          // Skip symlinks: targets may lie outside the package
       if (e.isDirectory()) await walk(p);
-      else if (e.isFile() && statSync(p).isFile()) files[relative(payload, p).split(sep).join("/")] = await sha256File(p);   // 清单里一律 `/`，包才能跨平台
+      else if (e.isFile() && statSync(p).isFile()) files[relative(payload, p).split(sep).join("/")] = await sha256File(p);   // Always use `/` in manifest for cross-platform packages
     }
   };
   await walk(payload);

@@ -2,8 +2,8 @@
  * Everything the local build needs to know, derived from TWO inputs: where the repo/bundle
  * is, and where the user's data lives. Every env var handed to a child process is produced
  * here and nowhere else -- the desktop shell, the CLI and the tests all read this one file,
- * so "what does the API need to boot locally" has a single answer (AGENTS.md: 同一事实不得
- * 声明在两处).
+ * so "what does the API need to boot locally" has a single answer (AGENTS.md: never declare
+ * the same fact in two places).
  *
  * The variable NAMES are the ones the services already read today (see
  * `apps/api/src/infrastructure/**`, `apps/deep-agent-service/src/**`); this file adds no
@@ -297,7 +297,7 @@ export function modelEnv(c: LocalConfig): Env {
     // single-session PGlite: a connect legitimately queues behind a long COMMIT (12 s measured in the
     // eval lane); the cloud default 5 s turned that into HTTP 500 on a status poll (#3749)
     PGCONNECT_TIMEOUT_MS: "30000",
-    // JSON sites (追问建议 / 反馈结构化 / 研究大纲) decode against a schema (#3749 B1.4).
+    // JSON sites (follow-up suggestions / feedback structuring / research outline) decode against a schema (#3749 B1.4).
     KERNEL_MODEL_JSON_SCHEMA: "1",
     // meta tasks on the small model (#3749 B2.2); thinking off applies to it too
     KERNEL_THREAD_TITLE_MODEL_ENABLED: "1",
@@ -330,14 +330,17 @@ export function apiEnv(c: LocalConfig): Env {
     PORT: String(c.ports.api),
     KERNEL_LISTEN_HOST: "127.0.0.1",
     /**
-     * 2026-09-22 —— 版次标记。**唯一**声明处是契约 `@repo/contracts/deployment`
-     * （`DEPLOYMENT_EDITION_ENV` / `parseDeploymentEdition`）；这里只是把「这份部署是本机
-     * 装的」这个事实告诉后端。后端据它决定故障纪律与能力差异，前端据它整屏换外观。
-     * 不设这个变量的部署一律按 `cloud` 处理，行为逐字节不变。
+     * 2026-09-22 — Edition marker. The **sole** declaration lives in `@repo/contracts/deployment`
+     * (`DEPLOYMENT_EDITION_ENV` / `parseDeploymentEdition`); here we simply tell the backend that
+     * this deployment is running locally. The backend uses it to select failure discipline and
+     * capability differences, and the frontend uses it to switch the full-screen appearance.
+     * Deployments without this variable default to `cloud` with byte-identical behavior.
      *
-     * ⚠ 这里写的是**字面量**而不是 import 契约常量：这个包刻意不依赖 `@repo/contracts`
-     * （它要能在桌面包里独立跑起来编排，见本包 package.json 的依赖表）。字面量与契约的
-     * 一致性由 `test/deployment-edition-env.test.ts` 机械核对——不是靠人记得改两处。
+     * ⚠ Written as a **literal** instead of importing the contract constant: this package
+     * deliberately avoids depending on `@repo/contracts` (it must run standalone inside the
+     * desktop bundle to orchestrate startup; see this package's `package.json`). Parity between
+     * this literal and the contract is enforced mechanically by `test/deployment-edition-env.test.ts`
+     * rather than relying on humans to update two places.
      */
     WORKSPACEX_EDITION: "local",
     WORKSPACEX_CREDIT_RECEIPT_DIR: paths.creditReceipts(c),
@@ -357,11 +360,13 @@ export function apiEnv(c: LocalConfig): Env {
     NATIVE_SESSION_BINDING_KEY: "",
     KERNEL_NATIVE_RUNTIME: "0",
     KERNEL_QUIET: "0",
-    // ⚠ 这两个开关在 API 里默认**关**，理由是「新模型调用行为按部署显式开」（灰度纪律，
-    //   见 configured-model-provider.ts 的 `completeStream is OFF by default`）。对云端那是
-    //   对的；对本地版不是：这里跑的是 5–10 tok/s 的 4B 模型，不开流式，用户点完发送要
-    //   对着空白等一分钟才见到第一个字。同一条默认值在两种部署形态下的代价不是一个量级，
-    //   所以本地版显式把它打开——这正是「按部署显式开」这句话的意思。
+    // ⚠ Both flags default to **off** in the API because new model-calling behaviors are opted in
+    //   per deployment (rollout discipline; see `completeStream is OFF by default` in
+    //   configured-model-provider.ts). That makes sense for cloud, but not for Local mode: on a
+    //   5–10 tok/s 4B model, disabling streaming makes the user stare at a blank screen for a
+    //   minute before seeing the first character. The cost of the same default differs by an order
+    //   of magnitude across deployment shapes, so Local mode explicitly enables both — which is
+    //   exactly what "explicitly enable per deployment" means.
     KERNEL_MODEL_STREAM_ENABLED: "1",
     KERNEL_DEEP_AGENT_STREAM_ENABLED: "1",
     APP_PUBLIC_URL: `http://127.0.0.1:${c.ports.web}`,
@@ -433,19 +438,21 @@ export function deepAgentEnv(c: LocalConfig): Env {
     // single-user desktop + 4B model: no confirm/params/option interrupts, produce directly
     DEEP_AGENT_HITL_CLARIFICATION: "off",
     /**
-     * #3749 R1：工具 schema 是本地提示的最大单项。实测一次画布请求 25 519 字符里
-     * 17 347 是 15 个工具的 schema（记录代理取证，2026-09-22），4 098 token 的提示
-     * 光预填充就 14.6 s。这六个在桌面单人场景基本不被调用：grep / glob / delete /
-     * edit_file 针对的是 deepagents 的虚拟文件系统，task 派子代理对 4B 太重，
-     * spawn_async_task 是后台长任务。保留 ls / read_file / write_file（文档理解类
-     * skill 读上传件走它）、write_todos（规划中间件依赖）、call_skill、
-     * list_org_skills、fetch_url、web_search。
+     * #3749 R1: Tool schemas are the single largest part of the local prompt. Measured on one
+     * canvas request: 17,347 of 25,519 chars were 15 tool schemas (recorded via proxy,
+     * 2026-09-22), and prefill alone for the 4,098-token prompt took 14.6 s. These six tools are
+     * rarely invoked in single-user desktop usage: grep / glob / delete / edit_file target
+     * deepagents' virtual filesystem, `task` subagent spawning is too heavy for 4B, and
+     * `spawn_async_task` is for long background jobs. Keep ls / read_file / write_file (used by
+     * document-understanding skills to read uploads), write_todos (required by planning
+     * middleware), call_skill, list_org_skills, fetch_url, and web_search.
      */
     DEEP_AGENT_EXCLUDED_TOOLS: "grep,glob,delete,edit_file,task,spawn_async_task",
-    // #3749 R5：一页网页最多进模型 6 000 字符（约 2 400 token）。契约允许 60 000，
-    // 那是本地 8 192 token 上下文的三倍——一次抓取就把它自己所服务的对话挤掉。
+    // #3749 R5: Cap web page text fed to the model at 6,000 chars (~2,400 tokens). The contract
+    // allows 60,000, which is 3x the local 8,192-token context — a single fetch would evict the
+    // conversation it was meant to serve.
     DEEP_AGENT_WEB_TEXT_CHARS: "6000",
-    // 工具结果超过这个 token 数就从历史里驱逐（库默认 8 000 ≈ 整个本地上下文）
+    // Evict tool results from history once they exceed this token count (library default 8,000 ≈ entire local context)
     KERNEL_DEEP_AGENT_TOOL_EVICT_TOKENS: "2500",
     DEEP_AGENT_SERVICE_INTERNAL_KEY: c.secrets.deepAgentInternalKey,
     DEEP_AGENT_OTEL_DISABLED: "1",
@@ -509,10 +516,11 @@ export function resolveDeepAgentLaunch(
 export function webEnv(c: LocalConfig, env: NodeJS.ProcessEnv = process.env): Env {
   const api = `http://127.0.0.1:${c.ports.api}`;
   /*
-   * 2026-09-22 —— 「切到在线正式系统」要有个地址才走得通。本仓里**没有**已知的生产域名，
-   * 所以这里只做**透传**：宿主环境设了 `WORKSPACEX_CLOUD_URL` 就带给 web，没设就不带，
-   * 界面如实说这份安装包没配（`components/shell/edition-switch.tsx`）。
-   * 编一个域名塞进来，就是给用户一个会把他送去错误地方的按钮。
+   * 2026-09-22 — "Switch to online production system" needs a target URL to work. This repo has
+   * **no** hard-coded production domain, so we only **pass through** `WORKSPACEX_CLOUD_URL` if set
+   * in the host environment; if unset, we omit it and the UI honestly reports that this installer
+   * has none configured (`components/shell/edition-switch.tsx`). Inventing a domain would give
+   * users a button that sends them to the wrong place.
    */
   const cloudUrl = (env.WORKSPACEX_CLOUD_URL ?? "").trim();
   return {
@@ -536,7 +544,7 @@ export function webOrigins(c: LocalConfig): string[] {
 /** Context window handed to the Ollama server we start ourselves (#3749 B1.1). */
 export const OLLAMA_CONTEXT_LENGTH = 8192;
 
-/** 见 `ollamaEnv` 里同名字段的长注：这是一次有实测支撑的权衡，不是随手填的默认值。 */
+/** See the long note on the same field in `ollamaEnv`: an empirically backed trade-off, not an arbitrary default. */
 export const OLLAMA_KEEP_ALIVE = "30m";
 
 export function ollamaEnv(c: LocalConfig): Env {
@@ -545,25 +553,28 @@ export function ollamaEnv(c: LocalConfig): Env {
     OLLAMA_MODELS: paths.models(c),
     OLLAMA_NO_CLOUD: "1",
     // Ollama's default slot is 4096 tokens and it truncates SILENTLY: a persona canvas measured
-    // 2050 prompt + 1837 output = 3887 (Mac实测 2026-09-18). 8k costs ~0.5 GB more KV cache on a 4B.
+    // 2050 prompt + 1837 output = 3887 (measured on Mac, 2026-09-18). 8k costs ~0.5 GB more KV cache on a 4B.
     OLLAMA_CONTEXT_LENGTH: String(OLLAMA_CONTEXT_LENGTH),
     /**
-     * 空闲多久卸载模型。**24h 换成 30m，是一次有实测支撑的重新权衡（#3872 R1）。**
+     * How long to keep the model loaded when idle. **Changing 24h to 30m is an empirically backed
+     * re-trade-off (#3872 R1).**
      *
-     * 24h 当初是为了压首 token 延迟。代价直到 2026-09-23 才被量出来：模型运行器
-     * **每次请求涨约 70 MB 且不回落**（同机同模型连发 6 次，phys_footprint 从
-     * 3.95 GB 单调涨到 4.36 GB），而 24 小时保活意味着这份占用一整天不释放。
-     * 在一台已连续使用的 16 GB 机器上实测到该进程 **9,729 MB——整机的 61%**。
+     * 24h was originally chosen to minimize time-to-first-token. The cost was only measured on
+     * 2026-09-23: the model runner **grows by ~70 MB per request and never releases it** (6
+     * consecutive requests on the same machine/model pushed `phys_footprint` monotonically from
+     * 3.95 GB to 4.36 GB), so 24h keep-alive held that footprint all day. On a continuously used
+     * 16 GB machine, the process reached **9,729 MB — 61% of total RAM**.
      *
-     * 缩短的代价同日实测：模型已卸时首个响应 **2.1–2.4 s**，在内存时 **0.6 s**。
-     * 也就是说离开一会儿再回来多等约 1.8 秒，换回好几个 GB。
-     * 这个代价远低于同类应用的常态（Ollama 默认 5 分钟卸载，回来第一句卡 3–11 s），
-     * 因为我们用的是 MLX 构建 + 本地 SSD。
+     * Cost of shortening, measured the same day: first response when unloaded is **2.1–2.4 s** vs
+     * **0.6 s** when resident — waiting ~1.8 s after stepping away buys back several gigabytes.
+     * That penalty is far lower than typical apps (Ollama's default 5m unload stalls 3–11 s on
+     * return) thanks to the MLX build + local SSD.
      *
-     * 为什么是 30 分钟而不是 5 分钟：一次工作会话里连续用不该反复付冷加载；
-     * 去吃个饭回来付一次 2 秒是划算的。
+     * Why 30m instead of 5m: active work sessions should not repeatedly pay cold-load latency,
+     * while paying 2 s once after a lunch break is well worth it.
      *
-     * ⚠ 保活不解决「涨」本身，只是给它一个上界。会话内的增长要另外处置。
+     * ⚠ Keep-alive does not fix the growth itself, only bounds it. In-session growth must be
+     *   handled separately.
      */
     OLLAMA_KEEP_ALIVE: OLLAMA_KEEP_ALIVE,
     OLLAMA_NUM_PARALLEL: "1",

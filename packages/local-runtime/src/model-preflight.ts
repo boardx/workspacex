@@ -1,28 +1,29 @@
 /**
- * 「模型在列表里」和「模型能回话」是两件事。
+ * "Model is in the list" and "model can actually respond" are two different things.
  *
- * `up()` 此前的判据是 Ollama 的 `/api/tags` 里有没有那个标签。那条判据过不了的情况很多，
- * 而它们的共同点是**都要等用户发出第一条消息才暴露**：
+ * `up()` previously only checked whether the tag appeared in Ollama's `/api/tags`. Many failures
+ * slip past that check, and all of them **only surface when the user sends their first message**:
  *
- *   · 权重下载到一半被中断，标签在、文件不全；
- *   · 显存/内存不够，加载即失败；
- *   · 标签名对得上、但 OpenAI 兼容端点用的 id 不是那个（`qwen3.5:4b` vs `qwen3.5:4b-q4_K_M`）；
- *   · 用户自己的 `ollama serve` 被复用，而那个实例的模型目录是另一个。
+ *   · Weights download interrupted mid-way: tag exists, files are incomplete;
+ *   · Insufficient VRAM/RAM: loading fails immediately;
+ *   · Tag matches, but the OpenAI-compatible endpoint expects a different ID (`qwen3.5:4b` vs `qwen3.5:4b-q4_K_M`);
+ *   · The user's own `ollama serve` was reused, pointing at a different models directory.
  *
- * 这些的表现都是「聊天框转圈然后报一个通用错误」——用户学不到任何可执行的信息，而启动
- * 那一刻本来有机会把话说清楚。所以启动时就发一次**最小的真实调用**：一个 token 的补全，
- * 和一次 embedding。
+ * All of these look like "chat box spins then throws a generic error" — giving the user zero
+ * actionable information when startup had the chance to say what was wrong. So on startup we send
+ * a **minimal real request**: a 1-token completion and one embedding call.
  *
- * ⚠ 失败**不中止启动**。没有模型的 WorkspaceX Local 仍然是可用的：画布、模板、文档、
- *   已有数据都在。中止启动会把「少一条能力」升级成「打不开」。
- * ⚠ 超时给得比较宽（冷启动要把几个 GB 的权重读进内存），但仍然有上限：一个永远不返回的
- *   端点不该让启动界面无限期停在这一步。
+ * ⚠ Failure does **not** abort startup. WorkspaceX Local is still useful without a model (canvas,
+ *   templates, docs, existing data). Aborting startup would escalate "missing capability" into
+ *   "app won't open".
+ * ⚠ Timeout is generous (cold-loading multi-GB weights into memory), but still bounded so a hung
+ *   endpoint never stalls the startup screen indefinitely.
  */
 export interface ModelProbeResult {
   readonly ok: boolean;
-  /** 失败时一句可执行的话；成功时 null。 */
+  /** Actionable sentence on failure; null on success. */
   readonly detail: string | null;
-  /** 真实往返耗时，写进启动日志——本地模型的第一印象就是这个数。 */
+  /** Real round-trip latency written to startup logs — the first impression of the local model. */
   readonly elapsedMs: number;
 }
 
@@ -36,7 +37,7 @@ export interface ProbeOptions {
 
 const DEFAULT_TIMEOUT_MS = 120_000;
 
-/** 一次一个 token 的补全。能过这一条，聊天链路的模型侧就是通的。 */
+/** Single-token completion. Passing this proves the chat model path works end-to-end. */
 export async function probeChatModel(opts: ProbeOptions): Promise<ModelProbeResult> {
   return probe(opts, "/chat/completions", {
     model: opts.model,
@@ -46,7 +47,7 @@ export async function probeChatModel(opts: ProbeOptions): Promise<ModelProbeResu
   });
 }
 
-/** 一次 embedding。检索/记忆链路用的是另一个模型，不能靠聊天那次顺带证明。 */
+/** Single embedding call. Retrieval/memory uses a separate model and cannot be proven by chat alone. */
 export async function probeEmbeddingModel(opts: ProbeOptions): Promise<ModelProbeResult> {
   return probe(opts, "/embeddings", { model: opts.model, input: "hi" });
 }
@@ -63,7 +64,7 @@ async function probe(opts: ProbeOptions, path: string, body: unknown): Promise<M
     });
     const elapsedMs = Date.now() - started;
     if (res.ok) return { ok: true, detail: null, elapsedMs };
-    // 服务端的原话比我们能编的任何话都有用（Ollama 会直接说 model not found / out of memory）。
+    // The server's verbatim message is more useful than anything we could invent (Ollama says model not found / out of memory directly).
     const text = (await res.text().catch(() => "")).trim().slice(0, 400);
     return {
       ok: false,
