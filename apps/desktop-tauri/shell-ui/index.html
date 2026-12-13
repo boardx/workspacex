@@ -48,11 +48,7 @@
       display: flex; flex-direction: column; padding: 16px 12px; gap: 6px;
     }
     .brand { display: flex; align-items: center; gap: 10px; padding: 4px 6px 14px; border-bottom: 1px solid var(--border); margin-bottom: 6px; }
-    .logo {
-      width: 32px; height: 32px; border-radius: 9px;
-      background: linear-gradient(135deg, var(--accent-2), var(--accent));
-      color: #fff; font-weight: 800; font-size: 14px; display: grid; place-items: center; flex-shrink: 0;
-    }
+    .brand-logo { display: block; height: 28px; width: auto; object-fit: contain; }
     .brand-name { font-size: 15px; font-weight: 700; line-height: 1.2; }
     .brand-ver { font-size: 11px; color: var(--muted); font-family: ui-monospace, monospace; }
 
@@ -188,12 +184,9 @@
   <div id="setup-overlay" class="overlay">
     <div class="modal">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
-        <div style="display:flex;align-items:center;gap:10px;">
-          <div class="logo">WX</div>
-          <div>
-            <div style="font-weight:700;font-size:15px;">欢迎使用 WorkspaceX</div>
-            <div style="font-size:11.5px;color:var(--muted);">本地优先 · 无需登录即可立即开始</div>
-          </div>
+        <div style="display:flex;flex-direction:column;gap:4px;">
+          <img class="brand-logo" src="./logo.webp" alt="WorkspaceX" width="113" height="30" />
+          <div style="font-size:11.5px;color:var(--muted);">本地优先 · 无需登录即可立即开始</div>
         </div>
         <span id="setup-ver" class="brand-ver">v0.3.16</span>
       </div>
@@ -211,12 +204,9 @@
   <!-- 2. 主工作台：零登录即用（本地 AI 对话 + 2D 无限白板 + 3D 办公空间 + 离线模型管理） -->
   <div class="shell">
     <aside class="rail">
-      <div class="brand">
-        <div class="logo">WX</div>
-        <div>
-          <div class="brand-name">WorkspaceX</div>
-          <div id="rail-ver" class="brand-ver">v0.3.16 · 本地免登录</div>
-        </div>
+      <div class="brand" style="flex-direction:column;align-items:flex-start;gap:4px;">
+        <img class="brand-logo" src="./logo.webp" alt="WorkspaceX" width="113" height="30" />
+        <div id="rail-ver" class="brand-ver">v0.3.16 · 本地免登录</div>
       </div>
 
       <button class="nav-btn active" data-tab="chat" type="button">
