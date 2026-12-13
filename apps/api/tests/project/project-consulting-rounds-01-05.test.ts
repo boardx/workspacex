@@ -181,13 +181,13 @@ describe("Round 3 (11 issues): Consulting Methodology Playbook Templates", () =>
   it("R03-03: instantiates Product & UX Discovery playbook", () => {
     const pb = instantiateConsultingPlaybook("product_discovery", "NextGen App");
     expect(pb.playbookId).toBe("product_discovery");
-    expect(pb.stages[1]!.recommendedCapabilities).toContain("survey");
+    expect(pb.stages[1]!.recommendedModules).toContain("survey");
   });
 
   it("R03-04: instantiates GTM & Revenue Growth playbook", () => {
     const pb = instantiateConsultingPlaybook("gtm_growth", "APAC Expansion");
     expect(pb.playbookId).toBe("gtm_growth");
-    expect(pb.stages[1]!.recommendedCapabilities).toContain("deep_research");
+    expect(pb.stages[1]!.recommendedModules).toContain("deep_research");
   });
 
   it("R03-05: returns deep-cloned objects so mutating one instance never corrupts future templates", () => {
@@ -210,13 +210,13 @@ describe("Round 3 (11 issues): Consulting Methodology Playbook Templates", () =>
   it("R03-08: includes Org Brain baseline step in stage 1 of every playbook", () => {
     for (const id of ["ai_transformation", "operating_model", "product_discovery", "gtm_growth"] as const) {
       const pb = instantiateConsultingPlaybook(id, "Test");
-      expect(pb.stages[0]!.recommendedCapabilities).toContain("org_brain");
+      expect(pb.stages[0]!.recommendedModules).toContain("org_brain");
     }
   });
 
   it("R03-09: binds Agent/Skill prototyping capability to blueprint or pilot stages", () => {
     const pb = instantiateConsultingPlaybook("ai_transformation", "Test");
-    expect(pb.stages[2]!.recommendedCapabilities).toContain("agent_skill");
+    expect(pb.stages[2]!.recommendedModules).toContain("agent_skill");
   });
 
   it("R03-10: assigns estimated duration weeks per stage summing to totalWeeks", () => {

@@ -68,7 +68,7 @@ export interface ConsultingPlaybookStageSpec {
   stage: ConsultingStageId;
   label: string;
   estimatedWeeks: number;
-  recommendedCapabilities: ConsultingCapabilityId[];
+  recommendedModules: ConsultingCapabilityId[];
 }
 
 export interface ConsultingPlaybookInstance {
@@ -302,11 +302,11 @@ const PLAYBOOK_CATALOG: Record<
   ai_transformation: {
     defaultTitle: "AI Transformation Engagement",
     stages: [
-      { stage: "scoping", label: "Scoping & Org Brain Baseline", estimatedWeeks: 1, recommendedCapabilities: ["org_brain", "project_setup"] },
-      { stage: "discovery", label: "Research, Interviews & Diagnostic", estimatedWeeks: 2, recommendedCapabilities: ["deep_research", "interview", "survey", "transcription"] },
-      { stage: "blueprint", label: "AI Architecture & Agent Prototype", estimatedWeeks: 2, recommendedCapabilities: ["whiteboard", "agent_skill"] },
-      { stage: "pilot", label: "Pilot Validation & ROI Proof", estimatedWeeks: 2, recommendedCapabilities: ["agent_skill", "survey", "deliverables"] },
-      { stage: "handover", label: "Executive Sign-Off & Org Brain Reflow", estimatedWeeks: 1, recommendedCapabilities: ["deliverables", "org_brain"] },
+      { stage: "scoping", label: "Scoping & Org Brain Baseline", estimatedWeeks: 1, recommendedModules: ["org_brain", "project_setup"] },
+      { stage: "discovery", label: "Research, Interviews & Diagnostic", estimatedWeeks: 2, recommendedModules: ["deep_research", "interview", "survey", "transcription"] },
+      { stage: "blueprint", label: "AI Architecture & Agent Prototype", estimatedWeeks: 2, recommendedModules: ["whiteboard", "agent_skill"] },
+      { stage: "pilot", label: "Pilot Validation & ROI Proof", estimatedWeeks: 2, recommendedModules: ["agent_skill", "survey", "deliverables"] },
+      { stage: "handover", label: "Executive Sign-Off & Org Brain Reflow", estimatedWeeks: 1, recommendedModules: ["deliverables", "org_brain"] },
     ],
     defaultDeliverables: [
       "AI Readiness & Opportunity Diagnostic",
@@ -318,11 +318,11 @@ const PLAYBOOK_CATALOG: Record<
   operating_model: {
     defaultTitle: "Operating Model Redesign",
     stages: [
-      { stage: "scoping", label: "Mandate & Org Baseline", estimatedWeeks: 1, recommendedCapabilities: ["org_brain", "project_setup"] },
-      { stage: "discovery", label: "Role & Process Diagnostic", estimatedWeeks: 2, recommendedCapabilities: ["interview", "survey", "transcription"] },
-      { stage: "blueprint", label: "Future Operating Model Canvas", estimatedWeeks: 2, recommendedCapabilities: ["whiteboard", "agent_skill"] },
-      { stage: "pilot", label: "Transition Governance Pilot", estimatedWeeks: 2, recommendedCapabilities: ["deliverables"] },
-      { stage: "handover", label: "Rollout Playbook & Sign-Off", estimatedWeeks: 1, recommendedCapabilities: ["deliverables", "org_brain"] },
+      { stage: "scoping", label: "Mandate & Org Baseline", estimatedWeeks: 1, recommendedModules: ["org_brain", "project_setup"] },
+      { stage: "discovery", label: "Role & Process Diagnostic", estimatedWeeks: 2, recommendedModules: ["interview", "survey", "transcription"] },
+      { stage: "blueprint", label: "Future Operating Model Canvas", estimatedWeeks: 2, recommendedModules: ["whiteboard", "agent_skill"] },
+      { stage: "pilot", label: "Transition Governance Pilot", estimatedWeeks: 2, recommendedModules: ["deliverables"] },
+      { stage: "handover", label: "Rollout Playbook & Sign-Off", estimatedWeeks: 1, recommendedModules: ["deliverables", "org_brain"] },
     ],
     defaultDeliverables: [
       "Current-State Operating Diagnostic",
@@ -334,11 +334,11 @@ const PLAYBOOK_CATALOG: Record<
   product_discovery: {
     defaultTitle: "Product & UX Discovery",
     stages: [
-      { stage: "scoping", label: "Problem Framing", estimatedWeeks: 1, recommendedCapabilities: ["org_brain", "project_setup"] },
-      { stage: "discovery", label: "User Interviews & Quant Survey", estimatedWeeks: 2, recommendedCapabilities: ["interview", "survey", "deep_research"] },
-      { stage: "blueprint", label: "Opportunity Tree & Prototype", estimatedWeeks: 1, recommendedCapabilities: ["whiteboard", "agent_skill"] },
-      { stage: "pilot", label: "Usability & Demand Validation", estimatedWeeks: 1, recommendedCapabilities: ["survey", "deliverables"] },
-      { stage: "handover", label: "PRD & Investment Case", estimatedWeeks: 1, recommendedCapabilities: ["deliverables", "org_brain"] },
+      { stage: "scoping", label: "Problem Framing", estimatedWeeks: 1, recommendedModules: ["org_brain", "project_setup"] },
+      { stage: "discovery", label: "User Interviews & Quant Survey", estimatedWeeks: 2, recommendedModules: ["interview", "survey", "deep_research"] },
+      { stage: "blueprint", label: "Opportunity Tree & Prototype", estimatedWeeks: 1, recommendedModules: ["whiteboard", "agent_skill"] },
+      { stage: "pilot", label: "Usability & Demand Validation", estimatedWeeks: 1, recommendedModules: ["survey", "deliverables"] },
+      { stage: "handover", label: "PRD & Investment Case", estimatedWeeks: 1, recommendedModules: ["deliverables", "org_brain"] },
     ],
     defaultDeliverables: [
       "User Research & Jobs-to-be-Done Synthesis",
@@ -350,11 +350,11 @@ const PLAYBOOK_CATALOG: Record<
   gtm_growth: {
     defaultTitle: "GTM & Revenue Growth Strategy",
     stages: [
-      { stage: "scoping", label: "Growth Mandate & Baseline", estimatedWeeks: 1, recommendedCapabilities: ["org_brain", "project_setup"] },
-      { stage: "discovery", label: "Market & Win/Loss Research", estimatedWeeks: 2, recommendedCapabilities: ["deep_research", "interview", "survey"] },
-      { stage: "blueprint", label: "ICP, Pricing & Channel Blueprint", estimatedWeeks: 2, recommendedCapabilities: ["whiteboard", "agent_skill"] },
-      { stage: "pilot", label: "Channel Experimentation", estimatedWeeks: 2, recommendedCapabilities: ["deliverables"] },
-      { stage: "handover", label: "GTM Launch Playbook", estimatedWeeks: 1, recommendedCapabilities: ["deliverables", "org_brain"] },
+      { stage: "scoping", label: "Growth Mandate & Baseline", estimatedWeeks: 1, recommendedModules: ["org_brain", "project_setup"] },
+      { stage: "discovery", label: "Market & Win/Loss Research", estimatedWeeks: 2, recommendedModules: ["deep_research", "interview", "survey"] },
+      { stage: "blueprint", label: "ICP, Pricing & Channel Blueprint", estimatedWeeks: 2, recommendedModules: ["whiteboard", "agent_skill"] },
+      { stage: "pilot", label: "Channel Experimentation", estimatedWeeks: 2, recommendedModules: ["deliverables"] },
+      { stage: "handover", label: "GTM Launch Playbook", estimatedWeeks: 1, recommendedModules: ["deliverables", "org_brain"] },
     ],
     defaultDeliverables: [
       "Market Sizing & Competitive Intelligence",
@@ -376,7 +376,7 @@ export function instantiateConsultingPlaybook(
   const cleanTitle = projectTitle.trim() || tpl.defaultTitle;
   const stages = tpl.stages.map((s) => ({
     ...s,
-    recommendedCapabilities: [...s.recommendedCapabilities],
+    recommendedModules: [...s.recommendedModules],
   }));
   const totalWeeks = stages.reduce((acc, s) => acc + s.estimatedWeeks, 0);
 
