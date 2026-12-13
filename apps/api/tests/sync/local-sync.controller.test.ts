@@ -3,11 +3,11 @@ import { LocalSyncController } from "../../src/interface/controllers/local-sync.
 import type { Principal } from "../../src/domain/principal";
 
 describe("LocalSyncController (POST /sync/claim-local-bundle)", () => {
-  const principal: Principal = {
+  const principal = {
     userId: "user-1",
     orgId: "org-1",
     orgRole: "admin",
-  } as Principal;
+  } as unknown as Principal;
 
   it("accepts new offline operations and deduplicates repeated clientOpId idempotently", async () => {
     const controller = new LocalSyncController();
