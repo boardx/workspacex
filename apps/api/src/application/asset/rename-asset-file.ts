@@ -50,7 +50,7 @@ export async function renameAssetFile(
   // reasoning as `delete-asset-file.ts`: not permission-gated, applies to the owner too.
   if (input.from === directory.rootFile) throw new RootFileUndeletableError();
 
-  const governance = await deps.governance.get(input.assetKind, input.assetId);
+  const governance = await deps.governance.get(input.assetKind, input.assetId, input.orgId);
   if (
     governance !== null &&
     governance.ownerId !== input.userId &&
