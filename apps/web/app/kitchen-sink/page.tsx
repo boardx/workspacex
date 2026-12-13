@@ -10,6 +10,9 @@ import { StateDemo } from "@/components/state/state-demo";
 import { resolvePreviewState, UI_STATE_LABEL } from "@/lib/ui-state";
 import { mockIdentity, resolvePreviewRole } from "@/lib/identity";
 import { FONT_SCALE } from "@/lib/font-scale";
+import { assertPreviewEnabled } from "@/lib/preview-guard";
+
+export const dynamic = "force-dynamic";
 
 /**
  * 样板页 —— 设计系统的**活文档**，不是演示页。
@@ -22,6 +25,7 @@ import { FONT_SCALE } from "@/lib/font-scale";
 export default function KitchenSinkPage({
   searchParams,
 }: { searchParams: { state?: string; as?: string; org?: string } }) {
+  assertPreviewEnabled();
   const state = resolvePreviewState(searchParams.state);
   const previewRole = resolvePreviewRole(searchParams.as);
   const identity = mockIdentity(searchParams.org ?? "org-yuanyang", previewRole);

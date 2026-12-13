@@ -4,13 +4,13 @@
  *
  * ## Why preview blocks ALL writes, not just writes the previewed role couldn't do anyway
  *
- * The naive reading of "预览态下不得以被预览角色的身份写入" is "cap the actor's writes at
+ * The naive reading of "must not write as the previewed role while in preview mode" is "cap the actor's writes at
  * the previewed role's ceiling" -- so a facilitator previewing as `observer` would still be
  * allowed to `agendaSegment.advance` (something only a facilitator can do), because that write isn't
  * "as the observer", it's the facilitator acting for real.
  *
  * The contract note (`packages/contracts/src/org-admin.ts`, `previewAsRole`) is stricter than
- * that: "预览态下全部写端点返回 PROJECT_ROLE_INSUFFICIENT". Preview is an OBSERVATION mode,
+ * that: "all write endpoints return PROJECT_ROLE_INSUFFICIENT while in preview mode". Preview is an OBSERVATION mode,
  * not a role swap with a ceiling -- while it is active, writing is suspended categorically.
  * The reason this has to be the rule, not merely a plausible one: no write endpoint given
  * only `previewing: true` and the real actor's identity can tell "the facilitator, writing

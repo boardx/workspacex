@@ -1,5 +1,5 @@
 /**
- * `GetAssetDirectory` (F141) -- `uc-23-3` R3 步骤 2, R12-1/2.
+ * `GetAssetDirectory` (F141) -- `uc-23-3` R3 step 2, R12-1/2.
  *
  * The org-membership check is the WHOLE requester gate here, deliberately: the contract's
  * `err` union for this operation is exactly `["ORG_SCOPE_DENIED", "AUTH_SERVICE_UNAVAILABLE"]`

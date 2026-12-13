@@ -1,9 +1,10 @@
 /**
- * `getBackgroundTask`（F112 · uc-8-2 · 批准通过后的回流查询）。
+ * `getBackgroundTask` (F112 · uc-8-2 · post-approval backflow query).
  *
- * ⚠ 最小占位实现——见迁移 `20260801130000_f112_approval_gate.sql` 文件头：11-task
- * （真实任务队列）束尚未落地，`chat_background_tasks` 只是 F112 范围内记录「批准通过
- * 后有一个任务在跑」的一行状态，不是真实编排系统的读投影。
+ * ⚠ Minimal placeholder implementation -- see migration `20260801130000_f112_approval_gate.sql` header:
+ * the 11-task (real task queue) bundle has not landed yet; `chat_background_tasks` is only a status
+ * row within F112 recording "a task is running after approval", not a read projection of a real
+ * orchestration system.
  */
 import type { OrgId } from "../../domain/org-id";
 import type { ChatRepository } from "./ports";

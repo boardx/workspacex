@@ -1,24 +1,27 @@
 /**
- * 项目中枢 B3-T5（#4499）—— 非工作坊容器（#4615 起只有 `general`）成员表的仓储端口。
+ * Project Hub B3-T5 (#4499) -- Repository port for non-workshop container (only `general` since #4615) member tables.
  *
- * ⚠ **故意不是 `ProjectMembershipRepository`（F125）的又一组方法**：那边写的是 `project_memberships`
- *   （工作坊四角色 + host + 分组），这边是 `general_project_members`
- *   （两档、无 host、无分组、按 `projects.kind` 分派成员表）。形状不同、表不同、判定不同，
- *   混进同一个接口只会让互不相关的断言绑在一起（同 `member-ports.ts` 文件头对 F117/F124 的理由）。
+ * ⚠ **Intentionally NOT another set of methods on `ProjectMembershipRepository` (F125)**: that port
+ *   writes `project_memberships` (four workshop roles + host + group), whereas this one writes
+ *   `general_project_members` (two tiers, no host, no group, dispatched by `projects.kind`). Different
+ *   shapes, tables, and rules -- mixing them into one interface would couple unrelated assertions
+ *   (same rationale as `member-ports.ts` header for F117/F124).
  *
- * ## 名单读侧交 `Guarded<T>`
+ * ## Roster reads return `Guarded<T>`
  *
- * 披露由用例拿 `decideNonWorkshopMemberAccess()` 的决策解开（`discloseDecided`）。判定需要的
- * 「调用者在名单上是什么档 / 名单里有没有 owner」走 `findStanding`——它返回的是**身份数据**
- * （同 `IdentityRepository.findProjectMembership` 的性质），不是名单内容，所以不 guard；
- * 名单本身（谁在、叫什么）才是内容。
+ * Disclosure is unlocked by the use case using the decision from `decideNonWorkshopMemberAccess()`
+ * (`discloseDecided`). Standing info needed for the decision ("what tier is the caller on / does
+ * the roster have an owner") goes through `findStanding` -- it returns **identity data** (same
+ * nature as `IdentityRepository.findProjectMembership`), not roster content, so it is not guarded;
+ * the roster itself (who is in it, their names) is the content.
  *
- * ## `upsert` 而不是 `add` + `change` 两个方法
+ * ## `upsert` rather than separate `add` + `change` methods
  *
- * 契约 `addNonWorkshopMember` 头注：一人一行，再 add 一次 = 改档。两档没有单独的 change 操作，
- * 拆成两个方法反而要在用例里先查后写。归档判定同 `pg-project-membership-repository.ts`：
- * INSERT/UPDATE 撞 F124 RESTRICTIVE 策略抛 42501 ⇒ `archived`；DELETE 的策略挂 `USING` 静默过滤，
- * 所以用例在 remove 之前先读 `findContainer().status`。
+ * Contract `addNonWorkshopMember` header: one row per person, adding again = changing tier. There
+ * is no separate change operation for the two tiers; splitting into two methods would only force
+ * read-then-write in the use case. Archive check matches `pg-project-membership-repository.ts`:
+ * INSERT/UPDATE hitting F124 RESTRICTIVE policy throws 42501 => `archived`; DELETE's policy uses
+ * `USING` and silently filters, so the use case reads `findContainer().status` before remove.
  */
 import type { OrgId } from "../../domain/org-id";
 import type { ProjectKind } from "../../domain/project/create-project-rules";
@@ -27,7 +30,7 @@ import type { Guarded } from "../security/permission-filter";
 
 export type { NonWorkshopMemberRole };
 
-/** 本端口只对这两类容器有意义；`workshop` 在用例层被挡成 400（契约 `listNonWorkshopMembers` 头注）。 */
+/** This port only applies to these container kinds; `workshop` is blocked with 400 at the use-case layer (contract `listNonWorkshopMembers` header). */
 export type NonWorkshopKind = Exclude<ProjectKind, "workshop">;
 
 export interface NonWorkshopContainer {
@@ -35,7 +38,7 @@ export interface NonWorkshopContainer {
   readonly status: "active" | "archived";
 }
 
-/** 与契约 `NonWorkshopMemberEntry` 逐字同名同型。 */
+/** Identical in name and shape to contract `NonWorkshopMemberEntry`. */
 export interface NonWorkshopMemberRow {
   readonly userId: string;
   readonly displayName: string;
@@ -43,27 +46,27 @@ export interface NonWorkshopMemberRow {
 }
 
 export interface NonWorkshopStanding {
-  /** 调用者在名单上的档位；`null` = 不在名单上。 */
+  /** Caller's tier on the roster; `null` = not on the roster. */
   readonly memberRole: NonWorkshopMemberRole | null;
-  /** 名单里是否已有至少一名 owner。 */
+  /** Whether the roster already has at least one owner. */
   readonly containerHasOwner: boolean;
 }
 
 export type UpsertNonWorkshopMemberOutcome =
   | { readonly kind: "written"; readonly role: NonWorkshopMemberRole }
-  /** 容器（或其子类型行）不存在——外键冲突 23503。用例映成 NO_PROJECT_ROLE。 */
+  /** Container (or its subtype row) does not exist -- FK violation 23503. Use case maps to NO_PROJECT_ROLE. */
   | { readonly kind: "not-found" }
-  /** F124 归档冻结策略拒写（42501）。 */
+  /** Rejected by F124 archive-freeze policy (42501). */
   | { readonly kind: "archived" }
   | { readonly kind: "last-owner" };
 
 export type RemoveNonWorkshopMemberOutcome = "removed" | "absent" | "last-owner";
 
 export interface NonWorkshopMemberRepository {
-  /** `null` = 容器不存在（或不在这个组织）。返回 `kind` 让用例判 workshop ⇒ 400。 */
+  /** `null` = container does not exist (or not in this org). Returns `kind` so the use case can reject workshop => 400. */
   findContainer(orgId: OrgId, projectId: string): Promise<NonWorkshopContainer | null>;
   findStanding(orgId: OrgId, projectId: string, kind: NonWorkshopKind, userId: string): Promise<NonWorkshopStanding>;
-  /** owner 在前、再按 userId；`displayName` LEFT JOIN `credentials`，缺则回落 userId。 */
+  /** Owners first, then by userId; `displayName` LEFT JOINs `credentials`, falling back to userId if missing. */
   listMembers(orgId: OrgId, projectId: string, kind: NonWorkshopKind): Promise<Guarded<readonly NonWorkshopMemberRow[]>>;
   upsertMember(cmd: {
     readonly orgId: OrgId;

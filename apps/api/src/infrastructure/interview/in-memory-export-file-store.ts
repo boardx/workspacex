@@ -1,4 +1,6 @@
 /**
+ * @internal Test-only in-memory implementation of `ExportFileStore` (0 production wiring in `apps/api/src`).
+ *
  * In-memory stand-in for `ExportFileStore` (F98). Same posture as
  * `in-memory-candidate-store.ts`: process-local, swappable for a real 22-files-integrated
  * implementation without touching `export-subjects.ts`. See `export-file-ports.ts` for the

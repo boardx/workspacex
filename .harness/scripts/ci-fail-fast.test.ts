@@ -1,5 +1,4 @@
-import {readFileSync} from 'node:fs';
-import {parse} from 'yaml';
+import {existsSync} from 'node:fs';
 import {expect,it,vi} from 'vitest';
 import {supervise,watchedWorkflows,createGitHubApi} from './ci-fail-fast.mjs';
 const run={id:10,workflow_id:20,run_attempt:1,name:'harness-acceptance',head_sha:'a'.repeat(40),head_branch:'develop',event:'push',repository:{id:30,full_name:'boardx/workspacex'},status:'in_progress'};
@@ -55,9 +54,7 @@ it('does not issue a late cancellation after its monitoring budget expires',asyn
  await expect(supervise({...f,now:()=>elapsed,maxMs:20})).rejects.toThrow('MONITOR_TIMEOUT');expect(f.write).not.toHaveBeenCalled();
 });
 it('retires automatic runner-holding supervision without candidate privileges',()=>{
- const w=parse(readFileSync('.github/workflows/ci-fail-fast.yml','utf8'));
- expect(w.on.workflow_run).toBeUndefined();expect(w.on.workflow_dispatch).toBeNull();expect(w.permissions).toEqual({contents:'read'});
- expect(JSON.stringify(w.jobs)).not.toMatch(/ci-fail-fast.mjs|GH_TOKEN|timeout-minutes.*180|actions:write/);
+ expect(existsSync('.github/workflows/ci-fail-fast.yml')).toBe(false);
 });
 it('uses conditional polling without letting callers mutate the cached snapshot',async()=>{
  const fetchImpl=vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({run_attempt:1}),{headers:{etag:'"one"'}})).mockResolvedValueOnce(new Response(null,{status:304})).mockResolvedValueOnce(new Response(JSON.stringify({run_attempt:2}),{headers:{etag:'"two"'}}));

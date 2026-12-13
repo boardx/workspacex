@@ -1,19 +1,20 @@
 /**
- * F160 `getTokenQuotas` —— 「成员配额」tab 整屏的读用例。
+ * F160 `getTokenQuotas` -- read use case for the entire "Member Quotas" tab.
  *
- * 三张卡的数字全部在这里派生，**不在前端算**：已分配 / 未分配 / 超支预警人数。
- * 放前端算的话，同一个「85%」阈值就会同时活在前端和限额策略（F162）两处——
- * 这个仓已经因为「同一事实两处声明」栽过五次。
+ * All three summary card numbers are derived here, **never on the frontend**: allocated / unallocated /
+ * overspend-warning count. Computing them on the frontend would duplicate the 85% threshold across
+ * both the frontend and quota enforcement (F162) -- this repo has already been bitten five times by
+ * declaring the same fact in two places.
  */
 import type { OrgId } from "../../domain/org-id";
 import type { TokenQuotaRepository } from "./token-quota-ports";
 
 /**
- * 「超支预警」的判据：已用 ≥ 自身额度的 85%。
+ * Threshold for "overspend warning": used >= 85% of personal quota.
  *
- * ⚠ 单一事实源。原型（`lib/mock/admin.ts` 的三张卡）写的是「已用 > 85%」，
- * `admin-limits.ts` 的成员级降级阈值也写 85——F162 落地时**必须引用这个常量**，
- * 不得在限额规则里再写一遍 0.85。
+ * ⚠ Single source of truth. The prototype (three cards in `lib/mock/admin.ts`) wrote "used > 85%",
+ * and `admin-limits.ts` also uses 85 for member-level downgrade -- F162 **must import this constant**
+ * and must not hardcode 0.85 again in limit rules.
  */
 export const OVERSPEND_WARNING_RATIO = 0.85;
 
@@ -44,12 +45,12 @@ export async function getTokenQuotas(
 ): Promise<GetTokenQuotasOutput> {
   const snapshot = await deps.repo.readSnapshot(input.orgId);
 
-  // 未设置组织额度时 `unallocated` 也是 null，**不是 0**：0 会在界面上读成
-  // 「一个 token 都分不出去了」，而真实状态是「还没有人给这个组织设过额度」。
+  // When no org quota is set, `unallocated` is also null, **not 0**: 0 would read in the UI as
+  // "zero tokens left to allocate", whereas the real state is "nobody has set an org quota yet".
   const unallocated = snapshot.orgBudget === null ? null : snapshot.orgBudget - snapshot.allocated;
 
-  // 未分配额度的人（monthlyLimit === null）不计入超支预警：没有额度就没有「超」的参照系。
-  // 他们的用量仍然计进 `orgUsed`——用了就是用了，与有没有分配无关。
+  // Members without an allocated quota (`monthlyLimit === null`) are excluded from overspend warnings: no limit means no baseline to exceed.
+  // Their usage still counts toward `orgUsed` -- consumed tokens are consumed regardless of allocation.
   const overspendCount = snapshot.members.filter(
     (m) => m.monthlyLimit !== null && m.monthlyLimit > 0
       && m.usedTokens >= m.monthlyLimit * OVERSPEND_WARNING_RATIO,

@@ -1,10 +1,11 @@
 /**
- * issue #2645 —— 运营状态屏「红绿 bar + 可用性百分比」读侧,喂给
- * `GET /system/uptime`（`interface/controllers/system-uptime.controller.ts`）。
+ * issue #2645 -- read side for the operations status screen's "red/green bar + availability
+ * percentage", feeding `GET /system/uptime` (`interface/controllers/system-uptime.controller.ts`).
  *
- * 2026-09-14：窗口从"最近 120 次"改成**最近 24 小时**（人类要求"可以看一天的"），
- * bar 按 15 分钟一格等分成 96 桶（见 `domain/system/service-uptime.ts` 的
- * `bucketUptimeChecks`），百分比仍按窗口内每一次探活精确计算。
+ * 2026-09-14: window changed from "last 120 checks" to **last 24 hours** (human requested "a full
+ * day view"); bars are divided into 96 equal 15-minute buckets (see `bucketUptimeChecks` in
+ * `domain/system/service-uptime.ts`), while the percentage is still computed accurately across
+ * every probe in the window.
  */
 import { bucketUptimeChecks, computeUptimeAvailability, type UptimeCheckBucket } from "../../domain/system/service-uptime";
 import type { ServiceUptimeRepository, ServiceUptimeTargetInfo } from "./uptime-ports";

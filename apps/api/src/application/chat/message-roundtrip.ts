@@ -4,10 +4,10 @@ import { randomUUID } from "node:crypto";
 import { chat as C } from "@repo/contracts";
 import type { OrgId } from "../../domain/org-id";
 import { observerMayReadMessage } from "../../domain/chat/thread-visibility";
-// 🔴 #2094：自动命名。规则在 domain 层（纯函数），默认名的字面量单源于 `mutate-thread.ts`
-// ——在这里再写一遍 `"新对话"` 就是「同一事实声明在两处」，而漂移那天没人会收到通知。
+// 🔴 #2094: Auto-titling. Rules live in the domain layer (pure functions); the default title literal's single source of truth is `mutate-thread.ts`
+// -- hardcoding the default title string again here would declare the same fact in two places, with no alert on drift.
 import { deriveThreadTitle } from "../../domain/chat/thread-title";
-// 2026-08-27：自动命名叠加模型摘要，见 `generate-thread-title.ts` 头注。
+// 2026-08-27: Auto-titling layered with model summarization; see `generate-thread-title.ts` header comment.
 import type { GenerateThreadTitleDeps } from "./generate-thread-title";
 import { generateThreadTitle } from "./generate-thread-title";
 import {
@@ -30,50 +30,52 @@ export class AgentNotPublishedError extends Error {}
 export class AgentSkillScopeViolationError extends Error {}
 export class MessageIdempotencyConflictError extends Error {}
 export class InvalidMessageCursorError extends Error {}
-/** #946 · V9-a F151：attachmentIds 有不属本线程/已挂过/不存在的 id。→ 控制器 422。 */
+/** #946 · V9-a F151: `attachmentIds` contains an id that does not belong to this thread, is already attached, or does not exist. → Controller maps to 422. */
 export class MessageAttachmentNotPendingError extends Error {}
 
 interface Deps extends ResolveVisibilityDeps, GenerateThreadTitleDeps {
   readonly commands: ChatMessageCommandRepository;
   readonly publishedAgents: PublishedAgentReader;
   /**
-   * #1559 —— 线程级临时挂载（F65）进入 run 快照的读口。
+   * #1559 -- Read port for thread-level temporary mounts (F65) entering the run snapshot.
    *
-   * ⚠ **必填，不是可选**。本仓给「既有合成点不必都改」的横切依赖开过可选的口子
-   *   （`execute-run.ts` 的 `files` / `contextSnapshots` / `toolTrace`），这一条
-   *   刻意不走那条路：可选意味着「某个合成点忘了注入 ⇒ 挂载静默不生效」，
-   *   而那**逐字就是 #1559 本身**（挂载被记录、被展示、从不进入任何一次 run，
-   *   全仓没有一条测试会红）。做成必填，漏注入的合成点连编译都过不去。
+   * ⚠ **Required, not optional.** This repo has allowed optional cross-cutting dependencies
+   *   so existing composition roots do not all have to change (`files` / `contextSnapshots` /
+   *   `toolTrace` in `execute-run.ts`), but this one deliberately avoids that: optional means
+   *   "a composition root forgets to inject it ⇒ mounts silently fail to take effect",
+   *   which is **verbatim #1559 itself** (mounts were recorded and displayed, never entered any
+   *   run, and not a single test in the repo went red). Making it required causes any missing
+   *   injection to fail at compile time.
    */
   readonly threadMounts: ThreadMountedSkillReader;
   /**
-   * #2514 —— agent 默认加载的「全部已启用 skill」读口。同 `threadMounts` 一样**必填**，
-   * 同一条理由：可选意味着某个合成点忘了注入 ⇒ 默认加载静默不生效，而没有一条测试会红。
+   * #2514 -- Read port for "all enabled skills" loaded by default for an agent. **Required** like `threadMounts`,
+   * for the same reason: optional means a composition root forgets to inject it ⇒ default loading silently fails with no red test.
    */
   readonly enabledSkills: EnabledSkillVersionReader;
 }
 
 /**
- * #4892（2026-10-01 人类裁决）：显式选择数字人只能使用其发布版本精确 pins；
- * 空 pins 不回全组织，线程临时挂载越界版本在创建 run 前拒绝。
- * 无显式数字人继续使用下面 #2514 的通用助手解析（历史规则）：
+ * #4892 (2026-10-01 human decision): An explicitly selected digital human may only use the exact pins
+ * from its published version; empty pins do not fall back to the whole org, and out-of-bounds temporary
+ * thread mounts are rejected before creating a run.
+ * When no digital human is explicitly selected, continue using the #2514 general assistant resolution (legacy rule):
  *
- *     resolved = (agent 自带非空 ? agent 自带 : 组织全部已启用) ∪ 线程挂载
+ *     resolved = (agent pins non-empty ? agent pins : all org-enabled skills) ∪ thread mounts
  *
- * · **默认加载**：agent 已发布版本没钉任何 skill（`skill_version_ids = '{}'`）时，
- *   run 加载组织（含平台组织）全部「已启用」skill 的当前生效版本——用户不再在
- *   composer 里挑选，agent 直接拥有全部能力。
- * · **agent 级覆盖，不是并集**：agent 钉了 skill（后台 A2 pin，`agent_versions.
- *   skill_version_ids` 非空）时，只用它钉的那些。裁决原话是「覆盖全局列表」：选了
- *   一个精心编排过的 agent，再把全局几十个 skill 一起塞进 system prompt，编排就
- *   没有意义了。
- * · **线程挂载保留为追加**（旧轨道 `/chat/legacy` 的 `ChatSkillMountPanel` 仍在用）：
- *   语义与 #1559 逐字相同——并集、去重、agent/默认在前、挂载追加在后。默认加载已把
- *   全部已启用 skill 带上时，挂载同一个 skill 是幂等的（去重吃掉）；对钉了 skill 的
- *   agent，挂载是「在编排之上临时加一个」。
+ * · **Default loading**: When the agent's published version pins no skills (`skill_version_ids = '{}'`),
+ *   the run loads the current active versions of all enabled skills in the org (including the platform org),
+ *   so users do not pick skills in the composer and the agent gets full capabilities directly.
+ * · **Agent-level override, not union**: When the agent pins skills (admin A2 pin, `agent_versions.
+ *   skill_version_ids` non-empty), only those pinned skills are used. The decision states "override global list":
+ *   stuffing dozens of global skills into the system prompt of a carefully orchestrated agent defeats orchestration.
+ * · **Thread mounts remain additive** (still used by `ChatSkillMountPanel` on the legacy `/chat/legacy` track):
+ *   semantics are verbatim #1559 -- union, deduplicated, agent/default first, mounts appended after.
+ *   When default loading already includes all enabled skills, mounting the same skill is idempotent
+ *   (deduplication absorbs it); for a skill-pinned agent, mounting temporarily adds one on top of its pins.
  *
- * 导出**只为单元测试**（`tests/chat/agent-default-skill-loading.test.ts`）：真栈 e2e
- * 的夹具 agent 自带恒为空，「覆盖」那条在 e2e 上证不到，单独钉住。
+ * Exported **only for unit tests** (`tests/chat/agent-default-skill-loading.test.ts`): the full-stack e2e
+ * fixture agent always has empty pins, so the "override" branch cannot be proved in e2e and is pinned separately.
  */
 export function resolveRunSkillVersionIds(input: {
   readonly explicitAgent?: boolean;
@@ -87,34 +89,34 @@ export function resolveRunSkillVersionIds(input: {
     return [...new Set(input.agentPinned)];
   }
   const base = input.agentPinned.length > 0 ? input.agentPinned : input.orgEnabled;
-  // 并集/去重/顺序三条语义只在 `withThreadMounts` 一处实现——这里只决定「底座是谁」。
+  // Union/deduplication/ordering semantics live solely in `withThreadMounts` -- this only decides the base set.
   return withThreadMounts({ skillVersionIds: base } as PublishedAgentSnapshot, input.mounted).skillVersionIds;
 }
 
 /**
- * #1559 —— run 要跑的 skill 版本 ＝ **agent 版本自带 ∪ 本线程当前生效的临时挂载**。
+ * #1559 -- Skill versions to run = **agent version's own pins ∪ active temporary mounts on this thread**.
  *
- * · **并集，不是覆盖**：UC-3.3 是「会话内临时**加减**」，`unmountSkillFromThread`
- *   只撤销自己加过的那一条（打 `removedAt`），从来不减 agent 自带的。覆盖语义会让
- *   「临时加一个 skill」顺带把 agent 的全部能力摘掉。
- * · **去重，先出现的留在原位**：同一个版本既被 agent 钉过、又被人挂了一次时，不去重
- *   会让同一份 `SKILL.md` 正文在 system prompt 里出现两遍（`buildSystemPrompt` 按快照
- *   顺序逐条拼，它不去重，那是刻意的：顺序与重复都是快照说了算）。去重放在这里，
- *   因为「并集」本来就是集合语义；放到 `buildSystemPrompt` 里去重则会连带把
- *   agent 版本自己钉重了的情况一起改掉，那是另一件事。
- * · **顺序：agent 自带在前、线程挂载追加在后**。ordering 是 `skillVersionIds` 的
- *   语义属性（`execute-run.ts` 的 `buildSystemPrompt` 头注：按快照顺序拼 system
- *   prompt，排序/去重/按库序回读都会悄悄丢掉被钉住的一部分）。临时挂载是「在既有
- *   能力之后再加一条」，所以追加在后。
- * · **快照进 run，不在执行时实时读**：D-30「引用必须指向不可变快照」。挂载行本身
- *   已经钉死了 `version_id`（迁移 `20260805170000` :27-29），这里只是把「这次 run
- *   当时挂了哪些」同样钉进 `agent_runs`——否则一次在途 run 会被中途的挂载/摘除改掉，
- *   而事后没有任何记录说得清它到底跑了什么。
+ * · **Union, not override**: UC-3.3 is "temporarily add/remove within a session"; `unmountSkillFromThread`
+ *   only revokes the entry it added (sets `removedAt`) and never removes the agent's own skills.
+ *   Override semantics would strip all of the agent's capabilities when temporarily adding one skill.
+ * · **Deduplicate, keeping first occurrence in place**: If the same version is both pinned by the agent
+ *   and mounted on the thread, skipping deduplication puts the same `SKILL.md` body in the system prompt
+ *   twice (`buildSystemPrompt` concatenates in snapshot order without deduplicating by design: ordering
+ *   and duplicates are governed by the snapshot). Deduplication belongs here because union is a set operation;
+ *   deduplicating in `buildSystemPrompt` would also alter duplicate pins on the agent version itself.
+ * · **Order: agent pins first, thread mounts appended after**. Ordering is a semantic property of
+ *   `skillVersionIds` (see `buildSystemPrompt` header in `execute-run.ts`: system prompt is assembled in
+ *   snapshot order; sorting, deduplicating, or re-reading in DB order silently drops pinned semantics).
+ *   Temporary mounts add on top of existing capabilities, so they are appended.
+ * · **Snapshotted into the run, not read live during execution**: D-30 "references must point to immutable
+ *   snapshots". Mount rows already pin `version_id` (migration `20260805170000` :27-29); this also pins
+ *   "which mounts were active for this run" into `agent_runs`, preventing mid-flight mounts/unmounts from
+ *   altering an in-progress run without an audit trail.
  *
- * ⚠ 导出**只为单元测试**（`tests/chat/thread-mount-run-snapshot-union.test.ts`）。
- *   上面四条语义（并集/去重/顺序/快照）是这个 feature 的全部内容，而端到端那条
- *   反证跑的夹具里 agent 自带 skill 恰好为空 —— 顺序与去重两条在那条链上**证不到**。
- *   把它们留给「读代码看得出来」正是本仓反复出事的形状，所以单独钉住。
+ * ⚠ Exported **only for unit tests** (`tests/chat/thread-mount-run-snapshot-union.test.ts`).
+ *   These four semantics (union/dedup/order/snapshot) are the entire feature, and the e2e fixture
+ *   agent happens to have empty pins -- so ordering and deduplication cannot be proved on that chain.
+ *   Leaving them to "obvious by reading code" is a recurring failure mode in this repo, so they are pinned here.
  */
 export function withThreadMounts(
   snapshot: PublishedAgentSnapshot,
@@ -145,21 +147,21 @@ export async function acceptHumanMessage(
     /** Server-owned product action, never accepted from the public message body.
      * May narrow the trusted general-agent pool; never adds a skill or overrides role pins. */
     requestedSkillVersionId?: string;
-    /** #946 · V9-a F151：挂到本消息的已上传 pending 附件 id（可选）。 */
+    /** #946 · V9-a F151: Uploaded pending attachment ids to attach to this message (optional). */
     attachmentIds?: readonly string[];
       artifactContinuation?: ArtifactContinuationContext;
       queuedMessageId?: string;
-      /** issue #3405 —— 带入下一轮时的来源 run id，见 `ChatMessageCommandRepository.accept`。 */
+      /** issue #3405 -- Source run id carried into the next turn; see `ChatMessageCommandRepository.accept`. */
       carriedOverFromRunId?: string;
     /**
-     * 消息 + 排队 run **已落库**之后、自动命名**之前**的钩子——调用方在这里 `kick`
-     * 执行器（见下方 `autoTitleFromFirstMessage` 头注「2026-09-02 更新」）。
-     * 新受理先调用一次，自动命名结束后再补一次有界唤醒（#3278：标题行锁会让
-     * SKIP LOCKED 领取跳过该线程）；调用方必须保持 kick 幂等。
-     * 普通 Chat 的幂等命中（同一 clientMessageId 重发）也会调（见下方
-     * `if (existing)` 分支自己的注——第一次请求落库成功但 kick 丢失时，这是唯一能把
-     * 卡住的 queued run 捞回来的路径，`kick` 本身对已在跑/已完成的 run 是 no-op）。
-     * AIDT 幂等命中仅重接原 run，不重复 kick。所有幂等命中都不再起名。
+     * Hook invoked **after** the message + queued run are persisted and **before** auto-titling --
+     * callers `kick` the executor here (see `autoTitleFromFirstMessage` header "2026-09-02 update" below).
+     * Invoked once on new acceptance, then followed by a bounded wake-up after auto-titling finishes
+     * (#3278: row locks from titling can cause `SKIP LOCKED` claims to skip this thread); callers must keep
+     * `kick` idempotent. Standard Chat idempotent hits (retries with the same `clientMessageId`) also call it
+     * (see the `if (existing)` branch comment below -- if the first request persisted but its kick was lost,
+     * this is the only path to rescue a stuck queued run; `kick` is a no-op for running/completed runs).
+     * AIDT idempotent hits only reattach to the original run without re-kicking. Idempotent hits never re-title.
      */
     onAccepted?: () => void;
   },
@@ -184,16 +186,16 @@ export async function acceptHumanMessage(
       if (aidt || existing.aidtSelectorHash != null) throw new AidtContextError("AIDT_CONTEXT_CONFLICT");
       throw new MessageIdempotencyConflictError();
     }
-    // 2026-09-02 补（独立 review 抓到的回归）：幂等命中也要 kick。上面头注「只在真正
-    // 新受理时调用」说的是"起名"那一半——起名确实只该跑一次，这里也确实没跑。但
-    // `onAccepted` 现在**唯一**承载了 kick，而 `queued` run 的记录合同就是"下一条消息
-    // 的 kick 会捞回来"（`ports.ts` `reclaimStaleRunning` 头注）：第一次请求落库成功但
-    // `kick` 本身丢失/失败（进程死在落库和 kick 之间的那一小段），旧版本靠"调用方在
-    // accept 成功后无条件 kick"兜底——这个 return 分支绕过了新版本唯一的 kick 调用点，
-    // 相同 clientMessageId 的重试因此不再有机会把卡住的 queued run 捞回来。
-    // kick 本身是幂等的重新触发一次 `AgentRunExecutor.tick()`（`claimQueued` 只认
-    // `status='queued'` 的行，run 已经在跑或已完成时这次 tick 对它是 no-op），所以在
-    // 这里也调用它不会有副作用，只会补上原本可能丢失的那一次。
+    // 2026-09-02 fix (regression caught in independent review): idempotent hits must also kick. The header note
+    // "only invoke on genuine new acceptance" referred to titling -- titling should only run once, and indeed does not run here.
+    // However, `onAccepted` is now the **sole** carrier of `kick`, and the contract for `queued` runs is that
+    // "the next message's kick rescues it" (see `reclaimStaleRunning` header in `ports.ts`): if the first request persisted
+    // but `kick` was lost/failed (process died between persist and kick), the old version relied on the caller
+    // unconditionally kicking after `accept` -- this return branch bypassed the new version's sole kick call site,
+    // so retries with the same `clientMessageId` could no longer rescue a stuck queued run.
+    // `kick` itself is idempotent and simply triggers `AgentRunExecutor.tick()` (`claimQueued` only picks rows
+    // with `status='queued'`, so this tick is a no-op if the run is already running or completed); calling it
+    // here has no side effects and only recovers a potentially lost kick.
     // Ordinary queued-run recovery keeps its established wake-up. An AIDT replay
     // only reattaches to the already accepted immutable run; it never dispatches again.
     if (!aidt) input.onAccepted?.();
@@ -210,14 +212,14 @@ export async function acceptHumanMessage(
   // Only persisted server catalog identity can grant the general skill pool.
   const explicitAgent = agentSnapshot.skillScope !== "general";
 
-  // #1559：挂载读在**判权之后、写 run 之前**——判权已在上面 `authorize` 做完，
-  // 这里读的是同一条线程的挂载，不构成第二条取数越权面。
+  // #1559: Read mounts **after authorization and before writing the run** -- `authorize` already completed above,
+  // and this reads mounts for the same thread, introducing no second unauthorized data-access surface.
   const guardedMounts = await deps.threadMounts.activeMountedSkillVersionIds(input.orgId, {
     projectId: visibility.thread.projectId, threadId: input.threadId, requesterTeamId,
   });
   const disclosedMounts = discloseDecided(guardedMounts, visibility.base);
   if (!isDisclosed(disclosedMounts)) throw new MessageThreadNotVisibleError();
-  // #2514：agent 没钉 skill 时才需要全局列表；钉了就是覆盖，连这条读都省掉。
+  // #2514: Only fetch the global list when the agent pins no skills; pinned skills override it, skipping this read.
   let orgEnabled: readonly string[] = [];
   if (!explicitAgent && agentSnapshot.skillVersionIds.length === 0) {
     const guardedEnabled = await deps.enabledSkills.currentEnabledSkillVersionIds(input.orgId, {
@@ -241,7 +243,7 @@ export async function acceptHumanMessage(
     if (explicitAgent || !snapshot.skillVersionIds.includes(input.requestedSkillVersionId)) throw new AgentSkillScopeViolationError();
     snapshot = { ...snapshot, skillVersionIds: [input.requestedSkillVersionId] };
   }
-  // 去重后传给仓储：仓储在同一事务内 set message_id，更新数须等于去重后数量，否则回滚。
+  // Pass deduplicated ids to the repository: within the same transaction it sets `message_id` and rolls back if updated count !== deduplicated count.
   const attachmentIds = input.attachmentIds && input.attachmentIds.length > 0
     ? [...new Set(input.attachmentIds)]
     : undefined;
@@ -261,7 +263,7 @@ export async function acceptHumanMessage(
       carriedOverFromRunId: input.carriedOverFromRunId,
     });
   } catch (e) {
-    // 仓储在事务内因附件不合格回滚——整条消息未写入。转成用例错误交控制器映射 422。
+    // Repository rolled back the transaction due to invalid attachments -- no message was written. Convert to use-case error for controller 422 mapping.
     if (e instanceof AttachmentNotPendingError) throw new MessageAttachmentNotPendingError();
     throw e;
   }
@@ -279,8 +281,8 @@ export async function acceptHumanMessage(
     return { ...outcome.accepted, reused: true };
   }
 
-  // run 已经在队列里了——先让执行器动起来，再去起名。起名最多等 THREAD_TITLE_TIMEOUT_MS，
-  // 放在 kick 之前就是让模型回复白白晚这么久（见 autoTitleFromFirstMessage 头注）。
+  // Run is already queued -- wake the executor first, then auto-title. Titling waits up to THREAD_TITLE_TIMEOUT_MS;
+  // placing it before kick would delay the model reply by that long (see `autoTitleFromFirstMessage` header).
   input.onAccepted?.();
 
   await autoTitleFromFirstMessage(deps, {
@@ -300,62 +302,64 @@ export async function acceptHumanMessage(
 }
 
 /**
- * 🔴 #2094 / 2026-09-16 会话级标题：**自动命名** —— 人类裁决落地（回指 #2068）。命名规则与「为什么截断
- * 而不是让模型生成摘要」在 `domain/chat/thread-title.ts` 的文件头，这里只讲
- * **为什么挂在这一行**。
+ * 🔴 #2094 / 2026-09-16 session-level titling: **auto-titling** -- human decision implemented (ref #2068).
+ * Naming rules and "why truncate instead of model summary" live in `domain/chat/thread-title.ts` header;
+ * this comment only explains **why it hooks in on this line**.
  *
- * ## 为什么在 `acceptHumanMessage` 里，而不是别处
+ * ## Why inside `acceptHumanMessage` instead of elsewhere
  *
- * 这是人类消息进入 chat 的**唯一入口**：REST 的 `POST /chat/threads/:id/messages`
- * （`chat.controller.ts`）与 CopilotKit v2 轨道的 `runAguiBridgeTurn`
- * （`agent-run/agui-bridge.ts`）都经过它。挂在这里，两条轨道自动是同一个答案；
- * 挂在任何一条轨道上，另一条就得再写一份规则——那正是本仓五次漂移的形状。
+ * This is the **single entry point** for human messages entering chat: both REST
+ * `POST /chat/threads/:id/messages` (`chat.controller.ts`) and CopilotKit v2's `runAguiBridgeTurn`
+ * (`agent-run/agui-bridge.ts`) go through it. Hooking here gives both tracks the same behavior automatically;
+ * hooking on either track alone would force duplicating the rule -- the exact shape of five prior drifts in this repo.
  *
- * ## 为什么在写入**之后**，且失败不回滚整条消息
+ * ## Why **after** writing, and why failures do not roll back the message
  *
- * 顺序是先落消息再起名。反过来会在写入失败时留下一条顶着任务标题、却一条消息
- * 都没有的线程——那比「新对话」更难理解。
+ * Persist the message first, then title. Reversing this would leave a thread with a task title and zero
+ * messages if the write failed -- more confusing than keeping the default title.
  *
- * 起名失败**不抛**：用户的消息已经落库了，为了一个标题把成功变成 500，是拿
- * 「装饰性的没做成」否定「实质性的已做成」。失败的后果是标题停在「新对话」，
- * 正是本 issue 之前的状态，不会更糟。
+ * Titling failures **do not throw**: the user's message is already persisted, so turning success into 500
+ * over a title would negate a substantive write for a decorative failure. On failure, the title stays
+ * at the default -- the exact pre-issue behavior, never worse.
  *
- * ## 幂等重发不会重复起名
+ * ## Idempotent retries do not re-title
  *
- * 幂等命中在上面 `if (existing)` 处就 return 了，走不到这里。即便走到，
- * `autoTitleThread` 的 `auto_title_stage < $stage` 也会命中 0 行。
+ * Idempotent hits return early at `if (existing)` above and never reach here. Even if reached,
+ * `autoTitleThread`'s `auto_title_stage < $stage` guard matches 0 rows.
  *
- * 一键创建的项目线程和个人线程都可自动起名。显式命名的线程带
- * `title_source = 'user'`，不会被自动摘要改写。
+ * Both one-click project threads and personal threads can be auto-titled. Explicitly named threads have
+ * `title_source = 'user'` and are never overwritten by automatic summarization.
  *
- * ## 2026-08-27 更新：先试模型，失败落回截断
+ * ## 2026-08-27 update: Try model first, fall back to truncation on failure
  *
- * 见 `generate-thread-title.ts` 头注——`deriveThreadTitle` 一行没改，仍是失败/超时
- * 时唯一的落地点；这里只是多了一步"先问一次模型"。
+ * See `generate-thread-title.ts` header -- `deriveThreadTitle` is unchanged and remains the sole fallback
+ * on failure/timeout; this only adds a "try the model first" step.
  *
- * ## 2026-09-02 更新：起名不再挡在每条消息的回复前面
+ * ## 2026-09-02 update: Titling no longer blocks every message's reply
  *
- * 人类实测「最简单的消息也要等很久」，根因之一就在这一行：上面那步"先问一次模型"
- * 是**每条消息**都问（不只首条），而且是在调用方 `kick` 执行器**之前**串行等它——
- * 每条消息在模型开始回答之前先白等一次起名往返（起名模型慢/不支持时稳定吃满
- * `THREAD_TITLE_TIMEOUT_MS` = 3 秒）。结果只在首条消息有用，其余全被
- * `autoTitleThreadIfDefault` 的 `WHERE title = $默认名` 丢掉。两处修正：
- *   1. **先 kick 再起名**：`acceptHumanMessage` 在 run 落库后立刻回调 `onAccepted`
- *      （调用方在里面 kick），起名与真正的回答并行，不再串在前面。
- *   2. **标题已不是默认名就不调模型**：先查一次线程状态，非首条消息一次模型往返都不发。
- * 仍然 `await` 而不是扔到后台：REST 202 返回时标题已定，不出现「先显示新对话、
- * 几秒后自己跳成模型版本」（`generate-thread-title.test.ts` ③ 的断言线）。
+ * Real user testing showed "even the simplest message takes forever". One root cause was here: the
+ * "try the model first" step ran on **every message** (not just the first) and was awaited serially
+ * **before** the caller kicked the executor -- adding a wasted titling round-trip before every reply
+ * (reliably hitting the full `THREAD_TITLE_TIMEOUT_MS` = 3s when the titling model was slow/unsupported).
+ * Only the first message's result was ever used; the rest were discarded by `autoTitleThreadIfDefault`'s
+ * `WHERE title = $defaultTitle`. Two fixes:
+ *   1. **Kick before titling**: `acceptHumanMessage` calls `onAccepted` immediately after persisting the run
+ *      (where the caller kicks the executor), so titling runs in parallel with the actual reply.
+ *   2. **Skip model when title is no longer default**: check thread state first so non-first messages make
+ *      zero model round-trips.
+ * Still `await`ed rather than fire-and-forget: the title is settled when REST 202 returns, avoiding a
+ * flicker from the default title to the model title seconds later (assertion (3) in `generate-thread-title.test.ts`).
  *
- * ## 2026-09-16 更新：从「首条消息起名」改成**会话级标题**
+ * ## 2026-09-16 update: From "first-message titling" to **session-level titling**
  *
- * 人类实测截图：侧栏一屏是「你好」「你可以做什么?」「请检查」——每一个都忠实概括了
- * 首条消息，也每一个都找不回那次会话。取材时机错了，不是模型或截断错了。
- * 三件判定全部下沉到 `domain/chat/thread-title-algorithm.ts`（纯函数、有逐字单测）：
- * `planTitleRefresh`（什么时候算：1/4/12 条人类消息的固定阶梯，一生最多三次模型往返）、
- * `buildTitleEvidence`（拿什么算：定长会话摘要，不是整段 transcript）、
- * `shouldReplaceTitle`（算完要不要落地：信息增益门，防侧栏名字乱抖）。
- * **本函数只负责把它们接起来**，一条规则都不在这里复述；并发下「只写一次、不回退、
- * 不覆盖手动改名」仍由 `autoTitleThread` 的那条 UPDATE 判定（见 `ports.ts` 头注）。
+ * Real screenshots showed a sidebar full of greetings/generic openers -- each faithfully summarized the
+ * first message, yet none helped identify the session. The sampling timing was wrong, not the model or truncation.
+ * All three decisions are pushed down to `domain/chat/thread-title-algorithm.ts` (pure functions with verbatim unit tests):
+ * `planTitleRefresh` (when to compute: fixed ladder at 1/4/12 human messages, at most 3 model calls per thread),
+ * `buildTitleEvidence` (what to feed: fixed-length session digest, not the entire transcript),
+ * `shouldReplaceTitle` (whether to commit: information-gain gate preventing sidebar title jitter).
+ * **This function only wires them together** and repeats zero rules; under concurrency, "write once,
+ * no regression, never overwrite manual renames" is still enforced by `autoTitleThread`'s UPDATE (see `ports.ts`).
  */
 async function autoTitleFromFirstMessage(
   deps: Deps,
@@ -365,7 +369,7 @@ async function autoTitleFromFirstMessage(
   try {
     state = await deps.chat.readThreadTitleState(input.orgId, input.threadId);
   } catch {
-    return; // 见下：消息已落库，起名链路上的任何失败都不该把请求打红。
+    return; // See below: the message is already persisted, so no failure in the titling chain should fail the request.
   }
   if (state === null) return;
 
@@ -374,13 +378,13 @@ async function autoTitleFromFirstMessage(
     stage: state.stage,
     humanMessageCount: state.humanMessageCount,
   });
-  if (!plan.refresh) return; // 绝大多数消息走这里：一次模型往返都不发。
+  if (!plan.refresh) return; // Vast majority of messages take this path: zero model round-trips.
 
-  // 第 1 档的材料就是刚落库的这条消息本身——不回查库（它就在手里），也保持 #2094
-  // 「首条消息起名」那条路径逐字不变。第 2 档起才去取会话摘要。
+  // Stage 1 uses the just-persisted message itself -- no DB re-read needed, preserving #2094's
+  // "first-message titling" path verbatim. Stage 2+ fetches the session digest.
   let evidence: string | null;
   if (plan.stage <= 1) {
-    // 控制标记（`[start_workflow:W029]` 之类）不是话题：剥掉后才判信息量、才交给模型。
+    // Control markers (e.g. `[start_workflow:W029]`) are not topics: strip them before judging informativeness or calling the model.
     const topic = C.stripControlMarkers(input.text);
     evidence = topic === "" || isLowInformation(topic) ? null : topic;
   } else {
@@ -391,26 +395,26 @@ async function autoTitleFromFirstMessage(
       evidence = null;
     }
   }
-  // 材料全是寒暄/空白 ⇒ 没有可用输入（模型也不可能凭空产出）。**不消费这一档**：
-  // 标题停在现状，下一档再来——「你好」开头的会话正是靠这条被后面的档位捞回来的。
+  // Pure greeting/blank input ⇒ no usable signal (the model cannot invent one). **Do not consume this stage**:
+  // keep the current title and retry at the next stage -- this is how greeting-opened sessions get recovered later.
   if (evidence === null) return;
 
   const modelTitle = await generateThreadTitle(deps, { evidence, stage: plan.stage }).catch(() => null);
-  // 模型不可用时的落地点仍只有 `deriveThreadTitle`（#2094 的截断），且只在第 1 档落回：
-  // 第 2 档起的材料是带「用户：」前缀的摘要，截它的头会产出一个比现状更差的标题。
+  // When the model is unavailable, the only fallback remains `deriveThreadTitle` (#2094 truncation), and only on stage 1:
+  // stage 2+ material is a prefixed digest whose truncated head would produce a worse title than the current one.
   const title = modelTitle ?? (plan.stage <= 1 ? deriveThreadTitle(input.text) : null);
   if (!shouldReplaceTitle(state.title, title, state.source)) return;
 
   try {
     await deps.chat.autoTitleThread(input.orgId, input.threadId, title as string, plan.stage);
   } catch {
-    // 见上：消息已落库，标题失败不该把整个请求打红。
+    // See above: the message is already persisted, so titling failures must not fail the request.
   }
 }
 
-// 编码实现单源于 `packages/contracts/src/chat.ts` 的 `encodeMessageCursor`——见那份
-// 头注（issue #728 D 组 round 2 H3 阻塞回归根因）：前端「软重读」追新游标与这里
-// 「翻页游标」必须是逐字节相同的算法，本文件不再自己维护第二份。
+// Single source of truth for cursor encoding is `encodeMessageCursor` in `packages/contracts/src/chat.ts` -- see its
+// header comment (root cause of issue #728 group D round 2 H3 blocking regression): the frontend "soft re-read"
+// catch-up cursor and this pagination cursor must be byte-identical; this file no longer maintains a second copy.
 const encodeCursor = C.encodeMessageCursor;
 
 function decodeCursor(value: string | undefined): { createdAt: string; messageId: string } | null {
@@ -447,8 +451,8 @@ export async function listMessagePage(
       visibilityScope: row.visibilityScope as typeof visibility.thread.visibilityScope | null,
     }, visibility.thread))
     : page.rows;
-  // #946 · V9-a F151：附件投影。只按**可见的** rows 的 id 回读（观察者被过滤掉的消息不查其
-  // 附件），一次批量查询避免 N+1。无附件的消息不带 attachments 字段（契约里可选）。
+  // #946 · V9-a F151: Attachment projection. Only fetch attachments for **visible** row ids (skipping messages
+  // filtered out for observers) in a single batch query to avoid N+1. Messages without attachments omit `attachments` (optional in contract).
   const attachments = await deps.commands.attachmentsByMessage(input.orgId, rows.map((r) => r.id));
   return {
     messages: rows.map((row) => {

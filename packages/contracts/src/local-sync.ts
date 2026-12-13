@@ -1,9 +1,9 @@
 /**
- * Phase C: Local-First Outbox 实体同步与「免登录访客资产认领上云」契约单源。
+ * Phase C: Single source of truth for Local-First Outbox entity sync and guest-to-cloud asset claim.
  *
- * - 协作文档（2D 白板、3D 空间、富文本草稿）走 Yjs CRDT 增量合并；
- * - 结构化业务实体（对话、项目、记忆、问卷、访谈、附件指针）走本契约定义的
- *   幂等 Outbox 变更队列 + `POST /sync/claim-local-bundle` 认领协议。
+ * - Collaborative documents (2D whiteboard, 3D spaces, rich-text drafts) use Yjs CRDT incremental merges;
+ * - Structured business entities (chats, projects, memories, surveys, interviews, attachment pointers)
+ *   use the idempotent Outbox change queue and `POST /sync/claim-local-bundle` claim protocol defined here.
  */
 import { z } from "zod";
 
@@ -23,7 +23,7 @@ export const SyncConflictPolicy = z.enum(["append-only", "crdt-merge", "lww-with
 export type SyncConflictPolicyValue = z.infer<typeof SyncConflictPolicy>;
 
 export const LocalSyncOutboxEntry = z.object({
-  /** 客户端生成的全局唯一幂等操作 ID（UUIDv7 / crypto.randomUUID） */
+  /** Client-generated globally unique idempotent operation ID (UUIDv7 / crypto.randomUUID). */
   clientOpId: z.string().min(8).max(128),
   entityKind: SyncEntityKind,
   entityId: z.string().min(1).max(128),
@@ -31,7 +31,7 @@ export const LocalSyncOutboxEntry = z.object({
   conflictPolicy: SyncConflictPolicy,
   baseVersion: z.number().int().nonnegative().nullable(),
   payload: z.record(z.string(), z.unknown()),
-  /** 若涉及大文件，只传 SHA-256 内容寻址指针，二进制走断点续传 OSS */
+  /** For large files, send only the SHA-256 content-addressed pointer; binary uploads go through resumable OSS. */
   artifactSha256: z.string().regex(/^[a-f0-9]{64}$/i).optional(),
   createdAt: z.string(),
 });

@@ -1,5 +1,5 @@
 /**
- * `GetReviewClock` (F138) -- `uc-23-6` 消费面. Read-only; same requester gate as
+ * `GetReviewClock` (F138) -- `uc-23-6` consumer surface. Read-only; same requester gate as
  * `GetAssetDirectory` (org membership only, no project-role check -- reading a review clock is
  * not scoped to a project).
  *

@@ -65,6 +65,22 @@ export function bundleContractFile(bundle: string): string | null {
   return existsSync(full) ? relative(REPO_ROOT, full) : null;
 }
 
+/**
+ * Read the contract source for a bundle, including any cohesive sibling sub-module directory
+ * (`packages/contracts/src/<bundle>/*.ts`) re-exported by `<bundle>.ts`.
+ */
+function readBundleContractSource(contractFile: string, bundle: string): string {
+  const parts = [readFileSync(join(REPO_ROOT, contractFile), "utf8")];
+  const subDir = join(CONTRACTS_SRC_DIR, bundle);
+  if (existsSync(subDir) && statSync(subDir).isDirectory()) {
+    for (const name of readdirSync(subDir).sort()) {
+      if (!name.endsWith(".ts") || name.endsWith(".d.ts") || name.includes(".test.")) continue;
+      parts.push(readFileSync(join(subDir, name), "utf8"));
+    }
+  }
+  return parts.join("\n");
+}
+
 export function loadBundleInputs(phaseIds?: readonly string[]): BundleInput[] {
   const ids =
     phaseIds ??
@@ -93,7 +109,7 @@ export function loadBundleInputs(phaseIds?: readonly string[]): BundleInput[] {
         bundle: b.bundle,
         phase,
         contractFile,
-        contractSource: contractFile === null ? null : readFileSync(join(REPO_ROOT, contractFile), "utf8"),
+        contractSource: contractFile === null ? null : readBundleContractSource(contractFile, b.bundle),
         signoffStatus: b.status,
         covers: b.features,
         featureStatus,

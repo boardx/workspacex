@@ -1,15 +1,15 @@
 /**
- * `PlatformAdminRepository` -- 落库的"平台管理员"名册（platform-admin-role delta）唯一端口。
- * 与 `PlatformMemberRepository`（只读名册聚合）分开：这个端口是本 delta 唯一的**写**面，
- * 且写的内容只有"谁被授予了这个角色"，不涉及组织成员身份本身。
+ * `PlatformAdminRepository` -- sole port for the persisted "platform admin" roster (`platform-admin-role` delta).
+ * Separate from `PlatformMemberRepository` (read-only roster aggregation): this port is the only **write**
+ * surface in this delta, recording only "who was granted this role" without touching org memberships.
  */
 export interface PlatformAdminRepository {
   isPlatformAdmin(userId: string): Promise<boolean>;
-  /** 批量判定用：`listPlatformMembers` 给名册的每一行打标记时，不想为每一行单独查一次。 */
+  /** Batch lookup: avoids per-row queries when `listPlatformMembers` flags each row in the roster. */
   listAdminUserIds(): Promise<ReadonlySet<string>>;
-  /** 幂等：已经是的再授一次不报错、不产生第二行。 */
+  /** Idempotent: granting again to an existing admin does not error or create a second row. */
   grant(userId: string, grantedBy: string): Promise<void>;
-  /** 幂等：本来就不是的再撤一次不报错。 */
+  /** Idempotent: revoking from someone who is not an admin does not error. */
   revoke(userId: string): Promise<void>;
 }
 

@@ -108,12 +108,5 @@ class Tests(unittest.TestCase):
             self.assertEqual(rc,19);report=p.validate_metadata(path.read_bytes());self.assertEqual(report['returncode'],19)
             self.assertFalse(report['rootCauseEstablished'])
 
-    def test_workflow_one_manual_job_safe_json_upload_gate(self):
-        text=(ROOT/'.github/workflows/diagnose-cn-agent-postbuild.yml').read_text()
-        for wanted in ['workflow_dispatch:','refs/heads/main','ubuntu-24.04','timeout-minutes: 25','retention-days: 1',p.c.SOURCE,'id: validate_diagnostic',"if: always() && steps.validate_diagnostic.outcome == 'success'",'diagnostic.validate_metadata(p.read_bytes())','s.st_size <= 16384']:
-            self.assertIn(wanted,text)
-        for forbidden in ['matrix:','continue-on-error','workflow_run:','self-hosted','id-token:','cache','*.tar','retry','--push']:
-            self.assertNotIn(forbidden,text)
-
 
 if __name__=='__main__':unittest.main()

@@ -175,8 +175,21 @@ function contractIndex() {
   const modules = files.map((f) => basename(f, ".ts")).sort();
   // 有没有 HTTP 面：契约里是否声明了 `path: "/…"`（操作定义的形状，见 packages/contracts/src/*.ts）。
   // 从源码推，不从清单声明——见 lib/ui-wiring.ts 里 httpContracts 的头注。
+  // Check both the top-level contract barrel and any cohesive sibling sub-module directory.
+  const hasHttpPath = (fileName) => {
+    const full = join(CONTRACTS_DIR, fileName);
+    if (/\bpath:\s*["'`]\//.test(read(full))) return true;
+    const subDir = join(CONTRACTS_DIR, basename(fileName, ".ts"));
+    if (existsSync(subDir) && statSync(subDir).isDirectory()) {
+      for (const sub of readdirSync(subDir)) {
+        if (!sub.endsWith(".ts") || sub.endsWith(".test.ts")) continue;
+        if (/\bpath:\s*["'`]\//.test(read(join(subDir, sub)))) return true;
+      }
+    }
+    return false;
+  };
   const httpContracts = files
-    .filter((f) => /\bpath:\s*["'`]\//.test(read(join(CONTRACTS_DIR, f))))
+    .filter(hasHttpPath)
     .map((f) => basename(f, ".ts"))
     .sort();
   return { byExport, modules, httpContracts };

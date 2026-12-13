@@ -1,6 +1,6 @@
 /**
- * `ListOrgInviteLinks` —— 链接列表，仅组织 admin（与 `listOrgInvites` 同一收窄取向）。
- * 恒不含令牌：明文在库里不存在，hash 不出仓储（端口注释）。
+ * `ListOrgInviteLinks` -- list invite links, org admin only (same narrowed access as `listOrgInvites`).
+ * Never includes tokens: plaintext does not exist in DB, and hashes never leave the repository (see port comment).
  */
 import type { OrgId } from "../../domain/org-id";
 import { OrgAdminError } from "./org-invite-errors";

@@ -34,73 +34,70 @@ export interface PublishedAgentReader {
 export const PUBLISHED_AGENT_READER = Symbol("PublishedAgentReader");
 
 /**
- * #2038 —— 「这个 org 的标准默认 agent 是谁」的读口。
+ * #2038 -- Read port answering "which agent is this org's standard default agent".
  *
- * ## 为什么是独立接口，不是 `PublishedAgentReader` 上加一个方法
+ * ## Why a separate interface instead of adding a method to `PublishedAgentReader`
  *
- * `PublishedAgentReader` 已有七个消费点（message-roundtrip / agui-bridge / trial-run /
- * followup-suggestions / quick-digital-interview …），各自的测试替身只实现
- * `resolvePublished` 一个方法。默认解析目前只有 `copilotkit-agui.controller.ts` 一个
- * 消费者——把方法塞进老接口会迫使所有无关替身跟着改，而它们与「默认 agent」这个
- * 事实毫无关系。真实适配器（`PgPublishedAgentReader`）同时实现两个接口，DI 里
- * `DEFAULT_AGENT_RESOLVER` 用 `useExisting` 指向同一个实例，不开第二条 SQL 旁路。
+ * `PublishedAgentReader` already has seven consumers (message-roundtrip / agui-bridge / trial-run /
+ * followup-suggestions / quick-digital-interview ...), whose test doubles only implement `resolvePublished`.
+ * Default resolution currently has only one consumer (`copilotkit-agui.controller.ts`) -- stuffing a method
+ * into the old interface would force unrelated test doubles to change for a concept they do not care about.
+ * The real adapter (`PgPublishedAgentReader`) implements both interfaces, and DI binds `DEFAULT_AGENT_RESOLVER`
+ * via `useExisting` to the same instance, avoiding a second SQL bypass.
  *
- * ## 确定性规则（devapp 实测事故 #2038 的机制性修复）
+ * ## Deterministic rules (structural fix for devapp incident #2038)
  *
- * 返回该 org 下 enabled 且已发布的 agent 里确定性的一个：
- * ① `stable_name = agentDefaults.DEFAULT_AGENT_STABLE_NAME`（组织 bootstrap 时
- *    `ensureDefaultAgent` 种的「通用助手」——它存在的全部意义就是当默认）优先；
- * ② 否则 `model_provider = 'deep-agent'` 优先（CopilotKit v2 轨道的完整能力
- *    （计划句/工具步骤/HITL）只有 deep-agent provider 全部走通，见
- *    `deepagent-copilotkit-backlog.md`）；
- * ③ 同级按 `created_at ASC, id ASC`——最早建的那个，重复调用永远同一个答案。
- * 一个都没有 → `null`，由调用方给出人类可读错误（不伪造默认）。
+ * Returns one deterministic enabled, published agent in the org:
+ * 1) `stable_name = agentDefaults.DEFAULT_AGENT_STABLE_NAME` (the general assistant seeded by `ensureDefaultAgent`
+ *    during org bootstrap -- its entire purpose is to be the default) takes priority;
+ * 2) Otherwise `model_provider = 'deep-agent'` takes priority (full CopilotKit v2 capabilities -- plan steps /
+ *    tool steps / HITL -- are only fully supported on the deep-agent provider; see `deepagent-copilotkit-backlog.md`);
+ * 3) Ties are broken by `created_at ASC, id ASC` -- earliest created, always returning the same answer.
+ * If none exists -> `null`, and the caller surfaces a human-readable error (never fabricate a default).
  */
 export interface DefaultAgentResolver {
-  resolveDefaultAgentId(orgId: OrgId): Promise<string | null>;
+  resolveDefaultAgentId(orgId: OrgId, viewerUserId?: string): Promise<string | null>;
 }
 
 export const DEFAULT_AGENT_RESOLVER = Symbol("DefaultAgentResolver");
 
 /**
- * #1559 —— **会话内临时挂载（F65）在 run 构建路径上的读口。**
+ * #1559 -- **Read port on the run-construction path for in-thread temporary skill mounts (F65).**
  *
- * ## 为什么它在这里，而不是复用 `ThreadMountStorePort`
+ * ## Why it lives here instead of reusing `ThreadMountStorePort`
  *
- * `ThreadMountStorePort`（`application/skill/ports.ts`）的形状是「读出整份列表 →
- * 用例算 → 写回」，服务的是挂载/摘除这两个写用例。run 构建要的是另一个问题的答案：
- * **这条线程此刻生效、且运行时读得到的那些 skill 版本 id**。用前者会把「哪些行
- * 运行时读得到」这个判定散到调用方去（见下条），而那正是 #1559 的形状。
+ * `ThreadMountStorePort` (`application/skill/ports.ts`) follows a "read full list -> use case computes -> write back"
+ * shape serving the mount/unmount write use cases. Run construction needs a different answer: **which skill version IDs
+ * are currently active on this thread and readable by the runtime**. Using the former would scatter the "which rows are
+ * runtime-readable" check across callers (see below), which is the exact shape of #1559.
  *
- * ## 返回值只含**模型 A**（`skills` / `skill_versions`）的版本 id
+ * ## Return value contains only **Model A** (`skills` / `skill_versions`) version IDs
  *
- * `readPinnedSkills`（`pg-agent-run-repository.ts`）只读模型 A。把一条模型 B 的存量
- * 挂载塞进 `agent_runs.skill_version_ids`，`execute-run.ts` 会因为「钉了 N 个、读回
- * M < N 个」以 `SKILL_VERSION_UNAVAILABLE` 让整次 run 失败——把一个存量数据问题
- * 变成一次用户可见故障。判别发生在适配器的那条 SQL 里（JOIN 得上 `skill_versions`
- * + `skills` 就是模型 A），与运行时自己的可达性条件同源，不是第二份规则。
- * 为什么不是一个库级外键 / 判别列：见适配器
- * `pg-thread-mounted-skill-reader.ts` 头注——#1534（已合入）已把那件事裁给应用层。
+ * `readPinnedSkills` (`pg-agent-run-repository.ts`) only reads Model A. Putting a legacy Model B mount into
+ * `agent_runs.skill_version_ids` causes `execute-run.ts` to fail the entire run with `SKILL_VERSION_UNAVAILABLE`
+ * ("pinned N, read back M < N"), turning a legacy data issue into a user-visible outage. Filtering happens in the
+ * adapter's SQL (JOINable to `skill_versions` + `skills` means Model A), sharing the exact reachability condition
+ * as the runtime rather than duplicating rules. For why this is not a DB FK / discriminator column, see
+ * `pg-thread-mounted-skill-reader.ts` header -- #1534 (merged) assigned that responsibility to the application layer.
  *
- * ⚠ 这**不是**静默 fallback：被排除的只有运行时**结构上**读不到的存量模型 B 行
- *   （F190 之后不可能新增），它们在挂载列表里照常显示。模型 A 的挂载不筛
- *   `published`：版本被取消发布时那次 run 应该明确失败，不该被悄悄过滤掉。
+ * ⚠ This is **not** a silent fallback: only legacy Model B rows that are **structurally** unreadable by the runtime
+ *   (impossible to create after F190) are excluded; they still appear normally in the mount list. Model A mounts are
+ *   not filtered by `published`: if a version is unpublished, the run should fail explicitly rather than silently dropping it.
  *
- * 顺序：`mounted_at, mount_id` 升序（先挂的在前）——`skillVersionIds` 的顺序是语义
- * 属性（`execute-run.ts` 的 `buildSystemPrompt` 头注），所以它必须是确定的。
+ * Order: `mounted_at, mount_id` ascending (earlier mounts first) -- the ordering of `skillVersionIds` is a semantic
+ * property (see `buildSystemPrompt` header in `execute-run.ts`), so it must be deterministic.
  */
 export interface ThreadMountedSkillReader {
   /**
-   * ⚠ 返回 `Guarded`，与本文件其余读口（`findAccepted` / `page`）同一条纪律：
-   *   调用方必须先 `discloseDecided` 才拿得到值。判权其实已经在
-   *   `acceptHumanMessage` 的 `authorize()` 里做完了，但「已经判过了」是一句
-   *   **约定**——`lint-permission-paths.mjs` 只认结构（仓储 import 了
-   *   `permission-filter` 才算走在受判读路径上），而它是对的：一个返回裸数组的
-   *   租户读口，下一个调用方就能在没判权的地方用上它。
+   * ⚠ Returns `Guarded`, following the same discipline as the other read ports in this file (`findAccepted` / `page`):
+   *   callers must call `discloseDecided` to unwrap the value. Authorization already happened in `acceptHumanMessage`'s
+   *   `authorize()`, but "already checked" is only a **convention** -- `lint-permission-paths.mjs` checks structure
+   *   (a repository must import `permission-filter` to count as an authorized read path), and rightly so: a tenant read
+   *   port returning a bare array could be reused by a future caller without authorization.
    *
-   * `projectId` 与本文件其余读口一样只是 `Guarded` 的描述性元数据；个人线程
-   *   （`projectId === null`）用合成 id，同 `findAccepted` 的先例。
-   *   requesterTeamId 来自服务端线程授权的组织成员身份。缺失时只允许 org-wide。
+   * `projectId` is descriptive metadata for `Guarded`, same as other read ports here; personal threads
+   *   (`projectId === null`) use a synthetic ID, following `findAccepted`.
+   *   `requesterTeamId` comes from the server-side thread authorization's org membership; when absent, only org-wide is allowed.
    */
   activeMountedSkillVersionIds(
     orgId: OrgId,
@@ -111,28 +108,28 @@ export interface ThreadMountedSkillReader {
 export const THREAD_MOUNTED_SKILL_READER = Symbol("ThreadMountedSkillReader");
 
 /**
- * #2514（2026-09-02 人类裁决）—— **agent 默认加载的 skill 全集**在 run 构建路径上的读口。
+ * #2514 (2026-09-02 human ruling) -- **Read port on the run-construction path for the full set of skills loaded by default for an agent.**
  *
- * 裁决原话：skills 不由用户在 composer 里挑选——agent 直接加载全部已启用 skill；选了
- * 具体 agent 时，该 agent 自己的 skill 编排覆盖全局列表。前者就是这个读口回答的问题：
- * **这个组织此刻「已启用」、且运行时读得到的 skill，各自当前生效的版本 id 是哪些**。
+ * Ruling verbatim: skills are not picked by the user in the composer -- the agent loads all enabled skills directly;
+ * when a specific agent is selected, that agent's own skill orchestration overrides the global list. This port answers
+ * the former: **for this org's currently enabled, runtime-readable skills, what are their active version IDs**.
  *
- * ## 口径与 `listSkills` 同源，不是第二份规则
+ * ## Same definition as `listSkills`, not a second rule
  *
- * 「已启用」= `pg-skill-contract-repository.ts` `listAll()` wave2 分支的那条 WHERE
- * （`skills.status = 'enabled'`，含平台组织 `org-platform` 的行）；「当前生效版本」=
- * 同一条 SQL 里的子查询（最新一条 `published` 版本）。没有已发布版本的 skill
- * （草稿期 `current_version_id` 为 null）**不在结果里**——它对模型输入本来就没有正文。
+ * "Enabled" = the wave2 WHERE clause in `pg-skill-contract-repository.ts` `listAll()` (`skills.status = 'enabled'`,
+ * including platform org `org-platform` rows); "active version" = the subquery in that same SQL (latest `published`
+ * version). Skills without a published version (draft `current_version_id` is null) are **excluded** -- they have no
+ * body to feed to the model anyway.
  *
- * ## 只含模型 A（`skills` / `skill_versions`）
+ * ## Model A only (`skills` / `skill_versions`)
  *
- * 理由逐字同 `ThreadMountedSkillReader`：`readPinnedSkills` 只读模型 A，塞进一个读不回
- * 正文的版本会让整次 run 以 `SKILL_VERSION_UNAVAILABLE` 失败。
+ * Same rationale as `ThreadMountedSkillReader`: `readPinnedSkills` only reads Model A; passing a version whose body
+ * cannot be read back would fail the run with `SKILL_VERSION_UNAVAILABLE`.
  *
- * 顺序：`created_at ASC, id ASC`——`skillVersionIds` 的顺序是语义属性（`execute-run.ts`
- * 的 `buildSystemPrompt` 头注），必须确定。
+ * Order: `created_at ASC, id ASC` -- `skillVersionIds` order is a semantic property (see `buildSystemPrompt` header
+ * in `execute-run.ts`) and must be deterministic.
  *
- * ⚠ 返回 `Guarded`，与本文件其余读口同一条纪律：调用方必须先 `discloseDecided`。
+ * ⚠ Returns `Guarded`, same discipline as the other read ports in this file: callers must call `discloseDecided`.
  */
 export interface EnabledSkillVersionReader {
   currentEnabledSkillVersionIds(
@@ -176,8 +173,8 @@ export interface AcceptedHumanMessage {
 }
 
 /**
- * #946 · V9-a F151：消息挂的附件投影（listMessages 回读一份）。形状与契约 `Attachment`
- * 一致（id/filename/mime/bytes/createdAt），是那份的**运行时映射**，不另立第二事实源。
+ * #946 / V9-a F151: projection of attachments linked to a message (read back by `listMessages`). Matches contract
+ * `Attachment` (`id/filename/mime/bytes/createdAt`) as its **runtime mapping**, not a second source of truth.
  */
 export interface MessageAttachment extends Pick<PublicAttachment,"extractionStatus"|"extractionError"> {
   readonly id: string;
@@ -188,9 +185,10 @@ export interface MessageAttachment extends Pick<PublicAttachment,"extractionStat
 }
 
 /**
- * #946 · V9-a F151：`accept` 里挂附件时，attachmentIds 有 id 不属本线程 / 已挂过别的消息 /
- * 不存在——由仓储在**同一事务内**抛出，回滚整条消息写入（原子）。用例 catch 后转
- * `MessageAttachmentNotPendingError`，控制器映射 422 `ATTACHMENT_NOT_PENDING`。
+ * #946 / V9-a F151: when linking attachments in `accept`, if any ID in `attachmentIds` does not belong to this thread,
+ * is already linked to another message, or does not exist, the repository throws **within the same transaction**, rolling
+ * back the entire message write (atomic). The use case catches and converts to `MessageAttachmentNotPendingError`, and
+ * the controller maps it to 422 `ATTACHMENT_NOT_PENDING`.
  */
 export class AttachmentNotPendingError extends Error {
   constructor() {
@@ -242,10 +240,10 @@ export function sameAcceptedMessagePayload(
 }
 
 /**
- * 🔴 #594：三处 `projectId` 全部改成 `string | null`——`null` = 消息挂在一条
- * 个人线程上。仓储实现只把它当一个可为空的过滤/落库字段用，**不做任何判权**
- * （判权已经在 `message-roundtrip.ts` 调 `resolveVisibility` 那一步做完了，
- * 见 `ports.ts` 文件头「正文只在判定通过后取」）。
+ * #594: all three `projectId` fields changed to `string | null` -- `null` means the message belongs to a personal
+ * thread. Repository implementations treat it purely as a nullable filter/storage column and **perform no authorization**
+ * (authorization already happened in `message-roundtrip.ts` via `resolveVisibility`; see `ports.ts` header
+ * "fetch content only after authorization passes").
  */
 export interface ChatMessageCommandRepository {
   findAccepted(
@@ -268,26 +266,26 @@ export interface ChatMessageCommandRepository {
       /** Validated selector only; the repository prepares authorized source bytes inside its transaction. */
       aidtContext?: AidtContextSelector;
       /**
-       * #946 · V9-a F151：挂到这条消息上的 pending 附件 id（已去重、≤10）。在**同一事务内**
-       * set message_id；任一 id 不属本线程/已挂过/不存在 ⇒ 抛 `AttachmentNotPendingError`
-       * 回滚整条消息（消息与挂附件是一个原子动作）。空/缺省 = 不挂附件。
+       * #946 / V9-a F151: pending attachment IDs to link to this message (deduplicated, <=10). Sets `message_id` **in the
+       * same transaction**; any ID not belonging to this thread / already linked / nonexistent => throws
+       * `AttachmentNotPendingError` and rolls back the whole message (message + attachment linking is atomic). Empty/omitted = no attachments.
        */
       attachmentIds?: readonly string[];
       artifactContinuation?: ArtifactContinuationContext;
       queuedMessageId?: string;
       /**
-       * issue #3405 —— 这条消息是「上一轮没来得及采纳的插话被带入下一轮」产生的，
-       * 值是那一轮来源 run 的 id。落在 `chat_messages.carried_over_from_run_id` 上，
-       * 是**深度上限 ≤ 1** 的唯一判据（见 migration 20260911060000 的触发器）：
-       * 带入轮自己再有未应用插话时不再自动带入，自动循环在这里终止。
+       * issue #3405 -- This message was produced by carrying over an unapplied interjection from the previous turn;
+       * the value is that source run's ID. Stored in `chat_messages.carried_over_from_run_id`, which is the sole
+       * criterion for **max depth <= 1** (see trigger in migration 20260911060000): if the carried-over turn itself
+       * has unapplied interjections, they are not automatically carried over again, terminating the loop here.
        */
       carriedOverFromRunId?: string;
     },
   ): Promise<Guarded<AcceptMessageOutcome>>;
 
   /**
-   * #946 · V9-a F151：按消息 id 批量回读附件（listMessages 投影）。返回 messageId → 附件数组
-   * （按 createdAt,id 升序）。无附件的消息不在 map 里。
+   * #946 / V9-a F151: batch-read attachments by message ID (`listMessages` projection). Returns `messageId -> Attachment[]`
+   * (ordered by `createdAt, id` ascending). Messages without attachments are omitted from the map.
    */
   attachmentsByMessage(
     orgId: OrgId,

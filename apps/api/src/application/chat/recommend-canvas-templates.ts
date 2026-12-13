@@ -1,36 +1,37 @@
 /**
- * `recommendCanvasTemplates` —— chat 建议行里那排**画布模板推荐**的服务端
- * （issue #2825，契约面见 `packages/contracts/src/chat.ts` 同名操作——设计增量待补签，
- * 材料在 `phases/phase-01-run-a-project/design-deltas/canvas-template-recommendations/`）。
+ * `recommendCanvasTemplates` -- server side for the **canvas template recommendations** row in chat
+ * suggestions (issue #2825; contract in `packages/contracts/src/chat.ts` under the same operation --
+ * design delta pending sign-off, materials in
+ * `phases/phase-01-run-a-project/design-deltas/canvas-template-recommendations/`).
  *
- * ## 这个文件自己只做取数与判权，判定全在纯函数里
+ * ## This file only fetches data and authorizes; all selection logic is pure
  *
- * 「推荐哪几个」的全部规则在 `domain/canvas/template-recommendation.ts`
- * （`recommendTemplatesForTurn`）——那是一个不碰 I/O 的纯函数，「画完画像该推荐旅程图」
- * 这类断言不需要起数据库。本文件负责的是三件取数：
+ * All rules for "which templates to recommend" live in `domain/canvas/template-recommendation.ts`
+ * (`recommendTemplatesForTurn`) -- a pure I/O-free function so assertions like "recommend journey map
+ * after persona" need no database. This file handles three data fetches:
  *
- * ① **判权 + 读线程正文**——与 `getThread` 逐字同一条守卫读路径
- *   （`resolveVisibility` → `findMessages` → `discloseDecided`，见 `get-thread.ts`
- *   文件头）。不复用 `summarizePersonaFromThread` 的 `findMessageLocation` 起手式：
- *   那条路径要一个锚点 `messageId`（它接着要拿去做出处回链），而本操作是纯读、
- *   没有锚点概念，为了凑一个 messageId 让前端先读一次消息列表，是给一个只读端点
- *   加一次它并不需要的往返。
- * ② **读已发布模板**——`listTemplates` 用例（`filter: "published"`），与
- *   template-admin 展示、`canvas-template-guidance.ts` 注入 system prompt、
- *   `summarize-persona-from-thread.ts` 取 persona 字段的**同一个**用例、同一份
- *   可见性判定。这里绝不自己拼一条 `WHERE status='published'`（`list-templates.ts`
- *   头注那条「共用是为了避免第二处过滤声明」）。
- * ③ **拼点击后要发的那句话**——同样在纯函数里（`buildRecommendationPrompt`），
- *   因为它依赖的是 `buildCanvasTemplateGuidance` 那套围栏格式约定，属于后端事实。
+ * 1. **Authorize + read thread body** -- verbatim the same guarded read path as `getThread`
+ *    (`resolveVisibility` -> `findMessages` -> `discloseDecided`, see `get-thread.ts` header).
+ *    Does not reuse `summarizePersonaFromThread`'s `findMessageLocation` entry: that path needs an
+ *    anchor `messageId` (for provenance backlinks), whereas this operation is read-only with no
+ *    anchor concept; forcing the frontend to fetch messages first just to supply a `messageId` would
+ *    add an unnecessary round trip to a read-only endpoint.
+ * 2. **Read published templates** -- via `listTemplates` (`filter: "published"`), the **same** use case
+ *    and visibility check used by template-admin, `canvas-template-guidance.ts` system-prompt
+ *    injection, and `summarize-persona-from-thread.ts`. Never hand-write `WHERE status='published'`
+ *    here (per `list-templates.ts` header: sharing avoids a second filter declaration).
+ * 3. **Build the prompt sent on click** -- also pure (`buildRecommendationPrompt`), since it depends
+ *    on the fence-format conventions of `buildCanvasTemplateGuidance`, which are backend facts.
  *
- * ## 模板库读不到时返回空列表，不报错
+ * ## Return an empty list rather than failing when the template store is unavailable
  *
- * 同 `canvas-template-guidance.ts` / `summarize-persona-from-thread.ts` 的既有纪律：
- * 模板表抖一下，用户可见的后果应该是"这次没有推荐 chip"，而不是聊天面板上多一条
- * 红色报错——建议行是锦上添花，不是这条线程能不能用的前提。
+ * Same discipline as `canvas-template-guidance.ts` / `summarize-persona-from-thread.ts`:
+ * if the template table hiccups, the user-visible result should be "no recommendation chips this time",
+ * not a red error banner in chat -- the suggestion row is an enhancement, not a prerequisite.
  *
- * ⚠ 线程不可见/不存在仍然照抛 `ThreadNotVisibleError`（同一个出口，同 `getThread`）：
- *   那不是"降级",那是判权失败,吞掉它等于让一个不该看到这条线程的人拿到它的推荐。
+ * ⚠ Invisible/nonexistent threads still throw `ThreadNotVisibleError` (same exit as `getThread`):
+ *   that is an authz failure, not degradation; swallowing it would leak recommendations for a thread
+ *   the caller is not allowed to see.
  */
 import type { OrgId } from "../../domain/org-id";
 import { chat as C } from "@repo/contracts";
@@ -54,7 +55,7 @@ export interface RecommendCanvasTemplatesDeps
 export interface RecommendCanvasTemplatesInput {
   readonly userId: string;
   readonly orgId: OrgId;
-  /** 🔴 #594：`null` = 个人线程分支（不是「未提供」的占位），同 `getThread`。 */
+  /** 🔴 #594: `null` = personal thread branch (not a "missing" placeholder), same as `getThread`. */
   readonly projectId: string | null;
   readonly threadId: string;
 }
@@ -66,10 +67,10 @@ export interface RecommendedCanvasTemplate {
 }
 
 /**
- * 一排 chip 最多几条。契约 `out.items` 是 `.max(4)`，这里取 3——建议行里还有
- * CopilotKit 的模型追问建议（2-4 条）并排渲染，两边加起来超过一行会把 composer
- * 顶下去。契约上限比这个值宽是刻意的：那是"响应体不许超过"的硬边界，这里是
- * "现在渲染几条好看"的产品判断，两者不该是同一个数字。
+ * Max chips per row. Contract `out.items` is `.max(4)`, while here we use 3 -- CopilotKit's model
+ * follow-up suggestions (2-4 items) render alongside in the same row, and overflowing one line pushes
+ * the composer down. The contract cap is intentionally wider: it is a hard response-body bound, while
+ * this is a product judgment of what looks good right now; the two should not be the same number.
  */
 const MAX_RECOMMENDATIONS = 3;
 
@@ -85,7 +86,7 @@ export async function recommendCanvasTemplates(
   const disclosed = discloseDecided(guarded, outcome.base);
   if (!isDisclosed(disclosed)) throw new ThreadNotVisibleError();
 
-  // 消息仓库按时间和 ID 升序返回。当前轮用最近的用户请求及其后的助手消息。
+  // Message repo returns messages ordered by timestamp and ID ascending. Current turn = latest user request + following assistant messages.
   const messages = disclosed.payload;
   const latestHumanIndex = messages.map(({ authorKind }) => authorKind).lastIndexOf("human");
   const latestHuman = messages[latestHumanIndex];
@@ -98,13 +99,12 @@ export async function recommendCanvasTemplates(
   ];
 
   /*
-   * 「已经画过 persona」有**第二个**来源，不认它就会推荐一件已经做过的事：
-   * `summarizePersonaFromThread` 的产出正文是 ```mermaid mindmap 围栏，不是
-   * canvas 围栏——`detectCanvasTemplateKeys` 扫不出来（它扫的是 issue #1493 那套
-   * `模板: <key>` 语法，而 persona 汇总走的是另一条更早的落地路径）。判据用那条
-   * 产出消息的 `authorId === PERSONA_SUMMARY_AUTHOR_ID`：这正是前端
-   * `copilotkit-v2-panel-body.tsx` 的 `personaAlreadyGenerated` 已经在用的同一个
-   * 常量、同一件事实（契约包 `chat.PERSONA_SUMMARY_AUTHOR_ID` 是两侧唯一的交点）。
+   * "Persona already drawn" has a **second** source; ignoring it would recommend something already done:
+   * `summarizePersonaFromThread` outputs a ```mermaid mindmap fence, not a canvas fence --
+   * `detectCanvasTemplateKeys` cannot see it (it scans the issue #1493 `template: <key>` syntax, while
+   * persona summary uses an earlier landing path). Check `authorId === PERSONA_SUMMARY_AUTHOR_ID` on
+   * that output message: the exact same constant and fact already used by `personaAlreadyGenerated` in
+   * frontend `copilotkit-v2-panel-body.tsx` (contract `chat.PERSONA_SUMMARY_AUTHOR_ID` is the sole shared source).
    */
   const drawnKeys = [
     ...detectCanvasTemplateKeys(threadText),
@@ -126,7 +126,7 @@ export async function recommendCanvasTemplates(
       recommendAfter: t.recommendAfter,
     }));
   } catch {
-    // 见文件头：模板库读不到 ⇒ 这次没有推荐 chip，不是一次报错。
+    // See file header: template store unavailable => no recommendation chips this turn, not an error.
     return { items: [] };
   }
 

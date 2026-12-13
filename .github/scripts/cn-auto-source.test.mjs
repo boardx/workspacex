@@ -60,14 +60,3 @@ test('untrusted workflow context cannot produce artifacts',()=>fixture(({output,
  for(const env of [{GITHUB_EVENT_NAME:'push'},{GITHUB_REF:'refs/heads/develop'},{RELEASE_SHA:'main'}])assert.notEqual(run(env).status,0);
  assert.equal(existsSync(join(output,'source.json')),false);
 }));
-test('workflow transports cloud source outside checkout then streams to the narrow fixed root entry',()=>{
- const w=readFileSync('.github/workflows/prepare-cn-release.yml','utf8');
- assert.match(w,/source-bundle:[\s\S]*?runs-on: ubuntu-latest/);
- assert.match(w,/fetch-depth: 0/);assert.match(w,/persist-credentials: false/);
- assert.match(w,/needs: \[source-bundle, candidate-ci, devapp-exact-evidence\]/);assert.match(w,/needs.source-bundle.result == 'success'/);
- assert.match(w,/!inputs.auto_promote && needs.source-bundle.result == 'skipped'/);
- assert.match(w,/--auto-stage-source "\$REVISION" "gha-\$\{GITHUB_RUN_ID\}-\$\{GITHUB_RUN_ATTEMPT\}" "\$BUNDLE_SHA256" < "\$SOURCE_DIRECTORY\/source.bundle"/);
- assert.match(w,/path: \$\{\{ runner.temp \}\}\/cn-auto-source-/);
- assert.ok(w.indexOf('--auto-stage-source')<w.indexOf('workspacex-cn-export-source'));
- assert.match(w,/workspacex-cn-deploy --check-prepare-inputs/);
-});

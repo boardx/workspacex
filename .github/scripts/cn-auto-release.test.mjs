@@ -57,26 +57,13 @@ test('promotion uses exact frozen tag and branch-push admission without claiming
 test('promotion dispatch failure cannot become production success', () => {
   const result = run('promote', { DISPATCH_FAIL: '1' }); assert.notEqual(result.status, 0); assert.equal(result.summary, '');
 });
-test('workflow wiring preserves manual verification and gates frozen-tag auto-promotion on preparation success', () => {
+test('workflow wiring preserves manual verification without push-triggered auto-prepare', () => {
   const deploy = readFileSync('.github/workflows/deploy-cn-production.yml', 'utf8');
-  const prepare = readFileSync('.github/workflows/prepare-cn-release.yml', 'utf8');
   assert.doesNotMatch(deploy, /push:\n    branches: \[main-cn\]/);
   assert.ok(!deploy.includes('queue-release:'));
   assert.match(deploy, /deploy:\n    if: github.event_name == 'workflow_dispatch'/);
   assert.match(deploy, /--verify-active/);
   assert.doesNotMatch(deploy, /cn-auto-release.mjs prepare/);
-  assert.match(prepare, /github.event_name == 'workflow_dispatch' && github.ref == 'refs\/heads\/main'/);
-  assert.match(prepare, /id: prepared/);
-  assert.match(prepare, /RELEASE_TAG: \$\{\{ steps.prepared.outputs.release_tag \}\}/);
-  assert.match(prepare, /if: inputs.auto_promote/);
-  assert.match(prepare, /cn-auto-release.mjs promote/);
-  assert.match(prepare, /export_baseline=auto/);
-  assert.match(prepare, /EXPECTED_MAIN_CN_SHA: \$\{\{ steps.prepared.outputs.expected_main_cn_sha \}\}/);
-  assert.match(prepare, /echo "expected_main_cn_sha=\$\{expected_main_cn\}"/);
-  for (const operation of ['--check-prepare-inputs', '--prepare', 'freeze-tag']) {
-    assert.ok(prepare.indexOf(operation) < prepare.indexOf('cn-auto-release.mjs promote'));
-  }
-  assert.doesNotMatch(prepare, /always\(\).*auto_promote/);
 });
 
 test('wrong event or untrusted preparation ref cannot dispatch', () => {

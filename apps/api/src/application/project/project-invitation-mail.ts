@@ -1,9 +1,11 @@
 /**
- * 项目邀请邮件的正文（中文，纯文本——`TransactionalMailTransport` 目前只收 `subject` + `text`）。
+ * Project invitation email body (Chinese, plain text -- `TransactionalMailTransport` currently only
+ * accepts `subject` + `text`).
  *
- * 内容由用例层拼好再交给端口（端口不含任何业务文案，见 `transactional-mail-ports.ts`）。
- * 接受链接 `${APP_PUBLIC_URL}/projects/join?invite=<token>`：参数名 `invite` 与工作坊邀请链接的
- * `t` 区分开，同一个落地页据此分流，互不影响。
+ * Composed in the use-case layer before passing to the port (ports contain no business copy; see
+ * `transactional-mail-ports.ts`). Accept link `${APP_PUBLIC_URL}/projects/join?invite=<token>`: uses
+ * query param `invite` to stay distinct from workshop invite links' `t`, so the shared landing page
+ * can route them without conflict.
  */
 
 export interface InvitationMailInput {
@@ -14,7 +16,7 @@ export interface InvitationMailInput {
   readonly expiresAt: Date;
 }
 
-/** 去掉控制字符（尤其换行）——名字会进邮件主题，不许借它注入头部。 */
+/** Strip control characters (especially newlines) -- the name enters the email subject and must not allow header injection. */
 function singleLine(s: string): string {
   return s.replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
 }
@@ -23,7 +25,7 @@ export function buildInviteUrl(appPublicUrl: string, token: string): string {
   return `${appPublicUrl.replace(/\/+$/, "")}/projects/join?invite=${encodeURIComponent(token)}`;
 }
 
-/** 「2026年10月7日 18:30（北京时间）」。手算 UTC+8，不依赖运行时的 ICU / 时区配置。 */
+/** Formatted as "YYYY-MM-DD HH:mm (Beijing Time)" in Chinese locale. Computed manually as UTC+8 without relying on runtime ICU / timezone config. */
 export function formatBeijingTime(d: Date): string {
   const t = new Date(d.getTime() + 8 * 60 * 60 * 1000);
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -48,7 +50,7 @@ export function buildInvitationMail(input: InvitationMailInput): { subject: stri
   };
 }
 
-/** 「已被加入项目」的站内通知文案（`addNonWorkshopMember` 之后尽力而为地发）。 */
+/** In-app notification copy for "added to project" (sent best-effort after `addNonWorkshopMember`). */
 export function buildMemberAddedNotice(input: { projectName: string; inviterName: string; role: "owner" | "collaborator" }): {
   title: string;
   body: string;

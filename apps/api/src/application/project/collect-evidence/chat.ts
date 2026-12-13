@@ -1,13 +1,18 @@
 /**
- * chat 消息证据 → 证据单元回填（`source_kind = chat_message`，B3-T1 第 5 项）。
+ * Chat message evidence -> evidence unit backfill (`source_kind = chat_message`, B3-T1 item 5).
  *
- * 抽取器（F06）把消息锚点写进 `claim_message_evidence` 之前，这里对**项目作用域线程**（`chat_threads.project_id`
- * 非空）的每个消息锚点同步 `upsert` 一条 `project_evidence`（`resourceId = threadId`，`sourceRef = messageId`，
- * 摘录就是锚点的摘录），并把单元 id 写回批次（`evidenceId`）——执行器落表时一并写进 `evidence_id` 列。
- * 个人线程 / 非会话作用域的批次原样返回，不采。只对新入图数据，不迁移旧数据。
+ * Before the extractor (F06) writes message anchors into `claim_message_evidence`, this upserts
+ * a `project_evidence` row for each message anchor in a **project-scoped thread**
+ * (`chat_threads.project_id` non-null) with `resourceId = threadId`, `sourceRef = messageId`,
+ * and the anchor's excerpt, then writes the unit id back onto the batch (`evidenceId`) so the
+ * executor persists it into the `evidence_id` column.
+ * Personal threads / non-conversation batches are returned untouched. Applies to newly ingested
+ * data only; does not migrate historical data.
  *
- * ⚠ 这里没有用户判定可用（后台 worker）：读的只是线程归属 + 标题（`chatThreadProject`），消息正文来自批次本身。
- * 说话人：批次里没有作者信息，本切片记 null（B3-T5 观察者脱敏时再议要不要带人名）。
+ * ⚠ No user authorization context is available here (background worker): only reads thread
+ * ownership + title (`chatThreadProject`); message text comes from the batch itself.
+ * Speaker: the batch has no author info, so this slice records `null` (whether to include names
+ * will be revisited in B3-T5 observer redaction).
  */
 import type { OntologyBatch, OntologyClaimInput, OntologyEvidenceInput } from "../../../domain/knowledge-graph/ontology-batch";
 import type { OrgId } from "../../../domain/org-id";
@@ -21,8 +26,9 @@ export interface ChatEvidenceDeps {
 }
 
 /**
- * 返回带 `evidenceId` 的新批次；不该采的批次**原样**返回（同一个引用，调用方可据此判断有没有动过）。
- * 同一条消息在批次里出现多次（多条结论引用它）只 upsert 一次。
+ * Returns a new batch with `evidenceId` populated; ineligible batches are returned **as-is**
+ * (same reference, so callers can tell if anything changed).
+ * A message appearing multiple times in the batch (cited by multiple claims) is upserted only once.
  */
 export async function attachChatMessageEvidence(deps: ChatEvidenceDeps, orgId: OrgId, batch: OntologyBatch): Promise<OntologyBatch> {
   if (batch.scope.kind !== "chat_session") return batch;
@@ -38,7 +44,7 @@ export async function attachChatMessageEvidence(deps: ChatEvidenceDeps, orgId: O
     for (const e of c.evidence) {
       if (!("messageId" in e)) { evidence.push(e); continue; }
       const excerpt = clipExcerpt(e.excerpt);
-      // 没有摘录的锚点不成证据单元（执行器那边会用消息开头补锚点的摘录，但单元不该存一句空话）。
+      // Anchors without an excerpt cannot form an evidence unit (the executor backfills anchor excerpts from message start, but units shouldn't store empty strings).
       if (excerpt === "") { evidence.push(e); continue; }
       let evidenceId = ids.get(e.messageId);
       if (evidenceId === undefined) {

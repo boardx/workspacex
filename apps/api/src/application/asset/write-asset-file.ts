@@ -1,20 +1,20 @@
 /**
- * `WriteAssetFile` (F142) -- `uc-23-3` R3 步骤 8-9 / E2 / E7, domain I-25's sibling gate.
+ * `WriteAssetFile` (F142) -- `uc-23-3` R3 steps 8-9 / E2 / E7, domain I-25's sibling gate.
  *
  * Two independent gates, checked in this order:
- *   ① **`editableBy` (uc-23-4's "谁能改它")** -- a caller who is not the governance owner and
+ *   1) **`editableBy` (uc-23-4's "who can edit it")** -- a caller who is not the governance owner and
  *      not in `editableBy` gets `ASSET_NOT_EDITABLE`. This is enforced HERE, not only hidden
- *      behind a missing `[保存]` button in the UI (`uc-23-3` E7 / R12-13's own wording: "就算
- *      绕过界面直接调接口也一样被拒"). ⚠ If governance was never configured for this asset at
+ *      behind a missing `[Save]` button in the UI (`uc-23-3` E7 / R12-13's own wording: "even
+ *      bypassing the UI to call the API directly is still rejected"). ⚠ If governance was never configured for this asset at
  *      all (`governance.get` returns `null`), there is nothing to restrict against yet -- this
  *      mirrors `setAssetGovernance`'s own bootstrap rule (`set-asset-governance.ts`'s header),
  *      so a never-governed asset is writable by any org member until someone sets a
  *      restriction.
- *   ② **Root-file frontmatter** (`uc-23-3` E2 / R12-10) -- only when `path` IS the asset's
+ *   2) **Root-file frontmatter** (`uc-23-3` E2 / R12-10) -- only when `path` IS the asset's
  *      `rootFile` (`SKILL.md` / `AGENT.md`) does a broken frontmatter block reject the save.
  *      Any other file in the tree has no frontmatter contract to check.
  *
- * 🔴 **Deliberately does NOT re-run gate 02 as a side effect** (`AG6` / I-25, `[待确认]`) --
+ * 🔴 **Deliberately does NOT re-run gate 02 as a side effect** (`AG6` / I-25, `[TBD]`) --
  *   see the contract's own long note on `writeAssetFile`. Not this feature's call to make.
  * 🔴 **No optimistic-concurrency field** (`AG5`, `uc-23-3` E5) -- last-write-wins, on purpose,
  *   because the alternative requires a ruling nobody has made yet.

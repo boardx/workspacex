@@ -1,9 +1,10 @@
 /**
- * "这个 principal 是不是平台运营准入" 的**布尔版**——`PlatformOperatorGuard` 判的是
- * 同一件事，但它的形状是"不是就 403"，不能用在收件箱这种"不是就悄悄不含那一半"
- * 的场景（见 `packages/contracts/src/inbox.ts` 文件头「系统异常源对非超管：不报错，
- * 只是不含」）。这里**逐行复用** guard 里的判法（同一个 `isPlatformOperator` 域函数 +
- * 同两个仓储），不重新发明第二套判定——只是把"抛异常"换成"返回 false"。
+ * **Boolean version** of "is this principal a platform operator" -- `PlatformOperatorGuard` checks
+ * the same thing, but its shape is "403 if not", which does not fit scenarios like the inbox where
+ * non-operators simply omit that half silently (see `packages/contracts/src/inbox.ts` header:
+ * "system error source for non-superusers: do not error, just omit"). This **reuses line-for-line**
+ * the guard's logic (same `isPlatformOperator` domain function + same two repositories) without
+ * inventing a second check -- merely turning "throw" into "return false".
  */
 import type { CredentialRepository } from "../auth/ports";
 import type { PlatformAdminRepository } from "./platform-admin-ports";
