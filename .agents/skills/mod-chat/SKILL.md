@@ -183,3 +183,4 @@ chat 只负责把执行状态（含工具调用）渲染出来、把用户输入
 
 - 2026-11-09 (#6458): Composer document approval and realtime conversation entries are temporarily commented out; scoped document approval defaults on server-side. Explicit opt-out remains org-scoped; ordinary voice input remains mounted.
 - 2026-11-09（#6456）：计划控制的 retry/confirm/resume 走服务端续跑，不经过 composer send。错误提示须在 POST 前建立组织/线程/attempt 所有权，旧 restore/HTTP 失败不可重新广播全局 Credit；成功只清理已绑定同 run 的宿主错误，保留独立取消错误。StrictMode effect 重放与延迟 POST/restore 都须用真实宿主测试覆盖。
+- 2026-12-14（multiplayer-comms-20-rounds）：零额外服务器的 WebRTC Full-Mesh P2P 上限为 10 人（超员自动降级为 `observer_text_only`）；Peer 之间用确定性词典序分配 Polite/Impolite 防止 SDP glare；Yjs 实时同步采用 32ms/64KB micro-batching + 15s awareness TTL 清理 + 幂等离线 outbox 重放；通知系统与本地 AI 增强（Runtime 2.0 / Browser WebGPU）分别沉淀在 `apps/api/src/domain/workspace-messaging/{webrtc-mesh-engine,yjs-realtime-sync,local-ai-notification-engine}.ts` 与 `apps/web/components/workspace-messaging/multiplayer-comms-hub.tsx`。
