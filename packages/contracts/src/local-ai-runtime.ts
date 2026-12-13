@@ -150,3 +150,246 @@ export function isCloudFallbackAllowed(input: {
   if (input.securityMode === "hybrid-ai") return input.cloudAuthorized;
   return true;
 }
+
+/* ── Skill 离线能力声明与就绪度判定（RT2-201） ─────────────────────────── */
+
+export const HARDWARE_TIER_RANK: Readonly<Record<HardwareTierValue, number>> = {
+  "lite-8gb": 1,
+  "standard-16gb": 2,
+  "pro-32gb": 3,
+  "studio-64gb": 4,
+};
+
+export function compareHardwareTier(a: HardwareTierValue, b: HardwareTierValue): number {
+  return HARDWARE_TIER_RANK[a] - HARDWARE_TIER_RANK[b];
+}
+
+export const SkillRuntimeRequirements = z
+  .object({
+    requiredCapabilities: z.array(StandardCapabilityId).max(16).default([]),
+    optionalCapabilities: z.array(StandardCapabilityId).max(16).default([]),
+    minHardwareTier: HardwareTier.default("lite-8gb"),
+    offlineSupported: z.boolean().default(false),
+  })
+  .strict();
+export type SkillRuntimeRequirementsValue = z.infer<typeof SkillRuntimeRequirements>;
+
+export const SkillOfflineReadinessStatus = z.enum([
+  "ready",
+  "missing_capabilities",
+  "hardware_insufficient",
+  "online_only",
+]);
+export type SkillOfflineReadinessStatusValue = z.infer<typeof SkillOfflineReadinessStatus>;
+
+export interface SkillOfflineReadinessResult {
+  readonly status: SkillOfflineReadinessStatusValue;
+  readonly offlineSupported: boolean;
+  readonly requiredTier: HardwareTierValue;
+  readonly missingCapabilities: readonly StandardCapabilityIdValue[];
+}
+
+/**
+ * 依据本机硬件档位与已就绪的本地能力清单，确定性评估一个 Skill 的离线可执行性。
+ */
+export function evaluateSkillOfflineReadiness(input: {
+  readonly requirements?: SkillRuntimeRequirementsValue;
+  readonly deviceTier: HardwareTierValue;
+  readonly availableCapabilities: readonly StandardCapabilityIdValue[];
+}): SkillOfflineReadinessResult {
+  const req = input.requirements;
+  if (!req || !req.offlineSupported) {
+    return {
+      status: "online_only",
+      offlineSupported: false,
+      requiredTier: req?.minHardwareTier ?? "lite-8gb",
+      missingCapabilities: [],
+    };
+  }
+
+  const available = new Set<StandardCapabilityIdValue>(input.availableCapabilities);
+  const missingCapabilities = req.requiredCapabilities.filter(cap => !available.has(cap));
+
+  if (compareHardwareTier(input.deviceTier, req.minHardwareTier) < 0) {
+    return {
+      status: "hardware_insufficient",
+      offlineSupported: true,
+      requiredTier: req.minHardwareTier,
+      missingCapabilities,
+    };
+  }
+
+  if (missingCapabilities.length > 0) {
+    return {
+      status: "missing_capabilities",
+      offlineSupported: true,
+      requiredTier: req.minHardwareTier,
+      missingCapabilities,
+    };
+  }
+
+  return {
+    status: "ready",
+    offlineSupported: true,
+    requiredTier: req.minHardwareTier,
+    missingCapabilities: [],
+  };
+}
+
+/* ── MCP 分层外联安全策略（RT2-301） ───────────────────────────────────── */
+
+export const McpEgressScope = z.enum(["local", "network"]);
+export type McpEgressScopeValue = z.infer<typeof McpEgressScope>;
+
+export type McpEgressPolicyDecision =
+  | {
+      readonly allowed: true;
+      readonly effectiveScope: McpEgressScopeValue;
+    }
+  | {
+      readonly allowed: false;
+      readonly effectiveScope: McpEgressScopeValue;
+      readonly reasonCode: "MCP_EGRESS_BLOCKED_IN_LOCAL_ONLY" | "MCP_EGRESS_REQUIRES_CLOUD_AUTH";
+      readonly detail: string;
+    };
+
+/**
+ * MCP 外联门禁（fail-closed：未显式标注 `egressScope` 时按 `"network"` 处理）：
+ * - `"local"` 工具在所有安全模式下均可进入既有三层授权；
+ * - `"network"` 工具在 `local-only` 模式下强制阻断；在 `hybrid-ai` 下需显式 `cloudAuthorized`。
+ */
+export function evaluateMcpEgressPolicy(input: {
+  readonly egressScope?: McpEgressScopeValue;
+  readonly securityMode: RuntimeSecurityModeValue;
+  readonly cloudAuthorized: boolean;
+}): McpEgressPolicyDecision {
+  const effectiveScope: McpEgressScopeValue = input.egressScope ?? "network";
+  if (effectiveScope === "local") {
+    return { allowed: true, effectiveScope };
+  }
+  if (input.securityMode === "local-only") {
+    return {
+      allowed: false,
+      effectiveScope,
+      reasonCode: "MCP_EGRESS_BLOCKED_IN_LOCAL_ONLY",
+      detail: "当前处于本地离线安全模式（local-only），已禁止调用外联型 MCP 工具",
+    };
+  }
+  if (input.securityMode === "hybrid-ai" && !input.cloudAuthorized) {
+    return {
+      allowed: false,
+      effectiveScope,
+      reasonCode: "MCP_EGRESS_REQUIRES_CLOUD_AUTH",
+      detail: "混合模式（hybrid-ai）下调用外联型 MCP 工具需要用户显式授权云端访问",
+    };
+  }
+  return { allowed: true, effectiveScope };
+}
+
+/* ── Chat & Agent Harness 统一执行路由与计费模式（RT2-101） ────────────── */
+
+export const ChatExecutionTarget = z.enum(["local-runtime", "cloud-api", "blocked"]);
+export type ChatExecutionTargetValue = z.infer<typeof ChatExecutionTarget>;
+
+export const ChatBillingMode = z.enum(["local-zero-credit", "cloud-credit"]);
+export type ChatBillingModeValue = z.infer<typeof ChatBillingMode>;
+
+export interface ChatExecutionRouteDecision {
+  readonly target: ChatExecutionTargetValue;
+  readonly billingMode: ChatBillingModeValue;
+  readonly reasonCode:
+    | "LOCAL_READY"
+    | "CLOUD_FALLBACK_AUTHORIZED"
+    | "CLOUD_PRIMARY"
+    | "LOCAL_UNAVAILABLE_CLOUD_FORBIDDEN"
+    | "CLOUD_AUTH_REQUIRED"
+    | "SIGN_IN_REQUIRED";
+}
+
+/**
+ * 统一判定 Chat / Agent 推理应走本地 Runtime 2.0 还是云端 API：
+ * - `local-only`：本地就绪 → `local-runtime`（零积分）；本地不可用 → `blocked`（绝不静默上云）。
+ * - `hybrid-ai`：优先本地就绪 → `local-runtime`；本地不可用时仅在 `cloudAuthorized && hasAuthenticatedSession` 下走 `cloud-api`。
+ * - `private-ai`：已登录且允许云端 → `cloud-api`（优先企业私有云，或本地就绪时按需切换）；未登录但本地就绪 → `local-runtime`。
+ */
+export function resolveChatExecutionRoute(input: {
+  readonly securityMode: RuntimeSecurityModeValue;
+  readonly isLocalRuntimeHealthy: boolean;
+  readonly hasLocalTextCapability: boolean;
+  readonly hasAuthenticatedSession: boolean;
+  readonly cloudAuthorized: boolean;
+  readonly preferCloud?: boolean;
+}): ChatExecutionRouteDecision {
+  const localReady = input.isLocalRuntimeHealthy && input.hasLocalTextCapability;
+
+  if (input.securityMode === "local-only") {
+    if (localReady) {
+      return {
+        target: "local-runtime",
+        billingMode: "local-zero-credit",
+        reasonCode: "LOCAL_READY",
+      };
+    }
+    return {
+      target: "blocked",
+      billingMode: "local-zero-credit",
+      reasonCode: "LOCAL_UNAVAILABLE_CLOUD_FORBIDDEN",
+    };
+  }
+
+  if (input.securityMode === "hybrid-ai") {
+    if (localReady && !input.preferCloud) {
+      return {
+        target: "local-runtime",
+        billingMode: "local-zero-credit",
+        reasonCode: "LOCAL_READY",
+      };
+    }
+    if (!input.cloudAuthorized) {
+      return localReady
+        ? {
+            target: "local-runtime",
+            billingMode: "local-zero-credit",
+            reasonCode: "LOCAL_READY",
+          }
+        : {
+            target: "blocked",
+            billingMode: "local-zero-credit",
+            reasonCode: "CLOUD_AUTH_REQUIRED",
+          };
+    }
+    if (!input.hasAuthenticatedSession) {
+      return {
+        target: "blocked",
+        billingMode: "cloud-credit",
+        reasonCode: "SIGN_IN_REQUIRED",
+      };
+    }
+    return {
+      target: "cloud-api",
+      billingMode: "cloud-credit",
+      reasonCode: "CLOUD_FALLBACK_AUTHORIZED",
+    };
+  }
+
+  // private-ai
+  if (input.hasAuthenticatedSession && (input.preferCloud !== false || !localReady)) {
+    return {
+      target: "cloud-api",
+      billingMode: "cloud-credit",
+      reasonCode: "CLOUD_PRIMARY",
+    };
+  }
+  if (localReady) {
+    return {
+      target: "local-runtime",
+      billingMode: "local-zero-credit",
+      reasonCode: "LOCAL_READY",
+    };
+  }
+  return {
+    target: "blocked",
+    billingMode: "cloud-credit",
+    reasonCode: "SIGN_IN_REQUIRED",
+  };
+}
