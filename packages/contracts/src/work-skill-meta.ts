@@ -11,6 +11,7 @@
 import { z } from "zod";
 import { Locale } from "./locale";
 import { LocalizedEntityDisplay } from "./entity-localization";
+import { SkillRuntimeRequirements } from "./local-ai-runtime";
 
 /** Opaque Skill and version IDs include the prefixes assigned by starter-pack import. */
 export const WorkSkillRecordId = z.string().min(1).max(255);
@@ -78,6 +79,7 @@ export const WorkSkillManifest = z
     evalSuiteId: z.string().regex(/^[A-Z]\d{3}$/), // evals/work-stack/<ID>/（ADR-119 #1）
     inputSchema: JsonSchemaObject,
     outputSchema: JsonSchemaObject,
+    runtimeRequirements: SkillRuntimeRequirements.optional(),
   })
   .strict();
 export type WorkSkillManifest = z.infer<typeof WorkSkillManifest>;
