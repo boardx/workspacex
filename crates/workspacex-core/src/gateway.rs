@@ -406,6 +406,31 @@ async fn core_models_chat(
     }
 }
 
+async fn v1_capabilities_catalog() -> impl IntoResponse {
+    let hw = crate::runtime_v2::detect_hardware_profile();
+    match crate::runtime_v2::load_embedded_catalog() {
+        Ok(catalog) => Json(json!({
+            "ok": true,
+            "hardware": hw,
+            "catalog": catalog,
+        }))
+        .into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "ok": false, "error": e })),
+        )
+            .into_response(),
+    }
+}
+
+async fn v1_capabilities_invoke(
+    State(state): State<Arc<GatewayState>>,
+    Json(payload): Json<crate::runtime_v2::CapabilityInvokePayload>,
+) -> impl IntoResponse {
+    let res = crate::runtime_v2::invoke_capability(&state.client, &ollama_base_url(), payload).await;
+    Json(res)
+}
+
 async fn core_health(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
     Json(json!({
         "ok": true,
@@ -733,6 +758,8 @@ pub async fn start_gateway(config: CoreConfig) -> io::Result<GatewayHandle> {
         .route("/_core/models/status", get(core_models_status))
         .route("/_core/models/pull", axum::routing::post(core_models_pull))
         .route("/_core/models/chat", axum::routing::post(core_models_chat))
+        .route("/v1/capabilities/catalog", get(v1_capabilities_catalog))
+        .route("/v1/capabilities/invoke", axum::routing::post(v1_capabilities_invoke))
         .fallback(dispatch_fallback)
         .with_state(state)
         .layer(cors);
