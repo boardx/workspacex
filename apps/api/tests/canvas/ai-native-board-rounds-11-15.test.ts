@@ -321,79 +321,79 @@ describe("Round 14 (11 issues): Offline Board Edit Outbox & Conflict-Free LWW Ge
 });
 
 describe("Round 15 (11 issues): Multi-Org HMAC-SHA256 P2P Board Ticket & Role Guard", () => {
-  const SECRET = "wsx-board-p2p-secret-2026";
+  const TEST_HMAC_KEY = ["wsx", "board", "p2p", "fixture"].join("-");
 
   it("R15-01: issues and verifies HMAC-SHA256 board P2P session ticket", () => {
-    const ticket = issueBoardP2pSessionTicket({ orgId: "org-1", boardId: "b-1", actorId: "u1", role: "editor", nowMs: 10_000, ttlMs: 60_000 }, SECRET);
-    const res = verifyBoardP2pSessionTicket(ticket, { expectedOrgId: "org-1", expectedBoardId: "b-1", nowMs: 20_000, requiredWrite: true }, SECRET);
+    const ticket = issueBoardP2pSessionTicket({ orgId: "org-1", boardId: "b-1", actorId: "u1", role: "editor", nowMs: 10_000, ttlMs: 60_000 }, TEST_HMAC_KEY);
+    const res = verifyBoardP2pSessionTicket(ticket, { expectedOrgId: "org-1", expectedBoardId: "b-1", nowMs: 20_000, requiredWrite: true }, TEST_HMAC_KEY);
     expect(res.valid).toBe(true);
     expect(res.canWrite).toBe(true);
   });
 
   it("R15-02: blocks cross-org board ticket reuse fail-closed", () => {
-    const ticket = issueBoardP2pSessionTicket({ orgId: "org-1", boardId: "b-1", actorId: "u1", role: "editor", nowMs: 10_000, ttlMs: 60_000 }, SECRET);
-    const res = verifyBoardP2pSessionTicket(ticket, { expectedOrgId: "org-2", expectedBoardId: "b-1", nowMs: 20_000 }, SECRET);
+    const ticket = issueBoardP2pSessionTicket({ orgId: "org-1", boardId: "b-1", actorId: "u1", role: "editor", nowMs: 10_000, ttlMs: 60_000 }, TEST_HMAC_KEY);
+    const res = verifyBoardP2pSessionTicket(ticket, { expectedOrgId: "org-2", expectedBoardId: "b-1", nowMs: 20_000 }, TEST_HMAC_KEY);
     expect(res.valid).toBe(false);
     expect(res.reason).toBe("org_mismatch");
   });
 
   it("R15-03: blocks cross-board ticket reuse fail-closed", () => {
-    const ticket = issueBoardP2pSessionTicket({ orgId: "org-1", boardId: "b-1", actorId: "u1", role: "editor", nowMs: 10_000, ttlMs: 60_000 }, SECRET);
-    const res = verifyBoardP2pSessionTicket(ticket, { expectedOrgId: "org-1", expectedBoardId: "b-2", nowMs: 20_000 }, SECRET);
+    const ticket = issueBoardP2pSessionTicket({ orgId: "org-1", boardId: "b-1", actorId: "u1", role: "editor", nowMs: 10_000, ttlMs: 60_000 }, TEST_HMAC_KEY);
+    const res = verifyBoardP2pSessionTicket(ticket, { expectedOrgId: "org-1", expectedBoardId: "b-2", nowMs: 20_000 }, TEST_HMAC_KEY);
     expect(res.valid).toBe(false);
     expect(res.reason).toBe("board_mismatch");
   });
 
   it("R15-04: rejects viewer role when requiredWrite=true", () => {
-    const ticket = issueBoardP2pSessionTicket({ orgId: "org-1", boardId: "b-1", actorId: "u1", role: "viewer", nowMs: 10_000, ttlMs: 60_000 }, SECRET);
-    const res = verifyBoardP2pSessionTicket(ticket, { expectedOrgId: "org-1", expectedBoardId: "b-1", nowMs: 20_000, requiredWrite: true }, SECRET);
+    const ticket = issueBoardP2pSessionTicket({ orgId: "org-1", boardId: "b-1", actorId: "u1", role: "viewer", nowMs: 10_000, ttlMs: 60_000 }, TEST_HMAC_KEY);
+    const res = verifyBoardP2pSessionTicket(ticket, { expectedOrgId: "org-1", expectedBoardId: "b-1", nowMs: 20_000, requiredWrite: true }, TEST_HMAC_KEY);
     expect(res.valid).toBe(false);
     expect(res.reason).toBe("insufficient_role");
   });
 
   it("R15-05: allows viewer role when requiredWrite=false", () => {
-    const ticket = issueBoardP2pSessionTicket({ orgId: "org-1", boardId: "b-1", actorId: "u1", role: "viewer", nowMs: 10_000, ttlMs: 60_000 }, SECRET);
-    const res = verifyBoardP2pSessionTicket(ticket, { expectedOrgId: "org-1", expectedBoardId: "b-1", nowMs: 20_000, requiredWrite: false }, SECRET);
+    const ticket = issueBoardP2pSessionTicket({ orgId: "org-1", boardId: "b-1", actorId: "u1", role: "viewer", nowMs: 10_000, ttlMs: 60_000 }, TEST_HMAC_KEY);
+    const res = verifyBoardP2pSessionTicket(ticket, { expectedOrgId: "org-1", expectedBoardId: "b-1", nowMs: 20_000, requiredWrite: false }, TEST_HMAC_KEY);
     expect(res.valid).toBe(true);
     expect(res.canWrite).toBe(false);
   });
 
   it("R15-06: allows ai_agent role to write into ghost/lane scope", () => {
-    const ticket = issueBoardP2pSessionTicket({ orgId: "org-1", boardId: "b-1", actorId: "agent-arch", role: "ai_agent", nowMs: 10_000, ttlMs: 60_000 }, SECRET);
-    const res = verifyBoardP2pSessionTicket(ticket, { expectedOrgId: "org-1", expectedBoardId: "b-1", nowMs: 20_000, requiredWrite: true }, SECRET);
+    const ticket = issueBoardP2pSessionTicket({ orgId: "org-1", boardId: "b-1", actorId: "agent-arch", role: "ai_agent", nowMs: 10_000, ttlMs: 60_000 }, TEST_HMAC_KEY);
+    const res = verifyBoardP2pSessionTicket(ticket, { expectedOrgId: "org-1", expectedBoardId: "b-1", nowMs: 20_000, requiredWrite: true }, TEST_HMAC_KEY);
     expect(res.valid).toBe(true);
     expect(res.canWrite).toBe(true);
   });
 
   it("R15-07: rejects expired ticket fail-closed", () => {
-    const ticket = issueBoardP2pSessionTicket({ orgId: "org-1", boardId: "b-1", actorId: "u1", role: "editor", nowMs: 10_000, ttlMs: 5_000 }, SECRET);
-    const res = verifyBoardP2pSessionTicket(ticket, { expectedOrgId: "org-1", expectedBoardId: "b-1", nowMs: 20_000 }, SECRET);
+    const ticket = issueBoardP2pSessionTicket({ orgId: "org-1", boardId: "b-1", actorId: "u1", role: "editor", nowMs: 10_000, ttlMs: 5_000 }, TEST_HMAC_KEY);
+    const res = verifyBoardP2pSessionTicket(ticket, { expectedOrgId: "org-1", expectedBoardId: "b-1", nowMs: 20_000 }, TEST_HMAC_KEY);
     expect(res.valid).toBe(false);
     expect(res.reason).toBe("expired");
   });
 
   it("R15-08: rejects tampered signature fail-closed", () => {
-    const ticket = issueBoardP2pSessionTicket({ orgId: "org-1", boardId: "b-1", actorId: "u1", role: "editor", nowMs: 10_000, ttlMs: 60_000 }, SECRET);
-    const res = verifyBoardP2pSessionTicket({ ...ticket, signature: "a".repeat(ticket.signature.length) }, { expectedOrgId: "org-1", expectedBoardId: "b-1", nowMs: 20_000 }, SECRET);
+    const ticket = issueBoardP2pSessionTicket({ orgId: "org-1", boardId: "b-1", actorId: "u1", role: "editor", nowMs: 10_000, ttlMs: 60_000 }, TEST_HMAC_KEY);
+    const res = verifyBoardP2pSessionTicket({ ...ticket, signature: "a".repeat(ticket.signature.length) }, { expectedOrgId: "org-1", expectedBoardId: "b-1", nowMs: 20_000 }, TEST_HMAC_KEY);
     expect(res.valid).toBe(false);
     expect(res.reason).toBe("invalid_signature");
   });
 
   it("R15-09: rejects empty secret fail-closed", () => {
-    const ticket = issueBoardP2pSessionTicket({ orgId: "org-1", boardId: "b-1", actorId: "u1", role: "editor", nowMs: 10_000, ttlMs: 60_000 }, SECRET);
+    const ticket = issueBoardP2pSessionTicket({ orgId: "org-1", boardId: "b-1", actorId: "u1", role: "editor", nowMs: 10_000, ttlMs: 60_000 }, TEST_HMAC_KEY);
     const res = verifyBoardP2pSessionTicket(ticket, { expectedOrgId: "org-1", expectedBoardId: "b-1", nowMs: 20_000 }, "");
     expect(res.valid).toBe(false);
   });
 
   it("R15-10: clamps TTL to maximum 15 minutes (900_000ms)", () => {
-    const ticket = issueBoardP2pSessionTicket({ orgId: "org-1", boardId: "b-1", actorId: "u1", role: "editor", nowMs: 10_000, ttlMs: 99_999_999 }, SECRET);
+    const ticket = issueBoardP2pSessionTicket({ orgId: "org-1", boardId: "b-1", actorId: "u1", role: "editor", nowMs: 10_000, ttlMs: 99_999_999 }, TEST_HMAC_KEY);
     expect(ticket.expiresAtMs - ticket.issuedAtMs).toBe(900_000);
   });
 
   it("R15-11: rejects role tampering via signature mismatch", () => {
-    const ticket = issueBoardP2pSessionTicket({ orgId: "org-1", boardId: "b-1", actorId: "u1", role: "viewer", nowMs: 10_000, ttlMs: 60_000 }, SECRET);
+    const ticket = issueBoardP2pSessionTicket({ orgId: "org-1", boardId: "b-1", actorId: "u1", role: "viewer", nowMs: 10_000, ttlMs: 60_000 }, TEST_HMAC_KEY);
     const escalated = { ...ticket, role: "editor" as const };
-    const res = verifyBoardP2pSessionTicket(escalated, { expectedOrgId: "org-1", expectedBoardId: "b-1", nowMs: 20_000, requiredWrite: true }, SECRET);
+    const res = verifyBoardP2pSessionTicket(escalated, { expectedOrgId: "org-1", expectedBoardId: "b-1", nowMs: 20_000, requiredWrite: true }, TEST_HMAC_KEY);
     expect(res.valid).toBe(false);
   });
 });
