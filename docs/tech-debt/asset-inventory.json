@@ -1,0 +1,905 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-13T15:18:07.202Z",
+  "summary": {
+    "totalTrackedFiles": 29861,
+    "totalMegabytes": 1101.71,
+    "largeCodeFilesOver2000Lines": 7,
+    "coreRuntimeFilesWithChineseComments": 2509,
+    "coreRuntimeChineseCommentBlocks": 26972,
+    "unusedSourceFileCandidates": 96,
+    "githubActionsWorkflows": 82
+  },
+  "classification": {
+    "delete": [
+      {
+        "id": "DEL-01",
+        "scope": "Verified zero-reference dead files in apps/api/src",
+        "risk": "low",
+        "status": "round-1-executed"
+      },
+      {
+        "id": "DEL-02",
+        "scope": "Orphan root review provenance artifact (canonical-control.review.provenance.json)",
+        "risk": "low",
+        "status": "round-1-executed"
+      },
+      {
+        "id": "DEL-03",
+        "scope": "Unreferenced frontend components/lib utilities after dynamic-route verification",
+        "risk": "medium",
+        "status": "backlog"
+      },
+      {
+        "id": "DEL-04",
+        "scope": "Deprecated harness rules, one-off repair scripts, and derived state files",
+        "risk": "medium",
+        "status": "backlog"
+      }
+    ],
+    "archive": [
+      {
+        "id": "ARC-01",
+        "scope": "phases/*/ui-preview*, phases/*/evidence/, phases/*/sprints/",
+        "risk": "medium",
+        "status": "backlog"
+      },
+      {
+        "id": "ARC-02",
+        "scope": "evidence/ and docs/evidence/ historical verification screenshots and logs",
+        "risk": "medium",
+        "status": "backlog"
+      },
+      {
+        "id": "ARC-03",
+        "scope": "skills/starter-packs/ historical version snapshots (164 files, ~113 MB)",
+        "risk": "medium",
+        "status": "backlog"
+      },
+      {
+        "id": "ARC-04",
+        "scope": "docs/design/ superseded drafts and implemented requirements/",
+        "risk": "low",
+        "status": "backlog"
+      }
+    ],
+    "split": [
+      {
+        "id": "SPL-01",
+        "scope": "Internal operations plane (apps/coord-gateway, apps/devportal, apps/ops-console, apps/ops-telemetry, packages/coord-*) -> workspacex-cloud",
+        "risk": "medium",
+        "status": "backlog"
+      },
+      {
+        "id": "SPL-02",
+        "scope": "Design preview / dev tools / kitchen-sink routes (apps/web/app/preview, dev, kitchen-sink, lib/mock)",
+        "risk": "medium",
+        "status": "backlog"
+      },
+      {
+        "id": "SPL-03",
+        "scope": "Generic AI engineering harness (.harness/) -> workspacex-harness",
+        "risk": "high",
+        "status": "backlog"
+      },
+      {
+        "id": "SPL-04",
+        "scope": "Optional business extensions (research, survey, interview, recording, desktop) -> modular boundaries",
+        "risk": "high",
+        "status": "backlog"
+      }
+    ],
+    "replaceThenDelete": [
+      {
+        "id": "RPL-01",
+        "scope": "Asset governance in-memory & always-* stubs (in-memory-asset-governance-repository, in-memory-review-clock-repository, always-active-asset-owner-status, always-passing-asset-gate-status)",
+        "risk": "high",
+        "status": "backlog"
+      },
+      {
+        "id": "RPL-02",
+        "scope": "Remaining active in-memory infrastructure stores (session, interview, mcp, rate-limiter) -> durable PG/Redis adapters",
+        "risk": "high",
+        "status": "backlog"
+      },
+      {
+        "id": "RPL-03",
+        "scope": "apps/api/src/kernel.module.ts (3,916 lines) -> domain-scoped NestJS modules",
+        "risk": "high",
+        "status": "backlog"
+      }
+    ],
+    "keep": [
+      "apps/api (core runtime, domain logic, DB migrations)",
+      "apps/web (production UI, core workflows, i18n)",
+      "packages/contracts, packages/whiteboard-core, packages/fabric-markdown, packages/local-runtime",
+      "docs/adr/, active architecture & API contract documentation",
+      "Self-host compose, upgrade/backup/restore scripts, security & supply-chain checks"
+    ]
+  },
+  "repoSize": {
+    "generatedAt": "2026-12-13T15:18:06.033Z",
+    "totalTrackedFiles": 29861,
+    "totalBytes": 1155222485,
+    "totalMegabytes": 1101.71,
+    "topLevel": [
+      {
+        "dir": "phases",
+        "files": 4150,
+        "bytes": 565807666,
+        "megabytes": 539.6
+      },
+      {
+        "dir": "evidence",
+        "files": 3921,
+        "bytes": 177958180,
+        "megabytes": 169.71
+      },
+      {
+        "dir": "apps",
+        "files": 10943,
+        "bytes": 124075304,
+        "megabytes": 118.33
+      },
+      {
+        "dir": "skills",
+        "files": 507,
+        "bytes": 121790704,
+        "megabytes": 116.15
+      },
+      {
+        "dir": "docs",
+        "files": 5742,
+        "bytes": 118734863,
+        "megabytes": 113.23
+      },
+      {
+        "dir": ".harness",
+        "files": 1107,
+        "bytes": 11473444,
+        "megabytes": 10.94
+      },
+      {
+        "dir": "evals",
+        "files": 904,
+        "bytes": 9410827,
+        "megabytes": 8.97
+      },
+      {
+        "dir": "packages",
+        "files": 922,
+        "bytes": 7894820,
+        "megabytes": 7.53
+      },
+      {
+        "dir": "requirements",
+        "files": 545,
+        "bytes": 5977091,
+        "megabytes": 5.7
+      },
+      {
+        "dir": "scripts",
+        "files": 420,
+        "bytes": 3808175,
+        "megabytes": 3.63
+      },
+      {
+        "dir": "tests",
+        "files": 321,
+        "bytes": 2469334,
+        "megabytes": 2.35
+      },
+      {
+        "dir": "deploy",
+        "files": 117,
+        "bytes": 1999437,
+        "megabytes": 1.91
+      },
+      {
+        "dir": "reference",
+        "files": 1,
+        "bytes": 1257270,
+        "megabytes": 1.2
+      },
+      {
+        "dir": "<root>",
+        "files": 22,
+        "bytes": 917657,
+        "megabytes": 0.88
+      },
+      {
+        "dir": ".agents",
+        "files": 68,
+        "bytes": 662735,
+        "megabytes": 0.63
+      },
+      {
+        "dir": ".github",
+        "files": 107,
+        "bytes": 637737,
+        "megabytes": 0.61
+      },
+      {
+        "dir": "crates",
+        "files": 17,
+        "bytes": 140380,
+        "megabytes": 0.13
+      },
+      {
+        "dir": "shared",
+        "files": 3,
+        "bytes": 82622,
+        "megabytes": 0.08
+      },
+      {
+        "dir": ".codex",
+        "files": 15,
+        "bytes": 37379,
+        "megabytes": 0.04
+      },
+      {
+        "dir": ".claude",
+        "files": 16,
+        "bytes": 34774,
+        "megabytes": 0.03
+      },
+      {
+        "dir": "control-runtime",
+        "files": 3,
+        "bytes": 15486,
+        "megabytes": 0.01
+      },
+      {
+        "dir": "examples",
+        "files": 3,
+        "bytes": 14901,
+        "megabytes": 0.01
+      },
+      {
+        "dir": ".superpowers",
+        "files": 2,
+        "bytes": 10926,
+        "megabytes": 0.01
+      },
+      {
+        "dir": "model-manifests",
+        "files": 1,
+        "bytes": 9514,
+        "megabytes": 0.01
+      },
+      {
+        "dir": "patches",
+        "files": 1,
+        "bytes": 1259,
+        "megabytes": 0
+      }
+    ],
+    "archiveCandidates": [
+      {
+        "bucket": "phases/*/ui-preview*",
+        "files": 1457,
+        "bytes": 381425329,
+        "megabytes": 363.76
+      },
+      {
+        "bucket": "phases/*/evidence/",
+        "files": 1227,
+        "bytes": 139641990,
+        "megabytes": 133.17
+      },
+      {
+        "bucket": "phases/*/sprints/",
+        "files": 189,
+        "bytes": 564969,
+        "megabytes": 0.54
+      },
+      {
+        "bucket": "evidence/",
+        "files": 3921,
+        "bytes": 177958180,
+        "megabytes": 169.71
+      },
+      {
+        "bucket": "docs/evidence/",
+        "files": 3056,
+        "bytes": 53509956,
+        "megabytes": 51.03
+      },
+      {
+        "bucket": "docs/design/",
+        "files": 1315,
+        "bytes": 30979486,
+        "megabytes": 29.54
+      },
+      {
+        "bucket": "requirements/",
+        "files": 545,
+        "bytes": 5977091,
+        "megabytes": 5.7
+      },
+      {
+        "bucket": "skills/starter-packs/",
+        "files": 164,
+        "bytes": 118603536,
+        "megabytes": 113.11
+      },
+      {
+        "bucket": "reference/",
+        "files": 1,
+        "bytes": 1257270,
+        "megabytes": 1.2
+      }
+    ],
+    "largeCodeFiles": [
+      {
+        "file": "apps/web/tests/ui/design-loop.test.tsx",
+        "lines": 5609,
+        "exceedsLimit": true
+      },
+      {
+        "file": "apps/api/src/kernel.module.ts",
+        "lines": 3917,
+        "exceedsLimit": true
+      },
+      {
+        "file": "packages/contracts/src/agent-runtime.ts",
+        "lines": 2828,
+        "exceedsLimit": true
+      },
+      {
+        "file": "packages/contracts/src/interview.ts",
+        "lines": 2608,
+        "exceedsLimit": true
+      },
+      {
+        "file": "apps/api/scripts/loopback-deep-agent-provider.ts",
+        "lines": 2473,
+        "exceedsLimit": true
+      },
+      {
+        "file": "apps/web/tests/ui/canvas-template-live.test.tsx",
+        "lines": 2246,
+        "exceedsLimit": true
+      },
+      {
+        "file": "packages/contracts/src/org-admin.ts",
+        "lines": 2130,
+        "exceedsLimit": true
+      },
+      {
+        "file": "apps/web/e2e/support/devapp-aidt-journey.mjs",
+        "lines": 1984,
+        "exceedsLimit": false
+      },
+      {
+        "file": "apps/api/tests/research/guided-report-chapters.test.ts",
+        "lines": 1976,
+        "exceedsLimit": false
+      },
+      {
+        "file": "apps/web/components/chat/chat-live-message-panel.tsx",
+        "lines": 1941,
+        "exceedsLimit": false
+      },
+      {
+        "file": "apps/web/components/workspace-messaging/workspace-friends-screen.tsx",
+        "lines": 1939,
+        "exceedsLimit": false
+      },
+      {
+        "file": "packages/contracts/src/research.ts",
+        "lines": 1923,
+        "exceedsLimit": false
+      },
+      {
+        "file": "apps/api/tests/work-content/work-skill-schema.test.ts",
+        "lines": 1917,
+        "exceedsLimit": false
+      },
+      {
+        "file": "packages/contracts/src/chat.ts",
+        "lines": 1890,
+        "exceedsLimit": false
+      },
+      {
+        "file": "apps/api/src/infrastructure/interview/workflow/pg-digital-interview-effects.ts",
+        "lines": 1866,
+        "exceedsLimit": false
+      },
+      {
+        "file": "packages/contracts/src/canvas.ts",
+        "lines": 1860,
+        "exceedsLimit": false
+      },
+      {
+        "file": "apps/web/components/chat/copilotkit-v2-panel-body.tsx",
+        "lines": 1793,
+        "exceedsLimit": false
+      },
+      {
+        "file": "apps/web/public/aidt/academy/academyData.js",
+        "lines": 1790,
+        "exceedsLimit": false
+      },
+      {
+        "file": "apps/web/components/whiteboard/fabric/board-fabric-surface.tsx",
+        "lines": 1748,
+        "exceedsLimit": false
+      },
+      {
+        "file": "apps/api/src/infrastructure/agent-run/deep-agent-model-provider.ts",
+        "lines": 1731,
+        "exceedsLimit": false
+      },
+      {
+        "file": "apps/api/src/application/agent-run/ports.ts",
+        "lines": 1654,
+        "exceedsLimit": false
+      },
+      {
+        "file": "apps/api/tests/aidt-stages/shared-stage-unit.test.ts",
+        "lines": 1648,
+        "exceedsLimit": false
+      },
+      {
+        "file": "packages/contracts/src/templates.ts",
+        "lines": 1634,
+        "exceedsLimit": false
+      },
+      {
+        "file": "apps/web/components/chat/copilotkit-v2-shell.tsx",
+        "lines": 1624,
+        "exceedsLimit": false
+      },
+      {
+        "file": "packages/contracts/src/skills.ts",
+        "lines": 1573,
+        "exceedsLimit": false
+      },
+      {
+        "file": "packages/contracts/src/chat-knowledge-graph.ts",
+        "lines": 1558,
+        "exceedsLimit": false
+      },
+      {
+        "file": "apps/web/components/canvas/template-admin.tsx",
+        "lines": 1546,
+        "exceedsLimit": false
+      },
+      {
+        "file": "apps/api/src/infrastructure/agent-run/pg-agent-run-repository.ts",
+        "lines": 1535,
+        "exceedsLimit": false
+      },
+      {
+        "file": "apps/api/tests/agent-runtime/no-tool-run-writeback.test.ts",
+        "lines": 1517,
+        "exceedsLimit": false
+      }
+    ]
+  },
+  "chineseCommentsSummary": {
+    "totalFiles": 2509,
+    "totalComments": 26972,
+    "buckets": [
+      {
+        "bucket": "apps/api",
+        "files": 1450,
+        "comments": 12326
+      },
+      {
+        "bucket": "apps/web",
+        "files": 923,
+        "comments": 9544
+      },
+      {
+        "bucket": "packages/contracts",
+        "files": 88,
+        "comments": 4281
+      },
+      {
+        "bucket": "packages/local-runtime",
+        "files": 26,
+        "comments": 341
+      },
+      {
+        "bucket": "packages/coord-repohub",
+        "files": 6,
+        "comments": 165
+      },
+      {
+        "bucket": "packages/coord-protocol",
+        "files": 3,
+        "comments": 99
+      },
+      {
+        "bucket": "packages/coord-directory",
+        "files": 5,
+        "comments": 89
+      },
+      {
+        "bucket": "packages/coord-projection",
+        "files": 4,
+        "comments": 84
+      },
+      {
+        "bucket": "packages/coord-brain",
+        "files": 3,
+        "comments": 34
+      },
+      {
+        "bucket": "packages/coord-access",
+        "files": 1,
+        "comments": 9
+      }
+    ],
+    "topFiles": [
+      {
+        "file": "apps/api/src/kernel.module.ts",
+        "bucket": "apps/api",
+        "count": 423
+      },
+      {
+        "file": "packages/contracts/src/agent-runtime.ts",
+        "bucket": "packages/contracts",
+        "count": 288
+      },
+      {
+        "file": "apps/web/components/chat/chat-live-message-panel.tsx",
+        "bucket": "apps/web",
+        "count": 234
+      },
+      {
+        "file": "packages/contracts/src/interview.ts",
+        "bucket": "packages/contracts",
+        "count": 213
+      },
+      {
+        "file": "apps/web/components/canvas/canvas-stage.tsx",
+        "bucket": "apps/web",
+        "count": 203
+      },
+      {
+        "file": "apps/web/components/chat/copilotkit-v2-panel-body.tsx",
+        "bucket": "apps/web",
+        "count": 195
+      },
+      {
+        "file": "packages/contracts/src/chat-knowledge-graph.ts",
+        "bucket": "packages/contracts",
+        "count": 189
+      },
+      {
+        "file": "packages/contracts/src/org-admin.ts",
+        "bucket": "packages/contracts",
+        "count": 185
+      },
+      {
+        "file": "packages/contracts/src/canvas.ts",
+        "bucket": "packages/contracts",
+        "count": 183
+      },
+      {
+        "file": "packages/contracts/src/skills.ts",
+        "bucket": "packages/contracts",
+        "count": 183
+      },
+      {
+        "file": "apps/web/lib/navigation.ts",
+        "bucket": "apps/web",
+        "count": 180
+      },
+      {
+        "file": "apps/api/src/infrastructure/agent-run/deep-agent-model-provider.ts",
+        "bucket": "apps/api",
+        "count": 175
+      },
+      {
+        "file": "packages/contracts/src/chat.ts",
+        "bucket": "packages/contracts",
+        "count": 168
+      },
+      {
+        "file": "packages/contracts/src/templates.ts",
+        "bucket": "packages/contracts",
+        "count": 166
+      },
+      {
+        "file": "packages/contracts/src/design-workbench.ts",
+        "bucket": "packages/contracts",
+        "count": 158
+      },
+      {
+        "file": "apps/api/src/application/agent-run/execute-run.ts",
+        "bucket": "apps/api",
+        "count": 156
+      },
+      {
+        "file": "packages/contracts/src/files.ts",
+        "bucket": "packages/contracts",
+        "count": 150
+      },
+      {
+        "file": "packages/contracts/src/design-prototype.ts",
+        "bucket": "packages/contracts",
+        "count": 144
+      },
+      {
+        "file": "packages/contracts/src/research.ts",
+        "bucket": "packages/contracts",
+        "count": 136
+      },
+      {
+        "file": "apps/api/src/application/design-workbench/design-chat-model.ts",
+        "bucket": "apps/api",
+        "count": 128
+      },
+      {
+        "file": "apps/web/components/design-loop/detail-screen.tsx",
+        "bucket": "apps/web",
+        "count": 122
+      },
+      {
+        "file": "packages/contracts/src/recording.ts",
+        "bucket": "packages/contracts",
+        "count": 120
+      },
+      {
+        "file": "apps/web/components/chat/copilotkit-v2-shell.tsx",
+        "bucket": "apps/web",
+        "count": 119
+      },
+      {
+        "file": "packages/coord-repohub/src/repohub.ts",
+        "bucket": "packages/coord-repohub",
+        "count": 116
+      },
+      {
+        "file": "packages/contracts/src/project.ts",
+        "bucket": "packages/contracts",
+        "count": 112
+      },
+      {
+        "file": "apps/api/src/application/knowledge-graph/ports.ts",
+        "bucket": "apps/api",
+        "count": 111
+      },
+      {
+        "file": "apps/web/components/canvas/template-canvas-grid.tsx",
+        "bucket": "apps/web",
+        "count": 111
+      },
+      {
+        "file": "apps/web/components/design-loop/prototype-canvas.tsx",
+        "bucket": "apps/web",
+        "count": 107
+      },
+      {
+        "file": "apps/web/components/feedback/feedback-dialog.tsx",
+        "bucket": "apps/web",
+        "count": 107
+      },
+      {
+        "file": "apps/api/src/infrastructure/auth/pg-invite-link-repository.ts",
+        "bucket": "apps/api",
+        "count": 106
+      },
+      {
+        "file": "apps/api/src/infrastructure/auth/pg-org-invite-repository.ts",
+        "bucket": "apps/api",
+        "count": 104
+      },
+      {
+        "file": "apps/web/components/canvas/template-admin.tsx",
+        "bucket": "apps/web",
+        "count": 103
+      },
+      {
+        "file": "apps/web/components/chat/copilotkit-v2-plan-control.tsx",
+        "bucket": "apps/web",
+        "count": 101
+      },
+      {
+        "file": "apps/web/lib/admin-nav-metadata.ts",
+        "bucket": "apps/web",
+        "count": 101
+      },
+      {
+        "file": "apps/web/lib/mock/chat.ts",
+        "bucket": "apps/web",
+        "count": 100
+      },
+      {
+        "file": "packages/contracts/src/identity.ts",
+        "bucket": "packages/contracts",
+        "count": 100
+      },
+      {
+        "file": "apps/api/src/domain/knowledge-graph/decision-supersede.ts",
+        "bucket": "apps/api",
+        "count": 98
+      },
+      {
+        "file": "apps/api/src/application/skill/ports.ts",
+        "bucket": "apps/api",
+        "count": 94
+      },
+      {
+        "file": "packages/contracts/src/plan-control.ts",
+        "bucket": "packages/contracts",
+        "count": 93
+      },
+      {
+        "file": "apps/web/components/canvas/template-editor-panel.tsx",
+        "bucket": "apps/web",
+        "count": 87
+      },
+      {
+        "file": "apps/api/src/application/agent-run/ports.ts",
+        "bucket": "apps/api",
+        "count": 85
+      },
+      {
+        "file": "packages/contracts/src/context-pack.ts",
+        "bucket": "packages/contracts",
+        "count": 85
+      },
+      {
+        "file": "apps/web/components/canvas/template-editor-model.ts",
+        "bucket": "apps/web",
+        "count": 83
+      },
+      {
+        "file": "apps/web/lib/mock/canvas.ts",
+        "bucket": "apps/web",
+        "count": 83
+      },
+      {
+        "file": "apps/api/src/domain/knowledge-graph/recall.ts",
+        "bucket": "apps/api",
+        "count": 82
+      },
+      {
+        "file": "apps/web/components/design-loop/inbox-screen.tsx",
+        "bucket": "apps/web",
+        "count": 82
+      },
+      {
+        "file": "packages/contracts/src/feedback-loop.ts",
+        "bucket": "packages/contracts",
+        "count": 82
+      },
+      {
+        "file": "packages/contracts/src/asset-governance.ts",
+        "bucket": "packages/contracts",
+        "count": 80
+      },
+      {
+        "file": "apps/api/src/infrastructure/agent-run/pg-agent-run-repository.ts",
+        "bucket": "apps/api",
+        "count": 79
+      },
+      {
+        "file": "apps/web/lib/mock/itv.ts",
+        "bucket": "apps/web",
+        "count": 78
+      }
+    ]
+  },
+  "unusedFilesSummary": {
+    "candidateCount": 96,
+    "candidates": [
+      "apps/api/src/application/auth/broadcast-invites.ts",
+      "apps/api/src/application/files/retry-cascade.ts",
+      "apps/api/src/application/files/revoke-deletion.ts",
+      "apps/api/src/application/interview/generate-outline.ts",
+      "apps/api/src/application/interview/update-subject.ts",
+      "apps/api/src/application/mcp/request-task-permission-grant.ts",
+      "apps/api/src/application/model/list-model-references.ts",
+      "apps/api/src/application/skill/get-satisfaction.ts",
+      "apps/api/src/application/skill/get-skill-detail.ts",
+      "apps/api/src/application/skill/list-idle-skills.ts",
+      "apps/api/src/application/templates/preview-participant-view.ts",
+      "apps/api/src/application/whiteboard/presentation-ports.ts",
+      "apps/api/src/infrastructure/auth/header-principal-resolver.ts",
+      "apps/api/src/infrastructure/db/migrate-cli.ts",
+      "apps/api/src/infrastructure/files/pg-retry-revoke-repository.ts",
+      "apps/api/src/infrastructure/files/pg-trash-queue-repository.ts",
+      "apps/api/src/infrastructure/interview/pg-source-interview-reader.ts",
+      "apps/api/src/infrastructure/interview/pg-template-draft-repository.ts",
+      "apps/api/src/infrastructure/mcp/http-mcp-execution-core.ts",
+      "apps/api/src/infrastructure/whiteboard/update-validator-worker.ts",
+      "apps/web/components/admin/blueprint-screen.tsx",
+      "apps/web/components/chat/chat-main.tsx",
+      "apps/web/components/chat/mermaid-diagram.tsx",
+      "apps/web/components/interview/interview-copilot.tsx",
+      "apps/web/components/interview/interview-detail.tsx",
+      "apps/web/components/itv/digital-interview-create.tsx",
+      "apps/web/components/itv/insight-report.tsx",
+      "apps/web/components/itv/interview-list.tsx",
+      "apps/web/components/itv/itv-chain-nav.tsx",
+      "apps/web/components/itv/itv-view-switcher.tsx",
+      "apps/web/components/itv/live-record.tsx",
+      "apps/web/components/itv/new-interview-wizard.tsx",
+      "apps/web/components/itv/virtual-persona.tsx",
+      "apps/web/components/projects/project-more-menu.tsx",
+      "apps/web/components/studio/prototype-screen.tsx",
+      "apps/web/components/studio/workflow.ts",
+      "apps/web/components/survey/survey-evidence.tsx",
+      "apps/web/components/survey/survey-list.tsx",
+      "apps/web/lib/canvas/template-editor-preview.ts",
+      "apps/web/lib/generated/artifact.mock.ts",
+      "apps/web/lib/generated/auth.mock.ts",
+      "apps/web/lib/generated/context-pack.mock.ts",
+      "apps/web/lib/generated/provenance.mock.ts",
+      "packages/cloud-deploy/src/acr-production-release-cli.ts",
+      "packages/cloud-deploy/src/cn-app-only-cli.ts",
+      "packages/cloud-deploy/src/cn-auto-preparation-cli.ts",
+      "packages/cloud-deploy/src/cn-auto-preparation-request.ts",
+      "packages/cloud-deploy/src/cn-candidate-compose-source-cli.ts",
+      "packages/cloud-deploy/src/cn-candidate-config-cli.ts",
+      "packages/cloud-deploy/src/cn-fast-safe-release-cli.ts",
+      "packages/cloud-deploy/src/cn-maintenance-host/a_route_adapter_test.ts",
+      "packages/cloud-deploy/src/cn-maintenance-host/a_route_factory_test.ts",
+      "packages/cloud-deploy/src/cn-maintenance-host/a_route_integration_test.ts",
+      "packages/cloud-deploy/src/cn-maintenance-host/a_route_test.ts",
+      "packages/cloud-deploy/src/cn-maintenance-host/actions_test.ts",
+      "packages/cloud-deploy/src/cn-maintenance-host/control_owned_runs_test.ts",
+      "packages/cloud-deploy/src/cn-maintenance-host/control_retained_backup_test.ts",
+      "packages/cloud-deploy/src/cn-maintenance-host/controller_test.ts",
+      "packages/cloud-deploy/src/cn-maintenance-host/current_epoch_manifest_consumer_test.ts",
+      "packages/cloud-deploy/src/cn-maintenance-host/entry_test.ts",
+      "packages/cloud-deploy/src/cn-maintenance-host/maintenance_transport_test.ts",
+      "packages/cloud-deploy/src/cn-maintenance-host/migration_owner_observer_test.ts",
+      "packages/cloud-deploy/src/cn-maintenance-host/migration_owner_terminal_test.ts",
+      "packages/cloud-deploy/src/cn-maintenance-host/migration_scope_adapter_test.ts",
+      "packages/cloud-deploy/src/cn-maintenance-host/migration_snapshot_query_test.ts",
+      "packages/cloud-deploy/src/cn-maintenance-host/migration_transport_test.ts",
+      "packages/cloud-deploy/src/cn-maintenance-host/native_completion_test.ts",
+      "packages/cloud-deploy/src/cn-maintenance-host/offline_artifacts_test.ts",
+      "packages/cloud-deploy/src/cn-maintenance-host/pinned_python_bundle_test.ts",
+      "packages/cloud-deploy/src/cn-maintenance-host/production_consumers_test.ts",
+      "packages/cloud-deploy/src/cn-maintenance-host/production_factory_test.ts",
+      "packages/cloud-deploy/src/cn-maintenance-host/public_acceptance_clear_unknown_test.ts",
+      "packages/cloud-deploy/src/cn-maintenance-host/recovery_audit_test.ts",
+      "packages/cloud-deploy/src/cn-maintenance-host/sealed_runtime_test.ts",
+      "packages/cloud-deploy/src/cn-maintenance-host/source_plan_authority_test.ts",
+      "packages/cloud-deploy/src/cn-maintenance-host/source_production_consumers_test.ts",
+      "packages/cloud-deploy/src/cn-maintenance-host/typed_operations_test.ts",
+      "packages/cloud-deploy/src/cn-migration-plan-cli.ts",
+      "packages/cloud-deploy/src/cn-migration-rehearsal-cli.ts",
+      "packages/cloud-deploy/src/cn-migration-source-binding-cli.ts",
+      "packages/cloud-deploy/src/initial-production-sync-cli.ts",
+      "packages/cloud-deploy/src/managed-data-preflight-cli.ts",
+      "packages/cloud-deploy/src/nginx-cli.ts",
+      "packages/cloud-deploy/src/prepare-host-cli.ts",
+      "packages/cloud-deploy/src/provision-cli.ts",
+      "packages/cloud-deploy/src/release-candidate-cli.ts",
+      "packages/cloud-deploy/src/release-cli.ts",
+      "packages/cloud-deploy/src/release-manifest-cli.ts",
+      "packages/cloud-deploy/src/runtime-environment-preflight-cli.ts",
+      "packages/cloud-deploy/src/schema-cli.ts",
+      "packages/cloud-deploy/src/stable-secret-continuity-cli.ts",
+      "packages/cloud-deploy/src/starter-backup-cli.ts",
+      "packages/cloud-deploy/src/starter-maintenance-cli.ts",
+      "packages/contracts/src/curated-capability-packs.ts",
+      "packages/fabric-markdown/src/diagrams/templates-maau.ts",
+      "packages/fabric-markdown/src/diagrams/templates-story.ts"
+    ]
+  },
+  "workflowsSummary": {
+    "totalWorkflows": 82,
+    "targetRange": "10-15",
+    "manualOnlyCount": 40,
+    "byLane": {
+      "deploy": 39,
+      "ci": 7,
+      "maintenance": 18,
+      "build": 3,
+      "desktop": 2,
+      "regression": 5,
+      "release": 7,
+      "self-host": 1
+    }
+  }
+}

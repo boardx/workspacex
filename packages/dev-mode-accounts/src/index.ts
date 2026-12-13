@@ -1,34 +1,38 @@
 /**
- * 开发模式预设账号 —— 唯一事实源。
+ * Development mode preset accounts — single source of truth.
  *
- * ## 这解决的问题
+ * ## Problem Solved
  *
- * agent 跑 e2e 时经常卡在"账号"本身：临时建账号互相踩踏（并发 worker 用同一账号登录会被
- * `kick-device-invalidates-session` 互踢，见 `apps/web/e2e/fullstack-smoke-fixture.ts` 的
- * 账号拆分注释）、密码要现记、角色边界靠每个 spec 自己重新猜。这个包只做一件事：
- * 给一份固定、覆盖两种可分配组织角色（管理员、成员）的预设账号表。
- * 角色集合来自 identity.AssignableOrgRole；项目角色与历史组织角色不在此建新账号。
- * 需要独立并发身份的 E2E 仍使用按 feature 隔离的种子夹具。
+ * E2E agents frequently stumble on account management: ad-hoc account creation causes
+ * collisions (concurrent workers logging into the same account kick each other out via
+ * `kick-device-invalidates-session`; see account-splitting comments in
+ * `apps/web/e2e/fullstack-smoke-fixture.ts`), passwords must be tracked manually, and
+ * role boundaries are re-guessed per spec. This package provides one fixed table of
+ * preset accounts covering both assignable org roles (admin, member).
+ * The role set comes from `identity.AssignableOrgRole`; project roles and legacy org
+ * roles do not create new accounts here. E2E specs needing isolated concurrent identities
+ * continue to use per-feature seeded fixtures.
  *
- * ## 不是第二条登录路径
+ * ## Not a Second Login Path
  *
- * 这些账号仍然经真实的 `POST /auth/login`（`apps/web/lib/auth.ts` `login()`）走完整认证
- * 链路（bcrypt 校验、lockout、session 签发）——不是一个绕过登录逻辑的后门。"跳过登录"指的是
- * agent 不用再现填 `/login` 表单、不用现建账号、不用现记密码，而不是绕开鉴权本身。
+ * These accounts still go through the real `POST /auth/login` (`apps/web/lib/auth.ts`
+ * `login()`) authentication pipeline (bcrypt check, lockout, session issuance) — not a
+ * backdoor bypassing auth. "Skipping login" means agents do not have to fill `/login`
+ * forms or create accounts on the fly, not bypassing authorization.
  *
- * ## 生产环境硬门
+ * ## Production Hard Gate
  *
- * 种子脚本（`apps/api/scripts/seed-dev-mode-accounts.ts`）与任何读取这份数据的运行时代码
- * 都必须先过 `assertDevModeAllowed()`——`NODE_ENV === "production"` 时直接抛错退出，
- * 与 `KERNEL_ALLOW_TEST_PRINCIPAL` 同一套"dev-only 行为必须硬门 + 反证"的范式
- * （见 `session-token-principal-resolver.ts`）。
+ * Seed scripts (`apps/api/scripts/seed-dev-mode-accounts.ts`) and any runtime code
+ * reading this data must call `assertDevModeAllowed()` first, which throws immediately
+ * when `NODE_ENV === "production"`, matching the `KERNEL_ALLOW_TEST_PRINCIPAL` hard-gate
+ * pattern (see `session-token-principal-resolver.ts`).
  */
 import { identity } from "@repo/contracts";
 import { z } from "zod";
 
 export const DEV_MODE_ORG_NAME = "Dev Mode Org";
 
-/** 打开开发模式种子/登录 helper 的显式开关；不设置就什么都不做（不给可猜默认行为）。 */
+/** Explicit switch enabling dev-mode seed/login helpers; does nothing when unset (no implicit default). */
 export const DEV_MODE_ENABLED_ENV = "WORKSPACEX_DEV_MODE";
 
 export const DevModeAccountSchema = z.object({
@@ -41,10 +45,10 @@ export type DevModeAccount = z.infer<typeof DevModeAccountSchema>;
 export type DevModeOrgRole = z.infer<typeof identity.AssignableOrgRole>;
 
 /**
- * 固定预设账号,一个可分配组织角色一个,邮箱/密码写死并随 repo 提交——
- * 只在非 production 且显式打开 `WORKSPACEX_DEV_MODE=1` 时才会被种进库或被拿来登录,
- * 因此把密码提交进代码库不是泄露风险(参照 `fullstack-smoke-fixture.ts` 里已有的
- * 硬编码测试密码,同一约定)。
+ * Fixed preset accounts, one per assignable org role, committed to the repository.
+ * Only seeded or usable outside production when `WORKSPACEX_DEV_MODE=1` is explicitly
+ * set, so committing these fixture credentials is not a secret leak (same convention
+ * as hardcoded test passwords in `fullstack-smoke-fixture.ts`).
  */
 export const DEV_MODE_ACCOUNTS: readonly DevModeAccount[] = Object.freeze([
   {
@@ -72,8 +76,8 @@ export function getDevModeAccount(role: DevModeOrgRole): DevModeAccount {
 }
 
 /**
- * dev-only 行为的统一硬门。production 环境下调用即抛错——
- * 与 `KERNEL_ALLOW_TEST_PRINCIPAL` 同一套约定,谁读这份预设账号数据都必须先过这道。
+ * Unified hard gate for dev-only behavior. Throws immediately in production —
+ * matching `KERNEL_ALLOW_TEST_PRINCIPAL`, all readers of preset account data must pass this gate.
  */
 export function assertDevModeAllowed(): void {
   if (process.env.NODE_ENV === "production") {
@@ -83,7 +87,7 @@ export function assertDevModeAllowed(): void {
   }
 }
 
-/** `WORKSPACEX_DEV_MODE=1` 且非 production 才算"开发模式已开启"。 */
+/** Dev mode is enabled only when `WORKSPACEX_DEV_MODE=1` and `NODE_ENV !== "production"`. */
 export function isDevModeEnabled(): boolean {
   return process.env[DEV_MODE_ENABLED_ENV] === "1" && process.env.NODE_ENV !== "production";
 }

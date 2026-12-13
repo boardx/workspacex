@@ -1,31 +1,27 @@
 /**
- * MAAU 画布 —— 本仓新增的第 20 个内置工作坊模板（**不是上游内容**，见 VENDOR.md
- * 「本仓相对上游的改动清单」）。
+ * MAAU Canvas — the 20th built-in workshop template added by this repository
+ * (not upstream content; see VENDOR.md for local modifications).
  *
- * 人类直接指令（2026-09-10）：「把这个画布转译成 mermaid 的 fabricjs 的一个画布，
- * 也就是用 markdown 来表达，然后使用 fabricjs 来渲染，中间工作流要使用顺序图来渲染」。
+ * ## Why a separate file instead of adding to `templates-strategy.ts`
  *
- * ## 为什么单独一个文件，而不是加进 templates-strategy.ts
+ * The three `templates-*.ts` files are vendored verbatim from upstream. Keeping MAAU
+ * in its own file limits the upstream diff to a single `import './templates-maau'`
+ * line in `diagrams/index.ts`, making future upstream syncs easy to diff.
  *
- * 那三个 `templates-*.ts` 是**上游逐字并入**的文件。往里加一条会把本仓改动和上游内容
- * 搅在一起，下一次回流对比时分不清哪几行是我们的。单开一个文件后，vendor 侧的改动
- * 面只剩 `diagrams/index.ts` 里的一行 `import './templates-maau'`——一行 import 比
- * 一段 60 行的模板数据好比对得多。
+ * ## Why the six section names omit circled numbers
  *
- * ## 六个分区的名字为什么不带 ①②③
+ * In `lookupSectionItems`'s three-level fallback, `stripBilingualSuffix` strips only
+ * trailing pure-ASCII tokens. If a section name had a leading circled number, a model
+ * omitting the prefix would miss all three fallback levels and leave the section blank
+ * (issue #2576). Section order is therefore expressed via spatial layout (left->right,
+ * top->bottom) rather than numeric prefixes.
  *
- * `lookupSectionItems` 的三级兜底里，最后一级 `stripBilingualSuffix` 只剥**末尾连续的
- * 纯 ASCII token**。分区名若写成 `① 意图 Intent`，模型偷懒只写 `## 意图` 时：
- * canonical 剥完是 `①意图`、目标是 `意图`，三级全部落空 ⇒ 分区一片空白——这正是
- * issue #2576（三视角模型）的病。所以分区名一律「中文 English」双语形式，序号交给
- * 画布上的空间位置（左→右、上→下）表达。
+ * ## Why the Workflow cell holds a checklist rather than a nested diagram
  *
- * ## 工作流那一格放的是清单，不是图
- *
- * 顺序图是同一份 markdown 里**第二个围栏**（```mermaid sequenceDiagram），由
- * `ChatDiagramFabric` 单独渲染成一张可编辑的 fabric 图。`markdownToCanvas` 一次只渲染
- * 一个围栏（`blockIndex`，默认 0），一张画布装不下"模板 + 嵌套图"，所以这一格里放的是
- * 自动化/人工确认节点的便签清单，与那张顺序图互为文字与图。
+ * The sequence diagram lives in a second fenced block (`mermaid sequenceDiagram`) in the
+ * same markdown document and is rendered separately by `ChatDiagramFabric`. Because
+ * `markdownToCanvas` renders one fence at a time (`blockIndex`), this cell holds sticky
+ * items for automated/manual checkpoints that pair with the sequence diagram.
  */
 import { registerTemplate } from './template-engine';
 
@@ -34,10 +30,10 @@ registerTemplate({
   title: 'MAAU 画布 Minimum Actionable Agentic Unit',
   fields: ['MAAU 名称', '一句话总结'],
   fieldsPerRow: 2,
-  // 精确贴合下方 3×2 网格的外接框（73..1565）——同 issue #2575 给 storyboard 做的那处
-  // 修正。用 jtbd 那份 `x:820 w:1520`（60..1580）会让表头两端各探出网格 13px。
+  // Matches the exact outer bounds of the 3x2 grid below (73..1565) — same fix as
+  // issue #2575 for storyboard (using x:820 w:1520 overhung the grid by 13px on each side).
   headerRect: { x: 819, y: 105, w: 1492, h: 110 },
-  // 为什么/为谁 indigo · 谁来做 sky · 靠什么·怎么证明 amber（PALETTE_SOFT 索引）。
+  // Why/Who: indigo · Execution: sky · Context/Validation: amber (PALETTE_SOFT indices).
   sectionColors: [0, 0, 4, 4, 3, 3],
   sections: [
     { name: '意图 Intent', x: 313, y: 320, w: 480, h: 300 },

@@ -35,7 +35,7 @@ export async function getAssetGovernance(
   const membership = await deps.repo.findOrgMembership(input.userId, input.orgId);
   if (membership === null) throw new AssetOrgScopeDeniedError();
 
-  const record = await deps.governance.get(input.assetKind, input.assetId);
+  const record = await deps.governance.get(input.assetKind, input.assetId, input.orgId);
   if (record === null) return { governance: null };
 
   return {

@@ -112,7 +112,7 @@ export async function publishAsset(
   // ① GATE_NOT_PASSED (I-5) -- checked first because, per E6, a blocked-gate publish attempt
   // must ALSO be denied even if governance/preflight would otherwise be clean; it is refused
   // and audited regardless of the other two conditions' state.
-  if (await deps.gates.hasBlockingGate(input.assetKind, input.assetId)) {
+  if (await deps.gates.hasBlockingGate(input.assetKind, input.assetId, input.orgId)) {
     await deps.provenance.append({
       orgId: input.orgId,
       type: "unauthorized-attempt",
@@ -126,7 +126,7 @@ export async function publishAsset(
   // ② GOVERNANCE_INCOMPLETE (I-10) -- "never configured", see file header on why this is the
   // narrower judgement rather than re-running the missing-fields check on a record that, by
   // construction of the only write path (`setAssetGovernance`), cannot exist half-filled.
-  const record = await deps.governance.get(input.assetKind, input.assetId);
+  const record = await deps.governance.get(input.assetKind, input.assetId, input.orgId);
   if (record === null) throw new GovernanceIncompleteError([...GOVERNANCE_FIELDS]);
 
   // ③ PREFLIGHT_HAS_BLOCKING_ITEM -- re-derived from whatever IS persisted, independent of ②'s
@@ -172,7 +172,7 @@ export async function publishAsset(
     downgradeDueAt: null,
     lastReviewedAt: null,
     lastReviewedBy: null,
-  });
+  }, input.orgId);
 
   return { publishedAt, publishedBy: input.userId, reviewDueAt, auditEventId };
 }

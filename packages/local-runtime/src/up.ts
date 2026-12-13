@@ -65,14 +65,14 @@ export interface UpOptions {
   /** Opt out when a caller cannot prove ownership of an alternate Ollama listener. */
   readonly allowAlternateOllamaRestart?: boolean;
   /**
-   * 栈起来之后某个服务的健康状态变了（挂了 / 正在拉起 / 拉不起来）。
-   * 带的是**说给用户听的那两句**，不是 exit code——外壳直接显示即可，不用自己拼。
+   * Invoked when a service's health changes after startup (crashed / restarting / gave up).
+   * Carries **user-facing title and body**, not exit codes — shells can display it directly.
    */
   readonly onServiceHealth?: (h: ServiceHealth) => void;
 }
 
 export interface RunningStack {
-  /** 本次启动下每条能力的实际状态（capabilities.ts 是唯一事实源）。 */
+  /** Actual state of each capability for this launch (`capabilities.ts` is the single source of truth). */
   readonly capabilities: readonly CapabilityStatus[];
   readonly urls: { web: string; api: string; ollama: string | null; deepAgent: string | null; asr: string | null };
   readonly login: { email: string; password: string };
@@ -80,23 +80,24 @@ export interface RunningStack {
   readonly managedOllamaStore: string | null;
   readonly warnings: readonly string[];
   /**
-   * 把用户的不可再生数据备份到 `destRoot` 下的一个带时间戳的目录里，并**立刻重读校验**。
-   * 不包含模型（可重新获取，约 10 GB）和日志。见 `backup.ts` 的头注。
+   * Back up irreplaceable user data into a timestamped directory under `destRoot`, then
+   * **immediately re-read and verify**. Excludes models (re-downloadable, ~10 GB) and logs.
+   * See the header of `backup.ts`.
    */
   backup(destRoot: string, appVersion: string): Promise<CreateBackupResult>;
-  /** 本地各服务此刻的健康状态——外壳据此决定要不要把「有东西坏了」说出来。 */
+  /** Current health of each local service — shells use this to decide whether to surface a problem. */
   health(): readonly ServiceHealth[];
   /**
-   * 还在跑（或等人裁决）的 AI 任务有几个；读不到返回 null。
+   * Number of active (or human-paused) AI runs; null if unreadable.
    *
-   * 桌面壳在**离线更新/回滚之前**问这个——评分卡维度 8 的九分判据里有一条
-   * 「更新不打断生成」，而更新要换掉 `bundle/` 并重启进程。返回 null 时
-   * 调用方必须当成「不知道」而不是「空闲」，否则「不打断」就成了一句空话。
+   * The desktop shell queries this **before offline update/rollback** — scorecard dim 8's 9/10 bar
+   * requires "updates never interrupt generation", and updating swaps `bundle/` and restarts
+   * processes. Callers must treat null as "unknown", never as "idle".
    */
   countActiveRuns(): Promise<number | null>;
   /**
-   * 等那几个「不挡首屏」的服务也就绪。界面不需要它，**但测量与自动化需要**：
-   * 否则一条 e2e 会在沙箱还没起来的时候就去跑技能。
+   * Wait for non-blocking background services to become ready too. The UI does not need this,
+   * **but benchmarks and e2e automation do** — otherwise tests run skills before the sandbox is up.
    */
   whenFullyReady(): Promise<void>;
   stop(): Promise<void>;
@@ -108,28 +109,29 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
   const warnings: string[] = [];
   const managed: Managed[] = [];
   let managedOllamaStore: string | null = null;
-  /** 每个子进程的启动规格——重启时要用同一份，不能现编。 */
+  /** Launch spec for each child — reused verbatim on restart instead of reconstructed. */
   const specs: SpawnSpec[] = [];
   const ledgerFile = join(c.dataDir, "run", "children.json");
   const supervised: Supervised[] = [];
   /**
-   * 不挡首屏的就绪等待（#3872 R7）。
+   * Readiness checks deferred off the first-paint critical path (#3872 R7).
    *
-   * 实测 15 次真实启动：到「加载界面」的中位耗时 6.8 s，其中**语音转写 1.8 s（27%）**、
-   * **技能沙箱 1.2 s（17%）**——两者加起来占 44%，而用户在开头几秒都用不到它们
-   * （录音要先导航过去，技能要先发一条会用到它的消息）。评分卡维度 1 的 9 分判据
-   * 写的就是「重资源懒加载在首屏之后」。
+   * Measured across 15 real startups: median time to UI load was 6.8 s, of which **ASR took 1.8 s
+   * (27%)** and **skill-sandbox took 1.2 s (17%)** — 44% combined, yet neither is needed in the
+   * first seconds (recording requires navigation; skills require sending a message). Scorecard
+   * dim 1's 9/10 bar calls for lazy-loading heavy resources after first paint.
    *
-   * ⚠ 延后不等于不管：失败要走健康通道说出来，而不是被吞掉。原先它们是 `await`，
-   *   失败会让整个 `up()` 抛错；现在失败变成一条具名的健康事件。
+   * ⚠ Deferred does not mean ignored: failures surface via the health channel instead of being
+   *   swallowed. Previously they were `await`ed and aborted `up()`; now they emit a named health event.
    */
   const deferredReady: Array<{ name: string; wait: Promise<void> }> = [];
   /*
-    ⚠ 登记的那一刻就挂上处理器（#3872 R23）。真正的处理器在 up() 快结束时才挂，
-      中间还隔着好几个 await——延后的等待在这之前失败（实测：--no-pull、库里没有模型，
-      模型探测几十毫秒就 404），就是一个没人接的 rejection，Node 直接把**整个 up() 进程**
-      打死：界面、api、数据库一起没了，只因为一个本来「不挡界面」的探测失败。
-      这里只是让它「有人接」；失败照样由后面那段报到健康通道，原 promise 不变。
+    ⚠ Attach a catch handler at registration time (#3872 R23). The real handler is attached near
+      the end of `up()`, after several `await`s — if a deferred check rejects before then (e.g.
+      `--no-pull` with no model installed causes a 404 in tens of ms), Node sees an unhandled
+      rejection and kills the **entire `up()` process** (UI, API, DB all gone) over a non-blocking
+      probe. This suppresses unhandled-rejection crashes while keeping the original promise intact
+      so the health-channel handler still reports the failure.
   */
   const pushDeferred = deferredReady.push.bind(deferredReady);
   deferredReady.push = (...items) => {
@@ -137,8 +139,7 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
     return pushDeferred(...items);
   };
   const healthById = new Map<string, ServiceHealth>();
-  /** 起一个被记录在案的子进程；规格留着，重启时要用同一份。 */
-  /** 起子进程并记进台账：主进程被硬杀时它会变成孤儿，下一次启动凭这一笔替它收尸（child-ledger.ts）。 */
+  /** Spawn a child and record it in the ledger so the next launch can reap it if this process is hard-killed (`child-ledger.ts`). */
   const startRecorded = (spec: SpawnSpec): Managed => {
     const m = startManaged(spec, log, opts.nativeServiceSupervisor);
     const pid = m.child.pid;
@@ -158,7 +159,7 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
   const stopAll = async (): Promise<void> => {
     stopping = true;
     if (memoryWatchTimer !== null) { clearInterval(memoryWatchTimer); memoryWatchTimer = null; }
-    // 先停监督者：它一停就不再把退出当崩溃，否则我们自己关应用的时候它会挨个把子进程拉起来。
+    // Stop supervisors first so intentional shutdown exits are not treated as crashes and restarted.
     for (const s of [...supervised].reverse()) await s.stop();
     for (const m of [...managed].reverse()) if (m.child.exitCode === null) await m.stop();
     await pg?.stop();
@@ -184,11 +185,13 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
   //   180000ms" three minutes into the boot, which reads exactly like a slow machine --
   //   and the second start after a hard kill is the common case, not the exotic one.
   //   Ollama is excluded on purpose: a user's own `ollama serve` is reused, not a conflict.
-  // 上一轮被硬杀留下的孤儿先收掉（只收台账里、启动时刻对得上的——不碰别人的进程），
-  // 否则下面的端口检查会把「我们自己的尸体」报成「另一个 WorkspaceX 在跑」。
+  // Reap orphans from a previous hard kill first (strictly matching ledger start timestamps so we
+  // never touch unrelated processes), otherwise the port check below reports our own leftovers as
+  // "another WorkspaceX is running".
   const reaped = await reapLedger(ledgerFile);
   if (reaped.length > 0) log(`[up] 上一次没有正常退出，收掉了残留的：${reaped.join("、")}`);
-  // 收完自己的尸体之后仍被占的内部端口，是别的程序的——换个号，别让用户卡在一个他不认识的端口上。
+  // Any internal port still busy after reaping belongs to another program — relocate it so users
+  // are never blocked on an internal port they have never heard of.
   const relocated = await relocateInternalPorts(c.ports, (p) => portInUse(p));
   for (const m of relocated.moved) log(`[up] 端口 ${m.from}（${m.name}）被别的程序占用，改用 ${m.to}`);
   if (relocated.moved.length > 0) c = { ...c, ports: relocated.ports };
@@ -243,9 +246,9 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
         const store = already ? (process.env.OLLAMA_MODELS ?? join(homedir(), ".ollama", "models")) : paths.models(c);
         try {
           /*
-            首次启动要搬 7.5 GB。原来这里是一句同步拷贝，期间一个字都不说——
-            评分卡「首次运行」9 分的第一条判据就是「全程确定性百分比 + 剩余时间」。
-            现在按字节报进度，桌面壳把它显示在启动页上（#3872 维度 2）。
+            First launch copies 7.5 GB. Previously this was a silent synchronous copy — scorecard
+            "first run" 9/10 requires deterministic percentage + ETA throughout. Now reports
+            byte-level progress for the desktop shell's startup screen (#3872 dim 2).
           */
           const r = await importModels(opts.bundleModelsDir, store, {
             onProgress: (p) => {
@@ -272,22 +275,24 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
         // to the chat model when it is absent, and on a 16 GB machine that fallback is the
         // faster choice anyway. It was in this list while it was still bundled; after it was
         // dropped from the Mac bundle (#3749 R10) every first start pulled 2.6 GB over the
-        // network to get something the machine would then decline to use (实测 2026-09-22,
-        // 用户的首次启动卡在「检查本地模型」7 分钟).
+        // network to get something the machine would then decline to use (measured 2026-09-22:
+        // user's first startup stalled on "checking local models" for 7 minutes).
         /*
-          ⚠ 拉取清单**必须从选型函数派生**，不能自己维护一份「需要哪些模型」。
+          ⚠ The pull list **must derive from the selection function**, never maintain a second list
+            of "which models are needed".
 
-          上面那段注释记的是这一类的第一次：元模型从 Mac 包里去掉之后，每次首次启动都拉
-          2.6 GB 去换一个机器随后会拒绝使用的东西。当时的修法是把它从清单里删掉——
-          症状治了，根因没治：清单仍然是第二处关于「需要什么」的声明。
+          The note above records the first incident: after dropping the meta model from the Mac
+          bundle, first launch kept pulling 2.6 GB for a model the machine refused to use. Removing
+          it from the list treated the symptom, not the cause: the list was still a second source
+          of truth.
 
-          2026-09-24 同一个坑又踩一次：GGUF 从 mac-arm64 包里去掉（体积优先的人类决策）之后，
-          包里只有 `qwen3.5:4b-mlx`，而这里按 `c.chatModel`（= `qwen3.5:4b`）判断「没有」，
-          于是**开始从网上下载 3.2 GB**——把「模型随包、零网络首次运行」整个决策的目的抹掉了。
-          实测日志：`[ollama] 拉取 qwen3.5:4b 10%（0.3/3.2 GB）`。
+          On 2026-09-24 the same bug struck again: after dropping GGUF from the mac-arm64 bundle
+          (size-first decision), the bundle shipped only `qwen3.5:4b-mlx`, yet this loop checked
+          `c.chatModel` (`qwen3.5:4b`), found it missing, and **started downloading 3.2 GB from the
+          network** — defeating zero-network first launch.
 
-          现在先跑 `preferredChatModel`：它知道 Apple Silicon 上 `-mlx` 变体能满足需求。
-          两份判断合成一处，这个坑不会有第三次。
+          Now we call `preferredChatModel` first, which knows the `-mlx` variant satisfies the
+          requirement on Apple Silicon. One source of truth prevents a third recurrence.
         */
         const presentForPull = await listModels(ollamaUrl);
         const effectiveChat = preferredChatModel({
@@ -300,17 +305,17 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
           const have = await hasModel(ollamaUrl, model);
           if (have) { log(`[ollama] model present: ${model}`); continue; }
           log(`[ollama] pulling ${model} (first start only; several GB for the chat model)`);
-          // 走流式的 `POST /api/pull` 而不是 `ollama pull` 子进程：CLI 的输出是给终端看的
-          // （回车重绘同一行），解析不稳当，而且 `runToCompletion` 要等它整个结束才有输出——
-          // 于是启动屏在下载这三个多 GB 的几分钟里一动不动（2026-09-22 用户实测的那一幕）。
+          // Stream `POST /api/pull` instead of spawning `ollama pull`: CLI output is terminal-oriented
+          // (CR overwrites), fragile to parse, and `runToCompletion` buffers until exit — leaving the
+          // startup screen frozen for minutes during a 3+ GB download (observed 2026-09-22).
           const r = await pullModelWithProgress(ollamaUrl, model, log);
           if (!r.ok) warnings.push(`拉取模型 ${model} 失败：${r.detail}`);
         }
       }
     }
-    // ⚠ 「没找到 Ollama」这句话不在这里说。缺件清单只有一份（capabilities.ts），
-    //   在 up() 结束时统一产出——否则同一件事会在 doctor 与这里各写一遍，
-    //   且两份的措辞迟早不一样。
+    // ⚠ Do not emit "Ollama not found" here. The missing-capabilities inventory has a single
+    //   source (`capabilities.ts`), emitted once at the end of `up()` — otherwise `doctor` and
+    //   `up()` duplicate it and inevitably drift.
 
     // Every service we spawn must own its port: a stale process there would answer our
     // readiness probe while our child dies on EADDRINUSE.
@@ -320,7 +325,7 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
     }
 
     const present = ollamaUrl ? await listModels(ollamaUrl) : [];
-    // #3749 B2.3：机器带得动且 9B 已在库里 ⇒ 用 9B；否则保持配置的模型。只换 c，后面的 env 都从 c 派生。
+    // #3749 B2.3: use 9B when the machine can carry it and it is already installed; otherwise keep configured. Updating `c` propagates to all derived envs.
     if (ollamaUrl) {
       const memoryGb = totalmem() / 1024 ** 3;
       const chosen = preferredChatModel({
@@ -330,8 +335,9 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
         log(`[ollama] serving installed ${chosen} instead of ${c.chatModel}`);
         c = { ...c, chatModel: chosen };
       }
-      // #3749 R9：MLX 构建更快，但「库里有这个标签」不等于「这台机器能跑它」。预热就是
-      // 那次验证：预热不过就换回非 MLX 版，宁可慢也不能让用户的第一条消息撞上起不来的运行器。
+      // #3749 R9: MLX builds are faster, but having the tag in the store does not guarantee this
+      // machine can run it. Warmup verifies it; on failure fall back to non-MLX rather than letting
+      // the user's first message hit a broken runner.
       if (chosen.endsWith(MLX_SUFFIX)) {
         const fallback = chosen.slice(0, -MLX_SUFFIX.length);
         if (await warmModel(ollamaUrl, chosen) === null) {
@@ -340,10 +346,10 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
             c = { ...c, chatModel: fallback };
           } else {
             /*
-              这条路径在 2026-09-24 之后是**唯一**的失败出口：人类决策体积优先，
-              mac-arm64 产物不再随包带 GGUF 退路（见 fetch-models.sh 的注释）。
-              所以这句话不能只是一行日志——它是那台机器上的用户**唯一**会看到的解释。
-              三段：发生了什么／还有什么能用／现在能做什么。
+              After 2026-09-24 this is the **sole** failure exit on mac-arm64: due to the size-first
+              decision, mac-arm64 bundles no longer ship a GGUF fallback (see `fetch-models.sh`).
+              So this message cannot be a terse log line — it is the **only** explanation the user
+              will see: what happened / what still works / what to do next.
             */
             warnings.push(
               `聊天暂时不可用：这台机器无法加载本地模型 ${chosen}。\n`
@@ -366,9 +372,9 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
       }
     }
 
-    // #3749 R1：把聊天模型预加载进显存。冷加载实测 11.7 s（4B，Apple Silicon），而用户的第一条
-    // 消息正好付这笔钱；`keep_alive` 只防卸载，防不了首次加载。不 await——启动不因此变慢，
-    // 模型在用户还在看启动页时就位；失败只是没预热，不影响任何功能。
+    // #3749 R1: pre-load the chat model into memory. Cold load measured 11.7 s (4B, Apple Silicon),
+    // which otherwise hits the user's first message (`keep_alive` prevents unload, not initial load).
+    // Do not await so startup stays fast; warmup failure only skips pre-loading without breaking anything.
     const chatModelInstalled = present.includes(c.chatModel);
     if (ollamaUrl && !chatModelInstalled) {
       warnings.push(`尚未安装本机聊天模型 ${c.chatModel}。可导入离线模型包或按需下载，选用后重启 WorkspaceX。`);
@@ -384,24 +390,23 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
     }
 
     /*
-      「标签在列表里」≠「模型能回话」。见 model-preflight.ts 的文件头：能过 /api/tags
-      却调不动的情形不少，而它们全都要等用户发出第一条消息才暴露。
+      "Tag in list" != "model can reply". See `model-preflight.ts`: many failures pass `/api/tags`
+      yet only surface on the user's first message.
 
-      ⚠ **但这次验证不能挡住界面**（#3872 R15）。它发的是一次真实的 chat completion，
-        于是把 4 GB 权重整个加载进内存——实测在这台机器上要 **18 秒**，而整个
-        正常启动才 26 秒。R7 把语音（27%）和技能沙箱（17%）挪出了关键路径，
-        独独漏了这一项，而它比那两个加起来还贵。
+      ⚠ **Do not block the UI on this probe** (#3872 R15). A real chat completion loads ~4 GB of
+        weights into memory — measured **18 s** on this machine out of a 26 s total startup. R7
+        moved ASR (27%) and skill-sandbox (17%) off the critical path, but missed this item which
+        cost more than both combined.
 
-        延后之后它同时变成**后台预热**：界面几秒就出来，用户读完首屏、打字、
-        发出第一条消息，这段时间正好用来把权重装进内存。失败走和崩溃同一条
-        健康通道（说人话、带影响），不是在日志里躺着。
+        Deferring turns it into **background warmup**: the UI opens in seconds while weights load
+        in parallel. Failures still report via the same health channel as crashes.
 
-      已安装的模型可做后台探测；未安装时提示导入，避免把预期的 404 当成加载故障。
+      Probe installed models in the background; when uninstalled, prompt to import instead of
+      reporting an expected 404 as a load failure.
 
-      ⚠ **它必须放在选模型之后**（#3872 R21）。原先它在 `preferredChatModel` 前面，
-        于是探的是配置里的 `qwen3.5:4b`，而 mac-arm64 包里只有 `qwen3.5:4b-mlx`——
-        模型明明已经加载好在回话，每次启动十秒后都报一条「模型起不来」（实机日志
-        00:19:02.919 探测起、.925 才换成 MLX）。
+      ⚠ **Must run AFTER model selection** (#3872 R21). Previously it ran before `preferredChatModel`
+        and probed configured `qwen3.5:4b` when mac-arm64 only had `qwen3.5:4b-mlx` — reporting
+        "model failed to start" 10 s into every launch even while MLX was answering fine.
     */
     if (ollamaUrl !== null && chatModelInstalled && opts.probeModels !== false) {
       const modelBase = `${ollamaUrl}/v1`;
@@ -413,7 +418,7 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
           if (!chat.ok) throw new Error(chat.detail ?? `${c.chatModel} 没有回话`);
           log(`[model] ${c.chatModel} 就绪，首个 token 往返 ${chat.elapsedMs} ms`);
           const embed = await probeEmbeddingModel({ baseUrl: modelBase, apiKey: "ollama-local", model: c.embeddingModel });
-          // 检索/记忆退化不该让整条「模型」判失败——聊天仍然可用，如实记一笔。
+          // Retrieval/memory degradation should not fail the entire "model" check — chat still works; log honestly.
           if (!embed.ok) log(`[model] ⚠ ${embed.detail ?? ""}——检索与记忆会退化，聊天不受影响`);
         })(),
       });
@@ -492,8 +497,8 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
         ...(c.profile === "aidt" ? { NODE_ENV: webMode === "start" ? "production" : "development" } : {}),
       };
       if (webMode === "start") {
-        // `next start` 跑的是构建期就把 API 地址内联进去的产物；端口一换，页面照样打开、
-        // 一个报错也没有，而每个请求都打向旧地址。见 web-build.ts 的文件头。
+        // `next start` serves a bundle with the API URL inlined at build time; if the port changed,
+        // pages open without error while every request hits the old address. See `web-build.ts`.
         const check = checkWebBuild(join(c.repoRoot, "apps", "web"), webProcessEnv.NEXT_PUBLIC_API_URL!, webProcessEnv.NEXT_DIST_DIR);
         if (!check.usable) throw new Error(`无法用已构建的 Web 产物启动：\n  ${check.reason ?? ""}`);
       }
@@ -514,40 +519,39 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
     const state = readSeedState(c);
     if (!state.provisioned) throw new Error("seed state has no provisioned user after seeding");
 
-    // 起来之后再崩的服务由监督接管（见本函数末尾接上监督的那一段）。
-    // ⚠ 这里**不要**再单独挂一份 `m.exited` 监听：那会和监督各说各话，
-    //   而同一件事实声明在两处是本仓的头号病。
+    // Services that crash after startup are handled by supervision below.
+    // ⚠ Do NOT attach a separate `m.exited` listener here: it would conflict with supervision
+    //   and duplicate the same fact in two places.
     /*
-      ⚠ 这里传的是「当前聊天模型已安装」这条较弱的证据。
+      ⚠ Passes the weaker evidence ("chat model is installed") here.
 
-        R15 之前传的是「模型真的回了话」——那条更强，但代价是在关键路径上等 18 秒
-        把权重装进内存。现在装载延后了，`up()` 返回的时刻还没有那条更强的证据，
-        于是如实用弱的那条。真正的结果随后由延后项经健康通道报出来
-        （失败时 SERVICE_IMPACT.model 会说清影响）。
+        Before R15 this passed "model actually replied", which cost 18 s on the critical path to
+        load weights. Now that loading is deferred, `up()` does not yet have that stronger evidence
+        at return time, so we report the weaker one honestly; the real result follows via the
+        health channel (`SERVICE_IMPACT.model` explains any failure).
 
-        **不要**在这里等延后项来凑那条强证据——那等于把 18 秒又加回来。
+        **Do NOT** await the deferred check here — that would put the 18 s right back on startup.
     */
     const capabilities = localCapabilities(c, {
       chatModel: chatModelInstalled,
-      // 随包 python / 随包转写模型的部署里，「有没有」不等于 `.venv` 或数据目录里有没有——
-      // 用这次启动真正解析到的东西回答。
+      // In bundled-Python / bundled-ASR deployments, presence is not just `.venv` or data dir —
+      // report what this launch actually resolved.
       toolsAndSkills: launch !== null,
       liveTranscription: asrModelDir !== null,
     });
     /*
-      全部就绪之后才接上监督（#3872 R2）。
+      Attach supervision only after everything is ready (#3872 R2).
 
-      在这之前，任何一个本地服务挂掉都既不会被拉起、也不会告诉任何人——只往日志写一行，
-      用户看到的是界面永远停在「正在思考」。这是离线应用十大缺陷里的第 3 条。
+      Previously, any local service crashing neither restarted nor notified anyone — leaving only
+      a log line while the UI hung on "Thinking..." (top-10 offline app defect #3).
 
-      为什么放在就绪之后而不是一开始：启动阶段的失败有它自己的诊断路径
-      （`waitForHttpOrExit` 会带着子进程最后的输出报错），那条路径一字未动；
-      监督管的是「起来之后又倒下」。
+      Attached after readiness so startup failures keep their own diagnostic path
+      (`waitForHttpOrExit` includes trailing child output); supervision governs post-ready crashes.
     */
     for (let i = 0; i < managed.length; i += 1) {
       const m = managed[i]!;
       const spec = specs[i]!;
-      if (m.child.exitCode !== null) continue;   // 启动阶段就已经死了的，不进监督
+      if (m.child.exitCode !== null) continue;   // Already exited during startup; do not supervise
       supervised.push(superviseManaged({
         spec, log, initial: m, start: startRecorded,
         onHealth: (h) => {
@@ -561,19 +565,20 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
     }
 
     /*
-      给模型常驻内存上一个会话内的闸（#3872 R2）。
+      In-session memory cap for resident models (#3872 R2).
 
-      实测：运行器每次请求涨约 70 MB 且不回落，在一台连续使用的 16 GB 机器上量到 9.7 GB。
-      这是 Ollama 自己的行为，我们改不了；能做的是在它涨过头之前把模型卸掉，
-      下一次提问付一次冷加载（实测 2.1–2.4 s）就回到干净状态。
+      Measured: the runner grows by ~70 MB per request and never releases it, reaching 9.7 GB on a
+      continuously used 16 GB machine. We cannot change Ollama's runner, so we unload the model
+      before it grows out of bounds; the next prompt pays one cold load (~2.1–2.4 s) for a clean slate.
 
-      R1 的 30 分钟保活给的是**空闲**上界，这里给的是**会话内**上界，管的不是同一段时间。
+      R1's 30m keep-alive bounds **idle** memory; this bounds **in-session** memory.
 
-      「正在生成时绝不卸」靠 Ollama 自己报的到期时间倒推空闲多久——那是我们已经拿到的数据，
-      不用去探进程 CPU，也就不用去猜运行器的 pid。解析不出来时当成「可能正忙」。
+      "Never unload during generation" derives idle time from Ollama's reported expiry timestamp —
+      reusing data we already have without probing process CPU or guessing the runner PID.
+      Unparseable expiry is treated as "possibly busy".
     */
     if (ollamaUrl !== null) {
-      const keepAliveMs = 30 * 60_000;              // 与 config.ts 的 OLLAMA_KEEP_ALIVE 对应
+      const keepAliveMs = 30 * 60_000;              // Matches `OLLAMA_KEEP_ALIVE` in config.ts
       let freshBytes: number | null = null;
       let lastUnloadAt: number | null = null;
       let budgetExplained = false;
@@ -607,9 +612,9 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
             signal: AbortSignal.timeout(20_000),
           }).catch(() => undefined);
           lastUnloadAt = Date.now();
-          freshBytes = null;                         // 下次加载后重新观察「刚加载完是多少」
+          freshBytes = null;                         // Re-measure fresh baseline after next load
         } catch {
-          // 探测失败不影响任何东西：下一轮再看。这条路径绝不能让应用崩。
+          // Probe failures are harmless; retry next tick. This path must never crash the app.
         }
       };
       const timer = setInterval(() => { void tick(); }, 60_000);
@@ -618,15 +623,15 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
     }
 
     /*
-      延后就绪的那几个：不挡首屏，但**必须有人盯着**。
-      失败走的是和崩溃同一条健康通道，说人话、带影响，而不是在日志里躺着。
+      Watch deferred readiness checks: non-blocking for first paint, yet **must be monitored**.
+      Failures go through the same user-facing health channel as crashes instead of sitting in logs.
     */
     for (const d of deferredReady) {
       void d.wait.then(
         () => log(`[${d.name}] 已就绪（没有挡住界面）`),
         (e: unknown) => {
-          // 我们自己在关应用时，这些等待必然会失败（进程被停了）。那不是故障，
-          // 报出去只会在每次退出时弹一个假警报——与监督那边「我们自己停的不当崩溃」同一条纪律。
+          // During intentional shutdown these waits naturally reject because processes are stopped.
+          // Suppress false alarms on exit — same discipline as supervision ignoring planned stops.
           if (stopping) return;
           const why = e instanceof Error ? e.message : String(e);
           log(`[${d.name}] 起不来：${why}`);
@@ -644,7 +649,7 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
       login: { email: LOCAL_ADMIN_EMAIL, password: c.secrets.adminPassword },
       chatModel: c.chatModel,
       managedOllamaStore,
-      // 本次启动里真出了问题的事（拉模型失败之类）＋ 缺件/缺能力的统一清单。
+      // Actual startup warnings (e.g. model pull failure) + unified missing-capability notices.
       warnings: [...warnings, ...capabilityNotices(capabilities)],
       async backup(destRoot: string, appVersion: string) {
         if (pg === null) return { ok: false as const, reason: "数据库还没起来，稍后再试" };
@@ -658,8 +663,8 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
         });
       },
       health: () => supervised.map((s) => s.health()),
-      // pg 在这一点上一定非空（栈已经起来了），但类型上它是可空的——
-      // 读不到就如实返回 null，调用方必须把 null 当「不知道」而不是「空闲」。
+      // `pg` is guaranteed non-null once up, though typed nullable — return null if unavailable so
+      // callers treat it as "unknown" rather than "idle".
       countActiveRuns: async () => (pg === null ? null : pg.countActiveRuns()),
       whenFullyReady: async () => { await Promise.allSettled(deferredReady.map((d) => d.wait)); },
       stop: stopAll,
@@ -690,8 +695,8 @@ async function assertPortsFree(c: LocalConfig, webMode: "dev" | "start" | "none"
   const taken = (await Promise.all(wanted.map(async (w) => ({ ...w, busy: await probe(w.port) }))))
     .filter((w) => w.busy);
   if (taken.length === 0) return;
-  // 结构化地抛：桌面壳要据此给出「收回并重试」，而**文案随时会改**（见
-  // startup-failure.ts 的 PortsInUseError：R10 正是因为解析文案而整条路成了死代码）。
+  // Throw structured port data: desktop shell uses it for "reclaim and retry", while copy can
+  // change anytime (see `PortsInUseError` in startup-failure.ts: parsing copy broke R10).
   throw new PortsInUseError(
     `以下端口已被占用，无法启动：\n${taken.map((t) => `  ${t.port}  ${t.name}`).join("\n")}\n` +
       "多半是上一个 WorkspaceX Local 还在跑（在它的终端里 Ctrl-C），" +
@@ -701,10 +706,10 @@ async function assertPortsFree(c: LocalConfig, webMode: "dev" | "start" | "none"
 }
 
 /**
- * 测试入口：用假的端口探测跑一遍**真正的** `assertPortsFree`，把它抛的东西还回去。
+ * Test helper: runs the **real** `assertPortsFree` with a mock port probe and returns what it throws.
  *
- * 存在的理由见 `test/startup-failure.test.ts` 末节：手抄的错误消息会过期，
- * 而过期的夹具会让一条死代码全程绿灯。这里让产线代码自己抛，分诊去认它。
+ * Rationale in `test/startup-failure.test.ts`: hand-copied error fixtures go stale and leave dead
+ * triage code green. Letting production code throw directly keeps triage honest.
  */
 export async function assertPortsFreeForTest(
   ports: { postgres: number; api: number; sandbox: number; web: number },
