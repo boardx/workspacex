@@ -1,35 +1,42 @@
 /**
- * `listThreads` —— 今天/本周分组的线程卡列表（F109 · uc-8-1 UC-4）。
+ * `listThreads` -- thread card list grouped by today/this week (F109 · uc-8-1 UC-4).
  *
- * ## 过滤发生在服务端，而且是**同一个**服务端过滤
+ * ## Filtering happens on the server, using the **exact same** server-side filter
  *
- * 每条候选线程都经 `resolveVisibility`——与 `getThread` 逐字同一个函数。这不是
- * 「也调用了一下判权」：列表如果在 SQL 里写一句自己的可见性 WHERE，本束就有了
- * 两份可见性实现，而 I-12 / X-5 反复讲的就是「文件浏览器不是权限旁路」，
- * 列表同理。代价是 N 次判定查询，收益是**不可能**与详情给出不同的答案。
+ * Every candidate thread passes through `resolveVisibility` -- the exact same function
+ * as `getThread`. This is not just "also calling authorization": if the list wrote its
+ * own visibility WHERE clause in SQL, this bundle would have two visibility implementations,
+ * and I-12 / X-5 repeatedly state that "the file browser is not a permission bypass" --
+ * the same applies to lists. The cost is N authorization queries; the benefit is that
+ * it is **impossible** to return a different answer from the detail view.
  *
- * ## ⚠ 反证记录（2026-07-31）：这里有**两道**门，下面那一行不是唯一控制点
+ * ## ⚠ Falsification record (2026-07-31): there are **two** gates here; the line below is not the only control point
  *
- * 把 `if (outcome.kind !== "allow") continue;` 改成 `if (false) continue;`，
- * 「别组线程不在响应载荷里」那条断言**没有变红**——因为 `buildCard` 里的守卫读路径
- * （`discloseDecided(guarded, outcome.base)`，F02）拿着一个 `allowed: false` 的决定
- * 解不开 `Guarded`，于是卡片仍然被丢掉。
+ * Changing `if (outcome.kind !== "allow") continue;` to `if (false) continue;` did **not**
+ * turn the assertion "threads from other groups are absent from the response payload" red --
+ * because the guarded read path inside `buildCard` (`discloseDecided(guarded, outcome.base)`, F02)
+ * cannot unwrap `Guarded` with an `allowed: false` decision, so the card is still dropped.
  *
- * 把两道一起拆掉（额外把交给 `discloseDecided` 的决定伪造成 `allowed: true`），
- * 断言当场变红，响应里出现了 `t-g2`。⇒ 断言**有能力**抓住真正的泄露，不是空转；
- * 但读这段代码的人不要以为改了下面那一行就改变了行为——真正的控制点是**两处**，
- * 而它们各自都足以挡住。（同一种记法见 `thread-visibility.ts` 的 `MEMBER_PRIVATE_READERS`。）
+ * Removing both gates together (also forging `allowed: true` in the decision passed to
+ * `discloseDecided`) immediately turned the assertion red, with `t-g2` appearing in the
+ * response. ⇒ The assertion **is capable** of catching real leaks and is not vacuous;
+ * however, readers of this code should not assume modifying the line below alone changes
+ * behavior -- there are **two** real control points, each sufficient to block leaks on its own.
+ * (See `MEMBER_PRIVATE_READERS` in `thread-visibility.ts` for the same notation.)
  *
- * 断言查的是**响应体的 JSON**，不是界面渲染了什么——前端不渲染的东西已经过网了。
+ * The assertion inspects the **response body JSON**, not what the UI renders -- data not
+ * rendered by the frontend has already crossed the wire.
  *
- * ## 徽标不在这里算
+ * ## Badges are not computed here
  *
- * 见 `domain/chat/thread-badges.ts`。本文件只做三件事：判权、取事实、调那一个函数。
+ * See `domain/chat/thread-badges.ts`. This file does only three things: authorize, fetch facts,
+ * and call that single function.
  *
- * ## 计数只数**可见**的消息
+ * ## Counts only include **visible** messages
  *
- * `reviewPending` 数的是观察者投影**之后**剩下的消息。数全部消息会让徽标变成一个
- * 侧信道：一个看不到私聊消息的人，能从「3 条待复核」里读出那里有三条他读不到的东西。
+ * `reviewPending` counts messages remaining **after** observer projection. Counting all messages
+ * would turn the badge into a side channel: someone who cannot see private messages could
+ * infer from "3 pending review" that there are three items they cannot read.
  */
 import { chat as C } from "@repo/contracts";
 import type { z } from "zod";
@@ -54,7 +61,7 @@ type ThreadCard = z.infer<typeof C.ThreadCard>;
 export interface ListThreadsDeps extends ResolveVisibilityDeps {
   readonly chat: ChatRepository;
   readonly clock: Clock;
-  /** #728 D4——线程头部/线程卡的副行要显示项目名，见 `ports.ts` 该端口的文件头。 */
+  /** #728 D4 -- Thread header/card subtitle must show the project name; see the header of `ports.ts`. */
   readonly projects: ProjectNameLookupPort;
 }
 
@@ -75,24 +82,24 @@ export async function listThreads(
     includeArchived,
   });
 
-  // 项目级能力（#489）。**不能**从下面那个循环里取——循环体是逐线程判权，
-  // 零会话时它一次都不跑，而「能不能建第一条会话」恰恰要在零会话时回答。
-  // 事实源仍是 `capabilitiesFor`，与 `getThread` 逐字同一个函数；这里只是换了个
-  // 读端口再下发一次，没有第二套判定。
-  // #4615：项目层身份经 `resolveChatProjectLayer`（= `resolveProjectLayer`，与 `resolveVisibility` 同一个判据），
-  // 通用项目的负责人 / 协作者在零会话时也拿得到「能建第一条会话」。
+  // Project-level capabilities (#489). Must **not** be derived inside the loop below -- the loop authorizes per thread,
+  // so it never runs when there are zero threads, whereas "can create the first thread" must be answered at zero threads.
+  // The source of truth is still `capabilitiesFor`, the exact same function as `getThread`; here we simply
+  // expose it through another read port without a second authorization path.
+  // #4615: Project-layer identity goes through `resolveChatProjectLayer` (= `resolveProjectLayer`, same criterion as `resolveVisibility`),
+  // so leads/collaborators of general projects also receive "can create first thread" at zero threads.
   const layer = await resolveChatProjectLayer(deps.repo, input.userId, input.projectId, input.orgId);
   const capabilities = capabilitiesFor(layer.role, layer.containerKind);
 
-  // #728 D4——查一次，喂给这个项目下的每一张卡，不是逐线程各查一次同一个项目的名字。
+  // #728 D4 -- Query once and feed to every card under this project, instead of querying the same project name per thread.
   const projectName = await deps.projects.findName(input.orgId, input.projectId);
 
   const now = deps.clock.now();
   const byLabel = new Map<string, ThreadCard[]>();
 
-  // 🔴 #2094：状态与产物数**批量取一次**。逐线程查会给这条已经有 `findMessages`
-  // N+1 的路径再叠两个 N+1。在可见性过滤之前按候选集取事实是安全的：取回来的东西
-  // 只会被过滤后仍在的卡片读到，判权仍然逐条经 `resolveVisibility`。
+  // 🔴 #2094: Fetch status and artifact counts **in a single batch**. Per-thread queries would stack two more
+  // N+1s onto a path that already has `findMessages` N+1. Fetching facts for the candidate set before visibility
+  // filtering is safe: fetched data is only read by cards that survive filtering, and authorization still runs per thread via `resolveVisibility`.
   const candidateIds = candidates.map((row) => row.threadId);
   const [latestRunStatuses, artifactCounts] = await Promise.all([
     deps.chat.latestRunStatusByThread(input.orgId, candidateIds),
@@ -100,8 +107,8 @@ export async function listThreads(
   ]);
 
   for (const row of candidates) {
-    // 2026-09-07 起 `threadGroupLabel` 恒有归宿（今天/本周/更早），不会再返回
-    // `null`——见该文件头注（decision 11 已裁）。这里不再有「不必判权」的早退。
+    // Since 2026-09-07, `threadGroupLabel` always returns a bucket (today/this week/earlier) and never returns
+    // `null` -- see its file header (decision 11). There is no longer an early exit skipping authorization.
     const label = threadGroupLabel(new Date(row.lastActivityAt), now);
 
     const outcome = await resolveVisibility(deps, {
@@ -110,8 +117,8 @@ export async function listThreads(
       projectId: input.projectId,
       threadId: row.threadId,
     });
-    // 不可见与不存在在这里是同一件事：都不进列表，也**不进任何计数**。
-    // 返回「还有 N 条你看不到」就是 uc-8-5 V9 禁止的那种泄露。
+    // Invisible and nonexistent are the same here: neither enters the list nor **any count**.
+    // Returning "N more hidden threads" is the exact leak prohibited by uc-8-5 V9.
     if (outcome.kind !== "allow") continue;
 
     const card = await buildCard(deps, input.orgId, row, outcome, projectName, {
@@ -124,20 +131,20 @@ export async function listThreads(
     byLabel.set(label, bucket);
   }
 
-  // 空态：**`groups: []`**，不生成示例线程（契约 `listThreads` 注释 / V4）。
-  // ⚠ 但 `capabilities` 照常下发——空态恰恰是它唯一能被读到的时刻（#489）。
+  // Empty state: **`groups: []`**, no sample threads generated (contract `listThreads` note / V4).
+  // ⚠ Still return `capabilities` -- the empty state is precisely when it is most needed (#489).
   if (byLabel.size === 0) return { groups: [], capabilities };
 
-  // 组标题常驻（R8）：有内容时两组都在，空组也在——否则「今天没有对话」会与
-  // 「今天这一组没被实现」在界面上无法区分。
-  // ⚠ 不在这里重排：`candidates` 已经是 `listProjectThreads` 按
-  // `ORDER BY last_activity_at DESC, t.id` 取回的全序结果，上面的循环把每条
-  // 卡片按到达顺序 push 进 `byLabel`，天然保序。这里曾经有一段 `.sort((a, b) =>
-  // a.lastActivityAt < b.lastActivityAt ? 1 : -1)`：相等时恒返回 `-1`，不满足
-  // `compareFn` 的全序契约（`a===b` 时必须返回 `0`），会在时间戳并列时产生不稳定
-  // 的相对顺序——同一份问题在 `list-personal-threads.ts` 里也有一份（同一事实
-  // 两处声明，见 AGENTS.md 纪律），两处需同改。删掉这段 JS 重排，直接信任 SQL
-  // 已经给出的稳定全序（`id` 兜底打破并列）。
+  // Group headers are always present (R8): when content exists, both groups appear even if one is empty -- otherwise
+  // "no conversations today" would be indistinguishable in the UI from "the Today group is not implemented".
+  // ⚠ Do not re-sort here: `candidates` is already totally ordered by `listProjectThreads` via
+  // `ORDER BY last_activity_at DESC, t.id`, and the loop above pushes each card into `byLabel`
+  // in arrival order, preserving order naturally. Previously there was a `.sort((a, b) =>
+  // a.lastActivityAt < b.lastActivityAt ? 1 : -1)` that always returned `-1` on ties, violating
+  // `compareFn`'s total-order contract (must return `0` when `a===b`) and causing unstable relative
+  // ordering on timestamp ties -- the same issue existed in `list-personal-threads.ts` (same fact
+  // declared in two places; see AGENTS.md discipline), so both had to be fixed together. Remove the JS
+  // re-sort and trust the stable total order already provided by SQL (`id` breaks ties).
   return {
     groups: THREAD_GROUP_ORDER.map((label) => ({
       label,
@@ -153,17 +160,17 @@ async function buildCard(
   row: Awaited<ReturnType<ChatRepository["listProjectThreads"]>>[number],
   outcome: Extract<Awaited<ReturnType<typeof resolveVisibility>>, { kind: "allow" }>,
   projectName: string | null,
-  /** 🔴 #2094：批量取回的两个事实，见调用点。 */
+  /** 🔴 #2094: Two batch-fetched facts; see call site. */
   facts: { readonly latestRunStatus: AgentRunStatusFact | null; readonly artifactCount: number },
 ): Promise<ThreadCard | null> {
-  // 正文经守卫读路径取出，交的是**刚刚那次判定**——不是现造一个 allow。
+  // Message bodies are unwrapped through the guarded read path using the **just-computed decision** -- never a freshly forged allow.
   const guarded = await deps.chat.findMessages(orgId, row.threadId);
   if (guarded === null) return null;
   const disclosed = discloseDecided(guarded, outcome.base);
   if (!isDisclosed(disclosed)) return null;
 
-  // ⭐ 与 `getThread` 逐字同一条过滤（`observerMayReadMessage`）。
-  //   计数因此只覆盖这个人真的读得到的消息——见文件头「计数只数可见的消息」。
+  // ⭐ Exact same filter as `getThread` (`observerMayReadMessage`).
+  //   Counts therefore only cover messages this user can actually read -- see "Counts only include visible messages" in the file header.
   const visible = disclosed.payload.filter((m) =>
     outcome.actor.projectRole === "observer" ? observerMayReadMessage(m, row) : true,
   );
@@ -177,16 +184,16 @@ async function buildCard(
   return {
     id: row.threadId,
     title: row.title,
-    // #728 D4（人类 #831 裁决 D-3 方案 A："只显示真实存在的层级，不建项目阶段/
-    // 周次模型"）——副行印**项目名**，不是状态行：`● 转录中`/`已归档` 已经有
-    // 自己的位置（`badges`，见下面），塞进这里会变成一个没人能解析的状态字段。
-    // 找不到项目（理论上不该发生——`resolveVisibility` 已经确认过这条线程
-    // 属于这个项目）时留空，不拼一句"未知项目"之类的假文案。
+    // #728 D4 (human decision #831 D-3 Option A: "only display layers that actually exist; do not invent a project phase/
+    // week model") -- the subtitle shows the **project name**, not a status line: "Transcribing" / "Archived" already have
+    // their own slot (`badges`, see below); stuffing them here would create an unparseable status field.
+    // If the project is not found (theoretically impossible -- `resolveVisibility` already confirmed the thread
+    // belongs to this project), leave it empty rather than fabricating fallback copy like "Unknown project".
     subtitle: projectName ?? "",
     badges: toContractBadges(state),
-    // 🔴 #2094：`agentSummary` 已删除，取而代之的是这两个结构化字段。
-    // ⚠ `hasMessages` 用**可见**消息判定（观察者过滤之后），不是仓储里的原始条数：
-    //   一条全部消息都对本人不可见的线程，在本人眼里就是「还没开始」。
+    // 🔴 #2094: `agentSummary` has been removed and replaced by these two structured fields.
+    // ⚠ `hasMessages` is determined from **visible** messages (after observer filtering), not raw repository count:
+    //   a thread whose messages are all invisible to the caller appears as "not started yet" to them.
     status: threadCardStatus({
       hasMessages: visible.length > 0,
       latestRunStatus: facts.latestRunStatus,

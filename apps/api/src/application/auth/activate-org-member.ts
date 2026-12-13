@@ -1,35 +1,39 @@
 import { issueInvitationSession } from "./issue-invitation-session";
 import type { LoginOutput } from "./login";
 /**
- * `ActivateOrgMember` (F10 / UC-1.6) —— 受邀人点开激活链接，成为组织成员。
+ * `ActivateOrgMember` (F10 / UC-1.6) -- Invitee opens the activation link and becomes an org member.
  *
- * ## 本用例最大的越权面，以及它被挡在哪一层
+ * ## The largest privilege-escalation surface in this use case, and which layer blocks it
  *
- * usecases.md：「请求里携带的 orgId / orgRole / teamId **一律忽略**，
- * 实际授予恒为服务端记录值（I-2）」。这句话有三处落点，缺一处就形同虚设：
+ * usecases.md: "Any orgId / orgRole / teamId carried in the request are **always ignored**;
+ * actual grants are always the server-recorded values (I-2)." This rests on three layers; missing
+ * any one makes it toothless:
  *
- *   ① 契约面   `activateOrgMember.in` 里**根本没有**这三个字段
- *             （「忽略一个字段」是实现纪律，会被忘；「字段不存在」是契约事实）。
- *   ② 用例面   本文件把声明值命名为 `untrustedClaims` 并且**只**交给留痕，
- *             不参与任何一次赋值。
- *   ③ 仓储面   授予值在事务内从 `org_invites` 那一行 SELECT 出来。
- *             这一层才是真正的那一层——前两层都拦不住「有人在仓储里把
- *             INSERT 的第三个参数换成入参」。
- *             `tests/auth/activation-link-tamper-server-authoritative.test.ts`
- *             的反证正是拆掉 ③，断言当场变红。
+ *   1. Contract layer: `activateOrgMember.in` **does not even have** those three fields
+ *      ("ignoring a field" is implementation discipline and gets forgotten; "the field does not
+ *      exist" is a contract fact).
+ *   2. Use-case layer: this file names the claimed values `untrustedClaims` and passes them
+ *      **only** to audit logging, never to any assignment.
+ *   3. Repository layer: granted values are SELECTed inside the transaction from the `org_invites` row.
+ *      This is the real defense -- the first two layers cannot stop someone from swapping the third
+ *      INSERT parameter with an input argument in the repository.
+ *      The counterexample in `tests/auth/activation-link-tamper-server-authoritative.test.ts`
+ *      removes layer 3, and the assertion fails immediately.
  *
- * ## 口令策略复用 phase-00，不另写一份
+ * ## Password policy reuses phase-00, no duplicate
  *
- * `AUTH_POLICY.passwordMinLen` + 弱口令库（O-28 ①）。本文件调用的是与注册**同一个**
- * `domain/auth/password-policy.checkPassword`，不是一份「长度也检查一下」的复制品——
- * 第二份的漂移方向永远是「有人调严了注册那条，激活这条纹丝不动」，
- * 于是组织里最新加入的人反而口令最弱。
+ * `AUTH_POLICY.passwordMinLen` + weak-password dictionary (O-28 #1). This file calls the **same**
+ * `domain/auth/password-policy.checkPassword` as registration, not a "let's also check length"
+ * copy -- a second copy always drifts when someone tightens registration while activation stays
+ * untouched, leaving the newest org members with the weakest passwords.
  *
- * ## 会话
+ * ## Session
  *
- * 契约 `out.sessionId` 非空：激活成功即登录（O-28 ⑤——点击一次性激活链接即足以证明
- * 邮箱所有权，不再二次发信）。所以新账号在这条路径上是 **已验证** 的，
- * 与 `registerWithInvite` 造出的未验证账号不同；那不是不一致，是两条路径证明力不同。
+ * Contract `out.sessionId` is non-empty: successful activation logs the user in immediately
+ * (O-28 #5 -- clicking the one-time activation link already proves email ownership, no second
+ * verification email). Thus new accounts created via this path are **verified**, unlike unverified
+ * accounts from `registerWithInvite`; that is not an inconsistency, it reflects different levels
+ * of proof.
  */
 import type { PasswordHasher, SessionTokenStore, TokenFactory } from "./ports";
 import type { OrgInviteRepository } from "./org-invite-ports";
@@ -45,7 +49,7 @@ export interface ActivateOrgMemberDeps {
   readonly repo: OrgInviteRepository;
   readonly hasher: PasswordHasher;
   readonly sessions: SessionTokenStore;
-  /** 会话 id 工厂。与登录路径同一个端口——两份 id 生成器就是两种可猜测性。 */
+  /** Session id factory. Same port as the login path -- two id generators mean two predictability profiles. */
   readonly tokens: TokenFactory;
   readonly now?: () => Date;
 }
@@ -54,13 +58,13 @@ export interface ActivateOrgMemberInput {
   readonly token: string;
   readonly inboxInviteId?: string;
   readonly mode: "new-account" | "existing-account";
-  /** 仅 `new-account`。⚠ 没有 email：邮箱取自邀请行。 */
+  /** `new-account` only. ⚠ No email: email comes from the invite row. */
   readonly profile: { readonly name: string; readonly password: string } | null;
-  /** 仅 `existing-account`：Guard 已认证过的 userId。 */
+  /** `existing-account` only: userId already authenticated by the Guard. */
   readonly existingUserId: string | null;
   /**
-   * 链接查询串里带来的声明值。**对授予没有任何影响**，只用于安全留痕。
-   * 调用方没带就传三个 null。
+   * Claimed values carried in the link query string. **Zero effect on grants**, used only for
+   * security auditing. Pass three nulls if the caller did not supply them.
    */
   readonly untrustedClaims: UntrustedLinkClaims;
 }
@@ -72,7 +76,7 @@ export interface ActivateOrgMemberOutput {
   readonly teamId: string | null;
   readonly sessionId: string;
   readonly session: LoginOutput;
-  /** 便于接口层记日志；不进响应体。 */
+  /** For interface-layer logging; excluded from the response body. */
   readonly tamperRecorded: boolean;
 }
 
@@ -82,19 +86,19 @@ export async function activateOrgMember(
 ): Promise<ActivateOrgMemberOutput> {
   const now = (deps.now ?? (() => new Date()))();
 
-  // 两个分支的入参是互斥的，且**在拿令牌去查库之前**就判掉。
-  // 反过来（先查库再判形状）会让一个畸形请求也变成一次令牌探测。
+  // The two branches' inputs are mutually exclusive and checked **before** querying the DB with the token.
+  // Doing it the other way (query DB first, then check shape) would let malformed requests act as token probes.
   if (input.mode === "new-account") {
     if (input.profile === null) throw new OrgAdminError("INVITE_NOT_FOUND");
   } else if (input.existingUserId === null) {
     throw new OrgAdminError("INVITE_NOT_FOUND");
   }
 
-  // 口令哈希在事务之外算（与 `registerWithInvite` 同一条理由：bcrypt cost-12 是
-  // 几百毫秒，放进事务就是把邀请行的锁按住那么久，并发激活时逐个串行）。
+  // Compute the password hash outside the transaction (same reason as `registerWithInvite`: bcrypt cost-12
+  // takes hundreds of ms; putting it in the transaction holds the lock on the invite row that long, serializing concurrent activations).
   let newAccount: { userId: string; displayName: string; passwordHash: string } | null = null;
   if (input.mode === "new-account" && input.profile !== null) {
-    // 与注册同一个 `checkPassword`（O-28 ①），不是一份「长度也检查一下」的复制品。
+    // Same `checkPassword` as registration (O-28 #1), not a "let's also check length" copy.
     const rejection = checkPassword(input.profile.password);
     if (rejection !== null) throw new PasswordPolicyError(rejection);
     newAccount = {
@@ -110,15 +114,15 @@ export async function activateOrgMember(
     now,
     newAccount,
     existingUserId: input.mode === "existing-account" ? input.existingUserId : null,
-    // 一路传到仓储，一路只进审计表。它在这条链上出现三次，三次都叫这个名字。
+    // Passed all the way to the repository solely for the audit table. It appears three times in this chain, with the same name each time.
     untrustedClaims: input.untrustedClaims,
   });
 
   if (!result.ok) {
     if (result.reason === "account-mismatch") throw new OrgAdminError("INVITE_ACCOUNT_MISMATCH");
     if (result.reason === "quota-exhausted") throw new OrgAdminError("QUOTA_EXHAUSTED");
-    // ⚠ 四种失效一个码（V10）。`already-member` 是另一回事：它要引导用户去登录，
-    // 而且它不泄露任何「这个组织存在吗」之外的信息——调用者手里本来就有一枚有效令牌。
+    // ⚠ All four invalid states share one code (V10). `already-member` is different: it guides the user to log in,
+    // and leaks nothing beyond "does this org exist" -- the caller already holds a valid token.
     throw new OrgAdminError(
       result.reason === "already-member" ? "INVITE_ALREADY_MEMBER" : "INVITE_NOT_FOUND",
     );
@@ -126,11 +130,11 @@ export async function activateOrgMember(
 
   const grant = result.grant;
 
-  // 会话在事务**之后**签发，而不是之中。
+  // Issue the session **after** the transaction, not inside it.
   //
-  // 会话存在 Redis，事务在 PostgreSQL：把它放进事务里既做不到原子，
-  // 又会让「Redis 挂了」变成「成员没建成」。这里的失败模式是「成员建好了但没拿到会话」，
-  // 用户重新登录一次即可，且 `org_memberships` 里已经有他——这是两种残缺里可恢复的那一种。
+  // Sessions live in Redis while the transaction is in PostgreSQL: putting it inside cannot achieve atomicity,
+  // and would turn "Redis is down" into "member creation failed". Here the failure mode is "member created but no session",
+  // where the user simply logs in again since they are already in `org_memberships` -- the recoverable half of the two partial states.
   const record: SessionRecord = {
     id: deps.tokens.sessionId(),
     userId: grant.userId,
@@ -139,14 +143,15 @@ export async function activateOrgMember(
     expiresAt: now.getTime() + SESSION_TTL_MS,
     revokedAt: null,
     /*
-     * F03 的三个字段。⚠ **这条路径没有采集设备上下文，而这里明说而不是留白。**
+     * Three F03 fields. ⚠ **This path does not collect device context, and states so explicitly rather than leaving them blank.**
      *
-     * 激活是 F10 的用例，它的 `interface` 层没有把 `User-Agent` / 对端地址传下来。
-     * 顺手在这里加参数会改 F10 的用例签名——超出 F03 的范围纪律。
-     * 取兜底值的后果是：通过激活链接建立的那条会话，在「设备与会话」列表里显示
-     * `未知设备`。那是真话（我们确实不知道），而随便填一个 `"Web"` 是假话。
+     * Activation is an F10 use case whose `interface` layer does not pass down `User-Agent` / peer address.
+     * Adding parameters here would change F10's use-case signature -- exceeding F03's scope discipline.
+     * Using fallback values means sessions created via activation links appear as `Unknown device` in
+     * the "Devices & Sessions" list. That is the truth (we genuinely don't know), whereas putting
+     * `"Web"` would be a lie.
      *
-     * ⇒ 登记在 issue #55 上：F10 的激活路径应当和登录一样采集设备上下文。
+     * => Logged on issue #55: F10's activation path should collect device context just like login.
      */
     device: UNKNOWN_DEVICE,
     location: null,
@@ -156,7 +161,7 @@ export async function activateOrgMember(
 
   return {
     userId: grant.userId,
-    // ⚠ 逐字回传服务端记录值。这四个字段没有一个来自 `input`。
+    // ⚠ Echo back the server-recorded values verbatim. None of these four fields comes from `input`.
     orgId: grant.orgId,
     orgRole: grant.orgRole,
     teamId: grant.teamId,

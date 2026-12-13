@@ -4,8 +4,8 @@
  * ## Why the commit is ONE port method and not four
  *
  * The obvious decomposition -- copy artifacts, copy versions, write the local audit event,
- * write the target audit event -- is the wrong one, and the reason is V11④: **两侧都写
- * provenance_events**, and an export whose audit did not land must not have happened.
+ * write the target audit event -- is the wrong one, and the reason is V11④: **both sides must
+ * write `provenance_events`**, and an export whose audit did not land must not have happened.
  *
  * Four methods means four transactions, which means "the copy exists and the trail does not"
  * is a reachable state. Nothing would report it: the rows are there, the response is 200,
@@ -130,7 +130,7 @@ export interface LocalExportRepository {
   /**
    * The copies AND both audit events, or neither. See this file's header.
    *
-   * `ownerDisplayId` is what the target-side mark names -- "来自成员 X 的本地组织". A mark
+   * `ownerDisplayId` is what the target-side mark names -- "from member X's local org". A mark
    * that does not say whose local organization is not attributable, and an unattributable
    * provenance note is the kind nobody acts on.
    */

@@ -1,20 +1,20 @@
 /**
- * `upsertPreset` —— 创建 / 编辑预设（F115 · uc-8-4 UC-23）。
+ * `upsertPreset` -- create / edit a preset (F115 · uc-8-4 UC-23).
  *
- * ⚠ **I-41 两条禁止项由契约形状担保，不是本函数里的一个 if**：`upsertPreset.in`
- *   是 `.strict()` 的 zod schema，只有 `openingPrompt` / `skills` / `agents` 三个
- *   字段——没有任何「预先批准某个高影响动作」或「绕过权限/同意位的检索范围」的
- *   输入位可填。`PRESET_PREAPPROVAL_FORBIDDEN` / `PRESET_SCOPE_BYPASS_FORBIDDEN`
- *   两个错误码因此**目前结构性不可达**：这是刻意的，不是遗漏。等预设真正支持
- *   任何「预配置动作」的输入位时（例如允许预设携带一个批准模板），这两个检查
- *   必须长在那个新输入位旁边，而不是在这里猜一个假字段去挡一个不存在的攻击面。
- *   ZodBodyPipe 的 `.strict()` 校验发生在 interface 层，本函数不重复那一遍。
+ * ⚠ **Both I-41 prohibitions are guaranteed by the contract shape, not an `if` in this function**:
+ *   `upsertPreset.in` is a `.strict()` zod schema with only `openingPrompt` / `skills` / `agents` --
+ *   there is no input slot for "pre-approving a high-impact action" or "bypassing permission/consent
+ *   retrieval scope". `PRESET_PREAPPROVAL_FORBIDDEN` / `PRESET_SCOPE_BYPASS_FORBIDDEN` are therefore
+ *   **structurally unreachable today**: this is intentional, not an omission. Once presets actually
+ *   support a pre-configured action input (e.g., an approval template), those checks must live next
+ *   to that new input rather than guessing a fake field here to guard a nonexistent attack surface.
+ *   `ZodBodyPipe`'s `.strict()` check runs in the interface layer; this function does not repeat it.
  *
- * ## 只有引导师能编写预设
+ * ## Only facilitators can author presets
  *
- * 契约 `err` 只列了 `NO_PROJECT_ROLE`（没有 `NO_WRITE_ROLE`），与 `mutateThread`
- * 的「观察者也好、组员也好，只要不是引导师就拒」不同——预设编写是**引导师专属**
- * 动作（domain.md UC-23 `pre: 引导师`），不是「任意有写权限的角色」。
+ * Contract `err` only lists `NO_PROJECT_ROLE` (no `NO_WRITE_ROLE`), unlike `mutateThread` --
+ * preset authoring is a **facilitator-only** action (`domain.md` UC-23 `pre: facilitator`), not
+ * "any role with write access".
  */
 import type { OrgId } from "../../domain/org-id";
 import type { IdFactory } from "../artifact/ports";
@@ -59,8 +59,8 @@ export async function upsertPreset(
   input: UpsertPresetInput,
 ): Promise<UpsertPresetResult> {
   const membership = await deps.repo.findProjectMembership(input.userId, input.projectId, input.orgId);
-  // uc-8-4 UC-23 `pre: 引导师`——不是「任意持有写权限的角色」，与 `mutateThread` 的
-  // 「观察者除外都行」是两条不同的前置，不合并成一套「谁能写」判断。
+  // uc-8-4 UC-23 `pre: facilitator` -- not "any role with write permission"; distinct from `mutateThread`'s
+  // "anyone except observer" precondition, so do not merge them into one "who can write" check.
   if ((membership?.projectRole ?? null) !== "facilitator") throw new NoProjectRoleError();
 
   const isNew = input.presetId === null;

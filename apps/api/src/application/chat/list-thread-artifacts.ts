@@ -1,10 +1,11 @@
 /**
- * `listThreadArtifacts` —— UC-22：右栏「产物」列表（F114 · uc-8-3 R5 / I-36 / V7）。
+ * `listThreadArtifacts` -- UC-22: right-rail "Artifacts" list (F114 · uc-8-3 R5 / I-36 / V7).
  *
- * ⚠ **草稿仅创建者可见 → 其余 404**（I-36），与其余读路径同一个"不可见与不存在
- * 逐字相同"的出口（I-3）：过滤在这里做（`application` 层），不是发出去再指望前端隐藏。
- * ⚠ 空态返回 `items: []`，不生成伪产出（V7）——这里没有"没有产出时补一条示例行"
- * 的分支，长度为 0 就是长度为 0。
+ * ⚠ **Drafts are visible only to their creator -> 404 for everyone else** (I-36), using the same
+ * "invisible is verbatim identical to nonexistent" exit as all other read paths (I-3): filtering
+ * happens here (`application` layer), rather than shipping drafts and hoping the frontend hides them.
+ * ⚠ Empty state returns `items: []` with no fabricated outputs (V7) -- there is no branch that
+ * inserts a sample row when empty; zero items means length 0.
  */
 import type { OrgId } from "../../domain/org-id";
 import type { LandingModeName } from "../../domain/chat/artifact-landing";
@@ -21,9 +22,9 @@ export interface ThreadArtifactItem {
   readonly pinnedAt: string | null;
   readonly hasSource: boolean;
   /**
-   * 落地来源消息（`chat_artifact_landings.message_id`，NOT NULL 列的直读投影）。
-   * design-delta chat-persona-roundtrip G1a（confirmed 2026-08-18）：前端靠它把
-   * 「本消息的最新保存版」关联起来，签核裁严格 string，不留 nullable 预留。
+   * Source message of the landing (`chat_artifact_landings.message_id`, direct projection of a NOT NULL column).
+   * design-delta chat-persona-roundtrip G1a (confirmed 2026-08-18): the frontend uses this to link
+   * "the latest saved version of this message"; signed off as strict `string`, not nullable.
    */
   readonly messageId: string;
 }
@@ -36,11 +37,11 @@ export interface ListThreadArtifactsInput {
   readonly userId: string;
   readonly orgId: OrgId;
   /**
-   * `null` = 个人线程（人类裁决，2026-08-21）——`resolveVisibility` 按
-   * `projectId === null` 分派到 `resolvePersonalVisibility`（同 `landAsArtifact`
-   * 同一条分派规则，不是这里新发明的）。控制器把缺失的 query 参数归一成 `null`，
-   * 不是 `undefined`——`undefined` 在 `resolveVisibility` 眼里会被误判成"项目
-   * 线程但没传 projectId"，走错分支。
+   * `null` = personal thread (human decision, 2026-08-21) -- `resolveVisibility` dispatches
+   * `projectId === null` to `resolvePersonalVisibility` (same dispatch rule as `landAsArtifact`,
+   * not newly invented here). The controller normalizes a missing query param to `null`, not
+   * `undefined` -- `resolveVisibility` would treat `undefined` as a project thread missing
+   * `projectId` and take the wrong branch.
    */
   readonly projectId: string | null;
   readonly threadId: string;
@@ -61,19 +62,19 @@ export async function listThreadArtifacts(
 
   const rows = await deps.landings.listByThread(orgId, threadId);
   const visible = rows
-    // I-36：草稿仅创建者可见，包括对创建者以外的项目管理员/组织管理员——这里没有
-    // "管理员例外"分支，是刻意的（草稿的仅创建者可见没有角色例外）。
+    // I-36: drafts are visible only to the creator, excluding project/org admins -- there is
+    // intentionally no "admin exception" branch (draft creator-only visibility has no role exceptions).
     .filter((r) => r.mode !== "draft" || r.createdBy === userId);
 
-  // 一个 artifactId 一行。
+  // One row per artifactId.
   //
-  // `landAsArtifact` 现在可以带 `artifactId` 把一次保存写成**同一份 artifact 的下一个
-  // 版本**（同一个 artifactId 因此会有多条 landing 行）。那是同一份产物的版本线，不是
-  // 多份产物——列表里排成 N 行会让「右栏产物」读起来像用户存了 N 份不同的东西。
+  // `landAsArtifact` can now accept `artifactId` to save as the **next version of the same
+  // artifact** (so one artifactId can have multiple landing rows). That is a version line of one
+  // output, not multiple outputs -- listing N rows would make the right rail look like N distinct artifacts.
   //
-  // ⚠ 对本字段存在之前落下的数据这是**恒等变换**：那时每次落地都是一份新 artifact，
-  //   每个 artifactId 恰好一行，去重摘不掉任何一行，`version` 也还是 1。
-  //   行内取**最新**一条（`listByThread` 按 created_at 升序，后来者覆盖）。
+  // ⚠ Identity transform for data landed before this field existed: back then every landing created
+  //   a new artifact, so each artifactId had exactly one row, dedup drops nothing, and `version` stays 1.
+  //   Keeps the **latest** row per artifact (`listByThread` is sorted by created_at ASC; later overwrites earlier).
   const latestByArtifact = new Map<string, (typeof visible)[number]>();
   const versionCount = new Map<string, number>();
   for (const r of visible) {
@@ -85,9 +86,9 @@ export async function listThreadArtifacts(
     artifactId: r.artifactId,
     title: r.title,
     mode: r.mode,
-    // 只有 pinned 才有一个恒为正数的版本号 = 这份 artifact 上的落地次数（每次落地
-    // 恰好产生一个版本，见 `land-as-artifact.ts`）。只落地过一次时是 1，与本行为
-    // 存在之前逐字相同。
+    // Only pinned artifacts have a strictly positive version number = number of landings on this artifact
+    // (each landing produces exactly one version; see `land-as-artifact.ts`). Single landing => 1,
+    // verbatim identical to behavior before this change.
     version: r.mode === "pinned" ? (versionCount.get(r.artifactId) ?? 1) : null,
     pinnedBy: r.mode === "pinned" ? r.createdBy : null,
     pinnedAt: r.mode === "pinned" ? r.createdAt : null,

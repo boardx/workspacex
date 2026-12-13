@@ -1,16 +1,19 @@
 /**
- * `SetPlatformMemberOrgRole`（member-role-management delta，平台级）—— 编排。
+ * `SetPlatformMemberOrgRole` (member-role-management delta, platform level) -- orchestration.
  *
- * 与组织级 `auth/set-org-member-role.ts` 的差别**只有授权面**（平台超管，在 guard 里判完）
- * 与「目标组织必须是可管理的正式组织」这一道前置；落库与「最后一名 admin」判定走的是
- * 同一个 `OrgMemberRepository.changeRole`。
+ * Differs from org-level `auth/set-org-member-role.ts` **only in authorization surface**
+ * (platform superuser, checked in the guard) and the precondition that "target org must be a
+ * manageable formal org"; persistence and the "last admin" check go through the same
+ * `OrgMemberRepository.changeRole`.
  *
- * ⚠ `isManagedOrg` 为 false 与「成员行不存在」都折成 `MEMBER_NOT_FOUND`：本地组织
- *   「对任何他人不可见，包括平台运营」（identity F16），一个专属码会把它的存在性泄露出去。
+ * ⚠ Both `isManagedOrg === false` and "member row does not exist" collapse into
+ *   `MEMBER_NOT_FOUND`: local orgs are "invisible to everyone else, including platform ops"
+ *   (identity F16), and a dedicated code would leak their existence.
  *
- * 审计：写进**目标组织**的 provenance（`orgId` 是目标组织），`detail.layer = "organization"`
- * 与组织级同形，另加 `via: "platform"`——那个组织的 admin 查审计时要看得出这条改动不是
- * 本组织的人做的。`actorId` 是超管本人的 userId，不是一个假的系统身份。
+ * Audit: written to the **target org's** provenance (`orgId` is the target org), with
+ * `detail.layer = "organization"` matching the org-level shape plus `via: "platform"` -- so the
+ * org's admins can see in audit logs that this change was made outside the org. `actorId` is the
+ * superuser's own userId, not a synthetic system identity.
  */
 import type { OrgId } from "../../domain/org-id";
 import type { OrgRoleValue } from "../../domain/auth/org-role-change";

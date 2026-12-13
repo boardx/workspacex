@@ -1,27 +1,31 @@
 /**
- * `getThread` —— 读线程详情，**四视角投影就发生在这里**。
+ * `getThread` -- read thread details; **four-perspective projection happens right here**.
  *
- * ## 观察者降级是「服务端不下发」，不是「前端不渲染」（I-5）
+ * ## Observer downgrade means "server does not send", not "frontend does not render" (I-5)
  *
- * 下面 `messages` 的过滤发生在**取到正文之后、组装响应之前**，返回的数组里
- * 根本没有那几条。这与「返回全部消息、前端按角色隐藏」的区别不是风格问题：
- * 后者的数据已经过网了，任何一个 devtools、任何一次日志采样、任何一个第三方
- * 前端都能拿到它，而界面上什么都看不出来。
+ * The `messages` filter below runs **after fetching bodies and before assembling the response**,
+ * so those entries are completely absent from the returned array. The difference from "returning
+ * all messages and hiding them by role on the frontend" is not stylistic: in the latter case,
+ * the data has already crossed the wire and any devtools, log sampling, or third-party frontend
+ * can read it while the UI shows nothing.
  *
- * 反证在 `tests/chat/observer-downgrade-server-side.test.ts`：删掉过滤那一行，
- * 断言「转写正文不出现在响应 JSON 里」必须当场变红。不红 ⇒ 被测的是前端。
+ * Falsification lives in `tests/chat/observer-downgrade-server-side.test.ts`: removing the filter
+ * line must immediately turn the assertion "transcript body does not appear in response JSON" red.
+ * If it stays green ⇒ the test is only checking the frontend.
  *
- * ## 能力集合是「没有」，不是「有但禁用」
+ * ## Capabilities mean "absent", not "present but disabled"
  *
- * 观察者的 `capabilities` 里不含任何写能力（`CHAT_WRITE_CAPABILITIES` 一个都没有）。
- * 返回一个带 disabled 标记的写能力，等于把授权判定交给客户端执行。
+ * An observer's `capabilities` contain no write capabilities (`CHAT_WRITE_CAPABILITIES` are all absent).
+ * Returning a write capability with a disabled flag delegates authorization enforcement to the client.
  *
- * ## ⚠ 契约缺口（已发现，未擅自修补）
+ * ## ⚠ Contract gap (discovered, not unilaterally patched)
  *
- * `chat.Message` 是 `.strict()` 且**没有正文字段**——没有 `body` / `text`。
- * 于是「一条消息说了什么」在契约上无处安放。本实现把转录卡 / 产物卡的可读文本放进
- * `card`（`usecases.md` 明写「观察者：转录卡与批准卡不在响应体里」，说明 card 是
- * 承载这类内容的地方），正文另需契约补字段。**契约由人改**（ADR-020），此处只登记。
+ * `chat.Message` is `.strict()` and **has no body field** -- no `body` / `text`.
+ * Thus there is nowhere in the contract for "what a message says". This implementation puts
+ * readable text for transcript/artifact cards into `card` (`usecases.md` explicitly states
+ * "Observer: transcript cards and approval cards are absent from the response body", indicating
+ * `card` carries such content); plain message body requires a contract field addition.
+ * **Contracts are changed by humans** (ADR-020); this is only documented here.
  */
 import { chat as C } from "@repo/contracts";
 import type { z } from "zod";
@@ -34,10 +38,10 @@ import { discloseDecided, isDisclosed } from "../security/permission-filter";
 import type { ChatCitationRow, ChatMessageRow, ChatRepository } from "./ports";
 import { resolveVisibility, type ResolveVisibilityDeps } from "./resolve-visibility";
 
-/** 契约派生，绝不另写一份。 */
+/** Derived from the contract; never duplicated. */
 export type GetThreadResult = z.infer<typeof C.operations.getThread.out>;
 
-/** 不可见 —— **与「不存在」是同一个出口**（I-3）。调用方不得区分处理。 */
+/** Not visible -- **same exit as "does not exist"** (I-3). Callers must not distinguish them. */
 export class ThreadNotVisibleError extends Error {
   constructor() {
     super("thread_not_visible");
@@ -52,8 +56,8 @@ export interface GetThreadInput {
   readonly userId: string;
   readonly orgId: OrgId;
   /**
-   * 🔴 #594：`null` = 走个人线程分支（不是「未提供」的占位）。
-   * 控制器把查询参数缺省时也映射成 `null`，见 `chat.controller.ts` 的 `thread()`。
+   * 🔴 #594: `null` = take the personal-thread branch (not a placeholder for "omitted").
+   * The controller also maps an omitted query parameter to `null`; see `thread()` in `chat.controller.ts`.
    */
   readonly projectId: string | null;
   readonly threadId: string;
@@ -64,30 +68,30 @@ export async function getThread(
   input: GetThreadInput,
 ): Promise<GetThreadResult> {
   const outcome = await resolveVisibility(deps, input);
-  // 两种情况一个出口。写成两个错误类型，早晚会有一处把它们映射成两个状态码。
+  // Single exit for both cases. Two error types would eventually be mapped to two different status codes somewhere.
   if (outcome.kind !== "allow") throw new ThreadNotVisibleError();
 
   const { thread, actor } = outcome;
-  // 正文经**同一个门**取出（F02 守卫读路径）。`decision` 是刚刚那次判定的结果——
-  // 不是新造一个 `allowed: true`：那样就是绕过自己的门。
+  // Message bodies are unwrapped through the **same gate** (F02 guarded read path). `decision` is the result just computed --
+  // never a freshly constructed `allowed: true`, which would bypass our own gate.
   const guarded = await deps.chat.findMessages(input.orgId, input.threadId);
   if (guarded === null) throw new ThreadNotVisibleError();
   const disclosed = discloseDecided(guarded, outcome.base);
-  // allowed 已在上面判过，这里到不了；留着是因为 `discloseDecided` 是共用门，
-  // 将来可能有调用方交进来一个拒绝的决定。
+  // `allowed` was already checked above, so this branch is unreachable; kept because `discloseDecided` is a shared gate
+  // and future callers might pass a denied decision.
   if (!isDisclosed(disclosed)) throw new ThreadNotVisibleError();
   const all = disclosed.payload;
 
-  // ⭐ 这一行就是「服务端不下发」。删掉它，观察者降级的断言必须变红。
+  // ⭐ This line is "server does not send". Removing it must turn the observer downgrade assertion red.
   const visible = all.filter((m) =>
     actor.projectRole === "observer" ? observerMayReadMessage(m, thread) : true,
   );
 
   const meta = await deps.chat.findThreadPresentation(input.orgId, input.threadId);
-  // 判定到取数之间线程被删了。仍然走同一个出口——「刚刚还在」不是一个对外可见的状态。
+  // Thread was deleted between authorization and fetch. Still use the same exit -- "just existed" is not an externally visible state.
   if (meta === null) throw new ThreadNotVisibleError();
 
-  // #4227：引用只为**已下发**的 agent 消息取（观察者过滤之后），同一租户、一次批量读。
+  // #4227: Fetch citations only for **emitted** agent messages (after observer filtering), same tenant, single batch read.
   const agentIds = visible.filter((m) => m.authorKind === "agent").map((m) => m.id);
   const citationRows = agentIds.length > 0 && deps.chat.findCitationsForMessages
     ? await deps.chat.findCitationsForMessages(input.orgId, agentIds)
@@ -107,15 +111,15 @@ export async function getThread(
       lastActivityAt: meta.lastActivityAt,
       version: meta.version,
     },
-    // 逐字段构造，不 spread 数据库行：spread 会让「某天有人给 SELECT 加了一列」
-    // 变成「响应里多了一个没人决定要公开的字段」（F03 personal-layer-summary 同理）。
+    // Construct field by field without spreading DB rows: spreading turns "someone added a column to SELECT"
+    // into "the response now exposes a field nobody decided to make public" (same as F03 personal-layer-summary).
     messages: visible.map((m) => toMessage(m, byMessage.get(m.id) ?? [])),
     rightTabs: rightTabs(visible),
-    // 🔴 #594：个人线程（`thread.projectId === null`）不经 `capabilitiesFor`——
-    // 它按 `ProjectRole` 分派，个人线程的 `actor.projectRole` 恒为 `null`，
-    // 传进去只会拿到 `[]`（`capabilitiesFor(null)` 的既有语义是「无角色 = 无能力」，
-    // 这里的 `null` 却是「这个维度不适用」，两种 `null` 不该共用一个分支）。
-    // 能走到这一行说明 `resolveVisibility` 已经判过创建者身份，见 `resolvePersonalVisibility`。
+    // 🔴 #594: Personal threads (`thread.projectId === null`) do not go through `capabilitiesFor` --
+    // it dispatches on `ProjectRole`, and a personal thread's `actor.projectRole` is always `null`,
+    // which would yield `[]` (`capabilitiesFor(null)` has existing semantics of "no role = no capabilities",
+    // whereas `null` here means "this dimension does not apply"; the two `null`s must not share a branch).
+    // Reaching this line means `resolveVisibility` already verified creator identity; see `resolvePersonalVisibility`.
     capabilities: thread.projectId === null
       ? [...PERSONAL_THREAD_CAPABILITIES]
       : capabilitiesFor(actor.projectRole),
@@ -129,17 +133,17 @@ function toMessage(row: ChatMessageRow, citations: readonly ChatCitationRow[]): 
     agentId: row.agentId,
     skill: null,
     thinkingSummary: null,
-    // ⭐ I-13：与线程卡的「N 条待复核」**同一个函数**。这里若写成 `[]` 或就地判一次
-    //   `row.reviewPending`，两处数值就变成「碰巧相等」，而碰巧会在下一次改动时结束。
+    // ⭐ I-13: **Same function** as the thread card's "N pending review". Writing `[]` or checking `row.reviewPending`
+    //   inline here would make the two numbers match only by coincidence, which breaks on the next edit.
     badges: messageBadges(row),
     citations: citations.map(toCitation),
     toolCallSummary: null,
-    // 转录卡 / 产物卡的可读内容。见文件头「契约缺口」：正文目前只能经由它出现。
+    // Readable content for transcript/artifact cards. See "Contract gap" in the file header: body can only surface via `card` for now.
     card: row.body,
   };
 }
 
-/** `chat_citations` 行 → 契约 `Citation`（带 `citationId`，前端 `openCitation` 据此上报定位）。逐字段构造。 */
+/** `chat_citations` row -> contract `Citation` (with `citationId`, used by frontend `openCitation` to report locate). Constructed field by field. */
 function toCitation(c: ChatCitationRow): z.infer<typeof C.Citation> {
   return {
     citationId: c.citationId,
@@ -150,11 +154,11 @@ function toCitation(c: ChatCitationRow): z.infer<typeof C.Citation> {
 }
 
 /**
- * 右栏恒五个标签，计数等于各自列表长度（I-20）。
+ * The right rail always has five tabs, each with a count equal to its list length (I-20).
  *
- * ⚠ 观察者那边的 `transcript` 计数是**真实的 0**（它一条转写都拿不到），
- *   不是把非零的数字擦成 0。两者在响应上一样，在含义上相反：后者是伪装，
- *   而伪装出来的 0 会让「计数与列表长度一致」这条不变量变成一句空话。
+ * ⚠ For observers, the `transcript` count is a **real 0** (they receive zero transcripts),
+ *   not a non-zero number masked to 0. They look identical in the response, but mean the
+ *   opposite: masking turns the "count equals list length" invariant into an empty promise.
  */
 function rightTabs(visible: readonly ChatMessageRow[]): GetThreadResult["rightTabs"] {
   const transcript = visible.filter((m) => m.rawTranscript).length;
@@ -165,6 +169,6 @@ function rightTabs(visible: readonly ChatMessageRow[]): GetThreadResult["rightTa
     artifact: 0,
     material: 0,
   };
-  // 标签**不隐藏**，计数为 0 也在（V14）。所以是遍历枚举，不是遍历有数据的那些。
+  // Tabs are **never hidden**, even when count is 0 (V14). Iterate the enum, not only keys with data.
   return C.RightTab.options.map((tab) => ({ tab, count: counts[tab], failed: false }));
 }

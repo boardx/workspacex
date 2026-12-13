@@ -27,13 +27,14 @@ export interface ProjectMembershipRow {
 }
 
 /**
- * #4584：非工作坊容器（#4615 起只有 `general`）里，调用者的身份（`general_project_members`，
- * 两档）。与 `ProjectMembershipRow` 同一性质——判定**据以做出**的
- * 身份数据，不是内容。`containerKind` 显式带出，项目层据此收窄到非工作坊白名单。
+ * #4584: Caller's identity in a non-workshop container (only `general` since #4615) from
+ * `general_project_members` (two tiers). Same nature as `ProjectMembershipRow` -- identity data
+ * **used to make** access decisions, not content. `containerKind` is carried explicitly so the
+ * project layer can narrow to the non-workshop allowlist.
  */
 export interface NonWorkshopStandingRow {
   readonly containerKind: NonWorkshopContainerKind;
-  /** `null` = 容器存在、但调用者不在名单上。 */
+  /** `null` = container exists, but caller is not on its member list. */
   readonly memberRole: NonWorkshopMemberRole | null;
 }
 
@@ -72,49 +73,54 @@ export interface ObjectRef {
    * exactly the reason `capability` is: an organization's export is not gated by an
    * `acl_bindings` row. Handing one to `authorizeBatch` would find no binding, fall back to
    * the permissive default scope, and produce a normal-looking "allowed" for anybody in the
-   * organization -- which is the opposite of "仅管理员可导出" (O-29 ③). Keeping it out of
+   * organization -- which is the opposite of "admin-only export" (O-29 ③). Keeping it out of
    * `AclObjectRef` makes that a compile error instead of a silent grant; the rule that does
    * apply lives in `domain/auth/org-lifecycle.ts` and reaches the payload through
    * `discloseDecided`.
    */
   /**
-   * ⚠ `interview` 由 F80 加入，理由与 `capability` / `organization` **完全同型**：
-   * 一场访谈是租户内容（标题即内容），所以它必须走 `permission-filter` 这道唯一的门；
-   * 但它的可见性**不来自 `acl_bindings`** —— 它是「创建者 + 显式协作者
-   * （+ 项目非空时的项目成员）」两种投影，规则在 `domain/interview/scope.ts`。
+   * ⚠ `interview` added by F80 for the **exact same reason** as `capability` / `organization`:
+   * an interview is tenant content (its title is content), so it must pass through
+   * `permission-filter`; however its visibility does **not** come from `acl_bindings` -- it is
+   * projected from "creator + explicit collaborators (+ project members when project is non-null)",
+   * defined in `domain/interview/scope.ts`.
    *
-   * 把它排除在 `AclObjectRef` 之外，就是把「顺手交给 authorizeBatch 判一下」
-   * 变成**编译错误**而不是一次找不到绑定、于是退回宽松默认 scope 的静默放行 ——
-   * 对一场只有创建者能看的独立访谈，那种放行就是 I-31 被彻底作废。
+   * Keeping it out of `AclObjectRef` turns "casually passing it to authorizeBatch" into a
+   * **compile error** rather than a silent grant from falling back to the permissive default
+   * scope when no binding is found -- which would completely defeat I-31 for a creator-only
+   * standalone interview.
    */
   /**
-   * ⚠ `subject` 由 F97 加入，理由与 `interview` **完全同型**：一个访谈/观察对象是
-   * 租户内容（联系方式、背景与要问什么均属未发布的研究意图），必须走
-   * `permission-filter`；但它同样**没有 `acl_bindings` 行**——可见性规则在
-   * `domain/interview/subject-visibility.ts`（创建者 + 本组所属项目的非观察者成员）。
+   * ⚠ `subject` added by F97 for the **exact same reason** as `interview`: an interview/
+   * observation subject is tenant content (contact info, background, and planned questions are
+   * unpublished research intent) and must pass through `permission-filter`, yet it also has
+   * **no `acl_bindings` rows** -- visibility lives in `domain/interview/subject-visibility.ts`
+   * (creator + non-observer members of the group's project).
    *
-   * 排除在 `AclObjectRef` 之外的理由不变：不这样做，`authorizeBatch` 会对一个
-   * 没有绑定行的对象找不到绑定、退回宽松默认 scope，让**观察者也能读对象表**——
-   * 这正是 R5「观察者不可读对象表」被作废的样子。
+   * Same reason to exclude it from `AclObjectRef`: otherwise `authorizeBatch` would find no
+   * binding, fall back to the permissive default scope, and let **observers read the subjects
+   * table** -- directly breaking R5 ("observers cannot read the subjects table").
    */
   /**
-   * ⚠ `feedback` 由 FB-2 加入，理由与 `interview` / `subject` **完全同型**：
-   * 一条反馈的**正文**是租户内容（它经常逐字包含客户名、内部流程、未发布的判断），
-   * 所以它必须走 `permission-filter` 这道唯一的门；但它同样**没有 `acl_bindings` 行**
-   * ——可见性规则是 D3（2026-08-15 人类裁决）「正文仅管理员与提交人」，
-   * 落在 `domain/feedback/product-feedback.ts` 的 `canReadDetail`。
+   * ⚠ `feedback` added by FB-2 for the **exact same reason** as `interview` / `subject`:
+   * a feedback item's **body** is tenant content (often containing customer names, internal
+   * workflows, or unpublished judgments verbatim), so it must pass through `permission-filter`;
+   * yet it also has **no `acl_bindings` rows** -- visibility is D3 (2026-08-15 human ruling:
+   * "body visible only to admins and the submitter"), implemented in `canReadDetail` in
+   * `domain/feedback/product-feedback.ts`.
    *
-   * 把它排除在 `AclObjectRef` 之外，就是把「顺手交给 authorizeBatch 判一下」变成
-   * **编译错误**而不是一次找不到绑定、于是退回宽松默认 scope 的静默放行——
-   * 对反馈正文，那种放行等于 D3 被彻底作废（全组织都读到了别人的正文，
-   * 而界面看起来一切正常）。
+   * Keeping it out of `AclObjectRef` turns "casually passing it to authorizeBatch" into a
+   * **compile error** rather than a silent grant from falling back to the permissive default
+   * scope -- which would completely defeat D3 (the whole org reading others' feedback bodies
+   * while the UI looks completely normal).
    */
   /**
-   * ⚠ `feedback_draft` 由 UC-17.8 B1.7 加入，理由与 `feedback` **完全同型**：草稿上的附件
-   * 字节是租户内容，必须走 `permission-filter` 这道门；但草稿**没有 `acl_bindings` 行**，
-   * 也不适用 D3（草稿是 owner 私有物，连管理员也看不到）——可见性规则只有一条
-   * 「owner 本人」，落在 `application/feedback/drafts/draft-attachment-decision.ts`。
-   * 排除在 `AclObjectRef` 之外的理由不变。
+   * ⚠ `feedback_draft` added by UC-17.8 B1.7 for the **exact same reason** as `feedback`: draft
+   * attachment bytes are tenant content and must pass through `permission-filter`, yet drafts
+   * have **no `acl_bindings` rows** and do not follow D3 (drafts are owner-private, invisible
+   * even to admins) -- the sole visibility rule is "owner only", in
+   * `application/feedback/drafts/draft-attachment-decision.ts`. Same reason to exclude from
+   * `AclObjectRef`.
    */
   readonly kind:
     | AclObjectRef["kind"]
@@ -151,15 +157,17 @@ export interface IdentityRepository {
   findOrganization(orgId: OrgId): Promise<OrganizationRow | null>;
   findOrgMembership(userId: string, orgId: OrgId): Promise<OrgMembershipRow | null>;
   /**
-   * 工作坊四角色身份（`project_memberships`）。⚠ 只有工作坊有这张表的行（F128 复合外键）；
-   * 工作坊专属机制（议程、分组、看板、邀请、录音……）直接读它，所以它对两类非工作坊容器
-   * 继续答 `null`——那正是它们对两类容器保持关闭的方式。要问「这个人在这个项目里站在哪一层」
-   * 用 `authorize()`（`application/identity/project-layer.ts`），不要各自拼。
+   * Four-role workshop identity (`project_memberships`). ⚠ Only workshops have rows in this table
+   * (F128 composite FK); workshop-only mechanisms (agenda, groups, board, invites, recording, ...)
+   * read it directly, so it continues to return `null` for non-workshop containers -- which is
+   * how those mechanisms stay closed for them. To ask "what tier does this person hold in this
+   * project", use `authorize()` (`application/identity/project-layer.ts`) rather than ad-hoc checks.
    */
   findProjectMembership(userId: string, projectId: string, orgId: OrgId): Promise<ProjectMembershipRow | null>;
   /**
-   * #4584：该项目若是非工作坊（`general`）容器，返回调用者在其名单上的档位；工作坊或不存在 ⇒ `null`。
-   * 只由 `application/identity/project-layer.ts` 调用（`authorize()` 的项目层单一来源）。
+   * #4584: If the project is a non-workshop (`general`) container, returns the caller's tier on
+   * its member list; workshop or nonexistent => `null`.
+   * Called only by `application/identity/project-layer.ts` (single source for `authorize()`'s project layer).
    */
   findNonWorkshopStanding(userId: string, projectId: string, orgId: OrgId): Promise<NonWorkshopStandingRow | null>;
   /**

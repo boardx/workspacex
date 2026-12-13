@@ -1,15 +1,18 @@
 /**
- * 项目中枢 B3-T5（#4499）`addNonWorkshopMember` —— 把组织成员加进研究项目 / 用户洞察，或改档。
+ * Project Hub B3-T5 (#4499) `addNonWorkshopMember` -- adds an org member to a research project /
+ * user insight project, or updates their tier.
  *
- * 门：`authorizeNonWorkshopMember(…, "manage")`（owner；空 owner 时组织 lead/admin 可加第一位）。
- * 目标人必须是组织成员 ⇒ 否则 `ORG_ROLE_INSUFFICIENT`（契约头注：不为它新增码）。
- * 归档：先读 `container.status`（用例层投影），写入再撞 F124 策略兜底（仓储翻译成 `archived`）。
- * 审计：`role-changed` / `membership`（复合 id `${projectId}:${userId}`），同 `add-project-member.ts`。
- * 通知（#4787）：加人成功后**尽力而为**地告诉被加的人（`notifier`，站内通知 + 邮件）——失败只记日志，
- * 绝不让一次已经写入的加人变成失败。自己加自己不通知。
+ * Gate: `authorizeNonWorkshopMember(…, "manage")` (owner; when no owner exists, org lead/admin may
+ * add the first one). Target must be an org member ⇒ otherwise `ORG_ROLE_INSUFFICIENT` (contract
+ * header: no new code added for this).
+ * Archived: reads `container.status` first (use-case projection), with F124 policy as DB fallback
+ * on write (repository translates to `archived`).
+ * Audit: `role-changed` / `membership` (composite id `${projectId}:${userId}`), same as `add-project-member.ts`.
+ * Notification (#4787): **best-effort** notification to the added user (`notifier`, in-app + email) --
+ * failures are logged only and never fail an already-persisted addition. Self-addition does not notify.
  *
- * ⚠ 本用例的组织成员门没有放宽：目标不是组织成员仍是 `ORG_ROLE_INSUFFICIENT`。
- *   「对方还不是组织成员」的路径是邮箱邀请 / 邀请链接（`accept-project-invitation.ts`）。
+ * ⚠ The org-member gate here is not relaxed: non-org-member targets still get `ORG_ROLE_INSUFFICIENT`.
+ *   The path for "not yet an org member" is email invitation / invite link (`accept-project-invitation.ts`).
  */
 import type { ProvenanceWriter } from "../provenance/ports";
 import { ProjectError } from "./errors";
@@ -19,7 +22,7 @@ import type { ProjectMemberAddedNotifier } from "./project-invitation-ports";
 
 export interface AddNonWorkshopMemberDeps extends NonWorkshopMemberDeps {
   readonly provenance: ProvenanceWriter;
-  /** 可选：未接线（多数单测）就不通知。 */
+  /** Optional: when unwired (most unit tests), skips notification. */
   readonly notifier?: ProjectMemberAddedNotifier;
   readonly log?: (message: string, detail: Record<string, unknown>) => void;
 }

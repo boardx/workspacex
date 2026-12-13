@@ -5,11 +5,11 @@
  * ## Why expiry is detected here, on read, rather than pushed by `advanceAgendaSegment`
  *
  * The acceptance criteria (UC-1.4 R4 / F127 notes) require the failure to be enforced by the
- * SERVER, "不依赖前端/轮询" -- not by front-end hiding and not by a client poll loop. That
- * requirement is about who decides, not about which direction the write happens: a decision
- * made by the server on every request, using the segment's actual current state, is exactly
- * as "server-enforced" as one pushed out at the moment `advanceAgendaSegment` runs -- the
- * caller can never observe stale access either way, since there is no interval between "the
+ * SERVER, "independent of frontend/polling" -- not by front-end hiding and not by a client poll
+ * loop. That requirement is about who decides, not about which direction the write happens: a
+ * decision made by the server on every request, using the segment's actual current state, is
+ * exactly as "server-enforced" as one pushed out at the moment `advanceAgendaSegment` runs --
+ * the caller can never observe stale access either way, since there is no interval between "the
  * segment ended" and "the next request against it is judged against that fact".
  *
  * The alternative -- have `advanceAgendaSegment` push revocations -- is deliberately NOT

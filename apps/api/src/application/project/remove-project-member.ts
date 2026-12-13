@@ -1,9 +1,9 @@
 /**
  * UC-P9 `removeProjectMember`.
  *
- * ⚠ 移除的是**成员关系**，不是任何内容——与 Q-9「不提供删除项目」不冲突。
- * ⚠ 「移除最后一名引导师 / 最后一名 `isHost`」**未裁**（uc-00-3 E6，`isHost` 在库里是
- *   无约束布尔）→ 本操作**不为它设失败码**，本函数不自行拦这个情形。
+ * ⚠ Removes only the **membership**, never any content -- no conflict with Q-9 ("no project deletion").
+ * ⚠ "Removing the last facilitator / last `isHost`" is **undecided** (uc-00-3 E6; `isHost` is an unconstrained boolean
+ *   in the DB) -> this operation defines **no failure code** for it and does not block this case on its own.
  */
 import type { OrgId } from "../../domain/org-id";
 import type { IdentityRepository } from "../identity/ports";

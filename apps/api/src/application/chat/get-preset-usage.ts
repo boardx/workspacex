@@ -1,18 +1,17 @@
 /**
- * `getPresetUsage` —— 读预设使用计数（F115 · uc-8-4 UC-26 · I-38）。
+ * `getPresetUsage` -- read preset usage count (F115 / uc-8-4 UC-26 / I-38).
  *
- * ⚠ `usageCount` 恒等于**真实实例数**，不按下发人数估算——本函数不做任何计算，
- *   只把 `chatPresets.listPresetInstances` 的结果交给
- *   `domain/chat/preset-usage.ts` 的 `presetUsageCount()`（全仓唯一算它的地方，
- *   同 F110 `agentPanelCounts()` 的纪律）。
+ * ⚠ `usageCount` always equals the **actual instance count**, never estimated from recipient count -- this function
+ *   performs no calculation itself, passing `chatPresets.listPresetInstances` results to `presetUsageCount()` in
+ *   `domain/chat/preset-usage.ts` (the sole place computing it across the repo, same discipline as F110 `agentPanelCounts()`).
  *
- * ## 可见性判定
+ * ## Visibility check
  *
- * 契约 `getPresetUsage` 的 `pre` 写的是「过 UC-0」，但 UC-0（`resolveVisibility`）
- * 的签名是按**线程**判定的，而预设不是线程——它没有 `threadId` 可过。这里退而
- * 求其次，按「是否为本项目成员」判定（与预设编写/下发要求引导师不同，读用量
- * 对任意项目角色开放，因为契约没有把它限定为引导师专属）。
- * ⚠ 这是本函数对一处契约措辞歧义的具体选择，不是重新发明一套可见性系统。
+ * Contract `getPresetUsage.pre` says "pass UC-0", but UC-0 (`resolveVisibility`) is keyed by **thread**, whereas a
+ * preset is not a thread and has no `threadId`. As a pragmatic fallback, we check "is the caller a member of this
+ * project" (unlike authoring/dispatching presets, which requires facilitator, reading usage is open to any project role
+ * since the contract does not restrict it to facilitators).
+ * ⚠ This is a concrete resolution of an ambiguity in the contract wording, not a separate visibility system.
  */
 import type { OrgId } from "../../domain/org-id";
 import { presetUsageCount } from "../../domain/chat/preset-usage";

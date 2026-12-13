@@ -1,32 +1,34 @@
 /**
- * 通用项目邀请（#4787）· 受邀人一侧的三个用例：预览 / 已登录接受 / 匿名激活（全新用户）。
+ * General project invitations (#4787) · three invitee-side use cases: preview / logged-in accept / anonymous activate (brand-new user).
  *
- * ## 授予组织成员资格的只有两处（其余入口的组织成员门一律不放宽）
+ * ## Only two places grant org membership (all other entry points keep their org-member gate strict)
  *
- *   ① `activateProjectInvitation`  全新用户（没有账号、不在组织里）：建账号 + 组织成员 + 项目 collaborator
- *   ② `acceptProjectInvitation`    已登录、但还不是项目所在组织成员的用户：组织成员 + 项目 collaborator
+ *   ① `activateProjectInvitation`  brand-new user (no account, not in org): create account + org membership + project collaborator
+ *   ② `acceptProjectInvitation`    logged-in user not yet a member of the project's org: org membership + project collaborator
  *
- * 两处授予的组织角色都是 `INVITED_ORG_ROLE`（`consultant`：四种组织角色里没有任何管理职能的一档——
- * `admin` 管全组织、`lead` 能创建 / 管理项目、`compliance` 能进审计链与合规运营入口，都比它多）。
- * 项目角色恒为 `collaborator`。两个值都不来自请求。`addNonWorkshopMember` / `acceptProjectInvite`
- * 的「目标必须已是组织成员」门没有动。
+ * Both grant `INVITED_ORG_ROLE` (`consultant`: the only one of the four org roles without any management privileges --
+ * `admin` manages the whole org, `lead` can create/manage projects, `compliance` accesses audit trails and compliance ops).
+ * The project role is always `collaborator`. Neither value comes from the request. The "target must already be an org member"
+ * gate in `addNonWorkshopMember` / `acceptProjectInvite` is untouched.
  *
- * ## 复用 `activateOrgMember` 的账号创建与入会内部件，不另造一套注册
+ * ## Reuse `activateOrgMember`'s account-creation and onboarding internals; do not build a second registration flow
  *
- * 口令策略（同一个 `checkPassword`）、用户 id（`newUserId`）、慢哈希在事务之外算、会话在事务**之后**签发
- * （`issueInvitationSession`，Redis 挂了 ⇒ 账号与成员已建好但没拿到会话，重新登录即可恢复——两种残缺里
- * 可恢复的那一种）。`credentials` / `org_memberships` 的两条 INSERT 在仓储里（组织邀请那两条是内联在它的
- * 仓储里、没有可复用的函数，这里按同一组列写同样的两条）。
+ * Password policy (same `checkPassword`), user id (`newUserId`), slow hash computed outside the transaction, session issued
+ * **after** the transaction (`issueInvitationSession`; if Redis is down ⇒ account and membership are created without a session,
+ * recoverable by logging in -- the recoverable one of the two partial-failure modes). The two INSERTs into `credentials` /
+ * `org_memberships` live in the repository (the org-invite ones are inline in its repository with no reusable helper, so we
+ * write the same two INSERTs over the same columns here).
  *
- * ## 邮箱验证
+ * ## Email verification
  *
- *   · 邮箱邀请：令牌经邮件到达 ⇒ 邮箱所有权已证明 ⇒ 账号直接是已验证的，立即返回会话。
- *   · 链接邀请：邮箱由受邀人自填，**没有**所有权证明 ⇒ 走既有的邮箱验证流程（未验证账号不能登录，
- *     `login.ts` 的 `EMAIL_NOT_VERIFIED`），验证邮件在同一事务里入队，**不返回会话**。
+ *   · Email invite: token arrived via email ⇒ email ownership proven ⇒ account is immediately verified and a session is returned.
+ *   · Link invite: email is self-entered with **no** ownership proof ⇒ goes through the existing email verification flow
+ *     (unverified accounts cannot log in, `EMAIL_NOT_VERIFIED` in `login.ts`), verification email is enqueued in the same
+ *     transaction, and **no session is returned**.
  *
- * ## 失效只有一种说法
+ * ## Single failure reason for invalid tokens
  *
- * 令牌不存在 / 过期 / 撤销 / 已用 / 被取代 ⇒ `INVITATION_INVALID`（预览是 `valid: false`），不区分。
+ * Token nonexistent / expired / revoked / used / superseded ⇒ `INVITATION_INVALID` (preview returns `valid: false`), indistinguishable.
  */
 import { projectInvitation as C } from "@repo/contracts";
 import type { z } from "zod";
@@ -55,7 +57,7 @@ type ActivateOut = z.infer<typeof C.operations.activateProjectInvitation.out>;
 
 const clock = (deps: { now?: () => Date }) => (deps.now ?? (() => new Date()))();
 
-/* ───────────────────────── 预览（匿名可调） ───────────────────────── */
+/* ───────────────────────── Preview (anonymous callable) ───────────────────────── */
 
 export interface PreviewProjectInvitationDeps {
   readonly invitations: ProjectInvitationRepository;
@@ -64,7 +66,7 @@ export interface PreviewProjectInvitationDeps {
 
 export async function previewProjectInvitation(
   deps: PreviewProjectInvitationDeps,
-  input: { readonly token: string; /** 带会话时的登录用户；匿名为 null。 */ readonly viewerUserId: string | null },
+  input: { readonly token: string; /** Logged-in user when a session is present; null when anonymous. */ readonly viewerUserId: string | null },
 ): Promise<PreviewOut> {
   const invalid: PreviewOut = { valid: false, kind: null, projectName: null, inviterName: null, invitedEmail: null, nextStep: null };
   const found = await deps.invitations.lookup(hashInvitationToken(input.token), clock(deps), input.viewerUserId);
@@ -91,7 +93,7 @@ export async function previewProjectInvitation(
   };
 }
 
-/* ───────────────────────── 已登录接受 ───────────────────────── */
+/* ───────────────────────── Logged-in accept ───────────────────────── */
 
 export interface AcceptProjectInvitationDeps {
   readonly invitations: ProjectInvitationRepository;
@@ -100,7 +102,7 @@ export interface AcceptProjectInvitationDeps {
   readonly now?: () => Date;
 }
 
-/** 审计：尽力而为。加入已经提交，审计写失败只记日志，不把一次成功的加入变成失败。 */
+/** Audit: best-effort. Membership is already committed; audit write failure is logged without turning a successful join into a failure. */
 async function auditJoin(
   deps: { provenance?: ProvenanceWriter; log?: (m: string, d: Record<string, unknown>) => void },
   input: { orgId: string; projectId: string; userId: string; joinedOrg: boolean },
@@ -156,15 +158,15 @@ export async function acceptProjectInvitation(
   return { projectId: out.projectId, orgId: out.orgId, joinedOrg: out.joinedOrg, alreadyMember: out.alreadyMember };
 }
 
-/* ───────────────────────── 匿名激活（全新用户） ───────────────────────── */
+/* ───────────────────────── Anonymous activation (brand-new user) ───────────────────────── */
 
 export interface ActivateProjectInvitationDeps {
   readonly invitations: ProjectInvitationRepository;
   readonly hasher: PasswordHasher;
   readonly sessions: SessionTokenStore;
-  /** 会话 id 工厂。与登录路径同一个端口——两份 id 生成器就是两种可猜测性。 */
+  /** Session id factory. Same port as the login path—two id generators mean two predictability profiles. */
   readonly tokens: TokenFactory;
-  /** 既有邮箱验证流程的令牌编码器（链接邀请的验证邮件用它）。 */
+  /** Token encoder from the existing email-verification flow (used for verification emails on link invitations). */
   readonly verificationTokens: EmailVerificationTokenCodec;
   readonly provenance?: ProvenanceWriter;
   readonly log?: (message: string, detail: Record<string, unknown>) => void;
@@ -177,12 +179,12 @@ export async function activateProjectInvitation(
 ): Promise<ActivateOut> {
   const now = clock(deps);
 
-  // 与注册 / 组织激活同一个 `checkPassword`；在查库之前判，口令太弱不会被折成「邀请失效」。
+  // Same `checkPassword` as registration / org activation; check before DB lookup so a weak password isn't collapsed into "invitation invalid".
   const rejection = checkPassword(input.password);
   if (rejection !== null) throw new PasswordPolicyError(rejection);
 
-  // 链接邀请的自填邮箱。邮箱邀请忽略它（仓储取邀请行里的邮箱）。形状不对先记下，
-  // 仓储说「需要邮箱」时再报 EMAIL_INVALID（而不是无条件报——邮箱邀请根本不看这个字段）。
+  // Self-entered email for link invitations. Ignored for email invitations (repo reads email from the invitation row). Record malformed shape now,
+  // and only return EMAIL_INVALID if the repo says "email required" (instead of unconditionally—email invitations never inspect this field).
   const supplied = input.email === null ? "" : input.email.trim();
   const normalized = supplied === "" ? null : normalizeInviteEmail(supplied);
   const emailInvalid = normalized !== null && !isPlausibleEmail(normalized);
@@ -195,7 +197,7 @@ export async function activateProjectInvitation(
     now,
     userId,
     displayName: input.name,
-    // 慢哈希在事务之外算（几百毫秒不该按住邀请行的锁）。
+    // Compute slow hash outside the transaction (hundreds of ms shouldn't hold the lock on the invitation row).
     passwordHash: await deps.hasher.hash(input.password),
     linkEmail,
     verification: {
@@ -224,7 +226,7 @@ export async function activateProjectInvitation(
   await auditJoin(deps, { orgId: result.orgId, projectId: result.projectId, userId: result.userId, joinedOrg: true });
 
   if (!result.emailVerified) {
-    // 链接邀请：账号未验证、登录处是死路，直到验证邮件被点开。不发会话。
+    // Link invitation: account is unverified and login is blocked until the verification email is clicked. Do not issue a session.
     return {
       userId: result.userId,
       orgId: result.orgId,
@@ -235,8 +237,8 @@ export async function activateProjectInvitation(
     };
   }
 
-  // 会话在事务**之后**签发：会话存在 Redis，事务在 PostgreSQL，放进事务里既做不到原子，
-  // 又会让「Redis 挂了」变成「成员没建成」。
+  // Issue session **after** the transaction: sessions live in Redis while the transaction is in PostgreSQL; putting it inside isn't atomic
+  // and would turn "Redis is down" into "membership wasn't created".
   const record: SessionRecord = {
     id: deps.tokens.sessionId(),
     userId: result.userId,
@@ -244,7 +246,7 @@ export async function activateProjectInvitation(
     issuedAt: now.getTime(),
     expiresAt: now.getTime() + SESSION_TTL_MS,
     revokedAt: null,
-    // 同 activate-org-member.ts 的 F03 说明：这条路径没有采集设备上下文，如实兜底而不是编一个 "Web"。
+    // Same F03 note as activate-org-member.ts: this path does not collect device context; fall back honestly instead of fabricating "Web".
     device: UNKNOWN_DEVICE,
     location: null,
     lastActiveAt: now.getTime(),

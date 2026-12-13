@@ -1,10 +1,12 @@
 /**
- * #4615（PROP-PROJECT-WORKSPACE-001 §3.2）白板便签 / 文本块 → 证据单元（`source_kind = whiteboard_note`）。
+ * #4615 (PROP-PROJECT-WORKSPACE-001 §3.2) Whiteboard sticky notes / text blocks → evidence units (`source_kind = whiteboard_note`).
  *
- * 粒度：**一张便签 / 一个文本块一条**（`sourceRef = <boardId>:<objectId>`——对象 id 只在一块白板内唯一，
- * 幂等键 `(org_id, source_kind, source_ref)` 因此带上白板 id）。摘录经 `clipExcerpt`（≤ 280）；
- * `resourceTitle` = 白板名；`locator.ordinal` = 白板上的阅读顺序；说话人 = 作者显示名，拿不到就 null（不猜）。
- * 空白便签跳过（`upsertAll` 对空摘录不写）。只采白板上**活着**的对象（已删除的不在快照读出的集合里）。
+ * Granularity: **one sticky note / text block per unit** (`sourceRef = <boardId>:<objectId>` --
+ * object ids are only unique within a board, so the idempotency key `(org_id, source_kind, source_ref)`
+ * includes the board id). Excerpts go through `clipExcerpt` (≤ 280); `resourceTitle` = board name;
+ * `locator.ordinal` = reading order on the board; speaker = author display name, or `null` if
+ * unavailable (no guessing). Blank notes are skipped (`upsertAll` skips empty excerpts). Collects
+ * only **live** objects on the board (deleted objects are absent from the snapshot).
  */
 import type { UpsertEvidenceCommand } from "../project-evidence-ports";
 import { clipExcerpt, disclosedOrNull, EMPTY_RESULT, upsertAll, type CollectorDeps, type CollectorInput, type CollectResult } from "./shared";

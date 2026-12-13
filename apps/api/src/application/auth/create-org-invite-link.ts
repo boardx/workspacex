@@ -19,7 +19,7 @@ export interface CreateOrgInviteLinkDeps {
 
 export interface CreateOrgInviteLinkInput {
   readonly orgId: OrgId;
-  /** Guard 认证过的调用者；组织角色由 identity 侧解析传入（invite-org-member 同款）。 */
+  /** Caller authenticated by Guard; org role resolved by identity and passed in (same as invite-org-member). */
   readonly actorId: string;
   readonly actorOrgRole: string;
   readonly orgRole: string;
@@ -30,7 +30,7 @@ export interface CreateOrgInviteLinkInput {
 export interface CreateOrgInviteLinkOutput {
   readonly linkId: string;
   readonly status: "pending-review" | "active";
-  /** 明文，只出现在这一次返回里；pending-review 时 null（令牌不存在）。 */
+  /** Plaintext, returned only in this response; null when pending-review (no token exists). */
   readonly linkToken: string | null;
   readonly expiresAt: Date | null;
 }

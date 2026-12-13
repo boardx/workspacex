@@ -1,33 +1,35 @@
 /**
- * `summarizePersonaFromThread` —— 把内置 canvas 模板 `persona` 接到 chat 里：
- * 扫描线程里已经真实写出的画像信息，落地成一份 Artifact（复用 F114 的落地机制，
- * 见 `land-as-artifact.ts` 文件头「机制委托」）。契约面见 `packages/contracts/src/chat.ts`
- * 的 `summarizePersonaFromThread`（`KNOWN_CONTRACT_GAPS.C_CHAT_11`，已由 design-delta
- * chat-persona-roundtrip 补签，confirmed 2026-08-18：恒 draft、信息不足落占位、
- * 产出同时以 assistant 消息（mindmap 围栏）进线程并返回 `resultMessageId`）。
+ * `summarizePersonaFromThread` -- connects the built-in canvas template `persona` into chat:
+ * scans persona information actually written in the thread and lands it as an Artifact (reusing
+ * F114's landing mechanism; see "mechanism delegation" in `land-as-artifact.ts` header). Contract
+ * surface is `summarizePersonaFromThread` in `packages/contracts/src/chat.ts`
+ * (`KNOWN_CONTRACT_GAPS.C_CHAT_11`, signed off via design-delta chat-persona-roundtrip,
+ * confirmed 2026-08-18: always draft, placeholder on insufficient info, output also enters the
+ * thread as an assistant message (mindmap fence) and returns `resultMessageId`).
  *
- * ## 这个函数自己只做一件事：把线程正文交给 `landAsArtifact`
+ * ## This function does only one thing itself: hand thread bodies to `landAsArtifact`
  *
- * 「哪些内容算画像信息」「找不到时怎么办」全部委托给纯函数
- * `domain/canvas/persona-summary.ts` 的 `buildPersonaLanding`；「怎么落地成
- * Artifact、判权、算 provenance」全部委托给已有的 `landAsArtifact`。本文件自己
- * 决定的事有两件：一是从线程里**读哪些消息**（判权路径与 `landAsArtifact` 本身、
- * `getThread` 同一条——先 `findMessageLocation` 定位、再 `resolveVisibility`、再走
- * `findMessages` 这道守卫读路径，见 `get-thread.ts` 文件头）；二是（本次修复新增）
- * **查该组织当前已发布的 `persona` 模板长什么样**——字段/分区名不再是
- * `persona-summary.ts` 里硬编码的默认值，而是 `resolvePersonaTemplateFields` 读出的
- * DB 行，与 template-admin 展示、`canvas-template-guidance.ts`（issue #1493）注入
- * chat system prompt 用的同一张表、同一个 `listTemplates` 用例——ChatUI「生成用户
- * 画像」曾经与后台模板管理完全对不上（bug：chat 端硬编码 9 字段中文名，后台可自定义
- * 成任意字段/key），根因正是这里从没查过 DB；现在改成单一事实源。
+ * "What counts as persona info" and "what to do when missing" are delegated to the pure function
+ * `buildPersonaLanding` in `domain/canvas/persona-summary.ts`; "how to land as an Artifact,
+ * authorize, and compute provenance" are delegated to the existing `landAsArtifact`. This file
+ * decides two things itself: (1) **which messages to read** from the thread (same auth path as
+ * `landAsArtifact` and `getThread` -- `findMessageLocation`, then `resolveVisibility`, then the
+ * guarded `findMessages` read path; see `get-thread.ts` header); and (2) (added in this fix)
+ * **querying what the org's currently published `persona` template looks like** -- field/section
+ * names are no longer hardcoded defaults from `persona-summary.ts`, but DB rows read by
+ * `resolvePersonaTemplateFields`, using the same table and `listTemplates` use case as
+ * template-admin display and `canvas-template-guidance.ts` (issue #1493) chat system prompt
+ * injection -- ChatUI "Generate Persona" previously drifted completely from admin template
+ * management (bug: chat hardcoded 9 field names while admin could customize arbitrary fields/keys)
+ * because this code never queried the DB; now unified to a single source of truth.
  *
- * ⚠ 这里对 `resolveVisibility` 的调用与 `landAsArtifact` 内部自己再做一次的调用
- *   **不是同一次判定的复用**——是两次独立判定，各自对应各自要读的东西（本函数的
- *   一次是为了读消息正文；`landAsArtifact` 内部那次是为了判它自己的写权）。两次
- *   判的是同一个 `(userId, orgId, threadId)`，结果不会分叉；把它们合并成一次会
- *   要求 `landAsArtifact` 多开一个「判定结果已经算好，直接抄」的口子，而那正是
- *   `permission-filter.ts` 的 `Guarded` 想避免的形状（判定与使用必须离得足够近，
- *   近到没有空间在中间夹带一个没判过的值）。
+ * ⚠ The `resolveVisibility` call here and the one `landAsArtifact` performs internally are
+ *   **not reusing the same decision** -- they are two independent checks, each for its own
+ *   operation (here for reading message bodies; inside `landAsArtifact` for checking write
+ *   permission). Both check the same `(userId, orgId, threadId)` so results will not diverge;
+ *   merging them would require adding a "decision already computed, trust me" escape hatch to
+ *   `landAsArtifact`, which is exactly the shape `Guarded` in `permission-filter.ts` exists to
+ *   prevent (decision and use must stay close enough that an unchecked value cannot sneak in).
  */
 import { chat as C } from "@repo/contracts";
 import type { OrgId } from "../../domain/org-id";
@@ -54,14 +56,15 @@ export interface SummarizePersonaFromThreadDeps
 }
 
 /**
- * 当次要用哪份 `persona` 字段/分区名——查该组织**已发布**的 `persona` 模板行
- * （与 template-admin 展示、`canvas-template-guidance.ts` 读的是同一张表 /
- * 同一个 `listTemplates` 用例，不另开一条查询——`list-templates.ts` 文件头那条
- * 「共用是为了避免第二处过滤声明」在这里同样成立）。
+ * Resolve which `persona` field/section names to use -- queries the org's **published**
+ * `persona` template row (same table and `listTemplates` use case as template-admin display
+ * and `canvas-template-guidance.ts`, without opening a second query -- the "share to avoid a
+ * second filter declaration" rule in `list-templates.ts` header applies here too).
  *
- * 失败降级，不阻断画像汇总：读取失败或组织从未发布过 persona 模板（含内置默认版本）
- * 时退回 `DEFAULT_PERSONA_TEMPLATE`——同 `canvas-template-guidance.ts` 的既有纪律，
- * 模板表抖动一下不该让「生成用户画像」这个按钮报错。
+ * Degrades gracefully on failure without blocking persona summarization: if reading fails or
+ * the org has never published a persona template (including built-in default), fall back to
+ * `DEFAULT_PERSONA_TEMPLATE` -- following `canvas-template-guidance.ts` discipline so a
+ * template-table hiccup does not break the "Generate Persona" button.
  */
 async function resolvePersonaTemplateFields(
   deps: ListTemplatesDeps,
@@ -77,8 +80,8 @@ async function resolvePersonaTemplateFields(
     if (!persona) return DEFAULT_PERSONA_TEMPLATE;
 
     const ordered = [...persona.sections].sort((a, b) => a.order - b.order);
-    // 表头 vs 正文的切分与 `canvas-template-guidance.ts` 完全一致：`type === "短文本"`
-    // 是表头字段，其余是正文分区——同一条规则不在第三处重写一遍。
+    // Header vs body split matches `canvas-template-guidance.ts` exactly: short-text type
+    // is a header field, and all others are body sections -- do not rewrite the same rule in a third place.
     const fields = ordered.filter((s) => s.type === "短文本").map((s) => s.name);
     const sections = ordered.filter((s) => s.type !== "短文本").map((s) => s.name);
     if (fields.length === 0 && sections.length === 0) return DEFAULT_PERSONA_TEMPLATE;
@@ -92,26 +95,28 @@ export interface SummarizePersonaFromThreadInput {
   readonly userId: string;
   readonly orgId: OrgId;
   readonly threadId: string;
-  /** 触发这次汇总的锚点消息——同 `landAsArtifact` 的 `messageId`，用于出处回链。 */
+  /** Anchor message triggering this summary -- same as `landAsArtifact`'s `messageId`, used for provenance backlink. */
   readonly messageId: string;
 }
 
 /**
- * G2 assistant 消息的 `author_id`（design-delta chat-persona-roundtrip，confirmed
- * 2026-08-18）。这不是某个已发布 Agent 的回复（`agent_id` 恒 NULL），是 persona
- * 汇总端口自己的产出——一个稳定的端口标识，测试与前端识别用同一份。
+ * `author_id` of the G2 assistant message (design-delta chat-persona-roundtrip, confirmed
+ * 2026-08-18). This is not a reply from a published Agent (`agent_id` is always NULL), but
+ * the output of the persona-summary port itself -- a stable port identifier shared by tests
+ * and frontend detection.
  *
- * 2026-09-04（issue #2694 修复）—— 常量本体搬到 `@repo/contracts`
- * （`chat.PERSONA_SUMMARY_AUTHOR_ID`），这里只 re-export：前端要用同一个值判断
- * "线程是否已落库过画像产物"，而 apps/web 不能 import apps/api，字符串字面量只能有
- * 一份权威源，契约包是两侧都能读到的唯一交点。
+ * 2026-09-04 (issue #2694 fix) -- Constant definition moved to `@repo/contracts`
+ * (`chat.PERSONA_SUMMARY_AUTHOR_ID`), only re-exported here: the frontend needs the same value
+ * to check "whether the thread already has a persisted persona artifact", and `apps/web` cannot
+ * import `apps/api`; string literals must have a single authoritative source, and the contracts
+ * package is the only intersection readable by both sides.
  */
 export const PERSONA_SUMMARY_AUTHOR_ID = C.PERSONA_SUMMARY_AUTHOR_ID;
 
 export type SummarizePersonaFromThreadResult = LandAsArtifactResult & {
-  /** false ⇒ 线程正文里没有找到任何可辨认的画像信息；落地内容是「信息不足」占位。 */
+  /** false ⇒ no recognizable persona info found in thread body; landed content uses "insufficient info" placeholders. */
   readonly sufficient: boolean;
-  /** 画像 mindmap 落成的那条 assistant 消息 id（契约 `out.resultMessageId`）。 */
+  /** Assistant message id where the persona mindmap was persisted (contract `out.resultMessageId`). */
   readonly resultMessageId: string;
 };
 
@@ -137,9 +142,9 @@ export async function summarizePersonaFromThread(
   const disclosed = discloseDecided(guarded, outcome.base);
   if (!isDisclosed(disclosed)) throw new ThreadNotVisibleError();
 
-  // 按发出时间拼接全部正文——`buildPersonaLanding` 只识别逐字匹配的
-  // `字段: 值` / `## 分区名` / `- 要点`，顺序只影响「同一字段被后写的值覆盖」这一件
-  // 事（与 persona 模板自己的文本语法本就允许的行为一致）。
+  // Concatenate all bodies in chronological order -- `buildPersonaLanding` only recognizes literal
+  // `field: value` / `## section` / `- bullet`; order only affects "later value overwrites earlier value for the same field"
+  // (consistent with what the persona template text syntax already allows).
   const ordered = [...disclosed.payload].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const rawText = ordered.map((m) => m.body).join("\n\n");
 
@@ -159,10 +164,10 @@ export async function summarizePersonaFromThread(
     payloadRef: draft.payloadRef,
   });
 
-  // G2 行为约定（签核 confirmed 2026-08-18）：产出同时以 assistant 消息进入线程，
-  // 正文为 mermaid mindmap 围栏（根节点=画像名、六分支=PERSONA_SECTIONS；
-  // `sufficient: false` 时六分支各挂「信息不足」占位）。落 artifact 的既有行为
-  // 保留（契约用例表逐字：「同时落一份 draft Artifact（现有行为保留）」）。
+  // G2 behavior agreement (signed off confirmed 2026-08-18): output also enters the thread as an assistant message,
+  // with a mermaid mindmap fence body (root = persona name, six branches = PERSONA_SECTIONS;
+  // when `sufficient: false`, each branch gets an "insufficient info" placeholder). Existing artifact landing
+  // behavior is preserved (verbatim from contract use-case table: "also land a draft Artifact (existing behavior preserved)").
   const resultMessageId = deps.artifactIds.next("pmsg");
   await deps.chat.insertAssistantMessage(input.orgId, {
     id: resultMessageId,

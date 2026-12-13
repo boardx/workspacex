@@ -1,15 +1,16 @@
 /**
- * issue #2645 —— 打一次探活、把结果记下来。由
- * `infrastructure/system/service-uptime-poll-worker.ts` 每隔固定时间调用一次。
+ * issue #2645 -- Runs one health probe and records the result. Called periodically by
+ * `infrastructure/system/service-uptime-poll-worker.ts`.
  *
- * ⚠ 探活本身失败（网络错误/超时/非 2xx）不是这个用例的"异常"——它是这个用例
- *   存在的理由：把"这次没连上"如实记成一条 `isUp: false` 的记录,不是让调用方
- *   catch 到异常再决定怎么办。`ServiceUptimeProbe.check` 的契约已经保证不抛出。
+ * ⚠ Probe failure itself (network error / timeout / non-2xx) is not an "exception" to this use
+ *   case -- it is the reason this use case exists: faithfully record "unreachable this time" as an
+ *   `isUp: false` row rather than making the caller catch exceptions. `ServiceUptimeProbe.check`'s
+ *   contract already guarantees it never throws.
  */
 import type { LoggerPort } from "../ports/logger.port";
 import type { ServiceUptimeProbe, ServiceUptimeRepository } from "./uptime-ports";
 
-/** 每隔多少次成功记录顺手扫一次过期数据——同 `pg-error-log-writer.ts` 的 `HOUSEKEEPING_EVERY` 套路,不必每次都扫。 */
+/** Sweep expired rows every N successful records -- same `HOUSEKEEPING_EVERY` pattern as `pg-error-log-writer.ts` to avoid sweeping every call. */
 export const UPTIME_HOUSEKEEPING_EVERY = 200;
 export const UPTIME_RETENTION_DAYS = 30;
 
@@ -24,7 +25,7 @@ export interface RecordServiceUptimeCheckInput {
   readonly service: string;
   readonly url: string;
   readonly timeoutMs: number;
-  /** 已经调用过多少次（用于决定这次要不要顺手扫过期数据）,由调用方（worker）持有计数。 */
+  /** Invocation count so far (used to decide whether to sweep expired rows this time), held by the caller (worker). */
   readonly callCount: number;
 }
 

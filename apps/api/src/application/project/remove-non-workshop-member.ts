@@ -1,10 +1,11 @@
 /**
- * 项目中枢 B3-T5（#4499）`removeNonWorkshopMember` —— 从研究项目 / 用户洞察移除一人。
+ * Project Hub B3-T5 (#4499) `removeNonWorkshopMember` -- remove a member from a research / user-insight project.
  *
- * 门同 add（`manage`）。幂等：不在名单上 ⇒ 成功、`removed: false`、不写审计（没有状态变化）。
- * 归档：DELETE 的 F124 策略挂 `USING`，拒绝时静默 0 行——所以在删之前显式读 `container.status`
- * （同 `pg-project-membership-repository.ts` 文件头对 DELETE 的处置），否则「已归档」与
- * 「本来就不在」都长成 `absent`。
+ * Same gate as add (`manage`). Idempotent: not on the roster ⇒ success, `removed: false`, no audit
+ * write (no state change). Archived: the F124 DELETE policy attaches `USING` and silently affects
+ * 0 rows on denial -- so explicitly read `container.status` before deleting (same DELETE handling
+ * as in `pg-project-membership-repository.ts` header), otherwise "archived" and "was not present"
+ * would both look like `absent`.
  */
 import type { ProvenanceWriter } from "../provenance/ports";
 import { ProjectError } from "./errors";

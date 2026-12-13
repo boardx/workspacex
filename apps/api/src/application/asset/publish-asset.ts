@@ -1,57 +1,55 @@
 /**
- * `PublishAsset` (F137) -- `uc-23-4` R3 第五步 / R7 规则 1-2 / R9, domain I-5 / I-10 /
+ * `PublishAsset` (F137) -- `uc-23-4` R3 step 5 / R7 rules 1-2 / R9, domain I-5 / I-10 /
  * `PublishAsset`'s own contract comment.
  *
- * ## 三条独立的禁用条件 -- 缺一条就漏一条路径
+ * ## Three independent blockers -- omitting any one misses a path
  *
- * `GATE_NOT_PASSED`（I-5，`AssetGateStatusPort`，六道关本体见该端口文件头）·
- * `GOVERNANCE_INCOMPLETE`（I-10，治理记录从未配置过）·
- * `PREFLIGHT_HAS_BLOCKING_ITEM`（发布前检查仍有红色未完成项）。三者在本文件里是**三个
- * 独立的 if，各自可单独触发、各自返回各自的码**，不折叠成一个「不满足发布条件」。
+ * `GATE_NOT_PASSED` (I-5, `AssetGateStatusPort`; see its header for the 6 gates) ·
+ * `GOVERNANCE_INCOMPLETE` (I-10, governance record never configured) ·
+ * `PREFLIGHT_HAS_BLOCKING_ITEM` (preflight checklist still has a red blocking item). All three are
+ * **three independent `if` checks, each triggerable and returning its own code**, never collapsed into
+ * a generic "publish conditions not met".
  *
- * ⚠ **`GOVERNANCE_INCOMPLETE` 与 `PREFLIGHT_HAS_BLOCKING_ITEM` 在今天的数据形状上会重叠**
- * （F136 的发布前检查清单**完全**由治理四字段派生，`uc-23-5` 的试跑发现被 Q-0 推迟到
- * phase-2，尚未接入清单）——一个从未配置过治理的资产，`assetGovernanceMissingFields` 与
- * `assetPreflightItems` 会同时判它「不完整」。为了让这两条码仍然各自可独立触发（而不是
- * 「反正会一起红，无所谓判哪个」），本文件把它们钉在两个不同的判据上：
- *   1. `GOVERNANCE_INCOMPLETE` 只问「这个资产**从未**被治理过」（`governance.get()`
- *      返回 `null`，与 `GetAssetGovernance` 的 `null` 语义同一个判据，见 `ports.ts`）。
- *      正常写入路径下（`setAssetGovernance`）不可能留下一条"存在但不完整"的记录——
- *      写入前已经做过完整性检查——所以这条码对应的正是"没写过"这一种情形。
- *   2. `PREFLIGHT_HAS_BLOCKING_ITEM` 则对**已存在**的记录重新跑一遍 `assetPreflightItems`。
- *      正常流程下它此时必然全绿（同上），但这条检查不是摆设：F136 的清单是**派生视图**，
- *      未来 `uc-23-5` 试跑发现接入后，一条已配置齐全的治理记录仍可能带一条红色项——
- *      那正是这第二条 if 存在的理由，此刻先把判据钉在正确的输入（已持久化的记录）上，
- *      而不是等到 phase-2 接入试跑时才发现两条码从来没有分开过。
- * 这也是为什么 `publish-three-independent-blockers.test.ts` 能为 `GOVERNANCE_INCOMPLETE`
- * 单独构造反例（从未配置）、为 `PREFLIGHT_HAS_BLOCKING_ITEM` 单独构造反例（绕过
- * `setAssetGovernance`，直接用 repository 双份一条"存在但字段被清空"的记录，模拟未来
- * 试跑红项接入后的形状）——两者互不依赖。
+ * ⚠ **`GOVERNANCE_INCOMPLETE` and `PREFLIGHT_HAS_BLOCKING_ITEM` overlap on today's data shape**
+ * (F136's preflight checklist is derived **entirely** from the 4 governance fields; `uc-23-5` trial-run
+ * findings were deferred to phase-2 by Q-0 and are not yet wired in) -- for an asset with no governance,
+ * both `assetGovernanceMissingFields` and `assetPreflightItems` report incomplete. To keep both codes
+ * independently triggerable rather than shrugging that they go red together, each is pinned to a distinct predicate:
+ *   1. `GOVERNANCE_INCOMPLETE` checks only "this asset has **never** been governed" (`governance.get()`
+ *      returns `null`, matching `GetAssetGovernance`'s `null` semantics in `ports.ts`). The normal write
+ *      path (`setAssetGovernance`) validates completeness before writing and cannot leave an incomplete row,
+ *      so this code corresponds precisely to "never written".
+ *   2. `PREFLIGHT_HAS_BLOCKING_ITEM` re-runs `assetPreflightItems` on an **existing** record. Today it is
+ *      always green on normal flows, but it is not dead code: F136's checklist is a **derived view**, and
+ *      once `uc-23-5` trial-run findings wire in, a fully governed asset can still carry a red item --
+ *      anchoring the predicate to the persisted record now ensures the two codes are already separated.
+ * That is why `publish-three-independent-blockers.test.ts` can test `GOVERNANCE_INCOMPLETE` (never
+ * configured) and `PREFLIGHT_HAS_BLOCKING_ITEM` (bypassing `setAssetGovernance` via repository to seed
+ * an existing record with cleared fields, simulating future trial-run blockers) independently.
  *
- * ## 审计（R9 / E6）
+ * ## Audit (R9 / E6)
  *
- * 发布成功写 `asset-published`；`GATE_NOT_PASSED` 的拒绝也写审计（`unauthorized-attempt`，
- * 与 `reveal-contact.ts` 同一先例："被拒的尝试也要留痕"）——`uc-23-4` E6 逐字要求
- * "必须拒绝并写审计"，而不只是发布成功才留痕。`GOVERNANCE_INCOMPLETE` /
- * `PREFLIGHT_HAS_BLOCKING_ITEM` 的拒绝不在这里另写审计：两者都是调用方自己此前未完成的
- * 配置动作（不是一次越权尝试），F136/F134 各自的写路径已经是完整性判定的唯一来源。
+ * Successful publish writes `asset-published`; `GATE_NOT_PASSED` denial also writes an audit entry
+ * (`unauthorized-attempt`, following `reveal-contact.ts`: "denied attempts leave a trace") -- `uc-23-4` E6
+ * requires "must reject and audit", not just on success. `GOVERNANCE_INCOMPLETE` /
+ * `PREFLIGHT_HAS_BLOCKING_ITEM` denials do not emit extra audit events: both are incomplete caller setup
+ * (not unauthorized attempts), and F136/F134 write paths are already the sole source of completeness checks.
  *
- * ## `reviewDueAt`（不变量）
+ * ## `reviewDueAt` (invariant)
  *
- * 委托给 `domain/asset/asset-review-clock.ts`（该文件头解释了为什么这不是 Q-7 的第二次
- * "30 天" 声明）。
+ * Delegated to `domain/asset/asset-review-clock.ts` (whose header explains why this is not a duplicate
+ * "30 days" declaration of Q-7).
  *
- * ⚠ `mode: "staged"`（灰度）语义待 Q-3：本用例接受该参数但**不基于它做任何分支**，
- * 直接发布与灰度发布走同一条发布逻辑——定义两者的差异就是替人类裁 Q-3。
+ * ⚠ `mode: "staged"` (canary) semantics await Q-3: this use case accepts the parameter but **does not
+ *   branch on it** -- direct and staged publish run the same logic; differentiating them would decide Q-3 for humans.
  *
- * ## `reviewClocks`（F138 加，`uc-23-6` R3 状态机的起点）
+ * ## `reviewClocks` (added in F138, starting point of `uc-23-6` R3 state machine)
  *
- * 发布成功后，本函数把新算出的 `reviewDueAt` 连同 `state: "active"` 写进
- * `ReviewClockRepository` -- 这是 F138 的 `ReviewClock` 记录唯一的诞生处（发布之前不存在
- * 一个可到期的时钟）。`reviewClocks` 是**可选依赖**：既有的三个 F137 验证套件
- * （`publish-*.test.ts`）构造 deps 时不携带它也仍然编译通过、行为不变 -- 这不是把
- * 「写时钟」做成可有可无，而是不强迫已经合入的测试跟着这次改动重写它们的 deps 字面量。
- * 真正跑起来的组合根（`kernel.module.ts`）总是提供它。
+ * After publish succeeds, this function writes the newly computed `reviewDueAt` with `state: "active"` to
+ * `ReviewClockRepository` -- the sole birth point of F138 `ReviewClock` records (no expirable clock exists
+ * before publish). `reviewClocks` is an **optional dependency** so the three existing F137 test suites
+ * (`publish-*.test.ts`) still compile and behave unchanged without rewriting their deps literals -- not
+ * because clock creation is optional; the real composition root (`kernel.module.ts`) always provides it.
  */
 import { assetGovernance as C } from "@repo/contracts";
 import type { z } from "zod";
