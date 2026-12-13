@@ -4,6 +4,7 @@ import {
   skillCatalogTitle,
 } from "@/lib/skill-catalog-copy";
 import { aiCatalogFailureText } from "@/lib/ai-catalog-failure";
+import { Bot, Boxes } from "lucide-react";
 import * as React from "react";
 import { useSession } from "@/components/session/session-provider";
 import { usePlatformAccess } from "@/lib/live-platform-access";
@@ -82,6 +83,7 @@ export function PlatformCatalogScope({
   const [notice, setNotice] = React.useState<
     "aiCatalog.saved" | "aiCatalog.operationDone" | "aiCatalog.submitted" | null
   >(null);
+  const [reviewsOpen, setReviewsOpen] = React.useState(false);
   const [selected, setSelected] = React.useState<string | null>(null);
   const [editing, setEditing] = React.useState<AiCatalogDetail | null>(null);
   const [disableEntry, setDisableEntry] = React.useState<AiCatalogEntry | null>(
@@ -228,7 +230,12 @@ export function PlatformCatalogScope({
   }
   return (
     <div className="space-y-5 p-4 md:p-6">
-      <EntityCatalog
+      {!orgId && <div className="flex gap-2 border-b pb-2">
+        <Button aria-pressed={!reviewsOpen} variant={reviewsOpen ? "outline" : "primary"} onClick={() => setReviewsOpen(false)}>{t(kind === "agent" ? "aiCatalog.agentTitle" : "aiCatalog.skillTitle")}</Button>
+        <Button aria-pressed={reviewsOpen} variant={reviewsOpen ? "primary" : "outline"} onClick={() => setReviewsOpen(true)}>{t("aiCatalog.reviews")}</Button>
+      </div>}
+      {reviewsOpen && !orgId ? <CatalogPublicationReviews kind={kind} /> : <EntityCatalog
+        rowList
         prefix={`${orgId ? "org-author" : "platform"}-${kind}`}
         title={t(
           kind === "agent" ? "aiCatalog.agentTitle" : "aiCatalog.skillTitle",
@@ -281,9 +288,10 @@ export function PlatformCatalogScope({
                 initials={row.name.slice(0, 1)}
                 src={row.avatarUrl}
                 avatarKey={row.avatarKey}
-                className="h-16 w-16"
+                className="h-10 w-10"
               />
-            ) : undefined,
+            ) : kind === "agent" ? <Bot aria-hidden /> : <Boxes aria-hidden />,
+          actions: <span className="text-12">{t(row.reviewStatus === "pending" ? "aiCatalog.pending" : row.published ? "aiCatalog.published" : "aiCatalog.draft")}</span>,
         })}
         detailTitle={(row) =>
           kind === "skill"
@@ -416,13 +424,13 @@ export function PlatformCatalogScope({
             )}
           </div>
         )}
-      />
-      {status === "ready" && page.nextCursor ? (
+      />}
+      {!reviewsOpen && status === "ready" && page.nextCursor ? (
         <Button variant="outline" disabled={busy} onClick={() => void more()}>
           {t("aiCatalog.more")}
         </Button>
       ) : null}
-      {!orgId && <CatalogPublicationReviews kind={kind} />}
+
       {disableEntry ? (
         <AdminModal
           title={t("aiCatalog.confirmDisableTitle")}

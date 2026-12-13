@@ -35,6 +35,7 @@ export function AiCatalogDefinitionForm({
   const [stable, setStable] = React.useState(
     initial?.kind === "skill" ? initial.input.stableName : "",
   );
+  const [importError, setImportError] = React.useState(false);
   const prefix = React.useId();
   return (
     <form
@@ -59,6 +60,31 @@ export function AiCatalogDefinitionForm({
         );
       }}
     >
+      {!initial && <div className="space-y-1">
+        <Label htmlFor={prefix + "-import"}>{t(kind === "agent" ? "aiCatalog.importAgent" : "aiCatalog.importSkill")}</Label>
+        <Input type="file" id={prefix + "-import"} accept={kind === "agent" ? ".json" : ".md"} disabled={busy}
+          onChange={async (event) => {
+            const file = event.target.files?.[0];
+            if (!file) return;
+            event.target.value = "";
+            try {
+              if (file.size > 4_100_000) throw new Error("File too large");
+              const { parseCatalogFile } = await import("@/lib/catalog-file-import");
+              const draft = parseCatalogFile(kind, await file.text());
+              setName(draft.input.name);
+              setDescription(draft.input.description);
+              if (draft.kind === "agent") {
+                setBody(draft.input.instructions);
+                setModel(draft.input.modelId ?? "");
+              } else {
+                setBody(draft.input.content);
+                setStable(draft.input.stableName);
+              }
+              setImportError(false);
+            } catch { setImportError(true); }
+          }} />
+        {importError && <p role="alert">{t("aiCatalog.importError")}</p>}
+      </div>}
       <div className="space-y-1">
         <Label htmlFor={`${prefix}-name`}>{t("aiCatalog.name")}</Label>
         <Input

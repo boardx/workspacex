@@ -102,6 +102,7 @@ export interface EntityCatalogProps<T> {
   detailTestId?: string;
   /** 弹窗、确认框等——挂在根容器末尾。 */
   children?: React.ReactNode;
+  rowList?: boolean;
   className?: string;
 }
 
@@ -133,6 +134,7 @@ export function EntityCatalog<T>({
   detailWidth = "md",
   detailTestId,
   children,
+  rowList = false,
   className,
 }: EntityCatalogProps<T>) {
   const { t } = useI18n();
@@ -193,10 +195,20 @@ export function EntityCatalog<T>({
 
   function renderGrid(entries: readonly T[], testId?: string) {
     return (
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 items-start" data-testid={testId}>
+      <div className={rowList ? "divide-y rounded-card border bg-background" : "grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 items-start"} data-testid={testId}>
         {entries.map((row) => {
           const key = keyOf(row);
           const card = renderCard(row);
+          if (rowList) return (
+            <button type="button" key={key} data-testid={cardTestId ? cardTestId(row) : `${prefix}-row-${key}`}
+              onClick={() => onSelect(key)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-muted focus-visible:bg-muted">
+              {card.leading}
+              <span className="min-w-0 flex-1"><strong>{card.title}</strong>
+                {card.description && <span className="block truncate text-12 text-muted-foreground">{card.description}</span>}
+              </span>
+              {card.actions}
+            </button>
+          );
           return (
             <ResourceCard
               key={key}
@@ -314,6 +326,7 @@ export function EntityCatalog<T>({
         </div>
       )}
 
+      <div className={rowList && selectedRow ? "grid items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(18rem,2fr)]" : "contents"}>
       {status.kind === "ready" && filtered.length > 0 && (
         groupBy ? (
           <div className="space-y-6" data-testid={`${prefix}-list`}>
@@ -327,7 +340,11 @@ export function EntityCatalog<T>({
         ) : renderGrid(filtered, `${prefix}-list`)
       )}
 
-      {selectedRow !== null && (
+      {rowList && selectedRow && <aside data-testid={detailTestId ?? `${prefix}-detail`} className="rounded-card border p-5">
+        <h2 className="mb-4 text-16 font-semibold">{detailTitle(selectedRow)}</h2>
+        {renderDetail(selectedRow)}
+      </aside>}
+      {!rowList && selectedRow !== null && (
         <AdminDrawer
           testid={detailTestId ?? `${prefix}-detail`}
           title={detailTitle(selectedRow)}
@@ -341,6 +358,7 @@ export function EntityCatalog<T>({
         </AdminDrawer>
       )}
 
+      </div>
       {children}
     </div>
   );

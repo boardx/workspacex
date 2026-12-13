@@ -657,6 +657,9 @@ importers:
       tailwind-merge:
         specifier: ^2.5.4
         version: 2.6.1
+      yaml:
+        specifier: ^2.5.0
+        version: 2.9.0
       yjs:
         specifier: 13.6.32
         version: 13.6.32
