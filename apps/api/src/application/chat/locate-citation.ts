@@ -1,22 +1,26 @@
 /**
- * `locateCitation` —— UC-15：定位一条引用。
+ * `locateCitation` -- UC-15: locate a citation.
  *
- * ## `ANCHOR_UNRESOLVABLE` 不是"暂时找不到"（I-24）
+ * ## `ANCHOR_UNRESOLVABLE` is not "temporarily not found" (I-24)
  *
- * 契约注释逐字："这条引用不合格"——上游若正在定版，定版必须被拒（UC-20 的
- * `CITATION_UNRESOLVABLE_REQUIRES_DRAFT`）。所以这里的判断是**结构性**的：
- *   · `anchor_kind='message'` 却指向一条不存在的消息 ⇒ 那个锚点从写入的那一刻起
- *     就没有对应的原件，不是"这一次读取失败"。
- * 数据库层的 CHECK（迁移 `chat_citations_anchor_field_matches_kind`）已经保证
- * "kind 对应的字段非空"这一半；这里补的是另一半——"那个字段指向的东西真的存在"。
+ * Contract note verbatim: "this citation is disqualified" -- if upstream is finalizing,
+ * finalization must be rejected (UC-20's `CITATION_UNRESOLVABLE_REQUIRES_DRAFT`). Thus this
+ * check is **structural**:
+ *   · `anchor_kind='message'` pointing to a nonexistent message ⇒ that anchor had no original
+ *     target from the moment it was written, not "this read failed".
+ * The DB CHECK constraint (migration `chat_citations_anchor_field_matches_kind`) already enforces
+ * the "kind's corresponding field is non-null" half; this supplies the other half -- "what that
+ * field points to actually exists".
  *
- * ## 可见性取两者中更严格的（I-11）
+ * ## Visibility takes the stricter of the two (I-11)
  *
- * 这里的实现是"引用所在消息"的可见性——`sourceFullName` / 锚点本身不是本仓的
- * 权限对象（它们是引用行的字段，不是线程/项目）。若来源另有更严的可见性（例如
- * 来源材料本身私有），那是下一步要接的口子；本函数登记这条已知边界，而不是
- * 假装已经接了一个尚不存在的"材料可见性"判定（见 `MissingSourceVisibilityGap`
- * 之所以没有——因为目前唯一的来源判定只有 artifact 存在与否，见 `artifactExists`）。
+ * This implementation enforces the visibility of the "message containing the citation" --
+ * `sourceFullName` / the anchor itself are not permission objects in this repo (they are columns
+ * on the citation row, not threads/projects). If a source has stricter visibility (e.g. a private
+ * source material), that is a hook for the next step; this function records that known boundary
+ * instead of pretending a nonexistent "material visibility" check is wired (hence no
+ * `MissingSourceVisibilityGap` -- currently the only source check is whether the artifact exists;
+ * see `artifactExists`).
  */
 import type { OrgId } from "../../domain/org-id";
 import type { ChatCitationRow, ChatRepository } from "./ports";
@@ -45,21 +49,21 @@ export interface LocateCitationResult {
   readonly locatable: true;
 }
 
-/** 引用不存在——与"不可见"同一个出口套用契约的 `NOT_VISIBLE`，见调用方映射。 */
+/** Citation does not exist -- shares the same exit as "not visible", mapping to contract `NOT_VISIBLE`; see caller mapping. */
 export class CitationNotFoundError extends Error {
   constructor() {
     super("citation_not_found");
   }
 }
 
-/** I-24：这条引用不合格，不是"暂时找不到"。 */
+/** I-24: This citation is disqualified, not "temporarily not found". */
 export class AnchorUnresolvableError extends Error {
   constructor(readonly reason: string) {
     super("anchor_unresolvable");
   }
 }
 
-/** 来源材料已被删除——契约的 `SOURCE_ARTIFACT_DELETED`。 */
+/** Source material has been deleted -- contract `SOURCE_ARTIFACT_DELETED`. */
 export class SourceArtifactDeletedError extends Error {
   constructor() {
     super("source_artifact_deleted");
@@ -74,8 +78,8 @@ export async function locateCitation(
   if (citation === null) throw new CitationNotFoundError();
 
   const location = await deps.chat.findMessageLocation(input.orgId, citation.messageId);
-  // 引用挂着的消息不存在了——数据一致性上不该发生（外键级联删除会连引用一起删），
-  // 但仍然按"不可见/不存在同出口"处理，不把它读成是别的错误。
+  // The message holding the citation no longer exists -- shouldn't happen under FK cascade delete,
+  // but still handle via the shared "not visible / not found" exit rather than surfacing another error.
   if (location === null) throw new ThreadNotVisibleError();
 
   const outcome = await resolveVisibility(deps, {
@@ -86,8 +90,8 @@ export async function locateCitation(
   });
   if (outcome.kind !== "allow") throw new ThreadNotVisibleError();
 
-  // 来源材料被删 ⇒ SOURCE_ARTIFACT_DELETED，在结构性判断之前先查——
-  // 一条指向已删除材料的引用，即便锚点字段本身"完整"，也定位不到原件。
+  // Deleted source material ⇒ SOURCE_ARTIFACT_DELETED, checked before structural resolution --
+  // a citation pointing to deleted material cannot resolve to the original even if its anchor fields are "complete".
   if (citation.sourceArtifactId !== null) {
     const exists = await deps.chat.artifactExists(input.orgId, citation.sourceArtifactId);
     if (!exists) throw new SourceArtifactDeletedError();
@@ -109,12 +113,14 @@ export async function locateCitation(
 }
 
 /**
- * F114 · V4d 的"100% 可定位"复用这里判断，不另写一遍（一个事实一处声明）。
+ * F114 · V4d's "100% locatable" reuses this check rather than duplicating it (single source of truth).
  *
- * 与 `locateCitation` 判断**完全相同**的两件事——来源材料是否已下架、锚点是否结构性
- * 可解析——只是这里不判可见性（调用方在自己的可见性门之后才拿到这份引用清单），
- * 也不抛异常：定版前置要问的是"这一批引用里有没有一条不合格"，不合格的第一条
- * 出现时调用方要做的是拒绝整个定版请求，不是把某一条的异常甩给客户端。
+ * Checks the **exact same** two things as `locateCitation` -- whether the source material was
+ * deleted and whether the anchor is structurally resolvable -- except without visibility checks
+ * (callers already passed their own visibility gate to obtain the citation list) and without
+ * throwing: pre-finalization asks "is any citation in this batch disqualified", and upon the
+ * first failure the caller rejects the entire finalization request rather than throwing a single
+ * citation's exception to the client.
  */
 export async function isCitationLocatable(
   chat: ChatRepository,
@@ -135,9 +141,10 @@ export async function isCitationLocatable(
 }
 
 /**
- * 结构性可定位检查。数据库 CHECK 已保证"kind 对应字段非空"；这里补第二半——
- * "那个字段指向的东西真的存在"。三支穷尽 `anchorKind`（`.strict()` 的三值枚举），
- * 没有 `default`：契约新增第四种锚点会在这里编译不过，而不是悄悄放行。
+ * Structural locatability check. DB CHECK already ensures "kind's corresponding field is non-null";
+ * this supplies the second half -- "what that field points to actually exists". Exhaustively covers
+ * all three `anchorKind` values (`.strict()` 3-value enum) with no `default`: adding a fourth anchor
+ * kind in the contract will fail compilation here instead of silently passing.
  */
 async function assertAnchorResolvable(
   chat: ChatRepository,

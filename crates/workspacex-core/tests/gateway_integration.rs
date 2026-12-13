@@ -1,9 +1,11 @@
 use std::fs;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 
 use axum::extract::ws::{Message as AxumMsg, WebSocketUpgrade};
 use axum::extract::Query;
-use axum::http::HeaderMap;
-use axum::routing::get;
+use axum::http::{HeaderMap, StatusCode};
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
@@ -106,6 +108,7 @@ async fn gateway_serves_static_spa_proxies_http_ws_and_checks_updates() {
         static_web_dir: Some(temp_dir.clone()),
         update_manifest_url: format!("http://127.0.0.1:{}/latest.json", api_addr.port()),
         app_version: "0.3.14".to_string(),
+        ..CoreConfig::default()
     };
     let gw = start_gateway(cfg).await.expect("gateway should start");
     let client = reqwest::Client::new();
@@ -236,4 +239,266 @@ async fn managed_process_spawns_and_exits_cleanly() {
     assert!(proc.id().is_some());
     let status = proc.wait().await.expect("should wait child");
     assert!(status.success());
+}
+
+#[tokio::test]
+async fn unified_execution_router_enforces_local_only_hybrid_and_private_policies() {
+    // Mock healthy local Ollama server
+    let local_ok_hits = Arc::new(AtomicUsize::new(0));
+    let local_ok_hits_clone = local_ok_hits.clone();
+    let local_ok_router = Router::new().route(
+        "/api/generate",
+        post(move |Json(body): Json<Value>| {
+            let counter = local_ok_hits_clone.clone();
+            async move {
+                counter.fetch_add(1, Ordering::SeqCst);
+                let prompt = body.get("prompt").and_then(|v| v.as_str()).unwrap_or("");
+                Json(json!({ "response": format!("local-ok:{prompt}") }))
+            }
+        }),
+    );
+    let local_ok_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let local_ok_port = local_ok_listener.local_addr().unwrap().port();
+    let local_ok_task = tokio::spawn(async move {
+        let _ = axum::serve(local_ok_listener, local_ok_router).await;
+    });
+
+    // Mock broken local Ollama server (HTTP 503)
+    let local_broken_router = Router::new()
+        .route(
+            "/api/generate",
+            post(|| async { (StatusCode::SERVICE_UNAVAILABLE, Json(json!({ "error": "down" }))) }),
+        )
+        .route(
+            "/api/embeddings",
+            post(|| async { (StatusCode::SERVICE_UNAVAILABLE, Json(json!({ "error": "down" }))) }),
+        );
+    let local_broken_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let local_broken_port = local_broken_listener.local_addr().unwrap().port();
+    let local_broken_task = tokio::spawn(async move {
+        let _ = axum::serve(local_broken_listener, local_broken_router).await;
+    });
+
+    // Mock OpenAI-compatible cloud server with AtomicUsize hit counter
+    let cloud_hits = Arc::new(AtomicUsize::new(0));
+    let cloud_hits_chat = cloud_hits.clone();
+    let cloud_hits_embed = cloud_hits.clone();
+    let cloud_router = Router::new()
+        .route(
+            "/v1/chat/completions",
+            post(move |Json(body): Json<Value>| {
+                let counter = cloud_hits_chat.clone();
+                async move {
+                    counter.fetch_add(1, Ordering::SeqCst);
+                    let model = body
+                        .get("model")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("gpt-4o-mini");
+                    Json(json!({
+                        "model": model,
+                        "choices": [{
+                            "message": { "role": "assistant", "content": "cloud-fallback-ok" }
+                        }]
+                    }))
+                }
+            }),
+        )
+        .route(
+            "/v1/embeddings",
+            post(move |_body: Json<Value>| {
+                let counter = cloud_hits_embed.clone();
+                async move {
+                    counter.fetch_add(1, Ordering::SeqCst);
+                    Json(json!({
+                        "data": [{ "embedding": [0.1, 0.2, 0.3] }]
+                    }))
+                }
+            }),
+        );
+    let cloud_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let cloud_port = cloud_listener.local_addr().unwrap().port();
+    let cloud_task = tokio::spawn(async move {
+        let _ = axum::serve(cloud_listener, cloud_router).await;
+    });
+
+    // Mock Private AI org server with AtomicUsize hit counter
+    let private_hits = Arc::new(AtomicUsize::new(0));
+    let private_hits_clone = private_hits.clone();
+    let private_router = Router::new().route(
+        "/v1/chat/completions",
+        post(move |_body: Json<Value>| {
+            let counter = private_hits_clone.clone();
+            async move {
+                counter.fetch_add(1, Ordering::SeqCst);
+                Json(json!({
+                    "model": "org-private-llm",
+                    "choices": [{
+                        "message": { "role": "assistant", "content": "private-ai-ok" }
+                    }]
+                }))
+            }
+        }),
+    );
+    let private_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let private_port = private_listener.local_addr().unwrap().port();
+    let private_task = tokio::spawn(async move {
+        let _ = axum::serve(private_listener, private_router).await;
+    });
+
+    let cloud_url = format!("http://127.0.0.1:{cloud_port}");
+    let private_url = format!("http://127.0.0.1:{private_port}");
+
+    // Gateway A: broken local + configured cloud & private endpoints
+    let gw_broken = start_gateway(CoreConfig {
+        ollama_base_url: Some(format!("http://127.0.0.1:{local_broken_port}")),
+        cloud_base_url: Some(cloud_url.clone()),
+        cloud_api_key: Some("sk-secret-do-not-leak".to_string()),
+        private_ai_base_url: Some(private_url.clone()),
+        ..CoreConfig::default()
+    })
+    .await
+    .expect("gateway A should start");
+
+    // Gateway B: healthy local + configured cloud endpoint
+    let gw_healthy = start_gateway(CoreConfig {
+        ollama_base_url: Some(format!("http://127.0.0.1:{local_ok_port}")),
+        cloud_base_url: Some(cloud_url.clone()),
+        ..CoreConfig::default()
+    })
+    .await
+    .expect("gateway B should start");
+
+    let client = reqwest::Client::new();
+
+    // Verify GET /v1/runtime/policy reports flags without leaking API key
+    let policy: Value = client
+        .get(format!("{}/v1/runtime/policy", gw_broken.url))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(policy["ok"], true);
+    assert_eq!(policy["cloudEndpointConfigured"], true);
+    assert_eq!(policy["cloudApiKeyConfigured"], true);
+    assert_eq!(policy["privateAiEndpointConfigured"], true);
+    assert!(!policy.to_string().contains("sk-secret-do-not-leak"));
+
+    // Case 1: local-only with broken local + cloudAuthorized=true -> 0 requests hit mock cloud!
+    let res1: Value = client
+        .post(format!("{}/v1/runtime/execute", gw_broken.url))
+        .json(&json!({
+            "capability": "text.generate",
+            "executionMode": "local-only",
+            "cloudAuthorized": true,
+            "input": { "prompt": "secret local note" }
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(res1["ok"], false);
+    assert_eq!(res1["errorCode"], "LOCAL_ONLY_CLOUD_BLOCKED");
+    assert_eq!(res1["provenance"]["actualTarget"], "local");
+    assert_eq!(res1["provenance"]["fallbackTriggered"], false);
+    assert_eq!(cloud_hits.load(Ordering::SeqCst), 0);
+
+    // Case 2: hybrid-ai with healthy local -> succeeds locally, 0 requests hit mock cloud!
+    let res2: Value = client
+        .post(format!("{}/v1/runtime/execute", gw_healthy.url))
+        .json(&json!({
+            "capability": "text.generate",
+            "executionMode": "hybrid-ai",
+            "cloudAuthorized": true,
+            "input": { "prompt": "hello local" }
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(res2["ok"], true);
+    assert_eq!(res2["output"]["text"], "local-ok:hello local");
+    assert_eq!(res2["provenance"]["actualTarget"], "local");
+    assert_eq!(res2["provenance"]["fallbackTriggered"], false);
+    assert_eq!(local_ok_hits.load(Ordering::SeqCst), 1);
+    assert_eq!(cloud_hits.load(Ordering::SeqCst), 0);
+
+    // Case 3: hybrid-ai with broken local + cloudAuthorized=false -> CLOUD_AUTHORIZATION_REQUIRED, 0 cloud hits!
+    let res3: Value = client
+        .post(format!("{}/v1/runtime/execute", gw_broken.url))
+        .json(&json!({
+            "capability": "text.generate",
+            "executionMode": "hybrid-ai",
+            "cloudAuthorized": false,
+            "input": { "prompt": "needs approval" }
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(res3["ok"], false);
+    assert_eq!(res3["errorCode"], "CLOUD_AUTHORIZATION_REQUIRED");
+    assert_eq!(res3["provenance"]["actualTarget"], "local");
+    assert_eq!(res3["provenance"]["fallbackTriggered"], false);
+    assert_eq!(cloud_hits.load(Ordering::SeqCst), 0);
+
+    // Case 4: hybrid-ai with broken local + cloudAuthorized=true -> falls back to mock cloud, cloud hits == 1!
+    let res4: Value = client
+        .post(format!("{}/v1/runtime/execute", gw_broken.url))
+        .json(&json!({
+            "capability": "text.generate",
+            "executionMode": "hybrid-ai",
+            "cloudAuthorized": true,
+            "cloudModel": "gpt-4o-mini",
+            "input": { "prompt": "approved fallback" }
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(res4["ok"], true);
+    assert_eq!(res4["output"]["text"], "cloud-fallback-ok");
+    assert_eq!(res4["provenance"]["actualTarget"], "cloud");
+    assert_eq!(res4["provenance"]["fallbackTriggered"], true);
+    assert_eq!(res4["provenance"]["cloudAuthorized"], true);
+    assert_eq!(res4["provenance"]["backend"], "cloud-openai-compat");
+    assert_eq!(cloud_hits.load(Ordering::SeqCst), 1);
+
+    // Case 5: private-ai -> routes directly to mock private server, actualTarget == "private"
+    let res5: Value = client
+        .post(format!("{}/v1/runtime/execute", gw_broken.url))
+        .json(&json!({
+            "capability": "text.generate",
+            "executionMode": "private-ai",
+            "input": { "prompt": "enterprise doc" }
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(res5["ok"], true);
+    assert_eq!(res5["output"]["text"], "private-ai-ok");
+    assert_eq!(res5["provenance"]["actualTarget"], "private");
+    assert_eq!(res5["provenance"]["backend"], "private-ai");
+    assert_eq!(res5["provenance"]["fallbackTriggered"], false);
+    assert_eq!(private_hits.load(Ordering::SeqCst), 1);
+    assert_eq!(cloud_hits.load(Ordering::SeqCst), 1);
+
+    gw_broken.shutdown().await;
+    gw_healthy.shutdown().await;
+    local_ok_task.abort();
+    local_broken_task.abort();
+    cloud_task.abort();
+    private_task.abort();
 }

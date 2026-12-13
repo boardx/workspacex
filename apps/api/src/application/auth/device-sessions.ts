@@ -1,27 +1,30 @@
 /**
- * F03 —— `ListDeviceSessions` / `KickDeviceSession`（org-admin `usecases.md` 第五节）。
+ * F03 -- `ListDeviceSessions` / `KickDeviceSession` (org-admin `usecases.md` Section 5).
  *
- * ## 这块能力的**依据等级**先说清楚
+ * ## Authority level of this capability
  *
- * `KNOWN_CONTRACT_GAPS.OA1` 逐字写着：设备与会话整块在原型中是「原型确认缺失」，
- * 30 天有效期 / 设备指纹 / 踢下线三项**全部出自 `[Backlog]`**，
- * `listDeviceSessions` / `kickDeviceSession` 两个操作的形状**是提案不是裁决**。
- * 本文件实现的是那个提案，**没有**顺手把它升格为已确认需求：
- * 所有形状逐字取自 `packages/contracts/src/org-admin.ts`，一个字段都没有自创。
+ * `KNOWN_CONTRACT_GAPS.OA1` states verbatim that the entire device-and-session area is missing
+ * prototype confirmation: 30-day TTL / device fingerprint / kick-session **all originate from
+ * `[Backlog]`**, and the shapes of `listDeviceSessions` / `kickDeviceSession` **are proposals,
+ * not signed-off decisions**. This file implements that proposal without silently promoting it to
+ * a confirmed requirement: every shape comes verbatim from `packages/contracts/src/org-admin.ts`
+ * with zero invented fields.
  *
- * ## 唯一真正被守住的东西：I-32
+ * ## The one invariant genuinely enforced: I-32
  *
- * 「被踢会话的**下一次**请求即失效，不等自然过期。」
- * 它不靠本文件实现——本文件只写标记，失效判定在 `domain/auth/session-lifetime.ts`
- * 的 `checkSession`（吊销先于过期），执行点在 `validateSession` → `PrincipalGuard`。
- * 这是刻意的：**踢下线的正确性不能取决于踢下线的代码**，否则「列表里显示已踢」
- * 和「那台设备真的进不来了」会是同一段代码的两个说法，互相背书。
+ * "A kicked session becomes invalid on its **next** request, without waiting for natural expiry."
+ * This file does not enforce it -- this file only writes the revocation mark; invalidation is
+ * evaluated in `checkSession` (`domain/auth/session-lifetime.ts`, revocation before expiry) and
+ * enforced at `validateSession` -> `PrincipalGuard`. This is deliberate: **the correctness of
+ * kicking a session must not depend on the kick code itself**, otherwise "shown as kicked in the
+ * list" and "that device can no longer get in" would just be two claims from the same code.
  *
- * ## 只能列/踢自己的
+ * ## Own sessions only
  *
- * `usecases.md` 的 `pre` 逐字：「只能列/踢**自己**的会话——本用例不给管理员踢别人的能力，
- * 那是 `RemoveOrgMember` 的事」。所以这两个用例都**只接受一个 userId，且它来自 principal**，
- * 没有任何入参能指定「替谁操作」。归属校验在 `SessionTokenStore.revokeSession` 里再做一次。
+ * `usecases.md` `pre` verbatim: "can only list/kick **own** sessions -- this UC does not let
+ * admins kick others; that belongs to `RemoveOrgMember`". Both use cases therefore **accept only
+ * a single `userId` from the principal**, with no parameter to act on behalf of another user.
+ * Ownership is checked again in `SessionTokenStore.revokeSession`.
  */
 import { orgAdmin as C } from "@repo/contracts";
 import type { z } from "zod";
@@ -37,27 +40,27 @@ export type ListDeviceSessionsOutput = z.infer<typeof C.operations.listDeviceSes
 export type KickDeviceSessionOutput = z.infer<typeof C.operations.kickDeviceSession.out>;
 
 export interface ListDeviceSessionsInput {
-  /** 恒来自 principal。契约的 `in` 是 `{}`——列表**只可能**是自己的。 */
+  /** Always from the principal. Contract `in` is `{}` -- the list can **only** be the caller's own. */
   readonly userId: string;
   /**
-   * 调用者此刻用的那条会话，用来标 `current: true`。
-   * null = 解析不出来（例如走的是测试注入 principal 而不是 bearer token）——
-   * 那时**每一行都是 `current: false`**，而不是随便挑一行标成当前。
+   * The session used by the current request, to mark `current: true`.
+   * `null` = unresolvable (e.g., test-injected principal instead of a bearer token) --
+   * in that case **every row has `current: false`** rather than picking an arbitrary row.
    */
   readonly currentSessionId: string | null;
 }
 
 /**
- * 列出**仍然可用**的设备会话。
+ * Lists **still-active** device sessions.
  *
- * ⚠ 已吊销/已过期的记录**不进列表**，但它们仍然存在于存储里（I-7）。
- *   两件事都要：界面上留着一台已经踢掉的设备，用户会以为没踢成功而再踢一次；
- *   而删掉记录会让「谁在什么时候被踢的」不可回答。
- *   ⇒ 过滤发生在**读的这一层**，不是靠删数据实现的。
- *   `listForUser` 仍然返回全部，所以「记录还在、只是被标记了」在测试里可直接断言。
+ * ⚠ Revoked/expired records **are excluded from the list**, yet remain in storage (I-7).
+ *   Both matter: leaving a kicked device in the UI makes users think the kick failed and retry;
+ *   deleting records makes "who was kicked when" unanswerable.
+ *   ⇒ Filtering happens at the **read layer**, not by deleting data.
+ *   `listForUser` still returns all rows, so tests can directly assert that the record remains marked.
  *
- * ⚠ 排序：最后活跃倒序。没有出处，是这一层自己定的呈现规则——
- *   写在这里而不是留给前端，是因为「哪台是我刚在用的」若两端各排一次就会不一致。
+ * ⚠ Ordering: descending by last active. Not specified in any spec; a presentation rule chosen here
+ *   rather than left to the frontend so both sides do not sort "which device I just used" differently.
  */
 export async function listDeviceSessions(
   deps: DeviceSessionDeps,
@@ -73,15 +76,15 @@ export async function listDeviceSessions(
       id: s.id,
       device: s.device,
       location: s.location,
-      // 契约的 `out` 是 ISO 字符串；存储是 epoch ms（可比较、无需解析）。
-      // 转换只在这一处发生。
+      // Contract `out` uses ISO strings; storage uses epoch ms (comparable without parsing).
+      // Conversion happens only in this single place.
       lastActiveAt: new Date(s.lastActiveAt).toISOString(),
       current: input.currentSessionId !== null && s.id === input.currentSessionId,
     }));
   return { sessions };
 }
 
-/** 「踢下线」的契约级失败。`reasonCode` 取值受契约 `err` 约束。 */
+/** Contract-level failure for kicking a session. `reasonCode` is constrained by contract `err`. */
 export class DeviceSessionError extends Error {
   constructor(readonly reasonCode: (typeof C.operations.kickDeviceSession.err)[number]) {
     super(reasonCode);
@@ -93,38 +96,39 @@ export interface KickDeviceSessionInput {
   readonly userId: string;
   readonly targetSessionId: string;
   /**
-   * 契约是 `z.literal(true)`：二次确认在**契约上**不可绕。
+   * Contract is `z.literal(true)`: secondary confirmation cannot be bypassed at the **contract** level.
    *
-   * ⚠ 这里仍然再判一次，不是冗余。`ZodBodyPipe` 只校验 HTTP 入口；
-   *   这个用例将来被别的调用点（后台任务、CLI）复用时不会经过那个管道，
-   *   而「不经二次确认就把用户的设备踢下线」是不可撤销的。
+   * ⚠ Checked again here, not redundant. `ZodBodyPipe` only validates HTTP entry points;
+   *   future callers (background jobs, CLI) will not pass through that pipe, and kicking a user's
+   *   device without confirmation is irreversible.
    */
   readonly confirmed: boolean;
 }
 
 /**
- * 踢掉一条会话。
+ * Kicks (revokes) a session.
  *
- * ⚠ 「不存在 / 不是我的 / 已经从存储里过期掉了」统一回 `VERSION_CHANGED`。
+ * ⚠ "Not found / not mine / already purged from storage" all return `VERSION_CHANGED`.
  *
- *   **这是一处已知的契约缺口，不是我挑的语义。** `kickDeviceSession.err` 是
- *   `[NO_ORG_MEMBERSHIP, VERSION_CHANGED, AUTH_SERVICE_UNAVAILABLE]` 这个闭集，
- *   里面**没有**「目标会话不存在」这一档。而这三种情况按 `pre`（只能踢自己的）
- *   本来就必须对调用者不可分辨——否则它是一个会话 id 存在性探测器。
- *   闭集里唯一还能表达「你看到的那个目标已经不是那个状态了」的就是 `VERSION_CHANGED`。
+ *   **This is a known contract gap, not an invented semantic.** `kickDeviceSession.err` is the
+ *   closed set `[NO_ORG_MEMBERSHIP, VERSION_CHANGED, AUTH_SERVICE_UNAVAILABLE]`, which has **no**
+ *   code for "target session does not exist". Moreover, per `pre` (own sessions only), those three
+ *   cases must be indistinguishable to the caller -- otherwise this becomes a session-ID existence
+ *   oracle. `VERSION_CHANGED` is the only member in the closed set that conveys "the target you saw
+ *   is no longer in that state".
  *
- *   ⇒ 登记在 issue 上：契约缺一个码，或者应当明写「不存在也归 VERSION_CHANGED」。
- *     两者都要人签，agent 不许自己往 `OrgAdminError` 里加成员。
+ *   ⇒ Logged on the issue: either add a contract code or explicitly document that not-found maps to
+ *     `VERSION_CHANGED`. Either requires human sign-off; agents must not add members to `OrgAdminError`.
  *
- * ⚠ 幂等：重复踢返回同一个 `revokedAt`（存储层保证）。
+ * ⚠ Idempotent: repeated kicks return the same `revokedAt` (guaranteed by the storage layer).
  */
 export async function kickDeviceSession(
   deps: DeviceSessionDeps,
   input: KickDeviceSessionInput,
 ): Promise<KickDeviceSessionOutput> {
-  // ⚠ 刻意**不是** `DeviceSessionError`：`confirmed` 在契约里是 `z.literal(true)`，
-  //   所以 `false` 根本不是一种「契约内的失败」，它是调用方违约。
-  //   给它一个 `reasonCode` 会让它出现在响应体里，看起来像一种用户可以处理的情况。
+  // ⚠ Deliberately **not** `DeviceSessionError`: `confirmed` is `z.literal(true)` in the contract,
+  //   so `false` is not a "contract-level failure", it is a caller contract violation.
+  //   Giving it a `reasonCode` would surface it in the response body as a user-actionable condition.
   if (input.confirmed !== true) {
     throw new Error("kickDeviceSession requires confirmed: true (contract: z.literal(true))");
   }

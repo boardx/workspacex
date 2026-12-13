@@ -1,15 +1,18 @@
-//! WorkspaceX Local AI Runtime 2.0 — Stage 1 Foundation
+//! WorkspaceX Local AI Runtime 2.0 — Unified Execution Layer
 //!
 //! - Model Manifest Catalog (Scheme B: Cloud=PostgreSQL+pgvector, Local=SQLite+LanceDB)
 //! - Hardware 4-tier detection (lite-8gb / standard-16gb / pro-32gb / studio-64gb)
 //! - Security Policy gate (`local-only` never silently falls back to cloud)
-//! - Capability Router (`GET /v1/capabilities/catalog`, `POST /v1/capabilities/invoke`)
+//! - Unified Execution Router (`POST /v1/runtime/execute`, `POST /v1/capabilities/invoke`, `GET /v1/runtime/policy`)
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use crate::config::CoreConfig;
+
 const EMBEDDED_CATALOG_JSON: &str = include_str!("../../../model-manifests/catalog.json");
+const DEFAULT_CLOUD_MODEL: &str = "gpt-4o-mini";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -90,16 +93,24 @@ pub struct HardwareProfile {
 #[serde(rename_all = "camelCase")]
 pub struct CapabilityInvokePayload {
     pub capability: String,
-    #[serde(default = "default_security_mode")]
-    pub security_mode: String,
+    #[serde(
+        default = "default_execution_mode",
+        alias = "securityMode",
+        alias = "security_mode"
+    )]
+    pub execution_mode: String,
     #[serde(default)]
     pub cloud_authorized: bool,
     pub preferred_model_id: Option<String>,
+    pub cloud_endpoint: Option<String>,
+    pub cloud_api_key: Option<String>,
+    pub cloud_model: Option<String>,
+    pub trace_id: Option<String>,
     #[serde(default)]
     pub input: Value,
 }
 
-fn default_security_mode() -> String {
+fn default_execution_mode() -> String {
     "local-only".to_string()
 }
 
@@ -126,11 +137,12 @@ pub fn resolve_hardware_tier(ram_gb: u64) -> &'static str {
     }
 }
 
-pub fn is_cloud_fallback_allowed(security_mode: &str, cloud_authorized: bool) -> bool {
-    match security_mode {
+pub fn is_cloud_fallback_allowed(execution_mode: &str, cloud_authorized: bool) -> bool {
+    match execution_mode {
         "local-only" => false,
         "hybrid-ai" => cloud_authorized,
         "private-ai" => true,
+        "cloud-only" => cloud_authorized,
         _ => false,
     }
 }
@@ -230,61 +242,91 @@ fn unix_timestamp_string() -> String {
     format!("{secs}")
 }
 
-pub async fn invoke_capability(
+fn build_provenance(
+    execution_mode: &str,
+    actual_target: &str,
+    fallback_triggered: bool,
+    cloud_authorized: bool,
+    model_id: &str,
+    model_version: &str,
+    backend: &str,
+) -> Value {
+    json!({
+        "timestamp": unix_timestamp_string(),
+        "executionMode": execution_mode,
+        "actualTarget": actual_target,
+        "fallbackTriggered": fallback_triggered,
+        "cloudAuthorized": cloud_authorized,
+        "modelId": model_id,
+        "modelVersion": model_version,
+        "backend": backend,
+    })
+}
+
+fn non_empty_trimmed<'a>(value: Option<&'a str>) -> Option<&'a str> {
+    value.map(str::trim).filter(|s| !s.is_empty())
+}
+
+struct LocalExecFailure {
+    error_code: &'static str,
+    error_message: String,
+    model_id: String,
+    model_version: String,
+    backend: String,
+    memory: Option<Value>,
+}
+
+async fn invoke_local_capability(
     client: &reqwest::Client,
     ollama_base: &str,
     memory: &crate::memory_manager::MemoryManager,
-    payload: CapabilityInvokePayload,
-) -> Value {
-    let started = Instant::now();
-    let catalog = match load_embedded_catalog() {
-        Ok(c) => c,
-        Err(e) => {
-            return json!({
-                "ok": false,
-                "capability": payload.capability,
-                "latencyMs": started.elapsed().as_millis(),
-                "errorCode": "CATALOG_INVALID",
-                "errorMessage": e,
-            });
-        }
-    };
+    payload: &CapabilityInvokePayload,
+    started: Instant,
+) -> Result<Value, LocalExecFailure> {
+    let catalog = load_embedded_catalog().map_err(|e| LocalExecFailure {
+        error_code: "CATALOG_INVALID",
+        error_message: e,
+        model_id: "none".to_string(),
+        model_version: "none".to_string(),
+        backend: "local".to_string(),
+        memory: None,
+    })?;
     let hw = detect_hardware_profile();
-    let Some(model) = select_model_for_capability(
+    let model = select_model_for_capability(
         &catalog,
         &payload.capability,
         &hw.tier,
         payload.preferred_model_id.as_deref(),
-    ) else {
-        return json!({
-            "ok": false,
-            "capability": payload.capability,
-            "latencyMs": started.elapsed().as_millis(),
-            "errorCode": "CAPABILITY_UNSUPPORTED",
-            "errorMessage": format!("No local model registered for capability {}", payload.capability),
-        });
-    };
+    )
+    .ok_or_else(|| LocalExecFailure {
+        error_code: "CAPABILITY_UNSUPPORTED",
+        error_message: format!("No local model registered for capability {}", payload.capability),
+        model_id: "none".to_string(),
+        model_version: "none".to_string(),
+        backend: "local".to_string(),
+        memory: None,
+    })?;
 
     let lease = memory.acquire(
         &model.identity.id,
         model.execution.memory_budget_mb,
         &model.execution.load_policy,
     );
+    let lease_json = serde_json::to_value(&lease).ok();
     if !lease.granted {
-        return json!({
-            "ok": false,
-            "capability": payload.capability,
-            "latencyMs": started.elapsed().as_millis(),
-            "errorCode": "MEMORY_BUDGET_EXCEEDED",
-            "errorMessage": format!(
+        return Err(LocalExecFailure {
+            error_code: "MEMORY_BUDGET_EXCEEDED",
+            error_message: format!(
                 "Model {} requires {} MB which exceeds tier budget {} MB",
                 model.identity.id, model.execution.memory_budget_mb, lease.budget_mb
             ),
-            "memory": lease,
+            model_id: model.identity.id.clone(),
+            model_version: model.identity.version.clone(),
+            backend: model.backends.preferred.clone(),
+            memory: lease_json,
         });
     }
 
-    // Stage 1 + 3: live execution for text.generate / text.structure / text.translate / vision.analyze via unified Qwen3.5 4B Q4
     if matches!(
         payload.capability.as_str(),
         "text.generate" | "text.structure" | "text.translate" | "vision.analyze"
@@ -304,8 +346,8 @@ pub async fn invoke_capability(
                 req_body["images"] = json!(images);
             }
         }
-        let url = format!("{ollama_base}/api/generate");
-        match client
+        let url = format!("{}/api/generate", ollama_base.trim_end_matches('/'));
+        return match client
             .post(&url)
             .timeout(Duration::from_secs(120))
             .json(&req_body)
@@ -319,50 +361,42 @@ pub async fn invoke_capability(
                     .and_then(|v| v.as_str())
                     .unwrap_or("")
                     .to_string();
-                return json!({
+                Ok(json!({
                     "ok": true,
                     "capability": payload.capability,
                     "output": { "text": text },
-                    "provenance": {
-                        "timestamp": unix_timestamp_string(),
-                        "modelId": model.identity.id,
-                        "modelVersion": model.identity.version,
-                        "backend": "ollama",
-                        "securityMode": payload.security_mode,
-                    },
+                    "provenance": build_provenance(
+                        &payload.execution_mode,
+                        "local",
+                        false,
+                        payload.cloud_authorized,
+                        &model.identity.id,
+                        &model.identity.version,
+                        "ollama",
+                    ),
                     "memory": lease,
                     "latencyMs": started.elapsed().as_millis(),
-                });
+                }))
             }
-            Ok(resp) => {
-                return json!({
-                    "ok": false,
-                    "capability": payload.capability,
-                    "latencyMs": started.elapsed().as_millis(),
-                    "errorCode": "LOCAL_BACKEND_ERROR",
-                    "errorMessage": format!(
-                        "Local backend returned HTTP {} (cloud_fallback_allowed={})",
-                        resp.status().as_u16(),
-                        is_cloud_fallback_allowed(&payload.security_mode, payload.cloud_authorized)
-                    ),
-                });
-            }
-            Err(e) => {
-                return json!({
-                    "ok": false,
-                    "capability": payload.capability,
-                    "latencyMs": started.elapsed().as_millis(),
-                    "errorCode": "LOCAL_RUNTIME_UNAVAILABLE",
-                    "errorMessage": format!(
-                        "Local engine unavailable: {e} (cloud_fallback_allowed={})",
-                        is_cloud_fallback_allowed(&payload.security_mode, payload.cloud_authorized)
-                    ),
-                });
-            }
-        }
+            Ok(resp) => Err(LocalExecFailure {
+                error_code: "LOCAL_BACKEND_ERROR",
+                error_message: format!("Local backend returned HTTP {}", resp.status().as_u16()),
+                model_id: model.identity.id.clone(),
+                model_version: model.identity.version.clone(),
+                backend: "ollama".to_string(),
+                memory: lease_json,
+            }),
+            Err(e) => Err(LocalExecFailure {
+                error_code: "LOCAL_RUNTIME_UNAVAILABLE",
+                error_message: format!("Local engine unavailable: {e}"),
+                model_id: model.identity.id.clone(),
+                model_version: model.identity.version.clone(),
+                backend: "ollama".to_string(),
+                memory: lease_json,
+            }),
+        };
     }
 
-    // Stage 2: local hybrid lexical rerank (zero external deps)
     if payload.capability == "search.rerank" {
         let query = payload
             .input
@@ -402,20 +436,22 @@ pub async fn invoke_capability(
             let sb = b.get("score").and_then(|v| v.as_f64()).unwrap_or(0.0);
             sb.partial_cmp(&sa).unwrap_or(std::cmp::Ordering::Equal)
         });
-        return json!({
+        return Ok(json!({
             "ok": true,
             "capability": payload.capability,
             "output": { "results": ranked },
-            "provenance": {
-                "timestamp": unix_timestamp_string(),
-                "modelId": model.identity.id,
-                "modelVersion": model.identity.version,
-                "backend": "ort",
-                "securityMode": payload.security_mode,
-            },
+            "provenance": build_provenance(
+                &payload.execution_mode,
+                "local",
+                false,
+                payload.cloud_authorized,
+                &model.identity.id,
+                &model.identity.version,
+                "ort",
+            ),
             "memory": lease,
             "latencyMs": started.elapsed().as_millis(),
-        });
+        }));
     }
 
     if payload.capability == "embedding.encode" {
@@ -424,8 +460,8 @@ pub async fn invoke_capability(
             .get("text")
             .and_then(|v| v.as_str())
             .unwrap_or("");
-        let url = format!("{ollama_base}/api/embeddings");
-        match client
+        let url = format!("{}/api/embeddings", ollama_base.trim_end_matches('/'));
+        return match client
             .post(&url)
             .timeout(Duration::from_secs(30))
             .json(&json!({
@@ -437,42 +473,492 @@ pub async fn invoke_capability(
         {
             Ok(resp) if resp.status().is_success() => {
                 let body = resp.json::<Value>().await.unwrap_or_else(|_| json!({}));
-                return json!({
+                Ok(json!({
                     "ok": true,
                     "capability": payload.capability,
                     "output": { "embedding": body.get("embedding").cloned().unwrap_or(json!([])) },
-                    "provenance": {
-                        "timestamp": unix_timestamp_string(),
-                        "modelId": model.identity.id,
-                        "modelVersion": model.identity.version,
-                        "backend": "ollama",
-                        "securityMode": payload.security_mode,
-                    },
+                    "provenance": build_provenance(
+                        &payload.execution_mode,
+                        "local",
+                        false,
+                        payload.cloud_authorized,
+                        &model.identity.id,
+                        &model.identity.version,
+                        "ollama",
+                    ),
+                    "memory": lease,
                     "latencyMs": started.elapsed().as_millis(),
-                });
+                }))
             }
-            _ => {
-                return json!({
-                    "ok": false,
-                    "capability": payload.capability,
-                    "latencyMs": started.elapsed().as_millis(),
-                    "errorCode": "LOCAL_EMBEDDING_UNAVAILABLE",
-                    "errorMessage": "Local embedding model is not running",
-                });
-            }
-        }
+            Ok(resp) => Err(LocalExecFailure {
+                error_code: "LOCAL_BACKEND_ERROR",
+                error_message: format!(
+                    "Local embedding backend returned HTTP {}",
+                    resp.status().as_u16()
+                ),
+                model_id: model.identity.id.clone(),
+                model_version: model.identity.version.clone(),
+                backend: "ollama".to_string(),
+                memory: lease_json,
+            }),
+            Err(e) => Err(LocalExecFailure {
+                error_code: "LOCAL_RUNTIME_UNAVAILABLE",
+                error_message: format!("Local embedding model is not running: {e}"),
+                model_id: model.identity.id.clone(),
+                model_version: model.identity.version.clone(),
+                backend: "ollama".to_string(),
+                memory: lease_json,
+            }),
+        };
     }
 
-    json!({
-        "ok": false,
-        "capability": payload.capability,
-        "latencyMs": started.elapsed().as_millis(),
-        "errorCode": "BACKEND_ADAPTER_PENDING",
-        "errorMessage": format!(
+    Err(LocalExecFailure {
+        error_code: "BACKEND_ADAPTER_PENDING",
+        error_message: format!(
             "Model {} ({}) is registered for {}, adapter activates in Stage 2-4",
             model.identity.id, model.backends.preferred, payload.capability
         ),
+        model_id: model.identity.id.clone(),
+        model_version: model.identity.version.clone(),
+        backend: model.backends.preferred.clone(),
+        memory: lease_json,
     })
+}
+
+async fn invoke_remote_openai_compat(
+    client: &reqwest::Client,
+    endpoint_base: &str,
+    api_key: Option<&str>,
+    payload: &CapabilityInvokePayload,
+    actual_target: &str,
+    backend_name: &str,
+    fallback_triggered: bool,
+    started: Instant,
+) -> Value {
+    let base = endpoint_base.trim_end_matches('/');
+    let model_name = non_empty_trimmed(payload.cloud_model.as_deref())
+        .or_else(|| non_empty_trimmed(payload.preferred_model_id.as_deref()))
+        .unwrap_or(DEFAULT_CLOUD_MODEL);
+
+    if payload.capability == "embedding.encode" {
+        let input_text = payload
+            .input
+            .get("text")
+            .and_then(|v| v.as_str())
+            .or_else(|| payload.input.get("input").and_then(|v| v.as_str()))
+            .unwrap_or("");
+        let url = format!("{base}/v1/embeddings");
+        let mut req = client
+            .post(&url)
+            .timeout(Duration::from_secs(60))
+            .json(&json!({
+                "model": model_name,
+                "input": input_text,
+            }));
+        if let Some(key) = non_empty_trimmed(api_key) {
+            req = req.bearer_auth(key);
+        }
+        if let Some(trace_id) = non_empty_trimmed(payload.trace_id.as_deref()) {
+            req = req.header("x-trace-id", trace_id);
+        }
+        return match req.send().await {
+            Ok(resp) if resp.status().is_success() => {
+                let body = resp.json::<Value>().await.unwrap_or_else(|_| json!({}));
+                let embedding = body
+                    .get("data")
+                    .and_then(|d| d.as_array())
+                    .and_then(|arr| arr.first())
+                    .and_then(|item| item.get("embedding"))
+                    .cloned()
+                    .or_else(|| body.get("embedding").cloned())
+                    .unwrap_or_else(|| json!([]));
+                json!({
+                    "ok": true,
+                    "capability": payload.capability,
+                    "output": { "embedding": embedding },
+                    "provenance": build_provenance(
+                        &payload.execution_mode,
+                        actual_target,
+                        fallback_triggered,
+                        payload.cloud_authorized,
+                        model_name,
+                        actual_target,
+                        backend_name,
+                    ),
+                    "latencyMs": started.elapsed().as_millis(),
+                })
+            }
+            Ok(resp) => json!({
+                "ok": false,
+                "capability": payload.capability,
+                "provenance": build_provenance(
+                    &payload.execution_mode,
+                    actual_target,
+                    fallback_triggered,
+                    payload.cloud_authorized,
+                    model_name,
+                    actual_target,
+                    backend_name,
+                ),
+                "latencyMs": started.elapsed().as_millis(),
+                "errorCode": "CLOUD_BACKEND_ERROR",
+                "errorMessage": format!("Remote embedding endpoint returned HTTP {}", resp.status().as_u16()),
+            }),
+            Err(e) => json!({
+                "ok": false,
+                "capability": payload.capability,
+                "provenance": build_provenance(
+                    &payload.execution_mode,
+                    actual_target,
+                    fallback_triggered,
+                    payload.cloud_authorized,
+                    model_name,
+                    actual_target,
+                    backend_name,
+                ),
+                "latencyMs": started.elapsed().as_millis(),
+                "errorCode": "CLOUD_RUNTIME_UNAVAILABLE",
+                "errorMessage": format!("Remote embedding endpoint unreachable: {e}"),
+            }),
+        };
+    }
+
+    let messages = if let Some(msgs) = payload.input.get("messages").and_then(|v| v.as_array()) {
+        Value::Array(msgs.clone())
+    } else {
+        let prompt = payload
+            .input
+            .get("prompt")
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        if payload.capability == "vision.analyze" {
+            if let Some(images) = payload.input.get("images").and_then(|v| v.as_array()) {
+                let mut parts = vec![json!({ "type": "text", "text": prompt })];
+                for img in images {
+                    if let Some(s) = img.as_str() {
+                        let url = if s.starts_with("http://")
+                            || s.starts_with("https://")
+                            || s.starts_with("data:")
+                        {
+                            s.to_string()
+                        } else {
+                            format!("data:image/png;base64,{s}")
+                        };
+                        parts.push(json!({ "type": "image_url", "image_url": { "url": url } }));
+                    }
+                }
+                json!([{ "role": "user", "content": parts }])
+            } else {
+                json!([{ "role": "user", "content": prompt }])
+            }
+        } else {
+            json!([{ "role": "user", "content": prompt }])
+        }
+    };
+
+    let url = format!("{base}/v1/chat/completions");
+    let mut req = client
+        .post(&url)
+        .timeout(Duration::from_secs(120))
+        .json(&json!({
+            "model": model_name,
+            "messages": messages,
+            "stream": false,
+        }));
+    if let Some(key) = non_empty_trimmed(api_key) {
+        req = req.bearer_auth(key);
+    }
+    if let Some(trace_id) = non_empty_trimmed(payload.trace_id.as_deref()) {
+        req = req.header("x-trace-id", trace_id);
+    }
+
+    match req.send().await {
+        Ok(resp) if resp.status().is_success() => {
+            let body = resp.json::<Value>().await.unwrap_or_else(|_| json!({}));
+            let text = body
+                .get("choices")
+                .and_then(|c| c.as_array())
+                .and_then(|arr| arr.first())
+                .and_then(|first| first.get("message"))
+                .and_then(|msg| msg.get("content"))
+                .and_then(|c| c.as_str())
+                .or_else(|| body.get("text").and_then(|v| v.as_str()))
+                .or_else(|| body.get("response").and_then(|v| v.as_str()))
+                .unwrap_or("")
+                .to_string();
+            let resolved_model = body
+                .get("model")
+                .and_then(|v| v.as_str())
+                .filter(|s| !s.is_empty())
+                .unwrap_or(model_name);
+            json!({
+                "ok": true,
+                "capability": payload.capability,
+                "output": { "text": text },
+                "provenance": build_provenance(
+                    &payload.execution_mode,
+                    actual_target,
+                    fallback_triggered,
+                    payload.cloud_authorized,
+                    resolved_model,
+                    actual_target,
+                    backend_name,
+                ),
+                "latencyMs": started.elapsed().as_millis(),
+            })
+        }
+        Ok(resp) => json!({
+            "ok": false,
+            "capability": payload.capability,
+            "provenance": build_provenance(
+                &payload.execution_mode,
+                actual_target,
+                fallback_triggered,
+                payload.cloud_authorized,
+                model_name,
+                actual_target,
+                backend_name,
+            ),
+            "latencyMs": started.elapsed().as_millis(),
+            "errorCode": "CLOUD_BACKEND_ERROR",
+            "errorMessage": format!("Remote chat endpoint returned HTTP {}", resp.status().as_u16()),
+        }),
+        Err(e) => json!({
+            "ok": false,
+            "capability": payload.capability,
+            "provenance": build_provenance(
+                &payload.execution_mode,
+                actual_target,
+                fallback_triggered,
+                payload.cloud_authorized,
+                model_name,
+                actual_target,
+                backend_name,
+            ),
+            "latencyMs": started.elapsed().as_millis(),
+            "errorCode": "CLOUD_RUNTIME_UNAVAILABLE",
+            "errorMessage": format!("Remote chat endpoint unreachable: {e}"),
+        }),
+    }
+}
+
+pub async fn invoke_capability(
+    client: &reqwest::Client,
+    ollama_base: &str,
+    memory: &crate::memory_manager::MemoryManager,
+    config: &CoreConfig,
+    payload: CapabilityInvokePayload,
+) -> Value {
+    let started = Instant::now();
+    let mode = payload.execution_mode.as_str();
+
+    match mode {
+        "private-ai" => {
+            let endpoint = non_empty_trimmed(payload.cloud_endpoint.as_deref())
+                .or_else(|| non_empty_trimmed(config.private_ai_base_url.as_deref()));
+            let Some(endpoint) = endpoint else {
+                return json!({
+                    "ok": false,
+                    "capability": payload.capability,
+                    "provenance": build_provenance(
+                        mode,
+                        "private",
+                        false,
+                        payload.cloud_authorized,
+                        "none",
+                        "none",
+                        "private-ai",
+                    ),
+                    "latencyMs": started.elapsed().as_millis(),
+                    "errorCode": "CLOUD_ENDPOINT_UNCONFIGURED",
+                    "errorMessage": "No private-ai endpoint configured (set cloudEndpoint or WORKSPACEX_PRIVATE_AI_BASE_URL)",
+                });
+            };
+            let api_key = non_empty_trimmed(payload.cloud_api_key.as_deref())
+                .or_else(|| non_empty_trimmed(config.cloud_api_key.as_deref()));
+            invoke_remote_openai_compat(
+                client,
+                endpoint,
+                api_key,
+                &payload,
+                "private",
+                "private-ai",
+                false,
+                started,
+            )
+            .await
+        }
+
+        "cloud-only" => {
+            if !payload.cloud_authorized {
+                return json!({
+                    "ok": false,
+                    "capability": payload.capability,
+                    "provenance": build_provenance(
+                        mode,
+                        "cloud",
+                        false,
+                        false,
+                        "none",
+                        "none",
+                        "cloud-openai-compat",
+                    ),
+                    "latencyMs": started.elapsed().as_millis(),
+                    "errorCode": "CLOUD_AUTHORIZATION_REQUIRED",
+                    "errorMessage": "cloud-only mode requires explicit cloudAuthorized=true",
+                });
+            }
+            let endpoint = non_empty_trimmed(payload.cloud_endpoint.as_deref())
+                .or_else(|| non_empty_trimmed(config.cloud_base_url.as_deref()));
+            let Some(endpoint) = endpoint else {
+                return json!({
+                    "ok": false,
+                    "capability": payload.capability,
+                    "provenance": build_provenance(
+                        mode,
+                        "cloud",
+                        false,
+                        true,
+                        "none",
+                        "none",
+                        "cloud-openai-compat",
+                    ),
+                    "latencyMs": started.elapsed().as_millis(),
+                    "errorCode": "CLOUD_ENDPOINT_UNCONFIGURED",
+                    "errorMessage": "No cloud endpoint configured (set cloudEndpoint or WORKSPACEX_CLOUD_BASE_URL)",
+                });
+            };
+            let api_key = non_empty_trimmed(payload.cloud_api_key.as_deref())
+                .or_else(|| non_empty_trimmed(config.cloud_api_key.as_deref()));
+            invoke_remote_openai_compat(
+                client,
+                endpoint,
+                api_key,
+                &payload,
+                "cloud",
+                "cloud-openai-compat",
+                false,
+                started,
+            )
+            .await
+        }
+
+        "local-only" => {
+            match invoke_local_capability(client, ollama_base, memory, &payload, started).await {
+                Ok(resp) => resp,
+                Err(failure) => {
+                    let error_code = if payload.cloud_authorized {
+                        "LOCAL_ONLY_CLOUD_BLOCKED"
+                    } else {
+                        failure.error_code
+                    };
+                    let mut out = json!({
+                        "ok": false,
+                        "capability": payload.capability,
+                        "provenance": build_provenance(
+                            "local-only",
+                            "local",
+                            false,
+                            payload.cloud_authorized,
+                            &failure.model_id,
+                            &failure.model_version,
+                            &failure.backend,
+                        ),
+                        "latencyMs": started.elapsed().as_millis(),
+                        "errorCode": error_code,
+                        "errorMessage": failure.error_message,
+                    });
+                    if let Some(mem) = failure.memory {
+                        out["memory"] = mem;
+                    }
+                    out
+                }
+            }
+        }
+
+        "hybrid-ai" => {
+            match invoke_local_capability(client, ollama_base, memory, &payload, started).await {
+                Ok(resp) => resp,
+                Err(failure) => {
+                    if !payload.cloud_authorized {
+                        let mut out = json!({
+                            "ok": false,
+                            "capability": payload.capability,
+                            "provenance": build_provenance(
+                                "hybrid-ai",
+                                "local",
+                                false,
+                                false,
+                                &failure.model_id,
+                                &failure.model_version,
+                                &failure.backend,
+                            ),
+                            "latencyMs": started.elapsed().as_millis(),
+                            "errorCode": "CLOUD_AUTHORIZATION_REQUIRED",
+                            "errorMessage": format!(
+                                "Local execution failed ({}) and hybrid cloud fallback requires cloudAuthorized=true",
+                                failure.error_message
+                            ),
+                        });
+                        if let Some(mem) = failure.memory {
+                            out["memory"] = mem;
+                        }
+                        return out;
+                    }
+
+                    let endpoint = non_empty_trimmed(payload.cloud_endpoint.as_deref())
+                        .or_else(|| non_empty_trimmed(config.cloud_base_url.as_deref()));
+                    let Some(endpoint) = endpoint else {
+                        let mut out = json!({
+                            "ok": false,
+                            "capability": payload.capability,
+                            "provenance": build_provenance(
+                                "hybrid-ai",
+                                "local",
+                                false,
+                                true,
+                                &failure.model_id,
+                                &failure.model_version,
+                                &failure.backend,
+                            ),
+                            "latencyMs": started.elapsed().as_millis(),
+                            "errorCode": "CLOUD_ENDPOINT_UNCONFIGURED",
+                            "errorMessage": format!(
+                                "Local execution failed ({}) and no cloud endpoint is configured for fallback",
+                                failure.error_message
+                            ),
+                        });
+                        if let Some(mem) = failure.memory {
+                            out["memory"] = mem;
+                        }
+                        return out;
+                    };
+
+                    let api_key = non_empty_trimmed(payload.cloud_api_key.as_deref())
+                        .or_else(|| non_empty_trimmed(config.cloud_api_key.as_deref()));
+                    invoke_remote_openai_compat(
+                        client,
+                        endpoint,
+                        api_key,
+                        &payload,
+                        "cloud",
+                        "cloud-openai-compat",
+                        true,
+                        started,
+                    )
+                    .await
+                }
+            }
+        }
+
+        _ => json!({
+            "ok": false,
+            "capability": payload.capability,
+            "latencyMs": started.elapsed().as_millis(),
+            "errorCode": "INVALID_EXECUTION_MODE",
+            "errorMessage": format!("Unsupported executionMode: {}", payload.execution_mode),
+        }),
+    }
 }
 
 #[cfg(test)]
@@ -487,15 +973,16 @@ mod tests {
         assert_eq!(catalog.storage_engine.local_metadata, "sqlite");
         assert_eq!(catalog.storage_engine.local_vector, "lancedb");
 
-        // No Z-Image and no SD 1.5
         for m in &catalog.models {
             let lower = m.identity.id.to_lowercase();
             assert!(!lower.contains("z-image"), "z-image must be excluded");
-            assert!(!lower.contains("sd-1.5") && !lower.contains("sd1.5"), "SD 1.5 must be excluded");
+            assert!(
+                !lower.contains("sd-1.5") && !lower.contains("sd1.5"),
+                "SD 1.5 must be excluded"
+            );
             assert!(m.validation.lgpl_free);
         }
 
-        // Qwen3.5 4B Q4 handles both text.generate and vision.analyze
         let qwen4 = catalog
             .models
             .iter()
@@ -504,7 +991,6 @@ mod tests {
         assert!(qwen4.capabilities.contains(&"text.generate".to_string()));
         assert!(qwen4.capabilities.contains(&"vision.analyze".to_string()));
 
-        // FLUX.2 Klein 4B is the sole image generator
         let image_models: Vec<&str> = catalog
             .models
             .iter()
@@ -526,5 +1012,33 @@ mod tests {
         assert!(!is_cloud_fallback_allowed("hybrid-ai", false));
         assert!(is_cloud_fallback_allowed("hybrid-ai", true));
         assert!(is_cloud_fallback_allowed("private-ai", false));
+        assert!(!is_cloud_fallback_allowed("cloud-only", false));
+        assert!(is_cloud_fallback_allowed("cloud-only", true));
+    }
+
+    #[test]
+    fn payload_accepts_both_execution_mode_and_legacy_security_mode() {
+        let modern: CapabilityInvokePayload = serde_json::from_value(json!({
+            "capability": "text.generate",
+            "executionMode": "hybrid-ai",
+            "cloudAuthorized": true,
+            "cloudEndpoint": "http://127.0.0.1:9999",
+            "cloudModel": "gpt-4o-mini",
+            "traceId": "trace-123",
+            "input": { "prompt": "hi" }
+        }))
+        .expect("modern payload should parse");
+        assert_eq!(modern.execution_mode, "hybrid-ai");
+        assert!(modern.cloud_authorized);
+        assert_eq!(modern.trace_id.as_deref(), Some("trace-123"));
+
+        let legacy: CapabilityInvokePayload = serde_json::from_value(json!({
+            "capability": "text.generate",
+            "securityMode": "private-ai",
+            "input": { "prompt": "hi" }
+        }))
+        .expect("legacy payload should parse");
+        assert_eq!(legacy.execution_mode, "private-ai");
+        assert!(!legacy.cloud_authorized);
     }
 }

@@ -1,12 +1,12 @@
 /**
- * `updateProjectTags` —— 2026-08-16（F185，delta）新增。
+ * `updateProjectTags` -- Added 2026-08-16 (F185, delta).
  *
- * 与 `archive-project.ts` 同一条权限线：复用 `canManageProjectLifecycle`（2026-08-06 由人类
- * 裁决放宽为「`lead` 或 `admin`」，#608），不新造一个 `canEditProjectTags` 判据——
- * 打标签是「管理」这个大权限里的一小块，不是独立能力。
+ * Shares the same permission line as `archive-project.ts`: reuses `canManageProjectLifecycle`
+ * (relaxed to `lead` or `admin` by 2026-08-06 human decision, #608) instead of inventing a
+ * separate `canEditProjectTags` predicate -- tagging is part of project management, not a distinct capability.
  *
- * ⚠ 整体替换语义：调用方传入的 `tags` 就是替换后的全集，不是增量 add/remove
- *   （同 F180 `updatePersonalTranscriptionMetadata` 的 `tags` 形状）。
+ * ⚠ Full-replacement semantics: the `tags` passed by the caller replace the entire set rather than
+ *   incremental add/remove (matching `tags` in F180 `updatePersonalTranscriptionMetadata`).
  */
 import type { OrgId } from "../../domain/org-id";
 import { canManageProjectLifecycle } from "../../domain/project/create-project-rules";
@@ -61,7 +61,7 @@ async function requireProjectManager(identity: IdentityRepository, actorId: stri
   try {
     orgRole = await identity.findOrgMembership(actorId, orgId);
   } catch {
-    // ⚠ 判定服务不可用**一律拒绝，不得降级放行**（同 `archive-project.ts` / `create-project.ts`）。
+    // ⚠ Always deny on auth service outage, never fail open (same as `archive-project.ts` / `create-project.ts`).
     throw new ProjectError("AUTH_SERVICE_UNAVAILABLE");
   }
 

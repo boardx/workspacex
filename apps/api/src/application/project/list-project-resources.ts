@@ -1,11 +1,13 @@
 /**
- * 项目中枢 B2-S1（#4425）`listProjectResources` —— 一个项目的资源聚合视图（#4615 起六类）。
+ * Project Hub B2-S1 (#4425) `listProjectResources` -- aggregated resource view for a project (six kinds since #4615).
  *
- * 判定同 `get-project-overview.ts`：`authorize(read.published)` 对着项目对象本身；拒绝按
- * `decision.reasonCode` 分层透传（ADMIN_NOT_SUPERUSER / NO_PROJECT_ROLE），判定服务不可用
- * ⇒ AUTH_SERVICE_UNAVAILABLE（不降级放行）。容器不存在与「没有角色」从外部不可分辨。
+ * Authorization mirrors `get-project-overview.ts`: `authorize(read.published)` against the project
+ * object itself; denials pass through `decision.reasonCode` (`ADMIN_NOT_SUPERUSER` / `NO_PROJECT_ROLE`);
+ * decision service unavailable ⇒ `AUTH_SERVICE_UNAVAILABLE` (fail closed). Missing container and
+ * "no role" are externally indistinguishable.
  *
- * 内容经 `discloseDecided()` 出来——仓储只交 `Guarded<T>`，忘了判定是类型错误不是疏漏。
+ * Content exits via `discloseDecided()` -- the repository returns only `Guarded<T>`, making a
+ * forgotten authorization check a type error rather than an oversight.
  */
 import { project as C } from "@repo/contracts";
 import { authorize, type AuthorizeDeps } from "../identity/authorize";
@@ -17,12 +19,12 @@ import { discloseDecided, isDisclosed } from "../security/permission-filter";
 import { ProjectError } from "./errors";
 import type { ProjectResourceKind, ProjectResourcePort, ProjectResourceRow } from "./project-resource-ports";
 
-/** 与 `OVERVIEW_READ_ACTION` 同一个字面量，刻意同名：问的是同一个问题（你能不能看这个项目）。 */
+/** Same literal as `OVERVIEW_READ_ACTION`, intentionally matching: asks the same question (can you view this project). */
 export const PROJECT_RESOURCE_READ_ACTION = "read.published";
 
 /**
- * 全部类型全列，含 0——角标要的是「这一类有几个」，没有那一类不等于没有这个键。
- * 取值来自契约（#4615 起六类），这里不重列。
+ * Lists all kinds, including 0 -- badges need "how many of this kind", and having none does not
+ * mean the key is absent. Values come from the contract (six kinds since #4615); not duplicated here.
  */
 export const PROJECT_RESOURCE_KINDS: readonly ProjectResourceKind[] = C.ProjectResourceKind.options;
 
@@ -30,8 +32,9 @@ export interface ProjectResourceDeps {
   readonly auth: AuthorizeDeps;
   readonly resources: ProjectResourcePort;
   /**
-   * B3-T1（#4495）：挂载成功后顺带把刚挂上的资源采成证据单元（`collect-project-evidence.ts`）。可选——
-   * 不给就只挂不采（DB-free 测试、以及还没接证据仓储的装配）。采集失败不影响挂载结果，只记日志。
+   * B3-T1 (#4495): after mounting succeeds, also collects the newly mounted resource into evidence
+   * units (`collect-project-evidence.ts`). Optional -- omit to mount without collecting (DB-free
+   * tests or wiring without evidence repo). Collection failures never fail the mount; logged only.
    */
   readonly evidence?: CollectorDeps;
   readonly logger?: Pick<LoggerPort, "error">;
@@ -48,7 +51,7 @@ export interface ListProjectResourcesOutput {
   readonly counts: Record<ProjectResourceKind, number>;
 }
 
-/** 三个用例共用的项目成员门；抛 `ProjectError`，返回可用于 disclose 的决策。 */
+/** Shared project-membership gate for all three use cases; throws `ProjectError`, returns a decision usable for disclosure. */
 export async function authorizeProjectResourceAccess(
   deps: ProjectResourceDeps,
   input: ProjectResourceViewer,
@@ -80,9 +83,9 @@ export async function listProjectResources(
   const decision = await authorizeProjectResourceAccess(deps, input);
   const guarded = await deps.resources.listProjectResources(input.orgId, input.projectId);
   const d = discloseDecided(guarded, decision);
-  // 上面已经按 `allowed` 抛过，这一支理论不可达；到达时按无权限处理而不是放行。
+  // Already threw on `!allowed` above, so this branch is theoretically unreachable; treat as unauthorized rather than allowing.
   if (!isDisclosed(d)) throw new ProjectError("NO_PROJECT_ROLE");
-  // 容器不存在 ⇒ 与「没有角色」同一个码（`permission-decision.ts` 文件头）。
+  // Missing container ⇒ same code as "no role" (see `permission-decision.ts` header).
   if (d.payload === null) throw new ProjectError("NO_PROJECT_ROLE");
 
   const items = [...d.payload].sort((a, b) =>

@@ -1,4 +1,6 @@
 /**
+ * @internal Test-only in-memory implementation of interview consent-token repositories (0 production wiring in `apps/api/src`; production uses `PgConsentTokenRepository`).
+ *
  * In-memory 实现（F86）—— 两种令牌 + 渲染快照的仓储。
  *
  * ⚠ 这是**过渡实现**，不是最终形态：真正的 Postgres 版本需要访谈/受访者的持久化表，

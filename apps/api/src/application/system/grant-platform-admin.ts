@@ -1,10 +1,11 @@
 /**
- * `grantPlatformAdmin`（platform-admin-role delta）—— 把一个已存在的账号设为平台管理员。
+ * `grantPlatformAdmin` (platform-admin-role delta) -- grant platform admin role to an existing account.
  *
- * 授权已经在 interface 层做完两层（`PlatformOperatorGuard` 类级 + 方法级
- * `PlatformSuperuserGuard`，见 `platform-member.controller.ts`）——只有真正的平台超管
- * （环境变量白名单）能走到这里，本文件不重复判定，只做"目标账号存在吗"与落库两件事。
- * 幂等：已经是平台管理员的账号再授一次仍然成功、仍然只有一行。
+ * Authorization is already enforced in two layers at the interface layer (class-level
+ * `PlatformOperatorGuard` + method-level `PlatformSuperuserGuard`; see `platform-member.controller.ts`) --
+ * only true platform superusers (env-var allowlist) can reach here. This file does not re-check
+ * authorization; it only verifies "does target account exist" and persists. Idempotent: granting
+ * an account that is already a platform admin still succeeds with a single row.
  */
 import type { CredentialRepository } from "../auth/ports";
 import type { PlatformAdminRepository } from "./platform-admin-ports";

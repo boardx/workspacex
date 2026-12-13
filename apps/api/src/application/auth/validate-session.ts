@@ -44,17 +44,17 @@ export async function validateSession(
   if (checkSession(record, now.getTime()) !== null) return null;
 
   /*
-   * F03：推进「最后活跃」。
+   * F03: Advance "last active".
    *
-   * ⚠ 位置是刻意的——**在有效性判定之后**。放在前面会给一条已被踢的会话续上活跃时间，
-   *   于是设备列表里那台设备看起来还在用。
+   * ⚠ Position is intentional -- **after validity check**. Placing it before would refresh
+   *   last-active on a revoked session, making that device still appear active in the device list.
    *
-   * ⚠ 节流（`shouldTouchLastActive`）。不节流就是每个受保护请求在鉴权路径上多一次写，
-   *   而这一列根本不需要秒级精度。
+   * ⚠ Throttled (`shouldTouchLastActive`). Without throttling, every protected request adds a
+   *   write on the auth hot path, and this column does not need second-level precision.
    *
-   * ⚠ 写失败**照旧向外抛**，不 catch。整个 bundle 的规则是「存储不可用一律拒绝，
-   *   不降级」——这里 catch 掉会开一个例外：Redis 半死时鉴权继续放行，
-   *   而放行正是 503 想要避免的那件事。
+   * ⚠ Write failures **propagate as-is**, never caught. The bundle rule is "always deny when
+   *   storage is unavailable, never degrade" -- catching here would open an exception where
+   *   auth keeps allowing traffic while Redis is half-dead, which is exactly what 503 prevents.
    */
   if (shouldTouchLastActive(record, now.getTime())) {
     await deps.sessions.touch(sessionToken, now);

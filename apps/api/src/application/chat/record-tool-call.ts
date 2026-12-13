@@ -1,18 +1,19 @@
 /**
- * `recordToolCall` —— 落一条工具调用事件（F111 · uc-8-2 UC-14 的写半边）。
+ * `recordToolCall` -- persist a tool call event (write half of F111 · uc-8-2 UC-14).
  *
- * ## 谁调用它，以及为什么这里没有 HTTP 路由
+ * ## Who calls it, and why there is no HTTP route here
  *
- * 全仓目前**没有** agent 执行引擎（`agent-runtime` 束还在 phase-01 之后）：没有任何
- * 代码路径会在一次真实的工具调用发生时写下这一条。这个函数因此是**契约的写半边**
- * ——`expandToolCallChain`（读半边）要投影的行从哪里来，答案就是这个函数——而不是
- * 假装接了一整套 agent 编排。测试直接调它来构造夹具，与 `mutate-thread.ts` 的三个
- * 生命周期事件、`record-audit.ts` 的 `recordBackflow` 同一个地位：一个**唯一**的写入点，
- * 不是"调用点各自拼一个 detail"。
+ * The repo currently has **no** agent execution engine (`agent-runtime` bundle comes after
+ * phase-01): no code path writes this row during a real tool invocation. This function is
+ * therefore the **write half of the contract** -- answering where the rows projected by
+ * `expandToolCallChain` (the read half) come from -- rather than pretending a full agent
+ * orchestration layer is wired up. Tests call it directly to construct fixtures, in the same
+ * role as the three lifecycle events in `mutate-thread.ts` and `recordBackflow` in
+ * `record-audit.ts`: a **single** write entry point rather than callers hand-assembling `detail`.
  *
- * ## 借来的类型 —— 见 `domain/chat/tool-call-projection.ts` 文件头
+ * ## Borrowed type -- see `domain/chat/tool-call-projection.ts` header
  *
- * `TOOL_CALL_AUDIT_TYPE` 不是新语义，是报告了缺口之后借用的既有值。
+ * `TOOL_CALL_AUDIT_TYPE` is not a new semantic; it is a borrowed existing value after reporting the gap.
  */
 import type { OrgId } from "../../domain/org-id";
 import {
@@ -29,7 +30,7 @@ export interface RecordToolCallInput {
   readonly call: ToolCallDetailT;
 }
 
-/** `ToolCallDetail` 未通过校验——调用方传了一个形状不对的 detail。 */
+/** `ToolCallDetail` failed validation -- caller passed a malformed detail payload. */
 export class ToolCallDetailInvalidError extends Error {
   constructor(readonly issues: string) {
     super("tool_call_detail_invalid");
@@ -40,9 +41,9 @@ export async function recordToolCall(
   writer: ProvenanceWriter,
   input: RecordToolCallInput,
 ): Promise<string> {
-  // 校验一次，写入前。写进去的行如果连自己的 detail schema 都不满足，
-  // 读半边（`toToolCall`）只会把它悄悄跳过——那是"这条调用在链条里消失了"，
-  // 比"写的时候直接报错"糟糕得多。
+  // Validate once before writing. If a persisted row does not even satisfy its own detail schema,
+  // the read half (`toToolCall`) would silently skip it -- meaning "the call vanished from the chain",
+  // which is far worse than failing loudly on write.
   const parsed = ToolCallDetail.safeParse(input.call);
   if (!parsed.success) throw new ToolCallDetailInvalidError(parsed.error.message);
 
@@ -50,9 +51,9 @@ export async function recordToolCall(
     orgId: input.orgId,
     type: TOOL_CALL_AUDIT_TYPE,
     actorId: input.actorId,
-    // target = 线程，messageId 走 detail。见 `tool-call-projection.ts` 文件头
-    // 「target 维度同样是借来的」——与 `mutate-thread.ts` 把 projectId 放进 detail
-    // 同一个处置（ADR-101 决策 B 未裁期间的临时形状）。
+    // target = thread, messageId goes in detail. See `tool-call-projection.ts` header
+    // ("target dimension is also borrowed") -- same handling as `mutate-thread.ts` placing projectId
+    // in detail (temporary shape while ADR-101 Decision B remains undecided).
     target: { kind: "thread", id: input.threadId },
     detail: parsed.data,
   });

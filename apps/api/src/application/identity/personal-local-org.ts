@@ -1,12 +1,12 @@
 /**
  * `EnsurePersonalLocalOrg` + `GetLocalOrg` (F16 / usecases.md, invariants I-2 / I-3).
  *
- * ## "注册即有" is a transaction property, not a step
+ * ## "Exists upon registration" is a transaction property, not a step
  *
  * The registration path calls `ensurePersonalLocalOrg` INSIDE the transaction that creates
  * the credential and the invited organization (`PgRegistrationRepository`). That placement is
  * the requirement: if it were a follow-up call, a crash between the two would leave an
- * account whose owner has no local organization, and I-2 ("每个 user 恰好拥有一个") would be
+ * account whose owner has no local organization, and I-2 ("every user owns exactly one") would be
  * false for exactly the users whose registration was interrupted -- a state no later code
  * checks for, because every code path assumes the org is there.
  *

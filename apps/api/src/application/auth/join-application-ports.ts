@@ -1,25 +1,27 @@
 /**
- * `JoinApplicationRepository` —— F13 意外②的持久化端口
- * （UC-1.2 R4 / contracts/org-admin `ApplyForJoin` `ReviewJoinApplication`）。
+ * `JoinApplicationRepository` -- persistence port for F13 exception #2
+ * (UC-1.2 R4 / contracts/org-admin `ApplyForJoin` `ReviewJoinApplication`).
  *
- * ⚠ **契约 `applyForJoin.err` 与 `usecases.md` 对 `JOIN_PENDING_APPROVAL` 的描述互相矛盾**，
- *   本实现不替它们选边（矛盾不选边，见 AGENTS.md）：
- *     · `usecases.md` 逐字「重复申请返回既有单据（幂等）」——即**成功**返回既有 applicationId。
- *     · `packages/contracts/src/org-admin.ts` 的 `applyForJoin.err` 里却列着
- *       `JOIN_PENDING_APPROVAL`，暗示它是一个**错误**。
- *   本实现照 `usecases.md` 的字面描述走（幂等 ⇒ `out`，不 `throw`）——因为这正是
- *   F13 `tests/auth/join-apply-pending-approval.test.ts` 要断言的用户可见行为
- *   （重复点「向引导师申请加入」不应该报错）。`OrgAdminError("JOIN_PENDING_APPROVAL")`
- *   仍在 `apply-for-join.ts` 里保留一条注释登记这个矛盾，供以后裁决，
- *   而不是悄悄吞掉它、假装两份文档本来就一致。
+ * ⚠ **Contract `applyForJoin.err` and `usecases.md` contradict each other on `JOIN_PENDING_APPROVAL`**;
+ *   this implementation does not take sides (never pick a side on spec contradictions; see AGENTS.md):
+ *     - `usecases.md` says verbatim "duplicate application returns the existing ticket (idempotent)"
+ *       -- i.e. **succeeds** returning the existing applicationId.
+ *     - `packages/contracts/src/org-admin.ts` lists `JOIN_PENDING_APPROVAL` in `applyForJoin.err`,
+ *       implying it is an **error**.
+ *   This implementation follows `usecases.md` literally (idempotent => `out`, does not `throw`)
+ *   because that is the user-visible behavior asserted by F13
+ *   `tests/auth/join-apply-pending-approval.test.ts` (clicking "Apply to facilitator" twice should
+ *   not error). `OrgAdminError("JOIN_PENDING_APPROVAL")` keeps a comment in `apply-for-join.ts`
+ *   registering this contradiction for future resolution, rather than silently swallowing it and
+ *   pretending both docs agreed.
  */
 import type { OrgId } from "../../domain/org-id";
 
 export interface ApplyForJoinAttempt {
   readonly token: string;
-  /** 已规范化（`upsertParticipantRoster` 用的同一个 `normalizePhone`）。 */
+  /** Normalized (same `normalizePhone` used by `upsertParticipantRoster`). */
   readonly phone: string;
-  /** 若本次需要新建申请单，仓储用这个 id；命中既有待批单据时**不用它**（返回既有 id）。 */
+  /** Used by the repository if a new application ticket is created; **unused** when hitting an existing pending ticket (returns existing id). */
   readonly candidateApplicationId: string;
   readonly now: Date;
 }
@@ -27,13 +29,13 @@ export interface ApplyForJoinAttempt {
 export interface JoinApplicationGrant {
   readonly applicationId: string;
   readonly status: "pending";
-  /** true = 命中既有待批单据，本次未新建（幂等重放）。 */
+  /** true = hit an existing pending ticket, no new row created (idempotent replay). */
   readonly reusedApplication: boolean;
 }
 
 export type ApplyForJoinOutcome =
   | { readonly ok: true; readonly grant: JoinApplicationGrant }
-  /** 与 `JoinByGroupLink` 同一套链接失效分类（复用同一份 `linkUsability` 判定）。 */
+  /** Same link-invalidation classification as `JoinByGroupLink` (reuses the same `linkUsability` check). */
   | { readonly ok: false; readonly reason: "not-found" | "revoked" | "expired" | "used" };
 
 export interface ReviewJoinApplicationAttempt {
@@ -41,9 +43,9 @@ export interface ReviewJoinApplicationAttempt {
   readonly applicationId: string;
   readonly actorId: string;
   readonly decision: "approve" | "reject";
-  /** `decision = "approve"` 时必填；仓储对 `reject` 忽略此字段。 */
+  /** Required when `decision = "approve"`; ignored by the repository for `reject`. */
   readonly groupId: string | null;
-  /** 批准时若需要新建名单条目，仓储用这个 id。 */
+  /** Used by the repository if a new roster entry must be created on approval. */
   readonly candidateParticipantId: string;
   readonly now: Date;
 }
@@ -58,11 +60,12 @@ export type ReviewJoinApplicationOutcome =
   | { readonly ok: false; readonly reason: "not-found" | "already-reviewed" };
 
 export interface JoinApplicationRepository {
-  /** 申请侧：定位令牌 → 判是否可用 → 幂等 upsert 待批单据。不碰 `project_participants`。 */
+  /** Application side: locate token -> check usability -> idempotent upsert of pending ticket. Does not touch `project_participants`. */
   apply(input: ApplyForJoinAttempt): Promise<ApplyForJoinOutcome>;
   /**
-   * 审批侧：批准 = 同一事务内「写名单 + 指定组号 + 标记单据 approved」；
-   * 拒绝 = 只标记单据 rejected。条件 UPDATE（`WHERE status = 'pending'`）防两名引导师并发处理同一单。
+   * Review side: approve = in one transaction "write roster + assign group + mark ticket approved";
+   * reject = only mark ticket rejected. Conditional UPDATE (`WHERE status = 'pending'`) prevents
+   * two facilitators from concurrently processing the same ticket.
    */
   review(input: ReviewJoinApplicationAttempt): Promise<ReviewJoinApplicationOutcome>;
 }

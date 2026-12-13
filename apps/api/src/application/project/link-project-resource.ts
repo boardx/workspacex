@@ -1,14 +1,17 @@
 /**
- * 项目中枢 B2-S1（#4425）`linkProjectResource` —— 把自己的问卷 / 深度研究 / 个人转写（#4615 起 + 访谈 / 白板 / 设计）挂到项目上。
+ * Project Hub B2-S1 (#4425) `linkProjectResource` -- Link one's own survey / deep research / personal transcription
+ * (#4615+: also interview / whiteboard / design) to a project.
  *
- * 两道门，顺序固定：① 项目成员（同 `listProjectResources`，观察者也算）；② 资源存在**且**
- * 是调用者自己的——「不存在」与「不是你的」同一个 `RESOURCE_NOT_FOUND`，不泄露别人资源的存在性。
- * 先判项目再判资源：不是项目成员的人连「这个 id 是不是资源」都不该探得到。
+ * Two gates in fixed order: (1) project membership (same as `listProjectResources`, including observers);
+ * (2) resource exists **and** is owned by the caller -- both "not found" and "not yours" return
+ * `RESOURCE_NOT_FOUND` so others' resources cannot be probed. Check project first so non-members cannot
+ * even probe whether an id is a valid resource.
  *
- * 幂等：已经挂在这个项目上 ⇒ `alreadyLinked: true`，不是错误。
+ * Idempotent: already linked to this project ⇒ `alreadyLinked: true`, not an error.
  *
- * B3-T1（#4495）：挂载成功后（含 alreadyLinked——再挂一次也许就是想让新答卷进来）顺带把这一类资源采成证据
- * 单元，外加访谈（访谈没有自己的挂载动作）。采集拿的是第 ① 道门的判定；失败只记日志、不影响挂载结果。
+ * B3-T1 (#4495): After linking succeeds (including `alreadyLinked` -- re-linking may be intended to pull in
+ * new responses), also collect that resource kind into evidence units, plus interviews (which have no link action
+ * of their own). Collection reuses gate (1)'s decision; failures are logged without affecting the link result.
  */
 import type { OrgId } from "../../domain/org-id";
 import { collectProjectEvidence, LINKABLE_KIND_TO_EVIDENCE } from "./collect-project-evidence";
@@ -47,11 +50,11 @@ export async function linkProjectResource(
     resourceId: input.resourceId,
     linkedBy: input.userId,
   });
-  // 容器不存在：与「没有角色」不可分辨（同 `get-project-overview.ts` 的 snapshot === null）。
+  // Missing container: indistinguishable from "no role" (same as `snapshot === null` in `get-project-overview.ts`).
   if (outcome.kind === "project-not-found") throw new ProjectError("NO_PROJECT_ROLE");
 
   if (deps.evidence !== undefined) {
-    // #4615：设计第一版只挂载不采证据（`LINKABLE_KIND_TO_EVIDENCE.design = null`），访谈照旧顺带采。
+    // #4615: Design v1 links without collecting evidence (`LINKABLE_KIND_TO_EVIDENCE.design = null`); interviews still collect as usual.
     const own = LINKABLE_KIND_TO_EVIDENCE[input.kind];
     try {
       await collectProjectEvidence(deps.evidence, {

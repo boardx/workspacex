@@ -1,11 +1,11 @@
 /**
- * `AvatarRepository` —— `user_avatars` 的唯一持久化端口（#638 delta，迭代 2）。
+ * `AvatarRepository` -- sole persistence port for `user_avatars` (#638 delta, iteration 2).
  *
- * 与 `CredentialRepository` 分开而不是塞进它：`user_avatars` 是"哪些字节曾经被上传过、
- * 属于谁"的事实源（每次上传都是新的一行，旧行不删——`updateOwnProfile` 清空头像时只是
- * 把 `credentials.avatar_artifact_id` 置空，不删对象存储里的字节，见该方法注释），而
- * `credentials.avatar_artifact_id`/`avatar_url` 只是"当前生效的是哪一个"这个指针。两张
- * 表两个仓储，同 F11 "teams 与 org_memberships 是两个独立 provider" 的分法。
+ * Kept separate from `CredentialRepository` rather than merged into it: `user_avatars` is the source of truth for
+ * "which bytes were ever uploaded and who owns them" (every upload inserts a new row; old rows are never deleted --
+ * clearing an avatar in `updateOwnProfile` only nulls `credentials.avatar_artifact_id` without deleting bytes from
+ * object storage, see that method's comment), whereas `credentials.avatar_artifact_id`/`avatar_url` is merely a pointer
+ * to "which one is currently active". Two tables, two repositories -- same split as F11 (`teams` vs `org_memberships`).
  */
 
 export interface AvatarRow {
@@ -18,14 +18,14 @@ export interface AvatarRow {
 }
 
 export interface AvatarRepository {
-  /** 落 PG 元数据（对象存储的字节由调用方先行写入 `ObjectStore`，见 upload-own-avatar.ts）。 */
+  /** Persist PG metadata (object-storage bytes are written first by the caller via `ObjectStore`; see `upload-own-avatar.ts`). */
   create(row: AvatarRow): Promise<void>;
-  /** `updateOwnProfile` 校验"这个 artifactId 是不是当前用户的"。不是当前用户的返回 null。 */
+  /** Used by `updateOwnProfile` to verify "does this `artifactId` belong to the current user". Returns `null` if not. */
   findOwned(artifactId: string, userId: string): Promise<AvatarRow | null>;
 
   /**
-   * 下载路由用——头像本身不是机密内容（同显示名，产品里到处要展示给别人看），所以下载
-   * 不做"是不是自己的"这层所有权校验，需要一个不限 `userId` 的查询。
+   * For the download route -- avatars are not confidential (like display names, shown to others throughout the product),
+   * so downloads skip the "is this mine" ownership check and require a lookup unconstrained by `userId`.
    */
   findAnyById(artifactId: string): Promise<AvatarRow | null>;
 }

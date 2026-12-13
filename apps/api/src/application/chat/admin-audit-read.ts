@@ -1,28 +1,30 @@
 /**
- * `adminAuditRead` —— 组织管理员的审计读（I-8 / O-04）。
+ * `adminAuditRead` -- organization admin audit read (I-8 / O-04).
  *
- * ## 管理员**不是**万能读，这个端口不是把它变成万能读
+ * ## Admins are **not** superusers, and this port does not turn them into one
  *
- * 三条边界，缺一条这个端口就变成了万能钥匙：
+ * Three boundaries; missing any one turns this port into a master key:
  *
- *   1. **只有这一条路**。普通读路径（`getThread`）对无项目角色的管理员照样拒绝——
- *      本文件不改那件事，它只是另开一扇**留痕的**门。
- *   2. **项目层给内容，个人层只给计数**。个人层对任何人封闭，管理员也一样。
- *   3. **读到即留痕，且留痕先于内容**。写不下审计就不给内容
- *      （`AUDIT_SINK_UNAVAILABLE`）——「可读」与「必留痕」是同一个原子动作。
+ *   1. **Only this path**. Normal read paths (`getThread`) still deny admins without a project role --
+ *      this file does not change that; it only opens a separate **audited** door.
+ *   2. **Content for project layer, count only for personal layer**. The personal layer is closed to
+ *      everyone, admins included.
+ *   3. **Every read is audited, and audit precedes content**. If audit cannot be written, no content
+ *      is returned (`AUDIT_SINK_UNAVAILABLE`) -- "readable" and "must be audited" are one atomic action.
  *
- * ## 与 phase-00 F03 的关系（看起来相反，其实不是）
+ * ## Relationship with phase-00 F03 (looks contradictory, but isn't)
  *
- * F03 断言「管理员在 `/identity/content/read` 上被拒（403 / ADMIN_NOT_SUPERUSER）」，
- * 本文件断言「管理员在**审计端口**上拿到内容（200）」。两者同时成立，正是 O-04 的形状：
- * 管理员没有**日常读**，有**留痕的审计读**。
- * ⚠ `domain.md` I-8 特别写明：早期稿本「无项目角色即 403」的断言**作废**——
- *   照旧稿写测试会产出一个方向相反的绿灯。
+ * F03 asserts that admins are denied on `/identity/content/read` (403 / ADMIN_NOT_SUPERUSER), while
+ * this file asserts that admins receive content on the **audit port** (200). Both holding at once is
+ * the exact shape of O-04: admins have no **routine read**, only an **audited audit read**.
+ * ⚠ `domain.md` I-8 explicitly notes that the earlier draft assertion "403 without project role" is
+ *   **deprecated** -- testing against the old draft would produce a green test in the wrong direction.
  *
- * ## 顺序：先写审计，后取正文
+ * ## Ordering: write audit first, then fetch content
  *
- * 反过来（先读后记）意味着任何一次记录失败都产生一次无记录的访问，而且没有任何东西
- * 会报告它。R4 A1 之所以允许这次读，就是因为它被记录了——所以记录是前置条件，不是收尾。
+ * Reversing the order (read then log) means any logging failure produces an unrecorded access with
+ * nothing reporting it. R4 A1 permits this read precisely because it is recorded -- so recording is
+ * a precondition, not a cleanup step.
  */
 import { chat as C } from "@repo/contracts";
 import type { z } from "zod";
@@ -36,7 +38,7 @@ import type { ChatRepository } from "./ports";
 
 export type AdminAuditReadResult = z.infer<typeof C.operations.adminAuditRead.out>;
 
-/** 不是组织管理员。`compliance` 也走这里——D-U3 给的是审计链，不是项目内容读。 */
+/** Not an org admin. `compliance` also fails here -- D-U3 grants the audit chain, not project content reads. */
 export class NotOrgAdminError extends Error {
   constructor() {
     super("not_org_admin");
@@ -47,7 +49,7 @@ export interface AdminAuditReadDeps {
   readonly repo: IdentityRepository;
   readonly chat: ChatRepository;
   readonly provenance: ProvenanceWriter;
-  /** 判定要有 id 才追得回来（I-8 的「该事件对项目负责人可查」）。 */
+  /** Decisions need an ID to be traceable (I-8: "the event is queryable by the project lead"). */
   readonly ids: DecisionIdFactory;
 }
 
@@ -60,10 +62,10 @@ export interface AdminAuditReadInput {
 }
 
 /**
- * 只有 `admin` 通过。
+ * Only `admin` passes.
  *
- * ⚠ 刻意**不**包含 `compliance`：D-U3 说合规官拿到的是审计链本身，不是项目内容，
- *   phase-00 的 `admin-boundary-deny.test.ts` 已经把这条断言在案。
+ * ⚠ Deliberately **excludes** `compliance`: D-U3 grants compliance officers the audit chain itself,
+ *   not project content, as already asserted in phase-00's `admin-boundary-deny.test.ts`.
  */
 function isAuditReader(role: OrgRole | null): boolean {
   return role === "admin";
@@ -77,8 +79,8 @@ export async function adminAuditRead(
   const { adminId, orgId, projectId, threadId, layer } = input;
 
   const membership = await repo.findOrgMembership(adminId, orgId);
-  // ⚠ 这里**不**查项目角色，这正是 O-04：管理员不要求持有项目角色。
-  //   加一条「或者他有项目角色」的旁路，就等于把审计读和日常读合并了。
+  // ⚠ Deliberately does **not** check project role -- this is O-04: admins are not required to hold a project role.
+  //   Adding an "or has a project role" bypass would merge audit read with routine read.
   const decision = decideAdminAuditRead({
     decisionId: deps.ids.next(),
     orgRole: membership?.orgRole ?? null,
@@ -86,30 +88,30 @@ export async function adminAuditRead(
   });
   if (!decision.allowed) throw new NotOrgAdminError();
 
-  // 留痕先行。不 try/catch：吞掉它会把「每次访问都有记录」变成
-  // 「每次访问都有记录，除非当时写不进去」。
+  // Audit first. No try/catch: swallowing failures would turn "every access is recorded" into
+  // "every access is recorded unless the sink happens to fail".
   const auditEventId = await provenance.append({
     orgId,
     type: "admin-project-access",
     actorId: adminId,
-    // 目标是**项目**，不是线程：项目负责人问的是「谁在读我的项目」，
-    // 按线程记会让这个问题变成一次需要先枚举全部线程 id 的扫描。
+    // Target is the **project**, not the thread: project leads ask "who is reading my project",
+    // and recording per thread would turn that question into a scan across all thread IDs.
     target: { kind: "project", id: projectId },
     detail: { threadId, layer, surface: "chat.adminAuditRead" },
   });
 
   if (layer === "personal") {
-    // 个人层：**计数，且只有计数**。正文根本没有被加载——
-    // 让字段不出现在响应里最可靠的办法是那个值从未进过内存（F03 同款做法）。
+    // Personal layer: **count, and only count**. Message bodies are never loaded --
+    // the most reliable way to omit a field from a response is never loading it into memory (same as F03).
     //
-    // ⚠ 语义登记：I-9 使得每条对话线程都是项目层，因此「个人层」在对话语境下
-    //   指的是「这次审计只允许知道量，不允许知道内容」。契约的 `layer` 参数对
-    //   对话这一侧尚未给出更细的定义，此处按 I-8 的可断言部分实现。
+    // ⚠ Semantic note: I-9 makes every chat thread project-layer, so "personal layer" in the chat
+    //   context means "this audit may only learn volume, not content". The contract's `layer` param
+    //   has no finer chat-side definition yet; implemented per the assertable part of I-8.
     return { messages: [], itemCount: await chat.countMessages(orgId, threadId), auditEventId };
   }
 
   const guarded = await chat.findMessages(orgId, threadId);
-  // 线程不存在。审计事件已经写了——「有人试图审计读一条不存在的线程」本身值得留痕。
+  // Thread does not exist. The audit event is already written -- attempting to audit-read a nonexistent thread is itself worth logging.
   if (guarded === null) return { messages: [], itemCount: null, auditEventId };
   const disclosed = discloseDecided(guarded, decision);
   if (!isDisclosed(disclosed)) throw new NotOrgAdminError();
@@ -125,8 +127,8 @@ export async function adminAuditRead(
       toolCallSummary: null,
       card: row.body,
     })),
-    // 项目层不返计数：一个既给内容又给计数的响应，会让「个人层只给计数」
-    // 看起来像是少给了点什么，而不是**另一种**答复。
+    // Project layer omits count: returning both content and count would make "personal layer returns count only"
+    // look like a partial response rather than a **different kind** of answer.
     itemCount: null,
     auditEventId,
   };

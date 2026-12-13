@@ -1,21 +1,21 @@
 /**
- * `listOwnActivity`（#638 delta，迭代 2）—— 自助活动记录，cursor 分页。
+ * `listOwnActivity` (#638 delta, iteration 2) -- Self-service activity log with cursor pagination.
  *
- * 不新造查询面：复用两束共用的 `queryProvenance`/`ProvenanceReader.query`（provenance
- * 束头部 X-2 逐字「唯一的审计检索面」），按 `actorId = 会话主体` 过滤。`queryProvenance`
- * 的用例已经把"查自己的历史不需要角色"这条判定做过一次（`ownHistoryOnly` 分支），这里
- * 直接调 reader，不重复走那层角色判定——`userId` 从会话主体来，不是请求体，天然就是
- * "查自己"，没有第二条判定路径需要维护。
+ * Reuses the shared `queryProvenance`/`ProvenanceReader.query` instead of inventing a new query surface
+ * (provenance bundle header X-2 verbatim: "the sole audit retrieval surface"), filtering by
+ * `actorId = session subject`. Because `queryProvenance` already established "viewing one's own history
+ * needs no role" (`ownHistoryOnly` branch), this calls the reader directly without repeating that role
+ * check -- `userId` comes from the session subject, never the request body, so it is inherently self-only.
  *
- * `summary` 是展示用的一句话，从 `type`/`target` 派生（closed enum → closed 文案表）。
+ * `summary` is a display sentence derived from `type`/`target` (closed enum → closed copy table).
  *
- * 迭代 4 修复（独立复核抓到的可用性缺陷，评分卡十条覆盖不到）：原实现的 `summarize()`
- * 文件头注释虽然写了「closed enum → closed 文案表」，实现却只是
- * `` `${e.type} · ${e.target.kind}:${e.target.id}` ``——用户看到的是裸内部标识符
- * （`account:u-b257a0c0…`），看不出改了什么。现在换成真正的六值文案表，且允许读
- * `detail`（本来担心的「摘要绑死在别的束的内部字段上」是过度谨慎——这几个 `detail` 字段
- * 是写 provenance 的同一批用例自己定义、自己写入的，不是外部依赖；文案表本身是
- * closed 的，`detail` 缺字段时退化成不带具体值的版本，不会因为字段变化而崩）。
+ * Iteration 4 fix (usability defect caught by independent review, not covered by the 10-point scorecard):
+ * although the header claimed "closed enum → closed copy table", `summarize()` originally returned
+ * `` `${e.type} · ${e.target.kind}:${e.target.id}` `` -- exposing raw internal IDs (`account:u-b257a0c0…`)
+ * so users could not tell what changed. Replaced with a real 6-entry copy table that reads `detail`
+ * (prior worry about coupling to another bundle's internal fields was over-cautious -- these `detail` fields
+ * are defined and written by the same use cases that emit provenance; the copy table is closed and gracefully
+ * falls back to value-less copy when `detail` fields are absent).
  */
 import type { z } from "zod";
 import { identity } from "@repo/contracts";
@@ -64,9 +64,9 @@ function summarize(e: ProvenanceEventRecord): string {
       return displayName ? `显示名改为"${displayName}"` : "修改了显示名";
     }
     case "avatar-changed": {
-      // `update-own-profile.ts` 的 null 分支（清除头像）与非 null 分支（设置/更换头像）共用
-      // 同一个 event type，靠 `detail.cleared` 区分——不读它俩就永远显示"更换了头像"，
-      // 用户清除头像后活动记录会撒谎说"更换"（复核第二轮实测发现，见 PR #860 讨论）。
+      // `update-own-profile.ts`'s null branch (clear avatar) and non-null branch (set/change avatar) share
+      // the same event type and are distinguished by `detail.cleared` -- without checking it, both would
+      // say "changed avatar" even after the user cleared it (caught in review round 2; see PR #860).
       return detail.cleared === true ? "清除了头像" : "更换了头像";
     }
     case "password-changed":
@@ -84,8 +84,8 @@ function summarize(e: ProvenanceEventRecord): string {
       return name ? `删除了团队"${name}"` : "删除了团队";
     }
     default:
-      // 防御性兜底：理论不该发生（六个类型是 closed enum），但新增事件类型忘记补文案表
-      // 时，界面应该退化显示而不是崩掉或显示 `undefined`。
+      // Defensive fallback: should never happen (the 6 types are a closed enum), but if a new event type
+      // is added without updating the copy table, degrade gracefully instead of crashing or showing `undefined`.
       return `执行了操作：${e.type}`;
   }
 }

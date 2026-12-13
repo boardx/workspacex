@@ -1,15 +1,16 @@
 /**
- * B2-S5 `getProjectAiSettings`（#4429）—— 读一个项目的「AI 权限」：哪些来源允许进入项目大脑。
+ * B2-S5 `getProjectAiSettings` (#4429) -- read a project's "AI permissions": which sources are allowed into the project brain.
  *
- * 读门与 `get-project-overview.ts` 同一条线：`authorize(read.published)` 对着项目对象本身——
- * 四种项目角色（含观察者）都带这个动作；非成员 ⇒ `NO_PROJECT_ROLE`，组织 admin / compliance
- * 越过项目层 ⇒ `ADMIN_NOT_SUPERUSER`（`decide()` 已分层，这里只透传）；判定服务不可用 ⇒
- * `AUTH_SERVICE_UNAVAILABLE`，不降级放行。
+ * Read gate follows the same line as `get-project-overview.ts`: `authorize(read.published)` on the project itself --
+ * all four project roles (including observer) carry this action; non-members ⇒ `NO_PROJECT_ROLE`, org admin/compliance
+ * crossing the project layer ⇒ `ADMIN_NOT_SUPERUSER` (already separated by `decide()`, forwarded here); auth service
+ * unavailable ⇒ `AUTH_SERVICE_UNAVAILABLE`, never degrade to allow.
  *
- * ## 没有行 = 默认全部允许
+ * ## No row = all allowed by default
  *
- * 侧表一个项目至多一行；从没设过的项目回 `allowedSources` 全集、`updatedAt` / `updatedBy` 为 null——
- * 「从没人设过」与「有人设成了全开」是两个事实，前端据 `updatedAt` 分辨，本用例不把它们捏成一个。
+ * The side table has at most one row per project; a project never configured returns the full `allowedSources` set
+ * with `updatedAt` / `updatedBy` as null -- "never configured" and "explicitly configured to allow all" are two
+ * distinct facts, which the frontend distinguishes via `updatedAt`; this use case does not conflate them.
  */
 import { project as C } from "@repo/contracts";
 import type { OrgId } from "../../domain/org-id";
@@ -18,10 +19,10 @@ import { discloseDecided, isDisclosed } from "../security/permission-filter";
 import { ProjectError } from "./errors";
 import type { ProjectAiSettingsRepository, ProjectAiSettingsRow, ProjectAiSourceKind } from "./project-ai-settings-ports";
 
-/** 与 `get-project-overview.ts` 的 `OVERVIEW_READ_ACTION` 同一个动作字面量：问的是同一个问题。 */
+/** Same action literal as `OVERVIEW_READ_ACTION` in `get-project-overview.ts`: asks the same question. */
 export const AI_SETTINGS_READ_ACTION = "read.published";
 
-/** 契约枚举的声明顺序 = 前端渲染顺序 = 落库顺序（单一来源，不在三处各排一遍）。 */
+/** Contract enum declaration order = frontend render order = persistence order (single source of truth, not sorted in three places). */
 export const ALL_PROJECT_AI_SOURCES: readonly ProjectAiSourceKind[] = C.ProjectAiSourceKind.options;
 
 export interface ProjectAiSettingsOutput {
@@ -42,7 +43,7 @@ export interface GetProjectAiSettingsInput {
   readonly projectId: string;
 }
 
-/** 行 → 契约输出；`null` 行 ⇒ 默认全部允许。 */
+/** Row -> contract output; `null` row ⇒ all allowed by default. */
 export function toProjectAiSettingsOutput(projectId: string, row: ProjectAiSettingsRow | null): ProjectAiSettingsOutput {
   if (row === null) {
     return { projectId, allowedSources: ALL_PROJECT_AI_SOURCES, updatedAt: null, updatedBy: null };
@@ -64,18 +65,18 @@ export async function getProjectAiSettings(
       action: AI_SETTINGS_READ_ACTION,
     });
   } catch {
-    // 判定服务不可用一律拒绝，不得降级放行（同 `member-authorization.ts`）。
+    // Always deny when the auth service is unavailable; never degrade to allow (same as `member-authorization.ts`).
     throw new ProjectError("AUTH_SERVICE_UNAVAILABLE");
   }
   if (!decision.allowed) {
-    // 分层透传（同 `get-project-overview.ts`）：其它 reasonCode 一律折叠为 NO_PROJECT_ROLE，
-    // 以免 `getProjectAiSettings` 契约之外的码逃逸成 500。
+    // Layered forwarding (same as `get-project-overview.ts`): fold any other reasonCode into NO_PROJECT_ROLE
+    // so codes outside the `getProjectAiSettings` contract cannot escape as 500.
     throw new ProjectError(decision.reasonCode === "ADMIN_NOT_SUPERUSER" ? "ADMIN_NOT_SUPERUSER" : "NO_PROJECT_ROLE");
   }
 
   const guarded = await deps.repo.find(input.orgId, input.projectId);
   const disclosed = discloseDecided(guarded, decision);
-  // 上面已判 allowed，这一支理论不可达；留着是让「未经决策的载荷」在类型上就拿不出来。
+  // `allowed` was checked above, so this branch is theoretically unreachable; kept so an "undecided payload" cannot be extracted at the type level.
   if (!isDisclosed(disclosed)) throw new ProjectError("NO_PROJECT_ROLE");
   return toProjectAiSettingsOutput(input.projectId, disclosed.payload);
 }

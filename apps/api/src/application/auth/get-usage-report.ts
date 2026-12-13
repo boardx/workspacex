@@ -1,9 +1,10 @@
 /**
- * F161 `getUsageReport` —— 「用量监控」tab 的读用例。
+ * F161 `getUsageReport` -- Read use case for the "Usage Monitoring" tab.
  *
- * 这一层只做两件事：把窗口翻译成一个时间起点，以及把仓储给的原始聚合摆成矩阵。
- * **占比在这里算一次**（不是前端算）——前端各算一遍就会出现两个四舍五入口径，
- * 而它们会同时显示在同一屏上。
+ * This layer does only two things: translate the window into a start timestamp, and shape the
+ * repository's raw aggregates into a matrix. **Shares are computed once here** (not on the
+ * frontend) -- computing on the frontend would invite two rounding conventions shown side by side
+ * on the same screen.
  */
 import type { OrgId } from "../../domain/org-id";
 import type { UsageAggregateRepository, UsageWindowKey } from "./token-quota-ports";
@@ -35,10 +36,11 @@ export async function getUsageReport(
   const agg = await deps.repo.readUsage(input.orgId, input.window);
 
   /*
-   * 列的顺序：按该模型在窗口内的总用量降序。
-   * ⚠ 不用固定的模型清单（`lib/mock/admin-limits.USAGE_MATRIX_MODELS` 那种写死五列）：
-   *   写死的列会在组织换了模型之后继续显示五个空列，而真正在用的那个模型一列都没有。
-   *   窗口内没有任何调用时 `models` 是空数组——界面据此渲染空态，不是渲染五个 0。
+   * Column order: descending by total usage of that model within the window.
+   * ⚠ Do not use a hardcoded model list (like the fixed five columns in `lib/mock/admin-limits.USAGE_MATRIX_MODELS`):
+   *   hardcoded columns keep showing five empty columns after an org switches models, while the
+   *   model actually in use has no column at all. When there are zero calls in the window,
+   *   `models` is empty -- the UI renders an empty state instead of five zeros.
    */
   const byModel = new Map<string, number>();
   for (const c of agg.cells) byModel.set(c.modelId, (byModel.get(c.modelId) ?? 0) + c.tokens);
@@ -61,8 +63,8 @@ export async function getUsageReport(
   const totalTokens = agg.totalTokens;
   const distribution = models.map((modelId) => {
     const tokens = byModel.get(modelId) ?? 0;
-    // 分母为 0 时 share 记 0 而不是 NaN——NaN 会在界面上渲染成一个空白，
-    // 看起来像「这一行没数据」，而其实是「整个窗口没数据」。
+    // Record share as 0 instead of NaN when denominator is 0 -- NaN renders as blank in the UI,
+    // looking like "this row has no data" when actually "the whole window has no data".
     return { modelId, tokens, share: totalTokens === 0 ? 0 : tokens / totalTokens };
   });
 

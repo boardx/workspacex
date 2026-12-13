@@ -1,28 +1,29 @@
 /**
- * `startPresetInstance` —— 开始一个预设实例（F115 · uc-8-4 UC-25）。
+ * `startPresetInstance` -- Start a preset instance (F115, uc-8-4 UC-25).
  *
- * ⚠ 打开即带好开场提示、agent 与 skill，**无需任何配置动作**——这里体现为：
- *   实例的线程直接继承预设当前版本的 `openingPrompt` / `agents` / `skills`，
- *   调用方不需要（也没有输入位）再传一遍这些字段（契约 `startPresetInstance.in`
- *   只有 `presetId` 一个字段）。
+ * ⚠ Opens ready with opening prompt, agents, and skills, **requiring zero configuration** --
+ *   implemented as: the instance's thread directly inherits the preset's current version's
+ *   `openingPrompt` / `agents` / `skills`; the caller neither needs (nor has input fields) to pass
+ *   them again (contract `startPresetInstance.in` has only `presetId`).
  *
- * ## 「预设≠实例可见性」在这里落地成两件独立的事（I-39）
+ * ## "Preset != instance visibility" implemented as two independent paths (I-39)
  *
- * 1. 预设本身的可见性——「谁能看到并开始这个预设」——由 `isActorDispatchTarget`
- *    判定，只问「这个人在不在下发对象里」。
- * 2. 实例（生成的那条对话线程）的可见性——完全是另一条判定路径：
- *    `createPresetInstance` 建的是一行**普通 `chat_threads`**，
- *    `visibilityScope: "private"`，读它走的是 F108 既有的 `resolveVisibility`/
- *    `decideThreadRead`（`private` 分支：`actor.userId === thread.createdBy`）。
- *    本文件**不**为「谁能看这个实例」另写一个判断——那正是本 feature 最核心的
- *    不变量要求的：改一个不能牵动另一个，所以这里干脆是两个完全不相交的代码路径。
+ * 1. Visibility of the preset itself -- "who can see and start this preset" -- is decided by
+ *    `isActorDispatchTarget`, which only asks "is this person in the dispatch targets?".
+ * 2. Visibility of the instance (the generated chat thread) -- a completely separate path:
+ *    `createPresetInstance` creates a **regular `chat_threads`** row with
+ *    `visibilityScope: "private"`, read via F108's existing `resolveVisibility`/`decideThreadRead`
+ *    (`private` branch: `actor.userId === thread.createdBy`).
+ *    This file does **not** write a separate check for "who can view this instance" -- that is
+ *    the core invariant of this feature: changing one must not affect the other, so they are two
+ *    completely disjoint code paths.
  *
- * ## 幂等（I-38 的另一半）
+ * ## Idempotency (the other half of I-38)
  *
- * 同一人重复点「开始」返回**同一个** `instanceId`/`threadId`，不产生第二个实例——
- * 否则 `getPresetUsage` 的计数会被同一个人的重复点击刷高。这里先查
- * `findInstanceForActor`，命中就直接返回；仓储层另有
- * `UNIQUE (preset_id, started_by)` 兜底并发场景（两次几乎同时的点击）。
+ * Clicking "Start" repeatedly by the same person returns the **same** `instanceId`/`threadId`
+ * without creating a second instance -- otherwise `getPresetUsage` counts would be inflated by
+ * repeated clicks. We check `findInstanceForActor` first and return on hit; the repository also
+ * has `UNIQUE (preset_id, started_by)` to guard against concurrent clicks.
  */
 import type { OrgId } from "../../domain/org-id";
 import type { NewThreadInput } from "./ports";
@@ -80,14 +81,14 @@ export async function startPresetInstance(
     threadId: deps.threadIds.next("thr"),
     projectId: preset.projectId,
     groupId: null,
-    // 标题是预设的开场提示（见下），不是「还没起名」——自动命名不该改写它。
+    // The title is the preset's opening prompt (see below), not "unnamed" -- auto-naming must not overwrite it.
     titleSource: "user",
-    // 开场提示落在标题位——契约 `Thread`/`ThreadCard` 没有独立的「开场提示」字段，
-    // 消息流的第一条消息才是 openingPrompt 真正的落点（uc-8-4 UC-25 出参只有
-    // threadId/instanceId），标题使用它是为了让线程列表一眼看出这是哪个预设开的。
+    // Opening prompt goes into the title slot -- contract `Thread`/`ThreadCard` has no dedicated opening-prompt field,
+    // and the first message in the stream is the real home of `openingPrompt` (uc-8-4 UC-25 output has only
+    // threadId/instanceId); using it as the title makes the thread list immediately show which preset started it.
     title: preset.openingPrompt.slice(0, 200),
-    // 各人开始后生成的是**各自私有**的对话实例（uc-8-4 R7）——I-39 的可见性判定
-    // 因此直接复用 F108 `private` 分支（仅创建者），不新起一套判断，见文件头。
+    // Each person's start creates their **own private** chat instance (uc-8-4 R7) -- I-39 visibility
+    // therefore directly reuses F108's `private` branch (creator only) without a separate check; see file header.
     visibilityScope: "private",
     createdBy: input.userId,
   };

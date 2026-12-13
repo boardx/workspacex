@@ -1,14 +1,14 @@
 /**
- * `ReviewAsset` (F138) -- `uc-23-6` R3 步骤 4 / R6 "复核 ⇒ 一条复核记录 + 计时重置" / R7 规则 8.
+ * `ReviewAsset` (F138) -- `uc-23-6` R3 step 4 / R6 "review ⇒ one review record + clock reset" / R7 rule 8.
  *
  * 🔴 **`conclusion` is an open string, on purpose** -- `asset-governance.ts`'s
  * `KNOWN_CONTRACT_GAPS.AG2` is explicit that its value set has zero prototype hits. This use
  * case does not brand it, does not validate it against any enum, and does not branch on it.
- * "复核发生过" is the only fact this function asserts; that is the entirety of what R7 rule 8
+ * "A review occurred" is the only fact this function asserts; that is the entirety of what R7 rule 8
  * lets anyone assert today (see `applyReview`'s header in `domain/asset/asset-review-clock.ts`).
  *
  * Editability gate reuses `SetAssetGovernance`'s existing rule (owner or `editableBy` member) --
- * R5 says "资产负责人：执行复核", and the "可改集合内的其他人能否代为复核" question (`[待确认]`)
+ * R5 says "asset owner: perform review", and the "whether others in the editable set may review on their behalf" question (`[TBD]`)
  * is exactly the same open question `Q-9` already raises for governance edits. Reusing the same
  * gate here, rather than inventing a narrower "owner only" check, does not answer Q-9 -- it just
  * avoids declaring a SECOND, stricter answer to a question that is already open in one place.

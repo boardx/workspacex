@@ -1,8 +1,8 @@
 /**
- * @repo/contracts — API 契约的**唯一事实源**（ADR-020）
+ * @repo/contracts — **Single source of truth** for API contracts (ADR-020).
  *
- * 每个契约束一个模块。前后端、mock、OpenAPI 全部从这里派生，
- * **任何一样都不许手写第二份**——本项目已五次因「同一事实声明在两处」而漂移。
+ * One module per contract bundle. Frontend, backend, mocks, and OpenAPI all derive from here —
+ * never hand-write a second copy (this repo previously drifted five times from duplicate facts).
  */
 export * as identity from "./identity";
 export * as auth from "./auth";
@@ -21,7 +21,7 @@ export * as provenance from "./provenance";
 export * as thresholds from "./thresholds";
 export * as agentDefaults from "./agent-defaults";
 
-/* ── phase-01 契约束 ─────────────────────────────────────────────── */
+/* ── phase-01 contract bundles ──────────────────────────────────────── */
 export * as interview from "./interview";
 export * as interviewMarkdown from "./interview-markdown";
 export * as recording from "./recording";
@@ -39,14 +39,14 @@ export * as survey from "./survey";
 export * as surveySource from "./survey-source";
 export * as personalRealtimeTranscription from "./personal-realtime-transcription";
 
-/* ── phase-03 契约束 ───────────────────────────────────────────────── */
+/* ── phase-03 contract bundles ──────────────────────────────────────── */
 export * as feedbackLoop from "./feedback-loop";
 
-/* ── phase-10 契约束 ───────────────────────────────────────────────── */
-// viewer-role 束的真实实现（F02，有真实 controller）：viewer-role.ts。
-// live-collab-viewer-role.ts 是 #1721 先行落地的草案文件，本轮起降级为「仅供
-// live-collab-module-routing/stage-aggregation 复用 VIEWER_SCOPE_DENIED 常量的
-// 内部工具文件」，不再是 viewer-role 束的契约来源（third-artifact-map.json 同步）。
+/* ── phase-10 contract bundles ──────────────────────────────────────── */
+// Real implementation for the viewer-role bundle (F02, backed by a real controller): viewer-role.ts.
+// live-collab-viewer-role.ts was an early draft from #1721, now demoted to an internal utility
+// file solely for live-collab-module-routing/stage-aggregation to reuse VIEWER_SCOPE_DENIED;
+// it is no longer the contract source for viewer-role (in sync with third-artifact-map.json).
 export * as viewerRole from "./viewer-role";
 export * as liveCollabViewerRole from "./live-collab-viewer-role";
 export * as liveCollabCheckin from "./live-collab-checkin";
@@ -54,46 +54,46 @@ export * as liveCollabModuleRouting from "./live-collab-module-routing";
 export * as liveCollabSegmentEngine from "./live-collab-segment-engine";
 export * as liveCollabStageAggregation from "./live-collab-stage-aggregation";
 
-/* ── UX-9 冲刺（AG-UI 桥扩展轴）──────────────────────────────────── */
+/* ── UX-9 sprint (AG-UI bridge extension axis) ──────────────────────── */
 export * as aguiStateEvents from "./agui-state-events";
 export * as deepAgentHitl from "./deep-agent-hitl";
 export * as agentInterrupts from "./agent-interrupts";
-/* ── issue #3367：AG-UI `RUN_ERROR` 的三类处置（出口类型门的单一事实源）──── */
+/* ── issue #3367: three dispositions for AG-UI `RUN_ERROR` (single source of truth) ── */
 export * as aguiRunError from "./agui-run-error";
 
-/* ── TW-P0-3 计划编辑与执行控制（F972）─────────────────────────────── */
+/* ── TW-P0-3 plan editing & execution control (F972) ────────────────── */
 export * as planControl from "./plan-control";
 export * as knowledgeGraph from "./chat-knowledge-graph";
 
-/* ── phase-02 看板（F01）任务对象统一五态 ─────────────────────────────── */
+/* ── phase-02 board (F01) unified five-state task enum ──────────────── */
 export * as board from "./board";
 
-/* ── 系统异常自动捕获（平台超管只读 + 前端上报） ─────────────────────── */
+/* ── Automatic system exception capture (platform superuser read + frontend report) ── */
 export * as systemErrorLogs from "./system-error-logs";
 export * as systemDebugTrace from "./system-debug-trace";
 
-/* ── 异步子任务派发（issue #2664）+ 后台任务面板（issue #2666）────────── */
+/* ── Async subtask dispatch (issue #2664) + background task panel (issue #2666) ────── */
 export * as subtaskRun from "./subtask-run";
 
-/* ── UC-17.8 Sprint 2 · 统一收件箱（反馈 + 系统异常 [+ B4 设计方案] 的只读投影，D2 替换旧三 tab）── */
+/* ── UC-17.8 Sprint 2: unified inbox (read-only projection of feedback + errors + B4 proposals) ── */
 export * as inbox from "./inbox";
 
-/* ── UC-17.8 Sprint 3 · PM 设计工作台（Project 实体 + 推送到收件箱 + 双向关联地基）───────── */
+/* ── UC-17.8 Sprint 3: PM design workbench (Project entity + push to inbox + bidirectional links) ── */
 export * as designWorkbench from "./design-workbench";
 
-/* ── UC-17.8 Sprint 4 · AI 协作（B5：两束共用的「模型/退路」词汇，不新增路由）───────────── */
+/* ── UC-17.8 Sprint 4: AI collaboration (B5 shared model/fallback vocabulary, no new routes) ───── */
 export * as designAiCollab from "./design-ai-collab";
 export * as designPrototype from "./design-prototype";
 export * as designHtmlPage from "./design-html-page";
 
-/* ── 两级成员管理：平台级名册与角色调整（组织级在 org-admin 束）────────── */
+/* ── Two-tier member management: platform roster & role changes (org tier in org-admin) ── */
 export * as platformMembers from "./platform-members";
 
-/* ── 运营状态屏：服务中断时长与可用性可视化（issue #2645）───────────────── */
+/* ── Ops status screen: service outage duration & availability visualization (issue #2645) ── */
 export * as systemUptime from "./system-uptime";
 
-/* ── phase-14 契约束（agent-kernel-unification，五束，2026-09-04 建，
- *   design-signoff.md 全部 status: pending，待人类签核）───────────────── */
+/* ── phase-14 contract bundles (agent-kernel-unification, five bundles, 2026-09-04,
+ *   design-signoff.md all status: pending human signoff) ─────────────────────────────── */
 export * as kernelGateway from "./kernel-gateway";
 export * as streamingTransport from "./streaming-transport";
 export * as planPermissions from "./plan-permissions";
@@ -105,22 +105,22 @@ export * as standardBrowserTools from "./standard-browser-tools";
 /** Live atomic Skill package editing, user-approved five-hour test release (#3249). */
 export * as skillFileEdit from "./skill-file-edit";
 
-/** 客户实例运行信号上报契约（超级实例 S2；2026-09-24 人类签核 D27，周期每天一次 D28）。 */
+/** Customer instance runtime telemetry reporting contract (Super-Instance S2; human signoff D27 on 2026-09-24, daily cadence D28). */
 export * as instanceTelemetry from "./instance-telemetry";
 
-/** 第一个价值时刻事件目录（E1；2026-09-24 签核 D33，漏斗计数并入 S2 usage 分节）。 */
+/** First-value-moment event catalog (E1; signed off D33 on 2026-09-24, funnel counts merged into S2 usage section). */
 export * as firstValueEvents from "./first-value-events";
 
-/** D12 组织大脑图节点 kind / 开发过程投影边（super-instance-design §2）。 */
+/** D12 org-brain graph node kinds and dev-process projection edges (super-instance-design §2). */
 export * as ontologyProjection from "./ontology-projection";
 
-/** backlog E6: Skill 目录三入口（按场景）——唯一事实源。 */
+/** backlog E6: three scenario-based Skill catalog entry points — single source of truth. */
 export * as skillEntryPoints from "./skill-entry-points";
 
-/** backlog D3：CRM 联系人个人信息只在境内源站（边缘只存不透明 leadId）。 */
+/** backlog D3: CRM contact PII stays at the domestic origin (edge stores only opaque `leadId`). */
 export * as crmContacts from "./crm-contacts";
 
-/** Board 资源生命周期、成员角色与租户边界契约（#3926）。 */
+/** Board resource lifecycle, member roles, and tenant boundary contracts (#3926). */
 export * as whiteboard from "./whiteboard";
 export * as whiteboardDocument from "./whiteboard-document";
 export * as whiteboardSync from "./whiteboard-sync";
@@ -133,8 +133,8 @@ export * as whiteboardStorage from "./whiteboard-storage";
 
 export * as whiteboardOrganize from "./whiteboard-organize";
 
-/* ── phase-20 契约束（work-stack-foundation，五束，2026-09-28 建，
- *   design-signoff.md 全部 status: pending，人类授权先开发后补签）──────── */
+/* ── phase-20 contract bundles (work-stack-foundation, five bundles, 2026-09-28,
+ *   design-signoff.md all status: pending, build-first signoff authorized) ── */
 export * as agentRole from "./agent-role";
 export * as workSkillMeta from "./work-skill-meta";
 export * as workSkillEvidenceLedger from "./work-skill-evidence-ledger";
@@ -143,11 +143,11 @@ export * as workflowCapabilityGrants from "./workflow-capability-grants";
 export * as workContent from "./work-content";
 export * as workEval from "./work-eval";
 
-/** #4787 通用项目邀请（邮箱 / 链接 → 组织成员 + 通用项目 collaborator）。 */
+/** #4787 general project invitations (email / link -> org member + project collaborator). */
 export * as projectInvitation from "./project-invitation";
 
-/* ── phase-21 契约束（billing-payment，两束，2026-10-01 建，
- *   design-signoff.md 待人类签核）────────────────────────────────────── */
+/* ── phase-21 contract bundles (billing-payment, two bundles, 2026-10-01,
+ *   design-signoff.md pending human signoff) ─────────────────────────────── */
 export * as billingCredits from "./billing-credits";
 export * as billingSubscription from "./billing-subscription";
 
@@ -193,3 +193,4 @@ export * as workspaceSpatial3d from "./workspace-spatial-3d";
 export * as steelcaseSpaces from "./steelcase-spaces";
 export * as localSync from "./local-sync";
 export * as localAiRuntime from "./local-ai-runtime";
+export * as runtimeExecution from "./runtime-execution";

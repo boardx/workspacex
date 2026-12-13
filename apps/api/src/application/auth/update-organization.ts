@@ -1,8 +1,8 @@
 /**
- * `updateOrganization`（#363 delta）—— 组织资料编辑（名称/简介/头像提交），
- * **仅组织 admin**（delta §2，与 `mutateTeam` 先例一致）。
+ * `updateOrganization` (#363 delta) -- edit organization profile (name / description / avatar commit),
+ * **org admin only** (delta §2, consistent with `mutateTeam` precedent).
  *
- * ⚠ 简介纯文本（delta §4②裁决）：这里不做任何 markdown/HTML 处理，存什么是什么。
+ * ⚠ Description is plain text (delta §4② ruling): no markdown/HTML processing here; stored verbatim.
  */
 import { OrgAdminError } from "./org-invite-errors";
 import type { OrgId } from "../../domain/org-id";

@@ -53,9 +53,9 @@ export interface CapabilityInsert {
   readonly scope: VisibilityScope;
   readonly ownerTeamId: string | null;
   readonly endpoint: string | null;
-  /** #619：`kind === "agent"` 时非空，其余 kind 恒 null。见契约 `CapabilityListing.abbr`。 */
+  /** #619: non-null when `kind === "agent"`, always null for other kinds. See contract `CapabilityListing.abbr`. */
   readonly abbr: string | null;
-  /** #619：`kind === "agent"` 时非空，其余 kind 恒 null。见契约 `CapabilityListing.duty`。 */
+  /** #619: non-null when `kind === "agent"`, always null for other kinds. See contract `CapabilityListing.duty`. */
   readonly duty: string | null;
 }
 

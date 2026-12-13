@@ -1,17 +1,17 @@
 /**
- * `LiveSessionRepository` —— F16（UC-1.3 R7）的持久化端口。
+ * `LiveSessionRepository` -- persistence port for F16 (UC-1.3 R7).
  *
- * 三个写方法对应 I-12 / I-13 / I-14 的三种事件，理由与 `invite-link-ports.ts` 的
- * 「撤销为什么带 linkId: null 这个分支而不是两个方法」同型，但这里反过来分成两个方法：
- * `markSurvivesUntilStage`（单条撤销，I-13）与 `markImmediateEnd`（[重置全部]，I-14）
- * **落库的列不同**——前者只写 `revoked_at` + `survives_until_stage_id`，会话仍「在场」；
- * 后者额外写 `ended_at`，会话立即从签到板上消失。合成一个方法要么多一个布尔参数
- * 分叉两套 SQL、要么让两条 UPDATE 共享一条容易在未来漏改的 WHERE。
+ * The three write methods correspond to the three events in I-12 / I-13 / I-14. Unlike `invite-link-ports.ts`
+ * (which combines revoke branches via `linkId: null`), we deliberately split into two methods here:
+ * `markSurvivesUntilStage` (single-link revoke, I-13) and `markImmediateEnd` (`[Reset All]`, I-14)
+ * **update different columns** -- the former writes only `revoked_at` + `survives_until_stage_id` while the session
+ * remains onsite; the latter additionally writes `ended_at`, removing the session from the check-in board immediately.
+ * Merging them would either fork two SQL statements behind a boolean flag or share a WHERE clause prone to future drift.
  */
 import type { Guarded } from "../security/permission-filter";
 import type { OrgId } from "../../domain/org-id";
 
-/* ─────────────────────────── 到场回写 ─────────────────────────── */
+/* ─────────────────────────── Check-in Writeback ─────────────────────────── */
 
 export interface CheckInInput {
   readonly orgId: OrgId;
@@ -20,7 +20,7 @@ export interface CheckInInput {
   readonly linkId: string;
   readonly guestIdentityId: string;
   readonly groupId: string | null;
-  /** 进场时刻的议程环节 id；06-现场协作尚未接入时为 null（domain.md `LiveSession.enteredAtStageId`）。 */
+  /** Agenda stage ID at check-in time; `null` before 06-onsite-collaboration is wired (domain.md `LiveSession.enteredAtStageId`). */
   readonly currentStageId: string | null;
   readonly now: Date;
 }
@@ -35,21 +35,21 @@ export interface LiveSessionRow {
   readonly endedAt: Date | null;
 }
 
-/* ─────────────────────────── 撤销：两种终局 ─────────────────────────── */
+/* ─────────────────────────── Revoke: Two End States ─────────────────────────── */
 
 export interface MarkSurvivesUntilStageInput {
   readonly orgId: OrgId;
   readonly projectId: string;
-  /** 刚被撤销的那些链接 id（单条撤销时长度恒为 1）。 */
+  /** Link IDs just revoked (always length 1 for single-link revoke). */
   readonly linkIds: readonly string[];
   readonly currentStageId: string | null;
   readonly now: Date;
 }
 
 export interface MarkSurvivesUntilStageResult {
-  /** 受影响（本次被标记「保留至该环节结束」）的在场会话数——即 `out.onsiteSessions`。 */
+  /** Number of affected onsite sessions marked "retained until end of this stage" -- i.e. `out.onsiteSessions`. */
   readonly affected: number;
-  /** `affected === 0` 时为 null（契约：无在场会话需要保留 ⇒ 无环节可言）。 */
+  /** `null` when `affected === 0` (contract: no onsite sessions to retain => no stage applies). */
   readonly stageId: string | null;
 }
 
@@ -64,15 +64,15 @@ export interface MarkImmediateEndResult {
 }
 
 export interface LiveSessionRepository {
-  /** 到场回写：同一名单条目重复签到（掉线重连）命中同一条在场会话，不产生第二条。 */
+  /** Check-in writeback: repeated check-ins for the same roster entry (reconnect) hit the same live session without creating a duplicate. */
   checkIn(input: CheckInInput): Promise<LiveSessionRow>;
-  /** I-13：单条撤销 —— 该链接名下仍在场的会话保留至当前环节结束。 */
+  /** I-13: single-link revoke -- onsite sessions under this link survive until the end of the current stage. */
   markSurvivesUntilStage(input: MarkSurvivesUntilStageInput): Promise<MarkSurvivesUntilStageResult>;
-  /** I-14：[重置全部] —— 本项目全部在场会话立即结束。 */
+  /** I-14: `[Reset All]` -- all onsite sessions in this project end immediately. */
   markImmediateEnd(input: MarkImmediateEndInput): Promise<MarkImmediateEndResult>;
-  /** 供 I-13 时序断言：读回单条会话当前落库状态，交给 `liveSessionWriteVerdict` 判定。 */
+  /** For I-13 ordering assertions: reads back a single session's persisted state for `liveSessionWriteVerdict`. */
   get(orgId: OrgId, sessionId: string): Promise<LiveSessionRow | undefined>;
-  /** 签到板：按组聚合的在场/总数 + 逐人到场状态。含名单条目的展示层字段 ⇒ `Guarded`。 */
+  /** Check-in board: onsite/total counts aggregated by group + per-person presence. Contains roster display fields => `Guarded`. */
   board(orgId: OrgId, projectId: string): Promise<Guarded<readonly CheckinGroupRow[]>>;
 }
 

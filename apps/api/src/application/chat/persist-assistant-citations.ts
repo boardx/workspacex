@@ -1,28 +1,33 @@
 /**
- * backlog E3 —— 把一条 assistant 回答携带的引用落进 `chat_citations`（F111 的持久层）。
+ * backlog E3 -- persists citations attached to an assistant answer into `chat_citations` (F111 persistence).
  *
- * 此前这张表没有任何写入方（见 `ports.ts` 上 `ChatCitationRow` 的注释），于是
- * `firstValueEvents` 的价值时刻 `cited_answer_own_material` 永远记不下来。本文件是写入侧：
+ * Previously this table had no writer (see `ChatCitationRow` in `ports.ts`), so the `firstValueEvents`
+ * milestone `cited_answer_own_material` could never be recorded. This file is the write side:
  *
- * 1. **组织内校验**：消息必须在调用方组织内（`messageExists`，租户内读）；`sourceArtifactId`
- *    非空时该 artifact 必须在同一组织内（`artifactExists`）——跨组织引用整批拒绝
- *    （`CrossOrgCitationError`），一行也不写。RLS 是第二道闸，不是唯一一道。
- * 2. **幂等**：写入走 `(org_id, message_id, idx)` 唯一索引 + ON CONFLICT DO NOTHING，
- *    重放同一条回答的写回不会产生第二行；价值时刻记录本身也是先写者胜。
- * 3. **价值时刻**（#4245）：来源 artifact 按「是否在示例项目里」分两类——判据是
- *    `sample_projects` 持久标记（`ensureSampleProject` 写，用户不可改），**不是**标签或显示名：
- *      · 至少一条指向本组织**自己的**材料 ⇒ 记 `cited_answer_own_material`；
- *      · 至少一条指向示例项目材料 ⇒ 记 `cited_answer_sample`；
- *      · 两类都有 ⇒ 两步都记。只引示例材料的回答**永远不**记 own_material（否则 E1 漏斗虚高）。
- *    fire-and-forget，失败不冒泡。
+ * 1. **Same-org validation**: the message must belong to the caller's org (`messageExists`,
+ *    tenant-scoped read); when `sourceArtifactId` is non-null, that artifact must belong to the
+ *    same org (`artifactExists`) -- cross-org citations reject the entire batch
+ *    (`CrossOrgCitationError`) and write zero rows. RLS is the second gate, not the only one.
+ * 2. **Idempotent**: writes use the `(org_id, message_id, idx)` unique index + ON CONFLICT DO NOTHING,
+ *    so replaying the same answer write-back does not create a second row; value-moment recording is
+ *    also first-writer-wins.
+ * 3. **Value moments** (#4245): source artifacts are classified by "is it in a sample project" using
+ *    the persistent `sample_projects` marker (written by `ensureSampleProject`, immutable by users),
+ *    **not** tags or display names:
+ *      · at least one citation to the org's **own** material => record `cited_answer_own_material`;
+ *      · at least one citation to sample-project material => record `cited_answer_sample`;
+ *      · both present => record both. Answers citing only sample materials **never** record
+ *        `own_material` (otherwise the E1 funnel would be inflated).
+ *    Fire-and-forget; failures do not propagate.
  *
- * ⚠ 已知边界：用户自己传进示例项目里的文件也算示例材料（按容器判，不按上传者判）。
+ * ⚠ Known boundary: files uploaded by users into the sample project still count as sample material
+ *   (classified by container, not uploader).
  */
 import type { OrgId } from "../../domain/org-id";
 import { recordFirstValue, type FirstValueRecorder } from "../first-value/first-value-recorder";
 
 export interface NewAssistantCitation {
-  /** 界面角标编号，同一条消息内唯一，> 0。 */
+  /** UI badge index, unique within a message, > 0. */
   readonly index: number;
   readonly sourceFullName: string;
   readonly anchorKind: "page" | "transcript" | "message";
@@ -32,11 +37,11 @@ export interface NewAssistantCitation {
   readonly sourceArtifactId: string | null;
 }
 
-/** 写入端口：只写，不判权（调用方已校验）。返回实际新插入的行数。 */
+/** Write port: persists only, no authz (caller already validated). Returns count of newly inserted rows. */
 export interface ChatCitationWriter {
   messageExists(orgId: OrgId, messageId: string): Promise<boolean>;
   artifactExists(orgId: OrgId, artifactId: string): Promise<boolean>;
-  /** 给定的本组织 artifact 中，位于示例项目（`sample_projects`）里的那些 id。 */
+  /** Subset of the given org artifact IDs that reside in a sample project (`sample_projects`). */
   sampleArtifactIds(orgId: OrgId, artifactIds: readonly string[]): Promise<ReadonlySet<string>>;
   insertCitations(orgId: OrgId, messageId: string, citations: readonly NewAssistantCitation[]): Promise<number>;
 }

@@ -1,11 +1,12 @@
 /**
- * `ReviewAdminInvite`（F11 / O-28 ⑥）—— 编排。不知道 HTTP，不知道 PostgreSQL。
+ * `ReviewAdminInvite` (F11 / O-28 ⑥) -- orchestration. Knows nothing about HTTP or PostgreSQL.
  *
- * 做的两件事：① 越权判定（只有管理员能批）② 令牌的生成/不生成——approve 时新签一枚
- * （与初次邀请**同一个**生成器、同一个有效期常量，见 `domain/auth/org-invite.ts`），
- * reject 时不生成。「谁能批」「批完什么状态」这两条判断都不在这里——前者是
- * `isSelfReview` 那条纯函数，后者是仓储那次锁定里做的（判定与写入必须同一次锁定，
- * 理由见 `org-invite-ports.ts` 的 `ReviewOrgInviteInput` 注释）。
+ * Does two things: (1) authorization check (only admins can review), (2) token generation/omission --
+ * generates a new token on approve (using the **same** generator and TTL constant as initial
+ * invites, see `domain/auth/org-invite.ts`), and nothing on reject. "Who may review" and "resulting
+ * status" are not decided here -- the former is the pure function `isSelfReview`, and the latter
+ * happens under the repository lock (check and write must share a lock; see `ReviewOrgInviteInput`
+ * in `org-invite-ports.ts`).
  */
 import { newOrgInviteToken, ORG_INVITE_REVIEW_TOKEN_VALIDITY_MS } from "../../domain/auth/org-invite";
 import type { OrgId } from "../../domain/org-id";
@@ -19,7 +20,7 @@ export interface ReviewAdminInviteDeps {
 
 export interface ReviewAdminInviteInput {
   readonly orgId: OrgId;
-  /** 已由 Guard 认证过的调用者。绝不从请求体取——那是「谁批的」这条断言的唯一来源。 */
+  /** Caller authenticated by the Guard. Never read from the request body -- sole source of truth for "who reviewed". */
   readonly reviewerId: string;
   readonly reviewerOrgRole: string;
   readonly inviteId: string;
@@ -29,14 +30,15 @@ export interface ReviewAdminInviteInput {
 export interface ReviewAdminInviteOutput {
   readonly status: "pending" | "revoked";
   /**
-   * ⚠ 恒为 false 当 `decision = "reject"`；首次 `approve` 为 true（I-3 的正面：批准后必发）；
-   *   幂等重放（重复 approve，仓储 `replayed` 分支）为 false——这次调用没有再签一次。
+   * ⚠ Always false when `decision = "reject"`; true on first `approve` (positive half of I-3:
+   *   must issue upon approval); false on idempotent replay (repeated approve, repository
+   *   `replayed` branch) -- no new token was issued by this call.
    */
   readonly tokenIssued: boolean;
   /**
-   * 一次性激活令牌明文（coord-main 2026-08-11 D2 裁决 A）：仅当**这次调用真的签发了**
-   * （`tokenIssued = true`）才非空——reject / 幂等重放拿不到，语义与
-   * `inviteOrgMember` / `resendOrgInvite` 的 activationToken 完全一致。
+   * Plaintext single-use activation token (coord-main 2026-08-11 D2 Ruling A): non-null only when
+   * **this call actually issued it** (`tokenIssued = true`) -- omitted on reject / idempotent
+   * replay, matching `activationToken` semantics in `inviteOrgMember` / `resendOrgInvite`.
    */
   readonly activationToken: string | null;
 }
@@ -45,7 +47,7 @@ export async function reviewAdminInvite(
   deps: ReviewAdminInviteDeps,
   input: ReviewAdminInviteInput,
 ): Promise<ReviewAdminInviteOutput> {
-  // 只有管理员能批——与 `InviteOrgMember` 判的是同一层身份（组织角色），不是项目角色。
+  // Only admins can review -- same identity layer (org role) as `InviteOrgMember`, not project role.
   if (input.reviewerOrgRole !== "admin") throw new OrgAdminError("PROJECT_ROLE_INSUFFICIENT");
 
   const now = (deps.now ?? (() => new Date()))();
@@ -66,13 +68,13 @@ export async function reviewAdminInvite(
   if (!result.ok) {
     if (result.reason === "self-review") throw new OrgAdminError("INVITE_SELF_REVIEW_FORBIDDEN");
     if (result.reason === "not-found") throw new OrgAdminError("INVITE_NOT_FOUND");
-    // `already-decided`：邀请存在但已经不在 awaiting-review——另一名管理员先批/先拒了，
-    // 或它已被撤销。「只生效一次」的第二路收到的是**这个**，不是 INVITE_NOT_FOUND：
-    // 邀请仍然存在，只是状态已经翻过去了。
+    // `already-decided`: invite exists but is no longer awaiting-review -- another admin already
+    // approved/rejected it, or it was revoked. The losing concurrent call gets **this**, not
+    // INVITE_NOT_FOUND: the invite still exists, its state has just moved on.
     throw new OrgAdminError("VERSION_CHANGED");
   }
 
-  // token 只在真的写进库的那一次（tokenIssued）回传——重放分支 tokenIssued=false，
-  // 这里生成的 token 没有落库，绝不能把它当成有效链接吐出去。
+  // Return token only when actually persisted (`tokenIssued`) -- on replay `tokenIssued=false`,
+  // so the freshly generated token was not stored and must never be leaked as a valid link.
   return { status: result.status, tokenIssued: result.tokenIssued, activationToken: result.tokenIssued ? token : null };
 }

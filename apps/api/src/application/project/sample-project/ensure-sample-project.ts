@@ -1,24 +1,28 @@
 /**
- * backlog E2 —— `ensureSampleProject`：新组织一落地就有一个内置、脱敏、可立即提问的示例项目。
+ * backlog E2 -- `ensureSampleProject`: every new org gets a built-in, sanitized, ready-to-ask sample project.
  *
- * 同 `ensureDefaultAgent`（#662）的形状：组织创建时（`/auth/bootstrap`、`/auth/register-open`）
- * 调一次，`scripts/backfill-sample-projects.ts` 在每次部署时给存量组织补一次。
+ * Same shape as `ensureDefaultAgent` (#662): called once on org creation (`/auth/bootstrap`,
+ * `/auth/register-open`), and `scripts/backfill-sample-projects.ts` backfills existing orgs on each deploy.
  *
- * ## 不新造写路径
- *   · 容器走 `createProject`（本仓创建项目的唯一路径，含组织角色判定与 fingerprint 幂等）；
- *   · 材料走 `uploadArtifact`（F35 的服务端重校验 + 对象存储 + `STORED` 落库，
- *     并由 `materializeArtifact` 入队 ingestion outbox `EXTRACTED`）——索引由既有的
- *     ingestion worker 在本地异步完成，本用例本身**不发任何外部调用**（离线可用）。
- *   · 示例标记走 `project_tags`（`ProjectTagsRepository.updateTags`），不往 `projects` 加列
- *     （I-P33 封闭列集）。
+ * ## No new write paths
+ *   · Container goes through `createProject` (sole project creation path in this repo, including
+ *     org-role authz and fingerprint idempotency);
+ *   · Materials go through `uploadArtifact` (F35 server-side re-validation + object storage +
+ *     `STORED` persistence, enqueuing ingestion outbox `EXTRACTED` via `materializeArtifact`) --
+ *     indexing runs asynchronously locally in the existing ingestion worker; this use case makes
+ *     **no external calls** (works offline).
+ *   · Sample tag goes through `project_tags` (`ProjectTagsRepository.updateTags`) without adding
+ *     columns to `projects` (I-P33 closed column set).
  *
- * ## 幂等 + 可续跑
- * 顺序是「查标记 → 建容器 → 传材料 → 打标记」，标记**最后**打：
- *   · 已有标记（含已归档）⇒ 直接返回，不再种——用户归档/删除后不会被补种脚本种回来；
- *   · 中途失败重跑：`createProject` 的 fingerprint 重放返回同一容器（同 actor），
- *     `uploadArtifact` 按 content hash 去重（`duplicate: true`，不产生新版本），然后补打标记。
- * 已知边界：用户若手动把「内置示例」标签删掉而不归档，下一次补种会再建（fingerprint 相同
- * 的 actor 会重放回同一个容器，不会重复；不同 actor 会新建一个）。
+ * ## Idempotent + resumable
+ * Order is "check marker -> create container -> upload materials -> apply tag", with the tag applied **last**:
+ *   · Already tagged (including archived) => return immediately without re-seeding, so user-archived
+ *     or deleted sample projects are not restored by the backfill script;
+ *   · Mid-way failure retry: `createProject` fingerprint replay returns the same container (same actor),
+ *     `uploadArtifact` deduplicates by content hash (`duplicate: true`, no new version), then the tag is applied.
+ * Known boundary: if a user manually removes the built-in sample tag without archiving, the next
+ * backfill will run again (same actor replays the same container without duplicating; a different
+ * actor creates a new one).
  */
 import type { OrgId } from "../../../domain/org-id";
 import { createProject, type CreateProjectDeps } from "../create-project";
@@ -33,13 +37,14 @@ import {
 } from "./sample-project-content";
 
 export interface SampleProjectLookup {
-  /** 本组织带 `tag` 的项目 id（含已归档）；没有则 null。 */
+  /** Project ID in this org carrying `tag` (including archived); `null` if none. */
   findProjectIdByTag(orgId: OrgId, tag: string): Promise<string | null>;
 }
 
 /**
- * #4245 —— 示例项目的持久标记（`sample_projects`）。与「内置示例」标签不同，它没有用户可达的
- * 写/删路径，E1 漏斗据此区分「引用示例材料」与「引用自己的材料」。幂等（重复标记不报错）。
+ * #4245 -- Persistent marker for sample projects (`sample_projects`). Unlike the built-in sample tag,
+ * it has no user-reachable write/delete path; the E1 funnel uses it to distinguish "citing sample
+ * materials" from "citing own materials". Idempotent (duplicate marking does not error).
  */
 export interface SampleProjectMarker {
   markSampleProject(orgId: OrgId, projectId: string): Promise<void>;
@@ -51,7 +56,7 @@ export interface EnsureSampleProjectDeps {
   readonly tags: ProjectTagsRepository;
   readonly lookup: SampleProjectLookup;
   readonly marker: SampleProjectMarker;
-  /** 测试注入用；缺省即 `SAMPLE_DOCUMENTS`。 */
+  /** For test injection; defaults to `SAMPLE_DOCUMENTS`. */
   readonly documents?: readonly SampleDocument[];
 }
 
@@ -62,7 +67,7 @@ export interface EnsureSampleProjectResult {
 
 export class SampleProjectSeedError extends Error {}
 
-/** 装配好依赖的种子函数（`infrastructure/project/sample-project-seeder.ts` 产出）。 */
+/** Wired seeder function (produced by `infrastructure/project/sample-project-seeder.ts`). */
 export type SampleProjectSeeder = (input: { orgId: OrgId; actorId: string }) => Promise<EnsureSampleProjectResult>;
 export const SAMPLE_PROJECT_SEEDER = Symbol("SampleProjectSeeder");
 
@@ -72,7 +77,7 @@ export async function ensureSampleProject(
 ): Promise<EnsureSampleProjectResult> {
   const existing = await deps.lookup.findProjectIdByTag(input.orgId, SAMPLE_PROJECT_TAG);
   if (existing !== null) {
-    // 存量组织（标记表出现之前种下的）在这里补写标记；已标记则是空操作。
+    // Backfill marker for legacy orgs seeded before the marker table existed; no-op if already marked.
     await deps.marker.markSampleProject(input.orgId, existing);
     return { projectId: existing, created: false };
   }
@@ -85,7 +90,7 @@ export async function ensureSampleProject(
     blueprintVersionId: null,
   });
 
-  // 标记先于上传：中途失败时容器已被认作示例，续跑时上传的材料不会有「未标记」的窗口。
+  // Mark before upload: if interrupted mid-way, the container is already recognized as a sample with no unmarked window on retry.
   await deps.marker.markSampleProject(input.orgId, project.id);
 
   const encoder = new TextEncoder();
@@ -99,7 +104,7 @@ export async function ensureSampleProject(
   });
   const rejected = uploaded.files.filter((f) => f.status === "rejected");
   if (rejected.length > 0) {
-    // 不打标记：下一次调用（或补种脚本）会从这里续跑。
+    // Do not apply tag yet: the next invocation (or backfill script) will resume from here.
     throw new SampleProjectSeedError(
       `sample project upload rejected: ${rejected.map((f) => `${f.filename}:${f.status === "rejected" ? f.reason.kind : ""}`).join(",")}`,
     );

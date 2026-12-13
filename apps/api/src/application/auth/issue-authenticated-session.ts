@@ -40,48 +40,48 @@ export async function issueAuthenticatedSession(
     issuedAt: now.getTime(),
     expiresAt: now.getTime() + SESSION_TTL_MS,
     revokedAt: null,
-    // F03：设备会话与会话是**同一条记录**（org-admin usecases.md 第六节：
-    // `DeviceSessionRepository` 与 phase-00 的 `SessionStore` 同一个存储）。
-    // 因此 I-33「一次登录恰好一条 DeviceSession」在这里是结构性成立的：
-    // 这个函数只 issue 一次，没有第二处需要保持同步。
+    // F03: DeviceSession and Session are **the same record** (org-admin usecases.md Section 6:
+    // `DeviceSessionRepository` and phase-00's `SessionStore` share the same store).
+    // Therefore I-33 ("one login produces exactly one DeviceSession") holds structurally here:
+    // this function only calls issue() once, with no second place to keep in sync.
     device: device.device,
     location: device.location,
-    // 登录本身就是一次活跃。用 issuedAt 而不是 0/null：一台刚登录的设备
-    // 在列表里显示「最后活跃：从未」是假的。
+    // Login itself counts as activity. Use issuedAt rather than 0/null: a newly logged-in device
+    // showing "Last active: Never" in the list would be misleading.
     lastActiveAt: now.getTime(),
   };
-  // 真实事故（2026-09-01，traceId 28b6862c-71e1-4ce8-8e3f-3fceb9f8b607）：ioredis 在这次
-  // 调用途中报 `Error: Connection is closed.`（连接被对端关闭，命中一次瞬时 Redis 抖动），
-  // 这里此前不捕获，异常原样冒到 `AuthController`，`toHttp()` 认不出它（既不是 `AuthError`
-  // 也不是 `PasswordPolicyError`），`AllExceptionsFilter` 把它归成裸的 `internal_error`
-  // 500——用户看到「服务暂时不可用」（措辞碰巧对了），但没有走契约定义好的
-  // `AUTH_SERVICE_UNAVAILABLE` 通路，日志里也留不下一个可归类的 reasonCode。
+  // Real incident (2026-09-01, traceId 28b6862c-71e1-4ce8-8e3f-3fceb9f8b607): ioredis threw
+  // `Error: Connection is closed.` mid-call (peer closed connection during a transient Redis blip).
+  // Previously uncaught here, the error bubbled up to `AuthController`, where `toHttp()` did not
+  // recognize it (neither `AuthError` nor `PasswordPolicyError`), so `AllExceptionsFilter` turned
+  // it into a bare `internal_error` 500 -- users saw "Service temporarily unavailable" (wording
+  // happened to match), but it bypassed the contract's `AUTH_SERVICE_UNAVAILABLE` path and left
   //
-  // `redis-session-token-store.ts` 文件头注早就写明这里的设计意图——"Redis unavailable
-  // => refuse, never degrade"，"a thrown error becomes 503 auth_unavailable"——但那句意图
-  // 只在 `PrincipalGuard`（校验已有 session）那条路径上真正落地了，登录时**签发新
-  // session** 这条路径上从来没人接住过。
+  // no classifiable reasonCode in logs. `redis-session-token-store.ts`'s header already stated
+  // the design intent -- "Redis unavailable => refuse, never degrade", "a thrown error becomes
+  // 503 auth_unavailable" -- but that was only implemented on `PrincipalGuard` (verifying an
+  // existing session), never on the login path that **issues a new session**.
   //
-  // ⚠ 2026-09-01 复核（PR #2440 独立审查 finding #1）—— 这里**只**捕获
-  //   `SessionStoreUnavailableError`（`redis-session-token-store.ts` 的
-  //   `isRecognisedConnectionFailure` 分类出的连接类失败），不是任意异常。最初那版
-  //   写的是无类型 `catch { ... }`，会把 `issue()` 里任何异常（包括这个适配器自己的
-  //   编程错误、JSON 序列化失败、未来换一个非 Redis 实现时的全新错误类）都误判成
-  //   "Redis 挂了"——那不是收窄失败面，是把"服务依赖故障"和"代码有 bug"这两件事
-  //   混成一句话。未识别的异常原样重新抛出，继续走 `AllExceptionsFilter` 的兜底分支
-  //   变成 `internal_error`：那才是"这不是 Redis 抖动"时诚实的答案。
+  // ⚠ 2026-09-01 review (PR #2440 independent review finding #1) -- **only** catch
+  //   `SessionStoreUnavailableError` (connection failures classified by
+  //   `isRecognisedConnectionFailure` in `redis-session-token-store.ts`), not arbitrary errors.
+  //   The initial version used an untyped `catch { ... }`, which would misclassify any exception
+  //   from `issue()` (including adapter programming bugs, JSON serialization failures, or new error
+  //   classes from a future non-Redis implementation) as "Redis is down" -- conflating dependency
+  //   outages with code bugs. Unrecognized exceptions are rethrown as-is to `AllExceptionsFilter`
+  //   as `internal_error`: the honest answer when it is not a Redis blip.
   //
-  // ⚠ 幂等性（同一处 finding #3）—— `issue()` 在这里失败时，`token`（`randomToken()`
-  //   独立 CSPRNG 输出，不从 `record` 派生）从未 `return` 给调用方，也从未写进日志/
-  //   响应体的任何地方（`lint-error-leak` 早已钉死这条）。所以即使 Redis 端已经真的
-  //   提交了这次 `MULTI`（只是确认响应在返回路上丢了），那条会话对系统里的任何人
-  //   （含攻击者）都是**不可获知**的孤儿 key——没有人持有能兑现它的 token，它不能
-  //   被用来认证任何请求，只会安静地等自己的 TTL（`redis-session-token-store.ts`
-  //   `issue()` 里已经设置的 `EX ttlSeconds`）到期。用户看到失败后重试登录会拿到
-  //   一个**新的、独立的**会话——这与本系统本就支持多设备并存会话（`device`/
-  //   `location` 字段、F03）是同一件事，不是需要另外补的去重语义。真正需要幂等保护
-  //   的是"同一个 token 被重复兑现成两条不同会话"，而 token 直到 `issue()` 成功
-  //   返回前从不存在于调用方手里，这条路径结构上不可能发生。
+  // ⚠ Idempotency (same review, finding #3) -- when `issue()` fails here, `token` (independent
+  //   CSPRNG output from `randomToken()`, not derived from `record`) is never returned to the
+  //   caller or written to logs/responses (`lint-error-leak` enforces this). Even if Redis
+  //   actually committed the `MULTI` (and only the ACK was lost in transit), that session is an
+  //   **unknowable** orphan key to everyone (including attackers) -- nobody holds a token to
+  //   redeem it, so it cannot authenticate any request and simply expires at its TTL (`EX ttlSeconds`
+  //   already set in `redis-session-token-store.ts`'s `issue()`). A user retrying login after
+  //   failure gets a **new, independent** session -- consistent with multi-device concurrent
+  //   sessions (`device`/`location` fields, F03), requiring no extra deduplication. What actually
+  //   needs idempotency protection is "the same token being redeemed into two different sessions",
+  //   which is structurally impossible since the token never reaches the caller until `issue()` succeeds.
   let sessionToken: string;
   try {
     sessionToken = await deps.sessions.issue(record);

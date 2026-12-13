@@ -1,15 +1,16 @@
 /**
- * `IssueInviteLink`（F15 / UC-1.3）—— 编排。不知道 HTTP，不知道 PostgreSQL。
+ * `IssueInviteLink` (F15 / UC-1.3) -- Orchestration. Agnostic to HTTP and PostgreSQL.
  *
- * 做：① 越权判定（只有本项目的引导师能签发）② 身份四选 → 落库角色（一处换算）
- *     ③ 按有效期档算 `expiresAt`（数值来自契约枚举字面量本身，见 domain/auth/invite-link.ts）
- *     ④ 邀请码：**只有主链接配**。
+ * Does: (1) Authorization check (only this project's facilitator may issue)
+ *       (2) 4-way identity choice → persisted role (single conversion point)
+ *       (3) Compute `expiresAt` from TTL tier (values from contract enum literals; see `domain/auth/invite-link.ts`)
+ *       (4) Invite code: **only issued for the main link**.
  *
- * 不做：**二维码渲染**。契约 `out.qrPayload` 在这里恒等于 `url`——
- * 「二维码服务不可用时降级为可复制的纯 URL，不静默失败」（usecases.md）说明
- * 二维码是一层**呈现**，载荷就是那个 URL。在后端画一张 PNG 会让
- * `AUTH_SERVICE_UNAVAILABLE` 这条降级路径变成后端的事，而它是前端的事。
- * ⇒ 这不是「没做」，是这一层本来就只欠一个载荷。
+ * Does NOT do: **QR code rendering**. Contract `out.qrPayload` always equals `url` here --
+ * "degrade to a copyable plain URL when QR service is unavailable, never fail silently" (`usecases.md`)
+ * means the QR code is a **presentation** layer whose payload is that URL. Rendering a PNG on the backend
+ * would turn that `AUTH_SERVICE_UNAVAILABLE` degradation path into a backend concern when it belongs to the frontend.
+ * ⇒ This is not "unimplemented"; this layer only owes a payload.
  */
 import {
   inviteCodeForDisplay,
@@ -29,11 +30,11 @@ import type { InviteLinkRepository } from "./invite-link-ports";
 
 export interface IssueInviteLinkDeps {
   readonly repo: InviteLinkRepository;
-  /** 注入，好让「24 小时后失效」这条能在不等 24 小时的情况下被断言。 */
+  /** Injected so "expires after 24 hours" can be asserted without waiting 24 hours. */
   readonly now?: () => Date;
   /**
-   * 链接的对外前缀（`https://…/w/<项目>`）。注入而不是常量：
-   * 域名是**部署事实**，写死在 application 里会让它在两处（这里与前端配置）各有一份。
+   * Public URL prefix (`https://…/w/<project>`). Injected rather than constant:
+   * the domain is a **deployment fact**; hardcoding it in application would duplicate it against frontend config.
    */
   readonly baseUrl?: string;
 }
@@ -51,15 +52,15 @@ export interface IssueInviteLinkOutput {
   readonly linkId: string;
   readonly url: string;
   readonly token: string;
-  /** 展示形态（每 4 位一个连字符）。库里存的是无连字符的原值。 */
+  /** Display form (hyphen every 4 chars). Stored in DB as the raw unhyphenated value. */
   readonly inviteCode: string | null;
   readonly qrPayload: string | null;
   readonly replayed: boolean;
 }
 
 /**
- * ⚠ 导出而不是本文件私有：`get-checkin-board` 的签到板要重建**同一批**链接的 URL
- * 展示给现场用（`links[].url`），两处各写一份字面量就是第 N 次「同一事实两处声明」。
+ * ⚠ Exported rather than file-private: `get-checkin-board` must reconstruct the URLs for the **same**
+ * links to display on-site (`links[].url`); duplicating the literal in two places would be another single-source violation.
  */
 export const DEFAULT_BASE_URL = "https://workspacex.invalid";
 
@@ -69,8 +70,8 @@ export async function issueInviteLink(
 ): Promise<IssueInviteLinkOutput> {
   assertCanManageInviteLinks(input);
 
-  // 分组链接必带组号，主链接必不带。迁移里有 CHECK 兜底，但那会在这一层之外
-  // 变成一个 23514 异常——用例层认得出它，好让调用者拿到一个契约里的码。
+  // Group links require a group number; main links must omit it. A DB CHECK constraint backs this up,
+  // but that would surface outside this layer as a 23514 error -- catching it here returns a contract error code.
   if ((input.kind === "group") !== (input.groupId !== null)) {
     throw new OrgAdminError("VERSION_CHANGED");
   }
@@ -79,12 +80,12 @@ export async function issueInviteLink(
   const projectRole = projectRoleOf(input.identity);
 
   /**
-   * 邀请码**只有主链接配**（`user_visible_behavior` 逐字：
-   * 「配主链接 ?r=member 与有效期三档、复制/二维码、邀请码 KCK-8F21-EU24」，
-   * 而分组链接那句只有「每组一条分组链接」）。
+   * Invite codes are **only issued for main links** (`user_visible_behavior` verbatim:
+   * "main link `?r=member` with 3 TTL tiers, copy/QR, invite code KCK-8F21-EU24",
+   * while the group-link clause specifies only "one group link per group").
    *
-   * ⚠ 这是**按已写下的那一条实现**，不是裁定「分组链接永远不配码」。
-   *   给分组链接也配码是加一行，撤回不是——所以取原文那一侧。
+   * ⚠ Implemented **as written**, not ruling that group links may never have codes.
+   *   Adding codes to group links later is a one-line addition; removing them is a breaking change.
    */
   const inviteCode = input.kind === "main" ? newInviteCode() : null;
 
@@ -104,10 +105,10 @@ export async function issueInviteLink(
   });
 
   /**
-   * `?r=` 是**展示层的可读参数**，权威恒在服务端的 `linkId → project_role` 映射。
-   * 它在这里被拼进 URL，是因为原型上就有它（`?r=member`），而不是因为有人会读它。
-   * ⚠ 契约 `KNOWN_CONTRACT_GAPS.OA4`：没有任何契约级的东西能让「前端读了 `?r=` 就当真」
-   *   变红。本实现里它进不了任何判定路径——`consume` 只收 token。
+   * `?r=` is a **display-only readable parameter**; authority always lives in the server's `linkId → project_role` mapping.
+   * Appended to the URL here only because the prototype includes it (`?r=member`), not because anything reads it.
+   * ⚠ Contract `KNOWN_CONTRACT_GAPS.OA4`: nothing at the contract level fails if the frontend trusts `?r=`.
+   *   In this implementation it never enters any decision path -- `consume` only accepts `token`.
    */
   const base = deps.baseUrl ?? DEFAULT_BASE_URL;
   const url =
@@ -120,7 +121,7 @@ export async function issueInviteLink(
     url,
     token: issued.token,
     inviteCode: issued.inviteCode === null ? null : inviteCodeForDisplay(issued.inviteCode),
-    // 见文件头：载荷就是那个 URL，二维码是一层呈现。
+    // See file header: the payload is that URL; the QR code is just a presentation layer.
     qrPayload: url,
     replayed: issued.replayed,
   };

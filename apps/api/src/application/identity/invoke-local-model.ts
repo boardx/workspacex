@@ -3,10 +3,10 @@
  *
  * ## Why a real call path exists at all
  *
- * V3 says "发起 AI 调用时出网流量为零". That sentence can only be asserted if there is a
+ * V3 says "outbound traffic is zero when making an AI call". That sentence can only be asserted if there is a
  * call. Asserting it against `resolveModelConstraint` would be theatre: that function returns
  * a verdict object and of course never opens a socket. This project has already been bitten
- * by exactly that shape once -- F03 found that "管理员不是超级用户" was proven inside the
+ * by exactly that shape once -- F03 found that "admins are not superusers" was proven inside the
  * decision function while no real read path had been shown to consult it.
  *
  * ## The two refusals, and why neither degrades
@@ -16,15 +16,15 @@
  *
  * Neither has a fallback branch, and there is deliberately nowhere to put one: the runtime
  * port has a single endpoint (`local-org-ports.ts`) and the use case never chooses a model
- * the caller did not name. "绝不偷偷改用云端" is not implemented by remembering not to; it is
+ * the caller did not name. "Never silently fall back to the cloud" is not implemented by remembering not to; it is
  * implemented by there being no cloud client in reach.
  *
  * ## Why the whole thing runs inside the egress guard
  *
  * Because the promise is not about what THIS file does. Inside `runLocalOnly`, any outbound
  * connection -- from here, from `pg`, from a dependency's telemetry -- is refused at
- * `net.Socket.connect`. That is the only level at which "出网请求数为 0" is a fact rather than
- * a self-report (identity domain.md, "为什么 I-9 必须在网络层断言").
+ * `net.Socket.connect`. That is the only level at which "outbound request count is 0" is a fact rather than
+ * a self-report (identity domain.md, "Why I-9 must be asserted at the network layer").
  */
 import { isLocalEndpoint, LOCAL_RUNTIME_STARTUP_HINT, isLocalOrg } from "../../domain/identity/local-org";
 import type { OrgId } from "../../domain/org-id";

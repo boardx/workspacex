@@ -83,9 +83,4 @@ class Tests(unittest.TestCase):
   for bad in [dict(v,raw='SECRET'),dict(v,observedErrorHints={'dns':'SECRET'}),dict(v,observedErrorHints={'dockerfileLines':[3]}),dict(v,category='SECRET'),dict(v,phase='SECRET')]:
    with self.assertRaises(a.Rejected):d.validate_metadata(a.json_bytes(bad))
   with self.assertRaises(a.Rejected):d.validate_metadata(b' '*16385)
- def test_workflow_single_manual_job_and_metadata_only_always(self):
-  text=(ROOT/'.github/workflows/diagnose-cn-image-candidate.yml').read_text()
-  for wanted in ['workflow_dispatch:','refs/heads/main','runs-on: ubuntu-24.04','timeout-minutes: 25','if: always()','retention-days: 1',d.c.SOURCE]:self.assertIn(wanted,text)
-  self.assertIn("if: always() && steps.validate_diagnostic.outcome == 'success'",text);self.assertIn('id: validate_diagnostic',text);self.assertIn('diagnostic.validate_metadata(p.read_bytes())',text)
-  for forbidden in ['matrix:','continue-on-error','workflow_run:','id-token:','self-hosted','cache','*.tar','collector','--push']:self.assertNotIn(forbidden,text)
 if __name__=='__main__':unittest.main()

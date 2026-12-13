@@ -159,6 +159,7 @@ function replyWithScript(opts: {
 async function seedSkillVersion(): Promise<void> {
   const content = "# PPTX Skill\n用 pptxgenjs 生成演示文稿。";
   await asApp(ORG, async (c) => {
+    await c.query("SELECT set_config('app.current_user_id', $1, true)", [ACTOR]);
     await c.query(
       `INSERT INTO skills (id,org_id,stable_name,name,status,creator_id,created_at,updated_at)
        VALUES ($1,$2,$3,$4,'enabled',$5,now(),now()) ON CONFLICT DO NOTHING`,
@@ -176,6 +177,14 @@ async function seedSkillVersion(): Promise<void> {
       [ORG, SKILL_V1, Buffer.from(content, "utf8"), sha256(content)],
     );
     await c.query("SELECT wave2_publish_skill_version($1,$2)", [ORG, SKILL_V1]);
+    await c.query(
+      `INSERT INTO ai_catalog_publications
+         (kind,entity_id,version_id,publisher_org_id,audience,target_org_ids,published_by)
+       SELECT 'skill',$1,$2,$3,'internal','{}',$4
+        WHERE EXISTS (SELECT 1 FROM organizations WHERE id='org-platform')
+       ON CONFLICT DO NOTHING`,
+      [SKILL, SKILL_V1, ORG, ACTOR],
+    );
   });
 }
 
