@@ -152,6 +152,8 @@ MCP 接线、模型路由、context-pack、provenance；不含对话 UI 本身�
 
 - 2026-11-22：AIDT 初稿归因不能仅靠 human 消息包含 AI 稿的子串；明确标为教师对照的引用须在当前投影、历史核验和冻结恢复共用同一归因判定。学生自己的字面 `>` 及相邻的独立命题仍须保留；“下面的示例”不能反向剥离上文。用真实调用方的合成端口覆盖历史路径，仍不等同 PostgreSQL 或在线验收（出处：issue #6907）。
 
+- 2026-12-14：多租户 SaaS AI 生态（数字人/Skills/Workflow/MCP/Tools/Harness）10 轮架构升级（110 项 RED→FIX→GREEN）：统一 7 态生命周期状态机、1-Click 导入与防密钥/SSRF 干跑校验、4 层多组织隔离与 4 角色 RBAC、MCP L0–L3 HITL 与 secret-ref 门禁、Desktop Client（`stdio` MCP/本地模型/零外发）与 Browser SaaS 能力分流路由、数字人 exact-pin 依赖包解析、Workflow DAG 门序校验与 Harness G1–G5 SHA-256 签发（出处：`docs/architecture/ai-ecosystem-multi-org-saas-review-and-backlog.md`）。
+
 - 2026-12-03（#7270）：为原生运行授予受信任步骤工具时，按 run 固定的 agent_version_id 校验；队列接受后当前发布指针可能推进，不能据此误拒绝旧的合法 pin。固定版本仍须属于同 Agent/组织、已发布，且 Agent 未禁用/撤下。步骤转换绑定真实租约、原始 human message 和快照；回环浏览器证明协议接线，不能替代实际供应商模型语义验收。
 
 ## 知识回流规则（本文件怎么迭代——这是这个 skill 存在的意义）
