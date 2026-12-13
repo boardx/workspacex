@@ -243,7 +243,7 @@ describe("personal realtime ASR gateway", () => {
     };
     const client = await connect({ provider, repository: repositoryStub(), usage: usageMeter([]) });
     client.ws.send(JSON.stringify({ type: "start" }));
-    for (let frame = 0; frame < 13; frame += 1) client.ws.send(Buffer.alloc(2_560));
+    for (let frame = 0; frame < 76; frame += 1) client.ws.send(Buffer.alloc(2_560));
 
     expect(await client.next()).toMatchObject({ type: "error", reason: "AUDIO_BACKPRESSURE" });
     client.ws.close();

@@ -60,3 +60,5 @@ description: 实时录音、ASR 流式转录、停止收尾和逐字稿持久化
 - 2026-11-05：Chat 语音 `CREDIT_ACCOUNTING_UNAVAILABLE` 不等于余额不足；生产持久回执目录先于 native 毫秒 tariff 校验，须查当前容器与精确 provider/model/unit 费率。#6275 只读实测全18组织缺费率，受控3倍配置+18审计后用户复测恢复；两次真实成功终态仍为 estimated/pending，不能伪称扣费闭环。跨环境须重新核官方地域、live最小CNY档及组织快照，不复制devapp组织ID/价格（PR #6286）。
 
 - 2026-11-06：草稿 VAD 与录音都须用 session.finish 等待 session.finished；已有 final 不能代替尾段完成回执，不能靠吞空缓冲错误修停止。改共用 provider 必须同时跑本地网关兼容：旧网关只允许 manual finish，会使默认草稿停止超时；尾段先于 ACK 返回，无语音也须真实 ACK（issue #6323）。
+
+- 2026-12-14：20 轮实时语音转录体验升级（7.0→9.2/10）：沉淀 `Pcm16FrameAggregator`（精确 80ms/2560B 聚合 + 无损 `flush()`）与 `analyzePcm16Frame`（RMS/dBFS/削波/静音）；`transcript-file.ts` 扩展脱敏 SRT/WebVTT/Markdown 导出与说话人/低置信/PII 统计；`realtime-asr-flow.ts` 补齐有界指数退避与背压观测器；`RealtimeTranscriptionWorkspace` 新增实时录制计时、字数与阅读时长栏、内联检索高亮、一键 `.md`/`.txt` 下载、向上滚动「回到最新」按钮与 `Cmd/Ctrl+S` 快捷保存（出处：`docs/testing/transcription-20-round-benchmark.md`）。

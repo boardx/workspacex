@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useI18n } from "@/lib/i18n/provider";
 import type { MessageKey } from "@/lib/i18n/messages";
-import { ArrowLeft, Check, Copy, Mic, Pencil, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, Check, Copy, Download, Mic, Pencil, Search, X } from "lucide-react";
 import { personalRealtimeTranscription as C } from "@repo/contracts";
 import type { z } from "zod";
 import { Button } from "@/components/ui/button";
@@ -16,7 +16,13 @@ import { LocalMicrophoneCheck } from "./local-microphone-check";
 import { MicDevicePicker } from "@/components/chat/chat-composer-pickers";
 import type { AudioInputDevice } from "@/lib/live-recording";
 import type { RealtimeAsrStreamState } from "@/lib/realtime-asr.types";
-import type { RealtimeAsrFlowState } from "@/lib/realtime-asr-flow";
+import { formatRecordingElapsed, type RealtimeAsrFlowState } from "@/lib/realtime-asr-flow";
+import {
+  computeTranscriptStats,
+  formatPersonalTranscriptMarkdown,
+  searchTranscriptMatches,
+  triggerTextDownload,
+} from "@/lib/transcript-workspace-tools";
 
 type PersonalTranscriptionDetail = z.infer<typeof C.PersonalTranscriptionDetail>;
 
@@ -175,13 +181,52 @@ function TranscriptionSession({
     return () => window.clearTimeout(timer);
   }, [copiedText]);
   const followingRef = React.useRef(true);
-  React.useEffect(() => { followingRef.current = true; }, [session.sessionId]);
+  const [scrolledAway, setScrolledAway] = React.useState(false);
+  const [searchQuery, setSearchQuery] = React.useState("");
+  const [elapsedMs, setElapsedMs] = React.useState(0);
+  const elapsedRef = React.useRef(0);
+  React.useEffect(() => {
+    if (streamState !== "recording") {
+      if (streamState === "idle") {
+        elapsedRef.current = 0;
+        setElapsedMs(0);
+      }
+      return;
+    }
+    const startedAt = Date.now() - elapsedRef.current;
+    const timer = window.setInterval(() => {
+      const next = Date.now() - startedAt;
+      elapsedRef.current = next;
+      setElapsedMs(next);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [streamState]);
+  const transcriptStats = React.useMemo(() => computeTranscriptStats(copyText), [copyText]);
+  const searchResult = React.useMemo(
+    () => searchTranscriptMatches(session.content, searchQuery),
+    [session.content, searchQuery],
+  );
+  React.useEffect(() => { followingRef.current = true; setScrolledAway(false); }, [session.sessionId]);
   const transcriptScrollRef = React.useRef<HTMLDivElement>(null);
   const followTranscript = streamState === "recording" || streamState === "stopping";
   React.useEffect(() => {
     const body = transcriptScrollRef.current;
     if (followTranscript && followingRef.current && body) body.scrollTop = body.scrollHeight;
   }, [followTranscript, visibleContent, session.sessionId]);
+
+  function exportTranscript(format: "md" | "txt") {
+    if (!copyText) return;
+    const safeName = (session.name || "transcript").replace(/[\\/:*?"<>|]+/g, "_").slice(0, 80);
+    if (format === "md") {
+      triggerTextDownload(
+        `${safeName}.md`,
+        formatPersonalTranscriptMarkdown(session.name, copyText, session.updatedAt),
+        "text/markdown;charset=utf-8",
+      );
+    } else {
+      triggerTextDownload(`${safeName}.txt`, `${copyText.trim()}\n`, "text/plain;charset=utf-8");
+    }
+  }
 
   async function copyContent() {
     if (copying) return;
@@ -261,6 +306,16 @@ function TranscriptionSession({
                   className={`w-1 rounded-full transition-colors ${height} ${inputLevel >= threshold ? "bg-success" : "bg-muted"}`} />
               ))}
             </div>
+            {streamState === "recording" && (
+              <span
+                data-testid="rec-live-elapsed"
+                aria-label="Recording duration"
+                className="inline-flex items-center gap-1.5 rounded-full bg-destructive/10 px-2.5 py-0.5 font-mono text-12 font-medium tabular-nums text-destructive"
+              >
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-destructive" aria-hidden />
+                {formatRecordingElapsed(elapsedMs)}
+              </span>
+            )}
             {(reconnecting || streamState === "connecting" || streamState === "stopping" || (recording && flowState === "slow")) && <span role="status" className="text-12 text-muted-foreground">
               {reconnecting ? t("rec.workspace.reconnecting") : streamState === "connecting" ? t("rec.workspace.connecting") : streamState === "stopping" ? t("rec.workspace.stopping") : t("rec.workspace.slow")}
             </span>}
@@ -291,25 +346,78 @@ function TranscriptionSession({
         <Card className={`flex min-w-0 flex-1 flex-col p-4 ${editing ? "min-h-80" : "min-h-64"}`} data-testid="rec-live-transcript">
           <div className="shrink-0 border-b border-border pb-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="min-w-0"><h2 className="text-16 font-semibold">{t("rec.workspace.transcript")}</h2><p data-testid="rec-live-reading-hint" className="mt-1 text-12 text-muted-foreground">{editing ? t("rec.workspace.editHint") : recording || busy ? t("rec.workspace.recordingHint") : visibleContent ? t("rec.workspace.savedHint") : t("rec.workspace.emptyHint")}</p></div>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-16 font-semibold">{t("rec.workspace.transcript")}</h2>
+                  {transcriptStats.wordCount > 0 && (
+                    <span data-testid="rec-live-stats" className="text-11 text-muted-foreground tabular-nums">
+                      {transcriptStats.wordCount.toLocaleString()} words · {transcriptStats.characterCount.toLocaleString()} chars · ~{transcriptStats.readingMinutes} min
+                    </span>
+                  )}
+                </div>
+                <p data-testid="rec-live-reading-hint" className="mt-1 text-12 text-muted-foreground">{editing ? t("rec.workspace.editHint") : recording || busy ? t("rec.workspace.recordingHint") : visibleContent ? t("rec.workspace.savedHint") : t("rec.workspace.emptyHint")}</p>
+              </div>
               <div className={`grid w-full gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center ${editing ? "grid-cols-1" : "grid-cols-2"}`}>
                 <WorkflowActionButton data-testid="rec-live-copy" type="button" variant="outline"
                   disabled={!copyText} loading={copying} onClick={() => void copyContent()}>
                   {copied ? <Check aria-hidden className="h-4 w-4" /> : <Copy aria-hidden className="h-4 w-4" />}
                   {copied ? t("rec.workspace.copied") : t("rec.workspace.copy")}
                 </WorkflowActionButton>
+                {!editing && (
+                  <>
+                    <Button data-testid="rec-live-export-md" type="button" size="sm" variant="outline"
+                      disabled={!copyText} onClick={() => exportTranscript("md")}>
+                      <Download aria-hidden className="mr-1 h-3.5 w-3.5" />.md
+                    </Button>
+                    <Button data-testid="rec-live-export-txt" type="button" size="sm" variant="outline"
+                      disabled={!copyText} onClick={() => exportTranscript("txt")}>
+                      <Download aria-hidden className="mr-1 h-3.5 w-3.5" />.txt
+                    </Button>
+                  </>
+                )}
                 {!editing && <WorkflowActionButton ref={editButtonRef} data-testid="rec-live-edit" type="button" variant="outline"
                   disabled={recording || busy || renaming || !onSaveContent} onClick={() => { editSessionRef.current = session.sessionId; restoreEditFocus.current = true; setSaveError(null); editOriginal.current = session.content; setDraft(session.content); setEditing(true); }}>
                   <Pencil aria-hidden className="h-4 w-4" />{t("rec.workspace.edit")}
                 </WorkflowActionButton>}
               </div>
             </div>
+            {!editing && session.content && (
+              <div className="mt-3 flex items-center gap-2">
+                <div className="relative flex-1">
+                  <Search aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    type="search"
+                    value={searchQuery}
+                    onChange={(event) => setSearchQuery(event.target.value)}
+                    placeholder="Search transcript..."
+                    aria-label="Search transcript"
+                    data-testid="rec-live-search"
+                    className="h-8 pl-8 text-12"
+                  />
+                </div>
+                {searchQuery.trim() && (
+                  <span data-testid="rec-live-search-count" className="shrink-0 text-11 text-muted-foreground tabular-nums">
+                    {searchResult.matchCount} {searchResult.matchCount === 1 ? "match" : "matches"}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
 
           {editing ? (
             <div className="mt-4 flex min-h-0 flex-1 flex-col">
               {changedDuringEdit && <p role="alert" className="text-sm text-destructive">{t("rec.workspace.editConflict")}</p>}
               <Textarea autoFocus aria-label={t("rec.workspace.content")} data-testid="rec-live-editor" readOnly={saving} value={draft} onChange={(event) => { setSaveError(null); setDraft(event.target.value); }}
+                onKeyDown={(event) => {
+                  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
+                    event.preventDefault();
+                    if (!saving && !changedDuringEdit) void saveContent();
+                  } else if (event.key === "Escape" && !saving) {
+                    event.preventDefault();
+                    setSaveError(null);
+                    setEditing(false);
+                  }
+                }}
                 className="min-h-24 flex-1 text-14 leading-8" />
               <WorkflowActionBar placement="footer">
                 <WorkflowActionButton type="button" variant="outline" disabled={saving} onClick={() => { setSaveError(null); setEditing(false); }}>
@@ -320,16 +428,45 @@ function TranscriptionSession({
               </WorkflowActionBar>
             </div>
           ) : visibleContent ? (
-            <div ref={transcriptScrollRef} onScroll={event => {
-                const body = event.currentTarget;
-                followingRef.current = body.scrollHeight - body.clientHeight - body.scrollTop <= 4;
-              }} data-testid="rec-live-scroll" role="region"
-              aria-label={t("rec.workspace.transcript")} tabIndex={0}
-              className="mt-4 min-h-0 min-w-0 flex-1 overflow-y-auto rounded-lg bg-card p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-              <p data-testid="rec-live-content" className="w-full whitespace-pre-wrap text-left break-words text-14 leading-8 [overflow-wrap:anywhere]">{session.content}
-                {session.content && activeInterim ? " " : ""}
-                {activeInterim && <span data-testid="rec-live-interim" className="text-muted-foreground">{activeInterim}</span>}
-              </p>
+            <div className="relative mt-4 flex min-h-0 min-w-0 flex-1 flex-col">
+              <div ref={transcriptScrollRef} onScroll={event => {
+                  const body = event.currentTarget;
+                  const atBottom = body.scrollHeight - body.clientHeight - body.scrollTop <= 4;
+                  followingRef.current = atBottom;
+                  setScrolledAway(!atBottom);
+                }} data-testid="rec-live-scroll" role="region"
+                aria-label={t("rec.workspace.transcript")} tabIndex={0}
+                className="min-h-0 min-w-0 flex-1 overflow-y-auto rounded-lg bg-card p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                <p data-testid="rec-live-content" className="w-full whitespace-pre-wrap text-left break-words text-14 leading-8 [overflow-wrap:anywhere]">
+                  {searchQuery.trim()
+                    ? searchResult.parts.map((part, i) =>
+                        part.match
+                          ? <mark key={i} className="rounded bg-accent px-0.5 text-accent-foreground">{part.text}</mark>
+                          : <React.Fragment key={i}>{part.text}</React.Fragment>,
+                      )
+                    : session.content}
+                  {session.content && activeInterim ? " " : ""}
+                  {activeInterim && <span data-testid="rec-live-interim" className="text-muted-foreground">{activeInterim}</span>}
+                </p>
+              </div>
+              {followTranscript && scrolledAway && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  data-testid="rec-live-jump-latest"
+                  onClick={() => {
+                    followingRef.current = true;
+                    setScrolledAway(false);
+                    if (transcriptScrollRef.current) {
+                      transcriptScrollRef.current.scrollTop = transcriptScrollRef.current.scrollHeight;
+                    }
+                  }}
+                  className="absolute bottom-2 right-2 shadow-sm"
+                >
+                  <ArrowDown aria-hidden className="mr-1 h-3.5 w-3.5" />Latest
+                </Button>
+              )}
             </div>
           ) : (
             <div className="flex min-h-32 flex-1 flex-col items-center justify-center gap-4 text-center">
