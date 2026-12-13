@@ -1,6 +1,6 @@
 import { useI18n } from "@/lib/i18n/provider";
 import { research as C } from "@repo/contracts";
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { researchWorkspaceStyle } from "./research-workspace-style";
 import { cn } from "@/lib/utils";
 import { WorkflowActionButton as Button, WorkflowActionBar } from "./research-workflow-actions";
@@ -9,6 +9,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeSanitize from "rehype-sanitize";
 import { citationHref, reportSectionHeadings, researchReferenceUrl, type ReportDocument, type ReportReference } from "@/lib/research-report-document";
+import { computeReportMetrics, extractHostname, formatReferencesBibtex, formatReportAsMarkdown } from "@/lib/research-source-insights";
 
 export { reportSectionHeadings };
 
@@ -34,7 +35,11 @@ export function ResearchReportMarkdown({ text, references, headingPrefix, anchor
             aria-label={label} aria-describedby={id ? scopedFootnote("footnote-label") : undefined} className="text-primary underline">{children}</a>;
         }
         const citation = references.find((item) => citationHref(item.number) === href);
-        if (citation) return <sup className="ml-0.5 align-super text-11 leading-none"><a href={citation.url} target="_blank" rel="noopener noreferrer" title={citation.title} aria-label={t("research.report.citation", { number: citation.number, title: citation.title })} className="text-primary underline decoration-primary/30 underline-offset-2 transition-colors hover:decoration-primary" data-testid="research-inline-citation">{citation.number}</a></sup>;
+        if (citation) {
+          const domain = extractHostname(citation.url);
+          const tooltip = domain ? `${citation.title} (${domain})` : citation.title;
+          return <sup className="ml-0.5 align-super text-11 leading-none"><a href={citation.url} target="_blank" rel="noopener noreferrer" title={tooltip} aria-label={t("research.report.citation", { number: citation.number, title: citation.title })} data-citation-domain={domain} className="inline-flex items-center rounded bg-primary/10 px-1 py-0.5 font-medium text-primary no-underline transition-colors hover:bg-primary/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring" data-testid="research-inline-citation">{citation.number}</a></sup>;
+        }
         if (href && /^#research-report-[a-z0-9-]+$/.test(href)) return <a href={`#${anchorPrefix}${href.slice(1)}`} className="text-primary underline">{children}</a>;
         const url = href && researchReferenceUrl(href) ? href : null;
         return url ? <a href={url} target="_blank" rel="noopener noreferrer" className="text-primary underline transition-colors hover:decoration-primary">{children}</a> : <span>{children}</span>;
@@ -55,17 +60,87 @@ export function GuidedResearchReportDocument({ document, provisional = false, hi
   const headings = document.headings ?? C.guidedResearchReportFraming({ topic: document.title, goal: document.summary, focus: document.introduction ?? "" }).headings;
   const root = useRef<HTMLElement>(null);
   const [contentsOpen, setContentsOpen] = useState(false);
+  const [copiedMode, setCopiedMode] = useState<"markdown" | "bibtex" | null>(null);
+  const [activeAnchor, setActiveAnchor] = useState<string | null>(null);
   const anchorId = (id: string) => `${idPrefix}${id}`;
-  const anchors = [
+  const metrics = useMemo(() => computeReportMetrics(document), [document]);
+  const anchors = useMemo(() => [
     ...(document.summary ? [{ id: "research-report-summary", title: headings.summary }] : []),
     ...(document.introduction ? [{ id: "research-report-introduction", title: headings.introduction }] : []),
     ...document.sections.flatMap((section, index) => [{ id: `research-report-section-${index}`, title: `${index + 1}. ${section.title}` }, ...reportSectionHeadings(chapterBody(section.body, section.title)).map((heading) => ({ id: `research-report-section-${index}-subsection-${heading.index}`, title: heading.title, subsection: true }))]),
     ...(document.conclusion ? [{ id: "research-report-conclusion", title: headings.conclusion }] : []),
     ...(document.references.length ? [{ id: "research-report-references", title: headings.references }] : []),
-  ];
+  ], [document, headings]);
+
+  useEffect(() => {
+    if (typeof IntersectionObserver === "undefined" || !root.current || anchors.length === 0) return;
+    const targets = anchors
+      .map((a) => root.current?.querySelector(`#${CSS.escape(idPrefix ? `${idPrefix}-${a.id}` : a.id)}`))
+      .filter((el): el is Element => Boolean(el));
+    if (targets.length === 0) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries.find((e) => e.isIntersecting);
+        if (visible?.target.id) setActiveAnchor(visible.target.id);
+      },
+      { rootMargin: "0px 0px -70% 0px", threshold: 0.1 },
+    );
+    targets.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, [anchors, idPrefix]);
+
+  const handleCopy = async (mode: "markdown" | "bibtex") => {
+    try {
+      const text = mode === "markdown" ? formatReportAsMarkdown(document) : formatReferencesBibtex(document.references);
+      await navigator.clipboard?.writeText(text);
+      setCopiedMode(mode);
+      window.setTimeout(() => setCopiedMode((curr) => (curr === mode ? null : curr)), 2000);
+    } catch {
+      /* Clipboard may be unavailable in restricted contexts */
+    }
+  };
+
   return <div className="space-y-6">{historical && <p className="text-12 text-muted-foreground">{t("research.report.history")}</p>}<article ref={root} className={cn(researchWorkspaceStyle.report, "mx-auto w-full")} data-testid={anchorId(provisional ? "research-report-preview-text" : "research-report-document")}>
-    <header className="min-w-0 break-words border-b border-border pb-6 pt-3 xl:col-start-2"><h2 className="text-24 font-semibold leading-relaxed tracking-tight sm:text-30">{document.title || t("research.node.report")}</h2>{!provisional && limitations && <p className="mt-3 rounded-md border border-destructive/40 bg-muted p-3 text-sm text-background-foreground" data-testid="research-report-limitations">{limitations}</p>}</header>
-    {anchors.length > 0 && <nav aria-label={t("research.report.contentsLabel")} className="min-w-0 border-b border-border pb-5 xl:sticky xl:top-6 xl:col-start-1 xl:row-start-2 xl:max-h-[calc(100vh-5rem)] xl:self-start xl:overflow-y-auto xl:border-b-0 xl:border-r xl:pr-5"><div className="flex items-center justify-between"><h3 className="text-14 font-semibold">{t("research.report.contents")}</h3><button type="button" data-report-ui aria-expanded={contentsOpen} aria-controls={anchorId("research-report-contents")} onClick={() => setContentsOpen(!contentsOpen)} className="rounded-sm px-2 py-1 text-12 text-muted-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring xl:hidden">{t(contentsOpen ? "research.report.collapse" : "research.report.expand")}</button></div><ol id={anchorId("research-report-contents")} className={`${contentsOpen ? "block" : "hidden"} mt-4 space-y-2 text-12 leading-relaxed xl:block`}>{anchors.map((anchor) => <li key={anchor.id}><a href={`#${anchorId(anchor.id)}`} className={`block rounded-sm text-muted-foreground transition-colors hover:text-background-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring ${"subsection" in anchor ? "pl-3 text-11" : ""}`}>{anchor.title}</a></li>)}</ol></nav>}
+    <header className="min-w-0 break-words border-b border-border pb-6 pt-3 xl:col-start-2">
+      <h2 className="text-24 font-semibold leading-relaxed tracking-tight sm:text-30">{document.title || t("research.node.report")}</h2>
+      {!provisional && (
+        <div data-report-ui data-testid="research-report-metrics-bar" className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-2">
+            <span>{metrics.wordCount.toLocaleString()} words</span>
+            <span>·</span>
+            <span>~{metrics.readingMinutes} min read</span>
+            <span>·</span>
+            <span>{metrics.chapterCount} chapters</span>
+            <span>·</span>
+            <span>{metrics.referenceCount} sources</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              data-report-ui
+              data-testid="research-copy-markdown"
+              onClick={() => { void handleCopy("markdown"); }}
+              className="rounded-md border border-border bg-background px-2.5 py-1 text-11 font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              {copiedMode === "markdown" ? "Copied Markdown" : "Copy Markdown"}
+            </button>
+            {document.references.length > 0 && (
+              <button
+                type="button"
+                data-report-ui
+                data-testid="research-copy-bibtex"
+                onClick={() => { void handleCopy("bibtex"); }}
+                className="rounded-md border border-border bg-background px-2.5 py-1 text-11 font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                {copiedMode === "bibtex" ? "Copied BibTeX" : "BibTeX"}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+      {!provisional && limitations && <p className="mt-3 rounded-md border border-destructive/40 bg-muted p-3 text-sm text-background-foreground" data-testid="research-report-limitations">{limitations}</p>}
+    </header>
+    {anchors.length > 0 && <nav aria-label={t("research.report.contentsLabel")} className="min-w-0 border-b border-border pb-5 xl:sticky xl:top-6 xl:col-start-1 xl:row-start-2 xl:max-h-[calc(100vh-5rem)] xl:self-start xl:overflow-y-auto xl:border-b-0 xl:border-r xl:pr-5"><div className="flex items-center justify-between"><h3 className="text-14 font-semibold">{t("research.report.contents")}</h3><button type="button" data-report-ui aria-expanded={contentsOpen} aria-controls={anchorId("research-report-contents")} onClick={() => setContentsOpen(!contentsOpen)} className="rounded-sm px-2 py-1 text-12 text-muted-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring xl:hidden">{t(contentsOpen ? "research.report.collapse" : "research.report.expand")}</button></div><ol id={anchorId("research-report-contents")} className={`${contentsOpen ? "block" : "hidden"} mt-4 space-y-2 text-12 leading-relaxed xl:block`}>{anchors.map((anchor) => { const fullId = anchorId(anchor.id); const isActive = activeAnchor === fullId; return <li key={anchor.id}><a href={`#${fullId}`} aria-current={isActive ? "location" : undefined} className={cn("block rounded-sm transition-colors hover:text-background-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring", "subsection" in anchor ? "pl-3 text-11" : "", isActive ? "font-semibold text-primary" : "text-muted-foreground")}>{anchor.title}</a></li>; })}</ol></nav>}
     <div className="min-w-0 space-y-10 xl:col-start-2 xl:row-start-2">
     {document.summary && <section id={anchorId("research-report-summary")} className="scroll-mt-6 space-y-3 border-l-2 border-primary pl-5"><h3 className="text-18 font-semibold">{headings.summary}</h3><ResearchReportMarkdown anchorPrefix={idPrefix} text={document.summary} references={document.references} /></section>}
     {document.introduction && <section id={anchorId("research-report-introduction")} className="scroll-mt-6 space-y-3" data-testid="research-report-introduction"><h3 className="text-20 font-semibold">{headings.introduction}</h3><ResearchReportMarkdown anchorPrefix={idPrefix} text={document.introduction} references={document.references} /></section>}

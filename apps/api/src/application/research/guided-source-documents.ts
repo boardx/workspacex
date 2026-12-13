@@ -9,10 +9,34 @@ function summarizeBody(text: string): string {
   return paragraphs.slice(0, 3).join("\n\n").slice(0, 2000).trim();
 }
 
+function dedupKey(url: string): string {
+  try {
+    const parsed = new URL(url.trim());
+    parsed.hash = "";
+    for (const k of [...parsed.searchParams.keys()]) {
+      if (/^(utm_|fbclid|gclid|ref|spm)$/i.test(k)) parsed.searchParams.delete(k);
+    }
+    parsed.hostname = parsed.hostname.toLowerCase();
+    return parsed.toString().replace(/\/$/, "");
+  } catch {
+    return url;
+  }
+}
+
 export async function collectSourceDocuments(sources: ResearchRuntime["sources"], read: NonNullable<GuidedSearchPort["read"]>, persist: () => Promise<void>, options: { retryTransient?: boolean; signal?: AbortSignal } = {}) {
   const pending = sources.filter((source) => source.decision === "accepted" && !source.document
     && (!source.documentError || (options.retryTransient && source.documentError === "unavailable")));
-  await boundedWork(pending, 3, (source) => read(source.url), async (source, result) => {
+  const inFlight = new Map<string, ReturnType<NonNullable<GuidedSearchPort["read"]>>>();
+  const readDeduped = (url: string) => {
+    const key = dedupKey(url);
+    let task = inFlight.get(key);
+    if (!task) {
+      task = read(url, options.signal ? { signal: options.signal } : undefined);
+      inFlight.set(key, task);
+    }
+    return task;
+  };
+  await boundedWork(pending, 3, (source) => readDeduped(source.url), async (source, result) => {
       options.signal?.throwIfAborted();
       try {
         if (result.status === "rejected") throw result.reason;
