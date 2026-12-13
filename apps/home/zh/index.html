@@ -979,7 +979,7 @@
     <header class="section__head" data-reveal>
       <span class="chip">
         <span class="chip__dot" aria-hidden="true"></span>
-        <span data-i18n="download.chip">桌面客户端 · v0.3.16</span>
+        <span data-i18n="download.chip">桌面客户端 · v0.3.17</span>
       </span>
       <h2 data-phrase id="download-title" data-i18n="download.title">下载 WorkspaceX 桌面​版（macOS / Windows）</h2>
       <p class="lead" data-i18n="download.lead">在本地电脑安装 WorkspaceX，获得本地优先白板、语音协作与内置自动更新检测。</p>
@@ -988,24 +988,51 @@
     <ul class="doors" role="list" data-stagger>
       <li class="door" style="--i:0">
         <span class="door__who" data-i18n="download.mac.tag">macOS · Apple 芯片</span>
-        <b class="door__step" data-i18n="download.mac.title">WorkspaceX macOS 版（v0.3.16）</b>
+        <b class="door__step" data-i18n="download.mac.title">WorkspaceX macOS 版（v0.3.17）</b>
         <span class="door__then" data-i18n="download.mac.req">适用于搭载 Apple 芯片并运行 macOS 13 及以上版本的 Mac，打开安装包拖入应用程序即可启动，大模型按需下载。</span>
         <div class="download__actions">
-          <a class="btn btn--primary" href="https://files.workspacex.cn/workspacex/WorkspaceX-0.3.16-arm64.dmg" rel="noopener" data-i18n="download.mac.action">下载 macOS 安装包</a>
-          <a class="btn btn--ghost" href="https://files.workspacex.cn/workspacex/WorkspaceX-0.3.16-arm64.dmg.sha256" rel="noopener" data-i18n="download.mac.checksum">SHA-256 校验</a>
+          <a class="btn btn--primary" data-dl="mac" href="https://files.workspacex.cn/workspacex/WorkspaceX-0.3.17-arm64.dmg" rel="noopener" data-i18n="download.mac.action">下载 macOS 安装包</a>
+          <a class="btn btn--ghost" data-dl="mac-sha" href="https://files.workspacex.cn/workspacex/WorkspaceX-0.3.17-arm64.dmg.sha256" rel="noopener" data-i18n="download.mac.checksum">SHA-256 校验</a>
         </div>
       </li>
       <li class="door" style="--i:1">
         <span class="door__who" data-i18n="download.win.tag">Windows · 64 位 x64</span>
-        <b class="door__step" data-i18n="download.win.title">WorkspaceX Windows 版（v0.3.16）</b>
+        <b class="door__step" data-i18n="download.win.title">WorkspaceX Windows 版（v0.3.17）</b>
         <span class="door__then" data-i18n="download.win.req">适用于 64 位 Windows 10 或 11，标准安装程序一键安装，大模型在应用内按需下载。</span>
         <div class="download__actions">
-          <a class="btn btn--primary" href="https://files.workspacex.cn/workspacex/WorkspaceX-Setup-0.3.16-x64.exe" rel="noopener" data-i18n="download.win.action">下载 Windows 安装包</a>
-          <a class="btn btn--ghost" href="https://files.workspacex.cn/workspacex/WorkspaceX-Setup-0.3.16-x64.exe.sha256" rel="noopener" data-i18n="download.win.checksum">SHA-256 校验</a>
+          <a class="btn btn--primary" data-dl="win" href="https://files.workspacex.cn/workspacex/WorkspaceX-Setup-0.3.17-x64.exe" rel="noopener" data-i18n="download.win.action">下载 Windows 安装包</a>
+          <a class="btn btn--ghost" data-dl="win-sha" href="https://files.workspacex.cn/workspacex/WorkspaceX-Setup-0.3.17-x64.exe.sha256" rel="noopener" data-i18n="download.win.checksum">SHA-256 校验</a>
         </div>
       </li>
     </ul>
   </div>
+  <script>
+    (function () {
+      fetch("https://files.workspacex.cn/workspacex/latest.json", { cache: "no-store" })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (m) {
+          if (!m || !m.version) return;
+          var v = String(m.version).replace(/^v/, "");
+          var chip = document.querySelector('[data-i18n="download.chip"]');
+          var macT = document.querySelector('[data-i18n="download.mac.title"]');
+          var winT = document.querySelector('[data-i18n="download.win.title"]');
+          if (chip) chip.textContent = "桌面客户端 · v" + v;
+          if (macT) macT.textContent = "WorkspaceX macOS 版（v" + v + "）";
+          if (winT) winT.textContent = "WorkspaceX Windows 版（v" + v + "）";
+          var macUrl = (m.platforms && m.platforms["darwin-aarch64"] && m.platforms["darwin-aarch64"].url) || ("https://files.workspacex.cn/workspacex/WorkspaceX-" + v + "-arm64.dmg");
+          var winUrl = (m.platforms && m.platforms["windows-x86_64"] && m.platforms["windows-x86_64"].url) || ("https://files.workspacex.cn/workspacex/WorkspaceX-Setup-" + v + "-x64.exe");
+          var aMac = document.querySelector('a[data-dl="mac"]');
+          var aMacSha = document.querySelector('a[data-dl="mac-sha"]');
+          var aWin = document.querySelector('a[data-dl="win"]');
+          var aWinSha = document.querySelector('a[data-dl="win-sha"]');
+          if (aMac) aMac.href = macUrl;
+          if (aMacSha) aMacSha.href = macUrl + ".sha256";
+          if (aWin) aWin.href = winUrl;
+          if (aWinSha) aWinSha.href = winUrl + ".sha256";
+        })
+        .catch(function () {});
+    })();
+  </script>
 </section>
 
 <!-- ======================================================================

@@ -660,6 +660,35 @@ async fn core_status(State(state): State<Arc<GatewayState>>) -> impl IntoRespons
     })
 }
 
+async fn v1_mcp_tools() -> Json<serde_json::Value> {
+    let tools = crate::local_mcp::list_local_mcp_tools();
+    Json(json!({
+        "ok": true,
+        "egressScope": "local",
+        "tools": tools
+    }))
+}
+
+async fn v1_runtime_adapters() -> Json<serde_json::Value> {
+    let adapters = crate::native_adapters::native_adapter_registry();
+    Json(json!({
+        "ok": true,
+        "storageScheme": "B",
+        "localVectorEngine": "lancedb-columnar-compat",
+        "adapters": adapters
+    }))
+}
+
+async fn v1_mcp_invoke(
+    State(state): State<Arc<GatewayState>>,
+    Json(req): Json<crate::local_mcp::LocalMcpInvokeRequest>,
+) -> Json<crate::local_mcp::LocalMcpInvokeResponse> {
+    Json(crate::local_mcp::invoke_local_mcp_tool(
+        &state.knowledge,
+        &req,
+    ))
+}
+
 async fn proxy_request(
     client: &reqwest::Client,
     upstream_base: &str,
@@ -887,6 +916,9 @@ pub async fn start_gateway(config: CoreConfig) -> io::Result<GatewayHandle> {
         .route("/v1/benchmark/summary", get(v1_benchmark_summary))
         .route("/v1/runtime/memory", get(v1_runtime_memory))
         .route("/v1/runtime/unload", axum::routing::post(v1_runtime_unload))
+        .route("/v1/runtime/adapters", get(v1_runtime_adapters))
+        .route("/v1/mcp/tools", get(v1_mcp_tools))
+        .route("/v1/mcp/invoke", axum::routing::post(v1_mcp_invoke))
         .fallback(dispatch_fallback)
         .with_state(state)
         .layer(cors);
