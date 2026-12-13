@@ -347,6 +347,7 @@ for (let index = 1; index <= 51; index += 1) {
   ].join("\n");
   const bodyDigest = createHash("sha256").update(skillBody).digest("hex");
   await asApp(ORG_ID, async (client) => {
+    await client.query("SELECT set_config('app.current_user_id', $1, true)", [USER_ID]);
     await client.query(
       `INSERT INTO skills (id, org_id, stable_name, name, status, creator_id, created_at, updated_at)
        VALUES ($1,$2,$3,$4,'enabled',$5,now(),now())
@@ -390,6 +391,14 @@ for (let index = 1; index <= 51; index += 1) {
     if (published.rows[0]?.published === false) {
       await client.query("SELECT wave2_publish_skill_version($1, $2)", [ORG_ID, versionId]);
     }
+    await client.query(
+      `INSERT INTO ai_catalog_publications
+         (kind, entity_id, version_id, publisher_org_id, audience, target_org_ids, published_by)
+       SELECT 'skill', $1, $2, $3, 'internal', '{}', $4
+        WHERE EXISTS (SELECT 1 FROM organizations WHERE id = 'org-platform')
+       ON CONFLICT DO NOTHING`,
+      [MOUNTABLE_SKILL_ID, versionId, ORG_ID, USER_ID],
+    );
   });
 }
 
