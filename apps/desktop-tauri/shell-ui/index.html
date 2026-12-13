@@ -505,6 +505,18 @@
         try {
           lastModelStatus = await fetch(`${gatewayUrl}/_core/models/status`).then((r) => r.json());
           renderHardware();
+          // 必备离线模型已就绪时，直接进入真实工作台操作界面，不停留在本启动页
+          const hw = lastModelStatus?.hardware;
+          const installed = Array.isArray(lastModelStatus?.models) ? lastModelStatus.models : [];
+          const recs = Array.isArray(hw?.recommended_models) ? hw.recommended_models : [];
+          const allReady =
+            Boolean(lastModelStatus?.ollama_running) &&
+            recs.length > 0 &&
+            recs.every((r) => installed.some((m) => m === r.id || m.startsWith(r.id.split(":")[0])));
+          const forceLauncher = new URLSearchParams(window.location.search).get("launcher") === "1";
+          if (allReady && !forceLauncher) {
+            setTimeout(() => openRoute("/studio/board?guest=1"), 350);
+          }
         } catch {}
       };
       const checkLocalWeb = async () => {

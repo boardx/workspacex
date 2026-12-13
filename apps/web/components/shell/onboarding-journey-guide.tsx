@@ -24,6 +24,7 @@ import {
 } from "@/lib/onboarding/user-journey";
 import { flushOutboxToCloud, readPendingOutbox } from "@/lib/workspace-messaging/local-sync-outbox";
 import { SyncStatusPill } from "./sync-status-pill";
+import { LocalModelManagerButton } from "./local-model-manager-button";
 import { VersionUpdatePill } from "./version-update-pill";
 
 export interface OnboardingJourneyGuideProps {
@@ -181,6 +182,7 @@ export function OnboardingJourneyGuide({
         )}
 
         <div className="ml-auto flex items-center gap-1.5">
+          <LocalModelManagerButton />
           <VersionUpdatePill />
           {!isGuest && !isProPlan && (
             <Link
