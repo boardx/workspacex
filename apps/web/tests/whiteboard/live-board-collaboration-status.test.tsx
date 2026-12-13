@@ -7,7 +7,13 @@ const harness = vi.hoisted(() => ({ push: vi.fn(), query: "", state: null as ((v
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: harness.push }), useSearchParams:()=>new URLSearchParams(harness.query) }));
 vi.mock("@/components/session/session-provider", () => ({ useOptionalSession: () => ({ session: { userId: "owner-1" } }) }));
 vi.mock("@/lib/live-whiteboard", () => ({ updateBoard: vi.fn(async (_id:string,input:{name:string}) => ({id:_id,name:input.name})), getBoard: vi.fn(async () => ({ id: "00000000-0000-4000-8000-000000000007", name: "协作板", ownerId: "owner-1", role: "owner", archived: false, createdAt: "2026-09-26T00:00:00.000Z", updatedAt: "2026-09-26T00:00:00.000Z" })) }));
-vi.mock("@/lib/whiteboard-provider", () => ({ WhiteboardProvider: class { constructor(_doc: unknown, _id: string, callback: (value: WhiteboardConnectionState) => void) { harness.state = callback; } awareness() {} retryNow = harness.retry; close = harness.close; } }));
+vi.mock("@/lib/whiteboard-provider", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/whiteboard-provider")>();
+  return {
+    ...actual,
+    WhiteboardProvider: class { constructor(_doc: unknown, _id: string, callback: (value: WhiteboardConnectionState) => void) { harness.state = callback; } awareness() {} retryNow = harness.retry; close = harness.close; },
+  };
+});
 vi.mock("@/components/whiteboard/collaborative-editor", () => ({ CollaborativeEditor: (props: { dockExtension?:React.ReactNode;backLabel?:string;onBack?:()=>void;status:string;syncState?:BoardSyncVisualState;syncPhase?:BoardSyncPhase;syncDetails?:string;onRetrySync?:()=>void;readOnly:boolean;commentsReadOnly:boolean;organizeFitRequest?:unknown;followViewport:unknown;onViewportObserved?:(viewport:{x:number;y:number;zoom:number})=>void;onManualViewportChange:()=>void }) => {harness.editor=props;return <div data-testid="editor-status" data-comments-readonly={String(props.commentsReadOnly)} data-sync-phase={props.syncPhase}>{props.status}<button onClick={props.onBack}>{props.backLabel ?? "返回白板列表"}</button><BoardSyncIndicator status={props.status} syncState={props.syncState} syncPhase={props.syncPhase} syncDetails={props.syncDetails} readOnly={props.readOnly} onRetry={props.onRetrySync}/>{props.dockExtension}</div>;} }));
 vi.mock("@/components/whiteboard/board-organize-controls",()=>({BoardOrganizeControls:({onProposal,undo,onUndone}:{onProposal:(value:unknown)=>void;undo:unknown;onUndone:()=>void})=>{harness.organizeUndo=undo;harness.organizeOnUndone=onUndone;return <button onClick={()=>onProposal({proposalId:'local-proposal'})}>Generate test proposal</button>;}}));
 vi.mock("@/components/whiteboard/board-presentation-controls",()=>({BoardPresentationControls:()=>null}));
