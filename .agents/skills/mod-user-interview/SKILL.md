@@ -69,3 +69,5 @@ description: 用户访谈流程与数字访谈能力；修改访谈主题、专�
 - 2026-11-06：报告模型调用前两次 context 后即失败时，核对 professional report 的技能加载，而非直接调模型参数；生产镜像必须打包 starter-packs、显式配置读取根目录并在镜像构建中用真实摘要校验器读取报告技能。回答展示只过滤已识别的生成标题和前置声明，专家角色来自已保存专家字段，保留 canonical 原文及锚点（#6330，docs/evidence/interview-6330/README.md）。
 
 - 2026-11-06：执行单个专家时只发送该专家的已确认experts/outline节选，共享intake/analysis保留；续写只取该expertId的可信answerSpans且校验文档/片段hash，不能把全部runs作为partial。访谈页同名重复可能是另一任务里生成的无锚点专家标题；只读投影去掉该外来分组及其发现，不能在同级普通标题处恢复，更不能改写canonical正文或报告证据身份。开头模拟声明按用户要求在记录页隐藏（#6337，docs/evidence/interview-expert-scope-6337/README.md）。
+
+- 2026-12-14：用户研究 20 轮 9.3/10 升级（R5–R8）：新增 `apps/api/src/domain/interview/interview-research-quality.ts`，提供中英双语访谈提纲审计（引导性/双管/是非题比例/开场收尾检查）、专家面板多样性与模拟材料边界分析、逐字引用防串人/防编造 URL 核验及跨专家共识/分歧矩阵，并经 44 项单测与真实 `qwen3.8-max` E2E 验证（出处：`docs/testing/user-research-20-round-benchmark.md`）。
