@@ -3,14 +3,14 @@
  *
  * A template (PESTEL, SWOT, BMC, ...) is pure layout DATA — a TemplateSpec.
  * The engine provides the shared behavior for every template:
- *  - text syntax:   `字段: 值` lines, `## 段落名` headings, `- 便利贴` bullets
+ *  - text syntax:   `Field: Value` lines, `## Section` headings, `- Sticky` bullets
  *  - canvas:        locked frame (title / header fields / section boxes /
  *                    decorations) + draggable fixed-size sticky notes
- *  - serialization: sticky → section assignment is GEOMETRIC (the box that
+ *  - serialization: sticky -> section assignment is GEOMETRIC (the box that
  *                    contains the sticky's center wins; nearest box otherwise)
  *
- * Markdown fences: ```canvas with a leading `模板: <key>` line selects the
- * spec; ```persona remains an alias for the persona template.
+ * Markdown fences: ```canvas with a leading `template: <key>` (or localized key)
+ * line selects the spec; ```persona remains an alias for the persona template.
  */
 import { registerDiagram } from './registry';
 import { normalizeTemplateSectionHeading } from './template-section-headings';
@@ -77,8 +77,8 @@ export interface TemplateSection {
    * Set to `''` (empty string) and the section gets **no title bar at all** —
    * neither the gray band nor the label node — and its stickies start at the
    * box's plain inset instead of below a band. An empty band is not "no
-   * title", it is a title that looks broken (2026-09-10 human report:
-   * 「如果将字段隐藏了，那么字段的 header 也不要出来」).
+   * title", it is a title that looks broken (2026-09-10 user report:
+   * when a field title is hidden, its header bar must also be omitted).
    */
   titleLabel?: string;
   /** Box center + size in canvas px. */
@@ -108,13 +108,13 @@ export interface TemplateSection {
 }
 
 export interface TemplateSpec {
-  /** Identifier used in `模板: <key>` lines. */
+  /** Identifier used in template key lines. */
   key: string;
-  /** Canvas title, e.g. "SWOT 分析 SWOT Analysis". */
+  /** Canvas title, e.g. "SWOT Analysis". */
   title: string;
   /**
    * Footer / attribution line drawn under the lowest section box (workspacex
-   * issue #2527: the template editor lets a human type a "页脚署名", the
+   * issue #2527: the template editor lets a user type a footer attribution, the
    * editor preview paints it, but the spec had no slot for it so the real
    * canvas never showed it). Empty / unset = no footer node, byte-identical
    * to pre-#2527 output.
@@ -137,8 +137,8 @@ export interface TemplateSpec {
    * editor) can place its short-text fields anywhere on the grid. Merging
    * them all into one band means their bounding box IS the band — fields
    * stacked down the left edge produce one tall narrow mostly-empty box that
-   * looks nothing like what the editor drew (human report, 2026-09-10:
-   * 「左边的 title 显示看起来很不好看」). A field the caller placed as its own
+   * looks nothing like what the editor drew (user report, 2026-09-10:
+   * left-side stacked titles looked awkward). A field the caller placed as its own
    * box should render as its own box.
    *
    * `align` / `valign` / `fontSize` are optional per-box presentation; unset
@@ -157,7 +157,7 @@ export interface TemplateSpec {
     bold?: boolean;
     /**
      * Draw no label line for this field — the value gets the whole box
-     * (workspacex 2026-09-10: 「text，也会需要可以隐藏 title」). The key still
+     * (workspacex 2026-09-10: text fields also need optional hidden titles). The key still
      * identifies the field for data lookup and serialization; only the printed
      * label is dropped. Unset = label drawn, as before this field existed.
      */
@@ -175,7 +175,7 @@ export interface TemplateSpec {
   sticky?: { w: number; h: number; perRow: number };
   /**
    * Show an editable name right after the title, seeded from this field
-   * (persona uses 标题 with 职位 fallback).
+   * (persona uses title with role fallback).
    */
   titleNameFields?: string[];
   /**
@@ -246,13 +246,11 @@ export function parseTemplateText(code: string, impliedKey?: string): ParsedTemp
   let current: string | null = null;
   let paragraph: string[] = [];
   let repeatedSection = false;
-  // 表头字段行（`字段名: 值`）按格式约定只出现在第一个 `## 分区` 之前——但模型偶尔会
-  // 提前手滑写出一个空标题（例如把某个字段本身也格式化成 `## 姓名`）。一旦把"见过标题"
-  // 当成一次性开关，这个手滑会让后面本该进 `fields` 的每一行都被当成当前分区的段落文字
-  // 吞掉、静默丢失（真实症状：表头一片空白，且没有任何报错）。用"是否已经出现过真正的
-  // 分区内容（bullet）"代替"是否见过标题"来做这个开关：模型只要还没真正开始写要点，
-  // 提前出现的空标题就不会锁死字段解析——一旦见过第一条要点，才认定表头部分已经结束，
-  // 之后的 `key: value` 行按原样归入当前分区（不破坏既有的分区内容解析）。
+  // Header field lines (`Key: Value`) normally appear before the first `## Section`,
+  // but models occasionally emit an empty heading early. Using `sawBullet` instead of
+  // `sawHeading` as the one-way switch ensures an early empty heading does not lock out
+  // subsequent header fields; once the first bullet item is seen, header parsing ends
+  // and later `key: value` lines belong to the active section.
   let sawBullet = false;
 
   const flush = (): void => {
@@ -292,20 +290,10 @@ export function parseTemplateText(code: string, impliedKey?: string): ParsedTemp
       flush();
       continue;
     }
-    // issue #2653：`- 技术创新壁垒：采用…` 这类要点行，正文里本就带一个中文/英文冒号
-    // （不是 `字段: 值` 格式，冒号后面还是同一条要点的一部分）。此前的顺序是"先判
-    // key:value，再判 bullet"——`kv` 那条正则不排除以 `-`/`*` 开头的行，只要要点文字
-    // 里出现任意一个冒号，整行就会被当成表头字段吞掉（`fields.set('- 技术创新壁垒', ...)`），
-    // 从不会真正进 `sections`。真实症状与本仓已有的「表头吞并分区」系列 bug（#2549 那条
-    // 注释）一样静默、不报错，唯独触发条件相反：不是"提前出现的空标题"，是"要点文字本身
-    // 带冒号"——`## 分区` 下的**第一条**要点若带冒号，会连同它开始，直到出现第一条不带
-    // 冒号的要点为止，整段被吞成字段（`sawBullet` 一直是 false，判据没有机会翻转）。
-    // 真实复现：SWOT 画布 chat 模拟，"优势"分区三条要点都是"标题：说明"格式，全部落进
-    // `fields`，"优势"这个分区解析出 0 条要点，画布上对应象限一片空白（issue #2653）。
-    //
-    // 修法：**先**判是不是要点行（`current !== null` 时优先按 bullet 处理），只有确实
-    // 不是要点行才走 key:value 判据——bullet 判据本就已经存在（下面这条正则一个字没改），
-    // 只是挪到 kv 判据之前，让"这一行是不是以 `-`/`*` 开头"这件更明确的事实先说了算。
+    // issue #2653: bullet lines whose text contains a colon (e.g. `- Topic: details`)
+    // used to be matched by the `kv` regex first and silently swallowed into `fields`
+    // instead of `sections` whenever they appeared before any colon-free bullet.
+    // Checking bullets before `key: value` while inside a section fixes this cleanly.
     if (current !== null) {
       const bullet = /^[-*]\s+(.*)$/.exec(line);
       if (bullet) {
@@ -334,7 +322,7 @@ export function parseTemplateText(code: string, impliedKey?: string): ParsedTemp
     paragraph.push(line);
   }
   flush();
-  // HMW 生成文本常用这两个等价字段名；规范名优先，不改其他模板的字段语义。
+  // Normalize common HMW alias field names to canonical keys without affecting other templates.
   if (templateKey === 'hmw') {
     for (const [alias, canonical] of [['我们可以', '我们可以如何'], ['为谁', '为给']] as const) {
       if (!fields.has(canonical) && fields.has(alias)) fields.set(canonical, fields.get(alias)!);
@@ -344,18 +332,11 @@ export function parseTemplateText(code: string, impliedKey?: string): ParsedTemp
 }
 
 /**
- * 分区名匹配容错（issue #2549：「痛点和挑战」偶发不生成任何内容）。
+ * Fault-tolerant section name normalization (issue #2549).
  *
- * `canvas-template-guidance.ts` 要求模型的 `## 分区名` 与模板分区名「逐字一致」，但
- * 模型偶尔会用近义连接词（和/与/及）或带上多余空白/标点的等价写法（例如「痛点与挑战」
- * 代替「痛点和挑战」）。此前 `sections.get(sec.name)` 是纯字符串精确匹配，一旦模型的
- * 措辞与 canonical 名有这类细微出入，该分区的要点就会被存进一个不同的 map key 下，
- * 精确查找 miss、静默 fallback 成空数组——症状正是「其余分区都有内容，唯独这一个
- * 分区一片空白，且不报错」。
- *
- * 规范化只做保守的等价折叠（去空白、去尾部标点、统一「与/及」→「和」），只有当
- * canonical 名在 `sections` 里完全找不到时才会走到这一步兜底；模型逐字写对时（绝大多数
- * 情况）行为与之前完全一致，不影响现有解析结果。
+ * Strips whitespace and trailing punctuation, normalizes equivalent conjunctions,
+ * and converts CJK numerals so minor model wording variations do not silently drop
+ * a section's items. Only used as a fallback when exact lookup misses.
  */
 function normalizeSectionKey(name: string): string {
   return arabicizeCjkNumerals(
@@ -373,22 +354,15 @@ const CJK_DIGITS: Record<string, number> = {
 };
 
 /**
- * 把中文数字换成阿拉伯数字（2026-09-10 人类实测：`## 阶段一触点` 匹配不上
- * `触点 · 阶段1`，那一格静默空白）。
- *
- * 两侧用的是**同一个**函数，所以这一步只可能让本来对不上的两个名字对上，不可能让
- * 本来对得上的两个名字对不上。
- *
- * 解析范围**刻意只到 0~99**，且只认「〇零一二三四五六七八九十」这一段连续字符：
- * 解不出来（如「三四五」这种不是数词的连排、或超过两位）就**原样返回**，不猜。
- * 宁可少折叠一个，也不要把「三视角」「一致性」这类词里的字当成数字乱改——虽然
- * 两侧同改不会造成漏配，但改出一个奇怪的中间串会让调试时读不懂。
+ * Converts CJK numerals (0..99) to Arabic digits on both sides of a comparison so
+ * headings like "Phase One" vs "Phase 1" match. Deliberately limited to 0..99;
+ * ambiguous multi-digit runs without a tens marker are returned verbatim.
  */
 function arabicizeCjkNumerals(name: string): string {
   return name.replace(/[〇零一二三四五六七八九十]+/g, (run) => {
     const idx = run.indexOf('十');
     if (idx === -1) {
-      // 没有「十」：只认单个数字（「二三」不是 23，是两个字，不动它）。
+      // Without a tens character: only convert single-digit numerals; leave multi-character runs intact.
       return run.length === 1 ? String(CJK_DIGITS[run]!) : run;
     }
     const head = run.slice(0, idx);
@@ -401,12 +375,12 @@ function arabicizeCjkNumerals(name: string): string {
   });
 }
 
-/** 分区名里的「段分隔符」。只认中点/斜杠/竖线这一族，不认 `-`（`T-shirt` 不是两段）。 */
+/** Part separator characters inside section names (excludes `-` so hyphenated words stay intact). */
 const SECTION_PART_SEPARATOR = /[·・•∙／/｜|]/;
-/** 段数上限：`k!` 种排法，4 段 = 24 种，够用且不会失控。 */
+/** Upper bound on segment count (`4! = 24` permutations, safe from combinatorial explosion). */
 const MAX_SECTION_PARTS = 4;
 
-/** `['行为','阶段1']` → `['行为阶段1','阶段1行为']`（全排列后拼接）。 */
+/** Generates concatenated permutations of section name segments (e.g. `['A','B']` -> `['AB','BA']`). */
 function concatPermutations(parts: readonly string[]): string[] {
   if (parts.length === 1) return [parts[0]!];
   const out: string[] = [];
@@ -418,15 +392,12 @@ function concatPermutations(parts: readonly string[]): string[] {
 }
 
 /**
- * 去掉分区名末尾连续的纯 ASCII 词（issue #2576：三视角模型偶发不生成任何内容）。
+ * Strips trailing pure-ASCII words from bilingual section names (issue #2576).
  *
- * 部分模板的 canonical 分区名是「中文 English」双语形式（如「人本期望 Desirability」），
- * 但指引只要求模型「逐字一致」，模型偶尔会图省事只写中文核心部分、丢掉英文后缀。此时
- * `normalizeSectionKey` 仍会保留 canonical 名里的英文（只去空格），两侧永远对不上，
- * 分区就会一片空白。这里剥离末尾连续的纯英文 token，只保留核心部分再比较。
- *
- * 只剥「末尾连续」的 ASCII token，且剥完不能是空字符串（否则原样返回）——这样纯英文
- * 分区名（如 golden-circle 的 WHY/HOW/WHAT）不受影响，不会被错误剥空后互相碰撞。
+ * When a canonical section name is bilingual (localized + English suffix) and the
+ * model outputs only the localized prefix, exact and normalized lookups miss. This
+ * helper strips trailing ASCII tokens while preserving pure-English names (such as
+ * `WHY`/`HOW`/`WHAT`) by returning the original name if stripping would empty it.
  */
 function stripBilingualSuffix(name: string): string {
   const tokens = name.trim().split(/\s+/).filter(Boolean);
@@ -437,16 +408,10 @@ function stripBilingualSuffix(name: string): string {
 }
 
 /**
- * 剥掉分区名末尾的一个括号补充说明——`阶段2行为（最多4条）` → `阶段2行为`。
+ * Strips a single trailing parenthetical note from a section heading (2026-09-10).
  *
- * workspacex 2026-09-10 人类实测：模型写出 `## 阶段2行为（最多4条）`，整块渲染成空白。
- * 根因在调用方的提示词（它把条数上限拼进了列出的分区名，模型逐字照抄），那一侧已经
- * 改掉；这里是**兜底**——同一种「名字带了个尾巴就静默丢内容」的形状，此前已经发生过
- * 三次（#2549 近义词、#2576 双语后缀、#2653 带冒号的要点）。名字对不上时宁可多试一次
- * 剥括号，也好过把一个分区的全部要点悄悄丢掉。
- *
- * 全角/半角括号都认，只剥**末尾**那一个，且剥完不能为空（`（备注）` 这种整名就是
- * 括号的分区原样返回，不会被剥成空串去和别人碰撞）。
+ * Handles both full-width and half-width parentheses and only strips the trailing
+ * group, returning the original string unchanged if stripping would yield empty text.
  */
 function stripTrailingParenthetical(name: string): string {
   const stripped = name.trim().replace(/[（(][^（()）]*[）)]\s*$/, '').trim();
@@ -454,21 +419,16 @@ function stripTrailingParenthetical(name: string): string {
 }
 
 /**
- * 按 canonical 名在一个 `Map<string, T>` 里做「逐字优先、规范化兜底」的查找，
- * 五级兜底逐级放宽：
- *   ① 逐字命中；
- *   ② {@link normalizeSectionKey}（去空格/标点/中文数字，#2549）；
- *   ③ {@link stripBilingualSuffix}（去掉「中文 English」的英文后缀，#2576）；
- *   ④ {@link stripTrailingParenthetical}（去掉末尾一个括号补充说明，2026-09-10）；
- *   ⑤ 分段乱序（同一个名字的另一种排法，2026-09-10）。
+ * Resolves a canonical name in a `Map<string, T>` with exact-first lookup and
+ * five progressively relaxed fallback stages:
+ *   1. Exact match
+ *   2. {@link normalizeSectionKey} (whitespace/punctuation/CJK numerals, #2549)
+ *   3. {@link stripBilingualSuffix} (trailing English suffix, #2576)
+ *   4. {@link stripTrailingParenthetical} (trailing parenthetical note, 2026-09-10)
+ *   5. Reordered delimited segments (e.g. `Lane · Phase1` vs `Phase1Lane`, 2026-09-10)
  *
- * 每一级都是被真实事故推着加的——共同点是：名字差一点点，内容就整块消失且不报错。
- * 这套兜底最初只用于分区名匹配（`lookupSectionItems`），issue #3542 发现表头字段
- * （`spec.fields`）查找是完全不同的一条纯字符串精确匹配路径，一级兜底都没有，于是
- * 抽成这个通用函数，两条路径共用同一套判据——不发明第二套兜底策略。
- *
- * 找不到时返回 `undefined`，调用方决定 fallback（分区名 fallback 成 `[]`，表头
- * 字段 fallback 成 `EMPTY_FIELD`）。
+ * Shared by both section lookup (`lookupSectionItems`) and header field lookup
+ * (`lookupFieldValue`, issue #3542). Returns `undefined` when no stage matches.
  */
 function resolveTolerant<T>(entries: Map<string, T>, name: string): T | undefined {
   const exact = entries.get(name);
@@ -484,22 +444,15 @@ function resolveTolerant<T>(entries: Map<string, T>, name: string): T | undefine
       if (keyCore && keyCore === targetCore) return value;
     }
   }
-  // ④ 括号兜底：spec 侧的名字通常是干净的，带尾巴的是围栏里那一侧，所以这里剥的是
-  //    **`entries` 的 key**（模型写的），拿干净的 `name` 去比。
+  // Stage 4: strip trailing parentheticals from both sides before comparing.
   const targetBare = normalizeSectionKey(stripTrailingParenthetical(name));
   for (const [key, value] of entries) {
     const keyBare = normalizeSectionKey(stripTrailingParenthetical(key));
     if (keyBare && (keyBare === target || keyBare === targetBare)) return value;
   }
-  // ⑤ 分段乱序兜底（2026-09-10 人类实测：journey-map 整张画布 20 格全空）。
-  //    这类模板的 canonical 名是**两个维度的交叉**（`行为 · 阶段1` = 泳道 × 阶段），
-  //    模型极容易把它重排成 `阶段1行为`——分隔符没了、两段顺序也反了。前四级里没有
-  //    任何一级能把它认回来：去空格不动顺序，剥后缀/括号剥的是尾巴。
-  //
-  //    判据故意**只在 spec 侧的名字带分隔符时**才启用，并且要求各段**全部出现、
-  //    首尾相接、一个字不多不少**——只是允许换个顺序而已。所以它折叠的是"同一个名字
-  //    的另一种排法"，不会把 `行为 · 阶段1` 和 `行为 · 阶段2` 这种真正不同的名字
-  //    混为一谈（段的集合不同）。
+  // Stage 5: segment permutation fallback (e.g. journey-map `Lane · Phase 1` written
+  // as `Phase 1 Lane`). Enabled only when the canonical name contains a segment
+  // separator and all segments appear with no extra or missing characters.
   const parts = name.split(SECTION_PART_SEPARATOR).map((p) => normalizeSectionKey(p)).filter(Boolean);
   if (parts.length >= 2 && parts.length <= MAX_SECTION_PARTS) {
     const arrangements = new Set(concatPermutations(parts));
@@ -511,22 +464,17 @@ function resolveTolerant<T>(entries: Map<string, T>, name: string): T | undefine
 }
 
 /**
- * 按 canonical 分区名取要点——{@link resolveTolerant} 的分区名特化，找不到时
- * fallback 成空数组（既有行为，字面不变）。
+ * Looks up items by canonical section name via {@link resolveTolerant},
+ * falling back to an empty array when not found.
  */
 export function lookupSectionItems(sections: Map<string, string[]>, name: string): string[] {
   return resolveTolerant(sections, name) ?? [];
 }
 
 /**
- * 按 canonical 字段名（`spec.fields` 里的 key）取表头字段值（issue #3542）。
- *
- * `parseTemplateText()` 解析出的 `fields` 是模型在表头行写的「字段名: 值」，模型
- * 只要把字段名写得跟 canonical 名有一丁点出入（多一个空格、中文数字、语序颠倒、
- * 漏字……）此前就会精确匹配 miss、静默 fallback 成 `EMPTY_FIELD`——跟分区名
- * 在 #2549 之前的症状一模一样。复用 {@link resolveTolerant} 而不是发明新兜底：
- * 找不到时返回 `undefined`，调用方按 `EMPTY_FIELD` 兜底（"没写"与"写走样了"
- * 在这一层已经合并，调用方不需要也不能再区分）。
+ * Looks up a header field value by canonical key (`spec.fields`, issue #3542),
+ * reusing {@link resolveTolerant} so minor key variations do not silently fall back
+ * to `EMPTY_FIELD`.
  */
 export function lookupFieldValue(fields: Map<string, string>, key: string): string | undefined {
   return resolveTolerant(fields, key);
@@ -548,7 +496,7 @@ export function missingTemplateFields(code: string, impliedKey?: string): string
 
 /**
  * Build the canvas model for a template. `fenceKey` forces a spec (used by
- * the ```persona alias); otherwise the text's `模板:` line decides.
+ * the ```persona alias); otherwise the text's template key line decides.
  */
 export function templateToModel(code: string, fenceKey?: string, explicitSpec?: TemplateSpec): DiagramModel {
   const parsed = parseTemplateText(code, fenceKey);
@@ -594,9 +542,8 @@ function buildTemplateModel(spec: TemplateSpec, parsed: ParsedTemplateText): Dia
   // Title (+ optional editable name seeded from titleNameFields). The
   // printed background already carries the title, so skip it in bg mode.
   //
-  // Width used to be a flat 380px, sized for short titles like "SWOT 分析
-  // SWOT Analysis". A longer bilingual title — e.g. burger's "汉堡沟通模型
-  // Burger Communication Model" — overflows that box, and since this is a
+  // Width used to be a flat 380px, sized for short titles like "SWOT Analysis".
+  // Longer bilingual titles (e.g. Burger Communication Model) overflow that box,
   // Textbox it wraps onto a second line instead of overflowing (issue #2605,
   // reported with a screenshot of exactly that two-line wrap). Grow the box
   // to fit the actual title instead, keeping the left edge pinned at x=60
@@ -651,7 +598,7 @@ function buildTemplateModel(spec: TemplateSpec, parsed: ParsedTemplateText): Dia
       // Label sits on the first line, value under it — the same stacking the
       // editor preview draws, and the only layout that survives a box narrow
       // enough to hold one short-text field (the band's side-by-side
-      // `标签: 值` needs ~250px of width that a single grid cell may not have).
+      // `Label: Value` needs ~250px of width that a single grid cell may not have).
       const labelH = Math.min(20, Math.max(12, fontSize + 5));
       const inset = 10;
       const innerW = Math.max(20, cell.w - 2 * inset);
@@ -732,7 +679,7 @@ function buildTemplateModel(spec: TemplateSpec, parsed: ParsedTemplateText): Dia
     // exactly as before). Narrower cells (org templates whose header wraps
     // into 6 fields per row, ~253px each) shrink the VALUE box so it ends
     // before the next cell's label starts instead of running underneath it —
-    // the "姓名 value drawn over the 性别 label" symptom.
+    // the symptom where one field's value overlaps the adjacent field's label.
     const CELL_INSET_L = 24;
     const CELL_INSET_R = 12;
     const LABEL_GAP = 6;
@@ -748,9 +695,9 @@ function buildTemplateModel(spec: TemplateSpec, parsed: ParsedTemplateText): Dia
       const cellLeft = hr.x - hr.w / 2 + CELL_INSET_L + col * cellW;
       const cy = hr.y - hr.h / 2 + rowPitch * (row + 1);
       // #2550: labels were left-aligned inside a fixed-width box, so a short
-      // label (姓名/性别/年龄/…) left a big ragged gap before the value —
-      // the box was hand-tuned for the longest label (教育水平/家庭情况/收入
-      // 水平). Right-aligning hugs every label against the same LABEL_GAP, so
+      // label (short field names) left a big ragged gap before the value —
+      // the box was hand-tuned for the longest label. Right-aligning hugs every
+      // label against the same LABEL_GAP, so
       // the label→value gap is visually constant and tight regardless of
       // label length, and every value column still lines up (geometry is
       // otherwise unchanged: box width/position, VALUE_W, all identical).
@@ -810,8 +757,8 @@ function buildTemplateModel(spec: TemplateSpec, parsed: ParsedTemplateText): Dia
       },
     });
     // An explicitly blank `titleLabel` means "this section shows no title at
-    // all" — issue #3337 follow-up (workspacex, 2026-09-10 human report:
-    // 「如果将字段隐藏了，那么字段的 header 也不要出来」). Drawing the gray band
+    // all" — issue #3337 follow-up (2026-09-10 user report: hidden field titles
+    // must not render an empty header band). Drawing the gray band
     // with empty text left a header-shaped strip on every hidden-title box,
     // which reads as a title that failed to render rather than as no title.
     // Unset `titleLabel` still falls back to `name` and draws the bar as before.

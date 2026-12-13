@@ -1,34 +1,36 @@
 /**
- * 「打开数据目录」那一步要先说的一句话。
+ * The message shown right before "Open Data Folder".
  *
- * ## 为什么需要它（2026-09-23 实测）
- * 菜单里有「打开数据目录」，等于在邀请用户「把这个文件夹拷走当备份」。
- * 而实测证明**那样拷出来的副本打不开**：
+ * ## Why this is needed (verified 2026-09-23)
+ * Having "Open Data Folder" in the menu invites users to "copy this folder as a backup".
+ * Empirical testing proves **a copy made that way cannot be opened**:
  *
- * - `kill -9` 之后重开 → **能恢复**，已提交的行一条不少（三次复现，
- *   `test/crash-recovery.test.ts` 已固化成回归门）。
- * - 应用运行时 `cp -R pgdata` 之后重开 → **PGlite 直接 abort**，
- *   报「it is either open in another process or was left inconsistent by a hard kill」。
+ * - Restarting after `kill -9` → **recoverable**, every committed row intact (reproduced 3 times,
+ *   locked in as a regression gate in `test/crash-recovery.test.ts`).
+ * - Running `cp -R pgdata` while the app is running, then reopening → **PGlite aborts immediately**
+ *   with "it is either open in another process or was left inconsistent by a hard kill".
  *
- * 两者的差别在于：硬杀留下的是**某一瞬间真实存在过**的磁盘状态，Postgres 的崩溃恢复
- * 认得它；而活拷贝是把不同时刻的文件拼在一起，那个状态**从来没有在任何一刻存在过**。
- * 前者可恢复，后者不可，而且用户只会在真要用它的时候才发现。
+ * The difference: a hard kill leaves a disk state that **actually existed at one instant**, which
+ * Postgres crash recovery understands; a live copy stitches together files from different instants,
+ * producing a state that **never existed at any point in time**. The former is recoverable, the
+ * latter is not — and users only discover that when they actually need the backup.
  *
- * ## 为什么说在这里而不是写进文档
- * 文档里的警告只有已经在担心的人会读。这句话要出现在**用户正要做那件事的时候**。
+ * ## Why show it here instead of in docs
+ * Warnings in documentation are only read by people already worried. This message must appear
+ * **at the moment the user is about to do it**.
  */
 
 export interface DataDirAdvice {
   readonly title: string;
   /**
-   * **为什么**不能直接拷。拆成独立字段而不是揉进一段 body，是因为「或」形式的断言
-   * 钉不住任何一句——实测：断言写成 `/A|B/` 时，把 A 删掉测试照绿。
-   * 一段一个字段，改哪一段红哪一条。
+   * **Why** copying directly is unsafe. Split into its own field rather than merged into one body
+   * string, because disjunctive assertions like `/A|B/` fail to pin down either clause — verified:
+   * deleting A still kept tests green. One field per paragraph means changing any part breaks its test.
    */
   readonly why: string;
-  /** 安全的那条路**以及它凭什么安全**。只说「用那个」而不说为什么，用户没有理由相信。 */
+  /** The safe alternative **and why it is safe**. Saying "use that instead" without explaining why gives users no reason to trust it. */
   readonly saferPath: string;
-  /** 两条出路，第一条是安全的那条。 */
+  /** Two choices; the first is the safe one. */
   readonly actions: readonly [safe: string, proceed: string];
 }
 
@@ -44,7 +46,7 @@ export function dataDirAdvice(): DataDirAdvice {
   };
 }
 
-/** 拼给对话框看的正文。**唯一一处**拼接，外壳不要自己再拼一份。 */
+/** Combine into dialog body text. **Single** formatting point; shells must not re-assemble it. */
 export function dataDirAdviceBody(a: DataDirAdvice): string {
   return `${a.why}\n\n${a.saferPath}`;
 }

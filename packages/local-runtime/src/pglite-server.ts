@@ -35,21 +35,22 @@ export interface PgliteHandle {
   readonly port: number;
   readonly username: string;
   /**
-   * 一致快照。**备份必须走这里，不能去拷 `pgdata` 目录**——应用还在写的时候拷到的是
-   * 撕裂的状态，那是这一类应用最经典的损坏来源。这个方法由持有数据库的实例自己产出。
+   * Consistent snapshot. **Backups must go through this rather than copying `pgdata`** — copying
+   * while the app is writing produces a torn state, the classic corruption source for this class
+   * of app. Produced directly by the instance owning the database.
    */
   dumpDatabase(): Promise<Uint8Array>;
-  /** 表不存在时返回 null，不要返回 0：备份收据上「0 条」和「这张表没有」不是一回事。 */
+  /** Return null if the table does not exist (do not return 0): on a backup receipt, "0 rows" and "table absent" are different. */
   countRows(table: string): Promise<number | null>;
   /**
-   * 还在跑（或等人）的 AI 任务有几个。
+   * Number of AI runs still active (or waiting on human input).
    *
-   * 用途专一的方法，不是给 `countRows` 开一个任意 WHERE 的口子——那会破坏它
-   * 「表名不进字符串拼接」的纪律。这里的 SQL 一个字节都不来自外部输入。
+   * Dedicated method rather than opening an arbitrary WHERE clause on `countRows`, preserving the
+   * invariant that no external input is ever interpolated into SQL.
    *
-   * 非终态取自 `AgentRunStatus`：`queued` / `running` / `writeback_pending` / `paused`。
-   * `paused` 也算「在跑」——它是 run 停在一个待人裁决的工具调用前，
-   * 把它当成空闲会让更新在用户正等着做决定的时候把进程换掉。
+   * Non-terminal states from `AgentRunStatus`: `queued` / `running` / `writeback_pending` / `paused`.
+   * `paused` counts as active — the run is waiting for a human decision on a tool call, and
+   * treating it as idle would let an update swap processes underneath the user.
    */
   countActiveRuns(): Promise<number | null>;
   stop(): Promise<void>;
@@ -86,15 +87,15 @@ export async function startPgliteServer(opts: PgliteServerOptions): Promise<Pgli
       return new Uint8Array(await blob.arrayBuffer());
     },
     async countRows(table: string) {
-      // 表名不进字符串拼接的参数位：这里只接受本仓自己写死的白名单（RECEIPT_TABLES），
-      // 但仍然显式校验一次形状——将来有人把用户输入接到这里时，这道检查还在。
+      // Never interpolate arbitrary table names: only hard-coded allowlist names (RECEIPT_TABLES)
+      // are passed here, yet we still validate identifier shape defensively in case future callers wire input here.
       if (!/^[a-z_][a-z0-9_]*$/.test(table)) return null;
       try {
         const r = await db.query<{ n: number | string }>(`SELECT count(*)::int AS n FROM ${table}`);
         const n = r.rows[0]?.n;
         return typeof n === "number" ? n : typeof n === "string" ? Number(n) : null;
       } catch {
-        return null;   // 表不存在 / 权限不足：如实说「没有」，不要编 0
+        return null;   // Table missing / permission denied: report absent honestly, do not fabricate 0
       }
     },
     async countActiveRuns() {
@@ -105,7 +106,7 @@ export async function startPgliteServer(opts: PgliteServerOptions): Promise<Pgli
         const n = r.rows[0]?.n;
         return typeof n === "number" ? n : typeof n === "string" ? Number(n) : null;
       } catch {
-        return null;   // 表不存在/读不到：如实说「不知道」，不要返回 0 让调用方以为空闲
+        return null;   // Table missing / unreadable: report unknown honestly instead of 0 (which looks idle)
       }
     },
     async stop() {
@@ -127,11 +128,11 @@ export async function startPgliteServer(opts: PgliteServerOptions): Promise<Pgli
  * PostgreSQL port is another WorkspaceX Local, and we say so instead of letting PGlite abort.
  */
 /**
- * 把一份 `dumpDataDir()` 产出的快照**物化**成一个可用的数据目录。
+ * Materialize a `dumpDataDir()` snapshot into a usable data directory.
  *
- * PGlite 的 `loadDataDir` 是**创建时**选项，所以恢复必须在数据库还没被打开的时候做——
- * 这也是为什么桌面壳的恢复流程要先停栈：在一个活着的实例上换掉它脚下的目录，
- * 是 PGlite 单会话所有权那一类事故的标准做法。
+ * PGlite's `loadDataDir` is a **creation-time** option, so restore must happen before the database
+ * is opened — which is why the desktop shell stops the stack first: swapping the directory beneath
+ * a live instance causes the classic PGlite single-session corruption.
  */
 export async function restoreDatabaseDump(pgDataDir: string, dump: Uint8Array): Promise<void> {
   const db = await PGlite.create({

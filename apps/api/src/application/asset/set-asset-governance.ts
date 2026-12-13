@@ -71,7 +71,7 @@ export async function setAssetGovernance(
   const missingFields = assetGovernanceMissingFields(input.draft);
   if (missingFields.length > 0) throw new GovernanceIncompleteError(missingFields);
 
-  const existing = await deps.governance.get(input.assetKind, input.assetId);
+  const existing = await deps.governance.get(input.assetKind, input.assetId, input.orgId);
   if (existing !== null && existing.ownerId !== input.userId && !existing.editableBy.includes(input.userId)) {
     throw new AssetNotEditableError();
   }
@@ -90,6 +90,7 @@ export async function setAssetGovernance(
     input.assetKind,
     input.assetId,
     draftRecord,
+    input.orgId,
   );
 
   return {

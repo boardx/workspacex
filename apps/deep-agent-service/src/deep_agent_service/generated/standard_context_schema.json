@@ -808,6 +808,32 @@
                     "archived"
                   ]
                 },
+                "members": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "userId": {
+                        "type": "string"
+                      },
+                      "displayName": {
+                        "type": "string"
+                      },
+                      "avatarArtifactId": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "userId",
+                      "displayName",
+                      "avatarArtifactId"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
                 "readOnlyReason": {
                   "anyOf": [
                     {
@@ -1018,6 +1044,9 @@
                   "type": "object",
                   "properties": {
                     "bindingId": {
+                      "type": "string"
+                    },
+                    "deliveryCode": {
                       "type": "string"
                     },
                     "artifactId": {

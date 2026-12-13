@@ -1,35 +1,40 @@
 /**
- * 给模型常驻内存上一个闸——**纯策略，不碰进程**，所以能被直接取证。
+ * Memory cap policy for resident models — **pure policy, no process I/O**, so it can be unit-tested
+ * directly.
  *
- * ## 为什么需要它
- * 2026-09-23 实测：模型运行器**每次请求涨约 70 MB 且不回落**。同机同模型连发 6 次，
- * 真实物理占用从 3.95 GB 单调涨到 4.36 GB；在一台连续用了几天的 16 GB 机器上量到
- * **9,729 MB，整机的 61%**。这是 Ollama 运行器自己的行为，我们改不了它，
- * 但可以在它涨过头之前把模型卸掉——下一次请求付一次冷加载（实测 2.1–2.4 s）就回到干净状态。
+ * ## Why this is needed
+ * Measured 2026-09-23: the model runner **grows by ~70 MB per request and does not release it**.
+ * Six consecutive requests on the same machine/model pushed physical footprint monotonically from
+ * 3.95 GB to 4.36 GB; on a 16 GB machine used over several days it reached **9,729 MB — 61% of
+ * total RAM**. This is Ollama runner's own behavior and we cannot change it, but we can unload the
+ * model before it grows out of bounds — the next request pays one cold load (~2.1–2.4 s measured)
+ * and returns to a clean baseline.
  *
- * R1 把保活从 24 小时改成 30 分钟，给了它一个**空闲**上界；这里给的是**会话内**上界。
- * 两者管的不是同一段时间。
+ * R1 changed keep-alive from 24h to 30m, bounding **idle** memory; this bounds **in-session**
+ * memory. They govern different time windows.
  *
- * ## 预算怎么算的（评分卡要求「解释自己的算术」）
- * LM Studio 的内存护栏同时是它最受称赞的功能和最大的抱怨来源，原因就是它只拦截、不解释。
- * 所以这里的预算是一条可以照着复算的式子，并且会把式子本身说给用户听。
+ * ## How the budget is computed (scorecard requires explaining our math)
+ * LM Studio's memory guard is simultaneously its most praised feature and its top complaint because
+ * it blocks without explaining why. Here the budget is a transparent formula we also show to users.
  */
 
 const GB = 1024 ** 3;
 
 export interface BudgetInputs {
-  /** 整机物理内存字节数。 */
+  /** Total physical RAM of the machine in bytes. */
   readonly totalBytes: number;
-  /** 模型刚加载完、还没被请求撑大时的常驻字节数。 */
+  /** Resident bytes right after model load, before request-driven growth. */
   readonly freshBytes: number;
 }
 
 /**
- * 预算 = 整机内存的 35%，但不低于「刚加载完 + 1 GB」，也不高于 8 GB。
+ * Budget = 35% of total RAM, floored at `freshBytes + 1 GB` and capped at 8 GB.
  *
- * - **35%**：本地版不是这台机器上唯一在跑的东西，用户还要开浏览器和编辑器。
- * - **下界「刚加载完 + 1 GB」**：低于这个数会在模型刚加载完就触发卸载，变成反复冷加载。
- * - **上界 8 GB**：再大就不是「防涨」而是「随它去」了；一台 64 GB 的机器也不该让它涨到 22 GB。
+ * - **35%**: Local edition is not the only app on the machine; users also run browsers and editors.
+ * - **Floor (`freshBytes + 1 GB`)**: anything lower would trigger unload right after load, causing
+ *   thrashing cold loads.
+ * - **Cap (8 GB)**: higher stops being a guard and becomes unbounded growth; even on a 64 GB
+ *   machine it should not grow to 22 GB.
  */
 export function memoryBudgetBytes(i: BudgetInputs): number {
   const share = i.totalBytes * 0.35;
@@ -38,7 +43,7 @@ export function memoryBudgetBytes(i: BudgetInputs): number {
   return Math.min(Math.max(share, floor), ceil);
 }
 
-/** 把式子本身说出来，而不只是说「超了」。 */
+/** State the formula itself, not just "over budget". */
 export function explainBudget(i: BudgetInputs): string {
   const b = memoryBudgetBytes(i);
   const g = (n: number): string => `${(n / GB).toFixed(1)} GB`;
@@ -50,10 +55,12 @@ export type BudgetDecision =
   | { readonly action: "unload"; readonly reason: string };
 
 /**
- * 现在该不该把模型卸掉。
+ * Decide whether to unload the model now.
  *
- * ⚠ **生成中绝不卸**：把用户正在等的那句话掐掉，比多占几个 GB 糟得多。
- * ⚠ 刚卸过就别马上再卸：否则一台内存本来就紧的机器会陷入「卸了又装」的循环。
+ * ⚠ **Never unload during generation**: aborting an in-flight response is far worse than using a
+ *   few extra GB.
+ * ⚠ Do not unload again right after unloading: a memory-constrained machine would thrash in an
+ *   unload/reload loop.
  */
 export function decideUnload(o: {
   readonly currentBytes: number;
@@ -74,15 +81,15 @@ export function decideUnload(o: {
   };
 }
 
-/** `/api/ps` 里我们用得上的那一点信息。 */
+/** The subset of `/api/ps` fields we need. */
 export interface LoadedModel {
   readonly name: string;
   readonly sizeBytes: number;
-  /** Ollama 说它什么时候到期卸载（ISO 串）。 */
+  /** ISO timestamp when Ollama plans to expire/unload the model. */
   readonly expiresAt: string | null;
 }
 
-/** 解析 `/api/ps` 的响应。形状不对就返回空，不要猜。 */
+/** Parse `/api/ps` response. Return empty array on unexpected shapes; do not guess. */
 export function parsePs(body: unknown): readonly LoadedModel[] {
   if (body === null || typeof body !== "object") return [];
   const models = (body as { models?: unknown }).models;
@@ -102,13 +109,13 @@ export function parsePs(body: unknown): readonly LoadedModel[] {
 }
 
 /**
- * 从「到期时间」倒推「空闲了多久」。
+ * Derive idle duration from the expiry timestamp.
  *
- * Ollama 每次收到请求都把到期时间推到 `now + keepAlive`，所以
- * `空闲时长 = keepAlive - (到期时间 - 现在)`。这是我们已经拿到的数据，
- * 不用另外去探进程 CPU，也就不用去猜那个运行器的 pid。
+ * Every request pushes Ollama's expiry to `now + keepAlive`, so
+ * `idleMs = keepAlive - (expiresAt - now)`. This reuses data we already fetch without probing
+ * process CPU or guessing the runner PID.
  *
- * 解析不出来时返回 null——**null 要当成「可能正忙」**，不是「空闲很久」。
+ * Returns null if unparseable — **treat null as "possibly busy"**, never as "long idle".
  */
 export function idleMsFromExpiry(expiresAt: string | null, keepAliveMs: number, now: number): number | null {
   if (expiresAt === null) return null;
@@ -117,5 +124,5 @@ export function idleMsFromExpiry(expiresAt: string | null, keepAliveMs: number, 
   return keepAliveMs - (t - now);
 }
 
-/** 最近这么久内用过，就当它可能正在生成，不动它。 */
+/** If used within this window, treat as potentially generating and do not unload. */
 export const RECENTLY_USED_MS = 120_000;

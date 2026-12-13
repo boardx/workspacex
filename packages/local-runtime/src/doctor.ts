@@ -11,12 +11,13 @@ import { capabilityNotices, localCapabilities, type CapabilityStatus } from "./c
 
 export interface DoctorReport {
   /**
-   * 这台机器能不能跑起来。
+   * Whether this machine can run the app.
    *
-   * ⚠ 只由**硬件**判定（内存 / 磁盘）。此前它是
-   *   `findings.every(f => f.startsWith("未找到 Ollama") || ...)`——判据是文案本身，
-   *   改一句提示语就会改变程序会不会拒绝启动。能补的东西（模型 / 运行时 / 转写模型）
-   *   缺了不是不能跑，是少几条能力，那件事由 `capabilities` 如实说。
+   * ⚠ Determined strictly by **hardware** (RAM / disk). Previously this was
+   *   `findings.every(f => f.startsWith("...") || ...)` — coupling control flow to copy text so
+   *   rewording a notice changed whether startup was blocked. Missing installable components
+   *   (model / runtime / ASR model) do not prevent launch; they only limit capabilities, which
+   *   `capabilities` reports honestly.
    */
   readonly ok: boolean;
   readonly platform: string;
@@ -26,9 +27,9 @@ export interface DoctorReport {
   readonly ollama: { found: boolean; path: string | null; version: string | null };
   readonly python: { venv: boolean; bundled: boolean };
   readonly asrModel: boolean;
-  /** 本次自检下每条能力的实际状态（capabilities.ts 是唯一事实源）。 */
+  /** Actual state of each capability for this check (`capabilities.ts` is the single source of truth). */
   readonly capabilities: readonly CapabilityStatus[];
-  /** 面向用户的几行话，逐条对应一个不可用的能力。 */
+  /** User-facing lines, one per unavailable capability. */
   readonly findings: readonly string[];
 }
 
@@ -83,8 +84,8 @@ export function runDoctor(opts: { dataDir: string; repoRoot: string; bundleBinDi
     : false;
   const capabilities = localCapabilities(
     { repoRoot: opts.repoRoot, dataDir: opts.dataDir },
-    // doctor 不起栈，能拿到的最强证据就是「二进制在不在」；真正的「能不能回话」
-    // 由 up() 的 preflight 给出（见 capabilities.ts 里 chatModel 字段的说明）。
+    // `doctor` does not start the stack, so the strongest evidence it has is whether the binary
+    // exists; true "can reply" evidence comes from `up()`'s preflight (see `chatModel` in capabilities.ts).
     { chatModel: ollamaPath !== null, toolsAndSkills: venv || bundled },
   );
   const byId = (id: string): boolean => capabilities.find((c) => c.id === id)?.available ?? false;
