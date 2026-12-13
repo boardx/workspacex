@@ -7,7 +7,7 @@
 import type { EcosystemLifecycleState } from "./ecosystem-lifecycle";
 
 export type McpTransport = "http_sse" | "stdio";
-export type ToolRiskLevel = "L0" | "L1" | "L2" | "L3";
+export type McpRiskTier = "L0" | "L1" | "L2" | "L3";
 
 export interface McpToolGovernanceInput {
   readonly serverId: string;
@@ -15,7 +15,7 @@ export interface McpToolGovernanceInput {
   readonly endpointUrl?: string;
   readonly authHeaderRef?: string;
   readonly toolName: string;
-  readonly riskLevel: ToolRiskLevel;
+  readonly riskLevel: McpRiskTier;
   readonly serverHealth?: "healthy" | "degraded" | "circuit_open";
   readonly orgPolicy: {
     readonly deniedTools: readonly string[];

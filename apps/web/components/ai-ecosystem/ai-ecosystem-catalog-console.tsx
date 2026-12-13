@@ -179,7 +179,7 @@ export function AiEcosystemCatalogConsole({
             type="button"
             data-testid="eco-reset-filters"
             onClick={resetFilters}
-            className="mt-2 rounded-md border border-border px-3 py-1 text-xs font-medium text-foreground hover:bg-muted"
+            className="mt-2 rounded-md border border-border px-3 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted"
           >
             Reset filters
           </button>
@@ -199,7 +199,7 @@ export function AiEcosystemCatalogConsole({
                   </div>
                   <p className="text-xs text-muted-foreground">{item.description}</p>
                   {blockedOnBrowser && (
-                    <p data-testid={`eco-desktop-hint-${item.id}`} className="text-[11px] text-amber-700 dark:text-amber-300">
+                    <p data-testid={`eco-desktop-hint-${item.id}`} className="text-[11px] text-warning">
                       Requires WorkspaceX Desktop Client (local stdio/FS runtime).
                     </p>
                   )}
@@ -211,7 +211,7 @@ export function AiEcosystemCatalogConsole({
                       data-testid={`eco-run-${item.id}`}
                       disabled={blockedOnBrowser || !item.enabled}
                       onClick={() => onRun(item.id)}
-                      className="rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground disabled:opacity-50"
+                      className="rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground disabled:bg-disabled disabled:text-disabled-foreground"
                     >
                       Run
                     </button>
@@ -221,7 +221,7 @@ export function AiEcosystemCatalogConsole({
                       type="button"
                       data-testid={`eco-toggle-${item.id}`}
                       onClick={() => onToggleEnable(item.id, !item.enabled)}
-                      className="rounded-md border border-border px-2.5 py-1 text-xs hover:bg-muted"
+                      className="rounded-md border border-border px-2.5 py-1 text-xs transition-colors hover:bg-muted"
                     >
                       {item.enabled ? "Disable for Org" : "Enable for Org"}
                     </button>
@@ -231,7 +231,7 @@ export function AiEcosystemCatalogConsole({
                       type="button"
                       data-testid={`eco-approve-${item.id}`}
                       onClick={() => onApprovePlatform(item.id)}
-                      className="rounded-md border border-emerald-600/40 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-300"
+                      className="rounded-md border border-border bg-secondary px-2.5 py-1 text-xs font-medium text-secondary-foreground"
                     >
                       Approve to Platform
                     </button>
