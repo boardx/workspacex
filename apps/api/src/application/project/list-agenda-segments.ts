@@ -1,44 +1,41 @@
 /**
- * UC-P6 `listAgendaSegments`（#853，契约 `packages/contracts/src/project.ts` 与
- * `createAgendaSegment` 同一次签核、同一张表）。
+ * UC-P6 `listAgendaSegments` (#853, contract `packages/contracts/src/project.ts`, signed off alongside
+ * `createAgendaSegment` on the same table).
  *
- * ## 这条契约签了跟 `createAgendaSegment` 一样久，也是从来没有实现
+ * ## Signed off as long as `createAgendaSegment`, also never implemented
  *
- * #627 补上了 `createAgendaSegment` 的 controller，但补完之后 #853 发现：前端建出来的
- * 环节初始态是 `pending`（`create-agenda-segment.ts`/仓储 `create()`），而
- * `getProjectOverview` 只回 `state='active'` 那一条——没有任何真实读路径能看见一条
- * `pending` 环节。用户能建，但建完之后那条环节在产品里**不可见**，「建了 → 刷新 →
- * 还在」这条闭环因此仍然做不出来。本文件补的是这条契约本身的实现缺口，不是设计缺口
- * （同 `create-agenda-segment.ts` 文件头那句，这里逐字成立第二次）。
+ * #627 added the controller for `createAgendaSegment`, after which #853 discovered that newly created
+ * segments start in `pending` (`create-agenda-segment.ts` / repository `create()`), while
+ * `getProjectOverview` only returns the `state='active'` row -- leaving no real read path to see a
+ * `pending` segment. Users could create one, yet it was **invisible** in the product, breaking the
+ * "create → refresh → still there" loop. This file closes an implementation gap in the signed contract,
+ * not a design gap (same as noted in `create-agenda-segment.ts`).
  *
- * ## 权限：复用 `getProjectOverview` 的 `read.published`，不新造一个动作词
+ * ## Authorization: reuse `getProjectOverview`'s `read.published` rather than inventing a new action
  *
- * `usecases.md` UC-P6 表格同样没有单独给 `listAgendaSegments` writes 一行「权限」。
- * `read.published` 是四种项目角色（含观察者）**唯一共同持有**的读动作
- * （`project-role-matrix.ts`：`facilitator`/`groupLead`/`member`/`observer` 都在自己的
- * 清单里列了它）——四种角色里没有一种会因为「角色不够」被拒，只有「压根没有项目角色」
- * 这一种拒绝在实践中可达（契约 `listAgendaSegments.err` 是
- * `["NO_PROJECT_ROLE","AUTH_SERVICE_UNAVAILABLE"]`：前者是本函数会抛的分层拒绝，
- * 后者是 `authorize()` 依赖的身份服务不可用时的透传，两者都在 `err` 里，
- * `PROJECT_ROLE_INSUFFICIENT` 不在其中——与它在这条动作上不可达是同一件事）。
- * 与 `get-project-overview.ts` 的
- * `OVERVIEW_READ_ACTION` 是**同一个字面量**，不是巧合：两者问的是同一个问题
- * 「你能不能看这个项目已发布的东西」，各自声明各自的常量（不跨束 import），
- * 理由同该文件头对 `list-backflow.ts` `BACKFLOW_READ_ACTION` 的处理。
+ * `usecases.md` UC-P6 likewise has no separate permission row for `listAgendaSegments`.
+ * `read.published` is the **only read action shared by all four project roles** (including observer)
+ * (`project-role-matrix.ts`: `facilitator`/`groupLead`/`member`/`observer` all include it) -- none of
+ * the four roles can be denied for insufficient role, so only "no project role at all" is reachable
+ * (contract `listAgendaSegments.err` is `["NO_PROJECT_ROLE","AUTH_SERVICE_UNAVAILABLE"]`: the former is
+ * the layered denial thrown here, the latter is passthrough on identity service outage; `PROJECT_ROLE_INSUFFICIENT`
+ * is absent because it is unreachable on this action). Sharing the same literal as `OVERVIEW_READ_ACTION`
+ * in `get-project-overview.ts` is intentional: both ask "can you view published content in this project",
+ * declared locally (no cross-bundle import) for the same reason as `BACKFLOW_READ_ACTION` in `list-backflow.ts`.
  *
- * ## 不区分「工作坊不存在」与「没有环节」
+ * ## Does not distinguish "workshop does not exist" from "no segments"
  *
- * 契约 `out` 是 `z.array(AgendaSegment)`，没有一个「容器是否存在」的旁路字段——
- * `authorize()` 已经把「不存在的容器」与「存在但你没有角色」在外部渲染成同一个
- * `NO_PROJECT_ROLE`（同 `get-project-overview.ts` 对 `snapshot === null` 的处理），
- * 这里不再另开一次存在性判断，直接把仓储的空数组当作合法结果返回。
+ * Contract `out` is `z.array(AgendaSegment)` with no side-channel existence flag -- `authorize()` already
+ * renders both "non-existent container" and "exists but you have no role" as `NO_PROJECT_ROLE` (matching
+ * `get-project-overview.ts` for `snapshot === null`). No extra existence check is added; an empty array
+ * from the repository is returned as a valid result.
  */
 import { authorize, type AuthorizeDeps } from "../identity/authorize";
 import type { OrgId } from "../../domain/org-id";
 import { ProjectError } from "./errors";
 import type { AgendaSegmentRepository, AgendaSegmentRow } from "./ports";
 
-/** 见文件头「权限」一节——与 `get-project-overview.ts` 的 `OVERVIEW_READ_ACTION` 同一字面量。 */
+/** See file header "Authorization" section -- same literal as `OVERVIEW_READ_ACTION` in `get-project-overview.ts`. */
 export const LIST_AGENDA_SEGMENTS_ACTION = "read.published" as const;
 
 export interface ListAgendaSegmentsDeps {
@@ -64,9 +61,9 @@ export async function listAgendaSegments(
     action: LIST_AGENDA_SEGMENTS_ACTION,
   });
   if (!decision.allowed) {
-    // `read.published` 四个角色都持有，`PROJECT_ROLE_INSUFFICIENT` 在这条动作上不可达
-    // （同 `LIST_AGENDA_SEGMENTS_ACTION` 注释）；契约 `err` 里也没有它，全部拒绝一律
-    // 折成 `NO_PROJECT_ROLE`，与 `createAgendaSegment` 那条同型 catch-all 同一条纪律。
+    // All four roles hold `read.published`, so `PROJECT_ROLE_INSUFFICIENT` is unreachable on this action
+    // (see `LIST_AGENDA_SEGMENTS_ACTION` comment) and absent from contract `err`; fold all denials into
+    // `NO_PROJECT_ROLE`, following the same catch-all discipline as `createAgendaSegment`.
     throw new ProjectError("NO_PROJECT_ROLE");
   }
 

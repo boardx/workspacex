@@ -1,9 +1,10 @@
 /**
- * 项目中枢 B2-S1（#4425）`unlinkProjectResource` —— 把自己的资源从项目上解挂。
+ * Project Hub B2-S1 (#4425) `unlinkProjectResource` -- Unlink one's own resource from a project.
  *
- * 门与 `linkProjectResource` 完全同一套（项目成员 + 资源是自己的），只是落库动作反过来。
- * 解挂后资源仍在，只是回到「不属于任何项目」——链接表是唯一被动的地方。
- * `removed: false` = 门都过了、但它本来就没挂在这个项目上（不是错误，是幂等的另一半）。
+ * Uses the exact same gates as `linkProjectResource` (project member + resource owned by caller),
+ * with the persistence action reversed. The resource remains intact and simply returns to "not linked
+ * to any project" -- the link table is the only table modified.
+ * `removed: false` = gates passed, but the resource was not linked to this project (not an error; the other half of idempotence).
  */
 import type { OrgId } from "../../domain/org-id";
 import { ProjectError } from "./errors";

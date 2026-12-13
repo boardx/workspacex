@@ -1,41 +1,46 @@
 /**
- * `generateThreadTitle` —— 线程自动命名叠加模型摘要。
+ * `generateThreadTitle` -- thread auto-naming layered with model summarization.
  *
- * ## 为什么现在才加：`thread-title.ts` 头注早就留了缝
+ * ## Why added now: `thread-title.ts`'s header already left the seam
  *
- * `deriveThreadTitle`（domain 层纯函数，`domain/chat/thread-title.ts`）文件头注早就
- * 写明：将来若要叠模型，只需在调用点先试模型、失败落回该函数，不必再写第二份截断
- * 规则。本文件就是"先试模型"那一半；`deriveThreadTitle` 一行没改，仍是失败时唯一的
- * 落地点（经由该文件同样导出的 `clampModelGeneratedTitle` 共用同一套折叠/码点截断
- * 纪律）。
+ * `deriveThreadTitle` (domain pure function, `domain/chat/thread-title.ts`) already documented
+ * in its header: if a model is layered later, the call site simply tries the model first and
+ * falls back to that function on failure, without duplicating truncation rules. This file is the
+ * "try model first" half; `deriveThreadTitle` is untouched and remains the sole fallback (sharing
+ * the same whitespace-folding / codepoint-truncation discipline via `clampModelGeneratedTitle`
+ * exported from that same file).
  *
- * ## 人类已知悉并接受的代价（2026-08-27 裁决：接受代价，配合乐观占位符缓解②）
+ * ## Costs known and accepted by humans (2026-08-27 ruling: accept costs, mitigate ② with optimistic placeholder)
  *
- * `thread-title.ts` 头注列的三条"不用模型"的理由，本次裁决逐条对应的缓解措施：
- *   ① 降级路径仍然是 `deriveThreadTitle` 的截断——本文件任何失败都不抛，只返回
- *      `null`，调用点据此落回域函数，绝不让"标题起不好"变成一次失败的发消息请求。
- *   ② "标题会自己变"：`acceptHumanMessage` 是同步调用链（见调用点
- *      `message-roundtrip.ts` 的 `autoTitleFromFirstMessage`），标题在这次请求返回
- *      之前就已经落地是模型版本还是截断版本——用户发送后看到的第一版标题就是最终
- *      版本，不存在"先显示新对话、几秒后自己跳成别的名字"的二次跳变，代价只是这次
- *      请求多花至多 `THREAD_TITLE_TIMEOUT_MS` 的时间（远小于模型真实推理一轮对话
- *      的时长，用户已经在等那个）。
- *   ③ 模型输出不确定——验收/测试只能断言"标题非空且不等于新对话"（弱断言），逐字
- *      稳定性验证仍然只钉 `deriveThreadTitle` 那条纯函数路径不变。
+ * Mitigations for each of the three "don't use a model" reasons listed in `thread-title.ts`'s header:
+ *   ① Fallback path remains `deriveThreadTitle` truncation -- any failure here never throws,
+ *      returning `null` so the caller falls back to the domain function; a failed title never
+ *      breaks a send-message request.
+ *   ② "Title mutates on its own": `acceptHumanMessage` is a synchronous chain (see
+ *      `autoTitleFromFirstMessage` in `message-roundtrip.ts`), so the title settles to either the
+ *      model version or the truncated version before the request returns -- the first title the
+ *      user sees after sending is the final one, avoiding a "New Chat → jumps to another name
+ *      seconds later" flicker, at the cost of at most `THREAD_TITLE_TIMEOUT_MS` on this request
+ *      (far shorter than the real model inference the user is already waiting on).
+ *   ③ Nondeterministic model output -- acceptance/tests can only assert "title is non-empty and
+ *      not equal to default" (weak assertion), while verbatim determinism remains pinned to the
+ *      `deriveThreadTitle` pure function path.
  *
- * ## 固定走 deps.titleModel，不是被选中 Agent 的快照
+ * ## Always uses `deps.titleModel`, not the selected Agent's snapshot
  *
- * 同 `generate-followup-suggestions.ts` 的既有先例（该文件头注「用哪个 provider
- * 调用」一节）：这是"读首条消息起个名"的轻量元任务，不需要被选中 Agent 的推理/工具
- * 能力，固定走这个部署配置的标准单次补全 provider（`readThreadTitleModelConfig`，
- * `infrastructure/chat/thread-title-model-config.ts` 的唯一事实源），且**不传
- * `threadId`**——避免 `DeepAgentModelProvider` 把这次调用误当成要接续的真实会话
- * （DA-04 确定性 thread 派生 + 幂等复用），把假的 system/user turn 写进真实会话的
- * 持久化历史。
+ * Following `generate-followup-suggestions.ts` (see "which provider to call" in its header):
+ * this is a lightweight meta-task ("name the thread from the first message") that does not need
+ * the selected Agent's reasoning/tool capabilities. It always uses this deployment's standard
+ * single-shot completion provider (`readThreadTitleModelConfig`, single source of truth in
+ * `infrastructure/chat/thread-title-model-config.ts`), and **omits `threadId`** -- preventing
+ * `DeepAgentModelProvider` from mistaking this call for a real conversation continuation
+ * (DA-04 deterministic thread derivation + idempotent reuse) and polluting the real thread's
+ * persisted history with fake system/user turns.
  *
- * ## 硬超时：应用层自己包一层 `Promise.race`
+ * ## Hard timeout: application layer wraps its own `Promise.race`
  *
- * 命名使用独立短时限，到期取消本地传输并保留已有的标题降级路径。
+ * Naming uses an independent short timeout, aborting the local transport on expiry and preserving
+ * the existing title fallback path.
  */
 import type { ModelCallPort } from "../agent-run/ports";
 import { ModelCallError } from "../agent-run/ports";
@@ -43,20 +48,20 @@ import { clampModelGeneratedTitle } from "../../domain/chat/thread-title";
 import { EVIDENCE_TOTAL_MAX } from "../../domain/chat/thread-title-algorithm";
 
 /**
- * 自动命名固定使用的 provider/modelId——不是被选中 Agent 的快照。唯一实现是
- * `readThreadTitleModelConfig`（`infrastructure/chat/thread-title-model-config.ts`），
- * 这里只声明接口形状（洋葱架构：应用层不反向 import 基础设施层），由调用方
- * （controller）在组装 `GenerateThreadTitleDeps` 时注入。
+ * Fixed provider/modelId used for auto-titling -- not the selected Agent's snapshot. The sole
+ * implementation is `readThreadTitleModelConfig` (`infrastructure/chat/thread-title-model-config.ts`);
+ * only the interface shape is declared here (onion architecture: application layer never imports
+ * infrastructure), injected by the caller (controller) when assembling `GenerateThreadTitleDeps`.
  */
 export interface ThreadTitleModelConfig {
   readonly provider: string;
   readonly modelId: string;
 }
 
-/** DI token for `ThreadTitleModelConfig`——组合根（`kernel.module.ts`）绑定到
- * `readThreadTitleModelConfig()` 的结果；controller 按这个 token 注入，不直接 import
- * infra reader（interface 层不得直接 import infrastructure，见 `lint-arch-deps.mjs`
- * 的洋葱架构门控）。 */
+/** DI token for `ThreadTitleModelConfig` -- bound in the composition root (`kernel.module.ts`) to
+ * the result of `readThreadTitleModelConfig()`; controllers inject via this token rather than
+ * importing the infra reader directly (interface layer must not import infrastructure; see
+ * `lint-arch-deps.mjs` onion-architecture gate). */
 export const THREAD_TITLE_MODEL_CONFIG = Symbol("ThreadTitleModelConfig");
 
 export interface GenerateThreadTitleDeps {
@@ -65,14 +70,15 @@ export interface GenerateThreadTitleDeps {
   readonly log: (message: string, detail: Record<string, unknown>) => void;
 }
 
-/** 硬超时。轻量元任务，不该让"起名字"这一件装饰性的事拖慢发消息这个用户能直接
- *  感知的动作——见本文件头注「硬超时」一节。 */
+/** Hard timeout. Lightweight meta-task -- decorative naming must not stall the user-visible
+ *  send-message action (see "Hard timeout" in this file's header). */
 export const THREAD_TITLE_TIMEOUT_MS = 3_000;
 
 /**
- * 导出只为潜在的 loopback 取证分支预留（同 `FOLLOWUP_SUGGESTIONS_SYSTEM_PROMPT` 的
- * 既有先例）——真产品行为不依赖这一点，纯粹是让"这次调用带着真实首条消息正文"这件事
- * 可以被脚本级取证逐字匹配。
+ * Exported solely for potential loopback evidence branches (same precedent as
+ * `FOLLOWUP_SUGGESTIONS_SYSTEM_PROMPT`) -- real product behavior does not depend on this;
+ * it simply allows script-level verification to match verbatim that this call carried the
+ * actual first message body.
  */
 export const THREAD_TITLE_SYSTEM_PROMPT =
   "你是一个对话系统的标题生成器。根据用户的第一条消息，生成一个简短的对话标题，" +
@@ -81,11 +87,13 @@ export const THREAD_TITLE_SYSTEM_PROMPT =
   "只输出标题本身这一行文字，不要加引号、句号、markdown 标记或任何解释性文字。";
 
 /**
- * 2026-09-16 会话级标题（见 `domain/chat/thread-title-algorithm.ts` 头注）：第 2 档起，
- * 送进去的不再是一条消息，而是 `buildTitleEvidence` 压出来的**带角色前缀的多行摘要**。
- * 沿用首条那份 prompt 会让模型把「用户：…/助手：…」这些前缀当成正文的一部分抄进标题，
- * 所以这里明说材料的形状，并且明说**以用户在做的事为准**——助手回复只是用来消歧的，
- * 不是要被概括的对象（否则长会话的标题会变成「助手解释了 X」）。
+ * 2026-09-16 session-level title (see `domain/chat/thread-title-algorithm.ts` header): from
+ * stage 2 onward, the input is no longer a single message, but a **role-prefixed multi-line
+ * summary** built by `buildTitleEvidence`. Reusing the first-message prompt would cause models
+ * to copy prefixes like "User: .../Assistant: ..." into the title, so this prompt explicitly
+ * describes the input format and states to **focus on what the user is doing** -- assistant
+ * replies are only for disambiguation, not the subject to summarize (otherwise long threads
+ * end up titled "Assistant explained X").
  */
 export const THREAD_TITLE_SESSION_SYSTEM_PROMPT =
   "你是一个对话系统的标题生成器。下面是一次对话的摘要片段，每行以「用户：」或「助手：」" +
@@ -95,15 +103,15 @@ export const THREAD_TITLE_SESSION_SYSTEM_PROMPT =
   "只输出标题本身这一行文字，不要加引号、句号、markdown 标记或任何解释性文字。";
 
 /**
- * @returns 模型生成并经过折叠/截断处理的标题；模型不可用、超时、或回复为空一律
- *          返回 `null`（调用点据此落回 `deriveThreadTitle(首条消息原文)`）。
+ * @returns Model-generated title after folding/truncation; returns `null` if the model is
+ *          unavailable, times out, or returns empty (callers fall back to `deriveThreadTitle(firstMessageText)`).
  */
 export async function generateThreadTitle(
   deps: GenerateThreadTitleDeps,
   input: {
-    /** 送给模型的材料。第 1 档是首条用户消息原文，第 2 档起是 `buildTitleEvidence` 的摘要。 */
+    /** Input material for the model. Stage 1 is the raw first user message; stage 2+ is the `buildTitleEvidence` summary. */
     readonly evidence: string;
-    /** 阶梯档位（`TITLE_REFRESH_LADDER`）。只用来选 system prompt，不进用户内容。 */
+    /** Ladder stage (`TITLE_REFRESH_LADDER`). Used only to choose the system prompt, not included in user content. */
     readonly stage: number;
   },
 ): Promise<string | null> {
@@ -116,8 +124,8 @@ export async function generateThreadTitle(
       deps.model.complete({
         modelProvider: deps.titleModel.provider,
         modelId: deps.titleModel.modelId,
-        // ⚠ 不传 threadId：同 generate-followup-suggestions.ts 的既有先例，避免
-        // DeepAgentModelProvider 把这次「起标题」的调用误当成要接续的真实会话。
+        // ⚠ Omit threadId: same precedent as generate-followup-suggestions.ts, preventing
+        // DeepAgentModelProvider from mistaking this title-generation call for a real conversation continuation.
         system: input.stage <= 1
           ? THREAD_TITLE_SYSTEM_PROMPT
           : THREAD_TITLE_SESSION_SYSTEM_PROMPT,

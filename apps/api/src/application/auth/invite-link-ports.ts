@@ -1,27 +1,24 @@
 /**
- * `InviteLinkRepository` / `ParticipantRosterRepository` —— F15（UC-1.3）的持久化端口。
+ * `InviteLinkRepository` / `ParticipantRosterRepository` -- persistence ports for F15 (UC-1.3).
  *
- * ## 为什么「签发」是一个方法而不是「查一下再插一条」
+ * ## Why "issue" is a single method instead of "find then insert"
  *
- * 契约要求幂等：「同 (projectId, kind, groupId, identity, validity) 返回**同一条**有效链接」。
- * 拆成 `find` + `create` 两个方法，调用方就必然写成先查后插，而两名引导师同时点
- * [生成链接] 时两路都查到「没有」、两路都插入成功——两条链接同时可用，
- * 于是「单条撤销」撤掉的是其中一条，另一条还开着。没有任何报错。
- * ⇒ 幂等是**一次写**的性质，交给数据库的部分唯一索引（迁移 0025）。
+ * The contract requires idempotency: "same `(projectId, kind, groupId, identity, validity)` returns the **same** active link".
+ * Splitting into `find` + `create` invites check-then-insert, where two facilitators clicking [Generate Link] concurrently
+ * both see "none" and both insert -- leaving two live links simultaneously, so revoking one leaves the other active with no error.
+ * => Idempotency is a **single-write** property delegated to the database partial unique index (migration 0025).
  *
- * ## 为什么「核销」是一个方法而不是「读一下再标记」
+ * ## Why "redeem" is a single method instead of "read then mark"
  *
- * I-11：一次性链接被用过即失效，且 `usedBy` 记录使用者。「读出来看看还没被用过，
- * 然后标记成已用」在并发下两路都读到「没被用过」——两个人同时用同一条一次性链接，
- * 两人都进场，`used_by` 是后写的那一个。条件 UPDATE（`WHERE used_at IS NULL`）
- * 的受影响行数是唯一能证明「恰好一次」的东西。
+ * I-11: a one-time link is invalidated upon use, and `usedBy` records the redeemer. Reading "not yet used" and then
+ * marking it used lets two concurrent redeemers both succeed and enter, with `used_by` overwritten by the second.
+ * The affected row count of a conditional UPDATE (`WHERE used_at IS NULL`) is the only proof of "exactly once".
  *
- * ## 撤销为什么带 `linkId: null` 这个分支而不是两个方法
+ * ## Why revoke uses a `linkId: null` branch instead of two methods
  *
- * 契约 `revokeInviteLink` 的 `in` 就是 `{ projectId, linkId: string | null }`，
- * 逐字写着「一个操作两个语义」。拆成两个方法，`[重置全部]` 与「单条撤销」
- * 的**返回形状**就会各自演化，而 `out.onsiteSessions` 那句「已在场的 N 人不会被踢出」
- * 两边必须是同一个数。
+ * Contract `revokeInviteLink.in` is `{ projectId, linkId: string | null }`, explicitly "one operation, two semantics".
+ * Splitting into two methods would let the return shapes of `[Reset All]` and single-link revoke diverge, whereas
+ * `out.onsiteSessions` ("N participants already onsite will not be kicked") must report the exact same count in both cases.
  */
 import type {
   InviteLinkKind,
@@ -31,7 +28,7 @@ import type {
 import type { OrgId } from "../../domain/org-id";
 import type { Guarded } from "../security/permission-filter";
 
-/* ─────────────────────────── 签发 ─────────────────────────── */
+/* ─────────────────────────── Issue ─────────────────────────── */
 
 export interface IssueInviteLinkInput {
   readonly linkId: string;
@@ -40,13 +37,13 @@ export interface IssueInviteLinkInput {
   readonly actorId: string;
   readonly kind: InviteLinkKind;
   readonly groupId: string | null;
-  /** 已由 `projectRoleOf` 从身份四选换算过；仓储不再换一次（换算只有一处）。 */
+  /** Already mapped from the four-way identity choice via `projectRoleOf`; the repository does not remap (single mapping site). */
   readonly projectRole: ProjectRoleValue;
   readonly validity: InviteLinkValidity;
   readonly token: string;
-  /** null = 该条不配邀请码（分组链接）。 */
+  /** `null` = no invite code attached to this link (group link). */
   readonly inviteCode: string | null;
-  /** 由 `linkExpiresAt` 算好；`once` 恒为 null（迁移里有 CHECK 兜底）。 */
+  /** Computed by `linkExpiresAt`; always `null` for `once` (enforced by a CHECK constraint in the migration). */
   readonly expiresAt: Date | null;
   readonly now: Date;
 }
@@ -56,21 +53,21 @@ export interface IssuedInviteLink {
   readonly token: string;
   readonly inviteCode: string | null;
   /**
-   * 命中了既有的在世链接，本次**没有**新签一条。
+   * Matched an existing live link; **no** new link was issued.
    *
-   * ⚠ 与 F10 的重放不同，这里**照样返回令牌**：契约的 `out.token` 是 `z.string().min(1)`，
-   *   非空。引导师重开面板就是要再看一次那条链接的二维码——它本来就展示在他自己屏幕上，
-   *   而 `pre` 已经把调用者限定成本项目的引导师。F10 那边不返回令牌，是因为那条路径上
-   *   任意一名管理员都能凭「再邀一次」读出别人的激活链接，两者的暴露面不同。
+   * ⚠ Unlike F10 replay, the token is **still returned** here: the contract's `out.token` is `z.string().min(1)` (non-empty).
+   *   A facilitator reopening the panel wants to view that link's QR code again -- it was already displayed on their screen,
+   *   and `pre` restricts callers to facilitators of this project. F10 omits the token because any admin there could otherwise
+   *   extract another user's activation link via "re-invite"; the exposure surfaces differ.
    */
   readonly replayed: boolean;
 }
 
-/* ─────────────────────────── 核销 ─────────────────────────── */
+/* ─────────────────────────── Redeem ─────────────────────────── */
 
 export interface ConsumeInviteLinkInput {
   readonly token: string;
-  /** 使用者。正式账号与免注册身份共用同一套操作者标识空间（domain.md `GuestIdentity`）。 */
+  /** Redeemer. Registered accounts and guest identities share the same actor ID space (domain.md `GuestIdentity`). */
   readonly principalId: string;
   readonly now: Date;
 }
@@ -80,42 +77,42 @@ export interface InviteLinkGrant {
   readonly orgId: OrgId;
   readonly projectId: string;
   readonly groupId: string | null;
-  /** **服务端记录值**。`?r=` 是展示层参数，与它无关。 */
+  /** **Server-recorded value**. `?r=` is a presentation-layer parameter and has no bearing on this. */
   readonly projectRole: ProjectRoleValue;
 }
 
 export type ConsumeInviteLinkResult =
   | { readonly ok: true; readonly grant: InviteLinkGrant; readonly consumedSingleUse: boolean }
   /**
-   * ⚠ 四种情形分得开：`not-found` / `revoked` / `expired` / `used`。
-   *   **分得开是给引导师的管理面用的**；给参与者的响应由 interface 合并成
-   *   「找引导师重发」（契约 E1：不泄露项目/组是否存在）。
-   *   在这一层就合并，管理面就再也拿不到这个区别。
+   * ⚠ Keeps all four cases distinct: `not-found` / `revoked` / `expired` / `used`.
+   *   **The distinction is for the facilitator's admin surface**; responses to participants are collapsed by the interface layer
+   *   into "ask the facilitator to resend" (contract E1: do not leak whether the project/group exists).
+   *   Collapsing them at this layer would permanently deprive the admin surface of that distinction.
    */
   | { readonly ok: false; readonly reason: "not-found" | "revoked" | "expired" | "used" };
 
-/* ─────────────────────────── 撤销 ─────────────────────────── */
+/* ─────────────────────────── Revoke ─────────────────────────── */
 
 export interface RevokeInviteLinksInput {
   readonly orgId: OrgId;
   readonly projectId: string;
-  /** null = `[重置全部]`。 */
+  /** `null` = `[Reset All]`. */
   readonly linkId: string | null;
   readonly now: Date;
 }
 
 export interface RevokeInviteLinksResult {
   /**
-   * ⚠ **只含本次真正被撤销的那些**。已经撤销过的、以及签发时让位的（`superseded_at`）
-   *   都不在里面——重复撤销同一条返回同一结果（契约「幂等重放」逐字），
-   *   而让位是签发的清理，不是引导师做过的动作。
+   * ⚠ **Includes only links actually revoked by this call**. Previously revoked links and links superseded during issuance
+   *   (`superseded_at`) are excluded -- revoking the same link repeatedly returns the same result (contract "idempotent replay"),
+   *   and superseding is issuance cleanup, not a facilitator action.
    */
   readonly revokedLinkIds: readonly string[];
 }
 
-/* ─────────────────────────── 读 ─────────────────────────── */
+/* ─────────────────────────── Read ─────────────────────────── */
 
-/** 管理面的一条链接。⚠ 含 `token` 明文 ⇒ 只能经 `Guarded` 出仓储。 */
+/** A link on the admin surface. ⚠ Contains plaintext `token` => must leave the repository via `Guarded`. */
 export interface InviteLinkRow {
   readonly linkId: string;
   readonly kind: InviteLinkKind;
@@ -132,24 +129,24 @@ export interface InviteLinkRow {
 }
 
 export interface InviteLinkRepository {
-  /** 幂等签发。命中在世槽位 ⇒ `replayed: true` 且**不**新建行。 */
+  /** Idempotent issuance. Hitting a live slot => `replayed: true` and **no** new row is created. */
   issue(input: IssueInviteLinkInput): Promise<IssuedInviteLink>;
-  /** 一次事务：定位令牌 → 切租户 → 条件 UPDATE 记录使用者 → 返回服务端记录的授予值。 */
+  /** Single transaction: locate token -> switch tenant -> conditional UPDATE recording redeemer -> return server-recorded grant. */
   consume(input: ConsumeInviteLinkInput): Promise<ConsumeInviteLinkResult>;
-  /** 单条撤销 / `[重置全部]`。 */
+  /** Single-link revoke / `[Reset All]`. */
   revoke(input: RevokeInviteLinksInput): Promise<RevokeInviteLinksResult>;
-  /** 管理面列表。含令牌明文与使用者 ⇒ `Guarded`。 */
+  /** Admin list. Contains plaintext tokens and redeemers => `Guarded`. */
   list(orgId: OrgId, projectId: string): Promise<Guarded<readonly InviteLinkRow[]>>;
 }
 
 export const INVITE_LINK_REPOSITORY = Symbol("InviteLinkRepository");
 
-/* ─────────────────────── 名单 ─────────────────────── */
+/* ─────────────────────── Roster ─────────────────────── */
 
 export interface UpsertParticipantInput {
   readonly participantId: string;
   readonly contactKind: "email" | "phone";
-  /** 已规范化（email 小写 / phone 去分隔符）。 */
+  /** Normalized (lowercased email / separators stripped from phone). */
   readonly contact: string;
   readonly masked: string;
   readonly projectRole: ProjectRoleValue;
@@ -167,14 +164,14 @@ export interface ParticipantRow {
 
 export interface UpsertRosterResult {
   readonly created: readonly ParticipantRow[];
-  /** 已在名单里、本次未新建的**原始输入值**（契约 `out.deduped`）。 */
+  /** **Raw input values** already in the roster and not newly created in this call (contract `out.deduped`). */
   readonly deduped: readonly string[];
 }
 
 export interface ParticipantRosterRepository {
   /**
-   * 批量落名单。**部分成功是一等返回形态**：格式非法的那些由用例层挑出来，
-   * 已存在的那些进 `deduped`，都不让整批失败（契约 E3 逐字）。
+   * Batch-persist roster entries. **Partial success is a first-class return shape**: malformed entries are filtered out
+   * by the use-case layer, and existing entries go into `deduped`, without failing the whole batch (contract E3).
    */
   upsert(
     orgId: OrgId,
@@ -182,9 +179,9 @@ export interface ParticipantRosterRepository {
     actorId: string,
     rows: readonly UpsertParticipantInput[],
   ): Promise<UpsertRosterResult>;
-  /** 含掩码联系方式 ⇒ `Guarded`。 */
+  /** Contains masked contact info => `Guarded`. */
   list(orgId: OrgId, projectId: string): Promise<Guarded<readonly ParticipantRow[]>>;
-  /** [群发邀请] / [重发] 写 `last_sent_at`。返回真正写到的那些 id。 */
+  /** `[Batch Send Invites]` / `[Resend]` updates `last_sent_at`. Returns the IDs actually updated. */
   markSent(
     orgId: OrgId,
     projectId: string,

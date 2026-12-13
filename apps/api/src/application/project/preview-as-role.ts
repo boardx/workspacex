@@ -19,10 +19,10 @@
  *
  * The closed `ProvenanceEventType` enum (`packages/contracts/src/provenance.ts`) has no
  * member for "previewed another role's view" -- growing it requires an ADR (the file's own
- * header: "新增走 ADR"). Rather than invent a member unilaterally, this borrows the closest
- * existing type and records the gap in `detail.op`, the same move F109 documented for chat
- * thread lifecycle events (`CHAT_LIFECYCLE_AUDIT_TYPE`, marked 🔴 in that file). A precise
- * `"role-preview"` type is a signoff decision, not an implementation one.
+ * header: "additions require an ADR"). Rather than invent a member unilaterally, this borrows
+ * the closest existing type and records the gap in `detail.op`, the same move F109 documented
+ * for chat thread lifecycle events (`CHAT_LIFECYCLE_AUDIT_TYPE`, marked 🔴 in that file). A
+ * precise `"role-preview"` type is a signoff decision, not an implementation one.
  */
 import type { ProjectRole } from "../../domain/identity/roles";
 import { skeletonFor, visibleBlocksFor, actionEndpointsFor, ROLE_VIEW_GATE_ACTION } from "../../domain/identity/role-view";
@@ -66,13 +66,13 @@ export async function previewAsRole(
     action: ROLE_VIEW_GATE_ACTION,
   });
 
-  // usecases.md: "调用者的真实 projectRole = facilitator". Anyone else -- including a
+  // usecases.md: "caller's real projectRole = facilitator". Anyone else -- including a
   // groupLead, who could otherwise pass the gate above -- is refused the switcher itself.
   if (!decision.allowed || decision.projectLayer?.role !== "facilitator") {
     throw new ProjectError("PROJECT_ROLE_INSUFFICIENT");
   }
 
-  // "预览动作本身留痕" -- written BEFORE the response is assembled, same ordering reasoning
+  // "The preview action itself is audited" -- written BEFORE the response is assembled, same ordering reasoning
   // as `read-content.ts`: a failure after the return would otherwise leave a preview with no
   // record of it having happened.
   const auditEventId = await deps.provenance.append({
@@ -87,8 +87,8 @@ export async function previewAsRole(
     skeleton: skeletonFor(screen),
     visibleBlocks: visibleBlocksFor(asRole),
     // Deliberately non-empty when `asRole` has buttons (e.g. previewing as groupLead shows
-    // `group.submitOutput`) -- the contract's own note: "被预览角色看得见按钮，但调用它们必
-    // 拒". Rendering them hidden here would misrepresent what the previewed role actually
+    // `group.submitOutput`) -- the contract's own note: "the previewed role sees the buttons, but
+    // invoking them must be rejected". Rendering them hidden here would misrepresent what the previewed role actually
     // sees; the refusal lives in `authorizeProjectWrite`, not in this list.
     actionEndpoints: actionEndpointsFor(asRole),
     previewing: true,

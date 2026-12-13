@@ -6,8 +6,8 @@ import { ProjectError } from "./errors";
 import type { ProjectListRepository, ProjectListRow } from "./ports";
 
 export interface ListProjectsDeps {
-  /** ⚠ `ProjectListRepository`，不是 `ProjectRepository`——见 `ports.ts` 上那条注释：
-   *  两个仓储各自的 `lint-permission-paths` 豁免只在各自文件里成立。 */
+  /** ⚠ `ProjectListRepository`, not `ProjectRepository` -- see the comment in `ports.ts`:
+   *  each repo's `lint-permission-paths` exemption only holds in its own file. */
   readonly repo: ProjectListRepository;
   readonly identity: IdentityRepository;
 }
@@ -49,8 +49,8 @@ export async function listProjects(
   try {
     membership = await deps.identity.findOrgMembership(input.actorId, input.orgId);
   } catch {
-    // ⚠ 判定服务不可用**一律拒绝，不得降级放行**——与 `createProject` 同一条纪律
-    //   （`AUTH_SERVICE_UNAVAILABLE` 是本操作契约里**唯一**的失败码）。
+    // ⚠ When the authz service is unavailable, **always deny, never fail-open** -- same discipline as `createProject`
+    //   (`AUTH_SERVICE_UNAVAILABLE` is the **only** error code in this operation's contract).
     throw new ProjectError("AUTH_SERVICE_UNAVAILABLE");
   }
 

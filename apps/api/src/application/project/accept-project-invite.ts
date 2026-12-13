@@ -1,27 +1,31 @@
 /**
- * `AcceptProjectInvite`（项目中枢 R2，用户直接交办 2026-09-27）——已登录的组织成员用一条
- * 项目邀请链接把自己加进项目。
+ * `AcceptProjectInvite` (Project Hub R2, direct user request 2026-09-27) -- a logged-in org member
+ * adds themselves to a project using a project invite link.
  *
- * ## 为什么是一个用例而不是两枪
+ * ## Why one use case instead of two steps
  *
- * 此前「令牌 → 成员行」被拆成两半：F15 `consumeInviteLink` 只把令牌换成授予值、显式不落
- * 成员行（其头注：「谁拿它去建什么是下一个 feature 的事」）；F125 `addProjectMember(subject:
- * inviteToken)` 又要求令牌**已经**被核销过（`used_by IS NOT NULL`），且调用者必须是能管成员的
- * 引导师。于是一个拿到链接的普通成员没有任何一条路径能把自己加进项目——「项目是受邀才能进的
- * 容器」在契约上有、在产品里走不通。本用例把两半接成一条：核销 + 落行，调用者是被邀请的人自己。
+ * Previously "token -> membership row" was split in two: F15 `consumeInviteLink` only exchanged a
+ * token for a grant without persisting a membership row (its header: "who uses it to create what
+ * is the next feature's job"); F125 `addProjectMember(subject: inviteToken)` required the token
+ * to **already** be consumed (`used_by IS NOT NULL`) and required the caller to be a facilitator
+ * who can manage members. As a result, a regular member holding a link had no way to join the
+ * project -- "projects are invite-only containers" existed in the contract but was unusable in
+ * the product. This use case joins both halves: consume + insert row, called by the invitee.
  *
- * ## 判定顺序
+ * ## Check order
  *
- *   1. 调用者必须已是本组织成员（`NO_ORG_MEMBERSHIP`）——项目层的邀请不能顺带发组织成员资格，
- *      那是 UC-1.6 组织邀请的事。
- *   2. `consumeInviteLink`：一次性 / 撤销 / 过期 / 不存在四态由 F15 那一条 WHERE 决定，这里不重判。
- *   3. 令牌所属组织 ≠ principal 所在组织 ⇒ `INVITE_NOT_FOUND`（不泄露别的组织有没有这条链接）。
- *   4. `members.addMember`：`already-member` **不是错误**（幂等，`alreadyMember: true`）；
- *      `archived` ⇒ `FORBIDDEN`；`not-found`（项目已不存在）⇒ `INVITE_NOT_FOUND`。
+ *   1. Caller must already be a member of this org (`NO_ORG_MEMBERSHIP`) -- project-level invites
+ *      must not implicitly grant org membership; that belongs to UC-1.6 org invites.
+ *   2. `consumeInviteLink`: one-time / revoked / expired / nonexistent are decided by F15's single
+ *      WHERE clause; not re-evaluated here.
+ *   3. Token's org != principal's org ⇒ `INVITE_NOT_FOUND` (do not leak whether another org has this link).
+ *   4. `members.addMember`: `already-member` is **not an error** (idempotent, `alreadyMember: true`);
+ *      `archived` ⇒ `FORBIDDEN`; `not-found` (project gone) ⇒ `INVITE_NOT_FOUND`.
  *
- * ⚠ 已知取舍：一次性链接在第 2 步已被标记 `used_by`，若第 4 步落行失败（项目归档），
- *   该链接不会回滚为未用——两步不在同一事务里（仓储各自开事务）。归档项目本就不该再发链接，
- *   这条路径的代价是「引导师重发一条」，不是数据错。
+ * ⚠ Known trade-off: a one-time link is already marked `used_by` in step 2; if step 4 fails
+ *   (project archived), the link is not rolled back to unused -- the two steps run in separate
+ *   transactions (each repository manages its own). Archived projects shouldn't issue links anyway;
+ *   the cost of this path is "facilitator re-issues a link", not corrupted data.
  */
 import { consumeInviteLink } from "../auth/consume-invite-link";
 import type { InviteLinkRepository } from "../auth/invite-link-ports";
@@ -41,7 +45,7 @@ export interface AcceptProjectInviteDeps {
 export interface AcceptProjectInviteInput {
   readonly userId: string;
   readonly orgId: OrgId;
-  /** `null` / 空串 = 请求里没带令牌，由 `consumeInviteLink` 判成 `LINK_TOKEN_REQUIRED`。 */
+  /** `null` / empty string = no token in request; `consumeInviteLink` rejects it as `LINK_TOKEN_REQUIRED`. */
   readonly token: string | null;
 }
 

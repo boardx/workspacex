@@ -103,7 +103,7 @@ export async function listCapabilities(
     const r = discloseDecided(row.listing, decision);
     // ⚠ Projected AFTER the visibility decision, never instead of it. The local-org rule
     // greys a row out; it never reveals one the requester may not see. Doing it the other way
-    // round would make "禁用并注明原因" a channel through which a team-only capability's
+    // round would make "disabled with reason" a channel through which a team-only capability's
     // existence leaks to everyone.
     if (isDisclosed(r)) visible.push(projectListingForOrg(r.payload, org.kind));
     else withheld.push(r);

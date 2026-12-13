@@ -1,14 +1,16 @@
 /**
- * `GetAssetOrphanStatus` (F140) -- `uc-23-6` R7 规则 7 + E1 的表达面, domain I-14.
+ * `GetAssetOrphanStatus` (F140) -- `uc-23-6` R7 rule 7 + E1 surface, domain I-14.
  *
- * 🔴 **只表达 E1，不裁决兜底接管人**（E1 `[待确认]`，见 `uc-23-6` 本文原句：「必须有一个兜底
- * 接管人（候选：平台组管理员 / 组织管理员）→ `[待确认]`」）。这个函数回答的是「这份资产现在
- * 是否处于降级 + 负责人已停用的态」，`takeoverEntryPoint: true` 只声明「界面应该露出一个入口」
- * 这一个布尔事实——入口背后按什么规则接管，是人类要裁的 Q，本函数不发明。
+ * 🔴 **Only expresses E1; does not decide the fallback owner** (E1 `[TBD]`, per `uc-23-6`: "must
+ * have a fallback takeover owner (candidates: platform admin / org admin) -> `[TBD]`"). This function
+ * answers "is this asset currently in the degraded + disabled-owner state?"; `takeoverEntryPoint: true`
+ * only declares the boolean fact "the UI should expose an entry point" -- the takeover rules behind
+ * that entry point are a human Q to decide, not invented here.
  *
- * ⚠ **不是惰性判定**：与 F138/F139 的其它一切一样，这只是一次读——它不改变任何状态，
- *   也不依赖调用时机（不像 R7 规则 7 反面那句「谁都看不到」本身需要主动扫描去修复，
- *   本函数只是把「已经发生的降级 + 已经发生的账号停用」这两个既成事实读出来并组合判断）。
+ * ⚠ **Not a lazy mutation**: like everything else in F138/F139, this is purely a read -- it changes
+ *   no state and does not depend on call timing (unlike the converse of R7 rule 7, "nobody can see it",
+ *   which requires active scanning to repair; this function simply reads and combines two already-occurred
+ *   facts: degradation and account deactivation).
  */
 import type { OrgId } from "../../domain/org-id";
 import type { AssetGovernanceRepository, AssetKind, AssetOwnerStatusPort, ReviewClockRepository } from "./ports";
@@ -17,7 +19,7 @@ export interface GetAssetOrphanStatusResult {
   readonly orphaned: boolean;
   /** `null` unless `orphaned` -- mirrors `ReviewClock.downgradeDueAt`'s "only meaningful in one state" shape. */
   readonly code: "ASSET_DOWNGRADED_OWNER_MISSING" | null;
-  /** ⚠ 只声明入口应可见，不实现入口背后的接管流程（E1 `[待确认]`）。 */
+  /** ⚠ Only declares that the entry point should be visible; does not implement the takeover flow behind it (E1 `[TBD]`). */
   readonly takeoverEntryPoint: boolean;
 }
 

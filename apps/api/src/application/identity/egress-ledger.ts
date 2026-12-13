@@ -1,5 +1,5 @@
 /**
- * getEgressLedger (backlog E4) -- the measured source behind 「本次启动出网 N 次」.
+ * getEgressLedger (backlog E4) -- the measured source behind "N outbound requests since startup".
  *
  * The contract (`identity.operations.getEgressLedger`, shape in `@repo/contracts/deployment`)
  * says it is served in the `local` edition only. That is enforced HERE, not in the controller:

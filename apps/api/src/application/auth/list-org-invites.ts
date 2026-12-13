@@ -1,9 +1,10 @@
 /**
- * `listOrgInvites`（#363 delta）—— 邀请列表，只读，**仅组织 admin**。
+ * `listOrgInvites` (#363 delta) -- Invite list, read-only, **org admin only**.
  *
- * ⚠ 与 `listOrgMembers` **不共用同一条授权判定**——delta §4① 裁决：邀请列表比成员
- *   列表更敏感（未接受的邀请邮箱），收紧为仅 admin。`actorOrgRole` 由 controller
- *   从库里读出的会话主体角色传入，不信任请求体。
+ * ⚠ Does **not** share the same authorization check as `listOrgMembers` -- delta §4 #1 ruling:
+ *   invite lists are more sensitive than member lists (unaccepted invite emails), tightened to
+ *   admin-only. `actorOrgRole` is passed in by the controller from the DB-backed session principal,
+ *   never trusted from the request body.
  */
 import { OrgAdminError } from "./org-invite-errors";
 import type { OrgId } from "../../domain/org-id";

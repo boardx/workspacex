@@ -1,51 +1,56 @@
 /**
- * UC-P7 `advanceAgendaSegment` —— 推进 / 提前结束 / 跳过 / 合并，四种去向共用一条用例
- * （`usecases.md` UC-P7，契约 `packages/contracts/src/project.ts` `advanceAgendaSegment`）。
+ * UC-P7 `advanceAgendaSegment` -- advance / closeEarly / skip / merge: four transitions share one
+ * use case (`usecases.md` UC-P7, contract `packages/contracts/src/project.ts` `advanceAgendaSegment`).
  *
- * ## 权限闭集判定：谁能做这四个动作，不是四个分别判断
+ * ## Closed-set permission check: one check for all four actions, not four separate checks
  *
- * 四个动作词只对应**一个**权限动作 `agendaSegment.advance`——`usecases.md` 逐字「动作词在
- * **已实现的闭集**里」，I-P10 / I-P12 要求引用 `project-role-matrix.ts` 而不是另起判断。⇒
- * 本用例只调用一次 `authorize()`，`facilitator` 通过、`groupLead`/`member`/`observer` 一律
- * `PROJECT_ROLE_INSUFFICIENT`，无角色 `NO_PROJECT_ROLE`——四个动作共用同一次判定，
- * 不是「先查一次角色，再针对每个 action 各查一次」。
+ * All four action verbs map to **one** permission action `agendaSegment.advance` -- `usecases.md`
+ * states verbatim "action verbs belong to the **implemented closed set**", and I-P10 / I-P12
+ * require referencing `project-role-matrix.ts` rather than branching separately. ⇒ This use case
+ * calls `authorize()` once: `facilitator` passes, `groupLead`/`member`/`observer` all get
+ * `PROJECT_ROLE_INSUFFICIENT`, and no role gets `NO_PROJECT_ROLE` -- all four actions share one
+ * check instead of checking role first and then checking each action.
  *
- * ⚠ **动作字面量现在是 `agendaSegment.advance`，不再是旧的 `stage` 前缀动作词。**
- *   `project-role-matrix.ts` 曾经只声明旧前缀（F121 的败选名之一，见
- *   `scripts/lib/naming-single-source-patterns.mjs`，此处不重复拼出该字面量，避免又
- *   触发它自己的门控）；**F121**（PR #150，已合入 main）完成了「改名对齐」交付物，
- *   把矩阵里的字面量改成了 `agendaSegment.advance`。本文件现在**必须引用矩阵里实际
- *   存在的字面量**——继续引用旧前缀会让 `roleAllows()` 查一个矩阵里已不存在的动作，
- *   四种角色会全部落空（连 `facilitator` 也会被拒），这正是当初「提前对齐会引入新洞」
- *   那条纪律的反面：现在滞后没跟着改，同样会引入一个洞。
+ * ⚠ **The action literal is now `agendaSegment.advance`, no longer the old `stage`-prefixed verb.**
+ *   `project-role-matrix.ts` previously declared only the old prefix (one of F121's deprecated
+ *   names; see `scripts/lib/naming-single-source-patterns.mjs`, not spelled out here to avoid
+ *   tripping its own gate). **F121** (PR #150, merged to main) delivered the rename alignment and
+ *   updated the matrix literal to `agendaSegment.advance`. This file **must reference the literal
+ *   that actually exists in the matrix** -- keeping the old prefix would make `roleAllows()` look
+ *   up a non-existent action and reject all four roles (even `facilitator`), the exact inverse of
+ *   the earlier "premature alignment introduces a bug" rule: lagging behind now introduces one too.
  *
- * ## SEGMENT_ALREADY_ACTIVE 由数据库产生，本用例只翻译它
+ * ## `SEGMENT_ALREADY_ACTIVE` is produced by the database; this use case only translates it
  *
- * `usecases.md` 逐字：「由部分唯一索引产生（F118 建的），本 feature 只是把它翻译成失败码，
- * 不在应用层再判一次」。⇒ 这里**不**先 `SELECT` 工作坊内是否已有 `active` 再决定要不要激活
- * 下一条——那正是先查后写在并发下的空转门（同 `createProject` 幂等设计头注的同一条纪律）。
- * 仓储的 `advance()` 直接尝试激活下一条，`23505` 原样冒泡到这里，翻译成 `SEGMENT_ALREADY_ACTIVE`。
+ * `usecases.md` verbatim: "produced by the partial unique index (created in F118); this feature
+ * only translates it into a failure code without re-checking in the application layer". ⇒ We do
+ * **not** pre-`SELECT` whether an `active` segment already exists before activating the next --
+ * that would be a concurrent check-then-write race (same discipline as `createProject` idempotency).
+ * The repository's `advance()` attempts to activate the next segment directly; `23505` bubbles up
+ * here and is translated to `SEGMENT_ALREADY_ACTIVE`.
  *
- * ## `revokedTemporaryGrants`——F127 把它从恒 0 接上真实的收回
+ * ## `revokedTemporaryGrants` -- F127 wires it from constant 0 to real revocations
  *
- * 契约 `advanceAgendaSegment.out.revokedTemporaryGrants` 要求这个字段是「四向失效」这条
- * 已签核副作用的**可断言载体**。F05 交付了判定逻辑（`checkTemporaryGrantAccess` 在读侧
- * 首次观察到失效时收回），但故意没建存储层、也没有把收回接到这里——那是 F127
- * （`temporary-grant-ports.ts` 头部原话：「越权做了 F127 的交付物」）的交付物。
- * 本 feature（F127）把 `PgTemporaryGrantRepository`（`temporary_grants` 表，迁移
- * `20260801200000_f127_temporary_grants_table.sql`）接进来：状态机转移成功后
- * ——**四种去向落地后一律是终态**（advance/closeEarly/merge 落 `closed`，skip 落
- * `skipped`；本函数入口的 `isTerminalState` 检查已经保证转移前一定是 pending/active，
- * 所以转移后一定是终态，不需要对四种 action 分别判断要不要收回）——查出所有仍挂在
- * **这一条**环节上的活跃临时提权，逐条 `markRevoked` 并各写一条审计事件，返回真实数量。
+ * Contract `advanceAgendaSegment.out.revokedTemporaryGrants` requires this field to be the
+ * **assertable carrier** of the signed-off "four-way invalidation" side effect. F05 delivered the
+ * decision logic (`checkTemporaryGrantAccess` revoking on first read observation) but intentionally
+ * omitted storage and wiring here -- that was F127's deliverable (`temporary-grant-ports.ts`
+ * header: "would overreach into F127's deliverables").
+ * This feature (F127) wires `PgTemporaryGrantRepository` (`temporary_grants` table, migration
+ * `20260801200000_f127_temporary_grants_table.sql`): after the state transition succeeds --
+ * **all four transitions land in a terminal state** (`advance`/`closeEarly`/`merge` → `closed`,
+ * `skip` → `skipped`; the entry `isTerminalState` check already ensures the prior state was
+ * `pending`/`active`, so post-transition is always terminal without branching per action) -- we
+ * find all active temporary grants still attached to **this** segment, call `markRevoked` on each
+ * with an audit event, and return the real count.
  *
- * ⚠ 不查其它环节：只有 `findActiveBySegment(orgId, workshopId, segmentId)`
- *   命中的行会被收回——挂在同一工作坊里别的（仍在进行中的）环节上的临时提权不受影响，
- *   这正是反向反证 `temp-grant-active-while-segment-open.test.ts` 断言的那条。
+ * ⚠ Does not touch other segments: only rows matched by `findActiveBySegment(orgId, workshopId, segmentId)`
+ *   are revoked -- temporary grants on other (still open) segments in the same workshop remain
+ *   unaffected, as asserted by `temp-grant-active-while-segment-open.test.ts`.
  *
- * ⚠ 与 `checkTemporaryGrantAccess` 共用同一个 `markRevoked`：它是幂等的（`orgId` + `id`
- *   定位，`revoked_at IS NULL` 才生效），两条路径谁先到都不会重复计数或重复写审计
- *   （见 `temporary-grant-ports.ts` 的 `markRevoked` 文档）。
+ * ⚠ Shares the same `markRevoked` with `checkTemporaryGrantAccess`: it is idempotent (`orgId` +
+ *   `id` with `revoked_at IS NULL`), so whichever path arrives first never double-counts or
+ *   double-audits (see `markRevoked` docs in `temporary-grant-ports.ts`).
  */
 import { authorize, type AuthorizeDeps } from "../identity/authorize";
 import type { OrgId } from "../../domain/org-id";
@@ -61,16 +66,16 @@ import { AgendaSegmentNotFoundError, MergeTargetRequiredError } from "./advance-
 import { ProjectError } from "./errors";
 import type { AdvanceAgendaSegmentResult, AgendaSegmentRepository } from "./ports";
 
-/** 见文件头「动作字面量现在是 agendaSegment.advance」一节。引用矩阵，不新造常量值。 */
+/** See file header section on `agendaSegment.advance`. References the matrix; does not invent a new constant value. */
 export const ADVANCE_AGENDA_SEGMENT_ACTION = "agendaSegment.advance" as const;
 
 export interface AdvanceAgendaSegmentDeps {
   readonly auth: AuthorizeDeps;
   readonly segments: AgendaSegmentRepository;
   readonly provenance: ProvenanceWriter;
-  /** F127：本次状态机变更要主动收回的临时提权仓储——见文件头「revokedTemporaryGrants」一节。 */
+  /** F127: repository for temporary grants proactively revoked on this state transition -- see file header `revokedTemporaryGrants`. */
   readonly grants: TemporaryGrantRepository;
-  /** F127：收回时间戳的来源，同 `check-temporary-grant-access.ts` 的 `clock` 依赖同型。 */
+  /** F127: source of revocation timestamps, matching the `clock` dependency in `check-temporary-grant-access.ts`. */
   readonly clock: { now(): string };
 }
 
@@ -95,8 +100,8 @@ export async function advanceAgendaSegment(
 ): Promise<AdvanceAgendaSegmentOutput> {
   const { userId, orgId, workshopId, segmentId, action, mergeIntoSegmentId } = input;
 
-  // 权限先于存在性判断——同 `bindToProjectStep` 的理由：一个在项目里没有角色的调用者
-  // 不该能靠「环节存在与否」的两种不同拒绝，反推出这个工作坊里有没有这条环节。
+  // Permission check precedes existence check -- same rationale as `bindToProjectStep`: a caller with no role
+  // in the project must not infer whether a segment exists in this workshop from two different denials.
   const decision = await authorize(deps.auth, {
     userId,
     orgId,
@@ -111,7 +116,7 @@ export async function advanceAgendaSegment(
   }
 
   if (requiresMergeTarget(action) && mergeIntoSegmentId === null) {
-    // ⚠ 契约的 `err` 里没有这个码——见 `advance-agenda-segment-errors.ts` 头注。
+    // ⚠ This code is not in the contract `err` -- see header of `advance-agenda-segment-errors.ts`.
     throw new MergeTargetRequiredError(`action "merge" requires mergeIntoSegmentId`);
   }
 
@@ -135,7 +140,7 @@ export async function advanceAgendaSegment(
     });
   } catch (e) {
     if (isUniqueViolation(e)) {
-      // 并发的另一路先一步把下一条环节置为 active——见文件头「SEGMENT_ALREADY_ACTIVE」一节。
+      // Another concurrent request activated the next segment first—see file header "SEGMENT_ALREADY_ACTIVE" section.
       throw new ProjectError("SEGMENT_ALREADY_ACTIVE");
     }
     throw e;
@@ -155,7 +160,7 @@ export async function advanceAgendaSegment(
     },
   });
 
-  // 见文件头「revokedTemporaryGrants」一节：转移后一定是终态，无需按 action 分支判断。
+  // See file header "revokedTemporaryGrants" section: post-transition is always terminal, no need to branch on action.
   const revokedTemporaryGrants = await revokeGrantsForTerminatedSegment(deps, {
     orgId,
     workshopId,
@@ -171,8 +176,8 @@ export async function advanceAgendaSegment(
 }
 
 /**
- * F127: 收回挂在这一条（刚终结的）环节上的全部活跃临时提权，逐条写审计，返回真实收回数。
- * 只查 `segmentId` 这一条——同工作坊里别的环节（仍 pending/active）上的临时提权不受影响。
+ * F127: Revoke all active temporary grants attached to this (just-terminated) segment, audit each one, and return the actual count revoked.
+ * Only queries this `segmentId`—temporary grants on other segments (still pending/active) in the same workshop are unaffected.
  */
 async function revokeGrantsForTerminatedSegment(
   deps: AdvanceAgendaSegmentDeps,
@@ -183,8 +188,8 @@ async function revokeGrantsForTerminatedSegment(
   const revokedAt = deps.clock.now();
   let revoked = 0;
   for (const grant of candidates) {
-    // `markRevoked` 幂等：与 `checkTemporaryGrantAccess` 的读侧收回共用同一个方法，
-    // 谁先到都只生效一次——见 `temporary-grant-ports.ts` 的文档。
+    // `markRevoked` is idempotent: shared with read-side revocation in `checkTemporaryGrantAccess`,
+    // so whichever arrives first takes effect once—see `temporary-grant-ports.ts` docs.
     const didRevoke = await deps.grants.markRevoked(orgId, grant.id, revokedAt, "agenda-segment-terminal");
     if (!didRevoke) continue;
     revoked += 1;
@@ -207,7 +212,7 @@ async function revokeGrantsForTerminatedSegment(
   return revoked;
 }
 
-/** PostgreSQL SQLSTATE 23505 = unique_violation（同 `pg-artifact-repository.ts` 等既有判据）。 */
+/** PostgreSQL SQLSTATE 23505 = unique_violation (same check as `pg-artifact-repository.ts` etc.). */
 function isUniqueViolation(e: unknown): boolean {
   return (e as { code?: string } | null)?.code === "23505";
 }

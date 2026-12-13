@@ -64,7 +64,7 @@ export async function activateViaOrgInviteLink(
   });
 
   if (!result.ok) {
-    // 五种失效一个码（V10）；配额与邮箱查重是令牌校验**之后**的明确拒绝（契约头注）。
+    // All five invalidation states collapse to one code (V10); quota and duplicate-email checks are explicit rejections **after** token verification (see contract header).
     if (result.reason === "already-member") throw new OrgAdminError("INVITE_ALREADY_MEMBER");
     if (result.reason === "quota-exhausted") throw new OrgAdminError("QUOTA_EXHAUSTED");
     throw new OrgAdminError("INVITE_NOT_FOUND");
@@ -78,7 +78,7 @@ export async function activateViaOrgInviteLink(
     issuedAt: now.getTime(),
     expiresAt: now.getTime() + SESSION_TTL_MS,
     revokedAt: null,
-    // 同 activate-org-member.ts 的 F03 说明：这条路径没有采集设备上下文，如实兜底。
+    // Same F03 note as activate-org-member.ts: this path does not capture device context, so fall back truthfully.
     device: UNKNOWN_DEVICE,
     location: null,
     lastActiveAt: now.getTime(),

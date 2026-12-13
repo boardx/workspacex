@@ -1,13 +1,14 @@
 /**
- * F10 的失败面 —— 一个类，携带契约 `orgAdmin.OrgAdminError` 的一个成员。
+ * F10 error surface -- one class carrying a member of contract `orgAdmin.OrgAdminError`.
  *
- * 一个类而不是每码一个类：与 `AuthError` 同一条理由（见 errors.ts）——
- * interface 层把它们映射成同一种响应形状，分成多个类会引来分别 `catch`，
- * 而「令牌不存在」与「令牌已核销」长出不同响应的那一天，V10 就没了。
+ * One class instead of one per code: same rationale as `AuthError` (see errors.ts) -- the interface
+ * layer maps them to the same response shape; splitting into separate classes invites separate `catch`
+ * blocks, and the day "token not found" and "token already redeemed" produce different responses,
+ * V10 is broken.
  *
- * ⚠ 码本身是**契约里的闭合枚举**，不是自由字符串。
- * `all-exceptions.filter.ts` 会拿 `OrgAdminError` 再 parse 一次才放进响应体，
- * 所以即便这里被塞进别的东西，也到不了客户端。
+ * ⚠ The code itself is a **closed enum from the contract**, not a free-form string.
+ * `all-exceptions.filter.ts` re-parses with `OrgAdminError` before placing it in the response body,
+ * so even if something else were smuggled in here, it could never reach the client.
  */
 import { orgAdmin as OA } from "@repo/contracts";
 import type { z } from "zod";
@@ -18,7 +19,7 @@ export class OrgAdminError extends Error {
   readonly reasonCode: OrgAdminReasonCode;
 
   constructor(reasonCode: OrgAdminReasonCode) {
-    // 消息只进日志（`lint-error-leak` 禁止 interface 层读 `.message`）。
+    // Message goes to logs only (`lint-error-leak` forbids the interface layer from reading `.message`).
     super(reasonCode);
     this.reasonCode = reasonCode;
     this.name = "OrgAdminError";

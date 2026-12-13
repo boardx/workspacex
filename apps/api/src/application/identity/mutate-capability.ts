@@ -170,12 +170,11 @@ export async function mutateCapability(
   if (op === "add") {
     const p = parse(AddPayload, input.payload);
     /**
-     * #619：`kind === "agent"` 需要 `abbr`/`duty` 非空——这条判断 `AddPayload` 自己
-     * 做不了（`kind` 不在 payload 里，是它的兄弟字段，见契约那边的注释）。
+     * #619: `kind === "agent"` requires non-empty `abbr`/`duty` -- `AddPayload` cannot check this itself
+     * because `kind` is a sibling field outside the payload (see contract comment).
      *
-     * ⚠ 用 `CapabilityPayloadError`（与 `parse()` 抛出的是**同一种**错误），
-     *   不是发明一个新错误类型：调用方（controller）已经知道怎么把这种错误
-     *   转成字段级 400，不需要为这一条额外分支再教它一次。
+     * ⚠ Uses `CapabilityPayloadError` (the **same** error thrown by `parse()`) instead of inventing a
+     *   new error class: the controller already maps it to a field-level 400 with no extra branch needed.
      */
     if (kind === "agent") {
       const fields: { path: string; code: string }[] = [];
@@ -192,8 +191,8 @@ export async function mutateCapability(
       // but a loopback endpoint -- the admin gets a constraint violation rather than a row
       // that would have made the promise quietly untrue.
       endpoint: p.endpoint ?? null,
-      // #619：其余 kind 恒 null——即便 payload 里意外带了值也不落库，防止
-      // 一个与 agent 无关的能力条目背上两个对它没有意义的字段。
+      // #619: Always null for other kinds -- ignore any unexpected payload values so non-agent
+      // capability entries never carry two meaningless fields.
       abbr: kind === "agent" ? (p.abbr ?? null) : null,
       duty: kind === "agent" ? (p.duty ?? null) : null,
     });

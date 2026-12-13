@@ -1,16 +1,17 @@
 /**
- * 项目中枢 B3-T5（#4499）`listNonWorkshopMembers` —— 研究项目 / 用户洞察的协作者名单，
- * 以及三个用例共用的门 `authorizeNonWorkshopMember`。
+ * Project Hub B3-T5 (#4499) `listNonWorkshopMembers` -- collaborator list for research / user-insight
+ * projects, plus the shared gate `authorizeNonWorkshopMember` used by all three use cases.
  *
- * ## 判定顺序（每一步的理由在契约操作头注里）
+ * ## Check order (rationale for each step is in the contract operation header)
  *
- *   ① `findContainer`：不存在 ⇒ `NO_PROJECT_ROLE`（与「没有角色」不可分辨）。
- *   ② `findOrgMembership`：判定服务不可用 ⇒ `AUTH_SERVICE_UNAVAILABLE`（不降级放行）。
- *   ③ `kind === "workshop"`：组织成员 ⇒ `ProjectKindMismatchError`（400 不带码）；
- *      非组织成员 ⇒ `NO_PROJECT_ROLE`——先②后③，外人探不出「这个 id 是个工作坊」。
- *   ④ `findStanding` + `decideNonWorkshopMemberAccess`（domain）：拒绝按 `reason` 抛。
+ *   ① `findContainer`: nonexistent ⇒ `NO_PROJECT_ROLE` (indistinguishable from "no role").
+ *   ② `findOrgMembership`: auth service unavailable ⇒ `AUTH_SERVICE_UNAVAILABLE` (never degrade to allow).
+ *   ③ `kind === "workshop"`: org member ⇒ `ProjectKindMismatchError` (400, no code);
+ *      non-org member ⇒ `NO_PROJECT_ROLE` -- ② before ③ so outsiders cannot probe "this id is a workshop".
+ *   ④ `findStanding` + `decideNonWorkshopMemberAccess` (domain): throw by `reason` on denial.
  *
- * 名单经 `discloseDecided()` 出来——仓储只交 `Guarded<T>`，忘了判定是类型错误不是疏漏。
+ * The list is unwrapped via `discloseDecided()` -- the repository only yields `Guarded<T>`, making a
+ * forgotten auth check a type error rather than an oversight.
  */
 import type { OrgId } from "../../domain/org-id";
 import type { OrgMembershipRow, DecisionIdFactory, IdentityRepository } from "../identity/ports";
@@ -90,7 +91,7 @@ export async function listNonWorkshopMembers(
   const gate = await authorizeNonWorkshopMember(deps, input, "read");
   const guarded = await deps.members.listMembers(input.orgId, input.projectId, gate.container.kind);
   const d = discloseDecided(guarded, gate.decision);
-  // 上面已按 reason 抛过，这一支理论不可达；到达时按无权限处理而不是放行。
+  // Already threw by `reason` above, so this branch is theoretically unreachable; deny rather than allow if reached.
   if (!isDisclosed(d)) throw new ProjectError("NO_PROJECT_ROLE");
   return { members: d.payload };
 }

@@ -1,22 +1,25 @@
 /**
- * 通用项目邀请（#4787）· 负责人一侧的五个用例：批量邮箱邀请 / 签发·重置邀请链接 / 列表 / 重发 / 撤销。
+ * General project invitations (#4787) · Five owner-side use cases: batch email invite /
+ * issue & reset invite link / list / resend / revoke.
  *
- * ## 谁能做：项目 owner —— 与 `addNonWorkshopMember` 同一道门
+ * ## Who may act: project owner -- same gate as `addNonWorkshopMember`
  *
- * `authorizeNonWorkshopMember(…, "manage")`：容器里的 owner 放行；collaborator ⇒ `PROJECT_ROLE_INSUFFICIENT`；
- * 容器没有任何 owner 时组织 lead/admin 可以当第一位（该门自带的旁路）；其余 ⇒ `ORG_ROLE_INSUFFICIENT` /
- * `NO_PROJECT_ROLE`。这里不另写一份判定（同一事实不得声明在两处）。
+ * `authorizeNonWorkshopMember(…, "manage")`: container owner is allowed; collaborator ⇒ `PROJECT_ROLE_INSUFFICIENT`;
+ * when the container has no owner, org lead/admin may act as the first one (built-in bypass of that gate);
+ * everyone else ⇒ `ORG_ROLE_INSUFFICIENT` / `NO_PROJECT_ROLE`. Do not duplicate this check here (single source of truth).
  *
- * ## 邮件失败必须可见
+ * ## Email failures must be visible
  *
- * 创建 / 重发先把行（连同 `send_attempts` 与 `last_sent_at`）落库，再调 `TransactionalMailTransport`。
- * 发送失败 ⇒ 归类成 `last_send_error` 枚举码写回，并随响应返回（`outcome: "send_failed"`）——邀请仍在，
- * 负责人可以稍后点「重发」。适配器的 `category` 只用来归类，不把异常文本带出去。
+ * Create / resend persists the row (with `send_attempts` and `last_sent_at`) before calling
+ * `TransactionalMailTransport`. On send failure ⇒ classify into `last_send_error` enum code, write
+ * it back, and return it in the response (`outcome: "send_failed"`) -- the invite remains so the
+ * owner can click "Resend" later. The adapter's `category` is used for classification only; raw exception text is never exposed.
  *
- * ## 明文令牌只出现两处
+ * ## Plaintext tokens appear in only two places
  *
- * 邮件正文（邮箱邀请）与 `issueProjectInviteLink` 的响应（链接邀请）。库里只有 SHA-256，所以：
- * 链接邀请要新链接只能重置；邮箱邀请的重发 = 轮换令牌（旧邮件里的链接当场失效）。
+ * The email body (email invites) and `issueProjectInviteLink`'s response (link invites). Only
+ * SHA-256 is stored in the DB, so: getting a new link invite requires resetting; resending an
+ * email invite rotates the token (immediately invalidating the link in the previous email).
  */
 import { projectInvitation as C } from "@repo/contracts";
 import type { z } from "zod";
@@ -45,10 +48,10 @@ import type { InvitationMailContext, ProjectInvitationRepository } from "./proje
 export interface ManageProjectInvitationsDeps extends NonWorkshopMemberDeps {
   readonly invitations: ProjectInvitationRepository;
   readonly mail: TransactionalMailTransport;
-  /** 惰性取：生产配置缺项时读它会抛，不能在 DI 阶段就读。 */
+  /** Lazy getter: throws when production config is missing, so it must not be read during DI wiring. */
   readonly appPublicUrl: () => string;
   readonly now?: () => Date;
-  /** 测试注入点；生产缺省即 CSPRNG。 */
+  /** Test injection seam; defaults to CSPRNG in production. */
   readonly newToken?: () => string;
   readonly newId?: () => string;
 }
@@ -61,9 +64,9 @@ type LinkOut = z.infer<typeof C.operations.issueProjectInviteLink.out>;
 const clock = (deps: { now?: () => Date }) => (deps.now ?? (() => new Date()))();
 
 /**
- * 发一封邀请邮件。返回 `null` = 已交给传输层；否则是归好类的失败码。
- * 取 `appPublicUrl()`、拼正文、调传输层都在同一个 try 里：任何一步抛出都只会变成一个可见的失败码，
- * 不会让「邀请行已经落库」的请求变成 500。
+ * Send one invitation email. Returns `null` if handed off to transport; otherwise a classified failure code.
+ * Reading `appPublicUrl()`, building the body, and invoking transport are all inside one try block:
+ * any throw turns into a visible failure code rather than a 500 after the invite row is already persisted.
  */
 async function deliver(
   deps: ManageProjectInvitationsDeps,
@@ -93,7 +96,7 @@ async function gateForWrite(deps: ManageProjectInvitationsDeps, actor: NonWorksh
   return gate;
 }
 
-/* ───────────────────────── 批量邮箱邀请 ───────────────────────── */
+/* ───────────────────────── Batch email invite ───────────────────────── */
 
 export async function createProjectInvitations(
   deps: ManageProjectInvitationsDeps,
@@ -104,7 +107,7 @@ export async function createProjectInvitations(
   const newToken = deps.newToken ?? newInvitationToken;
   const newId = deps.newId ?? newInvitationId;
 
-  // 规范化 + 形状粗判 + 去重（同一个邮箱在一批里出现多次只建一条，回显里各自带同一个结果）。
+  // Normalize + coarse format check + deduplicate (duplicate emails in one batch create only one row, each echoing the same result).
   const order = input.emails.map((raw) => ({ raw: raw.trim(), normalized: normalizeInviteEmail(raw) }));
   const fresh = new Map<string, { email: string; invitationId: string; token: string; tokenHash: string; expiresAt: Date }>();
   for (const o of order) {
@@ -138,10 +141,10 @@ export async function createProjectInvitations(
           results.set(item.email, { email: item.email, invitationId: item.invitationId, outcome: item.outcome, lastSendError: null });
           return;
         }
-        if (plan === undefined) return; // 仓储只会回我们提交过的邮箱；不可达。
+        if (plan === undefined) return; // Repository only returns emails we submitted; unreachable.
         const error = await deliver(deps, item.email, prepared.context, plan.token, plan.expiresAt);
         if (error !== null) {
-          // 回写失败本身不能盖掉「邮件没发出去」这个事实：回写抛了就让它抛（500 好过静默丢失这条信号）。
+          // A writeback failure must not mask the fact that the email failed to send: let it throw (500 beats silently dropping the signal).
           await deps.invitations.recordSendFailure({ orgId: input.orgId, invitationId: item.invitationId, error });
         }
         results.set(item.email, {
@@ -163,7 +166,7 @@ export async function createProjectInvitations(
   };
 }
 
-/* ───────────────────────── 邀请链接 ───────────────────────── */
+/* ───────────────────────── Invite link ───────────────────────── */
 
 export async function issueProjectInviteLink(
   deps: ManageProjectInvitationsDeps,
@@ -171,7 +174,7 @@ export async function issueProjectInviteLink(
 ): Promise<LinkOut> {
   await gateForWrite(deps, input);
   const now = clock(deps);
-  // 先取公开地址：配置有问题就在落库之前失败，而不是签发了一条谁也拿不到的链接。
+  // Read public URL first: fail before persisting if misconfigured, rather than issuing an unreachable link.
   const appPublicUrl = deps.appPublicUrl();
   const token = (deps.newToken ?? newInvitationToken)();
   const invitationId = (deps.newId ?? newInvitationId)();
@@ -196,7 +199,7 @@ export async function issueProjectInviteLink(
   };
 }
 
-/* ───────────────────────── 列表 ───────────────────────── */
+/* ───────────────────────── List ───────────────────────── */
 
 export async function listProjectInvitations(
   deps: ManageProjectInvitationsDeps,
@@ -206,7 +209,7 @@ export async function listProjectInvitations(
   const now = clock(deps);
   const guarded = await deps.invitations.list(input.orgId, input.projectId);
   const d = discloseDecided(guarded, gate.decision);
-  // 上面已按 reason 抛过，这一支理论不可达；到达时按无权限处理而不是放行。
+  // Already threw by reason above, so this branch is theoretically unreachable; deny rather than allow if reached.
   if (!isDisclosed(d)) throw new ProjectError("NO_PROJECT_ROLE");
   return {
     invitations: d.payload.map((row) => ({
@@ -229,7 +232,7 @@ export async function listProjectInvitations(
   };
 }
 
-/* ───────────────────────── 重发 ───────────────────────── */
+/* ───────────────────────── Resend ───────────────────────── */
 
 export async function resendProjectInvitation(
   deps: ManageProjectInvitationsDeps,
@@ -276,13 +279,13 @@ export async function resendProjectInvitation(
   };
 }
 
-/* ───────────────────────── 撤销 ───────────────────────── */
+/* ───────────────────────── Revoke ───────────────────────── */
 
 export async function revokeProjectInvitation(
   deps: ManageProjectInvitationsDeps,
   input: NonWorkshopMemberActor & { readonly invitationId: string },
 ): Promise<{ invitationId: string; status: "revoked" }> {
-  // 撤销不挡归档：归档项目上的待接受邀请正是该被收回的东西。
+  // Revoke is not blocked by archive: pending invites on an archived project are precisely what should be retracted.
   await authorizeNonWorkshopMember(deps, input, "manage");
   const out = await deps.invitations.revoke({ orgId: input.orgId, projectId: input.projectId, invitationId: input.invitationId });
   if (out === "not-found") throw new ProjectInvitationError("INVITATION_NOT_FOUND");

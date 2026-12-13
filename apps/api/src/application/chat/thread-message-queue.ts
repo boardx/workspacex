@@ -7,6 +7,6 @@ export interface ThreadMessageQueuePort {
   list(orgId:OrgId,userId:string,threadId:string):Promise<{items:QueuedMessage[]}>;
   enqueue(orgId:OrgId,userId:string,threadId:string,input:{clientRequestId:string;text:string;agentId?:string|null}):Promise<QueuedMessage>;
   cancel(orgId:OrgId,userId:string,threadId:string,id:string):Promise<QueuedMessage>;
-  /** 只改还在 pending 的消息正文；其他状态抛 QueueConflictError。 */
+  /** Only edits the body of messages still in pending state; throws `QueueConflictError` for any other state. */
   update(orgId:OrgId,userId:string,threadId:string,id:string,input:{text:string}):Promise<QueuedMessage>;
 }

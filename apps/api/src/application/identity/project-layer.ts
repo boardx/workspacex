@@ -1,29 +1,31 @@
 /**
- * #4584 —— `decide()` 项目层输入的**唯一**组装点：「这个人在这个项目里站在哪一层」。
+ * #4584 -- The **sole** assembly point for `decide()`'s project-layer input: "where does this person stand in this project".
  *
- * ## 为什么需要它
+ * ## Why this is needed
  *
- * 此前 `authorize()` 直接读 `findProjectMembership`（`project_memberships`）。那张表只装工作坊
- * 行（F128 复合外键），非工作坊容器（#4615 起只有 `general`）的身份在
- * `general_project_members`（B3-T5 两档）——于是对这类容器，`authorize()` 永远答
- * NO_PROJECT_ROLE，连名单上的负责人都打不开自己的项目工作台（#4584）。
+ * Previously `authorize()` read `findProjectMembership` (`project_memberships`) directly. That table only
+ * holds workshop rows (F128 composite FK); non-workshop containers (only `general` as of #4615) store
+ * membership in `general_project_members` (B3-T5 two tiers) -- so `authorize()` always returned
+ * `NO_PROJECT_ROLE` for them, blocking even listed leads from opening their own project workbench (#4584).
  *
- * ## 为什么在身份层解决、而不是在各用例里按 kind 分叉
+ * ## Why solve this in the identity layer instead of branching on `kind` in every use case
  *
- * 概览、资源挂载、来源、AI 权限、项目大脑……十几个用例都经 `authorize()` 问同一个问题。
- * 在身份层把两档身份解析进项目层（并显式带上 `containerKind`），这些用例一行都不用改；
- * 工作坊专属机制由 `decide()` 按 `containerKind` 收窄到 `NON_WORKSHOP_CONTAINER_ACTIONS`
- * 白名单统一挡住。映射规则（两档 → 矩阵行、组织 lead/admin 只读）住在
- * `domain/project/non-workshop-member-access.ts` 的 `nonWorkshopProjectLayer`，与 T5 名单判据同一文件。
+ * Overview, resource linking, sources, AI permissions, project brain -- over a dozen use cases ask the
+ * same question through `authorize()`. Resolving the two-tier standing into the project layer here (with
+ * explicit `containerKind`) requires zero changes in those use cases; workshop-only actions are uniformly
+ * blocked by `decide()` narrowing on `containerKind` via `NON_WORKSHOP_CONTAINER_ACTIONS`. Mapping rules
+ * (two tiers → matrix rows, org lead/admin read-only) live in `nonWorkshopProjectLayer` inside
+ * `domain/project/non-workshop-member-access.ts`, alongside T5 roster criteria.
  *
- * ## 查询顺序
+ * ## Query order
  *
- * 先读工作坊行（热路径，一次查询，与此前完全相同）；只有它缺席时才读两档身份。
- * `findNonWorkshopStanding` 对工作坊 / 不存在的项目答 `null` ⇒ 回落到「无项目角色」，
- * 与此前的外部行为逐字相同（NO_PROJECT_ROLE 与「没有这个项目」仍不可分辨）。
+ * Read the workshop row first (hot path, single query, identical to before); only when absent, read
+ * non-workshop standing. `findNonWorkshopStanding` returns `null` for workshops or missing projects ⇒
+ * falls back to "no project role", preserving exact external behavior (`NO_PROJECT_ROLE` and missing
+ * project remain indistinguishable).
  *
- * ⚠ 直接读 `findProjectMembership` 的调用方（议程、看板、邀请、录音、画布……）**不经过**这里，
- *   所以它们对两类容器保持关闭——那是工作坊机制，关着是对的。
+ * ⚠ Callers that read `findProjectMembership` directly (agenda, board, invites, recording, canvas…)
+ *   **bypass** this and stay closed for non-workshop containers -- those are workshop mechanisms and should stay closed.
  */
 import type { OrgRole } from "../../domain/identity/roles";
 import type { ProjectLayerInput } from "../../domain/identity/permission-decision";
@@ -35,7 +37,7 @@ export interface ResolveProjectLayerInput {
   readonly userId: string;
   readonly projectId: string;
   readonly orgId: OrgId;
-  /** 调用者的组织角色（调用方已读过 `findOrgMembership`，不重复读）。 */
+  /** Caller's org role (already read by the caller via `findOrgMembership`, avoiding a duplicate read). */
   readonly orgRole: OrgRole | null;
 }
 

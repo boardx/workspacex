@@ -1,38 +1,42 @@
 /**
- * `PreviewExport` + `ExportToOrganization` (F17) —— **隐私承诺的唯一豁口**。
+ * `PreviewExport` + `ExportToOrganization` (F17) -- **the sole aperture in the privacy promise**.
  *
- * ## 这两个用例要证明的不是「导出能成功」
+ * ## What these two use cases must prove is not "export can succeed"
  *
- * 成功路径是最不值得担心的部分。F16 刚刚把「最隐私的数据不出本机」做成了网络层的
- * 可断言性质，而本文件是唯一被允许打开它的地方，所以要证明的是四件**关于豁口本身**的事：
+ * The happy path is the least interesting part. F16 just made "the most private data never leaves
+ * this device" a network-layer assertable property, and this file is the only place allowed to
+ * open it. So we must prove four things **about the aperture itself**:
  *
- *   ① 只在人显式发起时打开，且**只对被选中的那几件**
- *   ② 关得上——导出结束后守卫恢复原状
- *   ③ 留痕，且**审计写失败则整个导出失败**
- *   ④ 谁能导、导什么，判定只有一处
+ *   ① Opened only when a human explicitly initiates it, and **only for the selected items**
+ *   ② Closes cleanly -- the guard returns to its original state after export completes
+ *   ③ Audited, and **if audit write fails, the entire export fails**
+ *   ④ Who can export and what can be exported are decided in exactly one place
  *
- * ①②不在这个文件里实现，它们在 `infrastructure/egress/local-egress-guard.ts` 的
- * aperture 里——因为它们是网络层的性质，一个应用层函数说自己没出网是没有意义的
- * （identity/domain.md「为什么 I-9 必须在网络层断言」）。本文件的责任是**把字节搬运
- * 放进 aperture 里**，而不是放在它旁边。
+ * ① and ② are not implemented here; they live in the aperture of
+ * `infrastructure/egress/local-egress-guard.ts` -- because they are network-layer properties, and
+ * an application-layer function claiming it made no network calls is meaningless (see
+ * `identity/domain.md` "why I-9 must be asserted at the network layer"). This file's job is to
+ * **place byte copying inside the aperture**, not beside it.
  *
- * ③ 在 `LocalExportRepository.commitExport` 的单事务里。
- * ④ 在这里：方向、成员资格、令牌，三道判定各自只有一处。
+ * ③ lives in `LocalExportRepository.commitExport`'s single transaction.
+ * ④ lives here: direction, membership, and token each have exactly one check site.
  *
- * ## 顺序是刻意的，且顺序本身是一条安全性质
+ * ## The order is deliberate, and the order itself is a security property
  *
- *   1. 两侧成员资格          —— 先答「你是谁」，再答别的（否则会泄漏组织存在与否）
- *   2. 方向                  —— 反向请求在读取任何内容之前就结束
- *   3. 令牌（原子核销）      —— 「人确认过」变成一次性的、已花掉的事实
- *   4. 请求集合 == 令牌集合  —— 确认过的清单不能被事后裁剪或替换
- *   5. 字节搬运（在 aperture 内，逐件）
- *   6. 单事务：副本行 + 两侧审计
+ *   1. Membership on both sides      -- answer "who are you" first (otherwise org existence leaks)
+ *   2. Direction                     -- reverse requests terminate before reading any content
+ *   3. Token (atomic consumption)    -- "human confirmed" becomes a one-time spent fact
+ *   4. Request set == token set      -- confirmed manifest cannot be trimmed or swapped afterward
+ *   5. Byte copy (inside aperture, per item)
+ *   6. Single transaction: copy rows + dual-side audit
  *
- * ⚠ 5 在 6 之前。反过来（先写行、再搬字节）会让「行已存在但字节没到」成为可达状态，
- *   而那正是最难发现的一种损坏：目标组织里出现一条指向空对象的成果，
- *   所有查询都正常，只有真的去下载的人才会知道。
- *   代价照实说：6 失败时目标键空间里会留下**孤儿字节**——没有任何行指向它们，
- *   因此不可寻址、不可读、不构成泄漏，且这是两害中较轻的一个。
+ * ⚠ Step 5 precedes step 6. Reversing them (rows first, bytes second) makes "row exists without
+ *   bytes" reachable -- the hardest kind of corruption to detect: an artifact pointing to an empty
+ *   object appears in the target org, all queries look normal, and only someone downloading it
+ *   discovers it is broken.
+ *   The honest tradeoff: if step 6 fails, **orphan bytes** remain in the target keyspace -- no row
+ *   points to them, so they are unaddressable, unreadable, and not a leak, making this the lesser
+ *   of the two evils.
  */
 import { randomUUID } from "node:crypto";
 import {
@@ -75,10 +79,11 @@ export interface ExportDeps extends AuthorizeDeps {
 }
 
 /**
- * 两侧成员资格 + 方向，一次答完。
+ * Checks both-sides membership and direction in one pass.
  *
- * ⚠ 成员资格先于方向。反过来的话，一个不属于任何一边的调用方能通过错误码分辨出
- *   「那个组织是本地组织」——而本地组织的存在本身就是它要隐藏的东西之一（F16）。
+ * ⚠ Membership precedes direction. Reversing them would let a caller belonging to neither side
+ *   distinguish "that org is a local org" via error codes -- and the very existence of a local org
+ *   is one of the things to hide (F16).
  */
 async function requireBothSidesAndDirection(
   repo: IdentityRepository,
@@ -87,7 +92,7 @@ async function requireBothSidesAndDirection(
   const fromMembership = await repo.findOrgMembership(input.userId, input.fromLocalOrgId);
   if (fromMembership === null) throw new NoOrgMembershipError();
   const toMembership = await repo.findOrgMembership(input.userId, input.toOrgId);
-  // 导出是**一个人**把自己的东西放进一个他也在的组织。不是一次投递给陌生组织的推送。
+  // Export is **one person** moving their own items into an org they also belong to, not pushing to a foreign org.
   if (toMembership === null) throw new NoOrgMembershipError();
 
   const from = await repo.findOrganization(input.fromLocalOrgId);
@@ -95,9 +100,9 @@ async function requireBothSidesAndDirection(
   if (from === null || to === null) throw new NoOrgMembershipError();
 
   if (!isExportDirectionAllowed(from.kind, to.kind)) {
-    // 反向导入走到这里就结束了。⚠ 契约里**没有**反向操作，这条错误码是给
-    // 「把参数填反了」准备的，不是给一个未实现的功能占位——那两者的区别在于
-    // 后者会让人以为将来会实现。
+    // Reverse import stops right here. ⚠ There is **no** reverse operation in the contract; this error
+    // code exists for "swapped arguments", not as a placeholder for an unimplemented feature -- the
+    // difference is that the latter misleads readers into thinking it will be implemented later.
     throw new ExportDirectionForbiddenError();
   }
 }
@@ -147,11 +152,12 @@ export interface PreviewExportResult {
 }
 
 /**
- * 逐项预览：**哪些材料会离开本机，以及它们进去之后谁会看到**。
+ * Item-by-item preview: **which materials will leave the device, and who will see them once inside**.
  *
- * ⚠ 第二句是重点，也是这个操作存在的全部理由。一个只列出「你要导 3 件东西」的预览，
- *   用户点确认时并不知道自己在同意什么——「导给公司」和「导给公司里 40 个人都能读」
- *   是两个不同的决定，而后者才是真实发生的那个。
+ * ⚠ The second clause is the point and the entire reason this operation exists. A preview that
+ *   only says "you are exporting 3 items" leaves the user unaware of what they are agreeing to --
+ *   "export to company" and "export so 40 people in the company can read it" are two different
+ *   decisions, and the latter is what actually happens.
  */
 export async function previewExport(
   deps: ExportDeps,
@@ -161,8 +167,8 @@ export async function previewExport(
 
   const exportable = await readExportable(deps, input.userId, input.fromLocalOrgId, input.artifactIds);
   if (exportable.length === 0) {
-    // 一件都没有 ⇒ 没有可确认的清单，也就没有令牌可发。
-    // 迁移 0016 的 CHECK 同样拒绝空清单——一次「导出零件东西」不是一次导出。
+    // Zero items ⇒ no manifest to confirm, so no token to issue.
+    // Migration 0016's CHECK also rejects empty manifests -- "exporting zero items" is not an export.
     throw new ExportPreviewRequiredError();
   }
 
@@ -171,7 +177,7 @@ export async function previewExport(
     fromLocalOrgId: input.fromLocalOrgId,
     toOrgId: input.toOrgId,
     actorId: input.userId,
-    // 冻结的是**真实存在的那一组**，不是调用方给的那一组。
+    // Freeze the **actually existing set**, not the set supplied by the caller.
     artifactIds: exportable.map((a) => a.artifactId),
   });
 
@@ -179,9 +185,9 @@ export async function previewExport(
     items: exportable.map((a) => ({
       artifactId: a.artifactId,
       title: a.title,
-      // 同一份可见性给每一条——副本到达时都是未绑定的，因而都是组织级可见
-      // （F04 记的读模型：unbound => org-wide）。逐条算一遍会得到同一个答案，
-      // 但会让人以为它们可能不同。
+      // Same visibility for every item -- copies arrive unbound, hence org-wide visible
+      // (F04 read model: unbound => org-wide). Computing per item would yield the same answer
+      // while implying they could differ.
       willBeVisibleTo: willBeVisibleTo.map((s) => ({ kind: s.kind, id: s.id, name: s.name })),
     })),
     token,
@@ -208,7 +214,7 @@ export async function exportToOrganization(
 ): Promise<ExportToOrganizationResult> {
   await requireBothSidesAndDirection(deps.repo, input);
 
-  /* ── 3. 令牌：原子核销。这一步之后，「人确认过」这件事已经被花掉了 ── */
+  /* ── 3. Token: atomic consumption. After this step, "human confirmed" has been spent ── */
   const consumed = await deps.exports.consumePreview(
     input.fromLocalOrgId,
     input.confirmedPreviewToken,
@@ -216,23 +222,23 @@ export async function exportToOrganization(
   );
   if (consumed === null) throw new ExportPreviewRequiredError();
   if (!isPreviewFresh(consumed.issuedAtMs, deps.now())) {
-    // 已经核销掉了，且**不退回**——迁移 0016 的触发器连退回都不允许。
-    // 一个「过期就还给你」的令牌等于没有过期。
+    // Already consumed and **never refunded** -- migration 0016's trigger forbids refunding.
+    // A token that "gets refunded on expiry" is no expiry at all.
     throw new ExportPreviewRequiredError();
   }
   if (consumed.toOrgId !== input.toOrgId) throw new ExportPreviewRequiredError();
-  /* ── 4. 确认过的清单不能被事后裁剪或替换 ── */
+  /* ── 4. Confirmed manifest cannot be trimmed or replaced afterward ── */
   if (!sameSelection(input.artifactIds, consumed.artifactIds)) {
     throw new ExportPreviewRequiredError();
   }
 
   const exportable = await readExportable(deps, input.userId, input.fromLocalOrgId, consumed.artifactIds);
   if (exportable.length !== consumed.artifactIds.length) {
-    // 预览之后、导出之前，有东西消失了。令牌已花掉，用户要重新看一眼清单。
+    // An item disappeared between preview and export. The token is spent; the user must re-review the manifest.
     throw new ExportPreviewRequiredError();
   }
 
-  /* ── 计划先定，字节后搬：目标键要在搬运之前就确定下来 ── */
+  /* ── Plan first, copy bytes second: destination keys must be fixed before copying ── */
   const plan: ExportPlanItem[] = exportable.map((a) => {
     const targetArtifactId = `art-imp-${randomUUID()}`;
     return {
@@ -248,8 +254,8 @@ export async function exportToOrganization(
           targetVersionId,
           versionNumber: v.versionNumber,
           sourceObjectKey: v.objectStorageKey,
-          // ⚠ 必须换前缀：`local/<orgId>/` 是「不许出本机」的可指认集合，
-          // 迁移 0015 的触发器两个方向都挡，正式组织的行写进 local/ 会被拒。
+          // ⚠ Must switch prefix: `local/<orgId>/` is the identifiable "must not leave local" set,
+          // and migration 0015's trigger blocks both directions—writing a formal org's row into local/ will be rejected.
           targetObjectKey: targetObjectKey({
             toOrgId: input.toOrgId,
             targetArtifactId,
@@ -263,14 +269,14 @@ export async function exportToOrganization(
     };
   });
 
-  /* ── 5. 字节搬运：在 aperture 内，**逐件**打开 ── */
+  /* ── 5. Byte transfer: inside the aperture, opened **one item at a time** ── */
   //
-  // ⚠ 这一段的形状就是本 feature 的全部要害。`runExport` 不放宽任何东西——它内部
-  //   与 `runLocalOnly` 一样封闭；只有 `send(artifactId, ...)` 会为**那一件**打开，
-  //   且只在那一次调用的时长内。于是：
-  //     · 导出期间任何**其他**出网（依赖的遥测、重试助手、无关的 await）仍被拒
-  //     · 没被选中的成果**搬不出去**——`send` 在任何字节移动之前就抛
-  //   「导出期间守卫整个关掉」在成功路径上与此完全一样，区别只在上面这两条路径上。
+  // ⚠ The shape of this block is the entire crux of this feature. `runExport` relaxes nothing—inside it
+  //   is just as locked down as `runLocalOnly`; only `send(artifactId, ...)` opens for **that one item**,
+  //   and only for the duration of that single call. Therefore:
+  //     · any **other** outbound traffic during export (dependency telemetry, retry helpers, unrelated awaits) is still blocked
+  //     · unselected artifacts **cannot leave**—`send` throws before any bytes move
+  //   "Turning off the guard for the whole export" behaves identically on the happy path; the difference is purely on these two paths.
   await deps.egress.runExport(
     input.fromLocalOrgId,
     plan.map((p) => p.sourceArtifactId),
@@ -291,7 +297,7 @@ export async function exportToOrganization(
     },
   );
 
-  /* ── 6. 副本行 + 两侧审计，一个事务。审计写不下去，这次导出就没有发生过 ── */
+  /* ── 6. Copy rows + audits on both sides, in one transaction. If audit fails to write, the export never happened ── */
   const committed = await deps.exports.commitExport({
     fromLocalOrgId: input.fromLocalOrgId,
     toOrgId: input.toOrgId,
@@ -301,8 +307,8 @@ export async function exportToOrganization(
   });
 
   return {
-    // ⚠ 源 id，不是副本 id。契约的 `copiedArtifactIds` 表达不了这个映射
-    // （`KNOWN_CONTRACT_GAPS.C_F17_2`），映射写在两侧事件的 `detail.copies` 里。
+    // ⚠ Source id, not copy id. The contract's `copiedArtifactIds` cannot express this mapping
+    // (`KNOWN_CONTRACT_GAPS.C_F17_2`); the mapping is recorded in `detail.copies` on both sides' events.
     copiedArtifactIds: plan.map((p) => p.sourceArtifactId),
     localProvenanceEventId: committed.localProvenanceEventId,
     targetProvenanceEventId: committed.targetProvenanceEventId,

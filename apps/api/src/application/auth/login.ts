@@ -60,15 +60,17 @@ export type LoginInput = z.infer<typeof C.operations.login.in>;
 export type LoginOutput = z.infer<typeof C.operations.login.out>;
 
 /**
- * F03：这次登录来自哪台设备、哪个网络。
+ * F03: which device and network this login came from.
  *
- * ⚠ **第二个参数，不是 `LoginInput` 的字段。** `auth.operations.login.in` 是 phase-00
- *   已签核的 `{ email, password }.strict()`，往里加字段等于改一份已签核契约；
- *   而且那会让设备名变成**客户端自报**的值。这两个值只从传输元数据派生
- *   （`domain/auth/device-fingerprint.ts`），由 `interface` 层从请求头/连接上读出。
+ * ⚠ **Second parameter, not a field on `LoginInput`.** `auth.operations.login.in` is the
+ *   phase-00 signed-off `{ email, password }.strict()`; adding a field would alter a signed-off
+ *   contract and turn device name into a **client-asserted** value. Both values are derived
+ *   solely from transport metadata (`domain/auth/device-fingerprint.ts`), read by the `interface`
+ *   layer from request headers/connection.
  *
- * ⚠ 有默认值，但默认值是 `UNKNOWN_DEVICE` 而不是「省略」——一条没有设备名的会话
- *   在列表里是一行无法与另一行区分的空白，用户据此决定踢哪一台。
+ * ⚠ Has a default, but the default is `UNKNOWN_DEVICE` rather than "omitted" -- a session without
+ *   a device name would render as a blank row indistinguishable from another in the list where
+ *   users decide which device to sign out.
  */
 export interface LoginDeviceContext {
   readonly device: string;
