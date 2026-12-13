@@ -108,18 +108,25 @@ export function OnboardingJourneyGuide({
         {isGuest && (
           <div className="flex flex-wrap items-center gap-1.5">
             <Link
-              href="/canvas"
+              href="/studio/board"
               onClick={() => handleToggleStep("first-canvas-or-3d")}
               className="rounded-control border border-border bg-card px-2 py-0.5 text-11 font-medium text-foreground transition-colors hover:bg-muted"
             >
-              2D 白板
+              白板
             </Link>
             <Link
-              href="/workspace/messages?guest=1"
+              href="/workspace/messages"
               onClick={() => handleToggleStep("first-canvas-or-3d")}
               className="rounded-control border border-border bg-card px-2 py-0.5 text-11 font-medium text-foreground transition-colors hover:bg-muted"
             >
-              3D 空间
+              3D 会议空间
+            </Link>
+            <Link
+              href="/aidt"
+              onClick={() => handleToggleStep("h2a-workflow")}
+              className="rounded-control border border-border bg-card px-2 py-0.5 text-11 font-medium text-foreground transition-colors hover:bg-muted"
+            >
+              AIDT
             </Link>
             <Link
               href="/chat"
@@ -127,6 +134,20 @@ export function OnboardingJourneyGuide({
               className="rounded-control border border-border bg-card px-2 py-0.5 text-11 font-medium text-foreground transition-colors hover:bg-muted"
             >
               AI 对话
+            </Link>
+            <Link
+              href="/rec"
+              onClick={() => handleToggleStep("h2a-workflow")}
+              className="rounded-control border border-border bg-card px-2 py-0.5 text-11 font-medium text-foreground transition-colors hover:bg-muted"
+            >
+              实时转录
+            </Link>
+            <Link
+              href="/itv"
+              onClick={() => handleToggleStep("h2a-workflow")}
+              className="rounded-control border border-border bg-card px-2 py-0.5 text-11 font-medium text-foreground transition-colors hover:bg-muted"
+            >
+              模拟访谈
             </Link>
             <Link
               href="/register?claim=1"

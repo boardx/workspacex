@@ -523,6 +523,44 @@ export function PreviewSessionProvider({
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 
+export function GuestSessionProvider({
+  children,
+  identity,
+  onLogout,
+}: {
+  children: React.ReactNode;
+  identity: Identity;
+  onLogout?: () => void;
+}) {
+  const value = React.useMemo<SessionContextValue>(() => {
+    const session: SessionInfo = {
+      sessionToken: "guest-local-offline",
+      userId: "guest-local-user",
+      orgIds: [identity.org.id],
+      currentOrgId: identity.org.id,
+      expiresAt: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+    };
+    const noop = () => {};
+    const noopAsync = async () => {};
+    return {
+      status: "authenticated",
+      session,
+      identity,
+      organizations: [{ id: identity.org.id, name: identity.org.name, nameStatus: "ready" as const }],
+      error: null,
+      startSession: noopAsync,
+      switchOrganization: noopAsync,
+      createOrganization: async () => { throw new Error("session_required"); },
+      retry: noopAsync,
+      logout: async () => { onLogout?.(); },
+      updateDisplayName: noop,
+      updateOrgName: noop,
+      updateAvatarUrl: noop,
+    };
+  }, [identity, onLogout]);
+  return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
+}
+
 export function useOptionalSession(): SessionContextValue | null {
   return React.useContext(SessionContext);
 }

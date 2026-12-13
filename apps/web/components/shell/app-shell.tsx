@@ -17,9 +17,11 @@ import { EditionBanner } from "./edition-banner";
 import { OnboardingJourneyGuide } from "./onboarding-journey-guide";
 import {
   GUEST_LOCAL_IDENTITY,
+  isGuestAllowedPath,
   isGuestModeActive,
   setGuestModeActive,
 } from "@/lib/onboarding/user-journey";
+import { GuestSessionProvider } from "@/components/session/session-provider";
 import { MAIN_CONTENT_ID, SkipToContent } from "./skip-to-content";
 import { organizationLabel } from "@/lib/org-display";
 import { cn } from "@/lib/utils";
@@ -119,12 +121,17 @@ function SessionAppShell({
   const [guestMode, setGuestMode] = React.useState(false);
 
   React.useEffect(() => {
-    setGuestMode(isGuestModeActive());
+    const allowed = isGuestModeActive() || isGuestAllowedPath(window.location.pathname);
+    if (allowed) {
+      setGuestModeActive(true);
+      setGuestMode(true);
+    }
   }, []);
 
   React.useEffect(() => {
     if (session.status !== "anonymous") return;
-    if (isGuestModeActive()) {
+    if (isGuestModeActive() || isGuestAllowedPath(window.location.pathname)) {
+      setGuestModeActive(true);
       setGuestMode(true);
       return;
     }
@@ -134,25 +141,28 @@ function SessionAppShell({
   }, [router, session.status]);
 
   if (session.status === "anonymous" && guestMode) {
+    const exitGuest = () => {
+      setGuestModeActive(false);
+      setGuestMode(false);
+      router.replace("/login");
+    };
     return (
-      <ShellChrome
-        identity={GUEST_LOCAL_IDENTITY}
-        previewRole={previewRole}
-        left={left}
-        right={right}
-        hideRoleSwitcher={hideRoleSwitcher}
-        hideTopBar={hideTopBar}
-        fullscreen={fullscreen}
-        isGuestSession
-        organizations={[{ id: GUEST_LOCAL_IDENTITY.org.id, label: GUEST_LOCAL_IDENTITY.org.name }]}
-        onLogout={() => {
-          setGuestModeActive(false);
-          setGuestMode(false);
-          router.replace("/login");
-        }}
-      >
-        {children}
-      </ShellChrome>
+      <GuestSessionProvider identity={GUEST_LOCAL_IDENTITY} onLogout={exitGuest}>
+        <ShellChrome
+          identity={GUEST_LOCAL_IDENTITY}
+          previewRole={previewRole}
+          left={left}
+          right={right}
+          hideRoleSwitcher={hideRoleSwitcher}
+          hideTopBar={hideTopBar}
+          fullscreen={fullscreen}
+          isGuestSession
+          organizations={[{ id: GUEST_LOCAL_IDENTITY.org.id, label: GUEST_LOCAL_IDENTITY.org.name }]}
+          onLogout={exitGuest}
+        >
+          {children}
+        </ShellChrome>
+      </GuestSessionProvider>
     );
   }
 

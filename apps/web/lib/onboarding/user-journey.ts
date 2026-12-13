@@ -34,8 +34,8 @@ export const ONBOARDING_MILESTONES: readonly OnboardingMilestone[] = [
     stage: "guest",
     category: "onboarding",
     title: "60 秒产出首个作品",
-    description: "打开 2D 无限白板画一张草图，或在 3D 空间布置你的个人工位与数据大屏。",
-    href: "/canvas",
+    description: "打开真实 2D 无限白板画一张草图，或在 3D 会议空间布置你的个人工位与数据大屏。",
+    href: "/studio/board",
     ctaLabel: "打开白板",
   },
   {
@@ -111,6 +111,28 @@ export const ONBOARDING_MILESTONES: readonly OnboardingMilestone[] = [
     ctaLabel: "进入项目台",
   },
 ] as const;
+
+export const GUEST_OPEN_ROUTE_PREFIXES: readonly string[] = [
+  "/studio/board",
+  "/canvas",
+  "/workspace/messages",
+  "/aidt",
+  "/chat",
+  "/rec",
+  "/itv",
+  "/research",
+  "/studio/interview",
+  "/studio/research",
+  "/studio/survey",
+  "/home",
+  "/billing",
+] as const;
+
+export function isGuestAllowedPath(pathname: string): boolean {
+  return GUEST_OPEN_ROUTE_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  );
+}
 
 export const GUEST_MODE_STORAGE_KEY = "wsx.guestMode.v1";
 export const JOURNEY_STORAGE_KEY = "wsx.onboarding.journey.v1";

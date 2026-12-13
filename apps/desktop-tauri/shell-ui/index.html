@@ -8,7 +8,6 @@
     :root {
       color-scheme: light dark;
       --bg: #f8fafc;
-      --sidebar: #ffffff;
       --card: #ffffff;
       --muted-bg: #f1f5f9;
       --border: #e2e8f0;
@@ -18,655 +17,305 @@
       --accent-2: #f97316;
       --ok-bg: #ecfdf5;
       --ok-fg: #047857;
-      --warn-bg: #fffbeb;
-      --warn-fg: #b45309;
-      --shadow: 0 20px 50px rgba(15, 23, 42, 0.08);
+      --shadow: 0 24px 60px rgba(15, 23, 42, 0.08);
     }
     @media (prefers-color-scheme: dark) {
       :root {
         --bg: #0b0e14;
-        --sidebar: #111622;
-        --card: #151b28;
-        --muted-bg: #1c2436;
+        --card: #131822;
+        --muted-bg: #1b2232;
         --border: #263147;
         --text: #f1f5f9;
         --muted: #94a3b8;
         --ok-bg: #0f291e;
         --ok-fg: #6ee7b7;
-        --warn-bg: #2a2011;
-        --warn-fg: #fbbf24;
-        --shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+        --shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
       }
     }
     * { box-sizing: border-box; }
-    html, body { height: 100%; margin: 0; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
-
-    /* ── App Shell Layout ── */
-    .shell { display: flex; height: 100vh; overflow: hidden; }
-    .rail {
-      width: 224px; flex-shrink: 0; background: var(--sidebar); border-right: 1px solid var(--border);
-      display: flex; flex-direction: column; padding: 16px 12px; gap: 6px;
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif;
+      background:
+        radial-gradient(620px 320px at 15% 8%, rgba(249, 115, 22, 0.10), transparent 70%),
+        radial-gradient(620px 320px at 85% 92%, rgba(236, 72, 153, 0.12), transparent 70%),
+        var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 20px;
     }
-    .brand { display: flex; align-items: center; gap: 10px; padding: 4px 6px 14px; border-bottom: 1px solid var(--border); margin-bottom: 6px; }
-    .brand-logo { display: block; height: 28px; width: auto; object-fit: contain; }
-    .brand-name { font-size: 15px; font-weight: 700; line-height: 1.2; }
-    .brand-ver { font-size: 11px; color: var(--muted); font-family: ui-monospace, monospace; }
-
-    .nav-btn {
-      display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: transparent;
-      color: var(--muted); padding: 9px 11px; border-radius: 10px; font-size: 13.5px; font-weight: 600;
-      cursor: pointer; text-align: left; transition: background 0.12s, color 0.12s;
+    .card {
+      width: min(760px, 96vw);
+      padding: 28px 30px;
+      border-radius: 20px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
     }
-    .nav-btn:hover { background: var(--muted-bg); color: var(--text); }
-    .nav-btn.active { background: linear-gradient(135deg, rgba(249,115,22,0.12), rgba(236,72,153,0.14)); color: var(--accent); }
-    .nav-badge { margin-left: auto; font-size: 10.5px; padding: 2px 6px; border-radius: 999px; background: var(--muted-bg); color: var(--muted); }
-    .nav-badge.ok { background: var(--ok-bg); color: var(--ok-fg); }
-
-    .rail-footer { margin-top: auto; border-top: 1px solid var(--border); padding-top: 10px; display: flex; flex-direction: column; gap: 6px; }
-    .region-row { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; color: var(--muted); padding: 0 4px; }
-    .mini-chip { border: 1px solid var(--border); background: var(--muted-bg); color: var(--text); border-radius: 999px; padding: 3px 9px; font-size: 11px; font-weight: 600; cursor: pointer; }
-
-    /* ── Main Area ── */
-    .main { flex: 1; display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
-    .onboarding-strip {
-      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
-      padding: 10px 18px; background: linear-gradient(90deg, rgba(249,115,22,0.08), rgba(236,72,153,0.08));
-      border-bottom: 1px solid var(--border); font-size: 12.5px;
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
     }
-    .strip-steps { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .step-pill {
-      display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px;
-      background: var(--card); border: 1px solid var(--border); font-size: 12px; cursor: pointer;
+    .brand-logo { display: block; height: 30px; width: auto; }
+    .meta { display: flex; align-items: center; gap: 8px; }
+    .chip {
+      border: 1px solid var(--border);
+      background: var(--muted-bg);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 4px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
     }
-    .step-pill.done { background: var(--ok-bg); color: var(--ok-fg); border-color: transparent; }
+    .ver { font-size: 11.5px; color: var(--muted); font-family: ui-monospace, monospace; }
 
-    .workspace-body { flex: 1; overflow-y: auto; padding: 20px 24px; }
-    .panel { display: none; height: 100%; }
-    .panel.active { display: flex; flex-direction: column; gap: 14px; }
+    .model-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: var(--muted-bg);
+      border: 1px solid var(--border);
+      margin-bottom: 20px;
+      font-size: 13px;
+    }
+    .model-bar.ok { background: var(--ok-bg); color: var(--ok-fg); border-color: transparent; }
 
-    /* ── Buttons ── */
+    h1 { margin: 0 0 6px; font-size: 22px; }
+    .lead { margin: 0 0 18px; font-size: 13.5px; color: var(--muted); line-height: 1.6; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .tile {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      padding: 15px 16px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: var(--muted-bg);
+      color: var(--text);
+      text-align: left;
+      cursor: pointer;
+      transition: transform 0.12s, border-color 0.15s, box-shadow 0.15s;
+    }
+    .tile:hover { transform: translateY(-1px); border-color: var(--accent); box-shadow: 0 8px 20px rgba(236,72,153,0.12); }
+    .tile-title { font-size: 14.5px; font-weight: 700; display: flex; align-items: center; gap: 7px; }
+    .tile-desc { font-size: 12px; color: var(--muted); line-height: 1.45; }
+
     .btn {
-      border: 1px solid var(--border); background: var(--card); color: var(--text);
-      padding: 9px 15px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer;
-      transition: transform 0.1s, opacity 0.15s, background 0.15s;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      padding: 8px 14px;
+      border-radius: 10px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
     }
-    .btn:hover { background: var(--muted-bg); }
-    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
     .btn-primary {
-      border: 0; background: linear-gradient(135deg, var(--accent-2), var(--accent)); color: #fff;
+      border: 0;
+      background: linear-gradient(135deg, var(--accent-2), var(--accent));
+      color: #fff;
       box-shadow: 0 8px 20px rgba(236, 72, 153, 0.22);
     }
-    .btn-primary:hover { opacity: 0.94; background: linear-gradient(135deg, var(--accent-2), var(--accent)); }
-
-    /* ── AI Chat Panel ── */
-    .chat-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-    .chat-header h2 { margin: 0; font-size: 18px; }
-    .chat-log {
-      flex: 1; min-height: 280px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px;
-      padding: 14px; border-radius: 14px; background: var(--card); border: 1px solid var(--border);
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .footer {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--muted);
     }
-    .msg { max-width: 82%; padding: 10px 14px; border-radius: 12px; font-size: 13.5px; line-height: 1.6; white-space: pre-wrap; }
-    .msg.ai { align-self: flex-start; background: var(--muted-bg); color: var(--text); }
-    .msg.user { align-self: flex-end; background: linear-gradient(135deg, var(--accent-2), var(--accent)); color: #fff; }
-    .quick-prompts { display: flex; flex-wrap: wrap; gap: 8px; }
-    .prompt-chip {
-      border: 1px solid var(--border); background: var(--card); color: var(--text); border-radius: 999px;
-      padding: 6px 12px; font-size: 12px; cursor: pointer;
-    }
-    .prompt-chip:hover { border-color: var(--accent); color: var(--accent); }
-    .chat-form { display: flex; gap: 8px; }
-    .chat-input {
-      flex: 1; padding: 11px 14px; border-radius: 11px; border: 1px solid var(--border);
-      background: var(--card); color: var(--text); font-size: 13.5px; outline: none;
-    }
-    .chat-input:focus { border-color: var(--accent); }
-
-    /* ── 2D Whiteboard Panel ── */
-    .board-stage {
-      flex: 1; min-height: 360px; position: relative; border-radius: 14px;
-      border: 1px solid var(--border); background: var(--card);
-      background-image: radial-gradient(var(--border) 1px, transparent 1px);
-      background-size: 20px 20px; overflow: hidden; padding: 16px;
-      display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; align-content: start;
-    }
-    .sticky {
-      background: #fef9c3; color: #422006; border-radius: 12px; padding: 12px; min-height: 120px;
-      box-shadow: 0 8px 20px rgba(0,0,0,0.08); display: flex; flex-direction: column; gap: 6px;
-    }
-    .sticky.pink { background: #fce7f3; color: #500724; }
-    .sticky.blue { background: #e0f2fe; color: #082f49; }
-    .sticky textarea {
-      width: 100%; flex: 1; border: 0; background: transparent; resize: none; outline: none;
-      font: inherit; font-size: 13px; line-height: 1.5; color: inherit;
-    }
-
-    /* ── 3D Space Panel ── */
-    .space-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
-    .space-card {
-      padding: 16px; border-radius: 14px; border: 1px solid var(--border); background: var(--card);
-      cursor: pointer; transition: border-color 0.15s, transform 0.12s;
-    }
-    .space-card:hover { transform: translateY(-1px); border-color: var(--accent); }
-    .space-card.selected { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(236,72,153,0.18); }
-
-    /* ── First-Launch Model Setup Overlay ── */
-    .overlay {
-      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); backdrop-filter: blur(6px);
-      display: grid; place-items: center; z-index: 50; padding: 20px;
-    }
-    .overlay.hidden { display: none; }
-    .modal {
-      width: min(560px, 95vw); background: var(--card); border: 1px solid var(--border);
-      border-radius: 20px; padding: 28px; box-shadow: var(--shadow);
-    }
-    .modal h1 { margin: 0 0 8px; font-size: 22px; }
-    .modal p { margin: 0 0 16px; color: var(--muted); font-size: 13.5px; line-height: 1.6; }
-    .model-box {
-      padding: 14px 16px; border-radius: 12px; background: var(--muted-bg); border: 1px solid var(--border);
-      margin-bottom: 18px; font-size: 13px; line-height: 1.6;
-    }
-    .modal-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-
-    /* ── Smart Login Nudge Toast (Non-blocking!) ── */
-    .nudge {
-      position: fixed; right: 20px; bottom: 20px; width: min(370px, 92vw);
-      background: var(--card); border: 1px solid var(--accent); border-radius: 16px;
-      padding: 16px 18px; box-shadow: var(--shadow); z-index: 40; display: none;
-    }
-    .nudge.visible { display: block; animation: slideUp 0.25s ease; }
-    @keyframes slideUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
-    .nudge-title { font-size: 14px; font-weight: 700; margin-bottom: 4px; }
-    .nudge-desc { font-size: 12.5px; color: var(--muted); line-height: 1.5; margin-bottom: 12px; }
   </style>
 </head>
 <body>
-  <!-- 1. 首次打开智能引导：先检测并引导安装本机离线模型，装完或跳过马上进入可用工作台（全程免登录） -->
-  <div id="setup-overlay" class="overlay">
-    <div class="modal">
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
-        <div style="display:flex;flex-direction:column;gap:4px;">
-          <img class="brand-logo" src="./logo.webp" alt="WorkspaceX" width="113" height="30" />
-          <div style="font-size:11.5px;color:var(--muted);">本地优先 · 无需登录即可立即开始</div>
-        </div>
-        <span id="setup-ver" class="brand-ver">v0.3.16</span>
-      </div>
-      <h1 id="setup-title">正在准备你的本机离线 AI 引擎…</h1>
-      <p id="setup-desc">安装轻量离线模型后，你在没有网络、不登录账号的情况下，也能直接进行 AI 对话、白板创作与 3D 空间布置。</p>
-      <div id="model-status-box" class="model-box">正在检测本机 Ollama 与已安装的离线模型…</div>
-      <div class="modal-actions">
-        <button id="setup-primary-btn" class="btn btn-primary" type="button">一键安装推荐模型（qwen3.5:4b）</button>
-        <button id="setup-skip-btn" class="btn" type="button">先直接体验工作台 →</button>
-        <button id="setup-recheck-btn" class="btn" type="button" style="display:none;">重新检测</button>
+  <main class="card">
+    <div class="topbar">
+      <img class="brand-logo" src="./logo.webp" alt="WorkspaceX" width="113" height="30" />
+      <div class="meta">
+        <button id="region-btn" class="chip" type="button" title="切换云端区域">中国区 CN</button>
+        <span id="ver" class="ver">v0.3.16</span>
       </div>
     </div>
-  </div>
 
-  <!-- 2. 主工作台：零登录即用（本地 AI 对话 + 2D 无限白板 + 3D 办公空间 + 离线模型管理） -->
-  <div class="shell">
-    <aside class="rail">
-      <div class="brand" style="flex-direction:column;align-items:flex-start;gap:4px;">
-        <img class="brand-logo" src="./logo.webp" alt="WorkspaceX" width="113" height="30" />
-        <div id="rail-ver" class="brand-ver">v0.3.16 · 本地免登录</div>
-      </div>
-
-      <button class="nav-btn active" data-tab="chat" type="button">
-        <span>💬</span><span>AI 对话</span><span id="badge-model" class="nav-badge">检测中</span>
-      </button>
-      <button class="nav-btn" data-tab="board" type="button">
-        <span>🧩</span><span>2D 白板</span><span id="badge-notes" class="nav-badge">本地保存</span>
-      </button>
-      <button class="nav-btn" data-tab="space" type="button">
-        <span>🏢</span><span>3D 办公空间</span>
-      </button>
-      <button class="nav-btn" data-tab="models" type="button">
-        <span>🧠</span><span>本地离线模型</span>
-      </button>
-
-      <div class="rail-footer">
-        <button id="rail-cloud-btn" class="btn btn-primary" type="button" style="width:100%;font-size:12.5px;">
-          ☁️ 登录同步 / 团队协作
-        </button>
-        <div class="region-row">
-          <span id="update-hint">已是最新 v0.3.16</span>
-          <button id="region-chip" class="mini-chip" type="button">CN</button>
-        </div>
-      </div>
-    </aside>
-
-    <div class="main">
-      <!-- 交互式新手导览条：让用户一眼看懂能做什么，点一下立刻动手试 -->
-      <div id="onboarding-strip" class="onboarding-strip">
-        <div class="strip-steps">
-          <strong>👋 快速上手（免登录即用）：</strong>
-          <span id="step-model" class="step-pill" data-goto="models">1. 准备本地模型</span>
-          <span id="step-chat" class="step-pill" data-goto="chat">2. 试试和 AI 对话</span>
-          <span id="step-board" class="step-pill" data-goto="board">3. 在白板写张便利贴</span>
-          <span id="step-space" class="step-pill" data-goto="space">4. 定制 3D 工位</span>
-        </div>
-        <span id="local-save-status" style="color:var(--ok-fg);font-weight:600;">● 本地离线已自动保存</span>
-      </div>
-
-      <div class="workspace-body">
-        <!-- Tab 1: Local AI Chat -->
-        <section id="panel-chat" class="panel active">
-          <div class="chat-header">
-            <div>
-              <h2>本地 AI 助手（免登录 · 断网可用）</h2>
-              <div id="chat-model-label" style="font-size:12px;color:var(--muted);">当前模型：检测中…</div>
-            </div>
-            <button id="btn-upgrade-cloud-ai" class="btn" type="button">✨ 切换云端旗舰模型</button>
-          </div>
-          <div class="quick-prompts">
-            <button class="prompt-chip" type="button">帮我列一份 30 天产品上新计划</button>
-            <button class="prompt-chip" type="button">把「本地优先 + AI 协作」写成 3 句卖点</button>
-            <button class="prompt-chip" type="button">给我 5 个提升团队开会效率的方法</button>
-          </div>
-          <div id="chat-log" class="chat-log"></div>
-          <form id="chat-form" class="chat-form">
-            <input id="chat-input" class="chat-input" placeholder="输入任何想法，直接与本机离线 AI 对话（无需登录）…" />
-            <button id="chat-send" class="btn btn-primary" type="submit">发送</button>
-          </form>
-        </section>
-
-        <!-- Tab 2: Local 2D Whiteboard -->
-        <section id="panel-board" class="panel">
-          <div class="chat-header">
-            <div>
-              <h2>2D 灵感白板（本地 Yjs / 自动落盘）</h2>
-              <div style="font-size:12px;color:var(--muted);">所有便利贴自动保存在本机，关闭客户端或断网都不会丢失；登录后可一键同步给团队。</div>
-            </div>
-            <div style="display:flex;gap:8px;">
-              <button id="btn-add-sticky" class="btn btn-primary" type="button">+ 新增便利贴</button>
-              <button id="btn-invite-board" class="btn" type="button">👥 邀请同事同屏协作</button>
-            </div>
-          </div>
-          <div id="board-stage" class="board-stage"></div>
-        </section>
-
-        <!-- Tab 3: Local 3D Office Space Config -->
-        <section id="panel-space" class="panel">
-          <div class="chat-header">
-            <div>
-              <h2>3D 虚拟办公空间配置（个人工位 &amp; 多屏数据）</h2>
-              <div style="font-size:12px;color:var(--muted);">先在本地挑选你喜欢的空间风格与屏幕布局，登录团队空间后即可与同事 Avatar 实时语音协作。</div>
-            </div>
-            <button id="btn-enter-3d-multi" class="btn btn-primary" type="button">🎙️ 进入多人 3D 语音大厅</button>
-          </div>
-          <div id="space-grid" class="space-grid"></div>
-        </section>
-
-        <!-- Tab 4: Local Models Manager -->
-        <section id="panel-models" class="panel">
-          <div class="chat-header">
-            <div>
-              <h2>本机离线模型管理（按需下载 · 安装包仅 6.4 MB）</h2>
-              <div style="font-size:12px;color:var(--muted);">大模型不打包进安装文件，你可以按需一键下载到本机 Ollama，完全离线运行。</div>
-            </div>
-            <button id="btn-refresh-models" class="btn" type="button">刷新状态</button>
-          </div>
-          <div id="models-detail-box" class="model-box">正在检查本机模型…</div>
-          <div class="space-grid">
-            <div class="space-card">
-              <div style="font-weight:700;margin-bottom:4px;">qwen3.5:4b（推荐 · 轻量通用）</div>
-              <div style="font-size:12px;color:var(--muted);margin-bottom:12px;">约 2.5 GB · 适合日常写作、头脑风暴与离线快速问答</div>
-              <button class="btn btn-primary pull-model-btn" data-model="qwen3.5:4b" type="button">一键安装 qwen3.5:4b</button>
-            </div>
-            <div class="space-card">
-              <div style="font-weight:700;margin-bottom:4px;">qwen2.5:7b（进阶 · 深度分析）</div>
-              <div style="font-size:12px;color:var(--muted);margin-bottom:12px;">约 4.7 GB · 更强长文本理解、代码与方案生成能力</div>
-              <button class="btn pull-model-btn" data-model="qwen2.5:7b" type="button">一键安装 qwen2.5:7b</button>
-            </div>
-          </div>
-        </section>
+    <!-- 步骤 1：自动检测并引导安装本机离线模型（不阻断使用） -->
+    <div id="model-bar" class="model-bar">
+      <span id="model-msg">正在检测本机离线 AI 模型（Ollama）…</span>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <button id="model-action-btn" class="btn btn-primary" type="button" style="display:none;">一键安装推荐模型 (qwen3.5:4b)</button>
+        <button id="model-recheck-btn" class="btn" type="button" style="display:none;">重新检测</button>
       </div>
     </div>
-  </div>
 
-  <!-- 3. 智能时机登录建议卡片（仅在用户深度体验后或点击云端协作功能时温和弹出，绝不阻断） -->
-  <div id="smart-login-nudge" class="nudge" role="dialog" aria-label="建议登录解锁更多功能">
-    <div id="nudge-title" class="nudge-title">✨ 你已经在本地完成了首次创作！</div>
-    <div id="nudge-desc" class="nudge-desc">
-      登录或免费注册 WorkspaceX，即可将你的本地白板与对话同步到云端，解锁旗舰云端大模型、多人 2D/3D 实时协作与高清语音会议。
+    <h1>免登录即可直接使用 WorkspaceX 真实工作台</h1>
+    <p id="lead" class="lead">
+      所有核心功能均直接打开 <strong>WorkspaceX 真实应用</strong>（非演示壳），无需先登录即可马上体验；当你需要跨设备云端同步或团队协作时，随时一键登录。
+    </p>
+
+    <!-- 步骤 2：直达 WorkspaceX 全部真实核心模块（全部免登录可进入） -->
+    <div class="grid">
+      <button class="tile" data-route="/studio/board?guest=1" type="button">
+        <div class="tile-title"><span>🧩</span><span>白板（Board App）</span></div>
+        <div class="tile-desc">真实 Fabric.js 无限画布、模板库与本地优先白板创作</div>
+      </button>
+      <button class="tile" data-route="/workspace/messages?view=3d&guest=1" type="button">
+        <div class="tile-title"><span>🏢</span><span>3D 会议空间与消息</span></div>
+        <div class="tile-desc">真实 3D 虚拟办公室、个人 Avatar 漫游与语音协作空间</div>
+      </button>
+      <button class="tile" data-route="/aidt?guest=1" type="button">
+        <div class="tile-title"><span>✨</span><span>AIDT 创新工作台</span></div>
+        <div class="tile-desc">设计思维 + AI 引导式创新全流程，免登录直接体验</div>
+      </button>
+      <button class="tile" data-route="/chat?guest=1" type="button">
+        <div class="tile-title"><span>💬</span><span>AI 对话（Chat）</span></div>
+        <div class="tile-desc">智能体对话、Skills 技能装配与工具调用可视化</div>
+      </button>
+      <button class="tile" data-route="/rec?guest=1" type="button">
+        <div class="tile-title"><span>🎙️</span><span>实时录音转写</span></div>
+        <div class="tile-desc">实时语音流式转录、要点提炼与逐字稿自动沉淀</div>
+      </button>
+      <button class="tile" data-route="/itv?guest=1" type="button">
+        <div class="tile-title"><span>🗣️</span><span>模拟访谈与用户洞察</span></div>
+        <div class="tile-desc">AI 数字受访者模拟访谈、提纲生成与洞察报告</div>
+      </button>
     </div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;">
-      <button id="nudge-login-btn" class="btn btn-primary" type="button" style="flex:1;">免费注册 / 登录同步</button>
-      <button id="nudge-later-btn" class="btn" type="button">继续免登录使用</button>
+
+    <div class="footer">
+      <span id="runtime-hint">正在检测本机 WorkspaceX 服务…</span>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <button id="login-btn" class="btn" type="button">登录 / 注册云端同步</button>
+      </div>
     </div>
-  </div>
+  </main>
 
   <script>
     (async () => {
       const $ = (id) => document.getElementById(id);
       const tauri = window.__TAURI__;
       let gatewayUrl = window.location.origin;
-      let activeModel = "qwen3.5:4b";
-      let ollamaRunning = false;
-      let installedModels = [];
+      let localWebReady = false;
       let cloudRegion = (() => {
         try { return localStorage.getItem("wsx_cloud_region") || ((navigator.language || "zh").toLowerCase().startsWith("zh") ? "cn" : "us"); }
         catch { return "cn"; }
       })();
+
       const cloudOrigin = () => (cloudRegion === "us" ? "https://app.workspacex.us" : "https://app.workspacex.cn");
+      const activeAppOrigin = () => (localWebReady ? gatewayUrl : cloudOrigin());
+
+      const syncRegion = () => {
+        $("region-btn").textContent = cloudRegion === "us" ? "国际区 US" : "中国区 CN";
+      };
+      syncRegion();
+      $("region-btn").onclick = () => {
+        cloudRegion = cloudRegion === "cn" ? "us" : "cn";
+        try { localStorage.setItem("wsx_cloud_region", cloudRegion); } catch {}
+        syncRegion();
+        updateHint();
+      };
 
       if (tauri?.core?.invoke) {
         try {
           const info = await tauri.core.invoke("get_desktop_info");
           gatewayUrl = info.gateway_url;
-          $("setup-ver").textContent = `v${info.version}`;
-          $("rail-ver").textContent = `v${info.version} · 本地免登录`;
+          $("ver").textContent = `v${info.version}`;
         } catch {}
       }
 
-      // ── Persistent Local State (Zero Login Required) ──
-      const loadJson = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } };
-      const saveJson = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
-
-      let engagementCount = loadJson("wsx_local_engagement", 0);
-      let nudgeDismissed = loadJson("wsx_nudge_dismissed", false);
-      let chatMessages = loadJson("wsx_local_chat_v1", [
-        { role: "assistant", content: "你好！我是你的本地 WorkspaceX AI 助手 👋\n现在无需登录即可直接向我提问、在左侧「2D 白板」记录灵感，或在「3D 办公空间」配置你的专属工位。" }
-      ]);
-      let stickies = loadJson("wsx_local_stickies_v1", [
-        { id: "s1", color: "yellow", text: "💡 欢迎使用 2D 白板\n直接在这里修改文字，或点右上角「+ 新增便利贴」，所有内容实时保存在你的电脑上。" },
-        { id: "s2", color: "pink", text: "🚀 本周目标\n1. 用本地 AI 生成方案草稿\n2. 整理成白板卡片\n3. 准备好后一键同步到团队云端" }
-      ]);
-      let selectedSpace = loadJson("wsx_local_space_v1", "focus-studio");
-
-      const SPACES = [
-        { id: "focus-studio", name: "专注工作室", desc: "极简单人桌面 + 2 块数据看板，适合深度思考与写方案", screens: 2 },
-        { id: "innovation-lab", name: "创新共创大厅", desc: "开放式白板墙 + 4 块实时指标屏，适合头脑风暴", screens: 4 },
-        { id: "executive-hub", name: "经营决策室", desc: "全景数据大屏 + 会议圆桌，适合项目复盘与战略对齐", screens: 6 },
-        { id: "ops-warroom", name: "运营指挥中心", desc: "实时监控墙 + 快速语音频道，适合跨团队协同作战", screens: 5 }
-      ];
-
-      const markStepDone = (id) => {
-        const el = $(id);
-        if (el) el.classList.add("done");
+      const updateHint = () => {
+        $("runtime-hint").textContent = localWebReady
+          ? `● 已连接本机 WorkspaceX 真实服务（${gatewayUrl}）`
+          : `● 已连接 WorkspaceX 真实工作台（${cloudOrigin()}）`;
       };
 
-      const showSmartNudge = (reasonTitle, reasonDesc, force = false) => {
-        if (!force && nudgeDismissed) return;
-        $("nudge-title").textContent = reasonTitle;
-        $("nudge-desc").textContent = reasonDesc;
-        $("smart-login-nudge").classList.add("visible");
+      const openRoute = (route) => {
+        window.location.href = `${activeAppOrigin()}${route}`;
       };
 
-      const recordEngagement = (reason) => {
-        engagementCount += 1;
-        saveJson("wsx_local_engagement", engagementCount);
-        if (engagementCount >= 2 && !nudgeDismissed) {
-          showSmartNudge(
-            `✨ 你已在本地完成 ${engagementCount} 次创作！`,
-            `刚才的${reason}已安全保存在本机。免费注册或登录即可跨设备云端同步，解锁旗舰云端大模型与多人实时协作。`
-          );
-        }
-      };
+      document.querySelectorAll(".tile").forEach((el) => {
+        el.onclick = () => openRoute(el.dataset.route);
+      });
+      $("login-btn").onclick = () => openRoute("/login");
 
-      // ── Navigation ──
-      const switchTab = (tab) => {
-        document.querySelectorAll(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
-        document.querySelectorAll(".panel").forEach((p) => p.classList.toggle("active", p.id === `panel-${tab}`));
-      };
-      document.querySelectorAll(".nav-btn").forEach((b) => { b.onclick = () => switchTab(b.dataset.tab); });
-      document.querySelectorAll(".step-pill").forEach((p) => { p.onclick = () => switchTab(p.dataset.goto); });
-
-      $("region-chip").textContent = cloudRegion.toUpperCase();
-      $("region-chip").onclick = () => {
-        cloudRegion = cloudRegion === "cn" ? "us" : "cn";
-        try { localStorage.setItem("wsx_cloud_region", cloudRegion); } catch {}
-        $("region-chip").textContent = cloudRegion.toUpperCase();
-      };
-
-      const openCloudAuth = () => {
-        const target = `${cloudOrigin()}/home`;
-        if (tauri?.core?.invoke) {
-          tauri.core.invoke("open_in_browser", { url: target }).catch(() => { window.location.href = target; });
-        } else {
-          window.open(target, "_blank", "noopener");
-        }
-      };
-      $("rail-cloud-btn").onclick = openCloudAuth;
-      $("nudge-login-btn").onclick = openCloudAuth;
-      $("nudge-later-btn").onclick = () => {
-        nudgeDismissed = true;
-        saveJson("wsx_nudge_dismissed", true);
-        $("smart-login-nudge").classList.remove("visible");
-      };
-      $("btn-upgrade-cloud-ai").onclick = () => showSmartNudge(
-        "✨ 解锁云端旗舰大模型",
-        "登录或免费注册后即可使用云端超强模型、深度研究、访谈分析与全套 AI Skills，同时保留你的本地模型能力。",
-        true
-      );
-      $("btn-invite-board").onclick = () => showSmartNudge(
-        "👥 邀请同事一起编辑白板",
-        "你当前在免登录本地模式。登录并创建团队组织后，即可一键生成邀请链接与同事实时同屏协作。",
-        true
-      );
-      $("btn-enter-3d-multi").onclick = () => showSmartNudge(
-        "🎙️ 进入多人 3D 语音协作大厅",
-        "你的 3D 空间配置已保存在本机。登录后即可带着你的专属 Avatar 与同事实时语音开会。",
-        true
-      );
-
-      // ── Render Chat ──
-      const renderChat = () => {
-        const log = $("chat-log");
-        log.innerHTML = "";
-        for (const m of chatMessages) {
-          const div = document.createElement("div");
-          div.className = `msg ${m.role === "user" ? "user" : "ai"}`;
-          div.textContent = m.content;
-          log.appendChild(div);
-        }
-        log.scrollTop = log.scrollHeight;
-      };
-      renderChat();
-
-      const sendChat = async (text) => {
-        const trimmed = text.trim();
-        if (!trimmed) return;
-        chatMessages.push({ role: "user", content: trimmed });
-        renderChat();
-        $("chat-input").value = "";
-        $("chat-send").disabled = true;
-        markStepDone("step-chat");
-
-        if (ollamaRunning && installedModels.length > 0) {
-          chatMessages.push({ role: "assistant", content: "本地模型思考中…" });
-          renderChat();
-          try {
-            const resp = await fetch(`${gatewayUrl}/_core/models/chat`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                model: activeModel,
-                messages: chatMessages.slice(0, -1).slice(-8),
-              }),
-            }).then((r) => r.json());
-            chatMessages.pop();
-            if (resp.ok && resp.reply) {
-              chatMessages.push({ role: "assistant", content: resp.reply });
-            } else {
-              chatMessages.push({ role: "assistant", content: `本地模型响应异常：${resp.error || "请检查 Ollama"}` });
-            }
-          } catch {
-            chatMessages.pop();
-            chatMessages.push({ role: "assistant", content: "未能连接本机模型服务，你可以在左侧「本地离线模型」一键安装并启动。" });
-          }
-        } else {
-          chatMessages.push({
-            role: "assistant",
-            content: `（离线引导回复）已收到你的想法：「${trimmed}」。\n\n目前本机尚未安装离线模型：点击左侧「本地离线模型」一键安装 qwen3.5:4b 即可完全离线智能问答；或点击左下角登录，直接使用云端旗舰大模型。`
-          });
-        }
-        saveJson("wsx_local_chat_v1", chatMessages);
-        renderChat();
-        $("chat-send").disabled = false;
-        recordEngagement("AI 对话");
-      };
-
-      $("chat-form").onsubmit = (e) => { e.preventDefault(); sendChat($("chat-input").value); };
-      document.querySelectorAll(".prompt-chip").forEach((c) => { c.onclick = () => sendChat(c.textContent); });
-
-      // ── Render 2D Whiteboard ──
-      const renderBoard = () => {
-        const stage = $("board-stage");
-        stage.innerHTML = "";
-        const colors = ["yellow", "pink", "blue"];
-        stickies.forEach((s, idx) => {
-          const card = document.createElement("div");
-          card.className = `sticky ${s.color || colors[idx % 3]}`;
-          const ta = document.createElement("textarea");
-          ta.value = s.text;
-          ta.oninput = () => {
-            s.text = ta.value;
-            saveJson("wsx_local_stickies_v1", stickies);
-            markStepDone("step-board");
-          };
-          card.appendChild(ta);
-          stage.appendChild(card);
-        });
-        $("badge-notes").textContent = `${stickies.length} 张`;
-      };
-      renderBoard();
-      $("btn-add-sticky").onclick = () => {
-        const colors = ["yellow", "pink", "blue"];
-        stickies.push({
-          id: `s-${Date.now()}`,
-          color: colors[stickies.length % 3],
-          text: "新灵感卡片…（自动离线保存）",
-        });
-        saveJson("wsx_local_stickies_v1", stickies);
-        renderBoard();
-        markStepDone("step-board");
-        recordEngagement("白板便利贴");
-      };
-
-      // ── Render 3D Spaces ──
-      const renderSpaces = () => {
-        const grid = $("space-grid");
-        grid.innerHTML = "";
-        SPACES.forEach((sp) => {
-          const card = document.createElement("div");
-          card.className = `space-card ${selectedSpace === sp.id ? "selected" : ""}`;
-          card.innerHTML = `<div style="font-weight:700;margin-bottom:4px;">${sp.name} ${selectedSpace === sp.id ? "✓" : ""}</div><div style="font-size:12px;color:var(--muted);margin-bottom:8px;">${sp.desc}</div><div style="font-size:11px;color:var(--accent);font-weight:600;">已配置 ${sp.screens} 块可视化数据屏</div>`;
-          card.onclick = () => {
-            selectedSpace = sp.id;
-            saveJson("wsx_local_space_v1", selectedSpace);
-            renderSpaces();
-            markStepDone("step-space");
-            recordEngagement("3D 空间配置");
-          };
-          grid.appendChild(card);
-        });
-      };
-      renderSpaces();
-
-      // ── Local Model Detection & 1-Click Install ──
-      const pullModel = async (modelName, statusEl, btnEl) => {
-        const orig = btnEl.textContent;
-        btnEl.disabled = true;
-        btnEl.textContent = `正在下载 ${modelName}（请稍候）…`;
-        if (statusEl) statusEl.textContent = `正在通过本机 Ollama 拉取 ${modelName}，完成后将自动就绪…`;
-        try {
-          const r = await fetch(`${gatewayUrl}/_core/models/pull`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ model: modelName }),
-          }).then((x) => x.json());
-          if (r.ok) {
-            if (statusEl) statusEl.textContent = `✅ ${modelName} 安装完成！现在可以离线自由对话了。`;
-            await refreshModels(true);
-            $("setup-overlay").classList.add("hidden");
-          } else {
-            if (statusEl) statusEl.textContent = `安装未完成：${r.error || "请确认本机已安装并启动 Ollama"}`;
-          }
-        } catch {
-          if (statusEl) statusEl.textContent = "无法连接本机 Ollama，请先安装并启动 Ollama，或直接跳过先体验工作台。";
-        } finally {
-          btnEl.disabled = false;
-          btnEl.textContent = orig;
-        }
-      };
-
-      const refreshModels = async (silent = false) => {
+      // 1. 检测本机离线模型（Ollama）
+      const checkModels = async () => {
         try {
           const st = await fetch(`${gatewayUrl}/_core/models/status`).then((r) => r.json());
-          ollamaRunning = Boolean(st.ollama_running);
-          installedModels = Array.isArray(st.models) ? st.models : [];
-          if (installedModels.length > 0) {
-            activeModel = installedModels.find((m) => m.startsWith("qwen")) || installedModels[0];
-            markStepDone("step-model");
-            $("badge-model").textContent = "已就绪";
-            $("badge-model").classList.add("ok");
-            $("chat-model-label").textContent = `当前本地离线模型：${activeModel}（完全离线 · 隐私不出本机）`;
-            $("models-detail-box").textContent = `✅ 本机 Ollama 运行中，已安装 ${installedModels.length} 个离线模型：${installedModels.join("、")}`;
-            if (!silent) {
-              $("setup-title").textContent = "本机离线 AI 已就绪 ✓";
-              $("model-status-box").textContent = `已检测到你电脑上的离线模型：${installedModels.join("、")}。马上开始零登录体验！`;
-              $("setup-primary-btn").textContent = "立即开始使用 WorkspaceX →";
-              $("setup-primary-btn").onclick = () => $("setup-overlay").classList.add("hidden");
-              $("setup-skip-btn").style.display = "none";
-              setTimeout(() => $("setup-overlay").classList.add("hidden"), 1100);
-            }
-          } else if (ollamaRunning) {
-            $("badge-model").textContent = "待安装";
-            $("chat-model-label").textContent = "本地引擎已就绪 · 建议一键安装 qwen3.5:4b 离线模型";
-            $("models-detail-box").textContent = "✅ 检测到本机 Ollama 已启动，尚未下载离线模型。点击下方按钮一键安装。";
-            if (!silent) {
-              $("setup-title").textContent = "安装推荐离线模型，马上开始使用";
-              $("model-status-box").textContent = "已检测到本机 Ollama 引擎。推荐安装轻量离线模型 qwen3.5:4b（约 2.5 GB），断网也能流畅对话。";
-              $("setup-primary-btn").textContent = "一键安装 qwen3.5:4b 并开始";
-              $("setup-primary-btn").onclick = () => pullModel("qwen3.5:4b", $("model-status-box"), $("setup-primary-btn"));
-            }
+          const bar = $("model-bar");
+          const msg = $("model-msg");
+          const actionBtn = $("model-action-btn");
+          const recheckBtn = $("model-recheck-btn");
+          if (st.ollama_running && Array.isArray(st.models) && st.models.length > 0) {
+            bar.classList.add("ok");
+            msg.textContent = `✅ 本机离线模型已就绪（${st.models.slice(0, 3).join("、")}${st.models.length > 3 ? ` 等 ${st.models.length} 个` : ""}）`;
+            actionBtn.style.display = "none";
+            recheckBtn.style.display = "none";
+          } else if (st.ollama_running) {
+            bar.classList.remove("ok");
+            msg.textContent = "检测到本机 Ollama 已启动，建议一键安装推荐离线模型 qwen3.5:4b（不装也可直接体验下方功能）";
+            actionBtn.style.display = "inline-block";
+            actionBtn.textContent = "一键安装 qwen3.5:4b";
+            actionBtn.onclick = async () => {
+              actionBtn.disabled = true;
+              actionBtn.textContent = "正在下载 qwen3.5:4b…";
+              try {
+                await fetch(`${gatewayUrl}/_core/models/pull`, {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ model: "qwen3.5:4b" }),
+                });
+                await checkModels();
+              } finally {
+                actionBtn.disabled = false;
+              }
+            };
           } else {
-            $("badge-model").textContent = "未安装";
-            $("chat-model-label").textContent = "免登录体验模式 · 安装本地 Ollama 即可离线 AI 对话";
-            $("models-detail-box").textContent = "未检测到本机 Ollama 服务。你可以先直接体验 2D 白板与 3D 空间，或点击下载 Ollama（ollama.com）开启完全离线 AI。";
-            if (!silent) {
-              $("setup-title").textContent = "安装本地离线模型（或直接开始体验）";
-              $("model-status-box").textContent = "未检测到本机 Ollama 引擎。安装 Ollama 后可一键拉取离线模型；你也可以先跳过，立刻体验 2D 白板与 3D 空间。";
-              $("setup-primary-btn").textContent = "下载本地模型引擎 (Ollama)";
-              $("setup-primary-btn").onclick = () => {
-                const url = "https://ollama.com/download";
-                if (tauri?.core?.invoke) tauri.core.invoke("open_in_browser", { url }).catch(() => window.open(url, "_blank"));
-                else window.open(url, "_blank", "noopener");
-                $("setup-recheck-btn").style.display = "inline-block";
-              };
-            }
+            bar.classList.remove("ok");
+            msg.textContent = "未检测到本机 Ollama（安装后可完全断网运行本地大模型；现在也可直接点击下方真实功能免登录体验）";
+            actionBtn.style.display = "inline-block";
+            actionBtn.textContent = "下载本地引擎 Ollama";
+            actionBtn.onclick = () => {
+              const url = "https://ollama.com/download";
+              if (tauri?.core?.invoke) tauri.core.invoke("open_in_browser", { url }).catch(() => window.open(url, "_blank"));
+              else window.open(url, "_blank", "noopener");
+              recheckBtn.style.display = "inline-block";
+            };
+            recheckBtn.onclick = checkModels;
           }
         } catch {
-          $("setup-overlay").classList.add("hidden");
+          $("model-msg").textContent = "离线模型检测完成，点击下方任意模块即可免登录进入真实 WorkspaceX";
         }
       };
 
-      $("setup-skip-btn").onclick = () => {
-        saveJson("wsx_setup_seen_v1", true);
-        $("setup-overlay").classList.add("hidden");
-      };
-      $("setup-recheck-btn").onclick = () => refreshModels(false);
-      $("btn-refresh-models").onclick = () => refreshModels(true);
-      document.querySelectorAll(".pull-model-btn").forEach((btn) => {
-        btn.onclick = () => pullModel(btn.dataset.model, $("models-detail-box"), btn);
-      });
-
-      // 非首次打开且已看过引导，则直接进工作台，不重复弹窗
-      const setupSeen = loadJson("wsx_setup_seen_v1", false);
-      if (setupSeen) {
-        $("setup-overlay").classList.add("hidden");
-        await refreshModels(true);
-      } else {
-        await refreshModels(false);
-        saveJson("wsx_setup_seen_v1", true);
-      }
-
-      // 静默检查版本更新
-      try {
-        const u = await fetch(`${gatewayUrl}/_core/update-check`).then((r) => r.json());
-        if (u?.ok) {
-          $("update-hint").textContent = u.update_available ? `有新版 v${u.latest_version}` : `已是最新 v${u.current_version}`;
+      // 2. 检测本机 WorkspaceX Web 服务是否运行
+      const checkLocalWeb = async () => {
+        try {
+          const st = await fetch(`${gatewayUrl}/_core/status`).then((r) => r.json());
+          localWebReady = st.boot_stage === "ready";
+        } catch {
+          localWebReady = false;
         }
-      } catch {}
+        updateHint();
+      };
+
+      await Promise.all([checkModels(), checkLocalWeb()]);
     })();
   </script>
 </body>
