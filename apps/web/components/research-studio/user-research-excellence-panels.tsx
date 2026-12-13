@@ -142,7 +142,7 @@ export function ResearchInsightBoard({ insights }: { insights: readonly InsightB
             type="button"
             data-testid="insight-board-reset-filters"
             onClick={resetFilters}
-            className="mt-2 rounded-md border border-border px-3 py-1 text-xs font-medium text-foreground hover:bg-muted"
+            className="mt-2 rounded-md border border-border px-3 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted"
           >
             Reset filters
           </button>
@@ -161,7 +161,7 @@ export function ResearchInsightBoard({ insights }: { insights: readonly InsightB
                         {item.confidenceTier} · {item.confidenceScore}
                       </span>
                       {item.simulatedOnly && (
-                        <span data-testid={`insight-simulated-badge-${item.id}`} className="rounded bg-amber-500/15 px-2 py-0.5 font-medium text-amber-700 dark:text-amber-300">
+                        <span data-testid={`insight-simulated-badge-${item.id}`} className="rounded bg-muted px-2 py-0.5 font-medium text-warning">
                           Simulated evidence
                         </span>
                       )}
@@ -172,7 +172,7 @@ export function ResearchInsightBoard({ insights }: { insights: readonly InsightB
                       type="button"
                       data-testid={`insight-copy-${item.id}`}
                       onClick={() => { void copyInsight(item); }}
-                      className="rounded-md border border-border px-2.5 py-1 text-xs hover:bg-muted"
+                      className="rounded-md border border-border px-2.5 py-1 text-xs transition-colors hover:bg-muted"
                     >
                       {copiedId === item.id ? "Copied" : "Copy"}
                     </button>
@@ -181,7 +181,7 @@ export function ResearchInsightBoard({ insights }: { insights: readonly InsightB
                       aria-expanded={open}
                       data-testid={`insight-toggle-quotes-${item.id}`}
                       onClick={() => setExpandedQuotes((prev) => ({ ...prev, [item.id]: !open }))}
-                      className="rounded-md border border-border px-2.5 py-1 text-xs hover:bg-muted"
+                      className="rounded-md border border-border px-2.5 py-1 text-xs transition-colors hover:bg-muted"
                     >
                       {open ? "Hide quotes" : `Quotes (${item.quotes.length})`}
                     </button>
@@ -248,7 +248,7 @@ export function ResearchPreflightPanel({
           <span data-testid="preflight-error-count" className="rounded bg-destructive/10 px-2 py-0.5 text-xs text-destructive">
             {errors.length} blocking
           </span>
-          <span data-testid="preflight-warning-count" className="rounded bg-amber-500/10 px-2 py-0.5 text-xs text-amber-700 dark:text-amber-300">
+          <span data-testid="preflight-warning-count" className="rounded bg-muted px-2 py-0.5 text-xs text-warning">
             {warnings.length} warnings
           </span>
         </div>
@@ -258,7 +258,7 @@ export function ResearchPreflightPanel({
             data-testid="preflight-launch-btn"
             disabled={errors.length > 0}
             onClick={onLaunch}
-            className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground disabled:opacity-50"
+            className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground disabled:bg-disabled disabled:text-disabled-foreground"
           >
             Launch study
           </button>
@@ -266,13 +266,13 @@ export function ResearchPreflightPanel({
       </div>
 
       {containsSimulatedExperts && (
-        <p data-testid="preflight-simulated-notice" className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
+        <p data-testid="preflight-simulated-notice" className="rounded-md border border-border bg-muted px-3 py-2 text-xs text-warning">
           This panel includes simulated digital experts; generated findings will carry a simulated-evidence disclosure.
         </p>
       )}
 
       {issues.length === 0 ? (
-        <p data-testid="preflight-all-clear" className="text-xs text-emerald-700 dark:text-emerald-300">
+        <p data-testid="preflight-all-clear" className="text-xs text-success">
           All pre-flight quality checks passed. Ready to launch.
         </p>
       ) : (
@@ -290,7 +290,7 @@ export function ResearchPreflightPanel({
                   type="button"
                   data-testid={`preflight-jump-${issue.id}`}
                   onClick={() => onJumpToTarget(issue.targetId!)}
-                  className="shrink-0 rounded border border-border px-2 py-0.5 text-xs hover:bg-muted"
+                  className="shrink-0 rounded border border-border px-2 py-0.5 text-xs transition-colors hover:bg-muted"
                 >
                   Jump
                 </button>

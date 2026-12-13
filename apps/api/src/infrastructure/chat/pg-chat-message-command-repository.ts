@@ -364,6 +364,9 @@ export class PgPublishedAgentReader implements PublishedAgentReader, DefaultAgen
 
   resolvePublished(orgId: OrgId, agentId: string, viewerUserId?: string): Promise<PublishedAgentSnapshot | null> {
     return this.db.withTenant(orgId, async (s) => {
+      if (viewerUserId) {
+        await s.query("SELECT set_config('app.current_user_id', $1, true)", [viewerUserId]);
+      }
       const tables = await s.query<{ ready: boolean }>(
         "SELECT to_regclass($1) IS NOT NULL AND to_regclass($2) IS NOT NULL AS ready",
         [`${this.schema}.agents`, `${this.schema}.agent_versions`],
@@ -415,8 +418,11 @@ export class PgPublishedAgentReader implements PublishedAgentReader, DefaultAgen
    * 同一个 JOIN 形状（enabled + published_at 非空），保证解析出来的 id 回头喂给
    * `resolvePublished` 必然命中——不会推荐一个自己都跑不了的默认。
    */
-  resolveDefaultAgentId(orgId: OrgId): Promise<string | null> {
+  resolveDefaultAgentId(orgId: OrgId, viewerUserId?: string): Promise<string | null> {
     return this.db.withTenant(orgId, async (s) => {
+      if (viewerUserId) {
+        await s.query("SELECT set_config('app.current_user_id', $1, true)", [viewerUserId]);
+      }
       const tables = await s.query<{ ready: boolean }>(
         "SELECT to_regclass($1) IS NOT NULL AND to_regclass($2) IS NOT NULL AS ready",
         [`${this.schema}.agents`, `${this.schema}.agent_versions`],
