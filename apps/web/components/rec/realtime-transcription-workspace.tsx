@@ -184,13 +184,21 @@ function TranscriptionSession({
   const [scrolledAway, setScrolledAway] = React.useState(false);
   const [searchQuery, setSearchQuery] = React.useState("");
   const [elapsedMs, setElapsedMs] = React.useState(0);
+  const elapsedRef = React.useRef(0);
   React.useEffect(() => {
     if (streamState !== "recording") {
-      if (streamState === "idle") setElapsedMs(0);
+      if (streamState === "idle") {
+        elapsedRef.current = 0;
+        setElapsedMs(0);
+      }
       return;
     }
-    const startedAt = Date.now() - elapsedMs;
-    const timer = window.setInterval(() => setElapsedMs(Date.now() - startedAt), 1000);
+    const startedAt = Date.now() - elapsedRef.current;
+    const timer = window.setInterval(() => {
+      const next = Date.now() - startedAt;
+      elapsedRef.current = next;
+      setElapsedMs(next);
+    }, 1000);
     return () => window.clearInterval(timer);
   }, [streamState]);
   const transcriptStats = React.useMemo(() => computeTranscriptStats(copyText), [copyText]);
@@ -433,7 +441,7 @@ function TranscriptionSession({
                   {searchQuery.trim()
                     ? searchResult.parts.map((part, i) =>
                         part.match
-                          ? <mark key={i} className="rounded bg-amber-300/60 px-0.5 text-foreground dark:bg-amber-500/40">{part.text}</mark>
+                          ? <mark key={i} className="rounded bg-accent px-0.5 text-accent-foreground">{part.text}</mark>
                           : <React.Fragment key={i}>{part.text}</React.Fragment>,
                       )
                     : session.content}
