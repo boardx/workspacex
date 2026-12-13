@@ -11,7 +11,7 @@
 export const WORKSPACEX_FILES_BASE_URL = "https://files.workspacex.cn/workspacex";
 export const WORKSPACEX_UPDATE_MANIFEST_URL = `${WORKSPACEX_FILES_BASE_URL}/latest.json`;
 export const WORKSPACEX_CURRENT_VERSION =
-  process.env.NEXT_PUBLIC_APP_VERSION?.trim() || "0.3.14";
+  process.env.NEXT_PUBLIC_APP_VERSION?.trim() || "0.3.16";
 
 export interface PlatformDownloadInfo {
   version: string;

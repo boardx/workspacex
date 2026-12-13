@@ -73,7 +73,53 @@
       font-weight: 600;
       cursor: pointer;
     }
-    .ver { font-size: 11.5px; color: var(--muted); font-family: ui-monospace, monospace; }
+    .ver-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: var(--muted-bg);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text);
+      font-family: ui-monospace, monospace;
+      cursor: pointer;
+    }
+    .ver-pill.has-update {
+      background: linear-gradient(135deg, var(--accent-2), var(--accent));
+      border-color: transparent;
+      color: #fff;
+      box-shadow: 0 6px 18px rgba(236, 72, 153, 0.35);
+    }
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: #ef4444;
+      box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.25);
+      display: none;
+    }
+    .ver-pill.has-update .pulse-dot {
+      display: inline-block;
+      background: #fef08a;
+      box-shadow: 0 0 0 3px rgba(254, 240, 138, 0.35);
+    }
+    .update-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 12px 16px;
+      border-radius: 14px;
+      margin-bottom: 16px;
+      background: linear-gradient(135deg, rgba(249, 115, 22, 0.14), rgba(236, 72, 153, 0.16));
+      border: 1.5px solid var(--accent);
+      font-size: 13px;
+    }
+    .update-banner.visible { display: flex; }
 
     .model-bar {
       display: flex;
@@ -152,8 +198,21 @@
       <img class="brand-logo" src="./logo.webp" alt="WorkspaceX" width="113" height="30" />
       <div class="meta">
         <button id="region-btn" class="chip" type="button" title="切换云端区域">中国区 CN</button>
-        <span id="ver" class="ver">v0.3.16</span>
+        <button id="ver-pill" class="ver-pill" type="button" title="点击立即检查更新">
+          <span class="pulse-dot" aria-hidden="true"></span>
+          <span id="ver">当前版本 v0.3.16</span>
+        </button>
+        <button id="check-update-btn" class="chip" type="button">检查更新</button>
       </div>
+    </div>
+
+    <!-- 显眼的新版本更新提示横幅（检测到新版本时自动高亮弹出） -->
+    <div id="update-banner" class="update-banner" role="alert">
+      <div>
+        <div id="update-banner-title" style="font-weight:700;">🔔 发现新版本！</div>
+        <div id="update-banner-notes" style="font-size:12px;color:var(--muted);margin-top:2px;"></div>
+      </div>
+      <button id="update-download-btn" class="btn btn-primary" type="button">立即下载更新 →</button>
     </div>
 
     <!-- 步骤 1：自动检测并引导安装本机离线模型（不阻断使用） -->
@@ -235,9 +294,45 @@
         try {
           const info = await tauri.core.invoke("get_desktop_info");
           gatewayUrl = info.gateway_url;
-          $("ver").textContent = `v${info.version}`;
+          $("ver").textContent = `当前版本 v${info.version}`;
         } catch {}
       }
+
+      // 0. 自动检测更新（启动立即检测 + 每 30 分钟自动检测 + 支持手动点击）
+      const checkUpdate = async (manual = false) => {
+        const btn = $("check-update-btn");
+        if (manual) btn.textContent = "检测中…";
+        try {
+          const u = await fetch(`${gatewayUrl}/_core/update-check`).then((r) => r.json());
+          const pill = $("ver-pill");
+          const banner = $("update-banner");
+          if (u && u.ok && u.update_available) {
+            pill.classList.add("has-update");
+            $("ver").textContent = `v${u.current_version} · 发现新版本 v${u.latest_version}`;
+            $("update-banner-title").textContent = `🔔 发现新版本 v${u.latest_version}（当前 v${u.current_version}），建议立即更新`;
+            $("update-banner-notes").textContent = u.notes || "包含最新体验优化与问题修复。";
+            banner.classList.add("visible");
+            const dlUrl = u.download_url || "https://workspacex.cn/#download";
+            $("update-download-btn").onclick = () => {
+              if (tauri?.core?.invoke) tauri.core.invoke("open_in_browser", { url: dlUrl }).catch(() => window.open(dlUrl, "_blank"));
+              else window.open(dlUrl, "_blank", "noopener");
+            };
+            btn.textContent = "有新版本";
+          } else if (u && u.ok) {
+            pill.classList.remove("has-update");
+            banner.classList.remove("visible");
+            $("ver").textContent = `当前版本 v${u.current_version}（最新）`;
+            btn.textContent = manual ? "已是最新 ✓" : "检查更新";
+          } else {
+            btn.textContent = "检查更新";
+          }
+        } catch {
+          btn.textContent = "检查更新";
+        }
+      };
+      $("check-update-btn").onclick = () => checkUpdate(true);
+      $("ver-pill").onclick = () => checkUpdate(true);
+      setInterval(() => checkUpdate(false), 30 * 60 * 1000);
 
       const updateHint = () => {
         $("runtime-hint").textContent = localWebReady
@@ -315,7 +410,7 @@
         updateHint();
       };
 
-      await Promise.all([checkModels(), checkLocalWeb()]);
+      await Promise.all([checkModels(), checkLocalWeb(), checkUpdate(false)]);
     })();
   </script>
 </body>
