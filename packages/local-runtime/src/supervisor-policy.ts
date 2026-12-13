@@ -1,36 +1,38 @@
 /**
- * 子进程意外退出之后怎么办——**纯策略，不碰进程**，所以能被直接取证。
+ * Policy for unexpected child-process exits — **pure policy, no process I/O**, directly testable.
  *
- * ## 为什么需要这个
- * 2026-09-23 实测：`startManaged` 启动的每一个本地服务（API / deep-agent / 技能沙箱 /
- * 语音网关 / Ollama）**挂掉之后既不会被拉起，也不会告诉任何人**，只往日志里写一行。
- * 用户看到的是界面永远停在「正在思考」——这正是离线应用十大缺陷里的第 3 条，
- * 也是本地大模型应用这一类里最常见的形状（「下载说成功了、加载什么都不说、应用现在卡住了」）。
+ * ## Why this is needed
+ * Verified 2026-09-23: every local service spawned by `startManaged` (API / deep-agent /
+ * skill-sandbox / ASR gateway / Ollama) **neither restarted nor notified anyone on crash**,
+ * writing only a single log line. Users saw the UI stuck on "Thinking..." forever — defect #3 in
+ * the top-10 offline app failures and the most common local-LLM failure mode.
  *
- * ## 为什么不是「无脑重启」
- * 一个起不来的服务被无限重启，症状会从「卡住」变成「一边卡住一边烧 CPU」，更难诊断。
- * 所以：**窗口内有限次重启 + 退避，超了就停手并如实说**。
- * 「停手」比「继续试」更重要——用户需要知道这台机器上有个东西是坏的。
+ * ## Why not blind infinite restarts
+ * Restarting a broken service forever turns "stuck" into "stuck while burning CPU" and obscures
+ * diagnosis. Instead: **bounded restarts within a window + backoff, then give up and say so
+ * honestly**. Giving up clearly matters more than retrying forever — the user needs to know
+ * something on their machine is broken.
  *
- * ## 为什么退避是确定的而不是随机的
- * 单机上没有惊群问题，随机退避只会让「它到底会不会再试一次」变得不可预测。
- * 诊断一个本地应用时，可预测比分散负载重要。
+ * ## Why deterministic backoff instead of jitter
+ * Single-machine apps have no thundering-herd problem; random jitter only makes "will it retry
+ * again?" unpredictable. Predictability beats load spreading when diagnosing a local app.
  */
 
 export interface RestartWindow {
-  /** 窗口长度：超过这个时间的历史退出不算数。 */
+  /** Window length: exits older than this do not count. */
   readonly windowMs: number;
-  /** 窗口内最多重启几次。 */
+  /** Maximum restarts allowed within the window. */
   readonly maxRestarts: number;
-  /** 第 n 次重启前等多久（n 从 1 开始）。 */
+  /** Delay before the n-th restart (1-indexed). */
   readonly backoffMs: readonly number[];
 }
 
 /**
- * 默认策略：60 秒窗口内最多 3 次，间隔 1s / 3s / 8s。
+ * Default policy: at most 3 restarts in 60 s, with 1 s / 3 s / 8 s backoff.
  *
- * 三次是有理由的：本地服务起不来的常见原因是端口被占、数据目录被锁、依赖还没就绪，
- * 前两者重启一次就会再撞一次，第三种等几秒就好了。三次之后还不行，就不是等能解决的。
+ * Why 3: common local startup failures are port conflicts, locked data dir, or unready
+ * dependencies. The first two fail identically on retry; the third clears within seconds. If it
+ * still fails after 3 attempts, waiting longer will not fix it.
  */
 export const DEFAULT_RESTART_WINDOW: RestartWindow = {
   windowMs: 60_000,
@@ -48,9 +50,9 @@ export type RestartDecision =
   | { readonly action: "give-up"; readonly reason: string };
 
 /**
- * 决定这次意外退出之后做什么。
+ * Decide what to do after an unexpected exit.
  *
- * `history` 是**含本次**的退出记录，调用方负责把本次也加进去——这样这个函数没有隐藏状态。
+ * `history` **includes the current exit** (caller appends it first), keeping this function stateless.
  */
 export function decideRestart(
   history: readonly ExitRecord[],
@@ -58,7 +60,7 @@ export function decideRestart(
   w: RestartWindow = DEFAULT_RESTART_WINDOW,
 ): RestartDecision {
   const recent = history.filter((e) => now - e.at <= w.windowMs);
-  const attempt = recent.length;                       // 本次已在 history 里
+  const attempt = recent.length;                       // Current exit is already in history
   if (attempt > w.maxRestarts) {
     return {
       action: "give-up",
@@ -70,10 +72,10 @@ export function decideRestart(
 }
 
 /**
- * 说给用户听的那句话。**三段：发生了什么、对你意味着什么、你现在能做什么。**
+ * User-facing failure copy. **Three parts: what happened, what it means for you, what you can do now.**
  *
- * 不出现 exit code、ECONNREFUSED、EOF 这类词——它们对用户不构成信息，
- * 只会让人觉得自己没资格用这个软件。技术细节在日志里，日志可以一键导出。
+ * Never mention exit codes, ECONNREFUSED, or EOF — they convey no useful action to users and
+ * alienate them. Technical details belong in exportable logs.
  */
 export function describeServiceFailure(
   service: string,
@@ -96,7 +98,7 @@ export function describeServiceFailure(
   };
 }
 
-/** 服务名要说人话——用户不认得 `deep-agent`。 */
+/** Plain-language service names — users do not know what `deep-agent` is. */
 export const SERVICE_LABELS: Readonly<Record<string, string>> = {
   api: "本地服务",
   "deep-agent": "智能体运行时",
@@ -107,7 +109,7 @@ export const SERVICE_LABELS: Readonly<Record<string, string>> = {
   web: "界面服务",
 };
 
-/** 某个服务挂了，用户具体会看到什么失效——这句话决定了他要不要现在处理。 */
+/** Concrete user-visible impact when a service is down — helps users decide whether to act now. */
 export const SERVICE_IMPACT: Readonly<Record<string, string>> = {
   api: "在这期间，打开的页面会读不到数据。",
   "deep-agent": "在这期间，发给 AI 的消息不会有回复。",

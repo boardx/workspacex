@@ -10,7 +10,7 @@
  * all TCP clients. psycopg (the deep-agent service) talks in two round trips: Parse+Describe+
  * Sync, then Bind+Execute+Sync. Between those, another client's Parse replaces the unnamed
  * statement and the second round trip fails with "unnamed prepared statement does not
- * exist" (Mac实测, issue #3716). Named statements collide the same way ("_pg3_0" exists).
+ * exist" (measured on Mac, issue #3716). Named statements collide the same way ("_pg3_0" exists).
  *
  * ## What this does instead
  *
@@ -22,7 +22,7 @@
  *      Within one round trip the messages arrive in one TCP packet but are enqueued one by
  *      one (PGLiteSocketHandler awaits each), so between Bind and Execute the owner's queue
  *      is momentarily empty; releasing there let another client's Query destroy the unnamed
- *      portal ("portal \"\" does not exist", Mac实测 2026-09-17). A client that goes quiet
+ *      portal ("portal \"\" does not exist", measured on Mac, 2026-09-17). A client that goes quiet
  *      while owning the backend loses it after `ownerIdleMs` (a bug guard, not a normal path).
  *   2. Namespacing: named prepared statements and named portals are rewritten per client
  *      (`h<id>.<name>`) in Parse, Bind, Describe, Close and Execute, so two connections that
@@ -183,7 +183,7 @@ export class SessionAwareQueryQueue {
         const tracker = new BackendMessageTracker();
         // Flush ('H') and Terminate ('X') are never answered with ReadyForQuery; a lone Flush
         // (psycopg after COMMIT) must not put the owner into "waiting for Z" -- it held the
-        // backend for the whole idle guard (Mac实测 2026-09-17, why=awaitingReady types=H).
+        // backend for the whole idle guard (measured on Mac, 2026-09-17, why=awaitingReady types=H).
         if (type !== 0x48 /* H */ && type !== 0x58 /* X */) this.ownerAwaitingReady = true;
         try {
           await this.db.runExclusive(async () => {
@@ -205,7 +205,7 @@ export class SessionAwareQueryQueue {
         // Terminate ('X') gets no reply at all (PGlite returns nothing), so it can never produce
         // a ReadyForQuery: treat it as the end of the client's session. pg-pool sends it when it
         // reaps an idle connection; without this the backend stayed with the dead connection
-        // for the whole idle guard (Mac实测 2026-09-17, "last sql: COMMIT" then 5 s stall).
+        // for the whole idle guard (measured on Mac, 2026-09-17, "last sql: COMMIT" then 5 s stall).
         const sawReady = tracker.lastCompleteType === READY_FOR_QUERY || type === 0x58 /* X */;
         if (type === 0x58) this.pendingUnnamedParse.delete(item.handlerId);
         if (sawReady) this.ownerAwaitingReady = false;
@@ -230,7 +230,7 @@ function sleep(ms: number): Promise<void> {
  * `type(1) length(4, includes itself) body`; PGlite streams them in fixed-size chunks, so a
  * chunk boundary can split a message (a large result set does this on every run). A per-chunk
  * "does it end with Z" check then misses the ReadyForQuery and the owner is only released by
- * the idle guard -- 5 s during which every other connection times out (Mac实测 2026-09-17).
+ * the idle guard -- 5 s during which every other connection times out (measured on Mac, 2026-09-17).
  */
 export class BackendMessageTracker {
   /** type of the last message whose bytes have fully arrived */

@@ -1,24 +1,27 @@
 /**
- * 本地形态下**哪些能力不可用、为什么、用户能做什么** —— 唯一事实源。
+ * Single source of truth for **which capabilities are unavailable in Local mode, why, and what
+ * the user can do about it**.
  *
- * ## 为什么必须收敛成一份
+ * ## Why this must be consolidated into one file
  *
- * 在此之前，这件事散在至少四处：PROP §1.3 的表格、`docs/deployment/LOCAL-DESKTOP.md` 的
- * 「已知偏差」、`up()` 里几句 `warnings.push(...)`、以及 `doctor` 里几句 `findings.push(...)`
- * ——后两者还各自用**字符串前缀**判断某条发现算不算致命（`findings.every(f =>
- * f.startsWith("未找到 Ollama") || ...)`）。四份副本，而且其中两份的判据是文案本身：
- * 改一句话就会改变程序的行为。本项目已五次因「同一事实声明在两处」而漂移。
+ * Previously this lived in at least four places: the table in PROP §1.3, "Known deviations" in
+ * `docs/deployment/LOCAL-DESKTOP.md`, several `warnings.push(...)` calls in `up()`, and several
+ * `findings.push(...)` calls in `doctor` — and the latter two used **string prefixes** to decide
+ * whether a finding was fatal (`findings.every(f => f.startsWith("...") || ...)`). Four copies,
+ * two of which coupled program behavior to UI copy: editing a sentence changed control flow.
+ * This repo has already drifted five times from declaring the same fact in two places.
  *
- * 更要紧的是它对用户的意义。本地版对缺失能力的承诺是**如实标注，不静默失败**
- * （PROP §5 最后一条）。要做到这件事，必须先有一份「缺什么」的机器可读清单——
- * 散文做不到，`warnings.push` 里的一句中文也做不到。
+ * More importantly, Local mode promises to **label missing capabilities honestly rather than
+ * failing silently** (PROP §5, last item). Doing so requires a machine-readable inventory of
+ * what is missing — prose cannot do that, nor can ad-hoc strings in `warnings.push`.
  *
- * ## 这份清单与 parity.ts 的关系
+ * ## Relationship with parity.ts
  *
- * `parity.ts` 回答「这个环境变量本地为什么没有」，其中 `unavailable-locally` 那一档说的是
- * 「缺它 = 某条能力关掉了」。**那一档的每一个变量都必须在这里被某条能力认领**，由
- * `test/capabilities.test.ts` 机械核对。于是新增一个供应商形态的配置项时，写下它的人
- * 要么承认它对本地版没影响，要么必须在这里给用户一句能看懂的话——没有第三条路。
+ * `parity.ts` explains why an env var is absent locally, and its `unavailable-locally` tier means
+ * "missing this = a capability is disabled". **Every variable in that tier must be claimed by a
+ * capability here**, enforced mechanically by `test/capabilities.test.ts`. Adding a new
+ * vendor-shaped config var forces the author either to acknowledge it does not affect Local mode
+ * or to write a user-facing explanation here — there is no third path.
  */
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -26,32 +29,33 @@ import { paths, type LocalConfig } from "./config";
 import { BILLING_PAYMENT_ENV_KEYS, LOCAL_ENV_PARITY } from "./parity";
 
 export type CapabilityState =
-  /** 这台机器上根本没有这条能力的实现（供应商形态，或第一版不随包）。 */
+  /** No implementation exists on this machine (vendor-only, or not bundled in v1). */
   | "unavailable"
-  /** 有实现，但比云端弱；必须如实标注等级，不能假装一样。 */
+  /** Implemented, but weaker than cloud; must be labeled honestly rather than pretending parity. */
   | "degraded"
-  /** 缺的是一件本机可补的东西（模型、运行时、扩展包），补完就有。 */
+  /** Missing a locally installable component (model, runtime, add-on); works once installed. */
   | "needs-install";
 
 export interface LocalCapability {
   readonly id: string;
   readonly label: string;
   readonly state: CapabilityState;
-  /** 为什么是这个状态。一句话，面向用户，不引术语。 */
+  /** Why it is in this state. One user-facing sentence without jargon. */
   readonly because: string;
-  /** 用户可以做什么。`needs-install` 必须给出确切命令；其余给出「连接云端后可用」之类的实话。 */
+  /** What the user can do. `needs-install` must give an exact command; others state plainly e.g. "available when connected to cloud". */
   readonly remedy: string;
   /**
-   * 认领 `parity.ts` 里 `unavailable-locally` 档的哪些环境变量。
-   * 空数组 = 这条能力的缺失不是由某个配置项缺失表达的（沙箱等级、原生会话）。
+   * Which `unavailable-locally` env vars from `parity.ts` this capability claims.
+   * Empty array = absence is not represented by a missing env var (e.g. sandbox level, native sessions).
    */
   readonly envKeys: readonly string[];
 }
 
 /**
- * 与部署无关的那一部分：无论这台机器装了什么，本地版都没有这些。
+ * Deployment-independent baseline: regardless of what is installed on this machine, Local mode
+ * does not have these.
  *
- * ⚠ 顺序即展示顺序：用户最可能先撞到的排前面。
+ * ⚠ Order is display order: capabilities users are most likely to hit first come first.
  */
 export const LOCAL_CAPABILITY_BASELINE: readonly LocalCapability[] = [
   {
@@ -141,42 +145,45 @@ export const LOCAL_CAPABILITY_BASELINE: readonly LocalCapability[] = [
   },
 ];
 
-/** 一条能力在**这台机器、这次启动**下的实际状态。 */
+/** Actual state of a capability on **this machine, for this launch**. */
 export interface CapabilityStatus extends LocalCapability {
-  /** 本次启动里这条能力是不是真的可用。 */
+  /** Whether this capability is actually available in the current launch. */
   readonly available: boolean;
 }
 
 export interface CapabilityProbe {
   /**
-   * 聊天模型可用吗。
+   * Whether the chat model is usable.
    *
-   * ⚠ 两种证据强度都走这一个字段，是故意的：`up()` 起完栈能给出「模型真的回了话」
-   *   （`model-preflight.ts` 的一次真实调用），而 `doctor` 在没起栈时只能给出
-   *   「找到了 Ollama 二进制」。调用方用它手上最强的那条证据填这里；把两者做成两个
-   *   字段只会让每个读它的人再判断一次哪个更可信。
+   * ⚠ Both evidence strengths share this single field intentionally: after starting the stack,
+   *   `up()` can report "the model actually replied" (a real call in `model-preflight.ts`),
+   *   whereas `doctor` without a running stack can only report "the Ollama binary was found".
+   *   Callers supply the strongest evidence they have; splitting into two fields would only force
+   *   every reader to re-decide which one to trust.
    */
   readonly chatModel: boolean;
   /**
-   * 工具调用 / Skill 执行可用吗。缺省只看 `.venv`；随包 python 的部署（桌面版）把
-   * `resolveDeepAgentLaunch()` 的结论填进来——两种运行时都算「有」。
+   * Whether tool calling / skill execution is available. Defaults to checking `.venv`;
+   * bundled-Python deployments (desktop) pass the result of `resolveDeepAgentLaunch()` —
+   * either runtime counts as available.
    */
   readonly toolsAndSkills?: boolean;
-  /** 实时转写模型在不在。缺省只看数据目录；随包 asr-models 的部署把结论填进来。 */
+  /** Whether the live transcription model is present. Defaults to checking the data dir; bundled asr-models deployments pass their probe result. */
   readonly liveTranscription?: boolean;
 }
 
 /**
- * 基线 + 这台机器上可补的三件（模型 / Python 运行时 / 转写模型）。
+ * Baseline plus the three locally installable components (model / Python runtime / ASR model).
  *
- * ⚠ 可补的那三条**不是**基线的一部分：基线是「本地版就是没有」，这三条是「你这台机器还没装」。
- *   把两者混在一张表里，正是此前 doctor 要靠字符串前缀区分致命与非致命的原因。
+ * ⚠ Those three installable items are **not** part of the baseline: baseline means "Local mode
+ *   never has this", while these three mean "not yet installed on this machine". Mixing them in
+ *   one table was why `doctor` previously needed string prefixes to tell fatal from non-fatal.
  */
 export function localCapabilities(
   /**
-   * 只需要两个路径，所以**不收** `LocalConfig`。
-   * ⚠ 这不是洁癖：`resolveLocalConfig` 会顺手生成 `secrets.json`，而 `doctor` 必须是只读的
-   *   ——一次自检不该在用户的数据目录里留下东西。
+   * Only needs two paths, so it deliberately **does not accept** `LocalConfig`.
+   * ⚠ This is not pedantry: `resolveLocalConfig` creates `secrets.json` as a side effect, while
+   *   `doctor` must be read-only — a self-check should not leave files in the user's data dir.
    */
   where: Pick<LocalConfig, "repoRoot" | "dataDir">,
   probe: CapabilityProbe,
@@ -217,10 +224,12 @@ export function localCapabilities(
 }
 
 /**
- * 给用户看的那几行：只列**不可用**的，并且把「你能做点什么」排在「本地版就是没有」前面。
+ * Lines shown to the user: only lists **unavailable** capabilities, ordering actionable installs
+ * ahead of capabilities that Local mode simply does not have.
  *
- * ⚠ 刻意不合并成一句。用户要做的动作完全不同：一个是去装东西，一个是去连云端，
- *   第三个是知道别在这里跑不信任的 skill。混成一段话，三件事就都没人做。
+ * ⚠ Intentionally not merged into one sentence. The user's actions are completely different:
+ *   install something, connect to cloud, or avoid running untrusted skills locally. Blending them
+ *   into one paragraph causes users to act on none of them.
  */
 export function capabilityNotices(statuses: readonly CapabilityStatus[]): readonly string[] {
   return statuses
@@ -228,7 +237,7 @@ export function capabilityNotices(statuses: readonly CapabilityStatus[]): readon
     .map((s) => `${s.label}：${s.because} ${s.remedy}`);
 }
 
-/** `parity.ts` 里 `unavailable-locally` 档但没有任何能力认领的变量 —— 测试红。 */
+/** Env vars in `parity.ts`'s `unavailable-locally` tier not claimed by any capability — fails tests. */
 export function unclaimedUnavailableEnv(
   capabilities: readonly LocalCapability[] = LOCAL_CAPABILITY_BASELINE,
 ): readonly string[] {
@@ -239,7 +248,7 @@ export function unclaimedUnavailableEnv(
   return declared.filter((n) => !claimed.has(n)).sort();
 }
 
-/** 认领了、但 `parity.ts` 根本没把它归进 `unavailable-locally` 的变量 —— 同样是两处打架。 */
+/** Env vars claimed here that `parity.ts` does not classify as `unavailable-locally` — also a mismatch. */
 export function overclaimedEnv(
   capabilities: readonly LocalCapability[] = LOCAL_CAPABILITY_BASELINE,
 ): readonly string[] {

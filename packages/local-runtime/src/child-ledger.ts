@@ -1,17 +1,20 @@
 /**
- * 子进程台账：上一次没收尾就死掉时，下一次启动替它收尸（#3872 R21）。
+ * Child-process ledger: reaps leftovers on the next launch if the previous run died without
+ * cleaning up (#3872 R21).
  *
- * 实测 2026-09-27：对应用主进程发一个 SIGTERM（注销/重启/`kill` 都是这条路），
- * api / web / deep-agent / ollama 全部变成孤儿（ppid 1）继续占着 3100/3200/2024，
- * 下一次打开直接「端口被占用」——而且占着 3100 的是**旧版**界面，离线更新装上了
- * 却永远换不上去，探针 404 看着像更新机制坏了。
+ * Observed 2026-09-27: sending SIGTERM to the main app process (logout/reboot/`kill`) orphaned
+ * api / web / deep-agent / ollama (ppid 1) while they kept holding ports 3100/3200/2024. The next
+ * launch immediately hit "port in use" — and the process holding 3100 was the **old** UI, so an
+ * offline update looked broken with 404 probes even though it had been applied.
  *
- * 主进程的信号处理（desktop 那边）只能盖住 SIGTERM；SIGKILL、崩溃、断电盖不住，
- * 所以要一份落盘的名单：启动子进程就记一笔，干净停完就清空；下次启动先读名单，
- * 还活着且**启动时刻仍是我们记下的那一刻**才杀——PID 会被系统复用，只凭数字杀人会误伤。
+ * Signal handlers in the main process (desktop) only cover SIGTERM; they cannot catch SIGKILL,
+ * crashes, or power loss. So we persist a ledger on disk: record every child when spawned, clear
+ * it on clean shutdown; on the next startup read the ledger and only kill processes that are still
+ * alive **with the exact same start timestamp** — PIDs get recycled by the OS, so killing by PID
+ * alone risks hitting an unrelated process.
  *
- * ⚠ 核对身份用启动时刻，不用命令行：next 起来后会把自己的进程名改成 `next-server (v14…)`，
- *   按命令行比对恰好放过这次占着 3100 的那一个。
+ * ⚠ Identify processes by start timestamp, not command line: Next.js rewrites its process title to
+ *   `next-server (v14…)`, so command-line matching missed the exact process holding port 3100.
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -20,14 +23,14 @@ import { dirname } from "node:path";
 export interface LedgerEntry {
   readonly name: string;
   readonly pid: number;
-  /** `ps -o lstart=` 给的启动时刻；收尸前用它核对 PID 没被别的程序复用。 */
+  /** Start timestamp from `ps -o lstart=`; checked before reaping to ensure the PID was not recycled. */
   readonly started: string;
 }
 
 export interface ReapDeps {
-  /** 这个 PID 的启动时刻（`ps -o lstart=`）；进程不在了返回 null。 */
+  /** Start timestamp for this PID (`ps -o lstart=`); returns null if the process is gone. */
   startedOf(pid: number): string | null;
-  /** 给整个进程组发信号（子进程是 detached 起的，pgid = pid）。 */
+  /** Signal the entire process group (children are spawned detached, so pgid = pid). */
   signalGroup(pid: number, signal: NodeJS.Signals): void;
   sleep(ms: number): Promise<void>;
 }
@@ -42,7 +45,7 @@ export function readLedger(file: string): LedgerEntry[] {
       typeof (e as LedgerEntry).name === "string" &&
       Number.isInteger((e as LedgerEntry).pid) && (e as LedgerEntry).pid > 1 &&
       typeof (e as LedgerEntry).started === "string" && (e as LedgerEntry).started !== "");
-  } catch { return []; }   // 半截写坏的台账不该挡住启动
+  } catch { return []; }   // A partially written/corrupted ledger must not block startup
 }
 
 export function recordChild(file: string, entry: LedgerEntry): void {
@@ -56,8 +59,8 @@ export function clearLedger(file: string): void {
 }
 
 /**
- * 收掉台账里还活着的上一轮子进程。返回实际收掉的名字。
- * 启动时刻对不上的 PID 一律不碰（已被复用），并从台账里去掉。
+ * Reap any previous-run child processes still alive in the ledger. Returns the names reaped.
+ * PIDs whose start timestamp no longer matches are left untouched (recycled) and dropped.
  */
 export async function reapLedger(file: string, deps: ReapDeps = realDeps, graceMs = 8_000): Promise<string[]> {
   const alive = readLedger(file).filter((e) => {
@@ -76,7 +79,7 @@ export async function reapLedger(file: string, deps: ReapDeps = realDeps, graceM
   return alive.map((e) => e.name);
 }
 
-/** 进程的启动时刻；不在了（或不是 POSIX，没有 ps）返回 null。 */
+/** Process start timestamp; returns null if gone (or non-POSIX without `ps`). */
 export function startedAt(pid: number): string | null {
   try {
     const out = execFileSync("ps", ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
@@ -87,8 +90,8 @@ export function startedAt(pid: number): string | null {
 const realDeps: ReapDeps = {
   startedOf: startedAt,
   signalGroup(pid, signal) {
-    try { process.kill(-pid, signal); return; } catch { /* 组已经没了 */ }
-    try { process.kill(pid, signal); } catch { /* 进程已经没了 */ }
+    try { process.kill(-pid, signal); return; } catch { /* process group already gone */ }
+    try { process.kill(pid, signal); return; } catch { /* process already gone */ }
   },
   sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
 };

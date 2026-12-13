@@ -33,7 +33,7 @@ const TAIL_LINES = 40;
 export function startManaged(spec: SpawnSpec, log: (line: string) => void = defaultLog, nativeSupervisor?: string): Managed {
   // Own process group (POSIX): uvicorn `--workers` and `next dev` fork; signalling only the
   // direct child left a worker listening on the port after the supervisor died, and the next
-  // `up` then took the stale worker's /healthz for its own (Mac实测 2026-09-17).
+  // `up` then took the stale worker's /healthz for its own (measured on Mac, 2026-09-17).
   const child = spawn(nativeSupervisor ?? spec.command, nativeSupervisor ? ["--", spec.command, ...spec.args] : [...spec.args], {
     cwd: spec.cwd,
     env: localChildEnv(spec.env),
@@ -100,10 +100,10 @@ export function startManaged(spec: SpawnSpec, log: (line: string) => void = defa
 export function killTree(child: ChildProcess, signal: NodeJS.Signals): void {
   if (child.pid === undefined) return;
   if (platform() === "win32") {
-    // Windows 没有进程组，child.kill() 只结束直接子进程：next 的 worker、uvicorn 的子进程
-    // 会留下来占着端口（和 POSIX 上当初要用进程组的理由一样）。taskkill /T 连子孙一起收；
-    // 控制台程序不理 WM_CLOSE，所以 SIGTERM 与 SIGKILL 在这里都只能是 /F。
-    try { execFileSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore" }); return; } catch { /* 已经没了，退回下面 */ }
+    // Windows has no POSIX process groups, so child.kill() only kills the direct child and leaves
+    // Next.js workers / uvicorn children holding ports (same reason POSIX uses process groups).
+    // `taskkill /T` reaps the whole tree; console apps ignore WM_CLOSE, so both SIGTERM and SIGKILL use /F.
+    try { execFileSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore" }); return; } catch { /* already gone, fall through */ }
   } else {
     try { process.kill(-child.pid, signal); return; } catch { /* group already gone, fall through */ }
   }

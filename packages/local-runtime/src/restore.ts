@@ -1,24 +1,26 @@
 /**
- * 把一份备份读回来——**换一台电脑、或者救一次事故的那条路**。
+ * Restore data from a backup — **the path for migrating machines or recovering from an incident**.
  *
- * ## 为什么必须有它
- * R1 做了备份，但备份只做了一半的事：能导出、导不回来，等于把用户锁在这台机器上。
- * 竞品调研里最高严重度的抱怨正是这个形状——Apple Notes 没有真正的「导出全部」，
- * 一次只能导一条，用户被锁死；Bear 的笔记是不透明 SQLite 里的行，备份工具碰不到。
- * 评分卡维度 5 的 9 分判据写着「一键显示数据位置 / 导出 / **导入**」。
+ * ## Why this is essential
+ * R1 built backup, which is only half the story: exporting without importing still locks users to
+ * one machine. The highest-severity complaints in competitive research share this shape — Apple
+ * Notes has no real "export all" (one note at a time), and Bear stores notes in opaque SQLite rows
+ * unreachable by backup tools. Scorecard dimension 5's 9/10 bar requires "one-click reveal data
+ * location / export / **import**".
  *
- * ## 三条不肯让步的规则
+ * ## Three non-negotiable rules
  *
- * **① 先验后写。** 校验不过就根本不开始，而不是写到一半发现不对。
- * 用的是备份自己那套逐文件 sha256 + 长度核对（`verifyBackup`）。
+ * **1. Verify before writing.** If verification fails, never start — never discover corruption
+ * half-way through writing. Reuses backup's own per-file sha256 + size check (`verifyBackup`).
  *
- * **② 绝不静默覆盖。** 现有数据目录被**挪走**而不是删掉，名字带时间戳。
- * 一个「恢复」动作把用户当前的数据毁掉、而且不可逆，比不能恢复糟得多。
- * Logseq 那件事故（架构上有纯文件仍丢了用户一个月的日记）的教训是：
- * 「数据还在」是一条每一步都要守的运行时不变量，不是一句承诺。
+ * **2. Never overwrite silently.** Existing data is **moved aside** with a timestamped name rather
+ * than deleted. A "restore" that irreversibly destroys current data is worse than no restore.
+ * Logseq's lesson (plain files in architecture, still lost a month of notes): "data is intact" is
+ * a runtime invariant enforced at every step, not a promise.
  *
- * **③ 恢复完要数行数。** 一个不验证的恢复和一个不验证的备份是同一个陷阱：
- * 它会在数据没读回来的时候说「成功」。清单里记着每张表的行数，恢复后逐张核对。
+ * **3. Verify row counts after restore.** An unverified restore is the same trap as an unverified
+ * backup: it claims "success" when data failed to come back. Compare every table against the
+ * manifest's recorded row counts.
  */
 
 import { cp, mkdir, readFile, readdir, rename, stat } from "node:fs/promises";
@@ -26,13 +28,13 @@ import { join } from "node:path";
 import { verifyBackup, type BackupManifest } from "./backup";
 
 export interface RestoreOptions {
-  /** 备份目录（里面有 manifest.json / database.tar.gz / objects/）。 */
+  /** Backup directory containing `manifest.json`, `database.tar.gz`, and `objects/`. */
   readonly backupDir: string;
-  /** 目标数据目录，即 `paths.pgData(c)` 的上一级——恢复会写它下面的 pgdata 与 objects。 */
+  /** Target data directory (parent of `paths.pgData(c)`); restore writes `pgdata` and `objects` under it. */
   readonly dataDir: string;
-  /** 由调用方提供：把一份数据库快照写进 `pgDataDir`。抽出来是为了能在测试里取证。 */
+  /** Supplied by caller to materialize a database snapshot into `pgDataDir` (injectable for tests). */
   readonly writeDatabase: (pgDataDir: string, dump: Uint8Array) => Promise<void>;
-  /** 恢复完之后数一张表有多少行；表不存在返回 null。 */
+  /** Count rows in a table after restore; return null if the table does not exist. */
   readonly countRows: (table: string) => Promise<number | null>;
   readonly log?: (line: string) => void;
   readonly now?: Date;
@@ -41,14 +43,14 @@ export interface RestoreOptions {
 export type RestoreResult =
   | {
       ok: true;
-      /** 原来的数据被挪到了哪里——这句话必须说给用户，否则「挪走」等于「没了」。 */
+      /** Where previous data was moved — must be told to the user so "moved aside" never feels like "lost". */
       readonly movedAsideTo: string | null;
       readonly manifest: BackupManifest;
       readonly verified: Readonly<Record<string, { expected: number; actual: number | null }>>;
     }
   | { ok: false; readonly reason: string };
 
-/** 被挪走的旧数据叫什么。带时间戳，绝不复用同一个名字。 */
+/** Name for moved-aside old data. Timestamped so names are never reused. */
 export function replacedDirName(base: string, now: Date = new Date()): string {
   const p = (n: number): string => String(n).padStart(2, "0");
   return `${base}.replaced-${now.getFullYear()}${p(now.getMonth() + 1)}${p(now.getDate())}-${p(now.getHours())}${p(now.getMinutes())}${p(now.getSeconds())}`;
@@ -58,7 +60,7 @@ async function exists(p: string): Promise<boolean> {
   try { await stat(p); return true; } catch { return false; }
 }
 
-/** 目录里有没有东西。空目录不算「有现存数据」，不值得为它做一次挪移。 */
+/** Whether a directory has any entries. Empty directories do not count as existing data worth moving aside. */
 async function hasContent(p: string): Promise<boolean> {
   try { return (await readdir(p)).length > 0; } catch { return false; }
 }
@@ -67,16 +69,15 @@ export async function restoreBackup(o: RestoreOptions): Promise<RestoreResult> {
   const log = o.log ?? (() => {});
   const now = o.now ?? new Date();
 
-  // ① 先验后写。校验不过就根本不开始。
+  // 1. Verify before writing. Never start if verification fails.
   log("[restore] 正在校验这份备份…");
   const v = await verifyBackup(o.backupDir);
   if (!v.ok) return { ok: false, reason: `这份备份没通过校验，没有动你现在的数据：${v.reason}` };
   const manifest = v.manifest;
   /*
-    ⚠ 这里**不要**再判一次格式版本：`verifyBackup` 已经判过，拒的时候整条路就断在上面。
-    我第一版在这里又写了一道，反证时把它删掉测试照绿——一个没有任何断言打在上面的
-    分支，就是没被测过的复杂度。判据只留在 `verifyBackup` 一处。
-    （这是我这一轮第二次犯同一个毛病，记在这里。）
+    ⚠ Do **not** re-check `formatVersion` here: `verifyBackup` already checks it and rejects above.
+    An earlier version duplicated that check here and deleting it still left tests green — an
+    untested branch is dead complexity. Keep the check in `verifyBackup` only.
   */
 
   let dump: Uint8Array;
@@ -86,7 +87,7 @@ export async function restoreBackup(o: RestoreOptions): Promise<RestoreResult> {
     return { ok: false, reason: `读不到备份里的数据库文件：${e instanceof Error ? e.message : String(e)}` };
   }
 
-  // ② 绝不静默覆盖：现有数据挪走，不删。
+  // 2. Never overwrite silently: move existing data aside without deleting.
   const pgDataDir = join(o.dataDir, "pgdata");
   const objectsDir = join(o.dataDir, "objects");
   let movedAsideTo: string | null = null;
@@ -113,7 +114,7 @@ export async function restoreBackup(o: RestoreOptions): Promise<RestoreResult> {
     await cp(backupObjects, objectsDir, { recursive: true, force: true });
   }
 
-  // ③ 恢复完数行数。不验证的恢复和不验证的备份是同一个陷阱。
+  // 3. Verify row counts after restore. An unverified restore is the same trap as an unverified backup.
   log("[restore] 正在逐张表核对行数…");
   const verified: Record<string, { expected: number; actual: number | null }> = {};
   const mismatched: string[] = [];
@@ -135,10 +136,11 @@ export async function restoreBackup(o: RestoreOptions): Promise<RestoreResult> {
 }
 
 /**
- * 给外壳用的一步到位版本：给一份备份目录和本地配置，把它恢复进去。
+ * One-step helper for shells: restore a backup directory into the local data dir.
  *
- * ⚠ **调用前必须把栈停掉。** PGlite 的 `loadDataDir` 是创建时选项，而且它是单会话
- * 所有权——在一个活着的实例脚下换目录，是本仓记过的那一类事故的标准做法。
+ * ⚠ **The stack must be stopped before calling this.** PGlite's `loadDataDir` is a creation-time
+ * option and PGlite has single-session ownership — swapping the directory underneath a live
+ * instance causes the classic corruption recorded in this repo.
  */
 export async function restoreIntoDataDir(opts: {
   readonly backupDir: string;

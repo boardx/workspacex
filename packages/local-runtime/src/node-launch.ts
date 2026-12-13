@@ -1,13 +1,15 @@
 /**
- * 起一个 Node 脚本，不经过 `node_modules/.bin` 里的 shell 垫片（#4315）。
+ * Launch a Node script without going through `node_modules/.bin` shell shims (#4315).
  *
- * `.bin/tsx`、`.bin/next` 在 POSIX 上是 `#!/usr/bin/env node` 的 sh 脚本，在 Windows 上是
- * `tsx.cmd`——Node ≥18.20 不带 shell 根本 spawn 不了 .cmd，于是 windows-latest 上第一条
- * 迁移就 `spawn …\.bin\tsx ENOENT`，整个栈起不来（CI 实测）。直接用当前的 Node 可执行文件
- * 跑包里的 JS 入口，两边一个样子。
+ * `.bin/tsx` and `.bin/next` are `#!/usr/bin/env node` sh scripts on POSIX and `tsx.cmd` on
+ * Windows — Node >=18.20 cannot spawn `.cmd` without a shell, so on `windows-latest` the very
+ * first migration failed with `spawn …\.bin\tsx ENOENT` and brought down the entire stack (CI
+ * verified). Running the package's JS entry directly with the current Node executable behaves
+ * identically on both platforms.
  *
- * Electron 内置的 Node 与桌面安装包中为服务提供的独立 Node 版本可以不同。
- * 桌面外壳将随包的 Node 放到 PATH 前面，命令行继续沿用启动它的 Node。
+ * Electron's embedded Node and the standalone Node shipped in the desktop installer for services
+ * may differ in version. The desktop shell prepends the bundled Node to PATH, while the CLI keeps
+ * using the Node that launched it.
  */
 import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -23,9 +25,10 @@ function nodeExecutable(): string {
 }
 
 /**
- * 包的入口按 Node 自己的解析规则找，不写死目录形状（#4315）：pnpm 默认布局下 next 在
- * apps/web/node_modules 里，Windows 打包用的 hoisted 布局下它被提到根上——写死的路径在
- * windows-latest 上 MODULE_NOT_FOUND。从「谁依赖它」的那个包出发 resolve，两种布局都对。
+ * Resolve package entry points via Node's own resolution rules instead of hard-coding directory
+ * layout (#4315): under pnpm's default layout `next` lives in `apps/web/node_modules`, whereas
+ * under Windows' hoisted bundle layout it is hoisted to the root — hard-coded paths threw
+ * MODULE_NOT_FOUND on `windows-latest`. Resolving from the declaring package works in both layouts.
  */
 function resolveFrom(pkgDir: string, specifier: string): string {
   return createRequire(join(pkgDir, "package.json")).resolve(specifier);
