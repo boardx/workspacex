@@ -86,13 +86,13 @@ export function WhiteboardLibrary() {
       listSnapshot.current = snapshot; setItems(result.items); setNextCursor(result.nextCursor); setLoaded(true);
     }).catch(cause => { if (sequence === boardSequence.current && !isAbort(cause)) setListError(failure(cause)); }).finally(() => { if (sequence === boardSequence.current) setLoadingBoards(false); });
     return () => controller.abort();
-  }, [archiveFilter, debouncedQuery, querySignature, reloadBoards, selectedTags, untagged]);
+  }, [archiveFilter, debouncedQuery, isGuestLocal, querySignature, reloadBoards, selectedTags, untagged]);
   useEffect(() => {
     if (isGuestLocal) return;
     const sequence = ++tagSequence.current, controller = new AbortController(); setTagError(null);
     void api.listBoardTags(controller.signal).then(catalog => { if (sequence === tagSequence.current) setTags(catalog); }).catch(cause => { if (sequence === tagSequence.current && !isAbort(cause)) setTagError(failure(cause)); });
     return () => controller.abort();
-  }, [reloadTags]);
+  }, [isGuestLocal, reloadTags]);
   const run = useCallback(async (work: () => Promise<void>) => {
     if (busy) return;
     setBusy(true); setError(null); setNotice('');
