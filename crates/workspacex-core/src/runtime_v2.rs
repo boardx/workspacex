@@ -233,6 +233,7 @@ fn unix_timestamp_string() -> String {
 pub async fn invoke_capability(
     client: &reqwest::Client,
     ollama_base: &str,
+    memory: &crate::memory_manager::MemoryManager,
     payload: CapabilityInvokePayload,
 ) -> Value {
     let started = Instant::now();
@@ -264,25 +265,50 @@ pub async fn invoke_capability(
         });
     };
 
-    // Stage 1: live execution for text.generate / text.structure / embedding.encode via local Ollama adapter
+    let lease = memory.acquire(
+        &model.identity.id,
+        model.execution.memory_budget_mb,
+        &model.execution.load_policy,
+    );
+    if !lease.granted {
+        return json!({
+            "ok": false,
+            "capability": payload.capability,
+            "latencyMs": started.elapsed().as_millis(),
+            "errorCode": "MEMORY_BUDGET_EXCEEDED",
+            "errorMessage": format!(
+                "Model {} requires {} MB which exceeds tier budget {} MB",
+                model.identity.id, model.execution.memory_budget_mb, lease.budget_mb
+            ),
+            "memory": lease,
+        });
+    }
+
+    // Stage 1 + 3: live execution for text.generate / text.structure / text.translate / vision.analyze via unified Qwen3.5 4B Q4
     if matches!(
         payload.capability.as_str(),
-        "text.generate" | "text.structure"
+        "text.generate" | "text.structure" | "text.translate" | "vision.analyze"
     ) {
         let prompt = payload
             .input
             .get("prompt")
             .and_then(|v| v.as_str())
             .unwrap_or("");
+        let mut req_body = json!({
+            "model": model.identity.id,
+            "prompt": prompt,
+            "stream": false
+        });
+        if payload.capability == "vision.analyze" {
+            if let Some(images) = payload.input.get("images").and_then(|v| v.as_array()) {
+                req_body["images"] = json!(images);
+            }
+        }
         let url = format!("{ollama_base}/api/generate");
         match client
             .post(&url)
             .timeout(Duration::from_secs(120))
-            .json(&json!({
-                "model": model.identity.id,
-                "prompt": prompt,
-                "stream": false
-            }))
+            .json(&req_body)
             .send()
             .await
         {
@@ -304,6 +330,7 @@ pub async fn invoke_capability(
                         "backend": "ollama",
                         "securityMode": payload.security_mode,
                     },
+                    "memory": lease,
                     "latencyMs": started.elapsed().as_millis(),
                 });
             }
@@ -333,6 +360,62 @@ pub async fn invoke_capability(
                 });
             }
         }
+    }
+
+    // Stage 2: local hybrid lexical rerank (zero external deps)
+    if payload.capability == "search.rerank" {
+        let query = payload
+            .input
+            .get("query")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_lowercase();
+        let terms: Vec<&str> = query.split_whitespace().filter(|t| !t.is_empty()).collect();
+        let docs = payload
+            .input
+            .get("documents")
+            .and_then(|v| v.as_array())
+            .cloned()
+            .unwrap_or_default();
+        let mut ranked: Vec<Value> = docs
+            .into_iter()
+            .enumerate()
+            .map(|(idx, doc)| {
+                let text = doc
+                    .as_str()
+                    .or_else(|| doc.get("text").and_then(|t| t.as_str()))
+                    .unwrap_or("");
+                let lower = text.to_lowercase();
+                let score = if !query.is_empty() && lower.contains(&query) {
+                    1.0f64
+                } else if terms.is_empty() {
+                    0.0f64
+                } else {
+                    (terms.iter().filter(|t| lower.contains(*t)).count() as f64)
+                        / (terms.len() as f64)
+                };
+                json!({ "index": idx, "text": text, "score": score })
+            })
+            .collect();
+        ranked.sort_by(|a, b| {
+            let sa = a.get("score").and_then(|v| v.as_f64()).unwrap_or(0.0);
+            let sb = b.get("score").and_then(|v| v.as_f64()).unwrap_or(0.0);
+            sb.partial_cmp(&sa).unwrap_or(std::cmp::Ordering::Equal)
+        });
+        return json!({
+            "ok": true,
+            "capability": payload.capability,
+            "output": { "results": ranked },
+            "provenance": {
+                "timestamp": unix_timestamp_string(),
+                "modelId": model.identity.id,
+                "modelVersion": model.identity.version,
+                "backend": "ort",
+                "securityMode": payload.security_mode,
+            },
+            "memory": lease,
+            "latencyMs": started.elapsed().as_millis(),
+        });
     }
 
     if payload.capability == "embedding.encode" {

@@ -23,6 +23,7 @@ use crate::health::CoreStatus;
 use crate::knowledge_store::{
     BenchmarkRecordRequest, EvidenceIngestRequest, EvidenceSearchRequest, LocalKnowledgeStore,
 };
+use crate::memory_manager::MemoryManager;
 use crate::updater::check_for_update;
 use crate::ws_proxy::{bridge_websocket, WsForwardHeaders};
 
@@ -46,6 +47,7 @@ struct GatewayState {
     gateway_url: String,
     runtime_mode: RwLock<RuntimeModeState>,
     knowledge: Arc<LocalKnowledgeStore>,
+    memory: Arc<MemoryManager>,
 }
 
 pub struct GatewayHandle {
@@ -473,6 +475,38 @@ async fn v1_benchmark_record(
     }
 }
 
+async fn v1_benchmark_summary(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
+    match state.knowledge.benchmark_summary() {
+        Ok(runs) => Json(json!({ "ok": true, "runs": runs })).into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "ok": false, "error": e })),
+        )
+            .into_response(),
+    }
+}
+
+async fn v1_runtime_memory(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
+    Json(state.memory.snapshot())
+}
+
+#[derive(Deserialize)]
+struct UnloadRequest {
+    model_id: Option<String>,
+}
+
+async fn v1_runtime_unload(
+    State(state): State<Arc<GatewayState>>,
+    Json(body): Json<UnloadRequest>,
+) -> impl IntoResponse {
+    let evicted = state.memory.unload(body.model_id.as_deref());
+    Json(json!({
+        "ok": true,
+        "unloaded": evicted,
+        "memory": state.memory.snapshot(),
+    }))
+}
+
 async fn v1_capabilities_catalog() -> impl IntoResponse {
     let hw = crate::runtime_v2::detect_hardware_profile();
     match crate::runtime_v2::load_embedded_catalog() {
@@ -494,7 +528,13 @@ async fn v1_capabilities_invoke(
     State(state): State<Arc<GatewayState>>,
     Json(payload): Json<crate::runtime_v2::CapabilityInvokePayload>,
 ) -> impl IntoResponse {
-    let res = crate::runtime_v2::invoke_capability(&state.client, &ollama_base_url(), payload).await;
+    let res = crate::runtime_v2::invoke_capability(
+        &state.client,
+        &ollama_base_url(),
+        &state.memory,
+        payload,
+    )
+    .await;
     Json(res)
 }
 
@@ -805,6 +845,9 @@ pub async fn start_gateway(config: CoreConfig) -> io::Result<GatewayHandle> {
         .map(Arc::new)
         .ok_or_else(|| io::Error::other("failed to initialize local SQLite knowledge store"))?;
 
+    let hw_profile = crate::runtime_v2::detect_hardware_profile();
+    let memory = Arc::new(MemoryManager::for_tier(&hw_profile.tier));
+
     let state = Arc::new(GatewayState {
         config,
         client,
@@ -816,6 +859,7 @@ pub async fn start_gateway(config: CoreConfig) -> io::Result<GatewayHandle> {
             cloud_origin: "https://app.workspacex.cn".to_string(),
         }),
         knowledge,
+        memory,
     });
 
     // Restrict CORS strictly to loopback & Tauri origins (prevents localhost hijacking from external websites).
@@ -840,6 +884,9 @@ pub async fn start_gateway(config: CoreConfig) -> io::Result<GatewayHandle> {
         .route("/v1/knowledge/search", axum::routing::post(v1_knowledge_search))
         .route("/v1/knowledge/stats", get(v1_knowledge_stats))
         .route("/v1/benchmark/record", axum::routing::post(v1_benchmark_record))
+        .route("/v1/benchmark/summary", get(v1_benchmark_summary))
+        .route("/v1/runtime/memory", get(v1_runtime_memory))
+        .route("/v1/runtime/unload", axum::routing::post(v1_runtime_unload))
         .fallback(dispatch_fallback)
         .with_state(state)
         .layer(cors);
