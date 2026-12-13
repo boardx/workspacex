@@ -1,67 +1,68 @@
 /**
- * 契约束 `kernel-gateway` —— 签核③（API 契约）落点。Phase 14 F01/F02。
+ * Contract bundle `kernel-gateway` — signoff artifact #3 (API contract). Phase 14 F01/F02.
  *
- * 设计签核见 `phases/phase-14-agent-kernel-unification/contracts/kernel-gateway/`
- * （`design-signoff.md` status: pending，待人类签核）。本文件是那份签核草案 §四
- * 「③ API 契约」承诺的 `packages/contracts/src/kernel-gateway.ts`——把
- * `requirements/01-kernel-unification.md` 的 R3/R4/R6/R7 翻译成 zod 单一事实源，
- * 不发挥、不新增需求未写的字段。
+ * Design signoff lives in `phases/phase-14-agent-kernel-unification/contracts/kernel-gateway/`
+ * (`design-signoff.md` status: pending human signoff). This file translates R3/R4/R6/R7 from
+ * `requirements/01-kernel-unification.md` into a Zod single source of truth without adding
+ * unspecified fields.
  *
- * ## 这是什么
+ * ## What this is
  *
- * `apps/api` 网关与 `apps/deep-agent-service` 内核之间**内部**边界的契约：
- * ① 网关把用户任务转发给内核（`forwardRun`）；② 内核请求网关代理执行有副作用的
- * 工具调用（`proxyToolExecution`，网关是唯一有权决定"是否允许执行"的组件，R5）。
- * 这两个操作**不对前端暴露**——前端看到的是 `streaming-transport` 束的事件流与
- * `agent-runs` 资源，本束是网关↔内核这一层的契约，之所以进 `packages/contracts`
- * 而不是留在某个服务内部，是因为 R7 明确禁止 `apps/api` 侧再长出第二套规划/循环
- * 实现——契约在这里能被 `lint-arch-deps` 与跨语言一致性测试同时看见。
+ * The **internal** boundary contract between the `apps/api` gateway and the
+ * `apps/deep-agent-service` kernel:
+ *   1. Gateway forwards user tasks to the kernel (`forwardRun`);
+ *   2. Kernel asks the gateway to proxy side-effecting tool calls (`proxyToolExecution`; the
+ *      gateway is the sole authority deciding whether execution is permitted, R5).
+ * Neither operation is exposed to the frontend (which sees `streaming-transport` events and
+ * `agent-runs` resources). Keeping this contract in `packages/contracts` allows `lint-arch-deps`
+ * and cross-language conformance tests to enforce R7 (no second planning/loop implementation in
+ * `apps/api`).
  *
- * ## 不变量对应（domain.md 权威，此处只引用）
+ * ## Invariants (authoritative in `domain.md`, referenced here)
  *
- * - I-1 单一执行内核：`forwardRun` 是 `apps/api` 侧允许存在的**唯一**規划/执行入口。
- * - I-2 网关代理执行：`proxyToolExecution` 是内核请求有副作用操作的**唯一**通路，
- *   内核不得绕过它直接执行任何工具（R5）。
+ * - I-1 Single execution kernel: `forwardRun` is the **only** planning/execution entry allowed in `apps/api`.
+ * - I-2 Gateway-proxied execution: `proxyToolExecution` is the **only** path for side-effecting
+ *   operations; the kernel must never bypass it to run tools directly (R5).
  */
 import { z } from "zod";
 
-/* ── 一、健康检查与快速失败（R4 A1）───────────────────────────────────── */
+/* ── 1. Health check and fail-fast (R4 A1) ───────────────────────────── */
 
 export const KernelHealthStatus = z.enum(["healthy", "unavailable"]);
 export type KernelHealthStatus = z.infer<typeof KernelHealthStatus>;
 
-/* ── 二、网关转发 run 请求给内核（R3 步骤 1-2）────────────────────────── */
+/* ── 2. Gateway forwards run requests to the kernel (R3 steps 1-2) ───── */
 
 export const GatewayForwardRunError = z.enum([
-  /** R4 A1：下发前健康检查未过，快速失败，不让请求悬挂等超时。 */
+  /** R4 A1: pre-dispatch health check failed; fail fast instead of hanging until timeout. */
   "KERNEL_UNAVAILABLE",
-  /** 鉴权/组织隔离校验未过。 */
+  /** Authorization or org-isolation check failed. */
   "FORBIDDEN",
 ]);
 export type GatewayForwardRunError = z.infer<typeof GatewayForwardRunError>;
 
 export const ForwardRunInput = z.object({
   threadId: z.string().min(1),
-  /** 触发本次转发的用户消息，F05 一逻辑 run 多次续跑仍指向同一条消息。 */
+  /** User message triggering this forward; F05 continuations of one logical run still reference the same message. */
   messageId: z.string().min(1),
-  /** 从 checkpoint 续跑时携带；首次发起为 null（R4 E4，02 束共同消费本字段）。 */
+  /** Provided when resuming from a checkpoint; `null` on initial dispatch (R4 E4, shared with bundle 02). */
   resumeFromCheckpointId: z.string().nullable(),
 }).strict();
 export type ForwardRunInput = z.infer<typeof ForwardRunInput>;
 
 export const ForwardRunOutput = z.object({
   runId: z.string(),
-  /** 内核侧承接该 run 的进程/图执行标识，供后续事件订阅与 checkpoint 关联。 */
+  /** Kernel-side process/graph execution identifier for subsequent event subscriptions and checkpoint correlation. */
   kernelSessionId: z.string(),
 }).strict();
 export type ForwardRunOutput = z.infer<typeof ForwardRunOutput>;
 
-/* ── 三、内核请求网关代理执行工具调用（R3 步骤 4-5，R5）───────────────── */
+/* ── 3. Kernel requests gateway-proxied tool execution (R3 steps 4-5, R5) */
 
 export const ProxyToolExecutionError = z.enum([
-  /** E2：沙箱本身故障，区别于模型/内核故障（呼应 error-observability 束的分类修复）。 */
+  /** E2: sandbox failure itself, distinct from model/kernel failures (aligns with `error-observability`). */
   "SANDBOX_UNAVAILABLE",
-  /** 该工具调用未被授权执行（权限判断结果，具体分级归 plan-permissions 束）。 */
+  /** Tool call is not authorized to execute (permission grading belongs to `plan-permissions`). */
   "EXECUTION_NOT_PERMITTED",
 ]);
 export type ProxyToolExecutionError = z.infer<typeof ProxyToolExecutionError>;
@@ -70,7 +71,7 @@ export const ProxyToolExecutionRequest = z.object({
   runId: z.string().min(1),
   toolCallId: z.string().min(1),
   toolName: z.string().min(1),
-  /** 完整入参，不是截断摘要（呼应 03 束 R6 后置条件对完整信息的要求）。 */
+  /** Full input arguments, not a truncated summary (aligns with bundle 03 R6 postcondition). */
   args: z.record(z.unknown()),
 }).strict();
 export type ProxyToolExecutionRequest = z.infer<typeof ProxyToolExecutionRequest>;
@@ -78,18 +79,18 @@ export type ProxyToolExecutionRequest = z.infer<typeof ProxyToolExecutionRequest
 export const ProxyToolExecutionResult = z.object({
   toolCallId: z.string(),
   ok: z.boolean(),
-  /** 成功时的完整结果；失败时为 null，错误信息走 error 字段。 */
+  /** Full result on success; `null` on failure, with error details in `error`. */
   result: z.unknown().nullable(),
   error: ProxyToolExecutionError.nullable(),
 }).strict();
 export type ProxyToolExecutionResult = z.infer<typeof ProxyToolExecutionResult>;
 
-/* ── 四、能力开关默认状态（F02，仅供部署期一次性校验，非长期配置面）──── */
+/* ── 4. Removed capability flags (F02, one-time deployment check only) ── */
 
 /**
- * R6 后置条件点名的六个开关符号。**本枚举不是"配置项契约"**——F02 的后置条件是
- * 这些开关本身从代码库移除，本枚举只是验证脚本用来遍历"曾经存在过的六个符号确实
- * 都已从代码中消失"的静态扫描目标清单，不代表运行时还有一个叫这个名字的可读配置。
+ * The six flag symbols named in the R6 postcondition. **Not a runtime configuration contract** —
+ * F02 requires removing these flags from the codebase; this list is only the static-scan target
+ * used by verification scripts to confirm all six symbols are gone.
  */
 export const DEEP_AGENT_REMOVED_FLAG_NAMES = [
   "DEEP_AGENT_SUBAGENTS_ENABLED",
@@ -101,22 +102,22 @@ export const DEEP_AGENT_REMOVED_FLAG_NAMES = [
 ] as const;
 export type DeepAgentRemovedFlagName = (typeof DEEP_AGENT_REMOVED_FLAG_NAMES)[number];
 
-/* ── 五、操作 ──────────────────────────────────────────────────────────── */
+/* ── 5. Operations ────────────────────────────────────────────────────── */
 
 export const operations = {
-  /** R3 步骤 1-2：网关鉴权后转发 run 请求给内核。内部操作，不是公开 HTTP 路由。 */
+  /** R3 steps 1-2: gateway forwards run request to the kernel after auth. Internal operation, not a public HTTP route. */
   forwardRun: {
     in: ForwardRunInput,
     out: ForwardRunOutput,
     err: ["KERNEL_UNAVAILABLE", "FORBIDDEN"] as const,
   },
-  /** R3 步骤 4-5：内核请求网关代理执行有副作用的工具调用。内部操作。 */
+  /** R3 steps 4-5: kernel requests gateway-proxied execution of a side-effecting tool call. Internal operation. */
   proxyToolExecution: {
     in: ProxyToolExecutionRequest,
     out: ProxyToolExecutionResult,
     err: ["SANDBOX_UNAVAILABLE", "EXECUTION_NOT_PERMITTED"] as const,
   },
-  /** R4 A1：下发前健康检查。 */
+  /** R4 A1: pre-dispatch health check. */
   checkKernelHealth: {
     in: z.object({}).strict(),
     out: z.object({ status: KernelHealthStatus }).strict(),
