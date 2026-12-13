@@ -28,44 +28,37 @@ export interface SessionRecord {
    */
   readonly revokedAt: number | null;
   /**
-   * F03 / org-admin `DeviceSession`。**同一条记录**，不是第二处会话真相。
+   * F03 / org-admin `DeviceSession` — the SAME record, never a second source of session truth.
    *
-   * ⚠ `usecases.md` 第六节的端口表逐字写着 `DeviceSessionRepository`「与 phase-00 的
-   * `SessionStore` **同一个存储**，不新建第二处会话真相」。所以这三个字段长在
-   * `SessionRecord` 上，而不是另建一张 `device_sessions` 表用 `sessionId` 外键去挂：
-   * 两处存储意味着「踢下线」要同时写两边，而任何一次只写成功一边，
-   * 列表里显示「已踢」的设备仍然能发请求——那正是本 feature 要守的不变量的反面。
+   * ⚠ `usecases.md` section 6 explicitly states `DeviceSessionRepository` shares the same store
+   *   as phase-00 `SessionStore` with no separate `device_sessions` table: two stores would let
+   *   partial revocations show a device as kicked while it still makes valid requests.
    *
-   * ⚠ 这也是 I-33（一次登录恰好一条 `DeviceSession`）为什么在这个模型里**不可能违反**：
-   * 会话与设备会话是同一行，计数天然相等。它仍然被断言，但断言的是「一次登录只 issue 一次」。
+   * ⚠ This also structurally upholds I-33 (exactly one `DeviceSession` per login); tests still
+   *   assert that a single login only issues once.
    */
   readonly device: string;
-  /** 网络来源，不是地理定位。语义与取值见 `domain/auth/device-fingerprint.ts` 文件头。 */
+  /** Network origin, not geolocation. See `domain/auth/device-fingerprint.ts`. */
   readonly location: string | null;
   /**
-   * 最后活跃时刻（epoch ms）。
+   * Last active timestamp (epoch ms).
    *
-   * ⚠ 它**必须真的被更新**，否则这一列显示的是登录时刻而标题写着「最后活跃」——
-   * 一个界面上看不出错、而用户据它判断「这台设备我还在用吗」的谎。更新在
-   * `validateSession` 里做，并按 `LAST_ACTIVE_TOUCH_INTERVAL_MS` 节流。
+   * ⚠ Must actually be updated (throttled via `LAST_ACTIVE_TOUCH_INTERVAL_MS` in
+   *   `validateSession`), otherwise a column titled "Last active" would silently display login time.
    */
   readonly lastActiveAt: number;
 }
 
 /**
- * 「最后活跃」的写入节流窗口。
+ * Write-throttling window for `lastActiveAt`.
  *
- * ⚠ 不节流的话，每一个受保护请求都要往会话存储写一次——鉴权路径上多一次写，
- * 而这个字段的用途（让用户认出哪台设备还在用）根本不需要秒级精度。
- * ⚠ 也不能不写（见 `lastActiveAt`）。所以是节流，不是二选一。
- *
- * 60 秒**没有需求出处**，和 30 天一样属于本 feature 的 `[Backlog]` 侧：
- * 它只影响这一列的精度，不影响任何安全判定，所以放在这里而不是 `AUTH_POLICY`——
- * 进 `AUTH_POLICY` 会让它看起来像一条被签核过的策略。
+ * ⚠ Without throttling, every authenticated request would write to the session store; without
+ *   writing, `lastActiveAt` becomes stale. 60s is a backlog tuning value affecting only display
+ *   precision (not security), so it lives here rather than in signed `AUTH_POLICY`.
  */
 export const LAST_ACTIVE_TOUCH_INTERVAL_MS = 60_000;
 
-/** 现在该不该写一次 `lastActiveAt`。纯函数，因此节流规则本身可被逐条断言。 */
+/** Pure predicate for whether `lastActiveAt` should be refreshed now. */
 export function shouldTouchLastActive(s: SessionRecord, now: number): boolean {
   return now - s.lastActiveAt >= LAST_ACTIVE_TOUCH_INTERVAL_MS;
 }

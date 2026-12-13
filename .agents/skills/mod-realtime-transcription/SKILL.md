@@ -61,4 +61,5 @@ description: 实时录音、ASR 流式转录、停止收尾和逐字稿持久化
 
 - 2026-11-06：草稿 VAD 与录音都须用 session.finish 等待 session.finished；已有 final 不能代替尾段完成回执，不能靠吞空缓冲错误修停止。改共用 provider 必须同时跑本地网关兼容：旧网关只允许 manual finish，会使默认草稿停止超时；尾段先于 ACK 返回，无语音也须真实 ACK（issue #6323）。
 
+- 2026-12-14：20 轮实时语音转录体验升级（7.0→9.2/10）：沉淀 `Pcm16FrameAggregator`（精确 80ms/2560B 聚合 + 无损 `flush()`）与 `analyzePcm16Frame`（RMS/dBFS/削波/静音）；`transcript-file.ts` 扩展脱敏 SRT/WebVTT/Markdown 导出与说话人/低置信/PII 统计；`realtime-asr-flow.ts` 补齐有界指数退避与背压观测器；`RealtimeTranscriptionWorkspace` 新增实时录制计时、字数与阅读时长栏、内联检索高亮、一键 `.md`/`.txt` 下载、向上滚动「回到最新」按钮与 `Cmd/Ctrl+S` 快捷保存（出处：`docs/testing/transcription-20-round-benchmark.md`）。
 - 2026-12-14：转录后处理能力（多模板智能总结 + 调用 WorkspaceX Skills + 6 类画布模板生成）严格只消费已落盘 `finalizedText`、永不总结未确认的 `interim` 临时文本；每条摘要必须引用真实 `segmentId + timestampMs` 以防幻觉，并按 `orgId` 隔离 Skill 推荐与 SHA-256 缓存键。落点：`apps/api/src/domain/recording/transcript-summary-engine.ts`、`transcript-skill-canvas-bridge.ts`、`transcript-long-context-guard.ts` 与 `apps/web/components/rec/transcript-synthesis-studio.tsx`；证据：`docs/testing/transcription-synthesis-10-round-benchmark.md`（110/110 PASS）。

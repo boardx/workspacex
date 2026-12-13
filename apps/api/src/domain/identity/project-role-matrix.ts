@@ -25,125 +25,126 @@ import type { ProjectRole } from "./roles";
  */
 export const PROJECT_ACTIONS = [
   /* facilitator row: "controls the room" */
-  "agendaSegment.advance",        // 推进环节
-  "agendaSegment.broadcast",      // 广播
-  "agendaSegment.timer",          // 计时
-  "agendaSegment.group",          // 分组
-  "agendaSegment.bulkConfirm",    // 批量确认
+  "agendaSegment.advance",        // Advance segment
+  "agendaSegment.broadcast",      // Broadcast
+  "agendaSegment.timer",          // Timer
+  "agendaSegment.group",          // Group
+  "agendaSegment.bulkConfirm",    // Bulk confirm
   /**
-   * #493 (canvas 束 · uc-7-2 `bindTemplateToSegment`)：把一个画布模板绑到某个议程环节。
-   * ⚠ `usecases.md` 的 `pre:` 逐字只有「引导师」一个角色，所以这一条**只**进 facilitator
-   *   行——与同一束的 `bindSkillToSegment` 注明的「组员不可自行加挂（uc-7-4 R7）」同一条
-   *   判据。它属于 `agendaSegment.*` 而不是 `content.*`：绑定改的是**环节的编排**，
-   *   与「贴便签」那一类现场参与不是同一件事，把它归进 content.* 就等于让组员也能改编排。
-   * ⚠ 归本矩阵、不另起一个 canvas 专用谓词：模板注册表的写操作（publish/archive…）判的是
-   *   org admin（`canMutateCapabilities`），而**用**一个模板判的是项目里的引导师——两件事
-   *   两个判据，但都必须落在已有的单一事实源上，不是第三份角色表。
+   * #493 (canvas bundle · uc-7-2 `bindTemplateToSegment`): bind a canvas template to an agenda segment.
+   * ⚠ `usecases.md` `pre:` names only "facilitator", so this belongs strictly in the facilitator
+   *   row — same criterion as `bindSkillToSegment` in the same bundle ("members cannot attach
+   *   skills themselves", uc-7-4 R7). It belongs to `agendaSegment.*` rather than `content.*`
+   *   because binding changes segment orchestration, not live participation like posting notes;
+   *   putting it in `content.*` would let members alter orchestration.
+   * ⚠ Placed in this matrix instead of a canvas-specific predicate: template registry writes
+   *   (publish/archive...) check org admin (`canMutateCapabilities`), whereas USING a template
+   *   checks project facilitator — two checks, both anchored in existing single sources of truth.
    */
-  "agendaSegment.bindTemplate",   // 绑定画布模板到环节（#493）
+  "agendaSegment.bindTemplate",   // Bind canvas template to segment (#493)
   /**
-   * #1468 (canvas 束 · uc-7-4 R7 `bindSkillToSegment`)：把一个 skill 挂到某个议程环节。
-   * ⚠ 与上面那条同组、同一行，理由也逐字相同——`usecases.md` 的 `pre:` 写的是
-   *   「引导师（**组员不可自行加挂**，uc-7-4 R7）」，括号里那半句是这条动作**唯一**
-   *   被逐字写下来的否定面，所以它只进 facilitator 行。绑定改的是环节的编排，
-   *   不是现场参与，因此归 `agendaSegment.*` 而不是 `content.*`。
-   * ⚠ 这是**转录，不是类推**（对照下面 `agendaSegment.create` 那条注释的处境）：
-   *   UC 表格里有这一行，不需要延伸任何惯例。
+   * #1468 (canvas bundle · uc-7-4 R7 `bindSkillToSegment`): bind a skill to an agenda segment.
+   * ⚠ Same group and row as above for the exact same reason — `usecases.md` `pre:` states
+   *   "facilitator (members cannot attach skills themselves, uc-7-4 R7)", making the parenthetical
+   *   the sole explicit negation for this action. Binding modifies segment orchestration rather
+   *   than live participation, so it belongs to `agendaSegment.*` instead of `content.*`.
+   * ⚠ This is a direct transcription, not an analogy (contrast with `agendaSegment.create` below):
+   *   the UC table contains this row explicitly.
    */
-  "agendaSegment.bindSkill",      // 绑定 skill 到环节（#1468）
+  "agendaSegment.bindSkill",      // Bind skill to segment (#1468)
   /**
-   * #627（`createAgendaSegment`，`usecases.md` UC-P6）：⚠ **这条不是转录，是类推**——
-   * 与本文件其余条目不同，UC-P6 的表格**没有「权限」行**（对照 UC-P7 有），signed-off
-   * 的用例文本对「谁能新建环节」本身沉默。没有行可转录时，本文件已有先例是延伸一个
-   * 已有惯例而不是发明一条新裁决（见下面 `content.renameFile` 那条注释——"不是对
-   * 『谁能』的裁决，是既有惯例的延伸"）。这里延伸的是同一个 `agendaSegment.*` 分组
-   * 已经确立的逻辑：`bindTemplate` 那条注释说"绑定改的是环节的编排"——新建一条环节
-   * 本身比"绑定到已有环节"更直接地属于编排,没有理由比它更宽松。⇒ 归 facilitator，
-   * 与该分组其余动作同一行。**这是实现者的类推,不是人类的裁决**——UC-P6 权限行的
-   * 空白本身仍然存在,如果人类核对后认为应该更宽（比如 groupLead 也能建）,这一行
-   * 需要改,而不是把类推误读成已经问过。
+   * #627 (`createAgendaSegment`, `usecases.md` UC-P6): ⚠ Analogy, NOT a direct transcription —
+   * unlike other entries here, UC-P6's table has no "Permissions" row (whereas UC-P7 does), so
+   * the signed-off use case is silent on who may create a segment. When no row exists to
+   * transcribe, this file extends an established convention rather than inventing a new ruling
+   * (see `content.renameFile` below). Here we extend the `agendaSegment.*` group's existing
+   * logic: if binding to an existing segment is facilitator-only orchestration, creating a new
+   * segment is even more directly orchestration and cannot be looser => facilitator row.
+   * Note: this is an implementer's analogy, not a human ruling — if human review later widens
+   * UC-P6 (e.g. to allow groupLead), update this row accordingly.
    */
   "agendaSegment.create",
   /* groupLead row: "runs their own group" */
-  "group.submitOutput",   // 提交本组产出
-  "group.confirmNode",    // 确认本组节点
+  "group.submitOutput",   // Submit group output
+  "group.confirmNode",    // Confirm group node
   /* member row: "participates" */
-  "content.postNote",     // 贴便签
-  "content.speak",        // 发言
-  "content.vote",         // 投票
+  "content.postNote",     // Post sticky note
+  "content.speak",        // Speak
+  "content.vote",         // Vote
   /**
-   * F34 (files 束 · uc-22-1 `renameArtifact`): 「调用者有写权限」的具体形状。
-   * ⚠ 没有一份已签核的 UC 把「谁能改文件名」钉到某个角色——`usecases.md` 只写
-   * 「pre: 调用者有写权限」。这里按现有 content.* 三项的先例（facilitator/groupLead/member
-   * 皆可写，observer 皆不可写）取同样的分组，**不是**对「谁能上传/改名」的裁决，
-   * 是「非 observer 即可写」这个已有惯例的延伸。F35（uploadArtifact）落地时如果需要
-   * 更细的角色区分，应在这里改，而不是另建一个不经过本矩阵的判定。
+   * F34 (files bundle · uc-22-1 `renameArtifact`): concrete shape of "caller has write access".
+   * ⚠ No signed-off UC pins "who can rename a file" to a specific role — `usecases.md` only
+   *   says "pre: caller has write permission". Following the existing `content.*` precedent
+   *   (facilitator/groupLead/member may write; observer may not), this extends the "non-observer
+   *   can write" convention rather than issuing a new ruling. If F35 (`uploadArtifact`) needs
+   *   finer role granularity, update this matrix rather than adding a side-channel check.
    */
   "content.indexFile",    // Rebuild derived search index; follows the same existing file-write roles.
-  "content.renameFile",   // 改文件名（改名走契约，见 N-23）
+  "content.renameFile",   // Rename file (follows contract, see N-23)
   /**
-   * #4615（PROP-PROJECT-WORKSPACE-001 §3.2，2026-09-29 人类裁决 ④「项目成员自动可编辑挂在项目上的白板」）：
-   * 挂在项目上的白板，项目层给出的**编辑**来源。与白板自己的成员表取并集（`domain/whiteboard/access-decision.ts`
-   * 的 `projectWhiteboardRole` / `unionWhiteboardRole`），不是替代它。
-   * ⚠ 为什么不复用 `content.postNote`：那一条是工作坊**现场参与**（贴便签），刻意不进非工作坊白名单；
-   *   把它放开会顺带打开现场画布那一族端点。白板编辑是通用项目的内容写，单独一个动作词、单独一行白名单。
-   * 分组按 content.* 既有惯例：facilitator / groupLead / member 可写，observer 不可写（旁观者只读，
-   * 读用 `read.published`）。
+   * #4615 (PROP-PROJECT-WORKSPACE-001 §3.2, 2026-09-29 human ruling #4: "project members can
+   * automatically edit whiteboards attached to the project"):
+   * Project-layer edit source for project-attached whiteboards. Unioned with the whiteboard's
+   * own member table (`projectWhiteboardRole` / `unionWhiteboardRole` in
+   * `domain/whiteboard/access-decision.ts`), not replacing it.
+   * ⚠ Why not reuse `content.postNote`: that is live workshop participation and is deliberately
+   *   excluded from the non-workshop whitelist; opening it would expose live canvas endpoints.
+   *   Whiteboard editing is general project content write, so it gets its own action and whitelist
+   *   entry. Follows `content.*` convention: facilitator / groupLead / member can write; observer
+   *   is read-only (reads via `read.published`).
    */
   "content.editWhiteboard",
   /**
-   * F45（files 束 · uc-22-4 `previewDeleteImpact`/`requestDeletion`）：「调用者是项目负责人」
-   * 的具体形状。⚠ usecases.md 的 `pre` 写的是「项目负责人」，四值角色枚举里没有这个名字——
-   * 按本文件 `facilitator` row 既有的定性（「controls the room」，本文件头一行）取
-   * facilitator = 项目负责人，这是延伸既有惯例，**不是**对 R10「引导师/组长能否发起删除
-   * [待定]」的裁决。groupLead 今天**没有**这个动作，是保守默认（与 UI 版本列表「只给下载不给
-   * 删除此版本」同一处置，`files.KNOWN_CONTRACT_GAPS.FS5` 的姊妹判断），裁决落地时若反向，
-   * 应在这里改，而不是另建一条不经过本矩阵的判定。
+   * F45 (files bundle · uc-22-4 `previewDeleteImpact`/`requestDeletion`): concrete shape of
+   * "caller is project lead". ⚠ `usecases.md` `pre` says "project lead", which is not a value
+   * in the four-role enum — following this file's `facilitator` row definition ("controls the
+   * room"), facilitator is mapped as project lead by convention rather than ruling on R10
+   * ("whether facilitator/groupLead may initiate deletion [TBD]"). Omitting groupLead is a
+   * conservative default (mirroring `files.KNOWN_CONTRACT_GAPS.FS5`); if a future ruling
+   * reverses this, update it here rather than adding a separate check outside the matrix.
    */
-  "artifact.requestDeletion", // 发起删除 / 预览删除影响面（F45）
+  "artifact.requestDeletion", // Request deletion / preview delete impact (F45)
   /**
-   * F46（files 束 · uc-22-4 `listTrashQueue`/`retryCascade`/`revokeDeletion`/
-   * `applyLegalHold`/`releaseLegalHold`）：「调用者是合规负责人」的具体形状。
-   * ⚠ `usecases.md` 五个操作的 `pre` 都写着「合规负责人」，四值项目角色枚举里没有这个
-   * 名字，且它与 `identity.OrgRole` 里的 `compliance`（组织角色）不是同一层——
-   * 见 `files.KNOWN_CONTRACT_GAPS.FS9`（本文件不发明第五个项目角色）。这里按
-   * `artifact.requestDeletion` 已经取的先例（facilitator = 项目负责人 = 本文件头一行
-   * 「controls the room」的定性）做**同一处延伸**，不是对 FS9 的裁决：facilitator 是
-   * 今天唯一在四值枚举里、语义上离"对项目内容负最终责任"最近的角色，且待删除队列本来
-   * 就要求"发起删除"与"处置删除任务"是同一批人能看到的两个视角（一个人申请了删除、
-   * 另一个人才能管理这个队列，在没有第五个角色的世界里无法同时成立而不产生死锁）。
-   * FS9 裁决落地（若引入第五个项目角色）时，应把这个动作从 facilitator 移到新角色，
-   * 而不是另建一条不经过本矩阵的判定。
+   * F46 (files bundle · uc-22-4 `listTrashQueue`/`retryCascade`/`revokeDeletion`/
+   * `applyLegalHold`/`releaseLegalHold`): concrete shape of "caller is compliance lead".
+   * ⚠ `usecases.md` lists "compliance lead" in `pre` for all five operations, which does not
+   *   exist in the four-role project enum and is a different layer from `identity.OrgRole`
+   *   `compliance` — see `files.KNOWN_CONTRACT_GAPS.FS9` (do not invent a fifth project role).
+   *   Extending the same precedent as `artifact.requestDeletion` (facilitator = "controls the
+   *   room"), facilitator is currently the closest role to "ultimately responsible for project
+   *   content", and the trash queue requires requester and handler roles to overlap without
+   *   deadlock in a four-role world. When FS9 is resolved (if a fifth role is added), move
+   *   this action from facilitator to the new role here instead of bypassing this matrix.
    */
-  "artifact.complianceOps", // 待删除队列 / legal hold 施加解除 / 重试级联 / 撤销删除（F46）
+  "artifact.complianceOps", // Trash queue / legal hold apply & release / retry cascade / revoke deletion (F46)
   /**
-   * F125（project 束 · UC-P9 `addProjectMember`/`changeProjectRole`/`removeProjectMember`）：
-   * 「谁能加人/改角色/移除人」的项目层那一半。UC-00.3 R1 把「引导师」列为本用例的 actor
-   * 之一（「控场者」），且 R3 步骤 1 的措辞是「授予者操作」——没有一份已签核的 UC 把这个
-   * 动作词写进 R5 的表，这里按 facilitator「控场」的既有定性（本文件头「facilitator row:
-   * controls the room」）延伸，同 `content.renameFile` 那条注释同型的判断，不是裁决。
-   * ⚠ 只属 facilitator：groupLead/member/observer 管不了别人的项目成员身份，
-   *   这与 Q-4②「组织角色 `lead` 对自建未加入的项目持管理权」并不冲突——
-   *   lead 的那条路径**不经过本矩阵**，见 `application/project/member-authorization.ts`
-   *   的「两层 OR」判定：这里只回答项目层内谁能做，组织层的旁路在那个文件里单独判。
+   * F125 (project bundle · UC-P9 `addProjectMember`/`changeProjectRole`/`removeProjectMember`):
+   * Project-layer half of "who can add/change/remove members". UC-00.3 R1 lists facilitator
+   * as an actor ("room controller") and R3 step 1 says "granter operates". Since no signed-off
+   * UC puts this action in the R5 table, this extends facilitator's "controls the room" role
+   * by convention (same as `content.renameFile`), not as a new ruling.
+   * ⚠ Facilitator-only: groupLead/member/observer cannot manage others' project memberships.
+   *   This does not conflict with Q-4 #2 ("org `lead` manages self-created projects they have
+   *   not joined") — that org-layer bypass does not go through this matrix; see the two-layer
+   *   OR gate in `application/project/member-authorization.ts`.
    */
-  "member.manage",        // 加人 / 改角色 / 移除人（F125）
+  "member.manage",        // Add / change role / remove member (F125)
   /**
-   * #4584：项目配置（今天只有 AI 权限 `updateProjectAiSettings`）的项目层那一半。
-   * ⚠ 此前 AI 权限的写门直接复用 `member.manage`（「本项目引导师或组织 lead/admin」，
-   *   B2-S5 #4429）。拆出这一条的唯一理由是研究项目 / 用户洞察两类容器：它们的负责人要能
-   *   改 AI 权限，却**不能**管工作坊四角色名单（那张表对这两类容器在数据库层就写不进去，
-   *   F128 复合外键；两类容器的名单走 T5 `/collaborators` 自己的判据）。两件事共用一个动作词，
-   *   就只能在用例里按 kind 分叉——正是 #4584 要避免的。
-   * ⚠ 对工作坊**零行为变化**：只进 facilitator 行，与 `member.manage` 同一行同一处延伸。
+   * #4584: project-layer half of project settings (currently only `updateProjectAiSettings`).
+   * ⚠ Previously AI settings writes reused `member.manage` ("project facilitator or org
+   *   lead/admin", B2-S5 #4429). Split out solely for research / user-insight containers: their
+   *   owners must edit AI settings but CANNOT manage the four-role workshop roster (blocked by
+   *   F128 composite FK at the DB layer; those containers use T5 `/collaborators`). Sharing one
+   *   action forced `kind` branches in use cases, which #4584 eliminates.
+   * ⚠ Zero behavior change for workshops: facilitator-only, same row as `member.manage`.
    */
-  "settings.manage",      // 改项目配置（AI 权限，#4584）
+  "settings.manage",      // Edit project settings (AI permissions, #4584)
   /* read surfaces, split by what each role may see */
-  "read.ownGroup",        // 本组内容
-  "read.allHands",        // 全场已共享
-  "read.published",       // 已发布且已脱敏
-  "read.rawTranscript",   // 原始转写（观察者禁止，单独授权除外）
-  "read.privateChat",     // 私聊（观察者禁止）
+  "read.ownGroup",        // Own group content
+  "read.allHands",        // All-hands shared content
+  "read.published",       // Published and redacted content
+  "read.rawTranscript",   // Raw transcript (forbidden for observers unless separately granted)
+  "read.privateChat",     // Private chat (forbidden for observers)
 ] as const;
 
 export type ProjectAction = (typeof PROJECT_ACTIONS)[number];
@@ -197,36 +198,38 @@ export function isKnownAction(action: string): action is ProjectAction {
   return (PROJECT_ACTIONS as readonly string[]).includes(action);
 }
 
-/* ───────────────────── #4584：非工作坊容器能用到矩阵里的哪一部分 ───────────────────── */
+/* ───────────────────── #4584: Matrix subset available to non-workshop containers ───────────────────── */
 
 export type ContainerKind = z.infer<typeof project.ProjectKind>;
 
 /**
- * 非工作坊容器（#4615 起只有 `general`）里，项目层**可能**放行的动作——白名单，唯一一份。
+ * Single whitelist of project-layer actions allowed in non-workshop containers (only `general`
+ * since #4615).
  *
- * 非工作坊容器的身份（负责人 / 协作者两档，`general_project_members`）
- * 由 `application/identity/project-layer.ts` 映射到四角色矩阵的某一行（映射表在
- * `domain/project/non-workshop-member-access.ts`），然后**再与本白名单取交集**：
- * 映射只借用「这一档读写到什么深度」，不借用工作坊的现场机制。
+ * Non-workshop container tiers (owner / collaborator in `general_project_members`) are mapped
+ * by `application/identity/project-layer.ts` onto a row of the four-role matrix (mapping table
+ * in `domain/project/non-workshop-member-access.ts`), then intersected with this whitelist:
+ * the mapping borrows only read/write depth, never live workshop mechanics.
  *
- * 不在单子上的（因此对两类容器恒 PROJECT_ROLE_INSUFFICIENT）：
- *   · `agendaSegment.*` —— 议程 / 环节 / 计时 / 广播 / 绑定，工作坊现场编排；
- *   · `group.*`、`read.ownGroup` —— 两类容器没有分组；
- *   · `content.postNote` / `content.speak` / `content.vote` —— 现场参与（贴便签 / 发言 / 投票）；
- *   · `member.manage` —— 工作坊四角色名单（两类容器的名单由 T5 `decideNonWorkshopMemberAccess` 判）。
+ * Excluded actions (always `PROJECT_ROLE_INSUFFICIENT` for non-workshop containers):
+ *   - `agendaSegment.*` — agenda / segment / timer / broadcast / binding (workshop orchestration);
+ *   - `group.*`, `read.ownGroup` — non-workshop containers have no breakout groups;
+ *   - `content.postNote` / `content.speak` / `content.vote` — live participation;
+ *   - `member.manage` — workshop four-role roster (non-workshop rosters use T5 `decideNonWorkshopMemberAccess`).
  *
- * ⚠ 白名单而不是黑名单：以后矩阵里新增一个动作，默认对两类容器**关着**，要开得有人来这里写一行。
+ * ⚠ Whitelist, not blacklist: any new action added to the matrix defaults to CLOSED for
+ *   non-workshop containers until explicitly added here.
  */
 export const NON_WORKSHOP_CONTAINER_ACTIONS: readonly ProjectAction[] = [
   "content.renameFile", "content.indexFile",
-  // #4615：通用项目里挂载的白板，负责人 / 协作者可编辑（人类裁决 ④）。
+  // #4615: whiteboards attached to general projects are editable by owners / collaborators (human ruling #4).
   "content.editWhiteboard",
   "settings.manage",
   "artifact.requestDeletion", "artifact.complianceOps",
   "read.allHands", "read.published", "read.rawTranscript", "read.privateChat",
 ];
 
-/** 该容器种类下，这个动作是否在项目层的考虑范围之内（工作坊：矩阵全集）。 */
+/** Whether this action is in scope for the given container kind (workshops allow the full matrix). */
 export function containerAllows(kind: ContainerKind, action: string): boolean {
   if (kind === "workshop") return true;
   return (NON_WORKSHOP_CONTAINER_ACTIONS as readonly string[]).includes(action);

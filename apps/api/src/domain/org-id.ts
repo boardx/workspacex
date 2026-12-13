@@ -34,7 +34,7 @@ export function toOrgId(v: unknown): OrgId {
  * `skills`/`skill_versions`/`skill_version_files`/`capability_listings` now ALSO read
  * (RLS `_platform_read` policies), same pattern as canvas templates. `domain/canvas/
  * platform-org.ts` re-exports it so it stays one declaration, not two (AGENTS.md:
- * "同一事实不得声明在两处") — `DEEP_AGENT_PROVIDER_NAME` moved the same way in
+ * "a single fact must not be declared in two places") — `DEEP_AGENT_PROVIDER_NAME` moved the same way in
  * design-delta `skill-lazy-loading` for the identical layering reason.
  *
  * ⚠ This literal ALSO appears in migration SQL (`USING (org_id = 'org-platform')` in

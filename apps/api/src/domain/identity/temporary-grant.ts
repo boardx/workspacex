@@ -1,23 +1,23 @@
 /**
  * F05 -- temporary read elevation that expires with the agenda segment it was granted for
- * (UC-1.4 R4: "临时提权按议程环节自动失效").
+ * (UC-1.4 R4: "temporary elevation auto-expires on agenda segment end").
  *
  * ## What this is layered ON TOP OF, and why it is not a fifth project role
  *
  * `project-role-matrix.ts` is the closed, static table of what each of the four project
  * roles may do. A temporary grant is explicitly NOT a change to that table and not a role
  * swap (same distinction `authorize-project-write.ts` draws for preview mode) -- it is a
- * narrow, time-boxed ADDITION on top of whatever role the grantee already holds ("观察者+
- * 第2组原始内容临时读权", `feature_list.json` F05 / F127 notes: "提权是在既有项目角色之上
- * 追加，不是换一个角色"). So this module never touches `PROJECT_ROLE_MATRIX` and never
- * asks "what role is this" -- it only asks "is there a still-live grant covering this one
- * extra action".
+ * narrow, time-boxed ADDITION on top of whatever role the grantee already holds ("observer +
+ * temporary read access to group 2 raw content", `feature_list.json` F05 / F127 notes:
+ * "elevation is layered on top of an existing project role, not a role replacement"). So
+ * this module never touches `PROJECT_ROLE_MATRIX` and never asks "what role is this" -- it
+ * only asks "is there a still-live grant covering this one extra action".
  *
  * ## Why expiry is judged against agenda segment STATE, not a wall-clock deadline
  *
  * The acceptance criteria are explicit that the failure condition is a STATE MACHINE
- * TRANSITION, not a point in time (`feature_list.json` F127 notes, verbatim: "失效条件是
- * 流程节点不是时间点"). A grant names the `agendaSegmentId` it rides on; it stays valid for
+ * TRANSITION, not a point in time (`feature_list.json` F127 notes: "expiry condition is a
+ * workflow transition, not a timestamp"). A grant names the `agendaSegmentId` it rides on; it stays valid for
  * as long as that segment is the one currently `active`, and becomes invalid the instant
  * the segment leaves that state -- by ANY of the four terminal outcomes `advanceAgendaSegment`
  * recognises (`advance-segment-outcomes.ts`: advance/closeEarly/merge all land on `closed`,
@@ -43,7 +43,7 @@ export function isSegmentTerminalForGrant(state: AgendaSegmentStateForGrant): bo
 
 /**
  * The narrow extra capability being granted: one read action, optionally scoped to one
- * group (mirrors `read.ownGroup`'s shape -- "第2组" in the acceptance example is a group
+ * group (mirrors `read.ownGroup`'s shape -- "Group 2" in the acceptance example is a group
  * scope, not a different action). `null` groupId = the grant covers the action for every
  * group (e.g. `read.rawTranscript` project-wide), matching how `visibleBlocksFor` has no
  * per-group notion either.

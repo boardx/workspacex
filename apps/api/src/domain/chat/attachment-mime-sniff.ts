@@ -1,22 +1,20 @@
 /**
- * #946 · V9-a F150 —— 附件 MIME 的**服务端字节校验**（纯领域，无 I/O）。
+ * #946 · V9-a F150 -- authoritative server-side byte sniffing for attachment MIME validation
+ * (pure domain, no I/O).
  *
- * coord-main 裁决 A（multer）附带的第 4 条：**mime 校验以服务端字节为权威**，multer 的
- * `fileFilter`（读 `file.mimetype`，那是客户端声明）只做第一道粗筛。这里就是那道权威校验：
- * 拿实际字节的 magic number 归一到一个「族」，再看它与**声明的 MIME** 是否同族；不同族 =
- * 契约错误码 `MIME_MISMATCH`（伪造扩展名/改 Content-Type 骗过白名单的攻击面）。
+ * Per coord-main ruling A (multer) item #4, server-side byte inspection is authoritative while
+ * multer's `fileFilter` only screens the client-declared `mimetype`. We classify actual bytes
+ * into a magic-number family and check that it matches the declared MIME's family; mismatches
+ * return contract error `MIME_MISMATCH`.
  *
- * ⚠ 只覆盖契约白名单里的类型（`ATTACHMENT_MIME_ALLOWLIST`）。白名单外的 MIME 由
- * `checkAttachmentBytesAndType` 先判 `FILE_TYPE_REJECTED`，轮不到这里；本函数对未知 MIME
- * 一律返回 false（保守），不给「声明了一个我不认识的类型」开后门。
- *
- * ⚠ docx/xlsx/pptx 三者都是 ZIP 容器（`PK\x03\x04`），magic number 层面无法互相区分——
- * 这是 OOXML 的物理事实，不是本函数的缺陷。所以它们归一到同一个 `"zip"` 族：声明 docx 传了
- * 一个真 ZIP（哪怕内部其实是 xlsx）判**通过**——字节校验的职责是「挡住把 .exe 改名成 .docx」，
- * 不是「校验 OOXML 内部部件」。后者是 V9-b anydoc 解析时才会碰到的事，且失败有独立错误码。
+ * ⚠ Only covers `ATTACHMENT_MIME_ALLOWLIST` (unknown MIMEs fail closed with `false` and should
+ *   already be blocked as `FILE_TYPE_REJECTED` by `checkAttachmentBytesAndType`).
+ * ⚠ docx/xlsx/pptx are all ZIP containers (`PK\x03\x04`) and share the `"zip"` family: magic-byte
+ *   sniffing blocks renamed executables (`.exe` as `.docx`), while OOXML inner-part validation
+ *   happens later during V9-b anydoc parsing.
  */
 
-/** 契约白名单每个 MIME 归属的「字节族」。同族 = 字节与声明一致。 */
+/** Byte family for each allowlisted MIME type. Same family = bytes match declaration. */
 type MimeFamily = "pdf" | "png" | "jpeg" | "webp" | "zip" | "text" | "wav" | "mp3";
 
 const MIME_TO_FAMILY: Readonly<Record<string, MimeFamily>> = {
@@ -44,39 +42,32 @@ function startsWith(bytes: Uint8Array, sig: readonly number[], offset = 0): bool
   return true;
 }
 
-/** 非法 UTF-8 之外，还要挡住「合法 UTF-8 但明显不是给人读的」载荷的控制字节占比上限。 */
+/** Max control-byte ratio allowed in otherwise valid UTF-8 payloads before rejecting as non-text. */
 const MAX_CONTROL_RATIO = 0.02;
 
 /**
- * 某个多字节序列的首个续字节的合法区间（其余续字节一律 0x80-0xBF）。
- * 返回 null = 这个前导字节根本不合法（0x80-0xC1 落单/过长前缀、0xF5-0xFF 码点越界）。
+ * Valid first-continuation-byte range for a UTF-8 multi-byte lead byte (remaining continuation
+ * bytes are always 0x80-0xBF). Returns `null` for invalid lead bytes (0x80-0xC1, 0xF5-0xFF).
  */
 function sequenceSpec(lead: number): { length: number; firstMin: number; firstMax: number } | null {
   if (lead >= 0xc2 && lead <= 0xdf) return { length: 2, firstMin: 0x80, firstMax: 0xbf };
-  if (lead === 0xe0) return { length: 3, firstMin: 0xa0, firstMax: 0xbf }; // 排除过长编码
-  if (lead === 0xed) return { length: 3, firstMin: 0x80, firstMax: 0x9f }; // 排除 UTF-16 代理区
+  if (lead === 0xe0) return { length: 3, firstMin: 0xa0, firstMax: 0xbf }; // Reject overlong encodings
+  if (lead === 0xed) return { length: 3, firstMin: 0x80, firstMax: 0x9f }; // Reject UTF-16 surrogates
   if (lead >= 0xe1 && lead <= 0xef) return { length: 3, firstMin: 0x80, firstMax: 0xbf };
-  if (lead === 0xf0) return { length: 4, firstMin: 0x90, firstMax: 0xbf }; // 排除过长编码
-  if (lead === 0xf4) return { length: 4, firstMin: 0x80, firstMax: 0x8f }; // 上限 U+10FFFF
+  if (lead === 0xf0) return { length: 4, firstMin: 0x90, firstMax: 0xbf }; // Reject overlong encodings
+  if (lead === 0xf4) return { length: 4, firstMin: 0x80, firstMax: 0x8f }; // Cap at U+10FFFF
   if (lead >= 0xf1 && lead <= 0xf3) return { length: 4, firstMin: 0x80, firstMax: 0xbf };
   return null;
 }
 
 /**
- * 采样前若干字节判「是否是 UTF-8 文本」——**fail-closed**：不能证明是文本的，一律不是文本。
+ * Fail-closed UTF-8 text check over an 8 KiB prefix sample: rejects anything not provably valid text.
  *
- * ⚠ #964（PR #961 事后取证）：本函数原先只判 NUL(0x00)，于是「不含 NUL 的任意字节」
- * 都被当成文本收下——gzip 魔数 `1F 8B 08`、落单的续字节 `80 80 80`、过长编码 `C0 AF`、
- * UTF-16 代理区 `ED A0 80` 全部判 text，攻击者把二进制改 Content-Type 成 text/plain 即可
- * 绕过字节校验。那是 fail-open：判不出来就放行。现在改成真的按 UTF-8 语法逐序列校验，
- * 任何一处不合法即判非文本；白名单里的 txt/md/csv 本来就要求是 UTF-8，合法文本不受影响。
- *
- * 另外挡一类「合法 UTF-8 但不是文本」的载荷：C0 控制字符（TAB/LF/CR 除外）与 DEL 占比超过
- * `MAX_CONTROL_RATIO` 即判非文本。
- *
- * 采样窗口（8 KiB）可能把一个多字节序列拦腰切断：这时**不**判非法（否则合法长文本会被误杀），
- * 但若缓冲区本身就在序列中间结束，那就是货真价实的非法 UTF-8，判非文本。
- * 空文件仍视为文本（空 csv 合法）。
+ * ⚠ #964 (PR #961 postmortem): previously only rejected NUL (0x00), which failed open on
+ *   NUL-free binaries (gzip `1F 8B 08`, stray continuation bytes, overlong encodings, UTF-16
+ *   surrogates). Now validates strict UTF-8 sequences plus C0 control/DEL ratio <= `MAX_CONTROL_RATIO`
+ *   (excluding TAB/LF/CR). A sequence cut off by the 8 KiB sample boundary is tolerated, whereas
+ *   a truncated sequence at EOF fails. Empty files count as valid text (e.g. empty CSV).
  */
 function looksLikeText(bytes: Uint8Array): boolean {
   const sample = Math.min(bytes.length, 8192);
@@ -86,7 +77,7 @@ function looksLikeText(bytes: Uint8Array): boolean {
 
   while (i < sample) {
     const lead = bytes[i]!;
-    if (lead === 0x00) return false; // NUL 永远不是文本
+    if (lead === 0x00) return false; // NUL is never valid text
     if (lead < 0x80) {
       const isPlainControl = lead < 0x20 && lead !== 0x09 && lead !== 0x0a && lead !== 0x0d;
       if (isPlainControl || lead === 0x7f) controls++;
@@ -97,7 +88,7 @@ function looksLikeText(bytes: Uint8Array): boolean {
     const spec = sequenceSpec(lead);
     if (spec === null) return false;
     if (i + spec.length > sample) {
-      // 序列跨过采样窗口尾部：是窗口切的就放过，是文件本身断的就判非法。
+      // Multi-byte sequence straddles sample boundary: allow if truncated by window, reject if truncated at EOF.
       return windowTruncated ? controls / sample < MAX_CONTROL_RATIO : false;
     }
     const first = bytes[i + 1]!;
@@ -112,12 +103,12 @@ function looksLikeText(bytes: Uint8Array): boolean {
   return sample === 0 || controls / sample < MAX_CONTROL_RATIO;
 }
 
-/** 从实际字节的 magic number 归一到族；都不匹配且像文本 → text；否则 → null（未知二进制）。 */
+/** Classifies bytes by magic number; falls back to `"text"` if valid UTF-8, else `null` (unknown binary). */
 export function sniffMimeFamily(bytes: Uint8Array): MimeFamily | null {
   if (startsWith(bytes, [0x25, 0x50, 0x44, 0x46])) return "pdf"; // %PDF
   if (startsWith(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return "png";
   if (startsWith(bytes, [0xff, 0xd8, 0xff])) return "jpeg";
-  // WEBP = RIFF....WEBP（字节 0-3 "RIFF"，字节 8-11 "WEBP"）
+  // WEBP = RIFF....WEBP (bytes 0-3 "RIFF", bytes 8-11 "WEBP")
   if (startsWith(bytes, [0x52, 0x49, 0x46, 0x46]) && startsWith(bytes, [0x57, 0x45, 0x42, 0x50], 8)) {
     return "webp";
   }
@@ -125,15 +116,15 @@ export function sniffMimeFamily(bytes: Uint8Array): MimeFamily | null {
   if (startsWith(bytes, [0x52, 0x49, 0x46, 0x46]) && startsWith(bytes, [0x57, 0x41, 0x56, 0x45], 8)) return "wav";
   // ID3 or MPEG audio frame sync (nonzero layer distinguishes ADTS AAC).
   if(startsWith(bytes,[0x49,0x44,0x33])||(bytes.length>=4&&bytes[0]===0xff&&(bytes[1]!&0xe0)===0xe0&&(bytes[1]!&0x06)!==0))return "mp3";
-  // ZIP 局部文件头（OOXML docx/xlsx/pptx 都是这个）
+  // ZIP local file header (shared by OOXML docx/xlsx/pptx)
   if (startsWith(bytes, [0x50, 0x4b, 0x03, 0x04])) return "zip";
   if (looksLikeText(bytes)) return "text";
   return null;
 }
 
 /**
- * 声明的 MIME 与实际字节是否同族。同族 → true（通过）；否则 → false（`MIME_MISMATCH`）。
- * 声明的 MIME 不在白名单映射内 → false（保守；这类应先被白名单校验拦掉）。
+ * Checks whether the declared MIME type matches the sniffed byte family (`false` -> `MIME_MISMATCH`).
+ * Unknown declared MIMEs fail closed with `false`.
  */
 export function declaredMimeMatchesBytes(declaredMime: string, bytes: Uint8Array): boolean {
   const expected = MIME_TO_FAMILY[declaredMime];

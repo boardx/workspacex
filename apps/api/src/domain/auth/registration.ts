@@ -20,7 +20,7 @@ import { toOrgId, type OrgId } from "../org-id";
 /**
  * Email normalization -- lower-cased, trimmed.
  *
- * domain.md: "唯一，小写规范化后比较". Done once, here, so that the uniqueness index, the
+ * domain.md: "unique, compared after lower-case normalization". Done once, here, so that the uniqueness index, the
  * lookup and the stored value all agree. Two of the three agreeing is the failure mode:
  * `Alice@x.com` registers, `alice@x.com` is told the address is free, and the unique index
  * then rejects the insert with a 500 instead of `EMAIL_TAKEN`.
@@ -62,7 +62,7 @@ export function newUserId(): string {
 /**
  * The verification token. **This one IS a secret** -- possession of it verifies an address.
  *
- * 256 bits from a CSPRNG. UC-1.5 R9: "验证令牌均为高熵随机值，不可预测".
+ * 256 bits from a CSPRNG. UC-1.5 R9: "verification tokens must be high-entropy unpredictable random values".
  * base64url rather than hex so it stays a reasonable length in a URL.
  */
 export function newVerificationToken(): string {
