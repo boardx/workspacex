@@ -337,6 +337,38 @@ impl LocalKnowledgeStore {
         Ok(conn.last_insert_rowid())
     }
 
+    pub fn benchmark_summary(&self) -> Result<Vec<serde_json::Value>, String> {
+        let conn = self.conn.lock().map_err(|_| "sqlite lock poisoned".to_string())?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, model_id, capability, backend, chip, ram_gb, ttft_ms, tokens_per_sec, peak_memory_mb, quality_score, recorded_at
+                 FROM benchmark_runs ORDER BY id DESC LIMIT 30",
+            )
+            .map_err(|e| format!("sqlite prepare benchmark summary failed: {e}"))?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok(serde_json::json!({
+                    "id": r.get::<_, i64>(0)?,
+                    "modelId": r.get::<_, String>(1)?,
+                    "capability": r.get::<_, String>(2)?,
+                    "backend": r.get::<_, String>(3)?,
+                    "chip": r.get::<_, String>(4)?,
+                    "ramGb": r.get::<_, i64>(5)?,
+                    "ttftMs": r.get::<_, f64>(6)?,
+                    "tokensPerSec": r.get::<_, f64>(7)?,
+                    "peakMemoryMb": r.get::<_, f64>(8)?,
+                    "qualityScore": r.get::<_, Option<f64>>(9)?,
+                    "recordedAt": r.get::<_, i64>(10)?,
+                }))
+            })
+            .map_err(|e| format!("sqlite query benchmark summary failed: {e}"))?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row.map_err(|e| format!("sqlite decode benchmark failed: {e}"))?);
+        }
+        Ok(out)
+    }
+
     pub fn stats(&self) -> Result<KnowledgeStoreStats, String> {
         let conn = self.conn.lock().map_err(|_| "sqlite lock poisoned".to_string())?;
         let evidence_count: i64 = conn
