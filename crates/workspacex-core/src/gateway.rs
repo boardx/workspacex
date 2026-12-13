@@ -20,6 +20,9 @@ use tower_http::services::{ServeDir, ServeFile};
 
 use crate::config::CoreConfig;
 use crate::health::CoreStatus;
+use crate::knowledge_store::{
+    BenchmarkRecordRequest, EvidenceIngestRequest, EvidenceSearchRequest, LocalKnowledgeStore,
+};
 use crate::updater::check_for_update;
 use crate::ws_proxy::{bridge_websocket, WsForwardHeaders};
 
@@ -42,6 +45,7 @@ struct GatewayState {
     started_at: Instant,
     gateway_url: String,
     runtime_mode: RwLock<RuntimeModeState>,
+    knowledge: Arc<LocalKnowledgeStore>,
 }
 
 pub struct GatewayHandle {
@@ -406,6 +410,69 @@ async fn core_models_chat(
     }
 }
 
+async fn v1_knowledge_ingest(
+    State(state): State<Arc<GatewayState>>,
+    Json(payload): Json<EvidenceIngestRequest>,
+) -> impl IntoResponse {
+    match state.knowledge.ingest(&payload) {
+        Ok(ts) => Json(json!({
+            "ok": true,
+            "id": payload.id,
+            "sourceId": payload.source_id,
+            "createdAt": ts,
+        }))
+        .into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "ok": false, "error": e })),
+        )
+            .into_response(),
+    }
+}
+
+async fn v1_knowledge_search(
+    State(state): State<Arc<GatewayState>>,
+    Json(payload): Json<EvidenceSearchRequest>,
+) -> impl IntoResponse {
+    match state.knowledge.search(&payload) {
+        Ok(hits) => Json(json!({
+            "ok": true,
+            "hits": hits,
+        }))
+        .into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "ok": false, "error": e })),
+        )
+            .into_response(),
+    }
+}
+
+async fn v1_knowledge_stats(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
+    match state.knowledge.stats() {
+        Ok(stats) => Json(stats).into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "ok": false, "error": e })),
+        )
+            .into_response(),
+    }
+}
+
+async fn v1_benchmark_record(
+    State(state): State<Arc<GatewayState>>,
+    Json(payload): Json<BenchmarkRecordRequest>,
+) -> impl IntoResponse {
+    match state.knowledge.record_benchmark(&payload) {
+        Ok(id) => Json(json!({ "ok": true, "id": id })).into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "ok": false, "error": e })),
+        )
+            .into_response(),
+    }
+}
+
 async fn v1_capabilities_catalog() -> impl IntoResponse {
     let hw = crate::runtime_v2::detect_hardware_profile();
     match crate::runtime_v2::load_embedded_catalog() {
@@ -730,6 +797,14 @@ pub async fn start_gateway(config: CoreConfig) -> io::Result<GatewayHandle> {
         .build()
         .map_err(io::Error::other)?;
 
+    let knowledge = std::env::var("WORKSPACEX_KNOWLEDGE_DB")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .and_then(|p| LocalKnowledgeStore::open_file(std::path::Path::new(&p)).ok())
+        .or_else(|| LocalKnowledgeStore::open_in_memory().ok())
+        .map(Arc::new)
+        .ok_or_else(|| io::Error::other("failed to initialize local SQLite knowledge store"))?;
+
     let state = Arc::new(GatewayState {
         config,
         client,
@@ -740,6 +815,7 @@ pub async fn start_gateway(config: CoreConfig) -> io::Result<GatewayHandle> {
             cloud_region: "cn".to_string(),
             cloud_origin: "https://app.workspacex.cn".to_string(),
         }),
+        knowledge,
     });
 
     // Restrict CORS strictly to loopback & Tauri origins (prevents localhost hijacking from external websites).
@@ -760,6 +836,10 @@ pub async fn start_gateway(config: CoreConfig) -> io::Result<GatewayHandle> {
         .route("/_core/models/chat", axum::routing::post(core_models_chat))
         .route("/v1/capabilities/catalog", get(v1_capabilities_catalog))
         .route("/v1/capabilities/invoke", axum::routing::post(v1_capabilities_invoke))
+        .route("/v1/knowledge/ingest", axum::routing::post(v1_knowledge_ingest))
+        .route("/v1/knowledge/search", axum::routing::post(v1_knowledge_search))
+        .route("/v1/knowledge/stats", get(v1_knowledge_stats))
+        .route("/v1/benchmark/record", axum::routing::post(v1_benchmark_record))
         .fallback(dispatch_fallback)
         .with_state(state)
         .layer(cors);
