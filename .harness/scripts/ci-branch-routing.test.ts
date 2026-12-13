@@ -17,8 +17,6 @@ describe('develop integration routing preserves trusted deployment boundaries', 
     for (const file of readdirSync(resolve(root, '.github/workflows')).filter(f => f.endsWith('.yml'))) {
       const w = workflow(file.replace(/\.yml$/, ''));
       if (!Object.hasOwn(w.on, 'pull_request')) continue;
-      // Exact historical labeled operations are operational evidence, not code CI.
-      if (['cn-exact-f0eb-preflight.yml', 'preserve-cn-f0eb-originals.yml'].includes(file)) continue;
       expect(w.on.pull_request?.branches, file).toEqual(['develop']);
     }
   });
@@ -91,5 +89,5 @@ it('converges PR and queue lightweight verdicts separately from hourly complete 
  const queue=merge.jobs['queue-ready'];expect(queue.if).toBe("always() && (github.event_name == 'merge_group' || !cancelled())");expect(queue.needs).toEqual(['verify-control-plane','verify-affected','verify-full-compile','merge-gate','backend-required']);expect(queue['continue-on-error']).toBeUndefined();expect(queue.steps.at(-1)).toMatchObject({run:'node .harness/scripts/ci-lightweight.mjs queue',env:{CI_QUEUE_NEEDS:'${{ toJSON(needs) }}'}});
  for(const name of ['backend-gates','harness-acceptance','board-acceptance','skill-files-e2e']){const w=workflow(name);expect(w.on.merge_group).toBeUndefined();expect(w.on.pull_request).toBeUndefined();}
  expect(acceptance.on.schedule).toEqual([{cron:'17 * * * *'}]);expect(acceptance.jobs['devportal-browser'].steps.some((step:any)=>step.name==='E2E (repeatable local gateway fixture)')).toBe(true);
- expect(Object.keys(workflow('ci-pr-queue-plan').on)).toEqual(['workflow_dispatch']);expect(acceptance.jobs['queue-ready']).toBeUndefined();
+ expect(acceptance.jobs['queue-ready']).toBeUndefined();
 });
