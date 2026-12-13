@@ -1,4 +1,6 @@
 /**
+ * @internal Test-only in-memory implementation of interview portal repositories (0 production wiring in `apps/api/src`).
+ *
  * F96 —— 内存实现，供单元测试对自助门户三项能力做纯编排断言。
  *
  * 同 `in-memory-consent-token-repository.ts`（F86）/`in-memory-withdrawal-repository.ts`
