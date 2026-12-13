@@ -1,0 +1,329 @@
+{
+  "schemaVersion": "2.0",
+  "storageEngine": {
+    "cloud": "postgresql+pgvector",
+    "localMetadata": "sqlite",
+    "localVector": "lancedb"
+  },
+  "models": [
+    {
+      "identity": {
+        "id": "qwen3.5:4b",
+        "displayName": "Qwen3.5 4B Q4（统一图文多模态主模型）",
+        "version": "q4_k_m",
+        "source": "ollama://qwen3.5:4b",
+        "quantization": "Q4_K_M",
+        "sha256": "pending-verification",
+        "sizeMb": 2560
+      },
+      "capabilities": ["text.generate", "text.structure", "text.translate", "vision.analyze"],
+      "backends": {
+        "preferred": "mistral.rs",
+        "fallbacks": ["ollama", "llama.cpp"],
+        "minRamGb": 16,
+        "supportedTiers": ["standard-16gb", "pro-32gb", "studio-64gb"]
+      },
+      "execution": {
+        "memoryBudgetMb": 3800,
+        "loadPolicy": "keep-warm",
+        "allowNetwork": false
+      },
+      "validation": {
+        "license": "Apache-2.0",
+        "lgplFree": true,
+        "macosTested": true,
+        "windowsTested": false
+      }
+    },
+    {
+      "identity": {
+        "id": "qwen3.5:2b",
+        "displayName": "Qwen3.5 2B Q4（8GB 轻量本主模型）",
+        "version": "q4_k_m",
+        "source": "ollama://qwen3.5:2b",
+        "quantization": "Q4_K_M",
+        "sha256": "pending-verification",
+        "sizeMb": 1450
+      },
+      "capabilities": ["text.generate", "text.structure", "text.translate"],
+      "backends": {
+        "preferred": "mistral.rs",
+        "fallbacks": ["ollama", "llama.cpp"],
+        "minRamGb": 8,
+        "supportedTiers": ["lite-8gb", "standard-16gb", "pro-32gb", "studio-64gb"]
+      },
+      "execution": {
+        "memoryBudgetMb": 2200,
+        "loadPolicy": "on-demand",
+        "allowNetwork": false
+      },
+      "validation": {
+        "license": "Apache-2.0",
+        "lgplFree": true,
+        "macosTested": true,
+        "windowsTested": false
+      }
+    },
+    {
+      "identity": {
+        "id": "qwen3-embedding:0.6b",
+        "displayName": "Qwen3-Embedding 0.6B Q8（本地 LanceDB 检索向量）",
+        "version": "q8_0",
+        "source": "ollama://qwen3-embedding:0.6b",
+        "quantization": "Q8_0",
+        "sha256": "pending-verification",
+        "sizeMb": 640
+      },
+      "capabilities": ["embedding.encode"],
+      "backends": {
+        "preferred": "mistral.rs",
+        "fallbacks": ["candle", "ort", "ollama"],
+        "minRamGb": 8,
+        "supportedTiers": ["lite-8gb", "standard-16gb", "pro-32gb", "studio-64gb"]
+      },
+      "execution": {
+        "memoryBudgetMb": 900,
+        "loadPolicy": "keep-warm",
+        "allowNetwork": false
+      },
+      "validation": {
+        "license": "Apache-2.0",
+        "lgplFree": true,
+        "macosTested": true,
+        "windowsTested": false
+      }
+    },
+    {
+      "identity": {
+        "id": "qwen3-reranker:0.6b",
+        "displayName": "Qwen3-Reranker 0.6B（证据重排）",
+        "version": "q8_0",
+        "source": "hf://Qwen/Qwen3-Reranker-0.6B",
+        "quantization": "Q8_0",
+        "sha256": "pending-verification",
+        "sizeMb": 640
+      },
+      "capabilities": ["search.rerank"],
+      "backends": {
+        "preferred": "ort",
+        "fallbacks": ["candle"],
+        "minRamGb": 16,
+        "supportedTiers": ["standard-16gb", "pro-32gb", "studio-64gb"]
+      },
+      "execution": {
+        "memoryBudgetMb": 900,
+        "loadPolicy": "on-demand",
+        "allowNetwork": false
+      },
+      "validation": {
+        "license": "Apache-2.0",
+        "lgplFree": true,
+        "macosTested": false,
+        "windowsTested": false
+      }
+    },
+    {
+      "identity": {
+        "id": "qwen3-asr:0.6b",
+        "displayName": "Qwen3-ASR 0.6B INT8（录后复转与实时字幕）",
+        "version": "int8",
+        "source": "hf://Qwen/Qwen3-ASR-0.6B",
+        "quantization": "INT8",
+        "sha256": "pending-verification",
+        "sizeMb": 620
+      },
+      "capabilities": ["audio.transcribe"],
+      "backends": {
+        "preferred": "dedicated-adapter",
+        "fallbacks": ["sherpa-onnx"],
+        "minRamGb": 8,
+        "supportedTiers": ["lite-8gb", "standard-16gb", "pro-32gb", "studio-64gb"]
+      },
+      "execution": {
+        "memoryBudgetMb": 1100,
+        "loadPolicy": "on-demand",
+        "allowNetwork": false
+      },
+      "validation": {
+        "license": "Apache-2.0",
+        "lgplFree": true,
+        "macosTested": false,
+        "windowsTested": false
+      }
+    },
+    {
+      "identity": {
+        "id": "pp-ocrv5-mobile",
+        "displayName": "PP-OCRv5 Mobile（便利贴/扫描件/截图识别）",
+        "version": "v5-mobile",
+        "source": "ort://pp-ocrv5-mobile",
+        "quantization": "FP16",
+        "sha256": "pending-verification",
+        "sizeMb": 45
+      },
+      "capabilities": ["document.ocr", "document.parse"],
+      "backends": {
+        "preferred": "ort",
+        "fallbacks": ["dedicated-adapter"],
+        "minRamGb": 8,
+        "supportedTiers": ["lite-8gb", "standard-16gb", "pro-32gb", "studio-64gb"]
+      },
+      "execution": {
+        "memoryBudgetMb": 300,
+        "loadPolicy": "on-demand",
+        "allowNetwork": false
+      },
+      "validation": {
+        "license": "Apache-2.0",
+        "lgplFree": true,
+        "macosTested": false,
+        "windowsTested": false
+      }
+    },
+    {
+      "identity": {
+        "id": "sam-2.1-tiny",
+        "displayName": "SAM 2.1 Tiny（点击分割与白板抠图）",
+        "version": "2.1-tiny",
+        "source": "ort://sam-2.1-tiny",
+        "quantization": "FP16",
+        "sha256": "pending-verification",
+        "sizeMb": 155
+      },
+      "capabilities": ["vision.segment"],
+      "backends": {
+        "preferred": "ort",
+        "fallbacks": ["candle"],
+        "minRamGb": 16,
+        "supportedTiers": ["standard-16gb", "pro-32gb", "studio-64gb"]
+      },
+      "execution": {
+        "memoryBudgetMb": 800,
+        "loadPolicy": "on-demand",
+        "allowNetwork": false
+      },
+      "validation": {
+        "license": "Apache-2.0",
+        "lgplFree": true,
+        "macosTested": false,
+        "windowsTested": false
+      }
+    },
+    {
+      "identity": {
+        "id": "flux-2-klein-4b",
+        "displayName": "FLUX.2 Klein 4B（统一情绪板/原型图生成与编辑）",
+        "version": "q4",
+        "source": "hf://black-forest-labs/FLUX.2-klein-4B",
+        "quantization": "Q4",
+        "sha256": "pending-verification",
+        "sizeMb": 2800
+      },
+      "capabilities": ["image.generate", "image.edit"],
+      "backends": {
+        "preferred": "dedicated-adapter",
+        "fallbacks": ["candle"],
+        "minRamGb": 16,
+        "supportedTiers": ["standard-16gb", "pro-32gb", "studio-64gb"]
+      },
+      "execution": {
+        "memoryBudgetMb": 5200,
+        "loadPolicy": "exclusive-gpu",
+        "allowNetwork": false
+      },
+      "validation": {
+        "license": "Apache-2.0",
+        "lgplFree": true,
+        "macosTested": false,
+        "windowsTested": false
+      }
+    },
+    {
+      "identity": {
+        "id": "qwen3-tts:0.6b",
+        "displayName": "Qwen3-TTS 0.6B CustomVoice（中文原型与数字人配音）",
+        "version": "0.6b",
+        "source": "hf://Qwen/Qwen3-TTS-0.6B",
+        "quantization": "FP16",
+        "sha256": "pending-verification",
+        "sizeMb": 1200
+      },
+      "capabilities": ["audio.synthesize"],
+      "backends": {
+        "preferred": "dedicated-adapter",
+        "fallbacks": ["candle"],
+        "minRamGb": 32,
+        "supportedTiers": ["pro-32gb", "studio-64gb"]
+      },
+      "execution": {
+        "memoryBudgetMb": 1800,
+        "loadPolicy": "on-demand",
+        "allowNetwork": false
+      },
+      "validation": {
+        "license": "Apache-2.0",
+        "lgplFree": true,
+        "macosTested": false,
+        "windowsTested": false
+      }
+    },
+    {
+      "identity": {
+        "id": "depth-anything-v2-small",
+        "displayName": "Depth Anything V2 Small（空间分层草图）",
+        "version": "v2-small",
+        "source": "ort://depth-anything-v2-small",
+        "quantization": "FP16",
+        "sha256": "pending-verification",
+        "sizeMb": 98
+      },
+      "capabilities": ["vision.depth"],
+      "backends": {
+        "preferred": "ort",
+        "fallbacks": ["candle"],
+        "minRamGb": 16,
+        "supportedTiers": ["standard-16gb", "pro-32gb", "studio-64gb"]
+      },
+      "execution": {
+        "memoryBudgetMb": 500,
+        "loadPolicy": "on-demand",
+        "allowNetwork": false
+      },
+      "validation": {
+        "license": "Apache-2.0",
+        "lgplFree": true,
+        "macosTested": false,
+        "windowsTested": false
+      }
+    },
+    {
+      "identity": {
+        "id": "chronos-2",
+        "displayName": "Chronos-2（排队量、预约量及区间预测）",
+        "version": "2.0",
+        "source": "ort://chronos-2",
+        "quantization": "FP16",
+        "sha256": "pending-verification",
+        "sizeMb": 420
+      },
+      "capabilities": ["forecast.predict"],
+      "backends": {
+        "preferred": "ort",
+        "fallbacks": ["candle"],
+        "minRamGb": 32,
+        "supportedTiers": ["pro-32gb", "studio-64gb"]
+      },
+      "execution": {
+        "memoryBudgetMb": 1000,
+        "loadPolicy": "on-demand",
+        "allowNetwork": false
+      },
+      "validation": {
+        "license": "Apache-2.0",
+        "lgplFree": true,
+        "macosTested": false,
+        "windowsTested": false
+      }
+    }
+  ]
+}
