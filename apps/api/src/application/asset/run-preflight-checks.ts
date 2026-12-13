@@ -1,5 +1,5 @@
 /**
- * `RunPreflightChecks` (F136) -- `uc-23-4` R3 第四项, domain I-22.
+ * `RunPreflightChecks` (F136) -- `uc-23-4` R3 item 4, domain I-22.
  *
  * Reads whatever governance has actually been persisted for `(assetKind, assetId)` (never a
  * default record -- an asset that has never been governed at all reads as "all four fields
@@ -39,7 +39,7 @@ export async function runPreflightChecks(
   const membership = await deps.repo.findOrgMembership(input.userId, input.orgId);
   if (membership === null) throw new AssetOrgScopeDeniedError();
 
-  const record = await deps.governance.get(input.assetKind, input.assetId);
+  const record = await deps.governance.get(input.assetKind, input.assetId, input.orgId);
   const draft: AssetGovernanceDraft = record === null
     ? {}
     : {

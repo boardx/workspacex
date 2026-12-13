@@ -80,16 +80,16 @@ if (cmd === "doctor") {
   process.on("unhandledRejection", (e) => { console.error(e); void shutdown(); });
 } else if (cmd === "web-build-env") {
   /*
-    打包前构建 web 产物时要带的环境变量。
+    Environment variables required when building the web bundle before packaging.
 
-    ⚠ `NEXT_PUBLIC_*` 是**构建期内联**的：按另一个端口烘焙出来的产物，页面能正常打开、
-      每个 API 请求打向旧地址、一个报错也没有。所以 `checkWebBuild` 不只看 BUILD_ID，
-      还要在 `static/` 里找到那个字面量才判可用——实测 2026-09-23：我用裸 `next build`
-      打的包 BUILD_ID 有、字面量没有，于是应用**静默退回 next dev**，每个页面等用户
-      点开才编译。
+    ⚠ `NEXT_PUBLIC_*` values are **inlined at build time**: a bundle baked with a different port
+      opens cleanly, sends every API request to the old address, and throws zero errors. That is
+      why `checkWebBuild` checks not only BUILD_ID but also that the expected URL literal appears
+      under `static/` — observed 2026-09-23: a bare `next build` had BUILD_ID without the literal,
+      causing the app to **silently fall back to next dev** and compile every page on first click.
 
-      这条命令存在的唯一理由是**不让端口这个事实出现在第二处**：打包脚本从这里取，
-      运行时从同一个 config 取，两边不可能漂移。
+      The sole reason this command exists is to avoid declaring the port in two places: the
+      packaging script reads from here, the runtime reads from the same config, so they cannot drift.
   */
   const c = resolveLocalConfig({ repoRoot, dataDir, ports });
   const api = `http://127.0.0.1:${c.ports.api}`;
@@ -97,12 +97,14 @@ if (cmd === "doctor") {
   console.log(`NEXT_PUBLIC_API_WS_URL=${api}`);
 } else if (cmd === "backup" || cmd === "restore") {
   /*
-    备份/恢复原本**只有桌面菜单一条路**，于是它永远没法被自动化端到端覆盖，
-    而且出了事没有一个能脚本化的出口（#3872 R14）。
+    Backup/restore previously existed **only in the desktop menu**, making it impossible to cover
+    in automated end-to-end tests and leaving no scriptable escape hatch when things went wrong
+    (#3872 R14).
 
-    这两条命令要求栈是**停着的**：PGlite 是单会话所有权，在活着的实例脚下
-    换目录是本仓记过的那一类事故；而备份也不能去拷活目录（R6 实测：硬杀可恢复、
-    活拷贝不可）。所以这里自己独占地打开一次数据目录，用完就关。
+    Both commands require the stack to be **stopped**: PGlite has single-session ownership, so
+    swapping directories under a live instance causes the class of corruption recorded in this
+    repo; nor can backup copy a live directory (R6 verified: hard kill is recoverable, live copy
+    is not). Therefore this command opens the data dir exclusively once and closes it when done.
   */
   const c = resolveLocalConfig({ repoRoot, dataDir, ports });
   if (cmd === "restore") {
@@ -134,15 +136,17 @@ if (cmd === "doctor") {
   void RECEIPT_TABLES;
 } else if (cmd === "make-update" || cmd === "update" || cmd === "rollback") {
   /*
-    离线更新的可脚本化入口（#3872 R20）。与桌面菜单共用 local-runtime 的核心，
-    这里只负责读参数和说人话——同 backup/restore 一个模式。
+    Scriptable entry point for offline updates (#3872 R20). Shares the local-runtime core with the
+    desktop menu and only handles argument parsing and user-facing output — same pattern as
+    backup/restore.
 
-      make-update --from <目录> --to <输出目录> --version x.y.z [--summary 一句话]
-      update      --bundle <bundle 目录> --from <更新包目录> --shell-version x.y.z
-      rollback    --bundle <bundle 目录> --shell-version x.y.z
+      make-update --from <dir> --to <out-dir> --version x.y.z [--summary <one-liner>]
+      update      --bundle <bundle-dir> --from <package-dir> --shell-version x.y.z
+      rollback    --bundle <bundle-dir> --shell-version x.y.z
 
-    update / rollback 要求应用是**停着的**：bundle 正被 tsx 读着时换掉它，是 PGlite
-    单会话那一类事故的同一个形状。历史记在 <data-dir>/update-history.json。
+    update / rollback require the app to be **stopped**: swapping the bundle while tsx is reading
+    from it is the same class of hazard as PGlite single-session ownership. History is stored in
+    `<data-dir>/update-history.json`.
   */
   const history = join(dataDir, "update-history.json");
   if (cmd === "make-update") {

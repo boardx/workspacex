@@ -1,19 +1,21 @@
 /**
- * `BroadcastInvites`（F15 / UC-1.3）—— [群发邀请] 按名单批量发出。
+ * `BroadcastInvites` (F15 / UC-1.3) -- [Broadcast Invites] send in batch per roster.
  *
- * ## 「不得把部分失败呈现为整批成功」是这个用例的**全部内容**
+ * ## "Never present partial failure as whole-batch success" is the **entire point** of this use case
  *
- * 契约 E4 / `PARTIAL_DELIVERY`：`delivered` 与 `failed` **同时**返回，失败项可单条重试。
- * 所以这里没有 `Promise.all` + 一个 catch：那种写法下第一个失败会吞掉后面全部的结果，
- * 而返回值只剩「成功」或「异常」两种，`failed` 永远是空数组。逐条 settle，逐条记账。
+ * Contract E4 / `PARTIAL_DELIVERY`: `delivered` and `failed` are returned **together**, and failed
+ * items can be retried individually. Hence no `Promise.all` + single catch: that would swallow
+ * everything after the first failure, leaving only "success" or "exception" with `failed` always
+ * empty. Settle each item and record each outcome.
  *
- * ## 渠道是注入的，而且**默认注入的那个会失败**
+ * ## Channels are injected, and the **default injected one fails**
  *
- * `SmsSender` / `MailSender` 的服务商是 `[待确认]`（契约 `KNOWN_CONTRACT_GAPS.OA5`，
- * 与 uc-1-2 同一条）。绑一个「记条日志然后返回成功」的假发送器，会让
- * `delivered` 这个数组变成一句没有任何测试能戳穿的谎——F10 的 `sentAt` 记过同一个坑。
- * ⇒ 不注入 sender 时，**每一条都进 `failed`**，理由是 `SMS_UNAVAILABLE` / `MAIL_UNAVAILABLE`。
- *   那是真话：现在确实一条都发不出去。`last_sent_at` 只对真正 delivered 的那些写。
+ * `SmsSender` / `MailSender` providers are `[TBD]` (contract `KNOWN_CONTRACT_GAPS.OA5`,
+ * same as uc-1-2). Wiring a fake sender that "logs a line and returns success" would turn
+ * `delivered` into an untestable lie -- F10's `sentAt` documented the same pitfall.
+ * ⇒ When no sender is injected, **every item goes to `failed`** with `SMS_UNAVAILABLE` /
+ *   `MAIL_UNAVAILABLE`. That is the truth: nothing can actually be sent yet. `last_sent_at`
+ *   is only written for genuinely delivered items.
  */
 import type { orgAdmin as C } from "@repo/contracts";
 import type { z } from "zod";
@@ -22,21 +24,22 @@ import { assertCanManageInviteLinks, type InviteLinkActor } from "./invite-link-
 import type { ParticipantRosterRepository } from "./invite-link-ports";
 
 /**
- * ⚠ **派生，不重述**。第一版在这里手写了 `"sms" | "email" | "both"`，
- * `lint-contract-source` 当场抓住——它是对的：三取值是契约里的一个占位形状
- * （`KNOWN_CONTRACT_GAPS.OA5`：渠道与模板尚未裁决），而裁决落地时改的是契约那一份。
- * 手写的副本不会跟着变，表现是「契约加了 `wechat`，这里的 switch 静默走 default」。
+ * ⚠ **Derived, not restated**. The first version hand-wrote `"sms" | "email" | "both"`,
+ * and `lint-contract-source` caught it immediately -- rightly so: the three values are a
+ * placeholder shape in the contract (`KNOWN_CONTRACT_GAPS.OA5`: channels/templates undecided),
+ * and when decided only the contract will change. A handwritten copy would drift, silently
+ * hitting default if the contract adds `wechat`.
  */
 export type BroadcastChannel = z.infer<typeof C.BroadcastChannel>;
 
 export interface InviteSender {
-  /** 抛出 = 这一条没发出去。抛什么由实现决定，用例只记「失败了，理由是这个」。 */
+  /** Throwing = this item was not sent. The implementation chooses what to throw; the use case records "failed, with this reason". */
   send(participantId: string, channel: Exclude<BroadcastChannel, "both">): Promise<void>;
 }
 
 export interface BroadcastInvitesDeps {
   readonly roster: ParticipantRosterRepository;
-  /** 见文件头：不注入 = 一条都发不出去，且如实返回。 */
+  /** See file header: not injected = nothing can be sent, reported honestly. */
   readonly sender?: InviteSender;
   readonly now?: () => Date;
 }
@@ -53,7 +56,7 @@ export interface BroadcastInvitesOutput {
   readonly failed: readonly { readonly id: string; readonly reason: string }[];
 }
 
-/** `both` 展开成两条真实渠道；其余各自一条。 */
+/** `both` expands into two real channels; others are a single channel each. */
 function channelsOf(channel: BroadcastChannel): Exclude<BroadcastChannel, "both">[] {
   return channel === "both" ? ["sms", "email"] : [channel];
 }
@@ -74,8 +77,8 @@ export async function broadcastInvites(
 
   for (const id of input.participantIds) {
     if (deps.sender === undefined) {
-      // 见文件头。`both` 时报第一条渠道的不可用——两条都报会让同一个人在 failed 里出现两次，
-      // 而契约的 failed 是「失败项可单条重试」的清单，一人一条。
+      // See file header. For `both`, report the first channel's unavailability -- reporting both would put the same person in `failed` twice,
+      // whereas the contract's `failed` is a per-item retry list, one entry per person.
       failed.push({ id, reason: unavailableReason(channels[0] as Exclude<BroadcastChannel, "both">) });
       continue;
     }
@@ -84,8 +87,8 @@ export async function broadcastInvites(
     for (const ch of channels) {
       try {
         await deps.sender.send(id, ch);
-        // `both` 的语义取「任一渠道送达即算送达」：两条都要成功才算，
-        // 会让一个没填邮箱的参与者永远进不了 delivered，而短信已经到了他手机上。
+        // `both` uses "delivered if any channel succeeds": requiring both to succeed
+        // would keep a participant without an email out of `delivered` even though SMS reached their phone.
         ok = true;
       } catch (e) {
         reason = e instanceof Error ? e.message : unavailableReason(ch);
@@ -95,8 +98,8 @@ export async function broadcastInvites(
     else failed.push({ id, reason: reason === "" ? unavailableReason(channels[0] as Exclude<BroadcastChannel, "both">) : reason });
   }
 
-  // ⚠ 只对真正送达的那些写 `last_sent_at`。给失败的也写，界面上的
-  // 「未接受邀请 · 已发送 N 天」就会从一次根本没发出去的群发开始计天。
+  // ⚠ Only write `last_sent_at` for genuinely delivered items. Writing it for failed ones would make
+  // "Invitation not accepted · Sent N days ago" in the UI start counting from a broadcast that never went out.
   if (delivered.length > 0) {
     await deps.roster.markSent(
       input.orgId,

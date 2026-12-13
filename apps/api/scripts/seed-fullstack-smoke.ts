@@ -311,6 +311,7 @@ await asApp(orgId, async (client) => {
     .update(promptTemplate + inputSchema + outputSchema)
     .digest("hex");
   await asApp(orgId, async (client) => {
+    await client.query("SELECT set_config('app.current_user_id', $1, true)", [userId]);
     for (const [skillId, versionId, name] of [
       [reviewedSkillId, reviewedVersionId, reviewedSkillName],
       [draftOnlySkillId, draftOnlyVersionId, draftOnlySkillName],
@@ -383,10 +384,16 @@ await asApp(orgId, async (client) => {
   const instructions = fixtureAgentInstructions;
   const { createHash } = await import("node:crypto");
   const instructionDigest = createHash("sha256").update(instructions).digest("hex");
-  await asApp(orgId, async (client) => {
+  await asOwner(async (client) => {
     await client.query(
-      `INSERT INTO agents (id,org_id,stable_name,name,status,creator_id,created_at,updated_at)
-       VALUES ($1,$2,$5,$3,'enabled',$4,now(),now())
+      `INSERT INTO organizations (id, name, kind) VALUES ('org-platform', 'Platform', 'organization') ON CONFLICT (id) DO NOTHING`,
+    );
+  });
+  await asApp(orgId, async (client) => {
+    await client.query("SELECT set_config('app.current_user_id', $1, true)", [adminUserId]);
+    await client.query(
+      `INSERT INTO agents (id,org_id,stable_name,name,status,publish_state,visibility,creator_id,created_at,updated_at)
+       VALUES ($1,$2,$5,$3,'enabled','运行中','全组织可用',$4,now(),now())
        ON CONFLICT (id) DO NOTHING`,
       // The echo fixture serves the general-assistant mounted-Skill journeys, not an authored role.
       [agentId, orgId, agentDisplayName, adminUserId, agentDefaults.DEFAULT_AGENT_STABLE_NAME],
@@ -420,6 +427,15 @@ await asApp(orgId, async (client) => {
        VALUES ($1,$2,'agent',$3,'org-wide',true,'CL','core-loop smoke')
        ON CONFLICT (id) DO NOTHING`,
       [agentId, orgId, agentDisplayName],
+    );
+    // Catalog ownership RLS (20261212010000_restore_catalog_ownership.sql) requires an internal
+    // publication row for org members other than creator_id to resolve the default assistant.
+    await client.query(
+      `INSERT INTO ai_catalog_publications
+         (kind, entity_id, version_id, publisher_org_id, audience, target_org_ids, published_by)
+       VALUES ('agent', $1, $2, $3, 'internal', '{}', $4)
+       ON CONFLICT DO NOTHING`,
+      [agentId, agentVersionId, orgId, adminUserId],
     );
   });
 }
@@ -459,6 +475,7 @@ await asApp(orgId, async (client) => {
   const promptTemplate = "把讨论拆成 MECE 的假设树。";
   const contentHash = createHash("sha256").update(promptTemplate).digest("hex");
   await asApp(orgId, async (client) => {
+    await client.query("SELECT set_config('app.current_user_id', $1, true)", [adminUserId]);
     await client.query(
       `INSERT INTO skill_contracts
          (id, org_id, name, duty, source, status, visibility, owner_team_id,

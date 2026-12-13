@@ -1,25 +1,27 @@
 /**
- * `JoinByGroupLink`（F12 / UC-1.2）—— 免注册进场：令牌 + 手机号名单双核对，不建账号只建
- * 免注册身份（D-01 + O-06）。
+ * `JoinByGroupLink` (F12 / UC-1.2) -- Registration-free entry: dual check on token + phone
+ * allowlist; creates no account, only a guest identity (D-01 + O-06).
  *
- * ⚠ **两个条件同时成立才放行**（I-19）：令牌有效 ∧ 手机号在本场名单内。
- *   只验令牌 = 链接一转发全网可进；只验名单 = 令牌成了装饰。两个判定点都在
- *   `JoinRepository.joinByGroupLink` 的同一个事务里，这里不重复判一遍。
- * ⚠ **不创建账号**（I-18）——`credentials` 表行数前后相等，见
- *   `tests/auth/join-no-account-created.test.ts`。
- * ⚠ `stage` 的结构「来自 06-现场协作，本束只读不定义」（契约 `StagePosition` 注释逐字）。
- *   现场议程模块尚未建成，这里返回一个**占位环节**（index 0 / total 1），
- *   不是对现场协作模块的裁决——那个模块建成后，这一行换成真实读取。
+ * ⚠ **Both conditions must hold** (I-19): valid token ∧ phone number on this session's roster.
+ *   Token only = forwarded link opens to everyone; roster only = token is decorative. Both checks
+ *   happen in the same `JoinRepository.joinByGroupLink` transaction; not duplicated here.
+ * ⚠ **No account created** (I-18) -- `credentials` table row count is unchanged before and after,
+ *   see `tests/auth/join-no-account-created.test.ts`.
+ * ⚠ The `stage` structure "comes from 06-onsite-collab; this bundle reads without defining it"
+ *   (verbatim from `StagePosition` contract comment). Until the onsite agenda module is built, a
+ *   **placeholder stage** (index 0 / total 1) is returned -- not a ruling on onsite-collab; once
+ *   that module lands, replace this line with a real read.
  *
- * ## 已知缺口：`existingSessionId`「已是组织成员直接免登」分支未实现
+ * ## Known gap: `existingSessionId` "already an org member, skip login" branch not implemented
  *
- * usecases.md：「已是组织成员时走 existingSessionId 免登分支，不再要手机号」。
- * 它的凭据来源是 phase-00 的 `SessionTokenStore`——与 `JoinRepository` 所在的
- * Postgres 事务是**不同的存储**（见 `login.ts` 关于会话存储的注释）。跨存储的
- * 「先在别处验证会话、再在这里原子写入」需要一套两阶段的组合，本轮时间盒内
- * 未交付，为免假装支持而悄悄吞掉手机号校验，这里显式拒绝并说明原因——
- * 而不是接一个查了也查不出东西的假分支。**不由本 feature 关闭**，留给
- * 专门处理该分支的后续改动（同 `KNOWN_CONTRACT_GAPS` 的登记方式）。
+ * `usecases.md`: "if already an org member, take the `existingSessionId` login-free branch without
+ * asking for phone". Its credential source is phase-00's `SessionTokenStore` -- a **different
+ * store** from the Postgres transaction in `JoinRepository` (see `login.ts` session store note).
+ * Cross-store "verify session elsewhere, then atomically write here" needs a two-phase composition
+ * not delivered in this timebox; to avoid pretending support while silently skipping phone checks,
+ * non-empty values are explicitly rejected with a reason rather than wired to a fake branch.
+ * **Not closed by this feature** -- left for a dedicated follow-up (same registration pattern as
+ * `KNOWN_CONTRACT_GAPS`).
  */
 import { normalizePhone } from "./upsert-participant-roster";
 import { OrgAdminError } from "./org-invite-errors";
@@ -28,20 +30,20 @@ import type { JoinRepository } from "./join-ports";
 
 export interface JoinByGroupLinkDeps {
   readonly repo: JoinRepository;
-  /** 免注册身份 id 生成器。测试注入固定值来断言幂等重放。 */
+  /** Guest identity id generator. Tests inject a fixed value to assert idempotent replay. */
   readonly newGuestIdentityId: () => string;
   readonly now?: () => Date;
 }
 
 export interface JoinByGroupLinkUseCaseInput {
-  /** ⚠ `null` / 空串 = 请求里根本没带 `?t=`。 */
+  /** ⚠ `null` / empty string = request omitted `?t=` entirely. */
   readonly linkToken: string | null;
   readonly phone: string | null;
-  /** 已是组织成员时的免登分支——见文件头「已知缺口」，本轮传非空值一律拒绝。 */
+  /** Login-free branch for existing org members -- see file header "Known gap"; non-empty values are rejected in this iteration. */
   readonly existingSessionId: string | null;
 }
 
-/** 现场议程模块未建成前的占位环节。见文件头。 */
+/** Placeholder stage until the onsite agenda module is built. See file header. */
 const STUB_STAGE = { id: "stage-pending", index: 0, total: 1 } as const;
 
 export interface JoinByGroupLinkOutput {
@@ -59,22 +61,22 @@ export async function joinByGroupLink(
   input: JoinByGroupLinkUseCaseInput,
 ): Promise<JoinByGroupLinkOutput> {
   /**
-   * I-10 的另一半：不带令牌的进场请求一律被拒。
-   * 去掉 `?t=` 直接访问被拒（V6a ①）——这条断言不依赖名单、不依赖会话，
-   * 是唯一一条在触碰仓储之前就能下结论的检查。
+   * The other half of I-10: entry requests without a token are always rejected.
+   * Stripping `?t=` and accessing directly is rejected (V6a ①) -- this assertion depends on
+   * neither roster nor session, and is the only check that can conclude before touching storage.
    */
   if (input.linkToken === null || input.linkToken === "") {
     throw new OrgAdminError("LINK_TOKEN_REQUIRED");
   }
 
-  // 见文件头「已知缺口」：本轮不支持免登分支，显式拒绝而不是假装校验过。
+  // See file header "Known gap": login-free branch unsupported in this iteration; reject explicitly rather than faking validation.
   if (input.existingSessionId !== null && input.existingSessionId !== "") {
     throw new OrgAdminError("AUTH_SERVICE_UNAVAILABLE");
   }
 
   if (input.phone === null || input.phone.trim() === "") {
-    // 空手机号在名单里同样查不到任何一行，语义与「查过、没在名单里」一致，
-    // 不需要为它发明第二个错误码。
+    // An empty phone number matches no roster row either, semantically identical to "checked, not on roster",
+    // so no second error code needs to be invented for it.
     throw new OrgAdminError("PHONE_NOT_ON_ROSTER");
   }
 

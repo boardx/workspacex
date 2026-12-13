@@ -1,40 +1,41 @@
 import type {MemberCreditQuotaRepository} from "./member-credit-quota-port";
 /**
- * F160 / F161 —— token 额度与用量的读写端口。
+ * F160 / F161 -- Read/write port for token quotas and usage.
  *
- * ## 为什么额度与用量在同一个端口里
+ * ## Why quotas and usage live in the same port
  *
- * 「成员配额」那一屏的每一行都要同时回答两件事：**分了多少**（`member_token_quota`）
- * 与**用了多少**（`token_usage_events` 的本月聚合）。拆成两个仓储会让 controller
- * 拿着两份按 userId 对齐的列表自己做 join——那正是「同一屏的数据在两处各查一半、
- * 迟早对不上」的开头。读侧一次给全，写侧只动额度表。
+ * Every row on the "Member Quotas" screen must answer two things together: **how much was allocated**
+ * (`member_token_quota`) and **how much was used** (current month's aggregation of `token_usage_events`).
+ * Splitting into two repositories would force the controller to join two `userId`-aligned lists by hand --
+ * the classic start of "one screen's data queried half in two places, inevitably drifting".
+ * The read side returns everything in one go; the write side only touches quota tables.
  *
- * ⚠ **本端口不写 `token_usage_events`**。用量的唯一写入点是 `TokenUsageMeterPort`
- *   （F159），这里只读。两者分开正是那条「唯一写入点」主张的形状。
+ * ⚠ **This port never writes `token_usage_events`.** The sole writer for usage is `TokenUsageMeterPort`
+ *   (F159); this port is read-only for usage, enforcing the single-writer invariant.
  */
 import type { z } from "zod";
 import { orgAdmin as C } from "@repo/contracts";
 import type { OrgId } from "../../domain/org-id";
 
-/** 一位成员在「成员配额」屏上的一行：身份 + 分了多少 + 用了多少。 */
+/** One member's row on the "Member Quotas" screen: identity + allocated + used. */
 export interface MemberQuotaRow {
   readonly userId: string;
   readonly displayName: string;
   readonly email: string;
   readonly orgRole: string;
   readonly teamId: string | null;
-  /** null = 还没被分配额度。**不是 0**——0 是「分了 0」。 */
+  /** `null` = no quota allocated yet. **Not 0** -- 0 means "allocated 0". */
   readonly monthlyLimit: number | null;
-  /** 本自然月已用（从计量流水聚合）。没有任何调用时是真的 0。 */
+  /** Used in the current calendar month (aggregated from metering events). Genuine 0 when no calls occurred. */
   readonly usedTokens: number;
 }
 
 export interface OrgQuotaSnapshot {
-  /** null = 组织额度未设置 ⇒ 不限额、不阻断（delta §1.2，等人类签）。 */
+  /** `null` = org budget not set ⇒ unlimited, non-blocking (delta §1.2, pending human sign-off). */
   readonly orgBudget: number | null;
-  /** 逐人已分配之和。 */
+  /** Sum of all per-member allocations. */
   readonly allocated: number;
-  /** 全组织本自然月已用。 */
+  /** Org-wide usage for the current calendar month. */
   readonly orgUsed: number;
   readonly members: readonly MemberQuotaRow[];
 }
@@ -42,13 +43,13 @@ export interface OrgQuotaSnapshot {
 export interface TokenQuotaRepository {
   /** Additive credit policy; legacy token-only adapters remain compatible. */
   readonly creditQuotas?: MemberCreditQuotaRepository;
-  /** 读整屏：组织额度 + 逐人额度 + 逐人本月已用，一次给全。 */
+  /** Read the full screen: org budget + per-member quotas + per-member monthly usage in one shot. */
   readSnapshot(orgId: OrgId): Promise<OrgQuotaSnapshot>;
 
   /**
-   * 设某人的月度额度。**在同一个事务里**先锁住本组织的额度行再校验 I-Q1
-   * （逐人之和 ≤ 组织额度），否则两个管理员同时提额可以双双通过、合计超发。
-   * 违反时抛 `QuotaOverallocatedError`，且**不写入**。
+   * Set a member's monthly quota. **Within the same transaction**, lock the org's budget row first
+   * before checking I-Q1 (sum of member quotas <= org budget), preventing two concurrent admins from
+   * both passing and over-allocating. Throws `QuotaOverallocatedError` without writing on violation.
    */
   setMemberQuota(
     orgId: OrgId,
@@ -56,19 +57,19 @@ export interface TokenQuotaRepository {
   ): Promise<{ readonly allocated: number; readonly orgBudget: number | null }>;
 
   /**
-   * 设组织月度额度。调低到低于已分配之和时抛 `BudgetBelowAllocatedError` 并不写入——
-   * 不静默截断谁的额度，那是管理员要亲自做的决定。
+   * Set the org's monthly budget. Lowering it below the sum of allocations throws `BudgetBelowAllocatedError`
+   * without writing -- never silently truncate anyone's quota; that decision belongs to the admin.
    */
   setOrgBudget(
     orgId: OrgId,
     input: { readonly monthlyBudget: number; readonly updatedBy: string },
   ): Promise<{ readonly allocated: number }>;
 
-  /** 这个 userId 是不是本组织成员。设额度前判一次——给一个外人设额度应当是错误而不是插一行。 */
+  /** Whether this `userId` belongs to the org. Checked before setting a quota -- assigning to an outsider must error, not insert a row. */
   isOrgMember(orgId: OrgId, userId: string): Promise<boolean>;
 }
 
-/** ⚠ `remainingTokens` 是响应体的必填部分（O-29⑤：阻断必须伴随可执行的下一步）。 */
+/** ⚠ `remainingTokens` is a required part of the response body (O-29(5): every block must include an actionable next step). */
 export class QuotaOverallocatedError extends Error {
   constructor(readonly remainingTokens: number) {
     super("QUOTA_OVERALLOCATED");
@@ -90,12 +91,12 @@ export class MemberNotFoundError extends Error {
   }
 }
 
-/* ── F161 用量监控 ──────────────────────────────────────────────────────── */
+/* ── F161 Usage Monitoring ──────────────────────────────────────────────────────── */
 
-/** 契约枚举的别名，不重新声明取值（ADR-020：契约是单一事实源）。 */
+/** Alias for the contract enum without re-declaring values (ADR-020: contract is the single source of truth). */
 export type UsageWindowKey = z.infer<typeof C.UsageStatWindow>;
 
-/** 一格：某人 × 某模型在窗口内的用量。矩阵由用例层从这些格子摆出来。 */
+/** One cell: usage for a given member × model within the window. The use case lays out the matrix from these cells. */
 export interface UsageCell {
   readonly userId: string;
   readonly displayName: string;
@@ -112,15 +113,15 @@ export interface UsageAggregate {
 
 export interface UsageAggregateRepository {
   /**
-   * 按窗口聚合。**每个窗口一次真实查询**——不是查一次全量再在内存里切，
-   * 那样「最近 5 小时」会随着数据长大越来越慢，而它恰恰是刷得最勤的那个窗口。
+   * Aggregate by window. **One real query per window** -- do not load all data and slice in memory,
+   * which would make "last 5 hours" degrade as data grows, even though it is the most frequently refreshed window.
    */
   readUsage(orgId: OrgId, window: UsageWindowKey): Promise<UsageAggregate>;
 }
 
 export const TOKEN_QUOTA_REPOSITORY = Symbol("TokenQuotaRepository");
 
-/* ── F162 限额策略 ──────────────────────────────────────────────────────── */
+/* ── F162 Limit Policies ──────────────────────────────────────────────────────── */
 
 export type LimitScopeKind = z.infer<typeof C.LimitScopeKind>;
 export type LimitWindowKind = z.infer<typeof C.LimitWindowKind>;
@@ -136,7 +137,7 @@ export interface LimitRuleRow {
   readonly action: LimitAction;
   readonly degradeToModelId: string | null;
   readonly enabled: boolean;
-  /** 本规则**自己的窗口**内的实测用量（见契约 `listLimitRules` 的 ⚠）。 */
+  /** Observed usage within this rule's **own window** (see the ⚠ note on contract `listLimitRules`). */
   readonly observedTokens: number;
 }
 
@@ -169,13 +170,13 @@ export interface UpdateLimitRuleInput {
 }
 
 export interface LimitRuleRepository {
-  /** 规则 + 每条规则在自己窗口内的实测用量，一次给全。 */
+  /** Rules plus each rule's observed usage in its own window, returned in one shot. */
   listRules(orgId: OrgId): Promise<readonly LimitRuleRow[]>;
   createRule(orgId: OrgId, input: CreateLimitRuleInput): Promise<string>;
   updateRule(orgId: OrgId, ruleId: string, input: UpdateLimitRuleInput): Promise<void>;
   deleteRule(orgId: OrgId, ruleId: string): Promise<void>;
   listEvents(orgId: OrgId, limit: number): Promise<readonly LimitEventRow[]>;
-  /** 记一次触发。**append-only**，与 `token_usage_events` 同一条纪律。 */
+  /** Record a trigger event. **Append-only**, following the same discipline as `token_usage_events`. */
   recordEvent(
     orgId: OrgId,
     input: {
@@ -193,7 +194,7 @@ export class LimitRuleNotFoundError extends Error {
   }
 }
 
-/** ⚠ 「降级」而不说降到哪 = 运行时静默换模型，正是 I-28 的反面。所以是拒绝，不是缺省。 */
+/** ⚠ "Degrade" without specifying the target = silent runtime model swap, the opposite of I-28. Therefore rejected, not defaulted. */
 export class DegradeTargetRequiredError extends Error {
   constructor() {
     super("DEGRADE_TARGET_REQUIRED");

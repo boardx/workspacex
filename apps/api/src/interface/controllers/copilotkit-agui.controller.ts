@@ -711,7 +711,7 @@ export class CopilotkitAguiController {
         { traceId: randomUUID(), orgId, configuredAgentId: requested },
       );
     }
-    const fallback = await this.defaultAgents.resolveDefaultAgentId(orgId);
+    const fallback = await this.defaultAgents.resolveDefaultAgentId(orgId, viewerUserId);
     if (fallback !== null) return fallback;
     throw new UnprocessableEntityException("AGENT_NOT_FOUND");
   }
@@ -731,7 +731,7 @@ export class CopilotkitAguiController {
 
     const requestedExplicitAgent = Boolean(agentIdParam?.trim()) && agentIdSourceParam?.trim() !== "env-default";
     const explicitAgent = requiresAgentSkillPins({ requestedExplicitAgent, resolvedAgentId: agentId,
-      serverDefaultAgentId: await this.defaultAgents.resolveDefaultAgentId(toOrgId(principal.orgId)) });
+      serverDefaultAgentId: await this.defaultAgents.resolveDefaultAgentId(toOrgId(principal.orgId), principal.userId) });
 
     // issue #2021 -- suggestion runs short-circuit BEFORE any thread/message machinery.
     // See `isSuggestionRequest`'s own doc: an immediately-finished empty run, no thread

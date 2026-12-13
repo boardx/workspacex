@@ -524,14 +524,34 @@ async fn v1_capabilities_catalog() -> impl IntoResponse {
     }
 }
 
+async fn v1_runtime_policy(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
+    let hw = crate::runtime_v2::detect_hardware_profile();
+    Json(json!({
+        "ok": true,
+        "supportedModes": ["local-only", "hybrid-ai", "private-ai", "cloud-only"],
+        "defaultMode": "local-only",
+        "cloudEndpointConfigured": state.config.cloud_base_url.is_some(),
+        "cloudApiKeyConfigured": state.config.cloud_api_key.is_some(),
+        "privateAiEndpointConfigured": state.config.private_ai_base_url.is_some(),
+        "hardwareTier": hw.tier,
+        "hardware": hw,
+    }))
+}
+
 async fn v1_capabilities_invoke(
     State(state): State<Arc<GatewayState>>,
     Json(payload): Json<crate::runtime_v2::CapabilityInvokePayload>,
 ) -> impl IntoResponse {
+    let ollama_base = state
+        .config
+        .ollama_base_url
+        .clone()
+        .unwrap_or_else(ollama_base_url);
     let res = crate::runtime_v2::invoke_capability(
         &state.client,
-        &ollama_base_url(),
+        &ollama_base,
         &state.memory,
+        &state.config,
         payload,
     )
     .await;
@@ -919,6 +939,8 @@ pub async fn start_gateway(config: CoreConfig) -> io::Result<GatewayHandle> {
         .route("/v1/runtime/adapters", get(v1_runtime_adapters))
         .route("/v1/mcp/tools", get(v1_mcp_tools))
         .route("/v1/mcp/invoke", axum::routing::post(v1_mcp_invoke))
+        .route("/v1/runtime/execute", axum::routing::post(v1_capabilities_invoke))
+        .route("/v1/runtime/policy", get(v1_runtime_policy))
         .fallback(dispatch_fallback)
         .with_state(state)
         .layer(cors);

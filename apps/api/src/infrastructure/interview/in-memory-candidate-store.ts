@@ -1,4 +1,6 @@
 /**
+ * @internal Test-only in-memory implementation of `CandidateStore` and `CandidateSuggestionPort` (0 production wiring in `apps/api/src`).
+ *
  * In-memory 实现（F98）—— 候选态存储 + 一个基于组织历史对象的启发式建议生成器。
  *
  * 与 `in-memory-consent-token-repository.ts`（F86）同一立场：进程内、不跨副本、

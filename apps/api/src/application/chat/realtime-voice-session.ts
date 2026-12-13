@@ -1,11 +1,13 @@
 /**
- * Chat 语音模式（实时数字人，ADR-121）的两个用例：
+ * Two use cases for Chat Voice Mode (realtime digital human, ADR-121):
  *
- * 1. `openRealtimeVoiceSession` —— 会话开始前的判权与人设解析。线程必须对调用者可见且可写
- *    （非观察者、未归档）；所选 Agent 必须是本组织已发布、可见的角色（`AgentDirectoryRepository.
- *    findVisible`，与 `/agent` 目录同一条 fail-closed 规则）。任一不满足即抛错，网关拒绝开会话。
- *    指令保留同一已发布版本的真实 instructions，再追加语音模式边界；音色在服务端推导，客户端无权指定。
- * 2. `appendRealtimeVoiceTurn` —— 一轮说完后把转写落成普通 Chat 消息，挂断后线程里能看到整段对话。
+ * 1. `openRealtimeVoiceSession` -- Pre-session authorization and persona resolution. The thread must be
+ *    visible and writable by the caller (non-observer, not archived); the selected agent must be a published,
+ *    visible role in the org (`AgentDirectoryRepository.findVisible`, same fail-closed rule as `/agent`).
+ *    Any violation throws and the gateway refuses to open the session. Instructions keep the published
+ *    version's real instructions plus voice-mode boundaries; voice is derived server-side, never client-chosen.
+ * 2. `appendRealtimeVoiceTurn` -- After a turn finishes, persist the transcript as normal Chat messages so
+ *    the full conversation appears in the thread after hanging up.
  */
 import { randomUUID } from "node:crypto";
 import type { OrgId } from "../../domain/org-id";
@@ -28,7 +30,7 @@ export class RealtimeVoiceAgentUnavailableError extends Error {
   constructor() { super("realtime_voice_agent_unavailable"); this.name = "RealtimeVoiceAgentUnavailableError"; }
 }
 
-/** 通用助手（未选数字人）的 assistant 消息 `author_id`。 */
+/** Assistant message `author_id` for the general assistant (no digital human selected). */
 export const REALTIME_VOICE_GENERIC_AUTHOR_ID = "realtime-voice-assistant";
 
 export interface RealtimeVoiceSessionDeps extends ResolveVisibilityDeps {
@@ -100,7 +102,7 @@ export async function openRealtimeVoiceSession(
   };
 }
 
-/** 返回落库消息 id；空白转写不落库，返回 null。 */
+/** Returns the persisted message id; blank transcripts are not persisted and return null. */
 export async function appendRealtimeVoiceTurn(
   deps: Pick<ResolveVisibilityDeps, "chat"> & { readonly titleText?: (body: string) => string },
   session: RealtimeVoiceSession,
@@ -122,8 +124,8 @@ export async function appendRealtimeVoiceTurn(
 }
 
 /**
- * 语音线程的第一句用户转写就给线程起名（与文字路径同一套 `deriveThreadTitle` /
- * `shouldReplaceTitle`，不另写规则）；只在还是默认名时落第 1 档，失败不影响落库。
+ * Name the voice thread from the first user transcript (sharing the same `deriveThreadTitle` /
+ * `shouldReplaceTitle` rules as the text path—no separate rules); only updates tier 1 when still on the default name, and failures do not block persistence.
  */
 async function autoTitleFromVoiceTurn(
   deps: Pick<ResolveVisibilityDeps, "chat">,
@@ -138,11 +140,11 @@ async function autoTitleFromVoiceTurn(
     if (!shouldReplaceTitle(state.title, title, state.source)) return;
     await deps.chat.autoTitleThread(session.orgId, session.threadId, title as string, 1);
   } catch {
-    // 标题是装饰：转写已落库，起名失败只是标题停在「新对话」。
+    // Title is decorative: transcript is already persisted; auto-titling failure just leaves the default title.
   }
 }
 
-/** 网关只依赖这个端口（便于用假实现测握手/落库路径）；`main.ts` 用上面两个用例装配。 */
+/** Gateway depends only on this port (easy to test handshake/persistence with fakes); `main.ts` wires it up with the two use cases above. */
 export interface RealtimeVoiceSessionPort {
   open(input: { readonly orgId: OrgId; readonly userId: string; readonly threadId: string; readonly agentId: string | null }): Promise<RealtimeVoiceSession>;
   append(session: RealtimeVoiceSession, turn: { readonly role: "user" | "assistant"; readonly text: string }): Promise<string | null>;

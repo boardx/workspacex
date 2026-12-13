@@ -410,7 +410,7 @@ export class FlowNode extends Group {
         rx: 3,
         ry: 3,
         fill: (data.data?.['color'] as string) ?? STICKY_FILL,
-        // No border — issue #2372 follow-up (人类实测反馈)：`STICKY_STROKE`
+        // No border — issue #2372 follow-up (user testing feedback): `STICKY_STROKE`
         // was a fixed amber (#f59e0b) tuned to sit against the single
         // default yellow fill. Now that a section can set its own
         // `stickyColor` (blue/green/pink/…), that fixed border clashes with
@@ -788,7 +788,7 @@ export class FlowEdge extends FabricObject {
    * Only backward/loop edges still bow. An ordinary forward edge between two
    * nodes reads as a straight line now -- the bow on those was never load-
    * bearing, it was decoration; the ONE place curvature earns its keep is a
-   * back-edge (e.g. a decision diamond's "否" branch returning to an earlier
+   * back-edge (e.g. a decision diamond's "No" branch returning to an earlier
    * step), where a straight chord would cut across unrelated nodes sitting
    * between source and target and read as pointing at the wrong thing. That
    * case keeps the existing (even slightly amplified) bow so the loop still

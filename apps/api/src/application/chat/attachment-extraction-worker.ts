@@ -1,21 +1,24 @@
 /**
- * #946 · F153/W1（V9-b）—— 附件抽取（application：编排，无 DB/anydoc 细节）。
+ * #946 · F153/W1 (V9-b) -- attachment extraction (application: orchestration, no DB/anydoc details).
  *
- * 两条入口共用同一个**抽取核心** `extractAttachment`：
- *   - 异步 worker `runExtractionTick`：认领 outbox job → extractAttachment → 按结果 complete/重试。
- *   - 同步内联（≤3MB，见 upload 用例）：直接 extractAttachment，无 job。
+ * Both entry points share the same **extraction core** `extractAttachment`:
+ *   - Async worker `runExtractionTick`: claim outbox job -> extractAttachment -> complete/retry.
+ *   - Sync inline (<=3MB, see upload use case): call extractAttachment directly, no job.
  *
- * 抽取路径由领域 `planExtraction(mime)` 决定：convert（anydoc）/ passthrough（txt/md 字节即文本）/
- * vision（图片交 VLM 转录+描述，#1560 P1）/ unsupported（白名单外）。
- * 重放幂等靠 putOnce→ObjectExistsError=已落跳过。
+ * Extraction route is chosen by domain `planExtraction(mime)`: convert (anydoc) / passthrough
+ * (txt/md bytes are already text) / vision (images sent to VLM for transcription + description,
+ * #1560 P1) / unsupported (outside allowlist).
+ * Replay idempotency relies on putOnce -> ObjectExistsError = already stored, skip.
  *
- * 三条产文本的路径（convert / passthrough / vision）**汇到同一条落库路径**：putOnce 全文 markdown →
- * recordExtracted(extracted_ref + 有界 excerpt)。图片没有第二套字段，也没有第二套状态机。
+ * All three text-producing paths (convert / passthrough / vision) **converge on one persistence
+ * path**: putOnce full markdown -> recordExtracted(extracted_ref + bounded excerpt). Images have
+ * no second set of fields and no second state machine.
  *
- * 失败语义**分两类**：确定性错误（convert 的 `ConvertErrorCode`、vision 的 `visionNotConfigured` /
- * `visionModelUnavailable` / `visionRejected`）→ 记附件 failed（终态，如实写码）；
- * I/O 类（读字节/putOnce/DB 抖动、vision 的 `visionTransport`）→ 返回 "retry"，由 job 侧
- * markJobFailed 靠 staleness 重试。**没有第三类**：绝不在失败时落一条空的 extracted 冒充成功。
+ * Failure semantics have **two categories**: deterministic errors (`ConvertErrorCode` for convert,
+ * `visionNotConfigured` / `visionModelUnavailable` / `visionRejected` for vision) -> mark
+ * attachment `failed` (terminal, with honest error code); I/O errors (read bytes / putOnce / DB
+ * blips, `visionTransport` for vision) -> return "retry", letting the job side `markJobFailed`
+ * retry via staleness. **No third category**: never persist an empty `extracted` to fake success.
  */
 import {withCreditSubject} from "../billing/credit-execution-context";
 import {CreditConsumptionError} from "../billing/credit-consumption";
@@ -27,12 +30,12 @@ import type { AttachmentToMarkdownPort } from "./attachment-to-markdown.port";
 import { isRetryableVisionError, type AttachmentVisionPort } from "./attachment-vision.port";
 import type { AttachmentExtractionJob, AttachmentExtractionStore } from "./attachment-extraction-store";
 
-/** 认领到但 attempts 已越上限：不再无限重试。 */
+/** Claimed, but attempts exceeded the cap: stop retrying indefinitely. */
 export const MAX_EXTRACTION_ATTEMPTS = 5;
 
 export type ExtractionOutcome = "extracted" | "unsupported" | "failed" | "retry" | "gone";
 
-/** 抽取核心的依赖（不含 job/log）——worker 与内联路径共用。 */
+/** Dependencies of the extraction core (excluding job/log) -- shared by worker and inline paths. */
 import type {PhysicalPurgePort} from "../files/physical-delete-ports";
 import {cleanupPendingAttachment} from "./pending-attachment-cleanup";
 export interface ExtractionCoreDeps {
@@ -41,8 +44,10 @@ export interface ExtractionCoreDeps {
   readonly extraction: AttachmentExtractionStore;
   readonly converter: AttachmentToMarkdownPort;
   /**
-   * #1560 P1：图片视觉抽取端口。**可选**——没接（老测试、未配置视觉能力的部署）时图片如实落
-   * `failed` + `visionNotConfigured`，不静默留空、不回落成 `unsupported` 假装「这类文件本来就抽不出」。
+   * #1560 P1: image vision extraction port. **Optional** -- when unwired (older tests or
+   * deployments without vision configured), images honestly land as `failed` +
+   * `visionNotConfigured`, never silently empty and never falling back to `unsupported` as if
+   * this file type were inherently unextractable.
    */
   readonly vision?: AttachmentVisionPort;
 }
@@ -55,17 +60,17 @@ export type ExtractionTickResult =
   | { readonly claimed: false }
   | { readonly claimed: true; readonly attachmentId: string; readonly outcome: ExtractionOutcome };
 
-/** extracted markdown 的对象 key——按 attachmentId 稳定命名（无 per-attempt 随机），重放同 key。 */
+/** Object key for extracted markdown -- deterministically named by attachmentId (no per-attempt randomness), so replays hit the same key. */
 export function extractedObjectKey(orgId: OrgId, attachmentId: string): string {
   return `chat-attachments-extracted/${orgId}/${attachmentId}.md`;
 }
 
 /**
- * 抽取一个附件到终态（记 extracted/unsupported/failed 到 chat_message_attachments）。
- * **不碰 outbox job**——只返回结果码，job 生命周期由调用方（worker）处理；内联路径无 job。
+ * Extract an attachment to a terminal state (recording extracted/unsupported/failed in chat_message_attachments).
+ * **Does not touch outbox jobs**—only returns a result code; job lifecycle is handled by the caller (worker); inline path has no job.
  *
- * 返回 `"retry"` = 遇到可重试的 I/O 类故障（读字节失败、字节还没落、putOnce 非 ObjectExists），
- * **未记任何终态**——附件保持 pending，交调用方决定怎么重试（worker markJobFailed；内联可回落入队）。
+ * Returning `"retry"` means a retryable I/O failure occurred (byte read failed, bytes not yet landed, putOnce failed with non-ObjectExists),
+ * with **no terminal state recorded**—attachment stays pending for the caller to decide retry handling (worker markJobFailed; inline can fall back to enqueueing).
  */
 export async function extractAttachment(
   deps: ExtractionCoreDeps,
@@ -78,7 +83,7 @@ export async function extractAttachment(
   } catch {
     return "retry";
   }
-  if (att === null) return "gone"; // 附件已删（thread/message 级联穿透）
+  if (att === null) return "gone"; // Attachment already deleted (thread/message cascade delete)
 
   if(await deps.extraction.isCancelled?.(orgId,attachmentId)){try{await cleanupPendingAttachment(deps,orgId,attachmentId);return "gone";}catch{return "retry";}}
   const plan = planExtraction(att.mime);
@@ -93,14 +98,14 @@ export async function extractAttachment(
   } catch {
     return "retry";
   }
-  if (bytes === null) return "retry"; // 字节还没落对象存储——可重试，非终态失败
+  if (bytes === null) return "retry"; // Bytes not yet landed in object storage—retryable, not a terminal failure
 
   let markdown: string;
   if (plan.kind === "passthrough") {
     markdown = new TextDecoder().decode(bytes);
   } else if (plan.kind === "vision") {
     if (deps.vision === undefined) {
-      // 本部署没有视觉能力——如实记 failed + 原因，绝不假装抽到了内容。
+      // This deployment lacks vision capability—record failed + reason honestly; never pretend content was extracted.
       await deps.extraction.recordFailed(orgId, attachmentId, "visionNotConfigured");
       return "failed";
     }
@@ -109,7 +114,7 @@ export async function extractAttachment(
     try{v=await withCreditSubject({orgId,userId:att.uploadedBy},()=>deps.vision!.describeImage(bytes!,plan.mime));}
     catch(error){if(!(error instanceof CreditConsumptionError))throw error;await deps.extraction.recordFailed(orgId,attachmentId,error.code);return "failed";}
     if (!v.ok) {
-      if (isRetryableVisionError(v.code)) return "retry"; // 网络/5xx——未记终态，交 outbox 重试
+      if (isRetryableVisionError(v.code)) return "retry"; // Network/5xx—no terminal state recorded; let outbox retry
       await deps.extraction.recordFailed(orgId, attachmentId, v.code);
       return "failed";
     }
@@ -117,14 +122,14 @@ export async function extractAttachment(
   } else {
     const r = await deps.converter.convert(bytes, plan.format);
     if (!r.ok) {
-      // 确定性 convert 错误——重试无用，记 failed（终态）。
+      // Deterministic convert error—retrying is pointless; record failed (terminal).
       await deps.extraction.recordFailed(orgId, attachmentId, r.code);
       return "failed";
     }
     markdown = r.markdown;
   }
 
-  // 落全文 markdown（putOnce 幂等：重放撞 ObjectExistsError 即视为已落，继续记状态）。
+  // Persist full-text markdown (putOnce is idempotent: hitting ObjectExistsError on replay counts as landed; proceed to record status).
   const extractedRef = extractedObjectKey(orgId, attachmentId);
   const write=async()=>{try{await deps.store.putOnce(extractedRef,new TextEncoder().encode(markdown),"text/markdown");}catch(e){if(!(e instanceof ObjectExistsError))throw e;}};
   try{
@@ -137,7 +142,7 @@ export async function extractAttachment(
   return "extracted";
 }
 
-/** 一次 tick：认领一条 outbox job 并处理到终态（或标记重试）。无活 → claimed:false。 */
+/** One tick: claim an outbox job and process it to a terminal state (or mark for retry). No work → claimed:false. */
 export async function runExtractionTick(
   deps: AttachmentExtractionDeps,
   orgId: OrgId,
@@ -157,7 +162,7 @@ async function processJob(
 ): Promise<ExtractionOutcome> {
   const cancelled=await deps.extraction.isCancelled?.(orgId,job.attachmentId);
   if (job.attempts > MAX_EXTRACTION_ATTEMPTS && !cancelled) {
-    // 反复失败到上限：记 failed（malformed 兜底）并删 job，别把队列堵在一条死活上。
+    // Repeated failures hit max attempts: record failed (malformed fallback) and delete the job so one poison item doesn't block the queue.
     await deps.extraction.recordFailed(orgId, job.attachmentId, "malformed");
     await deps.extraction.complete(orgId, job.jobId);
     return "failed";
@@ -169,7 +174,7 @@ async function processJob(
     await deps.extraction.markJobFailed(orgId, job.jobId, "extraction step failed, will retry");
     return "retry";
   }
-  // extracted / unsupported / failed / gone —— 都是终态，删 job 排空。
+  // extracted / unsupported / failed / gone — all terminal states; delete the job to drain.
   await deps.extraction.complete(orgId, job.jobId);
   return outcome;
 }

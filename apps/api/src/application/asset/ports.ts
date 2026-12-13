@@ -2,7 +2,7 @@
  * Ports for F141's two read use cases (`GetAssetDirectory` / `ReadAssetFile`).
  *
  * ⚠ **Scope is 2/6 `AssetKind`s, on purpose** (`asset-governance.KNOWN_CONTRACT_GAPS.AG4`).
- * Whether model / mcp / canvas-template / blueprint are directory-shaped is `[待确认]`, so
+ * Whether model / mcp / canvas-template / blueprint are directory-shaped is `[TBD]`, so
  * this port's implementation only knows how to answer for `skill` and `agent`. Any other
  * kind resolves to `null` from `getDirectory` / `readFile` -- which the use case turns into
  * the SAME "not found" outcome as an unknown `assetId`, not a distinct error code. Inventing
@@ -25,9 +25,9 @@ export interface AssetDirectoryRecord {
   readonly rootFile: string;
   readonly entries: readonly AssetFileEntryRecord[];
   /**
-   * 模型 A skill 的当前发布版本 id（`skill_versions.id`）——`SkillTrialRunController`
-   * 唯一认的 id 空间，与 `assetId`（`skills.id`）不是同一个。`agent` 这一档目前仍走
-   * `FixtureAssetFileRepository`，没有版本概念，恒为 `null`。
+   * Current published version id (`skill_versions.id`) of a Model-A skill -- the only id space
+   * recognized by `SkillTrialRunController`, distinct from `assetId` (`skills.id`). The `agent`
+   * kind currently still uses `FixtureAssetFileRepository`, has no versioning, and is always `null`.
    */
   readonly currentVersionId: string | null;
   /** Shared Skill snapshots are read-only through organization asset routes. */
@@ -106,8 +106,8 @@ export interface AssetGovernanceRecord {
 
 export interface AssetGovernanceRepository {
   /** `null` = no governance has ever been set for this (kind, assetId) -- not a default value. */
-  get(assetKind: AssetKind, assetId: string): Promise<AssetGovernanceRecord | null>;
-  set(assetKind: AssetKind, assetId: string, governance: AssetGovernanceRecord): Promise<void>;
+  get(assetKind: AssetKind, assetId: string, orgId?: OrgId): Promise<AssetGovernanceRecord | null>;
+  set(assetKind: AssetKind, assetId: string, governance: AssetGovernanceRecord, orgId?: OrgId): Promise<void>;
 }
 
 export const ASSET_GOVERNANCE_REPOSITORY = Symbol("AssetGovernanceRepository");
@@ -118,10 +118,10 @@ export const ASSET_GOVERNANCE_REPOSITORY = Symbol("AssetGovernanceRepository");
  *
  * 🔴 **The six landing gates themselves (`uc-23-2`) stay in phase-2 per Q-0/`DECISION-Q0.md`
  * (plan C) -- this bundle does not build `LandingCheck`, `GateVerdict`, or anything that runs
- * a real gate.** The issue's own notes are explicit that `GATE_NOT_PASSED` in phase-1 "由导入
- * 路径之外的场景触发" (triggered by a scenario outside the import path) -- i.e. something has
- * to be able to report "this asset currently has a blocking gate verdict" WITHOUT that
- * something being the six-gate engine, because that engine does not exist here yet.
+ * a real gate.** The issue's own notes are explicit that `GATE_NOT_PASSED` in phase-1 is
+ * triggered by a scenario outside the import path -- i.e. something has to be able to report
+ * "this asset currently has a blocking gate verdict" WITHOUT that something being the six-gate
+ * engine, because that engine does not exist here yet.
  *
  * This port is that something: a single boolean question, answerable today by a phase-1
  * stand-in that always says "no blocking gate" (see
@@ -134,7 +134,7 @@ export const ASSET_GOVERNANCE_REPOSITORY = Symbol("AssetGovernanceRepository");
  */
 export interface AssetGateStatusPort {
   /** `true` = at least one landing-check verdict for this asset is currently blocking (I-5). */
-  hasBlockingGate(assetKind: AssetKind, assetId: string): Promise<boolean>;
+  hasBlockingGate(assetKind: AssetKind, assetId: string, orgId?: OrgId): Promise<boolean>;
 }
 
 export const ASSET_GATE_STATUS_PORT = Symbol("AssetGateStatusPort");
@@ -162,20 +162,20 @@ export const ASSET_GATE_STATUS_PORT = Symbol("AssetGateStatusPort");
  */
 export interface ReviewClockRepository {
   /** `null` = no clock has ever been recorded for this (kind, assetId) -- i.e. never published. */
-  get(assetKind: AssetKind, assetId: string): Promise<ReviewClockRecord | null>;
-  save(record: ReviewClockRecord): Promise<void>;
+  get(assetKind: AssetKind, assetId: string, orgId?: OrgId): Promise<ReviewClockRecord | null>;
+  save(record: ReviewClockRecord, orgId?: OrgId): Promise<void>;
   /** Every clock currently in `active` state, across all assets in scope for this repository. */
-  listActive(): Promise<readonly ReviewClockRecord[]>;
+  listActive(orgId?: OrgId): Promise<readonly ReviewClockRecord[]>;
   /** Every clock currently in `pending-review` state -- F139's T2 sweep input. */
-  listPendingReview(): Promise<readonly ReviewClockRecord[]>;
+  listPendingReview(orgId?: OrgId): Promise<readonly ReviewClockRecord[]>;
 }
 
 export const REVIEW_CLOCK_REPOSITORY = Symbol("ReviewClockRepository");
 
 /**
  * `AssetRuntimeLoaderPort` -- F143's seam for domain I-6 (`uc-23-3` R7 rule 1 / R12-11):
- * "目录结构就是发布出去的结构" -- **there is no separate packaging step**. What runtime
- * loads for a published asset must be answerable from the SAME kind of question
+ * "the directory structure IS the published structure" -- **there is no separate packaging step**.
+ * What runtime loads for a published asset must be answerable from the SAME kind of question
  * `GetAssetDirectory` answers, not a second store that could silently drift from it.
  *
  * ⚠ **This is why the phase-1 implementation
@@ -195,10 +195,10 @@ export interface AssetRuntimeLoaderPort {
 export const ASSET_RUNTIME_LOADER_PORT = Symbol("AssetRuntimeLoaderPort");
 
 /**
- * `AssetOwnerStatusPort` -- F140's seam for `uc-23-6` E1 ("负责人离职 / 账号停用").
+ * `AssetOwnerStatusPort` -- F140's seam for `uc-23-6` E1 ("owner departed / account deactivated").
  *
  * 🔴 **This answers exactly one question and invents nothing else.** E1's own text says the
- * fallback takeover person is `[待确认]` -- there is no ruling on WHO takes over an orphaned
+ * fallback takeover person is `[TBD]` -- there is no ruling on WHO takes over an orphaned
  * asset, only on the fact that it needs to be surfaced (`ASSET_DOWNGRADED_OWNER_MISSING` +
  * a takeover entry point). This port lets `getAssetOrphanStatus` ask "is this owner's account
  * deactivated" without that use case reaching into `identity`'s membership machinery itself
@@ -207,7 +207,7 @@ export const ASSET_RUNTIME_LOADER_PORT = Symbol("AssetRuntimeLoaderPort");
  */
 export interface AssetOwnerStatusPort {
   /** `true` = the owner's org account has been deactivated (uc-23-6 E1). */
-  isOwnerDeactivated(ownerId: string): Promise<boolean>;
+  isOwnerDeactivated(ownerId: string, orgId?: OrgId): Promise<boolean>;
 }
 
 export const ASSET_OWNER_STATUS_PORT = Symbol("AssetOwnerStatusPort");

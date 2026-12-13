@@ -3,12 +3,12 @@
  *
  * 🔴 **The completeness check is the whole point of this feature.** `GOVERNANCE_INCOMPLETE`
  * carries the exact list of missing field names (`missingFields`) rather than a bare code --
- * the acceptance line is "会被明确告知缺的是哪一项，而不是一句笼统的「配置不完整」", and a code
+ * the acceptance line is "explicitly told which item is missing, rather than a generic 'configuration incomplete'", and a code
  * with no detail is exactly that blanket message the feature exists to avoid.
  *
  * ⚠ Applies identically across all six `AssetKind`s: nothing here branches on `assetKind`
  * (Q-1b's "unified" reading, `KNOWN_CONTRACT_GAPS.AG1`).
- * ⚠ `负责人 ∈ editableBy` is explicitly NOT enforced here (`Q-9`, contract's own note on
+ * ⚠ `owner ∈ editableBy` is explicitly NOT enforced here (`Q-9`, contract's own note on
  * `setAssetGovernance`) -- a caller may configure an owner who reviews but does not edit, and
  * forcing membership would make that legitimate configuration inexpressible.
  * ⚠ Editability gate only applies once governance already exists: bootstrapping the very first
@@ -71,7 +71,7 @@ export async function setAssetGovernance(
   const missingFields = assetGovernanceMissingFields(input.draft);
   if (missingFields.length > 0) throw new GovernanceIncompleteError(missingFields);
 
-  const existing = await deps.governance.get(input.assetKind, input.assetId);
+  const existing = await deps.governance.get(input.assetKind, input.assetId, input.orgId);
   if (existing !== null && existing.ownerId !== input.userId && !existing.editableBy.includes(input.userId)) {
     throw new AssetNotEditableError();
   }
@@ -90,6 +90,7 @@ export async function setAssetGovernance(
     input.assetKind,
     input.assetId,
     draftRecord,
+    input.orgId,
   );
 
   return {

@@ -1,25 +1,25 @@
 /**
- * `landAsArtifact` —— UC-20：把一条结论 / 产物卡落地为 Artifact（F114 · uc-8-3 R3）。
+ * `landAsArtifact` -- UC-20: land a conclusion / output card as an Artifact (F114 · uc-8-3 R3).
  *
- * ## 机制委托到什么程度（D-38）
+ * ## Scope of delegation (D-38)
  *
- * 字节与版本血缘（对象存储 write-once + `artifact_versions` 一行 + SHA-256）**全部**
- * 复用 phase-00 `artifact` 的 `materializeArtifact`（F04）——本文件不写一个字节，
- * 也不算一次哈希。source 恒为 `"ai-generated"`（`content.md` = `payloadRef` 原样落盘，
- * `provenance.json` = 出处回链三项，与 `MATERIALIZATION_PLAN["ai-generated"]` 的既有
- * 两文件计划完全对齐，不新增第三个文件）。
+ * Byte persistence and version lineage (write-once object storage + one `artifact_versions` row + SHA-256)
+ * are **entirely** delegated to phase-00 `artifact`'s `materializeArtifact` (F04) -- this file writes
+ * zero bytes and computes zero hashes. `source` is always `"ai-generated"` (`content.md` = `payloadRef`
+ * written verbatim, `provenance.json` = three provenance backlinks, fully aligned with the existing
+ * two-file plan in `MATERIALIZATION_PLAN["ai-generated"]` without adding a third file).
  *
- * 三模式（draft/live/pinned）的**合法性判断**——I-33「非 draft 必须有引用」、
- * V4d「pinned 必须 100% 可定位」——在 `domain/chat/artifact-landing.ts` 一处；
- * 本文件只负责把判断结果落到 `chat_artifact_landings` 一行。
+ * Validity checks for the three modes (draft/live/pinned) -- I-33 ("non-draft must have citations")
+ * and V4d ("pinned must be 100% locatable") -- live in a single place in `domain/chat/artifact-landing.ts`;
+ * this file only persists the outcome as a row in `chat_artifact_landings`.
  *
- * ⚠ **已登记的契约缺口**（`packages/contracts/src/chat.ts` 的
- * `KNOWN_CONTRACT_GAPS.C_CHAT_10`）：没有走 phase-00 `bindToProjectStep`——那个函数
- * 要求一个真实的 `agendaSegmentId`（把产出提交到项目议程的某一环节），而
- * `landAsArtifact` 的契约输入没有这个字段，落一条草稿也不应该被
- * `bindToProjectStep` 内部的 `group.submitOutput` 项目角色门槛挡住
- * （那会让"组员"这个本 UC 的 Actor 之一连给自己存草稿都不行）。本文件因此只调用
- * `materializeArtifact` 拿真实版本，模式与来源判定是本束自己的一张表。
+ * ⚠ **Registered contract gap** (`KNOWN_CONTRACT_GAPS.C_CHAT_10` in `packages/contracts/src/chat.ts`):
+ * does not go through phase-00 `bindToProjectStep` -- that function requires a real `agendaSegmentId`
+ * (submitting an output to a project agenda segment), which is not in `landAsArtifact`'s contract input,
+ * and saving a draft should not be blocked by `bindToProjectStep`'s internal `group.submitOutput` project
+ * role gate (which would prevent "group member", one of this UC's actors, from even saving a draft for
+ * themselves). Thus this file only calls `materializeArtifact` to obtain a real version, while mode and
+ * source classification live in this bundle's own table.
  */
 import { chat as C } from "@repo/contracts";
 import type { z } from "zod";
@@ -46,14 +46,14 @@ export class NoWriteRoleError extends Error {
   }
 }
 
-/** I-33：非 draft 模式下引用清单为空——只能显式改用 draft 重新提交。 */
+/** I-33: empty citation list in non-draft mode -- caller must explicitly resubmit as draft. */
 export class MissingProvenanceBacklinkError extends Error {
   constructor() {
     super("missing_provenance_backlink");
   }
 }
 
-/** V4d：pinned 模式下存在不可定位的引用——只能显式改用 draft 重新提交。 */
+/** V4d: unlocatable citation in pinned mode -- caller must explicitly resubmit as draft. */
 export class CitationUnresolvableRequiresDraftError extends Error {
   constructor() {
     super("citation_unresolvable_requires_draft");
@@ -61,10 +61,11 @@ export class CitationUnresolvableRequiresDraftError extends Error {
 }
 
 /**
- * 个人线程落地硬锁 draft（人类裁决，2026-08-21）——`live`/`pinned` 会打开项目专属的
- * 下游流转语义（`isEligibleForDownstream`），个人线程没有这个维度。与
- * `NoWriteRoleError` 分开报（那是"没有写权限"，这是"有写权限，但这个 mode 不适用
- * 这条线程"，混成一个错误码会让客户端没法分辨该不该提示"换个模式重试"）。
+ * Personal threads are hard-locked to draft (human decision, 2026-08-21) -- `live`/`pinned` enable
+ * project-only downstream flow semantics (`isEligibleForDownstream`), which do not exist on personal
+ * threads. Reported separately from `NoWriteRoleError` (that means "no write permission", whereas this
+ * means "has write permission, but this mode does not apply to this thread"; conflating them into one
+ * error code would prevent clients from knowing whether to suggest retrying with another mode).
  */
 export class PersonalThreadRequiresDraftError extends Error {
   constructor() {
@@ -79,10 +80,11 @@ export interface LandAsArtifactDeps extends ResolveVisibilityDeps {
   readonly artifacts: ArtifactRepository;
   readonly store: ObjectStore;
   /**
-   * ⚠ 命名为 `artifactIds`，不是 `ids`——`ResolveVisibilityDeps`（经 `AuthorizeDeps`）
-   * 已经声明了一个 `ids: DecisionIdFactory`（`next(): string`，无参数），与这里需要的
-   * `IdFactory`（`next(prefix: string): string`）签名不同。同名重声明会让接口互相
-   * 不兼容——`mutate-thread.ts` 的 `artifactIds` 是同一个理由的既有先例，这里照抄命名。
+   * ⚠ Named `artifactIds`, not `ids` -- `ResolveVisibilityDeps` (via `AuthorizeDeps`)
+   * already declares `ids: DecisionIdFactory` (`next(): string`, no arguments), which has a
+   * different signature from `IdFactory` (`next(prefix: string): string`) needed here.
+   * Redeclaring with the same name would make the interfaces incompatible -- `artifactIds` in
+   * `mutate-thread.ts` is the existing precedent for the same reason, mirrored here.
    */
   readonly artifactIds: IdFactory;
   readonly landings: ArtifactLandingRepository;
@@ -98,15 +100,17 @@ export interface LandAsArtifactInput {
   readonly title: string;
   readonly payloadRef: string;
   /**
-   * 追加到**这个已有 Artifact** 的下一个版本（契约 `landAsArtifact.in.artifactId`）。
+   * Append as the next version of **this existing Artifact** (contract `landAsArtifact.in.artifactId`).
    *
-   * `undefined` = 今天的行为，逐字不变：`materializeArtifact` 自己 `ids.next("art")`
-   * 建新 artifact，版本号 1。给了值则走 `materializeArtifact` 早就支持的
-   * 「adding a version to an EXISTING artifact」分支（版本号 = head + 1，服务端算）。
+   * `undefined` = existing behavior, unchanged: `materializeArtifact` calls `ids.next("art")`
+   * to create a new artifact at version 1. When provided, takes the already-supported
+   * "adding a version to an EXISTING artifact" branch in `materializeArtifact` (version = head + 1,
+   * computed server-side).
    *
-   * ⚠ **不是**随便哪个 artifact 都行：必须已经在**本线程**落地过（下面那道
-   * `findLatestByThreadAndArtifact` 门）。否则这个字段就成了「往组织内任意
-   * artifact 追加一个版本」的口子——落地路径的判权只判线程，判不了别束的 artifact。
+   * ⚠ **Not** any arbitrary artifact: it must already have been landed in **this thread** (enforced by
+   * the `findLatestByThreadAndArtifact` gate below). Otherwise this field would become an opening to
+   * append a version to any artifact in the organization -- the landing path only authorizes the thread,
+   * not artifacts from other bundles.
    */
   readonly artifactId?: string;
 }
@@ -145,7 +149,7 @@ export async function landAsArtifact(
   const { userId, orgId, threadId, messageId, mode, title, payloadRef } = input;
   const targetArtifactId = input.artifactId;
 
-  // 消息定位——也是判权的起点（同 `expandToolCallChain` / `locateCitation` 的既有纪律）。
+  // Locate the message -- also the entry point for authorization (same discipline as `expandToolCallChain` / `locateCitation`).
   const location = await deps.chat.findMessageLocation(orgId, messageId);
   if (location === null || location.threadId !== threadId) {
     throw new ThreadNotVisibleError();
@@ -156,37 +160,37 @@ export async function landAsArtifact(
   });
   if (outcome.kind !== "allow") throw new ThreadNotVisibleError();
 
-  // 个人线程（人类裁决，2026-08-21，issue #728 round 16 P10 留的开放问题在此落地）：
-  // `outcome.actor.projectRole` 恒为 null（个人线程没有项目角色这个维度，见
-  // `resolve-visibility.ts` 的 `resolvePersonalVisibility`），但能走到这一行说明
-  // `resolveVisibility` 已经验证过 `actorUserId === thread.createdBy`
-  // （`decidePersonalThreadRead` 的 `projectLayerAllowed`）——即个人线程分支的
-  // 「role === null」不是「无权限」，是「这个维度不适用，权限已经在上一步判过了」。
-  // 项目线程分支不能沿用这条豁免：那里的 `role === null` 是真的「没有项目角色」。
+  // Personal thread (human decision, 2026-08-21, resolving the open question from issue #728 round 16 P10):
+  // `outcome.actor.projectRole` is always null (personal threads have no project-role dimension; see
+  // `resolvePersonalVisibility` in `resolve-visibility.ts`), but reaching this line means
+  // `resolveVisibility` has already verified `actorUserId === thread.createdBy`
+  // (`projectLayerAllowed` in `decidePersonalThreadRead`) -- i.e., in the personal thread branch,
+  // `role === null` does not mean "no permission", it means "this dimension does not apply and authz already passed".
+  // The project thread branch cannot reuse this exemption: there, `role === null` genuinely means "no project role".
   const isPersonalThread = outcome.thread.projectId === null;
   if (!isPersonalThread) {
-    // 观察者恒无写权——与 `mutateThread` / `updateAgentRoster` 同一条规则。
+    // Observers never have write access -- same rule as `mutateThread` / `updateAgentRoster`.
     const role = outcome.actor.projectRole;
     if (role === null || role === "observer") {
       throw new NoWriteRoleError();
     }
   } else if (mode !== "draft") {
-    // 个人线程落地硬锁 draft（同 `summarizePersonaFromThread` 既有判例
-    // `packages/contracts/src/chat.ts` 的 `C_CHAT_11`）——`live`/`pinned` 会经
-    // `isEligibleForDownstream` 打开 report-final/submit-acceptance 等下游流转，
-    // 那是项目专属语义，个人线程的产出不适用。前端目前所有入口本来就只发
-    // draft（画布保存/落地按钮/画像生成三处皆是），这里加一道后端硬校验，
-    // 不依赖「前端恰好没传别的 mode」这个隐性约定。
+    // Personal thread landing is hard-locked to draft (same precedent as `summarizePersonaFromThread`,
+    // `C_CHAT_11` in `packages/contracts/src/chat.ts`) -- `live`/`pinned` enable downstream flows
+    // like report-final/submit-acceptance via `isEligibleForDownstream`,
+    // which are project-only semantics inapplicable to personal thread outputs. All current frontend entry points
+    // already only send draft (canvas save / land button / persona generation), and this adds a hard backend check
+    // rather than relying on the implicit assumption that the frontend happens not to send other modes.
     throw new PersonalThreadRequiresDraftError();
   }
 
-  // 追加版本的**归属门**：只能追加到本线程已经落地过的 artifact 上。
-  // 与「不可见/不存在」同一个出口（I-3）——不区分「这个 id 不存在」和「这个 id 存在
-  // 但不属于本线程」，否则这个字段就是一台 artifact 存在性探测器。
+  // Ownership gate for version appending: may only append to an artifact already landed in this thread.
+  // Same exit as "not visible / not found" (I-3) -- does not distinguish "id does not exist" from "id exists
+  // but does not belong to this thread", otherwise this field becomes an artifact existence oracle.
   if (targetArtifactId !== undefined) {
     const prior = await deps.landings.findLatestByThreadAndArtifact(orgId, threadId, targetArtifactId);
     if (prior === null) throw new ThreadNotVisibleError();
-    // I-36 的同一条规则：他人的草稿对本人不存在，自然也不能被本人续版本。
+    // Same rule as I-36: another user's draft does not exist to the caller, so the caller cannot append versions to it.
     if (prior.mode === "draft" && prior.createdBy !== userId) throw new ThreadNotVisibleError();
   }
 
@@ -218,18 +222,18 @@ export async function landAsArtifact(
       { store: deps.store, repo: deps.artifacts, ids: deps.artifactIds },
       {
         orgId,
-        // 省略时（`undefined`）`materializeArtifact` 走 `ids.next("art")` 新建分支——
-        // 与本字段存在之前逐字相同。
+        // When omitted (`undefined`), `materializeArtifact` takes the `ids.next("art")` creation branch --
+        // verbatim identical to behavior before this field existed.
         artifactId: targetArtifactId,
-        // 追加版本时 `materializeArtifact` 不会再写 artifacts 行，这两个字段只在
-        // 新建分支有意义；仍原样传，保持与既有调用一致。
+        // When appending a version, `materializeArtifact` does not write a new `artifacts` row; these two fields only
+        // matter on the creation branch, but are still passed through to stay consistent with existing calls.
         projectId: location.projectId,
         source: "ai-generated",
         title,
         actorId: userId,
         ...(targetArtifactId === undefined
           ? {}
-          : // F44 既有的「有人往已有 artifact 上加版本」语义，逐字复用，不新起枚举。
+          : // Reuses F44's existing "someone added a version to an existing artifact" semantics verbatim without adding a new enum.
             { versionCreatorKind: "user" as const, versionChangeSource: "materialize" as const }),
         parts: {
           "content.md": new TextEncoder().encode(payloadRef),
@@ -253,10 +257,10 @@ export async function landAsArtifact(
     mode: verdict.mode,
     hasSource: verdict.hasSource,
     citationCount: citations.length,
-    // F155 L3（delta §4）：落地即可检索。`payloadRef` 就是刚写进 `content.md` 的那份正文
-    // （含用户在画布里编辑过的 mermaid 源），这里取它的有界前缀喂给 `search_tsv` 生成列。
-    // **未落地**（用户没点保存）的图因此天然不在索引里——那正是 verification V3 要的边界，
-    // 不需要任何额外判断逻辑。
+    // F155 L3 (delta §4): searchable upon landing. `payloadRef` is the exact body just written to `content.md`
+    // (including mermaid source edited on the canvas); take a bounded prefix to feed the `search_tsv` generated column.
+    // **Unlanded** diagrams (where the user did not click save) are therefore naturally excluded from the index --
+    // which is the exact boundary required by verification V3, with no extra branching needed.
     contentExcerpt: payloadRef.slice(0, LANDED_CONTENT_EXCERPT_MAX_CHARS),
     createdBy: userId,
   });

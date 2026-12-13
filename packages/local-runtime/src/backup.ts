@@ -1,23 +1,26 @@
 /**
- * 本地版的数据备份与校验。
+ * Local edition data backup and verification.
  *
- * ## 为什么不是「把目录拷走」
- * 直接 `cp -R pgdata` 是这一类应用最经典的损坏来源：应用还在写，拷到的是撕裂的状态
- * （SQLite 官方那份腐坏清单里「热 journal 与主库分离」就是同一个形状，
- * <https://sqlite.org/howtocorrupt.html>）。PGlite 自己的 `dumpDataDir()` 由持有数据库的
- * 那个实例产出，是一致快照——备份必须走它。
+ * ## Why not just copy the directory
+ * Running `cp -R pgdata` directly is a classic source of corruption for this class of app:
+ * while the app is still writing, copying captures a torn state (the same failure mode as
+ * "separating a hot journal from the main database" in SQLite's corruption guide,
+ * <https://sqlite.org/howtocorrupt.html>). PGlite's own `dumpDataDir()` is produced by the
+ * instance holding the database and yields a consistent snapshot — backups must go through it.
  *
- * ## 为什么要有清单和校验
- * 评分卡维度 5 要求「备份自己被校验过」。竞品调研里最高严重度的抱怨就是
- * 「数据丢了或打不开了」，而 Logseq 的教训是：**「数据落盘了」是一条每次都要验的
- * 运行时不变量，不是一个架构决定**——它架构上有纯 markdown 文件，仍然因为文件写入是
- * 内存库的滞后投影，让用户丢了一个月的日记。
- * 所以这里写完立刻重读、逐个核对 sha256，核不上就**判备份失败**，不给用户一个
- * 「看起来成功了」的文件。
+ * ## Why include a manifest and verification
+ * Scorecard dimension 5 requires that backups verify themselves. The highest-severity complaint
+ * in competitive research is "data was lost or can no longer be opened", and the lesson from
+ * Logseq is: **"data is persisted" is a runtime invariant that must be verified every time,
+ * not an architectural assumption** — even with plain markdown files, lagging writes from an
+ * in-memory store still lost users a month of notes.
+ * Therefore we immediately re-read the backup and verify every sha256; any mismatch marks the
+ * backup as **failed** instead of handing the user a file that only looks successful.
  *
- * ## 为什么不备份模型
- * 模型目录 10 GB 且可重新获取；用户的不可再生数据（库 + 上传的文件）只有约 400 MB。
- * 把可重下的东西塞进备份，会让备份大到没人愿意做——而不做的备份等于没有备份。
+ * ## Why models are excluded
+ * The models directory is ~10 GB and can be re-downloaded; the user's irreplaceable data
+ * (database + uploaded files) is only ~400 MB. Packing re-downloadable assets into backups
+ * makes them too large for anyone to run — and a backup nobody runs is no backup at all.
  */
 
 import { createHash } from "node:crypto";
@@ -25,10 +28,10 @@ import { createReadStream } from "node:fs";
 import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-/** 备份格式版本。恢复端据此判断自己认不认得这份备份。 */
+/** Backup format version. The restore side uses this to check compatibility. */
 export const BACKUP_FORMAT_VERSION = 1;
 
-/** 清单里必须登记的条目。 */
+/** Entry required to be recorded in the manifest. */
 export interface BackupEntry {
   readonly path: string;
   readonly bytes: number;
@@ -41,11 +44,11 @@ export interface BackupManifest {
   readonly createdAt: string;
   readonly entries: readonly BackupEntry[];
   /**
-   * 关键表的行数。**这是给人看的收据**：用户打开清单能看见「我的 37 条对话在里面」，
-   * 而不是只看到一个哈希。恢复之后也用它比对。
+   * Row counts of key tables. **This is a human-readable receipt**: users opening the manifest
+   * can see "my 37 chats are in here" instead of only a hash. Also compared after restore.
    */
   readonly rowCounts: Readonly<Record<string, number>>;
-  /** 这份备份**没有**包含什么，明说。 */
+  /** Explicitly lists what this backup does **not** include. */
   readonly excluded: readonly string[];
 }
 
@@ -55,7 +58,7 @@ export async function sha256File(path: string): Promise<string> {
   return h.digest("hex");
 }
 
-/** 写一个文件并立刻登记它的大小与摘要。 */
+/** Write a file and immediately record its size and digest. */
 export async function writeEntry(destDir: string, name: string, bytes: Uint8Array): Promise<BackupEntry> {
   const full = join(destDir, name);
   await mkdir(join(full, ".."), { recursive: true });
@@ -64,8 +67,9 @@ export async function writeEntry(destDir: string, name: string, bytes: Uint8Arra
 }
 
 /**
- * 重读备份并逐条核对。**这是备份流程的一部分，不是可选的自检**——
- * 核不上就说备份失败，不要交给用户一个看起来成功了的文件。
+ * Re-read the backup and verify every entry. **This is part of the backup flow, not an optional
+ * self-check** — if verification fails, report backup failure rather than giving the user a file
+ * that only appears to have succeeded.
  */
 export async function verifyBackup(destDir: string): Promise<
   { ok: true; manifest: BackupManifest } | { ok: false; reason: string }
@@ -100,13 +104,13 @@ export async function verifyBackup(destDir: string): Promise<
   return { ok: true, manifest };
 }
 
-/** 备份目录名：带时间戳，避免覆盖上一次备份。**不覆盖**是备份的基本礼貌。 */
+/** Backup directory name with timestamp to avoid overwriting previous backups. Never overwriting is basic backup etiquette. */
 export function backupDirName(now: Date = new Date()): string {
   const p = (n: number): string => String(n).padStart(2, "0");
   return `workspacex-backup-${now.getFullYear()}${p(now.getMonth() + 1)}${p(now.getDate())}-${p(now.getHours())}${p(now.getMinutes())}${p(now.getSeconds())}`;
 }
 
-/** 递归收集一个目录下的全部文件（相对路径），空目录不产生条目。 */
+/** Recursively collect all files under a directory (relative paths); empty directories produce no entries. */
 export async function collectFiles(root: string, prefix = ""): Promise<readonly string[]> {
   let names: string[];
   try {
@@ -127,7 +131,7 @@ export async function collectFiles(root: string, prefix = ""): Promise<readonly 
 }
 
 /**
- * 人话的大小。备份界面要说「约 380 MB」，不要说 398458880。
+ * Human-readable byte size. The backup UI should say "about 380 MB", not 398458880.
  */
 export function humanBytes(n: number): string {
   if (n < 1024) return `${n} B`;
@@ -137,8 +141,9 @@ export function humanBytes(n: number): string {
 }
 
 /**
- * 收据上要点名的表。**选的是用户认得出来的东西**——他看见「对话 37 条」会知道备份是对的，
- * 看见 `pg_largeobject 12 行` 不会。表不存在时如实记为缺失，不编一个 0 出来。
+ * Tables listed on the receipt. **Chosen to be recognizable to users** — seeing "37 chat_threads"
+ * reassures them the backup is intact, whereas `pg_largeobject 12 rows` does not. Missing tables
+ * are recorded truthfully as absent rather than fabricating 0.
  */
 export const RECEIPT_TABLES = [
   "organizations", "projects", "chat_threads", "chat_messages",
@@ -146,24 +151,24 @@ export const RECEIPT_TABLES = [
 ] as const;
 
 export interface CreateBackupOptions {
-  /** 用户选的目标目录；备份会在它下面建一个带时间戳的子目录。 */
+  /** User-selected target directory; the backup creates a timestamped subdirectory inside it. */
   readonly destRoot: string;
   readonly appVersion: string;
-  /** 由持有 PGlite 的那一方提供，必须是一致快照（`dumpDataDir`）。 */
+  /** Provided by the PGlite owner; must be a consistent snapshot (`dumpDataDir`). */
   readonly dumpDatabase: () => Promise<Uint8Array>;
-  /** 表不存在时返回 null，不要返回 0。 */
+  /** Return null when the table does not exist; do not return 0. */
   readonly countRows: (table: string) => Promise<number | null>;
-  /** 上传的文件所在目录；不存在就当空。 */
+  /** Directory containing uploaded files; treated as empty if absent. */
   readonly objectsDir: string;
   readonly log?: (line: string) => void;
   readonly now?: Date;
   /**
-   * 只为测试留的注入口，默认就是上面那个 `verifyBackup`。
+   * Test-only injection hook; defaults to `verifyBackup` above.
    *
-   * 为什么需要它：`createBackup` 写完之后没有任何外部因素会去动那些文件，所以在测试里
-   * 校验**永远会通过**——于是「校验失败时必须判备份失败」这条接线没有任何断言打在上面。
-   * 实测过：把 `createBackup` 里那句校验整个删掉，13 条测试照样全绿。
-   * 校验器自身的正确性由针对真实文件的那组用例保证，这里测的是**接没接上**。
+   * Why it is needed: nothing external modifies the files after `createBackup` writes them, so in
+   * tests verification **always passes** — leaving the "verification failure must fail the backup"
+   * wiring untested. Verified empirically: deleting the verify call in `createBackup` still left
+   * all 13 tests green. The verifier itself is tested against real files; this tests the **wiring**.
    */
   readonly verify?: (dir: string) => Promise<{ ok: true; manifest: BackupManifest } | { ok: false; reason: string }>;
 }

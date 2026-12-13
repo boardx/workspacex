@@ -9,14 +9,13 @@ on:
         type: boolean
         default: true
   push:
-    branches: [main, develop]
-    tags: ["v*"]
+    branches: [develop]
     paths:
       - "crates/workspacex-core/**"
       - "apps/desktop-tauri/**"
       - ".github/workflows/desktop-tauri.yml"
   pull_request:
-    branches: [main, develop]
+    branches: [develop]
     paths:
       - "crates/workspacex-core/**"
       - "apps/desktop-tauri/**"

@@ -4,8 +4,8 @@
  *
  * ## Who may grant
  *
- * `usecases.md` names two grantors: "引导师/项目负责人". In this ontology (see
- * `query-provenance.ts`'s header, same distinction) "项目负责人" is the ORG role `lead`, not
+ * `usecases.md` names two grantors: "facilitator / project lead". In this ontology (see
+ * `query-provenance.ts`'s header, same distinction) "project lead" is the ORG role `lead`, not
  * a project role -- so the gate is "real projectRole is `facilitator`" OR "org role is
  * `lead`", exactly one `authorize()` call away from `previewAsRole`'s single-role gate, not a
  * second hand-rolled permission check.
@@ -94,7 +94,7 @@ export async function grantTemporaryRead(
     object: { kind: "project", id: workshopId },
     action: GRANT_GATE_ACTION,
   });
-  // The "lead" half of "引导师/项目负责人" is an ORG-level mandate (`query-provenance.ts`'s
+  // The "lead" half of "facilitator / project lead" is an ORG-level mandate (`query-provenance.ts`'s
   // header draws the identical distinction): a lead may grant on a project even holding no
   // project-role row there themselves, so this checks `orgLayer` directly rather than
   // requiring `decision.allowed` -- the base `authorize()` call above denies a lead with no

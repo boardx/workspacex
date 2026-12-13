@@ -1,13 +1,14 @@
 /**
- * 契约束 `curated-capability-packs` 的第 ③ 件（ADR-023 形态 A）。
+ * Contract bundle `curated-capability-packs` artifact #3 (ADR-023 form A).
  *
- * 本束**不新增或修改任何 schema**（design-signoff.md ③ 逐条确认：请求仍只有
- * `packId`/`packVersion`/`idempotencyKey`，成功体仍是 `SkillStarterImportResult`，
- * 失败仍是既有五码）。唯一 API 事实源是 `wave2-runtime.ts` 的
- * `wave2Runtime.operations.importSkillStarterPack`。
+ * This bundle does **not** add or modify any schema (confirmed item-by-item in design-signoff.md #3:
+ * request still has only `packId`/`packVersion`/`idempotencyKey`, success body is still
+ * `SkillStarterImportResult`, and failure still uses the five existing codes). The sole API source
+ * of truth is `wave2Runtime.operations.importSkillStarterPack` in `wave2-runtime.ts`.
  *
- * 本文件是**命名指针**（re-export 同一批对象），不是第二份声明——要改 schema
- * 只能改 `wave2-runtime.ts`，这里永远不允许出现独立的 z.object。
+ * This file is a **named pointer** (re-exporting the same objects), not a second declaration —
+ * any schema changes must be made in `wave2-runtime.ts`; standalone `z.object` definitions are
+ * never permitted here.
  */
 export {
   SkillStarterPackFile,

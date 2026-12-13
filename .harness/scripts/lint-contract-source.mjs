@@ -71,9 +71,10 @@ if (!existsSync(GEN_DIR)) {
 const contractNames = new Set();
 const srcDir = join(CONTRACTS, "src");
 if (existsSync(srcDir)) {
-  for (const f of readdirSync(srcDir)) {
-    if (!f.endsWith(".ts") || f === "index.ts") continue;
-    const body = readFileSync(join(srcDir, f), "utf8");
+  for (const file of walk(srcDir)) {
+    const rel = relative(srcDir, file);
+    if (!rel.endsWith(".ts") || rel === "index.ts" || rel.endsWith(".test.ts")) continue;
+    const body = readFileSync(file, "utf8");
     for (const m of body.matchAll(/^export const ([A-Z]\w+)\s*=\s*z\./gm)) contractNames.add(m[1]);
     // The contract may also declare plain structures with interface/type (not zod);
     // those are part of the contract too.

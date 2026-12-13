@@ -1,11 +1,11 @@
 /**
- * `uploadOwnAvatar`（#638 delta，迭代 2）—— 头像上传：对象存储先写、PG 元数据后写，
- * 失败不留幽灵对象（同 `materializeArtifact` 的顺序，见契约 `uploadOwnAvatar` 的文档注释）。
+ * `uploadOwnAvatar` (#638 delta, iteration 2) -- avatar upload: write object storage first, PG metadata second,
+ * leaving no ghost objects on failure (same order as `materializeArtifact`; see contract `uploadOwnAvatar` doc comment).
  *
- * ⚠ 服务端必须对**实际字节**重新校验，不能只信客户端声明的 `sizeBytes`/`contentType`——
- *   这条纪律与 `uploadArtifact` 头部「前端预检只是体验优化，服务端必须完整重做全部校验」
- *   一致。这里做两件事：① 实际字节数不得超过 5MB 上限；② 用简单的 magic-byte 嗅探确认
- *   实际内容类型与声明的一致，不信任仅凭扩展名/声明头。
+ * ⚠ The server must re-validate the **actual bytes** rather than trusting client-declared `sizeBytes`/`contentType` --
+ *   same discipline as `uploadArtifact` header ("frontend pre-checks are UX only; the server must redo all validation").
+ *   Checks two things: (1) actual byte length must not exceed the 5MB cap; (2) simple magic-byte sniffing confirms
+ *   the actual content type matches the declared one, never trusting extensions or headers alone.
  */
 import { randomBytes } from "node:crypto";
 import { computeContentHash } from "../../domain/artifact/content-hash";
@@ -41,9 +41,9 @@ export interface UploadOwnAvatarOutput {
 }
 
 /**
- * 极简 magic-byte 嗅探——只覆盖契约允许的三种类型，不是通用 MIME sniffer
- * （files 束的 `mime-sniff.ts` 覆盖面更广，但那是为任意文件类型设计的；头像只有
- * 三种允许的类型，装那整套是过度设计）。
+ * Minimal magic-byte sniffer -- covers only the three contract-allowed types, not a general-purpose MIME sniffer
+ * (`mime-sniff.ts` in the files bundle has broader coverage for arbitrary file types; avatars only allow three types,
+ * so pulling in that entire suite would be over-engineering).
  */
 function sniffImageType(bytes: Uint8Array): AvatarContentType | null {
   if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
@@ -70,7 +70,7 @@ export async function uploadOwnAvatar(
   deps: UploadOwnAvatarDeps,
   input: UploadOwnAvatarInput,
 ): Promise<UploadOwnAvatarOutput> {
-  // ── 服务端重做全部校验，不信客户端声明 ──────────────────────────────────
+  // ── Re-run all validations server-side; never trust client declarations ──
   if (input.bytes.byteLength > AVATAR_SIZE_LIMIT_BYTES || input.bytes.byteLength === 0) {
     throw new UploadOwnAvatarError("FILE_TOO_LARGE");
   }
@@ -79,8 +79,8 @@ export async function uploadOwnAvatar(
     throw new UploadOwnAvatarError("UNSUPPORTED_CONTENT_TYPE");
   }
   if (sniffed !== input.declaredContentType) {
-    // 声明的类型与实际字节不符——同 `uploadArtifact` 的 MIME_MISMATCH 判断，
-    // 头像契约里没有专属码，映射到 UNSUPPORTED_CONTENT_TYPE（拒绝，不猜测意图）。
+    // Declared type mismatches actual bytes—same MIME_MISMATCH check as `uploadArtifact`,
+    // avatar contract has no dedicated code, so map to UNSUPPORTED_CONTENT_TYPE (reject, do not guess intent).
     throw new UploadOwnAvatarError("UNSUPPORTED_CONTENT_TYPE");
   }
 
@@ -88,9 +88,9 @@ export async function uploadOwnAvatar(
   const artifactId = newAvatarId();
   const objectKey = `avatars/${input.userId}/${artifactId}`;
 
-  // 对象存储先写。写失败 ⇒ 直接抛出（DEPENDENCY_UNAVAILABLE 类，未在契约 err 里声明，
-  // 但契约本身没有为"对象存储不可用"留码——同 `uploadArtifact` 对基础设施失败的处置，
-  // 全局异常过滤器会把它降级成 503，而不是假装写成功了）。
+  // Write object storage first. Failure ⇒ throw directly (DEPENDENCY_UNAVAILABLE class, not declared in contract err,
+  // since the contract reserves no code for "object storage unavailable"—same infra-failure handling as `uploadArtifact`;
+  // the global exception filter downgrades it to 503 instead of pretending the write succeeded).
   try {
     await deps.store.putOnce(objectKey, input.bytes, sniffed);
   } catch (e) {
@@ -98,8 +98,8 @@ export async function uploadOwnAvatar(
     throw e;
   }
 
-  // PG 元数据后写。这一步失败会留下一个孤儿对象（没有 outbox/补偿——本轮范围内的已知取舍，
-  // 与 `materializeArtifact` 的完整补偿路径不同，见 PR 说明）。
+  // Write PG metadata second. Failure here leaves an orphan object (no outbox/compensation—known trade-off in this scope,
+  // unlike `materializeArtifact`'s full compensation path; see PR description).
   await deps.avatars.create({
     artifactId,
     userId: input.userId,

@@ -1,26 +1,28 @@
 /**
- * 契约束 `viewer-role`（phase-10 F02）— ③ API 契约（**唯一事实源**）
+ * Contract bundle `viewer-role` (phase-10 F02) — #3 API contract (**single source of truth**).
  *
- * `design-signoff.md` 已签核（2026-08-20，usamshen）；`design-coherence.md` 阶段一致性
- * 复核同日通过。签核正文③『支撑材料』写明本文件此前不存在，「签核通过后开工时的第一件
- * 产出」——这是本轮 F02 的产出。
+ * `design-signoff.md` was signed off on 2026-08-20 (usamshen); phase coherence review
+ * `design-coherence.md` passed the same day. Section #3 ("Supporting materials") of the sign-off
+ * noted that this file did not yet exist and would be the first deliverable upon starting F02.
  *
- * ## 为什么不复用 `templates.getProjectGrouping`
+ * ## Why not reuse `templates.getProjectGrouping`
  *
- * 那个端点服务 `apps/web/components/project/tab-prep.tsx`（F950，筹备阶段）的
- * `GroupingBlock`——facilitator/groupLead/member 明确设计成看到**全量**分组名单
- * （该文件头注释原话：「内部协作视图」）。而这里（`tab-live.tsx`，现场协作视角切换器）
- * 需要的是**角色收窄**：组长/组员只看自己那组，观察者不看任何一组
- * （`viewer-role/domain.md` 不变量 2/3/4）。两者可见性语义互斥，共用一个端点会让其中
- * 一边的合法行为被另一边的安全要求削掉——所以这里新开一个独立只读端点，不是重复造轮子。
+ * That endpoint serves `GroupingBlock` in `apps/web/components/project/tab-prep.tsx` (F950, prep
+ * phase), where facilitator/groupLead/member are intentionally allowed to see the **full** group
+ * roster (described in its header comment as an "internal collaboration view"). By contrast,
+ * `tab-live.tsx` (live collaboration viewer switcher) requires **role-based narrowing**: groupLead
+ * and member see only their own group, and observer sees no group (`viewer-role/domain.md`
+ * invariants 2/3/4). Because those visibility semantics are mutually exclusive, sharing one
+ * endpoint would break either legitimate access or security boundaries — hence a dedicated
+ * read-only endpoint rather than reinventing the wheel.
  *
- * `Group` 复用 `templates.ts` 的既有 schema（同一个实体，不重新声明字段）。
+ * `Group` reuses the existing schema from `templates.ts` (same entity, no duplicate field definitions).
  */
 import { z } from "zod";
 import { ProjectRole } from "./identity";
 import { Group } from "./templates";
 
-/** 视角选项：`"stage"` = 主持台·全场（引导师/观察者可见）；其余 = 某个真实分组。 */
+/** Viewer option: `"stage"` = main stage / full room (visible to facilitator/observer); others = a specific group. */
 export const ViewerOption = z.discriminatedUnion("kind", [
   z.object({ id: z.literal("stage"), kind: z.literal("stage"), label: z.string() }).strict(),
   z.object({ id: z.string(), kind: z.literal("group"), label: z.string(), group: Group }).strict(),
@@ -28,12 +30,14 @@ export const ViewerOption = z.discriminatedUnion("kind", [
 
 export const operations = {
   /**
-   * `tab-live.tsx` 视角切换器的服务端权威数据源（domain.md 不变量 1：
-   * 「视角可见性判定只在服务端执行一次；前端不得基于角色名在本地二次过滤数据」）。
+   * Authoritative server data source for the `tab-live.tsx` viewer switcher (`domain.md` invariant 1:
+   * viewer visibility is decided once on the server; the frontend must never re-filter data locally
+   * by role name).
    *
-   * `in.requestedViewerId` 可选——调用方想切到某个具体视角（`"stage"` 或某个
-   * `groupId`）时带上；不传只读取角色范围内的选项列表。越权（不在返回的 `viewers`
-   * 范围内）⇒ `VIEWER_SCOPE_DENIED`（403），不是 200 + 猜不到内容的空响应。
+   * `in.requestedViewerId` is optional — pass it when switching to a specific viewer (`"stage"` or
+   * a `groupId`); omit it to list the options allowed for the caller's role. Out-of-scope requests
+   * (not in the returned `viewers` list) return `VIEWER_SCOPE_DENIED` (403), not a 200 with an
+   * empty opaque response.
    */
   getViewerOptions: {
     method: "GET",
@@ -43,7 +47,7 @@ export const operations = {
       .object({
         role: ProjectRole,
         viewers: z.array(ViewerOption),
-        /** 顶部提示条文案，按角色区分（不是所有角色都显示『你有全部权限』那句话）。 */
+        /** Top banner prompt text, tailored per role (not every role sees a full-access message). */
         promptText: z.string(),
       })
       .strict(),

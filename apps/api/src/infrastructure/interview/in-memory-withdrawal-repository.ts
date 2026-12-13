@@ -1,4 +1,6 @@
 /**
+ * @internal Test-only in-memory implementation of interview withdrawal repositories (0 production wiring in `apps/api/src`).
+ *
  * F89 —— 内存实现，供单元测试对五步撤回编排 + 级联失效做纯编排断言。
  *
  * 与 `in-memory-consent-token-repository.ts`（F86）同一立场：本 feature 涉及的

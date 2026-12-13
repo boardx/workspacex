@@ -1,39 +1,42 @@
 /**
- * `updateSystemErrorLifecycle` —— 系统异常的生命周期(状态/理由/开发备注)与标签更新。
+ * `updateSystemErrorLifecycle` -- Lifecycle (status/reason/dev notes) and tag updates for system errors.
  *
- * 2026-09-03 人类要求：系统异常要跟缺陷反馈一样能"转下一步"（转开发/转不做存档）、
- * 能打标签筛选。范围明确**不**比照 `product_feedback`：没有提交人要通知、不建 GitHub
- * issue、不写独立的状态流水表——见迁移 `20260903120000_error_logs_lifecycle_tags.sql`
- * 头注同一条纪律。
+ * 2026-09-03 human requirement: system errors should support "move to next step" (move to dev /
+ * archive as won't-do) and tag filtering just like bug feedback. Scope explicitly does **not**
+ * mirror `product_feedback`: no submitter to notify, no GitHub issue created, no separate status
+ * history table -- same discipline as migration `20260903120000_error_logs_lifecycle_tags.sql`.
  *
- * ## 状态机
+ * ## State machine
  *
- * 待处理 → [已转入开发, 不做]
- * 已转入开发 → [待处理, 不做]
- * 不做 → [待处理]（存档后仍可重新打开）
+ * pending -> [in_dev, wont_do]
+ * in_dev -> [pending, wont_do]
+ * wont_do -> [pending] (can be reopened after archiving)
  *
- * ## 2026-09-03 独立评审（PR #2590）两处阻断项的修法——见迁移文件头注①②的对应小节
+ * ## Fixes for two blockers from 2026-09-03 independent review (PR #2590) -- see migration header #1/#2
  *
- * ### ① 「不做必须有存档理由」是终态不变量，不是只在"这次是不是转移"时才查一次
+ * ### 1. "wont_do must have an archive reason" is a final-state invariant, not a transition-only check
  *
- * 旧版只在 `isTransition` 为真时校验，放过了两条口子：幂等重放（目标状态==当前状态，
- * 但调用方这次传了 `statusReason: null`）、以及"只改标签"这类局部更新顺带把
- * `statusReason` 设成别的值。修法：**禁止在不随 `status` 一起提交的情况下携带
- * `statusReason`**——`REASON_REQUIRES_STATUS`，直接把"局部更新绕过不变量"这整类
- * 输入堵在契约层面，不留一个"看起来安全实则能绕过"的分支。`status` 确实要变
- * （或被重申）时，终态是「不做」就必须有非空理由，终态不是「不做」就**强制清空**
- * 旧理由——这也回答了"退回待处理要不要带着旧的存档理由"：不带，理由只属于
- * 「不做」这一个状态,翻回来就不再是"存档"了。DB 侧另有 CHECK 兜底（见迁移）。
+ * The old version only checked when `isTransition` was true, leaving two loopholes: idempotent
+ * replay (target status == current status, but caller passes `statusReason: null`), and partial
+ * updates like "tags only" smuggling in a different `statusReason`. Fix: **forbid submitting
+ * `statusReason` without `status`** -- `REASON_REQUIRES_STATUS`, closing the entire class of
+ * "partial update bypassing the invariant" at the contract level rather than leaving a seemingly
+ * safe bypassable branch. Whenever `status` changes (or is reasserted), a final status of `wont_do`
+ * requires a non-empty reason, and any other final status **forcibly clears** the old reason --
+ * also answering "should reverting to pending keep the old archive reason?": no, the reason belongs
+ * solely to `wont_do`; once reopened it is no longer archived. DB also enforces this with a CHECK
+ * constraint (see migration).
  *
- * ### ② 读-改-写的 TOCTOU / lost update
+ * ### 2. Read-modify-write TOCTOU / lost update
  *
- * `getLifecycle()`（预检）与 `updateLifecycle()`（写入）不在同一个原子操作里,两个
- * 并发请求可能读到同一份快照。修法不是加锁重试,是让**写入本身**既是字段级局部写入
- * （只碰调用方明确要改的列，见 port 头注），又对 `status` 的变更带乐观锁
- * （`expectedStatus`，见 port 与迁移头注）——`status` 没变的请求根本不设防（它压根
- * 不碰这一列，不存在"覆盖别人转移结果"的风险）；`status` 要变的请求如果 CAS 未命中，
- * `repo.updateLifecycle` 返回 `null`，这里抛 `SystemErrorConcurrentUpdateError`，
- * 由调用方（前端）刷新后重试——不是静默按一个已经过期的旧状态覆盖。
+ * `getLifecycle()` (pre-check) and `updateLifecycle()` (write) are not in one atomic operation, so
+ * two concurrent requests could read the same snapshot. Fix is not locking+retrying, but making the
+ * **write itself** both a field-level partial update (touching only columns the caller explicitly
+ * modifies; see port header) and optimistically locked on `status` changes (`expectedStatus`; see
+ * port and migration headers) -- requests that don't change `status` need no guard (they never touch
+ * that column, so they cannot overwrite another transition); requests that do change `status` get
+ * `null` from `repo.updateLifecycle` on CAS miss and throw `SystemErrorConcurrentUpdateError`, so
+ * the caller (frontend) refreshes and retries instead of silently overwriting a stale state.
  */
 import { normalizeInboxTags } from "../../domain/inbox/tags";
 import { randomUUID } from "node:crypto";
@@ -47,28 +50,28 @@ export const ALLOWED_SYSTEM_ERROR_TRANSITIONS: Record<ErrorLogStatus, readonly E
 
 export class SystemErrorNotFoundError extends Error {}
 export class SystemErrorReasonRequiredError extends Error {}
-/** `statusReason` 被提交，但这次请求没有一起提交 `status`——见文件头①。 */
+/** `statusReason` was submitted without `status` in the same request -- see file header #1. */
 export class SystemErrorReasonRequiresStatusError extends Error {}
 export class SystemErrorIllegalTransitionError extends Error {
   constructor(readonly from: ErrorLogStatus, readonly to: ErrorLogStatus) {
     super(`illegal system error transition: ${from} -> ${to}`);
   }
 }
-/** 乐观锁未命中（并发冲突）——见文件头②。 */
+/** Optimistic lock miss (concurrent conflict)—see file header ②. */
 export class SystemErrorConcurrentUpdateError extends Error {}
 
 export interface UpdateSystemErrorLifecycleInput {
   readonly id: string;
-  /** 不传 = 不改状态,只改 devNote/tags。 */
+  /** Omitted = do not change status; only update devNote/tags. */
   readonly status?: ErrorLogStatus;
-  /** 只能与 `status` 一起提交——见文件头①，单独提交会被拒绝（`REASON_REQUIRES_STATUS`）。 */
+  /** Must be submitted together with `status`—see file header ①; submitting alone is rejected (`REASON_REQUIRES_STATUS`). */
   readonly statusReason?: string | null;
   readonly devNote?: string | null;
   readonly tags?: readonly string[];
   /**
-   * B3.3：真实状态转移时把它记进 `system_error_status_events`。可不传——不传时
-   * 单纯不记流水（状态本身照常写入,见下方 `repo.appendStatusEvent?.()` 调用点），
-   * 不是把整次请求拒掉：流水是审计的加分项,不是这条状态转移生不生效的前提。
+   * B3.3: Record real status transitions into `system_error_status_events`. Optional—when omitted,
+   * simply skips event logging (status itself is still written normally; see `repo.appendStatusEvent?.()` below),
+   * rather than rejecting the whole request: the event log is an audit bonus, not a precondition for the transition to take effect.
    */
   readonly actorId?: string;
 }
@@ -90,13 +93,13 @@ export async function updateSystemErrorLifecycle(
 
   const changingStatus = input.status !== undefined;
 
-  // 见文件头①：一次不带 status 的请求（纯标签/开发备注编辑）不许携带 statusReason——
-  // 这是堵住"局部更新绕过终态不变量"的根，不是次要校验。
+  // See file header ①: a request without status (pure tag/devNote edit) must not carry statusReason—
+  // this is the root guard against "partial updates bypassing terminal-state invariants", not a minor check.
   if (!changingStatus && input.statusReason !== undefined) {
     throw new SystemErrorReasonRequiresStatusError();
   }
 
-  let nextStatusReason: string | null | undefined; // undefined = 这次请求不碰这一列
+  let nextStatusReason: string | null | undefined; // undefined = this request does not touch this column
   if (changingStatus) {
     const targetStatus = input.status as ErrorLogStatus;
     if (targetStatus !== current.status) {
@@ -110,7 +113,7 @@ export async function updateSystemErrorLifecycle(
       if ((reason ?? "").trim() === "") throw new SystemErrorReasonRequiredError();
       nextStatusReason = reason;
     } else {
-      // 终态不是「不做」——强制清空旧理由，见文件头①。
+      // Terminal state is not "wont_fix"—force-clear stale reason; see file header ①.
       nextStatusReason = null;
     }
   }
@@ -120,15 +123,15 @@ export async function updateSystemErrorLifecycle(
     status: changingStatus ? (input.status as ErrorLogStatus) : undefined,
     statusReason: nextStatusReason,
     devNote: input.devNote,
-    // 2026-09-08——与收件箱侧表共用同一条标签归一化规则（去空白/去空/去重）。
+    // 2026-09-08 — shares the same tag normalization rule as the inbox side table (trim/drop-empty/dedupe).
     tags: input.tags === undefined ? undefined : normalizeInboxTags(input.tags),
   });
   if (written === null) throw new SystemErrorConcurrentUpdateError();
 
-  // B3.3：只在这次请求**真的**改了 status 时记一行流水——不改状态的局部编辑
-  // （纯标签/备注）不产生一条"从 X 到 X"的空转移事实。best-effort：不阻塞、
-  // 不重试、失败不影响已经写入的状态本身（同 `markStatusEventNotified` 的纪律,
-  // 见 `application/feedback/ports.ts` 头注同一条理由）。
+  // B3.3: only log an event row when this request **actually** changed status—partial edits that don't change status
+  // (pure tags/notes) must not emit a no-op "X to X" transition. Best-effort: non-blocking,
+  // no retries, and failure does not affect the already-written status (same discipline as `markStatusEventNotified`;
+  // see the same rationale in `application/feedback/ports.ts` header comment).
   if (changingStatus && input.actorId !== undefined && (input.status as ErrorLogStatus) !== current.status) {
     void repo
       .appendStatusEvent?.({

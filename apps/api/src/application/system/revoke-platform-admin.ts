@@ -1,7 +1,8 @@
 /**
- * `revokePlatformAdmin`（platform-admin-role delta）—— 撤销一个账号的平台管理员身份。
- * 授权同 `grant-platform-admin.ts`（两层 guard，只有真超管能到这里）。目标账号本身不存在
- * 时报 `MEMBER_NOT_FOUND`（与 grant 对称）；账号存在但本来就不是平台管理员时幂等成功。
+ * `revokePlatformAdmin` (platform-admin-role delta) -- revoke an account's platform admin role.
+ * Authorization is the same as `grant-platform-admin.ts` (two guard layers; only true superusers
+ * can reach here). Returns `MEMBER_NOT_FOUND` if the target account does not exist (symmetric with
+ * grant); succeeds idempotently if the account exists but is not a platform admin.
  */
 import type { CredentialRepository } from "../auth/ports";
 import type { PlatformAdminRepository } from "./platform-admin-ports";

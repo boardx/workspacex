@@ -1,21 +1,22 @@
 /**
- * `updateOwnProfile`（#638 delta；迭代 1 落 `displayName`，迭代 2 补 `avatarArtifactId`，
- * 迭代 4 补写 provenance）
+ * `updateOwnProfile` (#638 delta; iter 1 added `displayName`, iter 2 added `avatarArtifactId`,
+ * iter 4 added provenance writes)
  *
- * 迭代 2：`avatarArtifactId` 非 null 时，校验它是 `uploadOwnAvatar` 为**当前用户**签发的
- * artifact（`AvatarRepository.findOwned`）——不属于当前用户 ⇒ `AVATAR_ARTIFACT_NOT_OWNED`，
- * 不接受任意字符串。验过写 `credentials.avatar_artifact_id` + `avatar_url`。`null` 清空回默认。
+ * Iter 2: when `avatarArtifactId` is non-null, verifies it was issued for the **current user** by
+ * `uploadOwnAvatar` (`AvatarRepository.findOwned`) -- not owned => `AVATAR_ARTIFACT_NOT_OWNED`,
+ * never accepting arbitrary strings. Once verified, writes `credentials.avatar_artifact_id` +
+ * `avatar_url`. `null` resets to default.
  *
- * 不接受修改邮箱——邮箱是登录凭据的一部分，改邮箱是另一个更敏感的操作。
+ * Does not accept email changes -- email is part of login credentials, a more sensitive operation.
  *
- * 迭代 4（#638 独立复核实测：六条写路径全部没写 provenance，`listOwnActivity` 永远读到
- * 空列表）：`displayName`/`avatarArtifactId` 分支分开写各自的事件——`profile-renamed` /
- * `avatar-changed`，不合并成一个类型 + `detail.op`（见 `packages/contracts/src/
- * provenance.ts` 里这两个成员的长注、ADR-101 的 #638 追加记录）。两个字段可以在同一次
- * 调用里都给出（前端目前不会这样做，但契约允许），此时**两条事件都写**——那是两件
- * 分别发生的事，写成一条会丢失"到底改了哪个字段"这个区分。target 用新增的 `account`
- * kind、id 是调用者自己的 `userId`：这不是组织/项目成员关系（`membership` 已被那个场景
- * 占用），是账户本身的字段变更。
+ * Iter 4 (#638 independent review found none of the six write paths wrote provenance, leaving
+ * `listOwnActivity` always empty): `displayName` and `avatarArtifactId` write separate events --
+ * `profile-renamed` / `avatar-changed` -- rather than one event + `detail.op` (see the long comments
+ * on those members in `packages/contracts/src/provenance.ts` and ADR-101's #638 addendum). Both
+ * fields may be supplied in a single call (frontend does not do this today, but the contract allows
+ * it), in which case **both events are written** -- they are two distinct changes, and merging them
+ * would lose which field changed. Target uses the new `account` kind with the caller's own `userId`:
+ * this is an account-field change, not org/project membership (`membership` is already taken).
  */
 import type { OrgId } from "../../domain/org-id";
 import type { CredentialRepository } from "../auth/ports";
@@ -51,7 +52,7 @@ export async function updateOwnProfile(
   input: UpdateOwnProfileInput,
 ): Promise<UpdateOwnProfileOutput> {
   if (input.displayName === undefined && input.avatarArtifactId === undefined) {
-    // 两个可写字段都没给：没有可执行的更新。
+    // Neither writable field was provided: nothing to update.
     throw new UpdateOwnProfileError("INVALID_INPUT");
   }
 
@@ -102,7 +103,7 @@ export async function updateOwnProfile(
     }
   }
 
-  // 理论不可达：至少一个分支执行过（前置校验已保证），latest 必被赋值。
+  // Theoretically unreachable: at least one branch executed (guaranteed by pre-validation), so latest must be assigned.
   if (latest === null) throw new UpdateOwnProfileError("INVALID_INPUT");
   return latest;
 }

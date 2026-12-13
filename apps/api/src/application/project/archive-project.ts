@@ -1,23 +1,23 @@
 /**
- * UC-P4 `archiveProject` —— 两态之一（Q-5 裁 B），F124。
+ * UC-P4 `archiveProject` -- one of two states (Q-5 decision B), F124.
  *
- * 归档和恢复沿用组织负责人、管理员的管理权限。
+ * Archiving and restoring follow the org lead / admin management permissions.
  *
- * ## U-2⑵：有 `active` 议程环节时拒绝归档，失败码故意没有名字
+ * ## U-2⑵: Reject archiving when an `active` agenda segment exists; failure code is intentionally unnamed
  *
- * 见 `./errors.ts` 的 `ProjectArchiveBlockedByActiveSegmentError` 与
- * `packages/contracts/src/project.ts` 的 `KNOWN_CONTRACT_GAPS.P7`。本函数原样
- * 把仓储判定的 `active-segment-exists` 结果转成那个不带契约码的错误，不发明码。
+ * See `ProjectArchiveBlockedByActiveSegmentError` in `./errors.ts` and `KNOWN_CONTRACT_GAPS.P7` in
+ * `packages/contracts/src/project.ts`. This function translates the repository's `active-segment-exists`
+ * result verbatim into that codeless error without inventing a contract code.
  *
- * ## `provenanceEventId` 缺席，同 `createProject` 的 P3 先例
+ * ## `provenanceEventId` is absent, following the P3 precedent in `createProject`
  *
- * 契约 `archiveProject.out` 要求 `provenanceEventId: z.string()`，而
- * `ProvenanceEventType` 里没有「项目已归档」这个类型（`KNOWN_CONTRACT_GAPS.P3`
- * 逐字点名「项目已归档」是四个缺席事件类型之一）。三条路都不通的论证与
- * `create-project.ts` 文件头完全相同：加枚举成员是修订已签核共享束、借用现成类型
- * 是往 append-only 审计流里写错误语义、编一个假 id 是「全绿但空转」。
- * ⇒ 本函数同样**少一个字段**，由 `tests/project/archive-four-consequences.test.ts`
- * 钉住这个已知缺口。
+ * Contract `archiveProject.out` requires `provenanceEventId: z.string()`, but `ProvenanceEventType`
+ * has no "project archived" type (`KNOWN_CONTRACT_GAPS.P3` explicitly names "project archived" as
+ * one of the four missing event types). The reasoning why all three alternatives are blocked is
+ * identical to `create-project.ts`'s header: adding an enum member amends a signed-off shared bundle,
+ * borrowing an existing type writes wrong semantics into the append-only audit stream, and fabricating
+ * a fake id is "all green but vacuous".
+ * ⇒ This function likewise **omits one field**, pinned by `tests/project/archive-four-consequences.test.ts`.
  */
 import type { OrgId } from "../../domain/org-id";
 import { canManageProjectLifecycle } from "../../domain/project/create-project-rules";
@@ -36,7 +36,7 @@ export interface ArchiveProjectInput {
   readonly projectId: string;
 }
 
-/** ⚠ 响应体没有 `provenanceEventId`——见文件头 P3 先例。 */
+/** ⚠ Response body omits `provenanceEventId` -- see P3 precedent in file header. */
 export interface ArchiveProjectOutput {
   readonly projectId: string;
   readonly status: "archived";
@@ -50,7 +50,7 @@ export async function archiveProject(
   try {
     orgRole = await deps.identity.findOrgMembership(input.actorId, input.orgId);
   } catch {
-    // ⚠ 判定服务不可用**一律拒绝，不得降级放行**（同 `create-project.ts`）。
+    // ⚠ Always deny when the auth service is unavailable; **never degrade to allow** (same as `create-project.ts`).
     throw new ProjectError("AUTH_SERVICE_UNAVAILABLE");
   }
 
@@ -67,8 +67,8 @@ export async function archiveProject(
     case "active-segment-exists":
       throw new ProjectArchiveBlockedByActiveSegmentError();
     case "not-found":
-      // 契约没有 NOT_FOUND：同 `createProject` 里「非成员与非 lead 同码」的先例，
-      // 不存在的容器与「你管不了这个容器」落在同一个码上，不额外暴露存在性。
+      // Contract has no NOT_FOUND: following `createProject`'s precedent of "same code for non-member and non-lead",
+      // a nonexistent container and "you cannot manage this container" map to the same code to avoid leaking existence.
       throw new ProjectError("ORG_ROLE_INSUFFICIENT");
   }
 }

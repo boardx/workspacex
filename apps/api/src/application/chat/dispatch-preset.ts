@@ -1,28 +1,29 @@
 /**
- * `dispatchPreset` —— 下发预设：引导师 → 组长/组员（F115 · uc-8-4 UC-24 · I-40）。
+ * `dispatchPreset` -- Dispatch preset: facilitator → groupLead/member (F115 · uc-8-4 UC-24 · I-40).
  *
- * ⚠ 三条逐字答死的语义（契约 `dispatchPreset` 注释，原型级别，不是待裁）：
- *   ① 下发方向恒为引导师 → 组长/组员；
- *   ② 下发**不创建任何实例**——`out` 里只有 `targetCount`，没有 `createdInstanceIds`；
- *   ③ 这是「上架供取用」，不是推送——实例只由 `startPresetInstance` 由本人触发。
+ * ⚠ Three verbatim fixed semantics (contract `dispatchPreset` comment, prototype-level, not TBD):
+ *   ① Direction is always facilitator → groupLead/member;
+ *   ② Dispatch **creates no instances** -- `out` has only `targetCount`, never `createdInstanceIds`;
+ *   ③ This is "shelving for pickup", not pushing -- instances are only started by the user via `startPresetInstance`.
  *
- * ## 越范围在这一层拒绝，不是下发后失败（I-40）
+ * ## Out-of-scope rejection happens at this layer, not after dispatch (I-40)
  *
- * 校验发生在**任何写入之前**：先算好每个引用资源的可见性事实、喂给纯函数
- * `checkPresetDispatchScope`（domain 层的唯一收敛点），它返回拒绝就直接抛错，
- * 一行 `recordDispatch` 都还没执行——这就是「原子性：拒绝时不得已经创建部分实例
- * 或发出部分通知」在代码里的形状（本函数本身就没有创建实例这回事，见上）。
+ * Validation occurs **before any write**: compute visibility facts for every referenced resource
+ * and pass them to the pure function `checkPresetDispatchScope` (sole convergence point in domain).
+ * If it rejects, throw immediately before a single `recordDispatch` runs -- that is the code shape
+ * of "atomicity: on rejection, no partial instances created or partial notifications sent" (and this
+ * function never creates instances anyway, see above).
  *
- * ## 已知简化：`visibleToTargets` 目前只回答「存在于组织目录」
+ * ## Known simplification: `visibleToTargets` currently only answers "exists in org catalog"
  *
- * `checkPresetDispatchScope` 要的是「这个资源对本次下发对象是否可见」，真正的
- * 判定数据来自组织层可见性范围配置（03-skill/04-agent，phase-00 F15）——
- * `feature_list.json` F115 notes 逐字标着这条跨分片依赖「待确认」，本仓目前没有
- * 该配置的实现（同 F110 `org_agents` 占位目录处境一样）。本函数把「存在于
- * `org_agents`/`org_skills` 占位目录」当作现阶段唯一可得的可见性事实，
- * `deniedLayer` 因此恒为 `"organization"`——**这是已登记的简化，不是结论**：
- * F15 落地后，`findOutOfScopeResource` 要换成真正按下发对象算范围的实现，
- * 且需要能产出 `"project"` 层的拒绝（例如「本组专属 skill 下发给别组」）。
+ * `checkPresetDispatchScope` expects "is this resource visible to the dispatch targets", whose real
+ * data comes from org-level visibility scope config (03-skill/04-agent, phase-00 F15) --
+ * `feature_list.json` F115 notes mark this cross-slice dependency "TBD", and this repo does not
+ * implement that config yet (same situation as F110's `org_agents` placeholder catalog). For now,
+ * presence in the `org_agents`/`org_skills` placeholder catalog is the only available visibility
+ * fact, so `deniedLayer` is always `"organization"` -- **this is a registered simplification, not
+ * a final decision**: once F15 lands, replace `findOutOfScopeResource` with real target-scoped
+ * evaluation capable of producing `"project"`-layer denials (e.g. "team-only skill dispatched to another group").
  */
 import type { OrgId } from "../../domain/org-id";
 import { checkPresetDispatchScope, presetTargetsFingerprint } from "../../domain/chat/preset-dispatch-scope";
@@ -72,7 +73,7 @@ export interface DispatchPresetInput {
   readonly projectId: string;
   readonly presetId: string;
   readonly targets: DispatchPresetTargets;
-  /** 调用方对预设当前版本的预期，重放判定的一部分（同 `expectedVersion` 系语义）。 */
+  /** Caller's expected current version of the preset, part of replay detection (same semantics as `expectedVersion`). */
   readonly expectedVersion: number | null;
 }
 
@@ -100,7 +101,7 @@ export async function dispatchPreset(
     roles: input.targets.roles ?? [],
   };
 
-  // 越范围在这里拒绝，写入之前——见文件头「已知简化」对 visibleToTargets 的说明。
+  // Reject out-of-scope targets here, before writing—see file header "Known simplifications" regarding visibleToTargets.
   const outOfScope = await deps.chatPresets.findOutOfScopeResource(
     input.orgId,
     preset.agents,
@@ -117,9 +118,9 @@ export async function dispatchPreset(
   }
 
   const fingerprint = presetTargetsFingerprint(targets);
-  // 幂等重放：同一 (presetId, targets, version) 重复下发返回同一 dispatchId，
-  // 不产生第二条下发记录、不重新计数（重新计数在人数变动的场景下会给出不同的
-  // targetCount，那就不是「同一次下发」了）。
+  // Idempotent replay: re-dispatching the same (presetId, targets, version) returns the same dispatchId,
+  // without creating a second dispatch record or recounting (recounting when headcount changes would produce a different
+  // targetCount, making it no longer the "same dispatch").
   const existing = await deps.chatPresets.findExistingDispatch(
     input.orgId,
     input.presetId,

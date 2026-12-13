@@ -1,16 +1,18 @@
 /**
  * UC-P9 `changeProjectRole`.
  *
- * ⚠ **生效时机是契约的一部分**（Q-4③ 裁）：不缓存跨请求的判定结论，只缓存单请求内的
- * （`authorizeBatch` 存在的意义正是让这条可承受）。本函数因此**不写任何跨请求缓存**——
- * `authorizeManageMembers` 与后续任何一次 `authorize()` 调用都直接查
- * `project_memberships` 当前行，下一次请求读到的就是这次 `UPDATE` 写下的新角色。
- * `tests/project/role-change-effective-next-request.test.ts` 的断言方式：变更前后各发一次
- * 独立的判定调用（不复用同一个 `PermissionDecision` 对象），后一次必须反映新角色——
- * 只断言「变更成功」而不重新判定一次，是测不出「有没有偷偷缓存」的。
+ * ⚠ **Effective timing is part of the contract** (Q-4③ ruling): never cache decisions across
+ * requests, only within a single request (`authorizeBatch` exists specifically to make this
+ * affordable). This function therefore **writes no cross-request cache** -- `authorizeManageMembers`
+ * and every subsequent `authorize()` read the live `project_memberships` row, so the very next
+ * request observes the new role written by this `UPDATE`.
+ * `tests/project/role-change-effective-next-request.test.ts` asserts this by making independent
+ * authorization calls before and after the change (without reusing `PermissionDecision`) and
+ * verifying the second reflects the new role -- asserting only "change succeeded" would miss
+ * hidden caching.
  *
- * ⚠ 一人一项目恰好一个角色（主键 `(userId, projectId)`），所以这里是「改」不是「加」——
- * 没有「不存在则新建」的分支，目标行必须已经存在。
+ * ⚠ One person has exactly one role per project (primary key `(userId, projectId)`), so this is
+ * "change", not "add" -- there is no "create if missing" branch; the target row must already exist.
  */
 import type { OrgId } from "../../domain/org-id";
 import type { ProjectRole } from "../../domain/identity/roles";
@@ -63,8 +65,8 @@ export async function changeProjectRole(
 
   switch (outcome.kind) {
     case "not-found":
-      // 同 `addProjectMember`/`archiveProject` 先例：容器不存在与「这个人本来就不是
-      // 这个项目的成员」不可区分，落在同一个码上，不额外暴露存在性。
+      // Same precedent as `addProjectMember`/`archiveProject`: nonexistent container and "person is
+      // not a member of this project" are indistinguishable and share one code to avoid leaking existence.
       throw new ProjectError("ORG_ROLE_INSUFFICIENT");
     case "archived":
       throw new ProjectError("PROJECT_ARCHIVED");

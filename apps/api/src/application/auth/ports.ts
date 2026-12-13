@@ -44,14 +44,14 @@ export interface CredentialRepository {
   /** Replace the stored hash. Used by password reset; never by login. */
   updatePasswordHash(userId: string, passwordHash: string): Promise<void>;
   /**
-   * `updateOwnProfile`（#638 delta，迭代 1）—— 目前只有这一个可写字段。
-   * 返回更新后的行；`userId` 不存在时返回 null（理论上不该发生，调用方已认证）。
+   * `updateOwnProfile` (#638 delta, iteration 1) -- currently the only writable field.
+   * Returns the updated row, or null if `userId` does not exist (should not happen since caller is authenticated).
    */
   updateDisplayName(userId: string, displayName: string): Promise<CredentialRow | null>;
 
   /**
-   * `updateOwnProfile`（#638 delta，迭代 2）—— 落 `uploadOwnAvatar` 签发的 artifact。
-   * `avatarArtifactId`/`avatarUrl` 均为 null 时清空头像回默认。
+   * `updateOwnProfile` (#638 delta, iteration 2) -- persists the artifact issued by `uploadOwnAvatar`.
+   * Passing null for both `avatarArtifactId` and `avatarUrl` clears the avatar back to default.
    */
   updateAvatar(
     userId: string,
@@ -166,16 +166,17 @@ export interface SessionTokenStore {
   revokeAllForUser(userId: string, at: Date): Promise<number>;
 
   /**
-   * `changeOwnPassword`（#638 delta，迭代 2）—— 与 `revokeAllForUser` **不是**同一方法
-   * 带一个可选排除参数：这里的调用前提是「保留发起这次改密请求的那一条会话」，
-   * 而 `revokeAllForUser`（密码重置）的前提是「连当前会话一起吊销」——两个不同的
-   * 威胁模型（见 identity 契约 `changeOwnPassword` 的文档注释），混成一个方法会让
-   * 「传不传 exceptSessionId」的隐含语义在某个调用点被用错。
+   * `changeOwnPassword` (#638 delta, iteration 2) -- **not** the same method as `revokeAllForUser`
+   * with an optional exclusion parameter: the precondition here is "keep the session that
+   * initiated this password change", whereas `revokeAllForUser` (password reset) requires
+   * "revoke the current session too" -- two distinct threat models (see `changeOwnPassword` doc
+   * comment in identity contracts). Merging them risks misusing the implicit "omit vs pass
+   * exceptSessionId" semantics at some call site.
    *
-   * ⚠ 同 `revokeAllForUser`：标记而非删除（I-7），已吊销的不重复计数。
+   * ⚠ Same as `revokeAllForUser`: mark rather than delete (I-7), and do not recount already-revoked sessions.
    *
-   * @returns 被吊销的会话数（不含被排除的那一条），如实回传（`revokedSessionCount`
-   *          即使是 0 也要如实——不能为了"看起来有效果"而编数）。
+   * @returns Number of revoked sessions (excluding the preserved one), reported truthfully
+   *          (`revokedSessionCount` must be 0 when 0 -- never fabricate a count to "look effective").
    */
   revokeAllForUserExcept(userId: string, exceptSessionId: string, at: Date): Promise<number>;
 
@@ -183,26 +184,29 @@ export interface SessionTokenStore {
   listForUser(userId: string): Promise<readonly SessionRecord[]>;
 
   /**
-   * F03：吊销**一条**会话——「踢下线」。
+   * F03: revoke **one** session -- "sign out device".
    *
-   * ⚠ 与 `revokeAllForUser` 是两个方法而不是一个带可选参数的方法。
-   *   两者的**前置条件不同**：全量吊销的调用者是「刚改完密码的本人」，单条吊销的调用者
-   *   声称「这条是我的」——而那句声称必须被这里验证。做成可选参数，会让「不传 sessionId
-   *   就是全部」这条隐含语义在某个调用点被误用成「传了一个 undefined 的 sessionId」，
-   *   于是一次踢下线静默变成把自己所有设备都踢了。
+   * ⚠ Separate method from `revokeAllForUser`, not a single method with an optional parameter.
+   *   Their **preconditions differ**: full revocation is called by "the user who just changed
+   *   their password", while single revocation is called by someone claiming "this session is
+   *   mine" -- a claim that must be verified here. Making `sessionId` optional would risk a
+   *   caller passing `undefined` and silently signing out all of their own devices.
    *
-   * ⚠ `userId` 是**归属校验参数，不是查询便利**。实现必须确认这条会话属于该 userId，
-   *   否则任何人拿到（或猜到）别人的 sessionId 就能踢掉别人的设备——
-   *   而 `usecases.md` 的 `pre` 逐字写着「只能列/踢**自己**的会话」。
+   * ⚠ `userId` is an **ownership verification parameter, not a query convenience**. The
+   *   implementation must verify that this session belongs to `userId`; otherwise anyone who
+   *   obtains (or guesses) another user's sessionId could kick their device -- whereas
+   *   `usecases.md` `pre` states verbatim "can only list/revoke **own** sessions".
    *
-   * ⚠ **幂等**：重复踢同一条返回**同一个** `revokedAt`（`usecases.md`「幂等重放」）。
-   *   第二次刷新时间戳会让「这台设备是什么时候被踢的」这个审计问题得到一个错误答案。
+   * ⚠ **Idempotent**: revoking the same session again returns the **same** `revokedAt`
+   *   (`usecases.md` "idempotent replay"). Overwriting the timestamp on a second call would
+   *   corrupt the audit answer to "when was this device signed out".
    *
-   * ⚠ 标记而非删行（I-7），与 `revokeAllForUser` 同一条理由。
+   * ⚠ Mark rather than delete (I-7), same rationale as `revokeAllForUser`.
    *
-   * @returns null = 没有这样一条属于该用户的会话（不存在 / 已自然过期出存储 / 不是他的）。
-   *          三种情况**故意合并成一个返回值**：分开就等于给调用者一个「这个 sessionId
-   *          存在吗」的探测器，而契约的 `err` 里根本没有这一档。
+   * @returns null = no such session belonging to this user (does not exist / expired out of
+   *          storage / belongs to someone else). The three cases are **intentionally collapsed**
+   *          into one return value: splitting them would give callers a "does this sessionId
+   *          exist" oracle, and the contract `err` has no such distinction.
    */
   revokeSession(
     userId: string,
@@ -211,12 +215,13 @@ export interface SessionTokenStore {
   ): Promise<{ readonly revokedAt: number; readonly device: string } | null>;
 
   /**
-   * F03：把这条会话的 `lastActiveAt` 推到 `at`。
+   * F03: advance this session's `lastActiveAt` to `at`.
    *
-   * ⚠ 调用方负责节流（`shouldTouchLastActive`），实现这里不再判一次——
-   *   判两次就是「同一事实声明在两处」，而漂移方向是有人改了常量、实现纹丝不动。
+   * ⚠ Throttling is the caller's responsibility (`shouldTouchLastActive`); the implementation
+   *   does not re-check it -- checking twice violates "never declare the same fact in two places",
+   *   drifting whenever someone changes the constant without updating the implementation.
    *
-   * ⚠ 不得复活已过期/已吊销的会话，也不得延长 TTL。它只写一个展示字段。
+   * ⚠ Must not resurrect expired/revoked sessions or extend TTL. It only writes a display field.
    */
   touch(token: string, at: Date): Promise<void>;
 
@@ -319,9 +324,9 @@ export interface TokenFactory {
 export const TOKEN_FACTORY = Symbol("TokenFactory");
 
 
-/* ── 以下自 F19（注册侧）并入 ────────────────────────────────────
- * 两个并行 feature 各自建了一份 auth 地基。合并时以 F20 那份为底（它更完整：
- * 会话、锁定、重置都在里面），再把 F19 独有的搬过来——而不是二选一。
+/* ── Merged below from F19 (registration side) ────────────────────────────────────
+ * Two parallel features each built an auth foundation. On merge, F20's version was kept as the
+ * base (more complete: sessions, lockout, reset) and F19-only parts were brought over instead of picking one.
  */
 
 /**
@@ -411,8 +416,9 @@ export interface RegistrationRepository {
    * about redemption + organization + membership, and none of that gets weaker because the
    * credential already exists.
    *
-   * ⚠ NO credential is written here. O-12: "此时**不新建账号**，只新建组织并把该账号设为其
-   * 管理员（否则会出现同邮箱多账号，与 UC-1.1『同一人登录进的是同一账号』冲突）".
+   * ⚠ NO credential is written here. O-12: "do **not create a new account** here; only create
+   * the organization and make this account its admin (otherwise multiple accounts would share the
+   * same email, conflicting with UC-1.1 'the same person logs into the same account')".
    * `multi-org-membership.test.ts` asserts the credential COUNT is unchanged -- which is
    * UC-1.5 V10 ① word for word, and the only assertion that catches a second account.
    */
@@ -445,8 +451,8 @@ export const REGISTRATION_REPOSITORY = Symbol("RegistrationRepository");
  * screen would find it and believe it. Recorded as `KNOWN_CONTRACT_GAPS.C13`.
  *
  * ⚠ `disable` is on the port but is NOT reachable over HTTP. Disabling an organization is
- * a PLATFORM-OPERATIONS action, exactly like issuing invite codes (O-29 ①: 签发方 = 平台
- * 运营方，线下签发). Handing a tenant-facing endpoint the ability to freeze the tenant is
+ * a PLATFORM-OPERATIONS action, exactly like issuing invite codes (O-29 ①: issuer = platform
+ * operations, issued offline). Handing a tenant-facing endpoint the ability to freeze the tenant is
  * a self-service kill switch nobody asked for, and O-29 ③ never says the customer performs
  * it. What the acceptance is about is the EFFECT of the disabled state, not its trigger.
  */
@@ -495,7 +501,7 @@ export interface OrgExportPayload {
 export interface OrgLifecycleRow {
   readonly orgId: string;
   readonly name: string;
-  /** ⚠ 从契约的 `OrgKind` 取，不在这里复述字面量——F16 的单一事实源门控会红。 */
+  /** ⚠ Reused from contract `OrgKind` rather than repeating literals here -- F16's single-source-of-truth gate would fail. */
   readonly kind: z.infer<typeof identity.OrgKind>;
   readonly modelPolicy: string;
   readonly status: "active" | "disabled";

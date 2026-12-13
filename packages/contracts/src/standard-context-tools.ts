@@ -17,9 +17,10 @@ export const KnowledgeReadOutput=z.object({sourceId:z.string(),sourceVersion:z.s
 export const ProjectListOutput=z.object({projects:Project.operations.listProjects.out,observedAt:z.string().datetime()}).strict();
 export const ProjectReadOutput=z.object({overview:Project.operations.getProjectOverview.out,observedAt:z.string().datetime(),sourceRefs:z.array(z.object({kind:z.literal('project-overview'),projectId:z.string()}))}).strict();
 /**
- * #4227 —— `wx_cite`：模型声明「这条回答引用了哪几处来源」。服务端逐条重读（与 `wx_knowledge_read`
- * 同一条授权 + 版本校验），通过的才记到本次 run 上，写回时编号 1..n 落进 `chat_citations`。
- * 锚点三形态与 `chat.CitationAnchorKind` 同源（不留第二份枚举）。
+ * #4227 — `wx_cite`: lets the model declare which sources an answer cites. The server re-reads
+ * each entry using the same authorization and version checks as `wx_knowledge_read`; only verified
+ * entries are recorded on the current run and written back numbered 1..n into `chat_citations`.
+ * The three anchor kinds share the single source of truth `chat.CitationAnchorKind`.
  */
 export const CiteAnchor=z.object({kind:CitationAnchorKind,page:z.number().int().positive().optional(),range:z.string().min(1).max(200).optional(),messageId:z.string().min(1).max(256).optional()}).strict();
 export const CiteInput=z.object({citations:z.array(z.object({sourceId:z.string().min(1).max(512),versionId:z.string().min(1).max(2048),projectId:z.string().min(1).max(256).optional(),anchor:CiteAnchor.optional(),quote:z.string().min(1).max(500).optional()}).strict()).min(1).max(STANDARD_CONTEXT_LIMITS.maxResults)}).strict();

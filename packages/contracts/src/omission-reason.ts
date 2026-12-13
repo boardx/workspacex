@@ -1,30 +1,29 @@
 /**
- * Context Pack 丢弃原因 —— **封闭枚举，唯一事实源**（裁决 D-U4，2026-07-28）
+ * Context Pack omission reasons — **closed enum, single source of truth** (Decision D-U4, 2026-07-28).
  *
- * 背景：UC-0.2 只说「丢弃清单带原因」，没给分类。实现期发明了这 7 类，
- * 人类裁定**采纳为封闭枚举**，并附一条纪律：**新增类别必须走 ADR，不允许临时加**。
+ * Background: UC-0.2 only specified that the omission list carries a reason without enumerating
+ * categories. These 7 categories were introduced during implementation and ratified as a closed
+ * enum with the rule: **adding a new category requires an ADR; no ad-hoc additions**.
  *
- * 为什么封闭而不是 `{ category, detail: string }` 开放结构：
- * 丢弃原因是**给人看的可审查性**，不是日志。开放结构必然长出几十种说法，
- * 到时「AI 为什么没读这条」就又变成不可回答的问题——而那正是 Context Pack 要解决的问题本身。
+ * Why a closed enum rather than an open `{ category, detail: string }`: omission reasons provide
+ * human-auditable explainability, not freeform logs. An open shape would proliferate dozens of
+ * phrasings and make "why didn't AI read this?" unanswerable again.
  *
- * ⚠ 这个枚举是 `omissions[].reason` 的**后端契约**（UC-0.2）。
- *   key 用 kebab-case（线上格式），前后端、research 屏、brain 的「AI 读到了什么」
- *   共用这一份，**不许各自定义**。`lint-omission-reason.mjs` 机械检查：
- *   代码里不得出现表外的 reason 字面量。
+ * WARNING: This enum is the backend contract for `omissions[].reason` (UC-0.2). Keys use kebab-case
+ * (wire format) and are shared by backend, frontend, research screens, and brain's "What AI Read"
+ * view. `lint-omission-reason.mjs` mechanically rejects any reason literal outside this table.
  *
- * ⚠ **2026-07-28 迁位（一致性复核 B-5）**：本文件原在 `apps/web/lib/`，
- *   导致 `packages/contracts` 用 `../../../apps/web/...` 反向 import——
- *   **契约包依赖 app 包，方向反了**。契约是 app 的上游，不能倒过来。
- *   现迁入契约包；`apps/web/lib/omission-reason.ts` 改为**再导出**，既有 import 路径不变。
+ * WARNING (2026-07-28 relocation, coherence review B-5): Originally lived in `apps/web/lib/`,
+ * causing `packages/contracts` to reverse-import from `apps/web`. Moved here into the contracts
+ * package; `apps/web/lib/omission-reason.ts` now re-exports it to preserve existing import paths.
  */
 
 export const OMISSION_REASONS = {
   withdrawn: {
     label: "已撤回",
-    /** 一句话说清「为什么它没被读」——面向被解释的人，不是面向开发 */
+    /** One-sentence explanation of why the item was not read — written for end users, not developers. */
     explain: "来源方行使了撤回权，该证据已退出检索（D-13 撤回链第 02 步）",
-    /** 合规性丢弃：**必须始终可见**，不因「只显示前 N 条」而被折叠 */
+    /** Compliance omission: **must always remain visible**, never collapsed by "show top N" truncation. */
     compliance: true,
   },
   expired: {
@@ -58,14 +57,15 @@ export const OMISSION_REASONS = {
     compliance: false,
   },
   /**
-   * ⚠ **第八种，修订 E-4（2026-07-29，按推论采纳；枚举是封闭的，需补 ADR）**
+   * WARNING: **Eighth reason, revision E-4 (2026-07-29, adopted by deduction; enum is closed, ADR needed)**.
    *
-   * I-1 写的是「定位不到就落 omissions **或** 抛 ANCHOR_MISSING」，
-   * 但原来的七种里**没有一种表示「定位不到」**——于是这类条目
-   * **既不被引用、也不被解释**，而那正是 I-2 要消灭的状态。
+   * I-1 states that unlocatable items must either land in `omissions` or throw `ANCHOR_MISSING`,
+   * yet none of the original seven reasons represented "unlocatable" — leaving such items neither
+   * cited nor explained, which is exactly the state I-2 aims to eliminate.
    *
-   * ⚠ `compliance: false` 是刻意的：定位失败是**技术问题**不是合规丢弃，
-   * 标成 true 会让它挤占「必须始终可见」那一栏，把真正的撤回/过期条目挤下去。
+   * WARNING: `compliance: false` is intentional: anchor resolution failure is a **technical** issue,
+   * not a compliance omission; marking it `true` would crowd out genuine withdrawn/expired items in
+   * the always-visible section.
    */
   unlocatable: {
     label: "无法定位",
@@ -78,7 +78,7 @@ export type OmissionReason = keyof typeof OMISSION_REASONS;
 
 export const OMISSION_REASON_KEYS = Object.keys(OMISSION_REASONS) as OmissionReason[];
 
-/** 合规性丢弃原因——这些**不得**因折叠/截断而从界面消失 */
+/** Compliance omission reasons — must **never** be hidden by UI collapsing or truncation. */
 export const COMPLIANCE_REASONS: OmissionReason[] = OMISSION_REASON_KEYS.filter(
   (k) => OMISSION_REASONS[k].compliance,
 );

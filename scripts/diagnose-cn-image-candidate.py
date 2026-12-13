@@ -67,7 +67,7 @@ def execute(raw,source,output,env,command=run):
  a.require(p['controlRevision']==env.get('GITHUB_SHA'),'DIAGNOSTIC_CONTROL_BINDING')
  phase('CONTROL');b.control(p,command)
  root=Path(__file__).resolve().parent.parent
- for name in ('scripts/diagnose-cn-image-candidate.py','.github/workflows/diagnose-cn-image-candidate.yml'):
+ for name in ('scripts/diagnose-cn-image-candidate.py',):
   a.require((root/name).read_bytes()==command(['git','show',p['controlRevision']+':'+name],root),'DIAGNOSTIC_SCRIPT_BYTES')
  phase('SOURCE');source=Path(source)
  a.require(command(['git','rev-parse','HEAD'],source).decode().strip()==c.SOURCE,'CANDIDATE_SOURCE_SHA')

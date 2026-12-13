@@ -1,22 +1,24 @@
 /**
- * 到场回写（F16 / UC-1.3 R8）—— 参与者进场后，「分组与签到」板上该人由未到变已到。
+ * Check-in writeback (F16 / UC-1.3 R8) -- once a participant enters, their status on the
+ * "Grouping & Check-in" board flips from absent to present.
  *
- * ## 为什么这是一个独立用例，而不是 `consumeInviteLink` 的一部分
+ * ## Why this is a standalone use case rather than part of `consumeInviteLink`
  *
- * `consumeInviteLink`（F15）到「令牌换到一份服务端记录的授予值」为止，**不建**
- * `GuestIdentity` / `project_memberships`——那两件事属于 F16/UC-1.2 的 `JoinByGroupLink`
- * （见该文件文件头逐字）。`JoinByGroupLink` 本身尚未实现（它是另一条 F12 的活），
- * 但「到场回写」作为 F16 title 里明写的一句，其**写入形状**不依赖 `JoinByGroupLink`
- * 的其余部分——它只需要「谁、用哪条链接、进的哪个组」这三样，本用例先把这个写入面
- * 建好并直接测试，等 `JoinByGroupLink` 落地时调用它，而不是让它从两个未落地的功能之间
- * 的缝隙里消失。
+ * `consumeInviteLink` (F15) stops at "exchanging a token for server-recorded grant values" and
+ * creates **neither** `GuestIdentity` nor `project_memberships` -- those belong to F16/UC-1.2's
+ * `JoinByGroupLink` (verbatim from its file header). `JoinByGroupLink` itself is not implemented
+ * yet (a separate F12 task), but "check-in writeback" is explicitly named in F16's title and its
+ * **write shape** does not depend on the rest of `JoinByGroupLink` -- it only needs "who, via which
+ * link, into which group". This use case builds and directly tests that write surface now so
+ * `JoinByGroupLink` can call it when it lands, rather than letting it fall through the crack
+ * between two unlanded features.
  *
- * ## 幂等：掉线重连不产生第二条「在场」记录
+ * ## Idempotency: reconnecting after a drop creates no second "onsite" record
  *
- * 同一名单条目在同一项目内，任意时刻至多一条 `ended_at IS NULL` 的会话
- * （迁移 `live_sessions_onsite_participant_uniq`）。仓储把「新建」与「命中既有」
- * 都收进同一次写（同 `invite-link-ports.ts` 「幂等是一次写的性质」的理由），
- * 这里不做「先查后插」。
+ * A given roster entry has at most one `ended_at IS NULL` session per project at any time
+ * (migration `live_sessions_onsite_participant_uniq`). The repository folds both "create" and
+ * "hit existing" into a single write (same "idempotency is a property of one write" rationale as
+ * `invite-link-ports.ts`), without check-then-insert here.
  */
 import type { OrgId } from "../../domain/org-id";
 import type { CheckInInput, LiveSessionRepository, LiveSessionRow } from "./live-session-ports";
@@ -33,7 +35,7 @@ export interface RecordCheckInUseCaseInput {
   readonly linkId: string;
   readonly guestIdentityId: string;
   readonly groupId: string | null;
-  /** 进场时刻的议程环节 id；06-现场协作尚未接入时传 null（见 live-session-ports.ts）。 */
+  /** Agenda stage id at entry time; pass `null` before 06-onsite-collab is wired (see `live-session-ports.ts`). */
   readonly currentStageId: string | null;
 }
 

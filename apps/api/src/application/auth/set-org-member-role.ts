@@ -1,15 +1,15 @@
 /**
- * `SetOrgMemberRole`（member-role-management delta，组织级）—— 编排。
+ * `SetOrgMemberRole` (member-role-management delta, org-level) -- Orchestration.
  *
- * 授权面与 `removeOrgMember` 同一条：调用者必须是**本组织** admin（controller 已确认
- * 成员资格并读出 `actorOrgRole`，这里再判一次 admin——两处各判一次，不共用更宽的判定）。
- * 判定「能不能改」（最后一名 admin）在 domain `decideOrgRoleChange`，由仓储在同一事务里
- * 套用；本文件只做码的映射与审计留痕。
+ * Authorization mirrors `removeOrgMember`: the caller must be an admin of **this org** (the controller
+ * already verified membership and read `actorOrgRole`; this checks admin again so neither relies on a
+ * broader check). The "can change" rule (last admin protection) lives in domain `decideOrgRoleChange` and
+ * is enforced transactionally by the repository; this file only maps error codes and records audit logs.
  *
- * 审计：成功（含幂等重放）后写一条 `role-changed`（target = `membership`，
- * id = `${orgId}:${userId}`，与 `change-project-role.ts` 的 `${projectId}:${userId}` 同形），
- * `detail` 带前后值与 `layer: "organization"`——`role-changed` 是组织角色与项目角色共用的
- * 类型（契约枚举注释逐字），没有 `layer` 就分不清这条改的是哪一层。
+ * Audit: on success (including idempotent replay), emits `role-changed` (`target = membership`,
+ * `id = ${orgId}:${userId}`, matching `change-project-role.ts`'s `${projectId}:${userId}`), with `detail`
+ * carrying before/after values and `layer: "organization"` -- `role-changed` is shared between org and
+ * project roles (verbatim contract enum comment), so without `layer` one cannot tell which layer changed.
  */
 import type { OrgId } from "../../domain/org-id";
 import type { OrgRoleValue } from "../../domain/auth/org-role-change";

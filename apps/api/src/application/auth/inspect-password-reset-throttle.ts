@@ -17,8 +17,8 @@
  * production -- which nobody present had access to.
  *
  * This use case answers exactly that question, gated behind `PlatformSuperuserGuard` (same
- * bar as "系统异常 → 测试邮件"), so the answer is a button click away next time instead of a
- * SQL query nobody can run.
+ * bar as "System Anomalies -> Test Email"), so the answer is a button click away next time
+ * instead of a SQL query nobody can run.
  *
  * ⚠ This is diagnostic-only. It does not reset, bypass, or otherwise touch the throttle --
  * only `requestPasswordReset`'s own token issuance advances `latestIssuedAt`/

@@ -1,16 +1,17 @@
 /**
- * `getThreadArtifactSource` —— 取回一次落地的源 markdown，供图表 modal 重开时用
- * 最新保存版初始化（design-delta chat-persona-roundtrip G1b，confirmed 2026-08-18；
- * 契约见 `packages/contracts/src/chat.ts` 的同名操作）。
+ * `getThreadArtifactSource` -- retrieves the source markdown of a landing so the diagram modal can
+ * initialize with the latest saved version on reopen (design-delta chat-persona-roundtrip G1b,
+ * confirmed 2026-08-18; contract under the same name in `packages/contracts/src/chat.ts`).
  *
- * ⚠ **草稿仅创建者可见 → 其余 NOT_VISIBLE**（I-36 的同一形状）：与 `listThreadArtifacts`
- *   的隐藏语义一致——同一条草稿在 list 里不可见 ∧ source 读不到，两处一致；
- *   「不存在」与「不可见」同一个出口，不给探测留缝（I-3）。
- * ⚠ **只读端口，不新起版本机制**（D-38 延续）：markdown 从 phase-00 `materializeArtifact`
- *   已写下的字节读回（`storageKey` 是那次写入用的同一把 key 函数，不是第二份路径拼写），
- *   本函数不写任何东西。
- * ⚠ `STORAGE_UNAVAILABLE`：字节在对象存储，读不到（key 缺失或存储抛错）是真实失败面
- *   ——landing 行存在但字节读不回来，如实报 503，不佯装「没有保存版」。
+ * ⚠ **Drafts visible only to creator -> NOT_VISIBLE for others** (same shape as I-36): matches
+ *   `listThreadArtifacts` hiding semantics -- a draft hidden in the list also cannot have its source
+ *   read; "not found" and "not visible" share one exit to prevent probing (I-3).
+ * ⚠ **Read-only port, no new versioning mechanism** (D-38 continuation): reads back bytes already
+ *   written by phase-00 `materializeArtifact` (`storageKey` uses the same key function as the write,
+ *   never a second path builder); this function writes nothing.
+ * ⚠ `STORAGE_UNAVAILABLE`: bytes live in object storage, so unreadable bytes (missing key or storage
+ *   error) are a real failure -- if the landing row exists but bytes cannot be read, return 503
+ *   honestly instead of pretending "no saved version".
  */
 import type { OrgId } from "../../domain/org-id";
 import { storageKey } from "../../domain/artifact/materialization";
@@ -31,7 +32,7 @@ export interface GetThreadArtifactSourceDeps extends ResolveVisibilityDeps {
 export interface GetThreadArtifactSourceInput {
   readonly userId: string;
   readonly orgId: OrgId;
-  /** `null` = 个人线程（人类裁决，2026-08-21）——见 `list-thread-artifacts.ts` 同名字段注释。 */
+  /** `null` = personal thread (human decision, 2026-08-21) -- see the same-named field comment in `list-thread-artifacts.ts`. */
   readonly projectId: string | null;
   readonly threadId: string;
   readonly artifactId: string;
@@ -56,8 +57,8 @@ export async function getThreadArtifactSource(
     userId, orgId, projectId, threadId, mode: landing.mode, createdBy: landing.createdBy,
   })) throw new ThreadNotVisibleError();
 
-  // 每次落地都是一份新 artifact（`land-as-artifact.ts` 文件头），版本号照理恒为 1；
-  // 仍从版本表读 head 而不写死 1——写死是第二份「版本怎么编号」的声明。
+  // Each landing creates a new artifact (`land-as-artifact.ts` header), so version is nominally 1;
+  // still read head from the version table rather than hardcoding 1 -- hardcoding would be a second declaration of version numbering.
   let markdown: string;
   try {
     const versionNumber = await deps.artifacts.headVersionNumber(orgId, artifactId);
@@ -73,7 +74,7 @@ export async function getThreadArtifactSource(
 
   return {
     markdown,
-    // 与 `listThreadArtifacts` 同义：只有 pinned 有恒为正数的版本号，draft ⇒ null。
+    // Same semantics as `listThreadArtifacts`: only pinned has a strictly positive version number; draft => null.
     version: landing.mode === "pinned" ? 1 : null,
     immutableRevision: `artifact-v1:${await deps.artifacts.headVersionNumber(orgId, artifactId)}`,
     savedAt: landing.createdAt,

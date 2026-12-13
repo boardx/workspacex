@@ -45,9 +45,9 @@ export class PasswordPolicyError extends Error {
 }
 
 
-/* ── 以下自 F19（注册侧）并入 ────────────────────────────────────
- * 两个并行 feature 各自建了一份 auth 地基。合并时以 F20 那份为底（它更完整：
- * 会话、锁定、重置都在里面），再把 F19 独有的搬过来——而不是二选一。
+/* ── Merged below from F19 (registration side) ────────────────────────────────────
+ * Two parallel features each built an auth foundation. On merge, F20 served as the base
+ * (more complete: sessions, lockouts, resets), and F19-only items were brought over rather than choosing one.
  */
 
 /**
