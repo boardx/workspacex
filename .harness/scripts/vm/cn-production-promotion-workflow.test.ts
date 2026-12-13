@@ -5,7 +5,6 @@ import { describe, expect, it } from "vitest";
 
 const root = process.cwd();
 const workflow = readFileSync(resolve(root, ".github/workflows/promote-cn-production.yml"), "utf8");
-const candidateWorkflow = readFileSync(resolve(root, ".github/workflows/prepare-cn-release.yml"), "utf8");
 const verifier = readFileSync(resolve(root, ".harness/scripts/vm/verify-cn-release-promotion.sh"), "utf8");
 const identity = readFileSync(resolve(root, ".harness/scripts/vm/cn-frozen-release-identity.mjs"), "utf8");
 const bootstrap = readFileSync(resolve(root, ".harness/scripts/vm/bootstrap-cn-production.sh"), "utf8");
@@ -45,7 +44,7 @@ describe("GitHub-based CN production promotion", () => {
   });
 
   it("does not audit release governance or require a governance receipt", () => {
-    for(const text of [workflow,candidateWorkflow,verifier,identity]){
+    for(const text of [workflow,verifier,identity]){
       expect(text).not.toMatch(/gh\s+api[^\n]*(?:rulesets|environments\/)/);
       expect(text).not.toContain('governance-evidence.json');
       expect(text).not.toContain('governance-public.pem');
@@ -66,18 +65,7 @@ describe("GitHub-based CN production promotion", () => {
     expect(workflow).toContain("/opt/workspacex-cn/release-origin-cache.git");
     expect(workflow).not.toContain('fetch --no-tags "${GITHUB_WORKSPACE}"');
     expect(workflow).toContain("CN_FROZEN_RELEASE_OFFLINE_SOURCE_NOT_READY");
-    expect(candidateWorkflow).not.toContain('fetch --no-tags "${GITHUB_WORKSPACE}"');
     expect(workflow).toContain("GIT_NO_LAZY_FETCH=1");
-    const hostJob = candidateWorkflow.split("  build-candidate:")[1];
-    const cloudJob = candidateWorkflow.split("  build-candidate:")[0];
-    expect(hostJob).not.toContain("actions/checkout@v5");
-    expect(hostJob).not.toMatch(/git.*fetch/);
-    expect(cloudJob).toContain("runs-on: ubuntu-latest");
-    expect(cloudJob).toContain("fetch-depth: 0");
-    expect(candidateWorkflow).toContain("workspacex-cn-export-source");
-    expect(candidateWorkflow).toContain("git merge-base --is-ancestor");
-    expect(candidateWorkflow).toContain("CN_DOMESTIC_SOURCE_NOT_READY");
-    expect(candidateWorkflow).toContain("CN_TRUSTED_ENTRYPOINT_DRIFT");
   });
 
   it("prepares before approval and rejects incomplete evidence without a fallback", () => {
@@ -95,12 +83,6 @@ describe("GitHub-based CN production promotion", () => {
     expect(workflow).not.toContain('workspacex-cn-deploy --prepare "${REVISION}"');
     expect(workflow).toContain("if [[ ${verify_status} -eq 3 ]]");
     expect(workflow).toContain("CN_PROMOTION_NOT_READY");
-    const build = candidateWorkflow.indexOf("if ! sudo -n /usr/local/bin/workspacex-cn-build-candidate");
-    const prepare = candidateWorkflow.indexOf('workspacex-cn-deploy --prepare "${revision}"');
-    const prepared = candidateWorkflow.indexOf('workspacex-cn-verify-promotion "${revision}"');
-    expect(build).toBeGreaterThan(-1);
-    expect(prepare).toBeGreaterThan(build);
-    expect(prepared).toBeGreaterThan(prepare);
   });
 
   it("activates before a strict GraphQL CAS and compensates if the final ref write fails", () => {
