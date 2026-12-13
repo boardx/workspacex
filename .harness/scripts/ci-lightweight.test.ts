@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {readFileSync} from 'node:fs';
+import {existsSync,readFileSync} from 'node:fs';
 import {parse} from 'yaml';
 import {lightweightPlan,requireLightweightResults,requireFrozenDevelop} from './ci-lightweight.mjs';
 const sourceSha='a'.repeat(40),baseSha='b'.repeat(40);
@@ -59,8 +59,8 @@ describe('routing topology',()=>{
  });
  it('removes automatic heavy specialist/backend producers and automatic long-lived supervisor',()=>{
   for(const name of ['backend-gates','board-acceptance','skill-files-e2e','billing-cashier-glue']){const w=workflow(name);expect(w.on.pull_request).toBeUndefined();expect(w.on.merge_group).toBeUndefined();expect(w.on.workflow_call).toBeDefined();}
-  expect(workflow('ci-fail-fast').on.workflow_run).toBeUndefined();
-  expect(workflow('ci-pr-queue-plan').on.pull_request).toBeUndefined();
+  expect(existsSync(new URL('../../.github/workflows/ci-fail-fast.yml',import.meta.url))).toBe(false);
+  expect(existsSync(new URL('../../.github/workflows/ci-pr-queue-plan.yml',import.meta.url))).toBe(false);
  });
 });
 

@@ -94,10 +94,12 @@ import { ASSET_FILE_REPOSITORY, ASSET_GATE_STATUS_PORT, ASSET_GOVERNANCE_REPOSIT
 import { FixtureAssetFileRepository } from "../infrastructure/asset/fixture-asset-file-repository";
 import { PgAssetFileRepository } from "../infrastructure/asset/pg-asset-file-repository";
 import { DirectoryBackedAssetRuntimeLoader } from "../infrastructure/asset/directory-backed-asset-runtime-loader";
-import { InMemoryAssetGovernanceRepository } from "../infrastructure/asset/in-memory-asset-governance-repository";
-import { InMemoryReviewClockRepository } from "../infrastructure/asset/in-memory-review-clock-repository";
-import { AlwaysPassingAssetGateStatus } from "../infrastructure/asset/always-passing-asset-gate-status";
-import { AlwaysActiveAssetOwnerStatus } from "../infrastructure/asset/always-active-asset-owner-status";
+// TD-012 (#8248): durable PostgreSQL adapters for asset governance metadata, review clocks,
+// landing-gate verdicts, and org-membership-backed owner status.
+import { PgAssetGovernanceRepository } from "../infrastructure/asset/pg-asset-governance-repository";
+import { PgReviewClockRepository } from "../infrastructure/asset/pg-review-clock-repository";
+import { PgAssetGateStatus } from "../infrastructure/asset/pg-asset-gate-status";
+import { PgAssetOwnerStatus } from "../infrastructure/asset/pg-asset-owner-status";
 import { CANVAS_TEMPLATE_REPOSITORY, type CanvasTemplateRepository } from "../application/canvas/template-ports";
 import { CANVAS_SEGMENT_SKILL_REPOSITORY, type CanvasSegmentSkillRepository } from "../application/canvas/segment-skill-ports";
 import { PgCanvasTemplateRepository } from "../infrastructure/canvas/pg-canvas-template-repository";
@@ -267,26 +269,37 @@ export const kernelAssetCanvasProviders: Provider[] = [
       useFactory: (db: DatabasePort) => new PgAssetFileRepository(db, new FixtureAssetFileRepository()),
       inject: [DATABASE_PORT],
     },
-  // F134: in-memory (no persisted store across all six AssetKinds yet, AG1) -- see the
-    // repository's class header for why.
-    { provide: ASSET_GOVERNANCE_REPOSITORY, useFactory: () => new InMemoryAssetGovernanceRepository() },
-  // F137: always-"no blocking gate" (the six gates themselves stay in phase-2, Q-0) -- see
-    // the class header for why.
-    { provide: ASSET_GATE_STATUS_PORT, useFactory: () => new AlwaysPassingAssetGateStatus() },
-  // F138: in-memory (no persisted store for review clocks yet) -- see the repository's class
-    // header. Shared by PublishAsset (writes the initial clock), ReviewAsset, GetReviewClock,
-    // and ScanReviewClocks.
-    { provide: REVIEW_CLOCK_REPOSITORY, useFactory: () => new InMemoryReviewClockRepository() },
+  // TD-012 (#8248): durable PostgreSQL-backed asset governance repository.
+  {
+    provide: ASSET_GOVERNANCE_REPOSITORY,
+    useFactory: (db: DatabasePort) => new PgAssetGovernanceRepository(db),
+    inject: [DATABASE_PORT],
+  },
+  // TD-012 (#8248): durable PostgreSQL-backed landing-gate verdict reader.
+  {
+    provide: ASSET_GATE_STATUS_PORT,
+    useFactory: (db: DatabasePort) => new PgAssetGateStatus(db),
+    inject: [DATABASE_PORT],
+  },
+  // TD-012 (#8248): durable PostgreSQL-backed review clock repository.
+  {
+    provide: REVIEW_CLOCK_REPOSITORY,
+    useFactory: (db: DatabasePort) => new PgReviewClockRepository(db),
+    inject: [DATABASE_PORT],
+  },
   // F143: delegates to the SAME `AssetFileRepository` instance -- see the class header for
-    // why this is I-6's actual fix, not a shortcut.
-    {
-      provide: ASSET_RUNTIME_LOADER_PORT,
-      useFactory: (assets: AssetFileRepository) => new DirectoryBackedAssetRuntimeLoader(assets),
-      inject: [ASSET_FILE_REPOSITORY],
-    },
-  // F140: no "deactivated account" signal exists in this org model yet -- see the class
-    // header for why this always answers "still active".
-    { provide: ASSET_OWNER_STATUS_PORT, useFactory: () => new AlwaysActiveAssetOwnerStatus() },
+  // why this is I-6's actual fix, not a shortcut.
+  {
+    provide: ASSET_RUNTIME_LOADER_PORT,
+    useFactory: (assets: AssetFileRepository) => new DirectoryBackedAssetRuntimeLoader(assets),
+    inject: [ASSET_FILE_REPOSITORY],
+  },
+  // TD-012 (#8248): org_memberships-backed owner status check.
+  {
+    provide: ASSET_OWNER_STATUS_PORT,
+    useFactory: (db: DatabasePort) => new PgAssetOwnerStatus(db),
+    inject: [DATABASE_PORT],
+  },
   // #463：canvas 模板注册表。独立 provider，读写的是 `canvas_templates` 与
     // `canvas_template_bindings` 两张新表，与任何既有仓储没有共享的读写路径。
     {

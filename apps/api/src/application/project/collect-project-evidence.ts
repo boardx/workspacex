@@ -1,15 +1,18 @@
 /**
- * 项目中枢 B3-T1（#4495）`collectProjectEvidence` —— 采集器的汇总入口（#4615 起五个：+ 白板便签）。
+ * Project Hub B3-T1 (#4495) `collectProjectEvidence` -- unified entry point for collectors (five since #4615: + whiteboard notes).
  *
- * 对挂在某项目上的资源（`project_resource_links` 三类 + `interview_sessions.project_id`），把问卷答卷 /
- * 访谈片段 / 个人转写片段 / 深研来源写成证据单元（`ProjectEvidencePort.upsert`，幂等）。
+ * For resources linked to a project (three types in `project_resource_links` + `interview_sessions.project_id`),
+ * writes survey responses / interview segments / personal transcript segments / deep-research sources as evidence
+ * units (`ProjectEvidencePort.upsert`, idempotent).
  *
- * 本切片不给它开 HTTP 路由——采集是写路径的副作用，不是一个由界面发起的操作；要加入口先在契约束里签。两个调用方：
- *   · `linkProjectResource` 成功后顺带采刚挂上的那一类（+ 访谈，因为访谈没有自己的挂载动作）；
- *   · B3-T2 的入图用例在 `listForIngestion` 之前按 `project_ai_settings.allowed_sources` 调它（`kinds` 参数）。
- * 采集器不判权：`decision` 由调用方交出（对项目的 `read.published`），它是采集器披露来源内容的凭据。
+ * This slice does not expose an HTTP route -- collection is a write-path side effect, not a UI-initiated operation;
+ * adding an endpoint requires signing it off in the contract bundle first. Two callers:
+ *   · `linkProjectResource` collects the newly linked kind right after linking (+ interviews, which have no link action);
+ *   · B3-T2's ingestion use case calls it with `kinds` per `project_ai_settings.allowed_sources` before `listForIngestion`.
+ * The collector does not authorize: `decision` is supplied by the caller (`read.published` on the project) as the
+ * credential to disclose source content.
  *
- * chat 消息证据不在这里：它在抽取器写锚点时同步回填（`collect-evidence/chat.ts`）。
+ * Chat message evidence is not handled here: it is backfilled synchronously when the extractor writes anchors (`collect-evidence/chat.ts`).
  */
 import type { PermissionDecision } from "../../domain/identity/permission-decision";
 import type { OrgId } from "../../domain/org-id";
@@ -23,8 +26,8 @@ import type { ProjectEvidenceSourceKind } from "./project-evidence-ports";
 import type { ProjectLinkableResourceKind } from "./project-resource-ports";
 
 /**
- * 本入口能采的五类（`chat_message` 走抽取器回填；`attachment` 本切片不采，见回报）。
- * #4615：+ `whiteboard_note`（挂在项目上的白板里的便签 / 文本块）。
+ * The five kinds collectible via this entry point (`chat_message` is backfilled by the extractor; `attachment` is not collected in this slice).
+ * #4615: + `whiteboard_note` (sticky notes / text blocks inside a whiteboard linked to the project).
  */
 export type CollectableEvidenceKind = Extract<
   ProjectEvidenceSourceKind,
@@ -40,8 +43,8 @@ export const COLLECTABLE_EVIDENCE_KINDS: readonly CollectableEvidenceKind[] = [
 ];
 
 /**
- * 可挂载资源类型 → 它产出的证据来源。`null` = 第一版只挂载、不采证据（设计：PROP-PROJECT-WORKSPACE-001 §3.2
- * 「设计内容进证据留第二版」）。
+ * Linkable resource kind -> evidence source kind it produces. `null` = v1 links only without collecting evidence
+ * (design: PROP-PROJECT-WORKSPACE-001 §3.2 "design content into evidence deferred to v2").
  */
 export const LINKABLE_KIND_TO_EVIDENCE: Record<ProjectLinkableResourceKind, CollectableEvidenceKind | null> = {
   survey: "survey_response",
@@ -56,7 +59,7 @@ export interface CollectProjectEvidenceInput {
   readonly orgId: OrgId;
   readonly projectId: string;
   readonly decision: PermissionDecision;
-  /** 缺省 = 全部可采的类型。 */
+  /** Default = all collectible kinds. */
   readonly kinds?: readonly CollectableEvidenceKind[];
 }
 

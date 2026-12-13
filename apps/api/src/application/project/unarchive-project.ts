@@ -1,18 +1,20 @@
 /**
- * UC-P4 `unarchiveProject` —— 归档可逆（U-2⑴ 裁 a），F124。
+ * UC-P4 `unarchiveProject` -- archiving is reversible (U-2(1) decision a), F124.
  *
- * ⚠ **不照抄 F22 组织冻结的不可逆形状**：组织冻结不可逆，代价由组织承担（罕见操作）；
- * 项目归档是日常动作，不可逆代价大得多（U-2⑴ 裁决行逐字）。⇒ 本操作存在，且
- * **权限同归档者，不新造角色**——复用 `canManageProjectLifecycle`，理由与 `archive-project.ts`
- * 文件头相同。⚠ 该判据已于 2026-08-06 放宽为「`lead` 或 `admin`」（#608，覆盖 U-4 裁 A），
- * 本文件因复用而**连带**允许 `admin` 解归档；影响面见 `archive-project.ts` 头注同一段。
+ * ⚠ **Does not copy F22 org-freeze irreversibility**: org freeze is irreversible and its cost is
+ * borne by the org (rare operation); project archiving is a routine action where irreversibility
+ * is far costlier (U-2(1) decision verbatim). ⇒ This operation exists and **shares the archiver's
+ * permission without inventing a new role** -- reuses `canManageProjectLifecycle` for the same
+ * reason as `archive-project.ts` header. ⚠ That criterion was relaxed on 2026-08-06 to "`lead` or
+ * `admin`" (#608, overriding U-4 decision A), so by reusing it this file **also** allows `admin`
+ * to unarchive; see the corresponding paragraph in `archive-project.ts` header for impact.
  *
- * ⚠ **无条件幂等**：项目已是 `active` 时再次解归档不报错，直接返回当前状态——
- * 同 `PgOrgLifecycleRepository.reactivate` 的先例，契约 `unarchiveProject.err`
- * 里没有「已经是 active」这个码，不发明一个。
+ * ⚠ **Unconditionally idempotent**: unarchiving an already `active` project returns current state
+ * without error -- same precedent as `PgOrgLifecycleRepository.reactivate`; contract
+ * `unarchiveProject.err` has no "already active" code, and we do not invent one.
  *
- * ⚠ `provenanceEventId` 缺席同 `archive-project.ts` 的 P3 先例——
- * 「已解归档」同样不在 `ProvenanceEventType` 里。
+ * ⚠ Absence of `provenanceEventId` follows the P3 precedent in `archive-project.ts` --
+ * "unarchived" is likewise not in `ProvenanceEventType`.
  */
 import type { OrgId } from "../../domain/org-id";
 import { canManageProjectLifecycle } from "../../domain/project/create-project-rules";

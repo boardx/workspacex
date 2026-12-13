@@ -1,10 +1,12 @@
 /**
- * `ReviewOrgInviteLink`（拍板③ / O-28⑥ 适用点扩展）—— 编排。
+ * `ReviewOrgInviteLink` (Decision ③ / O-28⑥ applicability extension) -- orchestration.
  *
- * 与 `reviewAdminInvite` 逐字同一分工：越权判定 + 令牌生成在这里，「谁能批」
- * （`isSelfReview`——同一条函数）与「批完什么状态」在仓储那次锁定里。
- * approve 即签发：令牌在批准那一刻才产生，明文只回传给批准人这一次；
- * 有效期窗口从批准起算（`ORG_INVITE_LINK_EXPIRY_MS[link.expiry]`，仓储读行内档位）。
+ * Exact same division of responsibility as `reviewAdminInvite`: unauthorized check + token generation
+ * happen here, while "who may approve" (`isSelfReview` -- same function) and "post-review state"
+ * happen inside the repository lock.
+ * Approve = issue: the token is generated only at approval time, and plaintext is returned to the
+ * approver only once; the expiry window starts at approval (`ORG_INVITE_LINK_EXPIRY_MS[link.expiry]`,
+ * tier read from the row by the repository).
  */
 import {
   hashOrgInviteLinkToken,
@@ -29,7 +31,7 @@ export interface ReviewOrgInviteLinkInput {
 
 export interface ReviewOrgInviteLinkOutput {
   readonly status: "active" | "revoked";
-  /** 只在真的签发的这一次非空（reject / 幂等重放为 null）。 */
+  /** Non-null only on the actual issuance call (null on reject / idempotent replay). */
   readonly linkToken: string | null;
   readonly expiresAt: Date | null;
 }
@@ -42,8 +44,8 @@ export async function reviewOrgInviteLink(
 
   const now = (deps.now ?? (() => new Date()))();
   const approve = input.decision === "approve";
-  // ⚠ expiresAt 在仓储里算：窗口时长取决于**链接行里存的档位**（1d/7d/30d），
-  //   而那一行要在锁里才读得到。这里只负责把令牌造出来。
+  // ⚠ `expiresAt` is computed in the repository: window duration depends on the **tier stored on the link row** (1d/7d/30d),
+  //   which can only be read inside the lock. Here we only generate the token.
   const token = approve ? newOrgInviteLinkToken() : null;
 
   const result = await deps.repo.review({
@@ -53,7 +55,7 @@ export async function reviewOrgInviteLink(
     decision: input.decision,
     now,
     tokenHash: token === null ? null : hashOrgInviteLinkToken(token),
-    expiresAt: null, // 仓储按行内档位自算；这个字段留给「将来允许批准时改档」的扩展位。
+    expiresAt: null, // Repository computes from the row's tier; this field is reserved for a future "allow changing tier on approval" extension.
   });
 
   if (!result.ok) {
@@ -62,7 +64,7 @@ export async function reviewOrgInviteLink(
     throw new OrgAdminError("VERSION_CHANGED");
   }
 
-  // 明文只在真的落库签发的那一次回传（review-admin-invite.ts 的同一半句）。
+  // Plaintext is returned only on the call that actually persists issuance (same rule as `review-admin-invite.ts`).
   return {
     status: result.status,
     linkToken: result.tokenIssued ? token : null,

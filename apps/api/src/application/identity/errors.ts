@@ -24,7 +24,7 @@ export class NoOrgMembershipError extends Error {
  * The four failures of the local-org path, one class each.
  *
  * ⚠ They are separate classes rather than one `LocalOrgError(code)` because each maps to a
- * DIFFERENT thing the user must do, and collapsing them is how "AI 调用失败了，换个模型试试"
+ * DIFFERENT thing the user must do, and collapsing them is how "AI call failed, try another model"
  * gets rendered -- which is the exact advice that would break the promise. The contract lists
  * them separately for the same reason (`invokeLocalModel.err`).
  */

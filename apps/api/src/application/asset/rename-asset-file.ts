@@ -2,7 +2,7 @@
  * `RenameAssetFile` (F143) -- `uc-23-3` R7 rule 3's sibling, domain I-7.
  *
  * ⚠ **Renaming the root file is defined as equivalent to deleting it** (contract's own note
- * on `renameAssetFile`: "改根文件名等价于删根文件 ⇒ 同样 ROOT_FILE_UNDELETABLE"). A rename
+ * on `renameAssetFile`: "renaming the root file is equivalent to deleting it => same ROOT_FILE_UNDELETABLE"). A rename
  * that keeps the same content but breaks the fixed `SKILL.md`/`AGENT.md` name a runtime looks
  * for is, from the runtime's point of view, indistinguishable from the file having vanished
  * -- so it gets the SAME error code as `deleteAssetFile`'s root-file rejection, checked
@@ -50,7 +50,7 @@ export async function renameAssetFile(
   // reasoning as `delete-asset-file.ts`: not permission-gated, applies to the owner too.
   if (input.from === directory.rootFile) throw new RootFileUndeletableError();
 
-  const governance = await deps.governance.get(input.assetKind, input.assetId);
+  const governance = await deps.governance.get(input.assetKind, input.assetId, input.orgId);
   if (
     governance !== null &&
     governance.ownerId !== input.userId &&

@@ -7,13 +7,13 @@ export const WORKSPACE_HUDDLE_SOURCE_PREFIX = "ws-huddle:";
 export const WORKSPACE_FRIEND_SOURCE_PREFIX = "ws-friend:";
 
 /**
- * 全局通知中心（2026-09-08 人类直接指令：「任务提醒不工作，做成一个 notification 简单服务，
- * 放在全局，有消息就可以往里面推，邮件的消息也往里面推送」）。
+ * Global notification center (2026-09-08 user directive: task reminders were not working; build a
+ * simple global notification service that any source — including emails — can push into).
  *
- * 一条通知 = 一个已经发生的事实的**收据**：任务跑完/失败/暂停、给你发了一封邮件、系统消息、
- * 工作区消息/提及/好友申请/Huddle 会议邀请。
- * 服务端任何模块都可以 `publish`，前端只读 + 标已读。`kind` 是闭集，新来源加枚举值，
- * 不另起第二张表。
+ * A notification is a **receipt** of an event that occurred: task completed/failed/paused, an email
+ * sent to you, system messages, workspace messages/mentions/friend requests/Huddle meeting invites.
+ * Any server module can `publish`; the frontend only reads and marks read. `kind` is a closed set —
+ * add a new enum value for new sources instead of creating a second table.
  */
 export const NotificationId = z.string().uuid();
 export const NotificationKind = z.enum(["task", "email", "system", "message", "mention", "friend_request", "huddle"]);
@@ -23,18 +23,21 @@ export const Notification = z.object({
   title: z.string(),
   body: z.string(),
   inboxInviteId: OrgInboxInviteId.optional(),
-  /** 点开通知要跳去的对话；邮件/系统消息没有。 */
+  /** Thread to navigate to when clicking the notification; null for email/system messages. */
   threadId: z.string().nullable(),
-  /** 工作区消息/Huddle 通知对应的房间 ID（可选，用于直跳 `/workspace/messages?room=...`）。 */
+  /** Room ID for workspace message/Huddle notifications (optional, used to jump to `/workspace/messages?room=...`). */
   roomId: z.string().uuid().optional(),
   /**
-   * 这条通知是**待办**还是**收据**（issue #3311）。
+   * Whether this notification is an **action item** or a **receipt** (issue #3311).
    *
-   * `true` = 事情还没办（等待你授权工具 / 等待你确认计划 / 好友申请 / Huddle 邀请）：点击只是把用户送到能办的
-   * 地方，**不许**顺手标已读——否则用户被通知有事要办，点进去事没了，也没告诉他去哪办。
-   * `false` = 已经发生的收据（已完成 / 执行失败 / 邮件 / 普通消息）：点开看结果，看了就读掉。
+   * `true` = action still pending (awaiting tool approval, plan confirmation, friend request, or
+   * Huddle invite): clicking navigates the user to the place to act and must **not** auto-mark as
+   * read — otherwise the notification vanishes before the user finishes acting.
+   * `false` = receipt of a completed event (completed, failed, email, regular message): clicking
+   * views the result and marks it read.
    *
-   * 这是**服务端给的事实**，不许前端拿标题字符串反推（同一事实不得声明在两处）。
+   * This is a **server-provided fact**; the frontend must not infer it from title strings (single
+   * source of truth).
    */
   actionable: z.boolean(),
   createdAt: z.string().datetime(),
@@ -55,7 +58,7 @@ export const NotificationListOutput = z.object({
   notifications: z.array(Notification).max(NOTIFICATION_PAGE_SIZE),
   unreadCount: z.number().int().min(0),
 }).strict();
-/** 空 `ids` = 全部标已读。 */
+/** Empty/omitted `ids` marks all notifications as read. */
 export const NotificationReadInput = z.object({ ids: z.array(z.string().uuid()).max(NOTIFICATION_PAGE_SIZE).optional() }).strict();
 export const NotificationReadOutput = z.object({ read: z.number().int().min(0) }).strict();
 export const operations = {

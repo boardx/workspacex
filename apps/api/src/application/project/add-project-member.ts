@@ -1,35 +1,39 @@
 /**
- * UC-P9 `addProjectMember` —— **两个入口共用同一个 application 用例**（Q-4① 裁 B）。
+ * UC-P9 `addProjectMember` -- **both entry points share a single application use case** (Q-4① decision B).
  *
- * 组织内成员直接指派（`subject.kind: "orgUser"`）与组织外/免注册走邀请链接
- * （`subject.kind: "inviteToken"`）在这里只在**一处**分岔：怎么把 `subject` 换成
- * 一个 `userId` + 一份授予值（角色/是否 host/组号）。分岔之后，剩下的判定与落库——
- * 授予者判定（`authorizeManageMembers`）、写 `project_memberships`、写审计——**完全是
- * 同一段代码**，不是两条平行的实现。
+ * Direct org-member assignment (`subject.kind: "orgUser"`) and external/no-signup invite-link join
+ * (`subject.kind: "inviteToken"`) diverge in only **one place** here: turning `subject` into a
+ * `userId` + grant values (role / isHost / groupId). After that fork, all remaining checks and
+ * persistence -- grantor authz (`authorizeManageMembers`), writing `project_memberships`, and
+ * writing audit -- are **the exact same code**, not two parallel implementations.
  *
- * ⚠ 理由同「`readContent` 为什么不给个人层另开接口」（契约文件头逐字）：
- *   另开一个接口意味着这段不变量要写两遍，漏掉的那一遍不会有任何东西报警。
- *   `tests/project/member-two-entries-one-usecase.test.ts` 把这句话变成机械断言：
- *   两种 `subject.kind` 落库前必须经过同一个 `authorizeManageMembers` + 同一次
- *   `members.addMember()` 调用，而不是各自维护一份权限判断或一条 INSERT。
+ * ⚠ Same rationale as "why `readContent` does not open a separate endpoint for the personal layer"
+ *   (contract header verbatim): a separate endpoint means writing these invariants twice, with
+ *   nothing alerting when one copy drifts.
+ *   `tests/project/member-two-entries-one-usecase.test.ts` mechanically enforces this: both
+ *   `subject.kind` paths must go through the same `authorizeManageMembers` + `members.addMember()`
+ *   call before persisting, rather than maintaining separate authz checks or INSERTs.
  *
- * ## `inviteToken` 路径：角色来自服务端记录值，不信任请求体
+ * ## `inviteToken` path: role comes from server-recorded grant, never the request body
  *
- * `subject.kind === "inviteToken"` 时，`input.projectRole` / `input.isHost` **被忽略**，
- * 实际写入的角色取自 `resolver.resolveInviteToken()` 返回的 `ResolvedInviteGrant`——
- * 那是链接签发时锁定的值（契约 `InviteLinkGrant.projectRole` 注释「**服务端记录值**」的
- * 同一条纪律）。反过来信任请求体，等于允许持有一枚「组员」邀请码的人在核销请求里把自己
- * 声明成 `facilitator`，这正是「两个入口共用同一用例」这句话要防的那类越权。
+ * When `subject.kind === "inviteToken"`, `input.projectRole` / `input.isHost` are **ignored**;
+ * the persisted role comes from `ResolvedInviteGrant` returned by `resolver.resolveInviteToken()` --
+ * locked when the link was issued (same discipline as the "**server-recorded value**" note on
+ * `InviteLinkGrant.projectRole`). Trusting the request body would let a holder of a "member"
+ * invite token declare themselves `facilitator` on redemption -- the exact privilege escalation
+ * "two entry points, one use case" is meant to prevent.
  *
- * `isHost` 对 `inviteToken` 路径恒为 `false`：`invite_links`（0025 迁移）没有 `is_host`
- * 列，现有免注册进场写入路径（`pg-invite-link-repository.ts` 的访客进场分支）同样对
- * `is_host` 写死 `false`——本函数延续同一处理，不发明一个链接表达不出来的值。
+ * `isHost` is always `false` on the `inviteToken` path: `invite_links` (migration 0025) has no
+ * `is_host` column, and the existing guest-join write path (guest branch in
+ * `pg-invite-link-repository.ts`) also hardcodes `is_host` to `false` -- this function preserves
+ * that behavior without inventing a value the link cannot express.
  *
- * ## `projectId` 不匹配时的处理
+ * ## Handling `projectId` mismatch
  *
- * 邀请链接自带 `projectId`（签发时锁定，见 `invite_links.project_id`）。若与请求路径里的
- * `projectId` 不一致，视为「这枚令牌对这个项目无效」，与「令牌不存在/未核销」同码——两者
- * 对调用方而言都是「这条进场路径走不通」，没有必要（也没有契约码支持）把两者分开报告。
+ * Invite links carry their own `projectId` (locked at issuance; see `invite_links.project_id`).
+ * If it differs from the request path's `projectId`, treat the token as invalid for this project
+ * using the same code as "token not found / unredeemed" -- both mean "this entry path cannot
+ * proceed", with no need (or contract code) to distinguish them.
  */
 import type { OrgId } from "../../domain/org-id";
 import type { ProjectRole } from "../../domain/identity/roles";
@@ -48,7 +52,7 @@ export interface AddProjectMemberDeps {
 
 export interface AddProjectMemberSubject {
   readonly kind: "orgUser" | "inviteToken";
-  /** `orgUser` 时是 userId；`inviteToken` 时是令牌（契约 `addProjectMember.in.subject.ref`）。 */
+  /** `userId` when `orgUser`; invite token when `inviteToken` (contract `addProjectMember.in.subject.ref`). */
   readonly ref: string;
 }
 
@@ -91,10 +95,10 @@ export async function addProjectMember(
     groupId = null;
   } else {
     const grant = await deps.resolver.resolveInviteToken(input.orgId, input.subject.ref);
-    // 未核销 / 不存在 / 项目对不上——三种情形对调用方合并成同一个结果（见文件头）。
-    // ⚠ 契约没有为「令牌无效」单开码；`NO_PROJECT_ROLE` 是最接近的既有语义
-    //   （「这次请求没有可用的项目层身份来源」），且它已经是「正常状态」这条既有定性
-    //   的延伸，不是杜撰。
+    // Unredeemed / nonexistent / project mismatch -- collapsed into one result for the caller (see file header).
+    // ⚠ Contract has no dedicated code for "invalid token"; `NO_PROJECT_ROLE` is the closest existing semantic
+    //   ("this request has no usable project-layer identity source") and extends the existing "normal state"
+    //   classification rather than inventing a new code.
     if (grant === null || grant.projectId !== input.projectId) {
       throw new ProjectError("NO_PROJECT_ROLE");
     }
@@ -115,7 +119,7 @@ export async function addProjectMember(
 
   switch (outcome.kind) {
     case "not-found":
-      // 同 `archiveProject` 先例：不存在的容器与「你管不了这个容器」落在同一个码上。
+      // Same precedent as `archiveProject`: nonexistent container and "you cannot manage this container" share one code.
       throw new ProjectError("ORG_ROLE_INSUFFICIENT");
     case "archived":
       throw new ProjectError("PROJECT_ARCHIVED");
@@ -129,9 +133,9 @@ export async function addProjectMember(
     orgId: input.orgId,
     type: "role-changed",
     actorId: input.actorId,
-    // ⚠ `membership` 是 `ProvenanceTargetKind` 里为本域预留、此前从未被用过的成员
-    //   （`packages/contracts/src/provenance.ts`）。没有单列的成员 id 列，`(user_id,
-    //   project_id)` 是主键，这里拼一个可读的复合 id 而不是编一个假的单值。
+    // ⚠ `membership` is a `ProvenanceTargetKind` member reserved for this domain and previously unused
+    //   (`packages/contracts/src/provenance.ts`). There is no single-column membership ID; `(user_id,
+    //   project_id)` is the primary key, so compose a readable composite ID instead of fabricating a fake scalar.
     target: { kind: "membership", id: `${input.projectId}:${userId}` },
     detail: { op: "member-added", subjectKind: input.subject.kind, projectRole, isHost },
   });

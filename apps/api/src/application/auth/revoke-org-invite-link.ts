@@ -1,7 +1,8 @@
 /**
- * `RevokeOrgInviteLink` —— 手动作废（拍板①）。幂等；待复核的链接同样可作废。
- * 状态一翻，激活路径的 `status = 'active'` 判定当场失效——不需要动 token 行
- * （同 `revokeOrgInvite` 不动 `org_invite_tokens` 的推理）。
+ * `RevokeOrgInviteLink` -- manual revocation (Decision ①). Idempotent; pending-review links can
+ * also be revoked. Once status flips, the activation path's `status = 'active'` check fails
+ * immediately -- no need to touch token rows (same reasoning as `revokeOrgInvite` not touching
+ * `org_invite_tokens`).
  */
 import type { OrgId } from "../../domain/org-id";
 import { OrgAdminError } from "./org-invite-errors";

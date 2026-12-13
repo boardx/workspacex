@@ -1,9 +1,10 @@
 /**
- * 深研来源 → 证据单元（`source_kind = research_source`）。
+ * Deep-research sources -> evidence units (`source_kind = research_source`).
  *
- * 粒度：每个已接受（`decision = accepted`）的来源一条，`sourceRef = sourceId`；摘录是「来源标题 — 摘要」
- * （摘要优先取模型整理的一句 `presentation.summary`，没有就取抓回正文的开头）；`locator` 为空对象
- * （网页来源没有页码 / 时间）；说话人为 null（来源是文章，不是人）。待定 / 已排除的来源不采。
+ * Granularity: one unit per accepted (`decision = accepted`) source, `sourceRef = sourceId`; excerpt is
+ * "source title -- summary" (preferring the model-curated `presentation.summary`, falling back to the
+ * start of the fetched body); `locator` is an empty object (web sources have no page/timestamp);
+ * speaker is null (sources are articles, not people). Pending / excluded sources are not collected.
  */
 import type { UpsertEvidenceCommand } from "../project-evidence-ports";
 import { clipExcerpt, disclosedOrNull, EMPTY_RESULT, upsertAll, type CollectorDeps, type CollectorInput, type CollectResult } from "./shared";

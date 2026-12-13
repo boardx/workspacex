@@ -1,14 +1,16 @@
 /**
- * 问卷答卷 → 证据单元（`source_kind = survey_response`）。
+ * Survey responses → evidence units (`source_kind = survey_response`).
  *
- * 粒度：每份答卷的每一题一条（`sourceRef = <responseId>:<questionId>`），摘录是「题目：答案」；
- * `locator.ordinal` 取题号；答题人**一律匿名**（`speakerLabel = null`）——问卷的匿名承诺不因进了
- * 项目大脑而失效。被排除出分析的答卷（`analysis = excluded`）不采；没有答案文本的题跳过。
+ * Granularity: one unit per question per response (`sourceRef = <responseId>:<questionId>`),
+ * excerpt formatted as "Question: Answer"; `locator.ordinal` is the question number; respondents
+ * are **always anonymous** (`speakerLabel = null`) -- survey anonymity is never broken by entering
+ * the project brain. Responses excluded from analysis (`analysis = excluded`) are skipped; questions
+ * without answer text are skipped.
  */
 import type { UpsertEvidenceCommand } from "../project-evidence-ports";
 import { clipExcerpt, disclosedOrNull, EMPTY_RESULT, upsertAll, type CollectorDeps, type CollectorInput, type CollectResult } from "./shared";
 
-/** 答案值三种形状（字符串 / 字符串列表 / 字段→值）压成一句。 */
+/** Flatten the three answer value shapes (string / string array / field→value map) into one line. */
 export function answerText(value: unknown): string {
   if (typeof value === "string") return value.trim();
   if (Array.isArray(value)) return value.filter((v): v is string => typeof v === "string").map((v) => v.trim()).filter(Boolean).join("、");

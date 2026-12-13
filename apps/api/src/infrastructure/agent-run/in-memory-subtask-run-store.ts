@@ -1,4 +1,6 @@
 /**
+ * @internal Test-only in-memory implementation of `SubtaskRunStore` (0 production wiring in `apps/api/src`).
+ *
  * `SubtaskRunStore` 的内存测试实现。WX-T042 生产绑定已切到 PgSubtaskRunStore，
  * 此类保留便于应用层测试；重启/多进程持久化只由 Postgres adapter 提供。
  */

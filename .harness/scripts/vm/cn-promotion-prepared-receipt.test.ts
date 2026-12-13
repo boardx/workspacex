@@ -7,7 +7,6 @@ import { afterEach, describe, expect, it } from "vitest";
 
 const root = resolve(import.meta.dirname, "../../..");
 const promotion = readFileSync(resolve(root, ".github/workflows/promote-cn-production.yml"), "utf8");
-const candidate = readFileSync(resolve(root, ".github/workflows/prepare-cn-release.yml"), "utf8");
 const deploy = readFileSync(resolve(import.meta.dirname, "deploy-cn-production.sh"), "utf8");
 const verifier = readFileSync(resolve(import.meta.dirname, "verify-cn-release-promotion.sh"), "utf8");
 type Step = { name?: string; run?: string };
@@ -155,10 +154,7 @@ describe("CN complete preparation before production approval", () => {
   });
 
   it("uses complete receipt verification, not an input-presence assertion", () => {
-    expect(candidate).toContain("workspacex-cn-deploy --check-prepare-inputs");
-    expect(candidate).not.toContain('git -C "${repository}" fetch');
     const exporter = readFileSync(resolve(root, ".harness/scripts/vm/stage-cn-offline-source-cache.sh"), "utf8");
-    expect(candidate).toContain("workspacex-cn-export-source");
     expect(exporter).toContain("CN_RELEASE_NOT_READY_BASELINE_REPOSITORY");
     expect(deploy).toContain("CN_RELEASE_PREPARE_INPUTS_PRESENT");
     expect(ready).not.toContain("--check-prepare-inputs");

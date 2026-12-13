@@ -1,11 +1,11 @@
 /**
- * 通用项目邀请（#4787）的失败面 —— 一个类，携带契约 `projectInvitation.ProjectInvitationReason` 的一个成员。
+ * Error surface for general project invitations (#4787) -- one class carrying a member of contract `projectInvitation.ProjectInvitationReason`.
  *
- * 一个类而不是每码一个类：同 `ProjectError` / `OrgAdminError`——interface 层把它们映射成同一种
- * 响应形状，分成多个类会引来分别 `catch`，然后两个码长出两种响应形状。
+ * One class instead of one class per code: same as `ProjectError` / `OrgAdminError` -- the interface layer maps them to
+ * a single response shape; splitting into multiple classes invites separate `catch` blocks that drift into divergent response shapes.
  *
- * ⚠ 消息只进日志（`lint-error-leak` 禁止 interface 层读 `.message`）；对外的人话取自契约的
- * `PROJECT_INVITATION_REASON_TEXT[reasonCode]`，不在这里再写一份。
+ * ⚠ `.message` is for logs only (`lint-error-leak` forbids the interface layer from reading `.message`); user-facing text
+ * comes from the contract's `PROJECT_INVITATION_REASON_TEXT[reasonCode]`, never duplicated here.
  */
 import { projectInvitation as C } from "@repo/contracts";
 import type { z } from "zod";
@@ -14,7 +14,7 @@ export type ProjectInvitationReasonCode = z.infer<typeof C.ProjectInvitationReas
 
 export class ProjectInvitationError extends Error {
   readonly reasonCode: ProjectInvitationReasonCode;
-  /** 仅限频类错误：还要等多少秒才能再试。 */
+  /** Rate-limit errors only: seconds to wait before retrying. */
   readonly retryAfterSeconds: number | null;
 
   constructor(reasonCode: ProjectInvitationReasonCode, retryAfterSeconds: number | null = null) {

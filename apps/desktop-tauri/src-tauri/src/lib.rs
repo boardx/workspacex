@@ -20,9 +20,11 @@ struct DesktopBridgeInfo {
     version: String,
     engine: String,
     gateway_url: String,
+    runtime_execute_url: String,
     supports_desktop: bool,
     supports_browser: bool,
     supports_websocket_proxy: bool,
+    supports_unified_runtime: bool,
 }
 
 #[tauri::command]
@@ -31,9 +33,11 @@ fn get_desktop_info(state: State<'_, AppCoreState>) -> DesktopBridgeInfo {
         version: env!("CARGO_PKG_VERSION").to_string(),
         engine: "tauri2+workspacex-core-rust".to_string(),
         gateway_url: state.gateway_url.clone(),
+        runtime_execute_url: format!("{}/v1/runtime/execute", state.gateway_url),
         supports_desktop: true,
         supports_browser: true,
         supports_websocket_proxy: true,
+        supports_unified_runtime: true,
     }
 }
 

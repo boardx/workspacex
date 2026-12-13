@@ -1,15 +1,17 @@
 /**
- * 个人转写片段 → 证据单元（`source_kind = transcript_segment`）。
+ * Personal transcript segments -> evidence units (`source_kind = transcript_segment`).
  *
- * 粒度：每一段最终转写（`recording_segments.status = final`）一条，`sourceRef = segmentId`；
- * `locator` 带段序号与时间锚（有的话）；说话人取声道 id（没有解析出人名时为 null）。
- * ⚠ 只采录音段：F167 起个人转写还有一份可编辑的整体正文 `content`，它没有段落级引用，不采。
+ * Granularity: one unit per finalized transcript segment (`recording_segments.status = final`),
+ * `sourceRef = segmentId`; `locator` carries segment index and time anchor (if present); speaker
+ * uses channel id (null if no person name resolved).
+ * ⚠ Only collects recording segments: since F167 personal transcripts also have an editable full-body
+ * `content`, which lacks segment-level references and is not collected.
  */
 import type { UpsertEvidenceCommand } from "../project-evidence-ports";
 import type { TranscriptSegmentSource } from "./ports";
 import { clipExcerpt, disclosedOrNull, EMPTY_RESULT, upsertAll, type CollectorDeps, type CollectorInput, type CollectResult } from "./shared";
 
-/** 转写段 → 证据命令（访谈的录音段也走这一份，只是 `sourceKind` / `resourceId` 不同）。 */
+/** Transcript segment -> evidence command (interview recording segments use this too, with different `sourceKind` / `resourceId`). */
 export function segmentCommand(
   input: CollectorInput,
   sourceKind: "transcript_segment" | "interview_segment",

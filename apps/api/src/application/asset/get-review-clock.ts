@@ -1,5 +1,5 @@
 /**
- * `GetReviewClock` (F138) -- `uc-23-6` 消费面. Read-only; same requester gate as
+ * `GetReviewClock` (F138) -- `uc-23-6` consumer surface. Read-only; same requester gate as
  * `GetAssetDirectory` (org membership only, no project-role check -- reading a review clock is
  * not scoped to a project).
  *
@@ -48,7 +48,7 @@ export async function getReviewClock(deps: GetReviewClockDeps, input: GetReviewC
   const membership = await deps.repo.findOrgMembership(input.userId, input.orgId);
   if (membership === null) throw new AssetOrgScopeDeniedError();
 
-  const record = (await deps.reviewClocks.get(input.assetKind, input.assetId)) ?? synthesize(input.assetKind, input.assetId);
+  const record = (await deps.reviewClocks.get(input.assetKind, input.assetId, input.orgId)) ?? synthesize(input.assetKind, input.assetId);
 
   return {
     clock: {

@@ -1,5 +1,5 @@
 /**
- * `writeAssetGovernanceVisibility` -- F135 (`uc-23-4` R7 rule 1 / R3 第一项, domain I-14).
+ * `writeAssetGovernanceVisibility` -- F135 (`uc-23-4` R7 rule 1 / R3 item 1, domain I-14).
  *
  * 🔴 **This is the ONLY place in this bundle that calls `AssetGovernanceRepository.set` to
  * change an asset's `visibility`.** `uc-23-4` domain I-14 requires that a later automatic
@@ -18,8 +18,8 @@
  * instead of merely absent today.
  *
  * ⚠ **Does not invent the cosign approval workflow.** `requiresCosign: true` is the one bit
- * `uc-23-4` A1 authorizes this bundle to surface -- who the 领域负责人 is, where they act, how
- * long before timeout, is `[待确认]` (issue #252 notes). Inventing a persisted "pending cosign"
+ * `uc-23-4` A1 authorizes this bundle to surface -- who the domain owner is, where they act, how
+ * long before timeout, is `[TBD]` (issue #252 notes). Inventing a persisted "pending cosign"
  * status field here would be building that undocumented approval flow through the back door;
  * this function stores the governance the caller asked for and reports the one confirmed fact
  * (whether cosign is required), nothing more.
@@ -30,6 +30,7 @@
  * it and report whether it is (now) `whole-org`" -- it does not merge partial input, callers
  * build the full record they want written (same as `setAssetGovernance` does today).
  */
+import type { OrgId } from "../../domain/org-id";
 import type { AssetGovernanceRecord, AssetGovernanceRepository, AssetKind } from "./ports";
 
 export interface WriteAssetGovernanceVisibilityDeps {
@@ -47,7 +48,8 @@ export async function writeAssetGovernanceVisibility(
   assetKind: AssetKind,
   assetId: string,
   record: AssetGovernanceRecord,
+  orgId?: OrgId,
 ): Promise<WriteAssetGovernanceVisibilityResult> {
-  await deps.governance.set(assetKind, assetId, record);
+  await deps.governance.set(assetKind, assetId, record, orgId);
   return { record, requiresCosign: record.visibility === "whole-org" };
 }

@@ -1,17 +1,19 @@
 import type {Attachment as PublicAttachment} from "@repo/contracts/chat-file-upload";
 /**
- * #946 · V9-a F150 —— 上传附件用例（application 层编排）。
+ * #946 · V9-a F150 -- Upload attachment use case (application-layer orchestration).
  *
- * 编排顺序（失败面穷举，契约 `ChatAttachmentError`）：
- *   ① 写权：`findThreadFacts` → `resolveVisibility` → 只拒 `projectRole === "observer"`。
- *      **刻意与 `message-roundtrip.ts` 的判权一致，不是 `land-as-artifact` 的**——后者拒
- *      `null` role（个人线程），会误伤个人对话的合法上传。你上传完是要 `createMessage`
- *      发消息的，而个人对话能发消息，所以上传的写权口径必须与发消息一致。
- *   ② 大小 + 白名单：纯领域 `checkAttachmentBytesAndType`。字节数以**实际接收**为准
- *      （`bytes.byteLength`），不是客户端声明。`mime` 是**控制器已核验**的权威值
- *      （声明 mime 与实际字节格式不符 = `MIME_MISMATCH`，在控制器 sniff 时判，先于本用例）。
- *   ③ 数量：该线程 pending（未挂消息）数 `checkAttachmentCount`。
- *   ④ 先对象存储后落库：`putOnce` 失败 ⇒ 不 insert（不产生幽灵附件，`STORAGE_UNAVAILABLE`）。
+ * Orchestration order (exhaustive failure surface, contract `ChatAttachmentError`):
+ *   ① Write permission: `findThreadFacts` → `resolveVisibility` → reject only `projectRole === "observer"`.
+ *      **Deliberately matches `message-roundtrip.ts`, not `land-as-artifact`** -- the latter rejects
+ *      `null` role (personal threads), which would block legitimate uploads in personal chats. You
+ *      upload to send via `createMessage`, and personal chats can send messages, so upload write
+ *      permission must match message sending.
+ *   ② Size + allowlist: pure domain `checkAttachmentBytesAndType`. Byte size uses **actual received**
+ *      length (`bytes.byteLength`), not client-declared size. `mime` is the **controller-verified**
+ *      authoritative value (declared mime mismatching sniffed bytes = `MIME_MISMATCH`, checked in
+ *      the controller prior to this use case).
+ *   ③ Count: pending (unattached) count for this thread via `checkAttachmentCount`.
+ *   ④ Object storage before DB: `putOnce` failure ⇒ no insert (no ghost attachment, `STORAGE_UNAVAILABLE`).
  */
 import type { OrgId } from "../../domain/org-id";
 import {
@@ -30,7 +32,7 @@ import type { AttachmentToMarkdownPort } from "./attachment-to-markdown.port";
 import type { AttachmentVisionPort } from "./attachment-vision.port";
 import type { AttachmentExtractionExecutorPort } from "./attachment-extraction-executor.port";
 
-/** 上传失败——携带契约 `ChatAttachmentError` 的具体码，控制器映射成 HTTP 错误响应。 */
+/** Upload failure -- carries a specific contract `ChatAttachmentError` code mapped to HTTP error by the controller. */
 export class AttachmentUploadError extends Error {
   constructor(public readonly code:
     | "FILE_TOO_LARGE"
@@ -57,37 +59,37 @@ export interface AttachmentRow extends Pick<PublicAttachment,"extractionStatus"|
 
 export interface AttachmentCommandRepository {
   /**
-   * 该线程当前 pending（`message_id IS NULL`）附件数——数量上限校验用。
-   * 返回 `Guarded<number>`：租户表的读一律经 permission-filter 出门（R7 / coherence X-1，
-   * 由 lint-permission-paths 门控），调用方须以判定 disclose 后才拿得到数值。
+   * Current pending (`message_id IS NULL`) attachment count for this thread -- for count limit checks.
+   * Returns `Guarded<number>`: all tenant-table reads exit through permission-filter (R7 / coherence X-1,
+   * enforced by `lint-permission-paths`); callers must disclose with a decision to obtain the value.
    */
   countPendingByThread(orgId: OrgId, threadId: string): Promise<Guarded<number>>;
-  /** 落一行 pending 附件（`message_id` 恒 NULL，挂消息在另一条路径 set）。 */
+  /** Persists a pending attachment row (`message_id` always NULL; attaching to a message sets it on another path). */
   insertAttachment(row: AttachmentRow, writeObject: () => Promise<void>): Promise<void>;
   cancelPending?(orgId: OrgId,threadId:string,id:string,userId:string):Promise<"missing"|"cancelled"|"sent"|"denied">;
   /**
-   * #1584 —— 按 id 查一行附件（预览/下载用），`null` 表示这个线程里没有这个 id。
-   * 返回 `Guarded<AttachmentRow | null>`：租户表读一律经 permission-filter 出门（R7），
-   * 调用方须以判定 disclose 后才拿得到值。不区分 pending / 已挂消息——两者读权限相同，
-   * 都取决于「这个线程你能不能看」，不取决于附件是否已经挂上某条消息。
+   * #1584 -- Fetch one attachment row by id (for preview/download); `null` if no such id in this thread.
+   * Returns `Guarded<AttachmentRow | null>`: tenant-table reads exit through permission-filter (R7),
+   * requiring disclosure with a decision. Does not distinguish pending vs attached -- read permission
+   * is identical and depends solely on "can you see this thread", not whether it is attached to a message.
    */
   findById(orgId: OrgId, threadId: string, attachmentId: string): Promise<Guarded<AttachmentRow | null>>;
   /**
-   * `listThreadAttachments`（#728 D9，右侧栏「材料」）：该线程**已挂到消息**的附件全部
-   * 候选行（`message_id IS NOT NULL`），按 `created_at DESC`。composer 里还没随消息发出的
-   * pending 附件不在此列——那是草稿态，不是这场对话已经产出的材料。与
-   * `ArtifactLandingRepository.listByThread` 同一套分工：这里不做可见性过滤，
-   * 过滤在 application 层的 `resolveVisibility`。
+   * `listThreadAttachments` (#728 D9, right-sidebar "Materials"): all candidate attachment rows
+   * **attached to messages** in this thread (`message_id IS NOT NULL`), ordered by `created_at DESC`.
+   * Pending attachments still in the composer are excluded -- they are drafts, not materials produced
+   * by this conversation. Same division of responsibility as `ArtifactLandingRepository.listByThread`:
+   * no visibility filtering here; filtering happens via `resolveVisibility` in the application layer.
    */
   listSentByThread(orgId: OrgId, threadId: string): Promise<readonly SentAttachmentRow[]>;
 }
 
-/** 已挂到消息上的附件行——`listThreadAttachments` 用，比 `AttachmentRow` 多一个 `messageId`。 */
+/** Attachment row attached to a message -- used by `listThreadAttachments`; adds `messageId` over `AttachmentRow`. */
 export interface SentAttachmentRow extends AttachmentRow {
   readonly messageId: string;
 }
 
-/** DI 令牌——与 `CHAT_MESSAGE_COMMAND_REPOSITORY` 同套，绑定在 kernel.module。 */
+/** DI token -- paired with `CHAT_MESSAGE_COMMAND_REPOSITORY`, bound in `kernel.module`. */
 export const CHAT_ATTACHMENT_COMMAND_REPOSITORY = Symbol("ChatAttachmentCommandRepository");
 
 export interface UploadAttachmentDeps extends ResolveVisibilityDeps {
@@ -96,12 +98,13 @@ export interface UploadAttachmentDeps extends ResolveVisibilityDeps {
   readonly attachmentIds: IdFactory;
   readonly clock: { now(): string };
   /**
-   * F153（V9-b，可选）—— 内容抽取子系统。三者齐备才触发抽取；缺省则只上传+存储（附件仍成功，
-   * 内容不进上下文）。可选是为了不逼每个 uploadAttachment 单测都接一套抽取假件。
+   * F153 (V9-b, optional) -- content extraction subsystem. Extraction triggers only when all three
+   * are provided; if omitted, upload + storage still succeed (content just won't enter context).
+   * Optional so unit tests for `uploadAttachment` do not all need extraction fakes.
    */
   readonly extraction?: AttachmentExtractionStore;
   readonly converter?: AttachmentToMarkdownPort;
-  /** #1560 P1：图片视觉抽取端口。缺省 ⇒ 图片如实落 failed + `visionNotConfigured`（不假装抽到）。 */
+  /** #1560 P1: image vision extraction port. Omitted ⇒ images honestly record `failed` + `visionNotConfigured` (never pretending extraction succeeded). */
   readonly vision?: AttachmentVisionPort;
   readonly executor?: AttachmentExtractionExecutorPort;
 }
@@ -111,9 +114,9 @@ export interface UploadAttachmentInput {
   readonly orgId: OrgId;
   readonly threadId: string;
   readonly filename: string;
-  /** 控制器已核验的权威 MIME（非客户端裸声明）。 */
+  /** Authoritative MIME verified by the controller (not raw client declaration). */
   readonly mime: string;
-  /** 实际接收到的字节。`byteLength` 是权威大小。 */
+  /** Actual received bytes. `byteLength` is the authoritative size. */
   readonly bytes: Uint8Array;
 }
 
@@ -129,7 +132,7 @@ export async function uploadAttachment(
   deps: UploadAttachmentDeps,
   input: UploadAttachmentInput,
 ): Promise<UploadedAttachment> {
-  // ① 写权（与 message-roundtrip 一致：只拒 observer，允许个人对话 null role）
+  // ① Write permission (matches message-roundtrip: reject only observer, allow null role for personal chats)
   const facts = await deps.chat.findThreadFacts(input.orgId, input.threadId);
   if (facts === null) throw new ThreadNotVisibleError();
   const outcome = await resolveVisibility(deps, {
@@ -138,19 +141,19 @@ export async function uploadAttachment(
   if (outcome.kind !== "allow") throw new ThreadNotVisibleError();
   if (outcome.actor.projectRole === "observer") throw new AttachmentUploadError("NO_WRITE_ROLE");
 
-  // ② 大小 + 白名单（纯领域；字节以实际接收为准）
+  // ② Size + allowlist (pure domain; byte size uses actual received bytes)
   const byteLen = input.bytes.byteLength;
   const typeErr = checkAttachmentBytesAndType({ bytes: byteLen, mime: input.mime });
   if (typeErr) throw new AttachmentUploadError(typeErr);
 
-  // ③ 数量（该线程 pending 数）——租户表读经 permission-filter 出门，以本次判定 disclose。
+  // ③ Count (pending count in this thread) -- tenant-table read exits via permission-filter, disclosed with this decision.
   const guardedCount = await deps.attachments.countPendingByThread(input.orgId, input.threadId);
   const disclosedCount = discloseDecided(guardedCount, outcome.base);
   if (!isDisclosed(disclosedCount)) throw new ThreadNotVisibleError();
   const countErr = checkAttachmentCount(disclosedCount.payload);
   if (countErr) throw new AttachmentUploadError(countErr);
 
-  // ④ 先对象存储后落库——存储失败不产生幽灵附件
+  // ④ Object storage before DB -- storage failure produces no ghost attachment
   const id = deps.attachmentIds.next("att");
   const storageRef = `chat-attachments/${input.orgId}/${id}`;
   const createdAt = deps.clock.now();
@@ -169,8 +172,8 @@ export async function uploadAttachment(
     }
   });
 
-  // ⑤ F153：触发内容抽取。**绝不影响上传结果**——附件已持久，抽取 best-effort。
-  //    ≤3MB 内联（内容返回时即就绪）；更大 or 内联遇可重试故障 → 入队 + kick 异步。
+  // ⑤ F153: trigger content extraction. **Must never affect upload result**—attachment is already persisted; extraction is best-effort.
+  //    ≤3MB inline (content ready when upload returns); larger or inline retryable failure → enqueue + kick async.
   await triggerExtraction(deps, input.orgId, id, byteLen);
 
   // Extraction may have synchronously failed on credit admission. Read the persisted
@@ -182,7 +185,7 @@ export async function uploadAttachment(
   return { id, filename: input.filename, mime: input.mime, bytes: byteLen, createdAt, ...extractionState };
 }
 
-/** F153：上传成功后触发抽取，任何抽取侧问题都不得让上传失败（附件已存好）。 */
+/** F153: trigger extraction after a successful upload; no extraction-side issue may fail the upload (attachment is already stored). */
 async function triggerExtraction(
   deps: UploadAttachmentDeps,
   orgId: OrgId,
@@ -190,23 +193,23 @@ async function triggerExtraction(
   byteLen: number,
 ): Promise<void> {
   const { extraction, converter, vision, executor, store } = deps;
-  if (!extraction || !converter || !executor) return; // 未接抽取子系统（部分单测）——跳过。
+  if (!extraction || !converter || !executor) return; // Extraction subsystem not wired (some unit tests)—skip.
   try {
     if (byteLen <= ATTACHMENT_SYNC_EXTRACTION_MAX_BYTES) {
-      // 内联：小文件当场抽，内容上传返回时即就绪。
+      // Inline: extract small files immediately so content is ready when upload returns.
       const outcome = await extractAttachment({ store, extraction, converter, vision }, orgId, attachmentId);
-      if (outcome !== "retry") return; // 终态（extracted/unsupported/failed/gone）
-      // retry（可重试 I/O 故障）→ 回落异步兜底。
+      if (outcome !== "retry") return; // Terminal state (extracted/unsupported/failed/gone)
+      // retry (retryable I/O failure) -> fall back to async processing.
     }
     await extraction.enqueue(orgId, attachmentId);
     executor.kick(orgId);
   } catch {
-    // 抽取触发本身出错——尽力入队让异步兜底，但绝不抛（上传不能因此失败）。
+    // Extraction trigger itself errored—best-effort enqueue for async fallback, never throw (upload must not fail because of this).
     try {
       await extraction.enqueue(orgId, attachmentId);
       executor.kick(orgId);
     } catch {
-      /* 连入队都失败——放弃抽取，附件仍是成功上传的。 */
+      /* Enqueue itself failed—abandon extraction; the attachment upload still succeeded. */
     }
   }
 }

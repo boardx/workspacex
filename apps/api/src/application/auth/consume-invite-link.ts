@@ -1,20 +1,22 @@
 /**
- * 用一条邀请链接进场（F15 的**反向断言面**）。
+ * Enter via an invite link (F15's **reverse assertion surface**).
  *
- * F15 的 `user_visible_behavior` 里有两句只有「用一次」才能被证明的话：
- *   · 「一次性链接被用过即失效且 `invite_link.used_by` 记录使用者与时间」（I-11）
- *   · 「链接可单条撤销或 [重置全部]」——撤销的意义**全部**在于「撤销后再用会失败」
+ * F15's `user_visible_behavior` has two claims that can only be proven by "using it once":
+ *   · "A one-time link becomes invalid once used, and `invite_link.used_by` records the user and timestamp" (I-11)
+ *   · "Links can be revoked individually or via [Reset All]" -- the **entire** point of revoking is that subsequent use fails
  *
- * 一个只写不读的实现能把这两句话演成绿的：签发有行、撤销有 `revoked_at`，
- * 而没有任何东西检查过那两列。所以核销路径属于 F15，**不属于** F16。
+ * A write-only implementation could turn both claims green: issuance inserts a row and revoke
+ * sets `revoked_at`, yet nothing ever checks those two columns. The redemption path therefore
+ * belongs to F15, **not** F16.
  *
- * ## 这里**不**做的事：建 `GuestIdentity` / `project_memberships`
+ * ## What this does **not** do: create `GuestIdentity` / `project_memberships`
  *
- * 免注册进场（UC-1.2 / F16）要做「令牌有效 ∧ 手机号在本场名单内」的四象限判定、
- * 建访客身份、不建账号（I-18/I-19）。那些是 F16。
- * 这里只到「令牌换到一份服务端记录的授予值」为止——**授予值本身**是 F15 的产物，
- * 谁拿它去建什么是下一个 feature 的事。
- * ⇒ 返回 `InviteLinkGrant`，不落任何成员行。写在这里而不是让下一个人从缺口里推断。
+ * Registration-free entry (UC-1.2 / F16) performs the four-quadrant check ("valid token ∧ phone
+ * in this session's roster"), creates a guest identity, and does not create an account (I-18/I-19).
+ * That belongs to F16. This function stops at "exchange token for a server-recorded grant" --
+ * the **grant itself** is F15's output; what to build from it is the next feature's job.
+ * ⇒ Returns `InviteLinkGrant` without inserting any membership row. Stated explicitly here rather
+ * than leaving the next person to infer it from the gap.
  */
 import { USABILITY_REASON_TO_CODE } from "../../domain/auth/invite-link";
 import { OrgAdminError } from "./org-invite-errors";
@@ -26,7 +28,7 @@ export interface ConsumeInviteLinkDeps {
 }
 
 export interface ConsumeInviteLinkUseCaseInput {
-  /** ⚠ `null` / 空串 = 请求里根本没带 `?t=`。见下：那是一个**专门的码**。 */
+  /** ⚠ `null` / empty string = request omitted `?t=` entirely. See below: that has a **dedicated code**. */
   readonly token: string | null;
   readonly principalId: string;
 }
@@ -36,12 +38,12 @@ export async function consumeInviteLink(
   input: ConsumeInviteLinkUseCaseInput,
 ): Promise<InviteLinkGrant> {
   /**
-   * I-10 的另一半：「不带令牌的进场请求一律被拒」。
+   * Other half of I-10: "entry requests without a token are always rejected".
    *
-   * ⚠ 用 `LINK_TOKEN_REQUIRED` 而不是 `INVITE_NOT_FOUND`，理由与 V10 不冲突：
-   *   V10 要挡的是**拿着一枚令牌去试**能不能分辨出「不存在 / 已撤销 / 已用 / 过期」——
-   *   那四种在下面确实合并了。而「你根本没带令牌」不泄露任何关于某枚令牌的信息，
-   *   它泄露的只是调用者自己请求的形状。契约为它单列了一个码，正是这个意思。
+   * ⚠ Uses `LINK_TOKEN_REQUIRED` rather than `INVITE_NOT_FOUND`, which does not conflict with V10:
+   *   V10 prevents someone **probing with a token** from distinguishing "not found / revoked / used / expired" --
+   *   those four are indeed handled below. "You didn't pass a token at all" leaks nothing about
+   *   any token; it only reflects the caller's own request shape. That is why the contract gives it a separate code.
    */
   if (input.token === null || input.token === "") throw new OrgAdminError("LINK_TOKEN_REQUIRED");
 
@@ -54,11 +56,13 @@ export async function consumeInviteLink(
   if (result.ok) return result.grant;
 
   /**
-   * ⚠ 「不存在」与另外三种的**区别在这里就被丢掉**：`not-found` 映射成 `INVITE_NOT_FOUND`，
-   *   而 revoked / expired / used 各有自己的码——契约就是这么分的（E1 说的是
-   *   把三码**渲染**成同一句话，不是把它们合并成同一个码）。
-   *   「不存在」单独一个码不构成探测器：它与「存在但已撤销」返回的都是
-   *   一个不含项目名、组号、任何成员信息的失败，参与者侧看到的字面完全一样。
+   * ⚠ The distinction between "not found" and the other three is **dropped here**: `not-found`
+   *   maps to `INVITE_NOT_FOUND`, while revoked / expired / used each have their own code --
+   *   that is how the contract splits them (E1 says to **render** the three codes as the same
+   *   message, not merge them into one code).
+   *   Having a separate code for "not found" is not an oracle: both "not found" and "exists but
+   *   revoked" return a failure containing no project name, group number, or member info, and
+   *   participants see the exact same message.
    */
   if (result.reason === "not-found") throw new OrgAdminError("INVITE_NOT_FOUND");
   throw new OrgAdminError(USABILITY_REASON_TO_CODE[result.reason]);

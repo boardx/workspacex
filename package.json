@@ -90,6 +90,7 @@
     "test:real-model-config": "node --test scripts/tests/real-model-config.test.mjs",
     "e2e:real-model-smoke": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- bash scripts/real-model-smoke.sh",
     "e2e:real-model-smoke:raw": "pnpm --filter web exec playwright test --config playwright.real-model-smoke.config.ts --project=real-model-pdf",
+    "e2e:real-model-skills-digital-humans": "pnpm exec tsx scripts/e2e/run-real-model-skills-and-digital-humans.ts",
     "shots:chat-main": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- pnpm run shots:chat-main:raw",
     "shots:chat-behavior": "pnpm exec tsx .harness/scripts/with-test-isolation.ts -- pnpm run shots:chat-behavior:raw",
     "shots:chat-behavior:raw": "pnpm --filter web exec playwright test --config playwright.chat-behavior.config.ts",
@@ -128,7 +129,9 @@
     "audit:obsolete-workflows": "node scripts/audit/obsolete-workflows.mjs",
     "audit:chinese-comments": "node scripts/audit/chinese-comments.mjs",
     "audit:chinese-comments:check": "node scripts/audit/chinese-comments.mjs --baseline docs/tech-debt/chinese-comments-baseline.json",
-    "audit:inventory": "node scripts/audit/inventory-report.mjs --write"
+    "audit:inventory": "node scripts/audit/inventory-report.mjs --write",
+    "audit:oss-standalone": "node scripts/audit/verify-oss-standalone.mjs",
+    "e2e:core-modules": "node scripts/e2e/run-core-modules-e2e.mjs"
   },
   "devDependencies": {
     "@pdf-lib/fontkit": "^1.1.1",

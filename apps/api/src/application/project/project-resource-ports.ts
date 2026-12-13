@@ -1,11 +1,13 @@
 /**
- * 项目中枢 B2-S1（#4425）—— 项目资源关联的仓储端口。
+ * Project Hub B2-S1 (#4425) -- Repository port for project resource associations.
  *
- * 一个端口装四件事（读聚合 / 归属校验 / 挂 / 解挂），不拆成两个：它们对着同一张链接表
- * `project_resource_links` 和同一组资源表，拆开只会让「归属校验」这条谓词长出第二份副本。
+ * One port holds all four operations (read aggregate / ownership check / link / unlink) instead of
+ * splitting into two: they all target the same link table `project_resource_links` and the same set
+ * of resource tables, so splitting would only duplicate the ownership-check predicate.
  *
- * 读侧返回 `Guarded<T>`：内容（各资源的标题/状态）只有在用例拿到 `authorize()` 的决策之后
- * 才能 `discloseDecided()` 出来——同 `knowledge-graph/read-project-knowledge.ts` 的形状。
+ * Reads return `Guarded<T>`: content (each resource's title/status) can only be revealed via
+ * `discloseDecided()` after the use case obtains a decision from `authorize()` -- same shape as
+ * `knowledge-graph/read-project-knowledge.ts`.
  */
 import { project as C } from "@repo/contracts";
 import type { z } from "zod";
@@ -17,7 +19,7 @@ export const PROJECT_RESOURCE_REPOSITORY = Symbol("ProjectResourceRepository");
 export type ProjectResourceKind = z.infer<typeof C.ProjectResourceKind>;
 export type ProjectLinkableResourceKind = z.infer<typeof C.ProjectLinkableResourceKind>;
 
-/** 与契约 `ProjectResourceItem` 同形；`linkedAt` 对没有链接行的访谈（在项目里新建）取其自身 `created_at`。 */
+/** Same shape as contract `ProjectResourceItem`; `linkedAt` falls back to `created_at` for interviews created inside the project without a link row. */
 export interface ProjectResourceRow {
   readonly kind: ProjectResourceKind;
   readonly id: string;
@@ -31,21 +33,21 @@ export interface ProjectResourceRow {
 export type LinkResourceOutcome =
   | { readonly kind: "linked" }
   | { readonly kind: "already-linked" }
-  /** 容器不存在（或不在这个组织）。用例把它映成 NO_PROJECT_ROLE——与「没有角色」不可分辨。 */
+  /** Container does not exist (or not in this org). Use case maps this to NO_PROJECT_ROLE -- indistinguishable from "no role". */
   | { readonly kind: "project-not-found" };
 
 export interface ProjectResourcePort {
   /**
-   * 一个项目的全部资源（#4615 起六类：链接表 + 访谈既有的 `project_id`），一次查询。
-   * `null` = 容器不存在（或不在这个组织）；`[]` = 存在但一个资源都没挂。
+   * All resources of a project (six kinds since #4615: link table + existing interview `project_id`), in one query.
+   * `null` = container does not exist (or not in this org); `[]` = exists with no linked resources.
    */
   listProjectResources(orgId: OrgId, projectId: string): Promise<Guarded<readonly ProjectResourceRow[] | null>>;
   /**
-   * 资源存在且 `ownerUserId` 是它的所有者。「不存在」与「不是你的」同一个 `false`——
-   * 契约 `RESOURCE_NOT_FOUND` 的注释逐字：不泄露别人资源的存在性。
+   * Resource exists and `ownerUserId` is its owner. "Does not exist" and "not yours" both return `false` --
+   * per contract `RESOURCE_NOT_FOUND` comment: do not leak the existence of others' resources.
    */
   isOwnedResource(orgId: OrgId, kind: ProjectLinkableResourceKind, resourceId: string, ownerUserId: string): Promise<boolean>;
-  /** 幂等：已挂在**这个**项目上 ⇒ `already-linked`；挂在别的项目上 ⇒ 改挂到这里（`linked`）。 */
+  /** Idempotent: already linked to **this** project => `already-linked`; linked to another project => re-linked here (`linked`). */
   linkResource(input: {
     readonly orgId: OrgId;
     readonly projectId: string;
@@ -53,6 +55,6 @@ export interface ProjectResourcePort {
     readonly resourceId: string;
     readonly linkedBy: string;
   }): Promise<LinkResourceOutcome>;
-  /** 返回是否真的删掉了一行（没挂在这个项目上 ⇒ `false`）。 */
+  /** Returns whether a row was actually deleted (not linked to this project => `false`). */
   unlinkResource(orgId: OrgId, projectId: string, kind: ProjectLinkableResourceKind, resourceId: string): Promise<boolean>;
 }

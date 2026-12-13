@@ -1,44 +1,45 @@
 /**
- * @repo/contracts — 契约束 `segment-engine`（phase-10-live-collaboration-orchestration，F03/F04）
+ * @repo/contracts — contract bundle `segment-engine` (phase-10-live-collaboration-orchestration, F03/F04).
  *
- * ⚠ **契约草案，尚未实现后端**：本文件随 F03/F04 一并实现前**先行落地**，
- *   供 ADR-023 第 ③ 件存在性门控（`lint-third-artifact.mjs`）与后续 sprint 引用；
- *   当前**无 controller 消费它**，`apps/api` 里没有对应路由实现。
- *   来源是 `phases/phase-10-live-collaboration-orchestration/contracts/segment-engine/usecases.md`
- *   （已签核，`design-signoff.md` status: confirmed，2026-08-20 usamshen）——本文件
- *   逐条转写该文档的 `in`/`out`/`err`，不新增未签核的字段。
+ * WARNING: **Draft contract, backend not yet implemented**: landed ahead of F03/F04 implementation
+ * to satisfy the ADR-023 third-artifact existence gate (`lint-third-artifact.mjs`) and downstream
+ * sprint references; no controller currently consumes it and `apps/api` has no route yet.
+ * Derived verbatim from `phases/phase-10-live-collaboration-orchestration/contracts/segment-engine/usecases.md`
+ * (signed off in `design-signoff.md`, status: confirmed, 2026-08-20 usamshen) — no unapproved
+ * fields are added.
  *
- * ## 环节状态单一事实源（domain.md 不变量 1）
- * `listAgendaSegments`/`advanceAgendaSegment`（F963 已接，定义在 `project.ts`）**是**唯一事实源，
- * 本束**不重新声明**这两个操作——直接 `export` 引用，不建同构的第二份类型/操作定义。
- * 本文件只新增一个操作：`getSegmentCountdown`（跨 phase-01 议程束的骨架草案）。
+ * ## Single source of truth for segment state (`domain.md` invariant 1)
+ * `listAgendaSegments`/`advanceAgendaSegment` (wired in F963, defined in `project.ts`) are the
+ * single source of truth. This bundle re-exports them rather than re-declaring isomorphic types or
+ * operations, adding only `getSegmentCountdown` (skeleton draft across the phase-01 agenda bundle).
  */
 import { z } from "zod";
 import { operations as projectOperations, AgendaSegment } from "./project";
 
-/* ── 复用，非新增（domain.md 不变量 1）───────────────────────────── */
+/* ── Reused, not newly defined (domain.md invariant 1) ─────────────── */
 
-/** 编排层状态条必须是这两个操作的另一种渲染，不是重新发起一次查询后得到的第二份状态。 */
+/** Orchestration status bar must render these two operations directly rather than issuing a second query for duplicate state. */
 export const listAgendaSegments = projectOperations.listAgendaSegments;
 export const advanceAgendaSegment = projectOperations.advanceAgendaSegment;
 export { AgendaSegment };
 
-/* ───────────────────────────── 操作 ───────────────────────────── */
+/* ─────────────────────────── Operations ────────────────────────── */
 
 export const operations = {
   listAgendaSegments,
   advanceAgendaSegment,
 
   /**
-   * UC `getSegmentCountdown`（F04，读，**新增，跨 phase-01 议程束**）。
+   * UC `getSegmentCountdown` (F04, read, **new, spans the phase-01 agenda bundle**).
    *
-   * ⚠ **落点未定**（design-signoff.md 硬阻断）：`listAgendaSegments` 目前只返回
-   *   `{title, state}` 一类字段（不含剩余时长），本操作是本束向 phase-01 议程束提出的
-   *   **契约变更请求**，不是 phase-01 已同意的字段——归属最终应长在 `AgendaSegment` 里
-   *   还是本束独立只读端口，需 phase-01 议程束走自己的签核流程确认（本文件先不替它拍板）。
-   * ⚠ 在此之前该字段**不存在**：前端状态条渲染 `＊` 待补契约占位，不发起真实请求
-   *   （domain.md 不变量 3）。本操作本轮仅作为**形状草案**登记，`out` 的字段集随时可能因
-   *   phase-01 的裁决而改变，不构成已确认的契约。
+   * WARNING: **Ownership undecided** (`design-signoff.md` hard blocker): `listAgendaSegments`
+   * currently returns `{title, state}` without remaining duration. This operation is a **contract
+   * change request** toward the phase-01 agenda bundle, not an approved phase-01 field — whether
+   * it belongs on `AgendaSegment` or as a standalone read-only port in this bundle must be decided
+   * through phase-01's own sign-off process.
+   * WARNING: Until then this field **does not exist**: the frontend status bar renders a pending
+   * contract placeholder without issuing a real request (`domain.md` invariant 3). This operation
+   * is registered here only as a **shape draft**; `out` may change based on phase-01's decision.
    */
   getSegmentCountdown: {
     method: "GET",
@@ -55,27 +56,28 @@ export const operations = {
 } as const;
 
 /**
- * ⚠ 本束刻意**没有**的操作/字段：「第X组需介入」pill 的判据。domain.md 不变量 4 逐字
- * 「无判据来源期间不得渲染，不得基于任何猜测规则自造判据冒充真实告警」——这条不变量在
- * 契约文件里的落点就是**不建对应字段**，与 `viewer-role` 束 `KNOWN_CONTRACT_GAPS.V1` 是
- * 同一个判据缺口的两处消费点（同一事实只在这两处各引用一次，不重新声明）。
+ * WARNING: Intentionally omitted operation/field: the basis for the "Group X needs intervention"
+ * pill. Per `domain.md` invariant 4, it must not be rendered while no authoritative signal exists,
+ * and no heuristic alerts may be fabricated — so no field is defined here. This shares the same
+ * gap reference as `KNOWN_CONTRACT_GAPS.V1` in the `viewer-role` bundle.
  */
 export const NO_NEEDS_INTERVENTION_ENDPOINT = true as const;
 
 /**
- * 已知契约缺口（对齐 `materials.ts`/`project.ts` `KNOWN_CONTRACT_GAPS` 惯例，
- * 缺口显式登记而非静默略过）。
+ * Known contract gaps (following the `KNOWN_CONTRACT_GAPS` convention in `materials.ts`/`project.ts`
+ * so gaps are explicitly registered rather than silently omitted).
  */
 export const KNOWN_CONTRACT_GAPS = {
   /**
-   * `getSegmentCountdown` 的最终落点（phase-01 议程契约 vs 本束独立端口）——架构层面待拍板，
-   * 见 design-signoff.md『签核前请重点确认』第二条。
+   * Final ownership of `getSegmentCountdown` (phase-01 agenda contract vs. standalone port in this
+   * bundle) — pending architectural decision; see `design-signoff.md`.
    */
   S1_COUNTDOWN_OWNERSHIP: "见 design-signoff.md『🛑 硬阻断』与『签核前请重点确认』第二条",
   /**
-   * 倒计时重置时机（环节推进后立即重置 vs 下一次轮询才反映）靠 WebSocket 推送还是前端轮询未定。
+   * Countdown reset mechanism (immediate reset on segment advance via WebSocket push vs. next
+   * frontend poll) is undecided.
    */
   S2_COUNTDOWN_RESET_MECHANISM: "见 domain.md『[待定] 未决项』第二条",
-  /** 「第X组需介入」pill 判据全仓无来源，见 domain.md 不变量 4。 */
+  /** No repo-wide basis exists for the "Group X needs intervention" pill; see `domain.md` invariant 4. */
   S3_NEEDS_INTERVENTION_BASIS: "见 domain.md 不变量 4；与 viewer-role 束 KNOWN_CONTRACT_GAPS.V1 同一判据",
 } as const;

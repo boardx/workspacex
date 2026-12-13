@@ -1,7 +1,7 @@
 /**
  * `DeleteAssetFile` (F143) -- `uc-23-3` R7 rule 3 / R12-9, domain I-7.
  *
- * ⚠ **Root-file check happens BEFORE the `editableBy` gate.** "根文件不可删" is not a
+ * ⚠ **Root-file check happens BEFORE the `editableBy` gate.** "Root files are undeletable" is not a
  * permission question -- even the asset's owner cannot delete `SKILL.md` / `AGENT.md`. Gating
  * it behind `editableBy` first would make `ROOT_FILE_UNDELETABLE` unreachable for someone
  * who legitimately CAN edit the asset, which is exactly the population this rule most needs
@@ -52,7 +52,7 @@ export async function deleteAssetFile(
   // I-7 -- checked before editableBy: not deletable by ANYONE, not even the owner.
   if (input.path === directory.rootFile) throw new RootFileUndeletableError();
 
-  const governance = await deps.governance.get(input.assetKind, input.assetId);
+  const governance = await deps.governance.get(input.assetKind, input.assetId, input.orgId);
   if (
     governance !== null &&
     governance.ownerId !== input.userId &&

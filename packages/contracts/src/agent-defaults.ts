@@ -1,20 +1,22 @@
 /**
- * 系统预置 agent 的 stable_name / 显示名——**唯一事实源**。
+ * System preset agent `stable_name` / display names — **single source of truth**.
  *
- * 三处系统预置 agent（`ensure-default-agent.ts` / `ensure-deep-research-agent.ts` /
- * `ensure-image-gen-agent.ts`）各自曾把这两个字符串直接声明在自己文件里。前端需要
- * 「哪个是通用助手」这条事实来挑默认 agent（见下方「为什么需要这个文件」），如果
- * 前端另抄一份字符串常量，就是本仓第六次「同一事实声明在两处」——AGENTS.md 明确点名
- * 这条纪律，这里改成单源：后端三处 `ensure-*.ts` 与前端 `chat-live-message-panel.tsx`
- * 都从这里导入，不各自持有字面量。
+ * The three system preset agents (`ensure-default-agent.ts` / `ensure-deep-research-agent.ts` /
+ * `ensure-image-gen-agent.ts`) previously declared these string constants locally in each file.
+ * The frontend needs to know which agent is the general assistant to pick the default agent
+ * (see "Why this file exists" below). Copying the string constants in the frontend would violate
+ * the single-source-of-truth discipline in AGENTS.md, so this file centralizes them: both the
+ * three backend `ensure-*.ts` files and the frontend `chat-live-message-panel.tsx` import from
+ * here instead of holding duplicate literals.
  *
- * ## 为什么需要这个文件（root cause，2026-08-14 devapp 实测）
- * `getAgentPanel`/`listCapabilities` 的 agent 列表按 `ORDER BY name` 返回（数据库
- * 默认排序规则）。Latin 字母（"Deep Research"）在默认 collation 下排在中文（"通用助手"）
- * 之前，于是"新对话默认选中的 agent"= 数组第一个 = 纯粹按字母顺序偶然选中的
- * "Deep Research"——不是任何人做过的产品决策。Deep Research 是慢速多步的外部调用，
- * 默认选中它会让"发一句话"体验变成长时间卡在"思考中"、看起来像是坏了。
- * 前端据此常量优先选中"通用助手"作为默认 agent，而不是盲选数组第一个。
+ * ## Why this file exists (root cause, observed on devapp 2026-08-14)
+ * `getAgentPanel`/`listCapabilities` returns the agent list sorted by `ORDER BY name` (default DB
+ * collation). Latin letters ("Deep Research") sort before CJK characters (`DEFAULT_AGENT_NAME`) under the
+ * default collation, so picking the first array item as the default agent for a new conversation
+ * accidentally selected "Deep Research" purely by alphabetical order rather than product intent.
+ * Deep Research is a slow multi-step external workflow, making a simple chat message appear stuck
+ * on "thinking". The frontend uses these constants to prefer the general assistant as the default
+ * agent instead of blindly picking index 0.
  */
 export const DEFAULT_AGENT_STABLE_NAME = "default-assistant";
 export const DEFAULT_AGENT_NAME = "通用助手";

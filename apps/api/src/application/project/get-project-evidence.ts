@@ -1,9 +1,12 @@
 /**
- * 项目中枢 B3-T1（#4495）`getProjectEvidence` —— 单条证据回链（从结论的证据锚点跳回原材料）。
+ * Project Hub B3-T1 (#4495) `getProjectEvidence` -- single-evidence backlink (jumping from a
+ * conclusion's evidence anchor back to raw source material).
  *
- * 门同 `listProjectEvidence`（成员含观察者可读；非成员 / 容器不存在 ⇒ NO_PROJECT_ROLE）。
- * 证据不存在或不属于这个项目 ⇒ 同一个 `EVIDENCE_NOT_FOUND`——不泄露别的项目里某个 id 的存在性。
- * 已撤回的单元仍然回（锚点还指着它；界面按 `revoked` 标）。
+ * Same gate as `listProjectEvidence` (members including observers can read; non-member / missing
+ * container ⇒ `NO_PROJECT_ROLE`).
+ * Evidence not found or not belonging to this project ⇒ same `EVIDENCE_NOT_FOUND` -- never leaks
+ * the existence of an id in another project.
+ * Revoked units are still returned (anchors still point to them; UI marks them as `revoked`).
  */
 import { discloseDecided, isDisclosed } from "../security/permission-filter";
 import { redactEvidenceForRole } from "../../domain/project/evidence-redaction";

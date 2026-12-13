@@ -1,3 +1,6 @@
+/**
+ * @internal Test-only in-memory implementation of `RealtimeAsrTicketStore` (0 production wiring in `apps/api/src`; production uses `PgRealtimeAsrTicketStore`).
+ */
 import type { RealtimeAsrTicket, RealtimeAsrTicketStore } from "../../application/recording/personal-realtime-asr";
 
 export class InMemoryRealtimeAsrTicketStore implements RealtimeAsrTicketStore {

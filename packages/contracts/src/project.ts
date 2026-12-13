@@ -284,7 +284,7 @@ export const Project = z
  * ⚠ 刻意**没有**「准备度 %」：口径见 `KNOWN_CONTRACT_GAPS.P6`。
  *   在别处编一个分母就是第二份事实（本仓已因此出过事故：`design-coherence.md:200`）。
  */
-export const ProjectMemberPreview = z.object({ userId: z.string(), displayName: z.string(), avatarArtifactId: z.string().nullable() });
+export const ProjectMemberPreview = z.object({ userId: z.string(), displayName: z.string(), avatarArtifactId: z.string().nullable() }).strict();
 
 export const ProjectListItem = z
   .object({

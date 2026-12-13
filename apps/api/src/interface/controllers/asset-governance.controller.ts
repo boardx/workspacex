@@ -273,9 +273,16 @@ export class AssetGovernanceController {
    * (到期转 `待复核` + 30 天无人复核转 `降级`), still through the one function/route.
    */
   @Post("/review-clocks/scan")
-  async scan(@Body() body: unknown): Promise<ScanReviewClocksResult> {
+  async scan(
+    @CurrentPrincipal() principal: Principal,
+    @Body() body: unknown,
+  ): Promise<ScanReviewClocksResult> {
+    assertPrincipal(principal);
     const input = SCAN_REVIEW_CLOCKS_SCHEMA.parse({ now: (body as { now?: unknown })?.now });
-    return scanReviewClocks({ reviewClocks: this.reviewClocks, governance: this.governance }, { now: input.now });
+    return scanReviewClocks(
+      { reviewClocks: this.reviewClocks, governance: this.governance },
+      { now: input.now, orgId: toOrgId(principal.orgId) },
+    );
   }
 
   /**
@@ -296,7 +303,7 @@ export class AssetGovernanceController {
     const input = GET_ASSET_ORPHAN_STATUS_SCHEMA.parse({ assetKind, assetId });
     return getAssetOrphanStatus(
       { reviewClocks: this.reviewClocks, governance: this.governance, ownerStatus: this.ownerStatus },
-      { assetKind: input.assetKind, assetId: input.assetId },
+      { assetKind: input.assetKind, assetId: input.assetId, orgId: toOrgId(principal.orgId) },
     );
   }
 }
