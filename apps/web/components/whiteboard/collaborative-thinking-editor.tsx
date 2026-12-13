@@ -1301,7 +1301,7 @@ export function CollaborativeThinkingEditor({ stickyDraft, artifactFocus, organi
                 setPendingConnector(origin);
                 const startX = event.clientX;
                 const startY = event.clientY;
-                const onMove = (moveEvent: PointerEvent) => {
+                const onMove = (moveEvent: globalThis.PointerEvent) => {
                   const hostRect = chromeHost.current?.getBoundingClientRect();
                   if (!hostRect) return;
                   const sx = (moveEvent.clientX - hostRect.left - viewport.panX) / viewport.zoom;
@@ -1317,7 +1317,7 @@ export function CollaborativeThinkingEditor({ stickyDraft, artifactFocus, organi
                   );
                   if (hit) setHoveredObjectId(hit.id);
                 };
-                const onUp = (upEvent: PointerEvent) => {
+                const onUp = (upEvent: globalThis.PointerEvent) => {
                   window.removeEventListener("pointermove", onMove);
                   window.removeEventListener("pointerup", onUp);
                   const moved = Math.hypot(upEvent.clientX - startX, upEvent.clientY - startY) >= 6;
