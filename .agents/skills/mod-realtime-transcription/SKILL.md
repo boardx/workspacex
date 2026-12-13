@@ -60,3 +60,5 @@ description: 实时录音、ASR 流式转录、停止收尾和逐字稿持久化
 - 2026-11-05：Chat 语音 `CREDIT_ACCOUNTING_UNAVAILABLE` 不等于余额不足；生产持久回执目录先于 native 毫秒 tariff 校验，须查当前容器与精确 provider/model/unit 费率。#6275 只读实测全18组织缺费率，受控3倍配置+18审计后用户复测恢复；两次真实成功终态仍为 estimated/pending，不能伪称扣费闭环。跨环境须重新核官方地域、live最小CNY档及组织快照，不复制devapp组织ID/价格（PR #6286）。
 
 - 2026-11-06：草稿 VAD 与录音都须用 session.finish 等待 session.finished；已有 final 不能代替尾段完成回执，不能靠吞空缓冲错误修停止。改共用 provider 必须同时跑本地网关兼容：旧网关只允许 manual finish，会使默认草稿停止超时；尾段先于 ACK 返回，无语音也须真实 ACK（issue #6323）。
+
+- 2026-12-14：转录后处理能力（多模板智能总结 + 调用 WorkspaceX Skills + 6 类画布模板生成）严格只消费已落盘 `finalizedText`、永不总结未确认的 `interim` 临时文本；每条摘要必须引用真实 `segmentId + timestampMs` 以防幻觉，并按 `orgId` 隔离 Skill 推荐与 SHA-256 缓存键。落点：`apps/api/src/domain/recording/transcript-summary-engine.ts`、`transcript-skill-canvas-bridge.ts`、`transcript-long-context-guard.ts` 与 `apps/web/components/rec/transcript-synthesis-studio.tsx`；证据：`docs/testing/transcription-synthesis-10-round-benchmark.md`（110/110 PASS）。
