@@ -1,16 +1,17 @@
 /**
- * 纯 Node 入口：只激活 19 个《工作坊模板 A0》+ 本仓新增的 maau，共 20 个 `TemplateSpec` 注册，**不触碰 fabric / mermaid**。
+ * Pure Node entrypoint: registers the 19 Workshop Template A0 specs plus the repository's
+ * `maau` template (20 `TemplateSpec` entries total) without touching `fabric` or `mermaid`.
  *
- * 为什么要单独开一个入口，而不是让调用方 import `../index`：
- *   `src/index.ts` 会 `import './diagrams'`（拉进 er/gantt/... 全部图表插件）并间接触达
- *   `canvas-io` → `fabric`，而 mermaid 的解析路径依赖真实浏览器的 `getBBox`。
- *   后端的模板注册表契约测试（F100）跑在 Node 里，它要的只有「注册了哪些 key」这一条事实。
- *   走这个入口，契约测试就不需要 jsdom、也不需要 fabric 能加载。
+ * Why a separate entrypoint instead of importing `../index`:
+ *   `src/index.ts` imports `./diagrams` (pulling in all diagram plugins) and transitively
+ *   reaches `canvas-io` -> `fabric`, while mermaid parsing relies on browser `getBBox`.
+ *   Backend template-registry contract tests (F100) run in Node and only need the set of
+ *   registered keys; using this entrypoint avoids jsdom and fabric loading.
  *
- * ⚠ 这里**不声明任何 key 字面量**。key 的唯一权威是下面三个模块 + `persona.ts` 的
- *   `registerTemplate({ key: ... })` 调用；本文件只做「把它们激活」这一件事。
- *   `displayName` 也不在这里 —— 它是展示层事实，单点定义在
- *   `packages/contracts/src/canvas.ts` 的 `BUILTIN_CANVAS_TEMPLATES`（O-09 / ADR-100）。
+ * Note: No key literals are declared here. The single source of truth for keys is the
+ * `registerTemplate({ key: ... })` calls in the modules imported below. `displayName` is
+ * also defined at the presentation layer in `BUILTIN_CANVAS_TEMPLATES`
+ * (`packages/contracts/src/canvas.ts`, O-09 / ADR-100).
  */
 import './diagrams/persona';
 import './diagrams/templates-strategy';
@@ -22,12 +23,12 @@ export {
   getTemplate,
   listTemplates,
   registerTemplate,
-  /** `模板: <key>` 围栏 → DiagramModel。纯函数，不需要浏览器（R10 运行环境取舍） */
+  /** Converts a template fence (`<key>`) into a DiagramModel. Pure function, no browser required (R10). */
   templateToModel,
   parseTemplateText,
   missingTemplateFields,
   serializeTemplate,
-  /** 分区名匹配容错（issue #2549），见 template-engine.ts 里的定义与用法。 */
+  /** Fault-tolerant section heading lookup (issue #2549); see template-engine.ts for details. */
   lookupSectionItems,
 } from './diagrams/template-engine';
 export type { TemplateSpec, TemplateSection, ParsedTemplateText } from './diagrams/template-engine';

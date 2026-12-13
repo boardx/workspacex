@@ -1,33 +1,37 @@
 /**
- * 把随包的 7.5 GB 模型导入 Ollama 存储时，**说清楚还要多久**（#3872 维度 2）。
+ * Report accurate remaining time when importing the bundled 7.5 GB models into Ollama's store
+ * (#3872 dim 2).
  *
- * ## 改之前是什么样
+ * ## What it looked like before
  *
- * `importModels` 是一个同步阻塞的拷贝循环：新机器第一次启动时它要搬 7.5 GB，
- * 期间**一个字都不说**，进度页停在上一条日志上。评分卡对「首次运行与重资源就绪」
- * 的 9 分判据第一句就是「全程确定性百分比 + 剩余时间」，7 分那一档写的正是
- * 「有进度条但是转圈」——我们连转圈都没有。
+ * `importModels` was a synchronous blocking copy loop: on first launch of a new machine it moved
+ * 7.5 GB in **complete silence**, leaving the progress screen frozen on the previous log line.
+ * The scorecard's 9/10 bar for "first run & heavy resource readiness" starts with "deterministic
+ * percentage + ETA throughout", whereas 7/10 is "spinner disguised as a progress bar" — and we did
+ * not even have a spinner.
  *
- * 而且原来的判据是**只比文件大小**：
+ * Worse, the skip check only compared **file size**:
  *
  * ```ts
  * if (existsSync(dst) && statSync(dst).size === statSync(src).size) return false;
  * ```
  *
- * 同一个模块的头注却写着「skipping blobs that are already there (**same digest = same bytes**)」。
- * blob 的文件名**就是它的 sha256**，摘要一直躺在那里没人用。大小相同而内容不同的 blob
- * （拷到一半被断电、磁盘坏块）会被当成「已经有了」跳过，然后 Ollama 拿到一个能通过
- * 我们检查、却加载不出来的模型。这是本仓记过的那一类：**注释承诺了代码没做的事**。
+ * Yet the same module's header claimed "skipping blobs that are already there (**same digest =
+ * same bytes**)". The blob's filename **is its sha256**, sitting right there unused. A blob with
+ * the right size but corrupted bytes (mid-copy power loss, bad sector) was skipped as "already
+ * present", handing Ollama a model that passed our check yet failed to load — a classic case of
+ * **comments promising behavior the code did not implement**.
  *
- * ## 这里做三件
+ * ## Three things done here
  *
- * 1. **先数清楚再搬**：`planImport` 把要拷的 blob 和总字节数算出来，于是百分比是
- *    确定性的，不是转圈；剩余时间由已用时间和已搬字节外推。
- * 2. **边拷边算 sha256**：一趟流式拷贝同时算摘要，拷完与文件名里的摘要比对，
- *    对不上就删掉重来。一趟完成，不额外读一遍 7.5 GB。
- * 3. **先写 `.part` 再改名**：改名在同一文件系统上是原子的，所以**中途被杀不会留下
- *    一个大小正好、内容残缺的 blob**——这正是原来那条只比大小的判据看不出来的东西，
- *    也是「可续传」在这里的真实含义：没搬完的永远不会被下一次当成搬完了。
+ * 1. **Count before copying**: `planImport` totals all blobs and bytes up front so progress is
+ *    deterministic rather than a spinner, and ETA extrapolates from elapsed time and bytes copied.
+ * 2. **Hash while streaming**: compute sha256 in the same streaming pass and compare against the
+ *    digest in the filename; delete and fail on mismatch. Single pass, no second 7.5 GB read.
+ * 3. **Write `.part` then atomic rename**: rename on the same filesystem is atomic, so **being
+ *    killed mid-copy never leaves a same-size, half-written blob** — the exact failure mode a
+ *    size-only check misses, and what "resumable" means here: an incomplete blob is never mistaken
+ *    for a complete one on the next run.
  */
 import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream, existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
@@ -36,32 +40,33 @@ import { pipeline } from "node:stream/promises";
 import { dirname } from "node:path";
 
 export interface ImportProgress {
-  /** 正在搬哪个模型，给用户看的名字。 */
+  /** Name of the model currently being copied, for user display. */
   readonly model: string;
   readonly bytesDone: number;
   readonly bytesTotal: number;
   readonly blobsDone: number;
   readonly blobsTotal: number;
-  /** 剩余秒数；样本还不够时是 null——**不要编一个数字**。 */
+  /** Remaining seconds; null when sample size is too small — **do not fabricate a number**. */
   readonly etaSeconds: number | null;
 }
 
 /**
- * 剩余时间。
+ * Estimated remaining time in seconds.
  *
- * 刚开始的几百毫秒里外推出来的数字会在「3 秒」和「4 分钟」之间乱跳，比不显示更糟
- * （评分卡的尺子那一节：进度条 2 秒起、5 秒必须——说的是进度条，不是抖动的假预测）。
- * 所以样本不足时返回 null，由界面显示「正在估算」。
+ * In the first few hundred milliseconds, extrapolated ETAs jump wildly between "3 s" and "4 min",
+ * which is worse than showing nothing (the scorecard rule — progress bar by 2 s, mandatory by 5 s —
+ * is about progress visibility, not jittery fake estimates). Return null until enough data is
+ * collected so the UI can show "estimating".
  */
 export function etaSeconds(bytesDone: number, bytesTotal: number, elapsedMs: number): number | null {
-  if (bytesDone <= 0 || elapsedMs < 1_000) return null;          // 不足 1 秒不外推
+  if (bytesDone <= 0 || elapsedMs < 1_000) return null;          // Do not extrapolate before 1 s
   if (bytesDone >= bytesTotal) return 0;
   const bytesPerMs = bytesDone / elapsedMs;
   if (bytesPerMs <= 0) return null;
   return Math.round((bytesTotal - bytesDone) / bytesPerMs / 1000);
 }
 
-/** 「1.2 GB」这种，给人看的。 */
+/** Human-readable byte size (e.g. "1.2 GB"). */
 export function humanBytes(n: number): string {
   if (n < 1024) return `${n} B`;
   const u = ["KB", "MB", "GB", "TB"];
@@ -71,7 +76,7 @@ export function humanBytes(n: number): string {
   return `${v < 10 ? v.toFixed(1) : Math.round(v)} ${u[i]}`;
 }
 
-/** 「还要 3 分 20 秒」，null 时说「正在估算」。 */
+/** Human-readable ETA (e.g. "about 3m 20s"), or "estimating" when null. */
 export function humanEta(seconds: number | null): string {
   if (seconds === null) return "正在估算";
   if (seconds <= 0) return "就好";
@@ -81,19 +86,21 @@ export function humanEta(seconds: number | null): string {
   return s === 0 ? `还要约 ${m} 分` : `还要约 ${m} 分 ${s} 秒`;
 }
 
-/** blob 文件名里的摘要：`sha256-abc…` → `abc…`；不是这个形状就返回 null。 */
+/** Extract hex digest from a blob filename (`sha256-abc…` → `abc…`); returns null if it does not match. */
 export function digestFromBlobPath(path: string): string | null {
-  // ⚠ 两种分隔符都认。只认 `/` 时，Windows 路径在这里返回 null——调用方把 null 当「不是
-  //   blob，不用核对」，于是**摘要校验被整个跳过、坏掉的 blob 照单全收**（windows-latest 实测）。
+  // ⚠ Accept both path separators. Matching only `/` returns null for Windows paths — callers
+  //   treat null as "not a blob, skip check", which **skips digest verification entirely and
+  //   accepts corrupted blobs** (observed on windows-latest).
   const m = /(?:^|[\\/])sha256-([0-9a-f]{64})$/.exec(path);
   return m === null ? null : (m[1] ?? null);
 }
 
 /**
- * 一趟流式拷贝 + 校验 + 原子改名。
+ * Single-pass streaming copy + digest verification + atomic rename.
  *
- * 返回 false 表示目标已经存在且**摘要正确**，什么都没做。
- * 校验失败会抛——把一个坏 blob 留在存储里，比启动失败难查得多。
+ * Returns false if the destination already exists and is valid (no work done).
+ * Throws on verification failure — leaving a corrupted blob in the store is far harder to debug
+ * than failing startup.
  */
 export async function copyBlobVerified(
   src: string,
@@ -102,8 +109,8 @@ export async function copyBlobVerified(
 ): Promise<boolean> {
   const want = digestFromBlobPath(dst);
   if (existsSync(dst)) {
-    // 默认只比大小（每次启动重算 7.5 GB 的 sha256 要几十秒，代价不合理）；
-    // 真要较真时 verifyExisting 打开——恢复流程和自检会用。
+    // Compare size only by default (re-hashing 7.5 GB on every startup takes tens of seconds);
+    // enable `verifyExisting` for strict checks in restore and self-check flows.
     if (opts.verifyExisting === true && want !== null) {
       if (await sha256File(dst) === want) return false;
       rmSync(dst, { force: true });
@@ -118,10 +125,12 @@ export async function copyBlobVerified(
   rmSync(part, { force: true });
   const hash = createHash("sha256");
   /*
-    ⚠ 不要写成 `rs.on("data", …)` 之后再 `pipeline(rs, ws)`：挂上 data 监听会让可读流
-      立刻进入流动模式，在 pipeline 把下游接上之前就开始吐数据，**前几块可能丢掉**。
-      丢块的后果在这里恰好是「摘要对不上」，会被当成源文件损坏——一个查起来很贵的假故障。
-      所以计数和算摘要都放在管道中间的 Transform 里，数据只走一条路。
+    ⚠ Do NOT attach `rs.on("data", …)` before `pipeline(rs, ws)`: attaching a `data` listener
+      immediately switches the readable stream into flowing mode and starts emitting chunks before
+      `pipeline` connects the writable side, **potentially dropping the first chunks**. Dropped
+      chunks surface here as a digest mismatch and look like a corrupted source file — an expensive
+      false alarm. Keep byte counting and hashing inside a Transform in the pipeline so data flows
+      through a single path.
   */
   const tap = new Transform({
     transform(chunk: Buffer, _enc, cb) {
@@ -137,7 +146,7 @@ export async function copyBlobVerified(
       rmSync(part, { force: true });
       throw new Error(`随包模型文件损坏：${src} 的内容校验不通过（期望 ${want.slice(0, 12)}…，实际 ${got.slice(0, 12)}…）`);
     }
-    renameSync(part, dst);   // 同一文件系统上原子：要么没有，要么是完整的
+    renameSync(part, dst);   // Atomic on the same filesystem: either absent or complete
     return true;
   } catch (e) {
     rmSync(part, { force: true });

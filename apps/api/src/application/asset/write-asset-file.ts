@@ -68,7 +68,7 @@ export async function writeAssetFile(
   if (directory === null) throw new AssetNotFoundError();
 
   // ① editableBy gate -- server-side, independent of whatever the UI renders (uc-23-3 E7).
-  const governance = await deps.governance.get(input.assetKind, input.assetId);
+  const governance = await deps.governance.get(input.assetKind, input.assetId, input.orgId);
   if (
     governance !== null &&
     governance.ownerId !== input.userId &&

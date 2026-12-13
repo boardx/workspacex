@@ -52,7 +52,7 @@ export async function deleteAssetFile(
   // I-7 -- checked before editableBy: not deletable by ANYONE, not even the owner.
   if (input.path === directory.rootFile) throw new RootFileUndeletableError();
 
-  const governance = await deps.governance.get(input.assetKind, input.assetId);
+  const governance = await deps.governance.get(input.assetKind, input.assetId, input.orgId);
   if (
     governance !== null &&
     governance.ownerId !== input.userId &&

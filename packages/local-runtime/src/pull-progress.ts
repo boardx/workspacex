@@ -1,14 +1,13 @@
 /**
- * 拉模型时把进度说出来——首次启动最长的一段等待，不能是一块不动的屏幕。
+ * Surface model pull progress — the longest wait on first startup must not be a frozen screen.
  *
- * 2026-09-22 用户实测：首次启动停在「检查本地模型」七分钟，屏幕上没有任何东西在变，
- * 用户的原话是「这个正常吗？」。那一次的根因（多拉了一个用不上的 2.6 GB 模型）已经修掉，
- * 但**拉取本身仍然要好几分钟**——第一次装机必然要下三个多 GB 的聊天模型。
- * 一个正常的 app 在这种时候会告诉你下到哪儿了。
+ * User test 2026-09-22: first startup sat on "checking local models" for 7 minutes with nothing
+ * changing on screen; the user asked "is this normal?". The root cause of that run (pulling an
+ * unused 2.6 GB model) was fixed, but **pulling still takes several minutes** — a fresh install
+ * must download a 3+ GB chat model. A decent app tells you how far along it is.
  *
- * `ollama pull` 的 CLI 输出是给终端看的（回车重绘同一行），解析它不稳当；
- * `POST /api/pull` 的 NDJSON 流才是给程序看的那一份，字段是
- * `{status, digest?, total?, completed?}`。
+ * `ollama pull` CLI output is terminal-oriented (CR overwrites), making it fragile to parse;
+ * `POST /api/pull` streams NDJSON meant for programs: `{status, digest?, total?, completed?}`.
  */
 
 export interface PullProgress {
@@ -17,7 +16,7 @@ export interface PullProgress {
   readonly totalBytes: number | null;
 }
 
-/** NDJSON 的一行 → 进度。认不出来的行返回 null（Ollama 会夹杂纯状态行）。 */
+/** Parse one NDJSON line into progress; returns null for unrecognized lines (Ollama emits status-only lines). */
 export function parsePullLine(line: string): PullProgress | null {
   const t = line.trim();
   if (t === "") return null;
@@ -39,8 +38,8 @@ export function parsePullLine(line: string): PullProgress | null {
 const GB = 1024 ** 3;
 
 /**
- * 进度行的文案。**没有总量时不编一个百分比**——Ollama 在 manifest 阶段就没有 total，
- * 那时候说「0%」是假的，说「正在获取清单」是真的。
+ * Format a progress line. **Never fabricate a percentage without a total** — Ollama omits `total`
+ * during the manifest phase; saying "0%" then is false, while reporting the status is honest.
  */
 export function describePull(model: string, p: PullProgress): string {
   if (p.totalBytes !== null && p.totalBytes > 0 && p.completedBytes !== null) {
@@ -50,10 +49,10 @@ export function describePull(model: string, p: PullProgress): string {
   return `[ollama] 拉取 ${model}：${p.status}`;
 }
 
-/** 两条进度行之间的最小间隔：日志是给人看的，一秒刷几十行等于没写。 */
+/** Minimum interval between progress log lines: logs are for humans, and dozens of lines/sec is noise. */
 export const PULL_LOG_INTERVAL_MS = 1500;
 
-/** 该不该把这一条写进日志：内容变了且间隔到了，或者这是最后一条。 */
+/** Whether to log this update: content changed and interval elapsed (or first line). */
 export function shouldLogPull(
   prev: { readonly text: string; readonly at: number } | null,
   text: string,
@@ -66,8 +65,8 @@ export function shouldLogPull(
 }
 
 /**
- * 走 `POST /api/pull` 的流式拉取，边拉边把进度交给 `log`。
- * 返回拉取是否成功；失败时把最后一条状态一并带出，调用方决定怎么报。
+ * Stream a model pull via `POST /api/pull`, forwarding throttled progress to `log`.
+ * Returns whether the pull succeeded; on failure includes the last status for callers to report.
  */
 export async function pullModelWithProgress(
   ollamaUrl: string,
@@ -92,7 +91,7 @@ export async function pullModelWithProgress(
   let buf = "";
   let last: { text: string; at: number } | null = null;
   let lastStatus = "";
-  let pending: string | null = null;   // 被节流挡下来的最后一条，收尾时补写
+  let pending: string | null = null;   // Last throttled line, flushed at the end
   try {
     for (;;) {
       const { done, value } = await reader.read();
@@ -111,10 +110,10 @@ export async function pullModelWithProgress(
           last = { text, at: now };
           pending = null;
         } else if (p.status !== "success" && (last === null || last.text !== text)) {
-          // 节流挡下来的这一条不能就这么丢：它可能正好是拉取结束前的最后一次进度，
-          // 丢了它，日志里最后看到的就是一个偏旧的百分比。
-          // 但 `success` 不算进度——让它进 pending 会把真正的最后一条百分比顶掉，
-          // 用户看到的收尾变成「…：success」而不是「…100%（3.1/3.1 GB）」。
+          // Do not drop the last throttled line: it may be the final progress before completion,
+          // and dropping it leaves a stale percentage in the log.
+          // Exclude `success` from `pending`, otherwise it overwrites the final "100% (3.1/3.1 GB)"
+          // line with a bare "...: success".
           pending = text;
         }
       }
@@ -122,7 +121,7 @@ export async function pullModelWithProgress(
   } catch (e) {
     return { ok: false, detail: e instanceof Error ? e.message : String(e) };
   }
-  // Ollama 成功收尾时最后一条是 status: "success"。收不到它就是没拉完。
+  // Ollama ends a successful pull with status: "success". Missing it means incomplete.
   if (lastStatus !== "success") {
     if (pending !== null) log(pending);
     return { ok: false, detail: lastStatus || "流意外结束" };

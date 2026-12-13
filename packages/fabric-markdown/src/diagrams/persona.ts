@@ -1,7 +1,7 @@
 /**
  * User-persona workshop template, expressed as a TemplateSpec on the shared
  * canvas-template engine (see template-engine.ts for syntax & semantics).
- * The ```persona fence is an alias for `模板: persona` in a ```canvas fence.
+ * The ```persona fence is an alias for the `persona` template in a ```canvas fence.
  */
 import {
   registerTemplate,

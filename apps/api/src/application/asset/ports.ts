@@ -106,8 +106,8 @@ export interface AssetGovernanceRecord {
 
 export interface AssetGovernanceRepository {
   /** `null` = no governance has ever been set for this (kind, assetId) -- not a default value. */
-  get(assetKind: AssetKind, assetId: string): Promise<AssetGovernanceRecord | null>;
-  set(assetKind: AssetKind, assetId: string, governance: AssetGovernanceRecord): Promise<void>;
+  get(assetKind: AssetKind, assetId: string, orgId?: OrgId): Promise<AssetGovernanceRecord | null>;
+  set(assetKind: AssetKind, assetId: string, governance: AssetGovernanceRecord, orgId?: OrgId): Promise<void>;
 }
 
 export const ASSET_GOVERNANCE_REPOSITORY = Symbol("AssetGovernanceRepository");
@@ -134,7 +134,7 @@ export const ASSET_GOVERNANCE_REPOSITORY = Symbol("AssetGovernanceRepository");
  */
 export interface AssetGateStatusPort {
   /** `true` = at least one landing-check verdict for this asset is currently blocking (I-5). */
-  hasBlockingGate(assetKind: AssetKind, assetId: string): Promise<boolean>;
+  hasBlockingGate(assetKind: AssetKind, assetId: string, orgId?: OrgId): Promise<boolean>;
 }
 
 export const ASSET_GATE_STATUS_PORT = Symbol("AssetGateStatusPort");
@@ -162,12 +162,12 @@ export const ASSET_GATE_STATUS_PORT = Symbol("AssetGateStatusPort");
  */
 export interface ReviewClockRepository {
   /** `null` = no clock has ever been recorded for this (kind, assetId) -- i.e. never published. */
-  get(assetKind: AssetKind, assetId: string): Promise<ReviewClockRecord | null>;
-  save(record: ReviewClockRecord): Promise<void>;
+  get(assetKind: AssetKind, assetId: string, orgId?: OrgId): Promise<ReviewClockRecord | null>;
+  save(record: ReviewClockRecord, orgId?: OrgId): Promise<void>;
   /** Every clock currently in `active` state, across all assets in scope for this repository. */
-  listActive(): Promise<readonly ReviewClockRecord[]>;
+  listActive(orgId?: OrgId): Promise<readonly ReviewClockRecord[]>;
   /** Every clock currently in `pending-review` state -- F139's T2 sweep input. */
-  listPendingReview(): Promise<readonly ReviewClockRecord[]>;
+  listPendingReview(orgId?: OrgId): Promise<readonly ReviewClockRecord[]>;
 }
 
 export const REVIEW_CLOCK_REPOSITORY = Symbol("ReviewClockRepository");
@@ -207,7 +207,7 @@ export const ASSET_RUNTIME_LOADER_PORT = Symbol("AssetRuntimeLoaderPort");
  */
 export interface AssetOwnerStatusPort {
   /** `true` = the owner's org account has been deactivated (uc-23-6 E1). */
-  isOwnerDeactivated(ownerId: string): Promise<boolean>;
+  isOwnerDeactivated(ownerId: string, orgId?: OrgId): Promise<boolean>;
 }
 
 export const ASSET_OWNER_STATUS_PORT = Symbol("AssetOwnerStatusPort");

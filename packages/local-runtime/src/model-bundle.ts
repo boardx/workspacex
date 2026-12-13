@@ -11,9 +11,9 @@
  * already there. Ollama reads the manifests directory on every list/pull, so an imported model
  * is visible without a restart.
  *
- * ⚠ 这段头注原来写着跳过的判据是「same digest = same bytes」，而代码里只比了文件大小。
- *   真正按摘要校验、带确定性进度、可被中断而不留残片的拷贝在 `model-import.ts` 里，
- *   `importModels` 现在走那条路（#3872 维度 2）。
+ * ⚠ This header previously claimed skipping used "same digest = same bytes", whereas the code
+ *   only compared file sizes. Digest-verified copying with deterministic progress and atomic
+ *   interruption safety now lives in `model-import.ts`, which `importModels` uses (#3872 dim 2).
  */
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
@@ -81,8 +81,8 @@ export function listModels(store: string): string[] {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
       const p = join(dir, e.name);
       if (e.isDirectory()) walk(p);
-      // 模型名是 Ollama 的逻辑名，永远用 `/`；Windows 上 relative() 给的是 `\`，
-      // 不换就成了 `qwen3.5\4b`，后面按名字找 manifest 全部 ENOENT（windows-latest 实测）。
+      // Model refs are logical Ollama names and always use `/`; on Windows `relative()` returns `\`,
+      // which would produce `qwen3.5\4b` and cause ENOENT on subsequent manifest lookups (observed on windows-latest).
       else refs.push(relative(root, p).split(sep).join("/").replace(/\/([^/]+)$/, ":$1"));
     }
   };
@@ -90,7 +90,7 @@ export function listModels(store: string): string[] {
   return refs.sort();
 }
 
-/** 一次导入要搬什么——**先数清楚**，百分比才是确定性的而不是转圈。 */
+/** What an import will copy — **count up front** so progress is deterministic rather than a spinner. */
 export interface ImportPlan {
   readonly items: readonly { readonly ref: string; readonly digest: string; readonly src: string; readonly dst: string; readonly size: number }[];
   readonly models: readonly string[];
@@ -119,8 +119,9 @@ export function planImport(bundle: string, store: string): ImportPlan {
  * Copy the bundle's models into `store` (the directory the running Ollama serves from).
  * Returns what was actually imported; models whose manifest already exists are left alone.
  *
- * 进度按**字节**报，不按文件个数：一个模型的 blob 大小差着三四个数量级，
- * 按个数报会出现「3/4 已完成」然后卡住两分钟——那正是 7 分档「进度条但是转圈」的观感。
+ * Progress is reported by **bytes**, not file count: blob sizes in a model span 3–4 orders of
+ * magnitude, so file-count progress shows "3/4 done" and then stalls for two minutes — the exact
+ * "progress bar that feels like a spinner" anti-pattern.
  */
 export async function importModels(
   bundle: string,
@@ -136,7 +137,7 @@ export async function importModels(
   const emit = (ref: string, force: boolean): void => {
     if (opts.onProgress === undefined) return;
     const t = now();
-    if (!force && t - lastEmit < 200) return;     // 每秒五次足够，再密只是烧 CPU
+    if (!force && t - lastEmit < 200) return;     // 5 updates/sec is plenty; faster just burns CPU
     lastEmit = t;
     opts.onProgress({
       model: ref,

@@ -1132,16 +1132,12 @@ import { PgAssetFileRepository } from "./infrastructure/asset/pg-asset-file-repo
 // header for why this delegates straight to the same `AssetFileRepository`.
 import { DirectoryBackedAssetRuntimeLoader } from "./infrastructure/asset/directory-backed-asset-runtime-loader";
 import { AssetDirectoryController } from "./interface/controllers/asset-directory.controller";
-// F134 (asset-governance bundle): the six-kind-uniform governance config screen (`uc-23-4` R3) --
-// `GetAssetGovernance` / `SetAssetGovernance`. No persisted store exists yet for this shape
-// across all six AssetKinds (AG1), so this is in-memory -- see the repository's header for why.
-import { InMemoryAssetGovernanceRepository } from "./infrastructure/asset/in-memory-asset-governance-repository";
-// F138: in-memory (no persisted store for review clocks yet) -- see the repository's class header.
-import { InMemoryReviewClockRepository } from "./infrastructure/asset/in-memory-review-clock-repository";
-// F137: `PublishAsset`'s `GATE_NOT_PASSED` seam -- see `application/asset/ports.ts`'s
-// `AssetGateStatusPort` header for why phase-1 wires an always-"no blocking gate" stand-in.
-import { AlwaysPassingAssetGateStatus } from "./infrastructure/asset/always-passing-asset-gate-status";
-import { AlwaysActiveAssetOwnerStatus } from "./infrastructure/asset/always-active-asset-owner-status";
+// TD-012 (#8248): durable PostgreSQL adapters for asset governance metadata, review clocks,
+// landing-gate verdicts, and org-membership-backed owner status.
+import { PgAssetGovernanceRepository } from "./infrastructure/asset/pg-asset-governance-repository";
+import { PgReviewClockRepository } from "./infrastructure/asset/pg-review-clock-repository";
+import { PgAssetGateStatus } from "./infrastructure/asset/pg-asset-gate-status";
+import { PgAssetOwnerStatus } from "./infrastructure/asset/pg-asset-owner-status";
 import { AssetGovernanceController } from "./interface/controllers/asset-governance.controller";
 // #463 (canvas bundle): the template registry's HTTP boundary. `domain/canvas/` has existed
 // since F100/F101 with 18 green test files; nothing served it, and no table stored a
@@ -3326,16 +3322,24 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
       useFactory: (db: DatabasePort) => new PgAssetFileRepository(db, new FixtureAssetFileRepository()),
       inject: [DATABASE_PORT],
     },
-    // F134: in-memory (no persisted store across all six AssetKinds yet, AG1) -- see the
-    // repository's class header for why.
-    { provide: ASSET_GOVERNANCE_REPOSITORY, useFactory: () => new InMemoryAssetGovernanceRepository() },
-    // F137: always-"no blocking gate" (the six gates themselves stay in phase-2, Q-0) -- see
-    // the class header for why.
-    { provide: ASSET_GATE_STATUS_PORT, useFactory: () => new AlwaysPassingAssetGateStatus() },
-    // F138: in-memory (no persisted store for review clocks yet) -- see the repository's class
-    // header. Shared by PublishAsset (writes the initial clock), ReviewAsset, GetReviewClock,
-    // and ScanReviewClocks.
-    { provide: REVIEW_CLOCK_REPOSITORY, useFactory: () => new InMemoryReviewClockRepository() },
+    // TD-012 (#8248): durable PostgreSQL-backed asset governance repository.
+    {
+      provide: ASSET_GOVERNANCE_REPOSITORY,
+      useFactory: (db: DatabasePort) => new PgAssetGovernanceRepository(db),
+      inject: [DATABASE_PORT],
+    },
+    // TD-012 (#8248): durable PostgreSQL-backed landing-gate verdict reader.
+    {
+      provide: ASSET_GATE_STATUS_PORT,
+      useFactory: (db: DatabasePort) => new PgAssetGateStatus(db),
+      inject: [DATABASE_PORT],
+    },
+    // TD-012 (#8248): durable PostgreSQL-backed review clock repository.
+    {
+      provide: REVIEW_CLOCK_REPOSITORY,
+      useFactory: (db: DatabasePort) => new PgReviewClockRepository(db),
+      inject: [DATABASE_PORT],
+    },
     // F143: delegates to the SAME `AssetFileRepository` instance -- see the class header for
     // why this is I-6's actual fix, not a shortcut.
     {
@@ -3343,9 +3347,12 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
       useFactory: (assets: AssetFileRepository) => new DirectoryBackedAssetRuntimeLoader(assets),
       inject: [ASSET_FILE_REPOSITORY],
     },
-    // F140: no "deactivated account" signal exists in this org model yet -- see the class
-    // header for why this always answers "still active".
-    { provide: ASSET_OWNER_STATUS_PORT, useFactory: () => new AlwaysActiveAssetOwnerStatus() },
+    // TD-012 (#8248): org_memberships-backed owner status check.
+    {
+      provide: ASSET_OWNER_STATUS_PORT,
+      useFactory: (db: DatabasePort) => new PgAssetOwnerStatus(db),
+      inject: [DATABASE_PORT],
+    },
     // F124：独立 provider，见 `pg-project-archive-repository.ts` 文件头。
     {
       provide: PROJECT_ARCHIVE_REPOSITORY,
