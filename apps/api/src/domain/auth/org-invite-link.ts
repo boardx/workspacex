@@ -1,22 +1,22 @@
 /**
- * 组织共享邀请链接的域规则（shared-invite-links delta）—— 纯函数，没有库、没有 HTTP。
+ * Domain rules for shared organization invite links (shared-invite-links delta) -- pure functions,
+ * no DB or HTTP.
  *
- * 与 `org-invite.ts`（单人邀请）的分工：historical review predicates live there——
- * 「邀一个 admin 要双人复核」与「建一条 admin 级共享链接要双人复核」是**同一条不变量
- * （O-28⑥）的两个适用点**，判据（被授予的角色）也相同，第二份 `role === "admin"`
- * 就是第二处规则声明点。
+ * Division of responsibilities with `org-invite.ts` (single-person invite): historical review
+ * predicates live there — "inviting an admin requires dual review" and "creating an admin-level
+ * shared link requires dual review" are two application points of the same invariant (O-28 #6)
+ * with the same predicate (granted role), so avoid duplicating `role === "admin"` here.
  *
- * 这里**没有**「激活」（同 org-invite.ts 文件头的理由：I-1 是事务的性质，纯函数托不住），
- * 也没有「配额」（数座位是仓储在锁里做的事）。
+ * Activation (transactional I-1) and seat quotas (locked in repository) deliberately do not live here.
  */
 import { createHash, randomBytes } from "node:crypto";
 
 
 /**
- * 有效期三档 → 毫秒（拍板①②）。**全仓唯一一份**——契约 `OrgInviteLinkExpiry` 声明
- * 档位集合，这里声明每档的时长；前端只显示档位标签，不算日期。
- * 与 `ORG_INVITE_LINK_VALIDITY_MS`（单人邀请 7 天，OA3 已裁域常量为单一事实源）
- * 同一处置：SQL 里没有对应的 DEFAULT interval，`expires_at` 由应用层算好再写库。
+ * Three validity tiers -> milliseconds (decisions #1/#2). Single source of truth across the repo:
+ * contract `OrgInviteLinkExpiry` declares the tier set, and this map declares each tier's duration;
+ * the frontend only renders tier labels and never computes dates. Same pattern as
+ * `ORG_INVITE_LINK_VALIDITY_MS` (7-day single invite): no SQL DEFAULT interval; application computes `expires_at`.
  */
 export const ORG_INVITE_LINK_EXPIRY_MS = {
   "1d": 1 * 24 * 60 * 60 * 1000,
@@ -27,41 +27,40 @@ export const ORG_INVITE_LINK_EXPIRY_MS = {
 export type OrgInviteLinkExpiryKind = keyof typeof ORG_INVITE_LINK_EXPIRY_MS;
 
 /**
- * 链接令牌。**这一枚是长期有效的秘密**——持有它即可（在过期/上限内）成为组织成员。
- * 256 位 CSPRNG，base64url，与 `newOrgInviteToken` 同规格同理由。
+ * Link token. Long-lived secret — holding it grants org membership until expiry/exhaustion.
+ * 256-bit CSPRNG, base64url (same spec/rationale as `newOrgInviteToken`).
  */
 export function newOrgInviteLinkToken(): string {
   return randomBytes(32).toString("base64url");
 }
 
 /**
- * 令牌落库形态：sha-256 十六进制。**明文不落库**（delta contract.md 对照表）——
- * 单人 token 一次性短命，共享链接长期有效，同样一次 DB 泄露给出的东西完全不同。
- * 不加盐不拉伸：这是 256 位随机值不是人类口令，暴力面在 2^256 上，慢哈希只会
- * 把每次激活的查找变贵而不增加任何安全。
+ * Persisted token format: SHA-256 hex. Plaintext is never stored (delta `contract.md`):
+ * unlike short-lived single-use invites, shared links are long-lived, so DB leakage impact
+ * is much higher. Unsalted/unstretched because 256-bit CSPRNG entropy makes brute force
+ * infeasible while keeping activation lookups fast.
  */
 export function hashOrgInviteLinkToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 
-/** 链接行 id。不含任何可推导信息：它会进列表与日志。 */
+/** Link row ID. Opaque (no derivable info) since it appears in lists and logs. */
 export function newOrgInviteLinkId(): string {
   return `oil-${randomBytes(12).toString("hex")}`;
 }
 
-/** 契约 `OrgInviteLinkStatus` 的存储子集。派生逻辑见 `deriveOrgInviteLinkStatus`。 */
+/** Stored subset of contract `OrgInviteLinkStatus`. See `deriveOrgInviteLinkStatus`. */
 export type StoredLinkStatus = "pending-review" | "active" | "revoked";
 export type DerivedLinkStatus = StoredLinkStatus | "expired" | "exhausted";
 
 /**
- * 存储态 + 时钟 + 计数 → 展示/判定用的五态。**唯一一份派生规则**：列表接口与
- * 激活判定都从这里出（激活侧在 SQL 里用等价的 WHERE 表达，测试断言两者一致——
- * 见 shared-invite-links.test.ts 的失效面反证）。
+ * Stored status + clock + usage count -> five display/decision states. Single derivation rule
+ * shared by listing and activation (activation mirrors it in SQL WHERE; tests assert parity in
+ * `shared-invite-links.test.ts`).
  *
- * 优先级：revoked > pending-review > expired > exhausted > active。
- * `revoked` 压过一切（人已明确作废）；`expired` 先于 `exhausted` 判——一条又过期
- * 又用满的链接说「已过期」比说「已用满」更接近它不能再用的原因（时间不可逆，
- * 上限理论上还能调）。
+ * Precedence: revoked > pending-review > expired > exhausted > active.
+ * `revoked` overrides all (explicit human action); `expired` precedes `exhausted` because
+ * time expiry is irreversible whereas usage caps are conceptually adjustable.
  */
 export function deriveOrgInviteLinkStatus(row: {
   readonly status: StoredLinkStatus;

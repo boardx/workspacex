@@ -1,8 +1,8 @@
 /**
- * 通用项目邀请（#4787）的纯规则：令牌、邮箱规范化、状态派生、「这枚邀请现在能不能用」、重发限频。
- * 无 I/O。仓储与用例都从这里取判据，不各写一份。
+ * Pure domain rules for general project invitations (#4787): tokens, email normalization,
+ * status derivation, usability checks, and resend rate limits. No I/O; shared by repos and use cases.
  *
- * 数值（有效期 / 上限 / 冷却）的唯一声明点是契约 `PROJECT_INVITATION_LIMITS`，这里只读它。
+ * Numeric limits (TTL / cap / cooldown) are declared once in contract `PROJECT_INVITATION_LIMITS`.
  */
 import { createHash, randomBytes } from "node:crypto";
 import { projectInvitation as C } from "@repo/contracts";
@@ -16,9 +16,9 @@ export type InvitationSendError = z.infer<typeof C.ProjectInvitationSendError>;
 export const LIMITS = C.PROJECT_INVITATION_LIMITS;
 
 /**
- * 因接受项目邀请而新成为组织成员的人得到的组织角色：权限最小的一档（选择与理由见契约
- * `INVITED_ORG_ROLE`）。授予组织成员资格的只有两处——`activateProjectInvitation` 与已登录的
- * `acceptProjectInvitation`——它们都读这个常量。
+ * Org role granted to a new org member joining via project invitation: least-privileged tier
+ * (see contract `INVITED_ORG_ROLE`). Read by both `activateProjectInvitation` and logged-in
+ * `acceptProjectInvitation`.
  */
 export const INVITED_ORG_ROLE: OrgRole = C.INVITED_ORG_ROLE;
 
@@ -26,29 +26,29 @@ export const INVITATION_TTL_MS = LIMITS.ttlDays * 24 * 60 * 60 * 1000;
 export const RESEND_COOLDOWN_MS = LIMITS.resendCooldownSeconds * 1000;
 export const DAILY_CAP_WINDOW_MS = 24 * 60 * 60 * 1000;
 
-/** 256 位 CSPRNG，base64url。持有它即可（在过期 / 撤销前）进项目，所以不落库明文。 */
+/** 256-bit CSPRNG, base64url. Grants project entry until expiry/revocation, so never stored in plaintext. */
 export function newInvitationToken(): string {
   return randomBytes(32).toString("base64url");
 }
 
-/** 落库形态：SHA-256 十六进制。256 位随机值不需要慢哈希。 */
+/** Stored form: SHA-256 hex. 256-bit random tokens do not need slow password hashing. */
 export function hashInvitationToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 
-/** 邀请行 id。不含可推导信息（会进列表与日志）。 */
+/** Invitation row ID. Opaque (appears in lists and logs). */
 export function newInvitationId(): string {
   return `pinv-${randomBytes(12).toString("hex")}`;
 }
 
-/** 与 `credentials.email` 同一口径：trim + 小写。不做 +tag / 点号折叠。 */
+/** Matches `credentials.email`: trimmed and lowercased, without +tag or dot folding. */
 export function normalizeInviteEmail(raw: string): string {
   return raw.trim().toLowerCase();
 }
 
 /**
- * 邮箱形状的粗判（有且仅有一个 @，两侧非空，域名含点，无空白，总长 ≤ 254）。
- * 不追求 RFC 全集：真正的可投递性由邮件服务商回答（`MAIL_RECIPIENT_REJECTED`）。
+ * Basic email syntax check (single `@`, non-empty local/domain, dot in domain, no whitespace, <= 254 chars).
+ * Actual deliverability is determined by the mail provider (`MAIL_RECIPIENT_REJECTED`).
  */
 export function isPlausibleEmail(normalized: string): boolean {
   if (normalized.length === 0 || normalized.length > 254) return false;
@@ -64,8 +64,8 @@ export function expiresAtFrom(now: Date): Date {
 }
 
 /**
- * 存储态 + 时钟 → 对外展示的状态。pending 且已过 expires_at ⇒ expired（读路径派生，
- * 不依赖定时任务把行翻成 expired）。**唯一一份派生规则**。
+ * Derives external status from stored status + clock: `pending` past `expiresAt` -> `expired`
+ * on read (does not rely on a cron job to flip rows). Single derivation rule.
  */
 export function deriveInvitationStatus(row: { status: InvitationStoredStatus; expiresAt: Date }, now: Date): InvitationStoredStatus {
   if (row.status === "pending" && row.expiresAt.getTime() <= now.getTime()) return "expired";
@@ -76,18 +76,18 @@ export interface InvitationUseInput {
   readonly kind: InvitationKind;
   readonly status: InvitationStoredStatus;
   readonly expiresAt: Date;
-  /** 邮箱邀请绑定的邮箱（已规范化）；链接邀请为 null。 */
+  /** Bound normalized email for email invitations; `null` for link invitations. */
   readonly email: string | null;
-  /** 使用者的邮箱（已登录接受时传登录账号的邮箱；匿名激活 / 预览传 null）。 */
+  /** Logged-in viewer's email when accepting while signed in; `null` for anonymous activation/preview. */
   readonly viewerEmail: string | null;
 }
 
 /**
- * 这枚邀请现在能不能被使用：
- *   invalid        不存在 / 过期 / 撤销 / 已被用掉 —— 对外统一一种说法（`INVITATION_INVALID`）
- *   email-mismatch 邮箱邀请、但登录账号的邮箱不是受邀邮箱
- *   ok
- * 仓储在锁住邀请行之后调它；`invalid` 不带原因，防枚举。
+ * Evaluates whether this invitation can currently be used:
+ *   - `invalid`: missing / expired / revoked / already used (collapsed to `INVITATION_INVALID` to prevent enumeration)
+ *   - `email-mismatch`: email invitation whose bound email does not match the signed-in account
+ *   - `ok`
+ * Called by the repository after locking the invitation row.
  */
 export function decideInvitationUse(input: InvitationUseInput, now: Date): "ok" | "invalid" | "email-mismatch" {
   if (deriveInvitationStatus({ status: input.status, expiresAt: input.expiresAt }, now) !== "pending") return "invalid";
@@ -109,7 +109,7 @@ export type ResendVerdict =
   | { readonly ok: true }
   | { readonly ok: false; readonly reason: "not-resendable" | "expired" | "too-soon" | "limit-reached"; readonly retryAfterMs?: number };
 
-/** 重发判定。顺序：类型 → 状态（含按时间派生的过期）→ 上限 → 冷却（上限优先于冷却：到顶了等多久都没用）。 */
+/** Resend check order: kind -> status (including clock-derived expiry) -> max-sends cap -> cooldown. */
 export function decideResend(row: ResendInput, now: Date): ResendVerdict {
   if (row.kind !== "email") return { ok: false, reason: "not-resendable" };
   const status = deriveInvitationStatus({ status: row.status, expiresAt: row.expiresAt }, now);
@@ -123,17 +123,16 @@ export function decideResend(row: ResendInput, now: Date): ResendVerdict {
   return { ok: true };
 }
 
-/** 列表里的 `canResend`：`decideResend` 里除冷却之外的条件（冷却期内点了会被限频提示，按钮仍可点）。 */
+/** List-view `canResend`: all `decideResend` checks except cooldown (button stays clickable and shows throttle notice). */
 export function canResendIgnoringCooldown(row: ResendInput, now: Date): boolean {
   const v = decideResend({ ...row, lastSentAt: null }, now);
   return v.ok;
 }
 
 /**
- * 邮件失败归类 → `last_send_error` 枚举码。输入是适配器归好的 `category`
- * （`configuration_missing` / `configuration_invalid` / `timeout` / `network` /
- * `provider_http_<状态码>` / `provider_invalid_response`），不是异常文本。
- * 服务商 400 / 422 视为拒收（地址不可投递）；401 / 403 是凭据问题，归「没配好」；其余一律「没发出去」。
+ * Maps mail adapter failure `category` (`configuration_missing` / `configuration_invalid` /
+ * `timeout` / `network` / `provider_http_<status>` / `provider_invalid_response`) to
+ * `last_send_error`. HTTP 400/422 -> recipient rejected; 401/403 -> misconfigured; others -> send failed.
  */
 export function classifySendError(category: string | null): InvitationSendError {
   if (category === "configuration_missing" || category === "configuration_invalid") return "MAIL_NOT_CONFIGURED";
