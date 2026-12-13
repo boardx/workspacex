@@ -4,7 +4,7 @@
  */
 import { createHash } from "node:crypto";
 
-export type SurveyQuestionType = "single_choice" | "multi_choice" | "scale" | "nps" | "text" | "number";
+export type ResearchSurveyQuestionKind = "single_choice" | "multi_choice" | "scale" | "nps" | "text" | "number";
 
 export interface SurveyOptionSpec {
   readonly id: string;
@@ -19,7 +19,7 @@ export interface SurveyJumpRule {
 export interface SurveyQuestionSpec {
   readonly id: string;
   readonly title: string;
-  readonly type: SurveyQuestionType;
+  readonly type: ResearchSurveyQuestionKind;
   readonly required: boolean;
   readonly options?: readonly SurveyOptionSpec[];
   readonly min?: number;
