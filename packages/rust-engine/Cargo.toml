@@ -1,0 +1,15 @@
+[package]
+name = "wsx-engine"
+version = "0.1.0"
+edition = "2021"
+description = "WorkspaceX ultra-compact, 60fps Rust/WASM core engine (Render, Spatial Index, Stroke, CRDT, 3D Spatial, WebRTC Mesh, Search, Crypto)"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
