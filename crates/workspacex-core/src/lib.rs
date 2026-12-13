@@ -1,6 +1,7 @@
 pub mod config;
 pub mod gateway;
 pub mod health;
+pub mod knowledge_store;
 pub mod ports;
 pub mod runtime_v2;
 pub mod stack;
