@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { research as C } from "@repo/contracts";
 import { ResearchRuntimeError, type GuidedSearchPort, type ResearchRuntime } from "./guided-runtime-ports";
 import { boundedWork } from "./guided-bounded-work";
+import { canonicalizeResearchUrl } from "../../infrastructure/research/google-guided-search";
 
 /** An extractive summary keeps every statement traceable to the fetched document. */
 function summarizeBody(text: string): string {
@@ -9,10 +10,24 @@ function summarizeBody(text: string): string {
   return paragraphs.slice(0, 3).join("\n\n").slice(0, 2000).trim();
 }
 
+function dedupKey(url: string): string {
+  try { return canonicalizeResearchUrl(url); } catch { return url; }
+}
+
 export async function collectSourceDocuments(sources: ResearchRuntime["sources"], read: NonNullable<GuidedSearchPort["read"]>, persist: () => Promise<void>, options: { retryTransient?: boolean; signal?: AbortSignal } = {}) {
   const pending = sources.filter((source) => source.decision === "accepted" && !source.document
     && (!source.documentError || (options.retryTransient && source.documentError === "unavailable")));
-  await boundedWork(pending, 3, (source) => read(source.url), async (source, result) => {
+  const inFlight = new Map<string, ReturnType<NonNullable<GuidedSearchPort["read"]>>>();
+  const readDeduped = (url: string) => {
+    const key = dedupKey(url);
+    let task = inFlight.get(key);
+    if (!task) {
+      task = read(url, options.signal ? { signal: options.signal } : undefined);
+      inFlight.set(key, task);
+    }
+    return task;
+  };
+  await boundedWork(pending, 3, (source) => readDeduped(source.url), async (source, result) => {
       options.signal?.throwIfAborted();
       try {
         if (result.status === "rejected") throw result.reason;
