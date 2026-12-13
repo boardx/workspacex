@@ -124,6 +124,8 @@ export const GUEST_LOCAL_IDENTITY: Identity = {
     id: "guest-local-org",
     name: "本地访客空间",
     kind: "personal-local",
+    team: null,
+    avatarUrl: null,
     modelPolicy: "self-hosted-only",
   },
   projectRole: null,
