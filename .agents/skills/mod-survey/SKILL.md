@@ -49,3 +49,5 @@ description: 问卷创建、模板、题目编辑、发布、填写和结果分�
 - #6420：项目新建问卷入口使用 `/studio/survey?create=1&projectId=…`，由问卷页面打开组织同款创建方式弹窗；不能直接跳 `/studio/survey/new` 而跳过方式选择。验证：project-resource-section 与 survey-live-library 的真实页面初始化回归。
 
 - #6431：题型工具箱与题目大纲分开；设计器顶部按钮打开单实例大纲弹层，选择后关闭并把焦点交给对应画布题目，Escape 返回触发按钮。保持同一搜索/排序状态及禁用、只读边界；验证见 survey-outline-popup 与原设计器回归。
+
+- 2026-12-14：用户研究 20 轮 9.3/10 升级（R1–R4）：新增 `apps/api/src/domain/survey/survey-research-analytics.ts`，覆盖排除答卷过滤下的 NPS/Likert/流失漏斗分析、防公式注入 CSV 导出、跳题逻辑环路/不可达题校验、速填/直线作答/匿名 PII 质量守卫与 K-匿名（`<5`）交叉表显著性分析，经 44 项单测与真实 `qwen3.8-max` E2E 验证（出处：`docs/testing/user-research-20-round-benchmark.md`）。
