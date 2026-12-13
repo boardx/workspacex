@@ -1,0 +1,53 @@
+{
+  "generatedAt": "2026-12-13T15:18:04.633Z",
+  "totalFiles": 2509,
+  "totalComments": 26972,
+  "cleanEnforcedPrefixes": [
+    "packages/whiteboard-core/src/",
+    "packages/fabric-markdown/src/",
+    "packages/cloud-deploy/src/",
+    "packages/dev-mode-accounts/src/"
+  ],
+  "byBucket": {
+    "apps/api": {
+      "files": 1450,
+      "comments": 12326
+    },
+    "apps/web": {
+      "files": 923,
+      "comments": 9544
+    },
+    "packages/contracts": {
+      "files": 88,
+      "comments": 4281
+    },
+    "packages/local-runtime": {
+      "files": 26,
+      "comments": 341
+    },
+    "packages/coord-repohub": {
+      "files": 6,
+      "comments": 165
+    },
+    "packages/coord-protocol": {
+      "files": 3,
+      "comments": 99
+    },
+    "packages/coord-directory": {
+      "files": 5,
+      "comments": 89
+    },
+    "packages/coord-projection": {
+      "files": 4,
+      "comments": 84
+    },
+    "packages/coord-brain": {
+      "files": 3,
+      "comments": 34
+    },
+    "packages/coord-access": {
+      "files": 1,
+      "comments": 9
+    }
+  }
+}

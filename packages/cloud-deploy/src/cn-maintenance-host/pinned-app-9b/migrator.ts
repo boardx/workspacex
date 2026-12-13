@@ -22,7 +22,7 @@ import type { PgConfig } from "./pg-config";
 /**
  * `fileURLToPath`, not `.pathname`: a URL keeps percent-encoding, so a checkout or bundle
  * under a path with a space ("WorkspaceX Local.app") resolved to `.../WorkspaceX%20Local.app/...`
- * and every migration run died with ENOENT (Mac DMG 实测 2026-09-17).
+ * and every migration run died with ENOENT (observed on macOS DMG 2026-09-17).
  */
 export function migrationsDirFrom(moduleUrl: string): string {
   return fileURLToPath(new URL("../../../migrations/", moduleUrl));
