@@ -58,6 +58,8 @@ description: >
 
 ## 踩坑与经验（append-only，最新在上）
 
+- 2026-12-14：面向 AI 转型咨询的 20 轮 9.3/10 升级沉淀了信息架构重设计与无副作用领域引擎：将旧 10 碎页收敛为 4 视图（`delivery` / `brain_evidence` / `deliverables` / `governance`）+ 5 阶段交付主线（`scoping → discovery → blueprint → pilot → handover`）+ 零迷茫首屏 Next Best Action 引导；且严格遵守「不伪造分母百分比」，阶段门禁仅展示真实 `met / total` 计数。代码落点：`apps/api/src/domain/project/consulting-engagement-engine.ts`、`consulting-org-brain-bridge.ts`、`consulting-delivery-governance.ts` 与 `apps/web/components/project/consulting-project-workspace.tsx`；证据：`docs/testing/project-consulting-20-round-benchmark.md`（220/220 PASS）。
+
 - 2026-11-21：AIDT 小组创建须与课程管理分开判断角色；普通成员用受控 creation profile 在原创建事务中落固定标签，不能创建后再调用管理专用 tags PATCH。重放只回原项目，不补标签、成员或归档状态；元数据回读失败保留创建回执，只重读不重复创建。（出处：[issue #6824](https://github.com/boardx/workspacex/issues/6824)）
 
 - 2026-11-21：AIDT 独立实体确认须校验实际实体 payload，不能用包含目录元数据的聚合文档重算摘要；阶段总览复用已保存的明确交接（画像/HMW、描述单、原型问题卡、测试反思）。原型有当前交接指针时只认该实体，失效时不回退旧候选；无指针旧数据仅兼容唯一有效候选。（出处：[issue #6818](https://github.com/boardx/workspacex/issues/6818)）
