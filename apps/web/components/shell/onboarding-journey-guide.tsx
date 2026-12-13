@@ -62,8 +62,8 @@ export function OnboardingJourneyGuide({
     return null;
   }
 
-  const handleToggleStep = (stepId: string) => {
-    setCompletedIds(completeJourneyStep(stepId));
+  const handleToggleStep = (milestoneId: string) => {
+    setCompletedIds(completeJourneyStep(milestoneId));
   };
 
   const handleClaimLocalAssets = async () => {

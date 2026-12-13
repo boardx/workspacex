@@ -202,9 +202,9 @@ export function loadCompletedJourneySteps(): readonly string[] {
   }
 }
 
-export function completeJourneyStep(stepId: string): readonly string[] {
+export function completeJourneyStep(milestoneId: string): readonly string[] {
   const current = new Set(loadCompletedJourneySteps());
-  current.add(stepId);
+  current.add(milestoneId);
   const next = Array.from(current);
   if (hasStorage()) {
     window.localStorage.setItem(JOURNEY_STORAGE_KEY, JSON.stringify(next));

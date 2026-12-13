@@ -157,9 +157,106 @@ fn ollama_base_url() -> String {
         .unwrap_or_else(|| "http://127.0.0.1:11434".to_string())
 }
 
+fn detect_hardware() -> serde_json::Value {
+    let arch = std::env::consts::ARCH.to_string();
+    let os = std::env::consts::OS.to_string();
+
+    #[cfg(target_os = "macos")]
+    let (chip, ram_gb) = {
+        let chip_str = std::process::Command::new("sysctl")
+            .args(["-n", "machdep.cpu.brand_string"])
+            .output()
+            .ok()
+            .and_then(|o| String::from_utf8(o.stdout).ok())
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| format!("Apple Silicon ({})", arch));
+        let mem_bytes: u64 = std::process::Command::new("sysctl")
+            .args(["-n", "hw.memsize"])
+            .output()
+            .ok()
+            .and_then(|o| String::from_utf8(o.stdout).ok())
+            .and_then(|s| s.trim().parse::<u64>().ok())
+            .unwrap_or(16 * 1024 * 1024 * 1024);
+        let gb = ((mem_bytes as f64) / (1024.0 * 1024.0 * 1024.0)).round() as u64;
+        (chip_str, gb)
+    };
+
+    #[cfg(target_os = "windows")]
+    let (chip, ram_gb) = {
+        let chip_str = std::env::var("PROCESSOR_IDENTIFIER")
+            .unwrap_or_else(|_| format!("Windows CPU ({})", arch));
+        let mem_bytes: u64 = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-Command", "(Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory"])
+            .output()
+            .ok()
+            .and_then(|o| String::from_utf8(o.stdout).ok())
+            .and_then(|s| s.trim().parse::<u64>().ok())
+            .unwrap_or(16 * 1024 * 1024 * 1024);
+        let gb = ((mem_bytes as f64) / (1024.0 * 1024.0 * 1024.0)).round() as u64;
+        (chip_str, gb)
+    };
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let (chip, ram_gb) = (format!("{} ({})", os, arch), 16u64);
+
+    let (tier, primary_model, primary_size, primary_reason_zh, primary_reason_en) = if ram_gb >= 32 {
+        (
+            "high",
+            "qwen3.5:9b",
+            "~6.0 GB",
+            "32GB+ 大内存高性能芯片，推荐 9B 主模型以获得接近云端的推理质量",
+            "32GB+ RAM detected — 9B model recommended for near-cloud reasoning quality",
+        )
+    } else if ram_gb >= 16 {
+        (
+            "standard",
+            "qwen3.5:4b",
+            "~2.5 GB",
+            "16GB 主流内存，推荐 4B 均衡模型（流畅运行不占满内存）",
+            "16GB RAM detected — 4B balanced model recommended for smooth local speed",
+        )
+    } else {
+        (
+            "light",
+            "qwen3.5:2b",
+            "~1.4 GB",
+            "内存小于 16GB，推荐 2B 超轻量模型保证系统流畅不卡顿",
+            "Under 16GB RAM — 2B ultra-light model recommended to keep your machine fast",
+        )
+    };
+
+    json!({
+        "os": os,
+        "arch": arch,
+        "chip": chip,
+        "ram_gb": ram_gb,
+        "tier": tier,
+        "recommended_models": [
+            {
+                "id": primary_model,
+                "role": "chat",
+                "required": true,
+                "size": primary_size,
+                "reason_zh": primary_reason_zh,
+                "reason_en": primary_reason_en
+            },
+            {
+                "id": "qwen3-embedding:0.6b",
+                "role": "embedding",
+                "required": true,
+                "size": "~0.6 GB",
+                "reason_zh": "本地知识库与白板/对话语义检索必备向量模型",
+                "reason_en": "Required embedding model for local knowledge & whiteboard search"
+            }
+        ]
+    })
+}
+
 async fn core_models_status(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
     let base = ollama_base_url();
     let url = format!("{base}/api/tags");
+    let hardware = detect_hardware();
     match state
         .client
         .get(&url)
@@ -188,6 +285,7 @@ async fn core_models_status(State(state): State<Arc<GatewayState>>) -> impl Into
                 "models": models,
                 "recommended_model": RECOMMENDED_LOCAL_MODEL,
                 "has_recommended": has_recommended,
+                "hardware": hardware,
             }))
         }
         _ => Json(json!({
@@ -197,6 +295,7 @@ async fn core_models_status(State(state): State<Arc<GatewayState>>) -> impl Into
             "models": [],
             "recommended_model": RECOMMENDED_LOCAL_MODEL,
             "has_recommended": false,
+            "hardware": hardware,
         })),
     }
 }

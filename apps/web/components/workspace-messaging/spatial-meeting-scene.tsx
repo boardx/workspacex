@@ -81,9 +81,9 @@ const THEME_PALETTES: Record<
 };
 
 const CAMERA_PRESETS = {
-  overview: { pos: [10.2, 7.8, 11.8] as const, target: [0, 1, -0.25] as const, label: "全景俯视" },
-  board: { pos: [0, 2.1, 2.2] as const, target: [0, 1.8, -3.7] as const, label: "聚焦白板" },
-  table: { pos: [0.2, 2.4, 5.8] as const, target: [0, 1.25, 0.2] as const, label: "会议桌平视" },
+  overview: { pos: [0, 11.8, 13.8] as const, target: [0, 0.85, -0.4] as const, label: "全景" },
+  board: { pos: [0, 2.0, 2.6] as const, target: [0, 1.75, -3.7] as const, label: "白板" },
+  table: { pos: [0.1, 2.6, 6.2] as const, target: [0, 1.15, 0.1] as const, label: "会议桌" },
 };
 
 function makeNameplateSprite(name: string, speaking: boolean, handRaised: boolean): THREE.Sprite {
@@ -464,8 +464,8 @@ export function SpatialMeetingScene({
     <div className="relative h-full w-full overflow-hidden" data-testid="spatial-meeting-scene">
       <div ref={hostRef} className="h-full w-full" />
 
-      {/* Top-left Camera Presets */}
-      <div className="absolute left-3 top-3 flex flex-wrap items-center gap-1 rounded-lg border border-border/80 bg-background/85 p-1 shadow-sm backdrop-blur">
+      {/* Simplified Top-left Camera & Theme Bar */}
+      <div className="absolute left-3 top-3 flex items-center gap-1 rounded-full border border-border/70 bg-background/85 px-1.5 py-1 shadow-sm backdrop-blur">
         <Camera className="mx-1 h-3.5 w-3.5 text-muted-foreground" aria-hidden />
         {(Object.keys(CAMERA_PRESETS) as (keyof typeof CAMERA_PRESETS)[]).map((key) => (
           <Button
@@ -473,7 +473,7 @@ export function SpatialMeetingScene({
             type="button"
             size="sm"
             variant={preset === key ? "secondary" : "ghost"}
-            className="h-7 px-2 text-xs"
+            className="h-6 rounded-full px-2.5 text-xs"
             onClick={() => applyCameraPreset(key)}
           >
             {CAMERA_PRESETS[key].label}
@@ -483,35 +483,34 @@ export function SpatialMeetingScene({
           type="button"
           size="icon"
           variant="ghost"
-          className="h-7 w-7"
-          title="重置视角"
-          aria-label="重置视角"
+          className="h-6 w-6 rounded-full"
+          title="重置全局视角"
+          aria-label="重置全局视角"
           onClick={() => applyCameraPreset("overview")}
         >
           <RotateCcw className="h-3.5 w-3.5" />
         </Button>
+        <span className="mx-0.5 h-3.5 w-px bg-border" aria-hidden />
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          className="h-6 gap-1 rounded-full px-2.5 text-xs text-muted-foreground"
+          title="切换空间风格"
+          onClick={() => {
+            const keys = Object.keys(THEME_PALETTES) as HuddleTheme[];
+            const next = keys[(keys.indexOf(theme) + 1) % keys.length]!;
+            onChangeTheme(next);
+          }}
+        >
+          <Sparkles className="h-3 w-3" aria-hidden />
+          {THEME_PALETTES[theme].label}
+        </Button>
       </div>
 
-      {/* Top-right Room Theme Switcher */}
-      <div className="absolute right-3 top-3 flex items-center gap-1 rounded-lg border border-border/80 bg-background/85 p-1 shadow-sm backdrop-blur">
-        <Sparkles className="mx-1 h-3.5 w-3.5 text-muted-foreground" aria-hidden />
-        {(Object.keys(THEME_PALETTES) as HuddleTheme[]).map((key) => (
-          <Button
-            key={key}
-            type="button"
-            size="sm"
-            variant={theme === key ? "secondary" : "ghost"}
-            className="h-7 px-2 text-xs"
-            onClick={() => onChangeTheme(key)}
-          >
-            {THEME_PALETTES[key].label}
-          </Button>
-        ))}
-      </div>
-
-      {/* Bottom Interactive Seat Picker */}
-      <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full border border-border/80 bg-background/85 px-2.5 py-1 shadow-sm backdrop-blur">
-        <Armchair className="mr-1 h-3.5 w-3.5 text-muted-foreground" aria-hidden />
+      {/* Compact Bottom Seat Picker */}
+      <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full border border-border/70 bg-background/80 px-2 py-0.5 shadow-sm backdrop-blur">
+        <Armchair className="mr-0.5 h-3 w-3 text-muted-foreground" aria-hidden />
         {SEAT_COORDINATES.map((seat, idx) => {
           const occupant = participants.find((p) => p.seatIndex === idx);
           const isMine = selfParticipant?.seatIndex === idx;
@@ -527,7 +526,7 @@ export function SpatialMeetingScene({
                   ? "rounded-full bg-primary px-2 py-0.5 text-[11px] font-medium text-primary-foreground"
                   : occupant
                     ? "cursor-not-allowed rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground"
-                    : "rounded-full px-2 py-0.5 text-[11px] text-foreground hover:bg-muted"
+                    : "rounded-full px-2 py-0.5 text-[11px] text-foreground transition-colors hover:bg-muted"
               }
             >
               {idx + 1}

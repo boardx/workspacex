@@ -17,6 +17,8 @@
       --accent-2: #f97316;
       --ok-bg: #ecfdf5;
       --ok-fg: #047857;
+      --warn-bg: #fffbeb;
+      --warn-fg: #b45309;
       --shadow: 0 24px 60px rgba(15, 23, 42, 0.08);
     }
     @media (prefers-color-scheme: dark) {
@@ -29,6 +31,8 @@
         --muted: #94a3b8;
         --ok-bg: #0f291e;
         --ok-fg: #6ee7b7;
+        --warn-bg: #2a2011;
+        --warn-fg: #fbbf24;
         --shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
       }
     }
@@ -47,7 +51,7 @@
       padding: 20px;
     }
     .card {
-      width: min(760px, 96vw);
+      width: min(780px, 96vw);
       padding: 28px 30px;
       border-radius: 20px;
       background: var(--card);
@@ -59,10 +63,11 @@
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      margin-bottom: 18px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
     }
     .brand-logo { display: block; height: 30px; width: auto; }
-    .meta { display: flex; align-items: center; gap: 8px; }
+    .meta { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
     .chip {
       border: 1px solid var(--border);
       background: var(--muted-bg);
@@ -97,15 +102,12 @@
       width: 8px;
       height: 8px;
       border-radius: 999px;
-      background: #ef4444;
-      box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.25);
-      display: none;
-    }
-    .ver-pill.has-update .pulse-dot {
-      display: inline-block;
       background: #fef08a;
       box-shadow: 0 0 0 3px rgba(254, 240, 138, 0.35);
+      display: none;
     }
+    .ver-pill.has-update .pulse-dot { display: inline-block; }
+
     .update-banner {
       display: none;
       align-items: center;
@@ -114,42 +116,60 @@
       flex-wrap: wrap;
       padding: 12px 16px;
       border-radius: 14px;
-      margin-bottom: 16px;
+      margin-bottom: 14px;
       background: linear-gradient(135deg, rgba(249, 115, 22, 0.14), rgba(236, 72, 153, 0.16));
       border: 1.5px solid var(--accent);
       font-size: 13px;
     }
     .update-banner.visible { display: flex; }
 
-    .model-bar {
+    .hw-box {
+      padding: 14px 16px;
+      border-radius: 14px;
+      background: var(--muted-bg);
+      border: 1px solid var(--border);
+      margin-bottom: 18px;
+      font-size: 12.5px;
+    }
+    .hw-box.ok { background: var(--ok-bg); border-color: transparent; }
+    .hw-head {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
-      padding: 12px 14px;
-      border-radius: 12px;
-      background: var(--muted-bg);
-      border: 1px solid var(--border);
-      margin-bottom: 20px;
-      font-size: 13px;
+      gap: 8px;
+      font-weight: 700;
+      margin-bottom: 8px;
     }
-    .model-bar.ok { background: var(--ok-bg); color: var(--ok-fg); border-color: transparent; }
+    .hw-models { display: flex; flex-direction: column; gap: 8px; }
+    .hw-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: var(--card);
+      border: 1px solid var(--border);
+    }
+    .hw-row-title { font-weight: 600; font-size: 12.5px; }
+    .hw-row-sub { font-size: 11.5px; color: var(--muted); }
 
-    h1 { margin: 0 0 6px; font-size: 22px; }
-    .lead { margin: 0 0 18px; font-size: 13.5px; color: var(--muted); line-height: 1.6; }
+    h1 { margin: 0 0 6px; font-size: 21px; }
+    .lead { margin: 0 0 16px; font-size: 13.5px; color: var(--muted); line-height: 1.6; }
 
     .grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
       gap: 12px;
-      margin-bottom: 18px;
+      margin-bottom: 16px;
     }
     .tile {
       display: flex;
       flex-direction: column;
       gap: 5px;
-      padding: 15px 16px;
+      padding: 14px 15px;
       border-radius: 14px;
       border: 1px solid var(--border);
       background: var(--muted-bg);
@@ -159,16 +179,16 @@
       transition: transform 0.12s, border-color 0.15s, box-shadow 0.15s;
     }
     .tile:hover { transform: translateY(-1px); border-color: var(--accent); box-shadow: 0 8px 20px rgba(236,72,153,0.12); }
-    .tile-title { font-size: 14.5px; font-weight: 700; display: flex; align-items: center; gap: 7px; }
+    .tile-title { font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 7px; }
     .tile-desc { font-size: 12px; color: var(--muted); line-height: 1.45; }
 
     .btn {
       border: 1px solid var(--border);
       background: var(--card);
       color: var(--text);
-      padding: 8px 14px;
+      padding: 7px 13px;
       border-radius: 10px;
-      font-size: 12.5px;
+      font-size: 12px;
       font-weight: 600;
       cursor: pointer;
     }
@@ -176,7 +196,7 @@
       border: 0;
       background: linear-gradient(135deg, var(--accent-2), var(--accent));
       color: #fff;
-      box-shadow: 0 8px 20px rgba(236, 72, 153, 0.22);
+      box-shadow: 0 6px 16px rgba(236, 72, 153, 0.22);
     }
     .btn:disabled { opacity: 0.55; cursor: not-allowed; }
     .footer {
@@ -185,7 +205,7 @@
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      padding-top: 14px;
+      padding-top: 12px;
       border-top: 1px solid var(--border);
       font-size: 12px;
       color: var(--muted);
@@ -197,71 +217,42 @@
     <div class="topbar">
       <img class="brand-logo" src="./logo.webp" alt="WorkspaceX" width="113" height="30" />
       <div class="meta">
-        <button id="region-btn" class="chip" type="button" title="切换云端区域">中国区 CN</button>
-        <button id="ver-pill" class="ver-pill" type="button" title="点击立即检查更新">
+        <button id="region-btn" class="chip" type="button">中国区 CN</button>
+        <button id="lang-btn" class="chip" type="button">EN</button>
+        <button id="ver-pill" class="ver-pill" type="button">
           <span class="pulse-dot" aria-hidden="true"></span>
-          <span id="ver">当前版本 v0.3.16</span>
+          <span id="ver">v0.3.16</span>
         </button>
         <button id="check-update-btn" class="chip" type="button">检查更新</button>
       </div>
     </div>
 
-    <!-- 显眼的新版本更新提示横幅（检测到新版本时自动高亮弹出） -->
+    <!-- 自动更新显眼提示横幅 -->
     <div id="update-banner" class="update-banner" role="alert">
       <div>
-        <div id="update-banner-title" style="font-weight:700;">🔔 发现新版本！</div>
+        <div id="update-banner-title" style="font-weight:700;"></div>
         <div id="update-banner-notes" style="font-size:12px;color:var(--muted);margin-top:2px;"></div>
       </div>
-      <button id="update-download-btn" class="btn btn-primary" type="button">立即下载更新 →</button>
+      <button id="update-download-btn" class="btn btn-primary" type="button"></button>
     </div>
 
-    <!-- 步骤 1：自动检测并引导安装本机离线模型（不阻断使用） -->
-    <div id="model-bar" class="model-bar">
-      <span id="model-msg">正在检测本机离线 AI 模型（Ollama）…</span>
-      <div style="display:flex;gap:8px;align-items:center;">
-        <button id="model-action-btn" class="btn btn-primary" type="button" style="display:none;">一键安装推荐模型 (qwen3.5:4b)</button>
-        <button id="model-recheck-btn" class="btn" type="button" style="display:none;">重新检测</button>
+    <!-- 硬件自适应离线模型推荐（对齐 AIDT：按本机芯片与内存推荐必备模型） -->
+    <div id="hw-box" class="hw-box">
+      <div class="hw-head">
+        <span id="hw-summary">正在检测本机芯片与内存…</span>
+        <button id="hw-recheck-btn" class="chip" type="button">刷新</button>
       </div>
+      <div id="hw-models" class="hw-models"></div>
     </div>
 
-    <h1>免登录即可直接使用 WorkspaceX 真实工作台</h1>
-    <p id="lead" class="lead">
-      所有核心功能均直接打开 <strong>WorkspaceX 真实应用</strong>（非演示壳），无需先登录即可马上体验；当你需要跨设备云端同步或团队协作时，随时一键登录。
-    </p>
+    <h1 id="hero-title">免登录即可直接使用 WorkspaceX 真实工作台</h1>
+    <p id="hero-lead" class="lead">所有核心功能均直接打开 WorkspaceX 真实应用，无需先登录即可马上体验；需要云端同步或团队协作时随时一键登录。</p>
 
-    <!-- 步骤 2：直达 WorkspaceX 全部真实核心模块（全部免登录可进入） -->
-    <div class="grid">
-      <button class="tile" data-route="/studio/board?guest=1" type="button">
-        <div class="tile-title"><span>🧩</span><span>白板（Board App）</span></div>
-        <div class="tile-desc">真实 Fabric.js 无限画布、模板库与本地优先白板创作</div>
-      </button>
-      <button class="tile" data-route="/workspace/messages?view=3d&guest=1" type="button">
-        <div class="tile-title"><span>🏢</span><span>3D 会议空间与消息</span></div>
-        <div class="tile-desc">真实 3D 虚拟办公室、个人 Avatar 漫游与语音协作空间</div>
-      </button>
-      <button class="tile" data-route="/aidt?guest=1" type="button">
-        <div class="tile-title"><span>✨</span><span>AIDT 创新工作台</span></div>
-        <div class="tile-desc">设计思维 + AI 引导式创新全流程，免登录直接体验</div>
-      </button>
-      <button class="tile" data-route="/chat?guest=1" type="button">
-        <div class="tile-title"><span>💬</span><span>AI 对话（Chat）</span></div>
-        <div class="tile-desc">智能体对话、Skills 技能装配与工具调用可视化</div>
-      </button>
-      <button class="tile" data-route="/rec?guest=1" type="button">
-        <div class="tile-title"><span>🎙️</span><span>实时录音转写</span></div>
-        <div class="tile-desc">实时语音流式转录、要点提炼与逐字稿自动沉淀</div>
-      </button>
-      <button class="tile" data-route="/itv?guest=1" type="button">
-        <div class="tile-title"><span>🗣️</span><span>模拟访谈与用户洞察</span></div>
-        <div class="tile-desc">AI 数字受访者模拟访谈、提纲生成与洞察报告</div>
-      </button>
-    </div>
+    <div id="tile-grid" class="grid"></div>
 
     <div class="footer">
-      <span id="runtime-hint">正在检测本机 WorkspaceX 服务…</span>
-      <div style="display:flex;gap:8px;align-items:center;">
-        <button id="login-btn" class="btn" type="button">登录 / 注册云端同步</button>
-      </div>
+      <span id="runtime-hint"></span>
+      <button id="login-btn" class="btn" type="button">登录 / 注册云端同步</button>
     </div>
   </main>
 
@@ -270,146 +261,273 @@
       const $ = (id) => document.getElementById(id);
       const tauri = window.__TAURI__;
       let gatewayUrl = window.location.origin;
+      let currentVer = "0.3.16";
       let localWebReady = false;
-      let cloudRegion = (() => {
-        try { return localStorage.getItem("wsx_cloud_region") || ((navigator.language || "zh").toLowerCase().startsWith("zh") ? "cn" : "us"); }
-        catch { return "cn"; }
-      })();
+      let lastModelStatus = null;
+      let lastUpdate = null;
 
+      const getStore = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
+      const setStore = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+
+      // 自动判断系统语言（中文 / 英文），支持手动一键切换并持久化
+      const sysIsZh = (navigator.language || "zh").toLowerCase().startsWith("zh");
+      let lang = getStore("wsx_shell_lang", sysIsZh ? "zh" : "en");
+      let cloudRegion = getStore("wsx_cloud_region", sysIsZh ? "cn" : "us");
+
+      const I18N = {
+        zh: {
+          langToggle: "EN",
+          regionCn: "中国区 CN",
+          regionUs: "国际区 US",
+          verCurrent: (v) => `当前版本 v${v}`,
+          verLatest: (v) => `当前版本 v${v}（最新）`,
+          verFound: (c, l) => `v${c} · 发现新版本 v${l}`,
+          checkUpdate: "检查更新",
+          checking: "检测中…",
+          upToDate: "已是最新 ✓",
+          hasNew: "有新版本",
+          updateBannerTitle: (l, c) => `🔔 发现新版本 v${l}（当前 v${c}），建议立即更新`,
+          updateDownload: "立即下载更新 →",
+          recheck: "刷新检测",
+          hwHeader: (chip, ram, ready) =>
+            ready
+              ? `✅ 本机配置：${chip} · ${ram} GB 内存（必备离线模型已就绪）`
+              : `🧠 本机配置：${chip} · ${ram} GB 内存 — 建议按本机配置下载以下必备模型`,
+          ollamaMissing: "未检测到本机 Ollama 引擎，下载安装后即可一键拉取推荐离线模型（现在也可先直接体验下方功能）",
+          downloadOllama: "下载本地引擎 Ollama",
+          installed: "已安装 ✓",
+          installBtn: (m) => `一键安装 ${m}`,
+          pulling: (m) => `正在下载 ${m}…`,
+          heroTitle: "免登录即可直接使用 WorkspaceX 真实工作台",
+          heroLead: "所有核心功能均直接打开 WorkspaceX 真实应用，无需先登录即可马上体验；需要跨设备同步或团队协作时随时一键登录。",
+          hintLocal: (u) => `● 已连接本机 WorkspaceX 真实服务（${u}）`,
+          hintCloud: (u) => `● 已连接 WorkspaceX 真实工作台（${u}）`,
+          loginBtn: "登录 / 注册云端同步",
+          tiles: [
+            { icon: "🧩", title: "白板（Board App）", desc: "真实 Fabric.js 无限画布、模板库与本地优先创作", route: "/studio/board?guest=1" },
+            { icon: "🏢", title: "3D 会议空间与消息", desc: "真实 3D 虚拟办公室、个人 Avatar 漫游与语音协作", route: "/workspace/messages?view=3d&guest=1" },
+            { icon: "✨", title: "AIDT 创新工作台", desc: "设计思维 + AI 引导式创新全流程，免登录体验", route: "/aidt?guest=1" },
+            { icon: "💬", title: "AI 对话（Chat）", desc: "智能体对话、Skills 技能装配与工具调用可视化", route: "/chat?guest=1" },
+            { icon: "🎙️", title: "实时录音转写", desc: "实时语音流式转录、要点提炼与逐字稿沉淀", route: "/rec?guest=1" },
+            { icon: "🗣️", title: "模拟访谈与洞察", desc: "AI 数字受访者模拟访谈、提纲生成与洞察报告", route: "/itv?guest=1" },
+          ],
+        },
+        en: {
+          langToggle: "中文",
+          regionCn: "China CN",
+          regionUs: "Global US",
+          verCurrent: (v) => `Version v${v}`,
+          verLatest: (v) => `v${v} (Latest)`,
+          verFound: (c, l) => `v${c} · Update v${l}`,
+          checkUpdate: "Check Updates",
+          checking: "Checking…",
+          upToDate: "Up to date ✓",
+          hasNew: "Update Available",
+          updateBannerTitle: (l, c) => `🔔 New version v${l} available (current v${c})`,
+          updateDownload: "Download Update →",
+          recheck: "Refresh",
+          hwHeader: (chip, ram, ready) =>
+            ready
+              ? `✅ Hardware: ${chip} · ${ram} GB RAM (Required offline models ready)`
+              : `🧠 Hardware: ${chip} · ${ram} GB RAM — Recommended offline models for your machine`,
+          ollamaMissing: "Local Ollama engine not detected. Install Ollama to pull offline models in 1 click, or explore WorkspaceX below right away.",
+          downloadOllama: "Download Ollama",
+          installed: "Installed ✓",
+          installBtn: (m) => `Install ${m}`,
+          pulling: (m) => `Downloading ${m}…`,
+          heroTitle: "Use WorkspaceX Immediately — No Sign-In Required",
+          heroLead: "Every tile opens the real WorkspaceX app directly. Start creating locally and sign in anytime for cloud sync & team collaboration.",
+          hintLocal: (u) => `● Connected to local WorkspaceX service (${u})`,
+          hintCloud: (u) => `● Connected to WorkspaceX (${u})`,
+          loginBtn: "Sign In / Cloud Sync",
+          tiles: [
+            { icon: "🧩", title: "Whiteboard (Board App)", desc: "Real Fabric.js infinite canvas & local-first board creation", route: "/studio/board?guest=1" },
+            { icon: "🏢", title: "3D Meeting Space", desc: "Real 3D virtual office, avatar navigation & voice huddles", route: "/workspace/messages?view=3d&guest=1" },
+            { icon: "✨", title: "AIDT Innovation Studio", desc: "AI-guided design thinking workflow without sign-in", route: "/aidt?guest=1" },
+            { icon: "💬", title: "AI Chat & Skills", desc: "Agent conversations, Skills & live tool execution", route: "/chat?guest=1" },
+            { icon: "🎙️", title: "Live Transcription", desc: "Real-time voice transcription & structured notes", route: "/rec?guest=1" },
+            { icon: "🗣️", title: "Simulated Interview", desc: "AI persona interviews, guides & insight reports", route: "/itv?guest=1" },
+          ],
+        },
+      };
+
+      const L = () => I18N[lang] || I18N.zh;
       const cloudOrigin = () => (cloudRegion === "us" ? "https://app.workspacex.us" : "https://app.workspacex.cn");
       const activeAppOrigin = () => (localWebReady ? gatewayUrl : cloudOrigin());
 
-      const syncRegion = () => {
-        $("region-btn").textContent = cloudRegion === "us" ? "国际区 US" : "中国区 CN";
+      const openRoute = (route) => { window.location.href = `${activeAppOrigin()}${route}`; };
+
+      const renderTiles = () => {
+        const grid = $("tile-grid");
+        grid.innerHTML = "";
+        for (const item of L().tiles) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "tile";
+          btn.innerHTML = `<div class="tile-title"><span>${item.icon}</span><span>${item.title}</span></div><div class="tile-desc">${item.desc}</div>`;
+          btn.onclick = () => openRoute(item.route);
+          grid.appendChild(btn);
+        }
       };
-      syncRegion();
+
+      const renderHardware = () => {
+        if (!lastModelStatus) return;
+        const st = lastModelStatus;
+        const hw = st.hardware || { chip: "Local CPU", ram_gb: 16, recommended_models: [] };
+        const installed = Array.isArray(st.models) ? st.models : [];
+        const recs = Array.isArray(hw.recommended_models) ? hw.recommended_models : [];
+        const allReady = recs.length > 0 && recs.every((r) => installed.some((m) => m === r.id || m.startsWith(r.id.split(":")[0])));
+
+        const box = $("hw-box");
+        box.classList.toggle("ok", st.ollama_running && allReady);
+        $("hw-summary").textContent = L().hwHeader(hw.chip, hw.ram_gb, st.ollama_running && allReady);
+        $("hw-recheck-btn").textContent = L().recheck;
+
+        const list = $("hw-models");
+        list.innerHTML = "";
+        if (!st.ollama_running) {
+          const row = document.createElement("div");
+          row.className = "hw-row";
+          row.innerHTML = `<div class="hw-row-sub">${L().ollamaMissing}</div>`;
+          const dl = document.createElement("button");
+          dl.type = "button";
+          dl.className = "btn btn-primary";
+          dl.textContent = L().downloadOllama;
+          dl.onclick = () => {
+            const url = "https://ollama.com/download";
+            if (tauri?.core?.invoke) tauri.core.invoke("open_in_browser", { url }).catch(() => window.open(url, "_blank"));
+            else window.open(url, "_blank", "noopener");
+          };
+          row.appendChild(dl);
+          list.appendChild(row);
+          return;
+        }
+
+        for (const rec of recs) {
+          const hasIt = installed.some((m) => m === rec.id || m.startsWith(rec.id));
+          const row = document.createElement("div");
+          row.className = "hw-row";
+          const reason = lang === "en" ? rec.reason_en : rec.reason_zh;
+          row.innerHTML = `<div><div class="hw-row-title">${rec.id} <span style="color:var(--muted);font-weight:500;">(${rec.size})</span></div><div class="hw-row-sub">${reason}</div></div>`;
+          if (hasIt) {
+            const ok = document.createElement("span");
+            ok.style.cssText = "font-size:12px;font-weight:700;color:var(--ok-fg);";
+            ok.textContent = L().installed;
+            row.appendChild(ok);
+          } else {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "btn btn-primary";
+            btn.textContent = L().installBtn(rec.id);
+            btn.onclick = async () => {
+              btn.disabled = true;
+              btn.textContent = L().pulling(rec.id);
+              try {
+                await fetch(`${gatewayUrl}/_core/models/pull`, {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ model: rec.id }),
+                });
+                await checkModels();
+              } finally {
+                btn.disabled = false;
+              }
+            };
+            row.appendChild(btn);
+          }
+          list.appendChild(row);
+        }
+      };
+
+      const renderUpdate = (manual = false) => {
+        const u = lastUpdate;
+        const pill = $("ver-pill");
+        const banner = $("update-banner");
+        const btn = $("check-update-btn");
+        if (u && u.ok && u.update_available) {
+          pill.classList.add("has-update");
+          $("ver").textContent = L().verFound(u.current_version, u.latest_version);
+          $("update-banner-title").textContent = L().updateBannerTitle(u.latest_version, u.current_version);
+          $("update-banner-notes").textContent = u.notes || "";
+          $("update-download-btn").textContent = L().updateDownload;
+          banner.classList.add("visible");
+          const dlUrl = u.download_url || "https://workspacex.cn/#download";
+          $("update-download-btn").onclick = () => {
+            if (tauri?.core?.invoke) tauri.core.invoke("open_in_browser", { url: dlUrl }).catch(() => window.open(dlUrl, "_blank"));
+            else window.open(dlUrl, "_blank", "noopener");
+          };
+          btn.textContent = L().hasNew;
+        } else if (u && u.ok) {
+          pill.classList.remove("has-update");
+          banner.classList.remove("visible");
+          $("ver").textContent = L().verLatest(u.current_version);
+          btn.textContent = manual ? L().upToDate : L().checkUpdate;
+        } else {
+          $("ver").textContent = L().verCurrent(currentVer);
+          btn.textContent = L().checkUpdate;
+        }
+      };
+
+      const renderAll = () => {
+        document.documentElement.lang = lang === "zh" ? "zh-Hans" : "en";
+        $("lang-btn").textContent = L().langToggle;
+        $("region-btn").textContent = cloudRegion === "us" ? L().regionUs : L().regionCn;
+        $("hero-title").textContent = L().heroTitle;
+        $("hero-lead").textContent = L().heroLead;
+        $("login-btn").textContent = L().loginBtn;
+        $("runtime-hint").textContent = localWebReady ? L().hintLocal(gatewayUrl) : L().hintCloud(cloudOrigin());
+        renderTiles();
+        renderHardware();
+        renderUpdate(false);
+      };
+
+      $("lang-btn").onclick = () => {
+        lang = lang === "zh" ? "en" : "zh";
+        setStore("wsx_shell_lang", lang);
+        renderAll();
+      };
       $("region-btn").onclick = () => {
         cloudRegion = cloudRegion === "cn" ? "us" : "cn";
-        try { localStorage.setItem("wsx_cloud_region", cloudRegion); } catch {}
-        syncRegion();
-        updateHint();
+        setStore("wsx_cloud_region", cloudRegion);
+        renderAll();
       };
+      $("login-btn").onclick = () => openRoute("/login");
 
       if (tauri?.core?.invoke) {
         try {
           const info = await tauri.core.invoke("get_desktop_info");
           gatewayUrl = info.gateway_url;
-          $("ver").textContent = `当前版本 v${info.version}`;
+          currentVer = info.version;
         } catch {}
       }
 
-      // 0. 自动检测更新（启动立即检测 + 每 30 分钟自动检测 + 支持手动点击）
-      const checkUpdate = async (manual = false) => {
-        const btn = $("check-update-btn");
-        if (manual) btn.textContent = "检测中…";
-        try {
-          const u = await fetch(`${gatewayUrl}/_core/update-check`).then((r) => r.json());
-          const pill = $("ver-pill");
-          const banner = $("update-banner");
-          if (u && u.ok && u.update_available) {
-            pill.classList.add("has-update");
-            $("ver").textContent = `v${u.current_version} · 发现新版本 v${u.latest_version}`;
-            $("update-banner-title").textContent = `🔔 发现新版本 v${u.latest_version}（当前 v${u.current_version}），建议立即更新`;
-            $("update-banner-notes").textContent = u.notes || "包含最新体验优化与问题修复。";
-            banner.classList.add("visible");
-            const dlUrl = u.download_url || "https://workspacex.cn/#download";
-            $("update-download-btn").onclick = () => {
-              if (tauri?.core?.invoke) tauri.core.invoke("open_in_browser", { url: dlUrl }).catch(() => window.open(dlUrl, "_blank"));
-              else window.open(dlUrl, "_blank", "noopener");
-            };
-            btn.textContent = "有新版本";
-          } else if (u && u.ok) {
-            pill.classList.remove("has-update");
-            banner.classList.remove("visible");
-            $("ver").textContent = `当前版本 v${u.current_version}（最新）`;
-            btn.textContent = manual ? "已是最新 ✓" : "检查更新";
-          } else {
-            btn.textContent = "检查更新";
-          }
-        } catch {
-          btn.textContent = "检查更新";
-        }
-      };
-      $("check-update-btn").onclick = () => checkUpdate(true);
-      $("ver-pill").onclick = () => checkUpdate(true);
-      setInterval(() => checkUpdate(false), 30 * 60 * 1000);
-
-      const updateHint = () => {
-        $("runtime-hint").textContent = localWebReady
-          ? `● 已连接本机 WorkspaceX 真实服务（${gatewayUrl}）`
-          : `● 已连接 WorkspaceX 真实工作台（${cloudOrigin()}）`;
-      };
-
-      const openRoute = (route) => {
-        window.location.href = `${activeAppOrigin()}${route}`;
-      };
-
-      document.querySelectorAll(".tile").forEach((el) => {
-        el.onclick = () => openRoute(el.dataset.route);
-      });
-      $("login-btn").onclick = () => openRoute("/login");
-
-      // 1. 检测本机离线模型（Ollama）
       const checkModels = async () => {
         try {
-          const st = await fetch(`${gatewayUrl}/_core/models/status`).then((r) => r.json());
-          const bar = $("model-bar");
-          const msg = $("model-msg");
-          const actionBtn = $("model-action-btn");
-          const recheckBtn = $("model-recheck-btn");
-          if (st.ollama_running && Array.isArray(st.models) && st.models.length > 0) {
-            bar.classList.add("ok");
-            msg.textContent = `✅ 本机离线模型已就绪（${st.models.slice(0, 3).join("、")}${st.models.length > 3 ? ` 等 ${st.models.length} 个` : ""}）`;
-            actionBtn.style.display = "none";
-            recheckBtn.style.display = "none";
-          } else if (st.ollama_running) {
-            bar.classList.remove("ok");
-            msg.textContent = "检测到本机 Ollama 已启动，建议一键安装推荐离线模型 qwen3.5:4b（不装也可直接体验下方功能）";
-            actionBtn.style.display = "inline-block";
-            actionBtn.textContent = "一键安装 qwen3.5:4b";
-            actionBtn.onclick = async () => {
-              actionBtn.disabled = true;
-              actionBtn.textContent = "正在下载 qwen3.5:4b…";
-              try {
-                await fetch(`${gatewayUrl}/_core/models/pull`, {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ model: "qwen3.5:4b" }),
-                });
-                await checkModels();
-              } finally {
-                actionBtn.disabled = false;
-              }
-            };
-          } else {
-            bar.classList.remove("ok");
-            msg.textContent = "未检测到本机 Ollama（安装后可完全断网运行本地大模型；现在也可直接点击下方真实功能免登录体验）";
-            actionBtn.style.display = "inline-block";
-            actionBtn.textContent = "下载本地引擎 Ollama";
-            actionBtn.onclick = () => {
-              const url = "https://ollama.com/download";
-              if (tauri?.core?.invoke) tauri.core.invoke("open_in_browser", { url }).catch(() => window.open(url, "_blank"));
-              else window.open(url, "_blank", "noopener");
-              recheckBtn.style.display = "inline-block";
-            };
-            recheckBtn.onclick = checkModels;
-          }
-        } catch {
-          $("model-msg").textContent = "离线模型检测完成，点击下方任意模块即可免登录进入真实 WorkspaceX";
-        }
+          lastModelStatus = await fetch(`${gatewayUrl}/_core/models/status`).then((r) => r.json());
+          renderHardware();
+        } catch {}
       };
-
-      // 2. 检测本机 WorkspaceX Web 服务是否运行
       const checkLocalWeb = async () => {
         try {
           const st = await fetch(`${gatewayUrl}/_core/status`).then((r) => r.json());
           localWebReady = st.boot_stage === "ready";
-        } catch {
-          localWebReady = false;
-        }
-        updateHint();
+        } catch { localWebReady = false; }
+        $("runtime-hint").textContent = localWebReady ? L().hintLocal(gatewayUrl) : L().hintCloud(cloudOrigin());
+      };
+      const checkUpdate = async (manual = false) => {
+        if (manual) $("check-update-btn").textContent = L().checking;
+        try {
+          lastUpdate = await fetch(`${gatewayUrl}/_core/update-check`).then((r) => r.json());
+        } catch { lastUpdate = null; }
+        renderUpdate(manual);
       };
 
+      $("hw-recheck-btn").onclick = checkModels;
+      $("check-update-btn").onclick = () => checkUpdate(true);
+      $("ver-pill").onclick = () => checkUpdate(true);
+      setInterval(() => checkUpdate(false), 30 * 60 * 1000);
+
+      renderAll();
       await Promise.all([checkModels(), checkLocalWeb(), checkUpdate(false)]);
     })();
   </script>
