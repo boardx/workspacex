@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import { research as C } from "@repo/contracts";
 import { ResearchRuntimeError, type GuidedSearchPort, type ResearchRuntime } from "./guided-runtime-ports";
 import { boundedWork } from "./guided-bounded-work";
-import { canonicalizeResearchUrl } from "../../infrastructure/research/google-guided-search";
 
 /** An extractive summary keeps every statement traceable to the fetched document. */
 function summarizeBody(text: string): string {
@@ -11,7 +10,17 @@ function summarizeBody(text: string): string {
 }
 
 function dedupKey(url: string): string {
-  try { return canonicalizeResearchUrl(url); } catch { return url; }
+  try {
+    const parsed = new URL(url.trim());
+    parsed.hash = "";
+    for (const k of [...parsed.searchParams.keys()]) {
+      if (/^(utm_|fbclid|gclid|ref|spm)$/i.test(k)) parsed.searchParams.delete(k);
+    }
+    parsed.hostname = parsed.hostname.toLowerCase();
+    return parsed.toString().replace(/\/$/, "");
+  } catch {
+    return url;
+  }
 }
 
 export async function collectSourceDocuments(sources: ResearchRuntime["sources"], read: NonNullable<GuidedSearchPort["read"]>, persist: () => Promise<void>, options: { retryTransient?: boolean; signal?: AbortSignal } = {}) {

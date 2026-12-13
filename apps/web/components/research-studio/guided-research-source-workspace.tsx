@@ -94,7 +94,7 @@ export function GuidedResearchSourceWorkspace({ state, actions }: {
                 )}
                 <span
                   data-testid={`research-source-badge-${source.id}`}
-                  className={`rounded px-1.5 py-0.5 text-11 font-medium ${hasFullText ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" : "bg-amber-500/10 text-amber-700 dark:text-amber-300"}`}
+                  className={`rounded px-1.5 py-0.5 text-11 font-medium ${hasFullText ? "bg-muted text-success" : "bg-muted text-warning"}`}
                 >
                   {hasFullText ? "Full-text verified" : "Snippet only"}
                 </span>
@@ -104,7 +104,7 @@ export function GuidedResearchSourceWorkspace({ state, actions }: {
                   rel="noopener noreferrer"
                   data-testid={`research-source-open-${source.id}`}
                   aria-label={`Open ${title}`}
-                  className="text-11 text-primary underline underline-offset-2 hover:text-primary/80"
+                  className="text-11 text-primary underline underline-offset-2 transition-colors hover:text-primary/80"
                 >
                   ↗
                 </a>

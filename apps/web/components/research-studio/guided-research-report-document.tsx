@@ -75,7 +75,7 @@ export function GuidedResearchReportDocument({ document, provisional = false, hi
   useEffect(() => {
     if (typeof IntersectionObserver === "undefined" || !root.current || anchors.length === 0) return;
     const targets = anchors
-      .map((a) => root.current?.querySelector(`#${CSS.escape(anchorId(a.id))}`))
+      .map((a) => root.current?.querySelector(`#${CSS.escape(idPrefix ? `${idPrefix}-${a.id}` : a.id)}`))
       .filter((el): el is Element => Boolean(el));
     if (targets.length === 0) return;
     const observer = new IntersectionObserver(
