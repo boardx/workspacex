@@ -56,7 +56,7 @@ export const PUBLISHED_AGENT_READER = Symbol("PublishedAgentReader");
  * If none exists -> `null`, and the caller surfaces a human-readable error (never fabricate a default).
  */
 export interface DefaultAgentResolver {
-  resolveDefaultAgentId(orgId: OrgId): Promise<string | null>;
+  resolveDefaultAgentId(orgId: OrgId, viewerUserId?: string): Promise<string | null>;
 }
 
 export const DEFAULT_AGENT_RESOLVER = Symbol("DefaultAgentResolver");
