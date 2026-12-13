@@ -326,6 +326,7 @@ import { IdentityController } from "./interface/controllers/identity.controller"
 // by a use case, because it patches `net.Socket.prototype.connect` for the whole process --
 // that is a deployment decision, and the composition root is where deployment decisions live.
 import { LocalOrgController } from "./interface/controllers/local-org.controller";
+import { LocalSyncController } from "./interface/controllers/local-sync.controller";
 import { EGRESS_GUARD, EGRESS_LEDGER, EXPORT_TRANSPORT, LOCAL_MODEL_RUNTIME } from "./application/identity/local-org-ports";
 import { ProcessEgressGuard, ProcessEgressLedger } from "./infrastructure/egress/local-egress-guard";
 import {PgLocalRequestAccounting} from "./infrastructure/auth/pg-local-request-accounting";
@@ -1345,6 +1346,7 @@ const WHITEBOARD_OPERATION_AUDIT_REPOSITORY = Symbol('WhiteboardOperationAuditRe
     SkillVersionEditController,
     SkillFileEditController,
     LocalOrgController,
+    LocalSyncController,
     LocalExportController,
     ArtifactBindingController,
     AuthRegistrationController,

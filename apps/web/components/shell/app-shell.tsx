@@ -14,6 +14,14 @@ import { FeedbackButton } from "@/components/feedback/feedback-button";
 import { MobileTabs } from "./mobile-tabs";
 import { isLocalOrg, MOCK_ORGS, type Identity, type ProjectRole } from "@/lib/identity";
 import { EditionBanner } from "./edition-banner";
+import { OnboardingJourneyGuide } from "./onboarding-journey-guide";
+import {
+  GUEST_LOCAL_IDENTITY,
+  isGuestAllowedPath,
+  isGuestModeActive,
+  setGuestModeActive,
+} from "@/lib/onboarding/user-journey";
+import { GuestSessionProvider } from "@/components/session/session-provider";
 import { MAIN_CONTENT_ID, SkipToContent } from "./skip-to-content";
 import { organizationLabel } from "@/lib/org-display";
 import { cn } from "@/lib/utils";
@@ -110,12 +118,53 @@ function SessionAppShell({
   // 一律落到 `/projects`，用户体感就是"刷新就退回根目录"。现在把当前 URL
   // （路径 + 查询串）编码进 `?next=`，`LoginSessionGate` 与 `LoginForm` 登录
   // 成功后据此跳回原页——见 `lib/return-to.ts` 头注。
+  const [guestMode, setGuestMode] = React.useState(false);
+
+  React.useEffect(() => {
+    const allowed = isGuestModeActive() || isGuestAllowedPath(window.location.pathname);
+    if (allowed) {
+      setGuestModeActive(true);
+      setGuestMode(true);
+    }
+  }, []);
+
   React.useEffect(() => {
     if (session.status !== "anonymous") return;
+    if (isGuestModeActive() || isGuestAllowedPath(window.location.pathname)) {
+      setGuestModeActive(true);
+      setGuestMode(true);
+      return;
+    }
     const current = `${window.location.pathname}${window.location.search}`;
     const next = sanitizeReturnTo(current);
     router.replace(next === DEFAULT_LANDING ? "/login" : `/login?next=${encodeURIComponent(next)}`);
   }, [router, session.status]);
+
+  if (session.status === "anonymous" && guestMode) {
+    const exitGuest = () => {
+      setGuestModeActive(false);
+      setGuestMode(false);
+      router.replace("/login");
+    };
+    return (
+      <GuestSessionProvider identity={GUEST_LOCAL_IDENTITY} onLogout={exitGuest}>
+        <ShellChrome
+          identity={GUEST_LOCAL_IDENTITY}
+          previewRole={previewRole}
+          left={left}
+          right={right}
+          hideRoleSwitcher={hideRoleSwitcher}
+          hideTopBar={hideTopBar}
+          fullscreen={fullscreen}
+          isGuestSession
+          organizations={[{ id: GUEST_LOCAL_IDENTITY.org.id, label: GUEST_LOCAL_IDENTITY.org.name }]}
+          onLogout={exitGuest}
+        >
+          {children}
+        </ShellChrome>
+      </GuestSessionProvider>
+    );
+  }
 
   if (session.status === "loading" || session.status === "anonymous") {
     return <SessionState testId="session-loading">{t("ui.checkingYourSession")}</SessionState>;
@@ -182,7 +231,7 @@ function SessionState({ testId, children }: { testId: string; children: React.Re
  */
 export function ShellChrome({
   identity, left, right, children, fullscreen,
-  organizations, onSwitchOrganization, onLogout,
+  organizations, onSwitchOrganization, onLogout, isGuestSession = false,
 }: {
   identity: Identity;
   previewRole: ProjectRole | null;
@@ -196,6 +245,7 @@ export function ShellChrome({
   organizations?: ReadonlyArray<{ id: string; label: string }>;
   onSwitchOrganization?: (orgId: string) => Promise<void>;
   onLogout?: () => void;
+  isGuestSession?: boolean;
 }) {
   const { t } = useI18n();
   const [switching, setSwitching] = React.useState(false);
@@ -380,6 +430,12 @@ export function ShellChrome({
           普通 hideTopBar 保留版次信息；fullscreen 为用户明确要求的全窗口画布，隐藏全部导航占位。
         */}
         {!fullscreen && <EditionBanner />}
+        {!fullscreen && (
+          <OnboardingJourneyGuide
+            isGuest={isGuestSession || identity.org.id === GUEST_LOCAL_IDENTITY.org.id}
+            orgId={identity.org.id}
+          />
+        )}
         <div className="flex min-h-0 flex-1">
           {left && !leftCollapsed && (
             <aside

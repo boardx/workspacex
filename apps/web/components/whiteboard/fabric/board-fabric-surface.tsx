@@ -1350,7 +1350,7 @@ export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool,
       event.e.stopPropagation();
       const delta = boardWheelDelta(event.e, canvas.getHeight());
       if (!delta) return;
-      const nextZoom = delta.zoom ? clampBoardZoom(canvas.getZoom() * Math.pow(.998, delta.y)) : canvas.getZoom();
+      const nextZoom = delta.zoom ? clampBoardZoom(canvas.getZoom() * Math.pow(event.e.ctrlKey ? 0.99 : 0.998, delta.y)) : canvas.getZoom();
       if (delta.zoom) {
         const bounds = canvas.upperCanvasEl.getBoundingClientRect();
         canvas.zoomToPoint(new Point(event.e.clientX - bounds.left, event.e.clientY - bounds.top), nextZoom);
@@ -1372,6 +1372,30 @@ export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool,
     canvas.on("mouse:down", pointerDown);
     canvas.on("mouse:move", pointerMove);
     canvas.on("mouse:up", pointerUp);
+    let gestureBaseZoom: number | null = null;
+    const onGestureStart = (event: Event) => {
+      event.preventDefault();
+      gestureBaseZoom = canvas.getZoom();
+    };
+    const onGestureChange = (event: Event) => {
+      event.preventDefault();
+      if (gestureBaseZoom === null) gestureBaseZoom = canvas.getZoom();
+      const ge = event as Event & { scale?: number; clientX?: number; clientY?: number };
+      const scale = typeof ge.scale === "number" && Number.isFinite(ge.scale) && ge.scale > 0 ? ge.scale : 1;
+      const nextZoom = clampBoardZoom(gestureBaseZoom * scale);
+      const bounds = canvas.upperCanvasEl.getBoundingClientRect();
+      const px = typeof ge.clientX === "number" ? ge.clientX - bounds.left : bounds.width / 2;
+      const py = typeof ge.clientY === "number" ? ge.clientY - bounds.top : bounds.height / 2;
+      canvas.zoomToPoint(new Point(px, py), nextZoom);
+      const transform = canvas.viewportTransform;
+      callbacksRef.current.onViewportChange({ ...stateRef.current.viewport, zoom: nextZoom, panX: transform[4], panY: transform[5] }, "wheel");
+    };
+    const onGestureEnd = () => {
+      gestureBaseZoom = null;
+    };
+    host.addEventListener("gesturestart", onGestureStart, { passive: false });
+    host.addEventListener("gesturechange", onGestureChange, { passive: false });
+    host.addEventListener("gestureend", onGestureEnd);
     canvas.on("mouse:wheel", wheel);
     canvas.on("mouse:dblclick", doubleClick);
     canvas.on("mouse:over", (event) => callbacksRef.current.onObjectHoverChange?.((event.target as TaggedFabricObject | undefined)?.data?.boardObjectId ?? null));
@@ -1396,6 +1420,9 @@ export function BoardFabricSurface({ objects, selectedObjectIds, readOnly, tool,
       inputDocument.removeEventListener("pointermove", observePen, true);
       inputDocument.removeEventListener("touchcancel", nativeCancel, true);
       inputDocument.removeEventListener("pointercancel", nativeCancel, true);
+      host.removeEventListener("gesturestart", onGestureStart);
+      host.removeEventListener("gesturechange", onGestureChange);
+      host.removeEventListener("gestureend", onGestureEnd);
       resizeObserver.disconnect();
       canvas.dispose();
       canvasRef.current = null;

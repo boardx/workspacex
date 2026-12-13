@@ -1282,7 +1282,84 @@ export function CollaborativeThinkingEditor({ stickyDraft, artifactFocus, organi
         {objects.filter((object) => object.kind === "panel").map((panel) => panel.id === panelDropTarget ? <div key={panel.id} data-testid={`panel-drop-highlight-${panel.id}`} className="absolute rounded-2xl border-4 border-primary bg-primary/10" style={{ left: panel.geometry.x, top: panel.geometry.y, width: panel.geometry.width, height: panel.geometry.height }} /> : null)}
         {!placementCreationActive && !readOnly && tool === "select" ? chromeObjects.filter((object) => boardObjectPortsVisible(object.geometry, viewport.zoom) && showConnectionHandles({id:object.id,kind:object.kind,locked:object.locked,selected,hovered:hoveredObjectId,connecting:creationTool?.kind === "connector",sourceId:pendingConnector?.objectId ?? null,readOnly:mutationBlocked,selectTool:tool === "select"})).map((object) => {
           const handles: Array<[ConnectorAnchor, number, number]> = (["top", "right", "bottom", "left"] as const).map((anchor) => { const point = rotatedAnchorPoint(object, anchor); return [anchor, point.x, point.y]; });
-          return handles.map(([anchor, x, y]) => <button key={`${object.id}-${anchor}`} type="button" data-testid={`connector-handle-${object.id}-${anchor}`} aria-label={`从${anchor}连接`} className="pointer-events-auto absolute touch-none grid h-[45px] w-[45px] origin-center place-items-center rounded-full bg-transparent transition-colors hover:bg-primary/10 focus-visible:ring-2 focus-visible:ring-ring after:h-2 after:w-2 after:rounded-full after:border after:border-background after:bg-primary after:shadow-sm" style={{ left: x, top: y, transform: `translate(-50%, -50%) scale(${1 / viewport.zoom})` }} onClick={() => completeConnector(object.id, anchor)} />);
+          return handles.map(([anchor, x, y]) => (
+            <button
+              key={`${object.id}-${anchor}`}
+              type="button"
+              data-testid={`connector-handle-${object.id}-${anchor}`}
+              data-connector-object-id={object.id}
+              data-connector-anchor={anchor}
+              aria-label={`从${anchor}连接`}
+              className="pointer-events-auto absolute touch-none grid h-[45px] w-[45px] origin-center place-items-center rounded-full bg-transparent transition-colors hover:bg-primary/10 focus-visible:ring-2 focus-visible:ring-ring after:h-2 after:w-2 after:rounded-full after:border after:border-background after:bg-primary after:shadow-sm"
+              style={{ left: x, top: y, transform: `translate(-50%, -50%) scale(${1 / viewport.zoom})` }}
+              onPointerEnter={() => setHoveredObjectId(object.id)}
+              onPointerDown={(event) => {
+                if (event.button !== 0) return;
+                event.stopPropagation();
+                setHoveredObjectId(object.id);
+                const origin = { objectId: object.id, anchor };
+                setPendingConnector(origin);
+                const startX = event.clientX;
+                const startY = event.clientY;
+                const onMove = (moveEvent: globalThis.PointerEvent) => {
+                  const hostRect = chromeHost.current?.getBoundingClientRect();
+                  if (!hostRect) return;
+                  const sx = (moveEvent.clientX - hostRect.left - viewport.panX) / viewport.zoom;
+                  const sy = (moveEvent.clientY - hostRect.top - viewport.panY) / viewport.zoom;
+                  const hit = chromeObjects.find((candidate) =>
+                    candidate.id !== object.id &&
+                    !candidate.locked &&
+                    !["connector", "group", "panel", "placeholder"].includes(candidate.kind) &&
+                    sx >= candidate.geometry.x &&
+                    sx <= candidate.geometry.x + candidate.geometry.width &&
+                    sy >= candidate.geometry.y &&
+                    sy <= candidate.geometry.y + candidate.geometry.height,
+                  );
+                  if (hit) setHoveredObjectId(hit.id);
+                };
+                const onUp = (upEvent: globalThis.PointerEvent) => {
+                  window.removeEventListener("pointermove", onMove);
+                  window.removeEventListener("pointerup", onUp);
+                  const moved = Math.hypot(upEvent.clientX - startX, upEvent.clientY - startY) >= 6;
+                  if (!moved) return;
+                  const under = document.elementFromPoint(upEvent.clientX, upEvent.clientY)?.closest<HTMLElement>("[data-connector-object-id]");
+                  const handleTargetId = under?.dataset.connectorObjectId;
+                  const handleTargetAnchor = under?.dataset.connectorAnchor as ConnectorAnchor | undefined;
+                  if (handleTargetId && handleTargetAnchor && handleTargetId !== object.id) {
+                    completeConnector(handleTargetId, handleTargetAnchor, origin);
+                    return;
+                  }
+                  const hostRect = chromeHost.current?.getBoundingClientRect();
+                  if (!hostRect) return;
+                  const sx = (upEvent.clientX - hostRect.left - viewport.panX) / viewport.zoom;
+                  const sy = (upEvent.clientY - hostRect.top - viewport.panY) / viewport.zoom;
+                  const hit = chromeObjects.find((candidate) =>
+                    candidate.id !== object.id &&
+                    !candidate.locked &&
+                    !["connector", "group", "panel", "placeholder"].includes(candidate.kind) &&
+                    sx >= candidate.geometry.x &&
+                    sx <= candidate.geometry.x + candidate.geometry.width &&
+                    sy >= candidate.geometry.y &&
+                    sy <= candidate.geometry.y + candidate.geometry.height,
+                  );
+                  if (hit) {
+                    const anchors: ConnectorAnchor[] = ["top", "right", "bottom", "left"];
+                    let best: ConnectorAnchor = "left";
+                    let bestDist = Infinity;
+                    for (const a of anchors) {
+                      const pt = rotatedAnchorPoint(hit, a);
+                      const d = Math.hypot(pt.x - sx, pt.y - sy);
+                      if (d < bestDist) { bestDist = d; best = a; }
+                    }
+                    completeConnector(hit.id, best, origin);
+                  }
+                };
+                window.addEventListener("pointermove", onMove);
+                window.addEventListener("pointerup", onUp);
+              }}
+              onClick={() => completeConnector(object.id, anchor)}
+            />
+          ));
         }) : null}
       </div>
       {editingObject && editingFabricObject && editing ? <ThinkingInputEditor key={editing.id} object={editingFabricObject} initialValue={editingObject.text} viewport={viewport} mindmapTopic={editingMindmap} mindmapContinuation={mindmapContinuation} focusOnMount={editing.focusOnMount} readOnly={readOnly || Boolean(layoutPreview) || (mindmap.busy && !mindmap.isPendingTopic(editing.id)) || Boolean(editingObject.locked)} liveCommitImmediately={mindmap.isPendingTopic(editing.id)} onPreserveDraft={setConflictedDraft} onLiveCommit={(value) => commitEdit(value, false)} onCommit={(value, reason) => {

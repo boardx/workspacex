@@ -38,11 +38,18 @@ fn get_desktop_info(state: State<'_, AppCoreState>) -> DesktopBridgeInfo {
 }
 
 #[tauri::command]
-fn open_in_browser(app: tauri::AppHandle, state: State<'_, AppCoreState>) -> Result<String, String> {
+fn open_in_browser(
+    app: tauri::AppHandle,
+    state: State<'_, AppCoreState>,
+    url: Option<String>,
+) -> Result<String, String> {
+    let target = url
+        .filter(|u| u.starts_with("https://") || u.starts_with("http://127.0.0.1"))
+        .unwrap_or_else(|| state.gateway_url.clone());
     app.opener()
-        .open_url(&state.gateway_url, None::<&str>)
+        .open_url(&target, None::<&str>)
         .map_err(|e| format!("failed to open browser: {e}"))?;
-    Ok(state.gateway_url.clone())
+    Ok(target)
 }
 
 #[tauri::command]

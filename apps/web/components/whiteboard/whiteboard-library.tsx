@@ -40,6 +40,7 @@ export function WhiteboardLibrary() {
   const { t } = useI18n();
   const router = useRouter();
   const session = useOptionalSession()?.session;
+  const isGuestLocal = !session || session.sessionToken === 'guest-local-offline';
   const currentOrgId = session?.currentOrgId, userId = session?.userId;
   const thumbnailQueue = useMemo(() => currentOrgId && userId ? new BoardThumbnailQueue() : null, [currentOrgId, userId]);
   const [items, setItems] = useState<api.Board[]>([]), [tags, setTags] = useState<api.BoardTag[]>([]);
@@ -71,6 +72,12 @@ export function WhiteboardLibrary() {
 
   useEffect(() => { const timer = window.setTimeout(() => setDebouncedQuery(query.trim()), 250); return () => window.clearTimeout(timer); }, [query]);
   useEffect(() => {
+    if (isGuestLocal) {
+      setLoadingBoards(false);
+      setLoaded(true);
+      setListError(null);
+      return;
+    }
     const sequence = ++boardSequence.current, controller = new AbortController();
     const snapshot = { signature: querySignature, query: debouncedQuery, tagIds: [...selectedTags], untagged, archived: archiveFilter };
     setLoadingBoards(true); setListError(null); setNextCursor(null);
@@ -79,12 +86,13 @@ export function WhiteboardLibrary() {
       listSnapshot.current = snapshot; setItems(result.items); setNextCursor(result.nextCursor); setLoaded(true);
     }).catch(cause => { if (sequence === boardSequence.current && !isAbort(cause)) setListError(failure(cause)); }).finally(() => { if (sequence === boardSequence.current) setLoadingBoards(false); });
     return () => controller.abort();
-  }, [archiveFilter, debouncedQuery, querySignature, reloadBoards, selectedTags, untagged]);
+  }, [archiveFilter, debouncedQuery, isGuestLocal, querySignature, reloadBoards, selectedTags, untagged]);
   useEffect(() => {
+    if (isGuestLocal) return;
     const sequence = ++tagSequence.current, controller = new AbortController(); setTagError(null);
     void api.listBoardTags(controller.signal).then(catalog => { if (sequence === tagSequence.current) setTags(catalog); }).catch(cause => { if (sequence === tagSequence.current && !isAbort(cause)) setTagError(failure(cause)); });
     return () => controller.abort();
-  }, [reloadTags]);
+  }, [isGuestLocal, reloadTags]);
   const run = useCallback(async (work: () => Promise<void>) => {
     if (busy) return;
     setBusy(true); setError(null); setNotice('');

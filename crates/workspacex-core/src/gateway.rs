@@ -124,6 +124,288 @@ fn is_websocket_upgrade(req: &Request) -> bool {
         .unwrap_or(false)
 }
 
+#[derive(serde::Deserialize)]
+struct ModelPullRequest {
+    model: String,
+}
+
+#[derive(serde::Deserialize)]
+struct LocalChatMessage {
+    role: String,
+    content: String,
+}
+
+#[derive(serde::Deserialize)]
+struct LocalChatRequest {
+    model: Option<String>,
+    messages: Vec<LocalChatMessage>,
+}
+
+const RECOMMENDED_LOCAL_MODEL: &str = "qwen3.5:4b";
+
+fn ollama_base_url() -> String {
+    std::env::var("OLLAMA_HOST")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .map(|s| {
+            if s.starts_with("http://") || s.starts_with("https://") {
+                s.trim_end_matches('/').to_string()
+            } else {
+                format!("http://{}", s.trim_end_matches('/'))
+            }
+        })
+        .unwrap_or_else(|| "http://127.0.0.1:11434".to_string())
+}
+
+fn detect_hardware() -> serde_json::Value {
+    let arch = std::env::consts::ARCH.to_string();
+    let os = std::env::consts::OS.to_string();
+
+    #[cfg(target_os = "macos")]
+    let (chip, ram_gb) = {
+        let chip_str = std::process::Command::new("sysctl")
+            .args(["-n", "machdep.cpu.brand_string"])
+            .output()
+            .ok()
+            .and_then(|o| String::from_utf8(o.stdout).ok())
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| format!("Apple Silicon ({})", arch));
+        let mem_bytes: u64 = std::process::Command::new("sysctl")
+            .args(["-n", "hw.memsize"])
+            .output()
+            .ok()
+            .and_then(|o| String::from_utf8(o.stdout).ok())
+            .and_then(|s| s.trim().parse::<u64>().ok())
+            .unwrap_or(16 * 1024 * 1024 * 1024);
+        let gb = ((mem_bytes as f64) / (1024.0 * 1024.0 * 1024.0)).round() as u64;
+        (chip_str, gb)
+    };
+
+    #[cfg(target_os = "windows")]
+    let (chip, ram_gb) = {
+        let chip_str = std::env::var("PROCESSOR_IDENTIFIER")
+            .unwrap_or_else(|_| format!("Windows CPU ({})", arch));
+        let mem_bytes: u64 = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-Command", "(Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory"])
+            .output()
+            .ok()
+            .and_then(|o| String::from_utf8(o.stdout).ok())
+            .and_then(|s| s.trim().parse::<u64>().ok())
+            .unwrap_or(16 * 1024 * 1024 * 1024);
+        let gb = ((mem_bytes as f64) / (1024.0 * 1024.0 * 1024.0)).round() as u64;
+        (chip_str, gb)
+    };
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let (chip, ram_gb) = (format!("{} ({})", os, arch), 16u64);
+
+    let (tier, primary_model, primary_size, primary_reason_zh, primary_reason_en) = if ram_gb >= 32 {
+        (
+            "high",
+            "qwen3.5:9b",
+            "~6.0 GB",
+            "32GB+ 大内存高性能芯片，推荐 9B 主模型以获得接近云端的推理质量",
+            "32GB+ RAM detected — 9B model recommended for near-cloud reasoning quality",
+        )
+    } else if ram_gb >= 16 {
+        (
+            "standard",
+            "qwen3.5:4b",
+            "~2.5 GB",
+            "16GB 主流内存，推荐 4B 均衡模型（流畅运行不占满内存）",
+            "16GB RAM detected — 4B balanced model recommended for smooth local speed",
+        )
+    } else {
+        (
+            "light",
+            "qwen3.5:2b",
+            "~1.4 GB",
+            "内存小于 16GB，推荐 2B 超轻量模型保证系统流畅不卡顿",
+            "Under 16GB RAM — 2B ultra-light model recommended to keep your machine fast",
+        )
+    };
+
+    json!({
+        "os": os,
+        "arch": arch,
+        "chip": chip,
+        "ram_gb": ram_gb,
+        "tier": tier,
+        "recommended_models": [
+            {
+                "id": primary_model,
+                "role": "chat",
+                "required": true,
+                "size": primary_size,
+                "reason_zh": primary_reason_zh,
+                "reason_en": primary_reason_en
+            },
+            {
+                "id": "qwen3-embedding:0.6b",
+                "role": "embedding",
+                "required": true,
+                "size": "~0.6 GB",
+                "reason_zh": "本地知识库与白板/对话语义检索必备向量模型",
+                "reason_en": "Required embedding model for local knowledge & whiteboard search"
+            }
+        ]
+    })
+}
+
+async fn core_models_status(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
+    let base = ollama_base_url();
+    let url = format!("{base}/api/tags");
+    let hardware = detect_hardware();
+    match state
+        .client
+        .get(&url)
+        .timeout(Duration::from_secs(2))
+        .send()
+        .await
+    {
+        Ok(resp) if resp.status().is_success() => {
+            let parsed = resp.json::<serde_json::Value>().await.unwrap_or_else(|_| json!({}));
+            let models: Vec<String> = parsed
+                .get("models")
+                .and_then(|v| v.as_array())
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|m| m.get("name").and_then(|n| n.as_str()).map(|s| s.to_string()))
+                        .collect()
+                })
+                .unwrap_or_default();
+            let has_recommended = models
+                .iter()
+                .any(|m| m == RECOMMENDED_LOCAL_MODEL || m.starts_with("qwen"));
+            Json(json!({
+                "ok": true,
+                "ollama_running": true,
+                "ollama_url": base,
+                "models": models,
+                "recommended_model": RECOMMENDED_LOCAL_MODEL,
+                "has_recommended": has_recommended,
+                "hardware": hardware,
+            }))
+        }
+        _ => Json(json!({
+            "ok": true,
+            "ollama_running": false,
+            "ollama_url": base,
+            "models": [],
+            "recommended_model": RECOMMENDED_LOCAL_MODEL,
+            "has_recommended": false,
+            "hardware": hardware,
+        })),
+    }
+}
+
+async fn core_models_pull(
+    State(state): State<Arc<GatewayState>>,
+    Json(body): Json<ModelPullRequest>,
+) -> impl IntoResponse {
+    let model = body.model.trim().to_string();
+    if model.is_empty() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": "model is required" })),
+        )
+            .into_response();
+    }
+    let url = format!("{}/api/pull", ollama_base_url());
+    match state
+        .client
+        .post(&url)
+        .timeout(Duration::from_secs(600))
+        .json(&json!({ "name": model, "stream": false }))
+        .send()
+        .await
+    {
+        Ok(resp) if resp.status().is_success() => Json(json!({
+            "ok": true,
+            "model": model,
+            "status": "installed"
+        }))
+        .into_response(),
+        Ok(resp) => (
+            StatusCode::BAD_GATEWAY,
+            Json(json!({
+                "ok": false,
+                "error": format!("ollama returned HTTP {}", resp.status().as_u16())
+            })),
+        )
+            .into_response(),
+        Err(e) => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({
+                "ok": false,
+                "error": format!("无法连接本机 Ollama 服务: {e}")
+            })),
+        )
+            .into_response(),
+    }
+}
+
+async fn core_models_chat(
+    State(state): State<Arc<GatewayState>>,
+    Json(body): Json<LocalChatRequest>,
+) -> impl IntoResponse {
+    let model = body
+        .model
+        .filter(|m| !m.trim().is_empty())
+        .unwrap_or_else(|| RECOMMENDED_LOCAL_MODEL.to_string());
+    let messages: Vec<serde_json::Value> = body
+        .messages
+        .into_iter()
+        .map(|m| json!({ "role": m.role, "content": m.content }))
+        .collect();
+    let url = format!("{}/api/chat", ollama_base_url());
+    match state
+        .client
+        .post(&url)
+        .timeout(Duration::from_secs(120))
+        .json(&json!({
+            "model": model,
+            "messages": messages,
+            "stream": false
+        }))
+        .send()
+        .await
+    {
+        Ok(resp) if resp.status().is_success() => {
+            let parsed = resp.json::<serde_json::Value>().await.unwrap_or_else(|_| json!({}));
+            let reply = parsed
+                .get("message")
+                .and_then(|m| m.get("content"))
+                .and_then(|c| c.as_str())
+                .unwrap_or("")
+                .to_string();
+            Json(json!({
+                "ok": true,
+                "model": model,
+                "reply": reply,
+            }))
+            .into_response()
+        }
+        Ok(resp) => (
+            StatusCode::BAD_GATEWAY,
+            Json(json!({
+                "ok": false,
+                "error": format!("本地模型返回 HTTP {}", resp.status().as_u16())
+            })),
+        )
+            .into_response(),
+        Err(e) => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({
+                "ok": false,
+                "error": format!("本地模型暂不可用: {e}")
+            })),
+        )
+            .into_response(),
+    }
+}
+
 async fn core_health(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
     Json(json!({
         "ok": true,
@@ -448,6 +730,9 @@ pub async fn start_gateway(config: CoreConfig) -> io::Result<GatewayHandle> {
         .route("/_core/status", get(core_status))
         .route("/_core/update-check", get(core_update_check))
         .route("/_core/mode", get(core_get_mode).post(core_set_mode))
+        .route("/_core/models/status", get(core_models_status))
+        .route("/_core/models/pull", axum::routing::post(core_models_pull))
+        .route("/_core/models/chat", axum::routing::post(core_models_chat))
         .fallback(dispatch_fallback)
         .with_state(state)
         .layer(cors);

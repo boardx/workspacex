@@ -162,7 +162,8 @@ type ActiveTarget =
 export function WorkspaceFriendsScreen() {
   const edition = useEdition();
   const session = useOptionalSession()?.session;
-  const isLocalOnly = edition === "local" || !session;
+  const isLocalOnly =
+    edition === "local" || !session || session.sessionToken === "guest-local-offline";
   return (
     <WorkspaceMessagingHub
       key={session ? `${session.currentOrgId}:${session.userId}` : "local-first:workspace"}
@@ -191,7 +192,12 @@ function WorkspaceMessagingHub({
 }) {
   const { t } = useI18n();
   const { client: yjsClient, connectionState, presenceMap } = useWorkspaceYjs(localOnly ? null : sessionToken);
-  const [roomViewMode, setRoomViewMode] = React.useState<"chat" | "board" | "3d">("chat");
+  const [roomViewMode, setRoomViewMode] = React.useState<"chat" | "board" | "3d">(() => {
+    if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("view") === "3d") {
+      return "3d";
+    }
+    return "chat";
+  });
   const [localSyncState, setLocalSyncState] = React.useState<LocalSyncState>(localOnly ? "local_only" : "synced");
   const voiceMeshRef = React.useRef<WebRtcVoiceMesh | null>(null);
   const [voiceState, setVoiceState] = React.useState<VoiceMeshState>({
@@ -232,8 +238,21 @@ function WorkspaceMessagingHub({
     statusText: string | null;
   }>({ presence: "online", statusEmoji: null, statusText: null });
 
-  // Active conversation & message timeline
-  const [target, setTarget] = React.useState<ActiveTarget | null>(null);
+  // Active conversation & message timeline (auto-open real 3D Meeting Space when ?view=3d or guest local-only)
+  const [target, setTarget] = React.useState<ActiveTarget | null>(() => {
+    if (
+      typeof window !== "undefined" &&
+      (new URLSearchParams(window.location.search).get("view") === "3d" || localOnly)
+    ) {
+      return {
+        kind: "spatial_office",
+        scopeKind: "personal",
+        scopeId: selfUserId,
+        title: "3D 智能会议与办公空间",
+      };
+    }
+    return null;
+  });
   const [messages, setMessages] = React.useState<WorkspaceMessage[]>([]);
   const [hasMoreMessages, setHasMoreMessages] = React.useState(false);
   const [loadingMore, setLoadingMore] = React.useState(false);
