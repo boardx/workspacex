@@ -67,7 +67,7 @@ const round2 = (v: number): number => Math.round(v * 100) / 100;
 /**
  * Classify axisLabels into [xLeft, xRight, yBottom, yTop] regardless of how
  * many were declared. Official mermaid only emits the labels present (e.g.
- * `x-axis 左` alone), so blind index mapping would misattribute them; y-axis
+ * `x-axis Left` alone), so blind index mapping would misattribute them; y-axis
  * labels carry rotation, x-axis ones do not, and position breaks ties.
  */
 function classifyAxisLabels(
@@ -105,7 +105,7 @@ export function parseQuadrant(ctx: DiagramParseContext): DiagramModel {
 
   const nodes: DiagramNode[] = [];
 
-  // q1 (top-right, e.g. 快赢) green, q2 (top-left, 战略) sky,
+  // q1 (top-right, e.g. Quick Wins) green, q2 (top-left, Strategic) sky,
   // q3 (bottom-left) red, q4 (bottom-right) amber — soft palette tints.
   const QUAD_COLORS = [PALETTE_SOFT[2], PALETTE_SOFT[4], PALETTE_SOFT[5], PALETTE_SOFT[3]];
   quadrants.forEach((q, i) => {

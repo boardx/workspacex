@@ -10,7 +10,7 @@ import { registerTemplate } from './template-engine';
 
 
 // ---------------------------------------------------------------------------
-// 1. PESTEL 分析 — 3×2 grid of six factor boxes.
+// 1. PESTEL Analysis — 3×2 grid of six factor boxes.
 // ---------------------------------------------------------------------------
 
 registerTemplate({
@@ -28,7 +28,7 @@ registerTemplate({
 });
 
 // ---------------------------------------------------------------------------
-// 2. SWOT 分析 — four large quadrants.
+// 2. SWOT Analysis — four large quadrants.
 // ---------------------------------------------------------------------------
 
 registerTemplate({
@@ -67,7 +67,7 @@ registerTemplate({
 });
 
 // ---------------------------------------------------------------------------
-// 3. 商业模式画布 — classic 9-block canvas: five upper columns (three full
+// 3. Business Model Canvas — classic 9-block canvas: five upper columns (three full
 // height, two split top/bottom) plus two wide bottom bands.
 // ---------------------------------------------------------------------------
 
@@ -76,8 +76,8 @@ registerTemplate({
   pdfPage: 9,
   title: '商业模式画布 Business Model Canvas',
   sticky: { w: 120, h: 80, perRow: 2 },
-  // 伙伴/业务/资源 indigo · 价值主张 pink · 关系/渠道 sky · 客户细分 green ·
-  // 收入/成本 amber (semantic grouping, VISUAL-SPEC §3).
+  // Partners/Activities/Resources indigo · Value Prop pink · Relationships/Channels sky · Segments green ·
+  // Revenue/Cost amber (semantic grouping, VISUAL-SPEC §3).
   sectionColors: [0, 0, 0, 1, 4, 4, 2, 3, 3],
   sections: [
     { name: '关键合作伙伴', x: 208, y: 350, w: 296, h: 560 },
@@ -93,7 +93,7 @@ registerTemplate({
 });
 
 // ---------------------------------------------------------------------------
-// 4. MVP 实验画布 — two 3-box rows sandwiching two full-width bands.
+// 4. MVP Experiment Canvas — two 3-box rows sandwiching two full-width bands.
 // ---------------------------------------------------------------------------
 
 registerTemplate({
@@ -117,7 +117,7 @@ registerTemplate({
 });
 
 // ---------------------------------------------------------------------------
-// 5. 三地平线模型 — three tall focus columns on the left, three horizon
+// 5. Three Horizons Framework — three tall focus columns on the left, three horizon
 // bands on the right, with horizon captions above the columns.
 // ---------------------------------------------------------------------------
 
@@ -139,7 +139,7 @@ registerTemplate({
 });
 
 // ---------------------------------------------------------------------------
-// 6. AI 战略画布 — same 5-column grid as the BMC, AI-strategy blocks.
+// 6. AI Strategy Canvas — same 5-column grid as the BMC, AI-strategy blocks.
 // ---------------------------------------------------------------------------
 
 registerTemplate({
@@ -147,8 +147,8 @@ registerTemplate({
   pdfPage: 18,
   title: 'AI 战略画布 AI Strategy Canvas',
   sticky: { w: 120, h: 80, perRow: 2 },
-  // 资源/角色/调性 indigo · 背景信息 pink · 定位/产品 sky · 目标受众 green ·
-  // 规则/需求 amber (mirrors the BMC semantic grouping).
+  // Resources/AI Role/Tone indigo · Context pink · Positioning/Product sky · Audience green ·
+  // Rules/Goals amber (mirrors the BMC semantic grouping).
   sectionColors: [0, 0, 0, 1, 4, 4, 2, 3, 3],
   sections: [
     { name: '资源配置', x: 208, y: 350, w: 296, h: 560 },
@@ -164,7 +164,7 @@ registerTemplate({
 });
 
 // ---------------------------------------------------------------------------
-// 7. AI 商业模型画布 — six upper columns (three full height, three split
+// 7. The AI Business Model Canvas — six upper columns (three full height, three split
 // top/bottom) plus three bottom bands.
 // ---------------------------------------------------------------------------
 
@@ -173,8 +173,8 @@ registerTemplate({
   pdfPage: 19,
   title: 'AI 商业模型画布 The AI Business Model Canvas',
   sticky: { w: 104, h: 76, perRow: 2 },
-  // 伙伴/输入/输出 indigo · 价值主张 pink · 技术/训练 sky · 用户与客户 green ·
-  // 资源考量 indigo · 渠道 sky · 成本/收入/利益相关方 amber.
+  // Partners/Input/Output indigo · Value Prop pink · Tech/Training sky · Users/Customers green ·
+  // Resources indigo · Channels sky · Cost/Revenue/Stakeholders amber.
   sectionColors: [0, 0, 0, 1, 4, 4, 2, 0, 4, 3, 3, 3],
   sections: [
     { name: '核心合作伙伴', x: 185, y: 350, w: 246, h: 560 },

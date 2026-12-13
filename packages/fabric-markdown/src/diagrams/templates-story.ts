@@ -2,14 +2,14 @@
  * Story & communication workshop templates, expressed as TemplateSpecs on the
  * shared canvas-template engine (see template-engine.ts for syntax/semantics):
  *
- *  - freytag        戏剧结构金字塔 Freytag's Pyramid
- *  - burger         汉堡沟通模型 Burger Communication Model
- *  - golden-circle  黄金圈法则 Golden Circle Canvas
- *  - three-lenses   三视角模型 The Three Lenses
- *  - storyboard     故事板 Storyboard
+ *  - freytag        Freytag's Pyramid
+ *  - burger         Burger Communication Model
+ *  - golden-circle  Golden Circle Canvas
+ *  - three-lenses   The Three Lenses
+ *  - storyboard     Storyboard
  *
  * All layout data only — the engine renders boxes, header fields, decorations
- * and stickies, and serializes stickies back to `## 段落` bullet lists.
+ * and stickies, and serializes stickies back to `## Section` bullet lists.
  */
 import { registerTemplate, STICKY_COLORS } from './template-engine';
 import type { DiagramNode } from '../model';
@@ -18,7 +18,7 @@ import { LINE } from '../theme';
 const DECOR_INK = '#4b5563';
 
 // ---------------------------------------------------------------------------
-// 1. 戏剧结构金字塔 Freytag's Pyramid
+// 1. Freytag's Pyramid
 // ---------------------------------------------------------------------------
 
 registerTemplate({
@@ -38,7 +38,7 @@ registerTemplate({
 });
 
 // ---------------------------------------------------------------------------
-// 2. 汉堡沟通模型 Burger Communication Model
+// 2. Burger Communication Model
 // ---------------------------------------------------------------------------
 
 registerTemplate({
@@ -56,7 +56,7 @@ registerTemplate({
 });
 
 // ---------------------------------------------------------------------------
-// 3. 黄金圈法则 Golden Circle Canvas
+// 3. Golden Circle Canvas
 // ---------------------------------------------------------------------------
 
 registerTemplate({
@@ -72,7 +72,7 @@ registerTemplate({
 });
 
 // ---------------------------------------------------------------------------
-// 4. 三视角模型 The Three Lenses
+// 4. The Three Lenses
 // ---------------------------------------------------------------------------
 
 registerTemplate({
@@ -88,7 +88,7 @@ registerTemplate({
 });
 
 // ---------------------------------------------------------------------------
-// 5. 故事板 Storyboard
+// 5. Storyboard
 // ---------------------------------------------------------------------------
 
 registerTemplate({
@@ -112,7 +112,7 @@ registerTemplate({
 });
 
 // ---------------------------------------------------------------------------
-// Sample documents (显示名 → 完整 markdown 文档)
+// Sample documents (display name -> full markdown document)
 // ---------------------------------------------------------------------------
 
 const FENCE = '```';

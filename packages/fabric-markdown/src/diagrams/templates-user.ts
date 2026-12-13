@@ -1,11 +1,11 @@
 /**
- * 用户研究类工作坊模板（声明式 TemplateSpec，引擎见 template-engine.ts）：
- *  - empathy            同理心地图
- *  - jtbd               待完成工作画布
- *  - journey-map        用户旅程图
- *  - value-proposition  价值主张画布
- *  - adlib              价值主张宣言
- *  - hmw                HMW 问题陈述
+ * User-research workshop templates (declarative TemplateSpec; see template-engine.ts):
+ *  - empathy            Empathy Map
+ *  - jtbd               Jobs to be Done Canvas
+ *  - journey-map        User Journey Map
+ *  - value-proposition  Value Proposition Canvas
+ *  - adlib              Ad-Lib Value Proposition
+ *  - hmw                How Might We Statement
  */
 import { registerTemplate } from './template-engine';
 
@@ -13,7 +13,7 @@ import { registerTemplate } from './template-engine';
 const INK_SOFT = '#4b5563';
 
 // ---------------------------------------------------------------------------
-// 同理心地图 Empathy Map — 经典 X 型五区，可用区 x 60..1580，中心 820
+// Empathy Map — classic X-shaped layout, usable canvas x 60..1580, center 820
 // ---------------------------------------------------------------------------
 registerTemplate({
   key: 'empathy',
@@ -55,7 +55,7 @@ registerTemplate({
 });
 
 // ---------------------------------------------------------------------------
-// 待完成工作画布 Jobs to be Done Canvas
+// Jobs to be Done Canvas
 // ---------------------------------------------------------------------------
 registerTemplate({
   key: 'jtbd',
@@ -75,14 +75,13 @@ registerTemplate({
 });
 
 // ---------------------------------------------------------------------------
-// 用户旅程图 User Journey Map — x 轴固定 5 个阶段（Phase 1~5），左端色块标识各泳道
+// User Journey Map — 5 fixed phases on the x-axis (Phase 1..5), color blocks on the left label each lane
 // ---------------------------------------------------------------------------
-// 2026-08-29 改版：旧版把"旅程阶段"也当成一条普通泳道——阶段名和下面四条泳道的
-// 便利贴之间没有任何数据关联，列分隔线只是画出来的装饰，同一列里放的内容其实互不
-// 相干（人类反馈「x轴应该分为若干阶段，每个阶段有不同的内容」）。改版把 5 个阶段
-// 做成表头字段（`fields`），下面 4 条泳道各自按阶段拆成 5 个独立分区
-// （如「行为 · 阶段1」…「行为 · 阶段5」），阶段列因此是**结构性的**：同一列的
-// 内容天然属于同一个阶段，而不是靠人眼对齐虚线。
+// 2026-08-29 revision: the previous layout treated "Journey Phases" as an ordinary
+// swimlane with no structural binding between phase names and the four lanes below;
+// column dividers were purely decorative. This revision promotes the 5 phases into
+// header `fields` and splits each of the 4 lanes into 5 independent phase sections
+// (e.g. "Actions · Phase 1" .. "Actions · Phase 5"), making phase columns structural.
 //
 // Rows are tall enough (h:220) to stack TWO rows of stickies before the
 // geometric section-membership check could misfire on export (the earlier
@@ -123,12 +122,13 @@ registerTemplate({
   key: 'journey-map',
   pdfPage: 6,
   title: '用户旅程图 User Journey Map',
-  // 阶段名放在表头（每列一个短文本），正文泳道靠左端色块标注行名，所以框内标题条禁用。
+  // Phase names live in the header (one short text per column) and body lanes are
+  // labeled by the left-hand color blocks, so in-box title bars are disabled.
   titleBars: false,
   fields: JOURNEY_PHASES,
   fieldsPerRow: JOURNEY_PHASES.length,
   headerRect: { x: JOURNEY_BOX.x, y: JOURNEY_HEADER.y, w: JOURNEY_BOX.w, h: JOURNEY_ROW_H },
-  // 4 条泳道 × 5 个阶段 = 20 个独立分区，同一阶段的内容天然落在同一列。
+  // 4 lanes x 5 phases = 20 independent sections so items in the same phase align structurally.
   sections: JOURNEY_CATEGORY_ROWS.flatMap((r) =>
     JOURNEY_PHASES.map((phase, c) => ({
       name: `${r.name} · ${phase}`,
@@ -178,7 +178,7 @@ registerTemplate({
 });
 
 // ---------------------------------------------------------------------------
-// 价值主张画布 Value Proposition Canvas
+// Value Proposition Canvas
 // ---------------------------------------------------------------------------
 registerTemplate({
   key: 'value-proposition',
@@ -210,7 +210,7 @@ registerTemplate({
 });
 
 // ---------------------------------------------------------------------------
-// 价值主张宣言 Ad-Lib Value Proposition
+// Ad-Lib Value Proposition
 // ---------------------------------------------------------------------------
 registerTemplate({
   key: 'adlib',
@@ -250,7 +250,7 @@ registerTemplate({
 });
 
 // ---------------------------------------------------------------------------
-// HMW 问题陈述 How Might We Statement — 8 想法格统一 indigo
+// How Might We Statement — 8 idea boxes in uniform indigo
 // ---------------------------------------------------------------------------
 registerTemplate({
   key: 'hmw',
@@ -274,7 +274,7 @@ registerTemplate({
 });
 
 // ---------------------------------------------------------------------------
-// 示例文档（显示名 → 完整 markdown）
+// Sample documents (display name -> full markdown)
 // ---------------------------------------------------------------------------
 export const USER_SAMPLES: Record<string, string> = {
   '同理心地图': `# 同理心地图示例

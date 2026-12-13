@@ -4,14 +4,14 @@
  * Like ```persona/```canvas, the text is parsed directly (no mermaid pass).
  * Syntax (half- and full-width brackets/arrows both accepted):
  *
- *   系统: 在线商城            ← optional system-boundary title
- *   actor 顾客               ← declare an actor
- *   顾客 -> (浏览商品)        ← actor→usecase association (usecase auto-created)
- *   (下单) include (支付)     ← «include» between usecases
- *   (下单) extend (使用优惠券) ← «extend» between usecases
+ *   system: Online Store            <- optional system-boundary title
+ *   actor Customer                  <- declare an actor
+ *   Customer -> (Browse Items)      <- actor->usecase association (usecase auto-created)
+ *   (Checkout) include (Payment)    <- <<include>> between usecases
+ *   (Checkout) extend (Apply Coupon) <- <<extend>> between usecases
  *
  * Canvas mapping (zero new fabric shapes):
- *   actor    → shape 'text', label "🧍\n名字",   data { role: 'actor', name }
+ *   actor    -> shape 'text', label "🧍\nName", data { role: 'actor', name }
  *   usecase  → shape 'stadium' (capsule≈ellipse), data { role: 'usecase', name }
  *   boundary → locked decoration rect + locked title text around all usecases
  *   assoc    → edge kind 'open'   (straight line)
