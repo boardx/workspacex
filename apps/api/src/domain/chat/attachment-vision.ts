@@ -1,23 +1,26 @@
 /**
- * #1560 · P1 —— 图片附件的**视觉理解**纯领域件：给 VLM 的提问协议、回复解析、产物 markdown 合成。
+ * #1560 · P1 -- pure domain logic for image attachment vision understanding: VLM prompt
+ * protocol, reply parser, and markdown composer.
  *
- * 为什么这三件在 domain 而不在 infrastructure：它们决定「模型被要求产出什么」与「产物长什么样」，
- * 是可复现、可单测的规则，不含 HTTP / key / 供应商细节。百炼实现只负责把 `VISION_PROMPT` 发出去、
- * 把回复原文交回来（见 `infrastructure/chat/bailian-vision-extractor.ts`）。
+ * Kept in `domain/` rather than `infrastructure/` so prompt structure, parsing, and output
+ * formatting are deterministic and unit-testable without HTTP/provider details. The Bailian
+ * adapter only sends `VISION_PROMPT` and returns raw text (`infrastructure/chat/bailian-vision-extractor.ts`).
  *
- * ⚠ 诚实边界（本仓红线：不许伪造模型输出）：
- *   · 解析不出结构时**不臆造**转录段，把模型原文整段归入描述，并在产物里明说「模型未按结构回复」。
- *   · 产物 markdown 头部逐字写明是哪个模型生成的、内容是模型的转录/描述而非确定性抽取，
- *     下游（excerpt → 上下文 → F157 快照）读到的就是这句话，不会把它当成 OCR 级事实。
+ * ⚠ Honesty boundary (never fabricate model output):
+ *   - If markers are missing, do not guess a transcript — put the full reply under description
+ *     and state that the model did not follow the expected structure.
+ *   - Output markdown explicitly states the generating model ID and that the text is model
+ *     transcription/description rather than deterministic OCR.
  */
 
-/** 回复里的两个结构标记——提问与解析共用同一对常量（同一事实不写两处）。 */
+/** Two structural markers shared by prompt and parser (single source of truth). */
 export const VISION_TRANSCRIPT_MARKER = "【图中文字】";
 export const VISION_DESCRIPTION_MARKER = "【视觉描述】";
 
 /**
- * 发给 VLM 的指令。两段式结构化输出，便于确定性解析；显式要求「看不清就说看不清」，
- * 因为编造出来的文字转录比空转录更有害（它会以事实的姿态进上下文并被检索到）。
+ * Prompt sent to the VLM. Requests a two-section structured reply and explicitly instructs
+ * the model to mark illegible text rather than guessing (hallucinated text in context is worse
+ * than an empty transcript).
  */
 export const VISION_PROMPT = [
   "请阅读这张图片，并严格按以下两段格式作答，不要添加其它标题或解释：",
@@ -30,13 +33,13 @@ export const VISION_PROMPT = [
 ].join("\n");
 
 export interface VisionReply {
-  /** 模型按结构给出的文字转录段；未按结构回复时为 `null`（不臆造）。 */
+  /** Model-provided text transcript section, or `null` if markers were absent (never guessed). */
   readonly transcript: string | null;
-  /** 视觉描述段；未按结构回复时是模型回复的全文。 */
+  /** Visual description section, or the full raw reply when markers were absent. */
   readonly description: string;
 }
 
-/** 把模型回复原文切成 `{ transcript, description }`；标记缺失时不猜结构。 */
+/** Splits raw VLM reply into `{ transcript, description }`; falls back cleanly if markers are missing. */
 export function parseVisionReply(raw: string): VisionReply {
   const text = raw.trim();
   const tIdx = text.indexOf(VISION_TRANSCRIPT_MARKER);
@@ -50,14 +53,14 @@ export function parseVisionReply(raw: string): VisionReply {
 }
 
 export interface VisionMarkdownInput {
-  /** 真实模型名（含版本，如 `qwen-vl-max`）——如实写进产物，绝不写 stub。 */
+  /** Real model ID (including version, e.g. `qwen-vl-max`) recorded verbatim in the output. */
   readonly modelId: string;
   readonly reply: VisionReply;
 }
 
 /**
- * 合成落库的 markdown。结构固定：来源声明 + 文字转录 + 视觉描述。
- * 空段落也如实写「（模型未给出）」，不静默省略——省略会让读的人以为图里没有那样东西。
+ * Composes persisted markdown with a fixed structure: provenance note + text transcript +
+ * visual description. Empty sections explicitly state the model gave no output.
  */
 export function composeVisionMarkdown(input: VisionMarkdownInput): string {
   const { modelId, reply } = input;

@@ -1,2 +1,0 @@
-Created /workspace/aidt-module-latest/skills/starter-packs/aidt-methods/1.3.0.json
-Verified /workspace/aidt-module-latest/skills/starter-packs/aidt-methods/1.3.0.json

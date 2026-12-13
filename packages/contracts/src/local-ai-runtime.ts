@@ -393,3 +393,48 @@ export function resolveChatExecutionRoute(input: {
     reasonCode: "SIGN_IN_REQUIRED",
   };
 }
+
+/* ── 本地零积分推理回执（RT2-103） ─────────────────────────────────────── */
+
+export const LocalInferenceUsageReceipt = z
+  .object({
+    runId: z.string().min(1).max(128),
+    capability: StandardCapabilityId,
+    modelId: z.string().min(1).max(128),
+    backend: InferenceBackendKind,
+    securityMode: RuntimeSecurityMode,
+    billingMode: z.literal("local-zero-credit"),
+    cloudCreditDelta: z.literal(0),
+    inputTokens: z.number().int().nonnegative().default(0),
+    outputTokens: z.number().int().nonnegative().default(0),
+    latencyMs: z.number().nonnegative(),
+    recordedAt: z.string().datetime(),
+  })
+  .strict();
+export type LocalInferenceUsageReceiptValue = z.infer<typeof LocalInferenceUsageReceipt>;
+
+export function buildLocalZeroCreditReceipt(input: {
+  readonly runId: string;
+  readonly capability: StandardCapabilityIdValue;
+  readonly modelId: string;
+  readonly backend: InferenceBackendKindValue;
+  readonly securityMode: RuntimeSecurityModeValue;
+  readonly inputTokens?: number;
+  readonly outputTokens?: number;
+  readonly latencyMs: number;
+  readonly recordedAt?: string;
+}): LocalInferenceUsageReceiptValue {
+  return LocalInferenceUsageReceipt.parse({
+    runId: input.runId,
+    capability: input.capability,
+    modelId: input.modelId,
+    backend: input.backend,
+    securityMode: input.securityMode,
+    billingMode: "local-zero-credit",
+    cloudCreditDelta: 0,
+    inputTokens: input.inputTokens ?? 0,
+    outputTokens: input.outputTokens ?? 0,
+    latencyMs: input.latencyMs,
+    recordedAt: input.recordedAt ?? new Date().toISOString(),
+  });
+}

@@ -50,4 +50,5 @@ description: 问卷创建、模板、题目编辑、发布、填写和结果分�
 
 - #6431：题型工具箱与题目大纲分开；设计器顶部按钮打开单实例大纲弹层，选择后关闭并把焦点交给对应画布题目，Escape 返回触发按钮。保持同一搜索/排序状态及禁用、只读边界；验证见 survey-outline-popup 与原设计器回归。
 
+- 2026-12-14：20 轮 9.3/10 升级沉淀了独立无副作用领域引擎与体验套件：`apps/api/src/domain/survey/survey-logic-engine.ts`（31 题型校验、AND/OR 跳题 DAG 与环路/回跳检查、单遍防 XSS `{{q1}}` 管道引用、种子随机化、不可变发布快照 diff）、`survey-collection-guard.ts`（多维配额与 90% 预警、0–100 反作弊质量评分、HMAC-SHA256 续填 token 与 webhook 签名、匿名模式 PII 剥离）、`survey-analytics-engine.ts`（NPS/CSAT/CES、Borda 排序、交叉表 + k-匿名遮蔽 + 卡方检验、流失漏斗、防公式注入 UTF-8 BOM CSV 与 Markdown 报告）以及 `apps/web/components/survey/survey-experience-kit.tsx`（对话式/经典双模式填写器与多组织隔离洞察面板）。证据：`docs/testing/survey-20-round-benchmark.md`，220/220 用例全绿。
 - 2026-12-14：用户研究 20 轮 9.3/10 升级（R1–R4）：新增 `apps/api/src/domain/survey/survey-research-analytics.ts`，覆盖排除答卷过滤下的 NPS/Likert/流失漏斗分析、防公式注入 CSV 导出、跳题逻辑环路/不可达题校验、速填/直线作答/匿名 PII 质量守卫与 K-匿名（`<5`）交叉表显著性分析，经 44 项单测与真实 `qwen3.8-max` E2E 验证（出处：`docs/testing/user-research-20-round-benchmark.md`）。

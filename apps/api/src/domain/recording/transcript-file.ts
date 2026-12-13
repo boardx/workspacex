@@ -85,3 +85,120 @@ export function renderTranscriptJsonl(segments: readonly TranscriptLineSource[])
   );
   return new TextEncoder().encode(lines.map((l) => `${l}\n`).join(""));
 }
+
+function pad2(n: number): string {
+  return String(Math.max(0, Math.floor(n))).padStart(2, "0");
+}
+
+function pad3(n: number): string {
+  return String(Math.max(0, Math.floor(n))).padStart(3, "0");
+}
+
+function formatSubtitleTimestamp(ms: number, msSeparator: "," | "."): string {
+  const safe = Math.max(0, Math.floor(ms));
+  const hours = Math.floor(safe / 3_600_000);
+  const minutes = Math.floor((safe % 3_600_000) / 60_000);
+  const seconds = Math.floor((safe % 60_000) / 1000);
+  const millis = safe % 1000;
+  return `${pad2(hours)}:${pad2(minutes)}:${pad2(seconds)}${msSeparator}${pad3(millis)}`;
+}
+
+function formatCompactTimestamp(ms: number): string {
+  const safe = Math.max(0, Math.floor(ms));
+  const hours = Math.floor(safe / 3_600_000);
+  const minutes = Math.floor((safe % 3_600_000) / 60_000);
+  const seconds = Math.floor((safe % 60_000) / 1000);
+  return hours > 0 ? `${pad2(hours)}:${pad2(minutes)}:${pad2(seconds)}` : `${pad2(minutes)}:${pad2(seconds)}`;
+}
+
+function formatCueText(segment: TranscriptLineSource): string {
+  return segment.speakerChannelId ? `[${segment.speakerChannelId}] ${segment.text}` : segment.text;
+}
+
+/** Render masked transcript segments as standard SubRip (.srt) subtitles. */
+export function renderTranscriptSrt(segments: readonly TranscriptLineSource[]): string {
+  const cues: string[] = [];
+  let cueIndex = 0;
+  for (const s of segments) {
+    if (s.anchor.startMs === null || s.anchor.endMs === null) continue;
+    cueIndex++;
+    cues.push(
+      `${cueIndex}\n${formatSubtitleTimestamp(s.anchor.startMs, ",")} --> ${formatSubtitleTimestamp(s.anchor.endMs, ",")}\n${formatCueText(s)}`,
+    );
+  }
+  return cues.length ? `${cues.join("\n\n")}\n` : "";
+}
+
+/** Render masked transcript segments as standard WebVTT (.vtt) subtitles. */
+export function renderTranscriptVtt(segments: readonly TranscriptLineSource[]): string {
+  const cues: string[] = [];
+  for (const s of segments) {
+    if (s.anchor.startMs === null || s.anchor.endMs === null) continue;
+    cues.push(
+      `${formatSubtitleTimestamp(s.anchor.startMs, ".")} --> ${formatSubtitleTimestamp(s.anchor.endMs, ".")}\n${formatCueText(s)}`,
+    );
+  }
+  return cues.length ? `WEBVTT\n\n${cues.join("\n\n")}\n` : "WEBVTT\n";
+}
+
+/** Render masked transcript segments as clean, timestamped Markdown. */
+export function renderTranscriptMarkdown(title: string, segments: readonly TranscriptLineSource[]): string {
+  const lines: string[] = [`# ${title}`, ""];
+  for (const s of segments) {
+    const tc = s.anchor.startMs !== null ? `[${formatCompactTimestamp(s.anchor.startMs)}] ` : "";
+    const speaker = s.speakerChannelId ? `**${s.speakerChannelId}**: ` : "";
+    lines.push(`- ${tc}${speaker}${s.text}`);
+  }
+  return `${lines.join("\n")}\n`;
+}
+
+export interface TranscriptMetricsSummary {
+  readonly totalSegments: number;
+  readonly totalDurationMs: number;
+  readonly lowConfidenceCount: number;
+  readonly pendingManualCount: number;
+  readonly piiFindingCount: number;
+  readonly wordCount: number;
+  readonly speakerDurationMs: Readonly<Record<string, number>>;
+}
+
+function countWords(text: string): number {
+  const cjk = text.match(/[\u4e00-\u9fff\u3400-\u4dbf\uf900-\ufaff]/g)?.length ?? 0;
+  const latin = text.replace(/[\u4e00-\u9fff\u3400-\u4dbf\uf900-\ufaff]/g, " ")
+    .match(/[A-Za-z0-9]+(?:[-'][A-Za-z0-9]+)*/g)?.length ?? 0;
+  return cjk + latin;
+}
+
+/** Compute quality, speaker talk-time, and PII audit summary over masked segments. */
+export function summarizeTranscriptMetrics(segments: readonly TranscriptLineSource[]): TranscriptMetricsSummary {
+  let totalDurationMs = 0;
+  let lowConfidenceCount = 0;
+  let pendingManualCount = 0;
+  let piiFindingCount = 0;
+  let wordCount = 0;
+  const speakerDurationMs: Record<string, number> = {};
+
+  for (const s of segments) {
+    const dur = s.anchor.startMs !== null && s.anchor.endMs !== null
+      ? Math.max(0, s.anchor.endMs - s.anchor.startMs)
+      : 0;
+    totalDurationMs += dur;
+    if (s.lowConfidence) lowConfidenceCount++;
+    if (s.status === "pending-manual") pendingManualCount++;
+    piiFindingCount += s.piiFindings.length;
+    wordCount += countWords(s.text);
+    if (s.speakerChannelId) {
+      speakerDurationMs[s.speakerChannelId] = (speakerDurationMs[s.speakerChannelId] ?? 0) + dur;
+    }
+  }
+
+  return {
+    totalSegments: segments.length,
+    totalDurationMs,
+    lowConfidenceCount,
+    pendingManualCount,
+    piiFindingCount,
+    wordCount,
+    speakerDurationMs,
+  };
+}

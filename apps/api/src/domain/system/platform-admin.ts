@@ -1,17 +1,21 @@
 /**
- * "平台管理员" -- platform-admin-role delta，2026-09-03 人类反馈：平台超管纯环境变量
- * 授予，日常运营（看反馈、看系统异常）每次都要 SSH 改配置太重。这里加的是**权限更窄、
- * 落库、可在界面上授予**的第二个身份，不是把平台超管本身变成可点的开关——
- * `domain/system/platform-superuser.ts` 那条"不落库"的设计没有变，理由也还成立。
+ * "Platform Admin" -- platform-admin-role delta (2026-09-03 human feedback): platform
+ * superuser is granted purely via env vars, making SSH config edits too heavy for daily
+ * operations (viewing feedback and system errors). This adds a second identity that is
+ * narrower in permissions, persisted in the database, and grantable via UI — without
+ * turning platform superuser itself into a clickable toggle. The "never persisted" design
+ * in `domain/system/platform-superuser.ts` remains unchanged and its rationale still holds.
  *
- * 谁是平台管理员由 `PlatformAdminRepository`（数据库表 `platform_admins`）回答；
- * 本文件只定义"平台运营准入 = 平台超管 或 平台管理员"这一条组合判定，与
- * `isPlatformSuperuserEmail` 同一个纯函数风格，不读任何 IO，方便独立测试。
+ * `PlatformAdminRepository` (table `platform_admins`) answers who is a platform admin;
+ * this file only defines the combined admission rule "platform operator = platform
+ * superuser OR platform admin" in the same pure-function style as `isPlatformSuperuserEmail`,
+ * with no I/O for straightforward unit testing.
  *
- * ⚠ 这条判定只用于**准入**（看名册、看系统异常）。"谁能把别人设成平台管理员"是另一个、
- *   更严格的问题，答案永远是"只有平台超管"，见 `PlatformMemberController` 的
- *   `grantPlatformAdmin`/`revokePlatformAdmin`——那两条路由不调用这个函数，只认
- *   `PlatformSuperuserGuard`，本函数的存在不会、也不该被用来放宽那条线。
+ * ⚠ This check is ONLY for admission (viewing rosters and system errors). "Who can
+ *   grant/revoke platform admin" is a separate, stricter question whose answer is always
+ *   "platform superuser only" — see `grantPlatformAdmin`/`revokePlatformAdmin` in
+ *   `PlatformMemberController`. Those routes do not call this function and only accept
+ *   `PlatformSuperuserGuard`; this function must never be used to relax that boundary.
  */
 export function isPlatformOperator(isSuperuser: boolean, isPlatformAdmin: boolean): boolean {
   return isSuperuser || isPlatformAdmin;
