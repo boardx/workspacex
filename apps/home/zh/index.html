@@ -1013,12 +1013,13 @@
         .then(function (m) {
           if (!m || !m.version) return;
           var v = String(m.version).replace(/^v/, "");
+          var isZh = (document.documentElement.lang || "").toLowerCase().indexOf("zh") === 0;
           var chip = document.querySelector('[data-i18n="download.chip"]');
           var macT = document.querySelector('[data-i18n="download.mac.title"]');
           var winT = document.querySelector('[data-i18n="download.win.title"]');
-          if (chip) chip.textContent = "桌面客户端 · v" + v;
-          if (macT) macT.textContent = "WorkspaceX macOS 版（v" + v + "）";
-          if (winT) winT.textContent = "WorkspaceX Windows 版（v" + v + "）";
+          if (chip) chip.textContent = isZh ? "桌面客户端 · v" + v : "Desktop app · v" + v;
+          if (macT) macT.textContent = isZh ? "WorkspaceX macOS 版（v" + v + "）" : "WorkspaceX for macOS (v" + v + ")";
+          if (winT) winT.textContent = isZh ? "WorkspaceX Windows 版（v" + v + "）" : "WorkspaceX for Windows (v" + v + ")";
           var macUrl = (m.platforms && m.platforms["darwin-aarch64"] && m.platforms["darwin-aarch64"].url) || ("https://files.workspacex.cn/workspacex/WorkspaceX-" + v + "-arm64.dmg");
           var winUrl = (m.platforms && m.platforms["windows-x86_64"] && m.platforms["windows-x86_64"].url) || ("https://files.workspacex.cn/workspacex/WorkspaceX-Setup-" + v + "-x64.exe");
           var aMac = document.querySelector('a[data-dl="mac"]');
