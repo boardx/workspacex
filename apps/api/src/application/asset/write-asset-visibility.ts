@@ -30,6 +30,7 @@
  * it and report whether it is (now) `whole-org`" -- it does not merge partial input, callers
  * build the full record they want written (same as `setAssetGovernance` does today).
  */
+import type { OrgId } from "../../domain/org-id";
 import type { AssetGovernanceRecord, AssetGovernanceRepository, AssetKind } from "./ports";
 
 export interface WriteAssetGovernanceVisibilityDeps {
@@ -47,7 +48,8 @@ export async function writeAssetGovernanceVisibility(
   assetKind: AssetKind,
   assetId: string,
   record: AssetGovernanceRecord,
+  orgId?: OrgId,
 ): Promise<WriteAssetGovernanceVisibilityResult> {
-  await deps.governance.set(assetKind, assetId, record);
+  await deps.governance.set(assetKind, assetId, record, orgId);
   return { record, requiresCosign: record.visibility === "whole-org" };
 }

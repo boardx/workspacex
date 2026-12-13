@@ -42,6 +42,7 @@ import {
   transitionToDowngraded,
   transitionToPendingReview,
 } from "../../domain/asset/asset-review-clock";
+import type { OrgId } from "../../domain/org-id";
 import type { AssetGovernanceRepository, ReviewClockRepository } from "./ports";
 import { writeAssetGovernanceVisibility } from "./write-asset-visibility";
 
@@ -54,31 +55,32 @@ export interface ScanReviewClocksDeps {
 
 export interface ScanReviewClocksInput {
   readonly now: string;
+  readonly orgId?: OrgId;
 }
 
 export async function scanReviewClocks(
   deps: ScanReviewClocksDeps,
   input: ScanReviewClocksInput,
 ): Promise<ScanReviewClocksResult> {
-  const active = await deps.reviewClocks.listActive();
+  const active = await deps.reviewClocks.listActive(input.orgId);
   const transitionedToPending: Array<{ assetKind: z.infer<typeof C.AssetKind>; assetId: string }> = [];
 
   for (const record of active) {
     if (!isReviewDue(record, input.now)) continue;
     const updated = transitionToPendingReview(record, input.now);
-    await deps.reviewClocks.save(updated);
+    await deps.reviewClocks.save(updated, input.orgId);
     transitionedToPending.push({ assetKind: record.assetKind as z.infer<typeof C.AssetKind>, assetId: record.assetId });
   }
 
   // F139 -- T2: `pending-review -> downgraded`, the 30-day-no-review sweep (AG3/Q-7).
-  const pendingReview = await deps.reviewClocks.listPendingReview();
+  const pendingReview = await deps.reviewClocks.listPendingReview(input.orgId);
   const downgraded: Array<{ assetKind: z.infer<typeof C.AssetKind>; assetId: string }> = [];
 
   for (const record of pendingReview) {
     if (!isDowngradeDue(record, input.now)) continue;
 
     const assetKind = record.assetKind as z.infer<typeof C.AssetKind>;
-    const governance = await deps.governance.get(assetKind, record.assetId);
+    const governance = await deps.governance.get(assetKind, record.assetId, input.orgId);
     // No governance on record for a pending-review clock should not happen (see file header) --
     // skip rather than fabricate an owner-missing verdict E1 has not settled.
     if (governance === null) continue;
@@ -87,10 +89,10 @@ export async function scanReviewClocks(
       ...governance,
       visibility: "private-draft",
       teamIds: [],
-    });
+    }, input.orgId);
 
     const updatedClock = transitionToDowngraded(record, input.now);
-    await deps.reviewClocks.save(updatedClock);
+    await deps.reviewClocks.save(updatedClock, input.orgId);
     downgraded.push({ assetKind, assetId: record.assetId });
   }
 

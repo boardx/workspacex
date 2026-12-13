@@ -61,18 +61,18 @@ export async function reviewAsset(deps: ReviewAssetDeps, input: ReviewAssetInput
   const membership = await deps.repo.findOrgMembership(input.userId, input.orgId);
   if (membership === null) throw new AssetOrgScopeDeniedError();
 
-  const governance = await deps.governance.get(input.assetKind, input.assetId);
+  const governance = await deps.governance.get(input.assetKind, input.assetId, input.orgId);
   if (governance === null) throw new AssetNotEditableError();
   if (governance.ownerId !== input.userId && !governance.editableBy.includes(input.userId)) {
     throw new AssetNotEditableError();
   }
 
-  const existing = await deps.reviewClocks.get(input.assetKind, input.assetId);
+  const existing = await deps.reviewClocks.get(input.assetKind, input.assetId, input.orgId);
   if (existing === null) throw new AssetNotEditableError();
 
   const reviewedAt = deps.clock.now().toISOString();
   const updated = applyReview(existing, input.userId, reviewedAt, governance.reviewCycle);
-  await deps.reviewClocks.save(updated);
+  await deps.reviewClocks.save(updated, input.orgId);
 
   // `input.conclusion` is intentionally not persisted anywhere here beyond having been accepted
   // by the contract's open-string schema -- see file header (AG2). A future audit trail for
