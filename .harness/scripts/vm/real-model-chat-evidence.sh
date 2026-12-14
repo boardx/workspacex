@@ -112,6 +112,8 @@ collect() {
     git -C /opt/workspacex/app log --oneline -1 2>&1 || echo "(读不到 /opt/workspacex/app 的 git 历史)"
     echo "== 本次取证所用仓库版本 =="
     git -C "$REPO_ROOT" log --oneline -1 2>&1 || true
+    echo "== 运行中容器 =="
+    docker ps --format '{{.Names}}\t{{.Image}}\t{{.Status}}' 2>&1 || echo "(docker ps 不可用)"
     echo "== deep-agent 容器 =="
     docker inspect workspacex-deep-agent --format '{{.Config.Image}} started={{.State.StartedAt}} status={{.State.Status}}' 2>&1 || echo "(inspect 不可用)"
     echo "== 流式/内核开关（值里带 KEY 的一律打掉）=="
@@ -123,14 +125,27 @@ collect() {
     done
   } > "${EVIDENCE_DIR}/70-devapp-context.txt" 2>&1
 
-  # 后端日志：journalctl 需要 systemd-journal 组权限，拿不到就如实写一行——
-  # 「取不到」与「取到了但是空的」必须能被区分开，静默产出空文件是骗人的。
-  journalctl -u workspacex-api --since "$since" --no-pager > /tmp/real-model-api.log 2>&1 \
-    || echo "<journalctl -u workspacex-api 不可读（权限或 unit 不存在）>" > /tmp/real-model-api.log
+  # 后端日志：优先读运行中的容器化 api / agent（image-release 部署）；无容器时回退 systemd / legacy 容器。
+  local api_container agent_container
+  api_container="$(docker ps --format '{{.Names}}' 2>/dev/null | grep -E '(^|[-_])api([-_][0-9]+)?$' | head -n 1 || true)"
+  agent_container="$(docker ps --format '{{.Names}}' 2>/dev/null | grep -E '(^|[-_])(deep-agent|agent)([-_][0-9]+)?$' | head -n 1 || true)"
+
+  if [ -n "$api_container" ]; then
+    docker logs --since "$since" "$api_container" > /tmp/real-model-api.log 2>&1 \
+      || echo "<docker logs ${api_container} 不可读>" > /tmp/real-model-api.log
+  else
+    journalctl -u workspacex-api --since "$since" --no-pager > /tmp/real-model-api.log 2>&1 \
+      || echo "<journalctl -u workspacex-api 不可读（权限或 unit 不存在）>" > /tmp/real-model-api.log
+  fi
   scrub_into /tmp/real-model-api.log 60-api-journal.log 4000
 
-  docker logs --since "$since" workspacex-deep-agent > /tmp/real-model-deep-agent.log 2>&1 \
-    || echo "<docker logs workspacex-deep-agent 不可读>" > /tmp/real-model-deep-agent.log
+  if [ -n "$agent_container" ]; then
+    docker logs --since "$since" "$agent_container" > /tmp/real-model-deep-agent.log 2>&1 \
+      || echo "<docker logs ${agent_container} 不可读>" > /tmp/real-model-deep-agent.log
+  else
+    docker logs --since "$since" workspacex-deep-agent > /tmp/real-model-deep-agent.log 2>&1 \
+      || echo "<docker logs workspacex-deep-agent 不可读>" > /tmp/real-model-deep-agent.log
+  fi
   scrub_into /tmp/real-model-deep-agent.log 62-deep-agent.log 3000
 
   journalctl -u workspacex-web --since "$since" --no-pager > /tmp/real-model-web.log 2>&1 \
