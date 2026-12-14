@@ -214,6 +214,7 @@ export function buildCustomizableAvatar(
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+  sprite.name = "avatar-nameplate";
   sprite.scale.set(1.85, 0.45, 1);
   sprite.position.set(0, 1.98, 0);
   root.add(sprite);
