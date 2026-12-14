@@ -1,15 +1,14 @@
 "use client";
 
 /**
- * 「切到在线正式系统」 —— 本地版里唯一的出口，且**先把代价说清楚再走**。
+ * 「切到在线正式系统」 —— 本地版里切往在线工作区的入口，且**先把代价说清楚再走**。
  *
- * ## 为什么是「在浏览器里打开」，而不是在应用内切过去
+ * ## 桌面外壳 vs 纯浏览器部署（Phase 22 F05 / #8104）
  *
- * 桌面版的 API / 数据库 / 模型全在本机（`packages/local-runtime`），它根本没有连在线集群
- * 的通路；应用内「切换」只能是假的。Electron 外壳把 `window.open` 交给系统浏览器
- * （`apps/desktop/src/main.ts` 的 `setWindowOpenHandler` → `shell.openExternal`），所以这里
- * 走一条标准的新窗口链接：在线系统开在浏览器里，本地窗口照旧是本地的——这也正是
- * `CLOUD_SWITCH_NOTES` 里那条「本地版不会被关掉」承诺的实现方式。
+ * - **桌面客户端（Electron）**：通过 `window.workspaceXDesktop.switchToOnlineWorkspace`
+ *   在同一个桌面窗口内切换到隔离会话（`persist:online`、无本机 preload API）的在线工作区，
+ *   保留本机窗口与当前项目状态；在线不可达时留在/可随时返回本机工作区，不再跳出到外部浏览器。
+ * - **纯浏览器部署**：没有桌面外壳桥接，沿用标准的新标签页链接（`target="_blank"`）。
  *
  * ## 没配在线地址时不画死按钮
  *
@@ -18,7 +17,7 @@
  * （`lint-dead-controls.mjs` 管的正是这件事）。
  */
 import * as React from "react";
-import { ArrowUpRight, ExternalLink } from "lucide-react";
+import { ArrowRightLeft, ArrowUpRight, ExternalLink } from "lucide-react";
 import { CAPABILITY_AVAILABILITY_LABEL, CLOUD_SWITCH_NOTES, capabilitiesMissingIn } from "@repo/contracts/deployment";
 import { useCloudUrl } from "@/lib/edition";
 import { Button } from "@/components/ui/button";
@@ -29,27 +28,89 @@ import {
 /** 本地版切过去能多拿到的能力 = 本地版缺的那些。单一来源是契约的能力矩阵。 */
 const GAINED = capabilitiesMissingIn("local");
 
+interface DesktopWorkspaceSwitchResult {
+  readonly ok: boolean;
+  readonly error?: string;
+}
+
+interface DesktopWorkspaceBridge {
+  switchToOnlineWorkspace?: (url?: string) => Promise<DesktopWorkspaceSwitchResult | boolean>;
+}
+
+function getDesktopWorkspaceBridge(): DesktopWorkspaceBridge | null {
+  if (typeof window === "undefined") return null;
+  const desktop = (window as unknown as { workspaceXDesktop?: DesktopWorkspaceBridge }).workspaceXDesktop;
+  return typeof desktop?.switchToOnlineWorkspace === "function" ? desktop : null;
+}
+
 export function EditionSwitch(): React.ReactElement {
   const cloudUrl = useCloudUrl();
   const [open, setOpen] = React.useState(false);
+  const [hasDesktopSwitch, setHasDesktopSwitch] = React.useState(false);
+  const [switching, setSwitching] = React.useState(false);
+  const [switchError, setSwitchError] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    setHasDesktopSwitch(getDesktopWorkspaceBridge() !== null);
+  }, []);
+
+  const handleOpenChange = (nextOpen: boolean): void => {
+    setOpen(nextOpen);
+    if (!nextOpen) {
+      setSwitchError(null);
+      setSwitching(false);
+    }
+  };
+
+  const handleDesktopSwitch = async (): Promise<void> => {
+    if (cloudUrl === null) return;
+    const bridge = getDesktopWorkspaceBridge();
+    if (!bridge?.switchToOnlineWorkspace) return;
+    setSwitching(true);
+    setSwitchError(null);
+    try {
+      const result = await bridge.switchToOnlineWorkspace(cloudUrl);
+      const ok = typeof result === "boolean" ? result : Boolean(result?.ok);
+      if (ok) {
+        setOpen(false);
+        return;
+      }
+      const detail = typeof result === "object" && result !== null && typeof result.error === "string" && result.error.trim()
+        ? `（${result.error.trim()}）`
+        : "";
+      setSwitchError(`在线工作区暂时无法连接${detail}，当前仍保留在本机工作区，你可以继续离线工作或稍后重试。`);
+    } catch (err) {
+      const detail = err instanceof Error && err.message.trim() ? `（${err.message.trim()}）` : "";
+      setSwitchError(`在线工作区暂时无法连接${detail}，当前仍保留在本机工作区，你可以继续离线工作或稍后重试。`);
+    } finally {
+      setSwitching(false);
+    }
+  };
+
   return (
     <>
       <Button
         size="xs"
         variant="ghost"
         data-testid="edition-switch-open"
-        onClick={() => setOpen(true)}
+        onClick={() => handleOpenChange(true)}
         className="gap-1 text-11 font-medium"
       >
         切到在线正式系统
-        <ArrowUpRight aria-hidden className="h-3 w-3" />
+        {hasDesktopSwitch ? (
+          <ArrowRightLeft aria-hidden className="h-3 w-3" />
+        ) : (
+          <ArrowUpRight aria-hidden className="h-3 w-3" />
+        )}
       </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={open} onOpenChange={handleOpenChange}>
         <DialogContent data-testid="edition-switch-dialog" className="max-w-lg">
           <DialogHeader>
             <DialogTitle>切到在线正式系统</DialogTitle>
             <DialogDescription>
-              在线系统会在浏览器里打开。走之前有四件事要先知道。
+              {hasDesktopSwitch
+                ? "在线系统会在当前窗口内打开，与本机工作区保持独立会话，随时可切回本机。走之前有四件事要先知道。"
+                : "在线系统会在浏览器里打开。走之前有四件事要先知道。"}
             </DialogDescription>
           </DialogHeader>
 
@@ -74,8 +135,18 @@ export function EditionSwitch(): React.ReactElement {
             </ul>
           </div>
 
+          {switchError !== null && (
+            <p
+              role="alert"
+              data-testid="edition-switch-error"
+              className="rounded-card border border-warning-tint-foreground/30 bg-warning-tint px-2 py-1.5 text-11 text-warning-tint-foreground"
+            >
+              {switchError}
+            </p>
+          )}
+
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setOpen(false)} data-testid="edition-switch-cancel">
+            <Button variant="ghost" onClick={() => handleOpenChange(false)} data-testid="edition-switch-cancel">
               留在本地版
             </Button>
             {cloudUrl === null ? (
@@ -95,9 +166,19 @@ export function EditionSwitch(): React.ReactElement {
                 这份安装包还没配在线系统的地址，没法直接打开。请向提供这份安装包的人要在线地址。
                 本机的成果不受影响：在产出上用「下载」保存下来，之后在在线系统里上传即可。
               </p>
+            ) : hasDesktopSwitch ? (
+              <Button
+                type="button"
+                data-testid="edition-switch-confirm"
+                disabled={switching}
+                onClick={() => void handleDesktopSwitch()}
+              >
+                {switching ? "正在切换到在线工作区…" : "在当前窗口切换到在线工作区"}
+                <ArrowRightLeft aria-hidden className="ml-1 h-3 w-3" />
+              </Button>
             ) : (
               <Button asChild data-testid="edition-switch-confirm">
-                {/* 新窗口：Electron 外壳会把它交给系统浏览器，本地窗口不受影响 */}
+                {/* 纯浏览器部署无桌面外壳，沿用新标签页打开在线系统 */}
                 <a href={cloudUrl} target="_blank" rel="noopener noreferrer">
                   在浏览器里打开在线系统
                   <ExternalLink aria-hidden className="ml-1 h-3 w-3" />
