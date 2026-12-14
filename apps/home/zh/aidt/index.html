@@ -363,19 +363,45 @@
 <h3 data-phrase data-i18n="aidt.download.mac.title">macOS（Apple 芯​片）</h3>
 <p data-i18n="aidt.download.mac.requirements">适用于搭载 Apple 芯片并运行 macOS 13 或以上版本的 Mac。</p>
 <div class="aidt-actions">
-<a class="btn btn--primary" href="https://cn-boardx.oss-cn-hangzhou.aliyuncs.com/aidt/AIDT-2.1.0-arm64.dmg" data-i18n="aidt.download.mac.action">下载 macOS 安装包</a>
-<a class="btn btn--ghost" href="https://cn-boardx.oss-cn-hangzhou.aliyuncs.com/aidt/AIDT-2.1.0-arm64.dmg.sha256" data-i18n="aidt.download.mac.checksum">macOS SHA-256 校验</a>
+<a class="btn btn--primary" data-aidt-dl="mac" href="https://files.workspacex.cn/aidt/AIDT-2.2.79-arm64.dmg" data-i18n="aidt.download.mac.action">下载 macOS 安装包</a>
+<a class="btn btn--ghost" data-aidt-dl="mac-sha" href="https://files.workspacex.cn/aidt/AIDT-2.2.79-arm64.dmg.sha256" data-i18n="aidt.download.mac.checksum">macOS SHA-256 校验</a>
 </div>
 </article>
 <article class="aidt-card">
 <h3 data-i18n="aidt.download.windows.title">Windows（64 位）</h3>
 <p data-i18n="aidt.download.windows.requirements">适用于 x64 架构的 Windows 10 或 11。</p>
 <div class="aidt-actions">
-<a class="btn btn--primary" href="https://cn-boardx.oss-cn-hangzhou.aliyuncs.com/aidt/AIDT-Setup-2.1.0-x64.exe" data-i18n="aidt.download.windows.action">下载 Windows 安装包</a>
-<a class="btn btn--ghost" href="https://cn-boardx.oss-cn-hangzhou.aliyuncs.com/aidt/AIDT-Setup-2.1.0-x64.exe.sha256" data-i18n="aidt.download.windows.checksum">Windows SHA-256 校验</a>
+<a class="btn btn--primary" data-aidt-dl="win" href="https://files.workspacex.cn/aidt/AIDT-Setup-2.2.79-x64.exe" data-i18n="aidt.download.windows.action">下载 Windows 安装包</a>
+<a class="btn btn--ghost" data-aidt-dl="win-sha" href="https://files.workspacex.cn/aidt/AIDT-Setup-2.2.79-x64.exe.sha256" data-i18n="aidt.download.windows.checksum">Windows SHA-256 校验</a>
 </div>
 </article>
 </div>
+<script>
+(function () {
+  fetch("https://files.workspacex.cn/aidt/latest.json", { cache: "no-store" })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (m) {
+      if (!m || !m.version) return;
+      var v = String(m.version).replace(/^v/, "");
+      var isZh = (document.documentElement.lang || "").toLowerCase().indexOf("zh") === 0;
+      var macUrl = m.macArm64Url || (m.downloads && m.downloads.macArm64) || ("https://files.workspacex.cn/aidt/AIDT-" + v + "-arm64.dmg");
+      var winUrl = m.winX64Url || (m.downloads && m.downloads.winX64) || ("https://files.workspacex.cn/aidt/AIDT-Setup-" + v + "-x64.exe");
+      var aMac = document.querySelector('a[data-aidt-dl="mac"]');
+      var aMacSha = document.querySelector('a[data-aidt-dl="mac-sha"]');
+      var aWin = document.querySelector('a[data-aidt-dl="win"]');
+      var aWinSha = document.querySelector('a[data-aidt-dl="win-sha"]');
+      if (aMac) aMac.href = macUrl;
+      if (aMacSha) aMacSha.href = macUrl + ".sha256";
+      if (aWin) aWin.href = winUrl;
+      if (aWinSha) aWinSha.href = winUrl + ".sha256";
+      var macT = document.querySelector('[data-i18n="aidt.download.mac.title"]');
+      var winT = document.querySelector('[data-i18n="aidt.download.windows.title"]');
+      if (macT) macT.textContent = isZh ? "macOS（Apple 芯片 · v" + v + "）" : "macOS (Apple silicon · v" + v + ")";
+      if (winT) winT.textContent = isZh ? "Windows（64 位 · v" + v + "）" : "Windows (64-bit · v" + v + ")";
+    })
+    .catch(function () {});
+})();
+</script>
 </div>
 </section>
 </main>
