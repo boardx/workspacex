@@ -463,3 +463,95 @@ async fn web_hotfix_rejects_sha256_mismatch_without_corrupting_existing_bundle()
     server_task.abort();
     let _ = fs::remove_dir_all(&work_dir);
 }
+
+#[tokio::test]
+async fn round3_rejects_untrusted_url_reuses_verified_file_and_supports_cancel() {
+    let work_dir = unique_temp_dir("wsx-auto-upd-r3");
+    let dl_dir = work_dir.join("downloads");
+    let payload = b"verified-installer-payload-round3".repeat(128);
+    let expected_sha = sha256_hex(&payload);
+
+    let (base_url, server_task) =
+        spawn_mock_release_server(payload.clone(), Vec::new(), |base| {
+            json!({
+                "version": "0.4.2",
+                "platforms": {
+                    "macos": {
+                        "version": "0.4.2",
+                        "filename": "WorkspaceX-0.4.2-arm64.dmg",
+                        "url": format!("{base}/installer.dmg"),
+                        "sha256": expected_sha
+                    },
+                    "windows": {
+                        "version": "0.4.2",
+                        "filename": "WorkspaceX-Setup-0.4.2-x64.exe",
+                        "url": format!("{base}/installer.dmg"),
+                        "sha256": expected_sha
+                    }
+                }
+            })
+        })
+        .await;
+
+    let gw = start_gateway(CoreConfig {
+        update_manifest_url: format!("{base_url}/latest.json"),
+        app_version: "0.3.18".to_string(),
+        update_download_dir: Some(dl_dir.clone()),
+        knowledge_db_path: Some(PathBuf::from(":memory:")),
+        ..CoreConfig::default()
+    })
+    .await
+    .unwrap();
+
+    let client = reqwest::Client::new();
+
+    // 1. Untrusted external host must be rejected with 400.
+    let bad_resp = client
+        .post(format!("{}/_core/update-download", gw.url))
+        .json(&json!({
+            "url": "https://evil.example.com/payload.dmg",
+            "version": "0.4.2"
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(bad_resp.status(), reqwest::StatusCode::BAD_REQUEST);
+
+    // 2. Pre-place verified installer on disk -> start_download reuses it immediately as Ready!
+    fs::create_dir_all(&dl_dir).unwrap();
+    let existing_path = dl_dir.join("WorkspaceX-0.4.2-arm64.dmg");
+    fs::write(&existing_path, &payload).unwrap();
+
+    let reuse_resp: Value = client
+        .post(format!("{}/_core/update-download", gw.url))
+        .json(&json!({
+            "url": format!("{base_url}/installer.dmg"),
+            "version": "0.4.2",
+            "filename": "WorkspaceX-0.4.2-arm64.dmg",
+            "expected_sha256": expected_sha
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(reuse_resp["status"], "ready");
+    assert_eq!(reuse_resp["percent"], 100);
+    assert_eq!(reuse_resp["sha256"], expected_sha);
+
+    // 3. POST /_core/update-cancel resets state to idle cleanly.
+    let cancel_resp: Value = client
+        .post(format!("{}/_core/update-cancel", gw.url))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(cancel_resp["status"], "idle");
+
+    gw.shutdown().await;
+    server_task.abort();
+    let _ = fs::remove_dir_all(&work_dir);
+}

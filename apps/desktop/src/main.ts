@@ -24,17 +24,23 @@ import { welcomeDataUrl } from "./welcome";
 import { readModelSettings } from "./workspace-model-settings";
 import { createWorkspaceModels } from "./workspace-models";
 import {
+  CANCEL_DESKTOP_UPDATE,
   CANCEL_LOCAL_SPEECH,
   CHECK_DESKTOP_UPDATE,
   CHECK_LOCAL_VOICE,
+  DOWNLOAD_DESKTOP_UPDATE,
+  GET_DESKTOP_UPDATE_STATUS,
   GET_DESKTOP_VERSION,
   GET_WORKSPACE_MODE,
+  INSTALL_DESKTOP_UPDATE,
   isLocalModelWindowOrigin,
+  OPEN_EXTERNAL_URL,
   OPEN_LOCAL_MODELS,
   SPEAK_LOCALLY,
   SWITCH_TO_LOCAL_WORKSPACE,
   SWITCH_TO_ONLINE_WORKSPACE,
 } from "./workspace-model-navigation";
+import { ElectronDesktopUpdater, parseTrustedUpdateUrl } from "./desktop-updater";
 import { createWorkspaceModeController, type WorkspaceModeController } from "./workspace-mode-controller";
 import { localSpeechEngineInfo, localSpeechText, synthesizeLocalSpeech } from "./workspace-local-speech";
 import { progressState, STARTUP_STEPS } from "./startup-progress";
@@ -128,7 +134,9 @@ interface DesktopUpdateCheckResult {
   notes: string;
   releaseDate: string;
   downloadUrl: string;
+  filename: string;
   sha256: string;
+  size?: number;
   error?: string;
 }
 
@@ -137,7 +145,7 @@ async function checkOnlineUpdate(): Promise<DesktopUpdateCheckResult> {
   const label = buildLabel();
   const platform: "macos" | "windows" = process.platform === "win32" ? "windows" : "macos";
   try {
-    const res = await fetch(WORKSPACEX_UPDATE_MANIFEST_URL, {
+    const res = await fetch(`${WORKSPACEX_UPDATE_MANIFEST_URL}?t=${Date.now()}`, {
       headers: { "cache-control": "no-cache" },
       signal: AbortSignal.timeout(8000),
     });
@@ -146,7 +154,7 @@ async function checkOnlineUpdate(): Promise<DesktopUpdateCheckResult> {
       version?: string;
       releaseDate?: string;
       notes?: string;
-      platforms?: Record<string, { version?: string; url?: string; sha256?: string }>;
+      platforms?: Record<string, { version?: string; filename?: string; url?: string; sha256?: string; size?: number }>;
     };
     const plat = data.platforms?.[platform];
     const latestVersion = plat?.version || data.version || currentVersion;
@@ -159,7 +167,9 @@ async function checkOnlineUpdate(): Promise<DesktopUpdateCheckResult> {
       notes: data.notes || "",
       releaseDate: data.releaseDate || "",
       downloadUrl: plat?.url || "https://files.workspacex.cn/workspacex/",
+      filename: plat?.filename || "",
       sha256: plat?.sha256 || "",
+      size: typeof plat?.size === "number" ? plat.size : undefined,
     };
   } catch (err) {
     return {
@@ -171,6 +181,7 @@ async function checkOnlineUpdate(): Promise<DesktopUpdateCheckResult> {
       notes: "",
       releaseDate: "",
       downloadUrl: "https://files.workspacex.cn/workspacex/",
+      filename: "",
       sha256: "",
       error: err instanceof Error ? err.message : String(err),
     };
@@ -520,6 +531,49 @@ async function boot(): Promise<void> {
     if (!trustedLocalPage(event)) return null;
     return checkOnlineUpdate();
   });
+  const desktopUpdater = new ElectronDesktopUpdater({
+    downloadDir: join(dataDir, "updates"),
+    openInstallerPath: (filePath) => shell.openPath(filePath),
+    revealInFolder: (filePath) => shell.showItemInFolder(filePath),
+  });
+  localWindow.webContents.setWindowOpenHandler(({ url }) => {
+    const trusted = parseTrustedUpdateUrl(url);
+    if (trusted) {
+      void shell.openExternal(trusted);
+    }
+    return { action: "deny" };
+  });
+  ipcMain.handle(OPEN_EXTERNAL_URL, async (event, rawUrl?: unknown) => {
+    if (!trustedLocalPage(event)) return false;
+    const trusted = parseTrustedUpdateUrl(rawUrl);
+    if (!trusted) return false;
+    await shell.openExternal(trusted);
+    return true;
+  });
+  ipcMain.handle(DOWNLOAD_DESKTOP_UPDATE, (event, req?: unknown) => {
+    if (!trustedLocalPage(event) || !req || typeof req !== "object") return null;
+    const payload = req as { url?: unknown; version?: unknown; filename?: unknown; expected_sha256?: unknown };
+    if (typeof payload.url !== "string") return null;
+    return desktopUpdater.startDownload({
+      url: payload.url,
+      version: typeof payload.version === "string" ? payload.version : null,
+      filename: typeof payload.filename === "string" ? payload.filename : null,
+      expected_sha256: typeof payload.expected_sha256 === "string" ? payload.expected_sha256 : null,
+    });
+  });
+  ipcMain.handle(GET_DESKTOP_UPDATE_STATUS, (event) => {
+    if (!trustedLocalPage(event)) return null;
+    return desktopUpdater.getState();
+  });
+  ipcMain.handle(INSTALL_DESKTOP_UPDATE, async (event, filePath?: unknown) => {
+    if (!trustedLocalPage(event)) return null;
+    return desktopUpdater.installUpdate(typeof filePath === "string" ? filePath : null);
+  });
+  ipcMain.handle(CANCEL_DESKTOP_UPDATE, (event) => {
+    if (!trustedLocalPage(event)) return false;
+    desktopUpdater.abort();
+    return true;
+  });
   ipcMain.handle(SWITCH_TO_ONLINE_WORKSPACE, async (event, requestedUrl?: unknown) => {
     if (!trustedLocalPage(event)) {
       return { ok: false, mode: "local", onlineUrl: null, error: "仅允许从本机工作区切换。" };
@@ -538,6 +592,7 @@ async function boot(): Promise<void> {
   });
   localWindow.once("closed", () => {
     speechRequest?.abort();
+    desktopUpdater.abort();
     modeController.dispose();
     ipcMain.removeHandler(OPEN_LOCAL_MODELS);
     ipcMain.removeHandler(CHECK_LOCAL_VOICE);
@@ -545,6 +600,11 @@ async function boot(): Promise<void> {
     ipcMain.removeHandler(CANCEL_LOCAL_SPEECH);
     ipcMain.removeHandler(GET_DESKTOP_VERSION);
     ipcMain.removeHandler(CHECK_DESKTOP_UPDATE);
+    ipcMain.removeHandler(OPEN_EXTERNAL_URL);
+    ipcMain.removeHandler(DOWNLOAD_DESKTOP_UPDATE);
+    ipcMain.removeHandler(GET_DESKTOP_UPDATE_STATUS);
+    ipcMain.removeHandler(INSTALL_DESKTOP_UPDATE);
+    ipcMain.removeHandler(CANCEL_DESKTOP_UPDATE);
     ipcMain.removeHandler(SWITCH_TO_ONLINE_WORKSPACE);
     ipcMain.removeHandler(SWITCH_TO_LOCAL_WORKSPACE);
     ipcMain.removeHandler(GET_WORKSPACE_MODE);

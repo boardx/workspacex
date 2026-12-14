@@ -12,7 +12,7 @@
 export const WORKSPACEX_FILES_BASE_URL = "https://files.workspacex.cn/workspacex";
 export const WORKSPACEX_UPDATE_MANIFEST_URL = `${WORKSPACEX_FILES_BASE_URL}/latest.json`;
 export const WORKSPACEX_CURRENT_VERSION =
-  process.env.NEXT_PUBLIC_APP_VERSION?.trim() || "0.3.17";
+  process.env.NEXT_PUBLIC_APP_VERSION?.trim() || "0.3.19";
 
 export type DesktopPlatform = "macos" | "windows";
 
@@ -115,6 +115,15 @@ interface WorkspaceXDesktopBridge {
     downloadState?: UpdateDownloadState | null;
   } | null>;
   openExternalUrl?: (url: string) => Promise<unknown> | void;
+  downloadDesktopUpdate?: (params: {
+    url: string;
+    version?: string;
+    filename?: string;
+    expectedSha256?: string;
+  }) => Promise<UpdateDownloadState | null>;
+  getDesktopUpdateStatus?: () => Promise<UpdateDownloadState | null>;
+  installDesktopUpdate?: (filePath?: string) => Promise<InstallUpdateResult | null>;
+  cancelDesktopUpdate?: () => Promise<UpdateDownloadState | null>;
 }
 
 interface TauriGlobalBridge {
@@ -151,6 +160,22 @@ export function extractFilenameFromUrl(url: string, fallback: string): string {
 export function hasTauriInvoke(): boolean {
   const w = getWindowWithBridges();
   return typeof w?.__TAURI__?.core?.invoke === "function";
+}
+
+export function hasElectronNativeUpdater(): boolean {
+  const w = getWindowWithBridges();
+  return (
+    typeof w?.workspaceXDesktop?.downloadDesktopUpdate === "function" &&
+    typeof w?.workspaceXDesktop?.getDesktopUpdateStatus === "function" &&
+    typeof w?.workspaceXDesktop?.installDesktopUpdate === "function"
+  );
+}
+
+export function detectNativeUpdateMode(): "tauri" | "electron" | "core" | null {
+  if (hasTauriInvoke()) return "tauri";
+  if (hasElectronNativeUpdater()) return "electron";
+  if (isLocalCoreGatewayHost()) return "core";
+  return null;
 }
 
 export function isLocalCoreGatewayHost(): boolean {
@@ -332,9 +357,83 @@ export async function checkWorkspaceXUpdate(): Promise<DesktopUpdateCheckState> 
     }
   }
 
-  // Browser / fallback direct fetch of files.workspacex.cn/workspacex/latest.json
+  // Local Rust Core Gateway (127.0.0.1 / localhost) without __TAURI__ or Electron bridge
+  if (isLocalCoreGatewayHost()) {
+    try {
+      const coreRes = await fetch(`/_core/update-check?t=${Date.now()}`, { cache: "no-store" });
+      if (coreRes.ok) {
+        const r = (await coreRes.json()) as {
+          ok?: boolean;
+          current_version?: string;
+          latest_version?: string | null;
+          update_available?: boolean;
+          download_url?: string | null;
+          sha256?: string | null;
+          size?: number | null;
+          release_date?: string | null;
+          notes?: string | null;
+          error?: string | null;
+          download_state?: UpdateDownloadState | null;
+        };
+        if (r && typeof r.current_version === "string" && r.current_version.length > 0) {
+          const platform = current.platform;
+          const fallbackForPlatform = WORKSPACEX_FALLBACK_DOWNLOADS[platform];
+          const resolvedUrl = r.download_url || fallbackForPlatform.url;
+          const resolvedFilename = extractFilenameFromUrl(resolvedUrl, fallbackForPlatform.filename);
+          const latestVersion = r.latest_version ?? r.current_version;
+          const platforms: WorkspaceXUpdateManifest["platforms"] = {
+            macos: {
+              ...WORKSPACEX_FALLBACK_DOWNLOADS.macos,
+              ...(platform === "macos" && r.download_url
+                ? {
+                    url: r.download_url,
+                    version: latestVersion,
+                    sha256: r.sha256 ?? "",
+                    filename: resolvedFilename,
+                    size: r.size ?? undefined,
+                  }
+                : {}),
+            },
+            windows: {
+              ...WORKSPACEX_FALLBACK_DOWNLOADS.windows,
+              ...(platform === "windows" && r.download_url
+                ? {
+                    url: r.download_url,
+                    version: latestVersion,
+                    sha256: r.sha256 ?? "",
+                    filename: resolvedFilename,
+                    size: r.size ?? undefined,
+                  }
+                : {}),
+            },
+          };
+          return {
+            currentVersion: r.current_version,
+            versionLabel: `v${r.current_version}`,
+            platform,
+            latestVersion,
+            hasUpdate: Boolean(r.update_available),
+            notes: r.notes ?? "",
+            releaseDate: r.release_date ?? "",
+            downloadUrl: resolvedUrl,
+            sha256: r.sha256 ?? "",
+            filename: resolvedFilename,
+            size: r.size ?? undefined,
+            platforms,
+            checkedAt: Date.now(),
+            error: r.error ?? undefined,
+            downloadState: r.download_state ?? null,
+          };
+        }
+      }
+    } catch {
+      // Plain local dev server without Rust Core Gateway -> fall through to OSS manifest fetch
+    }
+  }
+
+  // Browser / fallback direct fetch of files.workspacex.cn/workspacex/latest.json (cache-busted)
   try {
-    const response = await fetch(WORKSPACEX_UPDATE_MANIFEST_URL, { cache: "no-store" });
+    const response = await fetch(`${WORKSPACEX_UPDATE_MANIFEST_URL}?t=${Date.now()}`, { cache: "no-store" });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const manifest = (await response.json()) as Partial<WorkspaceXUpdateManifest>;
     const platforms: WorkspaceXUpdateManifest["platforms"] = {
@@ -381,7 +480,8 @@ export async function checkWorkspaceXUpdate(): Promise<DesktopUpdateCheckState> 
   }
 }
 
-export type UpdateExecutionMode = "tauri" | "core" | "fallback";
+export type UpdateExecutionMode = "tauri" | "electron" | "core" | "fallback";
+export type NativeUpdateExecutionMode = "tauri" | "electron" | "core";
 
 export interface StartUpdateDownloadParams {
   url: string;
@@ -421,11 +521,19 @@ function triggerFallbackDownload(url: string, filename: string): "external" | "a
   return "location";
 }
 
+export function downloadOtherPlatformPackage(
+  url: string,
+  filename: string,
+): "external" | "anchor" | "location" {
+  return triggerFallbackDownload(url, filename);
+}
+
 /**
- * 在三类环境中统一执行一键更新下载：
+ * 在四类环境中统一执行一键更新下载：
  * 1. Tauri 2 (`window.__TAURI__.core.invoke`) → `download_update`
- * 2. Local Rust Core Gateway (`127.0.0.1` / `localhost`) → `POST /_core/update-download`（若不可用则自动降级）
- * 3. Electron / Browser 降级 → `workspaceXDesktop.openExternalUrl` 或真实 `<a download>` 点击（绝不用死链 `target="_blank"`）
+ * 2. Electron 原生升级桥 (`window.workspaceXDesktop.downloadDesktopUpdate`) → 流式下载 + SHA-256 校验
+ * 3. Local Rust Core Gateway (`127.0.0.1` / `localhost`) → `POST /_core/update-download`（若不可用则自动降级）
+ * 4. 浏览器 / 旧版 Electron 降级 → `workspaceXDesktop.openExternalUrl` 或真实 `<a download>` 点击（绝不用死链 `target="_blank"`）
  */
 export async function startDesktopUpdateDownload(
   params: StartUpdateDownloadParams,
@@ -442,6 +550,18 @@ export async function startDesktopUpdateDownload(
       expected_sha256: params.expectedSha256 || undefined,
     });
     return { mode: "tauri", downloadState };
+  }
+
+  if (hasElectronNativeUpdater() && w?.workspaceXDesktop?.downloadDesktopUpdate) {
+    const downloadState = await w.workspaceXDesktop.downloadDesktopUpdate({
+      url: params.url,
+      version: params.version,
+      filename,
+      expectedSha256: params.expectedSha256 || undefined,
+    });
+    if (downloadState && typeof downloadState.status === "string") {
+      return { mode: "electron", downloadState };
+    }
   }
 
   if (isLocalCoreGatewayHost()) {
@@ -486,20 +606,43 @@ export async function startDesktopUpdateDownload(
 }
 
 export async function pollDesktopUpdateStatus(
-  mode: "tauri" | "core",
+  mode: NativeUpdateExecutionMode,
 ): Promise<UpdateDownloadState | null> {
   if (mode === "tauri") {
     const invoke = getWindowWithBridges()?.__TAURI__?.core?.invoke;
     if (typeof invoke !== "function") return null;
     return invoke<UpdateDownloadState>("get_update_status");
   }
+  if (mode === "electron") {
+    const getStatus = getWindowWithBridges()?.workspaceXDesktop?.getDesktopUpdateStatus;
+    if (typeof getStatus !== "function") return null;
+    return getStatus();
+  }
   const res = await fetch("/_core/update-status", { cache: "no-store" });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return (await res.json()) as UpdateDownloadState;
 }
 
+export async function cancelDesktopUpdateDownload(
+  mode: NativeUpdateExecutionMode,
+): Promise<UpdateDownloadState | null> {
+  if (mode === "tauri") {
+    const invoke = getWindowWithBridges()?.__TAURI__?.core?.invoke;
+    if (typeof invoke !== "function") return null;
+    return invoke<UpdateDownloadState>("cancel_update").catch(() => null);
+  }
+  if (mode === "electron") {
+    const cancelFn = getWindowWithBridges()?.workspaceXDesktop?.cancelDesktopUpdate;
+    if (typeof cancelFn !== "function") return null;
+    return cancelFn();
+  }
+  const res = await fetch("/_core/update-cancel", { method: "POST" }).catch(() => null);
+  if (!res || !res.ok) return null;
+  return (await res.json().catch(() => null)) as UpdateDownloadState | null;
+}
+
 export async function installDesktopUpdate(
-  mode: "tauri" | "core",
+  mode: NativeUpdateExecutionMode,
   filePath?: string | null,
 ): Promise<InstallUpdateResult> {
   if (mode === "tauri") {
@@ -510,6 +653,14 @@ export async function installDesktopUpdate(
     return invoke<InstallUpdateResult>("install_update", {
       file_path: filePath ?? undefined,
     });
+  }
+  if (mode === "electron") {
+    const installFn = getWindowWithBridges()?.workspaceXDesktop?.installDesktopUpdate;
+    if (typeof installFn !== "function") {
+      return { ok: false, error: "Electron updater IPC unavailable" };
+    }
+    const res = await installFn(filePath ?? undefined);
+    return res ?? { ok: false, error: "Electron installer returned empty response" };
   }
   const res = await fetch("/_core/update-install", {
     method: "POST",

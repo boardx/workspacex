@@ -665,6 +665,10 @@ async fn core_update_install(
     }
 }
 
+async fn core_update_cancel(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
+    Json(state.updater.cancel_download())
+}
+
 async fn core_web_hotfix_status(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
     Json(state.updater.web_hotfix_status(&state.config.app_version))
 }
@@ -1169,6 +1173,7 @@ pub async fn start_gateway_with_template_store(
         .route("/_core/update-status", get(core_update_status))
         .route("/_core/update-download", axum::routing::post(core_update_download))
         .route("/_core/update-install", axum::routing::post(core_update_install))
+        .route("/_core/update-cancel", axum::routing::post(core_update_cancel))
         .route("/_core/web-hotfix/status", get(core_web_hotfix_status))
         .route("/_core/web-hotfix/apply", axum::routing::post(core_web_hotfix_apply))
         .route("/_core/mode", get(core_get_mode).post(core_set_mode))

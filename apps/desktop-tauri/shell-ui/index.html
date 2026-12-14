@@ -273,7 +273,7 @@
         <button id="lang-btn" class="chip" type="button">EN</button>
         <button id="ver-pill" class="ver-pill" type="button">
           <span class="pulse-dot" aria-hidden="true"></span>
-          <span id="ver">v0.3.17</span>
+          <span id="ver">v0.3.19</span>
         </button>
         <button id="check-update-btn" class="chip" type="button">检查更新</button>
       </div>
@@ -287,6 +287,7 @@
           <div id="update-banner-notes" style="font-size:12px;color:var(--muted);margin-top:2px;"></div>
         </div>
         <div class="update-actions">
+          <button id="update-cancel-btn" class="btn" type="button" style="display:none;"></button>
           <button id="update-fallback-btn" class="btn" type="button" style="display:none;"></button>
           <button id="update-download-btn" class="btn btn-primary" type="button"></button>
         </div>
@@ -327,12 +328,14 @@
       const $ = (id) => document.getElementById(id);
       const tauri = window.__TAURI__;
       let gatewayUrl = window.location.origin;
-      let currentVer = "0.3.17";
+      let currentVer = "0.3.19";
       let localWebReady = false;
       let lastModelStatus = null;
       let lastUpdate = null;
       let lastDownloadState = null;
       let updatePollTimer = null;
+      let updatePollInFlight = false;
+      let updatePollErrorCount = 0;
 
       const getStore = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
       const setStore = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
@@ -361,6 +364,7 @@
           updateInstallNow: "立即安装并重启",
           updateInstalling: "正在安装并重启…",
           updateRetry: "重试下载",
+          updateCancel: "取消",
           updateExternal: "官网手动下载 ↗",
           updateVerified: (sha) => `SHA-256 已校验 (${sha.slice(0, 12)})`,
           updateFailed: (err) => `下载失败：${err || "网络异常"}`,
@@ -406,6 +410,7 @@
           updateInstallNow: "Install & Restart Now",
           updateInstalling: "Installing & Restarting…",
           updateRetry: "Retry Download",
+          updateCancel: "Cancel",
           updateExternal: "Manual Download ↗",
           updateVerified: (sha) => `SHA-256 Verified (${sha.slice(0, 12)})`,
           updateFailed: (err) => `Download failed: ${err || "network error"}`,
@@ -537,22 +542,47 @@
       };
 
       const stopUpdatePoll = () => {
+        updatePollInFlight = false;
+        updatePollErrorCount = 0;
         if (updatePollTimer) {
           clearInterval(updatePollTimer);
           updatePollTimer = null;
         }
       };
 
+      const fetchUpdateStatus = async () => {
+        if (tauri?.core?.invoke) {
+          return tauri.core.invoke("get_update_status");
+        }
+        const res = await fetch(`${gatewayUrl}/_core/update-status`, { cache: "no-store" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      };
+
       const pollUpdateStatus = async () => {
+        if (updatePollInFlight) return;
+        updatePollInFlight = true;
         try {
-          const st = await fetch(`${gatewayUrl}/_core/update-status`).then((r) => r.json());
+          const st = await fetchUpdateStatus();
+          updatePollErrorCount = 0;
           lastDownloadState = st;
           renderUpdate(false);
           if (st.status !== "downloading" && st.status !== "verifying") {
             stopUpdatePoll();
           }
-        } catch {
-          stopUpdatePoll();
+        } catch (err) {
+          updatePollErrorCount += 1;
+          if (updatePollErrorCount >= 3) {
+            stopUpdatePoll();
+            lastDownloadState = {
+              ...(lastDownloadState || {}),
+              status: "error",
+              error: String(err),
+            };
+            renderUpdate(false);
+          }
+        } finally {
+          updatePollInFlight = false;
         }
       };
 
@@ -561,23 +591,59 @@
         updatePollTimer = setInterval(pollUpdateStatus, 350);
       };
 
+      const cancelInAppDownload = async () => {
+        stopUpdatePoll();
+        try {
+          if (tauri?.core?.invoke) {
+            lastDownloadState = await tauri.core.invoke("cancel_update");
+          } else {
+            const res = await fetch(`${gatewayUrl}/_core/update-cancel`, { method: "POST" });
+            lastDownloadState = res.ok ? await res.json() : { status: "idle" };
+          }
+        } catch {
+          lastDownloadState = { status: "idle" };
+        }
+        renderUpdate(false);
+      };
+
       const startInAppDownload = async (u) => {
         const dlUrl = u.download_url;
         if (!dlUrl) {
           openExternalUrl("https://workspacex.cn/#download");
           return;
         }
+        const dlBtn = $("update-download-btn");
+        dlBtn.disabled = true;
+        dlBtn.textContent = L().updateDownloading(0);
         try {
-          const res = await fetch(`${gatewayUrl}/_core/update-download`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
+          if (tauri?.core?.invoke) {
+            lastDownloadState = await tauri.core.invoke("download_update", {
               url: dlUrl,
               version: u.latest_version,
+              filename: u.filename || undefined,
               expected_sha256: u.sha256 || undefined,
-            }),
-          });
-          lastDownloadState = await res.json();
+            });
+          } else {
+            const res = await fetch(`${gatewayUrl}/_core/update-download`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                url: dlUrl,
+                version: u.latest_version,
+                filename: u.filename || undefined,
+                expected_sha256: u.sha256 || undefined,
+              }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data || typeof data.status !== "string") {
+              lastDownloadState = {
+                status: "error",
+                error: data?.error || `HTTP ${res.status}`,
+              };
+            } else {
+              lastDownloadState = data;
+            }
+          }
           renderUpdate(false);
           if (lastDownloadState?.status === "downloading" || lastDownloadState?.status === "verifying") {
             startUpdatePoll();
@@ -593,20 +659,36 @@
         dlBtn.disabled = true;
         dlBtn.textContent = L().updateInstalling;
         try {
-          const res = await fetch(`${gatewayUrl}/_core/update-install`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ file_path: lastDownloadState?.file_path || undefined }),
-          });
-          const data = await res.json();
-          if (!res.ok || !data.ok) {
-            lastDownloadState = {
-              ...(lastDownloadState || {}),
-              status: "error",
-              error: data.error || `HTTP ${res.status}`,
-            };
+          let data;
+          if (tauri?.core?.invoke) {
+            data = await tauri.core.invoke("install_update", {
+              file_path: lastDownloadState?.file_path || undefined,
+            });
+            if (!data || !data.ok) {
+              lastDownloadState = {
+                ...(lastDownloadState || {}),
+                status: "error",
+                error: data?.error || "install failed",
+              };
+            } else {
+              lastDownloadState = { ...(lastDownloadState || {}), status: "installing" };
+            }
           } else {
-            lastDownloadState = { ...(lastDownloadState || {}), status: "installing" };
+            const res = await fetch(`${gatewayUrl}/_core/update-install`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ file_path: lastDownloadState?.file_path || undefined }),
+            });
+            data = await res.json().catch(() => ({}));
+            if (!res.ok || !data.ok) {
+              lastDownloadState = {
+                ...(lastDownloadState || {}),
+                status: "error",
+                error: data.error || `HTTP ${res.status}`,
+              };
+            } else {
+              lastDownloadState = { ...(lastDownloadState || {}), status: "installing" };
+            }
           }
         } catch (err) {
           lastDownloadState = { ...(lastDownloadState || {}), status: "error", error: String(err) };
@@ -620,6 +702,7 @@
         const banner = $("update-banner");
         const btn = $("check-update-btn");
         const dlBtn = $("update-download-btn");
+        const cancelBtn = $("update-cancel-btn");
         const fallbackBtn = $("update-fallback-btn");
         const progWrap = $("update-progress-wrap");
         const progBar = $("update-progress-bar");
@@ -641,6 +724,10 @@
           fallbackBtn.textContent = L().updateExternal;
           fallbackBtn.onclick = () => openExternalUrl(fallbackUrl);
           fallbackBtn.style.display = status === "error" || !u.download_url ? "inline-flex" : "none";
+
+          cancelBtn.textContent = L().updateCancel;
+          cancelBtn.onclick = cancelInAppDownload;
+          cancelBtn.style.display = status === "downloading" ? "inline-flex" : "none";
 
           if (status === "downloading") {
             const pct = Math.max(0, Math.min(100, Number(st.percent || 0)));
@@ -767,7 +854,11 @@
       const checkUpdate = async (manual = false) => {
         if (manual) $("check-update-btn").textContent = L().checking;
         try {
-          lastUpdate = await fetch(`${gatewayUrl}/_core/update-check`).then((r) => r.json());
+          if (tauri?.core?.invoke) {
+            lastUpdate = await tauri.core.invoke("check_for_update");
+          } else {
+            lastUpdate = await fetch(`${gatewayUrl}/_core/update-check?t=${Date.now()}`, { cache: "no-store" }).then((r) => r.json());
+          }
           if (lastUpdate?.download_state) {
             lastDownloadState = lastUpdate.download_state;
             if (lastDownloadState.status === "downloading" || lastDownloadState.status === "verifying") {
