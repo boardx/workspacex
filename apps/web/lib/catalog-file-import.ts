@@ -14,6 +14,6 @@ export function parseCatalogFile(kind: AiCatalogKind, text: string): AiCatalogWr
   const metadata = parse(match[1]);
   return { kind, input: SkillWrite.parse({
     name: metadata.name, stableName: metadata.name,
-    description: metadata.description, content: match[2],
+    description: metadata.description, content: source,
   }) };
 }

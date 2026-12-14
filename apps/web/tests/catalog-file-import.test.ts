@@ -3,8 +3,8 @@ import { parseCatalogFile } from "../lib/catalog-file-import";
 
 describe("catalog file import", () => {
   it("reads multiline YAML and preserves Markdown instructions", () => {
-    const content = "# Steps\r\n1. Read the brief\r\n";
-    expect(parseCatalogFile("skill", "\uFEFF---\r\nname: brief\r\ndescription: >-\r\n  Write a\r\n  brief\r\n---\r\n" + content))
+    const content = "---\r\nname: brief\r\nrisk_level: L2\r\ndescription: >-\r\n  Write a\r\n  brief\r\n---\r\n# Steps\r\n1. Read the brief\r\n";
+    expect(parseCatalogFile("skill", "\uFEFF" + content))
       .toEqual({ kind: "skill", input: { name: "brief", stableName: "brief", description: "Write a brief", content } });
   });
   it("imports portable Agent instructions without embedding an organization", () => {
