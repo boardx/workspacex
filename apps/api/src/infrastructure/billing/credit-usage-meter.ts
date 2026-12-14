@@ -17,9 +17,11 @@ export function creditUsageMeter(db: DatabasePort): DurableCreditUsageMeter {
   let meter = meters.get(db);
   if (meter) return meter;
 
-  const windowsDesktop = process.platform === "win32" && readDeploymentEdition() === "local";
-  const requireExplicitDirectory = windowsDesktop || process.env.NODE_ENV === "production";
-  const directory = process.env.WORKSPACEX_CREDIT_RECEIPT_DIR
+  const isLocalEdition = readDeploymentEdition() === "local";
+  const windowsDesktop = process.platform === "win32" && isLocalEdition;
+  const requireExplicitDirectory = isLocalEdition || process.env.NODE_ENV === "production";
+  const explicitDirectory = process.env.WORKSPACEX_CREDIT_RECEIPT_DIR?.trim() || undefined;
+  const directory = explicitDirectory
     ?? (requireExplicitDirectory ? undefined : legacyDevelopmentDirectory());
   meter = new DurableCreditUsageMeter(new PgTokenUsageRepository(db), {
     directory,
@@ -33,7 +35,7 @@ export function creditUsageMeter(db: DatabasePort): DurableCreditUsageMeter {
 
 /** Only recover earlier installations that still expose their private journal. */
 export async function replayLegacyLocalCreditUsage(db: DatabasePort) {
-  const profilePath = process.env.WORKSPACEX_CREDIT_RECEIPT_DIR;
+  const profilePath = process.env.WORKSPACEX_CREDIT_RECEIPT_DIR?.trim();
   if (process.platform === "win32" || readDeploymentEdition() !== "local" || !profilePath) return;
   const directory = legacyDevelopmentDirectory();
   if (resolve(profilePath) === directory) return;

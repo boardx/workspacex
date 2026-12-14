@@ -1,4 +1,4 @@
-import {mkdtemp,readdir,readFile,stat,rm,mkdir,writeFile} from "node:fs/promises";
+import {chmod,mkdtemp,readdir,readFile,stat,rm,mkdir,writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {randomUUID} from "node:crypto";
@@ -40,6 +40,61 @@ it.skipIf(process.platform === "win32")("replays a legacy local receipt without 
     expect(await readdir(legacy)).toEqual([]);
   } finally {
     record.mockRestore();
+    vi.unstubAllEnvs();
+  }
+});
+
+it.skipIf(process.platform === "win32")("writes local receipts under the writable profile even when process.cwd() is a read-only bundle", async () => {
+  const readOnlyBundle = await mkdtemp(join(tmpdir(), "readonly-dmg-bundle-"));
+  const writableProfile = await mkdtemp(join(tmpdir(), "writable-local-profile-"));
+  dirs.push(readOnlyBundle, writableProfile);
+  const receiptDir = join(writableProfile, "credit-receipts");
+  const previousCwd = process.cwd();
+  const db = {} as DatabasePort;
+  const startRequest = vi.spyOn(PgTokenUsageRepository.prototype, "startRequest").mockResolvedValue();
+  const record = vi.spyOn(PgTokenUsageRepository.prototype, "record").mockResolvedValue();
+  await chmod(readOnlyBundle, 0o555);
+  process.chdir(readOnlyBundle);
+  vi.stubEnv("WORKSPACEX_EDITION", "local");
+  vi.stubEnv("WORKSPACEX_CREDIT_RECEIPT_DIR", receiptDir);
+  try {
+    const meter = creditUsageMeter(db);
+    expect(meter.directory).toBe(receiptDir);
+    await meter.startRequest(org, start("readonly-bundle-chat"));
+    await meter.record(org, usage("readonly-bundle-chat"));
+    expect(startRequest).toHaveBeenCalledTimes(1);
+    expect(record).toHaveBeenCalledTimes(1);
+    expect((await stat(receiptDir)).mode & 0o777).toBe(0o700);
+    expect(await meter.replayPending()).toEqual({ settled: 1, pending: 0 });
+    expect(await readdir(receiptDir)).toEqual([]);
+    expect(await replayLegacyLocalCreditUsage(db)).toBeUndefined();
+  } finally {
+    process.chdir(previousCwd);
+    await chmod(readOnlyBundle, 0o700);
+    startRequest.mockRestore();
+    record.mockRestore();
+    vi.unstubAllEnvs();
+  }
+});
+
+it("refuses local-edition fallback to the bundle .harness directory when WORKSPACEX_CREDIT_RECEIPT_DIR is unset or blank", async () => {
+  const dbMissing = {} as DatabasePort;
+  const dbBlank = {} as DatabasePort;
+  const startRequest = vi.spyOn(PgTokenUsageRepository.prototype, "startRequest").mockResolvedValue();
+  vi.stubEnv("WORKSPACEX_EDITION", "local");
+  vi.stubEnv("WORKSPACEX_CREDIT_RECEIPT_DIR", "");
+  try {
+    const blankMeter = creditUsageMeter(dbBlank);
+    await expect(blankMeter.startRequest(org, start("blank-dir"))).rejects.toMatchObject({ code: "credit_accounting_unavailable" });
+    await expect(blankMeter.replayPending()).rejects.toThrow("credit_receipt_persistent_directory_unconfigured");
+
+    delete process.env.WORKSPACEX_CREDIT_RECEIPT_DIR;
+    const missingMeter = creditUsageMeter(dbMissing);
+    await expect(missingMeter.startRequest(org, start("missing-dir"))).rejects.toMatchObject({ code: "credit_accounting_unavailable" });
+    await expect(missingMeter.replayPending()).rejects.toThrow("credit_receipt_persistent_directory_unconfigured");
+    expect(startRequest).not.toHaveBeenCalled();
+  } finally {
+    startRequest.mockRestore();
     vi.unstubAllEnvs();
   }
 });
