@@ -17,13 +17,22 @@ import { TrialRunSkillError } from "./trial-run-skill";
 import type {
   SkillTrialRunExecutorPort,
   SkillTrialRunStore,
+  SkillVersionVisibilityPort,
   TrialRunRow,
 } from "./trial-run-async-ports";
+
+export class SkillTrialRunVersionNotFoundError extends Error {
+  constructor() {
+    super("SKILL_VERSION_NOT_FOUND");
+    this.name = "SkillTrialRunVersionNotFoundError";
+  }
+}
 
 export interface SubmitTrialRunDeps {
   readonly identities: IdentityRepository;
   readonly store: SkillTrialRunStore;
   readonly executor: SkillTrialRunExecutorPort;
+  readonly visibility: SkillVersionVisibilityPort;
   /** 测试注入可预期的 id。 */
   readonly idFor?: () => string;
 }
@@ -48,6 +57,13 @@ export async function submitTrialRun(
 ): Promise<{ readonly asyncTaskId: string }> {
   const membership = await deps.identities.findOrgMembership(input.actorId, input.orgId);
   if (!membership) throw new TrialRunSkillError("DEPENDENCY_UNAVAILABLE");
+
+  const visible = await deps.visibility.isVersionVisible({
+    orgId: input.orgId,
+    actorId: input.actorId,
+    versionId: input.versionId,
+  });
+  if (!visible) throw new SkillTrialRunVersionNotFoundError();
 
   const id = deps.idFor ? deps.idFor() : `tr_${randomUUID()}`;
   await deps.store.enqueue({

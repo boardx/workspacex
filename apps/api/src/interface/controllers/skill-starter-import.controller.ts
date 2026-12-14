@@ -12,6 +12,7 @@ import {
   UnprocessableEntityException,
 } from "@nestjs/common";
 import type { Response } from "express";
+import type { z } from "zod";
 import { wave2Runtime as C } from "@repo/contracts";
 import { WorkSkillErrorBody } from "@repo/contracts/work-skill-meta";
 import {
@@ -51,12 +52,7 @@ const WORK_SKILL_IMPORT_MESSAGES: Readonly<Record<WorkSkillImportRejectedError["
   WORK_SKILL_PROVENANCE_LICENSE_MISSING: "metadata.work provenance is missing a license or notice",
 };
 
-type ImportBody = {
-  readonly packId: string;
-  readonly packVersion: string;
-  readonly idempotencyKey: string;
-  readonly expectedOrgId?: string;
-};
+type ImportBody = z.infer<typeof C.operations.importSkillStarterPack.in>;
 
 @Controller()
 export class SkillStarterImportController {

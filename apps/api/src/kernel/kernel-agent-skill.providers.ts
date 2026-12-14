@@ -162,9 +162,15 @@ import { SubtaskRunExecutor } from "../infrastructure/agent-run/subtask-run-exec
 import { THREAD_TITLE_MODEL_CONFIG, type ThreadTitleModelConfig } from "../application/chat/generate-thread-title";
 import { ORG_AGENT_MODEL_READER, type OrgAgentModelReader } from "../application/skill/trial-run-skill";
 import { SKILL_SANDBOX_PORT, type SkillSandboxPort } from "../application/skill/skill-sandbox-port";
-import { SKILL_TRIAL_RUN_EXECUTOR, SKILL_TRIAL_RUN_STORE, type SkillTrialRunStore } from "../application/skill/trial-run-async-ports";
+import {
+  SKILL_TRIAL_RUN_EXECUTOR,
+  SKILL_TRIAL_RUN_STORE,
+  SKILL_VERSION_VISIBILITY,
+  type SkillTrialRunStore,
+} from "../application/skill/trial-run-async-ports";
 import { HttpSkillSandbox, configuredSkillSandboxAddress } from "../infrastructure/skill/http-skill-sandbox";
 import { PgSkillTrialRunStore } from "../infrastructure/skill/pg-skill-trial-run-store";
+import { PgSkillTrialRunVisibility } from "../infrastructure/skill/pg-skill-trial-run-visibility";
 import { SkillTrialRunExecutor } from "../infrastructure/skill/skill-trial-run-executor";
 import { PgOrgAgentModelReader } from "../infrastructure/skill/pg-org-agent-model-reader";
 import { readSkillTrialRunModelConfig } from "../infrastructure/skill/trial-run-model-config";
@@ -645,6 +651,11 @@ export const kernelAgentSkillProviders: Provider[] = [
   {
       provide: SKILL_TRIAL_RUN_STORE,
       useFactory: (db: DatabasePort) => new PgSkillTrialRunStore(db),
+      inject: [DATABASE_PORT],
+    },
+  {
+      provide: SKILL_VERSION_VISIBILITY,
+      useFactory: (db: DatabasePort) => new PgSkillTrialRunVisibility(db),
       inject: [DATABASE_PORT],
     },
   {

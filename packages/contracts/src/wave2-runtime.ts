@@ -801,6 +801,7 @@ export const operations = {
       idempotencyKey: z.string().min(1).max(255),
       /** Optional fail-closed organization binding for multi-request admin imports. */
       expectedOrgId: z.string().min(1).max(255).optional(),
+      expectedPackDigest: Sha256.optional(),
     }).strict(),
     out: SkillStarterImportResult,
     err: SkillStarterImportError.options,
