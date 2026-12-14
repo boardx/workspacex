@@ -148,6 +148,8 @@ pub struct UpdateCheckResult {
     pub latest_version: Option<String>,
     pub update_available: bool,
     pub download_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filename: Option<String>,
     pub sha256: Option<String>,
     pub size: Option<u64>,
     pub release_date: Option<String>,
@@ -274,13 +276,67 @@ pub fn default_web_hotfix_data_dir() -> PathBuf {
         .unwrap_or_else(|_| std::env::temp_dir().join("workspacex"))
 }
 
+pub fn is_trusted_update_url(raw_url: &str) -> bool {
+    let trimmed = raw_url.trim();
+    let Ok(parsed) = reqwest::Url::parse(trimmed) else {
+        return false;
+    };
+    let scheme = parsed.scheme();
+    let Some(host) = parsed.host_str() else {
+        return false;
+    };
+    let host_lower = host.to_ascii_lowercase();
+    if scheme == "http" {
+        return host_lower == "127.0.0.1" || host_lower == "localhost" || host_lower == "::1";
+    }
+    if scheme != "https" {
+        return false;
+    }
+    host_lower == "files.workspacex.cn"
+        || host_lower == "workspacex.cn"
+        || host_lower.ends_with(".workspacex.cn")
+        || host_lower == "github.com"
+        || host_lower == "objects.githubusercontent.com"
+        || host_lower == "release-assets.githubusercontent.com"
+}
+
+fn sanitize_installer_filename(raw: Option<&str>, url: &str) -> String {
+    let candidate = raw
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_string())
+        .unwrap_or_else(|| {
+            url.split('?')
+                .next()
+                .unwrap_or(url)
+                .rsplit('/')
+                .next()
+                .unwrap_or("WorkspaceX-Update")
+                .to_string()
+        });
+    let cleaned = candidate
+        .replace(['/', '\\', ':'], "-")
+        .replace("..", "-")
+        .trim_matches('.')
+        .trim()
+        .to_string();
+    if cleaned.is_empty() {
+        "WorkspaceX-Update".to_string()
+    } else {
+        cleaned
+    }
+}
+
 pub async fn check_for_update(
     client: &reqwest::Client,
     manifest_url: &str,
     current_version: &str,
 ) -> UpdateCheckResult {
+    let sep = if manifest_url.contains('?') { '&' } else { '?' };
+    let cache_busted_url = format!("{manifest_url}{sep}t={}", now_epoch_ms());
     let resp = match client
-        .get(manifest_url)
+        .get(&cache_busted_url)
+        .header(reqwest::header::CACHE_CONTROL, "no-cache")
         .timeout(Duration::from_secs(6))
         .send()
         .await
@@ -293,6 +349,7 @@ pub async fn check_for_update(
                 latest_version: None,
                 update_available: false,
                 download_url: None,
+                filename: None,
                 sha256: None,
                 size: None,
                 release_date: None,
@@ -309,6 +366,7 @@ pub async fn check_for_update(
                 latest_version: None,
                 update_available: false,
                 download_url: None,
+                filename: None,
                 sha256: None,
                 size: None,
                 release_date: None,
@@ -329,6 +387,7 @@ pub async fn check_for_update(
                 latest_version: None,
                 update_available: false,
                 download_url: None,
+                filename: None,
                 sha256: None,
                 size: None,
                 release_date: None,
@@ -370,12 +429,22 @@ pub async fn check_for_update(
         .and_then(|a| a.version.clone())
         .unwrap_or_else(|| manifest.version.clone());
 
+    let download_url = platform_asset.and_then(|a| a.url.clone());
+    let filename = platform_asset
+        .and_then(|a| a.filename.clone())
+        .or_else(|| {
+            download_url
+                .as_deref()
+                .map(|u| sanitize_installer_filename(None, u))
+        });
+
     UpdateCheckResult {
         ok: true,
         current_version: current_version.to_string(),
         latest_version: Some(latest_version.clone()),
         update_available: is_newer_version(current_version, &latest_version),
-        download_url: platform_asset.and_then(|a| a.url.clone()),
+        download_url,
+        filename,
         sha256: platform_asset.and_then(|a| a.sha256.clone()),
         size: platform_asset.and_then(|a| a.size),
         release_date: manifest.release_date,
@@ -455,6 +524,7 @@ if [ -w "$TARGET_DIR" ]; then
     sleep 0.4
   done
   pkill -f "WorkspaceX.app/Contents/MacOS/" >/dev/null 2>&1 || true
+  pkill -f "workspacex-desktop-tauri" >/dev/null 2>&1 || true
   pkill -f "workspacex-core" >/dev/null 2>&1 || true
   sleep 0.5
 
@@ -475,6 +545,7 @@ else
   osascript -e 'tell application "WorkspaceX" to quit' >/dev/null 2>&1 || true
   sleep 1
   pkill -f "WorkspaceX.app/Contents/MacOS/" >/dev/null 2>&1 || true
+  pkill -f "workspacex-desktop-tauri" >/dev/null 2>&1 || true
   pkill -f "workspacex-core" >/dev/null 2>&1 || true
   ADMIN_CMD="rm -rf '$NEW_APP' '$BACKUP_APP' && ditto '$SRC_APP' '$NEW_APP' && xattr -cr '$NEW_APP' && ( [ ! -d '$TARGET_APP' ] || mv '$TARGET_APP' '$BACKUP_APP' ) && mv '$NEW_APP' '$TARGET_APP' && rm -rf '$BACKUP_APP'"
   if ! osascript -e "do shell script \"$ADMIN_CMD\" with administrator privileges" >> "$LOG" 2>&1; then
@@ -530,16 +601,20 @@ del /f /q \"%~f0\" >nul 2>&1\r\n",
 }
 
 fn detect_macos_target_app() -> PathBuf {
-    let mut target_app = PathBuf::from("/Applications/WorkspaceX.app");
     if let Ok(exe) = std::env::current_exe() {
         for anc in exe.ancestors() {
             if anc.extension().and_then(|e| e.to_str()) == Some("app") {
-                target_app = anc.to_path_buf();
-                break;
+                return anc.to_path_buf();
             }
         }
     }
-    target_app
+    if let Ok(home) = std::env::var("HOME") {
+        let user_app = PathBuf::from(home).join("Applications/WorkspaceX.app");
+        if user_app.is_dir() {
+            return user_app;
+        }
+    }
+    PathBuf::from("/Applications/WorkspaceX.app")
 }
 
 fn detect_windows_target_exe() -> String {
@@ -830,6 +905,8 @@ pub async fn check_and_apply_web_hotfix(
 pub struct UpdateManager {
     download_state: Arc<Mutex<UpdateDownloadState>>,
     web_hotfix_state: Arc<Mutex<WebHotfixStatus>>,
+    active_task: Arc<Mutex<Option<tokio::task::JoinHandle<()>>>>,
+    active_part_path: Arc<Mutex<Option<PathBuf>>>,
     download_dir: PathBuf,
     web_hotfix_dir: PathBuf,
 }
@@ -839,9 +916,27 @@ impl UpdateManager {
         Self {
             download_state: Arc::new(Mutex::new(UpdateDownloadState::default())),
             web_hotfix_state: Arc::new(Mutex::new(WebHotfixStatus::default())),
+            active_task: Arc::new(Mutex::new(None)),
+            active_part_path: Arc::new(Mutex::new(None)),
             download_dir: download_dir.unwrap_or_else(default_download_dir),
             web_hotfix_dir: web_hotfix_dir.unwrap_or_else(default_web_hotfix_data_dir),
         }
+    }
+
+    pub fn cancel_download(&self) -> UpdateDownloadState {
+        if let Ok(mut guard) = self.active_task.lock() {
+            if let Some(handle) = guard.take() {
+                handle.abort();
+            }
+        }
+        if let Ok(mut guard) = self.active_part_path.lock() {
+            if let Some(part) = guard.take() {
+                let _ = std::fs::remove_file(part);
+            }
+        }
+        let idle = UpdateDownloadState::default();
+        self.set_download_state(idle.clone());
+        idle
     }
 
     pub fn download_state(&self) -> UpdateDownloadState {
@@ -883,41 +978,32 @@ impl UpdateManager {
         req: DownloadUpdateRequest,
     ) -> Result<UpdateDownloadState, String> {
         let raw_url = req.url.trim().to_string();
-        if raw_url.is_empty()
-            || (!raw_url.starts_with("https://") && !raw_url.starts_with("http://"))
-        {
-            return Err("invalid download url: must start with http:// or https://".to_string());
+        if !is_trusted_update_url(&raw_url) {
+            return Err(
+                "untrusted download url: must be https://files.workspacex.cn, github.com, or loopback"
+                    .to_string(),
+            );
         }
 
         let current = self.download_state();
-        if matches!(
-            current.status,
-            UpdateDownloadStatus::Downloading | UpdateDownloadStatus::Verifying
-        ) {
+        let active_running = self
+            .active_task
+            .lock()
+            .ok()
+            .and_then(|g| g.as_ref().map(|h| !h.is_finished()))
+            .unwrap_or(false);
+        let is_fresh = now_epoch_ms().saturating_sub(current.updated_at) < 120_000;
+        if active_running
+            && is_fresh
+            && matches!(
+                current.status,
+                UpdateDownloadStatus::Downloading | UpdateDownloadStatus::Verifying
+            )
+        {
             return Ok(current);
         }
 
-        let filename = req
-            .filename
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(|s| s.replace(['/', '\\', ':'], "-"))
-            .unwrap_or_else(|| {
-                let candidate = raw_url
-                    .split('?')
-                    .next()
-                    .unwrap_or(&raw_url)
-                    .rsplit('/')
-                    .next()
-                    .unwrap_or("WorkspaceX-Update")
-                    .replace(['/', '\\', ':'], "-");
-                if candidate.is_empty() {
-                    "WorkspaceX-Update".to_string()
-                } else {
-                    candidate
-                }
-            });
+        let filename = sanitize_installer_filename(req.filename.as_deref(), &raw_url);
 
         let _ = std::fs::create_dir_all(&self.download_dir);
         let final_path = self.download_dir.join(&filename);
@@ -929,6 +1015,31 @@ impl UpdateManager {
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(|s| s.to_ascii_lowercase());
+
+        // Reuse already-downloaded installer on disk when expected SHA-256 matches.
+        if let Some(expected) = expected_sha256.as_deref() {
+            if final_path.is_file() {
+                if let Ok(existing_bytes) = std::fs::read(&final_path) {
+                    if !existing_bytes.is_empty() && sha256_hex(&existing_bytes) == expected {
+                        let size = existing_bytes.len() as u64;
+                        let ready = UpdateDownloadState {
+                            status: UpdateDownloadStatus::Ready,
+                            version,
+                            downloaded_bytes: size,
+                            total_bytes: size,
+                            percent: 100,
+                            file_path: Some(final_path.to_string_lossy().to_string()),
+                            filename: Some(filename),
+                            sha256: Some(expected.to_string()),
+                            error: None,
+                            updated_at: now_epoch_ms(),
+                        };
+                        self.set_download_state(ready.clone());
+                        return Ok(ready);
+                    }
+                }
+            }
+        }
 
         let initial = UpdateDownloadState {
             status: UpdateDownloadStatus::Downloading,
@@ -943,9 +1054,12 @@ impl UpdateManager {
             updated_at: now_epoch_ms(),
         };
         self.set_download_state(initial.clone());
+        if let Ok(mut guard) = self.active_part_path.lock() {
+            *guard = Some(part_path.clone());
+        }
 
         let manager = self.clone();
-        tokio::spawn(async move {
+        let handle = tokio::spawn(async move {
             let resp = match client.get(&raw_url).send().await {
                 Ok(r) if r.status().is_success() => r,
                 Ok(r) => {
@@ -1085,7 +1199,7 @@ impl UpdateManager {
             }
             drop(file);
 
-            if total > 0 && downloaded < total {
+            if downloaded == 0 || (total > 0 && downloaded < total) {
                 let _ = tokio::fs::remove_file(&part_path).await;
                 manager.set_download_state(UpdateDownloadState {
                     status: UpdateDownloadStatus::Error,
@@ -1096,7 +1210,11 @@ impl UpdateManager {
                     file_path: None,
                     filename: Some(filename),
                     sha256: None,
-                    error: Some("incomplete installer download".to_string()),
+                    error: Some(if downloaded == 0 {
+                        "empty installer download".to_string()
+                    } else {
+                        "incomplete installer download".to_string()
+                    }),
                     updated_at: now_epoch_ms(),
                 });
                 return;
@@ -1167,7 +1285,16 @@ impl UpdateManager {
                 error: None,
                 updated_at: now_epoch_ms(),
             });
+            if let Ok(mut guard) = manager.active_part_path.lock() {
+                *guard = None;
+            }
         });
+
+        if let Ok(mut guard) = self.active_task.lock() {
+            if let Some(prev) = guard.replace(handle) {
+                prev.abort();
+            }
+        }
 
         Ok(initial)
     }
