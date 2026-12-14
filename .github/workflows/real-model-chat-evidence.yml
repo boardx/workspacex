@@ -103,6 +103,14 @@ jobs:
       REAL_MODEL_E2E_EVIDENCE_DIR: ${{ github.workspace }}/apps/web/test-results/real-model-evidence
     steps:
       - uses: actions/checkout@v5
+      - name: Ensure full working tree (guard self-hosted sparse-checkout residue)
+        run: |
+          if [ ! -f package.json ] || [ ! -f .harness/scripts/vm/real-model-chat-evidence.sh ]; then
+            git config --local core.sparseCheckout false || true
+            rm -f .git/info/sparse-checkout
+            git read-tree -mu HEAD
+            git checkout --force HEAD -- .
+          fi
       - name: Admit exact-source coordinated browser
         if: inputs.evidence_request_id != ''
         env:
