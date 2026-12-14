@@ -40,8 +40,9 @@ export async function catalogMarkPublished(
     if (!result.rows[0]?.allowed)
       throw new Error("CATALOG_DEPENDENCIES_REQUIRE_INSTALLATION");
   }
+  const publisherOrg = org ?? "org-platform";
   await s.query(
-    `INSERT INTO ai_catalog_publications(kind,entity_id,version_id,published_by,publisher_org_id,audience,target_org_ids) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(kind,entity_id,version_id,publisher_org_id) ${org ? "DO UPDATE SET audience=EXCLUDED.audience,target_org_ids=EXCLUDED.target_org_ids" : "DO NOTHING"}`,
-    [kind, id, version, actor, org ?? "org-platform", audience, targets],
+    `INSERT INTO ai_catalog_publications(org_id,kind,entity_id,version_id,published_by,publisher_org_id,audience,target_org_ids) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(kind,entity_id,version_id,publisher_org_id) ${org ? "DO UPDATE SET audience=EXCLUDED.audience,target_org_ids=EXCLUDED.target_org_ids" : "DO NOTHING"}`,
+    [publisherOrg, kind, id, version, actor, publisherOrg, audience, targets],
   );
 }
