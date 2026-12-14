@@ -1,4 +1,7 @@
 export const aiCatalogAdminZhCN = {
+  "aiCatalog.importAgent": "从 Agent JSON 导入",
+  "aiCatalog.importSkill": "从 SKILL.md 导入",
+  "aiCatalog.importError": "无法导入。请检查文件大小和格式，Skill 需要包含名称、描述和 Markdown 正文。",
   "aiCatalog.submitGlobal": "提交全平台审核",
   "aiCatalog.selectedOrgs": "指定组织",
   "aiCatalog.enableRequiredSkills": "请先启用以下 Skill 版本，再重试启用此 Agent。",
@@ -98,6 +101,9 @@ export const aiCatalogAdminZhCN = {
 export const aiCatalogAdminEn: {
   [K in keyof typeof aiCatalogAdminZhCN]: string;
 } = {
+  "aiCatalog.importAgent": "Import Agent JSON",
+  "aiCatalog.importSkill": "Import SKILL.md",
+  "aiCatalog.importError": "Check file size and format. Skills require a name, description and Markdown body.",
   "aiCatalog.versionConflict":
     "A newer version is available. Refresh before editing.",
 

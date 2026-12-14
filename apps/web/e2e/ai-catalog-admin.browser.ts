@@ -232,6 +232,23 @@ test("organization and platform catalogs use concise cards and reachable details
       path: resolve(output, `platform-${kind}.png`),
       fullPage: true,
     });
+    await page.getByTestId(`platform-${kind}-list`).getByRole("button").first().click();
+    const detail = page.getByTestId(`platform-${kind}-detail`);
+    await expect(detail.getByRole("heading", { name: titleOf(kind) })).toBeVisible();
+    await page.getByRole("button", { name: "发布审核", exact: true }).click();
+    await expect(page.getByRole("button", { name: "待审核", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: kind === "agent" ? "Agent 目录" : "Skill 目录", exact: true }).last().click();
+    await page.getByRole("button", { name: "新建", exact: true }).click();
+    const editor = page.getByTestId("ai-catalog-editor");
+    await editor.locator('input[type="file"]').setInputFiles({
+      name: kind === "agent" ? "agent.json" : "SKILL.md",
+      mimeType: "text/plain",
+      buffer: Buffer.from(kind === "agent"
+        ? JSON.stringify({ name: "test-import", instructions: "Summarize notes" })
+        : "---\nname: test-import\ndescription: Summarize notes\n---\n# Instructions\nSummarize notes"),
+    });
+    await expect(editor.getByLabel("名称", { exact: true })).toHaveValue("test-import");
+    await editor.getByRole("button", { name: "取消" }).click();
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(
       page.getByText(titleOf(kind), { exact: true }).first(),
