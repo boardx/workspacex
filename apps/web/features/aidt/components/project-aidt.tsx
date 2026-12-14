@@ -795,7 +795,7 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
           <Link href="/aidt">小组大厅</Link>
           {activeEntityId && <Link href={aidtHref(projectId)}>项目总览</Link>}
           <Link href={aidtHref(projectId) + "?view=review"}>成果回顾</Link>
-          <a href={`/aidt/academy/index.html?project=${encodeURIComponent(projectId)}`}>📚 学习中心</a>
+          <Link href="/aidt/studio?view=academy">📚 学习中心</Link>
         </nav>}
         {activeEntityId && <div ref={setThreadShareTarget} className="ml-2 flex shrink-0 items-center" />}
       </div>
