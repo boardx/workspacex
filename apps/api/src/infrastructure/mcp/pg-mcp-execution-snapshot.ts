@@ -34,12 +34,15 @@ export class PgMcpExecutionSnapshot implements McpExecutionSnapshot {
     FROM agent_runs r
     JOIN chat_messages m ON m.org_id=r.org_id AND m.id=r.input_message_id AND m.thread_id=r.thread_id AND m.author_kind='human'
     WHERE r.org_id=$1 AND r.id=$2`,[org,run]);
+   // Do not use `FOR SHARE OF a`: PostgreSQL RLS evaluates UPDATE policies for
+   // row-level locks (`FOR SHARE`/`FOR UPDATE`), which filters out platform-owned
+   // agents (`org_id IS NULL`) that only grant cross-org `FOR SELECT` access.
    return (await s.query<RunFacts>(`SELECT r.agent_id,r.agent_version_id,m.author_id AS requester_id,r.thread_id,t.project_id,a.updated_at,a.tool_whitelist
     FROM agent_runs r JOIN agent_versions v ON v.id=r.agent_version_id AND v.agent_id=r.agent_id
     JOIN agents a ON a.id=r.agent_id
     JOIN chat_messages m ON m.org_id=r.org_id AND m.id=r.input_message_id AND m.thread_id=r.thread_id AND m.author_kind='human'
     JOIN chat_threads t ON t.org_id=r.org_id AND t.id=r.thread_id
-    WHERE r.org_id=$1 AND r.id=$2 FOR SHARE OF a`,[org,run])).rows[0];
+    WHERE r.org_id=$1 AND r.id=$2`,[org,run])).rows[0];
   });
   if(!facts)throw new Error('mcp_run_unavailable');
   const organization=await this.visibility.repo.findOrganization(org);
