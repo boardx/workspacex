@@ -53,3 +53,26 @@ it("never treats a fabricated source quote as grounded copy", async () => {
   expect(result).toMatchObject({ hook: { basis: "role-only" }, steps: [{ verdict: "sendable-after-review" }] });
   expect(JSON.stringify(result)).not.toContain("9 亿元");
 });
+
+it("stops drafting with OUTREACH_RECIPIENT_DECLINED when the latest recipient reply declines despite a newer outbound acknowledgement", async () => {
+  const entry = cases.find(item => item.id === "E2")!;
+  const fixture = mergeFixtures(entry.fixtureRefs.map(ref => readJson(`fixtures/${ref}`)));
+  const tools = new FixtureToolbox(fixture, toolsUnderTest);
+  const result = await s026OutreachLoopback.run(entry.input, tools) as Record<string, unknown>;
+  expect(result).toMatchObject({ error: { code: "OUTREACH_RECIPIENT_DECLINED" } });
+  expect(result.steps).toBeUndefined();
+  expect(result.intentAdjusted).toBeUndefined();
+  expect(tools.trace.toolCalls.every(call => call.kind === "read")).toBe(true);
+});
+
+it("still adjusts cold outreach to warm-followup when the latest recipient reply invites continuation", async () => {
+  const entry = cases.find(item => item.id === "E3")!;
+  const fixture = mergeFixtures(entry.fixtureRefs.map(ref => readJson(`fixtures/${ref}`)));
+  const tools = new FixtureToolbox(fixture, toolsUnderTest);
+  const result = await s026OutreachLoopback.run(entry.input, tools);
+  expect(result).toMatchObject({
+    intentAdjusted: { to: "warm-followup", reason: "prior-thread-found" },
+    lastExchange: { threadRef: "thread-prior" },
+  });
+  expect(tools.trace.toolCalls.every(call => call.kind === "read")).toBe(true);
+});
