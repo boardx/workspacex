@@ -19,7 +19,10 @@ describe("PgMcpExecutionSnapshot requester RLS context", () => {
           currentUserId = requesterId;
           return { rows: [] as T[] };
         }
-        if (sql.includes("FOR SHARE OF a")) {
+        if (sql.includes("JOIN agents a ON a.id=r.agent_id")) {
+          // PostgreSQL RLS enforces UPDATE policies on `FOR SHARE OF a`, which
+          // hides platform agents (`org_id IS NULL`) from non-platform orgs.
+          if (/FOR\s+(?:KEY\s+)?(?:SHARE|UPDATE)\s+OF\s+a\b/i.test(sql)) return { rows: [] as T[] };
           // Simulate agents_tenant RLS requiring app.current_user_id = creator_id.
           if (currentUserId !== requesterId) return { rows: [] as T[] };
           return {
@@ -103,9 +106,10 @@ describe("PgMcpExecutionSnapshot requester RLS context", () => {
     expect(view.ref.snapshotId).toBe("00000000-0000-4000-8000-000000000001");
     expect(view.tools).toEqual([]);
     const setConfigIdx = queries.findIndex(q => q.sql.includes("set_config('app.current_user_id',m.author_id,true)"));
-    const factsIdx = queries.findIndex(q => q.sql.includes("FOR SHARE OF a"));
+    const factsIdx = queries.findIndex(q => q.sql.includes("JOIN agents a ON a.id=r.agent_id"));
     expect(setConfigIdx).toBeGreaterThanOrEqual(0);
     expect(factsIdx).toBeGreaterThan(setConfigIdx);
+    expect(queries[factsIdx]?.sql).not.toMatch(/FOR\s+(?:KEY\s+)?(?:SHARE|UPDATE)\s+OF\s+a\b/i);
     expect(queries[setConfigIdx]?.params).toEqual([orgId, "run-1"]);
   });
 });
