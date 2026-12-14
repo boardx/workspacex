@@ -186,20 +186,24 @@ async fn all_four_local_ai_adapters_execute_real_http_requests_with_provenance()
     assert_eq!(ocr_hits.load(Ordering::SeqCst), 1);
 
     // --- Test 3: Image Generation (image.generate -> FLUX.2 Klein 4B with exclusive GPU) ---
-    let img_res: Value = client
-        .post(format!("{}/v1/runtime/execute", gw.url))
-        .json(&json!({
-            "capability": "image.generate",
-            "executionMode": "local-only",
-            "adapterEndpoint": img_url,
-            "input": { "prompt": "minimalist whiteboard architecture diagram", "width": 1024, "height": 1024 }
-        }))
-        .send()
-        .await
-        .unwrap()
-        .json()
-        .await
-        .unwrap();
+    // Use an explicit `standard-16gb` MemoryManager (9500 MB budget) so this test is
+    // 100% deterministic even on 14 GB CI runners where host-detected tier is `lite-8gb` (4500 MB).
+    let standard_memory = MemoryManager::for_tier("standard-16gb");
+    let img_payload: CapabilityInvokePayload = serde_json::from_value(json!({
+        "capability": "image.generate",
+        "executionMode": "local-only",
+        "adapterEndpoint": img_url,
+        "input": { "prompt": "minimalist whiteboard architecture diagram", "width": 1024, "height": 1024 }
+    }))
+    .unwrap();
+    let img_res = invoke_capability(
+        &client,
+        "http://127.0.0.1:11434",
+        &standard_memory,
+        &CoreConfig::default(),
+        img_payload,
+    )
+    .await;
     assert_eq!(img_res["ok"], true, "Image gen failed: {img_res}");
     assert_eq!(
         img_res["output"]["images"][0],
@@ -211,6 +215,28 @@ async fn all_four_local_ai_adapters_execute_real_http_requests_with_provenance()
     assert_eq!(img_res["provenance"]["modelId"], "flux-2-klein-4b");
     assert_eq!(img_res["memory"]["releasedAfterRun"], true);
     assert!(img_res["latencyMs"].is_u64());
+    assert_eq!(img_hits.load(Ordering::SeqCst), 1);
+
+    // On `lite-8gb` (4500 MB budget), FLUX.2 Klein 4B (5200 MB) must fail closed with
+    // MEMORY_BUDGET_EXCEEDED before making any HTTP call.
+    let lite_memory = MemoryManager::for_tier("lite-8gb");
+    let lite_img_payload: CapabilityInvokePayload = serde_json::from_value(json!({
+        "capability": "image.generate",
+        "executionMode": "local-only",
+        "adapterEndpoint": img_url,
+        "input": { "prompt": "should exceed lite-8gb budget" }
+    }))
+    .unwrap();
+    let lite_img_res = invoke_capability(
+        &client,
+        "http://127.0.0.1:11434",
+        &lite_memory,
+        &CoreConfig::default(),
+        lite_img_payload,
+    )
+    .await;
+    assert_eq!(lite_img_res["ok"], false);
+    assert_eq!(lite_img_res["errorCode"], "MEMORY_BUDGET_EXCEEDED");
     assert_eq!(img_hits.load(Ordering::SeqCst), 1);
 
     // --- Test 4: TTS (audio.tts alias -> qwen3-tts:0.6b, raw audio/wav bytes) ---
