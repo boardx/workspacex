@@ -108,6 +108,7 @@ async fn gateway_serves_static_spa_proxies_http_ws_and_checks_updates() {
         static_web_dir: Some(temp_dir.clone()),
         update_manifest_url: format!("http://127.0.0.1:{}/latest.json", api_addr.port()),
         app_version: "0.3.14".to_string(),
+        knowledge_db_path: Some(std::path::PathBuf::from(":memory:")),
         ..CoreConfig::default()
     };
     let gw = start_gateway(cfg).await.expect("gateway should start");
@@ -501,4 +502,233 @@ async fn unified_execution_router_enforces_local_only_hybrid_and_private_policie
     local_broken_task.abort();
     cloud_task.abort();
     private_task.abort();
+}
+
+#[tokio::test]
+async fn dual_upstream_routes_all_seven_api_ws_paths_to_api_and_keeps_web_routes_on_web() {
+    use axum::extract::Request;
+
+    async fn echo_ws_with_tag(tag: &'static str, req: Request) -> axum::response::Response {
+        use axum::extract::FromRequestParts;
+        use axum::response::IntoResponse;
+
+        let path = req.uri().path().to_string();
+        let (mut parts, _body) = req.into_parts();
+        match WebSocketUpgrade::from_request_parts(&mut parts, &()).await {
+            Ok(ws) => ws.on_upgrade(move |mut socket| async move {
+                let _ = socket
+                    .send(AxumMsg::Text(format!("{tag}:{path}").into()))
+                    .await;
+                let _ = socket.close().await;
+            }),
+            Err(_) => (StatusCode::OK, format!("{tag}-http:{path}")).into_response(),
+        }
+    }
+
+    let api_router = Router::new()
+        .route("/healthz", get(|| async { Json(json!({ "ok": true })) }))
+        .fallback(|req: Request| async move { echo_ws_with_tag("api", req).await });
+    let api_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let api_addr = api_listener.local_addr().unwrap();
+    let api_task = tokio::spawn(async move {
+        let _ = axum::serve(api_listener, api_router).await;
+    });
+
+    let web_router = Router::new()
+        .fallback(|req: Request| async move { echo_ws_with_tag("web", req).await });
+    let web_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let web_addr = web_listener.local_addr().unwrap();
+    let web_task = tokio::spawn(async move {
+        let _ = axum::serve(web_listener, web_router).await;
+    });
+
+    let cfg = CoreConfig {
+        bind_host: "127.0.0.1".to_string(),
+        bind_port: 0,
+        api_upstream: format!("http://127.0.0.1:{}", api_addr.port()),
+        web_upstream: Some(format!("http://127.0.0.1:{}", web_addr.port())),
+        static_web_dir: None,
+        knowledge_db_path: Some(std::path::PathBuf::from(":memory:")),
+        ..CoreConfig::default()
+    };
+    let gw = start_gateway(cfg).await.expect("gateway should start");
+
+    let all_seven_api_ws_paths = [
+        "/messaging/yjs",
+        "/recording/sessions/sess-1/asr-stream",
+        "/recording/realtime-asr/sessions/sess-1/captures/cap-1/stream",
+        "/agent-runs/run-1/events",
+        "/chat/asr-draft",
+        "/chat/realtime-digital-human",
+        "/whiteboards/550e8400-e29b-41d4-a716-446655440000/sync",
+    ];
+
+    for path in all_seven_api_ws_paths {
+        let ws_url = format!("ws://127.0.0.1:{}{}", gw.addr.port(), path);
+        let (mut ws_stream, _) = tokio_tungstenite::connect_async(&ws_url)
+            .await
+            .unwrap_or_else(|e| panic!("WS connect failed for {path}: {e}"));
+        let msg = ws_stream
+            .next()
+            .await
+            .expect("expected banner frame")
+            .expect("valid ws frame");
+        assert_eq!(
+            msg,
+            TungMsg::Text(format!("api:{path}").into()),
+            "WS path {path} must route to API upstream, not Web upstream"
+        );
+    }
+
+    // Next.js HMR WebSocket still routes to Web upstream.
+    let hmr_url = format!("ws://127.0.0.1:{}/_next/webpack-hmr", gw.addr.port());
+    let (mut hmr_stream, _) = tokio_tungstenite::connect_async(&hmr_url)
+        .await
+        .expect("HMR WS should connect to web upstream");
+    let hmr_msg = hmr_stream.next().await.unwrap().unwrap();
+    assert_eq!(
+        hmr_msg,
+        TungMsg::Text("web:/_next/webpack-hmr".into()),
+        "Next.js HMR WS must stay on Web upstream"
+    );
+
+    // Regular HTTP pages under /chat and /whiteboards still route to Web upstream.
+    let client = reqwest::Client::new();
+    let chat_http = client
+        .get(format!("{}/chat", gw.url))
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    assert_eq!(chat_http, "web-http:/chat");
+
+    let board_http = client
+        .get(format!(
+            "{}/whiteboards/550e8400-e29b-41d4-a716-446655440000",
+            gw.url
+        ))
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    assert_eq!(
+        board_http,
+        "web-http:/whiteboards/550e8400-e29b-41d4-a716-446655440000"
+    );
+
+    gw.shutdown().await;
+    api_task.abort();
+    web_task.abort();
+}
+
+#[tokio::test]
+async fn knowledge_store_persists_across_gateway_restart_and_fails_closed_on_invalid_path() {
+    let base_dir = std::env::temp_dir().join(format!(
+        "wsx-core-knowledge-restart-{}",
+        std::process::id()
+    ));
+    let _ = fs::remove_dir_all(&base_dir);
+    let db_path = base_dir.join("knowledge.sqlite");
+
+    // 1. Start gateway #1 with persistent DB path and ingest a record.
+    let cfg1 = CoreConfig {
+        bind_host: "127.0.0.1".to_string(),
+        bind_port: 0,
+        knowledge_db_path: Some(db_path.clone()),
+        ..CoreConfig::default()
+    };
+    let gw1 = start_gateway(cfg1).await.expect("gateway #1 should start");
+    let client = reqwest::Client::new();
+
+    let ingest_res: Value = client
+        .post(format!("{}/v1/knowledge/ingest", gw1.url))
+        .json(&json!({
+            "id": "ev-restart-1",
+            "sourceId": "note-42",
+            "modality": "text",
+            "content": "Rust SQLite persistence survives restart",
+            "vector": [1.0, 0.0]
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(ingest_res["ok"], true);
+
+    let stats1: Value = client
+        .get(format!("{}/v1/knowledge/stats", gw1.url))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(stats1["storageMode"], "file");
+    assert_eq!(stats1["evidenceCount"], 1);
+    gw1.shutdown().await;
+
+    // 2. Restart gateway #2 pointing at the same DB file and verify the record still exists.
+    let cfg2 = CoreConfig {
+        bind_host: "127.0.0.1".to_string(),
+        bind_port: 0,
+        knowledge_db_path: Some(db_path.clone()),
+        ..CoreConfig::default()
+    };
+    let gw2 = start_gateway(cfg2).await.expect("gateway #2 should start");
+    let stats2: Value = client
+        .get(format!("{}/v1/knowledge/stats", gw2.url))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(stats2["storageMode"], "file");
+    assert_eq!(stats2["evidenceCount"], 1);
+
+    let search2: Value = client
+        .post(format!("{}/v1/knowledge/search", gw2.url))
+        .json(&json!({
+            "queryText": "survives restart",
+            "queryVector": [1.0, 0.0],
+            "topK": 5
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(search2["ok"], true);
+    assert_eq!(search2["hits"][0]["id"], "ev-restart-1");
+    gw2.shutdown().await;
+
+    // 3. Invalid DB path (parent is a regular file) must fail closed, never fall back to memory.
+    let blocking_file = base_dir.join("blocking-file");
+    fs::write(&blocking_file, b"not-a-directory").unwrap();
+    let cfg_bad = CoreConfig {
+        bind_host: "127.0.0.1".to_string(),
+        bind_port: 0,
+        knowledge_db_path: Some(blocking_file.join("knowledge.sqlite")),
+        ..CoreConfig::default()
+    };
+    let err = match start_gateway(cfg_bad).await {
+        Ok(gw) => {
+            gw.shutdown().await;
+            panic!("gateway must fail closed when knowledge DB path cannot be opened");
+        }
+        Err(e) => e,
+    };
+    assert!(
+        err.to_string().contains("fail-closed"),
+        "expected fail-closed error, got: {err}"
+    );
+
+    let _ = fs::remove_dir_all(&base_dir);
 }

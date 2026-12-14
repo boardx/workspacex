@@ -27,6 +27,30 @@ pub struct CoreConfig {
     pub cloud_api_key: Option<String>,
     /// Optional private organization AI server base URL (`WORKSPACEX_PRIVATE_AI_BASE_URL`).
     pub private_ai_base_url: Option<String>,
+    /// Optional SQLite path for local knowledge store (`WORKSPACEX_KNOWLEDGE_DB`).
+    /// When `None`, defaults to `default_knowledge_db_path()` (persistent file).
+    /// Pass `":memory:"` explicitly only when an ephemeral in-memory store is desired.
+    pub knowledge_db_path: Option<PathBuf>,
+}
+
+pub fn default_knowledge_db_path() -> PathBuf {
+    if let Ok(dir) = std::env::var("WORKSPACEX_DATA_DIR") {
+        let trimmed = dir.trim();
+        if !trimmed.is_empty() {
+            return PathBuf::from(trimmed).join("knowledge.sqlite");
+        }
+    }
+    if let Ok(home) = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")) {
+        let trimmed = home.trim();
+        if !trimmed.is_empty() {
+            return PathBuf::from(trimmed)
+                .join(".workspacex")
+                .join("knowledge.sqlite");
+        }
+    }
+    std::env::temp_dir()
+        .join("workspacex")
+        .join("knowledge.sqlite")
 }
 
 impl Default for CoreConfig {
@@ -43,6 +67,7 @@ impl Default for CoreConfig {
             cloud_base_url: None,
             cloud_api_key: None,
             private_ai_base_url: None,
+            knowledge_db_path: None,
         }
     }
 }
@@ -110,6 +135,12 @@ impl CoreConfig {
             let trimmed = v.trim().trim_end_matches('/');
             if !trimmed.is_empty() {
                 cfg.private_ai_base_url = Some(trimmed.to_string());
+            }
+        }
+        if let Ok(v) = std::env::var("WORKSPACEX_KNOWLEDGE_DB") {
+            let trimmed = v.trim();
+            if !trimmed.is_empty() {
+                cfg.knowledge_db_path = Some(PathBuf::from(trimmed));
             }
         }
         cfg
