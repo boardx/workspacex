@@ -6,8 +6,10 @@
  */
 import { execSync } from "node:child_process";
 import net from "node:net";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { portInUse, startManaged, waitForHttpOrExit } from "../src/processes";
+import { nativeSupervisorArgs, portInUse, startManaged, waitForHttpOrExit } from "../src/processes";
+import { shouldUseBelowNormalInferenceScheduling } from "../src/up";
 
 async function listening(port: number): Promise<net.Server> {
   const server = net.createServer();
@@ -101,5 +103,28 @@ describe("startManaged", () => {
     await m.stop();
     for (let i = 0; i < 30 && alive(gpid); i += 1) await new Promise((r) => setTimeout(r, 100));
     expect(alive(gpid)).toBe(false);
+  });
+});
+
+describe("Windows below-normal inference scheduling (#7908)", () => {
+  it("passes --below-normal to the native supervisor only on win32 when requested", () => {
+    const spec = { command: "ollama.exe", args: ["serve"], nativeScheduling: "below-normal" as const };
+    expect(nativeSupervisorArgs(spec, "win32")).toEqual(["--below-normal", "--", "ollama.exe", "serve"]);
+    expect(nativeSupervisorArgs(spec, "darwin")).toEqual(["--", "ollama.exe", "serve"]);
+    expect(nativeSupervisorArgs(spec, "linux")).toEqual(["--", "ollama.exe", "serve"]);
+    expect(nativeSupervisorArgs({ command: "node.exe", args: ["server.js"] }, "win32")).toEqual([
+      "--",
+      "node.exe",
+      "server.js",
+    ]);
+  });
+
+  it("enables below-normal scheduling only for the bundled Windows ollama.exe", () => {
+    const bundleDir = "/bundle/bin";
+    const bundledOllama = join(bundleDir, "ollama.exe");
+    expect(shouldUseBelowNormalInferenceScheduling(bundledOllama, bundleDir, "win32")).toBe(true);
+    expect(shouldUseBelowNormalInferenceScheduling("/external/ollama.exe", bundleDir, "win32")).toBe(false);
+    expect(shouldUseBelowNormalInferenceScheduling(bundledOllama, undefined, "win32")).toBe(false);
+    expect(shouldUseBelowNormalInferenceScheduling(bundledOllama, bundleDir, "darwin")).toBe(false);
   });
 });

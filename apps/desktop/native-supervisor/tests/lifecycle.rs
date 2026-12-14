@@ -30,6 +30,29 @@ fn service_fixture() {
                 .unwrap();
             assert!(status.success());
         }
+        #[cfg(windows)]
+        Ok("priority-service") => {
+            use std::os::windows::process::CommandExt;
+            use windows_sys::Win32::System::Threading::NORMAL_PRIORITY_CLASS;
+            assert_below_normal_priority();
+            let status = fixture_command()
+                .env("WSX_SUPERVISOR_FIXTURE", "priority-worker")
+                .creation_flags(NORMAL_PRIORITY_CLASS)
+                .status()
+                .unwrap();
+            assert!(status.success());
+        }
+        #[cfg(windows)]
+        Ok("priority-worker") => {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while !has_below_normal_priority() {
+                assert!(
+                    Instant::now() < deadline,
+                    "worker priority was not restored"
+                );
+                thread::sleep(Duration::from_millis(25));
+            }
+        }
         Ok("worker") => {
             let listener = TcpListener::bind("127.0.0.1:0").unwrap();
             let address = listener.local_addr().unwrap();
@@ -46,8 +69,13 @@ fn service_fixture() {
 }
 
 fn supervisor(fixture: &str) -> Command {
+    supervisor_with_options(fixture, &[])
+}
+
+fn supervisor_with_options(fixture: &str, options: &[&str]) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_workspacex-supervisor"));
     command
+        .args(options)
         .args(["--"])
         .arg(env::current_exe().unwrap())
         .args(["--ignored", "--exact", "service_fixture"])
@@ -55,6 +83,31 @@ fn supervisor(fixture: &str) -> Command {
         .stdin(Stdio::piped())
         .stdout(Stdio::null());
     command
+}
+
+#[cfg(windows)]
+fn assert_below_normal_priority() {
+    assert!(has_below_normal_priority());
+}
+
+#[cfg(windows)]
+fn has_below_normal_priority() -> bool {
+    use windows_sys::Win32::System::Threading::{
+        GetCurrentProcess, GetPriorityClass, BELOW_NORMAL_PRIORITY_CLASS,
+    };
+    let priority = unsafe { GetPriorityClass(GetCurrentProcess()) };
+    priority == BELOW_NORMAL_PRIORITY_CLASS
+}
+
+#[cfg(windows)]
+#[test]
+fn lowers_the_service_and_restores_a_workers_priority_override() {
+    let mut child = supervisor_with_options("priority-service", &["--below-normal"])
+        .spawn()
+        .unwrap();
+    let lease = child.stdin.take().unwrap();
+    assert!(child.wait().unwrap().success());
+    drop(lease);
 }
 
 #[test]
