@@ -211,15 +211,25 @@ const nextConfig = {
       destination: "/chat/:threadId",
     }];
 
+    const aidtOrigin = process.env.AIDT_ENGINE_URL?.trim().replace(/\/+$/, "");
+    const aidtEngineRewrites = aidtOrigin
+      ? [{ source: "/_aidt/api/:path*", destination: `${aidtOrigin}/api/:path*` }]
+      : [];
+
     const fullstackApiOrigin = process.env.FULLSTACK_E2E_API_ORIGIN;
     const apiOrigin = fullstackApiOrigin ?? process.env.CHAT_READ_E2E_API_ORIGIN;
-    if (!apiOrigin) return { beforeFiles: chatV2BranchRewrites };
+    if (!apiOrigin) {
+      return aidtEngineRewrites.length > 0
+        ? { beforeFiles: chatV2BranchRewrites, afterFiles: aidtEngineRewrites }
+        : { beforeFiles: chatV2BranchRewrites };
+    }
     const brokenFilesRoute = process.env.FULLSTACK_E2E_BREAK_CONTROLLER === "artifacts";
     const prefix = fullstackApiOrigin ? "/__fullstack_api" : "";
 
     // Browser E2E gates must traverse the real API; the test-only same-origin proxy
     // 跨端口 CORS 配置扩张成产品运行时改动。正式 `/chat` 页面本身不被改写。
     const afterFiles = [
+      ...aidtEngineRewrites,
       // AIDT course registry: only the three approved API resource paths. Native
       // /aidt and /aidt/:projectId remain frontend workspaces.
       { source: `${prefix}/aidt/courses`, destination: `${apiOrigin}/aidt/courses` },

@@ -85,12 +85,25 @@ export function AidtHome() {
         <a href="#aidt-groups" aria-current="page">小组大厅</a>
         <button type="button" onClick={event => choose("overview", event.currentTarget)}>项目总览</button>
         <button type="button" onClick={event => choose("review", event.currentTarget)}>成果回顾</button>
-        <a href="/aidt/academy/index.html">📚 学习中心</a>
+        <Link href="/aidt/studio?view=academy">📚 学习中心</Link>
       </nav>
     </header>
     <div className={`${styles.groups} space-y-6`} id="aidt-groups">
-      <header className={styles["lobby-hero"]}><p className={styles.eyebrow}>AIDT · 七步工作坊</p><h1>小组与项目工作台</h1>{current?.projects && <span className={styles["group-count"]}><strong>{current.projects.length}</strong>{current.partial ? "个小组已就绪，继续加载中…" : "可进入的小组"}</span>}<p>选择学习小组，继续本组的设计任务、查看成果或整理项目报告。</p></header>
-      <a className={styles["academy-banner"]} href="/aidt/academy/index.html"><strong>📚 设计思维学习中心</strong><span>开始学习 →</span></a>
+      <header className={styles["lobby-hero"]}>
+        <p className={styles.eyebrow}>AIDT · 七步工作坊</p>
+        <h1>小组与项目工作台</h1>
+        {current?.projects && <span className={styles["group-count"]}><strong>{current.projects.length}</strong>{current.partial ? "个小组已就绪，继续加载中…" : "可进入的小组"}</span>}
+        <p>选择学习小组，继续本组的设计任务、查看成果或整理项目报告。</p>
+        <div className="pt-2">
+          <Button asChild variant="primary" data-testid="aidt-open-studio">
+            <Link href="/aidt/studio">
+              打开完整 AIDT Studio
+              <ArrowRight aria-hidden className="ml-1.5 h-4 w-4" />
+            </Link>
+          </Button>
+        </div>
+      </header>
+      <Link className={styles["academy-banner"]} href="/aidt/studio?view=academy"><strong>📚 设计思维学习中心</strong><span>开始学习 →</span></Link>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-24 font-semibold tracking-tight">已有小组与项目</h2>
         {canCreate && <Button variant="primary" onClick={() => setCreationScope(key)} data-testid="aidt-new">新建小组空间</Button>}
