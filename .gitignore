@@ -154,3 +154,14 @@ selfhost.env
 .selfhost/
 
 /apps/api/generated/board-thumbnail-renderer.js
+
+# Local worktrees, cleanup backups & Rust build targets
+outputs/
+evidence/local-e2e-*/
+space-cleanup-50gb-*/
+worktree-cleanup-backup-*/
+crates/*/target/
+apps/desktop-tauri/src-tauri/target/
+/*.docx
+/*.html
+apps/web/tests/whiteboard-feedback-browser/server-candidate-*.mjs
