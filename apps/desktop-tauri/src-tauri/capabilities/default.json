@@ -1,8 +1,16 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Default capability for WorkspaceX Tauri 2 shell (desktop + browser handoff)",
+  "description": "Default capability for WorkspaceX Tauri 2 shell (local + official cloud origins for version & auto-upgrade IPC)",
   "windows": ["main"],
+  "remote": {
+    "urls": [
+      "https://app.workspacex.cn/*",
+      "https://app.workspacex.us/*",
+      "http://127.0.0.1:*/*",
+      "http://localhost:*/*"
+    ]
+  },
   "permissions": [
     "core:default",
     "opener:default"
