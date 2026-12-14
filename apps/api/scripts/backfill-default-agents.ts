@@ -62,6 +62,8 @@ import { migrationConfig, appConfig } from "../src/infrastructure/db/pg-config";
 import { PgDatabase } from "../src/infrastructure/db/pg-database";
 import { PLATFORM_ORG_ID } from "../src/domain/org-id";
 import { PgDefaultAgentRepository } from "../src/infrastructure/agent/pg-default-agent-repository";
+import { systemAgentId } from "../src/infrastructure/agent/pg-system-agent-repository";
+import { catalogMarkPublished } from "../src/infrastructure/ai-catalog/catalog-publication-ledger";
 import {
   ensureDefaultAgent,
   DEFAULT_AGENT_STABLE_NAME,
@@ -89,6 +91,7 @@ export async function backfillDefaultAgents(): Promise<BackfillReport> {
   const owner = new pg.Pool({ ...migrationConfig(), max: 2 });
   let candidates: { orgId: string; actorId: string }[];
   let skippedNoAdmin = 0;
+  const defaultSystemAgentId = systemAgentId(DEFAULT_AGENT_STABLE_NAME);
   try {
     const { rows } = await owner.query<{ org_id: string; actor_id: string | null }>(
       `SELECT o.id AS org_id,
@@ -104,10 +107,31 @@ export async function backfillDefaultAgents(): Promise<BackfillReport> {
         -- 会把平台组织的行 OR 进结果）。平台组织不该拥有 agent 副本，排除它。
         WHERE o.id <> $2
           AND NOT EXISTS (
+                SELECT 1 FROM ai_catalog_enablement_receipts r
+                 WHERE r.org_id = o.id AND r.kind = 'agent' AND r.origin_id = $3
+              )
+          AND NOT EXISTS (
+                SELECT 1 FROM ai_catalog_enablements e
+                 WHERE e.org_id = o.id AND e.kind = 'agent' AND e.origin_id = $3
+              )
+          AND NOT EXISTS (
                 SELECT 1 FROM agents a
                  WHERE a.org_id = o.id AND a.stable_name = $1
+                   AND a.status = 'enabled'
+                   AND a.published_version_id IS NOT NULL
+                   AND (
+                     EXISTS (SELECT 1 FROM capability_listings cl WHERE cl.org_id = o.id AND cl.kind = 'agent' AND cl.id = a.id AND cl.enabled)
+                     OR EXISTS (SELECT 1 FROM ai_catalog_publications p WHERE p.kind = 'agent' AND p.entity_id = a.id AND p.version_id = a.published_version_id AND p.publisher_org_id = o.id)
+                   )
+              )
+          AND NOT EXISTS (
+                SELECT 1 FROM ai_catalog_legacy_access g
+                  JOIN agents a ON a.id = g.entity_id AND a.org_id IS NULL
+                  JOIN capability_listings cl ON cl.org_id = o.id AND cl.kind = 'agent' AND cl.id = a.id AND cl.enabled
+                 WHERE g.org_id = o.id AND g.kind = 'agent' AND g.version_id IS NULL
+                   AND a.stable_name = $1 AND a.status = 'enabled' AND a.published_version_id IS NOT NULL
               )`,
-      [DEFAULT_AGENT_STABLE_NAME, PLATFORM_ORG_ID],
+      [DEFAULT_AGENT_STABLE_NAME, PLATFORM_ORG_ID, defaultSystemAgentId],
     );
     candidates = rows
       .filter((r): r is { org_id: string; actor_id: string } => r.actor_id !== null)
@@ -155,9 +179,9 @@ async function repairStaleModelProvider(db: PgDatabase): Promise<number> {
   const modelId = (process.env.KERNEL_DEFAULT_AGENT_MODEL_ID ?? "").trim() || "default";
 
   const owner = new pg.Pool({ ...migrationConfig(), max: 2 });
-  let stale: { agentId: string; orgId: string; creatorId: string; versionCount: number }[];
+  let stale: { agentId: string; orgId: string | null; creatorId: string; versionCount: number }[];
   try {
-    const { rows } = await owner.query<{ agent_id: string; org_id: string; creator_id: string; version_count: string }>(
+    const { rows } = await owner.query<{ agent_id: string; org_id: string | null; creator_id: string; version_count: string }>(
       `SELECT av.agent_id, av.org_id, a.creator_id,
               (SELECT count(*) FROM agent_versions v WHERE v.agent_id = av.agent_id) AS version_count
          FROM agent_versions av
@@ -178,21 +202,28 @@ async function repairStaleModelProvider(db: PgDatabase): Promise<number> {
     const versionId = `agent-version-${randomUUID()}`;
     const nowIso = new Date().toISOString();
     const semanticLabel = `v${versionCount + 1}`;
+    const tenantOrgId = orgId ?? PLATFORM_ORG_ID;
     // `withTenant` already runs its callback inside one transaction (see `PgDatabase.inTx`)
     // -- the INSERT and the `published_version_id` UPDATE below commit or roll back together
     // without a second, nested transaction wrapper.
-    await db.withTenant(toOrgId(orgId), async (s) => {
+    await db.withTenant(toOrgId(tenantOrgId), async (s) => {
+      if (orgId !== null) {
+        await s.query("SELECT set_config('app.current_user_id', $1, true)", [creatorId]);
+      }
       await s.query(
         `INSERT INTO agent_versions (id,org_id,agent_id,semantic_label,instruction_digest,instructions,skill_version_ids,model_provider,model_id,tool_policy,creator_id,created_at,published_at)
-         VALUES ($1,$2,$3,$4,$5,$6,'{}'::text[],$7,$8,'[]'::jsonb,$9,$10,$10)`,
-        [versionId, orgId, agentId, semanticLabel, instructionDigest, instructions, provider, modelId, creatorId, nowIso],
+         VALUES ($1,NULLIF($2::text,'org-platform'),$3,$4,$5,$6,'{}'::text[],$7,$8,'[]'::jsonb,$9,$10,$10)`,
+        [versionId, tenantOrgId, agentId, semanticLabel, instructionDigest, instructions, provider, modelId, creatorId, nowIso],
       );
       await s.query(
-        "UPDATE agents SET published_version_id=$3, updated_at=$4 WHERE id=$1 AND org_id=$2",
-        [agentId, orgId, versionId, nowIso],
+        "UPDATE agents SET published_version_id=$3, updated_at=$4 WHERE id=$1 AND org_id IS NOT DISTINCT FROM NULLIF($2::text,'org-platform')",
+        [agentId, tenantOrgId, versionId, nowIso],
       );
+      if (orgId === null) {
+        await catalogMarkPublished(s, "agent", agentId, versionId, creatorId);
+      }
     });
-    console.log(`[backfill-default-agents] repaired stale provider: org=${orgId} agent=${agentId} -> provider=${provider} (published ${semanticLabel})`);
+    console.log(`[backfill-default-agents] repaired stale provider: org=${tenantOrgId} agent=${agentId} -> provider=${provider} (published ${semanticLabel})`);
   }
   return stale.length;
 }

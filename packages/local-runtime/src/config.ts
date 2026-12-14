@@ -322,7 +322,7 @@ export function modelEnv(c: LocalConfig): Env {
   };
 }
 
-export function apiEnv(c: LocalConfig): Env {
+export function apiEnv(c: LocalConfig, opts?: { readonly deepAgentAvailable?: boolean }): Env {
   return {
     ...aidtModuleEnv(c).api,
     ...databaseEnv(c),
@@ -396,8 +396,9 @@ export function apiEnv(c: LocalConfig): Env {
     KERNEL_SKILL_SANDBOX_BASE_URL: `http://127.0.0.1:${c.ports.sandbox}`,
     SKILL_SANDBOX_INPUT_DIR: paths.sandboxIn(c),
     SKILL_SANDBOX_OUT_DIR: paths.sandboxOut(c),
-    // deep agent (tool loop lives there)
-    KERNEL_DEEP_AGENT_BASE_URL: `http://127.0.0.1:${c.ports.deepAgent}`,
+    // deep agent (tool loop lives there); empty when Python runtime is absent so API routes
+    // ordinary local chat directly to Ollama instead of failing against a closed port.
+    KERNEL_DEEP_AGENT_BASE_URL: opts?.deepAgentAvailable === false ? "" : `http://127.0.0.1:${c.ports.deepAgent}`,
     KERNEL_SUBTASK_CALLBACK_BASE_URL: `http://127.0.0.1:${c.ports.api}`,
     DEEP_AGENT_SERVICE_INTERNAL_KEY: c.secrets.deepAgentInternalKey,
     // capabilities that are vendor-shaped and unavailable offline stay UNSET on purpose:
