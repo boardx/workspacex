@@ -36,6 +36,7 @@ import { NotificationListOutput } from "@repo/contracts/notifications";
 import { SESSION_TOKEN_STORAGE_KEY } from "@/lib/api-client";
 import { expect, test, type Page } from "@playwright/test";
 import { expectedPostLoginLanding, judgeLogoutLanding } from "./logout-landing";
+import { reloadAndWaitForResponse } from "./post-reload-response";
 import { SELF_SERVICE_PROFILE_E2E } from "./self-service-profile-fixture";
 
 async function loginAs(page: Page, email: string, password: string) {
@@ -145,13 +146,13 @@ test.describe.serial("用户个人资料自助服务", () => {
     await expect(activityItems.first()).toContainText(`显示名改为"${newDisplayName}"`);
 
     // The real API negotiates display metadata; legacy callers keep the exact strict shape.
-    const [structuredResponse] = await Promise.all([
-      page.waitForResponse((response) => {
-        const url = new URL(response.url());
-        return url.pathname === identityOperations.listOwnActivity.path && url.searchParams.get("displayFormat") === "structured-v1";
-      }),
-      page.reload(),
-    ]);
+    // Wait strictly for a request initiated *after* the reload commits so an in-flight
+    // pre-reload fetch (e.g. React StrictMode duplicate) cannot be captured and then
+    // evicted by Chromium when the old document unloads (#8291).
+    const structuredResponse = await reloadAndWaitForResponse(page, (response) => {
+      const url = new URL(response.url());
+      return url.pathname === identityOperations.listOwnActivity.path && url.searchParams.get("displayFormat") === "structured-v1";
+    });
     expect(structuredResponse.ok()).toBe(true);
     const structured = identityOperations.listOwnActivity.out.parse(await structuredResponse.json());
     expect(structured.events.some((event) => event.display?.code === "profile-renamed" && event.display.params.displayName === newDisplayName)).toBe(true);
