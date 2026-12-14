@@ -1,0 +1,25 @@
+{
+  "name": "@workspacex/aidt-studio",
+  "version": "2.2.79",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "description": "AIDT Design Thinking Studio (synced into WorkspaceX monorepo)",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "lint": "tsc --noEmit"
+  },
+  "dependencies": {
+    "fabric": "7.4.0",
+    "marked": "^16.4.0",
+    "mermaid": "^12.4.1",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "typescript": "^5.8.3",
+    "vite": "^7.0.0"
+  }
+}

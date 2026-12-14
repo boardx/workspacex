@@ -1,0 +1,548 @@
+use reqwest::Client;
+use serde_json::{json, Value};
+use std::collections::HashMap;
+#[cfg(target_os = "windows")]
+use std::os::windows::process::CommandExt;
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::sync::{Mutex, OnceLock};
+use std::time::Duration;
+
+static MANAGED_OLLAMA: Mutex<Option<(u16, Child)>> = Mutex::new(None);
+static VISION_CAP_CACHE: OnceLock<Mutex<HashMap<String, (bool, usize)>>> = OnceLock::new();
+
+#[cfg(not(target_os = "windows"))]
+const OLLAMA_PATHS: &[&str] = &[
+    "/Applications/Ollama.app/Contents/Resources/ollama",
+    "/opt/homebrew/bin/ollama",
+    "/usr/local/bin/ollama",
+    "/usr/bin/ollama",
+];
+
+fn loopback_client(timeout_secs: u64) -> Client {
+    Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(timeout_secs))
+        .build()
+        .unwrap_or_else(|_| Client::new())
+}
+
+pub fn find_ollama_binary() -> Option<PathBuf> {
+    #[cfg(target_os = "windows")]
+    {
+        if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
+            let candidate = PathBuf::from(local_app_data)
+                .join("Programs")
+                .join("Ollama")
+                .join("ollama.exe");
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+        if let Some(path_os) = std::env::var_os("PATH") {
+            for dir in std::env::split_paths(&path_os) {
+                let candidate = dir.join("ollama.exe");
+                if candidate.is_file() {
+                    return Some(candidate);
+                }
+            }
+        }
+        // Fall back to bundled Ollama runtime inside AIDT Windows install (zero manual install!)
+        if let Ok(bundled) = std::env::var("AIDT_OLLAMA_BIN") {
+            let p = PathBuf::from(bundled.trim());
+            if p.is_file() {
+                return Some(p);
+            }
+        }
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(exe_dir) = exe.parent() {
+                let direct = exe_dir.join("ollama-runtime").join("ollama.exe");
+                if direct.is_file() {
+                    return Some(direct);
+                }
+                if let Some(app_dir) = exe_dir.parent() {
+                    let parent_bundled = app_dir.join("ollama-runtime").join("ollama.exe");
+                    if parent_bundled.is_file() {
+                        return Some(parent_bundled);
+                    }
+                }
+            }
+        }
+        None
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        if let Some(found) = OLLAMA_PATHS.iter().map(PathBuf::from).find(|p| p.is_file()) {
+            return Some(found);
+        }
+        if let Ok(home) = std::env::var("HOME") {
+            let user_app = PathBuf::from(&home).join("Applications/Ollama.app/Contents/Resources/ollama");
+            if user_app.is_file() {
+                return Some(user_app);
+            }
+            let local_bin = PathBuf::from(&home).join(".local/bin/ollama");
+            if local_bin.is_file() {
+                return Some(local_bin);
+            }
+        }
+        if let Some(path_os) = std::env::var_os("PATH") {
+            for dir in std::env::split_paths(&path_os) {
+                let candidate = dir.join("ollama");
+                if candidate.is_file() {
+                    return Some(candidate);
+                }
+            }
+        }
+        // Fall back to bundled Ollama runtime inside AIDT.app (zero manual install!)
+        if let Ok(bundled) = std::env::var("AIDT_OLLAMA_BIN") {
+            let p = PathBuf::from(bundled.trim());
+            if p.is_file() {
+                return Some(p);
+            }
+        }
+        None
+    }
+}
+
+pub async fn list_local_models(port: u16) -> Result<Vec<Value>, String> {
+    let client = loopback_client(5);
+    let url = format!("http://127.0.0.1:{port}/api/tags");
+    let res = client
+        .get(&url)
+        .send()
+        .await
+        .map_err(|e| format!("无法连接本地 Ollama ({url}): {e}"))?;
+    if !res.status().is_success() {
+        return Err(format!("Ollama HTTP {}", res.status()));
+    }
+    let body: Value = res.json().await.map_err(|e| e.to_string())?;
+    let models = body
+        .get("models")
+        .and_then(|v| v.as_array())
+        .cloned()
+        .unwrap_or_default();
+
+    let filtered: Vec<Value> = models
+        .into_iter()
+        .filter(|item| {
+            let name = item.get("name").and_then(|v| v.as_str()).unwrap_or("");
+            let size = item.get("size").and_then(|v| v.as_u64()).unwrap_or(0);
+            if name.is_empty() || size == 0 {
+                return false;
+            }
+            if item.get("remote_host").and_then(|v| v.as_str()).is_some()
+                || item.get("remote_model").and_then(|v| v.as_str()).is_some()
+            {
+                return false;
+            }
+            if name.to_lowercase().contains("embed") {
+                return false;
+            }
+            true
+        })
+        .map(|item| {
+            let digest = item
+                .get("digest")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .chars()
+                .take(12)
+                .collect::<String>();
+            json!({
+                "name": item.get("name").and_then(|v| v.as_str()).unwrap_or(""),
+                "size": item.get("size").and_then(|v| v.as_u64()).unwrap_or(0),
+                "digest": digest,
+                "modified_at": item.get("modified_at").and_then(|v| v.as_str()).unwrap_or("")
+            })
+        })
+        .collect();
+    Ok(filtered)
+}
+
+pub async fn inspect_model_vision(port: u16, model: &str) -> (bool, usize) {
+    let trimmed = model.trim();
+    if trimmed.is_empty() {
+        return (false, 0);
+    }
+    let key = format!("{port}|{trimmed}");
+    let cache = VISION_CAP_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Ok(guard) = cache.lock() {
+        if let Some(&hit) = guard.get(&key) {
+            return hit;
+        }
+    }
+    let client = loopback_client(4);
+    let mut result = (false, 0usize);
+    if let Ok(res) = client
+        .post(format!("http://127.0.0.1:{port}/api/show"))
+        .json(&json!({ "name": trimmed }))
+        .send()
+        .await
+    {
+        if res.status().is_success() {
+            if let Ok(body) = res.json::<Value>().await {
+                let caps_has_vision = body
+                    .get("capabilities")
+                    .and_then(|v| v.as_array())
+                    .map(|arr| arr.iter().any(|c| c.as_str() == Some("vision")))
+                    .unwrap_or(false);
+                let info_has_vision = body
+                    .get("model_info")
+                    .and_then(|v| v.as_object())
+                    .map(|obj| obj.keys().any(|k| k.contains(".vision.")))
+                    .unwrap_or(false);
+                if caps_has_vision || info_has_vision {
+                    let param_str = body
+                        .pointer("/details/parameter_size")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_ascii_uppercase();
+                    let large_model = param_str.contains("9B")
+                        || param_str.contains("12B")
+                        || param_str.contains("14B")
+                        || param_str.contains("27B")
+                        || param_str.contains("32B")
+                        || trimmed.to_ascii_lowercase().contains("9b")
+                        || trimmed.to_ascii_lowercase().contains("27b");
+                    let max_imgs = if large_model { 4 } else { 3 };
+                    result = (true, max_imgs);
+                }
+            }
+        }
+    }
+    if let Ok(mut guard) = cache.lock() {
+        guard.insert(key, result);
+    }
+    result
+}
+
+pub async fn check_engine(port: u16, preferred: &str) -> Value {
+    match list_local_models(port).await {
+        Ok(models) => {
+            let names: Vec<String> = models
+                .iter()
+                .filter_map(|m| m.get("name").and_then(|v| v.as_str()).map(String::from))
+                .collect();
+            let active = names
+                .iter()
+                .find(|n| n.as_str() == preferred)
+                .or_else(|| names.iter().find(|n| n.as_str() == "qwen3.5:4b"))
+                .or_else(|| names.iter().find(|n| n.starts_with("qwen3.5")))
+                .or_else(|| names.first())
+                .cloned()
+                .unwrap_or_default();
+            let (vision, max_images) = inspect_model_vision(port, &active).await;
+            let msg = if active.is_empty() {
+                "本地 Ollama 已连接，但未检测到对话模型权重".to_string()
+            } else {
+                format!("本地引擎就绪 · {active}")
+            };
+            json!({
+                "ok": true,
+                "installed": true,
+                "port": port,
+                "models": models,
+                "activeModel": active,
+                "vision": vision,
+                "maxImages": max_images,
+                "message": msg
+            })
+        }
+        Err(_) => {
+            let installed = find_ollama_binary().is_some();
+            json!({
+                "ok": false,
+                "installed": installed,
+                "port": port,
+                "models": [],
+                "activeModel": "",
+                "vision": false,
+                "maxImages": 0,
+                "message": if installed {
+                    format!("本机已安装 Ollama，但尚未启动（端口 {port}）")
+                } else {
+                    "本机尚未安装 Ollama 引擎，请先下载安装 Ollama 后即可一键拉取本地模型".to_string()
+                }
+            })
+        }
+    }
+}
+
+pub async fn start_local_engine(port: u16) -> Result<Value, String> {
+    let existing = check_engine(port, "").await;
+    if existing.get("ok").and_then(|v| v.as_bool()).unwrap_or(false) {
+        return Ok(existing);
+    }
+    let bin = find_ollama_binary()
+        .ok_or_else(|| "未在本机找到 Ollama 可执行文件，请先安装 Ollama。".to_string())?;
+    {
+        let mut guard = MANAGED_OLLAMA.lock().map_err(|_| "锁状态异常".to_string())?;
+        if let Some((bound, child)) = guard.as_mut() {
+            if *bound != port {
+                let _ = child.kill();
+                let _ = child.wait();
+                *guard = None;
+            }
+        }
+        if guard.is_none() {
+            let mut cmd = Command::new(&bin);
+            cmd.arg("serve")
+                .env("OLLAMA_HOST", format!("127.0.0.1:{port}"))
+                .env("OLLAMA_NO_CLOUD", "1")
+                .env("OLLAMA_NOPRUNE", "1")
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null());
+            #[cfg(target_os = "macos")]
+            if let Some(bin_dir) = bin.parent() {
+                cmd.env("DYLD_LIBRARY_PATH", bin_dir);
+            }
+            #[cfg(target_os = "windows")]
+            {
+                const CREATE_NO_WINDOW: u32 = 0x08000000;
+                cmd.creation_flags(CREATE_NO_WINDOW);
+                if let Some(bin_dir) = bin.parent() {
+                    cmd.current_dir(bin_dir);
+                }
+            }
+            let child = cmd
+                .spawn()
+                .map_err(|e| format!("启动 Ollama 失败：{e}"))?;
+            *guard = Some((port, child));
+        }
+    }
+    for _ in 0..25 {
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let st = check_engine(port, "").await;
+        if st.get("ok").and_then(|v| v.as_bool()).unwrap_or(false) {
+            return Ok(st);
+        }
+    }
+    Err(format!("已启动本地 Ollama（端口 {port}），但等待连接超时。"))
+}
+
+pub async fn generate_text(
+    model: &str,
+    port: u16,
+    system: &str,
+    user_prompt: &str,
+    format: Option<Value>,
+    temperature: f32,
+    num_predict: i32,
+) -> Result<String, String> {
+    if model.trim().is_empty() {
+        return Err("未指定本地模型".to_string());
+    }
+    let client = loopback_client(180);
+    let mut payload = json!({
+        "model": model,
+        "messages": [
+            { "role": "system", "content": system },
+            { "role": "user", "content": user_prompt }
+        ],
+        "think": false,
+        "stream": false,
+        "options": {
+            "temperature": temperature,
+            "num_ctx": 8192,
+            "num_predict": num_predict
+        }
+    });
+    if let Some(fmt) = format {
+        payload["format"] = fmt;
+    }
+    let res = client
+        .post(format!("http://127.0.0.1:{port}/api/chat"))
+        .json(&payload)
+        .send()
+        .await
+        .map_err(|e| format!("本地模型请求失败：{e}"))?;
+    if !res.status().is_success() {
+        return Err(format!("Ollama HTTP {}", res.status()));
+    }
+    let body: Value = res.json().await.map_err(|e| e.to_string())?;
+    if let Some(err) = body.get("error").and_then(|v| v.as_str()) {
+        return Err(format!("Ollama 推理错误：{err}"));
+    }
+    Ok(body
+        .pointer("/message/content")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string())
+}
+
+pub async fn analyze_images(
+    model: &str,
+    port: u16,
+    system: &str,
+    user_prompt: &str,
+    data_urls: &[String],
+    num_predict: i32,
+) -> Result<String, String> {
+    if model.trim().is_empty() {
+        return Err("未指定本地多模态模型".to_string());
+    }
+    let raw_images: Vec<String> = data_urls
+        .iter()
+        .filter_map(|d| {
+            let s = d
+                .trim()
+                .split_once(";base64,")
+                .map(|(_, b)| b)
+                .unwrap_or_else(|| d.trim());
+            if s.is_empty() {
+                None
+            } else {
+                Some(s.to_string())
+            }
+        })
+        .collect();
+    if raw_images.is_empty() {
+        return Err("缺少图片数据".to_string());
+    }
+    let client = loopback_client(300);
+    let payload = json!({
+        "model": model,
+        "messages": [
+            { "role": "system", "content": system },
+            { "role": "user", "content": user_prompt, "images": raw_images }
+        ],
+        "think": false,
+        "stream": false,
+        "options": {
+            "temperature": 0.15,
+            "num_ctx": 8192,
+            "num_predict": num_predict
+        }
+    });
+    let res = client
+        .post(format!("http://127.0.0.1:{port}/api/chat"))
+        .json(&payload)
+        .send()
+        .await
+        .map_err(|e| format!("本地视觉模型请求失败：{e}"))?;
+    if !res.status().is_success() {
+        return Err(format!("Ollama Vision HTTP {}", res.status()));
+    }
+    let body: Value = res.json().await.map_err(|e| e.to_string())?;
+    if let Some(err) = body.get("error").and_then(|v| v.as_str()) {
+        return Err(format!("Ollama 视觉推理错误：{err}"));
+    }
+    Ok(body
+        .pointer("/message/content")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string())
+}
+
+pub async fn analyze_images_batched<F>(
+    model: &str,
+    port: u16,
+    system: &str,
+    user_prompt: &str,
+    data_urls: &[String],
+    batch_size: usize,
+    num_predict: i32,
+    mut on_progress: F,
+) -> Result<String, String>
+where
+    F: FnMut(usize, usize, usize, usize, usize),
+{
+    if data_urls.is_empty() {
+        return Err("缺少图片数据".to_string());
+    }
+    let step = batch_size.clamp(1, 6);
+    let total = data_urls.len();
+    let total_batches = total.div_ceil(step);
+    let mut parts: Vec<String> = Vec::new();
+    let mut last_err: Option<String> = None;
+
+    for (bi, chunk) in data_urls.chunks(step).enumerate() {
+        let start_num = bi * step + 1;
+        let end_num = (bi * step + chunk.len()).min(total);
+        on_progress(bi + 1, total_batches, start_num, end_num, total);
+
+        let batch_prompt = if total_batches > 1 {
+            format!(
+                "{user_prompt}\n\n（当前为第 {}/{} 批，包含第 {}–{} 张图片，共 {} 张。请准确完整提取本批所有图片中的文字与要点。）",
+                bi + 1,
+                total_batches,
+                start_num,
+                end_num,
+                total
+            )
+        } else {
+            user_prompt.to_string()
+        };
+
+        match analyze_images(model, port, system, &batch_prompt, chunk, num_predict).await {
+            Ok(text) if !text.trim().is_empty() => {
+                if total_batches > 1 {
+                    parts.push(format!(
+                        "【第 {}–{} 张图片识别内容（第 {}/{} 批）】\n{}",
+                        start_num,
+                        end_num,
+                        bi + 1,
+                        total_batches,
+                        text.trim()
+                    ));
+                } else {
+                    parts.push(text.trim().to_string());
+                }
+            }
+            Ok(_) => {}
+            Err(e) => {
+                last_err = Some(e);
+            }
+        }
+    }
+
+    if !parts.is_empty() {
+        Ok(parts.join("\n\n"))
+    } else if let Some(err) = last_err {
+        Err(err)
+    } else {
+        Ok(String::new())
+    }
+}
+
+pub async fn analyze_image(
+    model: &str,
+    port: u16,
+    system: &str,
+    user_prompt: &str,
+    data_url_or_b64: &str,
+    num_predict: i32,
+) -> Result<String, String> {
+    analyze_images(
+        model,
+        port,
+        system,
+        user_prompt,
+        &[data_url_or_b64.to_string()],
+        num_predict,
+    )
+    .await
+}
+
+pub async fn generate_json(
+    model: &str,
+    port: u16,
+    system: &str,
+    user_prompt: &str,
+    schema: Value,
+    temperature: f32,
+    num_predict: i32,
+) -> Result<Value, String> {
+    let raw = generate_text(model, port, system, user_prompt, Some(schema), temperature, num_predict).await?;
+    let trimmed = raw
+        .trim()
+        .trim_start_matches("```json")
+        .trim_start_matches("```")
+        .trim_end_matches("```")
+        .trim();
+    serde_json::from_str(trimmed).map_err(|e| format!("JSON 解析失败：{e}"))
+}
