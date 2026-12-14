@@ -25,6 +25,8 @@ pub struct CoreConfig {
     pub app_version: String,
     /// Optional local Ollama base URL override (defaults to `OLLAMA_HOST` or `http://127.0.0.1:11434`).
     pub ollama_base_url: Option<String>,
+    /// Optional local ASR transcription HTTP endpoint (`WORKSPACEX_ASR_URL`).
+    pub asr_base_url: Option<String>,
     /// Optional OpenAI-compatible cloud endpoint base URL (`WORKSPACEX_CLOUD_BASE_URL`).
     pub cloud_base_url: Option<String>,
     /// Optional cloud API key (`WORKSPACEX_CLOUD_API_KEY`).
@@ -74,6 +76,7 @@ impl Default for CoreConfig {
             update_manifest_url: DEFAULT_UPDATE_MANIFEST_URL.to_string(),
             app_version: env!("CARGO_PKG_VERSION").to_string(),
             ollama_base_url: None,
+            asr_base_url: None,
             cloud_base_url: None,
             cloud_api_key: None,
             private_ai_base_url: None,
@@ -131,6 +134,12 @@ impl CoreConfig {
         if let Ok(v) = std::env::var("WORKSPACEX_UPDATE_MANIFEST_URL") {
             if !v.trim().is_empty() {
                 cfg.update_manifest_url = v;
+            }
+        }
+        if let Ok(v) = std::env::var("WORKSPACEX_ASR_URL") {
+            let trimmed = v.trim().trim_end_matches('/');
+            if !trimmed.is_empty() {
+                cfg.asr_base_url = Some(trimmed.to_string());
             }
         }
         if let Ok(v) = std::env::var("OLLAMA_HOST") {

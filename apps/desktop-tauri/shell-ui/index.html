@@ -503,6 +503,14 @@
         <span>🎙️ 实时录音转写</span>
         <span class="nav-badge">免登录</span>
       </button>
+      <button class="nav-btn" data-view="digital-human" id="nav-digital-human" type="button">
+        <span>🤖 AI 数字人</span>
+        <span class="nav-badge">免登录</span>
+      </button>
+      <button class="nav-btn" data-view="skills" id="nav-skills" type="button">
+        <span>⚡ Skills 技能库</span>
+        <span class="nav-badge">免登录</span>
+      </button>
       <button class="nav-btn" data-view="models" id="nav-models" type="button">
         <span>📦 本地模型管理</span>
       </button>
@@ -648,6 +656,50 @@
           </div>
         </section>
 
+        <!-- VIEW 3.5: 免登录 AI 数字人（本地语音 + 形象互动） -->
+        <section id="view-digital-human" class="view">
+          <div class="card">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
+              <div>
+                <h2 style="margin:0;">🤖 AI 数字人（本地免登录互动）</h2>
+                <div style="font-size:12px;color:var(--muted);margin-top:2px;">结合本机大模型对话 + 语音合成播报（SpeechSynthesis），也可一键进入在线 3D/实时数字人</div>
+              </div>
+              <button id="open-cloud-dh-btn" class="btn" type="button">打开在线 3D 会议数字人 ↗</button>
+            </div>
+            <div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap;padding:16px;border-radius:14px;background:var(--muted-bg);border:1px solid var(--border);margin-bottom:14px;">
+              <div id="dh-avatar" style="width:76px;height:76px;border-radius:50%;display:grid;place-items:center;font-size:36px;background:linear-gradient(135deg,var(--accent-2),var(--accent));color:#fff;box-shadow:0 8px 20px rgba(236,72,153,0.28);">🤖</div>
+              <div style="flex:1;min-width:220px;">
+                <div style="font-weight:700;font-size:15px;">WorkspaceX 助手数字人</div>
+                <div id="dh-status" data-testid="dh-status" style="font-size:12.5px;color:var(--muted);margin-top:4px;">待命中 · 输入问题后数字人将思考并语音播报</div>
+              </div>
+              <button id="dh-stop-speak-btn" class="btn" type="button">静音 / 停止播报</button>
+            </div>
+            <div id="dh-reply-box" data-testid="dh-reply-box" style="min-height:96px;padding:14px;border-radius:12px;background:var(--muted-bg);border:1px solid var(--border);font-size:13.5px;line-height:1.65;margin-bottom:12px;white-space:pre-wrap;">你好！我是 WorkspaceX 本地数字人助手。你可以直接对我提问，我会在本机生成回答并为你语音播报。</div>
+            <div class="chat-input-row">
+              <input id="dh-input" data-testid="dh-input" type="text" class="chat-input" style="min-height:42px;resize:none;" placeholder="对数字人说点什么，例如：帮我总结今天的会议重点…" />
+              <button id="dh-ask-btn" data-testid="dh-ask-btn" class="btn btn-primary" type="button" style="height:42px;">对话并播报</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 3.6: 免登录 Skills 技能库（直连 /v1/mcp/tools & /v1/mcp/invoke） -->
+        <section id="view-skills" class="view">
+          <div class="card">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
+              <div>
+                <h2 style="margin:0;">⚡ Skills 本地技能库（免登录可用）</h2>
+                <div style="font-size:12px;color:var(--muted);margin-top:2px;">直连本地 Rust 引擎 MCP Skills（零数据外泄），也可一键前往在线技能市场</div>
+              </div>
+              <div style="display:flex;gap:8px;">
+                <button id="skills-refresh-btn" class="btn" type="button">刷新技能</button>
+                <button id="open-cloud-skills-btn" class="btn" type="button">在线技能市场 ↗</button>
+              </div>
+            </div>
+            <div id="skills-list" data-testid="skills-list" class="model-list" style="margin-bottom:14px;"></div>
+            <pre id="skills-output" data-testid="skills-output" style="margin:0;padding:12px 14px;border-radius:12px;background:var(--muted-bg);border:1px solid var(--border);font-size:12px;overflow:auto;max-height:220px;display:none;"></pre>
+          </div>
+        </section>
+
         <!-- VIEW 4: 本地模型管理（AIDT 风格实时进度 + 暂停/断点续传） -->
         <section id="view-models" class="view">
           <div class="card">
@@ -715,6 +767,8 @@
         home: ["欢迎使用 WorkspaceX", "Welcome to WorkspaceX"],
         chat: ["本地 AI 对话（免登录）", "Local AI Chat (No Sign-In)"],
         rec: ["实时录音与逐字稿（免登录）", "Live Recording & Transcript (No Sign-In)"],
+        "digital-human": ["AI 数字人（免登录本地互动）", "AI Digital Human (Local)"],
+        skills: ["Skills 本地技能库（免登录）", "Local Skills & MCP Tools"],
         models: ["本地模型管理（断点续传）", "Local Model Manager (Resumable)"],
       };
 
@@ -736,6 +790,8 @@
       $("open-cloud-board").onclick = () => openRoute("/studio/board?guest=1");
       $("open-cloud-3d").onclick = () => openRoute("/workspace/messages?view=3d&guest=1");
       $("open-cloud-aidt").onclick = () => openRoute("/aidt?guest=1");
+      $("open-cloud-dh-btn").onclick = () => openRoute("/workspace/messages?view=3d&guest=1");
+      $("open-cloud-skills-btn").onclick = () => openRoute("/skills");
       $("login-btn").onclick = () => openRoute("/login");
 
       // --- Language & Region ---
@@ -1305,7 +1361,7 @@
             mediaRecorder.ondataavailable = (ev) => {
               if (ev.data && ev.data.size > 0) recChunks.push(ev.data);
             };
-            mediaRecorder.onstop = () => {
+            mediaRecorder.onstop = async () => {
               if (recChunks.length > 0) {
                 const blob = new Blob(recChunks, { type: mediaRecorder.mimeType || "audio/webm" });
                 const url = URL.createObjectURL(blob);
@@ -1324,6 +1380,32 @@
                 item.appendChild(audio);
                 item.appendChild(dl);
                 $("rec-audio-list").prepend(item);
+
+                // If browser SpeechRecognition produced nothing, try local Rust ASR endpoint /_core/audio/transcribe
+                if (!$("rec-transcript").value.trim()) {
+                  try {
+                    const arrBuf = await blob.arrayBuffer();
+                    const bytes = new Uint8Array(arrBuf);
+                    let bin = "";
+                    for (let i = 0; i < bytes.length; i += 1) bin += String.fromCharCode(bytes[i]);
+                    const res = await fetch(`${gatewayUrl}/_core/audio/transcribe`, {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        audio_base64: btoa(bin),
+                        mime_type: blob.type || "audio/webm",
+                        language: lang === "en" ? "en" : "zh",
+                      }),
+                    });
+                    const tr = await res.json().catch(() => null);
+                    if (res.ok && tr?.ok && tr.text) {
+                      $("rec-transcript").value = tr.text;
+                      $("rec-status-text").textContent = "本地语音转写完成 ✓";
+                    } else if (tr?.error) {
+                      $("rec-status-text").textContent = tr.error;
+                    }
+                  } catch {}
+                }
               }
               if (mediaStream) {
                 mediaStream.getTracks().forEach((t) => t.stop());
@@ -1403,6 +1485,93 @@
         URL.revokeObjectURL(url);
       };
 
+      // --- Built-in Zero-Login AI Digital Human ---
+      const askDigitalHuman = async () => {
+        const input = $("dh-input");
+        const q = input.value.trim();
+        if (!q) return;
+        input.value = "";
+        $("dh-ask-btn").disabled = true;
+        $("dh-status").textContent = "数字人思考中…";
+        try {
+          const model = $("chat-model-select").value || undefined;
+          const res = await fetch(`${gatewayUrl}/_core/models/chat`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ model, messages: [{ role: "user", content: q }] }),
+          });
+          const data = await res.json().catch(() => ({ ok: false, error: `HTTP ${res.status}` }));
+          if (res.ok && data.ok && data.reply) {
+            $("dh-reply-box").textContent = data.reply;
+            $("dh-status").textContent = `已回复（${data.elapsed_ms || 0} ms）· 正在语音播报`;
+            if ("speechSynthesis" in window) {
+              window.speechSynthesis.cancel();
+              const u = new SpeechSynthesisUtterance(data.reply);
+              u.lang = lang === "en" ? "en-US" : "zh-CN";
+              u.onend = () => { $("dh-status").textContent = "播报完成 · 待命中"; };
+              window.speechSynthesis.speak(u);
+            }
+          } else {
+            $("dh-reply-box").textContent = `⚠️ ${data.error || "请先在「本地模型管理」启动 Ollama 并下载推荐模型"}`;
+            $("dh-status").textContent = "本地模型未就绪";
+          }
+        } catch (err) {
+          $("dh-reply-box").textContent = `⚠️ 请求失败：${String(err)}`;
+          $("dh-status").textContent = "请求异常";
+        } finally {
+          $("dh-ask-btn").disabled = false;
+        }
+      };
+      $("dh-ask-btn").onclick = askDigitalHuman;
+      $("dh-input").addEventListener("keydown", (e) => {
+        if (e.key === "Enter") { e.preventDefault(); void askDigitalHuman(); }
+      });
+      $("dh-stop-speak-btn").onclick = () => {
+        if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+        $("dh-status").textContent = "已静音 · 待命中";
+      };
+
+      // --- Built-in Zero-Login Local Skills (MCP Tools) ---
+      const loadSkills = async () => {
+        const list = $("skills-list");
+        const out = $("skills-output");
+        list.innerHTML = "";
+        try {
+          const data = await fetch(`${gatewayUrl}/v1/mcp/tools`, { cache: "no-store" }).then((r) => r.json());
+          const tools = Array.isArray(data?.tools) ? data.tools : [];
+          for (const tool of tools) {
+            const row = document.createElement("div");
+            row.className = "model-row";
+            row.innerHTML = `
+              <div class="model-row-top">
+                <div>
+                  <div class="model-title">⚡ ${tool.name} <span class="tag">本地零外泄</span></div>
+                  <div class="model-sub">${tool.description}</div>
+                </div>
+                <button type="button" class="btn btn-primary" data-run-skill="${tool.name}">运行技能</button>
+              </div>`;
+            row.querySelector("button").onclick = async () => {
+              const args = tool.name === "wx_local_knowledge_search"
+                ? { query: "WorkspaceX", topK: 5 }
+                : tool.name === "wx_local_board_read"
+                  ? { boardId: "default", limit: 10 }
+                  : { imagePath: "/tmp/demo.png", language: "zh" };
+              const res = await fetch(`${gatewayUrl}/v1/mcp/invoke`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ toolName: tool.name, arguments: args, securityMode: "local-only" }),
+              }).then((r) => r.json());
+              out.style.display = "block";
+              out.textContent = JSON.stringify(res, null, 2);
+            };
+            list.appendChild(row);
+          }
+        } catch (err) {
+          list.innerHTML = `<div class="model-sub">加载本地技能失败：${String(err)}</div>`;
+        }
+      };
+      $("skills-refresh-btn").onclick = loadSkills;
+
       const checkLocalWeb = async () => {
         try {
           const st = await fetch(`${gatewayUrl}/_core/status`).then((r) => r.json());
@@ -1418,7 +1587,7 @@
 
       renderChat();
       syncRegionAndLang();
-      await Promise.all([checkModels(), checkLocalWeb(), checkUpdate(false)]);
+      await Promise.all([checkModels(), checkLocalWeb(), checkUpdate(false), loadSkills()]);
     })();
   </script>
 </body>
