@@ -1,4 +1,5 @@
 import { retainSkillExecutionRepresentation, persistPortableImport } from "../localization/pg-portable-import";
+import { catalogMarkPublished } from "../ai-catalog/catalog-publication-ledger";
 import { randomUUID } from "node:crypto";
 import type { DatabasePort, TenantSession } from "../../application/ports/database.port";
 import type {
@@ -145,6 +146,9 @@ export class PgSkillStarterImportRepository implements SkillStarterImportReposit
   }
 
   private async persistInSession(input: Parameters<SkillStarterImportRepository["persistVerified"]>[0], session: TenantSession, createdIds?: Set<string>): Promise<PersistVerifiedImportOutcome> {
+      // Set app.current_user_id so skills_tenant / skill_versions_tenant / skill_version_files_tenant
+      // RLS policies (creator_id = app.current_user_id) admit tenant-authored starter-pack imports.
+      await session.query("SELECT set_config('app.current_user_id', $1, true)", [input.actorId]);
       // Serialize imports per organization. This closes the race between conflict detection
       // and inserts without blocking unrelated tenants.
       await session.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [input.orgId]);
@@ -231,7 +235,7 @@ export class PgSkillStarterImportRepository implements SkillStarterImportReposit
        */
       const upgradeRows = await session.query<{ id: string; stable_name: string; name: string }>(
         `SELECT s.id, s.stable_name, s.name FROM skills s
-          WHERE s.org_id IS NULL AND $1::text='org-platform' AND s.stable_name = ANY($2::text[])
+          WHERE COALESCE(s.org_id,'org-platform') = $1 AND s.stable_name = ANY($2::text[])
             AND EXISTS (
               SELECT 1 FROM starter_pack_imports i
                WHERE i.org_id = $1 AND i.pack_id = $3 AND i.status = 'succeeded'
@@ -266,19 +270,19 @@ export class PgSkillStarterImportRepository implements SkillStarterImportReposit
         id: string; org_id: string; stable_name: string; name: string; version_id: string; content_digest: string;
         stable_id: string | null;
       }>(
-        `SELECT s.id, $1::text AS org_id, s.stable_name, s.name, v.id AS version_id, v.content_digest, e.stable_id FROM skills s
+        `SELECT s.id, COALESCE(s.org_id, $1::text) AS org_id, s.stable_name, s.name, v.id AS version_id, v.content_digest, e.stable_id FROM skills s
            JOIN skill_versions v ON v.skill_id = s.id AND v.org_id IS NOT DISTINCT FROM s.org_id AND v.published
            LEFT JOIN skill_catalog_entries e ON e.skill_id = s.id AND e.org_id = $1
           WHERE s.stable_name = ANY($2::text[]) AND s.id <> ALL($4::text[])
             AND (
-              (s.org_id IS NULL AND $1::text='org-platform' AND EXISTS (
+              (COALESCE(s.org_id,'org-platform') = $1 AND EXISTS (
                 SELECT 1 FROM starter_pack_imports i
                  WHERE i.org_id = $1 AND i.pack_id <> $3 AND i.status = 'succeeded'
                    AND i.result_json -> 'skillIds' @> to_jsonb(s.id)
               ))
               OR (s.org_id IS NULL AND s.status = 'enabled' AND EXISTS (SELECT 1 FROM ai_catalog_publications p WHERE p.kind='skill' AND p.entity_id=s.id AND p.version_id=v.id))
             )
-          ORDER BY v.created_at DESC, v.id DESC`,
+          ORDER BY (COALESCE(s.org_id,'org-platform') = $1) DESC, v.created_at DESC, v.id DESC`,
         [input.orgId, stableNames, input.pack.packId, upgradeRows.rows.map((row) => row.id)],
       );
       const sharedTargets = new Map<string, { id: string; versionId: string }>();
@@ -324,7 +328,8 @@ export class PgSkillStarterImportRepository implements SkillStarterImportReposit
       const conflicts = await session.query<{ present: boolean }>(
         `SELECT EXISTS (
            SELECT 1 FROM skills
-            WHERE org_id IS NULL AND EXISTS (SELECT 1 FROM ai_catalog_managed m WHERE m.kind='skill' AND m.entity_id=skills.id)
+            WHERE (COALESCE(org_id,'org-platform') = $1
+               OR (org_id IS NULL AND EXISTS (SELECT 1 FROM ai_catalog_managed m WHERE m.kind='skill' AND m.entity_id=skills.id)))
               AND (stable_name = ANY($2::text[]) OR lower(name) = ANY($3::text[]))
               AND id <> ALL($5::text[])
            UNION ALL
@@ -365,7 +370,7 @@ export class PgSkillStarterImportRepository implements SkillStarterImportReposit
       // A failed mixed pack must not leave a successfully appended prefix behind.
       if (upgradeTargets.size) {
         const frozen = await session.query<{ skill_id: string; semantic_label: string; content_digest: string }>(
-          "SELECT skill_id,semantic_label,content_digest FROM skill_versions WHERE org_id IS NULL AND $1::text='org-platform' AND skill_id=ANY($2::text[])",
+          "SELECT skill_id,semantic_label,content_digest FROM skill_versions WHERE COALESCE(org_id,'org-platform')=$1 AND skill_id=ANY($2::text[])",
           [input.orgId, [...upgradeTargets.values()].map(row => row.id)],
         );
         const fork = input.pack.skills.find(skill => {
@@ -410,7 +415,7 @@ export class PgSkillStarterImportRepository implements SkillStarterImportReposit
            */
           const reusable = await session.query<{ id: string }>(
             `SELECT id FROM skill_versions
-              WHERE org_id IS NULL AND $1::text='org-platform' AND skill_id = $2 AND content_digest = $3 AND published
+              WHERE COALESCE(org_id,'org-platform') = $1 AND skill_id = $2 AND content_digest = $3 AND published
               ORDER BY created_at DESC, id DESC LIMIT 1`,
             [input.orgId, existingSkill.id, digest],
           );
@@ -423,7 +428,7 @@ export class PgSkillStarterImportRepository implements SkillStarterImportReposit
           // 别家 skill 拉起来。
           if (!sharedWorkVersionTargets.has(skill.stableName)) await session.query(
             `UPDATE skills SET status = 'enabled', updated_at = $3
-              WHERE id = $1 AND org_id IS NULL AND $2::text='org-platform' AND status = 'disabled'`,
+              WHERE id = $1 AND COALESCE(org_id,'org-platform') = $2 AND status = 'disabled'`,
             [existingSkill.id, input.orgId, importedAt],
           );
           if (!sharedWorkVersionTargets.has(skill.stableName)) await session.query(
@@ -446,7 +451,7 @@ export class PgSkillStarterImportRepository implements SkillStarterImportReposit
           const labelTaken = await session.query<{ present: boolean }>(
             `SELECT EXISTS (
                SELECT 1 FROM skill_versions
-                WHERE org_id IS NULL AND $1::text='org-platform' AND skill_id = $2 AND semantic_label = $3
+                WHERE COALESCE(org_id,'org-platform') = $1 AND skill_id = $2 AND semantic_label = $3
              ) AS present`,
             [input.orgId, existingSkill.id, skill.semanticVersion],
           );
@@ -494,10 +499,13 @@ export class PgSkillStarterImportRepository implements SkillStarterImportReposit
             );
           }
           await session.query("SELECT wave2_publish_skill_version($1, $2)", [input.orgId, upgradeVersionId]);
+          if (input.orgId !== PLATFORM_ORG_ID) {
+            await catalogMarkPublished(session, "skill", existingSkill.id, upgradeVersionId, input.actorId, input.orgId, "internal");
+          }
 
           if (existingSkill.name !== skill.name) {
             await session.query(
-              `UPDATE skills SET name = $3, updated_at = $4 WHERE id = $1 AND org_id IS NULL AND $2::text='org-platform'`,
+              `UPDATE skills SET name = $3, updated_at = $4 WHERE id = $1 AND COALESCE(org_id,'org-platform') = $2`,
               [existingSkill.id, input.orgId, skill.name, importedAt],
             );
             await session.query(
@@ -553,6 +561,9 @@ export class PgSkillStarterImportRepository implements SkillStarterImportReposit
           );
         }
         await session.query("SELECT wave2_publish_skill_version($1, $2)", [input.orgId, versionId]);
+        if (input.orgId !== PLATFORM_ORG_ID) {
+          await catalogMarkPublished(session, "skill", skillId, versionId, input.actorId, input.orgId, "internal");
+        }
 
         // `capability_listings` is the signed Wave 1 directory projection. It is created in
         // the same transaction so the UI can never see a Skill definition without its row,
@@ -596,7 +607,7 @@ export class PgSkillStarterImportRepository implements SkillStarterImportReposit
 
       // Preserve the exact legacy hash preimage. JSONB/file tables cannot retain
       // manifest key order and file-array order; execution versions stay immutable.
-      const owned = await session.query<{ id: string }>("SELECT id FROM skill_versions WHERE org_id IS NULL AND $1::text='org-platform' AND id=ANY($2::text[])", [input.orgId,versionIds]);
+      const owned = await session.query<{ id: string }>("SELECT id FROM skill_versions WHERE COALESCE(org_id,'org-platform')=$1 AND id=ANY($2::text[])", [input.orgId,versionIds]);
       const ownedIds = new Set(owned.rows.map(row => row.id));
       for (const [index, skill] of input.pack.skills.entries()) {
         const versionId = versionIds[index]!;
@@ -629,7 +640,7 @@ export class PgSkillStarterImportRepository implements SkillStarterImportReposit
       // 装进去的行才可能被下线。`keepStableNames` 是这一版仍在发货的全集。
       const retired = await session.query<{ id: string }>(
         `UPDATE skills s SET status = 'disabled', updated_at = now()
-          WHERE s.org_id IS NULL AND $1::text='org-platform' AND s.status = 'enabled'
+          WHERE COALESCE(s.org_id,'org-platform') = $1 AND s.status = 'enabled'
             AND s.stable_name <> ALL($2::text[])
             AND EXISTS (
               SELECT 1 FROM starter_pack_imports i
