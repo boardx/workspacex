@@ -1,3 +1,4 @@
+pub mod canvas_templates;
 pub mod config;
 pub mod gateway;
 pub mod health;
@@ -12,8 +13,13 @@ pub mod supervisor;
 pub mod updater;
 pub mod ws_proxy;
 
+pub use canvas_templates::{
+    CanvasTemplateListing, CanvasTemplateReadPort, CanvasTemplateRecord, OrgMembership, OrgRole,
+    PrincipalSession, SectionDef, SqliteCanvasTemplateStore, TemplateFilter, TemplateStatus,
+    TemplateVisibility,
+};
 pub use config::CoreConfig;
-pub use gateway::{start_gateway, GatewayHandle};
+pub use gateway::{start_gateway, start_gateway_with_template_store, GatewayHandle};
 pub use health::CoreStatus;
 pub use ports::allocate_loopback_port;
 pub use stack::LocalStackOrchestrator;

@@ -502,3 +502,311 @@ async fn unified_execution_router_enforces_local_only_hybrid_and_private_policie
     cloud_task.abort();
     private_task.abort();
 }
+
+#[tokio::test]
+async fn rust_readonly_canvas_templates_enforces_auth_org_team_scope_and_contract_parity() {
+    use workspacex_core::{
+        start_gateway_with_template_store, CanvasTemplateListing, CanvasTemplateRecord,
+        OrgMembership, OrgRole, PrincipalSession, SectionDef, SqliteCanvasTemplateStore,
+        TemplateStatus, TemplateVisibility,
+    };
+
+    let store = Arc::new(SqliteCanvasTemplateStore::open_in_memory().unwrap());
+    store
+        .upsert_session(
+            "tok-alice",
+            &PrincipalSession {
+                user_id: "u-alice".to_string(),
+                org_id: "org-a".to_string(),
+            },
+        )
+        .unwrap();
+    store
+        .upsert_membership(&OrgMembership {
+            user_id: "u-alice".to_string(),
+            org_id: "org-a".to_string(),
+            org_role: OrgRole::Member,
+            team_id: Some("team-design".to_string()),
+        })
+        .unwrap();
+
+    let make_listing =
+        |key: &str, status: TemplateStatus, visibility: TemplateVisibility, platform: bool| {
+            CanvasTemplateListing {
+                key: key.to_string(),
+                display_name: format!("Template {key}"),
+                version: 1,
+                status,
+                builtin: platform,
+                visibility,
+                underlying_type: "canvas".to_string(),
+                sections: vec![SectionDef {
+                    section_id: "sec-1".to_string(),
+                    key: Some("summary".to_string()),
+                    name: "Summary".to_string(),
+                    field_type: Some("短文本".to_string()),
+                    ai_hint: Some("Summarize key points".to_string()),
+                    order: 0,
+                    required: true,
+                    capacity: Some(5),
+                    layout: None,
+                    content: None,
+                    color: None,
+                    font_size: None,
+                }],
+                usage_count: 3,
+                tags: vec!["pilot".to_string()],
+                title: "Pilot Title".to_string(),
+                footer: "".to_string(),
+                prompt_text: "".to_string(),
+                recommend_after: vec![],
+                size: "A1".to_string(),
+                grid_cols: 12,
+                grid_rows: 8,
+                platform,
+            }
+        };
+
+    // Org A: published org-wide, draft org-wide, archived org-wide, published team-design, published team-other.
+    store
+        .upsert_template(
+            "t1",
+            &CanvasTemplateRecord {
+                org_id: Some("org-a".to_string()),
+                owner_team_id: None,
+                listing: make_listing(
+                    "org-a-pub",
+                    TemplateStatus::Published,
+                    TemplateVisibility::OrgWide,
+                    false,
+                ),
+            },
+        )
+        .unwrap();
+    store
+        .upsert_template(
+            "t2",
+            &CanvasTemplateRecord {
+                org_id: Some("org-a".to_string()),
+                owner_team_id: None,
+                listing: make_listing(
+                    "org-a-draft",
+                    TemplateStatus::Draft,
+                    TemplateVisibility::OrgWide,
+                    false,
+                ),
+            },
+        )
+        .unwrap();
+    store
+        .upsert_template(
+            "t3",
+            &CanvasTemplateRecord {
+                org_id: Some("org-a".to_string()),
+                owner_team_id: None,
+                listing: make_listing(
+                    "org-a-archived",
+                    TemplateStatus::Archived,
+                    TemplateVisibility::OrgWide,
+                    false,
+                ),
+            },
+        )
+        .unwrap();
+    store
+        .upsert_template(
+            "t4",
+            &CanvasTemplateRecord {
+                org_id: Some("org-a".to_string()),
+                owner_team_id: Some("team-design".to_string()),
+                listing: make_listing(
+                    "org-a-team-design",
+                    TemplateStatus::Published,
+                    TemplateVisibility::TeamOnly,
+                    false,
+                ),
+            },
+        )
+        .unwrap();
+    store
+        .upsert_template(
+            "t5",
+            &CanvasTemplateRecord {
+                org_id: Some("org-a".to_string()),
+                owner_team_id: Some("team-secret".to_string()),
+                listing: make_listing(
+                    "org-a-team-secret",
+                    TemplateStatus::Published,
+                    TemplateVisibility::TeamOnly,
+                    false,
+                ),
+            },
+        )
+        .unwrap();
+    // Org B: must never leak to Org A member.
+    store
+        .upsert_template(
+            "t6",
+            &CanvasTemplateRecord {
+                org_id: Some("org-b".to_string()),
+                owner_team_id: None,
+                listing: make_listing(
+                    "org-b-secret",
+                    TemplateStatus::Published,
+                    TemplateVisibility::OrgWide,
+                    false,
+                ),
+            },
+        )
+        .unwrap();
+    // Platform read-only template: visible to any authenticated org member.
+    store
+        .upsert_template(
+            "t7",
+            &CanvasTemplateRecord {
+                org_id: None,
+                owner_team_id: None,
+                listing: make_listing(
+                    "platform-persona",
+                    TemplateStatus::Published,
+                    TemplateVisibility::OrgWide,
+                    true,
+                ),
+            },
+        )
+        .unwrap();
+
+    let cfg = CoreConfig {
+        bind_host: "127.0.0.1".to_string(),
+        bind_port: 0,
+        ..CoreConfig::default()
+    };
+    let gw = start_gateway_with_template_store(cfg, store)
+        .await
+        .expect("gateway with template store should start");
+    let client = reqwest::Client::new();
+
+    // 1. Missing bearer -> 401
+    let res_unauth = client
+        .get(format!("{}/v1/canvas/templates?orgId=org-a", gw.url))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res_unauth.status(), StatusCode::UNAUTHORIZED);
+
+    // 2. Non-member org -> 403
+    let res_forbid = client
+        .get(format!("{}/v1/canvas/templates?orgId=org-b", gw.url))
+        .bearer_auth("tok-alice")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res_forbid.status(), StatusCode::FORBIDDEN);
+
+    // 3. Invalid forBinding literal ("1") -> 400
+    let res_bad = client
+        .get(format!(
+            "{}/v1/canvas/templates?orgId=org-a&forBinding=1",
+            gw.url
+        ))
+        .bearer_auth("tok-alice")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res_bad.status(), StatusCode::BAD_REQUEST);
+
+    // 4. Default listing excludes archived, excludes other org, excludes other team's team-only, includes own team + platform.
+    let res_default: Value = client
+        .get(format!("{}/v1/canvas/templates?orgId=org-a", gw.url))
+        .bearer_auth("tok-alice")
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let keys: Vec<&str> = res_default["templates"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["key"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        keys,
+        vec![
+            "org-a-draft",
+            "org-a-pub",
+            "org-a-team-design",
+            "platform-persona"
+        ]
+    );
+    // Verify camelCase contract fields on returned listing.
+    let first = &res_default["templates"][0];
+    assert_eq!(first["displayName"], "Template org-a-draft");
+    assert_eq!(first["gridCols"], 12);
+    assert_eq!(first["gridRows"], 8);
+    assert_eq!(first["size"], "A1");
+    assert_eq!(first["sections"][0]["sectionId"], "sec-1");
+
+    // 5. forBinding=true returns ONLY published templates (excludes draft & archived).
+    let res_bind: Value = client
+        .get(format!(
+            "{}/v1/canvas/templates?orgId=org-a&forBinding=true",
+            gw.url
+        ))
+        .bearer_auth("tok-alice")
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let bind_keys: Vec<&str> = res_bind["templates"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["key"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        bind_keys,
+        vec!["org-a-pub", "org-a-team-design", "platform-persona"]
+    );
+
+    // 6. forBinding=true & filter=archived -> empty [] (I-5 wins).
+    let res_conflict: Value = client
+        .get(format!(
+            "{}/v1/canvas/templates?orgId=org-a&forBinding=true&filter=archived",
+            gw.url
+        ))
+        .bearer_auth("tok-alice")
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(res_conflict["templates"].as_array().unwrap().len(), 0);
+
+    // 7. filter=archived returns ONLY archived.
+    let res_arch: Value = client
+        .get(format!(
+            "{}/v1/canvas/templates?orgId=org-a&filter=archived",
+            gw.url
+        ))
+        .bearer_auth("tok-alice")
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let arch_keys: Vec<&str> = res_arch["templates"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["key"].as_str().unwrap())
+        .collect();
+    assert_eq!(arch_keys, vec!["org-a-archived"]);
+
+    gw.shutdown().await;
+}
