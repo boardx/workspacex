@@ -3,12 +3,12 @@ import { research } from "@repo/contracts";
 import { LoopbackRefusal } from "./eval-runner";
 import type { FixtureToolbox } from "./fixture-tools";
 import type { LoopbackAgent, LoopbackCaseInput } from "./loopback-agents";
+import { renderStoryLines, storyStrengths, type StoryLine, type StoryStrength as Strength } from "./s172-story-render";
+import { comparisonPoints, formatNumber, numberAllowed, type DataPoint, type Comparison } from "./s172-number-format";
 
 type Source = "S161" | "S164" | "S158" | "S171" | "S063";
 type ResultSource = "S161" | "S171" | "S063" | "inline";
-type Strength = "definitive" | "probable" | "preliminary" | "hypothesis";
-type DataPoint = { value: number; unit: string; denominator?: string; approximate?: boolean };
-type Presentation = { title: string; numbers?: DataPoint[]; beforeAfter?: { before: number; after: number; unit: string; denominator?: string };
+type Presentation = { title: string; numbers?: DataPoint[]; beforeAfter?: Comparison;
   chartId?: string; overlapRefs?: string[]; duplicateOf?: string; priorBeliefs?: { belief: string; stance: "confirmed" | "contradicted" }[];
   topic?: "efficacy" | "safety" | "other"; offLabel?: boolean; sourceIds?: string[]; implication?: string; selectionWeight?: number };
 type Stat = { hypothesisId: string; allowedAssertion: string; estimate?: number | null; ciLow?: number | null; ciHigh?: number | null;
@@ -30,7 +30,7 @@ const strengthMap: Readonly<Record<string, Strength>> = {
   establishes: "definitive", suggests: "probable", inconclusive: "hypothesis", state: "definitive", likely: "probable",
   preliminary: "preliminary", "hypothesis-only": "hypothesis",
 };
-const strengthOrder: readonly Strength[] = ["hypothesis", "preliminary", "probable", "definitive"];
+const strengthOrder = storyStrengths;
 const sourceKeys: [Source, keyof Refs][] = [["S158","validationReportId"],["S161","statisticalReportId"],["S164","visualizationResultId"],
   ["S171","evidenceReviewReportId"],["S063","synthesisId"]];
 const refusalCodes = new Set(["UPSTREAM_REPORT_NOT_FOUND","UPSTREAM_NOT_IN_RUN","UPSTREAM_BLOCKED","AUDIENCE_MODE_CONFLICT",
@@ -117,49 +117,17 @@ function sourceReport(input: LoopbackCaseInput, tools: FixtureToolbox) {
   return { results, charts, digests, validation, audience };
 }
 
-const numberAllowed = (point: DataPoint) => Number.isFinite(point.value)
-  && (!["%","率","ratio","percentage-points"].includes(point.unit) || !!point.denominator?.trim());
-
-function formatNumber(point: DataPoint, input: LoopbackCaseInput) {
-  const zh = input.locale === "zh-CN";
-  const spoken = input.format === "spoken-script";
-  let normalized = point.value;
-  let unit = point.unit;
-  if (point.unit === "ratio") {
-    normalized *= 100;
-    unit = "%";
-  }
-  if (unit === "percentage-points") unit = zh ? " 个百分点" : " pp";
-  const estimatePrecision = point.unit === "estimate" && normalized !== 0
-    ? Math.min(6, Math.max(2, Math.ceil(-Math.log10(Math.abs(normalized))) + 1)) : 2;
-  const roundedTo = spoken || point.approximate ? 0 : estimatePrecision;
-  const magnitude = zh && !["%"," 个百分点"].includes(unit) && Math.abs(normalized) >= 100_000_000 ? 100_000_000
-    : zh && !["%"," 个百分点"].includes(unit) && Math.abs(normalized) >= 10_000 ? 10_000 : 1;
-  const displayed = Number((normalized / magnitude).toFixed(roundedTo));
-  const shown = displayed * magnitude;
-  const error = Math.abs(shown - normalized);
-  if (!Number.isFinite(displayed) || error > (0.5 * magnitude / 10 ** roundedTo) + Number.EPSILON * Math.max(1, Math.abs(normalized)) * 4) {
-    throw new LoopbackRefusal("NUMBER_MISMATCH");
-  }
-  const scaling = magnitude === 100_000_000 ? "亿" : magnitude === 10_000 ? "万" : "";
-  const prefix = spoken ? zh ? "约 " : "about " : point.approximate ? zh ? "约 " : "about " : "";
-  const symbol = ["%"," pp"," 个百分点","率"].includes(unit) ? unit : unit && unit !== "value" && unit !== "estimate" ? ` ${unit}` : "";
-  return { display: `${prefix}${displayed}${scaling}${symbol}`, sourceValue: point.value, unit: point.unit,
-    ...(point.denominator ? { denominator: point.denominator } : {}), roundedTo };
+function formatEvidenceNumber(point: DataPoint, input: LoopbackCaseInput) {
+  const formatted = formatNumber(point, { locale: input.locale, format: input.format });
+  if (!formatted) throw new LoopbackRefusal("NUMBER_MISMATCH");
+  return formatted;
 }
 
 function facts(result: Result, input: LoopbackCaseInput) {
   const { beforeAfter, numbers } = result.presentation;
-  const rows = beforeAfter ? [
-    { value: beforeAfter.before, unit: beforeAfter.unit, denominator: beforeAfter.denominator },
-    { value: beforeAfter.after, unit: beforeAfter.unit, denominator: beforeAfter.denominator },
-  ] : [...(numbers ?? [])];
-  if (beforeAfter?.unit === "ratio" && beforeAfter.denominator && input.format !== "spoken-script") {
-    const rel = beforeAfter.before === 0 ? null : (beforeAfter.after - beforeAfter.before) / Math.abs(beforeAfter.before) * 100;
-    rows.push({ value: Number((Math.abs(beforeAfter.after - beforeAfter.before) * 100).toPrecision(14)), unit: "percentage-points", denominator: beforeAfter.denominator });
-    if (rel !== null) rows.push({ value: Math.abs(rel), unit: "%", denominator: beforeAfter.denominator, approximate: true });
-  }
-  return rows.filter(numberAllowed).slice(0, input.format === "spoken-script" ? 2 : 6).map(point => formatNumber(point, input));
+  const rows = beforeAfter ? comparisonPoints(beforeAfter, { locale: input.locale, format: input.format }) : numbers ?? [];
+  return rows.filter(numberAllowed).slice(0, input.format === "spoken-script" ? 2 : 6)
+    .map(point => formatEvidenceNumber(point, input));
 }
 
 function textOnly(text: string, allowCausality: boolean, t: Localize) {
@@ -268,7 +236,7 @@ function tell(input: LoopbackCaseInput, tools: FixtureToolbox) {
     const denominator = numbers.find(number => number.denominator)?.denominator;
     const stats = result.stats;
     const endpoints = stats?.ciLow != null && stats.ciHigh != null && format !== "spoken-script"
-      ? [stats.ciLow, stats.ciHigh].filter(Number.isFinite).map(value => formatNumber({ value, unit: "estimate" }, input)) : [];
+      ? [stats.ciLow, stats.ciHigh].filter(Number.isFinite).map(value => formatEvidenceNumber({ value, unit: "estimate" }, input)) : [];
     const interval = endpoints.length === 2
       ? t(audience.numeracy === "high" ? `置信区间 ${endpoints[0]!.display} 至 ${endpoints[1]!.display}。`
         : `估计值大约在 ${endpoints[0]!.display} 到 ${endpoints[1]!.display} 之间。`,
@@ -304,13 +272,12 @@ function tell(input: LoopbackCaseInput, tools: FixtureToolbox) {
       `Evidence challenges the prior belief: ${contradicted.map(item => item.belief).join("; ")}.`)
       : t("仍需保留证据限制。", "Evidence limits still apply."),
     question: input.question, answer: governingMessage.text };
-  const lines: { text: string; ref: string; strength: Strength }[] = [{ text: governingMessage.text, ref: anchorRefs[0]!, strength: governingMessage.assertionStrength as Strength }];
+  const lines: StoryLine[] = [{ text: governingMessage.text, ref: anchorRefs[0]!, strength: governingMessage.assertionStrength as Strength }];
   if (contradicted.length) lines.push({ text: scqa.complication, ref: anchorRefs[0]!, strength: governingMessage.assertionStrength as Strength });
   if (mode === "ad-hoc" && beats.length) lines.push({ text: t("来自用户提供数字，未经校验。", "Numbers supplied by the caller are unverified."), ref: anchorRefs[0]!, strength: "preliminary" });
   for (const beat of beats) lines.push({ text: [beat.headline, beat.body].filter(Boolean).join(" "), ref: beat.anchor.id, strength: beat.assertionStrength });
   for (const caveat of caveatsBlock) lines.push({ text: caveat.text, ref: `${caveat.source}:${caveat.ruleOrFlag}`, strength: "hypothesis" });
-  const rendered = lines.map((line, index) => format === "slide-outline" && index > 0 ? `- ${line.text}` : line.text).join("\n");
-  const claimsLedger = lines.map((line, index) => ({ sentenceIndex: index, anchorRef: line.ref, strength: line.strength }));
+  const { rendered, claimsLedger } = renderStoryLines(lines, format);
   const story = { storyId: id([mode, context.digests, rendered]).slice(0, 24), mode, locale: input.locale, domainProfile: profile, format,
     upstreamDigest: digests, governingMessage, scqa, beats, caveatsBlock, priorBeliefResponses, openQuestionsForDecisionOwner, omittedResults,
     claimsLedger, rendered, ...(!candidates.length ? { error: { code: "NO_REPORTABLE_RESULT" } } : {}) };
@@ -356,7 +323,7 @@ export const genericDataStoryBaseline: LoopbackAgent = {
         : result.presentation.numbers?.find(numberAllowed);
       const chart = charts.find(entry => entry.chartId === result.presentation.chartId && entry.status === "ok");
       if (!datum && !chart) return [];
-      const numbers = datum && numberAllowed(datum) ? [formatNumber(datum, input)] : [];
+      const numbers = datum && numberAllowed(datum) ? [formatEvidenceNumber(datum, input)] : [];
       const headline = `${textOnly(result.presentation.title, false, t).replace(/\d+(?:\.\d+)?\s*%?/gu, "")} ${numbers[0]?.display ?? chart?.chartId ?? ""}`.trim();
       return [{ beatId: `B${index + 1}`, headline, body: "", anchor: { kind: anchors[result.source], id: result.id },
         ...(chart ? { chartId: chart.chartId } : {}), numbers, upstreamAllowed: result.allowed, assertionStrength: result.strength,
