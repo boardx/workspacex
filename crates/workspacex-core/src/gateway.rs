@@ -221,6 +221,15 @@ struct LocalChatRequest {
     messages: Vec<LocalChatMessage>,
 }
 
+#[derive(serde::Deserialize)]
+struct LocalTranscribeRequest {
+    audio_base64: String,
+    #[serde(default)]
+    mime_type: Option<String>,
+    #[serde(default)]
+    language: Option<String>,
+}
+
 const RECOMMENDED_LOCAL_MODEL: &str = "qwen3.5:4b";
 
 fn ollama_base_url() -> String {
@@ -814,6 +823,7 @@ async fn core_models_chat(
     State(state): State<Arc<GatewayState>>,
     Json(body): Json<LocalChatRequest>,
 ) -> impl IntoResponse {
+    let started = Instant::now();
     let model = body
         .model
         .filter(|m| !m.trim().is_empty())
@@ -831,7 +841,8 @@ async fn core_models_chat(
         .json(&json!({
             "model": model,
             "messages": messages,
-            "stream": false
+            "stream": false,
+            "think": false
         }))
         .send()
         .await
@@ -848,6 +859,7 @@ async fn core_models_chat(
                 "ok": true,
                 "model": model,
                 "reply": reply,
+                "elapsed_ms": started.elapsed().as_millis() as u64,
             }))
             .into_response()
         }
@@ -868,6 +880,97 @@ async fn core_models_chat(
         )
             .into_response(),
     }
+}
+
+async fn core_audio_transcribe(
+    State(state): State<Arc<GatewayState>>,
+    Json(body): Json<LocalTranscribeRequest>,
+) -> impl IntoResponse {
+    let raw_b64 = body.audio_base64.trim();
+    if raw_b64.is_empty() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": "audio_base64 is required" })),
+        )
+            .into_response();
+    }
+
+    let asr_base = state
+        .config
+        .asr_base_url
+        .clone()
+        .or_else(|| std::env::var("WORKSPACEX_ASR_URL").ok())
+        .filter(|s| !s.trim().is_empty())
+        .map(|s| s.trim_end_matches('/').to_string());
+
+    if let Some(base) = asr_base {
+        let endpoint = if base.ends_with("/transcribe") || base.ends_with("/transcriptions") {
+            base
+        } else {
+            format!("{base}/transcribe")
+        };
+        match state
+            .client
+            .post(&endpoint)
+            .timeout(Duration::from_secs(30))
+            .json(&json!({
+                "audio_base64": raw_b64,
+                "mime_type": body.mime_type.as_deref().unwrap_or("audio/webm"),
+                "language": body.language.as_deref().unwrap_or("zh"),
+            }))
+            .send()
+            .await
+        {
+            Ok(resp) if resp.status().is_success() => {
+                let parsed = resp.json::<serde_json::Value>().await.unwrap_or_else(|_| json!({}));
+                let text = parsed
+                    .get("text")
+                    .or_else(|| parsed.get("transcript"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .trim()
+                    .to_string();
+                return Json(json!({
+                    "ok": true,
+                    "engine": "local-asr-http",
+                    "text": text,
+                }))
+                .into_response();
+            }
+            Ok(resp) => {
+                return (
+                    StatusCode::BAD_GATEWAY,
+                    Json(json!({
+                        "ok": false,
+                        "engine": "local-asr-http",
+                        "error": format!("本地语音转写服务返回 HTTP {}", resp.status().as_u16()),
+                    })),
+                )
+                    .into_response();
+            }
+            Err(e) => {
+                return (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    Json(json!({
+                        "ok": false,
+                        "engine": "local-asr-http",
+                        "error": format!("无法连接本地语音转写服务: {e}"),
+                    })),
+                )
+                    .into_response();
+            }
+        }
+    }
+
+    (
+        StatusCode::SERVICE_UNAVAILABLE,
+        Json(json!({
+            "ok": false,
+            "engine": "unavailable",
+            "error": "本机未配置离线语音转写服务（WORKSPACEX_ASR_URL）。录音音频已保存在本机，如需实时转写可开启浏览器语音识别或登录云端同步。",
+        })),
+    )
+        .into_response()
 }
 
 async fn v1_knowledge_ingest(
@@ -1595,6 +1698,7 @@ pub async fn start_gateway_with_template_store(
         .route("/_core/models/pull/pause", axum::routing::post(core_models_pull_pause))
         .route("/_core/models/start-ollama", axum::routing::post(core_models_start_ollama))
         .route("/_core/models/chat", axum::routing::post(core_models_chat))
+        .route("/_core/audio/transcribe", axum::routing::post(core_audio_transcribe))
         .route("/v1/capabilities/catalog", get(v1_capabilities_catalog))
         .route("/v1/capabilities/invoke", axum::routing::post(v1_capabilities_invoke))
         .route("/v1/knowledge/ingest", axum::routing::post(v1_knowledge_ingest))
