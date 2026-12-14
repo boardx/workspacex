@@ -16,6 +16,7 @@ export interface SpawnSpec {
   readonly cwd: string;
   readonly env: Record<string, string>;
   readonly logDir?: string;
+  readonly nativeScheduling?: "below-normal";
 }
 
 export interface Managed {
@@ -30,11 +31,21 @@ export interface Managed {
 /** How many trailing output lines to keep per child for crash reporting. */
 const TAIL_LINES = 40;
 
+/** Build argv passed to the native Rust supervisor; `--below-normal` is Windows-only (#7908). */
+export function nativeSupervisorArgs(
+  spec: Pick<SpawnSpec, "command" | "args" | "nativeScheduling">,
+  targetPlatform: NodeJS.Platform = platform(),
+): string[] {
+  const supervisorFlags = targetPlatform === "win32" && spec.nativeScheduling === "below-normal"
+    ? ["--below-normal", "--"] : ["--"];
+  return [...supervisorFlags, spec.command, ...spec.args];
+}
+
 export function startManaged(spec: SpawnSpec, log: (line: string) => void = defaultLog, nativeSupervisor?: string): Managed {
   // Own process group (POSIX): uvicorn `--workers` and `next dev` fork; signalling only the
   // direct child left a worker listening on the port after the supervisor died, and the next
   // `up` then took the stale worker's /healthz for its own (measured on Mac, 2026-09-17).
-  const child = spawn(nativeSupervisor ?? spec.command, nativeSupervisor ? ["--", spec.command, ...spec.args] : [...spec.args], {
+  const child = spawn(nativeSupervisor ?? spec.command, nativeSupervisor ? nativeSupervisorArgs(spec) : [...spec.args], {
     cwd: spec.cwd,
     env: localChildEnv(spec.env),
     stdio: [nativeSupervisor ? "pipe" : "ignore", "pipe", "pipe"],
