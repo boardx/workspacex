@@ -41,26 +41,95 @@ pub struct CoreConfig {
     /// When `None`, defaults to `default_knowledge_db_path()` (persistent file).
     /// Pass `":memory:"` explicitly only when an ephemeral in-memory store is desired.
     pub knowledge_db_path: Option<PathBuf>,
+    /// Optional explicit path for persisted model routing policy JSON (`WORKSPACEX_POLICY_PATH`).
+    /// Resolution order: `policy_path` -> `WORKSPACEX_POLICY_PATH` -> `WORKSPACEX_DATA_DIR/model-routing.json`
+    /// -> `$HOME/.workspacex/model-routing.json` -> temp fallback.
+    pub policy_path: Option<PathBuf>,
+    /// Optional explicit directory for downloaded local multimodal models (`WORKSPACEX_MODELS_DIR`).
+    pub models_dir: Option<PathBuf>,
+    /// When `true` (`WORKSPACEX_STRIP_API_PREFIX=1`/`true`), strips leading `/api` before
+    /// proxying `/api/*` requests to `api_upstream` (used when bundled `web-standalone` sets
+    /// `NEXT_PUBLIC_API_URL=/api`). Defaults to `false` to preserve `/api/...` routes.
+    pub strip_api_prefix: bool,
+}
+
+fn non_empty_path_env(var: &str) -> Option<PathBuf> {
+    std::env::var(var)
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+}
+
+fn home_workspacex_dir() -> Option<PathBuf> {
+    std::env::var("HOME")
+        .or_else(|_| std::env::var("USERPROFILE"))
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .map(|home| PathBuf::from(home).join(".workspacex"))
 }
 
 pub fn default_knowledge_db_path() -> PathBuf {
-    if let Ok(dir) = std::env::var("WORKSPACEX_DATA_DIR") {
-        let trimmed = dir.trim();
-        if !trimmed.is_empty() {
-            return PathBuf::from(trimmed).join("knowledge.sqlite");
-        }
+    if let Some(dir) = non_empty_path_env("WORKSPACEX_DATA_DIR") {
+        return dir.join("knowledge.sqlite");
     }
-    if let Ok(home) = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")) {
-        let trimmed = home.trim();
-        if !trimmed.is_empty() {
-            return PathBuf::from(trimmed)
-                .join(".workspacex")
-                .join("knowledge.sqlite");
-        }
+    if let Some(wsx_dir) = home_workspacex_dir() {
+        return wsx_dir.join("knowledge.sqlite");
     }
     std::env::temp_dir()
         .join("workspacex")
         .join("knowledge.sqlite")
+}
+
+pub fn resolve_policy_path(override_path: Option<&std::path::Path>) -> PathBuf {
+    if let Some(p) = override_path {
+        if !p.as_os_str().is_empty() {
+            return p.to_path_buf();
+        }
+    }
+    if let Some(p) = non_empty_path_env("WORKSPACEX_POLICY_PATH") {
+        return p;
+    }
+    if let Some(dir) = non_empty_path_env("WORKSPACEX_DATA_DIR") {
+        return dir.join("model-routing.json");
+    }
+    if let Some(wsx_dir) = home_workspacex_dir() {
+        return wsx_dir.join("model-routing.json");
+    }
+    std::env::temp_dir()
+        .join("workspacex")
+        .join("model-routing.json")
+}
+
+pub fn resolve_models_dir(override_dir: Option<&std::path::Path>) -> PathBuf {
+    if let Some(p) = override_dir {
+        if !p.as_os_str().is_empty() {
+            return p.to_path_buf();
+        }
+    }
+    if let Some(p) = non_empty_path_env("WORKSPACEX_MODELS_DIR") {
+        return p;
+    }
+    if let Some(dir) = non_empty_path_env("WORKSPACEX_DATA_DIR") {
+        return dir.join("models");
+    }
+    if let Some(wsx_dir) = home_workspacex_dir() {
+        return wsx_dir.join("models");
+    }
+    std::env::temp_dir().join("workspacex").join("models")
+}
+
+pub fn resolve_workspacex_root_dir(models_dir: &std::path::Path) -> PathBuf {
+    if let Some(dir) = non_empty_path_env("WORKSPACEX_DATA_DIR") {
+        return dir;
+    }
+    if let Some(parent) = models_dir.parent() {
+        if !parent.as_os_str().is_empty() {
+            return parent.to_path_buf();
+        }
+    }
+    home_workspacex_dir().unwrap_or_else(|| std::env::temp_dir().join("workspacex"))
 }
 
 impl Default for CoreConfig {
@@ -83,6 +152,9 @@ impl Default for CoreConfig {
             update_download_dir: None,
             web_hotfix_data_dir: None,
             knowledge_db_path: None,
+            policy_path: None,
+            models_dir: None,
+            strip_api_prefix: false,
         }
     }
 }
@@ -187,6 +259,22 @@ impl CoreConfig {
             if !trimmed.is_empty() {
                 cfg.knowledge_db_path = Some(PathBuf::from(trimmed));
             }
+        }
+        if let Ok(v) = std::env::var("WORKSPACEX_POLICY_PATH") {
+            let trimmed = v.trim();
+            if !trimmed.is_empty() {
+                cfg.policy_path = Some(PathBuf::from(trimmed));
+            }
+        }
+        if let Ok(v) = std::env::var("WORKSPACEX_MODELS_DIR") {
+            let trimmed = v.trim();
+            if !trimmed.is_empty() {
+                cfg.models_dir = Some(PathBuf::from(trimmed));
+            }
+        }
+        if let Ok(v) = std::env::var("WORKSPACEX_STRIP_API_PREFIX") {
+            let trimmed = v.trim();
+            cfg.strip_api_prefix = trimmed == "1" || trimmed.eq_ignore_ascii_case("true");
         }
         cfg
     }

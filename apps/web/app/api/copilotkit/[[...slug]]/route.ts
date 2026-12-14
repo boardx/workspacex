@@ -54,13 +54,334 @@
  * 会诚实地 401，而不是本层伪造一个身份。
  */
 import { CopilotRuntime, createCopilotRuntimeHandler, type AgentsFactory } from "@copilotkit/runtime/v2";
-import { HttpAgent } from "@ag-ui/client";
+import { EventType, HttpAgent, type HttpAgentFetchFn } from "@ag-ui/client";
 import { apiBaseUrl } from "@/lib/api-client";
 import { COPILOTKIT_V2_SELECTED_AGENT_HEADER } from "@/lib/copilotkit-v2-agent-header";
 import { buildAguiAgentQuery } from "@/lib/copilotkit-v2-agent-query";
 import { buildAguiUrl } from "@/lib/copilotkit-v2-agui-url";
 
 const BASE_PATH = "/api/copilotkit";
+const GUEST_BEARER = "Bearer guest-local-offline";
+const DEFAULT_LOCAL_CORE_URL = "http://127.0.0.1:17420";
+
+function stripThinkingBlocks(raw: string): string {
+  return raw.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+}
+
+function resolveLocalCoreUrl(): string | null {
+  const configured =
+    process.env.WORKSPACEX_CORE_URL ??
+    process.env.LOCAL_GATEWAY_URL ??
+    process.env.WORKSPACEX_LOCAL_GATEWAY_URL;
+  if (configured && configured.trim().length > 0) {
+    return configured.trim().replace(/\/+$/, "");
+  }
+  return null;
+}
+
+function isGuestLocalRequest(request: Request): boolean {
+  const auth = request.headers.get("authorization")?.trim() ?? "";
+  if (auth === GUEST_BEARER) return true;
+  if (!auth && resolveLocalCoreUrl() !== null) return true;
+  return false;
+}
+
+function encodeSseEvent(event: Record<string, unknown>): Uint8Array {
+  return new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`);
+}
+
+function extractTextFromCorePayload(payload: Record<string, unknown>): string {
+  const output = payload.output as Record<string, unknown> | undefined;
+  const message = payload.message as Record<string, unknown> | undefined;
+  const choices = Array.isArray(payload.choices) ? payload.choices : [];
+  const firstChoice = choices[0] as Record<string, unknown> | undefined;
+  const choiceMsg = firstChoice?.message as Record<string, unknown> | undefined;
+  const raw =
+    (typeof output?.text === "string" && output.text) ||
+    (typeof output?.reply === "string" && output.reply) ||
+    (typeof payload.reply === "string" && payload.reply) ||
+    (typeof payload.text === "string" && payload.text) ||
+    (typeof message?.content === "string" && message.content) ||
+    (typeof choiceMsg?.content === "string" && choiceMsg.content) ||
+    (typeof payload.response === "string" && payload.response) ||
+    "";
+  return stripThinkingBlocks(raw);
+}
+
+function createGuestLocalAguiFetch(selectedModel: string | null): HttpAgentFetchFn {
+  return async (_url, init) => {
+    const coreUrl = resolveLocalCoreUrl() ?? DEFAULT_LOCAL_CORE_URL;
+    let body: Record<string, unknown> = {};
+    try {
+      body = JSON.parse(String(init.body ?? "{}")) as Record<string, unknown>;
+    } catch {
+      body = {};
+    }
+
+    const threadId =
+      typeof body.threadId === "string" && body.threadId.length > 0
+        ? body.threadId
+        : `local-thr-${crypto.randomUUID()}`;
+    const runId =
+      typeof body.runId === "string" && body.runId.length > 0
+        ? body.runId
+        : crypto.randomUUID();
+    const forwardedProps =
+      typeof body.forwardedProps === "object" && body.forwardedProps !== null
+        ? (body.forwardedProps as Record<string, unknown>)
+        : {};
+    const chatThreadId =
+      typeof forwardedProps.chatThreadId === "string" && forwardedProps.chatThreadId.length > 0
+        ? forwardedProps.chatThreadId
+        : threadId;
+
+    const rawMessages = Array.isArray(body.messages) ? body.messages : [];
+    const llmMessages = rawMessages
+      .filter((m): m is { role: string; content: unknown } => typeof m === "object" && m !== null)
+      .map((m) => ({
+        role: m.role === "assistant" || m.role === "system" ? m.role : "user",
+        content: typeof m.content === "string" ? m.content : JSON.stringify(m.content ?? ""),
+      }))
+      .filter((m) => m.content.trim().length > 0);
+
+    const lastUserMessage = [...llmMessages].reverse().find((m) => m.role === "user")?.content ?? "";
+
+    const events: Record<string, unknown>[] = [
+      { type: EventType.RUN_STARTED, threadId, runId },
+      { type: EventType.CUSTOM, name: "chat_thread_id", value: chatThreadId },
+    ];
+
+    const assistantMessageId = `msg-${crypto.randomUUID()}`;
+    let skillSummary: string | null = null;
+
+    // 1. Local Skills / MCP tool invocation (explicit forwardedProps.skillInvoke or `/skill <name>`)
+    const explicitSkill =
+      typeof forwardedProps.skillInvoke === "object" && forwardedProps.skillInvoke !== null
+        ? (forwardedProps.skillInvoke as { name?: string; arguments?: Record<string, unknown> })
+        : null;
+    const slashSkillMatch = /^\/(?:skill\s+)?([a-zA-Z0-9_.:/-]+)(?:\s+([\s\S]*))?$/.exec(
+      lastUserMessage.trim(),
+    );
+
+    let toolToInvoke: { name: string; args: Record<string, unknown> } | null = null;
+    if (explicitSkill?.name) {
+      toolToInvoke = {
+        name: explicitSkill.name,
+        args: explicitSkill.arguments ?? { input: lastUserMessage },
+      };
+    } else if (slashSkillMatch?.[1]) {
+      const candidateName = slashSkillMatch[1];
+      const remainder = (slashSkillMatch[2] ?? "").trim();
+      try {
+        const toolsResp = await fetch(`${coreUrl}/v1/mcp/tools`, {
+          method: "GET",
+          signal: init.signal,
+        });
+        if (toolsResp.ok) {
+          const toolsJson = (await toolsResp.json()) as {
+            tools?: Array<{ name?: string; canonicalName?: string }>;
+          };
+          const matched = (toolsJson.tools ?? []).find(
+            (t) => t.name === candidateName || t.canonicalName === candidateName,
+          );
+          if (matched?.name) {
+            toolToInvoke = {
+              name: matched.name,
+              args: remainder ? { query: remainder, input: remainder } : {},
+            };
+          }
+        }
+      } catch {
+        /* local MCP tool discovery optional */
+      }
+    }
+
+    if (toolToInvoke) {
+      const toolCallId = `call-${crypto.randomUUID()}`;
+      const argsJson = JSON.stringify(toolToInvoke.args);
+      events.push(
+        {
+          type: EventType.TOOL_CALL_START,
+          toolCallId,
+          toolCallName: toolToInvoke.name,
+          parentMessageId: assistantMessageId,
+        },
+        {
+          type: EventType.TOOL_CALL_ARGS,
+          toolCallId,
+          delta: argsJson,
+        },
+        {
+          type: EventType.TOOL_CALL_END,
+          toolCallId,
+        },
+      );
+      try {
+        const invokeResp = await fetch(`${coreUrl}/v1/mcp/invoke`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            toolName: toolToInvoke.name,
+            arguments: toolToInvoke.args,
+          }),
+          signal: init.signal,
+        });
+        const invokePayload = (await invokeResp.json()) as Record<string, unknown>;
+        const resultContent = JSON.stringify(
+          invokePayload.result ?? invokePayload.output ?? invokePayload,
+        );
+        events.push({
+          type: EventType.TOOL_CALL_RESULT,
+          messageId: `tool-msg-${crypto.randomUUID()}`,
+          toolCallId,
+          content: resultContent,
+          role: "tool",
+        });
+        skillSummary = `技能 ${toolToInvoke.name} 执行结果：\n${resultContent}`;
+      } catch (err) {
+        const errorText = err instanceof Error ? err.message : "MCP_INVOKE_FAILED";
+        events.push({
+          type: EventType.TOOL_CALL_RESULT,
+          messageId: `tool-msg-${crypto.randomUUID()}`,
+          toolCallId,
+          content: JSON.stringify({ ok: false, error: errorText }),
+          role: "tool",
+        });
+      }
+    }
+
+    // 2. Call workspacex-core (/v1/runtime/execute -> fallback /_core/models/chat) with think: false
+    let assistantText = "";
+    let runtimeError: { message: string; code: string } | null = null;
+    const promptMessages = skillSummary
+      ? [...llmMessages, { role: "system", content: skillSummary }]
+      : llmMessages;
+
+    try {
+      const execResp = await fetch(`${coreUrl}/v1/runtime/execute`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          capability: "text.generate",
+          slotId: typeof forwardedProps.slotId === "string" ? forwardedProps.slotId : "chat.fast",
+          preferredModelId: selectedModel ?? undefined,
+          hasLocalAttachment: Boolean(forwardedProps.hasLocalAttachment),
+          input: {
+            messages: promptMessages,
+            prompt: lastUserMessage,
+            think: false,
+            model: selectedModel ?? undefined,
+          },
+        }),
+        signal: init.signal,
+      });
+
+      if (execResp.ok) {
+        const execData = (await execResp.json()) as Record<string, unknown>;
+        if (execData.ok === false) {
+          runtimeError = {
+            code: typeof execData.errorCode === "string" ? execData.errorCode : "LOCAL_RUNTIME_ERROR",
+            message:
+              typeof execData.errorMessage === "string"
+                ? execData.errorMessage
+                : "本地运行时执行失败",
+          };
+        } else {
+          assistantText = extractTextFromCorePayload(execData);
+        }
+      }
+    } catch {
+      /* fallback to /_core/models/chat */
+    }
+
+    if (!assistantText && !runtimeError) {
+      try {
+        const chatResp = await fetch(`${coreUrl}/_core/models/chat`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            model: selectedModel ?? "qwen3.5:4b",
+            messages: promptMessages,
+            think: false,
+            stream: false,
+          }),
+          signal: init.signal,
+        });
+        if (chatResp.ok) {
+          const chatData = (await chatResp.json()) as Record<string, unknown>;
+          assistantText = extractTextFromCorePayload(chatData);
+        } else {
+          runtimeError = {
+            code: "LOCAL_RUNTIME_UNAVAILABLE",
+            message: `本地模型服务返回 HTTP ${chatResp.status}`,
+          };
+        }
+      } catch (err) {
+        if (!skillSummary) {
+          runtimeError = {
+            code: "LOCAL_RUNTIME_UNAVAILABLE",
+            message:
+              err instanceof Error
+                ? `无法连接本地 AI 运行时（${err.message}），请检查模型管理状态。`
+                : "无法连接本地 AI 运行时，请检查模型管理状态。",
+          };
+        }
+      }
+    }
+
+    if (!assistantText && skillSummary) {
+      assistantText = skillSummary;
+      runtimeError = null;
+    }
+
+    if (runtimeError && !assistantText) {
+      events.push({
+        type: EventType.RUN_ERROR,
+        message: runtimeError.message,
+        code: runtimeError.code,
+      });
+    } else {
+      events.push(
+        {
+          type: EventType.TEXT_MESSAGE_START,
+          messageId: assistantMessageId,
+          role: "assistant",
+        },
+        {
+          type: EventType.TEXT_MESSAGE_CONTENT,
+          messageId: assistantMessageId,
+          delta: assistantText || "已完成本地处理。",
+        },
+        {
+          type: EventType.TEXT_MESSAGE_END,
+          messageId: assistantMessageId,
+        },
+        {
+          type: EventType.RUN_FINISHED,
+          threadId,
+          runId,
+        },
+      );
+    }
+
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const ev of events) {
+          controller.enqueue(encodeSseEvent(ev));
+        }
+        controller.close();
+      },
+    });
+
+    return new Response(stream, {
+      status: 200,
+      headers: {
+        "Content-Type": "text/event-stream",
+        "Cache-Control": "no-cache",
+      },
+    });
+  };
+}
 
 /**
  * 2026-08-25（#2026 翻转后 devapp 实测）：本 handler 在**服务端**给 `HttpAgent` 的
@@ -135,6 +456,15 @@ function resolveAgentQuery(request: Request): string {
  * 过滤过，本层不需要也不应该重复这条判断。
  */
 const agents: AgentsFactory = ({ request }) => {
+  if (isGuestLocalRequest(request)) {
+    const selectedModel = request.headers.get(COPILOTKIT_V2_SELECTED_AGENT_HEADER);
+    return {
+      default: new HttpAgent({
+        url: "http://127.0.0.1/guest-agui",
+        fetch: createGuestLocalAguiFetch(selectedModel),
+      }),
+    };
+  }
   const agentQuery = resolveAgentQuery(request);
   const authorization = request.headers.get("authorization");
   return {

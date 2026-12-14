@@ -23,6 +23,8 @@
       --warn-fg: #b45309;
       --err-bg: #fef2f2;
       --err-fg: #b91c1c;
+      --flag-bg: #fdf2f8;
+      --flag-fg: #be185d;
       --shadow: 0 12px 32px rgba(15, 23, 42, 0.06);
     }
     @media (prefers-color-scheme: dark) {
@@ -40,6 +42,8 @@
         --warn-fg: #fbbf24;
         --err-bg: #2f1417;
         --err-fg: #fca5a5;
+        --flag-bg: #3b1328;
+        --flag-fg: #f9a8d4;
         --shadow: 0 16px 40px rgba(0, 0, 0, 0.4);
       }
     }
@@ -55,8 +59,8 @@
 
     /* Sidebar */
     .sidebar {
-      width: 236px;
-      shrink: 0;
+      width: 242px;
+      flex-shrink: 0;
       background: var(--sidebar);
       border-right: 1px solid var(--border);
       display: flex;
@@ -183,11 +187,27 @@
     .content {
       flex: 1;
       overflow-y: auto;
-      padding: 22px 26px 32px;
+      padding: 22px 26px 36px;
     }
-    .container { max-width: 960px; margin: 0 auto; }
+    .container { max-width: 1040px; margin: 0 auto; }
 
-    /* Update banner */
+    /* Notices & Update banner */
+    .notice-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 12px 16px;
+      border-radius: 12px;
+      margin-bottom: 16px;
+      background: var(--warn-bg);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      color: var(--warn-fg);
+      font-size: 13px;
+    }
+    .notice-banner.visible { display: flex; }
+
     .update-banner {
       display: none;
       flex-direction: column;
@@ -264,6 +284,7 @@
     }
     h1 { margin: 0 0 6px; font-size: 22px; }
     h2 { margin: 0 0 6px; font-size: 17px; }
+    h3 { margin: 0 0 8px; font-size: 14px; }
     .lead { margin: 0 0 16px; font-size: 13.5px; color: var(--muted); line-height: 1.6; }
 
     .quick-grid {
@@ -301,7 +322,7 @@
     }
     .tag-cloud { background: var(--warn-bg); color: var(--warn-fg); }
 
-    /* Buttons */
+    /* Buttons & Inputs */
     .btn {
       border: 1px solid var(--border);
       background: var(--card);
@@ -328,8 +349,41 @@
       color: var(--err-fg);
     }
     .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .input-ctrl, .select-ctrl {
+      padding: 7px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 12.5px;
+    }
 
-    /* Model manager (AIDT style) */
+    /* Model manager & tabs */
+    .tab-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .tab-btn {
+      border: 1px solid var(--border);
+      background: var(--muted-bg);
+      color: var(--muted);
+      border-radius: 999px;
+      padding: 5px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: linear-gradient(135deg, var(--accent-2), var(--accent));
+      border-color: transparent;
+      color: #fff;
+    }
+
     .model-list { display: flex; flex-direction: column; gap: 10px; }
     .model-row {
       display: flex;
@@ -347,8 +401,8 @@
       gap: 12px;
       flex-wrap: wrap;
     }
-    .model-title { font-size: 13.5px; font-weight: 700; }
-    .model-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .model-title { font-size: 13.5px; font-weight: 700; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .model-sub { font-size: 12px; color: var(--muted); margin-top: 2px; line-height: 1.45; }
     .status-pill {
       font-size: 11px;
       font-weight: 700;
@@ -357,10 +411,100 @@
       background: var(--card);
       border: 1px solid var(--border);
       color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
     }
     .status-pill.ok { background: var(--ok-bg); color: var(--ok-fg); border-color: transparent; }
     .status-pill.warn { background: var(--warn-bg); color: var(--warn-fg); border-color: transparent; }
     .status-pill.err { background: var(--err-bg); color: var(--err-fg); border-color: transparent; }
+    .status-pill.flagship { background: var(--flag-bg); color: var(--flag-fg); border-color: transparent; }
+
+    /* Policy configuration UI */
+    .preset-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .preset-card {
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1.5px solid var(--border);
+      background: var(--muted-bg);
+      color: var(--text);
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .preset-card.active {
+      border-color: var(--accent);
+      background: linear-gradient(135deg, rgba(249, 115, 22, 0.12), rgba(236, 72, 153, 0.12));
+    }
+    .preset-title { font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .preset-desc { font-size: 11.5px; color: var(--muted); line-height: 1.45; }
+
+    .slots-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(295px, 1fr));
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .slot-card {
+      padding: 12px 13px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--muted-bg);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .slot-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .slot-name { font-size: 12.5px; font-weight: 700; }
+    .slot-code { font-size: 11px; color: var(--muted); font-family: ui-monospace, monospace; }
+    .slot-fields {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .slot-fields .full-span { grid-column: 1 / -1; }
+    .guardrails-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .subpanel {
+      padding: 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--muted-bg);
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .field-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 12px;
+    }
+    .field-label { font-size: 11.5px; font-weight: 600; color: var(--muted); }
+    .check-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      cursor: pointer;
+    }
 
     /* Local Guest Chat */
     .chat-shell {
@@ -451,6 +595,20 @@
       background: #ef4444;
       box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.25);
     }
+    .level-meter {
+      width: 84px;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.28);
+      overflow: hidden;
+      margin-left: 10px;
+    }
+    .level-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #10b981, #ec4899);
+      transition: width 0.08s linear;
+    }
     .transcript-box {
       width: 100%;
       min-height: 200px;
@@ -512,12 +670,12 @@
         <span class="nav-badge">免登录</span>
       </button>
       <button class="nav-btn" data-view="models" id="nav-models" type="button">
-        <span>📦 本地模型管理</span>
+        <span>📦 本地模型 &amp; 路由策略</span>
       </button>
     </div>
 
     <div class="nav-group">
-      <div class="nav-label" id="nav-label-cloud">在线协作空间</div>
+      <div class="nav-label" id="nav-label-cloud">协作工作台</div>
       <button class="nav-btn" id="open-cloud-board" type="button"><span>🧩 无限白板 ↗</span></button>
       <button class="nav-btn" id="open-cloud-3d" type="button"><span>🏢 3D 会议空间 ↗</span></button>
       <button class="nav-btn" id="open-cloud-aidt" type="button"><span>✨ AIDT 创新工作台 ↗</span></button>
@@ -539,6 +697,7 @@
         <div class="topbar-sub" id="runtime-hint">正在连接本地 Rust 引擎…</div>
       </div>
       <div class="meta">
+        <span id="policy-mode-pill" class="status-pill ok" data-testid="policy-mode-pill">A · 纯本地零成本</span>
         <button id="ver-pill" class="ver-pill" type="button" data-testid="shell-version-pill">
           <span class="pulse-dot" aria-hidden="true"></span>
           <span id="ver">v0.3.19</span>
@@ -549,6 +708,15 @@
 
     <main class="content">
       <div class="container">
+        <!-- 本地工作台就绪提醒（绝不静默跳转旧版云端页面） -->
+        <div id="local-web-notice" class="notice-banner" role="status" data-testid="local-web-notice">
+          <span id="local-web-notice-text"></span>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <button id="local-web-retry-btn" class="btn" type="button" data-testid="local-web-retry-btn">重试检测本地工作台</button>
+            <button id="local-web-dismiss-btn" class="btn" type="button">知道了</button>
+          </div>
+        </div>
+
         <!-- 一键自动更新横幅 -->
         <div id="update-banner" class="update-banner" role="alert">
           <div class="update-banner-top">
@@ -571,30 +739,29 @@
           </div>
         </div>
 
-        <!-- VIEW 1: 快速开始（清晰两步引导，不再强制跳转） -->
+        <!-- VIEW 1: 快速开始 -->
         <section id="view-home" class="view active">
           <div class="card hero-card">
             <h1 id="hero-title">打开即用，无需登录即可本地对话与录音转写</h1>
             <p id="hero-lead" class="lead">
-              你的数据默认保存在本机。第一步可按需下载推荐的本地大模型（支持暂停与断点续传），也可以直接点击下方卡片开始使用。
+              默认采用「A · 纯本地零成本」路由策略（0 Token、零外发）。可按需下载文本、语音 STT/TTS 与图像生成本地模型（支持断点续传），也可随时配置混合云与预算护栏。
             </p>
             <div class="quick-grid">
               <button class="tile" type="button" data-jump="chat" data-testid="home-tile-chat">
                 <div class="tile-title"><span>💬 本地 AI 对话</span><span class="tag">免登录可用</span></div>
-                <div class="tile-desc">直连本机 Ollama 大模型对话，断网也可使用，无需先注册登录。</div>
+                <div class="tile-desc">内置本地大模型与完整工作台对话（含 Skills 与数字人），断网也可使用。</div>
               </button>
               <button class="tile" type="button" data-jump="rec" data-testid="home-tile-rec">
-                <div class="tile-title"><span>🎙️ 实时录音转写</span><span class="tag">免登录可用</span></div>
-                <div class="tile-desc">一键录音、实时语音转文字，支持本地回放与导出逐字稿。</div>
+                <div class="tile-title"><span>🎙️ 实时录音转写</span><span class="tag">SenseVoice 离线</span></div>
+                <div class="tile-desc">16kHz PCM16 实时采集与离线 SenseVoice 转写，支持回放与导出逐字稿。</div>
               </button>
               <button class="tile" type="button" data-jump="models" data-testid="home-tile-models">
-                <div class="tile-title"><span>📦 本地模型管理</span><span class="tag">断点续传</span></div>
-                <div class="tile-desc">按本机芯片与内存推荐模型，支持实时进度、暂停与断点续传。</div>
+                <div class="tile-title"><span>📦 模型与路由策略</span><span class="tag">A/B/C/D + 续传</span></div>
+                <div class="tile-desc">管理多模态模型（LLM / 向量 / STT / TTS / 生图）与 A/B/C/D 路由、预算和隐私锁。</div>
               </button>
             </div>
           </div>
 
-          <!-- 精简版首次模型准备状态卡片 -->
           <div class="card" id="home-model-summary-card">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px;">
               <div>
@@ -603,22 +770,23 @@
               </div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;">
                 <button id="home-start-ollama-btn" class="btn btn-primary" type="button" style="display:none;">▶ 一键启动本地 Ollama</button>
-                <button id="home-goto-models-btn" class="btn" type="button">管理 / 断点续传下载</button>
+                <button id="home-goto-models-btn" class="btn" type="button">模型管理 &amp; 路由策略</button>
               </div>
             </div>
             <div id="home-model-preview" class="model-list"></div>
           </div>
         </section>
 
-        <!-- VIEW 2: 免登录本地 AI 对话 -->
+        <!-- VIEW 2: 免登录本地 AI 对话（保留全部兼容 ID + 内置完整工作台入口） -->
         <section id="view-chat" class="view">
           <div class="card chat-shell">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
               <div>
                 <h2 style="margin:0;">💬 本地 AI 对话（免登录）</h2>
-                <div style="font-size:12px;color:var(--muted);margin-top:2px;">直连本机 AI 引擎，所有对话仅保存在本地，断网可用</div>
+                <div id="chat-subtitle" style="font-size:12px;color:var(--muted);margin-top:2px;">直连本机 AI 引擎，所有对话仅保存在本地，断网可用</div>
               </div>
-              <div style="display:flex;align-items:center;gap:8px;">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <button id="open-full-web-chat-btn" class="btn" type="button" style="display:none;">打开完整对话工作台 ↗</button>
                 <select id="chat-model-select" class="chip" aria-label="选择本地模型" style="padding:6px 10px;"></select>
                 <button id="chat-clear-btn" class="btn" type="button">清空对话</button>
               </div>
@@ -631,17 +799,21 @@
           </div>
         </section>
 
-        <!-- VIEW 3: 免登录实时录音转写 -->
+        <!-- VIEW 3: 免登录实时录音转写（16kHz PCM16 WAV -> SenseVoice /_core/audio/transcribe） -->
         <section id="view-rec" class="view">
           <div class="card">
-            <h2 style="margin-bottom:4px;">🎙️ 实时录音与逐字稿（免登录）</h2>
-            <p class="lead" style="margin-bottom:14px;">无需登录即可录制音频并实时转写文字；录音和文字均保存在本机，支持回放与一键导出。</p>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:6px;">
+              <h2 style="margin:0;">🎙️ 实时录音与离线转写（免登录）</h2>
+              <span id="rec-engine-pill" class="status-pill" data-testid="rec-engine-pill">检测离线语音引擎…</span>
+            </div>
+            <p class="lead" style="margin-bottom:14px;">通过 16kHz PCM16 WAV 实时采集并分段发送至本地 SenseVoice 离线转写，macOS / Windows 无需依赖系统在线识别。</p>
 
             <div class="rec-bar">
-              <div style="display:flex;align-items:center;">
+              <div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;">
                 <span id="rec-dot" class="rec-dot"></span>
                 <span id="rec-timer" class="rec-timer" data-testid="guest-rec-timer">00:00</span>
-                <span id="rec-status-text" style="margin-left:12px;font-size:12.5px;color:var(--muted);">准备就绪</span>
+                <div class="level-meter" title="麦克风电平"><div id="rec-level-fill" class="level-fill"></div></div>
+                <span id="rec-status-text" style="margin-left:8px;font-size:12.5px;color:var(--muted);">准备就绪</span>
               </div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;">
                 <button id="rec-start-btn" class="btn btn-primary" type="button" data-testid="guest-rec-start">● 开始录音</button>
@@ -651,20 +823,23 @@
               </div>
             </div>
 
-            <textarea id="rec-transcript" class="transcript-box" data-testid="guest-rec-transcript" placeholder="点击「开始录音」后，实时转写内容会出现在这里；你也可以随时手动补充笔记…"></textarea>
+            <textarea id="rec-transcript" class="transcript-box" data-testid="guest-rec-transcript" placeholder="点击「开始录音」后，实时离线转写内容会出现在这里；你也可以随时手动补充笔记…"></textarea>
             <div id="rec-audio-list" class="audio-list"></div>
           </div>
         </section>
 
-        <!-- VIEW 3.5: 免登录 AI 数字人（本地语音 + 形象互动） -->
+        <!-- VIEW 3.5: 免登录 AI 数字人（Qwen3-TTS 神经语音 + SpeechSynthesis 回退） -->
         <section id="view-digital-human" class="view">
           <div class="card">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
               <div>
                 <h2 style="margin:0;">🤖 AI 数字人（本地免登录互动）</h2>
-                <div style="font-size:12px;color:var(--muted);margin-top:2px;">结合本机大模型对话 + 语音合成播报（SpeechSynthesis），也可一键进入在线 3D/实时数字人</div>
+                <div style="font-size:12px;color:var(--muted);margin-top:2px;">优先使用本地 Qwen3-TTS 神经语音播报（/_core/audio/tts），未安装时自动回退系统语音</div>
               </div>
-              <button id="open-cloud-dh-btn" class="btn" type="button">打开在线 3D 会议数字人 ↗</button>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <span id="dh-voice-pill" class="status-pill">检测 TTS 状态…</span>
+                <button id="open-cloud-dh-btn" class="btn" type="button">打开 3D 会议数字人 ↗</button>
+              </div>
             </div>
             <div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap;padding:16px;border-radius:14px;background:var(--muted-bg);border:1px solid var(--border);margin-bottom:14px;">
               <div id="dh-avatar" style="width:76px;height:76px;border-radius:50%;display:grid;place-items:center;font-size:36px;background:linear-gradient(135deg,var(--accent-2),var(--accent));color:#fff;box-shadow:0 8px 20px rgba(236,72,153,0.28);">🤖</div>
@@ -682,17 +857,17 @@
           </div>
         </section>
 
-        <!-- VIEW 3.6: 免登录 Skills 技能库（直连 /v1/mcp/tools & /v1/mcp/invoke） -->
+        <!-- VIEW 3.6: 免登录 Skills 技能库 -->
         <section id="view-skills" class="view">
           <div class="card">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
               <div>
                 <h2 style="margin:0;">⚡ Skills 本地技能库（免登录可用）</h2>
-                <div style="font-size:12px;color:var(--muted);margin-top:2px;">直连本地 Rust 引擎 MCP Skills（零数据外泄），也可一键前往在线技能市场</div>
+                <div style="font-size:12px;color:var(--muted);margin-top:2px;">直连本地 Rust 引擎 MCP Skills（零数据外泄），也可一键前往技能市场</div>
               </div>
               <div style="display:flex;gap:8px;">
                 <button id="skills-refresh-btn" class="btn" type="button">刷新技能</button>
-                <button id="open-cloud-skills-btn" class="btn" type="button">在线技能市场 ↗</button>
+                <button id="open-cloud-skills-btn" class="btn" type="button">技能市场 ↗</button>
               </div>
             </div>
             <div id="skills-list" data-testid="skills-list" class="model-list" style="margin-bottom:14px;"></div>
@@ -700,12 +875,136 @@
           </div>
         </section>
 
-        <!-- VIEW 4: 本地模型管理（AIDT 风格实时进度 + 暂停/断点续传） -->
+        <!-- VIEW 4: 本地模型配置、A/B/C/D 路由策略与多模态下载管理 -->
         <section id="view-models" class="view">
+          <!-- A/B/C/D 路由策略与护栏 -->
+          <div class="card" id="policy-config-card" data-testid="policy-config-card">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
+              <div>
+                <h2 style="margin:0;">🧭 模型路由策略与成本护栏（~/.workspacex/model-routing.json）</h2>
+                <div style="font-size:12px;color:var(--muted);margin-top:3px;">4 套策略预设 · 6 个能力槽位 · 3 档费用倍率徽章 · BYOK · 月度 Token 预算降级 · 本地附件隐私锁</div>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;">
+                <span id="policy-save-status" class="status-pill" data-testid="policy-save-status">加载策略中…</span>
+                <button id="policy-save-btn" class="btn btn-primary" type="button" data-testid="policy-save-btn">保存路由策略</button>
+              </div>
+            </div>
+
+            <h3>1. 策略预设 (A / B / C / D)</h3>
+            <div class="preset-grid" id="policy-presets" data-testid="policy-presets">
+              <button type="button" class="preset-card active" data-preset="local-only" data-testid="policy-preset-local-only">
+                <div class="preset-title"><span>A · 纯本地零成本</span><span class="status-pill ok">本机免费</span></div>
+                <div class="preset-desc">默认免登录：100% 本机 Ollama / SenseVoice / Qwen3-TTS / Embedding，0 Token 消耗、零外发。</div>
+              </button>
+              <button type="button" class="preset-card" data-preset="hybrid-cn" data-testid="policy-preset-hybrid-cn">
+                <div class="preset-title"><span>B · 国内均衡优选</span><span class="status-pill warn">标准计费 1x-2x</span></div>
+                <div class="preset-desc">轻量对话/语音/向量走本地免费；深度推理、OCR 与生图走 Qwen-Max / DeepSeek-R1。</div>
+              </button>
+              <button type="button" class="preset-card" data-preset="hybrid-flagship" data-testid="policy-preset-hybrid-flagship">
+                <div class="preset-title"><span>C · 全球旗舰智能</span><span class="status-pill flagship">旗舰计费 8x-15x</span></div>
+                <div class="preset-desc">轻量本地免费；旗舰推理走 Claude / GPT / Gemini，支持自带 BYOK 密钥。</div>
+              </button>
+              <button type="button" class="preset-card" data-preset="custom" data-testid="policy-preset-custom">
+                <div class="preset-title"><span>D · 专家自定义</span><span class="status-pill">按槽位覆盖</span></div>
+                <div class="preset-desc">逐一覆盖 6 个能力槽位的目标（local / cloud / private）、模型与回退规则。</div>
+              </button>
+            </div>
+
+            <h3>2. 能力槽位路由与倍率徽章（6 个槽位）</h3>
+            <div class="slots-grid" id="policy-slots" data-testid="policy-slots"></div>
+
+            <h3>3. BYOK、月度 Token 预算与隐私护栏</h3>
+            <div class="guardrails-grid">
+              <div class="subpanel" data-testid="policy-byok-card">
+                <div style="display:flex;align-items:center;justify-content:space-between;">
+                  <strong style="font-size:13px;">🔑 BYOK 自带 API Key</strong>
+                  <label class="check-row"><input type="checkbox" id="policy-byok-enabled" data-testid="policy-byok-enabled" /> 启用 BYOK</label>
+                </div>
+                <div class="field-row">
+                  <label class="field-label" for="policy-byok-provider">供应商协议</label>
+                  <select id="policy-byok-provider" class="select-ctrl" data-testid="policy-byok-provider">
+                    <option value="openai">OpenAI / 兼容协议</option>
+                    <option value="qwen">通义千问 (Qwen / DashScope)</option>
+                    <option value="deepseek">DeepSeek</option>
+                    <option value="anthropic">Anthropic (Claude Messages)</option>
+                    <option value="gemini">Google Gemini</option>
+                    <option value="custom">自定义 OpenAI 兼容端点</option>
+                  </select>
+                </div>
+                <div class="field-row">
+                  <label class="field-label" for="policy-byok-endpoint">API Base URL（可选）</label>
+                  <input id="policy-byok-endpoint" class="input-ctrl" type="text" placeholder="https://api.openai.com/v1" data-testid="policy-byok-endpoint" />
+                </div>
+                <div class="field-row">
+                  <label class="field-label" for="policy-byok-model">默认覆盖模型（可选）</label>
+                  <input id="policy-byok-model" class="input-ctrl" type="text" placeholder="例如 qwen-max / claude-sonnet-4" data-testid="policy-byok-model" />
+                </div>
+                <div class="field-row">
+                  <label class="field-label" for="policy-byok-apikey">API Key（仅写入配置，永不明文回显）</label>
+                  <div style="display:flex;gap:6px;">
+                    <input id="policy-byok-apikey" class="input-ctrl" type="password" style="flex:1;" placeholder="sk-..." data-testid="policy-byok-apikey" />
+                    <button id="policy-byok-clear-btn" class="btn" type="button" data-testid="policy-byok-clear-btn">清除</button>
+                  </div>
+                  <span id="policy-byok-mask-hint" style="font-size:11px;color:var(--muted);" data-testid="policy-byok-mask-hint">尚未配置 API Key</span>
+                </div>
+              </div>
+
+              <div class="subpanel" data-testid="policy-budget-card">
+                <strong style="font-size:13px;">📊 月度 Token 预算与自动降级</strong>
+                <div class="field-row">
+                  <label class="field-label" for="policy-budget-limit">月度 Token 上限（留空为不限额）</label>
+                  <input id="policy-budget-limit" class="input-ctrl" type="number" min="0" step="1000" placeholder="例如 500000" data-testid="policy-budget-limit" />
+                </div>
+                <div class="progress-wrap visible">
+                  <div class="progress-track"><div id="policy-budget-bar" class="progress-bar" style="width:0%;"></div></div>
+                  <div class="progress-meta">
+                    <span id="policy-budget-used" data-testid="policy-budget-used">本月已用：0 Tokens</span>
+                    <span id="policy-budget-month"></span>
+                  </div>
+                </div>
+                <label class="check-row">
+                  <input type="checkbox" id="policy-budget-autodowngrade" data-testid="policy-budget-autodowngrade" checked />
+                  达到月度预算上限时自动降级回本地模型
+                </label>
+              </div>
+
+              <div class="subpanel" data-testid="policy-privacy-card">
+                <strong style="font-size:13px;">🔒 本地隐私锁与回退规则</strong>
+                <label class="check-row">
+                  <input type="checkbox" id="policy-privacy-attachments" data-testid="policy-privacy-attachments" checked />
+                  本地附件隐私锁（含本地附件请求禁止上传云端）
+                </label>
+                <label class="check-row">
+                  <input type="checkbox" id="policy-privacy-sensitive" data-testid="policy-privacy-sensitive" checked />
+                  敏感文档强制本地处理
+                </label>
+                <div class="field-row">
+                  <label class="field-label" for="policy-fb-local">本机不可用时</label>
+                  <select id="policy-fb-local" class="select-ctrl" data-testid="policy-fb-local">
+                    <option value="fail">严格阻断（绝不外发）</option>
+                    <option value="fallback-cloud">回退至云端模型</option>
+                  </select>
+                </div>
+                <div class="field-row">
+                  <label class="field-label" for="policy-fb-cloud">云端不可用时</label>
+                  <select id="policy-fb-cloud" class="select-ctrl" data-testid="policy-fb-cloud">
+                    <option value="fallback-local">自动回退至本机模型</option>
+                    <option value="fail">报错提示</option>
+                  </select>
+                </div>
+                <label class="check-row">
+                  <input type="checkbox" id="policy-fb-auth" data-testid="policy-fb-auth" checked />
+                  云端调用前需经授权确认
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <!-- 全套多模态本地模型下载管理 -->
           <div class="card">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
               <div>
-                <h2 style="margin:0;">📦 本地模型管理（支持暂停与断点续传）</h2>
+                <h2 style="margin:0;">📦 多模态本地模型管理（支持暂停与断点续传）</h2>
                 <div id="models-hw-detail" style="font-size:12.5px;color:var(--muted);margin-top:3px;">正在检测本机芯片与内存…</div>
               </div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -715,6 +1014,13 @@
               </div>
             </div>
             <div id="models-ollama-banner" style="display:none;padding:11px 14px;border-radius:10px;background:var(--warn-bg);color:var(--warn-fg);font-size:12.5px;margin-bottom:12px;"></div>
+            <div class="tab-row" id="model-category-tabs" data-testid="model-category-tabs">
+              <button type="button" class="tab-btn active" data-cat="all" data-testid="model-tab-all">全部多模态模型</button>
+              <button type="button" class="tab-btn" data-cat="llm_embedding" data-testid="model-tab-llm">文本 LLM + 向量</button>
+              <button type="button" class="tab-btn" data-cat="stt" data-testid="model-tab-stt">语音识别 STT</button>
+              <button type="button" class="tab-btn" data-cat="tts" data-testid="model-tab-tts">语音合成 TTS</button>
+              <button type="button" class="tab-btn" data-cat="image" data-testid="model-tab-image">图像生成 Image</button>
+            </div>
             <div id="hw-models" class="model-list" data-testid="model-manager-list"></div>
           </div>
         </section>
@@ -729,7 +1035,13 @@
       let gatewayUrl = window.location.origin;
       let currentVer = "0.3.19";
       let localWebReady = false;
+      let localWebPollCount = 0;
       let lastModelStatus = null;
+      let lastVoiceStatus = { sttReady: false, ttsReady: false };
+      let currentPolicyResponse = null;
+      let policyDraft = null;
+      let byokClearRequested = false;
+      let activeModelCategory = "all";
       let lastUpdate = null;
       let lastDownloadState = null;
       let updatePollTimer = null;
@@ -739,6 +1051,11 @@
 
       const getStore = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
       const setStore = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+      const esc = (s) => String(s ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
 
       const sysIsZh = (navigator.language || "zh").toLowerCase().startsWith("zh");
       let lang = getStore("wsx_shell_lang", sysIsZh ? "zh" : "en");
@@ -746,8 +1063,43 @@
       let activeView = "home";
 
       const cloudOrigin = () => (cloudRegion === "us" ? "https://app.workspacex.us" : "https://app.workspacex.cn");
-      const activeAppOrigin = () => (localWebReady ? gatewayUrl : cloudOrigin());
-      const openRoute = (route) => { window.location.href = `${activeAppOrigin()}${route}`; };
+      const showLocalWebNotice = (msg) => {
+        $("local-web-notice-text").textContent = msg;
+        $("local-web-notice").classList.add("visible");
+      };
+      const hideLocalWebNotice = () => {
+        $("local-web-notice").classList.remove("visible");
+      };
+
+      const isLocalOnlyPolicy = () => !policyDraft || policyDraft.preset === "local-only";
+
+      // Chat (/chat?guest=1) & Board (/studio/board?guest=1) NEVER silently fall back to stale app.workspacex.cn
+      const openLocalAppRoute = (route, featureLabel) => {
+        if (localWebReady) {
+          window.location.href = `${gatewayUrl}${route}`;
+          return true;
+        }
+        showLocalWebNotice(
+          `内置新版工作台（${featureLabel}）尚未就绪（已阻止跳转至旧版云端 ${cloudOrigin()}）。若桌面端刚启动，请稍候 1–2 秒后点击「重试检测本地工作台」。`,
+        );
+        return false;
+      };
+
+      const openWorkspaceRoute = (route, featureLabel, allowCloudFallback = false) => {
+        if (localWebReady) {
+          window.location.href = `${gatewayUrl}${route}`;
+          return;
+        }
+        if (!allowCloudFallback || isLocalOnlyPolicy()) {
+          showLocalWebNotice(
+            isLocalOnlyPolicy()
+              ? `当前为「A · 纯本地零成本 (local-only)」策略，已阻止跳往外部云端；且内置本地工作台（${featureLabel}）尚未就绪，请点击「重试检测本地工作台」。`
+              : `内置本地工作台（${featureLabel}）尚未就绪，请先重试检测本地工作台。`,
+          );
+          return;
+        }
+        window.location.href = `${cloudOrigin()}${route}`;
+      };
 
       const formatBytes = (bytes) => {
         const n = Number(bytes || 0);
@@ -766,10 +1118,10 @@
       const VIEW_TITLES = {
         home: ["欢迎使用 WorkspaceX", "Welcome to WorkspaceX"],
         chat: ["本地 AI 对话（免登录）", "Local AI Chat (No Sign-In)"],
-        rec: ["实时录音与逐字稿（免登录）", "Live Recording & Transcript (No Sign-In)"],
+        rec: ["实时录音与离线转写（免登录）", "Live Offline Recording & STT"],
         "digital-human": ["AI 数字人（免登录本地互动）", "AI Digital Human (Local)"],
         skills: ["Skills 本地技能库（免登录）", "Local Skills & MCP Tools"],
-        models: ["本地模型管理（断点续传）", "Local Model Manager (Resumable)"],
+        models: ["本地模型管理 & 路由策略", "Multimodal Models & Routing Policy"],
       };
 
       const switchView = (view) => {
@@ -778,21 +1130,50 @@
         document.querySelectorAll(".nav-btn[data-view]").forEach((btn) => btn.classList.toggle("active", btn.dataset.view === view));
         const pair = VIEW_TITLES[view] || VIEW_TITLES.home;
         $("topbar-title").textContent = lang === "en" ? pair[1] : pair[0];
+        if (view === "rec" || view === "digital-human") void checkVoiceStatus();
+      };
+
+      const openChatEntry = () => {
+        if (localWebReady) {
+          openLocalAppRoute("/chat?guest=1", "AI 对话");
+        } else {
+          switchView("chat");
+        }
       };
 
       document.querySelectorAll(".nav-btn[data-view]").forEach((btn) => {
-        btn.addEventListener("click", () => switchView(btn.dataset.view));
+        btn.addEventListener("click", () => {
+          if (btn.dataset.view === "chat") openChatEntry();
+          else switchView(btn.dataset.view);
+        });
       });
       document.querySelectorAll("[data-jump]").forEach((btn) => {
-        btn.addEventListener("click", () => switchView(btn.dataset.jump));
+        btn.addEventListener("click", () => {
+          if (btn.dataset.jump === "chat") openChatEntry();
+          else switchView(btn.dataset.jump);
+        });
       });
+
       $("home-goto-models-btn").onclick = () => switchView("models");
-      $("open-cloud-board").onclick = () => openRoute("/studio/board?guest=1");
-      $("open-cloud-3d").onclick = () => openRoute("/workspace/messages?view=3d&guest=1");
-      $("open-cloud-aidt").onclick = () => openRoute("/aidt?guest=1");
-      $("open-cloud-dh-btn").onclick = () => openRoute("/workspace/messages?view=3d&guest=1");
-      $("open-cloud-skills-btn").onclick = () => openRoute("/skills");
-      $("login-btn").onclick = () => openRoute("/login");
+      $("open-full-web-chat-btn").onclick = () => openLocalAppRoute("/chat?guest=1", "AI 对话");
+      $("open-cloud-board").onclick = () => openLocalAppRoute("/studio/board?guest=1", "无限白板");
+      $("open-cloud-3d").onclick = () => openWorkspaceRoute("/workspace/messages?view=3d&guest=1", "3D 会议空间", true);
+      $("open-cloud-aidt").onclick = () => openWorkspaceRoute("/aidt?guest=1", "AIDT 创新工作台", true);
+      $("open-cloud-dh-btn").onclick = () => openWorkspaceRoute("/workspace/messages?view=3d&guest=1", "3D 会议数字人", true);
+      $("open-cloud-skills-btn").onclick = () => openWorkspaceRoute("/skills", "技能市场", true);
+      $("login-btn").onclick = () => {
+        if (localWebReady) window.location.href = `${gatewayUrl}/login`;
+        else window.location.href = `${cloudOrigin()}/login`;
+      };
+      $("local-web-dismiss-btn").onclick = hideLocalWebNotice;
+      $("local-web-retry-btn").onclick = async () => {
+        await checkLocalWeb();
+        if (localWebReady) {
+          hideLocalWebNotice();
+        } else {
+          showLocalWebNotice("仍未检测到内置 apps/web 服务就绪；当前所有本地免登录功能（本地模型、录音转写、数字人、Skills、路由策略）均可正常使用。");
+        }
+      };
 
       // --- Language & Region ---
       const syncRegionAndLang = () => {
@@ -800,9 +1181,11 @@
         $("lang-btn").textContent = lang === "zh" ? "EN" : "中文";
         $("region-btn").textContent = cloudRegion === "us" ? "国际区 US" : "中国区 CN";
         $("runtime-hint").textContent = localWebReady
-          ? `● 本地 Rust 引擎与完整工作台已就绪（${gatewayUrl}）`
-          : `● 本地 Rust 引擎已就绪（${gatewayUrl}）· 在线协作源：${cloudOrigin()}`;
-        switchView(activeView);
+          ? `● 本地 Rust 引擎与新版工作台已就绪（${gatewayUrl}）`
+          : `● 本地 Rust 引擎已就绪（${gatewayUrl}）· 策略：${policyDraft?.preset || "local-only"}`;
+        $("open-full-web-chat-btn").style.display = localWebReady ? "inline-flex" : "none";
+        const pair = VIEW_TITLES[activeView] || VIEW_TITLES.home;
+        $("topbar-title").textContent = lang === "en" ? pair[1] : pair[0];
       };
 
       $("lang-btn").onclick = () => {
@@ -833,7 +1216,7 @@
       }
       $("ver").textContent = `v${currentVer}`;
 
-      // --- Auto Updater (Tauri IPC first, Gateway fallback) ---
+      // --- Auto Updater ---
       const stopUpdatePoll = () => {
         updatePollInFlight = false;
         updatePollErrorCount = 0;
@@ -1050,7 +1433,261 @@
         renderUpdate(manual);
       };
 
-      // --- AIDT-Style Resumable Model Manager ---
+      // --- A/B/C/D Routing Policy UI ---
+      const PRESET_META = {
+        "local-only": { label: "A · 纯本地零成本", cls: "ok" },
+        "hybrid-cn": { label: "B · 国内均衡优选", cls: "warn" },
+        "hybrid-flagship": { label: "C · 全球旗舰智能", cls: "flagship" },
+        custom: { label: "D · 专家自定义", cls: "" },
+      };
+
+      const SLOT_META = [
+        { id: "chat.fast", title: "快速对话", hint: "轻量文本回复与摘要" },
+        { id: "chat.reasoning", title: "深度推理与 Agent", hint: "复杂推理、规划与 Skills 调用" },
+        { id: "audio.asr", title: "语音识别 & 播报", hint: "实时 STT（SenseVoice）+ TTS 音色" },
+        { id: "embedding", title: "知识库向量检索", hint: "本地文档与白板语义索引" },
+        { id: "vision.ocr", title: "视觉理解与 OCR", hint: "图片与文档版面识别" },
+        { id: "image.generate", title: "图像生成与草图", hint: "本地 FLUX.2 或云端生图" },
+      ];
+
+      const COST_TIERS = {
+        free: { badge: "本机免费", cls: "ok" },
+        standard: { badge: "标准计费 1x-2x", cls: "warn" },
+        flagship: { badge: "旗舰计费 8x-15x", cls: "flagship" },
+      };
+
+      const defaultPolicyFallback = () => ({
+        version: 1,
+        preset: "local-only",
+        slots: {
+          "chat.fast": { target: "local", modelId: "qwen3.5:4b", costTier: "free", costBadge: "本机免费", fallbackToLocal: true, fallbackToCloud: false },
+          "chat.reasoning": { target: "local", modelId: "qwen3.5:9b", costTier: "free", costBadge: "本机免费", fallbackToLocal: true, fallbackToCloud: false },
+          "audio.asr": { target: "local", modelId: "sensevoice-small-int8", costTier: "free", costBadge: "本机免费", fallbackToLocal: true, fallbackToCloud: false, ttsModel: "qwen3-tts-q5-k" },
+          "embedding": { target: "local", modelId: "qwen3-embedding:0.6b", costTier: "free", costBadge: "本机免费", fallbackToLocal: true, fallbackToCloud: false },
+          "vision.ocr": { target: "local", modelId: "qwen3.5:4b", costTier: "free", costBadge: "本机免费", fallbackToLocal: true, fallbackToCloud: false },
+          "image.generate": { target: "local", modelId: "flux2-klein-4b", costTier: "free", costBadge: "本机免费", fallbackToLocal: true, fallbackToCloud: false },
+        },
+        byok: { enabled: false, provider: "openai", endpoint: null, model: null, apiKeyConfigured: false, apiKeyMasked: null },
+        budget: { limitTokens: null, usedTokens: 0, resetMonth: "", autoDowngradeToLocal: true },
+        privacyLock: { lockLocalAttachments: true, blockCloudForSensitiveDocs: true },
+        fallbackRules: { onLocalUnavailable: "fail", onCloudUnavailable: "fallback-local", requireCloudAuthorization: true },
+      });
+
+      const renderPolicyUI = () => {
+        if (!policyDraft) return;
+        const p = policyDraft;
+        const pm = PRESET_META[p.preset] || PRESET_META["local-only"];
+        const topPill = $("policy-mode-pill");
+        topPill.textContent = pm.label;
+        topPill.className = `status-pill ${pm.cls}`;
+
+        document.querySelectorAll("#policy-presets .preset-card").forEach((btn) => {
+          btn.classList.toggle("active", btn.dataset.preset === p.preset);
+        });
+
+        const slotsContainer = $("policy-slots");
+        slotsContainer.innerHTML = "";
+        for (const meta of SLOT_META) {
+          const s = p.slots?.[meta.id] || { target: "local", modelId: "", costTier: "free", costBadge: "本机免费", fallbackToLocal: true, fallbackToCloud: false };
+          const tierInfo = COST_TIERS[s.costTier] || COST_TIERS.free;
+          const badgeText = s.costBadge || tierInfo.badge;
+
+          const card = document.createElement("div");
+          card.className = "slot-card";
+          card.dataset.testid = `policy-slot-${meta.id}`;
+          card.innerHTML = `
+            <div class="slot-head">
+              <div>
+                <div class="slot-name">${esc(meta.title)}</div>
+                <div class="slot-code">${esc(meta.id)} · ${esc(meta.hint)}</div>
+              </div>
+              <span class="status-pill ${esc(tierInfo.cls)}" data-testid="slot-badge-${esc(meta.id)}">${esc(badgeText)}</span>
+            </div>
+            <div class="slot-fields">
+              <select class="select-ctrl" data-slot-field="target" data-slot-id="${esc(meta.id)}" data-testid="slot-target-${esc(meta.id)}">
+                <option value="local" ${s.target === "local" ? "selected" : ""}>本机 (local)</option>
+                <option value="cloud" ${s.target === "cloud" ? "selected" : ""}>云端 (cloud)</option>
+                <option value="private" ${s.target === "private" ? "selected" : ""}>私有 (private)</option>
+              </select>
+              <select class="select-ctrl" data-slot-field="costTier" data-slot-id="${esc(meta.id)}" data-testid="slot-cost-${esc(meta.id)}">
+                <option value="free" ${s.costTier === "free" ? "selected" : ""}>本机免费 (free)</option>
+                <option value="standard" ${s.costTier === "standard" ? "selected" : ""}>标准计费 1x-2x</option>
+                <option value="flagship" ${s.costTier === "flagship" ? "selected" : ""}>旗舰计费 8x-15x</option>
+              </select>
+              <input class="input-ctrl full-span" type="text" value="${esc(s.modelId || "")}" data-slot-field="modelId" data-slot-id="${esc(meta.id)}" data-testid="slot-model-${esc(meta.id)}" placeholder="模型 ID" />
+              ${meta.id === "audio.asr" ? `<input class="input-ctrl full-span" type="text" value="${esc(s.ttsModel || "qwen3-tts-q5-k")}" data-slot-field="ttsModel" data-slot-id="${esc(meta.id)}" placeholder="TTS 模型 (默认 qwen3-tts-q5-k)" />` : ""}
+            </div>
+          `;
+
+          card.querySelectorAll("[data-slot-field]").forEach((el) => {
+            el.addEventListener("change", () => {
+              const sid = el.dataset.slotId;
+              const field = el.dataset.slotField;
+              const slotObj = policyDraft.slots[sid] || (policyDraft.slots[sid] = { ...s });
+              slotObj[field] = el.value;
+              if (field === "costTier") {
+                slotObj.costBadge = (COST_TIERS[el.value] || COST_TIERS.free).badge;
+              }
+              if (field === "target" && el.value !== "local" && policyDraft.preset === "local-only") {
+                policyDraft.preset = "custom";
+                if (slotObj.costTier === "free") {
+                  slotObj.costTier = "standard";
+                  slotObj.costBadge = COST_TIERS.standard.badge;
+                }
+              } else if (policyDraft.preset !== "custom" && (field === "target" || field === "modelId" || field === "costTier")) {
+                policyDraft.preset = "custom";
+              }
+              renderPolicyUI();
+            });
+          });
+          slotsContainer.appendChild(card);
+        }
+
+        const byok = p.byok || {};
+        $("policy-byok-enabled").checked = Boolean(byok.enabled);
+        $("policy-byok-provider").value = byok.provider || "openai";
+        $("policy-byok-endpoint").value = byok.endpoint || "";
+        $("policy-byok-model").value = byok.model || "";
+        $("policy-byok-apikey").value = "";
+        if (byokClearRequested) {
+          $("policy-byok-mask-hint").textContent = "将在保存后清除已存 API Key";
+        } else if (byok.apiKeyConfigured) {
+          $("policy-byok-mask-hint").textContent = `已安全配置：${byok.apiKeyMasked || "****"}（留空保持不变）`;
+        } else {
+          $("policy-byok-mask-hint").textContent = "尚未配置 API Key";
+        }
+
+        const budget = p.budget || {};
+        $("policy-budget-limit").value = budget.limitTokens !== null && budget.limitTokens !== undefined ? String(budget.limitTokens) : "";
+        const used = Number(budget.usedTokens || 0);
+        const limit = budget.limitTokens ? Number(budget.limitTokens) : 0;
+        const pct = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0;
+        $("policy-budget-bar").style.width = `${pct}%`;
+        $("policy-budget-used").textContent = limit > 0
+          ? `本月已用：${used.toLocaleString()} / ${limit.toLocaleString()} Tokens (${pct}%)`
+          : `本月已用：${used.toLocaleString()} Tokens（不限额）`;
+        $("policy-budget-month").textContent = budget.resetMonth ? `周期 ${budget.resetMonth}` : "";
+        $("policy-budget-autodowngrade").checked = budget.autoDowngradeToLocal !== false;
+
+        const priv = p.privacyLock || {};
+        $("policy-privacy-attachments").checked = priv.lockLocalAttachments !== false;
+        $("policy-privacy-sensitive").checked = priv.blockCloudForSensitiveDocs !== false;
+
+        const fb = p.fallbackRules || {};
+        $("policy-fb-local").value = fb.onLocalUnavailable || "fail";
+        $("policy-fb-cloud").value = fb.onCloudUnavailable || "fallback-local";
+        $("policy-fb-auth").checked = fb.requireCloudAuthorization !== false;
+
+        syncRegionAndLang();
+      };
+
+      const fetchPolicy = async () => {
+        try {
+          const data = await fetch(`${gatewayUrl}/v1/runtime/policy`, { cache: "no-store" }).then((r) => r.json());
+          currentPolicyResponse = data;
+          if (data?.policy) {
+            policyDraft = structuredClone(data.policy);
+            byokClearRequested = false;
+            $("policy-save-status").textContent = "已同步本机策略";
+            $("policy-save-status").className = "status-pill ok";
+          } else {
+            policyDraft = defaultPolicyFallback();
+          }
+        } catch {
+          policyDraft = policyDraft || defaultPolicyFallback();
+          $("policy-save-status").textContent = "使用默认本地策略";
+          $("policy-save-status").className = "status-pill warn";
+        }
+        renderPolicyUI();
+      };
+
+      const savePolicy = async (payloadOverride = null) => {
+        const statusEl = $("policy-save-status");
+        statusEl.textContent = "保存中…";
+        statusEl.className = "status-pill warn";
+
+        let payload = payloadOverride;
+        if (!payload) {
+          const limitRaw = $("policy-budget-limit").value.trim();
+          const limitTokens = limitRaw === "" ? null : Math.max(0, Math.floor(Number(limitRaw)));
+          const apiKeyRaw = $("policy-byok-apikey").value.trim();
+          const byokPayload = {
+            enabled: $("policy-byok-enabled").checked,
+            provider: $("policy-byok-provider").value || "openai",
+            endpoint: $("policy-byok-endpoint").value.trim() || null,
+            model: $("policy-byok-model").value.trim() || null,
+            clearApiKey: byokClearRequested,
+          };
+          if (apiKeyRaw) byokPayload.apiKey = apiKeyRaw;
+
+          let presetToSave = policyDraft.preset || "local-only";
+          const onLocalUnavailable = $("policy-fb-local").value || "fail";
+          if (presetToSave === "local-only" && onLocalUnavailable === "fallback-cloud") {
+            presetToSave = "custom";
+          }
+
+          payload = {
+            preset: presetToSave,
+            byok: byokPayload,
+            budget: {
+              limitTokens: Number.isFinite(limitTokens) ? limitTokens : null,
+              autoDowngradeToLocal: $("policy-budget-autodowngrade").checked,
+            },
+            privacyLock: {
+              lockLocalAttachments: $("policy-privacy-attachments").checked,
+              blockCloudForSensitiveDocs: $("policy-privacy-sensitive").checked,
+            },
+            fallbackRules: {
+              onLocalUnavailable,
+              onCloudUnavailable: $("policy-fb-cloud").value || "fallback-local",
+              requireCloudAuthorization: $("policy-fb-auth").checked,
+            },
+          };
+          if (presetToSave === "custom" && policyDraft?.slots) {
+            payload.slots = policyDraft.slots;
+          }
+        }
+
+        try {
+          const res = await fetch(`${gatewayUrl}/v1/runtime/policy`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          const data = await res.json().catch(() => ({ ok: false, error: `HTTP ${res.status}` }));
+          if (res.ok && data?.ok && data?.policy) {
+            currentPolicyResponse = data;
+            policyDraft = structuredClone(data.policy);
+            byokClearRequested = false;
+            $("policy-byok-apikey").value = "";
+            statusEl.textContent = "✓ 策略已持久化保存";
+            statusEl.className = "status-pill ok";
+            renderPolicyUI();
+          } else {
+            statusEl.textContent = `保存失败：${data?.error || `HTTP ${res.status}`}`;
+            statusEl.className = "status-pill err";
+          }
+        } catch (err) {
+          statusEl.textContent = `请求失败：${String(err)}`;
+          statusEl.className = "status-pill err";
+        }
+      };
+
+      document.querySelectorAll("#policy-presets .preset-card").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const preset = btn.dataset.preset;
+          if (!preset) return;
+          void savePolicy({ preset });
+        });
+      });
+      $("policy-byok-clear-btn").onclick = () => {
+        byokClearRequested = true;
+        $("policy-byok-apikey").value = "";
+        renderPolicyUI();
+      };
+      $("policy-save-btn").onclick = () => void savePolicy();
+
+      // --- Multimodal Resumable Model Manager ---
       const stopModelPullPoll = () => {
         if (modelPullPollTimer) { clearInterval(modelPullPollTimer); modelPullPollTimer = null; }
       };
@@ -1062,6 +1699,7 @@
             const data = await fetch(`${gatewayUrl}/_core/models/pull/status`, { cache: "no-store" }).then((r) => r.json());
             if (!lastModelStatus) return;
             lastModelStatus.pulls = data.pulls || {};
+            if (Array.isArray(data.catalog)) lastModelStatus.catalog = data.catalog;
             renderModels();
             const anyActive = Object.values(lastModelStatus.pulls).some((p) => p.status === "downloading");
             if (!anyActive) {
@@ -1071,7 +1709,7 @@
           } catch {
             stopModelPullPoll();
           }
-        }, 400);
+        }, 450);
       };
 
       const startOrResumeModelPull = async (modelId) => {
@@ -1129,21 +1767,78 @@
         openExternalUrl(isWin ? "https://ollama.com/download/windows" : "https://ollama.com/download/mac");
       };
 
-      const buildModelCard = (rec, installedList, pullsMap, ollamaRunning) => {
-        const hasIt = installedList.some((m) => m === rec.id || m.startsWith(rec.id));
-        const pull = pullsMap[rec.id] || null;
-        const isDownloading = pull?.status === "downloading";
-        const isPaused = !hasIt && !isDownloading && (pull?.status === "paused" || (pull?.status === "error" && pull?.resumable));
+      document.querySelectorAll("#model-category-tabs .tab-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          activeModelCategory = btn.dataset.cat || "all";
+          document.querySelectorAll("#model-category-tabs .tab-btn").forEach((b) => {
+            b.classList.toggle("active", b === btn);
+          });
+          renderModels();
+        });
+      });
+
+      const normalizeCatalogList = (st) => {
+        if (Array.isArray(st.catalog) && st.catalog.length > 0) return st.catalog;
+        const installed = Array.isArray(st.models) ? st.models : [];
+        const recs = Array.isArray(st.hardware?.recommended_models) ? st.hardware.recommended_models : [];
+        const pulls = st.pulls || {};
+        return recs.map((r) => {
+          const isOllama = !["sensevoice-small-int8", "qwen3-tts-q5-k", "flux2-klein-4b"].includes(r.id);
+          const cat = r.role === "chat" ? "llm" : (r.role || "llm");
+          const pull = pulls[r.id];
+          const hasIt = isOllama
+            ? installed.some((m) => m === r.id || m.startsWith(r.id))
+            : pull?.status === "installed";
+          return {
+            id: r.id,
+            name: r.id,
+            category: cat,
+            categoryLabel: cat === "stt" ? "语音识别 (STT)" : cat === "tts" ? "语音合成 (TTS)" : cat === "image" ? "图像生成 (Image)" : cat === "embedding" ? "知识库向量" : "文本大模型",
+            provider: isOllama ? "ollama" : "hf-repo",
+            description: lang === "en" ? (r.reason_en || r.reason_zh) : (r.reason_zh || r.reason_en),
+            sizeLabel: r.size || "",
+            hardwareRecommended: true,
+            installed: hasIt,
+            status: hasIt ? "installed" : (pull?.status || "idle"),
+            downloadedBytes: pull?.downloaded_bytes || 0,
+            totalBytes: pull?.total_bytes || 0,
+            percent: pull?.percent || 0,
+            speedBps: pull?.speed_bps || 0,
+            currentFile: pull?.message || "",
+            resumable: Boolean(pull?.resumable),
+            error: pull?.error || null,
+          };
+        });
+      };
+
+      const buildCatalogCard = (item, pullsMap, ollamaRunning) => {
+        const pull = pullsMap[item.id] || null;
+        const status = pull?.status || item.status || (item.installed ? "installed" : "idle");
+        const hasIt = Boolean(item.installed || status === "installed");
+        const isDownloading = status === "downloading";
+        const isResumable = !hasIt && !isDownloading && (status === "paused" || item.resumable || (status === "error" && pull?.resumable));
+        const isOllama = item.provider === "ollama";
+        const requiresOllamaDisabled = isOllama && !ollamaRunning;
 
         const row = document.createElement("div");
         row.className = "model-row";
+        row.dataset.testid = `model-card-${item.id}`;
+        row.dataset.category = item.category || "llm";
 
         const top = document.createElement("div");
         top.className = "model-row-top";
 
         const info = document.createElement("div");
-        const reason = lang === "en" ? rec.reason_en : rec.reason_zh;
-        info.innerHTML = `<div class="model-title">${rec.id} <span style="color:var(--muted);font-weight:500;">(${rec.size})</span></div><div class="model-sub">${reason}</div>`;
+        info.style.flex = "1";
+        info.innerHTML = `
+          <div class="model-title">
+            <span>${esc(item.name || item.id)}</span>
+            ${item.name && item.name !== item.id ? `<code style="font-size:11px;color:var(--muted);font-weight:500;">${esc(item.id)}</code>` : ""}
+            ${item.sizeLabel ? `<span style="color:var(--muted);font-weight:500;">(${esc(item.sizeLabel)})</span>` : ""}
+            ${item.categoryLabel ? `<span class="status-pill">${esc(item.categoryLabel)}</span>` : ""}
+            ${item.hardwareRecommended ? `<span class="status-pill ok">本机推荐</span>` : ""}
+          </div>
+          <div class="model-sub">${esc(item.description || "")}</div>`;
         top.appendChild(info);
 
         const actions = document.createElement("div");
@@ -1159,41 +1854,46 @@
           pauseBtn.type = "button";
           pauseBtn.className = "btn";
           pauseBtn.textContent = "⏸ 暂停（保留断点）";
-          pauseBtn.onclick = () => pauseModelPull(rec.id);
+          pauseBtn.onclick = () => pauseModelPull(item.id);
           actions.appendChild(pauseBtn);
-        } else if (isPaused) {
+        } else if (isResumable) {
           const resumeBtn = document.createElement("button");
           resumeBtn.type = "button";
           resumeBtn.className = "btn btn-primary";
           resumeBtn.textContent = "▶ 断点续传";
-          resumeBtn.disabled = !ollamaRunning;
-          resumeBtn.onclick = () => startOrResumeModelPull(rec.id);
+          resumeBtn.disabled = requiresOllamaDisabled;
+          resumeBtn.onclick = () => startOrResumeModelPull(item.id);
           actions.appendChild(resumeBtn);
         } else {
           const dlBtn = document.createElement("button");
           dlBtn.type = "button";
           dlBtn.className = "btn btn-primary";
-          dlBtn.textContent = `⬇ 下载 ${rec.id}`;
-          dlBtn.disabled = !ollamaRunning;
-          dlBtn.onclick = () => startOrResumeModelPull(rec.id);
+          dlBtn.textContent = `⬇ 下载 ${item.id}`;
+          dlBtn.disabled = requiresOllamaDisabled;
+          dlBtn.onclick = () => startOrResumeModelPull(item.id);
           actions.appendChild(dlBtn);
         }
         top.appendChild(actions);
         row.appendChild(top);
 
-        if (!hasIt && pull && (isDownloading || isPaused || pull.status === "error")) {
+        const dlBytes = Number(pull?.downloaded_bytes ?? item.downloadedBytes ?? 0);
+        const totBytes = Number(pull?.total_bytes ?? item.totalBytes ?? 0);
+        const pct = Math.max(0, Math.min(100, Number(pull?.percent ?? item.percent ?? 0)));
+        const speedBps = Number(pull?.speed_bps ?? item.speedBps ?? 0);
+        const msg = pull?.error || item.error || pull?.message || item.currentFile || "";
+
+        if (!hasIt && (isDownloading || isResumable || status === "error" || dlBytes > 0)) {
           const wrap = document.createElement("div");
           wrap.className = "progress-wrap visible";
-          const pct = Math.max(0, Math.min(100, Number(pull.percent || 0)));
-          const speedText = pull.speed_bps > 0 ? ` · ${formatBytes(pull.speed_bps)}/s` : "";
-          const bytesText = pull.total_bytes > 0
-            ? `${formatBytes(pull.downloaded_bytes)} / ${formatBytes(pull.total_bytes)} (${pct}%)${speedText}`
-            : (pull.message || "准备中…");
+          const speedText = speedBps > 0 ? ` · ${formatBytes(speedBps)}/s` : "";
+          const bytesText = totBytes > 0
+            ? `${formatBytes(dlBytes)} / ${formatBytes(totBytes)} (${pct}%)${speedText}`
+            : (msg || "准备中…");
           wrap.innerHTML = `
             <div class="progress-track"><div class="progress-bar" style="width:${pct}%;"></div></div>
             <div class="progress-meta">
-              <span>${pull.status === "paused" ? "已暂停 · 支持断点续传" : (pull.error || pull.message || "下载中…")}</span>
-              <span>${bytesText}</span>
+              <span>${status === "paused" ? "已暂停 · 支持断点续传" : esc(msg || "下载中…")}</span>
+              <span>${esc(bytesText)}</span>
             </div>`;
           row.appendChild(wrap);
         }
@@ -1205,15 +1905,16 @@
         const st = lastModelStatus;
         const hw = st.hardware || { chip: "Local CPU", ram_gb: 16, recommended_models: [] };
         const installed = Array.isArray(st.models) ? st.models : [];
-        const recs = Array.isArray(hw.recommended_models) ? hw.recommended_models : [];
+        const catalog = normalizeCatalogList(st);
         const pulls = st.pulls || {};
-        const allReady = st.ollama_running && recs.length > 0 && recs.every((r) => installed.some((m) => m === r.id || m.startsWith(r.id.split(":")[0])));
+        const recs = catalog.filter((c) => c.hardwareRecommended || c.recommended);
+        const allReady = st.ollama_running && catalog.some((c) => c.category === "llm" && c.installed);
 
         const summaryText = st.ollama_running
           ? (allReady
-              ? `✅ 本机配置：${hw.chip} · ${hw.ram_gb} GB 内存（推荐模型已就绪，可直接免登录对话）`
-              : `🧠 本机配置：${hw.chip} · ${hw.ram_gb} GB 内存（Ollama 已运行 · 推荐下载以下模型，支持断点续传）`)
-          : `⚠️ 本机配置：${hw.chip} · ${hw.ram_gb} GB 内存（未检测到运行中的本地 Ollama，可一键启动或先使用免登录录音）`;
+              ? `✅ 本机配置：${hw.chip} · ${hw.ram_gb} GB 内存（本地模型与多模态管理已就绪）`
+              : `🧠 本机配置：${hw.chip} · ${hw.ram_gb} GB 内存（Ollama 已运行 · 支持文本/STT/TTS/生图多模态断点续传下载）`)
+          : `⚠️ 本机配置：${hw.chip} · ${hw.ram_gb} GB 内存（Ollama 未启动；STT/TTS/生图包可直接下载，文本大模型需启动 Ollama）`;
 
         $("hw-summary").textContent = summaryText;
         $("models-hw-detail").textContent = summaryText;
@@ -1224,26 +1925,35 @@
         const banner = $("models-ollama-banner");
         if (!st.ollama_running) {
           banner.style.display = "block";
-          banner.textContent = "本地大模型由 Ollama 引擎驱动：如果已安装请点击「一键启动本地 Ollama」，未安装可点击「下载 Ollama」后刷新检测。";
+          banner.textContent = "文本大模型与向量模型由本地 Ollama 驱动（点击「一键启动本地 Ollama」）；SenseVoice 语音识别、Qwen3-TTS 语音合成与 FLUX.2 图像模型可直接点击下载。";
         } else {
           banner.style.display = "none";
         }
 
+        const filteredCatalog = catalog.filter((item) => {
+          if (activeModelCategory === "all") return true;
+          if (activeModelCategory === "llm_embedding") return item.category === "llm" || item.category === "embedding";
+          return item.category === activeModelCategory;
+        });
+
         const fullList = $("hw-models");
         fullList.innerHTML = "";
+        for (const item of filteredCatalog) {
+          fullList.appendChild(buildCatalogCard(item, pulls, st.ollama_running));
+        }
+
         const homePreview = $("home-model-preview");
         homePreview.innerHTML = "";
-
-        for (const rec of recs) {
-          fullList.appendChild(buildModelCard(rec, installed, pulls, st.ollama_running));
-          homePreview.appendChild(buildModelCard(rec, installed, pulls, st.ollama_running));
+        for (const item of recs.slice(0, 5)) {
+          homePreview.appendChild(buildCatalogCard(item, pulls, st.ollama_running));
         }
 
         // Sync Chat model selector
         const sel = $("chat-model-select");
         const prevVal = sel.value;
         sel.innerHTML = "";
-        const options = installed.length > 0 ? installed : recs.filter((r) => r.role === "chat").map((r) => r.id);
+        const llmCatalog = catalog.filter((c) => c.category === "llm").map((c) => c.ollamaModel || c.id);
+        const options = installed.length > 0 ? installed : (llmCatalog.length > 0 ? llmCatalog : ["qwen3.5:4b"]);
         for (const m of options) {
           const opt = document.createElement("option");
           opt.value = m;
@@ -1256,6 +1966,9 @@
       const checkModels = async () => {
         try {
           lastModelStatus = await fetch(`${gatewayUrl}/_core/models/status`, { cache: "no-store" }).then((r) => r.json());
+          if (lastModelStatus?.voice) {
+            lastVoiceStatus = lastModelStatus.voice;
+          }
           renderModels();
           if (Object.values(lastModelStatus?.pulls || {}).some((p) => p.status === "downloading")) {
             startModelPullPoll();
@@ -1263,7 +1976,32 @@
         } catch {}
       };
 
-      // --- Built-in Zero-Login Local AI Chat ---
+      const checkVoiceStatus = async () => {
+        try {
+          const vs = await fetch(`${gatewayUrl}/_core/voice/status`, { cache: "no-store" }).then((r) => r.json());
+          if (vs && typeof vs === "object") lastVoiceStatus = vs;
+        } catch {
+          lastVoiceStatus = { sttReady: false, ttsReady: false };
+        }
+        const recPill = $("rec-engine-pill");
+        if (lastVoiceStatus.sttReady) {
+          recPill.textContent = `✓ ${lastVoiceStatus.sttEngine || "SenseVoice-Small INT8"} 已就绪`;
+          recPill.className = "status-pill ok";
+        } else {
+          recPill.textContent = "SenseVoice 未安装（可在模型管理下载）";
+          recPill.className = "status-pill warn";
+        }
+        const dhPill = $("dh-voice-pill");
+        if (lastVoiceStatus.ttsReady) {
+          dhPill.textContent = `✓ ${lastVoiceStatus.ttsEngine || "Qwen3-TTS"} 已就绪`;
+          dhPill.className = "status-pill ok";
+        } else {
+          dhPill.textContent = "系统语音回退（可下载 Qwen3-TTS）";
+          dhPill.className = "status-pill";
+        }
+      };
+
+      // --- Built-in Zero-Login Local AI Chat (compatibility fallback when web_upstream absent) ---
       const chatHistory = [
         { role: "assistant", content: "你好！这是 WorkspaceX 免登录本地 AI 对话。你可以直接提问，无需登录账号（由本机 Ollama 驱动）。" },
       ];
@@ -1306,7 +2044,7 @@
           } else {
             chatHistory[chatHistory.length - 1] = {
               role: "assistant",
-              content: `⚠️ 本地模型暂未就绪：${data.error || "请先在「本地模型管理」启动 Ollama 并下载推荐模型（支持断点续传）"}`,
+              content: `⚠️ 本地模型暂未就绪：${data.error || "请先在「本地模型 & 路由策略」启动 Ollama 并下载推荐模型（支持断点续传）"}`,
             };
           }
         } catch (err) {
@@ -1332,14 +2070,63 @@
         renderChat();
       };
 
-      // --- Built-in Zero-Login Local Recording & Live Transcription ---
+      // --- Built-in Zero-Login Offline Recording & SenseVoice 16kHz PCM16 WAV Transcription ---
+      function encodeWav16k(samples, sampleRate) {
+        const targetRate = 16000;
+        const ratio = sampleRate / targetRate;
+        const outLen = Math.max(1, Math.floor(samples.length / ratio));
+        const pcm = new Int16Array(outLen);
+        for (let i = 0; i < outLen; i++) {
+          const idx = Math.min(samples.length - 1, Math.floor(i * ratio));
+          const s = Math.max(-1, Math.min(1, samples[idx]));
+          pcm[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+        }
+        const buffer = new ArrayBuffer(44 + pcm.byteLength);
+        const view = new DataView(buffer);
+        const writeStr = (offset, str) => {
+          for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+        };
+        writeStr(0, "RIFF");
+        view.setUint32(4, 36 + pcm.byteLength, true);
+        writeStr(8, "WAVE");
+        writeStr(12, "fmt ");
+        view.setUint32(16, 16, true);
+        view.setUint16(20, 1, true);
+        view.setUint16(22, 1, true);
+        view.setUint32(24, targetRate, true);
+        view.setUint32(28, targetRate * 2, true);
+        view.setUint16(32, 2, true);
+        view.setUint16(34, 16, true);
+        writeStr(36, "data");
+        view.setUint32(40, pcm.byteLength, true);
+        new Int16Array(buffer, 44).set(pcm);
+        return new Uint8Array(buffer);
+      }
+
+      function bytesToBase64(bytes) {
+        let bin = "";
+        const step = 0x8000;
+        for (let i = 0; i < bytes.length; i += step) {
+          bin += String.fromCharCode(...bytes.subarray(i, i + step));
+        }
+        return btoa(bin);
+      }
+
       let mediaRecorder = null;
       let mediaStream = null;
-      let speechRec = null;
+      let audioCtx = null;
+      let audioSource = null;
+      let audioProcessor = null;
+      let audioMuteGain = null;
       let recChunks = [];
+      let pcmAllChunks = [];
+      let pcmWindowChunks = [];
+      let pcmWindowSamples = 0;
+      let recSampleRate = 48000;
       let recSeconds = 0;
       let recInterval = null;
-      let finalizedTranscript = "";
+      let recActive = false;
+      let sttChain = Promise.resolve();
 
       const formatClock = (sec) => {
         const m = String(Math.floor(sec / 60)).padStart(2, "0");
@@ -1347,121 +2134,196 @@
         return `${m}:${s}`;
       };
 
+      const mergeFloat32 = (list) => {
+        let total = 0;
+        for (const c of list) total += c.length;
+        const out = new Float32Array(total);
+        let off = 0;
+        for (const c of list) {
+          out.set(c, off);
+          off += c.length;
+        }
+        return out;
+      };
+
+      const appendAudioItem = (blob, ext, durationSec) => {
+        const url = URL.createObjectURL(blob);
+        const item = document.createElement("div");
+        item.className = "audio-item";
+        const stamp = new Date().toLocaleTimeString();
+        item.innerHTML = `<div style="font-size:12.5px;font-weight:600;">录音片段 · ${esc(stamp)} (${formatClock(durationSec)})</div>`;
+        const audio = document.createElement("audio");
+        audio.controls = true;
+        audio.src = url;
+        const dl = document.createElement("a");
+        dl.className = "btn";
+        dl.href = url;
+        dl.download = `WorkspaceX-Recording-${Date.now()}.${ext}`;
+        dl.textContent = "下载音频";
+        item.appendChild(audio);
+        item.appendChild(dl);
+        $("rec-audio-list").prepend(item);
+      };
+
+      const enqueueWavTranscribe = (floatSamples, sampleRate, isFinal) => {
+        if (!floatSamples || floatSamples.length < sampleRate * 0.2) return;
+        const wavBytes = encodeWav16k(floatSamples, sampleRate);
+        const b64 = bytesToBase64(wavBytes);
+        sttChain = sttChain.then(async () => {
+          try {
+            const res = await fetch(`${gatewayUrl}/_core/audio/transcribe`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                audio_base64: b64,
+                mime_type: "audio/wav",
+                language: lang === "en" ? "en" : "zh",
+              }),
+            });
+            const tr = await res.json().catch(() => null);
+            if (res.ok && tr?.ok && tr.text && tr.text.trim()) {
+              const cur = $("rec-transcript").value.trim();
+              $("rec-transcript").value = cur ? `${cur}\n${tr.text.trim()}` : tr.text.trim();
+              $("rec-status-text").textContent = isFinal ? "离线语音转写完成 ✓" : "正在录音并实时离线转写 (SenseVoice)…";
+            } else if (tr?.error) {
+              $("rec-status-text").textContent = tr.error;
+            }
+          } catch {}
+        });
+      };
+
       const startRecording = async () => {
         recChunks = [];
+        pcmAllChunks = [];
+        pcmWindowChunks = [];
+        pcmWindowSamples = 0;
         recSeconds = 0;
-        finalizedTranscript = $("rec-transcript").value.trim();
         $("rec-timer").textContent = "00:00";
+        $("rec-level-fill").style.width = "0%";
         $("rec-status-text").textContent = "正在请求麦克风权限…";
 
         try {
-          if (navigator.mediaDevices?.getUserMedia) {
-            mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-            mediaRecorder = new MediaRecorder(mediaStream);
-            mediaRecorder.ondataavailable = (ev) => {
-              if (ev.data && ev.data.size > 0) recChunks.push(ev.data);
-            };
-            mediaRecorder.onstop = async () => {
-              if (recChunks.length > 0) {
-                const blob = new Blob(recChunks, { type: mediaRecorder.mimeType || "audio/webm" });
-                const url = URL.createObjectURL(blob);
-                const item = document.createElement("div");
-                item.className = "audio-item";
-                const stamp = new Date().toLocaleTimeString();
-                item.innerHTML = `<div style="font-size:12.5px;font-weight:600;">录音片段 · ${stamp} (${formatClock(recSeconds)})</div>`;
-                const audio = document.createElement("audio");
-                audio.controls = true;
-                audio.src = url;
-                const dl = document.createElement("a");
-                dl.className = "btn";
-                dl.href = url;
-                dl.download = `WorkspaceX-Recording-${Date.now()}.webm`;
-                dl.textContent = "下载音频";
-                item.appendChild(audio);
-                item.appendChild(dl);
-                $("rec-audio-list").prepend(item);
-
-                // If browser SpeechRecognition produced nothing, try local Rust ASR endpoint /_core/audio/transcribe
-                if (!$("rec-transcript").value.trim()) {
-                  try {
-                    const arrBuf = await blob.arrayBuffer();
-                    const bytes = new Uint8Array(arrBuf);
-                    let bin = "";
-                    for (let i = 0; i < bytes.length; i += 1) bin += String.fromCharCode(bytes[i]);
-                    const res = await fetch(`${gatewayUrl}/_core/audio/transcribe`, {
-                      method: "POST",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({
-                        audio_base64: btoa(bin),
-                        mime_type: blob.type || "audio/webm",
-                        language: lang === "en" ? "en" : "zh",
-                      }),
-                    });
-                    const tr = await res.json().catch(() => null);
-                    if (res.ok && tr?.ok && tr.text) {
-                      $("rec-transcript").value = tr.text;
-                      $("rec-status-text").textContent = "本地语音转写完成 ✓";
-                    } else if (tr?.error) {
-                      $("rec-status-text").textContent = tr.error;
-                    }
-                  } catch {}
-                }
-              }
-              if (mediaStream) {
-                mediaStream.getTracks().forEach((t) => t.stop());
-                mediaStream = null;
-              }
-            };
-            mediaRecorder.start(500);
+          if (!navigator.mediaDevices?.getUserMedia) {
+            throw new Error("当前环境不支持麦克风权限");
           }
+          mediaStream = await navigator.mediaDevices.getUserMedia({
+            audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+          });
 
-          const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-          if (SpeechRecognition) {
-            speechRec = new SpeechRecognition();
-            speechRec.lang = lang === "en" ? "en-US" : "zh-CN";
-            speechRec.continuous = true;
-            speechRec.interimResults = true;
-            speechRec.onresult = (event) => {
-              let interim = "";
-              for (let i = event.resultIndex; i < event.results.length; i += 1) {
-                const text = event.results[i][0].transcript;
-                if (event.results[i].isFinal) {
-                  finalizedTranscript = (finalizedTranscript ? finalizedTranscript + "\n" : "") + text.trim();
-                } else {
-                  interim += text;
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new AudioCtx();
+          if (audioCtx.state === "suspended") {
+            try { await audioCtx.resume(); } catch {}
+          }
+          recSampleRate = audioCtx.sampleRate || 48000;
+          audioSource = audioCtx.createMediaStreamSource(mediaStream);
+          audioProcessor = audioCtx.createScriptProcessor(4096, 1, 1);
+          audioMuteGain = audioCtx.createGain();
+          audioMuteGain.gain.value = 0;
+
+          recActive = true;
+          audioProcessor.onaudioprocess = (ev) => {
+            if (!recActive) return;
+            const input = ev.inputBuffer.getChannelData(0);
+            const copy = new Float32Array(input.length);
+            copy.set(input);
+            pcmAllChunks.push(copy);
+            pcmWindowChunks.push(copy);
+            pcmWindowSamples += copy.length;
+
+            let sum = 0;
+            for (let i = 0; i < input.length; i++) sum += input[i] * input[i];
+            const rms = Math.sqrt(sum / Math.max(1, input.length));
+            $("rec-level-fill").style.width = `${Math.min(100, Math.round(rms * 650))}%`;
+
+            // Flush ~4 seconds of 16kHz WAV to /_core/audio/transcribe for live offline STT
+            if (pcmWindowSamples >= recSampleRate * 4) {
+              const merged = mergeFloat32(pcmWindowChunks);
+              pcmWindowChunks = [];
+              pcmWindowSamples = 0;
+              enqueueWavTranscribe(merged, recSampleRate, false);
+            }
+          };
+
+          audioSource.connect(audioProcessor);
+          audioProcessor.connect(audioMuteGain);
+          audioMuteGain.connect(audioCtx.destination);
+
+          if (typeof MediaRecorder !== "undefined") {
+            try {
+              mediaRecorder = new MediaRecorder(mediaStream);
+              mediaRecorder.ondataavailable = (ev) => {
+                if (ev.data && ev.data.size > 0) recChunks.push(ev.data);
+              };
+              mediaRecorder.onstop = () => {
+                if (recChunks.length > 0) {
+                  const blob = new Blob(recChunks, { type: mediaRecorder.mimeType || "audio/webm" });
+                  appendAudioItem(blob, "webm", recSeconds);
                 }
-              }
-              $("rec-transcript").value = finalizedTranscript + (interim ? `\n${interim}` : "");
-            };
-            speechRec.onerror = () => {};
-            speechRec.start();
+              };
+              mediaRecorder.start(500);
+            } catch {
+              mediaRecorder = null;
+            }
           }
 
           $("rec-dot").classList.add("live");
           $("rec-start-btn").disabled = true;
           $("rec-stop-btn").disabled = false;
-          $("rec-status-text").textContent = SpeechRecognition
-            ? "正在录音并实时转写…"
-            : "正在本地录音（当前环境不支持内置语音识别，停止后可回放/下载音频）";
+          $("rec-status-text").textContent = lastVoiceStatus.sttReady
+            ? "正在录音并实时离线转写 (SenseVoice 16kHz WAV)…"
+            : "正在采集 16kHz PCM16 音频（可在模型管理下载 SenseVoice 离线转写）…";
           recInterval = setInterval(() => {
             recSeconds += 1;
             $("rec-timer").textContent = formatClock(recSeconds);
           }, 1000);
         } catch (err) {
+          recActive = false;
           $("rec-status-text").textContent = `无法启动麦克风：${err?.message || String(err)}`;
         }
       };
 
       const stopRecording = () => {
+        recActive = false;
         if (recInterval) { clearInterval(recInterval); recInterval = null; }
-        if (speechRec) { try { speechRec.stop(); } catch {} speechRec = null; }
+        if (audioProcessor) {
+          try { audioProcessor.onaudioprocess = null; audioProcessor.disconnect(); } catch {}
+          audioProcessor = null;
+        }
+        if (audioSource) { try { audioSource.disconnect(); } catch {} audioSource = null; }
+        if (audioMuteGain) { try { audioMuteGain.disconnect(); } catch {} audioMuteGain = null; }
+        if (audioCtx && audioCtx.state !== "closed") {
+          void audioCtx.close().catch(() => {});
+          audioCtx = null;
+        }
+
+        const tail = pcmWindowChunks.length > 0 ? mergeFloat32(pcmWindowChunks) : null;
+        pcmWindowChunks = [];
+        pcmWindowSamples = 0;
+
         if (mediaRecorder && mediaRecorder.state !== "inactive") {
           try { mediaRecorder.stop(); } catch {}
+        } else if (pcmAllChunks.length > 0) {
+          const wav = encodeWav16k(mergeFloat32(pcmAllChunks), recSampleRate);
+          appendAudioItem(new Blob([wav], { type: "audio/wav" }), "wav", recSeconds);
         }
+
+        if (mediaStream) {
+          mediaStream.getTracks().forEach((t) => t.stop());
+          mediaStream = null;
+        }
+
         $("rec-dot").classList.remove("live");
+        $("rec-level-fill").style.width = "0%";
         $("rec-start-btn").disabled = false;
         $("rec-stop-btn").disabled = true;
-        $("rec-status-text").textContent = "已停止并保存在本机";
+        $("rec-status-text").textContent = "已停止，正在完成最终离线转写…";
+        if (tail) enqueueWavTranscribe(tail, recSampleRate, true);
+        void sttChain.then(() => {
+          if ($("rec-status-text").textContent.startsWith("已停止，正在完成")) {
+            $("rec-status-text").textContent = "已停止并保存在本机";
+          }
+        });
       };
 
       $("rec-start-btn").onclick = startRecording;
@@ -1485,7 +2347,53 @@
         URL.revokeObjectURL(url);
       };
 
-      // --- Built-in Zero-Login AI Digital Human ---
+      // --- Built-in Zero-Login AI Digital Human (Qwen3-TTS + speechSynthesis fallback) ---
+      let dhAudio = null;
+      const stopDigitalHumanSpeech = () => {
+        if (dhAudio) {
+          try { dhAudio.pause(); dhAudio.src = ""; } catch {}
+          dhAudio = null;
+        }
+        if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+      };
+
+      const speakDigitalHuman = async (replyText) => {
+        stopDigitalHumanSpeech();
+        const clean = replyText.replace(/[#*`>_~✓•📌🎙📷✨⚠⏱]/g, "").trim();
+        if (!clean) return;
+        if (lastVoiceStatus?.ttsReady) {
+          try {
+            const res = await fetch(`${gatewayUrl}/_core/audio/tts`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ text: clean, speaker: "vivian" }),
+            });
+            if (res.ok) {
+              const data = await res.json().catch(() => null);
+              if (data?.ok && data?.audioBase64) {
+                const audio = new Audio(`data:${data.mimeType || "audio/wav"};base64,${data.audioBase64}`);
+                dhAudio = audio;
+                audio.onended = () => {
+                  if (dhAudio === audio) dhAudio = null;
+                  $("dh-status").textContent = "播报完成 (Qwen3-TTS) · 待命中";
+                };
+                audio.onerror = () => {
+                  if (dhAudio === audio) dhAudio = null;
+                };
+                await audio.play().catch(() => {});
+                return;
+              }
+            }
+          } catch {}
+        }
+        if ("speechSynthesis" in window) {
+          const u = new SpeechSynthesisUtterance(clean);
+          u.lang = lang === "en" ? "en-US" : "zh-CN";
+          u.onend = () => { $("dh-status").textContent = "播报完成 · 待命中"; };
+          window.speechSynthesis.speak(u);
+        }
+      };
+
       const askDigitalHuman = async () => {
         const input = $("dh-input");
         const q = input.value.trim();
@@ -1504,15 +2412,9 @@
           if (res.ok && data.ok && data.reply) {
             $("dh-reply-box").textContent = data.reply;
             $("dh-status").textContent = `已回复（${data.elapsed_ms || 0} ms）· 正在语音播报`;
-            if ("speechSynthesis" in window) {
-              window.speechSynthesis.cancel();
-              const u = new SpeechSynthesisUtterance(data.reply);
-              u.lang = lang === "en" ? "en-US" : "zh-CN";
-              u.onend = () => { $("dh-status").textContent = "播报完成 · 待命中"; };
-              window.speechSynthesis.speak(u);
-            }
+            void speakDigitalHuman(data.reply);
           } else {
-            $("dh-reply-box").textContent = `⚠️ ${data.error || "请先在「本地模型管理」启动 Ollama 并下载推荐模型"}`;
+            $("dh-reply-box").textContent = `⚠️ ${data.error || "请先在「本地模型 & 路由策略」启动 Ollama 并下载推荐模型"}`;
             $("dh-status").textContent = "本地模型未就绪";
           }
         } catch (err) {
@@ -1527,7 +2429,7 @@
         if (e.key === "Enter") { e.preventDefault(); void askDigitalHuman(); }
       });
       $("dh-stop-speak-btn").onclick = () => {
-        if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+        stopDigitalHumanSpeech();
         $("dh-status").textContent = "已静音 · 待命中";
       };
 
@@ -1545,10 +2447,10 @@
             row.innerHTML = `
               <div class="model-row-top">
                 <div>
-                  <div class="model-title">⚡ ${tool.name} <span class="tag">本地零外泄</span></div>
-                  <div class="model-sub">${tool.description}</div>
+                  <div class="model-title">⚡ ${esc(tool.name)} <span class="tag">本地零外泄</span></div>
+                  <div class="model-sub">${esc(tool.description)}</div>
                 </div>
-                <button type="button" class="btn btn-primary" data-run-skill="${tool.name}">运行技能</button>
+                <button type="button" class="btn btn-primary" data-run-skill="${esc(tool.name)}">运行技能</button>
               </div>`;
             row.querySelector("button").onclick = async () => {
               const args = tool.name === "wx_local_knowledge_search"
@@ -1567,27 +2469,33 @@
             list.appendChild(row);
           }
         } catch (err) {
-          list.innerHTML = `<div class="model-sub">加载本地技能失败：${String(err)}</div>`;
+          list.innerHTML = `<div class="model-sub">加载本地技能失败：${esc(String(err))}</div>`;
         }
       };
       $("skills-refresh-btn").onclick = loadSkills;
 
       const checkLocalWeb = async () => {
         try {
-          const st = await fetch(`${gatewayUrl}/_core/status`).then((r) => r.json());
-          localWebReady = st.boot_stage === "ready";
-        } catch { localWebReady = false; }
+          const st = await fetch(`${gatewayUrl}/_core/status`, { cache: "no-store" }).then((r) => r.json());
+          localWebReady = Boolean(st.web_mode === "upstream-proxy" && st.web_reachable === true);
+        } catch {
+          localWebReady = false;
+        }
         syncRegionAndLang();
+        if (!localWebReady && localWebPollCount < 6) {
+          localWebPollCount += 1;
+          setTimeout(() => { void checkLocalWeb(); }, 1500);
+        }
       };
 
-      $("hw-recheck-btn").onclick = checkModels;
+      $("hw-recheck-btn").onclick = () => { void checkModels(); void checkVoiceStatus(); };
       $("check-update-btn").onclick = () => checkUpdate(true);
       $("ver-pill").onclick = () => checkUpdate(true);
       setInterval(() => checkUpdate(false), 30 * 60 * 1000);
 
       renderChat();
       syncRegionAndLang();
-      await Promise.all([checkModels(), checkLocalWeb(), checkUpdate(false), loadSkills()]);
+      await Promise.all([fetchPolicy(), checkModels(), checkVoiceStatus(), checkLocalWeb(), checkUpdate(false), loadSkills()]);
     })();
   </script>
 </body>

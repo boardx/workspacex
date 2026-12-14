@@ -5,11 +5,15 @@ import * as React from "react";
 import type { PlanTodo } from "@/components/chat/agent-plan-panel";
 import { useSession } from "@/components/session/session-provider";
 import type { ListThreadAttachmentsOut } from "@/lib/live-chat";
-import { useCopilotKitV2AgentOptions } from "@/lib/copilotkit-v2-agent-options";
+import {
+  useCopilotKitV2AgentOptions,
+  type CopilotKitV2AgentOptionsState,
+} from "@/lib/copilotkit-v2-agent-options";
 import { useCopilotKitV2AgentSelection } from "@/lib/copilotkit-v2-agent-selection";
 import { ChatPopoverCoordinatorProvider } from "@/components/chat/chat-popover-coordinator";
 import { CopilotKitV2PanelBody } from "@/components/chat/copilotkit-v2-panel-body";
 import type { ChatMaterialsUploadPort } from "@/components/chat/chat-composer-attachments";
+import { isGuestLocalSession } from "@/lib/guest-chat-store";
 
 /**
  * DA-19 CopilotRuntime 后端适配器 —— `useAgent` 驱动的最小面板，走
@@ -400,8 +404,23 @@ export function CopilotKitV2Panel({
   const { session } = useSession();
   const orgId = session?.currentOrgId ?? null;
   const bearer = session?.sessionToken ?? null;
-  const privacy = useChatPrivacyBoundary(initialChatThreadId, bearer, projectId);
-  const agentOptions = useCopilotKitV2AgentOptions(orgId, bearer);
+  const isGuestLocal = isGuestLocalSession(bearer);
+  const privacy = useChatPrivacyBoundary(
+    isGuestLocal ? null : initialChatThreadId,
+    isGuestLocal ? null : bearer,
+    projectId,
+  );
+  const rawAgentOptions = useCopilotKitV2AgentOptions(
+    orgId,
+    isGuestLocal ? null : bearer,
+  );
+  const agentOptions = React.useMemo<CopilotKitV2AgentOptionsState>(
+    () =>
+      isGuestLocal
+        ? { status: "ready", agents: [], listings: [] }
+        : rawAgentOptions,
+    [isGuestLocal, rawAgentOptions],
+  );
   const { selectedAgentId, setSelectedAgentId, restoreAgentFromHistory } = useCopilotKitV2AgentSelection();
 
   /**

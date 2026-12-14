@@ -15,7 +15,8 @@ name = "workspacex-core"
 path = "src/main.rs"
 
 [dependencies]
-axum = { version = "0.8", features = ["ws"] }
+axum = { version = "0.8", features = ["ws", "multipart"] }
+base64 = "0.22"
 bytes = "1"
 futures-util = "0.3"
 http-body-util = "0.1"
@@ -28,3 +29,4 @@ tokio = { version = "1", features = ["fs", "macros", "net", "process", "rt-multi
 tokio-tungstenite = "0.29"
 tower = "0.5"
 tower-http = { version = "0.6", features = ["cors", "fs"] }
+uuid = { version = "1", features = ["v4"] }

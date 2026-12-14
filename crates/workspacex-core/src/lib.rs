@@ -5,13 +5,16 @@ pub mod health;
 pub mod knowledge_store;
 pub mod local_mcp;
 pub mod memory_manager;
+pub mod models;
 pub mod native_adapters;
+pub mod policy;
 pub mod ports;
 pub mod runtime_v2;
 pub mod shadow_router;
 pub mod stack;
 pub mod supervisor;
 pub mod updater;
+pub mod voice;
 pub mod ws_proxy;
 
 pub use canvas_templates::{

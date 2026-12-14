@@ -64,11 +64,17 @@ async fn desktop_client_full_core_capabilities_e2e() {
     let shell_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../apps/desktop-tauri/shell-ui");
 
+    let test_root = std::env::temp_dir().join(format!("wsx-desktop-e2e-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&test_root);
+    std::fs::create_dir_all(&test_root).unwrap();
+
     let gw = start_gateway(CoreConfig {
         ollama_base_url: Some(mock_base.clone()),
         asr_base_url: Some(mock_base.clone()),
         static_web_dir: Some(shell_dir),
         knowledge_db_path: Some(PathBuf::from(":memory:")),
+        policy_path: Some(test_root.join("model-routing.json")),
+        models_dir: Some(test_root.join("models")),
         ..CoreConfig::default()
     })
     .await
@@ -170,6 +176,41 @@ async fn desktop_client_full_core_capabilities_e2e() {
     assert_eq!(invoke["ok"], true);
     assert_eq!(invoke["egressScope"], "local");
 
+    // 6. Multimodal Model Catalog + Voice Status + Runtime Policy
+    let models_st: Value = client
+        .get(format!("{}/_core/models/status", gw.url))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(models_st["ok"], true);
+    assert_eq!(models_st["ollama_running"], true);
+    assert!(models_st["catalog"].as_array().unwrap().len() >= 7);
+
+    let voice_st: Value = client
+        .get(format!("{}/_core/voice/status", gw.url))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(voice_st["ok"], true);
+
+    let policy_st: Value = client
+        .get(format!("{}/v1/runtime/policy", gw.url))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(policy_st["ok"], true);
+    assert_eq!(policy_st["policy"]["preset"], "local-only");
+
     gw.shutdown().await;
     mock_task.abort();
+    let _ = std::fs::remove_dir_all(&test_root);
 }

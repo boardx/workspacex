@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { runtimeExecution } from "@repo/contracts";
 import {
   buildChatRoutePlan,
   probeLocalRuntimeCapabilities,
@@ -94,5 +95,51 @@ describe("chat-capability-router (RT2-101)", () => {
     expect(plan.target).toBe("cloud-api");
     expect(plan.billingMode).toBe("cloud-credit");
     expect(plan.badgeLabel).toBe("云端大模型");
+  });
+
+  it("links policy preset, cost tier badge, privacy lock, and budget downgrade", () => {
+    const base = runtimeExecution.createDefaultPolicyForPreset("hybrid-flagship");
+    const flagship = buildChatRoutePlan({
+      securityMode: "hybrid-ai",
+      probe: { healthy: true, availableCapabilities: ["text.generate"], readyTextModelId: "qwen3.5:4b" },
+      hasAuthenticatedSession: true,
+      cloudAuthorized: true,
+      policy: base,
+      slotId: "chat.reasoning",
+      locale: "zh",
+    });
+    expect(flagship.target).toBe("cloud-api");
+    expect(flagship.costTier).toBe("flagship");
+    expect(flagship.badgeLabel).toContain("旗舰计费 8x-15x");
+
+    const locked = buildChatRoutePlan({
+      securityMode: "hybrid-ai",
+      probe: { healthy: true, availableCapabilities: ["text.generate"], readyTextModelId: "qwen3.5:4b" },
+      hasAuthenticatedSession: true,
+      cloudAuthorized: true,
+      policy: base,
+      slotId: "chat.reasoning",
+      hasLocalAttachment: true,
+      locale: "zh",
+    });
+    expect(locked.target).toBe("local-runtime");
+    expect(locked.privacyLocked).toBe(true);
+    expect(locked.badgeLabel).toContain("隐私锁本地");
+
+    const downgraded = buildChatRoutePlan({
+      securityMode: "hybrid-ai",
+      probe: { healthy: true, availableCapabilities: ["text.generate"], readyTextModelId: "qwen3.5:4b" },
+      hasAuthenticatedSession: true,
+      cloudAuthorized: true,
+      policy: {
+        ...base,
+        budget: { ...base.budget, limitTokens: 1000, usedTokens: 1000, autoDowngradeToLocal: true },
+      },
+      slotId: "chat.reasoning",
+      locale: "zh",
+    });
+    expect(downgraded.target).toBe("local-runtime");
+    expect(downgraded.budgetDowngraded).toBe(true);
+    expect(downgraded.badgeLabel).toContain("预算降级本机");
   });
 });

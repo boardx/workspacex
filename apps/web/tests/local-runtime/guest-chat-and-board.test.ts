@@ -1,0 +1,212 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  createGuestThread,
+  deleteGuestThread,
+  encodePcm16Wav16k,
+  fetchLocalMcpTools,
+  getGuestThread,
+  getGuestThreadRecord,
+  invokeLocalMcpTool,
+  isGuestLocalSession,
+  listGuestThreads,
+  renameGuestThread,
+  setGuestThreadPinned,
+  speakWithDigitalHuman,
+  stripThinkTags,
+  syncGuestThreadMessages,
+  transcribeLocalAudioWav,
+} from "../../lib/guest-chat-store";
+import { POST as copilotkitPost } from "../../app/api/copilotkit/[[...slug]]/route";
+
+function createStorage(): Storage {
+  const map = new Map<string, string>();
+  return {
+    get length() {
+      return map.size;
+    },
+    clear: () => map.clear(),
+    getItem: (key: string) => map.get(key) ?? null,
+    key: (index: number) => Array.from(map.keys())[index] ?? null,
+    removeItem: (key: string) => {
+      map.delete(key);
+    },
+    setItem: (key: string, value: string) => {
+      map.set(key, value);
+    },
+  };
+}
+
+describe("Guest Chat Store, Local Skills, Voice STT/TTS & AG-UI Route (M5)", () => {
+  const originalEnv = process.env.WORKSPACEX_CORE_URL;
+
+  afterEach(() => {
+    if (originalEnv === undefined) delete process.env.WORKSPACEX_CORE_URL;
+    else process.env.WORKSPACEX_CORE_URL = originalEnv;
+    vi.restoreAllMocks();
+  });
+
+  it("manages local guest threads in Storage without NestJS calls", () => {
+    expect(isGuestLocalSession("guest-local-offline")).toBe(true);
+    expect(isGuestLocalSession("real-jwt")).toBe(false);
+
+    const storage = createStorage();
+    const { threadId } = createGuestThread("离线探索", storage);
+    expect(threadId.startsWith("local-thr-")).toBe(true);
+
+    syncGuestThreadMessages(
+      threadId,
+      [
+        { id: "m1", role: "user", content: "总结今天的任务" },
+        { id: "m2", role: "assistant", content: "已完成整理。" },
+      ],
+      storage,
+    );
+
+    const listed = listGuestThreads(null, storage);
+    expect(listed.groups[0]?.cards).toHaveLength(1);
+    expect(listed.groups[0]?.cards[0]?.id).toBe(threadId);
+
+    renameGuestThread(threadId, "项目复盘", storage);
+    setGuestThreadPinned(threadId, true, storage);
+    const detail = getGuestThread(threadId, storage);
+    const rec = getGuestThreadRecord(threadId, storage);
+    expect(rec?.title).toBe("项目复盘");
+    expect(detail?.messages).toHaveLength(2);
+
+    deleteGuestThread(threadId, storage);
+    expect(listGuestThreads(null, storage).groups).toHaveLength(0);
+  });
+
+  it("encodes 16kHz mono PCM16 WAV and invokes /_core/audio/transcribe + /_core/audio/tts + /v1/mcp/*", async () => {
+    const samples = new Float32Array(4800);
+    for (let i = 0; i < samples.length; i++) samples[i] = Math.sin(i * 0.05) * 0.5;
+    const wav = encodePcm16Wav16k(samples, 48_000);
+    expect(wav.type).toBe("audio/wav");
+    const headerBuf = await wav.arrayBuffer();
+    const view = new DataView(headerBuf);
+    // Verify RIFF/WAVE & 16000 Hz sample rate
+    expect(String.fromCharCode(view.getUint8(0), view.getUint8(1), view.getUint8(2), view.getUint8(3))).toBe("RIFF");
+    expect(view.getUint32(24, true)).toBe(16_000);
+
+    const fetchMock = vi.fn<typeof fetch>(async (url, init) => {
+      const urlStr = String(url);
+      if (urlStr.endsWith("/_core/audio/transcribe")) {
+        expect(init?.method).toBe("POST");
+        return new Response(
+          JSON.stringify({ ok: true, engine: "sensevoice-small-int8", text: "你好 WorkSpaceX" }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (urlStr.endsWith("/_core/audio/tts")) {
+        const body = JSON.parse(String(init?.body)) as { text?: string; speaker?: string };
+        expect(body.text).toBe("欢迎使用");
+        expect(body.speaker).toBe("vivian");
+        return new Response(
+          JSON.stringify({ ok: true, audioBase64: "AAAA", mimeType: "audio/wav" }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (urlStr.endsWith("/v1/mcp/tools")) {
+        return new Response(
+          JSON.stringify({ tools: [{ name: "workspace_notes", description: "Read local notes", egressScope: "local" }] }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (urlStr.endsWith("/v1/mcp/invoke")) {
+        const body = JSON.parse(String(init?.body)) as { toolName?: string; arguments?: unknown };
+        expect(body.toolName).toBe("workspace_notes");
+        return new Response(
+          JSON.stringify({ ok: true, result: { summary: "3 notes found" } }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      throw new Error(`Unexpected URL ${urlStr}`);
+    });
+
+    const stt = await transcribeLocalAudioWav(wav, { fetchImpl: fetchMock });
+    expect(stt).toEqual({ ok: true, text: "你好 WorkSpaceX", engine: "sensevoice-small-int8" });
+
+    const tts = await speakWithDigitalHuman("<think>hidden</think>欢迎使用", { fetchImpl: fetchMock });
+    expect(tts.ok).toBe(true);
+    expect(tts.engine).toBe("qwen3-tts");
+    expect(tts.audioDataUrl).toBe("data:audio/wav;base64,AAAA");
+
+    const tools = await fetchLocalMcpTools({ fetchImpl: fetchMock });
+    expect(tools).toHaveLength(1);
+    const invoked = await invokeLocalMcpTool("workspace_notes", { query: "test" }, { fetchImpl: fetchMock });
+    expect(invoked.ok).toBe(true);
+    expect(stripThinkTags("<think>internal reasoning</think>\n真实回答")).toBe("真实回答");
+  });
+
+  it("streams AG-UI SSE events for guest-local-offline turns backed by workspacex-core and strips <think>", async () => {
+    process.env.WORKSPACEX_CORE_URL = "http://127.0.0.1:17420";
+
+    const coreFetchMock = vi.fn<typeof fetch>(async (url, init) => {
+      const urlStr = String(url);
+      if (urlStr === "http://127.0.0.1:17420/v1/mcp/tools") {
+        return new Response(
+          JSON.stringify({ tools: [{ name: "notes_search", canonicalName: "notes_search" }] }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (urlStr === "http://127.0.0.1:17420/v1/mcp/invoke") {
+        const body = JSON.parse(String(init?.body)) as { toolName?: string };
+        expect(body.toolName).toBe("notes_search");
+        return new Response(
+          JSON.stringify({ ok: true, result: { hits: ["Q4 Plan"] } }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (urlStr === "http://127.0.0.1:17420/v1/runtime/execute") {
+        const body = JSON.parse(String(init?.body)) as { input?: { think?: boolean } };
+        expect(body.input?.think).toBe(false);
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            capability: "text.generate",
+            output: { text: "<think>step 1</think>已找到 Q4 Plan 笔记。" },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      throw new Error(`Unexpected fetch: ${urlStr}`);
+    });
+    vi.stubGlobal("fetch", coreFetchMock);
+
+    const request = new Request("http://localhost:3000/api/copilotkit/agent/default/run", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer guest-local-offline",
+      },
+      body: JSON.stringify({
+        threadId: "local-thr-1",
+        runId: "run-guest-1",
+        state: {},
+        messages: [{ id: "u1", role: "user", content: "/skill notes_search Q4" }],
+        tools: [],
+        context: [],
+        forwardedProps: { chatThreadId: "local-thr-1" },
+      }),
+    });
+
+    const response = await copilotkitPost(request);
+    expect(response.status).toBe(200);
+    const reader = response.body?.getReader();
+    expect(reader).toBeTruthy();
+    const decoder = new TextDecoder();
+    let sseText = "";
+    while (reader) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      sseText += typeof value === "string" ? value : decoder.decode(value, { stream: true });
+    }
+    expect(sseText).toContain("RUN_STARTED");
+    expect(sseText).toContain("TOOL_CALL_START");
+    expect(sseText).toContain("TOOL_CALL_RESULT");
+    expect(sseText).toContain("TEXT_MESSAGE_CONTENT");
+    expect(sseText).toContain("已找到 Q4 Plan 笔记。");
+    expect(sseText).not.toContain("<think>");
+    expect(sseText).toContain("RUN_FINISHED");
+  });
+});

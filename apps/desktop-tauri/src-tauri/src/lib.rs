@@ -6,9 +6,10 @@ use std::time::Duration;
 use tauri::{Manager, State};
 use tauri_plugin_opener::OpenerExt;
 use workspacex_core::{
-    start_gateway, CoreConfig, DownloadUpdateRequest, GatewayHandle, InstallUpdateRequest,
-    InstallUpdateResult, LocalStackOrchestrator, UpdateCheckResult, UpdateDownloadState,
-    UpdateDownloadStatus, UpdateManager, DEFAULT_GRACEFUL_SHUTDOWN_TIMEOUT,
+    allocate_loopback_port, start_gateway, CoreConfig, DownloadUpdateRequest, GatewayHandle,
+    InstallUpdateRequest, InstallUpdateResult, LocalStackOrchestrator, ManagedProcess, ProcessSpec,
+    RestartPolicy, UpdateCheckResult, UpdateDownloadState, UpdateDownloadStatus, UpdateManager,
+    DEFAULT_GRACEFUL_SHUTDOWN_TIMEOUT,
 };
 
 const GATEWAY_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(3);
@@ -20,6 +21,8 @@ struct AppCoreState {
     updater: Arc<UpdateManager>,
     handle: Mutex<Option<GatewayHandle>>,
     stack: Mutex<Option<LocalStackOrchestrator>>,
+    web_process: Mutex<Option<ManagedProcess>>,
+    local_web_bundled: bool,
 }
 
 #[derive(Serialize)]
@@ -32,6 +35,7 @@ struct DesktopBridgeInfo {
     supports_browser: bool,
     supports_websocket_proxy: bool,
     supports_unified_runtime: bool,
+    local_web_bundled: bool,
 }
 
 #[tauri::command]
@@ -45,6 +49,7 @@ fn get_desktop_info(state: State<'_, AppCoreState>) -> DesktopBridgeInfo {
         supports_browser: true,
         supports_websocket_proxy: true,
         supports_unified_runtime: true,
+        local_web_bundled: state.local_web_bundled,
     }
 }
 
@@ -119,6 +124,42 @@ fn install_update(
     })
 }
 
+fn resolve_web_standalone_dir() -> Option<(PathBuf, PathBuf, PathBuf)> {
+    let node_bin_name = if cfg!(target_os = "windows") {
+        "node.exe"
+    } else {
+        "node"
+    };
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Ok(explicit) = std::env::var("WORKSPACEX_WEB_STANDALONE_DIR") {
+        let trimmed = explicit.trim();
+        if !trimmed.is_empty() {
+            candidates.push(PathBuf::from(trimmed));
+        }
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(exe_dir) = exe.parent() {
+            candidates.push(exe_dir.join("..").join("Resources").join("web-standalone"));
+            candidates.push(exe_dir.join("web-standalone"));
+            candidates.push(exe_dir.join("resources").join("web-standalone"));
+        }
+    }
+    candidates.push(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("resources")
+            .join("web-standalone"),
+    );
+
+    for dir in candidates {
+        let server_js = dir.join("apps").join("web").join("server.js");
+        let node_bin = dir.join(node_bin_name);
+        if server_js.is_file() && node_bin.is_file() {
+            return Some((dir, node_bin, server_js));
+        }
+    }
+    None
+}
+
 fn shutdown_core_resources(rt: &tokio::runtime::Runtime, state: &AppCoreState) {
     // 0. Abort any in-flight installer download so no .part file lingers (keep Ready/Installing intact).
     if matches!(
@@ -128,13 +169,19 @@ fn shutdown_core_resources(rt: &tokio::runtime::Runtime, state: &AppCoreState) {
         let _ = state.updater.cancel_download();
     }
 
-    // 1. Stop supervised local service stack first with bounded graceful timeout -> SIGKILL fallback.
+    // 1. Stop bundled Next.js standalone server (if started) so no Node listener lingers.
+    let web_proc = state.web_process.lock().ok().and_then(|mut guard| guard.take());
+    if let Some(mut proc) = web_proc {
+        let _ = rt.block_on(proc.stop_with_timeout(DEFAULT_GRACEFUL_SHUTDOWN_TIMEOUT));
+    }
+
+    // 2. Stop supervised local service stack first with bounded graceful timeout -> SIGKILL fallback.
     let stack = state.stack.lock().ok().and_then(|mut guard| guard.take());
     if let Some(stack) = stack {
         let _ = rt.block_on(stack.stop_with_timeout(DEFAULT_GRACEFUL_SHUTDOWN_TIMEOUT));
     }
 
-    // 2. Stop the embedded Axum loopback HTTP gateway so no listener lingers after quit.
+    // 3. Stop the embedded Axum loopback HTTP gateway so no listener lingers after quit.
     let handle = state.handle.lock().ok().and_then(|mut guard| guard.take());
     if let Some(handle) = handle {
         rt.block_on(async {
@@ -146,13 +193,69 @@ fn shutdown_core_resources(rt: &tokio::runtime::Runtime, state: &AppCoreState) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let rt = tokio::runtime::Runtime::new().expect("failed to create tokio runtime");
-    let config = CoreConfig::from_env();
+    let mut config = CoreConfig::from_env();
     let manifest_url = config.update_manifest_url.clone();
+
+    let has_explicit_web_upstream = std::env::var("WORKSPACEX_WEB_UPSTREAM")
+        .ok()
+        .map(|s| !s.trim().is_empty())
+        .unwrap_or(false);
+
+    // If static_web_dir override is not active and bundled web-standalone is present,
+    // reserve a free loopback port P and point gateway web_upstream at it.
+    let bundled_web = if config.static_web_dir.is_none() && !has_explicit_web_upstream {
+        resolve_web_standalone_dir().and_then(|(dir, node_bin, server_js)| {
+            allocate_loopback_port()
+                .ok()
+                .map(|port| (dir, node_bin, server_js, port))
+        })
+    } else {
+        None
+    };
+
+    if let Some((_, _, _, web_port)) = &bundled_web {
+        config.web_upstream = Some(format!("http://127.0.0.1:{web_port}"));
+        if std::env::var("WORKSPACEX_STRIP_API_PREFIX").is_err() {
+            config.strip_api_prefix = true;
+        }
+    } else if !has_explicit_web_upstream {
+        config.web_upstream = None;
+    }
+
     let handle = rt
         .block_on(start_gateway(config))
         .expect("failed to start workspacex-core local gateway");
     let gateway_url = handle.url.clone();
     let updater = handle.updater();
+
+    let web_process = if let Some((web_dir, node_bin, server_js, web_port)) = bundled_web {
+        let _rt_guard = rt.enter();
+        let spec = ProcessSpec {
+            name: "workspacex-web-standalone".to_string(),
+            program: node_bin.to_string_lossy().to_string(),
+            args: vec![server_js.to_string_lossy().to_string()],
+            cwd: Some(web_dir),
+            env: vec![
+                ("PORT".to_string(), web_port.to_string()),
+                ("HOSTNAME".to_string(), "127.0.0.1".to_string()),
+                ("NODE_ENV".to_string(), "production".to_string()),
+                ("WORKSPACEX_CORE_URL".to_string(), gateway_url.clone()),
+                ("API_INTERNAL_URL".to_string(), format!("{gateway_url}/api")),
+                ("NEXT_PUBLIC_API_URL".to_string(), "/api".to_string()),
+                ("NEXT_TELEMETRY_DISABLED".to_string(), "1".to_string()),
+            ],
+        };
+        match ManagedProcess::spawn_with_policy(&spec, RestartPolicy::disabled()) {
+            Ok(proc) => Some(proc),
+            Err(err) => {
+                eprintln!("[tauri] failed to start bundled web-standalone: {err}");
+                None
+            }
+        }
+    } else {
+        None
+    };
+    let local_web_bundled = web_process.is_some();
 
     let stack = if std::env::var("WORKSPACEX_AUTO_START_STACK").ok().as_deref() == Some("1") {
         let _rt_guard = rt.enter();
@@ -183,6 +286,8 @@ pub fn run() {
             updater,
             handle: Mutex::new(Some(handle)),
             stack: Mutex::new(stack),
+            web_process: Mutex::new(web_process),
+            local_web_bundled,
         })
         .invoke_handler(tauri::generate_handler![
             get_desktop_info,

@@ -1,2 +1,4 @@
 /target
 /gen/schemas
+/resources/web-standalone/*
+!/resources/web-standalone/.gitkeep

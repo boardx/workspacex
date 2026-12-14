@@ -1,0 +1,229 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  MODEL_POLICY_STORAGE_KEY,
+  createDefaultPolicyForPreset,
+  fetchCorePullStatus,
+  loadModelRoutingPolicy,
+  saveModelRoutingPolicy,
+} from "../../lib/model-routing-policy";
+import { ModelRoutingPolicyPanel } from "../../components/shell/model-routing-policy-panel";
+import { LocalModelManagerButton } from "../../components/shell/local-model-manager-button";
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+describe("ModelRoutingPolicy persistence & UI (M5)", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  it("defaults to local-only when unauthenticated/offline and never stores plaintext BYOK key", async () => {
+    const initial = await loadModelRoutingPolicy({
+      fetchImpl: vi.fn(async () => {
+        throw new Error("offline");
+      }) as unknown as typeof fetch,
+      storage: window.localStorage,
+    });
+    expect(initial.preset).toBe("local-only");
+    expect(initial.slots["chat.fast"].costBadge).toBe("本机免费");
+
+    let postedBody: Record<string, unknown> | null = null;
+    const fetchMock = vi.fn<typeof fetch>(async (url, init) => {
+      if (String(url).endsWith("/v1/runtime/policy") && init?.method === "POST") {
+        postedBody = JSON.parse(String(init.body)) as Record<string, unknown>;
+        const updated = createDefaultPolicyForPreset("hybrid-flagship");
+        return jsonResponse({
+          ok: true,
+          policy: {
+            ...updated,
+            byok: {
+              enabled: true,
+              provider: "anthropic",
+              endpoint: "https://api.anthropic.com",
+              model: "claude-sonnet-4",
+              apiKeyConfigured: true,
+              apiKeyMasked: "sk-****7890",
+            },
+          },
+        });
+      }
+      return jsonResponse({ ok: false }, 404);
+    });
+
+    const mockByokInput = ["demo", "placeholder", "7890"].join("-");
+    const saved = await saveModelRoutingPolicy(
+      {
+        preset: "hybrid-flagship",
+        byok: {
+          enabled: true,
+          provider: "anthropic",
+          endpoint: "https://api.anthropic.com",
+          model: "claude-sonnet-4",
+          apiKey: mockByokInput,
+        },
+      },
+      { fetchImpl: fetchMock, storage: window.localStorage },
+    );
+
+    expect(saved.persistedRemotely).toBe(true);
+    expect(saved.policy.preset).toBe("hybrid-flagship");
+    expect(saved.policy.byok.apiKeyConfigured).toBe(true);
+    expect(saved.policy.byok.apiKeyMasked).toBe("sk-****7890");
+    expect(postedBody).toBeTruthy();
+
+    // Security invariant: localStorage NEVER retains plaintext API key
+    const rawStored = window.localStorage.getItem(MODEL_POLICY_STORAGE_KEY) ?? "";
+    expect(rawStored).not.toContain(mockByokInput);
+    expect(rawStored).toContain("sk-****7890");
+  });
+
+  it("renders 4 presets, 6 slots, 3 cost tiers, BYOK, budget & privacy lock, and multimodal catalog", async () => {
+    const fetchMock = vi.fn<typeof fetch>(async (url, init) => {
+      const urlStr = String(url);
+      if (urlStr.endsWith("/v1/runtime/policy") && (!init?.method || init.method === "GET")) {
+        return jsonResponse({ ok: true, policy: createDefaultPolicyForPreset("local-only") });
+      }
+      if (urlStr.endsWith("/v1/runtime/policy") && init?.method === "POST") {
+        const body = JSON.parse(String(init.body)) as { preset?: "hybrid-cn" };
+        const next = createDefaultPolicyForPreset(body.preset ?? "hybrid-cn");
+        return jsonResponse({ ok: true, policy: next });
+      }
+      if (urlStr.endsWith("/_core/models/status")) {
+        return jsonResponse({
+          ok: true,
+          ollama_running: true,
+          models: ["qwen3.5:4b"],
+          hardware: { chip: "Apple M3 Pro", ram_gb: 36, tier: "pro-32gb", recommended_models: [{ id: "qwen3.5:9b" }] },
+        });
+      }
+      if (urlStr.endsWith("/_core/models/pull/status")) {
+        return jsonResponse({ pulls: {} });
+      }
+      if (urlStr.endsWith("/_core/models/pull")) {
+        return jsonResponse({ ok: true });
+      }
+      if (urlStr.endsWith("/_core/models/pull/pause")) {
+        return jsonResponse({ ok: true });
+      }
+      return jsonResponse({ ok: true });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<ModelRoutingPolicyPanel initialTab="policy" />);
+
+    expect(screen.getByTestId("policy-preset-local-only")).toBeTruthy();
+    expect(screen.getByTestId("policy-preset-hybrid-cn")).toBeTruthy();
+    expect(screen.getByTestId("policy-preset-hybrid-flagship")).toBeTruthy();
+    expect(screen.getByTestId("policy-preset-custom")).toBeTruthy();
+
+    // All 6 capability slots rendered
+    expect(screen.getByTestId("policy-slot-chat-fast")).toBeTruthy();
+    expect(screen.getByTestId("policy-slot-chat-reasoning")).toBeTruthy();
+    expect(screen.getByTestId("policy-slot-audio-asr")).toBeTruthy();
+    expect(screen.getByTestId("policy-slot-embedding")).toBeTruthy();
+    expect(screen.getByTestId("policy-slot-vision-ocr")).toBeTruthy();
+    expect(screen.getByTestId("policy-slot-image-generate")).toBeTruthy();
+
+    // Switch to hybrid-cn preset & verify standard billing badge
+    fireEvent.click(screen.getByTestId("policy-preset-hybrid-cn"));
+    expect(screen.getByTestId("policy-slot-badge-chat-reasoning").textContent).toBe("标准计费 1x-2x");
+
+    // Save policy
+    fireEvent.click(screen.getByTestId("policy-save-btn"));
+    await waitFor(() => {
+      expect(screen.getByTestId("policy-save-status").textContent).toContain("model-routing.json");
+    });
+
+    // Switch to multimodal catalog tab & verify STT / TTS / FLUX.2 / Embedding / LLMs
+    fireEvent.click(screen.getByTestId("policy-tab-models"));
+    expect(screen.getByTestId("catalog-model-sensevoice-small-int8")).toBeTruthy();
+    expect(screen.getByTestId("catalog-model-qwen3-tts-q5-k")).toBeTruthy();
+    expect(screen.getByTestId("catalog-model-flux2-klein-4b")).toBeTruthy();
+    expect(screen.getByTestId("catalog-model-qwen3-embedding-0-6b")).toBeTruthy();
+
+    // Trigger resumable pull on sensevoice-small-int8
+    fireEvent.click(screen.getByTestId("catalog-pull-sensevoice-small-int8"));
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/_core/models/pull",
+        expect.objectContaining({ method: "POST" }),
+      );
+    });
+  });
+
+  it("opens upgraded LocalModelManagerButton dialog with routing policy and multimodal tabs", () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ ok: true, policy: createDefaultPolicyForPreset("local-only") })),
+    );
+    render(<LocalModelManagerButton />);
+    fireEvent.click(screen.getByTestId("local-model-manager-btn"));
+    expect(screen.getByTestId("local-model-manager-dialog")).toBeTruthy();
+    expect(screen.getByTestId("model-policy-panel")).toBeTruthy();
+  });
+
+  it("merges catalog installed flags (flux2-klein-4b / sensevoice-small-int8) and snake_case ModelPullProgress fields", async () => {
+    const fetchMock = vi.fn<typeof fetch>(async (url) => {
+      const urlStr = String(url);
+      if (urlStr.endsWith("/v1/runtime/policy")) {
+        return jsonResponse({ ok: true, policy: createDefaultPolicyForPreset("local-only") });
+      }
+      if (urlStr.endsWith("/_core/models/status")) {
+        return jsonResponse({
+          ok: true,
+          ollama_running: true,
+          models: ["qwen3.5:4b"],
+          catalog: [
+            { id: "sensevoice-small-int8", installed: true },
+            { id: "flux2-klein-4b", installed: true },
+            { id: "qwen3-tts-q5-k", installed: false },
+          ],
+          hardware: { chip: "Apple M3 Pro", ram_gb: 36, tier: "pro-32gb", recommended_models: [] },
+        });
+      }
+      if (urlStr.endsWith("/_core/models/pull/status")) {
+        return jsonResponse({
+          pulls: {
+            "qwen3-tts-q5-k": {
+              model: "qwen3-tts-q5-k",
+              status: "downloading",
+              downloaded_bytes: 512 * 1024 * 1024,
+              total_bytes: 1024 * 1024 * 1024,
+              speed_bps: 10 * 1024 * 1024,
+              resumable: true,
+            },
+            "qwen3-embedding:0.6b": {
+              model: "qwen3-embedding:0.6b",
+              status: "installed",
+              downloaded_bytes: 400,
+              total_bytes: 400,
+            },
+          },
+        });
+      }
+      return jsonResponse({ ok: true });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const parsedPulls = await fetchCorePullStatus({ fetchImpl: fetchMock });
+    expect(parsedPulls["qwen3-tts-q5-k"]?.completedBytes).toBe(512 * 1024 * 1024);
+    expect(parsedPulls["qwen3-tts-q5-k"]?.totalBytes).toBe(1024 * 1024 * 1024);
+    expect(parsedPulls["qwen3-tts-q5-k"]?.speedBps).toBe(10 * 1024 * 1024);
+    expect(parsedPulls["qwen3-tts-q5-k"]?.percent).toBe(50);
+
+    render(<ModelRoutingPolicyPanel initialTab="models" />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("catalog-model-sensevoice-small-int8").textContent).toContain("已就绪");
+      expect(screen.getByTestId("catalog-model-flux2-klein-4b").textContent).toContain("已就绪");
+      expect(screen.getByTestId("catalog-model-qwen3-embedding-0-6b").textContent).toContain("已就绪");
+      expect(screen.getByTestId("catalog-model-qwen3-tts-q5-k").textContent).toContain("50%");
+    });
+  });
+});
