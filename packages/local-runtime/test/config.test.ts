@@ -50,6 +50,7 @@ describe("local config", () => {
     expect(api.KERNEL_SKILL_SANDBOX_BASE_URL).toBe(`http://127.0.0.1:${sandboxEnv(c).SKILL_SANDBOX_PORT}`);
     expect(sandboxEnv(c).SKILL_SANDBOX_HOST).toBe("127.0.0.1");
     expect(api.KERNEL_DEEP_AGENT_BASE_URL).toBe("http://127.0.0.1:2024");
+    expect(apiEnv(c, { deepAgentAvailable: false }).KERNEL_DEEP_AGENT_BASE_URL).toBe("");
     expect(api.DEEP_AGENT_SERVICE_INTERNAL_KEY).toBe(py.DEEP_AGENT_SERVICE_INTERNAL_KEY);
     // browser calls the API directly; the API allows exactly the origins the web is served on
     expect(webEnv(c).NEXT_PUBLIC_API_URL).toBe("http://127.0.0.1:4200");

@@ -1,3 +1,4 @@
+import { DEPLOYMENT_EDITION_ENV, parseDeploymentEdition } from "@repo/contracts/deployment";
 import type { DatabasePort } from "../../application/ports/database.port";
 import {
   DEFAULT_AGENT_INSTRUCTIONS,
@@ -49,9 +50,22 @@ import { ensureSystemAgent, type SystemAgentTemplate } from "./pg-system-agent-r
  * 就是本仓已经踩过五次的漂移形状——而漂移的后果是：默认 agent 能跑、自建 agent
  * pin 到一个不存在的 provider，且只有真的发消息才发现。
  */
-export function resolveDeepAgentModel(): { readonly provider: string; readonly modelId: string } {
-  const modelId = (process.env.KERNEL_DEFAULT_AGENT_MODEL_ID ?? "").trim() || "default";
-  return { provider: DEEP_AGENT_PROVIDER_NAME, modelId };
+export function resolveDeepAgentModel(
+  env: NodeJS.ProcessEnv = process.env,
+): { readonly provider: string; readonly modelId: string } {
+  const defaultModelId = (env.KERNEL_DEFAULT_AGENT_MODEL_ID ?? "").trim();
+  const edition = parseDeploymentEdition(env[DEPLOYMENT_EDITION_ENV]);
+  const deepAgentBaseUrl = (env.KERNEL_DEEP_AGENT_BASE_URL ?? "").trim();
+  const chatProvider = (env.KERNEL_MODEL_PROVIDER ?? "").trim();
+  // In local desktop edition, deep-agent-service (Python) is optional: when it is not launched,
+  // local-runtime passes KERNEL_DEEP_AGENT_BASE_URL="" and ordinary chat runs directly on the
+  // configured local chat provider (Ollama) without tools/skills. Cloud edition always pins
+  // "deep-agent" and fails closed if KERNEL_DEEP_AGENT_BASE_URL is misconfigured.
+  if (edition === "local" && deepAgentBaseUrl === "" && chatProvider !== "") {
+    const localModelId = defaultModelId || (env.KERNEL_MODEL_ID ?? "").trim() || "default";
+    return { provider: chatProvider, modelId: localModelId };
+  }
+  return { provider: DEEP_AGENT_PROVIDER_NAME, modelId: defaultModelId || "default" };
 }
 
 export const DEFAULT_AGENT_TEMPLATE: SystemAgentTemplate = {

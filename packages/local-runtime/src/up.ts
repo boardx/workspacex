@@ -479,12 +479,17 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
       });
     }
 
+    // Resolve deep-agent availability BEFORE spawning the API so that when no Python runtime
+    // is bundled/installed, the API gets an empty KERNEL_DEEP_AGENT_BASE_URL and routes ordinary
+    // local chat directly to Ollama instead of failing every message against a closed port.
+    const launch = resolveDeepAgentLaunch(c, opts.bundlePythonDir);
+
     // ── API ───────────────────────────────────────────────────────────────────
     spawn({
       name: "api",
       ...apiLaunch(c.repoRoot),
       cwd: join(c.repoRoot, "apps", "api"),
-      env: { ...apiEnv(c), ...(asrUrl ? asrEnv(c) : {}) },
+      env: { ...apiEnv(c, { deepAgentAvailable: launch !== null }), ...(asrUrl ? asrEnv(c) : {}) },
       logDir: paths.logs(c),
     });
     const apiUrl = `http://127.0.0.1:${c.ports.api}`;
@@ -492,7 +497,6 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
 
     // ── deep agent (python) ───────────────────────────────────────────────────
     let deepAgentUrl: string | null = null;
-    const launch = resolveDeepAgentLaunch(c, opts.bundlePythonDir);
     if (launch) {
       ensurePrivateUsageSpool(paths.usageSpool(c));
       deepAgentUrl = `http://127.0.0.1:${c.ports.deepAgent}`;

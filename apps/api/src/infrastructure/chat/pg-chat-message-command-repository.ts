@@ -206,7 +206,7 @@ export class PgChatMessageCommandRepository implements ChatMessageCommandReposit
          VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,'queued',$10,$11)`,
         [input.runId, orgId, input.threadId, input.messageId, runSnapshot.agentId,
           runSnapshot.agentVersionId, JSON.stringify(runSnapshot.skillVersionIds),
-          core?.selection?(runSnapshot.modelProvider===DEEP_AGENT_PROVIDER_NAME?DEEP_AGENT_PROVIDER_NAME:core.selection.modelProvider):(systemDefault?.provider??runSnapshot.modelProvider),
+          core?.selection?(runSnapshot.modelProvider===DEEP_AGENT_PROVIDER_NAME&&systemDefault?.provider===DEEP_AGENT_PROVIDER_NAME?DEEP_AGENT_PROVIDER_NAME:core.selection.modelProvider):(systemDefault?.provider??runSnapshot.modelProvider),
           core?.selection?.runtimeModelId??systemDefault?.modelId??runSnapshot.modelId, runSnapshot.skillScope ?? null, aidt?.hash ?? null],
       );
       if (aidt && prepared) {
