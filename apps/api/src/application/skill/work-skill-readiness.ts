@@ -10,16 +10,119 @@ import { isRegisteredCapabilityCategory } from "../../domain/skill/capability-ca
 import {
   computeSkillReadiness,
   type OrgToolCapabilityGrant,
+  type OrgToolCapabilityGrantDetail,
   type ReadinessItem,
   type ToolGrantSnapshot,
+  type ToolGrantState,
 } from "../../domain/skill/work-skill-readiness";
-import { WorkSkillCatalogNotFoundError, type WorkSkillCatalogRepository } from "./work-skill-catalog";
+import {
+  WorkSkillCatalogAdminRequiredError,
+  WorkSkillCatalogNotFoundError,
+  type WorkSkillCatalogRepository,
+} from "./work-skill-catalog";
 
 export const TOOL_GRANT_READER = Symbol("ToolGrantReader");
+export const ORG_TOOL_CAPABILITY_GRANT_STORE = Symbol("OrgToolCapabilityGrantStore");
 
 /** 本组织工具 × 能力分类 × 授权快照（ADR-120 分类打标落地前由最小表承载）。 */
 export interface ToolGrantReader {
   listForOrg(orgId: OrgId): Promise<readonly OrgToolCapabilityGrant[]>;
+}
+
+export interface OrgToolCapabilityGrantStore extends ToolGrantReader {
+  listDetailedForOrg(orgId: OrgId, category?: string): Promise<readonly OrgToolCapabilityGrantDetail[]>;
+  upsertGrant(input: {
+    readonly orgId: OrgId;
+    readonly category: string;
+    readonly toolRef: string;
+    readonly enabled: boolean;
+    readonly grantState: ToolGrantState;
+    readonly actorId: string;
+  }): Promise<OrgToolCapabilityGrantDetail>;
+  deleteGrant(input: {
+    readonly orgId: OrgId;
+    readonly category: string;
+    readonly toolRef: string;
+  }): Promise<boolean>;
+}
+
+export class WorkSkillCapabilityUnregisteredError extends Error {
+  constructor(readonly category: string) {
+    super(`unregistered capability category: ${category}`);
+  }
+}
+
+export interface OrgToolCapabilityGrantAdminDeps {
+  readonly identities: IdentityRepository;
+  readonly grantStore: OrgToolCapabilityGrantStore;
+}
+
+async function requireOrgAdminForToolGrants(
+  identities: IdentityRepository,
+  actorId: string,
+  orgId: OrgId,
+): Promise<void> {
+  const membership = await identities.findOrgMembership(actorId, orgId);
+  if (!membership) throw new WorkSkillCatalogNotFoundError();
+  if (membership.orgRole !== "admin") throw new WorkSkillCatalogAdminRequiredError();
+}
+
+export async function listOrgToolCapabilityGrants(
+  deps: OrgToolCapabilityGrantAdminDeps,
+  input: { readonly actorId: string; readonly orgId: OrgId; readonly category?: string },
+): Promise<{ readonly items: readonly OrgToolCapabilityGrantDetail[] }> {
+  await requireOrgAdminForToolGrants(deps.identities, input.actorId, input.orgId);
+  if (input.category !== undefined && !isRegisteredCapabilityCategory(input.category)) {
+    throw new WorkSkillCapabilityUnregisteredError(input.category);
+  }
+  const items = await deps.grantStore.listDetailedForOrg(input.orgId, input.category);
+  return { items };
+}
+
+export async function upsertOrgToolCapabilityGrant(
+  deps: OrgToolCapabilityGrantAdminDeps,
+  input: {
+    readonly actorId: string;
+    readonly orgId: OrgId;
+    readonly category: string;
+    readonly toolRef: string;
+    readonly enabled: boolean;
+    readonly grantState: ToolGrantState;
+  },
+): Promise<OrgToolCapabilityGrantDetail> {
+  await requireOrgAdminForToolGrants(deps.identities, input.actorId, input.orgId);
+  if (!isRegisteredCapabilityCategory(input.category)) {
+    throw new WorkSkillCapabilityUnregisteredError(input.category);
+  }
+  return deps.grantStore.upsertGrant({
+    orgId: input.orgId,
+    category: input.category,
+    toolRef: input.toolRef,
+    enabled: input.enabled,
+    grantState: input.grantState,
+    actorId: input.actorId,
+  });
+}
+
+export async function deleteOrgToolCapabilityGrant(
+  deps: OrgToolCapabilityGrantAdminDeps,
+  input: {
+    readonly actorId: string;
+    readonly orgId: OrgId;
+    readonly category: string;
+    readonly toolRef: string;
+  },
+): Promise<{ readonly deleted: boolean }> {
+  await requireOrgAdminForToolGrants(deps.identities, input.actorId, input.orgId);
+  if (!isRegisteredCapabilityCategory(input.category)) {
+    throw new WorkSkillCapabilityUnregisteredError(input.category);
+  }
+  const deleted = await deps.grantStore.deleteGrant({
+    orgId: input.orgId,
+    category: input.category,
+    toolRef: input.toolRef,
+  });
+  return { deleted };
 }
 
 export interface WorkSkillReadinessDeps {

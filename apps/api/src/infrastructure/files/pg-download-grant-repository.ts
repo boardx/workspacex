@@ -34,6 +34,8 @@ interface VersionRow {
   version_id: string;
   artifact_id: string;
   project_id: string | null;
+  source: string;
+  synthesized: boolean;
   object_storage_key: string;
   mime: string;
   size_bytes: string | number;
@@ -65,7 +67,7 @@ export class PgDownloadGrantRepository implements DownloadGrantRepository {
   }): Promise<VisibleVersionLookup | null> {
     const row = await this.db.withTenant(input.orgId, async (s) => {
       const r = await s.query<VersionRow>(
-        `SELECT av.id AS version_id, a.id AS artifact_id, a.project_id,
+        `SELECT av.id AS version_id, a.id AS artifact_id, a.project_id, a.source, a.synthesized,
                 av.object_storage_key, av.mime, av.size_bytes, av.content_hash,
                 a.ingestion_status
            FROM artifact_versions av
@@ -93,6 +95,8 @@ export class PgDownloadGrantRepository implements DownloadGrantRepository {
       versionId: row.version_id,
       artifactId: row.artifact_id,
       projectId: row.project_id,
+      source: row.source,
+      synthesized: row.synthesized,
       objectKey: row.object_storage_key,
       mime: row.mime,
       sizeBytes: toNumber(row.size_bytes),

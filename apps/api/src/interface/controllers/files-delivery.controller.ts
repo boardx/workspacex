@@ -127,6 +127,7 @@ export class FilesDeliveryController {
       ids: this.ids,
       grants: this.grants,
       objectStore: this.objectStore,
+      ...(this.artifactObjects ? { fileObjects: this.artifactObjects } : {}),
       integrity: this.integrity,
       urls: this.urls,
       provenance: this.provenance,
@@ -306,7 +307,13 @@ export class FilesDeliveryController {
         tokenHash: hashDownloadToken(token),
       }),
     );
-    if (result.bytes) return new StreamableFile(Buffer.from(result.bytes), {type: result.mime ?? "application/octet-stream",disposition: "attachment",length:result.bytes.length});
+    if (result.bytes !== undefined) {
+      return new StreamableFile(Buffer.from(result.bytes), {
+        type: result.mime ?? "application/octet-stream",
+        disposition: "attachment",
+        length: result.bytes.length,
+      });
+    }
     return { ...result, contentDisposition: "attachment" };
   }
 

@@ -17,6 +17,15 @@ export interface OrgToolCapabilityGrant {
   readonly grant: ToolGrantState;
 }
 
+export interface OrgToolCapabilityGrantDetail {
+  readonly category: string;
+  readonly toolRef: string;
+  readonly enabled: boolean;
+  readonly grantState: ToolGrantState;
+  readonly updatedBy: string;
+  readonly updatedAt: string;
+}
+
 export type ToolGrantSnapshot =
   | { readonly ok: true; readonly grants: readonly OrgToolCapabilityGrant[] }
   | { readonly ok: false };

@@ -9,6 +9,7 @@ import {
   Body,
   ConflictException,
   Controller,
+  Delete,
   ForbiddenException,
   Get,
   HttpException,
@@ -17,13 +18,18 @@ import {
   Optional,
   Param,
   Patch,
+  Put,
   Query,
+  ServiceUnavailableException,
   UnprocessableEntityException,
 } from "@nestjs/common";
 import { z } from "zod";
 import {
+  DeleteOrgToolCapabilityGrant,
+  ListOrgToolCapabilityGrants,
   ListWorkSkillCatalog,
   UpdateWorkSkillCatalogEntry,
+  UpsertOrgToolCapabilityGrant,
   WorkSkillErrorBody,
   WorkSkillRecordId,
 } from "@repo/contracts/work-skill-meta";
@@ -43,8 +49,14 @@ import {
   type WorkSkillCatalogRepository,
 } from "../../application/skill/work-skill-catalog";
 import {
+  deleteOrgToolCapabilityGrant,
   getWorkSkillReadiness,
+  listOrgToolCapabilityGrants,
+  ORG_TOOL_CAPABILITY_GRANT_STORE,
   TOOL_GRANT_READER,
+  upsertOrgToolCapabilityGrant,
+  WorkSkillCapabilityUnregisteredError,
+  type OrgToolCapabilityGrantStore,
   type ToolGrantReader,
 } from "../../application/skill/work-skill-readiness";
 import type { Principal } from "../../domain/principal";
@@ -107,6 +119,12 @@ function mapError(error: unknown): never {
   if (error instanceof WorkSkillSuccessorInvalidError) {
     throw workSkillError(UnprocessableEntityException, { code: "WORK_SKILL_SUCCESSOR_INVALID", message: error.reason });
   }
+  if (error instanceof WorkSkillCapabilityUnregisteredError) {
+    throw workSkillError(UnprocessableEntityException, {
+      code: "WORK_SKILL_CAPABILITY_UNREGISTERED",
+      message: "unregistered capability category",
+    });
+  }
   if (error instanceof WorkSkillCatalogIdempotencyConflictError) {
     throw workSkillError(ConflictException, {
       code: "WORK_SKILL_IDEMPOTENCY_CONFLICT", message: "idempotency key was used for a different request",
@@ -122,6 +140,7 @@ export class WorkSkillCatalogController {
     @Inject(WORK_SKILL_CATALOG_REPOSITORY) private readonly catalog: WorkSkillCatalogRepository,
     @Inject(TOOL_GRANT_READER) private readonly grants: ToolGrantReader,
     @Optional() @Inject(ENTITY_LOCALIZATION_REPOSITORY) private readonly localizations?: EntityLocalizationRepository,
+    @Optional() @Inject(ORG_TOOL_CAPABILITY_GRANT_STORE) private readonly grantStore?: OrgToolCapabilityGrantStore,
   ) {}
 
   private get deps() {
@@ -230,6 +249,75 @@ export class WorkSkillCatalogController {
         },
       });
       return item;
+    } catch (error) {
+      return mapError(error);
+    }
+  }
+
+  private requireGrantStore(): OrgToolCapabilityGrantStore {
+    if (!this.grantStore) {
+      throw new ServiceUnavailableException({ code: "DEPENDENCY_UNAVAILABLE" });
+    }
+    return this.grantStore;
+  }
+
+  @Get("/admin/tools/capability-grants")
+  async listCapabilityGrants(@CurrentPrincipal() principal: Principal, @Query() raw: Record<string, unknown>) {
+    assertPrincipal(principal);
+    const parsed = ListOrgToolCapabilityGrants.safeParse(raw);
+    if (!parsed.success) throw validationFailed("invalid capability grant query");
+    try {
+      return await listOrgToolCapabilityGrants(
+        { identities: this.identities, grantStore: this.requireGrantStore() },
+        {
+          actorId: principal.userId,
+          orgId: principal.orgId,
+          ...(parsed.data.category !== undefined ? { category: parsed.data.category } : {}),
+        },
+      );
+    } catch (error) {
+      return mapError(error);
+    }
+  }
+
+  @Put("/admin/tools/capability-grants")
+  async upsertCapabilityGrant(@CurrentPrincipal() principal: Principal, @Body() raw: unknown) {
+    assertPrincipal(principal);
+    const parsed = UpsertOrgToolCapabilityGrant.safeParse(raw);
+    if (!parsed.success) throw validationFailed("invalid capability grant payload");
+    try {
+      return await upsertOrgToolCapabilityGrant(
+        { identities: this.identities, grantStore: this.requireGrantStore() },
+        {
+          actorId: principal.userId,
+          orgId: principal.orgId,
+          ...parsed.data,
+        },
+      );
+    } catch (error) {
+      return mapError(error);
+    }
+  }
+
+  @Delete("/admin/tools/capability-grants")
+  async deleteCapabilityGrant(
+    @CurrentPrincipal() principal: Principal,
+    @Query() query: Record<string, unknown>,
+    @Body() body: unknown,
+  ) {
+    assertPrincipal(principal);
+    const raw = body && typeof body === "object" && Object.keys(body as Record<string, unknown>).length > 0 ? body : query;
+    const parsed = DeleteOrgToolCapabilityGrant.safeParse(raw);
+    if (!parsed.success) throw validationFailed("invalid capability grant delete payload");
+    try {
+      return await deleteOrgToolCapabilityGrant(
+        { identities: this.identities, grantStore: this.requireGrantStore() },
+        {
+          actorId: principal.userId,
+          orgId: principal.orgId,
+          ...parsed.data,
+        },
+      );
     } catch (error) {
       return mapError(error);
     }

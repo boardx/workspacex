@@ -64,6 +64,8 @@ import {
 import { downloadExpiry, mintDownloadToken } from "../../domain/files/download-grant";
 import { originalDownloadable } from "../../domain/files/ingestion-visibility";
 import { sniffKind } from "../../domain/files/mime-sniff";
+import { MATERIALIZATION_PLAN } from "../../domain/artifact/materialization";
+import { SEVEN_SOURCE_FILE_PLAN } from "../../domain/files/seven-source-plan";
 import { computeContentHash, versionContentHash } from "../../domain/artifact/content-hash";
 import type { OrgId } from "../../domain/org-id";
 import { authorize, type AuthorizeDeps } from "../identity/authorize";
@@ -74,13 +76,15 @@ import { NoProjectRoleError } from "../artifact/binding-errors";
 import { visibleProjectBackflow } from "../artifact/list-backflow";
 import type { ProvenanceWriter } from "../provenance/ports";
 import { discloseDecided, isDisclosed, type Disclosed } from "../security/permission-filter";
-import type { ObjectIntegrityChecker, ObjectStoreProbe } from "./ports";
+import type { IntegrityResult, ObjectIntegrityChecker, ObjectStoreProbe } from "./ports";
 import type {
   ConsumedDownloadGrant,
   DeliverableVersion,
   DownloadGrantRepository,
   DownloadUrlBuilder,
+  MultiPartIntegrityChecker,
   RedeemFailure,
+  VersionPartRef,
 } from "./download-ports";
 
 export type PreviewResult = z.infer<typeof C.operations.previewArtifactVersion.out>;
@@ -104,6 +108,8 @@ export interface DeliveryDeps extends AuthorizeDeps {
   readonly agentArtifacts?: AgentArtifactDeliverySource;
   readonly grants: DownloadGrantRepository;
   readonly objectStore: ObjectStoreProbe;
+  /** Optional byte reader for `sourceKind === "file"` download redemption. */
+  readonly fileObjects?: Pick<ObjectStore, "get">;
   /** F34 (V8·22-1): the real byte-level SHA-256 check `issueDownloadUrl` runs before minting. */
   readonly integrity: ObjectIntegrityChecker;
   readonly urls: DownloadUrlBuilder;
@@ -363,6 +369,50 @@ export async function previewArtifactVersion(
   };
 }
 
+const MULTI_PART_PLANS: ReadonlyArray<ReadonlyArray<{ readonly name: string; readonly optional?: boolean }>> = (() => {
+  const seen = new Set<string>();
+  const out: Array<ReadonlyArray<{ readonly name: string; readonly optional?: boolean }>> = [];
+  for (const plan of [...Object.values(MATERIALIZATION_PLAN), ...Object.values(SEVEN_SOURCE_FILE_PLAN)]) {
+    if (plan.length <= 1) continue;
+    const sig = plan.map((f) => `${f.name}:${"optional" in f && f.optional ? "1" : "0"}`).join(",");
+    if (seen.has(sig)) continue;
+    seen.add(sig);
+    out.push(plan);
+  }
+  return out;
+})();
+
+function candidateMultiPartPlans(objectKey: string): ReadonlyArray<readonly VersionPartRef[]> {
+  const slash = objectKey.lastIndexOf("/");
+  const prefix = slash >= 0 ? objectKey.slice(0, slash + 1) : "";
+  const fileName = slash >= 0 ? objectKey.slice(slash + 1) : objectKey;
+  return MULTI_PART_PLANS
+    .filter((plan) => plan[0]?.name === fileName)
+    .map((plan) => plan.map((f) => ({ objectKey: `${prefix}${f.name}`, optional: f.optional })));
+}
+
+async function verifyVersionIntegrity(
+  integrity: ObjectIntegrityChecker,
+  version: Pick<DeliverableVersion, "objectKey" | "contentHash">,
+): Promise<IntegrityResult> {
+  const single = await integrity.verify(version.objectKey, version.contentHash);
+  if (single === "ok" || single === "object-missing") return single;
+
+  const multi = integrity as MultiPartIntegrityChecker;
+  if (typeof multi.verifyVersionParts !== "function") return single;
+
+  const plans = candidateMultiPartPlans(version.objectKey);
+  if (plans.length === 0) return single;
+
+  let firstFailure: IntegrityResult = single;
+  for (const parts of plans) {
+    const result = await multi.verifyVersionParts(parts, version.contentHash);
+    if (result === "ok") return "ok";
+    if (firstFailure === single) firstFailure = result;
+  }
+  return firstFailure;
+}
+
 export async function issueDownloadUrl(
   deps: DeliveryDeps,
   input: DeliveryInput & { readonly purpose: "download" | "export" },
@@ -387,7 +437,9 @@ export async function issueDownloadUrl(
    * write itself failed there would be no record that a corrupted object was ever caught,
    * which is worse than the mismatch itself.
    */
-  const integrity = await deps.integrity.verify(version.objectKey, version.contentHash);
+  const integrity = await verifyVersionIntegrity(deps.integrity, version).catch(() => {
+    throw new FilesDeliveryError("DEPENDENCY_UNAVAILABLE");
+  });
   if (integrity !== "ok") {
     await deps.provenance.append({
       orgId: input.orgId,
@@ -485,6 +537,26 @@ export async function redeemDownloadUrl(
           userId: input.userId, orgId: input.orgId, versionId: grant.versionId, artifactId: grant.artifactId,
         });
         if (current.version.objectKey !== grant.objectKey) throw new FilesDeliveryError("ARTIFACT_NOT_FOUND");
+        if (deps.fileObjects) {
+          const integrity = await verifyVersionIntegrity(deps.integrity, current.version).catch(() => {
+            throw new FilesDeliveryError("DEPENDENCY_UNAVAILABLE");
+          });
+          if (integrity !== "ok") throw new FilesDeliveryError("INTEGRITY_CHECK_FAILED");
+          const readback = await deps.fileObjects.get(grant.objectKey).catch(() => {
+            throw new FilesDeliveryError("DEPENDENCY_UNAVAILABLE");
+          });
+          if (readback === null || (readback.byteLength === 0 && current.version.sizeBytes !== 0)) {
+            throw new FilesDeliveryError("INTEGRITY_CHECK_FAILED");
+          }
+          const isMaterializedSource =
+            current.version.synthesized === true ||
+            (current.version.source !== undefined && current.version.source !== "upload") ||
+            versionContentHash([computeContentHash(readback)]) === current.version.contentHash;
+          if (isMaterializedSource) {
+            bytes = readback;
+            mime = current.version.mime;
+          }
+        }
       }
       // Inside the consuming transaction. If this throws, the consumption rolls back and the
       // link is still good -- a download with no trail is not a state this system can reach.
@@ -506,7 +578,7 @@ export async function redeemDownloadUrl(
 
   if ("failure" in result) throw new FilesDeliveryError(FAILURE_CODE[result.failure]);
   return {
-    ...(bytes ? {bytes,mime} : {}),
+    ...(bytes !== undefined ? { bytes, mime } : {}),
     objectKey: result.grant.objectKey,
     artifactId: result.grant.artifactId,
     versionId: result.grant.versionId,

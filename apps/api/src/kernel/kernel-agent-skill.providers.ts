@@ -97,7 +97,7 @@ import { PgWorkGateStatusRepository } from "../infrastructure/work-eval/pg-work-
 import { WORK_GATE_OFFICIAL_ORG, WORK_GATE_STATUS_REPOSITORY, type WorkGateOfficialOrg } from "../application/work-eval/work-gate-status";
 import { PgWorkSkillCatalogRepository } from "../infrastructure/skill/pg-work-skill-catalog-repository";
 import { WORK_SKILL_CATALOG_REPOSITORY } from "../application/skill/work-skill-catalog";
-import { TOOL_GRANT_READER } from "../application/skill/work-skill-readiness";
+import { ORG_TOOL_CAPABILITY_GRANT_STORE, TOOL_GRANT_READER } from "../application/skill/work-skill-readiness";
 import { PgToolGrantReader } from "../infrastructure/skill/pg-tool-grant-reader";
 import { composeDiscoverSkillsFromUrlDeps } from "../infrastructure/skill/url-import-composition";
 import { DISCOVER_SKILLS_FROM_URL_DEPS_FACTORY } from "../application/skill-import/discover-skills-from-url";
@@ -369,6 +369,10 @@ export const kernelAgentSkillProviders: Provider[] = [
       provide: TOOL_GRANT_READER,
       useFactory: (db: DatabasePort) => new PgToolGrantReader(db),
       inject: [DATABASE_PORT],
+    },
+    {
+      provide: ORG_TOOL_CAPABILITY_GRANT_STORE,
+      useExisting: TOOL_GRANT_READER,
     },
   /**
      * #1865 —— 扫描用例的 deps 工厂。同一条纪律（工厂而不是现成 deps，`localOnlyOrg`

@@ -17,6 +17,19 @@ import type { OrgId } from "../../domain/org-id";
 import type { IngestionStatus } from "../../domain/files/ingestion-visibility";
 import type { TenantSession } from "../ports/database.port";
 import type { Guarded } from "../security/permission-filter";
+import type { IntegrityResult, ObjectIntegrityChecker } from "./ports";
+
+export interface VersionPartRef {
+  readonly objectKey: string;
+  readonly optional?: boolean;
+}
+
+export interface MultiPartIntegrityChecker extends ObjectIntegrityChecker {
+  verifyVersionParts?(
+    parts: readonly VersionPartRef[],
+    expectedVersionHash: string,
+  ): Promise<IntegrityResult>;
+}
 
 /**
  * One version, as the delivery paths need it.
@@ -29,6 +42,8 @@ export interface DeliverableVersion {
   readonly versionId: string;
   readonly artifactId: string;
   readonly projectId: string | null;
+  readonly source?: string;
+  readonly synthesized?: boolean;
   readonly objectKey: string;
   readonly mime: string;
   readonly sizeBytes: number;
