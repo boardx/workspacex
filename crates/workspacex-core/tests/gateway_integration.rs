@@ -1041,3 +1041,167 @@ async fn rust_readonly_canvas_templates_enforces_auth_org_team_scope_and_contrac
 
     gw.shutdown().await;
 }
+
+#[tokio::test]
+async fn gateway_mounts_aidt_studio_static_and_proxies_aidt_engine_http_and_ws() {
+    let client = reqwest::Client::new();
+
+    // 1. Unconfigured gateway returns 503 with specific error codes for /_aidt and /_aidt/api.
+    let gw_unconfigured = start_gateway(CoreConfig {
+        bind_host: "127.0.0.1".to_string(),
+        bind_port: 0,
+        knowledge_db_path: Some(std::path::PathBuf::from(":memory:")),
+        ..CoreConfig::default()
+    })
+    .await
+    .expect("unconfigured gateway should start");
+
+    let api_503 = client
+        .get(format!("{}/_aidt/api/health", gw_unconfigured.url))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(api_503.status(), StatusCode::SERVICE_UNAVAILABLE);
+    let api_503_body: Value = api_503.json().await.unwrap();
+    assert_eq!(api_503_body["ok"], false);
+    assert_eq!(api_503_body["error"], "AIDT_ENGINE_NOT_CONFIGURED");
+
+    let studio_503 = client
+        .get(format!("{}/_aidt/index.html", gw_unconfigured.url))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(studio_503.status(), StatusCode::SERVICE_UNAVAILABLE);
+    let studio_503_body: Value = studio_503.json().await.unwrap();
+    assert_eq!(studio_503_body["ok"], false);
+    assert_eq!(studio_503_body["error"], "AIDT_STUDIO_NOT_CONFIGURED");
+    gw_unconfigured.shutdown().await;
+
+    // 2. Spin up mock AIDT Engine upstream (HTTP /api/health + WS /api/voice-duplex).
+    let aidt_router = Router::new()
+        .route(
+            "/api/health",
+            get(
+                |Query(q): Query<std::collections::HashMap<String, String>>| async move {
+                    Json(json!({
+                        "ok": true,
+                        "service": "aidt-engine",
+                        "stripped_path": "/api/health",
+                        "query": q
+                    }))
+                },
+            ),
+        )
+        .route(
+            "/api/voice-duplex",
+            get(|ws: WebSocketUpgrade| async move {
+                ws.on_upgrade(|mut socket| async move {
+                    while let Some(Ok(msg)) = socket.recv().await {
+                        match msg {
+                            AxumMsg::Text(t) => {
+                                let _ = socket
+                                    .send(AxumMsg::Text(format!("aidt-duplex:{t}").into()))
+                                    .await;
+                            }
+                            AxumMsg::Close(_) => break,
+                            _ => {}
+                        }
+                    }
+                })
+            }),
+        );
+    let aidt_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let aidt_addr = aidt_listener.local_addr().unwrap();
+    let aidt_task = tokio::spawn(async move {
+        let _ = axum::serve(aidt_listener, aidt_router).await;
+    });
+
+    // 3. Create temporary AIDT Studio static directory.
+    let aidt_dir =
+        std::env::temp_dir().join(format!("wsx-core-aidt-studio-test-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&aidt_dir);
+    fs::create_dir_all(aidt_dir.join("assets")).unwrap();
+    fs::write(
+        aidt_dir.join("index.html"),
+        "<!doctype html><html><body>AIDT Studio SPA</body></html>",
+    )
+    .unwrap();
+    fs::write(
+        aidt_dir.join("assets").join("studio.js"),
+        "console.log('aidt-studio-ok');",
+    )
+    .unwrap();
+
+    // 4. Start gateway with both aidt_upstream and aidt_static_dir configured.
+    let gw = start_gateway(CoreConfig {
+        bind_host: "127.0.0.1".to_string(),
+        bind_port: 0,
+        aidt_upstream: Some(format!("http://127.0.0.1:{}", aidt_addr.port())),
+        aidt_static_dir: Some(aidt_dir.clone()),
+        knowledge_db_path: Some(std::path::PathBuf::from(":memory:")),
+        ..CoreConfig::default()
+    })
+    .await
+    .expect("configured gateway should start");
+
+    // 5. Verify /_aidt/index.html, static asset, and SPA fallback.
+    let index_resp = client
+        .get(format!("{}/_aidt/index.html", gw.url))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(index_resp.status(), StatusCode::OK);
+    let index_html = index_resp.text().await.unwrap();
+    assert!(index_html.contains("AIDT Studio SPA"));
+
+    let asset_js = client
+        .get(format!("{}/_aidt/assets/studio.js", gw.url))
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    assert!(asset_js.contains("aidt-studio-ok"));
+
+    let spa_fallback = client
+        .get(format!("{}/_aidt/sessions/live-1", gw.url))
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    assert!(spa_fallback.contains("AIDT Studio SPA"));
+
+    // 6. Verify /_aidt/api/health reverse-proxy with /_aidt prefix stripping.
+    let health_resp: Value = client
+        .get(format!("{}/_aidt/api/health?probe=1", gw.url))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(health_resp["ok"], true);
+    assert_eq!(health_resp["service"], "aidt-engine");
+    assert_eq!(health_resp["stripped_path"], "/api/health");
+    assert_eq!(health_resp["query"]["probe"], "1");
+
+    // 7. Verify /_aidt/api/voice-duplex WebSocket proxy with /_aidt prefix stripping.
+    let ws_url = format!("ws://127.0.0.1:{}/_aidt/api/voice-duplex", gw.addr.port());
+    let (mut ws_stream, _) = tokio_tungstenite::connect_async(&ws_url)
+        .await
+        .expect("AIDT WS upgrade should succeed");
+    ws_stream
+        .send(TungMsg::Text("ping-voice".into()))
+        .await
+        .unwrap();
+    let reply = ws_stream.next().await.unwrap().unwrap();
+    assert_eq!(reply, TungMsg::Text("aidt-duplex:ping-voice".into()));
+    let _ = ws_stream.close(None).await;
+
+    gw.shutdown().await;
+    aidt_task.abort();
+    let _ = fs::remove_dir_all(&aidt_dir);
+}

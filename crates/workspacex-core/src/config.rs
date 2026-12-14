@@ -15,6 +15,10 @@ pub struct CoreConfig {
     pub web_upstream: Option<String>,
     /// Optional static SPA directory (takes precedence over `web_upstream` when present).
     pub static_web_dir: Option<PathBuf>,
+    /// Optional AIDT Engine upstream origin (`WORKSPACEX_AIDT_UPSTREAM`, e.g., `http://127.0.0.1:8788`).
+    pub aidt_upstream: Option<String>,
+    /// Optional AIDT Studio static SPA directory (`WORKSPACEX_AIDT_STATIC_DIR`).
+    pub aidt_static_dir: Option<PathBuf>,
     /// Release manifest URL for desktop/browser auto-update checks.
     pub update_manifest_url: String,
     /// Application semver string.
@@ -65,6 +69,8 @@ impl Default for CoreConfig {
             api_upstream: "http://127.0.0.1:3200".to_string(),
             web_upstream: Some("http://127.0.0.1:3100".to_string()),
             static_web_dir: None,
+            aidt_upstream: None,
+            aidt_static_dir: None,
             update_manifest_url: DEFAULT_UPDATE_MANIFEST_URL.to_string(),
             app_version: env!("CARGO_PKG_VERSION").to_string(),
             ollama_base_url: None,
@@ -106,6 +112,20 @@ impl CoreConfig {
         if let Ok(v) = std::env::var("WORKSPACEX_STATIC_WEB_DIR") {
             if !v.trim().is_empty() {
                 cfg.static_web_dir = Some(PathBuf::from(v));
+            }
+        }
+        if let Ok(v) = std::env::var("WORKSPACEX_AIDT_UPSTREAM") {
+            let trimmed = v.trim().trim_end_matches('/');
+            if trimmed.is_empty() {
+                cfg.aidt_upstream = None;
+            } else {
+                cfg.aidt_upstream = Some(trimmed.to_string());
+            }
+        }
+        if let Ok(v) = std::env::var("WORKSPACEX_AIDT_STATIC_DIR") {
+            let trimmed = v.trim();
+            if !trimmed.is_empty() {
+                cfg.aidt_static_dir = Some(PathBuf::from(trimmed));
             }
         }
         if let Ok(v) = std::env::var("WORKSPACEX_UPDATE_MANIFEST_URL") {
