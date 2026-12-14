@@ -214,7 +214,7 @@ test("organization and platform catalogs use concise cards and reachable details
       await expect(more).toBeDisabled();
       releasePage?.();
       await expect(more).toHaveCount(0);
-      await expect(page.getByText(titleOf(kind), { exact: true })).toHaveCount(1);
+      await expect(page.getByTestId(`platform-${kind}-list`).getByText(titleOf(kind), { exact: true })).toHaveCount(1);
       // Refresh the catalog while another page is in flight.
       const refresh = page.getByTestId("platform-agent-refresh");
       await refresh.click();
@@ -226,13 +226,15 @@ test("organization and platform catalogs use concise cards and reachable details
       releasePage?.();
       await staleResponse;
       await expect(more).toBeVisible();
-      await expect(page.getByText(titleOf(kind), { exact: true })).toHaveCount(1);
+      await expect(page.getByTestId(`platform-${kind}-list`).getByText(titleOf(kind), { exact: true })).toHaveCount(1);
     }
     await page.screenshot({
       path: resolve(output, `platform-${kind}.png`),
       fullPage: true,
     });
-    await page.getByTestId(`platform-${kind}-list`).getByRole("button").first().click();
+    const list = page.getByTestId(`platform-${kind}-list`);
+    await expect(list.getByText("名称", { exact: true })).toBeVisible();
+    await expect(list.getByRole("button").first()).toHaveAttribute("aria-pressed", "true");
     const detail = page.getByTestId(`platform-${kind}-detail`);
     await expect(detail.getByRole("heading", { name: titleOf(kind) })).toBeVisible();
     await page.getByRole("button", { name: "发布审核", exact: true }).click();
