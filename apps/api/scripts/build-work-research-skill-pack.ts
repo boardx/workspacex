@@ -17,7 +17,7 @@ import { buildWorkContentPack, runWorkContentPackCli, type WorkContentPackSpec }
 export { WorkContentPackBuildError, checkCommittedPack } from "./work-content-pack";
 
 export const PACK_ID = "work-research";
-export const PACK_VERSION = "1.0.24";
+export const PACK_VERSION = "1.0.25";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 /** repo-root-relative `skills/work-research/`. */
@@ -39,17 +39,22 @@ function bundleSkillCommand(entry: string) {
     target: "node22",
     write: false,
   }).outputFiles[0];
-  if (!bundle) throw new Error(`S172 command did not produce a bundle: ${entry}`);
+  if (!bundle) throw new Error(`Skill command did not produce a bundle: ${entry}`);
   return Buffer.from(bundle.contents);
 }
 
 export function specFor(root: string = DEFAULT_ROOT): WorkContentPackSpec {
   return {
     packId: PACK_ID, packVersion: PACK_VERSION, root, expectedStableIds: EXPECTED_STABLE_IDS,
-    extraFiles: { S172: [
-      { path: "scripts/format-comparison.mjs", bytes: bundleSkillCommand("run-s172-format-comparison.ts") },
-      { path: "scripts/render-story.mjs", bytes: bundleSkillCommand("run-s172-render-story.ts") },
-    ] },
+    extraFiles: {
+      S157: [
+        { path: "scripts/inspect-distribution-traps.mjs", bytes: bundleSkillCommand("run-s157-inspect-traps.ts") },
+      ],
+      S172: [
+        { path: "scripts/format-comparison.mjs", bytes: bundleSkillCommand("run-s172-format-comparison.ts") },
+        { path: "scripts/render-story.mjs", bytes: bundleSkillCommand("run-s172-render-story.ts") },
+      ],
+    },
   };
 }
 

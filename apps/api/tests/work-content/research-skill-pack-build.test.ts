@@ -49,6 +49,51 @@ describe("CT01 · 研究线 Skill 包构建（work-research starter-pack）", ()
     expect(new Set(stableIds).size).toBe(EXPECTED_STABLE_IDS.length);
   });
 
+  it("inspects S157 unit-mix traps with biases-result severity and order-of-magnitude evidence", () => {
+    const file = buildWorkResearchPack().skills.find(skill => skill.name === "S157")
+      ?.files.find(file => file.path === "scripts/inspect-distribution-traps.mjs");
+    expect(file).toBeDefined();
+    const dir = mkdtempSync(join(tmpdir(), "s157-traps-"));
+    try {
+      const script = join(dir, "inspect-distribution-traps.mjs");
+      writeFileSync(script, Buffer.from(file!.contentBase64, "base64"));
+      const fixture = JSON.parse(readFileSync(resolve(DEFAULT_ROOT, "../../evals/work-stack/S157/fixtures/mixed-units.json"), "utf8"));
+      const source = fixture.explorationDatasets[0];
+      const run = (payload: unknown) => spawnSync(process.execPath, [script], {
+        input: JSON.stringify(payload), encoding: "utf8",
+      });
+      const result = run({ dataset: source.id, rows: source.rows });
+      expect(result.status, result.stderr).toBe(0);
+      expect(JSON.parse(result.stdout)).toEqual({
+        dataset: "amounts",
+        traps: [{
+          trapId: "amounts:unit-mix:amount",
+          dataset: "amounts",
+          kind: "unit-mix",
+          columns: ["amount"],
+          evidence: "Populated orders of magnitude 10^-2 and 10^2.",
+          suggestedFix: "Verify units before aggregating.",
+          severity: "biases-result",
+        }],
+      });
+      const plainRows = [
+        ...Array.from({ length: 90 }, () => ({ amount: 250, unit: "CNY" })),
+        ...Array.from({ length: 10 }, () => ({ amount: 0.02, unit: null })),
+      ];
+      const plainResult = run({ dataset: "amounts", rows: plainRows });
+      expect(plainResult.status, plainResult.stderr).toBe(0);
+      expect(JSON.parse(plainResult.stdout)).toEqual(JSON.parse(result.stdout));
+
+      const sensitiveResult = run({ dataset: "amounts", rows: source.rows, sensitiveColumns: ["amount"] });
+      expect(sensitiveResult.status, sensitiveResult.stderr).toBe(0);
+      expect(JSON.parse(sensitiveResult.stdout)).toEqual({ dataset: "amounts", traps: [] });
+
+      expect(run({ dataset: "amounts", rows: [] }).status).toBe(1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("formats S172 ratios with the unit and denominator carried by the verified comparison", () => {
     const file = buildWorkResearchPack().skills.find(skill => skill.name === "S172")
       ?.files.find(file => file.path === "scripts/format-comparison.mjs");

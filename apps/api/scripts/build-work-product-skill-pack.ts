@@ -44,6 +44,7 @@
 import { readFileSync, readdirSync, existsSync, writeFileSync, mkdirSync } from "node:fs";
 import { resolve, dirname, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildSync } from "esbuild";
 import { sha256, verifySkillStarterPack, type SkillStarterPack } from "../src/domain/skill/starter-pack";
 import { checkWorkSkillManifests } from "../src/domain/skill/work-skill-import-check";
 import { parseSkillFrontmatter } from "../src/domain/skill/skill-frontmatter";
@@ -54,7 +55,7 @@ import {
 } from "../src/domain/skill/work-skill-manifest";
 
 export const PACK_ID = "work-product";
-export const PACK_VERSION = "1.2.29";
+export const PACK_VERSION = "1.2.30";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, "../../..");
@@ -138,6 +139,20 @@ function mediaTypeFor(path: string): string {
   if (path.endsWith(".md")) return "text/markdown";
   if (path.endsWith(".json")) return "application/json";
   return "application/octet-stream";
+}
+
+function bundleSkillCommand(entry: string): Buffer {
+  const bundle = buildSync({
+    entryPoints: [resolve(HERE, entry)],
+    absWorkingDir: resolve(HERE, ".."),
+    bundle: true,
+    platform: "node",
+    format: "esm",
+    target: "node22",
+    write: false,
+  }).outputFiles[0];
+  if (!bundle) throw new Error(`Skill command did not produce a bundle: ${entry}`);
+  return Buffer.from(bundle.contents);
 }
 
 /** 相对某个 skill 目录，递归列出全部文件（含 references/），排序固定以保证可重复构建。 */
@@ -249,6 +264,11 @@ export function buildWorkProductPack(options: BuildOptions | string = {}): WorkP
       const path = "scripts/noise-band.mjs";
       const bytes = readFileSync(resolve(HERE, "../src/application/work-eval/s072/noise-band.mjs"));
       files.push({ path, mediaType: "application/javascript", digest: sha256(bytes), contentBase64: bytes.toString("base64") });
+    }
+    if (stableId === "S157") {
+      const path = "scripts/inspect-distribution-traps.mjs";
+      const bytes = bundleSkillCommand("run-s157-inspect-traps.ts");
+      files.push({ path, mediaType: mediaTypeFor(path), digest: sha256(bytes), contentBase64: bytes.toString("base64") });
     }
 
     skills.push({
