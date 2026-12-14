@@ -164,6 +164,7 @@ export function IndustryRoom({role,journal:s,record,projectNames,create}:Props){
     <div className="ix-heading">
       <div><h1>行业推演</h1><p className="ix-muted">10 家模拟企业 · 100 个岗位问题 · 刷新前请导出</p></div>
       <div className="ix-actions">
+        <Button asChild variant="outline"><a href="?view=delivery" target="_blank" rel="noreferrer" data-testid="industry-delivery"><Hotel/>酒店全程</a></Button>
         <Button variant="outline" data-testid="industry-compare" onClick={()=>open("compare")}><ChartNoAxesCombined/>同职能对照</Button>
         <Button variant="outline" data-testid="industry-export" onClick={()=>open("export")}><ArrowDownToLine/>导出</Button>
         {canEdit(role)&&<Button variant="primary" data-testid="industry-create" onClick={chooseName}><Plus/>新建行业 SOP</Button>}

@@ -1,5 +1,23 @@
 # AI 转型项目设计预览与验证
 
+## 酒店从建项到独立接管 · #8286
+
+[操作与行业规则](../../../../docs/design/ai-transformation/delivery.md) ｜ [实施路线图](../../../../docs/design/ai-transformation/delivery-implementation.md)
+
+| 入口 | 复验 | 截图 |
+|---|---|---|
+| ?view=compose | 选模块、依赖和行业加项，关闭 AI，创建零回执副本 | [SOP 库](delivery-library.png) |
+| ?view=delivery | 前台、FDE、AI、经理分工。提建议、拒绝、保留私稿和退回 | [现场](delivery-scene.png) · [退回](delivery-counter.png) · [手机](delivery-phone.png) |
+| 全程分工 | 每个岗位的主责、协作和验收，切身份查看本人任务 | [分工](delivery-map.png) |
+| 顾问离场盲演 | 外部身份关闭。酒店独立接手和复盘 | [换班](delivery-takeover.png) · [交付簿](delivery-ledger.png) |
+
+本轮复验执行 Web typecheck、lint、六个咨询测试文件共 31 项、四个 Chromium 文件 23 条路径。包含 375、768、1024、1280、1440 像素走查。虚构案例按当前页面内存执行，无真实用户授权或运行效果。请核对最小委托、角色映射、盲演、延期与恢复责任。设计状态待评审。
+
+```bash
+pnpm --filter web exec vitest run tests/{ai-transformation-preview,consulting-field,fde-workspace,consulting-sop,consulting-industry,consulting-delivery}.test.ts
+E2E_BASE_URL=http://127.0.0.1:3197 pnpm --filter web exec playwright test e2e/ai-transformation-preview.spec.ts e2e/consulting-sop.spec.ts e2e/consulting-industry.spec.ts e2e/consulting-delivery.spec.ts --workers=1
+```
+
 [设计方案](../../../../docs/design/ai-transformation/README.md) ｜ [研究方法](../../../../docs/design/ai-transformation/method.md) ｜ [体验说明](../../../../docs/design/ai-transformation/experience.md)
 
 2026-12-14，项目设计提案 [#8279](https://github.com/boardx/workspacex/issues/8279)。预览路径 `/preview/ai-transformation`，沿用预览区生产防护。未变更已签核的项目材料或真实数据。

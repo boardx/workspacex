@@ -1,5 +1,7 @@
 # WorkspaceX · 客户 AI 转型项目重设计
 
+**从这里开始本次实施评审**　[酒店全流程与组合方法](delivery.md) ｜ [工程架构、验收用例与路线图](delivery-implementation.md)。使用 `?view=delivery` 进入交接现场，或 `?view=compose` 直接建项。
+
 > 产品与体验提案 · 2026 年 12 月 14 日 · [议题 #8279](https://github.com/boardx/workspacex/issues/8279) ｜ [设计思维与 FDE 现场工作指南](field-guide.md)
 > [研究与咨询方法](method.md) ｜ [架构与迁移](architecture.md) ｜ [界面与走查路径](experience.md) ｜ [浏览器证据](../../../phases/phase-01-run-a-project/ui-preview/ai-transformation/README.md)
 

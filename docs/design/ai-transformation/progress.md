@@ -1,5 +1,7 @@
 # 设计进展
 
+2026-12-14 · [#8286](https://github.com/boardx/workspacex/issues/8286)　酒店全程版本复用现有步骤号与交接状态机，增加行业步骤、十二种参与身份、分段示范和四套组合。31 项单元测试、23 条浏览器路径通过。包括从零建项后逐步独立验收三十步。参见[实施输入](delivery-implementation.md)。未接入真实酒店系统、身份、模型或持久化。
+
 2026-12-14 · [#8279](https://github.com/boardx/workspacex/issues/8279)
 
 已完成现状核对、组织理论与案例研究、目标结构、[架构](architecture.md)、十项咨询活动和预览走查。开发基线为 develop 的 ec9e10129296。独立工作树内无协调网关配置，tick 未接通。直接交办的设计工作未认领或修改其他 sprint。详见[交付证据](../../../phases/phase-01-run-a-project/ui-preview/ai-transformation/README.md)。
