@@ -104,6 +104,14 @@ fn is_hop_by_hop(name: &str) -> bool {
     )
 }
 
+fn is_aidt_api_path(path: &str) -> bool {
+    path == "/_aidt/api" || path.starts_with("/_aidt/api/")
+}
+
+fn is_aidt_static_path(path: &str) -> bool {
+    path == "/_aidt" || path.starts_with("/_aidt/")
+}
+
 fn is_api_path(path: &str) -> bool {
     if path.starts_with("/api/copilotkit") || path.starts_with("/api/aidt") {
         return false;
@@ -842,12 +850,21 @@ async fn proxy_request(
     upstream_base: &str,
     req: Request,
 ) -> Response {
-    let method = req.method().clone();
-    let uri: Uri = req.uri().clone();
-    let path_and_query = uri
+    let path_and_query = req
+        .uri()
         .path_and_query()
-        .map(|pq| pq.as_str())
-        .unwrap_or("/");
+        .map(|pq| pq.as_str().to_string())
+        .unwrap_or_else(|| "/".to_string());
+    proxy_request_with_path(client, upstream_base, req, &path_and_query).await
+}
+
+async fn proxy_request_with_path(
+    client: &reqwest::Client,
+    upstream_base: &str,
+    req: Request,
+    path_and_query: &str,
+) -> Response {
+    let method = req.method().clone();
     let target_url = format!("{}{}", upstream_base.trim_end_matches('/'), path_and_query);
 
     let mut builder = client.request(
@@ -907,6 +924,55 @@ async fn proxy_request(
         .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
 }
 
+async fn handle_ws_upgrade(
+    state: Arc<GatewayState>,
+    req: Request,
+    upstream: String,
+    path_and_query: String,
+) -> Response {
+    let forward = WsForwardHeaders {
+        protocol: req
+            .headers()
+            .get("sec-websocket-protocol")
+            .and_then(|v| v.to_str().ok())
+            .map(|s| s.to_string()),
+        cookie: req
+            .headers()
+            .get("cookie")
+            .and_then(|v| v.to_str().ok())
+            .map(|s| s.to_string()),
+        authorization: req
+            .headers()
+            .get("authorization")
+            .and_then(|v| v.to_str().ok())
+            .map(|s| s.to_string()),
+        origin: req
+            .headers()
+            .get("origin")
+            .and_then(|v| v.to_str().ok())
+            .map(|s| s.to_string()),
+    };
+    let first_protocol = forward
+        .protocol
+        .as_deref()
+        .and_then(|p| p.split(',').next())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+
+    let (mut parts, _body) = req.into_parts();
+    match WebSocketUpgrade::from_request_parts(&mut parts, &state).await {
+        Ok(mut ws) => {
+            if let Some(proto) = first_protocol {
+                ws = ws.protocols([proto]);
+            }
+            ws.on_upgrade(move |socket| async move {
+                bridge_websocket(socket, &upstream, &path_and_query, forward).await;
+            })
+        }
+        Err(err) => err.into_response(),
+    }
+}
+
 async fn dispatch_fallback(
     State(state): State<Arc<GatewayState>>,
     req: Request,
@@ -918,6 +984,61 @@ async fn dispatch_fallback(
         .map(|pq| pq.as_str().to_string())
         .unwrap_or_else(|| "/".to_string());
 
+    if is_aidt_api_path(&path) {
+        let Some(aidt_upstream) = state.config.aidt_upstream.clone() else {
+            return (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(json!({
+                    "ok": false,
+                    "error": "AIDT_ENGINE_NOT_CONFIGURED"
+                })),
+            )
+                .into_response();
+        };
+        let stripped_pq = path_and_query
+            .strip_prefix("/_aidt")
+            .unwrap_or(&path_and_query)
+            .to_string();
+        if is_websocket_upgrade(&req) {
+            return handle_ws_upgrade(state, req, aidt_upstream, stripped_pq).await;
+        }
+        return proxy_request_with_path(&state.client, &aidt_upstream, req, &stripped_pq).await;
+    }
+
+    if is_aidt_static_path(&path) {
+        if let Some(dir) = &state.config.aidt_static_dir {
+            if dir.exists() {
+                let stripped_pq = match path_and_query.strip_prefix("/_aidt") {
+                    Some("") | None => "/".to_string(),
+                    Some(rest) if rest.starts_with('?') => format!("/{rest}"),
+                    Some(rest) => rest.to_string(),
+                };
+                let mut req = req;
+                if let Ok(new_uri) = stripped_pq.parse::<Uri>() {
+                    *req.uri_mut() = new_uri;
+                }
+                let index = dir.join("index.html");
+                let svc = ServeDir::new(dir).not_found_service(ServeFile::new(index));
+                return match svc.oneshot(req).await {
+                    Ok(resp) => resp.into_response(),
+                    Err(err) => (
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        format!("aidt static spa error: {err}"),
+                    )
+                        .into_response(),
+                };
+            }
+        }
+        return (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({
+                "ok": false,
+                "error": "AIDT_STUDIO_NOT_CONFIGURED"
+            })),
+        )
+            .into_response();
+    }
+
     if is_websocket_upgrade(&req) {
         let upstream = if is_api_ws_path(&path) {
             state.config.api_upstream.clone()
@@ -926,47 +1047,7 @@ async fn dispatch_fallback(
         } else {
             state.config.api_upstream.clone()
         };
-        let forward = WsForwardHeaders {
-            protocol: req
-                .headers()
-                .get("sec-websocket-protocol")
-                .and_then(|v| v.to_str().ok())
-                .map(|s| s.to_string()),
-            cookie: req
-                .headers()
-                .get("cookie")
-                .and_then(|v| v.to_str().ok())
-                .map(|s| s.to_string()),
-            authorization: req
-                .headers()
-                .get("authorization")
-                .and_then(|v| v.to_str().ok())
-                .map(|s| s.to_string()),
-            origin: req
-                .headers()
-                .get("origin")
-                .and_then(|v| v.to_str().ok())
-                .map(|s| s.to_string()),
-        };
-        let first_protocol = forward
-            .protocol
-            .as_deref()
-            .and_then(|p| p.split(',').next())
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty());
-
-        let (mut parts, _body) = req.into_parts();
-        return match WebSocketUpgrade::from_request_parts(&mut parts, &state).await {
-            Ok(mut ws) => {
-                if let Some(proto) = first_protocol {
-                    ws = ws.protocols([proto]);
-                }
-                ws.on_upgrade(move |socket| async move {
-                    bridge_websocket(socket, &upstream, &path_and_query, forward).await;
-                })
-            }
-            Err(err) => err.into_response(),
-        };
+        return handle_ws_upgrade(state, req, upstream, path_and_query).await;
     }
 
     if is_api_path(&path) {

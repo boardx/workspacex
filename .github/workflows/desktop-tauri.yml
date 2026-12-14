@@ -12,13 +12,17 @@ on:
     branches: [develop]
     paths:
       - "crates/workspacex-core/**"
+      - "crates/aidt-engine/**"
       - "apps/desktop-tauri/**"
+      - "apps/aidt-studio/**"
       - ".github/workflows/desktop-tauri.yml"
   pull_request:
     branches: [develop]
     paths:
       - "crates/workspacex-core/**"
+      - "crates/aidt-engine/**"
       - "apps/desktop-tauri/**"
+      - "apps/aidt-studio/**"
       - ".github/workflows/desktop-tauri.yml"
 
 jobs:
