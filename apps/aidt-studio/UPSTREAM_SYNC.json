@@ -1,0 +1,10 @@
+{
+  "upstreamRepo": "aidt",
+  "upstreamCommit": "85ef8c04902872fc3107d6c196f913ac7588d80d",
+  "upstreamVersion": "v2.2.79",
+  "syncedAt": "2026-12-14T12:05:07Z",
+  "targets": [
+    "apps/aidt-studio",
+    "crates/aidt-engine"
+  ]
+}
