@@ -202,8 +202,8 @@ export function EntityCatalog<T>({
   function statusBadge(label: string) {
     const positive = label === t("aiCatalog.published") || label === t("aiCatalog.stateEnabled");
     return <span className={cn("shrink-0 rounded-md px-2 py-1 text-12", positive
-      ? "bg-emerald-500/10 text-emerald-800 dark:text-emerald-300"
-      : label === t("aiCatalog.pending") ? "bg-amber-500/10 text-amber-800 dark:text-amber-300"
+      ? "bg-success/10 text-success"
+      : label === t("aiCatalog.pending") ? "bg-warning-tint text-warning-tint-foreground"
       : "bg-muted text-muted-foreground")}>{label}</span>;
   }
 
