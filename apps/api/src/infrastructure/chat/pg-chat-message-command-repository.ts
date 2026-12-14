@@ -117,6 +117,9 @@ export class PgChatMessageCommandRepository implements ChatMessageCommandReposit
     const aidt = prepareAidtMessageSelector(input.aidtContext);
     const outcome = await this.db.withTenant(orgId, async (s): Promise<AcceptMessageOutcome> => {
       // JSON is an unambiguous composite key and contains no NUL byte (PostgreSQL text rejects NUL).
+      if (input.actorId) {
+        await s.query("SELECT set_config('app.current_user_id', $1, true)", [input.actorId]);
+      }
       const key = JSON.stringify([orgId, input.threadId, input.actorId, input.clientMessageId]);
       await s.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [key]);
       const replay = await findAcceptedIn(s, orgId, input);

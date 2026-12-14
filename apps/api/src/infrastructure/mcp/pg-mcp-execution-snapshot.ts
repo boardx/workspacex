@@ -29,12 +29,18 @@ export class PgMcpExecutionSnapshot implements McpExecutionSnapshot {
  isolate(orgId:OrgId,userId:string,input:Parameters<McpExecutionSnapshot['isolate']>[2]){return new PgMcpIsolation(this.db,this.visibility.repo).isolate(orgId,userId,input);}
  isolationStatus(orgId:OrgId,userId:string,serverId:string,requestId:string){return new PgMcpIsolation(this.db,this.visibility.repo).status(orgId,userId,serverId,requestId);}
  private async facts(org:OrgId,run:string):Promise<RunFacts>{
-  const facts=await this.db.withTenant(org,async s=>(await s.query<RunFacts>(`SELECT r.agent_id,r.agent_version_id,m.author_id AS requester_id,r.thread_id,t.project_id,a.updated_at,a.tool_whitelist
+  const facts=await this.db.withTenant(org,async s=>{
+   await s.query(`SELECT set_config('app.current_user_id',m.author_id,true)
+    FROM agent_runs r
+    JOIN chat_messages m ON m.org_id=r.org_id AND m.id=r.input_message_id AND m.thread_id=r.thread_id AND m.author_kind='human'
+    WHERE r.org_id=$1 AND r.id=$2`,[org,run]);
+   return (await s.query<RunFacts>(`SELECT r.agent_id,r.agent_version_id,m.author_id AS requester_id,r.thread_id,t.project_id,a.updated_at,a.tool_whitelist
     FROM agent_runs r JOIN agent_versions v ON v.id=r.agent_version_id AND v.agent_id=r.agent_id
     JOIN agents a ON a.id=r.agent_id
     JOIN chat_messages m ON m.org_id=r.org_id AND m.id=r.input_message_id AND m.thread_id=r.thread_id AND m.author_kind='human'
     JOIN chat_threads t ON t.org_id=r.org_id AND t.id=r.thread_id
-    WHERE r.org_id=$1 AND r.id=$2 FOR SHARE OF a`,[org,run])).rows[0]);
+    WHERE r.org_id=$1 AND r.id=$2 FOR SHARE OF a`,[org,run])).rows[0];
+  });
   if(!facts)throw new Error('mcp_run_unavailable');
   const organization=await this.visibility.repo.findOrganization(org);
   if(!organization)throw new Error('mcp_run_unavailable');
