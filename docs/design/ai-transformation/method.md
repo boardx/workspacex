@@ -1,6 +1,6 @@
 # AI 原生组织转型咨询怎么做
 
-[返回产品方案](README.md) ｜ [操作手册数据与样例](../../../apps/web/components/preview/ai-transformation/sessions.ts) ｜ [体验说明](experience.md)
+[返回产品方案](README.md) ｜ [操作手册数据与样例](../../../apps/web/components/preview/ai-transformation/sessions.ts) ｜ [体验说明](experience.md) ｜ [设计思维与 FDE 现场工作指南](field-guide.md)
 
 本方案将 **AI 原生组织** 定义为一种可检验的运营方式。团队能从客户结果倒推工作，按任务分配给人、规则或 AI，明确谁有权改变分工，并利用运行中的证据持续调整。最终的检验是移走顾问、替换模型或发生故障时，客户仍能解释决策、独立运营并继续学习。这是本提案的工作定义。
 

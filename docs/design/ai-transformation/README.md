@@ -1,6 +1,6 @@
 # WorkspaceX · 客户 AI 转型项目重设计
 
-> 产品与体验提案 · 2026 年 12 月 14 日 · [议题 #8279](https://github.com/boardx/workspacex/issues/8279)
+> 产品与体验提案 · 2026 年 12 月 14 日 · [议题 #8279](https://github.com/boardx/workspacex/issues/8279) ｜ [设计思维与 FDE 现场工作指南](field-guide.md)
 > [研究与咨询方法](method.md) ｜ [架构与迁移](architecture.md) ｜ [界面与走查路径](experience.md) ｜ [浏览器证据](../../../phases/phase-01-run-a-project/ui-preview/ai-transformation/README.md)
 
 **客户拥有一项长期的 AI 转型计划。咨询公司分期承接项目。每个项目交付一组能够被客户独立运营、持续衡量的业务能力。** 项目可结束，场景、运行责任和收益记录继续留在客户手中。

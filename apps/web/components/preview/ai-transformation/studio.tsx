@@ -3,6 +3,7 @@ import { ArrowDownToLine, ArrowRight, BookOpen, Check, ChevronLeft, ClipboardPen
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { boards, prompts } from "./fieldbook";
 import { FieldTool } from "./tools";
 import { Modal } from "./parts";
 import { sessions } from "./sessions";
@@ -25,10 +26,12 @@ function exportDraft(index:number,data:Worksheets) {
   setTimeout(() => URL.revokeObjectURL(anchor.href),1500);
 }
 
-export function Studio({ data, update, advance, advisor }: {
+export function Studio({ data, update, advance, advisor, index, setIndex, openBoard }: {
+  index:number; setIndex:(index:number)=>void; openBoard:(index:number)=>void;
   data: Worksheets; update: (d: Worksheets) => void; advance: () => void; advisor: boolean;
 }) {
-  const [index,setIndex] = useState(0);
+  const prompt = prompts[index]!;
+  const board = boards[prompt.board]!;
   const [mode,setMode] = useState<Mode>("guide");
   const [exporting,setExporting] = useState(false);
   const session = sessions[index]!;
@@ -63,6 +66,11 @@ export function Studio({ data, update, advance, advisor }: {
             <Button key={m} data-testid={"mode-" + m} variant={m === mode ? "primary" : "ghost"} onClick={() => setMode(m)} aria-pressed={mode === m}>{modes[m]}</Button>)}
         </div>
         {mode === "guide" ? <div className="space-y-4 leading-6">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-border p-4" data-testid="optional-board">
+            <div><h3 className="font-semibold">可选共创 · {board.method}</h3>
+              <p className="mt-1 text-13 text-muted-foreground">{prompt.cue}</p></div>
+            <Button data-testid="open-field" variant="outline" onClick={()=>openBoard(prompt.board)}>打开{board.name}<ArrowRight className="size-4"/></Button>
+          </div>
           <FieldTool key={index} number={index} />
           <div><h3 className="font-semibold">提前准备</h3><p className="mt-1 text-muted-foreground">{session.inputs}</p></div>
           <div><h3 className="font-semibold">用到的工具</h3><p className="mt-1 text-muted-foreground">{session.tool}</p></div>

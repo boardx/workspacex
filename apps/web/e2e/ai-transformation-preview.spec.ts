@@ -112,3 +112,52 @@ test("shared tasks, mobile geometry and preview states", async ({page}) => {
     if (key === "forbidden") await expect(id("transformation")).not.toContainText("海岚精工");
   }
 });
+
+test("optional canvases preserve joint notes without importing the private draft",async ({page})=>{
+  const id = (key:string) => page.getByTestId(key);
+  await id("start-studio").click();
+  await id("session-4").click();await id("mode-draft").click();
+  await id("worksheet-0").fill("不应分享的底稿");
+  await id("mode-guide").click();await id("open-field").click();
+  await expect(id("canvas-3")).toHaveAttribute("aria-pressed","true");
+  await capture(page,"field");
+  await id("canvas-help").click();await expect(id("facilitation")).toContainText("FDE");
+  await id("field-edit").click();await expect(id("field-input-0")).toHaveValue("");
+  await id("field-input-0").fill("双方记录");
+  await id("canvas-4").click();await id("field-input-0").fill("工程待办");
+  await id("canvas-3").click();await id("role-business").click();
+  await expect(id("field-input-0")).toHaveValue("双方记录");
+  await id("field-conclusion").fill("业务复核");
+  await id("field-export").click();
+  const downloading=page.waitForEvent("download");await id("field-download").click();
+  const markdown=await readFile(await (await downloading).path(),"utf8");
+  expect(markdown).toContain("双方记录");expect(markdown).toContain("业务复核");
+  expect(markdown).not.toMatch(/不应分享的底稿|工程待办|坐席看到政策版本/);
+  await id("canvas-session-4").click();
+  await expect(id("session-4")).toHaveAttribute("aria-current","step");
+  await expect(id("mode-draft")).toHaveCount(0);
+  await id("role-advisor").click();await id("mode-draft").click();
+  await expect(id("worksheet-0")).toHaveValue("不应分享的底稿");
+});
+
+test("field replay separates wrong behaviour, missing logs and corrected behaviour on narrow screens",async ({page})=>{
+  const id = (key:string) => page.getByTestId(key);
+  await page.goto(base+"?view=field&role=it");
+  await id("open-replay").click();await expect(id("field-verdict")).toContainText("失败");
+  await id("replay-v2").click();await expect(id("field-verdict")).toContainText("符合预期");
+  await capture(page,"replay");
+  await id("case-4").click();await expect(id("field-verdict")).toContainText("缺证");
+  for (const width of [1280,768,375]) {
+    await page.setViewportSize({width,height:812});
+    const fit=async()=>expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await fit();
+    for(let n=0;n<7;n++) {
+      await id("canvas-"+n).click();await expect(id("canvas-question")).toBeVisible();
+      await fit();await id("field-edit").click();await expect(id("field-input-5")).toBeVisible();await fit();
+      await id("field-sample").click();
+    }
+    await id("open-replay").click();
+  }
+  await page.goto(base+"?view=field&state=forbidden");
+  await expect(id("field-canvas")).toHaveCount(0);
+});

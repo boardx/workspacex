@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowLeft, BookMarked, Building2, Check, ChevronRight, ClipboardCheck, Compass, Flag,
+import { ArrowLeft, BookMarked, PanelsTopLeft, Building2, Check, ChevronRight, ClipboardCheck, Compass, Flag,
   LayoutDashboard, ListChecks, LockKeyhole, Menu, Plus, Route, ShieldCheck, SlidersHorizontal, TrendingUp, X } from "lucide-react";
+import { FieldCanvas } from "./field-canvas";
+import type { FieldNotes } from "./fieldbook";
 import { Studio, type Worksheets } from "./studio";
 import { Button } from "@/components/ui/button";
 import { WorkspaceXWordmark } from "@/components/shell/workspacex-logo";
@@ -18,7 +20,7 @@ const nav = [
   ["home","项目总览",LayoutDashboard], ["scenes","业务场景",Route], ["work","协作行动",ListChecks],
   ["reviews","评审交付",ClipboardCheck], ["value","运营价值",TrendingUp],
 ] as const;
-type View = "portfolio" | "charter" | "studio" | typeof nav[number][0];
+type View = "portfolio" | "charter" | "studio" | "field" | typeof nav[number][0];
 type Overlay = "new" | "scene" | "private" | "team" | "tip" | "plan" | "states" | null;
 const examples: Record<PreviewState,string> = { default:"正常",loading:"加载中",empty:"空白项目",invalid:"校验失败",unavailable:"依赖失败",forbidden:"无权限",success:"成功" };
 
@@ -34,12 +36,15 @@ function StatePreview({ state, recover, add }: { state: PreviewState; recover: (
   </div>;
 }
 
-export function TransformationPreview({ initialRole = "advisor", initialState = "default", startInPortfolio = false, startInStudio = false }: {
-  initialRole?: Role; initialState?: PreviewState; startInPortfolio?: boolean; startInStudio?: boolean;
+export function TransformationPreview({ initialRole = "advisor", initialState = "default", startInPortfolio = false, startInStudio = false, startInField = false }: {
+  initialRole?: Role; initialState?: PreviewState; startInPortfolio?: boolean; startInStudio?: boolean; startInField?: boolean;
 }) {
   const [role,setRole] = useState(initialRole);
   const [state,setState] = useState(initialState);
-  const [view,setView] = useState<View>(startInStudio ? "studio" : startInPortfolio ? "portfolio" : "home");
+  const [view,setView] = useState<View>(startInField ? "field" : startInStudio ? "studio" : startInPortfolio ? "portfolio" : "home");
+  const [sessionIndex,setSessionIndex] = useState(0);
+  const [boardIndex,setBoardIndex] = useState(3);
+  const [fieldNotes,setFieldNotes] = useState<FieldNotes>({});
   const [sheets,setSheets] = useState<Worksheets>({});
   const [pilot,setPilot] = useState(initialPilot);
   const [modal,setModal] = useState<Overlay>(null);
@@ -129,6 +134,9 @@ export function TransformationPreview({ initialRole = "advisor", initialState = 
           </nav>}
           <div className="mt-6 flex flex-col gap-1 border-t border-border pt-4">
             {!selected && <Button variant="ghost" data-testid="guide" className={cn("justify-start gap-3 px-3", view === "studio" && "bg-accent text-accent-foreground")} onClick={() => go("studio")}><BookMarked className="size-4" />AI 转型咨询手册</Button>}
+            {!selected && view !== "portfolio" && <Button data-testid="nav-field" variant="ghost"
+              className={cn("justify-start gap-3 px-3",view==="field" && "bg-accent text-accent-foreground")} onClick={()=>go("field")}>
+              <PanelsTopLeft className="size-4" />现场共创画布</Button>}
             {!selected && view !== "portfolio" && <Button data-testid="plan" variant="ghost" className="justify-start gap-3 px-3" onClick={() => setModal("plan")}><Compass className="size-4" />转型目标与范围</Button>}
             {advisor && <Button variant="ghost" className="justify-start gap-3 px-3" data-testid="private" onClick={() => setModal("private")}><LockKeyhole className="size-4" />顾问内部工作区</Button>}
           </div>
@@ -146,7 +154,9 @@ export function TransformationPreview({ initialRole = "advisor", initialState = 
           <Button data-testid="hide-saved" variant="ghost" size="xs" aria-label="关闭提示" onClick={() => setFlash("")}><X className="size-4" /></Button>
         </div>}
         {!allowed || privateDraft ? <StatePreview state={privateDraft ? "forbidden" : state} recover={() => renderState("default")} add={() => setModal("scene")} /> :
-        view === "studio" ? <Studio key={role} data={advisor ? sheets : {}} update={setSheets} advisor={advisor} advance={() => go("home")} /> :
+        view === "field" ? <FieldCanvas index={boardIndex} choose={setBoardIndex} notes={fieldNotes} update={setFieldNotes}
+          goToSession={i=>{setSessionIndex(i);go("studio");}} /> :
+        view === "studio" ? <Studio key={role} index={sessionIndex} setIndex={setSessionIndex} openBoard={i=>{setBoardIndex(i);go("field");}} data={advisor ? sheets : {}} update={setSheets} advisor={advisor} advance={() => go("home")} /> :
         view === "portfolio" ? <Portfolio role={role} pilot={pilot} projects={advisor ? projects : projects.filter(p => p.client === mainProject.client)} select={choose}
           create={() => setModal("new")} privateSpace={() => setModal("private")} /> :
         selected ? <CharterView key={role + selected.id} project={selected} change={project => setProjects(projects.map(p => p.id === selected.id ? project : p))}
