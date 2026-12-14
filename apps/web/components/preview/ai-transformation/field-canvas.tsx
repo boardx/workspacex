@@ -5,6 +5,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { boards, boardText, destinations, noteKey, type FieldNotes } from "./fieldbook";
 import { replay, replayCases, type Revision } from "./field-replay";
+import { AgentMark } from "./pair-graph";
 import { Modal } from "./parts";
 import { sessions } from "./sessions";
 
@@ -64,6 +65,7 @@ export function FieldCanvas({index,choose,notes,update,goToSession,scope}:{
   index:number; choose:(n:number)=>void; notes:FieldNotes; update:(notes:FieldNotes)=>void; goToSession:(n:number)=>void;
 }) {
   const [mode,setMode] = useState<Mode>("sample");
+  const [proposal,suggest] = useState<{board:number;cell:number}|null>(null);
   const [help,setHelp] = useState(false);
   const [exporting,setExporting] = useState(false);
   const current = boards[index]!;
@@ -74,8 +76,8 @@ export function FieldCanvas({index,choose,notes,update,goToSession,scope}:{
   return <div className="min-w-0 space-y-5" data-testid="field-canvas">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div>
-        <h1 className="text-24 font-semibold sm:text-30">现场共创画布</h1>
-        <p className="mt-1 text-13 leading-6 text-muted-foreground"><span data-testid="field-scope" className="font-semibold text-brand-ink">{scope}画布</span>　·　设计思维与 FDE 现场工程　·　问题不清从 A 开始，已有明确任务从 D 或 E 开始，接管演练直接选 G。</p>
+        <h1 className="text-24 font-semibold sm:text-30">共创工作台</h1>
+        <p className="mt-1 text-13 leading-6 text-muted-foreground"><span data-testid="field-scope" className="font-semibold text-brand-ink">{scope}画布</span>　·　从一线经历开始，或直接选分工、试验和接管。</p>
       </div>
       <Button variant={mode==="replay"?"primary":"outline"} data-testid="open-replay" aria-pressed={mode==="replay"}
         onClick={()=>setMode(mode==="replay"?"sample":"replay")}><Play className="size-4" />FDE 现场复演</Button>
@@ -83,7 +85,7 @@ export function FieldCanvas({index,choose,notes,update,goToSession,scope}:{
     <nav aria-label="可选画布" className="flex flex-wrap gap-1 border-b border-border pb-3">
       {boards.map((board,i)=><Button key={board.code} data-testid={"canvas-" + i}
         aria-pressed={index===i && mode!=="replay"} variant="ghost" className={cn("gap-2 px-2.5 text-13",i===index && mode!=="replay" && "bg-accent text-accent-foreground")}
-        onClick={()=>{choose(i); setHelp(false); if(mode==="replay")setMode("sample");}}>
+        onClick={()=>{choose(i); suggest(null);setHelp(false); if(mode==="replay")setMode("sample");}}>
         <span className="text-12 font-semibold text-brand-ink">{board.code}</span>{board.name}</Button>)}
     </nav>
     {mode==="replay" ? <ReplayLab close={()=>setMode("sample")} /> : <>
@@ -108,7 +110,20 @@ export function FieldCanvas({index,choose,notes,update,goToSession,scope}:{
         {[["何时使用",current.when],["谁来做",current.team],["怎么主持",current.steps],["何时停下",current.stop]].map(([name,value])=>
           <p key={name} className="flex gap-3"><strong className="shrink-0">{name}</strong>{value}</p>)}
       </div>}
-      <div className="overflow-hidden rounded-container border border-border" data-testid="canvas-grid">
+      {editing && <div className="wx-board-coach">
+        <AgentMark/><div>
+          <strong>AI 主持助手 · 模拟</strong>
+          {proposal?.board===index?<p data-testid="board-suggestion">把这条示例当作待证假设，放进「{current.cells[proposal.cell]![0]}」？<br/>{current.cells[proposal.cell]![2]}</p>:
+            <p>{filled===6?"请双方核对事实，写下仍有分歧的地方，再约定复核日。":"可以针对下一处空白给出讨论起点。只引用示例，采纳后才写入共享区。"}</p>}</div>
+        {proposal?.board===index?<div className="flex flex-wrap gap-2">
+          <Button disabled={!!read(proposal.cell).trim()} data-testid="board-adopt" variant="primary" onClick={()=>{
+            if(!read(proposal.cell).trim())editCell(proposal.cell,"[AI 示例 · 待验证] "+current.cells[proposal.cell]![2]);
+            suggest(null);
+          }}>采纳为假设</Button>
+          <Button data-testid="board-dismiss" variant="outline" onClick={()=>suggest(null)}>略过</Button></div>:
+          filled<6 && <Button variant="outline" data-testid="board-propose" onClick={()=>suggest({board:index,cell:current.cells.findIndex((_,n)=>!read(n).trim())})}>请 AI 提议</Button>}
+      </div>}
+      <div className="wx-board" data-testid="canvas-grid">
         {current.rows.map((label,r)=><section key={label} className={cn("sm:flex",r>0 && "border-t border-border")}>
           <h3 className={cn("flex shrink-0 items-center justify-center p-3 text-13 font-semibold sm:w-24 sm:p-4 sm:text-center",r===0?"bg-accent text-accent-foreground":"bg-ai-tint text-ai-tint-foreground")}>{label}</h3>
           <div className="grid min-w-0 flex-1 grid-cols-1 divide-y divide-border sm:grid-cols-3 sm:divide-x sm:divide-y-0">

@@ -39,8 +39,8 @@ export function Studio({ data, update, advance, advisor, index, setIndex, openBo
   function step(i: number) { setIndex(i);setMode("guide"); }
   return <div className="space-y-6" data-testid="studio">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div><h1 className="text-24 font-semibold sm:text-30">AI 转型咨询手册</h1>
-        <p className="mt-2 text-13 text-muted-foreground">十次关键对话，按客户需要选用。可并行、重做或在诊断后结束。</p>
+      <div><h1 className="text-24 font-semibold sm:text-30">主持一次咨询活动</h1>
+        <p className="mt-2 text-13 text-muted-foreground">选择当前要解决的问题。会前准备工具，会中共创，会后带走双方确认的记录。</p>
       </div>
       <Button data-testid="studio-back" variant="outline" onClick={advance}>返回项目<ArrowRight className="size-4" /></Button>
     </div>

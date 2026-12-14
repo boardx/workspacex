@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowLeft, BookMarked, PanelsTopLeft, Building2, Check, ChevronRight, ClipboardCheck, Compass, Flag,
+import { BookMarked, PanelsTopLeft, Check, ChevronRight, ChevronDown, ClipboardCheck, Workflow, Target, Flag,
   LayoutDashboard, ListChecks, LockKeyhole, Menu, Plus, Route, ShieldCheck, SlidersHorizontal, TrendingUp, X } from "lucide-react";
+import { Face, AgentMark } from "./pair-graph";
+import "./room.css";
 import { FieldDesk } from "./field-desk";
 import { initialWork, workCode } from "./desk-model";
 import { FieldCanvas } from "./field-canvas";
@@ -19,8 +21,8 @@ import { discovery, initialPilot, liveScene, mainProject, people, pilotScene, ro
   type Charter, type PreviewState, type Role, type Scene, type TimelineEntry } from "./model";
 
 const nav = [
-  ["home","项目总览",LayoutDashboard], ["scenes","业务场景",Route], ["work","协作行动",ListChecks],
-  ["reviews","评审交付",ClipboardCheck], ["value","运营价值",TrendingUp],
+  ["home","项目总览",LayoutDashboard], ["scenes","场景组合",Route], ["work","联合行动",ListChecks],
+  ["reviews","客户交付与放行",ClipboardCheck], ["value","价值与接管",TrendingUp],
 ] as const;
 type View = "desk" | "portfolio" | "charter" | "studio" | "field" | typeof nav[number][0];
 type Overlay = "new" | "scene" | "private" | "team" | "tip" | "plan" | "states" | null;
@@ -79,13 +81,13 @@ export function TransformationPreview({ initialRole = "fde", initialState = "def
     setView(v);window.scrollTo(0,0);
   }
   function choose(id: string) {
-    go(id === "main" ? "home" : "charter");
+    go(id === "main" ? role==="fde"?"desk":"home" : "charter");
     setSelectedId(id);
   }
   function asRole(r: Role) {
     setRole(r);setFlash("");setMenu(false);close();
     if (r==="fde" && view!=="field" && view!=="desk") go("desk");
-    else if (selected?.state === "draft" && r !== "advisor") go("portfolio");
+    else if (selected && (selected.state==="draft" || selected.client!==mainProject.client) && r!=="advisor") go("portfolio");
   }
   function renderState(s: PreviewState) {
     setState(s);go(role==="fde" ? "desk" : "home");
@@ -102,62 +104,73 @@ export function TransformationPreview({ initialRole = "fde", initialState = "def
     commit={next => {setPilot(next);setFlash(next.log[0]?.message ?? "已更新");}} details={view === "reviews" ? undefined : () => go("reviews")} />;
   const newScene = <Button data-testid="add-scene" variant="outline" className="shrink-0" onClick={() => setModal("scene")}>
     <Plus className="size-4" />提报场景</Button>;
-  return <div lang="zh-CN" className="min-h-screen bg-card font-sans text-14 text-card-foreground" data-testid="transformation">
-    <header className="border-b border-border bg-card">
-      <div className="mx-auto flex max-w-screen-2xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 md:px-6">
-        <div className="flex items-center gap-3">
-          <Button variant="ghost" size="icon" aria-label="项目导航" aria-expanded={menu} className="lg:hidden" onClick={() => setMenu(!menu)} data-testid="mobile-menu">
-            {menu ? <X className="size-5" /> : <Menu className="size-5" />}</Button>
-          <WorkspaceXWordmark className="h-10 w-auto dark:rounded-control dark:bg-primary dark:p-1" />
-          <span className="hidden h-5 w-px bg-border sm:block" />
-          <span className="hidden max-w-40 truncate text-13 font-medium sm:block">{advisor || role==="fde" ? "知行咨询" : allowed ? client : "客户空间"}</span>
+  const isDesk=view==="desk" && allowed;
+  const room=role==="fde"?"协作":"复验";
+  const waiting=work.findIndex(w=>w.rounds.at(-1)?.phase===role);
+  const received=work.filter(w=>w.rounds.length);
+  const fde=role==="fde";
+  const pending=waiting>=0||fde;
+  const guide=home ?
+    (fde ? "从现场问题验证流程" : waiting>=0 ? (role==="it"?"有复验单等你独立复跑":"有岗位演练等你接手") : "先核对试点证据，再做决定") :
+    view==="scenes"?"优先验证有分歧的环节":view==="work"?"先看还需要人来处理的事":view==="value"?"由客户复核节省的工时":"签认之前，先看例外与回退";
+  const detail=home ?
+    (fde ? "你有 "+work.length+" 个现场问题。与 AI 核对依据，再挑选案例做对照试验。" :
+    waiting>=0 ? "复验范围已固定。请独立操作，有异议时可附理由退回。" :
+    "售后试点中有 4 件例外。工程复验单 "+received.length+" 份，单独记录，不替代业务与 IT 签认。") :
+    view==="scenes"?"退款例外存在争议。请主管和一线对照现场经历，明确哪些判断需要留给人。":
+    view==="work"?tasks.filter(t=>!t.receipt).length+" 项行动尚未登记结果。选一项例外试演，确认当班和替补都能接手。":
+    view==="value"?"先试算采用率降低时能否覆盖投入，再用返工率和一线反馈复核。":
+    "20 件样本中，2 件退款、2 件缺政策。请核对接手记录和停用条件，AI 无权签认或启用。";
+  function followGuide(){
+    if(home){if(waiting>=0)setTicket(waiting);go(pending?"desk":"reviews");return;}
+    if(view==="reviews"||view==="value"){setSessionIndex(view==="reviews"?7:9);go("studio");return;}
+    setScope("项目");setBoardIndex(view==="scenes"?0:6);go("field");
+  }
+  const rail=[
+    ["desk",room,Workflow,"nav-desk"],["home","全景",LayoutDashboard,"nav-home"],
+    ["scenes","场景",Route,"nav-scenes"],["field","共创",PanelsTopLeft,"nav-field"],
+    ["work","行动",ListChecks,"nav-work"],["reviews","交付",ClipboardCheck,"nav-reviews"],
+    ["value","价值",TrendingUp,"nav-value"]
+  ] as const;
+  return <div lang="zh-CN" className="wx-room font-sans text-14" data-testid="transformation">
+    <header className="wx-header">
+      <div className="wx-project">
+        <button className="wx-menu" aria-label="项目导航" data-testid="mobile-menu" aria-expanded={menu} onClick={()=>setMenu(!menu)}>{menu?<X/>:<Menu/>}</button>
+        <WorkspaceXWordmark className="wx-logo"/>
+        {allowed && !privateDraft && !isolated && <><span className="wx-stem"/>
+          <button className="wx-name" data-testid="portfolio-nav" onClick={()=>go("portfolio")}>
+            <span>{client}</span><ChevronRight/><strong>{view==="portfolio"?"所有项目":selected?.title??mainProject.title}</strong><ChevronDown/>
+          </button></>}
+      </div>
+      {allowed && !privateDraft && !selected && view!=="portfolio" && <div className="wx-mid"><button data-testid="plan" onClick={()=>setModal("plan")}><Target/>每单 12 → 9 分钟</button></div>}
+      <div className="wx-identities">
+        <span>切换身份</span>
+        <div role="group" aria-label="切换演示身份" className="wx-people">
+          {roles.map(r=><button key={r} data-testid={"role-"+r} aria-pressed={r===role}
+            aria-label={people[r].title+" · "+people[r].name} title={people[r].title+" · "+people[r].name} onClick={()=>asRole(r)}>
+            <Face role={r}/><em>{r==="advisor"?"顾问":people[r].title}</em>
+          </button>)}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-12 text-muted-foreground">演示身份</span>
-          <div className="flex flex-wrap items-center gap-0.5 rounded-card bg-muted p-1" aria-label="切换演示身份" role="group">
-            {roles.map(r => <Button key={r} data-testid={"role-" + r} aria-pressed={r === role} variant="ghost" size="sm"
-              className={cn("min-h-8 px-2 sm:px-3",r === role && "bg-card font-semibold text-card-foreground shadow-sm hover:bg-card")}
-              onClick={() => asRole(r)}>{r === "advisor" ? "顾问" : people[r].title}</Button>)}
-          </div>
-        </div>
+        <button className="wx-identity" data-testid="people-detail" onClick={()=>setModal("team")} disabled={!allowed||privateDraft} aria-label="协作成员与角色">
+          <b>{people[role].title}</b><ChevronDown/></button>
       </div>
     </header>
-    <div className="mx-auto flex max-w-screen-2xl flex-col lg:min-h-[calc(100vh-4rem)] lg:flex-row">
-      <aside className={cn("shrink-0 flex-col border-b border-border bg-panel p-4 lg:flex lg:w-56 lg:border-b-0 lg:border-r xl:w-60 xl:p-5", menu ? "flex" : "hidden")}>
+    <div className="wx-body">
+      <aside className={cn("wx-rail",menu&&"expanded")}>
         {allowed && !privateDraft && <>
-          {!isolated && <Button variant="ghost" className="mb-4 justify-start px-2" data-testid="portfolio-nav" onClick={() => go("portfolio")}>
-            <ArrowLeft className="size-4" />{advisor ? "全部客户项目" : role==="fde" ? "我的驻场项目" : "我的转型计划"}</Button>}
-          {view !== "portfolio" && <div className="mb-5 flex items-center gap-2.5 px-2">
-            <span className="rounded-card border border-border bg-card p-2 text-brand-ink"><Building2 className="size-5" /></span>
-            <div className="min-w-0"><strong className="block truncate">{client}</strong>
-              <span className="block truncate text-12 text-muted-foreground">{selected?.plan ?? mainProject.plan}</span>
-            </div></div>}
-          {!selected && <nav className="flex flex-col gap-1" aria-label="项目">
-            {view!=="portfolio" && <Button variant="ghost" data-testid="nav-desk" aria-current={view==="desk"?"page":undefined}
-              className={cn("h-10 justify-start gap-3 px-3 text-14",view==="desk" && "bg-accent font-semibold text-accent-foreground hover:bg-accent")}
-              onClick={()=>go("desk")}><ClipboardCheck className="size-4"/>{role==="fde"?"今日驻场":"客户复验"}</Button>}
-            {view === "portfolio" ? <Button variant="ghost" data-testid="recent" className="justify-start px-2" onClick={() => go(role==="fde"?"desk":"home")}><BookMarked className="size-4" />售后服务 AI 转型</Button> :
-              nav.map(([key,label,Icon]) => <Button key={key} variant="ghost" aria-current={view === key ? "page" : undefined} data-testid={"nav-" + key}
-                className={cn("h-10 justify-start gap-3 px-3 text-14",view === key && "bg-accent font-semibold text-accent-foreground hover:bg-accent")}
-                onClick={() => go(key)}><Icon className="size-4" />{label}</Button>)}
-          </nav>}
-          <div className="mt-6 flex flex-col gap-1 border-t border-border pt-4">
-            {!selected && <Button variant="ghost" data-testid="guide" className={cn("justify-start gap-3 px-3", view === "studio" && "bg-accent text-accent-foreground")} onClick={() => go("studio")}><BookMarked className="size-4" />AI 转型咨询手册</Button>}
-            {!selected && view !== "portfolio" && <Button data-testid="nav-field" variant="ghost"
-              className={cn("justify-start gap-3 px-3",view==="field" && "bg-accent text-accent-foreground")} onClick={()=>{setScope("项目");go("field");}}>
-              <PanelsTopLeft className="size-4" />现场共创画布</Button>}
-            {!selected && view !== "portfolio" && <Button data-testid="plan" variant="ghost" className="justify-start gap-3 px-3" onClick={() => setModal("plan")}><Compass className="size-4" />转型目标与范围</Button>}
-            {advisor && <Button variant="ghost" className="justify-start gap-3 px-3" data-testid="private" onClick={() => setModal("private")}><LockKeyhole className="size-4" />顾问内部工作区</Button>}
+          <nav aria-label="项目导航">
+            {rail.map(([v,label,Icon,test])=><button key={v} data-testid={test} aria-current={view===v?"page":undefined}
+              onClick={()=>{if(v==="field")setScope("项目");go(v);}}><Icon/>{label}</button>)}
+          </nav>
+          <div className="wx-subnav">
+            {advisor&&<button data-testid="private" title="顾问内部工作区" onClick={()=>setModal("private")}><LockKeyhole/>内部</button>}
+            <button data-testid="guide" aria-current={view==="studio"?"page":undefined} title="咨询活动与工具" onClick={()=>go("studio")}><BookMarked/>方法</button>
           </div>
         </>}
-        <div className="mt-auto space-y-4 pt-10">
-          <Button variant="ghost" className="justify-start gap-2 px-2 text-12" data-testid="states" onClick={() => setModal("states")}>
-            <SlidersHorizontal className="size-4" />预览状态与说明</Button>
-          <div className="flex items-center gap-2 border-t border-border px-2 pt-4"><Person who={role} />
-            <div><p className="text-13 font-semibold">{people[role].name}</p><p className="text-12 text-muted-foreground">{people[role].title}</p></div></div>
-        </div>
+        <button data-testid="states" className="wx-sim" title="预览状态与说明" onClick={()=>setModal("states")}><SlidersHorizontal/>模拟</button>
       </aside>
-      <main className="min-w-0 flex-1 p-4 sm:p-6 xl:px-9 xl:py-8">
+      {menu && <button aria-label="收起导航" className="wx-mask" data-testid="close-menu" onClick={()=>setMenu(false)}/>}
+      <main className={cn("wx-content",isDesk&&role==="fde"?"wx-collab":"wx-document","wx-page-"+view)}>
         {flash && <div data-testid="saved" role="status" className="mb-4 flex items-start gap-2 rounded-card bg-panel px-3 py-2 text-13">
           <Check className="mt-1 size-4 shrink-0 text-success" /><span className="min-w-0 flex-1 break-words">{flash}</span>
           <Button data-testid="hide-saved" variant="ghost" size="xs" aria-label="关闭提示" onClick={() => setFlash("")}><X className="size-4" /></Button>
@@ -173,19 +186,23 @@ export function TransformationPreview({ initialRole = "fde", initialState = "def
         selected ? <CharterView key={role + selected.id} project={selected} change={project => setProjects(projects.map(p => p.id === selected.id ? project : p))}
           role={role} add={() => setModal("scene")} showScene={setScene} /> :
         <>
-          <div className="mb-7 flex flex-wrap items-center justify-between gap-3">
+          <div className="wx-doc-title mb-7 flex flex-wrap items-center justify-between gap-3">
             <div><div className="mb-2 flex flex-wrap items-center gap-1 text-12 text-muted-foreground">
               <span>{client}</span><ChevronRight className="size-3" /><span>{home ? mainProject.plan : mainProject.title}</span>
             </div>
-            <h1 className="text-24 font-semibold tracking-tight sm:text-30">{home ? mainProject.title : nav.find(([key]) => key === view)?.[1]}</h1>
+            <h1 className="text-24 font-semibold tracking-tight sm:text-30">{home ? "项目全景" : nav.find(([key]) => key === view)?.[1]}</h1>
             <p className="mt-2 text-13 text-muted-foreground">{home ? mainProject.goal :
               view === "scenes" ? "各场景独立推进，先看流程和风险，再决定是否投入。" :
               view === "work" ? "双方记录行动与结果，正式决定请进入评审交付。" :
               view === "reviews" ? "售后回复草拟 / 华东普通售后队列 / 12 月 16 日 09:00–17:00" :
               "每个场景单独核算采用、质量和净价值。"}</p></div>
-            <div className="flex flex-wrap gap-2">{home && <Button variant="primary" data-testid="start-studio" onClick={() => go("studio")}><BookMarked className="size-4" />咨询手册与工具</Button>}{(home || view === "scenes") && newScene}</div>
+            <div className="flex flex-wrap gap-2">{home && <Button variant="primary" data-testid="start-studio" onClick={() => go("studio")}><BookMarked className="size-4" />选择咨询活动</Button>}{(home || view === "scenes") && newScene}</div>
           </div>
-          <div className="flex flex-col gap-7 xl:flex-row xl:items-start xl:gap-8">
+          <div className="wx-guidance" data-testid="guide-next">
+            <AgentMark/><div><strong>AI 建议 · {guide}</strong><p>{detail}</p></div>
+            <button data-testid="do-next" onClick={followGuide}>{home?(pending?fde?"继续协作":"打开复验单":"查看交付依据"):view==="scenes"?"回看一线旅程":view==="work"?"演练接手":"打开主持方法"}<ChevronRight/></button>
+          </div>
+          <div className="wx-doc-grid">
             <div className="min-w-0 flex-1 space-y-7">
               {(home || view === "scenes") && <Block title="场景路线图" testId="map" aside={<span className="text-12 text-muted-foreground">{scenes.length} 个场景</span>}>
                 <Roadmap scenes={scenes} onScene={setScene} />
@@ -210,7 +227,7 @@ export function TransformationPreview({ initialRole = "fde", initialState = "def
                 <Row testId="manual" title="维修知识检索" detail="方晴已接管 · 查看运行范围" onClick={() => setScene(liveScene)} />
               </Block></>}
             </div>
-            <div className={cn("flex min-w-0 flex-col gap-6 xl:w-panel-alt xl:shrink-0", (home || view === "reviews") && "contents xl:flex [&>section:first-child]:order-first xl:[&>section:first-child]:order-none")}>
+            <div className="wx-doc-right">
               {(home || view === "reviews") && panel}
               {(view === "work" || view === "scenes") && <AdvisorTip add={() => setModal("tip")} />}
               {view === "value" && <div className="rounded-card bg-panel p-5 text-13 leading-6">
