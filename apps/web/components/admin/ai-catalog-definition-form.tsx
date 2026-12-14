@@ -9,11 +9,13 @@ import { Textarea } from "@/components/ui/textarea";
 export function AiCatalogDefinitionForm({
   kind,
   initial,
+  importing = false,
   busy,
   onSave,
   onCancel,
 }: {
   kind: AiCatalogKind;
+  importing?: boolean;
   initial?: AiCatalogWrite;
   busy: boolean;
   onSave: (definition: AiCatalogWrite) => void;
@@ -60,7 +62,7 @@ export function AiCatalogDefinitionForm({
         );
       }}
     >
-      {!initial && <div className="space-y-1">
+      {!initial && importing && <div className="space-y-1">
         <Label htmlFor={prefix + "-import"}>{t(kind === "agent" ? "aiCatalog.importAgent" : "aiCatalog.importSkill")}</Label>
         <Input type="file" id={prefix + "-import"} accept={kind === "agent" ? ".json" : ".md"} disabled={busy}
           onChange={async (event) => {

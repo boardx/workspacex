@@ -1,4 +1,15 @@
 export const aiCatalogAdminZhCN = {
+  "aiCatalog.myDrafts": "我的草稿",
+  "aiCatalog.import": "导入",
+  "aiCatalog.source": "来源",
+  "aiCatalog.sources": "全部来源",
+  "aiCatalog.statuses": "全部状态",
+  "aiCatalog.platform": "平台",
+  "aiCatalog.creations": "我的创作",
+  "aiCatalog.available": "可启用目录",
+  "aiCatalog.local": "本组织可用",
+  "aiCatalog.viewBody": "查看正文",
+  "aiCatalog.closeDetail": "关闭详情",
   "aiCatalog.importAgent": "从 Agent JSON 导入",
   "aiCatalog.importSkill": "从 SKILL.md 导入",
   "aiCatalog.importError": "无法导入。请检查文件大小和格式，Skill 需要包含名称、描述和 Markdown 正文。",
@@ -101,6 +112,17 @@ export const aiCatalogAdminZhCN = {
 export const aiCatalogAdminEn: {
   [K in keyof typeof aiCatalogAdminZhCN]: string;
 } = {
+  "aiCatalog.myDrafts": "My drafts",
+  "aiCatalog.import": "Import",
+  "aiCatalog.source": "Source",
+  "aiCatalog.sources": "All sources",
+  "aiCatalog.statuses": "All statuses",
+  "aiCatalog.platform": "Platform",
+  "aiCatalog.creations": "My creations",
+  "aiCatalog.available": "Available catalog",
+  "aiCatalog.local": "In this organization",
+  "aiCatalog.viewBody": "View content",
+  "aiCatalog.closeDetail": "Close details",
   "aiCatalog.importAgent": "Import Agent JSON",
   "aiCatalog.importSkill": "Import SKILL.md",
   "aiCatalog.importError": "Check file size and format. Skills require a name, description and Markdown body.",

@@ -4,13 +4,13 @@ import {
   skillCatalogTitle,
 } from "@/lib/skill-catalog-copy";
 import { aiCatalogFailureText } from "@/lib/ai-catalog-failure";
-import { Bot, Boxes } from "lucide-react";
+import { Bot, Boxes, Upload, Plus } from "lucide-react";
 import * as React from "react";
 import { useSession } from "@/components/session/session-provider";
 import { usePlatformAccess } from "@/lib/live-platform-access";
 import { useI18n } from "@/lib/i18n/provider";
 import {
-  authorCatalog,
+  authorCatalog, listPublicationReviews,
   type CatalogAudience,
   createPlatformAiCatalogEntry,
   getPlatformAiCatalogEntry,
@@ -83,7 +83,24 @@ export function PlatformCatalogScope({
   const [notice, setNotice] = React.useState<
     "aiCatalog.saved" | "aiCatalog.operationDone" | "aiCatalog.submitted" | null
   >(null);
-  const [reviewsOpen, setReviewsOpen] = React.useState(false);
+  const [refresh, setRefresh] = React.useState(0);
+  const [tab, setTab] = React.useState("catalog");
+  const reviewsOpen = tab === "reviews";
+  const [pending, setPending] = React.useState<number | null>(null);
+  const [importing, setImporting] = React.useState(false);
+  React.useEffect(() => {
+    if (orgId || reviewsOpen) return;
+    let active = true;
+    void listPublicationReviews().then(rows => {
+      if (active) setPending(rows.filter(row => row.kind === kind && row.status === "pending").length);
+    }).catch(() => { if (active) setPending(null); });
+    return () => { active = false; };
+  }, [orgId, kind, reviewsOpen, refresh]);
+  function statusOf(row: AiCatalogEntry) {
+    if (row.reviewStatus === "pending") return t("aiCatalog.pending");
+    if (row.published) return t("aiCatalog.published");
+    return t(row.reviewStatus === "rejected" ? "aiCatalog.returned" : "aiCatalog.draft");
+  }
   const [selected, setSelected] = React.useState<string | null>(null);
   const [editing, setEditing] = React.useState<AiCatalogDetail | null>(null);
   const [disableEntry, setDisableEntry] = React.useState<AiCatalogEntry | null>(
@@ -91,7 +108,6 @@ export function PlatformCatalogScope({
   );
   const [creating, setCreating] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
-  const [refresh, setRefresh] = React.useState(0);
   const generation = React.useRef(0);
   const invalidateRequests = React.useCallback(() => {
     generation.current++;
@@ -155,13 +171,14 @@ export function PlatformCatalogScope({
       if (request === generation.current) setBusy(false);
     }
   }
-  async function edit(row: AiCatalogEntry) {
+  const [preview, setPreview] = React.useState<AiCatalogDetail | null>(null);
+  async function edit(row: AiCatalogEntry, readOnly = false) {
     const request = generation.current;
     setBusy(true);
     setError(null);
     try {
       const result = await (author?.detail ?? getPlatformAiCatalogEntry)(row);
-      if (request === generation.current) setEditing(result);
+      if (request === generation.current) { if (readOnly) setPreview(result); else setEditing(result); }
     } catch (failure) {
       if (request === generation.current)
         setError(aiCatalogFailureText(failure, t));
@@ -230,12 +247,20 @@ export function PlatformCatalogScope({
   }
   return (
     <div className="space-y-5 p-4 md:p-6">
-      {!orgId && <div className="flex gap-2 border-b pb-2">
-        <Button aria-pressed={!reviewsOpen} variant={reviewsOpen ? "outline" : "primary"} onClick={() => setReviewsOpen(false)}>{t(kind === "agent" ? "aiCatalog.agentTitle" : "aiCatalog.skillTitle")}</Button>
-        <Button aria-pressed={reviewsOpen} variant={reviewsOpen ? "primary" : "outline"} onClick={() => setReviewsOpen(true)}>{t("aiCatalog.reviews")}</Button>
+      {!orgId && <div className="flex gap-4 border-b">
+        {(["catalog","drafts","reviews"] as const).map(value => (
+          <button key={value} aria-pressed={tab===value} className="border-b-2 border-transparent px-2 py-3 text-13 aria-pressed:border-foreground aria-pressed:font-semibold"
+            onClick={() => {setTab(value); setSelected(null);}}>
+            {t(value==="catalog" ? "aiCatalog.public" : value==="drafts" ? "aiCatalog.myDrafts" : "aiCatalog.reviews")}
+            {value==="reviews" && !!pending && <span aria-hidden className="ml-2 rounded-full bg-muted px-2">{pending}</span>}
+          </button>
+        ))}
       </div>}
       {reviewsOpen && !orgId ? <CatalogPublicationReviews kind={kind} /> : <EntityCatalog
+        key={tab}
         rowList
+        statusOf={statusOf}
+        sourceOf={row => row.orgId && row.orgId !== "org-platform" ? row.orgId : t("aiCatalog.platform")}
         prefix={`${orgId ? "org-author" : "platform"}-${kind}`}
         title={t(
           kind === "agent" ? "aiCatalog.agentTitle" : "aiCatalog.skillTitle",
@@ -246,7 +271,7 @@ export function PlatformCatalogScope({
             ? { kind: "error", message: error ?? t("aiCatalog.failed") }
             : { kind: status }
         }
-        rows={page.entries}
+        rows={tab==="drafts" ? page.entries.filter(row => row.authoredByMe === true && row.reviewStatus !== "pending" && (!row.published || row.hasDraft)) : page.entries}
         keyOf={keyOf}
         searchTextOf={(row) =>
           `${row.name} ${kind === "skill" ? skillCatalogTitle(row.name, row.workSkillId) : ""} ${kind === "skill" ? (skillCatalogDescription(row.workSkillId, row.description) ?? "") : row.description}`
@@ -261,9 +286,12 @@ export function PlatformCatalogScope({
         onRefresh={() => setRefresh((n) => n + 1)}
         emptyState={<p>{t("aiCatalog.empty")}</p>}
         headerActions={
-          <Button onClick={() => setCreating(true)}>
+          <>
+          <Button variant="outline" onClick={() => {setImporting(true);setCreating(true);}}><Upload className="size-4" />{t("aiCatalog.import")}</Button>
+          <Button variant="primary" onClick={() => {setImporting(false);setCreating(true);}}>
+            <Plus className="size-4" />
             {t("aiCatalog.new")}
-          </Button>
+          </Button></>
         }
         notices={
           <>
@@ -291,7 +319,7 @@ export function PlatformCatalogScope({
                 className="h-10 w-10"
               />
             ) : kind === "agent" ? <Bot aria-hidden /> : <Boxes aria-hidden />,
-          actions: <span className="text-12">{t(row.reviewStatus === "pending" ? "aiCatalog.pending" : row.published ? "aiCatalog.published" : "aiCatalog.draft")}</span>,
+
         })}
         detailTitle={(row) =>
           kind === "skill"
@@ -305,7 +333,7 @@ export function PlatformCatalogScope({
                 ? skillCatalogDescription(row.workSkillId, row.description)
                 : row.description}
             </p>
-            <dl className="text-12 text-muted-foreground">
+            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-12 text-muted-foreground">
               <dt>{t("aiCatalog.publicationStatus")}</dt>
               <dd>
                 {t(row.published ? "aiCatalog.published" : "aiCatalog.draft")}
@@ -340,6 +368,11 @@ export function PlatformCatalogScope({
               <dt>{t("aiCatalog.version")}</dt>
               <dd>{row.versionId}</dd>
             </dl>
+            {row.entityType !== "skill-contract" && (
+              <Button variant="outline" disabled={busy} onClick={() => void edit(row, true)}>
+                {t("aiCatalog.viewBody")}
+              </Button>
+            )}
             {row.reviewAudit && <CatalogReviewAudit audit={row.reviewAudit} />}
             {(row.authoredByMe !== false ||
               row.entityType === "skill-contract") && (
@@ -431,6 +464,13 @@ export function PlatformCatalogScope({
         </Button>
       ) : null}
 
+      {preview && (
+        <AdminModal title={preview.entry.name} testid="catalog-preview" onClose={() => setPreview(null)} width="lg">
+          <pre className="max-h-[65vh] overflow-auto whitespace-pre-wrap break-words p-4 text-13">
+            {preview.definition.kind === "agent" ? preview.definition.input.instructions : preview.definition.kind === "skill" ? preview.definition.input.content : preview.definition.input.declaration?.promptTemplate ?? preview.definition.input.description}
+          </pre>
+        </AdminModal>
+      )}
       {disableEntry ? (
         <AdminModal
           title={t("aiCatalog.confirmDisableTitle")}
@@ -483,7 +523,7 @@ export function PlatformCatalogScope({
       ) : null}
       {creating || editing ? (
         <AdminModal
-          title={t(
+          title={creating && importing ? t(kind === "agent" ? "aiCatalog.importAgent" : "aiCatalog.importSkill") : t(
             editing?.definition.kind === "skill-contract"
               ? "aiCatalog.details"
               : editing
@@ -524,6 +564,7 @@ export function PlatformCatalogScope({
               key={editing ? keyOf(editing.entry) : `new:${kind}`}
               kind={kind}
               initial={editing?.definition}
+              importing={creating && importing}
               busy={busy}
               onSave={(definition) => void save(definition)}
               onCancel={() => {
