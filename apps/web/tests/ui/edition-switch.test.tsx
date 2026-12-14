@@ -1,14 +1,20 @@
 /**
- * 2026-09-22 —— 「切到在线正式系统」的三条反证：
- *   ① 四条代价逐字来自契约（尤其「数据不会跟着走」——省掉它用户会以为切过去就能看到自己的东西）；
- *   ② 配了地址 ⇒ 一条真链接，且是新窗口（Electron 外壳据此交给系统浏览器）；
- *   ③ 没配地址 ⇒ 不画按钮，如实说状况（本仓不许出现点了没反应的控件）。
+ * 2026-09-22 / Phase 22 F05 (#8104) —— 「切到在线正式系统」的反证：
+ *   ① 四条代价逐字来自契约（尤其「数据不会跟着走」）；
+ *   ② 纯浏览器部署配了地址 ⇒ 保留新标签页链接（`target="_blank"`）；
+ *   ③ 桌面外壳内配了地址 ⇒ 同窗切换按钮（无 `target="_blank"`、无「在浏览器里打开在线系统」外跳），
+ *      在线不可达时保留本机工作区入口并给出明确降级提示；
+ *   ④ 没配地址 ⇒ 不画按钮，如实说状况（本仓不许出现点了没反应的控件）。
  */
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
 import { CLOUD_SWITCH_NOTES, capabilitiesMissingIn, parseCloudUrl } from "@repo/contracts/deployment";
 import { EditionProvider } from "@/lib/edition";
 import { EditionSwitch } from "@/components/shell/edition-switch";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 function open(cloudUrl: string | null): void {
   render(
@@ -36,7 +42,7 @@ it("lists the capabilities the online system adds, from the contract's matrix", 
   expect(gains.children.length).toBe(capabilitiesMissingIn("local").length);
 });
 
-it("opens the configured address in a new window, never in the local shell", () => {
+it("keeps external new-tab navigation in browser-only deployments without desktop shell", () => {
   const url = "https://app.example.com/";
   open(url);
   const link = screen.getByTestId("edition-switch-confirm").querySelector("a") ?? screen.getByTestId("edition-switch-confirm");
@@ -44,6 +50,44 @@ it("opens the configured address in a new window, never in the local shell", () 
   expect(link.getAttribute("target")).toBe("_blank");
   expect(link.getAttribute("rel")).toContain("noopener");
   expect(screen.queryByTestId("edition-switch-unconfigured")).toBeNull();
+});
+
+it("switches in-window inside the desktop shell without target=_blank or external browser escape", async () => {
+  const switchToOnlineWorkspace = vi.fn().mockResolvedValue({ ok: true, mode: "online" });
+  vi.stubGlobal("workspaceXDesktop", { switchToOnlineWorkspace });
+  const url = "https://app.example.com/";
+  open(url);
+
+  const dialog = screen.getByTestId("edition-switch-dialog");
+  expect(dialog.textContent).not.toContain("在浏览器里打开在线系统");
+  expect(dialog.querySelector('a[target="_blank"]')).toBeNull();
+
+  const confirm = screen.getByTestId("edition-switch-confirm");
+  expect(confirm.tagName).toBe("BUTTON");
+  expect(confirm.getAttribute("target")).toBeNull();
+
+  fireEvent.click(confirm);
+  await waitFor(() => expect(switchToOnlineWorkspace).toHaveBeenCalledWith(parseCloudUrl(url)));
+  await waitFor(() => expect(screen.queryByTestId("edition-switch-dialog")).toBeNull());
+});
+
+it("preserves local availability with an inline fallback when online workspace is unreachable in desktop shell", async () => {
+  const switchToOnlineWorkspace = vi.fn().mockResolvedValue({
+    ok: false,
+    mode: "local",
+    error: "ERR_CONNECTION_REFUSED",
+  });
+  vi.stubGlobal("workspaceXDesktop", { switchToOnlineWorkspace });
+  open("https://app.example.com/");
+
+  fireEvent.click(screen.getByTestId("edition-switch-confirm"));
+  const errorNotice = await screen.findByTestId("edition-switch-error");
+  expect(errorNotice.textContent).toContain("保留在本机工作区");
+  expect(errorNotice.textContent).toContain("ERR_CONNECTION_REFUSED");
+  expect(screen.getByTestId("edition-switch-cancel")).toBeTruthy();
+
+  fireEvent.click(screen.getByTestId("edition-switch-cancel"));
+  await waitFor(() => expect(screen.queryByTestId("edition-switch-dialog")).toBeNull());
 });
 
 it("says so honestly when this build has no online address, instead of a dead button", () => {
