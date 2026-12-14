@@ -331,7 +331,7 @@ export function PlatformCatalogScope({
             <p>
               {kind === "skill"
                 ? skillCatalogDescription(row.workSkillId, row.description)
-                : row.description}
+                : row.description.trim().toLowerCase() === kind ? null : row.description}
             </p>
             <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-12 text-muted-foreground">
               <dt>{t("aiCatalog.publicationStatus")}</dt>
