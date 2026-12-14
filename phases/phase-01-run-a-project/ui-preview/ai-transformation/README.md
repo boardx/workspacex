@@ -7,6 +7,9 @@
 | 路径或动作 | 复验重点 | 截图 |
 |---|---|---|
 | ?view=portfolio&role=advisor | 顾问多客户组合。新建范围、确认邀请、切到客户业务、确认范围并提报场景 | [组合](portfolio.png) |
+| ?view=sop | 项目共同版本、个人交接、退回和角色视角 | [流程](sop-overview.png) · [我参与的](sop-mine.png) · [手机](sop-mobile.png) |
+| 组合 SOP | 选择起点，增删换序、改预计人时与 AI 参与方式，客户确认生效 | [编辑](sop-compose.png) · [交付字段](sop-output.png) |
+| 设计质询 | 10 轮各 12 个模拟问题，按参与者查看职责与关联步骤 | [复盘](sop-questions.png) · [职责](sop-participation.png) |
 | 默认首页 | FDE 驻场、记录问题、复测和现场工具 | [人机协作图](fde.png) |
 | ?role=advisor | 四个场景分别处于评审、运营、验证和搁置 | [首页](project.png) |
 | ?view=studio&role=advisor | 选择 03 做组织诊断和班次试算，07 留空写回次数。对照交付示例，填写并导出草稿 | [手册](studio.png) |
@@ -25,7 +28,8 @@
 [FDE 交付流程](../../../../docs/design/ai-transformation/fde.md) ｜ [主持指南](../../../../docs/design/ai-transformation/field-guide.md)
 
 - 在独立工作树使用 `./init.sh` 快速检查、`pnpm --filter @repo/fabric-markdown build`、`pnpm --filter web typecheck` 和 `pnpm --filter web lint`，退出码均为 0。
-- `pnpm --filter web exec vitest run tests/ai-transformation-preview.test.ts tests/consulting-field.test.ts tests/fde-workspace.test.ts` 共 12 项通过。含无权决定、退回重提、试验范围和历史、三种分工、停止期间的限制、双回执和正式签认隔离。
-- 启动 Web 后运行 `E2E_BASE_URL=http://127.0.0.1:3197 pnpm --filter web exec playwright test e2e/ai-transformation-preview.spec.ts --workers=1`，Chromium 10 条流程通过。截图时指定 `WSX_PREVIEW_SHOTS`。覆盖五种身份、十个活动、七张画布、正常及六种预览状态，在 375、768、1280 和 1440 像素检查布局及关键动作。
+- `pnpm --filter web exec vitest run tests/ai-transformation-preview.test.ts tests/consulting-field.test.ts tests/fde-workspace.test.ts tests/consulting-sop.test.ts` 共 20 项通过。含无权决定、退回重提、试验范围和历史、三种分工、停止期间的限制、双回执和正式签认隔离。
+- 启动 Web 后运行 `E2E_BASE_URL=http://127.0.0.1:3197 pnpm --filter web exec playwright test e2e/ai-transformation-preview.spec.ts e2e/consulting-sop.spec.ts --workers=1`，Chromium 15 条流程通过。截图时指定 `WSX_PREVIEW_SHOTS`。覆盖五种身份、十个活动、七张画布、正常及六种预览状态，在 375、768、1280 和 1440 像素检查布局及关键动作。
 - 初版手机横向溢出 62 像素，改用顺序布局后检查所有主工作面。复测范围缩小时，之前出现的缺证项保留在历史中，并在提交前与客户复验时披露。人工已填写的格子不能被 AI 覆盖。
+- [项目 SOP](../../../../docs/design/ai-transformation/sop.md)包含交接定义、流程变更影响、既有材料例外及客户停止试点的路径。单测遍历完整流程中的每个主责和接收人。浏览器核对缺项、角色更换、输入来源、现场填写、版本与原草案隔离、流程导出和 12 类参与者的跳转。
 - 仅证明合成数据下的交互。新增委托演练到场景提报，后续采用已准备的示例项目。切换身份无真实鉴权。未验证模型输出、真实数据隔离、并发协作、生产接口、发布或实际业务收益。

@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { BookMarked, PanelsTopLeft, Check, ChevronRight, ChevronDown, ClipboardCheck, Workflow, Target, Flag,
+import { SopRoom, shelf } from "./sop-room";
+import { ListTree, BookMarked, PanelsTopLeft, Check, ChevronRight, ChevronDown, ClipboardCheck, Workflow, Target, Flag,
   LayoutDashboard, ListChecks, LockKeyhole, Menu, Plus, Route, ShieldCheck, SlidersHorizontal, TrendingUp, X } from "lucide-react";
 import { Face, AgentMark } from "./pair-graph";
 import "./room.css";
@@ -24,7 +25,7 @@ const nav = [
   ["home","项目总览",LayoutDashboard], ["scenes","场景组合",Route], ["work","联合行动",ListChecks],
   ["reviews","客户交付与放行",ClipboardCheck], ["value","价值与接管",TrendingUp],
 ] as const;
-type View = "desk" | "portfolio" | "charter" | "studio" | "field" | typeof nav[number][0];
+type View = "sop" | "desk" | "portfolio" | "charter" | "studio" | "field" | typeof nav[number][0];
 type Overlay = "new" | "scene" | "private" | "team" | "tip" | "plan" | "states" | null;
 const examples: Record<PreviewState,string> = { default:"正常",loading:"加载中",empty:"空白项目",invalid:"校验失败",unavailable:"依赖失败",forbidden:"无权限",success:"成功" };
 
@@ -40,12 +41,13 @@ function StatePreview({ state, recover, add }: { state: PreviewState; recover: (
   </div>;
 }
 
-export function TransformationPreview({ initialRole = "fde", initialState = "default", startInPortfolio = false, startInStudio = false, startInField = false }: {
-  initialRole?: Role; initialState?: PreviewState; startInPortfolio?: boolean; startInStudio?: boolean; startInField?: boolean;
+export function TransformationPreview({ initialRole = "fde", initialState = "default", startInPortfolio = false, startInStudio = false, startInField = false, startInSop = false }: {
+  initialRole?: Role; initialState?: PreviewState; startInPortfolio?: boolean; startInStudio?: boolean; startInField?: boolean; startInSop?: boolean;
 }) {
+  const [sop,updateSop]=useState(shelf);
   const [role,setRole] = useState(initialRole);
   const [state,setState] = useState(initialState);
-  const [view,setView] = useState<View>(startInField ? "field" : startInStudio ? "studio" : startInPortfolio ? "portfolio" : initialRole==="fde" ? "desk" : "home");
+  const [view,setView] = useState<View>(startInSop ? "sop" : startInField ? "field" : startInStudio ? "studio" : startInPortfolio ? "portfolio" : initialRole==="fde" ? "desk" : "home");
   const [work,setWork] = useState(initialWork);
   const [ticket,setTicket] = useState(0);
   const [sessionIndex,setSessionIndex] = useState(0);
@@ -86,7 +88,7 @@ export function TransformationPreview({ initialRole = "fde", initialState = "def
   }
   function asRole(r: Role) {
     setRole(r);setFlash("");setMenu(false);close();
-    if (r==="fde" && view!=="field" && view!=="desk") go("desk");
+    if (r==="fde" && view!=="field" && view!=="desk" && view!=="sop") go("desk");
     else if (selected && (selected.state==="draft" || selected.client!==mainProject.client) && r!=="advisor") go("portfolio");
   }
   function renderState(s: PreviewState) {
@@ -127,7 +129,7 @@ export function TransformationPreview({ initialRole = "fde", initialState = "def
     setScope("项目");setBoardIndex(view==="scenes"?0:6);go("field");
   }
   const rail=[
-    ["desk",room,Workflow,"nav-desk"],["home","全景",LayoutDashboard,"nav-home"],
+    ["sop","流程",ListTree,"nav-sop"],["desk",room,Workflow,"nav-desk"],["home","全景",LayoutDashboard,"nav-home"],
     ["scenes","场景",Route,"nav-scenes"],["field","共创",PanelsTopLeft,"nav-field"],
     ["work","行动",ListChecks,"nav-work"],["reviews","交付",ClipboardCheck,"nav-reviews"],
     ["value","价值",TrendingUp,"nav-value"]
@@ -142,7 +144,7 @@ export function TransformationPreview({ initialRole = "fde", initialState = "def
             <span>{client}</span><ChevronRight/><strong>{view==="portfolio"?"所有项目":selected?.title??mainProject.title}</strong><ChevronDown/>
           </button></>}
       </div>
-      {allowed && !privateDraft && !selected && view!=="portfolio" && <div className="wx-mid"><button data-testid="plan" onClick={()=>setModal("plan")}><Target/>每单 12 → 9 分钟</button></div>}
+      {allowed && !privateDraft && !selected && view!=="sop" && view!=="portfolio" && <div className="wx-mid"><button data-testid="plan" onClick={()=>setModal("plan")}><Target/>每单 12 → 9 分钟</button></div>}
       <div className="wx-identities">
         <span>切换身份</span>
         <div role="group" aria-label="切换演示身份" className="wx-people">
@@ -176,6 +178,9 @@ export function TransformationPreview({ initialRole = "fde", initialState = "def
           <Button data-testid="hide-saved" variant="ghost" size="xs" aria-label="关闭提示" onClick={() => setFlash("")}><X className="size-4" /></Button>
         </div>}
         {!allowed || privateDraft ? <StatePreview state={privateDraft ? "forbidden" : state} recover={() => renderState("default")} add={() => setModal("scene")} /> :
+        view === "sop" ? <SopRoom key={role+"-"+sop.index} role={role} store={sop} write={updateSop} asRole={asRole}
+          graph={()=>go("desk")} method={i=>{setSessionIndex(i);go("studio");}}
+          board={i=>{setScope("SOP · "+sop.projects[sop.index]!.name+" v"+sop.projects[sop.index]!.version);setBoardIndex(i);go("field");}}/> :
         view === "desk" ? <FieldDesk key={role} role={role} items={work} update={setWork} index={ticket} pick={setTicket}
           openBoard={(i,slot)=>{setScope(workCode(slot));setBoardIndex(i);go("field");}} openMethod={i=>{setSessionIndex(i);go("studio");}} /> :
         view === "field" ? <FieldCanvas index={boardIndex} choose={setBoardIndex} scope={scope} notes={fieldNotes[scope]??{}} update={value=>setFieldNotes({...fieldNotes,[scope]:value})}
