@@ -117,13 +117,7 @@
         "apps/web/components/chat/**",
         "apps/web/app/chat/**"
       ],
-      "blocking_issues": [
-        2307,
-        2272,
-        2275,
-        2278,
-        2281
-      ]
+      "blocking_issues": []
     },
     "V-P": {
       "name": "个人对话屏（PersonalChatScreen）",
@@ -162,15 +156,10 @@
         "apps/web/components/chat/thread-list-shell.tsx",
         "apps/web/app/chat/**"
       ],
-      "blocking_issues": [
-        2307,
-        2272,
-        2275,
-        2278,
-        2281
-      ]
+      "blocking_issues": []
     }
   },
+  "_readiness_queue_dead_entries_fix_20261214": "核查统一队列顶部 #2307 时发现 V-D/V-P 的 blocking_issues 仍各挂着 [2307, 2272, 2275, 2278, 2281]——经 gh issue view 逐条核实 5 条均已 CLOSED（#2307 已于 2026-08-28 由 PR #2309 / 2ddc3e0df 修复合并且仍在 origin/develop 生效；#2272/#2275/#2281 于 2026-11-21 关闭；#2278 于 2026-11-28 关闭）。此前 readiness --strict 未报错是因为 findClosedQueueIssues 用了 `gh issue list --state closed --limit 200`，仓库超过 8000 个 issue 后漏掉了早期关闭的条目。本轮一并修好 findClosedQueueIssues 改为按队列 issue 号直查，并从 V-D/V-P 的 blocking_issues 中移除这 5 条死条目（不改动 score/scored_sha/evidence）。",
   "_readiness_queue_dead_entries_fix_20260827": "本轮（rev-e2e，实测 SHA 5ef0c8ef）跑 `pnpm harness readiness --strict` 时发现 V-D/V-P 的 `blocking_issues` 仍各挂着 [2173, 2090]（round_20260827 那次评分写入），`gh issue view 2173`/`gh issue view 2090` 核实均已 CLOSED——同型于 `_readiness_queue_dead_entries_fix_20260824`：死条目会让下一个 agent 去做已经做完的事。本轮已从两条 track 的 blocking_issues 里各摘掉 2173/2090（现均为空数组）。**这不是给 V-D/V-P 打分**——两条 track 的 score/scored_sha/evidence 字段本轮未改动，score 仍是 0，H2 硬门未过这件事本身没有变，只是挡在它前面的两个 issue 已经关闭、需要下一轮 rev-uiux 在当前 HEAD 上重新独立评分产出新的 blocking_issues（如果 H2 仍未过，应有新 issue 补进去，而不是留着死链接）。blocking_issues 名义归 coord-main 维护，此处代改仅因 --strict 门红；有不同安排可直接覆盖。",
   "_readiness_queue_fix_750_vp_20260815": "coord-main 2026-08-15 消息称已把 V-P 的 blocking_issues 从 [728,750] 改成 [728]（V-D 那份确实已经是 [728]），但实测 origin/main da31b2e8 上 V-P 这里仍是 [728,750]——`gh issue view 750` 是 CLOSED。同型于 `_readiness_queue_fix_877_20260814`/`_readiness_queue_fix_750_20260815`：这里再摘一次，与之前那次一样，blocking_issues 名义归 coord-main 维护，此处代改仅因门红；有不同安排可直接覆盖。",
   "_rev_e2e_track_r_20260809": "track R = 6/10，实测 origin/main `83a8040a`（rev-e2e，非自评）。取证方法按 #823 纪律逐维执行：以 grep 真实 controller / 契约 / **产品调用方** + `gh issue view` 核对 issue 当前状态为准，**未采用任何代码注释作为证据**——本轮实测确认注释两个方向都会骗人：既滞后于修复（旧文本说缺口还在），也滞后于遗留缺口（PR #825 把 fullstack-smoke-fixture.ts:121 改成「✅ 缺口已补」，而那只补了后端、界面零调用方）。R1-R6=1：`pnpm run verify:core-loop` 13 passed (55.9s)，R1 的空库硬证据是 core-loop-reset 打印的 {credentials:0,bootstrapConsumed:false}；注意 `core-loop-empty-db` 这个 project **只跑步骤 1**，R2-R10 由静态勘探判定。R7/R8/R10=0 **不是因为后端没做**，三条后端都已合并（#652 / #552+PR584 / #627+PR645），而是**界面那一半没人接**：R7 consent-form.tsx 仍 import @/lib/mock/entry 且 apps/web 零 setConsentDecision 调用方；R8 全仓 `INSERT INTO skill_reviewer_functions` 只有种子(seed-fullstack-smoke.ts)与单测两处，无任何任命路径 ⇒ 新组织 functionOf() 恒 null ⇒ skill 永远批不到「已启用」；R10 `createAgendaSegment` 在 apps/web 源码里唯一命中是 fixture 里的一句注释。R9=0：publish-decision 仅存在于 packages/contracts/src/agent-runtime.ts，apps/api/src 与 apps/web 零实现，#660 OPEN。三条同型于既有 #592「后端是真的，前端零生产路由」。详见 #814 评论。",
