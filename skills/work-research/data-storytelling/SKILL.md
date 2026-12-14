@@ -1,6 +1,6 @@
 ---
 name: data-storytelling
-version: 1.0.2
+version: 1.0.4
 capability_id: WX-WORK-S172
 metadata:
   work:
@@ -10,7 +10,8 @@ metadata:
     dependencies:
       required:
         - artifact.read
-      optional: []
+      optional:
+        - sandbox.exec
     provenance:
       - repo: "anthropics/knowledge-work-plugins"
         path: "data/skills/analyze/SKILL.md"
@@ -628,7 +629,9 @@ metadata:
 ## 生成与核对
 
 - 上游标记禁止因果措辞时，按时间顺序写观察结果，例如「变更后观察到下降」。先把上游标题和原始问题改写成中性问题，再生成各字段。在整个输出里采用中性措辞，包括 SCQA 的冲突、节拍正文和局限。中文避免使用「导致」等因果词，即使在引用或否定句里也避免。需要说明证据限制时，写「现有数据不足以判断原因」。
+- 读到同一运行内已验证的 S161 比率前后值后，如沙箱获准，使用包内 `scripts/format-comparison.mjs` 生成该锚点的结构化数字。向 Node 脚本的标准输入传入 JSON，包含原样的 S161 工件正文对象 `artifact`、当前 `runId`、选用的 `hypothesisId`、`locale` 和 `format`。用返回的 `numbers` 作为该节拍的数字来源，保留原单位、源值、分母及精度。工具不可用时，按下一条的源单位规则核对输出。
 - 每个节拍用锚定结果里的具体数字或图表标识做标题。比率保留分数形式的 `sourceValue`，使用 `unit: "ratio"`，并用百分比显示。若把比率差展示为百分点，先把比率差乘 100，再把所得百分点数值写入 `sourceValue` 并使用 `unit: "percentage-points"`。两种单位都保留分母。`roundedTo` 写显示数字的小数位数，例如源值 0.041 显示 4.1% 时写 1。遇到建议时，把它整理成 `openQuestionsForDecisionOwner` 中的待决问题。
+- 组装正文时，如沙箱获准，运行包内 `scripts/render-story.mjs`，向标准输入传入 `{format, lines}`。每行包含 `text`、对应的上游锚点 `ref` 和 `strength`。首行使用主旨原文，每个后续节拍把标题和正文合为一行。原样使用程序返回的 `rendered` 和 `claimsLedger`。两项一起生成，正文里不另加空行、独立标题或新数字。工具不可用时，按下一条逐行核对。
 - 先确定正文，再按正文的实际行号生成出处。正文从 `governingMessage.text` 原文开始，前面不加标题或空行。紧接一行写每个有证据的节拍，减少重复数字。`scqa.answer` 使用主旨原文。正文每一行只要含数字，就在 `claimsLedger` 写该行从零开始的行号、其上游锚点和对应的断言强度。提交前逐行对照，例如主旨和下一行均含数字时，写两条出处，行号分别为 0 和 1。
 
 ## 输入 / 输出契约

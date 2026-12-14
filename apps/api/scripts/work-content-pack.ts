@@ -40,6 +40,7 @@ export interface WorkContentPackSpec {
   readonly root: string;
   /** 该内容线必须恰好覆盖的 v2 实体 ID 集合（05-content-lines.md R3）。 */
   readonly expectedStableIds: readonly string[];
+  readonly extraFiles?: Readonly<Record<string, readonly { path: string; bytes: Buffer }[]>>;
   /** PASS 清单路径；测试可指向夹具。 */
   readonly entityListPath?: string;
   /**
@@ -170,10 +171,10 @@ export function buildWorkContentPack(spec: WorkContentPackSpec): SkillStarterPac
     }
     seen.set(stableId, skillMdRelative);
 
-    const files = listSkillFiles(skillDir).map((path) => {
-      const bytes = readFileSync(resolve(skillDir, path));
-      return { path, mediaType: mediaTypeFor(path), digest: sha256(bytes), contentBase64: bytes.toString("base64") };
-    });
+    const files = [
+      ...listSkillFiles(skillDir).map(path => ({ path, bytes: readFileSync(resolve(skillDir, path)) })),
+      ...(spec.extraFiles?.[stableId] ?? []),
+    ].map(({ path, bytes }) => ({ path, mediaType: mediaTypeFor(path), digest: sha256(bytes), contentBase64: bytes.toString("base64") }));
 
     skills.push({
       stableName: frontmatter.stableName,

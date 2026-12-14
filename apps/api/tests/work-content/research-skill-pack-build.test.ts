@@ -13,6 +13,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createHash } from "node:crypto";
+import { spawnSync } from "node:child_process";
 import {
   buildWorkResearchPack,
   DEFAULT_ROOT,
@@ -46,6 +47,64 @@ describe("CT01 · 研究线 Skill 包构建（work-research starter-pack）", ()
     const stableIds = pack.skills.map((skill) => skill.name).sort();
     expect(stableIds).toEqual(EXPECTED_STABLE_IDS);
     expect(new Set(stableIds).size).toBe(EXPECTED_STABLE_IDS.length);
+  });
+
+  it("formats S172 ratios with the unit and denominator carried by the verified comparison", () => {
+    const file = buildWorkResearchPack().skills.find(skill => skill.name === "S172")
+      ?.files.find(file => file.path === "scripts/format-comparison.mjs");
+    expect(file).toBeDefined();
+    const dir = mkdtempSync(join(tmpdir(), "s172-format-"));
+    try {
+      const script = join(dir, "format-comparison.mjs");
+      writeFileSync(script, Buffer.from(file!.contentBase64, "base64"));
+      const fixture = JSON.parse(readFileSync(resolve(DEFAULT_ROOT, "../../evals/work-stack/S172/fixtures/conversion.json"), "utf8"));
+      const artifact = JSON.parse(fixture.documents.find((document: { sourceId: string }) => document.sourceId === "artifact/statistics").body);
+      const input = { artifact, runId: fixture.dataStoryRunId, hypothesisId: "H1", locale: "zh-CN", format: "narrative-md" };
+      const run = (runId: string) => spawnSync(process.execPath, [script], {
+        input: JSON.stringify({ ...input, runId }), encoding: "utf8",
+      });
+      const result = run(input.runId);
+      expect(result.status, result.stderr).toBe(0);
+      expect(JSON.parse(result.stdout).numbers).toMatchObject([
+        { display: "4.1%", sourceValue: 0.041, unit: "ratio", denominator: "有资格进入漏斗的会话", roundedTo: 1 },
+        { display: "3.6%", sourceValue: 0.036, unit: "ratio", denominator: "有资格进入漏斗的会话", roundedTo: 1 },
+        { sourceValue: 0.5, unit: "percentage-points" },
+        { unit: "%" },
+      ]);
+      expect(run("a-different-run").status).toBe(1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("renders each S172 numeric line with its actual citation index", () => {
+    const file = buildWorkResearchPack().skills.find(skill => skill.name === "S172")
+      ?.files.find(file => file.path === "scripts/render-story.mjs");
+    expect(file).toBeDefined();
+    const dir = mkdtempSync(join(tmpdir(), "s172-story-"));
+    try {
+      const script = join(dir, "render-story.mjs");
+      writeFileSync(script, Buffer.from(file!.contentBase64, "base64"));
+      const rows = [
+        { text: "转化率从 4.1% 降至 3.6%。", ref: "H1", strength: "probable" },
+        { text: "华东转化率观察\n绝对降幅为 0.5 个百分点。", ref: "H1", strength: "probable" },
+      ];
+      const run = (lines: typeof rows) => spawnSync(process.execPath, [script], {
+        input: JSON.stringify({ format: "narrative-md", lines }), encoding: "utf8",
+      });
+      const result = run(rows);
+      expect(result.status, result.stderr).toBe(0);
+      expect(JSON.parse(result.stdout)).toEqual({
+        rendered: "转化率从 4.1% 降至 3.6%。\n华东转化率观察 绝对降幅为 0.5 个百分点。",
+        claimsLedger: [
+          { sentenceIndex: 0, anchorRef: "H1", strength: "probable" },
+          { sentenceIndex: 1, anchorRef: "H1", strength: "probable" },
+        ],
+      });
+      expect(run([rows[0]!, { ...rows[1]!, ref: "" }]).status).toBe(1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("每个文件的 digest 都是其字节内容的 sha256（每份构建产物独立核验，不信任脚本自称）", () => {

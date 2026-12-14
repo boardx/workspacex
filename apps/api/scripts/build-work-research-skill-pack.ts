@@ -10,13 +10,14 @@
  */
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildSync } from "esbuild";
 import type { SkillStarterPack } from "../src/domain/skill/starter-pack";
 import { buildWorkContentPack, runWorkContentPackCli, type WorkContentPackSpec } from "./work-content-pack";
 
 export { WorkContentPackBuildError, checkCommittedPack } from "./work-content-pack";
 
 export const PACK_ID = "work-research";
-export const PACK_VERSION = "1.0.23";
+export const PACK_VERSION = "1.0.24";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 /** repo-root-relative `skills/work-research/`. */
@@ -28,8 +29,28 @@ export const EXPECTED_STABLE_IDS: readonly string[] = [
   "S010", "S012", "S017", "S157", "S158", "S160", "S161", "S164",
 ];
 
+function bundleSkillCommand(entry: string) {
+  const bundle = buildSync({
+    entryPoints: [resolve(HERE, entry)],
+    absWorkingDir: resolve(HERE, ".."),
+    bundle: true,
+    platform: "node",
+    format: "esm",
+    target: "node22",
+    write: false,
+  }).outputFiles[0];
+  if (!bundle) throw new Error(`S172 command did not produce a bundle: ${entry}`);
+  return Buffer.from(bundle.contents);
+}
+
 export function specFor(root: string = DEFAULT_ROOT): WorkContentPackSpec {
-  return { packId: PACK_ID, packVersion: PACK_VERSION, root, expectedStableIds: EXPECTED_STABLE_IDS };
+  return {
+    packId: PACK_ID, packVersion: PACK_VERSION, root, expectedStableIds: EXPECTED_STABLE_IDS,
+    extraFiles: { S172: [
+      { path: "scripts/format-comparison.mjs", bytes: bundleSkillCommand("run-s172-format-comparison.ts") },
+      { path: "scripts/render-story.mjs", bytes: bundleSkillCommand("run-s172-render-story.ts") },
+    ] },
+  };
 }
 
 export function buildWorkResearchPack(root: string = DEFAULT_ROOT): SkillStarterPack {
