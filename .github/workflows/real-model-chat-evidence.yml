@@ -108,9 +108,10 @@ jobs:
           if [ ! -f package.json ] || [ ! -f .harness/scripts/vm/real-model-chat-evidence.sh ]; then
             git config --local core.sparseCheckout false || true
             rm -f .git/info/sparse-checkout
-            git read-tree -mu HEAD
-            git checkout --force HEAD -- .
+            git read-tree --empty
+            git reset --hard HEAD
           fi
+          ls -la package.json .harness/scripts/vm/real-model-chat-evidence.sh
       - name: Admit exact-source coordinated browser
         if: inputs.evidence_request_id != ''
         env:
