@@ -10,20 +10,26 @@
     "withGlobalTauri": true,
     "windows": [
       {
+        "label": "main",
         "title": "WorkspaceX",
         "width": 1360,
         "height": 880,
         "minWidth": 960,
         "minHeight": 640,
+        "center": true,
         "resizable": true
       }
     ],
     "security": {
-      "csp": "default-src 'self' http://127.0.0.1:* https://app.workspacex.cn https://app.workspacex.us; script-src 'self' 'unsafe-inline' http://127.0.0.1:*; style-src 'self' 'unsafe-inline' http://127.0.0.1:*; img-src 'self' data: blob: http://127.0.0.1:* https:; connect-src 'self' http://127.0.0.1:* ws://127.0.0.1:* https://files.workspacex.cn https://app.workspacex.cn https://app.workspacex.us; media-src 'self' blob: http://127.0.0.1:*; object-src 'none'"
+      "csp": "default-src 'self' http://127.0.0.1:* https://app.workspacex.cn https://app.workspacex.us; script-src 'self' 'unsafe-inline' http://127.0.0.1:*; style-src 'self' 'unsafe-inline' http://127.0.0.1:*; font-src 'self' data: http://127.0.0.1:*; img-src 'self' data: blob: http://127.0.0.1:* https:; connect-src 'self' http://127.0.0.1:* ws://127.0.0.1:* https://files.workspacex.cn https://app.workspacex.cn https://app.workspacex.us; media-src 'self' blob: http://127.0.0.1:*; base-uri 'self'; form-action 'self' http://127.0.0.1:* https://app.workspacex.cn https://app.workspacex.us; frame-ancestors 'none'; object-src 'none'"
     }
   },
   "bundle": {
     "active": true,
+    "category": "Productivity",
+    "publisher": "WorkspaceX",
+    "copyright": "Copyright © WorkspaceX Contributors",
+    "shortDescription": "WorkspaceX AI-native local & cloud desktop workspace",
     "targets": ["dmg", "nsis"],
     "icon": [
       "icons/icon.png",
@@ -31,11 +37,13 @@
       "icons/icon.icns"
     ],
     "macOS": {
-      "minimumSystemVersion": "12.0"
+      "minimumSystemVersion": "12.0",
+      "signingIdentity": null
     },
     "windows": {
       "nsis": {
-        "installMode": "currentUser"
+        "installMode": "currentUser",
+        "displayLanguageSelector": false
       }
     }
   }
