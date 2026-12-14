@@ -22,6 +22,9 @@ pub use config::CoreConfig;
 pub use gateway::{start_gateway, start_gateway_with_template_store, GatewayHandle};
 pub use health::CoreStatus;
 pub use ports::allocate_loopback_port;
-pub use stack::LocalStackOrchestrator;
-pub use supervisor::{ManagedProcess, ProcessSpec};
+pub use stack::{LocalStackOrchestrator, StackStatus};
+pub use supervisor::{
+    wait_until_http_ready, ManagedProcess, ProcessSpec, ProcessStatus, RestartPolicy,
+    DEFAULT_GRACEFUL_SHUTDOWN_TIMEOUT,
+};
 pub use updater::{check_for_update, is_newer_version, UpdateCheckResult};
