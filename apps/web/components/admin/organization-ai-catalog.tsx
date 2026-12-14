@@ -13,7 +13,7 @@ import { useSession } from "@/components/session/session-provider";
 import { useI18n } from "@/lib/i18n/provider";
 import { agentChatHref } from "@/lib/agent-directory";
 import type { AiCatalogKind } from "@/lib/ai-catalog-admin";
-import { Button } from "@/components/ui/button";
+
 
 type View = "organization" | "public" | "manage" | "catalog" | "work-catalog";
 export function OrganizationAiCatalog({
@@ -43,11 +43,11 @@ export function OrganizationAiCatalog({
   const canManage = !standalone && identity?.orgRole === "admin";
   const active = view === "manage" && !canManage ? "organization" : view;
   const tabs: { id: View; label: string }[] = [
-    { id: "organization", label: t("aiCatalog.organization") },
-    { id: "public", label: t("aiCatalog.public") },
+    { id: "organization", label: t(standalone ? "aiCatalog.organization" : "aiCatalog.local") },
     ...(canManage
-      ? [{ id: "manage" as const, label: t("aiCatalog.manage") }]
+      ? [{ id: "manage" as const, label: t("aiCatalog.creations") }]
       : []),
+    { id: "public", label: t(standalone ? "aiCatalog.public" : "aiCatalog.available") },
   ];
   return (
     <AppShell
@@ -66,15 +66,15 @@ export function OrganizationAiCatalog({
         key={`${session?.currentOrgId}:${session?.userId}:${kind}`}
       >
         <div
-          className="flex flex-wrap gap-2"
+          className="flex flex-wrap gap-4 border-b"
           aria-label={t(
             kind === "agent" ? "aiCatalog.agentTitle" : "aiCatalog.skillTitle",
           )}
         >
           {tabs.map((tab) => (
-            <Button
+            <button type="button"
               key={tab.id}
-              variant={active === tab.id ? "primary" : "outline"}
+              className="border-b-2 border-transparent px-2 py-3 text-13 aria-pressed:border-foreground aria-pressed:font-semibold"
               onClick={() => {
                 setView(tab.id);
                 const query = new URLSearchParams(window.location.search);
@@ -90,7 +90,7 @@ export function OrganizationAiCatalog({
               aria-pressed={active === tab.id}
             >
               {tab.label}
-            </Button>
+            </button>
           ))}
         </div>
         {active === "public" ? (

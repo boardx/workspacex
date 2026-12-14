@@ -7,6 +7,7 @@ import { MissingSkill } from "@repo/contracts/ai-catalog-admin";
 import type { z } from "zod";
 import { ApiError } from "@/lib/api-client";
 import { aiCatalogFailureText } from "@/lib/ai-catalog-failure";
+import { Bot, Boxes } from "lucide-react";
 import * as React from "react";
 import { useSession } from "@/components/session/session-provider";
 import { useI18n } from "@/lib/i18n/provider";
@@ -207,6 +208,9 @@ function PublicCatalogScope({
   return (
     <>
       <EntityCatalog
+        rowList
+        statusOf={row => t(row.enabled ? "aiCatalog.stateEnabled" : "aiCatalog.stateDisabled")}
+        sourceOf={row => row.orgId && row.orgId !== "org-platform" ? row.orgId : t("aiCatalog.platform")}
         prefix={`public-${kind}`}
         title={t(
           kind === "agent" ? "aiCatalog.agentTitle" : "aiCatalog.skillTitle",
@@ -250,9 +254,9 @@ function PublicCatalogScope({
                 initials={row.name.slice(0, 1)}
                 src={row.avatarUrl}
                 avatarKey={row.avatarKey}
-                className="h-16 w-16"
+                className="h-10 w-10"
               />
-            ) : undefined,
+            ) : kind === "agent" ? <Bot /> : <Boxes />,
         })}
         detailTitle={(row) =>
           kind === "skill"

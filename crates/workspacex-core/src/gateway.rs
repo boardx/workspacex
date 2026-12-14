@@ -18,6 +18,9 @@ use tower::ServiceExt;
 use tower_http::cors::{AllowOrigin, Any, CorsLayer};
 use tower_http::services::{ServeDir, ServeFile};
 
+use crate::canvas_templates::{
+    execute_list_templates, CanvasTemplateReadPort, SqliteCanvasTemplateStore, TemplateApiError,
+};
 use crate::config::CoreConfig;
 use crate::health::CoreStatus;
 use crate::knowledge_store::{
@@ -52,6 +55,7 @@ struct GatewayState {
     knowledge: Arc<LocalKnowledgeStore>,
     memory: Arc<MemoryManager>,
     updater: Arc<UpdateManager>,
+    templates: Arc<dyn CanvasTemplateReadPort>,
 }
 
 pub struct GatewayHandle {
@@ -788,6 +792,41 @@ async fn v1_runtime_adapters() -> Json<serde_json::Value> {
     }))
 }
 
+async fn v1_canvas_templates_list(
+    State(state): State<Arc<GatewayState>>,
+    headers: axum::http::HeaderMap,
+    axum::extract::Query(raw_query): axum::extract::Query<std::collections::HashMap<String, String>>,
+) -> impl IntoResponse {
+    let bearer = headers
+        .get(axum::http::header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.strip_prefix("Bearer ").or_else(|| s.strip_prefix("bearer ")));
+
+    match execute_list_templates(state.templates.as_ref(), bearer, &raw_query) {
+        Ok(resp) => (StatusCode::OK, Json(json!(resp))).into_response(),
+        Err(TemplateApiError::BadRequest(code, message)) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": code, "message": message })),
+        )
+            .into_response(),
+        Err(TemplateApiError::Unauthorized(code, message)) => (
+            StatusCode::UNAUTHORIZED,
+            Json(json!({ "error": code, "message": message })),
+        )
+            .into_response(),
+        Err(TemplateApiError::Forbidden(code, message)) => (
+            StatusCode::FORBIDDEN,
+            Json(json!({ "error": code, "message": message })),
+        )
+            .into_response(),
+        Err(TemplateApiError::Internal(_)) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": "INTERNAL_ERROR" })),
+        )
+            .into_response(),
+    }
+}
+
 async fn v1_mcp_invoke(
     State(state): State<Arc<GatewayState>>,
     Json(req): Json<crate::local_mcp::LocalMcpInvokeRequest>,
@@ -964,6 +1003,16 @@ async fn dispatch_fallback(
 }
 
 pub async fn start_gateway(config: CoreConfig) -> io::Result<GatewayHandle> {
+    let templates = SqliteCanvasTemplateStore::open_in_memory()
+        .map(Arc::new)
+        .map_err(|e| io::Error::other(format!("failed to initialize template read store: {e}")))?;
+    start_gateway_with_template_store(config, templates).await
+}
+
+pub async fn start_gateway_with_template_store(
+    config: CoreConfig,
+    templates: Arc<dyn CanvasTemplateReadPort>,
+) -> io::Result<GatewayHandle> {
     let bind_addr = format!("{}:{}", config.bind_host, config.bind_port);
     let listener = TcpListener::bind(&bind_addr).await?;
     let addr = listener.local_addr()?;
@@ -1021,6 +1070,7 @@ pub async fn start_gateway(config: CoreConfig) -> io::Result<GatewayHandle> {
         knowledge,
         memory,
         updater: Arc::clone(&updater),
+        templates,
     });
 
     // Restrict CORS strictly to loopback & Tauri origins (prevents localhost hijacking from external websites).
@@ -1058,6 +1108,7 @@ pub async fn start_gateway(config: CoreConfig) -> io::Result<GatewayHandle> {
         .route("/v1/mcp/invoke", axum::routing::post(v1_mcp_invoke))
         .route("/v1/runtime/execute", axum::routing::post(v1_capabilities_invoke))
         .route("/v1/runtime/policy", get(v1_runtime_policy))
+        .route("/v1/canvas/templates", get(v1_canvas_templates_list))
         .fallback(dispatch_fallback)
         .with_state(state)
         .layer(cors);

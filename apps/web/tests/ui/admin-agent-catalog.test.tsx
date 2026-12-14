@@ -120,8 +120,8 @@ describe("Agent 目录：单个卡片网格 + 搜索 / 标签 + 侧边面板", (
     expect(screen.queryByTestId("admin-agent-definition-list-panel")).toBeNull();
 
     const filters = screen.getByTestId("admin-agent-tag-filters");
-    expect(within(filters).getByTestId("admin-agent-tag-listing").textContent).toContain("目录条目 2");
-    expect(within(filters).getByTestId("admin-agent-tag-executable").textContent).toContain("可执行 1");
+    expect(within(filters).getByTestId("admin-agent-tag-listing").textContent).toMatch(/^目录条目\s*2$/);
+    expect(within(filters).getByTestId("admin-agent-tag-executable").textContent).toMatch(/^可执行\s*1$/);
 
     fireEvent.click(screen.getByTestId("admin-agent-tag-executable"));
     expect(screen.getByTestId("admin-agent-list").textContent).toContain("值班助理");
