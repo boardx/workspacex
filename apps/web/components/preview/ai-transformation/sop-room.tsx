@@ -1,3 +1,4 @@
+import { deliverables } from "./industry-catalog";
 import { useState } from "react";
 import { ArrowDownToLine, ArrowRight, ArrowUpRight, BookOpen, Check, ChevronRight, CircleDot, ClipboardList, Clock3, FileCheck2, History as HistoryIcon, ListChecks, Pause, PencilRuler, Play, Plus, SearchCheck, ChevronDown, UserRound, UsersRound, Waypoints } from "lucide-react";
 import { people, type Role } from "./model";
@@ -10,7 +11,7 @@ import { Confirm,Editor,History,NewExercise,Participation,Questions,downloadSop,
 import "./sop.css";
 
 export const shelf=()=>({projects:startingCases(),index:0});
-type Shelf=ReturnType<typeof shelf>;
+type Shelf=ReturnType<typeof shelf> & {focus?:string};
 type Props={role:Role;store:Shelf;write:(state:Shelf)=>void;asRole:(role:Role)=>void;
   method:(index:number)=>void;board:(index:number)=>void;graph:()=>void};
 type Popup="participate"|"new"|"editor"|"history"|"questions"|"export"|EventKind;
@@ -30,7 +31,7 @@ export function SopRoom({role,store,write,asRole,board,method,graph}:Props) {
   const tasks=list(p.plan);
   const live=current(p);
   const last=p.stopped?p.accepted.at(-1)!.task:tasks.at(-1)!;
-  const [chosen,pick]=useState(live?.id??last.id);
+  const [chosen,pick]=useState(store.focus??live?.id??last.id);
   const [mine,filter]=useState(false);
   const [popup,open]=useState<Popup|null>(null);
   const [proposal,propose]=useState<{plan:Plan;reason:string}>();
@@ -55,7 +56,7 @@ export function SopRoom({role,store,write,asRole,board,method,graph}:Props) {
   function close(){open(null);propose(undefined);}
   function save(next:Case){
     if(next===p)return;
-    write({...store,projects:store.projects.map((c,i)=>store.index===i?next:c)});
+    write({index:store.index,projects:store.projects.map((c,i)=>store.index===i?next:c)});
     close();filter(false);choose(current(next)?.id??next.accepted.at(-1)!.task.id);
   }
   const button=(kind:EventKind,primary=false)=><Button data-testid={"sop-"+kind} variant={primary?"primary":"outline"}
@@ -66,7 +67,7 @@ export function SopRoom({role,store,write,asRole,board,method,graph}:Props) {
         <div className="so-eyebrow">项目流程 <ChevronRight/> SOP v{p.version}<span>全员可见 · 模拟</span></div>
         <div className="so-name-line"><div className="so-project">
           <h1>{p.name}</h1>
-          <select aria-label="切换演示项目" data-testid="sop-project" value={store.index} onChange={e=>write({...store,index:+e.target.value})}>
+          <select aria-label="切换演示项目" data-testid="sop-project" value={store.index} onChange={e=>write({projects:store.projects,index:+e.target.value})}>
             {store.projects.map((c,i)=><option value={i} key={i}>{c.name}</option>)}
           </select>
           <ChevronDown/>
@@ -127,6 +128,7 @@ export function SopRoom({role,store,write,asRole,board,method,graph}:Props) {
       <section className="so-detail" data-testid="step-detail">
         <div className="so-info"><b>{task.id}</b><span>{labelFor(p,task)}</span><small><Clock3/>{task.hours} 人时</small></div>
         <h2>{task.title}</h2><p>{task.method}</p>
+        {p.plan.industry&&<p data-testid="sector-delivery" className="so-fixed">本阶段交付　{deliverables[p.plan.industry-1]![task.mod-1]}</p>}
         {task.note&&<p className="so-fixed">现场补充　{task.note}</p>}
         <div className="so-io">
           <div data-testid="step-input">

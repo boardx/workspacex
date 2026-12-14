@@ -33,3 +33,10 @@
 - 初版手机横向溢出 62 像素，改用顺序布局后检查所有主工作面。复测范围缩小时，之前出现的缺证项保留在历史中，并在提交前与客户复验时披露。人工已填写的格子不能被 AI 覆盖。
 - [项目 SOP](../../../../docs/design/ai-transformation/sop.md)包含交接定义、流程变更影响、既有材料例外及客户停止试点的路径。单测遍历完整流程中的每个主责和接收人。浏览器核对缺项、角色更换、输入来源、现场填写、版本与原草案隔离、流程导出和 12 类参与者的跳转。
 - 仅证明合成数据下的交互。新增委托演练到场景提报，后续采用已准备的示例项目。切换身份无真实鉴权。未验证模型输出、真实数据隔离、并发协作、生产接口、发布或实际业务收益。
+
+## 行业和阶段推演 · [#8286](https://github.com/boardx/workspacex/issues/8286)
+
+[行业工作坊与方法依据](../../../../docs/design/ai-transformation/industries.md) ｜ [行业推演](industry-start.png) ｜ [同职能对照](industry-compare.png) ｜ [三步交接](industry-handoff.png) ｜ [迭代轨迹](industry-change.png) ｜ [阶段成果](industry-matrix.png) ｜ [手机](industry-phone.png)
+
+- 设计路由为 `/preview/ai-transformation?view=industries`。合成数字用于验证反例、达标和缺证的差别，未接客户系统或模型。核验记录和授权分离，行业适配只在当前演练中生效。
+- 在以上测试命令中同时加入 `tests/consulting-industry.test.ts` 和 `e2e/consulting-industry.spec.ts`，本地 Vitest 25 项、Chromium 19 条路径通过。包括 10 个行业各 10 个问题、每个问题的操作与复验、候选成果表、步骤接收边界、三种情境、重写证据后状态重置及新项目零接收。新增界面检查 375、768、1024、1280 及 1440 像素布局。

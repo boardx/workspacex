@@ -69,7 +69,7 @@ export function Editor({project,close,preview,seed}:{project:Case;close:()=>void
   return <Modal title="组合项目 SOP" description="先选一套起点，按本次委托增减或换序。套用起点会替换当前草稿，客户业务确认后才改变共同版本。" close={close}>
     <div className="so-modal so-editor" data-testid="sop-editor">
       <div className="so-recipes">{recipes.map((r,i)=><button key={r.id} data-testid={"recipe-"+r.id}
-        aria-pressed={r.ids.join()===plan.ids.join()} onClick={()=>{setPlan(planFor(i));select("01.1");}}>
+        aria-pressed={r.ids.join()===plan.ids.join()} onClick={()=>{setPlan({...planFor(i),industry:plan.industry});select("01.1");}}>
         <b>{r.name} · {r.ids.length}</b><small>{r.goal}</small>
       </button>)}</div>
       <div className="so-split">

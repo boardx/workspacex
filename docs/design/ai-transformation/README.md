@@ -3,6 +3,8 @@
 > 产品与体验提案 · 2026 年 12 月 14 日 · [议题 #8279](https://github.com/boardx/workspacex/issues/8279) ｜ [设计思维与 FDE 现场工作指南](field-guide.md)
 > [研究与咨询方法](method.md) ｜ [架构与迁移](architecture.md) ｜ [界面与走查路径](experience.md) ｜ [浏览器证据](../../../phases/phase-01-run-a-project/ui-preview/ai-transformation/README.md)
 
+**按行业和企业阶段检验方案。** [十轮行业推演](industries.md)让十家处境不同的模拟企业各提十个岗位问题。用 `?view=industries` 先试一个失败案例，再把修订带入全新项目。
+
 **项目先有一份全员可见的[协作 SOP](sop.md)。** 根据委托范围组合咨询活动，约定每一步谁做、谁接、何时退回、AI 在哪里停。用 `?view=sop` 从项目层走查，或由左侧「流程」进入。
 
 **FDE 是首要操作者。** 在[人机协作图](fde.md)上从一条一线观察和一份系统记录出发，检查 AI 的判断，推演交接代价，亲自定范围、停任务、查差异。提交固定版本后，客户独立验证，再进入业务试点。顾问按需参与组织调整，客户决定授权和验收。

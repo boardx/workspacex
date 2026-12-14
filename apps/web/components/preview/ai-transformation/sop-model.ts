@@ -1,3 +1,4 @@
+import { deliverables, industries, localStep } from "./industry-catalog";
 import { people, type Role } from "./model";
 import { catalog, code, spec, stepID, type Step } from "./sop-catalog";
 
@@ -9,7 +10,7 @@ export const recipes=[
   {name:"既有系统接管",id:"handover",ids:[1,9,10],goal:"核验客户持有的放行包后接管"},
 ];
 export type Override={title:string;hours:number;note:string;manual:boolean;owner:Role};
-export type Plan={ids:number[];tuning:Record<string,Override>};
+export type Plan={industry?:number;ids:number[];tuning:Record<string,Override>};
 export type Task=Step & {id:string;mod:number;index:number;note:string;manual:boolean};
 export type Signed={ task:Task; receipt:string; version:number };
 type Review={plan:Plan;reason:string;by:Role};
@@ -23,7 +24,8 @@ export const planFor=(n:number):Plan=>({ids:[...recipes[n]!.ids],tuning:{}});
 export const list=(p:Plan):Task[]=>p.ids.flatMap(mod=>spec(mod).steps.map((step,index)=>{
   const id=stepID(mod,index);
   const local=p.tuning[id];
-  return {...step,id,mod,index,note:local?.note??"",manual:local?.manual??false,title:local?.title??step.title,
+  const definition=p.industry===mod?localStep(mod,index,step):step;
+  return {...definition,id,mod,index,note:local?.note??"",manual:local?.manual??false,title:local?.title??definition.title,
     hours:local?.hours??step.hours,owner:local?.owner??step.owner};
 }));
 export const hours=(p:Plan)=>list(p).reduce((sum,t)=>sum+t.hours,0);
@@ -35,6 +37,13 @@ export function pilotCase(name:string,n:number,initial=0):Case {
 export const startingCases=()=>[
   pilotCase("售后回复草拟",0,12),pilotCase("智能分派诊断",1),pilotCase("备件匹配试点",2),pilotCase("维修知识检索",3)
 ];
+export function industryCase(round:number,name:string):Case{
+  if(!Number.isInteger(round)||!industries[round-1])throw new RangeError("未知行业轮次");
+  const sample=pilotCase(name,0);
+  // Start empty, even for takeover. No client approvals or evidence travel with the method.
+  const ids=round===4?[...recipes[1]!.ids]:sequence.slice(0,round);
+  return {...sample,plan:{...sample.plan,ids,industry:round}};
+}
 export function permittedOwner(original:Step) {
   const options=[original.owner];
   // Only workshop preparation can be reassigned, never the client's decision or technical work.
@@ -44,7 +53,8 @@ export function permittedOwner(original:Step) {
 export function tune(plan:Plan,task:Task,patch:Partial<Override>):Plan {
   const {title,hours,note,manual,owner}=task;
   const next={title,hours,note,manual,owner,...patch};
-  const base=spec(task.mod).steps[task.index]!;
+  const original=spec(task.mod).steps[task.index]!;
+  const base=plan.industry===task.mod?localStep(task.mod,task.index,original):original;
   const tuning={...plan.tuning};
   if(next.title===base.title && next.hours===base.hours && !next.note && !next.manual && next.owner===base.owner)delete tuning[task.id];
   else tuning[task.id]=next;
@@ -52,7 +62,7 @@ export function tune(plan:Plan,task:Task,patch:Partial<Override>):Plan {
 }
 export function reorder(plan:Plan,ids:number[]):Plan {
   const tuning=Object.fromEntries(Object.entries(plan.tuning).filter(([id])=>ids.includes(Number(id.split(".")[0]))));
-  return {ids,tuning};
+  return {...plan,ids,tuning};
 }
 export function problems(p:Plan,prior?:string):string[] {
   if(p.ids.some(id=>!Number.isInteger(id)||!catalog[id-1]))return ["只能选用已有 SOP。"];
@@ -118,7 +128,7 @@ export function advance(c:Case,role:Role,action:Action,version:number,expectedTa
   if(action.kind==="resume" && c.hold && role==="business")return save({hold:undefined},"解除演练暂停");
   if(c.hold)return c;
   if(action.kind==="propose"){
-    if(!canEdit(role)||c.draft||c.handoff||problems(action.plan,c.prior).length||!impact(c,action.plan).changes.length)return c;
+    if(action.plan.industry!==c.plan.industry||!canEdit(role)||c.draft||c.handoff||problems(action.plan,c.prior).length||!impact(c,action.plan).changes.length)return c;
     return save({draft:{plan:action.plan,by:role,reason:note}},"提出新版");
   }
   if(c.draft){
@@ -157,7 +167,7 @@ export function exportPlan(c:Case){
     "预计 "+hours(c.plan)+" 人时 · 已接收 "+c.accepted.length+" / "+list(c.plan).length+" 步",
     ...c.plan.ids.flatMap(mod=>{
       const m=spec(mod);
-      return ["## "+code(mod)+" "+m.name+" · "+m.activity.output,"触发　"+m.trigger,
+      return ["## "+code(mod)+" "+m.name+" · "+(c.plan.industry?deliverables[c.plan.industry-1]![mod-1]:m.activity.output),"触发　"+m.trigger,
         ...list(c.plan).filter(t=>t.mod===mod).flatMap(t=>[
           "### "+t.id+" "+t.title+"（"+t.hours+" 人时）",
           "主责　"+people[t.owner].name+" → 接收　"+people[t.reviewer].name+" · 交接前征询　"+t.consult,
