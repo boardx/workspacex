@@ -31,6 +31,12 @@ import {
   computeMonitorTransforms,
   exportSpatialOfficeGlb,
 } from "@/lib/workspace-messaging/spatial-office-builder";
+import {
+  clampPointInsideRoom,
+  computeSpatialCameraPose,
+  cycleSpatialCameraMode,
+  type SpatialCameraMode,
+} from "@/lib/workspace-messaging/spatial-office-camera";
 import type { WorkspaceYjsClient } from "@/lib/workspace-messaging/yjs-client";
 
 export interface SpatialPeerState {
@@ -101,9 +107,10 @@ export function SpatialOfficeView({
   const monitorMeshesRef = React.useRef<THREE.Mesh[]>([]);
   const avatarsGroupRef = React.useRef<THREE.Group | null>(null);
 
-  const [cameraMode, setCameraMode] = React.useState<"orbit" | "third_person" | "first_person">("orbit");
-  const cameraModeRef = React.useRef(cameraMode);
+  const [cameraMode, setCameraMode] = React.useState<SpatialCameraMode>("orbit");
+  const cameraModeRef = React.useRef<SpatialCameraMode>(cameraMode);
   cameraModeRef.current = cameraMode;
+  const cameraLookTargetRef = React.useRef(new THREE.Vector3(0, 1.25, 0));
   const [showEmoteWheel, setShowEmoteWheel] = React.useState(false);
   const [activeEmote, setActiveEmote] = React.useState<string | null>(null);
   const [standupActive, setStandupActive] = React.useState(false);
@@ -157,20 +164,52 @@ export function SpatialOfficeView({
     }
   }, []);
 
-  const resetCamera = React.useCallback(() => {
-    setCameraMode("orbit");
-    setFocusedMonitor(null);
-    const cam = cameraRef.current;
-    const ctrl = controlsRef.current;
-    const p = playerPosRef.current;
-    if (cam && ctrl) {
-      cam.position.set(p.x, 4.6, p.z + 6.2);
-      ctrl.target.set(p.x, 1.2, p.z);
-      ctrl.update();
-    }
-  }, []);
-
   const tpl = React.useMemo(() => findSteelcaseSpace(spaceConfig.templateId), [spaceConfig.templateId]);
+
+  const applyCameraPose = React.useCallback(
+    (mode: SpatialCameraMode) => {
+      const cam = cameraRef.current;
+      const ctrl = controlsRef.current;
+      const p = playerPosRef.current;
+      const vel = playerVelRef.current;
+      const pose = computeSpatialCameraPose(mode, tpl.dimensions, {
+        x: p.x,
+        z: p.z,
+        yaw: p.yaw,
+        jumpY: vel.y,
+        seated: seatedRef.current,
+      });
+
+      const selfObj = avatarsGroupRef.current?.getObjectByName("self-avatar");
+      if (selfObj) {
+        selfObj.visible = pose.selfAvatarVisible;
+        const selfNameplate = selfObj.getObjectByName("avatar-nameplate");
+        if (selfNameplate) selfNameplate.visible = pose.selfNameplateVisible;
+      }
+
+      if (!cam || !ctrl) return;
+      ctrl.enabled = pose.orbitControlsEnabled;
+      cam.position.set(pose.position.x, pose.position.y, pose.position.z);
+      cameraLookTargetRef.current.set(pose.lookAt.x, pose.lookAt.y, pose.lookAt.z);
+      ctrl.target.set(pose.lookAt.x, pose.lookAt.y, pose.lookAt.z);
+      if (pose.orbitControlsEnabled) {
+        ctrl.update();
+      } else {
+        cam.lookAt(pose.lookAt.x, pose.lookAt.y, pose.lookAt.z);
+      }
+    },
+    [tpl.dimensions],
+  );
+
+  React.useEffect(() => {
+    applyCameraPose(cameraMode);
+  }, [cameraMode, applyCameraPose]);
+
+  const resetCamera = React.useCallback(() => {
+    setFocusedMonitor(null);
+    setCameraMode("orbit");
+    applyCameraPose("orbit");
+  }, [applyCameraPose]);
 
   // Compute teammates within Steelcase social proximity radius
   const nearbyPeers = React.useMemo(() => {
@@ -215,7 +254,8 @@ export function SpatialOfficeView({
         return;
       }
       if (k === "v") {
-        setCameraMode((cur) => (cur === "orbit" ? "third_person" : cur === "third_person" ? "first_person" : "orbit"));
+        setFocusedMonitor(null);
+        setCameraMode((cur) => cycleSpatialCameraMode(cur));
         return;
       }
       if (k === "f") {
@@ -276,8 +316,15 @@ export function SpatialOfficeView({
             : tpl.palette.bg;
     scene.background = new THREE.Color(lightingBg);
 
-    const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 90);
-    camera.position.set(tpl.dimensions.width * 0.72, tpl.dimensions.height * 2.1, tpl.dimensions.depth * 1.15);
+    const initialPose = computeSpatialCameraPose(cameraModeRef.current, tpl.dimensions, {
+      x: playerPosRef.current.x,
+      z: playerPosRef.current.z,
+      yaw: playerPosRef.current.yaw,
+      jumpY: playerVelRef.current.y,
+      seated: seatedRef.current,
+    });
+    const camera = new THREE.PerspectiveCamera(48, 1, 0.1, 90);
+    camera.position.set(initialPose.position.x, initialPose.position.y, initialPose.position.z);
     cameraRef.current = camera;
 
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -386,12 +433,18 @@ export function SpatialOfficeView({
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controlsRef.current = controls;
-    controls.target.set(0, 1.1, 0);
-    controls.minDistance = 3.5;
+    controls.target.set(initialPose.lookAt.x, initialPose.lookAt.y, initialPose.lookAt.z);
+    cameraLookTargetRef.current.set(initialPose.lookAt.x, initialPose.lookAt.y, initialPose.lookAt.z);
+    controls.minDistance = 1.5;
     controls.maxDistance = Math.max(W, D) * 2.2;
     controls.maxPolarAngle = Math.PI / 2.03;
     controls.enableDamping = true;
-    controls.update();
+    controls.enabled = initialPose.orbitControlsEnabled;
+    if (initialPose.orbitControlsEnabled) {
+      controls.update();
+    } else {
+      camera.lookAt(initialPose.lookAt.x, initialPose.lookAt.y, initialPose.lookAt.z);
+    }
 
     // Raycaster: Click floor to walk, click monitor to focus!
     const raycaster = new THREE.Raycaster();
@@ -457,12 +510,18 @@ export function SpatialOfficeView({
       if (monHits[0]) {
         const ud = monHits[0].object.userData as { monitorTitle: string; worldPos: [number, number, number]; ry: number };
         setFocusedMonitor(ud.monitorTitle);
-        const dist = 3.2;
-        camera.position.set(
-          ud.worldPos[0] + Math.sin(ud.ry) * dist,
-          ud.worldPos[1] + 0.25,
-          ud.worldPos[2] + Math.cos(ud.ry) * dist,
+        const dist = 3.0;
+        const focusPos = clampPointInsideRoom(
+          {
+            x: ud.worldPos[0] + Math.sin(ud.ry) * dist,
+            y: ud.worldPos[1] + 0.15,
+            z: ud.worldPos[2] + Math.cos(ud.ry) * dist,
+          },
+          tpl.dimensions,
         );
+        controls.enabled = true;
+        camera.position.set(focusPos.x, focusPos.y, focusPos.z);
+        cameraLookTargetRef.current.set(ud.worldPos[0], ud.worldPos[1], ud.worldPos[2]);
         controls.target.set(ud.worldPos[0], ud.worldPos[1], ud.worldPos[2]);
         controls.update();
         return;
@@ -615,7 +674,10 @@ export function SpatialOfficeView({
       const tSec = now / 1000;
       const isSeated = seatedRef.current;
       if (selfObj) {
-        selfObj.visible = mode !== "first_person";
+        const showSelf = mode !== "first_person";
+        selfObj.visible = showSelf;
+        const selfNameplate = selfObj.getObjectByName("avatar-nameplate");
+        if (selfNameplate) selfNameplate.visible = showSelf;
         const bob = isMoving && vel.y === 0 ? Math.abs(Math.sin(tSec * (sprinting ? 14 : 9))) * 0.05 : 0;
         selfObj.position.set(p.x, (isSeated ? -0.18 : 0) + vel.y + bob, p.z);
         selfObj.rotation.y = p.yaw;
@@ -642,13 +704,35 @@ export function SpatialOfficeView({
       });
 
       if (mode === "third_person") {
-        tmpCamTarget.set(p.x - Math.sin(p.yaw) * 4.2, 2.6 + vel.y * 0.5, p.z - Math.cos(p.yaw) * 4.2);
-        tmpLookTarget.set(p.x, 1.35 + vel.y * 0.5, p.z);
+        controls.enabled = false;
+        const pose = computeSpatialCameraPose("third_person", tpl.dimensions, {
+          x: p.x,
+          z: p.z,
+          yaw: p.yaw,
+          jumpY: vel.y,
+          seated: isSeated,
+        });
+        tmpCamTarget.set(pose.position.x, pose.position.y, pose.position.z);
+        tmpLookTarget.set(pose.lookAt.x, pose.lookAt.y, pose.lookAt.z);
         camera.position.lerp(tmpCamTarget, Math.min(1, dt * 8));
-        controls.target.lerp(tmpLookTarget, Math.min(1, dt * 10));
+        const clampedPos = clampPointInsideRoom(camera.position, tpl.dimensions);
+        camera.position.set(clampedPos.x, clampedPos.y, clampedPos.z);
+        cameraLookTargetRef.current.lerp(tmpLookTarget, Math.min(1, dt * 10));
+        controls.target.copy(cameraLookTargetRef.current);
+        camera.lookAt(cameraLookTargetRef.current);
       } else if (mode === "first_person") {
-        camera.position.set(p.x, 1.55 + vel.y, p.z);
-        controls.target.set(p.x + Math.sin(p.yaw) * 3, 1.5 + vel.y, p.z + Math.cos(p.yaw) * 3);
+        controls.enabled = false;
+        const pose = computeSpatialCameraPose("first_person", tpl.dimensions, {
+          x: p.x,
+          z: p.z,
+          yaw: p.yaw,
+          jumpY: vel.y,
+          seated: isSeated,
+        });
+        camera.position.set(pose.position.x, pose.position.y, pose.position.z);
+        cameraLookTargetRef.current.set(pose.lookAt.x, pose.lookAt.y, pose.lookAt.z);
+        controls.target.copy(cameraLookTargetRef.current);
+        camera.lookAt(cameraLookTargetRef.current);
       }
 
       if (now - lastSyncAt > 180) {
@@ -660,7 +744,9 @@ export function SpatialOfficeView({
         yjsClient?.sendHuddleSignal(roomId, "seat", { x: p.x, z: p.z, yaw: p.yaw });
       }
 
-      controls.update();
+      if (controls.enabled) {
+        controls.update();
+      }
       renderer.render(scene, camera);
     };
     raf = requestAnimationFrame(animate);
@@ -709,6 +795,10 @@ export function SpatialOfficeView({
       inProximity: nearbyPeers.length > 0,
     });
     selfAvatarMesh.name = "self-avatar";
+    const showSelf = cameraModeRef.current !== "first_person";
+    selfAvatarMesh.visible = showSelf;
+    const selfNameplate = selfAvatarMesh.getObjectByName("avatar-nameplate");
+    if (selfNameplate) selfNameplate.visible = showSelf;
     selfAvatarMesh.position.set(playerPosRef.current.x, 0, playerPosRef.current.z);
     selfAvatarMesh.rotation.y = playerPosRef.current.yaw;
     group.add(selfAvatarMesh);

@@ -141,6 +141,7 @@ export function persistPortableImport(db: DatabasePort, input: Input & { kind: "
 export async function persistPortableImport(db: DatabasePort, input: Input, create: (s: TenantSession, createdIds: Set<string>) => Promise<Outcome>): Promise<Outcome> {
   try {
     return await db.withTenant(input.orgId, async s => {
+      await s.query("SELECT set_config('app.current_user_id', $1, true)", [input.actorId]);
       await s.query("SELECT pg_advisory_xact_lock(hashtextextended($1,6156))", [input.orgId]);
       // Legacy official imports share this lock with the localized path.
       if (input.kind === "official-agent") {

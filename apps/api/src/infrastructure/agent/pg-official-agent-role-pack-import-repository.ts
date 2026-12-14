@@ -6,6 +6,8 @@ import type { OfficialAgentRolePackImportRepository, AgentStarterImportResult, E
 import { OFFICIAL_AGENT_ROLE_PACK_ID } from "../../domain/agent/official-role-packs";
 import { resolveOfficialRoleSkillRefs } from "./resolve-official-role-skill-refs";
 import { insertAgentVersionFromDraft } from "./agent-version-insert";
+import { catalogMarkPublished } from "../ai-catalog/catalog-publication-ledger";
+import { PLATFORM_ORG_ID } from "../../domain/org-id";
 
 /**
  * AG03 · 官方角色包落库。与 `pg-agent-starter-import-repository.ts` 同构（同一张幂等台账表
@@ -64,6 +66,9 @@ export class PgOfficialAgentRolePackImportRepository implements OfficialAgentRol
   }
 
   private async persistInSession(input: Parameters<OfficialAgentRolePackImportRepository["persistVerified"]>[0], s: TenantSession, createdIds?: Set<string>): Promise<PersistVerifiedOfficialAgentRolePackOutcome> {
+      // Set app.current_user_id so agents_tenant / agent_versions_tenant RLS policies
+      // (creator_id = app.current_user_id) admit tenant-authored official role pack imports.
+      await s.query("SELECT set_config('app.current_user_id', $1, true)", [input.actorId]);
       await s.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 418))", [input.orgId]);
       const prior = await findImport(s, input.orgId, input.idempotencyKey);
       const retrying = prior !== null && isRetryableFailure(prior, input.payloadDigest);
@@ -145,9 +150,10 @@ export class PgOfficialAgentRolePackImportRepository implements OfficialAgentRol
         await s.query(
           `INSERT INTO agents (
              id,org_id,stable_name,name,status,creator_id,created_at,updated_at,published_version_id,
+             publish_state,visibility,
              role_label,role_label_needs_confirmation,
              avatar,role_category,catalog_source,workflow_allowlist,delegation_policy,escalation_policy,kpi,tags
-           ) VALUES ($1,$2,$3,$4,'enabled',$5,$6,$6,NULL,$7,false,$8::jsonb,$9,'official',$10::text[],$11::jsonb,$12::jsonb,$13::jsonb,$14::text[])`,
+           ) VALUES ($1,$2,$3,$4,'enabled',$5,$6,$6,NULL,'运行中','全组织可用',$7,false,$8::jsonb,$9,'official',$10::text[],$11::jsonb,$12::jsonb,$13::jsonb,$14::text[])`,
           [
             agentId, input.orgId, agent.stableName, agent.name, input.actorId, importedAt,
             agent.roleLabel,
@@ -163,6 +169,9 @@ export class PgOfficialAgentRolePackImportRepository implements OfficialAgentRol
         createdIds?.add(agentId);
         await insertAgentVersionFromDraft(s, { versionId, orgId: input.orgId, agentId, semanticLabel: agent.semanticVersion, instructionDigest: agent.instructionDigest, instructions: agent.instructions, skillVersionIds: resolvedSkills.get(agent.stableName)!.pins, pendingSkillBindings: resolvedSkills.get(agent.stableName)!.pending, modelProvider: agent.modelProvider, modelId: agent.modelId, toolPolicy: agent.toolPolicy, creatorId: input.actorId, at: importedAt });
         await s.query("UPDATE agents SET published_version_id=$3,updated_at=$4 WHERE id=$1 AND org_id=$2", [agentId, input.orgId, versionId, importedAt]);
+        if (input.orgId !== PLATFORM_ORG_ID) {
+          await catalogMarkPublished(s, "agent", agentId, versionId, input.actorId, input.orgId, "internal");
+        }
         // toolPolicy 中的分类不产生任何授权（ADR-120 #2，I-6）：这里只写目录行，不触碰任何
         // 授权/凭证表——与普通 starter-pack 导入完全同一条纪律。
         await s.query("INSERT INTO capability_listings (id,org_id,kind,name,scope,owner_team_id,enabled,endpoint,abbr,duty,role_label,role_label_needs_confirmation) VALUES ($1,$2,'agent',$3,'org-wide',NULL,true,NULL,$4,$5,$6,false)", [agentId, input.orgId, agent.name, agent.roleRef, starterAgentDisplayDefaults(agent).duty, agent.roleLabel]);

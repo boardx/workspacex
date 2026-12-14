@@ -103,6 +103,20 @@ export interface RunningStack {
   stop(): Promise<void>;
 }
 
+/**
+ * Lower scheduling priority only for the bundled Windows Ollama binary that we own.
+ * Reused external Ollama instances and non-Windows hosts keep their default scheduling (#7908).
+ */
+export function shouldUseBelowNormalInferenceScheduling(
+  ollamaBin: string,
+  bundleBinDir: string | undefined,
+  targetPlatform: NodeJS.Platform = platform(),
+): boolean {
+  return targetPlatform === "win32"
+    && bundleBinDir !== undefined
+    && ollamaBin === join(bundleBinDir, "ollama.exe");
+}
+
 export async function up(opts: UpOptions): Promise<RunningStack> {
   let c = opts.config;
   const log = opts.log ?? ((l: string) => process.stdout.write(`${l}\n`));
@@ -264,7 +278,13 @@ export async function up(opts: UpOptions): Promise<RunningStack> {
         }
       }
       if (!already) {
-        spawn({ name: "ollama", command: ollamaBin, args: ["serve"], cwd: c.dataDir, env: ollamaEnv(c), logDir: paths.logs(c) });
+        // Keep the desktop database and renderer responsive while the bundled
+        // Windows inference workers occupy the CPU (#7908).
+        const bundledWindowsModel = shouldUseBelowNormalInferenceScheduling(ollamaBin, opts.bundleBinDir);
+        spawn({
+          name: "ollama", command: ollamaBin, args: ["serve"], cwd: c.dataDir, env: ollamaEnv(c), logDir: paths.logs(c),
+          ...(bundledWindowsModel ? { nativeScheduling: "below-normal" } : {}),
+        });
         await waitForHttpOrExit(`${ollamaUrl}/api/tags`, { timeoutMs: 30_000 }, managed[managed.length - 1]!);
         managedOllamaStore = paths.models(c);
       } else {

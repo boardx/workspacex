@@ -3,6 +3,8 @@ import { persistPortableImport, initializePortableAgentDraft } from "../localiza
 import { randomUUID } from "node:crypto";
 import type { DatabasePort, TenantSession } from "../../application/ports/database.port";
 import { insertAgentVersionFromDraft } from "./agent-version-insert";
+import { catalogMarkPublished } from "../ai-catalog/catalog-publication-ledger";
+import { PLATFORM_ORG_ID } from "../../domain/org-id";
 import type { AgentStarterImportRepository, AgentStarterImportResult, ExistingAgentImportOutcome, PersistVerifiedAgentImportOutcome } from "../../application/agent-import/ports";
 
 interface ImportRow { id: string; status: "pending" | "succeeded" | "failed"; payload_digest: string; result_json: AgentStarterImportResult | null; failure_code: string | null; metadata_only: boolean; }
@@ -39,6 +41,9 @@ export class PgAgentStarterImportRepository implements AgentStarterImportReposit
   }
 
   private async persistInSession(input: Parameters<AgentStarterImportRepository["persistVerified"]>[0], s: TenantSession, createdIds?: Set<string>): Promise<PersistVerifiedAgentImportOutcome> {
+      // Set app.current_user_id so agents_tenant / agent_versions_tenant RLS policies
+      // (creator_id = app.current_user_id) admit tenant-authored agent starter-pack imports.
+      await s.query("SELECT set_config('app.current_user_id', $1, true)", [input.actorId]);
       await s.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 417))", [input.orgId]);
       const prior = await findImport(s, input.orgId, input.idempotencyKey);
       const retrying = prior !== null && isRetryableFailure(prior, input.payloadDigest);
@@ -74,11 +79,14 @@ export class PgAgentStarterImportRepository implements AgentStarterImportReposit
         // 纪律，从 pack 自己声明的字段派生（不新开一次契约修订，也不编一个假头衔）：
         // `stableName` 前两位大写复用同一条派生规则，避免与 abbr 撞得太像时再造一套。
         const roleLabel = agent.stableName.slice(0, 8);
-        await s.query("INSERT INTO agents (id,org_id,stable_name,name,status,creator_id,created_at,updated_at,published_version_id,role_label,role_label_needs_confirmation) VALUES ($1,$2,$3,$4,'enabled',$5,$6,$6,NULL,$7,true)", [agentId,input.orgId,agent.stableName,agent.name,input.actorId,importedAt,roleLabel]);
+        await s.query("INSERT INTO agents (id,org_id,stable_name,name,status,creator_id,created_at,updated_at,published_version_id,publish_state,visibility,role_label,role_label_needs_confirmation) VALUES ($1,$2,$3,$4,'enabled',$5,$6,$6,NULL,'运行中','全组织可用',$7,true)", [agentId,input.orgId,agent.stableName,agent.name,input.actorId,importedAt,roleLabel]);
         createdIds?.add(agentId);
         if (input.pack.schemaVersion === 2) await initializePortableAgentDraft(s, input.orgId, agentId, agent);
         await insertAgentVersionFromDraft(s, { versionId, orgId: input.orgId, agentId, semanticLabel: agent.semanticVersion, instructionDigest: agent.instructionDigest, instructions: agent.instructions, skillVersionIds: agent.skillVersions.map((ref) => ref.versionId), modelProvider: agent.modelProvider, modelId: agent.modelId, toolPolicy: agent.toolPolicy, creatorId: input.actorId, at: importedAt });
         await s.query("UPDATE agents SET published_version_id=$3,updated_at=$4 WHERE id=$1 AND org_id=$2", [agentId,input.orgId,versionId,importedAt]);
+        if (input.orgId !== PLATFORM_ORG_ID) {
+          await catalogMarkPublished(s, "agent", agentId, versionId, input.actorId, input.orgId, "internal");
+        }
         // #619：`capability_listings_agent_needs_abbr_duty` 要求 kind='agent' 的行非空
         // abbr/duty。pack schema（`AgentStarterPackEntry`）没有这两个字段——不新开一次
         // 契约修订就能满足的做法是从已有字段派生：`abbr` 取 `stableName` 前两位，

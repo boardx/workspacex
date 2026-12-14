@@ -46,10 +46,31 @@ interface QueueItem {
 }
 
 const READY_FOR_QUERY = 0x5a; // 'Z'
+const ERROR_RESPONSE = 0x45; // 'E'
+const EMPTY_BYTES = new Uint8Array(0);
+const SYNC_MESSAGE = new Uint8Array([0x53, 0, 0, 0, 4]);
+/**
+ * Extended-query sub-messages that MUST NEVER emit ReadyForQuery ('Z') in the PostgreSQL v3
+ * wire protocol. PGlite's `execProtocolRawSync()` unconditionally calls
+ * `_PostgresSendReadyForQueryIfNecessary()` in its `finally` block, which emits a premature
+ * `'Z'` right after `'E'` on any Parse/Bind/Describe/Execute/Close error -- and then the
+ * client's `Sync` emits a second `'Z'`. That extra `'Z'` desynchronizes `node-postgres` (`pg`)
+ * and causes the next query on that connection to resolve prematurely and emit
+ * "Received unexpected parseComplete/commandComplete message from backend." (issue #7988).
+ */
+const EXTENDED_SUB_MESSAGES = new Set([
+  0x50, // 'P' Parse
+  0x42, // 'B' Bind
+  0x44, // 'D' Describe
+  0x45, // 'E' Execute
+  0x43, // 'C' Close
+  0x48, // 'H' Flush
+]);
 
 export class SessionAwareQueryQueue {
   private queue: QueueItem[] = [];
   private processing = false;
+  private pendingSyncBeforeNext = false;
   private pendingRollbackBeforeNext = false;
   private stopping = false;
   private stopPromise: Promise<void> | undefined;
@@ -95,7 +116,10 @@ export class SessionAwareQueryQueue {
       return false;
     });
     this.pendingUnnamedParse.delete(handlerId);
-    if (this.owner === handlerId) this.releaseOwner();
+    if (this.owner === handlerId) {
+      if (this.ownerAwaitingReady) this.pendingSyncBeforeNext = true;
+      this.releaseOwner();
+    }
     if (!this.processing) void this.processQueue();
   }
 
@@ -142,6 +166,7 @@ export class SessionAwareQueryQueue {
         const wasInTx = this.db.isInTransaction();
         const why = [this.ownerAwaitingReady ? "awaitingReady" : "", this.pendingUnnamedParse.has(this.owner) ? "unnamedParsePending" : "", wasInTx ? "inTransaction" : ""].filter(Boolean).join("+");
         this.onIdleRelease({ handlerId: this.owner, heldMs: Date.now() - this.ownerSince, inTransaction: wasInTx, lastSql: this.ownerLastSql, why, lastTypes: this.ownerTypes.slice(-12).join("") });
+        if (this.ownerAwaitingReady) this.pendingSyncBeforeNext = true;
         if (wasInTx) this.pendingRollbackBeforeNext = true;
       }
       this.releaseOwner();
@@ -165,6 +190,12 @@ export class SessionAwareQueryQueue {
           if (this.owner !== null && this.queue.length > 0) { await sleep(2); continue; }
           break;
         }
+        if (this.pendingSyncBeforeNext) {
+          this.pendingSyncBeforeNext = false;
+          await this.db.runExclusive(async () => {
+            await this.db.execProtocolRawStream(SYNC_MESSAGE, { onRawData: () => {} });
+          }).catch(() => undefined);
+        }
         if (this.pendingRollbackBeforeNext) {
           this.pendingRollbackBeforeNext = false;
           await this.db.exec("ROLLBACK").catch(() => undefined);
@@ -181,6 +212,7 @@ export class SessionAwareQueryQueue {
         if (type === 0x42 /* B */ || type === 0x51 /* Q */) this.pendingUnnamedParse.delete(item.handlerId);
         let bytes = 0;
         const tracker = new BackendMessageTracker();
+        const stripReadyForQuery = type !== undefined && EXTENDED_SUB_MESSAGES.has(type);
         // Flush ('H') and Terminate ('X') are never answered with ReadyForQuery; a lone Flush
         // (psycopg after COMMIT) must not put the owner into "waiting for Z" -- it held the
         // backend for the whole idle guard (measured on Mac, 2026-09-17, why=awaitingReady types=H).
@@ -189,9 +221,11 @@ export class SessionAwareQueryQueue {
           await this.db.runExclusive(async () => {
             await this.db.execProtocolRawStream(item.message, {
               onRawData: (chunk: Uint8Array) => {
-                bytes += chunk.length;
-                tracker.feed(chunk);
-                item.onData(chunk);
+                const out = stripReadyForQuery ? tracker.filter(chunk, true) : (tracker.feed(chunk), chunk);
+                if (out.length > 0) {
+                  bytes += out.length;
+                  item.onData(out);
+                }
               },
             });
           });
@@ -206,7 +240,8 @@ export class SessionAwareQueryQueue {
         // a ReadyForQuery: treat it as the end of the client's session. pg-pool sends it when it
         // reaps an idle connection; without this the backend stayed with the dead connection
         // for the whole idle guard (measured on Mac, 2026-09-17, "last sql: COMMIT" then 5 s stall).
-        const sawReady = tracker.lastCompleteType === READY_FOR_QUERY || type === 0x58 /* X */;
+        if (tracker.sawError) this.pendingUnnamedParse.delete(item.handlerId);
+        const sawReady = (!stripReadyForQuery && tracker.lastCompleteType === READY_FOR_QUERY) || type === 0x58 /* X */;
         if (type === 0x58) this.pendingUnnamedParse.delete(item.handlerId);
         if (sawReady) this.ownerAwaitingReady = false;
         if (sawReady && !this.pendingUnnamedParse.has(item.handlerId) && !this.db.isInTransaction()) {
@@ -233,32 +268,54 @@ function sleep(ms: number): Promise<void> {
  * the idle guard -- 5 s during which every other connection times out (measured on Mac, 2026-09-17).
  */
 export class BackendMessageTracker {
-  /** type of the last message whose bytes have fully arrived */
+  /** type of the last forwarded message whose bytes have fully arrived */
   lastCompleteType = -1;
+  /** whether an ErrorResponse ('E') was seen in the stream */
+  sawError = false;
   private header = new Uint8Array(5);
   private headerFilled = 0;
   private bodyRemaining = 0;
   private currentType = -1;
+  private suppressing = false;
 
   feed(chunk: Uint8Array): void {
+    this.filter(chunk, false);
+  }
+
+  filter(chunk: Uint8Array, stripReadyForQuery: boolean): Uint8Array {
+    const outParts: Uint8Array[] | null = stripReadyForQuery ? [] : null;
     let i = 0;
     while (i < chunk.length) {
       if (this.bodyRemaining > 0) {
         const take = Math.min(this.bodyRemaining, chunk.length - i);
+        if (outParts && !this.suppressing) outParts.push(chunk.subarray(i, i + take));
         this.bodyRemaining -= take;
         i += take;
-        if (this.bodyRemaining === 0) this.lastCompleteType = this.currentType;
+        if (this.bodyRemaining === 0) {
+          if (!this.suppressing) this.lastCompleteType = this.currentType;
+          this.suppressing = false;
+        }
         continue;
       }
       this.header[this.headerFilled++] = chunk[i++]!;
       if (this.headerFilled === 5) {
         this.headerFilled = 0;
         this.currentType = this.header[0]!;
+        if (this.currentType === ERROR_RESPONSE) this.sawError = true;
         const len = new DataView(this.header.buffer).getInt32(1);
         this.bodyRemaining = Math.max(0, len - 4);
-        if (this.bodyRemaining === 0) this.lastCompleteType = this.currentType;
+        this.suppressing = stripReadyForQuery && this.currentType === READY_FOR_QUERY;
+        if (outParts && !this.suppressing) outParts.push(this.header.slice());
+        if (this.bodyRemaining === 0) {
+          if (!this.suppressing) this.lastCompleteType = this.currentType;
+          this.suppressing = false;
+        }
       }
     }
+    if (!outParts) return chunk;
+    if (outParts.length === 0) return EMPTY_BYTES;
+    if (outParts.length === 1) return outParts[0]!;
+    return concat(...outParts);
   }
 }
 

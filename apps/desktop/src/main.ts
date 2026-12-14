@@ -28,10 +28,14 @@ import {
   CHECK_DESKTOP_UPDATE,
   CHECK_LOCAL_VOICE,
   GET_DESKTOP_VERSION,
+  GET_WORKSPACE_MODE,
   isLocalModelWindowOrigin,
   OPEN_LOCAL_MODELS,
   SPEAK_LOCALLY,
+  SWITCH_TO_LOCAL_WORKSPACE,
+  SWITCH_TO_ONLINE_WORKSPACE,
 } from "./workspace-model-navigation";
+import { createWorkspaceModeController, type WorkspaceModeController } from "./workspace-mode-controller";
 import { localSpeechEngineInfo, localSpeechText, synthesizeLocalSpeech } from "./workspace-local-speech";
 import { progressState, STARTUP_STEPS } from "./startup-progress";
 
@@ -479,6 +483,9 @@ async function boot(): Promise<void> {
     available: speechEngine !== null,
     label: speechEngine?.label,
   });
+  const modeController = createWorkspaceModeController(localWindow, {
+    defaultOnlineUrl: process.env.WORKSPACEX_CLOUD_URL,
+  });
   ipcMain.handle(OPEN_LOCAL_MODELS, (event) => {
     if (!trustedLocalPage(event)) return false;
     openModels();
@@ -513,16 +520,36 @@ async function boot(): Promise<void> {
     if (!trustedLocalPage(event)) return null;
     return checkOnlineUpdate();
   });
+  ipcMain.handle(SWITCH_TO_ONLINE_WORKSPACE, async (event, requestedUrl?: unknown) => {
+    if (!trustedLocalPage(event)) {
+      return { ok: false, mode: "local", onlineUrl: null, error: "仅允许从本机工作区切换。" };
+    }
+    return modeController.switchToOnline(requestedUrl);
+  });
+  ipcMain.handle(SWITCH_TO_LOCAL_WORKSPACE, (event) => {
+    if (!trustedLocalPage(event)) {
+      return { ok: false, mode: "local", onlineUrl: null, error: "仅允许从本机工作区切换。" };
+    }
+    return modeController.switchToLocal();
+  });
+  ipcMain.handle(GET_WORKSPACE_MODE, (event) => {
+    if (!trustedLocalPage(event)) return null;
+    return modeController.getState();
+  });
   localWindow.once("closed", () => {
     speechRequest?.abort();
+    modeController.dispose();
     ipcMain.removeHandler(OPEN_LOCAL_MODELS);
     ipcMain.removeHandler(CHECK_LOCAL_VOICE);
     ipcMain.removeHandler(SPEAK_LOCALLY);
     ipcMain.removeHandler(CANCEL_LOCAL_SPEECH);
     ipcMain.removeHandler(GET_DESKTOP_VERSION);
     ipcMain.removeHandler(CHECK_DESKTOP_UPDATE);
+    ipcMain.removeHandler(SWITCH_TO_ONLINE_WORKSPACE);
+    ipcMain.removeHandler(SWITCH_TO_LOCAL_WORKSPACE);
+    ipcMain.removeHandler(GET_WORKSPACE_MODE);
   });
-  installMenu(openModels);
+  installMenu(openModels, modeController);
   // 自动登录失败时 target 退回登录页；那种情况下先给用户看账号密码屏，否则他无从登录。
   await win.loadURL(target === stack.urls.web ? welcomeUrl : target);
 }
@@ -816,14 +843,17 @@ async function runRollback(): Promise<void> {
   app.exit(0);
 }
 
-function installMenu(openModelSettings: () => void): void {
+function installMenu(openModelSettings: () => void, modeController: WorkspaceModeController): void {
   const template = Menu.getApplicationMenu()?.items.map((item) => item) ?? [];
   const help = {
     label: "帮助",
     submenu: [
       {
         label: "显示本地账号",
-        click: () => { if (welcomeUrl !== null) void win?.loadURL(welcomeUrl); },
+        click: () => {
+          modeController.switchToLocal();
+          if (welcomeUrl !== null) void win?.loadURL(welcomeUrl);
+        },
       },
       { type: "separator" as const },
       {
@@ -853,7 +883,40 @@ function installMenu(openModelSettings: () => void): void {
       },
     ],
   };
-  const local = { label: "本机", submenu: [{ label: "管理本机模型…", click: openModelSettings }] };
+  const local = {
+    label: "本机",
+    submenu: [
+      {
+        label: "切换到本机工作区",
+        accelerator: "CmdOrCtrl+Shift+L",
+        click: () => { modeController.switchToLocal(); },
+      },
+      {
+        label: "切换到在线工作区",
+        accelerator: "CmdOrCtrl+Shift+O",
+        click: () => {
+          void modeController.switchToOnline().then((result) => {
+            if (!result.ok && result.mode === "local") {
+              void dialog.showMessageBox({
+                type: "info",
+                title: "尚未配置在线工作区地址",
+                message: result.error ?? "这份安装包还没配在线系统的地址。",
+                detail: "本机工作区和模型不受影响，可以继续离线使用。",
+              });
+            }
+          });
+        },
+      },
+      { type: "separator" as const },
+      {
+        label: "管理本机模型…",
+        click: () => {
+          modeController.switchToLocal();
+          openModelSettings();
+        },
+      },
+    ],
+  };
   Menu.setApplicationMenu(Menu.buildFromTemplate([...template, local, help]));
 }
 

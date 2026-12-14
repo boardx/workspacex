@@ -207,19 +207,41 @@ export function coreLoopReadiness(args: Args): void {
   }
 }
 
+export type IssueStateLookup = (issueNumber: number) => "OPEN" | "CLOSED" | null;
+
+function lookupIssueStateViaGh(issueNumber: number): "OPEN" | "CLOSED" | null {
+  const r = sh(`gh issue view ${issueNumber} --json state --jq '.state'`);
+  if (r.code !== 0) return null;
+  const state = r.stdout.trim().toUpperCase();
+  if (state === "OPEN" || state === "CLOSED") return state;
+  return null;
+}
+
 /**
  * 队列里哪些 issue 已经 CLOSED。返回 `null` 表示**查不到**（与"查了、没有死条目"
  * 的空数组严格区分——同 `changedSince` 对 null/[] 的处理，混淆会让门静默失效）。
+ *
+ * 按队列里的具体 issue 号逐条查询 state，而不是 `gh issue list --state closed --limit 200`：
+ * 仓库历史已超 8000 个 issue，固定 `--limit 200` 只会返回最近关闭的 200 条，导致较早关闭的
+ * 死条目（如 #2307/#2272/#2275/#2278/#2281）被门静默放过。
  */
-export function findClosedQueueIssues(queue: readonly number[]): number[] | null {
+export function findClosedQueueIssues(
+  queue: readonly number[],
+  lookupState: IssueStateLookup = lookupIssueStateViaGh,
+): number[] | null {
   if (queue.length === 0) return [];
-  const r = sh(`gh issue list --state closed --limit 200 --json number --jq '.[].number'`);
-  if (r.code !== 0) return null;
-  const closed = new Set(
-    r.stdout.split("\n").map((x) => Number(x.trim())).filter((n) => Number.isInteger(n) && n > 0),
-  );
-  if (closed.size === 0) return null; // 一条都没查到，更像是查询失败而不是仓库零关闭 issue
-  return queue.filter((n) => closed.has(n));
+  const dead: number[] = [];
+  let sawFailure = false;
+  for (const n of queue) {
+    const state = lookupState(n);
+    if (state === null) {
+      sawFailure = true;
+      continue;
+    }
+    if (state === "CLOSED") dead.push(n);
+  }
+  if (dead.length > 0) return dead;
+  return sawFailure ? null : [];
 }
 
 function round1(n: number): number { return Math.round(n * 10) / 10; }

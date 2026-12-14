@@ -341,7 +341,7 @@ export const CLOUD_SWITCH_NOTES = [
   },
   {
     id: "local-stays-running",
-    statement: "本地版不会被关掉：在线系统在浏览器里打开，这个窗口照旧是本地的。",
+    statement: "本地版不会被关掉：本机服务和当前工作状态都会保留，随时可以切回本地工作区。",
   },
 ] as const;
 
