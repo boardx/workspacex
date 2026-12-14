@@ -6,8 +6,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SectionTitle, ObserverNotice, StatChip } from "./parts";
 import { ROLE_CAN_WRITE, observerHidden, type ProjectRole } from "@/lib/project-workbench";
-import { ProjectBrainPanel } from "./project-brain-panel";
+import { evidenceHref, ProjectBrainPanel } from "./project-brain-panel";
 import { ApiError, getStoredSessionToken } from "@/lib/api-client";
+import { useI18n } from "@/lib/i18n/provider";
 import { useOptionalSession } from "@/components/session/session-provider";
 import { KG_TRI_STATE_LABEL_ZH, type KgClaim, type KgClaimKind, type KgTriState } from "@repo/contracts/chat-knowledge-graph";
 import { KG_CLAIM_KIND_LABEL_ZH } from "@/lib/knowledge-graph-view";
@@ -18,6 +19,8 @@ import { createTask } from "@/lib/live-tasks";
 import { httpFailureText } from "@/lib/http-failure-text";
 import { ClaimSourceDrawer } from "@/components/chat/knowledge/claim-source-drawer";
 import { useClaimSourcesDrawer } from "@/components/chat/knowledge/knowledge-panel";
+import { threadOfClaimSource } from "@/components/chat/knowledge/thread-knowledge-tab";
+import { focusMessageHref } from "@/lib/chat-message-focus";
 import { cn } from "@/lib/utils";
 
 /**
@@ -89,9 +92,19 @@ const SOURCE_FILTERS: ReadonlyArray<{ key: SourceFilter; label: string }> = [
 /** 访谈名的长度上限——只是给访谈起个能认出来的名字，正文以假设原句为准。 */
 const INTERVIEW_NAME_MAX = 40;
 
+function useOptionalRouter(): ReturnType<typeof useRouter> | null {
+  try {
+    return useRouter();
+  } catch {
+    return null;
+  }
+}
+
 export function ResearchOverview({ view, readOnly = false, projectId }: {
   view: ProjectRole; readOnly?: boolean; projectId?: string;
 }) {
+  const { t } = useI18n();
+  const router = useOptionalRouter();
   const isObserver = observerHidden(view);
   const [data, setData] = React.useState<ProjectKnowledge | null>(null);
   const [loading, setLoading] = React.useState(false);
@@ -112,6 +125,60 @@ export function ResearchOverview({ view, readOnly = false, projectId }: {
 
   const claims = React.useMemo(() => data?.claims ?? [], [data]);
   const drawer = useClaimSourcesDrawer(loadSources);
+  const { open: openDrawer, close: closeDrawer, retry: retryDrawer, data: drawerData } = drawer;
+  const [jumpStatus, setJumpStatus] = React.useState<{ readonly claimId: string; readonly message: string } | null>(null);
+  const jumpGen = React.useRef(0);
+  const resetJump = React.useCallback(() => {
+    jumpGen.current += 1;
+    setJumpStatus(null);
+  }, []);
+  const openSources = React.useCallback((claimId: string) => {
+    resetJump();
+    openDrawer(claimId);
+  }, [openDrawer, resetJump]);
+  const closeSources = React.useCallback(() => {
+    resetJump();
+    closeDrawer();
+  }, [closeDrawer, resetJump]);
+  const retrySources = React.useCallback(() => {
+    resetJump();
+    retryDrawer();
+  }, [retryDrawer, resetJump]);
+  const handleJumpTo = React.useCallback((sourceKind: string, sourceRef: string) => {
+    const claim = drawerData?.claim;
+    if (!claim) return;
+    const matched = drawerData.evidence.find((entry) => entry.sourceKind === sourceKind && entry.sourceRef === sourceRef);
+    if (matched?.revoked) {
+      setJumpStatus({ claimId: claim.id, message: t("chatKnowledge.source.revoked") });
+      return;
+    }
+    if (sourceKind !== "chat_message") {
+      setJumpStatus({ claimId: claim.id, message: t("projectBrain.evidenceMissing") });
+      return;
+    }
+    const gen = ++jumpGen.current;
+    setJumpStatus(null);
+    void threadOfClaimSource(claim).then(
+      (threadId) => {
+        if (gen !== jumpGen.current) return;
+        if (!threadId) {
+          setJumpStatus({ claimId: claim.id, message: t("chatKnowledge.source.unavailable") });
+          return;
+        }
+        const href = focusMessageHref({ threadId, messageId: sourceRef, projectId });
+        if (router) {
+          router.push(href);
+        } else {
+          window.location.assign(href);
+        }
+      },
+      () => {
+        if (gen !== jumpGen.current) return;
+        setJumpStatus({ claimId: claim.id, message: t("chatKnowledge.source.unavailable") });
+      },
+    );
+  }, [drawerData, projectId, router, t]);
+  const activeJumpStatus = jumpStatus && drawerData?.claim.id === jumpStatus.claimId ? jumpStatus.message : null;
 
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-5 p-6" data-testid="project-research">
@@ -134,7 +201,7 @@ export function ResearchOverview({ view, readOnly = false, projectId }: {
           what="原始洞察库与尚未验证的假设属于内部研究过程，不在观察者只读范围内。你能看到的是下方脱敏的洞察来源分布。"
         />
       ) : (
-        <InsightsSection claims={claims} loading={loading && data === null} onOpenSources={drawer.open} />
+        <InsightsSection claims={claims} loading={loading && data === null} onOpenSources={openSources} />
       )}
 
       <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
@@ -154,8 +221,11 @@ export function ResearchOverview({ view, readOnly = false, projectId }: {
         open={drawer.isOpen}
         loading={drawer.loading}
         error={drawer.error}
-        onRetry={drawer.retry}
-        onClose={drawer.close}
+        onRetry={retrySources}
+        onClose={closeSources}
+        onJumpTo={drawerData?.claim ? handleJumpTo : undefined}
+        jumpStatus={activeJumpStatus}
+        evidenceHref={projectId ? (id) => evidenceHref(projectId, id) : undefined}
       />
     </div>
   );
@@ -309,7 +379,7 @@ function UnverifiedSection({ claims, projectId, canEditTopic, readOnly }: {
   claims: readonly KgClaim[]; projectId: string; canEditTopic: boolean; readOnly: boolean;
 }) {
   const list = unverifiedHypotheses(claims);
-  const router = useRouter();
+  const router = useOptionalRouter();
   const userId = useOptionalSession()?.session?.userId ?? null;
   const [states, setStates] = React.useState<Record<string, ActionState>>({});
   const setState = (id: string, s: ActionState) => setStates((prev) => ({ ...prev, [id]: s }));
@@ -338,7 +408,12 @@ function UnverifiedSection({ claims, projectId, canEditTopic, readOnly }: {
         requestId: crypto.randomUUID(),
       });
       setState(c.id, { kind: "ok", text: "已建访谈草稿" });
-      router.push(`/itv/${created.interviewId}/setup`);
+      const href = `/itv/${created.interviewId}/setup`;
+      if (router) {
+        router.push(href);
+      } else {
+        window.location.assign(href);
+      }
     } catch (e) {
       setState(c.id, { kind: "error", text: describeInterviewFailure(e) });
     }

@@ -1,6 +1,7 @@
 "use client";
 import * as React from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ORGANIZATION_BRAIN_HREF } from "@/lib/brain-view";
 import { useI18n } from "@/lib/i18n/provider";
 import type { Locale } from "@/lib/i18n/locale";
@@ -28,6 +29,8 @@ import { ApiError } from "@/lib/api-client";
 import { ClaimTimeBadges, formatClaimDate } from "@/components/chat/knowledge/claim-time-badges";
 import { ClaimSourceDrawer } from "@/components/chat/knowledge/claim-source-drawer";
 import { useClaimSourcesDrawer } from "@/components/chat/knowledge/knowledge-panel";
+import { threadOfClaimSource } from "@/components/chat/knowledge/thread-knowledge-tab";
+import { focusMessageHref } from "@/lib/chat-message-focus";
 
 type ReadFailure = { readonly cause: unknown };
 
@@ -86,8 +89,17 @@ export function ProjectBrainPanel({ projectId, canAdopt = true }: { projectId: s
   return <ProjectBrainContent key={projectId} projectId={projectId} canAdopt={canAdopt} />;
 }
 
+function useOptionalRouter(): ReturnType<typeof useRouter> | null {
+  try {
+    return useRouter();
+  } catch {
+    return null;
+  }
+}
+
 function ProjectBrainContent({ projectId, canAdopt }: { projectId: string; canAdopt: boolean }) {
   const { locale, t } = useI18n();
+  const router = useOptionalRouter();
   const [data, setData] = React.useState<ProjectKnowledge | null>(null);
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<ReadFailure | null>(null);
@@ -149,9 +161,63 @@ function ProjectBrainContent({ projectId, canAdopt }: { projectId: string; canAd
   }, [data?.claims, data?.adoptedDecisions]);
   const kinds = useClaimSourceKinds(data?.claims ?? [], sharedBy);
   const drawer = useClaimSourcesDrawer(kinds.load);
+  const { open: openDrawer, close: closeDrawer, retry: retryDrawer, data: drawerData } = drawer;
+  const [jumpStatus, setJumpStatus] = React.useState<{ readonly claimId: string; readonly message: string } | null>(null);
+  const jumpGen = React.useRef(0);
+  const resetJump = React.useCallback(() => {
+    jumpGen.current += 1;
+    setJumpStatus(null);
+  }, []);
+  const openSources = React.useCallback((claimId: string) => {
+    resetJump();
+    openDrawer(claimId);
+  }, [openDrawer, resetJump]);
+  const closeSources = React.useCallback(() => {
+    resetJump();
+    closeDrawer();
+  }, [closeDrawer, resetJump]);
+  const retrySources = React.useCallback(() => {
+    resetJump();
+    retryDrawer();
+  }, [retryDrawer, resetJump]);
+  const handleJumpTo = React.useCallback((sourceKind: string, sourceRef: string) => {
+    const claim = drawerData?.claim;
+    if (!claim) return;
+    const matched = drawerData.evidence.find((entry) => entry.sourceKind === sourceKind && entry.sourceRef === sourceRef);
+    if (matched?.revoked) {
+      setJumpStatus({ claimId: claim.id, message: t("chatKnowledge.source.revoked") });
+      return;
+    }
+    if (sourceKind !== "chat_message") {
+      setJumpStatus({ claimId: claim.id, message: t("projectBrain.evidenceMissing") });
+      return;
+    }
+    const gen = ++jumpGen.current;
+    setJumpStatus(null);
+    void threadOfClaimSource(claim).then(
+      (threadId) => {
+        if (gen !== jumpGen.current) return;
+        if (!threadId) {
+          setJumpStatus({ claimId: claim.id, message: t("chatKnowledge.source.unavailable") });
+          return;
+        }
+        const href = focusMessageHref({ threadId, messageId: sourceRef, projectId });
+        if (router) {
+          router.push(href);
+        } else {
+          window.location.assign(href);
+        }
+      },
+      () => {
+        if (gen !== jumpGen.current) return;
+        setJumpStatus({ claimId: claim.id, message: t("chatKnowledge.source.unavailable") });
+      },
+    );
+  }, [drawerData, projectId, router, t]);
+  const activeJumpStatus = jumpStatus && drawerData?.claim.id === jumpStatus.claimId ? jumpStatus.message : null;
   const adopt = useAdoption(projectId, load);
   const row = (c: KgClaim, grouped = false) => (
-    <ClaimRow key={c.id} claim={c} decisionTarget={grouped && c.kind === "decision"} knownDecisions={adoptedFrom} sharedBy={sharedBy.get(c.id)} adoptedFrom={adoptedFrom.get(c.id)} onOpenSources={drawer.open} projectId={projectId} canPublish={grouped && data?.canPromoteToOrg === true} canAdopt={canAdopt} adopt={adopt} sourceKinds={kinds.byClaim.get(c.id)} closed={closed} />
+    <ClaimRow key={c.id} claim={c} decisionTarget={grouped && c.kind === "decision"} knownDecisions={adoptedFrom} sharedBy={sharedBy.get(c.id)} adoptedFrom={adoptedFrom.get(c.id)} onOpenSources={openSources} projectId={projectId} canPublish={grouped && data?.canPromoteToOrg === true} canAdopt={canAdopt} adopt={adopt} sourceKinds={kinds.byClaim.get(c.id)} closed={closed} />
   );
 
   return (
@@ -217,7 +283,7 @@ function ProjectBrainContent({ projectId, canAdopt }: { projectId: string; canAd
                 ) : null}
               </div>
             ) : null}
-            <CrossSourceReasoning projectId={projectId} reasoning={crossReasoning} error={crossReasoningError} onOpenSources={drawer.open} />
+            <CrossSourceReasoning projectId={projectId} reasoning={crossReasoning} error={crossReasoningError} onOpenSources={openSources} />
             {groups.map((g) => (
               <div key={g.kind} id={g.kind === "decision" ? "project-brain-decisions" : undefined} className="flex flex-col gap-1.5 p-3.5" data-testid={`project-brain-group-${g.kind}`}>
                 <div className="flex items-center gap-2">
@@ -237,8 +303,10 @@ function ProjectBrainContent({ projectId, canAdopt }: { projectId: string; canAd
         open={drawer.isOpen}
         loading={drawer.loading}
         error={drawer.error}
-        onRetry={drawer.retry}
-        onClose={drawer.close}
+        onRetry={retrySources}
+        onClose={closeSources}
+        onJumpTo={drawerData?.claim ? handleJumpTo : undefined}
+        jumpStatus={activeJumpStatus}
         evidenceHref={(id) => evidenceHref(projectId, id)}
       />
     </section>

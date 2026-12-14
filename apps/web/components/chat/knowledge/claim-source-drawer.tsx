@@ -24,6 +24,7 @@ export function ClaimSourceDrawer({
   onClose,
   onJumpTo,
   evidenceHref,
+  jumpStatus = null,
   loading = false,
   error = null,
   onRetry,
@@ -33,6 +34,8 @@ export function ClaimSourceDrawer({
   onClose: () => void;
   onJumpTo?: (sourceKind: string, sourceRef: string) => void;
   evidenceHref?: (evidenceId: string) => string;
+  /** 无法跳转原出处时展示的行内状态提示；null = 无提示 */
+  jumpStatus?: string | null;
   /** 正在读这一条的来源 */
   loading?: boolean;
   /** 读取失败时给人看的一句话（调用方已把错误码翻成人话）；null = 没有失败 */
@@ -105,6 +108,15 @@ export function ClaimSourceDrawer({
 
         <section className="flex flex-col gap-2" data-testid="kg-source-evidence-list">
           <h3 className="text-11 font-medium text-muted-foreground">{t("chatKnowledge.source.excerpts")}</h3>
+          {jumpStatus ? (
+            <p
+              role="status"
+              data-testid="kg-source-jump-status"
+              className="rounded-control border border-border-subtle bg-muted px-2.5 py-1.5 text-11 text-muted-foreground"
+            >
+              {jumpStatus}
+            </p>
+          ) : null}
           {data.evidence.map((ev) => (
             <div
               key={`${ev.sourceKind}:${ev.segmentId}:${ev.stance}`}
@@ -131,7 +143,7 @@ export function ClaimSourceDrawer({
               </div>
               {ev.revoked ? (
                 <p
-                  role="alert"
+                  role="status"
                   className="flex items-center gap-1 text-11 text-destructive"
                   data-testid={`kg-evidence-revoked-${ev.segmentId}`}
                 >
@@ -143,18 +155,25 @@ export function ClaimSourceDrawer({
                   <p className="text-11 leading-relaxed text-background-foreground">{ev.excerpt}</p>
                   {evidenceHref && ev.evidenceId ? (
                     <Button asChild variant="ghost" size="xs" className="mt-1">
-                      <Link href={evidenceHref(ev.evidenceId)} onClick={onClose} data-testid={`kg-evidence-jump-${ev.segmentId}`}>
+                      <Link
+                        href={evidenceHref(ev.evidenceId)}
+                        onClick={onClose}
+                        onKeyDown={activateOnKeyboard}
+                        data-testid={`kg-evidence-jump-${ev.segmentId}`}
+                      >
                         {t("projectBrain.evidenceOpen")}
                         <ArrowUpRight aria-hidden className="ml-1 h-3 w-3" />
                       </Link>
                     </Button>
                   ) : onJumpTo ? (
                     <Button
+                      type="button"
                       variant="ghost"
                       size="xs"
                       className="mt-1"
                       data-testid={`kg-evidence-jump-${ev.segmentId}`}
                       onClick={() => onJumpTo(ev.sourceKind, ev.sourceRef)}
+                      onKeyDown={activateOnKeyboard}
                     >
                       {t(ev.sourceKind === "attachment" ? "chatKnowledge.source.jumpFile" : "chatKnowledge.source.jumpMessage")}
                       <ArrowUpRight aria-hidden className="ml-1 h-3 w-3" />
@@ -182,6 +201,14 @@ export function ClaimSourceDrawer({
       </div>
     </DrawerFrame>
   );
+}
+
+function activateOnKeyboard(e: React.KeyboardEvent<HTMLElement>) {
+  if (e.repeat) return;
+  if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault();
+    e.currentTarget.click();
+  }
 }
 
 function DrawerFrame({ onClose, children }: { onClose: () => void; children: React.ReactNode }) {
