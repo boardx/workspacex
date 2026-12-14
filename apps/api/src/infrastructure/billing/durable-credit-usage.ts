@@ -98,8 +98,9 @@ export class DurableCreditUsageMeter implements TokenUsageMeterPort {
  private readonly explicitlyConfigured:boolean;
  private readonly sqlite?:SqliteCreditReceipts;
  constructor(private readonly delegate:TokenUsageMeterPort,options:{directory?:string;maxPending?:number;retainUntilReplay?:boolean;requireExplicitDirectory?:boolean;storage?:"sqlite"}={}){
-  const configured=options.directory??process.env.WORKSPACEX_CREDIT_RECEIPT_DIR;
-  this.explicitlyConfigured=typeof configured==="string"&&configured.trim().length>0;
+  const rawConfigured=options.directory??process.env.WORKSPACEX_CREDIT_RECEIPT_DIR;
+  const configured=typeof rawConfigured==="string"&&rawConfigured.trim().length>0?rawConfigured.trim():undefined;
+  this.explicitlyConfigured=configured!==undefined;
   this.requireExplicitDirectory=options.requireExplicitDirectory??false;
   this.directory=resolve(configured??join(process.cwd(),".harness/state/.cache/credit-receipts"));
   if(options.storage==="sqlite")this.sqlite=new SqliteCreditReceipts(this.directory);
