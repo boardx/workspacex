@@ -8,7 +8,7 @@ use tauri_plugin_opener::OpenerExt;
 use workspacex_core::{
     start_gateway, CoreConfig, DownloadUpdateRequest, GatewayHandle, InstallUpdateRequest,
     InstallUpdateResult, LocalStackOrchestrator, UpdateCheckResult, UpdateDownloadState,
-    UpdateManager, DEFAULT_GRACEFUL_SHUTDOWN_TIMEOUT,
+    UpdateDownloadStatus, UpdateManager, DEFAULT_GRACEFUL_SHUTDOWN_TIMEOUT,
 };
 
 const GATEWAY_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(3);
@@ -100,6 +100,11 @@ async fn download_update(
 }
 
 #[tauri::command]
+fn cancel_update(state: State<'_, AppCoreState>) -> UpdateDownloadState {
+    state.updater.cancel_download()
+}
+
+#[tauri::command]
 fn install_update(
     state: State<'_, AppCoreState>,
     file_path: Option<String>,
@@ -115,6 +120,14 @@ fn install_update(
 }
 
 fn shutdown_core_resources(rt: &tokio::runtime::Runtime, state: &AppCoreState) {
+    // 0. Abort any in-flight installer download so no .part file lingers (keep Ready/Installing intact).
+    if matches!(
+        state.updater.download_state().status,
+        UpdateDownloadStatus::Downloading | UpdateDownloadStatus::Verifying
+    ) {
+        let _ = state.updater.cancel_download();
+    }
+
     // 1. Stop supervised local service stack first with bounded graceful timeout -> SIGKILL fallback.
     let stack = state.stack.lock().ok().and_then(|mut guard| guard.take());
     if let Some(stack) = stack {
@@ -155,12 +168,18 @@ pub fn run() {
         None
     };
 
+    let http_client = reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(15))
+        .user_agent(format!("WorkspaceX/{}", env!("CARGO_PKG_VERSION")))
+        .build()
+        .unwrap_or_else(|_| reqwest::Client::new());
+
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .manage(AppCoreState {
             gateway_url: gateway_url.clone(),
             manifest_url,
-            http_client: reqwest::Client::new(),
+            http_client,
             updater,
             handle: Mutex::new(Some(handle)),
             stack: Mutex::new(stack),
@@ -171,6 +190,7 @@ pub fn run() {
             check_for_update,
             get_update_status,
             download_update,
+            cancel_update,
             install_update
         ])
         .setup(move |app| {
