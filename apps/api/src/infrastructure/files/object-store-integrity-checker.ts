@@ -12,11 +12,12 @@
  * P95 < 1.5s budget). Nothing here is wired into `listProjectArtifacts`; see
  * `deliver-artifact.ts`'s header for why the list stays metadata-only.
  */
-import { computeContentHash } from "../../domain/artifact/content-hash";
+import { computeContentHash, versionContentHash } from "../../domain/artifact/content-hash";
 import type { ObjectStore } from "../../application/artifact/ports";
-import type { IntegrityResult, ObjectIntegrityChecker } from "../../application/files/ports";
+import type { IntegrityResult } from "../../application/files/ports";
+import type { MultiPartIntegrityChecker, VersionPartRef } from "../../application/files/download-ports";
 
-export class ObjectStoreIntegrityChecker implements ObjectIntegrityChecker {
+export class ObjectStoreIntegrityChecker implements MultiPartIntegrityChecker {
   constructor(private readonly store: ObjectStore) {}
 
   async verify(objectKey: string, expectedSha256: string): Promise<IntegrityResult> {
@@ -25,6 +26,26 @@ export class ObjectStoreIntegrityChecker implements ObjectIntegrityChecker {
     // nothing behind it is exactly the "幽灵节点" AC2 forbids, and it must not be reported to
     // the caller as `ok`.
     if (bytes === null) return "object-missing";
-    return computeContentHash(bytes) === expectedSha256 ? "ok" : "hash-mismatch";
+    const fileHash = computeContentHash(bytes);
+    return fileHash === expectedSha256 || versionContentHash([fileHash]) === expectedSha256
+      ? "ok"
+      : "hash-mismatch";
+  }
+
+  async verifyVersionParts(
+    parts: readonly VersionPartRef[],
+    expectedVersionHash: string,
+  ): Promise<IntegrityResult> {
+    const partHashes: string[] = [];
+    for (const part of parts) {
+      const bytes = await this.store.get(part.objectKey);
+      if (bytes === null || bytes.byteLength === 0) {
+        if (part.optional) continue;
+        return "object-missing";
+      }
+      partHashes.push(computeContentHash(bytes));
+    }
+    if (partHashes.length === 0) return "object-missing";
+    return versionContentHash(partHashes) === expectedVersionHash ? "ok" : "hash-mismatch";
   }
 }

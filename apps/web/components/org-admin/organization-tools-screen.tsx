@@ -1,18 +1,53 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Plug } from "lucide-react";
 import { AdminNav } from "@/components/admin/admin-nav";
 import { AppShell } from "@/components/shell/app-shell";
 import { useSession } from "@/components/session/session-provider";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { ApiError } from "@/lib/api-client";
 import { useI18n } from "@/lib/i18n/provider";
 import { listMcpServers, type ListMcpServersOut } from "@/lib/live-mcp-admin";
-import { getWorkSkillReadiness, type WorkSkillReadiness } from "@/lib/live-work-skill";
+import {
+  deleteOrgToolCapabilityGrant,
+  getWorkSkillReadiness,
+  listOrgToolCapabilityGrants,
+  upsertOrgToolCapabilityGrant,
+  type OrgToolCapabilityGrantItem,
+  type OrgToolCapabilityGrantState,
+  type WorkSkillReadiness,
+} from "@/lib/live-work-skill";
 import { OrganizationContent, OrganizationPageHeader, OrganizationSection } from "./organization-content";
 import { StandingToolGrantsSection } from "./standing-tool-grants";
 
 type ToolStatus = WorkSkillReadiness["items"][number]["reasonCode"];
+
+type ReadinessKind = "ready" | "noEnabledTool" | "denied" | "unregistered" | "unavailable";
+
+const READINESS_META: Record<
+  ToolStatus | "error",
+  { kind: ReadinessKind; tone: "success" | "warning" | "danger" | "outline" | "neutral" }
+> = {
+  OK: { kind: "ready", tone: "success" },
+  NO_ENABLED_TOOL: { kind: "noEnabledTool", tone: "warning" },
+  GRANT_DENIED: { kind: "denied", tone: "danger" },
+  CATEGORY_UNREGISTERED: { kind: "unregistered", tone: "outline" },
+  GRANT_LOOKUP_FAILED: { kind: "unavailable", tone: "neutral" },
+  error: { kind: "unavailable", tone: "neutral" },
+};
+
+function apiErrorCode(cause: unknown): string | null {
+  if (!(cause instanceof ApiError)) return null;
+  if (typeof cause.raw === "object" && cause.raw !== null && "code" in cause.raw) {
+    const code = (cause.raw as { code?: unknown }).code;
+    if (typeof code === "string") return code;
+  }
+  return cause.reasonCode;
+}
 
 export function OrganizationToolsScreen({ category, skillId }: { category?: string; skillId?: string }) {
   const { session } = useSession();
@@ -21,10 +56,47 @@ export function OrganizationToolsScreen({ category, skillId }: { category?: stri
 }
 
 function OrganizationTools({ category, skillId }: { category?: string; skillId?: string }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const isZh = locale === "zh-CN";
   const [attempt, setAttempt] = useState(0);
   const [servers, setServers] = useState<ListMcpServersOut | "error" | null>(null);
   const [status, setStatus] = useState<ToolStatus | "error" | null>(null);
+  const [grants, setGrants] = useState<readonly OrgToolCapabilityGrantItem[] | "denied" | "error" | null>(null);
+  const [grantCategory, setGrantCategory] = useState(category ?? "");
+  const [toolRef, setToolRef] = useState("");
+  const [grantState, setGrantState] = useState<OrgToolCapabilityGrantState>("granted");
+  const [enabled, setEnabled] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setGrantCategory(category ?? "");
+  }, [category]);
+
+  const loadReadiness = useCallback(async () => {
+    if (!category || !skillId) return;
+    setStatus(null);
+    try {
+      const result = await getWorkSkillReadiness(skillId);
+      setStatus(result.items.find((item) => item.category === category)?.reasonCode ?? "error");
+    } catch {
+      setStatus("error");
+    }
+  }, [category, skillId]);
+
+  const loadGrants = useCallback(async () => {
+    setGrants(null);
+    try {
+      const result = await listOrgToolCapabilityGrants();
+      setGrants(result.items);
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 403) {
+        setGrants("denied");
+      } else {
+        setGrants("error");
+      }
+    }
+  }, []);
 
   useEffect(() => {
     let current = true;
@@ -49,7 +121,22 @@ function OrganizationTools({ category, skillId }: { category?: string; skillId?:
     return () => { current = false; };
   }, [attempt, category, skillId]);
 
-  const statusMessage = {
+  useEffect(() => {
+    let current = true;
+    setGrants(null);
+    void Promise.resolve()
+      .then(() => listOrgToolCapabilityGrants())
+      .then(
+        (result) => { if (current) setGrants(result.items); },
+        (cause) => {
+          if (!current) return;
+          setGrants(cause instanceof ApiError && cause.status === 403 ? "denied" : "error");
+        },
+      );
+    return () => { current = false; };
+  }, [attempt]);
+
+  const statusMessage: Record<ToolStatus | "error", string> = {
     OK: t("orgTools.ready"),
     NO_ENABLED_TOOL: t("orgTools.noEnabledTool"),
     CATEGORY_UNREGISTERED: t("orgTools.unregistered"),
@@ -58,18 +145,280 @@ function OrganizationTools({ category, skillId }: { category?: string; skillId?:
     error: t("orgTools.unavailable"),
   };
 
+  const readinessKindLabel: Record<ReadinessKind, string> = {
+    ready: isZh ? "已就绪" : "Ready",
+    noEnabledTool: isZh ? "未配置启用工具" : "No enabled tool",
+    denied: isZh ? "已拒绝" : "Denied",
+    unregistered: isZh ? "未注册分类" : "Unregistered",
+    unavailable: isZh ? "暂不可用" : "Unavailable",
+  };
+
+  const applyGrantMutation = async (fn: () => Promise<unknown>) => {
+    if (busy) return;
+    setBusy(true);
+    setActionError(null);
+    try {
+      await fn();
+      await Promise.all([loadGrants(), loadReadiness()]);
+    } catch (cause) {
+      const code = apiErrorCode(cause);
+      if (code === "WORK_SKILL_CAPABILITY_UNREGISTERED") {
+        setActionError(t("orgTools.unregistered"));
+      } else if (cause instanceof ApiError && cause.status === 403) {
+        setActionError(isZh ? "需要组织管理员权限才能修改工具能力绑定。" : "Organization admin permission is required.");
+      } else if (cause instanceof ApiError && cause.status === 422) {
+        setActionError(isZh ? "请填写合法的能力分类（如 knowledge.search）与工具标识。" : "Provide a valid capability category and tool reference.");
+      } else {
+        setActionError(t("orgTools.unavailable"));
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSubmitGrant = (event: FormEvent) => {
+    event.preventDefault();
+    const targetCategory = grantCategory.trim();
+    const targetTool = toolRef.trim();
+    if (!targetCategory || !targetTool) {
+      setActionError(isZh ? "请填写能力分类和工具标识。" : "Capability category and tool reference are required.");
+      return;
+    }
+    void applyGrantMutation(() =>
+      upsertOrgToolCapabilityGrant({
+        category: targetCategory,
+        toolRef: targetTool,
+        enabled,
+        grantState,
+      }),
+    );
+  };
+
+  const readinessMeta = status ? READINESS_META[status] : null;
+
   return (
     <AppShell previewRole={null} left={<AdminNav active="org-tools" />}>
       <OrganizationContent testId="organization-tools">
-        <OrganizationPageHeader title={t("adminNavigation.item.org-tools")} icon={Plug}
-          actions={<Button variant="outline" onClick={() => setAttempt((value) => value + 1)}>{t("orgTools.refresh")}</Button>} />
+        <OrganizationPageHeader
+          title={t("adminNavigation.item.org-tools")}
+          icon={Plug}
+          actions={<Button variant="outline" onClick={() => setAttempt((value) => value + 1)}>{t("orgTools.refresh")}</Button>}
+        />
         {category && (
-          <OrganizationSection title={category} testId="organization-tools-capability">
-            <p role="status" className="px-5 py-4 text-13">
+          <OrganizationSection
+            title={category}
+            testId="organization-tools-capability"
+            actions={
+              readinessMeta ? (
+                <Badge tone={readinessMeta.tone} data-testid="org-tools-readiness-badge" data-readiness-state={readinessMeta.kind}>
+                  {readinessKindLabel[readinessMeta.kind]}
+                </Badge>
+              ) : null
+            }
+          >
+            <p role="status" className="px-5 py-4 text-13" data-readiness-state={readinessMeta?.kind ?? "loading"}>
               {!skillId ? t("orgTools.openFromSkill") : status === null ? t("orgTools.loading") : statusMessage[status]}
             </p>
           </OrganizationSection>
         )}
+
+        <OrganizationSection
+          title={isZh ? "能力分类与工具授权绑定" : "Capability category tool bindings"}
+          description={isZh ? "将已接入的 MCP 或工具标识绑定到 Skill 所需能力分类，变更后实时生效。" : "Bind configured MCP or tool references to Work Skill capability categories."}
+          testId="organization-tools-capability-grants"
+        >
+          <div className="flex flex-col gap-4 px-5 py-4 text-13">
+            <form onSubmit={handleSubmitGrant} className="flex flex-col gap-3 rounded-control border border-border bg-muted/30 p-4">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-12 font-medium text-foreground">
+                    {isZh ? "能力分类 (capabilityCategory)" : "Capability category"}
+                  </span>
+                  <Input
+                    value={grantCategory}
+                    onChange={(e) => setGrantCategory(e.target.value)}
+                    placeholder="knowledge.search"
+                    data-testid="org-tools-grant-category"
+                  />
+                </label>
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-12 font-medium text-foreground">
+                    {isZh ? "工具标识 (toolRef)" : "Tool reference (toolRef)"}
+                  </span>
+                  <Input
+                    value={toolRef}
+                    onChange={(e) => setToolRef(e.target.value)}
+                    placeholder="mcp:knowledge-server"
+                    data-testid="org-tools-grant-tool-ref"
+                  />
+                </label>
+              </div>
+
+              {Array.isArray(servers) && servers.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-12 text-muted-foreground">
+                    {isZh ? "从已发现 MCP 选择：" : "Pick from MCP connections:"}
+                  </span>
+                  {servers.map((server) => {
+                    const ref = `mcp:${server.serverId}`;
+                    return (
+                      <Button
+                        key={server.serverId}
+                        type="button"
+                        variant={toolRef === ref ? "primary" : "outline"}
+                        size="sm"
+                        data-testid={`org-tools-pick-server-${server.serverId}`}
+                        onClick={() => setToolRef(ref)}
+                      >
+                        {server.name} ({ref})
+                      </Button>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={grantState === "granted" ? "primary" : "outline"}
+                      data-testid="org-tools-grant-state-granted"
+                      onClick={() => setGrantState("granted")}
+                    >
+                      {isZh ? "允许 (granted)" : "Granted"}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={grantState === "denied" ? "destructive" : "outline"}
+                      data-testid="org-tools-grant-state-denied"
+                      onClick={() => setGrantState("denied")}
+                    >
+                      {isZh ? "拒绝 (denied)" : "Denied"}
+                    </Button>
+                  </div>
+                  <Checkbox
+                    checked={enabled}
+                    onChange={(e) => setEnabled(e.target.checked)}
+                    label={isZh ? "启用该绑定" : "Enabled"}
+                    data-testid="org-tools-grant-enabled"
+                  />
+                </div>
+
+                <Button type="submit" disabled={busy} data-testid="org-tools-grant-submit">
+                  {busy ? (isZh ? "保存中…" : "Saving…") : (isZh ? "保存能力绑定" : "Save binding")}
+                </Button>
+              </div>
+            </form>
+
+            {actionError && (
+              <p role="alert" data-testid="org-tools-grant-error" className="text-12 text-destructive">
+                {actionError}
+              </p>
+            )}
+
+            {grants === null ? (
+              <p role="status">{t("orgTools.loading")}</p>
+            ) : grants === "denied" ? (
+              <p role="alert" className="text-muted-foreground">
+                {isZh ? "需要组织管理员权限查看和管理能力授权绑定。" : "Organization admin permission is required to manage capability grants."}
+              </p>
+            ) : grants === "error" ? (
+              <p role="alert">{t("orgTools.unavailable")}</p>
+            ) : grants.length === 0 ? (
+              <p data-testid="org-tools-grants-empty" className="text-muted-foreground">
+                {isZh ? "当前尚未配置工具能力绑定。" : "No tool capability bindings configured yet."}
+              </p>
+            ) : (
+              <ul className="flex flex-col gap-2" data-testid="org-tools-grant-list">
+                {grants.map((item) => (
+                  <li
+                    key={`${item.category}:${item.toolRef}`}
+                    data-testid="org-tools-grant-row"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-control border border-border p-3"
+                  >
+                    <div className="flex min-w-0 flex-col gap-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-medium text-foreground">{item.category}</span>
+                        <span className="text-muted-foreground">{item.toolRef}</span>
+                        <Badge tone={item.grantState === "granted" ? "success" : "danger"}>
+                          {item.grantState}
+                        </Badge>
+                        <Badge tone={item.enabled ? "primary" : "neutral"}>
+                          {item.enabled ? (isZh ? "已启用" : "Enabled") : (isZh ? "已停用" : "Disabled")}
+                        </Badge>
+                      </div>
+                      <span className="text-11 text-muted-foreground">
+                        {item.updatedBy} · {new Date(item.updatedAt).toLocaleString(locale)}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={busy}
+                        data-testid="org-tools-grant-toggle-enabled"
+                        onClick={() =>
+                          void applyGrantMutation(() =>
+                            upsertOrgToolCapabilityGrant({
+                              category: item.category,
+                              toolRef: item.toolRef,
+                              enabled: !item.enabled,
+                              grantState: item.grantState,
+                            }),
+                          )
+                        }
+                      >
+                        {item.enabled ? (isZh ? "停用" : "Disable") : (isZh ? "启用" : "Enable")}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={busy}
+                        data-testid="org-tools-grant-toggle-state"
+                        onClick={() =>
+                          void applyGrantMutation(() =>
+                            upsertOrgToolCapabilityGrant({
+                              category: item.category,
+                              toolRef: item.toolRef,
+                              enabled: item.enabled,
+                              grantState: item.grantState === "granted" ? "denied" : "granted",
+                            }),
+                          )
+                        }
+                      >
+                        {item.grantState === "granted" ? (isZh ? "改为拒绝" : "Deny") : (isZh ? "改为允许" : "Grant")}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="destructive"
+                        disabled={busy}
+                        data-testid="org-tools-grant-delete"
+                        onClick={() =>
+                          void applyGrantMutation(() =>
+                            deleteOrgToolCapabilityGrant({
+                              category: item.category,
+                              toolRef: item.toolRef,
+                            }),
+                          )
+                        }
+                      >
+                        {isZh ? "移除" : "Remove"}
+                      </Button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </OrganizationSection>
+
         <OrganizationSection title={t("orgTools.connections")} testId="organization-tools-connections">
           <div className="px-5 py-4 text-13">
             {servers === null ? <p role="status">{t("orgTools.loading")}</p>

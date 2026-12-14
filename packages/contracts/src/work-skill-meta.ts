@@ -198,6 +198,47 @@ export const UpdateWorkSkillCatalogEntry = z
   .strict()
   .refine(v => v.channel !== undefined || v.successorSkillId !== undefined, { message: "nothing to update" });
 
+/* ── 组织工具 × 能力分类授权管理（#7857）───────────────────────────────── */
+
+export const OrgToolCapabilityGrantState = z.enum(["granted", "denied"]);
+export type OrgToolCapabilityGrantState = z.infer<typeof OrgToolCapabilityGrantState>;
+
+export const OrgToolCapabilityGrantRef = z.string().min(1).max(255);
+
+export const OrgToolCapabilityGrantItem = z
+  .object({
+    category: CapabilityCategory,
+    toolRef: OrgToolCapabilityGrantRef,
+    enabled: z.boolean(),
+    grantState: OrgToolCapabilityGrantState,
+    updatedBy: z.string().min(1),
+    updatedAt: z.string().datetime(),
+  })
+  .strict();
+export type OrgToolCapabilityGrantItem = z.infer<typeof OrgToolCapabilityGrantItem>;
+
+export const ListOrgToolCapabilityGrants = z
+  .object({
+    category: CapabilityCategory.optional(),
+  })
+  .strict();
+
+export const UpsertOrgToolCapabilityGrant = z
+  .object({
+    category: CapabilityCategory,
+    toolRef: OrgToolCapabilityGrantRef,
+    enabled: z.boolean(),
+    grantState: OrgToolCapabilityGrantState,
+  })
+  .strict();
+
+export const DeleteOrgToolCapabilityGrant = z
+  .object({
+    category: CapabilityCategory,
+    toolRef: OrgToolCapabilityGrantRef,
+  })
+  .strict();
+
 /* ── 错误 ─────────────────────────────────────────────────────────────── */
 
 export const WorkSkillManifestIssue = z
@@ -259,6 +300,27 @@ export const operations = {
       "UNAUTHENTICATED", "WORK_SKILL_NOT_FOUND", "WORK_SKILL_ADMIN_REQUIRED",
       "WORK_SKILL_CHANNEL_TRANSITION_INVALID", "WORK_SKILL_SUCCESSOR_INVALID",
       "WORK_SKILL_IDEMPOTENCY_CONFLICT", "VALIDATION_FAILED",
+    ] as const,
+  },
+  listOrgToolCapabilityGrants: {
+    method: "GET", path: "/admin/tools/capability-grants", in: ListOrgToolCapabilityGrants,
+    out: z.object({ items: z.array(OrgToolCapabilityGrantItem) }).strict(),
+    err: ["UNAUTHENTICATED", "WORK_SKILL_NOT_FOUND", "WORK_SKILL_ADMIN_REQUIRED", "WORK_SKILL_CAPABILITY_UNREGISTERED", "VALIDATION_FAILED"] as const,
+  },
+  upsertOrgToolCapabilityGrant: {
+    method: "PUT", path: "/admin/tools/capability-grants", in: UpsertOrgToolCapabilityGrant,
+    out: OrgToolCapabilityGrantItem,
+    err: [
+      "UNAUTHENTICATED", "WORK_SKILL_NOT_FOUND", "WORK_SKILL_ADMIN_REQUIRED",
+      "WORK_SKILL_CAPABILITY_UNREGISTERED", "VALIDATION_FAILED",
+    ] as const,
+  },
+  deleteOrgToolCapabilityGrant: {
+    method: "DELETE", path: "/admin/tools/capability-grants", in: DeleteOrgToolCapabilityGrant,
+    out: z.object({ deleted: z.boolean() }).strict(),
+    err: [
+      "UNAUTHENTICATED", "WORK_SKILL_NOT_FOUND", "WORK_SKILL_ADMIN_REQUIRED",
+      "WORK_SKILL_CAPABILITY_UNREGISTERED", "VALIDATION_FAILED",
     ] as const,
   },
 } as const;

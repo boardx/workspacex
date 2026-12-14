@@ -85,3 +85,36 @@ export async function getWorkGateStatus(skillId: string, versionId?: string): Pr
     query: { versionId },
   });
 }
+
+/* ── #7857：组织工具 × 能力分类授权管理 ─────────────────────────────────── */
+
+export type OrgToolCapabilityGrantItem = z.infer<typeof workSkillMeta.OrgToolCapabilityGrantItem>;
+export type OrgToolCapabilityGrantState = z.infer<typeof workSkillMeta.OrgToolCapabilityGrantState>;
+export type ListOrgToolCapabilityGrantsOut = z.infer<typeof ops.listOrgToolCapabilityGrants.out>;
+export type UpsertOrgToolCapabilityGrantIn = z.infer<typeof ops.upsertOrgToolCapabilityGrant.in>;
+export type DeleteOrgToolCapabilityGrantIn = z.infer<typeof ops.deleteOrgToolCapabilityGrant.in>;
+
+export async function listOrgToolCapabilityGrants(category?: string): Promise<ListOrgToolCapabilityGrantsOut> {
+  return apiRequest<ListOrgToolCapabilityGrantsOut>(ops.listOrgToolCapabilityGrants.path, {
+    method: "GET",
+    query: category ? { category } : undefined,
+  });
+}
+
+export async function upsertOrgToolCapabilityGrant(
+  input: UpsertOrgToolCapabilityGrantIn,
+): Promise<OrgToolCapabilityGrantItem> {
+  return apiRequest<OrgToolCapabilityGrantItem>(ops.upsertOrgToolCapabilityGrant.path, {
+    method: "PUT",
+    body: input,
+  });
+}
+
+export async function deleteOrgToolCapabilityGrant(
+  input: DeleteOrgToolCapabilityGrantIn,
+): Promise<{ deleted: boolean }> {
+  return apiRequest<{ deleted: boolean }>(ops.deleteOrgToolCapabilityGrant.path, {
+    method: "DELETE",
+    query: { category: input.category, toolRef: input.toolRef },
+  });
+}

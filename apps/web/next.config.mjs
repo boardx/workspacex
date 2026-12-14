@@ -362,6 +362,7 @@ const nextConfig = {
       { source: `${prefix}/admin/entity-display-updates/:path*`, destination: `${apiOrigin}/admin/entity-display-updates/:path*` },
       { source: `${prefix}/admin/skills/:path*`, destination: `${apiOrigin}/admin/skills/:path*` },
       { source: `${prefix}/admin/agents/:path*`, destination: `${apiOrigin}/admin/agents/:path*` },
+      { source: `${prefix}/admin/tools/:path*`, destination: `${apiOrigin}/admin/tools/:path*` },
       // #552：双重门禁的三条路径（`/skill-versions/:versionId/security-scan|submit|review`）。
       // `SkillReviewController` 是 `@Controller()`（空前缀），所以路径是**裸的**
       // `/skill-versions/...`，**不在 `/skills/` 下面** —— 上面那条 `/skills/:path*`
