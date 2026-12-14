@@ -184,7 +184,7 @@ test("organization and platform catalogs use concise cards and reachable details
       path: resolve(output, `organization-${kind}.png`),
       fullPage: true,
     });
-    await page.getByRole("button", { name: "平台目录", exact: true }).click();
+    await page.getByRole("button", { name: "可启用目录", exact: true }).click();
     await expect(
       page.getByText(titleOf(kind), { exact: true }).first(),
     ).toBeVisible();
@@ -237,8 +237,8 @@ test("organization and platform catalogs use concise cards and reachable details
     await expect(detail.getByRole("heading", { name: titleOf(kind) })).toBeVisible();
     await page.getByRole("button", { name: "发布审核", exact: true }).click();
     await expect(page.getByRole("button", { name: "待审核", exact: true })).toBeVisible();
-    await page.getByRole("button", { name: kind === "agent" ? "Agent 目录" : "Skill 目录", exact: true }).last().click();
-    await page.getByRole("button", { name: "新建", exact: true }).click();
+    await page.getByRole("button", { name: "平台目录", exact: true }).last().click();
+    await page.getByRole("button", { name: "导入", exact: true }).click();
     const editor = page.getByTestId("ai-catalog-editor");
     await editor.locator('input[type="file"]').setInputFiles({
       name: kind === "agent" ? "agent.json" : "SKILL.md",
