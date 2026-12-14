@@ -7,6 +7,7 @@ pub mod memory_manager;
 pub mod native_adapters;
 pub mod ports;
 pub mod runtime_v2;
+pub mod shadow_router;
 pub mod stack;
 pub mod supervisor;
 pub mod updater;

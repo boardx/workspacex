@@ -31,6 +31,30 @@ pub struct CoreConfig {
     pub update_download_dir: Option<PathBuf>,
     /// Optional data directory override for 10-second web hotfix bundles (`WORKSPACEX_WEB_HOTFIX_DIR`).
     pub web_hotfix_data_dir: Option<PathBuf>,
+    /// Optional SQLite path for local knowledge store (`WORKSPACEX_KNOWLEDGE_DB`).
+    /// When `None`, defaults to `default_knowledge_db_path()` (persistent file).
+    /// Pass `":memory:"` explicitly only when an ephemeral in-memory store is desired.
+    pub knowledge_db_path: Option<PathBuf>,
+}
+
+pub fn default_knowledge_db_path() -> PathBuf {
+    if let Ok(dir) = std::env::var("WORKSPACEX_DATA_DIR") {
+        let trimmed = dir.trim();
+        if !trimmed.is_empty() {
+            return PathBuf::from(trimmed).join("knowledge.sqlite");
+        }
+    }
+    if let Ok(home) = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")) {
+        let trimmed = home.trim();
+        if !trimmed.is_empty() {
+            return PathBuf::from(trimmed)
+                .join(".workspacex")
+                .join("knowledge.sqlite");
+        }
+    }
+    std::env::temp_dir()
+        .join("workspacex")
+        .join("knowledge.sqlite")
 }
 
 impl Default for CoreConfig {
@@ -49,6 +73,7 @@ impl Default for CoreConfig {
             private_ai_base_url: None,
             update_download_dir: None,
             web_hotfix_data_dir: None,
+            knowledge_db_path: None,
         }
     }
 }
@@ -126,6 +151,12 @@ impl CoreConfig {
         if let Ok(v) = std::env::var("WORKSPACEX_WEB_HOTFIX_DIR") {
             if !v.trim().is_empty() {
                 cfg.web_hotfix_data_dir = Some(PathBuf::from(v.trim()));
+            }
+        }
+        if let Ok(v) = std::env::var("WORKSPACEX_KNOWLEDGE_DB") {
+            let trimmed = v.trim();
+            if !trimmed.is_empty() {
+                cfg.knowledge_db_path = Some(PathBuf::from(trimmed));
             }
         }
         cfg

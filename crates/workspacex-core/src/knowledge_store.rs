@@ -90,6 +90,8 @@ pub struct BenchmarkRecordRequest {
 #[serde(rename_all = "camelCase")]
 pub struct KnowledgeStoreStats {
     pub ok: bool,
+    pub storage_mode: &'static str,
+    pub db_path: Option<String>,
     pub cloud_engine: &'static str,
     pub local_metadata_engine: &'static str,
     pub local_vector_engine: &'static str,
@@ -100,6 +102,8 @@ pub struct KnowledgeStoreStats {
 
 pub struct LocalKnowledgeStore {
     conn: Mutex<Connection>,
+    storage_mode: &'static str,
+    db_path: Option<String>,
 }
 
 fn now_unix_secs() -> i64 {
@@ -166,6 +170,8 @@ impl LocalKnowledgeStore {
         let conn = Connection::open_in_memory().map_err(|e| format!("sqlite memory open failed: {e}"))?;
         let store = Self {
             conn: Mutex::new(conn),
+            storage_mode: "memory",
+            db_path: None,
         };
         store.init_schema()?;
         Ok(store)
@@ -173,14 +179,37 @@ impl LocalKnowledgeStore {
 
     pub fn open_file(path: &Path) -> Result<Self, String> {
         if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| format!("create db dir failed: {e}"))?;
+            if !parent.as_os_str().is_empty() {
+                std::fs::create_dir_all(parent).map_err(|e| {
+                    format!(
+                        "create db dir failed for {}: {e}",
+                        parent.display()
+                    )
+                })?;
+            }
         }
-        let conn = Connection::open(path).map_err(|e| format!("sqlite file open failed: {e}"))?;
+        let conn = Connection::open(path)
+            .map_err(|e| format!("sqlite file open failed for {}: {e}", path.display()))?;
+        conn.busy_timeout(std::time::Duration::from_secs(5))
+            .map_err(|e| format!("sqlite busy_timeout failed for {}: {e}", path.display()))?;
         let store = Self {
             conn: Mutex::new(conn),
+            storage_mode: "file",
+            db_path: Some(path.to_string_lossy().to_string()),
         };
         store.init_schema()?;
         Ok(store)
+    }
+
+    /// Open a knowledge store from an optional configured path, falling back to `default_path`
+    /// (a persistent file) rather than silently degrading to in-memory storage.
+    /// In-memory storage is only used when `":memory:"` is explicitly configured.
+    pub fn open_configured(configured_path: Option<&Path>, default_path: &Path) -> Result<Self, String> {
+        let target = configured_path.unwrap_or(default_path);
+        if target == Path::new(":memory:") {
+            return Self::open_in_memory();
+        }
+        Self::open_file(target)
     }
 
     fn init_schema(&self) -> Result<(), String> {
@@ -382,6 +411,8 @@ impl LocalKnowledgeStore {
             .unwrap_or(0);
         Ok(KnowledgeStoreStats {
             ok: true,
+            storage_mode: self.storage_mode,
+            db_path: self.db_path.clone(),
             cloud_engine: "postgresql+pgvector",
             local_metadata_engine: "sqlite",
             local_vector_engine: "lancedb-compatible-sqlite",
@@ -453,8 +484,73 @@ mod tests {
         assert!(bench_id > 0);
 
         let stats = store.stats().expect("stats");
+        assert_eq!(stats.storage_mode, "memory");
+        assert_eq!(stats.db_path, None);
         assert_eq!(stats.evidence_count, 2);
         assert_eq!(stats.vector_count, 2);
         assert_eq!(stats.benchmark_count, 1);
+    }
+
+    #[test]
+    fn open_configured_persists_to_default_file_and_fails_closed_on_invalid_path() {
+        let base_dir = std::env::temp_dir().join(format!(
+            "wsx-knowledge-persist-unit-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&base_dir);
+        let default_db = base_dir.join("nested").join("knowledge.sqlite");
+
+        {
+            let store = LocalKnowledgeStore::open_configured(None, &default_db)
+                .expect("should open default persistent file");
+            store
+                .ingest(&EvidenceIngestRequest {
+                    id: "ev-persist-1".to_string(),
+                    source_id: "doc-1".to_string(),
+                    modality: "text".to_string(),
+                    content: "Persistent local knowledge survives restart".to_string(),
+                    vector: vec![0.5, 0.5],
+                    model_id: "qwen3-embedding:0.6b".to_string(),
+                    model_version: "q8_0".to_string(),
+                    simulated: false,
+                })
+                .expect("ingest should succeed");
+            let stats = store.stats().expect("stats");
+            assert_eq!(stats.storage_mode, "file");
+            assert_eq!(
+                stats.db_path.as_deref(),
+                Some(default_db.to_string_lossy().as_ref())
+            );
+            assert_eq!(stats.evidence_count, 1);
+        }
+
+        // Reopen from disk and confirm data survived.
+        {
+            let reopened = LocalKnowledgeStore::open_configured(None, &default_db)
+                .expect("should reopen persistent file");
+            let stats = reopened.stats().expect("stats after reopen");
+            assert_eq!(stats.storage_mode, "file");
+            assert_eq!(stats.evidence_count, 1);
+            assert_eq!(stats.vector_count, 1);
+        }
+
+        // Explicit ":memory:" opt-in still works.
+        let mem = LocalKnowledgeStore::open_configured(Some(Path::new(":memory:")), &default_db)
+            .expect("explicit :memory: should succeed");
+        assert_eq!(mem.stats().unwrap().storage_mode, "memory");
+
+        // Invalid path (parent is a regular file) must fail closed instead of falling back to memory.
+        let blocking_file = base_dir.join("not-a-dir");
+        std::fs::write(&blocking_file, b"file").expect("write blocking file");
+        let invalid_db = blocking_file.join("knowledge.sqlite");
+        let err = LocalKnowledgeStore::open_configured(Some(&invalid_db), &default_db)
+            .err()
+            .expect("invalid db path must return Err instead of falling back to memory");
+        assert!(
+            err.contains("create db dir failed") || err.contains("sqlite file open failed"),
+            "unexpected error message: {err}"
+        );
+
+        let _ = std::fs::remove_dir_all(&base_dir);
     }
 }
