@@ -118,6 +118,33 @@ fn is_api_path(path: &str) -> bool {
         || path.starts_with("/recording/")
 }
 
+fn is_single_segment_between(path: &str, prefix: &str, suffix: &str) -> bool {
+    let Some(rest) = path.strip_prefix(prefix) else {
+        return false;
+    };
+    let Some(segment) = rest.strip_suffix(suffix) else {
+        return false;
+    };
+    !segment.is_empty() && !segment.contains('/')
+}
+
+/// Returns true if a WebSocket upgrade path belongs to the NestJS API upstream rather than
+/// the Next.js web upstream. Covers all 7 API WebSocket gateways in `apps/api/src/interface/ws/`:
+/// 1. `/messaging/yjs`
+/// 2. `/recording/sessions/:sessionId/asr-stream`
+/// 3. `/recording/realtime-asr/sessions/:sessionId/captures/:captureId/stream`
+/// 4. `/agent-runs/:runId/events`
+/// 5. `/chat/asr-draft`
+/// 6. `/chat/realtime-digital-human`
+/// 7. `/whiteboards/:boardId/sync`
+pub(crate) fn is_api_ws_path(path: &str) -> bool {
+    is_api_path(path)
+        || path == "/chat/asr-draft"
+        || path == "/chat/realtime-digital-human"
+        || is_single_segment_between(path, "/agent-runs/", "/events")
+        || is_single_segment_between(path, "/whiteboards/", "/sync")
+}
+
 fn is_allowed_local_origin(origin: &HeaderValue) -> bool {
     let Ok(s) = origin.to_str() else {
         return false;
@@ -853,7 +880,7 @@ async fn dispatch_fallback(
         .unwrap_or_else(|| "/".to_string());
 
     if is_websocket_upgrade(&req) {
-        let upstream = if is_api_path(&path) {
+        let upstream = if is_api_ws_path(&path) {
             state.config.api_upstream.clone()
         } else if let Some(web) = &state.config.web_upstream {
             web.clone()
@@ -1040,4 +1067,39 @@ pub async fn start_gateway(config: CoreConfig) -> io::Result<GatewayHandle> {
         shutdown_tx: Some(shutdown_tx),
         task: Some(task),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{is_api_path, is_api_ws_path};
+
+    #[test]
+    fn routes_all_seven_api_ws_paths_to_api_without_hijacking_web_http_routes() {
+        let api_ws_paths = [
+            "/messaging/yjs",
+            "/recording/sessions/sess-123/asr-stream",
+            "/recording/realtime-asr/sessions/sess-123/captures/cap-456/stream",
+            "/agent-runs/run-abc-123/events",
+            "/chat/asr-draft",
+            "/chat/realtime-digital-human",
+            "/whiteboards/550e8400-e29b-41d4-a716-446655440000/sync",
+        ];
+
+        for path in api_ws_paths {
+            assert!(
+                is_api_ws_path(path),
+                "expected WebSocket path {path} to route to API upstream"
+            );
+        }
+
+        // WebSocket upgrades for Next.js HMR must still route to web upstream.
+        assert!(!is_api_ws_path("/_next/webpack-hmr"));
+        assert!(!is_api_ws_path("/agent-runs//events"));
+        assert!(!is_api_ws_path("/whiteboards/a/b/sync"));
+
+        // Regular HTTP SPA pages under /chat and /whiteboards must NOT be treated as API HTTP paths.
+        assert!(!is_api_path("/chat"));
+        assert!(!is_api_path("/chat/session-1"));
+        assert!(!is_api_path("/whiteboards/550e8400-e29b-41d4-a716-446655440000"));
+    }
 }

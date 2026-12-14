@@ -1,21 +1,25 @@
 use serde::Serialize;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use tauri::{Manager, State};
 use tauri_plugin_opener::OpenerExt;
 use workspacex_core::{
     start_gateway, CoreConfig, DownloadUpdateRequest, GatewayHandle, InstallUpdateRequest,
     InstallUpdateResult, LocalStackOrchestrator, UpdateCheckResult, UpdateDownloadState,
-    UpdateManager,
+    UpdateManager, DEFAULT_GRACEFUL_SHUTDOWN_TIMEOUT,
 };
+
+const GATEWAY_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(3);
 
 struct AppCoreState {
     gateway_url: String,
     manifest_url: String,
     http_client: reqwest::Client,
     updater: Arc<UpdateManager>,
-    _handle: Mutex<Option<GatewayHandle>>,
-    _stack: Mutex<Option<LocalStackOrchestrator>>,
+    handle: Mutex<Option<GatewayHandle>>,
+    stack: Mutex<Option<LocalStackOrchestrator>>,
 }
 
 #[derive(Serialize)]
@@ -110,6 +114,22 @@ fn install_update(
     })
 }
 
+fn shutdown_core_resources(rt: &tokio::runtime::Runtime, state: &AppCoreState) {
+    // 1. Stop supervised local service stack first with bounded graceful timeout -> SIGKILL fallback.
+    let stack = state.stack.lock().ok().and_then(|mut guard| guard.take());
+    if let Some(stack) = stack {
+        let _ = rt.block_on(stack.stop_with_timeout(DEFAULT_GRACEFUL_SHUTDOWN_TIMEOUT));
+    }
+
+    // 2. Stop the embedded Axum loopback HTTP gateway so no listener lingers after quit.
+    let handle = state.handle.lock().ok().and_then(|mut guard| guard.take());
+    if let Some(handle) = handle {
+        rt.block_on(async {
+            let _ = tokio::time::timeout(GATEWAY_SHUTDOWN_TIMEOUT, handle.shutdown()).await;
+        });
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let rt = tokio::runtime::Runtime::new().expect("failed to create tokio runtime");
@@ -122,26 +142,28 @@ pub fn run() {
     let updater = handle.updater();
 
     let stack = if std::env::var("WORKSPACEX_AUTO_START_STACK").ok().as_deref() == Some("1") {
+        let _rt_guard = rt.enter();
         std::env::var("WORKSPACEX_RUNTIME_ROOT")
             .ok()
             .map(PathBuf::from)
             .and_then(|root| {
-                let web_mode = std::env::var("WORKSPACEX_WEB_MODE").unwrap_or_else(|_| "start".to_string());
+                let web_mode =
+                    std::env::var("WORKSPACEX_WEB_MODE").unwrap_or_else(|_| "start".to_string());
                 LocalStackOrchestrator::start(root, &web_mode).ok()
             })
     } else {
         None
     };
 
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .manage(AppCoreState {
             gateway_url: gateway_url.clone(),
             manifest_url,
             http_client: reqwest::Client::new(),
             updater,
-            _handle: Mutex::new(Some(handle)),
-            _stack: Mutex::new(stack),
+            handle: Mutex::new(Some(handle)),
+            stack: Mutex::new(stack),
         })
         .invoke_handler(tauri::generate_handler![
             get_desktop_info,
@@ -161,6 +183,17 @@ pub fn run() {
             }
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running WorkspaceX Tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building WorkspaceX Tauri application");
+
+    let shutdown_done = Arc::new(AtomicBool::new(false));
+    app.run(move |app_handle, event| match event {
+        tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit => {
+            if !shutdown_done.swap(true, Ordering::SeqCst) {
+                let state = app_handle.state::<AppCoreState>();
+                shutdown_core_resources(&rt, &state);
+            }
+        }
+        _ => {}
+    });
 }

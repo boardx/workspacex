@@ -16,8 +16,11 @@ pub use config::CoreConfig;
 pub use gateway::{start_gateway, GatewayHandle};
 pub use health::CoreStatus;
 pub use ports::allocate_loopback_port;
-pub use stack::LocalStackOrchestrator;
-pub use supervisor::{ManagedProcess, ProcessSpec};
+pub use stack::{LocalStackOrchestrator, StackStatus};
+pub use supervisor::{
+    wait_until_http_ready, ManagedProcess, ProcessSpec, ProcessStatus, RestartPolicy,
+    DEFAULT_GRACEFUL_SHUTDOWN_TIMEOUT,
+};
 pub use updater::{
     active_web_dist_dir, check_and_apply_web_hotfix, check_for_update, current_platform_key,
     is_newer_version, sha256_hex, DownloadUpdateRequest, InstallUpdateRequest, InstallUpdateResult,
