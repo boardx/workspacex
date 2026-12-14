@@ -18,6 +18,7 @@
  * 纯函数可穷举，I/O 不可）。三条规则各配一对用例。
  */
 import { describe, expect, it } from "vitest";
+import { findClosedQueueIssues } from "../core-loop-readiness-doctor";
 
 /** 与 `core-loop-readiness-doctor.ts` 里同名逻辑一致的纯判定部分，抽出来可测。 */
 export function selectDeadEntries(
@@ -64,5 +65,46 @@ describe("统一队列的死条目判定（#823）", () => {
     expect(cannotTell).toBeNull();
     expect(clean).toEqual([]);
     expect(cannotTell).not.toEqual(clean); // 两者不得被写成同一个分支
+  });
+});
+
+describe("findClosedQueueIssues 按 issue 号直查（不受 --limit 200 历史窗口截断）", () => {
+  it("历史较早关闭的 issue（如 #2307/#2272）仍能被准确判为死条目并保序返回", () => {
+    const states: Record<number, "OPEN" | "CLOSED"> = {
+      2307: "CLOSED",
+      2272: "CLOSED",
+      8300: "OPEN",
+      2281: "CLOSED",
+    };
+    expect(findClosedQueueIssues([2307, 8300, 2272, 2281], (n) => states[n] ?? null)).toEqual([
+      2307,
+      2272,
+      2281,
+    ]);
+  });
+
+  it("队列全为 OPEN ⇒ 空数组", () => {
+    expect(findClosedQueueIssues([8301, 8302], () => "OPEN")).toEqual([]);
+  });
+
+  it("空队列 ⇒ 空数组且不触发任何查询", () => {
+    let calls = 0;
+    expect(
+      findClosedQueueIssues([], () => {
+        calls += 1;
+        return null;
+      }),
+    ).toEqual([]);
+    expect(calls).toBe(0);
+  });
+
+  it("未查到 CLOSED 但有查询失败 ⇒ null（不把查不到误判成通过）", () => {
+    expect(findClosedQueueIssues([8301, 8302], (n) => (n === 8301 ? "OPEN" : null))).toBeNull();
+  });
+
+  it("既有 CLOSED 又有查询失败 ⇒ 仍返回已确认的 CLOSED 条目", () => {
+    expect(findClosedQueueIssues([2307, 8302], (n) => (n === 2307 ? "CLOSED" : null))).toEqual([
+      2307,
+    ]);
   });
 });
