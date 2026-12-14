@@ -1,6 +1,6 @@
 ---
 name: data-exploration
-version: 1.0.2
+version: 1.0.3
 capability_id: WX-WORK-S157
 metadata:
   work:
@@ -794,6 +794,13 @@ metadata:
 1. 用授权的数据读取和检查工具取回数据指纹、行数、采样依据、字段摘要和声明键重复统计。把工具给出的已核实摘要填入 `datasets`，并保留实际检查的 `execution` 信息。仅使用允许披露的摘要。
 2. 按声明键检查粒度。重复计数是首次出现之后的行数；同一键下出现有差异的记录时用 `duplicatePattern = "measure-differs"`。不能只凭样本将粒度标为已核验。
 3. 粒度被反证时，`answerability = "answerable-with-fixes"`，在 S160 交接中清空 `grain`。在 `handoff.forS160.trapFixes[0]` 记录修正规则，使用固定前缀 `Deduplicate by <declared keys>`，将括号内容替换为实际键名。然后解释只有在确定记录保留规则后才可去重，或改用匹配该粒度的主表后再聚合。金额等度量存在差异时，须先核实保留规则，避免任意丢行；可以使用订单头数据。探索性发现只用于提出后续验证方向。
+
+## 陷阱严重度与单位混用核查
+
+1. 区分严重度级别：`blocks-aggregation` 仅用于无法直接汇总的结构阻塞（例如声明粒度未核实或被反证）；`unit-mix` 以及 `currency-mix`、`timezone-dst`、`placeholder`、`definition-break`、`late-arriving`、`leakage`、`survivorship` 一律使用 `severity = "biases-result"`。
+2. 发现 `unit-mix` 时必须保留汇总警示：将 `answerability` 设为 `"answerable-with-fixes"`，在 `suggestedFix` 与 `handoff.forS160.trapFixes` 中明确说明在聚合前先核实并统一单位（例如 `Verify units before aggregating.`）。
+3. 检测 `unit-mix` 时，对度量列正值按 `floor(log10(value))` 统计数量级分箱：若两个高占比峰（各占至少 `max(2, 5%)` 正值）相隔 ≥ 3 个数量级、中间无高占比箱且合计覆盖 ≥ 80% 正值，则报告 `kind = "unit-mix"`、`severity = "biases-result"`，并在 `evidence` 中使用 `10^<低峰指数> and 10^<高峰指数>` 记法给出两个峰的数量级（如 `0.02` 与 `250` 记为 `Populated orders of magnitude 10^-2 and 10^2.`），不输出行级原文。
+4. 如沙箱获准，读取授权数据后可运行包内只读脚本 `scripts/inspect-distribution-traps.mjs`，向标准输入传入 JSON `{dataset, rows}`（可选 `sensitiveColumns`、`minCellSize`），原样采用返回的 `traps`；工具不可用时按第 1–3 条生成。
 
 ## 输入 / 输出契约
 
