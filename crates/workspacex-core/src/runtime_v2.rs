@@ -10,6 +10,10 @@ use serde_json::{json, Value};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::config::CoreConfig;
+use crate::native_adapters::{
+    execute_local_http_adapter, run_flux2_with_exclusive_gpu_async, LocalAdapterEndpoints,
+    LocalAdapterKind,
+};
 
 const EMBEDDED_CATALOG_JSON: &str = include_str!("../../../model-manifests/catalog.json");
 const DEFAULT_CLOUD_MODEL: &str = "gpt-4o-mini";
@@ -105,6 +109,8 @@ pub struct CapabilityInvokePayload {
     pub cloud_endpoint: Option<String>,
     pub cloud_api_key: Option<String>,
     pub cloud_model: Option<String>,
+    #[serde(default, alias = "adapter_endpoint")]
+    pub adapter_endpoint: Option<String>,
     pub trace_id: Option<String>,
     #[serde(default)]
     pub input: Value,
@@ -204,6 +210,22 @@ pub fn detect_hardware_profile() -> HardwareProfile {
     }
 }
 
+fn canonical_catalog_capability(capability: &str) -> &str {
+    match capability {
+        "vision.ocr" => "document.ocr",
+        "audio.tts" => "audio.synthesize",
+        other => other,
+    }
+}
+
+fn model_supports_capability(model: &ModelManifestEntry, capability: &str) -> bool {
+    let canonical = canonical_catalog_capability(capability);
+    model
+        .capabilities
+        .iter()
+        .any(|c| c == capability || c == canonical)
+}
+
 pub fn select_model_for_capability<'a>(
     catalog: &'a ModelCatalog,
     capability: &str,
@@ -214,7 +236,7 @@ pub fn select_model_for_capability<'a>(
         if let Some(m) = catalog
             .models
             .iter()
-            .find(|m| m.identity.id == pid && m.capabilities.iter().any(|c| c == capability))
+            .find(|m| m.identity.id == pid && model_supports_capability(m, capability))
         {
             return Some(m);
         }
@@ -223,14 +245,14 @@ pub fn select_model_for_capability<'a>(
         .models
         .iter()
         .find(|m| {
-            m.capabilities.iter().any(|c| c == capability)
+            model_supports_capability(m, capability)
                 && m.backends.supported_tiers.iter().any(|t| t == tier)
         })
         .or_else(|| {
             catalog
                 .models
                 .iter()
-                .find(|m| m.capabilities.iter().any(|c| c == capability))
+                .find(|m| model_supports_capability(m, capability))
         })
 }
 
@@ -260,6 +282,32 @@ fn build_provenance(
         "modelId": model_id,
         "modelVersion": model_version,
         "backend": backend,
+        "simulated": false,
+    })
+}
+
+fn build_provenance_with_endpoint(
+    execution_mode: &str,
+    actual_target: &str,
+    fallback_triggered: bool,
+    cloud_authorized: bool,
+    model_id: &str,
+    model_version: &str,
+    backend: &str,
+    endpoint: &str,
+    simulated: bool,
+) -> Value {
+    json!({
+        "timestamp": unix_timestamp_string(),
+        "executionMode": execution_mode,
+        "actualTarget": actual_target,
+        "fallbackTriggered": fallback_triggered,
+        "cloudAuthorized": cloud_authorized,
+        "modelId": model_id,
+        "modelVersion": model_version,
+        "backend": backend,
+        "endpoint": endpoint,
+        "simulated": simulated,
     })
 }
 
@@ -306,6 +354,130 @@ async fn invoke_local_capability(
         backend: "local".to_string(),
         memory: None,
     })?;
+
+    if let Some(adapter_kind) = LocalAdapterKind::from_capability(&payload.capability) {
+        let request_override = non_empty_trimmed(payload.adapter_endpoint.as_deref()).or_else(
+            || {
+                non_empty_trimmed(
+                    payload
+                        .input
+                        .get("adapterEndpoint")
+                        .and_then(|v| v.as_str()),
+                )
+            },
+        );
+        let endpoints = LocalAdapterEndpoints::from_env();
+
+        if adapter_kind == LocalAdapterKind::Image && model.execution.load_policy == "exclusive-gpu"
+        {
+            let run = run_flux2_with_exclusive_gpu_async(
+                memory,
+                model.execution.memory_budget_mb,
+                || {
+                    execute_local_http_adapter(
+                        client,
+                        adapter_kind,
+                        &payload.capability,
+                        &model.identity.id,
+                        &payload.input,
+                        payload.trace_id.as_deref(),
+                        request_override,
+                        &endpoints,
+                    )
+                },
+            )
+            .await;
+
+            return match run {
+                Ok((res, plan)) => Ok(json!({
+                    "ok": true,
+                    "capability": payload.capability,
+                    "output": res.output,
+                    "provenance": build_provenance_with_endpoint(
+                        &payload.execution_mode,
+                        "local",
+                        false,
+                        payload.cloud_authorized,
+                        &model.identity.id,
+                        &model.identity.version,
+                        &res.backend,
+                        &res.endpoint,
+                        res.simulated,
+                    ),
+                    "memory": plan,
+                    "latencyMs": started.elapsed().as_millis(),
+                })),
+                Err(err) => Err(LocalExecFailure {
+                    error_code: err.error_code,
+                    error_message: err.error_message,
+                    model_id: model.identity.id.clone(),
+                    model_version: model.identity.version.clone(),
+                    backend: err.backend,
+                    memory: None,
+                }),
+            };
+        }
+
+        let lease = memory.acquire(
+            &model.identity.id,
+            model.execution.memory_budget_mb,
+            &model.execution.load_policy,
+        );
+        let lease_json = serde_json::to_value(&lease).ok();
+        if !lease.granted {
+            return Err(LocalExecFailure {
+                error_code: "MEMORY_BUDGET_EXCEEDED",
+                error_message: format!(
+                    "Model {} requires {} MB which exceeds tier budget {} MB",
+                    model.identity.id, model.execution.memory_budget_mb, lease.budget_mb
+                ),
+                model_id: model.identity.id.clone(),
+                model_version: model.identity.version.clone(),
+                backend: adapter_kind.backend_name().to_string(),
+                memory: lease_json,
+            });
+        }
+
+        return match execute_local_http_adapter(
+            client,
+            adapter_kind,
+            &payload.capability,
+            &model.identity.id,
+            &payload.input,
+            payload.trace_id.as_deref(),
+            request_override,
+            &endpoints,
+        )
+        .await
+        {
+            Ok(res) => Ok(json!({
+                "ok": true,
+                "capability": payload.capability,
+                "output": res.output,
+                "provenance": build_provenance_with_endpoint(
+                    &payload.execution_mode,
+                    "local",
+                    false,
+                    payload.cloud_authorized,
+                    &model.identity.id,
+                    &model.identity.version,
+                    &res.backend,
+                    &res.endpoint,
+                    res.simulated,
+                ),
+                "memory": lease,
+                "latencyMs": started.elapsed().as_millis(),
+            })),
+            Err(err) => Err(LocalExecFailure {
+                error_code: err.error_code,
+                error_message: err.error_message,
+                model_id: model.identity.id.clone(),
+                model_version: model.identity.version.clone(),
+                backend: err.backend,
+                memory: lease_json,
+            }),
+        };
+    }
 
     let lease = memory.acquire(
         &model.identity.id,
