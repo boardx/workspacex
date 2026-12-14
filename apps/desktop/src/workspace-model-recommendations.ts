@@ -76,12 +76,23 @@ function assessModel(model: LocalTextModel, index: number, profile: LocalModelPr
   return { ...assessed, fit: profile.freeDiskBytes < recommendedDiskBytes ? "disk" : "ready" };
 }
 
-export function recommendLocalModels(profile: LocalModelProfile): { recommended: LocalModelFit | null; models: LocalModelFit[] } {
+export interface LocalModelRecommendationResult {
+  recommended: LocalModelFit | null;
+  models: LocalModelFit[];
+  tightStorage: boolean;
+}
+
+export function recommendLocalModels(profile: LocalModelProfile): LocalModelRecommendationResult {
   const appleSilicon = profile.platform === "darwin" && profile.arch === "arm64";
   const models = localTextModels
     .map((model, index) => assessModel(model, index, profile, appleSilicon))
     .filter(({ model }) => !model.appleSiliconOnly || appleSilicon);
   const recommended = profile.inventoryPending ? null : [...models].reverse().find(row => row.fit === "ready"
     && !row.model.appleSiliconOnly && !profile.unconfirmedInstalledRefs?.has(row.model.ref)) ?? null;
-  return { recommended, models };
+  const tightStorage = profile.freeDiskBytes !== null && (
+    recommended === null
+      ? models.some(row => !row.model.appleSiliconOnly && row.fit === "disk")
+      : !recommended.installed && models.some(row => row.index > recommended.index && !row.model.appleSiliconOnly && row.fit === "disk")
+  );
+  return { recommended, models, tightStorage };
 }

@@ -4,18 +4,27 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-export function localSpeechEngine(resources: string): string | null {
+export interface LocalSpeechEngineInfo {
+  root: string;
+  label: string;
+}
+
+export function localSpeechEngineInfo(resources: string): LocalSpeechEngineInfo | null {
   const root = join(resources, "speech-output");
   const qwenBin = process.platform === "win32" ? "speech.exe" : "speech";
   // Primary (AIDT-aligned): Qwen3-TTS Q5_K (`speech` + `model.gguf`, Apache 2.0)
   if (existsSync(join(root, qwenBin)) && existsSync(join(root, "model.gguf"))) {
-    return root;
+    return { root, label: "Qwen3-TTS" };
   }
   // Fallback: Kokoro ONNX (`futurelab-kokoro` or `aidt-kokoro` + `model/model.int8.onnx`)
   const kokoroBin = existsSync(join(root, "aidt-kokoro")) ? "aidt-kokoro" : "futurelab-kokoro";
   return process.platform === "darwin" && process.arch === "arm64"
     && existsSync(join(root, kokoroBin)) && existsSync(join(root, "model", "model.int8.onnx"))
-    ? root : null;
+    ? { root, label: "Kokoro" } : null;
+}
+
+export function localSpeechEngine(resources: string): string | null {
+  return localSpeechEngineInfo(resources)?.root ?? null;
 }
 
 export function localSpeechText(input: unknown): string | null {

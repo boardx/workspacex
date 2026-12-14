@@ -10,6 +10,7 @@ describe("desktop model recommendations", () => {
   it("suggests the standard Qwen3.5 4B build for a 16 GiB Apple Silicon machine", () => {
     const result = recommendLocalModels(apple);
     expect(result.recommended?.model.ref).toBe("qwen3.5:4b");
+    expect(result.tightStorage).toBe(false);
     expect(result.models.find(row => row.model.ref.includes("9B-GGUF"))?.fit).toBe("memory");
     expect(result.models.find(row => row.model.ref === "qwen3.5:2b")?.fit).toBe("ready");
   });
@@ -17,13 +18,36 @@ describe("desktop model recommendations", () => {
   it("uses a conservative fallback on Windows with 8 GiB and excludes Apple-specific models", () => {
     const result = recommendLocalModels({ ...apple, platform: "win32", arch: "x64", memoryBytes: 8 * GiB });
     expect(result.recommended?.model.ref).toBe("qwen2.5:1.5b");
+    expect(result.tightStorage).toBe(false);
     expect(result.models.some(({ model }) => model.ref.includes("mlx"))).toBe(false);
   });
 
-  it("backs off to a smaller download on a nearly full disk", () => {
+  it("recommends Qwen3.5 4B on Windows with 16 GiB and ample disk while excluding MLX", () => {
+    const result = recommendLocalModels({ ...apple, platform: "win32", arch: "x64", memoryBytes: 16 * GiB });
+    expect(result.recommended?.model.ref).toBe("qwen3.5:4b");
+    expect(result.tightStorage).toBe(false);
+    expect(result.models.some(({ model }) => model.ref.includes("mlx"))).toBe(false);
+  });
+
+  it("backs off to a smaller download on a nearly full disk and flags tight storage", () => {
     const result = recommendLocalModels({ ...apple, freeDiskBytes: 5.5 * GiB });
     expect(result.recommended?.model.ref).toBe("qwen2.5:1.5b");
+    expect(result.tightStorage).toBe(true);
     expect(result.models.find(row => row.model.ref === "qwen3.5:4b")?.fit).toBe("disk");
+  });
+
+  it("flags tight storage without a recommendation when free space cannot fit even the smallest model", () => {
+    const result = recommendLocalModels({ ...apple, freeDiskBytes: 2 * GiB });
+    expect(result.recommended).toBeNull();
+    expect(result.tightStorage).toBe(true);
+    expect(result.models.every(row => row.fit === "disk" || row.fit === "memory")).toBe(true);
+  });
+
+  it("withholds a recommendation without flagging tight storage when memory is below every model minimum", () => {
+    const result = recommendLocalModels({ ...apple, memoryBytes: 4 * GiB, freeDiskBytes: 50 * GiB });
+    expect(result.recommended).toBeNull();
+    expect(result.tightStorage).toBe(false);
+    expect(result.models.every(row => row.fit === "memory")).toBe(true);
   });
 
   it("can still recommend an installed model when disk readings are missing or the disk is full", () => {

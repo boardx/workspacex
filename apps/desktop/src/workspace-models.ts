@@ -1,6 +1,7 @@
 import { app, BrowserWindow, dialog } from "electron";
 import { statfs } from "node:fs/promises";
 import { availableParallelism, cpus, totalmem } from "node:os";
+import { dirname } from "node:path";
 import { humanImportBytes, importModels, planImport, pullModelWithProgress, type RunningStack } from "@repo/local-runtime";
 import { isLocalModelReference, readModelSettings, saveModelSettings } from "./workspace-model-settings";
 import { recommendLocalModels, type LocalModelFit } from "./workspace-model-recommendations";
@@ -51,10 +52,34 @@ function modelPurpose(capability: ModelCapability | undefined): string {
   return capability ? modelCapabilityText[capability] : "正在确认用途…";
 }
 
-export function createWorkspaceModels(parent: BrowserWindow, stack: RunningStack, dataDir: string, speechReady: boolean) {
+export type SpeechEngineStatus = boolean | { available: boolean; label?: string };
+
+export async function readFreeDiskBytes(store: string): Promise<number | null> {
+  let current = store;
+  for (let depth = 0; depth < 8; depth += 1) {
+    try {
+      const { bavail, bsize } = await statfs(current);
+      if (Number.isFinite(bavail) && Number.isFinite(bsize) && bavail >= 0 && bsize > 0) {
+        return bavail * bsize;
+      }
+      return null;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException | null)?.code;
+      if (code !== "ENOENT") return null;
+      const parent = dirname(current);
+      if (parent === current) return null;
+      current = parent;
+    }
+  }
+  return null;
+}
+
+export function createWorkspaceModels(parent: BrowserWindow, stack: RunningStack, dataDir: string, speechEngine: SpeechEngineStatus) {
   const settings = readModelSettings(dataDir);
   const ollama = stack.urls.ollama;
   const store = stack.managedOllamaStore;
+  const speechEngineAvailable = typeof speechEngine === "boolean" ? speechEngine : speechEngine.available;
+  const speechEngineLabel = typeof speechEngine === "boolean" ? "Qwen3-TTS" : (speechEngine.label ?? "Qwen3-TTS");
   let panel: BrowserWindow | null = null;
   let installed: InstalledModel[] | null = null;
   const memoryBytes = totalmem();
@@ -141,20 +166,35 @@ export function createWorkspaceModels(parent: BrowserWindow, stack: RunningStack
       ? stack.chatModel
       : installed === null ? "暂时无法读取已安装模型" : "当前配置的模型未安装";
     const pending = canRestart();
-    const { recommended, models } = recommendations();
+    const { recommended, models, tightStorage } = recommendations();
     const recommendationNote = !ollama ? "本机 Ollama 就绪后可以下载。"
       : inventoryPending() ? (installed === null && status ? "暂时无法确认已安装模型，请刷新重试。" : "正在检查已安装模型及其用途…")
       : recommended?.installed ? "这款模型适合这台电脑，可从下方状态查看是否已启用。"
         : recommended && freeDiskBytes !== null
-          ? `适合 ${memory} 内存。下载后模型盘预计剩余 ${humanImportBytes(freeDiskBytes - recommended.model.downloadBytes)}。`
-          : freeDiskBytes === null ? "暂时无法确认模型盘空间。下载前请检查对应磁盘。"
-            : "本机资源偏紧。请查看列表里的内存和空间建议。";
+          ? (tightStorage
+            ? `当前模型盘空间较紧，优先推荐更轻量的模型以适配 ${memory} 内存。下载后模型盘预计剩余 ${humanImportBytes(freeDiskBytes - recommended.model.downloadBytes)}。`
+            : `适合 ${memory} 内存。下载后模型盘预计剩余 ${humanImportBytes(freeDiskBytes - recommended.model.downloadBytes)}。`)
+          : freeDiskBytes === null ? "暂时无法确认模型盘空间。下载前请检查对应磁盘，并参考下方内存与空间建议。"
+            : tightStorage ? "模型盘可用空间偏紧，暂不推荐直接下载。请查看下方列表里的空间建议或先释放磁盘空间。"
+              : "本机内存偏紧，暂不推荐直接下载。请查看下方列表里的内存建议。";
     const disk = freeDiskBytes === null ? "模型盘空间未知" : `模型盘剩余 ${humanImportBytes(freeDiskBytes)}`;
+    const speechOutput = speechEngineAvailable
+      ? `可用 · ${speechEngineLabel} 本机语音播报`
+      : "本机语音播报引擎未安装";
+    const missingVoiceParts = [
+      ...(!transcriptionAvailable ? ["本机转写"] : []),
+      ...(!chatAvailable ? ["聊天模型"] : []),
+      ...(!speechEngineAvailable ? ["语音播报引擎"] : []),
+    ];
+    const voiceDialogue = missingVoiceParts.length === 0
+      ? `可用 · 本机离线识别、对话与 ${speechEngineLabel} 语音播报`
+      : `需要${missingVoiceParts.join("、")}`;
     const state: ModelPanelState = {
       device: `${platform} · ${cpu} · ${availableParallelism()} 个可用逻辑核心 · 内存 ${memory} · ${disk}`,
       active,
       speechInput,
-      voiceDialogue: speechReady && transcriptionAvailable ? "可用 · 本机离线识别、对话与 Qwen3-TTS 语音播报" : "需要本机转写、聊天模型和语音播报引擎",
+      speechOutput,
+      voiceDialogue,
       status,
       canImport: store !== null && !busy,
       canRestart: pending && !busy,
@@ -205,9 +245,9 @@ export function createWorkspaceModels(parent: BrowserWindow, stack: RunningStack
   }
 
   async function refresh(): Promise<void> {
-    const hardwareCheck = store ? statfs(store).then(({ bavail, bsize }) => {
-      freeDiskBytes = bavail * bsize;
-    }).catch(() => { freeDiskBytes = null; }) : Promise.resolve();
+    const hardwareCheck = store ? readFreeDiskBytes(store).then((bytes) => {
+      freeDiskBytes = bytes;
+    }) : Promise.resolve();
     const speechCheck = (async () => {
       transcriptionAvailable = false;
       if (!stack.urls.asr) {
