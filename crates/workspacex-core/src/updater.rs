@@ -514,6 +514,7 @@ if [ -w "$TARGET_DIR" ]; then
     fallback_open
   fi
   xattr -cr "$NEW_APP" >/dev/null 2>&1 || true
+  codesign --force --deep --sign - "$NEW_APP" >/dev/null 2>&1 || true
 
   log "Quitting running WorkspaceX.app gracefully..."
   osascript -e 'tell application "WorkspaceX" to quit' >/dev/null 2>&1 || true
@@ -547,7 +548,7 @@ else
   pkill -f "WorkspaceX.app/Contents/MacOS/" >/dev/null 2>&1 || true
   pkill -f "workspacex-desktop-tauri" >/dev/null 2>&1 || true
   pkill -f "workspacex-core" >/dev/null 2>&1 || true
-  ADMIN_CMD="rm -rf '$NEW_APP' '$BACKUP_APP' && ditto '$SRC_APP' '$NEW_APP' && xattr -cr '$NEW_APP' && ( [ ! -d '$TARGET_APP' ] || mv '$TARGET_APP' '$BACKUP_APP' ) && mv '$NEW_APP' '$TARGET_APP' && rm -rf '$BACKUP_APP'"
+  ADMIN_CMD="rm -rf '$NEW_APP' '$BACKUP_APP' && ditto '$SRC_APP' '$NEW_APP' && xattr -cr '$NEW_APP' && ( codesign --force --deep --sign - '$NEW_APP' || true ) && ( [ ! -d '$TARGET_APP' ] || mv '$TARGET_APP' '$BACKUP_APP' ) && mv '$NEW_APP' '$TARGET_APP' && rm -rf '$BACKUP_APP'"
   if ! osascript -e "do shell script \"$ADMIN_CMD\" with administrator privileges" >> "$LOG" 2>&1; then
     log "Admin install cancelled or failed"
     fallback_open
