@@ -1,6 +1,6 @@
 import { PGlite } from "@electric-sql/pglite";
 import { describe, expect, it } from "vitest";
-import { SessionAwareQueryQueue } from "../src/pglite-queue";
+import { BackendMessageTracker, SessionAwareQueryQueue } from "../src/pglite-queue";
 
 // Frontend message builders (type + int32 length incl. itself + body).
 const enc = new TextEncoder();
@@ -139,5 +139,92 @@ describe("SessionAwareQueryQueue and Flush", () => {
     await other;
     expect(e.error).toBeUndefined();
     expect(s.types).toContain("Z");
+  });
+});
+
+describe("SessionAwareQueryQueue extended-query error resynchronization (#7988)", () => {
+  it("strips premature ReadyForQuery on Bind error, holds ownership until Sync, and releases cleanly on Sync", async () => {
+    const db = await PGlite.create();
+    const q = new SessionAwareQueryQueue(db);
+
+    const p = await send(q, 1, parse("", "SELECT $1::int"));
+    expect(p.types).toEqual(["1"]);
+
+    // PGlite emits 'E' + premature 'Z' on Bind error; the queue must strip 'Z' so the client
+    // waits for Sync and does not desynchronize on a second 'Z'.
+    const b = await send(q, 1, bind("", "", ["not-an-int"]));
+    expect(b.error).toMatch(/invalid input syntax/);
+    expect(b.types).toEqual(["E"]);
+
+    // Another client arriving before Sync must wait until handler 1's Sync completes.
+    let otherFinished = false;
+    const other = send(q, 2, query("select 1")).then((r) => { otherFinished = true; return r; });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(otherFinished).toBe(false);
+
+    const d = await send(q, 1, describe_("P", ""));
+    const e = await send(q, 1, execute(""));
+    expect(d.types).toEqual([]);
+    expect(e.types).toEqual([]);
+
+    const s = await send(q, 1, sync());
+    expect(s.types).toEqual(["Z"]);
+
+    const otherRes = await other;
+    expect(otherRes.error).toBeUndefined();
+    expect(otherRes.types).toContain("Z");
+  });
+
+  it("releases promptly after a failed unnamed Parse + Sync without waiting for ownerIdleMs", async () => {
+    const db = await PGlite.create();
+    const q = new SessionAwareQueryQueue(db);
+
+    const p = await send(q, 1, parse("", "SELECT * FROM nonexistent_table_7988 WHERE id = $1"));
+    expect(p.error).toMatch(/nonexistent_table_7988/);
+    expect(p.types).toEqual(["E"]);
+
+    const s = await send(q, 1, sync());
+    expect(s.types).toEqual(["Z"]);
+
+    const t0 = Date.now();
+    const other = await send(q, 2, query("select 1"));
+    expect(other.error).toBeUndefined();
+    expect(other.types).toContain("Z");
+    expect(Date.now() - t0).toBeLessThan(1000);
+  });
+
+  it("recovers via synthetic Sync if a client disconnects mid-extended-query-error before sending Sync", async () => {
+    const db = await PGlite.create();
+    const q = new SessionAwareQueryQueue(db);
+
+    const p = await send(q, 1, parse("", "SELECT * FROM missing_tbl_7988 WHERE id = $1"));
+    expect(p.types).toEqual(["E"]);
+    // Handler 1 disconnects without ever sending Sync; PGlite is in extended error-skip mode.
+    q.clearQueueForHandler(1);
+
+    // Handler 2 must still be able to run an extended query cleanly.
+    const p2 = await send(q, 2, parse("", "SELECT $1::int AS n"));
+    const b2 = await send(q, 2, bind("", "", ["7"]));
+    const e2 = await send(q, 2, execute(""));
+    const s2 = await send(q, 2, sync());
+    expect(p2.types).toEqual(["1"]);
+    expect(b2.types).toEqual(["2"]);
+    expect(e2.types).toEqual(["D", "C"]);
+    expect(s2.types).toEqual(["Z"]);
+  });
+
+  it("BackendMessageTracker.filter strips ReadyForQuery across arbitrary 1-byte chunk boundaries", () => {
+    const tracker = new BackendMessageTracker();
+    const errMsg = fe("E", cstr("SERROR"));
+    const readyMsg = fe("Z", enc.encode("I"));
+    const combined = cat(errMsg, readyMsg);
+    const out: Uint8Array[] = [];
+    for (let i = 0; i < combined.length; i++) {
+      const piece = tracker.filter(combined.subarray(i, i + 1), true);
+      if (piece.length > 0) out.push(piece);
+    }
+    expect(cat(...out)).toEqual(errMsg);
+    expect(tracker.sawError).toBe(true);
+    expect(tracker.lastCompleteType).toBe("E".charCodeAt(0));
   });
 });
