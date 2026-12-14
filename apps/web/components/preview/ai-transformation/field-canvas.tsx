@@ -50,16 +50,17 @@ function ReplayLab({ close }: { close:()=>void }) {
   </section>;
 }
 
-function downloadBoard(index:number,notes:FieldNotes) {
+function downloadBoard(index:number,notes:FieldNotes,scope:string) {
   const link = document.createElement("a");
-  link.href = URL.createObjectURL(new Blob([boardText(index,notes)],{type:"text/markdown;charset=utf-8"}));
-  link.download = boards[index]!.name + "-联合草稿.md";
+  link.href = URL.createObjectURL(new Blob([boardText(index,notes).replace("# ","# "+scope+" · ")],{type:"text/markdown;charset=utf-8"}));
+  link.download = scope+"-"+boards[index]!.name + "-联合草稿.md";
   link.click();
   setTimeout(()=>URL.revokeObjectURL(link.href),1500);
 }
 
 type Mode = "sample" | "edit" | "replay";
-export function FieldCanvas({index,choose,notes,update,goToSession}:{
+export function FieldCanvas({index,choose,notes,update,goToSession,scope}:{
+  scope:string;
   index:number; choose:(n:number)=>void; notes:FieldNotes; update:(notes:FieldNotes)=>void; goToSession:(n:number)=>void;
 }) {
   const [mode,setMode] = useState<Mode>("sample");
@@ -74,7 +75,7 @@ export function FieldCanvas({index,choose,notes,update,goToSession}:{
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h1 className="text-24 font-semibold sm:text-30">现场共创画布</h1>
-        <p className="mt-1 text-13 leading-6 text-muted-foreground">设计思维与 FDE 现场工程　·　问题不清从 A 开始，已有明确任务从 D 或 E 开始，接管演练直接选 G。</p>
+        <p className="mt-1 text-13 leading-6 text-muted-foreground"><span data-testid="field-scope" className="font-semibold text-brand-ink">{scope}画布</span>　·　设计思维与 FDE 现场工程　·　问题不清从 A 开始，已有明确任务从 D 或 E 开始，接管演练直接选 G。</p>
       </div>
       <Button variant={mode==="replay"?"primary":"outline"} data-testid="open-replay" aria-pressed={mode==="replay"}
         onClick={()=>setMode(mode==="replay"?"sample":"replay")}><Play className="size-4" />FDE 现场复演</Button>
@@ -98,7 +99,7 @@ export function FieldCanvas({index,choose,notes,update,goToSession}:{
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p data-testid="canvas-scope" className="text-13 leading-5 text-muted-foreground">
-          {editing ? "同页四种演示身份共用 · 已填 " + filled + "/6 格 · 刷新清空，请先导出。仅填模拟资料。" : "海岚精工　/　售后政策核对　/　虚构示例，独立于填写内容"}
+          {editing ? "本页各演示身份共用 · 已填 " + filled + "/6 格 · 刷新清空，请先导出。仅填模拟资料。" : "海岚精工　/　售后政策核对　/　虚构示例，独立于填写内容"}
         </p>
         <Button data-testid="canvas-help" aria-expanded={help} variant="ghost" onClick={()=>setHelp(!help)}>
           <BookOpen className="size-4" />主持提示{help?<ChevronUp className="size-4"/>:<ChevronDown className="size-4"/>}</Button>
@@ -142,7 +143,7 @@ export function FieldCanvas({index,choose,notes,update,goToSession}:{
     </>}
     {exporting && <Modal title={"导出「"+current.name+"」"} description="仅下载本张的共同填写内容到本机。不含案例、其他画布、演练或顾问个人草稿。" close={()=>setExporting(false)}>
       <p>已填 {filled} 格。空白项保留为待补充，导出不会改变评审结果。</p>
-      <Button data-testid="field-download" variant="primary" onClick={()=>{downloadBoard(index,notes);setExporting(false);}}>下载 Markdown</Button>
+      <Button data-testid="field-download" variant="primary" onClick={()=>{downloadBoard(index,notes,scope);setExporting(false);}}>下载 Markdown</Button>
     </Modal>}
   </div>;
 }

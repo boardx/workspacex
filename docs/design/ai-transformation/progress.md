@@ -7,3 +7,5 @@
 2026-12-14 · [#8286](https://github.com/boardx/workspacex/issues/8286)
 
 在 develop 的 3bc0817f7 上补充[设计思维与 FDE](field-guide.md)。对十项活动按需配置七张共创画布。通过七项单测与六条浏览器走查，覆盖合成回放、共填和顾问底稿分离。开发环境仍未配置协调网关，不变更 sprint 和签核。
+
+同一设计迭代按客户补充的使用者假设，将 FDE 设为默认工作台操作者，新增私人问题、按问题分隔的画布、复验和回执路径。最新验证见[验收记录](../../../phases/phase-01-run-a-project/ui-preview/ai-transformation/README.md)。

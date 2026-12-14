@@ -1,7 +1,5 @@
 # 设计交接
 
-先读[方法与第一天操作](method.md)，在 `/preview/ai-transformation?view=studio` 演练第三项和第七项。刷新会清除个人草稿，需先导出。设计与测试边界见[验收记录](../../../phases/phase-01-run-a-project/ui-preview/ai-transformation/README.md)。
+默认打开 `/preview/ai-transformation`，以 FDE 身份走查[现场工作流程](fde.md)。从 T17 复测开始，客户 IT 可退回或复跑，运营独立演练后再由 FDE 下载回执。T32 缺模拟日志，不能送复验。演练与真实放行分离。现场笔记、问题画布和项目画布的共享范围不同。
 
-后续落地优先验证一项委托跨组织邀请、明确版本共享、撤权与客户独立回读，再连接方法实例和真实试验。未接任何客户系统，未更改签核或功能状态。
-
-现场共创走查从 `/preview/ai-transformation?view=field` 开始。先用 D 演一次接手，再打开 FDE 现场复演比较 T17 的 v1、v2，换 T32 核对缺证。单页中四个身份共用联合输入，刷新前从当前画布导出。产品评审重点为是否可跳过不必要的工作坊、谁有权将结论摘录到交付版本、如何界定客户技术搭档的独立接管证据。
+[按需选用七张画布](field-guide.md)或直接进入 `?view=field`。从 `?view=studio&role=advisor` 体验组织诊断和价值测算。刷新前导出。未接客户系统、真实模型、线上签认或权限。证据见[浏览器记录](../../../phases/phase-01-run-a-project/ui-preview/ai-transformation/README.md)。

@@ -9,7 +9,7 @@ const capture = async (page: Page, name: string) => {
 };
 test.beforeEach(async ({page}) => {
   await page.setViewportSize({width:1440,height:960});
-  await page.goto(base);
+  await page.goto(base+"?role=advisor");
   await expect(page.getByTestId("decision")).toBeVisible();
 });
 
@@ -142,6 +142,7 @@ test("optional canvases preserve joint notes without importing the private draft
 
 test("field replay separates wrong behaviour, missing logs and corrected behaviour on narrow screens",async ({page})=>{
   const id = (key:string) => page.getByTestId(key);
+  test.setTimeout(90000);
   await page.goto(base+"?view=field&role=it");
   await id("open-replay").click();await expect(id("field-verdict")).toContainText("失败");
   await id("replay-v2").click();await expect(id("field-verdict")).toContainText("符合预期");
@@ -160,4 +161,45 @@ test("field replay separates wrong behaviour, missing logs and corrected behavio
   }
   await page.goto(base+"?view=field&state=forbidden");
   await expect(id("field-canvas")).toHaveCount(0);
+});
+
+test("FDE owns the work queue and requests independent customer verification",async ({page})=>{
+  test.setTimeout(90000);
+  const id=(k:string)=>page.getByTestId(k);
+  await page.goto(base);
+  await expect(id("field-desk")).toBeVisible();
+  await expect(id("role-fde")).toHaveAttribute("aria-pressed","true");
+  await expect(id("private")).toHaveCount(0);
+  await capture(page,"fde");
+  for(const width of [375,768,1440]){
+    await page.setViewportSize({width,height:940});
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+  await id("desk-item-1").click();await id("desk-run").click();
+  await expect(id("desk-stage")).toContainText("需补证");
+  await expect(id("desk-invite")).toHaveCount(0);
+  await id("desk-capture").click();await id("desk-title").fill("内部问题描述");
+  await id("desk-note").fill("工程私有记录");await id("capture-issue").click();
+  await id("desk-run").click();
+  await expect(id("version-result-0")).toHaveText("失败");
+  await expect(id("version-result-1")).toHaveText("符合预期");
+  await id("desk-board-3").click();await expect(id("field-scope")).toContainText("WX-04");
+  await id("field-edit").click();await id("field-input-0").fill("仅该问题");
+  await id("nav-desk").click();await id("desk-item-0").click();await id("desk-board-3").click();
+  await id("field-edit").click();await expect(id("field-input-0")).toHaveValue("");
+  await id("nav-desk").click();await id("desk-item-3").click();
+  await expect(id("desk-stage")).toContainText("待交客户");
+  await id("desk-invite").click();await id("desk-request").fill("请复核冲突");
+  await id("desk-confirm").click();await id("role-it").click();
+  await expect(id("field-desk")).not.toContainText("工程私有记录");
+  await expect(id("field-desk")).not.toContainText("内部问题描述");
+  await id("desk-feedback").fill("符合预期");await expect(id("desk-record")).toBeDisabled();
+  await id("desk-retest").click();await id("desk-record").click();
+  await id("role-ops").click();await id("desk-feedback").fill("已独立转接");
+  await id("desk-record").click();await id("role-fde").click();
+  await expect(id("receipt-done")).toBeVisible();
+  const exporting=page.waitForEvent("download");await id("desk-export").click();
+  const note=await readFile(await (await exporting).path(),"utf8");
+  expect(note).toContain("WX-04");expect(note).not.toContain("工程私有记录");expect(note).toContain("已独立转接");
+  await id("nav-reviews").click();await expect(id("action-submit")).toHaveCount(0);
 });

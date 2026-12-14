@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { ArrowLeft, BookMarked, PanelsTopLeft, Building2, Check, ChevronRight, ClipboardCheck, Compass, Flag,
   LayoutDashboard, ListChecks, LockKeyhole, Menu, Plus, Route, ShieldCheck, SlidersHorizontal, TrendingUp, X } from "lucide-react";
+import { FieldDesk } from "./field-desk";
+import { initialWork, workCode } from "./desk-model";
 import { FieldCanvas } from "./field-canvas";
 import type { FieldNotes } from "./fieldbook";
 import { Studio, type Worksheets } from "./studio";
@@ -20,7 +22,7 @@ const nav = [
   ["home","项目总览",LayoutDashboard], ["scenes","业务场景",Route], ["work","协作行动",ListChecks],
   ["reviews","评审交付",ClipboardCheck], ["value","运营价值",TrendingUp],
 ] as const;
-type View = "portfolio" | "charter" | "studio" | "field" | typeof nav[number][0];
+type View = "desk" | "portfolio" | "charter" | "studio" | "field" | typeof nav[number][0];
 type Overlay = "new" | "scene" | "private" | "team" | "tip" | "plan" | "states" | null;
 const examples: Record<PreviewState,string> = { default:"正常",loading:"加载中",empty:"空白项目",invalid:"校验失败",unavailable:"依赖失败",forbidden:"无权限",success:"成功" };
 
@@ -36,15 +38,18 @@ function StatePreview({ state, recover, add }: { state: PreviewState; recover: (
   </div>;
 }
 
-export function TransformationPreview({ initialRole = "advisor", initialState = "default", startInPortfolio = false, startInStudio = false, startInField = false }: {
+export function TransformationPreview({ initialRole = "fde", initialState = "default", startInPortfolio = false, startInStudio = false, startInField = false }: {
   initialRole?: Role; initialState?: PreviewState; startInPortfolio?: boolean; startInStudio?: boolean; startInField?: boolean;
 }) {
   const [role,setRole] = useState(initialRole);
   const [state,setState] = useState(initialState);
-  const [view,setView] = useState<View>(startInField ? "field" : startInStudio ? "studio" : startInPortfolio ? "portfolio" : "home");
+  const [view,setView] = useState<View>(startInField ? "field" : startInStudio ? "studio" : startInPortfolio ? "portfolio" : initialRole==="fde" ? "desk" : "home");
+  const [work,setWork] = useState(initialWork);
+  const [ticket,setTicket] = useState(0);
   const [sessionIndex,setSessionIndex] = useState(0);
   const [boardIndex,setBoardIndex] = useState(3);
-  const [fieldNotes,setFieldNotes] = useState<FieldNotes>({});
+  const [scope,setScope] = useState("项目");
+  const [fieldNotes,setFieldNotes] = useState<Record<string,FieldNotes>>({});
   const [sheets,setSheets] = useState<Worksheets>({});
   const [pilot,setPilot] = useState(initialPilot);
   const [modal,setModal] = useState<Overlay>(null);
@@ -79,10 +84,11 @@ export function TransformationPreview({ initialRole = "advisor", initialState = 
   }
   function asRole(r: Role) {
     setRole(r);setFlash("");setMenu(false);close();
-    if (selected?.state === "draft" && r !== "advisor") go("portfolio");
+    if (r==="fde" && view!=="field" && view!=="desk") go("desk");
+    else if (selected?.state === "draft" && r !== "advisor") go("portfolio");
   }
   function renderState(s: PreviewState) {
-    setState(s);go("home");
+    setState(s);go(role==="fde" ? "desk" : "home");
     if (s === "success") setFlash("演示已保存，双方可查看共同记录。");
   }
   function saveScene(s: Scene) {
@@ -104,11 +110,11 @@ export function TransformationPreview({ initialRole = "advisor", initialState = 
             {menu ? <X className="size-5" /> : <Menu className="size-5" />}</Button>
           <WorkspaceXWordmark className="h-10 w-auto dark:rounded-control dark:bg-primary dark:p-1" />
           <span className="hidden h-5 w-px bg-border sm:block" />
-          <span className="hidden max-w-40 truncate text-13 font-medium sm:block">{advisor ? "知行咨询" : allowed ? client : "客户空间"}</span>
+          <span className="hidden max-w-40 truncate text-13 font-medium sm:block">{advisor || role==="fde" ? "知行咨询" : allowed ? client : "客户空间"}</span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-12 text-muted-foreground">演示身份</span>
-          <div className="flex items-center gap-0.5 rounded-card bg-muted p-1" aria-label="切换演示身份" role="group">
+          <div className="flex flex-wrap items-center gap-0.5 rounded-card bg-muted p-1" aria-label="切换演示身份" role="group">
             {roles.map(r => <Button key={r} data-testid={"role-" + r} aria-pressed={r === role} variant="ghost" size="sm"
               className={cn("min-h-8 px-2 sm:px-3",r === role && "bg-card font-semibold text-card-foreground shadow-sm hover:bg-card")}
               onClick={() => asRole(r)}>{r === "advisor" ? "顾问" : people[r].title}</Button>)}
@@ -120,14 +126,17 @@ export function TransformationPreview({ initialRole = "advisor", initialState = 
       <aside className={cn("shrink-0 flex-col border-b border-border bg-panel p-4 lg:flex lg:w-56 lg:border-b-0 lg:border-r xl:w-60 xl:p-5", menu ? "flex" : "hidden")}>
         {allowed && !privateDraft && <>
           {!isolated && <Button variant="ghost" className="mb-4 justify-start px-2" data-testid="portfolio-nav" onClick={() => go("portfolio")}>
-            <ArrowLeft className="size-4" />{advisor ? "全部客户项目" : "我的转型计划"}</Button>}
+            <ArrowLeft className="size-4" />{advisor ? "全部客户项目" : role==="fde" ? "我的驻场项目" : "我的转型计划"}</Button>}
           {view !== "portfolio" && <div className="mb-5 flex items-center gap-2.5 px-2">
             <span className="rounded-card border border-border bg-card p-2 text-brand-ink"><Building2 className="size-5" /></span>
             <div className="min-w-0"><strong className="block truncate">{client}</strong>
               <span className="block truncate text-12 text-muted-foreground">{selected?.plan ?? mainProject.plan}</span>
             </div></div>}
           {!selected && <nav className="flex flex-col gap-1" aria-label="项目">
-            {view === "portfolio" ? <Button variant="ghost" data-testid="recent" className="justify-start px-2" onClick={() => go("home")}><BookMarked className="size-4" />售后服务 AI 转型</Button> :
+            {view!=="portfolio" && <Button variant="ghost" data-testid="nav-desk" aria-current={view==="desk"?"page":undefined}
+              className={cn("h-10 justify-start gap-3 px-3 text-14",view==="desk" && "bg-accent font-semibold text-accent-foreground hover:bg-accent")}
+              onClick={()=>go("desk")}><ClipboardCheck className="size-4"/>{role==="fde"?"今日驻场":"客户复验"}</Button>}
+            {view === "portfolio" ? <Button variant="ghost" data-testid="recent" className="justify-start px-2" onClick={() => go(role==="fde"?"desk":"home")}><BookMarked className="size-4" />售后服务 AI 转型</Button> :
               nav.map(([key,label,Icon]) => <Button key={key} variant="ghost" aria-current={view === key ? "page" : undefined} data-testid={"nav-" + key}
                 className={cn("h-10 justify-start gap-3 px-3 text-14",view === key && "bg-accent font-semibold text-accent-foreground hover:bg-accent")}
                 onClick={() => go(key)}><Icon className="size-4" />{label}</Button>)}
@@ -135,7 +144,7 @@ export function TransformationPreview({ initialRole = "advisor", initialState = 
           <div className="mt-6 flex flex-col gap-1 border-t border-border pt-4">
             {!selected && <Button variant="ghost" data-testid="guide" className={cn("justify-start gap-3 px-3", view === "studio" && "bg-accent text-accent-foreground")} onClick={() => go("studio")}><BookMarked className="size-4" />AI 转型咨询手册</Button>}
             {!selected && view !== "portfolio" && <Button data-testid="nav-field" variant="ghost"
-              className={cn("justify-start gap-3 px-3",view==="field" && "bg-accent text-accent-foreground")} onClick={()=>go("field")}>
+              className={cn("justify-start gap-3 px-3",view==="field" && "bg-accent text-accent-foreground")} onClick={()=>{setScope("项目");go("field");}}>
               <PanelsTopLeft className="size-4" />现场共创画布</Button>}
             {!selected && view !== "portfolio" && <Button data-testid="plan" variant="ghost" className="justify-start gap-3 px-3" onClick={() => setModal("plan")}><Compass className="size-4" />转型目标与范围</Button>}
             {advisor && <Button variant="ghost" className="justify-start gap-3 px-3" data-testid="private" onClick={() => setModal("private")}><LockKeyhole className="size-4" />顾问内部工作区</Button>}
@@ -154,9 +163,11 @@ export function TransformationPreview({ initialRole = "advisor", initialState = 
           <Button data-testid="hide-saved" variant="ghost" size="xs" aria-label="关闭提示" onClick={() => setFlash("")}><X className="size-4" /></Button>
         </div>}
         {!allowed || privateDraft ? <StatePreview state={privateDraft ? "forbidden" : state} recover={() => renderState("default")} add={() => setModal("scene")} /> :
-        view === "field" ? <FieldCanvas index={boardIndex} choose={setBoardIndex} notes={fieldNotes} update={setFieldNotes}
+        view === "desk" ? <FieldDesk key={role} role={role} items={work} update={setWork} index={ticket} pick={setTicket}
+          openBoard={(i,slot)=>{setScope(workCode(slot));setBoardIndex(i);go("field");}} openMethod={i=>{setSessionIndex(i);go("studio");}} /> :
+        view === "field" ? <FieldCanvas index={boardIndex} choose={setBoardIndex} scope={scope} notes={fieldNotes[scope]??{}} update={value=>setFieldNotes({...fieldNotes,[scope]:value})}
           goToSession={i=>{setSessionIndex(i);go("studio");}} /> :
-        view === "studio" ? <Studio key={role} index={sessionIndex} setIndex={setSessionIndex} openBoard={i=>{setBoardIndex(i);go("field");}} data={advisor ? sheets : {}} update={setSheets} advisor={advisor} advance={() => go("home")} /> :
+        view === "studio" ? <Studio key={role} index={sessionIndex} setIndex={setSessionIndex} openBoard={i=>{setScope("项目");setBoardIndex(i);go("field");}} data={advisor ? sheets : {}} update={setSheets} advisor={advisor} advance={() => go(role==="fde" ? "desk":"home")} /> :
         view === "portfolio" ? <Portfolio role={role} pilot={pilot} projects={advisor ? projects : projects.filter(p => p.client === mainProject.client)} select={choose}
           create={() => setModal("new")} privateSpace={() => setModal("private")} /> :
         selected ? <CharterView key={role + selected.id} project={selected} change={project => setProjects(projects.map(p => p.id === selected.id ? project : p))}
