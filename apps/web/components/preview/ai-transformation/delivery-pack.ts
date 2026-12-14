@@ -1,4 +1,5 @@
-import { industries, deliverables, functions } from "./industry-catalog";
+import { customerFor, fieldDetail, fileFor, limitFor, resultsFor, sectorChoices, sectorTitle } from "./sector-catalog";
+import { industries, functions } from "./industry-catalog";
 import { people, roles, type Role } from "./model";
 import { spec } from "./sop-catalog";
 import { list, planFor, problems, type Plan, type Task } from "./sop-model";
@@ -143,14 +144,19 @@ export type Brief={name:string;site:string;sector:number;ids:number[];manual:num
 export function defaultBrief():Brief{
   return {name:"金卡延迟退房",site:extension.company+" · 湖滨店",sector:lodging,ids:[...baseChoices[0]!.ids],manual:[],extra:{}};
 }
+export function briefFor(id:number):Brief{
+  const file=fileFor(id);
+  if(!file)return defaultBrief();
+  return {...defaultBrief(),sector:id,name:file.name,site:customerFor(id)+" · "+file.site};
+}
 export const asPlan=(b:Brief):Plan=>({industry:b.sector||undefined,ids:b.ids,tuning:{}});
 export function invalid(b:Brief,names:string[]=[]):string[]{
-  if(b.sector!==0 && !industries[b.sector-1])return ["选择已有行业。"];
+  if(!sectorChoices.includes(b.sector))return ["选择已有行业。"];
   const errs=problems(asPlan(b));
   if(!b.site.trim()||!b.name.trim())errs.push("填写项目名称与授权范围。");
   if(b.name.trim().length>36||b.site.trim().length>48)errs.push("名称最多 36 字，范围最多 48 字。");
   if(names.includes(b.name.trim()))errs.push("当前已有同名项目，请更换名称。");
-  if(b.sector && b.sector!==lodging&&!b.ids.includes(b.sector))errs.push("本行业的专项步骤未入选，请加入「"+spec(b.sector).name+"」或使用通用流程。");
+  if(b.sector && b.sector!==lodging&&!fileFor(b.sector)&&!b.ids.includes(b.sector))errs.push("本行业的专项步骤未入选，请加入「"+spec(b.sector).name+"」或使用通用流程。");
   return errs;
 }
 export type Member=Role|`seat-${number}`;
@@ -161,16 +167,26 @@ export const primary=(w:Member):w is Role=>roles.some(r=>r===w);
 export function titleFor(b:Brief,w:Member){
   if(w==="fde"||w==="advisor")return people[w].title;
   const i=roster.indexOf(w)-2;
-  return industries[b.sector-1]?.qs[i]?.role??(primary(w)?people[w].title:functions[i]+"代表");
+  return fileFor(b.sector)?.extra?.roles[i]??industries[b.sector-1]?.qs[i]?.role??(primary(w)?people[w].title:functions[i]+"代表");
 }
-export const phaseOutput=(b:Brief,n:number)=>deliverables[b.sector-1]?.[n-1]??spec(n).activity.output;
+export const phaseOutput=(b:Brief,n:number)=>resultsFor(b.sector)?.[n-1]??spec(n).activity.output;
 export type Work=Task & Detail & {witness:Member;custom:boolean;addition:string;reference:string};
 export function route(b:Brief):Work[]{
-  const sector=industries[b.sector-1];
-  return list(asPlan(b)).map(t=>{
+  const sector=industries[b.sector-1],file=fileFor(b.sector);
+  return list(asPlan(b)).map(original=>{
+    const staff=titleFor(b,seat(2));
+    const t={...original};
+    if(t.id==="09.2")t.method="顾问与 FDE 离场，客户主岗和替补分别独立排错、恢复和验证";
+    if(file||b.sector===lodging){
+      t.input=t.input.replace("客户投诉样本","现场问题样本").replace("工单编号","业务事件编号");
+      t.method=t.method.replace("坐席",staff).replace("正常单与异常单","正常和例外情境")
+        .replace("中位耗时、复开率与转接负荷","结果指标、异常率与人工复核负荷").replace("岗位、队列","岗位、任务");
+      t.gate=t.gate.replace("坐席",staff);
+      t.limit=t.limit.replace("坐席",staff).replace("慢单","耗时较长的样本");
+    }
     const focus=t.mod===b.sector;
     const adapter=focus?sector?.steps[t.index]:undefined;
-    const source=b.sector===lodging?hotel[t.id]:undefined;
+    const source=b.sector===lodging?hotel[t.id]:file?fieldDetail(file,t):undefined;
     const ix=sector?.qs.findIndex((q,i)=>q.slot===t.index+1&&!assigned[i])??-1;
     const person=source?.seat??(adapter&&ix>=0?ix:[2,6,9][t.index]!);
     const expert=adapter?sector?.qs[person]:undefined;
@@ -179,20 +195,20 @@ export function route(b:Brief):Work[]{
     const detail:Detail=source??{title:t.title,source:t.input,seat:person,act:expert?.fix??t.method,
       assist:t.ai,add,sample:expert?expert.fix+" "+expert.test:"",check:adapter?.gate??t.gate,
       failure:expert?.ask??t.rework};
-    const manual=b.manual.includes(t.mod)||(b.sector===lodging&&["09.2","09.3"].includes(t.id));
+    const manual=b.manual.includes(t.mod)||((b.sector===lodging||!!file)&&["09.2","09.3"].includes(t.id));
     return {...t,...detail,custom:!!source||!!adapter,witness:seat(person),manual,
-      fields:source&&!focus?t.fields+"、"+add:t.fields,reference,addition:b.extra[t.mod]?.trim()??"",
+      fields:source&&(!focus||file)?t.fields+"、"+add:t.fields,reference,addition:b.extra[t.mod]?.trim()??"",
       assist:manual?"本步关闭 AI，主责人按原始依据手工处理。":detail.assist,
-      limit:manual?"不调用模型，不生成建议，不参与判断或签认。":t.limit+(source&&!focus?"。酒店另禁"+extension.limit:"")};
+      limit:manual?"不调用模型，不生成建议，不参与判断或签认。":t.limit+(source&&!focus?"。本行业另禁"+limitFor(b.sector):"")};
   });
 }
 export function gateText(w:Work){
   return [...new Set([w.gate,w.check,w.addition].filter(Boolean))].join("。");
 }
-export const packVersion="1.0";
+export const packVersion="1.1";
 export function blueprint(b:Brief){
   const steps=route(b);
-  return {version:packVersion,industry:industries[b.sector-1]?.sector??"通用",description:"仅含方法与岗位。项目范围、材料、签认、人员和现场补充须重新确认。",
+  return {version:packVersion,industry:sectorTitle(b.sector),description:"仅含方法与岗位。项目范围、材料、签认、人员和现场补充须重新确认。",
     modules:b.ids.map(n=>({id:n,name:spec(n).name,requires:spec(n).requires,trigger:spec(n).trigger,output:phaseOutput(b,n),
       steps:steps.filter(w=>w.mod===n).map(w=>({id:w.id,title:w.title,input:w.input,method:w.method,fields:w.fields,output:w.output,
         owner:titleFor(b,w.owner),reviewer:titleFor(b,w.reviewer),contributor:titleFor(b,w.witness),task:w.act,ai:w.assist,limit:w.limit,

@@ -1,5 +1,11 @@
 # AI 转型项目设计预览与验证
 
+## 九个完整行业项目 · [#8286](https://github.com/boardx/workspacex/issues/8286)
+
+[行业决策与入口](../../../../docs/design/ai-transformation/sectors.md) ｜ [教育](sector-1440.png) ｜ [手机](sector-375.png) ｜ [零售异常](sector-retail.png) ｜ [跨境贸易](sector-trade.png) ｜ [制造复盘](sector-ledger.png)
+
+本轮沿用下方酒店测试，加上 `tests/consulting-sectors.test.ts`、`e2e/consulting-sectors.spec.ts`。在 375、768、1024、1280、1440 像素复查选项、对比度与页面宽度。单测覆盖 9 个行业的 4 种组合和撤权、停止、模板隔离。浏览器独立跑建项、普通情境对照、反例、盲演、回看与角色定位。离线附件单独交付，19 条断网用例包含 270 步从零接收到复盘，逐行业追加条件并演练一次 05.1 退回。模拟回执不代表客户实际同意。
+
 ## 酒店从建项到独立接管 · #8286
 
 [操作与行业规则](../../../../docs/design/ai-transformation/delivery.md) ｜ [实施路线图](../../../../docs/design/ai-transformation/delivery-implementation.md)

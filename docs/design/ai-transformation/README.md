@@ -1,5 +1,7 @@
 # WorkspaceX · 客户 AI 转型项目重设计
 
+[九个新增行业的完整项目](sectors.md)　通过 `?view=cases` 进入。教育、制造、实体零售、跨境贸易等九个项目与酒店共用交接流程。
+
 **从这里开始本次实施评审**　[酒店全流程与组合方法](delivery.md) ｜ [工程架构、验收用例与路线图](delivery-implementation.md)。使用 `?view=delivery` 进入交接现场，或 `?view=compose` 直接建项。
 
 > 产品与体验提案 · 2026 年 12 月 14 日 · [议题 #8279](https://github.com/boardx/workspacex/issues/8279) ｜ [设计思维与 FDE 现场工作指南](field-guide.md)

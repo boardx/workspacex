@@ -1,5 +1,7 @@
 # 设计进展
 
+2026-12-14 · [#8286](https://github.com/boardx/workspacex/issues/8286)　新增[九个完整项目](sectors.md)，含 270 个行业步骤。修订行业选择与模拟交接的联动，验证背景色可读性和撤权后无提示切换。离线 19 条路径通过，含九次从零开始的全程交接。
+
 2026-12-14 · [#8286](https://github.com/boardx/workspacex/issues/8286)　酒店全程版本复用现有步骤号与交接状态机，增加行业步骤、十二种参与身份、分段示范和四套组合。31 项单元测试、23 条浏览器路径通过。包括从零建项后逐步独立验收三十步。参见[实施输入](delivery-implementation.md)。未接入真实酒店系统、身份、模型或持久化。
 
 2026-12-14 · [#8279](https://github.com/boardx/workspacex/issues/8279)

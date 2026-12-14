@@ -1,5 +1,5 @@
 import { advance, inputsFor, type Case } from "./sop-model";
-import { asPlan, defaultBrief, invalid, lodging, primary, route, titleFor, type Brief, type Member, type Work } from "./delivery-pack";
+import { asPlan, briefFor, invalid, lodging, primary, route, titleFor, type Brief, type Member, type Work } from "./delivery-pack";
 
 export type Receipt={id:string;seq:number;kind:"补充"|"提交"|"接收"|"退回"|"停止";actor:Member;body:string};
 export type Delivery={brief:Brief;data:Case;trail:Receipt[];fixture?:boolean};
@@ -34,8 +34,9 @@ export function change(d:Delivery,actor:Member,a:Command):Delivery{
   return {...d,data,trail:[...d.trail,add(labels[a.kind],message)]};
 }
 // Example receipts are built only in the named fictional rehearsal, never in a new project.
-export function demo(through=12):Delivery{
-  let d=start({...defaultBrief(),name:"延迟退房 · 示范项目"},"fde")!;
+export function demo(through=12,sector=lodging):Delivery{
+  const brief=briefFor(sector);
+  let d=start({...brief,name:brief.name+" · 示范项目"},"fde")!;
   for(const w of route(d.brief).slice(0,through)){
     const send=(actor:Member,a:Omit<Command,"id"|"seq">)=>{
       d=change(d,actor,{...a,id:w.id,seq:serial(d,w.id)});
@@ -67,7 +68,7 @@ export function exportLog(d:Delivery,actor:Member){
   const name=(k:Member)=>titleFor(d.brief,k);
   const rows=route(d.brief);
   return ["# "+d.brief.name+" · 联合交接簿",d.brief.site+"　"+after(d),
-    "模拟记录，未连接酒店系统，不构成真实授权。未提交草稿不在其中。",...rows.flatMap(w=>{
+    "模拟记录，未连接客户系统，不构成真实授权。未提交草稿不在其中。",...rows.flatMap(w=>{
       const records=d.trail.filter(e=>e.id===w.id);
       return ["## "+w.id+" "+w.title+"　"+w.output,
         name(w.owner)+" → "+name(w.reviewer)+"　"+name(w.witness)+" 协作",

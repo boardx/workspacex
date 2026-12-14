@@ -6,14 +6,14 @@ function cmd(d:Delivery,kind:Command["kind"],message="有依据"):Command{
  const id=nextStep(d)!.id;
  return {id,kind,seq:serial(d,id),message,proof:"T1",checked:true};
 }
-test("通用及十个行业均保留三十步、独立验收与项目边界",()=>{
- for(let sector=0;sector<=10;sector++){
+test("通用及十二个行业均保留三十步、独立验收与项目边界",()=>{
+ for(let sector=0;sector<=12;sector++){
    const b={...defaultBrief(),sector};
    expect(invalid(b)).toEqual([]);
    expect(new Set(roster.map(m=>titleFor(b,m))).size).toBe(12);
    const rows=route(b);
    expect(rows).toHaveLength(30);
-   expect(rows.filter(w=>w.custom)).toHaveLength(sector===5?30:sector?3:0);
+   expect(rows.filter(w=>w.custom)).toHaveLength([2,10].includes(sector)?3:sector?30:0);
    expect(rows.every(w=>w.owner!==w.reviewer&&w.owner!==w.witness&&w.reviewer!==w.witness&&w.check&&w.output&&w.input&&w.limit)).toBe(true);
  }
 });
@@ -23,7 +23,8 @@ test("四种组合、缺依赖、越权建项、重名与空白方法模板",()=
  expect(start(b,"ops")).toBeUndefined();
  expect(start(b,"fde",[b.name])).toBeUndefined();
  expect(start({...b,ids:[1,5]},"fde")).toBeUndefined();
- expect(start({...b,sector:8,ids:[1,2,4]},"fde")).toBeUndefined();
+ expect(start({...b,sector:8,ids:[1,2,4]},"fde")?.trail).toEqual([]);
+ expect(start({...b,sector:10,ids:[1,2,4]},"fde")).toBeUndefined();
  const plan=JSON.stringify(blueprint(b));
  for(const v of [b.site,b.name,b.extra[5],"沈知远","回执代码"])expect(plan).not.toContain(v);
  expect(route(b).filter(w=>w.mod===5||w.id==="09.2"||w.id==="09.3").every(w=>w.manual)).toBe(true);

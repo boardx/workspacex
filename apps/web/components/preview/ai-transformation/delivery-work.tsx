@@ -1,3 +1,5 @@
+import { fileFor } from "./sector-catalog";
+import type { Dossier } from "./sector-material";
 import { useState, type ReactNode } from "react";
 import { ArrowRight, Check, ChevronRight, CircleCheck, CornerDownRight, Download, FileText, Info, LockKeyhole, RotateCcw, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -44,12 +46,23 @@ function HotelEvidence(){
     <p>{issue?"先问前台，如果经理正在巡楼，谁来判断？谁在五分钟内给客人回电？":"条款与房态一致，前台核实后按原流程处理。不要把所有申请都转给经理。"}</p>
   </div>;
 }
+function FieldEvidence({file}:{file:Dossier}){
+  const [issue,set]=useState(true);
+  const [title,a,b,question,normal]=file.focus;
+  return <div className="hx-ticket" data-testid="hx-evidence">
+    <div className="hx-split"><b>{file.code} · {issue?title:"普通情境"}</b>
+      <button data-testid="hx-swap" onClick={()=>set(!issue)}><RotateCcw/>{issue?"对照普通情境":"重看冲突"}</button></div>
+    {issue&&<div className="hx-pair"><div><strong>{a}</strong></div><div><strong>{b}</strong></div></div>}
+    <p>{issue?question:normal}</p>
+  </div>;
+}
 export function Scene(f:Focus){
   const {d,w,who,look,as}=f,b=d.brief;
   const [tab,swap]=useState(0);
   const [showAI,reveal]=useState(false);
   function findAi(){swap(0);requestAnimationFrame(()=>document.getElementById("hx-machine")?.scrollIntoView({block:"center"}))}
   const stage=spec(w.mod);
+  const file=fileFor(b.sector);
   const focus=b.sector===lodging&&w.id==="05.1";
   return <section className="hx-main" data-testid="hx-scene">
     <div className="hx-split"><CardLabel>{w.id}　/　{stage.name}　·　{w.hours} 人时</CardLabel>
@@ -68,7 +81,7 @@ export function Scene(f:Focus){
       {["如何协作","输入与验收","方法与画布","交接记录"].map((l,i)=><button key={l} data-testid={"hx-tab-"+i} aria-pressed={tab===i} onClick={()=>swap(i)}>{l}</button>)}
     </div>
     {tab===0?<div className="hx-body">
-      {focus?<HotelEvidence/>:<div className="hx-source"><FileText/><div><small>本步输入</small><b>{w.source}</b></div></div>}
+      {focus?<HotelEvidence/>:file&&w.id==="05.1"?<FieldEvidence file={file}/>:<div className="hx-source"><FileText/><div><small>本步输入</small><b>{w.source}</b></div></div>}
       <div className="hx-line"><Portrait b={b} id={w.witness}/><div><h3>{titleFor(b,w.witness)} · 先说事实</h3><p>{w.act}</p></div></div>
       <div className="hx-line"><Portrait b={b} id={w.owner}/><div><h3>{titleFor(b,w.owner)} · 主责</h3><p>{w.method}</p></div></div>
       <div id="hx-machine" className="hx-line hx-machine" data-testid="hx-ai"><span className="hx-aiicon"><Sparkles/></span>
@@ -156,7 +169,7 @@ export function ActionBox(f:Focus&{draft:Draft;save:(x:Draft)=>void;send:(x:Comm
     <h3><CircleCheck/>验收要看什么</h3><p>{w.check}</p>{w.addition&&<p>{w.addition}</p>}
     <small><LockKeyhole/>仅模拟该身份的工作。刷新前请导出。</small>
     {review&&<Modal title={review==="consult"?"将补充交给主责人":review==="offer"?"确认提交给"+titleFor(b,w.reviewer):bad?"退回并保留原版":review==="stop"?"终止本次试点":"确认独立验收 "+w.id+" · r"+seq}
-      description={review==="stop"?"终止后当前项目无法继续放行。仅影响本次演练。":bad?"原稿与异议留在交接簿。下一版须重新提交。":writing?"提交后团队可以查阅摘要。不得输入住客资料或凭据。":w.id==="09.1"?"接收后模拟撤销 FDE 与顾问访问，余下工作仅酒店团队可做。":"只影响本项目本版，不会向客人发送消息或更改酒店系统。"}
+      description={review==="stop"?"终止后当前项目无法继续放行。仅影响本次演练。":bad?"原稿与异议留在交接簿。下一版须重新提交。":writing?"提交后团队可以查阅摘要。不得输入个人资料或凭据。":w.id==="09.1"?"接收后模拟撤销 FDE 与顾问访问，余下工作仅客户团队可做。":"只影响本项目本版，不会对外发送消息或修改客户系统。"}
       close={()=>{setReview(undefined);verify(false);assure(false);comment("")}}>
       {writing?<p>{draft.proof}　{draft.note}</p>:<>
         <Textarea data-testid="hx-reason" aria-label="复核记录" maxLength={320} value={remark} placeholder={defaults} onChange={e=>comment(e.target.value)}/>
