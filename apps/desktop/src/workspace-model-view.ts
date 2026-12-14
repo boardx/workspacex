@@ -58,6 +58,7 @@ export const modelPage = "data:text/html;charset=utf-8," + encodeURIComponent(`<
 <dl>
   <div><dt>本机对话</dt><dd id="active">正在读取模型…</dd></div>
   <div><dt>语音转文字</dt><dd id="speech-input">正在检查本机转写…</dd></div>
+  <div><dt>语音播报</dt><dd id="speech-output">正在检查本机语音播报…</dd></div>
   <div><dt>本机语音对话</dt><dd id="voice-dialogue">正在检查…</dd></div>
 </dl>
 <section id="activation" hidden aria-label="待启用的模型">
@@ -90,6 +91,7 @@ export interface ModelPanelState {
   device: string;
   active: string;
   speechInput: string;
+  speechOutput: string;
   voiceDialogue: string;
   status: string;
   canImport: boolean;
@@ -107,6 +109,7 @@ export function modelPanelScript(state: ModelPanelState): string {
     document.getElementById("device").textContent = state.device;
     document.getElementById("active").textContent = state.active;
     document.getElementById("speech-input").textContent = state.speechInput;
+    document.getElementById("speech-output").textContent = state.speechOutput;
     document.getElementById("voice-dialogue").textContent = state.voiceDialogue;
     document.getElementById("status").textContent = state.status;
     document.getElementById("recommendation-note").textContent = state.recommendationNote;

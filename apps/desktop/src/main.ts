@@ -32,7 +32,7 @@ import {
   OPEN_LOCAL_MODELS,
   SPEAK_LOCALLY,
 } from "./workspace-model-navigation";
-import { localSpeechEngine, localSpeechText, synthesizeLocalSpeech } from "./workspace-local-speech";
+import { localSpeechEngineInfo, localSpeechText, synthesizeLocalSpeech } from "./workspace-local-speech";
 import { progressState, STARTUP_STEPS } from "./startup-progress";
 
 let stack: RunningStack | null = null;
@@ -465,7 +465,8 @@ async function boot(): Promise<void> {
   });
   const localWindow = win;
   const localWebUrl = stack.urls.web;
-  const speechRoot = app.isPackaged ? localSpeechEngine(process.resourcesPath) : null;
+  const speechEngine = app.isPackaged ? localSpeechEngineInfo(process.resourcesPath) : null;
+  const speechRoot = speechEngine?.root ?? null;
   const speechReady = speechRoot !== null && stack.urls.asr !== null
     && stack.capabilities.some((capability) => capability.id === "chat-model" && capability.available);
   let speechRequest: AbortController | null = null;
@@ -474,7 +475,10 @@ async function boot(): Promise<void> {
     return frame !== null && event.sender === localWindow.webContents
       && frame === event.sender.mainFrame && isLocalModelWindowOrigin(frame.url, localWebUrl);
   };
-  const openModels = createWorkspaceModels(localWindow, stack, dataDir, speechReady);
+  const openModels = createWorkspaceModels(localWindow, stack, dataDir, {
+    available: speechEngine !== null,
+    label: speechEngine?.label,
+  });
   ipcMain.handle(OPEN_LOCAL_MODELS, (event) => {
     if (!trustedLocalPage(event)) return false;
     openModels();
