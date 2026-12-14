@@ -108,6 +108,7 @@ async fn gateway_serves_static_spa_proxies_http_ws_and_checks_updates() {
         static_web_dir: Some(temp_dir.clone()),
         update_manifest_url: format!("http://127.0.0.1:{}/latest.json", api_addr.port()),
         app_version: "0.3.14".to_string(),
+        knowledge_db_path: Some(std::path::PathBuf::from(":memory:")),
         ..CoreConfig::default()
     };
     let gw = start_gateway(cfg).await.expect("gateway should start");
@@ -547,6 +548,7 @@ async fn dual_upstream_routes_all_seven_api_ws_paths_to_api_and_keeps_web_routes
         api_upstream: format!("http://127.0.0.1:{}", api_addr.port()),
         web_upstream: Some(format!("http://127.0.0.1:{}", web_addr.port())),
         static_web_dir: None,
+        knowledge_db_path: Some(std::path::PathBuf::from(":memory:")),
         ..CoreConfig::default()
     };
     let gw = start_gateway(cfg).await.expect("gateway should start");
@@ -621,4 +623,112 @@ async fn dual_upstream_routes_all_seven_api_ws_paths_to_api_and_keeps_web_routes
     gw.shutdown().await;
     api_task.abort();
     web_task.abort();
+}
+
+#[tokio::test]
+async fn knowledge_store_persists_across_gateway_restart_and_fails_closed_on_invalid_path() {
+    let base_dir = std::env::temp_dir().join(format!(
+        "wsx-core-knowledge-restart-{}",
+        std::process::id()
+    ));
+    let _ = fs::remove_dir_all(&base_dir);
+    let db_path = base_dir.join("knowledge.sqlite");
+
+    // 1. Start gateway #1 with persistent DB path and ingest a record.
+    let cfg1 = CoreConfig {
+        bind_host: "127.0.0.1".to_string(),
+        bind_port: 0,
+        knowledge_db_path: Some(db_path.clone()),
+        ..CoreConfig::default()
+    };
+    let gw1 = start_gateway(cfg1).await.expect("gateway #1 should start");
+    let client = reqwest::Client::new();
+
+    let ingest_res: Value = client
+        .post(format!("{}/v1/knowledge/ingest", gw1.url))
+        .json(&json!({
+            "id": "ev-restart-1",
+            "sourceId": "note-42",
+            "modality": "text",
+            "content": "Rust SQLite persistence survives restart",
+            "vector": [1.0, 0.0]
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(ingest_res["ok"], true);
+
+    let stats1: Value = client
+        .get(format!("{}/v1/knowledge/stats", gw1.url))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(stats1["storageMode"], "file");
+    assert_eq!(stats1["evidenceCount"], 1);
+    gw1.shutdown().await;
+
+    // 2. Restart gateway #2 pointing at the same DB file and verify the record still exists.
+    let cfg2 = CoreConfig {
+        bind_host: "127.0.0.1".to_string(),
+        bind_port: 0,
+        knowledge_db_path: Some(db_path.clone()),
+        ..CoreConfig::default()
+    };
+    let gw2 = start_gateway(cfg2).await.expect("gateway #2 should start");
+    let stats2: Value = client
+        .get(format!("{}/v1/knowledge/stats", gw2.url))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(stats2["storageMode"], "file");
+    assert_eq!(stats2["evidenceCount"], 1);
+
+    let search2: Value = client
+        .post(format!("{}/v1/knowledge/search", gw2.url))
+        .json(&json!({
+            "queryText": "survives restart",
+            "queryVector": [1.0, 0.0],
+            "topK": 5
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(search2["ok"], true);
+    assert_eq!(search2["hits"][0]["id"], "ev-restart-1");
+    gw2.shutdown().await;
+
+    // 3. Invalid DB path (parent is a regular file) must fail closed, never fall back to memory.
+    let blocking_file = base_dir.join("blocking-file");
+    fs::write(&blocking_file, b"not-a-directory").unwrap();
+    let cfg_bad = CoreConfig {
+        bind_host: "127.0.0.1".to_string(),
+        bind_port: 0,
+        knowledge_db_path: Some(blocking_file.join("knowledge.sqlite")),
+        ..CoreConfig::default()
+    };
+    let err = match start_gateway(cfg_bad).await {
+        Ok(gw) => {
+            gw.shutdown().await;
+            panic!("gateway must fail closed when knowledge DB path cannot be opened");
+        }
+        Err(e) => e,
+    };
+    assert!(
+        err.to_string().contains("fail-closed"),
+        "expected fail-closed error, got: {err}"
+    );
+
+    let _ = fs::remove_dir_all(&base_dir);
 }

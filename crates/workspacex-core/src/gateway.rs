@@ -913,13 +913,23 @@ pub async fn start_gateway(config: CoreConfig) -> io::Result<GatewayHandle> {
         .build()
         .map_err(io::Error::other)?;
 
-    let knowledge = std::env::var("WORKSPACEX_KNOWLEDGE_DB")
+    let env_knowledge_path = std::env::var("WORKSPACEX_KNOWLEDGE_DB")
         .ok()
-        .filter(|s| !s.trim().is_empty())
-        .and_then(|p| LocalKnowledgeStore::open_file(std::path::Path::new(&p)).ok())
-        .or_else(|| LocalKnowledgeStore::open_in_memory().ok())
-        .map(Arc::new)
-        .ok_or_else(|| io::Error::other("failed to initialize local SQLite knowledge store"))?;
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .map(std::path::PathBuf::from);
+    let configured_knowledge_path = config.knowledge_db_path.clone().or(env_knowledge_path);
+    let default_knowledge_path = crate::config::default_knowledge_db_path();
+    let knowledge = LocalKnowledgeStore::open_configured(
+        configured_knowledge_path.as_deref(),
+        &default_knowledge_path,
+    )
+    .map(Arc::new)
+    .map_err(|err| {
+        io::Error::other(format!(
+            "failed to initialize persistent local SQLite knowledge store (fail-closed, no silent in-memory fallback): {err}"
+        ))
+    })?;
 
     let hw_profile = crate::runtime_v2::detect_hardware_profile();
     let memory = Arc::new(MemoryManager::for_tier(&hw_profile.tier));
