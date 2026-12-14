@@ -1,4 +1,5 @@
 use std::fs;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
@@ -11,7 +12,15 @@ use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
 use tokio_tungstenite::tungstenite::Message as TungMsg;
+use uuid::Uuid;
 use workspacex_core::{start_gateway, CoreConfig, ManagedProcess, ProcessSpec};
+
+fn isolated_test_policy_path(tag: &str) -> PathBuf {
+    std::env::temp_dir().join(format!(
+        "wsx-gw-test-policy-{tag}-{}.json",
+        Uuid::new_v4().simple()
+    ))
+}
 
 #[tokio::test]
 async fn gateway_serves_static_spa_proxies_http_ws_and_checks_updates() {
@@ -109,6 +118,7 @@ async fn gateway_serves_static_spa_proxies_http_ws_and_checks_updates() {
         update_manifest_url: format!("http://127.0.0.1:{}/latest.json", api_addr.port()),
         app_version: "0.3.14".to_string(),
         knowledge_db_path: Some(std::path::PathBuf::from(":memory:")),
+        policy_path: Some(isolated_test_policy_path("spa")),
         ..CoreConfig::default()
     };
     let gw = start_gateway(cfg).await.expect("gateway should start");
@@ -355,6 +365,8 @@ async fn unified_execution_router_enforces_local_only_hybrid_and_private_policie
         cloud_base_url: Some(cloud_url.clone()),
         cloud_api_key: Some("sk-secret-do-not-leak".to_string()),
         private_ai_base_url: Some(private_url.clone()),
+        knowledge_db_path: Some(PathBuf::from(":memory:")),
+        policy_path: Some(isolated_test_policy_path("router-broken")),
         ..CoreConfig::default()
     })
     .await
@@ -364,6 +376,8 @@ async fn unified_execution_router_enforces_local_only_hybrid_and_private_policie
     let gw_healthy = start_gateway(CoreConfig {
         ollama_base_url: Some(format!("http://127.0.0.1:{local_ok_port}")),
         cloud_base_url: Some(cloud_url.clone()),
+        knowledge_db_path: Some(PathBuf::from(":memory:")),
+        policy_path: Some(isolated_test_policy_path("router-healthy")),
         ..CoreConfig::default()
     })
     .await
@@ -549,6 +563,7 @@ async fn dual_upstream_routes_all_seven_api_ws_paths_to_api_and_keeps_web_routes
         web_upstream: Some(format!("http://127.0.0.1:{}", web_addr.port())),
         static_web_dir: None,
         knowledge_db_path: Some(std::path::PathBuf::from(":memory:")),
+        policy_path: Some(isolated_test_policy_path("dual-ws")),
         ..CoreConfig::default()
     };
     let gw = start_gateway(cfg).await.expect("gateway should start");
@@ -639,6 +654,7 @@ async fn knowledge_store_persists_across_gateway_restart_and_fails_closed_on_inv
         bind_host: "127.0.0.1".to_string(),
         bind_port: 0,
         knowledge_db_path: Some(db_path.clone()),
+        policy_path: Some(base_dir.join("model-routing.json")),
         ..CoreConfig::default()
     };
     let gw1 = start_gateway(cfg1).await.expect("gateway #1 should start");
@@ -678,6 +694,7 @@ async fn knowledge_store_persists_across_gateway_restart_and_fails_closed_on_inv
         bind_host: "127.0.0.1".to_string(),
         bind_port: 0,
         knowledge_db_path: Some(db_path.clone()),
+        policy_path: Some(base_dir.join("model-routing.json")),
         ..CoreConfig::default()
     };
     let gw2 = start_gateway(cfg2).await.expect("gateway #2 should start");
@@ -716,6 +733,7 @@ async fn knowledge_store_persists_across_gateway_restart_and_fails_closed_on_inv
         bind_host: "127.0.0.1".to_string(),
         bind_port: 0,
         knowledge_db_path: Some(blocking_file.join("knowledge.sqlite")),
+        policy_path: Some(base_dir.join("model-routing.json")),
         ..CoreConfig::default()
     };
     let err = match start_gateway(cfg_bad).await {
@@ -910,6 +928,7 @@ async fn rust_readonly_canvas_templates_enforces_auth_org_team_scope_and_contrac
         bind_host: "127.0.0.1".to_string(),
         bind_port: 0,
         knowledge_db_path: Some(std::path::PathBuf::from(":memory:")),
+        policy_path: Some(isolated_test_policy_path("canvas-templates")),
         ..CoreConfig::default()
     };
     let gw = start_gateway_with_template_store(cfg, store)
@@ -1051,6 +1070,7 @@ async fn gateway_mounts_aidt_studio_static_and_proxies_aidt_engine_http_and_ws()
         bind_host: "127.0.0.1".to_string(),
         bind_port: 0,
         knowledge_db_path: Some(std::path::PathBuf::from(":memory:")),
+        policy_path: Some(isolated_test_policy_path("aidt-unconfigured")),
         ..CoreConfig::default()
     })
     .await
@@ -1139,6 +1159,7 @@ async fn gateway_mounts_aidt_studio_static_and_proxies_aidt_engine_http_and_ws()
         aidt_upstream: Some(format!("http://127.0.0.1:{}", aidt_addr.port())),
         aidt_static_dir: Some(aidt_dir.clone()),
         knowledge_db_path: Some(std::path::PathBuf::from(":memory:")),
+        policy_path: Some(isolated_test_policy_path("aidt-configured")),
         ..CoreConfig::default()
     })
     .await

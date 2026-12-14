@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { createDefaultPolicyForPreset } from "@repo/contracts/runtime-execution";
 import { createWebRuntimeExecutor } from "../lib/runtime-executor";
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -95,5 +96,58 @@ describe("WebRuntimeExecutor", () => {
     expect(res.output?.embedding).toEqual([0.5, 0.25]);
     expect(res.provenance?.actualTarget).toBe("cloud");
     expect(res.provenance?.fallbackTriggered).toBe(false);
+  });
+
+  it("enforces privacy lock and monthly budget auto-downgrade when policy is attached", async () => {
+    const base = createDefaultPolicyForPreset("hybrid-flagship");
+    const fetchMock = vi.fn<typeof fetch>(async (url, init) => {
+      expect(String(url)).toBe("http://127.0.0.1:17420/v1/runtime/execute");
+      const sent = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      expect(sent.executionMode).toBe("local-only");
+      return jsonResponse({
+        ok: true,
+        capability: "text.structure",
+        output: { text: "local-safe" },
+        provenance: {
+          timestamp: "1734114000",
+          executionMode: "local-only",
+          actualTarget: "local",
+          fallbackTriggered: false,
+          cloudAuthorized: false,
+          modelId: "qwen3.5:9b",
+          modelVersion: "2.0",
+          backend: "ollama",
+        },
+        latencyMs: 9,
+      });
+    });
+
+    const executor = createWebRuntimeExecutor({
+      localGatewayUrl: "http://127.0.0.1:17420",
+      cloudEndpoint: "https://api.workspacex.cn",
+      policy: base,
+      fetchImpl: fetchMock,
+    });
+
+    const locked = await executor.execute({
+      capability: "text.structure",
+      hasLocalAttachment: true,
+      input: { prompt: "secret attachment" },
+    });
+    expect(locked.ok).toBe(true);
+    expect(locked.provenance?.privacyLocked).toBe(true);
+    expect(locked.provenance?.actualTarget).toBe("local");
+
+    executor.setPolicy({
+      ...base,
+      budget: { ...base.budget, limitTokens: 500, usedTokens: 500, autoDowngradeToLocal: true },
+    });
+    const downgraded = await executor.execute({
+      capability: "chat.reasoning",
+      input: { prompt: "reason locally" },
+    });
+    expect(downgraded.ok).toBe(true);
+    expect(downgraded.provenance?.budgetDowngraded).toBe(true);
+    expect(downgraded.provenance?.costTier).toBe("free");
   });
 });

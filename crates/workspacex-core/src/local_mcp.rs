@@ -22,6 +22,7 @@ pub struct LocalMcpToolDescriptor {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LocalMcpInvokeRequest {
+    #[serde(alias = "name", alias = "tool_name")]
     pub tool_name: String,
     #[serde(default)]
     pub arguments: Value,
@@ -321,5 +322,22 @@ mod tests {
             unknown.error_code.as_deref(),
             Some("MCP_TOOL_NOT_IN_LOCAL_SANDBOX")
         );
+    }
+
+    #[test]
+    fn request_accepts_both_tool_name_and_name_alias() {
+        let by_tool_name: LocalMcpInvokeRequest = serde_json::from_value(json!({
+            "toolName": "wx_local_knowledge_search",
+            "arguments": { "query": "hello" }
+        }))
+        .unwrap();
+        assert_eq!(by_tool_name.tool_name, "wx_local_knowledge_search");
+
+        let by_name: LocalMcpInvokeRequest = serde_json::from_value(json!({
+            "name": "wx_local_board_read",
+            "arguments": { "boardId": "b1" }
+        }))
+        .unwrap();
+        assert_eq!(by_name.tool_name, "wx_local_board_read");
     }
 }

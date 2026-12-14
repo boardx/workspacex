@@ -17,8 +17,17 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input';
 import { ApiError } from '@/lib/api-client';
 import * as api from '@/lib/live-whiteboard';
+import {
+  createGuestWhiteboard,
+  deleteGuestWhiteboard,
+  isGuestBoardId,
+  loadGuestWhiteboards,
+  renameGuestWhiteboard,
+  toGuestBoardSummary,
+} from '@/lib/guest-whiteboard-persistence';
 import { BoardThumbnail, BoardThumbnailQueue } from './board-thumbnail';
 import { useOptionalSession } from '@/components/session/session-provider';
+import { isGuestModeActive } from '@/lib/onboarding/user-journey';
 import { RESERVED_STATE_TESTID } from '@/lib/ui-state';
 
 const BoardCoverDialog = dynamic(() => import('./board-cover-dialog').then(module => module.BoardCoverDialog), { ssr: false });
@@ -27,7 +36,8 @@ type Failure = { kind: 'denied' | 'dep-failed' | 'invalid'; message: string };
 type BoardDialog = { action: Exclude<BoardCardAction, 'tags' | 'archive' | 'restore' | 'cover'>; board: api.Board } | null;
 type PendingTagRequest<T> = { key: string; requestId: string; payload: T };
 type PendingDuplicate = { requestId: string; targetName: string };
-const EDITOR_PATH = (id: string) => `/studio/board/${encodeURIComponent(id)}`;
+const EDITOR_PATH = (id: string, guest = false) =>
+  `/studio/board/${encodeURIComponent(id)}${guest || isGuestBoardId(id) ? '?guest=1' : ''}`;
 function failure(error: unknown): Failure {
   if (error instanceof ApiError && [401, 403, 404].includes(error.status)) return { kind: 'denied', message: '无法访问这块白板。请确认当前账号、组织与授权后刷新。' };
   if (error instanceof ApiError && [400, 409, 412].includes(error.status)) return { kind: 'invalid', message: '提交内容已过期或未通过校验，请刷新后重试。' };
@@ -40,7 +50,7 @@ export function WhiteboardLibrary() {
   const { t } = useI18n();
   const router = useRouter();
   const session = useOptionalSession()?.session;
-  const isGuestLocal = !session || session.sessionToken === 'guest-local-offline';
+  const isGuestLocal = session?.sessionToken === 'guest-local-offline' || isGuestModeActive();
   const currentOrgId = session?.currentOrgId, userId = session?.userId;
   const thumbnailQueue = useMemo(() => currentOrgId && userId ? new BoardThumbnailQueue() : null, [currentOrgId, userId]);
   const [items, setItems] = useState<api.Board[]>([]), [tags, setTags] = useState<api.BoardTag[]>([]);
@@ -49,6 +59,8 @@ export function WhiteboardLibrary() {
   const [archiveFilter, setArchiveFilter] = useState<'active' | 'archived'>('active'), [view, setView] = useState<'grid' | 'list'>('grid');
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
+  const [guestCreateOpen, setGuestCreateOpen] = useState(false);
+  const [guestBoardName, setGuestBoardName] = useState('未命名本地白板');
   const [dialogName, setDialogName] = useState(''), [tagName, setTagName] = useState('');
   const [tagEdits, setTagEdits] = useState<Record<string, string>>({}), [deletingTagId, setDeletingTagId] = useState<string | null>(null);
   const [dialog, setDialog] = useState<BoardDialog>(null), [tagBoard, setTagBoard] = useState<api.Board | null>(null), [showTagCatalog, setShowTagCatalog] = useState(false);
@@ -73,6 +85,11 @@ export function WhiteboardLibrary() {
   useEffect(() => { const timer = window.setTimeout(() => setDebouncedQuery(query.trim()), 250); return () => window.clearTimeout(timer); }, [query]);
   useEffect(() => {
     if (isGuestLocal) {
+      const localBoards = loadGuestWhiteboards(window.localStorage)
+        .map(toGuestBoardSummary)
+        .filter(b => !debouncedQuery || b.name.toLowerCase().includes(debouncedQuery.toLowerCase()));
+      setItems(localBoards);
+      setNextCursor(null);
       setLoadingBoards(false);
       setLoaded(true);
       setListError(null);
@@ -136,6 +153,24 @@ export function WhiteboardLibrary() {
     const { action, board } = dialog;
     const duplicateExisting = action === 'duplicate' ? pendingDuplicates.current.get(board.id) : undefined;
     if (action !== 'delete' && !C.Board.shape.name.safeParse(duplicateExisting?.targetName ?? dialogName).success) return setError({ kind: 'invalid', message: '请输入 1–200 字的白板名称。' });
+    if (isGuestLocal) {
+      if (action === 'rename') {
+        const updated = renameGuestWhiteboard(window.localStorage, board.id, dialogName.trim());
+        if (updated) updateLocal(toGuestBoardSummary(updated));
+        setNotice('本地白板名称已更新。');
+      } else if (action === 'delete') {
+        deleteGuestWhiteboard(window.localStorage, board.id);
+        setItems(value => value.filter(item => item.id !== board.id));
+        setNotice('本地白板已删除。');
+      } else if (action === 'duplicate') {
+        const dup = createGuestWhiteboard(window.localStorage, dialogName.trim());
+        setItems(value => [toGuestBoardSummary(dup), ...value]);
+        setNotice('本地白板副本已创建。');
+      }
+      closeDialog();
+      restoreFocus();
+      return;
+    }
     void run(async () => {
       if (action === 'rename') updateLocal(await api.updateBoard(board.id, { name: dialogName.trim() }));
       if (action === 'duplicate') {
@@ -186,7 +221,21 @@ export function WhiteboardLibrary() {
   return <main data-testid="whiteboard-library" className="min-h-full bg-background">
     <div className={`${RESOURCE_PAGE_CLASS} space-y-6`}>
       <ResourcePageHeader title={t("navigation.whiteboard")} description={t("englishCleanup.boardIntro")} action={
-        <Button ref={createInput} type="button" data-testid="board-create" variant="primary" disabled={busy} onClick={() => setShowCreate(true)}>
+        <Button
+          ref={createInput}
+          type="button"
+          data-testid="board-create"
+          variant="primary"
+          disabled={busy}
+          onClick={() => {
+            if (isGuestLocal) {
+              setGuestBoardName('未命名本地白板');
+              setGuestCreateOpen(true);
+            } else {
+              setShowCreate(true);
+            }
+          }}
+        >
           <Plus className="size-4" aria-hidden />{t("englishCleanup.newBoard")}
         </Button>
       } />
@@ -212,7 +261,7 @@ export function WhiteboardLibrary() {
         testId={`board-card-${board.id}`}
         layout={view}
         media={view === 'grid' ? <BoardThumbnail boardId={board.id} name={board.name} coverRegion={board.coverRegion} revisionHint={`${board.updatedAt}:${reloadBoards}`} queue={thumbnailQueue} /> : undefined}
-        titleHref={EDITOR_PATH(board.id)}
+        titleHref={EDITOR_PATH(board.id, isGuestLocal)}
         titleLinkTestId={`board-open-${board.id}`}
         title={board.name}
         meta={`${board.archived ? '已归档 · ' : ''}${new Intl.DateTimeFormat('zh-CN', { month: 'short', day: 'numeric' }).format(new Date(board.updatedAt))}更新 · ${board.role === 'owner' ? '所有者' : board.role === 'editor' ? '编辑者' : '查看者'}`}
@@ -221,7 +270,41 @@ export function WhiteboardLibrary() {
       />)}</div>}
       {!busy && !loadingBoards && !listError && nextCursor && <div className="flex justify-center"><Button variant="outline" data-testid="board-load-more" onClick={loadMore}>{t("englishCleanup.loadMore")}</Button></div>}
     </div>
-    <BoardCreateDialog open={showCreate} tags={tags} tagsUnavailable={!!tagError} onRetryTags={() => setReloadTags(value => value + 1)} onTag={tag => setTags(value => [...value.filter(item => item.id !== tag.id), tag])} onRestoreFocus={() => createInput.current?.focus()} onClose={message => { setShowCreate(false); setNotice(message); setReloadBoards(value => value + 1); }} onCreated={board => router.push(EDITOR_PATH(board.id))} />
+    {!isGuestLocal && <BoardCreateDialog open={showCreate} tags={tags} tagsUnavailable={!!tagError} onRetryTags={() => setReloadTags(value => value + 1)} onTag={tag => setTags(value => [...value.filter(item => item.id !== tag.id), tag])} onRestoreFocus={() => createInput.current?.focus()} onClose={message => { setShowCreate(false); setNotice(message); setReloadBoards(value => value + 1); }} onCreated={board => router.push(EDITOR_PATH(board.id))} />}
+    {isGuestLocal && guestCreateOpen && (
+      <Dialog open onOpenChange={open => { if (!open) { setGuestCreateOpen(false); restoreFocus(); } }}>
+        <DialogContent data-testid="guest-board-create-dialog">
+          <DialogHeader>
+            <DialogTitle>{t("englishCleanup.newBoard")}</DialogTitle>
+            <DialogDescription>创建本地离线白板（支持完整无限画布与 Yjs 自动持久化，登录后可一键上云）。</DialogDescription>
+          </DialogHeader>
+          <form
+            className="space-y-4"
+            onSubmit={event => {
+              event.preventDefault();
+              const trimmed = guestBoardName.trim() || '未命名本地白板';
+              const created = createGuestWhiteboard(window.localStorage, trimmed);
+              setGuestCreateOpen(false);
+              setReloadBoards(v => v + 1);
+              router.push(EDITOR_PATH(created.id, true));
+            }}
+          >
+            <Input
+              autoFocus
+              aria-label="本地白板名称"
+              data-testid="guest-board-create-name"
+              value={guestBoardName}
+              maxLength={200}
+              onChange={event => setGuestBoardName(event.target.value)}
+            />
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => { setGuestCreateOpen(false); restoreFocus(); }}>取消</Button>
+              <Button type="submit" variant="primary" data-testid="guest-board-create-confirm">创建并打开</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    )}
     {coverBoard && <BoardCoverDialog board={coverBoard} busy={busy} onClose={closeDialog} error={error?.message} onSave={region => void run(async () => {
       const saved = await api.updateBoardCover(coverBoard.id, region);
       updateLocal(saved);

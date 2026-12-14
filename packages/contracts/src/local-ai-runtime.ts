@@ -288,6 +288,15 @@ export function evaluateMcpEgressPolicy(input: {
 
 /* ── Chat & Agent Harness 统一执行路由与计费模式（RT2-101） ────────────── */
 
+import {
+  MODEL_COST_TIER_BADGES,
+  resolveSlotPolicy,
+  type ModelCapabilitySlotId,
+  type ModelCostTier,
+  type ModelPolicyPreset,
+  type ModelRoutingPolicy,
+} from "./runtime-execution";
+
 export const ChatExecutionTarget = z.enum(["local-runtime", "cloud-api", "blocked"]);
 export type ChatExecutionTargetValue = z.infer<typeof ChatExecutionTarget>;
 
@@ -304,6 +313,126 @@ export interface ChatExecutionRouteDecision {
     | "LOCAL_UNAVAILABLE_CLOUD_FORBIDDEN"
     | "CLOUD_AUTH_REQUIRED"
     | "SIGN_IN_REQUIRED";
+}
+
+export interface PolicyAwareChatRouteDecision extends ChatExecutionRouteDecision {
+  readonly preset: ModelPolicyPreset;
+  readonly slotId: ModelCapabilitySlotId;
+  readonly costTier: ModelCostTier;
+  readonly costBadge: string;
+  readonly modelId: string;
+  readonly budgetDowngraded: boolean;
+  readonly privacyLocked: boolean;
+}
+
+export function resolvePolicyAwareChatRoute(input: {
+  readonly policy: ModelRoutingPolicy;
+  readonly slotId?: ModelCapabilitySlotId;
+  readonly isLocalRuntimeHealthy: boolean;
+  readonly hasLocalTextCapability: boolean;
+  readonly hasAuthenticatedSession: boolean;
+  readonly cloudAuthorized: boolean;
+  readonly hasCloudEndpoint?: boolean;
+  readonly hasLocalAttachment?: boolean;
+  readonly sensitive?: boolean;
+}): PolicyAwareChatRouteDecision {
+  const slotId = input.slotId ?? "chat.fast";
+  const localReady = input.isLocalRuntimeHealthy && input.hasLocalTextCapability;
+  const resolution = resolveSlotPolicy({
+    policy: input.policy,
+    slotId,
+    hasLocalAttachment: input.hasLocalAttachment,
+    sensitive: input.sensitive,
+    cloudAuthorized: input.cloudAuthorized,
+    hasCloudEndpoint: input.hasCloudEndpoint ?? (input.hasAuthenticatedSession || input.policy.byok.enabled),
+    isLocalAvailable: localReady,
+  });
+
+  if (resolution.target === "local") {
+    if (!resolution.allowed) {
+      return {
+        target: "blocked",
+        billingMode: "local-zero-credit",
+        reasonCode: "LOCAL_UNAVAILABLE_CLOUD_FORBIDDEN",
+        preset: resolution.preset,
+        slotId,
+        costTier: "free",
+        costBadge: MODEL_COST_TIER_BADGES.free,
+        modelId: resolution.modelId,
+        budgetDowngraded: resolution.budgetDowngraded,
+        privacyLocked: resolution.privacyLocked,
+      };
+    }
+    return {
+      target: "local-runtime",
+      billingMode: "local-zero-credit",
+      reasonCode: "LOCAL_READY",
+      preset: resolution.preset,
+      slotId,
+      costTier: "free",
+      costBadge: MODEL_COST_TIER_BADGES.free,
+      modelId: resolution.modelId,
+      budgetDowngraded: resolution.budgetDowngraded,
+      privacyLocked: resolution.privacyLocked,
+    };
+  }
+
+  if (!resolution.allowed) {
+    return {
+      target: "blocked",
+      billingMode: "cloud-credit",
+      reasonCode: !input.hasAuthenticatedSession && !input.policy.byok.enabled ? "SIGN_IN_REQUIRED" : "CLOUD_AUTH_REQUIRED",
+      preset: resolution.preset,
+      slotId,
+      costTier: resolution.costTier,
+      costBadge: resolution.costBadge,
+      modelId: resolution.modelId,
+      budgetDowngraded: resolution.budgetDowngraded,
+      privacyLocked: resolution.privacyLocked,
+    };
+  }
+
+  if (!input.hasAuthenticatedSession && !resolution.useByok) {
+    if (localReady) {
+      return {
+        target: "local-runtime",
+        billingMode: "local-zero-credit",
+        reasonCode: "LOCAL_READY",
+        preset: resolution.preset,
+        slotId,
+        costTier: "free",
+        costBadge: MODEL_COST_TIER_BADGES.free,
+        modelId: input.policy.slots["chat.fast"].modelId,
+        budgetDowngraded: false,
+        privacyLocked: resolution.privacyLocked,
+      };
+    }
+    return {
+      target: "blocked",
+      billingMode: "cloud-credit",
+      reasonCode: "SIGN_IN_REQUIRED",
+      preset: resolution.preset,
+      slotId,
+      costTier: resolution.costTier,
+      costBadge: resolution.costBadge,
+      modelId: resolution.modelId,
+      budgetDowngraded: resolution.budgetDowngraded,
+      privacyLocked: resolution.privacyLocked,
+    };
+  }
+
+  return {
+    target: "cloud-api",
+    billingMode: "cloud-credit",
+    reasonCode: resolution.reason === "PRIVATE_AI_DIRECT" ? "CLOUD_PRIMARY" : "CLOUD_FALLBACK_AUTHORIZED",
+    preset: resolution.preset,
+    slotId,
+    costTier: resolution.costTier,
+    costBadge: resolution.costBadge,
+    modelId: resolution.modelId,
+    budgetDowngraded: resolution.budgetDowngraded,
+    privacyLocked: resolution.privacyLocked,
+  };
 }
 
 /**

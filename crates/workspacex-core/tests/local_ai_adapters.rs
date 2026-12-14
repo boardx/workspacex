@@ -125,9 +125,22 @@ async fn all_four_local_ai_adapters_execute_real_http_requests_with_provenance()
         let _ = axum::serve(tts_listener, tts_router).await;
     });
 
-    let gw = start_gateway(CoreConfig::default())
-        .await
-        .expect("gateway should start");
+    let policy_path = std::env::temp_dir().join(format!(
+        "wsx-local-ai-adapters-policy-{}.json",
+        uuid::Uuid::new_v4().simple()
+    ));
+    let models_dir = std::env::temp_dir().join(format!(
+        "wsx-local-ai-adapters-models-{}",
+        uuid::Uuid::new_v4().simple()
+    ));
+    let gw = start_gateway(CoreConfig {
+        knowledge_db_path: Some(std::path::PathBuf::from(":memory:")),
+        policy_path: Some(policy_path.clone()),
+        models_dir: Some(models_dir.clone()),
+        ..CoreConfig::default()
+    })
+    .await
+    .expect("gateway should start");
     let client = reqwest::Client::new();
 
     // --- Test 1: ASR (audio.transcribe) ---
@@ -270,6 +283,8 @@ async fn all_four_local_ai_adapters_execute_real_http_requests_with_provenance()
     ocr_task.abort();
     img_task.abort();
     tts_task.abort();
+    let _ = std::fs::remove_file(&policy_path);
+    let _ = std::fs::remove_dir_all(&models_dir);
 }
 
 #[tokio::test]

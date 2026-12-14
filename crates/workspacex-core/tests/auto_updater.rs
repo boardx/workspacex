@@ -158,6 +158,8 @@ async fn full_check_download_status_and_dry_run_install_flow() {
         app_version: "0.3.17".to_string(),
         update_download_dir: Some(dl_dir.clone()),
         web_hotfix_data_dir: Some(hotfix_dir),
+        knowledge_db_path: Some(PathBuf::from(":memory:")),
+        policy_path: Some(work_dir.join("policy.json")),
         ..CoreConfig::default()
     })
     .await
@@ -277,6 +279,8 @@ async fn sha256_mismatch_fails_closed_and_removes_part_file() {
         update_manifest_url: format!("{base_url}/latest.json"),
         app_version: "0.3.17".to_string(),
         update_download_dir: Some(dl_dir.clone()),
+        knowledge_db_path: Some(PathBuf::from(":memory:")),
+        policy_path: Some(work_dir.join("policy.json")),
         ..CoreConfig::default()
     })
     .await
@@ -356,6 +360,8 @@ async fn web_hotfix_applies_verifies_sha256_and_enforces_min_app_version() {
         update_manifest_url: format!("{base_url}/latest.json"),
         app_version: "0.3.17".to_string(),
         web_hotfix_data_dir: Some(hotfix_dir.clone()),
+        knowledge_db_path: Some(PathBuf::from(":memory:")),
+        policy_path: Some(work_dir.join("policy.json")),
         ..CoreConfig::default()
     })
     .await
@@ -498,6 +504,7 @@ async fn round3_rejects_untrusted_url_reuses_verified_file_and_supports_cancel()
         app_version: "0.3.18".to_string(),
         update_download_dir: Some(dl_dir.clone()),
         knowledge_db_path: Some(PathBuf::from(":memory:")),
+        policy_path: Some(work_dir.join("policy.json")),
         ..CoreConfig::default()
     })
     .await

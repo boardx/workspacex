@@ -7,7 +7,7 @@
  * - 本地执行明确标注 `local-zero-credit`（0 云端积分）；
  * - 不可用时返回可操作的中文/英文恢复引导（而非模糊的「服务未配置」报错）。
  */
-import { localAiRuntime } from "@repo/contracts";
+import { localAiRuntime, runtimeExecution } from "@repo/contracts";
 
 export const DEFAULT_LOCAL_RUNTIME_BASE_URL = "http://127.0.0.1:17420";
 
@@ -33,6 +33,11 @@ export interface ChatRoutePlan {
   readonly badgeLabel: string;
   readonly recoveryAction: ChatRecoveryAction;
   readonly errorMessage: string | null;
+  readonly policyPreset?: runtimeExecution.ModelPolicyPreset;
+  readonly costTier?: runtimeExecution.ModelCostTier;
+  readonly costBadge?: string;
+  readonly budgetDowngraded?: boolean;
+  readonly privacyLocked?: boolean;
 }
 
 interface RawCatalogEntry {
@@ -101,9 +106,116 @@ export function buildChatRoutePlan(input: {
   readonly cloudAuthorized: boolean;
   readonly preferCloud?: boolean;
   readonly locale?: ChatRouterLocale;
+  readonly policy?: runtimeExecution.ModelRoutingPolicy;
+  readonly slotId?: runtimeExecution.ModelCapabilitySlotId;
+  readonly hasLocalAttachment?: boolean;
+  readonly sensitive?: boolean;
 }): ChatRoutePlan {
   const locale: ChatRouterLocale = input.locale ?? "zh";
   const hasLocalText = input.probe.availableCapabilities.includes("text.generate");
+
+  if (input.policy) {
+    const policyDecision = localAiRuntime.resolvePolicyAwareChatRoute({
+      policy: input.policy,
+      slotId: input.slotId ?? "chat.fast",
+      isLocalRuntimeHealthy: input.probe.healthy,
+      hasLocalTextCapability: hasLocalText,
+      hasAuthenticatedSession: input.hasAuthenticatedSession,
+      cloudAuthorized: input.cloudAuthorized,
+      hasCloudEndpoint: input.hasAuthenticatedSession || input.policy.byok.enabled,
+      hasLocalAttachment: input.hasLocalAttachment,
+      sensitive: input.sensitive,
+    });
+
+    if (policyDecision.target === "local-runtime") {
+      const modelId = input.probe.readyTextModelId ?? policyDecision.modelId;
+      const suffix = policyDecision.privacyLocked
+        ? locale === "zh"
+          ? " · 隐私锁本地"
+          : " · Privacy Locked"
+        : policyDecision.budgetDowngraded
+          ? locale === "zh"
+            ? " · 预算降级本机"
+            : " · Budget Downgraded"
+          : "";
+      return {
+        target: policyDecision.target,
+        billingMode: policyDecision.billingMode,
+        reasonCode: policyDecision.reasonCode,
+        modelId,
+        badgeLabel:
+          locale === "zh"
+            ? `本地 ${modelId} · ${policyDecision.costBadge}${suffix}`
+            : `Local ${modelId} · 0 Credits${suffix}`,
+        recoveryAction: null,
+        errorMessage: null,
+        policyPreset: policyDecision.preset,
+        costTier: policyDecision.costTier,
+        costBadge: policyDecision.costBadge,
+        budgetDowngraded: policyDecision.budgetDowngraded,
+        privacyLocked: policyDecision.privacyLocked,
+      };
+    }
+
+    if (policyDecision.target === "cloud-api") {
+      return {
+        target: policyDecision.target,
+        billingMode: policyDecision.billingMode,
+        reasonCode: policyDecision.reasonCode,
+        modelId: policyDecision.modelId,
+        badgeLabel:
+          locale === "zh"
+            ? `${policyDecision.modelId} · ${policyDecision.costBadge}`
+            : `${policyDecision.modelId} · ${policyDecision.costTier}`,
+        recoveryAction: null,
+        errorMessage: null,
+        policyPreset: policyDecision.preset,
+        costTier: policyDecision.costTier,
+        costBadge: policyDecision.costBadge,
+        budgetDowngraded: policyDecision.budgetDowngraded,
+        privacyLocked: policyDecision.privacyLocked,
+      };
+    }
+
+    return {
+      target: "blocked",
+      billingMode: policyDecision.billingMode,
+      reasonCode: policyDecision.reasonCode,
+      modelId: policyDecision.modelId,
+      badgeLabel:
+        policyDecision.reasonCode === "LOCAL_UNAVAILABLE_CLOUD_FORBIDDEN"
+          ? locale === "zh"
+            ? "本地模型未就绪"
+            : "Local Model Not Ready"
+          : policyDecision.reasonCode === "CLOUD_AUTH_REQUIRED"
+            ? locale === "zh"
+              ? "需授权云端"
+              : "Cloud Auth Required"
+            : locale === "zh"
+              ? "需登录或配置 BYOK"
+              : "Sign In or BYOK Required",
+      recoveryAction:
+        policyDecision.reasonCode === "LOCAL_UNAVAILABLE_CLOUD_FORBIDDEN"
+          ? "open-model-manager"
+          : policyDecision.reasonCode === "CLOUD_AUTH_REQUIRED"
+            ? "authorize-cloud"
+            : "sign-in",
+      errorMessage:
+        policyDecision.privacyLocked
+          ? locale === "zh"
+            ? "已启用本地附件隐私锁，禁止上传云端，请先安装或启动本地模型。"
+            : "Local attachment privacy lock prevented cloud egress. Start a local model to continue."
+          : locale === "zh"
+            ? "当前策略槽位未就绪，请打开模型管理与路由策略面板检查配置。"
+            : "Active model policy slot is unavailable. Open Model Policy Manager to configure.",
+      policyPreset: policyDecision.preset,
+      costTier: policyDecision.costTier,
+      costBadge: policyDecision.costBadge,
+      budgetDowngraded: policyDecision.budgetDowngraded,
+      privacyLocked: policyDecision.privacyLocked,
+    };
+  }
+
   const decision = localAiRuntime.resolveChatExecutionRoute({
     securityMode: input.securityMode,
     isLocalRuntimeHealthy: input.probe.healthy,

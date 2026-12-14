@@ -3,9 +3,17 @@ import {
   ExecutionModeSchema,
   ExecutionProvenanceSchema,
   ExecutionTargetSchema,
+  MODEL_COST_TIER_BADGES,
+  MODEL_POLICY_PRESETS,
+  ModelCapabilitySlotIdSchema,
+  ModelRoutingPolicySchema,
   UnifiedCapabilityInvokeRequestSchema,
   UnifiedCapabilityInvokeResponseSchema,
+  createDefaultPolicyForPreset,
   evaluateExecutionPolicy,
+  maskApiKey,
+  resolvePolicyCapabilitySlot,
+  resolveSlotPolicy,
 } from "../src/runtime-execution";
 
 describe("runtime-execution schemas", () => {
@@ -140,5 +148,124 @@ describe("evaluateExecutionPolicy", () => {
     expect(ok.allowLocal).toBe(false);
     expect(ok.allowCloudEgress).toBe(true);
     expect(ok.reason).toBe("CLOUD_ONLY_DIRECT");
+  });
+});
+
+describe("ModelRoutingPolicy & resolveSlotPolicy", () => {
+  it("defines 4 presets, 6 capability slots, and 3 cost multiplier tiers", () => {
+    expect(MODEL_POLICY_PRESETS.map(p => p.id)).toEqual([
+      "local-only",
+      "hybrid-cn",
+      "hybrid-flagship",
+      "custom",
+    ]);
+    expect(ModelCapabilitySlotIdSchema.options).toEqual([
+      "chat.fast",
+      "chat.reasoning",
+      "audio.asr",
+      "embedding",
+      "vision.ocr",
+      "image.generate",
+    ]);
+    expect(MODEL_COST_TIER_BADGES).toEqual({
+      free: "本机免费",
+      standard: "标准计费 1x-2x",
+      flagship: "旗舰计费 8x-15x",
+    });
+
+    const defaultLocal = createDefaultPolicyForPreset("local-only");
+    expect(ModelRoutingPolicySchema.parse(defaultLocal).preset).toBe("local-only");
+    expect(defaultLocal.slots["chat.reasoning"].costBadge).toBe("本机免费");
+  });
+
+  it("enforces zero cloud egress in local-only even when cloudAuthorized is true", () => {
+    const policy = createDefaultPolicyForPreset("local-only");
+    const res = resolveSlotPolicy({
+      policy,
+      slotId: "chat.reasoning",
+      cloudAuthorized: true,
+      hasCloudEndpoint: true,
+      isLocalAvailable: false,
+    });
+    expect(res.target).toBe("local");
+    expect(res.allowCloudEgress).toBe(false);
+    expect(res.allowed).toBe(false);
+    expect(res.reason).toBe("LOCAL_ONLY_ZERO_EGRESS");
+  });
+
+  it("forces local execution when local attachment privacy lock is active", () => {
+    const policy = createDefaultPolicyForPreset("hybrid-flagship");
+    const res = resolveSlotPolicy({
+      policy,
+      slotId: "chat.reasoning",
+      hasLocalAttachment: true,
+      cloudAuthorized: true,
+      hasCloudEndpoint: true,
+      isLocalAvailable: true,
+    });
+    expect(res.target).toBe("local");
+    expect(res.allowCloudEgress).toBe(false);
+    expect(res.privacyLocked).toBe(true);
+    expect(res.costBadge).toBe("本机免费");
+    expect(res.reason).toBe("PRIVACY_LOCK_FORCED_LOCAL");
+
+    const blocked = resolveSlotPolicy({
+      policy,
+      slotId: "chat.reasoning",
+      hasLocalAttachment: true,
+      cloudAuthorized: true,
+      hasCloudEndpoint: true,
+      isLocalAvailable: false,
+    });
+    expect(blocked.allowed).toBe(false);
+    expect(blocked.errorCode).toBe("PRIVACY_LOCK_CLOUD_BLOCKED");
+  });
+
+  it("auto-downgrades cloud slots to local on monthly budget exhaustion and rolls over on new month", () => {
+    const base = createDefaultPolicyForPreset("hybrid-cn", new Date("2026-12-01T00:00:00Z"));
+    const exhausted = {
+      ...base,
+      budget: {
+        limitTokens: 1000,
+        usedTokens: 1000,
+        resetMonth: "2026-12",
+        autoDowngradeToLocal: true,
+      },
+    };
+    const downgraded = resolveSlotPolicy({
+      policy: exhausted,
+      slotId: "chat.reasoning",
+      cloudAuthorized: true,
+      hasCloudEndpoint: true,
+      isLocalAvailable: true,
+      currentMonth: "2026-12",
+    });
+    expect(downgraded.target).toBe("local");
+    expect(downgraded.budgetDowngraded).toBe(true);
+    expect(downgraded.costTier).toBe("free");
+    expect(downgraded.reason).toBe("BUDGET_EXHAUSTED_DOWNGRADED_TO_LOCAL");
+
+    // Next month resets usedTokens logically to 0, restoring cloud flagship/standard routing
+    const nextMonth = resolveSlotPolicy({
+      policy: exhausted,
+      slotId: "chat.reasoning",
+      cloudAuthorized: true,
+      hasCloudEndpoint: true,
+      isLocalAvailable: true,
+      currentMonth: "2027-01",
+    });
+    expect(nextMonth.target).toBe("cloud");
+    expect(nextMonth.budgetDowngraded).toBe(false);
+    expect(nextMonth.costBadge).toBe("标准计费 1x-2x");
+  });
+
+  it("masks BYOK keys and maps standard capabilities to policy slots", () => {
+    expect(maskApiKey("sk-secret-do-not-leak-9876")).toBe("sk-****9876");
+    expect(maskApiKey("")).toBeNull();
+    expect(resolvePolicyCapabilitySlot("audio.transcribe")).toBe("audio.asr");
+    expect(resolvePolicyCapabilitySlot("embedding.encode")).toBe("embedding");
+    expect(resolvePolicyCapabilitySlot("document.ocr")).toBe("vision.ocr");
+    expect(resolvePolicyCapabilitySlot("image.generate")).toBe("image.generate");
+    expect(resolvePolicyCapabilitySlot("text.structure")).toBe("chat.reasoning");
   });
 });

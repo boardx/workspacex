@@ -43,6 +43,17 @@ import { ApiError } from "@/lib/api-client";
 import { describeMutateFailure } from "@/lib/chat-failure-copy";
 import { listCapabilities, type CapabilityListing } from "@/lib/live-capabilities";
 import { useReportShellBusy } from "@/lib/shell-busy";
+import {
+  createGuestThread,
+  deleteGuestThread,
+  getGuestThread,
+  isGuestLocalSession,
+  listGuestThreads,
+  renameGuestThread,
+  setGuestThreadPinned,
+} from "@/lib/guest-chat-store";
+import { ChatRuntimeRouteBadge } from "@/components/chat/chat-runtime-route-badge";
+import { LocalModelManagerButton } from "@/components/shell/local-model-manager-button";
 
 /**
  * issue #2021 —— CopilotKit v2（#2044 起原生住在 `/chat`）消息持久化 + 多线程管理外壳。
@@ -253,6 +264,7 @@ export function CopilotKitV2Shell({
   const threadHref = React.useCallback((id: string | null) => threadPath ? threadPath(id) : workbenchThreadPath(id, projectId), [threadPath, projectId]);
   const { session } = useSession();
   const bearer = session?.sessionToken ?? null;
+  const isGuestLocal = isGuestLocalSession(bearer);
   /**
    * issue #2075（TW-P2-6）搜索 —— **#3356 起改成服务端查询**。
    *
@@ -494,6 +506,12 @@ export function CopilotKitV2Shell({
    */
   const fetchThreadList = React.useCallback(async (): Promise<ListPersonalThreadsOut> => {
     if (!bearer) throw new Error("no session");
+    if (isGuestLocal) {
+      const localList = listGuestThreads(appliedQuery === "" ? null : appliedQuery);
+      const seq = ++threadListRequestSeq;
+      if (mountedRef.current) applyThreadListResult(sourceKey!, seq, localList);
+      return localList;
+    }
     // 同一实例内还有一次没完事的旧请求 ⇒ 真的中止它（不只是忽略结果）：它已经
     // 没有意义，这次新请求就是要覆盖它。bearer 换人时同一条路径也生效——
     // `sourceKey` 变化触发的新 `reloadThreads` 调这个函数时，会先中止上一个
@@ -522,7 +540,7 @@ export function CopilotKitV2Shell({
     // 边角情形），但不再写共享缓存——不该由一个不再存在的实例决定全局缓存是什么。
     if (mountedRef.current) applyThreadListResult(sourceKey!, seq, result);
     return result;
-  }, [appliedQuery, bearer, projectId, sourceKey]);
+  }, [appliedQuery, bearer, isGuestLocal, projectId, sourceKey]);
 
   const reloadThreads = React.useCallback(async () => {
     if (!bearer) return;
@@ -576,7 +594,7 @@ export function CopilotKitV2Shell({
   const loadMoreError = loadMoreErrorNotice ? (loadMoreErrorNotice.cause instanceof Error ? loadMoreErrorNotice.cause.message : t("chatErrors.more")) : null;
   const loadMore = React.useCallback(async () => {
     const cursor = threads?.nextCursor ?? null;
-    if (!bearer || cursor === null || loadMorePending) return;
+    if (!bearer || isGuestLocal || cursor === null || loadMorePending) return;
     setLoadMorePending(true);
     setLoadMoreError(null);
     try {
@@ -598,7 +616,7 @@ export function CopilotKitV2Shell({
     } finally {
       if (mountedRef.current) setLoadMorePending(false);
     }
-  }, [appliedQuery, bearer, loadMorePending, projectId, sourceKey, threads]);
+  }, [appliedQuery, bearer, isGuestLocal, loadMorePending, projectId, sourceKey, threads]);
 
   /**
    * issue #2046（CK-P1）—— 右栏「产物」/「材料」，key/loading/failure 纪律与
@@ -607,7 +625,7 @@ export function CopilotKitV2Shell({
    * 「材料」这份数据同时下传给消息面板作 `@` 引用候选（CK-P2）——同一份事实，
    * 不让面板发第二次请求。
    */
-  const privacyEpoch = useChatPrivacyEpoch(selectedThreadId, bearer);
+  const privacyEpoch = useChatPrivacyEpoch(isGuestLocal ? null : selectedThreadId, isGuestLocal ? null : bearer);
   const rightKey = bearer && selectedThreadId ? JSON.stringify([bearer, projectId, selectedThreadId, privacyEpoch ?? 0]) : null;
   const [artifactsResult, setArtifactsResult] = React.useState<{ key: string; value: ListThreadArtifactsOut } | null>(null);
   const [materialsResult, setMaterialsResult] = React.useState<{ key: string; value: ListThreadAttachmentsOut } | null>(null);
@@ -650,7 +668,9 @@ export function CopilotKitV2Shell({
    *   没有能力事实支撑、点下去可能 403 的按钮（同本仓「不渲染而不是渲染后禁用」纪律）。
    */
   const archived = threadDetail?.thread.archived ?? false;
-  const canWriteThread = !archived && (selectedThreadId ? threadDetail?.capabilities.includes("composer.send") === true : threads?.capabilities.includes("thread.mutate") === true);
+  const canWriteThread = isGuestLocal
+    ? true
+    : !archived && (selectedThreadId ? threadDetail?.capabilities.includes("composer.send") === true : threads?.capabilities.includes("thread.mutate") === true);
   // Personal threads have no project role or `approval.decide` capability. Their creator is the
   // authority for HITL decisions; project threads continue to use the explicit project capability.
   const personalOwnerCanDecide = threadDetail?.thread.projectId === null
@@ -659,6 +679,16 @@ export function CopilotKitV2Shell({
 
   const loadRightPanel = React.useCallback(async () => {
     if (!bearer || !selectedThreadId || !rightKey) return;
+    if (isGuestLocal) {
+      const guestDetail = getGuestThread(selectedThreadId);
+      setThreadDetailResult(guestDetail ? { key: rightKey, value: guestDetail } : null);
+      setArtifactsResult({ key: rightKey, value: { items: [] } as unknown as ListThreadArtifactsOut });
+      setMaterialsResult({ key: rightKey, value: { items: [] } as unknown as ListThreadAttachmentsOut });
+      setArtifactsFailure(null);
+      setMaterialsFailure(null);
+      setRightLoadingKey(null);
+      return;
+    }
     const key = rightKey;
     const threadId = selectedThreadId;
     const generation = ++rightGeneration.current;
@@ -688,7 +718,7 @@ export function CopilotKitV2Shell({
       setMaterialsFailure({ key, cause: nextMaterials.reason });
     }
     setRightLoadingKey(null);
-  }, [bearer, selectedThreadId, projectId, rightKey]);
+  }, [bearer, isGuestLocal, selectedThreadId, projectId, rightKey]);
 
   React.useEffect(() => {
     if (rightKey) void loadRightPanel();
@@ -725,6 +755,11 @@ export function CopilotKitV2Shell({
 
   const loadRoster = React.useCallback(async () => {
     if (!bearer || !selectedThreadId || !rightKey) return;
+    if (isGuestLocal) {
+      setRosterResult({ key: rightKey, value: { agents: [], rosterVersion: 0 } as unknown as GetAgentPanelOut });
+      setRosterFailure(null);
+      return;
+    }
     const key = rightKey;
     const generation = ++rosterGeneration.current;
     try {
@@ -737,7 +772,7 @@ export function CopilotKitV2Shell({
       setRosterResult(null);
       setRosterFailure({ key, cause: failure });
     }
-  }, [bearer, selectedThreadId, projectId, rightKey]);
+  }, [bearer, isGuestLocal, selectedThreadId, projectId, rightKey]);
 
   React.useEffect(() => {
     if (rightKey) void loadRoster();
@@ -757,13 +792,17 @@ export function CopilotKitV2Shell({
 
   React.useEffect(() => {
     if (!currentOrgId || !agentCatalogKey) return;
+    if (isGuestLocal) {
+      setAgentCatalogLoad({ key: agentCatalogKey, listings: [] });
+      return;
+    }
     let cancelled = false;
     void listCapabilities(currentOrgId, "agent").then(
       (listings) => { if (!cancelled) setAgentCatalogLoad({ key: agentCatalogKey, listings }); },
       (cause: unknown) => { if (!cancelled) setAgentCatalogLoad({ key: agentCatalogKey, cause }); },
     );
     return () => { cancelled = true; };
-  }, [currentOrgId, agentCatalogKey]);
+  }, [currentOrgId, agentCatalogKey, isGuestLocal]);
 
   const agentCandidates = React.useMemo(() => {
     const mounted = new Set((roster?.agents ?? []).map((agent) => agent.id));
@@ -903,6 +942,13 @@ export function CopilotKitV2Shell({
 
   const handleCreate = React.useCallback(async () => {
     if (!bearer || !userId || createRequest.current) return;
+    if (isGuestLocal) {
+      cancelPendingFallback();
+      const created = createGuestThread();
+      await reloadThreads();
+      selectThread(created.threadId);
+      return;
+    }
     cancelPendingFallback();
     const generation = navigationGeneration.current;
     const request = new AbortController();
@@ -949,7 +995,7 @@ export function CopilotKitV2Shell({
         setCreatePending(false);
       }
     }
-  }, [bearer, cancelPendingFallback, projectId, reloadThreads, selectThread, userId]);
+  }, [bearer, cancelPendingFallback, isGuestLocal, projectId, reloadThreads, selectThread, userId]);
 
   /* AG07：handoff 卡片——一轮对话有动静后重读；确认转交后切到接收方新线程并选中目标 Agent。 */
   const [handoffRefreshKey, setHandoffRefreshKey] = React.useState(0);
@@ -1017,6 +1063,12 @@ export function CopilotKitV2Shell({
 
   const handleRename = React.useCallback(async (threadId: string, title: string) => {
     if (!bearer) return;
+    if (isGuestLocal) {
+      renameGuestThread(threadId, title);
+      await reloadThreads();
+      if (threadId === selectedThreadId) await loadRightPanel();
+      return;
+    }
     setMutatingThreadId(threadId);
     setMutatePending("rename");
     setMutateFailure(null);
@@ -1042,10 +1094,21 @@ export function CopilotKitV2Shell({
     } finally {
       if (mountedRef.current) setMutatePending(null);
     }
-  }, [bearer, fetchThreadList, loadRightPanel, reloadThreads, selectedThreadId, projectId, sourceKey]);
+  }, [bearer, fetchThreadList, isGuestLocal, loadRightPanel, reloadThreads, selectedThreadId, projectId, sourceKey]);
 
   const handleDelete = React.useCallback(async (threadId: string) => {
     if (!bearer) return;
+    if (isGuestLocal) {
+      deleteGuestThread(threadId);
+      const nextList = await fetchThreadList();
+      setThreads(nextList);
+      if (threadId === selectedThreadId) {
+        const next = nextList.groups.flatMap((group) => group.cards)[0]?.id ?? null;
+        applyThreadSelection(next);
+        router.replace(threadHref(next ?? null));
+      }
+      return;
+    }
     setMutatingThreadId(threadId);
     setMutatePending("delete");
     setMutateFailure(null);
@@ -1076,7 +1139,7 @@ export function CopilotKitV2Shell({
     } finally {
       if (mountedRef.current) setMutatePending(null);
     }
-  }, [applyThreadSelection, bearer, fetchThreadList, router, selectedThreadId, projectId, sourceKey, threadHref]);
+  }, [applyThreadSelection, bearer, fetchThreadList, isGuestLocal, router, selectedThreadId, projectId, sourceKey, threadHref]);
 
   /**
    * issue #2075（TW-P2-6）—— 搜索与置顶。
@@ -1092,6 +1155,11 @@ export function CopilotKitV2Shell({
    */
   const [pinPending, setPinPending] = React.useState<string | null>(null);
   const togglePin = React.useCallback(async (card: ThreadCard) => {
+    if (isGuestLocal) {
+      setGuestThreadPinned(card.id, !card.pinned);
+      await reloadThreads();
+      return;
+    }
     // 防抖：同一条卡片的置顶请求还没落地时再点一次，忽略而不是并发发第二个请求
     // （并发的两次 `pin`/`unpin` 谁先谁后到达服务端不确定，版本号也可能已经过期）。
     if (!bearer || pinPending === card.id) return;
@@ -1109,7 +1177,7 @@ export function CopilotKitV2Shell({
     } finally {
       if (mountedRef.current) setPinPending(null);
     }
-  }, [bearer, pinPending, reloadThreads, projectId]);
+  }, [bearer, isGuestLocal, pinPending, reloadThreads, projectId]);
 
   /**
    * issue #3356 —— 这里此前有一个 `matchesQuery` 前端过滤器。**删掉了**，没有搬到
@@ -1178,7 +1246,7 @@ export function CopilotKitV2Shell({
    * （铃铛只在有会话时才渲染），没有会话时这条轮询根本不起。去掉门就是在无会话的渲染路径上凭空多出一条 10 秒定时器 + 一次 focus 订阅，
    * 而 `reloadThreads` 没有 bearer 只会打出注定 401 的请求。搬家要连门一起搬。
    */
-  useIntervalFocusRefresh(session ? reloadThreads : undefined);
+  useIntervalFocusRefresh(session && !isGuestLocal ? reloadThreads : undefined);
 
   const [mobileListOpen, setMobileListOpen] = React.useState(false);
   const [sessionListCollapsed, setSessionListCollapsed] = React.useState(false);
@@ -1449,6 +1517,12 @@ export function CopilotKitV2Shell({
             </span>
           </div>
           <div className="flex shrink-0 items-center gap-2">
+          <ChatRuntimeRouteBadge
+            securityMode={isGuestLocal ? "local-only" : "hybrid-ai"}
+            hasAuthenticatedSession={!isGuestLocal && Boolean(bearer)}
+            cloudAuthorized={!isGuestLocal}
+          />
+          <LocalModelManagerButton />
           <span
             className="flex shrink-0 items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-10 text-muted-foreground"
             data-testid="copilotkit-v2-thread-topbar-visibility"
@@ -1478,8 +1552,8 @@ export function CopilotKitV2Shell({
         {/* AG07 handoff 卡片经 context 进消息流（Agent 的一条消息），不再钉在线程头下（UIUX r1 屏 4 P0-1）。 */}
         <ChatHandoffStream
           fallbackEmptyState={emptyState}
-          threadId={selectedThreadId}
-          sessionToken={bearer ?? undefined}
+          threadId={isGuestLocal ? null : selectedThreadId}
+          sessionToken={isGuestLocal ? undefined : (bearer ?? undefined)}
           refreshKey={handoffRefreshKey}
           onOpenThread={openHandoffThread}
           onOpenSourceThread={selectThread}

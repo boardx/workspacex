@@ -86,6 +86,19 @@ import { type CopilotKitV2AgentOptionsState } from "@/lib/copilotkit-v2-agent-op
 import { detectComposerMention, type ComposerMention } from "@/lib/composer-mention-detection";
 
 import { useChatAttachments, type ChatMaterialsUploadPort } from "@/components/chat/chat-composer-attachments";
+import { Button } from "@/components/ui/button";
+import { Mic, Square, Volume2, Wrench } from "lucide-react";
+import {
+  encodePcm16Wav16k,
+  fetchLocalMcpTools,
+  getGuestThreadRecord,
+  invokeLocalMcpTool,
+  isGuestLocalSession,
+  speakWithDigitalHuman,
+  syncGuestThreadMessages,
+  transcribeLocalAudioWav,
+  type GuestMcpTool,
+} from "@/lib/guest-chat-store";
 
 // issue #2767 -- 接入 F08 的 ToolPermissionCard，退役 `copilotkit-v2-approval-dialog.tsx`
 // 的 `SendEmailApprovalDialog`（该组件的非交互分支曾经对"根本没停下来等人"的调用也弹
@@ -243,6 +256,7 @@ function useCopilotKitV2PanelController({
   const hydrateRunTrace = runTrace.hydrate;
   const acceptedRunEpoch = runTrace.acceptedRunEpoch;
   const draftSession = useSession().session;
+  const isGuestLocal = isGuestLocalSession(draftSession?.sessionToken);
   const composerDraft = useComposerDraft({ orgId: draftSession?.currentOrgId ?? orgId, userId: draftSession?.userId ?? null, projectId, threadId: initialChatThreadId });
   const { text: inputDraft, setText: setInputDraft, clear: clearComposerDraft } = composerDraft;
   const sendFailedRef = React.useRef(false);
@@ -448,6 +462,10 @@ function useCopilotKitV2PanelController({
          */
         const causeRunId = runReportContextRef.current.runId;
         bannerRunRef.current = causeRunId;
+        if (isGuestLocal) {
+          setPlanLedgerRefetchTick((tick) => tick + 1);
+          return;
+        }
         void resolveLiveRunErrorOutcome({
           runId: causeRunId, code: code_, bearer: getStoredSessionToken() ?? undefined,
         }).then((outcome) => {
@@ -491,7 +509,7 @@ function useCopilotKitV2PanelController({
       },
     });
     return unsubscribe;
-  }, [attemptErrors, copilotkit, threadId]);
+  }, [attemptErrors, copilotkit, isGuestLocal, threadId]);
 
   // DA-13 -- subscribe to the agent instance directly (not scoped to a single
   // `runAgent()` call) so a file created in one turn keeps receiving content deltas in
@@ -661,10 +679,28 @@ function useCopilotKitV2PanelController({
 
   const [pendingRunId, setPendingRunId] = React.useState<string | null>(null);
   const { historyError, historyLoading, hydratedEvidence } = useChatHistoryHydration({
-    agent, initialChatThreadId, isRegisteredAgentReady, projectId, draftSession,
+    agent, initialChatThreadId: isGuestLocal ? null : initialChatThreadId, isRegisteredAgentReady, projectId, draftSession,
     resolvedDuringThisSessionRef, restoreAgentRef, registerHydrated, hydrateActiveFiles, hydrateRunTrace,
     resetRunTrace: runTrace.reset, setError, setPendingRunId, setUserMessageAttachments,
   });
+
+  // Guest local mode: hydrate messages from localStorage without calling NestJS.
+  const guestHydratedRef = React.useRef<string | null>(null);
+  React.useEffect(() => {
+    if (!isGuestLocal || !isRegisteredAgentReady || !initialChatThreadId) return;
+    if (guestHydratedRef.current === initialChatThreadId) return;
+    guestHydratedRef.current = initialChatThreadId;
+    const guestThread = getGuestThreadRecord(initialChatThreadId);
+    if (guestThread && guestThread.messages.length > 0 && agent.messages.length === 0) {
+      agent.setMessages(
+        guestThread.messages.map((m) => ({
+          id: m.id,
+          role: m.role,
+          content: m.content,
+        })),
+      );
+    }
+  }, [agent, initialChatThreadId, isGuestLocal, isRegisteredAgentReady]);
 
   // Restore final messages with their persisted identities; errors remain visible.
   const handleRunRestored = React.useCallback((outcome: RunRestoreOutcome) => {
@@ -829,14 +865,21 @@ function useCopilotKitV2PanelController({
   React.useEffect(() => {
     const { unsubscribe } = agent.subscribe({
       onRunFinishedEvent: () => {
-        const threadId = chatThreadIdRef.current;
-        if (threadId === null) return;
+        const currentThreadId = chatThreadIdRef.current;
+        if (isGuestLocal) {
+          if (currentThreadId) {
+            syncGuestThreadMessages(currentThreadId, agent.messages);
+            onMessageSent?.();
+          }
+          return;
+        }
+        if (currentThreadId === null) return;
         void (async () => {
           try {
             const { pendingRunId: stillPending } =
-              await readAllPersistedMessages(threadId, getStoredSessionToken() ?? undefined);
+              await readAllPersistedMessages(currentThreadId, getStoredSessionToken() ?? undefined);
             // 线程在这次异步读期间被切走了就什么都不做——那条 run 不属于现在这条线程。
-            if (stillPending !== null && chatThreadIdRef.current === threadId) setPendingRunId(stillPending);
+            if (stillPending !== null && chatThreadIdRef.current === currentThreadId) setPendingRunId(stillPending);
           } catch {
             // 读失败不是新错误，也不编一个状态：如实什么都不做，用户仍可刷新。
           }
@@ -844,11 +887,11 @@ function useCopilotKitV2PanelController({
       },
     });
     return unsubscribe;
-  }, [agent]);
-  const serverQueue = useThreadMessageQueue(resolvedChatThreadId, selectedAgentId, getStoredSessionToken());
-  const queuedRunIds = useDispatchedQueueMessages(agent, serverQueue.items, resolvedChatThreadId, getStoredSessionToken(), registerHydrated, bindTraceMessages);
+  }, [agent, isGuestLocal, onMessageSent]);
+  const serverQueue = useThreadMessageQueue(isGuestLocal ? null : resolvedChatThreadId, selectedAgentId, getStoredSessionToken());
+  const queuedRunIds = useDispatchedQueueMessages(agent, serverQueue.items, isGuestLocal ? null : resolvedChatThreadId, getStoredSessionToken(), registerHydrated, bindTraceMessages);
   const [backgroundSuggestionRunId, setBackgroundSuggestionRunId] = React.useState<string | null>(null);
-  useRunTraceTail({ observedRunId, observedRunIds: [...queuedRunIds, ...(runRestore.runId ? [runRestore.runId] : [])], threadId: resolvedChatThreadId, bearer: getStoredSessionToken() ?? undefined,
+  useRunTraceTail({ observedRunId, observedRunIds: [...queuedRunIds, ...(runRestore.runId ? [runRestore.runId] : [])], threadId: isGuestLocal ? null : resolvedChatThreadId, bearer: getStoredSessionToken() ?? undefined,
     events: runTrace.events, append: runTrace.append, onSettled: restoreJournalResult, onNewSuccess: setBackgroundSuggestionRunId });
 
   /**
@@ -1355,6 +1398,10 @@ function useCopilotKitV2PanelController({
           prepareHostAcceptance({attempt:hostAttempt,threadId:chatThreadId,clientMessageId,actorId:draftSession.userId,text,sessionToken:draftSession.sessionToken});
         }
         await copilotkit.runAgent({ agent, forwardedProps });
+        if (isGuestLocal) {
+          const guestTid = chatThreadIdRef.current ?? initialChatThreadId ?? threadId;
+          syncGuestThreadMessages(guestTid, agent.messages);
+        }
         if (!hostAttempt.isCurrent(chatThreadId)) return false;
         // issue #2046（CK-P1）—— run settle 后通知外壳刷新右栏「材料」/「产物」
         // （消息与附件此时都已真实落库；与旧轨道 `onMessageSent` 同语义）。
@@ -1384,6 +1431,9 @@ function useCopilotKitV2PanelController({
          */
         const thrownRunId = runReportContextRef.current.runId;
         bannerRunRef.current = thrownRunId;
+        if (isGuestLocal) {
+          return acceptedRunEpoch.current > acceptedBefore;
+        }
         void resolveLiveRunErrorOutcome({
           runId: thrownRunId, code: thrownCode, bearer: getStoredSessionToken() ?? undefined,
         }).then((outcome) => {
@@ -1398,7 +1448,7 @@ function useCopilotKitV2PanelController({
         return acceptedRunEpoch.current > acceptedBefore;
       }
     },
-    [attemptErrors, runTrace.liveSignal.generation, agent, copilotkit, attachmentPrompt, inputDraft, setInputDraft, attach, attachmentThreadId, onMessageSent, acceptedRunEpoch, projectId, resolveAttachmentThreadId, realtimeContext, sendIsBlocked, scrollMessagesToBottom, prepareHostSend,prepareHostAcceptance,cancelHostAcceptance,draftSession?.userId,draftSession?.sessionToken],
+    [attemptErrors, runTrace.liveSignal.generation, agent, copilotkit, attachmentPrompt, inputDraft, setInputDraft, attach, attachmentThreadId, onMessageSent, acceptedRunEpoch, projectId, resolveAttachmentThreadId, realtimeContext, sendIsBlocked, scrollMessagesToBottom, prepareHostSend,prepareHostAcceptance,cancelHostAcceptance,draftSession?.userId,draftSession?.sessionToken,isGuestLocal,initialChatThreadId,threadId],
 
   );
 
@@ -1450,12 +1500,12 @@ function useCopilotKitV2PanelController({
   const latestReply = [...projectedMessages].reverse().find(message => message.role === "assistant");
   const latestReplyRunId = latestReply ? runTrace.messageRuns[latestReply.id] : null;
   const backgroundRun = backgroundSuggestionRunId && backgroundSuggestionRunId === latestReplyRunId ? backgroundSuggestionRunId : null;
-  const suggestionRunId = canWrite && !archived && !agent.isRunning
+    const suggestionRunId = !isGuestLocal && canWrite && !archived && !agent.isRunning
     ? backgroundRun ?? (liveStatus?.status === "succeeded" ? liveStatus.runId : null) : null;
-  const followUpSuggestions = useFollowUpSuggestions(effectiveChatThreadId, suggestionRunId, sessionToken ?? undefined);
+  const followUpSuggestions = useFollowUpSuggestions(isGuestLocal ? null : effectiveChatThreadId, suggestionRunId, sessionToken ?? undefined);
   const { templateRecommendations, personaGeneratedOnce, personaRunning, personaFailure,
     dismissedTemplateKeys, dismissTemplateSuggestion, runPersonaSummary } = useTemplateRecommendations({
-      agent, initialChatThreadId: effectiveChatThreadId, projectId, archived, personaThreadHasPersistedEvidence, onMessageSent,
+      agent, initialChatThreadId: isGuestLocal ? null : effectiveChatThreadId, projectId, archived, personaThreadHasPersistedEvidence, onMessageSent,
     });
 
 
@@ -1655,6 +1705,7 @@ function useCopilotKitV2PanelController({
   }, [draftSeed, historyLoading, projectedMessages.length, setInputDraft]);
 
   return {
+    isGuestLocal,
     EMPTY_INPUT_REASON,
     RECORDING_SEND_REASON,
     actingAgentId,
@@ -1777,6 +1828,250 @@ function useCopilotKitV2PanelController({
 }
 
 export type CopilotKitV2PanelViewProps = ReturnType<typeof useCopilotKitV2PanelController>;
+
+function GuestLocalSkillsAndDigitalHumanBar({
+  view,
+}: {
+  readonly view: CopilotKitV2PanelViewProps;
+}): JSX.Element | null {
+  const [tools, setTools] = React.useState<GuestMcpTool[]>([]);
+  const [autoSpeak, setAutoSpeak] = React.useState(false);
+  const [recording, setRecording] = React.useState(false);
+  const [voiceNotice, setVoiceNotice] = React.useState<string | null>(null);
+  const [speaking, setSpeaking] = React.useState(false);
+  const [invokingSkill, setInvokingSkill] = React.useState<string | null>(null);
+  const lastSpokenIdRef = React.useRef<string | null>(null);
+  const audioRef = React.useRef<HTMLAudioElement | null>(null);
+  const captureRef = React.useRef<{
+    stream: MediaStream;
+    ctx: AudioContext;
+    processor: ScriptProcessorNode;
+    samples: Float32Array[];
+    timer: number;
+    baseText: string;
+  } | null>(null);
+
+  React.useEffect(() => {
+    if (!view.isGuestLocal) return;
+    let cancelled = false;
+    void fetchLocalMcpTools().then((list) => {
+      if (!cancelled) setTools(list);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [view.isGuestLocal]);
+
+  const playAssistantReply = React.useCallback(async (text: string) => {
+    if (!text.trim()) return;
+    setSpeaking(true);
+    try {
+      const res = await speakWithDigitalHuman(text);
+      if (res.ok && res.audioDataUrl) {
+        audioRef.current?.pause();
+        const audio = new Audio(res.audioDataUrl);
+        audioRef.current = audio;
+        audio.addEventListener("ended", () => setSpeaking(false), { once: true });
+        audio.addEventListener("error", () => setSpeaking(false), { once: true });
+        await audio.play().catch(() => setSpeaking(false));
+      } else {
+        setSpeaking(false);
+      }
+    } catch {
+      setSpeaking(false);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    if (!view.isGuestLocal || !autoSpeak || view.agent.isRunning) return;
+    const latest = [...view.projectedMessages]
+      .reverse()
+      .find((m) => m.role === "assistant" && typeof m.content === "string" && m.content.trim());
+    if (!latest || latest.id === lastSpokenIdRef.current) return;
+    lastSpokenIdRef.current = latest.id;
+    void playAssistantReply(String(latest.content));
+  }, [autoSpeak, playAssistantReply, view.agent.isRunning, view.isGuestLocal, view.projectedMessages]);
+
+  const flushCapture = React.useCallback(async (finalize: boolean) => {
+    const cap = captureRef.current;
+    if (!cap || cap.samples.length === 0) return;
+    const totalLen = cap.samples.reduce((acc, s) => acc + s.length, 0);
+    if (totalLen === 0) return;
+    const merged = new Float32Array(totalLen);
+    let offset = 0;
+    for (const chunk of cap.samples) {
+      merged.set(chunk, offset);
+      offset += chunk.length;
+    }
+    const wav = encodePcm16Wav16k(merged, cap.ctx.sampleRate);
+    const res = await transcribeLocalAudioWav(wav);
+    if (res.ok && res.text) {
+      const prefix = cap.baseText ? `${cap.baseText} ` : "";
+      view.setInputDraft(`${prefix}${res.text}`);
+      setVoiceNotice(finalize ? `已通过 ${res.engine ?? "SenseVoice"} 转写完成` : "正在实时本地转写…");
+    } else if (finalize && res.error) {
+      setVoiceNotice(`本地语音转写提示：${res.error}`);
+    }
+  }, [view]);
+
+  const stopRecording = React.useCallback(async () => {
+    const cap = captureRef.current;
+    if (!cap) return;
+    window.clearInterval(cap.timer);
+    setRecording(false);
+    await flushCapture(true);
+    cap.processor.disconnect();
+    cap.stream.getTracks().forEach((t) => t.stop());
+    void cap.ctx.close().catch(() => undefined);
+    captureRef.current = null;
+  }, [flushCapture]);
+
+  const startRecording = React.useCallback(async () => {
+    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+      setVoiceNotice("当前环境不支持麦克风采音");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const ctx = new AudioCtx({ sampleRate: 16_000 });
+      const source = ctx.createMediaStreamSource(stream);
+      const processor = ctx.createScriptProcessor(4096, 1, 1);
+      const samples: Float32Array[] = [];
+      processor.onaudioprocess = (event) => {
+        const data = event.inputBuffer.getChannelData(0);
+        samples.push(new Float32Array(data));
+      };
+      source.connect(processor);
+      processor.connect(ctx.destination);
+      const baseText = view.inputDraft.trim();
+      const timer = window.setInterval(() => {
+        void flushCapture(false);
+      }, 3500);
+      captureRef.current = { stream, ctx, processor, samples, timer, baseText };
+      setRecording(true);
+      setVoiceNotice("本地 SenseVoice 实时采音中（16kHz PCM16）…");
+    } catch {
+      setVoiceNotice("未获得麦克风权限，无法开始本地语音输入");
+    }
+  }, [flushCapture, view.inputDraft]);
+
+  React.useEffect(() => {
+    return () => {
+      const cap = captureRef.current;
+      if (cap) {
+        window.clearInterval(cap.timer);
+        cap.processor.disconnect();
+        cap.stream.getTracks().forEach((t) => t.stop());
+        void cap.ctx.close().catch(() => undefined);
+      }
+      audioRef.current?.pause();
+    };
+  }, []);
+
+  const handleRunSkill = async (tool: GuestMcpTool) => {
+    setInvokingSkill(tool.name);
+    setVoiceNotice(`正在执行本地技能 ${tool.name}…`);
+    try {
+      const promptInput = view.inputDraft.trim();
+      const res = await invokeLocalMcpTool(
+        tool.name,
+        promptInput ? { query: promptInput, input: promptInput } : {},
+      );
+      if (res.ok) {
+        const preview = JSON.stringify(res.output ?? {});
+        view.agent.addMessage({
+          id: `skill-${crypto.randomUUID()}`,
+          role: "assistant",
+          content: `【技能执行 · ${tool.name}】\n\`\`\`json\n${preview}\n\`\`\``,
+        });
+        setVoiceNotice(`技能 ${tool.name} 已完成`);
+      } else {
+        view.setInputDraft(`/skill ${tool.name} `);
+        setVoiceNotice(`已填入技能指令 /skill ${tool.name}`);
+      }
+    } finally {
+      setInvokingSkill(null);
+    }
+  };
+
+  if (!view.isGuestLocal) return null;
+  const latestReply = [...view.projectedMessages]
+    .reverse()
+    .find((m) => m.role === "assistant" && typeof m.content === "string" && m.content.trim());
+
+  return (
+    <div
+      data-testid="guest-skills-digital-human-bar"
+      className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-card px-3 py-2 text-11"
+    >
+      <span className="inline-flex items-center gap-1 font-semibold text-foreground">
+        <Wrench aria-hidden className="h-3.5 w-3.5 text-primary" />
+        本地技能与数字人
+      </span>
+
+      <Button
+        type="button"
+        size="xs"
+        variant={recording ? "destructive" : "outline"}
+        data-testid="guest-voice-mic-btn"
+        onClick={() => void (recording ? stopRecording() : startRecording())}
+      >
+        {recording ? <Square aria-hidden className="mr-1 h-3 w-3" /> : <Mic aria-hidden className="mr-1 h-3 w-3" />}
+        {recording ? "停止本地语音" : "本地语音输入"}
+      </Button>
+
+      <Button
+        type="button"
+        size="xs"
+        variant={autoSpeak ? "primary" : "outline"}
+        data-testid="guest-digital-human-tts-toggle"
+        onClick={() => setAutoSpeak((v) => !v)}
+      >
+        <Volume2 aria-hidden className="mr-1 h-3 w-3" />
+        {autoSpeak ? "数字人自动播报：开" : "数字人自动播报"}
+      </Button>
+
+      {latestReply && (
+        <Button
+          type="button"
+          size="xs"
+          variant="outline"
+          data-testid="guest-digital-human-speak-btn"
+          disabled={speaking}
+          onClick={() => void playAssistantReply(String(latestReply.content))}
+        >
+          <Volume2 aria-hidden className="mr-1 h-3 w-3" />
+          {speaking ? "播报中…" : "朗读回复"}
+        </Button>
+      )}
+
+      {tools.slice(0, 4).map((tool) => (
+        <Button
+          key={tool.name}
+          type="button"
+          size="xs"
+          variant="ghost"
+          data-testid={`guest-skill-chip-${tool.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}
+          disabled={invokingSkill !== null}
+          title={tool.description}
+          onClick={() => void handleRunSkill(tool)}
+        >
+          /{tool.name}
+        </Button>
+      ))}
+
+      {voiceNotice && (
+        <span role="status" data-testid="guest-voice-status" className="ml-auto text-11 text-muted-foreground">
+          {voiceNotice}
+        </span>
+      )}
+    </div>
+  );
+}
+
 export function CopilotKitV2PanelBody(props: Parameters<typeof useCopilotKitV2PanelController>[0]): JSX.Element {
   const view = useCopilotKitV2PanelController(props);
   const conversation = React.useContext(ChatHostConversationContext);
@@ -1784,9 +2079,10 @@ export function CopilotKitV2PanelBody(props: Parameters<typeof useCopilotKitV2Pa
   const timeline = conversation?.target === null;
   const visibleIds = conversation?.visibleMessageIds?.(view.projectedMessages);
   const messages = visibleIds ? view.projectedMessages.filter(message => visibleIds.has(message.id)) : view.projectedMessages;
+  const guestControls = view.isGuestLocal ? <GuestLocalSkillsAndDigitalHumanBar view={view} /> : undefined;
   const streamSlots = visibleIds ? { ...view.streamSlots, lead: <>{view.streamSlots.lead}{contribution}</>, emptyState: undefined } : timeline ? { ...view.streamSlots, tail: <>{view.streamSlots.tail}{contribution}</> } : view.streamSlots;
   return <>
-    <CopilotKitV2PanelView {...view} workshopGuide={timeline && view.resolvedChatThreadId?.startsWith("thr_aidt_") ? contribution : undefined} projectedMessages={messages} onLeaveUnavailableThread={props.onLeaveUnavailableThread} streamSlots={streamSlots} conversationControls={timeline || conversation?.target ? undefined : contribution} />
+    <CopilotKitV2PanelView {...view} workshopGuide={timeline && view.resolvedChatThreadId?.startsWith("thr_aidt_") ? contribution : undefined} projectedMessages={messages} onLeaveUnavailableThread={props.onLeaveUnavailableThread} streamSlots={streamSlots} conversationControls={timeline || conversation?.target ? guestControls : (contribution ?? guestControls)} />
     {conversation?.target && createPortal(contribution, conversation.target)}
   </>;
 }

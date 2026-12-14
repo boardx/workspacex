@@ -10,8 +10,14 @@ import {
   UnifiedCapabilityInvokeRequestSchema,
   UnifiedCapabilityInvokeResponseSchema,
   evaluateExecutionPolicy,
+  resolvePolicyCapabilitySlot,
+  resolveSlotPolicy,
   type ExecutionMode,
   type ExecutionTarget,
+  type ModelCapabilitySlotId,
+  type ModelCostTier,
+  type ModelPolicyPreset,
+  type ModelRoutingPolicy,
   type UnifiedCapabilityInvokeRequestInput,
   type UnifiedCapabilityInvokeResponse,
 } from "@repo/contracts/runtime-execution";
@@ -22,6 +28,7 @@ export interface WebRuntimeExecutorOptions {
   readonly cloudApiKey?: string;
   readonly privateAiEndpoint?: string;
   readonly defaultExecutionMode?: ExecutionMode;
+  readonly policy?: ModelRoutingPolicy;
   readonly fetchImpl?: typeof fetch;
 }
 
@@ -42,6 +49,7 @@ export class WebRuntimeExecutor {
   private readonly cloudApiKey?: string;
   private readonly privateAiEndpoint?: string;
   private readonly defaultExecutionMode: ExecutionMode;
+  private policy?: ModelRoutingPolicy;
   private readonly fetchImpl: typeof fetch;
 
   constructor(options: WebRuntimeExecutorOptions = {}) {
@@ -50,7 +58,34 @@ export class WebRuntimeExecutor {
     this.cloudApiKey = options.cloudApiKey?.trim() || undefined;
     this.privateAiEndpoint = normalizeUrl(options.privateAiEndpoint);
     this.defaultExecutionMode = options.defaultExecutionMode ?? "local-only";
+    this.policy = options.policy;
     this.fetchImpl = options.fetchImpl ?? fetch;
+  }
+
+  setPolicy(policy: ModelRoutingPolicy | undefined): void {
+    this.policy = policy;
+  }
+
+  getPolicy(): ModelRoutingPolicy | undefined {
+    return this.policy;
+  }
+
+  async syncPolicyFromGateway(): Promise<ModelRoutingPolicy | null> {
+    if (!this.localGatewayUrl) return null;
+    try {
+      const resp = await this.fetchImpl(`${this.localGatewayUrl}/v1/runtime/policy`, {
+        method: "GET",
+      });
+      if (!resp.ok) return null;
+      const body = (await resp.json()) as { ok?: boolean; policy?: ModelRoutingPolicy };
+      if (body?.ok && body.policy) {
+        this.policy = body.policy;
+        return body.policy;
+      }
+      return null;
+    } catch {
+      return null;
+    }
   }
 
   async execute(
@@ -62,29 +97,131 @@ export class WebRuntimeExecutor {
       executionMode: rawRequest.executionMode ?? this.defaultExecutionMode,
     });
 
+    const slotId: ModelCapabilitySlotId = resolvePolicyCapabilitySlot(
+      request.capability,
+      request.slotId,
+    );
+    let effectiveMode: ExecutionMode = request.executionMode;
+    let effectiveCloudAuthorized = request.cloudAuthorized;
+    let effectiveCloudModel = request.cloudModel ?? request.preferredModelId;
+    let effectivePreferredModel = request.preferredModelId;
+    let policyPreset: ModelPolicyPreset | undefined;
+    let costTier: ModelCostTier | undefined;
+    let budgetDowngraded = false;
+    let privacyLocked = false;
+    let policyEndpoint: string | undefined;
+
+    if (this.policy) {
+      policyPreset = this.policy.preset;
+      policyEndpoint = normalizeUrl(this.policy.byok.endpoint ?? undefined);
+      const resolution = resolveSlotPolicy({
+        policy: this.policy,
+        slotId,
+        hasLocalAttachment: request.hasLocalAttachment,
+        sensitive: request.sensitive,
+        cloudAuthorized: request.cloudAuthorized,
+        hasCloudEndpoint: Boolean(
+          normalizeUrl(request.cloudEndpoint) ??
+            this.cloudEndpoint ??
+            this.privateAiEndpoint ??
+            policyEndpoint,
+        ),
+        isLocalAvailable: Boolean(this.localGatewayUrl),
+      });
+
+      costTier = resolution.costTier;
+      budgetDowngraded = resolution.budgetDowngraded;
+      privacyLocked = resolution.privacyLocked;
+
+      if (!rawRequest.executionMode) {
+        effectiveMode = resolution.executionMode;
+        effectiveCloudAuthorized =
+          effectiveCloudAuthorized ||
+          resolution.useByok ||
+          (resolution.allowCloudEgress && !this.policy.fallbackRules.requireCloudAuthorization);
+        effectiveCloudModel = request.cloudModel ?? resolution.modelId;
+        effectivePreferredModel = request.preferredModelId ?? resolution.modelId;
+      } else if (effectiveMode !== "local-only" && (privacyLocked || budgetDowngraded)) {
+        effectiveMode = "local-only";
+        effectiveCloudAuthorized = false;
+        costTier = "free";
+        effectivePreferredModel = resolution.modelId;
+      }
+
+      if (resolution.reason === "MONTHLY_BUDGET_EXCEEDED" && !resolution.allowed) {
+        return UnifiedCapabilityInvokeResponseSchema.parse({
+          ok: false,
+          capability: request.capability,
+          provenance: {
+            timestamp: nowSeconds(),
+            executionMode: effectiveMode,
+            actualTarget: resolution.target,
+            fallbackTriggered: false,
+            cloudAuthorized: effectiveCloudAuthorized,
+            modelId: resolution.modelId,
+            modelVersion: resolution.target,
+            backend: "policy-guardrail",
+            policyPreset,
+            slotId,
+            costTier,
+            budgetDowngraded: false,
+            privacyLocked: false,
+          },
+          latencyMs: Date.now() - startedAt,
+          errorCode: "MONTHLY_BUDGET_EXCEEDED",
+          errorMessage: "Monthly token budget exceeded and auto-downgrade is disabled",
+        });
+      }
+    }
+
+    const policyMeta = this.policy
+      ? {
+          policyPreset,
+          slotId,
+          costTier,
+          budgetDowngraded,
+          privacyLocked,
+        }
+      : {};
+
     const remoteEndpoint =
-      request.executionMode === "local-only"
+      effectiveMode === "local-only"
         ? undefined
-        : request.executionMode === "private-ai"
-          ? normalizeUrl(request.cloudEndpoint) ?? this.privateAiEndpoint
-          : normalizeUrl(request.cloudEndpoint) ?? this.cloudEndpoint;
+        : effectiveMode === "private-ai"
+          ? normalizeUrl(request.cloudEndpoint) ?? this.privateAiEndpoint ?? policyEndpoint
+          : normalizeUrl(request.cloudEndpoint) ?? policyEndpoint ?? this.cloudEndpoint;
 
     const policy = evaluateExecutionPolicy(
-      request.executionMode,
-      request.cloudAuthorized,
+      effectiveMode,
+      effectiveCloudAuthorized,
       Boolean(remoteEndpoint),
     );
 
-    if (request.executionMode === "local-only") {
+    if (effectiveMode === "local-only") {
       if (this.localGatewayUrl) {
         const localRes = await this.tryLocalGateway(
           {
             ...request,
+            executionMode: "local-only",
+            cloudAuthorized: effectiveCloudAuthorized,
+            preferredModelId: effectivePreferredModel,
+            slotId,
             cloudEndpoint: undefined,
           },
           startedAt,
         );
-        if (localRes) return localRes;
+        if (localRes) {
+          if (this.policy && localRes.provenance) {
+            return UnifiedCapabilityInvokeResponseSchema.parse({
+              ...localRes,
+              provenance: {
+                ...policyMeta,
+                ...localRes.provenance,
+              },
+            });
+          }
+          return localRes;
+        }
       }
       return UnifiedCapabilityInvokeResponseSchema.parse({
         ok: false,
@@ -94,27 +231,33 @@ export class WebRuntimeExecutor {
           executionMode: "local-only",
           actualTarget: "local",
           fallbackTriggered: false,
-          cloudAuthorized: request.cloudAuthorized,
+          cloudAuthorized: effectiveCloudAuthorized,
           modelId: "none",
           modelVersion: "none",
           backend: "local-gateway",
+          ...policyMeta,
         },
         latencyMs: Date.now() - startedAt,
-        errorCode: request.cloudAuthorized
-          ? "LOCAL_ONLY_CLOUD_BLOCKED"
-          : "LOCAL_RUNTIME_UNAVAILABLE",
-        errorMessage:
-          "Local runtime is unavailable and local-only mode strictly forbids cloud egress",
+        errorCode: privacyLocked
+          ? "PRIVACY_LOCK_CLOUD_BLOCKED"
+          : effectiveCloudAuthorized
+            ? "LOCAL_ONLY_CLOUD_BLOCKED"
+            : "LOCAL_RUNTIME_UNAVAILABLE",
+        errorMessage: privacyLocked
+          ? "Local attachment privacy lock blocked cloud egress and local runtime is unavailable"
+          : "Local runtime is unavailable and local-only mode strictly forbids cloud egress",
       });
     }
 
-    if (request.executionMode === "hybrid-ai") {
+    if (effectiveMode === "hybrid-ai") {
       if (this.localGatewayUrl) {
         const localRes = await this.tryLocalGateway(
           {
             ...request,
             executionMode: "local-only",
             cloudAuthorized: false,
+            preferredModelId: effectivePreferredModel,
+            slotId,
             cloudEndpoint: undefined,
           },
           startedAt,
@@ -124,9 +267,10 @@ export class WebRuntimeExecutor {
             ...localRes,
             provenance: localRes.provenance
               ? {
+                  ...policyMeta,
                   ...localRes.provenance,
                   executionMode: "hybrid-ai",
-                  cloudAuthorized: request.cloudAuthorized,
+                  cloudAuthorized: effectiveCloudAuthorized,
                 }
               : undefined,
           });
@@ -142,10 +286,11 @@ export class WebRuntimeExecutor {
             executionMode: "hybrid-ai",
             actualTarget: "local",
             fallbackTriggered: false,
-            cloudAuthorized: request.cloudAuthorized,
+            cloudAuthorized: effectiveCloudAuthorized,
             modelId: "none",
             modelVersion: "none",
             backend: "local-gateway",
+            ...policyMeta,
           },
           latencyMs: Date.now() - startedAt,
           errorCode: policy.reason,
@@ -153,12 +298,12 @@ export class WebRuntimeExecutor {
         });
       }
 
-      return this.invokeRemote({
+      const remoteRes = await this.invokeRemote({
         endpoint: remoteEndpoint,
         capability: request.capability,
         executionMode: "hybrid-ai",
-        cloudAuthorized: request.cloudAuthorized,
-        cloudModel: request.cloudModel ?? request.preferredModelId,
+        cloudAuthorized: effectiveCloudAuthorized,
+        cloudModel: effectiveCloudModel,
         traceId: request.traceId,
         input: request.input,
         actualTarget: "cloud",
@@ -166,24 +311,35 @@ export class WebRuntimeExecutor {
         fallbackTriggered: true,
         startedAt,
       });
+      if (this.policy && remoteRes.provenance) {
+        return UnifiedCapabilityInvokeResponseSchema.parse({
+          ...remoteRes,
+          provenance: {
+            ...policyMeta,
+            ...remoteRes.provenance,
+          },
+        });
+      }
+      return remoteRes;
     }
 
     // private-ai or cloud-only
     if (!policy.allowed || !remoteEndpoint) {
       const target: ExecutionTarget =
-        request.executionMode === "private-ai" ? "private" : "cloud";
+        effectiveMode === "private-ai" ? "private" : "cloud";
       return UnifiedCapabilityInvokeResponseSchema.parse({
         ok: false,
         capability: request.capability,
         provenance: {
           timestamp: nowSeconds(),
-          executionMode: request.executionMode,
+          executionMode: effectiveMode,
           actualTarget: target,
           fallbackTriggered: false,
-          cloudAuthorized: request.cloudAuthorized,
+          cloudAuthorized: effectiveCloudAuthorized,
           modelId: "none",
           modelVersion: "none",
           backend: target === "private" ? "private-ai" : "cloud-openai-compat",
+          ...policyMeta,
         },
         latencyMs: Date.now() - startedAt,
         errorCode: policy.reason,
@@ -192,13 +348,13 @@ export class WebRuntimeExecutor {
     }
 
     const target: ExecutionTarget =
-      request.executionMode === "private-ai" ? "private" : "cloud";
-    return this.invokeRemote({
+      effectiveMode === "private-ai" ? "private" : "cloud";
+    const directRes = await this.invokeRemote({
       endpoint: remoteEndpoint,
       capability: request.capability,
-      executionMode: request.executionMode,
-      cloudAuthorized: request.cloudAuthorized,
-      cloudModel: request.cloudModel ?? request.preferredModelId,
+      executionMode: effectiveMode,
+      cloudAuthorized: effectiveCloudAuthorized,
+      cloudModel: effectiveCloudModel,
       traceId: request.traceId,
       input: request.input,
       actualTarget: target,
@@ -206,6 +362,16 @@ export class WebRuntimeExecutor {
       fallbackTriggered: false,
       startedAt,
     });
+    if (this.policy && directRes.provenance) {
+      return UnifiedCapabilityInvokeResponseSchema.parse({
+        ...directRes,
+        provenance: {
+          ...policyMeta,
+          ...directRes.provenance,
+        },
+      });
+    }
+    return directRes;
   }
 
   private async tryLocalGateway(

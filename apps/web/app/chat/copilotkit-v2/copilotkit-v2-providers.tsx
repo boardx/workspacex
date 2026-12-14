@@ -9,6 +9,7 @@ import * as React from "react";
 import { usePathname } from "next/navigation";
 import { CopilotKit, useAgentContext } from "@copilotkit/react-core/v2";
 import { getStoredSessionToken } from "@/lib/api-client";
+import { isGuestModeActive } from "@/lib/onboarding/user-journey";
 import { useCopilotKitV2AgentSelection } from "@/lib/copilotkit-v2-agent-selection";
 import { COPILOTKIT_V2_SELECTED_AGENT_HEADER } from "@/lib/copilotkit-v2-agent-header";
 
@@ -96,8 +97,17 @@ function CopilotKitV2ReadableContextProbe(): null {
  * header——`route.ts` 的 `AgentsFactory` 对缺失时的行为是回退到 `COPILOTKIT_V2_AGENT_ID`
  * 环境变量（与本任务之前的行为逐字节相同），不是本层猜一个默认值。
  */
+export const GUEST_LOCAL_OFFLINE_TOKEN = "guest-local-offline";
+
+export function resolveCopilotKitAuthToken(): string | null {
+  const stored = getStoredSessionToken();
+  if (stored !== null) return stored;
+  if (isGuestModeActive()) return GUEST_LOCAL_OFFLINE_TOKEN;
+  return null;
+}
+
 export function CopilotKitV2Providers({ children }: { children: React.ReactNode }): JSX.Element {
-  // `useState(() => getStoredSessionToken())` —— 惰性初始化，值在**首次渲染就**
+  // `useState(() => resolveCopilotKitAuthToken())` —— 惰性初始化，值在**首次渲染就**
   // 同步读到，不是 `useState(null)` 再靠 `useEffect` 在下一帧才补上。实测（本轮 e2e，
   // 多次交替出现 `HTTP 401: unauthenticated` 与成功）：`useState(null)` 版本让首帧
   // 的 `headers` 恒为 `{}`，`useAgent()` 在这一帧构造出的底层 proxied agent 有一定
@@ -105,16 +115,20 @@ export function CopilotKitV2Providers({ children }: { children: React.ReactNode 
   // `headers` prop 换了新引用——这是"构造时机偶然踩中空档"的时序竞争，不是每次都发生，
   // 靠 `page.waitForTimeout` 加大延迟也压不住（等的是错误的东西）。惰性初始化让首帧
   // 就是最终值，消灭这个空档本身，而不是试图跑赢它。
-  const [token, setToken] = React.useState<string | null>(() => getStoredSessionToken());
+  // 当未登录且处于访客模式（`?guest=1` 或 `wsx.guestMode.v1 === "1"`）时，回落到
+  // `Bearer guest-local-offline`，确保独立启动 `apps/web` 时也能走本地/Core 访客对话。
+  const [token, setToken] = React.useState<string | null>(() => resolveCopilotKitAuthToken());
   const { selectedAgentId } = useCopilotKitV2AgentSelection();
 
   React.useEffect(() => {
-    const sync = (): void => setToken(getStoredSessionToken());
-    // 登录/登出发生在另一个标签页或本页面的其它组件时都要跟上，`storage` 事件覆盖前者，
-    // 轮询覆盖后者（`localStorage.setItem` 不在同一文档内触发 `storage` 事件）。
+    const sync = (): void => setToken(resolveCopilotKitAuthToken());
+    // 登录/登出或 AppShell 在 mount 时写入 guestMode 标记都要及时同步；
+    // `storage` 覆盖跨标签页，`setTimeout(sync, 0)` + 轮询覆盖同文档写入。
+    const immediate = window.setTimeout(sync, 0);
     window.addEventListener("storage", sync);
     const interval = window.setInterval(sync, 2000);
     return () => {
+      window.clearTimeout(immediate);
       window.removeEventListener("storage", sync);
       window.clearInterval(interval);
     };

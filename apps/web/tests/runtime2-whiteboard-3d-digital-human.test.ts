@@ -1,12 +1,18 @@
 import { describe, expect, it, vi } from "vitest";
+import * as Y from "yjs";
 import {
   extractStickyNotesFromBoardSnapshot,
   generateMoodboardImageWithFlux2,
 } from "../lib/whiteboard-multimodal-actions";
 import {
+  applyYDocUpdateBase64,
   claimGuestWhiteboardsToCloud,
+  createGuestWhiteboard,
+  deleteGuestWhiteboard,
   loadGuestWhiteboards,
+  renameGuestWhiteboard,
   saveGuestWhiteboard,
+  saveGuestWhiteboardYDoc,
   type KeyValueStorageLike,
 } from "../lib/guest-whiteboard-persistence";
 import {
@@ -155,5 +161,31 @@ describe("Rounds 5 & 6: Whiteboard Multimodal, Guest Persistence, 3D Nav & Offli
     expect(turn.audioDataUrl).toContain("data:audio/wav");
     expect(ingestedPayloads).toHaveLength(1);
     expect(ingestedPayloads[0]?.simulated).toBe(true);
+  });
+
+  it("persists full Y.Doc state and supports guest board create/rename/delete", () => {
+    const storage = createMemoryStorage();
+    const created = createGuestWhiteboard(storage, "Local Canvas");
+    expect(created.id.startsWith("local-")).toBe(true);
+
+    const doc = new Y.Doc();
+    doc.getMap("meta").set("title", "Architecture Sketch");
+    doc.getArray("objects").insert(0, [{ id: "rect-1", type: "sticky", text: "Hello Yjs" }]);
+    const saved = saveGuestWhiteboardYDoc(storage, created.id, doc);
+    expect(saved.ydocUpdateBase64).toBeTruthy();
+
+    const restored = new Y.Doc();
+    const ok = applyYDocUpdateBase64(restored, saved.ydocUpdateBase64);
+    expect(ok).toBe(true);
+    expect(restored.getMap("meta").get("title")).toBe("Architecture Sketch");
+    expect(restored.getArray("objects").toArray()).toEqual([
+      { id: "rect-1", type: "sticky", text: "Hello Yjs" },
+    ]);
+
+    const renamed = renameGuestWhiteboard(storage, created.id, "Renamed Canvas");
+    expect(renamed?.title).toBe("Renamed Canvas");
+
+    const afterDelete = deleteGuestWhiteboard(storage, created.id);
+    expect(afterDelete).toHaveLength(0);
   });
 });

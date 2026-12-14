@@ -74,9 +74,16 @@ async fn streaming_model_pull_supports_live_progress_pause_and_resume() {
         let _ = axum::serve(listener, mock_ollama).await;
     });
 
+    let test_dir = std::env::temp_dir().join(format!(
+        "wsx-resumable-pull-{}",
+        uuid::Uuid::new_v4().simple()
+    ));
+    std::fs::create_dir_all(&test_dir).unwrap();
     let gw = start_gateway(CoreConfig {
         ollama_base_url: Some(ollama_url),
         knowledge_db_path: Some(PathBuf::from(":memory:")),
+        policy_path: Some(test_dir.join("model-routing.json")),
+        models_dir: Some(test_dir.join("models")),
         ..CoreConfig::default()
     })
     .await
@@ -167,4 +174,5 @@ async fn streaming_model_pull_supports_live_progress_pause_and_resume() {
 
     gw.shutdown().await;
     ollama_task.abort();
+    let _ = std::fs::remove_dir_all(&test_dir);
 }

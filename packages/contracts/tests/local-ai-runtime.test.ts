@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { localAiRuntime } from "../src/index";
+import { localAiRuntime, runtimeExecution } from "../src/index";
 import { WorkSkillManifest } from "../src/work-skill-meta";
 import { McpRuntimeTool } from "../src/mcp-runtime-snapshot";
 
@@ -223,6 +223,35 @@ describe("local-ai-runtime contracts (Iteration 1: Skills / MCP / Chat)", () => 
         billingMode: "cloud-credit",
         reasonCode: "CLOUD_FALLBACK_AUTHORIZED",
       });
+    });
+
+    it("resolves policy-aware chat routes with privacy lock and budget downgrade", () => {
+      const flagship = runtimeExecution.createDefaultPolicyForPreset("hybrid-flagship");
+      const cloudDecision = localAiRuntime.resolvePolicyAwareChatRoute({
+        policy: flagship,
+        slotId: "chat.reasoning",
+        isLocalRuntimeHealthy: true,
+        hasLocalTextCapability: true,
+        hasAuthenticatedSession: true,
+        cloudAuthorized: true,
+        hasCloudEndpoint: true,
+      });
+      expect(cloudDecision.target).toBe("cloud-api");
+      expect(cloudDecision.costBadge).toBe("旗舰计费 8x-15x");
+
+      const privacyForced = localAiRuntime.resolvePolicyAwareChatRoute({
+        policy: flagship,
+        slotId: "chat.reasoning",
+        isLocalRuntimeHealthy: true,
+        hasLocalTextCapability: true,
+        hasAuthenticatedSession: true,
+        cloudAuthorized: true,
+        hasCloudEndpoint: true,
+        hasLocalAttachment: true,
+      });
+      expect(privacyForced.target).toBe("local-runtime");
+      expect(privacyForced.privacyLocked).toBe(true);
+      expect(privacyForced.costBadge).toBe("本机免费");
     });
   });
 });

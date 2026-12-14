@@ -1,20 +1,19 @@
 use std::collections::HashMap;
 use std::io;
 use std::net::SocketAddr;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use futures_util::StreamExt;
-
 use axum::body::Body;
-use axum::extract::{FromRequestParts, Request, State, WebSocketUpgrade};
+use axum::extract::{DefaultBodyLimit, FromRequest, FromRequestParts, Multipart, Request, State, WebSocketUpgrade};
 use axum::http::{HeaderName, HeaderValue, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
 use http_body_util::BodyExt;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{json, Value};
 use tokio::net::TcpListener;
 use tokio::sync::{oneshot, RwLock};
 use tower::ServiceExt;
@@ -24,15 +23,28 @@ use tower_http::services::{ServeDir, ServeFile};
 use crate::canvas_templates::{
     execute_list_templates, CanvasTemplateReadPort, SqliteCanvasTemplateStore, TemplateApiError,
 };
-use crate::config::CoreConfig;
+use crate::config::{
+    resolve_models_dir, resolve_policy_path, resolve_workspacex_root_dir, CoreConfig,
+};
 use crate::health::CoreStatus;
 use crate::knowledge_store::{
     BenchmarkRecordRequest, EvidenceIngestRequest, EvidenceSearchRequest, LocalKnowledgeStore,
 };
 use crate::memory_manager::MemoryManager;
+use crate::models::{
+    build_catalog_status, detect_hardware_json, dir_bytes_and_parts, find_catalog_item,
+    merge_disk_resumable_pulls, spawn_model_pull_task, ModelPullProgress, RECOMMENDED_LOCAL_MODEL,
+};
+use crate::policy::{
+    slot_for_capability, PolicyError, PolicyStore, PolicyUpdateRequest, RoutingPolicy,
+};
+use crate::runtime_v2::{
+    extract_openai_usage_tokens, invoke_remote_anthropic, is_anthropic_provider, strip_think_blocks,
+};
 use crate::updater::{
     check_for_update, DownloadUpdateRequest, InstallUpdateRequest, UpdateManager,
 };
+use crate::voice;
 use crate::ws_proxy::{bridge_websocket, WsForwardHeaders};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -46,20 +58,6 @@ struct RuntimeModeState {
 struct UpdateModeRequest {
     mode: Option<String>,
     cloud_region: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct ModelPullProgress {
-    model: String,
-    status: String,
-    message: String,
-    downloaded_bytes: u64,
-    total_bytes: u64,
-    percent: u64,
-    speed_bps: u64,
-    resumable: bool,
-    error: Option<String>,
-    updated_at: u64,
 }
 
 fn now_ms() -> u64 {
@@ -78,6 +76,9 @@ struct GatewayState {
     runtime_mode: RwLock<RuntimeModeState>,
     knowledge: Arc<LocalKnowledgeStore>,
     memory: Arc<MemoryManager>,
+    policy: Arc<PolicyStore>,
+    models_dir: PathBuf,
+    data_root_dir: PathBuf,
     updater: Arc<UpdateManager>,
     templates: Arc<dyn CanvasTemplateReadPort>,
     model_pulls: Arc<StdMutex<HashMap<String, ModelPullProgress>>>,
@@ -206,7 +207,23 @@ fn is_websocket_upgrade(req: &Request) -> bool {
 
 #[derive(serde::Deserialize)]
 struct ModelPullRequest {
-    model: String,
+    #[serde(default)]
+    model: Option<String>,
+    #[serde(default)]
+    id: Option<String>,
+    #[serde(default)]
+    mirror: Option<String>,
+}
+
+impl ModelPullRequest {
+    fn model_id(&self) -> String {
+        self.model
+            .as_deref()
+            .or(self.id.as_deref())
+            .unwrap_or("")
+            .trim()
+            .to_string()
+    }
 }
 
 #[derive(serde::Deserialize)]
@@ -216,9 +233,20 @@ struct LocalChatMessage {
 }
 
 #[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct LocalChatRequest {
     model: Option<String>,
     messages: Vec<LocalChatMessage>,
+    #[serde(default, alias = "capability")]
+    slot: Option<String>,
+    #[serde(default)]
+    reasoning: Option<bool>,
+    #[serde(default, alias = "has_local_attachment")]
+    has_local_attachment: Option<bool>,
+    #[serde(default)]
+    sensitive: Option<bool>,
+    #[serde(default, alias = "cloud_authorized")]
+    cloud_authorized: Option<bool>,
 }
 
 #[derive(serde::Deserialize)]
@@ -230,7 +258,12 @@ struct LocalTranscribeRequest {
     language: Option<String>,
 }
 
-const RECOMMENDED_LOCAL_MODEL: &str = "qwen3.5:4b";
+#[derive(serde::Deserialize)]
+struct LocalTtsRequest {
+    text: String,
+    #[serde(default, alias = "voice")]
+    speaker: Option<String>,
+}
 
 fn ollama_base_url() -> String {
     std::env::var("OLLAMA_HOST")
@@ -246,102 +279,6 @@ fn ollama_base_url() -> String {
         .unwrap_or_else(|| "http://127.0.0.1:11434".to_string())
 }
 
-fn detect_hardware() -> serde_json::Value {
-    let arch = std::env::consts::ARCH.to_string();
-    let os = std::env::consts::OS.to_string();
-
-    #[cfg(target_os = "macos")]
-    let (chip, ram_gb) = {
-        let chip_str = std::process::Command::new("sysctl")
-            .args(["-n", "machdep.cpu.brand_string"])
-            .output()
-            .ok()
-            .and_then(|o| String::from_utf8(o.stdout).ok())
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| format!("Apple Silicon ({})", arch));
-        let mem_bytes: u64 = std::process::Command::new("sysctl")
-            .args(["-n", "hw.memsize"])
-            .output()
-            .ok()
-            .and_then(|o| String::from_utf8(o.stdout).ok())
-            .and_then(|s| s.trim().parse::<u64>().ok())
-            .unwrap_or(16 * 1024 * 1024 * 1024);
-        let gb = ((mem_bytes as f64) / (1024.0 * 1024.0 * 1024.0)).round() as u64;
-        (chip_str, gb)
-    };
-
-    #[cfg(target_os = "windows")]
-    let (chip, ram_gb) = {
-        let chip_str = std::env::var("PROCESSOR_IDENTIFIER")
-            .unwrap_or_else(|_| format!("Windows CPU ({})", arch));
-        let mem_bytes: u64 = std::process::Command::new("powershell")
-            .args(["-NoProfile", "-Command", "(Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory"])
-            .output()
-            .ok()
-            .and_then(|o| String::from_utf8(o.stdout).ok())
-            .and_then(|s| s.trim().parse::<u64>().ok())
-            .unwrap_or(16 * 1024 * 1024 * 1024);
-        let gb = ((mem_bytes as f64) / (1024.0 * 1024.0 * 1024.0)).round() as u64;
-        (chip_str, gb)
-    };
-
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    let (chip, ram_gb) = (format!("{} ({})", os, arch), 16u64);
-
-    let (tier, primary_model, primary_size, primary_reason_zh, primary_reason_en) = if ram_gb >= 32 {
-        (
-            "high",
-            "qwen3.5:9b",
-            "~6.0 GB",
-            "32GB+ 大内存高性能芯片，推荐 9B 主模型以获得接近云端的推理质量",
-            "32GB+ RAM detected — 9B model recommended for near-cloud reasoning quality",
-        )
-    } else if ram_gb >= 16 {
-        (
-            "standard",
-            "qwen3.5:4b",
-            "~2.5 GB",
-            "16GB 主流内存，推荐 4B 均衡模型（流畅运行不占满内存）",
-            "16GB RAM detected — 4B balanced model recommended for smooth local speed",
-        )
-    } else {
-        (
-            "light",
-            "qwen3.5:2b",
-            "~1.4 GB",
-            "内存小于 16GB，推荐 2B 超轻量模型保证系统流畅不卡顿",
-            "Under 16GB RAM — 2B ultra-light model recommended to keep your machine fast",
-        )
-    };
-
-    json!({
-        "os": os,
-        "arch": arch,
-        "chip": chip,
-        "ram_gb": ram_gb,
-        "tier": tier,
-        "recommended_models": [
-            {
-                "id": primary_model,
-                "role": "chat",
-                "required": true,
-                "size": primary_size,
-                "reason_zh": primary_reason_zh,
-                "reason_en": primary_reason_en
-            },
-            {
-                "id": "qwen3-embedding:0.6b",
-                "role": "embedding",
-                "required": true,
-                "size": "~0.6 GB",
-                "reason_zh": "本地知识库与白板/对话语义检索必备向量模型",
-                "reason_en": "Required embedding model for local knowledge & whiteboard search"
-            }
-        ]
-    })
-}
-
 fn ollama_base_url_for(config: &CoreConfig) -> String {
     config
         .ollama_base_url
@@ -354,13 +291,15 @@ fn ollama_base_url_for(config: &CoreConfig) -> String {
 async fn core_models_status(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
     let base = ollama_base_url_for(&state.config);
     let url = format!("{base}/api/tags");
-    let hardware = detect_hardware();
-    let pulls = state
+    let hardware = detect_hardware_json();
+    let mut pulls = state
         .model_pulls
         .lock()
         .map(|g| g.clone())
         .unwrap_or_default();
-    match state
+    merge_disk_resumable_pulls(&mut pulls, &state.models_dir);
+
+    let (ollama_running, models) = match state
         .client
         .get(&url)
         .timeout(Duration::from_secs(2))
@@ -368,7 +307,7 @@ async fn core_models_status(State(state): State<Arc<GatewayState>>) -> impl Into
         .await
     {
         Ok(resp) if resp.status().is_success() => {
-            let parsed = resp.json::<serde_json::Value>().await.unwrap_or_else(|_| json!({}));
+            let parsed = resp.json::<Value>().await.unwrap_or_else(|_| json!({}));
             let models: Vec<String> = parsed
                 .get("models")
                 .and_then(|v| v.as_array())
@@ -378,39 +317,45 @@ async fn core_models_status(State(state): State<Arc<GatewayState>>) -> impl Into
                         .collect()
                 })
                 .unwrap_or_default();
-            let has_recommended = models
-                .iter()
-                .any(|m| m == RECOMMENDED_LOCAL_MODEL || m.starts_with("qwen"));
-            Json(json!({
-                "ok": true,
-                "ollama_running": true,
-                "ollama_url": base,
-                "models": models,
-                "pulls": pulls,
-                "recommended_model": RECOMMENDED_LOCAL_MODEL,
-                "has_recommended": has_recommended,
-                "hardware": hardware,
-            }))
+            (true, models)
         }
-        _ => Json(json!({
-            "ok": true,
-            "ollama_running": false,
-            "ollama_url": base,
-            "models": [],
-            "pulls": pulls,
-            "recommended_model": RECOMMENDED_LOCAL_MODEL,
-            "has_recommended": false,
-            "hardware": hardware,
-        })),
-    }
+        _ => (false, Vec::new()),
+    };
+
+    let has_recommended = models
+        .iter()
+        .any(|m| m == RECOMMENDED_LOCAL_MODEL || m.starts_with("qwen"));
+    let catalog = build_catalog_status(
+        &models,
+        &pulls,
+        &state.data_root_dir,
+        &state.models_dir,
+        &hardware,
+    );
+    let voice_st = voice::voice_status(&state.data_root_dir, &state.models_dir);
+
+    Json(json!({
+        "ok": true,
+        "ollama_running": ollama_running,
+        "ollama_url": base,
+        "models": models,
+        "pulls": pulls,
+        "recommended_model": RECOMMENDED_LOCAL_MODEL,
+        "has_recommended": has_recommended,
+        "hardware": hardware,
+        "catalog": catalog,
+        "modelsDir": state.models_dir.to_string_lossy(),
+        "voice": voice_st,
+    }))
 }
 
 async fn core_models_pull_status(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
-    let pulls = state
+    let mut pulls = state
         .model_pulls
         .lock()
         .map(|g| g.clone())
         .unwrap_or_default();
+    merge_disk_resumable_pulls(&mut pulls, &state.models_dir);
     Json(json!({
         "ok": true,
         "pulls": pulls,
@@ -421,7 +366,7 @@ async fn core_models_pull_pause(
     State(state): State<Arc<GatewayState>>,
     Json(body): Json<ModelPullRequest>,
 ) -> impl IntoResponse {
-    let model = body.model.trim().to_string();
+    let model = body.model_id();
     if model.is_empty() {
         return (
             StatusCode::BAD_REQUEST,
@@ -434,20 +379,42 @@ async fn core_models_pull_pause(
             handle.abort();
         }
     }
+    let disk_state = find_catalog_item(&model)
+        .filter(|item| item.provider != "ollama" && !item.local_subdir.is_empty())
+        .map(|item| {
+            let dir = state.models_dir.join(item.local_subdir);
+            let (bytes, _, _) = dir_bytes_and_parts(&dir);
+            (bytes, item.estimated_bytes)
+        });
     let updated = {
         let mut guard = state.model_pulls.lock().unwrap();
-        let entry = guard.entry(model.clone()).or_insert_with(|| ModelPullProgress {
-            model: model.clone(),
-            status: "paused".to_string(),
-            message: "已暂停 · 支持断点续传".to_string(),
-            downloaded_bytes: 0,
-            total_bytes: 0,
-            percent: 0,
-            speed_bps: 0,
-            resumable: true,
-            error: None,
-            updated_at: now_ms(),
+        let entry = guard.entry(model.clone()).or_insert_with(|| {
+            let (dl, tot) = disk_state.unwrap_or((0, 0));
+            let pct = if tot > 0 { ((dl * 100) / tot).min(99) } else { 0 };
+            ModelPullProgress {
+                model: model.clone(),
+                status: "paused".to_string(),
+                message: "已暂停 · 支持断点续传".to_string(),
+                downloaded_bytes: dl,
+                total_bytes: tot,
+                percent: pct,
+                speed_bps: 0,
+                resumable: true,
+                error: None,
+                updated_at: now_ms(),
+            }
         });
+        if let Some((disk_bytes, est_total)) = disk_state {
+            if disk_bytes > entry.downloaded_bytes {
+                entry.downloaded_bytes = disk_bytes;
+            }
+            if entry.total_bytes == 0 && est_total > 0 {
+                entry.total_bytes = est_total;
+            }
+            if entry.total_bytes > 0 && entry.downloaded_bytes > 0 {
+                entry.percent = ((entry.downloaded_bytes * 100) / entry.total_bytes).min(99);
+            }
+        }
         entry.status = "paused".to_string();
         entry.message = "已暂停 · 支持断点续传".to_string();
         entry.speed_bps = 0;
@@ -554,7 +521,7 @@ async fn core_models_pull(
     State(state): State<Arc<GatewayState>>,
     Json(body): Json<ModelPullRequest>,
 ) -> impl IntoResponse {
-    let model = body.model.trim().to_string();
+    let model = body.model_id();
     if model.is_empty() {
         return (
             StatusCode::BAD_REQUEST,
@@ -588,17 +555,46 @@ async fn core_models_pull(
         .lock()
         .ok()
         .and_then(|g| g.get(&model).cloned());
+    let disk_state = find_catalog_item(&model)
+        .filter(|item| item.provider != "ollama" && !item.local_subdir.is_empty())
+        .map(|item| {
+            let dir = state.models_dir.join(item.local_subdir);
+            let (bytes, _, _) = dir_bytes_and_parts(&dir);
+            (bytes, item.estimated_bytes)
+        });
+    let prev_dl = previous
+        .as_ref()
+        .map(|p| p.downloaded_bytes)
+        .unwrap_or(0)
+        .max(disk_state.map(|(b, _)| b).unwrap_or(0));
+    let prev_tot = previous
+        .as_ref()
+        .map(|p| p.total_bytes)
+        .filter(|&t| t > 0)
+        .unwrap_or_else(|| disk_state.map(|(_, e)| e).unwrap_or(0));
+    let prev_pct = if prev_tot > 0 && prev_dl > 0 {
+        ((prev_dl * 100) / prev_tot).min(99)
+    } else {
+        previous.as_ref().map(|p| p.percent).unwrap_or(0)
+    };
+
+    let is_resuming = previous.as_ref().map(|p| p.resumable).unwrap_or(false) || prev_dl > 0;
+    let is_non_ollama = find_catalog_item(&model)
+        .map(|item| item.provider != "ollama")
+        .unwrap_or(false);
     let initial = ModelPullProgress {
         model: model.clone(),
         status: "downloading".to_string(),
-        message: if previous.as_ref().map(|p| p.resumable).unwrap_or(false) {
+        message: if is_resuming {
             "正在从断点续传…".to_string()
+        } else if is_non_ollama {
+            "正在连接模型仓库（支持断点续传）…".to_string()
         } else {
             "正在连接本地 Ollama 引擎…".to_string()
         },
-        downloaded_bytes: previous.as_ref().map(|p| p.downloaded_bytes).unwrap_or(0),
-        total_bytes: previous.as_ref().map(|p| p.total_bytes).unwrap_or(0),
-        percent: previous.as_ref().map(|p| p.percent).unwrap_or(0),
+        downloaded_bytes: prev_dl,
+        total_bytes: prev_tot,
+        percent: prev_pct,
         speed_bps: 0,
         resumable: true,
         error: None,
@@ -608,202 +604,14 @@ async fn core_models_pull(
         pulls.insert(model.clone(), initial.clone());
     }
 
-    let client = state.updater_client.clone();
-    let url = format!("{}/api/pull", ollama_base_url_for(&state.config));
-    let pulls_map = Arc::clone(&state.model_pulls);
-    let model_name = model.clone();
-
-    let handle = tokio::spawn(async move {
-        let resp = match client
-            .post(&url)
-            .json(&json!({ "name": model_name, "stream": true }))
-            .send()
-            .await
-        {
-            Ok(r) if r.status().is_success() => r,
-            Ok(r) => {
-                if let Ok(mut g) = pulls_map.lock() {
-                    let prev = g.get(&model_name).cloned();
-                    g.insert(
-                        model_name.clone(),
-                        ModelPullProgress {
-                            model: model_name,
-                            status: "error".to_string(),
-                            message: format!("Ollama 返回 HTTP {}", r.status().as_u16()),
-                            downloaded_bytes: prev.as_ref().map(|p| p.downloaded_bytes).unwrap_or(0),
-                            total_bytes: prev.as_ref().map(|p| p.total_bytes).unwrap_or(0),
-                            percent: prev.as_ref().map(|p| p.percent).unwrap_or(0),
-                            speed_bps: 0,
-                            resumable: true,
-                            error: Some(format!("ollama returned HTTP {}", r.status().as_u16())),
-                            updated_at: now_ms(),
-                        },
-                    );
-                }
-                return;
-            }
-            Err(e) => {
-                if let Ok(mut g) = pulls_map.lock() {
-                    let prev = g.get(&model_name).cloned();
-                    g.insert(
-                        model_name.clone(),
-                        ModelPullProgress {
-                            model: model_name,
-                            status: "error".to_string(),
-                            message: "无法连接本机 Ollama 服务".to_string(),
-                            downloaded_bytes: prev.as_ref().map(|p| p.downloaded_bytes).unwrap_or(0),
-                            total_bytes: prev.as_ref().map(|p| p.total_bytes).unwrap_or(0),
-                            percent: prev.as_ref().map(|p| p.percent).unwrap_or(0),
-                            speed_bps: 0,
-                            resumable: true,
-                            error: Some(format!("无法连接本机 Ollama 服务: {e}")),
-                            updated_at: now_ms(),
-                        },
-                    );
-                }
-                return;
-            }
-        };
-
-        let mut stream = resp.bytes_stream();
-        let mut buf = String::new();
-        let mut last_bytes: u64 = 0;
-        let mut last_tick = Instant::now();
-        let mut last_speed: u64 = 0;
-        let mut saw_success = false;
-
-        while let Some(chunk_res) = stream.next().await {
-            match chunk_res {
-                Ok(chunk) => {
-                    buf.push_str(&String::from_utf8_lossy(&chunk));
-                    while let Some(idx) = buf.find('\n') {
-                        let line = buf[..idx].trim().to_string();
-                        buf.drain(..=idx);
-                        if line.is_empty() {
-                            continue;
-                        }
-                        if let Ok(val) = serde_json::from_str::<serde_json::Value>(&line) {
-                            if let Some(err_str) = val.get("error").and_then(|v| v.as_str()) {
-                                if let Ok(mut g) = pulls_map.lock() {
-                                    let prev = g.get(&model_name).cloned();
-                                    g.insert(
-                                        model_name.clone(),
-                                        ModelPullProgress {
-                                            model: model_name,
-                                            status: "error".to_string(),
-                                            message: err_str.to_string(),
-                                            downloaded_bytes: prev.as_ref().map(|p| p.downloaded_bytes).unwrap_or(0),
-                                            total_bytes: prev.as_ref().map(|p| p.total_bytes).unwrap_or(0),
-                                            percent: prev.as_ref().map(|p| p.percent).unwrap_or(0),
-                                            speed_bps: 0,
-                                            resumable: true,
-                                            error: Some(err_str.to_string()),
-                                            updated_at: now_ms(),
-                                        },
-                                    );
-                                }
-                                return;
-                            }
-                            let status_msg = val
-                                .get("status")
-                                .and_then(|v| v.as_str())
-                                .unwrap_or("downloading")
-                                .to_string();
-                            let completed = val.get("completed").and_then(|v| v.as_u64());
-                            let total = val.get("total").and_then(|v| v.as_u64());
-
-                            if status_msg == "success" {
-                                saw_success = true;
-                            }
-
-                            if let Ok(mut g) = pulls_map.lock() {
-                                let prev = g.get(&model_name).cloned();
-                                let dl = completed.unwrap_or_else(|| {
-                                    prev.as_ref().map(|p| p.downloaded_bytes).unwrap_or(0)
-                                });
-                                let tot = total.unwrap_or_else(|| {
-                                    prev.as_ref().map(|p| p.total_bytes).unwrap_or(0)
-                                });
-                                let elapsed = last_tick.elapsed().as_secs_f64();
-                                if elapsed >= 0.4 && dl >= last_bytes {
-                                    last_speed = ((dl - last_bytes) as f64 / elapsed) as u64;
-                                    last_bytes = dl;
-                                    last_tick = Instant::now();
-                                } else if dl < last_bytes {
-                                    last_bytes = dl;
-                                    last_tick = Instant::now();
-                                }
-                                let pct = if saw_success {
-                                    100
-                                } else if tot > 0 {
-                                    ((dl * 100) / tot).min(99)
-                                } else {
-                                    prev.as_ref().map(|p| p.percent).unwrap_or(0)
-                                };
-                                g.insert(
-                                    model_name.clone(),
-                                    ModelPullProgress {
-                                        model: model_name.clone(),
-                                        status: if saw_success {
-                                            "installed".to_string()
-                                        } else {
-                                            "downloading".to_string()
-                                        },
-                                        message: if saw_success {
-                                            "已安装就绪".to_string()
-                                        } else {
-                                            status_msg
-                                        },
-                                        downloaded_bytes: dl,
-                                        total_bytes: tot,
-                                        percent: pct,
-                                        speed_bps: if saw_success { 0 } else { last_speed },
-                                        resumable: !saw_success,
-                                        error: None,
-                                        updated_at: now_ms(),
-                                    },
-                                );
-                            }
-                        }
-                    }
-                }
-                Err(e) => {
-                    if let Ok(mut g) = pulls_map.lock() {
-                        let prev = g.get(&model_name).cloned();
-                        g.insert(
-                            model_name.clone(),
-                            ModelPullProgress {
-                                model: model_name,
-                                status: "error".to_string(),
-                                message: "下载连接中断，可点击断点续传继续".to_string(),
-                                downloaded_bytes: prev.as_ref().map(|p| p.downloaded_bytes).unwrap_or(0),
-                                total_bytes: prev.as_ref().map(|p| p.total_bytes).unwrap_or(0),
-                                percent: prev.as_ref().map(|p| p.percent).unwrap_or(0),
-                                speed_bps: 0,
-                                resumable: true,
-                                error: Some(format!("download stream interrupted: {e}")),
-                                updated_at: now_ms(),
-                            },
-                        );
-                    }
-                    return;
-                }
-            }
-        }
-
-        if let Ok(mut g) = pulls_map.lock() {
-            if let Some(cur) = g.get_mut(&model_name) {
-                if cur.status == "downloading" {
-                    cur.status = "installed".to_string();
-                    cur.message = "已安装就绪".to_string();
-                    cur.percent = 100;
-                    cur.speed_bps = 0;
-                    cur.resumable = false;
-                    cur.updated_at = now_ms();
-                }
-            }
-        }
-    });
+    let handle = spawn_model_pull_task(
+        model.clone(),
+        body.mirror,
+        ollama_base_url_for(&state.config),
+        state.models_dir.clone(),
+        state.updater_client.clone(),
+        Arc::clone(&state.model_pulls),
+    );
 
     if let Ok(mut tasks) = state.model_pull_tasks.lock() {
         if let Some(prev) = tasks.insert(model.clone(), handle) {
@@ -824,22 +632,347 @@ async fn core_models_chat(
     Json(body): Json<LocalChatRequest>,
 ) -> impl IntoResponse {
     let started = Instant::now();
-    let model = body
-        .model
-        .filter(|m| !m.trim().is_empty())
-        .unwrap_or_else(|| RECOMMENDED_LOCAL_MODEL.to_string());
-    let messages: Vec<serde_json::Value> = body
+    let policy = state.policy.get_policy().await;
+    let slot_id = match body.slot.as_deref() {
+        Some("chat.reasoning") => "chat.reasoning",
+        Some("chat.fast") => "chat.fast",
+        _ if body.reasoning == Some(true) => "chat.reasoning",
+        _ => slot_for_capability("chat.fast", None),
+    };
+    let slot_cfg = policy.slots.get(slot_id).cloned();
+
+    let has_local_attachment = body.has_local_attachment.unwrap_or(false);
+    let is_sensitive = body.sensitive.unwrap_or(false);
+    let privacy_locked = (policy.privacy_lock.lock_local_attachments && has_local_attachment)
+        || (policy.privacy_lock.block_cloud_for_sensitive_docs && is_sensitive);
+
+    let messages: Vec<Value> = body
         .messages
         .into_iter()
         .map(|m| json!({ "role": m.role, "content": m.content }))
         .collect();
+    let messages_val = Value::Array(messages.clone());
+
+    let local_model = body
+        .model
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .filter(|m| {
+            !m.starts_with("claude-")
+                && !m.starts_with("gpt-")
+                && !m.starts_with("gemini-")
+                && *m != "qwen-max"
+                && *m != "deepseek-r1"
+        })
+        .map(String::from)
+        .or_else(|| {
+            slot_cfg
+                .as_ref()
+                .filter(|s| s.target == "local")
+                .map(|s| s.model_id.clone())
+        })
+        .unwrap_or_else(|| RECOMMENDED_LOCAL_MODEL.to_string());
+
+    let slot_target = slot_cfg
+        .as_ref()
+        .map(|s| s.target.as_str())
+        .unwrap_or("local");
+    let wants_private = !privacy_locked && slot_target == "private";
+    let wants_cloud = !privacy_locked
+        && policy.preset != "local-only"
+        && slot_target == "cloud";
+    let allow_local_fallback = slot_cfg
+        .as_ref()
+        .map(|s| s.fallback_to_local)
+        .unwrap_or(true)
+        && policy.fallback_rules.on_cloud_unavailable == "fallback-local";
+
+    let mut budget_downgraded = false;
+    if wants_private {
+        let endpoint = state.config.private_ai_base_url.clone();
+        let api_key = state.config.cloud_api_key.clone().or_else(|| {
+            if policy.byok.enabled {
+                policy.byok.api_key.clone()
+            } else {
+                None
+            }
+        });
+        let private_model = body
+            .model
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(String::from)
+            .or_else(|| slot_cfg.as_ref().map(|s| s.model_id.clone()))
+            .unwrap_or_else(|| "org-private-llm".to_string());
+        let cost_tier = slot_cfg
+            .as_ref()
+            .map(|s| s.cost_tier.as_str())
+            .unwrap_or("standard");
+
+        if let Some(base_ep) = endpoint {
+            let trimmed_ep = base_ep.trim_end_matches('/');
+            let chat_url = if trimmed_ep.ends_with("/v1") {
+                format!("{trimmed_ep}/chat/completions")
+            } else {
+                format!("{trimmed_ep}/v1/chat/completions")
+            };
+            let mut req = state
+                .client
+                .post(&chat_url)
+                .timeout(Duration::from_secs(120))
+                .json(&json!({
+                    "model": private_model,
+                    "messages": messages,
+                    "stream": false,
+                }));
+            if let Some(k) = api_key.as_deref().filter(|s| !s.trim().is_empty()) {
+                req = req.bearer_auth(k);
+            }
+            if let Ok(resp) = req.send().await {
+                if resp.status().is_success() {
+                    let parsed = resp.json::<Value>().await.unwrap_or_else(|_| json!({}));
+                    let raw_reply = parsed
+                        .get("choices")
+                        .and_then(|c| c.as_array())
+                        .and_then(|a| a.first())
+                        .and_then(|f| f.get("message"))
+                        .and_then(|m| m.get("content"))
+                        .and_then(|c| c.as_str())
+                        .unwrap_or("");
+                    let reply = strip_think_blocks(raw_reply);
+                    let resolved = parsed
+                        .get("model")
+                        .and_then(|v| v.as_str())
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or(&private_model);
+                    return Json(json!({
+                        "ok": true,
+                        "model": resolved,
+                        "reply": reply,
+                        "elapsed_ms": started.elapsed().as_millis() as u64,
+                        "target": "private",
+                        "slotId": slot_id,
+                        "costTier": cost_tier,
+                        "budgetDowngraded": false,
+                        "privacyLocked": false,
+                    }))
+                    .into_response();
+                }
+            }
+            if !allow_local_fallback {
+                return (
+                    StatusCode::BAD_GATEWAY,
+                    Json(json!({
+                        "ok": false,
+                        "errorCode": "CLOUD_BACKEND_ERROR",
+                        "error": "私有 AI 模型调用失败，且未开启本地回退",
+                    })),
+                )
+                    .into_response();
+            }
+        } else if !allow_local_fallback {
+            return (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(json!({
+                    "ok": false,
+                    "errorCode": "CLOUD_ENDPOINT_UNCONFIGURED",
+                    "error": "未配置私有 AI 服务端点，且未开启本地回退",
+                })),
+            )
+                .into_response();
+        }
+    } else if wants_cloud {
+        let budget_exhausted = policy.is_budget_exhausted();
+        if budget_exhausted {
+            if policy.budget.auto_downgrade_to_local {
+                budget_downgraded = true;
+            } else {
+                return (
+                    StatusCode::TOO_MANY_REQUESTS,
+                    Json(json!({
+                        "ok": false,
+                        "errorCode": "MONTHLY_TOKEN_BUDGET_EXCEEDED",
+                        "error": "月度 Token 预算已达上限，且未开启自动降级回本地",
+                    })),
+                )
+                    .into_response();
+            }
+        } else {
+            let cloud_auth = body.cloud_authorized.unwrap_or_else(|| {
+                policy.byok.enabled || !policy.fallback_rules.require_cloud_authorization
+            });
+            let endpoint = if policy.byok.enabled {
+                policy
+                    .byok
+                    .endpoint
+                    .clone()
+                    .or_else(|| state.config.cloud_base_url.clone())
+            } else {
+                state.config.cloud_base_url.clone()
+            };
+            let api_key = if policy.byok.enabled {
+                policy
+                    .byok
+                    .api_key
+                    .clone()
+                    .or_else(|| state.config.cloud_api_key.clone())
+            } else {
+                state.config.cloud_api_key.clone()
+            };
+            let cloud_model = body
+                .model
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(String::from)
+                .or_else(|| {
+                    if policy.byok.enabled {
+                        policy.byok.model.clone()
+                    } else {
+                        None
+                    }
+                })
+                .or_else(|| slot_cfg.as_ref().map(|s| s.model_id.clone()))
+                .unwrap_or_else(|| "gpt-4o-mini".to_string());
+            let provider = if policy.byok.enabled {
+                Some(policy.byok.provider.as_str())
+            } else {
+                None
+            };
+
+            if !cloud_auth {
+                if !allow_local_fallback {
+                    return (
+                        StatusCode::FORBIDDEN,
+                        Json(json!({
+                            "ok": false,
+                            "errorCode": "CLOUD_AUTHORIZATION_REQUIRED",
+                            "error": "需要显式云端授权 (cloudAuthorized=true)，且未开启本地回退",
+                        })),
+                    )
+                        .into_response();
+                }
+            } else if let Some(base_ep) = endpoint {
+                let cost_tier = slot_cfg
+                    .as_ref()
+                    .map(|s| s.cost_tier.as_str())
+                    .unwrap_or("standard");
+                if is_anthropic_provider(provider, &cloud_model) {
+                    if let Ok((reply, resolved_model, tokens)) = invoke_remote_anthropic(
+                        &state.client,
+                        &base_ep,
+                        api_key.as_deref(),
+                        &cloud_model,
+                        &messages_val,
+                        None,
+                    )
+                    .await
+                    {
+                        if tokens > 0 {
+                            let _ = state.policy.record_token_usage(tokens).await;
+                        }
+                        return Json(json!({
+                            "ok": true,
+                            "model": resolved_model,
+                            "reply": reply,
+                            "elapsed_ms": started.elapsed().as_millis() as u64,
+                            "target": "cloud",
+                            "slotId": slot_id,
+                            "costTier": cost_tier,
+                            "budgetDowngraded": false,
+                            "privacyLocked": false,
+                        }))
+                        .into_response();
+                    }
+                } else {
+                    let trimmed_ep = base_ep.trim_end_matches('/');
+                    let chat_url = if trimmed_ep.ends_with("/v1") {
+                        format!("{trimmed_ep}/chat/completions")
+                    } else {
+                        format!("{trimmed_ep}/v1/chat/completions")
+                    };
+                    let mut req = state
+                        .client
+                        .post(&chat_url)
+                        .timeout(Duration::from_secs(120))
+                        .json(&json!({
+                            "model": cloud_model,
+                            "messages": messages,
+                            "stream": false,
+                        }));
+                    if let Some(k) = api_key.as_deref().filter(|s| !s.trim().is_empty()) {
+                        req = req.bearer_auth(k);
+                    }
+                    if let Ok(resp) = req.send().await {
+                        if resp.status().is_success() {
+                            let parsed = resp.json::<Value>().await.unwrap_or_else(|_| json!({}));
+                            let raw_reply = parsed
+                                .get("choices")
+                                .and_then(|c| c.as_array())
+                                .and_then(|a| a.first())
+                                .and_then(|f| f.get("message"))
+                                .and_then(|m| m.get("content"))
+                                .and_then(|c| c.as_str())
+                                .unwrap_or("");
+                            let reply = strip_think_blocks(raw_reply);
+                            let tokens = extract_openai_usage_tokens(&parsed, reply.len());
+                            if tokens > 0 {
+                                let _ = state.policy.record_token_usage(tokens).await;
+                            }
+                            let resolved = parsed
+                                .get("model")
+                                .and_then(|v| v.as_str())
+                                .filter(|s| !s.is_empty())
+                                .unwrap_or(&cloud_model);
+                            return Json(json!({
+                                "ok": true,
+                                "model": resolved,
+                                "reply": reply,
+                                "elapsed_ms": started.elapsed().as_millis() as u64,
+                                "target": "cloud",
+                                "slotId": slot_id,
+                                "costTier": cost_tier,
+                                "budgetDowngraded": false,
+                                "privacyLocked": false,
+                            }))
+                            .into_response();
+                        }
+                    }
+                }
+                if !allow_local_fallback {
+                    return (
+                        StatusCode::BAD_GATEWAY,
+                        Json(json!({
+                            "ok": false,
+                            "errorCode": "CLOUD_BACKEND_ERROR",
+                            "error": "云端模型调用失败，且未开启本地回退",
+                        })),
+                    )
+                        .into_response();
+                }
+            } else if !allow_local_fallback {
+                return (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    Json(json!({
+                        "ok": false,
+                        "errorCode": "CLOUD_ENDPOINT_UNCONFIGURED",
+                        "error": "未配置云端模型端点，且未开启本地回退",
+                    })),
+                )
+                    .into_response();
+            }
+        }
+    }
+
     let url = format!("{}/api/chat", ollama_base_url_for(&state.config));
     match state
         .client
         .post(&url)
         .timeout(Duration::from_secs(120))
         .json(&json!({
-            "model": model,
+            "model": local_model,
             "messages": messages,
             "stream": false,
             "think": false
@@ -848,18 +981,23 @@ async fn core_models_chat(
         .await
     {
         Ok(resp) if resp.status().is_success() => {
-            let parsed = resp.json::<serde_json::Value>().await.unwrap_or_else(|_| json!({}));
-            let reply = parsed
+            let parsed = resp.json::<Value>().await.unwrap_or_else(|_| json!({}));
+            let raw_reply = parsed
                 .get("message")
                 .and_then(|m| m.get("content"))
                 .and_then(|c| c.as_str())
-                .unwrap_or("")
-                .to_string();
+                .unwrap_or("");
+            let reply = strip_think_blocks(raw_reply);
             Json(json!({
                 "ok": true,
-                "model": model,
+                "model": local_model,
                 "reply": reply,
                 "elapsed_ms": started.elapsed().as_millis() as u64,
+                "target": "local",
+                "slotId": slot_id,
+                "costTier": "free",
+                "budgetDowngraded": budget_downgraded,
+                "privacyLocked": privacy_locked,
             }))
             .into_response()
         }
@@ -867,6 +1005,7 @@ async fn core_models_chat(
             StatusCode::BAD_GATEWAY,
             Json(json!({
                 "ok": false,
+                "errorCode": if privacy_locked { "PRIVACY_LOCK_CLOUD_BLOCKED" } else { "LOCAL_BACKEND_ERROR" },
                 "error": format!("本地模型返回 HTTP {}", resp.status().as_u16())
             })),
         )
@@ -875,6 +1014,7 @@ async fn core_models_chat(
             StatusCode::SERVICE_UNAVAILABLE,
             Json(json!({
                 "ok": false,
+                "errorCode": if privacy_locked { "PRIVACY_LOCK_CLOUD_BLOCKED" } else { "LOCAL_RUNTIME_UNAVAILABLE" },
                 "error": format!("本地模型暂不可用: {e}")
             })),
         )
@@ -884,13 +1024,97 @@ async fn core_models_chat(
 
 async fn core_audio_transcribe(
     State(state): State<Arc<GatewayState>>,
-    Json(body): Json<LocalTranscribeRequest>,
+    req: Request,
 ) -> impl IntoResponse {
+    let content_type = req
+        .headers()
+        .get(axum::http::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+
+    let body: LocalTranscribeRequest = if content_type.contains("multipart/form-data") {
+        let mut multipart = match Multipart::from_request(req, &state).await {
+            Ok(m) => m,
+            Err(e) => {
+                return (
+                    StatusCode::BAD_REQUEST,
+                    Json(json!({ "ok": false, "error": format!("Invalid multipart form: {e}") })),
+                )
+                    .into_response();
+            }
+        };
+        let mut audio_b64 = String::new();
+        let mut mime_type: Option<String> = None;
+        let mut language: Option<String> = None;
+        while let Ok(Some(field)) = multipart.next_field().await {
+            let name = field.name().unwrap_or("").to_string();
+            if name == "file" || name == "audio" {
+                if mime_type.is_none() {
+                    mime_type = field.content_type().map(|s| s.to_string());
+                }
+                match field.bytes().await {
+                    Ok(bytes) => {
+                        use base64::Engine;
+                        audio_b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
+                    }
+                    Err(e) => {
+                        return (
+                            StatusCode::BAD_REQUEST,
+                            Json(json!({ "ok": false, "error": format!("Failed to read uploaded audio field: {e}") })),
+                        )
+                            .into_response();
+                    }
+                }
+            } else if name == "language" || name == "lang" {
+                if let Ok(txt) = field.text().await {
+                    let t = txt.trim().to_string();
+                    if !t.is_empty() {
+                        language = Some(t);
+                    }
+                }
+            } else if name == "mime_type" || name == "mimeType" {
+                if let Ok(txt) = field.text().await {
+                    let t = txt.trim().to_string();
+                    if !t.is_empty() {
+                        mime_type = Some(t);
+                    }
+                }
+            }
+        }
+        LocalTranscribeRequest {
+            audio_base64: audio_b64,
+            mime_type,
+            language,
+        }
+    } else {
+        let collected = match req.into_body().collect().await {
+            Ok(c) => c.to_bytes(),
+            Err(e) => {
+                return (
+                    StatusCode::BAD_REQUEST,
+                    Json(json!({ "ok": false, "error": format!("Failed to read request body: {e}") })),
+                )
+                    .into_response();
+            }
+        };
+        match serde_json::from_slice::<LocalTranscribeRequest>(&collected) {
+            Ok(parsed) => parsed,
+            Err(e) => {
+                return (
+                    StatusCode::BAD_REQUEST,
+                    Json(json!({ "ok": false, "error": format!("Invalid JSON body: {e}") })),
+                )
+                    .into_response();
+            }
+        }
+    };
+
     let raw_b64 = body.audio_base64.trim();
     if raw_b64.is_empty() {
         return (
             StatusCode::BAD_REQUEST,
-            Json(json!({ "ok": false, "error": "audio_base64 is required" })),
+            Json(json!({ "ok": false, "error": "audio_base64 or multipart file is required" })),
         )
             .into_response();
     }
@@ -922,7 +1146,7 @@ async fn core_audio_transcribe(
             .await
         {
             Ok(resp) if resp.status().is_success() => {
-                let parsed = resp.json::<serde_json::Value>().await.unwrap_or_else(|_| json!({}));
+                let parsed = resp.json::<Value>().await.unwrap_or_else(|_| json!({}));
                 let text = parsed
                     .get("text")
                     .or_else(|| parsed.get("transcript"))
@@ -962,15 +1186,101 @@ async fn core_audio_transcribe(
         }
     }
 
-    (
-        StatusCode::SERVICE_UNAVAILABLE,
-        Json(json!({
-            "ok": false,
-            "engine": "unavailable",
-            "error": "本机未配置离线语音转写服务（WORKSPACEX_ASR_URL）。录音音频已保存在本机，如需实时转写可开启浏览器语音识别或登录云端同步。",
-        })),
+    let lang = body.language.as_deref().unwrap_or("auto");
+    match voice::transcribe_local_audio_with_lang(
+        &state.data_root_dir,
+        &state.models_dir,
+        raw_b64,
+        lang,
     )
-        .into_response()
+    .await
+    {
+        Ok(text) => Json(json!({
+            "ok": true,
+            "engine": voice::STT_ENGINE_ID,
+            "text": text,
+        }))
+        .into_response(),
+        Err(err) => {
+            let status = if err.is_unavailable {
+                StatusCode::SERVICE_UNAVAILABLE
+            } else if err.code == "INVALID_AUDIO_BASE64"
+                || err.code == "AUDIO_TOO_LARGE"
+                || err.code == "AUDIO_FORMAT_UNSUPPORTED"
+            {
+                StatusCode::BAD_REQUEST
+            } else {
+                StatusCode::INTERNAL_SERVER_ERROR
+            };
+            (
+                status,
+                Json(json!({
+                    "ok": false,
+                    "code": err.code,
+                    "engine": voice::STT_ENGINE_ID,
+                    "error": err.message,
+                })),
+            )
+                .into_response()
+        }
+    }
+}
+
+async fn core_audio_tts(
+    State(state): State<Arc<GatewayState>>,
+    Json(body): Json<LocalTtsRequest>,
+) -> impl IntoResponse {
+    let text = body.text;
+    let speaker = body.speaker.unwrap_or_else(|| "vivian".to_string());
+    let root_dir = state.data_root_dir.clone();
+    let models_dir = state.models_dir.clone();
+
+    let res = tokio::task::spawn_blocking(move || {
+        voice::synthesize_local_speech(&root_dir, &models_dir, &text, &speaker)
+    })
+    .await;
+
+    match res {
+        Ok(Ok(audio_b64)) => Json(json!({
+            "ok": true,
+            "engine": voice::TTS_ENGINE_ID,
+            "audioBase64": audio_b64,
+            "mimeType": "audio/wav",
+        }))
+        .into_response(),
+        Ok(Err(err)) => {
+            let status = if err.is_unavailable {
+                StatusCode::SERVICE_UNAVAILABLE
+            } else if err.code == "EMPTY_TEXT" {
+                StatusCode::BAD_REQUEST
+            } else {
+                StatusCode::INTERNAL_SERVER_ERROR
+            };
+            (
+                status,
+                Json(json!({
+                    "ok": false,
+                    "code": err.code,
+                    "engine": voice::TTS_ENGINE_ID,
+                    "error": err.message,
+                })),
+            )
+                .into_response()
+        }
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({
+                "ok": false,
+                "code": "TTS_JOIN_ERROR",
+                "error": format!("TTS 任务执行异常: {e}"),
+            })),
+        )
+            .into_response(),
+    }
+}
+
+async fn core_voice_status(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
+    Json(voice::voice_status(&state.data_root_dir, &state.models_dir))
 }
 
 async fn v1_knowledge_ingest(
@@ -1085,34 +1395,95 @@ async fn v1_capabilities_catalog() -> impl IntoResponse {
     }
 }
 
-async fn v1_runtime_policy(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
+fn build_policy_response(state: &GatewayState, policy: &RoutingPolicy) -> Value {
+    let view = policy.to_public_view();
     let hw = crate::runtime_v2::detect_hardware_profile();
-    Json(json!({
+    let cloud_endpoint_configured = state.config.cloud_base_url.is_some()
+        || (view.byok.enabled && view.byok.endpoint.is_some());
+    let cloud_api_key_configured =
+        state.config.cloud_api_key.is_some() || view.byok.api_key_configured;
+    let private_ai_endpoint_configured = state.config.private_ai_base_url.is_some();
+
+    json!({
         "ok": true,
         "supportedModes": ["local-only", "hybrid-ai", "private-ai", "cloud-only"],
-        "defaultMode": "local-only",
-        "cloudEndpointConfigured": state.config.cloud_base_url.is_some(),
-        "cloudApiKeyConfigured": state.config.cloud_api_key.is_some(),
-        "privateAiEndpointConfigured": state.config.private_ai_base_url.is_some(),
+        "defaultMode": policy.legacy_default_mode(),
+        "cloudEndpointConfigured": cloud_endpoint_configured,
+        "cloudApiKeyConfigured": cloud_api_key_configured,
+        "privateAiEndpointConfigured": private_ai_endpoint_configured,
         "hardwareTier": hw.tier,
         "hardware": hw,
-    }))
+        "policy": view,
+    })
+}
+
+async fn v1_runtime_policy(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
+    let policy = state.policy.get_policy().await;
+    Json(build_policy_response(&state, &policy))
+}
+
+async fn v1_runtime_policy_post(
+    State(state): State<Arc<GatewayState>>,
+    Json(raw): Json<Value>,
+) -> impl IntoResponse {
+    let req: PolicyUpdateRequest = match serde_json::from_value(raw) {
+        Ok(r) => r,
+        Err(e) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({
+                    "ok": false,
+                    "errorCode": "INVALID_POLICY",
+                    "error": format!("Invalid policy update payload: {e}"),
+                })),
+            )
+                .into_response();
+        }
+    };
+    match state.policy.update_policy(req).await {
+        Ok(updated) => {
+            {
+                let mut mode_guard = state.runtime_mode.write().await;
+                mode_guard.mode = if updated.preset == "local-only" {
+                    "local-only".to_string()
+                } else {
+                    "cloud-online".to_string()
+                };
+            }
+            Json(build_policy_response(&state, &updated)).into_response()
+        }
+        Err(PolicyError::Validation(msg)) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({
+                "ok": false,
+                "errorCode": "INVALID_POLICY",
+                "error": msg,
+            })),
+        )
+            .into_response(),
+        Err(PolicyError::Io(msg)) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({
+                "ok": false,
+                "errorCode": "POLICY_PERSISTENCE_FAILED",
+                "error": msg,
+            })),
+        )
+            .into_response(),
+    }
 }
 
 async fn v1_capabilities_invoke(
     State(state): State<Arc<GatewayState>>,
     Json(payload): Json<crate::runtime_v2::CapabilityInvokePayload>,
 ) -> impl IntoResponse {
-    let ollama_base = state
-        .config
-        .ollama_base_url
-        .clone()
-        .unwrap_or_else(ollama_base_url);
-    let res = crate::runtime_v2::invoke_capability(
+    let ollama_base = ollama_base_url_for(&state.config);
+    let res = crate::runtime_v2::invoke_capability_with_policy(
         &state.client,
         &ollama_base,
         &state.memory,
         &state.config,
+        Some(&state.policy),
         payload,
     )
     .await;
@@ -1218,7 +1589,10 @@ async fn core_set_mode(
 ) -> impl IntoResponse {
     let mut guard = state.runtime_mode.write().await;
     if let Some(m) = body.mode {
-        if matches!(m.as_str(), "guest-offline" | "cloud-offline" | "cloud-online") {
+        if matches!(
+            m.as_str(),
+            "local-only" | "guest-offline" | "cloud-offline" | "cloud-online"
+        ) {
             guard.mode = m;
         }
     }
@@ -1360,6 +1734,21 @@ async fn v1_mcp_invoke(
         &state.knowledge,
         &req,
     ))
+}
+
+fn strip_api_prefix_pq(path_and_query: &str) -> String {
+    if path_and_query == "/api" {
+        return "/".to_string();
+    }
+    if let Some(rest) = path_and_query.strip_prefix("/api") {
+        if rest.starts_with('?') {
+            return format!("/{rest}");
+        }
+        if rest.starts_with('/') {
+            return rest.to_string();
+        }
+    }
+    path_and_query.to_string()
 }
 
 async fn proxy_request(
@@ -1557,17 +1946,27 @@ async fn dispatch_fallback(
     }
 
     if is_websocket_upgrade(&req) {
-        let upstream = if is_api_ws_path(&path) {
+        let is_api_ws = is_api_ws_path(&path);
+        let upstream = if is_api_ws {
             state.config.api_upstream.clone()
         } else if let Some(web) = &state.config.web_upstream {
             web.clone()
         } else {
             state.config.api_upstream.clone()
         };
-        return handle_ws_upgrade(state, req, upstream, path_and_query).await;
+        let forward_pq = if is_api_ws && state.config.strip_api_prefix {
+            strip_api_prefix_pq(&path_and_query)
+        } else {
+            path_and_query
+        };
+        return handle_ws_upgrade(state, req, upstream, forward_pq).await;
     }
 
     if is_api_path(&path) {
+        if state.config.strip_api_prefix {
+            let stripped = strip_api_prefix_pq(&path_and_query);
+            return proxy_request_with_path(&state.client, &state.config.api_upstream, req, &stripped).await;
+        }
         return proxy_request(&state.client, &state.config.api_upstream, req).await;
     }
 
@@ -1654,6 +2053,20 @@ pub async fn start_gateway_with_template_store(
     let hw_profile = crate::runtime_v2::detect_hardware_profile();
     let memory = Arc::new(MemoryManager::for_tier(&hw_profile.tier));
 
+    let policy_path = resolve_policy_path(config.policy_path.as_deref());
+    let policy = Arc::new(PolicyStore::open(policy_path).map_err(|err| {
+        io::Error::other(format!("failed to initialize model-routing policy store: {err}"))
+    })?);
+    let initial_policy = policy.get_policy().await;
+    let initial_runtime_mode = if initial_policy.preset == "local-only" {
+        "local-only".to_string()
+    } else {
+        "cloud-online".to_string()
+    };
+
+    let models_dir = resolve_models_dir(config.models_dir.as_deref());
+    let data_root_dir = resolve_workspacex_root_dir(&models_dir);
+
     let state = Arc::new(GatewayState {
         config,
         client,
@@ -1661,12 +2074,15 @@ pub async fn start_gateway_with_template_store(
         started_at: Instant::now(),
         gateway_url: gateway_url.clone(),
         runtime_mode: RwLock::new(RuntimeModeState {
-            mode: "cloud-online".to_string(),
+            mode: initial_runtime_mode,
             cloud_region: "cn".to_string(),
             cloud_origin: "https://app.workspacex.cn".to_string(),
         }),
         knowledge,
         memory,
+        policy,
+        models_dir,
+        data_root_dir,
         updater: Arc::clone(&updater),
         templates,
         model_pulls: Arc::new(StdMutex::new(HashMap::new())),
@@ -1698,7 +2114,12 @@ pub async fn start_gateway_with_template_store(
         .route("/_core/models/pull/pause", axum::routing::post(core_models_pull_pause))
         .route("/_core/models/start-ollama", axum::routing::post(core_models_start_ollama))
         .route("/_core/models/chat", axum::routing::post(core_models_chat))
-        .route("/_core/audio/transcribe", axum::routing::post(core_audio_transcribe))
+        .route(
+            "/_core/audio/transcribe",
+            axum::routing::post(core_audio_transcribe).layer(DefaultBodyLimit::max(64 * 1024 * 1024)),
+        )
+        .route("/_core/audio/tts", axum::routing::post(core_audio_tts))
+        .route("/_core/voice/status", get(core_voice_status))
         .route("/v1/capabilities/catalog", get(v1_capabilities_catalog))
         .route("/v1/capabilities/invoke", axum::routing::post(v1_capabilities_invoke))
         .route("/v1/knowledge/ingest", axum::routing::post(v1_knowledge_ingest))
@@ -1712,7 +2133,10 @@ pub async fn start_gateway_with_template_store(
         .route("/v1/mcp/tools", get(v1_mcp_tools))
         .route("/v1/mcp/invoke", axum::routing::post(v1_mcp_invoke))
         .route("/v1/runtime/execute", axum::routing::post(v1_capabilities_invoke))
-        .route("/v1/runtime/policy", get(v1_runtime_policy))
+        .route(
+            "/v1/runtime/policy",
+            get(v1_runtime_policy).post(v1_runtime_policy_post),
+        )
         .route("/v1/canvas/templates", get(v1_canvas_templates_list))
         .fallback(dispatch_fallback)
         .with_state(state)
