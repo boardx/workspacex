@@ -1,0 +1,17 @@
+[package]
+name = "workspacex-pg-pilot"
+version = "0.1.0"
+edition = "2021"
+description = "WorkspaceX Rust Core Track P2-A: read-only GET /canvas/templates service backed by sqlx PostgreSQL + RLS"
+
+[dependencies]
+axum = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "json"] }
+thiserror = "2"
+tokio = { version = "1", features = ["full"] }
+
+[dev-dependencies]
+http-body-util = "0.1"
+tower = { version = "0.5", features = ["util"] }
