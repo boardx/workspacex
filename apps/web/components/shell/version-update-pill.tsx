@@ -404,7 +404,7 @@ export function VersionUpdatePill({ className }: { className?: string }): React.
               onClick={() => {
                 void runCheck();
               }}
-              className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2.5 py-1 text-11 font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2.5 py-1 text-11 font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:bg-disabled disabled:text-disabled-foreground"
             >
               <RefreshCw aria-hidden className={cn("h-3 w-3", checking && "animate-spin")} />
               {checking ? "检测中…" : "检查更新"}
@@ -424,7 +424,7 @@ export function VersionUpdatePill({ className }: { className?: string }): React.
                 }
               }}
               className={cn(
-                "inline-flex w-full items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-12 font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-75",
+                "inline-flex w-full items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-12 font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:bg-disabled disabled:text-disabled-foreground",
                 hasUpdate || status === "ready"
                   ? "bg-primary text-primary-foreground hover:bg-primary/90"
                   : "border border-border bg-background text-foreground hover:bg-accent",
@@ -448,7 +448,7 @@ export function VersionUpdatePill({ className }: { className?: string }): React.
                     aria-valuenow={progressWidth}
                     aria-valuemin={0}
                     aria-valuemax={100}
-                    className="h-full rounded-full bg-primary transition-[width] duration-200"
+                    className="h-full rounded-full bg-primary transition-[width] duration-base"
                     style={{ width: `${progressWidth}%` }}
                   />
                 </div>
@@ -486,7 +486,7 @@ export function VersionUpdatePill({ className }: { className?: string }): React.
               data-testid="version-other-platforms-details"
               className="mt-2.5 text-11 text-muted-foreground"
             >
-              <summary className="cursor-pointer select-none text-11 text-muted-foreground hover:text-foreground">
+              <summary className="cursor-pointer select-none text-11 text-muted-foreground transition-colors hover:text-foreground">
                 其他系统安装包
               </summary>
               <div className="mt-1.5 pl-1">
@@ -496,7 +496,7 @@ export function VersionUpdatePill({ className }: { className?: string }): React.
                   onClick={() => {
                     void handleOtherPlatformDownload();
                   }}
-                  className="inline-flex items-center gap-1 text-11 text-primary underline-offset-2 hover:underline"
+                  className="inline-flex items-center gap-1 text-11 text-primary underline-offset-2 transition-colors hover:underline"
                 >
                   <Download aria-hidden className="h-3 w-3" />
                   下载 {formatPlatformLabel(otherPlatform)} 安装包 (v{otherPlatformInfo.version})
