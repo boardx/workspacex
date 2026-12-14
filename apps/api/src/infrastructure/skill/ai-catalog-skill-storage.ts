@@ -145,7 +145,38 @@ export async function publishCatalogSkill(
     orgId,
     versionId,
   ]);
-  await s.query("UPDATE skills SET name=COALESCE((SELECT manifest->>'catalogName' FROM skill_versions WHERE id=$3 AND org_id IS NOT DISTINCT FROM NULLIF($1::text,'org-platform')),name),updated_at=now() WHERE org_id IS NOT DISTINCT FROM NULLIF($1::text,'org-platform') AND id=$2",[orgId,id,versionId]);
+  const updated = await s.query<{ name: string }>(
+    "UPDATE skills SET name=COALESCE((SELECT manifest->>'catalogName' FROM skill_versions WHERE id=$3 AND org_id IS NOT DISTINCT FROM NULLIF($1::text,'org-platform')),name),updated_at=now() WHERE org_id IS NOT DISTINCT FROM NULLIF($1::text,'org-platform') AND id=$2 RETURNING name",
+    [orgId, id, versionId],
+  );
+  if (orgId !== PLATFORM_ORG_ID) {
+    const catalogName = updated.rows[0]?.name;
+    if (catalogName === undefined) throw new Error("CATALOG_NOT_FOUND");
+    const existing = await s.query<{ id: string; org_id: string; kind: string }>(
+      "SELECT id, org_id, kind FROM capability_listings WHERE id = $1 OR (org_id = $2 AND kind = 'skill' AND name = $3)",
+      [id, orgId, catalogName],
+    );
+    const hasSameListing = existing.rows.some(
+      (r) => r.id === id && r.org_id === orgId && r.kind === "skill",
+    );
+    const hasConflict = existing.rows.some(
+      (r) =>
+        (r.id === id && (r.org_id !== orgId || r.kind !== "skill")) ||
+        (r.id !== id && r.org_id === orgId && r.kind === "skill"),
+    );
+    if (hasConflict) throw new Error("CATALOG_NAME_CONFLICT");
+    if (hasSameListing) {
+      await s.query(
+        "UPDATE capability_listings SET name = $3 WHERE id = $1 AND org_id = $2 AND kind = 'skill'",
+        [id, orgId, catalogName],
+      );
+    } else {
+      await s.query(
+        "INSERT INTO capability_listings (id, org_id, kind, name, scope, owner_team_id, enabled, endpoint) VALUES ($1, $2, 'skill', $3, 'org-wide', NULL, true, NULL)",
+        [id, orgId, catalogName],
+      );
+    }
+  }
 }
 
 export async function disableCatalogSkill(

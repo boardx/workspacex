@@ -43,12 +43,18 @@ import { ZodBodyPipe } from "../pipes/zod-body.pipe";
 import { IDENTITY_REPOSITORY, type IdentityRepository } from "../../application/identity/ports";
 import { LOGGER_PORT, type LoggerPort, structuredErrorLog } from "../../application/ports/logger.port";
 import { TrialRunSkillError } from "../../application/skill/trial-run-skill";
-import { readTrialRun, submitTrialRun } from "../../application/skill/submit-trial-run";
+import {
+  readTrialRun,
+  SkillTrialRunVersionNotFoundError,
+  submitTrialRun,
+} from "../../application/skill/submit-trial-run";
 import {
   SKILL_TRIAL_RUN_EXECUTOR,
   SKILL_TRIAL_RUN_STORE,
+  SKILL_VERSION_VISIBILITY,
   type SkillTrialRunExecutorPort,
   type SkillTrialRunStore,
+  type SkillVersionVisibilityPort,
   type TrialRunRow,
 } from "../../application/skill/trial-run-async-ports";
 
@@ -63,6 +69,7 @@ export class SkillTrialRunController {
     @Inject(IDENTITY_REPOSITORY) private readonly identities: IdentityRepository,
     @Inject(SKILL_TRIAL_RUN_STORE) private readonly store: SkillTrialRunStore,
     @Inject(SKILL_TRIAL_RUN_EXECUTOR) private readonly executor: SkillTrialRunExecutorPort,
+    @Inject(SKILL_VERSION_VISIBILITY) private readonly visibility: SkillVersionVisibilityPort,
     @Inject(LOGGER_PORT) private readonly logger: LoggerPort,
   ) {}
 
@@ -81,7 +88,12 @@ export class SkillTrialRunController {
     void body.versionId;
     try {
       const { asyncTaskId } = await submitTrialRun(
-        { identities: this.identities, store: this.store, executor: this.executor },
+        {
+          identities: this.identities,
+          store: this.store,
+          executor: this.executor,
+          visibility: this.visibility,
+        },
         {
           orgId: toOrgId(principal.orgId),
           actorId: principal.userId,
@@ -92,6 +104,9 @@ export class SkillTrialRunController {
       // ⚠ `trialRun` 恒为 null —— 结果只从 `getTrialRun` 轮询取，见文件头。
       return C.operations.runTrialRun.out.parse({ trialRun: null, asyncTaskId });
     } catch (e) {
+      if (e instanceof SkillTrialRunVersionNotFoundError) {
+        throw new NotFoundException();
+      }
       if (e instanceof TrialRunSkillError) {
         this.log("skill trial run submit failed", { versionId, detail: e.code });
         throw new ServiceUnavailableException({ reasonCode: e.code });

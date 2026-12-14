@@ -106,5 +106,14 @@ export interface SkillTrialRunExecutorPort {
   kick(orgId: OrgId): void;
 }
 
+export interface SkillVersionVisibilityPort {
+  isVersionVisible(input: {
+    readonly orgId: OrgId;
+    readonly actorId: string;
+    readonly versionId: string;
+  }): Promise<boolean>;
+}
+
 export const SKILL_TRIAL_RUN_STORE = Symbol("SkillTrialRunStore");
 export const SKILL_TRIAL_RUN_EXECUTOR = Symbol("SkillTrialRunExecutor");
+export const SKILL_VERSION_VISIBILITY = Symbol("SkillVersionVisibilityPort");

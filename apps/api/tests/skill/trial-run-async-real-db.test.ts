@@ -48,6 +48,7 @@ const READS_SKILL: any = { readPinnedSkills: async () => [{ content: "# deck ski
 
 /** 执行器替身：本测试直接调 `executeQueuedTrialRuns`，kick 不需要真做事。 */
 const NOOP_EXECUTOR = { tick: async () => 0, kick: () => undefined };
+const ALLOW_VISIBILITY = { isVersionVisible: async () => true };
 
 let db: PgDatabase;
 let store: PgSkillTrialRunStore;
@@ -83,7 +84,7 @@ async function runOnce(deps: {
   maxAttempts?: number;
 }): Promise<string> {
   const { asyncTaskId } = await submitTrialRun(
-    { identities: MEMBER, store, executor: NOOP_EXECUTOR },
+    { identities: MEMBER, store, executor: NOOP_EXECUTOR, visibility: ALLOW_VISIBILITY },
     { orgId: toOrgId(ORG), actorId: ACTOR, versionId: VERSION, sampleInput: "做一个三页 deck" },
   );
   await executeQueuedTrialRuns(
@@ -116,7 +117,7 @@ beforeAll(async () => {
 describe("§6.1 提交 → 轮询：状态机真的在库里走完", () => {
   it("submit leaves a queued row that the submitter can poll before it runs", async () => {
     const { asyncTaskId } = await submitTrialRun(
-      { identities: MEMBER, store, executor: NOOP_EXECUTOR },
+      { identities: MEMBER, store, executor: NOOP_EXECUTOR, visibility: ALLOW_VISIBILITY },
       { orgId: toOrgId(ORG), actorId: ACTOR, versionId: VERSION, sampleInput: "hi" },
     );
     expect(asyncTaskId).not.toBe("");
@@ -131,7 +132,7 @@ describe("§6.1 提交 → 轮询：状态机真的在库里走完", () => {
 
   it("another user cannot read someone else's trial run — indistinguishable from 'does not exist'", async () => {
     const { asyncTaskId } = await submitTrialRun(
-      { identities: MEMBER, store, executor: NOOP_EXECUTOR },
+      { identities: MEMBER, store, executor: NOOP_EXECUTOR, visibility: ALLOW_VISIBILITY },
       { orgId: toOrgId(ORG), actorId: ACTOR, versionId: VERSION, sampleInput: "hi" },
     );
     const asOther = await store.findForActor({
