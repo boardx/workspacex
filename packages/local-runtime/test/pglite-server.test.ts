@@ -116,3 +116,89 @@ describe("known deviation: the login role is ignored", () => {
     }
   }, 30_000);
 });
+
+describe("reused populated profile wire-protocol stability (#7988)", () => {
+  it("keeps pg connections synchronized across extended-query errors, concurrent transactions, and profile restart", async () => {
+    const dataDir = join(dir, "pgdata-reuse-7988");
+    await ensureDatabaseExists(dataDir);
+    const port = await freePort();
+
+    // Populate a profile and shut it down, mimicking an existing desktop profile.
+    const owner = await startPgliteServer({ dataDir, port, username: "postgres" });
+    const o = new pg.Client({ host: "127.0.0.1", port, user: "postgres", password: "x", database: "workspacex" });
+    await o.connect();
+    await o.query("DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='app_rw') THEN CREATE ROLE app_rw LOGIN; END IF; END $$");
+    await o.query("CREATE TABLE messages (id text primary key, body text not null); GRANT SELECT, INSERT ON messages TO app_rw");
+    await o.query("INSERT INTO messages VALUES ('m1', 'previous history')");
+    await o.end();
+    await owner.stop();
+
+    // Reopen the populated profile as app_rw.
+    const app = await startPgliteServer({ dataDir, port, username: "app_rw" });
+    const client = new pg.Client({ host: "127.0.0.1", port, user: "app_rw", password: "x", database: "workspacex" });
+    const clientErrors: string[] = [];
+    client.on("error", (e) => clientErrors.push(e.message));
+    const pool = new pg.Pool({ host: "127.0.0.1", port, user: "app_rw", password: "x", database: "workspacex", max: 4 });
+    const poolErrors: string[] = [];
+    pool.on("error", (e) => poolErrors.push(e.message));
+    pool.on("connect", (c) => c.on("error", (e) => poolErrors.push(e.message)));
+    try {
+      await client.connect();
+      // Back-to-back parameterized queries where the first errors on Bind/Execute:
+      // previously PGlite emitted a premature 'Z' + second 'Z' on Sync, causing the second
+      // query to return [] and emit "Received unexpected parseComplete message from backend."
+      const q1 = client.query("INSERT INTO messages VALUES ($1, $2)", ["m1", "duplicate"]).catch((e) => e as Error);
+      const q2 = client.query<{ body: string }>("SELECT body FROM messages WHERE id = $1", ["m1"]);
+      const [err1, res2] = await Promise.all([q1, q2]);
+      expect(err1).toBeInstanceOf(Error);
+      expect(res2.rows).toEqual([{ body: "previous history" }]);
+      expect(clientErrors).toEqual([]);
+
+      // Concurrent PgDatabase-style transactions with failing parameterized queries + ROLLBACK.
+      const inTx = async <T>(fn: (c: pg.PoolClient) => Promise<T>): Promise<T> => {
+        const c = await pool.connect();
+        try {
+          await c.query("BEGIN");
+          const out = await fn(c);
+          await c.query("COMMIT");
+          return out;
+        } catch (e) {
+          await c.query("ROLLBACK").catch(() => undefined);
+          throw e;
+        } finally {
+          c.release();
+        }
+      };
+
+      for (let i = 0; i < 12; i++) {
+        const [failed, ok] = await Promise.allSettled([
+          inTx((c) => c.query("INSERT INTO messages VALUES ($1, $2)", ["m1", `dup-${i}`])),
+          inTx((c) => c.query<{ n: number }>("SELECT $1::int AS n", [i]).then((r) => r.rows[0]?.n)),
+        ]);
+        expect(failed.status).toBe("rejected");
+        expect(ok).toEqual({ status: "fulfilled", value: i });
+      }
+      await inTx((c) => c.query("INSERT INTO messages VALUES ($1, $2)", ["m2", "saved reply"]));
+      expect(poolErrors).toEqual([]);
+    } finally {
+      await client.end().catch(() => undefined);
+      await pool.end().catch(() => undefined);
+      await app.stop();
+    }
+
+    // Restart again and confirm history is intact and readable.
+    const restarted = await startPgliteServer({ dataDir, port, username: "app_rw" });
+    const verify = new pg.Client({ host: "127.0.0.1", port, user: "app_rw", password: "x", database: "workspacex" });
+    try {
+      await verify.connect();
+      const rows = await verify.query<{ id: string; body: string }>("SELECT id, body FROM messages ORDER BY id");
+      expect(rows.rows).toEqual([
+        { id: "m1", body: "previous history" },
+        { id: "m2", body: "saved reply" },
+      ]);
+    } finally {
+      await verify.end();
+      await restarted.stop();
+    }
+  }, 30_000);
+});
