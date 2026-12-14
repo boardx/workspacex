@@ -1,16 +1,19 @@
 use serde::Serialize;
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use tauri::{Manager, State};
 use tauri_plugin_opener::OpenerExt;
 use workspacex_core::{
-    start_gateway, CoreConfig, GatewayHandle, LocalStackOrchestrator, UpdateCheckResult,
+    start_gateway, CoreConfig, DownloadUpdateRequest, GatewayHandle, InstallUpdateRequest,
+    InstallUpdateResult, LocalStackOrchestrator, UpdateCheckResult, UpdateDownloadState,
+    UpdateManager,
 };
 
 struct AppCoreState {
     gateway_url: String,
     manifest_url: String,
     http_client: reqwest::Client,
+    updater: Arc<UpdateManager>,
     _handle: Mutex<Option<GatewayHandle>>,
     _stack: Mutex<Option<LocalStackOrchestrator>>,
 }
@@ -58,12 +61,53 @@ fn open_in_browser(
 
 #[tauri::command]
 async fn check_for_update(state: State<'_, AppCoreState>) -> Result<UpdateCheckResult, String> {
-    Ok(workspacex_core::check_for_update(
+    let mut res = workspacex_core::check_for_update(
         &state.http_client,
         &state.manifest_url,
         env!("CARGO_PKG_VERSION"),
     )
-    .await)
+    .await;
+    res.download_state = Some(state.updater.download_state());
+    Ok(res)
+}
+
+#[tauri::command]
+fn get_update_status(state: State<'_, AppCoreState>) -> UpdateDownloadState {
+    state.updater.download_state()
+}
+
+#[tauri::command]
+async fn download_update(
+    state: State<'_, AppCoreState>,
+    url: String,
+    version: Option<String>,
+    filename: Option<String>,
+    expected_sha256: Option<String>,
+) -> Result<UpdateDownloadState, String> {
+    state.updater.start_download(
+        state.http_client.clone(),
+        DownloadUpdateRequest {
+            url,
+            version,
+            filename,
+            expected_sha256,
+        },
+    )
+}
+
+#[tauri::command]
+fn install_update(
+    state: State<'_, AppCoreState>,
+    file_path: Option<String>,
+    reveal: Option<bool>,
+    dry_run: Option<bool>,
+) -> Result<InstallUpdateResult, String> {
+    state.updater.install_update(InstallUpdateRequest {
+        file_path,
+        reveal: reveal.unwrap_or(false),
+        dry_run: dry_run.unwrap_or(false),
+        platform_override: None,
+    })
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -75,6 +119,7 @@ pub fn run() {
         .block_on(start_gateway(config))
         .expect("failed to start workspacex-core local gateway");
     let gateway_url = handle.url.clone();
+    let updater = handle.updater();
 
     let stack = if std::env::var("WORKSPACEX_AUTO_START_STACK").ok().as_deref() == Some("1") {
         std::env::var("WORKSPACEX_RUNTIME_ROOT")
@@ -94,13 +139,17 @@ pub fn run() {
             gateway_url: gateway_url.clone(),
             manifest_url,
             http_client: reqwest::Client::new(),
+            updater,
             _handle: Mutex::new(Some(handle)),
             _stack: Mutex::new(stack),
         })
         .invoke_handler(tauri::generate_handler![
             get_desktop_info,
             open_in_browser,
-            check_for_update
+            check_for_update,
+            get_update_status,
+            download_update,
+            install_update
         ])
         .setup(move |app| {
             if std::env::var("WORKSPACEX_STATIC_WEB_DIR").is_ok() {

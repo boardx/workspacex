@@ -27,6 +27,10 @@ pub struct CoreConfig {
     pub cloud_api_key: Option<String>,
     /// Optional private organization AI server base URL (`WORKSPACEX_PRIVATE_AI_BASE_URL`).
     pub private_ai_base_url: Option<String>,
+    /// Optional download directory override for installer packages (`WORKSPACEX_UPDATE_DOWNLOAD_DIR`).
+    pub update_download_dir: Option<PathBuf>,
+    /// Optional data directory override for 10-second web hotfix bundles (`WORKSPACEX_WEB_HOTFIX_DIR`).
+    pub web_hotfix_data_dir: Option<PathBuf>,
 }
 
 impl Default for CoreConfig {
@@ -43,6 +47,8 @@ impl Default for CoreConfig {
             cloud_base_url: None,
             cloud_api_key: None,
             private_ai_base_url: None,
+            update_download_dir: None,
+            web_hotfix_data_dir: None,
         }
     }
 }
@@ -110,6 +116,16 @@ impl CoreConfig {
             let trimmed = v.trim().trim_end_matches('/');
             if !trimmed.is_empty() {
                 cfg.private_ai_base_url = Some(trimmed.to_string());
+            }
+        }
+        if let Ok(v) = std::env::var("WORKSPACEX_UPDATE_DOWNLOAD_DIR") {
+            if !v.trim().is_empty() {
+                cfg.update_download_dir = Some(PathBuf::from(v.trim()));
+            }
+        }
+        if let Ok(v) = std::env::var("WORKSPACEX_WEB_HOTFIX_DIR") {
+            if !v.trim().is_empty() {
+                cfg.web_hotfix_data_dir = Some(PathBuf::from(v.trim()));
             }
         }
         cfg

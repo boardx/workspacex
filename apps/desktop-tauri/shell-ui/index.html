@@ -110,10 +110,8 @@
 
     .update-banner {
       display: none;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      flex-wrap: wrap;
+      flex-direction: column;
+      gap: 10px;
       padding: 12px 16px;
       border-radius: 14px;
       margin-bottom: 14px;
@@ -122,6 +120,60 @@
       font-size: 13px;
     }
     .update-banner.visible { display: flex; }
+    .update-banner-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .update-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .update-progress-wrap {
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .update-progress-wrap.visible { display: flex; }
+    .update-progress-track {
+      width: 100%;
+      height: 7px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.28);
+      overflow: hidden;
+    }
+    .update-progress-bar {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--accent-2), var(--accent));
+      transition: width 0.2s ease;
+    }
+    .update-progress-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11.5px;
+      color: var(--muted);
+      font-family: ui-monospace, monospace;
+    }
+    .update-sha-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--ok-bg);
+      color: var(--ok-fg);
+      font-size: 11px;
+      font-weight: 700;
+      font-family: ui-monospace, monospace;
+    }
 
     .hw-box {
       padding: 14px 16px;
@@ -227,13 +279,27 @@
       </div>
     </div>
 
-    <!-- 自动更新显眼提示横幅 -->
+    <!-- 自动更新显眼提示横幅（支持 AIDT 风格一键下载、SHA-256 校验与无感重启安装） -->
     <div id="update-banner" class="update-banner" role="alert">
-      <div>
-        <div id="update-banner-title" style="font-weight:700;"></div>
-        <div id="update-banner-notes" style="font-size:12px;color:var(--muted);margin-top:2px;"></div>
+      <div class="update-banner-top">
+        <div>
+          <div id="update-banner-title" style="font-weight:700;"></div>
+          <div id="update-banner-notes" style="font-size:12px;color:var(--muted);margin-top:2px;"></div>
+        </div>
+        <div class="update-actions">
+          <button id="update-fallback-btn" class="btn" type="button" style="display:none;"></button>
+          <button id="update-download-btn" class="btn btn-primary" type="button"></button>
+        </div>
       </div>
-      <button id="update-download-btn" class="btn btn-primary" type="button"></button>
+      <div id="update-progress-wrap" class="update-progress-wrap">
+        <div class="update-progress-track">
+          <div id="update-progress-bar" class="update-progress-bar"></div>
+        </div>
+        <div class="update-progress-meta">
+          <span id="update-progress-label"></span>
+          <span id="update-sha-badge" class="update-sha-badge" style="display:none;"></span>
+        </div>
+      </div>
     </div>
 
     <!-- 硬件自适应离线模型推荐（对齐 AIDT：按本机芯片与内存推荐必备模型） -->
@@ -265,6 +331,8 @@
       let localWebReady = false;
       let lastModelStatus = null;
       let lastUpdate = null;
+      let lastDownloadState = null;
+      let updatePollTimer = null;
 
       const getStore = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
       const setStore = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
@@ -287,7 +355,15 @@
           upToDate: "已是最新 ✓",
           hasNew: "有新版本",
           updateBannerTitle: (l, c) => `🔔 发现新版本 v${l}（当前 v${c}），建议立即更新`,
-          updateDownload: "立即下载更新 →",
+          updateDownload: "下载并升级",
+          updateDownloading: (p) => `正在下载 ${p}%…`,
+          updateVerifying: "正在校验 SHA-256…",
+          updateInstallNow: "立即安装并重启",
+          updateInstalling: "正在安装并重启…",
+          updateRetry: "重试下载",
+          updateExternal: "官网手动下载 ↗",
+          updateVerified: (sha) => `SHA-256 已校验 (${sha.slice(0, 12)})`,
+          updateFailed: (err) => `下载失败：${err || "网络异常"}`,
           recheck: "刷新检测",
           hwHeader: (chip, ram, ready) =>
             ready
@@ -324,7 +400,15 @@
           upToDate: "Up to date ✓",
           hasNew: "Update Available",
           updateBannerTitle: (l, c) => `🔔 New version v${l} available (current v${c})`,
-          updateDownload: "Download Update →",
+          updateDownload: "Download & Upgrade",
+          updateDownloading: (p) => `Downloading ${p}%…`,
+          updateVerifying: "Verifying SHA-256…",
+          updateInstallNow: "Install & Restart Now",
+          updateInstalling: "Installing & Restarting…",
+          updateRetry: "Retry Download",
+          updateExternal: "Manual Download ↗",
+          updateVerified: (sha) => `SHA-256 Verified (${sha.slice(0, 12)})`,
+          updateFailed: (err) => `Download failed: ${err || "network error"}`,
           recheck: "Refresh",
           hwHeader: (chip, ram, ready) =>
             ready
@@ -439,24 +523,178 @@
         }
       };
 
+      const formatBytes = (bytes) => {
+        const n = Number(bytes || 0);
+        if (n <= 0) return "0 B";
+        const units = ["B", "KB", "MB", "GB"];
+        const i = Math.min(units.length - 1, Math.floor(Math.log(n) / Math.log(1024)));
+        return `${(n / Math.pow(1024, i)).toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
+      };
+
+      const openExternalUrl = (url) => {
+        if (tauri?.core?.invoke) tauri.core.invoke("open_in_browser", { url }).catch(() => window.open(url, "_blank"));
+        else window.open(url, "_blank", "noopener");
+      };
+
+      const stopUpdatePoll = () => {
+        if (updatePollTimer) {
+          clearInterval(updatePollTimer);
+          updatePollTimer = null;
+        }
+      };
+
+      const pollUpdateStatus = async () => {
+        try {
+          const st = await fetch(`${gatewayUrl}/_core/update-status`).then((r) => r.json());
+          lastDownloadState = st;
+          renderUpdate(false);
+          if (st.status !== "downloading" && st.status !== "verifying") {
+            stopUpdatePoll();
+          }
+        } catch {
+          stopUpdatePoll();
+        }
+      };
+
+      const startUpdatePoll = () => {
+        stopUpdatePoll();
+        updatePollTimer = setInterval(pollUpdateStatus, 350);
+      };
+
+      const startInAppDownload = async (u) => {
+        const dlUrl = u.download_url;
+        if (!dlUrl) {
+          openExternalUrl("https://workspacex.cn/#download");
+          return;
+        }
+        try {
+          const res = await fetch(`${gatewayUrl}/_core/update-download`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              url: dlUrl,
+              version: u.latest_version,
+              expected_sha256: u.sha256 || undefined,
+            }),
+          });
+          lastDownloadState = await res.json();
+          renderUpdate(false);
+          if (lastDownloadState?.status === "downloading" || lastDownloadState?.status === "verifying") {
+            startUpdatePoll();
+          }
+        } catch (err) {
+          lastDownloadState = { status: "error", error: String(err) };
+          renderUpdate(false);
+        }
+      };
+
+      const triggerInAppInstall = async () => {
+        const dlBtn = $("update-download-btn");
+        dlBtn.disabled = true;
+        dlBtn.textContent = L().updateInstalling;
+        try {
+          const res = await fetch(`${gatewayUrl}/_core/update-install`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ file_path: lastDownloadState?.file_path || undefined }),
+          });
+          const data = await res.json();
+          if (!res.ok || !data.ok) {
+            lastDownloadState = {
+              ...(lastDownloadState || {}),
+              status: "error",
+              error: data.error || `HTTP ${res.status}`,
+            };
+          } else {
+            lastDownloadState = { ...(lastDownloadState || {}), status: "installing" };
+          }
+        } catch (err) {
+          lastDownloadState = { ...(lastDownloadState || {}), status: "error", error: String(err) };
+        }
+        renderUpdate(false);
+      };
+
       const renderUpdate = (manual = false) => {
         const u = lastUpdate;
         const pill = $("ver-pill");
         const banner = $("update-banner");
         const btn = $("check-update-btn");
+        const dlBtn = $("update-download-btn");
+        const fallbackBtn = $("update-fallback-btn");
+        const progWrap = $("update-progress-wrap");
+        const progBar = $("update-progress-bar");
+        const progLabel = $("update-progress-label");
+        const shaBadge = $("update-sha-badge");
+
         if (u && u.ok && u.update_available) {
           pill.classList.add("has-update");
           $("ver").textContent = L().verFound(u.current_version, u.latest_version);
           $("update-banner-title").textContent = L().updateBannerTitle(u.latest_version, u.current_version);
           $("update-banner-notes").textContent = u.notes || "";
-          $("update-download-btn").textContent = L().updateDownload;
           banner.classList.add("visible");
-          const dlUrl = u.download_url || "https://workspacex.cn/#download";
-          $("update-download-btn").onclick = () => {
-            if (tauri?.core?.invoke) tauri.core.invoke("open_in_browser", { url: dlUrl }).catch(() => window.open(dlUrl, "_blank"));
-            else window.open(dlUrl, "_blank", "noopener");
-          };
           btn.textContent = L().hasNew;
+
+          const st = lastDownloadState || u.download_state || { status: "idle" };
+          const status = st.status || "idle";
+          const fallbackUrl = u.download_url || "https://workspacex.cn/#download";
+
+          fallbackBtn.textContent = L().updateExternal;
+          fallbackBtn.onclick = () => openExternalUrl(fallbackUrl);
+          fallbackBtn.style.display = status === "error" || !u.download_url ? "inline-flex" : "none";
+
+          if (status === "downloading") {
+            const pct = Math.max(0, Math.min(100, Number(st.percent || 0)));
+            dlBtn.disabled = true;
+            dlBtn.textContent = L().updateDownloading(pct);
+            progWrap.classList.add("visible");
+            progBar.style.width = `${pct}%`;
+            const bytesText = st.total_bytes
+              ? `${formatBytes(st.downloaded_bytes)} / ${formatBytes(st.total_bytes)} (${pct}%)`
+              : `${formatBytes(st.downloaded_bytes)}`;
+            progLabel.textContent = bytesText;
+            shaBadge.style.display = "none";
+          } else if (status === "verifying") {
+            dlBtn.disabled = true;
+            dlBtn.textContent = L().updateVerifying;
+            progWrap.classList.add("visible");
+            progBar.style.width = "99%";
+            progLabel.textContent = L().updateVerifying;
+            shaBadge.style.display = "none";
+          } else if (status === "ready") {
+            dlBtn.disabled = false;
+            dlBtn.textContent = L().updateInstallNow;
+            dlBtn.onclick = triggerInAppInstall;
+            progWrap.classList.add("visible");
+            progBar.style.width = "100%";
+            progLabel.textContent = `${formatBytes(st.downloaded_bytes || st.total_bytes)} · 100%`;
+            if (st.sha256) {
+              shaBadge.textContent = L().updateVerified(st.sha256);
+              shaBadge.style.display = "inline-flex";
+            } else {
+              shaBadge.style.display = "none";
+            }
+          } else if (status === "installing") {
+            dlBtn.disabled = true;
+            dlBtn.textContent = L().updateInstalling;
+            progWrap.classList.add("visible");
+            progBar.style.width = "100%";
+            progLabel.textContent = L().updateInstalling;
+            shaBadge.style.display = "none";
+          } else if (status === "error") {
+            dlBtn.disabled = false;
+            dlBtn.textContent = L().updateRetry;
+            dlBtn.onclick = () => startInAppDownload(u);
+            progWrap.classList.add("visible");
+            progBar.style.width = "0%";
+            progLabel.textContent = L().updateFailed(st.error);
+            shaBadge.style.display = "none";
+          } else {
+            dlBtn.disabled = false;
+            dlBtn.textContent = L().updateDownload;
+            dlBtn.onclick = () => startInAppDownload(u);
+            progWrap.classList.remove("visible");
+            shaBadge.style.display = "none";
+          }
         } else if (u && u.ok) {
           pill.classList.remove("has-update");
           banner.classList.remove("visible");
@@ -530,6 +768,12 @@
         if (manual) $("check-update-btn").textContent = L().checking;
         try {
           lastUpdate = await fetch(`${gatewayUrl}/_core/update-check`).then((r) => r.json());
+          if (lastUpdate?.download_state) {
+            lastDownloadState = lastUpdate.download_state;
+            if (lastDownloadState.status === "downloading" || lastDownloadState.status === "verifying") {
+              startUpdatePoll();
+            }
+          }
         } catch { lastUpdate = null; }
         renderUpdate(manual);
       };
