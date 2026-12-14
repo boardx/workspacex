@@ -28,4 +28,9 @@ pub use supervisor::{
     wait_until_http_ready, ManagedProcess, ProcessSpec, ProcessStatus, RestartPolicy,
     DEFAULT_GRACEFUL_SHUTDOWN_TIMEOUT,
 };
-pub use updater::{check_for_update, is_newer_version, UpdateCheckResult};
+pub use updater::{
+    active_web_dist_dir, check_and_apply_web_hotfix, check_for_update, current_platform_key,
+    is_newer_version, sha256_hex, DownloadUpdateRequest, InstallUpdateRequest, InstallUpdateResult,
+    ReleaseManifest, UpdateCheckResult, UpdateDownloadState, UpdateDownloadStatus, UpdateManager,
+    WebBundleAsset, WebHotfixApplyResult, WebHotfixStatus,
+};

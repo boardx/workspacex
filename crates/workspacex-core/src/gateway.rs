@@ -27,7 +27,9 @@ use crate::knowledge_store::{
     BenchmarkRecordRequest, EvidenceIngestRequest, EvidenceSearchRequest, LocalKnowledgeStore,
 };
 use crate::memory_manager::MemoryManager;
-use crate::updater::check_for_update;
+use crate::updater::{
+    check_for_update, DownloadUpdateRequest, InstallUpdateRequest, UpdateManager,
+};
 use crate::ws_proxy::{bridge_websocket, WsForwardHeaders};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -46,22 +48,29 @@ struct UpdateModeRequest {
 struct GatewayState {
     config: CoreConfig,
     client: reqwest::Client,
+    updater_client: reqwest::Client,
     started_at: Instant,
     gateway_url: String,
     runtime_mode: RwLock<RuntimeModeState>,
     knowledge: Arc<LocalKnowledgeStore>,
     memory: Arc<MemoryManager>,
+    updater: Arc<UpdateManager>,
     templates: Arc<dyn CanvasTemplateReadPort>,
 }
 
 pub struct GatewayHandle {
     pub addr: SocketAddr,
     pub url: String,
+    updater: Arc<UpdateManager>,
     shutdown_tx: Option<oneshot::Sender<()>>,
     task: Option<tokio::task::JoinHandle<()>>,
 }
 
 impl GatewayHandle {
+    pub fn updater(&self) -> Arc<UpdateManager> {
+        Arc::clone(&self.updater)
+    }
+
     pub async fn shutdown(mut self) {
         if let Some(tx) = self.shutdown_tx.take() {
             let _ = tx.send(());
@@ -602,13 +611,66 @@ async fn core_health(State(state): State<Arc<GatewayState>>) -> impl IntoRespons
 }
 
 async fn core_update_check(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
-    let result = check_for_update(
-        &state.client,
+    let mut result = check_for_update(
+        &state.updater_client,
         &state.config.update_manifest_url,
         &state.config.app_version,
     )
     .await;
+    result.download_state = Some(state.updater.download_state());
     Json(result)
+}
+
+async fn core_update_status(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
+    Json(state.updater.download_state())
+}
+
+async fn core_update_download(
+    State(state): State<Arc<GatewayState>>,
+    Json(body): Json<DownloadUpdateRequest>,
+) -> impl IntoResponse {
+    match state
+        .updater
+        .start_download(state.updater_client.clone(), body)
+    {
+        Ok(dl_state) => Json(dl_state).into_response(),
+        Err(e) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": e })),
+        )
+            .into_response(),
+    }
+}
+
+async fn core_update_install(
+    State(state): State<Arc<GatewayState>>,
+    body: Option<Json<InstallUpdateRequest>>,
+) -> impl IntoResponse {
+    let req = body.map(|Json(b)| b).unwrap_or_default();
+    match state.updater.install_update(req) {
+        Ok(res) => Json(res).into_response(),
+        Err(e) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": e })),
+        )
+            .into_response(),
+    }
+}
+
+async fn core_web_hotfix_status(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
+    Json(state.updater.web_hotfix_status(&state.config.app_version))
+}
+
+async fn core_web_hotfix_apply(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
+    let res = state
+        .updater
+        .apply_web_hotfix(
+            &state.updater_client,
+            &state.config.update_manifest_url,
+            &state.config.app_version,
+        )
+        .await;
+    Json(res)
 }
 
 async fn core_get_mode(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
@@ -962,6 +1024,17 @@ pub async fn start_gateway_with_template_store(
         .build()
         .map_err(io::Error::other)?;
 
+    let updater_client = reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(15))
+        .user_agent(format!("WorkspaceX/{}", config.app_version))
+        .build()
+        .map_err(io::Error::other)?;
+
+    let updater = Arc::new(UpdateManager::new(
+        config.update_download_dir.clone(),
+        config.web_hotfix_data_dir.clone(),
+    ));
+
     let env_knowledge_path = std::env::var("WORKSPACEX_KNOWLEDGE_DB")
         .ok()
         .map(|s| s.trim().to_string())
@@ -986,6 +1059,7 @@ pub async fn start_gateway_with_template_store(
     let state = Arc::new(GatewayState {
         config,
         client,
+        updater_client,
         started_at: Instant::now(),
         gateway_url: gateway_url.clone(),
         runtime_mode: RwLock::new(RuntimeModeState {
@@ -995,6 +1069,7 @@ pub async fn start_gateway_with_template_store(
         }),
         knowledge,
         memory,
+        updater: Arc::clone(&updater),
         templates,
     });
 
@@ -1010,6 +1085,11 @@ pub async fn start_gateway_with_template_store(
         .route("/_core/health", get(core_health))
         .route("/_core/status", get(core_status))
         .route("/_core/update-check", get(core_update_check))
+        .route("/_core/update-status", get(core_update_status))
+        .route("/_core/update-download", axum::routing::post(core_update_download))
+        .route("/_core/update-install", axum::routing::post(core_update_install))
+        .route("/_core/web-hotfix/status", get(core_web_hotfix_status))
+        .route("/_core/web-hotfix/apply", axum::routing::post(core_web_hotfix_apply))
         .route("/_core/mode", get(core_get_mode).post(core_set_mode))
         .route("/_core/models/status", get(core_models_status))
         .route("/_core/models/pull", axum::routing::post(core_models_pull))
@@ -1044,6 +1124,7 @@ pub async fn start_gateway_with_template_store(
     Ok(GatewayHandle {
         addr,
         url: gateway_url,
+        updater,
         shutdown_tx: Some(shutdown_tx),
         task: Some(task),
     })

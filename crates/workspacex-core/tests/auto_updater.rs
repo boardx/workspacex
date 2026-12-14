@@ -1,0 +1,465 @@
+use std::fs;
+use std::path::PathBuf;
+use std::process::Command;
+use std::sync::Arc;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use axum::extract::State;
+use axum::http::header;
+use axum::response::IntoResponse;
+use axum::routing::get;
+use axum::{Json, Router};
+use serde_json::{json, Value};
+use tokio::net::TcpListener;
+use workspacex_core::{
+    check_and_apply_web_hotfix, sha256_hex, start_gateway, CoreConfig, UpdateDownloadStatus,
+};
+
+fn unique_temp_dir(prefix: &str) -> PathBuf {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let dir = std::env::temp_dir().join(format!("{prefix}-{}-{nanos}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn create_tar_gz_bundle(dir: &std::path::Path, html: &str) -> Vec<u8> {
+    let src = dir.join("bundle-src");
+    fs::create_dir_all(&src).unwrap();
+    fs::write(src.join("index.html"), html).unwrap();
+    fs::write(src.join("app.js"), "console.log('hotfix-loaded');").unwrap();
+
+    let archive = dir.join("bundle.tar.gz");
+    let status = Command::new("tar")
+        .arg("-czf")
+        .arg(&archive)
+        .arg("-C")
+        .arg(&src)
+        .arg(".")
+        .status()
+        .expect("tar command should succeed");
+    assert!(status.success(), "tar failed to create test bundle");
+    fs::read(&archive).unwrap()
+}
+
+#[derive(Clone)]
+struct MockServerState {
+    manifest: Value,
+    installer_bytes: Vec<u8>,
+    web_bundle_bytes: Vec<u8>,
+}
+
+async fn spawn_mock_release_server(
+    installer_bytes: Vec<u8>,
+    web_bundle_bytes: Vec<u8>,
+    build_manifest: impl FnOnce(&str) -> Value,
+) -> (String, tokio::task::JoinHandle<()>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let base_url = format!("http://127.0.0.1:{}", addr.port());
+    let manifest = build_manifest(&base_url);
+
+    let state = Arc::new(MockServerState {
+        manifest,
+        installer_bytes,
+        web_bundle_bytes,
+    });
+
+    let app = Router::new()
+        .route(
+            "/latest.json",
+            get(|State(st): State<Arc<MockServerState>>| async move { Json(st.manifest.clone()) }),
+        )
+        .route(
+            "/installer.dmg",
+            get(|State(st): State<Arc<MockServerState>>| async move {
+                (
+                    [(header::CONTENT_TYPE, "application/octet-stream")],
+                    st.installer_bytes.clone(),
+                )
+                    .into_response()
+            }),
+        )
+        .route(
+            "/web-dist.tar.gz",
+            get(|State(st): State<Arc<MockServerState>>| async move {
+                (
+                    [(header::CONTENT_TYPE, "application/gzip")],
+                    st.web_bundle_bytes.clone(),
+                )
+                    .into_response()
+            }),
+        )
+        .with_state(state);
+
+    let handle = tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+
+    (base_url, handle)
+}
+
+async fn poll_until_terminal_download_state(client: &reqwest::Client, gw_url: &str) -> Value {
+    for _ in 0..80 {
+        let st: Value = client
+            .get(format!("{gw_url}/_core/update-status"))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        let status = st["status"].as_str().unwrap_or("");
+        if status == "ready" || status == "error" {
+            return st;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    panic!("timed out waiting for download to reach ready or error");
+}
+
+#[tokio::test]
+async fn full_check_download_status_and_dry_run_install_flow() {
+    let work_dir = unique_temp_dir("wsx-auto-upd-ok");
+    let dl_dir = work_dir.join("downloads");
+    let hotfix_dir = work_dir.join("hotfix");
+    let payload = b"mock-workspacex-installer-dmg-binary-payload-0.4.0".repeat(256);
+    let expected_sha = sha256_hex(&payload);
+    let expected_size = payload.len() as u64;
+
+    let (base_url, server_task) =
+        spawn_mock_release_server(payload.clone(), Vec::new(), |base| {
+            json!({
+                "version": "0.4.0",
+                "releaseDate": "2026-12-14T00:00:00Z",
+                "notes": "AIDT-style one-click auto upgrade",
+                "platforms": {
+                    "macos": {
+                        "version": "0.4.0",
+                        "url": format!("{base}/installer.dmg"),
+                        "sha256": expected_sha,
+                        "size": expected_size
+                    },
+                    "windows": {
+                        "version": "0.4.0",
+                        "url": format!("{base}/installer.dmg"),
+                        "sha256": expected_sha,
+                        "size": expected_size
+                    }
+                }
+            })
+        })
+        .await;
+
+    let gw = start_gateway(CoreConfig {
+        update_manifest_url: format!("{base_url}/latest.json"),
+        app_version: "0.3.17".to_string(),
+        update_download_dir: Some(dl_dir.clone()),
+        web_hotfix_data_dir: Some(hotfix_dir),
+        ..CoreConfig::default()
+    })
+    .await
+    .unwrap();
+
+    let client = reqwest::Client::new();
+
+    // 1. Check update: verifies backwards-compatible fields + download_state.
+    let check: Value = client
+        .get(format!("{}/_core/update-check", gw.url))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(check["ok"], true);
+    assert_eq!(check["current_version"], "0.3.17");
+    assert_eq!(check["latest_version"], "0.4.0");
+    assert_eq!(check["update_available"], true);
+    assert_eq!(check["sha256"], expected_sha);
+    assert_eq!(check["download_state"]["status"], "idle");
+
+    // 2. Trigger background download.
+    let dl_resp = client
+        .post(format!("{}/_core/update-download", gw.url))
+        .json(&json!({
+            "url": check["download_url"],
+            "version": "0.4.0",
+            "filename": "WorkspaceX-0.4.0-arm64.dmg",
+            "expected_sha256": expected_sha
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert!(dl_resp.status().is_success());
+
+    // 3. Poll status until ready.
+    let final_st = poll_until_terminal_download_state(&client, &gw.url).await;
+    assert_eq!(final_st["status"], "ready");
+    assert_eq!(final_st["percent"], 100);
+    assert_eq!(final_st["downloaded_bytes"], expected_size);
+    assert_eq!(final_st["sha256"], expected_sha);
+
+    let file_path = final_st["file_path"].as_str().unwrap();
+    assert!(PathBuf::from(file_path).is_file());
+    assert!(!dl_dir.join("WorkspaceX-0.4.0-arm64.dmg.part").exists());
+    assert_eq!(fs::read(file_path).unwrap(), payload);
+
+    // 4. Dry-run macOS install script generation (never modifies /Applications).
+    let mac_install: Value = client
+        .post(format!("{}/_core/update-install", gw.url))
+        .json(&json!({
+            "dry_run": true,
+            "platform_override": "macos"
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(mac_install["ok"], true);
+    assert_eq!(mac_install["dry_run"], true);
+    assert_eq!(mac_install["auto_install"], true);
+    assert_eq!(mac_install["platform"], "macos");
+    let mac_script = mac_install["script_content"].as_str().unwrap();
+    assert!(mac_script.contains("hdiutil attach"));
+    assert!(mac_script.contains("ditto \"$SRC_APP\" \"$NEW_APP\""));
+    assert!(mac_script.contains("BACKUP_APP"));
+    assert!(mac_script.contains("open -n \"$TARGET_APP\""));
+
+    // 5. Dry-run Windows silent installer script generation.
+    let win_install: Value = client
+        .post(format!("{}/_core/update-install", gw.url))
+        .json(&json!({
+            "dry_run": true,
+            "platform_override": "windows"
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(win_install["ok"], true);
+    assert_eq!(win_install["dry_run"], true);
+    assert_eq!(win_install["platform"], "windows");
+    let win_script = win_install["script_content"].as_str().unwrap();
+    assert!(win_script.contains("/VERYSILENT /SUPPRESSMSGBOXES /NORESTART"));
+    assert!(win_script.contains("taskkill /IM WorkspaceX.exe /F"));
+
+    gw.shutdown().await;
+    server_task.abort();
+    let _ = fs::remove_dir_all(&work_dir);
+}
+
+#[tokio::test]
+async fn sha256_mismatch_fails_closed_and_removes_part_file() {
+    let work_dir = unique_temp_dir("wsx-auto-upd-badsha");
+    let dl_dir = work_dir.join("downloads");
+    let payload = b"corrupted-or-tampered-installer-bytes".to_vec();
+
+    let (base_url, server_task) =
+        spawn_mock_release_server(payload, Vec::new(), |base| {
+            json!({
+                "version": "0.4.1",
+                "platforms": {
+                    "macos": { "url": format!("{base}/installer.dmg") },
+                    "windows": { "url": format!("{base}/installer.dmg") }
+                }
+            })
+        })
+        .await;
+
+    let gw = start_gateway(CoreConfig {
+        update_manifest_url: format!("{base_url}/latest.json"),
+        app_version: "0.3.17".to_string(),
+        update_download_dir: Some(dl_dir.clone()),
+        ..CoreConfig::default()
+    })
+    .await
+    .unwrap();
+
+    let client = reqwest::Client::new();
+    let dl_resp = client
+        .post(format!("{}/_core/update-download", gw.url))
+        .json(&json!({
+            "url": format!("{base_url}/installer.dmg"),
+            "version": "0.4.1",
+            "filename": "tampered.dmg",
+            "expected_sha256": "deadbeef00000000000000000000000000000000000000000000000000000000"
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert!(dl_resp.status().is_success());
+
+    let final_st = poll_until_terminal_download_state(&client, &gw.url).await;
+    assert_eq!(final_st["status"], "error");
+    assert!(
+        final_st["error"]
+            .as_str()
+            .unwrap_or("")
+            .contains("sha256 mismatch"),
+        "expected sha256 mismatch error, got {:?}",
+        final_st["error"]
+    );
+    assert!(final_st["file_path"].is_null());
+    assert!(!dl_dir.join("tampered.dmg").exists());
+    assert!(!dl_dir.join("tampered.dmg.part").exists());
+    assert_eq!(gw.updater().download_state().status, UpdateDownloadStatus::Error);
+
+    gw.shutdown().await;
+    server_task.abort();
+    let _ = fs::remove_dir_all(&work_dir);
+}
+
+#[tokio::test]
+async fn web_hotfix_applies_verifies_sha256_and_enforces_min_app_version() {
+    let work_dir = unique_temp_dir("wsx-web-hotfix");
+    let hotfix_dir = work_dir.join("data");
+    let bundle_bytes = create_tar_gz_bundle(&work_dir, "<!doctype html><h1>Hotfix v1</h1>");
+    let bundle_sha = sha256_hex(&bundle_bytes);
+
+    let (base_url, server_task) =
+        spawn_mock_release_server(Vec::new(), bundle_bytes.clone(), |base| {
+            json!({
+                "version": "0.3.17",
+                "webBundle": {
+                    "version": "0.3.17-web.20261214",
+                    "minAppVersion": "0.3.17",
+                    "url": format!("{base}/web-dist.tar.gz"),
+                    "sha256": bundle_sha
+                }
+            })
+        })
+        .await;
+
+    // 1. minAppVersion guard: older app 0.3.16 must be rejected with requires_full_installer.
+    let client = reqwest::Client::new();
+    let guarded = check_and_apply_web_hotfix(
+        &client,
+        &format!("{base_url}/latest.json"),
+        "0.3.16",
+        &hotfix_dir,
+    )
+    .await;
+    assert!(!guarded.updated);
+    assert_eq!(guarded.reason, "requires_full_installer");
+    assert_eq!(guarded.min_app_version.as_deref(), Some("0.3.17"));
+    assert!(!hotfix_dir.join("web-dist").exists());
+
+    // 2. Compatible app 0.3.17 via HTTP gateway endpoints.
+    let gw = start_gateway(CoreConfig {
+        update_manifest_url: format!("{base_url}/latest.json"),
+        app_version: "0.3.17".to_string(),
+        web_hotfix_data_dir: Some(hotfix_dir.clone()),
+        ..CoreConfig::default()
+    })
+    .await
+    .unwrap();
+
+    let status_before: Value = client
+        .get(format!("{}/_core/web-hotfix/status", gw.url))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(status_before["active"], false);
+
+    let apply_res: Value = client
+        .post(format!("{}/_core/web-hotfix/apply", gw.url))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(apply_res["updated"], true);
+    assert_eq!(apply_res["reason"], "updated");
+    assert_eq!(apply_res["web_version"], "0.3.17-web.20261214");
+    assert_eq!(apply_res["sha256"], bundle_sha);
+
+    let status_after: Value = client
+        .get(format!("{}/_core/web-hotfix/status", gw.url))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(status_after["active"], true);
+    assert_eq!(status_after["active_version"], "0.3.17-web.20261214");
+    assert_eq!(
+        fs::read_to_string(hotfix_dir.join("web-dist").join("index.html")).unwrap(),
+        "<!doctype html><h1>Hotfix v1</h1>"
+    );
+
+    // 3. Second apply is idempotent (already_synced).
+    let apply_again: Value = client
+        .post(format!("{}/_core/web-hotfix/apply", gw.url))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(apply_again["updated"], false);
+    assert_eq!(apply_again["reason"], "already_synced");
+
+    gw.shutdown().await;
+    server_task.abort();
+    let _ = fs::remove_dir_all(&work_dir);
+}
+
+#[tokio::test]
+async fn web_hotfix_rejects_sha256_mismatch_without_corrupting_existing_bundle() {
+    let work_dir = unique_temp_dir("wsx-web-hotfix-badsha");
+    let hotfix_dir = work_dir.join("data");
+    let existing = hotfix_dir.join("web-dist");
+    fs::create_dir_all(&existing).unwrap();
+    fs::write(existing.join("index.html"), "<h1>Existing Good</h1>").unwrap();
+    fs::write(existing.join(".version"), "0.3.17-web.1").unwrap();
+
+    let bundle_bytes = create_tar_gz_bundle(&work_dir, "<h1>Tampered</h1>");
+    let (base_url, server_task) =
+        spawn_mock_release_server(Vec::new(), bundle_bytes, |base| {
+            json!({
+                "version": "0.3.17",
+                "webBundle": {
+                    "version": "0.3.17-web.2",
+                    "minAppVersion": "0.3.17",
+                    "url": format!("{base}/web-dist.tar.gz"),
+                    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+                }
+            })
+        })
+        .await;
+
+    let client = reqwest::Client::new();
+    let res = check_and_apply_web_hotfix(
+        &client,
+        &format!("{base_url}/latest.json"),
+        "0.3.17",
+        &hotfix_dir,
+    )
+    .await;
+    assert!(!res.updated);
+    assert_eq!(res.reason, "sha256_mismatch");
+    // Existing good bundle remains untouched!
+    assert_eq!(
+        fs::read_to_string(existing.join("index.html")).unwrap(),
+        "<h1>Existing Good</h1>"
+    );
+    assert_eq!(
+        fs::read_to_string(existing.join(".version")).unwrap(),
+        "0.3.17-web.1"
+    );
+
+    server_task.abort();
+    let _ = fs::remove_dir_all(&work_dir);
+}
