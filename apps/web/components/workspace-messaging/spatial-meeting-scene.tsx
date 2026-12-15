@@ -225,7 +225,7 @@ export function SpatialMeetingScene({
 
     const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 70);
     const initialPose = savedPoseRef.current ?? CAMERA_PRESETS.overview;
-    camera.position.set(...initialPose.pos);
+    camera.position.set(initialPose.pos[0], initialPose.pos[1], initialPose.pos[2]);
     cameraRef.current = camera;
 
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -303,7 +303,7 @@ export function SpatialMeetingScene({
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controlsRef.current = controls;
-    controls.target.set(...initialPose.target);
+    controls.target.set(initialPose.target[0], initialPose.target[1], initialPose.target[2]);
     controls.enableRotate = true;
     controls.enableZoom = true;
     controls.enablePan = true;
