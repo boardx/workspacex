@@ -1,6 +1,6 @@
 [package]
 name = "workspacex-desktop-tauri"
-version = "0.3.20"
+version = "0.3.21"
 description = "WorkspaceX Tauri 2 Desktop Shell (macOS + Windows) with embedded Rust Local Core"
 authors = ["BoardX / WorkspaceX"]
 license = "Apache-2.0"

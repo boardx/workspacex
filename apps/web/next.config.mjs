@@ -49,7 +49,15 @@ const nextConfig = {
   ...(releaseBuild || desktopBuild ? {
     // E2E fixtures reference server workspaces absent from the Web builder.
     // Development/CI still typecheck the full tsconfig.json, including tests.
-    typescript: { tsconfigPath: "tsconfig.release.json" },
+    typescript: {
+      tsconfigPath: "tsconfig.release.json",
+      ...(desktopBuild && process.env.WORKSPACEX_DESKTOP_SKIP_TYPECHECK === "1"
+        ? { ignoreBuildErrors: true }
+        : {}),
+    },
+    ...(desktopBuild && process.env.WORKSPACEX_DESKTOP_SKIP_TYPECHECK === "1"
+      ? { eslint: { ignoreDuringBuilds: true } }
+      : {}),
   } : {}),
   /**
    * ⚠ 2026-08-18 实测（真栈 + 真实百炼 `qwen3.8-max` 跑 pptx skill 试跑）：

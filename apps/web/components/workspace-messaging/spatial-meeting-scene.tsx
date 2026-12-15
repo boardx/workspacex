@@ -81,9 +81,9 @@ const THEME_PALETTES: Record<
 };
 
 const CAMERA_PRESETS = {
-  overview: { pos: [0, 11.8, 13.8] as const, target: [0, 0.85, -0.4] as const, label: "全景" },
+  overview: { pos: [0, 8.2, 11.2] as const, target: [0, 1.0, -0.5] as const, label: "全景" },
   board: { pos: [0, 2.0, 2.6] as const, target: [0, 1.75, -3.7] as const, label: "白板" },
-  table: { pos: [0.1, 2.6, 6.2] as const, target: [0, 1.15, 0.1] as const, label: "会议桌" },
+  table: { pos: [0.1, 3.2, 6.2] as const, target: [0, 1.05, 0.3] as const, label: "会议桌" },
 };
 
 function makeNameplateSprite(name: string, speaking: boolean, handRaised: boolean): THREE.Sprite {
@@ -178,6 +178,8 @@ export function SpatialMeetingScene({
   const hostRef = React.useRef<HTMLDivElement>(null);
   const cameraRef = React.useRef<THREE.PerspectiveCamera | null>(null);
   const controlsRef = React.useRef<OrbitControls | null>(null);
+  const transitionRef = React.useRef<{ pos: THREE.Vector3; target: THREE.Vector3 } | null>(null);
+  const savedPoseRef = React.useRef<{ pos: [number, number, number]; target: [number, number, number] } | null>(null);
   const boardUpdaterRef = React.useRef<((objs: readonly PreviewBoardObject[]) => void) | null>(null);
   const avatarsGroupRef = React.useRef<THREE.Group | null>(null);
   const reactionsGroupRef = React.useRef<THREE.Group | null>(null);
@@ -190,9 +192,19 @@ export function SpatialMeetingScene({
     const ctrl = controlsRef.current;
     if (!cam || !ctrl) return;
     const cfg = CAMERA_PRESETS[next];
-    cam.position.set(cfg.pos[0], cfg.pos[1], cfg.pos[2]);
-    ctrl.target.set(cfg.target[0], cfg.target[1], cfg.target[2]);
-    ctrl.update();
+    const reducedMotion =
+      typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (reducedMotion) {
+      transitionRef.current = null;
+      cam.position.set(cfg.pos[0], cfg.pos[1], cfg.pos[2]);
+      ctrl.target.set(cfg.target[0], cfg.target[1], cfg.target[2]);
+      ctrl.update();
+    } else {
+      transitionRef.current = {
+        pos: new THREE.Vector3(cfg.pos[0], cfg.pos[1], cfg.pos[2]),
+        target: new THREE.Vector3(cfg.target[0], cfg.target[1], cfg.target[2]),
+      };
+    }
   }, []);
 
   // Build static room + WebGL renderer per theme
@@ -211,13 +223,21 @@ export function SpatialMeetingScene({
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(palette.bg);
 
-    const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 70);
-    camera.position.set(...CAMERA_PRESETS.overview.pos);
+    const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 70);
+    const initialPose = savedPoseRef.current ?? CAMERA_PRESETS.overview;
+    camera.position.set(initialPose.pos[0], initialPose.pos[1], initialPose.pos[2]);
     cameraRef.current = camera;
 
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;
+    // Match container CSS box on HiDPI/Retina screens when calling setSize(w, h, false);
+    // without width/height 100%, canvas renders at 2x CSS pixels and clips the scene into the bottom-right corner.
+    renderer.domElement.className = "block h-full w-full touch-none cursor-grab active:cursor-grabbing";
+    renderer.domElement.style.display = "block";
+    renderer.domElement.style.width = "100%";
+    renderer.domElement.style.height = "100%";
+    renderer.domElement.style.touchAction = "none";
     renderer.domElement.setAttribute("aria-label", "3D 空间协作会议室");
     container.innerHTML = "";
     container.appendChild(renderer.domElement);
@@ -283,12 +303,23 @@ export function SpatialMeetingScene({
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controlsRef.current = controls;
-    controls.target.set(...CAMERA_PRESETS.overview.target);
-    controls.minDistance = 4.5;
-    controls.maxDistance = 24;
-    controls.maxPolarAngle = Math.PI / 2.04;
+    controls.target.set(initialPose.target[0], initialPose.target[1], initialPose.target[2]);
+    controls.enableRotate = true;
+    controls.enableZoom = true;
+    controls.enablePan = true;
+    controls.minDistance = 2.2;
+    controls.maxDistance = 26;
+    controls.minPolarAngle = 0.15;
+    controls.maxPolarAngle = Math.PI / 2 - 0.04;
     controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
     controls.update();
+
+    // User pointer/wheel interaction immediately cancels any preset camera glide so controls never fight the user.
+    const cancelTransition = () => {
+      transitionRef.current = null;
+    };
+    controls.addEventListener("start", cancelTransition);
 
     const resize = () => {
       const w = Math.max(container.clientWidth, 1);
@@ -329,14 +360,30 @@ export function SpatialMeetingScene({
           mat.opacity = Math.max(0, 1 - age / 3);
         }
       }
+      const tr = transitionRef.current;
+      if (tr) {
+        camera.position.lerp(tr.pos, 0.16);
+        controls.target.lerp(tr.target, 0.16);
+        if (camera.position.distanceTo(tr.pos) < 0.03 && controls.target.distanceTo(tr.target) < 0.03) {
+          camera.position.copy(tr.pos);
+          controls.target.copy(tr.target);
+          transitionRef.current = null;
+        }
+      }
       controls.update();
       renderer.render(scene, camera);
     };
     rafId = requestAnimationFrame(tick);
 
     return () => {
+      savedPoseRef.current = {
+        pos: [camera.position.x, camera.position.y, camera.position.z],
+        target: [controls.target.x, controls.target.y, controls.target.z],
+      };
+      transitionRef.current = null;
       cancelAnimationFrame(rafId);
       ro.disconnect();
+      controls.removeEventListener("start", cancelTransition);
       controls.dispose();
       boardUpdaterRef.current = null;
       avatarsGroupRef.current = null;
@@ -465,7 +512,7 @@ export function SpatialMeetingScene({
       <div ref={hostRef} className="h-full w-full" />
 
       {/* Simplified Top-left Camera & Theme Bar */}
-      <div className="absolute left-3 top-3 flex items-center gap-1 rounded-full border border-border/70 bg-background/85 px-1.5 py-1 shadow-sm backdrop-blur">
+      <div className="absolute left-3 top-3 z-10 flex items-center gap-1 rounded-full border border-border/70 bg-background/85 px-1.5 py-1 shadow-sm backdrop-blur">
         <Camera className="mx-1 h-3.5 w-3.5 text-muted-foreground" aria-hidden />
         {(Object.keys(CAMERA_PRESETS) as (keyof typeof CAMERA_PRESETS)[]).map((key) => (
           <Button
@@ -509,7 +556,7 @@ export function SpatialMeetingScene({
       </div>
 
       {/* Compact Bottom Seat Picker */}
-      <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full border border-border/70 bg-background/80 px-2 py-0.5 shadow-sm backdrop-blur">
+      <div className="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-full border border-border/70 bg-background/80 px-2 py-0.5 shadow-sm backdrop-blur">
         <Armchair className="mr-0.5 h-3 w-3 text-muted-foreground" aria-hidden />
         {SEAT_COORDINATES.map((seat, idx) => {
           const occupant = participants.find((p) => p.seatIndex === idx);
@@ -533,6 +580,11 @@ export function SpatialMeetingScene({
             </button>
           );
         })}
+      </div>
+
+      {/* Subtle Orbit Control Hint */}
+      <div className="pointer-events-none absolute bottom-3 right-3 z-10 hidden rounded-full border border-border/60 bg-background/70 px-2.5 py-0.5 text-[11px] text-muted-foreground backdrop-blur sm:block">
+        左键旋转 · 滚轮缩放 · 右键平移
       </div>
     </div>
   );

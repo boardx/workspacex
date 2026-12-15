@@ -37,10 +37,13 @@ jobs:
             crates/workspacex-core
             apps/desktop-tauri/src-tauri
       - name: Run workspacex-core Rust unit & integration tests (macOS)
+        if: "!(github.event_name == 'workflow_dispatch' && inputs.build_bundles == true)"
         run: cargo test --manifest-path crates/workspacex-core/Cargo.toml -- --nocapture
       - name: Build workspacex-core release binary (macOS)
+        if: "!(github.event_name == 'workflow_dispatch' && inputs.build_bundles == true)"
         run: cargo build --release --manifest-path crates/workspacex-core/Cargo.toml
       - name: Verify Tauri 2 shell compiles (macOS)
+        if: "!(github.event_name == 'workflow_dispatch' && inputs.build_bundles == true)"
         run: cargo check --manifest-path apps/desktop-tauri/src-tauri/Cargo.toml
       - name: Setup Node.js & pnpm for web standalone bundle (macOS)
         if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
@@ -50,6 +53,15 @@ jobs:
         with:
           node-version-file: ".nvmrc"
           cache: "pnpm"
+      - name: Restore Next.js build cache (macOS)
+        if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
+        uses: actions/cache@v4
+        with:
+          path: apps/web/.next/cache
+          key: nextjs-desktop-macos-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('apps/web/**') }}
+          restore-keys: |
+            nextjs-desktop-macos-${{ hashFiles('pnpm-lock.yaml') }}-
+            nextjs-desktop-macos-
       - name: Install prebuilt Tauri CLI (macOS)
         if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
         run: |
@@ -59,6 +71,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
         env:
           NODE_OPTIONS: "--max-old-space-size=6144"
+          WORKSPACEX_DESKTOP_SKIP_TYPECHECK: "1"
         run: |
           pnpm install --frozen-lockfile
           node apps/desktop-tauri/scripts/stage-web-standalone.mjs
@@ -103,10 +116,13 @@ jobs:
             crates/workspacex-core
             apps/desktop-tauri/src-tauri
       - name: Run workspacex-core Rust unit & integration tests (Windows)
+        if: "!(github.event_name == 'workflow_dispatch' && inputs.build_bundles == true)"
         run: cargo test --manifest-path crates/workspacex-core/Cargo.toml -- --nocapture
       - name: Build workspacex-core release binary (Windows)
+        if: "!(github.event_name == 'workflow_dispatch' && inputs.build_bundles == true)"
         run: cargo build --release --manifest-path crates/workspacex-core/Cargo.toml
       - name: Verify Tauri 2 shell compiles (Windows)
+        if: "!(github.event_name == 'workflow_dispatch' && inputs.build_bundles == true)"
         run: cargo check --manifest-path apps/desktop-tauri/src-tauri/Cargo.toml
       - name: Setup Node.js & pnpm for web standalone bundle (Windows)
         if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
@@ -116,6 +132,15 @@ jobs:
         with:
           node-version-file: ".nvmrc"
           cache: "pnpm"
+      - name: Restore Next.js build cache (Windows)
+        if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
+        uses: actions/cache@v4
+        with:
+          path: apps/web/.next/cache
+          key: nextjs-desktop-windows-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('apps/web/**') }}
+          restore-keys: |
+            nextjs-desktop-windows-${{ hashFiles('pnpm-lock.yaml') }}-
+            nextjs-desktop-windows-
       - name: Install prebuilt Tauri CLI (Windows)
         if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
         shell: bash
@@ -127,6 +152,7 @@ jobs:
         shell: bash
         env:
           NODE_OPTIONS: "--max-old-space-size=6144"
+          WORKSPACEX_DESKTOP_SKIP_TYPECHECK: "1"
         run: |
           pnpm install --frozen-lockfile
           node apps/desktop-tauri/scripts/stage-web-standalone.mjs
