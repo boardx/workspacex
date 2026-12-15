@@ -66,7 +66,7 @@ export const MODEL_POLICY_PRESETS: readonly ModelPolicyPresetMeta[] = [
     id: "hybrid-cn",
     code: "B",
     title: "B · 国内均衡优选",
-    subtitle: "轻量/语音/向量走本机免费，复杂推理与 Agent/Skills 走 Qwen3.5-Plus / DeepSeek-R1（1x–2x）",
+    subtitle: "轻量/语音/向量走本机免费，复杂推理与 Agent/Skills 走 Qwen4-Max / DeepSeek-V4-Pro（1x–2x）",
     defaultCostTier: "standard",
     recommended: true,
   },
@@ -74,7 +74,7 @@ export const MODEL_POLICY_PRESETS: readonly ModelPolicyPresetMeta[] = [
     id: "hybrid-flagship",
     code: "C",
     title: "C · 全球旗舰智能",
-    subtitle: "轻量/语音/向量走本机免费，旗舰推理走 Claude 4.6 / GPT-5.4 / Gemini 3.1（8x–15x）或 BYOK",
+    subtitle: "轻量/语音/向量走本机免费，旗舰推理走 Claude 5.5 / GPT-6.3 / Gemini 4（8x–15x）或 BYOK",
     defaultCostTier: "flagship",
   },
   {
@@ -397,7 +397,7 @@ export function createDefaultSlotsForPreset(
       "chat.reasoning": {
         slotId: "chat.reasoning",
         target: "cloud",
-        modelId: "qwen3.5-plus",
+        modelId: "qwen4-max",
         costTier: "standard",
         costBadge: MODEL_COST_TIER_BADGES.standard,
         fallbackToLocal: true,
@@ -425,7 +425,7 @@ export function createDefaultSlotsForPreset(
       "vision.ocr": {
         slotId: "vision.ocr",
         target: "cloud",
-        modelId: "qwen3-vl-plus",
+        modelId: "qwen3-omni-flash",
         costTier: "standard",
         costBadge: MODEL_COST_TIER_BADGES.standard,
         fallbackToLocal: true,
@@ -434,7 +434,7 @@ export function createDefaultSlotsForPreset(
       "image.generate": {
         slotId: "image.generate",
         target: "cloud",
-        modelId: "wan2.6-t2i",
+        modelId: "qwen-image-3.0-pro",
         costTier: "standard",
         costBadge: MODEL_COST_TIER_BADGES.standard,
         fallbackToLocal: true,
@@ -457,7 +457,7 @@ export function createDefaultSlotsForPreset(
       "chat.reasoning": {
         slotId: "chat.reasoning",
         target: "cloud",
-        modelId: "claude-sonnet-4.6",
+        modelId: "claude-opus-5-5",
         costTier: "flagship",
         costBadge: MODEL_COST_TIER_BADGES.flagship,
         fallbackToLocal: true,
@@ -485,7 +485,7 @@ export function createDefaultSlotsForPreset(
       "vision.ocr": {
         slotId: "vision.ocr",
         target: "cloud",
-        modelId: "gpt-5.4",
+        modelId: "gpt-6.1-terra",
         costTier: "flagship",
         costBadge: MODEL_COST_TIER_BADGES.flagship,
         fallbackToLocal: true,
@@ -494,7 +494,7 @@ export function createDefaultSlotsForPreset(
       "image.generate": {
         slotId: "image.generate",
         target: "cloud",
-        modelId: "gpt-image-1.5",
+        modelId: "gpt-image-2.6",
         costTier: "flagship",
         costBadge: MODEL_COST_TIER_BADGES.flagship,
         fallbackToLocal: true,

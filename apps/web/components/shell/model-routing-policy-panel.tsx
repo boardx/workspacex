@@ -53,12 +53,12 @@ const SLOT_IDS: readonly ModelCapabilitySlotId[] = [
 ];
 
 const SLOT_MODEL_SUGGESTIONS: Readonly<Record<ModelCapabilitySlotId, readonly string[]>> = {
-  "chat.fast": ["qwen3.5:4b", "qwen3.5:2b", "qwen3.5:4b-mlx", "qwen3.5-flash", "gpt-5.4-mini", "claude-haiku-4.5", "gemini-3-flash"],
-  "chat.reasoning": ["qwen3.5:9b", "hf.co/unsloth/Qwen3.5-9B-GGUF:Q4_K_M", "qwen3.5-plus", "qwen3-max", "deepseek-r1-0528", "claude-sonnet-4.6", "claude-opus-4.6", "gpt-5.4", "gemini-3.1-pro"],
-  "audio.asr": ["sensevoice-small-int8", "qwen3-asr-flash", "gpt-4o-transcribe"],
+  "chat.fast": ["qwen3.5:4b", "qwen3.8-flash", "deepseek-v4.1-flash", "gpt-6-luna", "claude-haiku-5-5", "gemini-3.8-flash"],
+  "chat.reasoning": ["qwen3.5:4b", "qwen4-max", "qwen3.8-max", "deepseek-v4-pro", "claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-2", "gpt-6.3-astra", "gpt-6.2-sol", "gemini-4-carbon"],
+  "audio.asr": ["qwen3-asr-0.6b-int8", "qwen3-asr-flash", "gpt-4o-transcribe"],
   embedding: ["qwen3-embedding:0.6b", "text-embedding-v4", "text-embedding-3-large"],
-  "vision.ocr": ["qwen3.5:4b", "qwen3-vl-plus", "gpt-5.4", "claude-sonnet-4.6", "gemini-3.1-pro"],
-  "image.generate": ["flux2-klein-4b", "wan2.6-t2i", "qwen-image-plus", "gpt-image-1.5", "gemini-3-pro-image"],
+  "vision.ocr": ["pp-ocrv5-mobile", "qwen3.5:4b", "qwen3-omni-flash", "gpt-6.1-terra", "claude-sonnet-5-5", "gemini-4-carbon"],
+  "image.generate": ["flux2-klein-4b", "qwen-image-3.0-pro", "gpt-image-2.6", "nano-banana-3"],
 };
 
 function costBadgeClass(tier: ModelCostTier): string {
@@ -76,10 +76,10 @@ function inferCostTier(target: "local" | "cloud" | "private", modelId: string, p
   const lower = modelId.toLowerCase();
   if (
     lower.includes("claude") ||
-    lower.includes("gpt-5") ||
-    lower.includes("gpt-4") ||
+    lower.includes("gpt-6") ||
     lower.includes("gpt-image") ||
-    lower.includes("gemini-3") ||
+    lower.includes("gemini-4") ||
+    lower.includes("nano-banana") ||
     preset === "hybrid-flagship"
   ) {
     return "flagship";
@@ -576,7 +576,7 @@ export function ModelRoutingPolicyPanel({
                 <Input
                   aria-label="BYOK 默认模型"
                   data-testid="byok-model-input"
-                  placeholder="例如 claude-sonnet-4.6 / gpt-5.4 / qwen3.5-plus"
+                  placeholder="例如 claude-opus-5-5 / gpt-6.3-astra / qwen4-max"
                   value={policy.byok.model ?? ""}
                   onChange={(e) =>
                     setPolicy((prev) =>

@@ -378,7 +378,7 @@ impl RoutingPolicy {
                     "chat.reasoning".to_string(),
                     SlotConfig {
                         target: "cloud".to_string(),
-                        model_id: "qwen3.5-plus".to_string(),
+                        model_id: "qwen4-max".to_string(),
                         cost_tier: "standard".to_string(),
                         cost_badge: cost_badge_for_tier("standard").to_string(),
                         fallback_to_local: true,
@@ -414,7 +414,7 @@ impl RoutingPolicy {
                     "vision.ocr".to_string(),
                     SlotConfig {
                         target: "cloud".to_string(),
-                        model_id: "qwen3-vl-plus".to_string(),
+                        model_id: "qwen3-omni-flash".to_string(),
                         cost_tier: "standard".to_string(),
                         cost_badge: cost_badge_for_tier("standard").to_string(),
                         fallback_to_local: true,
@@ -426,7 +426,7 @@ impl RoutingPolicy {
                     "image.generate".to_string(),
                     SlotConfig {
                         target: "cloud".to_string(),
-                        model_id: "wan2.6-t2i".to_string(),
+                        model_id: "qwen-image-3.0-pro".to_string(),
                         cost_tier: "standard".to_string(),
                         cost_badge: cost_badge_for_tier("standard").to_string(),
                         fallback_to_local: true,
@@ -452,7 +452,7 @@ impl RoutingPolicy {
                     "chat.reasoning".to_string(),
                     SlotConfig {
                         target: "cloud".to_string(),
-                        model_id: "claude-sonnet-4.6".to_string(),
+                        model_id: "claude-opus-5-5".to_string(),
                         cost_tier: "flagship".to_string(),
                         cost_badge: cost_badge_for_tier("flagship").to_string(),
                         fallback_to_local: true,
@@ -488,7 +488,7 @@ impl RoutingPolicy {
                     "vision.ocr".to_string(),
                     SlotConfig {
                         target: "cloud".to_string(),
-                        model_id: "gpt-5.4".to_string(),
+                        model_id: "gpt-6.1-terra".to_string(),
                         cost_tier: "flagship".to_string(),
                         cost_badge: cost_badge_for_tier("flagship").to_string(),
                         fallback_to_local: true,
@@ -500,7 +500,7 @@ impl RoutingPolicy {
                     "image.generate".to_string(),
                     SlotConfig {
                         target: "cloud".to_string(),
-                        model_id: "gpt-image-1.5".to_string(),
+                        model_id: "gpt-image-2.6".to_string(),
                         cost_tier: "flagship".to_string(),
                         cost_badge: cost_badge_for_tier("flagship").to_string(),
                         fallback_to_local: true,

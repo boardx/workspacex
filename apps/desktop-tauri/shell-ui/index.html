@@ -903,11 +903,11 @@
               </button>
               <button type="button" class="preset-card" data-preset="hybrid-cn" data-testid="policy-preset-hybrid-cn">
                 <div class="preset-title"><span>B · 国内均衡优选</span><span class="status-pill warn">标准计费 1x-2x</span></div>
-                <div class="preset-desc">轻量对话/语音/向量走本地免费；深度推理、OCR 与生图走 Qwen3.5-Plus / Qwen3-VL-Plus / Wan2.6。</div>
+                <div class="preset-desc">轻量对话/语音/向量走本地免费；深度推理、视觉与生图走 Qwen4-Max / Qwen3-Omni-Flash / Qwen-Image-3.0-Pro。</div>
               </button>
               <button type="button" class="preset-card" data-preset="hybrid-flagship" data-testid="policy-preset-hybrid-flagship">
                 <div class="preset-title"><span>C · 全球旗舰智能</span><span class="status-pill flagship">旗舰计费 8x-15x</span></div>
-                <div class="preset-desc">轻量本地免费；旗舰推理走 Claude 4.6 / GPT-5.4 / Gemini 3.1，支持自带 BYOK 密钥。</div>
+                <div class="preset-desc">轻量本地免费；旗舰推理走 Claude 5.5 / GPT-6.3 / Gemini 4，支持自带 BYOK 密钥。</div>
               </button>
               <button type="button" class="preset-card" data-preset="custom" data-testid="policy-preset-custom">
                 <div class="preset-title"><span>D · 专家自定义</span><span class="status-pill">按槽位覆盖</span></div>
@@ -942,7 +942,7 @@
                 </div>
                 <div class="field-row">
                   <label class="field-label" for="policy-byok-model">默认覆盖模型（可选）</label>
-                  <input id="policy-byok-model" class="input-ctrl" type="text" placeholder="例如 claude-sonnet-4.6 / gpt-5.4 / qwen3.5-plus" data-testid="policy-byok-model" />
+                  <input id="policy-byok-model" class="input-ctrl" type="text" placeholder="例如 claude-opus-5-5 / gpt-6.3-astra / qwen4-max" data-testid="policy-byok-model" />
                 </div>
                 <div class="field-row">
                   <label class="field-label" for="policy-byok-apikey">API Key（仅写入配置，永不明文回显）</label>
@@ -1469,11 +1469,11 @@
             { id: "qwen3.5:4b", label: "Qwen3.5 4B Q4（基础包 · 3.39 GB）" },
           ],
           cloud: [
-            { id: "qwen3.5-flash", label: "qwen3.5-flash（通义千问 3.5 极速）" },
-            { id: "gpt-5.4-mini", label: "gpt-5.4-mini（OpenAI 轻量最新）" },
-            { id: "claude-haiku-4.5", label: "claude-haiku-4.5（Anthropic 极速）" },
-            { id: "gemini-3-flash", label: "gemini-3-flash（Google 极速）" },
-            { id: "deepseek-v3.2", label: "deepseek-v3.2（DeepSeek 最新）" },
+            { id: "qwen3.8-flash", label: "qwen3.8-flash（通义千问 3.8 极速）" },
+            { id: "deepseek-v4.1-flash", label: "deepseek-v4.1-flash（DeepSeek V4.1 极速）" },
+            { id: "gpt-6-luna", label: "gpt-6-luna（OpenAI GPT-6 轻量高并发）" },
+            { id: "claude-haiku-5-5", label: "claude-haiku-5-5（Anthropic 5.5 极速）" },
+            { id: "gemini-3.8-flash", label: "gemini-3.8-flash（Google 3.8 极速 · 1M 上下文）" },
           ],
         },
         "chat.reasoning": {
@@ -1481,13 +1481,15 @@
             { id: "qwen3.5:4b", label: "Qwen3.5 4B Q4（基础包 · 3.39 GB）" },
           ],
           cloud: [
-            { id: "claude-sonnet-4.6", label: "claude-sonnet-4.6（Anthropic 旗舰均衡）" },
-            { id: "claude-opus-4.6", label: "claude-opus-4.6（Anthropic 顶级推理）" },
-            { id: "gpt-5.4", label: "gpt-5.4（OpenAI 最新旗舰）" },
-            { id: "gemini-3.1-pro", label: "gemini-3.1-pro（Google 最新旗舰）" },
-            { id: "qwen3.5-plus", label: "qwen3.5-plus（通义千问 3.5 旗舰）" },
-            { id: "qwen3-max", label: "qwen3-max（通义千问 Max）" },
-            { id: "deepseek-r1-0528", label: "deepseek-r1-0528（DeepSeek 深度推理）" },
+            { id: "claude-opus-5-5", label: "claude-opus-5-5（Anthropic 旗舰主力）" },
+            { id: "claude-sonnet-5-5", label: "claude-sonnet-5-5（Anthropic 速度与智能均衡）" },
+            { id: "claude-fable-5-2", label: "claude-fable-5-2（Anthropic 顶级深度推理）" },
+            { id: "gpt-6.3-astra", label: "gpt-6.3-astra（OpenAI GPT-6 旗舰）" },
+            { id: "gpt-6.2-sol", label: "gpt-6.2-sol（OpenAI GPT-6 均衡主力）" },
+            { id: "gemini-4-carbon", label: "gemini-4-carbon（Google Gemini 4 旗舰推理）" },
+            { id: "qwen4-max", label: "qwen4-max（通义千问 4 旗舰）" },
+            { id: "qwen3.8-max", label: "qwen3.8-max（通义千问 3.8 Max · 1M 上下文）" },
+            { id: "deepseek-v4-pro", label: "deepseek-v4-pro（DeepSeek V4 旗舰）" },
           ],
         },
         "audio.asr": {
@@ -1517,10 +1519,10 @@
             { id: "depth-anything-v2-small", label: "Depth Anything V2 Small（空间分层 · 99.17 MB）" },
           ],
           cloud: [
-            { id: "gpt-5.4", label: "gpt-5.4（OpenAI 旗舰多模态）" },
-            { id: "claude-sonnet-4.6", label: "claude-sonnet-4.6（Anthropic 视觉理解）" },
-            { id: "gemini-3.1-pro", label: "gemini-3.1-pro（Google 多模态）" },
-            { id: "qwen3-vl-plus", label: "qwen3-vl-plus（通义千问 3 视觉最新）" },
+            { id: "gpt-6.1-terra", label: "gpt-6.1-terra（OpenAI 视觉推理与 Computer Use）" },
+            { id: "claude-sonnet-5-5", label: "claude-sonnet-5-5（Anthropic 视觉理解）" },
+            { id: "gemini-4-carbon", label: "gemini-4-carbon（Google Gemini 4 多模态）" },
+            { id: "qwen3-omni-flash", label: "qwen3-omni-flash（通义千问全模态视觉）" },
           ],
         },
         "image.generate": {
@@ -1528,10 +1530,9 @@
             { id: "flux2-klein-4b", label: "FLUX.2 Klein 4B Q4（按设备选装 · 5.21 GB）" },
           ],
           cloud: [
-            { id: "gpt-image-1.5", label: "gpt-image-1.5（OpenAI 最新生图）" },
-            { id: "gemini-3-pro-image", label: "gemini-3-pro-image（Nano Banana Pro）" },
-            { id: "wan2.6-t2i", label: "wan2.6-t2i（通义万相 2.6 最新）" },
-            { id: "qwen-image-plus", label: "qwen-image-plus（通义生图 Plus）" },
+            { id: "gpt-image-2.6", label: "gpt-image-2.6（OpenAI Images 2.6 最新生图）" },
+            { id: "nano-banana-3", label: "nano-banana-3（Google Gemini 原生生图最新）" },
+            { id: "qwen-image-3.0-pro", label: "qwen-image-3.0-pro（通义生图 3.0 Pro）" },
           ],
         },
       };
@@ -1636,7 +1637,7 @@
                   slotObj.costTier = "free";
                   slotObj.costBadge = COST_TIERS.free.badge;
                 } else if (slotObj.costTier === "free") {
-                  const isFlagship = /claude|gpt-5|gpt-image|gemini-3/i.test(slotObj.modelId || "");
+                  const isFlagship = /claude|gpt-6|gpt-image|gemini-4|nano-banana/i.test(slotObj.modelId || "");
                   slotObj.costTier = isFlagship ? "flagship" : "standard";
                   slotObj.costBadge = COST_TIERS[slotObj.costTier].badge;
                 }
