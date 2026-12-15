@@ -4,7 +4,7 @@
  *
  * Launches the real `workspacex-core` binary serving `apps/desktop-tauri/shell-ui`,
  * drives real Chrome via Playwright, and verifies EVERY core capability end-to-end:
- *   1. Version parity (v0.3.19) + Update Check
+ *   1. Version parity (v0.3.20) + Update Check
  *   2. Zero-login Local AI Chat -> waits for REAL non-empty Ollama reply
  *   3. Zero-login Recording + Audio Transcription (`/_core/audio/transcribe` + transcript UI)
  *   4. Zero-login AI Digital Human -> waits for REAL reply + speech synthesis hook
@@ -106,8 +106,8 @@ try {
 
   // 1. Version & update check
   const versionPill = (await page.locator('[data-testid="shell-version-pill"]').innerText()).trim();
-  if (!versionPill.includes("0.3.19")) {
-    throw new Error(`Expected v0.3.19 in version pill, got: ${versionPill}`);
+  if (!versionPill.includes("0.3.20")) {
+    throw new Error(`Expected v0.3.20 in version pill, got: ${versionPill}`);
   }
 
   // 1b. Zero silent fallback to stale app.workspacex.cn when clicking Board without local web upstream

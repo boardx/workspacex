@@ -21,7 +21,7 @@ on:
       version:
         description: "Desktop release version"
         required: true
-        default: "0.3.19"
+        default: "0.3.20"
         type: string
       release_notes:
         description: "Optional custom release notes (defaults to dynamic version & binary sizes)"
