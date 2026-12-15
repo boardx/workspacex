@@ -1806,7 +1806,7 @@
         if (modelPullPollTimer) return;
         modelPullPollTimer = setInterval(async () => {
           try {
-            const data = await fetch(`${gatewayUrl}/_core/models/pull/status`, { cache: "no-store" }).then((r) => r.json());
+            const data = await fetch(`${gatewayUrl}/_core/model-labs/pull/status`, { cache: "no-store" }).then((r) => r.json());
             if (!lastModelStatus) return;
             lastModelStatus.pulls = data.pulls || {};
             if (Array.isArray(data.catalog)) lastModelStatus.catalog = data.catalog;
@@ -1824,7 +1824,7 @@
 
       const startOrResumeModelPull = async (modelId) => {
         try {
-          const res = await fetch(`${gatewayUrl}/_core/models/pull`, {
+          const res = await fetch(`${gatewayUrl}/_core/model-labs/pull`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ model: modelId }),
@@ -1841,7 +1841,7 @@
 
       const pauseModelPull = async (modelId) => {
         try {
-          const res = await fetch(`${gatewayUrl}/_core/models/pull/pause`, {
+          const res = await fetch(`${gatewayUrl}/_core/model-labs/pull/pause`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ model: modelId }),
@@ -1858,7 +1858,7 @@
       const tryStartOllama = async (btn) => {
         if (btn) { btn.disabled = true; btn.textContent = "正在启动 Ollama…"; }
         try {
-          const data = await fetch(`${gatewayUrl}/_core/models/start-ollama`, { method: "POST" }).then((r) => r.json());
+          const data = await fetch(`${gatewayUrl}/_core/model-labs/start-ollama`, { method: "POST" }).then((r) => r.json());
           if (!data.ollama_running && data.error) {
             const b = $("models-ollama-banner");
             b.style.display = "block";
@@ -1958,6 +1958,23 @@
 
         const actions = document.createElement("div");
         actions.style.cssText = "display:flex;align-items:center;gap:8px;flex-wrap:wrap;";
+
+        const labSlug = String(item.id || "").replace(/:/g, "-");
+        const labBtn = document.createElement("button");
+        labBtn.type = "button";
+        labBtn.className = "btn";
+        labBtn.dataset.testid = `model-lab-open-${labSlug}`;
+        labBtn.textContent = "🧪 演示 & 测试";
+        labBtn.title = "打开独立模型能力研究、短视频演示与实时测试页";
+        labBtn.onclick = () => {
+          const targetUrl = `${gatewayUrl}/model-labs/${encodeURIComponent(labSlug)}?guest=1`;
+          if (typeof openWorkspaceRoute === "function") {
+            openWorkspaceRoute(`/model-labs/${encodeURIComponent(labSlug)}?guest=1`);
+          } else {
+            window.location.href = targetUrl;
+          }
+        };
+        actions.appendChild(labBtn);
 
         if (hasIt) {
           const pill = document.createElement("span");
@@ -2139,7 +2156,7 @@
 
       const checkModels = async () => {
         try {
-          lastModelStatus = await fetch(`${gatewayUrl}/_core/models/status`, { cache: "no-store" }).then((r) => r.json());
+          lastModelStatus = await fetch(`${gatewayUrl}/_core/model-labs/status`, { cache: "no-store" }).then((r) => r.json());
           if (lastModelStatus?.voice) {
             lastVoiceStatus = lastModelStatus.voice;
           }
@@ -2207,7 +2224,7 @@
           const payloadMessages = chatHistory
             .slice(0, -1)
             .filter((m, idx) => idx > 0 || m.role === "user");
-          const res = await fetch(`${gatewayUrl}/_core/models/chat`, {
+          const res = await fetch(`${gatewayUrl}/_core/model-labs/chat`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ model, messages: payloadMessages }),
@@ -2577,7 +2594,7 @@
         $("dh-status").textContent = "数字人思考中…";
         try {
           const model = $("chat-model-select").value || undefined;
-          const res = await fetch(`${gatewayUrl}/_core/models/chat`, {
+          const res = await fetch(`${gatewayUrl}/_core/model-labs/chat`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ model, messages: [{ role: "user", content: q }] }),
