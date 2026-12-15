@@ -31,7 +31,7 @@ export function ResearchReview({ state }: {state: GuidedResearchRuntime}) {
   const [term, search] = useState("");
   const [missing, filter] = useState(false);
   const [open, toggle] = useState(false);
-  const rows = useMemo(() => reviewTasks(state), [state.tasks, state.sources]);
+  const rows = useMemo(() => reviewTasks({ tasks: state.tasks, sources: state.sources }), [state.tasks, state.sources]);
   if (!rows.length) return null;
   const needle = term.trim().toLowerCase();
   const covered = rows.filter(row => row.records.length).length;
