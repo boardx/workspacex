@@ -5,8 +5,8 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ArrowLeft, CheckCircle2, Cpu, Download, ShieldAlert, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { ModelInteractivePlayground } from "@/components/models/model-interactive-playground";
-import { ModelShowcaseVideoPlayer } from "@/components/models/model-showcase-video-player";
+import { ModelInteractivePlayground } from "@/components/model-labs/model-interactive-playground";
+import { ModelShowcaseVideoPlayer } from "@/components/model-labs/model-showcase-video-player";
 import { LOCAL_MODEL_LAB_SPECS, findLocalModelLabSpec } from "@/lib/local-model-lab-specs";
 import { fetchCoreModelsStatus, pullCoreModel } from "@/lib/model-routing-policy";
 
@@ -55,7 +55,7 @@ export default function LocalModelLabDetailPage() {
       <div className="space-y-3 border-b border-border pb-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link
-            href="/models"
+            href="/model-labs"
             className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
@@ -80,7 +80,7 @@ export default function LocalModelLabDetailPage() {
           {LOCAL_MODEL_LAB_SPECS.map((item) => (
             <Link
               key={item.id}
-              href={`/models/${item.slug}`}
+              href={`/model-labs/${item.slug}`}
               className={
                 item.id === spec.id
                   ? "rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground"

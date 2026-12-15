@@ -49,7 +49,7 @@ export default function LocalModelsHubPage() {
               {items.map((m) => (
                 <Link
                   key={m.id}
-                  href={`/models/${m.slug}`}
+                  href={`/model-labs/${m.slug}`}
                   data-testid={`model-lab-card-${m.slug}`}
                   className="group flex flex-col justify-between rounded-xl border border-border bg-card p-4 shadow-sm transition-all hover:border-primary/60 hover:shadow-md"
                 >

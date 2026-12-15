@@ -896,7 +896,7 @@ export function ModelRoutingPolicyPanel({
 
                   <div className="flex flex-wrap items-center gap-1.5">
                     <a
-                      href={`/models/${modelIdToLabSlug(item.id)}`}
+                      href={`/model-labs/${modelIdToLabSlug(item.id)}`}
                       data-testid={`catalog-lab-link-${testSuffix}`}
                       className="inline-flex h-7 items-center rounded-md border border-border bg-background px-2.5 text-11 font-medium text-foreground transition-colors hover:bg-muted"
                     >
