@@ -3,21 +3,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { VersionUpdatePill } from "@/components/shell/version-update-pill";
 
 const MANIFEST_WITH_UPDATE = {
-  version: "0.3.20",
+  version: "0.3.21",
   releaseDate: "2026-12-14",
   notes: "一键无缝自动升级体验优化",
   platforms: {
     macos: {
-      version: "0.3.20",
-      filename: "WorkspaceX-0.3.20-arm64.dmg",
-      url: "https://files.workspacex.cn/workspacex/WorkspaceX-0.3.20-arm64.dmg",
+      version: "0.3.21",
+      filename: "WorkspaceX-0.3.21-arm64.dmg",
+      url: "https://files.workspacex.cn/workspacex/WorkspaceX-0.3.21-arm64.dmg",
       sha256: "abc123macos",
       size: 8_074_035,
     },
     windows: {
-      version: "0.3.20",
-      filename: "WorkspaceX-Setup-0.3.20-x64.exe",
-      url: "https://files.workspacex.cn/workspacex/WorkspaceX-Setup-0.3.20-x64.exe",
+      version: "0.3.21",
+      filename: "WorkspaceX-Setup-0.3.21-x64.exe",
+      url: "https://files.workspacex.cn/workspacex/WorkspaceX-Setup-0.3.21-x64.exe",
       sha256: "def456win",
       size: 9_123_456,
     },
@@ -81,7 +81,7 @@ describe("VersionUpdatePill one-click auto-upgrade", () => {
     fireEvent.click(screen.getByTestId("topbar-version-badge"));
 
     const primaryBtn = screen.getByTestId("version-primary-update-btn");
-    expect(primaryBtn.textContent).toContain("立即更新到 v0.3.20");
+    expect(primaryBtn.textContent).toContain("立即更新到 v0.3.21");
     // No dual OS selector links with target="_blank"
     expect(screen.queryByTestId("version-download-macos")).toBeNull();
     expect(screen.queryByTestId("version-download-windows")).toBeNull();
@@ -99,7 +99,7 @@ describe("VersionUpdatePill one-click auto-upgrade", () => {
         return {
           ok: true,
           current_version: "0.3.18",
-          latest_version: "0.3.20",
+          latest_version: "0.3.21",
           update_available: true,
           download_url: MANIFEST_WITH_UPDATE.platforms.macos.url,
           sha256: MANIFEST_WITH_UPDATE.platforms.macos.sha256,
@@ -111,11 +111,11 @@ describe("VersionUpdatePill one-click auto-upgrade", () => {
       if (cmd === "download_update") {
         return {
           status: "downloading",
-          version: "0.3.20",
+          version: "0.3.21",
           downloaded_bytes: Math.round(3.5 * 1024 * 1024),
           total_bytes: Math.round(7.7 * 1024 * 1024),
           percent: 45,
-          filename: "WorkspaceX-0.3.20-arm64.dmg",
+          filename: "WorkspaceX-0.3.21-arm64.dmg",
         };
       }
       if (cmd === "get_update_status") {
@@ -123,21 +123,21 @@ describe("VersionUpdatePill one-click auto-upgrade", () => {
         if (pollStep === 1) {
           return {
             status: "verifying",
-            version: "0.3.20",
+            version: "0.3.21",
             downloaded_bytes: Math.round(7.7 * 1024 * 1024),
             total_bytes: Math.round(7.7 * 1024 * 1024),
             percent: 99,
-            filename: "WorkspaceX-0.3.20-arm64.dmg",
+            filename: "WorkspaceX-0.3.21-arm64.dmg",
           };
         }
         return {
           status: "ready",
-          version: "0.3.20",
+          version: "0.3.21",
           downloaded_bytes: Math.round(7.7 * 1024 * 1024),
           total_bytes: Math.round(7.7 * 1024 * 1024),
           percent: 100,
-          file_path: "/tmp/WorkspaceX-0.3.20-arm64.dmg",
-          filename: "WorkspaceX-0.3.20-arm64.dmg",
+          file_path: "/tmp/WorkspaceX-0.3.21-arm64.dmg",
+          filename: "WorkspaceX-0.3.21-arm64.dmg",
           sha256: "abc123macos",
         };
       }
@@ -146,7 +146,7 @@ describe("VersionUpdatePill one-click auto-upgrade", () => {
           ok: true,
           auto_install: true,
           platform: "macos",
-          file_path: "/tmp/WorkspaceX-0.3.20-arm64.dmg",
+          file_path: "/tmp/WorkspaceX-0.3.21-arm64.dmg",
         };
       }
       return null;
@@ -161,7 +161,7 @@ describe("VersionUpdatePill one-click auto-upgrade", () => {
 
     fireEvent.click(screen.getByTestId("topbar-version-badge"));
     const primaryBtn = screen.getByTestId("version-primary-update-btn");
-    expect(primaryBtn.textContent).toContain("立即更新到 v0.3.20");
+    expect(primaryBtn.textContent).toContain("立即更新到 v0.3.21");
 
     await act(async () => {
       fireEvent.click(primaryBtn);
@@ -170,8 +170,8 @@ describe("VersionUpdatePill one-click auto-upgrade", () => {
 
     expect(invoke).toHaveBeenCalledWith("download_update", {
       url: MANIFEST_WITH_UPDATE.platforms.macos.url,
-      version: "0.3.20",
-      filename: "WorkspaceX-0.3.20-arm64.dmg",
+      version: "0.3.21",
+      filename: "WorkspaceX-0.3.21-arm64.dmg",
       expected_sha256: "abc123macos",
     });
     expect(screen.getByTestId("version-update-status-text").textContent).toBe(
@@ -197,7 +197,7 @@ describe("VersionUpdatePill one-click auto-upgrade", () => {
     });
 
     expect(invoke).toHaveBeenCalledWith("install_update", {
-      file_path: "/tmp/WorkspaceX-0.3.20-arm64.dmg",
+      file_path: "/tmp/WorkspaceX-0.3.21-arm64.dmg",
     });
     expect(screen.getByTestId("version-update-status-text").textContent).toBe(
       "正在自动替换并重启，请稍候 3–10 秒…",
@@ -214,7 +214,7 @@ describe("VersionUpdatePill one-click auto-upgrade", () => {
           json: async () => ({
             ok: true,
             current_version: "0.3.18",
-            latest_version: "0.3.20",
+            latest_version: "0.3.21",
             update_available: true,
             download_url: MANIFEST_WITH_UPDATE.platforms.macos.url,
             sha256: MANIFEST_WITH_UPDATE.platforms.macos.sha256,
@@ -232,11 +232,11 @@ describe("VersionUpdatePill one-click auto-upgrade", () => {
           ok: true,
           json: async () => ({
             status: "downloading",
-            version: "0.3.20",
+            version: "0.3.21",
             downloaded_bytes: Math.round(3.5 * 1024 * 1024),
             total_bytes: Math.round(7.7 * 1024 * 1024),
             percent: 45,
-            filename: "WorkspaceX-0.3.20-arm64.dmg",
+            filename: "WorkspaceX-0.3.21-arm64.dmg",
           }),
         };
       }
@@ -245,12 +245,12 @@ describe("VersionUpdatePill one-click auto-upgrade", () => {
           ok: true,
           json: async () => ({
             status: "ready",
-            version: "0.3.20",
+            version: "0.3.21",
             downloaded_bytes: Math.round(7.7 * 1024 * 1024),
             total_bytes: Math.round(7.7 * 1024 * 1024),
             percent: 100,
-            file_path: "/tmp/WorkspaceX-0.3.20-arm64.dmg",
-            filename: "WorkspaceX-0.3.20-arm64.dmg",
+            file_path: "/tmp/WorkspaceX-0.3.21-arm64.dmg",
+            filename: "WorkspaceX-0.3.21-arm64.dmg",
             sha256: "abc123macos",
           }),
         };
@@ -261,7 +261,7 @@ describe("VersionUpdatePill one-click auto-upgrade", () => {
           json: async () => ({
             ok: true,
             auto_install: true,
-            file_path: "/tmp/WorkspaceX-0.3.20-arm64.dmg",
+            file_path: "/tmp/WorkspaceX-0.3.21-arm64.dmg",
           }),
         };
       }
@@ -334,10 +334,10 @@ describe("VersionUpdatePill one-click auto-upgrade", () => {
 
     expect(clickedAnchors.length).toBe(1);
     expect(clickedAnchors[0]!.href).toBe(MANIFEST_WITH_UPDATE.platforms.macos.url);
-    expect(clickedAnchors[0]!.download).toBe("WorkspaceX-0.3.20-arm64.dmg");
+    expect(clickedAnchors[0]!.download).toBe("WorkspaceX-0.3.21-arm64.dmg");
     expect(clickedAnchors[0]!.target).toBe("");
     expect(screen.getByTestId("version-fallback-feedback").textContent).toContain(
-      "已开始下载 WorkspaceX-0.3.20-arm64.dmg…",
+      "已开始下载 WorkspaceX-0.3.21-arm64.dmg…",
     );
 
     HTMLAnchorElement.prototype.click = origClick;
@@ -367,37 +367,37 @@ describe("VersionUpdatePill one-click auto-upgrade", () => {
 
     expect(openExternalUrl).toHaveBeenCalledWith(MANIFEST_WITH_UPDATE.platforms.macos.url);
     expect(screen.getByTestId("version-fallback-feedback").textContent).toContain(
-      "已开始下载 WorkspaceX-0.3.20-arm64.dmg…",
+      "已开始下载 WorkspaceX-0.3.21-arm64.dmg…",
     );
   });
 
   it("runs Electron native download -> poll -> ready -> open installer and supports cancel (Round 2)", async () => {
     const downloadDesktopUpdate = vi.fn().mockResolvedValue({
       status: "downloading",
-      version: "0.3.20",
+      version: "0.3.21",
       downloaded_bytes: 0,
       total_bytes: 0,
       percent: 0,
-      filename: "WorkspaceX-0.3.20-arm64.dmg",
+      filename: "WorkspaceX-0.3.21-arm64.dmg",
     });
     const getDesktopUpdateStatus = vi
       .fn()
       .mockRejectedValueOnce(new Error("transient ipc timeout"))
       .mockResolvedValueOnce({
         status: "ready",
-        version: "0.3.20",
+        version: "0.3.21",
         downloaded_bytes: 8_074_035,
         total_bytes: 8_074_035,
         percent: 100,
-        file_path: "/tmp/WorkspaceX-0.3.20-arm64.dmg",
-        filename: "WorkspaceX-0.3.20-arm64.dmg",
+        file_path: "/tmp/WorkspaceX-0.3.21-arm64.dmg",
+        filename: "WorkspaceX-0.3.21-arm64.dmg",
         sha256: "abc123macos",
       });
     const installDesktopUpdate = vi.fn().mockResolvedValue({
       ok: true,
       auto_install: false,
       platform: "macos",
-      file_path: "/tmp/WorkspaceX-0.3.20-arm64.dmg",
+      file_path: "/tmp/WorkspaceX-0.3.21-arm64.dmg",
     });
     const cancelDesktopUpdate = vi.fn().mockResolvedValue({
       status: "idle",
@@ -454,9 +454,9 @@ describe("VersionUpdatePill one-click auto-upgrade", () => {
       fireEvent.click(screen.getByTestId("version-primary-update-btn"));
       await Promise.resolve();
     });
-    expect(installDesktopUpdate).toHaveBeenCalledWith("/tmp/WorkspaceX-0.3.20-arm64.dmg");
+    expect(installDesktopUpdate).toHaveBeenCalledWith("/tmp/WorkspaceX-0.3.21-arm64.dmg");
     expect(screen.getByTestId("version-fallback-feedback").textContent).toContain(
-      "已打开安装包 WorkspaceX-0.3.20-arm64.dmg",
+      "已打开安装包 WorkspaceX-0.3.21-arm64.dmg",
     );
 
     // Other-platform download uses openExternalUrl directly without hijacking native downloader
