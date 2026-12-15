@@ -120,7 +120,7 @@ async fn policy_persists_across_restart_masks_byok_and_supports_all_4_presets_an
     );
     assert_eq!(
         cn_resp["policy"]["slots"]["image.generate"]["modelId"],
-        "wan2.6-t2i"
+        "qwen-image-3.0-pro"
     );
 
     // 4. Switch to hybrid-flagship + BYOK key + budget + privacyLock
