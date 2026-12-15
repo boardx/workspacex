@@ -20,7 +20,7 @@ export function ResearchMethod({ goal, limit, disabled, change }: {
       <button key={key} type="button" aria-pressed={method === key} className="rounded-md border px-3 py-2 aria-pressed:bg-primary aria-pressed:text-primary-foreground"
         onClick={() => select(key)}>{t(`research.review.${key}` as const)}</button>)}</div>
     <p className="my-3 leading-6">{instruction} {standard}</p>
-    {next.length > limit && <p role="alert">{t("research.review.limit")}</p>}
+    {goal.length <= limit && next.length > limit && <p role="alert">{t("research.review.limit")}</p>}
     <button type="button" className="rounded-md border px-3 py-2 disabled:opacity-50" disabled={disabled || !goal.trim() || next.length > limit || goal.includes(instruction)}
       onClick={() => change(next)}>{t("research.review.apply")}</button>
   </details>;
