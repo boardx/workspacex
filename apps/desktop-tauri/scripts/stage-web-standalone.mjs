@@ -34,9 +34,26 @@ const skipBuild = process.argv.includes("--skip-build");
 function safeCopyFilter(src) {
   const base = basename(src);
   if (base === ".git" || base === ".DS_Store") return false;
+  // With dereference: true, every symlink in node_modules/<pkg> is materialized directly;
+  // copying node_modules/.pnpm duplicates half the tree AND exceeds Windows 260-char MAX_PATH in NSIS.
+  if (base === ".pnpm") return false;
   if (base === "cache" && src.includes(`${sep}.next${sep}`)) return false;
   if (src.includes(`${sep}apps${sep}desktop-tauri${sep}`)) return false;
   if (src.includes(`${sep}apps${sep}desktop${sep}release`)) return false;
+  if (src.includes(`${sep}node_modules${sep}`)) {
+    const lower = base.toLowerCase();
+    if (
+      lower.endsWith(".d.ts") ||
+      lower.endsWith(".d.cts") ||
+      lower.endsWith(".d.mts") ||
+      lower.endsWith(".map") ||
+      lower.endsWith(".tsbuildinfo") ||
+      lower === "readme.md" ||
+      lower === "changelog.md"
+    ) {
+      return false;
+    }
+  }
   try {
     const lst = lstatSync(src);
     if (lst.isSymbolicLink() && !existsSync(src)) {
@@ -59,6 +76,7 @@ if (!skipBuild) {
       NEXT_PUBLIC_API_URL: "/api",
       API_INTERNAL_URL: process.env.API_INTERNAL_URL || "http://127.0.0.1:3200/api",
       NEXT_TELEMETRY_DISABLED: "1",
+      NODE_OPTIONS: process.env.NODE_OPTIONS || "--max-old-space-size=6144",
     },
     stdio: "inherit",
   });

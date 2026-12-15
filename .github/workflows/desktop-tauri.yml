@@ -31,6 +31,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            crates/workspacex-core
+            apps/desktop-tauri/src-tauri
       - name: Run workspacex-core Rust unit & integration tests (macOS)
         run: cargo test --manifest-path crates/workspacex-core/Cargo.toml -- --nocapture
       - name: Build workspacex-core release binary (macOS)
@@ -45,6 +50,11 @@ jobs:
         with:
           node-version-file: ".nvmrc"
           cache: "pnpm"
+      - name: Install prebuilt Tauri CLI (macOS)
+        if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
+        run: |
+          npm install -g @tauri-apps/cli@^2
+          tauri --version
       - name: Install JS dependencies & stage apps/web standalone (macOS)
         if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
         env:
@@ -56,9 +66,8 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
         run: |
           set -euo pipefail
-          cargo install tauri-cli --version "^2" --locked
           cd apps/desktop-tauri
-          cargo tauri build --bundles app
+          tauri build --bundles app
           APP_PATH="src-tauri/target/release/bundle/macos/WorkspaceX.app"
           [ -d "$APP_PATH" ] || { echo "WorkspaceX.app not found"; exit 1; }
           # Apple Silicon requires a valid ad-hoc signature AFTER .app resources/Info.plist are assembled;
@@ -88,6 +97,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            crates/workspacex-core
+            apps/desktop-tauri/src-tauri
       - name: Run workspacex-core Rust unit & integration tests (Windows)
         run: cargo test --manifest-path crates/workspacex-core/Cargo.toml -- --nocapture
       - name: Build workspacex-core release binary (Windows)
@@ -102,6 +116,12 @@ jobs:
         with:
           node-version-file: ".nvmrc"
           cache: "pnpm"
+      - name: Install prebuilt Tauri CLI (Windows)
+        if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
+        shell: bash
+        run: |
+          npm install -g @tauri-apps/cli@^2
+          tauri --version
       - name: Install JS dependencies & stage apps/web standalone (Windows)
         if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
         shell: bash
@@ -114,8 +134,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
         shell: bash
         run: |
-          cargo install tauri-cli --version "^2" --locked
-          cd apps/desktop-tauri && cargo tauri build --bundles nsis
+          cd apps/desktop-tauri && tauri build --bundles nsis
           ls -lh src-tauri/target/release/bundle/nsis/*.exe
       - name: Upload Windows Tauri .exe artifact
         if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
