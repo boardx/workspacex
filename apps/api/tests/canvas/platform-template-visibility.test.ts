@@ -1,22 +1,3 @@
-/**
- * B2 全局模板：**母版对所有组织可见、只读；用时 fork 出组织自己的一份。**
- *
- * 人类 2026-08-26 裁决「新建的模板是给所有的组织使用的，并不是给某一个组织使用」，
- * 并在 B1（库里一份大家共享）与 B2（全局母版 + 用时 fork）之间选定 B2。
- *
- * ## 这份测试要证的四件事，逐条都是「不这么做就出事」
- *
- * 1. **别的组织真的看得见母版** —— 否则「给所有组织使用」就没兑现。
- * 2. **别的组织改不动母版** —— 只读是 RLS 策略层面的事实（`canvas_templates_platform_read`
- *    只放 SELECT），不是前端的一句 if。这一条直接对着库验，不经过任何 UI。
- * 3. **fork 之后是组织自有行** —— `platform: false`，且它出现在自己的库里。
- *    这是 B2 相对 B1 的**全部价值**：绑定永远指向组织自有行，
- *    `canvas_template_bindings` 那条含 `org_id` 的复合外键一个字都不用改。
- * 4. **A 组织 fork 不影响 B 组织** —— 否则就退化成了共享，AC2（组织隔离）被破。
- *
- * ⚠ 真库真栈，不是 mock：本条要证的恰恰是 **RLS 策略**与**外键**的行为，
- *   而那两样东西在 mock 里根本不存在。
- */
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
 import { asOwner, resetOrgs, seedOrg, addOrgMember, ensureDatabase, migrateOnce } from "../support/db";
 import { backfillPlatformOrg } from "../../scripts/backfill-platform-org";
@@ -29,8 +10,6 @@ import { createTemplate } from "../../src/application/canvas/create-template";
 import { publishTemplate } from "../../src/application/canvas/publish-template";
 import { listTemplates } from "../../src/application/canvas/list-templates";
 import { mintTemplateVersion } from "../../src/application/canvas/mint-template-version";
-import { adoptTemplate } from "../../src/application/canvas/adopt-template";
-import { CanvasError } from "../../src/application/canvas/errors";
 import { PLATFORM_ORG_ID } from "../../src/domain/canvas/platform-org";
 import { toOrgId } from "../../src/domain/org-id";
 
@@ -87,18 +66,18 @@ beforeEach(async () => {
     await addOrgMember(org, admin, "admin", fixture.teams.energy ?? null);
   }
   // 平台母版：走**真实用例**（create + publish），与回填脚本同一条路径。
-  await createTemplate(deps, {
+  await createTemplate({ backfill: deps.identity, templates: deps.templates }, {
     userId: SVC, orgId: toOrgId(PLATFORM_ORG_ID), key: KEY,
     displayName: "用户画像", underlyingType: "canvas",
     sections: SECTIONS, visibility: "org-wide", tags: ["工作坊"],
   });
-  await publishTemplate(deps, {
+  await publishTemplate({ backfill: deps.identity, templates: deps.templates }, {
     userId: SVC, orgId: toOrgId(PLATFORM_ORG_ID), key: KEY, version: 1, visibility: "org-wide",
   });
 });
 
-describe("B2 平台模板母版", () => {
-  it("provisions blank AIDT sheets for members and preserves adopted designs and archived masters on restart", async () => {
+describe("平台画布模板库", () => {
+  it("keeps the published AIDT version visible until its replacement is published and respects archives on restart", async () => {
     const counts = await Promise.all([seedPlatformAidtSheetTemplates(db), seedPlatformAidtSheetTemplates(db)]);
     expect(counts.reduce((sum, count) => sum + count, 0)).toBe(AIDT_SHEET_CODES.length);
     const orgId = toOrgId(ORG_A), userId = "u-aidt-template-member";
@@ -110,27 +89,24 @@ describe("B2 平台模板母版", () => {
       expect(before.find(row => row.key === template.key)).toMatchObject({ ...template, platform: true, status: "published" });
     }
     const master = defaultAidtSheetTemplate("3-1");
-    await adoptTemplate(deps, { orgId, userId: ADMIN_A, key: master.key });
-    expect((await memberTemplates()).find(row => row.key === master.key && !row.platform)).toMatchObject(master);
-    await db.withTenant(toOrgId(PLATFORM_ORG_ID), s => s.query(
-      "UPDATE canvas_templates SET status='archived', archived_from='published' WHERE org_id=$1 AND key=$2",
-      [PLATFORM_ORG_ID, master.key],
-    ));
-    expect(await seedPlatformAidtSheetTemplates(db)).toBe(0);
-    const remaining = (await memberTemplates()).filter(row => row.key === master.key);
-    expect(remaining).toHaveLength(1);
-    expect(remaining[0]).toMatchObject({ ...master, platform: false });
-
+    const admin = { backfill: deps.identity, templates: deps.templates };
+    const actor = { orgId: toOrgId(PLATFORM_ORG_ID), userId: SVC };
     const redesigned = master.sections.map(section => section.key === "name" ? { ...section, name: "受访者代称" } : section);
-    const draft = await mintTemplateVersion(deps, { orgId, userId: ADMIN_A, key: master.key, displayName: master.displayName,
+    const draft = await mintTemplateVersion(admin, { ...actor, key: master.key, displayName: master.displayName,
       underlyingType: "canvas", visibility: "org-wide", sections: redesigned, size: master.size,
       gridCols: master.gridCols, gridRows: master.gridRows });
     expect(draft.version).toBe(2);
     expect((await memberTemplates()).find(row => row.key === master.key)?.version).toBe(1);
-    await publishTemplate(deps, { orgId, userId: ADMIN_A, key: master.key, version: draft.version, visibility: "org-wide" });
+    await publishTemplate(admin, { ...actor, key: master.key, version: draft.version, visibility: "org-wide" });
     expect((await memberTemplates()).find(row => row.key === master.key)).toMatchObject({
-      platform: false, version: 2, sections: redesigned, size: "A1",
+      platform: true, version: 2, sections: redesigned, size: "A1",
     });
+    await db.withTenant(actor.orgId, s => s.query(
+      "UPDATE canvas_templates SET status='archived', archived_from='published' WHERE org_id=$1 AND key=$2 AND status='published'",
+      [actor.orgId, master.key],
+    ));
+    expect(await seedPlatformAidtSheetTemplates(db)).toBe(0);
+    expect((await memberTemplates()).filter(row => row.key === master.key)).toHaveLength(0);
   });
 
   it("① 两个互不相干的组织**都**看得见同一份母版", async () => {
@@ -172,54 +148,21 @@ describe("B2 平台模板母版", () => {
     expect(after.rows[0]?.display_name).toBe("用户画像");
   });
 
-  it("③ fork 之后是**组织自有行**：platform=false，且母版仍在", async () => {
-    const adopted = await adoptTemplate(deps, {
-      userId: ADMIN_A, orgId: toOrgId(ORG_A), key: KEY,
-    });
-    expect(adopted.platform).toBe(false);
-    expect(adopted.status).toBe("published");
-
-    const { templates } = await listTemplates(deps, {
-      userId: ADMIN_A, orgId: toOrgId(ORG_A), filter: "all",
-    });
-    const rows = templates.filter((t) => t.key === KEY);
-    // 同一个 key 现在有两行：母版（platform）+ 自有（非 platform）。
-    expect(rows.map((t) => t.platform).sort()).toEqual([false, true]);
-
-    // 自有那行真的落在 ORG_A 名下（不是"看起来是"）。
-    const own = await asOwner((c) =>
-      c.query<{ n: string }>(
-        `SELECT count(*)::text AS n FROM canvas_templates WHERE org_id = $1 AND key = $2`,
-        [ORG_A, KEY],
-      ),
-    );
-    expect(own.rows[0]?.n).toBe("1");
-    const audit=await db.withTenant(toOrgId(ORG_A),s=>s.query("SELECT action,actor_id,actor_source FROM canvas_template_audit WHERE org_id=$1 AND key=$2 ORDER BY id",[ORG_A,KEY]));
-    expect(audit.rows).toEqual([{action:'adopt',actor_id:ADMIN_A,actor_source:'principal'},{action:'publish',actor_id:ADMIN_A,actor_source:'principal'}]);
-  });
-
-  it("④ A 组织 fork **不影响** B 组织 —— 否则就退化成共享，AC2 被破", async () => {
-    await adoptTemplate(deps, { userId: ADMIN_A, orgId: toOrgId(ORG_A), key: KEY });
-
-    const { templates } = await listTemplates(deps, {
-      userId: ADMIN_B, orgId: toOrgId(ORG_B), filter: "all",
-    });
-    const rows = templates.filter((t) => t.key === KEY);
-    // B 只看得见母版一行；A 的那份副本对 B 不可见。
-    expect(rows.length).toBe(1);
-    expect(rows[0]!.platform).toBe(true);
-  });
-
-  it("⑤ 重复 fork 抛 TEMPLATE_KEY_CONFLICT —— 幂等的正确形状，不是失败", async () => {
-    await adoptTemplate(deps, { userId: ADMIN_A, orgId: toOrgId(ORG_A), key: KEY });
-    await expect(
-      adoptTemplate(deps, { userId: ADMIN_A, orgId: toOrgId(ORG_A), key: KEY }),
-    ).rejects.toMatchObject({ reasonCode: "TEMPLATE_KEY_CONFLICT" });
-  });
-
-  it("⑥ 平台库里没有的 key ⇒ TEMPLATE_NOT_FOUND（不静默造一个空模板）", async () => {
-    await expect(
-      adoptTemplate(deps, { userId: ADMIN_A, orgId: toOrgId(ORG_A), key: "not-a-master" }),
-    ).rejects.toBeInstanceOf(CanvasError);
+  it("legacy organization rows stay private and cannot shadow a published platform version", async () => {
+    await db.withTenant(toOrgId(ORG_A), s => s.query(
+      `INSERT INTO canvas_templates
+        (org_id, key, version, display_name, status, builtin, visibility, underlying_type, sections)
+       VALUES ($1,$2,1,'Private persona','published',false,'org-wide','canvas','[]'),
+              ($1,'legacy-private',1,'Private','published',false,'org-wide','canvas','[]')`,
+      [ORG_A, KEY],
+    ));
+    for (const [org, userId] of [[ORG_A, ADMIN_A], [ORG_B, ADMIN_B]] as const) {
+      const { templates } = await listTemplates(deps, { orgId: toOrgId(org), userId });
+      expect(templates).toEqual([expect.objectContaining({ key: KEY, displayName: "用户画像", platform: true })]);
+    }
+    const legacy = await db.withTenant(toOrgId(ORG_A), s => s.query(
+      "SELECT key FROM canvas_templates WHERE org_id = $1", [ORG_A],
+    ));
+    expect(legacy.rows).toHaveLength(2);
   });
 });

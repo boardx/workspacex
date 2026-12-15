@@ -24,6 +24,8 @@
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { canvas as C } from "@repo/contracts";
+import { PLATFORM_ORG_ID } from "../../src/domain/org-id";
+import { cleanupCanvasPlatform, setupCanvasPlatform } from "../support/canvas-platform";
 import { addOrgMember, asApp, ensureDatabase, migrateOnce, resetOrgs, seedOrg } from "../support/db";
 
 process.env.KERNEL_ALLOW_TEST_PRINCIPAL = "1";
@@ -34,8 +36,8 @@ const OTHER_ORG = "org-496-create-tpl-other";
 const PROJECT = `${ORG}-workshop`;
 const OTHER_PROJECT = `${OTHER_ORG}-workshop`;
 const ADMIN = "u-496-admin";
-/** 有团队的管理员：`team-only` 的 owner_team_id 取创建者的团队（C_CANVAS_8 ①）。 */
-const ADMIN_NO_TEAM = "u-496-admin-noteam";
+const ORG_ADMIN = "u-496-org-admin";
+const OTHER_MEMBER = "u-496-other-member";
 const MEMBER = "u-496-member";
 
 let BASE: string;
@@ -98,7 +100,7 @@ interface StoredTemplate {
 }
 
 /** 从库里重新读，不信响应体。 */
-async function readAll(orgId = ORG): Promise<StoredTemplate[]> {
+async function readAll(orgId: string = PLATFORM_ORG_ID): Promise<StoredTemplate[]> {
   return asApp(orgId, async (c) => {
     const r = await c.query<StoredTemplate>(
       `SELECT key, version, display_name, status, archived_from, builtin, visibility,
@@ -118,7 +120,7 @@ async function seedTemplate(t: {
   archivedFrom?: string | null;
   orgId?: string;
 }): Promise<void> {
-  const orgId = t.orgId ?? ORG;
+  const orgId = t.orgId ?? PLATFORM_ORG_ID;
   await asApp(orgId, (c) =>
     c.query(
       `INSERT INTO canvas_templates
@@ -129,8 +131,6 @@ async function seedTemplate(t: {
     ),
   );
 }
-
-let adminTeamId: string | null = null;
 
 beforeAll(async () => {
   ensureDatabase();
@@ -146,19 +146,19 @@ beforeAll(async () => {
 afterAll(async () => {
   await app?.close();
   await resetOrgs(ORG, OTHER_ORG);
+  await cleanupCanvasPlatform(ADMIN);
 });
 
 beforeEach(async () => {
   await resetOrgs(ORG, OTHER_ORG);
+  await setupCanvasPlatform(ADMIN);
   const fixture = await seedOrg({ orgId: ORG, projectId: PROJECT });
   await seedOrg({ orgId: OTHER_ORG, projectId: OTHER_PROJECT });
-  adminTeamId = fixture.teams.energy ?? null;
-  await addOrgMember(ORG, ADMIN, "admin", adminTeamId);
-  // 无团队的管理员：C_CANVAS_8 ① 那条 fail-closed 后果的载体。
-  await addOrgMember(ORG, ADMIN_NO_TEAM, "admin", null);
-  // `consultant` 而不是 `lead`：普通成员才是这条门要挡的人，而 `lead` 资历够高，
-  // 一个写错的角色判定用 `lead` 去测**仍可能看起来是对的**。
-  await addOrgMember(ORG, MEMBER, "consultant", adminTeamId);
+  // The platform operator holds no organization administrator role.
+  await addOrgMember(ORG, ADMIN, "consultant", fixture.teams.energy ?? null);
+  await addOrgMember(ORG, ORG_ADMIN, "admin", null);
+  await addOrgMember(ORG, MEMBER, "consultant", fixture.teams.energy ?? null);
+  await addOrgMember(OTHER_ORG, OTHER_MEMBER, "consultant", null);
 });
 
 describe("#496 · POST /canvas/templates 真的造出一行", () => {
@@ -201,17 +201,18 @@ describe("#496 · POST /canvas/templates 真的造出一行", () => {
       archived_from: null,
       builtin: false,
       visibility: "org-wide",
+      owner_team_id: null,
       underlying_type: "canvas",
     });
     expect(rows[0]!.sections).toEqual(SECTIONS);
   });
 
-  it("新建出来的行在 listTemplates 里读得到，且状态是草稿", async () => {
+  it("管理列表可见新建平台草稿", async () => {
     await createTemplate(createBody());
-    const parsed = C.operations.listTemplates.out.parse(await (await listTemplates("")).json());
+    const parsed = C.operations.listTemplates.out.parse(await (await listTemplates("management=true")).json());
     expect(parsed.templates).toHaveLength(1);
     expect(parsed.templates[0]).toMatchObject({
-      key: "swot", version: 1, status: "draft", builtin: false, usageCount: 0,
+      key: "swot", version: 1, status: "draft", builtin: false, usageCount: 0, platform: true,
     });
   });
 
@@ -279,17 +280,19 @@ describe("#496 · key 冲突 —— TEMPLATE_KEY_CONFLICT 第一次可达", () =
     expect(await readAll()).toHaveLength(1);
   });
 
-  it("别的组织占用了同一个 key 不构成冲突 —— key 的作用域是组织", async () => {
+  it("历史组织版本与新建平台版本同名时互不覆盖", async () => {
     await seedTemplate({ key: "swot", version: 1, status: "published", orgId: OTHER_ORG });
     expect((await createTemplate(createBody())).status).toBe(201);
-    expect(await readAll(ORG)).toHaveLength(1);
+    expect(await readAll()).toHaveLength(1);
+    expect(await readAll(ORG)).toEqual([]);
     expect(await readAll(OTHER_ORG)).toHaveLength(1);
   });
 });
 
 describe("#496 · 谁能建 —— 判定在服务端", () => {
-  it("普通成员 ⇒ 403 ROLE_INSUFFICIENT，且一行都没造出来", async () => {
-    const res = await createTemplate(createBody(), MEMBER);
+  it.each([MEMBER, ORG_ADMIN])("普通成员和组织管理员 %s 都不能创建模板", async (userId) => {
+    const res = await createTemplate(createBody(), userId);
+    expect(await readAll(ORG)).toEqual([]);
     expect(res.status).toBe(403);
     expect(await reasonCodeOf(res)).toBe("ROLE_INSUFFICIENT");
     expect(await readAll()).toEqual([]);
@@ -328,8 +331,8 @@ describe("#496 · 入参形状 —— 契约的 .strict() 真的生效", () => {
   });
 });
 
-describe("#496 · 租户隔离与 team-only 的已知缺口（C_CANVAS_8 ①）", () => {
-  it("建在 A 组织的模板不落到 B 组织，且 A 的管理员读 B 时先被身份判定拦下", async () => {
+describe("#8345 · 全平台共用已发布模板", () => {
+  it("平台管理员仍须拥有目标组织成员身份才能以其身份读取消费列表", async () => {
     expect((await createTemplate(createBody())).status).toBe(201);
 
     // 持久面：B 组织**一行都没有**（RLS + WHERE org_id 两道）。
@@ -343,24 +346,38 @@ describe("#496 · 租户隔离与 team-only 的已知缺口（C_CANVAS_8 ①）"
     expect(await reasonCodeOf(res)).toBe("NO_PROJECT_ROLE");
   });
 
-  it("team-only 的 owner_team_id 取创建者的团队", async () => {
-    expect(adminTeamId, "fixture 没给出团队，本条会空转").not.toBeNull();
-    expect((await createTemplate(createBody({ visibility: "team-only" }))).status).toBe(201);
-    expect((await readAll())[0]).toMatchObject({ visibility: "team-only", owner_team_id: adminTeamId });
+  it("平台管理员不能将新模板限定为团队可见", async () => {
+    expect((await createTemplate(createBody({ visibility: "team-only" }))).status).toBe(400);
+    expect(await readAll()).toEqual([]);
   });
 
-  /**
-   * 缺口的**后果**，如实钉住而不是假装不存在：契约 `createTemplate.in` 没有 `ownerTeamId`，
-   * 创建者又没有团队 ⇒ 这一行 owner 为 null ⇒ 对所有人不可见（fail-closed）。
-   * 人类补签 #496 时要一并裁决这一条，见 KNOWN_CONTRACT_GAPS.C_CANVAS_8。
-   */
-  it("无团队的管理员建 team-only ⇒ 行建出来了，但连他自己都列不到（fail-closed）", async () => {
-    expect((await createTemplate(createBody({ visibility: "team-only" }), ADMIN_NO_TEAM)).status).toBe(201);
-    expect((await readAll())[0]).toMatchObject({ visibility: "team-only", owner_team_id: null });
+  it("跨组织无需采用，已发布的同一模板对两组织均可见，归档后不再可选", async () => {
+    const list = async (userId: string, orgId: string) => {
+      const res = await listTemplates("", userId, orgId);
+      expect(res.status).toBe(200);
+      return C.operations.listTemplates.out.parse(await res.json()).templates;
+    };
+    expect((await createTemplate(createBody())).status).toBe(201);
+    expect(await list(MEMBER, ORG)).toEqual([]);
+    expect(await list(OTHER_MEMBER, OTHER_ORG)).toEqual([]);
+    const template = { key: "swot", version: 1 };
+    expect((await post("/templates/swot/publish", { ...template, visibility: "org-wide" })).status).toBe(200);
+    const expected = [{ ...template, status: "published", platform: true, displayName: "SWOT 画布" }];
+    expect(await list(MEMBER, ORG)).toMatchObject(expected);
+    expect(await list(OTHER_MEMBER, OTHER_ORG)).toMatchObject(expected);
+    expect(await readAll(ORG)).toEqual([]);
+    expect(await readAll(OTHER_ORG)).toEqual([]);
+    expect((await post("/templates/swot/archive", { ...template, confirmed: true })).status).toBe(200);
+    expect(await list(MEMBER, ORG)).toEqual([]);
+    expect(await list(OTHER_MEMBER, OTHER_ORG)).toEqual([]);
+  });
 
-    const listed = C.operations.listTemplates.out.parse(
-      await (await listTemplates("", ADMIN_NO_TEAM)).json(),
-    );
-    expect(listed.templates).toEqual([]);
+  it.each([ADMIN, ORG_ADMIN, MEMBER])("旧版采用接口对 %s 也禁止创建组织副本", async (userId) => {
+    await seedTemplate({ key: "swot", version: 1, status: "published" });
+    const res = await post("/templates/swot/adopt", { key: "swot" }, userId);
+    expect(res.status).toBe(403);
+    expect(await reasonCodeOf(res)).toBe("ROLE_INSUFFICIENT");
+    expect(await readAll(ORG)).toEqual([]);
+    expect(await readAll()).toHaveLength(1);
   });
 });

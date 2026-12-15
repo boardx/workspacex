@@ -18,19 +18,17 @@
  */
 import { transition } from "../../domain/canvas/template-lifecycle";
 import type { OrgId } from "../../domain/org-id";
-import type { IdentityRepository } from "../identity/ports";
 import {
   CanvasError,
   CanvasIllegalTransitionError,
   CanvasPublishedVersionConflictError,
 } from "./errors";
-import { requireTemplateAdmin } from "./template-admin";
+import { requireTemplateAdmin, type CanvasTemplateAdminDeps } from "./template-admin";
 import type { CanvasTemplateRepository } from "./template-ports";
 
-export interface RestoreTemplateDeps {
-  readonly identity: IdentityRepository;
+export type RestoreTemplateDeps = CanvasTemplateAdminDeps & {
   readonly templates: CanvasTemplateRepository;
-}
+};
 
 export interface RestoreTemplateInput {
   readonly userId: string;
@@ -43,7 +41,7 @@ export async function restoreTemplate(
   deps: RestoreTemplateDeps,
   input: RestoreTemplateInput,
 ): Promise<{ readonly status: "draft" | "published" }> {
-  await requireTemplateAdmin({ identity: deps.identity }, input);
+  await requireTemplateAdmin(deps, input);
 
   const current = await deps.templates.findVersion(input.orgId, input.key, input.version);
   if (current === null) throw new CanvasError("TEMPLATE_NOT_FOUND");

@@ -27,9 +27,9 @@ import { FULLSTACK_E2E } from "./fullstack-smoke-fixture";
 
 const API = "/__fullstack_api";
 
-async function loginAsAdmin(page: Page): Promise<void> {
+async function loginAsCanvasAdmin(page: Page): Promise<void> {
   await page.goto("/login");
-  await page.getByTestId("login-email").fill(FULLSTACK_E2E.adminEmail);
+  await page.getByTestId("login-email").fill(FULLSTACK_E2E.canvasAdminEmail);
   await page.getByTestId("login-password").fill(FULLSTACK_E2E.adminPassword);
   await page.getByTestId("login-submit").click();
   await expect(page).toHaveURL(/\/home$/);
@@ -90,7 +90,7 @@ async function createWithTags(page: Page, name: string, tags: readonly string[])
 }
 
 test("Design.pdf §3：模板库**默认**就是卡片网格，不需要先切视图", async ({ page }) => {
-  await loginAsAdmin(page);
+  await loginAsCanvasAdmin(page);
   await openLibrary(page);
 
   const stamp = String(Date.now()).slice(-6);
@@ -118,7 +118,7 @@ test("模板库对照 Design.pdf §3：卡片网格 + A1 缩略图 + 真实标�
   const failures: string[] = [];
   page.on("pageerror", (e) => failures.push(`page error: ${e.message}`));
 
-  await loginAsAdmin(page);
+  await loginAsCanvasAdmin(page);
   await openLibrary(page);
 
   const stamp = String(Date.now()).slice(-6);
@@ -200,7 +200,7 @@ test("模板库对照 Design.pdf §3：卡片网格 + A1 缩略图 + 真实标�
 });
 
 test("Design.pdf §7 第 3 条：进编辑器加分区再返回，卡片上的字段数/区块数同步更新", async ({ page }) => {
-  await loginAsAdmin(page);
+  await loginAsCanvasAdmin(page);
   await openLibrary(page);
 
   const stamp = String(Date.now()).slice(-6);
@@ -245,7 +245,7 @@ test("Design.pdf §4：三栏拖拽编辑器 —— 拖到画布、显示设置 
   const failures: string[] = [];
   page.on("pageerror", (e) => failures.push(`page error: ${e.message}`));
 
-  await loginAsAdmin(page);
+  await loginAsCanvasAdmin(page);
   await openLibrary(page);
 
   const stamp = String(Date.now()).slice(-6);
@@ -320,7 +320,7 @@ test("#2535：列数选 1 列、最多条数减到 1、换贴纸色 → 保存�
   const failures: string[] = [];
   page.on("pageerror", (e) => failures.push(`page error: ${e.message}`));
 
-  await loginAsAdmin(page);
+  await loginAsCanvasAdmin(page);
   await openLibrary(page);
 
   const stamp = String(Date.now()).slice(-6);
@@ -363,7 +363,7 @@ test("#2535：列数选 1 列、最多条数减到 1、换贴纸色 → 保存�
 });
 
 test("Design.pdf §7 第 6/7 条：纸面与内容区比值精确，且贴纸内文字不被裁切", async ({ page }) => {
-  await loginAsAdmin(page);
+  await loginAsCanvasAdmin(page);
   await openLibrary(page);
 
   const stamp = String(Date.now()).slice(-6);
@@ -424,7 +424,7 @@ test("Design.pdf 补充 · 试运行：填一份数据，画布上渲染出真�
   const failures: string[] = [];
   page.on("pageerror", (e) => failures.push(`page error: ${e.message}`));
 
-  await loginAsAdmin(page);
+  await loginAsCanvasAdmin(page);
   await openLibrary(page);
 
   const stamp = String(Date.now()).slice(-6);

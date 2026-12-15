@@ -14,6 +14,8 @@
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { canvas as C } from "@repo/contracts";
+import { PLATFORM_ORG_ID } from "../../src/domain/org-id";
+import { cleanupCanvasPlatform, setupCanvasPlatform } from "../support/canvas-platform";
 import { addOrgMember, asApp, ensureDatabase, migrateOnce, resetOrgs, seedOrg } from "../support/db";
 
 process.env.KERNEL_ALLOW_TEST_PRINCIPAL = "1";
@@ -22,6 +24,7 @@ process.env.KERNEL_QUIET = "1";
 const ORG = "org-1854-update-draft";
 const OTHER_ORG = "org-1854-update-draft-other";
 const ADMIN = "u-1854-admin";
+const ORG_ADMIN = `${ADMIN}-org-only`;
 const MEMBER = "u-1854-member";
 
 let BASE: string;
@@ -49,7 +52,7 @@ interface StoredTemplate {
   sections: unknown;
 }
 
-async function readRow(key: string, version: number, orgId = ORG): Promise<StoredTemplate | undefined> {
+async function readRow(key: string, version: number, orgId: string = PLATFORM_ORG_ID): Promise<StoredTemplate | undefined> {
   return asApp(orgId, async (c) => {
     const r = await c.query<StoredTemplate>(
       `SELECT key, version, display_name, status, visibility, sections
@@ -63,7 +66,7 @@ async function readRow(key: string, version: number, orgId = ORG): Promise<Store
 async function seedTemplate(t: {
   key: string; version: number; status: "draft" | "published" | "archived"; orgId?: string;
 }): Promise<void> {
-  const orgId = t.orgId ?? ORG;
+  const orgId = t.orgId ?? PLATFORM_ORG_ID;
   await asApp(orgId, (c) =>
     c.query(
       `INSERT INTO canvas_templates
@@ -113,14 +116,17 @@ beforeAll(async () => {
 afterAll(async () => {
   await app?.close();
   await resetOrgs(ORG, OTHER_ORG);
+  await cleanupCanvasPlatform(ADMIN);
 });
 
 beforeEach(async () => {
   await resetOrgs(ORG, OTHER_ORG);
+  await setupCanvasPlatform(ADMIN);
   const fixture = await seedOrg({ orgId: ORG, projectId: `${ORG}-workshop` });
   await seedOrg({ orgId: OTHER_ORG, projectId: `${OTHER_ORG}-workshop` });
   adminTeamId = fixture.teams.energy ?? null;
   await addOrgMember(ORG, ADMIN, "admin", adminTeamId);
+  await addOrgMember(ORG, ORG_ADMIN, "admin", null);
   await addOrgMember(ORG, MEMBER, "consultant", adminTeamId);
   await seedTemplate({ key: "swot-draft", version: 1, status: "draft" });
   await seedTemplate({ key: "swot-published", version: 1, status: "published" });
@@ -183,11 +189,18 @@ describe("2026-08-23 · POST /canvas/templates/:key/draft", () => {
     expect(await reasonCodeOf(res)).toBe("TEMPLATE_NOT_FOUND");
   });
 
-  it("④ 非管理员被拒（ROLE_INSUFFICIENT），且内容不变——与 createTemplate 同一判定函数", async () => {
+  it.each([MEMBER, ORG_ADMIN])("④ 非平台管理员 %s 不能修改模板", async (userId) => {
     const before = await readRow("swot-draft", 1);
-    const res = await updateDraft(draftBody(), MEMBER);
+    const res = await updateDraft(draftBody(), userId);
     expect(res.status).toBe(403);
     expect(await reasonCodeOf(res)).toBe("ROLE_INSUFFICIENT");
+    expect(await readRow("swot-draft", 1)).toEqual(before);
+  });
+
+  it("平台草稿不能改成团队专属", async () => {
+    const before = await readRow("swot-draft", 1);
+    const res = await updateDraft(draftBody({ visibility: "team-only" }));
+    expect(res.status).toBe(400);
     expect(await readRow("swot-draft", 1)).toEqual(before);
   });
 
@@ -228,7 +241,7 @@ describe("2026-08-23 · POST /canvas/templates/:key/draft", () => {
 
     // 刷新后重读（编辑器进门读的就是这个接口）。
     const out = await C.operations.listTemplates.out.parseAsync(
-      await fetch(`${BASE}/canvas/templates?orgId=${ORG}&filter=draft`, { headers: authFor(ADMIN) })
+      await fetch(`${BASE}/canvas/templates?orgId=${ORG}&management=true&filter=draft`, { headers: authFor(ADMIN) })
         .then((r) => r.json()),
     );
     expect(out.templates.find((t) => t.key === "swot-draft" && t.version === 1)?.sections).toEqual(sections);
@@ -237,7 +250,7 @@ describe("2026-08-23 · POST /canvas/templates/:key/draft", () => {
   it("⑥ 刷新后仍在——真的写进了库，不是一次响应体回显", async () => {
     await updateDraft(draftBody());
     const out = await C.operations.listTemplates.out.parseAsync(
-      await fetch(`${BASE}/canvas/templates?orgId=${ORG}&filter=draft`, { headers: authFor(ADMIN) })
+      await fetch(`${BASE}/canvas/templates?orgId=${ORG}&management=true&filter=draft`, { headers: authFor(ADMIN) })
         .then((r) => r.json()),
     );
     const row = out.templates.find((t) => t.key === "swot-draft" && t.version === 1);

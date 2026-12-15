@@ -4,6 +4,8 @@ import { seedAboutMeI18n } from "./fixtures/seed-about-me-i18n";
 import { seedEntityLocalizationFixture } from "./fixtures/seed-entity-localization";
 import {seedChatPublicShare} from './fixtures/seed-chat-public-share';
 /** Controlled PG fixture for #387's login -> projects -> overview -> Files browser gate. */
+import { PLATFORM_ORG_ID } from "../src/domain/org-id";
+import { backfillPlatformOrg } from "./backfill-platform-org";
 import { BcryptPasswordHasher } from "../src/infrastructure/auth/bcrypt-password-hasher";
 import {
   addOrgMember, addProjectMember, asApp, asOwner, ensureDatabase, migrateOnce, resetOrgs, seedOrg,
@@ -53,6 +55,9 @@ const sentinelFile = required("FULLSTACK_E2E_SENTINEL_FILE");
 const adminEmail = required("FULLSTACK_E2E_ADMIN_EMAIL");
 const adminPassword = required("FULLSTACK_E2E_ADMIN_PASSWORD");
 const adminUserId = required("FULLSTACK_E2E_ADMIN_USER_ID");
+const canvasAdminEmail = required("FULLSTACK_E2E_CANVAS_ADMIN_EMAIL");
+const canvasAdminUserId = required("FULLSTACK_E2E_CANVAS_ADMIN_USER_ID");
+const canvasAdminOrgId = required("FULLSTACK_E2E_CANVAS_ADMIN_ORG_ID");
 const feedbackAdminEmail = required("FULLSTACK_E2E_FEEDBACK_ADMIN_EMAIL");
 const feedbackAdminPassword = required("FULLSTACK_E2E_FEEDBACK_ADMIN_PASSWORD");
 const feedbackAdminUserId = required("FULLSTACK_E2E_FEEDBACK_ADMIN_USER_ID");
@@ -110,13 +115,15 @@ const agendaSegmentTitle = required("FULLSTACK_E2E_AGENDA_SEGMENT_TITLE");
 
 ensureDatabase();
 await migrateOnce();
-await resetOrgs(orgId, collaborationOrgId);
+await resetOrgs(orgId, collaborationOrgId, canvasAdminOrgId);
+await backfillPlatformOrg();
 await asOwner(async (client) => {
+  await client.query("DELETE FROM platform_admins WHERE user_id = $1", [canvasAdminUserId]);
   await client.query(
     "DELETE FROM credentials WHERE user_id = ANY($1::text[]) OR email = ANY($2::text[])",
     [
-      [userId, adminUserId, memberUserId, securityReviewerUserId, leadUserId, feedbackAdminUserId, brainUserId, brainPublicationUserId, tasksUserId, collaborationLeadUserId, collaborationMemberUserId, collaborationAdminUserId],
-      [email, adminEmail, memberEmail, securityReviewerEmail, leadEmail, feedbackAdminEmail, brainEmail, brainPublicationEmail, tasksEmail, collaborationLeadEmail, collaborationMemberEmail, collaborationAdminEmail],
+      [userId, adminUserId, canvasAdminUserId, memberUserId, securityReviewerUserId, leadUserId, feedbackAdminUserId, brainUserId, brainPublicationUserId, tasksUserId, collaborationLeadUserId, collaborationMemberUserId, collaborationAdminUserId],
+      [email, adminEmail, canvasAdminEmail, memberEmail, securityReviewerEmail, leadEmail, feedbackAdminEmail, brainEmail, brainPublicationEmail, tasksEmail, collaborationLeadEmail, collaborationMemberEmail, collaborationAdminEmail],
     ],
   );
 });
@@ -133,6 +140,9 @@ await addOrgMember(orgId, userId, "consultant", fixture.teams.fullstack ?? null)
 await addProjectMember(orgId, projectId, userId, "facilitator", null, true);
 
 await addOrgMember(orgId, adminUserId, "admin", null);
+// Publishing and binding in different organizations proves there is no local adoption step.
+await seedOrg({ orgId: canvasAdminOrgId, projectId: `${canvasAdminOrgId}-project`, teamNames: [], groupNames: [] });
+await addOrgMember(canvasAdminOrgId, canvasAdminUserId, "consultant", null);
 // #5766 tests admin feedback from real chat. Org admin alone grants neither project
 // writes nor visibility of the team-only mounted skill. Supply those prerequisites
 // to a separate account; never broaden the original admin's negative-test scope.
@@ -168,8 +178,8 @@ if (process.env.FULLSTACK_E2E_FUND_AIDT_LEAD === "1") await asOwner(client => cl
 
 // Canvas simulation and feedback use real Credit admission with separate seeded admins.
 await asOwner(client => client.query(
-  "INSERT INTO credit_wallets(owner_type, owner_id, balance) VALUES ('user', $1, 20000), ('user', $2, 20000) ON CONFLICT (owner_type, owner_id) DO NOTHING",
-  [adminUserId, feedbackAdminUserId],
+  "INSERT INTO credit_wallets(owner_type, owner_id, balance) VALUES ('user', $1, 20000), ('user', $2, 20000), ('user', $3, 20000) ON CONFLICT (owner_type, owner_id) DO NOTHING",
+  [adminUserId, feedbackAdminUserId, canvasAdminUserId],
 ));
 
 // The deterministic voice supplier still needs an explicit financial tariff:
@@ -208,7 +218,7 @@ await asOwner(async (client) => {
   await client.query(
     `INSERT INTO credentials (user_id, email, display_name, password_hash, email_verified_at)
      VALUES ($1,$2,$3,$4,now()), ($5,$6,$7,$8,now()), ($9,$10,$11,$12,now()), ($13,$14,$15,$16,now()),
-            ($17,$18,$19,$20,now()), ($21,$22,$23,$24,now()), ($25,$26,$27,$28,now())`,
+            ($17,$18,$19,$20,now()), ($21,$22,$23,$24,now()), ($25,$26,$27,$28,now()), ($29,$30,$31,$32,now())`,
     [
       userId, email, "Fullstack E2E", passwordHash,
       adminUserId, adminEmail, "Fullstack E2E admin", adminPasswordHash,
@@ -218,8 +228,10 @@ await asOwner(async (client) => {
       leadUserId, leadEmail, "Fullstack E2E lead", leadPasswordHash,
       feedbackAdminUserId, feedbackAdminEmail, "Fullstack E2E feedback admin", feedbackAdminPasswordHash,
       tasksUserId, tasksEmail, "Fullstack E2E tasks", tasksPasswordHash,
+      canvasAdminUserId, canvasAdminEmail, "Fullstack E2E canvas operator", adminPasswordHash,
     ],
   );
+  await client.query("INSERT INTO platform_admins (user_id, granted_by) VALUES ($1, $1)", [canvasAdminUserId]);
 });
 
 if (collaborationEnabled) {
@@ -384,11 +396,6 @@ await asApp(orgId, async (client) => {
   const instructions = fixtureAgentInstructions;
   const { createHash } = await import("node:crypto");
   const instructionDigest = createHash("sha256").update(instructions).digest("hex");
-  await asOwner(async (client) => {
-    await client.query(
-      `INSERT INTO organizations (id, name, kind) VALUES ('org-platform', 'Platform', 'organization') ON CONFLICT (id) DO NOTHING`,
-    );
-  });
   await asApp(orgId, async (client) => {
     await client.query("SELECT set_config('app.current_user_id', $1, true)", [adminUserId]);
     await client.query(
@@ -597,45 +604,26 @@ await asApp(orgId, async (client) => {
  * 种的是前置条件，**绑定本身一行都不种**（`canvas_template_bindings` 保持空表）——
  * 与上面 #435 / #467 同型。所以第 8c 步在「绑定没落库」时照样红：`usageCount` 停在 0。
  *
- * ① `published` 模板。绑定的判定只接受 `published`（`domain/canvas/segment-binding.ts`），
- *    而闭环第 4 步在界面上建出来的是**草稿**，发布它要 org admin、用它要项目引导师——
- *    两个身份刻意不是同一个人（`application/canvas/bind-template-to-segment.ts` 文件头）。
- *    ⚠ `builtin=false` / `archived_from=NULL`：`canvas_templates_archived_from_shape`
- *      要求非 archived 行的 `archived_from` 为空。
- *    ⚠ **`team-only` 归 `fullstack` 团队，不是 `org-wide`**，理由与 #467 那条 skill 种子
- *      逐字同型（见 `fullstack-smoke-fixture.ts` 里 `mountableSkillId` 的那段）：
- *      `canvas-template-create-smoke.spec.ts:87` 断言**管理员**打开模板库时
- *      `tpladmin-empty` 可见（「种子刻意没有预置任何模板行」）——那是一条**反空转**断言，
- *      不许为了让本条种子进去而放宽它。管理员 `addOrgMember(…, "admin", null)` 不属于
- *      任何团队，而 `decide()` 对 `team-only` 要求 `org.teamId === ownerTeamId`，且
- *      管理员不是超级用户 ⇒ 这一行对他不可见，那条空态断言原样成立；对本项目的引导师
- *      （team=fullstack）可见，第 8c 步用得上。实测：先写成 `org-wide`，那条断言当场红。
- *
- * ② `active` 议程环节。`GET /projects/:id/overview` 只回 `state='active'` 的那一条
- *    （`pg-project-overview-repository.ts`），它是界面上唯一有真实来源的环节。
- *    ⚠ 这里直接写库，因为**没有任何产品路径能造出一个议程环节**：契约有
- *      `createAgendaSegment`，但全仓没有任何 controller 挂它（`project.controller.ts`
- *      只有 `.../advance`）。这是随 #493 上报的真实缺口，与 #467 那条「没有产品路径
- *      能启用 skill」同型，不是本脚本图省事。
+ * ① 已发布的平台模板，管理员和引导师都可见，版本由平台维护。
+ * ② 当前项目的 active 环节，供引导师实际绑定。
  */
-const boundTemplateTeamId = fixture.teams.fullstack;
-if (!boundTemplateTeamId) throw new Error("fixture.teams.fullstack is required for the #493 seed");
-await asApp(orgId, async (client) => {
+await asApp(PLATFORM_ORG_ID, async (client) => {
   await client.query(
     `INSERT INTO canvas_templates
        (org_id, key, version, display_name, status, archived_from, builtin,
         visibility, owner_team_id, underlying_type, sections)
-     VALUES ($1,$2,1,$3,'published',NULL,false,'team-only',$5,'canvas',$4::jsonb)
+     VALUES ($1,$2,1,$3,'published',NULL,false,'org-wide',NULL,'canvas',$4::jsonb)
      ON CONFLICT (org_id, key, version) DO NOTHING`,
     [
-      orgId, boundTemplateKey, boundTemplateName,
+      PLATFORM_ORG_ID, boundTemplateKey, boundTemplateName,
       JSON.stringify([
         { sectionId: "s1", name: "假设", order: 0, required: false, capacity: null },
         { sectionId: "s2", name: "证据", order: 1, required: false, capacity: null },
       ]),
-      boundTemplateTeamId,
     ],
   );
+});
+await asApp(orgId, async (client) => {
   await client.query(
     `INSERT INTO agenda_segments (id, org_id, workshop_id, ordinal, title, duration, state)
      VALUES ($1,$2,$3,0,$4,45,'active')

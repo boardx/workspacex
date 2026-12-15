@@ -7,18 +7,16 @@
  * 不可能被本用例触碰。
  */
 import type { OrgId } from "../../domain/org-id";
-import type { IdentityRepository } from "../identity/ports";
 import { CanvasError } from "./errors";
-import { requireTemplateAdmin } from "./template-admin";
+import { requireTemplateAdmin, type CanvasTemplateAdminDeps } from "./template-admin";
 import type {
   CanvasTemplateRepository,
   UpdatedCanvasTemplateMetadata,
 } from "./template-ports";
 
-export interface UpdateTemplateMetadataDeps {
-  readonly identity: IdentityRepository;
+export type UpdateTemplateMetadataDeps = CanvasTemplateAdminDeps & {
   readonly templates: CanvasTemplateRepository;
-}
+};
 
 export interface UpdateTemplateMetadataInput {
   readonly userId: string;
@@ -44,7 +42,7 @@ export async function updateTemplateMetadata(
   input: UpdateTemplateMetadataInput,
 ): Promise<UpdatedCanvasTemplateMetadata> {
   // 与其余 canvas 模板写操作同一个判定函数——见 `template-admin.ts` 文件头。
-  await requireTemplateAdmin({ identity: deps.identity }, input);
+  await requireTemplateAdmin(deps, input);
 
   const outcome = await deps.templates.updateMetadata({
     actorId: input.userId,

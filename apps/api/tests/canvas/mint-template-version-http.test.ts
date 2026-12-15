@@ -1,3 +1,4 @@
+// @global-scope-fixture platform-org-write: setupCanvasPlatform resets the catalog before each test and cleanupCanvasPlatform clears it after the suite.
 /**
  * #988 — `POST /canvas/templates/:key/versions`：本束「编辑」的真实语义，端到端。
  *
@@ -16,6 +17,8 @@
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { canvas as C } from "@repo/contracts";
+import { PLATFORM_ORG_ID } from "../../src/domain/org-id";
+import { cleanupCanvasPlatform, setupCanvasPlatform } from "../support/canvas-platform";
 import { addOrgMember, asApp, ensureDatabase, migrateOnce, resetOrgs, seedOrg } from "../support/db";
 
 process.env.KERNEL_ALLOW_TEST_PRINCIPAL = "1";
@@ -23,8 +26,7 @@ process.env.KERNEL_QUIET = "1";
 
 const ORG = "org-988-mint-tpl";
 const ADMIN = "u-988-admin";
-/** 有团队的管理员：`team-only` 的 owner_team_id 取调用者的团队（C_CANVAS_8 ①，本操作是显式拒绝）。 */
-const ADMIN_NO_TEAM = "u-988-admin-noteam";
+const ORG_ADMIN = "u-988-org-admin";
 const MEMBER = "u-988-member";
 
 let BASE: string;
@@ -80,7 +82,7 @@ interface StoredTemplate {
   sections: unknown;
 }
 
-async function readAll(orgId = ORG): Promise<StoredTemplate[]> {
+async function readAll(orgId: string = PLATFORM_ORG_ID): Promise<StoredTemplate[]> {
   return asApp(orgId, async (c) => {
     const r = await c.query<StoredTemplate>(
       `SELECT key, version, display_name, status, visibility, owner_team_id,
@@ -92,15 +94,15 @@ async function readAll(orgId = ORG): Promise<StoredTemplate[]> {
   });
 }
 
-/** v1 · draft 起点。每条测试都先建出这一行，再对它开新版。 */
-async function seedV1(orgId = ORG, ownerTeamId: string | null = null): Promise<void> {
-  await asApp(orgId, (c) =>
+/** v1 已发布，每条测试从这个版本开新版。 */
+async function seedV1(): Promise<void> {
+  await asApp(PLATFORM_ORG_ID, (c) =>
     c.query(
       `INSERT INTO canvas_templates
          (org_id, key, version, display_name, status, archived_from, builtin, visibility,
           owner_team_id, underlying_type, sections)
-       VALUES ($1,'swot',1,'SWOT 画布','published',NULL,false,'org-wide',$2,'canvas',$3::jsonb)`,
-      [orgId, ownerTeamId, JSON.stringify(SECTIONS)],
+       VALUES ($1,'swot',1,'SWOT 画布','published',NULL,false,'org-wide',NULL,'canvas',$2::jsonb)`,
+      [PLATFORM_ORG_ID, JSON.stringify(SECTIONS)],
     ),
   );
 }
@@ -120,14 +122,16 @@ beforeAll(async () => {
 afterAll(async () => {
   await app?.close();
   await resetOrgs(ORG);
+  await cleanupCanvasPlatform(ADMIN);
 });
 
 beforeEach(async () => {
   await resetOrgs(ORG);
+  await setupCanvasPlatform(ADMIN);
   const fixture = await seedOrg({ orgId: ORG, projectId: `${ORG}-workshop` });
   adminTeamId = fixture.teams.energy ?? null;
   await addOrgMember(ORG, ADMIN, "admin", adminTeamId);
-  await addOrgMember(ORG, ADMIN_NO_TEAM, "admin", null);
+  await addOrgMember(ORG, ORG_ADMIN, "admin", null);
   await addOrgMember(ORG, MEMBER, "consultant", adminTeamId);
   await seedV1();
 });
@@ -196,8 +200,8 @@ describe("#988 · POST /canvas/templates/:key/versions 真的铸出下一版", (
 });
 
 describe("#988 · 谁能开新版 —— 判定在服务端", () => {
-  it("普通成员 ⇒ 403 ROLE_INSUFFICIENT，且没有新版本被造出来", async () => {
-    const res = await mintVersion("swot", mintBody(), MEMBER);
+  it.each([MEMBER, ORG_ADMIN])("普通成员和组织管理员 %s 都不能开新版", async (userId) => {
+    const res = await mintVersion("swot", mintBody(), userId);
     expect(res.status).toBe(403);
     expect(await reasonCodeOf(res)).toBe("ROLE_INSUFFICIENT");
     expect(await readAll()).toHaveLength(1);
@@ -222,29 +226,23 @@ describe("#988 · 入参形状 —— 契约的 .strict() 真的生效", () => {
   });
 });
 
-describe("#988 · ownerTeamId 显式拒绝（C_CANVAS_8①，与 createTemplate 唯一的行为差异）", () => {
-  it("team-only 的 owner_team_id 取调用者自己的团队", async () => {
-    expect(adminTeamId, "fixture 没给出团队，本条会空转").not.toBeNull();
+describe("#8345 · 新版本保持全平台可见范围", () => {
+  it("拒绝 team-only，不创建新版本", async () => {
     const res = await mintVersion("swot", mintBody({ visibility: "team-only" }));
-    expect(res.status).toBe(201);
-    const v2 = (await readAll()).find((r) => r.version === 2);
-    expect(v2).toMatchObject({ visibility: "team-only", owner_team_id: adminTeamId });
-  });
-
-  /**
-   * 与 `createTemplate` 唯一的行为差异（见 `mint-template-version.ts` 文件头）：
-   * `createTemplate` 在这里是静默 fail-closed（造出一行谁都看不见）；本操作是造之前
-   * 就当场拒绝，调用者能立刻知道「你没有团队」，而不是建完模板才发现它是隐形的。
-   */
-  it("无团队的调用者开 team-only 新版 ⇒ 400 TEAM_REQUIRED_FOR_TEAM_ONLY，且不产生新行", async () => {
-    const res = await mintVersion("swot", mintBody({ visibility: "team-only" }), ADMIN_NO_TEAM);
     expect(res.status).toBe(400);
-    expect(await reasonCodeOf(res)).toBe("TEAM_REQUIRED_FOR_TEAM_ONLY");
-    expect(await readAll()).toHaveLength(1); // 只有 fixture 种的 v1，没有半成品 v2
+    expect(await readAll()).toHaveLength(1);
   });
 
-  it("org-wide 不受这条限制——无团队的调用者也能开新版", async () => {
-    const res = await mintVersion("swot", mintBody({ visibility: "org-wide" }), ADMIN_NO_TEAM);
-    expect(res.status).toBe(201);
+  it("拒绝指定组织内团队为 ownerTeamId", async () => {
+    expect(adminTeamId).not.toBeNull();
+    const res = await mintVersion("swot", mintBody({ ownerTeamId: adminTeamId }));
+    expect(res.status).toBe(400);
+    expect(await readAll()).toHaveLength(1);
+  });
+
+  it("不继承平台管理员所属的团队", async () => {
+    expect((await mintVersion("swot", mintBody())).status).toBe(201);
+    const v2 = (await readAll()).find((r) => r.version === 2);
+    expect(v2).toMatchObject({ visibility: "org-wide", owner_team_id: null });
   });
 });

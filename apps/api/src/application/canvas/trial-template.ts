@@ -12,15 +12,13 @@
  */
 import { transition } from "../../domain/canvas/template-lifecycle";
 import type { OrgId } from "../../domain/org-id";
-import type { IdentityRepository } from "../identity/ports";
 import { CanvasError, CanvasIllegalTransitionError } from "./errors";
-import { requireTemplateAdmin } from "./template-admin";
+import { requireTemplateAdmin, type CanvasTemplateAdminDeps } from "./template-admin";
 import type { CanvasTemplateRepository } from "./template-ports";
 
-export interface TrialTemplateDeps {
-  readonly identity: IdentityRepository;
+export type TrialTemplateDeps = CanvasTemplateAdminDeps & {
   readonly templates: CanvasTemplateRepository;
-}
+};
 
 export interface TrialTemplateInput {
   readonly userId: string;
@@ -34,7 +32,7 @@ export async function trialTemplate(
   deps: TrialTemplateDeps,
   input: TrialTemplateInput,
 ): Promise<{ readonly key: string; readonly version: number; readonly status: "trial" }> {
-  await requireTemplateAdmin({ identity: deps.identity }, input);
+  await requireTemplateAdmin(deps, input);
 
   const current = await deps.templates.findVersion(input.orgId, input.key, input.version);
   if (current === null) throw new CanvasError("TEMPLATE_NOT_FOUND");

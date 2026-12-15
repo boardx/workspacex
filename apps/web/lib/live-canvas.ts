@@ -33,11 +33,6 @@
  *
  * ## 后端**仍然没有**给的东西（缺口，已报出，不在这里发明）
  *
- * · **`createTemplate` 的 `ownerTeamId`**：`visibility: "team-only"` 需要「归哪个团队」，
- *   `createTemplate.in` 没有这一栏（人类签核时**明确保留**这个现状，不是遗漏）。
- *   服务端取创建者自己的团队；创建者无团队时那一行对**所有人不可见**（fail-closed）。
- *   ⚠ `mintTemplateVersion.in` **不是**这个缺口——它有 `ownerTeamId` 且是显式拒绝语义，
- *     两个操作在这一栏上**故意不同**，见 `canvas.KNOWN_CONTRACT_GAPS.C_CANVAS_8`。
  * · **mermaid 白名单**：契约里有 `setMermaidWhitelist`，但 #463 的 controller
  *   没有挂这条路由。原先模板库屏底部那块白名单开关是纯 mock（点了不落库），
  *   已随本次去 mock 一并撤下，而不是留一块「点了像是生效了」的假开关。
@@ -53,8 +48,6 @@ export type CanvasTemplate = ListTemplatesOut["templates"][number];
 export type ListTemplatesFilter = NonNullable<
   z.infer<typeof canvas.operations.listTemplates.in>["filter"]
 >;
-export type AdoptTemplateIn = z.infer<typeof canvas.operations.adoptTemplate.in>;
-export type AdoptTemplateOut = z.infer<typeof canvas.operations.adoptTemplate.out>;
 export type CreateTemplateIn = z.infer<typeof canvas.operations.createTemplate.in>;
 export type CreateTemplateOut = z.infer<typeof canvas.operations.createTemplate.out>;
 export type TemplateSection = CreateTemplateOut["sections"][number];
@@ -91,36 +84,25 @@ export const TEMPLATE_VISIBILITY_LABEL: Record<TemplateVisibility, string> = {
 /** `filter` 档位也来自契约的 enum，不在界面里另列一份。 */
 export const TEMPLATE_FILTERS = canvas.operations.listTemplates.in.shape.filter.unwrap().options;
 
-/** 可见范围档位同理：来自契约的 enum，新建表单不另列一份。 */
-export const TEMPLATE_VISIBILITY_OPTIONS = canvas.TemplateVisibility.options;
+/** 平台模板发布给所有组织。沿用服务端可见性枚举中不限定团队的档位。 */
+export const PLATFORM_TEMPLATE_VISIBILITY = canvas.operations.createTemplate.in.shape.visibility.value;
 
 function templatePath(op: { path: string }, key: string): string {
   return op.path.replace(":key", encodeURIComponent(key));
 }
 
-/**
- * 后台模板库与绑定选择器**共用**这一个端口（I-5）。`forBinding` 由调用方说明用途，
- * 服务端据此决定过滤掉 `draft` / `archived`——前端不自己再过滤一遍，
- * 那会变成第二份过滤规则。
- */
-export async function listCanvasTemplates(input: {
-  readonly orgId: string;
-  readonly filter?: ListTemplatesFilter;
-  readonly forBinding?: boolean;
-}): Promise<ListTemplatesOut> {
+/** 管理视图由服务端校验平台权限。消费端默认只读取已发布的模板。 */
+export async function listCanvasTemplates(
+  input: z.infer<typeof canvas.operations.listTemplates.in>,
+): Promise<ListTemplatesOut> {
   return apiRequest<ListTemplatesOut>(canvas.operations.listTemplates.path, {
     method: "GET",
     query: {
       orgId: input.orgId,
       filter: input.filter,
+      management: input.management === undefined ? undefined : String(input.management),
       forBinding: input.forBinding === undefined ? undefined : String(input.forBinding),
     },
-  });
-}
-
-export function adoptCanvasTemplate(input: AdoptTemplateIn): Promise<AdoptTemplateOut> {
-  return apiRequest<AdoptTemplateOut>(templatePath(canvas.operations.adoptTemplate, input.key), {
-    method: "POST", body: input,
   });
 }
 
@@ -291,11 +273,9 @@ export async function mintCanvasTemplateVersion(
   );
 }
 
-export async function publishCanvasTemplate(input: {
-  readonly key: string;
-  readonly version: number;
-  readonly visibility: TemplateVisibility;
-}): Promise<PublishTemplateOut> {
+export async function publishCanvasTemplate(
+  input: z.infer<typeof canvas.operations.publishTemplate.in>,
+): Promise<PublishTemplateOut> {
   return apiRequest<PublishTemplateOut>(templatePath(canvas.operations.publishTemplate, input.key), {
     method: "POST",
     body: { key: input.key, version: input.version, visibility: input.visibility },

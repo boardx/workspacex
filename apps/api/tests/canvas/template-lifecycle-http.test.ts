@@ -1,3 +1,4 @@
+// @global-scope-fixture platform-org-write: setupCanvasPlatform resets the catalog before each test and cleanupCanvasPlatform clears it after the suite.
 /**
  * #463 — the canvas template registry's HTTP boundary, end to end.
  *
@@ -14,23 +15,15 @@
  * re-read with `asApp` (the app role, under RLS) rather than trusted from the response body:
  * a response can echo the caller's own request and look identical to a write that happened.
  *
- * ## Where the draft rows come from, and why the fixture inserts them
- *
- * ⚠ **The signed `canvas.ts` contract has no operation that creates a template.** Its five
- * registry operations are `listTemplates` / `publishTemplate` / `trialTemplate` /
- * `archiveTemplate` / `restoreTemplate`, and `publishTemplate.in` is `{key, version,
- * visibility}` — it carries no `displayName`, no `sections`, no `underlyingType`, and its
- * `err` union contains `TEMPLATE_NOT_FOUND`, so it reads an existing row rather than minting
- * one. That gap is reported on #463; it is NOT closed here by inventing a `POST
- * /canvas/templates`, because the contract is the single source and it is signed.
- *
- * Seeding drafts through SQL is therefore the honest shape: this file tests the five
- * operations that exist, and the absence of a sixth stays visible instead of being papered
- * over by an endpoint nobody reviewed.
+ * The fixtures seed individual lifecycle states directly. Creation via HTTP
+ * is covered here in the audit trail and in create-template-http.test.ts.
  */
+import { randomUUID } from "node:crypto";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { canvas as C } from "@repo/contracts";
+import { PLATFORM_ORG_ID } from "../../src/domain/org-id";
+import { cleanupCanvasPlatform, setupCanvasPlatform } from "../support/canvas-platform";
 import {
   addOrgMember,
   asApp,
@@ -52,6 +45,7 @@ const OTHER_PROJECT = `${OTHER_ORG}-workshop`;
 const SEGMENT_A = `${PROJECT}-seg-a`;
 const SEGMENT_B = `${PROJECT}-seg-b`;
 const ADMIN = "u-463-admin";
+const ORG_ADMIN = "u-463-org-admin";
 const MEMBER = "u-463-member";
 const OUTSIDER = "u-463-outsider";
 
@@ -86,7 +80,7 @@ interface SeedTemplate {
 }
 
 async function seedTemplate(t: SeedTemplate): Promise<void> {
-  const orgId = t.orgId ?? ORG;
+  const orgId = t.orgId ?? PLATFORM_ORG_ID;
   await asApp(orgId, (c) =>
     c.query(
       `INSERT INTO canvas_templates
@@ -114,13 +108,16 @@ async function seedBinding(opts: {
   segmentId: string;
   key: string;
   version: number;
+  orgId?: string;
+  projectId?: string;
 }): Promise<void> {
-  await asApp(ORG, (c) =>
+  const orgId = opts.orgId ?? ORG;
+  await asApp(orgId, (c) =>
     c.query(
       `INSERT INTO canvas_template_bindings
-         (id, org_id, agenda_segment_id, workshop_id, template_key, template_version)
-       VALUES ($1,$2,$3,$4,$5,$6)`,
-      [opts.bindingId, ORG, opts.segmentId, PROJECT, opts.key, opts.version],
+         (id, org_id, agenda_segment_id, workshop_id, template_key, template_version, template_org_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+      [opts.bindingId, orgId, opts.segmentId, opts.projectId ?? PROJECT, opts.key, opts.version, PLATFORM_ORG_ID],
     ),
   );
 }
@@ -128,7 +125,7 @@ async function seedBinding(opts: {
 async function readTemplate(
   key: string,
   version: number,
-  orgId = ORG,
+  orgId: string = PLATFORM_ORG_ID,
 ): Promise<{ status: string; archived_from: string | null } | null> {
   return asApp(orgId, async (c) => {
     const r = await c.query<{ status: string; archived_from: string | null }>(
@@ -164,22 +161,23 @@ beforeAll(async () => {
 afterAll(async () => {
   await app?.close();
   await resetOrgs(ORG, OTHER_ORG);
+  await cleanupCanvasPlatform(ADMIN);
 });
 
 beforeEach(async () => {
   await resetOrgs(ORG, OTHER_ORG);
+  await setupCanvasPlatform(ADMIN);
   const fixture = await seedOrg({ orgId: ORG, projectId: PROJECT });
   await seedOrg({ orgId: OTHER_ORG, projectId: OTHER_PROJECT });
-  await addOrgMember(ORG, ADMIN, "admin", fixture.teams.energy!);
-  // `consultant`, not `lead`: the point of this fixture is an ordinary member, and `lead` is
-  // senior enough that a wrong role gate could still let it through and look correct.
+  await addOrgMember(ORG, ADMIN, "consultant", fixture.teams.energy!);
+  await addOrgMember(ORG, ORG_ADMIN, "admin", fixture.teams.energy!);
   await addOrgMember(ORG, MEMBER, "consultant", fixture.teams.energy!);
   await seedAgendaSegment(ORG, PROJECT, SEGMENT_A);
   await seedAgendaSegment(ORG, PROJECT, SEGMENT_B);
 });
 
 describe("#463 · GET /canvas/templates 真的读库，且响应体逐字过契约", () => {
-  it("未配置的组织返回空数组 —— 没有内置回退清单", async () => {
+  it("未配置的平台返回空数组 —— 没有内置回退清单", async () => {
     const res = await listTemplates("");
     expect(res.status).toBe(200);
     const body = await res.json();
@@ -199,6 +197,7 @@ describe("#463 · GET /canvas/templates 真的读库，且响应体逐字过契�
       version: 1,
       status: "published",
       builtin: false,
+      platform: true,
       visibility: "org-wide",
       underlyingType: "canvas",
       usageCount: 0,
@@ -217,11 +216,14 @@ describe("#463 · GET /canvas/templates 真的读库，且响应体逐字过契�
     expect(await reasonCodeOf(res)).toBe("NO_PROJECT_ROLE");
   });
 
-  it("租户隔离：另一组织的模板不出现在本组织的列表里", async () => {
+  it("历史组织版本不会覆盖同名平台模板，也不会出现在平台管理列表", async () => {
     await seedTemplate({ orgId: OTHER_ORG, key: "pestel", version: 1, status: "published" });
+    await seedTemplate({ orgId: ORG, key: "swot", version: 2, status: "published" });
     await seedTemplate({ key: "swot", version: 1, status: "published" });
-    const parsed = C.operations.listTemplates.out.parse(await (await listTemplates("")).json());
-    expect(parsed.templates.map((t) => t.key)).toEqual(["swot"]);
+    for (const query of ["", "management=true"]) {
+      const parsed = C.operations.listTemplates.out.parse(await (await listTemplates(query)).json());
+      expect(parsed.templates).toMatchObject([{ key: "swot", version: 1, platform: true }]);
+    }
   });
 });
 
@@ -233,32 +235,50 @@ describe("#463 · 归档语义 O-10：置位不删除，默认列表藏起来，
     await seedTemplate({ key: "hmw", version: 1, status: "archived", archivedFrom: "published" });
   });
 
-  it("不带 filter：归档的不出现", async () => {
-    const parsed = C.operations.listTemplates.out.parse(await (await listTemplates("")).json());
+  it.each([MEMBER, ORG_ADMIN])("非平台管理员 %s 无权查看管理列表", async (userId) => {
+    const res = await listTemplates("management=true", userId);
+    expect(res.status).toBe(403);
+    expect(await reasonCodeOf(res)).toBe("ROLE_INSUFFICIENT");
+  });
+
+  it("消费列表仅展示已发布版本，筛选参数无法越权获取草稿、试用或归档版本", async () => {
+    for (const query of ["", "filter=all&forBinding=false", "management=false"]) {
+      const res = await listTemplates(query, ORG_ADMIN);
+      expect(C.operations.listTemplates.out.parse(await res.json()).templates.map(t => t.key)).toEqual(["swot"]);
+    }
+    for (const query of ["filter=draft", "filter=archived"]) {
+      const res = await listTemplates(query, MEMBER);
+      expect(C.operations.listTemplates.out.parse(await res.json()).templates).toEqual([]);
+    }
+    expect((await listTemplates("management=1", MEMBER)).status).toBe(400);
+  });
+
+  it("管理列表不带 filter 时隐藏归档版本", async () => {
+    const parsed = C.operations.listTemplates.out.parse(await (await listTemplates("management=true")).json());
     expect(parsed.templates.map((t) => t.key).sort()).toEqual(["jtbd", "mvp", "swot"]);
   });
 
   it("filter=archived：只出现归档的", async () => {
     const parsed = C.operations.listTemplates.out.parse(
-      await (await listTemplates("filter=archived")).json(),
+      await (await listTemplates("management=true&filter=archived")).json(),
     );
     expect(parsed.templates.map((t) => t.key)).toEqual(["hmw"]);
   });
 
   it("filter=all（#2366）：与不带 filter 同规则，归档的仍不出现", async () => {
     const parsed = C.operations.listTemplates.out.parse(
-      await (await listTemplates("filter=all")).json(),
+      await (await listTemplates("management=true&filter=all")).json(),
     );
     expect(parsed.templates.map((t) => t.key).sort()).toEqual(["jtbd", "mvp", "swot"]);
   });
 
   it("filter=published / filter=draft 各自只出一档", async () => {
     const published = C.operations.listTemplates.out.parse(
-      await (await listTemplates("filter=published")).json(),
+      await (await listTemplates("management=true&filter=published")).json(),
     );
     expect(published.templates.map((t) => t.key)).toEqual(["swot"]);
     const draft = C.operations.listTemplates.out.parse(
-      await (await listTemplates("filter=draft")).json(),
+      await (await listTemplates("management=true&filter=draft")).json(),
     );
     expect(draft.templates.map((t) => t.key)).toEqual(["jtbd"]);
   });
@@ -332,12 +352,19 @@ describe("#463 · publishTemplate：旧版自动归档（I-4 前半），且是�
     expect(await reasonCodeOf(res)).toBe("TEMPLATE_NOT_FOUND");
   });
 
-  it("普通成员发布：403 ROLE_INSUFFICIENT，且库里状态没动", async () => {
+  it("发布时不能将平台模板改为团队专属", async () => {
+    await seedTemplate({ key: "swot", version: 1, status: "draft" });
+    const res = await post("/templates/swot/publish", { key: "swot", version: 1, visibility: "team-only" });
+    expect(res.status).toBe(400);
+    expect(await readTemplate("swot", 1)).toMatchObject({ status: "draft" });
+  });
+
+  it.each([MEMBER, ORG_ADMIN])("非平台管理员 %s 不能发布模板", async (userId) => {
     await seedTemplate({ key: "swot", version: 1, status: "draft" });
     const res = await post(
       "/templates/swot/publish",
       { key: "swot", version: 1, visibility: "org-wide" },
-      MEMBER,
+      userId,
     );
     expect(res.status).toBe(403);
     expect(await reasonCodeOf(res)).toBe("ROLE_INSUFFICIENT");
@@ -368,6 +395,14 @@ describe("#463 · publishTemplate：旧版自动归档（I-4 前半），且是�
 });
 
 describe("#463 · trialTemplate", () => {
+  it("组织管理员无权试用未发布模板", async () => {
+    await seedTemplate({ key: "swot", version: 1, status: "draft" });
+    const res = await post("/templates/swot/trial", { key: "swot", version: 1, projectId: PROJECT }, ORG_ADMIN);
+    expect(res.status).toBe(403);
+    expect(await reasonCodeOf(res)).toBe("ROLE_INSUFFICIENT");
+    expect(await readTemplate("swot", 1)).toMatchObject({ status: "draft" });
+  });
+
   it("draft → trial，落库", async () => {
     await seedTemplate({ key: "swot", version: 1, status: "draft" });
     const res = await post("/templates/swot/trial", {
@@ -405,9 +440,24 @@ describe("#463 · archiveTemplate：预检不写库，归档不删行，存量�
 
   it("usageCount 是真实计数，不是估算 —— 两条绑定就是 2", async () => {
     const parsed = C.operations.listTemplates.out.parse(
-      await (await listTemplates("filter=all")).json(),
+      await (await listTemplates("management=true&filter=all")).json(),
     );
     expect(parsed.templates.find((t) => t.key === "swot")!.usageCount).toBe(2);
+  });
+
+  it("平台管理列表和归档预检跨组织统计，消费列表仅统计本组织的绑定", async () => {
+    const otherSegment = `${OTHER_PROJECT}-seg`;
+    await seedAgendaSegment(OTHER_ORG, OTHER_PROJECT, otherSegment);
+    await seedBinding({
+      bindingId: "b3", segmentId: otherSegment, key: "swot", version: 1,
+      orgId: OTHER_ORG, projectId: OTHER_PROJECT,
+    });
+    const management = await listTemplates("management=true");
+    const consumer = await listTemplates("", MEMBER);
+    expect(C.operations.listTemplates.out.parse(await management.json()).templates[0]?.usageCount).toBe(3);
+    expect(C.operations.listTemplates.out.parse(await consumer.json()).templates[0]?.usageCount).toBe(2);
+    const preview = await post("/templates/swot/archive", { key: "swot", version: 1, confirmed: false });
+    expect(C.operations.archiveTemplate.out.parse(await preview.json()).stillBoundSegmentCount).toBe(3);
   });
 
   it("confirmed=false 是预检：返回真实的 stillBoundSegmentCount，且一个字节都不写", async () => {
@@ -446,7 +496,7 @@ describe("#463 · archiveTemplate：预检不写库，归档不删行，存量�
         `SELECT count(*)::text AS n
            FROM canvas_template_bindings b
            JOIN canvas_templates t
-             ON t.org_id = b.org_id AND t.key = b.template_key AND t.version = b.template_version
+             ON t.org_id = b.template_org_id AND t.key = b.template_key AND t.version = b.template_version
           WHERE b.org_id = $1 AND b.template_key = 'swot'`,
         [ORG],
       );
@@ -462,7 +512,7 @@ describe("#463 · archiveTemplate：预检不写库，归档不删行，存量�
     );
     expect(binding.templates).toEqual([]);
     const archived = C.operations.listTemplates.out.parse(
-      await (await listTemplates("filter=archived")).json(),
+      await (await listTemplates("management=true&filter=archived")).json(),
     );
     expect(archived.templates.map((t) => t.key)).toEqual(["swot"]);
   });
@@ -479,18 +529,27 @@ describe("#463 · archiveTemplate：预检不写库，归档不删行，存量�
     expect(await readTemplate("persona", 1)).toMatchObject({ status: "published" });
   });
 
-  it("普通成员归档：403 ROLE_INSUFFICIENT，库里没动", async () => {
+  it.each([MEMBER, ORG_ADMIN])("非平台管理员 %s 不能归档模板", async (userId) => {
     const res = await post(
       "/templates/swot/archive",
       { key: "swot", version: 1, confirmed: true },
-      MEMBER,
+      userId,
     );
     expect(res.status).toBe(403);
+    expect(await reasonCodeOf(res)).toBe("ROLE_INSUFFICIENT");
     expect(await readTemplate("swot", 1)).toMatchObject({ status: "published" });
   });
 });
 
 describe("#463 · restoreTemplate：回到当初被归档时的那个状态", () => {
+  it("组织管理员无权恢复已归档模板", async () => {
+    await seedTemplate({ key: "swot", version: 1, status: "archived", archivedFrom: "published" });
+    const res = await post("/templates/swot/restore", { key: "swot", version: 1 }, ORG_ADMIN);
+    expect(res.status).toBe(403);
+    expect(await reasonCodeOf(res)).toBe("ROLE_INSUFFICIENT");
+    expect(await readTemplate("swot", 1)).toMatchObject({ status: "archived" });
+  });
+
   it("archived(from published) → published", async () => {
     await seedTemplate({
       key: "swot",
@@ -545,9 +604,9 @@ describe("#463 · restoreTemplate：回到当初被归档时的那个状态", ()
 
 describe('#3010 immutable principal template audit', () => {
   it('records the complete authenticated lifecycle and rejects forgery, mutation and cross-tenant reads', async () => {
-    const key='audit-lifecycle', body={key,displayName:'Audit',underlyingType:'canvas',sections:SECTIONS,visibility:'org-wide'};
-    const history=()=>asApp(ORG,async c=>(await c.query<{version:number;action:string;from_status:string|null;to_status:string;actor_id:string;actor_source:string;occurred_at:Date}>(
-      'SELECT version,action,from_status,to_status,actor_id,actor_source,occurred_at FROM canvas_template_audit WHERE org_id=$1 AND key=$2 ORDER BY id',[ORG,key])).rows);
+    const key=`audit-${randomUUID()}`, body={key,displayName:'Audit',underlyingType:'canvas',sections:SECTIONS,visibility:'org-wide'};
+    const history=()=>asApp(PLATFORM_ORG_ID,async c=>(await c.query<{version:number;action:string;from_status:string|null;to_status:string;actor_id:string;actor_source:string;occurred_at:Date}>(
+      'SELECT version,action,from_status,to_status,actor_id,actor_source,occurred_at FROM canvas_template_audit WHERE org_id=$1 AND key=$2 ORDER BY id',[PLATFORM_ORG_ID,key])).rows);
     expect((await post('/templates',body)).status).toBe(201);
     expect((await post(`/templates/${key}/draft`,{key,version:1,displayName:'Edited',sections:SECTIONS,visibility:'org-wide'})).status).toBe(200);
     expect((await post(`/templates/${key}/trial`,{key,version:1,projectId:PROJECT})).status).toBe(200);
@@ -571,11 +630,11 @@ describe('#3010 immutable principal template audit', () => {
     expect((await post(`/templates/${key}/publish`,{key,version:2,visibility:'org-wide'},MEMBER)).status).toBe(403);
     expect((await post(`/templates/${key}/archive`,{key,version:2,confirmed:true,actorId:MEMBER})).status).toBe(400);
     expect(await history()).toEqual(rows);
-    expect(await asApp(OTHER_ORG,async c=>(await c.query('SELECT id FROM canvas_template_audit WHERE org_id=$1',[ORG])).rows)).toEqual([]);
-    await expect(asApp(ORG,c=>c.query("INSERT INTO canvas_template_audit(org_id,key,version,action,to_status,actor_id,actor_source,changed_fields) VALUES($1,$2,2,'archive','archived',$3,'principal','{}')",[ORG,key,MEMBER]))).rejects.toThrow(/permission denied/i);
-    await expect(asApp(ORG,c=>c.query('UPDATE canvas_template_audit SET actor_id=$2 WHERE org_id=$1',[ORG,MEMBER]))).rejects.toThrow(/permission denied/i);
-    await expect(asOwner(c=>c.query('UPDATE canvas_template_audit SET actor_id=$2 WHERE org_id=$1',[ORG,MEMBER]))).rejects.toThrow(/append-only/i);
-    await expect(asOwner(c=>c.query('DELETE FROM canvas_template_audit WHERE org_id=$1',[ORG]))).rejects.toThrow(/append-only/i);
+    expect(await asApp(OTHER_ORG,async c=>(await c.query('SELECT id FROM canvas_template_audit WHERE org_id=$1',[PLATFORM_ORG_ID])).rows)).toEqual([]);
+    await expect(asApp(PLATFORM_ORG_ID,c=>c.query("INSERT INTO canvas_template_audit(org_id,key,version,action,to_status,actor_id,actor_source,changed_fields) VALUES($1,$2,2,'archive','archived',$3,'principal','{}')",[PLATFORM_ORG_ID,key,MEMBER]))).rejects.toThrow(/permission denied/i);
+    await expect(asApp(PLATFORM_ORG_ID,c=>c.query('UPDATE canvas_template_audit SET actor_id=$2 WHERE org_id=$1',[PLATFORM_ORG_ID,MEMBER]))).rejects.toThrow(/permission denied/i);
+    await expect(asOwner(c=>c.query('UPDATE canvas_template_audit SET actor_id=$2 WHERE org_id=$1',[PLATFORM_ORG_ID,MEMBER]))).rejects.toThrow(/append-only/i);
+    await expect(asOwner(c=>c.query('DELETE FROM canvas_template_audit WHERE org_id=$1',[PLATFORM_ORG_ID]))).rejects.toThrow(/append-only/i);
     expect(await history()).toEqual(rows);
   });
 });

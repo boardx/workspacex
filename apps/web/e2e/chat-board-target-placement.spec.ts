@@ -2,6 +2,7 @@ import {createHash,randomUUID} from 'node:crypto';
 import {writeFileSync} from 'node:fs';
 import {expect,test,type APIRequestContext,type Page} from '@playwright/test';
 import type {RenderedDiagramLayout,WhiteboardObjectsSnapshot} from '@repo/contracts/whiteboard-operation';
+import {PLATFORM_CATALOG_ORG_ID} from '@repo/contracts/ai-catalog-admin';
 import {whiteboard as BoardContract,chat as Chat} from '@repo/contracts';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -76,7 +77,7 @@ test('project and organization Board targets · real placement handoff, cancel a
     const customKey=`placement-six-${randomUUID()}`;
     const customSections=Array.from({length:6},(_,i)=>({sectionId:`s${i}`,name:`分区${i}`,type:'便利贴列表',order:i,required:false,capacity:6,layout:{col:(i%3)*2+1,row:Math.floor(i/3)*4+1,w:2,h:4,cols:2,max:6,tone:1,overflow:'缩小字号'}}));
     await ownedDatabase(async connection=>{
-      await connection.query(`INSERT INTO canvas_templates (org_id,key,version,display_name,status,builtin,visibility,underlying_type,sections,tags,layout_source,size,grid_cols,grid_rows) VALUES ($1,$2,1,$3,'published',false,'org-wide','canvas',$4::jsonb,'{}','user-edited','A1',6,8)`,[FULLSTACK_E2E.orgId,customKey,'六格组织模板',JSON.stringify(customSections)]);
+      await connection.query(`INSERT INTO canvas_templates (org_id,key,version,display_name,status,builtin,visibility,underlying_type,sections,tags,layout_source,size,grid_cols,grid_rows) VALUES ($1,$2,1,$3,'published',false,'org-wide','canvas',$4::jsonb,'{}','user-edited','A1',6,8)`,[PLATFORM_CATALOG_ORG_ID,customKey,'六格平台模板',JSON.stringify(customSections)]);
     });
     const createBoard=async(name:string)=>{
       const board=await(await call(api,token!,'POST','/whiteboards',{requestId:randomUUID(),name})).json() as {id:string;name:string};

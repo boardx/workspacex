@@ -76,6 +76,11 @@ export const FULLSTACK_E2E = {
   adminPassword: "Fullstack-E2E-admin-458!",
   adminUserId: `user-fullstack-admin-${scope}`,
 
+  // Uses the admin fixture password but holds only a platform grant and membership in a separate org.
+  canvasAdminEmail: `canvas-admin-${scope}@example.test`,
+  canvasAdminUserId: `user-canvas-admin-${scope}`,
+  canvasAdminOrgId: `org-canvas-admin-${scope}`,
+
   /** Feedback chat counterexample: org admin with explicit team/project memberships.
    * Keep the original admin without either membership for permission/catalog-empty tests. */
   feedbackAdminEmail: `fullstack-feedback-admin-${scope}@example.test`,
@@ -143,12 +148,7 @@ export const FULLSTACK_E2E = {
   /**
    * #988 / #1493：「基于此开新版」（mintTemplateVersion）的浏览器级门控用的那一条谱系。
    *
-   * ⚠ **不用 #493 的 `boundTemplateKey`**：那条种子是 `team-only`（归 fullstack 团队），
-   *   而这条门控用组织管理员登录——管理员不属于任何团队，看不见它（这正是
-   *   `canvas-template-create-smoke.spec.ts` 管理员空态断言成立的原因）。也**不在种子里
-   *   加一条 org-wide published 模板**：那会把同一条空态反空转断言当场打红。
-   *   ⇒ 来源模板由用例自己在浏览器里建出来再发布（走的都是 #496 已门控的路径），
-   *   然后对它开新版——链路一节不省，也不动种子。
+   * 来源模板由用例在浏览器里新建和发布，不改动引导师绑定用的 #493 平台模板。
    *
    * ⚠ key 只用 `[a-z0-9-]`（进 URL `/canvas/templates/:key/versions`）；与 #496 的
    *   两个 key 都不同——撞 key 会红在 `TEMPLATE_KEY_CONFLICT` 上，不是因为对的原因。
@@ -161,8 +161,7 @@ export const FULLSTACK_E2E = {
   /**
    * chat 模拟（`TemplateSimulateDialog`，`POST /canvas/templates/:key/simulate`）的
    * 真实浏览器门控用来源模板——现场建、现场加一个短文本表头字段 + 一个便利贴列表
-   * 正文分区，与 #496/#988 那两条同一条理由：不往种子里塞 published 行，避免打红
-   * 管理员空态反空转断言。
+   * 正文分区，独立于预置的已发布模板。
    */
   canvasSimulateName: `FULLSTACK_SIMULATE_${scope}`,
   /** 反证用例的独立来源模板——不复用上面那个，避免两条测试互相踩同一行的编辑状态。 */
@@ -231,16 +230,7 @@ export const FULLSTACK_E2E = {
    *   与 #467 种「已启用的 skill」、#435 种「可运行的 agent」完全同型。所以 8c 在
    *   「绑定没生效」时照样红：`usageCount` 会停在 0。
    *
-   * ① **一个 `published` 模板**。`bindTemplateToSegment` 的判定
-   *    （`domain/canvas/segment-binding.ts`）只接受 `published`，而闭环第 4 步建出来的是
-   *    **草稿**；发布它要 org admin，用它要项目引导师——两个身份刻意不是同一个人
-   *    （`bind-template-to-segment.ts` 文件头逐字写了为什么）。让 8c 自己切两次账号先发布，
-   *    等于把「使用模板」这条断言压在「发布模板」的成败上。
-   *    ⚠ **`team-only`（归 `fullstack` 团队），不是 `org-wide`** —— 与上面 #467 那条 skill
-   *      种子逐字同一个理由：`canvas-template-create-smoke.spec.ts:87` 断言**管理员**打开
-   *      模板库时 `tpladmin-empty` 可见，那是一条反空转断言，不许为了塞这条种子而放宽。
-   *      管理员不属于任何团队 ⇒ 这一行对他不可见；对本项目的引导师（team=fullstack）可见。
-   *      实测：先写成 `org-wide`，那条断言当场红。
+   * ① 已发布的平台模板。绑定在引导师自己的组织中完成。
    *
    * ② **一个 `active` 的议程环节**，绑定的落点。
    *    ✅ **缺口已补（#627 / PR #645，2026-08-06）**：`createAgendaSegment` 现在有真实
