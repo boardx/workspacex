@@ -73,7 +73,7 @@ jobs:
           NODE_OPTIONS: "--max-old-space-size=6144"
           WORKSPACEX_DESKTOP_SKIP_TYPECHECK: "1"
         run: |
-          pnpm install --frozen-lockfile --filter ./apps/web...
+          pnpm install --frozen-lockfile
           node apps/desktop-tauri/scripts/stage-web-standalone.mjs
       - name: Build & ad-hoc sign Tauri 2 macOS .dmg installer (on release dispatch/tag)
         if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
@@ -154,7 +154,7 @@ jobs:
           NODE_OPTIONS: "--max-old-space-size=6144"
           WORKSPACEX_DESKTOP_SKIP_TYPECHECK: "1"
         run: |
-          pnpm install --frozen-lockfile --filter ./apps/web...
+          pnpm install --frozen-lockfile
           node apps/desktop-tauri/scripts/stage-web-standalone.mjs
       - name: Build Tauri 2 Windows NSIS .exe installer (on release dispatch/tag)
         if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
