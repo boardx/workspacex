@@ -1,6 +1,7 @@
 "use client";
 import { researchRequirementText } from "@/lib/research-requirement-text";
 import { DEFAULT_RESEARCH_NAME } from "@/lib/guided-research-heading";
+import { ResearchMethod } from "./guided-research-review";
 import * as React from "react";
 import { useI18n } from "@/lib/i18n/provider";
 import type { MessageKey } from "@/lib/i18n/messages";
@@ -257,6 +258,7 @@ export function ResearchIntake({ sessionId, session, workflow, onSession, onWork
       <div className="min-w-0">
         <Card className="flex rounded-xl"><CardContent className="flex w-full flex-col gap-3 p-4 sm:p-5">
           <h2 className="text-xl font-bold">{t("research.intake.heading")}</h2>
+          <ResearchMethod goal={brief.goal} limit={goalLimit} disabled={submitting || voiceBusy || importBusy} change={goal => patch("goal", goal)} />
           {!sessionId && <p className="text-sm text-muted-foreground">{t("research.intake.onlineRequired")}</p>}
           <div className="flex min-h-56 flex-1 flex-col rounded-lg border border-border p-4">
             <Textarea ref={goalInput} value={voicePreview ? (brief.goal ? `${brief.goal}\n\n${voicePreview}` : voicePreview) : brief.goal} readOnly={voiceBusy || importBusy} maxLength={Math.max(goalLimit, brief.goal.length)} onChange={(event) => patch("goal", event.target.value)} data-testid="research-brief-goal" aria-label={t("research.intake.goal")} aria-invalid={brief.goal.length > goalLimit || undefined} aria-describedby={brief.goal.length > goalLimit ? "research-goal-error" : undefined} className="min-h-48 flex-1 resize-y border-0 p-0 text-sm leading-relaxed shadow-none focus-visible:ring-2" placeholder={t("research.intake.placeholder")} />

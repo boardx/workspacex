@@ -12,6 +12,7 @@
     "../components/research-studio/guided-research-conversation.tsx",
     "../components/research-studio/guided-research-live.tsx",
     "./ui/research-ui-consistency.test.tsx",
+    "./ui/research-review.test.tsx",
     "./ui/research-production-routes.test.tsx",
     "./ui/guided-research-conversation-live.test.tsx",
     "../e2e/research-ui-consistency.config.ts",
