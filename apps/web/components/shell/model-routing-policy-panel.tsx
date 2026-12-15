@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { modelIdToLabSlug } from "@/lib/local-model-lab-specs";
 import {
   MODEL_CAPABILITY_SLOT_META,
   MODEL_COST_TIER_BADGES,
@@ -894,6 +895,13 @@ export function ModelRoutingPolicyPanel({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5">
+                    <a
+                      href={`/models/${modelIdToLabSlug(item.id)}`}
+                      data-testid={`catalog-lab-link-${testSuffix}`}
+                      className="inline-flex h-7 items-center rounded-md border border-border bg-background px-2.5 text-11 font-medium text-foreground transition-colors hover:bg-muted"
+                    >
+                      🧪 演示 &amp; 测试
+                    </a>
                     {isInstalled ? (
                       <>
                         <span className="inline-flex items-center gap-1 text-11 font-semibold text-primary">

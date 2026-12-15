@@ -1959,6 +1959,23 @@
         const actions = document.createElement("div");
         actions.style.cssText = "display:flex;align-items:center;gap:8px;flex-wrap:wrap;";
 
+        const labSlug = String(item.id || "").replace(/:/g, "-");
+        const labBtn = document.createElement("button");
+        labBtn.type = "button";
+        labBtn.className = "btn";
+        labBtn.dataset.testid = `model-lab-open-${labSlug}`;
+        labBtn.textContent = "🧪 演示 & 测试";
+        labBtn.title = "打开独立模型能力研究、短视频演示与实时测试页";
+        labBtn.onclick = () => {
+          const targetUrl = `${gatewayUrl}/models/${encodeURIComponent(labSlug)}?guest=1`;
+          if (typeof openWorkspaceRoute === "function") {
+            openWorkspaceRoute(`/models/${encodeURIComponent(labSlug)}?guest=1`);
+          } else {
+            window.location.href = targetUrl;
+          }
+        };
+        actions.appendChild(labBtn);
+
         if (hasIt) {
           const pill = document.createElement("span");
           pill.className = "status-pill ok";
