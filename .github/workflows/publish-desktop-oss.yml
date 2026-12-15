@@ -48,11 +48,6 @@ jobs:
           role-session-name: wsx-desktop-oss-${{ github.run_id }}
           role-session-expiration: 3600
 
-      - name: Install pinned Alibaba Cloud CLI
-        uses: aliyun/setup-aliyun-cli-action@09a5f86915bb556e27bf050e9a5e339aeb073df5
-        with:
-          version: "3.0.277"
-
       - name: Download release artifacts on runner (cloud-to-cloud)
         env:
           GH_TOKEN: ${{ github.token }}
@@ -69,14 +64,14 @@ jobs:
             ls -lh "$RUNNER_TEMP/mac-release"
           fi
 
-      - name: Upload installers, .sha256, and latest.json to Aliyun OSS (files.workspacex.cn)
+      - name: Upload installers, .sha256, and latest.json to Aliyun OSS (Global Accelerate, 16 threads)
         env:
           VERSION: ${{ inputs.version }}
           RELEASE_NOTES: ${{ inputs.release_notes }}
           MACOS_ARTIFACT_NAME: ${{ inputs.macos_artifact_name }}
-          ALIBABA_CLOUD_REGION_ID: cn-hangzhou
         run: |
           set -euo pipefail
+          python3 -m pip install --quiet oss2
           EXE="$(find "$RUNNER_TEMP/win-release" -maxdepth 3 \( -name '*Setup*.exe' -o -name '*-setup.exe' \) | head -1)"
           [ -f "$EXE" ] || { echo "No Setup .exe found in artifact"; ls -laR "$RUNNER_TEMP/win-release"; exit 1; }
           FILENAME="WorkspaceX-Setup-${VERSION}-x64.exe"
@@ -85,16 +80,10 @@ jobs:
           echo "$SHA  $FILENAME" > "$RUNNER_TEMP/${FILENAME}.sha256"
           echo "Publishing Windows $FILENAME (size=$SIZE, sha256=$SHA)"
 
-          aliyun oss cp "$EXE" "oss://cn-boardx/workspacex/${FILENAME}" \
-            --meta "Content-Type:application/octet-stream" \
-            --region cn-hangzhou --endpoint oss-cn-hangzhou.aliyuncs.com -f
-          aliyun oss cp "$RUNNER_TEMP/${FILENAME}.sha256" "oss://cn-boardx/workspacex/${FILENAME}.sha256" \
-            --meta "Content-Type:text/plain; charset=utf-8#Cache-Control:no-cache" \
-            --region cn-hangzhou --endpoint oss-cn-hangzhou.aliyuncs.com -f
-
           MAC_FILENAME=""
           MAC_SHA=""
           MAC_SIZE="0"
+          DMG=""
           if [ -n "$MACOS_ARTIFACT_NAME" ]; then
             DMG="$(find "$RUNNER_TEMP/mac-release" -maxdepth 3 -name '*.dmg' | head -1)"
             [ -f "$DMG" ] || { echo "No .dmg found in macOS artifact"; ls -laR "$RUNNER_TEMP/mac-release"; exit 1; }
@@ -103,25 +92,67 @@ jobs:
             MAC_SIZE="$(stat -c%s "$DMG")"
             echo "$MAC_SHA  $MAC_FILENAME" > "$RUNNER_TEMP/${MAC_FILENAME}.sha256"
             echo "Publishing macOS $MAC_FILENAME (size=$MAC_SIZE, sha256=$MAC_SHA)"
-            aliyun oss cp "$DMG" "oss://cn-boardx/workspacex/${MAC_FILENAME}" \
-              --meta "Content-Type:application/octet-stream" \
-              --region cn-hangzhou --endpoint oss-cn-hangzhou.aliyuncs.com -f
-            aliyun oss cp "$RUNNER_TEMP/${MAC_FILENAME}.sha256" "oss://cn-boardx/workspacex/${MAC_FILENAME}.sha256" \
-              --meta "Content-Type:text/plain; charset=utf-8#Cache-Control:no-cache" \
-              --region cn-hangzhou --endpoint oss-cn-hangzhou.aliyuncs.com -f
           fi
 
           if ! curl -fsS -H 'Cache-Control: no-cache' "https://files.workspacex.cn/workspacex/latest.json?t=$(date +%s)" -o "$RUNNER_TEMP/latest.json"; then
             echo '{}' > "$RUNNER_TEMP/latest.json"
           fi
-          python3 - "$RUNNER_TEMP/latest.json" "$VERSION" "$FILENAME" "$SHA" "$SIZE" "$MAC_FILENAME" "$MAC_SHA" "$MAC_SIZE" "$RELEASE_NOTES" <<'PY'
-          import json, sys, datetime
-          path, version, filename, sha, size, mac_file, mac_sha, mac_size, custom_notes = (
-              sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], int(sys.argv[5]),
-              sys.argv[6], sys.argv[7], int(sys.argv[8]), sys.argv[9].strip()
+
+          python3 - "$RUNNER_TEMP" "$VERSION" "$EXE" "$FILENAME" "$SHA" "$SIZE" "$DMG" "$MAC_FILENAME" "$MAC_SHA" "$MAC_SIZE" "$RELEASE_NOTES" <<'PY'
+          import datetime, json, os, sys, time, oss2
+
+          tmp_dir, version, exe_path, win_file, win_sha, win_size = (
+              sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5], int(sys.argv[6])
           )
+          dmg_path, mac_file, mac_sha, mac_size, custom_notes = (
+              sys.argv[7], sys.argv[8], sys.argv[9], int(sys.argv[10]), sys.argv[11].strip()
+          )
+
+          ak = os.environ["ALIBABA_CLOUD_ACCESS_KEY_ID"]
+          sk = os.environ["ALIBABA_CLOUD_ACCESS_KEY_SECRET"]
+          sts = os.environ.get("ALIBABA_CLOUD_SECURITY_TOKEN", "").strip()
+          auth = oss2.StsAuth(ak, sk, sts) if sts else oss2.Auth(ak, sk)
+          bucket = oss2.Bucket(
+              auth,
+              "https://oss-accelerate.aliyuncs.com",
+              "cn-boardx",
+              connect_timeout=30,
+          )
+
+          def upload_large(local_path: str, key: str):
+              t0 = time.time()
+              size_mb = os.path.getsize(local_path) / (1024 * 1024)
+              print(f"Uploading {os.path.basename(local_path)} ({size_mb:.1f} MB) -> oss://cn-boardx/{key} (Global Accelerate, 16 threads)...", flush=True)
+              oss2.resumable_upload(
+                  bucket,
+                  key,
+                  local_path,
+                  headers={"Content-Type": "application/octet-stream"},
+                  multipart_threshold=5 * 1024 * 1024,
+                  part_size=5 * 1024 * 1024,
+                  num_threads=16,
+              )
+              dt = max(time.time() - t0, 0.1)
+              print(f"OK: {key} in {dt:.1f}s ({size_mb / dt:.1f} MB/s)", flush=True)
+
+          def upload_small(local_path: str, key: str, content_type: str, cache_control: str):
+              bucket.put_object_from_file(
+                  key,
+                  local_path,
+                  headers={"Content-Type": content_type, "Cache-Control": cache_control},
+              )
+              print(f"OK: {key}", flush=True)
+
+          upload_large(exe_path, f"workspacex/{win_file}")
+          upload_small(os.path.join(tmp_dir, f"{win_file}.sha256"), f"workspacex/{win_file}.sha256", "text/plain; charset=utf-8", "no-cache")
+
+          if mac_file and dmg_path:
+              upload_large(dmg_path, f"workspacex/{mac_file}")
+              upload_small(os.path.join(tmp_dir, f"{mac_file}.sha256"), f"workspacex/{mac_file}.sha256", "text/plain; charset=utf-8", "no-cache")
+
+          manifest_path = os.path.join(tmp_dir, "latest.json")
           try:
-              with open(path, "r", encoding="utf-8") as f:
+              with open(manifest_path, "r", encoding="utf-8") as f:
                   data = json.load(f) or {}
           except Exception:
               data = {}
@@ -129,10 +160,10 @@ jobs:
           data["releaseDate"] = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
           data.setdefault("platforms", {})["windows"] = {
               "version": version,
-              "filename": filename,
-              "url": f"https://files.workspacex.cn/workspacex/{filename}",
-              "sha256": sha,
-              "size": size,
+              "filename": win_file,
+              "url": f"https://files.workspacex.cn/workspacex/{win_file}",
+              "sha256": win_sha,
+              "size": win_size,
           }
           if mac_file:
               data["platforms"]["macos"] = {
@@ -143,19 +174,22 @@ jobs:
                   "size": mac_size,
               }
           effective_mac_size = mac_size or int(data["platforms"].get("macos", {}).get("size") or 0)
-          win_mb = f"{size / (1024 * 1024):.1f} MB"
+          win_mb = f"{win_size / (1024 * 1024):.1f} MB"
           mac_mb = f"{effective_mac_size / (1024 * 1024):.1f} MB" if effective_mac_size > 0 else "N/A"
           data["notes"] = custom_notes or (
-              f"WorkspaceX v{version}（Tauri 2 + Rust Hybrid Core 轻量客户端：macOS {mac_mb} / Windows {win_mb}，"
-              f"5 轮自动升级全链路加固与一键安装体验优化）"
+              f"WorkspaceX v{version}（Tauri 2 + Rust Hybrid Core 轻量客户端：macOS {mac_mb} / Windows {win_mb}）"
           )
-          with open(path, "w", encoding="utf-8") as f:
+          with open(manifest_path, "w", encoding="utf-8") as f:
               json.dump(data, f, ensure_ascii=False, indent=2)
               f.write("\n")
+
+          upload_small(
+              manifest_path,
+              "workspacex/latest.json",
+              "application/json; charset=utf-8",
+              "no-cache, no-store, must-revalidate",
+          )
           PY
-          aliyun oss cp "$RUNNER_TEMP/latest.json" "oss://cn-boardx/workspacex/latest.json" \
-            --meta "Cache-Control:no-cache, no-store, must-revalidate#Content-Type:application/json; charset=utf-8" \
-            --region cn-hangzhou --endpoint oss-cn-hangzhou.aliyuncs.com -f
 
       - name: Verify public HTTP 200 and live manifest integrity on files.workspacex.cn
         env:

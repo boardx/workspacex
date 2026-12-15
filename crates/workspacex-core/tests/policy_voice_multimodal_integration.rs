@@ -120,7 +120,7 @@ async fn policy_persists_across_restart_masks_byok_and_supports_all_4_presets_an
     );
     assert_eq!(
         cn_resp["policy"]["slots"]["image.generate"]["modelId"],
-        "wanx2.1-t2i-turbo"
+        "wan2.6-t2i"
     );
 
     // 4. Switch to hybrid-flagship + BYOK key + budget + privacyLock
