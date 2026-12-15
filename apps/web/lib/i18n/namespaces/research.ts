@@ -3,6 +3,10 @@ import { researchDirectionFields, researchOutlineFields } from "../../research-d
 import { RESEARCH_FOCUS_OPTIONS } from "../../research-focus-options";
 
 export const researchZhCN = {
+  "research.review.sample": "报告节选 · 模拟数据",
+  "research.review.industryExample": "赣南脐橙｜渠道选择\n同周同等级的 5 公斤装，直发每箱回款 68 元，平台 75 元。扣除运费、佣金和售后后，分别剩余 56 元和 53 元。平台每箱多收 7 元，却多支出 10 元。\n建议先保留直发。若平台补贴超过每箱 3 元，再比较两渠道的退货率与复购。",
+  "research.review.aiExample": "客服 AI｜退货条款核对\n回放 40 单，12 单涉及跨月政策，其中 4 单误用了新版本。先按下单日期筛选条款，再测试 AI 摘要能否进一步缩短核对时间。\n试点由质检主管复核。对照组仅用日期筛选，若出现错版推荐，立即退回人工查询。",
+  "research.review.designExample": "服务设计｜预约中断\n8 名测试者中有 5 人在选时段后退出，其中 3 人返回查看费用。费用出现过晚可能造成犹豫，另两人的退出原因仍不清楚。\n在时段旁提前展示费用，保持可约时段一致，复测返回次数和完成率。",
   "research.review.method": "选择研究框架（可选）",
   "research.review.apply": "加入研究要求",
   "research.review.industry": "行业深度研究",
@@ -450,6 +454,10 @@ export const researchZhCN = {
   "research.design.fieldLabel": "{field}：",
 } as const;
 export const researchEn: Record<keyof typeof researchZhCN, string> = {
+  "research.review.sample": "Report excerpt · Simulated data",
+  "research.review.industryExample": "Orange distribution · Direct sales return CNY 68 per box versus 75 on the marketplace. After channel costs the figures are 56 and 53. Keep direct sales and revisit if subsidies exceed CNY 3 per box.",
+  "research.review.aiExample": "Support AI · Four of 40 orders used the wrong policy. Compare date filtering alone against filtering plus AI summaries. Quality leads stop the pilot on any version error.",
+  "research.review.designExample": "Booking journey · Five of eight participants left after slot selection. Three revisited pricing. Show fees earlier and retest completion with equal availability.",
   "research.review.method": "Choose a research framework (optional)",
   "research.review.apply": "Append to requirements",
   "research.review.industry": "Industry research",

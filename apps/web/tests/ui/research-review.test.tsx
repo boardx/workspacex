@@ -59,3 +59,14 @@ it("downloads the brief and full report separately with references", () => {
     else Reflect.deleteProperty(URL, "createObjectURL");
   }
 });
+
+it("keeps original tables and only plots simple comparable quantities", async () => {
+  const { ResearchReportMarkdown } = await import("@/components/research-studio/guided-research-report-document");
+  const table = (amount: string) => <ResearchReportMarkdown text={`|渠道|回款（元）|\n|---|---|\n|直发|56|\n|平台|${amount}|`} references={[]} />;
+  const view = render(table("28"));
+  expect(view.container.querySelector("figure [style*='50%']")).toBeTruthy();
+  expect(screen.getByRole("table")).toHaveTextContent("28");
+  view.rerender(table("28 万元"));
+  expect(view.container.querySelector("figure")).toBeNull();
+  expect(screen.getByRole("table")).toHaveTextContent("28 万元");
+});
