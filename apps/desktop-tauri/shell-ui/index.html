@@ -232,13 +232,18 @@
     .progress-wrap.visible { display: flex; }
     .progress-track {
       width: 100%;
-      height: 7px;
+      height: 8px;
+      min-height: 8px;
+      flex: none;
       border-radius: 999px;
-      background: rgba(148, 163, 184, 0.25);
+      background: rgba(148, 163, 184, 0.28);
       overflow: hidden;
+      position: relative;
     }
     .progress-bar {
-      height: 100%;
+      display: block;
+      height: 8px;
+      min-height: 8px;
       width: 0%;
       border-radius: 999px;
       background: linear-gradient(90deg, var(--accent-2), var(--accent));
@@ -898,11 +903,11 @@
               </button>
               <button type="button" class="preset-card" data-preset="hybrid-cn" data-testid="policy-preset-hybrid-cn">
                 <div class="preset-title"><span>B · 国内均衡优选</span><span class="status-pill warn">标准计费 1x-2x</span></div>
-                <div class="preset-desc">轻量对话/语音/向量走本地免费；深度推理、OCR 与生图走 Qwen-Max / DeepSeek-R1。</div>
+                <div class="preset-desc">轻量对话/语音/向量走本地免费；深度推理、OCR 与生图走 Qwen3.5-Plus / Qwen3-VL-Plus / Wan2.6。</div>
               </button>
               <button type="button" class="preset-card" data-preset="hybrid-flagship" data-testid="policy-preset-hybrid-flagship">
                 <div class="preset-title"><span>C · 全球旗舰智能</span><span class="status-pill flagship">旗舰计费 8x-15x</span></div>
-                <div class="preset-desc">轻量本地免费；旗舰推理走 Claude / GPT / Gemini，支持自带 BYOK 密钥。</div>
+                <div class="preset-desc">轻量本地免费；旗舰推理走 Claude 4.6 / GPT-5.4 / Gemini 3.1，支持自带 BYOK 密钥。</div>
               </button>
               <button type="button" class="preset-card" data-preset="custom" data-testid="policy-preset-custom">
                 <div class="preset-title"><span>D · 专家自定义</span><span class="status-pill">按槽位覆盖</span></div>
@@ -937,7 +942,7 @@
                 </div>
                 <div class="field-row">
                   <label class="field-label" for="policy-byok-model">默认覆盖模型（可选）</label>
-                  <input id="policy-byok-model" class="input-ctrl" type="text" placeholder="例如 qwen-max / claude-sonnet-4" data-testid="policy-byok-model" />
+                  <input id="policy-byok-model" class="input-ctrl" type="text" placeholder="例如 claude-sonnet-4.6 / gpt-5.4 / qwen3.5-plus" data-testid="policy-byok-model" />
                 </div>
                 <div class="field-row">
                   <label class="field-label" for="policy-byok-apikey">API Key（仅写入配置，永不明文回显）</label>
@@ -1014,6 +1019,8 @@
               </div>
             </div>
             <div id="models-ollama-banner" style="display:none;padding:11px 14px;border-radius:10px;background:var(--warn-bg);color:var(--warn-fg);font-size:12.5px;margin-bottom:12px;"></div>
+            <!-- 本地模型全貌总览（默认必装 / 建议下载 / 可选按需） -->
+            <div id="models-overview-grid" data-testid="models-overview-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:14px;"></div>
             <div class="tab-row" id="model-category-tabs" data-testid="model-category-tabs">
               <button type="button" class="tab-btn active" data-cat="all" data-testid="model-tab-all">全部多模态模型</button>
               <button type="button" class="tab-btn" data-cat="llm_embedding" data-testid="model-tab-llm">文本 LLM + 向量</button>
@@ -1456,6 +1463,86 @@
         flagship: { badge: "旗舰计费 8x-15x", cls: "flagship" },
       };
 
+      const SLOT_MODEL_OPTIONS = {
+        "chat.fast": {
+          local: [
+            { id: "qwen3.5:4b", label: "qwen3.5:4b（默认必装 · 16GB 推荐）" },
+            { id: "qwen3.5:4b-mlx", label: "qwen3.5:4b-mlx（Apple Silicon 加速）" },
+            { id: "qwen3.5:2b", label: "qwen3.5:2b（8GB 轻薄本）" },
+          ],
+          cloud: [
+            { id: "qwen3.5-flash", label: "qwen3.5-flash（通义千问 3.5 极速）" },
+            { id: "gpt-5.4-mini", label: "gpt-5.4-mini（OpenAI 轻量最新）" },
+            { id: "claude-haiku-4.5", label: "claude-haiku-4.5（Anthropic 极速）" },
+            { id: "gemini-3-flash", label: "gemini-3-flash（Google 极速）" },
+            { id: "deepseek-v3.2", label: "deepseek-v3.2（DeepSeek 最新）" },
+          ],
+        },
+        "chat.reasoning": {
+          local: [
+            { id: "qwen3.5:9b", label: "qwen3.5:9b（建议下载 · 深度推理）" },
+            { id: "hf.co/unsloth/Qwen3.5-9B-GGUF:Q4_K_M", label: "Qwen3.5-9B Unsloth Q4_K_M" },
+            { id: "qwen3.5:4b", label: "qwen3.5:4b（主流均衡）" },
+          ],
+          cloud: [
+            { id: "claude-sonnet-4.6", label: "claude-sonnet-4.6（Anthropic 旗舰均衡）" },
+            { id: "claude-opus-4.6", label: "claude-opus-4.6（Anthropic 顶级推理）" },
+            { id: "gpt-5.4", label: "gpt-5.4（OpenAI 最新旗舰）" },
+            { id: "gemini-3.1-pro", label: "gemini-3.1-pro（Google 最新旗舰）" },
+            { id: "qwen3.5-plus", label: "qwen3.5-plus（通义千问 3.5 旗舰）" },
+            { id: "qwen3-max", label: "qwen3-max（通义千问 Max）" },
+            { id: "deepseek-r1-0528", label: "deepseek-r1-0528（DeepSeek 深度推理）" },
+          ],
+        },
+        "audio.asr": {
+          local: [
+            { id: "sensevoice-small-int8", label: "sensevoice-small-int8（默认必装 · 离线转写）" },
+          ],
+          cloud: [
+            { id: "qwen3-asr-flash", label: "qwen3-asr-flash（通义千问 3 语音识别）" },
+            { id: "gpt-4o-transcribe", label: "gpt-4o-transcribe（OpenAI 语音转写）" },
+            { id: "paraformer-realtime-v2", label: "paraformer-realtime-v2（阿里实时转写）" },
+          ],
+        },
+        embedding: {
+          local: [
+            { id: "qwen3-embedding:0.6b", label: "qwen3-embedding:0.6b（默认必装 · 本地向量）" },
+          ],
+          cloud: [
+            { id: "text-embedding-v4", label: "text-embedding-v4（阿里通义最新向量）" },
+            { id: "text-embedding-3-large", label: "text-embedding-3-large（OpenAI 旗舰向量）" },
+          ],
+        },
+        "vision.ocr": {
+          local: [
+            { id: "qwen3.5:4b", label: "qwen3.5:4b（默认必装 · 本地多模态）" },
+            { id: "qwen3.5:9b", label: "qwen3.5:9b（建议下载 · 高精度）" },
+          ],
+          cloud: [
+            { id: "gpt-5.4", label: "gpt-5.4（OpenAI 旗舰多模态）" },
+            { id: "claude-sonnet-4.6", label: "claude-sonnet-4.6（Anthropic 视觉理解）" },
+            { id: "gemini-3.1-pro", label: "gemini-3.1-pro（Google 多模态）" },
+            { id: "qwen3-vl-plus", label: "qwen3-vl-plus（通义千问 3 视觉最新）" },
+          ],
+        },
+        "image.generate": {
+          local: [
+            { id: "flux2-klein-4b", label: "flux2-klein-4b（建议下载 · 本地 FLUX.2）" },
+          ],
+          cloud: [
+            { id: "gpt-image-1.5", label: "gpt-image-1.5（OpenAI 最新生图）" },
+            { id: "gemini-3-pro-image", label: "gemini-3-pro-image（Nano Banana Pro）" },
+            { id: "wan2.6-t2i", label: "wan2.6-t2i（通义万相 2.6 最新）" },
+            { id: "qwen-image-plus", label: "qwen-image-plus（通义生图 Plus）" },
+          ],
+        },
+      };
+
+      const getSlotModelChoices = (slotId, target) => {
+        const cfg = SLOT_MODEL_OPTIONS[slotId] || { local: [], cloud: [] };
+        return target === "local" ? cfg.local : cfg.cloud;
+      };
+
       const defaultPolicyFallback = () => ({
         version: 1,
         preset: "local-only",
@@ -1492,6 +1579,13 @@
           const tierInfo = COST_TIERS[s.costTier] || COST_TIERS.free;
           const badgeText = s.costBadge || tierInfo.badge;
 
+          const choices = getSlotModelChoices(meta.id, s.target);
+          const hasCurrentChoice = choices.some((c) => c.id === s.modelId);
+          const optionsHtml = [
+            ...choices.map((c) => `<option value="${esc(c.id)}" ${s.modelId === c.id ? "selected" : ""}>${esc(c.label)}</option>`),
+            !hasCurrentChoice && s.modelId ? `<option value="${esc(s.modelId)}" selected>${esc(s.modelId)}（当前自定义）</option>` : "",
+          ].join("");
+
           const card = document.createElement("div");
           card.className = "slot-card";
           card.dataset.testid = `policy-slot-${meta.id}`;
@@ -1514,7 +1608,10 @@
                 <option value="standard" ${s.costTier === "standard" ? "selected" : ""}>标准计费 1x-2x</option>
                 <option value="flagship" ${s.costTier === "flagship" ? "selected" : ""}>旗舰计费 8x-15x</option>
               </select>
-              <input class="input-ctrl full-span" type="text" value="${esc(s.modelId || "")}" data-slot-field="modelId" data-slot-id="${esc(meta.id)}" data-testid="slot-model-${esc(meta.id)}" placeholder="模型 ID" />
+              <select class="select-ctrl full-span" data-slot-field="modelIdSelect" data-slot-id="${esc(meta.id)}" data-testid="slot-model-select-${esc(meta.id)}">
+                ${optionsHtml}
+              </select>
+              <input class="input-ctrl full-span" type="text" value="${esc(s.modelId || "")}" data-slot-field="modelId" data-slot-id="${esc(meta.id)}" data-testid="slot-model-${esc(meta.id)}" placeholder="可从上方选择最新模型，或手动输入自定义模型 ID" />
               ${meta.id === "audio.asr" ? `<input class="input-ctrl full-span" type="text" value="${esc(s.ttsModel || "qwen3-tts-q5-k")}" data-slot-field="ttsModel" data-slot-id="${esc(meta.id)}" placeholder="TTS 模型 (默认 qwen3-tts-q5-k)" />` : ""}
             </div>
           `;
@@ -1524,17 +1621,31 @@
               const sid = el.dataset.slotId;
               const field = el.dataset.slotField;
               const slotObj = policyDraft.slots[sid] || (policyDraft.slots[sid] = { ...s });
-              slotObj[field] = el.value;
+              if (field === "modelIdSelect") {
+                slotObj.modelId = el.value;
+              } else {
+                slotObj[field] = el.value;
+              }
               if (field === "costTier") {
                 slotObj.costBadge = (COST_TIERS[el.value] || COST_TIERS.free).badge;
               }
+              if (field === "target") {
+                const nextChoices = getSlotModelChoices(sid, el.value);
+                if (nextChoices.length > 0 && !nextChoices.some((c) => c.id === slotObj.modelId)) {
+                  slotObj.modelId = nextChoices[0].id;
+                }
+                if (el.value === "local") {
+                  slotObj.costTier = "free";
+                  slotObj.costBadge = COST_TIERS.free.badge;
+                } else if (slotObj.costTier === "free") {
+                  const isFlagship = /claude|gpt-5|gpt-image|gemini-3/i.test(slotObj.modelId || "");
+                  slotObj.costTier = isFlagship ? "flagship" : "standard";
+                  slotObj.costBadge = COST_TIERS[slotObj.costTier].badge;
+                }
+              }
               if (field === "target" && el.value !== "local" && policyDraft.preset === "local-only") {
                 policyDraft.preset = "custom";
-                if (slotObj.costTier === "free") {
-                  slotObj.costTier = "standard";
-                  slotObj.costBadge = COST_TIERS.standard.badge;
-                }
-              } else if (policyDraft.preset !== "custom" && (field === "target" || field === "modelId" || field === "costTier")) {
+              } else if (policyDraft.preset !== "custom" && (field === "target" || field === "modelId" || field === "modelIdSelect" || field === "costTier")) {
                 policyDraft.preset = "custom";
               }
               renderPolicyUI();
@@ -1828,6 +1939,10 @@
         const top = document.createElement("div");
         top.className = "model-row-top";
 
+        const tier = item.installTier || (item.recommended ? "recommended" : "optional");
+        const tierLabel = item.installTierLabel || (tier === "default" ? "默认必装" : tier === "recommended" ? "建议下载" : "可选按需");
+        const tierCls = tier === "default" ? "flagship" : tier === "recommended" ? "warn" : "";
+
         const info = document.createElement("div");
         info.style.flex = "1";
         info.innerHTML = `
@@ -1835,6 +1950,7 @@
             <span>${esc(item.name || item.id)}</span>
             ${item.name && item.name !== item.id ? `<code style="font-size:11px;color:var(--muted);font-weight:500;">${esc(item.id)}</code>` : ""}
             ${item.sizeLabel ? `<span style="color:var(--muted);font-weight:500;">(${esc(item.sizeLabel)})</span>` : ""}
+            <span class="status-pill ${tierCls}">${esc(tierLabel)}</span>
             ${item.categoryLabel ? `<span class="status-pill">${esc(item.categoryLabel)}</span>` : ""}
             ${item.hardwareRecommended ? `<span class="status-pill ok">本机推荐</span>` : ""}
           </div>
@@ -1878,7 +1994,9 @@
 
         const dlBytes = Number(pull?.downloaded_bytes ?? item.downloadedBytes ?? 0);
         const totBytes = Number(pull?.total_bytes ?? item.totalBytes ?? 0);
-        const pct = Math.max(0, Math.min(100, Number(pull?.percent ?? item.percent ?? 0)));
+        const rawPct = Number(pull?.percent ?? item.percent ?? 0);
+        const computedPct = totBytes > 0 && dlBytes > 0 ? Math.round((dlBytes / totBytes) * 100) : 0;
+        const pct = Math.max(0, Math.min(100, rawPct > 0 ? Math.round(rawPct) : computedPct));
         const speedBps = Number(pull?.speed_bps ?? item.speedBps ?? 0);
         const msg = pull?.error || item.error || pull?.message || item.currentFile || "";
 
@@ -1889,8 +2007,9 @@
           const bytesText = totBytes > 0
             ? `${formatBytes(dlBytes)} / ${formatBytes(totBytes)} (${pct}%)${speedText}`
             : (msg || "准备中…");
+          const barWidth = isDownloading && pct < 2 ? 2 : pct;
           wrap.innerHTML = `
-            <div class="progress-track"><div class="progress-bar" style="width:${pct}%;"></div></div>
+            <div class="progress-track"><div class="progress-bar" style="width:${barWidth}%;"></div></div>
             <div class="progress-meta">
               <span>${status === "paused" ? "已暂停 · 支持断点续传" : esc(msg || "下载中…")}</span>
               <span>${esc(bytesText)}</span>
@@ -1928,6 +2047,60 @@
           banner.textContent = "文本大模型与向量模型由本地 Ollama 驱动（点击「一键启动本地 Ollama」）；SenseVoice 语音识别、Qwen3-TTS 语音合成与 FLUX.2 图像模型可直接点击下载。";
         } else {
           banner.style.display = "none";
+        }
+
+        const overviewEl = $("models-overview-grid");
+        if (overviewEl) {
+          const defaultItems = catalog.filter((c) => (c.installTier || "") === "default");
+          const recItems = catalog.filter((c) => (c.installTier || "") === "recommended");
+          const optItems = catalog.filter((c) => (c.installTier || "") === "optional");
+          const totalReady = catalog.filter((c) => c.installed).length;
+          const defaultReady = defaultItems.filter((c) => c.installed).length;
+          const recReady = recItems.filter((c) => c.installed).length;
+          const optReady = optItems.filter((c) => c.installed).length;
+          const missingDefault = defaultItems.filter((c) => !c.installed && !(pulls[c.id]?.status === "downloading"));
+
+          overviewEl.innerHTML = `
+            <div class="subpanel" style="gap:4px;">
+              <div style="font-size:11.5px;color:var(--muted);">本地模型全貌（5 大能力）</div>
+              <div style="font-size:18px;font-weight:700;">${totalReady} / ${catalog.length} 已就绪</div>
+              <div style="font-size:11.5px;color:var(--muted);">文本 LLM · 向量 · STT · TTS · 生图</div>
+            </div>
+            <div class="subpanel" style="gap:4px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;">
+                <span style="font-size:11.5px;color:var(--muted);">默认必装（核心闭环）</span>
+                <span class="status-pill flagship">默认必装</span>
+              </div>
+              <div style="font-size:18px;font-weight:700;">${defaultReady} / ${defaultItems.length} 已就绪</div>
+              <div style="font-size:11.5px;color:var(--muted);">对话 4B · 向量 0.6B · SenseVoice STT</div>
+              ${missingDefault.length > 0 ? `<button id="install-all-default-btn" type="button" class="btn btn-primary" style="margin-top:4px;padding:5px 10px;font-size:11.5px;">⬇ 一键补齐默认必装 (${missingDefault.length})</button>` : `<span style="font-size:11.5px;color:var(--ok-fg);">✓ 默认必装套件已全部就绪</span>`}
+            </div>
+            <div class="subpanel" style="gap:4px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;">
+                <span style="font-size:11.5px;color:var(--muted);">建议下载（多模态增强）</span>
+                <span class="status-pill warn">建议下载</span>
+              </div>
+              <div style="font-size:18px;font-weight:700;">${recReady} / ${recItems.length} 已就绪</div>
+              <div style="font-size:11.5px;color:var(--muted);">Qwen3-TTS · FLUX.2 生图 · Qwen3.5 9B</div>
+            </div>
+            <div class="subpanel" style="gap:4px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;">
+                <span style="font-size:11.5px;color:var(--muted);">可选按需（硬件适配）</span>
+                <span class="status-pill">可选按需</span>
+              </div>
+              <div style="font-size:18px;font-weight:700;">${optReady} / ${optItems.length} 已就绪</div>
+              <div style="font-size:11.5px;color:var(--muted);">MLX 加速版 · 8GB 轻薄本 2B</div>
+            </div>`;
+          const installDefBtn = $("install-all-default-btn");
+          if (installDefBtn) {
+            installDefBtn.onclick = async () => {
+              installDefBtn.disabled = true;
+              for (const item of missingDefault) {
+                if (item.provider === "ollama" && !st.ollama_running) continue;
+                await startOrResumeModelPull(item.id);
+              }
+            };
+          }
         }
 
         const filteredCatalog = catalog.filter((item) => {
