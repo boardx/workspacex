@@ -53,12 +53,12 @@ const SLOT_IDS: readonly ModelCapabilitySlotId[] = [
 ];
 
 const SLOT_MODEL_SUGGESTIONS: Readonly<Record<ModelCapabilitySlotId, readonly string[]>> = {
-  "chat.fast": ["qwen3.5:4b", "qwen3.5:2b", "qwen3.5:4b-mlx", "qwen-turbo", "gpt-4o-mini"],
-  "chat.reasoning": ["qwen3.5:9b", "hf.co/unsloth/Qwen3.5-9B-GGUF:Q4_K_M", "qwen-max", "deepseek-r1", "claude-sonnet-4", "gpt-4o", "gemini-2.5-pro"],
-  "audio.asr": ["sensevoice-small-int8", "qwen3-asr-flash"],
-  embedding: ["qwen3-embedding:0.6b", "text-embedding-v3"],
-  "vision.ocr": ["qwen3.5:4b", "qwen-vl-max", "gpt-4o"],
-  "image.generate": ["flux2-klein-4b", "wanx2.1-t2i-turbo", "gpt-image-1"],
+  "chat.fast": ["qwen3.5:4b", "qwen3.5:2b", "qwen3.5:4b-mlx", "qwen3.5-flash", "gpt-5.4-mini", "claude-haiku-4.5", "gemini-3-flash"],
+  "chat.reasoning": ["qwen3.5:9b", "hf.co/unsloth/Qwen3.5-9B-GGUF:Q4_K_M", "qwen3.5-plus", "qwen3-max", "deepseek-r1-0528", "claude-sonnet-4.6", "claude-opus-4.6", "gpt-5.4", "gemini-3.1-pro"],
+  "audio.asr": ["sensevoice-small-int8", "qwen3-asr-flash", "gpt-4o-transcribe"],
+  embedding: ["qwen3-embedding:0.6b", "text-embedding-v4", "text-embedding-3-large"],
+  "vision.ocr": ["qwen3.5:4b", "qwen3-vl-plus", "gpt-5.4", "claude-sonnet-4.6", "gemini-3.1-pro"],
+  "image.generate": ["flux2-klein-4b", "wan2.6-t2i", "qwen-image-plus", "gpt-image-1.5", "gemini-3-pro-image"],
 };
 
 function costBadgeClass(tier: ModelCostTier): string {
@@ -76,9 +76,10 @@ function inferCostTier(target: "local" | "cloud" | "private", modelId: string, p
   const lower = modelId.toLowerCase();
   if (
     lower.includes("claude") ||
+    lower.includes("gpt-5") ||
     lower.includes("gpt-4") ||
     lower.includes("gpt-image") ||
-    lower.includes("gemini-2.5-pro") ||
+    lower.includes("gemini-3") ||
     preset === "hybrid-flagship"
   ) {
     return "flagship";
@@ -575,7 +576,7 @@ export function ModelRoutingPolicyPanel({
                 <Input
                   aria-label="BYOK 默认模型"
                   data-testid="byok-model-input"
-                  placeholder="例如 claude-sonnet-4 / qwen-max"
+                  placeholder="例如 claude-sonnet-4.6 / gpt-5.4 / qwen3.5-plus"
                   value={policy.byok.model ?? ""}
                   onChange={(e) =>
                     setPolicy((prev) =>
