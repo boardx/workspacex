@@ -31,6 +31,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            crates/workspacex-core
+            apps/desktop-tauri/src-tauri
       - name: Run workspacex-core Rust unit & integration tests (macOS)
         run: cargo test --manifest-path crates/workspacex-core/Cargo.toml -- --nocapture
       - name: Build workspacex-core release binary (macOS)
@@ -45,17 +50,38 @@ jobs:
         with:
           node-version-file: ".nvmrc"
           cache: "pnpm"
+      - name: Install prebuilt Tauri CLI (macOS)
+        if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
+        uses: taiki-e/install-action@tauri-cli
       - name: Install JS dependencies & stage apps/web standalone (macOS)
         if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
+        env:
+          NODE_OPTIONS: "--max-old-space-size=6144"
         run: |
           pnpm install --frozen-lockfile
           node apps/desktop-tauri/scripts/stage-web-standalone.mjs
-      - name: Build Tauri 2 macOS .dmg installer (on release dispatch/tag)
+      - name: Build & ad-hoc sign Tauri 2 macOS .dmg installer (on release dispatch/tag)
         if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
         run: |
-          cargo install tauri-cli --version "^2" --locked
-          cd apps/desktop-tauri && cargo tauri build --bundles dmg
-          ls -lh src-tauri/target/release/bundle/dmg/*.dmg
+          set -euo pipefail
+          cd apps/desktop-tauri
+          cargo tauri build --bundles app
+          APP_PATH="src-tauri/target/release/bundle/macos/WorkspaceX.app"
+          [ -d "$APP_PATH" ] || { echo "WorkspaceX.app not found"; exit 1; }
+          # Apple Silicon requires a valid ad-hoc signature AFTER .app resources/Info.plist are assembled;
+          # otherwise macOS reports "WorkspaceX is damaged and can't be opened" (code has no resources).
+          xattr -cr "$APP_PATH" || true
+          codesign --force --deep --sign - "$APP_PATH"
+          codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+          VERSION="$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          DMG_DIR="src-tauri/target/release/bundle/dmg"
+          STAGE_DIR="$RUNNER_TEMP/dmg-stage"
+          rm -rf "$DMG_DIR" "$STAGE_DIR"
+          mkdir -p "$DMG_DIR" "$STAGE_DIR"
+          ditto "$APP_PATH" "$STAGE_DIR/WorkspaceX.app"
+          ln -s /Applications "$STAGE_DIR/Applications"
+          hdiutil create -volname "WorkspaceX ${VERSION}" -srcfolder "$STAGE_DIR" -ov -format UDZO "$DMG_DIR/WorkspaceX_${VERSION}_aarch64.dmg"
+          ls -lh "$DMG_DIR"/*.dmg
       - name: Upload macOS Tauri .dmg artifact
         if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
         uses: actions/upload-artifact@v4
@@ -69,6 +95,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            crates/workspacex-core
+            apps/desktop-tauri/src-tauri
       - name: Run workspacex-core Rust unit & integration tests (Windows)
         run: cargo test --manifest-path crates/workspacex-core/Cargo.toml -- --nocapture
       - name: Build workspacex-core release binary (Windows)
@@ -83,9 +114,14 @@ jobs:
         with:
           node-version-file: ".nvmrc"
           cache: "pnpm"
+      - name: Install prebuilt Tauri CLI (Windows)
+        if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
+        uses: taiki-e/install-action@tauri-cli
       - name: Install JS dependencies & stage apps/web standalone (Windows)
         if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
         shell: bash
+        env:
+          NODE_OPTIONS: "--max-old-space-size=6144"
         run: |
           pnpm install --frozen-lockfile
           node apps/desktop-tauri/scripts/stage-web-standalone.mjs
@@ -93,7 +129,6 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
         shell: bash
         run: |
-          cargo install tauri-cli --version "^2" --locked
           cd apps/desktop-tauri && cargo tauri build --bundles nsis
           ls -lh src-tauri/target/release/bundle/nsis/*.exe
       - name: Upload Windows Tauri .exe artifact
