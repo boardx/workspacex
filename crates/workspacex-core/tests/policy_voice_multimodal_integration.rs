@@ -780,7 +780,7 @@ async fn multimodal_catalog_and_http_range_part_resumable_download() {
 
     let mock_hf = Router::new()
         .route(
-            "/api/models/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/tree/main",
+            "/api/models/csukuangfj/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25/tree/main",
             get(|| async {
                 Json(json!([
                     { "type": "file", "path": "model.int8.onnx", "size": 16384 },
@@ -789,7 +789,7 @@ async fn multimodal_catalog_and_http_range_part_resumable_download() {
             }),
         )
         .route(
-            "/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/main/model.int8.onnx",
+            "/csukuangfj/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25/resolve/main/model.int8.onnx",
             get(move |headers: HeaderMap| {
                 let bytes = p_clone.clone();
                 let range_counter = r_clone.clone();
@@ -833,7 +833,7 @@ async fn multimodal_catalog_and_http_range_part_resumable_download() {
             }),
         )
         .route(
-            "/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/main/tokens.txt",
+            "/csukuangfj/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25/resolve/main/tokens.txt",
             get(|| async { (StatusCode::OK, "tok 0\n") }),
         )
         .route(
@@ -871,13 +871,14 @@ async fn multimodal_catalog_and_http_range_part_resumable_download() {
         .unwrap();
     let catalog = st["catalog"].as_array().unwrap();
     for id in [
-        "hf.co/unsloth/Qwen3.5-9B-GGUF:Q4_K_M",
         "qwen3.5:4b",
-        "qwen3.5:2b",
         "qwen3-embedding:0.6b",
-        "sensevoice-small-int8",
-        "qwen3-tts-q5-k",
+        "qwen3-asr-0.6b-int8",
+        "pp-ocrv5-mobile",
+        "u2netp",
         "flux2-klein-4b",
+        "qwen3-tts-0.6b-customvoice",
+        "depth-anything-v2-small",
     ] {
         assert!(
             catalog.iter().any(|item| item["id"] == id),
@@ -885,11 +886,11 @@ async fn multimodal_catalog_and_http_range_part_resumable_download() {
         );
     }
 
-    // 2. Start downloading sensevoice-small-int8 from mock HF mirror
+    // 2. Start downloading qwen3-asr-0.6b-int8 from mock HF mirror
     let start_res: Value = client
         .post(format!("{}/_core/models/pull", gw.url))
         .json(&json!({
-            "model": "sensevoice-small-int8",
+            "model": "qwen3-asr-0.6b-int8",
             "mirror": hf_url
         }))
         .send()
@@ -902,7 +903,7 @@ async fn multimodal_catalog_and_http_range_part_resumable_download() {
 
     // Wait until partial bytes (>= 4096) are flushed to .part on disk
     let part_path = models_dir
-        .join("sensevoice-small-int8")
+        .join("qwen3-asr-0.6b-int8")
         .join("model.int8.onnx.part");
     let mut saw_part = false;
     for _ in 0..40 {
@@ -917,7 +918,7 @@ async fn multimodal_catalog_and_http_range_part_resumable_download() {
     // 3. Pause mid-download -> aborts task and keeps .part resumable
     let pause_res: Value = client
         .post(format!("{}/_core/models/pull/pause", gw.url))
-        .json(&json!({ "model": "sensevoice-small-int8" }))
+        .json(&json!({ "model": "qwen3-asr-0.6b-int8" }))
         .send()
         .await
         .unwrap()
@@ -933,7 +934,7 @@ async fn multimodal_catalog_and_http_range_part_resumable_download() {
     let resume_res: Value = client
         .post(format!("{}/_core/models/pull", gw.url))
         .json(&json!({
-            "model": "sensevoice-small-int8",
+            "model": "qwen3-asr-0.6b-int8",
             "mirror": hf_url
         }))
         .send()
@@ -954,7 +955,7 @@ async fn multimodal_catalog_and_http_range_part_resumable_download() {
             .json()
             .await
             .unwrap();
-        let entry = &pstat["pulls"]["sensevoice-small-int8"];
+        let entry = &pstat["pulls"]["qwen3-asr-0.6b-int8"];
         if entry["status"].as_str() == Some("installed") && entry["percent"].as_u64() == Some(100)
         {
             assert!(
@@ -973,15 +974,15 @@ async fn multimodal_catalog_and_http_range_part_resumable_download() {
     );
 
     let final_onnx = models_dir
-        .join("sensevoice-small-int8")
+        .join("qwen3-asr-0.6b-int8")
         .join("model.int8.onnx");
     assert_eq!(fs::read(&final_onnx).unwrap(), payload_bytes);
     assert!(models_dir
-        .join("sensevoice-small-int8")
+        .join("qwen3-asr-0.6b-int8")
         .join(".complete.json")
         .is_file());
 
-    // Verify /_core/models/status shows sensevoice-small-int8 installed: true
+    // Verify /_core/models/status shows qwen3-asr-0.6b-int8 installed: true
     let st_after: Value = client
         .get(format!("{}/_core/models/status", gw.url))
         .send()
@@ -994,12 +995,12 @@ async fn multimodal_catalog_and_http_range_part_resumable_download() {
         .as_array()
         .unwrap()
         .iter()
-        .find(|item| item["id"] == "sensevoice-small-int8")
+        .find(|item| item["id"] == "qwen3-asr-0.6b-int8")
         .unwrap();
     assert_eq!(sv_entry["installed"], true);
     assert!(
         models_dir
-            .join("sensevoice-small-int8")
+            .join("qwen3-asr-0.6b-int8")
             .join("bin")
             .join(if cfg!(windows) {
                 "sherpa-onnx-offline.exe"

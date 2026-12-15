@@ -807,12 +807,14 @@ export function ModelRoutingPolicyPanel({
           <div className="flex flex-wrap items-center gap-1.5">
             {(
               [
-                { id: "all", label: "全部", icon: Sparkles },
-                { id: "llm", label: "文本对话 (LLM)", icon: Sparkles },
+                { id: "all", label: "全部 8 个模型", icon: Sparkles },
+                { id: "llm", label: "对话 (LLM)", icon: Sparkles },
                 { id: "embedding", label: "向量 (Embedding)", icon: Cpu },
-                { id: "stt", label: "语音转写 (STT)", icon: Mic },
-                { id: "tts", label: "语音合成 (TTS)", icon: Volume2 },
-                { id: "image", label: "图像生成 (FLUX.2)", icon: ImageIcon },
+                { id: "stt", label: "录后复转 (ASR)", icon: Mic },
+                { id: "ocr", label: "OCR 入库", icon: Sparkles },
+                { id: "vision", label: "抠图/深度", icon: ImageIcon },
+                { id: "tts", label: "配音 (TTS)", icon: Volume2 },
+                { id: "image", label: "分镜生图 (FLUX.2)", icon: ImageIcon },
               ] as const
             ).map((cat) => {
               const Icon = cat.icon;

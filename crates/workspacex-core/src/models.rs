@@ -47,147 +47,131 @@ pub struct CatalogItem {
 pub const CATALOG: &[CatalogItem] = &[
     CatalogItem {
         id: "qwen3.5:4b",
-        name: "Qwen3.5 4B",
+        name: "Qwen3.5 4B Q4",
         category: "llm",
-        category_label: "文本大模型 (Ollama)",
+        category_label: "中文对话、纪要与设计问题",
         provider: "ollama",
         ollama_model: "qwen3.5:4b",
         repo: "",
         local_subdir: "",
-        description: "默认必装 · 主流 16GB 内存均衡对话与视觉理解模型（Ollama 官方）· 约 3.4 GB",
-        size_label: "约 3.4 GB",
-        estimated_bytes: 3_650_722_201,
+        description: "基础包，沿用 Ollama 实测构建。兼容的视觉构建也可用于读图（安装包不内置，首次使用提示下载）",
+        size_label: "3.39 GB",
+        estimated_bytes: 3_640_000_000,
         recommended: true,
         install_tier: "default",
-        install_tier_label: "默认必装",
+        install_tier_label: "基础包（提示安装）",
     },
     CatalogItem {
         id: "qwen3-embedding:0.6b",
-        name: "Qwen3-Embedding 0.6B",
+        name: "Qwen3-Embedding 0.6B Q8",
         category: "embedding",
-        category_label: "知识库向量 (Embedding)",
+        category_label: "中英语义检索及引文定位",
         provider: "ollama",
         ollama_model: "qwen3-embedding:0.6b",
         repo: "",
         local_subdir: "",
-        description: "默认必装 · 本地知识库、白板与文档语义检索必备向量模型 · 约 0.6 GB",
-        size_label: "约 0.6 GB",
-        estimated_bytes: 644_245_094,
+        description: "基础包，语义与关键词联合召回（安装包不内置，首次使用提示下载）",
+        size_label: "639.15 MB",
+        estimated_bytes: 670_200_000,
         recommended: true,
         install_tier: "default",
-        install_tier_label: "默认必装",
+        install_tier_label: "基础包（提示安装）",
     },
     CatalogItem {
-        id: "sensevoice-small-int8",
-        name: "SenseVoice-Small INT8 (离线语音识别 STT)",
+        id: "qwen3-asr-0.6b-int8",
+        name: "Qwen3-ASR 0.6B INT8",
         category: "stt",
-        category_label: "语音识别 (STT)",
+        category_label: "录后复转",
         provider: "sensevoice-pack",
         ollama_model: "",
-        repo: "csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17",
-        local_subdir: "sensevoice-small-int8",
-        description: "默认必装 · 100% 离线中英日韩粤实时语音转写 · 纯 CPU 毫秒级响应 · 约 165 MB",
-        size_label: "约 165 MB",
-        estimated_bytes: 173_015_040,
-        recommended: true,
-        install_tier: "default",
-        install_tier_label: "默认必装",
-    },
-    CatalogItem {
-        id: "qwen3-tts-q5-k",
-        name: "Qwen3-TTS Q5_K (开源神经语音播报 TTS)",
-        category: "tts",
-        category_label: "语音合成 (TTS)",
-        provider: "qwen3-tts-pack",
-        ollama_model: "",
-        repo: "sakasegawa/Qwen3-TTS-12Hz-0.6B-CustomVoice-GGUF",
-        local_subdir: "qwen3-tts-q5-k",
-        description: "建议下载 · 开源离线中英双语神经语音播报（9 款音色 · 数字人语音引擎）· 约 840 MB",
-        size_label: "约 840 MB",
-        estimated_bytes: 880_686_079,
+        repo: "csukuangfj/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25",
+        local_subdir: "qwen3-asr-0.6b-int8",
+        description: "中文增强，sherpa-onnx 压缩包。复转结果与原音可对照",
+        size_label: "878.70 MB",
+        estimated_bytes: 921_380_000,
         recommended: true,
         install_tier: "recommended",
-        install_tier_label: "建议下载",
+        install_tier_label: "中文增强",
+    },
+    CatalogItem {
+        id: "pp-ocrv5-mobile",
+        name: "PP-OCRv5 mobile",
+        category: "ocr",
+        category_label: "扫描件与便利贴入库",
+        provider: "hf-repo",
+        ollama_model: "",
+        repo: "monkt/paddleocr-onnx",
+        local_subdir: "pp-ocrv5-mobile",
+        description: "中文增强，包含检测、识别及配置。保留页码和文字位置",
+        size_label: "21.75 MB",
+        estimated_bytes: 22_806_528,
+        recommended: true,
+        install_tier: "recommended",
+        install_tier_label: "中文增强",
+    },
+    CatalogItem {
+        id: "u2netp",
+        name: "U²-NetP",
+        category: "vision",
+        category_label: "一键去背景",
+        provider: "hf-repo",
+        ollama_model: "",
+        repo: "skytnt/u2netp-onnx",
+        local_subdir: "u2netp",
+        description: "ONNX Runtime，保留原图和可撤销掩膜",
+        size_label: "4.57 MB",
+        estimated_bytes: 4_791_992,
+        recommended: true,
+        install_tier: "recommended",
+        install_tier_label: "图像增强",
     },
     CatalogItem {
         id: "flux2-klein-4b",
-        name: "FLUX.2 Klein 4B Q4 (本地原型图片生成)",
+        name: "FLUX.2 Klein 4B Q4",
         category: "image",
-        category_label: "图像生成 (Image)",
+        category_label: "手绘分镜及参考图修改",
         provider: "flux2-klein-pack",
         ollama_model: "",
         repo: "unsloth/FLUX.2-klein-4B-GGUF",
         local_subdir: "flux2-klein-4b",
-        description: "建议下载 · Black Forest Labs FLUX.2 Klein 4B Q4_K_M + Qwen3-4B 编码器 + VAE · 约 5.06 GB",
-        size_label: "约 5.06 GB",
-        estimated_bytes: 5_437_805_780,
-        recommended: true,
-        install_tier: "recommended",
-        install_tier_label: "建议下载",
-    },
-    CatalogItem {
-        id: "qwen3.5:9b",
-        name: "Qwen3.5 9B (Ollama 官方)",
-        category: "llm",
-        category_label: "文本大模型 (Ollama)",
-        provider: "ollama",
-        ollama_model: "qwen3.5:9b",
-        repo: "",
-        local_subdir: "",
-        description: "建议下载 · 32GB+ 内存深度推理与 Agent/Skills 本地旗舰（Ollama 官方）· 约 6.0 GB",
-        size_label: "约 6.0 GB",
-        estimated_bytes: 6_442_450_944,
-        recommended: true,
-        install_tier: "recommended",
-        install_tier_label: "建议下载",
-    },
-    CatalogItem {
-        id: "hf.co/unsloth/Qwen3.5-9B-GGUF:Q4_K_M",
-        name: "Qwen3.5 9B · Unsloth Q4_K_M",
-        category: "llm",
-        category_label: "文本大模型 (Ollama)",
-        provider: "ollama",
-        ollama_model: "hf.co/unsloth/Qwen3.5-9B-GGUF:Q4_K_M",
-        repo: "",
-        local_subdir: "",
-        description: "建议下载 · 32GB+ Unsloth 高精度量化版（8K 上下文）· 约 6.6 GB",
-        size_label: "约 6.6 GB",
-        estimated_bytes: 7_086_696_038,
-        recommended: true,
-        install_tier: "recommended",
-        install_tier_label: "建议下载",
-    },
-    CatalogItem {
-        id: "qwen3.5:4b-mlx",
-        name: "Qwen3.5 4B MLX",
-        category: "llm",
-        category_label: "文本大模型 (Ollama)",
-        provider: "ollama",
-        ollama_model: "qwen3.5:4b-mlx",
-        repo: "",
-        local_subdir: "",
-        description: "可选按需 · Apple Silicon Metal GPU 加速专享版 · 约 4.0 GB",
-        size_label: "约 4.0 GB",
-        estimated_bytes: 4_294_967_296,
+        description: "按设备选装，包含扩散模型、文本编码器和解码器",
+        size_label: "5.21 GB",
+        estimated_bytes: 5_594_194_903,
         recommended: false,
         install_tier: "optional",
-        install_tier_label: "可选按需",
+        install_tier_label: "按设备选装",
     },
     CatalogItem {
-        id: "qwen3.5:2b",
-        name: "Qwen3.5 2B",
-        category: "llm",
-        category_label: "文本大模型 (Ollama)",
-        provider: "ollama",
-        ollama_model: "qwen3.5:2b",
-        repo: "",
-        local_subdir: "",
-        description: "可选按需 · 8GB 轻薄本超轻量快速响应模型 · 约 1.4 GB",
-        size_label: "约 1.4 GB",
-        estimated_bytes: 1_503_238_553,
+        id: "qwen3-tts-0.6b-customvoice",
+        name: "Qwen3-TTS 0.6B CustomVoice",
+        category: "tts",
+        category_label: "中文朗读与原型配音",
+        provider: "qwen3-tts-pack",
+        ollama_model: "",
+        repo: "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice",
+        local_subdir: "qwen3-tts-0.6b-customvoice",
+        description: "按需下载，包含主模型和语音 tokenizer",
+        size_label: "2.49 GB",
+        estimated_bytes: 2_673_617_142,
         recommended: false,
         install_tier: "optional",
-        install_tier_label: "可选按需",
+        install_tier_label: "按需下载",
+    },
+    CatalogItem {
+        id: "depth-anything-v2-small",
+        name: "Depth Anything V2 Small",
+        category: "vision",
+        category_label: "单图空间分层草图",
+        provider: "hf-repo",
+        ollama_model: "",
+        repo: "onnx-community/depth-anything-v2-small",
+        local_subdir: "depth-anything-v2-small",
+        description: "按需下载，推断相对深度，分层结果由用户调整",
+        size_label: "99.17 MB",
+        estimated_bytes: 103_987_282,
+        recommended: false,
+        install_tier: "optional",
+        install_tier_label: "按需下载",
     },
 ];
 
@@ -239,7 +223,12 @@ fn now_ms() -> u64 {
 
 pub fn find_catalog_item(id: &str) -> Option<&'static CatalogItem> {
     let trimmed = id.trim();
-    let normalized = trimmed.strip_prefix("ollama:").unwrap_or(trimmed);
+    let stripped = trimmed.strip_prefix("ollama:").unwrap_or(trimmed);
+    let normalized = match stripped {
+        "sensevoice-small-int8" | "qwen3-asr:0.6b" => "qwen3-asr-0.6b-int8",
+        "qwen3-tts-q5-k" | "qwen3-tts:0.6b" => "qwen3-tts-0.6b-customvoice",
+        other => other,
+    };
     CATALOG
         .iter()
         .find(|c| c.id == trimmed || c.id == normalized || (!c.ollama_model.is_empty() && c.ollama_model == normalized))
@@ -296,26 +285,26 @@ pub fn detect_hardware_json() -> Value {
     let (tier, primary_model, primary_size, primary_reason_zh, primary_reason_en) = if ram_gb >= 32 {
         (
             "high",
-            "hf.co/unsloth/Qwen3.5-9B-GGUF:Q4_K_M",
-            "~6.6 GB",
-            "32GB+ 大内存高性能芯片，推荐 9B 主模型以获得接近云端的推理质量",
-            "32GB+ RAM detected — 9B model recommended for near-cloud reasoning quality",
+            "qwen3.5:4b",
+            "3.39 GB",
+            "基础包，沿用 Ollama 实测构建。兼容的视觉构建也可用于读图（32GB+ 内存亦可按设备选装 FLUX.2）",
+            "Base pack: Qwen3.5 4B Q4 via Ollama (32GB+ RAM can also enable FLUX.2)",
         )
     } else if ram_gb >= 16 {
         (
             "standard",
-            if is_apple_silicon { "qwen3.5:4b-mlx" } else { "qwen3.5:4b" },
-            if is_apple_silicon { "~4.0 GB" } else { "~3.4 GB" },
-            "16GB 主流内存，推荐 4B 均衡模型（流畅运行不占满内存）",
-            "16GB RAM detected — 4B balanced model recommended for smooth local speed",
+            "qwen3.5:4b",
+            "3.39 GB",
+            "基础包，沿用 Ollama 实测构建。兼容的视觉构建也可用于读图",
+            "Base pack: Qwen3.5 4B Q4 via Ollama with vision support",
         )
     } else {
         (
             "light",
-            "qwen3.5:2b",
-            "~1.4 GB",
-            "内存小于 16GB，推荐 2B 超轻量模型保证系统流畅不卡顿",
-            "Under 16GB RAM — 2B ultra-light model recommended to keep your machine fast",
+            "qwen3.5:4b",
+            "3.39 GB",
+            "基础包，沿用 Ollama 实测构建（安装包不内置，首次使用提示下载）",
+            "Base pack: Qwen3.5 4B Q4 via Ollama (prompted on first use)",
         )
     };
 
@@ -327,8 +316,8 @@ pub fn detect_hardware_json() -> Value {
         "ram_gb": ram_gb,
         "tier": tier,
         "recommendedModelId": primary_model,
-        "recommendedVoiceModelId": "qwen3-tts-q5-k",
-        "recommendedSttModelId": "sensevoice-small-int8",
+        "recommendedVoiceModelId": "qwen3-tts-0.6b-customvoice",
+        "recommendedSttModelId": "qwen3-asr-0.6b-int8",
         "recommendedImageModelId": "flux2-klein-4b",
         "recommended_models": [
             {
@@ -343,33 +332,57 @@ pub fn detect_hardware_json() -> Value {
                 "id": "qwen3-embedding:0.6b",
                 "role": "embedding",
                 "required": true,
-                "size": "~0.6 GB",
-                "reason_zh": "本地知识库与白板/对话语义检索必备向量模型",
-                "reason_en": "Required embedding model for local knowledge & whiteboard search"
+                "size": "639.15 MB",
+                "reason_zh": "基础包，语义与关键词联合召回",
+                "reason_en": "Base pack: bilingual semantic + keyword retrieval"
             },
             {
-                "id": "sensevoice-small-int8",
+                "id": "qwen3-asr-0.6b-int8",
                 "role": "stt",
                 "required": false,
-                "size": "~165 MB",
-                "reason_zh": "100% 离线中英日韩粤语音转写引擎",
-                "reason_en": "Offline SenseVoice-Small INT8 speech recognition"
+                "size": "878.70 MB",
+                "reason_zh": "中文增强，sherpa-onnx 压缩包。复转结果与原音可对照",
+                "reason_en": "Chinese enhancement: Qwen3-ASR 0.6B INT8 via sherpa-onnx"
             },
             {
-                "id": "qwen3-tts-q5-k",
-                "role": "tts",
+                "id": "pp-ocrv5-mobile",
+                "role": "ocr",
                 "required": false,
-                "size": "~840 MB",
-                "reason_zh": "开源离线神经中文语音播报引擎",
-                "reason_en": "Offline Qwen3-TTS Q5_K neural speech synthesis"
+                "size": "21.75 MB",
+                "reason_zh": "中文增强，包含检测、识别及配置。保留页码和文字位置",
+                "reason_en": "Chinese enhancement: PP-OCRv5 mobile detection & recognition"
+            },
+            {
+                "id": "u2netp",
+                "role": "vision",
+                "required": false,
+                "size": "4.57 MB",
+                "reason_zh": "ONNX Runtime，保留原图和可撤销掩膜",
+                "reason_en": "One-click background removal via ONNX Runtime"
             },
             {
                 "id": "flux2-klein-4b",
                 "role": "image",
                 "required": false,
-                "size": "~5.06 GB",
-                "reason_zh": "4 步极速生成本地原型图与故事板",
-                "reason_en": "Local 4-step FLUX.2 Klein 4B image generation"
+                "size": "5.21 GB",
+                "reason_zh": "按设备选装，包含扩散模型、文本编码器和解码器",
+                "reason_en": "Optional by device: FLUX.2 Klein 4B Q4 storyboard & editing"
+            },
+            {
+                "id": "qwen3-tts-0.6b-customvoice",
+                "role": "tts",
+                "required": false,
+                "size": "2.49 GB",
+                "reason_zh": "按需下载，包含主模型和语音 tokenizer",
+                "reason_en": "On-demand: Qwen3-TTS 0.6B CustomVoice"
+            },
+            {
+                "id": "depth-anything-v2-small",
+                "role": "vision",
+                "required": false,
+                "size": "99.17 MB",
+                "reason_zh": "按需下载，推断相对深度，分层结果由用户调整",
+                "reason_en": "On-demand: Depth Anything V2 Small spatial layering"
             }
         ]
     })
@@ -543,13 +556,13 @@ pub fn merge_disk_resumable_pulls(
         let dir = models_dir.join(item.local_subdir);
         let (bytes, has_part, complete) = dir_bytes_and_parts(&dir);
         let pack_ready = match item.id {
-            "sensevoice-small-int8" => {
+            "qwen3-asr-0.6b-int8" | "sensevoice-small-int8" => {
                 voice::find_sensevoice_binary_in_dir(&dir).is_some()
                     && ((dir.join("model.int8.onnx").is_file() && dir.join("tokens.txt").is_file())
                         || (dir.join("sensevoice").join("model.int8.onnx").is_file()
                             && dir.join("sensevoice").join("tokens.txt").is_file()))
             }
-            "qwen3-tts-q5-k" => {
+            "qwen3-tts-0.6b-customvoice" | "qwen3-tts-q5-k" => {
                 let bin = dir.join(if cfg!(windows) { "speech.exe" } else { "speech" });
                 let model = dir.join("model.gguf");
                 bin.is_file()
@@ -1520,8 +1533,8 @@ mod tests {
             "wx-models-binary-check-{}",
             uuid::Uuid::new_v4()
         ));
-        let sv_dir = dir.join("sensevoice-small-int8");
-        let tts_dir = dir.join("qwen3-tts-q5-k");
+        let sv_dir = dir.join("qwen3-asr-0.6b-int8");
+        let tts_dir = dir.join("qwen3-tts-0.6b-customvoice");
         fs::create_dir_all(&sv_dir).unwrap();
         fs::create_dir_all(&tts_dir).unwrap();
 
@@ -1536,14 +1549,14 @@ mod tests {
         merge_disk_resumable_pulls(&mut pulls, &dir);
 
         assert_ne!(
-            pulls.get("sensevoice-small-int8").map(|p| p.status.as_str()),
+            pulls.get("qwen3-asr-0.6b-int8").map(|p| p.status.as_str()),
             Some("installed"),
-            "sensevoice-small-int8 must not report installed when sherpa-onnx-offline is missing"
+            "qwen3-asr-0.6b-int8 must not report installed when sherpa-onnx-offline is missing"
         );
         assert_ne!(
-            pulls.get("qwen3-tts-q5-k").map(|p| p.status.as_str()),
+            pulls.get("qwen3-tts-0.6b-customvoice").map(|p| p.status.as_str()),
             Some("installed"),
-            "qwen3-tts-q5-k must not report installed when speech binary is missing"
+            "qwen3-tts-0.6b-customvoice must not report installed when speech binary is missing"
         );
 
         // Once sherpa-onnx-offline is present, merge_disk_resumable_pulls recognizes installed
@@ -1554,7 +1567,7 @@ mod tests {
         let mut pulls2 = HashMap::new();
         merge_disk_resumable_pulls(&mut pulls2, &dir);
         assert_eq!(
-            pulls2.get("sensevoice-small-int8").map(|p| p.status.as_str()),
+            pulls2.get("qwen3-asr-0.6b-int8").map(|p| p.status.as_str()),
             Some("installed")
         );
 

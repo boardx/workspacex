@@ -705,7 +705,7 @@
         <span id="policy-mode-pill" class="status-pill ok" data-testid="policy-mode-pill">A · 纯本地零成本</span>
         <button id="ver-pill" class="ver-pill" type="button" data-testid="shell-version-pill">
           <span class="pulse-dot" aria-hidden="true"></span>
-          <span id="ver">v0.3.21</span>
+          <span id="ver">v0.3.22</span>
         </button>
         <button id="check-update-btn" class="chip" type="button">检查更新</button>
       </div>
@@ -1022,11 +1022,11 @@
             <!-- 本地模型全貌总览（默认必装 / 建议下载 / 可选按需） -->
             <div id="models-overview-grid" data-testid="models-overview-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:14px;"></div>
             <div class="tab-row" id="model-category-tabs" data-testid="model-category-tabs">
-              <button type="button" class="tab-btn active" data-cat="all" data-testid="model-tab-all">全部多模态模型</button>
-              <button type="button" class="tab-btn" data-cat="llm_embedding" data-testid="model-tab-llm">文本 LLM + 向量</button>
-              <button type="button" class="tab-btn" data-cat="stt" data-testid="model-tab-stt">语音识别 STT</button>
-              <button type="button" class="tab-btn" data-cat="tts" data-testid="model-tab-tts">语音合成 TTS</button>
-              <button type="button" class="tab-btn" data-cat="image" data-testid="model-tab-image">图像生成 Image</button>
+              <button type="button" class="tab-btn active" data-cat="all" data-testid="model-tab-all">全部 8 个模型</button>
+              <button type="button" class="tab-btn" data-cat="llm_embedding" data-testid="model-tab-llm">基础包 (对话+向量)</button>
+              <button type="button" class="tab-btn" data-cat="voice" data-testid="model-tab-voice">语音 (ASR+TTS)</button>
+              <button type="button" class="tab-btn" data-cat="vision_ocr" data-testid="model-tab-vision">视觉 (OCR+抠图+深度)</button>
+              <button type="button" class="tab-btn" data-cat="image" data-testid="model-tab-image">生图 (FLUX.2)</button>
             </div>
             <div id="hw-models" class="model-list" data-testid="model-manager-list"></div>
           </div>
@@ -1040,7 +1040,7 @@
       const $ = (id) => document.getElementById(id);
       const tauri = window.__TAURI__;
       let gatewayUrl = window.location.origin;
-      let currentVer = "0.3.21";
+      let currentVer = "0.3.22";
       let localWebReady = false;
       let localWebPollCount = 0;
       let lastModelStatus = null;
@@ -1466,9 +1466,7 @@
       const SLOT_MODEL_OPTIONS = {
         "chat.fast": {
           local: [
-            { id: "qwen3.5:4b", label: "qwen3.5:4b（默认必装 · 16GB 推荐）" },
-            { id: "qwen3.5:4b-mlx", label: "qwen3.5:4b-mlx（Apple Silicon 加速）" },
-            { id: "qwen3.5:2b", label: "qwen3.5:2b（8GB 轻薄本）" },
+            { id: "qwen3.5:4b", label: "Qwen3.5 4B Q4（基础包 · 3.39 GB）" },
           ],
           cloud: [
             { id: "qwen3.5-flash", label: "qwen3.5-flash（通义千问 3.5 极速）" },
@@ -1480,9 +1478,7 @@
         },
         "chat.reasoning": {
           local: [
-            { id: "qwen3.5:9b", label: "qwen3.5:9b（建议下载 · 深度推理）" },
-            { id: "hf.co/unsloth/Qwen3.5-9B-GGUF:Q4_K_M", label: "Qwen3.5-9B Unsloth Q4_K_M" },
-            { id: "qwen3.5:4b", label: "qwen3.5:4b（主流均衡）" },
+            { id: "qwen3.5:4b", label: "Qwen3.5 4B Q4（基础包 · 3.39 GB）" },
           ],
           cloud: [
             { id: "claude-sonnet-4.6", label: "claude-sonnet-4.6（Anthropic 旗舰均衡）" },
@@ -1496,7 +1492,7 @@
         },
         "audio.asr": {
           local: [
-            { id: "sensevoice-small-int8", label: "sensevoice-small-int8（默认必装 · 离线转写）" },
+            { id: "qwen3-asr-0.6b-int8", label: "Qwen3-ASR 0.6B INT8（中文增强 · 878.70 MB）" },
           ],
           cloud: [
             { id: "qwen3-asr-flash", label: "qwen3-asr-flash（通义千问 3 语音识别）" },
@@ -1506,7 +1502,7 @@
         },
         embedding: {
           local: [
-            { id: "qwen3-embedding:0.6b", label: "qwen3-embedding:0.6b（默认必装 · 本地向量）" },
+            { id: "qwen3-embedding:0.6b", label: "Qwen3-Embedding 0.6B Q8（基础包 · 639.15 MB）" },
           ],
           cloud: [
             { id: "text-embedding-v4", label: "text-embedding-v4（阿里通义最新向量）" },
@@ -1515,8 +1511,10 @@
         },
         "vision.ocr": {
           local: [
-            { id: "qwen3.5:4b", label: "qwen3.5:4b（默认必装 · 本地多模态）" },
-            { id: "qwen3.5:9b", label: "qwen3.5:9b（建议下载 · 高精度）" },
+            { id: "pp-ocrv5-mobile", label: "PP-OCRv5 mobile（扫描件与便利贴 · 21.75 MB）" },
+            { id: "qwen3.5:4b", label: "Qwen3.5 4B Q4（视觉读图 · 3.39 GB）" },
+            { id: "u2netp", label: "U²-NetP（一键去背景 · 4.57 MB）" },
+            { id: "depth-anything-v2-small", label: "Depth Anything V2 Small（空间分层 · 99.17 MB）" },
           ],
           cloud: [
             { id: "gpt-5.4", label: "gpt-5.4（OpenAI 旗舰多模态）" },
@@ -1527,7 +1525,7 @@
         },
         "image.generate": {
           local: [
-            { id: "flux2-klein-4b", label: "flux2-klein-4b（建议下载 · 本地 FLUX.2）" },
+            { id: "flux2-klein-4b", label: "FLUX.2 Klein 4B Q4（按设备选装 · 5.21 GB）" },
           ],
           cloud: [
             { id: "gpt-image-1.5", label: "gpt-image-1.5（OpenAI 最新生图）" },
@@ -2062,34 +2060,34 @@
 
           overviewEl.innerHTML = `
             <div class="subpanel" style="gap:4px;">
-              <div style="font-size:11.5px;color:var(--muted);">本地模型全貌（5 大能力）</div>
+              <div style="font-size:11.5px;color:var(--muted);">本地模型全貌（安装包不内置权重）</div>
               <div style="font-size:18px;font-weight:700;">${totalReady} / ${catalog.length} 已就绪</div>
-              <div style="font-size:11.5px;color:var(--muted);">文本 LLM · 向量 · STT · TTS · 生图</div>
+              <div style="font-size:11.5px;color:var(--muted);">对话 · 向量 · ASR · OCR · 抠图 · 生图 · TTS · 深度</div>
             </div>
             <div class="subpanel" style="gap:4px;">
               <div style="display:flex;align-items:center;justify-content:space-between;">
-                <span style="font-size:11.5px;color:var(--muted);">默认必装（核心闭环）</span>
-                <span class="status-pill flagship">默认必装</span>
+                <span style="font-size:11.5px;color:var(--muted);">基础包（首次提示安装）</span>
+                <span class="status-pill flagship">基础包</span>
               </div>
               <div style="font-size:18px;font-weight:700;">${defaultReady} / ${defaultItems.length} 已就绪</div>
-              <div style="font-size:11.5px;color:var(--muted);">对话 4B · 向量 0.6B · SenseVoice STT</div>
-              ${missingDefault.length > 0 ? `<button id="install-all-default-btn" type="button" class="btn btn-primary" style="margin-top:4px;padding:5px 10px;font-size:11.5px;">⬇ 一键补齐默认必装 (${missingDefault.length})</button>` : `<span style="font-size:11.5px;color:var(--ok-fg);">✓ 默认必装套件已全部就绪</span>`}
+              <div style="font-size:11.5px;color:var(--muted);">Qwen3.5 4B Q4 (3.39 GB) · Embedding 0.6B (639 MB)</div>
+              ${missingDefault.length > 0 ? `<button id="install-all-default-btn" type="button" class="btn btn-primary" style="margin-top:4px;padding:5px 10px;font-size:11.5px;">⬇ 提示安装基础包 (${missingDefault.length})</button>` : `<span style="font-size:11.5px;color:var(--ok-fg);">✓ 基础包 2 项已全部就绪</span>`}
             </div>
             <div class="subpanel" style="gap:4px;">
               <div style="display:flex;align-items:center;justify-content:space-between;">
-                <span style="font-size:11.5px;color:var(--muted);">建议下载（多模态增强）</span>
+                <span style="font-size:11.5px;color:var(--muted);">中文与图像增强</span>
                 <span class="status-pill warn">建议下载</span>
               </div>
               <div style="font-size:18px;font-weight:700;">${recReady} / ${recItems.length} 已就绪</div>
-              <div style="font-size:11.5px;color:var(--muted);">Qwen3-TTS · FLUX.2 生图 · Qwen3.5 9B</div>
+              <div style="font-size:11.5px;color:var(--muted);">Qwen3-ASR (878 MB) · PP-OCRv5 (22 MB) · U²-NetP (4.6 MB)</div>
             </div>
             <div class="subpanel" style="gap:4px;">
               <div style="display:flex;align-items:center;justify-content:space-between;">
-                <span style="font-size:11.5px;color:var(--muted);">可选按需（硬件适配）</span>
-                <span class="status-pill">可选按需</span>
+                <span style="font-size:11.5px;color:var(--muted);">按设备选装 / 按需下载</span>
+                <span class="status-pill">按需下载</span>
               </div>
               <div style="font-size:18px;font-weight:700;">${optReady} / ${optItems.length} 已就绪</div>
-              <div style="font-size:11.5px;color:var(--muted);">MLX 加速版 · 8GB 轻薄本 2B</div>
+              <div style="font-size:11.5px;color:var(--muted);">FLUX.2 (5.21 GB) · Qwen3-TTS (2.49 GB) · Depth V2 (99 MB)</div>
             </div>`;
           const installDefBtn = $("install-all-default-btn");
           if (installDefBtn) {
@@ -2106,6 +2104,8 @@
         const filteredCatalog = catalog.filter((item) => {
           if (activeModelCategory === "all") return true;
           if (activeModelCategory === "llm_embedding") return item.category === "llm" || item.category === "embedding";
+          if (activeModelCategory === "voice") return item.category === "stt" || item.category === "tts";
+          if (activeModelCategory === "vision_ocr") return item.category === "ocr" || item.category === "vision";
           return item.category === activeModelCategory;
         });
 
