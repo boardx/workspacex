@@ -8,6 +8,8 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./project-brain-packs": "./src/project-brain-packs/index.ts",
+    "./project-brain-packs/*": "./src/project-brain-packs/*.ts",
     "./*": "./src/*.ts"
   },
   "scripts": {
