@@ -39,12 +39,13 @@ describe("research report stream UI", () => {
     expect(screen.getByTestId("research-report-preview-text")).not.toHaveTextContent("private-question-binding");
     expect(screen.queryByTestId("research-report")).not.toBeInTheDocument();
   });
-  it("renders the execution timeline before the live report area before text arrives", async () => {
+  it("keeps notes and live report ahead of supplementary progress before text arrives", async () => {
     vi.mocked(getResearchRuntime).mockResolvedValue({ ...streaming(), reportTimeline: [{ id: "evidence", stage: "evidence", status: "running", attempts: 1 }] });
     render(<GuidedResearchLive sessionId={initial.sessionId} onBack={vi.fn()} />);
     const previewStatus = await screen.findByText("正在组织报告内容，正文返回后将实时显示。");
     const timeline = screen.getByTestId("research-execution-timeline");
-    expect(timeline.compareDocumentPosition(previewStatus) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByTestId("research-live-notes")).toHaveTextContent("章节研究笔记");
+    expect(previewStatus.compareDocumentPosition(timeline) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
   it.each(["research", "report"] as const)("opens the saved report directly from the %s node", async initialNode => {
     vi.mocked(getResearchRuntime).mockResolvedValue({

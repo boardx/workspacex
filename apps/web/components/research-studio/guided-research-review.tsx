@@ -42,10 +42,10 @@ export function ResearchReview({ state }: {state: GuidedResearchRuntime}) {
   const visible = open ? rows.filter(({task, records}) => (!missing || !records.length) &&
     (!needle || [task.title, task.query, ...task.searchAttempts?.map(a => a.query) ?? [],
       ...records.flatMap(r => [r.title, r.verifiedExcerpt])].some(text => text?.toLowerCase().includes(needle)))) : [];
-  return <details className="rounded-xl border border-border bg-card p-4 text-sm" data-testid="research-evidence-review"
+  return <details className="break-words rounded-xl border border-border bg-card p-4 text-sm" data-testid="research-evidence-review"
     onToggle={event => toggle(event.currentTarget.open)}>
     <summary className="cursor-pointer font-semibold">{t("research.review.audit")} · {t("research.review.count")} {covered}/{rows.length}</summary>
-    {open && <><progress className="mt-3 w-full accent-primary" max={rows.length} value={covered} aria-label={t("research.review.count")} />
+    {open && <><progress className="mt-3 h-1 w-full overflow-hidden rounded-full [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:bg-primary" max={rows.length} value={covered} aria-label={t("research.review.count")} />
       <p className="my-2 text-muted-foreground">{t("research.review.partial")}</p>
       <div className="flex flex-wrap items-center gap-3"><input type="search" aria-label={t("research.review.find")} placeholder={t("research.review.find")}
         className="min-w-0 flex-1 rounded-md border bg-background p-2" value={term} onChange={event => search(event.target.value)}/>

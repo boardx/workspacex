@@ -133,12 +133,12 @@ export function GuidedResearchSixStepShell({
   const main = <ResearchLeaveGuard.Provider value={requestLeave}>{content}</ResearchLeaveGuard.Provider>;
   return (
     <div className="min-h-dvh min-w-0 bg-muted/20" data-testid="guided-research-six-step-shell" data-layout="deep-research-desktop" data-reference-layout="prototype-desktop">
-      <header ref={headerRef} className={workspace.header} data-testid="research-workspace-header">
-        <div className={workspace.brandBar}><div className={cn(workspace.width, "flex items-center gap-3")}><Search className="size-9 rounded-lg bg-primary p-2 text-primary-foreground" /><span className="text-xl font-bold">Deep Research</span>{current !== "import" && <span className="hidden rounded bg-muted px-3 py-1 text-sm text-muted-foreground sm:block">{t("research.shell.platform")}</span>}</div></div>
-        <div className={workspace.heading}>
-          {onBack && <WorkflowActionButton variant="outline" className="mb-4" data-testid="research-flow-back" icon={<ArrowLeft className="size-4" aria-hidden />} onClick={() => requestLeave(onBack)}>{t("research.shell.back")}</WorkflowActionButton>}
+      <header ref={headerRef} className={currentScreen === "report" ? "border-b bg-card" : workspace.header} data-testid="research-workspace-header">
+        <div className={cn(workspace.brandBar, currentScreen === "report" && "hidden")}><div className={cn(workspace.width, "flex items-center gap-3")}><Search className="size-9 rounded-lg bg-primary p-2 text-primary-foreground" /><span className="text-xl font-bold">Deep Research</span>{current !== "import" && <span className="hidden rounded bg-muted px-3 py-1 text-sm text-muted-foreground sm:block">{t("research.shell.platform")}</span>}</div></div>
+        <div className={cn(workspace.heading, currentScreen === "report" && "flex flex-wrap items-center gap-x-5 gap-y-2 py-2")}>
+          {onBack && <WorkflowActionButton variant="outline" className={currentScreen === "report" ? "shrink-0" : "mb-4"} data-testid="research-flow-back" icon={<ArrowLeft className="size-4" aria-hidden />} onClick={() => requestLeave(onBack)}>{t("research.shell.back")}</WorkflowActionButton>}
           <h1 className="min-w-0 break-words text-2xl font-bold tracking-tight">{researchName?.trim() || t("research.home.create")}</h1>
-          <nav aria-label={t("research.shell.steps")} data-testid="research-flow-progress" data-reference-variant="monochrome-stepper" className="mt-3 pb-3">
+          <nav aria-label={t("research.shell.steps")} data-testid="research-flow-progress" data-reference-variant="monochrome-stepper" className={currentScreen === "report" ? "min-w-0 basis-full lg:ml-auto lg:basis-1/2" : "mt-3 pb-3"}>
           <ol className={workspace.timeline}>
             {GUIDED_RESEARCH_STEPS.map((step, index) => {
               const unlocked = availableScreens.includes(step.id);

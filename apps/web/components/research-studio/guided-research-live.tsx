@@ -1,4 +1,5 @@
 "use client";
+import { ResearchLiveNotes } from "./research-live-notes";
 import { ResearchMethod, ResearchReview, ResearchDelivery } from "./guided-research-review";
 import { useBrowserTitle } from "@/components/system/browser-title";
 import { CreditFailureDetails } from "@/components/billing/credit-consumption-notice";
@@ -296,19 +297,21 @@ function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetr
     if ((!pending && (!state?.busy || (expired && !recovery))) || (!state?.busy && (state?.version ?? -1) >= commandVersion.current && pending)) return;
     let active = true;
     const minimumVersion = pending ? commandVersion.current : 0;
-    let inFlight = false;
+    let inFlight: AbortController | null = null;
     const timer = window.setInterval(() => {
       if (inFlight) return;
-      inFlight = true;
+      const controller = new AbortController();
+      inFlight = controller;
+      const timeout = window.setTimeout(() => controller.abort(), RECOVERY_READ_TIMEOUT_MS);
       const epoch = responseEpoch.current; const ticket = ++pollIssued.current;
       const baseline = snapshotRef.current;
       let incomingSourceCursor = sourceCursor.current;
       const read = baseline
-        ? getResearchRuntimeProgress(sessionId, baseline.reportStream, sourceCursor.current, baseline).then(async (update) => {
+        ? getResearchRuntimeProgress(sessionId, baseline.reportStream, sourceCursor.current, baseline, controller.signal).then(async (update) => {
           if ("research" in update && update.research) incomingSourceCursor = update.research.cursor;
           // The patch describes changes relative to this request, not a newer SSE snapshot.
           return mergeResearchProgress(baseline, update);
-        }) : getResearchRuntime(sessionId);
+        }) : getResearchRuntime(sessionId, controller.signal);
       read.then((next) => {
         const current = snapshotRef.current;
         if (!active || epoch !== responseEpoch.current || ticket < pollAccepted.current || next.version < minimumVersion || (current && (next.version < current.version || (next.version === current.version && !current.busy && next.busy)))) return;
@@ -351,9 +354,9 @@ function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetr
           if (target !== nodeRef.current) { nodeRef.current = target; setNode(target); }
           if (!retainEdit) setDraft(draftOf(next, target));
         }
-      }).catch(() => { /* Retry this read without replaying the command. */ }).finally(() => { inFlight = false; });
+      }).catch(() => { /* Retry this read without replaying the command. */ }).finally(() => { window.clearTimeout(timeout); inFlight = null; });
     }, 2000);
-    return () => { active = false; window.clearInterval(timer); };
+    return () => { active = false; inFlight?.abort(); window.clearInterval(timer); };
   }, [pending, state?.busy, state?.version, expired, recovery, sessionId]);
   const processing = pending || Boolean(state?.busy && !expired);
   const busy = processing || Boolean(recovery);
@@ -595,16 +598,27 @@ return <GuidedResearchSixStepShell researchName={guidedResearchHeading(state, re
       </div>
     </div></details>}
     {creditNotice && <CreditFailureDetails notice={creditNotice} />}
-    {!creditNotice && (error || (node === state.currentNode && state.errorCode)) && <p role="alert" className="text-12 text-destructive">{state.sourcePolicy?.mode === "materials" && state.errorCode === "RESEARCH_SOURCES_REQUIRED" ? "本次材料不足以支持研究结论。当前已保留材料范围，未联网补充；请补充可核验材料后继续。" : t(error ?? errors[state.errorCode!] ?? "research.error.previous")}</p>}
+    {!creditNotice && (error || ((node === state.currentNode || (reportVisible && state.currentNode === "research")) && state.errorCode)) && <p role="alert" className="text-12 text-destructive">{state.sourcePolicy?.mode === "materials" && state.errorCode === "RESEARCH_SOURCES_REQUIRED" ? "本次材料不足以支持研究结论。当前已保留材料范围，未联网补充；请补充可核验材料后继续。" : t(error ?? errors[state.errorCode!] ?? "research.error.previous")}</p>}
     {!readingReport && node !== "research" && state.legacyCheckpoint && <details className="rounded-lg border border-border bg-muted/30 px-4 py-3 text-12 text-muted-foreground"><summary>{t("research.legacy.heading")}</summary><p className="mt-2">{t("research.legacy.status", { status: t(state.legacyCheckpoint.status === "completed" ? "ui.completed" : "ui.inProgress") })}</p><p>{t("research.legacy.topic", { topic: state.legacyCheckpoint.brief.topic })}</p><ul>{state.legacyCheckpoint.directions.versions.at(-1)?.items.map((item) => <li key={item.id}>{item.title}：{item.description}</li>)}</ul><ul>{state.legacyCheckpoint.outline.versions.at(-1)?.items.map((item) => <li key={item.id}>{item.title}：{item.questions.join("；")}</li>)}</ul></details>}
     {expired && !recovery && !error && !state.errorCode && <p role="alert" className="text-12 text-destructive">{t("research.live.interrupted")}</p>}
         {reportVisible && !processing && !readingReport && <GuidedResearchEvidenceWarning state={state} />}
         {waiting && viewedNode === "research" && state.currentNode === "research" && <p role="status" data-testid="research-step-loading" aria-live="polite" className="flex items-center gap-2 text-muted-foreground"><Loader2 className="size-4 animate-spin" aria-hidden />{t("research.loading.research.title")}</p>}
-        {reportVisible && <ResearchReview key={state.sessionId} state={state} />}
+        {publishedReport && !waiting && <ResearchReview key={state.sessionId} state={state} />}
         {node === "report" && publishedReport && state.completed && reportDocument && !reportDocument.unresolvedReferences && !busy && !markdownDirty && !chaptersOpen && !state.proposal && <ResearchDelivery report={reportDocument} />}
-        {reportVisible && !(publishedReport && !waiting) && <GuidedResearchExecutionTimeline state={state} interrupted={expired} />}
+        {reportVisible && !(publishedReport && !waiting) && <>
+          {resumeReport && !waiting && !readingReport && (!state.reportDraft || node === "research") && reportActions}
+          <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_21rem]">
+            <div className="min-w-0 space-y-4">
+              {!hasRenderableReportPreview && !displayReport && <ResearchLiveNotes state={state} />}
         {reportVisible && !displayReport && <GuidedResearchQualityDraft state={state} actions={reportCommandActions} moreActions={reportAssistantMenuAction} onRegenerate={() => void run("generate_report", { node: "report" })} />}
         {reportVisible && !state.report && !state.reportDraft && (state.reportStream || (!state.report && state.reportCheckpoint)) && <GuidedResearchReportPreview state={state} interrupted={expired || state.controlStatus === "paused"} moreActions={showReportRecoveryActions ? undefined : reportAssistantMenuAction} onRegenerate={() => void run("generate_report", { node: "report" })} />}
+            </div>
+            <aside className="min-w-0 space-y-3 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto">
+              <GuidedResearchExecutionTimeline state={state} interrupted={expired || state.errorCode === "RESEARCH_EXECUTION_INTERRUPTED"} compact />
+              <ResearchReview key={state.sessionId} state={state} />
+            </aside>
+          </div>
+        </>}
 
         {waiting && viewedNode !== "research" ? (reportVisible && (state.reportTimeline?.length || state.reportStream || (!state.report && state.reportCheckpoint)) ? null : <ResearchLoading node={viewedNode} />) : <>
         {pending && chaptersOpen && <p role="status">{t("research.live.preparingChapters")}</p>}
@@ -637,7 +651,7 @@ return <GuidedResearchSixStepShell researchName={guidedResearchHeading(state, re
 
         </>}
         {viewedNode === "report" && !chaptersOpen && <GuidedResearchReportHistory state={state} />}
-        {reportVisible && !readingReport && !waiting && (!state.reportDraft || node === "research") && reportActions}
+        {reportVisible && (!resumeReport || publishedReport) && !readingReport && !waiting && (!state.reportDraft || node === "research") && reportActions}
         {!reportVisible && node !== "research" && !chaptersOpen && !waiting && !recovery && (state.errorCode || expired) && <div className="flex justify-end"><Button variant="primary" loading={busy} disabled={busy} onClick={() => void run("retry")}>{t("research.live.retry")}</Button></div>}
       </div>
     </GuidedResearchStepLayout>

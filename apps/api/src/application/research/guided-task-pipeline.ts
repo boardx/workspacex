@@ -313,7 +313,9 @@ export async function executeTaskPipeline(state: ResearchRuntime, persist: Runti
         || task.searchAttempts?.some(attempt => attempt.status === "running")))) return;
     } else {
       const first = earlyWork.get(earlySections[0]!.id);
-      if (!first || first.settled) return;
+      // A fast first chapter must not prevent overlap with a slow third section.
+      if (!first || (first.settled && !ordered.some(task => task.sectionId !== sectionId &&
+        (task.status === "pending" || task.status === "running")))) return;
     }
     const work = { settled: false, promise: sectionReady(sectionId, commit, signal).catch(stop) };
     earlyWork.set(sectionId, work);

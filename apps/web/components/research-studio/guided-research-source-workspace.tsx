@@ -9,7 +9,7 @@ export function GuidedResearchSourceWorkspace({ state, actions }: {
   state: GuidedResearchRuntime;
   actions: React.ReactNode;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [focused, setFocused] = React.useState<string | null>(null);
   const [expanded, setExpanded] = React.useState<string | null>(null);
   const [filterQuery, setFilterQuery] = React.useState("");
@@ -43,13 +43,13 @@ export function GuidedResearchSourceWorkspace({ state, actions }: {
           {urls.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground" data-testid="research-source-insights-bar">
               <span className="rounded-full bg-muted px-2.5 py-0.5 font-medium text-foreground">
-                {insights.activeCount} sources
+                {insights.activeCount} {locale.startsWith("zh") ? "个来源" : "sources"}
               </span>
               <span className="rounded-full bg-muted px-2.5 py-0.5">
-                {insights.fullTextVerifiedCount} full-text verified
+                {insights.fullTextVerifiedCount} {locale.startsWith("zh") ? "份已核验全文" : "full-text verified"}
               </span>
               <span className="rounded-full bg-muted px-2.5 py-0.5">
-                {insights.uniqueDomainCount} domains
+                {insights.uniqueDomainCount} {locale.startsWith("zh") ? "个域名" : "domains"}
               </span>
             </div>
           )}
@@ -60,8 +60,8 @@ export function GuidedResearchSourceWorkspace({ state, actions }: {
               type="search"
               value={filterQuery}
               onChange={(event) => setFilterQuery(event.target.value)}
-              placeholder="Filter sources by title, domain, or keyword..."
-              aria-label="Filter research sources"
+              placeholder={locale.startsWith("zh") ? "按标题、域名或关键词查找" : "Filter sources by title, domain, or keyword..."}
+              aria-label={locale.startsWith("zh") ? "筛选研究资料" : "Filter research sources"}
               data-testid="research-source-filter-input"
               className="w-full rounded-md border border-border bg-background px-3 py-1.5 text-sm placeholder:text-muted-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
             />
@@ -96,7 +96,7 @@ export function GuidedResearchSourceWorkspace({ state, actions }: {
                   data-testid={`research-source-badge-${source.id}`}
                   className={`rounded px-1.5 py-0.5 text-11 font-medium ${hasFullText ? "bg-muted text-success" : "bg-muted text-warning"}`}
                 >
-                  {hasFullText ? "Full-text verified" : "Snippet only"}
+                  {locale.startsWith("zh") ? (hasFullText ? "已核验全文" : "仅摘要") : hasFullText ? "Full-text verified" : "Snippet only"}
                 </span>
                 <a
                   href={source.url}

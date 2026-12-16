@@ -159,7 +159,7 @@ export async function executeResearchRuntime(input: GuidedResearchRuntimeCommand
 }
 
 export type ResearchRuntimeProgress = z.infer<typeof research.GuidedResearchRuntimeProgress>;
-export async function getResearchRuntimeProgress(sessionId: string, stream?: GuidedResearchRuntime["reportStream"], sourceCursor?: string, baseline?: GuidedResearchRuntime): Promise<ResearchRuntimeProgress | RuntimePatch> {
+export async function getResearchRuntimeProgress(sessionId: string, stream?: GuidedResearchRuntime["reportStream"], sourceCursor?: string, baseline?: GuidedResearchRuntime, signal?: AbortSignal): Promise<ResearchRuntimeProgress | RuntimePatch> {
   const op = research.operations.getGuidedResearchRuntimeProgress;
   const digest = stream ? Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(stream.text)))).map((byte) => byte.toString(16).padStart(2, "0")).join("") : "";
   const query = new URLSearchParams(stream ? { requestId: stream.requestId, offset: String(stream.text.length), digest } : {});
@@ -169,7 +169,7 @@ export async function getResearchRuntimeProgress(sessionId: string, stream?: Gui
     query.set("knownFields", JSON.stringify(await researchFieldFingerprints(baseline)));
     query.set("compactSources", "true");
   }
-  return op.out.parse(await apiRequest(`${op.path.replace(":sessionId", encodeURIComponent(sessionId))}?${query}`));
+  return op.out.parse(await apiRequest(`${op.path.replace(":sessionId", encodeURIComponent(sessionId))}?${query}`, {signal}));
 }
 export function mergeResearchProgress(current: GuidedResearchRuntime, update: ResearchRuntimeProgress | RuntimePatch): GuidedResearchRuntime {
   if ("type" in update) return mergeResearchDelta(current, update);
