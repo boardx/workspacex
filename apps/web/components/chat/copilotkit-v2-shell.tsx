@@ -261,10 +261,17 @@ export function CopilotKitV2Shell({
 }): JSX.Element {
   const { locale, t } = useI18n();
   const router = useRouter();
-  const threadHref = React.useCallback((id: string | null) => threadPath ? threadPath(id) : workbenchThreadPath(id, projectId), [threadPath, projectId]);
   const { session } = useSession();
   const bearer = session?.sessionToken ?? null;
   const isGuestLocal = isGuestLocalSession(bearer);
+  const threadHref = React.useCallback(
+    (id: string | null) => {
+      const base = threadPath ? threadPath(id) : workbenchThreadPath(id, projectId);
+      if (!isGuestLocal || base.includes("guest=1")) return base;
+      return `${base}${base.includes("?") ? "&" : "?"}guest=1`;
+    },
+    [threadPath, projectId, isGuestLocal],
+  );
   /**
    * issue #2075（TW-P2-6）搜索 —— **#3356 起改成服务端查询**。
    *

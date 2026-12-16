@@ -232,9 +232,11 @@ export function AidtStudioFrame({
 
   const sessionCtx = useOptionalSession();
   const isAuthStatus = sessionCtx?.status === "authenticated";
-  const sessionToken = isAuthStatus ? sessionCtx.session?.sessionToken?.trim() || null : null;
-  const orgId = isAuthStatus ? sessionCtx.session?.currentOrgId?.trim() || null : null;
-  const sessionUserId = isAuthStatus ? sessionCtx.session?.userId?.trim() || null : null;
+  const rawSessionToken = isAuthStatus ? sessionCtx.session?.sessionToken?.trim() || null : null;
+  const isGuestSession = rawSessionToken === "guest-local-offline";
+  const sessionToken = isGuestSession ? null : rawSessionToken;
+  const orgId = isAuthStatus && !isGuestSession ? sessionCtx.session?.currentOrgId?.trim() || null : null;
+  const sessionUserId = isAuthStatus && !isGuestSession ? sessionCtx.session?.userId?.trim() || null : null;
   const actorUserId = sessionUserId ?? "local-guest";
   const isAuthenticated = Boolean(sessionToken && orgId);
 

@@ -87,13 +87,13 @@ export function ThreadMeta({ card }: { card: ThreadCard }) {
       <span data-testid="chat-task-workbench-thread-status" data-status={card.status}>
         {t(THREAD_STATUS_LABEL[card.status])}
       </span>
-      {card.artifactCount > 0 ? (
+      {(card.artifactCount ?? 0) > 0 ? (
         <span data-testid="chat-task-workbench-thread-artifact-count">
           · {t("chatEntry.artifacts", { count: card.artifactCount })}
         </span>
       ) : null}
       <span> · {shortTime(card.lastActivityAt)}</span>
-      {card.badges.map((badge) => (
+      {(card.badges ?? []).map((badge) => (
         <span key={badge}> · {t(THREAD_BADGE_TEXT[badge])}</span>
       ))}
     </span>
