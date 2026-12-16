@@ -17,17 +17,13 @@ import {
   XCircle,
 } from "lucide-react";
 import {
-  ENTRY_MODE_LABELS,
-  PLATFORM_TARGET_LABELS,
   PlatformTargetSchema,
-  RESOLVED_STATUS_LABELS,
-  SUPPORT_TIER_LABELS,
-  VERIFICATION_STATUS_LABELS,
   inferDefaultPlatformForEntryMode,
   resolvePlatformCapabilities,
   summarizePlatformCapabilities,
 } from "@repo/contracts/cross-platform-capability-matrix";
 import type {
+  CapabilityResolutionReasonCode,
   CapabilitySupportTier,
   CapabilityVerificationStatus,
   CrossPlatformEntryMode,
@@ -35,42 +31,105 @@ import type {
   PlatformRuntimeEnv,
   PlatformTarget,
   ResolvedCapabilityStatus,
+  ResolvedPlatformCapability,
 } from "@repo/contracts/cross-platform-capability-matrix";
 import { detectClientPlatform } from "@/lib/desktop-update";
+import { useI18n } from "@/lib/i18n/provider";
+import type { MessageKey, MessageParams } from "@/lib/i18n/messages";
 import { cn } from "@/lib/utils";
 
-const CAPABILITY_FRIENDLY_NAMES: Readonly<Record<PlatformCapabilityId, string>> = {
-  skills: "技能（Skills）",
-  mcp: "MCP 工具连接",
-  "digital-experts": "数字专家（Digital Experts）",
-  "aidt-7step": "AIDT 7 步创新工作流",
-  "local-models-8": "本地 8 款模型",
-  "cloud-models-abcd": "云端显式路由（A/B/C/D 策略）",
-  "cloud-sync": "云端同步",
+const CAPABILITY_NAME_KEYS: Readonly<Record<PlatformCapabilityId, MessageKey>> = {
+  skills: "shell.capDrawer.capName.skills",
+  mcp: "shell.capDrawer.capName.mcp",
+  "digital-experts": "shell.capDrawer.capName.digital-experts",
+  "aidt-7step": "shell.capDrawer.capName.aidt-7step",
+  "local-models-8": "shell.capDrawer.capName.local-models-8",
+  "cloud-models-abcd": "shell.capDrawer.capName.cloud-models-abcd",
+  "cloud-sync": "shell.capDrawer.capName.cloud-sync",
 };
 
-const SUPPORT_MODE_EXPLANATIONS: Readonly<Record<CapabilitySupportTier, string>> = {
-  "offline-native": "真正离线可用：无需联网即可在本机完整运行，数据不离开这台电脑",
-  "requires-local-api": "需连接本机服务：依赖桌面客户端自带的本地服务，绝不悄悄发往云端",
-  "requires-cloud-service": "需连接云端服务：需保持联网并经本人登录或明确授权后才调用云端",
-  "degraded-fallback": "离线优雅降级：断网或未登录时先安全保存在本机，恢复连接后自动同步",
-  "not-implemented": "当前端不支持：网页浏览器无法直接运行本机模型，请切换至桌面客户端",
+const PLATFORM_LABEL_KEYS: Readonly<Record<PlatformTarget, MessageKey>> = {
+  "macos-desktop": "shell.capDrawer.platform.macos-desktop",
+  "windows-desktop": "shell.capDrawer.platform.windows-desktop",
+  "browser-web": "shell.capDrawer.platform.browser-web",
 };
 
-const RUNTIME_DEPENDENCY_LABELS: Readonly<Record<string, string>> = {
-  "apps/api": "桌面本机服务",
-  pglite: "本机离线数据存储",
-  "skill-sandbox": "技能安全运行环境",
-  "mcp-bridge": "本机工具连接服务",
-  "mcp-gateway": "云端工具连接服务",
-  ollama: "本机模型运行服务",
-  "aidt-engine": "AIDT 本机工作流服务",
-  "local-model-store": "本机 8 款模型库",
-  "cloud-api": "云端在线服务",
-  "cloud-auth-session": "账号登录与本人授权",
-  "local-sync-queue": "本机离线暂存队列",
-  "desktop-host": "桌面客户端环境",
+const ENTRY_MODE_LABEL_KEYS: Readonly<Record<CrossPlatformEntryMode, MessageKey>> = {
+  "browser-cloud": "shell.capDrawer.entryMode.browser-cloud",
+  "desktop-local": "shell.capDrawer.entryMode.desktop-local",
+  "desktop-hybrid": "shell.capDrawer.entryMode.desktop-hybrid",
+  "embedded-aidt": "shell.capDrawer.entryMode.embedded-aidt",
+  "standalone-aidt": "shell.capDrawer.entryMode.standalone-aidt",
 };
+
+const SUPPORT_TIER_LABEL_KEYS: Readonly<Record<CapabilitySupportTier, MessageKey>> = {
+  "offline-native": "shell.capDrawer.tier.offline-native",
+  "requires-local-api": "shell.capDrawer.tier.requires-local-api",
+  "requires-cloud-service": "shell.capDrawer.tier.requires-cloud-service",
+  "degraded-fallback": "shell.capDrawer.tier.degraded-fallback",
+  "not-implemented": "shell.capDrawer.tier.not-implemented",
+};
+
+const VERIFICATION_LABEL_KEYS: Readonly<Record<CapabilityVerificationStatus, MessageKey>> = {
+  "synthetic-only": "shell.capDrawer.verification.synthetic-only",
+  "untested-no-windows-host": "shell.capDrawer.verification.untested-no-windows-host",
+  "untested-gui-blocked": "shell.capDrawer.verification.untested-gui-blocked",
+};
+
+const RESOLVED_STATUS_LABEL_KEYS: Readonly<Record<ResolvedCapabilityStatus, MessageKey>> = {
+  available: "shell.capDrawer.status.available",
+  degraded: "shell.capDrawer.status.degraded",
+  unavailable: "shell.capDrawer.status.unavailable",
+};
+
+const SUPPORT_MODE_EXPLAIN_KEYS: Readonly<Record<CapabilitySupportTier, MessageKey>> = {
+  "offline-native": "shell.capDrawer.modeExplain.offline-native",
+  "requires-local-api": "shell.capDrawer.modeExplain.requires-local-api",
+  "requires-cloud-service": "shell.capDrawer.modeExplain.requires-cloud-service",
+  "degraded-fallback": "shell.capDrawer.modeExplain.degraded-fallback",
+  "not-implemented": "shell.capDrawer.modeExplain.not-implemented",
+};
+
+const RUNTIME_DEPENDENCY_KEYS: Readonly<Record<string, MessageKey | undefined>> = {
+  "apps/api": "shell.capDrawer.dep.apps/api",
+  pglite: "shell.capDrawer.dep.pglite",
+  "skill-sandbox": "shell.capDrawer.dep.skill-sandbox",
+  "mcp-bridge": "shell.capDrawer.dep.mcp-bridge",
+  "mcp-gateway": "shell.capDrawer.dep.mcp-gateway",
+  ollama: "shell.capDrawer.dep.ollama",
+  "aidt-engine": "shell.capDrawer.dep.aidt-engine",
+  "local-model-store": "shell.capDrawer.dep.local-model-store",
+  "cloud-api": "shell.capDrawer.dep.cloud-api",
+  "cloud-auth-session": "shell.capDrawer.dep.cloud-auth-session",
+  "local-sync-queue": "shell.capDrawer.dep.local-sync-queue",
+  "desktop-host": "shell.capDrawer.dep.desktop-host",
+};
+
+const SHARED_HINT_REASON_KEYS: Readonly<Partial<Record<CapabilityResolutionReasonCode, MessageKey>>> = {
+  READY_OFFLINE_NATIVE: "shell.capDrawer.hintReason.READY_OFFLINE_NATIVE",
+  READY_LOCAL_API: "shell.capDrawer.hintReason.READY_LOCAL_API",
+  READY_CLOUD_SERVICE: "shell.capDrawer.hintReason.READY_CLOUD_SERVICE",
+  READY_CLOUD_SYNC: "shell.capDrawer.hintReason.READY_CLOUD_SYNC",
+  LOCAL_MODELS_NOT_READY_CLOUD_EXPLICIT_ONLY:
+    "shell.capDrawer.hintReason.LOCAL_MODELS_NOT_READY_CLOUD_EXPLICIT_ONLY",
+  OFFLINE_LOCAL_ONLY_DEGRADED: "shell.capDrawer.hintReason.OFFLINE_LOCAL_ONLY_DEGRADED",
+};
+
+function localizeCapabilityUserHint(
+  item: ResolvedPlatformCapability,
+  locale: "zh-CN" | "en",
+  t: (key: MessageKey, params?: MessageParams) => string,
+): string {
+  if (locale !== "en") {
+    return item.userHint;
+  }
+  const sharedKey = SHARED_HINT_REASON_KEYS[item.reasonCode];
+  if (sharedKey) {
+    return t(sharedKey);
+  }
+  const cellKey = `shell.capDrawer.cellHint.${item.platform}.${item.capability}` as MessageKey;
+  return t(cellKey);
+}
 
 /** Fail-closed default environment when caller does not supply live runtime probes. */
 const FAIL_CLOSED_DEFAULT_ENV: PlatformRuntimeEnv = {
@@ -177,6 +236,7 @@ export function CrossPlatformCapabilityDrawer({
   showTrigger = true,
   className,
 }: CrossPlatformCapabilityDrawerProps): React.ReactElement {
+  const { t, locale } = useI18n();
   const detectedDesktopOs = detectClientPlatform() === "windows" ? "windows" : "macos";
   const initialPlatform: PlatformTarget =
     platform ??
@@ -241,12 +301,12 @@ export function CrossPlatformCapabilityDrawer({
           )}
         >
           <PlatformIcon platform={selectedPlatform} />
-          <span>能力状态</span>
-          <span data-testid="capability-trigger-summary" className="font-mono text-[11px] opacity-85">
+          <span>{t("shell.capDrawer.triggerLabel")}</span>
+          <span data-testid="capability-trigger-summary" className="font-mono text-11 opacity-85">
             {summary.available}/{summary.total}
-            {summary.degraded > 0 ? ` · ${summary.degraded} 降级` : ""}
-            {summary.unavailable > 0 ? ` · ${summary.unavailable} 不可用` : ""}
-            {summary.untestedWindowsCount > 0 ? " · Win 未实机验证" : ""}
+            {summary.degraded > 0 ? t("shell.capDrawer.triggerDegraded", { count: summary.degraded }) : ""}
+            {summary.unavailable > 0 ? t("shell.capDrawer.triggerUnavailable", { count: summary.unavailable }) : ""}
+            {summary.untestedWindowsCount > 0 ? t("shell.capDrawer.triggerWinUntested") : ""}
           </span>
         </button>
       )}
@@ -256,7 +316,7 @@ export function CrossPlatformCapabilityDrawer({
           id="cross-platform-capability-drawer-panel"
           role="dialog"
           aria-modal="true"
-          aria-label="跨平台能力状态抽屉"
+          aria-label={t("shell.capDrawer.dialogAria")}
           data-testid="cross-platform-capability-drawer"
           data-platform={selectedPlatform}
           data-entry-mode={entryMode ?? "unspecified"}
@@ -266,32 +326,36 @@ export function CrossPlatformCapabilityDrawer({
           <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-3">
             <div className="min-w-0 space-y-1">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-sm font-semibold">跨平台能力状态矩阵</h2>
+                <h2 className="text-sm font-semibold">{t("shell.capDrawer.heading")}</h2>
                 <span
                   data-testid="capability-active-platform-badge"
-                  className="inline-flex items-center gap-1 rounded border border-border bg-muted px-1.5 py-0.5 text-[11px] font-medium"
+                  className="inline-flex items-center gap-1 rounded border border-border bg-muted px-1.5 py-0.5 text-11 font-medium"
                 >
                   <PlatformIcon platform={selectedPlatform} />
-                  {PLATFORM_TARGET_LABELS[selectedPlatform]}
+                  {t(PLATFORM_LABEL_KEYS[selectedPlatform])}
                 </span>
                 {entryMode && (
                   <span
                     data-testid="capability-entry-mode-badge"
-                    className="inline-flex items-center rounded border border-border bg-muted/60 px-1.5 py-0.5 text-[11px] text-muted-foreground"
+                    className="inline-flex items-center rounded border border-border bg-muted/60 px-1.5 py-0.5 text-11 text-muted-foreground"
                   >
-                    {ENTRY_MODE_LABELS[entryMode]}
+                    {t(ENTRY_MODE_LABEL_KEYS[entryMode])}
                   </span>
                 )}
               </div>
               <p data-testid="capability-drawer-summary" className="text-xs text-muted-foreground">
-                共 {summary.total} 项能力：可用 {summary.available} · 降级 {summary.degraded} · 不可用{" "}
-                {summary.unavailable}
+                {t("shell.capDrawer.summary", {
+                  total: summary.total,
+                  available: summary.available,
+                  degraded: summary.degraded,
+                  unavailable: summary.unavailable,
+                })}
               </p>
             </div>
             <button
               type="button"
               data-testid="capability-drawer-close"
-              aria-label="关闭能力状态抽屉"
+              aria-label={t("shell.capDrawer.closeAria")}
               onClick={() => setOpen(false)}
               className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             >
@@ -303,7 +367,7 @@ export function CrossPlatformCapabilityDrawer({
           {allowPlatformSwitch && (
             <div
               role="tablist"
-              aria-label="切换查看平台"
+              aria-label={t("shell.capDrawer.tabsAria")}
               className="flex items-center gap-1 border-b border-border bg-muted/30 px-4 py-2"
             >
               {PlatformTargetSchema.options.map((target) => {
@@ -324,7 +388,7 @@ export function CrossPlatformCapabilityDrawer({
                     )}
                   >
                     <PlatformIcon platform={target} />
-                    <span>{PLATFORM_TARGET_LABELS[target]}</span>
+                    <span>{t(PLATFORM_LABEL_KEYS[target])}</span>
                   </button>
                 );
               })}
@@ -334,47 +398,64 @@ export function CrossPlatformCapabilityDrawer({
           {/* Live Runtime Environment Probes */}
           <div
             data-testid="capability-runtime-env-strip"
-            className="grid grid-cols-2 gap-2 border-b border-border bg-muted/20 px-4 py-2.5 text-[11px] sm:grid-cols-4"
+            className="grid grid-cols-2 gap-2 border-b border-border bg-muted/20 px-4 py-2.5 text-11 sm:grid-cols-4"
           >
             <div className="flex items-center gap-1.5" data-testid="env-probe-online">
               <Cloud aria-hidden className="h-3.5 w-3.5 shrink-0 opacity-75" />
-              <span>网络：{env.online ? "在线" : "离线"}</span>
+              <span>
+                {env.online ? t("shell.capDrawer.probe.online") : t("shell.capDrawer.probe.offline")}
+              </span>
             </div>
             <div className="flex items-center gap-1.5" data-testid="env-probe-local-api">
               <Server aria-hidden className="h-3.5 w-3.5 shrink-0 opacity-75" />
-              <span>本机服务：{env.localApiReady ? "就绪" : "未启动"}</span>
+              <span>
+                {env.localApiReady
+                  ? t("shell.capDrawer.probe.localApiReady")
+                  : t("shell.capDrawer.probe.localApiStopped")}
+              </span>
             </div>
             <div className="flex items-center gap-1.5" data-testid="env-probe-local-models">
               <Cpu aria-hidden className="h-3.5 w-3.5 shrink-0 opacity-75" />
-              <span>本地模型：{env.localModelsReady ? "就绪" : "未就绪"}</span>
+              <span>
+                {env.localModelsReady
+                  ? t("shell.capDrawer.probe.localModelsReady")
+                  : t("shell.capDrawer.probe.localModelsNotReady")}
+              </span>
             </div>
             <div className="flex items-center gap-1.5" data-testid="env-probe-cloud-auth">
               <ShieldAlert aria-hidden className="h-3.5 w-3.5 shrink-0 opacity-75" />
-              <span>云端授权：{env.cloudAuthorized ? "已授权" : "未授权"}</span>
+              <span>
+                {env.cloudAuthorized
+                  ? t("shell.capDrawer.probe.cloudAuthorized")
+                  : t("shell.capDrawer.probe.cloudUnauthorized")}
+              </span>
             </div>
           </div>
 
-          {/* Plain-language 3-mode distinction strip (Offline vs Service Connection vs Graceful Degradation) */}
+          {/* Plain-language 3-mode distinction strip */}
           <div
             data-testid="capability-mode-legend"
-            className="grid grid-cols-1 gap-1.5 border-b border-border bg-muted/10 px-4 py-2 text-[11px] text-muted-foreground sm:grid-cols-3"
+            className="grid grid-cols-1 gap-1.5 border-b border-border bg-muted/10 px-4 py-2 text-11 text-muted-foreground sm:grid-cols-3"
           >
             <div data-testid="mode-pill-offline-native" className="flex items-start gap-1.5">
               <HardDrive aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
               <span>
-                <strong className="text-foreground">真正离线可用</strong>：断网照常运行，数据留在本机
+                <strong className="text-foreground">{t("shell.capDrawer.legend.offlineTitle")}</strong>
+                {t("shell.capDrawer.legend.offlineDesc")}
               </span>
             </div>
             <div data-testid="mode-pill-service-connection" className="flex items-start gap-1.5">
               <Server aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0 text-foreground" />
               <span>
-                <strong className="text-foreground">需连接服务</strong>：需启动本机服务或联网显式授权
+                <strong className="text-foreground">{t("shell.capDrawer.legend.serviceTitle")}</strong>
+                {t("shell.capDrawer.legend.serviceDesc")}
               </span>
             </div>
             <div data-testid="mode-pill-graceful-degradation" className="flex items-start gap-1.5">
               <WifiOff aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" />
               <span>
-                <strong className="text-foreground">离线优雅降级</strong>：断网本地暂存，恢复后自动续传
+                <strong className="text-foreground">{t("shell.capDrawer.legend.degradedTitle")}</strong>
+                {t("shell.capDrawer.legend.degradedDesc")}
               </span>
             </div>
           </div>
@@ -388,10 +469,9 @@ export function CrossPlatformCapabilityDrawer({
             >
               <AlertTriangle aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
               <div>
-                <p className="font-semibold">Windows 未实机验证（untested-no-windows-host）</p>
+                <p className="font-semibold">{t("shell.capDrawer.winUntestedTitle")}</p>
                 <p className="mt-0.5 opacity-90">
-                  当前矩阵中 {summary.untestedWindowsCount} 项 Windows 桌面端能力仅完成契约与合成测试，尚未在真实
-                  Windows 宿主机完成打包与端到端验收。
+                  {t("shell.capDrawer.winUntestedBody", { count: summary.untestedWindowsCount })}
                 </p>
               </div>
             </div>
@@ -413,21 +493,21 @@ export function CrossPlatformCapabilityDrawer({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <span className="text-xs font-semibold">
-                        {CAPABILITY_FRIENDLY_NAMES[item.capability] ?? item.label}
+                        {t(CAPABILITY_NAME_KEYS[item.capability])}
                       </span>
-                      <code className="rounded bg-muted px-1 py-0.5 text-[10px] text-muted-foreground">
+                      <code className="rounded bg-muted px-1 py-0.5 text-10 text-muted-foreground">
                         {item.entryRoute}
                       </code>
                     </div>
                     <span
                       data-testid={`capability-status-badge-${item.capability}`}
                       className={cn(
-                        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium",
+                        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-11 font-medium",
                         statusBadgeStyle(item.status),
                       )}
                     >
                       <StatusIcon status={item.status} />
-                      {RESOLVED_STATUS_LABELS[item.status]}
+                      {t(RESOLVED_STATUS_LABEL_KEYS[item.status])}
                     </span>
                   </div>
 
@@ -436,25 +516,25 @@ export function CrossPlatformCapabilityDrawer({
                     <span
                       data-testid={`capability-tier-badge-${item.capability}`}
                       className={cn(
-                        "inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium",
+                        "inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-10 font-medium",
                         tierBadgeStyle(item.supportTier),
                       )}
                     >
                       <TierIcon tier={item.supportTier} />
-                      {SUPPORT_TIER_LABELS[item.supportTier]}
+                      {t(SUPPORT_TIER_LABEL_KEYS[item.supportTier])}
                     </span>
                     <span
                       data-testid={`capability-verification-badge-${item.capability}`}
                       className={cn(
-                        "inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-medium",
+                        "inline-flex items-center rounded border px-1.5 py-0.5 text-10 font-medium",
                         verificationBadgeStyle(item.verificationStatus),
                       )}
                     >
-                      {VERIFICATION_STATUS_LABELS[item.verificationStatus]}
+                      {t(VERIFICATION_LABEL_KEYS[item.verificationStatus])}
                     </span>
                     <span
                       data-testid={`capability-reason-code-${item.capability}`}
-                      className="rounded bg-muted/70 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground"
+                      className="rounded bg-muted/70 px-1.5 py-0.5 font-mono text-10 text-muted-foreground"
                     >
                       {item.reasonCode}
                     </span>
@@ -463,9 +543,9 @@ export function CrossPlatformCapabilityDrawer({
                   {/* Plain-language support mode distinction */}
                   <p
                     data-testid={`capability-mode-summary-${item.capability}`}
-                    className="mt-2 text-[11px] font-medium text-foreground/85"
+                    className="mt-2 text-11 font-medium text-foreground/85"
                   >
-                    {SUPPORT_MODE_EXPLANATIONS[item.supportTier]}
+                    {t(SUPPORT_MODE_EXPLAIN_KEYS[item.supportTier])}
                   </p>
 
                   {/* Actionable User Guidance */}
@@ -473,21 +553,24 @@ export function CrossPlatformCapabilityDrawer({
                     data-testid={`capability-user-hint-${item.capability}`}
                     className="mt-1 text-xs leading-relaxed text-muted-foreground"
                   >
-                    {item.userHint}
+                    {localizeCapabilityUserHint(item, locale, t)}
                   </p>
 
                   {/* Runtime Conditions (plain language, no internal repo paths) */}
-                  <div className="mt-2 flex flex-wrap items-center gap-1 text-[10px] text-muted-foreground">
-                    <span className="font-medium">运行条件：</span>
-                    {item.runtimeDependencies.map((dep) => (
-                      <span
-                        key={dep}
-                        data-dep={dep}
-                        className="rounded border border-border/70 bg-muted/40 px-1.5 py-0.5"
-                      >
-                        {RUNTIME_DEPENDENCY_LABELS[dep] ?? dep}
-                      </span>
-                    ))}
+                  <div className="mt-2 flex flex-wrap items-center gap-1 text-10 text-muted-foreground">
+                    <span className="font-medium">{t("shell.capDrawer.requirementsPrefix")}</span>
+                    {item.runtimeDependencies.map((dep) => {
+                      const depKey = RUNTIME_DEPENDENCY_KEYS[dep];
+                      return (
+                        <span
+                          key={dep}
+                          data-dep={dep}
+                          className="rounded border border-border/70 bg-muted/40 px-1.5 py-0.5"
+                        >
+                          {depKey ? t(depKey) : dep}
+                        </span>
+                      );
+                    })}
                   </div>
                 </li>
               ))}

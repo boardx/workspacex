@@ -9,7 +9,7 @@ import { reportClientError } from "@/lib/report-client-error";
  * 在这里被接住，而不是让整个页面白屏且什么都不上报。
  *
  * ⚠ `useEffect` 里上报，不在渲染体里：上报是一次副作用，且只在这个错误
- *   **第一次**被这个边界接住时发生一次，不随重渲染重复触发。
+ *   第一次被这个边界接住时发生一次，不随重渲染重复触发。
  * ⚠ `reportClientError` 本身不抛出、不阻塞（见该文件头）——这层不需要,
  *   也不应该等它。
  */
@@ -20,17 +20,16 @@ export default function ErrorBoundary({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
-  const { locale } = useI18n();
-  const copy = (zh: string, en: string) => locale === "en" ? en : zh;
+  const { t } = useI18n();
   React.useEffect(() => {
     reportClientError(error);
   }, [error]);
 
   return (
     <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 p-6 text-center">
-      <p className="text-14 font-medium">{copy("页面出了点问题", "Something went wrong")}</p>
+      <p className="text-14 font-medium">{t("shell.errorBoundary.title")}</p>
       <p className="max-w-md text-12 text-muted-foreground">
-        {copy("这个错误已经被自动记录，我们会去看。你可以重试，或者刷新页面。", "This error was recorded automatically. Try again or refresh the page.")}
+        {t("shell.errorBoundary.description")}
       </p>
       <Button
         size="sm"
@@ -39,7 +38,7 @@ export default function ErrorBoundary({
         className="mt-1"
         data-testid="app-error-boundary-retry"
       >
-        {copy("重试", "Try again")}
+        {t("shell.errorBoundary.retry")}
       </Button>
     </div>
   );

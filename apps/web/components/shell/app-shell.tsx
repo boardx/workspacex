@@ -110,7 +110,7 @@ function SessionAppShell({
   /** Canvas workspace: retain session gating while removing navigation chrome. */
   fullscreen?: boolean;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const router = useRouter();
 
   // ⚠ 画布模板后台管理刷新掉回根目录一案：这里此前是 `router.replace("/login")`，
@@ -146,10 +146,21 @@ function SessionAppShell({
       setGuestMode(false);
       router.replace("/login");
     };
+    const guestIdentity: Identity =
+      locale === "en"
+        ? {
+            ...GUEST_LOCAL_IDENTITY,
+            displayName: t("shell.guest.displayName"),
+            org: {
+              ...GUEST_LOCAL_IDENTITY.org,
+              name: t("shell.guest.orgName"),
+            },
+          }
+        : GUEST_LOCAL_IDENTITY;
     return (
-      <GuestSessionProvider identity={GUEST_LOCAL_IDENTITY} onLogout={exitGuest}>
+      <GuestSessionProvider identity={guestIdentity} onLogout={exitGuest}>
         <ShellChrome
-          identity={GUEST_LOCAL_IDENTITY}
+          identity={guestIdentity}
           previewRole={previewRole}
           left={left}
           right={right}
@@ -157,7 +168,7 @@ function SessionAppShell({
           hideTopBar={hideTopBar}
           fullscreen={fullscreen}
           isGuestSession
-          organizations={[{ id: GUEST_LOCAL_IDENTITY.org.id, label: GUEST_LOCAL_IDENTITY.org.name }]}
+          organizations={[{ id: guestIdentity.org.id, label: guestIdentity.org.name }]}
           onLogout={exitGuest}
         >
           {children}
@@ -253,8 +264,8 @@ export function ShellChrome({
   // 这段回落原先住在 TopBar 的 OrgSwitcher 里，切换器并入左上角组织菜单
   //（2026-08-11 信息架构调整）后上提到壳层，rail 与 <md 顶栏两个菜单实例共用一份。
   const effectiveOrganizations = React.useMemo<ReadonlyArray<{ id: string; label: string }>>(
-    () => organizations ?? MOCK_ORGS.map((o) => ({ id: o.id, label: isLocalOrg(o) ? `🔒 ${o.name}（本地）` : o.name })),
-    [organizations],
+    () => organizations ?? MOCK_ORGS.map((o) => ({ id: o.id, label: isLocalOrg(o) ? `🔒 ${o.name}${t("shell.org.localSuffix")}` : o.name })),
+    [organizations, t],
   );
   /**
    * 切换的三段体感。**顺序是刻意的**：先问（只在有活在跑时），再遮（盖住旧组织的

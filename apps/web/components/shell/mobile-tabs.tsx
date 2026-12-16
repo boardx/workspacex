@@ -14,8 +14,8 @@ import { NavigationUnreadBadge, usePreviewNavigation } from "./preview-navigatio
 
 const TABS = [
   ...TOP_LEVEL_NAV_ITEMS.filter((item) => ["chat", "aidt", "projects"].includes(item.key)),
-  { key: "tasks", label: "任务", href: "/tasks", icon: ListTodo },
-  { key: "me", label: "我", href: "/profile", icon: User },
+  { key: "tasks", label: "Tasks", href: "/tasks", icon: ListTodo },
+  { key: "me", label: "Me", href: "/profile", icon: User },
 ];
 
 const TAB_CLASS = "relative flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 transition-colors duration-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
@@ -104,7 +104,7 @@ export function MobileTabs({ organization, account, feedback, viewer }: {
             } : undefined}
             data-testid={`mobile-tab-${t.key}`}
             aria-current={active ? "page" : undefined}
-            aria-label={previewUnread ? `${label}，${previewUnread.unreadLabel}` : undefined}
+            aria-label={previewUnread ? translate("shell.nav.withUnread", { label, unread: previewUnread.unreadLabel }) : undefined}
             className={cn(
               TAB_CLASS,
               // Keep the fixed shortcut on roomy mobile screens, and keep the full directory available on phones.

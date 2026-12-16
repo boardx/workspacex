@@ -20,12 +20,16 @@ import {
   isJourneyBarCollapsed,
   loadCompletedJourneySteps,
   setJourneyBarCollapsed,
+  type OnboardingMilestone,
   type UserLifecycleStage,
 } from "@/lib/onboarding/user-journey";
 import { flushOutboxToCloud, readPendingOutbox } from "@/lib/workspace-messaging/local-sync-outbox";
-import { SyncStatusPill } from "./sync-status-pill";
-import { LocalModelManagerButton } from "./local-model-manager-button";
+import { useI18n } from "@/lib/i18n/provider";
+import type { MessageKey } from "@/lib/i18n/messages";
 import { useEdition } from "@/lib/edition";
+import { QuickLanguageToggle } from "./language-switcher";
+import { LocalModelManagerButton } from "./local-model-manager-button";
+import { SyncStatusPill } from "./sync-status-pill";
 import { VersionUpdatePill } from "./version-update-pill";
 
 export interface OnboardingJourneyGuideProps {
@@ -34,12 +38,75 @@ export interface OnboardingJourneyGuideProps {
   readonly isProPlan?: boolean;
 }
 
+const STAGE_TITLE_KEYS: Record<UserLifecycleStage, MessageKey> = {
+  guest: "shell.onboarding.stage.guest",
+  registered: "shell.onboarding.stage.registered",
+  pro: "shell.onboarding.stage.pro",
+};
+
+const STAGE_BADGE_KEYS: Record<UserLifecycleStage, MessageKey> = {
+  guest: "shell.onboarding.stageBadge.guest",
+  registered: "shell.onboarding.stageBadge.registered",
+  pro: "shell.onboarding.stageBadge.pro",
+};
+
+type KnownMilestoneId =
+  | "try-guest-workspace"
+  | "first-canvas-or-3d"
+  | "test-offline-save"
+  | "first-ai-chat"
+  | "register-and-claim"
+  | "h2h-message-or-voice"
+  | "h2a-workflow"
+  | "invite-teammate"
+  | "explore-pro-plan"
+  | "pro-shortcuts";
+
+const KNOWN_MILESTONE_IDS: ReadonlySet<string> = new Set<KnownMilestoneId>([
+  "try-guest-workspace",
+  "first-canvas-or-3d",
+  "test-offline-save",
+  "first-ai-chat",
+  "register-and-claim",
+  "h2h-message-or-voice",
+  "h2a-workflow",
+  "invite-teammate",
+  "explore-pro-plan",
+  "pro-shortcuts",
+]);
+
+function localizeMilestone(
+  step: OnboardingMilestone,
+  locale: "zh-CN" | "en",
+  t: (key: MessageKey) => string,
+): { title: string; description: string; ctaLabel: string } {
+  if (locale !== "en" || !KNOWN_MILESTONE_IDS.has(step.id)) {
+    return {
+      title: step.title,
+      description: step.description,
+      ctaLabel: step.ctaLabel,
+    };
+  }
+  const id = step.id as KnownMilestoneId;
+  return {
+    title: t(`shell.onboarding.milestone.${id}.title`),
+    description: t(`shell.onboarding.milestone.${id}.desc`),
+    ctaLabel: t(`shell.onboarding.milestone.${id}.cta`),
+  };
+}
+
+type ClaimNoticeState =
+  | { readonly kind: "success"; readonly accepted: number; readonly skipped: number }
+  | { readonly kind: "offline" }
+  | null;
+
 export function OnboardingJourneyGuide({
   isGuest,
   orgId,
   isProPlan = false,
 }: OnboardingJourneyGuideProps): React.ReactElement | null {
   const edition = useEdition();
+  const { t, locale } = useI18n();
   const stage: UserLifecycleStage = isGuest ? "guest" : isProPlan ? "pro" : "registered";
   const [completedIds, setCompletedIds] = React.useState<readonly string[]>(["try-guest-workspace"]);
   const [drawerOpen, setDrawerOpen] = React.useState(false);
@@ -47,7 +114,7 @@ export function OnboardingJourneyGuide({
   const [collapsed, setCollapsed] = React.useState(false);
   const [pendingCount, setPendingCount] = React.useState(0);
   const [claiming, setClaiming] = React.useState(false);
-  const [claimMessage, setClaimMessage] = React.useState<string | null>(null);
+  const [claimNotice, setClaimNotice] = React.useState<ClaimNoticeState>(null);
 
   React.useEffect(() => {
     setCompletedIds(loadCompletedJourneySteps());
@@ -60,7 +127,6 @@ export function OnboardingJourneyGuide({
     [stage, completedIds, pendingCount],
   );
 
-  // 已注册且无待认领条目且用户已手动折叠：只保留极简复原胶囊，不打扰日常工作
   if (collapsed && !isGuest && pendingCount === 0) {
     return null;
   }
@@ -71,7 +137,7 @@ export function OnboardingJourneyGuide({
 
   const handleClaimLocalAssets = async () => {
     setClaiming(true);
-    setClaimMessage(null);
+    setClaimNotice(null);
     try {
       const res = await flushOutboxToCloud({
         apiBaseUrl: "/api",
@@ -80,21 +146,37 @@ export function OnboardingJourneyGuide({
       });
       setPendingCount(readPendingOutbox().length);
       setCompletedIds(completeJourneyStep("register-and-claim"));
-      setClaimMessage(
-        `已成功认领 ${res.acceptedOpIds.length} 项本地创作到云端（去重 ${res.skippedDuplicateOpIds.length} 项）`,
-      );
+      setClaimNotice({
+        kind: "success",
+        accepted: res.acceptedOpIds.length,
+        skipped: res.skippedDuplicateOpIds.length,
+      });
     } catch {
-      setClaimMessage("当前处于离线状态，联网后将自动重试认领上云");
+      setClaimNotice({ kind: "offline" });
     } finally {
       setClaiming(false);
     }
   };
 
+  const stageLabel = locale === "en" ? t(STAGE_TITLE_KEYS[stage]) : summary.stageLabel;
+  const localizedNextAction = summary.nextBestAction
+    ? localizeMilestone(summary.nextBestAction, locale, t)
+    : null;
+  const claimMessage =
+    claimNotice === null
+      ? null
+      : claimNotice.kind === "success"
+        ? t("shell.onboarding.claim.success", {
+            accepted: claimNotice.accepted,
+            skipped: claimNotice.skipped,
+          })
+        : t("shell.onboarding.claim.offline");
+
   return (
     <section
       data-testid="onboarding-journey-guide"
       data-stage={stage}
-      aria-label="新手上手与成长引导"
+      aria-label={t("shell.onboarding.ariaLabel")}
       className="shrink-0 border-b border-border bg-muted/40 text-foreground"
     >
       <div className="flex min-h-9 flex-wrap items-center gap-x-2.5 gap-y-1 px-3 py-1.5 text-12">
@@ -104,7 +186,7 @@ export function OnboardingJourneyGuide({
           ) : (
             <Sparkles aria-hidden className="h-3.5 w-3.5 text-primary" />
           )}
-          <span data-testid="onboarding-stage-label">{summary.stageLabel}</span>
+          <span data-testid="onboarding-stage-label">{stageLabel}</span>
         </span>
 
         <SyncStatusPill />
@@ -116,42 +198,42 @@ export function OnboardingJourneyGuide({
               onClick={() => handleToggleStep("first-canvas-or-3d")}
               className="rounded-control border border-border bg-card px-2 py-0.5 text-11 font-medium text-foreground transition-colors hover:bg-muted"
             >
-              白板
+              {t("shell.onboarding.quick.whiteboard")}
             </Link>
             <Link
               href="/workspace/messages"
               onClick={() => handleToggleStep("first-canvas-or-3d")}
               className="rounded-control border border-border bg-card px-2 py-0.5 text-11 font-medium text-foreground transition-colors hover:bg-muted"
             >
-              3D 会议空间
+              {t("shell.onboarding.quick.space3d")}
             </Link>
             <Link
               href="/aidt"
               onClick={() => handleToggleStep("h2a-workflow")}
               className="rounded-control border border-border bg-card px-2 py-0.5 text-11 font-medium text-foreground transition-colors hover:bg-muted"
             >
-              AIDT
+              {t("shell.onboarding.quick.aidt")}
             </Link>
             <Link
               href="/chat"
               onClick={() => handleToggleStep("first-ai-chat")}
               className="rounded-control border border-border bg-card px-2 py-0.5 text-11 font-medium text-foreground transition-colors hover:bg-muted"
             >
-              AI 对话
+              {t("shell.onboarding.quick.aiChat")}
             </Link>
             <Link
               href="/rec"
               onClick={() => handleToggleStep("h2a-workflow")}
               className="rounded-control border border-border bg-card px-2 py-0.5 text-11 font-medium text-foreground transition-colors hover:bg-muted"
             >
-              实时转录
+              {t("shell.onboarding.quick.liveTranscription")}
             </Link>
             <Link
               href="/itv"
               onClick={() => handleToggleStep("h2a-workflow")}
               className="rounded-control border border-border bg-card px-2 py-0.5 text-11 font-medium text-foreground transition-colors hover:bg-muted"
             >
-              模拟访谈
+              {t("shell.onboarding.quick.interview")}
             </Link>
             <Link
               href="/register?claim=1"
@@ -159,7 +241,7 @@ export function OnboardingJourneyGuide({
               className="inline-flex items-center gap-1 rounded-control bg-primary px-2.5 py-0.5 text-11 font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
             >
               <UserPlus aria-hidden className="h-3 w-3" />
-              免费注册并同步上云
+              {t("shell.onboarding.quick.registerClaim")}
             </Link>
           </div>
         )}
@@ -173,7 +255,9 @@ export function OnboardingJourneyGuide({
             className="inline-flex items-center gap-1 rounded-control bg-primary px-2.5 py-0.5 text-11 font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:bg-disabled disabled:text-disabled-foreground"
           >
             <CloudUpload aria-hidden className="h-3 w-3" />
-            {claiming ? "正在认领上云…" : `发现 ${pendingCount} 项本地离线创作 · 一键认领上云`}
+            {claiming
+              ? t("shell.onboarding.claim.claiming")
+              : t("shell.onboarding.claim.cta", { count: pendingCount })}
           </button>
         )}
 
@@ -193,7 +277,7 @@ export function OnboardingJourneyGuide({
               className="inline-flex items-center gap-1 rounded-control border border-primary/30 bg-primary/10 px-2 py-0.5 text-11 font-medium text-primary transition-colors hover:bg-primary/20"
             >
               <Crown aria-hidden className="h-3 w-3" />
-              升级专业/团队版
+              {t("shell.onboarding.upgradePro")}
             </Link>
           )}
           <button
@@ -201,10 +285,10 @@ export function OnboardingJourneyGuide({
             data-testid="onboarding-shortcuts-toggle"
             onClick={() => setShortcutsOpen((v) => !v)}
             className="inline-flex items-center gap-1 rounded-control px-1.5 py-0.5 text-11 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-            title="快捷键速查"
+            title={t("shell.onboarding.shortcutsTitle")}
           >
             <Keyboard aria-hidden className="h-3 w-3" />
-            快捷键
+            {t("shell.onboarding.shortcutsLabel")}
           </button>
           <button
             type="button"
@@ -213,9 +297,14 @@ export function OnboardingJourneyGuide({
             onClick={() => setDrawerOpen((v) => !v)}
             className="inline-flex items-center gap-1 rounded-control border border-border bg-card px-2 py-0.5 text-11 font-medium text-foreground transition-colors hover:bg-muted"
           >
-            上手清单 {summary.completedCount}/{summary.totalCount}（{summary.percent}%）
+            {t("shell.onboarding.checklistToggle", {
+              completed: summary.completedCount,
+              total: summary.totalCount,
+              percent: summary.percent,
+            })}
             {drawerOpen ? <ChevronUp aria-hidden className="h-3 w-3" /> : <ChevronDown aria-hidden className="h-3 w-3" />}
           </button>
+          <QuickLanguageToggle testId="onboarding-language-toggle" />
           {!isGuest && (
             <button
               type="button"
@@ -226,7 +315,7 @@ export function OnboardingJourneyGuide({
               }}
               className="rounded-control px-1.5 py-0.5 text-11 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             >
-              收起
+              {t("shell.onboarding.dismiss")}
             </button>
           )}
         </div>
@@ -237,10 +326,22 @@ export function OnboardingJourneyGuide({
           data-testid="onboarding-shortcuts-panel"
           className="flex flex-wrap items-center gap-3 border-t border-border/70 bg-card/80 px-3 py-1.5 text-11 text-muted-foreground"
         >
-          <span><strong className="text-foreground">Cmd / Ctrl + K</strong> 快速搜索与跳转频道</span>
-          <span><strong className="text-foreground">WASD / 点击地面</strong> 3D 办公空间自由行走</span>
-          <span><strong className="text-foreground">Space + 拖拽</strong> 2D 无限白板平移</span>
-          <span><strong className="text-foreground">Esc</strong> 关闭弹窗或取消当前操作</span>
+          <span>
+            <strong className="text-foreground">{t("shell.onboarding.shortcut.searchKey")}</strong>{" "}
+            {t("shell.onboarding.shortcut.searchDesc")}
+          </span>
+          <span>
+            <strong className="text-foreground">{t("shell.onboarding.shortcut.walkKey")}</strong>{" "}
+            {t("shell.onboarding.shortcut.walkDesc")}
+          </span>
+          <span>
+            <strong className="text-foreground">{t("shell.onboarding.shortcut.panKey")}</strong>{" "}
+            {t("shell.onboarding.shortcut.panDesc")}
+          </span>
+          <span>
+            <strong className="text-foreground">{t("shell.onboarding.shortcut.escKey")}</strong>{" "}
+            {t("shell.onboarding.shortcut.escDesc")}
+          </span>
         </div>
       )}
 
@@ -252,11 +353,13 @@ export function OnboardingJourneyGuide({
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="text-12 font-semibold text-foreground">
-                从 0 到专业用户 · 三阶段成长路线（未注册体验 → 注册认领 → 团队与专业版）
+                {t("shell.onboarding.drawerHeading")}
               </p>
-              {summary.nextBestAction && (
+              {localizedNextAction && (
                 <p className="text-11 text-muted-foreground">
-                  推荐下一步：<strong className="text-foreground">{summary.nextBestAction.title}</strong> — {summary.nextBestAction.description}
+                  {t("shell.onboarding.nextRecommended")}
+                  <strong className="text-foreground">{localizedNextAction.title}</strong> —{" "}
+                  {localizedNextAction.description}
                 </p>
               )}
             </div>
@@ -271,6 +374,7 @@ export function OnboardingJourneyGuide({
           <div className="grid grid-cols-1 gap-2 md:grid-cols-2 lg:grid-cols-5">
             {ONBOARDING_MILESTONES.map((step) => {
               const done = completedIds.includes(step.id);
+              const copy = localizeMilestone(step, locale, t);
               return (
                 <div
                   key={step.id}
@@ -281,7 +385,7 @@ export function OnboardingJourneyGuide({
                     <button
                       type="button"
                       onClick={() => handleToggleStep(step.id)}
-                      aria-label={`标记 ${step.title} 完成`}
+                      aria-label={t("shell.onboarding.markCompleteAria", { title: copy.title })}
                       className="mt-0.5 shrink-0 text-muted-foreground transition-colors hover:text-primary"
                     >
                       <CheckCircle2
@@ -289,20 +393,20 @@ export function OnboardingJourneyGuide({
                       />
                     </button>
                     <div className="min-w-0">
-                      <p className="text-11 font-semibold text-foreground">{step.title}</p>
-                      <p className="mt-0.5 text-11 text-muted-foreground">{step.description}</p>
+                      <p className="text-11 font-semibold text-foreground">{copy.title}</p>
+                      <p className="mt-0.5 text-11 text-muted-foreground">{copy.description}</p>
                     </div>
                   </div>
                   <div className="mt-2 flex items-center justify-between">
                     <span className="text-10 text-muted-foreground">
-                      {step.stage === "guest" ? "入门" : step.stage === "registered" ? "进阶" : "专业"}
+                      {t(STAGE_BADGE_KEYS[step.stage])}
                     </span>
                     <Link
                       href={step.href}
                       onClick={() => handleToggleStep(step.id)}
                       className="text-11 font-medium text-primary transition-colors hover:underline"
                     >
-                      {step.ctaLabel} →
+                      {copy.ctaLabel} →
                     </Link>
                   </div>
                 </div>

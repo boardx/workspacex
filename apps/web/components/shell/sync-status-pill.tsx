@@ -5,6 +5,7 @@ import { Cloud, CloudOff, RefreshCw } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { listDirtyYDocs } from "@/lib/workspace-messaging/yjs-local-persistence";
 import { readPendingOutbox } from "@/lib/workspace-messaging/local-sync-outbox";
+import { useI18n } from "@/lib/i18n/provider";
 
 export function SyncStatusPill({
   className,
@@ -13,6 +14,7 @@ export function SyncStatusPill({
   className?: string;
   onSyncNow?: () => Promise<void> | void;
 }): React.ReactElement {
+  const { t } = useI18n();
   const [online, setOnline] = React.useState<boolean>(() =>
     typeof navigator === "undefined" ? true : navigator.onLine,
   );
@@ -59,13 +61,13 @@ export function SyncStatusPill({
 
   const label = !online
     ? pendingCount > 0
-      ? `离线暂存 · ${pendingCount} 项待同步`
-      : "离线本地优先"
+      ? t("shell.syncPill.offlinePending", { count: pendingCount })
+      : t("shell.syncPill.offlineClean")
     : syncing
-      ? "正在同步…"
+      ? t("shell.syncPill.syncing")
       : pendingCount > 0
-        ? `待同步 ${pendingCount} 项`
-        : "本地与云端已同步";
+        ? t("shell.syncPill.onlinePending", { count: pendingCount })
+        : t("shell.syncPill.synced");
 
   return (
     <button

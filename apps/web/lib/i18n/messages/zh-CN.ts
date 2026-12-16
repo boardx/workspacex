@@ -57,6 +57,15 @@ import { designLoopCommonZhCN } from "../namespaces/design-loop-common";
 import { stateZhCN } from "../namespaces/state";
 import { accountEntryZhCN } from "../namespaces/account-entry";
 import { invitationEntryZhCN } from "../namespaces/invitation-entry";
+import { codeFenceZhCN } from "../namespaces/code-fence";
+import { chatShareZhCN } from "../namespaces/chat-share";
+import { studioResearchZhCN } from "../namespaces/studio-research";
+import { researchZhCN } from "../namespaces/research";
+import { interviewZhCN } from "../namespaces/interview";
+import { studioHistoryZhCN } from "../namespaces/studio-history";
+import { recordingZhCN } from "../namespaces/recording";
+import { audioInputZhCN } from "../namespaces/audio-input";
+import { shellRuntimeBilingualZhCN } from "../namespaces/shell-runtime-bilingual";
 export const zhCN = {
   ...blueprintFlowZhCN,
   ...englishCleanupZhCN,
@@ -416,19 +425,5 @@ export const zhCN = {
   ...recordingZhCN,
   ...audioInputZhCN,
   ...interviewZhCN,
+  ...shellRuntimeBilingualZhCN,
 } as const;
-
-import { codeFenceZhCN } from "../namespaces/code-fence";
-import { chatShareZhCN } from "../namespaces/chat-share";
-
-import { studioResearchZhCN } from "../namespaces/studio-research";
-
-import { researchZhCN } from "../namespaces/research";
-
-import { interviewZhCN } from "../namespaces/interview";
-
-import { studioHistoryZhCN } from "../namespaces/studio-history";
-
-import { recordingZhCN } from "../namespaces/recording";
-
-import { audioInputZhCN } from "../namespaces/audio-input";

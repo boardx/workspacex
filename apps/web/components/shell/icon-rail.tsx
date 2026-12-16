@@ -11,6 +11,7 @@ import { useOptionalSession } from "@/components/session/session-provider";
 import type { Identity } from "@/lib/identity";
 import { OrgMenu } from "./org-menu";
 import { PersonalMenu } from "./personal-menu";
+import { QuickLanguageToggle } from "./language-switcher";
 import { cn } from "@/lib/utils";
 import { FeedbackButton } from "@/components/feedback/feedback-button";
 import { RailNotifications } from "./rail-notifications";
@@ -153,7 +154,7 @@ export function IconRail({
                       } : undefined}
                       data-testid={`rail-${item.key}`}
                       aria-current={active ? "page" : undefined}
-                      aria-label={previewUnread ? `${item.label}，${previewUnread.unreadLabel}` : item.label}
+                      aria-label={previewUnread ? t("shell.nav.withUnread", { label: item.label, unread: previewUnread.unreadLabel }) : item.label}
                       className={cn(
                         "relative flex min-h-11 w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-control px-1 py-1 transition-colors duration-base",
                         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
@@ -208,6 +209,7 @@ export function IconRail({
           targetLabel={null}
           variant="rail"
         />
+        <QuickLanguageToggle testId="rail-language-toggle" compact />
 
       {/*
         个人菜单入口（#638 delta 迭代 1 建、2026-08-09 改成下拉）—— 固定在左下角，

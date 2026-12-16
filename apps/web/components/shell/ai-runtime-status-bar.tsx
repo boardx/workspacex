@@ -32,6 +32,9 @@ import type { ModelPolicyPreset } from "@repo/contracts/runtime-execution";
 import { CrossPlatformCapabilityDrawer } from "./cross-platform-capability-drawer";
 import { Button } from "@/components/ui/button";
 import { detectClientPlatform } from "@/lib/desktop-update";
+import { useI18n } from "@/lib/i18n/provider";
+import type { MessageKey, MessageParams } from "@/lib/i18n/messages";
+import { shellRuntimeBilingualZhCN } from "@/lib/i18n/namespaces/shell-runtime-bilingual";
 import { cn } from "@/lib/utils";
 
 export type AiRuntimeBlockingReason =
@@ -66,14 +69,6 @@ export interface AiRuntimeStatusBarProps {
   readonly className?: string;
 }
 
-const DEFAULT_VISIBILITY_LABELS: Readonly<Record<AidtCloudVisibilityBadge, string>> = {
-  "local-default": "本地默认（零外发）",
-  "explicit-cloud-authorized": "已显式授权云端",
-  "explicit-cloud-overriding-preset-a": "已显式授权云端（覆盖策略 A 本地默认）",
-  "explicit-private-authorized": "已显式授权私有云",
-  "blocked-fail-closed": "未授权已安全拦截（不自动外发）",
-};
-
 interface BlockingPresentation {
   readonly message: string;
   readonly actionLabel: string;
@@ -83,54 +78,80 @@ export const AI_RUNTIME_BLOCKING_META: Readonly<
   Record<AiRuntimeBlockingReason, BlockingPresentation>
 > = {
   LOCAL_RUNTIME_NOT_RUNNING: {
-    message: "本地运行时未启动（Ollama 离线）",
-    actionLabel: "启动本地 Ollama",
+    message: shellRuntimeBilingualZhCN["shell.aiRuntime.blocking.LOCAL_RUNTIME_NOT_RUNNING.message"],
+    actionLabel: shellRuntimeBilingualZhCN["shell.aiRuntime.blocking.LOCAL_RUNTIME_NOT_RUNNING.action"],
   },
   LOCAL_MODEL_NOT_INSTALLED: {
-    message: "本地模型尚未安装",
-    actionLabel: "前往下载模型",
+    message: shellRuntimeBilingualZhCN["shell.aiRuntime.blocking.LOCAL_MODEL_NOT_INSTALLED.message"],
+    actionLabel: shellRuntimeBilingualZhCN["shell.aiRuntime.blocking.LOCAL_MODEL_NOT_INSTALLED.action"],
   },
   CLOUD_AUTH_REQUIRED: {
-    message: "云端调用需本人确认授权，当前请求已安全拦截",
-    actionLabel: "显式授权云端",
+    message: shellRuntimeBilingualZhCN["shell.aiRuntime.blocking.CLOUD_AUTH_REQUIRED.message"],
+    actionLabel: shellRuntimeBilingualZhCN["shell.aiRuntime.blocking.CLOUD_AUTH_REQUIRED.action"],
   },
   INSUFFICIENT_DISK_SPACE: {
-    message: "本机磁盘空间不足，无法下载或加载模型",
-    actionLabel: "清理磁盘空间",
+    message: shellRuntimeBilingualZhCN["shell.aiRuntime.blocking.INSUFFICIENT_DISK_SPACE.message"],
+    actionLabel: shellRuntimeBilingualZhCN["shell.aiRuntime.blocking.INSUFFICIENT_DISK_SPACE.action"],
   },
   PRIVACY_LOCK_BLOCKED: {
-    message: "隐私锁已拦截外发请求（本地附件 / 敏感文档保护中）",
-    actionLabel: "显式授权云端",
+    message: shellRuntimeBilingualZhCN["shell.aiRuntime.blocking.PRIVACY_LOCK_BLOCKED.message"],
+    actionLabel: shellRuntimeBilingualZhCN["shell.aiRuntime.blocking.PRIVACY_LOCK_BLOCKED.action"],
   },
   OFFLINE: {
-    message: "当前处于离线状态，云端模型不可达",
-    actionLabel: "重试连接",
+    message: shellRuntimeBilingualZhCN["shell.aiRuntime.blocking.OFFLINE.message"],
+    actionLabel: shellRuntimeBilingualZhCN["shell.aiRuntime.blocking.OFFLINE.action"],
   },
 };
 
 export const AI_RUNTIME_SYNC_LABELS: Readonly<Record<AiRuntimeSyncStatus, string>> = {
-  "unauthenticated-local": "未登录 · 本地模式",
-  "cloud-synced": "已注册 · 云端持久化",
-  "offline-staging": "离线暂存待同步",
-  "conflict-copy": "存在冲突副本",
-  syncing: "同步中…",
+  "unauthenticated-local": shellRuntimeBilingualZhCN["shell.aiRuntime.sync.unauthenticated-local"],
+  "cloud-synced": shellRuntimeBilingualZhCN["shell.aiRuntime.sync.cloud-synced"],
+  "offline-staging": shellRuntimeBilingualZhCN["shell.aiRuntime.sync.offline-staging"],
+  "conflict-copy": shellRuntimeBilingualZhCN["shell.aiRuntime.sync.conflict-copy"],
+  syncing: shellRuntimeBilingualZhCN["shell.aiRuntime.sync.syncing"],
+};
+
+const VISIBILITY_KEYS: Readonly<
+  Record<AidtCloudVisibilityBadge, keyof typeof shellRuntimeBilingualZhCN>
+> = {
+  "local-default": "shell.aiRuntime.visibility.local-default",
+  "explicit-cloud-authorized": "shell.aiRuntime.visibility.explicit-cloud-authorized",
+  "explicit-cloud-overriding-preset-a": "shell.aiRuntime.visibility.explicit-cloud-overriding-preset-a",
+  "explicit-private-authorized": "shell.aiRuntime.visibility.explicit-private-authorized",
+  "blocked-fail-closed": "shell.aiRuntime.visibility.blocked-fail-closed",
+};
+
+const SYNC_KEYS: Readonly<Record<AiRuntimeSyncStatus, MessageKey>> = {
+  "unauthenticated-local": "shell.aiRuntime.sync.unauthenticated-local",
+  "cloud-synced": "shell.aiRuntime.sync.cloud-synced",
+  "offline-staging": "shell.aiRuntime.sync.offline-staging",
+  "conflict-copy": "shell.aiRuntime.sync.conflict-copy",
+  syncing: "shell.aiRuntime.sync.syncing",
+};
+
+const PRESET_TITLE_KEYS: Readonly<Record<ModelPolicyPreset, MessageKey>> = {
+  "local-only": "shell.aiRuntime.presetTitle.local-only",
+  "hybrid-cn": "shell.aiRuntime.presetTitle.hybrid-cn",
+  "hybrid-flagship": "shell.aiRuntime.presetTitle.hybrid-flagship",
+  custom: "shell.aiRuntime.presetTitle.custom",
 };
 
 function formatEntryModeLabel(
   entrySurface: HostKindValue,
   connectionMode: ConnectionModeValue,
+  t: (key: MessageKey, params?: MessageParams) => string,
 ): string {
   if (connectionMode === "guest-offline") {
-    return "访客本地模式";
+    return t("shell.aiRuntime.entry.guestOffline");
   }
   if (entrySurface === "desktop") {
     return connectionMode === "cloud-online"
-      ? "桌面端 · 在线超集"
-      : "桌面端 · 本地离线";
+      ? t("shell.aiRuntime.entry.desktopOnline")
+      : t("shell.aiRuntime.entry.desktopOffline");
   }
   return connectionMode === "cloud-online"
-    ? "浏览器端 · 在线"
-    : "浏览器端 · 离线";
+    ? t("shell.aiRuntime.entry.browserOnline")
+    : t("shell.aiRuntime.entry.browserOffline");
 }
 
 function visibilityBadgeToneClass(badge: AidtCloudVisibilityBadge): string {
@@ -177,9 +198,10 @@ export function AiRuntimeStatusBar({
   showCapabilityMatrixTrigger = true,
   className,
 }: AiRuntimeStatusBarProps): React.ReactElement {
+  const { t, locale } = useI18n();
   const [capabilityDrawerOpen, setCapabilityDrawerOpen] = React.useState(false);
   const presetMeta = AIDT_PRESET_POLICY_LABELS[preset];
-  const entryModeLabel = formatEntryModeLabel(entrySurface, connectionMode);
+  const entryModeLabel = formatEntryModeLabel(entrySurface, connectionMode, t);
   const capabilityEntryMode: CrossPlatformEntryMode =
     entrySurface === "browser"
       ? "browser-cloud"
@@ -193,12 +215,22 @@ export function AiRuntimeStatusBar({
       : detectClientPlatform() === "windows"
         ? "windows-desktop"
         : "macos-desktop");
+
+  const defaultZhVisibility = shellRuntimeBilingualZhCN[VISIBILITY_KEYS[visibilityBadge]];
+  const trimmedVisibility = visibilityLabel?.trim();
   const resolvedVisibilityLabel =
-    visibilityLabel?.trim() || DEFAULT_VISIBILITY_LABELS[visibilityBadge];
+    !trimmedVisibility || (locale === "en" && trimmedVisibility === defaultZhVisibility)
+      ? t(VISIBILITY_KEYS[visibilityBadge])
+      : trimmedVisibility;
+
   const blockingMeta = blockingReason
-    ? AI_RUNTIME_BLOCKING_META[blockingReason]
+    ? {
+        message: t(`shell.aiRuntime.blocking.${blockingReason}.message`),
+        actionLabel: t(`shell.aiRuntime.blocking.${blockingReason}.action`),
+      }
     : null;
-  const syncLabel = AI_RUNTIME_SYNC_LABELS[syncStatus];
+  const syncLabel = t(SYNC_KEYS[syncStatus]);
+  const presetTooltip = locale === "en" ? t(PRESET_TITLE_KEYS[preset]) : presetMeta.title;
 
   const EntryIcon = entrySurface === "desktop" ? Laptop : Globe;
   const SyncIcon =
@@ -213,7 +245,7 @@ export function AiRuntimeStatusBar({
   return (
     <section
       role="region"
-      aria-label="AI 运行时状态栏"
+      aria-label={t("shell.aiRuntime.ariaLabel")}
       data-testid="ai-runtime-status-bar"
       className={cn(
         "flex flex-col gap-2 rounded-card border border-border bg-card px-3 py-2 text-12 text-foreground",
@@ -221,7 +253,6 @@ export function AiRuntimeStatusBar({
       )}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        {/* Pillar 1: Entry & Connection Mode */}
         <div className="flex flex-wrap items-center gap-2">
           <span
             data-testid="runtime-status-entry-mode"
@@ -233,17 +264,16 @@ export function AiRuntimeStatusBar({
             {entryModeLabel}
           </span>
 
-          {/* Pillar 2: Policy Preset, Active Model, Visibility Badge & No-Silent-Egress Guarantee */}
           <div
             data-testid="runtime-status-model-policy"
             className="flex flex-wrap items-center gap-1.5"
           >
             <span
               data-testid="runtime-status-preset"
-              title={presetMeta.title}
+              title={presetTooltip}
               className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-11 font-semibold text-foreground"
             >
-              策略 {presetMeta.code}
+              {t("shell.aiRuntime.presetBadge", { code: presetMeta.code })}
             </span>
             <span
               data-testid="runtime-status-active-model"
@@ -273,13 +303,12 @@ export function AiRuntimeStatusBar({
                 className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/40 px-2 py-0.5 text-10 font-medium text-muted-foreground"
               >
                 <Lock aria-hidden className="h-3 w-3" />
-                无静默外发
+                {t("shell.aiRuntime.noSilentEgress")}
               </span>
             )}
           </div>
         </div>
 
-        {/* Pillar 4: Registered Cloud Sync Status & Optional Capability Matrix Trigger */}
         <div className="flex flex-wrap items-center gap-1.5">
           <span
             data-testid="runtime-status-sync"
@@ -304,7 +333,7 @@ export function AiRuntimeStatusBar({
               className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-11 font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             >
               <Layers aria-hidden className="h-3 w-3" />
-              能力矩阵
+              {t("shell.aiRuntime.capabilityMatrix")}
             </button>
           )}
         </div>
@@ -321,7 +350,6 @@ export function AiRuntimeStatusBar({
         />
       )}
 
-      {/* Pillar 3: Offline / Failure State & Recovery Action */}
       {blockingReason && blockingMeta && (
         <div
           role="alert"
@@ -336,8 +364,12 @@ export function AiRuntimeStatusBar({
               <AlertTriangle aria-hidden className="h-3.5 w-3.5 shrink-0" />
             )}
             <span>
-              {blockingMeta.message}
-              {blockingDetail ? `：${blockingDetail}` : ""}
+              {blockingDetail
+                ? t("shell.aiRuntime.blockingWithDetail", {
+                    message: blockingMeta.message,
+                    detail: blockingDetail,
+                  })
+                : blockingMeta.message}
             </span>
           </span>
 
