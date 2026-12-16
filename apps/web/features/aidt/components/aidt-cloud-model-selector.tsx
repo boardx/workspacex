@@ -276,7 +276,7 @@ export function AidtCloudModelSelector({
       {requiresConsentCheckbox && (
         <label
           htmlFor={consentCheckboxId}
-          className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs cursor-pointer"
+          className="flex items-start gap-2 rounded-md border border-warning/40 bg-warning-tint p-2.5 text-xs text-warning-tint-foreground cursor-pointer"
         >
           <input
             id={consentCheckboxId}
@@ -320,7 +320,7 @@ export function AidtCloudModelSelector({
           data-policy-reason={decision.reason}
           className={
             decision.allowed
-              ? "text-xs text-emerald-700 dark:text-emerald-400"
+              ? "text-xs text-success"
               : "text-xs text-destructive"
           }
         >
@@ -333,7 +333,7 @@ export function AidtCloudModelSelector({
           <button
             type="button"
             onClick={handleResetToLocal}
-            className="rounded-md border border-input px-3 py-1.5 text-xs font-medium hover:bg-accent"
+            className="rounded-md border border-input px-3 py-1.5 text-xs font-medium transition-colors hover:bg-accent"
           >
             切回本地默认
           </button>
@@ -342,7 +342,7 @@ export function AidtCloudModelSelector({
           type="button"
           disabled={!canConfirm}
           onClick={handleConfirm}
-          className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
+          className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-disabled disabled:text-disabled-foreground"
         >
           确认使用云端模型
         </button>

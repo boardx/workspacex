@@ -669,7 +669,7 @@ export function AidtStudioFrame({
             <span
               role="status"
               data-testid="aidt-sync-offline-staged"
-              className="inline-flex items-center gap-1 rounded-control border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-12 font-medium text-amber-800 dark:text-amber-300"
+              className="inline-flex items-center gap-1 rounded-control border border-warning/40 bg-warning-tint px-2.5 py-1 text-12 font-medium text-warning-tint-foreground"
             >
               离线暂存，待恢复同步
             </span>
@@ -692,7 +692,7 @@ export function AidtStudioFrame({
               data-testid="aidt-studio-sync-button"
               disabled={syncState.phase === "syncing"}
               onClick={() => void runCloudSync()}
-              className="inline-flex items-center gap-1 rounded-control border border-border bg-card px-2.5 py-1 text-12 font-medium text-card-foreground transition-colors duration-fast ease-fast hover:bg-muted disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="inline-flex items-center gap-1 rounded-control border border-border bg-card px-2.5 py-1 text-12 font-medium text-card-foreground transition-colors duration-fast ease-fast hover:bg-muted disabled:bg-disabled disabled:text-disabled-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <RefreshCw
                 aria-hidden
@@ -731,10 +731,10 @@ export function AidtStudioFrame({
           role="alert"
           data-testid="aidt-sync-conflict-banner"
           data-conflict-workshop-id={activeConflict.entityId}
-          className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-12 text-card-foreground"
+          className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-warning/40 bg-warning-tint px-4 py-2.5 text-12 text-warning-tint-foreground"
         >
           <div className="flex min-w-0 items-center gap-2">
-            <AlertTriangle aria-hidden className="h-4 w-4 shrink-0 text-amber-600" />
+            <AlertTriangle aria-hidden className="h-4 w-4 shrink-0 text-warning" />
             <span className="truncate font-medium">
               检测到工作坊同步修订冲突（
               {activeConflictCloudRecord?.title ?? activeConflict.entityId}
@@ -748,7 +748,7 @@ export function AidtStudioFrame({
               data-testid="aidt-conflict-keep-cloud"
               disabled={resolvingConflict}
               onClick={() => void handleConflictKeepCloud()}
-              className="rounded-control border border-border bg-card px-2.5 py-1 text-12 font-medium text-card-foreground hover:bg-muted disabled:opacity-50"
+              className="rounded-control border border-border bg-card px-2.5 py-1 text-12 font-medium text-card-foreground transition-colors hover:bg-muted disabled:bg-disabled disabled:text-disabled-foreground"
             >
               采用云端版本
             </button>
@@ -757,7 +757,7 @@ export function AidtStudioFrame({
               data-testid="aidt-conflict-apply-local"
               disabled={resolvingConflict}
               onClick={() => void handleConflictApplyLocal()}
-              className="rounded-control bg-primary px-2.5 py-1 text-12 font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50"
+              className="rounded-control bg-primary px-2.5 py-1 text-12 font-medium text-primary-foreground transition-colors hover:bg-primary-hover disabled:bg-disabled disabled:text-disabled-foreground"
             >
               提交本地为新修订
             </button>
@@ -766,7 +766,7 @@ export function AidtStudioFrame({
               data-testid="aidt-conflict-keep-copy"
               disabled={resolvingConflict}
               onClick={() => void handleConflictKeepCopy()}
-              className="rounded-control border border-border bg-card px-2.5 py-1 text-12 font-medium text-card-foreground hover:bg-muted disabled:opacity-50"
+              className="rounded-control border border-border bg-card px-2.5 py-1 text-12 font-medium text-card-foreground transition-colors hover:bg-muted disabled:bg-disabled disabled:text-disabled-foreground"
             >
               保留冲突副本
             </button>

@@ -95,37 +95,37 @@ export interface CrossPlatformCapabilityDrawerProps {
 function statusBadgeStyle(status: ResolvedCapabilityStatus): string {
   switch (status) {
     case "available":
-      return "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300";
+      return "border-success/30 bg-success/10 text-success";
     case "degraded":
-      return "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300";
+      return "border-warning/30 bg-warning-tint text-warning-tint-foreground";
     case "unavailable":
-      return "border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300";
+      return "border-destructive/30 bg-destructive/10 text-destructive";
   }
 }
 
 function tierBadgeStyle(tier: CapabilitySupportTier): string {
   switch (tier) {
     case "offline-native":
-      return "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300";
+      return "border-primary/30 bg-primary/10 text-primary";
     case "requires-local-api":
-      return "border-violet-500/30 bg-violet-500/10 text-violet-700 dark:text-violet-300";
+      return "border-accent bg-accent text-accent-foreground";
     case "requires-cloud-service":
-      return "border-indigo-500/30 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300";
+      return "border-secondary bg-secondary text-secondary-foreground";
     case "degraded-fallback":
-      return "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300";
+      return "border-warning/30 bg-warning-tint text-warning-tint-foreground";
     case "not-implemented":
-      return "border-zinc-500/30 bg-zinc-500/10 text-zinc-700 dark:text-zinc-300";
+      return "border-border bg-muted text-muted-foreground";
   }
 }
 
 function verificationBadgeStyle(status: CapabilityVerificationStatus): string {
   switch (status) {
     case "untested-no-windows-host":
-      return "border-orange-500/40 bg-orange-500/15 text-orange-800 dark:text-orange-300";
+      return "border-warning/40 bg-warning-tint text-warning-tint-foreground";
     case "untested-gui-blocked":
-      return "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300";
+      return "border-warning/30 bg-warning-tint text-warning-tint-foreground";
     case "synthetic-only":
-      return "border-slate-500/30 bg-slate-500/10 text-slate-700 dark:text-slate-300";
+      return "border-border bg-muted text-muted-foreground";
   }
 }
 
@@ -236,8 +236,8 @@ export function CrossPlatformCapabilityDrawer({
           className={cn(
             "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
             summary.hasAnyGap
-              ? "border-amber-500/40 bg-amber-500/10 text-amber-800 hover:bg-amber-500/15 dark:text-amber-200"
-              : "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-200",
+              ? "border-warning/40 bg-warning-tint text-warning-tint-foreground hover:bg-warning/20"
+              : "border-success/30 bg-success/10 text-success hover:bg-success/15",
           )}
         >
           <PlatformIcon platform={selectedPlatform} />
@@ -360,19 +360,19 @@ export function CrossPlatformCapabilityDrawer({
             className="grid grid-cols-1 gap-1.5 border-b border-border bg-muted/10 px-4 py-2 text-[11px] text-muted-foreground sm:grid-cols-3"
           >
             <div data-testid="mode-pill-offline-native" className="flex items-start gap-1.5">
-              <HardDrive aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-600 dark:text-sky-400" />
+              <HardDrive aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
               <span>
                 <strong className="text-foreground">真正离线可用</strong>：断网照常运行，数据留在本机
               </span>
             </div>
             <div data-testid="mode-pill-service-connection" className="flex items-start gap-1.5">
-              <Server aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0 text-indigo-600 dark:text-indigo-400" />
+              <Server aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0 text-foreground" />
               <span>
                 <strong className="text-foreground">需连接服务</strong>：需启动本机服务或联网显式授权
               </span>
             </div>
             <div data-testid="mode-pill-graceful-degradation" className="flex items-start gap-1.5">
-              <WifiOff aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+              <WifiOff aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" />
               <span>
                 <strong className="text-foreground">离线优雅降级</strong>：断网本地暂存，恢复后自动续传
               </span>
@@ -384,7 +384,7 @@ export function CrossPlatformCapabilityDrawer({
             <div
               role="alert"
               data-testid="windows-untested-banner"
-              className="mx-4 mt-3 flex items-start gap-2 rounded-md border border-orange-500/40 bg-orange-500/10 px-3 py-2 text-xs text-orange-900 dark:text-orange-200"
+              className="mx-4 mt-3 flex items-start gap-2 rounded-md border border-warning/40 bg-warning-tint px-3 py-2 text-xs text-warning-tint-foreground"
             >
               <AlertTriangle aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
               <div>
